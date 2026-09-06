@@ -65,6 +65,10 @@ export class PlayStatusHud {
   private readonly spinCurse: TimedStatusChip;
   private lastFogClearActive: boolean | null = null;
   private shotgunSeen = false;
+  private lastSwarm: boolean | null = null;
+  private lastPhoenix: boolean | null = null;
+  private lastShotgunShells: number | null = null;
+  private lastShotgunEquipped: boolean | null = null;
 
   constructor(private readonly ports: PlayStatusHudPorts) {
     const shell = ports.shell;
@@ -148,6 +152,10 @@ export class PlayStatusHud {
     this.annihilationPulse.reset();
     this.cullBrand.reset();
     this.shotgunSeen = false;
+    this.lastShotgunShells = null;
+    this.lastShotgunEquipped = null;
+    this.lastSwarm = null;
+    this.lastPhoenix = null;
     this.syncShotgun(0, 0);
     this.fogClear.reset();
     this.mobility.reset();
@@ -188,12 +196,16 @@ export class PlayStatusHud {
   }
 
   private syncSwarm(active: boolean): void {
+    if (this.lastSwarm === active) return;
+    this.lastSwarm = active;
     this.ports.swarmRoot.hidden = !active;
     this.ports.shell.dataset.swarmCurse = active ? "true" : "false";
   }
 
   private syncPhoenix(charges: number): void {
     const armed = charges > 0;
+    if (this.lastPhoenix === armed) return;
+    this.lastPhoenix = armed;
     this.ports.phoenixRoot.hidden = !armed;
     this.ports.shell.dataset.phoenix = armed ? "true" : "false";
   }
@@ -202,6 +214,9 @@ export class PlayStatusHud {
     const remaining = Math.max(0, Math.floor(shells));
     if (remaining > 0 || pumpSeconds > 0.0001) this.shotgunSeen = true;
     const equipped = this.shotgunSeen;
+    if (this.lastShotgunShells === remaining && this.lastShotgunEquipped === equipped) return;
+    this.lastShotgunShells = remaining;
+    this.lastShotgunEquipped = equipped;
     this.ports.shotgun.root.hidden = !equipped;
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.textContent = String(remaining);

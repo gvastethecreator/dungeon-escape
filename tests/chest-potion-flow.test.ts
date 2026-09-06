@@ -4,10 +4,10 @@ import * as THREE from "three";
 import {
   canCollectPickup,
   canInteractWithChest,
-  chestRewardAutoActivates,
   CHEST_INTERACTION_DISTANCE,
   PICKUP_COLLECTION_DISTANCE,
-} from "../src/world/StaticDungeonScene";
+} from "../src/world/InteractionReach";
+import { chestRewardAutoActivates } from "../src/world/StaticDungeonScene";
 import { createForgeChest } from "../src/world/ForgePropFactory";
 import { createResolveFlask } from "../src/world/ItemFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";

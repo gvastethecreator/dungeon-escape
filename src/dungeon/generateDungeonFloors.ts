@@ -1,4 +1,3 @@
-import { hashSeed } from "../core/random";
 import { generateCompletableDungeon } from "./completeness";
 import { refreshDungeonConnectivity } from "./generateDungeon";
 import {
@@ -188,10 +187,6 @@ function cloneDungeonGrid(dungeon: DungeonData): DungeonData {
   };
 }
 
-function stairYaw(seed: string): number {
-  return ((hashSeed(seed) % 4) * Math.PI) / 2;
-}
-
 function withSingleFloorMetadata(
   dungeon: DungeonData,
   rootSeed: string,
@@ -258,11 +253,6 @@ function withStackFloorMetadata(
     }
   }
 
-  // Single-floor campaigns keep empty stairs; multi-floor without a link is an error upstream.
-  if (count === 1 && stairs.length === 0) {
-    // no-op
-  }
-
   const floor: DungeonFloorMetadata = {
     index,
     number: index + 1,
@@ -299,9 +289,4 @@ export function generateDungeonFloorSet(
     signature: floors.map((floor) => floor.topologySignature).join("||"),
     shaftPlan: campaign.getShaftPlan(),
   };
-}
-
-/** @deprecated Prefer stack shafts; kept for tests that only need yaw hashing. */
-export function debugStairYaw(seed: string): number {
-  return stairYaw(seed);
 }

@@ -102,22 +102,28 @@ export function preferEnemyActivationPool(
   unlockedMaxTier: number,
   minSpread: number,
 ): number[] {
-  const spreadCandidates = candidates.filter((index) => {
+  const spreadCandidates: number[] = [];
+  const newest: number[] = [];
+  const preferred: number[] = [];
+  for (const index of candidates) {
     const enemy = reserve[index]!;
+    const isNewest = enemy.tier === unlockedMaxTier;
+    if (isNewest) newest.push(index);
     const farFromPulse = pulsePositions.every(
       (active) => enemyActivationDistance(enemy.position, active) >= minSpread,
     );
-    if (!farFromPulse) return false;
-    return activePositions.every(
-      (active) => enemyActivationDistance(enemy.position, active) >= minSpread,
-    );
-  });
-  const newest = candidates.filter((index) => reserve[index]!.tier === unlockedMaxTier);
-  const preferred =
-    newest.length > 0
-      ? newest.filter((index) => spreadCandidates.includes(index) || spreadCandidates.length === 0)
-      : [];
+    if (
+      !farFromPulse ||
+      !activePositions.every(
+        (active) => enemyActivationDistance(enemy.position, active) >= minSpread,
+      )
+    )
+      continue;
+    spreadCandidates.push(index);
+    if (isNewest) preferred.push(index);
+  }
   if (preferred.length > 0) return preferred;
   if (spreadCandidates.length > 0) return spreadCandidates;
+  if (newest.length > 0) return newest;
   return [...candidates];
 }

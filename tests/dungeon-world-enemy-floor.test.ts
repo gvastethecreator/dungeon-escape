@@ -624,7 +624,15 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(lowerPickup.collected).toBe(true);
       expect(upperPickup.collected).toBe(false);
 
+      world.restoreRuntimeProgress(
+        { difficultyElapsed: 0, swarmCurseActive: true, slowCurseRemaining: 6 },
+        lowerPickupPosition,
+      );
+      world.rebindActiveDungeon(floorSet.floors[0]!);
+      expect(world.isSwarmCurseActive).toBe(true);
       world.rebindActiveDungeon(floorSet.floors[1]!);
+      expect(world.isSwarmCurseActive).toBe(false);
+      expect(world.slowCurseRemaining).toBe(6);
       expect(internals.activeFloorRuntime).toBe(floor1);
       const upperChestPosition = upperChest.root.getWorldPosition(new THREE.Vector3());
       world.update(0.016, upperChestPosition, false, true);

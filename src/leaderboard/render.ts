@@ -16,14 +16,30 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
   const document = list.ownerDocument;
   const fragment = document.createDocumentFragment();
 
+  const starSummaries = new Map<
+    string,
+    { tokens: ReturnType<typeof expandBiomeStars>; counts: string }
+  >();
+
   for (const entry of entries) {
     const portrait =
       entry.portraitIndex !== undefined && entry.portraitIndex !== null
         ? portraitForIndex(entry.portraitIndex)
         : portraitForName(entry.playerName);
     const frame = frameForRank(entry.rank);
-    const playerStars = playerBiomeStars[entry.playerName] ?? {};
-    const starTokens = expandBiomeStars(playerStars);
+    let summary = starSummaries.get(entry.playerName);
+    if (!summary) {
+      const playerStars = playerBiomeStars[entry.playerName] ?? {};
+      summary = {
+        tokens: expandBiomeStars(playerStars),
+        counts: Object.entries(playerStars)
+          .filter(([, count]) => count > 0)
+          .map(([biomeLabel, count]) => `${biomeLabel}: ${count}`)
+          .join(" · "),
+      };
+      starSummaries.set(entry.playerName, summary);
+    }
+    const { tokens: starTokens, counts } = summary;
     const item = document.createElement("li");
     const face = document.createElement("div");
     const portraitImg = document.createElement("img");
@@ -73,10 +89,6 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     name.textContent = entry.playerName;
     name.title = `${entry.biome} · ${entry.difficulty}`;
     if (starTokens.length > 0) {
-      const counts = Object.entries(playerStars)
-        .filter(([, count]) => count > 0)
-        .map(([biomeLabel, count]) => `${biomeLabel}: ${count}`)
-        .join(" · ");
       stars.title = counts;
       stars.setAttribute("aria-label", `Biome stars: ${counts}`);
       for (const token of starTokens) {

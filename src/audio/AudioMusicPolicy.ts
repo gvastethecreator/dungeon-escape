@@ -75,7 +75,3 @@ export function musicTrackForBiome(
   const portal = `${exploration}-portal` as BiomePortalMusicTrack;
   return portal in MUSIC_ASSET_IDS ? portal : "biome-ancient-portal";
 }
-
-export function musicAssetIdForTrack(track: MusicTrack): string {
-  return MUSIC_ASSET_IDS[track];
-}

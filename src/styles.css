@@ -960,6 +960,7 @@ kbd {
 }
 
 .welcome-profile__form > .welcome-menu__item {
+  display: block;
   grid-column: 1 / -1;
 }
 

@@ -418,19 +418,17 @@ export class BiomeScreenParticles {
     context.clearRect(0, 0, this.#width, this.#height);
 
     for (const particle of this.#particles) {
-      const pulse =
-        particle.layer.motion === "pulse"
-          ? 0.64 + Math.sin(time * particle.phaseSpeed + particle.phase) * 0.3
-          : 1;
+      const phase = time * particle.phaseSpeed + particle.phase;
+      const sine = Math.sin(phase);
+      const pulse = particle.layer.motion === "pulse" ? 0.64 + sine * 0.3 : 1;
       const flicker =
         particle.layer.motion === "flicker"
           ? Math.sin(time * particle.phaseSpeed * 7 + particle.phase) > 0.25
             ? 1
             : 0.12
           : 1;
-      const orbitX = Math.cos(time * particle.phaseSpeed + particle.phase) * particle.orbitRadius;
-      const orbitY =
-        Math.sin(time * particle.phaseSpeed + particle.phase) * particle.orbitRadius * 0.56;
+      const orbitX = Math.cos(phase) * particle.orbitRadius;
+      const orbitY = sine * particle.orbitRadius * 0.56;
       const x = (particle.x + orbitX) * this.#width;
       const y = (particle.y + orbitY) * this.#height;
 

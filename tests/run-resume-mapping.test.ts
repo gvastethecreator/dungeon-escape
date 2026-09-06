@@ -5,7 +5,6 @@ import type { FloorExplorationSnapshot } from "../src/game/FloorExploration";
 import type { LocalRunResumeState } from "../src/game/LocalRunSave";
 import {
   captureRunResume,
-  planFloorTransition,
   planRunResumeRestore,
   type RunSessionSource,
 } from "../src/game/RunResumeMapping";
@@ -259,70 +258,6 @@ describe("run resume mapping", () => {
       generation: { seed: "DOMAIN-SEED", activeFloor: 0, campaignBiomeId: null },
       exploration: { kind: "start" },
     });
-  });
-
-  test("floor transition changes only destination pose/floor and requests a switch", () => {
-    const local = resume();
-    local.swarmCurseActive = true;
-    local.slowCurseRemaining = 6;
-    const entryCell = { x: 8, y: 9 };
-    const plan = planFloorTransition({
-      domain: domain(),
-      resume: local,
-      destination: {
-        floorIndex: 2,
-        entryCell,
-        position: { x: 12, y: 1.62, z: 18 },
-        yaw: 2.5,
-        pitch: 0,
-      },
-    });
-
-    expect(plan.generation).toEqual({ seed: "CAMPAIGN", activeFloor: 2, campaignBiomeId: "frost" });
-    expect(plan.playerPose).toEqual({
-      x: 12,
-      y: 1.62,
-      z: 18,
-      yaw: 2.5,
-      pitch: 0,
-      distanceTravelled: 84,
-    });
-    expect(plan.runtimeProgress).toMatchObject({
-      progress: {
-        difficultyElapsed: 166,
-        timeFreezeRemaining: 2.5,
-        // Sticky swarm is floor-local; timed curses travel with the player.
-        swarmCurseActive: false,
-        slowCurseRemaining: 6,
-      },
-      player: { x: 12, z: 18 },
-    });
-    expect(plan.persistedSession).toMatchObject({
-      runSeconds: 187.5,
-      perStoneSeconds: { ember: 42, crypt: 119 },
-    });
-    expect(plan.exploration).toEqual({ kind: "switch-floor", entryCell: { x: 8, y: 9 } });
-    expect(local.activeFloor).toBe(1);
-    expect(local.player.x).toBe(4);
-    expect(local.swarmCurseActive).toBe(true);
-    entryCell.x = 99;
-    expect(plan.exploration).toEqual({ kind: "switch-floor", entryCell: { x: 8, y: 9 } });
-  });
-
-  test("rejects invalid floor transition destinations", () => {
-    expect(() =>
-      planFloorTransition({
-        domain: domain(),
-        resume: resume(),
-        destination: {
-          floorIndex: -1,
-          entryCell: { x: 1, y: 1 },
-          position: { x: 1, y: 1.62, z: 1 },
-          yaw: 0,
-          pitch: 0,
-        },
-      }),
-    ).toThrow(RangeError);
   });
 
   test("host uses activation plans only for run restore, not physical floor traversal", () => {

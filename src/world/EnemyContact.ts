@@ -76,11 +76,12 @@ export function enemyStrikesPlayerVertically(
   archetype: Pick<EnemyArchetype, "height" | "hoverOffset" | "lowProfile">,
   eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
 ): boolean {
-  const playerBand = playerHurtVerticalRange(playerY, eyeHeight);
-  const enemyBand = enemyContactVerticalRange(enemy, archetype);
+  const seat = archetype.hoverOffset + (enemy.position.y - enemy.baseY);
+  const minY = Math.max(0, seat - 0.08);
+  const maxY = Math.max(minY + 0.1, enemySolidBodyHeight(archetype) + seat);
   // Vault: feet at or above the solid top (with a small clearance).
-  if (playerBand.minY >= enemyBand.maxY - VAULT_CLEARANCE_METERS) return false;
+  if (playerFeetY(playerY, eyeHeight) >= maxY - VAULT_CLEARANCE_METERS) return false;
   // Entirely under the strike volume (rare; floating hazards).
-  if (playerBand.maxY <= enemyBand.minY) return false;
+  if (playerY + 0.18 <= minY) return false;
   return true;
 }

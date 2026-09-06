@@ -159,16 +159,33 @@ type ResidentMinimapSingletonKey =
   | "mirrorCurse"
   | "spinCurse";
 
+const SINGLETONS: ReadonlyArray<readonly [ResidentMinimapSingletonKey, string]> = [
+  ["timeFreeze", "time-freeze"],
+  ["luminousWard", "luminous-ward"],
+  ["annihilationPulse", "annihilation-pulse"],
+  ["cullBrand", "cull-brand"],
+  ["shotgun", "shotgun"],
+  ["phoenixEgg", "phoenix-egg"],
+  ["map", "map"],
+  ["mobility", "mobility"],
+  ["clarity", "clarity"],
+  ["swarmCurse", "swarm-curse"],
+  ["slowCurse", "slow-curse"],
+  ["frenzyCurse", "frenzy-curse"],
+  ["gloomCurse", "gloom-curse"],
+  ["mirrorCurse", "mirror-curse"],
+  ["spinCurse", "spin-curse"],
+];
+
 function pickupState(binding: ResidentMinimapPickupBinding): number {
   return (binding.source.available ? 1 : 0) | (binding.source.collected ? 2 : 0);
 }
 
 function nextUncollectedCell(
   bindings: readonly ResidentMinimapPickupBinding[],
-  kind: string,
 ): MinimapCell | undefined {
   for (const binding of bindings) {
-    if (binding.source.kind === kind && !binding.source.collected) return binding.cell;
+    if (!binding.source.collected) return binding.cell;
   }
   return undefined;
 }
@@ -177,6 +194,10 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
   readonly features: MinimapFeatures;
   private readonly pickupStates: number[];
   private readonly stoneBindings: readonly ResidentMinimapPickupBinding[];
+  private readonly singletonBindings: readonly (readonly [
+    ResidentMinimapSingletonKey,
+    readonly ResidentMinimapPickupBinding[],
+  ])[];
   private revisionValue = 0;
   private cleared = false;
 
@@ -188,14 +209,16 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
       doors: input.doors,
       fires: input.fires,
       hazards: input.hazards,
-      // Enemy presentation remains global until RDL-15 establishes a resident
-      // owner. Never bake those markers into every floor projection.
+      // Enemy markers are supplied by the active runtime, not cached per floor.
       enemies: [],
       pickups: bindings.map(({ source, cell }) => ({ ...source, cell })),
       stairs: input.stairs,
       spawn: input.spawn,
       relic: input.relic,
     });
+    this.singletonBindings = SINGLETONS.map(
+      ([key, kind]) => [key, bindings.filter((binding) => binding.source.kind === kind)] as const,
+    );
     this.pickupStates = bindings.map(pickupState);
     this.stoneBindings = bindings.filter(
       (
@@ -292,25 +315,8 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
       changed = true;
     }
 
-    const singletons: ReadonlyArray<readonly [ResidentMinimapSingletonKey, string]> = [
-      ["timeFreeze", "time-freeze"],
-      ["luminousWard", "luminous-ward"],
-      ["annihilationPulse", "annihilation-pulse"],
-      ["cullBrand", "cull-brand"],
-      ["shotgun", "shotgun"],
-      ["phoenixEgg", "phoenix-egg"],
-      ["map", "map"],
-      ["mobility", "mobility"],
-      ["clarity", "clarity"],
-      ["swarmCurse", "swarm-curse"],
-      ["slowCurse", "slow-curse"],
-      ["frenzyCurse", "frenzy-curse"],
-      ["gloomCurse", "gloom-curse"],
-      ["mirrorCurse", "mirror-curse"],
-      ["spinCurse", "spin-curse"],
-    ];
-    for (const [key, kind] of singletons) {
-      const next = nextUncollectedCell(this.bindings, kind);
+    for (const [key, bindings] of this.singletonBindings) {
+      const next = nextUncollectedCell(bindings);
       if (this.features[key] === next) continue;
       this.features[key] = next;
       changed = true;

@@ -59,16 +59,6 @@ const REMOTE_IMMEDIATE = new Set([
   "dungeons/hydrate",
 ]);
 
-export function shellModeToEngine(mode: string | null | undefined): EngineMode {
-  if (mode === "play") return "play";
-  if (mode === "debug") return "debug";
-  return "editor";
-}
-
-export function engineModeToShell(mode: EngineMode): "editor" | "play" | "debug" {
-  return mode;
-}
-
 export type DomainBridgeOptions = {
   initialSeed?: string;
   authority?: AuthorityClient | null;

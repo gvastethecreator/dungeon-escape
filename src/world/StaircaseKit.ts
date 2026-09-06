@@ -23,15 +23,6 @@ export interface StairFlightBuild {
  * Full story-height stair flight with one collider per tread.
  * Place `root` at the lower landing world position; treads climb local +Z.
  */
-export function createDungeonStaircase(
-  direction: DungeonStairDirection,
-  materials: DungeonMaterials,
-  tileSize: number,
-  metrics: StoryMetrics = DEFAULT_STORY_METRICS,
-): THREE.Group {
-  return buildStairFlight(direction, materials, tileSize, metrics).root;
-}
-
 export function buildStairFlight(
   direction: DungeonStairDirection,
   materials: DungeonMaterials,

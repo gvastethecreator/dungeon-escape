@@ -1,3 +1,4 @@
+import { LeaderboardTimeoutError } from "../leaderboard/client";
 import { compareLeaderboardScore } from "../leaderboard/comparison";
 import type { LeaderboardEntry } from "../leaderboard/contract";
 import { COPY } from "./copy";
@@ -12,8 +13,6 @@ export type RoundResultsPublisher = (state: RoundResultsState) => void;
 export type RoundResultsLoader = (
   limit: number,
 ) => Promise<{ entries: readonly LeaderboardEntry[] }>;
-
-const TIMEOUT_MESSAGE = "Leaderboard request timed out.";
 
 function scoreGap(score: number, leaderScore: number): string {
   const difference = score - leaderScore;
@@ -110,7 +109,7 @@ export class RoundResultsController {
     try {
       return await this.load(this.limit);
     } catch (error) {
-      if (!(error instanceof Error) || error.message !== TIMEOUT_MESSAGE) throw error;
+      if (!(error instanceof LeaderboardTimeoutError)) throw error;
       if (sequence !== this.sequence) return null;
       return this.load(this.limit);
     }

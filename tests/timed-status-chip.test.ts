@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { formatTimedStatusSeconds, TIMED_STATUS_URGENT_SECONDS } from "../src/ui/TimedStatusChip";
+import {
+  TimedStatusChip,
+  formatTimedStatusSeconds,
+  TIMED_STATUS_URGENT_SECONDS,
+} from "../src/ui/TimedStatusChip";
 
 describe("TimedStatusChip", () => {
   test("formats active remaining seconds with urgent threshold", () => {
@@ -19,4 +23,40 @@ describe("TimedStatusChip", () => {
     expect(formatTimedStatusSeconds(0.00005).active).toBe(false);
     expect(formatTimedStatusSeconds(-1).label).toBe("");
   });
+});
+
+test("urgency crosses five seconds even when the rounded label stays unchanged", () => {
+  const attributes = new Set<string>();
+  const root = {
+    hidden: true,
+    toggleAttribute(name: string, force: boolean) {
+      if (force) attributes.add(name);
+      else attributes.delete(name);
+    },
+    removeAttribute(name: string) {
+      attributes.delete(name);
+    },
+  } as unknown as HTMLElement;
+  const value = {
+    textContent: "",
+    dateTime: "",
+    setAttribute() {},
+    removeAttribute() {},
+  } as unknown as HTMLElement;
+  const chip = new TimedStatusChip({
+    elements: { root, value },
+    shell: { dataset: {} } as HTMLElement,
+    shellDatasetKey: "freeze",
+    ariaRemaining: "Time remaining",
+  });
+  chip.sync(5.04);
+  expect(attributes.has("data-urgent")).toBe(false);
+  chip.sync(4.99);
+  expect(value.textContent).toBe("5.0s");
+  expect(attributes.has("data-urgent")).toBe(true);
+  chip.reset();
+  expect(root.hidden).toBe(true);
+  chip.sync(4.99);
+  expect(root.hidden).toBe(false);
+  expect(attributes.has("data-urgent")).toBe(true);
 });

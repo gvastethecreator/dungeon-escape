@@ -1,3 +1,4 @@
+import { LeaderboardTimeoutError } from "../src/leaderboard/client";
 import { describe, expect, test } from "bun:test";
 
 import type { LeaderboardEntry } from "../src/leaderboard/contract";
@@ -39,7 +40,7 @@ describe("RoundResultsController", () => {
     const states: RoundResultsState[] = [];
     const retrying = new RoundResultsController(async () => {
       calls += 1;
-      if (calls === 1) throw new Error("Leaderboard request timed out.");
+      if (calls === 1) throw new LeaderboardTimeoutError();
       return response(80);
     });
 
@@ -47,11 +48,14 @@ describe("RoundResultsController", () => {
     expect(calls).toBe(2);
     expect(states.at(-1)?.kind).toBe("ranked");
 
+    let failures = 0;
     const unavailable = new RoundResultsController(async () => {
-      throw new Error("offline");
+      failures += 1;
+      throw new Error("Leaderboard request timed out.");
     });
     await unavailable.begin(100, (state) => states.push(state));
     expect(states.at(-1)?.kind).toBe("unavailable");
+    expect(failures).toBe(1);
   });
 
   test("ignores stale responses after a newer comparison", async () => {

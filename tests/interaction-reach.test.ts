@@ -11,10 +11,6 @@ import {
   shouldOpenChest,
   STONE_COLLECTION_DISTANCE,
 } from "../src/world/InteractionReach";
-import {
-  canCollectPickupAt as canCollectPickupAtScene,
-  CHEST_INTERACTION_DISTANCE as SCENE_CHEST_DISTANCE,
-} from "../src/world/StaticDungeonScene";
 
 describe("InteractionReach", () => {
   test("range helpers match chest and pickup limits", () => {
@@ -34,13 +30,6 @@ describe("InteractionReach", () => {
     expect(canCollectPickup(STONE_COLLECTION_DISTANCE, false, "stone")).toBe(true);
     expect(canCollectPickup(STONE_COLLECTION_DISTANCE + 0.01, false, "stone")).toBe(false);
     expect(canInteractWithChest(CHEST_INTERACTION_DISTANCE, true)).toBe(false);
-  });
-
-  test("StaticDungeonScene re-exports stay aligned", () => {
-    expect(SCENE_CHEST_DISTANCE).toBe(CHEST_INTERACTION_DISTANCE);
-    expect(canCollectPickupAtScene({ x: 0, z: 0 }, { x: PICKUP_COLLECTION_DISTANCE, z: 0 })).toBe(
-      true,
-    );
   });
 
   test("picks the nearest in-range target", () => {

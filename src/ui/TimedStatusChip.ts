@@ -23,12 +23,12 @@ export function formatTimedStatusSeconds(remaining: number): TimedStatusDisplay 
   if (!active) {
     return { active: false, seconds: 0, label: "", dateTime: "", urgent: false };
   }
-  const label = `${seconds.toFixed(1)}s`;
+  const rounded = seconds.toFixed(1);
   return {
     active: true,
     seconds,
-    label,
-    dateTime: `PT${seconds.toFixed(1)}S`,
+    label: `${rounded}s`,
+    dateTime: `PT${rounded}S`,
     urgent: seconds <= TIMED_STATUS_URGENT_SECONDS,
   };
 }
@@ -53,22 +53,32 @@ export interface TimedStatusChipPorts {
  */
 export class TimedStatusChip {
   private lastLabel = "";
+  private lastActive: boolean | null = null;
+  private lastUrgent: boolean | null = null;
 
   constructor(private readonly ports: TimedStatusChipPorts) {}
 
   reset(): void {
     this.lastLabel = "";
+    this.lastActive = null;
+    this.lastUrgent = null;
     this.sync(0);
   }
 
   sync(remaining: number): void {
     const display = formatTimedStatusSeconds(remaining);
     const { elements, shell, shellDatasetKey, ariaRemaining } = this.ports;
-    elements.root.hidden = !display.active;
-    shell.dataset[shellDatasetKey] = display.active ? "true" : "false";
+    if (this.lastActive !== display.active) {
+      this.lastActive = display.active;
+      elements.root.hidden = !display.active;
+      shell.dataset[shellDatasetKey] = display.active ? "true" : "false";
+    }
+    if (this.lastUrgent !== display.urgent) {
+      this.lastUrgent = display.urgent;
+      elements.root.toggleAttribute("data-urgent", display.urgent);
+    }
     if (!display.active) {
       this.lastLabel = "";
-      elements.root.removeAttribute("data-urgent");
       return;
     }
     if (display.label === this.lastLabel) return;
@@ -80,6 +90,5 @@ export class TimedStatusChip {
       elements.value.setAttribute("datetime", display.dateTime);
     }
     elements.value.setAttribute("aria-label", `${display.label} ${ariaRemaining}`);
-    elements.root.toggleAttribute("data-urgent", display.urgent);
   }
 }

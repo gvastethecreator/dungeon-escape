@@ -7,6 +7,7 @@ import {
   isBiomeUnlocked,
   markPlayerRunCompleted,
   readPlayerProfile,
+  savePlayerIdentity,
   updatePlayerIdentity,
   writePlayerProfile,
 } from "../src/game/PlayerProfile";
@@ -126,4 +127,32 @@ describe("persistent player profile and ordered campaign", () => {
     const kept = updatePlayerIdentity(renamed!, "Runner", 2, 300);
     expect(kept?.highestUnlockedRank).toBe(listBiomeIds().length - 1);
   });
+});
+
+test("identity save preserves campaign and leaves stored state intact after rejection", () => {
+  const storage = memoryStorage();
+  const original = completeCampaignBiome(createPlayerProfile("Runner", 2, 100)!, "ancient", 200);
+  const saved = savePlayerIdentity(original, "Renamed", 4, storage);
+  expect(saved.ok).toBe(true);
+  expect(readPlayerProfile(storage)).toMatchObject({
+    name: "Renamed",
+    avatarIndex: 4,
+    clears: { ancient: 1 },
+    highestUnlockedRank: 1,
+  });
+  const before = storage.getItem(PLAYER_PROFILE_KEY);
+  expect(savePlayerIdentity(original, "", 4, storage)).toEqual({
+    ok: false,
+    reason: "invalid-identity",
+  });
+  expect(storage.getItem(PLAYER_PROFILE_KEY)).toBe(before);
+  expect(
+    savePlayerIdentity(original, "Valid", 4, {
+      ...memoryStorage(),
+      setItem() {
+        throw new Error("storage denied");
+      },
+    }),
+  ).toEqual({ ok: false, reason: "storage-blocked" });
+  expect(original.name).toBe("Runner");
 });

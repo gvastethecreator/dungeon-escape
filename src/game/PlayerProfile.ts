@@ -191,3 +191,26 @@ export function writePlayerProfile(
     return false;
   }
 }
+
+export type SavePlayerIdentityResult =
+  | { ok: true; profile: PlayerProfile }
+  | { ok: false; reason: "invalid-identity" | "storage-blocked" };
+
+/** Saves identity while retaining the existing campaign progress. */
+export function savePlayerIdentity(
+  current: PlayerProfile | null,
+  name: unknown,
+  avatarIndex: number,
+  storage?: StoragePort,
+): SavePlayerIdentityResult {
+  const profile = current
+    ? updatePlayerIdentity(current, name, avatarIndex)
+    : createPlayerProfile(name, avatarIndex);
+  if (!profile) return { ok: false, reason: "invalid-identity" };
+  try {
+    if (writePlayerProfile(profile, storage)) return { ok: true, profile };
+  } catch {
+    // Accessing localStorage itself can fail before the storage method runs.
+  }
+  return { ok: false, reason: "storage-blocked" };
+}

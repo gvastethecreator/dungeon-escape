@@ -1,20 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { executeSim, type FullRunSnapshot } from "../src/domain/runtime";
-import {
-  createDomainBridge,
-  engineModeToShell,
-  roomLabelForCell,
-  shellModeToEngine,
-} from "../src/domain/bridge";
+import { createDomainBridge, roomLabelForCell } from "../src/domain/bridge";
 
 describe("dungeon domain bridge", () => {
-  test("maps shell and engine modes", () => {
-    expect(shellModeToEngine(null)).toBe("editor");
-    expect(shellModeToEngine("play")).toBe("play");
-    expect(shellModeToEngine("debug")).toBe("debug");
-    expect(engineModeToShell("editor")).toBe("editor");
-  });
-
   test("room labels from geometry", () => {
     const rooms = [
       { id: 0, x: 0, y: 0, width: 3, height: 3, role: "entrance" },

@@ -1,20 +1,18 @@
-import {
-  LEADERBOARD_PORTRAIT_COUNT,
-  portraitForIndex,
-  randomPortraitIndex,
-} from "./leaderboard/portraits";
+import { portraitForIndex, randomPortraitIndex } from "./leaderboard/portraits";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
 import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
-import { readPlayerProfile } from "./game/PlayerProfile";
+import { readPlayerProfile, savePlayerIdentity } from "./game/PlayerProfile";
+import { normalizePlayerName } from "./leaderboard/contract";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime } from "./shellRoute";
 import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
-import type { DungeonData } from "./dungeon/types";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
+import { setShellInteraction } from "./ui/ShellInteraction";
+import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 import "./styles.css";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -32,9 +30,11 @@ const welcomeProfile = element<HTMLElement>("welcome-profile");
 const welcomeLeaderboard = element<HTMLElement>("welcome-leaderboard");
 const leaderboardList = element<HTMLOListElement>("leaderboard-list");
 const leaderboardStatus = element<HTMLElement>("leaderboard-status");
+const leaderboardRetry = element<HTMLButtonElement>("leaderboard-retry");
 const hallToggle = element<HTMLButtonElement>("welcome-hall-toggle");
 const welcomeProfileForm = element<HTMLFormElement>("welcome-profile-form");
 const profileName = element<HTMLInputElement>("welcome-profile-name");
+const profileStatus = element<HTMLElement>("welcome-profile-status");
 const profileAvatar = element<HTMLImageElement>("welcome-profile-avatar-image");
 const profileBack = element<HTMLButtonElement>("welcome-profile-back");
 const profileSubmit = element<HTMLButtonElement>("welcome-profile-submit");
@@ -42,11 +42,21 @@ const continueButton = element<HTMLButtonElement>("welcome-continue");
 const boot = element<HTMLElement>("boot-screen");
 const bootFill = element<HTMLElement>("boot-fill");
 const bootStatus = element<HTMLElement>("boot-status");
+const bootRetry = element<HTMLButtonElement>("boot-retry");
 const status = element<HTMLElement>("welcome-status");
 const particleCanvas = element<HTMLCanvasElement>("welcome-particles");
 const particles = new BiomeScreenParticles(particleCanvas, "ancient", { seedSalt: 71 });
 let runtimeStarted = false;
+const shellEvents = new AbortController();
 let avatarDraft = randomPortraitIndex();
+const profileAvatarControl = new ProfileAvatarControl(
+  element<HTMLButtonElement>("welcome-profile-avatar"),
+  profileAvatar,
+  (index) => {
+    avatarDraft = index;
+  },
+  shellEvents.signal,
+);
 
 function readShellProfile(): { name: string; avatarIndex: number } | null {
   const profile = readPlayerProfile();
@@ -61,6 +71,14 @@ function showHome(): void {
 }
 
 function showProfile(required: boolean): void {
+  const profile = readShellProfile();
+  if (profile) {
+    profileName.value = profile.name;
+    avatarDraft = profile.avatarIndex;
+    profileAvatarControl.setIndex(avatarDraft);
+  }
+  profileStatus.textContent = "";
+  profileName.removeAttribute("aria-invalid");
   welcomeHome.hidden = true;
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
@@ -70,16 +88,15 @@ function showProfile(required: boolean): void {
   window.requestAnimationFrame(() => profileName.focus());
 }
 
-function updateAvatar(): void {
-  const portrait = portraitForIndex(avatarDraft);
-  profileAvatar.src = portrait.src;
-  profileAvatar.title = `Change avatar · ${portrait.title}`;
-}
-
 async function refreshLeaderboard(): Promise<void> {
+  if (leaderboardRetry.disabled) return;
+  const retryHadFocus = document.activeElement === leaderboardRetry;
+  leaderboardRetry.disabled = true;
+  leaderboardList.setAttribute("aria-busy", "true");
   leaderboardStatus.textContent = "Reading records…";
   try {
     const response = await loadLeaderboard();
+    if (runtimeStarted) return;
     renderWelcomeLeaderboard({
       list: leaderboardList,
       entries: response.entries,
@@ -89,10 +106,17 @@ async function refreshLeaderboard(): Promise<void> {
       },
     });
     hallToggle.hidden = response.entries.length <= 3;
+    leaderboardRetry.hidden = true;
+    if (
+      retryHadFocus &&
+      (document.activeElement === document.body || document.activeElement === leaderboardRetry)
+    )
+      (hallToggle.hidden ? leaderboardStatus : hallToggle).focus();
     leaderboardStatus.textContent = response.entries.length
       ? `${response.entries.length} record${response.entries.length === 1 ? "" : "s"} in the hall.`
       : "No escapes recorded yet.";
   } catch (error) {
+    if (runtimeStarted) return;
     renderWelcomeLeaderboard({
       list: leaderboardList,
       entries: [],
@@ -101,7 +125,13 @@ async function refreshLeaderboard(): Promise<void> {
     });
     hallToggle.hidden = true;
     leaderboardStatus.textContent = "Leaderboard unavailable.";
+    leaderboardRetry.hidden = false;
     console.warn("Leaderboard could not be loaded", error);
+  } finally {
+    if (!runtimeStarted) {
+      leaderboardRetry.disabled = false;
+      leaderboardList.setAttribute("aria-busy", "false");
+    }
   }
 }
 
@@ -118,7 +148,7 @@ function hydrateWelcome(): void {
   } else {
     showProfile(true);
   }
-  updateAvatar();
+  profileAvatarControl.setIndex(avatarDraft);
 
   const save = readLocalRunSave();
   const canContinue = canContinueLocalRun(save);
@@ -129,10 +159,7 @@ function hydrateWelcome(): void {
     const biomeLabel =
       biomeId && isBiomeId(biomeId)
         ? getBiomeIdentity(biomeId).label
-        : resolveDungeonMood(
-            { seed: save.state.seed, seedHash: hashSeed(save.state.seed) } as DungeonData,
-            save.state.profile,
-          ).label;
+        : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).label;
     element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
     element<HTMLElement>("welcome-save-details").textContent =
       `Floor ${save.state.floor} · Saved descent ready.`;
@@ -152,7 +179,9 @@ function hydrateWelcome(): void {
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
   if (runtimeStarted) return;
   runtimeStarted = true;
+  shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
+  if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
   particles.destroy();
   welcome.hidden = true;
@@ -166,50 +195,120 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
     await import("./main");
   } catch (error) {
     console.error("Dungeon runtime failed to load", error);
-    bootStatus.textContent = "Runtime failed to load. Reload to retry.";
+    bootStatus.textContent = "Runtime failed to load. Reload the game to try again.";
+    boot.setAttribute("aria-busy", "false");
+    bootRetry.hidden = false;
+    bootRetry.focus();
   }
 }
 
 function bindRouteButton(id: string): void {
-  element<HTMLButtonElement>(id).addEventListener("click", (event) => {
-    if (runtimeStarted) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    void loadRuntime({ type: "click", targetId: id });
-  });
+  element<HTMLButtonElement>(id).addEventListener(
+    "click",
+    (event) => {
+      if (runtimeStarted) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void loadRuntime({ type: "click", targetId: id });
+    },
+    { signal: shellEvents.signal },
+  );
 }
 
 for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
+bootRetry.addEventListener("click", () => window.location.reload());
+leaderboardRetry.addEventListener("click", () => void refreshLeaderboard(), {
+  signal: shellEvents.signal,
+});
 
-element<HTMLButtonElement>("welcome-profile-edit").addEventListener("click", () =>
-  showProfile(false),
+element<HTMLButtonElement>("welcome-profile-edit").addEventListener(
+  "click",
+  () => showProfile(false),
+  { signal: shellEvents.signal },
 );
-profileBack.addEventListener("click", showHome);
-element<HTMLButtonElement>("welcome-profile-avatar").addEventListener("click", () => {
-  avatarDraft = (avatarDraft + 1) % LEADERBOARD_PORTRAIT_COUNT;
-  updateAvatar();
-});
-welcomeProfileForm.addEventListener("submit", (event) => {
-  if (runtimeStarted) return;
-  event.preventDefault();
-  void loadRuntime({
-    type: "profile-submit",
-    profileName: profileName.value,
-    avatarIndex: avatarDraft,
-  });
-});
+function cancelProfile(): void {
+  if (runtimeStarted || profileBack.hidden) return;
+  showHome();
+  element<HTMLButtonElement>("welcome-profile-edit").focus();
+}
+profileBack.addEventListener("click", cancelProfile, { signal: shellEvents.signal });
+profileName.addEventListener(
+  "input",
+  () => {
+    profileName.removeAttribute("aria-invalid");
+    profileStatus.textContent = "";
+  },
+  { signal: shellEvents.signal },
+);
+welcomeProfile.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key !== "Escape" || profileBack.hidden || runtimeStarted) return;
+    event.preventDefault();
+    cancelProfile();
+  },
+  { signal: shellEvents.signal },
+);
+welcomeProfileForm.addEventListener(
+  "submit",
+  (event) => {
+    if (runtimeStarted) return;
+    event.preventDefault();
+    if (!normalizePlayerName(profileName.value)) {
+      profileStatus.textContent = "Use 1–20 letters, numbers, spaces, or . _ ' -";
+      profileName.setAttribute("aria-invalid", "true");
+      profileName.focus();
+      return;
+    }
+    profileName.removeAttribute("aria-invalid");
+    const currentProfile = readPlayerProfile();
+    if (currentProfile) {
+      const result = savePlayerIdentity(currentProfile, profileName.value, avatarDraft);
+      if (!result.ok) {
+        profileStatus.textContent =
+          "This browser blocked saving. Check storage access and try again.";
+        return;
+      }
+      hydrateWelcome();
+      status.textContent = "Player saved.";
+      element<HTMLButtonElement>("welcome-profile-edit").focus();
+      return;
+    }
+    void loadRuntime({
+      type: "profile-submit",
+      profileName: profileName.value,
+      avatarIndex: avatarDraft,
+    });
+  },
+  { signal: shellEvents.signal },
+);
 
-element<HTMLButtonElement>("welcome-hall-toggle").addEventListener("click", () => {
-  const hall = element<HTMLElement>("welcome-leaderboard");
-  const expanded = hall.classList.toggle("is-expanded");
-  element<HTMLButtonElement>("welcome-hall-toggle").setAttribute("aria-expanded", String(expanded));
-});
-element<HTMLButtonElement>("welcome-music-toggle").addEventListener("click", (event) => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const muted = !readMusicMuted();
-  writeMusicMuted(muted);
-  applyWelcomeMusicToggle(button, muted, muted ? "Enable music" : "Disable music");
-});
+element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
+  "click",
+  () => {
+    const hall = element<HTMLElement>("welcome-leaderboard");
+    const expanded = hall.classList.toggle("is-expanded");
+    element<HTMLButtonElement>("welcome-hall-toggle").setAttribute(
+      "aria-expanded",
+      String(expanded),
+    );
+    const label = hallToggle.querySelector<HTMLElement>("span");
+    const arrow = hallToggle.lastElementChild;
+    if (label) label.textContent = expanded ? "HIDE HALL" : "VIEW HALL";
+    if (arrow) arrow.textContent = expanded ? "↑" : "→";
+  },
+  { signal: shellEvents.signal },
+);
+element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
+  "click",
+  (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const muted = !readMusicMuted();
+    writeMusicMuted(muted);
+    applyWelcomeMusicToggle(button, muted, muted ? "Enable music" : "Disable music");
+  },
+  { signal: shellEvents.signal },
+);
 
 if (shouldLoadDungeonRuntime(window.location.search)) {
   void loadRuntime();
@@ -219,6 +318,7 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   shell?.classList.add("is-welcome");
   shell?.setAttribute("data-runtime-state", "deferred");
   welcome.hidden = false;
+  if (shell) setShellInteraction(shell, "welcome");
   particles.setActive(true);
   document.body.classList.remove("is-booting");
   boot.hidden = true;

@@ -58,14 +58,4 @@ describe("architecture batch wiring 2026-08-01", () => {
     expect(main).toContain("renderCaps.adaptiveCrtDisableMs");
     expect(main).not.toContain("adaptiveCrtDisableMs - 8");
   });
-
-  test("StaticDungeonScene re-exports reach without local predicates", async () => {
-    const source = await Bun.file(
-      new URL("../src/world/StaticDungeonScene.ts", import.meta.url),
-    ).text();
-    expect(source).toContain('} from "./InteractionReach"');
-    expect(source).toContain("canInteractWithChest");
-    expect(source).toContain("CHEST_INTERACTION_DISTANCE");
-    expect(source).not.toContain("canInteractWithChestReach");
-  });
 });

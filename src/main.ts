@@ -1,3 +1,4 @@
+import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
 import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
@@ -104,6 +105,8 @@ import {
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
+import { setShellInteraction } from "./ui/ShellInteraction";
+import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
@@ -174,7 +177,7 @@ import {
 import { isLeaderboardEligible, runSourceForDungeon, type RunSource } from "./game/RunSource";
 import {
   completeCampaignBiome,
-  createPlayerProfile,
+  savePlayerIdentity,
   isBiomeUnlocked,
   markPlayerRunCompleted,
   readPlayerProfile,
@@ -265,6 +268,7 @@ const elements = {
   leaderboardList: requireElement<HTMLOListElement>("#leaderboard-list"),
   welcomeHallToggle: requireElement<HTMLButtonElement>("#welcome-hall-toggle"),
   leaderboardStatus: requireElement<HTMLElement>("#leaderboard-status"),
+  leaderboardRetry: requireElement<HTMLButtonElement>("#leaderboard-retry"),
   generationForm: requireElement<HTMLFormElement>("#generation-form"),
   seed: requireElement<HTMLInputElement>("#seed"),
   roomCount: requireElement<HTMLInputElement>("#room-count"),
@@ -768,6 +772,14 @@ let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
 let playerProfile: PlayerProfile | null = readPlayerProfile();
 let profileAvatarDraft = playerProfile?.avatarIndex ?? 0;
+const profileAvatarControl = new ProfileAvatarControl(
+  elements.welcomeProfileAvatar,
+  elements.welcomeProfileAvatarImage,
+  (index) => {
+    profileAvatarDraft = index;
+    playCue("mode");
+  },
+);
 let campaignClearRecordedForRun = false;
 let leaderboardLoadSequence = 0;
 const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
@@ -1001,9 +1013,7 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
 
 function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): void {
   if (!dungeon) return;
-  if (plan.exploration.kind === "switch-floor") {
-    floorExploration.switchFloor(dungeon, plan.exploration.entryCell);
-  } else if (plan.exploration.kind === "restore") {
+  if (plan.exploration.kind === "restore") {
     const restored = floorExploration.restore(dungeon, plan.exploration.state, dungeon.spawn);
     if (!restored.ok) floorExploration.start(dungeon, dungeon.spawn);
   } else if (allowStart) {
@@ -1142,23 +1152,21 @@ function syncPlayerProfileUi(): void {
   elements.welcomePlayerName.textContent = playerProfile.name;
   elements.welcomePlayerAvatar.src = portrait.src;
   elements.welcomePlayerAvatar.alt = "";
-  elements.welcomeProfileAvatarImage.src = portrait.src;
-  elements.welcomeProfileAvatar.title = `Change avatar · ${portrait.title}`;
+  profileAvatarControl.setIndex(playerProfile.avatarIndex);
 }
 
 function persistPlayerIdentity(nameInput: unknown, avatarIndex: number): boolean {
-  const nextProfile = playerProfile
-    ? updatePlayerIdentity(playerProfile, nameInput, avatarIndex)
-    : createPlayerProfile(nameInput, avatarIndex);
-  if (!nextProfile) {
-    elements.welcomeProfileStatus.textContent = "Use 1–20 letters, numbers, spaces, or . _ ' -";
+  const result = savePlayerIdentity(playerProfile, nameInput, avatarIndex);
+  elements.welcomeProfileName.removeAttribute("aria-invalid");
+  if (!result.ok) {
+    const invalid = result.reason === "invalid-identity";
+    if (invalid) elements.welcomeProfileName.setAttribute("aria-invalid", "true");
+    elements.welcomeProfileStatus.textContent = invalid
+      ? "Use 1–20 letters, numbers, spaces, or . _ ' -"
+      : "This browser blocked saving. Check storage access and try again.";
     return false;
   }
-  if (!writePlayerProfile(nextProfile)) {
-    elements.welcomeProfileStatus.textContent =
-      "This browser blocked saving. Check storage access and try again.";
-    return false;
-  }
+  const nextProfile = result.profile;
   playerProfile = nextProfile;
   profileAvatarDraft = nextProfile.avatarIndex;
   try {
@@ -1202,12 +1210,11 @@ function showPlayerProfileEditor(required = playerProfile === null): void {
   elements.welcomeProfileBack.hidden = required;
   elements.welcomeProfileSubmit.textContent = required ? "START NEW GAME" : "SAVE CHANGES";
   elements.welcomeProfileName.value = draftName;
+  elements.welcomeProfileName.removeAttribute("aria-invalid");
   elements.welcomeProfileStatus.textContent = required
     ? "Your player and unlocked levels are saved in this browser."
     : "Name, avatar, and unlocked levels stay together.";
-  const portrait = portraitForIndex(profileAvatarDraft);
-  elements.welcomeProfileAvatarImage.src = portrait.src;
-  elements.welcomeProfileAvatar.title = `Change avatar · ${portrait.title}`;
+  profileAvatarControl.setIndex(profileAvatarDraft);
   syncWelcomeLeaderboardVisibility();
   window.requestAnimationFrame(() => elements.welcomeProfileName.focus());
 }
@@ -1226,6 +1233,10 @@ function focusWelcomeEntry(): void {
 function setWelcomeOpen(open: boolean): void {
   welcomeOpen = open;
   elements.welcomeScreen.hidden = !open;
+  setShellInteraction(
+    elements.shell,
+    elements.bootScreen.hidden ? (open ? "welcome" : "runtime") : "boot",
+  );
   welcomeScreenParticles.setActive(open);
   elements.shell.classList.toggle("is-welcome", open);
   if (open) {
@@ -1822,6 +1833,9 @@ function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
 
 async function refreshLeaderboard(): Promise<void> {
   const sequence = ++leaderboardLoadSequence;
+  const retryHadFocus = document.activeElement === elements.leaderboardRetry;
+  elements.leaderboardRetry.disabled = true;
+  elements.leaderboardList.setAttribute("aria-busy", "true");
   elements.leaderboardStatus.textContent = COPY.leaderboard.loading;
   elements.welcomeLeaderboard.classList.remove("is-expanded");
   elements.welcomeHallToggle.hidden = true;
@@ -1837,6 +1851,17 @@ async function refreshLeaderboard(): Promise<void> {
     syncWelcomeArt();
     renderLeaderboard(response.entries);
     elements.welcomeHallToggle.hidden = response.entries.length <= 3;
+    elements.leaderboardRetry.hidden = true;
+    if (
+      retryHadFocus &&
+      (document.activeElement === document.body ||
+        document.activeElement === elements.leaderboardRetry)
+    ) {
+      (elements.welcomeHallToggle.hidden
+        ? elements.leaderboardStatus
+        : elements.welcomeHallToggle
+      ).focus();
+    }
     if (!elements.welcomeBiomePicker.hidden) renderBiomePicker();
     elements.leaderboardStatus.textContent = response.entries.length
       ? `${response.entries.length} record${response.entries.length === 1 ? "" : "s"} in the hall.`
@@ -1848,7 +1873,13 @@ async function refreshLeaderboard(): Promise<void> {
     renderLeaderboard([]);
     elements.welcomeHallToggle.hidden = true;
     elements.leaderboardStatus.textContent = COPY.leaderboard.unavailable;
+    elements.leaderboardRetry.hidden = false;
     console.warn("Leaderboard could not be loaded", error);
+  } finally {
+    if (sequence === leaderboardLoadSequence) {
+      elements.leaderboardRetry.disabled = false;
+      elements.leaderboardList.setAttribute("aria-busy", "false");
+    }
   }
 }
 
@@ -4450,6 +4481,9 @@ elements.welcomeNew.addEventListener("click", () => {
   void audio.unlock();
   showBiomePicker();
 });
+elements.leaderboardRetry.addEventListener("click", () => {
+  if (!elements.leaderboardRetry.disabled) void refreshLeaderboard();
+});
 elements.welcomeHallToggle.addEventListener("click", () => {
   const expanded = !elements.welcomeLeaderboard.classList.contains("is-expanded");
   elements.welcomeLeaderboard.classList.toggle("is-expanded", expanded);
@@ -4467,12 +4501,16 @@ elements.welcomeProfileBack.addEventListener("click", () => {
   showWelcomeHome();
   window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
 });
-elements.welcomeProfileAvatar.addEventListener("click", () => {
-  profileAvatarDraft = (profileAvatarDraft + 1) % LEADERBOARD_PORTRAIT_COUNT;
-  const portrait = portraitForIndex(profileAvatarDraft);
-  elements.welcomeProfileAvatarImage.src = portrait.src;
-  elements.welcomeProfileAvatar.title = `Change avatar · ${portrait.title}`;
-  playCue("mode");
+elements.welcomeProfileName.addEventListener("input", () => {
+  elements.welcomeProfileName.removeAttribute("aria-invalid");
+  elements.welcomeProfileStatus.textContent = "";
+});
+elements.welcomeProfile.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || elements.welcomeProfileBack.hidden) return;
+  event.preventDefault();
+  event.stopPropagation();
+  showWelcomeHome();
+  elements.welcomeProfileEdit.focus();
 });
 elements.welcomeProfileForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -5606,8 +5644,8 @@ async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): P
     !signal?.aborted &&
     performance.now() - started < timeoutMs
   ) {
-    // Race a short timer so a stalled rAF cannot freeze the load cover forever.
-    await Promise.race([waitAnimationFrames(1, signal), waitMs(32, signal)]);
+    // A stalled frame must not freeze the load cover or retain abandoned callbacks.
+    await waitForFrame(32, signal);
   }
   if (expectedSequence !== renderWarmupSequence || renderWarmupReady || signal?.aborted) return;
   markRendererWarmupReady(
@@ -5628,6 +5666,7 @@ async function dismissBootScreen(): Promise<void> {
   elements.bootScreen.setAttribute("aria-busy", "false");
   window.setTimeout(() => {
     elements.bootScreen.hidden = true;
+    setShellInteraction(elements.shell, welcomeOpen ? "welcome" : "runtime");
     // Some browsers return focus to body when the covering boot region becomes
     // hidden. Restore the first real menu action after that observable milestone.
     if (welcomeOpen) focusWelcomeEntry();
@@ -5641,7 +5680,7 @@ function consumeShellIntent(): void {
   if (intent.type === "profile-submit") {
     profileAvatarDraft = intent.avatarIndex;
     elements.welcomeProfileName.value = intent.profileName;
-    elements.welcomeProfileAvatarImage.src = portraitForIndex(profileAvatarDraft).src;
+    profileAvatarControl.setIndex(profileAvatarDraft);
     elements.welcomeProfileForm.requestSubmit();
     return;
   }

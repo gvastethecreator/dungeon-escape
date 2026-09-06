@@ -109,7 +109,6 @@ import {
 } from "../game/RunPowerRuntime";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
-import { PhoenixEggVfx } from "./PhoenixEggVfx";
 import { ShotgunBlastVfx } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
@@ -219,11 +218,6 @@ export interface WorldUpdate {
   interactionPrompt: "open-chest" | "take-torch" | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
-  /** @deprecated Walkable stairs no longer emit transitions. Always null. */
-  floorTransition: {
-    direction: "up" | "down";
-    targetFloor: number;
-  } | null;
   /** Deterministic biome pressure window derived from the run clock. */
   biomeEvent: BiomeEventSnapshot;
   /** Unit XZ push away from the attacker(s); null when no hit this frame. */
@@ -387,7 +381,6 @@ export class DungeonWorld {
   private readonly powers = createRunPowerRuntime();
   private cullBrandVfx: CullBrandVfx | null = null;
   private controlCurseVfx: ControlCurseVfx | null = null;
-  private phoenixEggVfx: PhoenixEggVfx | null = null;
   private playerAirborne = false;
   private readonly stoneTextures = new Map<StoneId, THREE.Texture>();
   private activeMood: DungeonMood = getDungeonMood("ash");
@@ -641,6 +634,9 @@ export class DungeonWorld {
    * Does not rebuild meshes or colliders.
    */
   rebindActiveDungeon(dungeon: DungeonData): void {
+    if ((this.dungeon?.floor?.index ?? 0) !== (dungeon.floor?.index ?? 0)) {
+      this.powers.swarmCurseActive = false;
+    }
     this.dungeon = dungeon;
     this.bindActiveFloorRuntime(dungeon.floor?.index ?? 0);
   }
@@ -918,8 +914,6 @@ export class DungeonWorld {
     this.group.add(this.cullBrandVfx.root);
     this.controlCurseVfx = new ControlCurseVfx(this.textureLifecycle.textureSink);
     this.group.add(this.controlCurseVfx.root);
-    this.phoenixEggVfx = new PhoenixEggVfx();
-    this.group.add(this.phoenixEggVfx.root);
     this.mobilityBoostVfx = new MobilityBoostVfx(undefined, this.textureLifecycle.textureSink);
     this.group.add(this.mobilityBoostVfx.root);
     this.annihilationPulseVfx = new AnnihilationPulseVfx();
@@ -1027,7 +1021,6 @@ export class DungeonWorld {
     let doorSound: WorldUpdate["doorSound"] = null;
     let chestSound: WorldUpdate["chestSound"] = null;
     let interactionPrompt: WorldUpdate["interactionPrompt"] = null;
-    let floorTransition: WorldUpdate["floorTransition"] = null;
     const biomeEvent = sampleBiomeEvent(
       this.activeMood.id,
       activeEnemyRuntime?.difficultyElapsed ?? 0,
@@ -1401,7 +1394,6 @@ export class DungeonWorld {
     out.doorSound = doorSound;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
-    out.floorTransition = floorTransition;
     out.biomeEvent = biomeEvent;
     out.knockback = knockback;
     out.reachedLockedExit = reachedLockedExit;
@@ -1524,7 +1516,6 @@ export class DungeonWorld {
       this.elapsed,
       viewer,
     );
-    this.phoenixEggVfx?.update(this.powers.phoenixCharges, this.elapsed, delta, viewer);
     this.shotgunBlastVfx?.update(delta, viewer);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
@@ -2021,11 +2012,6 @@ export class DungeonWorld {
       this.group.remove(this.controlCurseVfx.root);
       this.controlCurseVfx.dispose();
       this.controlCurseVfx = null;
-    }
-    if (this.phoenixEggVfx) {
-      this.group.remove(this.phoenixEggVfx.root);
-      this.phoenixEggVfx.dispose();
-      this.phoenixEggVfx = null;
     }
     if (this.annihilationPulseVfx) {
       this.group.remove(this.annihilationPulseVfx.root);

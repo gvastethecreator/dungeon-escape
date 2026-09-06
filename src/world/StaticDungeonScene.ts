@@ -6506,17 +6506,6 @@ function roomDistance(dungeon: DungeonData, room: DungeonRoom): number {
   return dungeon.distances[room.center.y * dungeon.width + room.center.x] ?? -1;
 }
 
-/** Expand-contract re-exports: ownership lives in InteractionReach. */
-export {
-  canCollectPickup,
-  canCollectPickupAt,
-  canInteractWithChest,
-  canInteractWithChestAt,
-  CHEST_INTERACTION_DISTANCE,
-  PICKUP_COLLECTION_DISTANCE,
-  STONE_COLLECTION_DISTANCE,
-} from "./InteractionReach";
-
 export function chestRewardAutoActivates(kind: ChestRewardKind): boolean {
   // Phoenix arms a charge without firing; still auto-collects on contact.
   return kind !== "resolve";
@@ -6553,7 +6542,7 @@ export function biomeTintedLightColor(base: number, mood: DungeonMood, strength 
     .getHex();
 }
 
-/** Unit XZ direction from source toward target (push away from attacker). */
+/** Resolve authored room material for a floor cell. */
 function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
   const index = cell.y * dungeon.width + cell.x;
   if (dungeon.forge) {
@@ -6584,21 +6573,13 @@ function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme
 function partitionCells(
   dungeon: DungeonData,
   cells: readonly GridCell[],
-  walls = false,
 ): Map<SurfaceTheme, GridCell[]> {
   const batches = new Map<SurfaceTheme, GridCell[]>();
   for (const cell of cells) {
-    let theme: SurfaceTheme = "corridor";
-    if (walls) {
-      const neighbor = CARDINAL_NEIGHBORS.map(([dx, dy]) => ({
-        x: cell.x + dx,
-        y: cell.y + dy,
-      })).find((candidate) => dungeon.grid[candidate.y]?.[candidate.x] === FLOOR);
-      if (neighbor) theme = surfaceThemeForCell(dungeon, neighbor);
-    } else theme = surfaceThemeForCell(dungeon, cell);
-    const batch = batches.get(theme) ?? [];
-    batch.push(cell);
-    batches.set(theme, batch);
+    const theme = surfaceThemeForCell(dungeon, cell);
+    const batch = batches.get(theme);
+    if (batch) batch.push(cell);
+    else batches.set(theme, [cell]);
   }
   return batches;
 }

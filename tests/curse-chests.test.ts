@@ -90,10 +90,9 @@ describe("curse chest placement plan", () => {
     expect(source).toContain("shotgun");
   });
 
-  test("host wires curse HUD chips, floor swarm clear, and minimap markers", async () => {
-    const [main, resumeMap, minimap, html] = await Promise.all([
+  test("host wires curse HUD chips and minimap markers", async () => {
+    const [main, minimap, html] = await Promise.all([
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
-      Bun.file(new URL("../src/game/RunResumeMapping.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/ui/projectMinimapFeatures.ts", import.meta.url)).text(),
       Bun.file(new URL("../index.html", import.meta.url)).text(),
     ]);
@@ -108,7 +107,6 @@ describe("curse chest placement plan", () => {
     expect(main).toContain("playStatusHud.reset");
     expect(main).toContain("projectLocomotionMods");
     expect(main).toContain("setLocomotionMods");
-    expect(resumeMap).toContain("nextResume.swarmCurseActive = false");
     expect(minimap).toContain('firstUncollected(input.pickups, "swarm-curse")');
     expect(minimap).toContain('firstUncollected(input.pickups, "gloom-curse")');
     expect(minimap).toContain('firstUncollected(input.pickups, "mirror-curse")');

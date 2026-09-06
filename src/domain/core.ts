@@ -1,11 +1,9 @@
 /**
- * Simulation contracts and pure run execution.
+ * Shared simulation contracts and initial run state.
  * Free of Three.js, DOM, and concrete persistence drivers.
  */
 
 export type SurfaceId = "dungeon";
-
-export const SURFACE_IDS: readonly SurfaceId[] = ["dungeon"] as const;
 
 export type Seed = string;
 
@@ -207,11 +205,6 @@ export type GameEvent = {
   at: GameTime;
 };
 
-export type SimulationContext = {
-  now: GameTime;
-  seed: Seed;
-};
-
 export type PendingDecision = {
   id: string;
   summary: string;
@@ -264,13 +257,6 @@ export type ExecuteResult = ExecuteOk | ExecuteErr;
 export const SCHEMA_VERSION = 1;
 export const CONTENT_VERSION = "v0-foundation";
 
-export function createEmptyResult(_now: GameTime): {
-  events: GameEvent[];
-  pendingDecisions: PendingDecision[];
-} {
-  return { events: [], pendingDecisions: [] };
-}
-
 export function createInitialRun(seed: Seed = "seed-0", id = "run-local"): RunSnapshot {
   return {
     id,
@@ -280,210 +266,5 @@ export function createInitialRun(seed: Seed = "seed-0", id = "run-local"): RunSn
     contentVersion: CONTENT_VERSION,
     notes: [],
     pendingDecisions: [],
-  };
-}
-
-export function isSurfaceId(value: string): value is SurfaceId {
-  return (SURFACE_IDS as readonly string[]).includes(value);
-}
-
-function at(run: RunSnapshot): GameTime {
-  return { worldTicks: run.worldTicks };
-}
-
-function cloneRun(run: RunSnapshot): RunSnapshot {
-  return {
-    ...run,
-    notes: [...run.notes],
-    pendingDecisions: run.pendingDecisions.map((d) => ({
-      ...d,
-      options: [...d.options],
-    })),
-  };
-}
-
-function asRecord(payload: unknown): Record<string, unknown> | null {
-  if (payload === undefined || payload === null) return {};
-  if (typeof payload !== "object" || Array.isArray(payload)) return null;
-  return payload as Record<string, unknown>;
-}
-
-/**
- * Pure command execution. Deterministic given the same run + command.
- */
-export function executeCommand(run: RunSnapshot, command: GameCommand): ExecuteResult {
-  const next = cloneRun(run);
-  const events: GameEvent[] = [];
-
-  switch (command.type) {
-    case "run/noop": {
-      events.push({ type: "run/noop", payload: {}, at: at(next) });
-      return {
-        ok: true,
-        run: next,
-        events,
-        pendingDecisions: next.pendingDecisions,
-      };
-    }
-    case "run/advance": {
-      const body = asRecord(command.payload);
-      if (body === null) {
-        return {
-          ok: false,
-          error: { code: "invalid_payload", message: "run/advance payload must be an object" },
-          run: cloneRun(run),
-          events: [],
-          pendingDecisions: run.pendingDecisions,
-        };
-      }
-      const ticksRaw = body.ticks;
-      const ticks =
-        ticksRaw === undefined
-          ? 1
-          : typeof ticksRaw === "number" && Number.isInteger(ticksRaw)
-            ? ticksRaw
-            : NaN;
-      if (!Number.isFinite(ticks) || ticks < 1 || ticks > 10_000) {
-        return {
-          ok: false,
-          error: {
-            code: "invalid_payload",
-            message: "run/advance.ticks must be an integer 1..10000",
-          },
-          run: cloneRun(run),
-          events: [],
-          pendingDecisions: run.pendingDecisions,
-        };
-      }
-      next.worldTicks += ticks;
-      events.push({
-        type: "run/advanced",
-        payload: { ticks, worldTicks: next.worldTicks },
-        at: at(next),
-      });
-      return {
-        ok: true,
-        run: next,
-        events,
-        pendingDecisions: next.pendingDecisions,
-      };
-    }
-    case "run/note": {
-      const body = asRecord(command.payload);
-      if (body === null || typeof body.text !== "string" || body.text.trim() === "") {
-        return {
-          ok: false,
-          error: { code: "invalid_payload", message: "run/note requires payload.text string" },
-          run: cloneRun(run),
-          events: [],
-          pendingDecisions: run.pendingDecisions,
-        };
-      }
-      const text = body.text.trim();
-      next.notes.push(text);
-      events.push({ type: "run/note-added", payload: { text }, at: at(next) });
-      return {
-        ok: true,
-        run: next,
-        events,
-        pendingDecisions: next.pendingDecisions,
-      };
-    }
-    case "run/request-decision": {
-      const body = asRecord(command.payload) ?? {};
-      const summary =
-        typeof body.summary === "string" && body.summary.trim()
-          ? body.summary.trim()
-          : "A decision is pending";
-      const options =
-        Array.isArray(body.options) && body.options.every((o) => typeof o === "string")
-          ? (body.options as string[])
-          : ["accept", "defer"];
-      const id =
-        typeof body.id === "string" && body.id.trim()
-          ? body.id.trim()
-          : `decision-${next.worldTicks}-${next.pendingDecisions.length + 1}`;
-      const decision: PendingDecision = { id, summary, options: [...options] };
-      next.pendingDecisions = [...next.pendingDecisions, decision];
-      events.push({ type: "run/decision-requested", payload: decision, at: at(next) });
-      return {
-        ok: true,
-        run: next,
-        events,
-        pendingDecisions: next.pendingDecisions,
-      };
-    }
-    case "run/resolve-decision": {
-      const body = asRecord(command.payload);
-      if (body === null || typeof body.id !== "string" || typeof body.choice !== "string") {
-        return {
-          ok: false,
-          error: {
-            code: "invalid_payload",
-            message: "run/resolve-decision requires payload.id and payload.choice",
-          },
-          run: cloneRun(run),
-          events: [],
-          pendingDecisions: run.pendingDecisions,
-        };
-      }
-      const idx = next.pendingDecisions.findIndex((d) => d.id === body.id);
-      if (idx < 0) {
-        return {
-          ok: false,
-          error: { code: "invalid_payload", message: `unknown decision id: ${body.id}` },
-          run: cloneRun(run),
-          events: [],
-          pendingDecisions: run.pendingDecisions,
-        };
-      }
-      const [resolved] = next.pendingDecisions.splice(idx, 1);
-      events.push({
-        type: "run/decision-resolved",
-        payload: { id: resolved.id, choice: body.choice },
-        at: at(next),
-      });
-      return {
-        ok: true,
-        run: next,
-        events,
-        pendingDecisions: next.pendingDecisions,
-      };
-    }
-    default:
-      return {
-        ok: false,
-        error: { code: "unknown_command", message: `unknown command: ${command.type}` },
-        run: cloneRun(run),
-        events: [],
-        pendingDecisions: run.pendingDecisions,
-      };
-  }
-}
-
-export function projectSurface(run: RunSnapshot, surfaceId: SurfaceId): SurfaceProjection {
-  return {
-    surfaceId,
-    runId: run.id,
-    seed: run.seed,
-    worldTicks: run.worldTicks,
-    schemaVersion: run.schemaVersion,
-    contentVersion: run.contentVersion,
-    notes: [...run.notes],
-    pendingDecisions: run.pendingDecisions.map((d) => ({
-      ...d,
-      options: [...d.options],
-    })),
-    headline: `${surfaceId} | ticks=${run.worldTicks} | notes=${run.notes.length}`,
-  };
-}
-
-export function runEnvelope(run: RunSnapshot) {
-  return {
-    id: run.id,
-    seed: run.seed,
-    worldTicks: run.worldTicks,
-    schemaVersion: run.schemaVersion,
-    contentVersion: run.contentVersion,
   };
 }

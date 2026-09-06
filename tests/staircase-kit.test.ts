@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import {
   buildStairFlight,
-  createDungeonStaircase,
   DUNGEON_STAIR_STEP_COUNT,
   stairFlightRootPosition,
   worldTreadColliders,
@@ -61,11 +60,5 @@ describe("modeled dungeon staircases", () => {
     expect(stairFlightRootPosition(anchor, 0, tileSize)).toEqual({ x: 12, z: -5.2 });
     expect(stairFlightRootPosition(anchor, Math.PI / 2, tileSize).x).toBeCloseTo(10.8, 5);
     expect(stairFlightRootPosition(anchor, Math.PI / 2, tileSize).z).toBeCloseTo(-4, 5);
-  });
-
-  test("createDungeonStaircase remains a thin wrapper over the flight builder", () => {
-    const materials = createDungeonMaterials();
-    const root = createDungeonStaircase("up", materials, 2.4);
-    expect(root.userData.stepCount).toBe(DUNGEON_STAIR_STEP_COUNT);
   });
 });

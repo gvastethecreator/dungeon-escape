@@ -5,6 +5,13 @@ import type {
   LeaderboardSubmissionInput,
 } from "./contract";
 
+export class LeaderboardTimeoutError extends Error {
+  constructor() {
+    super("Leaderboard request timed out.");
+    this.name = "LeaderboardTimeoutError";
+  }
+}
+
 const LEADERBOARD_ENDPOINT = "/api/leaderboard";
 
 async function responseError(response: Response): Promise<Error> {
@@ -33,7 +40,7 @@ async function fetchLeaderboardJson<T>(url: string, init?: RequestInit): Promise
     return (await response.json()) as T;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("Leaderboard request timed out.");
+      throw new LeaderboardTimeoutError();
     }
     throw error;
   } finally {

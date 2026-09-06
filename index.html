@@ -27,6 +27,9 @@
           <div id="boot-fill" class="boot-screen__fill"></div>
         </div>
         <p id="boot-status" class="boot-screen__status">Awakening the dungeon…</p>
+        <button id="boot-retry" class="welcome-profile__back" type="button" hidden>
+          RELOAD GAME
+        </button>
       </div>
     </div>
     <main class="app-shell" data-pause-pane="menu">
@@ -197,6 +200,7 @@
                       minlength="1"
                       maxlength="20"
                       placeholder="Wanderer"
+                      aria-describedby="welcome-profile-status"
                       required
                     />
                   </label>
@@ -259,9 +263,18 @@
               >
                 <span>VIEW HALL</span><span aria-hidden="true">→</span>
               </button>
-              <p id="leaderboard-status" class="leaderboard-status" role="status">
+              <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
                 Reading local records…
               </p>
+              <button
+                id="leaderboard-retry"
+                class="welcome-hall-toggle"
+                type="button"
+                aria-controls="leaderboard-list"
+                hidden
+              >
+                RETRY HALL
+              </button>
             </section>
           </div>
         </div>

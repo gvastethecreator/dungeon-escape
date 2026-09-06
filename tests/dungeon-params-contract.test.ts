@@ -9,7 +9,7 @@ import {
   prepareDungeonForge,
   type ForgeDungeonPayload,
 } from "../src/dungeon/importDungeonForge";
-import { DUNGEON_PRESETS } from "../src/editor/presets";
+import { DUNGEON_PRESETS } from "../src/dungeon/presets";
 
 const W = 7;
 const H = 5;

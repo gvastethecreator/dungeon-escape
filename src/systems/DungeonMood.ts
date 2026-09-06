@@ -541,7 +541,10 @@ export function moodColorLuminance(hex: number): number {
  * Seeded NEW GAME runs can resolve every biome, including backrooms (~8%).
  * Generation profiles only bias the look; they no longer lock out whole biomes.
  */
-export function resolveDungeonMood(dungeon: DungeonData, profile?: string): DungeonMood {
+export function resolveDungeonMood(
+  dungeon: Pick<DungeonData, "seedHash" | "forge">,
+  profile?: string,
+): DungeonMood {
   const forgeKey = dungeon.forge?.themeKey?.toLowerCase();
   if (forgeKey && FORGE_THEME_IDS.has(forgeKey)) {
     return MOODS[forgeKey as DungeonMoodId];
