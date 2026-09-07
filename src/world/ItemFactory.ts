@@ -1622,8 +1622,9 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
   const shell = materials.crystal.clone();
   shell.color.setHex(0xd46a28);
   shell.emissive.setHex(0x7a2808);
-  shell.emissiveIntensity = 1.15;
-  shell.roughness = 0.38;
+  shell.emissiveIntensity = 0.22;
+  shell.roughness = 0.82;
+  shell.metalness = 0.08;
   const crack = materials.ice.clone();
   crack.color.setHex(0xffc878);
   crack.emissive.setHex(0xff8a30);
@@ -1648,20 +1649,78 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
     "Phoenix egg pedestal",
   );
   pedestal.position.y = 0.06;
-  const ring = mesh(new THREE.TorusGeometry(0.32, 0.03, 6, 16), iron, "Phoenix egg iron ring");
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.14;
-  const egg = mesh(new THREE.SphereGeometry(0.28, 12, 10), shell, "Phoenix egg shell");
-  egg.scale.set(0.92, 1.18, 0.92);
-  egg.position.y = 0.48;
-  const seam = mesh(new THREE.TorusGeometry(0.2, 0.018, 5, 18), crack, "Phoenix egg seam");
-  seam.rotation.x = Math.PI / 2;
-  seam.position.y = 0.5;
+  const cradleParts: THREE.BufferGeometry[] = [
+    new THREE.TorusGeometry(0.25, 0.023, 6, 16).rotateX(Math.PI / 2).translate(0, 0.16, 0),
+  ];
+  for (let index = 0; index < 4; index += 1) {
+    const angle = (index * Math.PI) / 2;
+    cradleParts.push(
+      new THREE.ConeGeometry(0.035, 0.18, 5).rotateZ(-0.38).translate(0.21, 0.21, 0).rotateY(angle),
+    );
+  }
+  const cradleGeometry = mergeGeometries(cradleParts, false)!;
+  for (const part of cradleParts) part.dispose();
+  const ring = mesh(cradleGeometry, iron, "Phoenix egg iron ring");
+  const eggGeometry = new THREE.SphereGeometry(0.28, 24, 16);
+  const eggPosition = eggGeometry.getAttribute("position");
+  for (let index = 0; index < eggPosition.count; index += 1) {
+    const y = eggPosition.getY(index) / 0.28;
+    const taper = 0.92 - 0.16 * y;
+    eggPosition.setXYZ(
+      index,
+      eggPosition.getX(index) * taper,
+      0.48 + y * 0.3304,
+      eggPosition.getZ(index) * taper,
+    );
+  }
+  eggGeometry.computeVertexNormals();
+  const egg = mesh(eggGeometry, shell, "Phoenix egg shell");
+  // Narrow ribbons follow the shell surface; branches share one emissive draw.
+  const crackVertices: number[] = [];
+  const surfacePoint = (latitude: number, longitude: number): THREE.Vector3 => {
+    const y = Math.cos(latitude);
+    const radius = 0.28 * Math.sin(latitude) * (0.92 - 0.16 * y) + 0.001;
+    return new THREE.Vector3(
+      Math.cos(longitude) * radius,
+      0.48 + y * 0.3304,
+      Math.sin(longitude) * radius,
+    );
+  };
+  const addCrack = (points: readonly [number, number][]): void => {
+    for (let index = 1; index < points.length; index += 1) {
+      const [latA, lonA] = points[index - 1]!;
+      const [latB, lonB] = points[index]!;
+      const a = surfacePoint(latA, lonA - 0.012);
+      const b = surfacePoint(latA, lonA + 0.012);
+      const c = surfacePoint(latB, lonB - 0.012);
+      const d = surfacePoint(latB, lonB + 0.012);
+      for (const point of [a, b, c, b, d, c]) crackVertices.push(point.x, point.y, point.z);
+    }
+  };
+  for (let branch = 0; branch < 7; branch += 1) {
+    const longitude = (branch * Math.PI * 2) / 7;
+    const points: [number, number][] = [];
+    for (let step = 0; step < 19; step += 1) {
+      points.push([0.42 + step * 0.125, longitude + Math.sin(step * 1.7 + branch) * 0.055]);
+    }
+    addCrack(points);
+    const junction = points[8]!;
+    addCrack([
+      junction,
+      [junction[0] + 0.1, junction[1] + 0.17],
+      [junction[0] + 0.23, junction[1] + 0.26],
+    ]);
+  }
+  const crackGeometry = new THREE.BufferGeometry();
+  crackGeometry.setAttribute("position", new THREE.Float32BufferAttribute(crackVertices, 3));
+  crackGeometry.computeVertexNormals();
+  crack.side = THREE.DoubleSide;
+  const seam = mesh(crackGeometry, crack, "Phoenix egg seam");
   const core = mesh(new THREE.OctahedronGeometry(0.1, 0), crack, "Phoenix egg core");
   core.position.y = 0.5;
   const halo = mesh(new THREE.TorusGeometry(0.38, 0.014, 5, 22), glow, "Phoenix egg halo");
   halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.48;
+  halo.position.y = 0.145;
   const light = createPickupPointLight(
     "Phoenix egg pickup light",
     0xff9a3a,
