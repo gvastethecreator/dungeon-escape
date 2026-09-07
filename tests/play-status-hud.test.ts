@@ -59,6 +59,17 @@ describe("PlayStatusHud", () => {
       },
     });
 
+    hud.confirmShotHit();
+    hud.updateShotFeedback(0.05, true);
+    expect(shell.dataset.shotHit).toBe("true");
+    hud.updateShotFeedback(0.14, true);
+    expect(shell.dataset.shotHit).toBeUndefined();
+    hud.confirmShotHit();
+    hud.updateShotFeedback(0, false);
+    expect(shell.dataset.shotHit).toBeUndefined();
+    hud.confirmShotHit();
+    hud.reset();
+    expect(shell.dataset.shotHit).toBeUndefined();
     hud.sync({
       timeFreeze: 8.2,
       fogClear: 3,

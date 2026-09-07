@@ -6,10 +6,11 @@
 
 import { projectPlayStepDamage } from "../systems/PlayStepEffects";
 import type { DamageWashKind } from "../systems/HazardFeel";
+import type { RunSessionEffects, SessionWorldUpdate } from "./RunSession";
 
 export interface PlayStepPresentationPickup {
-  readonly kind: string | null;
-  readonly position: { readonly x: number; readonly y: number; readonly z: number } | null;
+  readonly kind: NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 export interface PlayStepPresentationUpdate {
@@ -51,7 +52,7 @@ export interface PlayStepPresentationUpdate {
 export interface PlayStepPresentationEffects {
   readonly status?: string;
   readonly playPickup?: boolean;
-  readonly pickup?: { readonly label: string } | null;
+  readonly pickup?: RunSessionEffects["pickup"] | null;
   readonly questPortalOpen?: boolean;
   readonly phoenixRevive?: boolean;
   readonly phoenixCharges?: number;
@@ -64,7 +65,7 @@ export type PlayStepPresentationEvent =
   | {
       readonly kind: "pickup";
       readonly pickup: PlayStepPresentationPickup;
-      readonly label: string;
+      readonly feedback: NonNullable<RunSessionEffects["pickup"]>;
       readonly portal: boolean;
     }
   | {
@@ -118,7 +119,7 @@ export function collectPlayStepPresentation(
     events.push({
       kind: "pickup",
       pickup: worldUpdate.collectedPickup,
-      label: effects.pickup.label,
+      feedback: effects.pickup,
       portal: Boolean(effects.questPortalOpen),
     });
   }
@@ -175,12 +176,13 @@ export interface PlayStepPresentationHost {
   setStatus(text: string): void;
   playPickup(pickup: PlayStepPresentationPickup): void;
   playPortal(): void;
-  showPickupFeedback(label: string, pickup: { readonly label: string }): void;
+  showPickupFeedback(label: string, pickup: NonNullable<RunSessionEffects["pickup"]>): void;
   playAnnihilationPulse(position: { x: number; y: number; z: number }): void;
   playCullBrandKill(position: { x: number; y: number; z: number }): void;
   playShotgunFire(position: { x: number; y: number; z: number }, pump: boolean): void;
   playShotgunDry(position: { x: number; y: number; z: number }): void;
   kickShotgun(): void;
+  confirmShotHit(): void;
   applyPhoenixRevive(): void;
   setPhoenixCharges(charges: number): void;
   syncPhoenixHud(charges: number): void;
@@ -199,7 +201,6 @@ export interface PlayStepPresentationHost {
 export function applyPlayStepPresentation(
   events: readonly PlayStepPresentationEvent[],
   host: PlayStepPresentationHost,
-  pickupFeedback: { readonly label: string } | null,
 ): void {
   for (const event of events) {
     switch (event.kind) {
@@ -209,7 +210,7 @@ export function applyPlayStepPresentation(
       case "pickup":
         host.playPickup(event.pickup);
         if (event.portal) host.playPortal();
-        if (pickupFeedback) host.showPickupFeedback(event.label, pickupFeedback);
+        host.showPickupFeedback(event.feedback.label, event.feedback);
         break;
       case "annihilation-pulse":
         host.playAnnihilationPulse(event.position);
@@ -227,6 +228,7 @@ export function applyPlayStepPresentation(
         host.kickShotgun();
         host.playShotgunFire(event.position, event.pump);
         if (event.hits > 0) {
+          host.confirmShotHit();
           host.addHitTrauma(Math.min(0.62, 0.16 + event.hits * 0.04));
           host.flash("event");
         }

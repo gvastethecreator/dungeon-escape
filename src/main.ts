@@ -5118,13 +5118,9 @@ const playStatusHudRemainingScratch: NonNullable<Parameters<typeof syncPlayStatu
   spin: 0,
 };
 const handMotion = new FirstPersonMotion();
-let playStepWorldUpdate: {
-  collectedPickup: Parameters<GameAudio["playPickup"]>[0];
-} | null = null;
-let playStepPhoenixCharges: number | undefined;
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
-  playPickup: () => audio.playPickup(playStepWorldUpdate?.collectedPickup ?? null),
+  playPickup: (pickup) => audio.playPickup(pickup),
   playPortal: () => audio.playPortal(world.getAudioFrame().portal),
   showPickupFeedback,
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
@@ -5132,10 +5128,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
   playShotgunDry: (position) => audio.playShotgunDry(position),
   kickShotgun: () => handShotgun.kick(),
-  applyPhoenixRevive: () => {
-    world.applyPhoenixRevive(playerPosition);
-    if (playStepPhoenixCharges !== undefined) world.setPhoenixCharges(playStepPhoenixCharges);
-  },
+  confirmShotHit: () => playStatusHud.confirmShotHit(),
+  applyPhoenixRevive: () => world.applyPhoenixRevive(playerPosition),
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud,
   playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
@@ -5344,12 +5338,9 @@ function frame(now: number): void {
       if (effects.playEnemyHit) {
         elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
       }
-      playStepWorldUpdate = worldUpdate;
-      playStepPhoenixCharges = effects.phoenixCharges;
       applyPlayStepPresentation(
         collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
         playStepPresentationHost,
-        effects.pickup ?? null,
       );
       if (
         effects.damageHit ||
@@ -5428,6 +5419,7 @@ function frame(now: number): void {
   );
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   handMotion.update(player, delta, reducedMotion, handsActive);
+  playStatusHud.updateShotFeedback(delta, handsActive);
   const showHandTorch = handsActive && handTorchFuel > 0;
   handTorch.setVisible(showHandTorch);
   if (showHandTorch) {

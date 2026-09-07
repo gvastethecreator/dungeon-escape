@@ -2429,6 +2429,18 @@ kbd {
   display: block;
 }
 
+.app-shell[data-shot-hit="true"] .reticle {
+  opacity: 1;
+}
+
+.app-shell[data-shot-hit="true"] .reticle::before,
+.app-shell[data-shot-hit="true"] .reticle::after,
+.app-shell[data-shot-hit="true"] .reticle i::before,
+.app-shell[data-shot-hit="true"] .reticle i::after {
+  background: #ffe7af;
+  box-shadow: 0 0 5px rgb(255 188 92 / 65%);
+}
+
 .reticle::before,
 .reticle::after,
 .reticle i::before,

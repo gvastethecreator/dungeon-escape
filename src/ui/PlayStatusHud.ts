@@ -51,6 +51,7 @@ export interface PlayStatusSnapshot {
 }
 
 export class PlayStatusHud {
+  private shotHitRemaining = 0;
   private readonly timeFreeze: TimedStatusChip;
   private readonly luminousWard: TimedStatusChip;
   private readonly annihilationPulse: TimedStatusChip;
@@ -147,6 +148,7 @@ export class PlayStatusHud {
   }
 
   reset(): void {
+    this.updateShotFeedback(0, false);
     this.timeFreeze.reset();
     this.luminousWard.reset();
     this.annihilationPulse.reset();
@@ -193,6 +195,17 @@ export class PlayStatusHud {
     if (snapshot.mirror !== undefined) this.mirrorCurse.sync(snapshot.mirror);
     if (snapshot.spin !== undefined) this.spinCurse.sync(snapshot.spin);
     if (snapshot.swarm !== undefined) this.syncSwarm(snapshot.swarm);
+  }
+
+  confirmShotHit(): void {
+    this.shotHitRemaining = 0.18;
+    this.ports.shell.dataset.shotHit = "true";
+  }
+
+  updateShotFeedback(delta: number, active: boolean): void {
+    if (this.shotHitRemaining === 0) return;
+    this.shotHitRemaining = active ? Math.max(0, this.shotHitRemaining - delta) : 0;
+    if (this.shotHitRemaining === 0) delete this.ports.shell.dataset.shotHit;
   }
 
   private syncSwarm(active: boolean): void {

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { collectPlayStepPresentation } from "../src/game/PlayStepPresentation";
+import {
+  applyPlayStepPresentation,
+  collectPlayStepPresentation,
+  type PlayStepPresentationHost,
+} from "../src/game/PlayStepPresentation";
 
 const quietUpdate = {
   collectedPickup: null,
@@ -17,6 +21,56 @@ const quietUpdate = {
 } as const;
 
 describe("play step presentation", () => {
+  test("dispatches the collected pickup context and confirms only shotgun hits", () => {
+    const calls: [PropertyKey, unknown[]][] = [];
+    const host = new Proxy({} as PlayStepPresentationHost, {
+      get:
+        (_, key) =>
+        (...args: unknown[]) => {
+          calls.push([key, args]);
+        },
+    });
+    const pickup = { kind: "shotgun", position: { x: 1, y: 2, z: 3 } } as const;
+    const feedback = { label: "Shotgun", shotgun: true };
+    const events = collectPlayStepPresentation(
+      { ...quietUpdate, collectedPickup: pickup },
+      { playPickup: true, pickup: feedback },
+    );
+    collectPlayStepPresentation(quietUpdate, { status: "A later frame" });
+    applyPlayStepPresentation(events, host);
+    expect(calls).toEqual([
+      ["playPickup", [pickup]],
+      ["showPickupFeedback", ["Shotgun", feedback]],
+    ]);
+    calls.length = 0;
+    applyPlayStepPresentation(
+      collectPlayStepPresentation(quietUpdate, { phoenixRevive: true, phoenixCharges: 0 }),
+      host,
+    );
+    expect(calls.slice(0, 3)).toEqual([
+      ["applyPhoenixRevive", []],
+      ["setPhoenixCharges", [0]],
+      ["syncPhoenixHud", [0]],
+    ]);
+    calls.length = 0;
+    for (const hits of [0, 2]) {
+      applyPlayStepPresentation(
+        collectPlayStepPresentation(
+          { ...quietUpdate, shotgunFire: { position: pickup.position, hits, pump: true } },
+          {},
+        ),
+        host,
+      );
+    }
+    applyPlayStepPresentation(
+      collectPlayStepPresentation(
+        { ...quietUpdate, shotgunDryFire: { position: pickup.position } },
+        {},
+      ),
+      host,
+    );
+    expect(calls.filter(([key]) => key === "confirmShotHit")).toHaveLength(1);
+  });
   test("emits pickup, pulse, shotgun, and phoenix events in order", () => {
     const events = collectPlayStepPresentation(
       {
