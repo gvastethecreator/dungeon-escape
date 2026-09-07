@@ -1042,7 +1042,7 @@ function persistCurrentRun(): boolean {
 }
 
 const localRunSave = new LocalRunSaveCoordinator({
-  isActive: () => runHasStarted,
+  isActive: () => runHasStarted && !launchConfig.visualQa.enabled,
   persist: persistCurrentRun,
   onFailure: () => setStatus("Could not save this run locally. Continue may not be available."),
 });
