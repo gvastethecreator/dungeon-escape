@@ -33,6 +33,8 @@ export interface VerticalMotionState {
   landingSpeed: number;
   /** Remaining mid-air jumps until the next landing. */
   airJumpsRemaining: number;
+  coyoteRemaining: number;
+  jumpBufferRemaining: number;
 }
 
 export const VERTICAL_EVENT = Object.freeze({
@@ -50,6 +52,8 @@ export function createVerticalMotionState(eyeHeight: number, maxAirJumps = 1): V
     grounded: true,
     landingSpeed: 0,
     airJumpsRemaining: Math.max(0, Math.floor(maxAirJumps)),
+    coyoteRemaining: 0,
+    jumpBufferRemaining: 0,
   };
 }
 
@@ -63,6 +67,8 @@ export function resetVerticalMotion(
   state.grounded = true;
   state.landingSpeed = 0;
   state.airJumpsRemaining = Math.max(0, Math.floor(maxAirJumps));
+  state.coyoteRemaining = 0;
+  state.jumpBufferRemaining = 0;
 }
 
 export function resolveFloorEyeY(config: VerticalMotionConfig): number {
@@ -114,6 +120,8 @@ export function stepVerticalMotion(
   const maxStepUp = resolveMaxStepUp(config);
   let events = VERTICAL_EVENT.none;
   state.landingSpeed = 0;
+  state.coyoteRemaining = state.grounded ? 0.09 : Math.max(0, state.coyoteRemaining - dt);
+  state.jumpBufferRemaining = jumpRequested ? 0.12 : Math.max(0, state.jumpBufferRemaining - dt);
 
   if (state.grounded) {
     const raise = floorEyeY - state.y;
@@ -131,8 +139,8 @@ export function stepVerticalMotion(
     }
   }
 
-  if (jumpRequested) {
-    if (state.grounded) {
+  if (state.jumpBufferRemaining > 0) {
+    if (state.grounded || state.coyoteRemaining > 0) {
       state.grounded = false;
       state.velocity = config.jumpSpeed;
       state.airJumpsRemaining = maxAirJumps;
@@ -141,6 +149,10 @@ export function stepVerticalMotion(
       state.velocity = config.jumpSpeed;
       state.airJumpsRemaining -= 1;
       events |= VERTICAL_EVENT.jumped;
+    }
+    if (events & VERTICAL_EVENT.jumped) {
+      state.coyoteRemaining = 0;
+      state.jumpBufferRemaining = 0;
     }
   }
 
@@ -160,6 +172,13 @@ export function stepVerticalMotion(
       state.grounded = true;
       state.airJumpsRemaining = maxAirJumps;
       events |= VERTICAL_EVENT.landed;
+      if (state.jumpBufferRemaining > 0) {
+        state.grounded = false;
+        state.velocity = config.jumpSpeed;
+        state.coyoteRemaining = 0;
+        state.jumpBufferRemaining = 0;
+        events |= VERTICAL_EVENT.jumped;
+      }
     }
   }
 

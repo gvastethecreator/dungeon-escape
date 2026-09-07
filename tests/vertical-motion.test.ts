@@ -19,6 +19,42 @@ const CONFIG: VerticalMotionConfig = {
 };
 
 describe("first-person vertical motion", () => {
+  test("a short ledge grace preserves the air jump and expires", () => {
+    const ledge = { ...CONFIG, floorEyeY: CONFIG.eyeHeight - 2 };
+    const state = createVerticalMotionState(CONFIG.eyeHeight);
+    stepVerticalMotion(state, 0.02, false, ledge);
+    expect(stepVerticalMotion(state, 0.02, true, ledge) & VERTICAL_EVENT.jumped).not.toBe(0);
+    expect(state.airJumpsRemaining).toBe(1);
+    stepVerticalMotion(state, 0.02, true, ledge);
+    expect(state.airJumpsRemaining).toBe(0);
+    const late = createVerticalMotionState(CONFIG.eyeHeight);
+    for (let frame = 0; frame < 7; frame++) stepVerticalMotion(late, 0.02, false, ledge);
+    stepVerticalMotion(late, 0.02, true, ledge);
+    expect(late.airJumpsRemaining).toBe(0);
+  });
+
+  test("buffers a landing press once and discards an expired press", () => {
+    const state = createVerticalMotionState(CONFIG.eyeHeight);
+    state.grounded = false;
+    state.airJumpsRemaining = 0;
+    state.y += 0.07;
+    state.velocity = -2;
+    stepVerticalMotion(state, 0.01, true, CONFIG);
+    const landed = stepVerticalMotion(state, 0.03, false, CONFIG);
+    expect(landed & VERTICAL_EVENT.landed).not.toBe(0);
+    expect(landed & VERTICAL_EVENT.jumped).not.toBe(0);
+    expect(state.airJumpsRemaining).toBe(1);
+    expect(state.grounded).toBe(false);
+    expect(stepVerticalMotion(state, 0.02, false, CONFIG) & VERTICAL_EVENT.jumped).toBe(0);
+    state.y = CONFIG.eyeHeight + 2;
+    state.velocity = 0;
+    state.airJumpsRemaining = 0;
+    stepVerticalMotion(state, 0.02, true, CONFIG);
+    for (let frame = 0; frame < 60 && !state.grounded; frame++) {
+      expect(stepVerticalMotion(state, 0.02, false, CONFIG) & VERTICAL_EVENT.jumped).toBe(0);
+    }
+    expect(state.grounded).toBe(true);
+  });
   test("jumps once, follows gravity and lands on the ground", () => {
     const state = createVerticalMotionState(CONFIG.eyeHeight, CONFIG.maxAirJumps);
     const first = stepVerticalMotion(state, 1 / 60, true, CONFIG);

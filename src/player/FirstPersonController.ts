@@ -132,6 +132,7 @@ export interface ControllerState {
   grounded: boolean;
   jumping: boolean;
   verticalSpeed: number;
+  landingSpeed: number;
   jumpHeight: number;
   intents: PlayerAction[];
 }
@@ -393,6 +394,7 @@ export class FirstPersonController {
     grounded: true,
     jumping: false,
     verticalSpeed: 0,
+    landingSpeed: 0,
     jumpHeight: 0,
     intents: [],
   };
@@ -997,6 +999,7 @@ export class FirstPersonController {
     s.grounded = this.verticalState.grounded;
     s.jumping = !this.verticalState.grounded;
     s.verticalSpeed = this.verticalState.velocity;
+    s.landingSpeed = this.verticalState.landingSpeed;
     s.jumpHeight = this.verticalState.y - this.eyeHeight;
     // Rebuild intent union into a reused array (no Set/array allocation).
     this.intentUnion.clear();

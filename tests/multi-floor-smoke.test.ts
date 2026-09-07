@@ -183,6 +183,8 @@ describe("multi-floor smoke", () => {
         grounded: true,
         landingSpeed: 0,
         airJumpsRemaining: 1,
+        coyoteRemaining: 0,
+        jumpBufferRemaining: 0,
       };
       const events = stepVerticalMotion(state, 1 / 60, false, {
         eyeHeight: 1.62,
