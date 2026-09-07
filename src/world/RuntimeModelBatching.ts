@@ -370,8 +370,9 @@ export function batchForgeChestsForRuntime(
   const handles = kits.map((kit, instance): RuntimeChestInstanceHandle => ({
     root,
     updateLidMatrix(): void {
+      relativeMatrix(kit.lid, root, matrix);
       for (const batch of lidBatches) {
-        batch.setMatrixAt(instance, relativeMatrix(kit.lid, root, matrix));
+        batch.setMatrixAt(instance, matrix);
         batch.instanceMatrix.needsUpdate = true;
       }
     },
