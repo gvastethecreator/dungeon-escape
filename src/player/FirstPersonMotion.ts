@@ -1,0 +1,81 @@
+export interface FirstPersonMotionInput {
+  readonly moving: boolean;
+  readonly sprinting: boolean;
+  readonly stridePhase: number;
+  readonly grounded: boolean;
+  readonly velocityX: number;
+  readonly velocityZ: number;
+  readonly cameraMotion: number;
+  readonly lookYaw: number;
+  readonly lookPitch: number;
+  readonly landingSpeed: number;
+}
+
+export interface ViewmodelMotion {
+  readonly moving: boolean;
+  readonly sprinting: boolean;
+  readonly stridePhase: number;
+  readonly grounded: boolean;
+  readonly velocityX: number;
+  readonly velocityZ: number;
+  readonly motionScale: number;
+  readonly swayYaw: number;
+  readonly swayPitch: number;
+  readonly landingDip: number;
+}
+
+/** One frame of cosmetic motion, sampled before either hand consumes it. */
+export class FirstPersonMotion implements ViewmodelMotion {
+  moving = false;
+  sprinting = false;
+  stridePhase = 0;
+  grounded = true;
+  velocityX = 0;
+  velocityZ = 0;
+  motionScale = 0;
+  swayYaw = 0;
+  swayPitch = 0;
+  landingDip = 0;
+  private yaw = 0;
+  private pitch = 0;
+  private active = false;
+
+  update(
+    input: FirstPersonMotionInput,
+    delta: number,
+    reducedMotion: boolean,
+    active: boolean,
+  ): void {
+    const dt = Math.max(0, Math.min(delta, 0.05));
+    this.moving = input.moving;
+    this.sprinting = input.sprinting;
+    this.stridePhase = input.stridePhase;
+    this.grounded = input.grounded;
+    this.velocityX = input.velocityX;
+    this.velocityZ = input.velocityZ;
+    this.motionScale = reducedMotion || !active ? 0 : Math.max(0, Math.min(1, input.cameraMotion));
+    if (active && this.active && this.motionScale > 0 && dt > 0) {
+      const yawDelta = Math.atan2(
+        Math.sin(input.lookYaw - this.yaw),
+        Math.cos(input.lookYaw - this.yaw),
+      );
+      const targetYaw = Math.max(-0.07, Math.min(0.07, (-yawDelta / dt) * 0.018));
+      const targetPitch = Math.max(
+        -0.055,
+        Math.min(0.055, (-(input.lookPitch - this.pitch) / dt) * 0.015),
+      );
+      const follow = 1 - Math.exp(-14 * dt);
+      this.swayYaw += (targetYaw - this.swayYaw) * follow;
+      this.swayPitch += (targetPitch - this.swayPitch) * follow;
+      this.landingDip *= Math.exp(-12 * dt);
+      if (input.landingSpeed > 0) this.landingDip = Math.min(0.055, input.landingSpeed * 0.006);
+    } else {
+      this.swayYaw = 0;
+      this.swayPitch = 0;
+      this.landingDip = 0;
+    }
+    this.yaw = input.lookYaw;
+    this.pitch = input.lookPitch;
+    this.active = active;
+  }
+}

@@ -1055,7 +1055,7 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 37,
-        catalogGeometries: 155,
+        catalogGeometries: 143,
         doorGeometries: 5,
         materials: 42,
       });

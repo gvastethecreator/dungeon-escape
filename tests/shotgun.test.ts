@@ -30,8 +30,13 @@ import {
   tryFireShotgun,
 } from "../src/game/Shotgun";
 import { createFirstPersonShotgun } from "../src/player/FirstPersonShotgun";
+import { createFirstPersonTorch } from "../src/player/FirstPersonTorch";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
-import { createPumpShotgun, createShotgunPickup } from "../src/world/ShotgunFactory";
+import {
+  batchPumpShotgunForRuntime,
+  createPumpShotgun,
+  createShotgunPickup,
+} from "../src/world/ShotgunFactory";
 import {
   createShotgunSparkTexture,
   ShotgunBlastVfx,
@@ -42,6 +47,35 @@ import {
 } from "../src/world/ShotgunBlastVfx";
 
 describe("shotgun", () => {
+  test("hand models release owned resources once and preserve borrowed materials", () => {
+    const materials = createDungeonMaterials({ compact: true });
+    let borrowedDisposals = 0;
+    for (const material of Object.values(materials))
+      material.addEventListener("dispose", () => borrowedDisposals++);
+    for (const create of [createFirstPersonShotgun, createFirstPersonTorch]) {
+      const hand = create(materials);
+      const resources = new Set<THREE.Material | THREE.BufferGeometry>();
+      hand.root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
+        resources.add(object.geometry);
+        for (const material of Array.isArray(object.material)
+          ? object.material
+          : [object.material]) {
+          if (!material.userData.sharedDungeonMaterial) resources.add(material);
+        }
+      });
+      const disposals = new Map<object, number>();
+      for (const resource of resources)
+        resource.addEventListener("dispose", () =>
+          disposals.set(resource, (disposals.get(resource) ?? 0) + 1),
+        );
+      hand.dispose();
+      hand.dispose();
+      expect(disposals.size).toBe(resources.size);
+      expect([...disposals.values()].every((count) => count === 1)).toBe(true);
+    }
+    expect(borrowedDisposals).toBe(0);
+  });
   test("pickup fills six shells and fire spends one with a pump delay", () => {
     const state = createShotgunState();
     expect(isShotgunEquipped(state)).toBe(false);
@@ -276,6 +310,35 @@ describe("shotgun", () => {
       expect(shotgun.root.visible).toBe(false);
       expect(flash.visible).toBe(false);
       expect(sparks.visible).toBe(false);
+      const motion = {
+        moving: false,
+        sprinting: false,
+        grounded: true,
+        stridePhase: 0,
+        velocityX: 0,
+        velocityZ: 0,
+        motionScale: 0,
+        swayYaw: 0,
+        swayPitch: 0,
+        landingDip: 0,
+      };
+      const attribute = sparks.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const idleVersion = attribute.version;
+      shotgun.setVisible(true);
+      shotgun.update(1 / 60, 0, motion, 0);
+      expect(attribute.version).toBe(idleVersion);
+      const rest = shotgun.root.position.clone();
+      shotgun.kick();
+      shotgun.update(1 / 60, 0, motion, SHOTGUN_PUMP_SECONDS);
+      expect(sparks.visible).toBe(true);
+      expect(flash.visible).toBe(true);
+      expect(shotgun.root.position.equals(rest)).toBe(true);
+      expect(attribute.version).toBeGreaterThan(idleVersion);
+      for (let frame = 0; frame < 20; frame++) shotgun.update(1 / 60, frame / 60, motion, 0);
+      expect(sparks.visible).toBe(false);
+      const clearedVersion = attribute.version;
+      shotgun.update(1 / 60, 1, motion, 0);
+      expect(attribute.version).toBe(clearedVersion);
     } finally {
       shotgun.dispose();
     }
@@ -313,6 +376,34 @@ describe("shotgun", () => {
     expect(assembly.root.getObjectByName("Shotgun stock")).toBeTruthy();
     expect(assembly.root.getObjectByName("Shotgun muzzle socket")).toBe(assembly.muzzle);
     expect(assembly.pump.name.length).toBeGreaterThan(0);
+    const bounds = new THREE.Box3().setFromObject(assembly.root);
+    const pump = assembly.pump;
+    const beforeMeshes: THREE.Mesh[] = [];
+    assembly.root.traverse((object) => {
+      if (object instanceof THREE.Mesh) beforeMeshes.push(object);
+    });
+    const triangles = (meshes: THREE.Mesh[]) =>
+      meshes.reduce(
+        (sum, item) =>
+          sum + (item.geometry.index?.count ?? item.geometry.getAttribute("position").count) / 3,
+        0,
+      );
+    const beforeTriangles = triangles(beforeMeshes);
+    batchPumpShotgunForRuntime(assembly);
+    const afterMeshes: THREE.Mesh[] = [];
+    assembly.root.traverse((object) => {
+      if (object instanceof THREE.Mesh) afterMeshes.push(object);
+    });
+    expect(afterMeshes.length).toBeLessThan(beforeMeshes.length);
+    expect(triangles(afterMeshes)).toBe(beforeTriangles);
+    const afterBounds = new THREE.Box3().setFromObject(assembly.root);
+    expect(afterBounds.min.distanceTo(bounds.min)).toBeLessThan(0.00001);
+    expect(afterBounds.max.distanceTo(bounds.max)).toBeLessThan(0.00001);
+    expect(assembly.pump).toBe(pump);
+    expect(pump.children.length).toBeGreaterThan(0);
+    const muzzle = assembly.muzzle.getWorldPosition(new THREE.Vector3());
+    pump.position.z -= 0.1;
+    expect(assembly.muzzle.getWorldPosition(new THREE.Vector3()).equals(muzzle)).toBe(true);
     const pickup = createShotgunPickup(materials);
     expect(pickup.userData.pickupKind).toBe("shotgun");
     expect(pickup.getObjectByName("Shotgun pickup light")).toBeTruthy();

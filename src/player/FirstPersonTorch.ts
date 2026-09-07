@@ -1,7 +1,12 @@
 import * as THREE from "three";
+import type { ViewmodelMotion } from "./FirstPersonMotion";
 
 import type { DungeonMood } from "../systems/DungeonMood";
-import { createDungeonMaterials, type DungeonMaterials } from "../world/MaterialLibrary";
+import {
+  createDungeonMaterials,
+  disposeDungeonMaterials,
+  type DungeonMaterials,
+} from "../world/MaterialLibrary";
 import {
   isNoiseFlameMaterial,
   setNoiseFlameLean,
@@ -37,16 +42,6 @@ const WALL_ONLY_PART_NAMES = Object.freeze([
   "Torch wall glow card",
 ]);
 
-export interface FirstPersonTorchMotion {
-  readonly moving: boolean;
-  readonly sprinting: boolean;
-  readonly stridePhase: number;
-  readonly grounded: boolean;
-  /** World-space horizontal velocity (m/s). */
-  readonly velocityX: number;
-  readonly velocityZ: number;
-}
-
 export interface FirstPersonTorchHandle {
   readonly root: THREE.Group;
   readonly flame: THREE.Mesh;
@@ -59,12 +54,7 @@ export interface FirstPersonTorchHandle {
   /** Force the viewmodel into the first warmup draw so grab does not compile shaders. */
   setWarmupVisible(visible: boolean): void;
   setMood(mood: DungeonMood): void;
-  update(
-    delta: number,
-    elapsed: number,
-    motion: FirstPersonTorchMotion,
-    flameVisibility?: number,
-  ): void;
+  update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility?: number): void;
   dispose(): void;
 }
 
@@ -116,6 +106,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.rotation.copy(restEuler);
   const flameRestPosition = assembly.flame.position.clone();
   const bob = { x: 0, y: 0, roll: 0 };
+  const inertia = { yaw: 0, pitch: 0, landing: 0 };
+  let motionScale = 1;
   const lean = { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 };
   const worldVelocity = new THREE.Vector3();
   const localVelocity = new THREE.Vector3();
@@ -126,6 +118,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   const localQuat = new THREE.Quaternion();
   const localEuler = new THREE.Euler(0, 0, 0, "YXZ");
   let attachedCamera: THREE.Camera | null = null;
+  let disposed = false;
   const outer = new THREE.Color();
   const core = new THREE.Color();
 
@@ -156,17 +149,34 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
   const syncWorldPose = (): void => {
     if (!attachedCamera) {
-      grip.position.set(restPosition.x + bob.x, restPosition.y + bob.y, restPosition.z);
-      grip.rotation.set(restEuler.x, restEuler.y, restEuler.z + bob.roll);
+      grip.position.set(
+        restPosition.x + bob.x * motionScale,
+        restPosition.y + bob.y * motionScale - inertia.landing,
+        restPosition.z,
+      );
+      grip.rotation.set(
+        restEuler.x + inertia.pitch,
+        restEuler.y + inertia.yaw,
+        restEuler.z + bob.roll * motionScale,
+      );
       return;
     }
     attachedCamera.updateMatrixWorld();
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
-    localPos.set(restPosition.x + bob.x, restPosition.y + bob.y, restPosition.z);
+    localPos.set(
+      restPosition.x + bob.x * motionScale,
+      restPosition.y + bob.y * motionScale - inertia.landing,
+      restPosition.z,
+    );
     localPos.applyQuaternion(cameraQuat);
     grip.position.copy(cameraPos).add(localPos);
-    localEuler.set(restEuler.x, restEuler.y, restEuler.z + bob.roll, "YXZ");
+    localEuler.set(
+      restEuler.x + inertia.pitch,
+      restEuler.y + inertia.yaw,
+      restEuler.z + bob.roll * motionScale,
+      "YXZ",
+    );
     localQuat.setFromEuler(localEuler);
     grip.quaternion.copy(cameraQuat).multiply(localQuat);
   };
@@ -205,13 +215,12 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
     },
-    update(
-      delta: number,
-      elapsed: number,
-      motion: FirstPersonTorchMotion,
-      flameVisibility = 1,
-    ): void {
+    update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility = 1): void {
       if (!grip.visible) return;
+      motionScale = motion.motionScale;
+      inertia.yaw = motion.swayYaw * motionScale;
+      inertia.pitch = motion.swayPitch * motionScale;
+      inertia.landing = motion.landingDip * motionScale;
       const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
       const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
       const targetBobX = Math.sin(stride) * (motion.moving ? 0.014 : 0.004) * pace;
@@ -225,7 +234,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       const velocityX = Number.isFinite(motion.velocityX) ? motion.velocityX : 0;
       const velocityZ = Number.isFinite(motion.velocityZ) ? motion.velocityZ : 0;
-      worldVelocity.set(velocityX, 0, velocityZ);
+      worldVelocity.set(velocityX * motionScale, 0, velocityZ * motionScale);
       if (attachedCamera) {
         inverseCameraQuat.copy(cameraQuat).invert();
         localVelocity.copy(worldVelocity).applyQuaternion(inverseCameraQuat);
@@ -264,6 +273,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       lean.windX += (targetWindX - lean.windX) * leanFollow;
       lean.windZ += (targetWindZ - lean.windZ) * leanFollow;
 
+      if (motionScale === 0)
+        Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
       assembly.flame.rotation.set(lean.pitch, 0, lean.roll);
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.04,
@@ -282,9 +293,12 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       assembly.flame.scale.y = 1;
     },
     dispose(): void {
+      if (disposed) return;
+      disposed = true;
       grip.removeFromParent();
       attachedCamera = null;
       disposeObject(grip);
+      if (!materials) disposeDungeonMaterials(resolved);
     },
   };
 }
@@ -299,18 +313,22 @@ function stripWallMount(assembly: WallTorchAssembly): void {
 }
 
 function disposeObject(object: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const ownedMaterials = new Set<THREE.Material>();
   object.traverse((child) => {
     if (
       child instanceof THREE.Mesh ||
       child instanceof THREE.Points ||
       child instanceof THREE.Sprite
     ) {
-      child.geometry?.dispose();
+      if (child.geometry) geometries.add(child.geometry);
       const materials = Array.isArray(child.material) ? child.material : [child.material];
       for (const material of materials) {
         if (!material || material.userData?.sharedDungeonMaterial) continue;
-        material.dispose();
+        ownedMaterials.add(material);
       }
     }
   });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of ownedMaterials) material.dispose();
 }

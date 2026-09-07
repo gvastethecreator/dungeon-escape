@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { batchStaticModelForRuntime } from "./RuntimeModelBatching";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 
@@ -49,18 +51,18 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
   root.name = "Pump-action shotgun";
 
   const wood = materials.wood.clone();
-  wood.color.setHex(0x5c321c);
+  wood.color.setHex(0xb78352);
   wood.roughness = 0.82;
   wood.metalness = 0.02;
   wood.userData.sharedDungeonMaterial = false;
 
   const woodDark = wood.clone();
-  woodDark.color.setHex(0x3f2214);
+  woodDark.color.setHex(0x492b1d);
 
   const metal = materials.iron.clone();
-  metal.color.setHex(0x6a7380);
-  metal.roughness = 0.48;
-  metal.metalness = 0.78;
+  metal.color.setHex(0xb0bac5);
+  metal.roughness = 0.55;
+  metal.metalness = 0.38;
   metal.userData.sharedDungeonMaterial = false;
 
   const metalDark = metal.clone();
@@ -77,17 +79,25 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
   stock.name = "Shotgun stock";
   stock.userData.sculptPartId = "stock";
   const butt = mesh(
-    transformed(new THREE.BoxGeometry(0.092, 0.132, 0.028), [0, 0.01, -0.486]),
+    transformed(new RoundedBoxGeometry(0.092, 0.132, 0.028, 1, 0.006), [0, 0.01, -0.486]),
     metalDark,
     "Shotgun buttpad",
   );
   const comb = mesh(
-    transformed(new THREE.BoxGeometry(0.078, 0.118, 0.16), [0, 0.012, -0.392], [0.08, 0, 0]),
+    transformed(
+      new RoundedBoxGeometry(0.078, 0.118, 0.16, 1, 0.015),
+      [0, 0.012, -0.392],
+      [0.08, 0, 0],
+    ),
     wood,
     "Shotgun stock comb",
   );
   const wrist = mesh(
-    transformed(new THREE.BoxGeometry(0.058, 0.072, 0.14), [0, -0.012, -0.248], [0.18, 0, 0]),
+    transformed(
+      new RoundedBoxGeometry(0.058, 0.072, 0.14, 1, 0.01),
+      [0, -0.012, -0.248],
+      [0.18, 0, 0],
+    ),
     woodDark,
     "Shotgun stock wrist",
   );
@@ -97,7 +107,7 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
   receiver.name = "Shotgun receiver";
   receiver.userData.sculptPartId = "receiver";
   const body = mesh(
-    transformed(new THREE.BoxGeometry(0.052, 0.078, 0.26), [0, 0.006, -0.02]),
+    transformed(new RoundedBoxGeometry(0.052, 0.078, 0.26, 1, 0.007), [0, 0.006, -0.02]),
     metal,
     "Shotgun receiver body",
   );
@@ -126,6 +136,25 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
     "Shotgun trigger",
   );
   receiver.add(body, ejection, loading, guard, trigger);
+  const bolt = mesh(
+    transformed(new THREE.BoxGeometry(0.003, 0.006, 0.053), [0.035, 0.022, 0.02]),
+    metal,
+    "Shotgun bolt rail",
+  );
+  receiver.add(bolt);
+  for (const z of [-0.092, -0.052]) {
+    receiver.add(
+      mesh(
+        transformed(
+          new THREE.CylinderGeometry(0.004, 0.004, 0.054, 8),
+          [0, -0.008, z],
+          [0, 0, Math.PI / 2],
+        ),
+        metalDark,
+        "Shotgun receiver pin",
+      ),
+    );
+  }
 
   const barrelAssembly = new THREE.Group();
   barrelAssembly.name = "Shotgun barrel assembly";
@@ -199,11 +228,7 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
   for (let index = 0; index < 6; index += 1) {
     const z = 0.155 + index * 0.026;
     const ribRing = mesh(
-      transformed(
-        new THREE.TorusGeometry(0.033, 0.0035, 4, PUMP_SIDES),
-        [0, -0.02, z],
-        [Math.PI / 2, 0, 0],
-      ),
+      transformed(new THREE.TorusGeometry(0.033, 0.0035, 4, PUMP_SIDES), [0, -0.02, z]),
       woodDark,
       `Shotgun pump rib ${index + 1}`,
     );
@@ -229,11 +254,20 @@ export function createPumpShotgun(materials: DungeonMaterials): PumpShotgunAssem
   return { root, pump, muzzle, grip };
 }
 
+/** Preserve the moving pump and sculpt-part boundaries while merging their static pieces. */
+export function batchPumpShotgunForRuntime(assembly: PumpShotgunAssembly): void {
+  for (const part of assembly.root.children) {
+    if (part instanceof THREE.Group) batchStaticModelForRuntime(part, part.name);
+  }
+}
+
 /** Chest pickup: the shotgun on a small iron rest with a cool metal halo. */
 export function createShotgunPickup(materials: DungeonMaterials): THREE.Group {
   const pickup = new THREE.Group();
   pickup.name = "Three-dimensional pump shotgun pickup";
-  const { root, pump, muzzle, grip } = createPumpShotgun(materials);
+  const assembly = createPumpShotgun(materials);
+  batchPumpShotgunForRuntime(assembly);
+  const { root, pump, muzzle, grip } = assembly;
   root.name = "Pump shotgun sculpt";
   root.position.set(0, 0.42, 0);
   root.rotation.set(0.18, 0.55, 0.08);
@@ -267,7 +301,7 @@ export function createShotgunPickup(materials: DungeonMaterials): THREE.Group {
   rest.rotation.y = 0.4;
   const halo = mesh(new THREE.TorusGeometry(0.36, 0.012, 5, 22), glow, "Shotgun pickup halo");
   halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.42;
+  halo.position.y = 0.2;
   const light = new THREE.PointLight(0x8aa0b4, SHOTGUN_PICKUP_LIGHT_INTENSITY, 6.2, 2);
   light.name = "Shotgun pickup light";
   light.position.y = 0.48;

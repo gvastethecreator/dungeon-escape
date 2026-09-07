@@ -14,6 +14,8 @@ import {
   setNoiseFlameWind,
 } from "../src/world/ProceduralFlameVfx";
 
+const cosmeticMotion = { motionScale: 1, swayYaw: 0, swayPitch: 0, landingDip: 0 };
+
 describe("first-person hand torch", () => {
   test("adapts the wall-torch sculpt without masonry mount or sconce light", () => {
     const torch = createFirstPersonTorch(createDungeonMaterials({ compact: true }));
@@ -42,6 +44,7 @@ describe("first-person hand torch", () => {
 
     const restY = torch.root.position.y;
     torch.update(1 / 30, 1.2, {
+      ...cosmeticMotion,
       moving: true,
       sprinting: false,
       stridePhase: Math.PI / 2,
@@ -71,6 +74,7 @@ describe("first-person hand torch", () => {
     torch.attach(camera, scene);
 
     const idle = {
+      ...cosmeticMotion,
       moving: false,
       sprinting: false,
       stridePhase: 0,
@@ -85,6 +89,7 @@ describe("first-person hand torch", () => {
 
     for (let i = 0; i < 24; i += 1) {
       torch.update(1 / 30, i * 0.033, {
+        ...cosmeticMotion,
         moving: true,
         sprinting: false,
         stridePhase: i * 0.4,
@@ -115,6 +120,7 @@ describe("first-person hand torch", () => {
 
     for (let i = 0; i < 24; i += 1) {
       torch.update(1 / 30, 1 + i * 0.033, {
+        ...cosmeticMotion,
         moving: true,
         sprinting: true,
         stridePhase: i * 0.4,

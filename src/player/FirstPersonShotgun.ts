@@ -1,7 +1,12 @@
 import * as THREE from "three";
+import type { ViewmodelMotion } from "./FirstPersonMotion";
 
-import { createPumpShotgun } from "../world/ShotgunFactory";
-import { createDungeonMaterials, type DungeonMaterials } from "../world/MaterialLibrary";
+import { batchPumpShotgunForRuntime, createPumpShotgun } from "../world/ShotgunFactory";
+import {
+  createDungeonMaterials,
+  disposeDungeonMaterials,
+  type DungeonMaterials,
+} from "../world/MaterialLibrary";
 import { shotgunRackPose } from "../game/Shotgun";
 
 /** Wall-prop scale is authored in meters; FP holds a tighter left-hand grip. */
@@ -13,15 +18,6 @@ export const FIRST_PERSON_SHOTGUN_POSE = Object.freeze({
   rotation: Object.freeze({ x: 0.08, y: Math.PI, z: -0.06 }),
 });
 
-export interface FirstPersonShotgunMotion {
-  readonly moving: boolean;
-  readonly sprinting: boolean;
-  readonly stridePhase: number;
-  readonly grounded: boolean;
-  readonly velocityX: number;
-  readonly velocityZ: number;
-}
-
 export interface FirstPersonShotgunHandle {
   readonly root: THREE.Group;
   attach(camera: THREE.Camera, scene: THREE.Object3D): void;
@@ -30,12 +26,7 @@ export interface FirstPersonShotgunHandle {
   setWarmupVisible(visible: boolean): void;
   /** 1 while a shot just fired; drives recoil + muzzle flash. */
   kick(strength?: number): void;
-  update(
-    delta: number,
-    elapsed: number,
-    motion: FirstPersonShotgunMotion,
-    pumpSeconds: number,
-  ): void;
+  update(delta: number, elapsed: number, motion: ViewmodelMotion, pumpSeconds: number): void;
   dispose(): void;
 }
 
@@ -46,6 +37,7 @@ export interface FirstPersonShotgunHandle {
 export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPersonShotgunHandle {
   const resolved = materials ?? createDungeonMaterials({ compact: true });
   const assembly = createPumpShotgun(resolved);
+  batchPumpShotgunForRuntime(assembly);
   const grip = new THREE.Group();
   grip.name = "First-person shotgun";
   grip.frustumCulled = false;
@@ -133,6 +125,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPer
   grip.rotation.copy(restEuler);
   const pumpRest = assembly.pump.position.z;
   const bob = { x: 0, y: 0, roll: 0 };
+  const inertia = { yaw: 0, pitch: 0, landing: 0 };
+  let motionScale = 1;
   const recoil = { kick: 0, pitch: 0 };
   const rack = { dip: 0, pitch: 0, roll: 0, pumpSlide: 0 };
   let flashAge = 1;
@@ -142,34 +136,44 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPer
   const localQuat = new THREE.Quaternion();
   const localEuler = new THREE.Euler(0, 0, 0, "YXZ");
   let attachedCamera: THREE.Camera | null = null;
+  let disposed = false;
 
   const syncWorldPose = (): void => {
-    const recoilZ = recoil.kick * 0.07;
-    const recoilPitch = recoil.pitch;
-    const dipY = rack.dip * 0.34;
-    const dipZ = rack.dip * 0.05;
-    const dipPitch = rack.pitch + recoilPitch;
-    const dipRoll = bob.roll + rack.roll;
+    const recoilZ = recoil.kick * 0.07 * motionScale;
+    const recoilPitch = recoil.pitch * motionScale;
+    const dipY = rack.dip * 0.34 * motionScale;
+    const dipZ = rack.dip * 0.05 * motionScale;
+    const dipPitch = rack.pitch * motionScale + recoilPitch;
+    const dipRoll = (bob.roll + rack.roll) * motionScale;
     if (!attachedCamera) {
       grip.position.set(
-        restPosition.x + bob.x,
-        restPosition.y + bob.y - dipY,
+        restPosition.x + bob.x * motionScale,
+        restPosition.y + bob.y * motionScale - inertia.landing - dipY,
         restPosition.z + recoilZ + dipZ,
       );
-      grip.rotation.set(restEuler.x - dipPitch, restEuler.y, restEuler.z + dipRoll);
+      grip.rotation.set(
+        restEuler.x - dipPitch + inertia.pitch,
+        restEuler.y + inertia.yaw,
+        restEuler.z + dipRoll,
+      );
       return;
     }
     attachedCamera.updateMatrixWorld();
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
     localPos.set(
-      restPosition.x + bob.x,
-      restPosition.y + bob.y - dipY,
+      restPosition.x + bob.x * motionScale,
+      restPosition.y + bob.y * motionScale - inertia.landing - dipY,
       restPosition.z + recoilZ + dipZ,
     );
     localPos.applyQuaternion(cameraQuat);
     grip.position.copy(cameraPos).add(localPos);
-    localEuler.set(restEuler.x - dipPitch, restEuler.y, restEuler.z + dipRoll, "YXZ");
+    localEuler.set(
+      restEuler.x - dipPitch + inertia.pitch,
+      restEuler.y + inertia.yaw,
+      restEuler.z + dipRoll,
+      "YXZ",
+    );
     localQuat.setFromEuler(localEuler);
     grip.quaternion.copy(cameraQuat).multiply(localQuat);
   };
@@ -238,13 +242,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPer
       }
       sparks.visible = true;
     },
-    update(
-      delta: number,
-      elapsed: number,
-      motion: FirstPersonShotgunMotion,
-      pumpSeconds: number,
-    ): void {
+    update(delta: number, elapsed: number, motion: ViewmodelMotion, pumpSeconds: number): void {
       if (!grip.visible) return;
+      motionScale = motion.motionScale;
+      inertia.yaw = motion.swayYaw * motionScale;
+      inertia.pitch = motion.swayPitch * motionScale;
+      inertia.landing = motion.landingDip * motionScale;
       const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
       const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
       const targetBobX = Math.sin(stride) * (motion.moving ? 0.012 : 0.003) * pace;
@@ -270,42 +273,51 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPer
       }
       flash.visible = flashAge < 1;
       flashCone.visible = flashAge < 1;
-      let liveSparks = 0;
-      for (let index = 0; index < sparkCount; index += 1) {
-        sparkAges[index] = Math.min(1, sparkAges[index] + delta * 11);
-        if (sparkAges[index] >= 1) {
-          sparkPositions[index * 3 + 1] = -10;
-          continue;
+      if (sparks.visible) {
+        let liveSparks = 0;
+        for (let index = 0; index < sparkCount; index += 1) {
+          sparkAges[index] = Math.min(1, sparkAges[index] + delta * 11);
+          if (sparkAges[index] >= 1) {
+            sparkPositions[index * 3 + 1] = -10;
+            continue;
+          }
+          liveSparks += 1;
+          sparkPositions[index * 3] += sparkVel[index * 3]! * delta;
+          sparkPositions[index * 3 + 1] += sparkVel[index * 3 + 1]! * delta;
+          sparkPositions[index * 3 + 2] += sparkVel[index * 3 + 2]! * delta;
+          sparkVel[index * 3 + 1]! -= 4.5 * delta;
         }
-        liveSparks += 1;
-        sparkPositions[index * 3] += sparkVel[index * 3]! * delta;
-        sparkPositions[index * 3 + 1] += sparkVel[index * 3 + 1]! * delta;
-        sparkPositions[index * 3 + 2] += sparkVel[index * 3 + 2]! * delta;
-        sparkVel[index * 3 + 1]! -= 4.5 * delta;
-      }
-      const sparkAttr = sparkGeometry.getAttribute("position") as THREE.BufferAttribute;
-      sparkAttr.needsUpdate = true;
-      sparks.visible = liveSparks > 0;
-      const sparkMaterial = sparks.material;
-      if (sparkMaterial instanceof THREE.PointsMaterial) {
-        sparkMaterial.opacity = liveSparks > 0 ? 0.85 : 0;
+        const sparkAttr = sparkGeometry.getAttribute("position") as THREE.BufferAttribute;
+        sparkAttr.needsUpdate = true;
+        sparks.visible = liveSparks > 0;
+        const sparkMaterial = sparks.material;
+        if (sparkMaterial instanceof THREE.PointsMaterial) {
+          sparkMaterial.opacity = liveSparks > 0 ? 0.85 : 0;
+        }
       }
       syncWorldPose();
     },
     dispose(): void {
+      if (disposed) return;
+      disposed = true;
       grip.removeFromParent();
       attachedCamera = null;
       sparkGeometry.dispose();
       if (sparks.material instanceof THREE.PointsMaterial) sparks.material.dispose();
+      const geometries = new Set<THREE.BufferGeometry>();
+      const ownedMaterials = new Set<THREE.Material>();
       grip.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
-        child.geometry?.dispose();
+        geometries.add(child.geometry);
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         for (const material of materials) {
           if (!material || material.userData?.sharedDungeonMaterial) continue;
-          material.dispose();
+          ownedMaterials.add(material);
         }
       });
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of ownedMaterials) material.dispose();
+      if (!materials) disposeDungeonMaterials(resolved);
     },
   };
 }

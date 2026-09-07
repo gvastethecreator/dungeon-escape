@@ -8,6 +8,44 @@ import {
   type CameraMotionInput,
 } from "../src/player/CameraMotionProjection";
 import { LookInputFilter } from "../src/player/LookInputFilter";
+import { FirstPersonMotion } from "../src/player/FirstPersonMotion";
+
+test("hand inertia is bounded, settles, and clears for reduced motion and pause", () => {
+  const motion = new FirstPersonMotion();
+  const input = {
+    moving: true,
+    sprinting: false,
+    grounded: true,
+    stridePhase: 0,
+    velocityX: 1,
+    velocityZ: 0,
+    cameraMotion: 1,
+    lookYaw: Math.PI - 0.02,
+    lookPitch: 0,
+    landingSpeed: 0,
+  };
+  motion.update(input, 1 / 60, false, true);
+  input.lookYaw = -Math.PI + 0.02;
+  input.lookPitch = 0.2;
+  input.landingSpeed = 8;
+  motion.update(input, 1 / 60, false, true);
+  expect(motion.swayYaw).toBeLessThan(0);
+  expect(Math.abs(motion.swayYaw)).toBeLessThanOrEqual(0.07);
+  expect(motion.landingDip).toBeGreaterThan(0);
+  input.landingSpeed = 0;
+  for (let frame = 0; frame < 120; frame++) motion.update(input, 1 / 60, false, true);
+  expect(Math.abs(motion.swayYaw)).toBeLessThan(0.00001);
+  expect(motion.landingDip).toBeLessThan(0.00001);
+  input.lookYaw += 1;
+  motion.update(input, 0.05, true, true);
+  expect([motion.motionScale, motion.swayYaw, motion.swayPitch, motion.landingDip]).toEqual([
+    0, 0, 0, 0,
+  ]);
+  motion.update(input, 0.05, false, false);
+  input.lookYaw += 2;
+  motion.update(input, 0.05, false, true);
+  expect(motion.swayYaw).toBe(0);
+});
 
 describe("camera angle smoothing", () => {
   test("moves toward the target without reaching it in one frame", () => {

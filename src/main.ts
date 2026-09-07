@@ -1,3 +1,4 @@
+import { FirstPersonMotion } from "./player/FirstPersonMotion";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
@@ -5116,6 +5117,7 @@ const playStatusHudRemainingScratch: NonNullable<Parameters<typeof syncPlayStatu
   mirror: 0,
   spin: 0,
 };
+const handMotion = new FirstPersonMotion();
 let playStepWorldUpdate: {
   collectedPickup: Parameters<GameAudio["playPickup"]>[0];
 } | null = null;
@@ -5424,42 +5426,18 @@ function frame(now: number): void {
     explorationFogMul,
     lanternMul,
   );
-  const showHandTorch =
-    simulationActive && playRuntime.state().runMode === "playing" && handTorchFuel > 0;
+  const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  handMotion.update(player, delta, reducedMotion, handsActive);
+  const showHandTorch = handsActive && handTorchFuel > 0;
   handTorch.setVisible(showHandTorch);
   if (showHandTorch) {
     const fuelFade = Math.min(1, handTorchFuel / 1.2);
-    handTorch.update(
-      delta,
-      now * 0.001,
-      {
-        moving: player.moving,
-        sprinting: player.sprinting,
-        stridePhase: player.stridePhase,
-        grounded: player.grounded,
-        velocityX: player.velocityX,
-        velocityZ: player.velocityZ,
-      },
-      lanternMul * fuelFade,
-    );
+    handTorch.update(delta, now * 0.001, handMotion, lanternMul * fuelFade);
   }
-  const showShotgun =
-    simulationActive && playRuntime.state().runMode === "playing" && world.isShotgunEquipped;
+  const showShotgun = handsActive && world.isShotgunEquipped;
   handShotgun.setVisible(showShotgun);
   if (showShotgun) {
-    handShotgun.update(
-      delta,
-      now * 0.001,
-      {
-        moving: player.moving,
-        sprinting: player.sprinting,
-        stridePhase: player.stridePhase,
-        grounded: player.grounded,
-        velocityX: player.velocityX,
-        velocityZ: player.velocityZ,
-      },
-      lastShotgunPumpRemaining,
-    );
+    handShotgun.update(delta, now * 0.001, handMotion, lastShotgunPumpRemaining);
   }
 
   // POV: close enemies shake a little; hits keep the lens unstable for a few seconds.
