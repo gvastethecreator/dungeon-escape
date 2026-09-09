@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Dungeon Escape.
+Use Bun 1.3.14 to match CI.
 
 ## Local setup
 
@@ -20,7 +20,7 @@ git diff --check
 ```
 
 - Keep changes focused. Preserve campaign saves, input methods, and public runtime asset rules.
-- Add or extend the nearest test when behavior changes.
+- Reuse existing tests. Extend the nearest case when a behavior change leaves a meaningful failure unprotected.
 - Include browser evidence for rendering, input, responsive UI, or game-flow changes.
 - Do not hand-edit generated asset catalogs. Update the source and generator together.
 - Document third-party asset provenance and licensing.

@@ -1,7 +1,7 @@
-import { readdir, rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
-const projectRoot = resolve(import.meta.dirname, "..");
+const projectRoot = await realpath(resolve(import.meta.dirname, ".."));
 const generatedPaths = [
   "dist",
   "coverage",
@@ -21,33 +21,14 @@ function projectPath(relativePath) {
 }
 
 for (const relativePath of generatedPaths) {
-  await rm(projectPath(relativePath), { force: true, recursive: true });
-  console.log(`removed ${relativePath}`);
-}
-
-async function removeScratchResidue(directory) {
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
-  for (const entry of entries) {
-    const target = resolve(directory, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "__pycache__") {
-        await rm(target, { force: true, recursive: true });
-        console.log(`removed ${target.slice(projectRoot.length + 1)}`);
-      } else {
-        await removeScratchResidue(target);
-      }
-    } else if (entry.name.endsWith(".log") || entry.name.endsWith(".pid")) {
-      await rm(target, { force: true });
-      console.log(`removed ${target.slice(projectRoot.length + 1)}`);
-    }
+  const target = projectPath(relativePath);
+  const canonical = await realpath(target).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (canonical !== null) {
+    projectPath(canonical);
   }
-}
-
-await removeScratchResidue(projectPath(".scratch"));
-
-const rootEntries = await readdir(projectRoot, { withFileTypes: true }).catch(() => []);
-for (const entry of rootEntries) {
-  if (!entry.isDirectory() || !entry.name.startsWith(".proof-")) continue;
-  await rm(projectPath(entry.name), { force: true, recursive: true });
-  console.log(`removed ${entry.name}`);
+  await rm(target, { force: true, recursive: true });
+  console.log(`removed ${relativePath}`);
 }

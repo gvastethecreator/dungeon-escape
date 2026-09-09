@@ -23,7 +23,7 @@
     "lint": "oxlint .",
     "fmt": "oxfmt . '!docs/codemap/**' '!assets-source/**'",
     "fmt:check": "oxfmt --check . '!docs/codemap/**' '!assets-source/**'",
-    "check": "bun run typecheck:all && bun run lint && bun run fmt:check && bun run test && bun run audit:runtime-assets && bun run build:code",
+    "check": "bun run lint && bun run fmt:check && bun run test && bun run audit:runtime-assets && bun run build:code",
     "clean": "bun run scripts/clean.mjs",
     "deps:outdated": "bun outdated",
     "deps:audit": "bun audit",

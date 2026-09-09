@@ -36,7 +36,7 @@ Use **Custom Run** to open the Forge editor and inspect or reshape a generated m
 
 ## Quick start
 
-Requires Bun 1.3.14 or later and a current Chrome, Edge, or Firefox browser.
+Use Bun 1.3.14 to match CI, and a current Chrome, Edge, or Firefox browser.
 
 ```bash
 bun install --frozen-lockfile
@@ -56,7 +56,7 @@ Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom 
 
 ## Renderer boundary
 
-WebGL2 remains the automatic default and the public visual baseline. WebGPU is available only through `?renderer=webgpu` while its TSL parity and human acceptance gates remain open. Do not infer a default flip from an opt-in capture or focused test result.
+WebGL2 is the default renderer. To try the experimental WebGPU renderer, add `?renderer=webgpu` to the URL. Visual parity and human acceptance checks are still pending.
 
 ## Documentation
 

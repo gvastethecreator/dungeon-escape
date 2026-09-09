@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Bun 1.3.14 or later
+- Bun 1.3.14 (the version used by CI)
 - TypeScript 7 (installed through the project manifest)
 - A current Chrome, Edge, or Firefox browser (Safari untested). The default renderer is WebGL2; WebGPU is opt-in with `?renderer=webgpu`. Firefox uses a safer render path and a legacy Web Audio listener pose. See `RenderCapabilities` and `GameAudio.applyAudioListenerPose`.
 
@@ -27,11 +27,10 @@ Available entries:
 ## Checks
 
 ```bash
-bun run install:check
 bun run check
 ```
 
-The combined check covers types, lint, formatting, tests, the runtime asset boundary, and the code-only build. Individual commands remain available:
+The combined check runs lint, formatting, tests, the runtime asset audit, and the code-only build. The build checks browser, server, and worker types once. Run `bun run install:check` when you need to verify dependency installation against the lockfile.
 
 Tests use `bun:test`. There is no Vitest config in this repository.
 
@@ -46,7 +45,7 @@ bun run smoke:mobile
 bun run smoke:multi-floor
 ```
 
-Use `bun run clean` to remove generated build and test output. It keeps unique notes under `.local/` and authored review evidence under `.scratch/`. Nested scratch `.log` and `.pid` files are residue and are removed.
+`bun run clean` removes only `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.scratch/build/`, `.code-review-graph/`, and `.wrangler/tmp/`. It preserves other scratch files, logs, PID files, capture trees, and local notes.
 
 `build:code` checks browser, server, and worker types and builds every HTML entry into
 `.scratch/build/code` without copying the large runtime asset catalog. Use it for normal code
@@ -76,4 +75,4 @@ Dungeon Escape starts with local state. To connect a compatible service, add its
 http://127.0.0.1:24211/?authority=https://example.invalid
 ```
 
-The service must expose `/health` and the `/v0` routes used by `src/authority/client.ts`.
+The service must expose `/health` and the `/v0` routes used by `src/authority/client.ts`. Public deployments ignore `?authority=`; this option is available only with local developer tools.
