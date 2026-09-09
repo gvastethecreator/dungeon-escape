@@ -18,17 +18,17 @@ import {
   tickCullBrand,
   type CullBrandState,
 } from "./CullBrand";
-import { activateFogClear, isFogClearActive, tickFogClear } from "./FogClear";
-import { activateFrenzyCurse, isFrenzyCurseActive, tickFrenzyCurse } from "./FrenzyCurse";
-import { activateGloomCurse, isGloomCurseActive, tickGloomCurse } from "./GloomCurse";
+import { activateFogClear } from "./FogClear";
+import { activateFrenzyCurse } from "./FrenzyCurse";
+import { activateGloomCurse } from "./GloomCurse";
 import { activateHandTorch, isHandTorchActive, tickHandTorch } from "./HandTorch";
 import { activateLuminousWard, isLuminousWardActive, tickLuminousWard } from "./LuminousWard";
-import { activateMirrorCurse, isMirrorCurseActive, tickMirrorCurse } from "./MirrorCurse";
-import { activateMobilityBoost, isMobilityBoostActive, tickMobilityBoost } from "./MobilityBoost";
-import { armPhoenixCharge, clampPhoenixCharges, hasPhoenixCharge } from "./PhoenixEgg";
-import { activateSlowCurse, isSlowCurseActive, tickSlowCurse } from "./SlowCurse";
-import { activateSpinCurse, isSpinCurseActive, tickSpinCurse } from "./SpinCurse";
-import { activateSwarmCurse, isSwarmCurseActive } from "./SwarmCurse";
+import { activateMirrorCurse } from "./MirrorCurse";
+import { activateMobilityBoost } from "./MobilityBoost";
+import { armPhoenixCharge, clampPhoenixCharges } from "./PhoenixEgg";
+import { activateSlowCurse } from "./SlowCurse";
+import { activateSpinCurse } from "./SpinCurse";
+import { isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
 import {
   activateShotgun,
   createShotgunState,
@@ -152,14 +152,14 @@ export function tickRunPowerRuntime(
 ): RunPowerTickResult {
   state.timeFreezeSeconds = tickTimeFreeze(state.timeFreezeSeconds, delta);
   state.luminousWardSeconds = tickLuminousWard(state.luminousWardSeconds, delta);
-  state.mobilityBoostSeconds = tickMobilityBoost(state.mobilityBoostSeconds, delta);
-  state.fogClearSeconds = tickFogClear(state.fogClearSeconds, delta);
+  state.mobilityBoostSeconds = tickTimedSeconds(state.mobilityBoostSeconds, delta);
+  state.fogClearSeconds = tickTimedSeconds(state.fogClearSeconds, delta);
   state.handTorchSeconds = tickHandTorch(state.handTorchSeconds, delta);
-  state.slowCurseSeconds = tickSlowCurse(state.slowCurseSeconds, delta);
-  state.frenzyCurseSeconds = tickFrenzyCurse(state.frenzyCurseSeconds, delta);
-  state.gloomCurseSeconds = tickGloomCurse(state.gloomCurseSeconds, delta);
-  state.mirrorCurseSeconds = tickMirrorCurse(state.mirrorCurseSeconds, delta);
-  state.spinCurseSeconds = tickSpinCurse(state.spinCurseSeconds, delta);
+  state.slowCurseSeconds = tickTimedSeconds(state.slowCurseSeconds, delta);
+  state.frenzyCurseSeconds = tickTimedSeconds(state.frenzyCurseSeconds, delta);
+  state.gloomCurseSeconds = tickTimedSeconds(state.gloomCurseSeconds, delta);
+  state.mirrorCurseSeconds = tickTimedSeconds(state.mirrorCurseSeconds, delta);
+  state.spinCurseSeconds = tickTimedSeconds(state.spinCurseSeconds, delta);
   tickCullBrand(state.cullBrand, delta);
   tickShotgun(state.shotgun, delta);
   const pulseCount = tickAnnihilationPulse(state.annihilationPulse, delta);
@@ -225,7 +225,7 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
       state.fogClearSeconds = activateFogClear(state.fogClearSeconds);
       return true;
     case "swarm-curse":
-      state.swarmCurseActive = activateSwarmCurse(state.swarmCurseActive);
+      state.swarmCurseActive = true;
       return true;
     case "slow-curse":
       state.slowCurseSeconds = activateSlowCurse(state.slowCurseSeconds);
@@ -262,11 +262,11 @@ export function isAnnihilationPulseOn(state: RunPowerRuntimeState): boolean {
 }
 
 export function isMobilityBoostOn(state: RunPowerRuntimeState): boolean {
-  return isMobilityBoostActive(state.mobilityBoostSeconds);
+  return isTimedSecondsActive(state.mobilityBoostSeconds);
 }
 
 export function isFogClearOn(state: RunPowerRuntimeState): boolean {
-  return isFogClearActive(state.fogClearSeconds);
+  return isTimedSecondsActive(state.fogClearSeconds);
 }
 
 export function isHandTorchOn(state: RunPowerRuntimeState): boolean {
@@ -279,27 +279,27 @@ export function equipHandTorchFromWall(state: RunPowerRuntimeState): void {
 }
 
 export function isSlowCurseOn(state: RunPowerRuntimeState): boolean {
-  return isSlowCurseActive(state.slowCurseSeconds);
+  return isTimedSecondsActive(state.slowCurseSeconds);
 }
 
 export function isFrenzyCurseOn(state: RunPowerRuntimeState): boolean {
-  return isFrenzyCurseActive(state.frenzyCurseSeconds);
+  return isTimedSecondsActive(state.frenzyCurseSeconds);
 }
 
 export function isGloomCurseOn(state: RunPowerRuntimeState): boolean {
-  return isGloomCurseActive(state.gloomCurseSeconds);
+  return isTimedSecondsActive(state.gloomCurseSeconds);
 }
 
 export function isMirrorCurseOn(state: RunPowerRuntimeState): boolean {
-  return isMirrorCurseActive(state.mirrorCurseSeconds);
+  return isTimedSecondsActive(state.mirrorCurseSeconds);
 }
 
 export function isSpinCurseOn(state: RunPowerRuntimeState): boolean {
-  return isSpinCurseActive(state.spinCurseSeconds);
+  return isTimedSecondsActive(state.spinCurseSeconds);
 }
 
 export function isSwarmCurseOn(state: RunPowerRuntimeState): boolean {
-  return isSwarmCurseActive(state.swarmCurseActive);
+  return state.swarmCurseActive;
 }
 
 export function isCullBrandOn(state: RunPowerRuntimeState): boolean {
@@ -308,8 +308,4 @@ export function isCullBrandOn(state: RunPowerRuntimeState): boolean {
 
 export function isShotgunOn(state: RunPowerRuntimeState): boolean {
   return isShotgunEquipped(state.shotgun);
-}
-
-export function hasPhoenixOn(state: RunPowerRuntimeState): boolean {
-  return hasPhoenixCharge(state.phoenixCharges);
 }

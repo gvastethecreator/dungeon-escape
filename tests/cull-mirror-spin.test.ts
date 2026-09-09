@@ -7,18 +7,11 @@ import {
   tickCullBrand,
   tryConsumeCullBrand,
 } from "../src/game/CullBrand";
-import {
-  activateMirrorCurse,
-  isMirrorCurseActive,
-  MIRROR_CURSE_DURATION_SECONDS,
-  tickMirrorCurse,
-} from "../src/game/MirrorCurse";
+import { activateMirrorCurse, MIRROR_CURSE_DURATION_SECONDS } from "../src/game/MirrorCurse";
 import {
   activateSpinCurse,
-  isSpinCurseActive,
   SPIN_CURSE_DURATION_SECONDS,
   SPIN_CURSE_YAW_BIAS,
-  tickSpinCurse,
 } from "../src/game/SpinCurse";
 import { OFFENSE_POWER_KINDS, planOffensePowerKind } from "../src/game/OffensePowerPlan";
 import { CURSE_CHEST_KINDS, planCurseChestPlacements } from "../src/game/CurseChestPlan";
@@ -42,14 +35,10 @@ describe("cull brand", () => {
 });
 
 describe("mirror and spin curses", () => {
-  test("timed control curses activate and expire", () => {
+  test("control curses use their configured durations", () => {
     expect(activateMirrorCurse()).toBe(MIRROR_CURSE_DURATION_SECONDS);
-    expect(tickMirrorCurse(activateMirrorCurse(), 100)).toBe(0);
-    expect(isMirrorCurseActive(activateMirrorCurse())).toBe(true);
 
     expect(activateSpinCurse()).toBe(SPIN_CURSE_DURATION_SECONDS);
-    expect(tickSpinCurse(activateSpinCurse(), 100)).toBe(0);
-    expect(isSpinCurseActive(activateSpinCurse())).toBe(true);
     expect(SPIN_CURSE_YAW_BIAS).toBeGreaterThan(0);
   });
 });

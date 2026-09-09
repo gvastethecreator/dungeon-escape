@@ -1,6 +1,6 @@
 /** Sprint-and-stamina pickup rules. Kept pure for save/resume and gameplay tests. */
 
-import { activateTimedSeconds, isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
+import { activateTimedSeconds } from "./TimedSeconds";
 
 export const MOBILITY_BOOST_DURATION_SECONDS = 14;
 export const MOBILITY_BOOST_SPEED_MULTIPLIER = 1.28;
@@ -18,12 +18,4 @@ export function activateMobilityBoost(
   durationSeconds = MOBILITY_BOOST_DURATION_SECONDS,
 ): number {
   return activateTimedSeconds(currentSeconds, durationSeconds);
-}
-
-export function tickMobilityBoost(remainingSeconds: number, deltaSeconds: number): number {
-  return tickTimedSeconds(remainingSeconds, deltaSeconds);
-}
-
-export function isMobilityBoostActive(remainingSeconds: number): boolean {
-  return isTimedSecondsActive(remainingSeconds);
 }

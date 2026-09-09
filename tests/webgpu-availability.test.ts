@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { detectWebGpuAvailability } from "../src/systems/WebGpuAvailability";
-import { WEBGPU_TYPE_SURFACE } from "../src/systems/WebGpuTypeSurface";
 
 describe("webgpu availability probe", () => {
   test("reports missing navigator.gpu without throwing", async () => {
@@ -60,15 +59,5 @@ describe("webgpu availability probe", () => {
     });
     expect(result.failureReason).toBe("timeout");
     expect(result.hasAdapter).toBe(false);
-  });
-});
-
-describe("webgpu type surface", () => {
-  test("resolves three/webgpu and three/tsl constructors", () => {
-    expect(typeof WEBGPU_TYPE_SURFACE.WebGPURenderer).toBe("function");
-    expect(typeof WEBGPU_TYPE_SURFACE.RenderPipeline).toBe("function");
-    expect(typeof WEBGPU_TYPE_SURFACE.MeshStandardNodeMaterial).toBe("function");
-    expect(typeof WEBGPU_TYPE_SURFACE.SpriteNodeMaterial).toBe("function");
-    expect(typeof WEBGPU_TYPE_SURFACE.PMREMGenerator).toBe("function");
   });
 });

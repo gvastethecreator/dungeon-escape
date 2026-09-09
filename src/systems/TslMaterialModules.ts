@@ -19,10 +19,6 @@ export function registerTslBuilder(id: string, builder: AnyTslBuilder): void {
   builders.set(id, builder);
 }
 
-export function getTslBuilder<T extends AnyTslBuilder>(id: string): T | null {
-  return (builders.get(id) as T | undefined) ?? null;
-}
-
 /**
  * @throws When the TSL siblings were never loaded, which means a factory was
  * asked for `tsl` on a boot that never resolved to WebGPU.
@@ -35,10 +31,6 @@ export function requireTslBuilder<T extends AnyTslBuilder>(id: string): T {
     );
   }
   return builder;
-}
-
-export function areTslMaterialModulesLoaded(): boolean {
-  return loaded;
 }
 
 /** Idempotent; concurrent callers share one import batch. */

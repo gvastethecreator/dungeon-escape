@@ -12,14 +12,36 @@ import { SPIN_CURSE_DURATION_SECONDS } from "../src/game/SpinCurse";
 import { TIME_FREEZE_DURATION_SECONDS } from "../src/game/TimeFreeze";
 
 describe("RunPowerRuntime", () => {
-  test("tick counts down timed windows and returns pulse count", () => {
+  test("pickups count down their own windows and expire without going negative", () => {
     const state = createRunPowerRuntime();
     applyPickupToRunPowers(state, "time-freeze");
     applyPickupToRunPowers(state, "slow-curse");
+    applyPickupToRunPowers(state, "frenzy-curse");
+    applyPickupToRunPowers(state, "gloom-curse");
+    applyPickupToRunPowers(state, "clarity");
+    applyPickupToRunPowers(state, "mobility");
+    applyPickupToRunPowers(state, "mirror-curse");
     expect(state.timeFreezeSeconds).toBe(TIME_FREEZE_DURATION_SECONDS);
     tickRunPowerRuntime(state, 2);
     expect(state.timeFreezeSeconds).toBe(TIME_FREEZE_DURATION_SECONDS - 2);
-    expect(state.slowCurseSeconds).toBeGreaterThan(0);
+    expect(state).toMatchObject({
+      slowCurseSeconds: 12,
+      frenzyCurseSeconds: 16,
+      gloomCurseSeconds: 18,
+      fogClearSeconds: 18,
+      mobilityBoostSeconds: 12,
+      mirrorCurseSeconds: 10,
+    });
+    tickRunPowerRuntime(state, 100);
+    expect(state).toMatchObject({
+      timeFreezeSeconds: 0,
+      slowCurseSeconds: 0,
+      frenzyCurseSeconds: 0,
+      gloomCurseSeconds: 0,
+      fogClearSeconds: 0,
+      mobilityBoostSeconds: 0,
+      mirrorCurseSeconds: 0,
+    });
   });
 
   test("reset clears windows and can carry phoenix", () => {
@@ -40,9 +62,14 @@ describe("RunPowerRuntime", () => {
     applyPickupToRunPowers(state, "spin-curse");
     expect(state.mirrorCurseSeconds).toBe(0);
     expect(state.spinCurseSeconds).toBe(SPIN_CURSE_DURATION_SECONDS);
+    tickRunPowerRuntime(state, 2);
+    expect(state.spinCurseSeconds).toBe(SPIN_CURSE_DURATION_SECONDS - 2);
     applyPickupToRunPowers(state, "mirror-curse");
     expect(state.spinCurseSeconds).toBe(0);
     expect(state.mirrorCurseSeconds).toBe(MIRROR_CURSE_DURATION_SECONDS);
+    applyPickupToRunPowers(state, "spin-curse");
+    tickRunPowerRuntime(state, 100);
+    expect(state.spinCurseSeconds).toBe(0);
   });
 
   test("restore rehydrates remaining windows", () => {

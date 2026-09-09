@@ -18,6 +18,8 @@ The game starts with local state. Map Tools and Server Runs are local developer 
 
 When local tools are on, the optional `authority` URL parameter enables a compatible HTTP service. The client boundary stays in `src/authority/client.ts`. Three.js presentation code does not own game-state rules.
 
+`RunPowerRuntime` owns pickup timers and run-local flags. It calls `TimedSeconds` directly for shared countdown and activity rules. Individual power modules define activation durations and effects; freeze, ward, and held-torch clocks retain their distinct limits.
+
 ## Generated and local directories
 
 Git ignores `node_modules`, `dist`, `assets-source`, `docs/codemap`, `.scratch`, `.proof-*` capture trees, `.venv-pbr`, coverage output, and local environment files. Development plans and local issue records live under `.scratch/`. Broader private notes and reports live under `.local/`.

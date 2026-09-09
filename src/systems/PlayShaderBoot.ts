@@ -30,10 +30,6 @@ export const PLAY_SHADER_FACTORY_LOADERS = [
   () => import("../world/BiomeDecorMaterial"),
 ] as const;
 
-export function shaderProgramModeForBackend(isWebGpuRenderer: boolean): ShaderProgramMode {
-  return isWebGpuRenderer ? "tsl" : "glsl";
-}
-
 /**
  * Install the session registry, load TSL builders when needed, then import
  * factory modules in parallel. Callers must not re-register the same factories.

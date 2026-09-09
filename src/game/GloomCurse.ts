@@ -1,6 +1,6 @@
 /** Timed darkness curse: denser fog and a dimmer lantern. */
 
-import { activateTimedSeconds, isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
+import { activateTimedSeconds } from "./TimedSeconds";
 
 export const GLOOM_CURSE_DURATION_SECONDS = 20;
 /**
@@ -16,12 +16,4 @@ export function activateGloomCurse(
   durationSeconds = GLOOM_CURSE_DURATION_SECONDS,
 ): number {
   return activateTimedSeconds(currentSeconds, durationSeconds);
-}
-
-export function tickGloomCurse(remainingSeconds: number, deltaSeconds: number): number {
-  return tickTimedSeconds(remainingSeconds, deltaSeconds);
-}
-
-export function isGloomCurseActive(remainingSeconds: number): boolean {
-  return isTimedSecondsActive(remainingSeconds);
 }

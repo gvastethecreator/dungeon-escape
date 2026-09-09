@@ -1,6 +1,6 @@
 /** Timed enemy frenzy: faster pursuit and quicker attack cadence. */
 
-import { activateTimedSeconds, isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
+import { activateTimedSeconds } from "./TimedSeconds";
 
 export const FRENZY_CURSE_DURATION_SECONDS = 18;
 /** Multiplies enemy move speed while the curse is active. */
@@ -15,12 +15,4 @@ export function activateFrenzyCurse(
   durationSeconds = FRENZY_CURSE_DURATION_SECONDS,
 ): number {
   return activateTimedSeconds(currentSeconds, durationSeconds);
-}
-
-export function tickFrenzyCurse(remainingSeconds: number, deltaSeconds: number): number {
-  return tickTimedSeconds(remainingSeconds, deltaSeconds);
-}
-
-export function isFrenzyCurseActive(remainingSeconds: number): boolean {
-  return isTimedSecondsActive(remainingSeconds);
 }

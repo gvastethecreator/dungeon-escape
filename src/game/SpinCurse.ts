@@ -1,6 +1,6 @@
 /** Timed control curse: continuous yaw bias that disorients aim. */
 
-import { activateTimedSeconds, isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
+import { activateTimedSeconds } from "./TimedSeconds";
 
 export const SPIN_CURSE_DURATION_SECONDS = 10;
 /** Radians per second added to look yaw while active. */
@@ -13,12 +13,4 @@ export function activateSpinCurse(
   durationSeconds = SPIN_CURSE_DURATION_SECONDS,
 ): number {
   return activateTimedSeconds(currentSeconds, durationSeconds);
-}
-
-export function tickSpinCurse(remainingSeconds: number, deltaSeconds: number): number {
-  return tickTimedSeconds(remainingSeconds, deltaSeconds);
-}
-
-export function isSpinCurseActive(remainingSeconds: number): boolean {
-  return isTimedSecondsActive(remainingSeconds);
 }

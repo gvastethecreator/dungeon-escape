@@ -9,35 +9,20 @@ import {
   isBiomeEligibleForCurseChests,
   planCurseChestPlacements,
 } from "../src/game/CurseChestPlan";
-import {
-  FRENZY_CURSE_SPEED_MULTIPLIER,
-  activateFrenzyCurse,
-  tickFrenzyCurse,
-} from "../src/game/FrenzyCurse";
-import {
-  GLOOM_CURSE_FOG_MULTIPLIER,
-  activateGloomCurse,
-  tickGloomCurse,
-} from "../src/game/GloomCurse";
-import {
-  SLOW_CURSE_SPEED_MULTIPLIER,
-  activateSlowCurse,
-  tickSlowCurse,
-} from "../src/game/SlowCurse";
+import { FRENZY_CURSE_SPEED_MULTIPLIER, activateFrenzyCurse } from "../src/game/FrenzyCurse";
+import { GLOOM_CURSE_FOG_MULTIPLIER, activateGloomCurse } from "../src/game/GloomCurse";
+import { SLOW_CURSE_SPEED_MULTIPLIER, activateSlowCurse } from "../src/game/SlowCurse";
 import { SWARM_CURSE_TARGET_MULTIPLIER, swarmTargetEnemies } from "../src/game/SwarmCurse";
 
 describe("curse pure modules", () => {
-  test("timed curses activate, tick, and expire", () => {
+  test("timed curses apply their distinct effects", () => {
     expect(activateSlowCurse()).toBeGreaterThan(0);
-    expect(tickSlowCurse(activateSlowCurse(), 100)).toBe(0);
     expect(SLOW_CURSE_SPEED_MULTIPLIER).toBeLessThan(1);
 
     expect(activateFrenzyCurse()).toBeGreaterThan(0);
-    expect(tickFrenzyCurse(activateFrenzyCurse(), 100)).toBe(0);
     expect(FRENZY_CURSE_SPEED_MULTIPLIER).toBeGreaterThan(1);
 
     expect(activateGloomCurse()).toBeGreaterThan(0);
-    expect(tickGloomCurse(activateGloomCurse(), 100)).toBe(0);
     expect(GLOOM_CURSE_FOG_MULTIPLIER).toBeGreaterThan(1);
   });
 
