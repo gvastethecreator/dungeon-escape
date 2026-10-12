@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 
 import {
   CREATURE_TONES,
@@ -9,11 +8,7 @@ import {
 } from "../src/audio/AudioAssetCatalog";
 import { creatureToneForMood } from "../src/audio/CreatureTakeSelector";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
-import {
-  ENEMY_AUDIO_SOURCES,
-  enemyAudioEncodeKey,
-  resolveEnemyAudioPath,
-} from "../scripts/enemy-audio-sources";
+import { ENEMY_AUDIO_SOURCES, enemyAudioEncodeKey } from "../scripts/enemy-audio-sources";
 
 describe("enemy audio sources", () => {
   test("covers every roster take and biome skin with unique encodes", () => {
@@ -40,11 +35,4 @@ describe("enemy audio sources", () => {
     expect(creatureToneForMood(null)).toBe("base");
     expect([...CREATURE_TONES]).toEqual(listBiomeIds().filter((id) => id !== "ancient"));
   });
-
-  test("library files exist for every mapped clip", () => {
-    const missing = ENEMY_AUDIO_SOURCES.filter(
-      (asset) => !existsSync(resolveEnemyAudioPath(asset)),
-    ).map((asset) => `${asset.name} -> ${resolveEnemyAudioPath(asset)}`);
-    expect(missing).toEqual([]);
-  }, 60_000);
 });

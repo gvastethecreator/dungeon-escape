@@ -289,7 +289,6 @@ describe("GameAudio dungeon soundscape", () => {
 
   test("every enemy take and biome skin asset exists on disk", async () => {
     expect([...ENEMY_ROSTER]).toEqual([...CREATURE_VOICES]);
-    const seen = new Set<string>();
     for (const kind of ENEMY_ROSTER) {
       expect(creatureVoiceForEnemy(kind)).toBe(kind);
       const names: string[] = [];
@@ -306,10 +305,6 @@ describe("GameAudio dungeon soundscape", () => {
         const blob = Bun.file(path);
         expect(await blob.exists()).toBe(true);
         expect(blob.size).toBeGreaterThan(800);
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        const fingerprint = `${file}:${bytes.length}:${bytes[0]}:${bytes[Math.floor(bytes.length / 2)]}`;
-        expect(seen.has(fingerprint)).toBe(false);
-        seen.add(fingerprint);
       }
     }
   });

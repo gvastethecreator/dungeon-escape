@@ -153,9 +153,8 @@ describe("DungeonEditorView asset loading", () => {
     const restoreImage = installPendingImage();
     const restoreWindow = installWindow();
     resetImageRequests();
+    const view = new DungeonEditorView(makeCanvas().canvas, { onSelectSpawn: () => {} });
     try {
-      const view = new DungeonEditorView(makeCanvas().canvas, { onSelectSpawn: () => {} });
-
       expect(requestedUrls).toEqual([]);
       view.setDungeon(makeDungeon(), getDungeonMood("ash"));
 
@@ -170,6 +169,7 @@ describe("DungeonEditorView asset loading", () => {
         ].sort(),
       );
     } finally {
+      view.dispose();
       restoreWindow();
       restoreImage();
     }
@@ -179,9 +179,9 @@ describe("DungeonEditorView asset loading", () => {
     const restoreImage = installPendingImage();
     const restoreWindow = installWindow();
     resetImageRequests();
+    const { canvas, drawnUrls, fillRectCount } = makeCanvas();
+    const view = new DungeonEditorView(canvas, { onSelectSpawn: () => {} });
     try {
-      const { canvas, drawnUrls, fillRectCount } = makeCanvas();
-      const view = new DungeonEditorView(canvas, { onSelectSpawn: () => {} });
       view.setDungeon(makeDungeon(), getDungeonMood("frost"));
       view.setMood(getDungeonMood("frost"));
 
@@ -226,6 +226,7 @@ describe("DungeonEditorView asset loading", () => {
       expect(drawnUrls).toHaveLength(imagesBeforeFailure);
       expect(fillRectCount()).toBeGreaterThan(fillsBeforeFailure);
     } finally {
+      view.dispose();
       restoreWindow();
       restoreImage();
     }

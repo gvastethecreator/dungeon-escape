@@ -17,15 +17,6 @@ export interface EnemyAudioSource {
   readonly channels: 1;
 }
 
-export const LIBRARY_ROOTS = {
-  F: "F:\\# AUDIO\\# SAMPLES\\#SFX",
-  G: "G:\\#SAMPLES\\# SFX",
-} as const;
-
-export function resolveEnemyAudioPath(asset: EnemyAudioSource): string {
-  return `${LIBRARY_ROOTS[asset.root]}\\${asset.source}`;
-}
-
 export function enemyAudioEncodeKey(asset: EnemyAudioSource): string {
   return `${asset.root}|${asset.source}|${asset.start}|${asset.duration}|${asset.targetLufs}|${asset.bitrate}`;
 }

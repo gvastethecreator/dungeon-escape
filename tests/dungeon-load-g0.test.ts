@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import {
   DUNGEON_LOAD_G0_ARTIFACT_ROOT,
@@ -281,11 +283,25 @@ describe("RDL-02 provenance", () => {
   });
 
   test("hashes all tool sources, including the ignored offline profiler", async () => {
-    const sources = await collectToolSourceHashes(process.cwd());
-
-    expect(sources.map((source) => source.path)).toEqual([...DUNGEON_LOAD_G0_TOOL_SOURCES]);
-    expect(sources.every((source) => /^[a-f0-9]{64}$/.test(source.sha256))).toBe(true);
-    expect(sources[0]?.path).toBe(".scratch/profile-dungeon-pipeline.ts");
+    const root = await mkdtemp(join(tmpdir(), "dungeon-g0-provenance-"));
+    try {
+      for (const path of DUNGEON_LOAD_G0_TOOL_SOURCES) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await writeFile(join(root, path), "abc");
+      }
+      const sources = await collectToolSourceHashes(root);
+      expect(sources).toEqual(
+        DUNGEON_LOAD_G0_TOOL_SOURCES.map((path) => ({
+          path,
+          sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        })),
+      );
+      expect(sources[0]?.path).toBe(".scratch/profile-dungeon-pipeline.ts");
+      await unlink(join(root, DUNGEON_LOAD_G0_TOOL_SOURCES[0]));
+      await expect(collectToolSourceHashes(root)).rejects.toThrow();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

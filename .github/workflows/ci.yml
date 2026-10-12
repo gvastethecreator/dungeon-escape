@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Validate product
-        run: bun run check
+        run: bun run lint && bun run fmt:check && bun run test && bun run audit:runtime-assets
       - name: Verify distributable build
         run: bun run build
       - name: Verify clean diff
