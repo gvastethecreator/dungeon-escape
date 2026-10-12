@@ -225,6 +225,7 @@ export class AssetLibrary {
   private readonly biomeDoors = new Map<DungeonMoodId, BiomeDoorTextures>();
   private readonly ownedTextures = new Set<THREE.Texture>();
   private readonly atlasCache = new Map<string, THREE.Texture>();
+  private readonly atlasSources = new Map<string, THREE.Texture[]>();
   private readonly loadLifecycle: TextureLoadLifecycle;
   private disposed = false;
 
@@ -410,6 +411,7 @@ export class AssetLibrary {
     }
     this.loadLifecycle.textureSink = undefined;
     this.ownedTextures.clear();
+    this.atlasSources.clear();
   }
 
   private atlasFrame(
@@ -422,7 +424,19 @@ export class AssetLibrary {
     const cached = this.atlasCache.get(key);
     if (cached) return cached;
     const lifecycle = this.loadLifecycle;
-    const texture = loader.load(source, (loaded) => completeTextureLoad(lifecycle, loaded));
+    const frames = this.atlasSources.get(source) ?? [];
+    this.atlasSources.set(source, frames);
+    // Share the decoded image and GPU storage while each crop keeps its own UVs.
+    const texture = frames[0]
+      ? frames[0].clone()
+      : loader.load(source, () => {
+          if (!lifecycle.active) return;
+          for (const frameTexture of frames) {
+            frameTexture.needsUpdate = true;
+            completeTextureLoad(lifecycle, frameTexture);
+          }
+        });
+    frames.push(texture);
     texture.name = `${source}#${frame.x},${frame.y},${frame.w},${frame.h}`;
     texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     texture.magFilter = color ? THREE.NearestFilter : THREE.LinearFilter;

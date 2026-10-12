@@ -64,6 +64,8 @@ first draw or camera movement. Keep the compile target aligned with the post-pro
 Room materials start without maps. `StaticDungeonScene` binds the selected biome before
 building the scene, and `AssetLibrary` owns those textures through disposal. Do not preload
 replacement surface packs in the world constructor.
+Atlas crops keep separate texture transforms but share the decoded source and GPU storage
+when their sampling settings match. Keep source readiness and disposal in `AssetLibrary`.
 
 ## Runtime assets
 

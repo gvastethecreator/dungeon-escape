@@ -17,7 +17,7 @@ function layerTextures(layer: {
 }
 
 describe("AssetLibrary texture registration", () => {
-  test("reapplies the latest policy from asynchronous loader callbacks", () => {
+  test("shares atlas sources with independent crops and applies the latest policy after loading", () => {
     const prototype = THREE.TextureLoader.prototype;
     const originalLoad = prototype.load;
     const pending: Array<{
@@ -34,8 +34,16 @@ describe("AssetLibrary texture registration", () => {
       const registry = new SceneTextureRegistry(false);
       const assets = new AssetLibrary(registry);
       expect(pending).toHaveLength(0);
-      assets.item(ITEM_FRAMES.resolveFlask);
-      expect(registry.diagnostics().pending).toBe(1);
+      const flask = assets.item(ITEM_FRAMES.resolveFlask);
+      const key = assets.item(ITEM_FRAMES.ironKey);
+      expect(pending).toHaveLength(1);
+      expect(key).not.toBe(flask);
+      expect(key.source).toBe(flask.source);
+      expect(key.offset.toArray()).not.toEqual(flask.offset.toArray());
+      const keyOffset = key.offset.clone();
+      flask.offset.set(0, 0);
+      expect(key.offset.equals(keyOffset)).toBe(true);
+      expect(registry.diagnostics().pending).toBe(2);
 
       registry.setSmoothing(true);
       const loaded = pending[0]!;
@@ -44,8 +52,25 @@ describe("AssetLibrary texture registration", () => {
 
       expect(loaded.texture.magFilter).toBe(THREE.LinearFilter);
       expect(loaded.texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+      expect(key.image).toBe(loaded.texture.image);
+      expect(key.magFilter).toBe(THREE.LinearFilter);
+      expect(key.minFilter).toBe(THREE.LinearMipmapLinearFilter);
       expect(registry.diagnostics().pending).toBe(0);
+      const lateFrame = assets.item(ITEM_FRAMES.reliquary);
+      expect(lateFrame.source).toBe(flask.source);
+      expect(lateFrame.magFilter).toBe(THREE.LinearFilter);
+      expect(pending).toHaveLength(1);
+      registry.setSmoothing(false);
+      expect([flask, key, lateFrame].every((t) => t.magFilter === THREE.NearestFilter)).toBe(true);
+      let disposals = 0;
+      for (const texture of [flask, key, lateFrame]) {
+        texture.addEventListener("dispose", () => disposals++);
+      }
       assets.dispose();
+      expect(disposals).toBe(3);
+      const versions = [flask, key, lateFrame].map((texture) => texture.version);
+      loaded.onLoad?.(loaded.texture);
+      expect([flask, key, lateFrame].map((texture) => texture.version)).toEqual(versions);
       expect(registry.diagnostics().registered).toBe(0);
     } finally {
       prototype.load = originalLoad;
