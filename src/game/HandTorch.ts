@@ -11,7 +11,7 @@ export const HAND_TORCH_SLOW_RADIUS = 7.4;
 /** Pursuit speed inside the slow ring (outside the flee radius). */
 export const HAND_TORCH_SLOW_MULTIPLIER = 0.45;
 /** Player lantern while unarmed — just enough to read adjacent masonry. */
-export const HAND_TORCH_UNLIT_LANTERN_MUL = 0.16;
+export const HAND_TORCH_UNLIT_LANTERN_MUL = 0.28;
 /** Player lantern + forward beam while the held torch is burning. */
 export const HAND_TORCH_LIT_LANTERN_MUL = 1.38;
 /** Fade the last seconds of fuel into the unlit floor. */

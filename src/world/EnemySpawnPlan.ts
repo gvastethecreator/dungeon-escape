@@ -134,7 +134,7 @@ export function buildInitialRoomEnemyQuotas(
     }
   }
 
-  const emptyRooms = Math.floor(rooms.length / 6);
+  const emptyRooms = Math.ceil(rooms.length / 3);
   const occupiedRooms = Math.max(0, rooms.length - emptyRooms);
   const openingCaps = new Map(rooms.map((room) => [room.id, roomOpeningEnemyCap(room)]));
   const maxOpeningSeats = rooms.reduce((sum, room) => sum + (openingCaps.get(room.id) ?? 0), 0);

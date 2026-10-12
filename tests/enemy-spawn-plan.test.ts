@@ -211,7 +211,7 @@ describe("enemy spawn plan", () => {
     expect(counts.get(2) ?? 0).toBeGreaterThan(counts.get(0) ?? 0);
   });
 
-  test("assigns one or two opening enemies while only one room in six stays empty", () => {
+  test("keeps the entrance and one room in three quiet between opening encounters", () => {
     const rooms = Array.from({ length: 12 }, (_, id) => ({
       id,
       x: id * 12,
@@ -225,11 +225,14 @@ describe("enemy spawn plan", () => {
     const values = [...quotas.values()];
 
     expect(quotas.get(0)).toBe(0);
-    expect(values.filter((value) => value === 0)).toHaveLength(2);
-    expect(values.filter((value) => value === 1)).toHaveLength(5);
-    expect(values.filter((value) => value === 2)).toHaveLength(5);
+    expect(values.filter((value) => value === 0)).toHaveLength(4);
+    expect(values.filter((value) => value === 1)).toHaveLength(1);
+    expect(values.filter((value) => value === 2)).toHaveLength(7);
     expect(values.reduce<number>((total, value) => total + value, 0)).toBe(15);
     expect(quotas).toEqual(buildInitialRoomEnemyQuotas("MAP-OCCUPANCY", rooms, 15, 0));
+    const smallQuotas = buildInitialRoomEnemyQuotas("SMALL-ENTRANCE", rooms.slice(0, 2), 2, 0);
+    expect(smallQuotas.get(0)).toBe(0);
+    expect(smallQuotas.get(1)).toBe(2);
   });
 
   test("opening doubles only land where the room seat cap allows two threats", () => {

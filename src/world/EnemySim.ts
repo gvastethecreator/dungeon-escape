@@ -12,6 +12,7 @@ import { applyBiomeEnemyMods } from "./EnemyBiomeMods";
 import { enemyStrikesPlayerVertically, PLAYER_COMBAT_EYE_HEIGHT } from "./EnemyContact";
 import { knockbackAwayFrom } from "./knockback";
 import { DEFAULT_DIFFICULTY } from "../game/DifficultyDirector";
+import { hasGridLineOfSight } from "./LightOcclusion";
 
 export {
   enemyContactVerticalRange,
@@ -109,6 +110,8 @@ const tempPos = { x: 0, y: 0, z: 0 };
 const tempSolidColliders: WorldCollider[] = [];
 
 const PHASED_ENEMIES = new Set<EnemyKind>(["ghost", "white-eyed-shadow"]);
+const ATTACK_PULSE_RATE = 2.5;
+const ATTACK_STRIKE_PULSE = 0.5;
 
 export function isPhasingEnemy(kind: EnemyKind): boolean {
   return PHASED_ENEMIES.has(kind);
@@ -240,7 +243,11 @@ export function tickEnemySim(
     }
     const archetype = resolveSimArchetype(enemy.kind, ctx);
     enemy.hitCooldown = Math.max(0, enemy.hitCooldown - delta * attackRateMultiplier);
-    enemy.attackPulse = Math.max(0, enemy.attackPulse - delta * 3.8 * attackRateMultiplier);
+    const previousAttackPulse = enemy.attackPulse;
+    enemy.attackPulse = Math.max(
+      0,
+      enemy.attackPulse - delta * ATTACK_PULSE_RATE * attackRateMultiplier,
+    );
     const dx = enemy.position.x - player.x;
     const dz = enemy.position.z - player.z;
     let distance = Math.hypot(dx, dz);
@@ -274,7 +281,7 @@ export function tickEnemySim(
     const motionDistance =
       detectionRangeMultiplier > 1.001 ? distance / detectionRangeMultiplier : distance;
     const motion = getEnemyMotion(enemy.kind, motionDistance, elapsed, enemy.phase, archetype);
-    if (motion.speedMultiplier > 0 && dungeon) {
+    if (motion.speedMultiplier > 0 && dungeon && (previousAttackPulse === 0 || repelActive)) {
       // An active protection field reverses pursuit inside its safety radius.
       // Keep a small lateral component so several enemies do not stack on one line.
       const flee = repelActive;
@@ -369,16 +376,20 @@ export function tickEnemySim(
       gait * (lowCrawl ? 0.028 : 0.012) +
       shadowTwitch;
 
-    if (
+    distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
+    const canStrike =
       !repelActive &&
       distance < archetype.attackRange &&
-      enemy.hitCooldown === 0 &&
       enemy.phaseVisibility >= 0.82 &&
-      enemyStrikesPlayerVertically(player.y, enemy, archetype, eyeHeight)
+      enemyStrikesPlayerVertically(player.y, enemy, archetype, eyeHeight) &&
+      (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize));
+    // The first half of the attack is a committed windup; the second is recovery.
+    if (
+      previousAttackPulse > ATTACK_STRIKE_PULSE &&
+      enemy.attackPulse <= ATTACK_STRIKE_PULSE &&
+      canStrike
     ) {
       damage += archetype.damage;
-      enemy.hitCooldown = archetype.attackCooldown;
-      enemy.attackPulse = 1;
       const push = knockbackAwayFrom(player.x, player.z, enemy.position.x, enemy.position.z);
       knockX += push.x;
       knockZ += push.z;
@@ -387,6 +398,10 @@ export function tickEnemySim(
         attacker = enemy;
         attackerDistance = distance;
       }
+    }
+    if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
+      enemy.hitCooldown = archetype.attackCooldown;
+      enemy.attackPulse = 1;
     }
   }
 

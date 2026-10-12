@@ -67,6 +67,20 @@ replacement surface packs in the world constructor.
 Atlas crops keep separate texture transforms but share the decoded source and GPU storage
 when their sampling settings match. Keep source readiness and disposal in `AssetLibrary`.
 
+## Game feel
+
+The game aims for dark rooms, precise movement and readable combat. `FirstPersonController`
+owns ground acceleration and braking; the play entry uses those defaults. Camera bob and
+sprint FOV follow actual movement. The exploration beam follows camera pitch as well as yaw.
+
+Decoration UVs stay half a texel inside their atlas cells. Keep authored color and ceiling
+fill consistent in the GLSL and TSL material paths without adding lights or texture files.
+
+Enemy contact starts an attack animation. At the base attack rate, the strike follows a
+0.2-second windup and rechecks distance, height and grid line of sight; recovery lasts another
+0.2 seconds. Difficulty modifiers scale this timing. One third of rooms start empty, while
+the director keeps its 25-second wave clock and objective escalation.
+
 ## Runtime assets
 
 `public/` is deploy-only. Raw generations, source sheets, provenance, and production manifests live under `assets-source/`. That tree is local and is not in git.

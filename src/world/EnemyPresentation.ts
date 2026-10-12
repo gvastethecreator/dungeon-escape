@@ -41,7 +41,8 @@ export interface EnemyPresentationActor {
   defeated: boolean;
   phaseVisibility: number;
   moving: boolean;
-  /** Attack flash used to pick the strike atlas frame. */
+  phase: number;
+  /** Windup, strike and recovery progress through the attack atlas. */
   attackPulse: number;
 }
 
@@ -226,7 +227,11 @@ export class EnemyPresentation {
       const frameIndex = attacking
         ? enemyAttackFrameIndex(actor.attackPulse, animation.frames.length)
         : actor.moving
-          ? animationFrameIndex(batch.animation, frame.animationElapsed, batch.phaseOffset)
+          ? animationFrameIndex(
+              batch.animation,
+              frame.animationElapsed,
+              batch.phaseOffset + actor.phase,
+            )
           : 0;
       setEnemyBillboardInstanceFrame(
         batch.atlasFrameAttribute,

@@ -6198,10 +6198,11 @@ function applyBiomeDecorAtlasUv(geometry: THREE.BufferGeometry, slot: number): v
   const frame = biomeSpriteDecorAtlasFrame(slot);
   const atlasWidth = BIOME_SPRITE_DECOR_ATLAS_SIZE[0];
   const atlasHeight = BIOME_SPRITE_DECOR_ATLAS_SIZE[1];
-  const offsetX = frame.x / atlasWidth;
-  const offsetY = 1 - (frame.y + frame.h) / atlasHeight;
-  const repeatX = frame.w / atlasWidth;
-  const repeatY = frame.h / atlasHeight;
+  // Sample cell pixel centers so linear filtering cannot pick up the adjacent prop.
+  const offsetX = (frame.x + 0.5) / atlasWidth;
+  const offsetY = 1 - (frame.y + frame.h - 0.5) / atlasHeight;
+  const repeatX = (frame.w - 1) / atlasWidth;
+  const repeatY = (frame.h - 1) / atlasHeight;
   for (let index = 0; index < uv.count; index += 1) {
     uv.setXY(index, offsetX + uv.getX(index) * repeatX, offsetY + uv.getY(index) * repeatY);
   }

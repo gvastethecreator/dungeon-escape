@@ -67,7 +67,7 @@ function applyIntegratedDecorTslColor(
     smoothstep(float(0.08), float(0.92), relative),
   );
   const surfaceTone = tint.mul(surfaceValue);
-  const integrated = mix(surfaceTone, sampled, float(0.28)).mul(0.86);
+  const integrated = mix(surfaceTone, sampled, float(0.6)).mul(0.96);
   material.colorNode = vec4(integrated, texture(map).a) as any;
 }
 
@@ -134,12 +134,12 @@ export function createBiomeWallDecalMaterialTsl(
   });
   material.toneMapped = true;
   applyIntegratedDecorTslColor(material, texture);
-  material.customProgramCacheKey = () => "biome-prop-v2-tsl-wall-integrated-v1";
+  material.customProgramCacheKey = () => "biome-prop-v2-tsl-wall-integrated-v2";
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpriteWallDecal = true;
-  material.userData.authoredColorWeight = 0.28;
-  material.userData.brightness = 0.86;
-  material.userData.mapBlend = "authored-v2-biome-surface-tone-v6";
+  material.userData.authoredColorWeight = 0.6;
+  material.userData.brightness = 0.96;
+  material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;
   material.userData.biomeSurfacePaletteRole = "wall";
@@ -162,9 +162,9 @@ export function createBiomeFloorSpriteMaterialTsl(
   const material = new MeshStandardNodeMaterial({
     map: texture,
     color: biomeDecorTint(mood, paletteRole),
-    emissive: new THREE.Color(palette.base),
+    emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0.12 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -181,14 +181,14 @@ export function createBiomeFloorSpriteMaterialTsl(
   });
   material.toneMapped = true;
   applyIntegratedDecorTslColor(material, texture);
-  material.customProgramCacheKey = () => `biome-prop-v2-tsl-${placement}-integrated-v1`;
+  material.customProgramCacheKey = () => `biome-prop-v2-tsl-${placement}-integrated-v2`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
   material.userData.biomeSpriteBillboard =
     placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
-  material.userData.authoredColorWeight = 0.28;
-  material.userData.brightness = 0.86;
-  material.userData.mapBlend = "authored-v2-biome-surface-tone-v6";
+  material.userData.authoredColorWeight = 0.6;
+  material.userData.brightness = 0.96;
+  material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;
   material.userData.biomeSurfacePaletteRole = paletteRole;

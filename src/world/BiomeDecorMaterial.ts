@@ -91,8 +91,8 @@ export function integrateBiomeDecorShader(shader: { fragmentShader: string }): v
       float biomeDecorRelativeLuma = clamp(biomeDecorLuma / biomeDecorTintLuma, 0.0, 1.0);
       float biomeDecorSurfaceValue = mix(0.32, 0.82, smoothstep(0.08, 0.92, biomeDecorRelativeLuma));
       vec3 biomeDecorSurfaceTone = diffuse * biomeDecorSurfaceValue;
-      diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, 0.28);
-      diffuseColor.rgb *= 0.86;`,
+      diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, 0.6);
+      diffuseColor.rgb *= 0.96;`,
     );
   }
   const fogChunk = "#include <fog_fragment>";
@@ -192,12 +192,12 @@ function createBiomeWallDecalMaterialGlsl(
   });
   material.toneMapped = true;
   material.onBeforeCompile = integrateBiomeDecorShader;
-  material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v6";
+  material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpriteWallDecal = true;
-  material.userData.authoredColorWeight = 0.28;
-  material.userData.brightness = 0.86;
-  material.userData.mapBlend = "authored-v2-biome-surface-tone-v6";
+  material.userData.authoredColorWeight = 0.6;
+  material.userData.brightness = 0.96;
+  material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;
   material.userData.biomeSurfacePaletteRole = "wall";
@@ -238,9 +238,9 @@ function createBiomeFloorSpriteMaterialGlsl(
   const material = new THREE.MeshStandardMaterial({
     map: texture,
     color: biomeDecorTint(mood, paletteRole),
-    emissive: new THREE.Color(palette.base),
+    emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0.12 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -257,14 +257,14 @@ function createBiomeFloorSpriteMaterialGlsl(
   });
   material.toneMapped = true;
   material.onBeforeCompile = integrateBiomeDecorShader;
-  material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v6`;
+  material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
   material.userData.biomeSpriteBillboard =
     placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
-  material.userData.authoredColorWeight = 0.28;
-  material.userData.brightness = 0.86;
-  material.userData.mapBlend = "authored-v2-biome-surface-tone-v6";
+  material.userData.authoredColorWeight = 0.6;
+  material.userData.brightness = 0.96;
+  material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;
   material.userData.biomeSurfacePaletteRole = paletteRole;

@@ -29,20 +29,20 @@ describe("EnemyPresentation", () => {
     const billboard = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshStandardMaterial(),
-      1,
+      2,
     );
     const shadow = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial(),
-      1,
+      2,
     );
-    const visibility = new THREE.InstancedBufferAttribute(new Float32Array(1), 1);
+    const visibility = new THREE.InstancedBufferAttribute(new Float32Array(2), 1);
     const material = billboard.material as THREE.MeshStandardMaterial;
     material.userData.enemyAtlasFrame = new THREE.Vector4(0, 0, 1, 1);
     material.userData.enemyFreezeAmount = { value: 0 };
     const animations = enemyAnimationSetsForMood("ancient").goblin;
     const animation = animations.movement;
-    const atlasFrames = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
+    const atlasFrames = new THREE.InstancedBufferAttribute(new Float32Array(8), 4);
     billboard.geometry.setAttribute("aEnemyAtlasFrame", atlasFrames);
     const animationBatch: EnemyAnimationBatch = {
       kind: "goblin",
@@ -70,15 +70,22 @@ describe("EnemyPresentation", () => {
       spawnReveal: 0.25,
       startsActive: true,
       moving: true,
+      phase: 0,
       visibilityAttribute: visibility,
       tier: 1,
       defeated: false,
     };
     const trail = new TrailProbe();
     const presentation = new EnemyPresentation();
+    const otherActor = {
+      ...actor,
+      instanceIndex: 1,
+      shadowInstanceIndex: 1,
+      phase: 1 / animation.fps,
+    };
 
     presentation.update({
-      actors: [actor],
+      actors: [actor, otherActor],
       billboardBatches: new Set([billboard]),
       shadowBatches: new Set([shadow]),
       visibilityAttributes: new Set([visibility]),
@@ -114,9 +121,10 @@ describe("EnemyPresentation", () => {
     expect((material.userData.enemyFreezeAmount as { value: number }).value).toBe(1);
     expect(animationBatch.frame).toBe(animationFrameIndex(animation, 0.2));
     expect(trail.synced).toEqual([{ kind: "goblin", frame: animationBatch.frame }]);
-    expect(trail.updateCount).toBe(1);
+    expect(trail.updateCount).toBe(2);
     expect(trail.frozen).toBe(true);
     expect(atlasFrames.version).toBeGreaterThan(0);
+    expect(atlasFrames.getX(0)).not.toBe(atlasFrames.getX(1));
     expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3520, 6);
 
     actor.attackPulse = 0.5;

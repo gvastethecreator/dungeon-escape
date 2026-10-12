@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateDungeon } from "../src/dungeon/generateDungeon";
+import { FLOOR, WALL, generateDungeon } from "../src/dungeon/generateDungeon";
 import { gridToWorld } from "../src/dungeon/gridCollision";
 import {
   enemyContactVerticalRange,
@@ -44,45 +44,142 @@ function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
 }
 
 describe("EnemySim", () => {
-  test("deals damage and sets cooldown when player is in attack range", () => {
+  test("winds up before contact damage and cannot hit again during recovery", () => {
     const dungeon = generateDungeon("SIM-HIT", { roomTarget: 10 });
     const enemy = body("zombie-orc", 0, 0);
     const player = { x: 0.4, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0.2 };
-    const first = tickEnemySim([enemy], {
+    const context = {
       delta: 0.016,
       elapsed: 1,
       player,
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
-    });
-    expect(first.damage).toBeGreaterThan(0);
+    };
+    const first = tickEnemySim([enemy], context);
+    expect(first.damage).toBe(0);
+    expect(first.knockHits).toBe(0);
+    expect(enemy.attackPulse).toBe(1);
     expect(enemy.hitCooldown).toBeGreaterThan(0);
-    expect(first.knockHits).toBe(1);
-    expect(first.attacker).toBe(enemy);
+    expect(tickEnemySim([enemy], { ...context, delta: 0.1 }).damage).toBe(0);
+    const strike = tickEnemySim([enemy], { ...context, delta: 0.1 });
+    expect(strike.damage).toBeGreaterThan(0);
+    expect(strike.knockHits).toBe(1);
+    expect(strike.attacker).toBe(enemy);
+    expect(enemy.attackPulse).toBeCloseTo(0.5);
+    expect(tickEnemySim([enemy], { ...context, delta: 0.2 }).damage).toBe(0);
+    expect(enemy.attackPulse).toBe(0);
+  });
 
-    const second = tickEnemySim([enemy], {
+  test("large opening ticks still expose the windup before any strike", () => {
+    const enemy = body("zombie-orc", 0, 0);
+    const context = {
+      delta: 1,
+      elapsed: 1,
+      player: { x: 0.2, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 },
+      dungeon: null,
+      solidColliders: [],
+      tileSize: 2.4,
+    };
+    expect(tickEnemySim([enemy], context).damage).toBe(0);
+    expect(enemy.attackPulse).toBe(1);
+    expect(tickEnemySim([enemy], context).knockHits).toBe(1);
+    expect(enemy.attackPulse).toBe(0);
+  });
+
+  test("stepping away or jumping during the windup makes the strike miss", () => {
+    const context = {
       delta: 0.016,
-      elapsed: 1.1,
-      player,
+      elapsed: 1,
+      player: { x: 0.2, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 },
+      dungeon: null,
+      solidColliders: [],
+      tileSize: 2.4,
+    };
+    const stepping = body("zombie-orc", 0, 0);
+    const jumping = body("spider", 0, 0);
+    tickEnemySim([stepping, jumping], context);
+    expect(stepping.attackPulse).toBe(1);
+    expect(jumping.attackPulse).toBe(1);
+    const step = tickEnemySim([stepping], {
+      ...context,
+      delta: 0.2,
+      player: { ...context.player, x: 3 },
+    });
+    const jump = tickEnemySim([jumping], {
+      ...context,
+      delta: 0.2,
+      player: { ...context.player, y: PLAYER_COMBAT_EYE_HEIGHT + 0.72 },
+    });
+    expect(step.damage).toBe(0);
+    expect(step.knockHits).toBe(0);
+    expect(jump.damage).toBe(0);
+    expect(jump.knockHits).toBe(0);
+    // Returning during recovery cannot revive a missed strike.
+    expect(tickEnemySim([stepping, jumping], { ...context, delta: 0.1 }).damage).toBe(0);
+  });
+
+  test("rechecks solid walls at the strike and holds position during the attack", () => {
+    const dungeon = generateDungeon("SIM-STRIKE-LOS", { roomTarget: 10 });
+    const cell = dungeon.spawn;
+    dungeon.grid[cell.y]![cell.x + 1] = FLOOR;
+    dungeon.grid[cell.y]![cell.x + 2] = FLOOR;
+    const origin = gridToWorld(dungeon, cell, 2.4);
+    const target = gridToWorld(dungeon, { x: cell.x + 2, y: cell.y }, 2.4);
+    const enemy = body("zombie-orc", origin.x, origin.z);
+    const context = {
+      delta: 0,
+      elapsed: 1,
+      player: { ...target, y: PLAYER_COMBAT_EYE_HEIGHT },
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
+      archetypes: { "zombie-orc": { ...ENEMY_ARCHETYPES["zombie-orc"], attackRange: 6 } },
+    };
+    tickEnemySim([enemy], context);
+    expect(enemy.attackPulse).toBe(1);
+    dungeon.grid[cell.y]![cell.x + 1] = WALL;
+    expect(tickEnemySim([enemy], { ...context, delta: 0.2 }).damage).toBe(0);
+    expect(enemy.position.x).toBe(origin.x);
+    expect(enemy.position.z).toBe(origin.z);
+    expect(enemy.moving).toBe(false);
+    dungeon.grid[cell.y]![cell.x + 1] = FLOOR;
+    expect(tickEnemySim([enemy], { ...context, delta: 0.1 }).damage).toBe(0);
+  });
+
+  test("contact cadence remains bounded by cooldown at different fixed steps", () => {
+    const totals = [1 / 120, 1 / 30].map((delta) => {
+      const enemy = body("zombie-orc", 0, 0);
+      let hits = 0;
+      for (let elapsed = 0; elapsed < 12; elapsed += delta) {
+        hits += tickEnemySim([enemy], {
+          delta,
+          elapsed,
+          player: { x: 0.2, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 },
+          dungeon: null,
+          solidColliders: [],
+          tileSize: 2.4,
+          archetypes: { "zombie-orc": { ...ENEMY_ARCHETYPES["zombie-orc"], attackCooldown: 1.2 } },
+        }).knockHits;
+      }
+      return hits;
     });
-    expect(second.damage).toBe(0);
+    expect(totals).toEqual([10, 10]);
   });
 
   test("standing player still takes contact damage from low-profile enemies", () => {
     const dungeon = generateDungeon("SIM-HIT-GROUND", { roomTarget: 10 });
     const spider = body("spider", 0.2, 0);
-    const result = tickEnemySim([spider], {
+    const context = {
       delta: 0.016,
       elapsed: 1,
       player: { x: 0, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 },
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
-    });
+    };
+    tickEnemySim([spider], context);
+    const result = tickEnemySim([spider], { ...context, delta: 0.2 });
     expect(result.damage).toBeGreaterThan(0);
     expect(result.attacker).toBe(spider);
   });
@@ -111,14 +208,16 @@ describe("EnemySim", () => {
     expect(carrion.hitCooldown).toBe(0);
     expect(ratling.hitCooldown).toBe(0);
 
-    const tallHit = tickEnemySim([orc], {
+    const tallContext = {
       delta: 0.016,
       elapsed: 1,
       player: { x: 0, y: playerY, z: 0 },
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
-    });
+    };
+    tickEnemySim([orc], tallContext);
+    const tallHit = tickEnemySim([orc], { ...tallContext, delta: 0.2 });
     expect(tallHit.damage).toBeGreaterThan(0);
     expect(tallHit.attacker).toBe(orc);
   });

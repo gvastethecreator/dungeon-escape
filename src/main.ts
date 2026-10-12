@@ -843,8 +843,6 @@ const controller = new FirstPersonController(camera, elements.scene, {
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
-  acceleration: 12.5,
-  deceleration: 17,
   mouseSensitivity: 0.00155,
   cameraMotion: 0.72,
   lookResponse: 38,

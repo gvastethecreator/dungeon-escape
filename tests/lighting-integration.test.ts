@@ -81,6 +81,13 @@ describe("integrated dungeon lighting", () => {
     expect(beam).toBeInstanceOf(THREE.SpotLight);
     expect(beam.position.z).toBeLessThan(player.z);
     expect(beam.target.position.z).toBeLessThan(beam.position.z);
+    for (const pitch of [-0.8, 0.8]) {
+      forward.set(0, Math.sin(pitch), -Math.cos(pitch));
+      rig.update(1, player, null, forward);
+      const direction = beam.target.position.clone().sub(beam.position).normalize();
+      expect(Math.sign(direction.y)).toBe(Math.sign(pitch));
+      expect(direction.dot(forward)).toBeGreaterThan(0.995);
+    }
     rig.dispose();
   });
 

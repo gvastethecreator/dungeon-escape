@@ -141,7 +141,7 @@ describe("EnemyBiomeMods", () => {
     const player = { x: 0.35, y: 1.6, z: 0.15 };
     const frostEnemy = body("zombie-orc", 0, 0);
     const moltenEnemy = body("zombie-orc", 0, 0);
-    const frost = tickEnemySim([frostEnemy], {
+    const frostContext = {
       delta: 0.016,
       elapsed: 1,
       player,
@@ -150,8 +150,8 @@ describe("EnemyBiomeMods", () => {
       tileSize: 2.4,
       moodId: "frost",
       difficulty: 0.5,
-    });
-    const molten = tickEnemySim([moltenEnemy], {
+    };
+    const moltenContext = {
       delta: 0.016,
       elapsed: 1,
       player,
@@ -160,7 +160,11 @@ describe("EnemyBiomeMods", () => {
       tileSize: 2.4,
       moodId: "molten",
       difficulty: 0.5,
-    });
+    };
+    tickEnemySim([frostEnemy], frostContext);
+    tickEnemySim([moltenEnemy], moltenContext);
+    const frost = tickEnemySim([frostEnemy], { ...frostContext, delta: 0.2 });
+    const molten = tickEnemySim([moltenEnemy], { ...moltenContext, delta: 0.2 });
     expect(frost.damage).toBeGreaterThan(0);
     expect(molten.damage).toBeGreaterThan(frost.damage);
     expect(moltenEnemy.hitCooldown).toBeLessThan(frostEnemy.hitCooldown);

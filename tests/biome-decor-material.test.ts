@@ -69,6 +69,15 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
     const floor = createBiomeFloorSpriteMaterial(new THREE.Texture(), mood, "floor-decal", 0.2);
     expect(floor).toBeInstanceOf(THREE.MeshStandardMaterial);
     expect(floor.userData.biomeSpritePlacement).toBe("floor-decal");
+    const ceiling = createBiomeFloorSpriteMaterial(
+      new THREE.Texture(),
+      mood,
+      "ceiling-hanging",
+      0.2,
+    );
+    expect(ceiling.emissive.getHex()).toBe(0xffffff);
+    expect(ceiling.emissiveIntensity).toBeGreaterThan(floor.emissiveIntensity);
+    expect(ceiling.userData.authoredColorWeight).toBe(0.6);
   });
 
   test("TSL mode builds MeshStandardNodeMaterial color graphs", () => {
@@ -84,5 +93,13 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
     const wall = createBiomeWallDecalMaterial(new THREE.Texture(), mood, 0.18);
     expect(wall).toBeInstanceOf(MeshStandardNodeMaterial);
     expect((wall as MeshStandardNodeMaterial).colorNode).toBeTruthy();
+    const ceiling = createBiomeFloorSpriteMaterial(
+      new THREE.Texture(),
+      mood,
+      "ceiling-hanging",
+      0.2,
+    );
+    expect(ceiling.emissive.getHex()).toBe(0xffffff);
+    expect(ceiling.emissiveIntensity).toBe(0.12);
   });
 });

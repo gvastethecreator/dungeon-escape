@@ -99,7 +99,7 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain("integrateBiomeDecorShader");
     expect(staticSceneSource).toContain("biomeDecorSurfaceTone");
     expect(staticSceneSource).toContain("biomeDecorRelativeLuma");
-    expect(staticSceneSource).toContain("diffuseColor.rgb, 0.28");
+    expect(staticSceneSource).toContain("diffuseColor.rgb, 0.6");
   });
 
   test("distributes candidates and atlas slots deterministically without early repeats", () => {
@@ -147,14 +147,16 @@ describe("biome sprite decor atlas", () => {
   });
 
   test("renders active v2 props at authored opacity without batch-wide wall culling", () => {
-    expect(staticSceneSource).toContain('"biome-prop-v2-wall-integrated-v6"');
-    expect(staticSceneSource).toContain("biome-prop-v2-${placement}-integrated-v6");
+    expect(staticSceneSource).toContain('"biome-prop-v2-wall-integrated-v7"');
+    expect(staticSceneSource).toContain("biome-prop-v2-${placement}-integrated-v7");
     expect(staticSceneSource).toContain("opacity: 1");
     expect(staticSceneSource).toContain("BIOME_WALL_DECOR_EMISSIVE_INTENSITY = 0.9");
     expect(staticSceneSource).toContain("emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY");
-    expect(staticSceneSource).toContain("emissiveIntensity: 0.045");
     expect(staticSceneSource).toContain(
-      'material.userData.mapBlend = "authored-v2-biome-surface-tone-v6"',
+      'emissiveIntensity: placement === "ceiling-hanging" ? 0.12 : 0.045',
+    );
+    expect(staticSceneSource).toContain(
+      'material.userData.mapBlend = "authored-v2-biome-surface-tone-v7"',
     );
     expect(staticSceneSource).toContain("color: biomeDecorTint(mood, paletteRole)");
     expect(staticSceneSource).toContain("biomeSurfacePalette(mood.id, paletteRole)");

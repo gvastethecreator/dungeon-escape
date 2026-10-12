@@ -125,12 +125,11 @@ export function enemyDangerScore(kind: EnemyKind): number {
 }
 
 /**
- * Default pulse size is one enemy per room. Difficulty nudges that share a
- * little softer or harder without changing the readable room-based rule.
+ * Reinforce part of the map each pulse so cleared rooms provide a short breather.
  */
 export function resolveEnemiesPerWave(roomCount: number, difficulty: number): number {
   const rooms = Math.max(1, Math.floor(roomCount));
-  const share = mix(0.9, 1.35, clamp01(difficulty));
+  const share = mix(0.4, 0.7, clamp01(difficulty));
   return Math.max(1, Math.round(rooms * share));
 }
 
@@ -157,10 +156,9 @@ export function resolveDifficultyTuning(
   const difficulty = clamp01(value);
   const rooms = Math.max(1, Math.floor(roomCount));
   const available = Math.max(0, Math.floor(availableEnemies));
-  // At most one room in each complete group of six starts empty. Every other
-  // room receives one actor, then difficulty decides how many receive two+.
-  const initialOccupiedRooms = Math.max(0, rooms - Math.floor(rooms / 6));
-  const doubleRoomShare = mix(0.35, 0.9, difficulty);
+  // Leave one room in three quiet, including the entrance, between encounters.
+  const initialOccupiedRooms = Math.max(0, rooms - Math.ceil(rooms / 3));
+  const doubleRoomShare = mix(0.2, 0.65, difficulty);
   const requestedInitialEnemies =
     initialOccupiedRooms + Math.round(initialOccupiedRooms * doubleRoomShare);
   const initialEnemies = Math.min(available, requestedInitialEnemies);
@@ -241,7 +239,7 @@ export function resolveDifficultySnapshot(
   const tuning = resolveDifficultyTuning(value, roomCount, available);
   const waves = progressWaves(elapsed, tuning.waveSeconds, stonesFound);
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
-  // Each pulse adds about one enemy per room (see enemiesPerWave).
+  // Time and objectives use the same bounded reinforcement size.
   const cumulativeWaveEnemies = timeWaves * tuning.enemiesPerWave;
   const stoneBonus = stoneEnemyPressureBonus(stonesFound, tuning.enemiesPerWave);
   const targetEnemies = Math.min(

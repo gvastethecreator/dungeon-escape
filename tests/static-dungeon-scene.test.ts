@@ -373,6 +373,16 @@ describe("StaticDungeonScene", () => {
         ).toBe(true);
         for (const object of biomeSpriteNodes) {
           if (!(object instanceof THREE.Mesh)) continue;
+          const uv = object.geometry.getAttribute("uv");
+          const slot = object.userData.biomeSpriteDecor.slot as number;
+          const column = slot % 7;
+          const row = Math.floor(slot / 7);
+          for (let vertex = 0; vertex < uv.count; vertex++) {
+            expect(uv.getX(vertex)).toBeGreaterThan(column / 7);
+            expect(uv.getX(vertex)).toBeLessThan((column + 1) / 7);
+            expect(uv.getY(vertex)).toBeGreaterThan(1 - (row + 1) / 4);
+            expect(uv.getY(vertex)).toBeLessThan(1 - row / 4);
+          }
           const materials = Array.isArray(object.material) ? object.material : [object.material];
           for (const material of materials) {
             if (material instanceof THREE.MeshStandardMaterial) expect(material.opacity).toBe(1);
@@ -1367,13 +1377,13 @@ describe("StaticDungeonScene", () => {
         floorTiles: 564,
         wallTiles: 459,
         ceilingTiles: 564,
-        enemies: 8,
+        enemies: 6,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 16,
         props: 326,
-        reserveEnemies: 20,
+        reserveEnemies: 22,
       });
       expect(world.getSolidCells()).toHaveLength(27);
       expect(world.getSolidColliders()).toHaveLength(27);

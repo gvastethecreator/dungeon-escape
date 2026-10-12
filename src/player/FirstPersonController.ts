@@ -418,8 +418,8 @@ export class FirstPersonController {
     this.radius = options.radius ?? 0.32;
     this.moveSpeed = options.moveSpeed ?? 5.1;
     this.sprintMultiplier = options.sprintMultiplier ?? 1.55;
-    this.acceleration = options.acceleration ?? 18;
-    this.deceleration = options.deceleration ?? 14;
+    this.acceleration = options.acceleration ?? 24;
+    this.deceleration = options.deceleration ?? 28;
     // Air steer is intentional: redirect quickly toward held WASD, coast when released.
     this.airAcceleration = options.airAcceleration ?? 22;
     this.airDeceleration = options.airDeceleration ?? 2.4;

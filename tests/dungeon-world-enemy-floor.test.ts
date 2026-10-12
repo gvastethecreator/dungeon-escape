@@ -46,38 +46,38 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
     count: 138,
-    active: 44,
-    reserve: 94,
-    billboardKinds: 10,
-    rawBatches: 11,
-    hash: "1082ac32",
+    active: 30,
+    reserve: 108,
+    billboardKinds: 11,
+    rawBatches: 12,
+    hash: "3712679a",
   },
   {
     floorIndex: 1,
     count: 163,
-    active: 44,
-    reserve: 119,
+    active: 30,
+    reserve: 133,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "5c996148",
+    hash: "df684281",
   },
   {
     floorIndex: 2,
     count: 145,
-    active: 44,
-    reserve: 101,
+    active: 30,
+    reserve: 115,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "d5f19073",
+    hash: "508cdae4",
   },
   {
     floorIndex: 3,
     count: 142,
-    active: 43,
-    reserve: 99,
+    active: 29,
+    reserve: 113,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "33eb1468",
+    hash: "0f508310",
   },
 ]);
 
@@ -313,7 +313,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.active, 0),
-      ).toBe(175);
+      ).toBe(119);
 
       const runtimeRoots = ENEMY_FLOOR_FIXTURE.map(
         ({ floorIndex }) => stackedWorld.getResidentEnemyRuntime(floorIndex)!.root,
@@ -463,7 +463,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const contact = floor0.worldPositionInto(actor0.position, new THREE.Vector3());
       contact.y = floor0.floorSlabY + PLAYER_COMBAT_EYE_HEIGHT;
 
-      const activeHit = world.update(0, contact, false);
+      expect(world.update(0, contact, false).damage).toBe(0);
+      const activeHit = world.update(0.2, contact, false);
       expect(activeHit.damage).toBeGreaterThan(0);
       expect(world.getActiveEnemyRuntime()).toBe(floor0);
 

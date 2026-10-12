@@ -167,6 +167,9 @@ describe("reduced-motion camera route", () => {
     expect(projection.rightOffset).toBe(0);
     expect(projection.verticalOffset).toBeCloseTo(0.0035, 6);
     expect(projection.roll).toBe(0);
+    expect(
+      stepCameraMotion({ ...activeInput, moved: false, velocityX: 0, mobilityBoost: false }).fov,
+    ).toBe(activeInput.baseFov);
   });
 
   test("can reuse an output record on the render path", () => {

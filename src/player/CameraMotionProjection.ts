@@ -1,7 +1,7 @@
 import { MOBILITY_BOOST_CAMERA_BOB_SCALE, MOBILITY_BOOST_FOV_KICK } from "../game/MobilityBoost";
 
 /** Peak camera bank while fully strafing (radians). */
-export const STRAFE_LEAN_MAX = 0.052;
+export const STRAFE_LEAN_MAX = 0.032;
 /** How quickly lean eases toward the current strafe. */
 export const STRAFE_LEAN_RESPONSE = 8.2;
 
@@ -85,9 +85,9 @@ export function stepCameraMotion(
   );
   const stride = input.moved ? speedRatio : 0;
   const bobScale = input.mobilityBoost ? MOBILITY_BOOST_CAMERA_BOB_SCALE : 1;
-  output.rightOffset = Math.sin(input.stridePhase) * 0.024 * stride * motionScale * bobScale;
+  output.rightOffset = Math.sin(input.stridePhase) * 0.016 * stride * motionScale * bobScale;
   const bobY =
-    (Math.abs(Math.sin(input.stridePhase)) * 0.05 - 0.009) * stride * motionScale * bobScale;
+    (Math.abs(Math.sin(input.stridePhase)) * 0.032 - 0.006) * stride * motionScale * bobScale;
   const breath = Math.sin(input.elapsed * 1.65) * 0.0035 * (1 - stride) * motionScale;
   output.landingDip = damp(input.landingDip, 0, 13, input.delta);
   output.verticalOffset = bobY + breath + output.landingDip * motionScale;
@@ -104,7 +104,7 @@ export function stepCameraMotion(
 
   const boostFovKick = input.mobilityBoost ? MOBILITY_BOOST_FOV_KICK * stride : 0;
   const targetFov =
-    input.baseFov + ((input.sprinting ? 3.2 : stride * 0.8) + boostFovKick) * motionScale;
+    input.baseFov + ((input.sprinting ? 3.2 * stride : stride * 0.8) + boostFovKick) * motionScale;
   output.fov = damp(input.currentFov, targetFov, 7.5, input.delta);
   return output;
 }

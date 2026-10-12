@@ -242,7 +242,11 @@ export class LightingRig {
     if (viewForward) {
       this.beamOrigin.addScaledVector(this.forwardScratch, PLAYER_LANTERN_TUNING.forwardOffset);
     }
-    this.beamAim.copy(this.beamOrigin).addScaledVector(this.forwardScratch, 8);
+    this.beamAim
+      .copy(viewForward ?? this.forwardScratch)
+      .normalize()
+      .multiplyScalar(8);
+    this.beamAim.add(this.beamOrigin);
     this.beamAim.y -= 0.35;
     this.playerBeam.position.lerp(this.beamOrigin, 1 - Math.exp(-12 * delta));
     this.playerBeamTarget.position.lerp(this.beamAim, 1 - Math.exp(-12 * delta));
