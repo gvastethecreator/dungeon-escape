@@ -232,6 +232,7 @@ export class BiomeScreenParticles {
   #profile: BiomeParticleProfile;
   #particles: ScreenParticle[] = [];
   #active = false;
+  #destroyed = false;
   #width = 0;
   #height = 0;
   #frameRequest = 0;
@@ -251,7 +252,7 @@ export class BiomeScreenParticles {
     this.#canvas.dataset.biomeId = biomeId;
     this.#canvas.dataset.particleLabel = this.#profile.label;
     this.#resizeObserver = new ResizeObserver(() => {
-      if (!this.#active) return;
+      if (this.#destroyed || !this.#active) return;
       const changed = this.#resize();
       if (changed) this.#rebuild();
       this.#render(performance.now() / 1000);
@@ -262,6 +263,7 @@ export class BiomeScreenParticles {
   }
 
   setBiome(biomeId: BiomeId): void {
+    if (this.#destroyed) return;
     if (this.#biomeId === biomeId && this.#particles.length > 0) return;
     this.#biomeId = biomeId;
     this.#profile = getBiomeParticleProfile(biomeId);
@@ -276,7 +278,7 @@ export class BiomeScreenParticles {
   }
 
   setActive(active: boolean): void {
-    if (this.#active === active) return;
+    if (this.#destroyed || this.#active === active) return;
     this.#active = active;
     this.#canvas.dataset.particleState = active ? "active" : "paused";
     if (!active) {
@@ -290,6 +292,9 @@ export class BiomeScreenParticles {
   }
 
   destroy(): void {
+    if (this.#destroyed) return;
+    this.setActive(false);
+    this.#destroyed = true;
     this.#stop();
     this.#resizeObserver.disconnect();
     this.#motionQuery.removeEventListener("change", this.#handleMotionPreference);

@@ -166,7 +166,9 @@ export class ForgeFrameClient {
       timeoutMs: options.loadTimeoutMs,
       signal: options.signal,
     });
-    if (loadResult === "disposed") return { ok: false, reason: "disposed" };
+    if (loadResult === "disposed" || this.#state === "disposed") {
+      return { ok: false, reason: "disposed" };
+    }
     if (loadResult === "aborted") return { ok: false, reason: "aborted" };
     if (loadResult === "timeout") return { ok: false, reason: "load-timeout" };
     if (options.signal?.aborted) return { ok: false, reason: "aborted" };

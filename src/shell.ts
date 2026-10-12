@@ -47,6 +47,7 @@ const status = element<HTMLElement>("welcome-status");
 const particleCanvas = element<HTMLCanvasElement>("welcome-particles");
 const particles = new BiomeScreenParticles(particleCanvas, "ancient", { seedSalt: 71 });
 let runtimeStarted = false;
+let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
 let avatarDraft = randomPortraitIndex();
 const profileAvatarControl = new ProfileAvatarControl(
@@ -172,8 +173,7 @@ function hydrateWelcome(): void {
     status.textContent = "";
   }
   const musicButton = element<HTMLButtonElement>("welcome-music-toggle");
-  const muted = readMusicMuted();
-  applyWelcomeMusicToggle(musicButton, muted, muted ? "Enable music" : "Disable music");
+  applyWelcomeMusicToggle(musicButton, musicMuted, musicMuted ? "Enable music" : "Disable music");
 }
 
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
@@ -303,9 +303,9 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   "click",
   (event) => {
     const button = event.currentTarget as HTMLButtonElement;
-    const muted = !readMusicMuted();
-    writeMusicMuted(muted);
-    applyWelcomeMusicToggle(button, muted, muted ? "Enable music" : "Disable music");
+    musicMuted = !musicMuted;
+    writeMusicMuted(musicMuted);
+    applyWelcomeMusicToggle(button, musicMuted, musicMuted ? "Enable music" : "Disable music");
   },
   { signal: shellEvents.signal },
 );

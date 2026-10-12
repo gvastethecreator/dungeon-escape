@@ -33,7 +33,9 @@ describe("AssetLibrary texture registration", () => {
     try {
       const registry = new SceneTextureRegistry(false);
       const assets = new AssetLibrary(registry);
-      expect(registry.diagnostics().pending).toBe(11);
+      expect(pending).toHaveLength(0);
+      assets.item(ITEM_FRAMES.resolveFlask);
+      expect(registry.diagnostics().pending).toBe(1);
 
       registry.setSmoothing(true);
       const loaded = pending[0]!;
@@ -42,7 +44,7 @@ describe("AssetLibrary texture registration", () => {
 
       expect(loaded.texture.magFilter).toBe(THREE.LinearFilter);
       expect(loaded.texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
-      expect(registry.diagnostics().pending).toBe(10);
+      expect(registry.diagnostics().pending).toBe(0);
       assets.dispose();
       expect(registry.diagnostics().registered).toBe(0);
     } finally {
@@ -133,17 +135,6 @@ describe("AssetLibrary texture registration", () => {
       const item = assets.item(ITEM_FRAMES.resolveFlask);
       const wallArt = assets.wallArtPbr(1);
       const allTextures = [
-        assets.wall,
-        assets.wallCrypt,
-        assets.wallShrine,
-        assets.wallTreasure,
-        assets.wallBoss,
-        assets.floor,
-        assets.floorCrypt,
-        assets.floorShrine,
-        assets.floorTreasure,
-        assets.floorBoss,
-        assets.ceiling,
         ...layerTextures(surfaces.floor),
         ...layerTextures(surfaces.wall),
         ...layerTextures(surfaces.ceiling),

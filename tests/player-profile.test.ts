@@ -24,6 +24,27 @@ function memoryStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
 }
 
 describe("persistent player profile and ordered campaign", () => {
+  test("handles a blocked localStorage getter without breaking profile or identity flows", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
+    try {
+      expect(readPlayerProfile()).toBeNull();
+      expect(writePlayerProfile(createPlayerProfile("Runner", 0)!)).toBe(false);
+      expect(savePlayerIdentity(null, "Runner", 0)).toEqual({
+        ok: false,
+        reason: "storage-blocked",
+      });
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  });
+
   test("selects a bounded random avatar for a fresh profile draft", () => {
     expect(randomPortraitIndex(() => 0)).toBe(0);
     expect(randomPortraitIndex(() => 0.5)).toBe(36);

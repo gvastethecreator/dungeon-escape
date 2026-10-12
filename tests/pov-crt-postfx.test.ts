@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import * as THREE from "three";
+import type { DungeonRenderer } from "../src/systems/DungeonRenderer";
 
 import {
   POV_CRT_HALATION_STRENGTH,
@@ -36,6 +37,55 @@ beforeAll(async () => {
 });
 
 describe("POV CRT post effect", () => {
+  test("precompiles the live scene target and restores the caller target on failure", async () => {
+    const post = new PovPostFx();
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const callerTarget = new THREE.WebGLRenderTarget(1, 1);
+    let target: THREE.WebGLRenderTarget | null = callerTarget;
+    let compileTarget: THREE.WebGLRenderTarget | null = null;
+    let drawTarget: THREE.WebGLRenderTarget | null = null;
+    const renderer: DungeonRenderer = {
+      getRenderTarget: () => target,
+      setRenderTarget: (next) => {
+        target = next;
+      },
+      compileAsync: async (actualScene, actualCamera) => {
+        expect(actualScene).toBe(scene);
+        expect(actualCamera).toBe(camera);
+        compileTarget = target;
+      },
+      render: (actualScene) => {
+        if (actualScene === scene) drawTarget = target;
+      },
+      clear() {},
+      setAnimationLoop() {},
+      toneMapping: THREE.ACESFilmicToneMapping,
+      autoClear: true,
+    };
+    try {
+      await post.compileAsync(renderer, scene, camera);
+      expect(target).toBe(callerTarget);
+      post.render(renderer, scene, camera);
+      expect(compileTarget).not.toBeNull();
+      expect(compileTarget).toBe(drawTarget);
+      post.setEnabled(false);
+      await post.compileAsync(renderer, scene, camera);
+      post.render(renderer, scene, camera);
+      expect(compileTarget).toBeNull();
+      expect(compileTarget).toBe(drawTarget);
+      renderer.compileAsync = async () => {
+        throw new Error("compile failed");
+      };
+      await expect(post.compileAsync(renderer, scene, camera)).rejects.toThrow("compile failed");
+      expect(target).toBe(callerTarget);
+      expect(renderer.toneMapping).toBe(THREE.ACESFilmicToneMapping);
+    } finally {
+      post.dispose();
+      callerTarget.dispose();
+    }
+  });
+
   test("keeps a bounded halation and temporal phosphor stage", () => {
     const post = new PovPostFx();
     const internals = post as unknown as PovPostFxInternals;

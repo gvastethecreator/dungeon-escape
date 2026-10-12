@@ -1,14 +1,10 @@
 import * as THREE from "three";
+import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
-import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import type { BiomeLayerTextures, BiomeSurfaceTextures } from "./AssetLibrary";
-import {
-  enableDungeonSurfaceShader,
-  linkTextureClone,
-  unlinkTextureClone,
-} from "./TextureTreatment";
+import { enableDungeonSurfaceShader } from "./TextureTreatment";
 
 /** TSL builder slot for the node-material flavour of room surfaces. */
 export const ROOM_SURFACE_NODE_MATERIAL_TSL_BUILDER_ID = "room-surface:node-material";
@@ -106,22 +102,9 @@ export interface RoomSurfaceSet {
   ceiling: THREE.MeshStandardMaterial;
 }
 
-export interface RoomSurfaceTextures {
-  floor: THREE.Texture;
-  wall: THREE.Texture;
-  ceiling: THREE.Texture;
-  semanticFloors?: Partial<Record<SurfaceTheme, THREE.Texture>>;
-  semanticWalls?: Partial<Record<SurfaceTheme, THREE.Texture>>;
-}
-
 export interface SceneTextureCloneSink extends SceneTextureSink {
   registerClone<T extends THREE.Texture>(source: THREE.Texture, clone: T): T;
 }
-
-const roomSurfaceTextureSinks = new WeakMap<
-  Record<SurfaceTheme, RoomSurfaceSet>,
-  SceneTextureCloneSink
->();
 
 /** Color-only theme variation — no UV offset (offsets break continuous world UV seams). */
 const PALETTES: Record<SurfaceTheme, { floor: number; wall: number; ceiling: number }> = {
@@ -135,27 +118,6 @@ const PALETTES: Record<SurfaceTheme, { floor: number; wall: number; ceiling: num
   grave: { floor: 0x858b81, wall: 0x788070, ceiling: 0x6b7268 },
   lake: { floor: 0x829092, wall: 0x78888a, ceiling: 0x667578 },
 };
-
-function themedTexture(
-  source: THREE.Texture,
-  theme: SurfaceTheme,
-  surface: "floor" | "wall" | "ceiling",
-  textureSink?: SceneTextureCloneSink,
-): THREE.Texture {
-  const texture = source.clone();
-  texture.name = `${source.name}#${theme}-${surface}`;
-  linkTextureClone(source, texture);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  // Same UV scale for every layer — wall height stretch applied via world/mesh UV only if needed.
-  // Keep 1:1 for biome PBR so albedo/normal/rough stay locked.
-  texture.repeat.set(1, 1);
-  texture.offset.set(0, 0);
-  texture.magFilter = source.magFilter ?? THREE.LinearFilter;
-  texture.minFilter = source.minFilter ?? THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  textureSink?.registerClone(source, texture);
-  return texture;
-}
 
 function applySurfaceStability(
   material: THREE.MeshStandardMaterial,
@@ -180,14 +142,12 @@ function applySurfaceStability(
 }
 
 function makeSurfaceMaterial(
-  map: THREE.Texture,
   color: number,
   emissive: number,
   emissiveIntensity: number,
   roughness: number,
 ): THREE.MeshStandardMaterial {
   const params: THREE.MeshStandardMaterialParameters = {
-    map,
     color,
     emissive,
     emissiveIntensity,
@@ -206,36 +166,19 @@ function makeSurfaceMaterial(
   return new THREE.MeshStandardMaterial(params);
 }
 
-export function createRoomSurfaceMaterials(
-  textures: RoomSurfaceTextures,
-  textureSink?: SceneTextureCloneSink,
-): Record<SurfaceTheme, RoomSurfaceSet> {
+export function createRoomSurfaceMaterials(): Record<SurfaceTheme, RoomSurfaceSet> {
   const materials = Object.fromEntries(
     (Object.keys(PALETTES) as SurfaceTheme[]).map((theme) => {
       const palette = PALETTES[theme];
-      const floorMap = themedTexture(
-        textures.semanticFloors?.[theme] ?? textures.floor,
-        theme,
-        "floor",
-        textureSink,
-      );
-      const wallMap = themedTexture(
-        textures.semanticWalls?.[theme] ?? textures.wall,
-        theme,
-        "wall",
-        textureSink,
-      );
-      const ceilingMap = themedTexture(textures.ceiling, theme, "ceiling", textureSink);
       const set = {
-        floor: makeSurfaceMaterial(floorMap, palette.floor, 0x101110, 0.2, 0.88),
+        floor: makeSurfaceMaterial(palette.floor, 0x101110, 0.2, 0.88),
         wall: makeSurfaceMaterial(
-          wallMap,
           palette.wall,
           theme === "treasure" ? 0x171208 : theme === "lake" ? 0x081416 : 0x0f100f,
           theme === "boss" ? 0.2 : 0.3,
           0.86,
         ),
-        ceiling: makeSurfaceMaterial(ceilingMap, palette.ceiling, 0x0b0c0b, 0.5, 0.94),
+        ceiling: makeSurfaceMaterial(palette.ceiling, 0x0b0c0b, 0.5, 0.94),
       };
       set.floor.userData.baseColor = palette.floor;
       set.wall.userData.baseColor = palette.wall;
@@ -254,25 +197,17 @@ export function createRoomSurfaceMaterials(
       return [theme, set];
     }),
   ) as Record<SurfaceTheme, RoomSurfaceSet>;
-  if (textureSink) roomSurfaceTextureSinks.set(materials, textureSink);
   return materials;
 }
 
 function assignLayerMaps(
   material: THREE.MeshStandardMaterial,
   layer: BiomeLayerTextures,
-  _theme: SurfaceTheme,
   surface: "floor" | "wall" | "ceiling",
   moodId: DungeonMoodId,
-  textureSink?: SceneTextureCloneSink,
 ): void {
   // Share AssetLibrary textures directly (no clone-before-load, which left blank maps).
   // Themes only differ by color/emissive multiply, not UV, so sharing is safe.
-  const previousMap = material.map;
-  const previousNormal = material.normalMap;
-  const previousRough = material.roughnessMap;
-  const wasOwned = material.userData.mapsOwnedByAssetLibrary === true;
-
   material.map = layer.albedo;
   material.normalMap = layer.normal;
   material.roughnessMap = layer.rough;
@@ -288,17 +223,6 @@ function assignLayerMaps(
     map.wrapS = THREE.RepeatWrapping;
     map.wrapT = THREE.RepeatWrapping;
   }
-  material.userData.mapsOwnedByAssetLibrary = true;
-
-  // Only dispose prior theme clones from createRoomSurfaceMaterials, never shared biome assets.
-  if (!wasOwned) {
-    for (const texture of [previousMap, previousNormal, previousRough]) {
-      if (!texture) continue;
-      textureSink?.unregister(texture);
-      unlinkTextureClone(texture);
-      texture.dispose();
-    }
-  }
   material.needsUpdate = true;
 }
 
@@ -308,12 +232,11 @@ export function applyBiomeMaps(
   biome: BiomeSurfaceTextures,
   moodId: DungeonMoodId = "ash",
 ): void {
-  const textureSink = roomSurfaceTextureSinks.get(materials);
   for (const theme of Object.keys(PALETTES) as SurfaceTheme[]) {
     const set = materials[theme]!;
-    assignLayerMaps(set.floor, biome.floor, theme, "floor", moodId, textureSink);
-    assignLayerMaps(set.wall, biome.wall, theme, "wall", moodId, textureSink);
-    assignLayerMaps(set.ceiling, biome.ceiling, theme, "ceiling", moodId, textureSink);
+    assignLayerMaps(set.floor, biome.floor, "floor", moodId);
+    assignLayerMaps(set.wall, biome.wall, "wall", moodId);
+    assignLayerMaps(set.ceiling, biome.ceiling, "ceiling", moodId);
   }
 }
 
@@ -358,23 +281,7 @@ export function applyMoodToSurfaceMaterials(
 }
 
 export function disposeRoomSurfaceMaterials(materials: Record<SurfaceTheme, RoomSurfaceSet>): void {
-  const textureSink = roomSurfaceTextureSinks.get(materials);
-  const disposed = new Set<THREE.Texture>();
   for (const set of Object.values(materials)) {
-    for (const material of Object.values(set)) {
-      // Biome PBR maps are owned by AssetLibrary — do not dispose them here.
-      if (!material.userData.mapsOwnedByAssetLibrary) {
-        for (const map of [material.map, material.normalMap, material.roughnessMap]) {
-          if (map && !disposed.has(map)) {
-            textureSink?.unregister(map);
-            unlinkTextureClone(map);
-            map.dispose();
-            disposed.add(map);
-          }
-        }
-      }
-      material.dispose();
-    }
+    for (const material of Object.values(set)) material.dispose();
   }
-  roomSurfaceTextureSinks.delete(materials);
 }

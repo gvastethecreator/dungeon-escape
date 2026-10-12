@@ -32,7 +32,11 @@ bun run check
 
 The combined check runs lint, formatting, tests, the runtime asset audit, and the code-only build. The build checks browser, server, and worker types once. Run `bun run install:check` when you need to verify dependency installation against the lockfile.
 
+CI runs the same checks with the full production build in place of the code-only build, so it checks types and bundles each entry once.
+
 Tests use `bun:test`. There is no Vitest config in this repository.
+
+Tests use temporary files for local profiler inputs. They do not require the personal audio libraries on F: or G:; `scripts/build-audio-pack.ps1` checks source files when rebuilding that pack. The runtime asset audit checks the published audio package.
 
 ```bash
 bun run test
@@ -51,6 +55,15 @@ bun run smoke:multi-floor
 `.scratch/build/code` without copying the large runtime asset catalog. Use it for normal code
 iteration. `bun run build` remains the production check and copies all files under `public/` into
 `dist/`; deployments always use that full build.
+
+When measuring startup, use a production build and record renderer warmup separately from
+map generation. `PovPostFx.compileAsync` compiles for the live scene render target; compiling
+for the canvas creates different color-space and tone-mapping variants and can stall the
+first draw or camera movement. Keep the compile target aligned with the post-processing path.
+
+Room materials start without maps. `StaticDungeonScene` binds the selected biome before
+building the scene, and `AssetLibrary` owns those textures through disposal. Do not preload
+replacement surface packs in the world constructor.
 
 ## Runtime assets
 

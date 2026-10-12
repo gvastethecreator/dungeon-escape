@@ -89,11 +89,9 @@ export function displayPostFxPreset(id: string): DisplayPostFxPreset | null {
 
 type DisplayTuningStorage = Pick<Storage, "getItem" | "setItem">;
 
-export function readDisplayPostFxTuning(
-  storage: DisplayTuningStorage = localStorage,
-): DisplayPostFxTuning {
+export function readDisplayPostFxTuning(storage?: DisplayTuningStorage): DisplayPostFxTuning {
   try {
-    const raw = storage.getItem(DISPLAY_POST_FX_TUNING_KEY);
+    const raw = (storage ?? localStorage).getItem(DISPLAY_POST_FX_TUNING_KEY);
     return raw
       ? normalizeDisplayPostFxTuning(JSON.parse(raw))
       : { ...DEFAULT_DISPLAY_POST_FX_TUNING };
@@ -104,10 +102,10 @@ export function readDisplayPostFxTuning(
 
 export function writeDisplayPostFxTuning(
   tuning: DisplayPostFxTuning,
-  storage: DisplayTuningStorage = localStorage,
+  storage?: DisplayTuningStorage,
 ): boolean {
   try {
-    storage.setItem(
+    (storage ?? localStorage).setItem(
       DISPLAY_POST_FX_TUNING_KEY,
       JSON.stringify(normalizeDisplayPostFxTuning(tuning)),
     );

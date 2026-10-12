@@ -53,10 +53,15 @@ export class LazyDungeonEditorView {
       .then(({ DungeonEditorView }) => {
         if (this.disposed) return;
         const view = new DungeonEditorView(this.canvas, this.options);
-        this.view = view;
-        if (this.dungeon) view.setDungeon(this.dungeon, this.mood);
-        if (this.spawn) view.setSpawn(this.spawn);
-        view.setDebug(this.debug);
+        try {
+          if (this.dungeon) view.setDungeon(this.dungeon, this.mood);
+          if (this.spawn) view.setSpawn(this.spawn);
+          view.setDebug(this.debug);
+          this.view = view;
+        } catch (error) {
+          view.dispose();
+          throw error;
+        }
       })
       .finally(() => {
         this.loading = null;

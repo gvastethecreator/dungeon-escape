@@ -58,26 +58,8 @@ function createAssets(): AssetLibrary {
 }
 
 function createScene(group: THREE.Group, catalog: StaticResourceCatalog): StaticDungeonScene {
-  const texture = new THREE.Texture();
   const materials = createDungeonMaterials();
-  const surfaceMaterials = createRoomSurfaceMaterials({
-    floor: texture,
-    wall: texture,
-    ceiling: texture,
-    semanticFloors: {
-      grave: texture,
-      shrine: texture,
-      treasure: texture,
-      boss: texture,
-    },
-    semanticWalls: {
-      grave: texture,
-      shrine: texture,
-      treasure: texture,
-      elite: texture,
-      boss: texture,
-    },
-  });
+  const surfaceMaterials = createRoomSurfaceMaterials();
   return new StaticDungeonScene({
     group,
     assets: createAssets(),
@@ -199,11 +181,6 @@ function backroomsOptions() {
     corridorRadius: params.corridorRadius,
     roomPadding: params.roomPadding,
   };
-}
-
-function nearestRank(values: readonly number[], percentile: number): number {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.ceil(percentile * sorted.length) - 1]!;
 }
 
 function stableFingerprint(value: string): string {
@@ -756,7 +733,7 @@ function matrixFingerprint(matrix: THREE.Matrix4): string {
   return matrix.elements.map((value) => value.toFixed(5)).join(",");
 }
 
-function runWithDoorCloneCounter(run: () => void): { elapsedMs: number; clones: number } {
+function runWithDoorCloneCounter(run: () => void): number {
   const originalClone = THREE.BufferGeometry.prototype.clone;
   let clones = 0;
   THREE.BufferGeometry.prototype.clone = function cloneWithCounter() {
@@ -765,13 +742,12 @@ function runWithDoorCloneCounter(run: () => void): { elapsedMs: number; clones: 
       clones += 1;
     return originalClone.call(this);
   };
-  const started = performance.now();
   try {
     run();
   } finally {
     THREE.BufferGeometry.prototype.clone = originalClone;
   }
-  return { elapsedMs: performance.now() - started, clones };
+  return clones;
 }
 
 function runWithForgeCloneCounter(run: () => void): number {
@@ -1054,7 +1030,7 @@ describe("RDL-05 rigid prop catalog", () => {
         doorGeometries: doorGeometries.size,
         materials: materialDisposals.size,
       }).toEqual({
-        assetTextures: 37,
+        assetTextures: 26,
         catalogGeometries: 143,
         doorGeometries: 5,
         materials: 42,
@@ -1334,110 +1310,37 @@ describe("RDL-05 rigid prop catalog", () => {
     }
   });
 
-  test("profiles the fixed four-floor Backrooms fixture with clone count as the gate", () => {
+  test("reuses geometry across cold, hot and single-floor Backrooms builds", () => {
     const restoreDocument = installCanvasDocument();
     const catalog = new StaticResourceCatalog();
     const group = new THREE.Group();
     const staticScene = createScene(group, catalog);
     const stack = generateDungeonFloorSet("RDL05-MAP-BACKROOMS-4", backroomsOptions(), 4);
-    const originalAddDoorsAndRoomProps = (
-      staticScene as unknown as {
-        addDoorsAndRoomProps(dungeon: (typeof stack.floors)[number]): void;
-      }
-    ).addDoorsAndRoomProps;
-    let doorProfile: number[] = [];
-    (
-      staticScene as unknown as {
-        addDoorsAndRoomProps(dungeon: (typeof stack.floors)[number]): void;
-      }
-    ).addDoorsAndRoomProps = (dungeon) => {
-      const started = performance.now();
-      try {
-        return originalAddDoorsAndRoomProps.call(staticScene, dungeon);
-      } finally {
-        doorProfile.push(performance.now() - started);
-      }
-    };
     try {
       expect(stack.floors).toHaveLength(4);
       expect(stack.floors.every((floor) => floor.width === 105 && floor.height === 105)).toBe(true);
       expect(backroomsOptions().roomTarget).toBe(34);
 
-      doorProfile = [];
-      const cold = runWithDoorCloneCounter(() =>
+      const coldClones = runWithDoorCloneCounter(() =>
         staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88),
       );
-      const coldDoorsMs = doorProfile.reduce((total, duration) => total + duration, 0);
       const coldExactCopies = exactGeometryCopies(group);
       const warmSnapshot = catalog.snapshot();
-      const hot = Array.from({ length: 5 }, () => {
-        doorProfile = [];
-        const sample = runWithDoorCloneCounter(() =>
+      expect(coldClones).toBeLessThanOrEqual(79);
+      expect(coldExactCopies.copies).toBeLessThanOrEqual(61);
+      for (let rebuild = 0; rebuild < 2; rebuild += 1) {
+        const hotClones = runWithDoorCloneCounter(() =>
           staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88),
         );
-        return {
-          ...sample,
-          doorsMs: doorProfile.reduce((total, duration) => total + duration, 0),
-          live: catalog.snapshot().live,
-          signature: stableFingerprint(catalog.snapshot().keys.join("|")),
-        };
-      });
-      const catalogSnapshot = catalog.snapshot();
-      const report = {
-        fixture: {
-          seed: "RDL05-MAP-BACKROOMS-4",
-          floors: stack.floors.length,
-          roomsPerFloorTarget: backroomsOptions().roomTarget,
-          dimensions: [stack.floors[0]!.width, stack.floors[0]!.height],
-          decorDensity: 0.88,
-          topologySignature: stableFingerprint(stack.signature),
-        },
-        cold: {
-          elapsedMs: cold.elapsedMs,
-          addDoorsAndRoomPropsMs: coldDoorsMs,
-          clones: cold.clones,
-          exactCopies: coldExactCopies,
-        },
-        hot: {
-          samples: hot.length,
-          medianMs: nearestRank(
-            hot.map((sample) => sample.elapsedMs),
-            0.5,
-          ),
-          p95Ms: nearestRank(
-            hot.map((sample) => sample.elapsedMs),
-            0.95,
-          ),
-          addDoorsAndRoomPropsMedianMs: nearestRank(
-            hot.map((sample) => sample.doorsMs),
-            0.5,
-          ),
-          addDoorsAndRoomPropsP95Ms: nearestRank(
-            hot.map((sample) => sample.doorsMs),
-            0.95,
-          ),
-          cloneStaticPropTemplateBatchesMax: Math.max(...hot.map((sample) => sample.clones)),
-        },
-        catalog: {
-          keys: catalogSnapshot.keys.length,
-          keySignature: stableFingerprint(catalogSnapshot.keys.join("|")),
-          live: catalogSnapshot.live,
-          hits: catalogSnapshot.hits,
-          misses: catalogSnapshot.misses,
-        },
-      };
-
-      expect(cold.clones).toBeLessThanOrEqual(79);
-      expect(coldExactCopies.copies).toBeLessThanOrEqual(61);
-      expect(report.hot.cloneStaticPropTemplateBatchesMax).toBeLessThanOrEqual(79);
-      expect(hot.every((sample) => sample.live === warmSnapshot.live)).toBe(true);
-      expect(hot.every((sample) => sample.signature === hot[0]!.signature)).toBe(true);
+        expect(hotClones).toBeLessThanOrEqual(79);
+        expect(catalog.snapshot().live).toBe(warmSnapshot.live);
+        expect(catalog.snapshot().keys).toEqual(warmSnapshot.keys);
+      }
 
       staticScene.build(stack.floors[0]!, getDungeonMood("backrooms"), 0.88);
       expect(catalog.snapshot().live).toBe(warmSnapshot.live);
       staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88);
       expect(catalog.snapshot().live).toBe(warmSnapshot.live);
-      console.info(`[RDL-05 benchmark] ${JSON.stringify(report)}`);
     } finally {
       staticScene.dispose();
       catalog.dispose();

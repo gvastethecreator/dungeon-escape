@@ -16,12 +16,14 @@ import {
 import { listDungeonMoodIds } from "../src/systems/DungeonMood";
 import { createForgeProp } from "../src/world/ForgePropFactory";
 import { createResolveFlask, createSkullSeal } from "../src/world/ItemFactory";
-import { createRoomSurfaceMaterials } from "../src/world/RoomSurfaceMaterials";
+import {
+  createRoomSurfaceMaterials,
+  disposeRoomSurfaceMaterials,
+} from "../src/world/RoomSurfaceMaterials";
 import { createDungeonProp } from "../src/world/DungeonPropKit";
 import { getForgePropScale } from "../src/world/ForgePropFactory";
 import { createImageSculptedProp } from "../src/world/ImageSculptedPropKit";
 import { createImageSculptedClutter } from "../src/world/ImageSculptedClutterKit";
-import { registerTextureSource } from "../src/world/TextureTreatment";
 import { findNearestPropCell, isProtectedTraversalCell } from "../src/world/PropPlacement";
 import { dressingPropScale } from "../src/world/StaticDungeonScene";
 
@@ -215,31 +217,13 @@ describe("professional world kit", () => {
     expect(pillar?.getObjectByName("Pillar recessed vertical flute")).toBeDefined();
   });
 
-  test("semantic rooms receive distinct pixel surface maps", () => {
-    const texture = new THREE.Texture();
-    texture.name = "generated-quality-texture";
-    const shrineFloor = new THREE.Texture();
-    shrineFloor.name = "generated-shrine-floor";
-    const shrineWall = new THREE.Texture();
-    shrineWall.name = "generated-shrine-wall";
-    registerTextureSource(shrineWall, "/assets/textures/generated/generated-shrine-wall.png", true);
-    const surfaces = createRoomSurfaceMaterials({
-      floor: texture,
-      wall: texture,
-      ceiling: texture,
-      semanticFloors: { shrine: shrineFloor },
-      semanticWalls: { shrine: shrineWall },
-    });
-    expect(surfaces.treasure.wall.map?.name).toContain("treasure-wall");
-    expect(surfaces.shrine.wall.map?.name).toContain("shrine-wall");
-    expect(surfaces.boss.wall.map).not.toBe(surfaces.combat.wall.map);
-    expect(surfaces.shrine.floor.map?.name).toContain("generated-shrine-floor");
-    expect(surfaces.combat.floor.map?.name).toContain("generated-quality-texture");
-    expect(surfaces.shrine.wall.map?.name).toContain("generated-shrine-wall");
-    expect(surfaces.combat.wall.map?.name).toContain("generated-quality-texture");
-    expect(surfaces.shrine.wall.map?.userData.seamTreatment).toBe("mirrored-2x2");
-    // PBR stacks stay 1:1 UV so albedo/normal/rough remain locked.
-    expect(surfaces.shrine.wall.map?.repeat.y).toBeCloseTo(1, 5);
+  test("semantic rooms retain their distinct surface palettes before the biome is bound", () => {
+    const surfaces = createRoomSurfaceMaterials();
+    expect(surfaces.boss.wall.color.equals(surfaces.combat.wall.color)).toBe(false);
+    expect(surfaces.shrine.floor.color.equals(surfaces.combat.floor.color)).toBe(false);
+    expect(surfaces.treasure.wall.emissive.equals(surfaces.combat.wall.emissive)).toBe(false);
+    expect(surfaces.shrine.wall.map).toBeNull();
+    disposeRoomSurfaceMaterials(surfaces);
   });
 
   test("image-sculpted kit has metric bounds, pivots, sockets and source metadata", () => {

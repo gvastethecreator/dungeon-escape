@@ -69,29 +69,11 @@ function createScene(
   group: THREE.Group,
   resourceCatalog?: StaticResourceCatalog,
 ): StaticDungeonScene {
-  const texture = new THREE.Texture();
   return new StaticDungeonScene({
     group,
     assets: createAssets(),
     materials: createDungeonMaterials(),
-    surfaceMaterials: createRoomSurfaceMaterials({
-      floor: texture,
-      wall: texture,
-      ceiling: texture,
-      semanticFloors: {
-        grave: texture,
-        shrine: texture,
-        treasure: texture,
-        boss: texture,
-      },
-      semanticWalls: {
-        grave: texture,
-        shrine: texture,
-        treasure: texture,
-        elite: texture,
-        boss: texture,
-      },
-    }),
+    surfaceMaterials: createRoomSurfaceMaterials(),
     tileSize: 2.4,
     wallHeight: 4.4,
     stoneTextures: new Map(),

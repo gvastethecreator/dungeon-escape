@@ -2,14 +2,11 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import type { BiomeLayerTextures, BiomeSurfaceTextures } from "../src/world/AssetLibrary";
-import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
 import {
   applyBiomeMaps,
   createRoomSurfaceMaterials,
   disposeRoomSurfaceMaterials,
-  type RoomSurfaceTextures,
 } from "../src/world/RoomSurfaceMaterials";
-import { registerTextureSource } from "../src/world/TextureTreatment";
 
 function layer(name: string): BiomeLayerTextures {
   const albedo = new THREE.Texture();
@@ -29,60 +26,40 @@ function biome(name: string): BiomeSurfaceTextures {
   };
 }
 
-function baseTextures(): RoomSurfaceTextures {
-  return {
-    floor: new THREE.Texture(),
-    wall: new THREE.Texture(),
-    ceiling: new THREE.Texture(),
-  };
-}
-
-class PendingSurfaceImage extends EventTarget {
-  width = 0;
-  height = 0;
-
-  finish(): void {
-    this.width = 8;
-    this.height = 8;
-    this.dispatchEvent(new Event("load"));
-  }
-}
-
 describe("room surface finishes", () => {
-  test("links every theme clone to source readiness and unregisters only owned clones", () => {
-    const image = new PendingSurfaceImage();
-    const source = new THREE.Texture(image);
-    registerTextureSource(source, "/test/pending-surface.webp", { seam: "none" });
-    source.generateMipmaps = true;
-    const registry = new SceneTextureRegistry(false);
-    let sourceDisposals = 0;
-    source.addEventListener("dispose", () => (sourceDisposals += 1));
-    const materials = createRoomSurfaceMaterials(
-      { floor: source, wall: source, ceiling: source },
-      registry,
-    );
-
-    expect(registry.diagnostics()).toEqual({
-      smoothingEnabled: false,
-      registered: 28,
-      pending: 28,
-    });
-    const pendingVersion = materials.corridor.floor.map?.version;
-    registry.setSmoothing(true);
-    expect(materials.corridor.floor.map?.version).toBe(pendingVersion);
-    image.finish();
-    expect(registry.diagnostics().pending).toBe(0);
-    expect(materials.corridor.floor.map?.magFilter).toBe(THREE.LinearFilter);
-
+  test("starts without throwaway maps and leaves shared biome textures owned by the library", () => {
+    const materials = createRoomSurfaceMaterials();
+    expect(
+      Object.values(materials).every((set) =>
+        Object.values(set).every((material) => material.map === null),
+      ),
+    ).toBe(true);
+    const first = biome("sunken");
+    const second = biome("frost");
+    let textureDisposals = 0;
+    for (const pack of [first, second]) {
+      for (const layer of Object.values(pack)) {
+        for (const texture of [layer.albedo, layer.normal, layer.rough]) {
+          texture?.addEventListener("dispose", () => {
+            textureDisposals += 1;
+          });
+        }
+      }
+    }
+    applyBiomeMaps(materials, first, "sunken");
+    for (const set of Object.values(materials)) {
+      expect(set.wall.map).toBe(first.wall.albedo);
+      expect(set.floor.normalMap).toBe(first.floor.normal);
+      expect(set.ceiling.roughnessMap).toBe(first.ceiling.rough);
+    }
+    applyBiomeMaps(materials, second, "frost");
+    expect(materials.corridor.floor.map).toBe(second.floor.albedo);
     disposeRoomSurfaceMaterials(materials);
-    expect(registry.diagnostics().registered).toBe(1);
-    expect(registry.has(source)).toBe(true);
-    expect(sourceDisposals).toBe(0);
-    registry.unregister(source);
+    expect(textureDisposals).toBe(0);
   });
 
   test("propagates biome-specific roughness and IBL response by layer", () => {
-    const materials = createRoomSurfaceMaterials(baseTextures());
+    const materials = createRoomSurfaceMaterials();
     applyBiomeMaps(materials, biome("sunken"), "sunken");
     expect(materials.corridor.floor.roughness).toBeCloseTo(0.94);
     expect(materials.corridor.floor.envMapIntensity).toBeCloseTo(0.22);

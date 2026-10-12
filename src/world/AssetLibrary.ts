@@ -220,17 +220,6 @@ function loadBiomeLayer(
 }
 
 export class AssetLibrary {
-  readonly wall: THREE.Texture;
-  readonly wallCrypt: THREE.Texture;
-  readonly wallShrine: THREE.Texture;
-  readonly wallTreasure: THREE.Texture;
-  readonly wallBoss: THREE.Texture;
-  readonly floor: THREE.Texture;
-  readonly floorCrypt: THREE.Texture;
-  readonly floorShrine: THREE.Texture;
-  readonly floorTreasure: THREE.Texture;
-  readonly floorBoss: THREE.Texture;
-  readonly ceiling: THREE.Texture;
   /** Lazy biome packs — only the active mood loads PBR stacks (big boot win). */
   private readonly biomeSurfaces = new Map<DungeonMoodId, BiomeSurfaceTextures>();
   private readonly biomeDoors = new Map<DungeonMoodId, BiomeDoorTextures>();
@@ -241,26 +230,6 @@ export class AssetLibrary {
 
   constructor(textureSink?: SceneTextureSink) {
     this.loadLifecycle = { active: true, textureSink };
-    this.wall = this.pixelTexture("/assets/textures/iron-ash-wall-v2.webp");
-    this.wallCrypt = this.pixelTexture("/assets/textures/generated/iron-ash-wall-crypt-v1.webp");
-    this.wallShrine = this.pixelTexture("/assets/textures/generated/iron-ash-wall-shrine-v1.webp");
-    this.wallTreasure = this.pixelTexture(
-      "/assets/textures/generated/iron-ash-wall-treasure-v1.webp",
-    );
-    this.wallBoss = this.pixelTexture("/assets/textures/generated/iron-ash-wall-boss-v1.webp");
-    this.floor = this.pixelTexture("/assets/textures/iron-ash-floor-v2.webp");
-    this.floorCrypt = this.pixelTexture("/assets/textures/generated/iron-ash-floor-crypt-v1.webp");
-    this.floorShrine = this.pixelTexture(
-      "/assets/textures/generated/iron-ash-floor-shrine-v1.webp",
-    );
-    this.floorTreasure = this.pixelTexture(
-      "/assets/textures/generated/iron-ash-floor-treasure-v1.webp",
-    );
-    this.floorBoss = this.pixelTexture("/assets/textures/generated/iron-ash-floor-boss-v1.webp");
-    this.ceiling = this.pixelTexture("/assets/textures/iron-ash-ceiling.webp");
-    this.wall.repeat.set(1, 1);
-    this.floor.repeat.set(1, 1);
-    this.ceiling.repeat.set(1, 1);
   }
 
   getBiomeSurfaces(mood: DungeonMoodId): BiomeSurfaceTextures {

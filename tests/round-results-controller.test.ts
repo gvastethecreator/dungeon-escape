@@ -95,4 +95,20 @@ describe("RoundResultsController", () => {
     await staleComparison;
     expect(states.at(-1)?.kind).toBe("custom");
   });
+
+  test("keeps a saved rank when the pending comparison fails", async () => {
+    let reject!: (error: Error) => void;
+    const states: RoundResultsState[] = [];
+    const controller = new RoundResultsController(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    const comparison = controller.begin(100, (state) => states.push(state));
+    controller.save(3, 100, (state) => states.push(state));
+    reject(new Error("offline"));
+    await comparison;
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 IN THE HALL" });
+  });
 });

@@ -79,16 +79,12 @@ function isGridCell(cell: GridCell): boolean {
   return Number.isInteger(cell.x) && Number.isInteger(cell.y);
 }
 
-function isCellKey(value: string): boolean {
-  if (!CELL_KEY_PATTERN.test(value)) return false;
-  const [x, y] = value.split(",").map(Number);
-  return Number.isSafeInteger(x) && Number.isSafeInteger(y);
-}
-
 function parseCellKey(value: string): GridCell | null {
-  if (!isCellKey(value)) return null;
+  if (!CELL_KEY_PATTERN.test(value)) return null;
   const [x, y] = value.split(",").map(Number);
-  return x === undefined || y === undefined ? null : { x, y };
+  return x !== undefined && y !== undefined && Number.isSafeInteger(x) && Number.isSafeInteger(y)
+    ? { x, y }
+    : null;
 }
 
 function isCellKeyInBounds(dungeon: DungeonData, value: string): boolean {
@@ -282,7 +278,7 @@ export class FloorExploration {
     this.#lastCellKey = key;
     const cells = this.#activeCells();
     const before = cells.size;
-    collectExploredAround(dungeon, cell, this.#revealRadius, cells);
+    if (cellChanged) collectExploredAround(dungeon, cell, this.#revealRadius, cells);
     return {
       cellChanged,
       cellsAdded: cells.size - before,
@@ -307,7 +303,7 @@ export class FloorExploration {
     }
     return {
       activeFloor: this.#activeFloor,
-      visitedCells: [...this.#activeCells()].sort(),
+      visitedCells: visitedFloors[String(this.#activeFloor)]?.slice() ?? [],
       visitedFloors,
       mapRevealed: this.#mapRevealed,
     };

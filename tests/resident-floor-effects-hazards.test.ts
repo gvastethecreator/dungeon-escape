@@ -11,6 +11,7 @@ import { DYNAMIC_FIRE_LIGHTS_PER_FLOOR, MAX_DYNAMIC_FIRE_LIGHTS } from "../src/s
 import { SceneTextureRegistry, type SceneTextureSink } from "../src/systems/SceneTextureRegistry";
 import type { MinimapFeatures } from "../src/ui/minimapFeatures";
 import { DungeonWorld } from "../src/world/DungeonWorld";
+import type { AssetLibrary } from "../src/world/AssetLibrary";
 import type { HazardSurfaceEffect } from "../src/world/HazardTileSystem";
 import type { ResidentFloorRuntime } from "../src/world/ResidentFloorRuntime";
 
@@ -417,11 +418,7 @@ class TrackingTextureSink implements SceneTextureSink {
 
 interface DungeonWorldInternals {
   clear(): void;
-  assets: {
-    wall: THREE.Texture;
-    floor: THREE.Texture;
-    ceiling: THREE.Texture;
-  };
+  assets: AssetLibrary;
   staticScene: {
     cacheResidentMinimapProjection(dungeon: DungeonData, runtime: ResidentFloorRuntime): void;
   };
@@ -616,11 +613,8 @@ describe("resident floor effects, hazards, and minimap projections", () => {
     try {
       const floors = sunkenFloorStack();
       const internals = internalsOf(world);
-      const sharedTextures = [
-        internals.assets.wall,
-        internals.assets.floor,
-        internals.assets.ceiling,
-      ];
+      const surfaces = internals.assets.getBiomeSurfaces("sunken");
+      const sharedTextures = [surfaces.wall.albedo, surfaces.floor.albedo, surfaces.ceiling.albedo];
       world.setDungeon(floors[0]!, getDungeonMood("sunken"), { stack: floors });
       hydrateResidentPlayFloors(world, floors);
 

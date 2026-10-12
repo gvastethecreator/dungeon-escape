@@ -59,23 +59,6 @@ export interface LeaderboardListResponse {
   generatedAt: string;
 }
 
-export function emptyPlayerBiomeStars(): PlayerBiomeStars {
-  return {};
-}
-
-export function totalBiomeStars(stars: Record<string, number> | undefined): number {
-  if (!stars) return 0;
-  return Object.values(stars).reduce((sum, value) => sum + value, 0);
-}
-
-export function starsForBiome(
-  stars: Record<string, number> | undefined,
-  biomeLabel: string,
-): number {
-  if (!stars) return 0;
-  return stars[biomeLabel] ?? 0;
-}
-
 export interface LeaderboardCreateResponse {
   entry: LeaderboardEntry;
 }

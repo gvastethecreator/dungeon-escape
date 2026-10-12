@@ -32,9 +32,9 @@ function lookSensitivity(value: unknown, fallback: number): number {
   return Math.max(0.5, Math.min(1.5, value));
 }
 
-export function readUserSettings(storage: SettingsStorage = localStorage): UserSettings {
+export function readUserSettings(storage?: SettingsStorage): UserSettings {
   try {
-    const raw = storage.getItem(USER_SETTINGS_KEY);
+    const raw = (storage ?? localStorage).getItem(USER_SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_USER_SETTINGS };
     const value = JSON.parse(raw) as Record<string, unknown>;
     return {
@@ -56,12 +56,9 @@ export function readUserSettings(storage: SettingsStorage = localStorage): UserS
   }
 }
 
-export function writeUserSettings(
-  settings: UserSettings,
-  storage: SettingsStorage = localStorage,
-): boolean {
+export function writeUserSettings(settings: UserSettings, storage?: SettingsStorage): boolean {
   try {
-    storage.setItem(USER_SETTINGS_KEY, JSON.stringify(settings));
+    (storage ?? localStorage).setItem(USER_SETTINGS_KEY, JSON.stringify(settings));
     return true;
   } catch {
     return false;

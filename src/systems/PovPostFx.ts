@@ -582,6 +582,24 @@ export class PovPostFx {
     }
   }
 
+  /** Compile the scene for the same output target used by the live post pass. */
+  async compileAsync(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+  ): Promise<void> {
+    const previousTarget = renderer.getRenderTarget();
+    try {
+      // Canvas and offscreen targets use different color-space/tone-map shaders.
+      if (this.programMode === "glsl") {
+        renderer.setRenderTarget(this.enabled ? this.sceneTarget : null);
+      }
+      await renderer.compileAsync?.(scene, camera);
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
+  }
+
   /**
    * Exercises both the regular composite and CRT history/copy passes while the
    * load cover is still present. Restore the player's configured effect state

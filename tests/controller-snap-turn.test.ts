@@ -23,6 +23,7 @@ beforeAll(() => {
     addEventListener(): void {},
     removeEventListener(): void {},
   };
+  const keyboardTarget = new EventTarget();
   Object.assign(globalThis, {
     HTMLElement: FakeElement,
     window: {
@@ -31,6 +32,9 @@ beforeAll(() => {
     },
     document: {
       ...eventTarget,
+      addEventListener: keyboardTarget.addEventListener.bind(keyboardTarget),
+      removeEventListener: keyboardTarget.removeEventListener.bind(keyboardTarget),
+      dispatchEvent: keyboardTarget.dispatchEvent.bind(keyboardTarget),
       hidden: false,
       pointerLockElement: null,
       exitPointerLock: () => undefined,
@@ -61,6 +65,33 @@ function openDungeon(): DungeonData {
 }
 
 describe("FirstPersonController snap turn", () => {
+  test("ignores modified movement presses but still releases held keys", () => {
+    const controller = new FirstPersonController(
+      new THREE.PerspectiveCamera(70, 1, 0.1, 100),
+      new FakeElement() as never,
+    );
+    controller.setDungeon(openDungeon());
+    const key = (type: string, ctrlKey: boolean): Event =>
+      Object.assign(new Event(type, { cancelable: true }), {
+        code: "KeyW",
+        ctrlKey,
+        altKey: false,
+        metaKey: false,
+      });
+    try {
+      const modified = key("keydown", true);
+      document.dispatchEvent(modified);
+      expect(modified.defaultPrevented).toBe(false);
+      expect(controller.getState().intents).not.toContain("forward");
+      document.dispatchEvent(key("keydown", false));
+      expect(controller.getState().intents).toContain("forward");
+      document.dispatchEvent(key("keyup", true));
+      expect(controller.getState().intents).not.toContain("forward");
+    } finally {
+      controller.dispose();
+    }
+  });
+
   test("Q/E animate a 90° camera yaw instead of cutting instantly", () => {
     const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
     const controller = new FirstPersonController(camera, new FakeElement() as never, {

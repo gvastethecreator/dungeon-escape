@@ -1174,6 +1174,7 @@ export class FirstPersonController {
   private readonly handleKeyUp = (event: KeyboardEvent): void => this.handleKeyboard(event, false);
 
   private handleKeyboard(event: KeyboardEvent, active: boolean): void {
+    if (active && (event.ctrlKey || event.metaKey || event.altKey)) return;
     const action = KEY_ACTIONS[event.code];
     if (!action || isEditableTarget(event.target) || !this.enabled) return;
     event.preventDefault();

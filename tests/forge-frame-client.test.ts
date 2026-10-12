@@ -104,6 +104,18 @@ async function makeLoadedClient(): Promise<{
 }
 
 describe("Forge frame client", () => {
+  test("does not start a presentation after a loaded client is disposed", async () => {
+    const { client, clock, port } = await makeLoadedClient();
+    const pending = client.startPresentation({
+      presentation: { animate: true },
+      completionTimeoutMs: 500,
+    });
+    client.dispose();
+    expect(await pending).toEqual({ ok: false, reason: "disposed" });
+    expect(port.messages).toEqual([]);
+    expect(clock.pending.size).toBe(0);
+  });
+
   test("cold-loads presentation once and flushes current visibility then latest seed", async () => {
     const clock = new FakeClock();
     const port = new FakeForgeFramePort();

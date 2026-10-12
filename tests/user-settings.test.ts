@@ -8,6 +8,12 @@ import {
   writeUserSettings,
 } from "../src/game/UserSettings";
 import { applyTextureSmoothing } from "../src/systems/TextureSmoothing";
+import { readMusicMuted, writeMusicMuted } from "../src/game/MusicMutePreference";
+import {
+  DEFAULT_DISPLAY_POST_FX_TUNING,
+  readDisplayPostFxTuning,
+  writeDisplayPostFxTuning,
+} from "../src/systems/DisplayPostFxTuning";
 
 function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
   const values = new Map<string, string>();
@@ -18,6 +24,27 @@ function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
 }
 
 describe("persistent user settings", () => {
+  test("keeps startup preferences usable when access to localStorage is denied", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
+    try {
+      expect(readUserSettings()).toEqual(DEFAULT_USER_SETTINGS);
+      expect(writeUserSettings(DEFAULT_USER_SETTINGS)).toBe(false);
+      expect(readMusicMuted()).toBe(false);
+      expect(writeMusicMuted(true)).toBe(false);
+      expect(readDisplayPostFxTuning()).toEqual(DEFAULT_DISPLAY_POST_FX_TUNING);
+      expect(writeDisplayPostFxTuning(DEFAULT_DISPLAY_POST_FX_TUNING)).toBe(false);
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  });
+
   test("defaults texture smoothing to off and round-trips bounded volumes", () => {
     const storage = memoryStorage();
     expect(readUserSettings(storage)).toEqual(DEFAULT_USER_SETTINGS);

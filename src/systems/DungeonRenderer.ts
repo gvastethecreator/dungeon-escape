@@ -6,6 +6,7 @@ import type { Camera, Object3D, ToneMapping, WebGLRenderTarget } from "three";
  * expand phase can swap backends without rewriting every call site.
  */
 export interface DungeonRenderer {
+  compileAsync?(scene: Object3D, camera: Camera): Promise<unknown>;
   render(scene: Object3D, camera: Camera): void;
   setRenderTarget(
     target: WebGLRenderTarget | null,

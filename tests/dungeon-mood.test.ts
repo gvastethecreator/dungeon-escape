@@ -20,7 +20,6 @@ import {
   applyMoodToSurfaceMaterials,
   createRoomSurfaceMaterials,
 } from "../src/world/RoomSurfaceMaterials";
-import * as THREE from "three";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -148,8 +147,7 @@ describe("dungeon mood tints", () => {
   });
 
   test("surface materials recolor from base palettes under a mood", () => {
-    const map = new THREE.Texture();
-    const surfaces = createRoomSurfaceMaterials({ floor: map, wall: map, ceiling: map });
+    const surfaces = createRoomSurfaceMaterials();
     const before = surfaces.corridor.floor.color.getHex();
     applyMoodToSurfaceMaterials(surfaces, 0xff8040, 0.8);
     expect(surfaces.corridor.floor.color.getHex()).not.toBe(before);
@@ -158,8 +156,7 @@ describe("dungeon mood tints", () => {
   });
 
   test("albedoGain darkens surfaces for bright biomes like frost", () => {
-    const map = new THREE.Texture();
-    const surfaces = createRoomSurfaceMaterials({ floor: map, wall: map, ceiling: map });
+    const surfaces = createRoomSurfaceMaterials();
     applyMoodToSurfaceMaterials(surfaces, 0xffffff, 0, 1);
     const full = surfaces.corridor.floor.color.r;
     applyMoodToSurfaceMaterials(surfaces, 0xffffff, 0, 0.55);

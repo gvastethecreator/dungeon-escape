@@ -169,23 +169,20 @@ export function completeCampaignBiome(
   };
 }
 
-export function readPlayerProfile(storage: StoragePort = localStorage): PlayerProfile | null {
+export function readPlayerProfile(storage?: StoragePort): PlayerProfile | null {
   try {
-    const raw = storage.getItem(PLAYER_PROFILE_KEY);
+    const raw = (storage ?? localStorage).getItem(PLAYER_PROFILE_KEY);
     return raw ? parseProfile(JSON.parse(raw) as unknown) : null;
   } catch {
     return null;
   }
 }
 
-export function writePlayerProfile(
-  profile: PlayerProfile,
-  storage: StoragePort = localStorage,
-): boolean {
+export function writePlayerProfile(profile: PlayerProfile, storage?: StoragePort): boolean {
   try {
     const parsed = parseProfile(profile);
     if (!parsed) return false;
-    storage.setItem(PLAYER_PROFILE_KEY, JSON.stringify(parsed));
+    (storage ?? localStorage).setItem(PLAYER_PROFILE_KEY, JSON.stringify(parsed));
     return true;
   } catch {
     return false;
@@ -207,10 +204,6 @@ export function savePlayerIdentity(
     ? updatePlayerIdentity(current, name, avatarIndex)
     : createPlayerProfile(name, avatarIndex);
   if (!profile) return { ok: false, reason: "invalid-identity" };
-  try {
-    if (writePlayerProfile(profile, storage)) return { ok: true, profile };
-  } catch {
-    // Accessing localStorage itself can fail before the storage method runs.
-  }
+  if (writePlayerProfile(profile, storage)) return { ok: true, profile };
   return { ok: false, reason: "storage-blocked" };
 }

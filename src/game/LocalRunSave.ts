@@ -322,9 +322,9 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   return true;
 }
 
-export function readLocalRunSave(storage: StoragePort = localStorage): LocalRunSave | null {
+export function readLocalRunSave(storage?: StoragePort): LocalRunSave | null {
   try {
-    const raw = storage.getItem(LOCAL_RUN_SAVE_KEY);
+    const raw = (storage ?? localStorage).getItem(LOCAL_RUN_SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!isRecord(parsed) || typeof parsed.savedAt !== "number") return null;
@@ -363,7 +363,7 @@ export function readLocalRunSave(storage: StoragePort = localStorage): LocalRunS
 
 export function writeLocalRunSave(
   state: DungeonDomainState,
-  storage: StoragePort = localStorage,
+  storage?: StoragePort,
   savedAt = Date.now(),
   resume?: LocalRunResumeState,
   runSource?: RunSource,
@@ -378,7 +378,7 @@ export function writeLocalRunSave(
       ...(runSource ? { runSource } : {}),
       ...(runSource === "custom" && customMapKind ? { customMapKind } : {}),
     };
-    storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify(save));
+    (storage ?? localStorage).setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify(save));
     return true;
   } catch {
     return false;
@@ -390,9 +390,9 @@ export function runSourceFromLocalSave(save: LocalRunSave | null): RunSource {
   return save?.runSource === "custom" ? "custom" : "campaign";
 }
 
-export function clearLocalRunSave(storage: StoragePort = localStorage): void {
+export function clearLocalRunSave(storage?: StoragePort): void {
   try {
-    storage.removeItem(LOCAL_RUN_SAVE_KEY);
+    (storage ?? localStorage).removeItem(LOCAL_RUN_SAVE_KEY);
   } catch {
     // Private storage modes may reject writes; no user action depends on clear.
   }

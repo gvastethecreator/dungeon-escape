@@ -132,7 +132,6 @@ type PlayHostRenderer = DungeonRenderer & {
     programs: unknown[] | null;
   };
   properties?: { get(material: THREE.Material): unknown };
-  compileAsync?(scene: THREE.Object3D, camera: THREE.Camera): Promise<unknown>;
   renderLists?: {
     get(scene: THREE.Scene, cameraIndex: number): { opaque: unknown[]; transparent: unknown[] };
   };
@@ -191,7 +190,6 @@ import { renderWelcomeLeaderboard } from "./leaderboard/render";
 import { RoundResultsController, type RoundResultsState } from "./ui/RoundResultsController";
 import {
   computeLeaderboardScore,
-  emptyPlayerBiomeStars,
   normalizePlayerName,
   type LeaderboardEntry,
   type LeaderboardSubmissionInput,
@@ -794,7 +792,7 @@ let runSource: RunSource = "campaign";
 /** When set, NEW GAME forces this biome instead of seed-random mood. */
 let forcedPlayMoodId: DungeonMoodId | null = null;
 /** Aggregate stars from every saved escape (player → biome label → count). */
-let playerBiomeStars: PlayerBiomeStars = emptyPlayerBiomeStars();
+let playerBiomeStars: PlayerBiomeStars = {};
 let welcomeArtSequence = 0;
 let continueDomainState: DungeonDomainState | null = null;
 let continueRecoveryOverride: {
@@ -1342,7 +1340,6 @@ function renderBiomePicker(): void {
     button.dataset.locked = String(!unlocked);
     button.disabled = !unlocked;
     button.style.setProperty("--biome-hover", biomeHoverColor(biome.id));
-    button.setAttribute("role", "listitem");
     icon.className = "biome-picker-option__icon";
     icon.src = biomeIconSrc(biome.id);
     icon.alt = "";
@@ -1848,7 +1845,7 @@ async function refreshLeaderboard(): Promise<void> {
   try {
     const response = await loadLeaderboard();
     if (sequence !== leaderboardLoadSequence) return;
-    playerBiomeStars = response.playerBiomeStars ?? emptyPlayerBiomeStars();
+    playerBiomeStars = response.playerBiomeStars ?? {};
     syncWelcomeArt();
     renderLeaderboard(response.entries);
     elements.welcomeHallToggle.hidden = response.entries.length <= 3;
@@ -1869,7 +1866,7 @@ async function refreshLeaderboard(): Promise<void> {
       : COPY.leaderboard.empty;
   } catch (error) {
     if (sequence !== leaderboardLoadSequence) return;
-    playerBiomeStars = emptyPlayerBiomeStars();
+    playerBiomeStars = {};
     syncWelcomeArt();
     renderLeaderboard([]);
     elements.welcomeHallToggle.hidden = true;
@@ -2082,7 +2079,7 @@ function startRendererWarmup(
           renderCaps.allowAsyncShaderWarmup &&
           typeof renderer.compileAsync === "function"
         ) {
-          await renderer.compileAsync(scene, camera);
+          await povPost.compileAsync(renderer, scene, camera);
         }
         povPost.warmup(renderer, scene, camera);
         povPost.render(renderer, scene, camera);
@@ -4893,14 +4890,19 @@ for (const input of elements.displayTuningInputs) {
     playCue("uiTick");
   });
 }
-elements.displayPostFxCopy.addEventListener("click", () => {
+elements.displayPostFxCopy.addEventListener("click", async () => {
   if (!localDevTools) return;
   const config = currentDisplayPostFxConfig();
   elements.displayPostFxConfig.value = config;
-  void navigator.clipboard
-    ?.writeText(config)
-    .then(() => setStatus("CRT configuration copied."))
-    .catch(() => setStatus("Copy failed. Select the CRT configuration manually."));
+  try {
+    if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(config);
+    setStatus("CRT configuration copied.");
+  } catch {
+    elements.displayPostFxConfig.focus();
+    elements.displayPostFxConfig.select();
+    setStatus("Copy failed. Select the CRT configuration manually.");
+  }
 });
 elements.displayPostFxReset.addEventListener("click", () => {
   applyDisplayPostFxPreset("balanced");
@@ -4921,16 +4923,22 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
-elements.interactionPrompt.addEventListener("pointerdown", (event) => {
-  event.preventDefault();
+function activateInteractionPrompt(): void {
   void audio.unlock();
   touchSessionActive = true;
   audio.setPaused(false);
   uiInteractQueued = true;
+}
+elements.interactionPrompt.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  activateInteractionPrompt();
+});
+elements.interactionPrompt.addEventListener("click", (event) => {
+  if (event.detail === 0) activateInteractionPrompt();
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.repeat) return;
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
   // Escape always owns pause, including while a range input has focus.
   const isEscape = event.key === "Escape" || event.code === "Escape";
   if (!welcomeOpen && isEscape && engineMode !== "play" && closeEditorToolDrawers()) {
@@ -5483,7 +5491,10 @@ function frame(now: number): void {
       syncCrtToggleUi();
     }
   }
-  elements.shell.dataset.criticalHealth = String(criticalHealth.active);
+  const criticalHealthState = String(criticalHealth.active);
+  if (elements.shell.dataset.criticalHealth !== criticalHealthState) {
+    elements.shell.dataset.criticalHealth = criticalHealthState;
+  }
   povPost.setParams(
     feel.curvature,
     feel.chromatic,

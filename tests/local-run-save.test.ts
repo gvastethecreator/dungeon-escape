@@ -5,6 +5,7 @@ import {
   LOCAL_RUN_SAVE_KEY,
   LOCAL_RUN_SAVE_VERSION,
   canContinueLocalRun,
+  clearLocalRunSave,
   readLocalRunSave,
   writeLocalRunSave,
   type LocalRunResumeState,
@@ -72,6 +73,24 @@ function memoryStorage() {
 }
 
 describe("local dungeon continue save", () => {
+  test("handles a blocked localStorage getter for reads, writes and clearing", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
+    try {
+      expect(readLocalRunSave()).toBeNull();
+      expect(writeLocalRunSave(state())).toBe(false);
+      expect(() => clearLocalRunSave()).not.toThrow();
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  });
+
   test("round-trips a live domain and session snapshot", () => {
     const storage = memoryStorage();
     expect(writeLocalRunSave(state(), storage, 1234, undefined, "campaign")).toBe(true);

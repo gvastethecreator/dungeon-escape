@@ -75,6 +75,10 @@ export class RoundResultsController {
     } catch {
       if (sequence !== this.sequence) return;
       this.leaderScore = null;
+      if (this.savedRank !== null) {
+        publish(this.savedState(this.savedRank, score));
+        return;
+      }
       publish({
         kind: "unavailable",
         rank: COPY.leaderboard.comparisonUnavailableTitle,

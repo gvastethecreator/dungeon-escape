@@ -12,6 +12,7 @@ describe("LazyDungeonEditorView", () => {
   test("stores editor state without loading editor code on the Play path", async () => {
     const calls: string[] = [];
     let loads = 0;
+    let failInitialization = true;
     class FakeEditorView {
       constructor(_canvas: HTMLCanvasElement, _options: { onSelectSpawn(cell: GridCell): void }) {
         calls.push("construct");
@@ -24,6 +25,7 @@ describe("LazyDungeonEditorView", () => {
       }
       setDebug(debug: boolean): void {
         calls.push(`debug:${debug}`);
+        if (failInitialization) throw new Error("renderer setup failed");
       }
       redraw(): void {
         calls.push("redraw");
@@ -56,8 +58,15 @@ describe("LazyDungeonEditorView", () => {
     expect(loads).toBe(0);
     expect(calls).toEqual([]);
 
-    await Promise.all([view.ensureLoaded(), view.ensureLoaded()]);
+    await expect(view.ensureLoaded()).rejects.toThrow("renderer setup failed");
     expect(loads).toBe(1);
+    expect(view.isLoaded).toBe(false);
+    expect(calls.at(-1)).toBe("dispose");
+    failInitialization = false;
+    calls.length = 0;
+    await Promise.all([view.ensureLoaded(), view.ensureLoaded()]);
+    expect(loads).toBe(2);
+    expect(view.isLoaded).toBe(true);
     expect(calls).toEqual(["construct", "dungeon:LAZY-EDITOR", "spawn:4,5", "debug:true"]);
 
     view.dispose();

@@ -2903,6 +2903,8 @@ function finishAnim() {
 
 /* -------- forge -------- */
 function forge(animate) {
+  clearTimeout(deb);
+  deb = null;
   const seed = (parseInt(el.seed.value, 10) || 0) >>> 0;
   const themeKey = resolveTheme(seed);
   const params = {
@@ -3201,6 +3203,7 @@ const endDrag = () => {
 };
 cnv.addEventListener("pointerup", endDrag);
 cnv.addEventListener("pointercancel", endDrag);
+cnv.addEventListener("lostpointercapture", endDrag);
 cnv.addEventListener("contextmenu", (e) => e.preventDefault());
 cnv.addEventListener(
   "wheel",

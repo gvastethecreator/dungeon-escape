@@ -65,26 +65,8 @@ function createAssets(): AssetLibrary {
 }
 
 function createScene(group: THREE.Group): StaticDungeonScene {
-  const texture = new THREE.Texture();
   const materials = createDungeonMaterials();
-  const surfaceMaterials = createRoomSurfaceMaterials({
-    floor: texture,
-    wall: texture,
-    ceiling: texture,
-    semanticFloors: {
-      grave: texture,
-      shrine: texture,
-      treasure: texture,
-      boss: texture,
-    },
-    semanticWalls: {
-      grave: texture,
-      shrine: texture,
-      treasure: texture,
-      elite: texture,
-      boss: texture,
-    },
-  });
+  const surfaceMaterials = createRoomSurfaceMaterials();
   return new StaticDungeonScene({
     group,
     assets: createAssets(),

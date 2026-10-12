@@ -411,27 +411,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials(
-      {
-        floor: this.assets.floor,
-        wall: this.assets.wall,
-        ceiling: this.assets.ceiling,
-        semanticFloors: {
-          grave: this.assets.floorCrypt,
-          shrine: this.assets.floorShrine,
-          treasure: this.assets.floorTreasure,
-          boss: this.assets.floorBoss,
-        },
-        semanticWalls: {
-          grave: this.assets.wallCrypt,
-          shrine: this.assets.wallShrine,
-          treasure: this.assets.wallTreasure,
-          elite: this.assets.wallBoss,
-          boss: this.assets.wallBoss,
-        },
-      },
-      textureRegistry,
-    );
+    this.surfaceMaterials = createRoomSurfaceMaterials();
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
