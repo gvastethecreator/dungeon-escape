@@ -125,11 +125,12 @@ export function enemyDangerScore(kind: EnemyKind): number {
 }
 
 /**
- * Reinforce part of the map each pulse so cleared rooms provide a short breather.
+ * Reinforce most of the map each pulse: fists and kicks thin crowds fast, so the
+ * dungeon refills about one body per room (more on hard).
  */
 export function resolveEnemiesPerWave(roomCount: number, difficulty: number): number {
   const rooms = Math.max(1, Math.floor(roomCount));
-  const share = mix(0.4, 0.7, clamp01(difficulty));
+  const share = mix(0.8, 1.3, clamp01(difficulty));
   return Math.max(1, Math.round(rooms * share));
 }
 
@@ -158,9 +159,10 @@ export function resolveDifficultyTuning(
   const available = Math.max(0, Math.floor(availableEnemies));
   // Leave one room in three quiet, including the entrance, between encounters.
   const initialOccupiedRooms = Math.max(0, rooms - Math.ceil(rooms / 3));
-  const doubleRoomShare = mix(0.2, 0.65, difficulty);
+  // Occupied rooms open as packs of two or three now that the player can brawl.
+  const packShare = mix(1.2, 1.9, difficulty);
   const requestedInitialEnemies =
-    initialOccupiedRooms + Math.round(initialOccupiedRooms * doubleRoomShare);
+    initialOccupiedRooms + Math.round(initialOccupiedRooms * packShare);
   const initialEnemies = Math.min(available, requestedInitialEnemies);
   const enemiesPerWave = resolveEnemiesPerWave(rooms, difficulty);
   // Keep long climb room so seat budget can actually activate over a run.

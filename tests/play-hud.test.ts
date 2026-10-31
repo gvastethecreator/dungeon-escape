@@ -220,7 +220,8 @@ describe("Play HUD structure (Ash Binding)", () => {
     const { COPY } = await import("../src/ui/copy");
     expect(COPY.status.exploring.toLowerCase()).toContain("shift sprint");
     expect(COPY.status.enterPlay.toLowerCase()).toContain("right-click");
-    expect(COPY.status.exploring.toLowerCase()).toContain("left-click or g fire");
+    expect(COPY.status.exploring.toLowerCase()).toContain("left-click or g strike");
+    expect(COPY.status.exploring.toLowerCase()).toContain("right-click or v kick");
   });
 
   test("won end-card never enables a content scrollbar", async () => {

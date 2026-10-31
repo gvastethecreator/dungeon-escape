@@ -1377,13 +1377,13 @@ describe("StaticDungeonScene", () => {
         floorTiles: 564,
         wallTiles: 459,
         ceilingTiles: 564,
-        enemies: 6,
+        enemies: 10,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 16,
         props: 326,
-        reserveEnemies: 22,
+        reserveEnemies: 18,
       });
       expect(world.getSolidCells()).toHaveLength(27);
       expect(world.getSolidColliders()).toHaveLength(27);

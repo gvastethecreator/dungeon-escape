@@ -56,7 +56,10 @@ export type PlayerAction =
   | "snapTurnLeft"
   | "snapTurnRight"
   | "interact"
-  | "fire";
+  | "fire"
+  | "kick"
+  | "weaponNext"
+  | "weaponPrev";
 
 /** Discrete keyboard Q/E facing change (radians). */
 const SNAP_TURN_YAW = Math.PI / 2;
@@ -81,11 +84,25 @@ const KEY_ACTIONS: Readonly<Record<string, PlayerAction>> = {
   KeyE: "snapTurnRight",
   KeyF: "interact",
   KeyG: "fire",
+  KeyV: "kick",
+  KeyR: "weaponNext",
+};
+
+/** Number row selects arsenal slots 1..7. */
+const WEAPON_SLOT_KEYS: Readonly<Record<string, number>> = {
+  Digit1: 1,
+  Digit2: 2,
+  Digit3: 3,
+  Digit4: 4,
+  Digit5: 5,
+  Digit6: 6,
+  Digit7: 7,
 };
 
 /**
  * Pointer-lock mouse buttons. Left-click always queues fire; DungeonWorld
  * spends that click as interact when a chest or wall torch is in reach.
+ * Right-click kicks; SPACE stays the jump.
  * `button === -1` covers browsers that omit the button index while locked.
  */
 export function pointerLockClickActions(
@@ -94,7 +111,7 @@ export function pointerLockClickActions(
 ): readonly PlayerAction[] | null {
   const primary = button === 0 || (button < 0 && (buttons & 1) === 1);
   if (primary) return ["fire", "interact"];
-  if (button === 2) return ["jump"];
+  if (button === 2) return ["kick"];
   return null;
 }
 const MAX_LOOK_PITCH = 1.18;
@@ -217,6 +234,13 @@ export interface ControllerUpdate {
   interactPressed: boolean;
   /** True on the frame LMB or G is pressed under pointer lock. */
   firePressed: boolean;
+  /** LMB or G still held: melee keeps swinging at its cadence. */
+  fireHeld: boolean;
+  kickPressed: boolean;
+  /** -1 / 1 from the wheel or R, 0 otherwise. */
+  weaponStep: number;
+  /** 1-based slot from the number row, 0 otherwise. */
+  weaponSlot: number;
   footstep: boolean;
   jumped: boolean;
   landed: boolean;
@@ -314,6 +338,10 @@ export class FirstPersonController {
   private readonly virtualActions = new Set<PlayerAction>();
   private readonly virtualPulse = new Set<PlayerAction>();
   private readonly justPressed = new Set<PlayerAction>();
+  private weaponSlot = 0;
+  /** Transient camera punch from strikes; decays back to the aimed pose. */
+  private viewKickPitch = 0;
+  private viewKickYaw = 0;
   private readonly forward = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -449,6 +477,7 @@ export class FirstPersonController {
     this.domElement.addEventListener("pointerdown", this.handlePointerDown);
     this.domElement.addEventListener("mousedown", this.handleMouseDown);
     this.domElement.addEventListener("contextmenu", this.handleContextMenu);
+    document.addEventListener("wheel", this.handleWheel, { passive: true });
     // Locked clicks sometimes miss the canvas; capture on document still sees them.
     document.addEventListener("pointerdown", this.handlePointerDown, true);
     document.addEventListener("mousedown", this.handleMouseDown, true);
@@ -705,6 +734,13 @@ export class FirstPersonController {
     if (document.pointerLockElement === this.domElement) void document.exitPointerLock();
   }
 
+  /** Punch the camera without moving the aim: melee jolts, gun recoil. */
+  addViewKick(pitch: number, yaw = 0): void {
+    if (this.reducedMotionQuery.matches) return;
+    this.viewKickPitch = THREE.MathUtils.clamp(this.viewKickPitch + pitch, -0.12, 0.12);
+    this.viewKickYaw = THREE.MathUtils.clamp(this.viewKickYaw + yaw, -0.08, 0.08);
+  }
+
   setVirtualAction(action: PlayerAction, active: boolean): void {
     if (active) {
       if (!this.virtualActions.has(action)) {
@@ -738,6 +774,10 @@ export class FirstPersonController {
         atExit: false,
         interactPressed: false,
         firePressed: false,
+        fireHeld: false,
+        kickPressed: false,
+        weaponStep: 0,
+        weaponSlot: 0,
         footstep: false,
         jumped: false,
         landed: false,
@@ -952,6 +992,14 @@ export class FirstPersonController {
     this.hasLastCell = true;
     const interactPressed = this.consumePressed("interact");
     const firePressed = this.consumePressed("fire");
+    const kickPressed = this.consumePressed("kick");
+    const weaponStep = this.consumePressed("weaponNext")
+      ? 1
+      : this.consumePressed("weaponPrev")
+        ? -1
+        : 0;
+    const weaponSlot = this.weaponSlot;
+    this.weaponSlot = 0;
     this.justPressed.clear();
     this.virtualPulse.clear();
     return {
@@ -963,6 +1011,10 @@ export class FirstPersonController {
       atExit: cell.x === this.dungeon.exit.x && cell.y === this.dungeon.exit.y,
       interactPressed,
       firePressed,
+      fireHeld: this.isActionActive("fire"),
+      kickPressed,
+      weaponStep,
+      weaponSlot,
       footstep,
       jumped,
       landed,
@@ -1025,6 +1077,7 @@ export class FirstPersonController {
     this.domElement.removeEventListener("pointerdown", this.handlePointerDown);
     this.domElement.removeEventListener("mousedown", this.handleMouseDown);
     this.domElement.removeEventListener("contextmenu", this.handleContextMenu);
+    document.removeEventListener("wheel", this.handleWheel);
     document.removeEventListener("pointerdown", this.handlePointerDown, true);
     document.removeEventListener("mousedown", this.handleMouseDown, true);
   }
@@ -1175,6 +1228,11 @@ export class FirstPersonController {
 
   private handleKeyboard(event: KeyboardEvent, active: boolean): void {
     if (active && (event.ctrlKey || event.metaKey || event.altKey)) return;
+    const slot = WEAPON_SLOT_KEYS[event.code];
+    if (slot && active && this.enabled && !isEditableTarget(event.target)) {
+      this.weaponSlot = slot;
+      return;
+    }
     const action = KEY_ACTIONS[event.code];
     if (!action || isEditableTarget(event.target) || !this.enabled) return;
     event.preventDefault();
@@ -1196,7 +1254,7 @@ export class FirstPersonController {
     this.onLockChange(
       this.locked,
       this.locked
-        ? "Pointer active. WASD moves. Left-click or G fires. In reach, click opens chests and takes torches. Right-click or SPACE jumps. SHIFT sprints. Q/E snap 90°. F interacts."
+        ? "Pointer active. WASD moves. Left-click or G strikes (hold to keep swinging). Right-click or V kicks. Wheel, R or 1-7 swap weapons. In reach, click opens chests and takes torches. SPACE jumps. SHIFT sprints. Q/E snap 90°. F interacts."
         : "Pointer released. The run is paused.",
     );
   };
@@ -1235,17 +1293,23 @@ export class FirstPersonController {
     }
     const actions = pointerLockClickActions(event.button, event.buttons);
     if (!actions) return;
-    if (actions.includes("jump")) event.preventDefault();
+    if (actions.includes("kick")) event.preventDefault();
     this.queuePointerLockActions(actions);
+    // Holding the primary keeps melee swinging; pointerup releases it.
+    if (actions.includes("fire")) this.keys.add("fire");
   }
+  private readonly handleWheel = (event: WheelEvent): void => {
+    if (!this.enabled || !this.locked || Math.abs(event.deltaY) < 1) return;
+    this.justPressed.add(event.deltaY > 0 ? "weaponNext" : "weaponPrev");
+  };
   private readonly handlePointerDown = (event: PointerEvent): void => {
     this.applyLockedClick(event);
   };
   private readonly handleMouseDown = (event: MouseEvent): void => {
     this.applyLockedClick(event);
   };
-  private readonly handlePointerUp = (_event: PointerEvent): void => {
-    /* Fire is edge-triggered on pointerdown; nothing to release. */
+  private readonly handlePointerUp = (event: PointerEvent): void => {
+    if (event.button === 0 || event.button === -1) this.keys.delete("fire");
   };
   private syncCameraPosition(): void {
     this.camera.position.copy(this.position);
@@ -1276,7 +1340,15 @@ export class FirstPersonController {
     this.strafeLean = projection.roll;
     this.camera.position.copy(this.position).addScaledVector(this.right, projection.rightOffset);
     this.camera.position.y += projection.verticalOffset;
-    this.euler.set(this.lookPitch, this.lookYaw, this.strafeLean, "YXZ");
+    const kickDecay = Math.exp(-16 * Math.max(0, delta));
+    this.viewKickPitch *= kickDecay;
+    this.viewKickYaw *= kickDecay;
+    this.euler.set(
+      this.lookPitch + this.viewKickPitch,
+      this.lookYaw + this.viewKickYaw,
+      this.strafeLean,
+      "YXZ",
+    );
     this.camera.quaternion.setFromEuler(this.euler);
     if (
       input.reducedMotion

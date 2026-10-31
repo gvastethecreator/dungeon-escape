@@ -44,6 +44,8 @@ export interface EnemyPresentationActor {
   phase: number;
   /** Windup, strike and recovery progress through the attack atlas. */
   attackPulse: number;
+  /** 0..1 white hit flash; written into the visibility attribute above 1. */
+  hitFlash?: number;
 }
 
 export interface EnemyAnimationBatch {
@@ -127,6 +129,9 @@ export class EnemyPresentation {
       this.quaternion.setFromEuler(this.euler);
       this.scale.set(actor.scaleX, actor.scaleY, 1);
       const visibility = actor.phaseVisibility * actor.spawnReveal;
+      // Values above 1 drive the billboard shader's hit flash; shadows keep `visibility`.
+      const hitFlash = actor.hitFlash ?? 0;
+      const shownVisibility = hitFlash > 0.001 ? Math.max(visibility, 1) + hitFlash : visibility;
       const previous = this.actorState.get(actor);
       const poseChanged =
         !previous ||
@@ -137,9 +142,9 @@ export class EnemyPresentation {
         previous.roll !== actor.roll ||
         previous.scaleX !== actor.scaleX ||
         previous.scaleY !== actor.scaleY ||
-        previous.visibility !== visibility;
+        previous.visibility !== shownVisibility;
       if (poseChanged) {
-        actor.visibilityAttribute.setX(actor.instanceIndex, visibility);
+        actor.visibilityAttribute.setX(actor.instanceIndex, shownVisibility);
         actor.batch.setMatrixAt(
           actor.instanceIndex,
           this.matrix.compose(actor.position, this.quaternion, this.scale),
@@ -161,7 +166,7 @@ export class EnemyPresentation {
         previous.roll = actor.roll;
         previous.scaleX = actor.scaleX;
         previous.scaleY = actor.scaleY;
-        previous.visibility = visibility;
+        previous.visibility = shownVisibility;
       } else {
         this.actorState.set(actor, {
           x: actor.position.x,
@@ -171,7 +176,7 @@ export class EnemyPresentation {
           roll: actor.roll,
           scaleX: actor.scaleX,
           scaleY: actor.scaleY,
-          visibility,
+          visibility: shownVisibility,
         });
       }
     }

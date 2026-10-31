@@ -176,6 +176,9 @@ export function createEnemyBillboardMaterialGlsl(
           "  vec3 enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), 0.22);",
           "  diffuseColor.rgb = mix(diffuseColor.rgb, enemyCold, enemyFreeze * 0.94);",
           "}",
+          // Visibility above 1 encodes a melee/gun hit flash; keep in step with the TSL path.
+          "float enemyHit = clamp(vEnemyVisibility - 1.0, 0.0, 1.0);",
+          "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.84), enemyHit * 0.7);",
           "#include <alphatest_fragment>",
         ].join("\n"),
       )
@@ -184,6 +187,7 @@ export function createEnemyBillboardMaterialGlsl(
         [
           "#include <emissivemap_fragment>",
           "totalEmissiveRadiance *= (1.0 - clamp(uEnemyFreeze, 0.0, 1.0) * 0.72);",
+          "totalEmissiveRadiance += vec3(1.0, 0.85, 0.7) * clamp(vEnemyVisibility - 1.0, 0.0, 1.0) * 1.05;",
         ].join("\n"),
       );
   };

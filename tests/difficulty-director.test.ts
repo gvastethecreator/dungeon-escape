@@ -29,15 +29,15 @@ describe("progressive difficulty director", () => {
 
     expect(start.label).toBe("STANDARD");
     expect(start.initialOccupiedRooms).toBe(28);
-    expect(start.initialEnemies).toBe(40);
-    expect(start.targetEnemies).toBe(40);
-    expect(perWave).toBe(23);
+    expect(start.initialEnemies).toBe(71);
+    expect(start.targetEnemies).toBe(71);
+    expect(perWave).toBe(44);
     expect(start.enemiesPerWave).toBe(perWave);
     expect(start.maxEnemies).toBeLessThanOrEqual(ENEMY_HARD_CAP);
     expect(start.waveSeconds).toBe(25);
-    expect(firstWave.targetEnemies).toBe(40 + perWave);
+    expect(firstWave.targetEnemies).toBe(71 + perWave);
     expect(minute.targetEnemies).toBe(
-      Math.min(start.maxEnemies, 40 + Math.floor(60 / DEFAULT_WAVE_SECONDS) * perWave),
+      Math.min(start.maxEnemies, 71 + Math.floor(60 / DEFAULT_WAVE_SECONDS) * perWave),
     );
     expect(late.targetEnemies).toBe(start.maxEnemies);
     expect(late.targetEnemies).toBeLessThanOrEqual(ENEMY_HARD_CAP);
@@ -47,22 +47,22 @@ describe("progressive difficulty director", () => {
     const small = resolveDifficultySnapshot(0.5, 600, 12, 0, 200);
     const large = resolveDifficultySnapshot(0.5, 600, 42, 0, 200);
     expect(small.initialOccupiedRooms).toBe(8);
-    expect(small.initialEnemies).toBe(11);
-    expect(large.initialEnemies).toBe(40);
+    expect(small.initialEnemies).toBe(20);
+    expect(large.initialEnemies).toBe(71);
     expect(small.enemiesPerWave).toBe(resolveEnemiesPerWave(12, 0.5));
     expect(large.enemiesPerWave).toBe(resolveEnemiesPerWave(42, 0.5));
     expect(small.enemiesPerWave).toBeLessThan(large.enemiesPerWave);
     expect(small.maxEnemies).toBeLessThan(large.maxEnemies);
   });
 
-  test("difficulty changes how many occupied rooms begin with a second enemy", () => {
+  test("difficulty changes how large the opening packs are", () => {
     const merciful = resolveDifficultyTuning(0, 42, 200);
     const relentless = resolveDifficultyTuning(1, 42, 200);
 
     expect(merciful.initialOccupiedRooms).toBe(28);
     expect(relentless.initialOccupiedRooms).toBe(28);
-    expect(merciful.initialEnemies).toBe(34);
-    expect(relentless.initialEnemies).toBe(46);
+    expect(merciful.initialEnemies).toBe(62);
+    expect(relentless.initialEnemies).toBe(81);
     expect(merciful.waveSeconds).toBe(25);
     expect(relentless.waveSeconds).toBe(25);
     expect(merciful.enemiesPerWave).toBeLessThan(relentless.enemiesPerWave);

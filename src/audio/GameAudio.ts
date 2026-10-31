@@ -981,6 +981,71 @@ export class GameAudio {
     };
   }
 
+  /**
+   * Synthesized combat foley: no asset round-trip, so every swing answers on the
+   * same frame. `whoosh` is the swing, `impact` a fist or blade connecting,
+   * `heavy` a mace/kick/wall slam, `report` the hand cannon, `twang` the crossbow.
+   */
+  playStrike(kind: "whoosh" | "impact" | "heavy" | "report" | "twang", gainScale = 1): void {
+    const context = this.context;
+    const destination = this.groups.get("sfx");
+    if (!context || context.state !== "running" || !destination || this.muted || this.paused) {
+      return;
+    }
+    const now = context.currentTime;
+    const out = context.createGain();
+    out.connect(destination);
+    const noiseSeconds = kind === "report" ? 0.5 : kind === "whoosh" ? 0.18 : 0.14;
+    const frames = Math.ceil(context.sampleRate * noiseSeconds);
+    const buffer = context.createBuffer(1, frames, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1;
+    const noise = context.createBufferSource();
+    noise.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    const noiseGain = context.createGain();
+    noise.connect(filter).connect(noiseGain).connect(out);
+    if (kind === "whoosh") {
+      filter.type = "bandpass";
+      filter.Q.value = 1.4;
+      filter.frequency.setValueAtTime(500, now);
+      filter.frequency.exponentialRampToValueAtTime(2400, now + 0.12);
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.32 * gainScale, now + 0.05);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + noiseSeconds);
+    } else {
+      filter.type = "lowpass";
+      filter.frequency.value = kind === "report" ? 2600 : kind === "twang" ? 3200 : 1400;
+      noiseGain.gain.setValueAtTime((kind === "report" ? 0.9 : 0.5) * gainScale, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + noiseSeconds);
+      // Body: a pitched thump under the crack.
+      const body = context.createOscillator();
+      const bodyGain = context.createGain();
+      body.type = kind === "twang" ? "triangle" : "sine";
+      const start = kind === "twang" ? 420 : kind === "heavy" ? 120 : kind === "report" ? 95 : 170;
+      const end = kind === "twang" ? 180 : 42;
+      const length = kind === "heavy" || kind === "report" ? 0.32 : 0.16;
+      body.frequency.setValueAtTime(start, now);
+      body.frequency.exponentialRampToValueAtTime(end, now + length);
+      bodyGain.gain.setValueAtTime((kind === "heavy" ? 0.95 : 0.7) * gainScale, now);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      body.connect(bodyGain).connect(out);
+      body.start(now);
+      body.stop(now + length + 0.02);
+      body.onended = () => {
+        body.disconnect();
+        bodyGain.disconnect();
+      };
+    }
+    noise.start(now);
+    noise.onended = () => {
+      noise.disconnect();
+      filter.disconnect();
+      noiseGain.disconnect();
+      out.disconnect();
+    };
+  }
+
   private nearestAnchor(
     anchors: readonly AudioAnchor[],
     maxDistance = Number.POSITIVE_INFINITY,

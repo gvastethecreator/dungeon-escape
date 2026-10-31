@@ -6,7 +6,7 @@ describe("pointer-lock click actions", () => {
   test("left click queues fire and interact so in-range chests and torches open", () => {
     expect(pointerLockClickActions(0)).toEqual(["fire", "interact"]);
     expect(pointerLockClickActions(-1, 1)).toEqual(["fire", "interact"]);
-    expect(pointerLockClickActions(2)).toEqual(["jump"]);
+    expect(pointerLockClickActions(2)).toEqual(["kick"]);
     expect(pointerLockClickActions(1)).toBeNull();
     expect(pointerLockClickActions(-1, 0)).toBeNull();
   });

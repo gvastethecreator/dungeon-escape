@@ -58,6 +58,8 @@ import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { createFirstPersonTorch } from "./player/FirstPersonTorch";
 import { createFirstPersonShotgun } from "./player/FirstPersonShotgun";
+import { createFirstPersonArsenal } from "./player/FirstPersonArsenal";
+import { STRIKES, WEAPON_ORDER } from "./game/Arsenal";
 import { PovPostFx } from "./systems/PovPostFx";
 import {
   DEFAULT_DISPLAY_POST_FX_TUNING,
@@ -215,7 +217,7 @@ import {
 } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
 import { biomeHoverColor, biomeIconSrc } from "./systems/BiomeUi";
-import { DungeonWorld } from "./world/DungeonWorld";
+import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import type { HazardSurfaceEffect } from "./world/HazardTileSystem";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
 import "./styles.css";
@@ -324,6 +326,9 @@ const elements = {
   cullBrandValue: requireElement<HTMLTimeElement>("#cull-brand-value"),
   shotgunStatus: requireElement<HTMLElement>("#shotgun-status"),
   shotgunValue: requireElement<HTMLElement>("#shotgun-value"),
+  weaponStatus: requireElement<HTMLElement>("#weapon-status"),
+  weaponLabel: requireElement<HTMLElement>("#weapon-label"),
+  weaponValue: requireElement<HTMLElement>("#weapon-value"),
   phoenixStatus: requireElement<HTMLElement>("#phoenix-status"),
   fogClearStatus: requireElement<HTMLElement>("#fog-clear-status"),
   fogClearValue: requireElement<HTMLTimeElement>("#fog-clear-value"),
@@ -472,8 +477,8 @@ const endScreenParticles = new BiomeScreenParticles(elements.endParticles, "anci
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 4.25;
-const PLAYER_SPRINT_MULT = 1.48;
+const PLAYER_MOVE_SPEED = 5.4;
+const PLAYER_SPRINT_MULT = 1.32;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
 const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);
@@ -892,6 +897,60 @@ handTorch.setVisible(false);
 const handShotgun = createFirstPersonShotgun();
 handShotgun.attach(camera, scene);
 handShotgun.setVisible(false);
+/** Sprite fists, kick and chest weapons (Cozy Studio strips). */
+const handArsenal = createFirstPersonArsenal();
+handArsenal.attach(camera, scene);
+handArsenal.setVisible(false);
+/** Seconds of freeze-frame left after a landed hit. */
+let hitStopSeconds = 0;
+let weaponHudKey = "";
+
+function syncWeaponHud(): void {
+  const arsenal = world.arsenal;
+  const spec = STRIKES[arsenal.current];
+  const ammo = arsenal.ammo[arsenal.current] ?? 0;
+  const key = `${arsenal.current}:${ammo}`;
+  if (key === weaponHudKey) return;
+  weaponHudKey = key;
+  // The shotgun keeps its own chip.
+  elements.weaponStatus.hidden = arsenal.current === "shotgun";
+  elements.weaponLabel.textContent = spec.label.toUpperCase();
+  elements.weaponValue.textContent = spec.ranged
+    ? String(ammo)
+    : `${WEAPON_ORDER.indexOf(arsenal.current) + 1}`;
+}
+
+function applyCombatFeedback(update: WorldUpdate): void {
+  const started = update.strikeStarted;
+  if (started === "hand-cannon") {
+    audio.playStrike("report");
+    controller.addViewKick(0.075, (Math.random() - 0.5) * 0.02);
+    handArsenal.impact(0.5);
+    hitTrauma = Math.max(hitTrauma, 0.24);
+  } else if (started === "crossbow") {
+    audio.playStrike("twang");
+    controller.addViewKick(0.03);
+  } else if (started) {
+    audio.playStrike("whoosh", started === "fists" ? 0.6 : 1);
+  }
+  for (const strike of update.strikes) {
+    if (strike.hits === 0) continue;
+    const heavy = strike.strike === "mace" || strike.strike === "kick";
+    audio.playStrike(heavy ? "heavy" : "impact", strike.kills > 0 ? 1.15 : 1);
+    hitStopSeconds = Math.max(hitStopSeconds, (heavy ? 0.085 : 0.05) + strike.kills * 0.02);
+    hitTrauma = Math.max(hitTrauma, Math.min(0.7, (heavy ? 0.34 : 0.2) + strike.hits * 0.06));
+    controller.addViewKick(heavy ? -0.035 : -0.018, (Math.random() - 0.5) * 0.024);
+    handArsenal.impact(heavy ? 1 : 0.6);
+  }
+  if (update.wallSlams > 0) {
+    audio.playStrike("heavy", 0.75);
+    hitTrauma = Math.max(hitTrauma, 0.26);
+  }
+  if (update.weaponGranted) {
+    const slot = WEAPON_ORDER.indexOf(update.weaponGranted) + 1;
+    showPickupFeedback(`${STRIKES[update.weaponGranted].label} · ${slot}`);
+  }
+}
 
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
   onSelectSpawn: selectEditorSpawn,
@@ -5079,6 +5138,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
   getScene: () => scene,
   getCamera: () => camera,
   getController: () => controller,
+  getWorld: () => world,
   getAudio: () => audio.getLoadDiagnostics(),
   getLoop: getThreeLoopDiagnostics,
   resetFrameGaps(warmupMs = 0) {
@@ -5283,8 +5343,12 @@ function frame(now: number): void {
     aimScratch.x = audioForward.x;
     aimScratch.y = audioForward.y;
     aimScratch.z = audioForward.z;
+    world.setCombatInput(result);
+    // Freeze-frame on landed hits: the world crawls, input and camera do not.
+    const stepDelta = hitStopSeconds > 0 ? delta * 0.08 : delta;
+    hitStopSeconds = Math.max(0, hitStopSeconds - delta);
     const step = playRuntime.step({
-      delta,
+      delta: stepDelta,
       player: playerPosition,
       atExit: result.atExit,
       interactPressed: result.interactPressed || uiInteractQueued,
@@ -5337,6 +5401,8 @@ function frame(now: number): void {
         updateObjective();
       }
       lastShotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
+      applyCombatFeedback(worldUpdate);
+      syncWeaponHud();
       if (effects.sessionChanged) {
         domainBridge.syncSession(playRuntime.snapshot());
         localRunSave.schedule();
@@ -5432,7 +5498,14 @@ function frame(now: number): void {
     const fuelFade = Math.min(1, handTorchFuel / 1.2);
     handTorch.update(delta, now * 0.001, handMotion, lanternMul * fuelFade);
   }
-  const showShotgun = handsActive && world.isShotgunEquipped;
+  handArsenal.setVisible(handsActive);
+  if (handsActive) {
+    handArsenal.update(delta, now * 0.001, handMotion, world.arsenal, {
+      leftHandBusy: showHandTorch,
+      showWeapon: world.arsenal.current !== "shotgun",
+    });
+  }
+  const showShotgun = handsActive && world.isShotgunEquipped && world.arsenal.current === "shotgun";
   handShotgun.setVisible(showShotgun);
   if (showShotgun) {
     handShotgun.update(delta, now * 0.001, handMotion, lastShotgunPumpRemaining);

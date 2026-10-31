@@ -42,6 +42,18 @@ export interface EnemySimBody {
   moving: boolean;
   /** Permanent run-local death. The instanced seat stays allocated at zero scale. */
   defeated?: boolean;
+  /** Hit points left; unset until the first hit. At 0 the body flies, then dies. */
+  health?: number;
+  /** Seconds of hit stun. The body tumbles along its fling instead of pursuing. */
+  stagger?: number;
+  /** Horizontal fling velocity (m/s) from the last hit. */
+  flingX?: number;
+  flingZ?: number;
+  /** Launch height above the gait pose, and its vertical speed. */
+  air?: number;
+  airVelocity?: number;
+  /** 0..1 white hit flash, decays every tick. */
+  hitFlash?: number;
 }
 
 export interface EnemySimResult {
@@ -51,6 +63,8 @@ export interface EnemySimResult {
   knockZ: number;
   knockHits: number;
   attacker: EnemySimBody | null;
+  /** Flung bodies that hit a wall hard this tick (each took slam damage). */
+  wallSlams: number;
 }
 
 /** Idle combat receipt. Callers may mutate `nearestThreat` on a private copy. */
@@ -61,6 +75,7 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
   knockZ: 0,
   knockHits: 0,
   attacker: null,
+  wallSlams: 0,
 };
 
 export interface EnemySimContext {
@@ -110,6 +125,12 @@ const tempPos = { x: 0, y: 0, z: 0 };
 const tempSolidColliders: WorldCollider[] = [];
 
 const PHASED_ENEMIES = new Set<EnemyKind>(["ghost", "white-eyed-shadow"]);
+const FLING_GRAVITY = 21;
+const FLING_GROUND_DRAG = 7.5;
+const FLING_AIR_DRAG = 1.2;
+/** Fling speed (m/s) above which a wall stop deals slam damage. */
+export const WALL_SLAM_SPEED = 4.5;
+const HIT_FLASH_DECAY = 7;
 const ATTACK_PULSE_RATE = 2.5;
 const ATTACK_STRIKE_PULSE = 0.5;
 
@@ -212,6 +233,105 @@ function relocatePhasedEnemy(
   }
 }
 
+function canBodyOccupy(
+  x: number,
+  y: number,
+  z: number,
+  dungeon: DungeonData,
+  ctx: EnemySimContext,
+): boolean {
+  tempPos.x = x;
+  tempPos.y = y;
+  tempPos.z = z;
+  const nearbyColliders = ctx.solidColliderIndex
+    ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
+    : ctx.solidColliders;
+  return canOccupy(dungeon, tempPos, ctx.tileSize, 0.2, undefined, nearbyColliders);
+}
+
+/**
+ * Integrate a hit body: fling with drag, a ballistic launch arc, and wall slams.
+ * Returns true when the body hit a wall faster than WALL_SLAM_SPEED.
+ */
+export function stepEnemyFling(
+  enemy: EnemySimBody,
+  delta: number,
+  dungeon: DungeonData | null,
+  ctx: EnemySimContext,
+): boolean {
+  enemy.stagger = Math.max(0, (enemy.stagger ?? 0) - delta);
+  let vx = enemy.flingX ?? 0;
+  let vz = enemy.flingZ ?? 0;
+  let air = enemy.air ?? 0;
+  let airVelocity = enemy.airVelocity ?? 0;
+  if (air > 0 || airVelocity > 0) {
+    airVelocity -= FLING_GRAVITY * delta;
+    air += airVelocity * delta;
+    if (air <= 0) {
+      air = 0;
+      airVelocity = 0;
+    }
+  }
+  const speed = Math.hypot(vx, vz);
+  let slammed = false;
+  if (speed > 0.05) {
+    const steps = speed * delta > 0.12 ? 3 : 1;
+    for (let step = 0; step < steps; step += 1) {
+      const sx = (vx * delta) / steps;
+      const sz = (vz * delta) / steps;
+      const { x, y, z } = enemy.position;
+      if (!dungeon || canBodyOccupy(x + sx, y, z + sz, dungeon, ctx)) {
+        enemy.position.x = x + sx;
+        enemy.position.z = z + sz;
+        continue;
+      }
+      // Blocked: slide along the free axis, slam on the blocked one.
+      if (canBodyOccupy(x + sx, y, z, dungeon, ctx)) {
+        enemy.position.x = x + sx;
+      } else {
+        slammed ||= Math.abs(vx) > WALL_SLAM_SPEED;
+        vx *= -0.15;
+      }
+      if (canBodyOccupy(enemy.position.x, y, z + sz, dungeon, ctx)) {
+        enemy.position.z = z + sz;
+      } else {
+        slammed ||= Math.abs(vz) > WALL_SLAM_SPEED;
+        vz *= -0.15;
+      }
+      break;
+    }
+    const decay = Math.exp(-(air > 0 ? FLING_AIR_DRAG : FLING_GROUND_DRAG) * delta);
+    vx *= decay;
+    vz *= decay;
+  } else {
+    vx = 0;
+    vz = 0;
+  }
+  enemy.flingX = vx;
+  enemy.flingZ = vz;
+  enemy.air = air;
+  enemy.airVelocity = airVelocity;
+  if (slammed) {
+    enemy.health = Math.max(0, (enemy.health ?? 1) - 1);
+    enemy.hitFlash = 1;
+    enemy.stagger = Math.max(enemy.stagger ?? 0, 0.3);
+  }
+  // Tumble: lean along the fling, squash with the flash, ride the launch arc.
+  const flash = enemy.hitFlash ?? 0;
+  enemy.position.y = enemy.baseY + air;
+  enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
+  enemy.scaleX = enemy.baseScale.x * (1 + flash * 0.14);
+  enemy.scaleY = enemy.baseScale.y * (1 - flash * 0.12);
+  enemy.attackPulse = 0;
+  enemy.moving = false;
+  return slammed;
+}
+
+/** True while a hit body is still tumbling and must skip pursuit and strikes. */
+export function isEnemyStaggered(enemy: EnemySimBody): boolean {
+  return (enemy.stagger ?? 0) > 0 || (enemy.air ?? 0) > 0 || (enemy.health ?? 1) <= 0;
+}
+
 /**
  * Pure-ish combat + motion tick. Mutates enemy bodies in place.
  * Presentation (instanced matrices) stays in DungeonWorld.
@@ -227,6 +347,7 @@ export function tickEnemySim(
   let knockHits = 0;
   let attacker: EnemySimBody | null = null;
   let attackerDistance = Number.POSITIVE_INFINITY;
+  let wallSlams = 0;
   const { delta, elapsed, player, dungeon, solidColliders, tileSize } = ctx;
   const repelRadius = Math.max(0, ctx.repelRadius ?? 0);
   const repelSpeedMultiplier = Math.max(1, ctx.repelSpeedMultiplier ?? 1);
@@ -239,6 +360,15 @@ export function tickEnemySim(
   for (const enemy of enemies) {
     if (enemy.defeated || enemy.scaleX <= 0.001 || enemy.scaleY <= 0.001) {
       enemy.moving = false;
+      continue;
+    }
+    if (enemy.hitFlash) enemy.hitFlash = Math.max(0, enemy.hitFlash - delta * HIT_FLASH_DECAY);
+    if (isEnemyStaggered(enemy)) {
+      if (stepEnemyFling(enemy, delta, dungeon, ctx)) wallSlams += 1;
+      nearestThreat = Math.min(
+        nearestThreat,
+        Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z),
+      );
       continue;
     }
     const archetype = resolveSimArchetype(enemy.kind, ctx);
@@ -405,5 +535,5 @@ export function tickEnemySim(
     }
   }
 
-  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker };
+  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker, wallSlams };
 }

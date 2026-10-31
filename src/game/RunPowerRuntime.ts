@@ -3,6 +3,7 @@
  * DungeonWorld keeps presentation and seats; this owns remaining windows.
  */
 
+import { createArsenal, grantWeapon, resetArsenal, type ArsenalState } from "./Arsenal";
 import {
   activateAnnihilationPulse,
   createAnnihilationPulseClock,
@@ -71,6 +72,8 @@ export interface RunPowerRuntimeState {
   spinCurseSeconds: number;
   cullBrand: CullBrandState;
   shotgun: ShotgunState;
+  /** Fists, kick and chest weapons; the shotgun occupies one of its slots. */
+  arsenal: ArsenalState;
   annihilationPulse: AnnihilationPulseClock;
   phoenixCharges: number;
   mapRevealed: boolean;
@@ -116,6 +119,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     spinCurseSeconds: 0,
     cullBrand: createCullBrandState(),
     shotgun: createShotgunState(),
+    arsenal: createArsenal(),
     annihilationPulse: createAnnihilationPulseClock(),
     phoenixCharges: 0,
     mapRevealed: false,
@@ -140,6 +144,7 @@ export function resetRunPowerRuntime(
   state.spinCurseSeconds = 0;
   restoreCullBrand(state.cullBrand, 0, 0);
   restoreShotgun(state.shotgun, 0, 0);
+  resetArsenal(state.arsenal);
   state.annihilationPulse.remaining = 0;
   state.annihilationPulse.timeSincePulse = 0;
   state.phoenixCharges = carryPhoenix;
@@ -187,6 +192,9 @@ export function restoreRunPowerRuntime(
   const cullRemaining = Math.max(0, progress.cullBrandRemaining ?? 0);
   restoreCullBrand(state.cullBrand, cullRemaining, cullRemaining > 0 ? 1 : 0);
   restoreShotgun(state.shotgun, progress.shotgunShells ?? 0, progress.shotgunPumpRemaining ?? 0);
+  // ponytail: chest weapons are not in the save yet; a resume keeps fists + shotgun only.
+  resetArsenal(state.arsenal);
+  if (isShotgunEquipped(state.shotgun)) grantWeapon(state.arsenal, "shotgun");
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
 }
 
@@ -208,6 +216,7 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
       return true;
     case "shotgun":
       activateShotgun(state.shotgun);
+      grantWeapon(state.arsenal, "shotgun");
       return true;
     case "phoenix-egg":
       state.phoenixCharges = armPhoenixCharge(state.phoenixCharges);

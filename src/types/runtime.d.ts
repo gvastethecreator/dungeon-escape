@@ -2,6 +2,7 @@ import type { AudioLoadDiagnostics } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import type { DungeonEngineApi, DungeonRuntimeState, RendererDiagnostics } from "../main";
 import type { FirstPersonController } from "../player/FirstPersonController";
+import type { DungeonWorld } from "../world/DungeonWorld";
 import type { PerspectiveCamera, Scene } from "three";
 
 declare global {
@@ -20,6 +21,7 @@ declare global {
       getScene(): Scene;
       getCamera(): PerspectiveCamera;
       getController(): FirstPersonController;
+      getWorld(): DungeonWorld;
       getAudio(): AudioLoadDiagnostics;
       getLoop(): { running: boolean; frames: number; renders: number };
       resetFrameGaps(warmupMs?: number): void;

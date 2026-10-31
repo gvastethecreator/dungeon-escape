@@ -72,9 +72,16 @@ export function createEnemyBillboardMaterialTsl(
   const enemyGray = dot(baseRgb, REC601_LUMA);
   const enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), float(0.22));
   const frozenRgb = mix(baseRgb, enemyCold, enemyFreeze.mul(0.94));
-  nodeMaterial.colorNode = vec4(frozenRgb, texture(map).a);
+  // Visibility above 1 encodes a melee/gun hit flash; keep in step with the GLSL path.
+  const enemyHit = clamp(visibilityAttr.sub(1), float(0), float(1));
+  nodeMaterial.colorNode = vec4(
+    mix(frozenRgb, vec3(1, 0.92, 0.84), enemyHit.mul(0.7)),
+    texture(map).a,
+  );
   nodeMaterial.opacityNode = materialOpacity.mul(clamp(visibilityAttr, float(0), float(1)));
-  nodeMaterial.emissiveNode = materialEmissive.mul(float(1).sub(enemyFreeze.mul(0.72)));
+  nodeMaterial.emissiveNode = materialEmissive
+    .mul(float(1).sub(enemyFreeze.mul(0.72)))
+    .add(vec3(1, 0.85, 0.7).mul(enemyHit.mul(1.05)));
   nodeMaterial.customProgramCacheKey = () => ENEMY_BILLBOARD_TSL_CACHE_KEY;
   nodeMaterial.needsUpdate = true;
   return material;

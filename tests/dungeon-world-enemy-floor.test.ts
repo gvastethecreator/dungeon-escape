@@ -46,38 +46,38 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
     count: 138,
-    active: 30,
-    reserve: 108,
-    billboardKinds: 11,
-    rawBatches: 12,
-    hash: "3712679a",
+    active: 53,
+    reserve: 85,
+    billboardKinds: 10,
+    rawBatches: 11,
+    hash: "f31d96a1",
   },
   {
     floorIndex: 1,
     count: 163,
-    active: 30,
-    reserve: 133,
+    active: 52,
+    reserve: 111,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "df684281",
+    hash: "d1c2c9a5",
   },
   {
     floorIndex: 2,
     count: 145,
-    active: 30,
-    reserve: 115,
+    active: 48,
+    reserve: 97,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "508cdae4",
+    hash: "abe6baa7",
   },
   {
     floorIndex: 3,
     count: 142,
-    active: 29,
-    reserve: 113,
+    active: 50,
+    reserve: 92,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "0f508310",
+    hash: "b4628f48",
   },
 ]);
 
@@ -313,7 +313,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.active, 0),
-      ).toBe(119);
+      ).toBe(203);
 
       const runtimeRoots = ENEMY_FLOOR_FIXTURE.map(
         ({ floorIndex }) => stackedWorld.getResidentEnemyRuntime(floorIndex)!.root,

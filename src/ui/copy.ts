@@ -64,7 +64,8 @@ export const COPY = {
   } as const,
   status: {
     enter: "Click the scene to lock the pointer.",
-    enterPlay: "Click the scene to lock the pointer. Right-click to jump · ESC options.",
+    enterPlay:
+      "Click the scene to lock the pointer. Click to strike · right-click to kick · ESC options.",
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
@@ -72,7 +73,7 @@ export const COPY = {
     forgingMap: "Forging the dungeon…",
     enteringDungeon: "Entering the depths…",
     exploring:
-      "WASD move · Left-click or G fire · in reach, click opens chests and takes torches · Right-click or SPACE jump · SHIFT sprint · Q/E snap 90° · F interact · ESC options.",
+      "WASD move · Left-click or G strike (hold to keep swinging) · Right-click or V kick · wheel, R or 1-7 swap weapons · in reach, click opens chests and takes torches · SPACE jump · SHIFT sprint · Q/E snap 90° · F interact · ESC options.",
     pointerReleased: "Paused. ESC or RESUME to continue.",
     pointerFailed: "Could not capture the pointer. Click the scene to retry.",
     pointerBlocked: "The browser blocked the pointer. Click the scene to retry.",

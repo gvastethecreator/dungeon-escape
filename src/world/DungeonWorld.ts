@@ -86,6 +86,25 @@ import { CULL_BRAND_MIN_PHASE_VISIBILITY, tryConsumeCullBrand } from "../game/Cu
 import { clampPhoenixCharges, hasPhoenixCharge } from "../game/PhoenixEgg";
 import { shotgunHitsEnemy, shotgunMuzzleWorldOrigin, tryFireShotgun } from "../game/Shotgun";
 import {
+  cycleWeapon,
+  dropEmptyWeapon,
+  enemyKnockbackScale,
+  enemyMaxHealth,
+  grantWeapon,
+  nextChestWeapon,
+  revokeWeapon,
+  selectWeaponSlot,
+  STRIKES,
+  tickArsenal,
+  tryAttack,
+  tryKick,
+  type ArsenalState,
+  type StrikeId,
+  type StrikeSpec,
+  type WeaponId,
+} from "../game/Arsenal";
+import { hasGridLineOfSight } from "./LightOcclusion";
+import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
   equipHandTorchFromWall,
@@ -120,6 +139,26 @@ import {
   type ResidentEnemyRuntime,
 } from "./ResidentEnemyRuntime";
 import { IDLE_ENEMY_SIM_RESULT, type EnemySimResult } from "./EnemySim";
+
+/** One strike that reached its contact frame. */
+export interface StrikeHit {
+  strike: StrikeId;
+  hits: number;
+  kills: number;
+  /** First impact, or the player's eye on a whiff. */
+  position: { x: number; y: number; z: number };
+}
+
+/** Per-frame combat input the controller hands the world before a step. */
+export interface CombatInput {
+  /** Primary held: melee keeps swinging, guns keep firing at their cadence. */
+  fireHeld: boolean;
+  kickPressed: boolean;
+  /** -1 / 1 from the wheel, 0 otherwise. */
+  weaponStep: number;
+  /** 1-based slot from the number row, 0 otherwise. */
+  weaponSlot: number;
+}
 import {
   clearStaticPropTemplateBatchCache,
   PLAY_DRESSING_PUMP_SKIP_DELTA,
@@ -198,6 +237,14 @@ export interface WorldUpdate {
   } | null;
   /** Equipped shotgun shells remaining after this update. */
   shotgunShells: number;
+  /** Strike pressed this tick (swing whoosh, gun report). */
+  strikeStarted: StrikeId | null;
+  /** Strikes whose contact frame resolved this tick. */
+  strikes: readonly StrikeHit[];
+  /** Flung bodies that slammed into walls this tick. */
+  wallSlams: number;
+  /** Weapon a chest handed out this tick. */
+  weaponGranted: WeaponId | null;
   /** Armed phoenix charges (0 or 1) after this update. */
   phoenixCharges: number;
   stonesFound: number;
@@ -294,6 +341,7 @@ export class DungeonWorld {
   private readonly worldUpdateScratch = {} as WorldUpdate;
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
   private readonly idleEnemySim: EnemySimResult = {
+    wallSlams: 0,
     damage: 0,
     nearestThreat: Number.POSITIVE_INFINITY,
     knockX: 0,
@@ -345,6 +393,15 @@ export class DungeonWorld {
     position: { x: 0, y: 0, z: 0 },
   };
   private readonly knockbackScratch = { x: 0, z: 0 };
+  private readonly combatInput: CombatInput = {
+    fireHeld: false,
+    kickPressed: false,
+    weaponStep: 0,
+    weaponSlot: 0,
+  };
+  private readonly landedStrikesScratch: StrikeId[] = [];
+  private readonly strikeHitsScratch: StrikeHit[] = [];
+  private readonly strikeTargetsScratch: { enemy: EnemyActor; distance: number }[] = [];
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
     player: new THREE.Vector3(),
@@ -1001,6 +1058,7 @@ export class DungeonWorld {
     let doorSound: WorldUpdate["doorSound"] = null;
     let chestSound: WorldUpdate["chestSound"] = null;
     let interactionPrompt: WorldUpdate["interactionPrompt"] = null;
+    let weaponGranted: WeaponId | null = null;
     const biomeEvent = sampleBiomeEvent(
       this.activeMood.id,
       activeEnemyRuntime?.difficultyElapsed ?? 0,
@@ -1181,6 +1239,8 @@ export class DungeonWorld {
       interactionPrompt = "open-chest";
       if (shouldOpenChest(interactPressed, firePressed)) {
         nearestChest.opened = true;
+        weaponGranted = nextChestWeapon(this.powers.arsenal);
+        grantWeapon(this.powers.arsenal, weaponGranted);
         this.invalidateInteractAnchor(nearestChest.root);
         setPickupDormant(nearestChest.reward.object, false);
         beginChestRewardReveal(nearestChest);
@@ -1215,13 +1275,27 @@ export class DungeonWorld {
       }
     }
 
-    if (firePressed && !consumedFireAsInteract && isShotgunOn(this.powers)) {
+    const arsenal = this.powers.arsenal;
+    const combat = this.combatInput;
+    if (combat.weaponSlot > 0) selectWeaponSlot(arsenal, combat.weaponSlot);
+    else if (combat.weaponStep !== 0) cycleWeapon(arsenal, combat.weaponStep > 0 ? 1 : -1);
+    const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
+    const direction =
+      aim && aimLength > 1e-6
+        ? { x: aim.x / aimLength, y: aim.y / aimLength, z: aim.z / aimLength }
+        : { x: 0, y: 0, z: -1 };
+    // Resolve contact frames first so a fresh press never lands on its own tick.
+    const strikes = this.strikeHitsScratch;
+    strikes.length = 0;
+    for (const landed of tickArsenal(arsenal, delta, this.landedStrikesScratch)) {
+      strikes.push(this.applyStrike(STRIKES[landed], player, direction));
+    }
+    let strikeStarted: StrikeId | null = null;
+    const attackPressed = (firePressed && !consumedFireAsInteract) || combat.fireHeld;
+    if (attackPressed && arsenal.current !== "shotgun") {
+      strikeStarted = tryAttack(arsenal);
+    } else if (firePressed && !consumedFireAsInteract && arsenal.current === "shotgun") {
       if (tryFireShotgun(this.powers.shotgun)) {
-        const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
-        const direction =
-          aim && aimLength > 1e-6
-            ? { x: aim.x / aimLength, y: aim.y / aimLength, z: aim.z / aimLength }
-            : { x: 0, y: 0, z: -1 };
         const blast = this.applyShotgunBlast(player, direction);
         const muzzle = shotgunMuzzleWorldOrigin(player, direction);
         this.shotgunBlastVfx?.triggerBlast({
@@ -1244,6 +1318,13 @@ export class DungeonWorld {
         shotgunDryFire = this.shotgunDryFireScratch;
       }
     }
+    if (combat.kickPressed && tryKick(arsenal)) strikeStarted ??= "kick";
+    if (!isShotgunOn(this.powers)) revokeWeapon(arsenal, "shotgun");
+    dropEmptyWeapon(arsenal);
+    combat.kickPressed = false;
+    combat.weaponStep = 0;
+    combat.weaponSlot = 0;
+    this.defeatSpentEnemies();
 
     // Stairs are walkable geometry only — no interact prompt or floor transition.
 
@@ -1356,6 +1437,10 @@ export class DungeonWorld {
     out.swarmCurseActive = this.powers.swarmCurseActive;
     out.cullBrandRemaining = this.powers.cullBrand.remaining;
     out.shotgunFire = shotgunFire;
+    out.strikeStarted = strikeStarted;
+    out.strikes = strikes;
+    out.wallSlams = sim.wallSlams;
+    out.weaponGranted = weaponGranted;
     out.shotgunDryFire = shotgunDryFire;
     out.shotgunShells = this.powers.shotgun.shells;
     out.shotgunPumpRemaining = this.powers.shotgun.pumpSeconds;
@@ -1426,6 +1511,95 @@ export class DungeonWorld {
       hits += 1;
     }
     return hits;
+  }
+
+  /** Bodies at 0 health die once their fling settles, so the hit reads first. */
+  private defeatSpentEnemies(): void {
+    const runtime = this.activeEnemyRuntime;
+    if (!runtime) return;
+    for (const enemy of runtime.actors) {
+      if (enemy.defeated || (enemy.health ?? 1) > 0) continue;
+      if ((enemy.stagger ?? 0) > 0 || (enemy.air ?? 0) > 0.02) continue;
+      this.defeatEnemySeat(enemy);
+    }
+  }
+
+  /** Damage, fling and flash the nearest enemies inside a strike's cone. */
+  private applyStrike(
+    spec: StrikeSpec,
+    origin: THREE.Vector3,
+    direction: { x: number; y: number; z: number },
+  ): StrikeHit {
+    const hit: StrikeHit = {
+      strike: spec.id,
+      hits: 0,
+      kills: 0,
+      position: { x: origin.x, y: origin.y, z: origin.z },
+    };
+    const runtime = this.activeEnemyRuntime;
+    if (!runtime) return hit;
+    const localOrigin = runtime.localPlayerPosition(origin);
+    const targets = this.strikeTargetsScratch;
+    targets.length = 0;
+    for (const enemy of runtime.actors) {
+      if (enemy.defeated || (enemy.health ?? 1) <= 0) continue;
+      const pose = {
+        defeated: false,
+        scaleX: enemy.scaleX,
+        scaleY: enemy.scaleY,
+        phaseVisibility: enemy.phaseVisibility,
+        position: enemy.position,
+        baseScaleX: enemy.baseScale.x,
+        baseScaleY: enemy.baseScale.y,
+      };
+      if (!shotgunHitsEnemy(localOrigin, direction, pose, spec.range, spec.coneCos)) continue;
+      if (!hasGridLineOfSight(runtime.dungeon, localOrigin, enemy.position, this.tileSize)) {
+        continue;
+      }
+      targets.push({
+        enemy,
+        distance: Math.hypot(enemy.position.x - localOrigin.x, enemy.position.z - localOrigin.z),
+      });
+    }
+    targets.sort((left, right) => left.distance - right.distance);
+    const count = Math.min(spec.maxTargets, targets.length);
+    for (let index = 0; index < count; index += 1) {
+      const enemy = targets[index]!.enemy;
+      const health = (enemy.health ?? enemyMaxHealth(enemy.kind)) - spec.damage;
+      enemy.health = Math.max(0, health);
+      const awayX = enemy.position.x - localOrigin.x;
+      const awayZ = enemy.position.z - localOrigin.z;
+      const length = Math.hypot(awayX, awayZ) || 1;
+      // Lethal hits fling harder: the body is the payoff.
+      const weight = enemyKnockbackScale(enemy.kind) * (health <= 0 ? 1.35 : 1);
+      enemy.flingX = (awayX / length) * spec.knockback * weight;
+      enemy.flingZ = (awayZ / length) * spec.knockback * weight;
+      enemy.airVelocity = spec.lift * weight;
+      enemy.air = Math.max(enemy.air ?? 0, 0.01);
+      enemy.stagger = 0.28 + spec.knockback * 0.025;
+      enemy.hitFlash = 1;
+      enemy.attackPulse = 0;
+      enemy.hitCooldown = Math.max(enemy.hitCooldown, 0.45);
+      if (health <= 0) hit.kills += 1;
+      if (hit.hits === 0) {
+        const world = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
+        hit.position = { x: world.x, y: world.y + 0.6, z: world.z };
+      }
+      hit.hits += 1;
+    }
+    return hit;
+  }
+
+  get arsenal(): Readonly<ArsenalState> {
+    return this.powers.arsenal;
+  }
+
+  /** Latch this frame's combat input; `update` consumes the edge presses. */
+  setCombatInput(input: CombatInput): void {
+    this.combatInput.fireHeld = input.fireHeld;
+    if (input.kickPressed) this.combatInput.kickPressed = true;
+    if (input.weaponStep !== 0) this.combatInput.weaponStep = input.weaponStep;
+    if (input.weaponSlot > 0) this.combatInput.weaponSlot = input.weaponSlot;
   }
 
   private applyShotgunBlast(
