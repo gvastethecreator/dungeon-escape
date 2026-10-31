@@ -44,6 +44,8 @@ import type { DungeonLoadPhaseObserver } from "../systems/DungeonLoadTrace";
 import { sampleBiomeEvent, type BiomeEventSnapshot } from "../systems/BiomeEventDirector";
 import {
   DEFAULT_DIFFICULTY,
+  enemyKnockbackScale,
+  enemyMaxHealth,
   resolveDifficultySnapshot,
   type DifficultySnapshot,
 } from "../game/DifficultyDirector";
@@ -88,8 +90,6 @@ import { shotgunHitsEnemy, shotgunMuzzleWorldOrigin, tryFireShotgun } from "../g
 import {
   cycleWeapon,
   dropEmptyWeapon,
-  enemyKnockbackScale,
-  enemyMaxHealth,
   grantWeapon,
   nextChestWeapon,
   revokeWeapon,
@@ -125,7 +125,9 @@ import {
   resetRunPowerRuntime,
   restoreRunPowerRuntime,
   tickRunPowerRuntime,
+  type RunPowerRuntimeProgress,
 } from "../game/RunPowerRuntime";
+import { collapseUrgency, startCollapse, tickCollapse } from "../game/Collapse";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
 import { ShotgunBlastVfx } from "./ShotgunBlastVfx";
@@ -272,6 +274,12 @@ export interface WorldUpdate {
   reachedLockedExit: boolean;
   reachedOpenExit: boolean;
   nearestThreat: number | null;
+  /** Cave-in seconds left after the fourth stone; null before the portal opens. */
+  collapseRemaining: number | null;
+  /** 0..1 rumble strength for camera and sound. */
+  collapseUrgency: number;
+  /** True on ticks where the cave-in dealt damage. */
+  collapseHit: boolean;
 }
 
 interface DungeonWorldLoadOptions {
@@ -1045,7 +1053,8 @@ export class DungeonWorld {
     const luminousWardActive = isLuminousWardOn(this.powers);
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
-    const frenzyActive = isFrenzyCurseOn(this.powers);
+    // A collapsing dungeon drives every enemy into the frenzy-curse pace.
+    const frenzyActive = isFrenzyCurseOn(this.powers) || this.powers.collapse.active;
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
@@ -1165,6 +1174,8 @@ export class DungeonWorld {
       this.damageSourceScratch.voice = creatureVoiceForEnemy(sim.attacker.kind);
       damageSource = this.damageSourceScratch;
     }
+    const collapseDamage = tickCollapse(this.powers.collapse, delta);
+    damage += collapseDamage;
     activeEnemyRuntime?.present({
       player: enemyPlayer,
       revealSeconds: activeEnemyRuntime.difficultyState.revealSeconds,
@@ -1372,7 +1383,11 @@ export class DungeonWorld {
           // Each bound stone raises the reinforcement target and wakes seats now.
           this.refreshDifficultyState();
           this.activateEnemiesToTarget(player, "play");
-          if (this.collectedStones.size >= STONE_ORDER.length) this.openPortal();
+          if (this.collectedStones.size >= STONE_ORDER.length) {
+            this.openPortal();
+            const floor = this.dungeon?.floor;
+            startCollapse(this.powers.collapse, floor ? floor.count - 1 - floor.index : 0);
+          }
         } else if (pickup.kind === "resolve") {
           resolveGain += 28;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
@@ -1464,6 +1479,9 @@ export class DungeonWorld {
     out.reachedLockedExit = reachedLockedExit;
     out.reachedOpenExit = reachedOpenExit;
     out.nearestThreat = Number.isFinite(nearestThreat) ? nearestThreat : null;
+    out.collapseRemaining = this.collapseRemaining;
+    out.collapseUrgency = collapseUrgency(this.powers.collapse);
+    out.collapseHit = collapseDamage > 0;
     return out;
   }
 
@@ -1794,6 +1812,10 @@ export class DungeonWorld {
     return isShotgunOn(this.powers);
   }
 
+  get collapseRemaining(): number | null {
+    return this.powers.collapse.active ? this.powers.collapse.remaining : null;
+  }
+
   get phoenixChargeCount(): number {
     return this.powers.phoenixCharges;
   }
@@ -1913,25 +1935,7 @@ export class DungeonWorld {
    * enemy activation uses the restored player seat so pressure matches time.
    */
   restoreRuntimeProgress(
-    progress: {
-      difficultyElapsed: number;
-      timeFreezeRemaining?: number;
-      luminousWardRemaining?: number;
-      annihilationPulseRemaining?: number;
-      mapRevealed?: boolean;
-      mobilityBoostRemaining?: number;
-      fogClearRemaining?: number;
-      slowCurseRemaining?: number;
-      frenzyCurseRemaining?: number;
-      gloomCurseRemaining?: number;
-      swarmCurseActive?: boolean;
-      cullBrandRemaining?: number;
-      shotgunShells?: number;
-      shotgunPumpRemaining?: number;
-      mirrorCurseRemaining?: number;
-      spinCurseRemaining?: number;
-      phoenixCharges?: number;
-    },
+    progress: RunPowerRuntimeProgress & { difficultyElapsed: number },
     player: { x: number; z: number },
   ): void {
     this.activeEnemyRuntime?.restoreDifficultyElapsed(progress.difficultyElapsed);

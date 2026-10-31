@@ -3,7 +3,20 @@
  * DungeonWorld keeps presentation and seats; this owns remaining windows.
  */
 
-import { createArsenal, grantWeapon, resetArsenal, type ArsenalState } from "./Arsenal";
+import {
+  createArsenal,
+  grantWeapon,
+  resetArsenal,
+  restoreArsenal,
+  type ArsenalProgress,
+  type ArsenalState,
+} from "./Arsenal";
+import {
+  createCollapseState,
+  resetCollapse,
+  restoreCollapse,
+  type CollapseState,
+} from "./Collapse";
 import {
   activateAnnihilationPulse,
   createAnnihilationPulseClock,
@@ -74,6 +87,8 @@ export interface RunPowerRuntimeState {
   shotgun: ShotgunState;
   /** Fists, kick and chest weapons; the shotgun occupies one of its slots. */
   arsenal: ArsenalState;
+  /** Cave-in clock that starts when the fourth stone binds. */
+  collapse: CollapseState;
   annihilationPulse: AnnihilationPulseClock;
   phoenixCharges: number;
   mapRevealed: boolean;
@@ -97,6 +112,8 @@ export interface RunPowerRuntimeProgress {
   mirrorCurseRemaining?: number;
   spinCurseRemaining?: number;
   phoenixCharges?: number;
+  arsenal?: ArsenalProgress;
+  collapseRemaining?: number;
 }
 
 export interface RunPowerTickResult {
@@ -120,6 +137,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     cullBrand: createCullBrandState(),
     shotgun: createShotgunState(),
     arsenal: createArsenal(),
+    collapse: createCollapseState(),
     annihilationPulse: createAnnihilationPulseClock(),
     phoenixCharges: 0,
     mapRevealed: false,
@@ -145,6 +163,7 @@ export function resetRunPowerRuntime(
   restoreCullBrand(state.cullBrand, 0, 0);
   restoreShotgun(state.shotgun, 0, 0);
   resetArsenal(state.arsenal);
+  resetCollapse(state.collapse);
   state.annihilationPulse.remaining = 0;
   state.annihilationPulse.timeSincePulse = 0;
   state.phoenixCharges = carryPhoenix;
@@ -192,9 +211,8 @@ export function restoreRunPowerRuntime(
   const cullRemaining = Math.max(0, progress.cullBrandRemaining ?? 0);
   restoreCullBrand(state.cullBrand, cullRemaining, cullRemaining > 0 ? 1 : 0);
   restoreShotgun(state.shotgun, progress.shotgunShells ?? 0, progress.shotgunPumpRemaining ?? 0);
-  // ponytail: chest weapons are not in the save yet; a resume keeps fists + shotgun only.
-  resetArsenal(state.arsenal);
-  if (isShotgunEquipped(state.shotgun)) grantWeapon(state.arsenal, "shotgun");
+  restoreArsenal(state.arsenal, progress.arsenal, isShotgunEquipped(state.shotgun));
+  restoreCollapse(state.collapse, progress.collapseRemaining);
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
 }
 

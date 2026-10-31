@@ -10,6 +10,7 @@ import {
   type SessionWorldUpdate,
 } from "./RunSession";
 import { QuestState } from "./QuestState";
+import type { ArsenalProgress } from "./Arsenal";
 import { STONE_ORDER, type StoneId } from "../ui/copy";
 import type { DungeonLoadPhaseObserver } from "../systems/DungeonLoadTrace";
 
@@ -83,6 +84,8 @@ export interface PlayRuntimeProgress {
     mirrorCurseRemaining?: number;
     spinCurseRemaining?: number;
     phoenixCharges?: number;
+    arsenal?: ArsenalProgress;
+    collapseRemaining?: number;
   };
   player: { x: number; z: number };
 }

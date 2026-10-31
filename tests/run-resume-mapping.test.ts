@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import type { WeaponId } from "../src/game/Arsenal";
 import type { FloorExplorationSnapshot } from "../src/game/FloorExploration";
 import type { LocalRunResumeState } from "../src/game/LocalRunSave";
 import {
@@ -58,6 +59,7 @@ describe("run resume mapping", () => {
       mapRevealed: true,
     };
     const perStoneSeconds = { ember: 21 };
+    const owned: WeaponId[] = ["cleaver", "crossbow"];
 
     const captured = captureRunResume({
       play: { runMode: "playing", runSeconds: 90, perStoneSeconds },
@@ -85,6 +87,8 @@ describe("run resume mapping", () => {
         mirrorCurseRemaining: 0,
         spinCurseRemaining: 0,
         phoenixCharges: 0,
+        arsenal: { owned, current: "crossbow", ammo: { crossbow: 7 } },
+        collapseRemaining: 42.5,
       },
       exploration,
       campaign: { rootSeed: "ROOT", biomeId: "frost" },
@@ -118,6 +122,8 @@ describe("run resume mapping", () => {
       mirrorCurseRemaining: 0,
       spinCurseRemaining: 0,
       phoenixCharges: 0,
+      arsenal: { owned: ["cleaver", "crossbow"], current: "crossbow", ammo: { crossbow: 7 } },
+      collapseRemaining: 42.5,
       activeFloor: 1,
       campaignRootSeed: "ROOT",
       campaignBiomeId: "frost",
@@ -128,6 +134,8 @@ describe("run resume mapping", () => {
     visitedCells.push("3,2");
     floorZero.push("2,1");
     perStoneSeconds.ember = 99;
+    owned.push("mace");
+    expect(captured?.arsenal?.owned).toEqual(["cleaver", "crossbow"]);
     expect(captured?.visitedCells).toEqual(["2,2"]);
     expect(captured?.visitedFloors).toEqual({ "0": ["1,1"], "1": ["2,2"] });
     expect(captured?.perStoneSeconds).toEqual({ ember: 21 });
@@ -161,6 +169,8 @@ describe("run resume mapping", () => {
           mirrorCurseRemaining: 0,
           spinCurseRemaining: 0,
           phoenixCharges: 0,
+          arsenal: { owned: [], current: "fists", ammo: {} },
+          collapseRemaining: null,
         },
         exploration: {
           activeFloor: 0,

@@ -6,6 +6,8 @@ import {
   dropEmptyWeapon,
   grantWeapon,
   nextChestWeapon,
+  restoreArsenal,
+  snapshotArsenal,
   STRIKES,
   tickArsenal,
   tryAttack,
@@ -72,6 +74,36 @@ describe("Arsenal", () => {
     expect(new Set(handed).size).toBe(5);
     arsenal.ammo.crossbow = 1;
     expect(nextChestWeapon(arsenal)).toBe("crossbow");
+  });
+});
+
+describe("Arsenal save", () => {
+  test("a resume brings back chest weapons, rounds, and the held slot", () => {
+    const live = createArsenal();
+    grantWeapon(live, "mace");
+    grantWeapon(live, "crossbow");
+    live.ammo.crossbow = 5;
+    grantWeapon(live, "shotgun");
+    const saved = snapshotArsenal(live);
+    expect(saved.owned).toEqual(["mace", "crossbow"]);
+
+    const restored = createArsenal();
+    restoreArsenal(restored, saved, true);
+    expect(restored.owned).toEqual(["fists", "mace", "crossbow", "shotgun"]);
+    expect(restored.ammo.crossbow).toBe(5);
+    expect(restored.current).toBe("shotgun");
+
+    // An empty tube drops the shotgun slot; the held weapon falls back to fists.
+    restoreArsenal(restored, saved, false);
+    expect(restored.owned).toEqual(["fists", "mace", "crossbow"]);
+    expect(restored.current).toBe("fists");
+  });
+
+  test("saves written before the arsenal keep fists and an equipped shotgun", () => {
+    const restored = createArsenal();
+    restoreArsenal(restored, undefined, true);
+    expect(restored.owned).toEqual(["fists", "shotgun"]);
+    expect(restored.current).toBe("shotgun");
   });
 });
 

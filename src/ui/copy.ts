@@ -19,7 +19,8 @@ export const COPY = {
     /** Run intro banner (fades after a few seconds). */
     intro: "Find the four magic stones",
     findStones: (found: number, total: number) => `Find the four magic stones (${found}/${total})`,
-    openPortal: "All stones bound. Reach the open portal",
+    openPortal: "All stones bound. The dungeon caves in. Reach the portal",
+    portalBelow: "All stones bound. The dungeon caves in. Take the stairs down",
     escape: "Escape through the iron portal",
   },
   threat: {

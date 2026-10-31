@@ -103,9 +103,16 @@ describe("local dungeon continue save", () => {
     expect(canContinueLocalRun(readLocalRunSave(storage))).toBe(true);
   });
 
-  test("round-trips resume clock, pose, and power timers", () => {
+  test("round-trips resume clock, pose, power timers, weapons, and the cave-in clock", () => {
     const storage = memoryStorage();
-    const payload = resume();
+    const payload = resume({
+      arsenal: {
+        owned: ["cleaver", "hand-cannon"],
+        current: "hand-cannon",
+        ammo: { "hand-cannon": 5 },
+      },
+      collapseRemaining: 37.25,
+    });
     expect(writeLocalRunSave(state(), storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
     expect(loaded?.version).toBe(LOCAL_RUN_SAVE_VERSION);
@@ -185,6 +192,11 @@ describe("local dungeon continue save", () => {
       { annihilationPulseRemaining: 13.01 },
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
+      { collapseRemaining: 165.01 },
+      { arsenal: { owned: ["cleaver"], current: "cleaver", ammo: { crossbow: 13 } } },
+      { arsenal: { owned: ["rapier"], current: "fists", ammo: {} } },
+      { arsenal: { owned: ["mace", "mace"], current: "mace", ammo: {} } },
+      { arsenal: { owned: [], current: "fists", ammo: { shotgun: 6 } } },
     ]) {
       storage.setItem(
         LOCAL_RUN_SAVE_KEY,

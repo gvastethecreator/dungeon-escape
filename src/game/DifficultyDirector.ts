@@ -102,6 +102,16 @@ export function difficultyLabel(value: number): DifficultyLabel {
 }
 
 /** Comparable threat score built from hit strength, hit rate, speed, reach and awareness. */
+/** Hit points for one seat; tougher danger tiers take more hits. */
+export function enemyMaxHealth(kind: EnemyKind): number {
+  return 2 + (ENEMY_DANGER_TIER[kind] ?? 0);
+}
+
+/** Heavier kinds fly less far when struck. */
+export function enemyKnockbackScale(kind: EnemyKind): number {
+  return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * 0.22);
+}
+
 export function enemyDangerScore(kind: EnemyKind): number {
   const enemy = ENEMY_ARCHETYPES[kind];
   const behaviorWeight =

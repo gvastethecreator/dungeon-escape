@@ -11,8 +11,9 @@ and reach the portal before the dungeon buries you.
    wall takes extra damage.
 3. **Loot chests.** Each chest hands out the next weapon, then refills the emptiest gun.
 4. **Bind the stones.** Each stone adds a reinforcement wave and unlocks harder enemies.
-5. **Escape.** The fourth stone opens the portal. The wave clock keeps adding enemies until you
-   leave.
+5. **Escape.** The fourth stone opens the portal and starts the cave-in clock: 75 seconds, plus
+   30 for each floor still between you and the portal. Enemies frenzy while the dungeon rumbles.
+   When the clock hits zero, the ceiling hits for 10 every second until you leave or die.
 
 ## Pillars
 
@@ -25,9 +26,10 @@ and reach the portal before the dungeon buries you.
 3. **Fast, readable movement.** The base run is 5.4 m/s and the sprint is 7.1 m/s. Strafing stays
    at full speed. Enemies telegraph with a windup, and a hit cancels that windup, so aggression
    is the best defense.
-4. **Pressure comes from numbers, not from timers.** The dungeon refills about one enemy per room
-   every 25 seconds. Bound stones raise that number. You escape by pushing through, not by
-   waiting.
+4. **Pressure builds toward the exit.** The dungeon refills about one enemy per room every
+   25 seconds, and bound stones raise that number. Only the escape has a clock, so exploring
+   stays free and the last run to the portal is a sprint. Weapons, rounds and the clock survive
+   a save and resume.
 5. **One hand-made look.** Viewmodels are pixel-art strips in the same dark-fantasy style as the
    enemies. They are built from Cozy Studio sheets with `scripts/build-weapon-viewmodels.py`.
 
@@ -46,7 +48,7 @@ and reach the portal before the dungeon buries you.
 
 ## Next steps
 
-- Save chest weapons in the run save. Today a resume keeps only fists and the shotgun.
 - Add enemy ranged attackers so that the guns have targets that do not walk into melee range.
-- Add a final escape surge after the portal opens: faster waves and a collapse timer.
-- Record real sound effects to replace the synthesized combat sounds.
+- Add falling debris and dust to the cave-in so the collapse reads in the world, not only on the
+  clock.
+- Record real sound effects to replace the synthesized combat and rumble sounds.

@@ -1,5 +1,7 @@
 import type { DungeonDomainState } from "../domain/bridge";
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "./AnnihilationPulse";
+import { isArsenalProgress, type ArsenalProgress } from "./Arsenal";
+import { COLLAPSE_MAX_SECONDS } from "./Collapse";
 import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
@@ -65,6 +67,10 @@ export interface LocalRunResumeState {
   spinCurseRemaining?: number;
   /** Armed phoenix charges (0 or 1). */
   phoenixCharges?: number;
+  /** Chest weapons and their rounds; fists are implicit, the shotgun follows its shells. */
+  arsenal?: ArsenalProgress;
+  /** Cave-in clock after the fourth stone; absent until the portal opens. */
+  collapseRemaining?: number;
   /** Active zero-based floor in a deterministic campaign floor set. */
   activeFloor?: number;
   /** Root seed used to regenerate every sibling floor. */
@@ -284,6 +290,14 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     (!Number.isInteger(value.phoenixCharges) ||
       (value.phoenixCharges as number) < 0 ||
       (value.phoenixCharges as number) > PHOENIX_MAX_CHARGES)
+  )
+    return false;
+  if (value.arsenal !== undefined && !isArsenalProgress(value.arsenal)) return false;
+  if (
+    value.collapseRemaining !== undefined &&
+    (!isFiniteNumber(value.collapseRemaining) ||
+      value.collapseRemaining < 0 ||
+      value.collapseRemaining > COLLAPSE_MAX_SECONDS)
   )
     return false;
   if (!Array.isArray(value.visitedCells)) return false;

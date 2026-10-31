@@ -1,4 +1,5 @@
 import type { StoneId } from "../ui/copy";
+import type { ArsenalProgress } from "./Arsenal";
 import type { FloorExplorationRestore, FloorExplorationSnapshot } from "./FloorExploration";
 import type { LocalRunResumeState } from "./LocalRunSave";
 import type { PersistedRunSession, PlayRuntimeProgress, PlayRuntimeSnapshot } from "./PlayRuntime";
@@ -39,6 +40,9 @@ export interface RunResumeCaptureInput {
     readonly mirrorCurseRemaining: number;
     readonly spinCurseRemaining: number;
     readonly phoenixCharges: number;
+    readonly arsenal: ArsenalProgress;
+    /** Null until the fourth stone starts the cave-in clock. */
+    readonly collapseRemaining: number | null;
   };
   readonly exploration: FloorExplorationSnapshot;
   readonly campaign: {
@@ -117,6 +121,12 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     mirrorCurseRemaining: input.world.mirrorCurseRemaining,
     spinCurseRemaining: input.world.spinCurseRemaining,
     phoenixCharges: input.world.phoenixCharges,
+    arsenal: {
+      owned: [...input.world.arsenal.owned],
+      current: input.world.arsenal.current,
+      ammo: { ...input.world.arsenal.ammo },
+    },
+    collapseRemaining: input.world.collapseRemaining ?? undefined,
     activeFloor: input.exploration.activeFloor,
     campaignRootSeed: input.campaign.rootSeed,
     campaignBiomeId: input.campaign.biomeId,
@@ -167,6 +177,8 @@ export function planRunResumeRestore(
         mirrorCurseRemaining: resume.mirrorCurseRemaining,
         spinCurseRemaining: resume.spinCurseRemaining,
         phoenixCharges: resume.phoenixCharges,
+        arsenal: resume.arsenal,
+        collapseRemaining: resume.collapseRemaining,
       },
       player: { x: resume.player.x, z: resume.player.z },
     },

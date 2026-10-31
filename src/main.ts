@@ -59,7 +59,7 @@ import { resolveDungeonExposure } from "./systems/LightTuning";
 import { createFirstPersonTorch } from "./player/FirstPersonTorch";
 import { createFirstPersonShotgun } from "./player/FirstPersonShotgun";
 import { createFirstPersonArsenal } from "./player/FirstPersonArsenal";
-import { STRIKES, WEAPON_ORDER } from "./game/Arsenal";
+import { snapshotArsenal, STRIKES, WEAPON_ORDER } from "./game/Arsenal";
 import { PovPostFx } from "./systems/PovPostFx";
 import {
   DEFAULT_DISPLAY_POST_FX_TUNING,
@@ -659,6 +659,9 @@ let dungeon: DungeonData | null = null;
 let mapExpanded = false;
 let lastMapDraw = 0;
 let lastRunTimerSecond = -1;
+let lastCollapseSecond = -1;
+/** Seconds until the next collapse rumble beat. */
+let collapseRumbleSeconds = 0;
 let lastHazardKind: HazardSurfaceEffect["kind"] | undefined;
 const playStatusHud = new PlayStatusHud({
   shell: elements.shell,
@@ -949,6 +952,24 @@ function applyCombatFeedback(update: WorldUpdate): void {
   if (update.weaponGranted) {
     const slot = WEAPON_ORDER.indexOf(update.weaponGranted) + 1;
     showPickupFeedback(`${STRIKES[update.weaponGranted].label} · ${slot}`);
+    localRunSave.schedule();
+  }
+}
+
+/** Cave-in rumble: beats come faster and harder as the clock runs out. */
+function applyCollapseFeedback(update: WorldUpdate, delta: number): void {
+  const urgency = update.collapseUrgency;
+  if (urgency <= 0) {
+    collapseRumbleSeconds = 0;
+    return;
+  }
+  hitTrauma = Math.max(hitTrauma, urgency * 0.16);
+  collapseRumbleSeconds -= delta;
+  if (collapseRumbleSeconds <= 0 || update.collapseHit) {
+    collapseRumbleSeconds = THREE.MathUtils.lerp(6, 1.2, urgency) * (0.8 + Math.random() * 0.4);
+    audio.playStrike("heavy", 0.35 + urgency * 0.5);
+    controller.addViewKick((Math.random() - 0.5) * 0.03 * urgency, (Math.random() - 0.5) * 0.02);
+    hitTrauma = Math.max(hitTrauma, 0.2 + urgency * 0.3);
   }
 }
 
@@ -1058,6 +1079,8 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       mirrorCurseRemaining: world.mirrorCurseRemaining,
       spinCurseRemaining: world.spinCurseRemaining,
       phoenixCharges: world.phoenixChargeCount,
+      arsenal: snapshotArsenal(world.arsenal),
+      collapseRemaining: world.collapseRemaining,
     },
     exploration,
     campaign: {
@@ -2249,7 +2272,7 @@ function syncQuestHud(): void {
     setActiveBiomeMusic();
     const finalFloor = !dungeon?.floor || dungeon.floor.index === dungeon.floor.count - 1;
     showObjectiveBanner(
-      finalFloor ? COPY.objective.openPortal : "All stones bound. Take the stairs to the portal",
+      finalFloor ? COPY.objective.openPortal : COPY.objective.portalBelow,
       "portal",
       3600,
       1500,
@@ -2520,6 +2543,24 @@ function syncDifficultyLabel(): void {
   elements.enemyDensity.setAttribute("aria-valuetext", label.toLowerCase());
 }
 function syncRunTimer(snapshot = world.getDifficultyState()): void {
+  // After the fourth stone the clock counts the cave-in down instead.
+  const collapse = world.collapseRemaining;
+  if (collapse !== null) {
+    const left = Math.ceil(collapse);
+    if (left === lastCollapseSecond) return;
+    lastCollapseSecond = left;
+    lastRunTimerSecond = -1;
+    const clock = formatRunClock(left);
+    elements.runTimer.textContent = clock;
+    elements.runTimer.dateTime = `PT${left}S`;
+    elements.runTimer.setAttribute("aria-label", `Collapse in ${clock}`);
+    elements.runTimer.dataset.collapse = left > 0 ? "true" : "caved";
+    return;
+  }
+  if (lastCollapseSecond !== -1) {
+    lastCollapseSecond = -1;
+    delete elements.runTimer.dataset.collapse;
+  }
   const seconds = Math.floor(playRuntime.runSeconds());
   if (seconds === lastRunTimerSecond) return;
   lastRunTimerSecond = seconds;
@@ -5402,6 +5443,7 @@ function frame(now: number): void {
       }
       lastShotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
       applyCombatFeedback(worldUpdate);
+      applyCollapseFeedback(worldUpdate, delta);
       syncWeaponHud();
       if (effects.sessionChanged) {
         domainBridge.syncSession(playRuntime.snapshot());

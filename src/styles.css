@@ -1706,6 +1706,33 @@ kbd {
   pointer-events: none;
 }
 
+/* Cave-in countdown after the fourth stone: the run clock turns blood red. */
+.run-timer[data-collapse] {
+  color: #e2553d;
+  text-shadow:
+    0 2px 0 rgb(0 0 0 / 92%),
+    0 0 14px rgb(160 30 18 / 70%),
+    0 0 30px rgb(120 16 8 / 55%);
+  animation: collapse-clock 1s steps(2, end) infinite;
+}
+
+.run-timer[data-collapse="caved"] {
+  color: #ff7a52;
+  animation-duration: 0.4s;
+}
+
+@keyframes collapse-clock {
+  50% {
+    opacity: 0.62;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-timer[data-collapse] {
+    animation: none;
+  }
+}
+
 /* Health orb — iron-mounted glass phial with blood-red liquid */
 .health-orb {
   --orb-size: 112px;

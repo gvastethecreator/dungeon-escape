@@ -4,9 +4,6 @@
  * and the sprite viewmodel reads the same state.
  */
 
-import { ENEMY_DANGER_TIER } from "./DifficultyDirector";
-import type { EnemyKind } from "../world/EnemyArchetypes";
-
 export type WeaponId =
   | "fists"
   | "cleaver"
@@ -215,15 +212,65 @@ export function resetArsenal(state: ArsenalState): void {
   Object.assign(state, createArsenal());
 }
 
-/** Max health for one seat; tougher danger tiers take more hits. */
-export function enemyMaxHealth(kind: EnemyKind): number {
-  return 2 + (ENEMY_DANGER_TIER[kind] ?? 0);
+/** What a run save keeps: fists are implicit, the shotgun follows its shells. */
+export interface ArsenalProgress {
+  owned: WeaponId[];
+  current: WeaponId;
+  ammo: Partial<Record<WeaponId, number>>;
 }
 
-/** Heavier kinds fly less far. */
-export function enemyKnockbackScale(kind: EnemyKind): number {
-  const tier = ENEMY_DANGER_TIER[kind] ?? 0;
-  return 1 / (1 + tier * 0.22);
+function isWeaponId(value: unknown): value is WeaponId {
+  return typeof value === "string" && (WEAPON_ORDER as readonly string[]).includes(value);
+}
+
+/** Save-boundary check: known ids, no duplicates, ammo inside each gun's tube. */
+export function isArsenalProgress(value: unknown): value is ArsenalProgress {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.owned) || !record.owned.every(isWeaponId)) return false;
+  if (new Set(record.owned).size !== record.owned.length) return false;
+  if (!isWeaponId(record.current)) return false;
+  if (typeof record.ammo !== "object" || record.ammo === null) return false;
+  for (const [id, rounds] of Object.entries(record.ammo)) {
+    if (!isWeaponId(id) || !STRIKES[id].ranged || id === "shotgun") return false;
+    if (!Number.isInteger(rounds) || (rounds as number) < 0) return false;
+    if ((rounds as number) > STRIKES[id].ammo) return false;
+  }
+  return true;
+}
+
+export function snapshotArsenal(state: Readonly<ArsenalState>): ArsenalProgress {
+  const ammo: Partial<Record<WeaponId, number>> = {};
+  for (const id of state.owned) {
+    if (STRIKES[id].ammo > 0) ammo[id] = state.ammo[id] ?? 0;
+  }
+  return {
+    owned: state.owned.filter((id) => id !== "fists" && id !== "shotgun"),
+    current: state.current,
+    ammo,
+  };
+}
+
+/**
+ * Rebuild the arsenal from a save. The shotgun slot exists only while its tube
+ * still holds shells, so the caller passes that fact from Shotgun.ts.
+ */
+export function restoreArsenal(
+  state: ArsenalState,
+  progress: ArsenalProgress | undefined,
+  shotgunEquipped: boolean,
+): void {
+  resetArsenal(state);
+  const saved = new Set(progress?.owned ?? []);
+  if (shotgunEquipped) saved.add("shotgun");
+  state.owned = WEAPON_ORDER.filter((id) => id === "fists" || saved.has(id));
+  for (const id of state.owned) {
+    const max = STRIKES[id].ammo;
+    if (max > 0) state.ammo[id] = Math.min(max, Math.max(0, progress?.ammo[id] ?? 0));
+  }
+  const current = progress?.current;
+  if (current && state.owned.includes(current)) state.current = current;
+  else if (shotgunEquipped && !progress) state.current = "shotgun";
 }
 
 /**
