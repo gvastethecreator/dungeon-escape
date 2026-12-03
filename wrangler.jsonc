@@ -2,6 +2,9 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "dungeon-escape",
   "main": "./worker/index.ts",
+  "dev": {
+    "port": 25445
+  },
   "compatibility_date": "2026-08-27",
   "assets": {
     "directory": "./dist",

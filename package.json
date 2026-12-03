@@ -14,7 +14,7 @@
     "parity:capture": "bun run scripts/capture-visual-parity-matrix.ts",
     "perf:baseline:compare": "bun test tests/perf-baseline-compare.test.ts tests/perf-baseline-capture.test.ts",
     "perf:baseline:capture": "bun run scripts/capture-perf-baseline.ts",
-    "preview": "vite preview --host 127.0.0.1 --port 4174 --strictPort",
+    "preview": "vite preview --host 127.0.0.1 --port 25444 --strictPort",
     "test": "bun test tests",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:server": "tsc -p tsconfig.server.json --noEmit",
