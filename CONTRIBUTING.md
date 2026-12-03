@@ -1,6 +1,6 @@
 # Contributing
 
-Use Bun 1.3.14 to match CI.
+Use Bun 1.4.5 to match CI.
 
 ## Local setup
 

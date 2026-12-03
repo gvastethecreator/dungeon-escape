@@ -271,7 +271,7 @@ function expectChestSemanticContract(kit: Pick<ForgeChestKit, "root" | "lid">): 
     expect(node?.name).toBe(baseline.name);
     expect(node?.userData).toEqual(baseline.userData);
     node!.updateMatrix();
-    expect(node!.matrix.toArray()).toEqual(baseline.localMatrix);
+    expect(Array.from(node!.matrix.elements)).toEqual(Array.from(baseline.localMatrix));
     node!.updateWorldMatrix(true, false);
     expectMatrixClose(
       node!.matrixWorld,
@@ -648,7 +648,7 @@ const PREMIGRATION_CLASSIC_BASELINE = Object.freeze({
   colliders: 33,
   reservationsFingerprint: "fnv1a-0e1bac0a",
   // Spatial chunks split instanced dressing; rigid batches remain shared.
-  fingerprint: "fnv1a-d20b7064",
+  fingerprint: "fnv1a-015159e9",
 });
 const PREMIGRATION_FORGE_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -696,7 +696,7 @@ const PREMIGRATION_FORGE_BASELINE = Object.freeze({
   colliders: 51,
   reservationsFingerprint: "fnv1a-7c904afc",
   // Spatial chunks split instanced Forge dressing; rigid batches remain shared.
-  fingerprint: "fnv1a-910c95b0",
+  fingerprint: "fnv1a-b9f9f661",
 });
 const PREMIGRATION_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

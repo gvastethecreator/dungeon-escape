@@ -97,12 +97,9 @@ describe("luminous ward power", () => {
     const moteMaterial = motes.material as THREE.PointsMaterial;
     expect(moteMaterial.map).toBeTruthy();
     const particleTexture = moteMaterial.map;
-    if (
-      !(
-        particleTexture instanceof THREE.DataTexture ||
-        particleTexture instanceof THREE.CanvasTexture
-      )
-    ) {
+    if (!(
+      particleTexture instanceof THREE.DataTexture || particleTexture instanceof THREE.CanvasTexture
+    )) {
       throw new Error("Expected a data or canvas particle texture");
     }
     // Soft circle map is square so Points read as discs, not default squares.

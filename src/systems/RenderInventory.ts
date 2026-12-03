@@ -80,14 +80,12 @@ export function collectVisibleRenderInventory(
     const bucket = renderBucket(object.name);
     buckets.set(bucket, (buckets.get(bucket) ?? 0) + calls);
     for (const entry of visibleMaterials) {
-      if (
-        !(
-          entry instanceof THREE.MeshStandardMaterial ||
-          entry instanceof THREE.MeshPhysicalMaterial ||
-          entry instanceof THREE.MeshLambertMaterial ||
-          entry instanceof THREE.MeshPhongMaterial
-        )
-      )
+      if (!(
+        entry instanceof THREE.MeshStandardMaterial ||
+        entry instanceof THREE.MeshPhysicalMaterial ||
+        entry instanceof THREE.MeshLambertMaterial ||
+        entry instanceof THREE.MeshPhongMaterial
+      ))
         continue;
       if (entry.map) {
         mappedLitCalls += 1;

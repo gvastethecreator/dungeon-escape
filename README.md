@@ -36,7 +36,7 @@ Use **Custom Run** to open the Forge editor and inspect or reshape a generated m
 
 ## Quick start
 
-Use Bun 1.3.14 to match CI, and a current Chrome, Edge, or Firefox browser.
+Use Bun 1.4.5 to match CI, and a current Chrome, Edge, or Firefox browser.
 
 ```bash
 bun install --frozen-lockfile

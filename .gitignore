@@ -1,6 +1,7 @@
 node_modules/
 dist/
 logs/
+.css-sanitization/
 assets-source/
 docs/codemap/
 .scratch/

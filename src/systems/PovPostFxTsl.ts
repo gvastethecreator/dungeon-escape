@@ -373,7 +373,7 @@ function buildLightCompositeNode(inputTexture: any, u: PovPostFxTslUniformState)
 }
 
 const rendererState = { current: undefined as unknown };
-const historyQuad = /*@__PURE__*/ new QuadMesh();
+const historyQuad = /*@__PURE__*/ new QuadMesh(new NodeMaterial());
 const HistoryTempNode = TempNode as unknown as { new (type: string): any };
 
 class PovCrtHistoryNode extends HistoryTempNode {

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Bun 1.3.14 (the version used by CI)
+- Bun 1.4.5 (the version used by CI)
 - TypeScript 7 (installed through the project manifest)
 - A current Chrome, Edge, or Firefox browser (Safari untested). The default renderer is WebGL2; WebGPU is opt-in with `?renderer=webgpu`. Firefox uses a safer render path and a legacy Web Audio listener pose. See `RenderCapabilities` and `GameAudio.applyAudioListenerPose`.
 
