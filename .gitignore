@@ -3,7 +3,6 @@ dist/
 logs/
 .css-sanitization/
 assets-source/
-docs/codemap/
 .scratch/
 .proof-*
 .code-review-graph/

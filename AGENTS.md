@@ -14,8 +14,6 @@ Production play URL is `https://dungeon.gvaste.dev`. `bun run cloudflare:deploy`
 
 Generated logs belong under `logs/` (gitignored). Do not leave `*.log` files in source trees.
 
-The code map under `docs/codemap/` is generated local output and is gitignored. Do not hand-edit those artifacts.
-
 Never write tickets under tracked `docs/`.
 
 ## Agent skills
