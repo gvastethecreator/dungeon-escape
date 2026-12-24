@@ -26,7 +26,7 @@ describe("persistent leaderboard UI", () => {
 
   test("victory captures a bounded name and presents the trusted score", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const controller = await Bun.file(
       new URL("../src/ui/RoundResultsController.ts", import.meta.url),
     ).text();
@@ -46,31 +46,33 @@ describe("persistent leaderboard UI", () => {
 
   test("client submits the completed run and refreshes the welcome ranking", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
-    expect(source).toContain("prepareLeaderboardSubmission(");
-    expect(source).toContain("const { entry } = await submitLeaderboardEntry({");
-    expect(source).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
-    expect(source).toContain("void refreshLeaderboard();");
-    expect(source).toContain('runSource: "campaign"');
-    expect(source).toContain("isLeaderboardEligible(runSource)");
+    expect(endScreen).toContain("prepareLeaderboardSubmission(");
+    expect(endScreen).toContain("const { entry } = await submitLeaderboardEntry({");
+    expect(endScreen).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
+    expect(endScreen).toContain("void ports.refreshLeaderboard();");
+    expect(endScreen).toContain('runSource: "campaign"');
+    expect(endScreen).toContain("isLeaderboardEligible(run.source)");
     expect(source).toContain('setRunSource("custom"');
     expect(copy).toContain("Custom run · practice only");
-    expect(source).toMatch(/mode === "dead"[\s\S]*elements\.leaderboardName/);
+    expect(endScreen).toMatch(/mode === "dead"[\s\S]*elements\.leaderboardName/);
   });
 
   test("after Hall save, victory offers the next campaign biome", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(host).toContain('id="end-next-biome"');
     expect(host).toContain('id="end-next-biome" type="button" disabled');
-    expect(source).toContain("revealEndNextBiomeAfterSave()");
-    expect(source).toContain("setEndNextBiomeDisabled(");
-    expect(source).toContain("setEndNextBiomeEnabled(");
-    expect(source).toContain("nextBiomeId(");
+    expect(endScreen).toContain("revealEndNextBiomeAfterSave()");
+    expect(endScreen).toContain("setEndNextBiomeDisabled(");
+    expect(endScreen).toContain("setEndNextBiomeEnabled(");
+    expect(endScreen).toContain("nextBiomeId(");
     expect(source).toContain("startNewGameWithBiome(biomeId)");
-    expect(source).toContain("hideEndNextBiome()");
+    expect(endScreen).toContain("hideEndNextBiome()");
     expect(css).toContain("#end-next-biome:disabled");
     expect(copy).toContain("nextRun:");
     expect(copy).toContain("nextBiome:");
@@ -95,7 +97,7 @@ describe("persistent leaderboard UI", () => {
   });
 
   test("saved-game title uses only the biome in shell and runtime", async () => {
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
     expect(source).toContain("return continueBiomeLabel(state, presentation)");
     expect(source).not.toContain("return `${seed} · ${continueBiomeLabel");
@@ -105,7 +107,7 @@ describe("persistent leaderboard UI", () => {
 
   test("welcome hides the saved-game block when no save exists", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(host).toMatch(/id="welcome-save"[\s\S]*?hidden/);
@@ -129,7 +131,7 @@ describe("persistent leaderboard UI", () => {
 
   test("victory form previews the portrait in an interactive wood frame", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     expect(host).toContain('id="leaderboard-portrait-preview-face"');
     expect(host).toContain('id="leaderboard-portrait-preview"');
     expect(host).toContain('role="button"');

@@ -70,8 +70,9 @@ describe("damage feedback — HUD markup and styles", () => {
 
   test("main arms hit trauma so the camera keeps shaking after a hit", async () => {
     const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(src).toContain("hitTrauma = 1");
-    expect(src).toContain("decayHitTrauma");
-    expect(src).toContain("hitTrauma: simulationActive ? hitTrauma : 0");
+    const view = await Bun.file(new URL("../src/player/PlayView.ts", import.meta.url)).text();
+    expect(src).toContain("FEEL.trauma.hurt");
+    expect(view).toContain("decayHitTrauma");
+    expect(view).toContain("hitTrauma: active ? this.hitTrauma : 0");
   });
 });

@@ -63,21 +63,25 @@ describe("curse chest placement plan", () => {
     const source = await Bun.file(
       new URL("../src/world/StaticDungeonScene.ts", import.meta.url),
     ).text();
-    expect(source).toContain("planCurseChestPlacements");
+    const plan = await Bun.file(
+      new URL("../src/world/ResidentDungeonPlan.ts", import.meta.url),
+    ).text();
+    expect(plan).toContain("planCurseChestPlacements");
     expect(source).toContain("swarm-curse");
     expect(source).toContain("slow-curse");
     expect(source).toContain("frenzy-curse");
     expect(source).toContain("gloom-curse");
     expect(source).toContain("mirror-curse");
     expect(source).toContain("spin-curse");
-    expect(source).toContain("planOffensePowerKind");
+    expect(plan).toContain("planOffensePowerKind");
     expect(source).toContain("cull-brand");
     expect(source).toContain("shotgun");
   });
 
   test("host wires curse HUD chips and minimap markers", async () => {
-    const [main, minimap, html] = await Promise.all([
+    const [main, runHud, minimap, html] = await Promise.all([
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/ui/RunHud.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/ui/projectMinimapFeatures.ts", import.meta.url)).text(),
       Bun.file(new URL("../index.html", import.meta.url)).text(),
     ]);
@@ -87,9 +91,9 @@ describe("curse chest placement plan", () => {
     expect(html).toContain('id="spin-curse-status"');
     expect(html).toContain('id="cull-brand-status"');
     expect(html).toContain('id="shotgun-status"');
-    expect(main).toContain("PlayStatusHud");
-    expect(main).toContain("syncPlayStatusHud");
-    expect(main).toContain("playStatusHud.reset");
+    expect(runHud).toContain("PlayStatusHud");
+    expect(runHud).toContain("syncStatus(");
+    expect(main).toContain("runHud.status.reset");
     expect(main).toContain("projectLocomotionMods");
     expect(main).toContain("setLocomotionMods");
     expect(minimap).toContain('firstUncollected(input.pickups, "swarm-curse")');

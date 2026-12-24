@@ -1,6 +1,7 @@
 import { createSeededRandom } from "../core/random";
-import type { DungeonRoom, GridCell } from "../dungeon/types";
+import type { DungeonRoom, GridCell, RoomBeat } from "../dungeon/types";
 import { ENEMY_DANGER_TIER } from "../game/DifficultyDirector";
+import { openingPackSize } from "../game/EncounterDirector";
 import type { EnemyKind } from "./EnemyArchetypes";
 import { ENEMY_ROSTER } from "./EnemySpriteAtlas";
 import {
@@ -109,67 +110,21 @@ export function totalEnemySeatBudget(
   return rooms.reduce((sum, room) => sum + roomEnemySeatCap(room), 0);
 }
 
-/**
- * Assigns the opening room quota. A preferred room (normally the entrance)
- * consumes the first empty slot. Larger rooms may open with 2–4 enemies so
- * halls never start quieter than small combat rooms.
- */
-export function buildInitialRoomEnemyQuotas(
-  seed: string,
+/** Enemies that wait in each room at the start: the beat asks, the room size limits. */
+export function buildOpeningEnemyQuotas(
   rooms: readonly DungeonRoom[],
-  initialEnemies: number,
-  preferredEmptyRoomId?: number,
+  beats: readonly RoomBeat[],
+  difficulty: number,
 ): ReadonlyMap<number, number> {
-  const random = createSeededRandom(`${seed}:initial-room-occupation`);
-  const shuffled = [...rooms];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swap = random.integer(0, index);
-    [shuffled[index], shuffled[swap]] = [shuffled[swap]!, shuffled[index]!];
-  }
-  if (preferredEmptyRoomId !== undefined) {
-    const preferredIndex = shuffled.findIndex((room) => room.id === preferredEmptyRoomId);
-    if (preferredIndex >= 0) {
-      const [preferred] = shuffled.splice(preferredIndex, 1);
-      if (preferred) shuffled.unshift(preferred);
-    }
-  }
-
-  const emptyRooms = Math.ceil(rooms.length / 3);
-  const occupiedRooms = Math.max(0, rooms.length - emptyRooms);
-  const openingCaps = new Map(rooms.map((room) => [room.id, roomOpeningEnemyCap(room)]));
-  const maxOpeningSeats = rooms.reduce((sum, room) => sum + (openingCaps.get(room.id) ?? 0), 0);
-  const requested = Math.max(0, Math.min(Math.floor(initialEnemies), maxOpeningSeats));
-  const occupiedTarget = Math.min(occupiedRooms, requested);
-  const quotas = new Map<number, number>(rooms.map((room) => [room.id, 0]));
-  const occupied = shuffled.slice(emptyRooms, emptyRooms + occupiedTarget);
-
-  // Prefer seating larger rooms first when stacking beyond the first enemy.
-  const bySize = [...occupied].sort(
-    (left, right) => roomInteriorArea(right) - roomInteriorArea(left) || left.id - right.id,
+  const byRoom = new Map<number, RoomBeat>();
+  beats.forEach((beat) => byRoom.set(beat.roomId, beat));
+  return new Map(
+    rooms.map((room) => {
+      const beat = byRoom.get(room.id);
+      const wanted = beat ? openingPackSize(beat, difficulty) : 0;
+      return [room.id, Math.min(roomOpeningEnemyCap(room), wanted)];
+    }),
   );
-
-  // Seed every occupied room with one seat if the room can hold it.
-  let placed = 0;
-  for (const room of occupied) {
-    if (placed >= requested) break;
-    if ((openingCaps.get(room.id) ?? 0) >= 1) {
-      quotas.set(room.id, 1);
-      placed += 1;
-    }
-  }
-  // Stack extra opening seats into the largest rooms first.
-  for (let stack = 2; stack <= 5 && placed < requested; stack += 1) {
-    for (const room of bySize) {
-      if (placed >= requested) break;
-      const cap = openingCaps.get(room.id) ?? 0;
-      const current = quotas.get(room.id) ?? 0;
-      if (current < stack && cap >= stack) {
-        quotas.set(room.id, stack);
-        placed += 1;
-      }
-    }
-  }
-  return quotas;
 }
 
 /**

@@ -21,6 +21,70 @@ import type { ResidentEnemyRuntime } from "./ResidentEnemyRuntime";
 import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
 import type { UncannyWallRuntime } from "./UncannyWallRuntime";
 
+// WebGL specializes by light count and TSL also keys its shaders by light ID.
+// Keep a single set of emitters across stairs. Floor-owned sources still drive
+// flicker, occlusion and portal intensity, even when detail meshes are culled.
+export class ResidentPointLights extends THREE.Group {
+  private readonly sources = new Map<ResidentFloorRuntime, THREE.PointLight[]>();
+  private readonly slots: THREE.PointLight[] = [];
+  private readonly inverse = new THREE.Matrix4();
+  active: ResidentFloorRuntime | null = null;
+
+  constructor(floors: Iterable<ResidentFloorRuntime>) {
+    super();
+    this.name = "Resident point lights";
+    for (const floor of floors) {
+      const lights: THREE.PointLight[] = [];
+      floor.root.traverse((object) => {
+        if (!(object instanceof THREE.PointLight)) return;
+        object.visible = false;
+        lights.push(object);
+      });
+      this.sources.set(floor, lights);
+      while (this.slots.length < lights.length) {
+        const slot = new THREE.PointLight(0, 0);
+        this.slots.push(slot);
+        this.add(slot);
+      }
+    }
+  }
+
+  // Attached after the floor roots, once their world transforms are current.
+  override updateMatrixWorld(force?: boolean): void {
+    const lights = this.active && this.sources.get(this.active);
+    if (this.parent) this.inverse.copy(this.parent.matrixWorld).invert();
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
+      const light = lights?.[i];
+      if (!light) {
+        slot.intensity = 0;
+        continue;
+      }
+      slot.position.setFromMatrixPosition(light.matrixWorld).applyMatrix4(this.inverse);
+      slot.color.copy(light.color);
+      slot.intensity = light.intensity;
+      slot.decay = light.decay;
+      slot.distance = light.distance;
+    }
+    super.updateMatrixWorld(force);
+  }
+}
+
+// Three walks hidden children during every matrix update. Inactive slabs are
+// inert and get a full transform refresh on the first frame back in view.
+class ResidentSlab extends THREE.Group {
+  private skipped = false;
+
+  override updateMatrixWorld(force?: boolean): void {
+    if (!this.visible) {
+      this.skipped = true;
+      return;
+    }
+    super.updateMatrixWorld(this.skipped || force);
+    this.skipped = false;
+  }
+}
+
 export interface ResidentFloorRuntime {
   readonly floorIndex: number;
   readonly root: THREE.Group;
@@ -105,7 +169,7 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
 
   constructor(floorIndex: number, width: number, height: number, slabY = 0) {
     this.floorIndex = floorIndex;
-    this.root = new THREE.Group();
+    this.root = new ResidentSlab();
     this.root.name = `Dungeon resident floor ${floorIndex + 1}`;
     this.root.userData.floorIndex = floorIndex;
     this.root.position.y = slabY;
@@ -245,6 +309,16 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   registerWallFireBatchRoot(root: THREE.Group): void {
     this.assertActive();
     this.mutableWallFireBatchRoots.push(root);
+  }
+
+  // Keep neighboring meshes visible through stairwells without recompiling all
+  // lit materials each time another floor finishes a group of lights.
+  setPointLightsActive(active: boolean): void {
+    this.root.traverse((object) => {
+      if (!(object instanceof THREE.PointLight)) return;
+      if (active) object.layers.enable(0);
+      else object.layers.disable(0);
+    });
   }
 
   registerDynamicFireLight(light: THREE.PointLight): void {

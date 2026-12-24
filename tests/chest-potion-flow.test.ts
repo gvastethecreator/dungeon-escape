@@ -38,7 +38,7 @@ describe("chest potion flow", () => {
       "Power chests: two time-freeze + two wards + one annihilation pulse, spread along route",
     );
     expect(staticSceneSource).toContain("const rewardSlots =");
-    expect(staticSceneSource).toContain("floorPlan?.rewards.slots");
+    expect(staticSceneSource).toContain("floorPlan.rewards.slots");
     expect(staticSceneSource).toContain("slot.depthFraction");
   });
 

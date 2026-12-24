@@ -139,7 +139,10 @@ describe("host wiring smoke", () => {
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
       Bun.file(new URL("../index.html", import.meta.url)).text(),
     ]);
-    expect(scene).toContain("planBiomeLootBudget");
+    const plan = await Bun.file(
+      new URL("../src/world/ResidentDungeonPlan.ts", import.meta.url),
+    ).text();
+    expect(plan).toContain("planBiomeLootBudget");
     expect(scene).toContain("addFloorPickup");
     expect(scene).toContain("selectShotgunFloorSeats");
     expect(scene).toContain('source === "shotgun"');

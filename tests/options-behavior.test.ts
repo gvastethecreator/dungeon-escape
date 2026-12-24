@@ -7,6 +7,8 @@ describe("pause options behavior", () => {
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
     ]);
+    const lab = await Bun.file(new URL("../src/ui/DisplayPostFxLab.ts", import.meta.url)).text();
+    const pause = await Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text();
     expect(html).toContain('id="music-volume"');
     expect(html).toContain('id="effects-volume"');
     expect(html).toContain('id="texture-smoothing-toggle"');
@@ -28,14 +30,14 @@ describe("pause options behavior", () => {
     expect(main).not.toContain("setPaletteEffect(");
     expect(main).not.toContain("paletteDitherStrength");
     expect(main).not.toContain("palettePostEffectProfile");
-    expect(main).toContain("povPost.setDisplayTuning(displayPostFxTuning)");
+    expect(lab).toContain("povPost.setDisplayTuning(tuning)");
     expect(main).toContain("elements.displayPostFxLayer.append(elements.displayPostFxLab)");
-    expect(main).toContain("elements.shell.dataset.displayLabOpen = String(nextOpen)");
-    expect(main).toContain('elements.displayPostFxLaunch.addEventListener("click"');
+    expect(pause).toContain("elements.shell.dataset.displayLabOpen = String(nextOpen)");
+    expect(lab).toContain('elements.displayPostFxLaunch.addEventListener("click"');
     expect(styles).toContain('[data-display-lab-open="true"]');
     expect(styles).toContain(".display-post-fx-lab:not([open]) > summary");
-    expect(main).toContain("if (!localDevTools) return;");
-    expect(main).toContain("writeDisplayPostFxTuning(displayPostFxTuning)");
+    expect(lab).toContain("if (!devTools) return;");
+    expect(lab).toContain("writeDisplayPostFxTuning(tuning)");
     expect(main).not.toContain("applyTextureSmoothing(");
     expect(main.indexOf("readUserSettings()")).toBeLessThan(
       main.indexOf("new SceneTextureRegistry("),
@@ -46,12 +48,12 @@ describe("pause options behavior", () => {
   });
 
   test("handles Escape before editable controls can consume the pause shortcut", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    const handler = main.slice(
-      main.indexOf('document.addEventListener("keydown", (event) => {'),
-      main.indexOf(
+    const input = await Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text();
+    const handler = input.slice(
+      input.indexOf('document.addEventListener("keydown", (event) => {'),
+      input.indexOf(
         "elements.touchButtons.forEach",
-        main.indexOf('document.addEventListener("keydown"'),
+        input.indexOf('document.addEventListener("keydown"'),
       ),
     );
     expect(
@@ -60,64 +62,64 @@ describe("pause options behavior", () => {
     expect(handler.indexOf('event.key === "Escape" || event.code === "Escape"')).toBeLessThan(
       handler.indexOf('event.target.closest("input, textarea, select")'),
     );
-    expect(handler).toContain("if (optionsOpen) {");
+    expect(handler).toContain("if (pause.open) {");
     expect(handler).toContain('dataset.pausePane === "settings"');
-    expect(handler).toContain('setPausePane("menu")');
+    expect(handler).toContain('pause.setPane("menu")');
     expect(handler).toContain("if (elements.displayPostFxLab.open) {");
-    expect(handler).toContain("setDisplayPostFxLabOpen(false);");
-    expect(handler).toContain("resumePlay();");
+    expect(handler).toContain("pause.setDisplayLabOpen(false);");
+    expect(handler).toContain("pause.resume();");
     expect(handler).not.toContain("if (controller.getState().locked) return;");
-    expect(handler).toContain('setOptionsOpen(true, "escape");');
+    expect(handler).toContain('pause.setOpen(true, "escape");');
   });
 
   test("Escape resume does not reopen pause when pointer lock is refused", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(main).toContain("suppressPauseOnPointerUnlock");
-    expect(main).toContain("suppressPauseOnPointerUnlock = true");
-    expect(main).toContain("!suppressPauseOnPointerUnlock");
-    expect(main).toContain("COPY.status.pointerFailed");
-    expect(main).toContain('setOptionsOpen(true, "pointer-unlock")');
-    expect(main).toContain("optionsOpenByPointerUnlock");
+    const pause = await Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text();
+    expect(pause).toContain("suppressOnUnlock");
+    expect(pause).toContain("this.suppressOnUnlock = true");
+    expect(pause).toContain("!this.suppressOnUnlock");
+    expect(pause).toContain("COPY.status.pointerFailed");
+    expect(pause).toContain('this.setOpen(true, "pointer-unlock")');
+    expect(pause).toContain("openedByPointerUnlock");
     // Intentional resume must not treat a failed re-lock as a fresh pause open.
-    const onLock = main.slice(
-      main.indexOf("onLockChange(locked, message)"),
-      main.indexOf("const editorView = new LazyDungeonEditorView"),
+    const onLock = pause.slice(
+      pause.indexOf("onLockChange(locked: boolean"),
+      pause.indexOf("setPane(pane:"),
     );
-    expect(onLock).toContain("!suppressPauseOnPointerUnlock");
+    expect(onLock).toContain("!this.suppressOnUnlock");
     expect(onLock).toContain("setStatus(COPY.status.pointerFailed)");
   });
 
   test("re-arms gameplay input before pause and CRT Lab request pointer lock", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    const options = main.slice(
-      main.indexOf("function setOptionsOpen("),
-      main.indexOf("function setDisplayPostFxLabOpen("),
+    const pause = await Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text();
+    const options = pause.slice(
+      pause.indexOf("  setOpen(open"),
+      pause.indexOf("  setDisplayLabOpen(open"),
     );
-    const lab = main.slice(
-      main.indexOf("function setDisplayPostFxLabOpen("),
-      main.indexOf("function clearTouchSession("),
+    const lab = pause.slice(
+      pause.indexOf("  setDisplayLabOpen(open"),
+      pause.indexOf("  resume(): void"),
     );
-    const resume = main.slice(
-      main.indexOf("function resumePlay("),
-      main.indexOf("let mapRebuildPending"),
+    const resume = pause.slice(
+      pause.indexOf("  resume(): void"),
+      pause.indexOf("  clearTouch(): void"),
     );
 
     expect(options).toContain("controller.setEnabled(false);");
-    expect(options.indexOf("controller.setEnabled(canEnablePlayController());")).toBeGreaterThan(
-      options.indexOf("} else {"),
-    );
-    expect(lab.indexOf("controller.setEnabled(canEnablePlayController());")).toBeLessThan(
-      lab.indexOf("controller.requestPointerLock();"),
-    );
-    expect(resume.indexOf("setOptionsOpen(false);")).toBeLessThan(
+    expect(
+      options.indexOf("controller.setEnabled(this.ports.canEnablePlayController());"),
+    ).toBeGreaterThan(options.indexOf("} else {"));
+    expect(
+      lab.indexOf("controller.setEnabled(this.ports.canEnablePlayController());"),
+    ).toBeLessThan(lab.indexOf("controller.requestPointerLock();"));
+    expect(resume.indexOf("this.setOpen(false);")).toBeLessThan(
       resume.indexOf("controller.requestPointerLock();"),
     );
   });
 
   test("auto-saves a completed campaign with the persisted player identity", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const main = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     expect(main).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
-    expect(main).toContain("const hasSavedIdentity = playerProfile !== null");
+    expect(main).toContain("const hasSavedIdentity = profile.current !== null");
     expect(main).toContain("elements.leaderboardName.disabled = hasSavedIdentity");
     expect(main).toContain('elements.leaderboardSubmit.textContent = "Retry save"');
   });

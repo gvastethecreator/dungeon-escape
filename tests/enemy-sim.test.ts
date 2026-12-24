@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { FLOOR, WALL, generateDungeon } from "../src/dungeon/generateDungeon";
 import { gridToWorld } from "../src/dungeon/gridCollision";
+import type { DungeonData } from "../src/dungeon/types";
+import { PACE } from "../src/game/PaceTuning";
 import {
   enemyContactVerticalRange,
   enemyPhaseVisibility,
@@ -23,6 +25,12 @@ import {
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
 } from "../src/game/HandTorch";
+
+/** Open floor around the world origin, so a test does not depend on generated walls. */
+function openHall(): DungeonData {
+  const grid = Array.from({ length: 21 }, () => Array.from({ length: 21 }, () => FLOOR));
+  return { width: 21, height: 21, grid } as unknown as DungeonData;
+}
 
 function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
   const arch = ENEMY_ARCHETYPES[kind];
@@ -61,14 +69,15 @@ describe("EnemySim", () => {
     expect(first.knockHits).toBe(0);
     expect(enemy.attackPulse).toBe(1);
     expect(enemy.hitCooldown).toBeGreaterThan(0);
-    expect(tickEnemySim([enemy], { ...context, delta: 0.1 }).damage).toBe(0);
-    const strike = tickEnemySim([enemy], { ...context, delta: 0.1 });
+    const half = PACE.melee.windup / 2;
+    expect(tickEnemySim([enemy], { ...context, delta: half }).damage).toBe(0);
+    const strike = tickEnemySim([enemy], { ...context, delta: half });
     expect(strike.damage).toBeGreaterThan(0);
     expect(strike.knockHits).toBe(1);
     expect(strike.attacker).toBe(enemy);
     expect(enemy.attackPulse).toBeCloseTo(0.5);
-    expect(tickEnemySim([enemy], { ...context, delta: 0.2 }).damage).toBe(0);
-    expect(enemy.attackPulse).toBe(0);
+    expect(tickEnemySim([enemy], { ...context, delta: PACE.melee.recovery }).damage).toBe(0);
+    expect(enemy.attackPulse).toBeCloseTo(0);
   });
 
   test("large opening ticks still expose the windup before any strike", () => {
@@ -99,7 +108,10 @@ describe("EnemySim", () => {
     const stepping = body("zombie-orc", 0, 0);
     const jumping = body("spider", 0, 0);
     tickEnemySim([stepping, jumping], context);
+    // A crowd takes turns: the second enemy waits for the first swing to end.
     expect(stepping.attackPulse).toBe(1);
+    expect(jumping.attackPulse).toBe(0);
+    tickEnemySim([jumping], context);
     expect(jumping.attackPulse).toBe(1);
     const step = tickEnemySim([stepping], {
       ...context,
@@ -179,7 +191,7 @@ describe("EnemySim", () => {
       tileSize: 2.4,
     };
     tickEnemySim([spider], context);
-    const result = tickEnemySim([spider], { ...context, delta: 0.2 });
+    const result = tickEnemySim([spider], { ...context, delta: PACE.melee.windup });
     expect(result.damage).toBeGreaterThan(0);
     expect(result.attacker).toBe(spider);
   });
@@ -217,7 +229,7 @@ describe("EnemySim", () => {
       tileSize: 2.4,
     };
     tickEnemySim([orc], tallContext);
-    const tallHit = tickEnemySim([orc], { ...tallContext, delta: 0.2 });
+    const tallHit = tickEnemySim([orc], { ...tallContext, delta: PACE.melee.windup });
     expect(tallHit.damage).toBeGreaterThan(0);
     expect(tallHit.attacker).toBe(orc);
   });
@@ -258,7 +270,7 @@ describe("EnemySim", () => {
   });
 
   test("luminous ward makes enemies retreat and blocks contact damage", () => {
-    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const dungeon = openHall();
     const enemy = body("zombie-orc", 0.7, 0);
     const result = tickEnemySim([enemy], {
       delta: 0.016,
@@ -287,7 +299,7 @@ describe("EnemySim", () => {
   });
 
   test("annihilation pulse flee speed exceeds the ward response", () => {
-    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const dungeon = openHall();
     const wardEnemy = body("zombie-orc", 0.7, 0);
     const pulseEnemy = body("zombie-orc", 0.7, 0);
     const player = { x: 0, y: 1.6, z: 0 };
@@ -316,7 +328,7 @@ describe("EnemySim", () => {
   });
 
   test("held torch makes close enemies flee and blocks contact", () => {
-    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const dungeon = openHall();
     const enemy = body("zombie-orc", 0.7, 0);
     const result = tickEnemySim([enemy], {
       delta: 0.016,
@@ -334,7 +346,7 @@ describe("EnemySim", () => {
   });
 
   test("held torch slows approaching enemies inside the slow ring", () => {
-    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const dungeon = openHall();
     const player = { x: 0, y: 1.6, z: 0 };
     const startX = 2.6;
     const full = body("zombie-orc", startX, 0);

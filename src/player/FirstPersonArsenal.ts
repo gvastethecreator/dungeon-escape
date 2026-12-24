@@ -257,7 +257,8 @@ export function createFirstPersonArsenal(): FirstPersonArsenalHandle {
           ] as const) {
             if (hand === 0 && options.leftHandBusy) continue;
             const side = hand === 0 ? -1 : 1;
-            const punching = swing && swing.hand === hand ? swing : null;
+            // With the torch in the left hand, the right one throws every punch.
+            const punching = swing && (options.leftHandBusy || swing.hand === hand) ? swing : null;
             // 0 guard, 1 full extension. Fast out, slower return.
             let reach = 0;
             if (punching) {

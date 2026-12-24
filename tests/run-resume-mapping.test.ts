@@ -89,6 +89,7 @@ describe("run resume mapping", () => {
         phoenixCharges: 0,
         arsenal: { owned, current: "crossbow", ammo: { crossbow: 7 } },
         collapseRemaining: 42.5,
+        clearedArenas: { "1": [4] },
       },
       exploration,
       campaign: { rootSeed: "ROOT", biomeId: "frost" },
@@ -124,6 +125,7 @@ describe("run resume mapping", () => {
       phoenixCharges: 0,
       arsenal: { owned: ["cleaver", "crossbow"], current: "crossbow", ammo: { crossbow: 7 } },
       collapseRemaining: 42.5,
+      clearedArenas: { "1": [4] },
       activeFloor: 1,
       campaignRootSeed: "ROOT",
       campaignBiomeId: "frost",
@@ -171,6 +173,7 @@ describe("run resume mapping", () => {
           phoenixCharges: 0,
           arsenal: { owned: [], current: "fists", ammo: {} },
           collapseRemaining: null,
+          clearedArenas: {},
         },
         exploration: {
           activeFloor: 0,

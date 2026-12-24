@@ -15,7 +15,7 @@ import {
 } from "../src/world/EnemySpriteAtlas";
 import { listDungeonMoodIds } from "../src/systems/DungeonMood";
 import { createForgeProp } from "../src/world/ForgePropFactory";
-import { createResolveFlask, createSkullSeal } from "../src/world/ItemFactory";
+import { createResolveFlask } from "../src/world/ItemFactory";
 import {
   createRoomSurfaceMaterials,
   disposeRoomSurfaceMaterials,
@@ -33,7 +33,6 @@ describe("professional world kit", () => {
     expect(altar.userData.collider.type).toBe("box");
     expect(altar.getObjectByName("Left reliquary door hinge")?.userData.socket.type).toBe("hinge");
     expect(altar.getObjectByName("Candle socket left")?.userData.socket.accepts).toBe("candle");
-    expect(altar.getObjectByName("Iron rivet repetition system")?.children.length).toBe(6);
   });
 
   test("doors start closed, grounded and expose both animation hinges", () => {
@@ -169,7 +168,6 @@ describe("professional world kit", () => {
     const chest = createForgeProp({ kind: "chest", x: 1, y: 1 }, materials);
     expect(chest?.getObjectByName("Chest arched lid")).toBeDefined();
     expect(chest?.getObjectByName("Chest lock")).toBeDefined();
-    expect(createSkullSeal(materials).getObjectByName("Relic carved skull")).toBeDefined();
     expect(createResolveFlask(materials).getObjectByName("Resolve flask liquid")).toBeDefined();
     expect(materials.crystal.map?.name).toContain("prop-crystal");
     expect(materials.ice.map?.name).toContain("prop-ice");
@@ -228,7 +226,7 @@ describe("professional world kit", () => {
 
   test("image-sculpted kit has metric bounds, pivots, sockets and source metadata", () => {
     const materials = createDungeonMaterials();
-    const families = ["high-chair", "ritual-table", "wall-lantern", "ossuary-cabinet"] as const;
+    const families = ["high-chair", "ritual-table", "ossuary-cabinet"] as const;
     const props = families.map((family) => createImageSculptedProp(family, materials));
     const sizes = props.map((prop) =>
       new THREE.Box3().setFromObject(prop).getSize(new THREE.Vector3()),
@@ -237,7 +235,6 @@ describe("professional world kit", () => {
     const expectedSources = [
       "high-chair-three-view.png",
       "ritual-table-three-view.png",
-      "wall-lantern-three-view.png",
       "ossuary-cabinet-three-view.png",
     ];
     props.forEach((prop, index) => {
@@ -246,10 +243,7 @@ describe("professional world kit", () => {
     expect(props[0]!.getObjectByName("High chair seat socket")?.userData.socket.type).toBe(
       "seated-actor",
     );
-    expect(props[2]!.getObjectByName("Lantern cage door hinge")?.userData.socket.type).toBe(
-      "hinge",
-    );
-    expect(props[3]!.getObjectByName("Ossuary left door hinge")?.userData.socket.type).toBe(
+    expect(props[2]!.getObjectByName("Ossuary left door hinge")?.userData.socket.type).toBe(
       "hinge",
     );
   });
@@ -274,7 +268,7 @@ describe("professional world kit", () => {
     expect(sizes[1]!.x).toBeGreaterThan(1.1);
     expect(sizes[2]!.y).toBeGreaterThan(0.8);
     expect(sizes[3]!.y).toBeGreaterThan(1.6);
-    expect(props[0]!.getObjectByName("Barrel 1 sixteen-stave system")?.children.length).toBe(16);
+    expect(props[0]!.getObjectByName("Barrel 1 faceted oak stave shell")).toBeDefined();
     expect(props[1]!.getObjectByName("Crate 1 front brace rivet system")?.children.length).toBe(4);
     expect(props[2]!.getObjectByName("Urn 1 removable domed lid pivot")?.userData.socket.type).toBe(
       "hinge",

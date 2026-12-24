@@ -18,7 +18,7 @@ import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
 import { STONE_ORDER, type StoneId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
-export const LOCAL_RUN_SAVE_VERSION = 4 as const;
+export const LOCAL_RUN_SAVE_VERSION = 5 as const;
 export type CustomMapKind = "procedural" | "forge";
 
 /** Player + clock fields that domain session sync does not carry. */
@@ -71,6 +71,8 @@ export interface LocalRunResumeState {
   arsenal?: ArsenalProgress;
   /** Cave-in clock after the fourth stone; absent until the portal opens. */
   collapseRemaining?: number;
+  /** Cleared arena rooms by zero-based floor. They do not start or pay again. */
+  clearedArenas?: Record<string, number[]>;
   /** Active zero-based floor in a deterministic campaign floor set. */
   activeFloor?: number;
   /** Root seed used to regenerate every sibling floor. */
@@ -84,17 +86,16 @@ export interface LocalRunResumeState {
 }
 
 export interface LocalRunSave {
-  version: 1 | 2 | 3 | typeof LOCAL_RUN_SAVE_VERSION;
+  version: typeof LOCAL_RUN_SAVE_VERSION;
   savedAt: number;
   state: DungeonDomainState;
-  /** Present on v2 saves; missing on older item-only continues. */
+  /** Optional until the first runtime checkpoint. */
   resume?: LocalRunResumeState;
   /**
    * Campaign runs may rank. Custom runs never do.
-   * Missing on older saves → treated as campaign for continue compatibility.
    */
   runSource?: RunSource;
-  /** v4 distinguishes reproducible custom seeds from session-only Forge imports. */
+  /** Distinguishes reproducible custom seeds from session-only Forge imports. */
   customMapKind?: CustomMapKind;
 }
 
@@ -300,6 +301,13 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
       value.collapseRemaining > COLLAPSE_MAX_SECONDS)
   )
     return false;
+  if (value.clearedArenas !== undefined) {
+    if (!isRecord(value.clearedArenas)) return false;
+    for (const [floor, rooms] of Object.entries(value.clearedArenas)) {
+      if (!/^\d$/.test(floor) || !Array.isArray(rooms)) return false;
+      if (!rooms.every((room) => Number.isInteger(room) && room >= 0)) return false;
+    }
+  }
   if (!Array.isArray(value.visitedCells)) return false;
   if (!value.visitedCells.every((cell) => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell))) {
     return false;
@@ -336,20 +344,25 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   return true;
 }
 
-export function readLocalRunSave(storage?: StoragePort): LocalRunSave | null {
+export function readLocalRunSave(
+  storage?: StoragePort,
+  onObsolete?: (notice: string) => void,
+): LocalRunSave | null {
   try {
     const raw = (storage ?? localStorage).getItem(LOCAL_RUN_SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!isRecord(parsed) || typeof parsed.savedAt !== "number") return null;
     if (!Number.isFinite(parsed.savedAt) || !isDungeonDomainState(parsed.state)) return null;
-    if (
-      parsed.version !== 1 &&
-      parsed.version !== 2 &&
-      parsed.version !== 3 &&
-      parsed.version !== LOCAL_RUN_SAVE_VERSION
-    )
+    if (parsed.version !== LOCAL_RUN_SAVE_VERSION) {
+      if (typeof parsed.version === "number" && [1, 2, 3, 4].includes(parsed.version)) {
+        clearLocalRunSave(storage);
+        onObsolete?.(
+          "Maps have changed. Your old run was removed. Your profile and settings are safe.",
+        );
+      }
       return null;
+    }
     const resume =
       parsed.resume === undefined
         ? undefined
@@ -399,7 +412,7 @@ export function writeLocalRunSave(
   }
 }
 
-/** Older saves without runSource stay campaign-eligible so mid-run continues still rank. */
+/** An unspecified source represents a campaign run. */
 export function runSourceFromLocalSave(save: LocalRunSave | null): RunSource {
   return save?.runSource === "custom" ? "custom" : "campaign";
 }

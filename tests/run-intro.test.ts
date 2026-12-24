@@ -10,6 +10,7 @@ describe("new-game map theater intro", () => {
 
   test("main delegates New Game and Hall seeds to the run intro director", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const fade = await Bun.file(new URL("../src/ui/SceneFade.ts", import.meta.url)).text();
     const forge = await Bun.file(new URL("../src/forge/main.js", import.meta.url)).text();
     const director = await Bun.file(
       new URL("../src/game/RunIntroDirector.ts", import.meta.url),
@@ -27,8 +28,9 @@ describe("new-game map theater intro", () => {
     expect(director).toContain("clearLoader");
     expect(director).toContain("showLoader: false");
     expect(source).toContain("setSceneLoaderVisible");
-    expect(source).toContain("sceneLoaderEnemy.show(resolveSceneLoaderMoodId())");
-    expect(source).toContain("sceneLoaderEnemy.hide()");
+    expect(source).toContain("moodId: resolveSceneLoaderMoodId");
+    expect(fade).toContain("enemy.show(ports.moodId())");
+    expect(fade).toContain("enemy.hide()");
     expect(source).toContain("generateDungeonBuild");
     expect(forge).toContain("black-flag:forge-presentation");
     expect(forge).toContain("hostDungeon");

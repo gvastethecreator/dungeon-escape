@@ -1733,6 +1733,37 @@ kbd {
   }
 }
 
+/* Running set piece: wave and enemies left, right under the run clock. */
+.encounter-status {
+  position: absolute;
+  top: calc(var(--safe-t) + 60px);
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  gap: 1.2ch;
+  align-items: baseline;
+  margin: 0;
+  color: #e8a24a;
+  font-family: var(--font-pixel);
+  font-size: clamp(15px, 1.5vw, 19px);
+  letter-spacing: 0.1em;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 0 rgb(0 0 0 / 92%),
+    0 0 12px rgb(0 0 0 / 88%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.encounter-status[hidden] {
+  display: none;
+}
+
+.encounter-status span {
+  color: var(--bone);
+}
+
 /* Health orb — iron-mounted glass phial with blood-red liquid */
 .health-orb {
   --orb-size: 112px;
@@ -2137,18 +2168,17 @@ kbd {
   }
 }
 
+/* Move the orb, never scale it: scaling makes Chrome repaint it for 0.4 s. */
 @keyframes health-hurt {
-  0% {
-    transform: scale(1);
+  0%,
+  100% {
+    transform: translateY(0);
   }
   30% {
-    transform: scale(1.08) translateY(1px);
+    transform: translateY(4px);
   }
   55% {
-    transform: scale(0.96);
-  }
-  100% {
-    transform: scale(1);
+    transform: translateY(-2px);
   }
 }
 

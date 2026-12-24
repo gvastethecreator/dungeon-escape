@@ -319,12 +319,13 @@ describe("GameAudio dungeon soundscape", () => {
 
   test("main wires menu and end-screen music beds", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     expect(main).toContain('setMusicBed("menu")');
     expect(main).toContain('setMusicBed("hall")');
     expect(main).toContain('setMusicBed("biome-select")');
     expect(main).toContain("syncWelcomeMusic()");
-    expect(main).toContain('setMusicBed("win")');
-    expect(main).toContain('setMusicBed("lose")');
+    expect(endScreen).toContain('setMusicBed("win")');
+    expect(endScreen).toContain('setMusicBed("lose")');
     expect(main).toContain("musicTrackForBiome");
     expect(main).toContain("portalOpen");
     expect(main).toContain("setActiveBiomeMusic");
@@ -545,7 +546,8 @@ describe("GameAudio dungeon soundscape", () => {
 
   test("touch play stays active when the browser rejects pointer lock", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(main).toContain("const hasActivePlayInput = locked || touchSessionActive;");
+    const pause = await Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text();
+    expect(pause).toContain("const hasActivePlayInput = locked || this.touchActive;");
     expect(main).toContain('playRuntime.state().runMode === "playing"');
   });
 

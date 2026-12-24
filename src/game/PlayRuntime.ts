@@ -86,6 +86,7 @@ export interface PlayRuntimeProgress {
     phoenixCharges?: number;
     arsenal?: ArsenalProgress;
     collapseRemaining?: number;
+    clearedArenas?: Readonly<Record<string, readonly number[]>>;
   };
   player: { x: number; z: number };
 }

@@ -110,7 +110,7 @@ describe("Play HUD structure (Ash Binding)", () => {
   test("death offers the same layout and a new dungeon as separate actions", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     expect(host).toContain('id="retry"');
     expect(host).toContain('id="new-dungeon"');
     expect(host).toContain('id="end-next-biome"');
@@ -146,7 +146,7 @@ describe("Play HUD structure (Ash Binding)", () => {
 
   test("victory has generated art and real run result fields", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const art = Bun.file(
       new URL("../public/assets/ui/biome-screens/ancient-ending.webp", import.meta.url),
@@ -241,7 +241,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     const [host, controller, source, css] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
       Bun.file(new URL("../src/player/FirstPersonController.ts", import.meta.url)).text(),
-      Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
     ]);
     const touchControls = host.match(/<nav class="touch-controls"[\s\S]*?<\/nav>/)?.[0] ?? "";
@@ -278,18 +278,20 @@ describe("Play HUD structure (Ash Binding)", () => {
   });
 
   test("pauses touch play after clearing held actions and keeps resume touch-ready", async () => {
-    const [host, source, css] = await Promise.all([
+    const [host, source, pauseSession, input, css] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
     ]);
     const pauseButton = host.match(/<button id="touch-pause"[\s\S]*?<\/button>/)?.[0] ?? "";
-    const clearStart = source.indexOf("function clearTouchSession(): void {");
-    const clearEnd = source.indexOf("\n}\n\nfunction resumePlay", clearStart);
-    const pauseStart = source.indexOf("function pauseTouchPlay(): void {");
-    const pauseEnd = source.indexOf("\n}\n\nfunction clearTouchSessionWhenHidden", pauseStart);
-    const cleanup = source.slice(clearStart, clearEnd);
-    const pause = source.slice(pauseStart, pauseEnd);
+    const clearStart = pauseSession.indexOf("  clearTouch(): void {");
+    const clearEnd = pauseSession.indexOf("\n  }\n", clearStart);
+    const pauseStart = pauseSession.indexOf("  pauseTouch(): void {");
+    const pauseEnd = pauseSession.indexOf("\n  }\n", pauseStart);
+    const cleanup = pauseSession.slice(clearStart, clearEnd);
+    const pause = pauseSession.slice(pauseStart, pauseEnd);
 
     expect(pauseButton).toContain('type="button"');
     expect(pauseButton).toContain('aria-label="Pause game"');
@@ -299,32 +301,32 @@ describe("Play HUD structure (Ash Binding)", () => {
     );
     expect(css).toMatch(/\.touch-controls \.touch-pause\s*\{[^}]*font-size:\s*9px;/s);
     expect(cleanup).toContain("controller.setVirtualAction(action, false);");
-    expect(cleanup).toContain("uiInteractQueued = false;");
-    expect(cleanup).toContain("touchSessionActive = false;");
-    expect(pause.indexOf("clearTouchSession();")).toBeLessThan(
-      pause.indexOf("setOptionsOpen(true);"),
+    expect(cleanup).toContain("this.interactQueued = false;");
+    expect(cleanup).toContain("this.touchActive = false;");
+    expect(pause.indexOf("this.clearTouch();")).toBeLessThan(pause.indexOf("this.setOpen(true);"));
+    expect(pause).toContain("this.resumeWithTouch = true;");
+    expect(input).toContain(
+      'elements.touchPause.addEventListener("click", () => pause.pauseTouch());',
     );
-    expect(pause).toContain("resumeTouchControls = true;");
-    expect(source).toContain('elements.touchPause.addEventListener("click", pauseTouchPlay);');
-    expect(source).toContain('elements.optionsResume.addEventListener("click", resumePlay);');
-    // Touch resume skips pointer lock; desktop resume requests it after closing pause.
-    expect(source).toMatch(/if\s*\(\s*useTouchControls\s*\)\s*\{/);
-    expect(source).toMatch(
-      /if\s*\(\s*engineMode === "play"\s*&&\s*playRuntime\.state\(\)\.runMode === "playing"\s*\)\s*\{\s*controller\.requestPointerLock\(\);/,
-    );
-    expect(source).toContain("suppressPauseOnPointerUnlock");
-    expect(source).toContain('window.addEventListener("pagehide", clearTouchSession);');
     expect(source).toContain(
-      'document.addEventListener("visibilitychange", clearTouchSessionWhenHidden);',
+      'elements.optionsResume.addEventListener("click", () => pause.resume());',
     );
-    expect(source).toContain('if (document.visibilityState === "hidden") clearTouchSession();');
+    // Touch resume skips pointer lock; desktop resume requests it after closing pause.
+    expect(pauseSession).toMatch(/if\s*\(\s*useTouchControls\s*\)\s*\{/);
+    expect(pauseSession).toMatch(
+      /if\s*\(\s*run\.engineMode === "play"\s*&&\s*run\.playing\s*\)\s*controller\.requestPointerLock\(\);/,
+    );
+    expect(pauseSession).toContain("suppressOnUnlock");
+    expect(source).toContain('window.addEventListener("pagehide", () => pause.clearTouch());');
+    expect(source).toContain('if (document.visibilityState === "hidden") pause.clearTouch();');
     expect(source).toContain('window.addEventListener("pagehide", () => localRunSave.flush());');
   });
 
   test("pause menu puts resume first and keeps restart secondary", async () => {
-    const [host, source, css, editorCss, copySource] = await Promise.all([
+    const [host, source, pauseSession, css, editorCss, copySource] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
       Bun.file(new URL("../src/styles/editor.css", import.meta.url)).text(),
       Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text(),
@@ -381,8 +383,9 @@ describe("Play HUD structure (Ash Binding)", () => {
 
     expect(source).toContain("function restartCurrentMap(): void");
     expect(source).toContain("function returnToMainScreen(): void");
-    expect(source).toContain("function setPausePane(");
-    expect(source).toContain("function syncPauseLedger(");
+    expect(pauseSession).toContain("setPane(pane:");
+    expect(pauseSession).toContain("this.ports.ledger()");
+    expect(source).toContain("COPY.pause.ledger(");
     expect(source).toContain('elements.optionsRestart.addEventListener("click"');
     expect(source).toContain('elements.optionsHome.addEventListener("click"');
     expect(source).toContain('elements.optionsSettings.addEventListener("click"');

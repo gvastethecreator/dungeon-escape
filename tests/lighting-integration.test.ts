@@ -26,8 +26,7 @@ import {
 } from "../src/world/EnemyBillboardMaterial";
 import {
   ENEMY_ARCHETYPES,
-  enemyCeilingY,
-  enemyGroundY,
+  enemyRestY,
   getEnemySpriteRenderMetrics,
   isLowProfileEnemy,
 } from "../src/world/EnemyArchetypes";
@@ -384,11 +383,9 @@ describe("integrated dungeon lighting", () => {
     ).toBeUndefined();
   });
 
-  test("wall torch keeps spherical halos and no forward light cone", () => {
+  test("wall torch keeps a wall glow and no forward light cone", () => {
     const torch = createWallTorch(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), true);
-    expect(torch.root.getObjectsByProperty("name", "Wall torch spherical light halo")).toHaveLength(
-      2,
-    );
+    expect(torch.root.getObjectByName("Torch wall glow card")).toBeDefined();
     expect(torch.root.getObjectByName("Wall torch light volume")).toBeUndefined();
   });
 
@@ -426,10 +423,12 @@ describe("integrated dungeon lighting", () => {
 
     for (const kind of Object.keys(ENEMY_ARCHETYPES) as (keyof typeof ENEMY_ARCHETYPES)[]) {
       const sprite = getEnemySpriteRenderMetrics(kind);
-      const y = kind === "imp" ? enemyCeilingY(kind, 4.4) : enemyGroundY(kind);
+      const y = enemyRestY(kind);
       const feetY = enemyOpaqueFeetY(y, sprite.planeHeight, sprite.bottomPaddingRatio);
       if (kind === "imp") {
-        expect(feetY).toBeGreaterThan(2.5);
+        // Imps fly at head height, inside the reach of a fist.
+        expect(feetY).toBeGreaterThan(0.8);
+        expect(feetY).toBeLessThan(1.4);
       } else if (ENEMY_ARCHETYPES[kind].hoverOffset > 0) {
         expect(feetY).toBeGreaterThan(0.15);
       } else {

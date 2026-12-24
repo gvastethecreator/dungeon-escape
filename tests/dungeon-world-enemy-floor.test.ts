@@ -1,9 +1,11 @@
+import { STONE_ORDER } from "../src/ui/copy";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { worldToGrid } from "../src/dungeon/gridCollision";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import type { DungeonData } from "../src/dungeon/types";
+import { PACE } from "../src/game/PaceTuning";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import { DungeonLoadTrace } from "../src/systems/DungeonLoadTrace";
@@ -45,39 +47,39 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 138,
-    active: 53,
-    reserve: 85,
-    billboardKinds: 10,
-    rawBatches: 11,
-    hash: "f31d96a1",
+    count: 142,
+    active: 43,
+    reserve: 99,
+    billboardKinds: 11,
+    rawBatches: 12,
+    hash: "de782d34",
   },
   {
     floorIndex: 1,
-    count: 163,
-    active: 52,
-    reserve: 111,
+    count: 152,
+    active: 44,
+    reserve: 108,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "d1c2c9a5",
+    hash: "0533e760",
   },
   {
     floorIndex: 2,
-    count: 145,
-    active: 48,
-    reserve: 97,
+    count: 150,
+    active: 43,
+    reserve: 107,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "abe6baa7",
+    hash: "2789efde",
   },
   {
     floorIndex: 3,
-    count: 142,
-    active: 50,
-    reserve: 92,
+    count: 139,
+    active: 43,
+    reserve: 96,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "b4628f48",
+    hash: "82a9f7c7",
   },
 ]);
 
@@ -308,12 +310,12 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.seats, 0),
-      ).toBe(588);
+      ).toBe(583);
       expect(
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.active, 0),
-      ).toBe(203);
+      ).toBe(173);
 
       const runtimeRoots = ENEMY_FLOOR_FIXTURE.map(
         ({ floorIndex }) => stackedWorld.getResidentEnemyRuntime(floorIndex)!.root,
@@ -464,7 +466,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       contact.y = floor0.floorSlabY + PLAYER_COMBAT_EYE_HEIGHT;
 
       expect(world.update(0, contact, false).damage).toBe(0);
-      const activeHit = world.update(0.2, contact, false);
+      const activeHit = world.update(PACE.melee.windup, contact, false);
       expect(activeHit.damage).toBeGreaterThan(0);
       expect(world.getActiveEnemyRuntime()).toBe(floor0);
 
@@ -563,8 +565,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         chests: floor0.chests.length,
         pickups: floor0.pickups.length,
       }).toEqual({
-        doors: 20,
-        chests: 13,
+        doors: 18,
+        chests: 7,
         pickups: 26,
       });
 
@@ -582,8 +584,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         restoreArrays.forEach((restore) => restore());
       }
       expect({ doorIterations, chestIterations, pickupIterations }).toEqual({
-        doorIterations: 20,
-        chestIterations: 13,
+        doorIterations: 18,
+        chestIterations: 7,
         pickupIterations: 26,
       });
 
@@ -711,6 +713,11 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(floor3.staircases).toHaveLength(0);
       expect(floor0.staircases[0]!.root.parent).toBe(floor0.root);
       expect(floor1.staircases[0]!.root.parent).toBe(floor1.root);
+
+      world.rebindActiveDungeon(floorSet.floors[1]!);
+      world.restoreSession(STONE_ORDER);
+      world.rebindActiveDungeon(floorSet.floors[3]!);
+      expect(world.isPortalOpen).toBe(true);
     } finally {
       world.dispose();
       restoreDocument();

@@ -24,7 +24,7 @@ describe("Dungeon Mek typography", () => {
     ).text();
     const forgeStyles = await Bun.file(new URL("../src/forge/styles.css", import.meta.url)).text();
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const main = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
 
     expect(styles).toContain('--font-gothic: "Mekzantine"');

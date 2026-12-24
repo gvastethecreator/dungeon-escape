@@ -62,7 +62,7 @@ export const STRIKES: Readonly<Record<StrikeId, StrikeSpec>> = Object.freeze({
     maxTargets: 2,
     knockback: 13,
     lift: 3.8,
-    windup: 0.13,
+    windup: 0.1,
     cooldown: 0.62,
     ammo: 0,
   }),
@@ -90,7 +90,7 @@ export const STRIKES: Readonly<Record<StrikeId, StrikeSpec>> = Object.freeze({
     maxTargets: 4,
     knockback: 7.5,
     lift: 2.4,
-    windup: 0.14,
+    windup: 0.12,
     cooldown: 0.58,
     ammo: 0,
   }),
@@ -104,7 +104,7 @@ export const STRIKES: Readonly<Record<StrikeId, StrikeSpec>> = Object.freeze({
     maxTargets: 3,
     knockback: 11,
     lift: 4.6,
-    windup: 0.22,
+    windup: 0.19,
     cooldown: 0.82,
     ammo: 0,
   }),
@@ -172,6 +172,9 @@ export const CHEST_WEAPON_ORDER: readonly WeaponId[] = Object.freeze([
   "crossbow",
   "sword",
 ]);
+
+/** What the hand takes when a gun runs dry, best first. */
+const DRY_GUN_ORDER: readonly WeaponId[] = Object.freeze(["sword", "mace", "cleaver"]);
 
 export interface ActiveStrike {
   strike: StrikeId;
@@ -300,7 +303,7 @@ export function tickArsenal(state: ArsenalState, delta: number, out: StrikeId[] 
 /**
  * Start a strike with the held weapon. The shotgun is fired by Shotgun.ts;
  * this returns "shotgun" so the caller routes the press there.
- * Empty ranged weapons drop back to fists, like any boomer shooter.
+ * An empty gun drops back to the best owned blade, or to fists.
  */
 export function tryAttack(state: ArsenalState): StrikeId | null {
   if (state.current === "shotgun") return "shotgun";
@@ -309,7 +312,7 @@ export function tryAttack(state: ArsenalState): StrikeId | null {
   if (weapon.ranged) {
     const rounds = state.ammo[state.current] ?? 0;
     if (rounds <= 0) {
-      selectWeapon(state, "fists");
+      selectWeapon(state, closeWeapon(state));
       return null;
     }
     state.ammo[state.current] = rounds - 1;
@@ -332,11 +335,15 @@ export function tryKick(state: ArsenalState): boolean {
   return true;
 }
 
+function closeWeapon(state: Readonly<ArsenalState>): WeaponId {
+  return DRY_GUN_ORDER.find((id) => state.owned.includes(id)) ?? "fists";
+}
+
 /** Called after a ranged weapon fires its last round and its swing finished. */
 export function dropEmptyWeapon(state: ArsenalState): void {
   const weapon = STRIKES[state.current];
   if (weapon.ranged && state.current !== "shotgun" && (state.ammo[state.current] ?? 0) <= 0) {
-    if (!state.swing) selectWeapon(state, "fists");
+    if (!state.swing) selectWeapon(state, closeWeapon(state));
   }
 }
 
@@ -378,7 +385,7 @@ export function revokeWeapon(state: ArsenalState, id: WeaponId): void {
   if (id === "fists") return;
   state.owned = state.owned.filter((owned) => owned !== id);
   if (state.current === id) {
-    state.current = "fists";
+    state.current = closeWeapon(state);
     state.swing = null;
   }
 }

@@ -129,8 +129,9 @@ describe("welcome and map flow", () => {
 
   test("M uses the large map state and keeps the compact map available", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const input = await Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(source).toContain('event.code === "KeyM"');
+    expect(input).toContain('event.code === "KeyM"');
     expect(source).toContain('classList.toggle("is-expanded", mapExpanded)');
     expect(css).toContain(".map-panel.is-expanded");
     expect(css).not.toContain(".map-panel.is-collapsed");

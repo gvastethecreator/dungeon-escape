@@ -151,7 +151,10 @@ function hydrateWelcome(): void {
   }
   profileAvatarControl.setIndex(avatarDraft);
 
-  const save = readLocalRunSave();
+  let savedMapNotice = "";
+  const save = readLocalRunSave(undefined, (notice) => {
+    savedMapNotice = notice;
+  });
   const canContinue = canContinueLocalRun(save);
   continueButton.disabled = !canContinue;
   welcomeSave.hidden = !canContinue;
@@ -170,7 +173,7 @@ function hydrateWelcome(): void {
     element<HTMLElement>("welcome-save-title").textContent = "";
     element<HTMLElement>("welcome-save-details").textContent = "";
     element<HTMLElement>("welcome-save-meta").textContent = "";
-    status.textContent = "";
+    status.textContent = savedMapNotice;
   }
   const musicButton = element<HTMLButtonElement>("welcome-music-toggle");
   applyWelcomeMusicToggle(musicButton, musicMuted, musicMuted ? "Enable music" : "Disable music");

@@ -7,6 +7,7 @@ import {
   grantWeapon,
   nextChestWeapon,
   restoreArsenal,
+  revokeWeapon,
   snapshotArsenal,
   STRIKES,
   tickArsenal,
@@ -51,7 +52,7 @@ describe("Arsenal", () => {
     expect(arsenal.swing?.hand).not.toBe(undefined);
   });
 
-  test("ranged weapons spend rounds and fall back to fists when empty", () => {
+  test("an empty gun falls back to fists, or to the best owned blade", () => {
     const arsenal = createArsenal();
     grantWeapon(arsenal, "hand-cannon");
     arsenal.ammo["hand-cannon"] = 1;
@@ -61,6 +62,12 @@ describe("Arsenal", () => {
     tickArsenal(arsenal, STRIKES["hand-cannon"].cooldown + 0.3);
     dropEmptyWeapon(arsenal);
     expect(arsenal.current).toBe("fists");
+
+    grantWeapon(arsenal, "cleaver");
+    grantWeapon(arsenal, "mace");
+    grantWeapon(arsenal, "shotgun");
+    revokeWeapon(arsenal, "shotgun");
+    expect(arsenal.current).toBe("mace");
   });
 
   test("chests hand out every weapon once, then refill the emptiest gun", () => {

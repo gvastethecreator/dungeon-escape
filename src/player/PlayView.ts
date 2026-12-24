@@ -1,0 +1,179 @@
+/**
+ * What the player feels through the eyes: the hands, the camera shake after a hit and the
+ * lens of the screen. It writes the camera only after the controller has placed it.
+ */
+import * as THREE from "three";
+import type { ArsenalState } from "../game/Arsenal";
+import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
+import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
+import { computeHazardFeel, decayHazardHitBoost } from "../systems/HazardFeel";
+import type { PovPostFx } from "../systems/PovPostFx";
+import {
+  computePovFeel,
+  decayExhaustionTrauma,
+  decayHitTrauma,
+  PovFeelState,
+  samplePovShake,
+} from "../systems/povFeel";
+import { createFirstPersonArsenal } from "./FirstPersonArsenal";
+import { FirstPersonMotion, type FirstPersonMotionInput } from "./FirstPersonMotion";
+import { createFirstPersonShotgun } from "./FirstPersonShotgun";
+import { createFirstPersonTorch } from "./FirstPersonTorch";
+
+export interface PlayViewPorts {
+  camera: THREE.PerspectiveCamera;
+  scene: THREE.Object3D;
+  /** Sprint speed in metres per second. */
+  maxSpeed: number;
+  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel">;
+}
+
+export interface PlayViewFrame {
+  delta: number;
+  seconds: number;
+  /** The simulation runs: no pause, no menu. */
+  active: boolean;
+  /** `active`, and the run has not ended. */
+  handsActive: boolean;
+  reducedMotion: boolean;
+  player: FirstPersonMotionInput & { readonly speed: number };
+  justExhausted: boolean;
+  threatDistance: number | null;
+  torchFuel: number;
+  /** Brightness of the lantern in this frame. */
+  lantern: number;
+  arsenal: Readonly<ArsenalState>;
+  shotgunEquipped: boolean;
+  shotgunPumpRemaining: number;
+  mobilityBoostRemaining: number;
+  hazardKind: Parameters<typeof computeHazardFeel>[0];
+  redTint: number;
+  moodId: DungeonMoodId | null;
+}
+
+export class PlayView {
+  private readonly torch = createFirstPersonTorch();
+  private readonly shotgun = createFirstPersonShotgun();
+  /** Sprite fists, kick and chest weapons. */
+  private readonly arsenal = createFirstPersonArsenal();
+  private readonly motion = new FirstPersonMotion();
+  private readonly feel = new PovFeelState();
+  private readonly shakeEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  /** Brief boost for the hazard lens right after a surface damage tick (0..1). */
+  private hazardHitBoost = 0;
+  /** Residual camera trauma after a hit (0..1); keeps shaking for a few seconds. */
+  private hitTrauma = 0;
+  /** Residual camera wobble after sprint stamina empties (0..1). */
+  private exhaustionTrauma = 0;
+
+  constructor(private readonly ports: PlayViewPorts) {
+    for (const hand of [this.torch, this.shotgun, this.arsenal]) {
+      hand.attach(ports.camera, ports.scene);
+      hand.setVisible(false);
+    }
+  }
+
+  shake(trauma: number): void {
+    this.hitTrauma = Math.max(this.hitTrauma, trauma);
+  }
+
+  jolt(strength: number): void {
+    this.arsenal.impact(strength);
+  }
+
+  hazardHit(): void {
+    this.hazardHitBoost = 1;
+  }
+
+  kickShotgun(): void {
+    this.shotgun.kick();
+  }
+
+  setMood(mood: DungeonMood): void {
+    this.torch.setMood(mood);
+  }
+
+  setWarmupVisible(visible: boolean): void {
+    this.torch.setWarmupVisible(visible);
+    this.shotgun.setWarmupVisible(visible);
+  }
+
+  reset(): void {
+    this.hazardHitBoost = 0;
+    this.hitTrauma = 0;
+    this.exhaustionTrauma = 0;
+    this.feel.reset();
+  }
+
+  update(frame: PlayViewFrame): void {
+    const { active, delta } = frame;
+    this.hazardHitBoost = active ? decayHazardHitBoost(this.hazardHitBoost, delta) : 0;
+    this.hitTrauma = active ? decayHitTrauma(this.hitTrauma, delta) : 0;
+    if (active && frame.justExhausted) this.exhaustionTrauma = 1;
+    this.exhaustionTrauma = active ? decayExhaustionTrauma(this.exhaustionTrauma, delta) : 0;
+    this.updateHands(frame);
+    this.updateLens(frame);
+  }
+
+  private updateHands(frame: PlayViewFrame): void {
+    const { delta, seconds, handsActive, torchFuel, arsenal } = frame;
+    this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
+    const showTorch = handsActive && torchFuel > 0;
+    this.torch.setVisible(showTorch);
+    if (showTorch) {
+      const fuelFade = Math.min(1, torchFuel / 1.2);
+      this.torch.update(delta, seconds, this.motion, frame.lantern * fuelFade);
+    }
+    this.arsenal.setVisible(handsActive);
+    if (handsActive) {
+      this.arsenal.update(delta, seconds, this.motion, arsenal, {
+        leftHandBusy: showTorch,
+        showWeapon: arsenal.current !== "shotgun",
+      });
+    }
+    const showShotgun = handsActive && frame.shotgunEquipped && arsenal.current === "shotgun";
+    this.shotgun.setVisible(showShotgun);
+    if (showShotgun) {
+      this.shotgun.update(delta, seconds, this.motion, frame.shotgunPumpRemaining);
+    }
+  }
+
+  /** Close enemies shake a little; hits keep the lens unstable for a few seconds. */
+  private updateLens(frame: PlayViewFrame): void {
+    const { active, reducedMotion } = frame;
+    const { camera, povPost, maxSpeed } = this.ports;
+    const target = computePovFeel({
+      sprinting: frame.player.sprinting && active,
+      speedRatio: active ? THREE.MathUtils.clamp(frame.player.speed / maxSpeed, 0, 1) : 0,
+      threatDistance: active ? frame.threatDistance : null,
+      hitTrauma: active ? this.hitTrauma : 0,
+      exhaustionTrauma: active ? this.exhaustionTrauma : 0,
+      // Ease the tail out over the last ~1.5s instead of cutting the FX cold.
+      mobilityBoost: active ? Math.min(1, frame.mobilityBoostRemaining / 1.5) : 0,
+      reducedMotion,
+    });
+    const feel = this.feel.apply(target, frame.delta);
+    if (feel.shake > 0.002) {
+      const shake = samplePovShake(frame.seconds, feel.shake);
+      camera.position.x += shake.x;
+      camera.position.y += shake.y;
+      this.shakeEuler.setFromQuaternion(camera.quaternion);
+      this.shakeEuler.z += shake.roll;
+      camera.quaternion.setFromEuler(this.shakeEuler);
+    }
+    povPost.setParams(
+      feel.curvature,
+      feel.chromatic,
+      active ? frame.redTint : 0,
+      // Reduced motion: drop animated grain entirely so frozen hash noise does
+      // not sit as static dirt. Normal path stays a light living film grade.
+      reducedMotion ? 0 : 0.0065,
+      !reducedMotion,
+    );
+    const hazard = active
+      ? computeHazardFeel(frame.hazardKind, this.hazardHitBoost, reducedMotion)
+      : computeHazardFeel(null);
+    povPost.setHazardFeel(hazard.heatwave, hazard.toxinGreen, hazard.iceBlue, hazard.spikeEdge);
+    povPost.setBiomeLensFeel(computeBiomeLensFeel(frame.moodId, reducedMotion).waterWarp);
+  }
+}

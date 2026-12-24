@@ -112,6 +112,7 @@ describe("local dungeon continue save", () => {
         ammo: { "hand-cannon": 5 },
       },
       collapseRemaining: 37.25,
+      clearedArenas: { "0": [3, 7] },
     });
     expect(writeLocalRunSave(state(), storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
@@ -143,23 +144,33 @@ describe("local dungeon continue save", () => {
     expect(canContinueLocalRun(readLocalRunSave(storage))).toBe(false);
   });
 
-  test("still reads legacy v1 saves without resume", () => {
+  test("discards old maps once and keeps the player profile", () => {
     const storage = memoryStorage();
-    storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify({ version: 1, savedAt: 9, state: state() }));
-    expect(readLocalRunSave(storage)).toEqual({
-      version: 1,
-      savedAt: 9,
-      state: state(),
-    });
+    storage.setItem("profile", "Ada");
+    let notices = 0;
+    for (const version of [1, 2, 3, 4]) {
+      storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify({ version, savedAt: 9, state: state() }));
+      expect(readLocalRunSave(storage, () => notices++)).toBeNull();
+      expect(storage.getItem(LOCAL_RUN_SAVE_KEY)).toBeNull();
+    }
+    expect(notices).toBe(4);
+    expect(storage.getItem("profile")).toBe("Ada");
   });
 
   test("rejects malformed resume or finished saves", () => {
     const storage = memoryStorage();
-    storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify({ version: 1, savedAt: 2, state: {} }));
-    expect(readLocalRunSave(storage)).toBeNull();
-    expect(canContinueLocalRun({ version: 1, savedAt: 2, state: state({ runMode: "won" }) })).toBe(
-      false,
+    storage.setItem(
+      LOCAL_RUN_SAVE_KEY,
+      JSON.stringify({ version: LOCAL_RUN_SAVE_VERSION, savedAt: 2, state: {} }),
     );
+    expect(readLocalRunSave(storage)).toBeNull();
+    expect(
+      canContinueLocalRun({
+        version: LOCAL_RUN_SAVE_VERSION,
+        savedAt: 2,
+        state: state({ runMode: "won" }),
+      }),
+    ).toBe(false);
     storage.setItem(
       LOCAL_RUN_SAVE_KEY,
       JSON.stringify({
@@ -193,6 +204,7 @@ describe("local dungeon continue save", () => {
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
       { collapseRemaining: 165.01 },
+      { clearedArenas: { "0": [-1] } },
       { arsenal: { owned: ["cleaver"], current: "cleaver", ammo: { crossbow: 13 } } },
       { arsenal: { owned: ["rapier"], current: "fists", ammo: {} } },
       { arsenal: { owned: ["mace", "mace"], current: "mace", ammo: {} } },

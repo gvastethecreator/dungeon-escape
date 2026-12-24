@@ -735,12 +735,12 @@ describe("StaticDungeonScene", () => {
       });
       expect(runtimes.every((runtime) => runtime.root.children.length > 0)).toBe(true);
       expect(runtimes.map((runtime) => runtime.occupancy.diagnostics().occupiedCells)).toEqual([
-        248, 268, 245, 274,
+        273, 267, 274, 270,
       ]);
       expect(runtimes.map((runtime) => runtime.occupancy.memoryBytes)).toEqual([
         5329, 5329, 5329, 5329,
       ]);
-      expect(runtimes.map((runtime) => runtime.colliders.length)).toEqual([47, 49, 48, 28]);
+      expect(runtimes.map((runtime) => runtime.colliders.length)).toEqual([50, 47, 49, 29]);
       expect({
         doors: handles.doors.length,
         pickups: handles.pickups.length,
@@ -753,19 +753,19 @@ describe("StaticDungeonScene", () => {
         stoneBeams: handles.stoneBeams.length,
         ambientBeams: handles.ambientBeams.length,
       }).toEqual({
-        doors: 74,
+        doors: 72,
         pickups: 108,
-        chests: 56,
+        chests: 28,
         staircases: 3,
-        fireEffects: 53,
+        fireEffects: 55,
         floorBiomeSprites: 120,
         ceilingBiomeSprites: 128,
-        solidColliders: 172,
+        solidColliders: 175,
         stoneBeams: 4,
         ambientBeams: 8,
       });
-      expect(runtimes.map((runtime) => runtime.doors.length)).toEqual([20, 18, 14, 22]);
-      expect(runtimes.map((runtime) => runtime.chests.length)).toEqual([13, 15, 14, 14]);
+      expect(runtimes.map((runtime) => runtime.doors.length)).toEqual([18, 18, 18, 18]);
+      expect(runtimes.map((runtime) => runtime.chests.length)).toEqual([7, 7, 7, 7]);
       expect(runtimes.map((runtime) => runtime.pickups.length)).toEqual([26, 28, 27, 27]);
       expect(runtimes.map((runtime) => runtime.staircases.length)).toEqual([1, 1, 1, 0]);
       expect(
@@ -779,7 +779,7 @@ describe("StaticDungeonScene", () => {
       expect(
         new Set(runtimes.flatMap((runtime) => runtime.chests.map((chest) => chest.id))).size,
       ).toBe(handles.chests.length);
-      expect(runtimes.map((runtime) => runtime.fires.length)).toEqual([13, 13, 13, 14]);
+      expect(runtimes.map((runtime) => runtime.fires.length)).toEqual([13, 14, 14, 14]);
       expect(runtimes.map((runtime) => runtime.floorBiomeSprites.length)).toEqual([30, 30, 30, 30]);
       expect(runtimes.map((runtime) => runtime.ceilingBiomeSprites.length)).toEqual([
         32, 32, 32, 32,
@@ -923,29 +923,29 @@ describe("StaticDungeonScene", () => {
             ].map((matrix) => matrix.elements.map(rounded3)),
           ),
         ),
-      ).toBe("a10d8d4a");
-      expect(colliderFingerprint(handles.solidColliders)).toBe("ac503f8e");
+      ).toBe("2c6c5108");
+      expect(colliderFingerprint(handles.solidColliders)).toBe("760a50ff");
       expect(
         runtimes.map((runtime) => instancedWorldFingerprint(runtime.doorBatchRoots[0]!)),
-      ).toEqual(["a52de80e", "70235d79", "14193e10", "3d075624"]);
+      ).toEqual(["97eda3bb", "35340e7", "3620eb93", "2bc1931f"]);
       expect(
         runtimes.map((runtime) => instancedWorldFingerprint(runtime.chestBatchRoots[0]!)),
-      ).toEqual(["e90ecee7", "16060f91", "f46929cc", "fa53e9c1"]);
+      ).toEqual(["a79e1b32", "175f67cd", "4ddd28fb", "d3d8fd92"]);
       expect(
         runtimes.map((runtime) => runtime.doorBatchRoots[0]!.userData.runtimeBatching),
       ).toEqual([
-        { doors: 20, sourceMeshes: 100, batches: 5 },
-        { doors: 18, sourceMeshes: 90, batches: 5 },
-        { doors: 14, sourceMeshes: 70, batches: 5 },
-        { doors: 22, sourceMeshes: 110, batches: 5 },
+        { doors: 18, sourceMeshes: 108, batches: 6 },
+        { doors: 18, sourceMeshes: 108, batches: 6 },
+        { doors: 18, sourceMeshes: 108, batches: 6 },
+        { doors: 18, sourceMeshes: 108, batches: 6 },
       ]);
       expect(
         runtimes.map((runtime) => runtime.chestBatchRoots[0]!.userData.runtimeBatching),
       ).toEqual([
-        { instances: 13, sourceMeshes: 65, bodyBatches: 3, lidBatches: 2 },
-        { instances: 15, sourceMeshes: 75, bodyBatches: 3, lidBatches: 2 },
-        { instances: 14, sourceMeshes: 70, bodyBatches: 3, lidBatches: 2 },
-        { instances: 14, sourceMeshes: 70, bodyBatches: 3, lidBatches: 2 },
+        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
+        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
+        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
+        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
       ]);
       let residentInteractiveDrawCalls = 0;
       runtimes.forEach((runtime) => {
@@ -964,9 +964,8 @@ describe("StaticDungeonScene", () => {
           });
         });
       });
-      // Each floor owns five dynamic/static door batches and five chest batches.
-      expect(residentInteractiveDrawCalls).toBe(40);
-      expect(residentInteractiveDrawCalls).toBeLessThanOrEqual(40);
+      // Each floor owns six door batches (the dressed surround is one) and five chest batches.
+      expect(residentInteractiveDrawCalls).toBe(44);
       const upperChestLidBatch = upperFloor.chestBatchRoots[0]!.getObjectByName(
         "Runtime chest lid batch 1",
       ) as THREE.InstancedMesh;
@@ -1199,14 +1198,14 @@ describe("StaticDungeonScene", () => {
           .every((object) => object.frustumCulled === false),
       ).toBe(true);
       expect(staticScene.stats).toMatchObject({
-        floorTiles: 564,
-        wallTiles: 459,
-        ceilingTiles: 564,
+        floorTiles: 578,
+        wallTiles: 517,
+        ceilingTiles: 578,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 16,
-        props: 326,
+        props: 335,
       });
       expect(classic.ambientBeams).toHaveLength(2);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
@@ -1224,8 +1223,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.stoneBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
-      expect(classic.solidCells.size).toBe(27);
-      expect(classic.solidColliders).toHaveLength(27);
+      expect(classic.solidCells.size).toBe(26);
+      expect(classic.solidColliders).toHaveLength(26);
       expect(group.getObjectByName("Escape portal gate")).toBeDefined();
       expect(group.getObjectByName("Portal aperture trim")).toBeDefined();
       expect(group.getObjectByName(MAGIC_PORTAL_NAMES.vortex)).toBeDefined();
@@ -1262,17 +1261,17 @@ describe("StaticDungeonScene", () => {
       const backrooms = staticScene.build(forge, getDungeonMood("backrooms"), 0.6);
       expect(backrooms).not.toBe(classic);
       expect(staticScene.stats).toMatchObject({
-        floorTiles: 584,
-        wallTiles: 239,
-        ceilingTiles: 584,
+        floorTiles: 500,
+        wallTiles: 344,
+        ceilingTiles: 500,
         hazardTiles: 4,
-        pickups: 14,
+        pickups: 12,
         beams: 7,
         lights: 13,
-        props: 260,
+        props: 267,
       });
-      expect(backrooms.solidCells.size).toBe(43);
-      expect(backrooms.solidColliders).toHaveLength(43);
+      expect(backrooms.solidCells.size).toBe(33);
+      expect(backrooms.solidColliders).toHaveLength(33);
       expect(backrooms.stonePlacements.map((placement) => placement.stoneId)).toEqual([
         ...STONE_ORDER,
       ]);
@@ -1374,19 +1373,20 @@ describe("StaticDungeonScene", () => {
       );
 
       expect(world.stats).toMatchObject({
-        floorTiles: 564,
-        wallTiles: 459,
-        ceilingTiles: 564,
-        enemies: 10,
+        floorTiles: 578,
+        wallTiles: 517,
+        ceilingTiles: 578,
+        enemies: 9,
+        difficultyLevel: 1,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 16,
-        props: 326,
-        reserveEnemies: 18,
+        props: 335,
+        reserveEnemies: 25,
       });
-      expect(world.getSolidCells()).toHaveLength(27);
-      expect(world.getSolidColliders()).toHaveLength(27);
+      expect(world.getSolidCells()).toHaveLength(26);
+      expect(world.getSolidColliders()).toHaveLength(26);
     } finally {
       world.dispose();
       restoreDocument();
@@ -1420,14 +1420,18 @@ describe("StaticDungeonScene", () => {
       }));
       const geometryDisposals = new Map<THREE.BufferGeometry, number>();
       for (const { geometry } of firstSnapshots) {
+        // Multiple spatial batches can share the same rack geometry.
+        if (geometryDisposals.has(geometry)) continue;
         geometryDisposals.set(geometry, 0);
         geometry.addEventListener("dispose", () => {
           geometryDisposals.set(geometry, (geometryDisposals.get(geometry) ?? 0) + 1);
         });
       }
+      const disposalCounts = () =>
+        firstSnapshots.map(({ geometry }) => geometryDisposals.get(geometry));
       expect(firstSnapshots.every(({ bounds, sphere }) => bounds && sphere)).toBe(true);
       clearStaticPropTemplateBatchCache();
-      expect([...geometryDisposals.values()]).toEqual(first.map(() => 0));
+      expect(disposalCounts()).toEqual(first.map(() => 0));
 
       world.setDungeon(dungeon, getDungeonMood("ash"));
       expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
@@ -1447,15 +1451,15 @@ describe("StaticDungeonScene", () => {
         expect(batch.boundingSphere?.center.toArray()).toEqual(before.sphere?.center.toArray());
         expect(batch.boundingSphere?.radius).toBe(before.sphere?.radius);
       });
-      expect([...geometryDisposals.values()]).toEqual(first.map(() => 0));
+      expect(disposalCounts()).toEqual(first.map(() => 0));
       (world as unknown as { clear(): void }).clear();
       expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
-      expect([...geometryDisposals.values()]).toEqual(first.map(() => 0));
+      expect(disposalCounts()).toEqual(first.map(() => 0));
 
       world.dispose();
       world.dispose();
       expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
-      expect([...geometryDisposals.values()]).toEqual(first.map(() => 1));
+      expect(disposalCounts()).toEqual(first.map(() => 1));
     } finally {
       world.dispose();
       restoreDocument();

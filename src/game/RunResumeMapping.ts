@@ -43,6 +43,7 @@ export interface RunResumeCaptureInput {
     readonly arsenal: ArsenalProgress;
     /** Null until the fourth stone starts the cave-in clock. */
     readonly collapseRemaining: number | null;
+    readonly clearedArenas: Record<string, number[]>;
   };
   readonly exploration: FloorExplorationSnapshot;
   readonly campaign: {
@@ -127,6 +128,7 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
       ammo: { ...input.world.arsenal.ammo },
     },
     collapseRemaining: input.world.collapseRemaining ?? undefined,
+    clearedArenas: input.world.clearedArenas,
     activeFloor: input.exploration.activeFloor,
     campaignRootSeed: input.campaign.rootSeed,
     campaignBiomeId: input.campaign.biomeId,
@@ -179,6 +181,7 @@ export function planRunResumeRestore(
         phoenixCharges: resume.phoenixCharges,
         arsenal: resume.arsenal,
         collapseRemaining: resume.collapseRemaining,
+        clearedArenas: resume.clearedArenas,
       },
       player: { x: resume.player.x, z: resume.player.z },
     },

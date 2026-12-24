@@ -7,6 +7,7 @@ import {
   WorldColliderSpatialIndex,
   type WorldCollider,
 } from "../dungeon/gridCollision";
+import { isFloorCell } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom } from "../dungeon/types";
 import {
   DEFAULT_DIFFICULTY,
@@ -14,9 +15,10 @@ import {
   ENEMY_HARD_CAP,
   isEnemyKindUnlocked,
   resolveDifficultySnapshot,
-  resolveDifficultyTuning,
   type DifficultySnapshot,
 } from "../game/DifficultyDirector";
+import { beatAllowsRefill, beatTier } from "../game/EncounterDirector";
+import { PACE } from "../game/PaceTuning";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { AssetLibrary } from "./AssetLibrary";
 import {
@@ -29,12 +31,7 @@ import {
   setEnemyBillboardFrame,
   setEnemyBillboardInstanceFrame,
 } from "./EnemyBillboardMaterial";
-import {
-  enemyCeilingY,
-  enemyGroundY,
-  getEnemySpriteRenderMetrics,
-  type EnemyKind,
-} from "./EnemyArchetypes";
+import { enemyRestY, getEnemySpriteRenderMetrics, type EnemyKind } from "./EnemyArchetypes";
 import {
   EnemyPresentation,
   type EnemyAnimationBatch,
@@ -42,7 +39,7 @@ import {
 } from "./EnemyPresentation";
 import {
   buildDistributedEnemySpawns,
-  buildInitialRoomEnemyQuotas,
+  buildOpeningEnemyQuotas,
   selectEnemyKindsForSpawns,
   totalEnemySeatBudget,
 } from "./EnemySpawnPlan";
@@ -124,7 +121,6 @@ export interface ResidentEnemyRuntimeBuildInput {
   readonly mood: DungeonMood;
   readonly shadowMaterial: THREE.MeshBasicMaterial;
   readonly tileSize: number;
-  readonly wallHeight: number;
   readonly difficulty: number;
 }
 
@@ -169,12 +165,19 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private animationElapsedValue = 0;
   private difficultyElapsedValue = 0;
   private difficultySecond = -1;
+  /** Seats that the room beats filled at the start. */
+  private openingCount = 0;
+  /** Reserve seats that encounters took. They do not use up the refill target. */
+  private summonedCount = 0;
+  /** Rooms that the refill clock may fill. */
+  private readonly refillRooms: readonly DungeonRoom[];
   private biomeEventCycleValue = -1;
   private kindRotation = 0;
   private difficultyStateValue: DifficultySnapshot = resolveDifficultySnapshot(
     DEFAULT_DIFFICULTY,
     0,
     1,
+    0,
     0,
     0,
   );
@@ -190,6 +193,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.colliderIndex = new WorldColliderSpatialIndex(this.colliders, input.tileSize * 2);
     this.roomCount = Math.max(1, input.dungeon.rooms.filter((room) => room.role === "room").length);
     this.activationRandom = createSeededRandom(`${input.dungeon.seed}:difficulty-activation`);
+    const refillIds = new Set(
+      input.dungeon.beats.filter(beatAllowsRefill).map((beat) => beat.roomId),
+    );
+    this.refillRooms = input.dungeon.rooms.filter((room) => refillIds.has(room.id));
     this.root.name = `Dungeon resident enemies ${this.floorIndex + 1}`;
     this.root.userData.floorIndex = this.floorIndex;
     this.root.visible = false;
@@ -245,8 +252,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     if (this.built) throw new Error("ResidentEnemyRuntime cannot build twice.");
     const startedAt = nowMs();
     try {
-      const { dungeon, assets, mood, shadowMaterial, tileSize, wallHeight, difficulty } =
-        this.input;
+      const { dungeon, assets, mood, shadowMaterial, tileSize, difficulty } = this.input;
       const random = createSeededRandom(`${dungeon.seed}:actors`);
       const enemyRooms = dungeon.rooms
         .filter((room) => room.role === "room")
@@ -304,7 +310,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         FloorOccupancyBit.Hazard |
         FloorOccupancyBit.Objective;
       const excludedSpawnCells: CellOccupancyQuery = {
+        // Rooms can hold pillars and inner walls.
         isOccupied: (x, y) =>
+          !isFloorCell(dungeon, x, y) ||
           this.input.floorRuntime.occupancy.hasAny(x, y, excludedBits) ||
           explicitExclusions.isOccupied(x, y),
       };
@@ -315,31 +323,22 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         excludedSpawnCells,
       );
       const spawnRecords = [...distributedSpawns, ...authoredSpawns].slice(0, maxPool);
-      const entranceRoom = enemyRooms.find(
-        (room) =>
-          dungeon.spawn.x >= room.x &&
-          dungeon.spawn.x < room.x + room.width &&
-          dungeon.spawn.y >= room.y &&
-          dungeon.spawn.y < room.y + room.height,
-      );
-      const openingTuning = resolveDifficultyTuning(
-        difficulty,
-        enemyRooms.length,
-        spawnRecords.length,
-      );
-      const openingQuotas = buildInitialRoomEnemyQuotas(
-        dungeon.seed,
-        enemyRooms,
-        openingTuning.initialEnemies,
-        entranceRoom?.id,
-      );
+      const openingQuotas = buildOpeningEnemyQuotas(enemyRooms, dungeon.beats, difficulty);
+      const openingTiers = new Map<number, number>();
+      dungeon.beats.forEach((beat) => {
+        openingTiers.set(beat.roomId, beatTier(beat.intensity, beat.depth * PACE.rise.perDoor));
+      });
       const usedOpeningSlots = new Map<number, number>();
       const plannedSpawns = spawnRecords.map((spawn) => {
         const used = usedOpeningSlots.get(spawn.roomId) ?? 0;
         const quota = openingQuotas.get(spawn.roomId) ?? 0;
         const startsActive = used < quota;
         if (startsActive) usedOpeningSlots.set(spawn.roomId, used + 1);
-        return { ...spawn, tier: startsActive ? 0 : spawn.tier, startsActive };
+        return {
+          ...spawn,
+          tier: startsActive ? (openingTiers.get(spawn.roomId) ?? 0) : spawn.tier,
+          startsActive,
+        };
       });
       this.activationRandom = createSeededRandom(`${dungeon.seed}:difficulty-activation`);
       this.kindRotation = 0;
@@ -351,10 +350,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         const kind = selectedKinds[index] ?? kinds[index % kinds.length] ?? "goblin";
         const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
         const p = gridToWorld(dungeon, spawn.cell, tileSize);
-        const spawnY =
-          kind === "imp"
-            ? enemyCeilingY(kind, wallHeight, 0.38, mood.id)
-            : enemyGroundY(kind, mood.id);
+        const spawnY = enemyRestY(kind, mood.id);
         return {
           kind,
           width: sprite.planeWidth,
@@ -502,6 +498,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         torchActive: false,
         torchRadius: 0,
       });
+      this.openingCount = this.mutableActors.length;
       this.built = true;
     } finally {
       this.buildDurationMsValue = Math.max(0, nowMs() - startedAt);
@@ -536,7 +533,8 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       difficulty,
       this.difficultyElapsedValue,
       this.roomCount,
-      this.mutableActors.length,
+      this.openingCount,
+      this.mutableActors.length - this.summonedCount,
       this.mutableReserveActors.length,
       stonesFound,
     );
@@ -560,10 +558,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   ): void {
     this.assertActive();
     const difficultyState = this.refreshDifficulty(input.difficulty, input.stonesFound);
-    const target = Math.min(
-      ENEMY_HARD_CAP,
-      swarmTargetEnemies(difficultyState.targetEnemies, input.swarmCurseActive),
-    );
+    // The opening fills every seat that the beats asked for.
+    const target =
+      input.mode === "opening"
+        ? ENEMY_HARD_CAP
+        : Math.min(
+            ENEMY_HARD_CAP,
+            this.summonedCount +
+              swarmTargetEnemies(difficultyState.targetEnemies, input.swarmCurseActive),
+          );
     const safeSpawnDistance = resolveSafeSpawnDistance({
       base: difficultyState.safeSpawnDistance,
       wardActive: input.wardActive,
@@ -599,6 +602,16 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         },
         hasLineOfSight: (position) =>
           hasGridLineOfSight(this.dungeon, player, position, this.input.tileSize),
+        allowsRefill: (position) => {
+          const cell = worldToGrid(this.dungeon, position, this.input.tileSize);
+          return this.refillRooms.some(
+            (room) =>
+              cell.x >= room.x &&
+              cell.y >= room.y &&
+              cell.x < room.x + room.width &&
+              cell.y < room.y + room.height,
+          );
+        },
       });
       if (candidates.length === 0) break;
       const pool = preferEnemyActivationPool(
@@ -622,6 +635,55 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       activatedThisPulse.push(enemy.position);
     }
     this.refreshDifficulty(input.difficulty, input.stonesFound);
+  }
+
+  /**
+   * Put an enemy of one of the wanted kinds (best first) at a floor position. It takes
+   * a reserve seat, or the seat of a defeated enemy when the reserve has none.
+   */
+  summon(
+    kinds: readonly EnemyKind[],
+    position: { x: number; z: number },
+    hunter: boolean,
+  ): ResidentEnemyActor | null {
+    this.assertActive();
+    let actor: ResidentEnemyActor | undefined;
+    for (const kind of kinds) {
+      const index = this.mutableReserveActors.findIndex((seat) => seat.kind === kind);
+      if (index >= 0) {
+        actor = this.mutableReserveActors.splice(index, 1)[0]!;
+        this.mutableActors.push(actor);
+        this.summonedCount += 1;
+        break;
+      }
+      actor = this.mutableActors.find((seat) => seat.defeated && seat.kind === kind);
+      if (actor) break;
+    }
+    if (!actor) return null;
+    actor.position.set(position.x, actor.baseY, position.z);
+    actor.scaleX = actor.baseScale.x;
+    actor.scaleY = actor.baseScale.y;
+    actor.defeated = false;
+    actor.health = undefined;
+    actor.stagger = 0;
+    actor.flingX = 0;
+    actor.flingZ = 0;
+    actor.air = 0;
+    actor.airVelocity = 0;
+    actor.hitFlash = 0;
+    actor.roll = 0;
+    actor.attackPulse = 0;
+    actor.phaseVisibility = 1;
+    actor.spawnReveal = 0;
+    actor.hitCooldown = this.difficultyStateValue.revealSeconds;
+    actor.special = null;
+    actor.specialCooldown = actor.hitCooldown + this.activationRandom.next();
+    actor.hunting = true;
+    actor.hunter = hunter;
+    actor.sighted = false;
+    // The batch was built around its first seats; keep the new place inside its cull sphere.
+    actor.batch.boundingSphere?.expandByPoint(actor.position);
+    return actor;
   }
 
   tick(

@@ -1,4 +1,3 @@
-import { FirstPersonMotion } from "./player/FirstPersonMotion";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
@@ -40,9 +39,8 @@ import {
   type DifficultySnapshot,
 } from "./game/DifficultyDirector";
 import { isLocalDevToolsEnabled, readLocalDevToolsEnv } from "./game/LocalDevTools";
-import { hashSeed } from "./core/random";
 import { createLaunchHistory, parseLaunchConfiguration } from "./launch/LaunchConfiguration";
-import { FirstPersonController, type PlayerAction } from "./player/FirstPersonController";
+import { FirstPersonController } from "./player/FirstPersonController";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "./player/CombatPose";
 import { activeFloorFromSupportY } from "./world/StoryMetrics";
 import { AtmosphereSystem } from "./systems/AtmosphereSystem";
@@ -56,32 +54,19 @@ import { LightingRig } from "./systems/LightingRig";
 import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
-import { createFirstPersonTorch } from "./player/FirstPersonTorch";
-import { createFirstPersonShotgun } from "./player/FirstPersonShotgun";
-import { createFirstPersonArsenal } from "./player/FirstPersonArsenal";
-import { snapshotArsenal, STRIKES, WEAPON_ORDER } from "./game/Arsenal";
+import { PlayView } from "./player/PlayView";
+import { snapshotArsenal, STRIKES, WEAPON_ORDER, type WeaponId } from "./game/Arsenal";
 import { PovPostFx } from "./systems/PovPostFx";
-import {
-  DEFAULT_DISPLAY_POST_FX_TUNING,
-  displayPostFxPreset,
-  normalizeDisplayPostFxTuning,
-  readDisplayPostFxTuning,
-  writeDisplayPostFxTuning,
-  type DisplayPostFxTuning,
-} from "./systems/DisplayPostFxTuning";
 import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
-import { computeBiomeLensFeel } from "./systems/BiomeLensFeel";
 import {
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
   type DungeonLoadTraceSnapshot,
 } from "./systems/DungeonLoadTrace";
-import { computeHazardFeel, decayHazardHitBoost, type DamageWashKind } from "./systems/HazardFeel";
-import { stepAdaptiveCrt } from "./systems/AdaptiveCrtPolicy";
-import { PlayStatusHud } from "./ui/PlayStatusHud";
-import { SceneLoaderEnemy } from "./ui/SceneLoaderEnemy";
-import { projectPickupFeedback } from "./ui/PickupFeedback";
+import { type DamageWashKind } from "./systems/HazardFeel";
+import { RunHud } from "./ui/RunHud";
+import { createSceneFade, waitMs } from "./ui/SceneFade";
 import { FrameGapProfiler, type FrameGapSnapshot } from "./systems/FrameGapProfiler";
 import type { BiomeEventSnapshot } from "./systems/BiomeEventDirector";
 import {
@@ -125,12 +110,13 @@ type PlayHostRenderer = DungeonRenderer & {
     reset(): void;
     render: {
       calls: number;
+      drawCalls?: number;
       triangles: number;
       points: number;
       lines: number;
       frame: number;
     };
-    memory: { geometries: number; textures: number };
+    memory: { geometries: number; textures: number; programs?: number };
     programs: unknown[] | null;
   };
   properties?: { get(material: THREE.Material): unknown };
@@ -139,15 +125,8 @@ type PlayHostRenderer = DungeonRenderer & {
   };
   dispose(): void;
 };
-import {
-  computePovFeel,
-  decayExhaustionTrauma,
-  decayHitTrauma,
-  PovFeelState,
-  samplePovShake,
-} from "./systems/povFeel";
 import { drawMinimap } from "./ui/drawMinimap";
-import { COPY, formatTime, type StoneId } from "./ui/copy";
+import { COPY } from "./ui/copy";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui/minimapLayout";
 import { PlayRuntime } from "./game/PlayRuntime";
@@ -176,29 +155,24 @@ import {
   writeLocalRunSave,
   type LocalRunResumeState,
 } from "./game/LocalRunSave";
-import { isLeaderboardEligible, runSourceForDungeon, type RunSource } from "./game/RunSource";
+import { runSourceForDungeon, type RunSource } from "./game/RunSource";
 import {
-  completeCampaignBiome,
   savePlayerIdentity,
   isBiomeUnlocked,
   markPlayerRunCompleted,
   readPlayerProfile,
-  updatePlayerIdentity,
   writePlayerProfile,
   type PlayerProfile,
 } from "./game/PlayerProfile";
-import { loadLeaderboard, submitLeaderboardEntry } from "./leaderboard/client";
+import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
-import { RoundResultsController, type RoundResultsState } from "./ui/RoundResultsController";
+import { createRunEndScreen } from "./ui/RunEndScreen";
 import {
-  computeLeaderboardScore,
   normalizePlayerName,
   type LeaderboardEntry,
-  type LeaderboardSubmissionInput,
   type PlayerBiomeStars,
 } from "./leaderboard/contract";
 import {
-  LEADERBOARD_PORTRAIT_COUNT,
   portraitForIndex,
   portraitIndexForName,
   randomPortraitIndex,
@@ -207,19 +181,29 @@ import {
   biomeCampaignFloorCount,
   biomeCampaignParams,
   biomeDifficultyRank,
-  nextBiomeId,
 } from "./systems/BiomeCampaign";
-import {
-  getBiomeIdentity,
-  isBiomeId,
-  listBiomeIdentities,
-  type BiomeId,
-} from "./systems/BiomeIdentity";
+import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
 import { biomeHoverColor, biomeIconSrc } from "./systems/BiomeUi";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
-import type { HazardSurfaceEffect } from "./world/HazardTileSystem";
+import { FEEL } from "./game/PaceTuning";
+import { CombatFeedback } from "./ui/CombatFeedback";
+import { EncounterHud } from "./ui/EncounterHud";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
+import { createRendererInspector, type RendererDiagnostics } from "./debug/RendererInspector";
+import { elements } from "./ui/AppElements";
+import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
+import { PauseSession } from "./ui/PauseSession";
+import { bindPlayInput } from "./ui/PlayInput";
+import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
+import { setToggleValue } from "./ui/toggleValue";
+import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
+import {
+  clearObjectiveBannerTimers,
+  showObjectiveBanner,
+  showPickupFeedback,
+} from "./ui/PlayBanners";
+import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateStaminaHud } from "./ui/VitalsHud";
 import "./styles.css";
 import "./styles/editor.css";
 
@@ -229,240 +213,6 @@ const launchHistory = createLaunchHistory({
   replaceHref: (href) => window.history.replaceState({}, "", href),
 });
 
-function requireElement<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing required element: ${selector}.`);
-  return element;
-}
-
-const elements = {
-  shell: requireElement<HTMLElement>(".app-shell"),
-  scene: requireElement<HTMLCanvasElement>("#scene"),
-  welcomeScreen: requireElement<HTMLElement>("#welcome-screen"),
-  welcomeContent: requireElement<HTMLElement>("#welcome-content"),
-  welcomeArt: requireElement<HTMLImageElement>(".welcome-art"),
-  welcomeParticles: requireElement<HTMLCanvasElement>("#welcome-particles"),
-  welcomeHome: requireElement<HTMLElement>("#welcome-home"),
-  welcomeProfileEdit: requireElement<HTMLButtonElement>("#welcome-profile-edit"),
-  welcomePlayerAvatar: requireElement<HTMLImageElement>("#welcome-player-avatar"),
-  welcomePlayerName: requireElement<HTMLElement>("#welcome-player-name"),
-  welcomeSave: requireElement<HTMLElement>("#welcome-save"),
-  welcomeSaveTitle: requireElement<HTMLElement>("#welcome-save-title"),
-  welcomeSaveDetails: requireElement<HTMLElement>("#welcome-save-details"),
-  welcomeSaveMeta: requireElement<HTMLElement>("#welcome-save-meta"),
-  welcomeProfile: requireElement<HTMLElement>("#welcome-profile"),
-  welcomeProfileForm: requireElement<HTMLFormElement>("#welcome-profile-form"),
-  welcomeProfileBack: requireElement<HTMLButtonElement>("#welcome-profile-back"),
-  welcomeProfileAvatar: requireElement<HTMLButtonElement>("#welcome-profile-avatar"),
-  welcomeProfileAvatarImage: requireElement<HTMLImageElement>("#welcome-profile-avatar-image"),
-  welcomeProfileName: requireElement<HTMLInputElement>("#welcome-profile-name"),
-  welcomeProfileStatus: requireElement<HTMLElement>("#welcome-profile-status"),
-  welcomeProfileSubmit: requireElement<HTMLButtonElement>("#welcome-profile-submit"),
-  welcomeNew: requireElement<HTMLButtonElement>("#welcome-new"),
-  welcomeContinue: requireElement<HTMLButtonElement>("#welcome-continue"),
-  welcomeCustom: requireElement<HTMLButtonElement>("#welcome-custom"),
-  welcomeStatus: requireElement<HTMLElement>("#welcome-status"),
-  welcomeBiomePicker: requireElement<HTMLElement>("#welcome-biome-picker"),
-  biomePickerGrid: requireElement<HTMLElement>("#biome-picker-grid"),
-  biomePickerBack: requireElement<HTMLButtonElement>("#biome-picker-back"),
-  welcomeLeaderboard: requireElement<HTMLElement>("#welcome-leaderboard"),
-  leaderboardList: requireElement<HTMLOListElement>("#leaderboard-list"),
-  welcomeHallToggle: requireElement<HTMLButtonElement>("#welcome-hall-toggle"),
-  leaderboardStatus: requireElement<HTMLElement>("#leaderboard-status"),
-  leaderboardRetry: requireElement<HTMLButtonElement>("#leaderboard-retry"),
-  generationForm: requireElement<HTMLFormElement>("#generation-form"),
-  seed: requireElement<HTMLInputElement>("#seed"),
-  roomCount: requireElement<HTMLInputElement>("#room-count"),
-  roomCountLabel: requireElement<HTMLOutputElement>("#room-count-label"),
-  loopRate: requireElement<HTMLInputElement>("#loop-rate"),
-  loopRateLabel: requireElement<HTMLOutputElement>("#loop-rate-label"),
-  mapWidth: requireElement<HTMLInputElement>("#map-width"),
-  mapWidthLabel: requireElement<HTMLOutputElement>("#map-width-label"),
-  mapHeight: requireElement<HTMLInputElement>("#map-height"),
-  mapHeightLabel: requireElement<HTMLOutputElement>("#map-height-label"),
-  minRoom: requireElement<HTMLInputElement>("#min-room"),
-  minRoomLabel: requireElement<HTMLOutputElement>("#min-room-label"),
-  maxRoom: requireElement<HTMLInputElement>("#max-room"),
-  maxRoomLabel: requireElement<HTMLOutputElement>("#max-room-label"),
-  corridorRadius: requireElement<HTMLInputElement>("#corridor-radius"),
-  corridorLabel: requireElement<HTMLOutputElement>("#corridor-label"),
-  roomPadding: requireElement<HTMLInputElement>("#room-padding"),
-  paddingLabel: requireElement<HTMLOutputElement>("#padding-label"),
-  decorDensity: requireElement<HTMLInputElement>("#decor-density"),
-  decorDensityLabel: requireElement<HTMLOutputElement>("#decor-density-label"),
-  enemyDensity: requireElement<HTMLInputElement>("#enemy-density"),
-  enemyDensityLabel: requireElement<HTMLOutputElement>("#enemy-density-label"),
-  lightLevel: requireElement<HTMLInputElement>("#light-level"),
-  lightLevelLabel: requireElement<HTMLOutputElement>("#light-level-label"),
-  profileSelect: requireElement<HTMLSelectElement>("#profile-select"),
-  runSelect: requireElement<HTMLSelectElement>("#run-select"),
-  runNew: requireElement<HTMLButtonElement>("#run-new"),
-  runRefresh: requireElement<HTMLButtonElement>("#run-refresh"),
-  pushServer: requireElement<HTMLButtonElement>("#push-server"),
-  cameraSensitivity: requireElement<HTMLInputElement>("#camera-sensitivity"),
-  cameraSensitivityLabel: requireElement<HTMLOutputElement>("#camera-sensitivity-label"),
-  cameraMotion: requireElement<HTMLInputElement>("#camera-motion"),
-  cameraMotionLabel: requireElement<HTMLOutputElement>("#camera-motion-label"),
-  reroll: requireElement<HTMLButtonElement>("#reroll"),
-  runStats: requireElement<HTMLParagraphElement>("#run-stats"),
-  position: requireElement<HTMLParagraphElement>("#position-readout"),
-  serverReadout: requireElement<HTMLParagraphElement>("#server-readout"),
-  presetButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-dungeon-preset]")],
-  status: requireElement<HTMLParagraphElement>("#status"),
-  resolveValue: requireElement<HTMLOutputElement>("#resolve-value"),
-  resolveFill: requireElement<HTMLElement>("#resolve-fill"),
-  healthOrb: requireElement<HTMLElement>(".health-orb"),
-  staminaMeter: requireElement<HTMLElement>("#stamina-meter"),
-  staminaFill: requireElement<HTMLElement>("#stamina-fill"),
-  playVitals: requireElement<HTMLElement>(".play-vitals"),
-  runTimer: requireElement<HTMLTimeElement>("#run-timer"),
-  timeFreezeStatus: requireElement<HTMLElement>("#time-freeze-status"),
-  timeFreezeValue: requireElement<HTMLTimeElement>("#time-freeze-value"),
-  luminousWardStatus: requireElement<HTMLElement>("#luminous-ward-status"),
-  luminousWardValue: requireElement<HTMLTimeElement>("#luminous-ward-value"),
-  annihilationPulseStatus: requireElement<HTMLElement>("#annihilation-pulse-status"),
-  annihilationPulseValue: requireElement<HTMLTimeElement>("#annihilation-pulse-value"),
-  cullBrandStatus: requireElement<HTMLElement>("#cull-brand-status"),
-  cullBrandValue: requireElement<HTMLTimeElement>("#cull-brand-value"),
-  shotgunStatus: requireElement<HTMLElement>("#shotgun-status"),
-  shotgunValue: requireElement<HTMLElement>("#shotgun-value"),
-  weaponStatus: requireElement<HTMLElement>("#weapon-status"),
-  weaponLabel: requireElement<HTMLElement>("#weapon-label"),
-  weaponValue: requireElement<HTMLElement>("#weapon-value"),
-  phoenixStatus: requireElement<HTMLElement>("#phoenix-status"),
-  fogClearStatus: requireElement<HTMLElement>("#fog-clear-status"),
-  fogClearValue: requireElement<HTMLTimeElement>("#fog-clear-value"),
-  mobilityStatus: requireElement<HTMLElement>("#mobility-status"),
-  mobilityValue: requireElement<HTMLTimeElement>("#mobility-value"),
-  handTorchStatus: requireElement<HTMLElement>("#hand-torch-status"),
-  handTorchValue: requireElement<HTMLTimeElement>("#hand-torch-value"),
-  slowCurseStatus: requireElement<HTMLElement>("#slow-curse-status"),
-  slowCurseValue: requireElement<HTMLTimeElement>("#slow-curse-value"),
-  frenzyCurseStatus: requireElement<HTMLElement>("#frenzy-curse-status"),
-  frenzyCurseValue: requireElement<HTMLTimeElement>("#frenzy-curse-value"),
-  gloomCurseStatus: requireElement<HTMLElement>("#gloom-curse-status"),
-  gloomCurseValue: requireElement<HTMLTimeElement>("#gloom-curse-value"),
-  swarmCurseStatus: requireElement<HTMLElement>("#swarm-curse-status"),
-  mirrorCurseStatus: requireElement<HTMLElement>("#mirror-curse-status"),
-  mirrorCurseValue: requireElement<HTMLTimeElement>("#mirror-curse-value"),
-  spinCurseStatus: requireElement<HTMLElement>("#spin-curse-status"),
-  spinCurseValue: requireElement<HTMLTimeElement>("#spin-curse-value"),
-  biomeEventStatus: requireElement<HTMLElement>("#biome-event-status"),
-  biomeEventLabel: requireElement<HTMLElement>("#biome-event-label"),
-  biomeEventValue: requireElement<HTMLTimeElement>("#biome-event-value"),
-  hazardStatus: requireElement<HTMLElement>("#hazard-status"),
-  hazardOverlay: requireElement<HTMLElement>("#hazard-overlay"),
-  playObjective: requireElement<HTMLElement>("#play-objective"),
-  stoneCount: requireElement<HTMLElement>("#stone-count"),
-  stoneSockets: [...document.querySelectorAll<HTMLElement>(".stone-socket")],
-  damage: requireElement<HTMLElement>("#damage-vignette"),
-  eventFlash: requireElement<HTMLElement>("#event-flash"),
-  pickupFeedback: requireElement<HTMLElement>("#pickup-feedback"),
-  pickupFeedbackKicker: requireElement<HTMLElement>("#pickup-feedback-kicker"),
-  pickupFeedbackText: requireElement<HTMLElement>("#pickup-feedback-text"),
-  interactionPrompt: requireElement<HTMLButtonElement>("#interaction-prompt"),
-  mapPanel: requireElement<HTMLElement>("#map-panel"),
-  mapToggle: requireElement<HTMLButtonElement>("#map-toggle"),
-  minimap: requireElement<HTMLCanvasElement>("#minimap"),
-  touchButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-move]")],
-  touchPause: requireElement<HTMLButtonElement>("#touch-pause"),
-  endOverlay: requireElement<HTMLElement>("#end-overlay"),
-  endArt: requireElement<HTMLImageElement>(".end-art"),
-  endParticles: requireElement<HTMLCanvasElement>("#end-particles"),
-  endKicker: requireElement<HTMLElement>("#end-kicker"),
-  endTitle: requireElement<HTMLElement>("#end-title"),
-  endCopy: requireElement<HTMLElement>("#end-copy"),
-  endResults: requireElement<HTMLElement>("#end-results"),
-  endTime: requireElement<HTMLElement>("#end-time"),
-  endScore: requireElement<HTMLElement>("#end-score"),
-  endLeaderboardComparison: requireElement<HTMLElement>("#end-leaderboard-comparison"),
-  endLeaderboardRank: requireElement<HTMLElement>("#end-leaderboard-rank"),
-  endLeaderboardDelta: requireElement<HTMLElement>("#end-leaderboard-delta"),
-  endStones: requireElement<HTMLElement>("#end-stones"),
-  endDistance: requireElement<HTMLElement>("#end-distance"),
-  endBiome: requireElement<HTMLElement>("#end-biome"),
-  endSeed: requireElement<HTMLElement>("#end-seed"),
-  endLeaderboardForm: requireElement<HTMLFormElement>("#end-leaderboard-form"),
-  endLeaderboardNote: requireElement<HTMLElement>("#end-leaderboard-note"),
-  leaderboardName: requireElement<HTMLInputElement>("#leaderboard-name"),
-  leaderboardPortraitPreview: requireElement<HTMLImageElement>("#leaderboard-portrait-preview"),
-  leaderboardPortraitPreviewFace: requireElement<HTMLElement>("#leaderboard-portrait-preview-face"),
-  leaderboardSubmit: requireElement<HTMLButtonElement>("#leaderboard-submit"),
-  leaderboardSubmitStatus: requireElement<HTMLElement>("#leaderboard-submit-status"),
-  endNextBiome: requireElement<HTMLButtonElement>("#end-next-biome"),
-  retry: requireElement<HTMLButtonElement>("#retry"),
-  newDungeon: requireElement<HTMLButtonElement>("#new-dungeon"),
-  endHome: requireElement<HTMLButtonElement>("#end-home"),
-  optionsMenu: requireElement<HTMLElement>("#options-menu"),
-  optionsCard: requireElement<HTMLElement>("#options-card"),
-  optionsTitle: requireElement<HTMLElement>("#options-title"),
-  optionsKicker: requireElement<HTMLElement>("#options-kicker"),
-  optionsLedger: requireElement<HTMLElement>("#options-ledger"),
-  optionsResume: requireElement<HTMLButtonElement>("#options-resume"),
-  optionsSettings: requireElement<HTMLButtonElement>("#options-settings"),
-  optionsSettingsBack: requireElement<HTMLButtonElement>("#options-settings-back"),
-  optionsRestart: requireElement<HTMLButtonElement>("#options-restart"),
-  optionsHome: requireElement<HTMLButtonElement>("#options-home"),
-  recordPanel: requireElement<HTMLDetailsElement>(".record-panel"),
-  modeButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-engine-mode]")],
-  audioToggle: requireElement<HTMLButtonElement>("#audio-toggle"),
-  musicToggle: requireElement<HTMLButtonElement>("#music-toggle"),
-  musicVolume: requireElement<HTMLInputElement>("#music-volume"),
-  musicVolumeValue: requireElement<HTMLOutputElement>("#music-volume-value"),
-  effectsVolume: requireElement<HTMLInputElement>("#effects-volume"),
-  effectsVolumeValue: requireElement<HTMLOutputElement>("#effects-volume-value"),
-  lookSensitivity: requireElement<HTMLInputElement>("#look-sensitivity"),
-  lookSensitivityValue: requireElement<HTMLOutputElement>("#look-sensitivity-value"),
-  textureSmoothingToggle: requireElement<HTMLButtonElement>("#texture-smoothing-toggle"),
-  displayPostFxLayer: requireElement<HTMLElement>("#display-post-fx-layer"),
-  displayPostFxLab: requireElement<HTMLDetailsElement>("#display-post-fx-lab"),
-  displayPostFxSummary: requireElement<HTMLElement>("#display-post-fx-summary"),
-  displayPostFxLaunch: requireElement<HTMLButtonElement>("#display-post-fx-launch"),
-  displayPostFxPreset: requireElement<HTMLSelectElement>("#display-post-fx-preset"),
-  displayTuningInputs: [...document.querySelectorAll<HTMLInputElement>("[data-display-tuning]")],
-  displayTuningOutputs: [
-    ...document.querySelectorAll<HTMLOutputElement>("[data-display-tuning-output]"),
-  ],
-  displayPostFxConfig: requireElement<HTMLTextAreaElement>("#display-post-fx-config"),
-  displayPostFxCopy: requireElement<HTMLButtonElement>("#display-post-fx-copy"),
-  displayPostFxReset: requireElement<HTMLButtonElement>("#display-post-fx-reset"),
-  displayDebugFrame: requireElement<HTMLOutputElement>("#display-debug-frame"),
-  displayDebugCalls: requireElement<HTMLOutputElement>("#display-debug-calls"),
-  displayDebugPrograms: requireElement<HTMLOutputElement>("#display-debug-programs"),
-  welcomeMusicToggle: requireElement<HTMLButtonElement>("#welcome-music-toggle"),
-  bootScreen: requireElement<HTMLElement>("#boot-screen"),
-  bootFill: requireElement<HTMLElement>("#boot-fill"),
-  bootStatus: requireElement<HTMLElement>("#boot-status"),
-  sceneFade: requireElement<HTMLElement>("#scene-fade"),
-  sceneLoader: requireElement<HTMLElement>("#scene-loader"),
-  sceneLoaderEnemy: requireElement<HTMLElement>("#scene-loader-enemy"),
-  sceneLoaderEnemySprite: requireElement<HTMLElement>("#scene-loader-enemy-sprite"),
-  runIntroStatus: requireElement<HTMLElement>("#run-intro-status"),
-  crtToggle: requireElement<HTMLButtonElement>("#crt-toggle"),
-  editorWorkspace: requireElement<HTMLElement>("#editor-workspace"),
-  editorMap: requireElement<HTMLCanvasElement>("#editor-map"),
-  editorRuntimeSurface: requireElement<HTMLElement>("#editor-runtime-surface"),
-  editorForgeSurface: requireElement<HTMLElement>("#editor-forge-surface"),
-  editorViewButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-editor-view]")],
-  forgeFrame: requireElement<HTMLIFrameElement>("#dungeon-forge"),
-  forgeStatus: requireElement<HTMLElement>("#forge-status"),
-  forgeApply: requireElement<HTMLButtonElement>("#forge-apply"),
-  editorTitle: requireElement<HTMLElement>("#editor-title"),
-  editorCell: requireElement<HTMLElement>("#editor-cell"),
-  debugPanel: requireElement<HTMLElement>("#debug-panel"),
-  debugMode: requireElement<HTMLElement>("#debug-mode"),
-  debugLoop: requireElement<HTMLElement>("#debug-loop"),
-  debugDraw: requireElement<HTMLElement>("#debug-draw"),
-  debugCells: requireElement<HTMLElement>("#debug-cells"),
-  debugPaints: requireElement<HTMLElement>("#debug-paints"),
-  debugBuffer: requireElement<HTMLElement>("#debug-buffer"),
-  debugDpr: requireElement<HTMLElement>("#debug-dpr"),
-  debugFloor: requireElement<HTMLElement>("#debug-floor"),
-  debugRooms: requireElement<HTMLElement>("#debug-rooms"),
-  debugDoors: requireElement<HTMLElement>("#debug-doors"),
-  debugEnemies: requireElement<HTMLElement>("#debug-enemies"),
-};
-
 const forgeFrameClient = new ForgeFrameClient(
   createBrowserForgeFramePort({ frame: elements.forgeFrame }),
 );
@@ -470,10 +220,6 @@ const forgeFrameClient = new ForgeFrameClient(
 const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticles, "ancient", {
   density: 1,
   seedSalt: 17,
-});
-const endScreenParticles = new BiomeScreenParticles(elements.endParticles, "ancient", {
-  density: 0.9,
-  seedSalt: 43,
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
@@ -614,11 +360,8 @@ renderer.setPixelRatio(resolveRenderPixelRatio(window.devicePixelRatio, renderCa
 renderer.info.autoReset = false;
 
 let userSettings: UserSettings = readUserSettings();
-let displayPostFxTuning: DisplayPostFxTuning = localDevTools
-  ? readDisplayPostFxTuning()
-  : { ...DEFAULT_DISPLAY_POST_FX_TUNING };
 const textureRegistry = new SceneTextureRegistry(userSettings.textureSmoothing);
-const lighting = new LightingRig(scene);
+const lighting = new LightingRig(scene, camera);
 const world = new DungeonWorld(scene, {
   tileSize: TILE_SIZE,
   wallHeight: WORLD_WALL_HEIGHT,
@@ -631,13 +374,21 @@ const atmosphere = new AtmosphereSystem(scene, TILE_SIZE, WORLD_WALL_HEIGHT, tex
 const povPost = new PovPostFx({
   programMode: playRendererHandle.shaderProgramMode,
 });
-povPost.setDisplayTuning(displayPostFxTuning);
-// CRT history + multi-sample composite is the usual Firefox stutter source.
-povPost.setCrtEnabled(userSettings.crtEnabled ?? renderCaps.enableCrtByDefault);
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
-const povFeel = new PovFeelState();
+const displayLab = createDisplayPostFxLab({
+  povPost,
+  renderer,
+  devTools: localDevTools,
+  crtEnabled: userSettings.crtEnabled ?? renderCaps.enableCrtByDefault,
+  crtDefault: renderCaps.enableCrtByDefault,
+  crtDisableMs: renderCaps.adaptiveCrtDisableMs,
+  setOpen: (open) => pause.setDisplayLabOpen(open),
+  saveCrtEnabled: (crtEnabled) => updateUserSettings({ crtEnabled }),
+  setStatus: (text) => setStatus(text),
+  playTick: () => playCue("uiTick"),
+});
 const audio = new GameAudio();
 audio.setMusicVolume(userSettings.musicVolume);
 audio.setEffectsVolume(userSettings.effectsVolume);
@@ -646,58 +397,21 @@ const playerPosition = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
-const cameraShakeEuler = new THREE.Euler(0, 0, 0, "YXZ");
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
-const sceneLoaderEnemy = new SceneLoaderEnemy({
-  stage: elements.sceneLoaderEnemy,
-  sprite: elements.sceneLoaderEnemySprite,
-  reducedMotion: REDUCED_MOTION_QUERY.matches,
-});
+const { isSceneFadeCovering, setSceneLoaderVisible, setIntroTheaterRevealed, setSceneFadeOpaque } =
+  createSceneFade({
+    moodId: resolveSceneLoaderMoodId,
+    introActive: isRunIntroActive,
+    reducedMotion: REDUCED_MOTION_QUERY,
+  });
 let dungeon: DungeonData | null = null;
 let mapExpanded = false;
 let lastMapDraw = 0;
-let lastRunTimerSecond = -1;
-let lastCollapseSecond = -1;
-/** Seconds until the next collapse rumble beat. */
-let collapseRumbleSeconds = 0;
-let lastHazardKind: HazardSurfaceEffect["kind"] | undefined;
-const playStatusHud = new PlayStatusHud({
-  shell: elements.shell,
-  timeFreeze: {
-    root: elements.timeFreezeStatus,
-    value: elements.timeFreezeValue,
-  },
-  luminousWard: {
-    root: elements.luminousWardStatus,
-    value: elements.luminousWardValue,
-  },
-  annihilationPulse: {
-    root: elements.annihilationPulseStatus,
-    value: elements.annihilationPulseValue,
-  },
-  cullBrand: { root: elements.cullBrandStatus, value: elements.cullBrandValue },
-  shotgun: { root: elements.shotgunStatus, value: elements.shotgunValue },
-  fogClear: { root: elements.fogClearStatus, value: elements.fogClearValue },
-  mobility: { root: elements.mobilityStatus, value: elements.mobilityValue },
-  handTorch: { root: elements.handTorchStatus, value: elements.handTorchValue },
-  slowCurse: { root: elements.slowCurseStatus, value: elements.slowCurseValue },
-  frenzyCurse: {
-    root: elements.frenzyCurseStatus,
-    value: elements.frenzyCurseValue,
-  },
-  gloomCurse: {
-    root: elements.gloomCurseStatus,
-    value: elements.gloomCurseValue,
-  },
-  mirrorCurse: {
-    root: elements.mirrorCurseStatus,
-    value: elements.mirrorCurseValue,
-  },
-  spinCurse: { root: elements.spinCurseStatus, value: elements.spinCurseValue },
-  swarmRoot: elements.swarmCurseStatus,
-  phoenixRoot: elements.phoenixStatus,
+const runHud = new RunHud({
+  world,
+  runSeconds: () => playRuntime.runSeconds(),
   onFogClearActive: (active) => atmosphere.setFogClearPulse(active ? 1 : 0),
 });
 /**
@@ -742,39 +456,7 @@ try {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
 let damageTimer = 0;
-/** Brief boost for hazard post-FX right after a surface damage tick (0..1). */
-let hazardHitBoost = 0;
-/** Active surface for continuous hazard lens grade (toxin DoT keeps "toxin"). */
-let activeHazardKind: HazardSurfaceEffect["kind"] = null;
-/** Residual camera trauma after a hit (0..1); keeps shaking for a few seconds. */
-let hitTrauma = 0;
-let lastShotgunPumpRemaining = 0;
-/** Residual camera wobble after sprint stamina empties (0..1). */
-let exhaustionTrauma = 0;
-/** Dirty cache for stamina HUD updates. */
-let lastStaminaHudKey = "";
-let lastResolveHudKey = "";
-let touchSessionActive = false;
-let resumeTouchControls = false;
-let uiInteractQueued = false;
 let engineMode: EngineMode = "editor";
-let crtEnabled = userSettings.crtEnabled ?? renderCaps.enableCrtByDefault;
-/** When frame time stays above budget, drop CRT without fighting a manual toggle. */
-let crtAutoDisabled = false;
-let crtManualOverride = false;
-let optionsOpen = false;
-/**
- * Pointer-lock browsers can deliver `pointerlockchange` before the Escape
- * keydown. Keep that same Escape from immediately closing the panel again.
- */
-let optionsOpenByPointerUnlock = false;
-let optionsOpenGuardToken = 0;
-/**
- * After RESUME / Escape-close, browsers often reject requestPointerLock when the
- * activation key was Escape (same key that exits lock). Do not reopen the pause
- * panel on that failed unlock; keep the scene click path as the retry.
- */
-let suppressPauseOnPointerUnlock = false;
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
 let playerProfile: PlayerProfile | null = readPlayerProfile();
@@ -787,11 +469,7 @@ const profileAvatarControl = new ProfileAvatarControl(
     playCue("mode");
   },
 );
-let campaignClearRecordedForRun = false;
 let leaderboardLoadSequence = 0;
-const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
-let pendingLeaderboardSubmission: Omit<LeaderboardSubmissionInput, "playerName"> | null = null;
-let leaderboardSubmissionPending = false;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
  * Custom (Custom Run, Forge, Map Tools) never ranks.
@@ -803,17 +481,12 @@ let forcedPlayMoodId: DungeonMoodId | null = null;
 let playerBiomeStars: PlayerBiomeStars = {};
 let welcomeArtSequence = 0;
 let continueDomainState: DungeonDomainState | null = null;
-let continueRecoveryOverride: {
-  readonly resume: LocalRunResumeState;
-  readonly runSource: RunSource;
-} | null = null;
 let runHasStarted = false;
 let renderWarmupReady = false;
 let renderWarmupSequence = 0;
 let rendererWarmupTrace: DungeonLoadTrace | undefined;
 const runIntroLoadTraces = new WeakMap<RunIntroRequest, DungeonLoadTrace>();
 let activeRunIntroTrace: DungeonLoadTrace | undefined;
-let lastDisplayLabDraw = 0;
 let regenerateTimer = 0;
 let currentThreatDistance: number | null = null;
 let editorSurface: "runtime" | "forge" = "forge";
@@ -853,124 +526,66 @@ const controller = new FirstPersonController(camera, elements.scene, {
   sprintMultiplier: PLAYER_SPRINT_MULT,
   mouseSensitivity: 0.00155,
   cameraMotion: 0.72,
-  lookResponse: 38,
+  acceleration: FEEL.acceleration,
+  deceleration: FEEL.deceleration,
+  lookResponse: FEEL.lookResponse,
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
-  onLockChange(locked, message) {
-    const hasActivePlayInput = locked || touchSessionActive;
-    audio.setPaused(
-      !hasActivePlayInput || engineMode !== "play" || optionsOpen || elements.displayPostFxLab.open,
-    );
-    // ESC releases pointer lock → open options in play.
-    // Pointer lock can fail on touch browsers. Keep an armed touch session in
-    // play instead of reopening the pause panel over its controls.
-    if (locked) {
-      suppressPauseOnPointerUnlock = false;
-      setOptionsOpen(false);
-    } else if (
-      !hasActivePlayInput &&
-      engineMode === "play" &&
-      playRuntime.state().runMode === "playing" &&
-      !suppressPauseOnPointerUnlock
-    ) {
-      setOptionsOpen(true, "pointer-unlock");
-    } else if (
-      suppressPauseOnPointerUnlock &&
-      engineMode === "play" &&
-      !elements.displayPostFxLab.open
-    ) {
-      // Intentional resume failed to re-lock (common after Escape). Stay unpaused
-      // in the options sense; click the scene to capture the pointer again.
-      setStatus(COPY.status.pointerFailed);
-    }
-    if (!(suppressPauseOnPointerUnlock && !locked)) {
-      setStatus(message);
-    }
+  onLockChange: (locked, message) => pause.onLockChange(locked, message),
+});
+const pause = new PauseSession({
+  audio,
+  controller,
+  devTools: localDevTools,
+  run: {
+    get engineMode() {
+      return engineMode;
+    },
+    get playing() {
+      return playRuntime.state().runMode === "playing";
+    },
+    get kicker() {
+      return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;
+    },
   },
+  ledger: () => {
+    const quest = playRuntime.state().quest;
+    const clock = formatRunClock(Math.floor(playRuntime.runSeconds()));
+    return COPY.pause.ledger(clock, quest.stonesFound, quest.stonesTotal);
+  },
+  canEnablePlayController,
+  syncDisplayLab: () => displayLab.sync(),
+  setStatus: (text) => setStatus(text),
 });
 controller.setLookFeelScale(userSettings.lookSensitivity);
 
-/** Authored wall-torch sculpt adapted as a right-hand FP viewmodel. */
-const handTorch = createFirstPersonTorch();
-handTorch.attach(camera, scene);
-handTorch.setVisible(false);
-
-/** Authored pump shotgun adapted as a left-hand FP viewmodel. */
-const handShotgun = createFirstPersonShotgun();
-handShotgun.attach(camera, scene);
-handShotgun.setVisible(false);
-/** Sprite fists, kick and chest weapons (Cozy Studio strips). */
-const handArsenal = createFirstPersonArsenal();
-handArsenal.attach(camera, scene);
-handArsenal.setVisible(false);
-/** Seconds of freeze-frame left after a landed hit. */
-let hitStopSeconds = 0;
-let weaponHudKey = "";
-
-function syncWeaponHud(): void {
-  const arsenal = world.arsenal;
-  const spec = STRIKES[arsenal.current];
-  const ammo = arsenal.ammo[arsenal.current] ?? 0;
-  const key = `${arsenal.current}:${ammo}`;
-  if (key === weaponHudKey) return;
-  weaponHudKey = key;
-  // The shotgun keeps its own chip.
-  elements.weaponStatus.hidden = arsenal.current === "shotgun";
-  elements.weaponLabel.textContent = spec.label.toUpperCase();
-  elements.weaponValue.textContent = spec.ranged
-    ? String(ammo)
-    : `${WEAPON_ORDER.indexOf(arsenal.current) + 1}`;
-}
-
-function applyCombatFeedback(update: WorldUpdate): void {
-  const started = update.strikeStarted;
-  if (started === "hand-cannon") {
-    audio.playStrike("report");
-    controller.addViewKick(0.075, (Math.random() - 0.5) * 0.02);
-    handArsenal.impact(0.5);
-    hitTrauma = Math.max(hitTrauma, 0.24);
-  } else if (started === "crossbow") {
-    audio.playStrike("twang");
-    controller.addViewKick(0.03);
-  } else if (started) {
-    audio.playStrike("whoosh", started === "fists" ? 0.6 : 1);
-  }
-  for (const strike of update.strikes) {
-    if (strike.hits === 0) continue;
-    const heavy = strike.strike === "mace" || strike.strike === "kick";
-    audio.playStrike(heavy ? "heavy" : "impact", strike.kills > 0 ? 1.15 : 1);
-    hitStopSeconds = Math.max(hitStopSeconds, (heavy ? 0.085 : 0.05) + strike.kills * 0.02);
-    hitTrauma = Math.max(hitTrauma, Math.min(0.7, (heavy ? 0.34 : 0.2) + strike.hits * 0.06));
-    controller.addViewKick(heavy ? -0.035 : -0.018, (Math.random() - 0.5) * 0.024);
-    handArsenal.impact(heavy ? 1 : 0.6);
-  }
-  if (update.wallSlams > 0) {
-    audio.playStrike("heavy", 0.75);
-    hitTrauma = Math.max(hitTrauma, 0.26);
-  }
-  if (update.weaponGranted) {
-    const slot = WEAPON_ORDER.indexOf(update.weaponGranted) + 1;
-    showPickupFeedback(`${STRIKES[update.weaponGranted].label} · ${slot}`);
-    localRunSave.schedule();
-  }
-}
-
-/** Cave-in rumble: beats come faster and harder as the clock runs out. */
-function applyCollapseFeedback(update: WorldUpdate, delta: number): void {
-  const urgency = update.collapseUrgency;
-  if (urgency <= 0) {
-    collapseRumbleSeconds = 0;
-    return;
-  }
-  hitTrauma = Math.max(hitTrauma, urgency * 0.16);
-  collapseRumbleSeconds -= delta;
-  if (collapseRumbleSeconds <= 0 || update.collapseHit) {
-    collapseRumbleSeconds = THREE.MathUtils.lerp(6, 1.2, urgency) * (0.8 + Math.random() * 0.4);
-    audio.playStrike("heavy", 0.35 + urgency * 0.5);
-    controller.addViewKick((Math.random() - 0.5) * 0.03 * urgency, (Math.random() - 0.5) * 0.02);
-    hitTrauma = Math.max(hitTrauma, 0.2 + urgency * 0.3);
-  }
+const playView = new PlayView({
+  camera,
+  scene,
+  maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
+  povPost,
+});
+const combatFeedback = new CombatFeedback({
+  audio,
+  addViewKick: (pitch, yaw) => controller.addViewKick(pitch, yaw),
+  joltHands: (strength) => {
+    if (!REDUCED_MOTION_QUERY.matches) playView.jolt(strength);
+  },
+  shake: (trauma) => playView.shake(trauma),
+  reducedMotion: () => REDUCED_MOTION_QUERY.matches,
+});
+const encounterHud = new EncounterHud(
+  {
+    root: elements.encounterStatus,
+    title: elements.encounterTitle,
+    detail: elements.encounterDetail,
+  },
+  (text, holdMs) => showObjectiveBanner(text, "hunt", holdMs, 700),
+);
+function announceWeapon(id: WeaponId): void {
+  showPickupFeedback(`${STRIKES[id].label} · ${WEAPON_ORDER.indexOf(id) + 1}`);
+  localRunSave.schedule();
 }
 
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
@@ -1001,10 +616,6 @@ const debugTelemetry = new EditorDebugTelemetry(
   }),
 );
 
-let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
-let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
-let lastPortalBanner = false;
-
 /**
  * Player-facing status stays short. Tech telemetry (renderer ms, profile keys)
  * only surfaces when local developer chrome is on.
@@ -1026,20 +637,6 @@ function setStatus(message: string, options: { forceDev?: boolean } = {}): void 
     return;
   }
   elements.status.textContent = message;
-}
-
-function setToggleValue(
-  button: HTMLButtonElement,
-  on: boolean,
-  onLabel: string,
-  offLabel: string,
-): void {
-  const value = button.querySelector<HTMLElement>("[data-toggle-value]");
-  const label = on ? onLabel : offLabel;
-  if (value) value.textContent = label;
-  else button.textContent = label;
-  button.classList.toggle("is-active", on);
-  button.setAttribute("aria-pressed", String(on));
 }
 
 function currentDomainSave(): DungeonDomainState {
@@ -1075,12 +672,13 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       swarmCurseActive: world.isSwarmCurseActive,
       cullBrandRemaining: world.cullBrandRemaining,
       shotgunShells: world.shotgunShells,
-      shotgunPumpRemaining: lastShotgunPumpRemaining,
+      shotgunPumpRemaining: runHud.shotgunPumpRemaining,
       mirrorCurseRemaining: world.mirrorCurseRemaining,
       spinCurseRemaining: world.spinCurseRemaining,
       phoenixCharges: world.phoenixChargeCount,
       arsenal: snapshotArsenal(world.arsenal),
       collapseRemaining: world.collapseRemaining,
+      clearedArenas: world.clearedArenas,
     },
     exploration,
     campaign: {
@@ -1099,7 +697,7 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
     floorExploration.start(dungeon, dungeon.spawn);
   }
   if (plan.playerPose) controller.restorePose(plan.playerPose);
-  lastRunTimerSecond = -1;
+  runHud.resetTimer();
 }
 
 function setRunSource(next: RunSource, hasForge = Boolean(dungeon?.forge)): void {
@@ -1129,85 +727,12 @@ function flushLocalRunSaveWhenHidden(): void {
   if (document.visibilityState === "hidden") localRunSave.flush();
 }
 
-type ContinuePresentation = {
-  readonly runSeconds?: number;
-  readonly savedAt?: number;
-  readonly biomeId?: string;
-};
-
-/** Prefer resume biome; otherwise resolve the same seed/profile look as generation. */
-function continueBiomeLabel(
-  state: DungeonDomainState,
-  presentation: ContinuePresentation = {},
-): string {
-  const fromResume = presentation.biomeId?.trim().toLowerCase();
-  if (fromResume && isBiomeId(fromResume)) return getBiomeIdentity(fromResume).label;
-  const stub = {
-    seed: state.seed,
-    seedHash: hashSeed(state.seed),
-  } as DungeonData;
-  return resolveDungeonMood(stub, state.profile).label;
-}
-
-/** Keep the saved-game title focused on the biome, not its technical seed. */
-function continueDungeonLabel(
-  state: DungeonDomainState | null,
-  presentation: ContinuePresentation = {},
-): string {
-  if (!state) return "Unknown biome";
-  return continueBiomeLabel(state, presentation);
-}
-
-function continueDurationLabel(seconds: number): string {
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  if (minutes < 60) return `${minutes} min played`;
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-  return `${hours}h ${String(remaining).padStart(2, "0")}m played`;
-}
-
-function saveAgeLabel(savedAt: number): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - savedAt) / 60_000));
-  if (minutes < 1) return "Last save just now";
-  if (minutes < 60) return `Last save ${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  return `Last save ${hours}h ago`;
-}
-
-function syncWelcomeSaveSummary(
-  state: DungeonDomainState | null,
-  presentation: ContinuePresentation = {},
-): void {
-  elements.welcomeSave.hidden = state === null;
-  if (!state) {
-    elements.welcomeSaveTitle.textContent = "";
-    elements.welcomeSaveDetails.textContent = "";
-    elements.welcomeSaveMeta.textContent = "";
-    return;
-  }
-  elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);
-  const progress = `${state.foundStoneIds.length} / 4 stones bound`;
-  elements.welcomeSaveDetails.textContent = `Floor ${Math.max(1, state.floor)} · ${
-    presentation.runSeconds === undefined
-      ? progress
-      : continueDurationLabel(presentation.runSeconds)
-  }`;
-  elements.welcomeSaveMeta.textContent = presentation.savedAt
-    ? saveAgeLabel(presentation.savedAt)
-    : `Campaign descent · ${progress}`;
-}
-
 function setContinueCandidate(
   state: DungeonDomainState | null,
   status: string,
-  recovery: {
-    readonly resume: LocalRunResumeState;
-    readonly runSource: RunSource;
-  } | null = null,
   presentation: ContinuePresentation = {},
 ): void {
   continueDomainState = canContinueDomainRun(state) ? state : null;
-  continueRecoveryOverride = continueDomainState ? recovery : null;
   elements.welcomeContinue.disabled = continueDomainState === null;
   elements.welcomeContinue.classList.toggle("is-featured", continueDomainState !== null);
   elements.welcomeNew.classList.toggle("is-featured", continueDomainState === null);
@@ -1554,30 +1079,6 @@ function setRunIntroStatus(statusText: string): void {
   elements.runIntroStatus.textContent = statusText;
 }
 
-/** Soft crossfade between map theater and Play — keep short so black never feels stuck. */
-const SCENE_FADE_OUT_MS = 260;
-const SCENE_FADE_IN_MS = 300;
-
-function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", done);
-      window.clearTimeout(timer);
-      resolve();
-    };
-    const timer = window.setTimeout(done, Math.max(0, ms));
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
-
-function isSceneFadeCovering(): boolean {
-  return !elements.sceneFade.hidden && elements.sceneFade.classList.contains("is-opaque");
-}
-
 /** True when a load cover is up so yielding cannot flash the unfinished scene. */
 function isMapLoadCovered(): boolean {
   return (
@@ -1596,92 +1097,6 @@ function resolveSceneLoaderMoodId(): string {
   return resolveIntroThemeKey();
 }
 
-/** Map-build spinner only. Black fades used for theater bookends stay clean. */
-function setSceneLoaderVisible(visible: boolean): void {
-  elements.sceneLoader.hidden = !visible;
-  elements.sceneLoader.setAttribute("aria-hidden", visible ? "false" : "true");
-  // Keep the same teaser while a cover re-asserts the spinner mid-build.
-  if (visible) {
-    elements.sceneLoader.setAttribute(
-      "aria-label",
-      `${COPY.status.pleaseWait}. ${COPY.status.preparingDungeon}`,
-    );
-    if (!sceneLoaderEnemy.isVisible) sceneLoaderEnemy.show(resolveSceneLoaderMoodId());
-  } else {
-    sceneLoaderEnemy.hide();
-  }
-}
-
-/**
- * While the isometric Forge theater is ready to be seen, raise it above the
- * global scene-fade (z-index 55). Otherwise a stuck or mid-transition fade
- * permanently hides the map animation and looks like a failed texture load.
- */
-function setIntroTheaterRevealed(revealed: boolean): void {
-  if (revealed) elements.shell.dataset.introReveal = "true";
-  else delete elements.shell.dataset.introReveal;
-}
-
-async function setSceneFadeOpaque(
-  opaque: boolean,
-  options: {
-    instant?: boolean;
-    durationMs?: number;
-    signal?: AbortSignal;
-    /** When covering, show the "Please wait" spinner. Default true. */
-    showLoader?: boolean;
-  } = {},
-): Promise<void> {
-  if (options.signal?.aborted) return;
-  const fade = elements.sceneFade;
-  const instant = Boolean(options.instant) || REDUCED_MOTION_QUERY.matches;
-  const durationMs = options.durationMs ?? (opaque ? SCENE_FADE_OUT_MS : SCENE_FADE_IN_MS);
-  if (opaque) {
-    // Play bookends must cover Forge again; build covers keep theater hidden.
-    if (options.showLoader === false) setIntroTheaterRevealed(false);
-    fade.hidden = false;
-    // Build swaps may ride the spinner; isometric/FPS bookends use a clean veil.
-    setSceneLoaderVisible(options.showLoader !== false);
-    fade.setAttribute("aria-hidden", "false");
-    if (instant) {
-      fade.classList.add("is-instant");
-      fade.classList.add("is-opaque");
-      void fade.offsetWidth;
-      fade.classList.remove("is-instant");
-      return;
-    }
-    fade.style.transitionDuration = `${durationMs}ms`;
-    // Force reflow so the opacity transition always runs from 0.
-    void fade.offsetWidth;
-    fade.classList.add("is-opaque");
-  } else {
-    // Always drop the spinner before revealing the world or isometric theater.
-    setSceneLoaderVisible(false);
-    // Only raise Forge above residual fade once we intentionally reveal the
-    // theater — never while a previous Creation layout might still be on screen.
-    if (isRunIntroActive()) setIntroTheaterRevealed(true);
-    if (instant) {
-      fade.classList.add("is-instant");
-      fade.classList.remove("is-opaque");
-      void fade.offsetWidth;
-      fade.classList.remove("is-instant");
-      fade.style.transitionDuration = "";
-      fade.hidden = true;
-      fade.setAttribute("aria-hidden", "true");
-      return;
-    }
-    fade.style.transitionDuration = `${durationMs}ms`;
-    fade.classList.remove("is-opaque");
-  }
-  await waitMs(durationMs, options.signal);
-  if (options.signal?.aborted) return;
-  if (!opaque) {
-    fade.hidden = true;
-    fade.setAttribute("aria-hidden", "true");
-    fade.style.transitionDuration = "";
-  }
-}
-
 function resolveIntroThemeKey(): string {
   if (forcedPlayMoodId) return forcedPlayMoodId;
   return launchConfig.mood || "ancient";
@@ -1691,8 +1106,7 @@ const runIntroDirector = new RunIntroDirector({
   prepare(request) {
     const trace = runIntroLoadTraces.get(request);
     activeRunIntroTrace = trace && dungeonLoadTraces.isActive(trace) ? trace : undefined;
-    campaignClearRecordedForRun = false;
-    continueRecoveryOverride = null;
+    resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
     void audio.unlock();
     if (request.runSource) setRunSource(request.runSource, false);
@@ -1702,7 +1116,7 @@ const runIntroDirector = new RunIntroDirector({
     setMusicBed(null);
     controller.setEnabled(false);
     closeEndOverlay();
-    setOptionsOpen(false);
+    pause.setOpen(false);
   },
   refreshProcedural() {
     // Never regenerate a cosmetic Forge layout while the map theater is about to
@@ -1864,35 +1278,54 @@ function startPlayWithSeed(
   });
 }
 
-let currentSelectedPortraitIndex: number | null = null;
-let hasCustomPortraitSelection = false;
-
-function updateLeaderboardPortraitPreview(rawName: string, forceReset = false): void {
-  const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-  if (!hasCustomPortraitSelection || forceReset) {
-    currentSelectedPortraitIndex = portraitIndexForName(name);
-  }
-  if (currentSelectedPortraitIndex === null) {
-    currentSelectedPortraitIndex = portraitIndexForName(name);
-  }
-  const portrait = portraitForIndex(currentSelectedPortraitIndex);
-  if (elements.leaderboardPortraitPreview.getAttribute("src") !== portrait.src) {
-    elements.leaderboardPortraitPreview.src = portrait.src;
-  }
-}
-
-function cycleLeaderboardPortrait(): void {
-  if (elements.leaderboardPortraitPreviewFace.getAttribute("aria-disabled") === "true") return;
-  const rawName = elements.leaderboardName.value || "Wanderer";
-  const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-  if (currentSelectedPortraitIndex === null) {
-    currentSelectedPortraitIndex = portraitIndexForName(name);
-  }
-  currentSelectedPortraitIndex = (currentSelectedPortraitIndex + 1) % LEADERBOARD_PORTRAIT_COUNT;
-  hasCustomPortraitSelection = true;
-  const portrait = portraitForIndex(currentSelectedPortraitIndex);
-  elements.leaderboardPortraitPreview.src = portrait.src;
-}
+const { closeEndOverlay, showEndOverlay, resetCampaignClear } = createRunEndScreen({
+  audio,
+  controller,
+  playRuntime,
+  visualQa: launchConfig.visualQa.enabled,
+  nameStorageKey: LAST_LEADERBOARD_NAME_KEY,
+  run: {
+    get dungeon() {
+      return dungeon;
+    },
+    get mood() {
+      return dungeon ? resolveActiveMood(dungeon) : null;
+    },
+    get forcedMoodId() {
+      return forcedPlayMoodId;
+    },
+    get source() {
+      return runSource;
+    },
+    get engineMode() {
+      return engineMode;
+    },
+    get welcomeOpen() {
+      return welcomeOpen;
+    },
+    get difficulty() {
+      return getEnemyDensity();
+    },
+  },
+  profile: {
+    get current() {
+      return playerProfile;
+    },
+    set current(next) {
+      playerProfile = next;
+    },
+  },
+  storedName: storedLeaderboardName,
+  setMusicBed,
+  setActiveBiomeMusic,
+  canEnablePlayController,
+  recordPlayerRunCompleted,
+  syncPlayerProfileUi,
+  renderBiomePicker,
+  refreshLeaderboard,
+  setStatus,
+  playCue,
+});
 
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({
@@ -1961,87 +1394,13 @@ async function refreshLeaderboard(): Promise<void> {
   }
 }
 
-function createLeaderboardRunId(): string {
-  const unique = crypto.randomUUID?.() ?? `${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
-  return `run_${unique}`;
-}
-
-function renderEndLeaderboardComparison(state: RoundResultsState): void {
-  elements.endLeaderboardComparison.dataset.state = state.kind;
-  elements.endLeaderboardRank.textContent = state.rank;
-  elements.endLeaderboardDelta.textContent = state.detail;
-}
-
-function prepareLeaderboardSubmission(
-  runSeconds: number,
-  distanceM: number,
-  biome: string,
-  seed: string,
-  roomCount: number,
-): void {
-  const durationMs = Math.max(1_000, Math.round(runSeconds * 1000));
-  const difficultyValue = getEnemyDensity();
-  const score = computeLeaderboardScore({
-    durationMs,
-    difficultyValue,
-    roomCount,
-  });
-  elements.endScore.textContent = score.toLocaleString("en-US");
-  // Custom Run / Forge / Map Tools: show the local score, never open Hall submit.
-  if (!isLeaderboardEligible(runSource) || Boolean(dungeon?.forge)) {
-    roundResults.showCustom(renderEndLeaderboardComparison);
-    pendingLeaderboardSubmission = null;
-    elements.endLeaderboardForm.hidden = true;
-    elements.endLeaderboardNote.hidden = true;
-    elements.endLeaderboardNote.textContent = "";
-    return;
-  }
-
-  void roundResults.begin(score, renderEndLeaderboardComparison);
-
-  pendingLeaderboardSubmission = {
-    runId: createLeaderboardRunId(),
-    durationMs,
-    distanceM: Math.max(0, Math.round(distanceM)),
-    stonesFound: 4,
-    biome,
-    seed,
-    difficultyValue,
-    roomCount,
-    runSource: "campaign",
-  };
-  elements.endLeaderboardNote.hidden = true;
-  elements.endLeaderboardNote.textContent = "";
-  elements.endLeaderboardForm.hidden = false;
-  elements.leaderboardName.disabled = false;
-  elements.leaderboardSubmit.disabled = false;
-  elements.leaderboardSubmit.textContent = COPY.leaderboard.submit;
-  elements.leaderboardSubmitStatus.textContent = "";
-  elements.leaderboardName.value = playerProfile?.name ?? storedLeaderboardName() ?? "";
-  hasCustomPortraitSelection = false;
-  currentSelectedPortraitIndex =
-    playerProfile?.avatarIndex ??
-    portraitIndexForName(elements.leaderboardName.value || "Wanderer");
-  updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer", true);
-  const hasSavedIdentity = playerProfile !== null;
-  elements.leaderboardName.disabled = hasSavedIdentity;
-  elements.leaderboardPortraitPreviewFace.setAttribute("aria-disabled", String(hasSavedIdentity));
-  elements.leaderboardPortraitPreviewFace.tabIndex = hasSavedIdentity ? -1 : 0;
-  if (hasSavedIdentity) {
-    elements.leaderboardSubmit.disabled = true;
-    elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
-    elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saving;
-    queueMicrotask(() => void submitPreparedLeaderboardEntry());
-  }
-}
-
 function canEnablePlayController(): boolean {
   return (
     elements.shell.dataset.runIntroInputGate !== "true" &&
     !welcomeOpen &&
     renderWarmupReady &&
     engineMode === "play" &&
-    !optionsOpen &&
+    !pause.open &&
     !elements.displayPostFxLab.open &&
     playRuntime.state().runMode === "playing"
   );
@@ -2056,8 +1415,7 @@ function beginRendererWarmup(): number {
   // A queued frame may be superseded before it starts. The replacement owns a
   // clean sentinel and the stale frame exits on its sequence guard.
   world.setPickupEffectsWarmupVisible(false);
-  handTorch.setWarmupVisible(false);
-  handShotgun.setWarmupVisible(false);
+  playView.setWarmupVisible(false);
   return renderWarmupSequence;
 }
 
@@ -2145,18 +1503,17 @@ function startRendererWarmup(
       let warmupError: unknown = null;
       let warmupWorkMs = 0;
       try {
-        // Draw the exact first playable frame once under the cover. Compiling
-        // the complete resident scene initialized hundreds of unrelated
-        // materials and made cold starts substantially slower.
+        // Finish resident batches before compiling. Intermediate door and torch
+        // meshes use different shaders and must never reach the play renderer.
+        world.flushDeferredFloorPresentation();
         world.prepareVisibleZone(camera.position);
         world.setPickupEffectsWarmupVisible(true);
-        handTorch.setWarmupVisible(true);
-        handShotgun.setWarmupVisible(true);
+        playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
         await lighting.bindEnvironment(renderer);
         if (
-          renderCaps.canCompileAsync &&
-          renderCaps.allowAsyncShaderWarmup &&
+          (playRendererHandle.isWebGpuRenderer ||
+            (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
           typeof renderer.compileAsync === "function"
         ) {
           await povPost.compileAsync(renderer, scene, camera);
@@ -2170,8 +1527,7 @@ function startRendererWarmup(
       }
       try {
         world.setPickupEffectsWarmupVisible(false);
-        handTorch.setWarmupVisible(false);
-        handShotgun.setWarmupVisible(false);
+        playView.setWarmupVisible(false);
       } catch (error) {
         if (warmupError === null) warmupError = error;
       }
@@ -2201,93 +1557,31 @@ function startRendererWarmup(
   window.requestAnimationFrame(runWarmup);
 }
 
-function clearObjectiveBannerTimers(): void {
-  if (objectiveBannerTimer !== null) {
-    clearTimeout(objectiveBannerTimer);
-    objectiveBannerTimer = null;
-  }
-  if (objectiveFadeTimer !== null) {
-    clearTimeout(objectiveFadeTimer);
-    objectiveFadeTimer = null;
-  }
-}
-
-/**
- * Show a centered objective line, hold, then fade out.
- * Used for run intro and portal-open beat.
- */
-function showObjectiveBanner(
-  text: string,
-  state: "hunt" | "portal" | "escaped" = "hunt",
-  holdMs = 3200,
-  fadeMs = 1400,
-): void {
-  clearObjectiveBannerTimers();
-  const el = elements.playObjective;
-  el.hidden = false;
-  el.textContent = text;
-  el.dataset.state = state;
-  el.classList.remove("is-fading");
-  // Force reflow so re-show restarts transitions after a prior fade.
-  void el.offsetWidth;
-  el.classList.add("is-visible");
-  objectiveBannerTimer = setTimeout(() => {
-    el.classList.add("is-fading");
-    el.classList.remove("is-visible");
-    objectiveFadeTimer = setTimeout(() => {
-      el.hidden = true;
-      el.classList.remove("is-fading");
-      objectiveFadeTimer = null;
-    }, fadeMs);
-    objectiveBannerTimer = null;
-  }, holdMs);
-}
-
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
 // without this guard it rebuilds the full QuestSnapshot + toggles DOM classes even
 // when no stone/portal state changed. We compare the cheap quest getters instead.
-let questHudStonesFound = -1;
-let questHudPortalOpen = false;
 
 function syncQuestHud(): void {
-  const quest = playRuntime.state().quest;
-  const { stonesFound, portalOpen } = quest;
-  if (stonesFound === questHudStonesFound && portalOpen === questHudPortalOpen) return;
-  questHudStonesFound = stonesFound;
-  questHudPortalOpen = portalOpen;
-
-  elements.stoneCount.textContent = `${stonesFound}/${quest.stonesTotal}`;
-  for (const socket of elements.stoneSockets) {
-    const id = socket.dataset.stone as StoneId | undefined;
-    const bound = id ? quest.foundStoneIds.includes(id) : false;
-    socket.classList.toggle("is-bound", bound);
-    socket.setAttribute("aria-pressed", String(bound));
-  }
-  elements.shell.classList.toggle("has-relic", portalOpen);
-  elements.shell.dataset.stones = String(stonesFound);
-
-  // Portal-open beat: one banner when the fourth stone binds, and escalate the music bed.
-  if (portalOpen && !quest.escaped && !lastPortalBanner) {
-    lastPortalBanner = true;
-    setActiveBiomeMusic();
-    const finalFloor = !dungeon?.floor || dungeon.floor.index === dungeon.floor.count - 1;
-    showObjectiveBanner(
-      finalFloor ? COPY.objective.openPortal : COPY.objective.portalBelow,
-      "portal",
-      3600,
-      1500,
-    );
-  }
+  if (!runHud.syncQuest(playRuntime.state().quest)) return;
+  // The fourth stone opened the portal: one banner, and a stronger music bed.
+  setActiveBiomeMusic();
+  const finalFloor = !dungeon?.floor || dungeon.floor.index === dungeon.floor.count - 1;
+  showObjectiveBanner(
+    finalFloor ? COPY.objective.openPortal : COPY.objective.portalBelow,
+    "portal",
+    3600,
+    1500,
+  );
 }
 
 function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   const state = playRuntime.restore(plan.persistedSession, plan.runtimeProgress);
   applyRunResumePlan(plan, false);
   if (plan.playerPose) syncDomainExplore();
-  lastRunTimerSecond = -1;
-  playStatusHud.reset();
-  syncPlayStatusHud();
-  syncRunTimer();
+  runHud.resetTimer();
+  runHud.status.reset();
+  runHud.syncStatus();
+  runHud.syncTimer();
   controller.setSolidColliders(
     world.getSolidColliders(),
     world.getSupportHeightfields(),
@@ -2297,147 +1591,11 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   elements.shell.dataset.relic = String(state.quest.portalOpen);
   elements.shell.dataset.stones = String(state.quest.stonesFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
-  lastPortalBanner = state.quest.portalOpen;
-  questHudStonesFound = -1;
-  questHudPortalOpen = false;
+  runHud.resetQuest(state.quest.portalOpen);
   updateResolve();
   updateObjective();
   if (state.runMode === "playing") closeEndOverlay();
   else showEndOverlay(state.runMode);
-}
-
-function syncPauseLedger(): void {
-  const quest = playRuntime.state().quest;
-  const clock = formatRunClock(Math.floor(playRuntime.runSeconds()));
-  elements.optionsLedger.textContent = COPY.pause.ledger(
-    clock,
-    quest.stonesFound,
-    quest.stonesTotal,
-  );
-  elements.optionsKicker.textContent = dungeon
-    ? resolveActiveMood(dungeon).label
-    : COPY.pause.kicker;
-}
-
-function setPausePane(pane: "menu" | "settings", restoreFocus = true): void {
-  elements.shell.dataset.pausePane = pane;
-  elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
-  if (engineMode !== "play") return;
-  if (pane === "settings") {
-    elements.optionsTitle.textContent = COPY.pause.settings;
-    if (restoreFocus) elements.optionsSettingsBack.focus();
-    return;
-  }
-  if (optionsOpen) elements.optionsTitle.textContent = COPY.pause.title;
-  if (restoreFocus && optionsOpen) elements.optionsSettings.focus();
-}
-
-function setOptionsOpen(
-  open: boolean,
-  source: "manual" | "pointer-unlock" | "escape" = "manual",
-): void {
-  optionsOpenGuardToken += 1;
-  optionsOpenByPointerUnlock = false;
-  if (engineMode !== "play") {
-    // Creation/Debug always show the docked tools shell.
-    optionsOpen = false;
-    suppressPauseOnPointerUnlock = false;
-    setPausePane("menu", false);
-    elements.shell.classList.remove("options-open");
-    elements.optionsMenu.hidden = false;
-    elements.optionsCard.setAttribute("role", "region");
-    elements.optionsCard.removeAttribute("aria-modal");
-    elements.optionsTitle.textContent = engineMode === "debug" ? "Debug" : "Creation";
-    return;
-  }
-  optionsOpen = open;
-  if (open) setDisplayPostFxLabOpen(false, false);
-  if (open) suppressPauseOnPointerUnlock = false;
-  if (open && source === "pointer-unlock") {
-    optionsOpenByPointerUnlock = true;
-    const guardToken = optionsOpenGuardToken;
-    window.requestAnimationFrame(() => {
-      if (optionsOpenGuardToken === guardToken) optionsOpenByPointerUnlock = false;
-    });
-  }
-  elements.shell.classList.toggle("options-open", open);
-  elements.optionsMenu.hidden = !open;
-  elements.optionsCard.setAttribute("role", "dialog");
-  elements.optionsCard.setAttribute("aria-modal", "true");
-  setPausePane("menu", false);
-  elements.optionsTitle.textContent = open ? COPY.pause.title : "Play";
-  if (open) {
-    syncPauseLedger();
-    controller.setEnabled(false);
-    controller.releasePointerLock();
-    audio.setPaused(true);
-    elements.optionsResume.focus();
-  } else {
-    // Pause and the CRT Lab can both leave the controller disabled. Re-arm it
-    // before any caller attempts pointer lock; requestPointerLock intentionally
-    // no-ops while disabled.
-    controller.setEnabled(canEnablePlayController());
-    audio.setPaused(
-      elements.displayPostFxLab.open || (!controller.getState().locked && !touchSessionActive),
-    );
-  }
-}
-
-function setDisplayPostFxLabOpen(open: boolean, restoreFocus = true): void {
-  const nextOpen = localDevTools && engineMode === "play" && open;
-  elements.displayPostFxLab.open = nextOpen;
-  elements.shell.dataset.displayLabOpen = String(nextOpen);
-
-  if (nextOpen) {
-    if (optionsOpen) setOptionsOpen(false);
-    suppressPauseOnPointerUnlock = true;
-    clearTouchSession();
-    controller.setEnabled(false);
-    controller.releasePointerLock();
-    audio.setPaused(true);
-    syncDisplayPostFxLabUi();
-    window.requestAnimationFrame(() => elements.displayPostFxPreset.focus());
-    setStatus("CRT Lab live · gameplay paused while tuning.");
-    return;
-  }
-
-  controller.setEnabled(canEnablePlayController());
-  audio.setPaused(!controller.getState().locked && !touchSessionActive);
-  if (restoreFocus) elements.scene.focus();
-  if (restoreFocus && engineMode === "play") {
-    // Closing from the Lab summary or keyboard is a user gesture, so resume
-    // immediately where the browser permits it. Escape may still be rejected;
-    // the enabled controller keeps the following scene click as a valid retry.
-    controller.requestPointerLock();
-    if (!controller.getState().locked) setStatus("CRT Lab closed. Click the scene to continue.");
-  }
-}
-
-function clearTouchSession(): void {
-  for (const button of elements.touchButtons) {
-    const action = button.dataset.move as PlayerAction | undefined;
-    if (action) controller.setVirtualAction(action, false);
-  }
-  uiInteractQueued = false;
-  touchSessionActive = false;
-}
-
-function resumePlay(): void {
-  const useTouchControls = resumeTouchControls;
-  resumeTouchControls = false;
-  // Escape (and some browsers) refuse pointer lock on the same key that exits
-  // lock. Suppress auto-pause-on-unlock so the panel stays closed; scene click
-  // re-locks. Successful lock clears the flag in onLockChange.
-  suppressPauseOnPointerUnlock = true;
-  setOptionsOpen(false);
-  void audio.unlock();
-  if (useTouchControls) {
-    suppressPauseOnPointerUnlock = false;
-    return;
-  }
-  if (engineMode === "play" && playRuntime.state().runMode === "playing") {
-    controller.requestPointerLock();
-  }
 }
 
 let mapRebuildPending = false;
@@ -2478,12 +1636,11 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
 /** Rebuild the current seed from the pause menu (same as R while options open). */
 function restartCurrentMap(): void {
   void audio.unlock();
-  clearTouchSession();
-  resumeTouchControls = false;
-  campaignClearRecordedForRun = false;
+  pause.endTouch();
+  resetCampaignClear();
   void rebuildDungeonCovered(async () => {
     closeEndOverlay();
-    setOptionsOpen(false);
+    pause.setOpen(false);
     await buildDungeon();
     setStatus(COPY.pause.restarted);
   });
@@ -2493,14 +1650,13 @@ function restartCurrentMap(): void {
 function returnToMainScreen(): void {
   runIntroDirector.cancel();
   void audio.unlock();
-  clearTouchSession();
-  resumeTouchControls = false;
+  pause.endTouch();
   closeEndOverlay();
-  setOptionsOpen(false);
+  pause.setOpen(false);
   localRunSave.flush();
   const save = readLocalRunSave();
   if (canContinueLocalRun(save)) {
-    setContinueCandidate(save.state, "Saved descent ready.", null, {
+    setContinueCandidate(save.state, "Saved descent ready.", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
       biomeId:
@@ -2508,27 +1664,12 @@ function returnToMainScreen(): void {
         forcedPlayMoodId ??
         (dungeon ? resolveActiveMood(dungeon).id : undefined),
     });
-  } else if (continueDomainState && canContinueDomainRun(continueDomainState)) {
-    setContinueCandidate(continueDomainState, "Saved descent ready.", null, {
-      biomeId: forcedPlayMoodId ?? (dungeon ? resolveActiveMood(dungeon).id : undefined),
-    });
   } else {
     setContinueCandidate(null, "");
   }
   syncWelcomeArt();
   setWelcomeOpen(true);
   setStatus(COPY.pause.returnedHome);
-}
-
-function pauseTouchPlay(): void {
-  if (engineMode !== "play" || playRuntime.state().runMode !== "playing") return;
-  clearTouchSession();
-  resumeTouchControls = true;
-  setOptionsOpen(true);
-}
-
-function clearTouchSessionWhenHidden(): void {
-  if (document.visibilityState === "hidden") clearTouchSession();
 }
 
 function getDecorDensity(): number {
@@ -2542,80 +1683,6 @@ function syncDifficultyLabel(): void {
   elements.enemyDensityLabel.value = label;
   elements.enemyDensity.setAttribute("aria-valuetext", label.toLowerCase());
 }
-function syncRunTimer(snapshot = world.getDifficultyState()): void {
-  // After the fourth stone the clock counts the cave-in down instead.
-  const collapse = world.collapseRemaining;
-  if (collapse !== null) {
-    const left = Math.ceil(collapse);
-    if (left === lastCollapseSecond) return;
-    lastCollapseSecond = left;
-    lastRunTimerSecond = -1;
-    const clock = formatRunClock(left);
-    elements.runTimer.textContent = clock;
-    elements.runTimer.dateTime = `PT${left}S`;
-    elements.runTimer.setAttribute("aria-label", `Collapse in ${clock}`);
-    elements.runTimer.dataset.collapse = left > 0 ? "true" : "caved";
-    return;
-  }
-  if (lastCollapseSecond !== -1) {
-    lastCollapseSecond = -1;
-    delete elements.runTimer.dataset.collapse;
-  }
-  const seconds = Math.floor(playRuntime.runSeconds());
-  if (seconds === lastRunTimerSecond) return;
-  lastRunTimerSecond = seconds;
-  const clock = formatRunClock(seconds);
-  elements.runTimer.textContent = clock;
-  elements.runTimer.dateTime = `PT${seconds}S`;
-  elements.runTimer.setAttribute("aria-label", `Run time ${clock}`);
-  elements.shell.dataset.difficulty = snapshot.label.toLowerCase();
-  elements.shell.dataset.pressure = String(snapshot.pressureLevel);
-}
-
-function syncPlayStatusHud(
-  remaining: {
-    timeFreeze?: number;
-    luminousWard?: number;
-    annihilationPulse?: number;
-    cullBrand?: number;
-    shotgunShells?: number;
-    shotgunPumpRemaining?: number;
-    fogClear?: number;
-    mobility?: number;
-    handTorch?: number;
-    phoenixCharges?: number;
-    slow?: number;
-    frenzy?: number;
-    gloom?: number;
-    swarm?: boolean;
-    mirror?: number;
-    spin?: number;
-  } = {},
-): void {
-  playStatusHud.sync({
-    timeFreeze: remaining.timeFreeze ?? world.timeFreezeRemaining,
-    luminousWard: remaining.luminousWard ?? world.luminousWardRemaining,
-    annihilationPulse: remaining.annihilationPulse ?? world.annihilationPulseRemaining,
-    cullBrand: remaining.cullBrand ?? world.cullBrandRemaining,
-    shotgunShells: remaining.shotgunShells ?? world.shotgunShells,
-    shotgunPumpRemaining: remaining.shotgunPumpRemaining ?? lastShotgunPumpRemaining,
-    fogClear: remaining.fogClear ?? world.fogClearRemaining,
-    mobility: remaining.mobility ?? world.mobilityBoostRemaining,
-    handTorch: remaining.handTorch ?? world.handTorchRemaining,
-    phoenixCharges: remaining.phoenixCharges ?? world.phoenixChargeCount,
-    slow: remaining.slow ?? world.slowCurseRemaining,
-    frenzy: remaining.frenzy ?? world.frenzyCurseRemaining,
-    gloom: remaining.gloom ?? world.gloomCurseRemaining,
-    swarm: remaining.swarm ?? world.isSwarmCurseActive,
-    mirror: remaining.mirror ?? world.mirrorCurseRemaining,
-    spin: remaining.spin ?? world.spinCurseRemaining,
-  });
-}
-
-function syncPhoenixHud(charges = world.phoenixChargeCount): void {
-  playStatusHud.sync({ phoenixCharges: charges });
-}
-
 /**
  * Biome events (dustfall, whiteout, …) are environment pulses — falling grit,
  * weather, light loops — not player buffs. Drive world ceiling particles + mild
@@ -2637,17 +1704,6 @@ function syncBiomeEvent(snapshot?: BiomeEventSnapshot): void {
   }
 }
 
-function syncHazardStatus(effect: HazardSurfaceEffect): void {
-  activeHazardKind = effect.kind;
-  if (effect.kind === lastHazardKind) return;
-  lastHazardKind = effect.kind;
-  const hazardKey = effect.kind ?? "none";
-  elements.hazardStatus.hidden = effect.kind === null;
-  elements.hazardStatus.textContent = effect.label;
-  elements.hazardStatus.dataset.hazard = hazardKey;
-  elements.shell.dataset.hazard = hazardKey;
-  elements.hazardOverlay.dataset.hazard = hazardKey;
-}
 function getLightLevel(): number {
   return generationParams.lightLevel / 100;
 }
@@ -2691,7 +1747,7 @@ function applyAtmosphereFromParams(): void {
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
   lighting.applyMood(mood);
-  handTorch.setMood(mood);
+  playView.setMood(mood);
   return mood;
 }
 
@@ -2850,74 +1906,15 @@ function flash(kind: "event" | "damage" = "event"): void {
 }
 
 const DAMAGE_WASH_SECONDS = 0.85;
-const ORB_SPLASH_DROPS = 16;
-
-/**
- * Pool of orb-splash droplets. Pre-created at boot and recycled each hit so a
- * damage burst doesn't allocate 16 spans + 16 listeners + 16 timers. The drops
- * live hidden in the splatter layer; a hit re-arms their animation in place.
- */
-let orbSplashPool: HTMLElement[] | null = null;
-let orbHurtTimer: ReturnType<typeof setTimeout> | null = null;
-
-function initOrbSplashPool(): void {
-  if (orbSplashPool) return;
-  const layer = elements.healthOrb.querySelector<HTMLElement>(".health-orb__splatter");
-  if (!layer) return;
-  const pool: HTMLElement[] = [];
-  for (let i = 0; i < ORB_SPLASH_DROPS; i += 1) {
-    const drop = document.createElement("span");
-    drop.className = "health-orb__drop";
-    // Keep it parked (no animation) until a hit re-arms it.
-    drop.style.animation = "none";
-    drop.style.opacity = "0";
-    // Single permanent listener — recycles itself, never added/removed per hit.
-    drop.addEventListener("animationend", () => {
-      drop.style.animation = "none";
-      drop.style.opacity = "0";
-    });
-    layer.appendChild(drop);
-    pool.push(drop);
-  }
-  orbSplashPool = pool;
-}
-
-/** Spawn red droplets that fly out of the health orb on hit (recycled pool). */
-function spawnOrbBloodSplash(): void {
-  if (!orbSplashPool) initOrbSplashPool();
-  const pool = orbSplashPool;
-  if (!pool) return;
-  elements.healthOrb.classList.remove("is-hurt");
-  void elements.healthOrb.offsetWidth;
-  elements.healthOrb.classList.add("is-hurt");
-  if (orbHurtTimer) clearTimeout(orbHurtTimer);
-  orbHurtTimer = setTimeout(() => elements.healthOrb.classList.remove("is-hurt"), 420);
-
-  for (let i = 0; i < pool.length; i += 1) {
-    const drop = pool[i]!;
-    const angle = (Math.PI * 2 * i) / pool.length + (Math.random() - 0.5) * 0.55;
-    const dist = 22 + Math.random() * 52;
-    drop.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
-    // Bias upward so blood reads as a splash out of the phial.
-    drop.style.setProperty("--dy", `${Math.sin(angle) * dist * 0.85 - 10 - Math.random() * 18}px`);
-    drop.style.setProperty("--size", `${3.5 + Math.random() * 7}px`);
-    drop.style.setProperty("--delay", `${Math.floor(Math.random() * 70)}ms`);
-    // Restart the CSS animation: clear, force a style recalc, re-enable.
-    drop.style.animation = "none";
-    drop.style.opacity = "1";
-    void drop.offsetWidth;
-    drop.style.animation = "";
-  }
-}
 
 function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
   washKind: DamageWashKind = "enemy",
 ): void {
   damageTimer = DAMAGE_WASH_SECONDS;
-  // Fresh hits re-arm full trauma so multi-hits stay unstable for a few seconds.
-  hitTrauma = 1;
-  if (washKind !== "enemy") hazardHitBoost = 1;
+  // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
+  playView.shake(FEEL.trauma.hurt);
+  if (washKind !== "enemy") playView.hazardHit();
   elements.damage.dataset.kind = washKind;
   elements.healthOrb.dataset.damageKind = washKind;
   elements.damage.classList.remove("is-hit");
@@ -2927,50 +1924,6 @@ function triggerDamageFeedback(
   spawnOrbBloodSplash();
   if (knockback) controller.applyKnockback(knockback.x, knockback.z);
   else controller.applyKnockback(0, 0);
-}
-
-let pickupFeedbackAnimation: Animation | null = null;
-
-function showPickupFeedback(
-  label: string,
-  flags: Parameters<typeof projectPickupFeedback>[0] = {},
-): void {
-  const feedback = projectPickupFeedback(flags);
-  elements.pickupFeedbackText.textContent = label;
-  elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
-  elements.pickupFeedback.dataset.kind = feedback.kind;
-  if (feedback.stoneId) elements.pickupFeedback.dataset.stone = feedback.stoneId;
-  else delete elements.pickupFeedback.dataset.stone;
-  elements.pickupFeedback.classList.add("is-active");
-  pickupFeedbackAnimation?.cancel();
-  pickupFeedbackAnimation = elements.pickupFeedback.animate(
-    [
-      { opacity: 0, transform: "translate(-50%, 22px) scale(0.92)", offset: 0 },
-      { opacity: 1, transform: "translate(-50%, 0) scale(1.04)", offset: 0.12 },
-      { opacity: 1, transform: "translate(-50%, 0) scale(1)", offset: 0.22 },
-      { opacity: 1, transform: "translate(-50%, -6px) scale(1)", offset: 0.72 },
-      {
-        opacity: 0,
-        transform: "translate(-50%, -18px) scale(0.98)",
-        offset: 1,
-      },
-    ],
-    {
-      duration: REDUCED_MOTION_QUERY.matches ? 1 : 1200,
-      easing: "steps(10, end)",
-      fill: "both",
-    },
-  );
-  pickupFeedbackAnimation.addEventListener(
-    "finish",
-    () => elements.pickupFeedback.classList.remove("is-active"),
-    { once: true },
-  );
-  if (feedback.restoreResolve) {
-    elements.playVitals.classList.remove("is-restored");
-    void elements.playVitals.offsetWidth;
-    elements.playVitals.classList.add("is-restored");
-  }
 }
 
 function applyCameraSettings(): void {
@@ -2983,43 +1936,7 @@ function applyCameraSettings(): void {
 }
 
 function updateResolve(): void {
-  const clamped = THREE.MathUtils.clamp(playRuntime.state().resolve, 0, 100);
-  const shown = Math.ceil(clamped);
-  const low = clamped <= 30;
-  const key = `${shown}|${low ? 1 : 0}`;
-  if (key === lastResolveHudKey) return;
-  lastResolveHudKey = key;
-  const fill = `${clamped}%`;
-  elements.resolveValue.value = String(shown);
-  // --fill drives liquid height + meniscus on the orb root.
-  elements.healthOrb.style.setProperty("--fill", fill);
-  elements.healthOrb.classList.toggle("is-low", low);
-  elements.healthOrb.setAttribute("aria-valuenow", String(shown));
-  elements.healthOrb.setAttribute("aria-valuetext", `${shown} health`);
-}
-
-function updateStaminaHud(ratio: number, exhausted: boolean, draining: boolean): void {
-  const clamped = THREE.MathUtils.clamp(ratio, 0, 1);
-  const percent = Math.round(clamped * 100);
-  // Color follows fill so recharge recomposes: red → orange → yellow → green.
-  // Bands: empty red, <10% orange, <20% yellow, otherwise green (full).
-  const empty = percent <= 0;
-  const critical = !empty && percent < 10;
-  const warn = !empty && !critical && percent < 20;
-  const key = `${percent}|${empty ? 1 : 0}|${critical ? 1 : 0}|${warn ? 1 : 0}|${exhausted ? 1 : 0}|${draining ? 1 : 0}`;
-  if (key === lastStaminaHudKey) return;
-  lastStaminaHudKey = key;
-  const fill = `${percent}%`;
-  elements.staminaMeter.style.setProperty("--fill", fill);
-  elements.staminaMeter.classList.toggle("is-warn", warn);
-  elements.staminaMeter.classList.toggle("is-critical", critical);
-  elements.staminaMeter.classList.toggle("is-exhausted", empty);
-  elements.staminaMeter.classList.toggle("is-draining", draining && percent > 0);
-  elements.staminaMeter.setAttribute("aria-valuenow", String(percent));
-  elements.staminaMeter.setAttribute(
-    "aria-valuetext",
-    exhausted || empty ? `${percent} stamina, exhausted` : `${percent} stamina`,
-  );
+  showResolve(playRuntime.state().resolve);
 }
 
 function updateObjective(): void {
@@ -3058,173 +1975,6 @@ function drawMap(force = false): void {
     explored: exploration.explored,
     playerYaw: player.lookYaw,
     staticLayerKey: exploration.exploredCount,
-  });
-}
-
-/** Next run stays in the layout: enabled only when a campaign biome remains. */
-function setEndNextBiomeDisabled(label = COPY.end.nextRun): void {
-  elements.endNextBiome.hidden = false;
-  elements.endNextBiome.disabled = true;
-  elements.endNextBiome.dataset.biomeId = "";
-  elements.endNextBiome.textContent = label;
-  elements.endNextBiome.setAttribute("aria-disabled", "true");
-}
-
-function setEndNextBiomeEnabled(biomeId: string, label: string): void {
-  elements.endNextBiome.hidden = false;
-  elements.endNextBiome.disabled = false;
-  elements.endNextBiome.dataset.biomeId = biomeId;
-  elements.endNextBiome.textContent = COPY.end.nextBiome(label);
-  elements.endNextBiome.setAttribute("aria-disabled", "false");
-}
-
-function hideEndNextBiome(): void {
-  // Overlay closed: drop out of the action row entirely.
-  elements.endNextBiome.hidden = true;
-  elements.endNextBiome.disabled = true;
-  elements.endNextBiome.dataset.biomeId = "";
-  elements.endNextBiome.textContent = COPY.end.nextRun;
-  elements.endNextBiome.setAttribute("aria-disabled", "true");
-}
-
-function revealEndNextBiomeAfterSave(): void {
-  const moodId = forcedPlayMoodId ?? (dungeon ? resolveActiveMood(dungeon).id : null);
-  if (!moodId) {
-    setEndNextBiomeDisabled();
-    return;
-  }
-  const nextId = nextBiomeId(moodId);
-  if (!nextId) {
-    setEndNextBiomeDisabled();
-    // Final campaign step: keep the save status and note the end of the ramp.
-    if (!elements.leaderboardSubmitStatus.textContent.includes("Final biome")) {
-      elements.leaderboardSubmitStatus.textContent = [
-        elements.leaderboardSubmitStatus.textContent,
-        COPY.end.finalBiomeSaved,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    return;
-  }
-  if (!playerProfile || !isBiomeUnlocked(playerProfile, nextId)) {
-    setEndNextBiomeDisabled();
-    return;
-  }
-  const label = getDungeonMood(nextId).label;
-  setEndNextBiomeEnabled(nextId, label);
-}
-
-function recordCampaignClear(biomeId: BiomeId): void {
-  if (
-    campaignClearRecordedForRun ||
-    runSource !== "campaign" ||
-    Boolean(dungeon?.forge) ||
-    !playerProfile
-  ) {
-    return;
-  }
-  const nextProfile = completeCampaignBiome(playerProfile, biomeId);
-  if (nextProfile === playerProfile) return;
-  playerProfile = nextProfile;
-  campaignClearRecordedForRun = true;
-  if (!writePlayerProfile(nextProfile)) {
-    elements.leaderboardSubmitStatus.textContent =
-      "Level cleared, but browser progress could not be saved.";
-  }
-  syncPlayerProfileUi();
-  renderBiomePicker();
-}
-
-function closeEndOverlay(): void {
-  endScreenParticles.setActive(false);
-  elements.endOverlay.hidden = true;
-  elements.endLeaderboardForm.hidden = true;
-  elements.endLeaderboardNote.hidden = true;
-  elements.endLeaderboardNote.textContent = "";
-  hideEndNextBiome();
-  pendingLeaderboardSubmission = null;
-  leaderboardSubmissionPending = false;
-  roundResults.reset();
-  elements.shell.dataset.mode = "playing";
-  controller.setEnabled(canEnablePlayController());
-  if (!welcomeOpen) setActiveBiomeMusic();
-}
-
-function showEndOverlay(mode: "dead" | "won"): void {
-  elements.shell.dataset.mode = mode;
-  controller.setEnabled(false);
-  controller.releasePointerLock();
-  // A restored finished run remains useful context in editor/debug, but its
-  // play-only ending must never cover the creation workspace.
-  if (engineMode !== "play") {
-    endScreenParticles.setActive(false);
-    elements.endOverlay.hidden = true;
-    return;
-  }
-  if (!launchConfig.visualQa.enabled) recordPlayerRunCompleted();
-  const activeMood = dungeon ? resolveActiveMood(dungeon) : null;
-  const endingBiomeId = activeMood?.id ?? "ancient";
-  elements.endArt.src = biomeScreenArtSrc(endingBiomeId, "ending");
-  elements.endArt.dataset.biomeId = endingBiomeId;
-  elements.endOverlay.dataset.end = mode === "won" ? "won" : "dead";
-  elements.endOverlay.hidden = false;
-  endScreenParticles.setBiome(endingBiomeId);
-  endScreenParticles.setActive(mode === "won");
-  if (mode === "won") {
-    audio.play("win");
-    setMusicBed("win");
-    elements.endKicker.textContent = COPY.end.winKicker;
-    elements.endTitle.textContent = COPY.end.winTitle;
-    elements.endCopy.textContent = COPY.end.winLead;
-    const result = playRuntime.snapshot();
-    const quest = playRuntime.state().quest;
-    const player = controller.getState();
-    elements.endResults.hidden = false;
-    elements.endTime.textContent = formatTime(result.runSeconds);
-    elements.endStones.textContent = `${quest.stonesFound} / ${quest.stonesTotal}`;
-    elements.endDistance.textContent = `${Math.round(player.distanceTravelled)} m`;
-    const biome = activeMood?.label ?? "Unknown";
-    const seed = dungeon?.seed ?? "Unknown";
-    elements.endBiome.textContent = biome;
-    elements.endSeed.textContent = seed;
-    prepareLeaderboardSubmission(
-      result.runSeconds,
-      player.distanceTravelled,
-      biome,
-      seed,
-      dungeon?.stats.roomCount ?? 28,
-    );
-    recordCampaignClear(endingBiomeId as BiomeId);
-    revealEndNextBiomeAfterSave();
-    elements.retry.hidden = true;
-    elements.newDungeon.textContent = COPY.end.next;
-  } else {
-    audio.play("lose");
-    setMusicBed("lose");
-    elements.endKicker.textContent = COPY.end.loseKicker;
-    elements.endTitle.textContent = COPY.end.loseTitle;
-    const deathQuest = playRuntime.state().quest;
-    elements.endCopy.textContent = `${COPY.end.loseCopy} ${COPY.end.loseProgress(
-      deathQuest.stonesFound,
-      deathQuest.stonesTotal,
-      playRuntime.snapshot().runSeconds,
-    )}`;
-    elements.endResults.hidden = true;
-    elements.endLeaderboardForm.hidden = true;
-    elements.endLeaderboardNote.hidden = true;
-    elements.endLeaderboardNote.textContent = "";
-    hideEndNextBiome();
-    pendingLeaderboardSubmission = null;
-    elements.retry.textContent = COPY.end.retry;
-    elements.retry.hidden = false;
-    elements.newDungeon.textContent = COPY.end.newDungeon;
-  }
-  window.requestAnimationFrame(() => {
-    if (mode === "dead") elements.retry.focus();
-    else if (!playerProfile) elements.leaderboardName.focus();
-    else if (!elements.endNextBiome.disabled) elements.endNextBiome.focus();
-    else elements.newDungeon.focus();
   });
 }
 
@@ -3445,7 +2195,7 @@ async function activateDungeon(
   // Forge maps never rank, even if the session started as campaign by mistake.
   setRunSource(runSource, Boolean(nextDungeon.forge));
   // Scene graph changed — force the next materials inventory to rescan.
-  lastMaterialCountAt = 0;
+  rendererInspector.invalidate();
   elements.seed.value = nextDungeon.seed;
   launchHistory.replace({ seed: nextDungeon.seed });
   if (!options.restore) floorExploration.start(nextDungeon, nextDungeon.spawn);
@@ -3470,24 +2220,15 @@ async function activateDungeon(
   } finally {
     trace?.end("texturePolicy");
   }
-  playStatusHud.reset();
+  runHud.status.reset();
   syncBiomeEvent();
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
-  lastHazardKind = undefined;
-  activeHazardKind = null;
-  hazardHitBoost = 0;
-  syncHazardStatus({
-    kind: null,
-    label: "",
-    damage: 0,
-    movementScale: 1,
-    traction: 1,
-  });
+  runHud.clearHazard();
   elements.damage.dataset.kind = "enemy";
   elements.healthOrb.dataset.damageKind = "enemy";
-  lastRunTimerSecond = -1;
-  syncRunTimer();
+  runHud.resetTimer();
+  runHud.syncTimer();
   trace?.begin("atmosphere");
   const atmosphereStartedAt = performance.now();
   try {
@@ -3537,16 +2278,12 @@ async function activateDungeon(
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   damageTimer = 0;
-  hitTrauma = 0;
-  exhaustionTrauma = 0;
-  lastStaminaHudKey = "";
-  lastResolveHudKey = "";
+  combatFeedback.reset();
+  encounterHud.sync(null);
+  resetVitalsHud();
   updateStaminaHud(1, false, false);
-  povFeel.reset();
-  lastPortalBanner = state.quest.portalOpen;
-  // Invalidate the quest HUD dirty cache so the first syncQuestHud() repaints.
-  questHudStonesFound = -1;
-  questHudPortalOpen = false;
+  playView.reset();
+  runHud.resetQuest(state.quest.portalOpen);
   if (persistBuild) {
     domainBridge.setEngineMode(engineMode);
     syncDomainExplore();
@@ -3554,7 +2291,7 @@ async function activateDungeon(
   if (state.runMode === "playing") closeEndOverlay();
   else showEndOverlay(state.runMode);
   updateResolve();
-  syncPlayStatusHud();
+  runHud.syncStatus();
   updateObjective();
   // Intro objective: appears at run start, then fades so the scene stays clean.
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.portalOpen) {
@@ -3580,7 +2317,7 @@ async function activateDungeon(
     props: world.stats.props,
     geometries: renderer.info.memory.geometries,
     textures: renderer.info.memory.textures,
-    programs: renderer.info.programs?.length ?? 0,
+    programs: renderer.info.memory.programs ?? renderer.info.programs?.length ?? 0,
     residentFloorCount: campaignFloorSet?.count ?? nextDungeon.floor?.count ?? 1,
   });
   startRendererWarmup(warmupSequence, message, trace);
@@ -3775,8 +2512,8 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
     persisted: playRuntime.snapshot(),
   });
   textureRegistry.setSmoothing(userSettings.textureSmoothing);
-  playStatusHud.reset();
-  lastRunTimerSecond = -1;
+  runHud.status.reset();
+  runHud.resetTimer();
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   controller.setBlockedCells([]);
@@ -3793,14 +2530,12 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   elements.shell.dataset.relic = String(state.quest.portalOpen);
   elements.shell.dataset.stones = String(state.quest.stonesFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
-  lastPortalBanner = state.quest.portalOpen;
-  questHudStonesFound = -1;
-  questHudPortalOpen = false;
+  runHud.resetQuest(state.quest.portalOpen);
   closeEndOverlay();
   updateResolve();
   updateObjective();
-  syncRunTimer();
-  syncPlayStatusHud();
+  runHud.syncTimer();
+  runHud.syncStatus();
   updateReadout();
   drawMap();
   setStatus(`Spawn set to ${formatCell(cell)}. Exit was recalculated.`);
@@ -3827,7 +2562,7 @@ function setEngineMode(
     return;
   }
   engineMode = nextMode;
-  setDisplayPostFxLabOpen(false, false);
+  pause.setDisplayLabOpen(false, false);
   // Apply the play DPR cap immediately; waiting for browser resize caused the
   // game to keep the editor-resolution render target.
   resize();
@@ -3893,12 +2628,12 @@ function setEngineMode(
   if (nextMode === "debug") setEditorSurface("runtime", { loadEditor: options.loadEditor });
   else setEditorSurface(editorSurface, { loadEditor: options.loadEditor });
   // Play starts with options closed (minimal HUD). Creation/Debug keep tools docked.
-  if (nextMode === "play") setOptionsOpen(false);
-  else setOptionsOpen(false); // forces docked tools visible via engine mode CSS
+  if (nextMode === "play") pause.setOpen(false);
+  else pause.setOpen(false); // forces docked tools visible via engine mode CSS
   const runtimeState = playRuntime.state();
   if (runtimeState.runMode === "playing") closeEndOverlay();
   else showEndOverlay(runtimeState.runMode);
-  audio.setPaused(nextMode !== "play" || (!controller.getState().locked && !touchSessionActive));
+  audio.setPaused(nextMode !== "play" || (!controller.getState().locked && !pause.touchActive));
   setStatus(
     nextMode === "play"
       ? COPY.status.enterPlay
@@ -3981,54 +2716,6 @@ function resize(): void {
   if (engineMode !== "play") editorView.redraw();
 }
 
-export interface RendererDiagnostics {
-  calls: number;
-  triangles: number;
-  points: number;
-  lines: number;
-  geometries: number;
-  textures: number;
-  materials: number;
-  programs: number;
-  frameMs: number;
-  fps: number;
-  dpr: number;
-  shadowMap: boolean;
-  shadowType: number;
-  frameGaps: FrameGapSnapshot;
-  programProfiles?: readonly RendererProgramProfile[];
-  renderList?: RendererRenderListProfile;
-}
-
-export interface RendererProgramProfile {
-  id: number;
-  name: string;
-  type: string;
-  usedTimes: number;
-  objects: number;
-  materials: number;
-  materialTypes: readonly string[];
-  features: readonly string[];
-  samples: readonly string[];
-}
-
-export interface RendererRenderItemProfile {
-  objectName: string;
-  objectType: string;
-  materialType: string;
-  programId: number | null;
-  items: number;
-  instances: number;
-}
-
-export interface RendererRenderListProfile {
-  opaque: number;
-  transmissive: number;
-  transparent: number;
-  items: number;
-  profiles: readonly RendererRenderItemProfile[];
-}
-
 export interface DungeonRuntimeState {
   id: "black-flag-dungeon-engine";
   ready: boolean;
@@ -4059,183 +2746,15 @@ export interface DungeonRuntimeState {
   domainProjection?: ReturnType<DomainBridge["project"]>;
 }
 
-/** Full scene material counts are expensive; cache for API consumers. */
-let cachedMaterialCount = 0;
-let lastMaterialCountAt = 0;
-const MATERIAL_COUNT_TTL_MS = 2500;
-
-function countSceneMaterials(now = performance.now()): number {
-  if (now - lastMaterialCountAt < MATERIAL_COUNT_TTL_MS) return cachedMaterialCount;
-  const materials = new Set<THREE.Material>();
-  scene.traverse((object) => {
-    const material = (object as THREE.Mesh).material;
-    if (Array.isArray(material)) material.forEach((entry) => materials.add(entry));
-    else if (material) materials.add(material);
-  });
-  cachedMaterialCount = materials.size;
-  lastMaterialCountAt = now;
-  return cachedMaterialCount;
-}
-
-/** Aggregate live material-to-program ownership for opt-in performance audits. */
-function collectRendererProgramProfiles(): readonly RendererProgramProfile[] {
-  if (!webGlRenderer?.properties) return [];
-  type Program = {
-    id: number;
-    name?: string;
-    type?: string;
-    usedTimes?: number;
-  };
-  type MutableProfile = {
-    program: Program;
-    objects: Set<THREE.Object3D>;
-    materials: Set<THREE.Material>;
-    materialTypes: Set<string>;
-    features: Set<string>;
-    samples: Set<string>;
-  };
-  const profiles = new Map<number, MutableProfile>();
-  const ensure = (program: Program): MutableProfile => {
-    let profile = profiles.get(program.id);
-    if (!profile) {
-      profile = {
-        program,
-        objects: new Set(),
-        materials: new Set(),
-        materialTypes: new Set(),
-        features: new Set(),
-        samples: new Set(),
-      };
-      profiles.set(program.id, profile);
-    }
-    return profile;
-  };
-  for (const program of renderer.info.programs ?? []) ensure(program as Program);
-  scene.traverse((object) => {
-    const candidate = object as THREE.Object3D & {
-      material?: THREE.Material | THREE.Material[];
-    };
-    const materials = Array.isArray(candidate.material)
-      ? candidate.material
-      : candidate.material
-        ? [candidate.material]
-        : [];
-    for (const material of materials) {
-      const program = (webGlRenderer.properties.get(material) as { currentProgram?: Program })
-        .currentProgram;
-      if (!program) continue;
-      const profile = ensure(program);
-      profile.objects.add(object);
-      profile.materials.add(material);
-      profile.materialTypes.add(material.type);
-      const textured = material as THREE.Material & Record<string, unknown>;
-      for (const key of [
-        "map",
-        "normalMap",
-        "roughnessMap",
-        "metalnessMap",
-        "emissiveMap",
-        "alphaMap",
-      ]) {
-        if (textured[key]) profile.features.add(key);
-      }
-      if (material.transparent) profile.features.add("transparent");
-      if (material.alphaTest > 0) profile.features.add("alphaTest");
-      if ((material as THREE.MeshStandardMaterial).vertexColors)
-        profile.features.add("vertexColors");
-      if (object instanceof THREE.InstancedMesh) profile.features.add("instanced");
-      if (profile.samples.size < 5) {
-        profile.samples.add(`${object.name || object.type} :: ${material.name || material.type}`);
-      }
-    }
-  });
-  return [...profiles.values()]
-    .map(({ program, objects, materials, materialTypes, features, samples }) => ({
-      id: program.id,
-      name: program.name ?? "",
-      type: program.type ?? "",
-      usedTimes: program.usedTimes ?? 0,
-      objects: objects.size,
-      materials: materials.size,
-      materialTypes: [...materialTypes].sort(),
-      features: [...features].sort(),
-      samples: [...samples],
-    }))
-    .sort((a, b) => b.objects - a.objects || b.usedTimes - a.usedTimes || a.id - b.id);
-}
-
-/** Read the completed main-scene render list without traversing hidden slabs. */
-function collectRendererRenderList(): RendererRenderListProfile {
-  if (!webGlRenderer?.renderLists || !webGlRenderer.properties) {
-    return {
-      opaque: 0,
-      transmissive: 0,
-      transparent: 0,
-      items: 0,
-      profiles: [],
-    };
-  }
-  const renderList = webGlRenderer.renderLists.get(scene, 0) as {
-    opaque: Array<{ object: THREE.Object3D; material: THREE.Material }>;
-    transmissive: Array<{ object: THREE.Object3D; material: THREE.Material }>;
-    transparent: Array<{ object: THREE.Object3D; material: THREE.Material }>;
-  };
-  const items = [...renderList.opaque, ...renderList.transmissive, ...renderList.transparent];
-  const profiles = new Map<string, RendererRenderItemProfile>();
-  for (const item of items) {
-    const program = (
-      webGlRenderer.properties.get(item.material) as {
-        currentProgram?: { id: number };
-      }
-    ).currentProgram;
-    const objectName = item.object.name || item.object.type;
-    const key = `${objectName}|${item.object.type}|${item.material.type}|${program?.id ?? "none"}`;
-    let profile = profiles.get(key);
-    if (!profile) {
-      profile = {
-        objectName,
-        objectType: item.object.type,
-        materialType: item.material.type,
-        programId: program?.id ?? null,
-        items: 0,
-        instances: 0,
-      };
-      profiles.set(key, profile);
-    }
-    profile.items += 1;
-    profile.instances += item.object instanceof THREE.InstancedMesh ? item.object.count : 1;
-  }
-  return {
-    opaque: renderList.opaque.length,
-    transmissive: renderList.transmissive.length,
-    transparent: renderList.transparent.length,
-    items: items.length,
-    profiles: [...profiles.values()]
-      .sort((a, b) => b.items - a.items || b.instances - a.instances)
-      .slice(0, 80),
-  };
-}
-
-function getRendererDiagnostics(): RendererDiagnostics {
-  return {
-    calls: lastRenderSnapshot.calls,
-    triangles: lastRenderSnapshot.triangles,
-    points: lastRenderSnapshot.points,
-    lines: lastRenderSnapshot.lines,
-    geometries: renderer.info.memory.geometries,
-    textures: renderer.info.memory.textures,
-    materials: countSceneMaterials(),
-    programs: renderer.info.programs?.length ?? 0,
-    frameMs: Number(smoothedFrameMs.toFixed(2)),
-    fps: Number((1000 / smoothedFrameMs).toFixed(1)),
-    dpr: renderer.getPixelRatio(),
-    shadowMap: renderer.shadowMap.enabled,
-    shadowType: renderer.shadowMap.type,
-    frameGaps: frameGapProfiler.snapshot(),
-    programProfiles: launchConfig.performanceAudit ? collectRendererProgramProfiles() : undefined,
-    renderList: launchConfig.performanceAudit ? collectRendererRenderList() : undefined,
-  };
-}
+const rendererInspector = createRendererInspector({
+  scene,
+  renderer,
+  webGlRenderer,
+  frame: lastRenderSnapshot,
+  frameMs: () => smoothedFrameMs,
+  frameGaps: frameGapProfiler,
+  performanceAudit: launchConfig.performanceAudit,
+});
 
 function publishPerformanceDiagnostics(now: number): void {
   if (!launchConfig.performanceAudit && engineMode !== "debug") return;
@@ -4258,7 +2777,9 @@ function publishPerformanceDiagnostics(now: number): void {
   dataset.renderLines = String(lastRenderSnapshot.lines);
   dataset.renderGeometries = String(renderer.info.memory.geometries);
   dataset.renderTextures = String(renderer.info.memory.textures);
-  dataset.renderPrograms = String(renderer.info.programs?.length ?? 0);
+  dataset.renderPrograms = String(
+    renderer.info.memory.programs ?? renderer.info.programs?.length ?? 0,
+  );
   dataset.renderDpr = renderer.getPixelRatio().toFixed(2);
   dataset.worldLights = String(world.stats.lights);
   dataset.residentFloorCount = String(campaignFloorSet?.count ?? dungeon?.floor?.count ?? 1);
@@ -4275,7 +2796,7 @@ function getRuntimeState(): DungeonRuntimeState {
     return {
       id: "black-flag-dungeon-engine",
       ready: false,
-      renderer: getRendererDiagnostics(),
+      renderer: rendererInspector.snapshot(),
       domain: domainBridge.getDungeon(),
       domainProjection: domainBridge.project(),
     };
@@ -4304,9 +2825,9 @@ function getRuntimeState(): DungeonRuntimeState {
     mode: state.runMode,
     engineMode,
     audioMuted: audio.isMuted,
-    crtEnabled,
+    crtEnabled: displayLab.crtEnabled,
     difficulty: { ...world.getDifficultyState() },
-    renderer: getRendererDiagnostics(),
+    renderer: rendererInspector.snapshot(),
     domain: domainBridge.getDungeon(),
     domainProjection: domainBridge.project(),
   };
@@ -4324,82 +2845,6 @@ elements.generationForm.addEventListener("submit", (event) => {
     await buildDungeon(elements.seed.value, { params });
     playCue("forge");
   });
-});
-elements.leaderboardName.addEventListener("input", () => {
-  updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer");
-});
-elements.leaderboardPortraitPreviewFace.addEventListener("click", () => {
-  cycleLeaderboardPortrait();
-  playCue("mode");
-});
-elements.leaderboardPortraitPreviewFace.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    cycleLeaderboardPortrait();
-    playCue("mode");
-  }
-});
-
-async function submitPreparedLeaderboardEntry(): Promise<void> {
-  if (!isLeaderboardEligible(runSource) || Boolean(dungeon?.forge)) {
-    setStatus(COPY.leaderboard.customExcluded);
-    return;
-  }
-  if (!pendingLeaderboardSubmission || leaderboardSubmissionPending) return;
-  const playerName = normalizePlayerName(elements.leaderboardName.value);
-  if (!playerName) {
-    elements.leaderboardSubmitStatus.textContent = `Use 1-20 letters, numbers, spaces or . _ ' -`;
-    elements.leaderboardName.focus();
-    return;
-  }
-  leaderboardSubmissionPending = true;
-  elements.leaderboardSubmit.disabled = true;
-  elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
-  elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saving;
-  const portraitIndex =
-    currentSelectedPortraitIndex !== null
-      ? currentSelectedPortraitIndex
-      : portraitIndexForName(playerName);
-  try {
-    const { entry } = await submitLeaderboardEntry({
-      ...pendingLeaderboardSubmission,
-      playerName,
-      portraitIndex,
-    });
-    try {
-      localStorage.setItem(LAST_LEADERBOARD_NAME_KEY, entry.playerName);
-    } catch {
-      // Score is already stored. Remembering the local name is optional.
-    }
-    elements.leaderboardName.value = entry.playerName;
-    if (playerProfile) {
-      const nextProfile = updatePlayerIdentity(playerProfile, entry.playerName, portraitIndex);
-      if (nextProfile && writePlayerProfile(nextProfile)) {
-        playerProfile = nextProfile;
-        syncPlayerProfileUi();
-      }
-    }
-    elements.leaderboardName.disabled = true;
-    elements.leaderboardSubmit.textContent = "Saved";
-    updateLeaderboardPortraitPreview(entry.playerName);
-    elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saved(entry.rank, entry.score);
-    roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
-    // Keep progression UI in sync when an older restored win is submitted.
-    revealEndNextBiomeAfterSave();
-    void refreshLeaderboard();
-  } catch (error) {
-    elements.leaderboardSubmit.disabled = false;
-    elements.leaderboardSubmit.textContent = "Retry save";
-    elements.leaderboardSubmitStatus.textContent =
-      error instanceof Error ? error.message : COPY.leaderboard.unavailable;
-  } finally {
-    leaderboardSubmissionPending = false;
-  }
-}
-
-elements.endLeaderboardForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  void submitPreparedLeaderboardEntry();
 });
 function scheduleEditorRegeneration(): void {
   if (!localDevTools || engineMode === "play") return;
@@ -4632,12 +3077,7 @@ elements.welcomeContinue.addEventListener("click", () => {
   void (async () => {
     const save = readLocalRunSave();
     const validSave = canContinueLocalRun(save) ? save : null;
-    const recovery = continueRecoveryOverride;
-    const state = recovery
-      ? continueDomainState
-      : validSave
-        ? validSave.state
-        : continueDomainState;
+    const state = validSave?.state ?? continueDomainState;
     if (!state) return;
 
     void audio.unlock();
@@ -4646,9 +3086,9 @@ elements.welcomeContinue.addEventListener("click", () => {
     // Two frames guarantee the busy cover is painted before generation work.
     await waitAnimationFrames(2);
     try {
-      setRunSource(recovery?.runSource ?? runSourceFromLocalSave(validSave), false);
+      setRunSource(runSourceFromLocalSave(validSave), false);
       applyDungeonDomainParams(state);
-      const restore = planRunResumeRestore(state, recovery?.resume ?? validSave?.resume);
+      const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
       elements.seed.value = restore.generation.seed;
       await buildDungeon(restore.generation.seed, {
@@ -4673,7 +3113,6 @@ elements.welcomeContinue.addEventListener("click", () => {
 elements.welcomeCustom.addEventListener("click", () => {
   void (async () => {
     void audio.unlock();
-    continueRecoveryOverride = null;
     setWelcomeTransitionBusy(true, COPY.status.creatingCustomDungeon);
     await setSceneFadeOpaque(true, { instant: true, showLoader: true });
     // Keep feedback visible even when procedural generation takes more than one frame.
@@ -4698,12 +3137,12 @@ elements.welcomeCustom.addEventListener("click", () => {
     }
   })();
 });
-elements.optionsResume.addEventListener("click", resumePlay);
+elements.optionsResume.addEventListener("click", () => pause.resume());
 elements.optionsSettings.addEventListener("click", () => {
-  setPausePane("settings");
+  pause.setPane("settings");
 });
 elements.optionsSettingsBack.addEventListener("click", () => {
-  setPausePane("menu");
+  pause.setPane("menu");
 });
 elements.optionsRestart.addEventListener("click", () => {
   restartCurrentMap();
@@ -4713,7 +3152,7 @@ elements.optionsHome.addEventListener("click", () => {
 });
 elements.optionsMenu.querySelectorAll("[data-options-dismiss]").forEach((node) => {
   node.addEventListener("click", () => {
-    if (engineMode === "play") resumePlay();
+    if (engineMode === "play") pause.resume();
   });
 });
 elements.mapToggle.addEventListener("click", () => toggleMap());
@@ -4860,151 +3299,12 @@ elements.textureSmoothingToggle.addEventListener("click", () => {
   syncTextureSmoothingUi();
   setStatus(`Texture smoothing ${textureSmoothing ? "on" : "off"} · ${textureCount} textures.`);
 });
-function syncCrtToggleUi(): void {
-  elements.shell.classList.toggle("crt-off", !crtEnabled);
-  setToggleValue(elements.crtToggle, crtEnabled, COPY.hud.crtOn, COPY.hud.crtOff);
-  elements.crtToggle.title = crtEnabled ? "Turn CRT off" : "Turn CRT on";
-}
-
-const DISPLAY_TUNING_FIELDS = [
-  "halation",
-  "persistence",
-  "scanlines",
-  "phosphorMask",
-  "brightness",
-  "curvatureScale",
-  "grainScale",
-] as const satisfies readonly (keyof DisplayPostFxTuning)[];
-type DisplayTuningField = (typeof DISPLAY_TUNING_FIELDS)[number];
-
-function isDisplayTuningField(value: string | undefined): value is DisplayTuningField {
-  return DISPLAY_TUNING_FIELDS.includes(value as DisplayTuningField);
-}
-
-function displayTuningLabel(field: DisplayTuningField, value: number): string {
-  return field === "brightness" || field === "curvatureScale" || field === "grainScale"
-    ? `${value.toFixed(2)}×`
-    : `${Math.round(value * 100)}%`;
-}
-
-function currentDisplayPostFxConfig(): string {
-  return JSON.stringify(
-    {
-      crtEnabled,
-      tuning: displayPostFxTuning,
-    },
-    null,
-    2,
-  );
-}
-
-function persistDisplayPostFxTuning(): void {
-  if (localDevTools) writeDisplayPostFxTuning(displayPostFxTuning);
-}
-
-function syncDisplayPostFxLabUi(presetId = "custom"): void {
-  elements.displayPostFxPreset.value = presetId;
-  for (const input of elements.displayTuningInputs) {
-    const field = input.dataset.displayTuning;
-    if (!isDisplayTuningField(field)) continue;
-    input.value = String(Math.round(displayPostFxTuning[field] * 100));
-  }
-  for (const output of elements.displayTuningOutputs) {
-    const field = output.dataset.displayTuningOutput;
-    if (!isDisplayTuningField(field)) continue;
-    output.value = displayTuningLabel(field, displayPostFxTuning[field]);
-  }
-  elements.displayPostFxConfig.value = currentDisplayPostFxConfig();
-  povPost.setDisplayTuning(displayPostFxTuning);
-}
-
-function markDisplayPostFxCustom(): void {
-  if (localDevTools) {
-    elements.displayPostFxPreset.value = "custom";
-    elements.displayPostFxConfig.value = currentDisplayPostFxConfig();
-  }
-}
-
-function applyDisplayPostFxPreset(presetId: string): void {
-  if (!localDevTools) return;
-  const preset = displayPostFxPreset(presetId);
-  if (!preset) return;
-  displayPostFxTuning = { ...preset.tuning };
-  if (!crtEnabled) {
-    crtEnabled = true;
-    crtManualOverride = true;
-    crtAutoDisabled = false;
-    povPost.setCrtEnabled(true);
-    syncCrtToggleUi();
-  }
-  persistDisplayPostFxTuning();
-  syncDisplayPostFxLabUi(preset.id);
-  setStatus(`${preset.label} applied.`);
-}
-
-// Apply capability default before first paint (toggle reflects Firefox/low-end path).
-povPost.setCrtEnabled(crtEnabled);
-syncCrtToggleUi();
-syncDisplayPostFxLabUi();
 syncAudioToggleUi();
 syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
 syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
 syncLookSensitivityUi();
 syncTextureSmoothingUi();
 
-elements.crtToggle.addEventListener("click", () => {
-  crtEnabled = !crtEnabled;
-  crtManualOverride = true;
-  crtAutoDisabled = false;
-  povPost.setCrtEnabled(crtEnabled);
-  syncCrtToggleUi();
-  markDisplayPostFxCustom();
-  updateUserSettings({ crtEnabled });
-  setStatus(crtEnabled ? "CRT on." : "CRT off.");
-});
-
-elements.displayPostFxLaunch.addEventListener("click", () => setDisplayPostFxLabOpen(true));
-elements.displayPostFxSummary.addEventListener("click", (event) => {
-  event.preventDefault();
-  setDisplayPostFxLabOpen(!elements.displayPostFxLab.open);
-});
-elements.displayPostFxPreset.addEventListener("change", () => {
-  applyDisplayPostFxPreset(elements.displayPostFxPreset.value);
-});
-for (const input of elements.displayTuningInputs) {
-  input.addEventListener("input", () => {
-    if (!localDevTools) return;
-    const field = input.dataset.displayTuning;
-    if (!isDisplayTuningField(field)) return;
-    displayPostFxTuning = normalizeDisplayPostFxTuning({
-      ...displayPostFxTuning,
-      [field]: Number(input.value) / 100,
-    });
-    syncDisplayPostFxLabUi();
-  });
-  input.addEventListener("change", () => {
-    if (!localDevTools) return;
-    persistDisplayPostFxTuning();
-    playCue("uiTick");
-  });
-}
-elements.displayPostFxCopy.addEventListener("click", async () => {
-  if (!localDevTools) return;
-  const config = currentDisplayPostFxConfig();
-  elements.displayPostFxConfig.value = config;
-  try {
-    if (!navigator.clipboard) throw new Error("Clipboard unavailable");
-    await navigator.clipboard.writeText(config);
-    setStatus("CRT configuration copied.");
-  } catch {
-    elements.displayPostFxConfig.focus();
-    elements.displayPostFxConfig.select();
-    setStatus("Copy failed. Select the CRT configuration manually.");
-  }
-});
-elements.displayPostFxReset.addEventListener("click", () => {
-  applyDisplayPostFxPreset("balanced");
-});
 elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(() => buildDungeon());
 });
@@ -5021,104 +3321,29 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
-function activateInteractionPrompt(): void {
-  void audio.unlock();
-  touchSessionActive = true;
-  audio.setPaused(false);
-  uiInteractQueued = true;
-}
-elements.interactionPrompt.addEventListener("pointerdown", (event) => {
-  event.preventDefault();
-  activateInteractionPrompt();
+bindPlayInput({
+  audio,
+  controller,
+  pause,
+  session: {
+    get welcomeOpen() {
+      return welcomeOpen;
+    },
+    get engineMode() {
+      return engineMode;
+    },
+    get mapExpanded() {
+      return mapExpanded;
+    },
+  },
+  devTools: localDevTools,
+  closeEditorToolDrawers,
+  toggleMap,
+  restartCurrentMap,
+  rebuild: () => void rebuildDungeonCovered(() => buildDungeon()),
+  setEngineMode: (mode) => setEngineMode(mode),
+  setStatus: (text) => setStatus(text),
 });
-elements.interactionPrompt.addEventListener("click", (event) => {
-  if (event.detail === 0) activateInteractionPrompt();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  // Escape always owns pause, including while a range input has focus.
-  const isEscape = event.key === "Escape" || event.code === "Escape";
-  if (!welcomeOpen && isEscape && engineMode !== "play" && closeEditorToolDrawers()) {
-    event.preventDefault();
-    return;
-  }
-  if (!welcomeOpen && isEscape && engineMode === "play") {
-    event.preventDefault();
-    if (elements.displayPostFxLab.open) {
-      setDisplayPostFxLabOpen(false);
-      return;
-    }
-    if (mapExpanded) {
-      toggleMap(false);
-      return;
-    }
-    if (optionsOpen) {
-      // Some browsers emit pointerlockchange before keydown for the same Escape.
-      // The callback already opened the panel, so keep it open for this event.
-      if (optionsOpenByPointerUnlock) {
-        optionsOpenByPointerUnlock = false;
-        return;
-      }
-      if (elements.shell.dataset.pausePane === "settings") {
-        setPausePane("menu");
-        return;
-      }
-      resumePlay();
-      // Escape often cannot re-lock; leave a clear click-to-continue cue.
-      if (!controller.getState().locked && !touchSessionActive) {
-        setStatus(COPY.status.pointerFailed);
-      }
-    } else if (suppressPauseOnPointerUnlock) {
-      // Mid resume-pending (options closed, not locked): Escape re-opens pause.
-      suppressPauseOnPointerUnlock = false;
-      setOptionsOpen(true, "escape");
-    } else {
-      // Open immediately. Pointer-lock release is a follow-up concern and must
-      // not decide whether the options panel is visible.
-      setOptionsOpen(true, "escape");
-    }
-    return;
-  }
-  if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select"))
-    return;
-  if (welcomeOpen) return;
-  if (event.code === "KeyL" && engineMode === "play" && localDevTools && !optionsOpen) {
-    event.preventDefault();
-    setDisplayPostFxLabOpen(!elements.displayPostFxLab.open);
-    return;
-  }
-  if (event.code === "KeyM") {
-    event.preventDefault();
-    toggleMap();
-  }
-  if (event.code === "KeyR" && (engineMode !== "play" || optionsOpen)) {
-    event.preventDefault();
-    if (engineMode === "play" && optionsOpen) restartCurrentMap();
-    else void rebuildDungeonCovered(() => buildDungeon());
-  }
-  if (event.code === "Digit1") setEngineMode("editor");
-  if (event.code === "Digit2") setEngineMode("debug");
-  if (event.code === "Digit3") setEngineMode("play");
-});
-
-elements.touchButtons.forEach((button) => {
-  const action = button.dataset.move as PlayerAction | undefined;
-  if (!action) return;
-  const release = (): void => controller.setVirtualAction(action, false);
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    void audio.unlock();
-    touchSessionActive = true;
-    audio.setPaused(false);
-    button.setPointerCapture(event.pointerId);
-    controller.setVirtualAction(action, true);
-  });
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
-});
-elements.touchPause.addEventListener("click", pauseTouchPlay);
 
 const minimapResizeObserver = new ResizeObserver(() => scheduleMinimapLayout());
 minimapResizeObserver.observe(elements.minimap);
@@ -5145,7 +3370,7 @@ const api: DungeonEngineApi = {
     return buildDungeon(seed ?? elements.seed.value);
   },
   primaryAction() {
-    setOptionsOpen(false);
+    pause.setOpen(false);
     controller.requestPointerLock();
     return getRuntimeState();
   },
@@ -5175,7 +3400,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
   getState: getRuntimeState,
   getDungeon: () => dungeon,
   getResidentFloorCount: () => campaignFloorSet?.count ?? 1,
-  getRenderer: getRendererDiagnostics,
+  getRenderer: rendererInspector.snapshot,
   getScene: () => scene,
   getCamera: () => camera,
   getController: () => controller,
@@ -5206,25 +3431,6 @@ const locomotionModsScratch = {
   mobilityActive: false,
 };
 const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
-const playStatusHudRemainingScratch: NonNullable<Parameters<typeof syncPlayStatusHud>[0]> = {
-  timeFreeze: 0,
-  luminousWard: 0,
-  annihilationPulse: 0,
-  cullBrand: 0,
-  shotgunShells: 0,
-  shotgunPumpRemaining: 0,
-  fogClear: 0,
-  mobility: 0,
-  handTorch: 0,
-  phoenixCharges: 0,
-  slow: 0,
-  frenzy: 0,
-  gloom: 0,
-  swarm: false,
-  mirror: 0,
-  spin: 0,
-};
-const handMotion = new FirstPersonMotion();
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => audio.playPickup(pickup),
@@ -5234,16 +3440,14 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
   playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
   playShotgunDry: (position) => audio.playShotgunDry(position),
-  kickShotgun: () => handShotgun.kick(),
-  confirmShotHit: () => playStatusHud.confirmShotHit(),
+  kickShotgun: () => playView.kickShotgun(),
+  confirmShotHit: () => runHud.status.confirmShotHit(),
   applyPhoenixRevive: () => world.applyPhoenixRevive(playerPosition),
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
-  syncPhoenixHud,
+  syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
   playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
   showPhoenixBanner: () => showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200),
-  addHitTrauma: (amount) => {
-    hitTrauma = Math.max(hitTrauma, amount);
-  },
+  addHitTrauma: (amount) => playView.shake(amount),
   flash,
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
@@ -5289,51 +3493,8 @@ function getThreeLoopDiagnostics(): {
   };
 }
 
-function frame(now: number): void {
-  if (!shouldRunThreeRenderLoop()) {
-    renderer.setAnimationLoop(null);
-    animationFrameId = 0;
-    return;
-  }
-  threeFrameCount += 1;
-  if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
-  const rawFrameGapMs = now - lastFrameMs;
-  const delta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
-  lastFrameMs = now;
-  smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, delta * 1000, 0.08);
-  const reducedMotion = REDUCED_MOTION_QUERY.matches;
-  const criticalHealth = computeCriticalHealthFeel(
-    playRuntime.state().resolve,
-    now * 0.001,
-    reducedMotion,
-  );
-  controller.setCriticalMovementDrift(criticalHealth.movementDrift);
-  controller.setLocomotionMods(
-    projectLocomotionMods(
-      {
-        mirrorCurseRemaining: world.mirrorCurseRemaining,
-        spinCurseRemaining: world.spinCurseRemaining,
-        slowCurseRemaining: world.slowCurseRemaining,
-        mobilityBoostRemaining: world.mobilityBoostRemaining,
-      },
-      locomotionModsScratch,
-    ),
-  );
-  const result = controller.update(delta);
-  const player = controller.getState();
-  playerPosition.set(player.position.x, player.position.y, player.position.z);
-  const simulationActive =
-    engineMode === "play" &&
-    !optionsOpen &&
-    !elements.displayPostFxLab.open &&
-    (player.locked || touchSessionActive);
-  // Local fog volume follows the player (smooth height gradient around the view).
-  atmosphere.update(delta, playerPosition, simulationActive);
-  // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
-  if (engineMode === "play") {
-    world.updateEffects(delta, playerPosition);
-  }
-
+/** Follows the player to another floor and uncovers the map around them. */
+function followExploration(player: ReturnType<FirstPersonController["getState"]>): void {
   // Domain explore: only on cell change, and coalesced (no network/health per step).
   // Multi-slab: rebind the logical floor from feet height (no scene rebuild).
   if (dungeon && campaignFloorSet && campaignFloorSet.count > 1 && player.cell) {
@@ -5364,130 +3525,90 @@ function frame(now: number): void {
     const exploration = floorExploration.reveal(player.cell);
     if (exploration.cellChanged) syncDomainExplore();
   }
+}
 
-  if (simulationActive !== profileSimulationActive) {
-    profileSimulationActive = simulationActive;
-    frameGapProfiler.reset();
-    profileWarmupUntil = simulationActive ? now + 1800 : Number.POSITIVE_INFINITY;
-  }
-  if (simulationActive && now >= profileWarmupUntil) frameGapProfiler.record(rawFrameGapMs);
-  if (!simulationActive) elements.interactionPrompt.hidden = true;
-  const pausedFlag = String(!simulationActive);
-  let playStatusHudRemaining: Parameters<typeof syncPlayStatusHud>[0] | undefined;
-  if (pausedFlag !== lastPaused) {
-    lastPaused = pausedFlag;
-    elements.shell.dataset.paused = pausedFlag;
-  }
-  if (simulationActive && document.visibilityState === "visible") {
-    world.setPlayerTraversalState({ jumpHeight: player.jumpHeight });
-    camera.getWorldDirection(audioForward);
-    aimScratch.x = audioForward.x;
-    aimScratch.y = audioForward.y;
-    aimScratch.z = audioForward.z;
-    world.setCombatInput(result);
-    // Freeze-frame on landed hits: the world crawls, input and camera do not.
-    const stepDelta = hitStopSeconds > 0 ? delta * 0.08 : delta;
-    hitStopSeconds = Math.max(0, hitStopSeconds - delta);
-    const step = playRuntime.step({
-      delta: stepDelta,
-      player: playerPosition,
-      atExit: result.atExit,
-      interactPressed: result.interactPressed || uiInteractQueued,
-      firePressed: result.firePressed,
-      aim: aimScratch,
-    });
-    uiInteractQueued = false;
-    const { worldUpdate, effects, state } = step;
-    if (worldUpdate) {
-      playStatusHudRemainingScratch.timeFreeze = worldUpdate.timeFreezeRemaining;
-      playStatusHudRemainingScratch.luminousWard = worldUpdate.luminousWardRemaining;
-      playStatusHudRemainingScratch.annihilationPulse = worldUpdate.annihilationPulseRemaining;
-      playStatusHudRemainingScratch.cullBrand = worldUpdate.cullBrandRemaining;
-      playStatusHudRemainingScratch.shotgunShells = worldUpdate.shotgunShells;
-      playStatusHudRemainingScratch.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
-      playStatusHudRemainingScratch.fogClear = worldUpdate.fogClearRemaining;
-      playStatusHudRemainingScratch.mobility = worldUpdate.mobilityBoostRemaining;
-      playStatusHudRemainingScratch.handTorch = worldUpdate.handTorchRemaining;
-      playStatusHudRemainingScratch.phoenixCharges = worldUpdate.phoenixCharges;
-      playStatusHudRemainingScratch.slow = worldUpdate.slowCurseRemaining;
-      playStatusHudRemainingScratch.frenzy = worldUpdate.frenzyCurseRemaining;
-      playStatusHudRemainingScratch.gloom = worldUpdate.gloomCurseRemaining;
-      playStatusHudRemainingScratch.swarm = worldUpdate.swarmCurseActive;
-      playStatusHudRemainingScratch.mirror = worldUpdate.mirrorCurseRemaining;
-      playStatusHudRemainingScratch.spin = worldUpdate.spinCurseRemaining;
-      playStatusHudRemaining = playStatusHudRemainingScratch;
-      syncBiomeEvent(worldUpdate.biomeEvent);
-      floorExploration.setMapRevealed(worldUpdate.mapRevealed);
-      controller.setSurfaceMovement(
-        worldUpdate.surfaceEffect.movementScale,
-        worldUpdate.surfaceEffect.traction,
-      );
-      syncHazardStatus(worldUpdate.surfaceEffect);
-      const interactionPrompt = worldUpdate.interactionPrompt;
-      elements.interactionPrompt.hidden = interactionPrompt === null;
-      if (interactionPrompt) {
-        const label =
-          interactionPrompt === "take-torch"
-            ? COPY.interaction.takeTorch
-            : COPY.interaction.openChest;
-        const text = elements.interactionPrompt.querySelector("span");
-        if (text) text.textContent = label;
-        elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());
-      }
-      // Walkable multi-slab stairs: no fade transition on height change.
-
-      if (effects.questStonesFound !== undefined) {
-        elements.shell.dataset.relic = effects.questPortalOpen ? "true" : "false";
-        elements.shell.dataset.stones = String(effects.questStonesFound);
-        updateObjective();
-      }
-      lastShotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
-      applyCombatFeedback(worldUpdate);
-      applyCollapseFeedback(worldUpdate, delta);
-      syncWeaponHud();
-      if (effects.sessionChanged) {
-        domainBridge.syncSession(playRuntime.snapshot());
-        localRunSave.schedule();
-      }
-      if (effects.playEnemyHit) {
-        elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
-      }
-      applyPlayStepPresentation(
-        collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
-        playStepPresentationHost,
-      );
-      if (
-        effects.damageHit ||
-        effects.pickup?.restoreResolve ||
-        effects.questStonesFound !== undefined
-      ) {
-        updateResolve();
-      }
-      if (effects.endOverlay) showEndOverlay(effects.endOverlay);
-      syncQuestHud();
-      // Threat distance still drives lighting / audio feel; no HUD spam.
-      currentThreatDistance = worldUpdate.nearestThreat;
-    }
-  }
-  syncPlayStatusHud(playStatusHudRemaining);
-  syncRunTimer();
-
-  damageTimer = Math.max(0, damageTimer - delta);
-  if (damageTimer === 0 && damageHitActive) {
-    damageHitActive = false;
-    elements.damage.classList.remove("is-hit");
-  }
-  hazardHitBoost = simulationActive ? decayHazardHitBoost(hazardHitBoost, delta) : 0;
-  hitTrauma = simulationActive ? decayHitTrauma(hitTrauma, delta) : 0;
-  if (simulationActive && result.justExhausted) exhaustionTrauma = 1;
-  exhaustionTrauma = simulationActive ? decayExhaustionTrauma(exhaustionTrauma, delta) : 0;
-  updateStaminaHud(result.stamina, result.staminaExhausted, simulationActive && player.sprinting);
-  if (simulationActive && result.footstep) {
-    audio.playFootstep(
-      footstepSurfaceAt(dungeon, result.cell),
-      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
+/** One step of the run, and everything on the page that answers to it. */
+function stepRun(
+  delta: number,
+  player: ReturnType<FirstPersonController["getState"]>,
+  result: ReturnType<FirstPersonController["update"]>,
+): WorldUpdate | null {
+  world.setPlayerTraversalState({ jumpHeight: player.jumpHeight });
+  camera.getWorldDirection(audioForward);
+  aimScratch.x = audioForward.x;
+  aimScratch.y = audioForward.y;
+  aimScratch.z = audioForward.z;
+  world.setCombatInput(result);
+  const step = playRuntime.step({
+    delta: combatFeedback.stepDelta(delta),
+    player: playerPosition,
+    atExit: result.atExit,
+    interactPressed: result.interactPressed || pause.interactQueued,
+    firePressed: result.firePressed,
+    aim: aimScratch,
+  });
+  pause.interactQueued = false;
+  const { worldUpdate, effects, state } = step;
+  if (worldUpdate) {
+    syncBiomeEvent(worldUpdate.biomeEvent);
+    floorExploration.setMapRevealed(worldUpdate.mapRevealed);
+    controller.setSurfaceMovement(
+      worldUpdate.surfaceEffect.movementScale,
+      worldUpdate.surfaceEffect.traction,
     );
+    runHud.syncHazard(worldUpdate.surfaceEffect);
+    const interactionPrompt = worldUpdate.interactionPrompt;
+    elements.interactionPrompt.hidden = interactionPrompt === null;
+    if (interactionPrompt) {
+      const label =
+        interactionPrompt === "take-torch"
+          ? COPY.interaction.takeTorch
+          : COPY.interaction.openChest;
+      const text = elements.interactionPrompt.querySelector("span");
+      if (text) text.textContent = label;
+      elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());
+    }
+    // Walkable multi-slab stairs: no fade transition on height change.
+
+    if (effects.questStonesFound !== undefined) {
+      elements.shell.dataset.relic = effects.questPortalOpen ? "true" : "false";
+      elements.shell.dataset.stones = String(effects.questStonesFound);
+      updateObjective();
+    }
+    runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
+    combatFeedback.apply(worldUpdate, delta);
+    encounterHud.announce(worldUpdate.encounterEvent);
+    encounterHud.sync(world.encounterStatus);
+    if (worldUpdate.weaponGranted) announceWeapon(worldUpdate.weaponGranted);
+    if (worldUpdate.encounterEvent?.kind === "arena-clear") localRunSave.schedule();
+    runHud.syncWeapon();
+    if (effects.sessionChanged) {
+      domainBridge.syncSession(playRuntime.snapshot());
+      localRunSave.schedule();
+    }
+    if (effects.playEnemyHit) {
+      elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
+    }
+    applyPlayStepPresentation(
+      collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
+      playStepPresentationHost,
+    );
+    if (
+      effects.damageHit ||
+      effects.pickup?.restoreResolve ||
+      effects.questStonesFound !== undefined
+    ) {
+      updateResolve();
+    }
+    if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    syncQuestHud();
+    // Threat distance still drives lighting / audio feel; no HUD spam.
+    currentThreatDistance = worldUpdate.nearestThreat;
   }
+  return worldUpdate;
+}
+
+function syncSoundscape(now: number, delta: number, simulationActive: boolean): void {
   camera.getWorldDirection(audioForward);
   audio.setListener(camera.position, audioForward);
   // World anchors move far slower than render frames. A bounded refresh keeps
@@ -5503,6 +3624,10 @@ function frame(now: number): void {
   } else {
     audio.setThreatDistance(null);
   }
+}
+
+/** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
+function lightView(now: number, delta: number, simulationActive: boolean): number {
   camera.getWorldDirection(lanternForward);
   const explorationView = floorExploration.activeView();
   // Clarity always wins over gloom when both windows overlap.
@@ -5522,6 +3647,7 @@ function frame(now: number): void {
   }
   const handTorchFuel = world.handTorchRemaining;
   lanternMul *= handTorchLanternMultiplier(handTorchFuel);
+  if (simulationActive) lanternMul *= combatFeedback.lightMultiplier(now * 0.001);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
@@ -5531,104 +3657,122 @@ function frame(now: number): void {
     explorationFogMul,
     lanternMul,
   );
-  const handsActive = simulationActive && playRuntime.state().runMode === "playing";
-  handMotion.update(player, delta, reducedMotion, handsActive);
-  playStatusHud.updateShotFeedback(delta, handsActive);
-  const showHandTorch = handsActive && handTorchFuel > 0;
-  handTorch.setVisible(showHandTorch);
-  if (showHandTorch) {
-    const fuelFade = Math.min(1, handTorchFuel / 1.2);
-    handTorch.update(delta, now * 0.001, handMotion, lanternMul * fuelFade);
+  return lanternMul;
+}
+
+function frame(now: number): void {
+  if (!shouldRunThreeRenderLoop()) {
+    renderer.setAnimationLoop(null);
+    animationFrameId = 0;
+    return;
   }
-  handArsenal.setVisible(handsActive);
-  if (handsActive) {
-    handArsenal.update(delta, now * 0.001, handMotion, world.arsenal, {
-      leftHandBusy: showHandTorch,
-      showWeapon: world.arsenal.current !== "shotgun",
-    });
-  }
-  const showShotgun = handsActive && world.isShotgunEquipped && world.arsenal.current === "shotgun";
-  handShotgun.setVisible(showShotgun);
-  if (showShotgun) {
-    handShotgun.update(delta, now * 0.001, handMotion, lastShotgunPumpRemaining);
+  threeFrameCount += 1;
+  if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
+  const rawFrameGapMs = now - lastFrameMs;
+  const delta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  lastFrameMs = now;
+  smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, delta * 1000, 0.08);
+  const reducedMotion = REDUCED_MOTION_QUERY.matches;
+  world.reducedMotion = reducedMotion;
+  const criticalHealth = computeCriticalHealthFeel(
+    playRuntime.state().resolve,
+    now * 0.001,
+    reducedMotion,
+  );
+  controller.setCriticalMovementDrift(criticalHealth.movementDrift);
+  controller.setLocomotionMods(
+    projectLocomotionMods(
+      {
+        mirrorCurseRemaining: world.mirrorCurseRemaining,
+        spinCurseRemaining: world.spinCurseRemaining,
+        slowCurseRemaining: world.slowCurseRemaining,
+        mobilityBoostRemaining: world.mobilityBoostRemaining,
+      },
+      locomotionModsScratch,
+    ),
+  );
+  const result = controller.update(delta);
+  const player = controller.getState();
+  playerPosition.set(player.position.x, player.position.y, player.position.z);
+  const simulationActive =
+    engineMode === "play" &&
+    !pause.open &&
+    !elements.displayPostFxLab.open &&
+    (player.locked || pause.touchActive);
+  // Local fog volume follows the player (smooth height gradient around the view).
+  atmosphere.update(delta, playerPosition, simulationActive);
+  // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
+  if (engineMode === "play") {
+    world.updateEffects(delta, playerPosition);
   }
 
-  // POV: close enemies shake a little; hits keep the lens unstable for a few seconds.
-  const maxSpeed = PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT;
-  const speedRatio = THREE.MathUtils.clamp(player.speed / maxSpeed, 0, 1);
-  const feelTarget = computePovFeel({
-    sprinting: player.sprinting && simulationActive,
-    speedRatio: simulationActive ? speedRatio : 0,
-    threatDistance: simulationActive ? currentThreatDistance : null,
-    hitTrauma: simulationActive ? hitTrauma : 0,
-    exhaustionTrauma: simulationActive ? exhaustionTrauma : 0,
-    // Ease the tail out over the last ~1.5s instead of cutting the FX cold.
-    mobilityBoost: simulationActive ? Math.min(1, world.mobilityBoostRemaining / 1.5) : 0,
-    reducedMotion,
-  });
-  const feel = povFeel.apply(feelTarget, delta);
-  if (feel.shake > 0.002) {
-    const shake = samplePovShake(now * 0.001, feel.shake);
-    camera.position.x += shake.x;
-    camera.position.y += shake.y;
-    cameraShakeEuler.setFromQuaternion(camera.quaternion);
-    cameraShakeEuler.z += shake.roll;
-    camera.quaternion.setFromEuler(cameraShakeEuler);
+  followExploration(player);
+
+  if (simulationActive !== profileSimulationActive) {
+    profileSimulationActive = simulationActive;
+    frameGapProfiler.reset();
+    profileWarmupUntil = simulationActive ? now + 1800 : Number.POSITIVE_INFINITY;
   }
-  // Three's WebGPU RenderPipeline has a large steady-state cost even for the
-  // CRT-off composite. The native renderer already applies tone/color output,
-  // so keep the default WebGPU path direct and reserve the pipeline for the
-  // explicitly enabled CRT presentation.
-  povPost.setEnabled(
-    engineMode === "play" && (!playRendererHandle.isWebGpuRenderer || povPost.isCrtEnabled()),
-  );
-  // Auto-drop CRT when the frame budget is missed (Firefox especially). Manual
-  // toggle wins so players can force CRT back on after recovery.
-  if (engineMode === "play") {
-    const previousCrtEnabled = crtEnabled;
-    const nextCrt = stepAdaptiveCrt(
-      { enabled: crtEnabled, autoDisabled: crtAutoDisabled },
-      {
-        frameMs: smoothedFrameMs,
-        disableMs: renderCaps.adaptiveCrtDisableMs,
-        manualOverride: crtManualOverride,
-        enableByDefault: renderCaps.enableCrtByDefault,
-      },
+  if (simulationActive && now >= profileWarmupUntil) frameGapProfiler.record(rawFrameGapMs);
+  if (!simulationActive) elements.interactionPrompt.hidden = true;
+  const pausedFlag = String(!simulationActive);
+  let steppedUpdate: WorldUpdate | null = null;
+  if (pausedFlag !== lastPaused) {
+    lastPaused = pausedFlag;
+    elements.shell.dataset.paused = pausedFlag;
+  }
+  if (simulationActive && document.visibilityState === "visible") {
+    steppedUpdate = stepRun(delta, player, result);
+  }
+  runHud.syncStatus(steppedUpdate ?? undefined);
+  runHud.syncTimer();
+
+  damageTimer = Math.max(0, damageTimer - delta);
+  if (damageTimer === 0 && damageHitActive) {
+    damageHitActive = false;
+    elements.damage.classList.remove("is-hit");
+  }
+  updateStaminaHud(result.stamina, result.staminaExhausted, simulationActive && player.sprinting);
+  if (simulationActive && result.footstep) {
+    audio.playFootstep(
+      footstepSurfaceAt(dungeon, result.cell),
+      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
-    crtEnabled = nextCrt.enabled;
-    crtAutoDisabled = nextCrt.autoDisabled;
-    // Match pre-extraction host: only push presentation when enabled flips.
-    // Recover-to-off clears the latch without a redundant CRT toggle sync.
-    if (crtEnabled !== previousCrtEnabled) {
-      povPost.setCrtEnabled(crtEnabled);
-      syncCrtToggleUi();
-    }
   }
+  syncSoundscape(now, delta, simulationActive);
+  const lanternMul = lightView(now, delta, simulationActive);
+  const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  runHud.status.updateShotFeedback(delta, handsActive);
+  playView.update({
+    delta,
+    seconds: now * 0.001,
+    active: simulationActive,
+    handsActive,
+    reducedMotion,
+    player,
+    justExhausted: result.justExhausted,
+    threatDistance: currentThreatDistance,
+    torchFuel: world.handTorchRemaining,
+    lantern: lanternMul,
+    arsenal: world.arsenal,
+    shotgunEquipped: world.isShotgunEquipped,
+    shotgunPumpRemaining: runHud.shotgunPumpRemaining,
+    mobilityBoostRemaining: world.mobilityBoostRemaining,
+    hazardKind: runHud.hazardKind,
+    redTint: criticalHealth.redTint,
+    moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
+  });
+  if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {
     elements.shell.dataset.criticalHealth = criticalHealthState;
   }
-  povPost.setParams(
-    feel.curvature,
-    feel.chromatic,
-    simulationActive ? criticalHealth.redTint : 0,
-    // Reduced motion: drop animated grain entirely so frozen hash noise does
-    // not sit as static dirt. Normal path stays a light living film grade.
-    reducedMotion ? 0 : 0.0065,
-    !reducedMotion,
+  povPost.setEnabled(
+    engineMode === "play" &&
+      (!playRendererHandle.isWebGpuRenderer ||
+        povPost.isCrtEnabled() ||
+        povPost.hasGameplayGrade()),
   );
-  const hazardFeel = simulationActive
-    ? computeHazardFeel(activeHazardKind, hazardHitBoost, reducedMotion)
-    : computeHazardFeel(null);
-  povPost.setHazardFeel(
-    hazardFeel.heatwave,
-    hazardFeel.toxinGreen,
-    hazardFeel.iceBlue,
-    hazardFeel.spikeEdge,
-  );
-  const biomeLensMood = simulationActive && dungeon ? resolveActiveMood(dungeon).id : null;
-  const biomeLens = computeBiomeLensFeel(biomeLensMood, reducedMotion);
-  povPost.setBiomeLensFeel(biomeLens.waterWarp);
 
   if (result.changedCell) {
     updateReadout();
@@ -5639,12 +3783,7 @@ function frame(now: number): void {
     drawMap();
     lastMapDraw = now;
   }
-  if (localDevTools && elements.displayPostFxLab.open && now - lastDisplayLabDraw > 240) {
-    elements.displayDebugFrame.value = `${smoothedFrameMs.toFixed(1)}ms`;
-    elements.displayDebugCalls.value = String(lastRenderSnapshot.calls);
-    elements.displayDebugPrograms.value = String(renderer.info.programs?.length ?? 0);
-    lastDisplayLabDraw = now;
-  }
+  displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
   if (renderWarmupReady) {
     povPost.render(renderer, scene, camera);
   } else {
@@ -5652,16 +3791,18 @@ function frame(now: number): void {
     renderer.clear();
   }
   threeRenderCount += 1;
-  lastRenderSnapshot.calls = renderer.info.render.calls;
+  lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
   lastRenderSnapshot.triangles = renderer.info.render.triangles;
   lastRenderSnapshot.points = renderer.info.render.points;
   lastRenderSnapshot.lines = renderer.info.render.lines;
   publishPerformanceDiagnostics(now);
 }
 
-window.addEventListener("pagehide", clearTouchSession);
+window.addEventListener("pagehide", () => pause.clearTouch());
 window.addEventListener("pagehide", () => localRunSave.flush());
-document.addEventListener("visibilitychange", clearTouchSessionWhenHidden);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") pause.clearTouch();
+});
 document.addEventListener("visibilitychange", flushLocalRunSaveWhenHidden);
 document.addEventListener("visibilitychange", syncThreeRenderLoop);
 window.addEventListener("beforeunload", () => {
@@ -5691,40 +3832,6 @@ function setBootProgress(progress: number, message: string): void {
   const pct = Math.max(0, Math.min(1, progress));
   elements.bootFill.style.width = `${Math.round(pct * 100)}%`;
   elements.bootStatus.textContent = message;
-}
-
-function waitAnimationFrames(count: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    let left = Math.max(1, count);
-    let frameId = 0;
-    const done = (): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", done);
-      if (frameId) window.cancelAnimationFrame(frameId);
-      resolve();
-    };
-    const step = (): void => {
-      left -= 1;
-      if (left <= 0) done();
-      else frameId = window.requestAnimationFrame(step);
-    };
-    signal?.addEventListener("abort", done, { once: true });
-    frameId = window.requestAnimationFrame(step);
-  });
-}
-
-function preloadImage(src: string): Promise<void> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => resolve();
-    image.onerror = () => resolve();
-    image.src = src;
-    if (image.complete) resolve();
-  });
 }
 
 async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): Promise<void> {
@@ -5804,17 +3911,20 @@ setEditorSurface("runtime");
 setEngineMode("editor", { hydrate: false, persist: false, loadEditor: false });
 // Keep welcome closed only while its font and cover art settle.
 setWelcomeOpen(false);
-const localContinue = readLocalRunSave();
+let savedMapNotice = "";
+const localContinue = readLocalRunSave(undefined, (notice) => {
+  savedMapNotice = notice;
+});
 if (canContinueLocalRun(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
-  setContinueCandidate(localContinue.state, "Saved descent ready.", null, {
+  setContinueCandidate(localContinue.state, "Saved descent ready.", {
     runSeconds: localContinue.resume?.runSeconds,
     savedAt: localContinue.savedAt,
     biomeId: localContinue.resume?.campaignBiomeId,
   });
 } else {
-  setContinueCandidate(null, "");
+  setContinueCandidate(null, savedMapNotice);
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
@@ -5831,9 +3941,7 @@ if (visualQaEnabled) {
     setEngineMode("play", { hydrate: false, persist: false });
     if (visualQaState) {
       const qaState = playRuntime.loadFixture(visualQaState);
-      lastPortalBanner = qaState.quest.portalOpen;
-      questHudStonesFound = -1;
-      questHudPortalOpen = false;
+      runHud.resetQuest(qaState.quest.portalOpen);
       updateResolve();
       elements.shell.dataset.resolve = String(qaState.resolve);
       elements.shell.dataset.relic = String(qaState.quest.portalOpen);
@@ -5866,16 +3974,16 @@ if (visualQaEnabled) {
         if (hydrated && canContinueDomainRun(hydrated.state)) {
           applyDungeonDomainParams(hydrated.state);
           elements.seed.value = hydrated.seed;
-          setContinueCandidate(hydrated.state, "Saved descent ready.", null, {
+          setContinueCandidate(hydrated.state, "Saved descent ready.", {
             biomeId: forcedPlayMoodId ?? undefined,
           });
           setStatus(`Saved run ready · seed ${hydrated.seed}`);
         } else if (!continueDomainState) {
-          setContinueCandidate(null, "");
+          setContinueCandidate(null, savedMapNotice);
         }
         await refreshRunSelect();
       } else if (!continueDomainState) {
-        setContinueCandidate(null, "");
+        setContinueCandidate(null, savedMapNotice);
       }
     } catch (error) {
       console.warn("Boot hydrate failed", error);

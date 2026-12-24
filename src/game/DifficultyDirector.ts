@@ -1,3 +1,4 @@
+import { PACE, paceMix } from "./PaceTuning.ts";
 import { ENEMY_ARCHETYPES, type EnemyKind } from "../world/EnemyArchetypes.ts";
 
 export const DEFAULT_DIFFICULTY = 0.5;
@@ -5,8 +6,8 @@ export const DEFAULT_DIFFICULTY = 0.5;
 /** Hard active-enemy ceiling so large maps stay inside the instancing budget. */
 export const ENEMY_HARD_CAP = 280;
 
-/** Reinforcement cadence: new seats and danger unlocks every 25s. */
-export const DEFAULT_WAVE_SECONDS = 25;
+/** Refill cadence. Danger bands unlock on the same clock. */
+export const DEFAULT_WAVE_SECONDS = PACE.refill.seconds;
 
 /**
  * Minimum horizontal distance between newly activated enemies (world units).
@@ -25,7 +26,7 @@ export type DifficultyLabel = "MERCIFUL" | "CAUTIOUS" | "STANDARD" | "HARD" | "R
 export interface DifficultyTuning {
   value: number;
   label: DifficultyLabel;
-  initialOccupiedRooms: number;
+  /** Enemies that the room beats placed at the start. */
   initialEnemies: number;
   maxEnemies: number;
   /** Enemies added to the active target each reinforcement pulse. */
@@ -134,13 +135,10 @@ export function enemyDangerScore(kind: EnemyKind): number {
   );
 }
 
-/**
- * Reinforce most of the map each pulse: fists and kicks thin crowds fast, so the
- * dungeon refills about one body per room (more on hard).
- */
+/** Slow map-wide refill. Set pieces, ambushes and hunters carry the pace. */
 export function resolveEnemiesPerWave(roomCount: number, difficulty: number): number {
   const rooms = Math.max(1, Math.floor(roomCount));
-  const share = mix(0.8, 1.3, clamp01(difficulty));
+  const share = paceMix(PACE.refill.perRoom, clamp01(difficulty));
   return Math.max(1, Math.round(rooms * share));
 }
 
@@ -162,18 +160,13 @@ export function progressWaves(
 export function resolveDifficultyTuning(
   value: number,
   roomCount: number,
+  openingEnemies: number,
   availableEnemies: number,
 ): DifficultyTuning {
   const difficulty = clamp01(value);
   const rooms = Math.max(1, Math.floor(roomCount));
   const available = Math.max(0, Math.floor(availableEnemies));
-  // Leave one room in three quiet, including the entrance, between encounters.
-  const initialOccupiedRooms = Math.max(0, rooms - Math.ceil(rooms / 3));
-  // Occupied rooms open as packs of two or three now that the player can brawl.
-  const packShare = mix(1.2, 1.9, difficulty);
-  const requestedInitialEnemies =
-    initialOccupiedRooms + Math.round(initialOccupiedRooms * packShare);
-  const initialEnemies = Math.min(available, requestedInitialEnemies);
+  const initialEnemies = Math.min(available, Math.max(0, Math.floor(openingEnemies)));
   const enemiesPerWave = resolveEnemiesPerWave(rooms, difficulty);
   // Keep long climb room so seat budget can actually activate over a run.
   const waveHeadroom = Math.round(mix(10, 16, difficulty));
@@ -185,7 +178,6 @@ export function resolveDifficultyTuning(
   return {
     value: difficulty,
     label: difficultyLabel(difficulty),
-    initialOccupiedRooms: Math.min(initialOccupiedRooms, initialEnemies),
     initialEnemies,
     maxEnemies,
     enemiesPerWave,
@@ -226,20 +218,11 @@ export function unlockedMaxTierForWaves(progressWaveCount: number): number {
   return tier;
 }
 
-/**
- * Each bound magic stone permanently raises the active-enemy target by one
- * full reinforcement pulse, so progress toward the portal also escalates threat.
- */
-export function stoneEnemyPressureBonus(stonesFound: number, enemiesPerWave: number): number {
-  const stones = Math.max(0, Math.floor(stonesFound));
-  const wave = Math.max(1, Math.floor(enemiesPerWave));
-  return stones * wave;
-}
-
 export function resolveDifficultySnapshot(
   value: number,
   elapsedSeconds: number,
   roomCount: number,
+  openingEnemies: number,
   activeEnemies: number,
   reserveEnemies: number,
   stonesFound = 0,
@@ -248,15 +231,12 @@ export function resolveDifficultySnapshot(
   const reserve = Math.max(0, Math.floor(reserveEnemies));
   const available = active + reserve;
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const tuning = resolveDifficultyTuning(value, roomCount, available);
+  const tuning = resolveDifficultyTuning(value, roomCount, openingEnemies, available);
   const waves = progressWaves(elapsed, tuning.waveSeconds, stonesFound);
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
-  // Time and objectives use the same bounded reinforcement size.
-  const cumulativeWaveEnemies = timeWaves * tuning.enemiesPerWave;
-  const stoneBonus = stoneEnemyPressureBonus(stonesFound, tuning.enemiesPerWave);
   const targetEnemies = Math.min(
     tuning.maxEnemies,
-    tuning.initialEnemies + cumulativeWaveEnemies + stoneBonus,
+    tuning.initialEnemies + timeWaves * tuning.enemiesPerWave,
   );
   const pressureLevel = Math.min(5, 1 + Math.floor(waves / LEVEL_EVERY_WAVES));
   const unlockedMaxTier = unlockedMaxTierForWaves(waves);

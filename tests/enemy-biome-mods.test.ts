@@ -12,6 +12,7 @@ import {
 } from "../src/world/EnemyBiomeMods";
 import { ENEMY_ROSTER } from "../src/world/EnemySpriteAtlas";
 import { generateDungeon } from "../src/dungeon/generateDungeon";
+import { PACE } from "../src/game/PaceTuning";
 import { tickEnemySim, type EnemySimBody } from "../src/world/EnemySim";
 
 function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
@@ -163,8 +164,8 @@ describe("EnemyBiomeMods", () => {
     };
     tickEnemySim([frostEnemy], frostContext);
     tickEnemySim([moltenEnemy], moltenContext);
-    const frost = tickEnemySim([frostEnemy], { ...frostContext, delta: 0.2 });
-    const molten = tickEnemySim([moltenEnemy], { ...moltenContext, delta: 0.2 });
+    const frost = tickEnemySim([frostEnemy], { ...frostContext, delta: PACE.melee.windup });
+    const molten = tickEnemySim([moltenEnemy], { ...moltenContext, delta: PACE.melee.windup });
     expect(frost.damage).toBeGreaterThan(0);
     expect(molten.damage).toBeGreaterThan(frost.damage);
     expect(moltenEnemy.hitCooldown).toBeLessThan(frostEnemy.hitCooldown);

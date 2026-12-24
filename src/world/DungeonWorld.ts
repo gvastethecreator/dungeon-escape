@@ -44,8 +44,6 @@ import type { DungeonLoadPhaseObserver } from "../systems/DungeonLoadTrace";
 import { sampleBiomeEvent, type BiomeEventSnapshot } from "../systems/BiomeEventDirector";
 import {
   DEFAULT_DIFFICULTY,
-  enemyKnockbackScale,
-  enemyMaxHealth,
   resolveDifficultySnapshot,
   type DifficultySnapshot,
 } from "../game/DifficultyDirector";
@@ -127,7 +125,16 @@ import {
   tickRunPowerRuntime,
   type RunPowerRuntimeProgress,
 } from "../game/RunPowerRuntime";
-import { collapseUrgency, startCollapse, tickCollapse } from "../game/Collapse";
+import {
+  COLLAPSE_BASE_SECONDS,
+  collapseUrgency,
+  startCollapse,
+  tickCollapse,
+} from "../game/Collapse";
+import type { EncounterEvent, EncounterStatus } from "../game/EncounterDirector";
+import { FEEL, PACE } from "../game/PaceTuning";
+import { impactEnemy } from "./EnemyImpact";
+import { FloorThreats, type ThreatCue } from "./FloorThreats";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
 import { ShotgunBlastVfx } from "./ShotgunBlastVfx";
@@ -243,8 +250,16 @@ export interface WorldUpdate {
   strikeStarted: StrikeId | null;
   /** Strikes whose contact frame resolved this tick. */
   strikes: readonly StrikeHit[];
-  /** Flung bodies that slammed into walls this tick. */
+  /** Bodies that slammed into walls this tick. */
   wallSlams: number;
+  /** A set piece started, advanced or ended, or hunters set out. */
+  encounterEvent: EncounterEvent | null;
+  /** An enemy bolt wounded the player. */
+  projectileHit: boolean;
+  /** A falling rock wounded the player. */
+  rockHit: boolean;
+  /** Bolts and rocks that need a sound or a camera kick. */
+  threatCues: readonly ThreatCue[];
   /** Weapon a chest handed out this tick. */
   weaponGranted: WeaponId | null;
   /** Armed phoenix charges (0 or 1) after this update. */
@@ -340,6 +355,15 @@ export class DungeonWorld {
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
+  private threats: FloorThreats | null = null;
+  /** A stone was bound since the last encounter tick. */
+  /** The play loop mirrors the system preference here. */
+  reducedMotion = false;
+  /** Enemies beaten before the first weapon. */
+  private bareHandKills = 0;
+  /** Seconds that an early attack or kick press still counts. */
+  private attackBuffer = 0;
+  private kickBuffer = 0;
   private readonly pickupBurstWarmupPosition = new THREE.Vector3();
   /** Reused only for immediate world-coordinate reads from resident floor roots. */
   private readonly residentWorldPosition = new THREE.Vector3();
@@ -350,6 +374,7 @@ export class DungeonWorld {
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
   private readonly idleEnemySim: EnemySimResult = {
     wallSlams: 0,
+    engaged: false,
     damage: 0,
     nearestThreat: Number.POSITIVE_INFINITY,
     knockX: 0,
@@ -457,6 +482,7 @@ export class DungeonWorld {
     1,
     0,
     0,
+    0,
   );
 
   constructor(
@@ -530,6 +556,7 @@ export class DungeonWorld {
       candidate.setActive(candidate === runtime);
     }
     this.activeEnemyRuntime = runtime;
+    this.threats?.bindFloor(runtime);
     const slabY = runtime?.floorSlabY ?? 0;
     if (this.enemyMotionTrailVfx) {
       this.enemyMotionTrailVfx.root.position.y = slabY;
@@ -798,6 +825,7 @@ export class DungeonWorld {
     this.portalOpen = false;
     this.lockedExitCooldown = 0;
     this.elapsed = 0;
+    this.bareHandKills = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.playerAirborne = false;
@@ -902,7 +930,6 @@ export class DungeonWorld {
       mood: this.activeMood,
       shadowMaterial: this.enemyShadowMaterial,
       tileSize: this.tileSize,
-      wallHeight: this.wallHeight,
       difficulty: this.difficulty,
     });
     // Register and attach before population so an exception on floor N is
@@ -910,6 +937,12 @@ export class DungeonWorld {
     this.residentEnemyRuntimesByIndex.set(floorIndex, runtime);
     (floorRuntime as ResidentFloorRuntimeOwner).attachEnemyRuntime(runtime);
     runtime.build();
+    this.threats ??= new FloorThreats(
+      this.tileSize,
+      this.wallHeight,
+      this.textureLifecycle.textureSink,
+    );
+    this.threats.addFloor(runtime, floorRuntime.occupancy);
   }
 
   /**
@@ -925,6 +958,7 @@ export class DungeonWorld {
   }
 
   private createSharedEnemyPresentation(): void {
+    if (this.threats) this.group.add(this.threats.root);
     const runtimes = [...this.residentEnemyRuntimesByIndex.values()];
     const maxSeats = Math.max(1, ...runtimes.map((runtime) => runtime.seatCount));
     this.enemyMotionTrailVfx = new EnemyMotionTrailVfx();
@@ -1058,7 +1092,7 @@ export class DungeonWorld {
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
-    if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
+    if (!enemiesFrozen && !this.threats?.holdsRefill) this.updateDifficulty(enemyPlayer);
     let resolveGain = 0;
     let collectedStoneId: StoneId | null = null;
     this.collectedStoneIdsScratch.length = 0;
@@ -1077,6 +1111,7 @@ export class DungeonWorld {
     );
     if (biomeEvent.started) activeEnemyRuntime?.setBiomeEventCycle(biomeEvent.cycle);
 
+    const threatContext = this.threats?.simContext(enemyPlayer);
     // Combat + locomotion (sim) separate from instanced matrix writes (view).
     let sim: EnemySimResult;
     if (enemiesFrozen || !activeEnemyRuntime) {
@@ -1089,6 +1124,7 @@ export class DungeonWorld {
       sim = this.idleEnemySim;
     } else {
       sim = activeEnemyRuntime.tick({
+        ...threatContext,
         delta,
         player: enemyPlayer,
         tileSize: this.tileSize,
@@ -1119,6 +1155,20 @@ export class DungeonWorld {
       biomeEvent,
       this.composedHazardSurface,
     );
+    const collapse = this.powers.collapse;
+    const threat = this.threats?.update({
+      delta,
+      player: enemyPlayer,
+      frozen: enemiesFrozen,
+      engaged: sim.engaged,
+      difficulty: this.difficulty,
+      stonesFound: this.collectedStones.size,
+      escape: collapse.active ? 1 - Math.min(1, collapse.remaining / COLLAPSE_BASE_SECONDS) : null,
+      shieldRadius: Math.max(
+        luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
+        annihilationPulseActive ? ANNIHILATION_PULSE_REPEL_RADIUS : 0,
+      ),
+    });
     let damage = sim.damage + surfaceEffect.damage;
     const nearestThreat = sim.nearestThreat;
     let knockX = sim.knockX;
@@ -1173,6 +1223,30 @@ export class DungeonWorld {
       this.damageSourceScratch.position.z = attackerWorldPosition?.z ?? sim.attacker.position.z;
       this.damageSourceScratch.voice = creatureVoiceForEnemy(sim.attacker.kind);
       damageSource = this.damageSourceScratch;
+    }
+    if (threat && threat.damage > 0) {
+      damage += threat.damage;
+      if (threat.boltHit && activeEnemyRuntime) {
+        const from = activeEnemyRuntime.worldPositionInto(
+          threat.boltHit.position,
+          this.residentWorldPosition,
+        );
+        knockX += threat.knockX;
+        knockZ += threat.knockZ;
+        knockHits += 1;
+        this.damageSourceScratch.position.x = from.x;
+        this.damageSourceScratch.position.y = from.y;
+        this.damageSourceScratch.position.z = from.z;
+        this.damageSourceScratch.voice = creatureVoiceForEnemy(threat.boltHit.kind);
+        damageSource ??= this.damageSourceScratch;
+      }
+    }
+    // Clearing an arena pays like a chest: a new weapon or a refill, and health.
+    const cleared = threat?.event?.kind;
+    if (cleared === "arena-clear") {
+      resolveGain += PACE.arena.rewardHealth;
+      weaponGranted = nextChestWeapon(this.powers.arsenal);
+      grantWeapon(this.powers.arsenal, weaponGranted);
     }
     const collapseDamage = tickCollapse(this.powers.collapse, delta);
     damage += collapseDamage;
@@ -1299,12 +1373,28 @@ export class DungeonWorld {
     const strikes = this.strikeHitsScratch;
     strikes.length = 0;
     for (const landed of tickArsenal(arsenal, delta, this.landedStrikesScratch)) {
-      strikes.push(this.applyStrike(STRIKES[landed], player, direction));
+      const strike = this.applyStrike(STRIKES[landed], player, direction);
+      strikes.push(strike);
+    }
+    // The first enemies drop a weapon, so no map leaves the player with bare hands.
+    if (arsenal.owned.length === 1 && this.bareHandKills >= PACE.firstWeaponKills) {
+      weaponGranted = nextChestWeapon(arsenal);
+      grantWeapon(arsenal, weaponGranted);
+    }
+    for (const swing of [arsenal.swing, arsenal.kick]) {
+      if (!swing) continue;
+      const spec = STRIKES[swing.strike];
+      if (spec.ranged || swing.age > spec.windup + PACE.bolt.deflectSeconds) continue;
+      this.threats?.deflectBolts(enemyPlayer, direction, spec.range);
     }
     let strikeStarted: StrikeId | null = null;
-    const attackPressed = (firePressed && !consumedFireAsInteract) || combat.fireHeld;
-    if (attackPressed && arsenal.current !== "shotgun") {
+    const buffer = (left: number, pressed: boolean): number =>
+      pressed ? FEEL.attackBufferSeconds : Math.max(0, left - delta);
+    this.attackBuffer = buffer(this.attackBuffer, firePressed && !consumedFireAsInteract);
+    this.kickBuffer = buffer(this.kickBuffer, combat.kickPressed);
+    if ((this.attackBuffer > 0 || combat.fireHeld) && arsenal.current !== "shotgun") {
       strikeStarted = tryAttack(arsenal);
+      if (strikeStarted) this.attackBuffer = 0;
     } else if (firePressed && !consumedFireAsInteract && arsenal.current === "shotgun") {
       if (tryFireShotgun(this.powers.shotgun)) {
         const blast = this.applyShotgunBlast(player, direction);
@@ -1329,7 +1419,10 @@ export class DungeonWorld {
         shotgunDryFire = this.shotgunDryFireScratch;
       }
     }
-    if (combat.kickPressed && tryKick(arsenal)) strikeStarted ??= "kick";
+    if (this.kickBuffer > 0 && tryKick(arsenal)) {
+      this.kickBuffer = 0;
+      strikeStarted ??= "kick";
+    }
     if (!isShotgunOn(this.powers)) revokeWeapon(arsenal, "shotgun");
     dropEmptyWeapon(arsenal);
     combat.kickPressed = false;
@@ -1380,9 +1473,8 @@ export class DungeonWorld {
           this.collectedStones.add(pickup.stoneId);
           collectedStoneId = pickup.stoneId;
           collectedStoneIds.push(pickup.stoneId);
-          // Each bound stone raises the reinforcement target and wakes seats now.
-          this.refreshDifficultyState();
-          this.activateEnemiesToTarget(player, "play");
+          // The next tick springs the ambush and restocks the way back.
+          this.threats?.bindStone(pickup.object.position);
           if (this.collectedStones.size >= STONE_ORDER.length) {
             this.openPortal();
             const floor = this.dungeon?.floor;
@@ -1455,6 +1547,10 @@ export class DungeonWorld {
     out.strikeStarted = strikeStarted;
     out.strikes = strikes;
     out.wallSlams = sim.wallSlams;
+    out.encounterEvent = threat?.event ?? null;
+    out.projectileHit = threat?.boltHit != null;
+    out.rockHit = threat?.rockHit ?? false;
+    out.threatCues = this.threats?.cues ?? [];
     out.weaponGranted = weaponGranted;
     out.shotgunDryFire = shotgunDryFire;
     out.shotgunShells = this.powers.shotgun.shells;
@@ -1538,6 +1634,8 @@ export class DungeonWorld {
     for (const enemy of runtime.actors) {
       if (enemy.defeated || (enemy.health ?? 1) > 0) continue;
       if ((enemy.stagger ?? 0) > 0 || (enemy.air ?? 0) > 0.02) continue;
+      // Counted here, so a body that dies against a wall counts too.
+      this.bareHandKills += 1;
       this.defeatEnemySeat(enemy);
     }
   }
@@ -1583,22 +1681,14 @@ export class DungeonWorld {
     const count = Math.min(spec.maxTargets, targets.length);
     for (let index = 0; index < count; index += 1) {
       const enemy = targets[index]!.enemy;
-      const health = (enemy.health ?? enemyMaxHealth(enemy.kind)) - spec.damage;
-      enemy.health = Math.max(0, health);
-      const awayX = enemy.position.x - localOrigin.x;
-      const awayZ = enemy.position.z - localOrigin.z;
-      const length = Math.hypot(awayX, awayZ) || 1;
-      // Lethal hits fling harder: the body is the payoff.
-      const weight = enemyKnockbackScale(enemy.kind) * (health <= 0 ? 1.35 : 1);
-      enemy.flingX = (awayX / length) * spec.knockback * weight;
-      enemy.flingZ = (awayZ / length) * spec.knockback * weight;
-      enemy.airVelocity = spec.lift * weight;
-      enemy.air = Math.max(enemy.air ?? 0, 0.01);
-      enemy.stagger = 0.28 + spec.knockback * 0.025;
-      enemy.hitFlash = 1;
-      enemy.attackPulse = 0;
-      enemy.hitCooldown = Math.max(enemy.hitCooldown, 0.45);
-      if (health <= 0) hit.kills += 1;
+      const lethal = impactEnemy(enemy, {
+        damage: spec.damage,
+        knockback: spec.knockback,
+        lift: spec.lift,
+        awayX: enemy.position.x - localOrigin.x,
+        awayZ: enemy.position.z - localOrigin.z,
+      });
+      if (lethal) hit.kills += 1;
       if (hit.hits === 0) {
         const world = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
         hit.position = { x: world.x, y: world.y + 0.6, z: world.z };
@@ -1606,6 +1696,11 @@ export class DungeonWorld {
       hit.hits += 1;
     }
     return hit;
+  }
+
+  /** Running set piece on the active floor, for the HUD. */
+  get encounterStatus(): Readonly<EncounterStatus> | null {
+    return this.threats?.status ?? null;
   }
 
   get arsenal(): Readonly<ArsenalState> {
@@ -1689,6 +1784,8 @@ export class DungeonWorld {
       viewer,
     );
     this.shotgunBlastVfx?.update(delta, viewer);
+    if (this.threats) this.threats.reducedMotion = this.reducedMotion;
+    this.threats?.present(this.elapsed, delta, collapseUrgency(this.powers.collapse), viewer);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for stair continuity but are intentionally inert.
@@ -1739,6 +1836,7 @@ export class DungeonWorld {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.timeFreezeVfx?.setWarmupVisible(visible);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
+    this.threats?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.mobilityBoostVfx?.setWarmupVisible(visible, {
       x: this.pickupBurstWarmupPosition.x,
@@ -1814,6 +1912,11 @@ export class DungeonWorld {
 
   get collapseRemaining(): number | null {
     return this.powers.collapse.active ? this.powers.collapse.remaining : null;
+  }
+
+  /** Arena rooms that the player cleared, by floor index. */
+  get clearedArenas(): Record<string, number[]> {
+    return this.threats?.clearedArenas ?? {};
   }
 
   get phoenixChargeCount(): number {
@@ -1925,9 +2028,7 @@ export class DungeonWorld {
       if (pickup.stoneSignal)
         pickup.stoneSignal.light.intensity = collected ? 0 : pickup.stoneSignal.baseLightIntensity;
     }
-    const finalFloor =
-      !this.dungeon?.floor || this.dungeon.floor.index === this.dungeon.floor.count - 1;
-    this.setPortalOpen(finalFloor && restored.size === STONE_ORDER.length);
+    this.setPortalOpen(restored.size === STONE_ORDER.length);
   }
 
   /**
@@ -1935,9 +2036,13 @@ export class DungeonWorld {
    * enemy activation uses the restored player seat so pressure matches time.
    */
   restoreRuntimeProgress(
-    progress: RunPowerRuntimeProgress & { difficultyElapsed: number },
+    progress: RunPowerRuntimeProgress & {
+      difficultyElapsed: number;
+      clearedArenas?: Readonly<Record<string, readonly number[]>>;
+    },
     player: { x: number; z: number },
   ): void {
+    this.threats?.restoreClearedArenas(progress.clearedArenas ?? {});
     this.activeEnemyRuntime?.restoreDifficultyElapsed(progress.difficultyElapsed);
     restoreRunPowerRuntime(this.powers, progress);
     this.refreshDifficultyState();
@@ -2176,6 +2281,13 @@ export class DungeonWorld {
       this.annihilationPulseVfx.dispose();
       this.annihilationPulseVfx = null;
     }
+    if (this.threats) {
+      this.group.remove(this.threats.root);
+      this.threats.dispose();
+      this.threats = null;
+    }
+    this.attackBuffer = 0;
+    this.kickBuffer = 0;
     if (this.shotgunBlastVfx) {
       this.group.remove(this.shotgunBlastVfx.root);
       this.shotgunBlastVfx.dispose();

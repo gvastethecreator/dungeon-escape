@@ -431,46 +431,46 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     liquid: {
-      stats: { sections: 27, cells: 27, boundaryEdges: 108 },
-      sectionCounts: { surfaces: 27, rootChildren: 28 },
+      stats: { sections: 4, cells: 28, boundaryEdges: 48 },
+      sectionCounts: { surfaces: 4, rootChildren: 6 },
     },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 40, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 4, fires: 40, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 52, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 6, fires: 52, hazards: 4, stones: 1, pickups: 0 },
   },
   {
     liquid: {
-      stats: { sections: 30, cells: 123, boundaryEdges: 168 },
-      sectionCounts: { surfaces: 30, rootChildren: 32 },
+      stats: { sections: 5, cells: 15, boundaryEdges: 32 },
+      sectionCounts: { surfaces: 5, rootChildren: 7 },
     },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 45, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 4, fires: 45, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 43, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 6, fires: 43, hazards: 4, stones: 1, pickups: 0 },
   },
   {
     liquid: {
-      stats: { sections: 26, cells: 88, boundaryEdges: 132 },
-      sectionCounts: { surfaces: 26, rootChildren: 28 },
+      stats: { sections: 4, cells: 10, boundaryEdges: 28 },
+      sectionCounts: { surfaces: 4, rootChildren: 6 },
     },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 39, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 5, fires: 39, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 51, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 6, fires: 51, hazards: 4, stones: 1, pickups: 0 },
   },
   {
     liquid: {
-      stats: { sections: 25, cells: 101, boundaryEdges: 136 },
-      sectionCounts: { surfaces: 25, rootChildren: 27 },
+      stats: { sections: 4, cells: 28, boundaryEdges: 48 },
+      sectionCounts: { surfaces: 4, rootChildren: 6 },
     },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 41, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 4, fires: 41, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 50, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 6, fires: 50, hazards: 4, stones: 1, pickups: 0 },
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "0afbb95b",
-  "47f63b42",
-  "9c8c30a4",
-  "e318f449",
+  "c8194a8f",
+  "6dcc3b00",
+  "182daa24",
+  "9207bfeb",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
@@ -638,10 +638,9 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       const sharedLifecyclesAfterBuild = sharedTextures.map((texture) => ({
         ...textureSink.lifecycle(texture),
       }));
-      // This fixture has one liquid material on floor one and two on the
-      // remaining slabs, plus two visible hazard maps on every floor.
+      // Each slab has two liquid textures and two visible hazard maps.
       expect(runtimes.map((runtime) => residentRuntimeTextures(runtime).size)).toEqual([
-        3, 4, 4, 4,
+        4, 4, 4, 4,
       ]);
       expect(textureSink.registry.diagnostics().registered).toBeGreaterThan(0);
 
@@ -722,7 +721,7 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       expect(thrown).toBe(buildFailure);
       // The failure occurs while floor index 2 is resident; all three partial
       // runtime texture sets must be released, including the throwing map.
-      expect(partialTextures.size).toBe(7);
+      expect(partialTextures.size).toBe(8);
       for (const texture of partialTextures) {
         expect(textureSink.lifecycle(texture)).toEqual({ register: 1, unregister: 1, dispose: 1 });
       }
@@ -746,7 +745,8 @@ describe("resident floor effects, hazards, and minimap projections", () => {
 
   test("keeps a fixed practical-light budget per floor and exposes only the active slab", () => {
     const restoreDocument = installCanvasDocument();
-    const world = new DungeonWorld(new THREE.Scene());
+    const scene = new THREE.Scene();
+    const world = new DungeonWorld(scene);
     try {
       const floorSet = generateDungeonFloorSet(
         "RDL14-backrooms-light-budget",
@@ -777,13 +777,37 @@ describe("resident floor effects, hazards, and minimap projections", () => {
             ),
           ),
       ).toBe(true);
-      // Neighbor slabs (±1) stay mounted for shaft continuity; only farther
-      // floors drop out of the practical-light graph.
+      // Keep neighbor geometry mounted, but only shade with the active floor.
+      const litFloors = () =>
+        runtimes.map((runtime) =>
+          runtime.dynamicFireLights.some((light) => light.layers.isEnabled(0)),
+        );
+      expect(litFloors()).toEqual([false, false, false, true]);
       expect(
         runtimes.map((runtime) => (runtime.root.visible ? runtime.dynamicFireLights.length : 0)),
       ).toEqual([0, 0, DYNAMIC_FIRE_LIGHTS_PER_FLOOR, DYNAMIC_FIRE_LIGHTS_PER_FLOOR]);
 
+      const emitters = () => {
+        scene.updateMatrixWorld();
+        const lights: THREE.PointLight[] = [];
+        scene.traverseVisible((object) => {
+          if (object instanceof THREE.PointLight && object.layers.isEnabled(0)) lights.push(object);
+        });
+        return lights;
+      };
+      const ids = emitters().map((light) => light.id);
       world.rebindActiveDungeon(floorSet.floors[1]!);
+      const source = runtimes[1]!.dynamicFireLights[0]!;
+      source.intensity = 3.25;
+      const active = emitters();
+      expect(active.map((light) => light.id)).toEqual(ids);
+      expect(
+        active.some(
+          (light) =>
+            light.intensity === source.intensity && light.matrixWorld.equals(source.matrixWorld),
+        ),
+      ).toBe(true);
+      expect(litFloors()).toEqual([false, true, false, false]);
       expect(
         runtimes.map((runtime) => (runtime.root.visible ? runtime.dynamicFireLights.length : 0)),
       ).toEqual([

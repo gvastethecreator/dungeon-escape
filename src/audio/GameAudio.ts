@@ -1,5 +1,6 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
+import type { EncounterEvent } from "../game/EncounterDirector";
 import type { FootstepSurface } from "./FootstepSurface";
 import type { MusicTrack } from "./AudioMusicPolicy";
 import { SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
@@ -220,6 +221,46 @@ export function applyPannerPosition(
  * Small mixer with asset loading, group gain, a limiter, and one-shot HRTF sources.
  * It owns sound presentation only; DungeonWorld remains the source of game state.
  */
+interface CombatTone {
+  wave: OscillatorType;
+  from: number;
+  to: number;
+  seconds: number;
+  gain: number;
+  delay?: number;
+}
+
+export type CombatCue = EncounterEvent["kind"] | "bolt" | "bolt-break" | "deflect" | "rock";
+
+const COMBAT_CUES: Readonly<Record<CombatCue, readonly CombatTone[]>> = {
+  bolt: [
+    { wave: "triangle", from: 640, to: 170, seconds: 0.3, gain: 0.34 },
+    { wave: "sawtooth", from: 95, to: 60, seconds: 0.22, gain: 0.14 },
+  ],
+  "bolt-break": [{ wave: "triangle", from: 300, to: 70, seconds: 0.18, gain: 0.3 }],
+  deflect: [
+    { wave: "square", from: 1500, to: 950, seconds: 0.12, gain: 0.12 },
+    { wave: "triangle", from: 2200, to: 1900, seconds: 0.34, gain: 0.26 },
+  ],
+  rock: [{ wave: "sine", from: 92, to: 32, seconds: 0.42, gain: 0.9 }],
+  "arena-start": [
+    { wave: "sawtooth", from: 112, to: 55, seconds: 1.1, gain: 0.22 },
+    { wave: "sine", from: 58, to: 38, seconds: 1.5, gain: 0.7 },
+  ],
+  wave: [{ wave: "sine", from: 78, to: 44, seconds: 0.7, gain: 0.6 }],
+  ambush: [
+    { wave: "sawtooth", from: 150, to: 70, seconds: 0.7, gain: 0.2 },
+    { wave: "sine", from: 66, to: 40, seconds: 0.9, gain: 0.6 },
+  ],
+  hunters: [{ wave: "sine", from: 128, to: 62, seconds: 1, gain: 0.32 }],
+  "ambush-clear": [{ wave: "triangle", from: 392, to: 392, seconds: 0.3, gain: 0.16 }],
+  "arena-clear": [
+    { wave: "triangle", from: 294, to: 294, seconds: 0.4, gain: 0.2 },
+    { wave: "triangle", from: 392, to: 392, seconds: 0.4, gain: 0.2, delay: 0.14 },
+    { wave: "triangle", from: 587, to: 587, seconds: 0.8, gain: 0.22, delay: 0.28 },
+  ],
+};
+
 export class GameAudio {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -981,6 +1022,34 @@ export class GameAudio {
     };
   }
 
+  /** Short synthesized signals: enemy shots, falling rocks and encounter beats. */
+  playCombatCue(kind: CombatCue, gainScale = 1): void {
+    const context = this.context;
+    const destination = this.groups.get("sfx");
+    if (!context || context.state !== "running" || !destination || this.muted || this.paused) {
+      return;
+    }
+    for (const tone of COMBAT_CUES[kind]) {
+      const start = context.currentTime + (tone.delay ?? 0);
+      const end = start + tone.seconds;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = tone.wave;
+      oscillator.frequency.setValueAtTime(tone.from, start);
+      oscillator.frequency.exponentialRampToValueAtTime(tone.to, end);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(tone.gain * gainScale, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      oscillator.connect(gain).connect(destination);
+      oscillator.start(start);
+      oscillator.stop(end + 0.02);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain.disconnect();
+      };
+    }
+  }
+
   /**
    * Synthesized combat foley: no asset round-trip, so every swing answers on the
    * same frame. `whoosh` is the swing, `impact` a fist or blade connecting,
@@ -1022,10 +1091,12 @@ export class GameAudio {
       const body = context.createOscillator();
       const bodyGain = context.createGain();
       body.type = kind === "twang" ? "triangle" : "sine";
+      // A small pitch change keeps a flurry of punches from sounding like one sample.
+      const pitch = 0.92 + Math.random() * 0.16;
       const start = kind === "twang" ? 420 : kind === "heavy" ? 120 : kind === "report" ? 95 : 170;
       const end = kind === "twang" ? 180 : 42;
       const length = kind === "heavy" || kind === "report" ? 0.32 : 0.16;
-      body.frequency.setValueAtTime(start, now);
+      body.frequency.setValueAtTime(start * pitch, now);
       body.frequency.exponentialRampToValueAtTime(end, now + length);
       bodyGain.gain.setValueAtTime((kind === "heavy" ? 0.95 : 0.7) * gainScale, now);
       bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + length);

@@ -68,8 +68,10 @@ describe("scene loader enemy teaser", () => {
 
   test("main wires the teaser through setSceneLoaderVisible", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(source).toContain('from "./ui/SceneLoaderEnemy"');
-    expect(source).toContain("sceneLoaderEnemy.show(resolveSceneLoaderMoodId())");
-    expect(source).toContain("sceneLoaderEnemy.hide()");
+    const fade = await Bun.file(new URL("../src/ui/SceneFade.ts", import.meta.url)).text();
+    expect(fade).toContain('from "./SceneLoaderEnemy"');
+    expect(source).toContain("moodId: resolveSceneLoaderMoodId");
+    expect(fade).toContain("enemy.show(ports.moodId())");
+    expect(fade).toContain("enemy.hide()");
   });
 });

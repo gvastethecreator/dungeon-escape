@@ -23,6 +23,14 @@ export const COPY = {
     portalBelow: "All stones bound. The dungeon caves in. Take the stairs down",
     escape: "Escape through the iron portal",
   },
+  encounter: {
+    arenaStart: (waves: number) => `The room wakes. Survive ${waves} waves`,
+    arenaClear: "The room is yours",
+    ambush: "The stone calls its guards",
+    wave: (wave: number, waves: number) => `WAVE ${wave}/${waves}`,
+    ambushLabel: "AMBUSH",
+    alive: (count: number) => `${count} LEFT`,
+  },
   threat: {
     clear: "NO PRESENCE NEARBY",
     near: (distance: number) => `PRESENCE ${distance.toFixed(0)} m`,
