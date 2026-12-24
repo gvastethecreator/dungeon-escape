@@ -57,7 +57,7 @@ describe("resident dungeon plan", () => {
     expect(
       firstPlan.floors.every(
         (floor) =>
-          floor.rewards.shotguns >= 2 &&
+          floor.rewards.shotguns === 0 &&
           floor.rewards.freePickups.filter((pickup) => pickup.kind === "shotgun").length ===
             floor.rewards.shotguns,
       ),

@@ -20,6 +20,7 @@ function normalizeOptions(options: DungeonOptions = {}): NormalizedDungeonOption
   const params = normalizeDungeonParams(
     {
       roomTarget: options.roomTarget,
+      decorDensity: options.decorDensity === undefined ? 100 : options.decorDensity * 100,
       loopRate:
         typeof options.extraConnectionRate === "number"
           ? options.extraConnectionRate * 100
@@ -34,6 +35,8 @@ function normalizeOptions(options: DungeonOptions = {}): NormalizedDungeonOption
     { profile: "generation-input" },
   );
   return {
+    biome: options.biome ?? "ancient",
+    decorDensity: params.decorDensity / 100,
     width: params.mapWidth,
     height: params.mapHeight,
     roomTarget: params.roomTarget,
@@ -111,7 +114,7 @@ export function floodFill(
 
 function countFloorCells(grid: readonly Uint8Array[]): number {
   let count = 0;
-  for (const row of grid) for (const cell of row) if (cell === FLOOR) count += 1;
+  for (const row of grid) for (let x = 0; x < row.length; x++) if (row[x] === FLOOR) count += 1;
   return count;
 }
 
@@ -168,17 +171,30 @@ export function generateDungeon(
   seed = "BLACK-FLAG",
   inputOptions: DungeonOptions = {},
 ): DungeonData {
-  return buildLayout(seed.trim() || "BLACK-FLAG", normalizeOptions(inputOptions));
+  const options = normalizeOptions(inputOptions);
+  if (
+    inputOptions.roomTarget &&
+    inputOptions.roomTarget > 48 &&
+    Number.isInteger(inputOptions.roomTarget)
+  ) {
+    options.roomTarget = Math.min(80, inputOptions.roomTarget);
+    if (inputOptions.width === undefined) options.width = 127;
+    if (inputOptions.height === undefined) options.height = 127;
+  }
+  return buildLayout(seed.trim() || "BLACK-FLAG", options);
 }
 
 export function generateForgeLayout(params: {
   seed: number;
   roomCount: number;
   loopChance: number;
+  themeKey?: DungeonOptions["biome"];
+  decorDensity?: number;
 }): DungeonData {
   const size = Math.max(41, Math.ceil(Math.sqrt(params.roomCount)) * 14 + 1);
   return buildLayout(String(params.seed), {
-    ...normalizeOptions(),
+    ...normalizeOptions({ biome: params.themeKey }),
+    decorDensity: params.decorDensity,
     width: size,
     height: size,
     roomTarget: params.roomCount,

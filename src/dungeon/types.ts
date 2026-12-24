@@ -1,9 +1,13 @@
+import type { BiomeId } from "../systems/BiomeIdentity";
+
 export interface GridCell {
   x: number;
   y: number;
 }
 
 export interface DungeonOptions {
+  biome?: BiomeId;
+  decorDensity?: number;
   width?: number;
   height?: number;
   roomTarget?: number;
@@ -15,6 +19,8 @@ export interface DungeonOptions {
 }
 
 export interface NormalizedDungeonOptions {
+  biome?: BiomeId;
+  decorDensity?: number;
   width: number;
   height: number;
   roomTarget: number;
@@ -28,6 +34,8 @@ export interface NormalizedDungeonOptions {
 export type RoomRole = "entrance" | "exit" | "room";
 
 export interface DungeonRoom {
+  district?: number;
+  shape?: number;
   id: number;
   x: number;
   y: number;
@@ -115,7 +123,13 @@ export interface RoomBeat {
   onCriticalPath: boolean;
 }
 
+export interface Decoration extends GridCell {
+  roomId: number;
+  kind: string;
+  rot: number;
+}
 export interface DungeonData {
+  decoration?: Decoration[];
   beats: RoomBeat[];
   seed: string;
   seedHash: number;

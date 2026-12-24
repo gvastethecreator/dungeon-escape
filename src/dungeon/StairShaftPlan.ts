@@ -93,7 +93,8 @@ export function planStairShafts(
         x = pos % width,
         y = Math.floor(pos / width);
       if (!a.grid[y]![x] || !b.grid[y]![x]) continue;
-      for (const step of [width, 1]) {
+      for (let direction = 0; direction < 2; direction++) {
+        const step = direction === 0 ? width : 1;
         if (step === 1 ? x < 1 || x + length >= width : y < 1 || y + length >= height) continue;
         let score = 0;
         for (let k = 0; k < length; k++) {

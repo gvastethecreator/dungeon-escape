@@ -1,3 +1,6 @@
+import { hashSeed } from "../core/random";
+import { resolveDungeonMood } from "../systems/DungeonMood";
+import { parseBiomeId } from "../systems/BiomeIdentity";
 import type { DungeonParams } from "../domain/core";
 import { generateDungeon } from "./generateDungeon";
 import {
@@ -23,8 +26,11 @@ export interface DungeonGenerationResult {
 
 /** Convert the product settings into the smaller topology-generator contract. */
 export function dungeonOptionsFromParams(params: Readonly<DungeonParams>): DungeonOptions {
+  const biome = parseBiomeId(params.profile.replace(/^biome-/, ""));
   return {
+    ...(biome ? { biome } : {}),
     roomTarget: params.roomTarget,
+    decorDensity: params.decorDensity / 100,
     extraConnectionRate: params.loopRate / 100,
     width: params.mapWidth,
     height: params.mapHeight,
@@ -33,6 +39,14 @@ export function dungeonOptionsFromParams(params: Readonly<DungeonParams>): Dunge
     corridorRadius: params.corridorRadius,
     roomPadding: params.roomPadding,
   };
+}
+
+function generationOptions(request: DungeonGenerationRequest, seed: string): DungeonOptions {
+  const options = dungeonOptionsFromParams(request.params);
+  options.biome ??=
+    request.initialFloor?.options.biome ??
+    resolveDungeonMood({ seedHash: hashSeed(seed) }, request.params.profile).id;
+  return options;
 }
 
 function resolveGenerationSeed(request: DungeonGenerationRequest): string {
@@ -62,7 +76,7 @@ function selectGeneratedFloor(
  */
 export function generateDungeonBuild(request: DungeonGenerationRequest): DungeonGenerationResult {
   const seed = resolveGenerationSeed(request);
-  const options = dungeonOptionsFromParams(request.params);
+  const options = generationOptions(request, seed);
   const requestedFloorCount = resolveRequestedFloorCount(request);
 
   if (requestedFloorCount === 1) {
@@ -91,7 +105,7 @@ export async function generateDungeonBuildWithYield(
   yieldToMain: () => Promise<void>,
 ): Promise<DungeonGenerationResult> {
   const seed = resolveGenerationSeed(request);
-  const options = dungeonOptionsFromParams(request.params);
+  const options = generationOptions(request, seed);
   const requestedFloorCount = resolveRequestedFloorCount(request);
 
   if (requestedFloorCount === 1) {

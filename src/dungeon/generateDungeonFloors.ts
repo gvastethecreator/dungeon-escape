@@ -270,6 +270,11 @@ function withStackFloorMetadata(
   return {
     ...dungeon,
     floor,
+    decoration: dungeon.decoration?.filter(
+      ({ x, y }) =>
+        !openSeen.has(`${x},${y}`) &&
+        !stairs.some((s) => s.footprint.some((c) => c.x === x && c.y === y)),
+    ),
     topologySignature: `${dungeon.topologySignature}:floor=${index + 1}/${count}:shafts=${shaftSig || "none"}`,
   };
 }

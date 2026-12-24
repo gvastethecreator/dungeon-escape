@@ -19,6 +19,7 @@ describe("DungeonGenerationEngine", () => {
     expect(dungeonOptionsFromParams(FAST_PARAMS)).toEqual({
       roomTarget: 8,
       extraConnectionRate: 0.2,
+      decorDensity: 0.6,
       width: 41,
       height: 41,
       minRoomSize: 5,

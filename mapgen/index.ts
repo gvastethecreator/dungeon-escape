@@ -8,51 +8,82 @@ import type {
   GridCell,
 } from "../src/dungeon/types";
 import { roomBeats } from "../src/dungeon/roomBeats";
+import { ecology, furnish } from "./ecology";
 
-// Each district has an inset room and an empty border. Neighboring borders
-// form private lanes, so bends never have to tunnel through another room.
+type Parcel = { x: number; y: number; w: number; h: number; district: number };
+
+// Divide buildable land, not the rooms. Each cut reserves enough area on
+// both sides before spending spare cells on setbacks and long galleries.
 function districts(o: NormalizedDungeonOptions, rng: SeededRandom) {
-  const { width, height, roomTarget, minRoomSize, maxRoomSize } = o;
-  const margin = 2;
-  const pitch = Math.min(minRoomSize + 2 * margin, Math.floor(Math.min(width, height) / 3));
-  const maxCols = Math.floor(width / pitch),
-    maxRows = Math.floor(height / pitch);
-  const count = Math.min(roomTarget, maxCols * maxRows);
-  let cols = 1,
-    best = Infinity;
-  for (let c = Math.ceil(count / maxRows); c <= Math.min(count, maxCols); c++) {
-    const rows = Math.ceil(count / c);
-    const score =
-      Math.abs(width / c - height / rows) +
-      (c * rows - count) * 1.2 +
-      (count % c === 1 && count > 3 ? 9 : 0);
-    if (score < best) {
-      best = score;
-      cols = c;
+  const { width, height, minRoomSize, maxRoomSize } = o;
+  const style = ecology[o.biome ?? "ancient"];
+  let pitch = Math.max(8, Math.min(minRoomSize + 4, 12));
+  while (pitch > 7 && Math.floor(width / pitch) * Math.floor(height / pitch) < o.roomTarget)
+    pitch--;
+  const parcels: Parcel[] = [];
+  let next = 0;
+  function split(x: number, y: number, w: number, h: number, n: number, d = -1) {
+    if (n <= style.cluster && d < 0) d = next++;
+    if (n === 1) {
+      parcels.push({ x, y, w, h, district: d });
+      return;
+    }
+    const cols = Math.floor(w / pitch),
+      rows = Math.floor(h / pitch);
+    const vertical = rows === 1 || (cols > 1 && (w / h) * style.axis > 0.55 + rng.next());
+    const length = vertical ? w : h,
+      across = vertical ? rows : cols,
+      along = vertical ? cols : rows;
+    // A district may occupy a narrow end of a much larger gallery.
+    const cut = Math.max(1, Math.min(along - 1, Math.round(along * (0.23 + 0.54 * rng.next()))));
+    const m = Math.max(
+      1,
+      n - (along - cut) * across,
+      Math.min(n - 1, cut * across, Math.round((n * cut) / along)),
+    );
+    const lo = Math.ceil(m / across) * pitch,
+      hi = length - Math.ceil((n - m) / across) * pitch;
+    const ideal = Math.round((length * m) / n);
+    const k = Math.max(
+      lo,
+      Math.min(hi, ideal + rng.integer(-Math.ceil(length * 0.09), Math.ceil(length * 0.09))),
+    );
+    if (vertical) {
+      split(x, y, k, h, m, d);
+      split(x + k, y, w - k, h, n - m, d);
+    } else {
+      split(x, y, w, k, m, d);
+      split(x, y + k, w, h - k, n - m, d);
     }
   }
-  const rows = Math.ceil(count / cols);
-  const rooms: DungeonRoom[] = [];
-  // The outer pair has fixed landings across sibling floors. The rest
-  // can shift independently inside their district.
-  function span(i: number, length: number, parts: number, landing: boolean) {
-    const origin = Math.floor((length * i) / parts);
-    const extent = Math.floor((length * (i + 1)) / parts) - origin;
-    const inset = Math.max(
-      margin,
-      Math.min(o.roomPadding + 1, Math.floor((extent - minRoomSize) / 2)),
-    );
-    const space = extent - 2 * inset;
-    const cap = Math.min(maxRoomSize, space);
-    const size = landing ? cap : rng.integer(Math.min(minRoomSize, space), cap);
-    const shift = landing ? (space - size) >> 1 : rng.integer(0, space - size);
-    return [origin + inset + shift, size] as const;
+  split(
+    0,
+    0,
+    width,
+    height,
+    Math.min(o.roomTarget, Math.floor(width / pitch) * Math.floor(height / pitch)),
+  );
+  const halls = new Map<number, Parcel>();
+  for (const p of parcels) {
+    const hall = halls.get(p.district);
+    if (!hall || p.w * p.h > hall.w * hall.h) halls.set(p.district, p);
   }
-  for (let id = 0; id < count; id++) {
-    const landing = id === 0 || id === count - 1;
-    const [x, w] = span(id % cols, width, cols, landing);
-    const [y, h] = span(Math.floor(id / cols), height, rows, landing);
-    rooms.push({
+  const rooms = parcels.map((p, id): DungeonRoom => {
+    const landmark = halls.get(p.district) === p;
+    function span(start: number, len: number, wide: boolean) {
+      const cap = Math.min(len - 4, maxRoomSize);
+      const low = Math.min(
+        cap,
+        Math.max(3, minRoomSize - (landmark ? 0 : Math.floor(minRoomSize / 4))),
+      );
+      const size = landmark ? cap : rng.integer(low, wide ? cap : Math.round((low + cap) / 2));
+      const slack = len - size - 4;
+      const pad = Math.min(o.roomPadding - 1, slack >> 3);
+      return [start + 2 + rng.integer(pad, slack - pad), size] as const;
+    }
+    const [x, w] = span(p.x, p.w, style.axis <= 1),
+      [y, h] = span(p.y, p.h, style.axis >= 1);
+    return {
       id,
       x,
       y,
@@ -60,78 +91,121 @@ function districts(o: NormalizedDungeonOptions, rng: SeededRandom) {
       height: h,
       center: { x: x + (w >> 1), y: y + (h >> 1) },
       role: "room",
-    });
-  }
-  return { rooms, cols };
+      district: p.district,
+      shape: landmark ? style.hall : rng.integer(0, 4),
+    };
+  });
+  const adjacent = rooms.map(() => [] as number[]);
+  for (const [i, p] of parcels.entries())
+    for (let j = i + 1; j < parcels.length; j++) {
+      const q = parcels[j]!;
+      if (
+        ((p.x + p.w === q.x || q.x + q.w === p.x) && p.y < q.y + q.h && q.y < p.y + p.h) ||
+        ((p.y + p.h === q.y || q.y + q.h === p.y) && p.x < q.x + q.w && q.x < p.x + p.w)
+      ) {
+        adjacent[i]!.push(j);
+        adjacent[j]!.push(i);
+      }
+    }
+  return { rooms, adjacent, style };
 }
 
-// Wind a depth-first trail through the districts, then reconnect selected
-// neighbors. A leaf never has to carry a stone on a campaign-sized floor.
-function trail(rooms: DungeonRoom[], cols: number, rng: SeededRandom, rate: number) {
+function trail(
+  rooms: DungeonRoom[],
+  adjacent: number[][],
+  rng: SeededRandom,
+  rate: number,
+  axis: number,
+) {
   const n = rooms.length,
-    degree = new Uint8Array(n),
+    entrance = rng.pick([0, n - 1]);
+  const degree = new Uint8Array(n),
+    order = new Uint8Array(n),
     linked = new Uint8Array(n * n);
-  const edges: DungeonEdge[] = [];
-  const neighbors = (id: number) =>
-    [id - cols, id + cols, id % cols ? id - 1 : -1, (id + 1) % cols ? id + 1 : -1].filter(
-      (i) => i >= 0 && i < n,
-    );
-  function join(a: number, b: number, kind: DungeonEdge["kind"]) {
-    const left = Math.min(a, b),
-      right = Math.max(a, b);
-    const p = rooms[left]!.center,
-      q = rooms[right]!.center;
-    edges.push({ left, right, kind, distance: (q.x - p.x) ** 2 + (q.y - p.y) ** 2 });
+  const links: [number, number][] = [];
+  function join(a: number, b: number) {
+    links.push([a, b]);
     degree[a]++;
     degree[b]++;
     linked[a * n + b] = linked[b * n + a] = 1;
   }
-  const entrance = rng.pick(
-    [0, cols - 1, n - 1, Math.floor((n - 1) / cols) * cols].map((id) => id % n),
-  );
   const stack = [entrance];
   while (stack.length) {
-    const id = stack[stack.length - 1]!;
-    const choices = neighbors(id).filter((i) => !degree[i]);
-    if (!choices.length) {
+    const a = stack.at(-1)!,
+      r = rooms[a]!;
+    let best = Infinity,
+      b = -1;
+    for (const i of adjacent[a]!) {
+      if (degree[i]) continue;
+      const q = rooms[i]!;
+      const score =
+        (Math.abs(q.center.x - r.center.x) * axis + Math.abs(q.center.y - r.center.y) / axis) *
+        (0.7 + 0.6 * rng.next()) *
+        (r.district === q.district ? 0.63 : 1);
+      if (score < best) {
+        best = score;
+        b = i;
+      }
+    }
+    if (b < 0) {
       stack.pop();
       continue;
     }
-    const next = rng.pick(choices);
-    join(id, next, "tree");
-    stack.push(next);
+    join(a, b);
+    order[b] = links.length;
+    stack.push(b);
   }
-  const chords: number[] = [];
-  for (let i = 0; i < n; i++)
-    for (const j of neighbors(i)) if (j > i && !linked[i * n + j]) chords.push(i * n + j);
-  let needed = Math.max(1, Math.round(n * rate));
-  let through = degree.reduce((sum, d) => sum + Number(d > 1), 0);
-  while (chords.length && (needed > 0 || through < 6 || degree[entrance] === 1)) {
-    let best = -1,
-      choice = 0;
-    for (let k = 0; k < chords.length; k++) {
-      const a = Math.floor(chords[k]! / n),
-        b = chords[k]! % n;
+  // Prefer a short physical shortcut across a long section of the walk.
+  const chords: { a: number; b: number; value: number }[] = [];
+  for (let a = 0; a < n; a++)
+    for (const b of adjacent[a]!)
+      if (b > a && !linked[a * n + b]) {
+        const r = rooms[a]!.center,
+          q = rooms[b]!.center;
+        chords.push({
+          a,
+          b,
+          value:
+            Math.abs(order[a]! - order[b]!) / (Math.abs(q.x - r.x) + Math.abs(q.y - r.y)) +
+            rng.next() * 0.3,
+        });
+      }
+  const target = n - 1 + Math.max(1, Math.round(n * rate));
+  while (
+    chords.length &&
+    (links.length < target || degree.filter((d) => d > 1).length < 6 || degree[entrance] === 1)
+  ) {
+    let k = 0,
+      best = -Infinity;
+    for (let i = 0; i < chords.length; i++) {
+      const { a, b, value } = chords[i]!;
       const score =
-        rng.next() +
-        (degree[a] === 1 ? 0.6 : 0) +
-        (degree[b] === 1 ? 0.6 : 0) +
-        (degree[entrance] === 1 && (a === entrance || b === entrance) ? 2 : 0);
+        value +
+        (degree[a] === 1 ? 1 : 0) +
+        (degree[b] === 1 ? 1 : 0) -
+        (degree[a] >= 4 || degree[b] >= 4 ? 5 : 0);
       if (score > best) {
         best = score;
-        choice = k;
+        k = i;
       }
     }
-    const key = chords.splice(choice, 1)[0]!,
-      a = Math.floor(key / n),
-      b = key % n;
-    through += Number(degree[a] === 1) + Number(degree[b] === 1);
-    join(a, b, "loop");
-    needed--;
+    const { a, b } = chords.splice(k, 1)[0]!;
+    join(a, b);
   }
-  return { entrance, edges };
+  return { entrance, links };
 }
-
+export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
+  const rng = createSeededRandom(seed + "|" + (options.biome ?? "ancient"));
+  const { rooms, adjacent, style } = districts(options, rng);
+  const { entrance, links } = trail(
+    rooms,
+    adjacent,
+    rng,
+    options.extraConnectionRate + style.loops,
+    style.axis,
+  );
+  return assemble(seed, options, rooms, links, entrance);
+}
 function carveRoom(room: DungeonRoom, shape: number, ids: Int16Array, stride: number) {
   const { x, y, width: w, height: h, center, id } = room;
   for (let j = y; j < y + h; j++)
@@ -149,91 +223,203 @@ function carveRoom(room: DungeonRoom, shape: number, ids: Int16Array, stride: nu
     }
 }
 
-export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
-  const { width, height, corridorRadius } = options,
+// All rooms keep a one-cell buffer. Only the two selected door throats
+// cross that buffer. An edit can route around any intervening rooms.
+export function assemble(
+  seed: string,
+  options: NormalizedDungeonOptions,
+  rooms: DungeonRoom[],
+  links: [number, number][],
+  entrance: number,
+  exitId?: number,
+): DungeonData {
+  const { width, height } = options,
     area = width * height;
-  const rng = createSeededRandom(seed);
-  const { rooms, cols } = districts(options, rng);
-  const { edges, entrance } = trail(rooms, cols, rng, options.extraConnectionRate);
   const ids = new Int16Array(area).fill(-1),
     corridors = new Uint8Array(area);
   const doorways: DungeonDoorway[] = [],
-    routes: GridCell[][] = [];
-  for (const room of rooms)
-    carveRoom(
-      room,
-      room.id === 0 || room.id === rooms.length - 1 ? 0 : rng.integer(0, 4),
-      ids,
-      width,
-    );
-  // A single-width throat at each door opens into a wider dogleg. Bend
-  // only inside the gap between the two bounding boxes.
-  for (const [edgeIndex, { left, right }] of edges.entries()) {
-    const a = rooms[left]!,
-      b = rooms[right]!,
-      horizontal = Math.floor(left / cols) === Math.floor(right / cols);
-    const dx = horizontal ? 1 : 0,
-      dy = horizontal ? 0 : 1;
-    const first = horizontal ? a.x + a.width - 1 : a.y + a.height - 1;
-    const last = horizontal ? b.x : b.y;
-    const project = (u: number, v: number) => (horizontal ? { x: u, y: v } : { x: v, y: u });
-    const v0 = horizontal ? a.center.y : a.center.x,
-      v1 = horizontal ? b.center.y : b.center.x;
-    const bend = rng.integer(first + 2, last - 2);
-    doorways.push(
-      {
-        edgeIndex,
-        roomId: left,
-        connectedRoomId: right,
-        cell: project(first, v0),
-        outside: project(first + 1, v0),
-        outDx: dx,
-        outDy: dy,
-      },
-      {
-        edgeIndex,
-        roomId: right,
-        connectedRoomId: left,
-        cell: project(last, v1),
-        outside: project(last - 1, v1),
-        outDx: dx ? -1 : 0,
-        outDy: dy ? -1 : 0,
-      },
-    );
-    const route: GridCell[] = [];
-    const mark = (u: number, v: number) => {
-      const p = project(u, v);
-      route.push(p);
-      if (u <= first || u >= last) return;
-      const radius = Math.min(
-        corridorRadius,
-        u - first - 1,
-        last - u - 1,
-        Math.floor(Math.min(a.width, a.height, b.width, b.height) / 2),
-      );
-      for (let d = -radius; d <= radius; d++)
-        corridors[p.y * width + p.x + d * (horizontal ? width : 1)] = 1;
-    };
-    for (let u = horizontal ? a.center.x : a.center.y; u <= bend; u++) mark(u, v0);
-    for (let v = v0; v !== v1;) {
-      v += Math.sign(v1 - v0);
-      mark(bend, v);
-    }
-    for (let u = bend + 1; u <= (horizontal ? b.center.x : b.center.y); u++) mark(u, v1);
-    routes.push(route);
+    routes: GridCell[][] = [],
+    edges: DungeonEdge[] = [];
+  const blocked = new Uint8Array(area),
+    prev = new Int32Array(area),
+    seen = new Uint16Array(area),
+    work = new Int32Array(area);
+  const at = (x: number, y: number) => x + y * width;
+  for (let i = 0; i < area; i += width) blocked[i] = blocked[i + width - 1] = 1;
+  blocked.fill(1, 0, width);
+  blocked.fill(1, area - width);
+  const byId: DungeonRoom[] = [];
+  const parent = new Uint16Array(256); // Editable room IDs are bytes.
+  const ports: number[][] = [];
+  for (const r of rooms) {
+    byId[r.id] = r;
+    parent[r.id] = r.id;
+    carveRoom(r, r.shape ?? 0, ids, width);
+    for (let y = r.y - 1; y <= r.y + r.height; y++)
+      blocked.fill(1, at(r.x - 1, y), at(r.x + r.width + 1, y));
+    const { x, y } = r.center;
+    ports[r.id] = [
+      at(r.x + r.width + 1, y),
+      at(r.x - 2, y),
+      at(x, r.y + r.height + 1),
+      at(x, r.y - 2),
+    ];
   }
 
-  const flat = new Uint8Array(area);
+  function root(a: number) {
+    while (parent[a] !== a) a = parent[a]!;
+    return a;
+  }
+  const offsets4 = [1, -1, width, -width];
+  // Reserve individual openings, preferring the side facing the next district.
+  // Offset a second door along its wall only where the room mask allows it.
+  function port(room: DungeonRoom, other: GridCell) {
+    const bases = ports[room.id]!;
+    let best = Infinity,
+      chosen = -1,
+      step = 0;
+    for (let offset = 0; offset <= 2; offset++) {
+      for (let k = 0; k < 4; k++) {
+        const dir = offsets4[k]!;
+        const pos = bases[k]! + (offset === 0 ? 0 : offset === 1 ? -1 : 1) * (k < 2 ? width : 1);
+        if (blocked[pos] || corridors[pos - dir] || ids[pos - 2 * dir] !== room.id) continue;
+        if (offset && room.shape === 4 && dir === 1 && room.width >= 7) continue;
+        const score =
+          Math.abs((pos % width) - other.x) +
+          Math.abs(Math.floor(pos / width) - other.y) +
+          (offset ? 6 : 0);
+        if (score < best) {
+          best = score;
+          chosen = pos;
+          step = dir;
+        }
+      }
+    }
+    if (chosen < 0) throw Error("No free doorway. Remove a link first.");
+    return { pos: chosen, step };
+  }
+  // Try two elbows before searching around obstacles. In a generated
+  // district most neighbors can be joined without visiting the whole parcel.
+  function elbow(start: number, end: number, horizontal: boolean, line: number[]) {
+    let pos = start;
+    line.length = 0;
+    line.push(pos);
+    for (let j = 0; j < 2; j++) {
+      const xFirst = horizontal === (j === 0);
+      const delta = xFirst
+        ? (end % width) - (pos % width)
+        : Math.floor(end / width) - Math.floor(pos / width);
+      const step = Math.sign(delta) * (xFirst ? 1 : width);
+      for (let k = 0; k < Math.abs(delta); k++) {
+        pos += step;
+        if (blocked[pos]) return false;
+        line.push(pos);
+      }
+    }
+    return true;
+  }
+
+  const style = ecology[options.biome ?? "ancient"];
+  for (let edgeIndex = 0; edgeIndex < links.length; edgeIndex++) {
+    const [left, right] = links[edgeIndex]!;
+    const a = byId[left]!,
+      b = byId[right]!;
+    const tree = root(left) !== root(right);
+    if (tree) parent[root(left)] = root(right);
+    edges.push({
+      left,
+      right,
+      kind: tree ? "tree" : "loop",
+      distance: (a.center.x - b.center.x) ** 2 + (a.center.y - b.center.y) ** 2,
+    });
+    const src = port(a, b.center),
+      dst = port(b, a.center);
+    const end = dst.pos,
+      line: number[] = [];
+    if (!elbow(src.pos, end, true, line) && !elbow(src.pos, end, false, line)) {
+      const stamp = edgeIndex + 1;
+      let size = 1;
+      prev[src.pos] = -1;
+      seen[src.pos] = stamp;
+      work[0] = src.pos;
+      for (let j = 0; j < size && seen[end] !== stamp; j++) {
+        const i = work[j]!;
+        for (let k = 0; k < 4; k++) {
+          const t = i + offsets4[k]!;
+          if (blocked[t] || seen[t] === stamp) continue;
+          seen[t] = stamp;
+          prev[t] = i;
+          work[size++] = t;
+        }
+      }
+      if (seen[end] !== stamp) throw Error("No clear passage between rooms");
+      line.length = 0;
+      for (let i = end; i >= 0; i = prev[i]!) line.push(i);
+      line.reverse();
+    }
+    const cell = (i: number) => ({ x: i % width, y: Math.floor(i / width) });
+    function door(
+      r: DungeonRoom,
+      { pos: i, step }: { pos: number; step: number },
+      connectedRoomId: number,
+    ) {
+      const dx = step === 1 || step === -1 ? step : 0,
+        dy = dx ? 0 : step < 0 ? -1 : 1;
+      doorways.push({
+        edgeIndex,
+        roomId: r.id,
+        connectedRoomId,
+        cell: cell(i - 2 * step),
+        outside: cell(i - step),
+        outDx: dx,
+        outDy: dy,
+      });
+      corridors[i - step] = 1;
+      const stub: number[] = [];
+      const center = at(r.center.x, r.center.y);
+      let p = dx ? at(r.center.x, Math.floor(i / width)) : at(i % width, r.center.y);
+      if (p !== center) stub.push(center);
+      for (; p !== i; p += step) stub.push(p);
+      return stub;
+    }
+    const start = door(a, src, right),
+      finish = door(b, dst, left);
+    const radius =
+      tree && edgeIndex % style.interval === 0 ? Math.max(1, options.corridorRadius) : 0;
+    for (const pos of line) {
+      corridors[pos] = 1;
+      for (let i = 1; i <= radius; i++)
+        for (let k = 0; k < 4; k++) {
+          const step = offsets4[k]!;
+          const q = pos + i * step;
+          if (
+            q > 0 &&
+            q < area &&
+            !blocked[q] &&
+            !blocked[q - step] &&
+            Math.abs((q % width) - (pos % width)) <= i
+          )
+            corridors[q] = 1;
+        }
+    }
+    const route = start.map(cell);
+    for (const pos of line) route.push(cell(pos));
+    for (let i = finish.length - 1; i >= 0; i--) route.push(cell(finish[i]!));
+    routes.push(route);
+  }
+  if (rooms.some((r) => root(r.id) !== root(entrance))) throw Error("All rooms must be connected");
+  const flat = blocked.fill(0);
   let floorCount = 0;
   for (let i = 0; i < area; i++)
     if (ids[i] >= 0 || corridors[i]) {
       flat[i] = 1;
       floorCount++;
     }
-  const distances = new Int32Array(area).fill(-1),
-    queue = new Int32Array(area);
+  // Reuse the passage search buffers once the last route is fixed.
+  const distances = prev.fill(-1),
+    queue = work;
   const index = ({ x, y }: GridCell) => y * width + x;
-  const spawn = { ...rooms[entrance]!.center };
+  const spawn = { ...byId[entrance]!.center };
   queue[0] = index(spawn);
   distances[queue[0]] = 0;
   let tail = 1;
@@ -248,11 +434,12 @@ export function buildLayout(seed: string, options: NormalizedDungeonOptions): Du
     }
   }
   if (tail !== floorCount) throw new Error("Disconnected floor " + seed);
-  const goal = rooms.reduce((a, b) =>
-    distances[index(a.center)] >= distances[index(b.center)] ? a : b,
-  );
+  const goal =
+    exitId === undefined
+      ? rooms.reduce((a, b) => (distances[index(a.center)] >= distances[index(b.center)] ? a : b))
+      : byId[exitId]!;
   const exit = { ...goal.center };
-  rooms[entrance]!.role = "entrance";
+  byId[entrance]!.role = "entrance";
   goal.role = "exit";
   const beats = roomBeats(rooms, edges, entrance, goal.id);
   const grid = Array.from({ length: height }, (_, y) => flat.subarray(y * width, (y + 1) * width));
@@ -260,6 +447,15 @@ export function buildLayout(seed: string, options: NormalizedDungeonOptions): Du
   for (let i = 0; i < area; i++) signature = Math.imul(signature ^ flat[i], 16777619);
   return {
     seed,
+    decoration: furnish(
+      rooms,
+      beats,
+      ids,
+      width,
+      options.biome ?? "ancient",
+      seed,
+      options.decorDensity,
+    ),
     seedHash: hashSeed(seed),
     options,
     width,

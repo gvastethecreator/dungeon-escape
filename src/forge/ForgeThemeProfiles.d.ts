@@ -31,15 +31,8 @@ export type ForgeThemeProfile = Readonly<{
   cloth: number;
   pools: ForgeThemePoolProfile | null;
   particles: Readonly<{ kind: number; color: number; n: number }>;
-  nameA: readonly string[];
-  nameB: readonly string[];
-  fluorescent?: boolean;
-  lakes?: boolean;
-  icicles?: boolean;
-  graveyards?: boolean;
-  bones?: boolean;
-  roots?: boolean;
-  shafts?: boolean;
+  shafts: boolean;
+  fluorescent: boolean;
 }>;
 
 export declare const FORGE_THEME_PROFILES: Readonly<Record<ForgeThemeId, ForgeThemeProfile>>;
