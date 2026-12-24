@@ -1632,6 +1632,13 @@ kbd {
   transform: translateX(-50%) translateY(0);
 }
 
+@starting-style {
+  .play-objective.is-visible {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+
 .play-objective.is-fading {
   opacity: 0;
   transform: translateX(-50%) translateY(-6px);

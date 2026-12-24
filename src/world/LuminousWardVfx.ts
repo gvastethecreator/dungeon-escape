@@ -565,6 +565,7 @@ export class LuminousWardVfx {
     const active = remaining > 0.0001;
     // Keep the ward graph compiled for warmup, but skip uniform churn while idle.
     if (!active && this.idleClean && !this.particlesActive) return;
+    this.setFieldVisible(active);
 
     const life = THREE.MathUtils.clamp(remaining / LUMINOUS_WARD_DURATION_SECONDS, 0, 1);
     const pulse = 0.96 + Math.sin(elapsed * 3.4) * 0.04;
@@ -619,6 +620,12 @@ export class LuminousWardVfx {
     }
     this.particlesActive = nextParticlesActive;
     this.idleClean = !active && !nextParticlesActive;
+  }
+
+  /** Keep the light registered even while the field is transparent. */
+  setFieldVisible(visible: boolean): void {
+    this.groundDisc.visible = this.innerRing.visible = this.outerRing.visible = visible;
+    this.shield.visible = this.motes.visible = this.trails.visible = visible;
   }
 
   private updateParticles(elapsed: number, delta: number, active: boolean): void {

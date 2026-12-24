@@ -1759,6 +1759,22 @@ export class DungeonWorld {
     return this.shotgunBlastResult;
   }
 
+  updateSight(camera: THREE.PerspectiveCamera | null): void {
+    const d = this.dungeon;
+    // A sight line through a stair shaft may continue on another slab.
+    if (
+      !camera ||
+      !d ||
+      d.floor?.stairs.length ||
+      camera.position.y <= 0 ||
+      camera.position.y >= this.wallHeight
+    ) {
+      this.staticScene.sight.restore();
+      return;
+    }
+    this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
+  }
+
   updateEffects(delta: number, viewerPosition?: THREE.Vector3Like): void {
     this.elapsed += delta;
     const viewer = viewerPosition ?? this.idleViewer;
@@ -1835,6 +1851,7 @@ export class DungeonWorld {
   setPickupEffectsWarmupVisible(visible: boolean): void {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.timeFreezeVfx?.setWarmupVisible(visible);
+    this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.threats?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);

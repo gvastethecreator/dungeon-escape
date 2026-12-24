@@ -38,6 +38,7 @@ export {
 
 import { createSeededRandom } from "../core/random";
 import { MAX_DUNGEON_FLOORS } from "../dungeon/generateDungeonFloors";
+import { FloorSight } from "./FloorSight";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import {
   createFloorSupportHeightfield,
@@ -509,6 +510,7 @@ export class StaticDungeonScene {
   private playDressingDeadline = Number.POSITIVE_INFINITY;
   /** When set, the current queued callback still has work and must not be shifted. */
   private deferredStepIncomplete = false;
+  readonly sight = new FloorSight();
   /** Neighbor shaft trim is only needed after new spatially tagged batches appear. */
   private residentVisibilityDirty = false;
   /** Classic room dressing resumed across play frames for one resident slab. */
@@ -1063,6 +1065,10 @@ export class StaticDungeonScene {
         this.handles.allHazardCells.add(key);
         this.reserveObjectiveClearanceCell(placement.cell, FloorOccupancyBit.Hazard);
       });
+      // These instance matrices, including the moving spikes, are floor-local.
+      hazardTiles.root.traverse((part) => {
+        if (part instanceof THREE.InstancedMesh) part.userData.floorSightInstances = true;
+      });
       this.add(hazardTiles.root);
       this.stats.hazardTiles += hazardTiles.placements.length;
       const deferPresentation = this.stackBuildActive && floorBuild.floorIndex !== 0;
@@ -1158,6 +1164,7 @@ export class StaticDungeonScene {
   }
 
   clear(): void {
+    this.sight.bind(null);
     const expired = this.handles;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
       this.isBorrowedStaticGeometry(geometry),
@@ -1359,7 +1366,11 @@ export class StaticDungeonScene {
       if (runtime.root.visible !== visible) runtime.root.visible = visible;
       if (!visible) continue;
       if (delta === 0) {
-        this.applySpatialChunkVisibility(runtime.root, null);
+        // Stacks see through shafts. Never rebuild the portal bounds during a floor switch.
+        this.sight.bind(
+          runtime.root,
+          this.residentFloorsByIndex.size === 1 ? this.portalRoot : null,
+        );
         continue;
       }
       // Keep neighbor architecture fully visible for shaft continuity; cull only
@@ -1386,6 +1397,9 @@ export class StaticDungeonScene {
     batch.userData.spatialChunkRole = role;
     // All placement lives in instanceMatrix. The batch itself never moves.
     batch.matrixAutoUpdate = false;
+    // WebGPU can reuse object bindings for rigid masonry. Camera and scene
+    // uniforms remain shared, while animated dressing still gets full updates.
+    batch.static = role === "structure";
     batch.computeBoundingBox();
     batch.computeBoundingSphere();
     this.residentVisibilityDirty = true;
@@ -1442,14 +1456,6 @@ export class StaticDungeonScene {
     });
   }
 
-  /** Active floor: every tagged chunk is shown. */
-  private applySpatialChunkVisibility(root: THREE.Object3D, allowed: Set<string> | null): void {
-    root.traverse((object) => {
-      const key = object.userData?.spatialChunkKey;
-      if (typeof key !== "string") return;
-      object.visible = allowed === null || allowed.has(key);
-    });
-  }
 
   /**
    * Run queued neighbor hydration first, then dressing. Climb still finishes the
@@ -4483,10 +4489,8 @@ export class StaticDungeonScene {
       batch.renderOrder = 5;
       batch.castShadow = false;
       batch.receiveShadow = true;
-      // Each instance is spread across the whole floor. Three.js culls an
-      // InstancedMesh as one object, which made every wall copy disappear when
-      // the shared batch volume fell outside the active view. Ten tiny batches
-      // are cheaper and more reliable to keep visible than to split per room.
+      // FloorSight checks the individual wall placements on a single slab.
+      batch.userData.floorSightInstances = true;
       batch.frustumCulled = false;
       const metadata = {
         biome: this.activeMood.id,

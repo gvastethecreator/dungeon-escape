@@ -417,6 +417,8 @@ export class EnemyMotionTrailVfx {
     // Only slots with history need a later fade. Reserve actors never enter this list.
     for (const layer of this.layers.values()) {
       this.decayMissingSlots(layer, frame, safeDelta);
+      // Keep fading history even when its owner has left the active set.
+      layer.mesh.visible = layer.activeSlots.some((index) => layer.slots[index]!.rendered);
       if (layer.matrixDirty) layer.mesh.instanceMatrix.needsUpdate = true;
       if (layer.alphaDirty) layer.alphaAttribute.needsUpdate = true;
     }

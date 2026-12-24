@@ -2,7 +2,7 @@
 
 import type { EncounterEvent } from "../game/EncounterDirector";
 import type { FootstepSurface } from "./FootstepSurface";
-import type { MusicTrack } from "./AudioMusicPolicy";
+import { musicTrackForBiome, type MusicTrack } from "./AudioMusicPolicy";
 import { SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
 import {
   audioAssetCount,
@@ -733,6 +733,13 @@ export class GameAudio {
         ids.push(creatureToneAsset(voice, "voice", tone));
         ids.push(creatureToneAsset(voice, "attack", tone));
       }
+    }
+    // Decode the escape cue and the next music bed off the stone pickup frame.
+    if (this.frame.moodId) {
+      ids.push(
+        "portal-open",
+        audioAssetForMusic(musicTrackForBiome(this.frame.moodId, { portalOpen: true })),
+      );
     }
     this.replaceBackgroundPrefetch(ids);
   }

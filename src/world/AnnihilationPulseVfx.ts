@@ -552,6 +552,7 @@ export class AnnihilationPulseVfx {
     const profile = getAnnihilationBurstProfile(moodId);
     const pulse = 0.72 + Math.sin(elapsed * 8.2) * Math.sin(elapsed * 3.1) * 0.18;
     this.root.position.set(0, 0, 0);
+    this.field.visible = this.fieldCore.visible = active;
     this.field.position.set(viewer.x, 0.045, viewer.z);
     this.fieldCore.position.set(viewer.x, 0.038, viewer.z);
     this.light.position.set(viewer.x, 0.8, viewer.z);
@@ -611,6 +612,7 @@ export class AnnihilationPulseVfx {
         break;
       }
     }
+    this.particles.visible = activeParticles > 0;
     this.idleClean = !active && !ringLive && activeParticles === 0;
   }
 
@@ -623,7 +625,9 @@ export class AnnihilationPulseVfx {
       if (!slot.active) slot.root.visible = visible;
       slot.ring.material.opacity = 0;
     }
-    if (visible) this.particles.visible = true;
+    if (visible) {
+      this.particles.visible = this.field.visible = this.fieldCore.visible = true;
+    }
     // Force the next update() to re-sync after direct material writes.
     this.idleClean = false;
   }

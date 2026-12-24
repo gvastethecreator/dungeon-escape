@@ -35,8 +35,6 @@ export function showObjectiveBanner(
   el.textContent = text;
   el.dataset.state = state;
   el.classList.remove("is-fading");
-  // Force reflow so re-show restarts transitions after a prior fade.
-  void el.offsetWidth;
   el.classList.add("is-visible");
   objectiveBannerTimer = setTimeout(() => {
     el.classList.add("is-fading");

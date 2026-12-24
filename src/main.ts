@@ -1886,9 +1886,14 @@ function flash(kind: "event" | "damage" = "event"): void {
     elements.shell.classList.add("is-shaking");
     window.setTimeout(() => elements.shell.classList.remove("is-shaking"), 210);
   }
-  elements.eventFlash.classList.remove("is-active");
-  void elements.eventFlash.offsetWidth;
-  elements.eventFlash.classList.add("is-active");
+  const overlay = elements.eventFlash;
+  if (overlay.classList.contains("is-active")) {
+    // Only an overlapping flash needs to restart an unfinished animation.
+    overlay.classList.remove("is-active");
+    void overlay.offsetWidth;
+  }
+  overlay.onanimationend = () => overlay.classList.remove("is-active");
+  overlay.classList.add("is-active");
 }
 
 const DAMAGE_WASH_SECONDS = 0.85;
@@ -3690,6 +3695,7 @@ function frame(now: number): void {
   displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
+  world.updateSight(simulationActive ? camera : null);
   povPost.render(renderer, scene, camera);
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;

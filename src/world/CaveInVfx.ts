@@ -115,15 +115,13 @@ export class CaveInVfx {
   ): void {
     if (urgency > 0 && !this.calm) this.trickleDust(urgency, delta, viewer);
     this.marks.begin();
-    this.matrix.makeScale(0, 0, 0);
-    for (let index = 0; index < ROCK_CAPACITY; index += 1) {
-      const rock = rocks[index];
-      if (rock) this.markLanding(rock);
+    const count = Math.min(rocks.length, ROCK_CAPACITY);
+    this.rocks.count = count * PIECES.length;
+    for (let index = 0; index < count; index += 1) {
+      const rock = rocks[index]!;
+      this.markLanding(rock);
       for (let piece = 0; piece < PIECES.length; piece += 1) {
-        this.rocks.setMatrixAt(
-          index * PIECES.length + piece,
-          rock ? this.posePiece(rock, piece) : this.matrix.makeScale(0, 0, 0),
-        );
+        this.rocks.setMatrixAt(index * PIECES.length + piece, this.posePiece(rock, piece));
       }
     }
     this.rocks.visible = rocks.length > 0;
@@ -155,6 +153,7 @@ export class CaveInVfx {
   }
 
   setWarmupVisible(visible: boolean): void {
+    if (visible) this.rocks.count = ROCK_CAPACITY * PIECES.length;
     this.rocks.visible = visible;
     this.marks.mesh.visible = visible;
     this.dust.mesh.visible = visible;
