@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  generateCompletableDungeon,
-  isDungeonPlayComplete,
-  MIN_REACHABLE_FLOOR_FOR_OBJECTIVES,
-} from "../src/dungeon/completeness";
+import { generateDungeon, isExitReachable } from "../src/dungeon/generateDungeon";
+import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 import {
@@ -13,16 +10,21 @@ import {
   selectMagicStonePlacements,
 } from "../src/world/MagicStonePlacement";
 
-describe("dungeon play completeness", () => {
-  test("requires enough reachable floor for spawn, exit, and four stones", () => {
-    expect(MIN_REACHABLE_FLOOR_FOR_OBJECTIVES).toBe(6);
-  });
+function checkObjectives(dungeon: DungeonData) {
+  expect(isExitReachable(dungeon)).toBe(true);
+  expect(dungeon.stats.reachableFloorCount).toBeGreaterThanOrEqual(6);
+  expect(hasValidPortalPlacementContract(dungeon)).toBe(true);
+  const stones = selectMagicStonePlacements(dungeon);
+  expect(hasValidMagicStonePlacementContract(dungeon, stones)).toBe(true);
+  expect(stones).toHaveLength(4);
+}
 
+describe("dungeon play completeness", () => {
   test("campaign biomes always produce completable layouts", () => {
     for (const biomeId of listBiomeIds()) {
       const params = biomeCampaignParams(biomeId);
       for (let index = 0; index < 8; index += 1) {
-        const dungeon = generateCompletableDungeon(`COMPLETE-${biomeId}-${index}`, {
+        const dungeon = generateDungeon(`COMPLETE-${biomeId}-${index}`, {
           roomTarget: params.roomTarget,
           extraConnectionRate: params.loopRate / 100,
           width: params.mapWidth,
@@ -32,20 +34,15 @@ describe("dungeon play completeness", () => {
           corridorRadius: params.corridorRadius,
           roomPadding: params.roomPadding,
         });
-        expect(isDungeonPlayComplete(dungeon)).toBe(true);
-        expect(hasValidPortalPlacementContract(dungeon)).toBe(true);
-        const stones = selectMagicStonePlacements(dungeon);
-        expect(hasValidMagicStonePlacementContract(dungeon, stones)).toBe(true);
-        expect(stones).toHaveLength(4);
-        // Public seed stays stable even if layout RNG was re-salted.
+        checkObjectives(dungeon);
         expect(dungeon.seed).toBe(`COMPLETE-${biomeId}-${index}`);
       }
     }
   });
 
-  test("tight maps still complete or throw only after retries", () => {
+  test("tight maps keep all objectives reachable", () => {
     for (let index = 0; index < 20; index += 1) {
-      const dungeon = generateCompletableDungeon(`TIGHT-${index}`, {
+      const dungeon = generateDungeon(`TIGHT-${index}`, {
         roomTarget: 8,
         minRoomSize: 3,
         maxRoomSize: 5,
@@ -54,8 +51,7 @@ describe("dungeon play completeness", () => {
         roomPadding: 1,
         corridorRadius: 0,
       });
-      expect(isDungeonPlayComplete(dungeon)).toBe(true);
-      expect(selectMagicStonePlacements(dungeon)).toHaveLength(4);
+      checkObjectives(dungeon);
     }
   });
 });

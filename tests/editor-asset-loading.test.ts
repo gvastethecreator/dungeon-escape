@@ -137,6 +137,7 @@ function makeDungeon(): DungeonData {
     seedHash: 1,
     spawn: { x: 1, y: 1 },
     stats: { corridorRatio: 0, deadEnds: 0, loopCount: 0, roomCount: 1 },
+    beats: [],
     topologySignature: "",
     width: 5,
   } as unknown as DungeonData;

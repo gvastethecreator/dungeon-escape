@@ -1,5 +1,5 @@
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
-import { FLOOR } from "../dungeon/generateDungeon";
+import { FLOOR, floodFill } from "../dungeon/generateDungeon";
 import { selectForgeMagicStonePlacements } from "../forge/layoutTuning";
 import { STONE_ORDER, type StoneId } from "../ui/copy";
 
@@ -130,31 +130,7 @@ const objectiveDistanceCache = new WeakMap<DungeonData, Int32Array>();
 function objectiveDistances(dungeon: DungeonData): Int32Array {
   const cached = objectiveDistanceCache.get(dungeon);
   if (cached) return cached;
-  const distances = new Int32Array(dungeon.width * dungeon.height);
-  distances.fill(-1);
-  const spawnIndex = dungeon.spawn.y * dungeon.width + dungeon.spawn.x;
-  if (dungeon.grid[dungeon.spawn.y]?.[dungeon.spawn.x] !== FLOOR) {
-    objectiveDistanceCache.set(dungeon, distances);
-    return distances;
-  }
-  const queue: GridCell[] = [{ ...dungeon.spawn }];
-  distances[spawnIndex] = 0;
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const current = queue[cursor]!;
-    const currentDistance = distances[current.y * dungeon.width + current.x]!;
-    for (const next of [
-      { x: current.x + 1, y: current.y },
-      { x: current.x - 1, y: current.y },
-      { x: current.x, y: current.y + 1 },
-      { x: current.x, y: current.y - 1 },
-    ]) {
-      if (dungeon.grid[next.y]?.[next.x] !== FLOOR) continue;
-      const index = next.y * dungeon.width + next.x;
-      if (distances[index] >= 0) continue;
-      distances[index] = currentDistance + 1;
-      queue.push(next);
-    }
-  }
+  const { distances } = floodFill(dungeon.grid, dungeon.spawn);
   objectiveDistanceCache.set(dungeon, distances);
   return distances;
 }
@@ -397,6 +373,15 @@ export function magicStoneClearanceCells(
  * Always returns four distinct reachable seats or throws.
  */
 export function selectMagicStonePlacements(dungeon: DungeonData): MagicStonePlacement[] {
+  const seats = dungeon.rooms
+    .filter((room) => dungeon.beats[room.id]?.kind === "stone")
+    .sort((a, b) => roomDistance(dungeon, a) - roomDistance(dungeon, b));
+  if (seats.length === STONE_ORDER.length) {
+    return finalizeMagicStonePlacements(
+      dungeon,
+      seats.map((room, i) => makePlacement(STONE_ORDER[i]!, i, room, room.center)),
+    );
+  }
   if (dungeon.forge) {
     const flatGrid = new Uint8Array(dungeon.width * dungeon.height);
     dungeon.grid.forEach((row, y) => flatGrid.set(row, y * dungeon.width));

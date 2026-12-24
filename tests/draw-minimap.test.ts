@@ -72,6 +72,7 @@ function makeDungeon(): DungeonData {
     entranceRoomId: 0,
     exitRoomId: 0,
     distances: new Int32Array(),
+    beats: [],
     topologySignature: "",
     stats: { roomCount: 1, loopCount: 0, deadEnds: 0, corridorRatio: 0, floorCount: 15 },
   } as unknown as DungeonData;

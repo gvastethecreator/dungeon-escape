@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { generateCompletableDungeon } from "../src/dungeon/completeness";
+import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { exportPlayDungeonToForgePresentation } from "../src/dungeon/exportPlayDungeonToForge";
 import { parseForgeDungeonMessage } from "../src/dungeon/forgeIntake";
 import { FLOOR as PLAY_FLOOR } from "../src/dungeon/generateDungeon";
 
 describe("export play dungeon to forge presentation", () => {
   test("preserves walkable topology for the isometric theater", () => {
-    const dungeon = generateCompletableDungeon("ISO-MATCH-1", {
+    const dungeon = generateDungeon("ISO-MATCH-1", {
       roomTarget: 10,
       width: 51,
       height: 51,

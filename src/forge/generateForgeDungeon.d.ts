@@ -38,8 +38,6 @@ export type ForgeGenerationStats = {
   reach: number;
   genMs: number;
   attempts: number;
-  sealedBoundaryLeaks: number;
-  preservedBoundaryOpenings: number;
 };
 
 export type GeneratedForgeDungeon = Omit<

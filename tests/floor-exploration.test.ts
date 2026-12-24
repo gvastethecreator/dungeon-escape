@@ -26,6 +26,7 @@ function makeFloor(index: number, count = 2): DungeonData {
     entranceRoomId: 0,
     exitRoomId: 0,
     distances: new Int32Array(),
+    beats: [],
     topologySignature: `floor-${index}`,
     stats: {} as DungeonData["stats"],
     floor: {

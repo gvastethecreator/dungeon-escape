@@ -867,6 +867,13 @@ describe("FloorOccupancyGrid", () => {
         const isolatedFloorBuildStates = recordFloorBuildState(isolatedScene, false);
         const isolated = isolatedScene.build(floor, getDungeonMood("ash"), 0.63);
 
+        // Hidden slabs defer world transforms until the first visible frame.
+        // Collision queries must already work when the floor is bound.
+        stackScene.setActiveFloor(floorIndex);
+        expect(orderedOccupancyMasks(stackScene.getFloorOccupancyGrid(floorIndex)!)).toEqual(
+          orderedOccupancyMasks(isolated.floorOccupancyGrids[0]!),
+        );
+
         const stackedRenderables = classicRenderableSnapshot(
           residentFloor!,
           floorIndex * STORY_HEIGHT,

@@ -1,6 +1,7 @@
+import { roomBeats } from "./roomBeats";
 import { validateDungeonParams, type DungeonParams } from "../domain/core";
 import { hashSeed } from "../core/random";
-import { FLOOR, WALL } from "./generateDungeon";
+import { FLOOR, WALL, floodFill } from "./generateDungeon";
 import type {
   DungeonData,
   DungeonEdge,
@@ -143,44 +144,6 @@ function cellIndex(width: number, cell: GridCell): number {
   return cell.y * width + cell.x;
 }
 
-function floodFill(
-  grid: readonly Uint8Array[],
-  start: GridCell,
-): { distances: Int32Array; visited: number } {
-  const height = grid.length;
-  const width = grid[0]?.length ?? 0;
-  const distances = new Int32Array(width * height).fill(-1);
-  const queue = new Int32Array(width * height);
-  let head = 0;
-  let tail = 0;
-  let visited = 0;
-  if (grid[start.y]?.[start.x] !== FLOOR) return { distances, visited };
-  queue[tail++] = cellIndex(width, start);
-  distances[cellIndex(width, start)] = 0;
-  while (head < tail) {
-    const current = queue[head++] as number;
-    visited += 1;
-    const x = current % width;
-    const y = Math.floor(current / width);
-    const nextDistance = (distances[current] ?? -1) + 1;
-    for (const [dx, dy] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ] as const) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (grid[ny]?.[nx] !== FLOOR) continue;
-      const next = ny * width + nx;
-      if ((distances[next] ?? -1) >= 0) continue;
-      distances[next] = nextDistance;
-      queue[tail++] = next;
-    }
-  }
-  return { distances, visited };
-}
-
 function roomBounds(
   payload: ForgeDungeonPayload,
   sourceRoom: ForgeRoom,
@@ -304,7 +267,6 @@ function importDungeonForgeWithParams(
     roomPadding: params.roomPadding,
     corridorRadius: params.corridorRadius,
     extraConnectionRate: params.loopRate / 100,
-    placementAttemptsPerRoom: 300,
   };
   let floorCount = 0;
   grid.forEach((row) =>
@@ -327,6 +289,7 @@ function importDungeonForgeWithParams(
     entranceRoomId: payload.entrance,
     exitRoomId: payload.boss,
     distances: fill.distances,
+    beats: roomBeats(rooms, edges, payload.entrance, payload.boss, payload.rooms),
     topologySignature: `${payload.entrance}>${payload.boss}:${edgeSignature}`,
     stats: {
       roomCount: rooms.length,

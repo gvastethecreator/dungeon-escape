@@ -8,7 +8,6 @@ export type ForgeThemePoolProfile = Readonly<{
   colA: number;
   colB: number;
   glow: number;
-  amount: number;
   pits?: number;
 }>;
 
@@ -30,7 +29,6 @@ export type ForgeThemeProfile = Readonly<{
   flameCore: number;
   torchLight: readonly [number, number, number];
   cloth: number;
-  corridorArc: number;
   pools: ForgeThemePoolProfile | null;
   particles: Readonly<{ kind: number; color: number; n: number }>;
   nameA: readonly string[];

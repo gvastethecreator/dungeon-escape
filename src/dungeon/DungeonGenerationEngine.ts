@@ -1,5 +1,5 @@
 import type { DungeonParams } from "../domain/core";
-import { generateCompletableDungeon } from "./completeness";
+import { generateDungeon } from "./generateDungeon";
 import {
   createDungeonFloorCampaign,
   createPendingDungeonFloorCampaign,
@@ -67,7 +67,7 @@ export function generateDungeonBuild(request: DungeonGenerationRequest): Dungeon
 
   if (requestedFloorCount === 1) {
     return {
-      dungeon: request.initialFloor ?? generateCompletableDungeon(seed, options),
+      dungeon: request.initialFloor ?? generateDungeon(seed, options),
       floorSet: null,
       options,
     };
@@ -96,7 +96,7 @@ export async function generateDungeonBuildWithYield(
 
   if (requestedFloorCount === 1) {
     await yieldToMain();
-    const dungeon = request.initialFloor ?? generateCompletableDungeon(seed, options);
+    const dungeon = request.initialFloor ?? generateDungeon(seed, options);
     await yieldToMain();
     return { dungeon, floorSet: null, options };
   }

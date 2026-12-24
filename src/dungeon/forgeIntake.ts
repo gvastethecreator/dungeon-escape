@@ -136,7 +136,8 @@ function hasSingleWalkableComponent(
   return reached === walkableCount;
 }
 
-function computeFloorDistances(
+/** Forge v1 encodes only dry cells here. Play recomputes traversal including pools. */
+export function computeFloorDistances(
   grid: ArrayLike<number>,
   width: number,
   height: number,

@@ -2,10 +2,8 @@
  * DUNGEON FORGE — entry point.
  *
  * Browser showcase for the procedural dungeon generator.
- * The pure generation pipeline lives in generateForgeDungeon.js. This module
- * measures, renders, and publishes its deterministic output.
- *
- * The generator derives from a modified version of Majid Manzarpour's
+ * Campaign and Forge use the same layout. Forge decorates and publishes it.
+ * The presentation retains work adapted from Majid Manzarpour's
  * threejs-procedural-dungeon. See THIRD_PARTY_NOTICES.md.
  *
  * Rendering targets Three.js r128 (see README → "A note on the Three.js
@@ -59,13 +57,6 @@ import {
   listForgeBiomeIdentities,
   listForgeBiomeIds,
 } from "../systems/BiomeIdentity";
-
-/* ================================================================
-   DUNGEON FORGE — procedural dungeon generator core + showcase
-   Pipeline: scatter → separate → Delaunay → MST+loops → semantics
-             → carve → rasterize+BFS → decorate → instanced render
-   Deterministic: mulberry32 threaded through every stage.
-   ================================================================ */
 
 const TINT = {
   entrance: 0x3fd0bb,
@@ -2512,13 +2503,13 @@ function buildScene(d) {
       validRouteCount === resolvedEdges.length ? "complete" : "partial";
   }
   overlay.userData = {
-    del: mkLines(
+    routes: mkLines(
       resolvedEdges.map((edge) => edge.path),
       0x6a7385,
       0.38,
       0.13,
     ),
-    mst: mkLines(
+    tree: mkLines(
       resolvedEdges.filter((edge) => !edge.isLoop).map((edge) => edge.path),
       0xdfe4f0,
       0.4,
@@ -2641,9 +2632,9 @@ function applyReveal(t) {
     graphOn = el.tGraph.checked;
   updateRects(Math.min(t, 1.0));
   u.rects.material.opacity = 0.9 * (1 - phase(t, 2.5, 3.2));
-  u.del.material.opacity = 0.13 * phase(t, 0.95, 1.45) * (graphOn ? 1 : 1 - phase(t, 3.0, 3.6));
+  u.routes.material.opacity = 0.13 * phase(t, 0.95, 1.45) * (graphOn ? 1 : 1 - phase(t, 3.0, 3.6));
   const resolved = phase(t, 1.55, 2.15);
-  u.mst.material.opacity = 0.7 * resolved * (graphOn ? 1 : 1 - phase(t, 3.2, 3.9));
+  u.tree.material.opacity = 0.7 * resolved * (graphOn ? 1 : 1 - phase(t, 3.2, 3.9));
   u.loop.material.opacity = 0.9 * resolved * (graphOn ? 1 : 1 - phase(t, 3.2, 3.9));
   u.crit.material.opacity = 0.95 * phase(t, 1.9, 2.35) * (graphOn ? 1 : 1 - phase(t, 3.4, 4.1));
   u.pts.material.opacity = 0.95 * phase(t, 0.15, 0.5) * (graphOn ? 1 : 1 - phase(t, 3.0, 3.6));
@@ -2671,8 +2662,8 @@ function setOverlayStatic() {
     on = el.tGraph.checked;
   updateRects(1e3);
   u.rects.material.opacity = on ? 0.35 : 0;
-  u.del.material.opacity = on ? 0.13 : 0;
-  u.mst.material.opacity = on ? 0.7 : 0;
+  u.routes.material.opacity = on ? 0.13 : 0;
+  u.tree.material.opacity = on ? 0.7 : 0;
   u.loop.material.opacity = on ? 0.9 : 0;
   u.crit.material.opacity = on ? 0.95 : 0;
   u.pts.material.opacity = on ? 0.95 : 0;

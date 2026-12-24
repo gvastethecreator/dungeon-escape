@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { generateCompletableDungeon } from "../src/dungeon/completeness";
+import { generateDungeon } from "../src/dungeon/generateDungeon";
 import type {
   ForgeAnimationResult,
   ForgePresentationSession,
@@ -15,7 +15,7 @@ import {
   type RunIntroWarmup,
 } from "../src/game/RunIntroDirector";
 
-const TEST_DUNGEON = generateCompletableDungeon("INTRO-DIRECTOR");
+const TEST_DUNGEON = generateDungeon("INTRO-DIRECTOR");
 
 function request(overrides: Partial<RunIntroRequest> = {}): RunIntroRequest {
   return {

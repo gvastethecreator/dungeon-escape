@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07080d" />
     <meta
       name="description"
-      content="A deterministic procedural dungeon generator you can watch build itself, room by room. Scatter → separate → Delaunay → MST + loops → carve → theme, rendered live with Three.js."
+      content="A deterministic procedural dungeon generator you can watch build itself, room by room. Districts → rooms → routes → loops → carve → theme, rendered live with Three.js."
     />
     <title>Dungeon Creation — Procedural Dungeon Editor</title>
 
@@ -22,7 +22,7 @@
     <meta property="og:title" content="Dungeon Creation — Procedural Dungeon Editor" />
     <meta
       property="og:description"
-      content="Watch a dungeon build itself, room by room — scatter, separate, triangulate, carve, theme. A deterministic procgen core rendered live with Three.js."
+      content="Watch a dungeon build itself, room by room — place rooms, link routes, add loops, carve, theme. A deterministic procgen core rendered live with Three.js."
     />
     <meta property="og:url" content="https://procedural-dungeon.netlify.app/" />
     <meta property="og:image" content="https://procedural-dungeon.netlify.app/og.jpg" />
@@ -36,7 +36,7 @@
     <meta name="twitter:title" content="Dungeon Creation — Procedural Dungeon Editor" />
     <meta
       name="twitter:description"
-      content="Watch a dungeon build itself, room by room — scatter, separate, triangulate, carve, theme. A deterministic procgen core rendered live with Three.js."
+      content="Watch a dungeon build itself, room by room — place rooms, link routes, add loops, carve, theme. A deterministic procgen core rendered live with Three.js."
     />
     <meta name="twitter:image" content="https://procedural-dungeon.netlify.app/og.jpg" />
     <meta name="twitter:site" content="@majidmanzarpour" />
@@ -70,10 +70,10 @@
 
       <div id="panel-content">
         <ul class="pipe" id="pipe" aria-label="Generation stages">
-          <li>SCATTER</li>
-          <li>SEPARATE</li>
-          <li>DELAUNAY</li>
-          <li>MST+LOOPS</li>
+          <li>DISTRICTS</li>
+          <li>ROOMS</li>
+          <li>ROUTES</li>
+          <li>LOOPS</li>
           <li>CARVE</li>
           <li>THEME</li>
         </ul>

@@ -1,7 +1,7 @@
 import { hashSeed } from "../core/random";
 import { DEFAULT_STORY_METRICS, type StoryMetrics } from "../world/StoryMetrics";
-import { FLOOR, isFloorCell } from "./generateDungeon";
-import type { DungeonData, DungeonRoom, GridCell } from "./types";
+import { FLOOR } from "./generateDungeon";
+import type { DungeonData, GridCell } from "./types";
 
 export interface StairShaftLink {
   shaftId: string;
@@ -17,8 +17,6 @@ export interface StairShaftPlan {
   links: StairShaftLink[];
 }
 
-const YAWS = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] as const;
-
 function inBounds(dungeon: DungeonData, x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < dungeon.width && y < dungeon.height;
 }
@@ -30,19 +28,6 @@ export function yawGridStep(yaw: number): { dx: number; dy: number } {
   if (quarter === 1) return { dx: 1, dy: 0 };
   if (quarter === 2) return { dx: 0, dy: -1 };
   return { dx: -1, dy: 0 };
-}
-
-function roomInteriorCandidates(room: DungeonRoom): GridCell[] {
-  const insetX = room.width >= 5 ? 1 : 0;
-  const insetY = room.height >= 5 ? 1 : 0;
-  const cells: GridCell[] = [];
-  for (let y = room.y + insetY; y < room.y + room.height - insetY; y += 1) {
-    for (let x = room.x + insetX; x < room.x + room.width - insetX; x += 1) {
-      cells.push({ x, y });
-    }
-  }
-  if (cells.length === 0) cells.push({ ...room.center });
-  return cells;
 }
 
 function buildFootprint(anchor: GridCell, yaw: number, metrics: StoryMetrics): GridCell[] {
@@ -75,140 +60,87 @@ export function stairFlightFootprintCells(
   return footprint.slice(trim, footprint.length - trim);
 }
 
-function scoreFootprintCandidate(
-  lower: DungeonData,
-  upper: DungeonData,
-  anchor: GridCell,
-  rootSeed: string,
-  linkIndex: number,
-  yaw: number,
-  metrics: StoryMetrics,
-): number | null {
-  const { dx, dy } = yawGridStep(yaw);
-  const along = metrics.shaftCellsAlong + metrics.landingCells * 2;
-  const across = Math.max(1, metrics.shaftCellsAcross);
-  let floorCells = 0;
-  let wallCells = 0;
-  let protectedCellPenalty = 0;
-  for (let i = -metrics.landingCells; i < along - metrics.landingCells; i += 1) {
-    for (let side = 0; side < across; side += 1) {
-      const x = anchor.x + dx * i - dy * side;
-      const y = anchor.y + dy * i + dx * side;
-      if (!inBounds(lower, x, y) || !inBounds(upper, x, y)) return null;
-      if (isFloorCell(lower, x, y)) floorCells += 1;
-      else wallCells += 1;
-      if (isFloorCell(upper, x, y)) floorCells += 1;
-      else wallCells += 1;
-      if (x === lower.spawn.x && y === lower.spawn.y) protectedCellPenalty += 80;
-      if (x === lower.exit.x && y === lower.exit.y) protectedCellPenalty += 40;
-      if (x === upper.spawn.x && y === upper.spawn.y) protectedCellPenalty += 80;
-      if (x === upper.exit.x && y === upper.exit.y) protectedCellPenalty += 40;
-    }
-  }
-  // Prefer existing floors; penalize carves and spawn/exit collision.
-  let score = floorCells * 4 - wallCells * 3 - protectedCellPenalty;
-  // Stable tie-break.
-  score += (hashSeed(`${rootSeed}:shaft-score:${linkIndex}:${yaw}`) % 7) * 0.01;
-  return score;
-}
-
-function candidateAnchors(dungeon: DungeonData): GridCell[] {
-  const exitRoom =
-    dungeon.rooms.find((room) => room.id === dungeon.exitRoomId) ?? dungeon.rooms.at(-1);
-  const entranceRoom =
-    dungeon.rooms.find((room) => room.id === dungeon.entranceRoomId) ?? dungeon.rooms[0];
-  const orderedRooms = [
-    exitRoom,
-    ...dungeon.rooms.filter((room) => room.id !== exitRoom?.id && room.id !== entranceRoom?.id),
-    entranceRoom,
-  ].filter((room): room is DungeonRoom => Boolean(room));
-
-  const anchors: GridCell[] = [];
-  for (const room of orderedRooms) {
-    for (const cell of roomInteriorCandidates(room)) {
-      if (!isFloorCell(dungeon, cell.x, cell.y)) continue;
-      if (cell.x === dungeon.spawn.x && cell.y === dungeon.spawn.y) continue;
-      anchors.push(cell);
-    }
-  }
-  return anchors;
-}
-
-/**
- * Plan aligned stair shafts between consecutive floors of a stack.
- * Footprints share grid cells so world XZ matches after gridToWorld.
- */
+/** Each link shares one five-cell lane across the two decks. Search in
+ * seed order and keep consecutive flights clear of each other's landings. */
 export function planStairShafts(
   floors: readonly DungeonData[],
   rootSeed: string,
   metrics: StoryMetrics = DEFAULT_STORY_METRICS,
 ): StairShaftPlan {
-  if (floors.length < 2) return { links: [] };
   const links: StairShaftLink[] = [];
-
-  for (let lowerIndex = 0; lowerIndex < floors.length - 1; lowerIndex += 1) {
-    const lower = floors[lowerIndex]!;
-    const upper = floors[lowerIndex + 1]!;
-    if (lower.width !== upper.width || lower.height !== upper.height) {
-      throw new Error(
-        `Floor stack size mismatch: ${lower.width}x${lower.height} vs ${upper.width}x${upper.height}.`,
-      );
+  for (let index = 0; index + 1 < floors.length; index++) {
+    const a = floors[index]!,
+      b = floors[index + 1]!;
+    if (a.width !== b.width || a.height !== b.height) throw new Error("Floor stack size mismatch.");
+    const { width, height } = a;
+    const blocked = new Uint8Array(width * height);
+    for (const d of [a, b]) {
+      for (const c of [
+        d.spawn,
+        d.exit,
+        ...d.rooms.filter((r) => d.beats[r.id]?.kind === "stone").map((r) => r.center),
+      ])
+        blocked[c.y * width + c.x] = 1;
     }
-
-    const anchors = candidateAnchors(lower);
-    let best: {
-      score: number;
-      anchor: GridCell;
-      yaw: number;
-    } | null = null;
-
-    for (const anchor of anchors) {
-      for (const yaw of YAWS) {
-        const score = scoreFootprintCandidate(
-          lower,
-          upper,
-          anchor,
-          rootSeed,
-          lowerIndex,
-          yaw,
-          metrics,
-        );
-        if (score === null) continue;
-        if (!best || score > best.score) {
-          best = { score, anchor: { ...anchor }, yaw };
+    for (const c of links.at(-1)?.footprint ?? []) blocked[c.y * width + c.x] = 1;
+    const length = metrics.shaftCellsAlong + 2 * metrics.landingCells;
+    let best = -1,
+      anchor: GridCell | undefined,
+      yaw = 0;
+    const start = hashSeed(rootSeed + "#" + index) % blocked.length;
+    for (let j = 0; j < blocked.length && best < length * 2; j++) {
+      const pos = (j + start) % blocked.length,
+        x = pos % width,
+        y = Math.floor(pos / width);
+      if (!a.grid[y]![x] || !b.grid[y]![x]) continue;
+      for (const step of [width, 1]) {
+        if (step === 1 ? x < 1 || x + length >= width : y < 1 || y + length >= height) continue;
+        let score = 0;
+        for (let k = 0; k < length; k++) {
+          const i = pos + step * k;
+          if (blocked[i]) {
+            score = -1;
+            break;
+          }
+          const cx = i % width,
+            cy = Math.floor(i / width);
+          score += a.grid[cy]![cx]! + b.grid[cy]![cx]!;
         }
+        if (score <= best) continue;
+        best = score;
+        const cell = pos + metrics.landingCells * step;
+        anchor = { x: cell % width, y: Math.floor(cell / width) };
+        yaw = step === 1 ? Math.PI / 2 : 0;
       }
     }
-
-    if (!best) {
-      throw new Error(
-        `Could not place an aligned stair shaft between floors ${lowerIndex} and ${lowerIndex + 1} for seed "${rootSeed}".`,
-      );
-    }
-
+    if (!anchor) throw new Error("No common landing for floor " + index);
     links.push({
-      shaftId: `shaft-${lowerIndex}-${lowerIndex + 1}`,
-      lowerFloor: lowerIndex,
-      upperFloor: lowerIndex + 1,
-      anchor: best.anchor,
-      yaw: best.yaw,
-      footprint: buildFootprint(best.anchor, best.yaw, metrics),
+      lowerFloor: index,
+      upperFloor: index + 1,
+      shaftId: "shaft-" + index + "-" + (index + 1),
+      anchor,
+      yaw,
+      footprint: buildFootprint(anchor, yaw, metrics),
     });
   }
-
   return { links };
 }
 
 /** Carve footprint cells to floor on both linked dungeons (mutates grids). */
-export function applyStairShaftCarves(floors: DungeonData[], plan: StairShaftPlan): void {
+export function applyStairShaftCarves(floors: DungeonData[], plan: StairShaftPlan): Set<number> {
+  const changed = new Set<number>();
   for (const link of plan.links) {
     for (const floorIndex of [link.lowerFloor, link.upperFloor]) {
       const dungeon = floors[floorIndex];
       if (!dungeon) continue;
       for (const cell of link.footprint) {
         if (!inBounds(dungeon, cell.x, cell.y)) continue;
+        if (dungeon.grid[cell.y]![cell.x] === FLOOR) continue;
+        changed.add(floorIndex);
         dungeon.grid[cell.y]![cell.x] = FLOOR;
+        if (dungeon.topology) dungeon.topology.corridors[cell.y * dungeon.width + cell.x] = 1;
       }
     }
   }
+  return changed;
 }

@@ -12,7 +12,6 @@ export interface DungeonOptions {
   roomPadding?: number;
   corridorRadius?: number;
   extraConnectionRate?: number;
-  placementAttemptsPerRoom?: number;
 }
 
 export interface NormalizedDungeonOptions {
@@ -24,7 +23,6 @@ export interface NormalizedDungeonOptions {
   roomPadding: number;
   corridorRadius: number;
   extraConnectionRate: number;
-  placementAttemptsPerRoom: number;
 }
 
 export type RoomRole = "entrance" | "exit" | "room";
@@ -105,7 +103,20 @@ export interface DungeonStats {
   exitDistance: number;
 }
 
+export type RoomBeatKind = "safe" | "skirmish" | "arena" | "treasure" | "stone" | "exit";
+
+export interface RoomBeat {
+  roomId: number;
+  kind: RoomBeatKind;
+  /** 0 = calm, 1 = the hardest fight on this floor. */
+  intensity: number;
+  /** Rooms between the entrance and this room on the shortest path. */
+  depth: number;
+  onCriticalPath: boolean;
+}
+
 export interface DungeonData {
+  beats: RoomBeat[];
   seed: string;
   seedHash: number;
   options: NormalizedDungeonOptions;

@@ -88,6 +88,7 @@ describe("magic stone clearance", () => {
       entranceRoomId: 0,
       exitRoomId: 0,
       distances,
+      beats: [],
       topologySignature: "thin",
       stats: {
         roomCount: 1,

@@ -1,5 +1,4 @@
-import { generateCompletableDungeon } from "./completeness";
-import { refreshDungeonConnectivity } from "./generateDungeon";
+import { generateDungeon, refreshDungeonConnectivity } from "./generateDungeon";
 import {
   applyStairShaftCarves,
   planStairShafts,
@@ -42,7 +41,7 @@ export class DungeonFloorCampaign {
     seed = "BLACK-FLAG",
     private readonly options: DungeonOptions = {},
     requestedFloorCount = 1,
-    private readonly generator: DungeonGenerator = generateCompletableDungeon,
+    private readonly generator: DungeonGenerator = generateDungeon,
     initialFloor?: DungeonData,
   ) {
     this.rootSeed = seed.trim() || "BLACK-FLAG";
@@ -52,7 +51,7 @@ export class DungeonFloorCampaign {
         this.cache.set(0, withSingleFloorMetadata(initialFloor, this.rootSeed, 0, 1));
         this.materialized = true;
       } else {
-        this.initialFloor = cloneDungeonGrid(initialFloor);
+        this.initialFloor = initialFloor;
       }
     }
   }
@@ -111,15 +110,14 @@ export class DungeonFloorCampaign {
     const floorSeed = index === 0 ? this.rootSeed : `${this.rootSeed}:F${index + 1}`;
     return index === 0 && this.initialFloor
       ? cloneDungeonGrid(this.initialFloor)
-      : cloneDungeonGrid(this.generator(floorSeed, this.options));
+      : this.generator(floorSeed, this.options);
   }
 
   private linkAndCacheFloors(raw: DungeonData[]): void {
     if (this.materialized) return;
     if (this.count > 1) {
       this.shaftPlan = planStairShafts(raw, this.rootSeed);
-      applyStairShaftCarves(raw, this.shaftPlan);
-      for (let index = 0; index < raw.length; index += 1) {
+      for (const index of applyStairShaftCarves(raw, this.shaftPlan)) {
         raw[index] = refreshDungeonConnectivity(raw[index]!);
       }
     } else {
@@ -146,7 +144,7 @@ export function createDungeonFloorCampaign(
     seed,
     options,
     requestedFloorCount,
-    generateCompletableDungeon,
+    generateDungeon,
     initialFloor,
   ).materialize();
 }
@@ -162,7 +160,7 @@ export function createPendingDungeonFloorCampaign(
     seed,
     options,
     requestedFloorCount,
-    generateCompletableDungeon,
+    generateDungeon,
     initialFloor,
   );
 }
@@ -175,6 +173,9 @@ function clampFloorCount(value: number): number {
 function cloneDungeonGrid(dungeon: DungeonData): DungeonData {
   return {
     ...dungeon,
+    ...(dungeon.topology
+      ? { topology: { ...dungeon.topology, corridors: dungeon.topology.corridors.slice() } }
+      : {}),
     grid: dungeon.grid.map((row) => new Uint8Array(row)),
     rooms: dungeon.rooms.map((room) => ({
       ...room,

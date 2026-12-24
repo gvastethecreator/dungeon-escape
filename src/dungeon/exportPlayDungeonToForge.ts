@@ -29,7 +29,7 @@ export interface ForgePresentationPayload {
     h: number;
     arch: "s" | "m" | "l";
     shape: "rect";
-    type: "entrance" | "combat" | "boss";
+    type: "entrance" | "combat" | "boss" | "elite" | "shrine" | "treasure";
     depth: number;
     difficulty: number;
     degree: number;
@@ -137,26 +137,11 @@ export function exportPlayDungeonToForgePresentation(
 
   const maxBfs = bfs.reduce((maximum, distance) => Math.max(maximum, distance), 0);
   const degree = new Map<number, number>();
-  const adjacency = new Map<number, number[]>(dungeon.rooms.map((room) => [room.id, []] as const));
   for (const edge of dungeon.edges) {
     degree.set(edge.left, (degree.get(edge.left) ?? 0) + 1);
     degree.set(edge.right, (degree.get(edge.right) ?? 0) + 1);
-    adjacency.get(edge.left)?.push(edge.right);
-    adjacency.get(edge.right)?.push(edge.left);
   }
-
-  const roomDepth = new Map<number, number>([[dungeon.entranceRoomId, 0]]);
-  const roomQueue = [dungeon.entranceRoomId];
-  for (let head = 0; head < roomQueue.length; head += 1) {
-    const roomId = roomQueue[head]!;
-    const nextDepth = roomDepth.get(roomId)! + 1;
-    for (const neighborId of adjacency.get(roomId) ?? []) {
-      if (roomDepth.has(neighborId)) continue;
-      roomDepth.set(neighborId, nextDepth);
-      roomQueue.push(neighborId);
-    }
-  }
-  const maxDepth = Math.max(0, ...roomDepth.values());
+  const maxDepth = dungeon.beats.reduce((max, beat) => Math.max(max, beat.depth), 0);
 
   const entranceRoom =
     dungeon.rooms.find((room) => room.id === dungeon.entranceRoomId) ?? dungeon.rooms[0];
@@ -166,13 +151,19 @@ export function exportPlayDungeonToForgePresentation(
   const rooms = dungeon.rooms.map((room) => {
     const area = room.width * room.height;
     const arch: "s" | "m" | "l" = area <= 30 ? "s" : area <= 64 ? "m" : "l";
-    const type =
-      room.role === "entrance"
-        ? ("entrance" as const)
-        : room.role === "exit"
-          ? ("boss" as const)
-          : ("combat" as const);
-    const depth = roomDepth.get(room.id) ?? 0;
+    const beat = dungeon.beats[room.id]!;
+    const type = (
+      {
+        // Forge has no rest type. Keep the ordinary room and derive its beat on import.
+        safe: room.id === dungeon.entranceRoomId ? "entrance" : "combat",
+        exit: "boss",
+        stone: "shrine",
+        arena: "elite",
+        treasure: "treasure",
+        skirmish: "combat",
+      } as const
+    )[beat.kind];
+    const depth = beat.depth;
     return {
       id: room.id,
       cx: room.center.x,
@@ -185,7 +176,7 @@ export function exportPlayDungeonToForgePresentation(
       shape: "rect" as const,
       type,
       depth,
-      difficulty: maxDepth > 0 ? Math.min(1, Math.max(0, depth / maxDepth)) : 0.5,
+      difficulty: beat.intensity,
       degree: degree.get(room.id) ?? 0,
     };
   });
@@ -254,7 +245,7 @@ export function exportPlayDungeonToForgePresentation(
       rooms: dungeon.stats.roomCount,
       edges: dungeon.stats.edgeCount,
       loops: dungeon.stats.loopCount,
-      critLen: Math.max(1, dungeon.rooms.length),
+      critLen: dungeon.beats.filter((beat) => beat.onCriticalPath).length,
       floorTiles: dungeon.stats.floorCount,
       genMs: 0,
       attempts: 1,

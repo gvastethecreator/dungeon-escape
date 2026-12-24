@@ -41,7 +41,6 @@ function dungeonFixture(): DungeonData {
       roomPadding: 2,
       corridorRadius: 1,
       extraConnectionRate: 0,
-      placementAttemptsPerRoom: 1,
     },
     grid: Array.from({ length: 14 }, () => new Uint8Array(110)),
     width: 110,
@@ -53,6 +52,7 @@ function dungeonFixture(): DungeonData {
     entranceRoomId: 0,
     exitRoomId: 9,
     distances: new Int32Array(110 * 14),
+    beats: [],
     topologySignature: "hazard-fixture",
     stats: {
       roomCount: 10,

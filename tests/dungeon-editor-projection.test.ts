@@ -41,7 +41,6 @@ function makeForgeDungeon(): DungeonData {
       roomPadding: 1,
       corridorRadius: 0,
       extraConnectionRate: 0,
-      placementAttemptsPerRoom: 1,
     },
     grid,
     width,
@@ -72,6 +71,7 @@ function makeForgeDungeon(): DungeonData {
     entranceRoomId: 0,
     exitRoomId: 1,
     distances: new Int32Array(width * height),
+    beats: [],
     topologySignature: "forge-test",
     stats: {
       roomCount: 2,

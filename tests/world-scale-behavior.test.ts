@@ -9,7 +9,6 @@ import {
 } from "../src/world/EnemyArchetypes";
 import { selectDistributedTorchIndices } from "../src/world/TorchDistribution";
 import { computeTorchLod } from "../src/world/TorchLod";
-import { FORGE_CORRIDOR_WIDTHS, roomBandMeters } from "../src/forge/layoutTuning";
 
 describe("world scale and behavior contracts", () => {
   test("enemy silhouettes stay grounded and within the room scale", () => {
@@ -122,12 +121,5 @@ describe("world scale and behavior contracts", () => {
       return Math.abs(t.x - 8) <= 0.01 && Math.abs(t.y - 8) <= 0.01;
     });
     expect(nearCenter).toBe(true);
-  });
-
-  test("Forge room and corridor bands fit the first-person meter scale", () => {
-    expect(roomBandMeters("small", 2.4)).toEqual({ min: 12, max: 16.8 });
-    expect(roomBandMeters("medium", 2.4)).toEqual({ min: 16.8, max: 24 });
-    expect(roomBandMeters("large", 2.4)).toEqual({ min: 24, max: 31.2 });
-    expect(FORGE_CORRIDOR_WIDTHS).toEqual({ branch: 1, standard: 1, critical: 2 });
   });
 });
