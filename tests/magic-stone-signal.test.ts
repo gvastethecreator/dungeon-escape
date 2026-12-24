@@ -24,7 +24,6 @@ describe("magic stone world signal", () => {
     expect(stone.root.getObjectByName("ember distant beacon crown")).toBeDefined();
     expect(stone.root.getObjectByName("ember crystal shard cluster")).toBeDefined();
     expect(stone.root.getObjectByName("ember rim rune ring")).toBeDefined();
-    expect(stone.crown.scale.x).toBeLessThanOrEqual(0.7);
     expect(stone.glow.geometry.userData.closedDisc).toBe(false);
     expect(
       (

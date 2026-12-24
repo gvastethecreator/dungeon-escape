@@ -93,7 +93,8 @@ describe("final hanging and ambient material repairs", () => {
     expect(vineMaterial.emissiveMap).toBe(vineMaterial.map);
     expect(vineMaterial.emissiveIntensity).toBe(0.245);
     vine.traverse((object) => {
-      if (object instanceof THREE.Mesh) expect(object.material).toBe(vineMaterial);
+      if (object instanceof THREE.Mesh && object.userData.partId !== "leaf-cluster")
+        expect(object.material).toBe(vineMaterial);
     });
     for (const groundRoot of tangle.getObjectsByProperty(
       "name",

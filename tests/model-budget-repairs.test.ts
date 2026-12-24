@@ -69,9 +69,9 @@ describe("model budget repairs", () => {
     const visibleMetrics = modelMetrics(portal.root, false, true);
     const runtime = portal.root.userData.sculptRuntime;
 
-    expect(metrics).toEqual({ triangles: 3720, drawCalls: 12, materials: 7 });
+    expect(metrics).toEqual({ triangles: 3048, drawCalls: 12, materials: 7 });
     expect(metrics.triangles).toBeLessThanOrEqual(4_000);
-    expect(visibleMetrics).toEqual({ triangles: 2693, drawCalls: 7, materials: 5 });
+    expect(visibleMetrics).toEqual({ triangles: 2357, drawCalls: 7, materials: 5 });
     expect(visibleMetrics.triangles).toBeLessThanOrEqual(3_000);
     expect(visibleMetrics.drawCalls).toBeLessThanOrEqual(10);
     expect(metrics.materials).toBeLessThanOrEqual(7);

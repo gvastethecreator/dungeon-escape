@@ -79,8 +79,8 @@ describe("runtime model batching", () => {
       if (!Array.isArray(object.material)) runtimeMaterials.add(object.material);
     });
 
-    expect(sourceMeshCount).toBeGreaterThan(80);
-    expect(stats).toEqual({ sourceMeshes: sourceMeshCount, bodyBatches: 3, lidBatches: 2 });
+    expect(sourceMeshCount).toBe(5);
+    expect(stats).toEqual({ sourceMeshes: sourceMeshCount, bodyBatches: 2, lidBatches: 3 });
     expect(meshCount(kit.root)).toBe(5);
     expect(runtimeMaterials).toEqual(sourceMaterials);
     expect(kit.lid.parent).toBe(kit.root);
@@ -120,8 +120,8 @@ describe("runtime model batching", () => {
     const result = batchForgeChestsForRuntime(kits, parent);
     parent.add(result.root);
     parent.updateMatrixWorld(true);
-    expect(result.stats).toMatchObject({ instances: 3, bodyBatches: 3, lidBatches: 2 });
-    expect(result.stats.sourceMeshes).toBeGreaterThan(240);
+    expect(result.stats).toMatchObject({ instances: 3, bodyBatches: 2, lidBatches: 3 });
+    expect(result.stats.sourceMeshes).toBe(15);
     expect(meshCount(result.root)).toBe(5);
     expect(result.handles.every((handle) => handle.root === result.root)).toBe(true);
     result.root.traverse((object) => {
@@ -428,7 +428,7 @@ describe("runtime model batching", () => {
       geometryKeyPrefix: "test:forge-chest:v2",
     });
 
-    expect(result.stats).toMatchObject({ instances: 2, bodyBatches: 3, lidBatches: 2 });
+    expect(result.stats).toMatchObject({ instances: 2, bodyBatches: 2, lidBatches: 3 });
     expect(catalog.snapshot()).toMatchObject({ live: 5, hits: 5, misses: 5 });
     expect([...disposals.values()]).toEqual([...sourceGeometries].map(() => 0));
     const after = instanceBounds(result.root, 0);

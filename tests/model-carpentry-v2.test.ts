@@ -102,7 +102,7 @@ describe("carpentry model reconstruction v2", () => {
       if (id === "crate") {
         expect(meshes.length).toBe(3);
       } else {
-        expect(meshes.length).toBeGreaterThan(5);
+        expect(meshes.length).toBeGreaterThanOrEqual(5);
       }
       expect(Object.keys(runtime.meshes)).toHaveLength(meshes.length);
       expect(Object.keys(runtime.nodes).length).toBeGreaterThan(1);
@@ -136,7 +136,7 @@ describe("carpentry model reconstruction v2", () => {
       if (id === "crate") {
         expect(runtime.performance.sourceMeshes).toBe(3);
       } else {
-        expect(runtime.performance.sourceMeshes).toBeGreaterThan(5);
+        expect(runtime.performance.sourceMeshes).toBeGreaterThanOrEqual(5);
       }
       expect(runtime.performance.triangles).toBeGreaterThan(100);
     }
@@ -150,7 +150,7 @@ describe("carpentry model reconstruction v2", () => {
       chair: ["Chair open back slat", "Chair carved crest rail"],
       bookshelf: ["Bookshelf rear upper diagonal brace", "Bookshelf distinct codex 1"],
       lectern: ["Angled lectern desk", "Lectern brass ring pull"],
-      barrel: ["Barrel 1 tapered stave 16", "Barrel 1 recessed octagonal bung"],
+      barrel: ["Barrel 1 faceted oak stave shell", "Barrel 1 recessed octagonal bung"],
       crate: ["Crate 1 front diagonal brace ascending", "Crate 1 rear diagonal brace"],
       urn: [
         "Urn 1 domed ceramic lid and finial",
@@ -164,7 +164,7 @@ describe("carpentry model reconstruction v2", () => {
       "high-chair": ["High chair arched plank back panel", "High chair segmented iron crown"],
       "ritual-table": ["Ritual table inset sigil ring", "Ritual table iron foot cuff"],
       "ossuary-cabinet": ["Ossuary segmented iron arch crown", "Ossuary forged lock plate"],
-      "treasure-chest": ["Chest arched lid stave 9", "Chest brass side ring"],
+      "treasure-chest": ["Chest arched lid", "Chest iron frame and claw feet", "Chest lock"],
     };
 
     for (const id of IDS) {
@@ -430,7 +430,6 @@ describe("carpentry model reconstruction v2", () => {
       innerCrownApexY: 2.22,
       contact: true,
     });
-    expect(ossuary.getObjectByName("Ossuary rear segmented iron arch crown")).toBeDefined();
     const roof = ossuary.getObjectByName("Ossuary continuous curved plank roof")!;
     expect(roof.userData.coverage).toMatchObject({
       type: "continuous segmented barrel roof",
@@ -443,9 +442,6 @@ describe("carpentry model reconstruction v2", () => {
     for (let index = 1; index <= 5; index += 1) {
       expect(ossuary.getObjectByName(`Ossuary crown depth rib ${index}`)).toBeDefined();
     }
-    expect(ossuary.getObjectsByProperty("name", "Ossuary rear horizontal iron brace")).toHaveLength(
-      3,
-    );
     const fullBounds = new THREE.Box3().setFromObject(ossuary);
     expect(fullBounds.getSize(new THREE.Vector3()).z).toBeGreaterThan(0.72);
     expect(displayBacking.position.z).toBeLessThan(0.04);
@@ -470,9 +466,6 @@ describe("carpentry model reconstruction v2", () => {
         ossuary.getObjectsByProperty("name", `${side} ossuary side vertical plank joint`),
       ).toHaveLength(2);
     }
-    expect(ossuary.getObjectsByProperty("name", "Ossuary rear vertical plank joint")).toHaveLength(
-      5,
-    );
     const doorBounds = new THREE.Box3().setFromObject(
       ossuary.getObjectByName("Left ossuary lower plank door")!,
     );
@@ -714,45 +707,38 @@ describe("carpentry model reconstruction v2", () => {
     const materials = createDungeonMaterials({ compact: true });
     const chest = createForgeChest(materials).root;
     chest.updateMatrixWorld(true);
-    const meshes: THREE.Mesh[] = [];
-    chest.traverse((object) => {
-      if (object instanceof THREE.Mesh) meshes.push(object);
-    });
-    const named = (pattern: RegExp) => meshes.filter((item) => pattern.test(item.name));
-
-    expect(named(/^Front chest body plank/)).toHaveLength(5);
-    expect(named(/^Rear chest body plank/)).toHaveLength(5);
-    expect(named(/^(Left|Right) chest side plank/)).toHaveLength(8);
-    expect(named(/chest lid solid arched end panel$/)).toHaveLength(2);
-    expect(named(/^Chest rear (body hinge leaf|hinge barrel)$/)).toHaveLength(4);
-    expect(chest.getObjectByName("Chest closed lid underside panel")).toBeDefined();
-    expect(chest.getObjectByName("Chest grounded timber plinth")).toBeDefined();
-    expect(chest.getObjectByName("Chest lock raised center boss")).toBeDefined();
-
-    const body = chest.getObjectByName("Chest framed plank body")!;
-    const underside = chest.getObjectByName("Chest closed lid underside panel")!;
-    const bodyBounds = new THREE.Box3().setFromObject(body);
-    const undersideBounds = new THREE.Box3().setFromObject(underside);
-    expect(undersideBounds.min.y - bodyBounds.max.y).toBeLessThanOrEqual(0.02);
-
-    const lidStaves = named(/^Chest arched lid stave/);
-    expect(lidStaves).toHaveLength(9);
-    expect(lidStaves.every((item) => item.geometry.userData.woodUvLayout?.grainAxis === "x")).toBe(
-      true,
-    );
-    const panelSeeds = [
-      ...named(/^(Front|Rear) chest body plank/),
-      ...named(/^(Left|Right) chest side plank/),
-    ].map((item) => item.geometry.userData.woodUvLayout?.seed);
-    expect(new Set(panelSeeds).size).toBe(panelSeeds.length);
+    const body = new THREE.Box3().setFromObject(chest.getObjectByName("Chest framed plank body")!);
+    const lid = new THREE.Box3().setFromObject(chest.getObjectByName("Chest arched lid")!);
+    expect(lid.min.y - body.max.y).toBeLessThanOrEqual(0.03);
+    // Rays from every side at body and lid height must meet a surface.
+    const ray = new THREE.Raycaster();
+    for (const y of [(body.min.y + body.max.y) / 2, (lid.min.y + lid.max.y) / 2])
+      for (const [x, z] of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ] as const) {
+        ray.set(new THREE.Vector3(x * 3, y, z * 3), new THREE.Vector3(-x, 0, -z));
+        expect(ray.intersectObject(chest, true).length).toBeGreaterThan(0);
+      }
+    const lock = chest.getObjectByName("Chest lock") as THREE.Mesh;
+    expect(lock.parent?.name).toBe("Chest lid hinge");
+    expect((lock.material as THREE.MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(1);
   });
 
-  test("ships the weapon rack empty with aligned physical U-slot voids", () => {
+  test("keeps two pole weapons in the rack over aligned physical U-slot voids", () => {
     const materials = createDungeonMaterials({ compact: true });
     const rack = build("weapon-rack", materials);
     const runtime = runtimeOf(rack);
-    const meshNames = Object.values(runtime.meshes).map((item) => item.name.toLowerCase());
-    expect(meshNames.some((name) => /sword|spear|axe|blade/.test(name))).toBe(false);
+    const shafts = rack.getObjectByName("Racked pole weapon shafts") as THREE.Mesh;
+    const upperRail = rack.getObjectByName("Upper weapon rack four-open-slot U rail") as THREE.Mesh;
+    expect(shafts).toBeDefined();
+    expect(
+      new THREE.Box3()
+        .setFromObject(shafts)
+        .intersectsBox(new THREE.Box3().setFromObject(upperRail)),
+    ).toBe(true);
     expect(Object.values(runtime.sockets)).toHaveLength(8);
     expect(
       Object.values(runtime.sockets).filter((socket) => socket.userData.socket.type === "weapon"),

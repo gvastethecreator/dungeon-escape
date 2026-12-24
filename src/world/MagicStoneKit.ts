@@ -304,18 +304,20 @@ export function createMagicStone(
       new THREE.CylinderGeometry(0.42, 0.49, 0.09, 8).translate(0, 0.465, 0),
     );
   }
-  const plaqueCount = stoneId === "ember" || stoneId === "crypt" ? 4 : 5;
-  const plaqueHeight = stoneId === "crypt" ? 0.24 : stoneId === "verdant" ? 0.21 : 0.16;
-  const plaqueWidth = stoneId === "ash" ? 0.085 : 0.1;
-  for (let index = 0; index < plaqueCount; index += 1) {
-    const x = (index - (plaqueCount - 1) / 2) * (stoneId === "ash" ? 0.15 : 0.17);
-    const transform = new THREE.Matrix4().compose(
-      new THREE.Vector3(x, sculpt.pedestalHeight * 0.46, sculpt.pedestalRadius * 0.96),
-      new THREE.Quaternion(),
-      new THREE.Vector3(1, 1, 1),
-    );
+  // Turn the octagon so that a flat face, not an edge, looks forward.
+  for (const part of pedestalParts) part.rotateY(Math.PI / 8);
+  const runeCount = stoneId === "ember" || stoneId === "crypt" ? 4 : 5;
+  /** Four runes face the four sides; five spread over the front half. */
+  const runeFace = (index: number): number =>
+    runeCount === 4 ? (index * Math.PI) / 2 : ((index - 2) * Math.PI) / 4;
+  const runeY = stoneId === "ember" ? 0.215 : stoneId === "crypt" ? 0.27 : 0.25;
+  const faceDistance = (stoneId === "crypt" ? 0.45 : sculpt.pedestalRadius) * 0.93;
+  const plaqueHeight = stoneId === "ember" ? 0.17 : stoneId === "crypt" ? 0.27 : 0.21;
+  for (let index = 0; index < runeCount; index += 1) {
     pedestalParts.push(
-      new THREE.BoxGeometry(plaqueWidth, plaqueHeight, 0.04).applyMatrix4(transform),
+      new THREE.BoxGeometry(0.2, plaqueHeight, 0.04)
+        .translate(0, runeY, faceDistance)
+        .rotateY(runeFace(index)),
     );
   }
   const pedestal = mesh(
@@ -340,23 +342,23 @@ export function createMagicStone(
     new THREE.TorusGeometry(
       sculpt.cageRadius,
       stoneId === "ash" ? 0.055 : stoneId === "ember" ? 0.05 : 0.045,
-      6,
-      24,
+      5,
+      14,
     )
       .rotateX(Math.PI / 2)
       .translate(0, sculpt.cageY, 0),
   ];
   if (stoneId === "ember") {
     cageParts.push(
-      new THREE.TorusGeometry(0.41, 0.025, 5, 16).rotateX(Math.PI / 2).translate(0, 0.59, 0),
+      new THREE.TorusGeometry(0.41, 0.028, 4, 12).rotateX(Math.PI / 2).translate(0, 0.59, 0),
     );
   } else if (stoneId === "ash") {
     cageParts.push(
-      new THREE.TorusGeometry(0.39, 0.035, 5, 16).rotateX(Math.PI / 2).translate(0, 0.63, 0),
+      new THREE.TorusGeometry(0.39, 0.036, 4, 12).rotateX(Math.PI / 2).translate(0, 0.63, 0),
     );
   } else if (stoneId === "crypt") {
     cageParts.push(
-      new THREE.TorusGeometry(0.33, 0.025, 5, 12).rotateX(Math.PI / 2).translate(0, 0.58, 0),
+      new THREE.TorusGeometry(0.33, 0.028, 4, 10).rotateX(Math.PI / 2).translate(0, 0.58, 0),
     );
   }
   const postBottom = sculpt.pedestalHeight * 0.78;
@@ -424,7 +426,7 @@ export function createMagicStone(
   const bodyMat = materials.crystal?.clone() ?? new THREE.MeshStandardMaterial();
   bodyMat.color.setHex(look.body);
   bodyMat.emissive.setHex(look.emissive);
-  bodyMat.emissiveIntensity = 0.04;
+  bodyMat.emissiveIntensity = 0.18;
   bodyMat.roughness = 0.72;
   bodyMat.metalness = 0;
   bodyMat.envMapIntensity = 0.22;
@@ -563,47 +565,10 @@ export function createMagicStone(
   glow.receiveShadow = false;
   glow.renderOrder = 1;
 
-  const crownParts: THREE.BufferGeometry[] = [];
-  if (stoneId === "ember") {
-    crownParts.push(new THREE.TorusGeometry(0.41, 0.025, 5, 24).rotateX(Math.PI / 2));
-    for (let index = 0; index < 6; index += 1) {
-      const angle = (index / 6) * Math.PI * 2;
-      const transform = new THREE.Matrix4().compose(
-        new THREE.Vector3(Math.sin(angle) * 0.42, 0, Math.cos(angle) * 0.42),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, angle, 0)),
-        new THREE.Vector3(1, 1, 1),
-      );
-      crownParts.push(new THREE.BoxGeometry(0.028, 0.028, 0.13).applyMatrix4(transform));
-    }
-  } else if (stoneId === "ash") {
-    crownParts.push(
-      new THREE.TorusGeometry(0.22, 0.024, 5, 16).rotateX(Math.PI / 2).translate(-0.17, 0, 0),
-      new THREE.TorusGeometry(0.22, 0.024, 5, 16).rotateX(Math.PI / 2).translate(0.17, -0.04, 0),
-    );
-  } else if (stoneId === "crypt") {
-    crownParts.push(new THREE.TorusGeometry(0.34, 0.028, 5, 4).rotateX(Math.PI / 2));
-    for (let index = 0; index < 4; index += 1) {
-      const angle = (index / 4) * Math.PI * 2;
-      const transform = new THREE.Matrix4().compose(
-        new THREE.Vector3(Math.sin(angle) * 0.35, 0, Math.cos(angle) * 0.35),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, angle, 0)),
-        new THREE.Vector3(1, 1, 1),
-      );
-      crownParts.push(new THREE.BoxGeometry(0.032, 0.032, 0.15).applyMatrix4(transform));
-    }
-  } else {
-    for (const [x, y] of [
-      [-0.22, -0.04],
-      [0, 0.04],
-      [0.22, -0.02],
-    ] as const) {
-      crownParts.push(
-        new THREE.TorusGeometry(0.18, 0.023, 5, 14).rotateX(Math.PI / 2).translate(x, y, 0),
-      );
-    }
-  }
   const crown = mesh(
-    mergeParts(crownParts, `${stoneId} beacon crown geometry`),
+    new THREE.RingGeometry(sculpt.cageRadius * 0.8, sculpt.cageRadius * 0.92, 14).rotateX(
+      -Math.PI / 2,
+    ),
     new THREE.MeshBasicMaterial({
       color: look.crystal,
       transparent: true,
@@ -616,10 +581,8 @@ export function createMagicStone(
   );
   crown.castShadow = false;
   crown.receiveShadow = false;
-  crown.position.y = Math.min(sculpt.crownY, 1.38);
-  crown.rotation.x = stoneId === "crypt" ? 0.44 : stoneId === "ash" ? 0.42 : 0.48;
-  crown.rotation.z = stoneId === "verdant" ? -0.2 : 0.16;
-  crown.scale.setScalar(0.68);
+  // A flat light inlay just inside the cage ring, seen from the player's eye height.
+  crown.position.y = sculpt.cageY + 0.03;
   crown.renderOrder = 3;
 
   const baseLightIntensity = 3.6;
@@ -632,41 +595,33 @@ export function createMagicStone(
   const runeMat = materials.crystal?.clone() ?? new THREE.MeshStandardMaterial();
   runeMat.color.setHex(look.crystal);
   runeMat.emissive.setHex(look.emissive);
-  runeMat.emissiveIntensity = 0.65;
+  runeMat.emissiveIntensity = 0.95;
   runeMat.roughness = 0.62;
   runeMat.flatShading = true;
   const runeParts: THREE.BufferGeometry[] = [];
-  const frontZ = sculpt.pedestalRadius * 0.985 + 0.025;
-  const addRuneStroke = (x: number, y: number, width: number, height: number, rotationZ = 0) => {
-    const transform = new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y, frontZ),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotationZ)),
-      new THREE.Vector3(1, 1, 1),
-    );
-    runeParts.push(new THREE.BoxGeometry(width, height, 0.025).applyMatrix4(transform));
-  };
-  if (stoneId === "ember") {
-    for (const x of [-0.255, -0.085, 0.085, 0.255]) {
-      addRuneStroke(x, 0.17, 0.028, 0.14);
-      addRuneStroke(x - 0.028, 0.225, 0.024, 0.085, -0.68);
-      addRuneStroke(x + 0.028, 0.225, 0.024, 0.085, 0.68);
-    }
-  } else if (stoneId === "ash") {
-    for (const x of [-0.3, -0.15, 0, 0.15, 0.3]) {
-      addRuneStroke(x - 0.025, 0.22, 0.025, 0.105, -0.72);
-      addRuneStroke(x + 0.025, 0.22, 0.025, 0.105, 0.72);
-    }
-  } else if (stoneId === "crypt") {
-    for (const [index, x] of [-0.255, -0.085, 0.085, 0.255].entries()) {
-      addRuneStroke(x, 0.25, 0.028, 0.22);
-      addRuneStroke(x + (index % 2 === 0 ? 0.018 : -0.018), 0.3, 0.075, 0.026);
-    }
-  } else {
-    for (const [index, x] of [-0.3, -0.15, 0, 0.15, 0.3].entries()) {
-      const stemHeight = index === 2 ? 0.23 : index % 2 === 0 ? 0.18 : 0.13;
-      addRuneStroke(x, 0.235, 0.027, stemHeight);
-      addRuneStroke(x - 0.028, 0.29, 0.023, 0.09, -0.66);
-      addRuneStroke(x + 0.028, 0.29, 0.023, 0.09, 0.66);
+  for (let index = 0; index < runeCount; index += 1) {
+    const stroke = (x: number, y: number, width: number, height: number, turn = 0): void => {
+      runeParts.push(
+        new THREE.BoxGeometry(width, height, 0.02)
+          .rotateZ(turn)
+          .translate(x, runeY + y, faceDistance + 0.024)
+          .rotateY(runeFace(index)),
+      );
+    };
+    if (stoneId === "ember") {
+      stroke(0, -0.01, 0.03, 0.12);
+      stroke(-0.034, 0.03, 0.026, 0.085, -0.68);
+      stroke(0.034, 0.03, 0.026, 0.085, 0.68);
+    } else if (stoneId === "ash") {
+      stroke(-0.03, 0, 0.028, 0.13, -0.72);
+      stroke(0.03, 0, 0.028, 0.13, 0.72);
+    } else if (stoneId === "crypt") {
+      stroke(0, 0, 0.032, 0.21);
+      stroke(index % 2 === 0 ? 0.02 : -0.02, 0.045, 0.11, 0.03);
+    } else {
+      stroke(0, -0.01, 0.03, 0.17);
+      stroke(-0.034, 0.045, 0.026, 0.09, -0.66);
+      stroke(0.034, 0.045, 0.026, 0.09, 0.66);
     }
   }
 

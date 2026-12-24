@@ -1,13 +1,15 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
+import {
+  bevelBoxGeometry,
+  createBoneGeometry,
+  mergePlaced,
+  objectMaterialVariant,
+  studGeometry,
+} from "./ObjectGeometryKit";
 
-export type ImageSculptedPropFamily =
-  | "high-chair"
-  | "ritual-table"
-  | "wall-lantern"
-  | "ossuary-cabinet";
+export type ImageSculptedPropFamily = "high-chair" | "ritual-table" | "ossuary-cabinet";
 
 export type CarpentryTier = "repeated" | "hero";
 
@@ -96,22 +98,7 @@ export function taperedChamferBoxGeometry(
   bottomScale = 1,
   topScale = 1,
 ): THREE.BufferGeometry {
-  const geometry = new RoundedBoxGeometry(size[0], size[1], size[2], 1, radius);
-  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
-  const halfHeight = Math.max(0.0001, size[1] / 2);
-  for (let index = 0; index < position.count; index += 1) {
-    const normalizedY = THREE.MathUtils.clamp(
-      (position.getY(index) + halfHeight) / (halfHeight * 2),
-      0,
-      1,
-    );
-    const scale = THREE.MathUtils.lerp(bottomScale, topScale, normalizedY);
-    position.setX(index, position.getX(index) * scale);
-    position.setZ(index, position.getZ(index) * scale);
-  }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
+  return bevelBoxGeometry(size, radius, { bottomScale, topScale });
 }
 
 export function createArchedPanelGeometry(
@@ -135,6 +122,7 @@ export function createArchedPanelGeometry(
     bevelSegments: 1,
     bevelSize: Math.min(0.025, depth * 0.2),
     bevelThickness: Math.min(0.018, depth * 0.16),
+    curveSegments: 4,
   });
   geometry.translate(0, 0, -depth / 2);
   return geometry;
@@ -203,7 +191,7 @@ export function addCarpentryRivets(
     count: positions.length,
     realization: "shared low-poly geometry; static material batching collapses the final draw",
   };
-  const geometry = new THREE.SphereGeometry(radius, 5, 4);
+  const geometry = studGeometry(radius);
   positions.forEach((position, index) => {
     const rivet = addCarpentryMesh(system, geometry, material, `${name} rivet ${index + 1}`, {
       surfaceDetail: true,
@@ -508,7 +496,7 @@ function ritualTable(materials: DungeonMaterials): THREE.Group {
   const sigil = createCarpentryPart("ritual-sigil", "Ritual table radial sigil", "top");
   const ring = addCarpentryMesh(
     sigil,
-    new THREE.TorusGeometry(0.2, 0.014, 4, 18),
+    new THREE.TorusGeometry(0.2, 0.014, 4, 10),
     materials.brass,
     "Ritual table inset sigil ring",
     { surfaceDetail: true },
@@ -614,113 +602,6 @@ function ritualTable(materials: DungeonMaterials): THREE.Group {
   });
 }
 
-function wallLantern(materials: DungeonMaterials): THREE.Group {
-  const root = new THREE.Group();
-  root.name = "Image-sculpted wall oil lantern";
-  const body = createCarpentryPart("lantern-body", "Lantern body", "lantern-body");
-  const plate = addCarpentryMesh(
-    body,
-    taperedChamferBoxGeometry([0.42, 0.7, 0.08], 0.018),
-    materials.iron,
-    "Lantern hammered wall plate",
-  );
-  plate.position.set(0, 0.68, 0);
-  const bracket = addCarpentryMesh(
-    body,
-    taperedChamferBoxGeometry([0.08, 0.08, 0.42], 0.014),
-    materials.iron,
-    "Lantern projecting bracket",
-  );
-  bracket.position.set(0, 0.72, 0.24);
-  const reservoir = addCarpentryMesh(
-    body,
-    new THREE.CylinderGeometry(0.18, 0.23, 0.24, 8),
-    materials.brass,
-    "Lantern oil reservoir",
-  );
-  reservoir.position.set(0, 0.44, 0.43);
-  for (const y of [0.58, 1.08]) {
-    const cageRing = addCarpentryMesh(
-      body,
-      new THREE.TorusGeometry(0.2, 0.028, 5, 12),
-      materials.iron,
-      "Lantern cage ring",
-    );
-    cageRing.rotation.x = Math.PI / 2;
-    cageRing.position.set(0, y, 0.43);
-  }
-  for (const x of [-0.16, 0.16]) {
-    const bar = addCarpentryMesh(
-      body,
-      new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5),
-      materials.iron,
-      "Lantern cage bar",
-    );
-    bar.position.set(x, 0.83, 0.43);
-  }
-  const door = createCarpentryPart("lantern-door", "Lantern cage door hinge", "lantern-body");
-  door.position.set(-0.2, 0.83, 0.45);
-  door.rotation.y = -1.02;
-  door.userData.socket = {
-    type: "hinge",
-    axis: [0, 1, 0],
-    range: [-1.3, 0.05],
-    restRadians: -1.02,
-  };
-  const doorWidth = 0.4;
-  const doorHeight = 0.5;
-  const rail = 0.028;
-  for (const [name, size, x, y] of [
-    ["left", [rail, doorHeight - rail * 2, 0.025], rail / 2, 0],
-    ["right", [rail, doorHeight - rail * 2, 0.025], doorWidth - rail / 2, 0],
-    ["upper", [doorWidth, rail, 0.025], doorWidth / 2, doorHeight / 2 - rail / 2],
-    ["lower", [doorWidth, rail, 0.025], doorWidth / 2, -doorHeight / 2 + rail / 2],
-  ] as const) {
-    const doorRail = addCarpentryMesh(
-      door,
-      taperedChamferBoxGeometry(size, 0.006),
-      materials.iron,
-      `Lantern open cage door ${name} rail`,
-    );
-    doorRail.position.set(x, y, 0);
-  }
-  const wickCollar = addCarpentryMesh(
-    body,
-    new THREE.CylinderGeometry(0.075, 0.085, 0.045, 8),
-    materials.brass,
-    "Lantern brass wick collar",
-  );
-  wickCollar.position.set(0, 0.59, 0.43);
-  const wick = addCarpentryMesh(
-    body,
-    new THREE.CylinderGeometry(0.018, 0.022, 0.075, 6),
-    materials.darkStone,
-    "Lantern charred wick",
-  );
-  wick.position.set(0, 0.64, 0.43);
-  addCarpentryRivets(
-    body,
-    [-0.14, 0.14].flatMap((x) => [0.42, 0.94].map((y) => ({ x, y, z: 0.055 }))),
-    materials.brass,
-    "Lantern plate rivet repetition system",
-  );
-  root.add(
-    body,
-    door,
-    createCarpentrySocket("Lantern flame socket", "flame", { x: 0, y: 0.73, z: 0.43 }),
-  );
-  return finalizeCarpentryModel(root, {
-    id: "wall-lantern",
-    family: "wall-lantern",
-    tier: "repeated",
-    sourceImage: "assets-source/imagegen/model-references-v2/lighting/wall-lantern-three-view.png",
-    specification: ".scratch/img2threejs/model-references-v2/lighting/wall-lantern/spec.json",
-    targetTriangles: 1_100,
-    maxTriangles: 1_800,
-    limitations: ["Runtime flame and point light remain socket-driven VFX."],
-  });
-}
-
 function addBone(
   part: THREE.Group,
   boneMaterial: THREE.MeshStandardMaterial,
@@ -733,21 +614,22 @@ function addBone(
   const shaftRadius = Math.min(0.038, height * 0.08);
   const shaft = addCarpentryMesh(
     part,
-    new THREE.CylinderGeometry(shaftRadius, shaftRadius, height, 6),
+    createBoneGeometry(height * 1.12, shaftRadius * 0.86),
     boneMaterial,
     `${name} shaft`,
   );
   shaft.position.set(x, y, z);
-  for (const direction of [-1, 1]) {
-    const joint = addCarpentryMesh(
-      part,
-      new THREE.SphereGeometry(shaftRadius * 1.72, 6, 4),
-      boneMaterial,
-      `${name} joint end`,
-    );
-    joint.scale.y = 0.7;
-    joint.position.set(x, y + direction * height * 0.5, z);
-  }
+}
+
+/** Small faceted skull that faces +Z; the eye hollows are separate dark discs. */
+function createDisplaySkullGeometry(): THREE.BufferGeometry {
+  return mergePlaced([
+    { geometry: new THREE.DodecahedronGeometry(0.1, 0), scale: [0.9, 0.92, 0.95] },
+    {
+      geometry: bevelBoxGeometry([0.105, 0.1, 0.1], 0.02, { bottomScale: 0.78 }),
+      position: [0, -0.085, 0.032],
+    },
+  ]);
 }
 
 function ossuaryDoor(
@@ -813,7 +695,7 @@ function ossuaryDoor(
   for (const xOffset of [-0.11, 0, 0.11]) {
     const bar = addCarpentryMesh(
       pivot,
-      new THREE.CylinderGeometry(0.016, 0.016, 0.52, 5),
+      new THREE.CylinderGeometry(0.018, 0.018, 0.52, 4, 1, true),
       iron,
       "Ossuary grille bar",
       { surfaceDetail: true },
@@ -859,58 +741,63 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
   const root = new THREE.Group();
   root.name = "Image-sculpted arched ossuary cabinet v2";
 
-  const cabinetWood = materials.wood.clone();
-  cabinetWood.name = "Ossuary dark aged oak PBR material";
-  cabinetWood.color.multiplyScalar(0.68);
-  cabinetWood.color.lerp(new THREE.Color(0x38271e), 0.16);
-  cabinetWood.emissive.copy(cabinetWood.color);
-  cabinetWood.emissiveMap = cabinetWood.map;
-  cabinetWood.emissiveIntensity = 0.028;
-  cabinetWood.roughness = Math.max(0.78, cabinetWood.roughness);
-  cabinetWood.envMapIntensity = Math.max(0.36, cabinetWood.envMapIntensity);
-  if (cabinetWood.normalMap) cabinetWood.normalScale.multiplyScalar(1.14);
-  cabinetWood.userData.localValueScale = 0.68;
-  cabinetWood.userData.localIndirectFill = 0.028;
-  cabinetWood.userData.indirectFillSource = "albedo map";
-  cabinetWood.userData.finish = "dark aged oak with retained relief";
-  cabinetWood.userData.biomeSafe = true;
+  // Shared per biome: every cabinet used to clone four materials.
+  const cabinetWood = objectMaterialVariant(materials.wood, "ossuary-oak", (material) => {
+    material.name = "Ossuary dark aged oak PBR material";
+    material.color.multiplyScalar(0.68);
+    material.color.lerp(new THREE.Color(0x38271e), 0.16);
+    material.emissive.copy(material.color);
+    material.emissiveMap = material.map;
+    material.emissiveIntensity = 0.028;
+    material.roughness = Math.max(0.78, material.roughness);
+    material.envMapIntensity = Math.max(0.36, material.envMapIntensity);
+    if (material.normalMap) material.normalScale.multiplyScalar(1.14);
+    material.userData.localValueScale = 0.68;
+    material.userData.localIndirectFill = 0.028;
+    material.userData.indirectFillSource = "albedo map";
+    material.userData.finish = "dark aged oak with retained relief";
+    material.userData.biomeSafe = true;
+  });
 
-  const cabinetIron = materials.iron.clone();
-  cabinetIron.name = "Ossuary readable black iron PBR material";
-  cabinetIron.color.multiplyScalar(0.58);
-  cabinetIron.color.lerp(new THREE.Color(0x1d2225), 0.28);
-  cabinetIron.emissive.setHex(0x030405);
-  cabinetIron.emissiveMap = null;
-  cabinetIron.emissiveIntensity = 0.008;
-  cabinetIron.roughness = THREE.MathUtils.clamp(cabinetIron.roughness, 0.66, 0.74);
-  cabinetIron.metalness = Math.max(cabinetIron.metalness, 0.66);
-  cabinetIron.envMapIntensity = THREE.MathUtils.clamp(cabinetIron.envMapIntensity, 0.78, 0.94);
-  cabinetIron.userData.finish = "dark rough forged iron with restrained highlights";
-  cabinetIron.userData.biomeSafe = true;
+  const cabinetIron = objectMaterialVariant(materials.iron, "ossuary-iron", (material) => {
+    material.name = "Ossuary readable black iron PBR material";
+    material.color.multiplyScalar(0.58);
+    material.color.lerp(new THREE.Color(0x1d2225), 0.28);
+    material.emissive.setHex(0x030405);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0.008;
+    material.roughness = THREE.MathUtils.clamp(material.roughness, 0.66, 0.74);
+    material.metalness = Math.max(material.metalness, 0.66);
+    material.envMapIntensity = THREE.MathUtils.clamp(material.envMapIntensity, 0.78, 0.94);
+    material.userData.finish = "dark rough forged iron with restrained highlights";
+    material.userData.biomeSafe = true;
+  });
 
-  const cabinetBrass = materials.brass.clone();
-  cabinetBrass.name = "Ossuary aged brass hardware PBR material";
-  cabinetBrass.color.multiply(new THREE.Color(0xc59a4a));
-  cabinetBrass.emissive.setHex(0x090602);
-  cabinetBrass.emissiveMap = null;
-  cabinetBrass.emissiveIntensity = 0.016;
-  cabinetBrass.roughness = THREE.MathUtils.clamp(cabinetBrass.roughness, 0.5, 0.64);
-  cabinetBrass.metalness = Math.max(cabinetBrass.metalness, 0.56);
-  cabinetBrass.envMapIntensity = Math.max(cabinetBrass.envMapIntensity, 0.86);
-  cabinetBrass.userData.finish = "aged brass control hardware";
-  cabinetBrass.userData.biomeSafe = true;
+  const cabinetBrass = objectMaterialVariant(materials.brass, "ossuary-brass", (material) => {
+    material.name = "Ossuary aged brass hardware PBR material";
+    material.color.multiply(new THREE.Color(0xc59a4a));
+    material.emissive.setHex(0x090602);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0.016;
+    material.roughness = THREE.MathUtils.clamp(material.roughness, 0.5, 0.64);
+    material.metalness = Math.max(material.metalness, 0.56);
+    material.envMapIntensity = Math.max(material.envMapIntensity, 0.86);
+    material.userData.finish = "aged brass control hardware";
+    material.userData.biomeSafe = true;
+  });
 
-  const displayBoneMaterial = materials.bone.clone();
-  displayBoneMaterial.name = "Ossuary warm bone display PBR material";
-  displayBoneMaterial.color.multiplyScalar(1.18);
-  displayBoneMaterial.color.lerp(new THREE.Color(0xe1d6ad), 0.26);
-  displayBoneMaterial.emissive.setHex(0x241e10);
-  displayBoneMaterial.emissiveMap = null;
-  displayBoneMaterial.emissiveIntensity = 0.07;
-  displayBoneMaterial.roughness = Math.max(0.78, displayBoneMaterial.roughness);
-  displayBoneMaterial.userData.localValueScale = 1.18;
-  displayBoneMaterial.userData.localEmissiveLift = 0.07;
-  displayBoneMaterial.userData.biomeSafe = true;
+  const displayBoneMaterial = objectMaterialVariant(materials.bone, "ossuary-bone", (material) => {
+    material.name = "Ossuary warm bone display PBR material";
+    material.color.multiplyScalar(1.18);
+    material.color.lerp(new THREE.Color(0xe1d6ad), 0.26);
+    material.emissive.setHex(0x241e10);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0.07;
+    material.roughness = Math.max(0.78, material.roughness);
+    material.userData.localValueScale = 1.18;
+    material.userData.localEmissiveLift = 0.07;
+    material.userData.biomeSafe = true;
+  });
 
   const shell = createCarpentryPart("cabinet-shell", "Ossuary cabinet shell", "cabinet-shell");
   const back = addCarpentryMesh(
@@ -925,19 +812,6 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
     shoulderHeight: 1.55,
     apexY: 2.22,
   };
-  for (const x of [-0.34, -0.17, 0, 0.17, 0.34]) {
-    const archRise = Math.sqrt(Math.max(0, 0.44 ** 2 - x ** 2));
-    const top = 1.78 + archRise;
-    const height = top - 0.28;
-    const seam = addCarpentryMesh(
-      shell,
-      new THREE.BoxGeometry(0.014, height, 0.018),
-      cabinetIron,
-      "Ossuary rear vertical plank joint",
-      { surfaceDetail: true },
-    );
-    seam.position.set(x, 0.28 + height * 0.5, -0.369);
-  }
   for (const x of [-0.49, 0.49]) {
     const post = addCarpentryMesh(
       shell,
@@ -1005,7 +879,7 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
   crownShelf.position.set(0, 1.79, 0.01);
   const crown = addCarpentryMesh(
     shell,
-    new THREE.TorusGeometry(0.52, 0.07, 4, 14, Math.PI),
+    new THREE.TorusGeometry(0.52, 0.07, 4, 9, Math.PI),
     cabinetIron,
     "Ossuary segmented iron arch crown",
     { surfaceDetail: true },
@@ -1016,15 +890,6 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
     innerCrownApexY: 2.22,
     contact: true,
   };
-  const rearCrown = addCarpentryMesh(
-    shell,
-    new THREE.TorusGeometry(0.52, 0.07, 4, 14, Math.PI),
-    cabinetIron,
-    "Ossuary rear segmented iron arch crown",
-    { surfaceDetail: true },
-  );
-  rearCrown.position.set(0, 1.77, -0.29);
-  rearCrown.userData.structuralRole = "rear arch closes against the cabinet back";
   const roof = createCarpentryPart(
     "curved-roof",
     "Ossuary continuous curved plank roof",
@@ -1072,17 +937,6 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
     );
     crownBridge.position.set(x, 1.78, 0);
   }
-  for (const y of [0.28, 0.92, 1.54]) {
-    const rearBrace = addCarpentryMesh(
-      shell,
-      new THREE.BoxGeometry(0.88, 0.075, 0.07),
-      cabinetIron,
-      "Ossuary rear horizontal iron brace",
-      { surfaceDetail: true },
-    );
-    rearBrace.position.set(0, y, -0.39);
-  }
-
   for (const side of [-1, 1]) {
     const displayBacking = addCarpentryMesh(
       shell,
@@ -1100,7 +954,35 @@ function ossuaryCabinet(materials: DungeonMaterials): THREE.Group {
 
   const bones = createCarpentryPart("bone-display", "Ossuary paired bone display", "cabinet-shell");
   for (const x of [-0.32, -0.15, 0.15, 0.32]) {
-    addBone(bones, displayBoneMaterial, x, 1.27, 0.31, 0.46, "Ossuary displayed long bone");
+    addBone(bones, displayBoneMaterial, x, 1.3, 0.31, 0.46, "Ossuary displayed long bone");
+  }
+  for (const side of [-1, 1]) {
+    const skull = createCarpentryPart(
+      side < 0 ? "left-skull" : "right-skull",
+      "Ossuary displayed skull pivot",
+      "bone-display",
+    );
+    skull.position.set(side * 0.235, 1.17, 0.335);
+    skull.rotation.y = side * -0.12;
+    addCarpentryMesh(
+      skull,
+      createDisplaySkullGeometry(),
+      displayBoneMaterial,
+      "Ossuary displayed skull",
+    );
+    const hollows = addCarpentryMesh(
+      skull,
+      mergePlaced([
+        { geometry: new THREE.CircleGeometry(0.026, 6), position: [-0.037, -0.008, 0] },
+        { geometry: new THREE.CircleGeometry(0.026, 6), position: [0.037, -0.008, 0] },
+        { geometry: new THREE.CircleGeometry(0.013, 3), position: [0, -0.052, 0.002] },
+      ]),
+      cabinetIron,
+      "Ossuary skull hollows",
+      { surfaceDetail: true },
+    );
+    hollows.position.z = 0.098;
+    bones.add(skull);
   }
 
   const leftDoor = ossuaryDoor(cabinetWood, cabinetIron, cabinetBrass, -1);
@@ -1154,6 +1036,5 @@ export function createImageSculptedProp(
 ): THREE.Group {
   if (family === "high-chair") return highChair(materials);
   if (family === "ritual-table") return ritualTable(materials);
-  if (family === "wall-lantern") return wallLantern(materials);
   return ossuaryCabinet(materials);
 }

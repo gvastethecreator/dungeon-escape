@@ -5,7 +5,7 @@ import { createWallLantern, createWallTorch } from "../src/world/WallTorchFactor
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
 describe("wall torch assembly", () => {
-  test("keeps the flame on the wall and uses radial spherical light only", () => {
+  test("keeps the flame on the wall and uses radial light only", () => {
     const position = new THREE.Vector3(3, 1.42, -4);
     const torch = createWallTorch(position, new THREE.Vector3(0, 0, 1), true);
     torch.root.updateMatrixWorld(true);
@@ -19,18 +19,15 @@ describe("wall torch assembly", () => {
     expect(torch.light?.position.z).toBeGreaterThan(0.8);
     expect(torch.root.getObjectByName("Torch wall plate")).toBeDefined();
     expect(torch.light?.isPointLight).toBe(true);
-    expect(torch.root.getObjectsByProperty("name", "Wall torch spherical light halo")).toHaveLength(
-      2,
-    );
-    // glow card + 2 spherical halos (no forward light cone)
-    expect(torch.halos).toHaveLength(3);
+    // One soft wall card: no spheres with a visible edge and no forward light cone.
+    expect(torch.halos.map((halo) => halo.name)).toEqual(["Torch wall glow card"]);
     expect(torch.flameDetails).toHaveLength(1);
     expect(torch.flameDetails[0]).toBeInstanceOf(THREE.Points);
     expect(torch.root.getObjectByName("Wall torch light volume")).toBeUndefined();
     expect(torch.root.getObjectByName("Torch projected volume")).toBeUndefined();
   });
 
-  test("image-sculpted lantern keeps the light and action hinge on the wall mount", () => {
+  test("image-sculpted lantern keeps the light on the wall mount", () => {
     const lantern = createWallLantern(
       new THREE.Vector3(1, 1.4, 2),
       new THREE.Vector3(1, 0, 0),
@@ -39,13 +36,8 @@ describe("wall torch assembly", () => {
     );
     expect(lantern.root.name).toBe("Image-sculpted wall lantern sconce");
     expect(lantern.root.scale.x).toBeCloseTo(0.76);
-    expect(lantern.root.getObjectByName("Lantern cage door hinge")?.userData.socket.type).toBe(
-      "hinge",
-    );
     expect(lantern.light?.isPointLight).toBe(true);
-    // spherical halo only (no forward light cone)
-    expect(lantern.halos).toHaveLength(1);
-    expect(lantern.root.getObjectByName("Wall lantern spherical light halo")).toBeDefined();
+    expect(lantern.halos.map((halo) => halo.name)).toEqual(["Lantern wall glow card"]);
     expect(lantern.root.getObjectByName("Wall torch light volume")).toBeUndefined();
   });
 });

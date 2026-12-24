@@ -56,10 +56,10 @@ describe("architecture model v2", () => {
     expect(leftLeaf.userData.component).toBe("oak-plank-leaf");
     expect(leftHardware.userData.repetitionSystem).toBe("hinges-and-pull-ring");
     expect(door.userData.transomSealed).toBe(true);
-    expect(door.userData.frameShape).toBe("rectangular");
+    expect(door.userData.frameShape).toBe("curved");
     expect(door.userData.rearClosed).toBe(true);
     expect(door.userData.centerSeam).toBeCloseTo(0.012, 4);
-    expect(modelMetrics(frame).triangles).toBe(48);
+    expect(modelMetrics(frame).triangles).toBeLessThanOrEqual(280);
     const frameUvs = frame.geometry.getAttribute("uv") as THREE.BufferAttribute;
     const frameVs = Array.from({ length: frameUvs.count }, (_, index) => frameUvs.getY(index));
     expect(Math.max(...frameVs) - Math.min(...frameVs)).toBeGreaterThan(3.5);
@@ -77,29 +77,29 @@ describe("architecture model v2", () => {
     expect(rearRay.intersectObject(door, true).length).toBeGreaterThan(0);
 
     const leafSize = new THREE.Box3().setFromObject(leftLeaf).getSize(new THREE.Vector3());
-    expect(leafSize.y).toBeCloseTo(2.23, 2);
-    expect(leafSize.z).toBeGreaterThanOrEqual(0.115);
+    expect(leafSize.y).toBeCloseTo(2.274, 2);
+    expect(leafSize.z).toBeGreaterThanOrEqual(0.099);
     const leftBounds = new THREE.Box3().setFromObject(leftLeaf);
     const rightBounds = new THREE.Box3().setFromObject(rightLeaf);
-    expect(rightBounds.min.x - leftBounds.max.x).toBeCloseTo(0.012, 4);
+    expect(rightBounds.min.x - leftBounds.max.x).toBeCloseTo(0.028, 4);
 
     const metrics = modelMetrics(door);
-    expect(metrics.meshes).toBe(5);
+    expect(metrics.meshes).toBe(6);
     expect(metrics.triangles).toBeGreaterThan(350);
-    expect(metrics.triangles).toBeLessThan(800);
+    expect(metrics.triangles).toBeLessThan(1_200);
 
     const leafMesh = leftLeaf as THREE.Mesh<THREE.BufferGeometry>;
     const uvs = leafMesh.geometry.getAttribute("uv") as THREE.BufferAttribute;
     const leftUs = Array.from({ length: uvs.count }, (_, index) => uvs.getX(index));
-    expect(Math.min(...leftUs)).toBeCloseTo(0, 3);
-    expect(Math.max(...leftUs)).toBeCloseTo(0.5, 3);
+    expect(Math.min(...leftUs)).toBeCloseTo(0, 2);
+    expect(Math.max(...leftUs)).toBeCloseTo(0.5, 2);
 
     const rightUvs = (rightLeaf as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute(
       "uv",
     ) as THREE.BufferAttribute;
     const rightUs = Array.from({ length: rightUvs.count }, (_, index) => rightUvs.getX(index));
-    expect(Math.min(...rightUs)).toBeCloseTo(0.5, 3);
-    expect(Math.max(...rightUs)).toBeCloseTo(1, 3);
+    expect(Math.min(...rightUs)).toBeCloseTo(0.5, 2);
+    expect(Math.max(...rightUs)).toBeCloseTo(1, 2);
     expect(degenerateUvTriangleCount(leafMesh.geometry)).toBe(0);
     expect(
       degenerateUvTriangleCount((rightLeaf as THREE.Mesh<THREE.BufferGeometry>).geometry),

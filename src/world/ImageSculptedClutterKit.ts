@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
+import { mergePlaced, profilePrism, type PlacedGeometry } from "./ObjectGeometryKit";
 import {
   addCarpentryMesh,
   addCarpentryRivets,
@@ -36,32 +37,10 @@ function barrel(materials: DungeonMaterials, index: number): THREE.Group {
     new THREE.Vector2(0.32, 0.89),
     new THREE.Vector2(0.29, 0.94),
   ];
-  addCarpentryMesh(
-    body,
-    new THREE.LatheGeometry(profile, 16),
-    materials.wood,
-    `Barrel ${suffix} low-poly convex oak core`,
-  );
-
-  const staves = createCarpentryPart(
-    `barrel-staves-${suffix}`,
-    `Barrel ${suffix} sixteen-stave system`,
-    `barrel-${suffix}`,
-  );
-  staves.userData.repetitionSystem = { type: "radial-staves", count: 16 };
-  const staveGeometry = new THREE.BoxGeometry(0.135, 0.82, 0.05);
-  for (let staveIndex = 0; staveIndex < 16; staveIndex += 1) {
-    const angle = (staveIndex / 16) * Math.PI * 2;
-    const stave = addCarpentryMesh(
-      staves,
-      staveGeometry,
-      materials.wood,
-      `Barrel ${suffix} tapered stave ${staveIndex + 1}`,
-    );
-    stave.position.set(Math.sin(angle) * 0.37, 0.47, Math.cos(angle) * 0.37);
-    stave.rotation.y = angle;
-    stave.userData.explodeWithParent = true;
-  }
+  // Fourteen flat staves that follow the bulge: one faceted shell, no hidden core.
+  const shell = new THREE.LatheGeometry(profile, 14).toNonIndexed();
+  shell.computeVertexNormals();
+  addCarpentryMesh(body, shell, materials.wood, `Barrel ${suffix} faceted oak stave shell`);
 
   const hoops = createCarpentryPart(
     `barrel-hoops-${suffix}`,
@@ -71,7 +50,7 @@ function barrel(materials: DungeonMaterials, index: number): THREE.Group {
   for (const [hoopIndex, y] of [0.14, 0.47, 0.8].entries()) {
     const hoop = addCarpentryMesh(
       hoops,
-      new THREE.TorusGeometry(0.385, 0.032, 5, 18),
+      new THREE.TorusGeometry(y === 0.47 ? 0.39 : 0.347, 0.026, 4, 14),
       materials.iron,
       `Barrel ${suffix} iron hoop ${hoopIndex + 1}`,
     );
@@ -82,9 +61,9 @@ function barrel(materials: DungeonMaterials, index: number): THREE.Group {
     hoops,
     [0.14, 0.47, 0.8].flatMap((y) =>
       [0, Math.PI / 2, Math.PI, Math.PI * 1.5].map((angle) => ({
-        x: Math.sin(angle) * 0.407,
+        x: Math.sin(angle) * (y === 0.47 ? 0.415 : 0.372),
         y,
-        z: Math.cos(angle) * 0.407,
+        z: Math.cos(angle) * (y === 0.47 ? 0.415 : 0.372),
       })),
     ),
     materials.brass,
@@ -99,23 +78,21 @@ function barrel(materials: DungeonMaterials, index: number): THREE.Group {
   );
   const headDisk = addCarpentryMesh(
     head,
-    new THREE.CylinderGeometry(0.31, 0.31, 0.035, 16),
+    new THREE.CylinderGeometry(0.28, 0.28, 0.02, 14),
     materials.wood,
     `Barrel ${suffix} recessed top head`,
   );
   headDisk.position.y = 0.942;
-  for (let rimIndex = 0; rimIndex < 12; rimIndex += 1) {
-    const angle = (rimIndex / 12) * Math.PI * 2;
-    const block = addCarpentryMesh(
-      head,
-      new THREE.BoxGeometry(0.14, 0.08, 0.09),
-      materials.wood,
-      `Barrel ${suffix} raised head rim block ${rimIndex + 1}`,
-      { surfaceDetail: true },
-    );
-    block.position.set(Math.sin(angle) * 0.31, 0.97, Math.cos(angle) * 0.31);
-    block.rotation.y = angle;
-  }
+  // The stave ends stand proud of the head by one thin chime ring.
+  const chime = addCarpentryMesh(
+    head,
+    new THREE.TorusGeometry(0.288, 0.026, 4, 14),
+    materials.wood,
+    `Barrel ${suffix} raised chime ring`,
+    { surfaceDetail: true },
+  );
+  chime.rotation.x = Math.PI / 2;
+  chime.position.y = 0.955;
   const bung = addCarpentryMesh(
     head,
     new THREE.CylinderGeometry(0.056, 0.048, 0.044, 8),
@@ -126,7 +103,6 @@ function barrel(materials: DungeonMaterials, index: number): THREE.Group {
   bung.position.set(0.09, 0.54, 0.397);
   root.add(
     body,
-    staves,
     hoops,
     head,
     createCarpentrySocket(`Barrel ${suffix} bung socket`, "pour", {
@@ -559,7 +535,7 @@ function urn(materials: DungeonMaterials, index: number): THREE.Group {
   ];
   addCarpentryMesh(
     vessel,
-    new THREE.LatheGeometry(profile, 16),
+    new THREE.LatheGeometry(profile, 11),
     materials.ceramic,
     `Urn ${suffix} faceted ash-ceramic lathed body`,
   );
@@ -577,7 +553,7 @@ function urn(materials: DungeonMaterials, index: number): THREE.Group {
   ].entries()) {
     const band = addCarpentryMesh(
       vessel,
-      new THREE.TorusGeometry(radius, 0.018, 5, 16),
+      new THREE.TorusGeometry(radius, 0.018, 4, 10),
       bandIndex === 1 ? materials.brass : materials.ceramic,
       `Urn ${suffix} stepped collar ${bandIndex + 1}`,
       { surfaceDetail: true },
@@ -620,7 +596,7 @@ function urn(materials: DungeonMaterials, index: number): THREE.Group {
   ];
   const lidMesh = addCarpentryMesh(
     lid,
-    new THREE.LatheGeometry(lidProfile, 16),
+    new THREE.LatheGeometry(lidProfile, 11),
     materials.ceramic,
     `Urn ${suffix} domed ceramic lid and finial`,
   );
@@ -641,7 +617,7 @@ function urn(materials: DungeonMaterials, index: number): THREE.Group {
     stud.position.set(side * 0.325, 0.69, 0);
     const ring = addCarpentryMesh(
       handles,
-      new THREE.TorusGeometry(0.13, 0.018, 5, 14),
+      new THREE.TorusGeometry(0.13, 0.018, 4, 10),
       materials.brass,
       `Urn ${suffix} ${side < 0 ? "left" : "right"} open ring handle`,
     );
@@ -713,10 +689,97 @@ function openWeaponSlotRailGeometry(
   return geometry;
 }
 
+/** Pole weapons left in the rack. The other slots stay empty, so it looks used. */
+const RACK_LOADOUTS: ReadonlyArray<ReadonlyArray<readonly ["spear" | "halberd", number]>> = [
+  [
+    ["spear", 0],
+    ["halberd", 2],
+  ],
+  [
+    ["halberd", 1],
+    ["spear", 3],
+  ],
+  [
+    ["spear", 1],
+    ["spear", 2],
+  ],
+];
+
+function addRackedPoleWeapons(
+  root: THREE.Group,
+  materials: DungeonMaterials,
+  slotCenters: readonly number[],
+  variant: number,
+): void {
+  const shafts: PlacedGeometry[] = [];
+  const heads: PlacedGeometry[] = [];
+  const length = 1.72;
+  // The butt stands in front of the lower rail and the shaft leans into the upper slot.
+  const lean = -0.178;
+  for (const [kind, slot] of RACK_LOADOUTS[variant]!) {
+    const x = slotCenters[slot]!;
+    const at = (along: number): [number, number, number] => [
+      x,
+      0.01 + Math.cos(lean) * along,
+      0.35 + Math.sin(lean) * along,
+    ];
+    const rotation = [lean, 0, 0] as const;
+    shafts.push({
+      geometry: new THREE.CylinderGeometry(0.021, 0.025, length, 5),
+      position: at(length / 2),
+      rotation,
+    });
+    heads.push({
+      geometry: new THREE.CylinderGeometry(0.03, 0.03, 0.13, 6),
+      position: at(length - 0.05),
+      rotation,
+    });
+    if (kind === "spear") {
+      heads.push({
+        geometry: new THREE.OctahedronGeometry(1, 0),
+        position: at(length + 0.17),
+        rotation,
+        scale: [0.062, 0.21, 0.018],
+      });
+      continue;
+    }
+    heads.push(
+      {
+        geometry: new THREE.OctahedronGeometry(1, 0),
+        position: at(length + 0.12),
+        rotation,
+        scale: [0.03, 0.19, 0.018],
+      },
+      {
+        geometry: profilePrism(
+          [
+            [0.02, -0.05],
+            [0.17, -0.15],
+            [0.21, 0],
+            [0.17, 0.15],
+            [0.02, 0.05],
+          ],
+          0.028,
+          0.006,
+        ),
+        position: at(length - 0.06),
+        rotation: [lean, Math.PI / 2, 0],
+      },
+      {
+        geometry: new THREE.ConeGeometry(0.035, 0.15, 4),
+        position: [x - 0.09, at(length - 0.06)[1], at(length - 0.06)[2]],
+        rotation: [0, 0, Math.PI / 2],
+      },
+    );
+  }
+  addCarpentryMesh(root, mergePlaced(shafts), materials.wood, "Racked pole weapon shafts");
+  addCarpentryMesh(root, mergePlaced(heads), materials.iron, "Racked pole weapon iron heads");
+}
+
 function weaponRack(materials: DungeonMaterials, variant: number): THREE.Group {
   const root = createCarpentryPart(
     "weapon-rack-frame",
-    `Empty slotted weapon rack variant ${variant + 1}`,
+    `Slotted weapon rack variant ${variant + 1}`,
     "weapon-rack-frame",
   );
   const posts = createCarpentryPart(
@@ -816,6 +879,7 @@ function weaponRack(materials: DungeonMaterials, variant: number): THREE.Group {
   );
   makerPlate.position.set(0, 1.33, 0.095);
   root.add(posts, rails, braces);
+  addRackedPoleWeapons(root, materials, slotCenters, variant);
   for (let slotIndex = 0; slotIndex < 4; slotIndex += 1) {
     const x = slotCenters[slotIndex]!;
     root.add(

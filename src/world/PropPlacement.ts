@@ -21,18 +21,6 @@ export const WALL_HUGGING_KINDS = new Set([
   "high-chair",
 ]);
 
-/** Free-standing furniture that prefers open floor, not jammed into corners only. */
-export const FLOOR_FURNITURE_KINDS = new Set([
-  "table",
-  "bench",
-  "chair",
-  "ritual-table",
-  "crates",
-  "barrels",
-  "chest",
-  "reliquary",
-]);
-
 export interface WallSeat {
   cell: GridCell;
   /** Unit direction from wall into the room (prop faces this way). */

@@ -4,7 +4,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getDungeonMaterialVariant, type DungeonMaterials } from "./MaterialLibrary";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
 import { createReliquaryAltar } from "./ReliquaryAltar";
-import type { RoomTheme } from "./RoomArtDirection";
 import { createImageSculptedClutter } from "./ImageSculptedClutterKit";
 import {
   addCarpentryMesh,
@@ -894,7 +893,7 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
   ];
   const body = addCarpentryMesh(
     vessel,
-    new THREE.LatheGeometry(profile, 14),
+    new THREE.LatheGeometry(profile, 12),
     ceramic,
     `Urn ${suffix} faceted black ceramic lathed body`,
   );
@@ -902,14 +901,14 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
 
   const foot = addCarpentryMesh(
     vessel,
-    new THREE.CylinderGeometry(0.34, 0.39, 0.12, 14),
+    new THREE.CylinderGeometry(0.34, 0.39, 0.12, 12),
     ceramic,
     `Urn ${suffix} stepped ceramic pedestal foot`,
   );
   foot.position.y = 0.06;
   const upperFoot = addCarpentryMesh(
     vessel,
-    new THREE.CylinderGeometry(0.3, 0.35, 0.12, 14),
+    new THREE.CylinderGeometry(0.3, 0.35, 0.12, 12),
     ceramic,
     `Urn ${suffix} raised ceramic foot collar`,
   );
@@ -923,7 +922,7 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
   ].entries()) {
     const band = addCarpentryMesh(
       vessel,
-      new THREE.TorusGeometry(trim.radius, trim.tube, 5, 16),
+      new THREE.TorusGeometry(trim.radius, trim.tube, 3, 12),
       brass,
       `Urn ${suffix} ${trim.role} brass rim ${index + 1}`,
       { surfaceDetail: true },
@@ -934,40 +933,29 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
 
   const greekBelt = addCarpentryMesh(
     vessel,
-    new THREE.CylinderGeometry(0.47, 0.49, 0.14, 16, 1, true),
+    new THREE.CylinderGeometry(0.47, 0.49, 0.14, 12, 1, true),
     ceramic,
     `Urn ${suffix} incised Greek key shoulder belt`,
     { surfaceDetail: true },
   );
   greekBelt.position.y = 0.98;
 
+  // Flat strokes over the belt: the sides and backs of thin boxes never showed.
   const greekKeyParts: THREE.BufferGeometry[] = [];
   for (let motifIndex = 0; motifIndex < 16; motifIndex += 1) {
     const angle = (motifIndex / 16) * Math.PI * 2;
     const direction = motifIndex % 2 === 0 ? 1 : -1;
-    const radius = 0.486;
-    const center = [Math.sin(angle) * radius, 0.98, Math.cos(angle) * radius] as const;
-    greekKeyParts.push(
-      urnDetailGeometry(new THREE.BoxGeometry(0.17, 0.014, 0.004), center, angle),
-      urnDetailGeometry(
-        new THREE.BoxGeometry(0.014, 0.07, 0.004),
-        [
-          center[0] + Math.cos(angle) * 0.058 * direction,
-          0.995,
-          center[2] - Math.sin(angle) * 0.058 * direction,
-        ],
-        angle,
-      ),
-      urnDetailGeometry(
-        new THREE.BoxGeometry(0.072, 0.014, 0.004),
-        [
-          center[0] + Math.cos(angle) * 0.034 * direction,
-          1.029,
-          center[2] - Math.sin(angle) * 0.034 * direction,
-        ],
-        angle,
-      ),
-    );
+    for (const [width, height, along, y] of [
+      [0.198, 0.02, 0, 0.965],
+      [0.02, 0.07, 0.062 * direction, 1.0],
+      [0.084, 0.02, 0.03 * direction, 1.032],
+    ] as const) {
+      const stroke = new THREE.PlaneGeometry(width, height);
+      stroke.translate(along, 0, 0);
+      greekKeyParts.push(
+        urnDetailGeometry(stroke, [Math.sin(angle) * 0.496, y, Math.cos(angle) * 0.496], angle),
+      );
+    }
   }
   const greekKeyGeometry = mergeGeometries(greekKeyParts, false);
   if (!greekKeyGeometry) throw new Error("Urn Greek key band geometry could not be merged.");
@@ -983,6 +971,11 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
 
   const inlayParts: THREE.BufferGeometry[] = [];
   let inlayCount = 0;
+  // Four-sided stud without the point that would sit inside the clay.
+  const inlayGeometryAt = (radius: number): THREE.BufferGeometry =>
+    new THREE.ConeGeometry(radius, radius, 4, 1, true)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0, radius * 0.3);
   for (const [row, y, radius, count] of [
     [0, 0.36, 0.385, 6],
     [1, 0.52, 0.445, 8],
@@ -993,10 +986,10 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
       const angle = ((index + (row % 2) * 0.5) / count) * Math.PI * 2;
       inlayParts.push(
         urnDetailGeometry(
-          new THREE.OctahedronGeometry(0.045 + ((index + row) % 3) * 0.006, 0),
+          inlayGeometryAt(0.052 + ((index + row) % 3) * 0.007),
           [Math.sin(angle) * radius, y, Math.cos(angle) * radius],
           angle,
-          [0.72, 1.08 + ((index + row) % 2) * 0.22, 0.3],
+          [0.72, 1.08 + ((index + row) % 2) * 0.22, 0.5],
         ),
       );
       inlayCount += 1;
@@ -1038,14 +1031,14 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
   ];
   const lidMesh = addCarpentryMesh(
     lid,
-    new THREE.LatheGeometry(lidProfile, 14),
+    new THREE.LatheGeometry(lidProfile, 10),
     ceramic,
     `Urn ${suffix} domed ceramic lid and finial`,
   );
   lidMesh.position.z = 0.13;
   const lidRim = addCarpentryMesh(
     lid,
-    new THREE.TorusGeometry(0.255, 0.025, 5, 16),
+    new THREE.TorusGeometry(0.255, 0.025, 3, 12),
     brass,
     `Urn ${suffix} lid brass rim`,
     { surfaceDetail: true },
@@ -1083,7 +1076,7 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
     lug.position.set(side * 0.455, 0.91, 0);
     const ring = addCarpentryMesh(
       handles,
-      new THREE.TorusGeometry(0.145, 0.022, 5, 14),
+      new THREE.TorusGeometry(0.145, 0.026, 3, 10),
       brass,
       `Urn ${suffix} ${label} open ring handle`,
     );
@@ -1188,7 +1181,7 @@ function createLectern(materials: DungeonMaterials, variant: number): THREE.Grou
   }
   const ring = addCarpentryMesh(
     door,
-    new THREE.TorusGeometry(0.08, 0.014, 5, 12),
+    new THREE.TorusGeometry(0.08, 0.014, 4, 8),
     materials.brass,
     "Lectern brass ring pull",
   );
@@ -1456,15 +1449,4 @@ export function createDungeonProp(
   if (family === "bookshelf") return createBookshelf(materials, v);
   if (family === "lectern") return createLectern(materials, v);
   return createCoffin(materials, v);
-}
-
-export function propFamiliesForTheme(theme: RoomTheme): readonly PropFamily[] {
-  if (theme === "library") return ["bookshelf", "lectern", "table", "chair"];
-  if (theme === "crypt") return ["coffin", "urns", "bench"];
-  if (theme === "treasure") return ["reliquary", "crates", "barrels"];
-  if (theme === "shrine") return ["reliquary", "lectern", "urns", "bench"];
-  if (theme === "elite" || theme === "combat" || theme === "boss") {
-    return ["weapon-rack", "crates", "bench", "barrels"];
-  }
-  return ["table", "chair", "bookshelf", "barrels"];
 }

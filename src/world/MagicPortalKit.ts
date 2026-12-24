@@ -224,8 +224,9 @@ function portalAccentMaterial(
   const material = source?.clone() ?? new THREE.MeshStandardMaterial();
   material.name = `${profile.biomeId} portal accent material`;
   material.color.setHex(profile.accentColor);
+  // The frame stays masonry; the accents alone carry the biome color.
   material.emissive.setHex(profile.accentColor);
-  material.emissiveIntensity = 0.1;
+  material.emissiveIntensity = profile.architecture === "megalithic" ? 0.1 : 0.22;
   material.metalness = profile.architecture === "industrial" ? 0.72 : 0.08;
   material.roughness =
     profile.architecture === "glacial" || profile.architecture === "shard" ? 0.24 : 0.58;
@@ -503,7 +504,7 @@ function addOrganicStrand(
   name: string,
 ): void {
   const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-  group.add(portalMesh(new THREE.TubeGeometry(curve, 18, radius, 5, false), material, name));
+  group.add(portalMesh(new THREE.TubeGeometry(curve, 9, radius, 5, false), material, name));
 }
 
 function createPortalSignature(
@@ -565,7 +566,7 @@ function createPortalSignature(
       for (const side of [-1, 1]) {
         for (let index = 0; index < 4; index += 1) {
           const rib = portalMesh(
-            new THREE.TorusGeometry(0.28 + index * 0.035, 0.045, 5, 12, Math.PI * 0.72),
+            new THREE.TorusGeometry(0.28 + index * 0.035, 0.05, 4, 7, Math.PI * 0.72),
             frameMaterial,
             `Ossuary rib ${side < 0 ? "left" : "right"} ${index + 1}`,
           );
@@ -656,7 +657,7 @@ function createPortalSignature(
         }
       }
       const gauge = portalMesh(
-        new THREE.TorusGeometry(0.22, 0.055, 6, 18),
+        new THREE.TorusGeometry(0.22, 0.055, 4, 10),
         accentMaterial,
         "Iron pressure gauge",
       );
@@ -871,11 +872,16 @@ function createPortalFrame(
   }
 
   if (profile.architecture !== "megalithic") {
-    const crown = portalMesh(
-      new THREE.TorusGeometry(0.93, 0.19 * profile.crownThickness, 8, 32, Math.PI),
-      frameMaterial,
-      `${profile.signature} crown`,
-    );
+    // Square section on its edge: a chamfered stone moulding, not a pipe.
+    const crownGeometry = new THREE.TorusGeometry(
+      0.93,
+      0.23 * profile.crownThickness,
+      4,
+      14,
+      Math.PI,
+    ).toNonIndexed();
+    crownGeometry.computeVertexNormals();
+    const crown = portalMesh(crownGeometry, frameMaterial, `${profile.signature} crown`);
     crown.position.y = 2.52;
     frame.add(crown);
   }
@@ -1042,7 +1048,7 @@ export function createPortalApertureOutlineGeometry(
   tubeRadius: number,
   inset = 0,
 ): THREE.TubeGeometry {
-  const geometry = new THREE.TubeGeometry(new PortalBoundaryCurve(inset), 72, tubeRadius, 5, true);
+  const geometry = new THREE.TubeGeometry(new PortalBoundaryCurve(inset), 48, tubeRadius, 4, true);
   geometry.name = "Magic portal aperture outline geometry";
   return geometry;
 }

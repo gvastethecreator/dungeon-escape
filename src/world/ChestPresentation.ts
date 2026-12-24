@@ -11,6 +11,16 @@ export const CHEST_OPEN_DAMP = 7.5;
 export const CHEST_CLOSE_DAMP = 5;
 export const CHEST_REVEAL_SECONDS = 0.52;
 export const CHEST_LID_OPEN_RADIANS = -1.18;
+/** The reward starts on the bed of the chest, below the lid, and rises this far. */
+export const CHEST_REWARD_RISE = 0.8;
+/** Small enough for the tallest reward to stay under the closed lid. It grows as it rises. */
+export const CHEST_REWARD_START_SCALE = 0.2;
+
+/** Heavy lid: starts slowly, goes a little past the stop and settles there. */
+export function chestLidSwing(openness: number): number {
+  const eased = openness * openness * (3 - 2 * openness);
+  return eased + 0.22 * openness ** 6 * Math.sin(openness * Math.PI);
+}
 
 /** Damp lid openness and advance reward reveal for one chest. */
 export function updateChestPresentation(chest: StaticChestActor, delta: number): void {
@@ -22,7 +32,7 @@ export function updateChestPresentation(chest: StaticChestActor, delta: number):
   );
   if (Math.abs(nextOpenness - chest.openness) > 0.000_001) {
     chest.openness = nextOpenness;
-    chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chest.openness;
+    chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness);
     chest.runtimeBatch?.updateLidMatrix();
   }
   if (!chest.opened || chest.reward.available || chest.reward.collected) return;
@@ -31,11 +41,17 @@ export function updateChestPresentation(chest: StaticChestActor, delta: number):
   const eased = 1 - Math.pow(1 - reveal, 3);
   // Keep visible so PointLights on power rewards stay in the fixed light count.
   chest.reward.object.visible = true;
-  chest.reward.object.position.y = chest.reward.baseY - 0.34 + eased * 0.34;
+  // Slow start: the lid must be out of the way first.
+  const rise = reveal * reveal * (3 - 2 * reveal);
+  chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
   chest.reward.object.rotation.y += delta * (1.35 + reveal * 1.25);
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
-    .multiplyScalar(0.68 + eased * 0.32 + Math.sin(reveal * Math.PI) * 0.08);
+    .multiplyScalar(
+      CHEST_REWARD_START_SCALE +
+        rise * (1 - CHEST_REWARD_START_SCALE) +
+        Math.sin(reveal * Math.PI) * 0.08 * rise,
+    );
   if (chest.reward.timeFreezeSignal) {
     chest.reward.timeFreezeSignal.light.intensity =
       chest.reward.timeFreezeSignal.baseIntensity * eased;
@@ -61,8 +77,8 @@ export function updateChestPresentation(chest: StaticChestActor, delta: number):
 /** Snap reward into the closed-chest dormant pose after open. */
 export function beginChestRewardReveal(chest: StaticChestActor): void {
   chest.reward.revealTime = 0;
-  chest.reward.object.position.y = chest.reward.baseY - 0.34;
-  chest.reward.object.scale.copy(chest.reward.baseScale).multiplyScalar(0.62);
+  chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE;
+  chest.reward.object.scale.copy(chest.reward.baseScale).multiplyScalar(CHEST_REWARD_START_SCALE);
   if (chest.reward.timeFreezeSignal) chest.reward.timeFreezeSignal.light.intensity = 0;
   if (chest.reward.luminousWardSignal) chest.reward.luminousWardSignal.light.intensity = 0;
   if (chest.reward.annihilationPulseSignal)

@@ -1,34 +1,33 @@
 import * as THREE from "three";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
+import {
+  bevelBoxGeometry,
+  mergePlaced,
+  objectMaterialVariant,
+  projectBoxUvs,
+  strapGeometry,
+  studGeometry,
+  type PlacedGeometry,
+} from "./ObjectGeometryKit";
 
-export type LightingPropFamily =
-  | "wall-torch"
-  | "wall-lantern"
-  | "oil-lantern"
-  | "floor-campfire"
-  | "brazier"
-  | "fluorescent-fixture";
+export type LightingPropFamily = "wall-torch" | "wall-lantern" | "floor-campfire" | "brazier";
 
 const REFERENCE_ROOT = "assets-source/imagegen/model-references-v2/lighting";
 
 const SOURCE_IMAGES: Readonly<Record<LightingPropFamily, string>> = {
   "wall-torch": `${REFERENCE_ROOT}/wall-torch-three-view.png`,
   "wall-lantern": `${REFERENCE_ROOT}/wall-lantern-three-view.png`,
-  "oil-lantern": `${REFERENCE_ROOT}/oil-lantern-three-view.png`,
   "floor-campfire": `${REFERENCE_ROOT}/floor-campfire-three-view.png`,
   brazier: `${REFERENCE_ROOT}/brazier-three-view.png`,
-  "fluorescent-fixture": `${REFERENCE_ROOT}/fluorescent-fixture-three-view.png`,
 };
 
 const TRIANGLE_BUDGETS: Readonly<Record<LightingPropFamily, { target: number; maximum: number }>> =
   {
-    "wall-torch": { target: 1_200, maximum: 2_000 },
+    "wall-torch": { target: 520, maximum: 700 },
     "wall-lantern": { target: 1_100, maximum: 1_800 },
-    "oil-lantern": { target: 1_400, maximum: 2_200 },
     "floor-campfire": { target: 900, maximum: 1_500 },
     brazier: { target: 220, maximum: 400 },
-    "fluorescent-fixture": { target: 24, maximum: 48 },
   };
 
 interface PartOptions {
@@ -122,12 +121,7 @@ function finish(root: THREE.Group, family: LightingPropFamily): THREE.Group {
     approximation: "procedural low-poly reconstruction from admitted three-view crops",
     family,
     units: "meters",
-    origin:
-      family === "oil-lantern" || family === "fluorescent-fixture"
-        ? "ceiling-contact"
-        : family.startsWith("wall-")
-          ? "wall-contact"
-          : "floor-contact",
+    origin: family.startsWith("wall-") ? "wall-contact" : "floor-contact",
     nodes,
     sockets,
     collider: { type: "box", size: size.toArray(), offset: center.toArray() },
@@ -181,74 +175,56 @@ function cylinderBetween(
   return object;
 }
 
-function clearGlassMaterial(): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({
-    color: 0xa8c5c7,
-    transparent: true,
-    opacity: 0.3,
-    roughness: 0.16,
-    metalness: 0,
-    transmission: 0.5,
-    thickness: 0.035,
-    envMapIntensity: 0.55,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  material.name = "Oil lantern clear glass material";
-  return material;
-}
-
-function warmDiffuserMaterial(): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xb0a87b,
-    emissive: 0x746a3f,
-    emissiveIntensity: 0.35,
-    roughness: 0.78,
-    metalness: 0,
-  });
-  material.name = "Fluorescent warm diffuser material";
-  return material;
-}
-
 function charredWoodMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
-  const material = materials.wood.clone();
-  material.name = "Campfire charred wood material";
-  material.color.multiplyScalar(0.16);
-  material.emissive.setHex(0x000000);
-  material.emissiveIntensity = 0;
-  material.roughness = Math.max(0.9, material.roughness);
-  material.metalness = 0;
-  return material;
+  return objectMaterialVariant(materials.wood, "charred-wood", (material) => {
+    material.name = "Shared charred wood material";
+    material.color.multiplyScalar(0.16);
+    material.emissive.setHex(0x000000);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0;
+    material.roughness = Math.max(0.9, material.roughness);
+    material.metalness = 0;
+  });
 }
 
 function blackCoalMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
-  const material = materials.darkStone.clone();
-  material.name = "Campfire black coal material";
-  material.color.setHex(0x171516);
-  material.emissive.setHex(0x000000);
-  material.emissiveIntensity = 0;
-  material.roughness = 1;
-  material.metalness = 0;
-  return material;
+  return objectMaterialVariant(materials.darkStone, "black-coal", (material) => {
+    material.name = "Shared black coal material";
+    material.color.setHex(0x171516);
+    material.emissive.setHex(0x000000);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0;
+    material.roughness = 1;
+    material.metalness = 0;
+  });
 }
 
-function locallyReadableIron(
-  materials: DungeonMaterials,
-  name: string,
-  valueLift: number,
-  indirectFill: number,
-): THREE.MeshStandardMaterial {
-  const material = materials.iron.clone();
-  material.name = name;
-  material.color.offsetHSL(0, -0.015, valueLift);
-  material.roughness = 0.68;
-  material.metalness = 0.48;
-  material.envMapIntensity = Math.max(material.envMapIntensity, 1.2);
-  material.emissive.copy(material.color);
-  material.emissiveMap = material.map;
-  material.emissiveIntensity = indirectFill;
-  material.userData.localValueLift = valueLift;
-  return material;
+/** Coal under a live flame: dark crust, warm cracks. */
+function hotCoalMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
+  return objectMaterialVariant(materials.darkStone, "hot-coal", (material) => {
+    material.name = "Shared hot coal material";
+    material.color.setHex(0x3b2a24);
+    material.emissive.setHex(0xa33c14);
+    material.emissiveMap = material.map;
+    material.emissiveIntensity = 0.5;
+    material.roughness = 1;
+    material.metalness = 0;
+    material.userData.localReadableCoal = true;
+  });
+}
+
+/** One iron for all fire fixtures. Edges stay readable outside the light cone. */
+function fixtureIronMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
+  return objectMaterialVariant(materials.iron, "fixture-iron", (material) => {
+    material.name = "Shared fixture iron";
+    material.color.offsetHSL(0, -0.015, 0.075);
+    material.roughness = 0.66;
+    material.metalness = 0.5;
+    material.envMapIntensity = Math.max(material.envMapIntensity, 1.2);
+    material.emissive.copy(material.color);
+    material.emissiveMap = material.map;
+    material.emissiveIntensity = 0.06;
+  });
 }
 
 function restrainedEmberMaterial(): THREE.MeshStandardMaterial {
@@ -264,468 +240,300 @@ function restrainedEmberMaterial(): THREE.MeshStandardMaterial {
   return material;
 }
 
-function paintedMetalMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
-  const material = materials.paintedSteel.clone();
-  material.name = "Fluorescent painted metal material";
-  material.emissive.setHex(0x000000);
-  material.emissiveIntensity = 0;
-  return material;
-}
-
-function createShieldGeometry(): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, -0.58);
-  shape.lineTo(-0.21, -0.42);
-  shape.lineTo(-0.22, 0.26);
-  shape.lineTo(-0.16, 0.39);
-  shape.lineTo(0, 0.58);
-  shape.lineTo(0.16, 0.39);
-  shape.lineTo(0.22, 0.26);
-  shape.lineTo(0.21, -0.42);
-  shape.closePath();
+/** Flat forged plate with a clipped outline and a chamfered rim. */
+function forgedPlateGeometry(
+  width: number,
+  height: number,
+  point: number,
+  thickness = 0.05,
+): THREE.BufferGeometry {
+  const half = width / 2;
+  const shoulder = height / 2 - point;
+  const shape = new THREE.Shape(
+    [
+      [0, -height / 2],
+      [half * 0.72, -shoulder],
+      [half, -shoulder * 0.35],
+      [half, shoulder],
+      [half * 0.45, height / 2],
+      [-half * 0.45, height / 2],
+      [-half, shoulder],
+      [-half, -shoulder * 0.35],
+      [-half * 0.72, -shoulder],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+  );
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.065,
+    depth: thickness - 0.018,
+    steps: 1,
+    curveSegments: 1,
     bevelEnabled: true,
     bevelSegments: 1,
-    bevelSize: 0.012,
-    bevelThickness: 0.012,
-    curveSegments: 2,
-    steps: 1,
+    bevelSize: 0.018,
+    bevelThickness: 0.018,
+    bevelOffset: -0.018,
   });
-  geometry.translate(0, 0, -0.055);
-  return geometry;
+  // The rear bevel sinks into the wall.
+  geometry.translate(0, 0, -0.014);
+  return projectBoxUvs(geometry, "y");
 }
 
 function wallTorch(materials: DungeonMaterials): THREE.Group {
   const root = pivot("Wall torch base", "root");
-  const plateIron = locallyReadableIron(materials, "Torch dark shield iron", -0.045, 0.025);
-  plateIron.roughness = 0.8;
-  plateIron.metalness = 0.38;
-  const frameIron = locallyReadableIron(materials, "Torch readable forged frame iron", 0.13, 0.105);
+  const iron = fixtureIronMaterial(materials);
+
   const mount = pivot("Torch wall plate", "wall-mount");
   mount.add(
     part(
-      createShieldGeometry(),
-      plateIron,
+      mergePlaced([
+        { geometry: forgedPlateGeometry(0.27, 0.66, 0.12) },
+        { geometry: studGeometry(0.036), position: [0, 0.23, 0.04] },
+        { geometry: studGeometry(0.036), position: [0, -0.19, 0.04] },
+      ]),
+      iron,
       "Torch forged shield plate",
       "shield-plate",
       "blackened-iron",
     ),
   );
-
-  const crown = part(
-    new THREE.BoxGeometry(0.46, 0.075, 0.1),
-    frameIron,
-    "Torch wall crown",
-    "crown-bar",
-    "blackened-iron",
-  );
-  crown.position.set(0, 0.34, 0.03);
-  mount.add(crown);
-  for (const [index, x] of [-0.115, 0.115].entries()) {
-    const bolt = part(
-      new THREE.CylinderGeometry(0.034, 0.038, 0.035, 6),
-      frameIron,
-      `Torch lower front bolt ${index + 1}`,
-      `front-bolt-${index + 1}`,
-      "blackened-iron",
-      { relief: true },
-    );
-    bolt.rotation.x = Math.PI / 2;
-    bolt.position.set(x, -0.37, 0.012);
-    mount.add(bolt);
-  }
-  root.add(mount, socket("Wall contact socket", "wall", [0, 0, -0.055]));
+  root.add(mount, socket("Wall contact socket", "wall", [0, 0, -0.014]));
 
   const bracket = pivot("Torch scroll bracket", "scroll-bracket");
-  const scrollPoints = [
-    new THREE.Vector3(0, -0.25, 0.02),
-    new THREE.Vector3(0, -0.12, 0.2),
-    new THREE.Vector3(0, 0.03, 0.34),
-    new THREE.Vector3(0, 0.17, 0.48),
-    new THREE.Vector3(0, 0.32, 0.58),
-  ];
-  for (let index = 0; index < scrollPoints.length - 1; index += 1) {
-    bracket.add(
-      cylinderBetween(
-        scrollPoints[index]!,
-        scrollPoints[index + 1]!,
-        0.035,
-        frameIron,
-        "Torch welded S bracket segment",
-        `scroll-segment-${index + 1}`,
-        "blackened-iron",
-      ),
-    );
-  }
-  for (let index = 1; index < scrollPoints.length - 1; index += 1) {
-    const elbow = part(
-      new THREE.SphereGeometry(0.038, 6, 4),
-      frameIron,
-      "Torch welded S bracket elbow",
-      `scroll-elbow-${index}`,
+  bracket.add(
+    part(
+      mergePlaced([
+        {
+          geometry: strapGeometry(
+            [
+              [0.02, -0.06],
+              [0.17, -0.1],
+              [0.33, -0.05],
+              [0.45, 0.07],
+              [0.52, 0.22],
+            ],
+            0.045,
+            0.06,
+          ),
+        },
+        { geometry: bevelBoxGeometry([0.05, 0.045, 0.5], 0.01), position: [0, 0.23, 0.27] },
+        {
+          geometry: new THREE.TorusGeometry(0.092, 0.026, 4, 8),
+          position: [0, 0.23, 0.61],
+          rotation: [Math.PI / 2, 0, 0],
+        },
+      ]),
+      iron,
+      "Torch forged bracket",
+      "scroll-bracket-arm",
       "blackened-iron",
-      { relief: true },
-    );
-    elbow.position.copy(scrollPoints[index]!);
-    bracket.add(elbow);
-  }
+    ),
+  );
   root.add(bracket);
 
   const handlePivot = pivot("Torch tapered handle pivot", "handle-pivot");
   const handle = part(
-    new THREE.CylinderGeometry(0.12, 0.045, 0.76, 7),
-    frameIron,
+    new THREE.CylinderGeometry(0.076, 0.046, 0.76, 7),
+    materials.wood,
     "Torch tapered handle",
     "tapered-handle",
-    "blackened-iron",
+    "aged-wood",
   );
   handle.position.set(0, 0.25, 0.61);
   handlePivot.add(handle);
-  const pommel = part(
-    new THREE.SphereGeometry(0.075, 7, 5),
-    frameIron,
-    "Torch handle pommel",
-    "handle-pommel",
-    "blackened-iron",
-    { relief: true },
-  );
-  pommel.position.set(0, -0.155, 0.61);
-  handlePivot.add(pommel);
 
-  const basket = pivot("Torch two-ring basket pivot", "basket-pivot");
-  for (const [index, y] of [0.59, 0.78].entries()) {
-    const ring = part(
-      new THREE.TorusGeometry(index === 0 ? 0.175 : 0.21, 0.028, 6, 14),
-      frameIron,
-      index === 0 ? "Torch basket lower ring" : "Torch basket upper ring",
-      `basket-ring-${index + 1}`,
-      "blackened-iron",
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, y, 0.64);
-    basket.add(ring);
-  }
-  const ribGeometry = new THREE.CylinderGeometry(0.022, 0.022, 0.18, 6);
-  const ribs = new THREE.InstancedMesh(ribGeometry, frameIron, 2);
-  ribs.name = "Torch basket two lateral upright ribs";
-  ribs.castShadow = true;
-  ribs.receiveShadow = true;
-  ribs.userData.partId = "basket-ribs";
-  ribs.userData.materialRole = "blackened-iron";
-  ribs.userData.closedVolume = true;
-  ribs.userData.instanceCount = 2;
-  const ribTransform = new THREE.Object3D();
-  for (const [index, [x, z, tiltX, tiltZ]] of [
-    [-0.145, 0.64, 0, -0.12],
-    [0.145, 0.64, 0, 0.12],
-  ].entries()) {
-    ribTransform.position.set(x, 0.685, z);
-    ribTransform.rotation.set(tiltX, 0, tiltZ);
-    ribTransform.updateMatrix();
-    ribs.setMatrixAt(index, ribTransform.matrix);
-  }
-  ribs.instanceMatrix.needsUpdate = true;
-  basket.add(ribs);
-  const coal = blackCoalMaterial(materials);
-  coal.name = "Torch black coal material";
-  coal.color.setHex(0x3b3130);
-  coal.emissive.setHex(0x2e160f);
-  coal.emissiveIntensity = 0.1;
-  coal.roughness = 1;
-  coal.metalness = 0;
-  coal.userData.localReadableCoal = true;
-  const coalBed = part(
-    new THREE.CylinderGeometry(0.145, 0.155, 0.042, 8),
-    coal,
-    "Torch basket charcoal bed",
-    "basket-charcoal-bed",
-    "black-coal",
+  const cup = new THREE.LatheGeometry(
+    [
+      [0.02, 0],
+      [0.092, 0.012],
+      [0.165, 0.12],
+      [0.19, 0.2],
+      [0.162, 0.2],
+      [0.14, 0.12],
+      [0.02, 0.09],
+      [0.02, 0],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    8,
   );
-  coalBed.position.set(0, 0.655, 0.64);
-  basket.add(coalBed);
-  const coalLumps = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.052, 0), coal, 5);
-  coalLumps.name = "Torch basket coal lumps";
-  coalLumps.castShadow = true;
-  coalLumps.receiveShadow = true;
-  coalLumps.userData.partId = "basket-coal-lumps";
-  coalLumps.userData.materialRole = "black-coal";
-  coalLumps.userData.closedVolume = true;
-  coalLumps.userData.instanceCount = 5;
-  const coalTransform = new THREE.Object3D();
-  for (let index = 0; index < coalLumps.count; index += 1) {
-    const angle = (index / coalLumps.count) * Math.PI * 2;
-    coalTransform.position.set(
-      Math.sin(angle) * 0.075,
-      0.7 + (index % 2) * 0.014,
-      0.64 + Math.cos(angle) * 0.075,
-    );
-    coalTransform.rotation.set(angle * 0.4, angle, angle * 0.25);
-    coalTransform.updateMatrix();
-    coalLumps.setMatrixAt(index, coalTransform.matrix);
-  }
-  coalLumps.instanceMatrix.needsUpdate = true;
-  basket.add(coalLumps);
-  root.add(handlePivot, basket, socket("Torch flame socket", "flame", [0, 0.86, 0.64]));
+  const prongs: PlacedGeometry[] = [0, 1, 2, 3].map((index) => {
+    const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
+    return {
+      geometry: new THREE.ConeGeometry(0.026, 0.24, 4),
+      position: [Math.sin(angle) * 0.2, 0.82, 0.61 + Math.cos(angle) * 0.2],
+      rotation: [Math.cos(angle) * 0.24, 0, -Math.sin(angle) * 0.24],
+    };
+  });
+  const basket = pivot("Torch basket pivot", "basket-pivot");
+  basket.add(
+    part(
+      mergePlaced([
+        { geometry: cup, position: [0, 0.55, 0.61] },
+        ...prongs,
+        // Bands and pommel hold the shaft and break its outline.
+        {
+          geometry: new THREE.CylinderGeometry(0.085, 0.081, 0.05, 7),
+          position: [0, 0.47, 0.61],
+        },
+        {
+          geometry: new THREE.CylinderGeometry(0.064, 0.061, 0.045, 7),
+          position: [0, 0, 0.61],
+        },
+        {
+          geometry: new THREE.ConeGeometry(0.062, 0.13, 6),
+          position: [0, -0.17, 0.61],
+          rotation: [Math.PI, 0, 0],
+        },
+      ]),
+      iron,
+      "Torch iron fire cup",
+      "fire-cup",
+      "blackened-iron",
+    ),
+  );
+  const lumps: PlacedGeometry[] = [0, 1, 2, 3, 4].map((index) => {
+    const angle = (index / 5) * Math.PI * 2;
+    return {
+      geometry: new THREE.TetrahedronGeometry(0.06, 0),
+      position: [
+        Math.sin(angle) * 0.085,
+        0.735 + (index % 2) * 0.014,
+        0.61 + Math.cos(angle) * 0.085,
+      ],
+      rotation: [angle * 0.4, angle, angle * 0.25],
+    };
+  });
+  basket.add(
+    part(
+      mergePlaced([
+        {
+          geometry: new THREE.CylinderGeometry(0.15, 0.14, 0.05, 8),
+          position: [0, 0.7, 0.61],
+        },
+        ...lumps,
+      ]),
+      hotCoalMaterial(materials),
+      "Torch charcoal bed",
+      "basket-charcoal-bed",
+      "black-coal",
+    ),
+  );
+  root.add(handlePivot, basket, socket("Torch flame socket", "flame", [0, 0.86, 0.61]));
   root.userData.detailInventory = [
-    "dark hammered shield plate",
-    "value-separated forged bracket and basket",
-    "oversized two-ring basket with raised matte charcoal bed",
-    "preserved flame socket above the coal bed",
+    "small forged plate with a clipped outline",
+    "curved strap and straight arm that clasp the shaft",
+    "wooden shaft with iron bands and pommel",
+    "octagonal fire cup with four prongs and a hot coal bed",
   ];
   return finish(root, "wall-torch");
 }
 
+const LANTERN_CAGE_Z = 0.42;
+
 function wallLantern(materials: DungeonMaterials): THREE.Group {
   const root = pivot("Wall lantern base", "root");
-  const plateIron = locallyReadableIron(materials, "Lantern dark hammered plate iron", -0.04, 0.02);
-  plateIron.roughness = 0.8;
-  plateIron.metalness = 0.38;
-  const frameIron = locallyReadableIron(materials, "Lantern readable cage iron", 0.085, 0.07);
-  const mount = pivot("Lantern wall mount pivot", "wall-mount");
-  const plate = part(
-    new THREE.BoxGeometry(0.58, 1.2, 0.075),
-    plateIron,
-    "Lantern rectangular iron wall plate",
-    "wall-plate",
-    "blackened-iron",
-  );
-  mount.add(plate);
-  for (const [index, [x, y]] of [
-    [-0.245, 0.44],
-    [0.245, 0.44],
-    [-0.245, -0.51],
-    [0.245, -0.51],
-  ].entries()) {
-    const rivet = part(
-      new THREE.CylinderGeometry(0.03, 0.034, 0.032, 7),
-      materials.brass,
-      `Lantern front brass rivet ${index + 1}`,
-      `front-rivet-${index + 1}`,
-      "aged-brass",
-      { relief: true },
-    );
-    rivet.rotation.x = Math.PI / 2;
-    rivet.position.set(x, y, 0.055);
-    mount.add(rivet);
-  }
-  root.add(mount, socket("Lantern wall contact socket", "wall", [0, 0, -0.038]));
+  const iron = fixtureIronMaterial(materials);
 
-  const bracket = part(
-    new THREE.BoxGeometry(0.1, 0.1, 0.52),
-    frameIron,
-    "Lantern straight projecting bracket",
-    "straight-bracket",
-    "blackened-iron",
+  const mount = pivot("Lantern wall mount pivot", "wall-mount");
+  mount.add(
+    part(
+      mergePlaced([
+        { geometry: forgedPlateGeometry(0.25, 0.6, 0.1), position: [0, 0.36, 0] },
+        { geometry: studGeometry(0.034), position: [0, 0.2, 0.04] },
+        { geometry: studGeometry(0.034), position: [0, 0.58, 0.04] },
+        // Arm, brace and hook carry the cage.
+        {
+          geometry: bevelBoxGeometry([0.05, 0.05, 0.5], 0.011),
+          position: [0, 0.52, 0.26],
+        },
+        {
+          geometry: strapGeometry(
+            [
+              [0.02, 0.24],
+              [0.13, 0.27],
+              [0.23, 0.37],
+              [0.28, 0.5],
+            ],
+            0.038,
+            0.045,
+          ),
+        },
+        {
+          geometry: new THREE.TorusGeometry(0.04, 0.012, 4, 8),
+          position: [0, 0.465, LANTERN_CAGE_Z],
+        },
+      ]),
+      iron,
+      "Lantern forged wall arm",
+      "wall-plate-and-bracket",
+      "blackened-iron",
+    ),
   );
-  bracket.position.set(0, 0.33, 0.27);
-  root.add(bracket);
+  root.add(mount, socket("Lantern wall contact socket", "wall", [0, 0.36, -0.014]));
 
   const cage = pivot("Lantern cage pivot", "cage-pivot");
-  for (const [index, y] of [0.25, -0.31].entries()) {
-    const ring = part(
-      new THREE.TorusGeometry(0.165, 0.028, 6, 16),
-      frameIron,
-      index === 0 ? "Lantern cage upper ring" : "Lantern cage lower ring",
-      `cage-ring-${index + 1}`,
+  const posts: PlacedGeometry[] = [];
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      posts.push({
+        geometry: new THREE.BoxGeometry(0.03, 0.47, 0.03),
+        position: [x * 0.137, -0.04, LANTERN_CAGE_Z + z * 0.137],
+      });
+  cage.add(
+    part(
+      mergePlaced([
+        ...posts,
+        // Pyramid roof with a broad eave: the outline that reads as a lantern.
+        {
+          geometry: new THREE.CylinderGeometry(0.045, 0.265, 0.17, 4),
+          position: [0, 0.31, LANTERN_CAGE_Z],
+          rotation: [0, Math.PI / 4, 0],
+        },
+        {
+          geometry: new THREE.CylinderGeometry(0.05, 0.05, 0.05, 4),
+          position: [0, 0.415, LANTERN_CAGE_Z],
+          rotation: [0, Math.PI / 4, 0],
+        },
+        {
+          geometry: bevelBoxGeometry([0.34, 0.045, 0.34], 0.012),
+          position: [0, 0.205, LANTERN_CAGE_Z],
+        },
+        {
+          geometry: bevelBoxGeometry([0.35, 0.06, 0.35], 0.016),
+          position: [0, -0.3, LANTERN_CAGE_Z],
+        },
+        {
+          geometry: new THREE.ConeGeometry(0.1, 0.09, 4),
+          position: [0, -0.37, LANTERN_CAGE_Z],
+          rotation: [Math.PI, Math.PI / 4, 0],
+        },
+      ]),
+      iron,
+      "Lantern square iron cage",
+      "cage",
       "blackened-iron",
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, y, 0.57);
-    cage.add(ring);
-  }
-  for (const [index, x] of [-0.135, 0.135].entries()) {
-    const bar = part(
-      new THREE.CylinderGeometry(0.012, 0.012, 0.56, 6),
-      frameIron,
-      `Lantern fixed cage bar ${index + 1}`,
-      `fixed-cage-bar-${index + 1}`,
-      "blackened-iron",
-    );
-    bar.position.set(x, -0.03, 0.57);
-    cage.add(bar);
-  }
-
-  const hinge = pivot("Lantern cage door hinge", "door-hinge");
-  hinge.position.set(-0.15, -0.03, 0.585);
-  hinge.rotation.y = -0.95;
-  hinge.userData.socket = {
-    type: "hinge",
-    axis: [0, 1, 0],
-    range: [-1.25, 0.05],
-    restRadians: -0.95,
-  };
-  const doorWidth = 0.3;
-  const doorHeight = 0.46;
-  const doorRail = 0.026;
-  for (const [name, size, x, y] of [
-    ["left", [doorRail, doorHeight - doorRail * 2, 0.024], doorRail / 2, 0],
-    ["right", [doorRail, doorHeight - doorRail * 2, 0.024], doorWidth - doorRail / 2, 0],
-    ["upper", [doorWidth, doorRail, 0.024], doorWidth / 2, doorHeight / 2 - doorRail / 2],
-    ["lower", [doorWidth, doorRail, 0.024], doorWidth / 2, -doorHeight / 2 + doorRail / 2],
-  ] as const) {
-    const rail = part(
-      new THREE.BoxGeometry(...size),
-      frameIron,
-      `Lantern open cage door ${name} rail`,
-      `open-cage-door-${name}-rail`,
-      "blackened-iron",
-    );
-    rail.position.set(x, y, 0);
-    hinge.add(rail);
-  }
-  for (const [index, y] of [-0.15, 0.15].entries()) {
-    const barrel = part(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.11, 6),
-      frameIron,
-      `Lantern hinge barrel ${index + 1}`,
-      `hinge-barrel-${index + 1}`,
-      "blackened-iron",
-      { relief: true },
-    );
-    barrel.position.y = y;
-    hinge.add(barrel);
-  }
-  cage.add(hinge);
-
-  const reservoir = part(
-    new THREE.CylinderGeometry(0.11, 0.15, 0.13, 8),
-    materials.brass,
-    "Lantern squat brass reservoir",
-    "brass-reservoir",
-    "aged-brass",
+    ),
+    part(
+      mergePlaced([
+        {
+          geometry: new THREE.CylinderGeometry(0.075, 0.115, 0.1, 8),
+          position: [0, -0.22, LANTERN_CAGE_Z],
+        },
+        {
+          geometry: new THREE.CylinderGeometry(0.036, 0.046, 0.06, 6),
+          position: [0, -0.14, LANTERN_CAGE_Z],
+        },
+      ]),
+      materials.brass,
+      "Lantern brass oil reservoir",
+      "brass-reservoir",
+      "aged-brass",
+    ),
   );
-  reservoir.position.set(0, -0.2, 0.57);
-  const wickCollar = part(
-    new THREE.CylinderGeometry(0.065, 0.075, 0.04, 8),
-    materials.brass,
-    "Lantern brass wick collar",
-    "brass-wick-collar",
-    "aged-brass",
-  );
-  wickCollar.position.set(0, -0.115, 0.57);
-  const wick = part(
-    new THREE.CylinderGeometry(0.018, 0.022, 0.075, 6),
-    blackCoalMaterial(materials),
-    "Lantern charred wick",
-    "charred-wick",
-    "black-coal",
-  );
-  wick.position.set(0, -0.06, 0.57);
-  cage.add(reservoir, wickCollar, wick);
-  root.add(cage, socket("Lantern flame socket", "flame", [0, 0.03, 0.57]));
+  root.add(cage, socket("Lantern flame socket", "flame", [0, 0.03, LANTERN_CAGE_Z]));
   root.userData.detailInventory = [
-    "dark hammered mount plate",
-    "thin value-separated cage rails",
-    "open four-rail service door",
-    "visible brass reservoir, wick collar, and flame socket",
+    "small forged plate with arm, brace and hook",
+    "square cage under a pyramid roof",
+    "brass oil reservoir below the flame socket",
   ];
   return finish(root, "wall-lantern");
-}
-
-function oilLantern(materials: DungeonMaterials): THREE.Group {
-  const root = pivot("Oil lantern base", "root");
-  const ceilingPlate = part(
-    new THREE.CylinderGeometry(0.15, 0.15, 0.065, 10),
-    materials.iron,
-    "Oil lantern round ceiling plate",
-    "ceiling-mount",
-    "blackened-iron",
-  );
-  ceilingPlate.position.y = -0.0325;
-  root.add(ceilingPlate, socket("Oil lantern ceiling socket", "ceiling", [0, 0, 0]));
-
-  const chain = pivot("Oil lantern five-link chain pivot", "chain-pivot");
-  for (let index = 0; index < 5; index += 1) {
-    const link = part(
-      new THREE.TorusGeometry(0.052, 0.014, 6, 12),
-      materials.iron,
-      `Oil lantern chain link ${index + 1}`,
-      `chain-link-${index + 1}`,
-      "blackened-iron",
-    );
-    link.scale.y = 1.35;
-    link.rotation.y = (index % 2) * (Math.PI / 2);
-    link.position.y = -0.12 - index * 0.105;
-    chain.add(link);
-  }
-  root.add(chain);
-
-  const body = pivot("Oil lantern body pivot", "body-pivot");
-  const dome = part(
-    new THREE.CylinderGeometry(0.235, 0.31, 0.19, 10),
-    materials.iron,
-    "Oil lantern faceted iron dome",
-    "faceted-dome",
-    "blackened-iron",
-  );
-  dome.position.y = -0.76;
-  const roofEye = part(
-    new THREE.TorusGeometry(0.075, 0.016, 6, 12),
-    materials.iron,
-    "Oil lantern load-bearing roof eye",
-    "roof-hanger-eye",
-    "blackened-iron",
-  );
-  roofEye.position.y = -0.655;
-  roofEye.rotation.y = Math.PI / 2 - 0.45;
-  roofEye.userData.attachedTo = ["chain-link-5", "faceted-dome"];
-  body.add(dome, roofEye);
-
-  for (const [index, y] of [-0.88, -1.27].entries()) {
-    const ring = part(
-      new THREE.TorusGeometry(0.23, 0.024, 6, 16),
-      materials.iron,
-      index === 0 ? "Oil lantern top cage ring" : "Oil lantern lower cage ring",
-      `cage-ring-${index + 1}`,
-      "blackened-iron",
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    body.add(ring);
-  }
-  for (let index = 0; index < 4; index += 1) {
-    const angle = (index / 4) * Math.PI * 2;
-    const bar = part(
-      new THREE.CylinderGeometry(0.016, 0.016, 0.39, 6),
-      materials.iron,
-      `Oil lantern cage bar ${index + 1}`,
-      `cage-bar-${index + 1}`,
-      "blackened-iron",
-    );
-    bar.position.set(Math.cos(angle) * 0.205, -1.075, Math.sin(angle) * 0.205);
-    body.add(bar);
-  }
-  const glass = part(
-    new THREE.CylinderGeometry(0.19, 0.19, 0.34, 12),
-    clearGlassMaterial(),
-    "Oil lantern clear glass chamber",
-    "glass-chamber",
-    "clear-glass",
-  );
-  glass.position.y = -1.075;
-  body.add(glass);
-
-  const wickCollar = part(
-    new THREE.CylinderGeometry(0.105, 0.115, 0.08, 10),
-    materials.brass,
-    "Oil lantern brass wick collar",
-    "wick-collar",
-    "aged-brass",
-  );
-  wickCollar.position.y = -1.23;
-  const reservoir = part(
-    new THREE.SphereGeometry(0.25, 10, 6),
-    materials.brass,
-    "Oil lantern flattened brass reservoir",
-    "brass-reservoir",
-    "aged-brass",
-  );
-  reservoir.scale.y = 0.42;
-  reservoir.position.y = -1.38;
-  body.add(wickCollar, reservoir);
-  root.add(body, socket("Oil lantern flame socket", "flame", [0, -1.13, 0]));
-  return finish(root, "oil-lantern");
 }
 
 function floorCampfire(materials: DungeonMaterials, variant: number): THREE.Group {
@@ -821,7 +629,7 @@ function createClosedBowlGeometry(): THREE.LatheGeometry {
 function brazier(materials: DungeonMaterials): THREE.Group {
   const root = pivot("Brazier base", "root");
   root.add(socket("Brazier floor contact socket", "floor", [0, 0, 0]));
-  const iron = locallyReadableIron(materials, "Brazier readable black iron", 0.065, 0.045);
+  const iron = fixtureIronMaterial(materials);
   const lowerFoot = part(
     new THREE.CylinderGeometry(0.29, 0.32, 0.12, 8),
     iron,
@@ -872,8 +680,7 @@ function brazier(materials: DungeonMaterials): THREE.Group {
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 1.105;
 
-  const coal = blackCoalMaterial(materials);
-  coal.name = "Brazier black coal material";
+  const coal = hotCoalMaterial(materials);
   const coalBed = part(
     new THREE.CylinderGeometry(0.34, 0.37, 0.055, 8),
     coal,
@@ -942,34 +749,6 @@ function brazier(materials: DungeonMaterials): THREE.Group {
   return finish(root, "brazier");
 }
 
-function fluorescentFixture(materials: DungeonMaterials): THREE.Group {
-  const root = pivot("Fluorescent fixture base", "root");
-  const housing = part(
-    new THREE.BoxGeometry(1.72, 0.08, 0.48),
-    paintedMetalMaterial(materials),
-    "Fluorescent plain metal housing",
-    "metal-housing",
-    "painted-metal",
-  );
-  housing.position.y = -0.04;
-  const diffuser = part(
-    new THREE.BoxGeometry(1.5, 0.035, 0.31),
-    warmDiffuserMaterial(),
-    "Fluorescent inset warm diffuser",
-    "inset-diffuser",
-    "warm-diffuser",
-  );
-  diffuser.castShadow = false;
-  diffuser.position.y = -0.0975;
-  root.add(
-    housing,
-    diffuser,
-    socket("Fluorescent ceiling socket", "ceiling", [0, 0, 0]),
-    socket("Fluorescent light socket", "area-light", [0, -0.12, 0]),
-  );
-  return finish(root, "fluorescent-fixture");
-}
-
 export function createLightingPropBase(
   family: LightingPropFamily,
   materials: DungeonMaterials,
@@ -977,8 +756,6 @@ export function createLightingPropBase(
 ): THREE.Group {
   if (family === "wall-torch") return wallTorch(materials);
   if (family === "wall-lantern") return wallLantern(materials);
-  if (family === "oil-lantern") return oilLantern(materials);
   if (family === "floor-campfire") return floorCampfire(materials, variant);
-  if (family === "brazier") return brazier(materials);
-  return fluorescentFixture(materials);
+  return brazier(materials);
 }

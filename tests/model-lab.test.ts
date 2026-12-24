@@ -335,10 +335,6 @@ describe("model QA lab", () => {
     frameModelQaCamera(camera, rootsBounds, "front", 4 / 3, "ground-root-tangle");
     expect(camera.position.y).toBeGreaterThan(rootsBounds.center[1]);
     expect(camera.position.z).toBeGreaterThan(rootsBounds.center[2]);
-
-    const fixtureBounds = getModelQaBounds(createModelQaModel("fluorescent-fixture", materials));
-    frameModelQaCamera(camera, fixtureBounds, "front", 4 / 3, "fluorescent-fixture");
-    expect(camera.position.y).toBeLessThan(fixtureBounds.center[1]);
   });
 
   test("maps the campfire entry to the batched production assembly", () => {

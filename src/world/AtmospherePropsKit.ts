@@ -190,29 +190,6 @@ const COBWEB_SIZE = 1.8;
 
 export type CobwebVariant = 0 | 1;
 
-/**
- * Build a cobweb group. `variant` 0 = corner (quarter web, anchors at a wall
- * corner), 1 = wall-ceiling junction (half web). The plane lies in local XZ
- * (horizontal) for ceiling drops or local XY (vertical) for corner walls; the
- * caller rotates it into place.
- */
-export function createCobweb(
-  variant: CobwebVariant = 0,
-  color = 0xb8b4a8,
-  strength = 0.22,
-  mode?: ShaderProgramMode,
-): THREE.Group {
-  const root = new THREE.Group();
-  root.name = variant === 0 ? "Corner cobweb" : "Wall-ceiling cobweb";
-  const material = makeCobwebMaterial(color, strength, variant, mode);
-  const geometry = createCobwebGeometry(variant);
-  const web = new THREE.Mesh(geometry, material);
-  web.name = "Procedural cobweb silk";
-  web.renderOrder = 3;
-  root.add(web);
-  return root;
-}
-
 /** Exposed so the scatter system can build a single shared web material. */
 export function createCobwebMaterial(
   color = 0xb8b4a8,

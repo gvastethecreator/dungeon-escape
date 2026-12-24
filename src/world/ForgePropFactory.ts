@@ -4,11 +4,20 @@ import type { ForgePropMetadata } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createDungeonProp } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
+import {
+  bevelBoxGeometry,
+  mergePlaced,
+  objectMaterialVariant,
+  profilePrism,
+  projectBoxUvs,
+  strapGeometry,
+  studGeometry,
+  type PlacedGeometry,
+} from "./ObjectGeometryKit";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import { linkTextureClone } from "./TextureTreatment";
 import {
   addCarpentryMesh,
-  addCarpentryRivets,
   createCarpentryPart,
   createCarpentrySocket,
   createImageSculptedProp,
@@ -20,7 +29,6 @@ import {
 const IMAGE_SCULPTED_FAMILIES = new Set<ImageSculptedPropFamily>([
   "high-chair",
   "ritual-table",
-  "wall-lantern",
   "ossuary-cabinet",
 ]);
 const METRIC_PROP_FAMILIES = new Set([
@@ -170,460 +178,254 @@ export interface ForgeChestKit {
   lid: THREE.Group;
 }
 
-function createChestArchEndGeometry(radius: number, depth: number): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(-radius, 0);
-  shape.lineTo(radius, 0);
-  for (let index = 0; index <= 8; index += 1) {
-    const angle = (index / 8) * Math.PI;
-    shape.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+/** Seam height between the chest body and its lid. */
+const CHEST_RIM_Y = 0.6;
+const CHEST_LID_DEPTH = 0.4;
+const CHEST_LID_RISE = 0.4;
+
+/** The body opens toward the rim: narrow feet, wide shoulders. */
+function flareChestBody<T extends THREE.BufferGeometry>(geometry: T): T {
+  const position = geometry.getAttribute("position");
+  for (let index = 0; index < position.count; index += 1) {
+    const scale = THREE.MathUtils.lerp(0.84, 1, position.getY(index) / CHEST_RIM_Y);
+    position.setXYZ(
+      index,
+      position.getX(index) * scale,
+      position.getY(index),
+      position.getZ(index) * scale,
+    );
   }
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    steps: 1,
-    bevelEnabled: true,
-    bevelSegments: 1,
-    bevelSize: 0.012,
-    bevelThickness: 0.009,
-  });
-  geometry.translate(0, 0, -depth / 2);
-  geometry.rotateY(Math.PI / 2);
+  geometry.computeVertexNormals();
   return geometry;
 }
 
-type ChestUvAxis = "x" | "y" | "z";
+/** Point on the lid arch in (depth, height), measured from the middle of the rim. */
+function chestLidPoint(turn: number, offset = 0): [number, number] {
+  const angle = (1 - turn) * Math.PI;
+  return [
+    Math.cos(angle) * (CHEST_LID_DEPTH + offset),
+    Math.sin(angle) * (CHEST_LID_RISE + offset),
+  ];
+}
 
-function axisValue(
-  attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
-  index: number,
-  axis: ChestUvAxis,
-): number {
-  if (axis === "x") return attribute.getX(index);
-  if (axis === "y") return attribute.getY(index);
-  return attribute.getZ(index);
+/** Hollow plank arch with a groove at each joint. */
+function chestLidShellGeometry(width: number): THREE.BufferGeometry {
+  const planks = 6;
+  const outline: [number, number][] = [];
+  for (let index = 0; index < planks; index += 1) {
+    if (index > 0) outline.push(chestLidPoint(index / planks, -0.022));
+    outline.push(chestLidPoint((index + 0.05) / planks), chestLidPoint((index + 0.95) / planks));
+  }
+  for (let index = 0; index <= 4; index += 1) outline.push(chestLidPoint(1 - index / 4, -0.07));
+  return projectBoxUvs(profilePrism(outline, width), "x", [0.31, 0.17]);
+}
+
+/** Solid iron end of the lid. It stands above the planks and closes the arch. */
+function chestLidEndGeometry(width: number): THREE.BufferGeometry {
+  const outline = Array.from({ length: 8 }, (_, index) => chestLidPoint(index / 7, 0.045));
+  return projectBoxUvs(profilePrism(outline, width, 0.014), "y");
+}
+
+/** Strap over the lid whose front end hangs over the body as a claw. */
+function chestLidStrapGeometry(): THREE.BufferGeometry {
+  const points = Array.from({ length: 8 }, (_, index) => chestLidPoint(index / 7, 0.03));
+  points.push([CHEST_LID_DEPTH + 0.03, -0.15]);
+  return strapGeometry(points, 0.05, 0.12);
+}
+
+function chestLockCollarGeometry(): THREE.BufferGeometry {
+  const octagon = (radius: number): THREE.Vector2[] =>
+    Array.from({ length: 8 }, (_, index) => {
+      const angle = ((index + 0.5) / 8) * Math.PI * 2;
+      return new THREE.Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    });
+  const shape = new THREE.Shape(octagon(0.115));
+  shape.holes.push(new THREE.Path(octagon(0.07)));
+  const collar = new THREE.ExtrudeGeometry(shape, { depth: 0.05, steps: 1, bevelEnabled: false });
+  return projectBoxUvs(collar, "y");
 }
 
 /**
- * Keep the oak grain at a stable world scale instead of stretching one whole
- * texture over every plank. The preferred axis follows the board length while
- * the seed moves each cut to a different, repeatable part of the source map.
+ * Iron-bound treasure chest: one mesh for each material and moving section.
+ * Light leaks from the seam and the lock while it is closed. The lip and the
+ * collar stand in front of that light when the lid is up, so an open chest is dark.
  */
-function orientChestWoodUvs<T extends THREE.BufferGeometry>(
-  geometry: T,
-  preferredGrainAxis: ChestUvAxis,
-  seed: number,
-): T {
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-  const uv = geometry.getAttribute("uv");
-  if (!position || !normal || !uv) return geometry;
-
-  geometry.computeBoundingBox();
-  const size = geometry.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(1, 1, 1);
-  const dimensions: Record<ChestUvAxis, number> = { x: size.x, y: size.y, z: size.z };
-  const axes: readonly ChestUvAxis[] = ["x", "y", "z"];
-  const worldTileSize = 1.15;
-  const offsetU = (seed * 0.754877666) % 1;
-  const offsetV = (seed * 0.569840291) % 1;
-
-  for (let index = 0; index < position.count; index += 1) {
-    const normalAxis = axes.reduce((largest, candidate) =>
-      Math.abs(axisValue(normal, index, candidate)) > Math.abs(axisValue(normal, index, largest))
-        ? candidate
-        : largest,
-    );
-    const planeAxes = axes.filter((axis) => axis !== normalAxis);
-    const grainAxis = planeAxes.includes(preferredGrainAxis)
-      ? preferredGrainAxis
-      : dimensions[planeAxes[0]] >= dimensions[planeAxes[1]]
-        ? planeAxes[0]
-        : planeAxes[1];
-    const crossAxis = planeAxes.find((axis) => axis !== grainAxis) ?? planeAxes[0];
-    const outwardSign = axisValue(normal, index, normalAxis) < 0 ? -1 : 1;
-    uv.setXY(
-      index,
-      (axisValue(position, index, crossAxis) * outwardSign) / worldTileSize + offsetU,
-      axisValue(position, index, grainAxis) / worldTileSize + offsetV,
-    );
-  }
-  uv.needsUpdate = true;
-  geometry.userData.woodUvLayout = {
-    grainAxis: preferredGrainAxis,
-    worldTileSize,
-    seed,
-  };
-  return geometry;
-}
-
-function chestWoodBoxGeometry(
-  size: readonly [number, number, number],
-  preferredGrainAxis: ChestUvAxis,
-  seed: number,
-): THREE.BoxGeometry {
-  return orientChestWoodUvs(
-    new THREE.BoxGeometry(size[0], size[1], size[2]),
-    preferredGrainAxis,
-    seed,
-  );
-}
-
 export function createForgeChest(materials: DungeonMaterials): ForgeChestKit {
   const root = new THREE.Group();
-  root.name = "Image-sculpted iron-bound treasure chest v2";
+  root.name = "Image-sculpted iron-bound treasure chest v3";
+  const seamLight = objectMaterialVariant(materials.brass, "chest-lock", (material) => {
+    material.name = "Shared chest seam light";
+    material.emissive.setHex(0xffa23a);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 1.5;
+  });
+  const signs = [-1, 1] as const;
 
   const body = createCarpentryPart("chest-body", "Chest framed plank body", "chest-body");
-  root.add(body);
-  const plankWidth = 1.22 / 5;
-  for (let index = 0; index < 5; index += 1) {
-    const x = -0.61 + plankWidth / 2 + index * plankWidth;
-    for (const z of [-0.38, 0.38]) {
-      const plank = addCarpentryMesh(
-        body,
-        chestWoodBoxGeometry([plankWidth - 0.009, 0.5, 0.055], "y", index * 2 + (z > 0 ? 1 : 2)),
-        materials.wood,
-        `${z > 0 ? "Front" : "Rear"} chest body plank ${index + 1}`,
-      );
-      plank.position.set(x, 0.35, z);
-    }
-  }
-  for (const x of [-0.635, 0.635]) {
-    for (let index = 0; index < 4; index += 1) {
-      const plank = addCarpentryMesh(
-        body,
-        chestWoodBoxGeometry([0.055, 0.5, 0.185], "y", 20 + index * 2 + (x > 0 ? 1 : 2)),
-        materials.wood,
-        `${x > 0 ? "Right" : "Left"} chest side plank ${index + 1}`,
-      );
-      plank.position.set(x, 0.35, -0.2775 + index * 0.185);
-    }
-  }
-  const panelSeams = createCarpentryPart(
-    "chest-panel-seams",
-    "Chest recessed plank seam system",
-    "chest-body",
-  );
-  for (const z of [-0.38, 0.38]) {
-    for (const x of [-0.366, -0.122, 0.122, 0.366]) {
-      const seam = addCarpentryMesh(
-        panelSeams,
-        new THREE.BoxGeometry(0.012, 0.44, 0.018),
-        materials.iron,
-        `${z > 0 ? "Front" : "Rear"} chest recessed vertical plank seam`,
-        { surfaceDetail: true },
-      );
-      seam.position.set(x, 0.35, z + Math.sign(z) * 0.034);
-    }
-  }
-  for (const x of [-0.635, 0.635]) {
-    for (const z of [-0.185, 0, 0.185]) {
-      const seam = addCarpentryMesh(
-        panelSeams,
-        new THREE.BoxGeometry(0.018, 0.44, 0.012),
-        materials.iron,
-        `${x > 0 ? "Right" : "Left"} chest recessed side plank seam`,
-        { surfaceDetail: true },
-      );
-      seam.position.set(x + Math.sign(x) * 0.034, 0.35, z);
-    }
-  }
-  body.add(panelSeams);
-  const floor = addCarpentryMesh(
-    body,
-    chestWoodBoxGeometry([1.28, 0.08, 0.82], "x", 31),
-    materials.wood,
-    "Chest raised bottom board",
-  );
-  floor.position.y = 0.09;
-  const plinth = addCarpentryMesh(
-    body,
-    orientChestWoodUvs(taperedChamferBoxGeometry([1.42, 0.09, 0.9], 0.018, 1.02, 0.98), "x", 32),
-    materials.wood,
-    "Chest grounded timber plinth",
-  );
-  plinth.position.y = 0.055;
-  for (const x of [-0.55, 0.55]) {
-    for (const z of [-0.32, 0.32]) {
-      const foot = addCarpentryMesh(
-        body,
-        orientChestWoodUvs(
-          taperedChamferBoxGeometry([0.2, 0.08, 0.18], 0.015, 1.08, 0.96),
-          "y",
-          34 + (x > 0 ? 2 : 0) + (z > 0 ? 1 : 0),
+  const planks: PlacedGeometry[] = [
+    // The hoard bed closes the box below the rim.
+    { geometry: new THREE.BoxGeometry(1.12, 0.06, 0.62), position: [0, 0.4, 0] },
+  ];
+  for (const y of [0.18, 0.34, 0.5]) {
+    planks.push({
+      geometry: flareChestBody(
+        bevelBoxGeometry([1.2, 0.156, 0.05], 0.014, { grain: "x" }).translate(0, y, 0.33),
+      ),
+    });
+    for (const side of signs)
+      planks.push({
+        geometry: flareChestBody(
+          bevelBoxGeometry([0.05, 0.156, 0.62], 0.014, { grain: "z" }).translate(side * 0.59, y, 0),
         ),
-        materials.wood,
-        "Chest short timber foot",
-      );
-      foot.position.set(x, 0.025, z);
-    }
+      });
   }
+  planks.push({
+    geometry: flareChestBody(
+      projectBoxUvs(new THREE.BoxGeometry(1.2, 0.48, 0.05).translate(0, 0.34, -0.33), "x"),
+    ),
+  });
+  addCarpentryMesh(body, mergePlaced(planks), materials.wood, "Chest body planks");
 
-  for (const y of [0.14, 0.58]) {
-    for (const z of [-0.414, 0.414]) {
-      const rail = addCarpentryMesh(
-        body,
-        taperedChamferBoxGeometry([1.36, 0.1, 0.075], 0.018),
-        materials.iron,
-        `${y > 0.3 ? "Upper" : "Lower"} ${z > 0 ? "front" : "rear"} iron rail`,
+  const frame: PlacedGeometry[] = [];
+  for (const x of signs) {
+    for (const z of signs) {
+      frame.push(
+        {
+          geometry: flareChestBody(
+            bevelBoxGeometry([0.17, 0.46, 0.14], 0.02).translate(x * 0.575, 0.34, z * 0.31),
+          ),
+        },
+        // Wide clawed foot: the dark gap under the chest lifts it from the floor.
+        {
+          geometry: bevelBoxGeometry([0.24, 0.13, 0.2], 0.03, { topScale: 0.74 }),
+          position: [x * 0.5, 0.065, z * 0.275],
+        },
       );
-      rail.position.set(0, y, z);
     }
-    for (const x of [-0.69, 0.69]) {
-      const sideRail = addCarpentryMesh(
-        body,
-        taperedChamferBoxGeometry([0.075, 0.1, 0.82], 0.018),
-        materials.iron,
-        `${y > 0.3 ? "Upper" : "Lower"} chest side iron rail`,
-      );
-      sideRail.position.set(x, y, 0);
-    }
-  }
-  for (const x of [-0.67, 0.67]) {
-    for (const z of [-0.4, 0.4]) {
-      const post = addCarpentryMesh(
-        body,
-        taperedChamferBoxGeometry([0.15, 0.58, 0.11], 0.018, 1.02, 0.98),
-        materials.iron,
-        "Chest iron corner post",
-      );
-      post.position.set(x, 0.35, z);
-    }
-  }
-  for (const x of [-0.67, 0.67]) {
-    for (const y of [0.14, 0.58]) {
-      for (const z of [-0.445, 0.445]) {
-        const plate = addCarpentryMesh(
-          body,
-          new THREE.BoxGeometry(0.18, 0.15, 0.055),
-          materials.iron,
-          "Chest square corner reinforcement plate",
-          { surfaceDetail: true },
-        );
-        plate.position.set(x, y, z);
-      }
-    }
-  }
-  for (const x of [-0.43, 0.43]) {
-    const anchorPlate = addCarpentryMesh(
-      body,
-      new THREE.BoxGeometry(0.15, 0.14, 0.055),
-      materials.iron,
-      "Chest lid strap front anchor plate",
-      { surfaceDetail: true },
+    frame.push(
+      {
+        geometry: flareChestBody(
+          bevelBoxGeometry([0.05, 0.08, 0.72], 0.016).translate(x * 0.625, 0.55, 0),
+        ),
+      },
+      {
+        geometry: flareChestBody(
+          bevelBoxGeometry([0.14, 0.13, 0.17], 0.03).translate(x * 0.64, 0.45, 0),
+        ),
+      },
+      {
+        geometry: projectBoxUvs(new THREE.TorusGeometry(0.115, 0.026, 4, 8), "y"),
+        position: [x * 0.665, 0.36, 0],
+        rotation: [0, Math.PI / 2, x * 0.28],
+      },
+      { geometry: studGeometry(0.034), position: [x * 0.545, 0.44, 0.37] },
+      { geometry: studGeometry(0.034), position: [x * 0.51, 0.24, 0.35] },
     );
-    anchorPlate.position.set(x, 0.58, 0.448);
   }
+  for (const z of signs) {
+    frame.push(
+      {
+        geometry: flareChestBody(
+          bevelBoxGeometry([1.24, 0.08, 0.05], 0.016).translate(0, 0.55, z * 0.365),
+        ),
+      },
+      {
+        geometry: flareChestBody(
+          bevelBoxGeometry([1.2, 0.07, 0.05], 0.016).translate(0, 0.135, z * 0.355),
+        ),
+      },
+    );
+  }
+  addCarpentryMesh(body, mergePlaced(frame), materials.iron, "Chest iron frame and claw feet");
+  root.add(body);
 
   const lid = createCarpentryPart("chest-lid", "Chest lid hinge", "chest-lid");
-  lid.position.set(0, 0.62, -0.42);
+  lid.position.set(0, CHEST_RIM_Y, -0.37);
   lid.userData.hinge = {
     axis: [1, 0, 0],
     closedRadians: 0,
     openRadians: -Math.PI * 0.58,
   };
   root.add(lid);
-  const lidShell = createCarpentryPart("chest-lid-shell", "Chest arched lid", "chest-lid");
-  lid.add(lidShell);
-  const lidRadius = 0.42;
-  const lidCenterZ = 0.42;
-  const lidPlankCount = 9;
-  const lidArcWidth = (Math.PI * lidRadius) / (lidPlankCount - 1);
-  for (let index = 0; index < lidPlankCount; index += 1) {
-    const angle = Math.PI - (index / (lidPlankCount - 1)) * Math.PI;
-    const stave = addCarpentryMesh(
-      lidShell,
-      chestWoodBoxGeometry([1.28, 0.075, lidArcWidth * 1.04], "x", 40 + index),
-      materials.wood,
-      `Chest arched lid stave ${index + 1}`,
-    );
-    stave.position.set(0, Math.sin(angle) * lidRadius, lidCenterZ + Math.cos(angle) * lidRadius);
-    stave.rotation.x = Math.PI / 2 - angle;
-  }
-  const underside = addCarpentryMesh(
-    lidShell,
-    chestWoodBoxGeometry([1.24, 0.06, 0.78], "x", 51),
-    materials.wood,
-    "Chest closed lid underside panel",
-  );
-  underside.position.set(0, 0, lidCenterZ);
-  for (const x of [-0.655, 0.655]) {
-    const endPanel = addCarpentryMesh(
-      lidShell,
-      orientChestWoodUvs(createChestArchEndGeometry(lidRadius, 0.055), "y", x < 0 ? 52 : 53),
-      materials.wood,
-      `${x < 0 ? "Left" : "Right"} chest lid solid arched end panel`,
-    );
-    endPanel.position.set(x, 0, lidCenterZ);
-  }
-  const lidStraps = createCarpentryPart(
-    "chest-lid-straps",
-    "Chest segmented arched lid straps",
-    "chest-lid",
-  );
-  const strapRadius = lidRadius + 0.045;
-  for (const x of [-0.43, 0.43]) {
-    for (let index = 0; index < lidPlankCount; index += 1) {
-      const angle = Math.PI - (index / (lidPlankCount - 1)) * Math.PI;
-      const strap = addCarpentryMesh(
-        lidStraps,
-        new THREE.BoxGeometry(0.075, 0.035, lidArcWidth * 1.045),
-        materials.iron,
-        "Chest arched lid iron rib",
-      );
-      strap.position.set(
-        x,
-        Math.sin(angle) * strapRadius,
-        lidCenterZ + Math.cos(angle) * strapRadius,
-      );
-      strap.rotation.x = Math.PI / 2 - angle;
-    }
-  }
-  lid.add(lidStraps);
-  for (const x of [-0.66, 0.66]) {
-    const endBand = addCarpentryMesh(
-      lid,
-      new THREE.TorusGeometry(lidRadius + 0.044, 0.026, 4, 16, Math.PI),
-      materials.iron,
-      "Chest lid iron end band",
-      { surfaceDetail: true },
-    );
-    endBand.rotation.y = Math.PI / 2;
-    endBand.position.set(x, 0, lidCenterZ);
-  }
-
-  const lockPart = createCarpentryPart("chest-lock", "Chest lock assembly", "lock");
-  const lock = addCarpentryMesh(
-    lockPart,
-    taperedChamferBoxGeometry([0.3, 0.3, 0.085], 0.025),
-    materials.brass,
-    "Chest lock",
-  );
-  lock.position.set(0, 0.52, 0.47);
-  const lockBoss = addCarpentryMesh(
-    lockPart,
-    taperedChamferBoxGeometry([0.19, 0.2, 0.055], 0.018),
-    materials.brass,
-    "Chest lock raised center boss",
-    { surfaceDetail: true },
-  );
-  lockBoss.position.set(0, 0.52, 0.525);
-  const keySlot = addCarpentryMesh(
-    lockPart,
-    new THREE.BoxGeometry(0.032, 0.09, 0.018),
-    materials.iron,
-    "Chest lock key slot",
-    { surfaceDetail: true },
-  );
-  keySlot.position.set(0, 0.51, 0.56);
-  addCarpentryRivets(
-    lockPart,
-    [-0.1, 0.1].flatMap((x) => [0.42, 0.62].map((y) => ({ x, y, z: 0.53 }))),
-    materials.iron,
-    "Chest lock plate fasteners",
-    0.018,
-  );
-  root.add(lockPart);
-
-  const handles = createCarpentryPart("side-handles", "Chest ring handles", "chest-body");
-  for (const x of [-0.714, 0.714]) {
-    const mountingPlate = addCarpentryMesh(
-      handles,
-      taperedChamferBoxGeometry([0.055, 0.34, 0.2], 0.018),
-      materials.iron,
-      "Chest side handle mounting plate",
-    );
-    mountingPlate.position.set(x, 0.4, 0);
-    const ring = addCarpentryMesh(
-      handles,
-      new THREE.TorusGeometry(0.12, 0.022, 4, 12),
-      materials.brass,
-      "Chest brass side ring",
-    );
-    ring.rotation.y = Math.PI / 2;
-    ring.position.set(x + Math.sign(x) * 0.026, 0.4, 0);
-    for (const y of [0.3, 0.5]) {
-      const stud = addCarpentryMesh(
-        handles,
-        new THREE.CylinderGeometry(0.038, 0.038, 0.035, 6),
-        materials.iron,
-        "Chest ring mounting stud",
-        { surfaceDetail: true },
-      );
-      stud.rotation.z = Math.PI / 2;
-      stud.position.set(x + Math.sign(x) * 0.034, y, 0);
-    }
-  }
-  root.add(handles);
-
-  const hinges = createCarpentryPart("rear-hinges", "Chest rear hinge pair", "chest-lid");
-  for (const x of [-0.42, 0.42]) {
-    const bodyLeaf = addCarpentryMesh(
-      hinges,
-      taperedChamferBoxGeometry([0.3, 0.085, 0.055], 0.014),
-      materials.iron,
-      "Chest rear body hinge leaf",
-    );
-    bodyLeaf.position.set(x, 0.58, -0.445);
-    const hinge = addCarpentryMesh(
-      hinges,
-      new THREE.CylinderGeometry(0.048, 0.048, 0.24, 6),
-      materials.iron,
-      "Chest rear hinge barrel",
-    );
-    hinge.rotation.z = Math.PI / 2;
-    hinge.position.set(x, 0.63, -0.438);
-    const lidLeaf = addCarpentryMesh(
-      lid,
-      taperedChamferBoxGeometry([0.3, 0.065, 0.16], 0.014),
-      materials.iron,
-      "Chest moving lid hinge leaf",
-      { surfaceDetail: true },
-    );
-    lidLeaf.position.set(x, 0.035, 0.08);
-  }
-  root.add(hinges);
-
-  addCarpentryRivets(
-    body,
-    [-0.56, 0.56].flatMap((x) => [0.17, 0.55].map((y) => ({ x, y, z: 0.456 }))),
-    materials.iron,
-    "Chest front rail fasteners",
-    0.025,
-  );
-  addCarpentryRivets(
-    body,
-    [-0.67, 0.67].flatMap((x) => [
-      { x, y: 0.14, z: 0.48 },
-      { x, y: 0.58, z: 0.48 },
-      { x, y: 0.58, z: -0.48 },
-    ]),
-    materials.brass,
-    "Chest corner plate fasteners",
-    0.024,
-  );
-  addCarpentryRivets(
-    body,
-    [-0.43, 0.43].map((x) => ({ x, y: 0.58, z: 0.488 })),
-    materials.brass,
-    "Chest lid strap anchor fasteners",
-    0.022,
-  );
-  addCarpentryRivets(
+  // The arch is authored around the middle of the rim.
+  const center = -lid.position.z;
+  const front = center + CHEST_LID_DEPTH;
+  addCarpentryMesh(
     lid,
-    [-0.43, 0.43].flatMap((x) =>
-      [0.22, 0.5, 0.78].map((fraction) => {
-        const angle = fraction * Math.PI;
-        return {
-          x,
-          y: Math.sin(angle) * (lidRadius + 0.064),
-          z: lidCenterZ + Math.cos(angle) * (lidRadius + 0.064),
-        };
-      }),
-    ),
-    materials.iron,
-    "Chest lid strap fasteners",
-    0.023,
+    mergePlaced([{ geometry: chestLidShellGeometry(1.2), position: [0, 0.01, center] }]),
+    materials.wood,
+    "Chest arched lid",
   );
+
+  const crest: PlacedGeometry[] = [
+    // The lip under the seam light. It hides the light when the lid is up.
+    {
+      geometry: bevelBoxGeometry([1.24, 0.05, 0.1], 0.016),
+      position: [0, 0.018, front + 0.035],
+    },
+    {
+      geometry: projectBoxUvs(
+        profilePrism(
+          [
+            [0, 0.17],
+            [0.06, 0.15],
+            [0.06, -0.12],
+            [0.03, -0.2],
+            [0, -0.2],
+          ],
+          0.32,
+          0.012,
+        ),
+        "y",
+      ),
+      position: [0, 0, front + 0.045],
+    },
+    { geometry: chestLockCollarGeometry(), position: [0, -0.02, front + 0.1] },
+    {
+      geometry: new THREE.BoxGeometry(0.032, 0.085, 0.02),
+      position: [0, -0.03, front + 0.122],
+    },
+    ...[-0.42, 0.42].map((x) => ({
+      geometry: new THREE.CylinderGeometry(0.045, 0.045, 0.26, 6),
+      position: [x, 0.01, -0.03] as const,
+      rotation: [0, 0, Math.PI / 2] as const,
+    })),
+  ];
+  for (const x of signs) {
+    crest.push(
+      { geometry: chestLidEndGeometry(0.11), position: [x * 0.6, 0.005, center] },
+      // The horns break the round outline of the lid.
+      {
+        geometry: new THREE.ConeGeometry(0.06, 0.17, 4),
+        position: [x * 0.62, CHEST_LID_RISE + 0.1, center],
+        rotation: [0, Math.PI / 4, x * -0.22],
+      },
+      { geometry: chestLidStrapGeometry(), position: [x * 0.3, 0.01, center] },
+    );
+    for (const turn of [0.5, 0.72, 0.9]) {
+      const [z, y] = chestLidPoint(turn, 0.055);
+      crest.push({ geometry: studGeometry(0.036), position: [x * 0.3, y + 0.01, center + z] });
+    }
+  }
+  addCarpentryMesh(lid, mergePlaced(crest), materials.iron, "Chest lid iron crest");
+
+  const lock = addCarpentryMesh(
+    lid,
+    mergePlaced([
+      // One face, turned a little down: with the lid up it shows from no side.
+      {
+        geometry: new THREE.PlaneGeometry(1.1, 0.04),
+        position: [0, 0.058, front + 0.02],
+        rotation: [0.3, 0, 0],
+      },
+      { geometry: new THREE.CircleGeometry(0.074, 8), position: [0, -0.02, front + 0.108] },
+    ]),
+    seamLight,
+    "Chest lock",
+    { surfaceDetail: true },
+  );
+  lock.castShadow = false;
+
   root.add(
     createCarpentrySocket("Chest loot socket", "loot", { x: 0, y: 0.5, z: 0 }),
     createCarpentrySocket("Chest interaction socket", "interaction", {
@@ -632,7 +434,7 @@ export function createForgeChest(materials: DungeonMaterials): ForgeChestKit {
       z: 0.78,
     }),
   );
-  root.scale.set(0.92, 1, 0.8);
+  root.scale.setScalar(1.09);
   finalizeCarpentryModel(root, {
     id: "treasure-chest",
     family: "treasure-chest",

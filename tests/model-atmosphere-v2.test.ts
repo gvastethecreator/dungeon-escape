@@ -153,7 +153,7 @@ describe("image-sculpted hanging model set v2", () => {
       ["root-cluster", "Attached moss clump", 3],
       ["hanging-chain", "Alternating rectangular forged chain link", 6],
       ["hanging-vine", "Attached vine tendril", 3],
-      ["hanging-vine", "Pointed low-poly vine leaf", 3],
+      ["hanging-vine", "Pointed low-poly vine leaves", 1],
     ];
     for (const [family, name, count] of expectedCounts) {
       const root = createImageSculptedHanging(family, materials, 2.4, 0);
@@ -167,8 +167,8 @@ describe("image-sculpted hanging model set v2", () => {
     expect(cloth.userData.sideCutCount).toBe(2);
     const vine = createImageSculptedHanging("hanging-vine", materials, 2.4, 0);
     expect(
-      (vine.getObjectByName("Pointed low-poly vine leaf") as THREE.Mesh).geometry,
-    ).toBeInstanceOf(THREE.ExtrudeGeometry);
+      vine.getObjectByName("Pointed low-poly vine leaves")!.userData.leafCount,
+    ).toBeGreaterThanOrEqual(30);
   });
 
   test("keeps the cage and banner load paths physically continuous", () => {

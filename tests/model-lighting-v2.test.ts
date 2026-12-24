@@ -70,13 +70,11 @@ describe("lighting model family v2", () => {
   const families: readonly LightingPropFamily[] = [
     "wall-torch",
     "wall-lantern",
-    "oil-lantern",
     "floor-campfire",
     "brazier",
-    "fluorescent-fixture",
   ];
 
-  test("all six stable base builders expose closed named parts, action sockets and budgets", () => {
+  test("all stable base builders expose closed named parts, action sockets and budgets", () => {
     for (const family of families) {
       const root = createLightingPropBase(family, createDungeonMaterials({ compact: true }));
       const solidMeshes = meshes(root);
@@ -110,83 +108,36 @@ describe("lighting model family v2", () => {
     }
   });
 
-  test("wall torch keeps its exact shield hardware and two-ring basket", () => {
+  test("wall torch carries its shaft and fire cup clear of a dark wall plate", () => {
     const root = createLightingPropBase("wall-torch", createDungeonMaterials());
-    const shield = root.getObjectByName("Torch forged shield plate") as THREE.Mesh;
-    const handle = root.getObjectByName("Torch tapered handle") as THREE.Mesh;
-    const lowerRing = root.getObjectByName("Torch basket lower ring") as THREE.Mesh;
-    const upperRing = root.getObjectByName("Torch basket upper ring") as THREE.Mesh;
-    const coalBed = root.getObjectByName("Torch basket charcoal bed") as THREE.Mesh;
-    expect(shield).toBeDefined();
-    expect(root.getObjectByName("Torch scroll bracket")).toBeDefined();
-    expect(countNames(root, /^Torch lower front bolt \d$/)).toBe(2);
-    expect(countNames(root, /^Torch basket (lower|upper) ring$/)).toBe(2);
-    const ribs = root.getObjectByName(
-      "Torch basket two lateral upright ribs",
-    ) as THREE.InstancedMesh;
-    expect(ribs.count).toBe(2);
-    expect(root.getObjectByName("Torch basket charcoal bed")).toBeDefined();
-    expect((root.getObjectByName("Torch basket coal lumps") as THREE.InstancedMesh).count).toBe(5);
-    expect(materialLightness(shield.material as THREE.Material)).toBeLessThan(
-      materialLightness(upperRing.material as THREE.Material),
-    );
-    const handleBounds = worldBounds(handle);
-    expect(handleBounds.getSize(new THREE.Vector3()).y).toBeCloseTo(0.76, 2);
-    expect(handleBounds.min.y).toBeLessThan(-0.12);
-    expect(handleBounds.max.y).toBeGreaterThan(lowerRing.position.y);
-    expect(lowerRing.position.y).toBeLessThanOrEqual(0.6);
-    expect(upperRing.position.y).toBeLessThanOrEqual(0.78);
-    expect(coalBed.position.y).toBeGreaterThan(lowerRing.position.y);
-    expect(coalBed.position.y).toBeLessThan(upperRing.position.y);
-    expect((coalBed.material as THREE.Material).userData.localReadableCoal).toBe(true);
+    const plate = worldBounds(root.getObjectByName("Torch forged shield plate")!);
+    const bracket = worldBounds(root.getObjectByName("Torch forged bracket")!);
+    const handle = worldBounds(root.getObjectByName("Torch tapered handle")!);
+    const cup = worldBounds(root.getObjectByName("Torch iron fire cup")!);
+    const coal = root.getObjectByName("Torch charcoal bed") as THREE.Mesh;
+    expect(plate.intersectsBox(bracket)).toBe(true);
+    expect(bracket.intersectsBox(handle)).toBe(true);
+    expect(handle.intersectsBox(cup)).toBe(true);
+    expect(handle.min.z).toBeGreaterThan(plate.max.z + 0.2);
+    expect(cup.containsPoint(worldBounds(coal).getCenter(new THREE.Vector3()))).toBe(true);
     const flameSocket = root.getObjectByName("Torch flame socket")!;
     expect(flameSocket.userData.socket.type).toBe("flame");
     expect(flameSocket.position.y).toBeLessThanOrEqual(0.86);
   });
 
-  test("wall lantern keeps thin cage bars and an open four-rail service door", () => {
+  test("wall lantern hangs a caged light from its wall arm", () => {
     const root = createLightingPropBase("wall-lantern", createDungeonMaterials());
-    expect(countNames(root, /^Lantern front brass rivet \d$/)).toBe(4);
-    expect(countNames(root, /^Lantern fixed cage bar \d$/)).toBe(2);
-    expect(countNames(root, /^Lantern cage (upper|lower) ring$/)).toBe(2);
-    expect(countNames(root, /^Lantern open cage door (left|right|upper|lower) rail$/)).toBe(4);
-    expect(root.getObjectByName("Lantern closed thin rectangular iron door")).toBeUndefined();
-    const hinge = root.getObjectByName("Lantern cage door hinge")!;
-    expect(hinge.userData.socket.type).toBe("hinge");
-    expect(hinge.rotation.y).toBeLessThan(-0.8);
-    expect(root.getObjectByName("Lantern brass wick collar")).toBeDefined();
-    expect(root.getObjectByName("Lantern charred wick")).toBeDefined();
-    for (let index = 1; index <= 4; index += 1) {
-      const rivet = root.getObjectByName(`Lantern front brass rivet ${index}`)!;
-      expect(Math.abs(rivet.position.x)).toBeGreaterThan(0.24);
-      expect(rivet.position.z).toBeGreaterThan(0.04);
-    }
+    const arm = worldBounds(root.getObjectByName("Lantern forged wall arm")!);
+    const cage = worldBounds(root.getObjectByName("Lantern square iron cage")!);
+    const reservoir = worldBounds(root.getObjectByName("Lantern brass oil reservoir")!);
+    const flame = root.getObjectByName("Lantern flame socket")!;
+    expect(arm.intersectsBox(cage)).toBe(true);
+    expect(cage.intersectsBox(reservoir)).toBe(true);
+    expect(cage.min.z).toBeGreaterThan(0.02);
+    expect(cage.containsPoint(flame.position)).toBe(true);
     expect(new Set(meshes(root).map((object) => object.userData.materialRole))).toEqual(
-      new Set(["blackened-iron", "aged-brass", "black-coal"]),
+      new Set(["blackened-iron", "aged-brass"]),
     );
-  });
-
-  test("oil lantern keeps five links, four cage bars and separate iron, brass and glass roles", () => {
-    const root = createLightingPropBase("oil-lantern", createDungeonMaterials());
-    expect(countNames(root, /^Oil lantern chain link \d$/)).toBe(5);
-    expect(countNames(root, /^Oil lantern cage bar \d$/)).toBe(4);
-    expect(root.getObjectByName("Oil lantern clear glass chamber")).toBeDefined();
-    expect(root.getObjectByName("Oil lantern brass wick collar")).toBeDefined();
-    expect(root.getObjectByName("Oil lantern flattened brass reservoir")).toBeDefined();
-    expect(new Set(meshes(root).map((object) => object.userData.materialRole))).toEqual(
-      new Set(["blackened-iron", "aged-brass", "clear-glass"]),
-    );
-    const glass = root.getObjectByName("Oil lantern clear glass chamber") as THREE.Mesh;
-    expect(glass.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
-    expect((glass.material as THREE.MeshPhysicalMaterial).transmission).toBeGreaterThanOrEqual(0.5);
-    expect((glass.material as THREE.MeshPhysicalMaterial).map).toBeNull();
-    const finalLink = root.getObjectByName("Oil lantern chain link 5")!;
-    const roofEye = root.getObjectByName("Oil lantern load-bearing roof eye") as THREE.Mesh;
-    const dome = root.getObjectByName("Oil lantern faceted iron dome")!;
-    expect(roofEye.geometry).toBeInstanceOf(THREE.TorusGeometry);
-    expect(roofEye.userData.attachedTo).toEqual(["chain-link-5", "faceted-dome"]);
-    expect(worldBounds(finalLink).intersectsBox(worldBounds(roofEye))).toBe(true);
-    expect(worldBounds(roofEye).intersectsBox(worldBounds(dome))).toBe(true);
   });
 
   test("campfire base has exact stone, log and coal counts without baked flame geometry", () => {
@@ -229,36 +180,6 @@ describe("lighting model family v2", () => {
     expect(root.userData.sculptRuntime.geometry.triangles).toBeLessThanOrEqual(400);
     expect(new Set(meshes(root).map((object) => object.userData.materialRole))).toEqual(
       new Set(["blackened-iron", "black-coal", "restrained-ember"]),
-    );
-  });
-
-  test("fluorescent fixture is the exact two-solid measured housing and inset diffuser", () => {
-    const materials = createDungeonMaterials();
-    const root = createLightingPropBase("fluorescent-fixture", materials);
-    const solidMeshes = meshes(root);
-    expect(solidMeshes).toHaveLength(2);
-    const housing = root.getObjectByName("Fluorescent plain metal housing") as THREE.Mesh;
-    const diffuser = root.getObjectByName("Fluorescent inset warm diffuser") as THREE.Mesh;
-    const housingSize = new THREE.Box3().setFromObject(housing).getSize(new THREE.Vector3());
-    const diffuserSize = new THREE.Box3().setFromObject(diffuser).getSize(new THREE.Vector3());
-    expect(housingSize.x).toBeCloseTo(1.72);
-    expect(housingSize.y).toBeCloseTo(0.08);
-    expect(housingSize.z).toBeCloseTo(0.48);
-    expect(diffuserSize.x).toBeCloseTo(1.5);
-    expect(diffuserSize.y).toBeCloseTo(0.035);
-    expect(diffuserSize.z).toBeCloseTo(0.31);
-    expect(diffuser.position.y).toBeLessThan(-0.08);
-    expect(new Set(solidMeshes.map((object) => object.userData.materialRole))).toEqual(
-      new Set(["painted-metal", "warm-diffuser"]),
-    );
-    expect((housing.material as THREE.MeshStandardMaterial).map).toBe(materials.paintedSteel.map);
-    expect((housing.material as THREE.MeshStandardMaterial).metalness).toBe(
-      materials.paintedSteel.metalness,
-    );
-    expect((diffuser.material as THREE.MeshStandardMaterial).map).toBeNull();
-    expect((diffuser.material as THREE.MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0);
-    expect((diffuser.material as THREE.MeshStandardMaterial).emissiveIntensity).toBeLessThanOrEqual(
-      1,
     );
   });
 });

@@ -2,7 +2,8 @@ import * as THREE from "three";
 
 import type { DungeonStairDirection } from "../dungeon/types";
 import type { WorldCollider, WorldPoint } from "../dungeon/gridCollision";
-import type { DungeonMaterials } from "./MaterialLibrary";
+import { getDungeonMaterialVariant, type DungeonMaterials } from "./MaterialLibrary";
+import { bevelBoxGeometry, mergePlaced, profilePrism, projectBoxUvs } from "./ObjectGeometryKit";
 import { DEFAULT_STORY_METRICS, STORY_STEP_COUNT, type StoryMetrics } from "./StoryMetrics";
 
 /** Full walkable flight step count (story-height spanning). */
@@ -17,6 +18,101 @@ export interface StairFlightBuild {
   stepRise: number;
   stepRun: number;
   stepWidth: number;
+}
+
+/** Vertical thickness of the masonry below the nose line. */
+const SOFFIT_DEPTH = 0.34;
+const STRINGER_RISE = 0.16;
+
+/**
+ * One stone step: worn nosing, riser and a sloped underside. Neighbours meet
+ * edge to edge, so the flight reads as one solid ramp from below.
+ */
+function stepGeometry(width: number, rise: number, run: number): THREE.BufferGeometry {
+  const front = -run / 2;
+  const back = run / 2;
+  const nose = 0.035;
+  const chamfer = 0.03;
+  const geometry = profilePrism(
+    [
+      [back, 0],
+      [front - nose + chamfer, 0],
+      [front - nose, -chamfer],
+      [front - nose, -0.085],
+      [front, -0.105],
+      [front, -SOFFIT_DEPTH - rise * 0.5],
+      [back, -SOFFIT_DEPTH + rise * 0.5],
+    ],
+    width,
+  );
+  return projectBoxUvs(geometry, "x");
+}
+
+/** Sloped side wall with a coping, a foot block and a head block. */
+function stringerGeometry(
+  width: number,
+  rise: number,
+  run: number,
+  stepCount: number,
+): THREE.BufferGeometry {
+  const length = stepCount * run;
+  const height = stepCount * rise;
+  const slope = rise / run;
+  const noseLine = (z: number): number => z * slope + rise * 0.5;
+  const footTop = noseLine(0.3) + STRINGER_RISE + 0.12;
+  const wall = profilePrism(
+    [
+      [0, 0],
+      [0, noseLine(0) + STRINGER_RISE],
+      [length, height + STRINGER_RISE],
+      [length, height - SOFFIT_DEPTH - rise * 0.5],
+      [(SOFFIT_DEPTH + rise * 0.5) / slope, 0],
+    ],
+    width,
+  );
+  const angle = Math.atan(slope);
+  const copingLength = Math.hypot(length, length * slope);
+  return projectBoxUvs(
+    mergePlaced([
+      { geometry: wall },
+      {
+        geometry: bevelBoxGeometry([width + 0.035, 0.09, copingLength], 0.025),
+        position: [0, noseLine(length / 2) + STRINGER_RISE + 0.02, length / 2],
+        rotation: [-angle, 0, 0],
+      },
+      {
+        geometry: bevelBoxGeometry([width + 0.05, footTop, 0.34], 0.035),
+        position: [0, footTop / 2, 0.12],
+      },
+      {
+        geometry: bevelBoxGeometry([width + 0.05, 0.46, 0.3], 0.035),
+        position: [0, height + STRINGER_RISE - 0.05, length - 0.13],
+      },
+    ]),
+    "z",
+  );
+}
+
+/** Three chevrons that point along local +Z. */
+function directionSigilGeometry(tileSize: number): THREE.BufferGeometry {
+  const half = tileSize * 0.17;
+  const bar = tileSize * 0.045;
+  const parts = [-1, 0, 1].map((index) => {
+    const shape = new THREE.Shape([
+      new THREE.Vector2(-half, 0),
+      new THREE.Vector2(0, half * 0.62),
+      new THREE.Vector2(half, 0),
+      new THREE.Vector2(half, bar),
+      new THREE.Vector2(0, half * 0.62 + bar),
+      new THREE.Vector2(-half, bar),
+    ]);
+    const geometry = new THREE.ShapeGeometry(shape, 1);
+    // Shape Y becomes +Z and the face looks up.
+    geometry.rotateX(-Math.PI / 2);
+    geometry.rotateY(Math.PI);
+    return { geometry, position: [0, 0, index * tileSize * 0.1] as const };
+  });
+  return mergePlaced(parts);
 }
 
 /**
@@ -39,25 +135,25 @@ export function buildStairFlight(
       ? `Ascending ${stepCount}-step staircase`
       : `Descending ${stepCount}-step staircase`;
 
-  const stone = materials.stone.clone();
-  stone.color.multiplyScalar(direction === "up" ? 0.82 : 0.68);
-  stone.roughness = Math.max(0.78, stone.roughness);
-  const iron = materials.iron.clone();
-  iron.color.multiplyScalar(0.72);
-  const signal = materials.brass.clone();
-  signal.color.setHex(direction === "up" ? 0xc6b574 : 0x7898a4);
-  signal.emissive.setHex(direction === "up" ? 0x4e421e : 0x213c49);
-  signal.emissiveIntensity = 0.46;
+  const signal = getDungeonMaterialVariant(
+    materials.brass,
+    `stair-signal:${direction}`,
+    (material) => {
+      material.name = `${direction} stair signal inlay`;
+      material.color.setHex(direction === "up" ? 0xc6b574 : 0x7898a4);
+      material.emissive.setHex(direction === "up" ? 0x8a6c26 : 0x2f6580);
+      material.emissiveMap = null;
+      material.emissiveIntensity = 0.9;
+    },
+  );
 
   const treadColliders: WorldCollider[] = [];
   const instanceMatrix = new THREE.Matrix4();
-  const instancePosition = new THREE.Vector3();
-  const instanceQuaternion = new THREE.Quaternion();
-  const instanceScale = new THREE.Vector3(1, 1, 1);
+  const flightLength = stepCount * stepRun;
   const treadThickness = Math.min(stepRise * 0.92, 0.2);
   const treadBatch = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(width, treadThickness, stepRun * 0.94),
-    stone,
+    stepGeometry(width, stepRise, stepRun),
+    materials.stone,
     stepCount,
   );
   treadBatch.name = `${direction} stair tread batch`;
@@ -67,14 +163,7 @@ export function buildStairFlight(
   for (let index = 0; index < stepCount; index += 1) {
     const topY = (index + 1) * stepRise;
     const z = (index + 0.5) * stepRun;
-    treadBatch.setMatrixAt(
-      index,
-      instanceMatrix.compose(
-        instancePosition.set(0, topY - treadThickness * 0.5, z),
-        instanceQuaternion,
-        instanceScale,
-      ),
-    );
+    treadBatch.setMatrixAt(index, instanceMatrix.makeTranslation(0, topY, z));
 
     // Local-space colliders; caller offsets by root world position/yaw.
     treadColliders.push({
@@ -91,25 +180,20 @@ export function buildStairFlight(
   treadBatch.computeBoundingSphere();
   root.add(treadBatch);
 
-  const flightLength = stepCount * stepRun;
+  // The stringers fill the gap between the walkable width and the shaft walls.
+  const stringerWidth = Math.max(0.1, (tileSize - width) * 0.5 - 0.02);
   const railBatch = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.08, metrics.storyHeight * 0.55, flightLength + stepRun * 0.2),
-    iron,
+    stringerGeometry(stringerWidth, stepRise, stepRun, stepCount),
+    materials.darkStone,
     2,
   );
   railBatch.name = `${direction} stair side rail batch`;
+  railBatch.castShadow = true;
+  railBatch.receiveShadow = true;
   ([-1, 1] as const).forEach((side, index) => {
     railBatch.setMatrixAt(
       index,
-      instanceMatrix.compose(
-        instancePosition.set(
-          side * (width * 0.5 + 0.06),
-          metrics.storyHeight * 0.28,
-          flightLength * 0.5,
-        ),
-        instanceQuaternion,
-        instanceScale,
-      ),
+      instanceMatrix.makeTranslation(side * (width + stringerWidth) * 0.5, 0, 0),
     );
   });
   railBatch.instanceMatrix.needsUpdate = true;
@@ -117,17 +201,16 @@ export function buildStairFlight(
   railBatch.computeBoundingSphere();
   root.add(railBatch);
 
-  const landing = new THREE.Mesh(
-    new THREE.RingGeometry(tileSize * 0.22, tileSize * 0.32, 8),
-    signal,
-  );
+  // Inlaid arrows on the floor in front of the flight point along the route.
+  const landing = new THREE.Mesh(directionSigilGeometry(tileSize), signal);
   landing.name = `${direction} stair direction sigil`;
-  landing.rotation.x = -Math.PI / 2;
+  landing.receiveShadow = true;
   landing.position.set(
     0,
-    0.03,
-    direction === "up" ? -tileSize * 0.15 : flightLength + tileSize * 0.15,
+    0.008,
+    direction === "up" ? -tileSize * 0.26 : flightLength + tileSize * 0.26,
   );
+  if (direction === "down") landing.rotation.y = Math.PI;
   root.add(landing);
 
   root.userData.stairDirection = direction;

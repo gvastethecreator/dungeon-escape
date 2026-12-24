@@ -1,0 +1,114 @@
+import { FLOOR } from "../dungeon/generateDungeon";
+import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
+import { isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
+import { keepsNeighboursJoined } from "./RoomComposition";
+
+/** A treasure room of this many cells has space for a pair of chests. */
+const LARGE_TREASURE_CELLS = 36;
+
+export interface ChestSeat {
+  room: DungeonRoom;
+  cell: GridCell;
+}
+
+export interface ChestSeatPlannerInput {
+  dungeon: DungeonData;
+  /** Rooms that already hold an authored chest. One entry for each chest. */
+  authoredRoomIds: readonly number[];
+  isOccupied(x: number, y: number): boolean;
+  interiorSeats(room: DungeonRoom): readonly GridCell[];
+}
+
+/** One chest for each room, or two in a large treasure room. */
+export function chestCapacity(dungeon: DungeonData, room: DungeonRoom): number {
+  if (room.role === "entrance") return 0;
+  const large = room.width * room.height >= LARGE_TREASURE_CELLS;
+  return dungeon.beats[room.id]?.kind === "treasure" && large ? 2 : 1;
+}
+
+/**
+ * Spreads the chests of one floor. Treasure rooms come first, then ordinary rooms.
+ * Rooms with a stone or the portal get a chest only when no other room is free.
+ */
+export class ChestSeatPlanner {
+  private readonly rooms: readonly DungeonRoom[];
+  private readonly counts = new Map<number, number>();
+  private readonly input: ChestSeatPlannerInput;
+
+  constructor(input: ChestSeatPlannerInput) {
+    this.input = input;
+    const { dungeon } = input;
+    const distance = (room: DungeonRoom): number =>
+      dungeon.distances[room.center.y * dungeon.width + room.center.x] ?? 0;
+    this.rooms = dungeon.rooms
+      .filter((room) => room.role !== "entrance")
+      .sort((left, right) => distance(left) - distance(right));
+    for (const id of input.authoredRoomIds) this.counts.set(id, this.countIn(id) + 1);
+  }
+
+  get remainingCapacity(): number {
+    return this.rooms.reduce(
+      (sum, room) =>
+        sum + Math.max(0, chestCapacity(this.input.dungeon, room) - this.countIn(room.id)),
+      0,
+    );
+  }
+
+  /** Seat for a chest near `depthFraction` of the route, or null when each room is full. */
+  takeChestSeat(depthFraction: number, salt: number): ChestSeat | null {
+    const free = this.rooms.filter(
+      (room) => this.countIn(room.id) < chestCapacity(this.input.dungeon, room),
+    );
+    return this.takeFrom(free, depthFraction, salt);
+  }
+
+  /** Seat for a reward that found no room for its chest. */
+  takeLooseSeat(depthFraction: number, salt: number): ChestSeat | null {
+    return this.takeFrom([...this.rooms], depthFraction, salt);
+  }
+
+  private countIn(roomId: number): number {
+    return this.counts.get(roomId) ?? 0;
+  }
+
+  private takeFrom(rooms: DungeonRoom[], depthFraction: number, salt: number): ChestSeat | null {
+    const { dungeon } = this.input;
+    const last = Math.max(1, this.rooms.length - 1);
+    const cost = (room: DungeonRoom): number => {
+      const kind = dungeon.beats[room.id]?.kind;
+      const tier = this.countIn(room.id) > 0 ? 2 : kind === "treasure" ? 0 : 1;
+      const objective = kind === "stone" || kind === "exit" ? 3 : 0;
+      return Math.max(tier, objective) + Math.abs(this.rooms.indexOf(room) / last - depthFraction);
+    };
+    const ranked = rooms
+      .map((room) => ({ room, cost: cost(room) }))
+      .sort((left, right) => left.cost - right.cost);
+    for (const { room } of ranked) {
+      const cell = this.seatIn(room, salt);
+      if (!cell) continue;
+      this.counts.set(room.id, this.countIn(room.id) + 1);
+      return { room, cell };
+    }
+    return null;
+  }
+
+  private seatIn(room: DungeonRoom, salt: number): GridCell | undefined {
+    const { dungeon, isOccupied, interiorSeats } = this.input;
+    const isFree = (cell: GridCell): boolean =>
+      dungeon.grid[cell.y]?.[cell.x] === FLOOR && !isOccupied(cell.x, cell.y);
+    const usable = (cell: GridCell): boolean =>
+      isFree(cell) &&
+      !isProtectedTraversalCell(dungeon, cell) &&
+      keepsNeighboursJoined(room, cell, isFree);
+    let seats = interiorSeats(room).filter(usable);
+    if (seats.length === 0) {
+      // Small rooms with a hazard or a stair still have space along the walls.
+      const cells = Array.from({ length: room.width * room.height }, (_, index) => ({
+        x: room.x + (index % room.width),
+        y: room.y + Math.floor(index / room.width),
+      }));
+      seats = cells.filter(usable);
+    }
+    return pickSpreadSeats(seats, 1, dungeon.seedHash + room.id * salt)[0];
+  }
+}

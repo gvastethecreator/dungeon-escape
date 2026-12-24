@@ -40,7 +40,7 @@ function annulusGeometry(
   const geometry = new THREE.ExtrudeGeometry(outer, {
     depth,
     steps: 1,
-    curveSegments: 24,
+    curveSegments: 12,
     bevelEnabled: true,
     bevelSegments: 1,
     bevelSize: 0.012,

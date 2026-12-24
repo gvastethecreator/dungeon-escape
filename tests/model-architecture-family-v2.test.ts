@@ -280,21 +280,10 @@ describe("image-sculpted architecture family v2", () => {
     expect(altar.getObjectByName("Reliquary niche relic socket")?.userData.socket.type).toBe(
       "relic",
     );
-    expect(altar.getObjectByName("Iron rivet repetition system")?.children).toHaveLength(6);
     expect(altar.userData.detailInventory).toContain(
-      "four rear oak boards with crossed iron braces",
+      "paired stone side towers under one stone gable",
     );
-    expect(altar.userData.detailInventory).toContain(
-      "paired capped side towers with front iron stiles",
-    );
-    expect(altar.userData.detailInventory).toContain("front and rear sloped gable brace systems");
     expect(altar.userData.sculptRuntime.staticDrawCalls).toBeLessThanOrEqual(5);
-    expect(altar.userData.sculptRuntime.localContrast).toMatchObject({
-      stoneValueLift: 0.045,
-      ironValueLift: 0.145,
-      brassValueLift: 0.125,
-      nicheFrontRecess: 0.295,
-    });
     const nicheSocket = altar.getObjectByName("Reliquary niche relic socket")!;
     expect(nicheSocket.userData.nicheClearance).toEqual({
       backFrontZ: 0.105,

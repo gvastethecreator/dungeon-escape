@@ -3,6 +3,18 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { DOOR_DEFAULT_OPEN_DISTANCE } from "./DoorOpenPolicy";
 import type { DungeonMaterials } from "./MaterialLibrary";
+import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
+import {
+  bevelBoxGeometry,
+  projectBoxUvs,
+  reliefBlockGeometry,
+  studGeometry,
+} from "./ObjectGeometryKit";
+
+/** One repeat of the masonry texture on door frames and arches. */
+const STONE_TILE_METERS = 1.2;
+const JAMB_WIDTH = 0.28;
+const DOOR_ARCH_RISE = 0.62;
 
 export type DungeonDoorStyle = "dungeon" | "office";
 
@@ -17,6 +29,8 @@ export interface DungeonArchOptions {
   style?: DungeonDoorStyle;
   curvedArch?: boolean;
   frameMaterial?: THREE.Material;
+  /** Smooth stone of the door surround. It must differ from the wall behind it. */
+  surroundMaterial?: THREE.Material;
   leafMaterial?: THREE.Material;
   hardwareMaterial?: THREE.Material;
 }
@@ -36,12 +50,11 @@ function boxGeometry(
   const geometry = new THREE.BoxGeometry(...size);
   const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
-  const tileSize = 0.6;
   for (let index = 0; index < uv.count; index += 1) {
     const normalX = Math.abs(normal.getX(index));
     const normalY = Math.abs(normal.getY(index));
-    const uScale = (normalX > 0.5 ? size[2] : size[0]) / tileSize;
-    const vScale = (normalY > 0.5 ? size[2] : size[1]) / tileSize;
+    const uScale = (normalX > 0.5 ? size[2] : size[0]) / STONE_TILE_METERS;
+    const vScale = (normalY > 0.5 ? size[2] : size[1]) / STONE_TILE_METERS;
     uv.setXY(index, uv.getX(index) * uScale, uv.getY(index) * vScale);
   }
   uv.needsUpdate = true;
@@ -51,9 +64,10 @@ function boxGeometry(
 }
 
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
+  const baked = parts.map((part) => normalizeGeometryForMerge(part, new THREE.Matrix4()));
+  const merged = mergeGeometries(baked, false);
   if (!merged) throw new Error("Door geometry parts could not be merged");
-  for (const part of parts) part.dispose();
+  for (const part of [...parts, ...baked]) part.dispose();
   return merged;
 }
 
@@ -81,78 +95,172 @@ function projectLeafUvs(
     const normalX = normal.getX(index);
     const normalY = normal.getY(index);
 
-    if (Math.abs(normalX) > 0.5) {
+    // Chamfers that face the viewer continue the painted panel.
+    if (Math.abs(normal.getZ(index)) > 0.3) {
+      uv.setXY(index, panelU, panelV);
+    } else if (Math.abs(normalX) > 0.5) {
       const edgeU = Math.abs(panelU - halfMin) < Math.abs(panelU - halfMax) ? halfMin : halfMax;
       const direction = edgeU === halfMin ? 1 : -1;
       uv.setXY(index, edgeU + direction * depthRatio * edgeSpan, panelV);
-    } else if (Math.abs(normalY) > 0.5) {
-      uv.setXY(index, panelU, normalY < 0 ? depthRatio * edgeSpan : 1 - depthRatio * edgeSpan);
     } else {
-      uv.setXY(index, panelU, panelV);
+      uv.setXY(index, panelU, normalY < 0 ? depthRatio * edgeSpan : 1 - depthRatio * edgeSpan);
     }
   }
   uv.needsUpdate = true;
 }
 
-function addDungeonFrameBlocks(
+type ArchPoint = (angle: number, offset: number) => [number, number];
+
+/** Elliptic arch. The offset follows the normal, so a ring keeps one thickness. */
+function archCurve(half: number, springline: number, rise: number): ArchPoint {
+  return (angle, offset) => {
+    const nx = Math.cos(angle) / half;
+    const ny = Math.sin(angle) / rise;
+    const length = Math.hypot(nx, ny);
+    return [
+      Math.cos(angle) * half + (nx / length) * offset,
+      springline + Math.sin(angle) * rise + (ny / length) * offset,
+    ];
+  };
+}
+
+/** Flat masonry over an arch, from the curve up to `top`. */
+function archPanel(
+  pointAt: ArchPoint,
+  half: number,
+  springline: number,
+  top: number,
+  depth: number,
+  offset = 0,
+): THREE.BufferGeometry {
+  const segments = 14;
+  const shape = new THREE.Shape();
+  shape.moveTo(half, springline);
+  for (let index = 0; index <= segments; index += 1)
+    shape.lineTo(...pointAt((index / segments) * Math.PI, offset));
+  shape.lineTo(-half, springline);
+  shape.lineTo(-half, top);
+  shape.lineTo(half, top);
+  shape.closePath();
+  const panel = new THREE.ExtrudeGeometry(shape, { depth, steps: 1, bevelEnabled: false });
+  panel.translate(0, 0, -depth / 2);
+  return projectBoxUvs(panel, "y", [0, 0], STONE_TILE_METERS);
+}
+
+/**
+ * Smooth dressed stones around a door, on both faces. They stand well proud of the
+ * masonry, so the arch keeps a lit edge and a shadow when the wall is dark.
+ */
+function addDoorSurround(
   parts: THREE.BufferGeometry[],
-  postX: number,
-  safeOpening: number,
-  frameDepth: number,
-  openingWidth: number,
+  pointAt: ArchPoint,
+  half: number,
+  springline: number,
+  faceZ: number,
 ): void {
-  const blockCount = 5;
-  const gap = 0.025;
-  const blockHeight = safeOpening / blockCount;
+  // The step beside the opening leaves room for the leaf that swings past it.
+  const inner = 0.075;
+  const proud = 0.12;
+  const block = (corners: readonly (readonly [number, number])[], relief: number): void => {
+    for (const face of [1, -1] as const)
+      parts.push(reliefBlockGeometry(corners, face * faceZ, face * (faceZ + relief), 0.034, 2.6));
+  };
+  const courses = 3;
+  const base = 0.34;
+  for (const side of [-1, 1] as const) {
+    const near = side * (half + inner);
+    block(
+      [
+        [side * (half + 0.04), 0],
+        [side * (half + 0.5), 0],
+        [side * (half + 0.5), base],
+        [side * (half + 0.04), base],
+      ],
+      proud + 0.07,
+    );
+    for (let index = 0; index < courses; index += 1) {
+      const pitch = (springline - base) / courses;
+      const [low, high] = [base + pitch * index + 0.014, base + pitch * (index + 1) - 0.014];
+      const far = side * (half + (index % 2 === 0 ? 0.3 : 0.42));
+      block(
+        [
+          [near, low],
+          [far, low],
+          [far, high],
+          [near, high],
+        ],
+        proud,
+      );
+    }
+  }
+  const stones = 7;
+  const joint = 0.026;
+  for (let index = 0; index < stones; index += 1) {
+    const from = (index / stones) * Math.PI + joint;
+    const to = ((index + 1) / stones) * Math.PI - joint;
+    const key = index === (stones - 1) / 2;
+    const outer = key ? 0.52 : index % 2 === 0 ? 0.34 : 0.4;
+    block(
+      [pointAt(from, inner), pointAt(from, outer), pointAt(to, outer), pointAt(to, inner)],
+      key ? proud + 0.08 : proud,
+    );
+  }
+}
+
+/** Wall panel with a true arched opening, its ring of voussoirs, posts and imposts. */
+function addStoneArch(
+  parts: THREE.BufferGeometry[],
+  width: number,
+  openingWidth: number,
+  wallHeight: number,
+  depth: number,
+): { springline: number; apex: number } {
+  const half = openingWidth / 2;
+  const postWidth = (width - openingWidth) / 2;
+  const springline = 1.92;
+  const rise = Math.min(half, wallHeight - 0.62 - springline);
+  const pointAt = archCurve(half, springline, rise);
+  parts.push(archPanel(pointAt, half, springline, wallHeight, depth));
+
   for (const side of [-1, 1]) {
-    for (let index = 0; index < blockCount; index += 1) {
-      const height = blockHeight - gap;
-      const y = blockHeight * index + blockHeight / 2;
+    const x = side * (half + postWidth / 2);
+    parts.push(
+      boxGeometry([postWidth, wallHeight, depth], [x, wallHeight / 2, 0]),
+      // The plinth and the impost break the post where the weight changes.
+      bevelBlock([postWidth + 0.09, 0.3, depth + 0.13], [x, 0.15, 0]),
+      bevelBlock([postWidth + 0.1, 0.15, depth + 0.15], [x, springline - 0.075, 0]),
+    );
+  }
+
+  const stones = 9;
+  const joint = 0.022;
+  for (let index = 0; index < stones; index += 1) {
+    const from = (index / stones) * Math.PI + joint;
+    const to = ((index + 1) / stones) * Math.PI - joint;
+    const key = index === (stones - 1) / 2;
+    const outer = key ? 0.4 : index % 2 === 0 ? 0.27 : 0.32;
+    for (const face of [1, -1] as const) {
       parts.push(
-        boxGeometry(
-          [0.33, height, frameDepth + 0.08],
-          [side * postX, y, 0.015],
-          side * (index % 2 === 0 ? 0.012 : -0.009),
+        reliefBlockGeometry(
+          [pointAt(from, 0), pointAt(from, outer), pointAt(to, outer), pointAt(to, 0)],
+          (face * depth) / 2,
+          face * (depth / 2 + (key ? 0.1 : 0.055)),
+          0.026,
+          STONE_TILE_METERS,
         ),
       );
     }
   }
-
-  const radius = openingWidth * 0.5;
-  const voussoirCount = 9;
-  const segmentLength = (Math.PI * radius) / voussoirCount + 0.045;
-  for (let index = 0; index < voussoirCount; index += 1) {
-    const angle = ((index + 0.5) / voussoirCount) * Math.PI;
-    parts.push(
-      boxGeometry(
-        [segmentLength, 0.31, frameDepth + 0.095],
-        [Math.cos(angle) * radius, safeOpening + Math.sin(angle) * radius, 0.025],
-        angle + Math.PI / 2,
-      ),
-    );
-  }
-
-  const keystone = new THREE.ConeGeometry(0.24, 0.38, 4);
-  keystone.rotateZ(Math.PI);
-  keystone.rotateY(Math.PI / 4);
-  keystone.scale(1, 1, 0.78);
-  keystone.translate(0, safeOpening + radius + 0.08, frameDepth * 0.14);
-  parts.push(keystone);
+  return { springline, apex: springline + rise };
 }
 
-function addOfficeFrame(
-  parts: THREE.BufferGeometry[],
-  width: number,
-  height: number,
-  depth: number,
-) {
-  const rail = 0.15;
-  parts.push(
-    boxGeometry([rail, height, depth + 0.04], [-width / 2 + rail / 2, height / 2, 0.01]),
-    boxGeometry([rail, height, depth + 0.04], [width / 2 - rail / 2, height / 2, 0.01]),
-    boxGeometry([width, rail, depth + 0.04], [0, height - rail / 2, 0.01]),
-    boxGeometry([width, 0.09, depth + 0.055], [0, 0.045, 0.02]),
-  );
+function bevelBlock(
+  size: readonly [number, number, number],
+  position: readonly [number, number, number],
+): THREE.BufferGeometry {
+  const geometry = bevelBoxGeometry(size, 0.03);
+  projectBoxUvs(geometry, "y", [position[1], position[0]], STONE_TILE_METERS);
+  return geometry.translate(...position);
 }
 
 function addRectangularDoorFrame(
@@ -162,25 +270,47 @@ function addRectangularDoorFrame(
   wallHeight: number,
   depth: number,
 ): void {
-  const jambWidth = 0.28;
-  const lintelHeight = 0.22;
+  const jambWidth = JAMB_WIDTH;
   const openingWidth = width - jambWidth * 2;
-  const framedHeight = openingHeight + lintelHeight;
+  const framedHeight = openingHeight + 0.32;
   const jambX = width / 2 - jambWidth / 2;
-  const faceDepth = depth + 0.04;
-
+  const face = depth + 0.05;
   parts.push(
-    boxGeometry([jambWidth, framedHeight, faceDepth], [-jambX, framedHeight / 2, 0]),
-    boxGeometry([jambWidth, framedHeight, faceDepth], [jambX, framedHeight / 2, 0]),
-    boxGeometry([openingWidth, lintelHeight, faceDepth], [0, openingHeight + lintelHeight / 2, 0]),
+    boxGeometry([jambWidth, wallHeight, depth], [-jambX, wallHeight / 2, 0]),
+    boxGeometry([jambWidth, wallHeight, depth], [jambX, wallHeight / 2, 0]),
+    boxGeometry(
+      [openingWidth, wallHeight - openingHeight, depth],
+      [0, (openingHeight + wallHeight) / 2, 0],
+    ),
+    // The leaves close against this stop, so no gap shows above them.
+    boxGeometry([openingWidth, 0.16, 0.1], [0, openingHeight - 0.08, 0]),
+    boxGeometry([0.13, framedHeight, face], [-openingWidth / 2 - 0.065, framedHeight / 2, 0]),
+    boxGeometry([0.13, framedHeight, face], [openingWidth / 2 + 0.065, framedHeight / 2, 0]),
+    boxGeometry([openingWidth, 0.13, face], [0, openingHeight + 0.065, 0]),
   );
+}
 
-  const headerHeight = Math.max(0, wallHeight - framedHeight);
-  if (headerHeight > 0.001) {
+/** Masonry around an arched double door. The dressed surround is a separate stone. */
+function addArchedDoorFrame(
+  parts: THREE.BufferGeometry[],
+  pointAt: ArchPoint,
+  half: number,
+  springline: number,
+  wallHeight: number,
+  depth: number,
+): void {
+  for (const side of [-1, 1])
     parts.push(
-      boxGeometry([openingWidth, headerHeight, depth], [0, framedHeight + headerHeight / 2, -0.02]),
+      boxGeometry(
+        [JAMB_WIDTH, wallHeight, depth],
+        [side * (half + JAMB_WIDTH / 2), wallHeight / 2, 0],
+      ),
     );
-  }
+  parts.push(
+    archPanel(pointAt, half, springline, wallHeight, depth),
+    // Thin ledge behind the leaves: they close against it and no gap shows.
+    archPanel(pointAt, half, springline, springline + DOOR_ARCH_RISE + 0.02, 0.08, -0.07),
+  );
 }
 
 /**
@@ -211,6 +341,7 @@ export function createDungeonArch(
     style = "dungeon",
     curvedArch = style !== "office",
     frameMaterial = materials.stone,
+    surroundMaterial = materials.stone,
     leafMaterial = materials.wood,
     hardwareMaterial = materials.iron,
   }: DungeonArchOptions = {},
@@ -220,7 +351,6 @@ export function createDungeonArch(
   const safeOpening = Math.min(Math.max(2.05, openingHeight), safeWallHeight - 0.55);
   const postHalfWidth = 0.14;
   const frameDepth = 0.42;
-  const lintelHeight = 0.28;
   const root = new THREE.Group();
   root.name = doorLeaf ? "Closed dungeon doorway" : "Passable creation arch";
   root.userData.passable = !doorLeaf;
@@ -230,7 +360,8 @@ export function createDungeonArch(
   root.userData.openingHeight = safeOpening;
   root.userData.doorStyle = style;
   root.userData.curvedArch = curvedArch;
-  root.userData.frameShape = doorLeaf ? "rectangular" : curvedArch ? "curved" : "rectangular";
+  const archedDoor = doorLeaf && style !== "office";
+  root.userData.frameShape = archedDoor || (!doorLeaf && curvedArch) ? "curved" : "rectangular";
   root.userData.rearClosed = doorLeaf;
   root.userData.asset = style === "office" ? "office-door" : "dungeon-door";
   root.userData.reference = `assets-source/imagegen/model-references-v2/architecture/${root.userData.asset}-three-view.png`;
@@ -240,37 +371,26 @@ export function createDungeonArch(
     size: [safeWidth, safeWallHeight, frameDepth],
     opening: [root.userData.clearance, safeOpening],
   };
-  const postX = safeWidth / 2 - postHalfWidth;
   const openingWidth = safeWidth - postHalfWidth * 4;
-  const headerHeight = Math.max(0.2, safeWallHeight - safeOpening - lintelHeight);
-  const headerCenterY = safeOpening + lintelHeight + headerHeight / 2;
 
+  const half = openingWidth / 2;
+  const doorSpringline = safeOpening - DOOR_ARCH_RISE;
+  const doorCurve = archCurve(half, doorSpringline, DOOR_ARCH_RISE);
   const stoneParts: THREE.BufferGeometry[] = [];
-  if (doorLeaf) {
-    addRectangularDoorFrame(stoneParts, safeWidth, safeOpening, safeWallHeight, frameDepth);
+  if (archedDoor) {
+    addArchedDoorFrame(stoneParts, doorCurve, half, doorSpringline, safeWallHeight, frameDepth);
+  } else if (!doorLeaf && curvedArch) {
+    const { springline, apex } = addStoneArch(
+      stoneParts,
+      safeWidth,
+      openingWidth,
+      safeWallHeight,
+      frameDepth,
+    );
+    root.userData.springline = springline;
+    root.userData.apex = apex;
   } else {
-    stoneParts.push(
-      boxGeometry(
-        [postHalfWidth * 2, safeWallHeight, frameDepth],
-        [-postX, safeWallHeight / 2, -0.035],
-      ),
-      boxGeometry(
-        [postHalfWidth * 2, safeWallHeight, frameDepth],
-        [postX, safeWallHeight / 2, -0.035],
-      ),
-    );
-    if (curvedArch) {
-      addDungeonFrameBlocks(stoneParts, postX, safeOpening, frameDepth, openingWidth);
-    } else {
-      addOfficeFrame(stoneParts, safeWidth, safeOpening + lintelHeight, frameDepth);
-    }
-    stoneParts.push(
-      boxGeometry(
-        [openingWidth + postHalfWidth * 0.4, headerHeight, frameDepth],
-        [0, headerCenterY, -0.035],
-      ),
-      boxGeometry([safeWidth, 0.12, frameDepth + 0.06], [0, safeWallHeight - 0.06, 0]),
-    );
+    addRectangularDoorFrame(stoneParts, safeWidth, safeOpening, safeWallHeight, frameDepth);
   }
 
   const frame = new THREE.Mesh(mergeParts(stoneParts), frameMaterial);
@@ -279,12 +399,21 @@ export function createDungeonArch(
   frame.receiveShadow = true;
   root.add(frame);
   if (!doorLeaf) return root;
+  if (archedDoor) {
+    const surroundParts: THREE.BufferGeometry[] = [];
+    addDoorSurround(surroundParts, doorCurve, half, doorSpringline, frameDepth / 2);
+    const surround = new THREE.Mesh(mergeParts(surroundParts), surroundMaterial);
+    surround.name = "Dressed stone door surround";
+    surround.castShadow = true;
+    surround.receiveShadow = true;
+    root.add(surround);
+  }
 
   const opening = root.userData.clearance as number;
   const centerSeam = 0.012;
   const leafWidth = opening / 2 - centerSeam / 2;
-  const leafHeight = safeOpening - 0.12;
   const leafBottom = 0.045;
+  const leafHeight = safeOpening - (archedDoor ? leafBottom + 0.015 : 0.12);
   const makeLeaf = (side: -1 | 1): THREE.Group => {
     const inward = -side;
     const hinge = new THREE.Group();
@@ -304,7 +433,32 @@ export function createDungeonArch(
     };
 
     const centerX = inward * leafWidth * 0.5;
-    const leafGeometry = boxGeometry([leafWidth, leafHeight, 0.12], [centerX, leafHeight / 2, 0]);
+    // Closed outline of one leaf, from the hinge to the seam. `inset` moves it inward.
+    const leafOutline = (inset: number): THREE.Vector2[] => {
+      const x = (value: number): number => inward * value;
+      const outline = [
+        new THREE.Vector2(x(inset), inset),
+        new THREE.Vector2(x(leafWidth - inset), inset),
+      ];
+      const steps = 7;
+      for (let index = steps; index >= 0; index -= 1) {
+        const [px, py] = doorCurve((index / steps) * (Math.PI / 2), -0.015 - inset);
+        const across = THREE.MathUtils.clamp(half - px, inset, leafWidth - inset);
+        outline.push(new THREE.Vector2(x(across), py - leafBottom));
+      }
+      return outline;
+    };
+    let leafGeometry: THREE.BufferGeometry;
+    if (archedDoor) {
+      leafGeometry = new THREE.ExtrudeGeometry(new THREE.Shape(leafOutline(0.008)), {
+        depth: 0.1,
+        steps: 1,
+        bevelEnabled: false,
+      }).translate(0, 0, -0.05);
+    } else {
+      leafGeometry = bevelBoxGeometry([leafWidth, leafHeight, 0.12], 0.016);
+      leafGeometry.translate(centerX, leafHeight / 2, 0);
+    }
     projectLeafUvs(leafGeometry, side, leafWidth, leafHeight, 0.12);
     const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
     leaf.name = side < 0 ? "Left closed iron-bound door leaf" : "Right closed iron-bound door leaf";
@@ -333,16 +487,32 @@ export function createDungeonArch(
         );
       }
     } else {
-      const ring = new THREE.TorusGeometry(0.095, 0.018, 6, 12);
-      ring.translate(inward * leafWidth * 0.73, leafHeight * 0.5, 0.105);
-      const ringMount = new THREE.CylinderGeometry(0.06, 0.06, 0.028, 6);
-      ringMount.rotateX(Math.PI / 2);
-      ringMount.translate(inward * leafWidth * 0.73, leafHeight * 0.59, 0.068);
-      ironParts.push(ring, ringMount);
+      // Forged edge band. It draws the arch of the leaf and stands proud of the planks.
+      const band = new THREE.Shape(leafOutline(0));
+      band.holes.push(new THREE.Path(leafOutline(0.068)));
+      ironParts.push(
+        projectBoxUvs(
+          new THREE.ExtrudeGeometry(band, {
+            depth: 0.15,
+            steps: 1,
+            bevelEnabled: false,
+          }).translate(0, 0, -0.075),
+          "y",
+        ),
+      );
+      const handleX = inward * leafWidth * 0.7;
+      const handleY = leafHeight * 0.47;
+      for (const face of [1, -1] as const) {
+        const ring = new THREE.TorusGeometry(0.135, 0.025, 4, 8);
+        ring.translate(handleX, handleY, face * 0.085);
+        const boss = studGeometry(0.075);
+        boss.translate(handleX, handleY + 0.14, face * 0.07);
+        ironParts.push(ring, boss);
+      }
     }
 
     for (const y of [leafHeight * 0.18, leafHeight * 0.5, leafHeight * 0.82]) {
-      const barrel = new THREE.CylinderGeometry(0.045, 0.045, 0.18, 8);
+      const barrel = new THREE.CylinderGeometry(0.045, 0.045, 0.18, 5);
       barrel.translate(inward * 0.015, y, 0.075);
       ironParts.push(barrel);
     }

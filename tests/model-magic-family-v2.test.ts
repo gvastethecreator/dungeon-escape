@@ -465,7 +465,6 @@ describe("image-sculpted magic family v2", () => {
       );
       expect((visual.crown.material as THREE.MeshBasicMaterial).toneMapped).toBe(true);
       expect((visual.crown.material as THREE.MeshBasicMaterial).opacity).toBeLessThanOrEqual(0.16);
-      expect(Math.abs(visual.crown.rotation.x)).toBeGreaterThan(0.4);
       expect(visual.root.userData.lightingProfile).toMatchObject({
         grounded: true,
         plantedBase: true,

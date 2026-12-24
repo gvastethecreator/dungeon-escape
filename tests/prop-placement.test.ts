@@ -13,8 +13,9 @@ import {
   WALL_HUGGING_KINDS,
   wallHugWorldOffset,
 } from "../src/world/PropPlacement";
-import { WALL } from "../src/dungeon/generateDungeon";
+import { FLOOR, WALL } from "../src/dungeon/generateDungeon";
 import type { DungeonData, DungeonDoorway } from "../src/dungeon/types";
+import { composeRoomProps } from "../src/world/RoomComposition";
 import { FloorOccupancyBit, FloorOccupancyGrid } from "../src/world/FloorOccupancyGrid";
 
 function countSetAllocations<T>(run: () => T): { result: T; allocations: number } {
@@ -57,38 +58,47 @@ describe("prop placement seats", () => {
     const room = dungeon.rooms.find(
       (candidate) => candidate.role === "room" && candidate.width >= 5 && candidate.height >= 5,
     );
-    expect(room).toMatchObject({ id: 0, x: 17, y: 16, width: 8, height: 6 });
+    expect(room).toMatchObject({ id: 0, x: 7, y: 7, width: 9, height: 9 });
 
     const observed = countSetAllocations(() => collectRoomWallSeats(dungeon, room!));
     expect(observed.allocations).toBe(0);
     expect(
       observed.result.map((seat) => [seat.cell.x, seat.cell.y, seat.intoDx || 0, seat.intoDy || 0]),
     ).toEqual([
-      [17, 16, 0, 1],
-      [17, 16, 1, 0],
-      [18, 16, 0, 1],
-      [19, 16, 0, 1],
-      [20, 16, 0, 1],
-      [21, 16, 0, 1],
-      [22, 16, 0, 1],
-      [23, 16, 0, 1],
-      [24, 16, 0, 1],
-      [24, 16, -1, 0],
-      [17, 17, 1, 0],
-      [17, 18, 1, 0],
-      [24, 18, -1, 0],
-      [17, 19, 1, 0],
-      [24, 19, -1, 0],
-      [24, 20, -1, 0],
-      [17, 21, 0, -1],
-      [17, 21, 1, 0],
-      [18, 21, 0, -1],
-      [19, 21, 0, -1],
-      [20, 21, 0, -1],
-      [21, 21, 0, -1],
-      [22, 21, 0, -1],
-      [24, 21, -1, 0],
-      [24, 21, 0, -1],
+      [7, 7, 0, 1],
+      [7, 7, 1, 0],
+      [8, 7, 0, 1],
+      [9, 7, 0, 1],
+      [10, 7, 0, 1],
+      [11, 7, 0, 1],
+      [12, 7, 0, 1],
+      [13, 7, 0, 1],
+      [14, 7, 0, 1],
+      [15, 7, 0, 1],
+      [15, 7, -1, 0],
+      [7, 8, 1, 0],
+      [15, 8, -1, 0],
+      [7, 9, 1, 0],
+      [15, 9, -1, 0],
+      [7, 10, 1, 0],
+      [15, 10, -1, 0],
+      [7, 11, 1, 0],
+      [7, 12, 1, 0],
+      [15, 12, -1, 0],
+      [7, 13, 1, 0],
+      [15, 13, -1, 0],
+      [7, 14, 1, 0],
+      [15, 14, -1, 0],
+      [7, 15, 0, -1],
+      [7, 15, 1, 0],
+      [8, 15, 0, -1],
+      [9, 15, 0, -1],
+      [10, 15, 0, -1],
+      [12, 15, 0, -1],
+      [13, 15, 0, -1],
+      [14, 15, 0, -1],
+      [15, 15, -1, 0],
+      [15, 15, 0, -1],
     ]);
   });
 
@@ -236,5 +246,65 @@ describe("phoenix egg seat", () => {
     expect(selectPhoenixEggSeat(dungeon, rooms, occupancy, dungeon.seedHash + 907)).toEqual(
       selectPhoenixEggSeat(dungeon, rooms, legacy, dungeon.seedHash + 907),
     );
+  });
+});
+
+describe("room composition", () => {
+  test("furnishes rooms without cutting a door off from the floor around it", () => {
+    let rooms = 0;
+    let empty = 0;
+    for (let sample = 0; sample < 12; sample += 1) {
+      const dungeon = generateDungeon(`COMPOSITION-${sample}`, { roomTarget: 10 });
+      const doorways = dungeon.topology?.doorways ?? [];
+      const doorCells = new Set(doorways.map(({ cell }) => `${cell.x},${cell.y}`));
+      for (const room of dungeon.rooms) {
+        if (room.width < 4 || room.height < 4) continue;
+        const roomDoors = doorways.filter((door) => door.roomId === room.id);
+        const props = composeRoomProps({
+          dungeon,
+          room,
+          theme: "library",
+          tileSize: 2.4,
+          density: 1,
+          doorways: roomDoors,
+          wallSeats: collectRoomWallSeats(dungeon, room),
+          interiorSeats: collectRoomInteriorSeats(dungeon, room),
+          isBlocked: (cell) => doorCells.has(`${cell.x},${cell.y}`),
+          allowReliquary: true,
+        });
+        rooms += 1;
+        if (props.length === 0) empty += 1;
+        const solid = new Set(props.map(({ cell }) => `${cell.x},${cell.y}`));
+        expect(solid.size).toBe(props.length);
+        const isOpen = (x: number, y: number): boolean =>
+          x >= room.x &&
+          y >= room.y &&
+          x < room.x + room.width &&
+          y < room.y + room.height &&
+          dungeon.grid[y]?.[x] === FLOOR &&
+          !solid.has(`${x},${y}`);
+        const start = roomDoors[0]?.cell;
+        if (!start) continue;
+        const reached = new Set([`${start.x},${start.y}`]);
+        const queue = [start];
+        for (const at of queue) {
+          for (const [dx, dy] of [
+            [0, -1],
+            [1, 0],
+            [0, 1],
+            [-1, 0],
+          ] as const) {
+            const next = { x: at.x + dx, y: at.y + dy };
+            const key = `${next.x},${next.y}`;
+            if (reached.has(key) || !isOpen(next.x, next.y)) continue;
+            reached.add(key);
+            queue.push(next);
+          }
+        }
+        for (const door of roomDoors)
+          expect(reached.has(`${door.cell.x},${door.cell.y}`)).toBe(true);
+      }
+    }
+    expect(empty / rooms).toBeLessThan(0.05);
   });
 });

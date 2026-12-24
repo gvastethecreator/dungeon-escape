@@ -12,7 +12,6 @@ import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import {
   COBWEB_SILK_SHADER_FACTORY_ID,
   createBonePile,
-  createCobweb,
   createCobwebGeometry,
   createCobwebMaterial,
   createHanging,
@@ -48,22 +47,12 @@ beforeAll(async () => {
 
 describe("atmosphere props — cobwebs", () => {
   test("cobweb uses a transparent NormalBlended shader that dulls (depthWrite off)", () => {
-    const web = createCobweb(0);
-    const silk = web.getObjectByName("Procedural cobweb silk") as THREE.Mesh;
-    const material = silk.material as THREE.ShaderMaterial;
+    const material = createCobwebMaterial() as THREE.ShaderMaterial;
     expect(material.transparent).toBe(true);
     expect(material.depthWrite).toBe(false);
     expect(material.blending).toBe(THREE.NormalBlending);
     expect(material.side).toBe(THREE.DoubleSide);
     expect(material.toneMapped).toBe(false);
-    expect(material.uniforms.uVariant.value).toBe(0);
-  });
-
-  test("half-web variant for wall-ceiling junctions sets the shader flag", () => {
-    const web = createCobweb(1);
-    const silk = web.getObjectByName("Procedural cobweb silk") as THREE.Mesh;
-    const material = silk.material as THREE.ShaderMaterial;
-    expect(material.uniforms.uVariant.value).toBe(1);
   });
 
   test("shared geometry + material expose the instancing-friendly shape", () => {
@@ -199,9 +188,13 @@ describe("atmosphere props — hanging chain/vine", () => {
     expect(vine.getObjectByName("Single S-curved vine stem")).toBeDefined();
     expect(vine.getObjectsByProperty("name", "Vine segment")).toHaveLength(0);
     expect(vine.getObjectsByProperty("name", "Attached vine tendril")).toHaveLength(3);
-    expect(vine.getObjectsByProperty("name", "Pointed low-poly vine leaf")).toHaveLength(3);
+    const leaves = vine.getObjectByName("Pointed low-poly vine leaves") as THREE.Mesh;
+    const leafMaterial = leaves.material as THREE.MeshStandardMaterial;
+    expect(leafMaterial.color.g).toBeGreaterThan(leafMaterial.color.r);
+    expect(leafMaterial.color.g).toBeGreaterThan(leafMaterial.color.b);
     const vineMaterials = new Set(materialsOf(vine)) as Set<THREE.MeshStandardMaterial>;
-    expect(vineMaterials.size).toBe(1);
+    expect(vineMaterials.size).toBe(2);
+    vineMaterials.delete(leafMaterial);
     const [vineMaterial] = vineMaterials;
     expect(vineMaterial).not.toBe(materials.root);
     expect(vineMaterial?.userData.materialRole).toBe("readable-root-bark");
@@ -258,6 +251,8 @@ describe("atmosphere props — hanging chain/vine", () => {
             const role = material.userData.materialRole as string | undefined;
             expect(
               allowed.has(material) ||
+                material.name === "Shared hanging lantern core" ||
+                material.name === "Shared muted vine leaf" ||
                 role === "tattered-banner-cloth" ||
                 role === "readable-root-bark" ||
                 role === "cured-meat" ||

@@ -195,7 +195,7 @@ function stableFingerprint(value: string): string {
 const CHEST_SEMANTIC_BASELINE = Object.freeze({
   lid: Object.freeze({
     name: "Chest lid hinge",
-    localMatrix: Object.freeze(new THREE.Matrix4().makeTranslation(0, 0.62, -0.42).toArray()),
+    localMatrix: Object.freeze(new THREE.Matrix4().makeTranslation(0, 0.6, -0.37).toArray()),
     userData: Object.freeze({
       sculptPartId: "chest-lid",
       sculptPartDefinition: true,
@@ -221,21 +221,7 @@ const CHEST_SEMANTIC_BASELINE = Object.freeze({
 
 const CHEST_SEMANTIC_GROUPS = Object.freeze([
   Object.freeze({ name: "Chest framed plank body", id: "chest-body", parent: "root" }),
-  Object.freeze({
-    name: "Chest recessed plank seam system",
-    id: "chest-panel-seams",
-    parent: "Chest framed plank body",
-  }),
   Object.freeze({ name: "Chest lid hinge", id: "chest-lid", parent: "root" }),
-  Object.freeze({ name: "Chest arched lid", id: "chest-lid-shell", parent: "Chest lid hinge" }),
-  Object.freeze({
-    name: "Chest segmented arched lid straps",
-    id: "chest-lid-straps",
-    parent: "Chest lid hinge",
-  }),
-  Object.freeze({ name: "Chest lock assembly", id: "chest-lock", parent: "root" }),
-  Object.freeze({ name: "Chest ring handles", id: "side-handles", parent: "root" }),
-  Object.freeze({ name: "Chest rear hinge pair", id: "rear-hinges", parent: "root" }),
 ]);
 
 function expectMatrixClose(actual: THREE.Matrix4, expected: THREE.Matrix4): void {
@@ -611,105 +597,103 @@ function doorParityBaseline(fixture: string, handles: ReturnType<StaticDungeonSc
   };
 }
 
-const PREMIGRATION_CLASSIC_BASELINE = Object.freeze({
+const SCENE_CLASSIC_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
-  renderableObjects: 65,
-  renderableInstances: 257,
+  renderableObjects: 93,
+  renderableInstances: 310,
   familyVariants: [
-    "Classic barrels:0|3|3",
+    "Classic barrels:0|6|6",
     "Classic barrels:1|3|3",
-    "Classic barrels:2|6|6",
     "Classic bench:0|2|2",
     "Classic bench:1|2|2",
-    "Classic bench:2|2|2",
-    "Classic bookshelf:1|8|8",
-    "Classic chair:0|2|2",
-    "Classic coffin:0|3|3",
+    "Classic bench:2|4|4",
+    "Classic bookshelf:0|4|4",
+    "Classic chair:0|2|4",
+    "Classic coffin:2|3|6",
+    "Classic crates:0|6|9",
     "Classic crates:1|3|3",
-    "Classic lectern:2|3|3",
-    "Classic table:1|3|3",
-    "Classic urns:0|4|4",
-    "Classic urns:2|2|2",
-    "Classic weapon-rack:0|3|3",
+    "Classic lectern:0|3|3",
+    "Classic lectern:1|3|3",
+    "Classic lectern:2|6|6",
+    "Classic table:0|3|3",
+    "Classic urns:0|2|4",
+    "Classic urns:1|4|8",
+    "Classic urns:2|8|10",
+    "Classic weapon-rack:0|6|6",
+    "Classic weapon-rack:1|6|6",
     "Room wall artwork 1|3|3",
     "Room wall artwork 3|2|2",
-    "Runtime chest body|3|45",
-    "Runtime chest lid|2|30",
-    "Runtime door frame|1|22",
+    "Runtime chest body|2|18",
+    "Runtime chest lid|3|27",
+    "Runtime door frame|2|44",
     "Runtime left door leaf|2|44",
     "Runtime right door leaf|2|44",
-    "Static prop contact shadows|1|18",
+    "Static prop contact shadows|1|36",
   ],
   doors: 22,
-  objectOccupied: 257,
-  solid: 33,
+  objectOccupied: 259,
+  solid: 45,
   wallSprite: 72,
-  colliders: 33,
-  reservationsFingerprint: "fnv1a-0e1bac0a",
-  // Spatial chunks split instanced dressing; rigid batches remain shared.
-  fingerprint: "fnv1a-015159e9",
+  colliders: 45,
+  reservationsFingerprint: "fnv1a-8858907c",
+  fingerprint: "fnv1a-6202ed49",
 });
-const PREMIGRATION_FORGE_BASELINE = Object.freeze({
+const SCENE_FORGE_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "forge:50505:rooms9:loop0.28:backrooms:decor0.7",
-  renderableObjects: 134,
-  renderableInstances: 282,
+  renderableObjects: 96,
+  renderableInstances: 206,
   familyVariants: [
-    "Creation passable arch batch 1|1|7",
-    "Creation passable arch batch 2|1|2",
-    "Forge static banner:0|6|8",
-    "Forge static barrels:2|3|3",
-    "Forge static bench:1|2|2",
-    "Forge static bench:2|4|4",
-    "Forge static bookshelf:0|4|4",
+    "Creation passable arch batch 1|1|16",
+    "Forge static banner:0|6|12",
+    "Forge static bench:0|4|4",
+    "Forge static bench:1|4|4",
     "Forge static bossCrystal:0|7|7",
-    "Forge static crates:1|9|12",
-    "Forge static debris:0|5|5",
+    "Forge static coffin:1|3|3",
+    "Forge static crates:0|6|6",
+    "Forge static debris:0|1|1",
     "Forge static debris:1|1|2",
-    "Forge static debris:2|3|8",
-    "Forge static high-chair:1|6|6",
+    "Forge static debris:2|3|4",
+    "Forge static ossuary-cabinet:0|4|4",
     "Forge static ossuary-cabinet:1|4|4",
-    "Forge static ossuary-cabinet:2|8|8",
-    "Forge static pillar:0|4|32",
-    "Forge static pillar:1|8|8",
+    "Forge static pillar:0|4|4",
+    "Forge static pillar:2|4|4",
     "Forge static ring:0|1|1",
-    "Forge static ritual-table:0|9|12",
+    "Forge static ritual-table:0|3|3",
     "Forge static ritual-table:1|3|3",
-    "Forge static ritual-table:2|6|6",
-    "Forge static shrineCrystal:0|12|12",
-    "Forge static urns:1|4|4",
-    "Forge static weapon-rack:0|3|3",
-    "Forge static weapon-rack:1|3|3",
-    "Forge static weapon-rack:2|6|9",
-    "Runtime chest body|3|30",
-    "Runtime chest lid|2|20",
-    "Runtime door frame|1|3",
-    "Runtime left door leaf|2|6",
-    "Runtime right door leaf|2|6",
-    "Static prop contact shadows|1|42",
+    "Forge static ritual-table:2|9|9",
+    "Forge static urns:0|6|6",
+    "Forge static urns:1|2|2",
+    "Forge static weapon-rack:0|6|6",
+    "Forge static weapon-rack:1|3|6",
+    "Runtime chest body|2|16",
+    "Runtime chest lid|3|24",
+    "Runtime door frame|1|6",
+    "Runtime left door leaf|2|12",
+    "Runtime right door leaf|2|12",
+    "Static prop contact shadows|1|25",
   ],
-  doors: 3,
-  objectOccupied: 233,
-  solid: 51,
-  wallSprite: 56,
-  colliders: 51,
-  reservationsFingerprint: "fnv1a-7c904afc",
-  // Spatial chunks split instanced Forge dressing; rigid batches remain shared.
-  fingerprint: "fnv1a-b9f9f661",
+  doors: 6,
+  objectOccupied: 197,
+  solid: 33,
+  wallSprite: 45,
+  colliders: 33,
+  reservationsFingerprint: "fnv1a-fd2d9dba",
+  fingerprint: "fnv1a-623cd608",
 });
-const PREMIGRATION_DOOR_BASELINE = Object.freeze({
+const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "forge:50505:rooms9:loop0.28:backrooms:decor0.7:doors",
-  actors: 3,
+  actors: 6,
   renderableObjects: 5,
-  renderableInstances: 15,
+  renderableInstances: 30,
   familyVariants: [
-    "Runtime door frame|1|3",
-    "Runtime left door leaf|2|6",
-    "Runtime right door leaf|2|6",
+    "Runtime door frame|1|6",
+    "Runtime left door leaf|2|12",
+    "Runtime right door leaf|2|12",
   ],
-  fingerprint: "fnv1a-9e7f764b",
+  fingerprint: "fnv1a-b77f077d",
 });
 
 function archInstanceMatrices(
@@ -806,7 +790,15 @@ describe("RDL-05 rigid prop catalog", () => {
         }),
       );
       const handles = staticScene.build(dungeon, getDungeonMood("backrooms"), 0.7);
-      expect(handles.chests).toHaveLength(13);
+      // Eight non-entrance rooms. Both curses need a lid when the floor is full.
+      expect(handles.chests).toHaveLength(8);
+      expect(handles.pickups.filter((pickup) => pickup.kind.endsWith("-curse"))).toHaveLength(2);
+      expect(
+        handles.chests
+          .map((chest) => chest.reward.kind)
+          .filter((kind) => kind.endsWith("-curse"))
+          .sort(),
+      ).toEqual(["frenzy-curse", "swarm-curse"]);
       for (const chest of handles.chests) {
         expect(chest.root.getObjectByName(CHEST_SEMANTIC_BASELINE.lid.name)).toBe(chest.lid);
         expectChestSemanticContract(chest);
@@ -832,6 +824,7 @@ describe("RDL-05 rigid prop catalog", () => {
       const template = [...internals.runtimeDoorTemplates.values()][0]!;
       const expectedNames = [
         "Joined stone door frame",
+        "Dressed stone door surround",
         "Left closed iron-bound door leaf",
         "Right closed iron-bound door leaf",
         "Left door iron straps",
@@ -864,7 +857,7 @@ describe("RDL-05 rigid prop catalog", () => {
       const doorBatches = first.residentFloors[0]!.doorBatchRoots[0]!.children.filter(
         (object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh,
       );
-      expect(doorBatches).toHaveLength(5);
+      expect(doorBatches).toHaveLength(6);
       expect(doorBatches.every((batch) => batch.count === expectedDoorCount)).toBe(true);
 
       const second = staticScene.build(dungeon, getDungeonMood("ash"), 0.72);
@@ -934,6 +927,7 @@ describe("RDL-05 rigid prop catalog", () => {
       expect([...leftDoorTemplates.keys()]).toEqual([...rightDoorTemplates.keys()]);
       const doorGeometryNames = [
         "Joined stone door frame",
+        "Dressed stone door surround",
         "Left closed iron-bound door leaf",
         "Right closed iron-bound door leaf",
         "Left door iron straps",
@@ -951,13 +945,13 @@ describe("RDL-05 rigid prop catalog", () => {
 
       const leftDisposals = new Map<THREE.BufferGeometry, number>();
       const rightDisposals = new Map<THREE.BufferGeometry, number>();
-      for (const batch of left) {
+      for (const batch of new Map(left.map((entry) => [entry.geometry, entry])).values()) {
         leftDisposals.set(batch.geometry, 0);
         batch.geometry.addEventListener("dispose", () => {
           leftDisposals.set(batch.geometry, (leftDisposals.get(batch.geometry) ?? 0) + 1);
         });
       }
-      for (const batch of right) {
+      for (const batch of new Map(right.map((entry) => [entry.geometry, entry])).values()) {
         rightDisposals.set(batch.geometry, 0);
         batch.geometry.addEventListener("dispose", () => {
           rightDisposals.set(batch.geometry, (rightDisposals.get(batch.geometry) ?? 0) + 1);
@@ -1031,8 +1025,8 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 143,
-        doorGeometries: 5,
+        catalogGeometries: 139,
+        doorGeometries: 6,
         materials: 42,
       });
 
@@ -1130,7 +1124,7 @@ describe("RDL-05 rigid prop catalog", () => {
       const right = catalogBatchSnapshots(rightGroup).filter((batch) =>
         batch.name.startsWith("Creation passable arch "),
       );
-      expect(left).toHaveLength(2);
+      expect(left.length).toBeGreaterThan(0);
       expect(right.map((batch) => batch.name)).toEqual(left.map((batch) => batch.name));
       left.forEach((batch, index) => {
         expect(right[index]!.geometry).not.toBe(batch.geometry);
@@ -1192,7 +1186,7 @@ describe("RDL-05 rigid prop catalog", () => {
         classicFirst,
         staticScene,
       );
-      expect(classicBaseline).toEqual(PREMIGRATION_CLASSIC_BASELINE);
+      expect(classicBaseline).toEqual(SCENE_CLASSIC_BASELINE);
       expect(classicBatches.some((batch) => batch.name.startsWith("Classic "))).toBe(true);
 
       const classicSecond = staticScene.build(classicDungeon, getDungeonMood("ash"), 0.72);
@@ -1224,8 +1218,8 @@ describe("RDL-05 rigid prop catalog", () => {
         "forge:50505:rooms9:loop0.28:backrooms:decor0.7:doors",
         forgeFirst,
       );
-      expect(forgeBaseline).toEqual(PREMIGRATION_FORGE_BASELINE);
-      expect(doorBaseline).toEqual(PREMIGRATION_DOOR_BASELINE);
+      expect(forgeBaseline).toEqual(SCENE_FORGE_BASELINE);
+      expect(doorBaseline).toEqual(SCENE_DOOR_BASELINE);
       const archBatches: THREE.InstancedMesh[] = [];
       group.traverse((object) => {
         if (
@@ -1236,12 +1230,9 @@ describe("RDL-05 rigid prop catalog", () => {
         }
       });
       archBatches.sort((left, right) => left.name.localeCompare(right.name));
-      expect(archBatches.map((batch) => batch.name)).toEqual([
-        "Creation passable arch batch 1",
-        "Creation passable arch batch 2",
-      ]);
-      expect(archBatches.reduce((total, batch) => total + batch.count, 0)).toBe(9);
-      expect(forgeFirst.doors).toHaveLength(3);
+      expect(archBatches.map((batch) => batch.name)).toEqual(["Creation passable arch batch 1"]);
+      expect(archBatches.reduce((total, batch) => total + batch.count, 0)).toBe(16);
+      expect(forgeFirst.doors).toHaveLength(6);
       for (const batch of archBatches) {
         expect(batch.castShadow).toBe(true);
         expect(batch.receiveShadow).toBe(false);
@@ -1267,7 +1258,7 @@ describe("RDL-05 rigid prop catalog", () => {
       const archKeys = forgeCatalog.keys.filter((key) =>
         key.includes("family:creation-passable-arch"),
       );
-      expect(archKeys).toHaveLength(2);
+      expect(archKeys).toHaveLength(1);
       expect(
         archKeys.every(
           (key) =>

@@ -4,6 +4,8 @@ import * as THREE from "three";
 import {
   beginChestRewardReveal,
   CHEST_LID_OPEN_RADIANS,
+  CHEST_REWARD_RISE,
+  chestLidSwing,
   updateChestPresentation,
 } from "../src/world/ChestPresentation";
 import {
@@ -46,14 +48,17 @@ describe("ChestPresentation", () => {
     const chest = fakeChest(true);
     updateChestPresentation(chest, 0.5);
     expect(chest.openness).toBeGreaterThan(0.1);
-    expect(chest.lid.rotation.x).toBeCloseTo(CHEST_LID_OPEN_RADIANS * chest.openness, 5);
+    expect(chest.lid.rotation.x).toBeCloseTo(
+      CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness),
+      5,
+    );
   });
 
   test("beginChestRewardReveal tucks the reward for the rise", () => {
     const chest = fakeChest(true);
     beginChestRewardReveal(chest);
     expect(chest.reward.revealTime).toBe(0);
-    expect(chest.reward.object.position.y).toBeCloseTo(chest.reward.baseY - 0.34, 5);
+    expect(chest.reward.object.position.y).toBeCloseTo(chest.reward.baseY - CHEST_REWARD_RISE, 5);
   });
 
   test("flies a resident pickup toward the player in the parent-local frame", () => {

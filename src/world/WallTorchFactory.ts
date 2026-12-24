@@ -20,16 +20,32 @@ export interface WallTorchAssembly {
   baseY: number;
 }
 
-function haloMaterial(color: number, opacity: number): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.BackSide,
-    toneMapped: false,
-  });
+/** Soft pool of fire light on the wall. It fades to nothing, so no disc edge shows up close. */
+function createWallGlow(name: string, radius: number, color: number, opacity: number): THREE.Mesh {
+  const geometry = new THREE.RingGeometry(0, radius, 16, 4);
+  const position = geometry.getAttribute("position");
+  const fade = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index += 1) {
+    const distance = Math.hypot(position.getX(index), position.getY(index)) / radius;
+    fade.fill(Math.max(0, 1 - distance) ** 2, index * 3, index * 3 + 3);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(fade, 3));
+  const glow = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      color,
+      vertexColors: true,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
+  );
+  glow.name = name;
+  glow.renderOrder = 1;
+  markVfx(glow);
+  return glow;
 }
 
 function markVfx(object: THREE.Object3D): void {
@@ -57,7 +73,7 @@ export function createWallLantern(
   root.position.copy(position);
   root.rotation.y = Math.atan2(facing.x, facing.z);
 
-  const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, 0.03, 0.57]);
+  const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, 0.03, 0.42]);
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Lantern procedural noise flame",
@@ -86,19 +102,13 @@ export function createWallLantern(
   const halos: THREE.Mesh[] = [];
   if (light) {
     light.name = "Wall lantern radial point light";
-    light.position.set(0, baseY + 0.04, 0.68);
+    light.position.set(0, baseY + 0.04, 0.6);
     markVfx(light);
     root.add(light);
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.82, 12, 8),
-      haloMaterial(0xb97844, 0.055),
-    );
-    halo.name = "Wall lantern spherical light halo";
-    halo.position.copy(light.position);
-    halo.renderOrder = 2;
-    markVfx(halo);
-    halos.push(halo);
-    root.add(halo);
+    const glow = createWallGlow("Lantern wall glow card", 1.1, 0xb97844, 0.16);
+    glow.position.set(0, baseY, 0.03);
+    halos.push(glow);
+    root.add(glow);
   }
   root.scale.setScalar(WALL_LANTERN_MESH_SCALE);
   root.userData.sculptRuntime.vfx = {
@@ -122,7 +132,7 @@ export function createWallTorch(
   root.position.copy(position);
   root.rotation.y = Math.atan2(facing.x, facing.z);
 
-  const socketPosition = flameSocketPosition(root, "Torch flame socket", [0, 0.93, 0.64]);
+  const socketPosition = flameSocketPosition(root, "Torch flame socket", [0, 0.86, 0.61]);
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Torch procedural noise flame",
@@ -138,22 +148,9 @@ export function createWallTorch(
   flame.visible = lit;
   flame.position.copy(socketPosition);
 
-  const glow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.18, 16),
-    new THREE.MeshBasicMaterial({
-      color: 0xb87943,
-      transparent: true,
-      opacity: 0.075,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    }),
-  );
-  glow.name = "Torch wall glow card";
+  const glow = createWallGlow("Torch wall glow card", 1.45, 0xb87943, 0.2);
   glow.visible = lit;
-  glow.position.set(0, 0.36, 0.025);
-  glow.renderOrder = 1;
-  markVfx(glow);
+  glow.position.set(0, baseY - 0.1, 0.03);
 
   const vfx = new THREE.Group();
   vfx.name = "Wall torch VFX";
@@ -172,21 +169,6 @@ export function createWallTorch(
     light.position.set(0, baseY + 0.05, 0.92);
     markVfx(light);
     root.add(light);
-    for (const [radius, opacity] of [
-      [0.72, 0.055],
-      [1.35, 0.022],
-    ] as const) {
-      const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(radius, 12, 8),
-        haloMaterial(0xc88a51, opacity),
-      );
-      halo.name = "Wall torch spherical light halo";
-      halo.position.set(0, baseY + 0.05, 0.86);
-      halo.renderOrder = 2;
-      markVfx(halo);
-      halos.push(halo);
-      root.add(halo);
-    }
   }
 
   root.scale.setScalar(WALL_TORCH_MESH_SCALE);

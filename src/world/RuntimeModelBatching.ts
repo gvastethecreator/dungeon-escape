@@ -614,6 +614,19 @@ export function batchDoorFramesForRuntime(
           template.material,
           groupDoors.length,
         );
+        // Masonry frames share the tiled wall shader but have local UVs.
+        // Their offset is zero across the whole template, regardless of instance count.
+        if (
+          !Array.isArray(batch.material) &&
+          batch.material.userData.dungeonSurfaceShader &&
+          !batch.geometry.hasAttribute("aTileUvOffset")
+        ) {
+          const count = batch.geometry.getAttribute("position").count;
+          batch.geometry.setAttribute(
+            "aTileUvOffset",
+            new THREE.BufferAttribute(new Float32Array(count * 2), 2),
+          );
+        }
         batch.name = `${label} batch ${stats.batches + batchIndex + 1}`;
         batch.castShadow = template.castShadow;
         batch.receiveShadow = template.receiveShadow;

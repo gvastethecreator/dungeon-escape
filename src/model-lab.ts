@@ -286,7 +286,7 @@ export const MODEL_QA_CATALOG = [
   {
     id: "oil-lantern",
     label: "Oil lantern",
-    factory: (materials) => createLightingPropBase("oil-lantern", materials),
+    factory: (materials) => createImageSculptedHanging("oil-lantern", materials),
   },
   {
     id: "floor-campfire",
@@ -297,11 +297,6 @@ export const MODEL_QA_CATALOG = [
     id: "brazier",
     label: "Brazier",
     factory: (materials) => createLightingPropBase("brazier", materials),
-  },
-  {
-    id: "fluorescent-fixture",
-    label: "Fluorescent fixture",
-    factory: (materials) => createLightingPropBase("fluorescent-fixture", materials),
   },
   {
     id: "resolve-flask",
@@ -567,7 +562,6 @@ const GROUND_OBLIQUE_MODEL_IDS = new Set<string>([
   "rock-cluster",
   "rubble-pile",
 ]);
-const CEILING_PLATE_MODEL_IDS = new Set<string>(["fluorescent-fixture"]);
 
 function isDoorModelId(modelId: ModelQaModelId | undefined): boolean {
   return (
@@ -894,7 +888,6 @@ function isModelQaModelId(value: string | undefined): value is ModelQaModelId {
 function viewDirection(view: ModelQaView, modelId?: ModelQaModelId): THREE.Vector3 {
   const surfacePlate = modelId !== undefined && SURFACE_PLATE_MODEL_IDS.has(modelId);
   const groundOblique = modelId !== undefined && GROUND_OBLIQUE_MODEL_IDS.has(modelId);
-  const ceilingPlate = modelId !== undefined && CEILING_PLATE_MODEL_IDS.has(modelId);
   switch (view) {
     case "right":
       if (isDoorModelId(modelId)) {
@@ -903,7 +896,6 @@ function viewDirection(view: ModelQaView, modelId?: ModelQaModelId): THREE.Vecto
       }
       if (surfacePlate) return new THREE.Vector3(1, 0.08, 0).normalize();
       if (groundOblique) return new THREE.Vector3(1, 0.18, 0).normalize();
-      if (ceilingPlate) return new THREE.Vector3(1, -0.12, 0).normalize();
       return new THREE.Vector3(1, 0, 0);
     case "back":
       return new THREE.Vector3(0, 0, -1);
@@ -912,7 +904,6 @@ function viewDirection(view: ModelQaView, modelId?: ModelQaModelId): THREE.Vecto
     case "rear-left":
       if (surfacePlate) return new THREE.Vector3(-1, 0.62, -1).normalize();
       if (groundOblique) return new THREE.Vector3(-1, 0.5, -1).normalize();
-      if (ceilingPlate) return new THREE.Vector3(-1, -0.55, -1).normalize();
       return new THREE.Vector3(-1, 0.08, -1).normalize();
     case "top":
       return new THREE.Vector3(0, 1, 0);
@@ -922,7 +913,6 @@ function viewDirection(view: ModelQaView, modelId?: ModelQaModelId): THREE.Vecto
       // and layered room-signal geometry instead of duplicating the top shot.
       if (surfacePlate) return new THREE.Vector3(0, 0.68, 1).normalize();
       if (groundOblique) return new THREE.Vector3(0, 0.62, 1).normalize();
-      if (ceilingPlate) return new THREE.Vector3(0, -1, 0);
       return FRONT_FACING.clone();
   }
 }
