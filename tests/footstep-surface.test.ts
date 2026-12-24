@@ -2,49 +2,27 @@ import { describe, expect, test } from "bun:test";
 
 import { footstepSurfaceAt } from "../src/audio/FootstepSurface";
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import type { DungeonData, DungeonForgeMetadata } from "../src/dungeon/types";
+import type { LiquidMasks } from "../src/dungeon/types";
 
-function forgeDungeon(themeKey: string): DungeonData {
-  const dungeon = generateDungeon(`SURFACE-${themeKey}`, { roomTarget: 8 });
+const dungeon = generateDungeon("SURFACE", { roomTarget: 8 });
+const cell = dungeon.spawn;
+
+function masks(kind: keyof LiquidMasks): LiquidMasks {
   const length = dungeon.width * dungeon.height;
-  const forge: DungeonForgeMetadata = {
-    name: "Surface test",
-    themeKey,
-    roomTypes: {},
-    source: "dungeon-forge",
-    seed: 1,
-    decorDensity: 0.5,
-    maxBfs: 1,
-    maxDepth: 1,
-    roomIds: new Int16Array(length),
-    corridors: new Uint8Array(length),
-    doorways: new Uint8Array(length),
-    bfs: new Int32Array(length),
-    pools: new Uint8Array(length),
-    lakeMask: new Uint8Array(length),
-    rooms: [],
-    props: [],
-    spawns: [],
-    torches: [],
-    arches: [],
-  };
-  return { ...dungeon, forge };
+  const liquids = { pools: new Uint8Array(length), lakes: new Uint8Array(length) };
+  liquids[kind][cell.y * dungeon.width + cell.x] = 1;
+  return liquids;
 }
 
 describe("footstep surface", () => {
-  test("uses the rendered Forge liquid masks for wet footsteps", () => {
-    const dungeon = forgeDungeon("ancient");
-    const cell = dungeon.spawn;
-    dungeon.forge!.pools[cell.y * dungeon.width + cell.x] = 1;
-    expect(footstepSurfaceAt(dungeon, cell)).toBe("water");
+  test("uses the rendered liquid masks for wet footsteps", () => {
+    expect(footstepSurfaceAt(dungeon, masks("pools"), "ancient", cell)).toBe("water");
+    expect(footstepSurfaceAt(dungeon, masks("pools"), "ancient", dungeon.exit)).toBe("stone");
   });
 
   test("keeps molten and frozen surfaces dry until traversal supports them", () => {
-    for (const theme of ["molten", "frost"]) {
-      const dungeon = forgeDungeon(theme);
-      const cell = dungeon.spawn;
-      dungeon.forge!.lakeMask[cell.y * dungeon.width + cell.x] = 1;
-      expect(footstepSurfaceAt(dungeon, cell)).toBe("stone");
+    for (const biome of ["molten", "frost"]) {
+      expect(footstepSurfaceAt(dungeon, masks("lakes"), biome, cell)).toBe("stone");
     }
   });
 

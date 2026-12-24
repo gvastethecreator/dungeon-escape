@@ -37,7 +37,7 @@ A compressor at -12 dB / 12:1 limits overlap. Encode uses loudnorm plus a pre-Op
 | `torch-crackle`                | Nearby fire one-shot                                        |
 | `step-stone-a/b`               | Dry footstep variants                                       |
 | `step-water-a/b`               | Wet footstep variants                                       |
-| `ui-metal`                     | Forge / heavy UI confirm                                    |
+| `ui-metal`                     | Heavy UI confirm                                            |
 | `ui-click`                     | Default interface click                                     |
 | `ui-tick`                      | Slider ticks / seed chips                                   |
 | `ui-hover`                     | Soft menu hover blip                                        |

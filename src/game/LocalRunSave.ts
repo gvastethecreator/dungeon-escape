@@ -356,8 +356,15 @@ export function readLocalRunSave(
     const parsed = JSON.parse(raw) as unknown;
     if (!isRecord(parsed) || typeof parsed.savedAt !== "number") return null;
     if (!Number.isFinite(parsed.savedAt) || !isDungeonDomainState(parsed.state)) return null;
-    if (parsed.version !== LOCAL_RUN_SAVE_VERSION) {
-      if (typeof parsed.version === "number" && [1, 2, 3, 4].includes(parsed.version)) {
+    const knownMapKind =
+      parsed.customMapKind === undefined ||
+      parsed.customMapKind === "procedural" ||
+      parsed.customMapKind === "undercroft";
+    if (parsed.version !== LOCAL_RUN_SAVE_VERSION || !knownMapKind) {
+      if (
+        typeof parsed.version === "number" &&
+        [1, 2, 3, 4, 5, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
+      ) {
         clearLocalRunSave(storage);
         onObsolete?.(
           "Maps have changed. Your old run was removed. Your profile and settings are safe.",

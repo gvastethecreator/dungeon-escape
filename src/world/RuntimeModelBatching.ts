@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import type { ForgeChestKit } from "./ForgePropFactory";
+import type { ChestKit } from "./RoomPropFactory";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
 
 export interface RuntimeChestBatchStats {
@@ -254,8 +254,8 @@ export function batchStaticModelForRuntime(
  * section. The authored source tree stays available to the model lab, while the
  * play route keeps the real lid pivot with a bounded draw-call cost.
  */
-export function batchForgeChestForRuntime(
-  kit: ForgeChestKit,
+export function batchChestForRuntime(
+  kit: ChestKit,
   options?: RuntimeModelBatchingOptions,
 ): RuntimeChestBatchStats {
   kit.root.updateMatrixWorld(true);
@@ -287,7 +287,7 @@ export function batchForgeChestForRuntime(
   return kit.root.userData.runtimeBatching as RuntimeChestBatchStats;
 }
 
-function collectChestMeshes(kit: ForgeChestKit): THREE.Mesh[] {
+function collectChestMeshes(kit: ChestKit): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = [];
   kit.root.traverse((object) => {
     if (object instanceof THREE.Mesh) meshes.push(object);
@@ -309,8 +309,8 @@ function relativeMatrix(
  * Render one resident floor's interactive chests through five shared instance
  * batches while keeping each authored root, hinge, socket, collision, and reward anchor.
  */
-export function batchForgeChestsForRuntime(
-  kits: readonly ForgeChestKit[],
+export function batchChestsForRuntime(
+  kits: readonly ChestKit[],
   parent: THREE.Object3D,
   options?: RuntimeModelBatchingOptions,
 ): RuntimeChestBatchResult {
@@ -342,7 +342,7 @@ export function batchForgeChestsForRuntime(
 
   const createInstances = (
     templates: readonly THREE.Mesh[],
-    anchor: (kit: ForgeChestKit) => THREE.Object3D,
+    anchor: (kit: ChestKit) => THREE.Object3D,
     dynamic: boolean,
   ): THREE.InstancedMesh[] =>
     templates.map((template, batchIndex) => {

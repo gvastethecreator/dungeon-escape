@@ -321,7 +321,6 @@ export function collectBoundaryWalls(dungeon: DungeonData): GridCell[] {
   for (let y = 0; y < dungeon.height; y += 1) {
     for (let x = 0; x < dungeon.width; x += 1) {
       if (dungeon.grid[y]?.[x] !== WALL) continue;
-      if (dungeon.forge?.pools[y * dungeon.width + x]) continue;
       if (
         CARDINAL_NEIGHBORS.some(
           ([offsetX, offsetY]) => dungeon.grid[y + offsetY]?.[x + offsetX] === FLOOR,
@@ -335,17 +334,6 @@ export function collectBoundaryWalls(dungeon: DungeonData): GridCell[] {
 
 /** Resolve authored room material for a floor cell. */
 function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
-  const index = cell.y * dungeon.width + cell.x;
-  if (dungeon.forge) {
-    if (dungeon.forge.corridors[index]) return "corridor";
-    const roomId = dungeon.forge.roomIds[index];
-    const metadata = dungeon.forge.rooms.find((room) => room.id === roomId);
-    if (metadata?.lake) return "lake";
-    if (metadata?.grave) return "grave";
-    const type = metadata?.type?.toLowerCase();
-    if (type && ["entrance", "combat", "elite", "treasure", "shrine", "boss"].includes(type))
-      return type as SurfaceTheme;
-  }
   const room = dungeon.rooms.find(
     (candidate) =>
       cell.x >= candidate.x &&

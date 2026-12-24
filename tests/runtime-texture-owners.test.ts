@@ -12,7 +12,7 @@ import { createLuminousWardGoldMaterial } from "../src/world/LuminousWardMateria
 import { MobilityBoostVfx } from "../src/world/MobilityBoostVfx";
 import { TimeFreezeVfx } from "../src/world/TimeFreezeVfx";
 import { DungeonWorld } from "../src/world/DungeonWorld";
-import { createForgeProp } from "../src/world/ForgePropFactory";
+import { createRoomProp } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials, disposeDungeonMaterials } from "../src/world/MaterialLibrary";
 import {
   hasTaggedOwnedMaterialTextures,
@@ -65,7 +65,7 @@ describe("runtime texture owners", () => {
     }
   });
 
-  test("releases only explicitly owned Forge map clones and leaves shared sources alive", () => {
+  test("releases only explicitly owned prop map clones and leaves shared sources alive", () => {
     const registry = new SceneTextureRegistry(true);
     const materials = createDungeonMaterials({ compact: true, textureSink: registry });
     for (const material of Object.values(materials)) {
@@ -82,7 +82,7 @@ describe("runtime texture owners", () => {
       }
     }
     const sourceCount = registry.diagnostics().registered;
-    const grave = createForgeProp({ kind: "grave", x: 0, y: 0 }, materials, registry)!;
+    const grave = createRoomProp({ kind: "grave", x: 0, y: 0 }, materials, registry)!;
     expect(registry.diagnostics().registered).toBeGreaterThan(sourceCount);
 
     const disposer = new ThreeResourceDisposer();

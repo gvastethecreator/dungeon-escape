@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { createDungeonProp } from "../src/world/DungeonPropKit";
-import { createForgeChest } from "../src/world/ForgePropFactory";
+import { createChest } from "../src/world/RoomPropFactory";
 import { createImageSculptedClutter } from "../src/world/ImageSculptedClutterKit";
 import { createImageSculptedProp } from "../src/world/ImageSculptedPropKit";
 import { createDungeonMaterials, type DungeonMaterials } from "../src/world/MaterialLibrary";
@@ -68,7 +68,7 @@ function build(id: CarpentryId, materials: DungeonMaterials): THREE.Group {
   if (id === "high-chair") return createImageSculptedProp("high-chair", materials);
   if (id === "ritual-table") return createImageSculptedProp("ritual-table", materials);
   if (id === "ossuary-cabinet") return createImageSculptedProp("ossuary-cabinet", materials);
-  return createForgeChest(materials).root;
+  return createChest(materials).root;
 }
 
 function runtimeOf(model: THREE.Group): SculptRuntime {
@@ -686,7 +686,7 @@ describe("carpentry model reconstruction v2", () => {
     const lectern = build("lectern", materials);
     const urn = build("urn", materials);
     const ossuary = build("ossuary-cabinet", materials);
-    const chestKit = createForgeChest(materials);
+    const chestKit = createChest(materials);
 
     expect(lectern.getObjectByName("Lectern front door hinge")?.userData.socket.type).toBe("hinge");
     expect(urn.getObjectByName("Urn 1 removable domed lid pivot")?.userData.socket.type).toBe(
@@ -705,7 +705,7 @@ describe("carpentry model reconstruction v2", () => {
 
   test("keeps the treasure chest closed and readable from every gameplay side", () => {
     const materials = createDungeonMaterials({ compact: true });
-    const chest = createForgeChest(materials).root;
+    const chest = createChest(materials).root;
     chest.updateMatrixWorld(true);
     const body = new THREE.Box3().setFromObject(chest.getObjectByName("Chest framed plank body")!);
     const lid = new THREE.Box3().setFromObject(chest.getObjectByName("Chest arched lid")!);

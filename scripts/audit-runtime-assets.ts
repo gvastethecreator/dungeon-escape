@@ -81,7 +81,6 @@ async function sourceAssetUrls(): Promise<Set<string>> {
   const roots = [join(PROJECT_ROOT, "src")];
   const files = [
     join(PROJECT_ROOT, "index.html"),
-    join(PROJECT_ROOT, "forge.html"),
     join(PROJECT_ROOT, "model-lab.html"),
     join(PROJECT_ROOT, "model-playground.html"),
     join(PROJECT_ROOT, "sprite-playground.html"),

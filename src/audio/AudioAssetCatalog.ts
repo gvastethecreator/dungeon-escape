@@ -10,7 +10,7 @@ export type AudioCue =
   | "uiToggle"
   | "uiDeny"
   | "mode"
-  | "forge"
+  | "metal"
   | "spawn"
   | "step"
   | "pickup"
@@ -474,7 +474,7 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
   uiToggle: "ui-toggle",
   uiDeny: "ui-deny",
   mode: "ui-toggle",
-  forge: "ui-metal",
+  metal: "ui-metal",
   spawn: "portal-open",
   damage: "damage",
   win: "win",

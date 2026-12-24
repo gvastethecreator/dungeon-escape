@@ -29,10 +29,6 @@ function blockTraversalCell(dungeon: DungeonData, blocked: Uint8Array, cell: Gri
   blocked[cell.y * dungeon.width + cell.x] = 1;
 }
 
-function isAuthoredCorridor(dungeon: DungeonData, index: number): boolean {
-  return Boolean(dungeon.forge?.corridors[index] || dungeon.topology?.corridors[index]);
-}
-
 function floorNeighborCount(dungeon: DungeonData, x: number, y: number): number {
   let count = 0;
   for (const [dx, dy] of CARDINALS) {
@@ -43,7 +39,7 @@ function floorNeighborCount(dungeon: DungeonData, x: number, y: number): number 
 
 /**
  * Walkable corridor tiles for floor loot and hall scenery. Door mouths, spawn,
- * exit, stairs, and room interiors stay clear. Forge and topology corridors
+ * exit, stairs, and room interiors stay clear. Topology corridors
  * are allowed even when they are wider than one cell.
  */
 export function collectCorridorFloorSeats(dungeon: DungeonData): GridCell[] {
@@ -67,11 +63,9 @@ export function collectCorridorFloorSeats(dungeon: DungeonData): GridCell[] {
     for (let x = 1; x < dungeon.width - 1; x += 1) {
       const index = y * dungeon.width + x;
       if (dungeon.grid[y]?.[x] !== FLOOR || blocked[index]) continue;
-      if (dungeon.forge?.doorways[index] || dungeon.forge?.pools[index]) continue;
-      const structuralRoomId =
-        dungeon.forge?.roomIds[index] ?? dungeon.topology?.roomIds[index] ?? -1;
+      const structuralRoomId = dungeon.topology?.roomIds[index] ?? -1;
       if (structuralRoomId >= 0) continue;
-      const authored = isAuthoredCorridor(dungeon, index);
+      const authored = Boolean(dungeon.topology?.corridors[index]);
       const neighbors = floorNeighborCount(dungeon, x, y);
       if (!authored && (neighbors === 0 || neighbors > 2)) continue;
       seats.push({ x, y });

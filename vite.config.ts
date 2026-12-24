@@ -40,7 +40,6 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         input: {
           engine: resolve(import.meta.dirname, "index.html"),
-          forge: resolve(import.meta.dirname, "forge.html"),
           reliquary: resolve(import.meta.dirname, "reliquary.html"),
           modelLab: resolve(import.meta.dirname, "model-lab.html"),
           modelPlayground: resolve(import.meta.dirname, "model-playground.html"),

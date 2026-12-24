@@ -1,7 +1,7 @@
 import type { DungeonData } from "../dungeon/types";
 import { isBiomeId, listBiomeIds, parseBiomeId, type BiomeId } from "./BiomeIdentity";
 
-/** Dungeon-wide look: forge theme when present, else profile/seed. */
+/** Dungeon-wide look, from the profile or the seed. */
 export type DungeonMoodId = BiomeId;
 
 /**
@@ -445,7 +445,6 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
 };
 
 const ALL_MOOD_IDS = listBiomeIds();
-const FORGE_THEME_IDS = new Set<string>(ALL_MOOD_IDS);
 const PROFILE_MOOD: Record<string, DungeonMoodId> = {
   crypt: "grim",
   gauntlet: "molten",
@@ -535,20 +534,16 @@ export function moodColorLuminance(hex: number): number {
 }
 
 /**
- * Pick mood from forge theme (play import), editor profile, or seed hash.
+ * Pick mood from the editor profile or the seed hash.
  * Same seed + same profile always resolves the same look.
  *
  * Seeded NEW GAME runs can resolve every biome, including backrooms (~8%).
  * Generation profiles only bias the look; they no longer lock out whole biomes.
  */
 export function resolveDungeonMood(
-  dungeon: Pick<DungeonData, "seedHash" | "forge">,
+  dungeon: Pick<DungeonData, "seedHash">,
   profile?: string,
 ): DungeonMood {
-  const forgeKey = dungeon.forge?.themeKey?.toLowerCase();
-  if (forgeKey && FORGE_THEME_IDS.has(forgeKey)) {
-    return MOODS[forgeKey as DungeonMoodId];
-  }
   const profileKey = (profile ?? "").toLowerCase();
   const preferred = profileKey && PROFILE_MOOD[profileKey] ? PROFILE_MOOD[profileKey]! : null;
   return MOODS[pickSeededMood(dungeon.seedHash, preferred)];

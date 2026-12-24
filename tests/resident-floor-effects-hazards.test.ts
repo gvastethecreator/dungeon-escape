@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { hashSeed } from "../src/core/random";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
-import { importDungeonForge } from "../src/dungeon/importDungeonForge";
 import type { DungeonData } from "../src/dungeon/types";
-import { generateForgeDungeon } from "../src/forge/generateForgeDungeon";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import { DYNAMIC_FIRE_LIGHTS_PER_FLOOR, MAX_DYNAMIC_FIRE_LIGHTS } from "../src/systems/LightTuning";
 import { SceneTextureRegistry, type SceneTextureSink } from "../src/systems/SceneTextureRegistry";
@@ -54,29 +51,11 @@ function activeRuntime(world: DungeonWorld): ResidentFloorRuntime {
 }
 
 function sunkenFloorStack(): DungeonData[] {
-  const rootSeed = "RDL14-sunken-resident-stack";
-  return Array.from({ length: 4 }, (_, index) => {
-    const dungeon = importDungeonForge(
-      generateForgeDungeon({
-        seed: hashSeed(`${rootSeed}:${index}`),
-        roomCount: 9,
-        loopChance: 0.28,
-        decorDensity: 0.7,
-        themeKey: "sunken",
-      }),
-    );
-    return {
-      ...dungeon,
-      floor: {
-        index,
-        number: index + 1,
-        count: 4,
-        rootSeed,
-        stairs: [],
-        openVerticalCells: [],
-      },
-    };
-  });
+  return generateDungeonFloorSet(
+    "RDL14-sunken-resident-stack",
+    { roomTarget: 4, width: 41, height: 41 },
+    4,
+  ).floors;
 }
 
 function scriptedSurfaceEffect(label: string): HazardSurfaceEffect {
@@ -211,29 +190,14 @@ function staticMinimapSignature(features: MinimapFeatures): object {
 }
 
 function residentFloorContract(runtime: ResidentFloorRuntime): object {
-  const liquid = runtime.liquidKit;
   const hazards = runtime.hazardTileSystem;
-  if (!liquid || !hazards || !runtime.minimapProjection) {
-    throw new Error(
-      "Sunken resident-floor contract requires liquid, hazards, and a minimap projection.",
-    );
+  if (!hazards || !runtime.minimapProjection) {
+    throw new Error("Sunken resident-floor contract requires hazards and a minimap projection.");
   }
   runtime.root.updateMatrixWorld(true);
   const slabY = runtime.root.getWorldPosition(new THREE.Vector3()).y;
   const hazardKinds = ["fire", "ice", "toxin", "spikes"] as const;
   return {
-    liquid: {
-      stats: liquid.stats,
-      sectionCounts: {
-        surfaces: liquid.surfaces.length,
-        rootChildren: liquid.root.children.length,
-      },
-      surfaces: liquid.surfaces.map((surface) => ({
-        kind: surface.kind,
-        mesh: meshSignature(surface.mesh, slabY),
-        material: materialSignature(surface.material),
-      })),
-    },
     hazards: {
       cells: [...runtime.hazardCells].sort(),
       placements: hazards.placements.map((placement) => ({
@@ -299,7 +263,6 @@ function residentFloorContract(runtime: ResidentFloorRuntime): object {
 
 function residentContractCounts(contract: ReturnType<typeof residentFloorContract>): object {
   const value = contract as {
-    liquid: { stats: object; sectionCounts: object };
     hazards: { cells: unknown[]; placements: unknown[]; systemStats: { rootChildren: number } };
     effects: {
       fires: unknown[];
@@ -316,10 +279,6 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
     };
   };
   return {
-    liquid: {
-      stats: value.liquid.stats,
-      sectionCounts: value.liquid.sectionCounts,
-    },
     hazards: {
       cells: value.hazards.cells.length,
       placements: value.hazards.placements.length,
@@ -353,9 +312,6 @@ function fingerprint(value: object): string {
 
 function residentRuntimeTextures(runtime: ResidentFloorRuntime): Set<THREE.Texture> {
   const textures = new Set<THREE.Texture>();
-  for (const surface of runtime.liquidKit?.surfaces ?? []) {
-    if (surface.material.map) textures.add(surface.material.map);
-  }
   runtime.hazardTileSystem?.root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
@@ -430,47 +386,31 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
-    liquid: {
-      stats: { sections: 4, cells: 28, boundaryEdges: 48 },
-      sectionCounts: { surfaces: 4, rootChildren: 6 },
-    },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 52, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 6, fires: 52, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 15, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 15, hazards: 4, stones: 1, pickups: 15 },
   },
   {
-    liquid: {
-      stats: { sections: 5, cells: 15, boundaryEdges: 32 },
-      sectionCounts: { surfaces: 5, rootChildren: 7 },
-    },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 43, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 6, fires: 43, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
   },
   {
-    liquid: {
-      stats: { sections: 4, cells: 10, boundaryEdges: 28 },
-      sectionCounts: { surfaces: 4, rootChildren: 6 },
-    },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 51, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 6, fires: 51, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
   },
   {
-    liquid: {
-      stats: { sections: 4, cells: 28, boundaryEdges: 48 },
-      sectionCounts: { surfaces: 4, rootChildren: 6 },
-    },
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 50, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 6, fires: 50, hazards: 4, stones: 1, pickups: 0 },
+    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "c8194a8f",
-  "6dcc3b00",
-  "182daa24",
-  "9207bfeb",
+  "1abd1b2e",
+  "57c51997",
+  "6fcc98f3",
+  "e1ea546a",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
@@ -622,25 +562,16 @@ describe("resident floor effects, hazards, and minimap projections", () => {
         world.rebindActiveDungeon(floor);
         return activeRuntime(world);
       });
-      expect(runtimes.every((runtime) => runtime.liquidKit !== null)).toBe(true);
       expect(runtimes.every((runtime) => runtime.hazardTileSystem !== null)).toBe(true);
-      expect(
-        runtimes.every(
-          (runtime) =>
-            runtime.liquidKit!.root.parent === runtime.root ||
-            runtime.liquidKit!.root.parent === runtime.detailRoot,
-        ),
-      ).toBe(true);
-      expect(runtimes.every((runtime) => runtime.liquidKit!.surfaces.length > 0)).toBe(true);
       const residentTextures = new Set(
         runtimes.flatMap((runtime) => [...residentRuntimeTextures(runtime)]),
       );
       const sharedLifecyclesAfterBuild = sharedTextures.map((texture) => ({
         ...textureSink.lifecycle(texture),
       }));
-      // Each slab has two liquid textures and two visible hazard maps.
+      // Each slab has two visible hazard maps.
       expect(runtimes.map((runtime) => residentRuntimeTextures(runtime).size)).toEqual([
-        4, 4, 4, 4,
+        2, 2, 2, 2,
       ]);
       expect(textureSink.registry.diagnostics().registered).toBeGreaterThan(0);
 
@@ -688,7 +619,7 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       const staticScene = internals.staticScene;
       const originalCacheProjection = staticScene.cacheResidentMinimapProjection;
       const buildFailure = new Error("RDL14 synthetic floor-three build failure");
-      const cleanupFailure = new Error("RDL14 synthetic liquid texture dispose failure");
+      const cleanupFailure = new Error("RDL14 synthetic hazard texture dispose failure");
       const partialTextures = new Set<THREE.Texture>();
       let injected = false;
       staticScene.cacheResidentMinimapProjection = (dungeon, runtime) => {
@@ -721,7 +652,7 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       expect(thrown).toBe(buildFailure);
       // The failure occurs while floor index 2 is resident; all three partial
       // runtime texture sets must be released, including the throwing map.
-      expect(partialTextures.size).toBe(8);
+      expect(partialTextures.size).toBe(6);
       for (const texture of partialTextures) {
         expect(textureSink.lifecycle(texture)).toEqual({ register: 1, unregister: 1, dispose: 1 });
       }

@@ -3,13 +3,10 @@ import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
-import { gridToWorld } from "../src/dungeon/gridCollision";
-import { importDungeonForge } from "../src/dungeon/importDungeonForge";
-import { generateForgeDungeon } from "../src/forge/generateForgeDungeon";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
-import type { ForgeChestKit } from "../src/world/ForgePropFactory";
+import type { ChestKit } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import { createRoomSurfaceMaterials } from "../src/world/RoomSurfaceMaterials";
 import { StaticDungeonScene } from "../src/world/StaticDungeonScene";
@@ -91,7 +88,6 @@ function catalogBatchSnapshots(root: THREE.Object3D): BatchSnapshot[] {
     if (!(object instanceof THREE.InstancedMesh)) return;
     if (
       !object.name.startsWith("Classic ") &&
-      !object.name.startsWith("Forge static ") &&
       !object.name.startsWith("Creation passable arch ") &&
       !object.name.startsWith("Runtime chest ") &&
       !object.name.startsWith("Runtime door frame ")
@@ -230,7 +226,7 @@ function expectMatrixClose(actual: THREE.Matrix4, expected: THREE.Matrix4): void
   });
 }
 
-function expectChestSemanticContract(kit: Pick<ForgeChestKit, "root" | "lid">): void {
+function expectChestSemanticContract(kit: Pick<ChestKit, "root" | "lid">): void {
   kit.root.updateMatrixWorld(true);
   for (const semantic of CHEST_SEMANTIC_GROUPS) {
     const node = kit.root.getObjectByName(semantic.name);
@@ -320,7 +316,6 @@ function isRdl05Renderable(object: THREE.Object3D): object is THREE.Mesh {
   if (!(object instanceof THREE.Mesh)) return false;
   return (
     object.name.startsWith("Classic ") ||
-    object.name.startsWith("Forge static ") ||
     object.name.startsWith("Creation passable arch ") ||
     object.name.startsWith("Runtime chest ") ||
     object.name.startsWith("Runtime door frame ") ||
@@ -524,30 +519,12 @@ function sceneParityBaseline(
   fixture: string,
   root: THREE.Object3D,
   handles: ReturnType<StaticDungeonScene["build"]>,
-  staticScene: StaticDungeonScene,
 ) {
   root.updateMatrixWorld(true);
   const renderables: ReturnType<typeof renderableParitySnapshot>[] = [];
-  const forgeBatches = (
-    staticScene as unknown as {
-      runtimeForgePropBatches: Map<
-        string,
-        { batches: readonly { geometry: THREE.BufferGeometry }[] }
-      >;
-    }
-  ).runtimeForgePropBatches;
   root.traverse((object) => {
     if (!isRdl05Renderable(object)) return;
-    let familyVariant = object.name;
-    if (object.name.startsWith("Forge static ")) {
-      for (const [groupKey, template] of forgeBatches) {
-        if (template.batches.some((part) => part.geometry === object.geometry)) {
-          familyVariant = `Forge static ${groupKey.replace(/^forge:/, "")}`;
-          break;
-        }
-      }
-    }
-    renderables.push(renderableParitySnapshot(object, familyVariant));
+    renderables.push(renderableParitySnapshot(object));
   });
   sortParityRenderables(renderables);
   const reservations = reservationParitySnapshot(handles);
@@ -636,83 +613,19 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   reservationsFingerprint: "fnv1a-ee453ef0",
   fingerprint: "fnv1a-1c08472a",
 });
-const SCENE_FORGE_BASELINE = Object.freeze({
-  version: "rdl05-runtime-batching-v2",
-  fixture: "forge:50505:rooms9:loop0.28:backrooms:decor0.7",
-  renderableObjects: 101,
-  renderableInstances: 223,
-  familyVariants: [
-    "Creation passable arch batch 1|1|17",
-    "Forge static bench:0|2|2",
-    "Forge static bookshelf:2|4|4",
-    "Forge static coffin:1|3|3",
-    "Forge static crates:0|3|3",
-    "Forge static debris:0|1|1",
-    "Forge static debris:1|1|1",
-    "Forge static high-chair:2|6|6",
-    "Forge static ossuary-cabinet:0|4|4",
-    "Forge static ossuary-cabinet:1|4|4",
-    "Forge static pillar:0|4|4",
-    "Forge static pillar:1|8|12",
-    "Forge static pillar:2|16|24",
-    "Forge static ring:0|1|1",
-    "Forge static ritual-table:0|3|3",
-    "Forge static ritual-table:1|6|6",
-    "Forge static ritual-table:2|3|3",
-    "Forge static urns:0|2|2",
-    "Forge static urns:1|2|2",
-    "Forge static urns:2|4|4",
-    "Forge static weapon-rack:0|9|9",
-    "Forge static weapon-rack:1|3|3",
-    "Runtime chest body|2|16",
-    "Runtime chest lid|3|24",
-    "Runtime door frame|1|7",
-    "Runtime left door leaf|2|14",
-    "Runtime right door leaf|2|14",
-    "Static prop contact shadows|1|30",
-  ],
-  doors: 7,
-  objectOccupied: 197,
-  solid: 38,
-  wallSprite: 51,
-  colliders: 38,
-  reservationsFingerprint: "fnv1a-e9e80e3a",
-  fingerprint: "fnv1a-edaf6165",
-});
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
-  fixture: "forge:50505:rooms9:loop0.28:backrooms:decor0.7:doors",
-  actors: 7,
-  renderableObjects: 5,
-  renderableInstances: 35,
+  fixture: "classic:RDL05-CLASSIC-PARITY:doors",
+  actors: 22,
+  renderableObjects: 6,
+  renderableInstances: 132,
   familyVariants: [
-    "Runtime door frame|1|7",
-    "Runtime left door leaf|2|14",
-    "Runtime right door leaf|2|14",
+    "Runtime door frame|2|44",
+    "Runtime left door leaf|2|44",
+    "Runtime right door leaf|2|44",
   ],
-  fingerprint: "fnv1a-e558c204",
+  fingerprint: "fnv1a-9e8d8711",
 });
-
-function archInstanceMatrices(
-  dungeon: ReturnType<typeof importDungeonForge>,
-  arch: NonNullable<ReturnType<typeof importDungeonForge>["forge"]>["arches"][number],
-): THREE.Matrix4 {
-  const position = gridToWorld(dungeon, { x: arch.x, y: arch.y }, 2.4);
-  position.x += (arch.roomDx ?? 0) * 2.4 * 0.5;
-  position.z += (arch.roomDy ?? 0) * 2.4 * 0.5;
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(position.x, 0, position.z),
-    new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      arch.px === 1 ? 0 : Math.PI / 2,
-    ),
-    new THREE.Vector3(1, 1, 1),
-  );
-}
-
-function matrixFingerprint(matrix: THREE.Matrix4): string {
-  return matrix.elements.map((value) => value.toFixed(5)).join(",");
-}
 
 function runWithDoorCloneCounter(run: () => void): number {
   const originalClone = THREE.BufferGeometry.prototype.clone;
@@ -721,24 +634,6 @@ function runWithDoorCloneCounter(run: () => void): number {
     const stack = new Error().stack ?? "";
     if (stack.includes("cloneStaticPropTemplateBatches") && stack.includes("addDoorsAndRoomProps"))
       clones += 1;
-    return originalClone.call(this);
-  };
-  try {
-    run();
-  } finally {
-    THREE.BufferGeometry.prototype.clone = originalClone;
-  }
-  return clones;
-}
-
-function runWithForgeCloneCounter(run: () => void): number {
-  const originalClone = THREE.BufferGeometry.prototype.clone;
-  let clones = 0;
-  THREE.BufferGeometry.prototype.clone = function cloneWithCounter() {
-    const stack = new Error().stack ?? "";
-    if (stack.includes("addInstancedForgeProps") && !stack.includes("prepareStaticPropGeometry")) {
-      clones += 1;
-    }
     return originalClone.call(this);
   };
   try {
@@ -772,20 +667,12 @@ function expectExactDisposals(
 }
 
 describe("RDL-05 rigid prop catalog", () => {
-  test("preserves the authored semantic chest contract for all fixed Forge chests", () => {
+  test("preserves the authored semantic chest contract for every room chest", () => {
     const restoreDocument = installCanvasDocument();
     const catalog = new StaticResourceCatalog();
     const staticScene = createScene(new THREE.Group(), catalog);
     try {
-      const dungeon = importDungeonForge(
-        generateForgeDungeon({
-          seed: 50_531,
-          roomCount: 9,
-          loopChance: 0.28,
-          decorDensity: 0.7,
-          themeKey: "backrooms",
-        }),
-      );
+      const dungeon = generateDungeon("RDL05-CHESTS", { roomTarget: 9 });
       const handles = staticScene.build(dungeon, getDungeonMood("backrooms"), 0.7);
       // Eight non-entrance rooms. Both curses need a lid when the floor is full.
       expect(handles.chests).toHaveLength(8);
@@ -795,7 +682,7 @@ describe("RDL-05 rigid prop catalog", () => {
           .map((chest) => chest.reward.kind)
           .filter((kind) => kind.endsWith("-curse"))
           .sort(),
-      ).toEqual(["frenzy-curse", "swarm-curse"]);
+      ).toEqual(["gloom-curse", "slow-curse"]);
       for (const chest of handles.chests) {
         expect(chest.root.getObjectByName(CHEST_SEMANTIC_BASELINE.lid.name)).toBe(chest.lid);
         expectChestSemanticContract(chest);
@@ -1095,78 +982,7 @@ describe("RDL-05 rigid prop catalog", () => {
     }
   });
 
-  test("keeps passable Forge arch geometry isolated between world catalogs", () => {
-    const restoreDocument = installCanvasDocument();
-    const leftCatalog = new StaticResourceCatalog();
-    const rightCatalog = new StaticResourceCatalog();
-    const leftGroup = new THREE.Group();
-    const rightGroup = new THREE.Group();
-    const leftScene = createScene(leftGroup, leftCatalog);
-    const rightScene = createScene(rightGroup, rightCatalog);
-    const dungeon = importDungeonForge(
-      generateForgeDungeon({
-        seed: 50_505,
-        roomCount: 9,
-        loopChance: 0.28,
-        decorDensity: 0.7,
-        themeKey: "backrooms",
-      }),
-    );
-    try {
-      leftScene.build(dungeon, getDungeonMood("backrooms"), 0.7);
-      rightScene.build(dungeon, getDungeonMood("backrooms"), 0.7);
-      const left = catalogBatchSnapshots(leftGroup).filter((batch) =>
-        batch.name.startsWith("Creation passable arch "),
-      );
-      const right = catalogBatchSnapshots(rightGroup).filter((batch) =>
-        batch.name.startsWith("Creation passable arch "),
-      );
-      expect(left.length).toBeGreaterThan(0);
-      expect(right.map((batch) => batch.name)).toEqual(left.map((batch) => batch.name));
-      left.forEach((batch, index) => {
-        expect(right[index]!.geometry).not.toBe(batch.geometry);
-      });
-      const leftKeys = leftCatalog
-        .snapshot()
-        .keys.filter((key) => key.includes("family:creation-passable-arch"));
-      const rightKeys = rightCatalog
-        .snapshot()
-        .keys.filter((key) => key.includes("family:creation-passable-arch"));
-      expect(leftKeys).toEqual(rightKeys);
-
-      const leftDisposals = new Map(left.map((batch) => [batch.geometry, 0]));
-      const rightDisposals = new Map(right.map((batch) => [batch.geometry, 0]));
-      for (const [geometry] of leftDisposals) {
-        geometry.addEventListener("dispose", () => {
-          leftDisposals.set(geometry, (leftDisposals.get(geometry) ?? 0) + 1);
-        });
-      }
-      for (const [geometry] of rightDisposals) {
-        geometry.addEventListener("dispose", () => {
-          rightDisposals.set(geometry, (rightDisposals.get(geometry) ?? 0) + 1);
-        });
-      }
-
-      leftScene.clear();
-      leftScene.dispose();
-      expect([...leftDisposals.values()]).toEqual(left.map(() => 0));
-      expect([...rightDisposals.values()]).toEqual(right.map(() => 0));
-      leftCatalog.dispose();
-      expect([...leftDisposals.values()]).toEqual(left.map(() => 1));
-      expect([...rightDisposals.values()]).toEqual(right.map(() => 0));
-      rightScene.dispose();
-      rightCatalog.dispose();
-      expect([...rightDisposals.values()]).toEqual(right.map(() => 1));
-    } finally {
-      leftScene.dispose();
-      rightScene.dispose();
-      leftCatalog.dispose();
-      rightCatalog.dispose();
-      restoreDocument();
-    }
-  });
-
-  test("preserves classic, Forge, rigid-frame and chest batch contracts across rebuilds", () => {
+  test("preserves classic, door-frame and chest batch contracts across rebuilds", () => {
     const restoreDocument = installCanvasDocument();
     const catalog = new StaticResourceCatalog();
     const group = new THREE.Group();
@@ -1181,7 +997,6 @@ describe("RDL-05 rigid prop catalog", () => {
         "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
         group,
         classicFirst,
-        staticScene,
       );
       expect(classicBaseline).toEqual(SCENE_CLASSIC_BASELINE);
       expect(classicBatches.some((batch) => batch.name.startsWith("Classic "))).toBe(true);
@@ -1192,91 +1007,14 @@ describe("RDL-05 rigid prop catalog", () => {
       expect(catalog.snapshot().live).toBe(classicCatalog.live);
       expect(catalog.snapshot().hits).toBeGreaterThan(classicCatalog.hits);
 
-      const forgeDungeon = importDungeonForge(
-        generateForgeDungeon({
-          seed: 50_505,
-          roomCount: 9,
-          loopChance: 0.28,
-          decorDensity: 0.7,
-          themeKey: "backrooms",
-        }),
-      );
-      const forgeFirst = staticScene.build(forgeDungeon, getDungeonMood("backrooms"), 0.7);
-      const forgeBatches = catalogBatchSnapshots(group);
-      const forgeReservations = reservationSnapshot(forgeFirst);
-      const forgeCatalog = catalog.snapshot();
-      const forgeBaseline = sceneParityBaseline(
-        "forge:50505:rooms9:loop0.28:backrooms:decor0.7",
-        group,
-        forgeFirst,
-        staticScene,
-      );
-      const doorBaseline = doorParityBaseline(
-        "forge:50505:rooms9:loop0.28:backrooms:decor0.7:doors",
-        forgeFirst,
-      );
-      expect(forgeBaseline).toEqual(SCENE_FORGE_BASELINE);
+      const doorBaseline = doorParityBaseline("classic:RDL05-CLASSIC-PARITY:doors", classicSecond);
       expect(doorBaseline).toEqual(SCENE_DOOR_BASELINE);
-      const archBatches: THREE.InstancedMesh[] = [];
-      group.traverse((object) => {
-        if (
-          object instanceof THREE.InstancedMesh &&
-          object.name.startsWith("Creation passable arch ")
-        ) {
-          archBatches.push(object);
-        }
-      });
-      archBatches.sort((left, right) => left.name.localeCompare(right.name));
-      expect(archBatches.map((batch) => batch.name)).toEqual(["Creation passable arch batch 1"]);
-      expect(archBatches.reduce((total, batch) => total + batch.count, 0)).toBe(17);
-      expect(forgeFirst.doors).toHaveLength(7);
-      for (const batch of archBatches) {
-        expect(batch.castShadow).toBe(true);
-        expect(batch.receiveShadow).toBe(false);
-        expect(batch.geometry.groups).toEqual([]);
-        expect(new THREE.Box3().setFromObject(batch).isEmpty()).toBe(false);
-        const length = Number(batch.name.split(" ").at(-1));
-        const allowedMatrices = new Set(
-          forgeDungeon
-            .forge!.arches.filter((arch) => arch.len === length)
-            .map((arch) => matrixFingerprint(archInstanceMatrices(forgeDungeon, arch))),
-        );
-        const matrix = new THREE.Matrix4();
-        for (let index = 0; index < batch.count; index += 1) {
-          batch.getMatrixAt(index, matrix);
-          expect(allowedMatrices.has(matrixFingerprint(matrix))).toBe(true);
-        }
-      }
-      expect(forgeBatches.some((batch) => batch.name.startsWith("Runtime door frame "))).toBe(true);
-      expect(forgeBatches.some((batch) => batch.name.startsWith("Runtime chest "))).toBe(true);
-      expect(forgeCatalog.keys.some((key) => key.includes("family:forge"))).toBe(true);
-      expect(forgeCatalog.keys.some((key) => key.includes("family:door-frame"))).toBe(true);
-      expect(forgeCatalog.keys.some((key) => key.includes("family:forge-chest"))).toBe(true);
-      const archKeys = forgeCatalog.keys.filter((key) =>
-        key.includes("family:creation-passable-arch"),
+      expect(classicBatches.some((batch) => batch.name.startsWith("Runtime door frame "))).toBe(
+        true,
       );
-      expect(archKeys).toHaveLength(1);
-      expect(
-        archKeys.every(
-          (key) =>
-            key.includes("topology:") &&
-            key.includes("width:") &&
-            key.includes("height:") &&
-            key.includes("style:") &&
-            key.includes("curved:") &&
-            key.includes("layout:"),
-        ),
-      ).toBe(true);
-
-      const forgeSecond = staticScene.build(forgeDungeon, getDungeonMood("backrooms"), 0.7);
-      expectBatchParity(forgeBatches, catalogBatchSnapshots(group));
-      expect(reservationSnapshot(forgeSecond)).toEqual(forgeReservations);
-      expect(catalog.snapshot().live).toBe(forgeCatalog.live);
-      const forgeHotClones = runWithForgeCloneCounter(() =>
-        staticScene.build(forgeDungeon, getDungeonMood("backrooms"), 0.7),
-      );
-      expect(forgeHotClones).toBe(0);
-      expectBatchParity(forgeBatches, catalogBatchSnapshots(group));
+      expect(classicBatches.some((batch) => batch.name.startsWith("Runtime chest "))).toBe(true);
+      expect(classicCatalog.keys.some((key) => key.includes("family:door-frame"))).toBe(true);
+      expect(classicCatalog.keys.some((key) => key.includes("family:chest"))).toBe(true);
 
       const disposalCounts = new Map<THREE.BufferGeometry, number>();
       for (const batch of catalogBatchSnapshots(group)) {

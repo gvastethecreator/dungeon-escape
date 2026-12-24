@@ -4,17 +4,10 @@ import {
   createDungeonEditorProjection,
   EDITOR_CELL_KIND,
   type DungeonEditorProjection,
-  type EditorProjectionRoom,
 } from "./DungeonEditorProjection";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { biomeTextureUrl } from "../world/AssetLibrary";
-import { ITEM_FRAMES } from "../world/AssetLibrary";
-import {
-  ENEMY_ANIMATIONS,
-  enemyAnimationsForMood,
-  enemyAtlasSrcForMood,
-} from "../world/EnemySpriteAtlas";
 import { resolveEditorLightingProfile, type EditorLightingProfile } from "./EditorLightingProfiles";
 import {
   EMPTY_EDITOR_CANVAS_DIAGNOSTICS,
@@ -89,14 +82,6 @@ export class DungeonEditorView {
   private bakedFloorTile: HTMLCanvasElement | null = null;
   private bakedWallTile: HTMLCanvasElement | null = null;
   private bakedTileKey: string | null = null;
-  private enemyImage: HTMLImageElement | null = null;
-  private enemyImageLoad: Promise<void> | null = null;
-  private enemyTintImage: HTMLCanvasElement | null = null;
-  private enemyTintMood: DungeonMoodId | null = null;
-  private readonly biomeEnemyImages = new Map<DungeonMoodId, HTMLImageElement>();
-  private readonly biomeEnemyImageLoads = new Map<DungeonMoodId, Promise<void>>();
-  private itemImage: HTMLImageElement | null = null;
-  private itemImageLoad: Promise<void> | null = null;
   private readonly stoneImages = new Map<string, HTMLImageElement>();
   private readonly stoneImageLoads = new Map<string, Promise<void>>();
   private texturesReady = false;
@@ -154,9 +139,8 @@ export class DungeonEditorView {
       this.applyMood(mood);
     } else {
       void this.loadBiomeTextures(this.mood.id);
-      if (this.projection?.enemySpawns.length) void this.loadBiomeEnemyImage(this.mood.id);
     }
-    if (this.projection?.keyProps.length || this.projection?.stones.length) {
+    if (this.projection?.stones.length) {
       void this.loadSharedFeatureImages(this.projection);
     }
     if (!sameMap) this.scheduleDraw();
@@ -203,8 +187,6 @@ export class DungeonEditorView {
   private applyMood(mood: DungeonMood): void {
     this.mood = mood;
     this.lighting = resolveEditorLightingProfile(mood.id);
-    this.enemyTintImage = null;
-    this.enemyTintMood = null;
     this.invalidateBakedTiles();
     const cached = this.biomeImages.get(mood.id);
     // A prior biome must not remain visible while its replacement is loading.
@@ -213,7 +195,6 @@ export class DungeonEditorView {
     this.wallImage = cached?.wall ?? null;
     this.texturesReady = Boolean(cached);
     void this.loadBiomeTextures(mood.id);
-    if (this.projection?.enemySpawns.length) void this.loadBiomeEnemyImage(mood.id);
     this.scheduleDraw();
   }
 
@@ -293,60 +274,6 @@ export class DungeonEditorView {
     return request;
   }
 
-  private loadBiomeEnemyImage(moodId: DungeonMoodId): Promise<void> {
-    if (this.biomeEnemyImages.has(moodId)) return Promise.resolve();
-    const pending = this.biomeEnemyImageLoads.get(moodId);
-    if (pending) return pending;
-
-    const request = loadImage(enemyAtlasSrcForMood(moodId))
-      .then((image) => {
-        this.biomeEnemyImages.set(moodId, image);
-        if (this.mood.id !== moodId) return;
-        this.enemyTintImage = null;
-        this.enemyTintMood = null;
-        this.scheduleDraw();
-      })
-      .catch(() => {
-        // The base roster remains a safe preview fallback for this biome.
-        if (this.mood.id === moodId) void this.loadFallbackEnemyImage();
-      })
-      .finally(() => {
-        this.biomeEnemyImageLoads.delete(moodId);
-      });
-    this.biomeEnemyImageLoads.set(moodId, request);
-    return request;
-  }
-
-  private loadFallbackEnemyImage(): Promise<void> {
-    if (this.enemyImage) return Promise.resolve();
-    if (this.enemyImageLoad) return this.enemyImageLoad;
-    this.enemyImageLoad = loadImage("/assets/sprites/enemies-v8/iron-ash-enemies-v8.webp")
-      .then((image) => {
-        this.enemyImage = image;
-        this.scheduleDraw();
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        this.enemyImageLoad = null;
-      });
-    return this.enemyImageLoad;
-  }
-
-  private loadItemImage(): Promise<void> {
-    if (this.itemImage) return Promise.resolve();
-    if (this.itemImageLoad) return this.itemImageLoad;
-    this.itemImageLoad = loadImage("/assets/sprites/iron-ash-items.webp")
-      .then((image) => {
-        this.itemImage = image;
-        this.scheduleDraw();
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        this.itemImageLoad = null;
-      });
-    return this.itemImageLoad;
-  }
-
   private loadStoneImage(id: (typeof EDITOR_STONE_SHEET_IDS)[number]): Promise<void> {
     if (this.stoneImages.has(id)) return Promise.resolve();
     const pending = this.stoneImageLoads.get(id);
@@ -365,22 +292,9 @@ export class DungeonEditorView {
   }
 
   private async loadSharedFeatureImages(projection: DungeonEditorProjection): Promise<void> {
-    const requests: Promise<void>[] = [];
-    if (
-      projection.keyProps.some(
-        (prop) => prop.kind === "chest" || prop.kind === "reliquary" || prop.kind === "grave",
-      )
-    ) {
-      requests.push(this.loadItemImage());
-    }
     const stoneIds = new Set<(typeof EDITOR_STONE_SHEET_IDS)[number]>();
     for (const stone of projection.stones) stoneIds.add(stone.id);
-    for (const prop of projection.keyProps) {
-      if (prop.kind === "bossCrystal") stoneIds.add("ember");
-      if (prop.kind === "shrineCrystal") stoneIds.add("crypt");
-    }
-    for (const id of stoneIds) requests.push(this.loadStoneImage(id));
-    await Promise.all(requests);
+    await Promise.all([...stoneIds].map((id) => this.loadStoneImage(id)));
   }
 
   private getTransform(width: number, height: number): ViewTransform {
@@ -504,10 +418,6 @@ export class DungeonEditorView {
           );
           continue;
         }
-        if (kind === EDITOR_CELL_KIND.pool || kind === EDITOR_CELL_KIND.lake) {
-          this.drawLiquidCell(context, px, py, cell, kind === EDITOR_CELL_KIND.lake, x + y);
-          continue;
-        }
         const isCorridor = kind === EDITOR_CELL_KIND.corridor;
         this.paintCell(
           context,
@@ -523,8 +433,7 @@ export class DungeonEditorView {
     }
 
     this.drawMapLighting(context, projection, view, width, height);
-    for (const room of projection.rooms) this.drawRoomIdentity(context, room, view);
-    this.drawForgeFeatures(context, projection, view);
+    this.drawStones(context, projection, view);
 
     if (this.debug) {
       context.lineWidth = 1;
@@ -565,7 +474,6 @@ export class DungeonEditorView {
       14,
       height - 14,
     );
-    if (dungeon.forge) this.drawLegend(context, width, height);
     this.commitDiagnostics(startedAt, width, height, dpr, visibleCells);
   }
 
@@ -586,22 +494,6 @@ export class DungeonEditorView {
       viewportWidth,
       visibleCells,
     };
-  }
-
-  private drawLiquidCell(
-    context: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    size: number,
-    frozen: boolean,
-    phase: number,
-  ): void {
-    context.fillStyle = frozen ? "#47646c" : "#273f46";
-    context.fillRect(x, y, size, size);
-    context.fillStyle = frozen ? "rgba(183, 222, 226, 0.32)" : "rgba(92, 154, 164, 0.28)";
-    const stripe = Math.max(1, size * 0.16);
-    const offset = (phase % 3) * stripe;
-    context.fillRect(x, y + ((size * 0.3 + offset) % Math.max(1, size - stripe)), size, stripe);
   }
 
   /**
@@ -698,8 +590,6 @@ export class DungeonEditorView {
       context.fillRect(x - size, y - size, size * 2, size * 2);
     };
     const glowSize = Math.max(5, view.scale * 3.4);
-    for (const torch of projection.torches)
-      drawGlow(torch, this.mood.lanternColor, this.lighting.mapGlowOpacity, glowSize);
     for (const stone of projection.stones)
       drawGlow(
         stone.cell,
@@ -711,47 +601,7 @@ export class DungeonEditorView {
     context.restore();
   }
 
-  private drawRoomIdentity(
-    context: CanvasRenderingContext2D,
-    room: EditorProjectionRoom,
-    view: ViewTransform,
-  ): void {
-    if (!room.identity) return;
-    const colors: Record<string, string> = {
-      lake: "rgba(93, 155, 166, 0.22)",
-      grave: "rgba(116, 126, 105, 0.24)",
-      treasure: "rgba(178, 133, 61, 0.23)",
-      shrine: "rgba(116, 127, 171, 0.24)",
-      elite: "rgba(144, 65, 58, 0.24)",
-      boss: "rgba(150, 52, 48, 0.28)",
-    };
-    const x = view.originX + room.bounds.x * view.scale;
-    const y = view.originY + room.bounds.y * view.scale;
-    const width = room.bounds.width * view.scale;
-    const height = room.bounds.height * view.scale;
-    context.fillStyle = colors[room.identity] ?? "rgba(160, 160, 150, 0.16)";
-    context.fillRect(x, y, width, height);
-    context.strokeStyle = (colors[room.identity] ?? "rgba(160, 160, 150, 0.4)").replace(
-      /0\.\d+\)$/,
-      "0.72)",
-    );
-    context.lineWidth = Math.max(1, Math.min(2, view.scale * 0.18));
-    context.strokeRect(x + 0.5, y + 0.5, Math.max(1, width - 1), Math.max(1, height - 1));
-    if (view.scale < 3.4) return;
-    context.fillStyle = "#d3d0c5";
-    context.font = `bold ${Math.max(7, Math.min(10, view.scale * 1.05))}px "Mek Sans", monospace`;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(
-      room.label,
-      view.originX + (room.cell.x + 0.5) * view.scale,
-      view.originY + (room.cell.y + 0.5) * view.scale,
-    );
-    context.textAlign = "start";
-    context.textBaseline = "alphabetic";
-  }
-
-  private drawForgeFeatures(
+  private drawStones(
     context: CanvasRenderingContext2D,
     projection: DungeonEditorProjection,
     view: ViewTransform,
@@ -760,88 +610,6 @@ export class DungeonEditorView {
       x: view.originX + (cell.x + 0.5) * view.scale,
       y: view.originY + (cell.y + 0.5) * view.scale,
     });
-    const size = Math.max(1.4, Math.min(4.8, view.scale * 0.46));
-
-    context.fillStyle = "#d1843e";
-    for (const torch of projection.torches) {
-      const point = center(torch);
-      context.beginPath();
-      context.arc(point.x, point.y, size * 0.58, 0, Math.PI * 2);
-      context.fill();
-    }
-
-    const enemyPreview = this.getEnemyPreviewImage();
-    const enemyFrames = enemyAnimationsForMood(this.mood.id);
-    const biomeEnemyArt = this.biomeEnemyImages.has(this.mood.id);
-    for (const spawn of projection.enemySpawns) {
-      const point = center(spawn.cell);
-      const frame = (enemyFrames[spawn.kind] ?? ENEMY_ANIMATIONS[spawn.kind]).frames[0];
-      if (!enemyPreview || !frame) continue;
-      const iconHeight = Math.max(10, Math.min(30, view.scale * (2.5 + spawn.tier * 0.24)));
-      const iconWidth = iconHeight;
-      context.save();
-      // Full-color biome sheet when available; muted silhouette only as fallback.
-      context.globalAlpha = biomeEnemyArt ? 0.9 : 0.68;
-      context.shadowColor = `#${this.mood.surfaceTint.toString(16).padStart(6, "0")}`;
-      context.shadowBlur = Math.max(1.5, iconHeight * 0.12);
-      context.drawImage(
-        enemyPreview,
-        frame.x,
-        frame.y,
-        frame.w,
-        frame.h,
-        point.x - iconWidth / 2,
-        point.y - iconHeight * 0.76,
-        iconWidth,
-        iconHeight,
-      );
-      context.restore();
-    }
-
-    for (const prop of projection.keyProps) {
-      const point = center(prop.cell);
-      const frame =
-        prop.kind === "chest" || prop.kind === "reliquary"
-          ? ITEM_FRAMES.reliquary
-          : prop.kind === "grave"
-            ? ITEM_FRAMES.skullSeal
-            : null;
-      if (this.itemImage && frame) {
-        const iconSize = Math.max(9, Math.min(24, view.scale * 2.15));
-        context.drawImage(
-          this.itemImage,
-          frame.x,
-          frame.y,
-          frame.w,
-          frame.h,
-          point.x - iconSize / 2,
-          point.y - iconSize / 2,
-          iconSize,
-          iconSize,
-        );
-        continue;
-      }
-      const crystalImage =
-        prop.kind === "bossCrystal"
-          ? this.stoneImages.get("ember")
-          : prop.kind === "shrineCrystal"
-            ? this.stoneImages.get("crypt")
-            : undefined;
-      if (!crystalImage) continue;
-      const iconSize = Math.max(9, Math.min(23, view.scale * 2));
-      context.drawImage(
-        crystalImage,
-        0,
-        0,
-        crystalImage.width / 2,
-        crystalImage.height / 2,
-        point.x - iconSize / 2,
-        point.y - iconSize / 2,
-        iconSize,
-        iconSize,
-      );
-    }
-
     for (const stone of projection.stones) {
       const point = center(stone.cell);
       const image = this.stoneImages.get(stone.id);
@@ -862,54 +630,6 @@ export class DungeonEditorView {
         iconSize,
       );
       context.restore();
-    }
-  }
-
-  /**
-   * Editor threat icons: prefer the biome enemy atlas when loaded; fall back to a
-   * dark tint of the base roster so the map stays readable without full art.
-   */
-  private getEnemyPreviewImage(): HTMLImageElement | HTMLCanvasElement | null {
-    const biomeSheet = this.biomeEnemyImages.get(this.mood.id);
-    if (biomeSheet) return biomeSheet;
-    if (!this.enemyImage) return null;
-    if (this.enemyTintImage && this.enemyTintMood === this.mood.id) return this.enemyTintImage;
-    const canvas = document.createElement("canvas");
-    canvas.width = this.enemyImage.width;
-    canvas.height = this.enemyImage.height;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.filter = "brightness(0.48) saturate(0.62)";
-    context.drawImage(this.enemyImage, 0, 0);
-    context.filter = "none";
-    context.globalCompositeOperation = "source-atop";
-    context.globalAlpha = 0.48;
-    context.fillStyle = `#${this.mood.surfaceTint.toString(16).padStart(6, "0")}`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.globalCompositeOperation = "source-over";
-    context.globalAlpha = 1;
-    this.enemyTintImage = canvas;
-    this.enemyTintMood = this.mood.id;
-    return canvas;
-  }
-
-  private drawLegend(context: CanvasRenderingContext2D, width: number, height: number): void {
-    const items = [
-      ["#47646c", "WATER"],
-      ["#d1843e", "FIRE"],
-      ["#b4463f", "THREAT"],
-      ["#62a0b2", "STONE"],
-    ] as const;
-    const itemWidth = 62;
-    const x = Math.max(12, width - items.length * itemWidth - 12);
-    const y = height - 18;
-    context.font = '8px "Mek Sans", monospace';
-    for (const [index, [color, label]] of items.entries()) {
-      const itemX = x + index * itemWidth;
-      context.fillStyle = color;
-      context.fillRect(itemX, y - 7, 6, 6);
-      context.fillStyle = "#8f918b";
-      context.fillText(label, itemX + 9, y - 1);
     }
   }
 

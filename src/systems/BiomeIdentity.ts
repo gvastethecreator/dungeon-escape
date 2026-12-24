@@ -1,15 +1,15 @@
 const BIOME_IDENTITY_SOURCE = [
-  { id: "ancient", label: "Ancient", forgeSupported: true },
-  { id: "molten", label: "Molten", forgeSupported: true },
-  { id: "frost", label: "Frost", forgeSupported: true },
-  { id: "grim", label: "Grim", forgeSupported: true },
-  { id: "verdant", label: "Verdant", forgeSupported: true },
-  { id: "ash", label: "Ash", forgeSupported: false },
-  { id: "iron", label: "Iron", forgeSupported: false },
-  { id: "obsidian", label: "Obsidian", forgeSupported: true },
-  { id: "sunken", label: "Sunken", forgeSupported: true },
-  { id: "fungal", label: "Fungal", forgeSupported: true },
-  { id: "backrooms", label: "Backrooms", forgeSupported: true },
+  { id: "ancient", label: "Ancient" },
+  { id: "molten", label: "Molten" },
+  { id: "frost", label: "Frost" },
+  { id: "grim", label: "Grim" },
+  { id: "verdant", label: "Verdant" },
+  { id: "ash", label: "Ash" },
+  { id: "iron", label: "Iron" },
+  { id: "obsidian", label: "Obsidian" },
+  { id: "sunken", label: "Sunken" },
+  { id: "fungal", label: "Fungal" },
+  { id: "backrooms", label: "Backrooms" },
 ] as const;
 
 export type BiomeIdentity = (typeof BIOME_IDENTITY_SOURCE)[number];
@@ -19,10 +19,6 @@ const BIOME_IDENTITIES = Object.freeze(
   BIOME_IDENTITY_SOURCE.map((identity) => Object.freeze(identity)),
 ) as readonly BiomeIdentity[];
 const BIOME_IDS = Object.freeze(BIOME_IDENTITIES.map((identity) => identity.id));
-const FORGE_BIOME_IDENTITIES = Object.freeze(
-  BIOME_IDENTITIES.filter((identity) => identity.forgeSupported),
-);
-const FORGE_BIOME_IDS = Object.freeze(FORGE_BIOME_IDENTITIES.map((identity) => identity.id));
 const BIOME_BY_ID = new Map<BiomeId, BiomeIdentity>(
   BIOME_IDENTITIES.map((identity) => [identity.id, identity]),
 );
@@ -33,14 +29,6 @@ export function listBiomeIdentities(): readonly BiomeIdentity[] {
 
 export function listBiomeIds(): readonly BiomeId[] {
   return BIOME_IDS;
-}
-
-export function listForgeBiomeIdentities(): readonly BiomeIdentity[] {
-  return FORGE_BIOME_IDENTITIES;
-}
-
-export function listForgeBiomeIds(): readonly BiomeId[] {
-  return FORGE_BIOME_IDS;
 }
 
 export function getBiomeIdentity(id: BiomeId): BiomeIdentity {

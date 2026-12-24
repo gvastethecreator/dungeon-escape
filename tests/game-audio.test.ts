@@ -24,7 +24,7 @@ const CUES: AudioCue[] = [
   "uiToggle",
   "uiDeny",
   "mode",
-  "forge",
+  "metal",
   "spawn",
   "step",
   "pickup",

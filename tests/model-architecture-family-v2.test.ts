@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { createBiomeMagicPortal } from "../src/world/MagicPortalKit";
 import { createDungeonProp } from "../src/world/DungeonPropKit";
-import { createForgeProp } from "../src/world/ForgePropFactory";
+import { createRoomProp } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import { createReliquaryAltar } from "../src/world/ReliquaryAltar";
 import {
@@ -101,8 +101,8 @@ describe("image-sculpted architecture family v2", () => {
 
   test("pillar and grave carry readable relief on every visible side", () => {
     const materials = createDungeonMaterials({ compact: true });
-    const pillar = createForgeProp({ kind: "pillar", x: 0, y: 0 }, materials)!;
-    const grave = createForgeProp({ kind: "grave", x: 0, y: 0 }, materials)!;
+    const pillar = createRoomProp({ kind: "pillar", x: 0, y: 0 }, materials)!;
+    const grave = createRoomProp({ kind: "grave", x: 0, y: 0 }, materials)!;
 
     const flutes = pillar.getObjectByName("Pillar recessed vertical flute") as THREE.InstancedMesh;
     const diamonds = pillar.getObjectByName(

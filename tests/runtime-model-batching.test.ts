@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { createForgeChest } from "../src/world/ForgePropFactory";
+import { createChest } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import {
   batchDoorFramesForRuntime,
-  batchForgeChestForRuntime,
-  batchForgeChestsForRuntime,
+  batchChestForRuntime,
+  batchChestsForRuntime,
   batchWallFireFixturesForRuntime,
 } from "../src/world/RuntimeModelBatching";
 import { createDungeonDoor } from "../src/world/DoorFactory";
@@ -60,7 +60,7 @@ function rigidFixtureBounds(root: THREE.Object3D): THREE.Box3 {
 describe("runtime model batching", () => {
   test("collapses a detailed chest while preserving its bounds, materials, and lid pivot", () => {
     const materials = createDungeonMaterials();
-    const kit = createForgeChest(materials);
+    const kit = createChest(materials);
     kit.root.updateMatrixWorld(true);
     const before = new THREE.Box3().setFromObject(kit.root);
     const sourceMaterials = new Set<THREE.Material>();
@@ -70,7 +70,7 @@ describe("runtime model batching", () => {
     });
     const sourceMeshCount = meshCount(kit.root);
 
-    const stats = batchForgeChestForRuntime(kit);
+    const stats = batchChestForRuntime(kit);
     const after = new THREE.Box3().setFromObject(kit.root);
     const runtimeMaterials = new Set<THREE.Material>();
     kit.root.traverse((object) => {
@@ -94,8 +94,8 @@ describe("runtime model batching", () => {
   });
 
   test("keeps the moving lid geometry under the hinge after batching", () => {
-    const kit = createForgeChest(createDungeonMaterials());
-    batchForgeChestForRuntime(kit);
+    const kit = createChest(createDungeonMaterials());
+    batchChestForRuntime(kit);
     const closed = new THREE.Box3().setFromObject(kit.lid);
     kit.lid.rotation.x = -1.18;
     kit.root.updateMatrixWorld(true);
@@ -109,7 +109,7 @@ describe("runtime model batching", () => {
     const materials = createDungeonMaterials();
     const parent = new THREE.Group();
     const kits = [0, 1, 2].map((index) => {
-      const kit = createForgeChest(materials);
+      const kit = createChest(materials);
       kit.root.position.set(index * 3, 0, index * -2);
       parent.add(kit.root);
       return kit;
@@ -117,7 +117,7 @@ describe("runtime model batching", () => {
     parent.updateMatrixWorld(true);
     const closedBounds = kits.map((kit) => new THREE.Box3().setFromObject(kit.root));
 
-    const result = batchForgeChestsForRuntime(kits, parent);
+    const result = batchChestsForRuntime(kits, parent);
     parent.add(result.root);
     parent.updateMatrixWorld(true);
     expect(result.stats).toMatchObject({ instances: 3, bodyBatches: 2, lidBatches: 3 });
@@ -395,11 +395,11 @@ describe("runtime model batching", () => {
               ? "role:brass"
               : "role:other",
     };
-    const source = createForgeChest(materials);
+    const source = createChest(materials);
     const before = new THREE.Box3().setFromObject(source.root);
-    batchForgeChestForRuntime(source, {
+    batchChestForRuntime(source, {
       geometryStrategy: strategy,
-      geometryKeyPrefix: "test:forge-chest:v2",
+      geometryKeyPrefix: "test:chest:v2",
     });
     const sourceGeometries = new Set<THREE.BufferGeometry>();
     source.root.traverse((object) => {
@@ -423,9 +423,9 @@ describe("runtime model batching", () => {
       return { root, lid };
     });
     parent.updateMatrixWorld(true);
-    const result = batchForgeChestsForRuntime(kits, parent, {
+    const result = batchChestsForRuntime(kits, parent, {
       geometryStrategy: strategy,
-      geometryKeyPrefix: "test:forge-chest:v2",
+      geometryKeyPrefix: "test:chest:v2",
     });
 
     expect(result.stats).toMatchObject({ instances: 2, bodyBatches: 2, lidBatches: 3 });

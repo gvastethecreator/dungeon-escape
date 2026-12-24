@@ -1,13 +1,11 @@
-import type { DungeonEdge, DungeonRoom, RoomBeat, ForgeRoomMetadata } from "./types";
+import type { DungeonEdge, DungeonRoom, RoomBeat } from "./types";
 
-// Derive the same route in the generator, after a spawn change and on Forge import.
-// IDs in authored payloads may be sparse. Never trust submitted graph distances.
+// Derive the same route in the generator and after a spawn change. Room IDs may be sparse.
 export function roomBeats(
   rooms: DungeonRoom[],
   edges: DungeonEdge[],
   entrance: number,
   exit: number,
-  authored?: ForgeRoomMetadata[],
 ): RoomBeat[] {
   const neighbors = new Map(rooms.map((room) => [room.id, [] as number[]]));
   for (const edge of edges) {
@@ -31,27 +29,23 @@ export function roomBeats(
   const beats: RoomBeat[] = [];
   for (const { id } of rooms) {
     const d = depth.get(id) ?? 0;
-    const room = authored?.find((r) => r.id === id);
     const kind =
       id === entrance
         ? "safe"
         : id === exit
           ? "exit"
-          : room?.type === "shrine"
-            ? "stone"
-            : room?.type === "treasure" || neighbors.get(id)!.length === 1
-              ? "treasure"
-              : d % 3 === 2
-                ? "arena"
-                : "skirmish";
+          : neighbors.get(id)!.length === 1
+            ? "treasure"
+            : d % 3 === 2
+              ? "arena"
+              : "skirmish";
     beats[id] = {
       roomId: id,
       kind,
       depth: d,
       onCriticalPath: path.has(id),
       intensity:
-        room?.difficulty ??
-        (kind === "safe"
+        kind === "safe"
           ? 0
           : kind === "treasure"
             ? 0.15
@@ -59,7 +53,7 @@ export function roomBeats(
               ? 1
               : d % 3 === 0
                 ? 0.2
-                : 0.6),
+                : 0.6,
     };
   }
   // Assign objectives by compass region. When a corner is the entrance or

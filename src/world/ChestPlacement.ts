@@ -13,8 +13,6 @@ export interface ChestSeat {
 
 export interface ChestSeatPlannerInput {
   dungeon: DungeonData;
-  /** Rooms that already hold an authored chest. One entry for each chest. */
-  authoredRoomIds: readonly number[];
   isOccupied(x: number, y: number): boolean;
   interiorSeats(room: DungeonRoom): readonly GridCell[];
 }
@@ -43,7 +41,6 @@ export class ChestSeatPlanner {
     this.rooms = dungeon.rooms
       .filter((room) => room.role !== "entrance")
       .sort((left, right) => distance(left) - distance(right));
-    for (const id of input.authoredRoomIds) this.counts.set(id, this.countIn(id) + 1);
   }
 
   get remainingCapacity(): number {

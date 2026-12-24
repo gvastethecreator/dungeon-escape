@@ -16,7 +16,6 @@ export interface RenderInventory {
 
 function renderBucket(name: string): string {
   const value = name.toLowerCase();
-  if (value.startsWith("forge ")) return `forge:${value.split(" batch", 1)[0]!.slice(6)}`;
   if (value.startsWith("classic ")) return `classic:${value.split(" batch", 1)[0]!.slice(8)}`;
   if (value.startsWith("atmosphere ")) return "atmosphere-dressing";
   if (value.includes("room floor")) return "architecture-floor";

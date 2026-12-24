@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
-import type { DungeonData, GridCell } from "../dungeon/types";
+import type { DungeonData, GridCell, LiquidMasks } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import {
   getShaderProgramModeRegistry,
@@ -324,25 +324,24 @@ function createBoundaryRim(
 
 export function createLiquidSectionKit(
   dungeon: DungeonData,
+  liquids: LiquidMasks,
   materials: DungeonMaterials,
   tileSize: number,
   textureSink?: SceneTextureSink,
 ): LiquidSectionKit | null {
-  const forge = dungeon.forge;
-  if (!forge) return null;
   const root = new THREE.Group();
-  root.name = "Connected Forge liquid sections";
+  root.name = "Connected liquid sections";
   const surfaces: LiquidSurface[] = [];
   let sectionCount = 0;
   let cellCount = 0;
   let boundaryEdges = 0;
 
   for (const kind of ["pool", "lake"] as const) {
-    const source = kind === "pool" ? forge.pools : forge.lakeMask;
+    const source = kind === "pool" ? liquids.pools : liquids.lakes;
     const mask = source.slice();
     if (kind === "pool") {
       for (let index = 0; index < mask.length; index += 1)
-        if (forge.lakeMask[index]) mask[index] = 0;
+        if (liquids.lakes[index]) mask[index] = 0;
     }
     const sections = collectLiquidSections(mask, dungeon.width, dungeon.height);
     if (sections.length === 0) continue;

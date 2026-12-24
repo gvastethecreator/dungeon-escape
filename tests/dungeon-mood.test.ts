@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import type { DungeonData } from "../src/dungeon/types";
-import { FORGE_THEME_PROFILES } from "../src/forge/ForgeThemeProfiles";
-import { listBiomeIds, listForgeBiomeIds } from "../src/systems/BiomeIdentity";
 import {
+  getDungeonMood,
   listDungeonMoodIds,
   parseDungeonMoodId,
   resolveDungeonMood,
@@ -23,33 +21,6 @@ import {
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-function withForgeTheme(dungeon: DungeonData, themeKey: string): DungeonData {
-  return {
-    ...dungeon,
-    forge: {
-      name: "test",
-      themeKey,
-      roomTypes: {},
-      source: "dungeon-forge",
-      seed: 1,
-      decorDensity: 1,
-      maxBfs: 0,
-      maxDepth: 0,
-      roomIds: new Int16Array(dungeon.width * dungeon.height),
-      corridors: new Uint8Array(dungeon.width * dungeon.height),
-      doorways: new Uint8Array(dungeon.width * dungeon.height),
-      bfs: new Int32Array(dungeon.width * dungeon.height),
-      pools: new Uint8Array(dungeon.width * dungeon.height),
-      lakeMask: new Uint8Array(dungeon.width * dungeon.height),
-      rooms: [],
-      props: [],
-      spawns: [],
-      torches: [],
-      arches: [],
-    },
-  };
-}
-
 describe("dungeon mood tints", () => {
   test("ships eleven moods with four distinct expansion biomes", () => {
     expect(listDungeonMoodIds()).toEqual([
@@ -67,13 +38,6 @@ describe("dungeon mood tints", () => {
     ]);
   });
 
-  test("forge themeKey wins over profile", () => {
-    const base = generateDungeon("MOOD-FORGE", { roomTarget: 8 });
-    const molten = resolveDungeonMood(withForgeTheme(base, "molten"), "crypt");
-    expect(molten.id).toBe("molten");
-    expect(molten.fog).not.toBe(resolveDungeonMood(base, "crypt").fog);
-  });
-
   test("profile crypt biases toward grim while staying deterministic", () => {
     const dungeon = generateDungeon("MOOD-CRYPT-A", { roomTarget: 8 });
     const first = resolveDungeonMood(dungeon, "crypt");
@@ -82,13 +46,13 @@ describe("dungeon mood tints", () => {
     expect(first.surfaceTint).toBe(second.surfaceTint);
   });
 
-  test("seed hash yields a known mood without forge or profile", () => {
+  test("seed hash yields a known mood without a profile", () => {
     const dungeon = generateDungeon("MOOD-SEED", { roomTarget: 8 });
     const mood = resolveDungeonMood(dungeon);
     expect(listDungeonMoodIds()).toContain(mood.id);
   });
 
-  test("backrooms stays rare in seeded runs and direct in authored runs", () => {
+  test("backrooms stays rare in seeded runs", () => {
     const base = generateDungeon("MOOD-SPECIAL", { roomTarget: 8 });
     // Independent rare channel (same mix as resolveDungeonMood).
     const channel = (hash: number, salt: number) =>
@@ -109,7 +73,6 @@ describe("dungeon mood tints", () => {
     }
     expect(resolveDungeonMood({ ...base, seedHash: rareHash }).id).toBe("backrooms");
     expect(resolveDungeonMood({ ...base, seedHash: commonHash }).id).not.toBe("backrooms");
-    expect(resolveDungeonMood(withForgeTheme(base, "backrooms")).id).toBe("backrooms");
   });
 
   test("NEW GAME balanced profile can resolve every biome including backrooms", () => {
@@ -137,9 +100,8 @@ describe("dungeon mood tints", () => {
   }, 10_000);
 
   test("distinct moods change fog and surface tint values", () => {
-    const dungeon = generateDungeon("MOOD-RANGE", { roomTarget: 8 });
-    const frost = resolveDungeonMood(withForgeTheme(dungeon, "frost"));
-    const grim = resolveDungeonMood(withForgeTheme(dungeon, "grim"));
+    const frost = getDungeonMood("frost");
+    const grim = getDungeonMood("grim");
     expect(frost.fog).not.toBe(grim.fog);
     expect(frost.mistColor).not.toBe(grim.mistColor);
     expect(frost.surfaceTint).not.toBe(grim.surfaceTint);
@@ -169,23 +131,6 @@ describe("dungeon mood tints", () => {
     expect(parseDungeonMoodId("BACKROOMS")).toBe("backrooms");
     expect(parseDungeonMoodId("nope")).toBeNull();
     expect(parseDungeonMoodId(null)).toBeNull();
-  });
-
-  test("Forge exposes every expansion biome and loads its surface pack", async () => {
-    const source = await Bun.file(new URL("../src/forge/main.js", import.meta.url)).text();
-    for (const id of ["obsidian", "sunken", "fungal", "backrooms"] as const) {
-      expect(listForgeBiomeIds()).toContain(id);
-      expect(listBiomeIds()).toContain(id);
-      expect(FORGE_THEME_PROFILES[id]).toBeDefined();
-    }
-    expect(source).toContain("const THEME_KEYS = listForgeBiomeIds();");
-    expect(source).toContain("const BIOME_KEYS = listBiomeIds();");
-    expect(source).toContain("for (const identity of listForgeBiomeIdentities())");
-    expect(source).toContain("moodChannel(seed, 0xa5a5a5a5) % 100 < 8");
-    expect(source).toContain('return "backrooms"');
-    expect(FORGE_THEME_PROFILES.backrooms.fluorescent).toBe(true);
-    expect(source).toContain("if (TH.fluorescent)");
-    expect(source).toContain('["panelGlow", GEO.panelGlow, matGlow');
   });
 
   test("every biome ships pixel floor, wall and ceiling maps", () => {

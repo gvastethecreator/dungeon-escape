@@ -148,48 +148,15 @@ export interface DungeonData {
   stats: DungeonStats;
   topology?: DungeonTopologyMetadata;
   floor?: DungeonFloorMetadata;
-  forge?: DungeonForgeMetadata;
 }
 
-export interface DungeonForgeMetadata {
-  name: string;
-  themeKey: string;
-  roomTypes: Record<number, string>;
-  source: "dungeon-forge";
-  seed: number;
-  decorDensity: number;
-  maxBfs: number;
-  maxDepth: number;
-  roomIds: Int16Array;
-  corridors: Uint8Array;
-  doorways: Uint8Array;
-  bfs: Int32Array;
+/** Cells of standing liquid, one byte per grid cell. A lake wins over a pool. */
+export interface LiquidMasks {
   pools: Uint8Array;
-  lakeMask: Uint8Array;
-  rooms: ForgeRoomMetadata[];
-  props: ForgePropMetadata[];
-  spawns: ForgeSpawnMetadata[];
-  torches: ForgeTorchMetadata[];
-  arches: ForgeArchMetadata[];
+  lakes: Uint8Array;
 }
 
-export interface ForgeRoomMetadata {
-  id: number;
-  cx: number;
-  cy: number;
-  w: number;
-  h: number;
-  type: string;
-  arch?: string;
-  shape?: string;
-  depth?: number;
-  difficulty?: number;
-  degree?: number;
-  grave?: boolean;
-  lake?: boolean;
-}
-
-export interface ForgePropMetadata {
+export interface RoomProp {
   kind: string;
   x: number;
   y: number;
@@ -200,29 +167,4 @@ export interface ForgePropMetadata {
   dx?: number;
   dy?: number;
   ice?: boolean;
-}
-
-export interface ForgeSpawnMetadata {
-  x: number;
-  y: number;
-  tier: number;
-  roomId: number;
-}
-
-export interface ForgeTorchMetadata {
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-}
-
-export interface ForgeArchMetadata {
-  x: number;
-  y: number;
-  px: number;
-  py: number;
-  len: number;
-  /** Optional normal from the corridor into its joined room. */
-  roomDx?: number;
-  roomDy?: number;
 }

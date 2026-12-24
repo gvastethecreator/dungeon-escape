@@ -12,8 +12,3 @@ export function isRunSource(value: unknown): value is RunSource {
 export function isLeaderboardEligible(source: RunSource): boolean {
   return source === "campaign";
 }
-
-/** Forge maps are always custom — never Hall of Escapes material. */
-export function runSourceForDungeon(intended: RunSource, hasForgeMetadata: boolean): RunSource {
-  return hasForgeMetadata ? "custom" : intended;
-}

@@ -1,6 +1,5 @@
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { FLOOR, floodFill } from "../dungeon/generateDungeon";
-import { selectForgeMagicStonePlacements } from "../forge/layoutTuning";
 import { STONE_ORDER, type StoneId } from "../ui/copy";
 
 export interface MagicStonePlacement {
@@ -20,20 +19,6 @@ function roomDistance(dungeon: DungeonData, room: DungeonRoom): number {
   return dungeon.distances[room.center.y * dungeon.width + room.center.x] ?? -1;
 }
 
-function isAuthoredCellOccupied(dungeon: DungeonData, cell: GridCell): boolean {
-  const forge = dungeon.forge;
-  if (!forge) return false;
-  const index = cell.y * dungeon.width + cell.x;
-  return Boolean(
-    forge.doorways[index] ||
-    forge.corridors[index] ||
-    forge.pools[index] ||
-    forge.lakeMask[index] ||
-    forge.props.some((prop) => prop.x === cell.x && prop.y === cell.y) ||
-    forge.spawns.some((spawn) => spawn.x === cell.x && spawn.y === cell.y),
-  );
-}
-
 function hasObjectiveClearance(dungeon: DungeonData, room: DungeonRoom, cell: GridCell): boolean {
   for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
     for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
@@ -43,8 +28,7 @@ function hasObjectiveClearance(dungeon: DungeonData, room: DungeonRoom, cell: Gr
         sample.y < room.y ||
         sample.x >= room.x + room.width ||
         sample.y >= room.y + room.height ||
-        dungeon.grid[sample.y]?.[sample.x] !== FLOOR ||
-        isAuthoredCellOccupied(dungeon, sample)
+        dungeon.grid[sample.y]?.[sample.x] !== FLOOR
       )
         return false;
     }
@@ -65,7 +49,6 @@ function selectStoneCell(
       if (
         used.has(cellKey(cell)) ||
         dungeon.grid[y]?.[x] !== FLOOR ||
-        isAuthoredCellOccupied(dungeon, cell) ||
         !isReachableObjectiveCell(dungeon, cell)
       )
         continue;
@@ -79,7 +62,6 @@ function selectStoneCell(
         if (
           used.has(cellKey(cell)) ||
           dungeon.grid[y]?.[x] !== FLOOR ||
-          isAuthoredCellOccupied(dungeon, cell) ||
           !isReachableObjectiveCell(dungeon, cell)
         )
           continue;
@@ -126,7 +108,7 @@ function roomAt(dungeon: DungeonData, cell: GridCell): DungeonRoom | undefined {
 
 const objectiveDistanceCache = new WeakMap<DungeonData, Int32Array>();
 
-/** Independent traversal proof so imported/legacy Forge payloads cannot omit objective reachability. */
+/** Independent traversal proof: a map never decides its own objective reachability. */
 function objectiveDistances(dungeon: DungeonData): Int32Array {
   const cached = objectiveDistanceCache.get(dungeon);
   if (cached) return cached;
@@ -188,7 +170,6 @@ function fallbackStonePlacement(
   stoneIndex: number,
   placed: readonly MagicStonePlacement[],
   minSpacing: number,
-  allowOccupiedAuthored: boolean,
 ): MagicStonePlacement | null {
   const traversalDistances = objectiveDistances(dungeon);
   const exitDistance = objectiveDistance(dungeon, dungeon.exit);
@@ -213,7 +194,6 @@ function fallbackStonePlacement(
 
   const pushCell = (room: DungeonRoom, cell: GridCell): void => {
     if (used.has(cellKey(cell)) || !isReachableObjectiveCell(dungeon, cell)) return;
-    if (!allowOccupiedAuthored && isAuthoredCellOccupied(dungeon, cell)) return;
     if (!isSpacedFromPlacements(cell, placed, minSpacing)) return;
     const distance = traversalDistances[cell.y * dungeon.width + cell.x] ?? -1;
     candidates.push({
@@ -277,27 +257,13 @@ function placeOneStone(
     preferred &&
     preferredRoom &&
     isReachableObjectiveCell(dungeon, preferred.cell) &&
-    !isAuthoredCellOccupied(dungeon, preferred.cell) &&
     isSpacedFromPlacements(preferred.cell, placed, PREFERRED_STONE_SPACING);
   if (preferredValid && preferredRoom) {
     return makePlacement(stoneId, stoneIndex, preferredRoom, preferred.cell);
   }
 
-  const attempts: Array<{ spacing: number; allowOccupied: boolean }> = [
-    { spacing: PREFERRED_STONE_SPACING, allowOccupied: false },
-    { spacing: MINIMUM_STONE_SPACING, allowOccupied: false },
-    { spacing: PREFERRED_STONE_SPACING, allowOccupied: true },
-    { spacing: MINIMUM_STONE_SPACING, allowOccupied: true },
-  ];
-  for (const attempt of attempts) {
-    const seat = fallbackStonePlacement(
-      dungeon,
-      stoneId,
-      stoneIndex,
-      placed,
-      attempt.spacing,
-      attempt.allowOccupied,
-    );
+  for (const spacing of [PREFERRED_STONE_SPACING, MINIMUM_STONE_SPACING]) {
+    const seat = fallbackStonePlacement(dungeon, stoneId, stoneIndex, placed, spacing);
     if (seat) return seat;
   }
 
@@ -332,8 +298,7 @@ export function hasValidMagicStonePlacementContract(
   if (placements.some((placement, index) => placement.stoneId !== STONE_ORDER[index])) return false;
   const cells = new Set<string>();
   for (const placement of placements) {
-    // Authored props may share a cell only as a last-resort seat; reachability
-    // and uniqueness are the hard completeness rules that prevent softlocks.
+    // Reachability and uniqueness are the hard rules that prevent softlocks.
     if (!isReachableObjectiveCell(dungeon, placement.cell)) return false;
     cells.add(cellKey(placement.cell));
   }
@@ -381,32 +346,6 @@ export function selectMagicStonePlacements(dungeon: DungeonData): MagicStonePlac
       dungeon,
       seats.map((room, i) => makePlacement(STONE_ORDER[i]!, i, room, room.center)),
     );
-  }
-  if (dungeon.forge) {
-    const flatGrid = new Uint8Array(dungeon.width * dungeon.height);
-    dungeon.grid.forEach((row, y) => flatGrid.set(row, y * dungeon.width));
-    const forgePlacements = selectForgeMagicStonePlacements({
-      width: dungeon.width,
-      height: dungeon.height,
-      grid: flatGrid,
-      roomIds: dungeon.forge.roomIds,
-      corridors: dungeon.forge.corridors,
-      doorways: dungeon.forge.doorways,
-      pools: dungeon.forge.pools,
-      lakeMask: dungeon.forge.lakeMask,
-      bfs: dungeon.forge.bfs,
-      rooms: dungeon.forge.rooms,
-      excludedRoomIds: new Set([dungeon.entranceRoomId, dungeon.exitRoomId]),
-      blockedCells: [...dungeon.forge.props, ...dungeon.forge.spawns],
-      floorValue: FLOOR,
-    });
-    const roomById = new Map(dungeon.rooms.map((room) => [room.id, room]));
-    const placements = forgePlacements.flatMap((placement, index) => {
-      const room = roomById.get(placement.roomId);
-      if (!room) return [];
-      return [makePlacement(placement.stoneId, index, room, { x: placement.x, y: placement.y })];
-    });
-    return finalizeMagicStonePlacements(dungeon, placements);
   }
 
   const rankedRooms = dungeon.rooms

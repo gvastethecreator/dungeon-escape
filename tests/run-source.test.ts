@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isLeaderboardEligible, isRunSource, runSourceForDungeon } from "../src/game/RunSource";
+import { isLeaderboardEligible, isRunSource } from "../src/game/RunSource";
 import { runSourceFromLocalSave, type LocalRunSave } from "../src/game/LocalRunSave";
 import { parseLeaderboardSubmission } from "../src/leaderboard/contract";
 
@@ -22,12 +22,6 @@ describe("run source and leaderboard eligibility", () => {
     expect(isLeaderboardEligible("custom")).toBe(false);
     expect(isRunSource("campaign")).toBe(true);
     expect(isRunSource("practice")).toBe(false);
-  });
-
-  test("forge metadata forces custom", () => {
-    expect(runSourceForDungeon("campaign", true)).toBe("custom");
-    expect(runSourceForDungeon("campaign", false)).toBe("campaign");
-    expect(runSourceForDungeon("custom", false)).toBe("custom");
   });
 
   test("older local saves without runSource stay campaign for continue", () => {

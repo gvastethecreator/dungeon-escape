@@ -15,13 +15,7 @@ import { roomTheme } from "./RoomArtDirection";
 import { hasValidPortalPlacementContract, selectMagicStonePlacements } from "./MagicStonePlacement";
 import type { StoneId } from "../ui/copy";
 import type { ChestRewardKind } from "./StaticDungeonActorTypes";
-import type {
-  DungeonData,
-  DungeonForgeMetadata,
-  DungeonRoom,
-  DungeonStair,
-  GridCell,
-} from "../dungeon/types";
+import type { DungeonData, DungeonRoom, DungeonStair, GridCell } from "../dungeon/types";
 
 export const RESIDENT_DUNGEON_PLAN_VERSION = "rdl17-v3";
 
@@ -63,21 +57,6 @@ export interface ResidentDungeonDoorwayPlan {
   readonly catalogKey: string;
 }
 
-/** Scalar Forge placement copied into the pure plan; no runtime object leaks in. */
-export interface ResidentDungeonForgePropPlan {
-  readonly kind: string;
-  readonly x: number;
-  readonly y: number;
-  readonly roomId?: number;
-  readonly rot?: number;
-  readonly scale?: number;
-  readonly variant?: number;
-  readonly dx?: number;
-  readonly dy?: number;
-  readonly ice?: boolean;
-  readonly catalogKey: string;
-}
-
 /** Pure wall-art recipe. Meshes are still created only during scene commit. */
 export interface ResidentDungeonRoomWallArtPlan {
   readonly roomId: number;
@@ -88,7 +67,7 @@ export interface ResidentDungeonRoomWallArtPlan {
 }
 
 export interface ResidentDungeonLightPlan {
-  readonly mode: "classic" | "forge" | "backrooms" | "unknown";
+  readonly mode: "classic" | "backrooms" | "unknown";
   readonly seed: string;
   readonly roomCount: number;
   readonly boundaryWallCount: number;
@@ -183,8 +162,6 @@ export interface ResidentDungeonFloorPlan {
   readonly rooms: readonly ResidentDungeonRoomPlan[];
   readonly doorways: readonly ResidentDungeonDoorwayPlan[];
   readonly roomWallArt: readonly ResidentDungeonRoomWallArtPlan[];
-  readonly forgeProps: readonly ResidentDungeonForgePropPlan[];
-  readonly forgeTorches: readonly ResidentDungeonForgePropPlan[];
   readonly light: ResidentDungeonLightPlan;
   readonly atmosphere: ResidentDungeonAtmospherePlan;
   readonly objectives: readonly ResidentDungeonObjectivePlan[];
@@ -540,42 +517,8 @@ function copyDoorway(
   };
 }
 
-function copyForgeProp(
-  prop: DungeonForgeMetadata["props"][number],
-  family: "prop" | "torch",
-): ResidentDungeonForgePropPlan {
-  const catalogKey = `${family}/v2:${prop.kind}:${prop.x}:${prop.y}:${prop.roomId ?? -1}:${prop.v ?? 0}`;
-  return {
-    kind: prop.kind,
-    x: prop.x,
-    y: prop.y,
-    ...(prop.roomId === undefined ? {} : { roomId: prop.roomId }),
-    ...(prop.rot === undefined ? {} : { rot: prop.rot }),
-    ...(prop.scale === undefined ? {} : { scale: prop.scale }),
-    ...(prop.v === undefined ? {} : { variant: prop.v }),
-    ...(prop.dx === undefined ? {} : { dx: prop.dx }),
-    ...(prop.dy === undefined ? {} : { dy: prop.dy }),
-    ...(prop.ice === undefined ? {} : { ice: prop.ice }),
-    catalogKey,
-  };
-}
-
-function copyForgeTorch(
-  torch: DungeonForgeMetadata["torches"][number],
-): ResidentDungeonForgePropPlan {
-  return {
-    kind: "torch",
-    x: torch.x,
-    y: torch.y,
-    dx: torch.dx,
-    dy: torch.dy,
-    catalogKey: `torch/v2:${torch.x}:${torch.y}:${torch.dx}:${torch.dy}`,
-  };
-}
-
-function lightMode(dungeon: DungeonData, moodId?: string): ResidentDungeonLightPlan["mode"] {
+function lightMode(moodId?: string): ResidentDungeonLightPlan["mode"] {
   if (moodId === "backrooms") return "backrooms";
-  if (dungeon.forge) return "forge";
   if (moodId) return "classic";
   return "unknown";
 }
@@ -622,7 +565,7 @@ function computePlanHash(
     appendTyped(floor.boundaryWallCells, hashParts);
     appendTyped(floor.openVerticalCells, hashParts);
     hashParts.push(
-      `rooms:${floor.rooms.length}:doorways:${floor.doorways.length}:forgeProps:${floor.forgeProps.length}:forgeTorches:${floor.forgeTorches.length}`,
+      `rooms:${floor.rooms.length}:doorways:${floor.doorways.length}`,
       `roomWallArt:${floor.roomWallArt.length}`,
       `light:${floor.light.mode}:${floor.light.seed}:${floor.light.roomCount}:${floor.light.boundaryWallCount}`,
       `lightTargets:${floor.light.torchTarget}:${floor.light.floorFireTarget}:fixtures:${floor.light.fixtures.length}`,
@@ -649,11 +592,6 @@ function computePlanHash(
     for (const art of floor.roomWallArt) {
       hashParts.push(
         `roomWallArt:${art.catalogKey}:${art.roomId}:${art.mapIndex}:${art.wall.x},${art.wall.y}:${art.angle}`,
-      );
-    }
-    for (const prop of [...floor.forgeProps, ...floor.forgeTorches]) {
-      hashParts.push(
-        `forge:${prop.catalogKey}:${prop.kind}:${prop.x},${prop.y}:${prop.roomId ?? -1}:${prop.rot ?? 0}:${prop.scale ?? 0}:${prop.variant ?? 0}:${prop.dx ?? 0},${prop.dy ?? 0}:${prop.ice ?? false}`,
       );
     }
     for (const objective of floor.objectives) {
@@ -748,11 +686,7 @@ export function createResidentDungeonPlan(
     );
     const rooms = dungeon.rooms.map((room) => copyRoom(dungeon, room));
     const doorways = (dungeon.topology?.doorways ?? []).map(copyDoorway);
-    const roomWallArt: readonly ResidentDungeonRoomWallArtPlan[] = dungeon.forge
-      ? Object.freeze([])
-      : planRoomWallArt(dungeon);
-    const forgeProps = (dungeon.forge?.props ?? []).map((prop) => copyForgeProp(prop, "prop"));
-    const forgeTorches = (dungeon.forge?.torches ?? []).map(copyForgeTorch);
+    const roomWallArt: readonly ResidentDungeonRoomWallArtPlan[] = planRoomWallArt(dungeon);
     const objectivePlacements = selectMagicStonePlacements(dungeon).map(copyObjective);
     const portal = {
       required: hasValidPortalPlacementContract(dungeon),
@@ -762,12 +696,12 @@ export function createResidentDungeonPlan(
     const rewards = planRewards(dungeon, floorIndex, options.moodId, options.phoenixArmed === true);
     const plannedLights = planLightFixtures(
       dungeon,
-      lightMode(dungeon, options.moodId),
+      lightMode(options.moodId),
       boundaryCells,
       options.decorDensity ?? 0.6,
     );
     const light = {
-      mode: lightMode(dungeon, options.moodId),
+      mode: lightMode(options.moodId),
       seed: `${dungeon.seed}:fire-props`,
       roomCount: dungeon.rooms.length,
       boundaryWallCount: boundaryCells.length,
@@ -797,8 +731,6 @@ export function createResidentDungeonPlan(
       rooms: Object.freeze(rooms),
       doorways: Object.freeze(doorways),
       roomWallArt,
-      forgeProps: Object.freeze(forgeProps),
-      forgeTorches: Object.freeze(forgeTorches),
       light,
       atmosphere,
       objectives: Object.freeze(objectivePlacements),
@@ -955,24 +887,6 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
         } satisfies ResidentDungeonRoomWallArtPlan;
       },
     );
-    const forgeProp = (entry: unknown, label: string): ResidentDungeonForgePropPlan => {
-      const prop = asRecord(entry, label);
-      return {
-        kind: asString(prop.kind, `${label}.kind`),
-        x: asNumber(prop.x, `${label}.x`),
-        y: asNumber(prop.y, `${label}.y`),
-        ...(prop.roomId === undefined ? {} : { roomId: asNumber(prop.roomId, `${label}.roomId`) }),
-        ...(prop.rot === undefined ? {} : { rot: asNumber(prop.rot, `${label}.rot`) }),
-        ...(prop.scale === undefined ? {} : { scale: asNumber(prop.scale, `${label}.scale`) }),
-        ...(prop.variant === undefined
-          ? {}
-          : { variant: asNumber(prop.variant, `${label}.variant`) }),
-        ...(prop.dx === undefined ? {} : { dx: asNumber(prop.dx, `${label}.dx`) }),
-        ...(prop.dy === undefined ? {} : { dy: asNumber(prop.dy, `${label}.dy`) }),
-        ...(prop.ice === undefined ? {} : { ice: asBoolean(prop.ice, `${label}.ice`) }),
-        catalogKey: asString(prop.catalogKey, `${label}.catalogKey`),
-      };
-    };
     const objectives = asArray(value.objectives, `floors[${floorIndex}].objectives`).map(
       (entry, index) => {
         const objective = asRecord(entry, `floors[${floorIndex}].objectives[${index}]`);
@@ -1113,20 +1027,10 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       rooms: Object.freeze(rooms),
       doorways: Object.freeze(doorways),
       roomWallArt: Object.freeze(roomWallArt),
-      forgeProps: Object.freeze(
-        asArray(value.forgeProps, `floors[${floorIndex}].forgeProps`).map((entry, index) =>
-          forgeProp(entry, `forgeProps[${index}]`),
-        ),
-      ),
-      forgeTorches: Object.freeze(
-        asArray(value.forgeTorches, `floors[${floorIndex}].forgeTorches`).map((entry, index) =>
-          forgeProp(entry, `forgeTorches[${index}]`),
-        ),
-      ),
       light: {
         mode: (() => {
           const mode = asString(light.mode, "light.mode");
-          if (!(["classic", "forge", "backrooms", "unknown"] as readonly string[]).includes(mode)) {
+          if (!(["classic", "backrooms", "unknown"] as readonly string[]).includes(mode)) {
             throw new Error(`ResidentDungeonPlan light mode ${mode} is unsupported.`);
           }
           return mode as ResidentDungeonLightPlan["mode"];

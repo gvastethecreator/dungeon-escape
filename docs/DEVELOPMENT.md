@@ -18,7 +18,6 @@ Open `http://127.0.0.1:24211/`.
 Available entries:
 
 - `/` — editor, debug tools, and play mode.
-- `/forge.html` — the retired map Forge. Nothing in the game opens it. It will be removed.
 - `/reliquary.html` — reliquary preview.
 - `/model-lab.html` — deterministic model QA captures (`?model=` and `?view=`).
 - `/model-playground.html` — interactive orbit viewer for the same runtime models.

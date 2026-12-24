@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { createForgeChest } from "./world/ForgePropFactory";
+import { createChest } from "./world/RoomPropFactory";
 import { createDungeonDoor } from "./world/DoorFactory";
 import {
   createAnnihilationPulseRelic,
@@ -22,7 +22,7 @@ import { createReliquaryAltar } from "./world/ReliquaryAltar";
 import { getBiomeDecorationProfile } from "./world/BiomeDecorationProfile";
 import { getDungeonMood, parseDungeonMoodId, type DungeonMoodId } from "./systems/DungeonMood";
 import { createDungeonProp } from "./world/DungeonPropKit";
-import { createForgeProp } from "./world/ForgePropFactory";
+import { createRoomProp } from "./world/RoomPropFactory";
 import { createImageSculptedProp } from "./world/ImageSculptedPropKit";
 import { createLightingPropBase } from "./world/LightingPropFactory";
 import { createFloorCampfire } from "./world/FloorCampfireFactory";
@@ -123,9 +123,9 @@ const BIOME_DOOR_QA_ENTRIES = BIOME_DOOR_QA.map(([mood, label]) => ({
   factory: (materials: DungeonMaterials) => createBiomeDoorQa(mood, materials),
 }));
 
-function forgeModel(kind: string, materials: DungeonMaterials): THREE.Group {
-  const model = createForgeProp({ kind, x: 0, y: 0, v: 0 }, materials);
-  if (!model) throw new Error(`Forge prop ${kind} has no solid model.`);
+function roomPropModel(kind: string, materials: DungeonMaterials): THREE.Group {
+  const model = createRoomProp({ kind, x: 0, y: 0, v: 0 }, materials);
+  if (!model) throw new Error(`Room prop ${kind} has no solid model.`);
   return model;
 }
 
@@ -166,12 +166,12 @@ export const MODEL_QA_CATALOG = [
   {
     id: "carved-pillar",
     label: "Carved pillar",
-    factory: (materials) => forgeModel("pillar", materials),
+    factory: (materials) => roomPropModel("pillar", materials),
   },
   {
     id: "grave-marker",
     label: "Grave marker",
-    factory: (materials) => forgeModel("grave", materials),
+    factory: (materials) => roomPropModel("grave", materials),
   },
   {
     id: "coffin",
@@ -211,7 +211,7 @@ export const MODEL_QA_CATALOG = [
   {
     id: "treasure-chest",
     label: "Treasure chest",
-    factory: (materials) => createForgeChest(materials).root,
+    factory: (materials) => createChest(materials).root,
   },
   {
     id: "table",
@@ -336,12 +336,12 @@ export const MODEL_QA_CATALOG = [
   {
     id: "boss-crystal",
     label: "Boss crystal",
-    factory: (materials) => forgeModel("bossCrystal", materials),
+    factory: (materials) => roomPropModel("bossCrystal", materials),
   },
   {
     id: "shrine-crystal",
     label: "Shrine crystal",
-    factory: (materials) => forgeModel("shrineCrystal", materials),
+    factory: (materials) => roomPropModel("shrineCrystal", materials),
   },
   {
     id: "iron-cage",

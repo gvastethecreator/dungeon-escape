@@ -19,7 +19,6 @@ import {
 import {
   createStaticPropTemplateBatches,
   disposeTemplateGeometries,
-  staticPropMaterialLayout,
   type StaticPropTemplateBatch,
 } from "./ResidentPropBatching";
 export {
@@ -50,13 +49,7 @@ import {
   type FloorSupportHeightfield,
   type WorldCollider,
 } from "../dungeon/gridCollision";
-import type {
-  DungeonData,
-  DungeonDoorway,
-  DungeonRoom,
-  ForgePropMetadata,
-  GridCell,
-} from "../dungeon/types";
+import type { DungeonData, DungeonDoorway, DungeonRoom, GridCell } from "../dungeon/types";
 import { AssetLibrary } from "./AssetLibrary";
 import {
   createBiomeFloorSpriteMaterial,
@@ -73,7 +66,7 @@ import {
   getDungeonMaterialVariant,
   type DungeonMaterials,
 } from "./MaterialLibrary";
-import { createDungeonArch, createDungeonDoor, doorwayPlacement } from "./DoorFactory";
+import { createDungeonDoor, doorwayPlacement } from "./DoorFactory";
 import { createDungeonProp, type PropFamily } from "./DungeonPropKit";
 import { roomTheme } from "./RoomArtDirection";
 import { ChestSeatPlanner } from "./ChestPlacement";
@@ -85,12 +78,7 @@ import {
   type SceneTextureCloneSink,
   type SurfaceTheme,
 } from "./RoomSurfaceMaterials";
-import {
-  createForgeChest,
-  createForgeProp,
-  getForgePropScale,
-  type ForgeChestKit,
-} from "./ForgePropFactory";
+import { createChest, type ChestKit } from "./RoomPropFactory";
 import { createLightingPropBase } from "./LightingPropFactory";
 import {
   createNoiseFlame,
@@ -99,8 +87,8 @@ import {
 } from "./ProceduralFlameVfx";
 import {
   batchDoorFramesForRuntime,
-  batchForgeChestForRuntime,
-  batchForgeChestsForRuntime,
+  batchChestForRuntime,
+  batchChestsForRuntime,
   batchWallFireFixturesForRuntime,
   type RuntimeModelBatchingGeometryStrategy,
   type RuntimeWallFireFixture,
@@ -158,11 +146,9 @@ import {
   collectRoomWallSeats,
   cornerHugWorldOffset,
   facingRotation,
-  findNearestPropCell,
   isProtectedTraversalCell,
   pickSpreadSeats,
   selectPhoenixEggSeat,
-  WALL_HUGGING_KINDS,
   wallHugWorldOffset,
 } from "./PropPlacement";
 import {
@@ -179,9 +165,7 @@ import {
   type MagicStonePlacement,
 } from "./MagicStonePlacement";
 import type { StoneId } from "../ui/copy";
-import { selectDistributedTorchIndices } from "./TorchDistribution";
-import { createLiquidSectionKit, type LiquidSectionKit } from "./LiquidSectionKit";
-import { createSpecialRoomSignals } from "./SpecialRoomSignalKit";
+import type { LiquidSectionKit } from "./LiquidSectionKit";
 import { getBiomeDecorationProfile } from "./BiomeDecorationProfile";
 import {
   BIOME_CORNER_PROP_MAX_TURN,
@@ -398,7 +382,7 @@ interface DeferredFloorPresentation {
 type RoomWallSeat = { cell: GridCell; intoDx: number; intoDy: number };
 
 interface PendingChestBatch {
-  kit: ForgeChestKit;
+  kit: ChestKit;
   chest: StaticChestActor;
 }
 
@@ -551,7 +535,7 @@ export class StaticDungeonScene {
     ResidentFloorRuntimeOwner,
     StaticDoorActor[]
   >();
-  private runtimeChestTemplate: ForgeChestKit | null = null;
+  private runtimeChestTemplate: ChestKit | null = null;
   private readonly runtimeChestTemplateBounds = new THREE.Box3();
   private readonly runtimeBoundsScratch = new THREE.Box3();
   private readonly runtimeDoorTemplates = new Map<string, THREE.Group>();
@@ -559,13 +543,6 @@ export class StaticDungeonScene {
   private readonly runtimeClassicPropBatches = new Map<
     string,
     readonly StaticPropTemplateBatch[]
-  >();
-  private readonly runtimeForgePropBatches = new Map<
-    string,
-    {
-      bounds: THREE.Box3;
-      batches: readonly StaticPropTemplateBatch[];
-    }
   >();
   private readonly runtimeRewardTemplates = new Map<ChestRewardKind, THREE.Object3D>();
   private readonly runtimeClassicPropTemplates = new Map<
@@ -663,9 +640,6 @@ export class StaticDungeonScene {
     }
     for (const batches of this.runtimeWeaponRackBatches.values()) {
       if (batches.some((part) => part.geometry === geometry)) return true;
-    }
-    for (const cached of this.runtimeForgePropBatches.values()) {
-      if (cached.batches.some((part) => part.geometry === geometry)) return true;
     }
     return false;
   }
@@ -1086,34 +1060,19 @@ export class StaticDungeonScene {
         });
         this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
       } else {
-        if (!dungeon.forge) {
-          this.addCaveProps(dungeon);
-          yield;
-          // Practical lights own their planned wall anchors. Claim them before
-          // decorative atlas props so prioritising generated assets never
-          // silently lowers the fire/light budget.
-          this.addLightProps(dungeon, floorBuild.plan);
-          yield;
-        }
+        this.addCaveProps(dungeon);
+        yield;
+        // Practical lights own their planned wall anchors. Claim them before
+        // decorative atlas props so prioritising generated assets never
+        // silently lowers the fire/light budget.
+        this.addLightProps(dungeon, floorBuild.plan);
+        yield;
         this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
         yield;
         // Gameplay, doors, practical lights, and authored furniture keep first
         // claim on their seats. The biome pass then fills every remaining room
         // from a much larger candidate pool without deleting playable content.
-        if (dungeon.forge) {
-          this.addLightProps(dungeon, floorBuild.plan);
-          yield;
-        }
         this.commitStaticContactShadows();
-        const specialSignals = createSpecialRoomSignals(dungeon, this.materials, this.tileSize);
-        if (specialSignals) {
-          this.add(specialSignals);
-          this.stats.props += specialSignals.children.length;
-          for (const signal of specialSignals.children) {
-            const room = dungeon.rooms.find((candidate) => candidate.id === signal.userData.roomId);
-            if (room) this.reserveObjectCell(room.center);
-          }
-        }
         this.commitWallFireBatches();
         yield;
         this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
@@ -1269,17 +1228,6 @@ export class StaticDungeonScene {
     }
     this.runtimeClassicPropTemplates.clear();
     this.runtimeClassicPropBatches.clear();
-    for (const cached of this.runtimeForgePropBatches.values()) {
-      for (const batch of cached.batches) {
-        const materials = Array.isArray(batch.material) ? batch.material : [batch.material];
-        for (const material of materials) {
-          if (hasTaggedOwnedMaterialTextures(material)) {
-            resourceDisposer.disposeOwnedMaterial(material);
-          }
-        }
-      }
-    }
-    this.runtimeForgePropBatches.clear();
     for (const template of this.runtimeAtmosphereTemplates.values()) {
       disposeTemplateGeometries(template);
     }
@@ -1532,16 +1480,11 @@ export class StaticDungeonScene {
     const deferred = this.deferredFloorPresentations.get(runtime);
     if (!deferred) return;
     const { dungeon, floorBuild, stonePlacements } = deferred;
-    const steps: Array<() => void> = dungeon.forge
-      ? [
-          () => this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan),
-          () => this.addLightProps(dungeon, floorBuild.plan),
-        ]
-      : [
-          () => this.addCaveProps(dungeon),
-          () => this.addLightProps(dungeon, floorBuild.plan),
-          () => this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan),
-        ];
+    const steps: Array<() => void> = [
+      () => this.addCaveProps(dungeon),
+      () => this.addLightProps(dungeon, floorBuild.plan),
+      () => this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan),
+    ];
     steps.push(
       () => {
         this.commitWallFireBatches();
@@ -1568,19 +1511,6 @@ export class StaticDungeonScene {
         this.pendingFloorDressing.set(runtime, [
           () => {
             this.commitStaticContactShadows();
-          },
-          () => {
-            const specialSignals = createSpecialRoomSignals(dungeon, this.materials, this.tileSize);
-            if (specialSignals) {
-              this.add(specialSignals);
-              this.stats.props += specialSignals.children.length;
-              for (const signal of specialSignals.children) {
-                const room = dungeon.rooms.find(
-                  (candidate) => candidate.id === signal.userData.roomId,
-                );
-                if (room) this.reserveObjectCell(room.center);
-              }
-            }
           },
           () => {
             this.addAmbientGodrays(dungeon, this.activeMood, floorBuild.plan);
@@ -2192,15 +2122,6 @@ export class StaticDungeonScene {
     };
   }
 
-  private createArchAppearance() {
-    const profile = getBiomeDecorationProfile(this.activeMood.id);
-    return {
-      style: profile.doorStyle,
-      curvedArch: profile.curvedArch,
-      frameMaterial: this.surfaceMaterials.corridor.wall,
-    };
-  }
-
   private staticMaterialKey(material: THREE.Material): string {
     for (const [role, candidate] of Object.entries(this.materials)) {
       if (candidate === material) return `role:${role}`;
@@ -2228,12 +2149,12 @@ export class StaticDungeonScene {
     ].join(":");
   }
 
-  private staticPropCatalogKey(family: "classic" | "forge", topology: string): string {
-    return `static-prop/v2:family:${family}:bake:normalized:topology:${encodeURIComponent(topology)}`;
+  private staticPropCatalogKey(topology: string): string {
+    return `static-prop/v2:family:classic:bake:normalized:topology:${encodeURIComponent(topology)}`;
   }
 
   private runtimeChestCatalogKey(): string {
-    return "rigid-prop/v2:family:forge-chest:topology:image-sculpted-iron-bound-treasure-chest-v3:bake:normalized";
+    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v3:bake:normalized";
   }
 
   private registerRuntimeDoorTemplateGeometry(template: THREE.Object3D): void {
@@ -2292,7 +2213,6 @@ export class StaticDungeonScene {
     const batches = createStaticPropTemplateBatches(template, {
       resourceCatalog: this.resourceCatalog,
       catalogKey: this.staticPropCatalogKey(
-        "classic",
         `${source.family}:variant:${Math.abs(source.variant) % 3}:group:${groupKey}`,
       ),
       materialKey: (material) => this.staticMaterialKey(material),
@@ -2301,37 +2221,6 @@ export class StaticDungeonScene {
     if (groupKey.startsWith("weapon-rack:")) this.runtimeWeaponRackBatches.set(cacheKey, batches);
     else this.runtimeClassicPropBatches.set(cacheKey, batches);
     return batches;
-  }
-
-  private getForgePropTemplateBatches(
-    groupKey: string,
-    source: ForgePropMetadata,
-  ): { bounds: THREE.Box3; batches: readonly StaticPropTemplateBatch[] } | null {
-    const cacheKey = `forge:${groupKey}`;
-    const cached = this.runtimeForgePropBatches.get(cacheKey);
-    if (cached) return cached;
-
-    const template = createForgeProp(source, this.materials, this.textureSink);
-    if (!template) return null;
-    template.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(template);
-    try {
-      const batches = createStaticPropTemplateBatches(template, {
-        resourceCatalog: this.resourceCatalog,
-        catalogKey: this.staticPropCatalogKey(
-          "forge",
-          `${source.kind}:variant:${Math.abs(source.v ?? 0) % 3}:group:${groupKey}`,
-        ),
-        materialKey: (material) => this.staticMaterialKey(material),
-        resourceType: "forge-static-prop-batch-geometry/v2",
-      });
-      const result = { bounds, batches };
-      this.runtimeForgePropBatches.set(cacheKey, result);
-      return result;
-    } finally {
-      // The catalog receives only normalized batch geometry, never this mutable recipe tree.
-      disposeTemplateGeometries(template);
-    }
   }
 
   private disposeClassicPropSource(source: { template: THREE.Group | null }): void {
@@ -2346,10 +2235,6 @@ export class StaticDungeonScene {
     floorBuild?: FloorBuildContext,
     floorPlan?: ResidentDungeonFloorPlan,
   ): void {
-    if (dungeon.forge) {
-      this.addForgeDoorsAndProps(dungeon);
-      return;
-    }
     const runtime = this.currentResidentFloor;
     if (!runtime) {
       const session = this.createClassicRoomDressingSession(dungeon, floorBuild, floorPlan);
@@ -2641,403 +2526,29 @@ export class StaticDungeonScene {
     return { dressRoom, commit };
   }
 
-  private addForgeDoorsAndProps(dungeon: DungeonData): void {
-    const forge = dungeon.forge;
-    if (!forge) return;
-    const closedRoomIds = new Set<number>();
-    const openArches: typeof forge.arches = [];
-    const closedArches: Array<{ arch: (typeof forge.arches)[number]; roomId: number }> = [];
-    const importantRoomTypes = new Set(["treasure", "shrine", "elite", "boss"]);
-    const positionForArch = (arch: (typeof forge.arches)[number]) => {
-      const position = gridToWorld(dungeon, { x: arch.x, y: arch.y }, this.tileSize);
-      position.x += (arch.roomDx ?? 0) * this.tileSize * 0.5;
-      position.z += (arch.roomDy ?? 0) * this.tileSize * 0.5;
-      return position;
-    };
-    for (const arch of forge.arches) {
-      const nearbyIds = new Set<number>();
-      const minX = Math.floor(arch.x) - 1;
-      const maxX = Math.ceil(arch.x) + 1;
-      const minY = Math.floor(arch.y) - 1;
-      const maxY = Math.ceil(arch.y) + 1;
-      for (let y = minY; y <= maxY; y += 1)
-        for (let x = minX; x <= maxX; x += 1) {
-          if (x < 0 || y < 0 || x >= dungeon.width || y >= dungeon.height) continue;
-          const roomId = forge.roomIds[y * dungeon.width + x] ?? -1;
-          if (roomId >= 0) nearbyIds.add(roomId);
-        }
-      const directedRoomId =
-        typeof arch.roomDx === "number" && typeof arch.roomDy === "number"
-          ? (forge.roomIds[
-              Math.round(arch.y + arch.roomDy * 0.5) * dungeon.width +
-                Math.round(arch.x + arch.roomDx * 0.5)
-            ] ?? -1)
-          : -1;
-      const roomId =
-        directedRoomId >= 0 &&
-        importantRoomTypes.has(forge.roomTypes[directedRoomId]?.toLowerCase() ?? "")
-          ? directedRoomId
-          : [...nearbyIds].find((id) =>
-              importantRoomTypes.has(forge.roomTypes[id]?.toLowerCase() ?? ""),
-            );
-      if (arch.len <= 3 && roomId !== undefined && !closedRoomIds.has(roomId)) {
-        closedRoomIds.add(roomId);
-        closedArches.push({ arch, roomId });
-      } else openArches.push(arch);
-    }
-    const archesByLength = new Map<number, typeof forge.arches>();
-    for (const arch of openArches) {
-      const list = archesByLength.get(arch.len) ?? [];
-      list.push(arch);
-      archesByLength.set(arch.len, list);
-    }
-    for (const [length, arches] of archesByLength) {
-      // +0.2 tiles so posts embed in the side wall cells and close the jamb.
-      const width = (length + 0.2) * this.tileSize;
-      const appearance = this.createArchAppearance();
-      const materialLayout = staticPropMaterialLayout(appearance.frameMaterial, (material) =>
-        this.staticMaterialKey(material),
-      );
-      const geometry = this.resourceCatalog.borrowGeometry(
-        [
-          "rigid-prop/v2",
-          "family:creation-passable-arch",
-          "topology:door-arch/v2",
-          `width:${width.toFixed(4)}`,
-          `height:${this.wallHeight.toFixed(4)}`,
-          "opening:2.3500",
-          "depth:0.4200",
-          `style:${appearance.style}`,
-          `curved:${Number(appearance.curvedArch)}`,
-          "bake:factory-final",
-          `layout:${materialLayout}`,
-        ].join(":"),
-        () => {
-          const template = createDungeonArch(this.materials, {
-            width,
-            wallHeight: this.wallHeight,
-            ...appearance,
-          });
-          const frame = template.getObjectByName("Joined stone door frame");
-          if (!(frame instanceof THREE.Mesh)) {
-            disposeTemplateGeometries(template);
-            throw new Error(`Passable arch ${length} lost its joined frame geometry.`);
-          }
-          return frame.geometry;
-        },
-        `creation-passable-arch-geometry/v2:${materialLayout}`,
-      );
-      const batch = new THREE.InstancedMesh(geometry, appearance.frameMaterial, arches.length);
-      batch.name = `Creation passable arch batch ${length}`;
-      arches.forEach((arch, index) => {
-        const position = positionForArch(arch);
-        // px/py run along the doorway; frame spans that axis (rot 0 when run is X).
-        batch.setMatrixAt(
-          index,
-          new THREE.Matrix4().compose(
-            new THREE.Vector3(position.x, 0, position.z),
-            new THREE.Quaternion().setFromAxisAngle(
-              new THREE.Vector3(0, 1, 0),
-              arch.px === 1 ? 0 : Math.PI / 2,
-            ),
-            new THREE.Vector3(1, 1, 1),
-          ),
-        );
-      });
-      batch.instanceMatrix.needsUpdate = true;
-      batch.castShadow = true;
-      this.add(batch);
-      this.stats.props += arches.length;
-    }
-    for (const { arch } of closedArches) {
-      const position = positionForArch(arch);
-      const door = this.createRuntimeDoor((arch.len + 0.2) * this.tileSize);
-      this.registerDoor(door, position, arch.px === 1 ? 0 : Math.PI / 2);
-      this.stats.props += 1;
-    }
-    this.addInstancedForgeProps(dungeon, [...forge.props, ...this.buildForgeRoomDressing(dungeon)]);
-    this.addForgeLiquids(dungeon);
-  }
-
-  private buildForgeRoomDressing(dungeon: DungeonData): ForgePropMetadata[] {
-    const forge = dungeon.forge;
-    if (!forge) return [];
-    const occupancy = this.requireActiveFloorOccupancy("Forge room dressing");
-    const selected = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
-    const occupiedBits =
-      FloorOccupancyBit.Object |
-      FloorOccupancyBit.Solid |
-      FloorOccupancyBit.WallDecoration |
-      FloorOccupancyBit.Objective;
-    const isOccupied = (x: number, y: number): boolean =>
-      occupancy.hasAny(x, y, occupiedBits) || selected.isOccupied(x, y);
-    const reserve = (x: number, y: number): void => {
-      selected.mark(x, y, FloorOccupancyBit.Object);
-    };
-    forge.props.forEach((prop) => reserve(prop.x, prop.y));
-    forge.spawns.forEach((spawn) => reserve(spawn.x, spawn.y));
-    forge.torches.forEach((torch) => reserve(torch.x, torch.y));
-    reserve(dungeon.spawn.x, dungeon.spawn.y);
-    reserve(dungeon.exit.x, dungeon.exit.y);
-    forge.doorways.forEach((value, index) => {
-      if (value) reserve(index % dungeon.width, Math.floor(index / dungeon.width));
-    });
-    const dressing: ForgePropMetadata[] = [];
-    const families: Record<string, readonly string[]> = {
-      entrance: ["pillar", "bench", "high-chair", "bookshelf"],
-      combat: ["weapon-rack", "crates", "ritual-table", "bench"],
-      elite: ["weapon-rack", "coffin", "high-chair", "barrels"],
-      treasure: ["barrels", "ossuary-cabinet", "ritual-table", "urns"],
-      shrine: ["ritual-table", "urns", "bench", "ossuary-cabinet", "lectern"],
-      boss: ["ossuary-cabinet", "pillar", "weapon-rack", "high-chair"],
-      grave: ["grave", "ossuary-cabinet", "coffin", "high-chair"],
-      lake: ["pillar", "debris", "bench"],
-      library: ["bookshelf", "lectern", "table", "chair", "bookshelf"],
-    };
-    for (const room of dungeon.rooms) {
-      const metadata = forge.rooms.find((candidate) => candidate.id === room.id);
-      const theme = metadata?.lake
-        ? "lake"
-        : metadata?.grave
-          ? "grave"
-          : metadata?.type?.toLowerCase() === "library"
-            ? "library"
-            : (metadata?.type?.toLowerCase() ?? "combat");
-      const roomFamilies = families[theme] ?? families.combat!;
-      const wallSeats = this.getRoomWallSeats(dungeon, room);
-      const interiorSeats = this.getRoomInteriorSeats(dungeon, room);
-      const roomArea = room.width * room.height;
-      const targetProps = roomArea <= 40 ? 2 : roomArea <= 70 ? 3 : 4;
-      const wallPicks = pickSpreadSeats(wallSeats, targetProps, room.id * 11 + dungeon.seedHash);
-      const floorPicks = pickSpreadSeats(
-        interiorSeats,
-        targetProps,
-        room.id * 19 + dungeon.seedHash,
-      );
-      let wallIndex = 0;
-      let floorIndex = 0;
-      let placed = 0;
-      for (let slot = 0; slot < targetProps; slot += 1) {
-        const kind = roomFamilies[slot % roomFamilies.length]!;
-        const hugWall = WALL_HUGGING_KINDS.has(kind);
-        let x = 0;
-        let y = 0;
-        let rot = 0;
-        let intoDx: number | undefined;
-        let intoDy: number | undefined;
-        let ok = false;
-        if (hugWall) {
-          // Only place wall-huggers on free wall seats — never float mid-room.
-          while (wallIndex < wallPicks.length && !ok) {
-            const seat = wallPicks[wallIndex++]!;
-            const seatIndex = seat.cell.y * dungeon.width + seat.cell.x;
-            if (
-              isOccupied(seat.cell.x, seat.cell.y) ||
-              dungeon.grid[seat.cell.y]?.[seat.cell.x] !== FLOOR ||
-              forge.roomIds[seatIndex] !== room.id ||
-              forge.corridors[seatIndex] ||
-              forge.doorways[seatIndex] ||
-              forge.lakeMask[seatIndex]
-            ) {
-              continue;
-            }
-            x = seat.cell.x;
-            y = seat.cell.y;
-            intoDx = seat.intoDx;
-            intoDy = seat.intoDy;
-            rot = facingRotation(seat.intoDx, seat.intoDy);
-            ok = true;
-          }
-        } else {
-          while (floorIndex < floorPicks.length && !ok) {
-            const seat = floorPicks[floorIndex++]!;
-            const seatIndex = seat.y * dungeon.width + seat.x;
-            if (
-              isOccupied(seat.x, seat.y) ||
-              dungeon.grid[seat.y]?.[seat.x] !== FLOOR ||
-              forge.roomIds[seatIndex] !== room.id ||
-              forge.corridors[seatIndex] ||
-              forge.doorways[seatIndex] ||
-              forge.lakeMask[seatIndex]
-            ) {
-              continue;
-            }
-            x = seat.x;
-            y = seat.y;
-            rot = Math.atan2(room.center.x - x, room.center.y - y);
-            ok = true;
-          }
-        }
-        if (!ok) continue;
-        const index = y * dungeon.width + x;
-        if (
-          dungeon.grid[y]?.[x] !== FLOOR ||
-          forge.roomIds[index] !== room.id ||
-          forge.corridors[index] ||
-          forge.doorways[index] ||
-          forge.lakeMask[index] ||
-          isOccupied(x, y)
-        )
-          continue;
-        dressing.push({
-          kind,
-          x,
-          y,
-          roomId: room.id,
-          rot,
-          scale:
-            kind === "pillar"
-              ? 0.9
-              : kind === "reliquary"
-                ? 0.78
-                : kind === "table" || kind === "chair"
-                  ? 1.06
-                  : 1,
-          v: Math.abs(room.id * 5 + placed * 3 + x + y) % 3,
-          ...(typeof intoDx === "number" && typeof intoDy === "number"
-            ? { dx: intoDx, dy: intoDy }
-            : {}),
-        });
-        reserve(x, y);
-        placed += 1;
-      }
-    }
-    return dressing;
-  }
-
-  private addInstancedForgeProps(dungeon: DungeonData, props: readonly ForgePropMetadata[]): void {
-    const groups = new Map<string, ForgePropMetadata[]>();
-    const occupancy = this.requireActiveFloorOccupancy("Forge props");
-    const selected = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
-    const occupiedBits =
-      FloorOccupancyBit.Object | FloorOccupancyBit.Solid | FloorOccupancyBit.WallDecoration;
-    const occupied: CellOccupancyQuery = {
-      isOccupied: (x, y) => occupancy.hasAny(x, y, occupiedBits) || selected.isOccupied(x, y),
-    };
-    const isObjective = (cell: GridCell): boolean =>
-      occupancy.hasAny(cell.x, cell.y, FloorOccupancyBit.Objective);
-    for (const prop of props) {
-      if (prop.kind === "brazier" || prop.kind === "candle" || prop.kind === "campfire") continue;
-      const solid = SOLID_PROP_KINDS.has(prop.kind);
-      const objectiveConflict = isObjective(prop);
-      const protectedTraversal = isProtectedTraversalCell(dungeon, prop) || objectiveConflict;
-      const needsRelocation =
-        occupied.isOccupied(prop.x, prop.y) || objectiveConflict || (solid && protectedTraversal);
-      const relocatedCell = needsRelocation
-        ? findNearestPropCell(dungeon, prop, occupied, 4, (cell) => isObjective(cell))
-        : null;
-      if (needsRelocation && !relocatedCell) continue;
-      const placedProp = relocatedCell ? { ...prop, ...relocatedCell } : prop;
-      selected.mark(placedProp.x, placedProp.y, FloorOccupancyBit.Object);
-      this.reserveObjectCell(placedProp);
-      if (solid) {
-        const cell = { x: placedProp.x, y: placedProp.y };
-        this.handles.solidCells.set(`${cell.x},${cell.y}`, cell);
-        this.markActiveFloorOccupancy(cell, FloorOccupancyBit.Solid);
-        this.reserveObjectCell(cell);
-      }
-      if (placedProp.kind === "chest") {
-        this.addInteractiveChest(dungeon, placedProp);
-        continue;
-      }
-      const groupKey = `${placedProp.kind}:${Math.abs(placedProp.v ?? 0) % 3}`;
-      const list = groups.get(groupKey) ?? [];
-      list.push(placedProp);
-      groups.set(groupKey, list);
-    }
-    let batchIndex = 0;
-    for (const [, instances] of groups) {
-      const groupKey = `${instances[0]!.kind}:${Math.abs(instances[0]!.v ?? 0) % 3}`;
-      const template = this.getForgePropTemplateBatches(groupKey, instances[0]!);
-      if (!template) continue;
-      for (const prop of instances) {
-        if (
-          !SOLID_PROP_KINDS.has(prop.kind) ||
-          !occupancy.hasAny(prop.x, prop.y, FloorOccupancyBit.Solid)
-        )
-          continue;
-        this.registerSolidBounds(
-          template.bounds.clone().applyMatrix4(this.forgePropRootMatrix(dungeon, prop)),
-          { x: prop.x, y: prop.y },
-          true,
-        );
-      }
-      for (const [chunkKey, chunkInstances] of groupBySpatialChunk(instances, (prop) => ({
-        x: prop.x,
-        y: prop.y,
-      }))) {
-        const instanceMatrices = chunkInstances.map((prop) =>
-          this.forgePropRootMatrix(dungeon, prop),
-        );
-        for (const part of template.batches) {
-          const batch = new THREE.InstancedMesh(
-            part.geometry,
-            part.material,
-            chunkInstances.length,
-          );
-          batch.name = `Forge static material chunk ${chunkKey} batch ${batchIndex + 1}`;
-          batch.castShadow = part.castShadow;
-          batch.receiveShadow = part.receiveShadow;
-          instanceMatrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix));
-          batch.instanceMatrix.needsUpdate = true;
-          this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
-          this.add(batch);
-          batchIndex += 1;
-        }
-      }
-      this.stats.props += instances.length;
-    }
-  }
-
-  private forgePropRootMatrix(dungeon: DungeonData, prop: ForgePropMetadata): THREE.Matrix4 {
-    const position = gridToWorld(dungeon, { x: prop.x, y: prop.y }, this.tileSize);
-    const onWallCell =
-      typeof prop.dx === "number" &&
-      typeof prop.dy === "number" &&
-      dungeon.grid[prop.y]?.[prop.x] === WALL;
-    const wallHugFloor =
-      typeof prop.dx === "number" &&
-      typeof prop.dy === "number" &&
-      dungeon.grid[prop.y]?.[prop.x] === FLOOR &&
-      WALL_HUGGING_KINDS.has(prop.kind);
-    let rotation = prop.rot ?? 0;
-    if (onWallCell) {
-      const direction = new THREE.Vector3(prop.dx, 0, prop.dy).normalize();
-      position.x += direction.x * this.tileSize * 0.505;
-      position.z += direction.z * this.tileSize * 0.505;
-      rotation = Math.atan2(direction.x, direction.z);
-    } else if (wallHugFloor) {
-      const hug = wallHugWorldOffset(
-        prop.dx!,
-        prop.dy!,
-        this.tileSize,
-        prop.kind === "bookshelf" ? 0.32 : 0.28,
-      );
-      position.x += hug.x;
-      position.z += hug.z;
-      rotation = prop.rot ?? facingRotation(prop.dx!, prop.dy!);
-    }
-    const scale = getForgePropScale(prop);
+  private chestRootMatrix(dungeon: DungeonData, cell: GridCell, rotation: number): THREE.Matrix4 {
+    const position = gridToWorld(dungeon, cell, this.tileSize);
     return new THREE.Matrix4().compose(
       new THREE.Vector3(position.x, 0, position.z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation),
-      new THREE.Vector3(scale, scale, scale),
+      new THREE.Vector3(CHEST_SCALE, CHEST_SCALE, CHEST_SCALE),
     );
   }
 
   private addInteractiveChest(
     dungeon: DungeonData,
-    prop: ForgePropMetadata,
-    rewardKind: ChestRewardKind = "resolve",
+    cell: GridCell,
+    rotation: number,
+    rewardKind: ChestRewardKind,
     stableId?: string,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Chest registration");
     const kit = this.createRuntimeChestKit();
-    kit.root.name = `${rewardKind} chest ${prop.x},${prop.y}`;
+    kit.root.name = `${rewardKind} chest ${cell.x},${cell.y}`;
     kit.root.userData.rewardKind = rewardKind;
     if (stableId) kit.root.userData.catalogKey = stableId;
     kit.root.userData.autoActivatesReward = chestRewardAutoActivates(rewardKind);
-    this.forgePropRootMatrix(dungeon, prop).decompose(
+    this.chestRootMatrix(dungeon, cell, rotation).decompose(
       kit.root.position,
       kit.root.quaternion,
       kit.root.scale,
@@ -3046,7 +2557,7 @@ export class StaticDungeonScene {
     kit.root.updateMatrix();
     this.registerSolidBounds(
       this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
-      { x: prop.x, y: prop.y },
+      { x: cell.x, y: cell.y },
       true,
     );
 
@@ -3071,7 +2582,7 @@ export class StaticDungeonScene {
     setPickupDormant(item, true);
     const reward: StaticPickupActor = {
       floorIndex: runtime.floorIndex,
-      id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:reward:${prop.x},${prop.y}`,
+      id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:reward:${cell.x},${cell.y}`,
       kind: rewardKind,
       object: item,
       collected: false,
@@ -3141,7 +2652,7 @@ export class StaticDungeonScene {
     runtime.registerPickup(reward);
     this.pickups.push(reward);
     const chest: StaticChestActor = {
-      id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:${prop.x},${prop.y}`,
+      id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:${cell.x},${cell.y}`,
       root: kit.root,
       lid: kit.lid,
       reward,
@@ -3162,10 +2673,10 @@ export class StaticDungeonScene {
    * Clone a pre-merged five-mesh chest instead of rebuilding its authored
    * hundred-mesh carpentry tree for every reward seat in a resident stack.
    */
-  private createRuntimeChestKit(): ForgeChestKit {
+  private createRuntimeChestKit(): ChestKit {
     if (!this.runtimeChestTemplate) {
-      this.runtimeChestTemplate = createForgeChest(this.materials);
-      batchForgeChestForRuntime(this.runtimeChestTemplate, {
+      this.runtimeChestTemplate = createChest(this.materials);
+      batchChestForRuntime(this.runtimeChestTemplate, {
         geometryStrategy: this.runtimeModelBatchingGeometryStrategy,
         geometryKeyPrefix: this.runtimeChestCatalogKey(),
       });
@@ -3207,7 +2718,7 @@ export class StaticDungeonScene {
   private commitChestBatches(runtime: ResidentFloorRuntimeOwner): void {
     const pending = this.pendingChestBatchesByRuntime.get(runtime);
     if (!pending || pending.length === 0) return;
-    const result = batchForgeChestsForRuntime(
+    const result = batchChestsForRuntime(
       pending.map(({ kit }) => kit),
       runtime.root,
       {
@@ -3370,10 +2881,6 @@ export class StaticDungeonScene {
   private addLightProps(dungeon: DungeonData, floorPlan?: ResidentDungeonFloorPlan): void {
     if (this.activeMood.id === "backrooms") {
       this.addBackroomsLightProps(dungeon, floorPlan);
-      return;
-    }
-    if (dungeon.forge) {
-      this.addForgeLightProps(dungeon);
       return;
     }
     const random = createSeededRandom(floorPlan?.light.seed ?? `${dungeon.seed}:fire-props`);
@@ -3578,71 +3085,8 @@ export class StaticDungeonScene {
     this.stats.lights = this.dynamicFireLightCount + 4;
   }
 
-  private addForgeLightProps(dungeon: DungeonData): void {
-    const forge = dungeon.forge;
-    if (!forge) return;
-    // Reserve two slots for authored floor fires, then spread the remaining
-    // fixed budget across the map. All other fires keep their visible flame.
-    const fireProps: ForgePropMetadata[] = [];
-    for (const prop of forge.props) {
-      if (
-        (prop.kind !== "candle" && prop.kind !== "campfire" && prop.kind !== "brazier") ||
-        this.isObjectiveClearanceCell(prop) ||
-        this.isObjectOccupiedCell(prop)
-      )
-        continue;
-      this.reserveObjectCell(prop);
-      fireProps.push(prop);
-    }
-    const floorLightBudget = Math.min(2, fireProps.length);
-    const torchLightBudget = MAX_DYNAMIC_FIRE_LIGHTS - floorLightBudget;
-    const roomCenters = dungeon.rooms
-      .filter((room) => room.role === "room")
-      .map((room) => room.center);
-    const lit = selectDistributedTorchIndices(
-      forge.torches,
-      torchLightBudget,
-      dungeon.spawn,
-      dungeon.exit,
-      roomCenters,
-    );
-    let placedTorches = 0;
-    forge.torches.forEach((torch, index) => {
-      const floorCell = { x: torch.x + torch.dx, y: torch.y + torch.dy };
-      if (
-        dungeon.grid[floorCell.y]?.[floorCell.x] === FLOOR &&
-        this.isObjectOccupiedCell(floorCell)
-      )
-        return;
-      const wall = gridToWorld(dungeon, { x: torch.x, y: torch.y }, this.tileSize);
-      const direction = new THREE.Vector3(torch.dx, 0, torch.dy).normalize();
-      const position = new THREE.Vector3(wall.x, 1.42, wall.z).addScaledVector(
-        direction,
-        this.tileSize * 0.505,
-      );
-      if (dungeon.grid[floorCell.y]?.[floorCell.x] === FLOOR) this.reserveWallObjectCell(floorCell);
-      this.addFireProp("torch", position, true, index * 1.73, direction, lit.has(index));
-      placedTorches += 1;
-    });
-    // Legacy forge JSON used `candle`; map both to the floor campfire assembly.
-    fireProps.forEach((prop, index) => {
-      const position = gridToWorld(dungeon, { x: prop.x, y: prop.y }, this.tileSize);
-      const kind = prop.kind === "brazier" ? "brazier" : "campfire";
-      this.addFireProp(
-        kind,
-        new THREE.Vector3(position.x, 0, position.z),
-        true,
-        19 + index * 2.1,
-        undefined,
-        index < floorLightBudget,
-      );
-    });
-    this.stats.props += placedTorches + fireProps.length;
-    this.stats.lights = this.fireEffects.filter((effect) => effect.light).length + 4;
-  }
-
   private addFireProp(
-    kind: "torch" | "campfire" | "candle" | "brazier",
+    kind: "torch" | "campfire" | "brazier",
     position: THREE.Vector3,
     lit: boolean,
     phase: number,
@@ -3698,7 +3142,7 @@ export class StaticDungeonScene {
       });
       return;
     }
-    if (kind === "campfire" || kind === "candle") {
+    if (kind === "campfire") {
       const campfire = createFloorCampfire(position, lit, this.materials, Math.floor(phase * 10));
       this.add(campfire.root);
       const keepDynamicLight = canAddDynamicLight;
@@ -3876,7 +3320,6 @@ export class StaticDungeonScene {
    * chains/vines from ceilings, and rubble drifts. Each kind is ONE InstancedMesh
    * (shared geometry + material), so hundreds of props cost a handful of draw
    * calls and add no per-frame GC pressure. Density is gated by decorDensity.
-   * Runs for both forge and classic dungeons.
    */
   private addAtmosphereProps(dungeon: DungeonData, floorPlan?: ResidentDungeonFloorPlan): void {
     const random = createSeededRandom(floorPlan?.atmosphere.seed ?? `${dungeon.seed}:atmosphere`);
@@ -4707,7 +4150,7 @@ export class StaticDungeonScene {
   /**
    * Bone piles, rubble drifts, and hanging chains/vines, placed per room by
    * theme. Each kind is built once as a template and fanned out via InstancedMesh
-   * (one batch per template part), matching the addInstancedForgeProps pattern.
+   * (one batch per template part).
    */
   private scatterRoomAtmosphereProps(
     dungeon: DungeonData,
@@ -4727,7 +4170,7 @@ export class StaticDungeonScene {
 
     for (const room of dungeon.rooms) {
       if (room.role !== "room") continue;
-      const theme = this.atmosphereRoomTheme(dungeon, room);
+      const theme = String(roomTheme(dungeon, room));
       const wallSeats = this.getRoomWallSeats(dungeon, room);
       const interior = this.getRoomInteriorSeats(dungeon, room);
       if (wallSeats.length === 0 && interior.length === 0) continue;
@@ -4898,21 +4341,6 @@ export class StaticDungeonScene {
     this.commitAtmosphereBatch(dungeon, hangingPlacements);
   }
 
-  /** Resolve the forge/classic room theme string used for atmosphere decisions. */
-  private atmosphereRoomTheme(dungeon: DungeonData, room: DungeonRoom): string {
-    if (dungeon.forge) {
-      const index = room.y * dungeon.width + room.x;
-      const roomId = dungeon.forge.roomIds[index];
-      const metadata = dungeon.forge.rooms.find((candidate) => candidate.id === roomId);
-      if (metadata?.lake) return "lake";
-      if (metadata?.grave) return "grave";
-      const type = metadata?.type?.toLowerCase();
-      if (type === "library") return "library";
-      return type ?? "combat";
-    }
-    return String(roomTheme(dungeon, room));
-  }
-
   /** Pick N distinct cells from wall/interior seats, avoiding protected cells. */
   private pickAtmosphereCells(
     dungeon: DungeonData,
@@ -4959,8 +4387,8 @@ export class StaticDungeonScene {
 
   /**
    * Fan a list of {template, cells} placements out into InstancedMesh batches —
-   * one batch per template mesh-part across all instances. Mirrors
-   * addInstancedForgeProps but takes pre-built templates and per-cell rotations.
+   * one batch per template mesh-part across all instances. Takes pre-built
+   * templates and per-cell rotations.
    */
   private commitAtmosphereBatch(
     dungeon: DungeonData,
@@ -5247,9 +4675,6 @@ export class StaticDungeonScene {
     // depth so pressure relief is not stacked in one wing of the map.
     const chestSeats = new ChestSeatPlanner({
       dungeon,
-      authoredRoomIds: (dungeon.forge?.props ?? [])
-        .filter((prop) => prop.kind === "chest")
-        .map((prop) => prop.roomId ?? -1),
       isOccupied: (x, y) => pickupExcluded.isOccupied(x, y),
       interiorSeats: (room) => this.getRoomInteriorSeats(dungeon, room),
     });
@@ -5273,23 +4698,14 @@ export class StaticDungeonScene {
       }
       this.addInteractiveChest(
         dungeon,
-        {
-          kind: "chest",
-          x: cell.x,
-          y: cell.y,
-          roomId: room.id,
-          rot: rotationToNearestDoor(dungeon, room.id, cell),
-          scale: 0.92,
-          v: room.id % 3,
-        },
+        cell,
+        rotationToNearestDoor(dungeon, room.id, cell),
         rewardKind,
         stableId,
       );
     };
 
-    const rewardSlots = floorPlan.rewards.slots.filter(
-      (slot) => !dungeon.forge || !slot.catalogKey.includes(":extra-support:"),
-    );
+    const rewardSlots = [...floorPlan.rewards.slots];
     // Reserve scarce lids for curses. A beneficial reward can sit on the floor.
     if (rewardSlots.length > chestSeats.remainingCapacity) {
       rewardSlots.sort(
@@ -5301,116 +4717,108 @@ export class StaticDungeonScene {
     }
 
     // Rank-scaled free loot + health: harder biomes get more recoverability
-    // and more guaranteed floor shotguns. Forge imports keep authored layout only.
-    if (!dungeon.forge) {
-      const loot = floorPlan.rewards;
-      const healthRooms = rankedRooms.filter((room) => !stoneRoomSet.has(room));
-      loot.healthDepths.forEach((depth, index) =>
-        placeChest("resolve", depth, 29, loot.healthChestIds[index]),
-      );
+    // and more guaranteed floor shotguns.
+    const loot = floorPlan.rewards;
+    const healthRooms = rankedRooms.filter((room) => !stoneRoomSet.has(room));
+    loot.healthDepths.forEach((depth, index) =>
+      placeChest("resolve", depth, 29, loot.healthChestIds[index]),
+    );
 
-      const placeFloor = (
-        kind: ChestRewardKind,
-        cell: GridCell | undefined,
-        plannedPickup?: ResidentDungeonFreePickupPlan,
-      ): void => {
-        if (!cell) return;
-        if (pickupExcluded.isOccupied(cell.x, cell.y)) return;
-        selected.mark(cell.x, cell.y, FloorOccupancyBit.Objective);
-        this.reserveObjectiveClearanceCell(cell);
-        this.addFloorPickup(dungeon, cell, kind, plannedPickup?.id);
-      };
+    const placeFloor = (
+      kind: ChestRewardKind,
+      cell: GridCell | undefined,
+      plannedPickup?: ResidentDungeonFreePickupPlan,
+    ): void => {
+      if (!cell) return;
+      if (pickupExcluded.isOccupied(cell.x, cell.y)) return;
+      selected.mark(cell.x, cell.y, FloorOccupancyBit.Objective);
+      this.reserveObjectiveClearanceCell(cell);
+      this.addFloorPickup(dungeon, cell, kind, plannedPickup?.id);
+    };
 
-      // Phoenix first among free floor loot: claims a free corner far from spawn
-      // so later flasks/powers cannot stack on the same cell.
-      if (loot.placePhoenix) {
-        const seat = selectPhoenixEggSeat(
-          dungeon,
-          healthRooms,
-          pickupExcluded,
-          dungeon.seedHash + 907,
-        );
-        placeFloor(
-          "phoenix-egg",
-          seat ?? undefined,
-          loot.freePickups.find((pickup) => pickup.source === "phoenix"),
-        );
-      }
-
-      const corridorCells = collectCorridorPickupSeats(dungeon, pickupExcluded);
-      const roomFreeCells: GridCell[] = [];
-      for (const room of healthRooms) {
-        for (const seat of this.getRoomInteriorSeats(dungeon, room)) {
-          if (
-            pickupExcluded.isOccupied(seat.x, seat.y) ||
-            isProtectedTraversalCell(dungeon, seat)
-          ) {
-            continue;
-          }
-          roomFreeCells.push(seat);
-        }
-      }
-
-      const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
-      const shotgunSeats = selectShotgunFloorSeats(
+    // Phoenix first among free floor loot: claims a free corner far from spawn
+    // so later flasks/powers cannot stack on the same cell.
+    if (loot.placePhoenix) {
+      const seat = selectPhoenixEggSeat(
         dungeon,
-        loot.shotguns,
+        healthRooms,
         pickupExcluded,
-        roomFreeCells,
+        dungeon.seedHash + 907,
       );
-      shotgunSeats.forEach((cell, index) => {
-        placeFloor("shotgun", cell, shotgunPickups[index]);
-      });
-
-      const corridorFlaskCells = pickSpreadSeats(
-        corridorCells,
-        loot.corridorFlasks,
-        dungeon.seedHash + 401,
+      placeFloor(
+        "phoenix-egg",
+        seat ?? undefined,
+        loot.freePickups.find((pickup) => pickup.source === "phoenix"),
       );
-      const corridorPickups = loot.freePickups.filter(
-        (pickup) => pickup.source === "corridor-flask",
-      );
-      corridorFlaskCells.forEach((cell, index) =>
-        placeFloor("resolve", cell, corridorPickups[index]),
-      );
-
-      const remainingFlasks = Math.max(0, loot.freeFlasks - corridorFlaskCells.length);
-      const roomFlaskCells = pickSpreadSeats(
-        roomFreeCells.filter((cell) => !pickupExcluded.isOccupied(cell.x, cell.y)),
-        remainingFlasks,
-        dungeon.seedHash + 409,
-      );
-      const roomPickups = loot.freePickups.filter((pickup) => pickup.source === "room-flask");
-      roomFlaskCells.forEach((cell, index) => placeFloor("resolve", cell, roomPickups[index]));
-
-      const freePowerDepths = spreadDepthFractions(loot.freePowers.length, 0.22, 0.6);
-      const freePowerPickups = loot.freePickups.filter((pickup) => pickup.source === "free-power");
-      loot.freePowers.forEach((kind: FloorFreePowerKind, index) => {
-        const depth = freePowerDepths[index] ?? 0.4;
-        // Prefer corridors for free powers so they read as route finds.
-        const fromCorridor = pickSpreadSeats(
-          corridorCells.filter((cell) => !pickupExcluded.isOccupied(cell.x, cell.y)),
-          1,
-          dungeon.seedHash + 420 + index * 13,
-        )[0];
-        if (fromCorridor) {
-          placeFloor(kind, fromCorridor, freePowerPickups[index]);
-          return;
-        }
-        const room = healthRooms[Math.floor(healthRooms.length * depth)] ?? healthRooms[0] ?? null;
-        if (!room) return;
-        const seat = pickSpreadSeats(
-          this.getRoomInteriorSeats(dungeon, room).filter(
-            (cell) =>
-              !pickupExcluded.isOccupied(cell.x, cell.y) &&
-              !isProtectedTraversalCell(dungeon, cell),
-          ),
-          1,
-          dungeon.seedHash + room.id * 51 + index,
-        )[0];
-        placeFloor(kind, seat, freePowerPickups[index]);
-      });
     }
+
+    const corridorCells = collectCorridorPickupSeats(dungeon, pickupExcluded);
+    const roomFreeCells: GridCell[] = [];
+    for (const room of healthRooms) {
+      for (const seat of this.getRoomInteriorSeats(dungeon, room)) {
+        if (pickupExcluded.isOccupied(seat.x, seat.y) || isProtectedTraversalCell(dungeon, seat)) {
+          continue;
+        }
+        roomFreeCells.push(seat);
+      }
+    }
+
+    const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
+    const shotgunSeats = selectShotgunFloorSeats(
+      dungeon,
+      loot.shotguns,
+      pickupExcluded,
+      roomFreeCells,
+    );
+    shotgunSeats.forEach((cell, index) => {
+      placeFloor("shotgun", cell, shotgunPickups[index]);
+    });
+
+    const corridorFlaskCells = pickSpreadSeats(
+      corridorCells,
+      loot.corridorFlasks,
+      dungeon.seedHash + 401,
+    );
+    const corridorPickups = loot.freePickups.filter((pickup) => pickup.source === "corridor-flask");
+    corridorFlaskCells.forEach((cell, index) =>
+      placeFloor("resolve", cell, corridorPickups[index]),
+    );
+
+    const remainingFlasks = Math.max(0, loot.freeFlasks - corridorFlaskCells.length);
+    const roomFlaskCells = pickSpreadSeats(
+      roomFreeCells.filter((cell) => !pickupExcluded.isOccupied(cell.x, cell.y)),
+      remainingFlasks,
+      dungeon.seedHash + 409,
+    );
+    const roomPickups = loot.freePickups.filter((pickup) => pickup.source === "room-flask");
+    roomFlaskCells.forEach((cell, index) => placeFloor("resolve", cell, roomPickups[index]));
+
+    const freePowerDepths = spreadDepthFractions(loot.freePowers.length, 0.22, 0.6);
+    const freePowerPickups = loot.freePickups.filter((pickup) => pickup.source === "free-power");
+    loot.freePowers.forEach((kind: FloorFreePowerKind, index) => {
+      const depth = freePowerDepths[index] ?? 0.4;
+      // Prefer corridors for free powers so they read as route finds.
+      const fromCorridor = pickSpreadSeats(
+        corridorCells.filter((cell) => !pickupExcluded.isOccupied(cell.x, cell.y)),
+        1,
+        dungeon.seedHash + 420 + index * 13,
+      )[0];
+      if (fromCorridor) {
+        placeFloor(kind, fromCorridor, freePowerPickups[index]);
+        return;
+      }
+      const room = healthRooms[Math.floor(healthRooms.length * depth)] ?? healthRooms[0] ?? null;
+      if (!room) return;
+      const seat = pickSpreadSeats(
+        this.getRoomInteriorSeats(dungeon, room).filter(
+          (cell) =>
+            !pickupExcluded.isOccupied(cell.x, cell.y) && !isProtectedTraversalCell(dungeon, cell),
+        ),
+        1,
+        dungeon.seedHash + room.id * 51 + index,
+      )[0];
+      placeFloor(kind, seat, freePowerPickups[index]);
+    });
   }
 
   private pendingPhoenixArmed = false;
@@ -5662,22 +5070,10 @@ export class StaticDungeonScene {
     this.stats.props += 1;
   }
 
-  private addForgeLiquids(dungeon: DungeonData): void {
-    const liquidKit = createLiquidSectionKit(
-      dungeon,
-      this.materials,
-      this.tileSize,
-      this.textureSink,
-    );
-    if (!liquidKit) return;
-    this.requireCurrentResidentFloor("Liquid section registration").setLiquidKit(liquidKit);
-    this.add(liquidKit.root);
-    this.stats.props += liquidKit.stats.cells + liquidKit.stats.boundaryEdges;
-  }
-
   // STATIC_SCENE_METHODS
 }
 
+const CHEST_SCALE = 0.92;
 const BIOME_WALL_DECAL_OFFSET = 0.026;
 const BIOME_CORNER_PROP_INSET = 0.66;
 const BIOME_FLOOR_PROP_WALL_INSET = 0.58;
@@ -5703,28 +5099,6 @@ function pickSeparatedWallSeats<T extends DungeonWallSeat>(
   return picked;
 }
 
-const SOLID_PROP_KINDS = new Set([
-  "table",
-  "bench",
-  "chair",
-  "bookshelf",
-  "crates",
-  "barrels",
-  "coffin",
-  "sarco",
-  "urns",
-  "weapon-rack",
-  "lectern",
-  "reliquary",
-  "chest",
-  "pillar",
-  "grave",
-  "high-chair",
-  "ritual-table",
-  "ossuary-cabinet",
-  "bossCrystal",
-  "shrineCrystal",
-]);
 /** Free-standing adult furniture stays full metric size even in tight rooms. */
 const FULL_SCALE_FURNITURE = new Set(["table", "bench", "chair", "lectern", "ritual-table"]);
 

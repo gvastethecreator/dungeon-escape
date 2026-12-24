@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import type { ForgePropMetadata } from "../dungeon/types";
+import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createDungeonProp } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -46,7 +46,7 @@ const METRIC_PROP_FAMILIES = new Set([
   ...IMAGE_SCULPTED_FAMILIES,
 ]);
 
-export function getForgePropScale(prop: ForgePropMetadata): number {
+export function getRoomPropScale(prop: RoomProp): number {
   const source = prop.scale ?? 1;
   // Allow adult dining furniture a bit larger than the old 1.12 ceiling.
   if (
@@ -75,7 +75,7 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, name: st
 
 const LOCAL_MAP_SLOTS = ["map", "normalMap", "roughnessMap", "aoMap", "bumpMap"] as const;
 
-interface ForgeTextureCloneSink extends SceneTextureSink {
+interface TextureCloneSink extends SceneTextureSink {
   registerClone<T extends THREE.Texture>(source: THREE.Texture, clone: T): T;
 }
 
@@ -84,7 +84,7 @@ function retileLocalMaterialMaps(
   material: THREE.MeshStandardMaterial,
   repeat: readonly [number, number],
   offset: readonly [number, number],
-  textureSink?: ForgeTextureCloneSink,
+  textureSink?: TextureCloneSink,
 ): void {
   const ownedTextures: THREE.Texture[] = [];
   for (const slot of LOCAL_MAP_SLOTS) {
@@ -173,7 +173,7 @@ function applyBossCrystalFaceColors<T extends THREE.BufferGeometry>(geometry: T)
   return geometry;
 }
 
-export interface ForgeChestKit {
+export interface ChestKit {
   root: THREE.Group;
   lid: THREE.Group;
 }
@@ -250,7 +250,7 @@ function chestLockCollarGeometry(): THREE.BufferGeometry {
  * Light leaks from the seam and the lock while it is closed. The lip and the
  * collar stand in front of that light when the lid is up, so an open chest is dark.
  */
-export function createForgeChest(materials: DungeonMaterials): ForgeChestKit {
+export function createChest(materials: DungeonMaterials): ChestKit {
   const root = new THREE.Group();
   root.name = "Image-sculpted iron-bound treasure chest v3";
   const seamLight = objectMaterialVariant(materials.brass, "chest-lock", (material) => {
@@ -448,7 +448,7 @@ export function createForgeChest(materials: DungeonMaterials): ForgeChestKit {
 function crystal(
   materials: DungeonMaterials,
   boss: boolean,
-  textureSink?: ForgeTextureCloneSink,
+  textureSink?: TextureCloneSink,
 ): THREE.Group {
   interface LoftRing {
     y: number;
@@ -1307,10 +1307,7 @@ function createPillarFluteGeometry(): THREE.ExtrudeGeometry {
   return geometry;
 }
 
-function graveMarker(
-  materials: DungeonMaterials,
-  textureSink?: ForgeTextureCloneSink,
-): THREE.Group {
+function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink): THREE.Group {
   const root = new THREE.Group();
   root.name = "Image-sculpted gothic grave marker v3";
 
@@ -1608,7 +1605,7 @@ function pillar(materials: DungeonMaterials): THREE.Group {
 
 function banner(materials: DungeonMaterials): THREE.Group {
   const root = new THREE.Group();
-  root.name = "Forge wall banner";
+  root.name = "Wall banner";
   const rail = mesh(
     new THREE.CylinderGeometry(0.035, 0.035, 1.25, 6),
     materials.iron,
@@ -1624,7 +1621,7 @@ function banner(materials: DungeonMaterials): THREE.Group {
 
 function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): THREE.Group {
   const root = new THREE.Group();
-  root.name = `Forge ground detail ${kind}`;
+  root.name = `Ground detail ${kind}`;
   if (kind === "bones") {
     for (let i = 0; i < 5; i += 1) {
       const bone = mesh(
@@ -1672,7 +1669,7 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
       const rock = mesh(
         new THREE.DodecahedronGeometry(radius, 0),
         materials.darkStone,
-        `Forge stone debris variant ${variant % 3}`,
+        `Stone debris variant ${variant % 3}`,
       );
       rock.scale.set(
         1 + (i % 2) * 0.35,
@@ -1691,13 +1688,13 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
   return root;
 }
 
-export function createForgeProp(
-  prop: ForgePropMetadata,
+export function createRoomProp(
+  prop: RoomProp,
   materials: DungeonMaterials,
-  textureSink?: ForgeTextureCloneSink,
+  textureSink?: TextureCloneSink,
 ): THREE.Group | null {
   if (prop.kind === "brazier" || prop.kind === "candle" || prop.kind === "campfire") return null;
-  if (prop.kind === "chest") return createForgeChest(materials).root;
+  if (prop.kind === "chest") return createChest(materials).root;
   if (prop.kind === "bossCrystal" || prop.kind === "shrineCrystal")
     return crystal(materials, prop.kind === "bossCrystal", textureSink);
   if (prop.kind === "pillar") return pillar(materials);
@@ -1729,7 +1726,7 @@ export function createForgeProp(
   if (prop.kind === "banner") return banner(materials);
   if (prop.kind === "ring") {
     const root = new THREE.Group();
-    root.name = "Forge entrance ring";
+    root.name = "Entrance ring";
     const ring = mesh(
       new THREE.TorusGeometry(0.75, 0.07, 6, 16),
       materials.iron,
@@ -1742,7 +1739,7 @@ export function createForgeProp(
   }
   if (prop.kind === "icicle" || prop.kind === "shardIce") {
     const root = new THREE.Group();
-    root.name = `Forge ${prop.kind}`;
+    root.name = `Room prop ${prop.kind}`;
     const shard = mesh(
       new THREE.ConeGeometry(
         prop.kind === "icicle" ? 0.16 : 0.25,

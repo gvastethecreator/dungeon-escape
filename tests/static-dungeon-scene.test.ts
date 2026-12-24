@@ -3,9 +3,7 @@ import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
-import { importDungeonForge } from "../src/dungeon/importDungeonForge";
 import type { DungeonData, DungeonFloorMetadata } from "../src/dungeon/types";
-import { generateForgeDungeon } from "../src/forge/generateForgeDungeon";
 import { getDungeonMood, listDungeonMoodIds } from "../src/systems/DungeonMood";
 import { MAX_DYNAMIC_FIRE_LIGHTS } from "../src/systems/LightTuning";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
@@ -1169,7 +1167,7 @@ describe("StaticDungeonScene", () => {
     }
   });
 
-  test("owns fixed classic and Forge/Backrooms builds, then expires borrowed handles", () => {
+  test("owns fixed classic and Backrooms builds, then expires borrowed handles", () => {
     const restoreDocument = installCanvasDocument();
     try {
       const group = new THREE.Group();
@@ -1249,26 +1247,18 @@ describe("StaticDungeonScene", () => {
       staticScene.clear();
       expect(group.children).toEqual([sentinel]);
 
-      const forge = importDungeonForge(
-        generateForgeDungeon({
-          seed: 424242,
-          roomCount: 9,
-          loopChance: 0.28,
-          decorDensity: 0.7,
-          themeKey: "backrooms",
-        }),
-      );
-      const backrooms = staticScene.build(forge, getDungeonMood("backrooms"), 0.6);
+      const backroomsMap = generateDungeon("a5-static-backrooms", { roomTarget: 9 });
+      const backrooms = staticScene.build(backroomsMap, getDungeonMood("backrooms"), 0.6);
       expect(backrooms).not.toBe(classic);
       expect(staticScene.stats).toMatchObject({
-        floorTiles: 500,
-        wallTiles: 344,
-        ceilingTiles: 500,
+        floorTiles: 672,
+        wallTiles: 520,
+        ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 12,
+        pickups: 38,
         beams: 7,
         lights: 13,
-        props: 267,
+        props: 344,
       });
       expect(backrooms.solidCells.size).toBe(33);
       expect(backrooms.solidColliders).toHaveLength(33);
@@ -1279,21 +1269,11 @@ describe("StaticDungeonScene", () => {
         4,
       );
       expect(group.getObjectByName("Backrooms fluorescent ceiling fixture")).toBeDefined();
-      let forgeChunkBatch = false;
-      group.traverse((object) => {
-        if (
-          object instanceof THREE.InstancedMesh &&
-          object.name.startsWith("Forge static material chunk ")
-        ) {
-          forgeChunkBatch = true;
-        }
-      });
-      expect(forgeChunkBatch).toBe(true);
 
       staticScene.dispose();
       staticScene.dispose();
       expect(group.children).toEqual([sentinel]);
-      expect(() => staticScene.build(forge, getDungeonMood("backrooms"), 0.6)).toThrow(
+      expect(() => staticScene.build(backroomsMap, getDungeonMood("backrooms"), 0.6)).toThrow(
         "StaticDungeonScene has been disposed.",
       );
     } finally {

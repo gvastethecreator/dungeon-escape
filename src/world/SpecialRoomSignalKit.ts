@@ -4,7 +4,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { resolveSpecialRoomIdentity, type SpecialRoomIdentity } from "./SpecialRoomIdentity";
+import {
+  resolveSpecialRoomIdentity,
+  type SpecialRoomIdentity,
+  type SpecialRoomTraits,
+} from "./SpecialRoomIdentity";
 
 const SIGNAL_COLORS: Record<Exclude<SpecialRoomIdentity, "lake">, number> = {
   grave: 0x71806c,
@@ -170,13 +174,15 @@ export function createSpecialRoomSignal(
 
 export function createSpecialRoomSignals(
   dungeon: DungeonData,
+  traitsByRoom: ReadonlyMap<number, SpecialRoomTraits>,
   materials: DungeonMaterials,
   tileSize: number,
 ): THREE.Group | null {
   const root = new THREE.Group();
   root.name = "Special room floor signals";
   for (const room of dungeon.rooms) {
-    const identity = resolveSpecialRoomIdentity(dungeon, room);
+    const traits = traitsByRoom.get(room.id);
+    const identity = traits ? resolveSpecialRoomIdentity(traits) : null;
     if (!identity || identity === "lake") continue;
     const signal = createSpecialRoomSignal(identity, materials);
     const center = gridToWorld(dungeon, room.center, tileSize);

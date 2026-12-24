@@ -67,7 +67,7 @@ function pickSupportPowers(count: number, seed: string, salt: string): FloorSupp
 }
 
 /**
- * Pure budget for one procedural floor. Forge imports skip free loot (caller).
+ * Pure budget for one procedural floor.
  */
 export function planBiomeLootBudget(
   moodOrBiomeId: string | null | undefined,

@@ -16,8 +16,6 @@ export interface ResidentDungeonRenderFloorReceipt {
   readonly stairs: number;
   readonly rooms: number;
   readonly doorways: number;
-  readonly forgeProps: number;
-  readonly forgeTorches: number;
   readonly lightFixtures: number;
   readonly rewardSlots: number;
   readonly objectives: number;
@@ -134,45 +132,6 @@ function assertPresentationMatchesPlan(
     }
   }
 
-  const sourceProps = dungeon.forge?.props ?? [];
-  if (floor.forgeProps.length !== sourceProps.length) {
-    throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} Forge prop count changed.`);
-  }
-  for (let index = 0; index < floor.forgeProps.length; index += 1) {
-    const expected = floor.forgeProps[index]!;
-    const actual = sourceProps[index]!;
-    if (
-      expected.kind !== actual.kind ||
-      expected.x !== actual.x ||
-      expected.y !== actual.y ||
-      expected.roomId !== actual.roomId ||
-      expected.rot !== actual.rot ||
-      expected.scale !== actual.scale ||
-      expected.variant !== actual.v ||
-      expected.dx !== actual.dx ||
-      expected.dy !== actual.dy ||
-      expected.ice !== actual.ice
-    ) {
-      throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} Forge prop changed.`);
-    }
-  }
-  const sourceTorches = dungeon.forge?.torches ?? [];
-  if (floor.forgeTorches.length !== sourceTorches.length) {
-    throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} Forge torch count changed.`);
-  }
-  for (let index = 0; index < floor.forgeTorches.length; index += 1) {
-    const expected = floor.forgeTorches[index]!;
-    const actual = sourceTorches[index]!;
-    if (
-      expected.x !== actual.x ||
-      expected.y !== actual.y ||
-      expected.dx !== actual.dx ||
-      expected.dy !== actual.dy
-    ) {
-      throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} Forge torch changed.`);
-    }
-  }
-
   if (
     floor.light.seed !== `${dungeon.seed}:fire-props` ||
     floor.light.roomCount !== dungeon.rooms.length ||
@@ -260,18 +219,16 @@ function assertPresentationMatchesPlan(
     throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} health reward IDs changed.`);
   }
   floor.rewards.healthChestIds.forEach((id) => itemIds.add(id));
-  const expectedWallArtRooms = dungeon.forge
-    ? []
-    : dungeon.rooms.filter((room) => {
-        if (room.role === "entrance" || room.width < 5 || room.height < 5 || room.id % 2 !== 0) {
-          return false;
-        }
-        return (
-          dungeon.grid[room.y - 1]?.[room.center.x] === WALL ||
-          dungeon.grid[room.y + room.height]?.[room.center.x] === WALL ||
-          dungeon.grid[room.center.y]?.[room.x - 1] === WALL
-        );
-      });
+  const expectedWallArtRooms = dungeon.rooms.filter((room) => {
+    if (room.role === "entrance" || room.width < 5 || room.height < 5 || room.id % 2 !== 0) {
+      return false;
+    }
+    return (
+      dungeon.grid[room.y - 1]?.[room.center.x] === WALL ||
+      dungeon.grid[room.y + room.height]?.[room.center.x] === WALL ||
+      dungeon.grid[room.center.y]?.[room.x - 1] === WALL
+    );
+  });
   if (floor.roomWallArt.length !== expectedWallArtRooms.length) {
     throw new Error(
       `ResidentDungeonRenderer floor ${floor.floorIndex} room wall art count changed.`,
@@ -402,8 +359,6 @@ export class ResidentDungeonRenderer {
         stairs: floor.stairs.length,
         rooms: floor.rooms.length,
         doorways: floor.doorways.length,
-        forgeProps: floor.forgeProps.length,
-        forgeTorches: floor.forgeTorches.length,
         lightFixtures: floor.light.fixtures.length,
         rewardSlots: floor.rewards.slots.length,
         objectives: floor.objectives.length,

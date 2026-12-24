@@ -25,10 +25,7 @@ describe("editor stylesheet ownership", () => {
       ".editor-surface",
       ".editor-readout",
       "#editor-map",
-      "#dungeon-forge",
       "#editor-status",
-      ".forge-play-btn",
-      "#forge-apply",
       ".debug-panel",
       '[data-engine-mode="editor"]',
       '[data-engine-mode="debug"]',
@@ -36,7 +33,6 @@ describe("editor stylesheet ownership", () => {
       "@media (max-width: 760px), (pointer: coarse)",
       "@media (max-width: 430px)",
       "@media (prefers-reduced-motion: reduce)",
-      "#forge-apply.forge-play-btn:focus-visible",
       '.app-shell[data-engine-mode="editor"] .generation-form label',
       '.app-shell[data-engine-mode="debug"] .generation-form label',
       ".record-panel[open] > .generation-form",
@@ -53,8 +49,7 @@ describe("editor stylesheet ownership", () => {
 
     for (const selector of [
       /\.editor-(?:fieldset|workspace|toolbar|tabs|surface|readout)(?:\b|__)/,
-      /#(?:editor-map|dungeon-forge|editor-status|forge-apply)\b/,
-      /\.forge-play-btn(?:\b|__)/,
+      /#(?:editor-map|editor-status)\b/,
       /\.debug-panel\b/,
       /\[data-engine-mode="(?:editor|debug)"\]/,
       /@keyframes editor-status-pulse/,

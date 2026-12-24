@@ -1,11 +1,11 @@
-import type { ForgeTorchMetadata, GridCell } from "../dungeon/types";
+import type { GridCell } from "../dungeon/types";
 
 function distanceSquared(left: { x: number; y: number }, right: { x: number; y: number }): number {
   return (left.x - right.x) ** 2 + (left.y - right.y) ** 2;
 }
 
 function nearestIndex(
-  torches: readonly ForgeTorchMetadata[],
+  torches: readonly GridCell[],
   target: GridCell,
   excluded: ReadonlySet<number>,
 ): number {
@@ -35,7 +35,7 @@ function nearestIndex(
  * omitted (as in the test) behaviour is identical to the original.
  */
 export function selectDistributedTorchIndices(
-  torches: readonly ForgeTorchMetadata[],
+  torches: readonly GridCell[],
   budget: number,
   spawn: GridCell,
   exit: GridCell,

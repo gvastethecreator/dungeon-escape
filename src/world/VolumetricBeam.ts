@@ -112,9 +112,7 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
   }
 
   float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
   }
 
   float coarseFlow(vec2 cell, float phase) {

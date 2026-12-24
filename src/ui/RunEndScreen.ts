@@ -133,7 +133,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     });
     elements.endScore.textContent = score.toLocaleString("en-US");
     // Custom Run / Undercroft / Map Tools: show the local score, never open Hall submit.
-    if (!isLeaderboardEligible(run.source) || Boolean(run.dungeon?.forge)) {
+    if (!isLeaderboardEligible(run.source)) {
       roundResults.showCustom(renderEndLeaderboardComparison);
       pendingLeaderboardSubmission = null;
       elements.endLeaderboardForm.hidden = true;
@@ -235,12 +235,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function recordCampaignClear(biomeId: BiomeId): void {
-    if (
-      campaignClearRecordedForRun ||
-      run.source !== "campaign" ||
-      Boolean(run.dungeon?.forge) ||
-      !profile.current
-    ) {
+    if (campaignClearRecordedForRun || run.source !== "campaign" || !profile.current) {
       return;
     }
     const nextProfile = completeCampaignBiome(profile.current, biomeId);
@@ -352,7 +347,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   async function submitPreparedLeaderboardEntry(): Promise<void> {
-    if (!isLeaderboardEligible(run.source) || Boolean(run.dungeon?.forge)) {
+    if (!isLeaderboardEligible(run.source)) {
       ports.setStatus(COPY.leaderboard.customExcluded);
       return;
     }

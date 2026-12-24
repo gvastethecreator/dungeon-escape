@@ -14,14 +14,14 @@ import {
   enemyAtlasUsesAttackRows,
 } from "../src/world/EnemySpriteAtlas";
 import { listDungeonMoodIds } from "../src/systems/DungeonMood";
-import { createForgeProp } from "../src/world/ForgePropFactory";
+import { createRoomProp } from "../src/world/RoomPropFactory";
 import { createResolveFlask } from "../src/world/ItemFactory";
 import {
   createRoomSurfaceMaterials,
   disposeRoomSurfaceMaterials,
 } from "../src/world/RoomSurfaceMaterials";
 import { createDungeonProp } from "../src/world/DungeonPropKit";
-import { getForgePropScale } from "../src/world/ForgePropFactory";
+import { getRoomPropScale } from "../src/world/RoomPropFactory";
 import { createImageSculptedProp } from "../src/world/ImageSculptedPropKit";
 import { createImageSculptedClutter } from "../src/world/ImageSculptedClutterKit";
 import { findNearestPropCell, isProtectedTraversalCell } from "../src/world/PropPlacement";
@@ -50,7 +50,7 @@ describe("professional world kit", () => {
     expect(bounds.max.y).toBeLessThanOrEqual(4.5);
   });
 
-  test("Forge arches keep a real player-width opening", () => {
+  test("dungeon arches keep a real player-width opening", () => {
     const arch = createDungeonArch(createDungeonMaterials(), { width: 2.4, wallHeight: 4.4 });
     expect(arch.userData.passable).toBe(true);
     expect(arch.userData.clearance).toBeGreaterThanOrEqual(1.2);
@@ -126,46 +126,23 @@ describe("professional world kit", () => {
     }
   });
 
-  test("spawn, exit, Forge corridors and doorways reject solid dressing", () => {
+  test("spawn, exit and doorways reject solid dressing", () => {
     const dungeon = generateDungeon("protected-prop-cells", { roomTarget: 6 });
     expect(isProtectedTraversalCell(dungeon, dungeon.spawn)).toBe(true);
     expect(isProtectedTraversalCell(dungeon, dungeon.exit)).toBe(true);
     const floor = dungeon.rooms.find((room) => room.role === "room")!.center;
     expect(isProtectedTraversalCell(dungeon, floor)).toBe(false);
-    dungeon.forge = {
-      name: "test",
-      themeKey: "crypt",
-      roomTypes: {},
-      source: "dungeon-forge",
-      seed: 1,
-      decorDensity: 1,
-      maxBfs: 0,
-      maxDepth: 0,
-      roomIds: new Int16Array(dungeon.width * dungeon.height),
-      corridors: new Uint8Array(dungeon.width * dungeon.height),
-      doorways: new Uint8Array(dungeon.width * dungeon.height),
-      bfs: new Int32Array(dungeon.width * dungeon.height),
-      pools: new Uint8Array(dungeon.width * dungeon.height),
-      lakeMask: new Uint8Array(dungeon.width * dungeon.height),
-      rooms: [],
-      props: [],
-      spawns: [],
-      torches: [],
-      arches: [],
-    };
-    dungeon.forge.corridors[floor.y * dungeon.width + floor.x] = 1;
-    expect(isProtectedTraversalCell(dungeon, floor)).toBe(true);
-    const enemySpawn = { x: floor.x + 1, y: floor.y, tier: 1, roomId: 0 };
-    dungeon.forge.spawns.push(enemySpawn);
-    expect(isProtectedTraversalCell(dungeon, enemySpawn)).toBe(true);
-    const relocated = findNearestPropCell(dungeon, enemySpawn, new Set());
+    const doorway = dungeon.topology!.doorways[0]!;
+    expect(isProtectedTraversalCell(dungeon, doorway.cell)).toBe(true);
+    expect(isProtectedTraversalCell(dungeon, doorway.outside)).toBe(true);
+    const relocated = findNearestPropCell(dungeon, doorway.cell, new Set());
     expect(relocated).not.toBeNull();
     expect(isProtectedTraversalCell(dungeon, relocated!)).toBe(false);
   });
 
-  test("Forge props and pickups use authored 3D assemblies", () => {
+  test("room props and pickups use authored 3D assemblies", () => {
     const materials = createDungeonMaterials();
-    const chest = createForgeProp({ kind: "chest", x: 1, y: 1 }, materials);
+    const chest = createRoomProp({ kind: "chest", x: 1, y: 1 }, materials);
     expect(chest?.getObjectByName("Chest arched lid")).toBeDefined();
     expect(chest?.getObjectByName("Chest lock")).toBeDefined();
     expect(createResolveFlask(materials).getObjectByName("Resolve flask liquid")).toBeDefined();
@@ -182,8 +159,8 @@ describe("professional world kit", () => {
     expect(sizes.every((size) => size.x >= 0.55 && size.x <= 0.75)).toBe(true);
     expect(sizes.every((size) => size.y >= 0.95 && size.y <= 1.7)).toBe(true);
     expect(new Set(sizes.map((size) => size.y.toFixed(2))).size).toBe(3);
-    expect(getForgePropScale({ kind: "chair", x: 0, y: 0, scale: 0.4 })).toBe(0.95);
-    expect(getForgePropScale({ kind: "chair", x: 0, y: 0, scale: 1.8 })).toBe(1.18);
+    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 0.4 })).toBe(0.95);
+    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 1.8 })).toBe(1.18);
     const tables = [0, 1, 2].map((variant) => createDungeonProp("table", materials, variant));
     const tableSizes = tables.map((table) =>
       new THREE.Box3().setFromObject(table).getSize(new THREE.Vector3()),
@@ -207,8 +184,8 @@ describe("professional world kit", () => {
     expect(coffin.userData.detailInventory).toContain("Faceted stone sarcophagus hull");
     expect(coffin.userData.detailInventory).toContain("Raised coffin cross sigil");
     expect(lectern.userData.detailInventory).toContain("Angled lectern desk");
-    const grave = createForgeProp({ kind: "grave", x: 0, y: 0 }, materials);
-    const pillar = createForgeProp({ kind: "pillar", x: 0, y: 0 }, materials);
+    const grave = createRoomProp({ kind: "grave", x: 0, y: 0 }, materials);
+    const pillar = createRoomProp({ kind: "pillar", x: 0, y: 0 }, materials);
     expect(grave?.getObjectByName("Damaged thick gothic grave slab")).toBeDefined();
     expect(grave?.getObjectByName("Grave one-piece broken thick base")).toBeDefined();
     expect(pillar?.getObjectByName("Pillar continuous octagonal frieze band")).toBeDefined();

@@ -4,8 +4,7 @@
   display: none !important;
 }
 
-.editor-readout strong,
-.forge-play-btn__label {
+.editor-readout strong {
   font-family: var(--font-gothic);
   font-weight: 400;
   font-synthesis: none;
@@ -104,8 +103,7 @@
 .app-shell[data-engine-mode="editor"] .touch-controls,
 .app-shell[data-engine-mode="debug"] .play-hud,
 .app-shell[data-engine-mode="debug"] .reticle,
-.app-shell[data-engine-mode="debug"] .touch-controls,
-.app-shell[data-engine-mode="debug"] #forge-apply {
+.app-shell[data-engine-mode="debug"] .touch-controls {
   display: none !important;
 }
 
@@ -431,8 +429,7 @@
   display: none;
 }
 
-#editor-map,
-#dungeon-forge {
+#editor-map {
   display: block;
   width: 100%;
   height: 100%;
@@ -443,10 +440,6 @@
   image-rendering: pixelated;
   touch-action: none;
   cursor: crosshair;
-}
-
-#dungeon-forge {
-  background: #07080d;
 }
 
 .editor-readout {
@@ -482,59 +475,6 @@
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.forge-play-btn,
-#forge-apply.forge-play-btn {
-  position: absolute;
-  z-index: 8;
-  right: 18px;
-  bottom: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 148px;
-  min-height: 62px;
-  padding: 10px 24px 12px;
-  border: var(--edge-strong);
-  background: linear-gradient(180deg, rgb(196 90 50 / 94%), rgb(120 40 24 / 98%));
-  color: #f2ebe0;
-  box-shadow:
-    0 0 0 2px rgb(0 0 0 / 70%),
-    6px 6px 0 rgb(0 0 0 / 55%),
-    0 0 28px rgb(196 90 50 / 35%);
-  cursor: pointer;
-  transition:
-    background-color 150ms ease-out,
-    color 150ms ease-out,
-    border-color 150ms ease-out,
-    transform 120ms ease-out;
-}
-
-.forge-play-btn__label {
-  font-size: 34px;
-  letter-spacing: 0.06em;
-  line-height: 1;
-}
-
-#forge-apply.forge-play-btn:hover:not(:disabled) {
-  border-color: var(--edge-color);
-  color: #fffaf2;
-  transform: translateY(-1px);
-}
-
-#forge-apply.forge-play-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-#forge-apply.forge-play-btn:disabled {
-  cursor: wait;
-  opacity: 0.46;
-}
-
-#forge-apply.forge-play-btn:focus-visible {
-  outline: 3px solid rgb(242 235 224 / 70%);
-  outline-offset: 3px;
 }
 
 /* Debug telemetry is a real workspace row, never an overlay. */
@@ -764,18 +704,6 @@
     font-size: 9px;
   }
 
-  #forge-apply.forge-play-btn {
-    right: 10px;
-    bottom: 10px;
-    min-width: 132px;
-    min-height: 58px;
-    padding: 9px 18px 11px;
-  }
-
-  #forge-apply.forge-play-btn .forge-play-btn__label {
-    font-size: 30px;
-  }
-
   .debug-panel {
     grid-template-columns: 1fr;
     max-height: 126px;
@@ -834,7 +762,6 @@
 }
 
 .app-shell[data-run-intro="true"] .editor-toolbar,
-.app-shell[data-run-intro="true"] .forge-play-btn,
 .app-shell[data-run-intro="true"] .editor-readout,
 .app-shell[data-run-intro="true"] #editor-status,
 .app-shell[data-run-intro="true"] .editor-tabs,
@@ -852,7 +779,6 @@
   display: none !important;
 }
 
-.app-shell[data-run-intro="true"] #editor-forge-surface,
 .app-shell[data-run-intro="true"] .undercroft {
   display: block !important;
 }
@@ -887,13 +813,6 @@
   display: none;
 }
 
-.app-shell[data-run-intro="true"] #dungeon-forge {
-  margin: 0;
-  background: #000;
-  visibility: visible !important;
-  pointer-events: none;
-}
-
 @keyframes editor-status-pulse {
   from {
     opacity: 0.45;
@@ -917,7 +836,6 @@
 @media (prefers-reduced-motion: reduce) {
   .editor-workspace,
   .editor-tabs button,
-  #forge-apply.forge-play-btn,
   .editor-fieldset,
   .editor-fieldset__legend::before,
   .app-shell[data-engine-mode="editor"] .generation-form label,

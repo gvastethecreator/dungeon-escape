@@ -2,7 +2,6 @@ import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
 import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
-import { footstepSurfaceAt } from "./audio/FootstepSurface";
 import {
   resolveUiChangeCue,
   resolveUiClickCue,
@@ -154,7 +153,7 @@ import {
   writeLocalRunSave,
   type LocalRunResumeState,
 } from "./game/LocalRunSave";
-import { runSourceForDungeon, type RunSource } from "./game/RunSource";
+import { type RunSource } from "./game/RunSource";
 import {
   savePlayerIdentity,
   isBiomeUnlocked,
@@ -697,8 +696,8 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
   runHud.resetTimer();
 }
 
-function setRunSource(next: RunSource, hasForge = Boolean(dungeon?.forge)): void {
-  runSource = runSourceForDungeon(next, hasForge);
+function setRunSource(next: RunSource): void {
+  runSource = next;
   elements.shell.dataset.runSource = runSource;
 }
 
@@ -1101,7 +1100,7 @@ const runIntroDirector = new RunIntroDirector({
     resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
     void audio.unlock();
-    if (request.runSource) setRunSource(request.runSource, false);
+    if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     setWelcomeTransitionBusy(false);
@@ -1129,7 +1128,7 @@ const runIntroDirector = new RunIntroDirector({
     setRunIntroActive(true, COPY.status.drawingMap);
     setEditorSurface("undercroft");
     setMapToolsOpen(false);
-    playCue("forge");
+    playCue("metal");
   },
   setTheaterStatus() {
     setRunIntroStatus(COPY.status.enteringDungeon);
@@ -1719,12 +1718,7 @@ function resolveActiveMood(nextDungeon: DungeonData) {
 }
 
 function applyAtmosphereFromParams(): void {
-  // Forge maps keep their authored decor while the run director owns enemy pacing.
-  if (dungeon?.forge) {
-    world.setDecorDensity(dungeon.forge.decorDensity);
-  } else {
-    world.setDecorDensity(getDecorDensity());
-  }
+  world.setDecorDensity(getDecorDensity());
   world.setEnemyDensity(getEnemyDensity());
   const moodBias = dungeon ? resolveActiveMood(dungeon).exposureBias : 0;
   renderer.toneMappingExposure = resolveDungeonExposure(getLightLevel(), moodBias);
@@ -2182,7 +2176,6 @@ async function activateDungeon(
   };
 
   dungeon = nextDungeon;
-  setRunSource(runSource, Boolean(nextDungeon.forge));
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
   elements.seed.value = nextDungeon.seed;
@@ -2375,7 +2368,7 @@ async function buildDungeon(
           yieldMapLoadFrame,
         );
         generated = first.dungeon;
-        if (runSource === "campaign" && !generated.forge) {
+        if (runSource === "campaign") {
           const moodId = resolveActiveMood(generated).id;
           const floorCount = biomeCampaignFloorCount(moodId);
           const result = await generateDungeonBuildWithYield(
@@ -2464,7 +2457,7 @@ function playUndercroftMap(map: MapDocument): void {
         corridorRadius: map.corridorRadius,
         roomPadding: 1,
       });
-      setRunSource("custom", false);
+      setRunSource("custom");
       undercroftMap = map;
       await buildDungeon(map.seed);
       setEngineMode("play", { hydrate: false });
@@ -2806,11 +2799,11 @@ elements.generationForm.addEventListener("submit", (event) => {
     setStatus("Map tools are only available in local development.");
     return;
   }
-  setRunSource("custom", false);
+  setRunSource("custom");
   const params = captureEditorParams();
   void rebuildDungeonCovered(async () => {
     await buildDungeon(elements.seed.value, { params });
-    playCue("forge");
+    playCue("metal");
   });
 });
 function scheduleEditorRegeneration(): void {
@@ -2824,9 +2817,9 @@ function scheduleEditorRegeneration(): void {
   setEditorStatus("PLAY MAP · UPDATING", "updating");
   regenerateTimer = window.setTimeout(() => {
     elements.profileSelect.value = "custom";
-    setRunSource("custom", false);
+    setRunSource("custom");
     void buildDungeon(elements.seed.value, { params }).then(() => {
-      audio.play("forge");
+      audio.play("metal");
     });
   }, 280);
 }
@@ -2877,10 +2870,10 @@ elements.presetButtons.forEach((button) => {
     if (!preset) return;
     const params = setGenerationParams(preset);
     syncCreationForm(params);
-    setRunSource("custom", false);
+    setRunSource("custom");
     void rebuildDungeonCovered(async () => {
       await buildDungeon(elements.seed.value, { params });
-      playCue("forge");
+      playCue("metal");
       setStatus(`Preset ${id} applied and regenerated.`);
     });
   });
@@ -2890,10 +2883,10 @@ elements.cameraMotion.addEventListener("input", applyCameraSettings);
 elements.reroll.addEventListener("click", () => {
   if (!localDevTools) return;
   elements.seed.value = makeSeed();
-  setRunSource("custom", false);
+  setRunSource("custom");
   void rebuildDungeonCovered(async () => {
     await buildDungeon(elements.seed.value, { params: generationParams });
-    playCue("forge");
+    playCue("metal");
   });
 });
 elements.pushServer.addEventListener("click", () => {
@@ -2947,7 +2940,7 @@ elements.runNew.addEventListener("click", () => {
       runTransitionPending = false;
       await refreshRunSelect();
       setStatus(`New run ${created.activeRunId}`);
-      playCue("forge");
+      playCue("metal");
     } catch (error) {
       domainBridge.cancelRunTransition();
       runTransitionPending = false;
@@ -3053,7 +3046,7 @@ elements.welcomeContinue.addEventListener("click", () => {
     // Two frames guarantee the busy cover is painted before generation work.
     await waitAnimationFrames(2);
     try {
-      setRunSource(runSourceFromLocalSave(validSave), false);
+      setRunSource(runSourceFromLocalSave(validSave));
       undercroftMap = validSave?.customMap ? importMap(validSave.customMap).present.document : null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
@@ -3644,7 +3637,7 @@ function frame(now: number): void {
   updateStaminaHud(result.stamina, result.staminaExhausted, simulationActive && player.sprinting);
   if (simulationActive && result.footstep) {
     audio.playFootstep(
-      footstepSurfaceAt(dungeon, result.cell),
+      "stone",
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }
@@ -3829,7 +3822,7 @@ if (visualQaEnabled) {
   setBootProgress(0.55, "Warming the renderer…");
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
-    setRunSource("campaign", false);
+    setRunSource("campaign");
     await buildDungeon(urlSeed, {
       persistBuild: false,
       activeFloor: launchConfig.visualQa.floorIndex,

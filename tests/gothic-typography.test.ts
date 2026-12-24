@@ -1,20 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 describe("Dungeon Mek typography", () => {
-  test("uses local Mek typefaces on host and Creation", async () => {
-    for (const path of ["../index.html", "../forge.html"]) {
-      const html = await Bun.file(new URL(path, import.meta.url)).text();
-      expect(html).not.toContain("fonts.googleapis.com");
-      expect(html).not.toContain("Pixelify Sans");
-      expect(html).not.toContain("Jacquard");
-      expect(html).not.toContain("UnifrakturMaguntia");
-    }
+  test("uses local Mek typefaces on the host page", async () => {
+    const html = await Bun.file(new URL("../index.html", import.meta.url)).text();
+    expect(html).not.toContain("fonts.googleapis.com");
+    expect(html).not.toContain("Pixelify Sans");
+    expect(html).not.toContain("Jacquard");
+    expect(html).not.toContain("UnifrakturMaguntia");
     const styles = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    const forgeStyles = await Bun.file(new URL("../src/forge/styles.css", import.meta.url)).text();
-    for (const css of [styles, forgeStyles]) {
-      expect(css).toContain("/assets/fonts/mek-sans-regular.woff2");
-      expect(css).toContain("/assets/fonts/mekzantine-regular.woff2");
-    }
+    expect(styles).toContain("/assets/fonts/mek-sans-regular.woff2");
+    expect(styles).toContain("/assets/fonts/mekzantine-regular.woff2");
   });
 
   test("gothic display text keeps curated mixed case without forced caps", async () => {
@@ -22,16 +17,13 @@ describe("Dungeon Mek typography", () => {
     const editorStyles = await Bun.file(
       new URL("../src/styles/editor.css", import.meta.url),
     ).text();
-    const forgeStyles = await Bun.file(new URL("../src/forge/styles.css", import.meta.url)).text();
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const main = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
 
     expect(styles).toContain('--font-gothic: "Mekzantine"');
     expect(styles).toContain('--font-gothic-compact: "Mekzantine"');
-    expect(forgeStyles).toContain('--mono: "Mek Sans"');
-    expect(forgeStyles).toContain('--serif: "Mekzantine"');
-    for (const css of [styles, editorStyles, forgeStyles]) {
+    for (const css of [styles, editorStyles]) {
       const gothicBlocks = css.match(
         /[^{}]+\{[^{}]*font-family:\s*var\(--(?:font-gothic(?:-compact)?|serif)\);[^{}]*\}/g,
       );

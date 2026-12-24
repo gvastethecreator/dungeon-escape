@@ -155,12 +155,25 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     storage.setItem("profile", "Ada");
     let notices = 0;
-    for (const version of [1, 2, 3, 4]) {
+    for (const version of [1, 2, 3, 4, 5]) {
       storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify({ version, savedAt: 9, state: state() }));
       expect(readLocalRunSave(storage, () => notices++)).toBeNull();
       expect(storage.getItem(LOCAL_RUN_SAVE_KEY)).toBeNull();
     }
-    expect(notices).toBe(4);
+    // A current save on a map kind the game no longer has.
+    storage.setItem(
+      LOCAL_RUN_SAVE_KEY,
+      JSON.stringify({
+        version: LOCAL_RUN_SAVE_VERSION,
+        savedAt: 9,
+        state: state(),
+        runSource: "custom",
+        customMapKind: "forge",
+      }),
+    );
+    expect(readLocalRunSave(storage, () => notices++)).toBeNull();
+    expect(storage.getItem(LOCAL_RUN_SAVE_KEY)).toBeNull();
+    expect(notices).toBe(6);
     expect(storage.getItem("profile")).toBe("Ada");
   });
 

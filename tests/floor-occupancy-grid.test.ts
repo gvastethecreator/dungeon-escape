@@ -1022,7 +1022,7 @@ describe("FloorOccupancyGrid", () => {
     const gridSource = readFileSync("src/world/FloorOccupancyGrid.ts", "utf8");
     const sceneSource = readFileSync("src/world/StaticDungeonScene.ts", "utf8");
     const start = sceneSource.indexOf("private addDoorsAndRoomProps");
-    const end = sceneSource.indexOf("private addForgeDoorsAndProps", start);
+    const end = sceneSource.indexOf("private createRuntimeChestKit", start);
     const classicSource = sceneSource.slice(start, end);
 
     expect(gridSource).not.toContain("`${");

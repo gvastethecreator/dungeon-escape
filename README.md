@@ -67,11 +67,6 @@ WebGL2 is the default renderer. To try the experimental WebGPU renderer, add `?r
 - [Hall of Escapes](docs/LEADERBOARD.md)
 - [Dependencies](docs/DEPENDENCIES.md)
 - [Security policy](SECURITY.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-## Attribution
-
-Campaigns and the Undercroft share the TypeScript layout generator in `mapgen/`. The retired Forge page adapts parts of [Majid Manzarpour's threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream MIT notice.
 
 ## Support
 
@@ -79,4 +74,4 @@ If Dungeon Escape earns another run, you can support continued development throu
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Upstream Forge decorations retain their own MIT notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. See [LICENSE](LICENSE).

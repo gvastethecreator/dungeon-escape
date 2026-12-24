@@ -258,51 +258,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         .filter((room) => room.role === "room")
         .sort((left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right));
       const kinds: readonly EnemyKind[] = ENEMY_ROSTER;
-      const authoredSpawns = dungeon.forge?.spawns.length
-        ? dungeon.forge.spawns
-            .filter(
-              (spawn) =>
-                !this.input.floorRuntime.occupancy.hasAny(
-                  spawn.x,
-                  spawn.y,
-                  FloorOccupancyBit.Objective,
-                ) &&
-                !this.input.floorRuntime.occupancy.hasAny(
-                  spawn.x,
-                  spawn.y,
-                  FloorOccupancyBit.Object |
-                    FloorOccupancyBit.Solid |
-                    FloorOccupancyBit.WallDecoration,
-                ),
-            )
-            .map((spawn) => {
-              const room = enemyRooms.find(
-                (candidate) =>
-                  spawn.x >= candidate.x &&
-                  spawn.x < candidate.x + candidate.width &&
-                  spawn.y >= candidate.y &&
-                  spawn.y < candidate.y + candidate.height,
-              );
-              return {
-                cell: { x: spawn.x, y: spawn.y },
-                tier: spawn.tier,
-                roomId: room?.id ?? -1,
-                pass: 2,
-              };
-            })
-        : [];
       const seatBudget = Math.max(enemyRooms.length * 2, totalEnemySeatBudget(enemyRooms));
       const distributedTarget = Math.min(
         ENEMY_HARD_CAP,
         Math.max(seatBudget, Math.round(seatBudget * (0.9 + difficulty * 0.35))),
       );
-      const maxPool = Math.min(ENEMY_HARD_CAP + 32, distributedTarget + authoredSpawns.length);
+      const maxPool = distributedTarget;
       const explicitExclusions = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
       explicitExclusions.mark(dungeon.spawn.x, dungeon.spawn.y, FloorOccupancyBit.Object);
       explicitExclusions.mark(dungeon.exit.x, dungeon.exit.y, FloorOccupancyBit.Object);
-      authoredSpawns.forEach((spawn) =>
-        explicitExclusions.mark(spawn.cell.x, spawn.cell.y, FloorOccupancyBit.Object),
-      );
       const excludedBits =
         FloorOccupancyBit.Object |
         FloorOccupancyBit.Solid |
@@ -322,7 +286,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         distributedTarget,
         excludedSpawnCells,
       );
-      const spawnRecords = [...distributedSpawns, ...authoredSpawns].slice(0, maxPool);
+      const spawnRecords = distributedSpawns.slice(0, maxPool);
       const openingQuotas = buildOpeningEnemyQuotas(enemyRooms, dungeon.beats, difficulty);
       const openingTiers = new Map<number, number>();
       dungeon.beats.forEach((beat) => {

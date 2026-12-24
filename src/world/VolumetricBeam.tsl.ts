@@ -28,6 +28,7 @@ import {
   positionLocal,
   pow,
   select,
+  sin,
   smoothstep,
   step,
   uniform,
@@ -89,10 +90,7 @@ const bayer4 = /*@__PURE__*/ Fn(([cellIn]: [any]) => {
 });
 
 const hash21 = /*@__PURE__*/ Fn(([pIn]: [any]) => {
-  const p = vec2(pIn).toVar();
-  p.assign(fract(p.mul(vec2(123.34, 456.21))));
-  p.addAssign(dot(p, p.add(45.32)));
-  return fract(p.x.mul(p.y));
+  return fract(sin(dot(vec2(pIn), vec2(127.1, 311.7))).mul(43758.5453));
 });
 
 const retroDensityBand = /*@__PURE__*/ Fn(([bandIn]: [any]) => {

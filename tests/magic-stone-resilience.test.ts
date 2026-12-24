@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { importDungeonForge } from "../src/dungeon/importDungeonForge";
-import { generateForgeDungeon } from "../src/forge/generateForgeDungeon";
+import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { STONE_ORDER } from "../src/ui/copy";
 import {
   hasValidMagicStonePlacementContract,
@@ -9,16 +8,8 @@ import {
 } from "../src/world/MagicStonePlacement";
 
 describe("magic stone placement resilience", () => {
-  test("repairs a legacy Forge map with missing distances and one stale room reference", () => {
-    const dungeon = importDungeonForge(
-      generateForgeDungeon({
-        seed: 989_898,
-        roomCount: 9,
-        loopChance: 0.28,
-        decorDensity: 0.7,
-        themeKey: "ancient",
-      }),
-    );
+  test("repairs a map with missing distances and one stale room reference", () => {
+    const dungeon = generateDungeon("STONE-REPAIR", { roomTarget: 9 });
     const original = selectMagicStonePlacements(dungeon);
     const staleRoomId = original[1]!.room.id;
 

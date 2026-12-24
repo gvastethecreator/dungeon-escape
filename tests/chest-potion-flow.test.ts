@@ -8,7 +8,7 @@ import {
   PICKUP_COLLECTION_DISTANCE,
 } from "../src/world/InteractionReach";
 import { chestRewardAutoActivates } from "../src/world/StaticDungeonScene";
-import { createForgeChest } from "../src/world/ForgePropFactory";
+import { createChest } from "../src/world/RoomPropFactory";
 import { createResolveFlask } from "../src/world/ItemFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
@@ -43,7 +43,7 @@ describe("chest potion flow", () => {
   });
 
   test("keeps the lid on a real rear hinge for the open animation", () => {
-    const chest = createForgeChest(createDungeonMaterials());
+    const chest = createChest(createDungeonMaterials());
     expect(chest.lid.name).toBe("Chest lid hinge");
     expect(chest.lid.parent).toBe(chest.root);
     expect(chest.lid.position.z).toBeLessThan(0);

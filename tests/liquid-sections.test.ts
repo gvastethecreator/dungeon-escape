@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import type { DungeonData, DungeonForgeMetadata } from "../src/dungeon/types";
+import type { DungeonData, LiquidMasks } from "../src/dungeon/types";
 import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
 import {
   collectLiquidSections,
@@ -13,35 +13,14 @@ import {
 } from "../src/world/LiquidSectionKit";
 import { createDungeonMaterials, disposeDungeonMaterials } from "../src/world/MaterialLibrary";
 
-function dungeonWithLiquids(): DungeonData {
+function dungeonWithLiquids(): { dungeon: DungeonData; liquids: LiquidMasks } {
   const dungeon = generateDungeon("WATER-LEVEL", { roomTarget: 10 });
   const length = dungeon.width * dungeon.height;
-  const forge: DungeonForgeMetadata = {
-    name: "Water level test",
-    themeKey: "sunken",
-    roomTypes: {},
-    source: "dungeon-forge",
-    seed: 1,
-    decorDensity: 0.5,
-    maxBfs: 1,
-    maxDepth: 1,
-    roomIds: new Int16Array(length),
-    corridors: new Uint8Array(length),
-    doorways: new Uint8Array(length),
-    bfs: new Int32Array(length),
-    pools: new Uint8Array(length),
-    lakeMask: new Uint8Array(length),
-    rooms: [],
-    props: [],
-    spawns: [],
-    torches: [],
-    arches: [],
-  };
+  const liquids = { pools: new Uint8Array(length), lakes: new Uint8Array(length) };
   const pool = dungeon.spawn;
-  forge.pools[pool.y * dungeon.width + pool.x] = 1;
-  const lake = { x: pool.x + 1, y: pool.y };
-  if (lake.x < dungeon.width) forge.lakeMask[lake.y * dungeon.width + lake.x] = 1;
-  return { ...dungeon, forge };
+  liquids.pools[pool.y * dungeon.width + pool.x] = 1;
+  if (pool.x + 1 < dungeon.width) liquids.lakes[pool.y * dungeon.width + pool.x + 1] = 1;
+  return { dungeon, liquids };
 }
 
 describe("connected liquid sections", () => {
@@ -69,10 +48,10 @@ describe("connected liquid sections", () => {
     expect(LIQUID_SURFACE_Y).toBeGreaterThanOrEqual(0);
     expect(LIQUID_SURFACE_Y).toBeLessThan(0.02);
 
-    const dungeon = dungeonWithLiquids();
+    const { dungeon, liquids } = dungeonWithLiquids();
     const materials = createDungeonMaterials({ compact: true });
     const registry = new SceneTextureRegistry(true);
-    const kit = createLiquidSectionKit(dungeon, materials, 2.4, registry);
+    const kit = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry);
     expect(kit).not.toBeNull();
     expect(kit!.surfaces.length).toBeGreaterThanOrEqual(1);
     for (const surface of kit!.surfaces) {

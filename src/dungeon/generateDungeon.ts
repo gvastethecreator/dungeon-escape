@@ -184,26 +184,6 @@ export function generateDungeon(
   return buildLayout(seed.trim() || "BLACK-FLAG", options);
 }
 
-export function generateForgeLayout(params: {
-  seed: number;
-  roomCount: number;
-  loopChance: number;
-  themeKey?: DungeonOptions["biome"];
-  decorDensity?: number;
-}): DungeonData {
-  const size = Math.max(41, Math.ceil(Math.sqrt(params.roomCount)) * 14 + 1);
-  return buildLayout(String(params.seed), {
-    ...normalizeOptions({ biome: params.themeKey }),
-    decorDensity: params.decorDensity,
-    width: size,
-    height: size,
-    roomTarget: params.roomCount,
-    extraConnectionRate: params.loopChance,
-    minRoomSize: 5,
-    maxRoomSize: 13,
-  });
-}
-
 export function isExitReachable(dungeon: DungeonData): boolean {
   return (dungeon.distances[cellIndex(dungeon.width, dungeon.exit.x, dungeon.exit.y)] ?? -1) >= 0;
 }
@@ -248,13 +228,7 @@ export function setDungeonSpawn(dungeon: DungeonData, spawn: GridCell): DungeonD
       role: room.id === entranceRoom.id ? "entrance" : room.id === exitRoom.id ? "exit" : "room",
     })),
     distances: fill.distances,
-    beats: roomBeats(
-      dungeon.rooms,
-      dungeon.edges,
-      entranceRoom.id,
-      exitRoom.id,
-      dungeon.forge?.rooms,
-    ),
+    beats: roomBeats(dungeon.rooms, dungeon.edges, entranceRoom.id, exitRoom.id),
     topologySignature: topologySignature(
       dungeon.rooms,
       dungeon.edges,

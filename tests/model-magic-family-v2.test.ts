@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { createForgeProp } from "../src/world/ForgePropFactory";
+import { createRoomProp } from "../src/world/RoomPropFactory";
 import {
   createLuminousWardStone,
   createResolveFlask,
@@ -481,8 +481,8 @@ describe("image-sculpted magic family v2", () => {
 
   test("boss and shrine crystals use separate silhouettes and action anchors", () => {
     const materials = createDungeonMaterials({ compact: true });
-    const boss = createForgeProp({ kind: "bossCrystal", x: 0, y: 0 }, materials)!;
-    const shrine = createForgeProp({ kind: "shrineCrystal", x: 0, y: 0 }, materials)!;
+    const boss = createRoomProp({ kind: "bossCrystal", x: 0, y: 0 }, materials)!;
+    const shrine = createRoomProp({ kind: "shrineCrystal", x: 0, y: 0 }, materials)!;
     const bossCore = boss.getObjectByName(
       "Boss crystal single irregular large-plane blood mass",
     ) as THREE.Mesh;
