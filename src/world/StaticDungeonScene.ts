@@ -3725,6 +3725,9 @@ export class StaticDungeonScene {
     const coldFlame = this.activeMood.id === "frost";
     const emberNodes = root.getObjectByName("Brazier restrained ember nodes");
     if (emberNodes instanceof THREE.InstancedMesh) {
+      // The whole fixture can start outside fire LOD. Compile its unique
+      // instanced emissive variant before the first approach to a brazier.
+      emberNodes.userData.warmupVariant = "brazier-embers";
       const emberMaterial = emberNodes.material;
       if (emberMaterial instanceof THREE.MeshStandardMaterial) {
         emberMaterial.color.setHex(coldFlame ? 0x44231d : 0x572619);

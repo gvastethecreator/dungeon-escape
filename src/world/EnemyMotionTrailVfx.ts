@@ -112,6 +112,7 @@ export function enemyTrailMaterialParams(map: THREE.Texture): THREE.MeshBasicMat
     depthTest: true,
     blending: THREE.NormalBlending,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
     fog: true,
   };

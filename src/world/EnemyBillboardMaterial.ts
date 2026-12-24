@@ -124,6 +124,7 @@ export function enemyBillboardParams(
     fog: true,
     toneMapped: true,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   };
 }
 

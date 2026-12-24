@@ -98,6 +98,7 @@ import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
+  backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
   outputColorSpace: string;
   toneMappingExposure: number;
   setPixelRatio(value: number): void;
@@ -1183,6 +1184,9 @@ const runIntroDirector = new RunIntroDirector({
   },
   async waitForWorldReady(timeoutMs, signal): Promise<RunIntroWarmup> {
     await waitForRendererWarmup(timeoutMs, signal);
+    if (!signal.aborted && elements.shell.dataset.rendererReady === "error") {
+      throw new Error("Could not prepare the dungeon renderer.");
+    }
     return renderWarmupReady ? "ready" : "degraded";
   },
   startPresentation(presentation, options) {
@@ -1425,7 +1429,7 @@ function isCurrentRendererWarmup(sequence: number, trace: DungeonLoadTrace | und
 
 function markRendererWarmupReady(
   sequence: number,
-  state: "true" | "error" | "timeout",
+  state: "true" | "error",
   readyMessage: string,
   detail?: string,
   readyMs?: number,
@@ -1447,13 +1451,6 @@ function markRendererWarmupReady(
     } else {
       setStatus(readyMessage);
     }
-    return;
-  }
-  if (state === "timeout") {
-    finishDungeonLoadTrace(trace, "timeout", detail);
-    if (localDevTools) setStatus(`${readyMessage} Renderer warmup timed out.`);
-    else if (engineMode === "play") setStatus(COPY.status.enterPlay);
-    else setStatus(readyMessage);
     return;
   }
   if (inputEnabled) markDungeonLoadInputReady(trace);
@@ -1518,16 +1515,25 @@ function startRendererWarmup(
         ) {
           await povPost.compileAsync(renderer, scene, camera);
         }
+        if (!isCurrentRendererWarmup(sequence, trace)) return;
         povPost.warmup(renderer, scene, camera);
-        povPost.render(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
-        trace?.markFirstUsableFrame();
       } catch (error) {
         warmupError = error;
       }
+      if (!isCurrentRendererWarmup(sequence, trace)) return;
       try {
         world.setPickupEffectsWarmupVisible(false);
         playView.setWarmupVisible(false);
+        if (warmupError === null) {
+          // Submit a real frame without the extra warmup meshes. WebGPU may still
+          // be compiling the first submission after render() returns.
+          const frameStart = performance.now();
+          povPost.render(renderer, scene, camera);
+          await renderer.backend?.device?.queue.onSubmittedWorkDone();
+          warmupWorkMs += performance.now() - frameStart;
+          if (isCurrentRendererWarmup(sequence, trace)) trace?.markFirstUsableFrame();
+        }
       } catch (error) {
         if (warmupError === null) warmupError = error;
       }
@@ -3784,12 +3790,9 @@ function frame(now: number): void {
     lastMapDraw = now;
   }
   displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
-  if (renderWarmupReady) {
-    povPost.render(renderer, scene, camera);
-  } else {
-    renderer.setRenderTarget(null);
-    renderer.clear();
-  }
+  // Do not clear the submitted play frame while waiting for the GPU.
+  if (!renderWarmupReady) return;
+  povPost.render(renderer, scene, camera);
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
   lastRenderSnapshot.triangles = renderer.info.render.triangles;
@@ -3836,27 +3839,18 @@ function setBootProgress(progress: number, message: string): void {
 
 async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): Promise<void> {
   const expectedSequence = renderWarmupSequence;
-  const expectedTrace = rendererWarmupTrace;
-  if (renderWarmupReady || signal?.aborted) return;
   const started = performance.now();
-  while (
-    expectedSequence === renderWarmupSequence &&
-    !renderWarmupReady &&
-    !signal?.aborted &&
-    performance.now() - started < timeoutMs
-  ) {
-    // A stalled frame must not freeze the load cover or retain abandoned callbacks.
+  while (expectedSequence === renderWarmupSequence && !renderWarmupReady && !signal?.aborted) {
+    // The budget controls the loading indicator, never renderer readiness.
+    if (
+      performance.now() - started >= timeoutMs &&
+      elements.shell.dataset.rendererReady !== "loading"
+    ) {
+      elements.shell.dataset.rendererReady = "loading";
+      if (isSceneFadeCovering()) setSceneLoaderVisible(true);
+    }
     await waitForFrame(32, signal);
   }
-  if (expectedSequence !== renderWarmupSequence || renderWarmupReady || signal?.aborted) return;
-  markRendererWarmupReady(
-    expectedSequence,
-    "timeout",
-    "Renderer warmup",
-    undefined,
-    undefined,
-    expectedTrace,
-  );
 }
 
 async function dismissBootScreen(): Promise<void> {

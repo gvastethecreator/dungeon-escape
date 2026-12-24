@@ -616,8 +616,14 @@ export class PovPostFx {
         // the loaded batches and reward representatives outside the spawn view.
         // Dynamic batches and viewmodel layers opt out of frustum culling.
         // Their parents may be hidden until the first attack or hazard.
+        const variants = new Set<string>();
         scene.traverse((object) => {
-          if (object.frustumCulled || !(object instanceof THREE.Mesh)) return;
+          if (!(object instanceof THREE.Mesh)) return;
+          if (object.frustumCulled) {
+            const variant = object.userData.warmupVariant;
+            if (!variant || variants.has(variant)) return;
+            variants.add(variant);
+          }
           for (let node: THREE.Object3D | null = object; node; node = node.parent) {
             if (node.visible) continue;
             hidden.push(node);

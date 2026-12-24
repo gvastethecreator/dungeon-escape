@@ -451,10 +451,15 @@ describe("DungeonLoadTrace", () => {
     );
     expect(input).not.toContain("dungeonLoadTraces.active()");
     expect(waiter).toContain("const expectedSequence = renderWarmupSequence;");
-    expect(waiter).toContain("const expectedTrace = rendererWarmupTrace;");
     expect(waiter).toContain("expectedSequence === renderWarmupSequence");
-    expect(waiter).toContain("expectedSequence !== renderWarmupSequence");
-    expect(waiter).toContain("expectedTrace,");
+    expect(waiter).toContain("!renderWarmupReady && !signal?.aborted");
+    // The waiter may show progress, but cannot finish a trace or unlock play.
+    expect(waiter).toContain('elements.shell.dataset.rendererReady = "loading"');
+    expect(waiter).not.toContain("markRendererWarmupReady(");
+    expect(waiter).not.toContain("finishDungeonLoadTrace(");
+    const submitted = warmup.indexOf("await renderer.backend?.device?.queue.onSubmittedWorkDone()");
+    expect(submitted).toBeGreaterThan(warmup.indexOf("povPost.render(renderer, scene, camera);"));
+    expect(warmup.indexOf("trace?.markFirstUsableFrame();")).toBeGreaterThan(submitted);
     expect(waiter).not.toContain("dungeonLoadTraces.active()");
     expect(startPlay.indexOf("const trace = openDungeonLoadTrace();")).toBeGreaterThan(-1);
     expect(startPlay.indexOf("const trace = openDungeonLoadTrace();")).toBeLessThan(

@@ -251,9 +251,9 @@ describe("run intro director", () => {
       "refresh",
       "fade:opaque:false:260:loader=true",
       "build:INTRO-DIRECTOR",
-      "loader:clear",
       "play:activate",
       "warmup:4000",
+      "loader:clear",
       "fade:clear:false:300:loader=false",
       "play:restore",
     ]);

@@ -338,10 +338,10 @@ export class RunIntroDirector {
       );
     }
     operation.failureStage = "enter-play";
-    this.#port.clearLoader();
     this.#port.activatePlayMode();
     const warmup = await this.#port.waitForWorldReady(PLAY_WARMUP_MS, signal);
     if (signal.aborted) return this.#cancelled(operation);
+    this.#port.clearLoader();
     await this.#port.fade(
       "clear",
       {
