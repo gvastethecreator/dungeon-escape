@@ -38,11 +38,6 @@ export function spawnOrbBloodSplash(): void {
   const pool = orbSplashPool;
   if (!pool) return;
   elements.healthOrb.classList.remove("is-hurt");
-  void elements.healthOrb.offsetWidth;
-  elements.healthOrb.classList.add("is-hurt");
-  if (orbHurtTimer) clearTimeout(orbHurtTimer);
-  orbHurtTimer = setTimeout(() => elements.healthOrb.classList.remove("is-hurt"), 420);
-
   for (let i = 0; i < pool.length; i += 1) {
     const drop = pool[i]!;
     const angle = (Math.PI * 2 * i) / pool.length + (Math.random() - 0.5) * 0.55;
@@ -52,12 +47,15 @@ export function spawnOrbBloodSplash(): void {
     drop.style.setProperty("--dy", `${Math.sin(angle) * dist * 0.85 - 10 - Math.random() * 18}px`);
     drop.style.setProperty("--size", `${3.5 + Math.random() * 7}px`);
     drop.style.setProperty("--delay", `${Math.floor(Math.random() * 70)}ms`);
-    // Restart the CSS animation: clear, force a style recalc, re-enable.
     drop.style.animation = "none";
     drop.style.opacity = "1";
-    void drop.offsetWidth;
-    drop.style.animation = "";
   }
+  // Restart the orb and every droplet together after a single layout flush.
+  void elements.healthOrb.offsetWidth;
+  elements.healthOrb.classList.add("is-hurt");
+  for (const drop of pool) drop.style.animation = "";
+  if (orbHurtTimer) clearTimeout(orbHurtTimer);
+  orbHurtTimer = setTimeout(() => elements.healthOrb.classList.remove("is-hurt"), 420);
 }
 
 /** Last painted state, so that an unchanged frame does not touch the DOM. */
