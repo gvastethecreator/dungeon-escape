@@ -2,14 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import { listDungeonMoodIds } from "../src/systems/DungeonMood";
 import {
-  BIOME_FLOOR_PROP_FADE_FAR,
-  BIOME_FLOOR_PROP_FADE_NEAR,
-  BIOME_CORNER_PROP_MAX_TURN,
   BIOME_CORRIDOR_HANGER_MAX_TURN,
-  BIOME_EDGE_PROP_MAX_TURN,
   BIOME_SPRITE_PROPS,
   clampBiomeSpriteYaw,
-  biomeSpriteFloorDistanceFade,
   biomeSpritePropFrame,
   biomeSpriteFloorGroundGap,
   biomeSpritePropTextureUrl,
@@ -94,8 +89,8 @@ describe("biome sprite decor atlas", () => {
         (prop) => prop.surface !== "floor" || prop.placement === "corner-standing",
       ),
     ).toBe(true);
-    expect(staticSceneSource).toContain("wall: 5, floor: 3, ceiling: 4");
-    expect(staticSceneSource).toContain("balancedBiomeDecorItem(floorDefinitions");
+    expect(staticSceneSource).toContain("wall: 5, ceiling: 4");
+    expect(staticSceneSource).not.toContain("balancedBiomeDecorItem(floorDefinitions");
     expect(staticSceneSource).toContain("integrateBiomeDecorShader");
     expect(staticSceneSource).toContain("biomeDecorSurfaceTone");
     expect(staticSceneSource).toContain("biomeDecorRelativeLuma");
@@ -167,9 +162,6 @@ describe("biome sprite decor atlas", () => {
     );
     expect(staticSceneSource).toContain("sprite.frustumCulled = catalog.runtime.culling.frustum");
     expect(staticSceneSource).toContain("material.userData.biomeSpriteBillboard =");
-    expect(fixedEffectsSource).toContain(
-      "const maxDistance = prop.maxDistance ?? BIOME_FLOOR_PROP_FADE_FAR",
-    );
     expect(fixedEffectsSource).toContain("private updateCeilingSprites(");
     expect(staticSceneSource).toContain("fog: true");
     expect(staticSceneSource).toContain("1.0 - smoothstep(0.24, 0.62, fogFactor)");
@@ -219,30 +211,19 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain("this.wallHeight - definition.mount.planeOffset");
   });
 
-  test("keeps legacy corner math while excluding floor cards from the active scene", () => {
-    expect(BIOME_CORNER_PROP_MAX_TURN).toBeCloseTo(Math.PI / 4 - 0.08, 5);
-    expect(BIOME_EDGE_PROP_MAX_TURN).toBeLessThan(Math.PI / 6);
+  test("clamps corridor hangers and excludes floor cards from rooms", () => {
     expect(BIOME_CORRIDOR_HANGER_MAX_TURN).toBeLessThan(Math.PI / 4);
-    expect(clampBiomeSpriteYaw(0, Math.PI)).toBeCloseTo(BIOME_CORNER_PROP_MAX_TURN);
-    expect(clampBiomeSpriteYaw(0, -Math.PI)).toBeCloseTo(-BIOME_CORNER_PROP_MAX_TURN);
-    expect(clampBiomeSpriteYaw(0, Math.PI, BIOME_EDGE_PROP_MAX_TURN)).toBeCloseTo(
-      BIOME_EDGE_PROP_MAX_TURN,
+    expect(clampBiomeSpriteYaw(0, Math.PI, BIOME_CORRIDOR_HANGER_MAX_TURN)).toBeCloseTo(
+      BIOME_CORRIDOR_HANGER_MAX_TURN,
     );
-    expect(staticSceneSource).toContain("collectRoomCornerSeats");
-    expect(staticSceneSource).toContain("cornerHugWorldOffset");
+    expect(clampBiomeSpriteYaw(0, -Math.PI, BIOME_CORRIDOR_HANGER_MAX_TURN)).toBeCloseTo(
+      -BIOME_CORRIDOR_HANGER_MAX_TURN,
+    );
     expect(staticSceneSource).toContain("corridorHangerFacing");
     expect(fixedEffectsSource).toContain(
       "clampBiomeSpriteYaw(prop.baseYaw, targetYaw, prop.maxWallTurn)",
     );
-    expect(staticSceneSource).toContain("definition.maxYawTurn ?? BIOME_CORNER_PROP_MAX_TURN");
-    expect(staticSceneSource).toContain("definition.maxYawTurn ?? BIOME_EDGE_PROP_MAX_TURN");
-    expect(staticSceneSource).toContain("registerFloorBiomeSprite({");
-  });
-
-  test("fades floor cards smoothly in the near-player band", () => {
-    expect(biomeSpriteFloorDistanceFade(BIOME_FLOOR_PROP_FADE_NEAR)).toBe(0);
-    expect(biomeSpriteFloorDistanceFade(BIOME_FLOOR_PROP_FADE_FAR)).toBe(1);
-    expect(biomeSpriteFloorDistanceFade(1.625)).toBeCloseTo(0.5, 5);
+    expect(staticSceneSource).not.toContain("registerFloorBiomeSprite({");
     expect(fixedEffectsSource).toContain("prop.material.opacity = prop.baseOpacity * fade");
     expect(worldSource).toContain("runtime.fixedSceneEffects.update({");
   });
@@ -265,7 +246,7 @@ describe("biome sprite decor atlas", () => {
     expect(atmosphereBody).not.toContain("this.scatterWallDecor(");
     expect(atmosphereBody).toContain("this.scatterRoomAtmosphereProps(dungeon, random)");
     expect(staticSceneSource).toContain("collectCorridorFloorSeats(dungeon)");
-    expect(staticSceneSource).toContain('surface: "floor" | "ceiling" = "floor"');
+    expect(staticSceneSource).toContain("this.commitAtmosphereBatch(dungeon, hangingPlacements)");
   });
 
   test("shares object reservations across props, chests and enemy seats", () => {
@@ -284,7 +265,7 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain("const pickupExcluded: CellOccupancyQuery");
     expect(staticSceneSource).toContain("FloorOccupancyBit.Hazard");
     expect(staticSceneSource).toContain("expired.objectOccupiedCells.clear()");
-    expect(staticSceneSource).toContain("!this.isObjectOccupiedCell(cell)");
+    expect(staticSceneSource).toContain("!this.isObjectOccupiedCell(floor)");
   });
 
   test.skipIf(!hasLocalSourceAssets("runtime-metadata", "sprites", "biome-props", "manifest.json"))(

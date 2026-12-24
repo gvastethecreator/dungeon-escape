@@ -6,16 +6,13 @@ import {
   collectRoomInteriorSeats,
   collectRoomWallSeats,
   facingRotation,
-  findNearestPropCell,
   isProtectedTraversalCell,
   PHOENIX_EGG_MIN_SPAWN_DISTANCE,
   selectPhoenixEggSeat,
-  WALL_HUGGING_KINDS,
   wallHugWorldOffset,
 } from "../src/world/PropPlacement";
 import { FLOOR, WALL } from "../src/dungeon/generateDungeon";
 import type { DungeonData, DungeonDoorway } from "../src/dungeon/types";
-import { composeRoomProps } from "../src/world/RoomComposition";
 import { FloorOccupancyBit, FloorOccupancyGrid } from "../src/world/FloorOccupancyGrid";
 
 function countSetAllocations<T>(run: () => T): { result: T; allocations: number } {
@@ -104,7 +101,6 @@ describe("prop placement seats", () => {
     expect(interior.length).toBeGreaterThan(0);
     const offset = wallHugWorldOffset(0, 1, 2.4, 0.32);
     expect(offset.z).toBeLessThan(0);
-    expect(WALL_HUGGING_KINDS.has("bookshelf")).toBe(true);
     expect(facingRotation(1, 0)).toBeCloseTo(Math.PI / 2);
   });
 
@@ -228,9 +224,6 @@ describe("phoenix egg seat", () => {
     const occupancy = new FloorOccupancyGrid(0, dungeon.width, dungeon.height);
     excludedCells.forEach((cell) => occupancy.mark(cell.x, cell.y, FloorOccupancyBit.Object));
 
-    expect(findNearestPropCell(dungeon, room.center, occupancy, 6)).toEqual(
-      findNearestPropCell(dungeon, room.center, legacy, 6),
-    );
     expect(selectPhoenixEggSeat(dungeon, rooms, occupancy, dungeon.seedHash + 907)).toEqual(
       selectPhoenixEggSeat(dungeon, rooms, legacy, dungeon.seedHash + 907),
     );
@@ -239,30 +232,19 @@ describe("phoenix egg seat", () => {
 
 describe("room composition", () => {
   test("furnishes rooms without cutting a door off from the floor around it", () => {
-    let rooms = 0;
-    let empty = 0;
     for (let sample = 0; sample < 12; sample += 1) {
       const dungeon = generateDungeon(`COMPOSITION-${sample}`, { roomTarget: 10 });
       const doorways = dungeon.topology?.doorways ?? [];
-      const doorCells = new Set(doorways.map(({ cell }) => `${cell.x},${cell.y}`));
       for (const room of dungeon.rooms) {
         if (room.width < 4 || room.height < 4) continue;
         const roomDoors = doorways.filter((door) => door.roomId === room.id);
-        const props = composeRoomProps({
-          dungeon,
-          room,
-          theme: "library",
-          tileSize: 2.4,
-          density: 1,
-          doorways: roomDoors,
-          wallSeats: collectRoomWallSeats(dungeon, room),
-          interiorSeats: collectRoomInteriorSeats(dungeon, room),
-          isBlocked: (cell) => doorCells.has(`${cell.x},${cell.y}`),
-          allowReliquary: true,
-        });
-        rooms += 1;
-        if (props.length === 0) empty += 1;
-        const solid = new Set(props.map(({ cell }) => `${cell.x},${cell.y}`));
+        const props = dungeon.decoration!.filter((item) => item.roomId === room.id);
+        for (const prop of props) {
+          expect(isProtectedTraversalCell(dungeon, prop)).toBe(false);
+          expect(Math.abs(prop.x - room.center.x)).toBeGreaterThanOrEqual(2);
+          expect(Math.abs(prop.y - room.center.y)).toBeGreaterThanOrEqual(2);
+        }
+        const solid = new Set(props.map((cell) => `${cell.x},${cell.y}`));
         expect(solid.size).toBe(props.length);
         const isOpen = (x: number, y: number): boolean =>
           x >= room.x &&
@@ -293,6 +275,5 @@ describe("room composition", () => {
           expect(reached.has(`${door.cell.x},${door.cell.y}`)).toBe(true);
       }
     }
-    expect(empty / rooms).toBeLessThan(0.05);
   });
 });

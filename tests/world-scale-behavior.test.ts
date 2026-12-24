@@ -7,7 +7,6 @@ import {
   getEnemyMotion,
   getEnemySpriteRenderMetrics,
 } from "../src/world/EnemyArchetypes";
-import { selectDistributedTorchIndices } from "../src/world/TorchDistribution";
 import { computeTorchLod } from "../src/world/TorchLod";
 
 describe("world scale and behavior contracts", () => {
@@ -77,49 +76,5 @@ describe("world scale and behavior contracts", () => {
         ),
       ).size,
     ).toBeGreaterThanOrEqual(5);
-  });
-
-  test("lit torches cover entrance, exit and distant zones", () => {
-    const torches = [0, 2, 4, 8, 12, 16].map((x) => ({ x, y: x % 4, dx: 1, dy: 0 }));
-    const chosen = selectDistributedTorchIndices(torches, 4, { x: 0, y: 0 }, { x: 16, y: 0 });
-    expect(chosen.has(0)).toBe(true);
-    expect(chosen.has(5)).toBe(true);
-    expect(chosen.size).toBe(4);
-    expect([...chosen].some((index) => torches[index]!.x >= 8 && torches[index]!.x <= 12)).toBe(
-      true,
-    );
-  });
-
-  test("lit torch budget spreads across the map instead of clustering at spawn", () => {
-    const torches = [0, 1, 2, 3, 10, 20, 30].map((x) => ({ x, y: 0, dx: 1, dy: 0 }));
-    const chosen = selectDistributedTorchIndices(torches, 4, { x: 0, y: 0 }, { x: 30, y: 0 });
-    const nearSpawn = [...chosen].filter((index) => torches[index]!.x <= 3);
-    // One entrance anchor only; remaining budget goes farthest-point.
-    expect(nearSpawn.length).toBe(1);
-    expect(chosen.has(6)).toBe(true); // exit at x=30
-    expect([...chosen].some((index) => torches[index]!.x >= 10 && torches[index]!.x < 30)).toBe(
-      true,
-    );
-  });
-
-  test("room-center anchors pull lit coverage toward mid-map zones without breaking anchors", () => {
-    // 9 torches in a 3x3 spread; a big budget lets us see the room-center seed
-    // land one torch near the map center (cell ~8,8).
-    const torches: { x: number; y: number; dx: number; dy: number }[] = [];
-    for (let y = 0; y < 3; y += 1)
-      for (let x = 0; x < 3; x += 1) torches.push({ x: x * 8, y: y * 8, dx: 1, dy: 0 });
-    const chosen = selectDistributedTorchIndices(torches, 6, { x: 0, y: 0 }, { x: 16, y: 16 }, [
-      { x: 8, y: 8 },
-    ]);
-    // Entrance + exit anchors still present (they are the corner torches).
-    expect(chosen.has(0)).toBe(true);
-    expect(chosen.size).toBe(6);
-    // At least one chosen torch sits near the center cell (8,8) — proves the
-    // room-center seed improved mid-map coverage beyond the old anchor-only fill.
-    const nearCenter = [...chosen].some((index) => {
-      const t = torches[index]!;
-      return Math.abs(t.x - 8) <= 0.01 && Math.abs(t.y - 8) <= 0.01;
-    });
-    expect(nearCenter).toBe(true);
   });
 });

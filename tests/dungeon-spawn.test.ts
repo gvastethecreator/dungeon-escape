@@ -12,6 +12,9 @@ describe("editable dungeon spawn", () => {
     expect(edited.stats.reachableFloorCount).toBe(edited.stats.floorCount);
     expect(isExitReachable(edited)).toBe(true);
     expect(edited.exit).not.toEqual(edited.spawn);
+    const occupied = dungeon.decoration![0]!;
+    const moved = setDungeonSpawn(dungeon, { x: occupied.x, y: occupied.y });
+    expect(moved.decoration).not.toContain(occupied);
   });
 
   test("rejects a wall cell", () => {

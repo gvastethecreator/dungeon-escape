@@ -12,7 +12,7 @@ describe("gameplay hitch recovery", () => {
     expect(scene).toContain("export const PLAY_DRESSING_PUMP_SKIP_DELTA");
     expect(scene).toContain("playDressingDeadline");
     expect(scene).toContain("deferredStepIncomplete");
-    expect(scene).toContain("classicRoomDressingByRuntime");
+    expect(scene).toContain("this.roomBuilds.get(runtime)");
     expect(scene).toContain("this.scatterCobwebs(dungeon, atmosphereRandom)");
     expect(scene).toContain("this.scatterRoomAtmosphereProps(dungeon, atmosphereRandom)");
     expect(scene).toContain("this.scatterBiomeSpriteProps(dungeon)");

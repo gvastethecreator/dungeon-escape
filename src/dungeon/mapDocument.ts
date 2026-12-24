@@ -234,6 +234,7 @@ function render(d: MapDocument): MapView {
     d.width,
     d.biome,
     d.seed,
+    dungeon.topology!.doorways,
     d.decorDensity,
   );
   dungeon.decoration = decoration;

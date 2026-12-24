@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
+import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
@@ -1307,11 +1308,19 @@ function createPillarFluteGeometry(): THREE.ExtrudeGeometry {
   return geometry;
 }
 
+// The scene caches these alongside batched geometry. Clones inherit the
+// palette's shared flag but their local texture transforms belong to the prop.
+function clonePropMaterial(source: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const material = source.clone();
+  material.userData.mapPropOwner = true;
+  return material;
+}
+
 function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink): THREE.Group {
   const root = new THREE.Group();
   root.name = "Image-sculpted gothic grave marker v3";
 
-  const slabStone = materials.darkStone.clone();
+  const slabStone = clonePropMaterial(materials.darkStone);
   slabStone.name = "Grave charcoal funerary stone";
   slabStone.color.setHex(0x858684);
   slabStone.roughness = 0.96;
@@ -1322,7 +1331,7 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
   slabStone.emissiveIntensity = 0.026;
   slabStone.userData.localValueLift = 0.026;
 
-  const edgeStone = materials.stone.clone();
+  const edgeStone = clonePropMaterial(materials.stone);
   edgeStone.name = "Grave dry chipped edge stone";
   edgeStone.color.setHex(0xa1a09a);
   edgeStone.roughness = 0.94;
@@ -1333,14 +1342,14 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
   edgeStone.emissiveIntensity = 0.02;
   edgeStone.userData.localValueLift = 0.02;
 
-  const carvedStone = slabStone.clone();
+  const carvedStone = clonePropMaterial(slabStone);
   carvedStone.name = "Grave recessed carved stone";
   carvedStone.color.setHex(0x3d4041);
   carvedStone.emissive.setHex(0x080909);
   carvedStone.emissiveMap = null;
   carvedStone.emissiveIntensity = 0.01;
 
-  const graveIron = materials.iron.clone();
+  const graveIron = clonePropMaterial(materials.iron);
   graveIron.name = "Grave dark neutral forged iron";
   graveIron.color.setHex(0x555c63);
   graveIron.roughness = 0.58;
@@ -1457,7 +1466,7 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
 function pillar(materials: DungeonMaterials): THREE.Group {
   const root = new THREE.Group();
   root.name = "Image-sculpted carved octagonal pillar v2";
-  const shellStone = materials.stone.clone();
+  const shellStone = clonePropMaterial(materials.stone);
   shellStone.name = "Pillar locally lifted structural stone";
   shellStone.color.offsetHSL(0, -0.01, 0.07);
   shellStone.roughness = Math.min(shellStone.roughness, 0.94);
@@ -1466,7 +1475,7 @@ function pillar(materials: DungeonMaterials): THREE.Group {
   shellStone.emissiveIntensity = 0.065;
   shellStone.userData.localValueLift = 0.07;
 
-  const carvedStone = materials.darkStone.clone();
+  const carvedStone = clonePropMaterial(materials.darkStone);
   carvedStone.name = "Pillar locally separated carved relief";
   carvedStone.color.offsetHSL(0, -0.01, 0.018);
   carvedStone.emissive.copy(carvedStone.color);
@@ -1474,7 +1483,7 @@ function pillar(materials: DungeonMaterials): THREE.Group {
   carvedStone.emissiveIntensity = 0.028;
   carvedStone.userData.localValueLift = 0.018;
 
-  const friezeStone = materials.darkStone.clone();
+  const friezeStone = clonePropMaterial(materials.darkStone);
   friezeStone.name = "Pillar locally lifted geometric frieze";
   friezeStone.color.offsetHSL(0, -0.015, 0.085);
   friezeStone.roughness = Math.min(friezeStone.roughness, 0.93);
@@ -1483,7 +1492,7 @@ function pillar(materials: DungeonMaterials): THREE.Group {
   friezeStone.emissiveIntensity = 0.085;
   friezeStone.userData.localValueLift = 0.085;
 
-  const motifStone = materials.darkStone.clone();
+  const motifStone = clonePropMaterial(materials.darkStone);
   motifStone.name = "Pillar Frost-readable raised diamond motif";
   motifStone.color.offsetHSL(0, -0.02, 0.14);
   motifStone.roughness = Math.min(motifStone.roughness, 0.9);
@@ -1620,71 +1629,26 @@ function banner(materials: DungeonMaterials): THREE.Group {
 }
 
 function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): THREE.Group {
+  if (kind === "bones") return createImageSculptedAmbient("bone-pile", materials, variant);
+  if (kind === "roots") return createImageSculptedAmbient("ground-root-tangle", materials, variant);
+  if (kind === "debris") return createImageSculptedAmbient("ground-debris", materials, variant);
   const root = new THREE.Group();
   root.name = `Ground detail ${kind}`;
-  if (kind === "bones") {
-    for (let i = 0; i < 5; i += 1) {
-      const bone = mesh(
-        new THREE.CylinderGeometry(0.035, 0.045, 0.52 + i * 0.04, 5),
-        materials.bone,
-        "Scattered bone",
-      );
-      bone.rotation.z = Math.PI / 2;
-      bone.rotation.y = i * 1.19;
-      bone.position.set(Math.cos(i * 2.1) * 0.28, 0.07, Math.sin(i * 1.7) * 0.25);
-      root.add(bone);
-    }
-  } else if (kind === "roots") {
-    for (let i = 0; i < 4; i += 1) {
-      const rootMesh = mesh(
-        new THREE.CylinderGeometry(0.025, 0.07, 1.3 - i * 0.16, 5),
-        materials.wood,
-        "Gnarled root",
-      );
-      rootMesh.rotation.z = Math.PI / 2;
-      rootMesh.rotation.y = i * 0.7 - 1;
-      rootMesh.position.y = 0.055;
-      root.add(rootMesh);
-    }
-  } else if (kind === "moss" || kind === "crack") {
-    const color = kind === "moss" ? 0x485343 : 0x202222;
-    const detail = mesh(
-      new THREE.CircleGeometry(0.65, 8),
-      new THREE.MeshLambertMaterial({
-        map: materials.darkStone.map,
-        color,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      }),
-      `${kind} textured floor decal`,
-    );
-    detail.rotation.x = -Math.PI / 2;
-    detail.position.y = 0.012;
-    root.add(detail);
-  } else {
-    const count = 3 + Math.abs(variant % 3);
-    for (let i = 0; i < count; i += 1) {
-      const radius = 0.12 + ((i + variant) % 4) * 0.045;
-      const rock = mesh(
-        new THREE.DodecahedronGeometry(radius, 0),
-        materials.darkStone,
-        `Stone debris variant ${variant % 3}`,
-      );
-      rock.scale.set(
-        1 + (i % 2) * 0.35,
-        0.55 + ((i + variant) % 3) * 0.16,
-        0.82 + ((i * 2 + variant) % 3) * 0.2,
-      );
-      rock.rotation.set((i + variant) * 0.31, i * 1.17, variant * 0.23);
-      rock.position.set(
-        Math.cos(i * 2.4 + variant) * (0.3 + radius),
-        radius * rock.scale.y,
-        Math.sin(i * 2.4 + variant) * (0.28 + radius),
-      );
-      root.add(rock);
-    }
-  }
+  const color = kind === "moss" ? 0x485343 : 0x202222;
+  const detail = mesh(
+    new THREE.CircleGeometry(0.65, 8),
+    new THREE.MeshLambertMaterial({
+      map: materials.darkStone.map,
+      color,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    }),
+    `${kind} textured floor decal`,
+  );
+  detail.rotation.x = -Math.PI / 2;
+  detail.position.y = 0.012;
+  root.add(detail);
   return root;
 }
 

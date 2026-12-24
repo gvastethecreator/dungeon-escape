@@ -1,20 +1,12 @@
 import * as THREE from "three";
 
 import type { DungeonData } from "../dungeon/types";
-import {
-  BIOME_FLOOR_PROP_FADE_FAR,
-  biomeSpriteFloorDistanceFade,
-  clampBiomeSpriteYaw,
-} from "./BiomeSpriteDecorKit";
+import { clampBiomeSpriteYaw } from "./BiomeSpriteDecorKit";
 import { FireLosScheduler } from "./FireLosScheduler";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { tickLiquidSections, type LiquidSurface } from "./LiquidSectionKit";
 import { tickNoiseFlame } from "./ProceduralFlameVfx";
-import type {
-  StaticCeilingBiomeSprite,
-  StaticFireEffect,
-  StaticFloorBiomeSprite,
-} from "./StaticDungeonScene";
+import type { StaticCeilingBiomeSprite, StaticFireEffect } from "./StaticDungeonScene";
 import { computeTorchLod } from "./TorchLod";
 import type { UncannyWallRuntime } from "./UncannyWallRuntime";
 import {
@@ -29,7 +21,6 @@ export interface FixedSceneEffectsFrame {
   viewerPosition?: THREE.Vector3Like;
   dungeon: DungeonData | null;
   tileSize: number;
-  floorSprites: readonly StaticFloorBiomeSprite[];
   ceilingSprites: readonly StaticCeilingBiomeSprite[];
   uncannyWallRuntime: UncannyWallRuntime | null;
   fires: readonly StaticFireEffect[];
@@ -42,7 +33,6 @@ export interface FixedSceneEffectsFrame {
 /** Per-runtime work counters; useful for proving that active updates do not scan a stack. */
 export interface FixedSceneEffectsDiagnostics {
   updateCalls: number;
-  lastFloorSpriteIterations: number;
   lastCeilingSpriteIterations: number;
   lastUncannyWallInstances: number;
   lastFireLosIterations: number;
@@ -63,11 +53,10 @@ export class FixedSceneEffects {
   private readonly flameTarget = new THREE.Vector3();
   private readonly fireLosScheduler = new FireLosScheduler();
   private fireDistances = new Float32Array(0);
-  private floorSpritePhase = 0;
+  private ceilingSpritePhase = 0;
   private disposed = false;
   readonly diagnostics: FixedSceneEffectsDiagnostics = {
     updateCalls: 0,
-    lastFloorSpriteIterations: 0,
     lastCeilingSpriteIterations: 0,
     lastUncannyWallInstances: 0,
     lastFireLosIterations: 0,
@@ -81,7 +70,6 @@ export class FixedSceneEffects {
   update(frame: FixedSceneEffectsFrame): void {
     if (this.disposed) return;
     this.diagnostics.updateCalls += 1;
-    this.diagnostics.lastFloorSpriteIterations = 0;
     this.diagnostics.lastCeilingSpriteIterations = 0;
     this.diagnostics.lastUncannyWallInstances = 0;
     this.diagnostics.lastFireLosIterations = 0;
@@ -94,8 +82,7 @@ export class FixedSceneEffects {
       this.diagnostics.lastUncannyWallInstances = frame.uncannyWallRuntime.mesh.count;
     }
     if (frame.viewerPosition) {
-      this.floorSpritePhase = (this.floorSpritePhase + 1) % BIOME_SPRITE_STAGGER;
-      this.updateFloorSprites(frame.floorSprites, frame.viewerPosition);
+      this.ceilingSpritePhase = (this.ceilingSpritePhase + 1) % BIOME_SPRITE_STAGGER;
       this.updateCeilingSprites(frame.ceilingSprites, frame.viewerPosition, frame.elapsed);
     }
     this.updateFireLineOfSight(frame);
@@ -128,7 +115,7 @@ export class FixedSceneEffects {
     if (this.disposed) return;
     this.disposed = true;
     this.fireDistances = new Float32Array(0);
-    this.floorSpritePhase = 0;
+    this.ceilingSpritePhase = 0;
   }
 
   private updateFireLineOfSight(frame: FixedSceneEffectsFrame): void {
@@ -161,48 +148,6 @@ export class FixedSceneEffects {
     }
   }
 
-  private updateFloorSprites(
-    floorSprites: readonly StaticFloorBiomeSprite[],
-    player: THREE.Vector3Like,
-  ): void {
-    for (let index = 0; index < floorSprites.length; index += 1) {
-      this.diagnostics.lastFloorSpriteIterations += 1;
-      const prop = floorSprites[index];
-      if (!prop) continue;
-      const deltaX = player.x - prop.x;
-      const deltaZ = player.z - prop.z;
-      const distance = Math.hypot(deltaX, deltaZ);
-      const maxDistance = prop.maxDistance ?? BIOME_FLOOR_PROP_FADE_FAR;
-      const hysteresis = Math.max(0, prop.hysteresis ?? 0);
-      const fadeStable = distance >= maxDistance + hysteresis;
-      const needsFullUpdate =
-        distance <= BIOME_SPRITE_FULL_UPDATE_DISTANCE ||
-        index % BIOME_SPRITE_STAGGER === this.floorSpritePhase;
-      // Far, fully faded sprites only refresh on the staggered phase.
-      if (!needsFullUpdate && fadeStable && prop.mesh.userData.distanceFade === 0) {
-        continue;
-      }
-
-      const fade =
-        prop.maxDistance === undefined
-          ? biomeSpriteFloorDistanceFade(distance)
-          : distance <= maxDistance
-            ? 1
-            : 1 - Math.min(1, (distance - maxDistance) / Math.max(0.001, hysteresis));
-      if (!prop.sharedMaterial) prop.material.opacity = prop.baseOpacity * fade;
-      prop.mesh.visible = fade > 0.001;
-      prop.mesh.userData.distanceFade = fade;
-      if (prop.placement === "floor-decal" || Math.abs(deltaX) + Math.abs(deltaZ) < 0.0001) {
-        continue;
-      }
-      const targetYaw = Math.atan2(deltaX, deltaZ);
-      prop.mesh.rotation.y =
-        prop.maxWallTurn !== undefined || prop.placement === "corner-standing"
-          ? clampBiomeSpriteYaw(prop.baseYaw, targetYaw, prop.maxWallTurn)
-          : targetYaw;
-    }
-  }
-
   private updateCeilingSprites(
     ceilingSprites: readonly StaticCeilingBiomeSprite[],
     player: THREE.Vector3Like,
@@ -219,7 +164,7 @@ export class FixedSceneEffects {
       const fadeStable = distance >= prop.maxDistance + hysteresis;
       const needsFullUpdate =
         distance <= BIOME_SPRITE_FULL_UPDATE_DISTANCE ||
-        index % BIOME_SPRITE_STAGGER === this.floorSpritePhase;
+        index % BIOME_SPRITE_STAGGER === this.ceilingSpritePhase;
       if (!needsFullUpdate && fadeStable && prop.mesh.userData.distanceFade === 0) continue;
       const fade =
         distance <= prop.maxDistance

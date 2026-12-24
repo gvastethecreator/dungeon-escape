@@ -220,6 +220,11 @@ export function setDungeonSpawn(dungeon: DungeonData, spawn: GridCell): DungeonD
   return {
     ...dungeon,
     spawn: { ...spawn },
+    decoration: dungeon.decoration?.filter(
+      (item) =>
+        (item.x !== spawn.x || item.y !== spawn.y) &&
+        !(item.roomId === entranceRoom.id && item.kind === "chest"),
+    ),
     exit,
     entranceRoomId: entranceRoom.id,
     exitRoomId: exitRoom.id,

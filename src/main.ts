@@ -1,6 +1,8 @@
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
+import { footstepSurfaceAt } from "./audio/FootstepSurface";
+import { worldToGrid } from "./dungeon/gridCollision";
 import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
 import {
   resolveUiChangeCue,
@@ -3636,8 +3638,11 @@ function frame(now: number): void {
   }
   updateStaminaHud(result.stamina, result.staminaExhausted, simulationActive && player.sprinting);
   if (simulationActive && result.footstep) {
+    const liquids = world.getActiveFloorRuntime()?.liquidKit;
     audio.playFootstep(
-      "stone",
+      dungeon && liquids
+        ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
+        : "stone",
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }

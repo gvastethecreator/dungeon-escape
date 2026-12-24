@@ -1,7 +1,6 @@
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
-import { isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
-import { keepsNeighboursJoined } from "./RoomComposition";
+import { keepsNeighboursJoined, isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
 
 /** A treasure room of this many cells has space for a pair of chests. */
 const LARGE_TREASURE_CELLS = 36;
@@ -9,6 +8,7 @@ const LARGE_TREASURE_CELLS = 36;
 export interface ChestSeat {
   room: DungeonRoom;
   cell: GridCell;
+  rotation?: number;
 }
 
 export interface ChestSeatPlannerInput {
@@ -30,12 +30,19 @@ export function chestCapacity(dungeon: DungeonData, room: DungeonRoom): number {
  */
 export class ChestSeatPlanner {
   private readonly rooms: readonly DungeonRoom[];
+  private readonly mapped = new Map<number, ChestSeat>();
   private readonly counts = new Map<number, number>();
   private readonly input: ChestSeatPlannerInput;
 
   constructor(input: ChestSeatPlannerInput) {
     this.input = input;
     const { dungeon } = input;
+    for (const item of dungeon.decoration ?? []) {
+      if (item.kind !== "chest") continue;
+      const room = dungeon.rooms.find((room) => room.id === item.roomId);
+      if (room)
+        this.mapped.set(room.id, { room, cell: { x: item.x, y: item.y }, rotation: item.rot });
+    }
     const distance = (room: DungeonRoom): number =>
       dungeon.distances[room.center.y * dungeon.width + room.center.x] ?? 0;
     this.rooms = dungeon.rooms
@@ -56,7 +63,7 @@ export class ChestSeatPlanner {
     const free = this.rooms.filter(
       (room) => this.countIn(room.id) < chestCapacity(this.input.dungeon, room),
     );
-    return this.takeFrom(free, depthFraction, salt);
+    return this.takeFrom(free, depthFraction, salt, true);
   }
 
   /** Seat for a reward that found no room for its chest. */
@@ -68,11 +75,18 @@ export class ChestSeatPlanner {
     return this.counts.get(roomId) ?? 0;
   }
 
-  private takeFrom(rooms: DungeonRoom[], depthFraction: number, salt: number): ChestSeat | null {
+  private takeFrom(
+    rooms: DungeonRoom[],
+    depthFraction: number,
+    salt: number,
+    useMap = false,
+  ): ChestSeat | null {
     const { dungeon } = this.input;
     const last = Math.max(1, this.rooms.length - 1);
     const cost = (room: DungeonRoom): number => {
       const kind = dungeon.beats[room.id]?.kind;
+      if (useMap && this.mapped.has(room.id))
+        return -2 + Math.abs(this.rooms.indexOf(room) / last - depthFraction);
       const tier = this.countIn(room.id) > 0 ? 2 : kind === "treasure" ? 0 : 1;
       const objective = kind === "stone" || kind === "exit" ? 3 : 0;
       return Math.max(tier, objective) + Math.abs(this.rooms.indexOf(room) / last - depthFraction);
@@ -81,6 +95,12 @@ export class ChestSeatPlanner {
       .map((room) => ({ room, cost: cost(room) }))
       .sort((left, right) => left.cost - right.cost);
     for (const { room } of ranked) {
+      const mapped = useMap && this.mapped.get(room.id);
+      if (mapped) {
+        this.mapped.delete(room.id);
+        this.counts.set(room.id, this.countIn(room.id) + 1);
+        return mapped;
+      }
       const cell = this.seatIn(room, salt);
       if (!cell) continue;
       this.counts.set(room.id, this.countIn(room.id) + 1);

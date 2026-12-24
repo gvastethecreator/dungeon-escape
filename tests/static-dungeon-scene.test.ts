@@ -1,3 +1,4 @@
+import { gridToWorld } from "../src/dungeon/gridCollision";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
@@ -7,7 +8,6 @@ import type { DungeonData, DungeonFloorMetadata } from "../src/dungeon/types";
 import { getDungeonMood, listDungeonMoodIds } from "../src/systems/DungeonMood";
 import { MAX_DYNAMIC_FIRE_LIGHTS } from "../src/systems/LightTuning";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
-import { createDungeonProp } from "../src/world/DungeonPropKit";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import { createRoomSurfaceMaterials } from "../src/world/RoomSurfaceMaterials";
 import type { ResidentFloorRuntimeOwner } from "../src/world/ResidentFloorRuntime";
@@ -91,10 +91,10 @@ function addOwnedBuildRoots(staticScene: StaticDungeonScene, ...roots: THREE.Obj
   ).add(...roots);
 }
 
-function collectWeaponRackBatches(root: THREE.Object3D): THREE.InstancedMesh[] {
+function collectMapBatches(root: THREE.Object3D): THREE.InstancedMesh[] {
   const batches: THREE.InstancedMesh[] = [];
   root.traverse((object) => {
-    if (object instanceof THREE.InstancedMesh && object.name.startsWith("Classic weapon-rack:")) {
+    if (object instanceof THREE.InstancedMesh && object.name.startsWith("Map ")) {
       batches.push(object);
     }
   });
@@ -178,49 +178,6 @@ function residentFloorIndex(
   return null;
 }
 
-function primeWeaponRackSource(
-  staticScene: StaticDungeonScene,
-  groupKey = "weapon-rack:1",
-  variant = 1,
-): { geometries: THREE.BufferGeometry[]; disposalCounts: () => number[] } {
-  const internals = staticScene as unknown as {
-    materials: ReturnType<typeof createDungeonMaterials>;
-    runtimeClassicPropTemplates: Map<
-      string,
-      {
-        family: "weapon-rack";
-        variant: number;
-        template: THREE.Group | null;
-        bounds: THREE.Box3;
-      }
-    >;
-  };
-  const template = createDungeonProp("weapon-rack", internals.materials, variant);
-  template.updateMatrixWorld(true);
-  const geometries = new Set<THREE.BufferGeometry>();
-  template.traverse((object) => {
-    if (object instanceof THREE.Mesh) geometries.add(object.geometry);
-  });
-  const counts = new Map<THREE.BufferGeometry, number>(
-    [...geometries].map((geometry) => [geometry, 0]),
-  );
-  for (const geometry of geometries) {
-    geometry.addEventListener("dispose", () => {
-      counts.set(geometry, (counts.get(geometry) ?? 0) + 1);
-    });
-  }
-  internals.runtimeClassicPropTemplates.set(groupKey, {
-    family: "weapon-rack",
-    variant,
-    template,
-    bounds: new THREE.Box3().setFromObject(template),
-  });
-  return {
-    geometries: [...geometries],
-    disposalCounts: () => [...geometries].map((geometry) => counts.get(geometry) ?? 0),
-  };
-}
-
 function createSharedDisposalProbe(): {
   roots: [THREE.Group, THREE.Group];
   material: THREE.MeshBasicMaterial;
@@ -272,21 +229,59 @@ describe("StaticDungeonScene", () => {
     const staticScene = createScene(group);
     try {
       for (const moodId of listDungeonMoodIds()) {
-        const handles = staticScene.build(
-          generateDungeon(`RDL18-biome-atlas-${moodId}`, { roomTarget: 8 }),
-          getDungeonMood(moodId),
-          0.6,
-        );
+        const dungeon = generateDungeon(`RDL18-biome-atlas-${moodId}`, {
+          roomTarget: 8,
+          biome: moodId,
+        });
+        const handles = staticScene.build(dungeon, getDungeonMood(moodId), 0.6);
         const biomeSpriteNodes: THREE.Object3D[] = [];
         group.traverse((object) => {
           if (object.userData.biomeSpriteDecor) biomeSpriteNodes.push(object);
         });
-        expect(handles.floorBiomeSprites.length).toBeGreaterThan(0);
+        const mapped = collectMapBatches(group);
+        const wet = dungeon.decoration!.filter(
+          (item) => item.kind === "pool" || item.kind === "lake",
+        );
+        expect(handles.liquidKit?.stats.cells ?? 0).toBe(wet.length);
+        for (const item of dungeon.decoration!) {
+          const { kind, x, y, rot } = item;
+          const pos = gridToWorld(dungeon, item, 2.4);
+          const matches = (matrix: THREE.Matrix4) =>
+            Math.abs(matrix.elements[12] - pos.x) < 0.001 &&
+            Math.abs(matrix.elements[14] - pos.z) < 0.001 &&
+            Math.abs(Math.atan2(matrix.elements[8], matrix.elements[10]) - rot) < 0.001;
+          expect(handles.allHazardCells.has(`${x},${y}`)).toBe(false);
+          if (kind === "pool" || kind === "lake") {
+            expect(
+              handles.liquidKit!.masks[kind === "lake" ? "lakes" : "pools"][y * dungeon.width + x],
+            ).toBe(1);
+            expect(handles.solidCells.has(`${x},${y}`)).toBe(false);
+          } else if (kind === "chest") {
+            expect(handles.chests.some((chest) => matches(chest.root.matrix))).toBe(true);
+          } else if (kind === "campfire") {
+            expect(
+              handles.fireEffects.some((fire) => {
+                fire.root.updateMatrix();
+                return !fire.light && matches(fire.root.matrix);
+              }),
+            ).toBe(true);
+          } else {
+            expect(
+              mapped.some(
+                (batch) =>
+                  batch.name.startsWith(`Map ${kind} `) &&
+                  instanceMatrices(batch).some((values) =>
+                    matches(new THREE.Matrix4().fromArray(values)),
+                  ),
+              ),
+            ).toBe(true);
+          }
+        }
         expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
         expect(biomeSpriteNodes.length).toBeGreaterThan(0);
         const distribution = handles.residentFloors[0]!.root.userData
           .biomeSpriteDecorDistribution as {
-          copiesPerDefinition: { wall: number; floor: number; ceiling: number };
+          copiesPerDefinition: { wall: number; ceiling: number };
           requestedTotal: number;
           placements: Array<{
             id: string;
@@ -296,14 +291,14 @@ describe("StaticDungeonScene", () => {
             nearWall?: boolean;
           }>;
         };
-        expect(distribution.copiesPerDefinition).toEqual({ wall: 5, floor: 3, ceiling: 4 });
-        expect(distribution.requestedTotal).toBe(112);
-        expect(distribution.placements).toHaveLength(112);
+        expect(distribution.copiesPerDefinition).toEqual({ wall: 5, ceiling: 4 });
+        expect(distribution.requestedTotal).toBe(82);
+        expect(distribution.placements).toHaveLength(82);
         const propUsage = new Map<string, number>();
         for (const placement of distribution.placements) {
           propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
         }
-        expect(propUsage.size).toBe(28);
+        expect(propUsage.size).toBe(18);
         expect(
           new Set(
             distribution.placements
@@ -311,13 +306,6 @@ describe("StaticDungeonScene", () => {
               .map((placement) => propUsage.get(placement.id)),
           ),
         ).toEqual(new Set([5]));
-        expect(
-          new Set(
-            distribution.placements
-              .filter((placement) => placement.surface === "floor")
-              .map((placement) => propUsage.get(placement.id)),
-          ),
-        ).toEqual(new Set([3]));
         expect(
           new Set(
             distribution.placements
@@ -331,20 +319,10 @@ describe("StaticDungeonScene", () => {
             .filter((placement) => placement.corridor)
             .every((placement) => placement.surface === "wall" || placement.surface === "ceiling"),
         ).toBe(true);
-        expect(
-          distribution.placements
-            .filter((placement) => placement.surface === "floor")
-            .every((placement) => placement.placement === "corner-standing"),
-        ).toBe(true);
-        expect(handles.floorBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
         expect(handles.ceilingBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
         expect(handles.ceilingBiomeSprites.every((sprite) => sprite.swayAmplitude > 0)).toBe(true);
         expect(
-          new Set(
-            [...handles.floorBiomeSprites, ...handles.ceilingBiomeSprites].map(
-              (sprite) => sprite.material,
-            ),
-          ).size,
+          new Set(handles.ceilingBiomeSprites.map((sprite) => sprite.material)).size,
         ).toBeLessThanOrEqual(4);
         expect(
           handles.residentFloors[0]!.root.children.some((child) =>
@@ -363,12 +341,7 @@ describe("StaticDungeonScene", () => {
         ).toBe(true);
         expect(
           new Set(biomeSpriteNodes.map((object) => object.userData.biomeSpriteDecor.surface)),
-        ).toEqual(new Set(["wall", "floor", "ceiling"]));
-        expect(
-          biomeSpriteNodes.some(
-            (object) => object.userData.biomeSpriteDecor.placement === "corner-standing",
-          ),
-        ).toBe(true);
+        ).toEqual(new Set(["wall", "ceiling"]));
         for (const object of biomeSpriteNodes) {
           if (!(object instanceof THREE.Mesh)) continue;
           const uv = object.geometry.getAttribute("uv");
@@ -389,108 +362,6 @@ describe("StaticDungeonScene", () => {
       }
     } finally {
       staticScene.dispose();
-      restoreDocument();
-    }
-  });
-
-  test("uses the sculpted brazier base and its authored flame socket in the live scene", () => {
-    const restoreDocument = installCanvasDocument();
-    try {
-      const group = new THREE.Group();
-      const staticScene = createScene(group);
-      (
-        staticScene as unknown as {
-          addFireProp(
-            kind: "brazier",
-            position: THREE.Vector3,
-            lit: boolean,
-            phase: number,
-            facing?: THREE.Vector3,
-            dynamicLight?: boolean,
-          ): void;
-        }
-      ).addFireProp("brazier", new THREE.Vector3(3, 0, 4), true, 2.4, undefined, false);
-
-      const root = group.getObjectByName("brazier fire prop") as THREE.Group;
-      const socket = root.getObjectByName("Brazier flame socket")!;
-      const flame = root.getObjectByName("Brazier runtime procedural noise flame") as THREE.Mesh;
-      const halo = root.getObjectByName("Brazier restrained flame halo") as THREE.Mesh;
-      expect(root.userData.propFamily).toBe("brazier");
-      expect(root.getObjectByName("Brazier broad octagonal lower foot")).toBeDefined();
-      expect(root.getObjectByName("Brazier shallow octagonal iron bowl")).toBeDefined();
-      expect(root.getObjectByName("Brazier recessed charcoal bed")).toBeDefined();
-      expect(root.getObjectByName("Brazier restrained ember nodes")).toBeDefined();
-      expect(flame.position.y).toBeCloseTo(socket.position.y);
-      expect(
-        Math.hypot(flame.position.x - socket.position.x, flame.position.z - socket.position.z),
-      ).toBeLessThan(0.07);
-      expect(flame.geometry.name).toBe("Procedural teardrop noise flame card");
-      expect(flame.geometry.userData.sourceGeometry).toBe("createNoiseFlameGeometry");
-      expect(flame.geometry.userData.referenceTechnique).toBe(
-        "teardrop-noise-offset-threshold-palette",
-      );
-      expect(flame.geometry.getAttribute("position").count).toBe(4);
-      expect(flame.material).toBeInstanceOf(THREE.ShaderMaterial);
-      expect((flame.material as THREE.ShaderMaterial).blending).toBe(THREE.NormalBlending);
-      expect((flame.material as THREE.ShaderMaterial).uniforms.uOpacity.value).toBeLessThanOrEqual(
-        0.98,
-      );
-      const flameHeight = new THREE.Box3().setFromObject(flame).getSize(new THREE.Vector3()).y;
-      expect(flameHeight).toBeCloseTo(0.76);
-      const effect = staticScene.currentHandles.fireEffects[0]!;
-      expect(effect.baseY).toBe(socket.position.y);
-      expect(effect.baseIntensity).toBe(18);
-      expect(effect.cutoffDistance).toBe(8);
-      expect(effect.flameDetails).toHaveLength(1);
-      expect(effect.flameDetails[0]).toBeInstanceOf(THREE.Points);
-      expect(effect.halos).toEqual([halo]);
-      expect((halo.material as THREE.MeshBasicMaterial).opacity).toBeLessThanOrEqual(0.035);
-      expect(root.position.toArray()).toEqual([3, 0, 4]);
-      staticScene.dispose();
-    } finally {
-      restoreDocument();
-    }
-  });
-
-  test("keeps the Frost brazier blue and below clipping light and opacity limits", () => {
-    const restoreDocument = installCanvasDocument();
-    try {
-      const group = new THREE.Group();
-      const staticScene = createScene(group);
-      const sceneInternals = staticScene as unknown as {
-        activeMood: ReturnType<typeof getDungeonMood>;
-        addFireProp(
-          kind: "brazier",
-          position: THREE.Vector3,
-          lit: boolean,
-          phase: number,
-          facing?: THREE.Vector3,
-          dynamicLight?: boolean,
-        ): void;
-      };
-      sceneInternals.activeMood = getDungeonMood("frost");
-      sceneInternals.addFireProp("brazier", new THREE.Vector3(), true, 0.6, undefined, true);
-
-      const effect = staticScene.currentHandles.fireEffects[0]!;
-      const material = effect.flame.material as THREE.ShaderMaterial;
-      expect((material.uniforms.uOuterColor.value as THREE.Color).getHex()).toBe(0x287ed8);
-      expect(material.uniforms.uOpacity.value).toBe(0.92);
-      expect(material.blending).toBe(THREE.NormalBlending);
-      expect(effect.baseIntensity).toBe(6.5);
-      expect(effect.cutoffDistance).toBe(5.5);
-      expect(effect.light?.intensity).toBe(6.5);
-      expect(effect.light?.distance).toBe(5.5);
-      expect(effect.flameDetails).toHaveLength(1);
-      expect(effect.flameDetails[0]).toBeInstanceOf(THREE.Points);
-      expect(effect.halos).toHaveLength(1);
-      const emberNodes = effect.root.getObjectByName(
-        "Brazier restrained ember nodes",
-      ) as THREE.InstancedMesh;
-      const emberMaterial = emberNodes.material as THREE.MeshStandardMaterial;
-      expect(emberMaterial.emissiveIntensity).toBe(0.18);
-      expect(emberMaterial.userData.biomeAdjustedEmber).toBe(true);
-      staticScene.dispose();
-    } finally {
       restoreDocument();
     }
   });
@@ -525,16 +396,16 @@ describe("StaticDungeonScene", () => {
       expect(residentFloors.every((floor) => floor.children.length > 0)).toBe(true);
       expect(residentFloors.map((floor) => floor.visible)).toEqual([true, true, false, false]);
       const inactiveRuntime = handles.residentFloors[1]!;
-      expect(inactiveRuntime.floorBiomeSprites).toHaveLength(0);
+      expect(inactiveRuntime.ceilingBiomeSprites).toHaveLength(0);
       expect(inactiveRuntime.ceilingBiomeSprites).toHaveLength(0);
       expect(inactiveRuntime.doors).toHaveLength(0);
       expect(inactiveRuntime.staircases).toHaveLength(1);
       staticScene.setActiveFloor(2);
       expect(residentFloors.map((floor) => floor.visible)).toEqual([false, true, true, true]);
       expect(handles.residentFloors[2]!.doors.length).toBeGreaterThan(0);
-      expect(handles.residentFloors[2]!.floorBiomeSprites).toHaveLength(0);
+      expect(handles.residentFloors[2]!.ceilingBiomeSprites).toHaveLength(0);
       staticScene.flushDeferredFloorPresentation();
-      expect(handles.residentFloors[2]!.floorBiomeSprites.length).toBeGreaterThan(0);
+      expect(handles.residentFloors[2]!.ceilingBiomeSprites.length).toBeGreaterThan(0);
       // PERF-38: active floor shows every tagged chunk; neighbor keeps shaft-near
       // chunks visible (small maps may still show every chunk).
       const neighbor = handles.residentFloors[1]!;
@@ -733,19 +604,18 @@ describe("StaticDungeonScene", () => {
       });
       expect(runtimes.every((runtime) => runtime.root.children.length > 0)).toBe(true);
       expect(runtimes.map((runtime) => runtime.occupancy.diagnostics().occupiedCells)).toEqual([
-        273, 267, 274, 270,
+        207, 214, 220, 208,
       ]);
       expect(runtimes.map((runtime) => runtime.occupancy.memoryBytes)).toEqual([
         5329, 5329, 5329, 5329,
       ]);
-      expect(runtimes.map((runtime) => runtime.colliders.length)).toEqual([50, 47, 49, 29]);
+      expect(runtimes.map((runtime) => runtime.colliders.length)).toEqual([38, 36, 37, 16]);
       expect({
         doors: handles.doors.length,
         pickups: handles.pickups.length,
         chests: handles.chests.length,
         staircases: handles.staircases.length,
         fireEffects: handles.fireEffects.length,
-        floorBiomeSprites: handles.floorBiomeSprites.length,
         ceilingBiomeSprites: handles.ceilingBiomeSprites.length,
         solidColliders: handles.solidColliders.length,
         stoneBeams: handles.stoneBeams.length,
@@ -755,10 +625,9 @@ describe("StaticDungeonScene", () => {
         pickups: 108,
         chests: 28,
         staircases: 3,
-        fireEffects: 55,
-        floorBiomeSprites: 120,
+        fireEffects: 43,
         ceilingBiomeSprites: 128,
-        solidColliders: 175,
+        solidColliders: 127,
         stoneBeams: 4,
         ambientBeams: 8,
       });
@@ -777,8 +646,7 @@ describe("StaticDungeonScene", () => {
       expect(
         new Set(runtimes.flatMap((runtime) => runtime.chests.map((chest) => chest.id))).size,
       ).toBe(handles.chests.length);
-      expect(runtimes.map((runtime) => runtime.fires.length)).toEqual([13, 14, 14, 14]);
-      expect(runtimes.map((runtime) => runtime.floorBiomeSprites.length)).toEqual([30, 30, 30, 30]);
+      expect(runtimes.map((runtime) => runtime.fires.length)).toEqual([11, 10, 11, 11]);
       expect(runtimes.map((runtime) => runtime.ceilingBiomeSprites.length)).toEqual([
         32, 32, 32, 32,
       ]);
@@ -813,10 +681,6 @@ describe("StaticDungeonScene", () => {
       assertAggregateActorOwnership(handles.pickups, (runtime) => runtime.pickups);
       assertAggregateActorOwnership(handles.staircases, (runtime) => runtime.staircases);
       assertAggregateActorOwnership(handles.fireEffects, (runtime) => runtime.fires);
-      assertAggregateActorOwnership(
-        handles.floorBiomeSprites,
-        (runtime) => runtime.floorBiomeSprites,
-      );
       assertAggregateActorOwnership(
         handles.ceilingBiomeSprites,
         (runtime) => runtime.ceilingBiomeSprites,
@@ -921,14 +785,14 @@ describe("StaticDungeonScene", () => {
             ].map((matrix) => matrix.elements.map(rounded3)),
           ),
         ),
-      ).toBe("2c6c5108");
-      expect(colliderFingerprint(handles.solidColliders)).toBe("760a50ff");
+      ).toBe("3f1e6bbc");
+      expect(colliderFingerprint(handles.solidColliders)).toBe("29f02b23");
       expect(
         runtimes.map((runtime) => instancedWorldFingerprint(runtime.doorBatchRoots[0]!)),
       ).toEqual(["97eda3bb", "35340e7", "3620eb93", "2bc1931f"]);
       expect(
         runtimes.map((runtime) => instancedWorldFingerprint(runtime.chestBatchRoots[0]!)),
-      ).toEqual(["a79e1b32", "175f67cd", "4ddd28fb", "d3d8fd92"]);
+      ).toEqual(["7f50edd7", "363ef7da", "503eb14a", "c9e9ed79"]);
       expect(
         runtimes.map((runtime) => runtime.doorBatchRoots[0]!.userData.runtimeBatching),
       ).toEqual([
@@ -1185,7 +1049,6 @@ describe("StaticDungeonScene", () => {
       group.traverse((object) => {
         if (object.userData.biomeSpriteProp) biomeSpriteNodes.push(object);
       });
-      expect(classic.floorBiomeSprites.length).toBeGreaterThan(0);
       expect(biomeSpriteNodes.length).toBeGreaterThan(0);
       expect(biomeSpriteNodes.some((object) => object.name.includes("wall-mounted batch"))).toBe(
         true,
@@ -1202,8 +1065,8 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
-        lights: 16,
-        props: 335,
+        lights: 15,
+        props: 231,
       });
       expect(classic.ambientBeams).toHaveLength(2);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
@@ -1221,8 +1084,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.stoneBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
-      expect(classic.solidCells.size).toBe(26);
-      expect(classic.solidColliders).toHaveLength(26);
+      expect(classic.solidCells.size).toBe(15);
+      expect(classic.solidColliders).toHaveLength(15);
       expect(group.getObjectByName("Escape portal gate")).toBeDefined();
       expect(group.getObjectByName("Portal aperture trim")).toBeDefined();
       expect(group.getObjectByName(MAGIC_PORTAL_NAMES.vortex)).toBeDefined();
@@ -1258,10 +1121,10 @@ describe("StaticDungeonScene", () => {
         pickups: 38,
         beams: 7,
         lights: 13,
-        props: 344,
+        props: 233,
       });
-      expect(backrooms.solidCells.size).toBe(33);
-      expect(backrooms.solidColliders).toHaveLength(33);
+      expect(backrooms.solidCells.size).toBe(20);
+      expect(backrooms.solidColliders).toHaveLength(20);
       expect(backrooms.stonePlacements.map((placement) => placement.stoneId)).toEqual([
         ...STONE_ORDER,
       ]);
@@ -1322,26 +1185,6 @@ describe("StaticDungeonScene", () => {
     }
   });
 
-  test("releases a pending classic source after a partial build failure", () => {
-    const restoreDocument = installCanvasDocument();
-    const staticScene = createScene(new THREE.Group());
-    const source = primeWeaponRackSource(staticScene);
-    const dungeon = generateDungeon("a5-static-classic", { roomTarget: 8 });
-    const invalid = { ...dungeon, exit: { x: -1, y: -1 } };
-    try {
-      expect(() => staticScene.build(invalid, getDungeonMood("ash"), 0.6)).toThrow(
-        "reachable exit portal seat",
-      );
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 0));
-      staticScene.dispose();
-      staticScene.dispose();
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
-    } finally {
-      staticScene.dispose();
-      restoreDocument();
-    }
-  });
-
   test("leaves DungeonWorld as the public facade for a fixed build", () => {
     const restoreDocument = installCanvasDocument();
     const scene = new THREE.Scene();
@@ -1361,30 +1204,27 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
-        lights: 16,
-        props: 335,
-        reserveEnemies: 25,
+        lights: 15,
+        props: 231,
+        reserveEnemies: 32,
       });
-      expect(world.getSolidCells()).toHaveLength(26);
-      expect(world.getSolidColliders()).toHaveLength(26);
+      expect(world.getSolidCells()).toHaveLength(15);
+      expect(world.getSolidColliders()).toHaveLength(15);
     } finally {
       world.dispose();
       restoreDocument();
     }
   });
 
-  test("keeps weapon-rack geometry resident across rebuilds and releases it with the world", () => {
+  test("keeps mapped geometry resident across rebuilds and releases it with the world", () => {
     const restoreDocument = installCanvasDocument();
     const scene = new THREE.Scene();
     const world = new DungeonWorld(scene);
-    const dungeon = generateDungeon("a5-static-classic", { roomTarget: 8 });
-    const staticScene = (world as unknown as { staticScene: StaticDungeonScene }).staticScene;
-    const source = primeWeaponRackSource(staticScene);
+    const dungeon = generateDungeon("RDL05-CLASSIC-PARITY", { roomTarget: 10 });
+    world.setDecorDensity(0.72);
     try {
       world.setDungeon(dungeon, getDungeonMood("ash"));
-      expect(source.geometries.length).toBeGreaterThan(0);
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
-      const first = collectWeaponRackBatches(scene);
+      const first = collectMapBatches(scene);
       expect(first.length).toBeGreaterThan(0);
       const firstColliders = world.getSolidColliders();
       const firstSnapshots = first.map((batch) => ({
@@ -1400,7 +1240,7 @@ describe("StaticDungeonScene", () => {
       }));
       const geometryDisposals = new Map<THREE.BufferGeometry, number>();
       for (const { geometry } of firstSnapshots) {
-        // Multiple spatial batches can share the same rack geometry.
+        // Multiple spatial batches can share the same prop geometry.
         if (geometryDisposals.has(geometry)) continue;
         geometryDisposals.set(geometry, 0);
         geometry.addEventListener("dispose", () => {
@@ -1414,8 +1254,7 @@ describe("StaticDungeonScene", () => {
       expect(disposalCounts()).toEqual(first.map(() => 0));
 
       world.setDungeon(dungeon, getDungeonMood("ash"));
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
-      const second = collectWeaponRackBatches(scene);
+      const second = collectMapBatches(scene);
       expect(second.map((batch) => batch.name)).toEqual(firstSnapshots.map(({ name }) => name));
       expect(world.getSolidColliders()).toEqual(firstColliders);
       second.forEach((batch, index) => {
@@ -1433,12 +1272,10 @@ describe("StaticDungeonScene", () => {
       });
       expect(disposalCounts()).toEqual(first.map(() => 0));
       (world as unknown as { clear(): void }).clear();
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
       expect(disposalCounts()).toEqual(first.map(() => 0));
 
       world.dispose();
       world.dispose();
-      expect(source.disposalCounts()).toEqual(source.geometries.map(() => 1));
       expect(disposalCounts()).toEqual(first.map(() => 1));
     } finally {
       world.dispose();

@@ -477,20 +477,10 @@ export const BIOME_SPRITE_PROPS: Record<
 
 export const BIOME_SPRITE_ATLAS_SIZE = [768, 512] as const;
 export const BIOME_SPRITE_CELL_SIZE = 256;
-export const BIOME_FLOOR_PROP_FADE_NEAR = 0.9;
-export const BIOME_FLOOR_PROP_FADE_FAR = 2.35;
-/** Keep a corner card inside the 90° open sector with a small masonry margin. */
-export const BIOME_CORNER_PROP_MAX_TURN = Math.PI / 4 - 0.08;
-/** Wall-edge floor cards stay grounded — enough turn to read, not full billboards. */
-export const BIOME_EDGE_PROP_MAX_TURN = Math.PI / 8 - 0.02;
 /** Corridor ceiling hangers may face along the hall, not into masonry. */
 export const BIOME_CORRIDOR_HANGER_MAX_TURN = Math.PI / 6;
 
-export function clampBiomeSpriteYaw(
-  baseYaw: number,
-  targetYaw: number,
-  maxTurn = BIOME_CORNER_PROP_MAX_TURN,
-): number {
+export function clampBiomeSpriteYaw(baseYaw: number, targetYaw: number, maxTurn: number): number {
   const safeTurn = Math.max(0, Math.min(Math.PI, maxTurn));
   const delta = Math.atan2(Math.sin(targetYaw - baseYaw), Math.cos(targetYaw - baseYaw));
   return baseYaw + Math.max(-safeTurn, Math.min(safeTurn, delta));
@@ -529,19 +519,6 @@ export function biomeSpritePropFrame(index: number): {
 export function biomeSpriteFloorGroundGap(mood: DungeonMoodId, frame: number): number {
   if (frame < 3) return 0;
   return BIOME_SPRITE_FLOOR_GAPS[mood][Math.min(2, Math.max(0, Math.trunc(frame) - 3))]!;
-}
-
-/** Smoothly hides floor cards while the player enters their readable space. */
-export function biomeSpriteFloorDistanceFade(distance: number): number {
-  const progress = Math.max(
-    0,
-    Math.min(
-      1,
-      (distance - BIOME_FLOOR_PROP_FADE_NEAR) /
-        (BIOME_FLOOR_PROP_FADE_FAR - BIOME_FLOOR_PROP_FADE_NEAR),
-    ),
-  );
-  return progress * progress * (3 - 2 * progress);
 }
 
 export function biomeSpritePropTextureUrl(mood: DungeonMoodId): string {

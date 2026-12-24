@@ -55,10 +55,12 @@ describe("connected liquid sections", () => {
     expect(kit).not.toBeNull();
     expect(kit!.surfaces.length).toBeGreaterThanOrEqual(1);
     for (const surface of kit!.surfaces) {
-      expect(surface.mesh.position.y).toBe(LIQUID_SURFACE_Y);
-      const positions = surface.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-      for (let i = 0; i < positions.count; i += 1) {
-        expect(positions.getY(i)).toBe(0);
+      const mesh = surface.mesh as THREE.InstancedMesh;
+      expect(mesh.userData.floorSightInstances).toBe(true);
+      for (let i = 0; i < mesh.count; i++) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(i, matrix);
+        expect(matrix.elements[13]).toBeCloseTo(LIQUID_SURFACE_Y, 6);
       }
     }
     expect(registry.diagnostics().registered).toBe(

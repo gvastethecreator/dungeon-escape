@@ -40,7 +40,7 @@ export type LiquidKind = "pool" | "lake";
  * Floor boxes are centered at y=-0.05 with height 0.1, so the walkable top is y=0.
  * Liquid quads sit a hair above that plane to avoid z-fight while reading coplanar.
  */
-export const LIQUID_SURFACE_Y = 0.004;
+export const LIQUID_SURFACE_Y = 0.016;
 /** Boundary rim center height (thin lip on the floor edge, not a raised platform). */
 export const LIQUID_RIM_Y = 0.012;
 export const LIQUID_RIM_HEIGHT = 0.04;
@@ -52,6 +52,7 @@ export interface LiquidSurface {
 }
 
 export interface LiquidSectionKit {
+  masks: LiquidMasks;
   root: THREE.Group;
   surfaces: LiquidSurface[];
   stats: {
@@ -137,7 +138,7 @@ function createLiquidPattern(kind: LiquidKind): THREE.DataTexture {
   texture.name = `${kind} connected surface pattern`;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(0.42, 0.42);
+  texture.repeat.set(1, 1);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -165,7 +166,7 @@ function applyLiquidMaterialGlsl(
          float liquidWave = sin(position.x * 1.65 + uLiquidTime * 1.15)
            + sin(position.z * 2.2 - uLiquidTime * 0.82);
          // Keep ripples shallow so the surface stays coplanar with the floor.
-         transformed.y += liquidWave * ${lake ? "0.006" : "0.01"};`,
+         transformed.y += liquidWave * ${lake ? "0.003" : "0.006"};`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -210,7 +211,7 @@ export function createLiquidMaterial(
     transparent: true,
     opacity: lake ? 0.86 : 0.78,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   } as const;
 
   if (resolved === "tsl") {
@@ -226,53 +227,6 @@ export function createLiquidMaterial(
   material.userData.liquidShaderMode = "glsl";
   applyLiquidMaterialGlsl(material, kind, liquidTime);
   return material;
-}
-
-function createSectionGeometry(
-  dungeon: DungeonData,
-  section: LiquidSection,
-  tileSize: number,
-): THREE.BufferGeometry {
-  const positions = new Float32Array(section.cells.length * 12);
-  const normals = new Float32Array(section.cells.length * 12);
-  const uvs = new Float32Array(section.cells.length * 8);
-  const indices = new Uint32Array(section.cells.length * 6);
-  const half = tileSize * 0.505;
-  section.cells.forEach((cell, cellIndex) => {
-    const center = gridToWorld(dungeon, cell, tileSize);
-    const p = cellIndex * 12;
-    positions.set(
-      [
-        center.x - half,
-        0,
-        center.z - half,
-        center.x + half,
-        0,
-        center.z - half,
-        center.x + half,
-        0,
-        center.z + half,
-        center.x - half,
-        0,
-        center.z + half,
-      ],
-      p,
-    );
-    normals.set([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], p);
-    const u = cell.x;
-    const v = cell.y;
-    uvs.set([u, v, u + 1, v, u + 1, v + 1, u, v + 1], cellIndex * 8);
-    const vertex = cellIndex * 4;
-    indices.set([vertex, vertex + 2, vertex + 1, vertex, vertex + 3, vertex + 2], cellIndex * 6);
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
 }
 
 function createBoundaryRim(
@@ -297,7 +251,7 @@ function createBoundaryRim(
   }
   if (edges.length === 0) return null;
   const rim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, edges.length);
-  rim.name = kind === "lake" ? "Frost lake boundary rim" : "Dark water boundary rim";
+  rim.name = `${kind} boundary rim`;
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
@@ -316,6 +270,7 @@ function createBoundaryRim(
     );
     rim.setMatrixAt(index, matrix.compose(position, rotation, scale));
   });
+  rim.userData.floorSightInstances = true;
   rim.instanceMatrix.needsUpdate = true;
   rim.castShadow = false;
   rim.receiveShadow = true;
@@ -353,20 +308,38 @@ export function createLiquidSectionKit(
         total + countLiquidBoundaryEdges(section, mask, dungeon.width, dungeon.height),
       0,
     );
-    for (const [index, section] of sections.entries()) {
-      const mesh = new THREE.Mesh(createSectionGeometry(dungeon, section, tileSize), material);
-      mesh.name = `${kind === "lake" ? "Frozen lake" : "Dark water"} section ${index + 1}`;
-      mesh.position.y = LIQUID_SURFACE_Y;
-      mesh.renderOrder = 2;
-      root.add(mesh);
-      surfaces.push({ kind, mesh, material });
-    }
+    const biome = dungeon.options.biome;
+    const lava = biome === "molten" || biome === "obsidian";
+    const ice = biome === "frost";
+    const slime = biome === "fungal";
+    material.color.setHex(lava ? 0xff881b : ice ? 0xb5eaff : slime ? 0xb6d845 : 0x38989a);
+    material.emissive.setHex(lava ? 0xff3b05 : ice ? 0x68c7ee : slime ? 0x91c82f : 0x176771);
+    material.emissiveMap = material.map;
+    material.roughness = ice ? 0.22 : 0.36;
+    material.opacity = lava ? 0.98 : 0.88;
+    material.userData.glow = material.emissiveIntensity = lava ? 2.6 : ice ? 0.85 : 0.74;
+    material.name = `${biome} ${kind}`;
+    // All islands of one material share one draw. The rim follows the mask,
+    // so adjacent tiles have no internal ledge.
+    const geometry = new THREE.PlaneGeometry(tileSize, tileSize).rotateX(-Math.PI / 2);
+    const cells = sections.flatMap((section) => section.cells);
+    const mesh = new THREE.InstancedMesh(geometry, material, cells.length);
+    mesh.name = material.name;
+    mesh.userData.floorSightInstances = true;
+    mesh.renderOrder = 2;
+    const matrix = new THREE.Matrix4();
+    cells.forEach((cell, index) => {
+      const center = gridToWorld(dungeon, cell, tileSize);
+      mesh.setMatrixAt(index, matrix.makeTranslation(center.x, LIQUID_SURFACE_Y, center.z));
+    });
+    root.add(mesh);
+    surfaces.push({ kind, mesh, material });
     const rim = createBoundaryRim(
       dungeon,
       sections,
       mask,
       tileSize,
-      kind === "lake" ? materials.ice : materials.darkStone,
+      ice ? materials.ice : materials.darkStone,
       kind,
     );
     if (rim) root.add(rim);
@@ -374,6 +347,7 @@ export function createLiquidSectionKit(
 
   return sectionCount > 0
     ? {
+        masks: liquids,
         root,
         surfaces,
         stats: { sections: sectionCount, cells: cellCount, boundaryEdges },
@@ -398,7 +372,7 @@ export function tickLiquidSections(surfaces: readonly LiquidSurface[], time: num
       surface.material.map.offset.x = time * speed;
       surface.material.map.offset.y = -time * speed * 0.57;
     }
-    const base = surface.kind === "lake" ? 0.38 : 0.24;
+    const base = surface.material.userData.glow ?? (surface.kind === "lake" ? 0.38 : 0.24);
     surface.material.emissiveIntensity = base + Math.sin(time * 0.75) * 0.025;
   }
 }
@@ -424,6 +398,7 @@ export function disposeLiquidSectionKit(kit: LiquidSectionKit): void {
   try {
     kit.root.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
+      if (object instanceof THREE.InstancedMesh) clean(() => object.dispose());
       geometries.add(object.geometry);
       const entries = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of entries) {

@@ -47,12 +47,12 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 142,
+    count: 144,
     active: 43,
-    reserve: 99,
+    reserve: 101,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "de782d34",
+    hash: "baf132ce",
   },
   {
     floorIndex: 1,
@@ -310,12 +310,12 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.seats, 0),
-      ).toBe(583);
+      ).toBe(578);
       expect(
         stackedWorld
           .getResidentEnemyBuildDiagnostics()
           .reduce((total, runtime) => total + runtime.active, 0),
-      ).toBe(173);
+      ).toBe(170);
 
       const runtimeRoots = ENEMY_FLOOR_FIXTURE.map(
         ({ floorIndex }) => stackedWorld.getResidentEnemyRuntime(floorIndex)!.root,

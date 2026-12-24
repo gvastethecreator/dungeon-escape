@@ -87,8 +87,7 @@ function catalogBatchSnapshots(root: THREE.Object3D): BatchSnapshot[] {
   root.traverse((object) => {
     if (!(object instanceof THREE.InstancedMesh)) return;
     if (
-      !object.name.startsWith("Classic ") &&
-      !object.name.startsWith("Creation passable arch ") &&
+      !object.name.startsWith("Map ") &&
       !object.name.startsWith("Runtime chest ") &&
       !object.name.startsWith("Runtime door frame ")
     )
@@ -315,8 +314,7 @@ function geometryPayloadFingerprint(geometry: THREE.BufferGeometry): string {
 function isRdl05Renderable(object: THREE.Object3D): object is THREE.Mesh {
   if (!(object instanceof THREE.Mesh)) return false;
   return (
-    object.name.startsWith("Classic ") ||
-    object.name.startsWith("Creation passable arch ") ||
+    object.name.startsWith("Map ") ||
     object.name.startsWith("Runtime chest ") ||
     object.name.startsWith("Runtime door frame ") ||
     object.name.startsWith("Runtime left door leaf ") ||
@@ -480,12 +478,10 @@ function sortParityRenderables(renderables: ReturnType<typeof renderableParitySn
 function familyVariantCounts(renderables: ReturnType<typeof renderableParitySnapshot>[]) {
   const counts = new Map<string, { objects: number; instances: number }>();
   for (const renderable of renderables) {
-    const familyVariant = renderable.familyVariant.startsWith("Creation passable arch ")
-      ? renderable.familyVariant
-      : renderable.familyVariant
-          .replace(/ chunk -?\d+,-?\d+/g, "")
-          .replace(/ global batch \d+$/, "")
-          .replace(/ batch \d+$/, "");
+    const familyVariant = renderable.familyVariant
+      .replace(/ chunk -?\d+,-?\d+/g, "")
+      .replace(/ global batch \d+$/, "")
+      .replace(/ batch \d+$/, "");
     const current = counts.get(familyVariant) ?? { objects: 0, instances: 0 };
     current.objects += 1;
     current.instances += renderable.count;
@@ -577,25 +573,11 @@ function doorParityBaseline(fixture: string, handles: ReturnType<StaticDungeonSc
 const SCENE_CLASSIC_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
-  renderableObjects: 89,
-  renderableInstances: 301,
+  renderableObjects: 47,
+  renderableInstances: 240,
   familyVariants: [
-    "Classic barrels:1|6|9",
-    "Classic bench:0|2|4",
-    "Classic bench:2|4|4",
-    "Classic bookshelf:0|4|4",
-    "Classic bookshelf:1|4|4",
-    "Classic chair:0|2|4",
-    "Classic chair:1|2|4",
-    "Classic crates:1|6|6",
-    "Classic lectern:0|3|3",
-    "Classic lectern:2|9|9",
-    "Classic table:0|3|3",
-    "Classic table:1|3|3",
-    "Classic urns:0|8|8",
-    "Classic urns:2|8|12",
-    "Classic weapon-rack:0|3|3",
-    "Classic weapon-rack:1|6|6",
+    "Map pillar|28|44",
+    "Map sarco|3|3",
     "Room wall artwork 1|3|3",
     "Room wall artwork 3|1|1",
     "Runtime chest body|2|18",
@@ -603,15 +585,15 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Runtime door frame|2|44",
     "Runtime left door leaf|2|44",
     "Runtime right door leaf|2|44",
-    "Static prop contact shadows|1|34",
+    "Static prop contact shadows|1|12",
   ],
   doors: 22,
-  objectOccupied: 263,
-  solid: 43,
-  wallSprite: 73,
-  colliders: 43,
-  reservationsFingerprint: "fnv1a-ee453ef0",
-  fingerprint: "fnv1a-1c08472a",
+  objectOccupied: 183,
+  solid: 21,
+  wallSprite: 67,
+  colliders: 21,
+  reservationsFingerprint: "fnv1a-47a4af81",
+  fingerprint: "fnv1a-20a7df5c",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -780,10 +762,10 @@ describe("RDL-05 rigid prop catalog", () => {
       rightWorld.setDungeon(dungeon, getDungeonMood("ash"));
 
       const left = catalogBatchSnapshots(leftScene).filter((batch) =>
-        batch.name.startsWith("Classic "),
+        batch.name.startsWith("Map "),
       );
       const right = catalogBatchSnapshots(rightScene).filter((batch) =>
-        batch.name.startsWith("Classic "),
+        batch.name.startsWith("Map "),
       );
       expect(left.length).toBeGreaterThan(0);
       expect(right.map((batch) => batch.name)).toEqual(left.map((batch) => batch.name));
@@ -909,7 +891,7 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 130,
+        catalogGeometries: 86,
         doorGeometries: 6,
         materials: 42,
       });
@@ -999,7 +981,7 @@ describe("RDL-05 rigid prop catalog", () => {
         classicFirst,
       );
       expect(classicBaseline).toEqual(SCENE_CLASSIC_BASELINE);
-      expect(classicBatches.some((batch) => batch.name.startsWith("Classic "))).toBe(true);
+      expect(classicBatches.some((batch) => batch.name.startsWith("Map "))).toBe(true);
 
       const classicSecond = staticScene.build(classicDungeon, getDungeonMood("ash"), 0.72);
       expectBatchParity(classicBatches, catalogBatchSnapshots(group));

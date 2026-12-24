@@ -246,14 +246,6 @@ function residentFloorContract(runtime: ResidentFloorRuntime): object {
           audio: Boolean(fire.audio),
         },
       })),
-      floorSprites: runtime.floorBiomeSprites.map((sprite) => ({
-        x: rounded(sprite.x),
-        z: rounded(sprite.z),
-        yaw: rounded(sprite.baseYaw),
-        opacity: rounded(sprite.baseOpacity),
-        placement: sprite.placement,
-        mesh: meshSignature(sprite.mesh, slabY),
-      })),
       ambientBeams: runtime.ambientBeams.map((beam) => meshSignature(beam, slabY)),
       stoneBeams: runtime.stoneBeams.map((beam) => meshSignature(beam, slabY)),
     },
@@ -266,7 +258,6 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
     hazards: { cells: unknown[]; placements: unknown[]; systemStats: { rootChildren: number } };
     effects: {
       fires: unknown[];
-      floorSprites: unknown[];
       ambientBeams: unknown[];
       stoneBeams: unknown[];
     };
@@ -286,7 +277,6 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
     },
     effects: {
       fires: value.effects.fires.length,
-      floorSprites: value.effects.floorSprites.length,
       ambientBeams: value.effects.ambientBeams.length,
       stoneBeams: value.effects.stoneBeams.length,
     },
@@ -387,30 +377,30 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 15, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 18, fires: 15, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 14, floorSprites: 30, ambientBeams: 2, stoneBeams: 1 },
-    minimap: { doors: 18, fires: 14, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "1abd1b2e",
-  "57c51997",
-  "6fcc98f3",
-  "e1ea546a",
+  "3b2a2dd2",
+  "68cc9d48",
+  "42535c3d",
+  "8773e4e2",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {

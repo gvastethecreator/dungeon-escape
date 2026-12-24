@@ -219,6 +219,7 @@ export function createFloorCampfire(
   lit: boolean,
   materials: DungeonMaterials,
   variant = 0,
+  castLight = lit,
 ): FloorCampfireAssembly {
   const root = createLightingPropBase("floor-campfire", materials, variant);
   batchFloorCampfireBaseForRuntime(root, materials);
@@ -265,9 +266,10 @@ export function createFloorCampfire(
   root.add(vfx);
 
   const baseIntensity = 26;
-  const light = lit
-    ? new THREE.PointLight(0xd18b4c, baseIntensity, FIRE_LIGHT_TUNING.candleRange, 2.1)
-    : null;
+  const light =
+    lit && castLight
+      ? new THREE.PointLight(0xd18b4c, baseIntensity, FIRE_LIGHT_TUNING.candleRange, 2.1)
+      : null;
   const halos: THREE.Mesh[] = [groundGlow];
   if (light) {
     light.name = "Floor campfire point light";

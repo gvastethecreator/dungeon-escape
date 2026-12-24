@@ -1,16 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import { gridToWorld } from "../dungeon/gridCollision";
-import type { DungeonData } from "../dungeon/types";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import {
-  resolveSpecialRoomIdentity,
-  type SpecialRoomIdentity,
-  type SpecialRoomTraits,
-} from "./SpecialRoomIdentity";
-
-const SIGNAL_COLORS: Record<Exclude<SpecialRoomIdentity, "lake">, number> = {
+const SIGNAL_COLORS: Record<SpecialRoomSignalIdentity, number> = {
   grave: 0x71806c,
   treasure: 0xb98a46,
   shrine: 0x7181aa,
@@ -18,7 +10,7 @@ const SIGNAL_COLORS: Record<Exclude<SpecialRoomIdentity, "lake">, number> = {
   boss: 0xbd4840,
 };
 
-export type SpecialRoomSignalIdentity = Exclude<SpecialRoomIdentity, "lake">;
+export type SpecialRoomSignalIdentity = "grave" | "treasure" | "shrine" | "elite" | "boss";
 
 function transformed(
   geometry: THREE.BufferGeometry,
@@ -170,28 +162,4 @@ export function createSpecialRoomSignal(
     materialRoles: ["darkStone", "iron-emissive-inlay"],
   };
   return signal;
-}
-
-export function createSpecialRoomSignals(
-  dungeon: DungeonData,
-  traitsByRoom: ReadonlyMap<number, SpecialRoomTraits>,
-  materials: DungeonMaterials,
-  tileSize: number,
-): THREE.Group | null {
-  const root = new THREE.Group();
-  root.name = "Special room floor signals";
-  for (const room of dungeon.rooms) {
-    const traits = traitsByRoom.get(room.id);
-    const identity = traits ? resolveSpecialRoomIdentity(traits) : null;
-    if (!identity || identity === "lake") continue;
-    const signal = createSpecialRoomSignal(identity, materials);
-    const center = gridToWorld(dungeon, room.center, tileSize);
-    signal.position.set(center.x, 0.064, center.z);
-    signal.scale.setScalar(Math.min(1.25, Math.max(0.8, Math.min(room.width, room.height) / 5)));
-    signal.userData.roomId = room.id;
-    root.add(signal);
-  }
-  if (root.children.length === 0) return null;
-  root.userData.materialReference = materials.darkStone.name;
-  return root;
 }

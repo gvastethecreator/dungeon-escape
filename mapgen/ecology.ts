@@ -1,5 +1,5 @@
 import type { BiomeId } from "../src/systems/BiomeIdentity";
-import type { DungeonRoom, RoomBeat, Decoration } from "../src/dungeon/types";
+import type { DungeonDoorway, DungeonRoom, RoomBeat, Decoration } from "../src/dungeon/types";
 import { hashSeed } from "../src/core/random";
 
 // District size, preferred cut direction, landmark plan, extra paths,
@@ -34,9 +34,13 @@ export function furnish(
   width: number,
   biome: BiomeId,
   seed: string,
+  doorways: readonly DungeonDoorway[],
   density = 1,
 ) {
   const result: Decoration[] = [];
+  const doors = new Set(doorways.map(({ cell }) => cell.y * width + cell.x));
+  // Every floor has eight guaranteed power rewards, even with no bonus loot.
+  let chestSeats = 8;
   for (const room of rooms) {
     const { id, center } = room,
       beat = beats[id]!;
@@ -59,7 +63,13 @@ export function furnish(
     if (wet && beat.kind !== "safe" && beat.kind !== "exit") {
       for (let x = room.x; x < room.x + room.width; x++) {
         const y = room.y;
-        if (Math.abs(x - center.x) < 2 || center.y - y < 2 || ids[y * width + x] !== id) continue;
+        if (
+          Math.abs(x - center.x) < 2 ||
+          center.y - y < 2 ||
+          doors.has(y * width + x) ||
+          ids[y * width + x] !== id
+        )
+          continue;
         const kind = biome === "frost" || (biome === "sunken" && x < center.x) ? "lake" : "pool";
         result.push({ roomId: id, kind, x, y, rot: 0 });
       }
@@ -71,19 +81,21 @@ export function furnish(
         y = dy < 0 ? room.y : room.y + room.height - 1;
       if (
         (wet && y === room.y) ||
+        doors.has(y * width + x) ||
         ids[y * width + x] !== id ||
         Math.abs(x - center.x) < 2 ||
         Math.abs(y - center.y) < 2
       )
         continue;
       const kind =
-        beat.kind === "treasure" && !placed
+        beat.kind === "treasure" && !placed && chestSeats > 0
           ? "chest"
           : beat.kind === "safe"
             ? "campfire"
             : beat.kind === "stone"
               ? "pillar"
               : kinds[(key + placed) % kinds.length]!;
+      if (kind === "chest") chestSeats--;
       result.push({ roomId: id, kind, x, y, rot: Math.atan2(-dx, -dy) });
       if (++placed === (beat.kind === "arena" || beat.kind === "stone" ? 2 : 1)) break;
     }

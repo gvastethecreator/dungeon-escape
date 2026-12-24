@@ -18,11 +18,7 @@ const DOOR_ARCH_RISE = 0.62;
 
 export type DungeonDoorStyle = "dungeon" | "office";
 
-export interface DungeonArchOptions {
-  width?: number;
-  doorLeaf?: boolean;
-  /** Full masonry height so the frame seals the room to the ceiling. */
-  wallHeight?: number;
+export interface DungeonDoorOptions {
   /** Clear height of the walkable opening under the lintel. */
   openingHeight?: number;
   /** Office doors stay square; dungeon doors gain a curved masonry trim. */
@@ -207,62 +203,6 @@ function addDoorSurround(
   }
 }
 
-/** Wall panel with a true arched opening, its ring of voussoirs, posts and imposts. */
-function addStoneArch(
-  parts: THREE.BufferGeometry[],
-  width: number,
-  openingWidth: number,
-  wallHeight: number,
-  depth: number,
-): { springline: number; apex: number } {
-  const half = openingWidth / 2;
-  const postWidth = (width - openingWidth) / 2;
-  const springline = 1.92;
-  const rise = Math.min(half, wallHeight - 0.62 - springline);
-  const pointAt = archCurve(half, springline, rise);
-  parts.push(archPanel(pointAt, half, springline, wallHeight, depth));
-
-  for (const side of [-1, 1]) {
-    const x = side * (half + postWidth / 2);
-    parts.push(
-      boxGeometry([postWidth, wallHeight, depth], [x, wallHeight / 2, 0]),
-      // The plinth and the impost break the post where the weight changes.
-      bevelBlock([postWidth + 0.09, 0.3, depth + 0.13], [x, 0.15, 0]),
-      bevelBlock([postWidth + 0.1, 0.15, depth + 0.15], [x, springline - 0.075, 0]),
-    );
-  }
-
-  const stones = 9;
-  const joint = 0.022;
-  for (let index = 0; index < stones; index += 1) {
-    const from = (index / stones) * Math.PI + joint;
-    const to = ((index + 1) / stones) * Math.PI - joint;
-    const key = index === (stones - 1) / 2;
-    const outer = key ? 0.4 : index % 2 === 0 ? 0.27 : 0.32;
-    for (const face of [1, -1] as const) {
-      parts.push(
-        reliefBlockGeometry(
-          [pointAt(from, 0), pointAt(from, outer), pointAt(to, outer), pointAt(to, 0)],
-          (face * depth) / 2,
-          face * (depth / 2 + (key ? 0.1 : 0.055)),
-          0.026,
-          STONE_TILE_METERS,
-        ),
-      );
-    }
-  }
-  return { springline, apex: springline + rise };
-}
-
-function bevelBlock(
-  size: readonly [number, number, number],
-  position: readonly [number, number, number],
-): THREE.BufferGeometry {
-  const geometry = bevelBoxGeometry(size, 0.03);
-  projectBoxUvs(geometry, "y", [position[1], position[0]], STONE_TILE_METERS);
-  return geometry.translate(...position);
-}
-
 function addRectangularDoorFrame(
   parts: THREE.BufferGeometry[],
   width: number,
@@ -331,12 +271,11 @@ export function doorwayPlacement(
   };
 }
 
-export function createDungeonArch(
+export function createDungeonDoor(
   materials: DungeonMaterials,
+  width = 2.4,
+  wallHeight = 4.4,
   {
-    width = 2.06,
-    doorLeaf = false,
-    wallHeight = 4.4,
     openingHeight = 2.35,
     style = "dungeon",
     curvedArch = style !== "office",
@@ -344,7 +283,7 @@ export function createDungeonArch(
     surroundMaterial = materials.stone,
     leafMaterial = materials.wood,
     hardwareMaterial = materials.iron,
-  }: DungeonArchOptions = {},
+  }: DungeonDoorOptions = {},
 ): THREE.Group {
   const safeWidth = Math.max(1.64, width);
   const safeWallHeight = Math.max(2.8, wallHeight);
@@ -352,17 +291,17 @@ export function createDungeonArch(
   const postHalfWidth = 0.14;
   const frameDepth = 0.42;
   const root = new THREE.Group();
-  root.name = doorLeaf ? "Closed dungeon doorway" : "Passable creation arch";
-  root.userData.passable = !doorLeaf;
-  root.userData.closed = doorLeaf;
+  root.name = "Closed dungeon doorway";
+  root.userData.passable = false;
+  root.userData.closed = true;
   root.userData.clearance = safeWidth - postHalfWidth * 4;
   root.userData.wallHeight = safeWallHeight;
   root.userData.openingHeight = safeOpening;
   root.userData.doorStyle = style;
   root.userData.curvedArch = curvedArch;
-  const archedDoor = doorLeaf && style !== "office";
-  root.userData.frameShape = archedDoor || (!doorLeaf && curvedArch) ? "curved" : "rectangular";
-  root.userData.rearClosed = doorLeaf;
+  const archedDoor = style !== "office";
+  root.userData.frameShape = archedDoor ? "curved" : "rectangular";
+  root.userData.rearClosed = true;
   root.userData.asset = style === "office" ? "office-door" : "dungeon-door";
   root.userData.reference = `assets-source/imagegen/model-references-v2/architecture/${root.userData.asset}-three-view.png`;
   root.userData.qualityContract = `.scratch/img2threejs/model-references-v2/architecture/${root.userData.asset}/spec.json`;
@@ -379,16 +318,6 @@ export function createDungeonArch(
   const stoneParts: THREE.BufferGeometry[] = [];
   if (archedDoor) {
     addArchedDoorFrame(stoneParts, doorCurve, half, doorSpringline, safeWallHeight, frameDepth);
-  } else if (!doorLeaf && curvedArch) {
-    const { springline, apex } = addStoneArch(
-      stoneParts,
-      safeWidth,
-      openingWidth,
-      safeWallHeight,
-      frameDepth,
-    );
-    root.userData.springline = springline;
-    root.userData.apex = apex;
   } else {
     addRectangularDoorFrame(stoneParts, safeWidth, safeOpening, safeWallHeight, frameDepth);
   }
@@ -398,7 +327,6 @@ export function createDungeonArch(
   frame.castShadow = true;
   frame.receiveShadow = true;
   root.add(frame);
-  if (!doorLeaf) return root;
   if (archedDoor) {
     const surroundParts: THREE.BufferGeometry[] = [];
     addDoorSurround(surroundParts, doorCurve, half, doorSpringline, frameDepth / 2);
@@ -539,13 +467,4 @@ export function createDungeonArch(
   root.userData.transomSealed = true;
   root.userData.openDistance = DOOR_DEFAULT_OPEN_DISTANCE;
   return root;
-}
-
-export function createDungeonDoor(
-  materials: DungeonMaterials,
-  width = 2.4,
-  wallHeight = 4.4,
-  appearance: Omit<DungeonArchOptions, "width" | "wallHeight" | "doorLeaf"> = {},
-): THREE.Group {
-  return createDungeonArch(materials, { ...appearance, width, doorLeaf: true, wallHeight });
 }

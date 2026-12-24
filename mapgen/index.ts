@@ -454,6 +454,7 @@ export function assemble(
       width,
       options.biome ?? "ancient",
       seed,
+      doorways,
       options.decorDensity,
     ),
     seedHash: hashSeed(seed),

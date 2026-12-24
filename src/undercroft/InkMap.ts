@@ -134,7 +134,7 @@ export class Plan {
       );
     }
     for (const d of dungeon.decoration ?? [])
-      this.#keys.set(d.roomId, `${this.#keys.get(d.roomId)};${d.kind},${d.x},${d.y}`);
+      this.#keys.set(d.roomId, `${this.#keys.get(d.roomId)};${d.kind},${d.x},${d.y},${d.rot}`);
   }
 
   kind(id: number): RoomBeatKind {
@@ -443,7 +443,13 @@ export class InkMap {
         wash.fillStyle = look.liquid;
         wash.fillRect(Math.floor(X(d.x)), Math.floor(Y(d.y)), cell, cell);
       }
-      if (!bare || d.kind !== "chest") drawDecoration(ink, d.kind, X(d.x), Y(d.y), s, look);
+      if (!bare || d.kind !== "chest") {
+        ink.save();
+        ink.translate(X(d.x) + s / 2, Y(d.y) + s / 2);
+        ink.rotate(-d.rot);
+        drawDecoration(ink, d.kind, -s / 2, -s / 2, s, look);
+        ink.restore();
+      }
     }
     crisp(ink, look, bx, by, bw, bh);
 

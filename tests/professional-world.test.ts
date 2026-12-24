@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import { createDungeonArch, createDungeonDoor, doorwayPlacement } from "../src/world/DoorFactory";
+import { createDungeonDoor, doorwayPlacement } from "../src/world/DoorFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import { createReliquaryAltar } from "../src/world/ReliquaryAltar";
 import { roomTheme } from "../src/world/RoomArtDirection";
@@ -24,8 +24,7 @@ import { createDungeonProp } from "../src/world/DungeonPropKit";
 import { getRoomPropScale } from "../src/world/RoomPropFactory";
 import { createImageSculptedProp } from "../src/world/ImageSculptedPropKit";
 import { createImageSculptedClutter } from "../src/world/ImageSculptedClutterKit";
-import { findNearestPropCell, isProtectedTraversalCell } from "../src/world/PropPlacement";
-import { dressingPropScale } from "../src/world/StaticDungeonScene";
+import { isProtectedTraversalCell } from "../src/world/PropPlacement";
 
 describe("professional world kit", () => {
   test("reliquary exposes action pivots, sockets and collider metadata", () => {
@@ -48,16 +47,6 @@ describe("professional world kit", () => {
     const bounds = new THREE.Box3().setFromObject(door);
     expect(bounds.max.y).toBeGreaterThan(4.2);
     expect(bounds.max.y).toBeLessThanOrEqual(4.5);
-  });
-
-  test("dungeon arches keep a real player-width opening", () => {
-    const arch = createDungeonArch(createDungeonMaterials(), { width: 2.4, wallHeight: 4.4 });
-    expect(arch.userData.passable).toBe(true);
-    expect(arch.userData.clearance).toBeGreaterThanOrEqual(1.2);
-    expect(arch.getObjectByName("Door leaf hinge")).toBeUndefined();
-    const bounds = new THREE.Box3().setFromObject(arch);
-    expect(bounds.max.y).toBeGreaterThan(4.2);
-    expect(arch.userData.curvedArch).toBe(true);
   });
 
   test("Backrooms office doors use square frames and push bars", () => {
@@ -135,9 +124,6 @@ describe("professional world kit", () => {
     const doorway = dungeon.topology!.doorways[0]!;
     expect(isProtectedTraversalCell(dungeon, doorway.cell)).toBe(true);
     expect(isProtectedTraversalCell(dungeon, doorway.outside)).toBe(true);
-    const relocated = findNearestPropCell(dungeon, doorway.cell, new Set());
-    expect(relocated).not.toBeNull();
-    expect(isProtectedTraversalCell(dungeon, relocated!)).toBe(false);
   });
 
   test("room props and pickups use authored 3D assemblies", () => {
@@ -169,9 +155,6 @@ describe("professional world kit", () => {
     expect(tableSizes.every((size) => size.z >= 1.05 && size.z <= 1.4)).toBe(true);
     expect(tableSizes.every((size) => size.y >= 0.9 && size.y <= 1.15)).toBe(true);
     // Tables stay full size in small rooms; tall props may shrink slightly.
-    expect(dressingPropScale("table", 4)).toBe(1);
-    expect(dressingPropScale("bookshelf", 4)).toBeCloseTo(0.95);
-    expect(dressingPropScale("reliquary", 8)).toBe(0.78);
   });
 
   test("common props use joined, beveled geometry instead of plain block silhouettes", () => {

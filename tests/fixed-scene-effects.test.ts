@@ -4,11 +4,7 @@ import * as THREE from "three";
 import { FixedSceneEffects } from "../src/world/FixedSceneEffects";
 import { createLiquidMaterial } from "../src/world/LiquidSectionKit";
 import { createNoiseFlame } from "../src/world/ProceduralFlameVfx";
-import type {
-  StaticCeilingBiomeSprite,
-  StaticFireEffect,
-  StaticFloorBiomeSprite,
-} from "../src/world/StaticDungeonScene";
+import type { StaticCeilingBiomeSprite, StaticFireEffect } from "../src/world/StaticDungeonScene";
 import { createVolumetricBeam } from "../src/world/VolumetricBeam";
 
 describe("FixedSceneEffects", () => {
@@ -37,17 +33,6 @@ describe("FixedSceneEffects", () => {
       phase: 0.4,
       losOpen: true,
       losAge: 0,
-    };
-    const spriteMaterial = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.8 });
-    const spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), spriteMaterial);
-    const sprite: StaticFloorBiomeSprite = {
-      mesh: spriteMesh,
-      material: spriteMaterial,
-      baseOpacity: 0.8,
-      x: 0,
-      z: 0,
-      baseYaw: 0,
-      placement: "floor-standing",
     };
     const ceilingMaterial = new THREE.MeshStandardMaterial({ transparent: true, opacity: 1 });
     const ceilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ceilingMaterial);
@@ -93,7 +78,6 @@ describe("FixedSceneEffects", () => {
       viewerPosition: new THREE.Vector3(3, 1.62, 4),
       dungeon: null,
       tileSize: 2.4,
-      floorSprites: [sprite],
       ceilingSprites: [ceilingSprite, clampedCeilingSprite],
       fires: [fire],
       portalBeam,
@@ -127,10 +111,6 @@ describe("FixedSceneEffects", () => {
     }
     expect((liquidMaterial.userData.liquidTime as { value: number }).value).toBe(2.5);
     expect(liquidMaterial.map?.offset.x).toBeCloseTo(0.03, 5);
-    expect(spriteMesh.visible).toBe(true);
-    expect(spriteMesh.userData.distanceFade).toBeGreaterThan(0);
-    expect(spriteMaterial.opacity).toBeLessThanOrEqual(sprite.baseOpacity);
-    expect(spriteMesh.rotation.y).toBeCloseTo(Math.atan2(3, 4), 5);
     expect(ceilingMesh.visible).toBe(true);
     expect(ceilingMaterial.opacity).toBe(1);
     expect(ceilingMesh.rotation.y).toBeCloseTo(Math.atan2(3, 4), 5);

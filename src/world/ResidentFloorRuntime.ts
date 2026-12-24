@@ -12,11 +12,7 @@ import type {
   StaticPickupActor,
   StaticStairActor,
 } from "./StaticDungeonActorTypes";
-import type {
-  StaticCeilingBiomeSprite,
-  StaticFireEffect,
-  StaticFloorBiomeSprite,
-} from "./StaticDungeonScene";
+import type { StaticCeilingBiomeSprite, StaticFireEffect } from "./StaticDungeonScene";
 import type { ResidentEnemyRuntime } from "./ResidentEnemyRuntime";
 import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
 import type { UncannyWallRuntime } from "./UncannyWallRuntime";
@@ -102,7 +98,6 @@ export interface ResidentFloorRuntime {
   readonly chestBatchRoots: readonly THREE.Group[];
   /** Fires and related LOD/LOS state are authored and updated by one floor only. */
   readonly fires: readonly StaticFireEffect[];
-  readonly floorBiomeSprites: readonly StaticFloorBiomeSprite[];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[];
   readonly ambientBeams: readonly THREE.Mesh[];
   readonly stoneBeams: readonly THREE.Mesh[];
@@ -144,8 +139,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   readonly chestBatchRoots: readonly THREE.Group[] = this.mutableChestBatchRoots;
   private readonly mutableFires: StaticFireEffect[] = [];
   readonly fires: readonly StaticFireEffect[] = this.mutableFires;
-  private readonly mutableFloorBiomeSprites: StaticFloorBiomeSprite[] = [];
-  readonly floorBiomeSprites: readonly StaticFloorBiomeSprite[] = this.mutableFloorBiomeSprites;
   private readonly mutableCeilingBiomeSprites: StaticCeilingBiomeSprite[] = [];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[] =
     this.mutableCeilingBiomeSprites;
@@ -247,11 +240,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   registerFire(fire: StaticFireEffect): void {
     this.assertActive();
     this.mutableFires.push(fire);
-  }
-
-  registerFloorBiomeSprite(sprite: StaticFloorBiomeSprite): void {
-    this.assertActive();
-    this.mutableFloorBiomeSprites.push(sprite);
   }
 
   registerCeilingBiomeSprite(sprite: StaticCeilingBiomeSprite): void {
@@ -398,7 +386,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
       this.mutableDoorBatchRoots.length = 0;
       this.mutableChestBatchRoots.length = 0;
       this.mutableFires.length = 0;
-      this.mutableFloorBiomeSprites.length = 0;
       this.mutableCeilingBiomeSprites.length = 0;
       this.mutableUncannyWallRuntime = null;
       this.mutableAmbientBeams.length = 0;

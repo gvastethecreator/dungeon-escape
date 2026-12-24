@@ -201,7 +201,7 @@ function classicRenderableSnapshot(root: THREE.Object3D, floorY: number) {
   }> = [];
   root.traverse((object) => {
     if (!(object instanceof THREE.InstancedMesh)) return;
-    if (!object.name.startsWith("Classic ") && !object.name.startsWith("Room wall artwork ")) {
+    if (!object.name.startsWith("Map ") && !object.name.startsWith("Room wall artwork ")) {
       return;
     }
     const local = new THREE.Matrix4();
@@ -598,7 +598,6 @@ function expectFailedBuildCleanup(scene: StaticDungeonScene, group: THREE.Group)
   expect(handles.solidColliders).toHaveLength(0);
   expect(handles.objectiveClearanceCells.size).toBe(0);
   expect(handles.hazardCells.size).toBe(0);
-  expect(handles.floorBiomeSprites).toHaveLength(0);
   expect(handles.wallSpriteOccupiedCells.size).toBe(0);
   expect(handles.stoneBeams).toHaveLength(0);
   expect(handles.ambientBeams).toHaveLength(0);

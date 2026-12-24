@@ -9,6 +9,7 @@ import {
   float,
   materialColor,
   positionGeometry,
+  positionLocal,
   sin,
   texture,
   uniform,
@@ -27,14 +28,15 @@ function applyLiquidMaterialTsl(
   map: THREE.Texture,
 ): void {
   const lake = kind === "lake";
-  const waveAmplitude = float(lake ? 0.006 : 0.01);
+  const waveAmplitude = float(lake ? 0.003 : 0.006);
   const rippleStrength = float(lake ? 0.035 : 0.075);
 
   material.positionNode = Fn(() => {
     const wave = sin(positionGeometry.x.mul(1.65).add(liquidTimeUniform.mul(1.15))).add(
       sin(positionGeometry.z.mul(2.2).sub(liquidTimeUniform.mul(0.82))),
     );
-    return positionGeometry.add(vec3(0, wave.mul(waveAmplitude), 0));
+    // Three applies the instance transform before positionNode. Keep the cell offset.
+    return positionLocal.add(vec3(0, wave.mul(waveAmplitude), 0));
   })();
 
   const liquidUv = uv();

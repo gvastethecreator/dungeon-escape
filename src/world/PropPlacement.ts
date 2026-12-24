@@ -9,18 +9,6 @@ const CARDINALS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
 ];
 
-/** Props that read correctly only when their back sits on a wall. */
-export const WALL_HUGGING_KINDS = new Set([
-  "bookshelf",
-  "lectern",
-  "weapon-rack",
-  "ossuary-cabinet",
-  "urns",
-  "coffin",
-  "banner",
-  "high-chair",
-]);
-
 export interface WallSeat {
   cell: GridCell;
   /** Unit direction from wall into the room (prop faces this way). */
@@ -63,30 +51,53 @@ export function isProtectedTraversalCell(dungeon: DungeonData, cell: GridCell): 
   return false;
 }
 
-export function findNearestPropCell(
-  dungeon: DungeonData,
-  origin: GridCell,
-  occupied: PlacementOccupancyQuery,
-  maxRadius = 4,
-  isExtraBlocked: (cell: GridCell) => boolean = () => false,
-): GridCell | null {
-  for (let radius = 1; radius <= maxRadius; radius += 1) {
-    for (let offsetY = -radius; offsetY <= radius; offsetY += 1) {
-      for (let offsetX = -radius; offsetX <= radius; offsetX += 1) {
-        if (Math.max(Math.abs(offsetX), Math.abs(offsetY)) !== radius) continue;
-        const cell = { x: origin.x + offsetX, y: origin.y + offsetY };
-        if (dungeon.grid[cell.y]?.[cell.x] !== FLOOR) continue;
-        if (
-          isPlacementOccupied(occupied, cell) ||
-          isProtectedTraversalCell(dungeon, cell) ||
-          isExtraBlocked(cell)
-        )
-          continue;
-        return cell;
-      }
+/** True when the free cells around `cell` still reach each other without it. */
+export function keepsNeighboursJoined(
+  room: DungeonRoom,
+  cell: GridCell,
+  isFree: (cell: GridCell) => boolean,
+): boolean {
+  const open = (next: GridCell): boolean =>
+    next.x >= room.x &&
+    next.y >= room.y &&
+    next.x < room.x + room.width &&
+    next.y < room.y + room.height &&
+    !(next.x === cell.x && next.y === cell.y) &&
+    isFree(next);
+  const key = (next: GridCell): number => next.y * 4096 + next.x;
+  const neighbours = CARDINALS.map(([dx, dy]) => ({ x: cell.x + dx, y: cell.y + dy })).filter(open);
+  if (neighbours.length < 2) return true;
+  const queue = [neighbours[0]!];
+  const seen = new Set(queue.map(key));
+  for (const at of queue) {
+    for (const [dx, dy] of CARDINALS) {
+      const next = { x: at.x + dx, y: at.y + dy };
+      if (seen.has(key(next)) || !open(next)) continue;
+      seen.add(key(next));
+      queue.push(next);
     }
   }
-  return null;
+  return neighbours.every((next) => seen.has(key(next)));
+}
+
+/** Quarter turn that shows the front of an object in `cell` to the nearest door of the room. */
+export function rotationToNearestDoor(
+  dungeon: DungeonData,
+  roomId: number,
+  cell: GridCell,
+): number {
+  let best: readonly [number, number] = [0, 1];
+  let bestDistance = Infinity;
+  for (const door of dungeon.topology?.doorways ?? []) {
+    if (door.roomId !== roomId) continue;
+    const dx = door.cell.x - cell.x;
+    const dy = door.cell.y - cell.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0 || distance >= bestDistance) continue;
+    bestDistance = distance;
+    best = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  }
+  return facingRotation(best[0], best[1]);
 }
 
 /** Floor cells that touch masonry, with the direction the prop should face (into the room). */
@@ -203,19 +214,6 @@ export function wallHugWorldOffset(
   return {
     x: -intoDx * towardWall,
     z: -intoDy * towardWall,
-  };
-}
-
-/** Shift a corner prop toward two adjacent walls while leaving a safe inset. */
-export function cornerHugWorldOffset(
-  corner: Pick<CornerSeat, "wallADx" | "wallADy" | "wallBDx" | "wallBDy">,
-  tileSize: number,
-  depth = 0.22,
-): { x: number; z: number } {
-  const towardWall = tileSize * 0.5 - depth;
-  return {
-    x: -(corner.wallADx + corner.wallBDx) * towardWall,
-    z: -(corner.wallADy + corner.wallBDy) * towardWall,
   };
 }
 

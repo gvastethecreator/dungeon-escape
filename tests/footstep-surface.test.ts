@@ -16,14 +16,9 @@ function masks(kind: keyof LiquidMasks): LiquidMasks {
 
 describe("footstep surface", () => {
   test("uses the rendered liquid masks for wet footsteps", () => {
-    expect(footstepSurfaceAt(dungeon, masks("pools"), "ancient", cell)).toBe("water");
-    expect(footstepSurfaceAt(dungeon, masks("pools"), "ancient", dungeon.exit)).toBe("stone");
-  });
-
-  test("keeps molten and frozen surfaces dry until traversal supports them", () => {
-    for (const biome of ["molten", "frost"]) {
-      expect(footstepSurfaceAt(dungeon, masks("lakes"), biome, cell)).toBe("stone");
-    }
+    expect(footstepSurfaceAt(dungeon, masks("pools"), cell)).toBe("water");
+    expect(footstepSurfaceAt(dungeon, masks("pools"), dungeon.exit)).toBe("stone");
+    expect(footstepSurfaceAt(dungeon, masks("lakes"), cell)).toBe("water");
   });
 
   test("controller and play loop suppress airborne and landing footsteps", async () => {
