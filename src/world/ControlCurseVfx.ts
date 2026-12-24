@@ -3,6 +3,7 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
+import { addPointSpriteUv } from "./pointSpriteUv";
 
 export interface ControlCurseViewer {
   x: number;
@@ -55,6 +56,7 @@ function makePoints(
   for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -1000;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  addPointSpriteUv(geometry);
   geometry.setDrawRange(0, count);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 4);
   const points = new THREE.Points(

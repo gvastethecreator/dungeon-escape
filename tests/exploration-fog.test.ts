@@ -70,15 +70,19 @@ describe("exploration-aware first-person fog", () => {
 
   test("feeds the multiplier into the existing biome and threat fog owner", () => {
     const scene = new THREE.Scene();
-    const lighting = new LightingRig(scene);
+    const camera = new THREE.PerspectiveCamera(70, 1.7, 0.08, 120);
+    const lighting = new LightingRig(scene, camera);
     const base = lighting.fog.density;
     lighting.update(10, new THREE.Vector3(), null, undefined, 2.2);
     expect(lighting.fog.density).toBeCloseTo(base * 2.2, 4);
+    expect(camera.far).toBeLessThan(120);
+    expect(camera.far * lighting.fog.density).toBeGreaterThanOrEqual(3);
     lighting.update(10, new THREE.Vector3(), null, undefined, 1);
     expect(lighting.fog.density).toBeCloseTo(base, 4);
     // Clarity multipliers below 1 are allowed (temporary fog-clear pickup).
     lighting.update(10, new THREE.Vector3(), null, undefined, 0.18);
     expect(lighting.fog.density).toBeCloseTo(base * 0.18, 4);
+    expect(camera.far).toBe(120);
     lighting.dispose();
   });
 });

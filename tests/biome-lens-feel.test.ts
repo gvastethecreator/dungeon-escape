@@ -32,10 +32,10 @@ describe("biome lens feel", () => {
   });
 
   test("host wires biome lens into the post pass next to hazard feel", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const main = await Bun.file(new URL("../src/player/PlayView.ts", import.meta.url)).text();
     expect(main).toContain("computeBiomeLensFeel");
     expect(main).toContain("setBiomeLensFeel");
-    expect(main).toContain("biomeLens.waterWarp");
+    expect(main).toContain(".waterWarp");
   });
 
   test("post pass owns water warp UV noise independent of heatwave", async () => {

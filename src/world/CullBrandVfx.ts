@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
 import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
+import { addPointSpriteUv } from "./pointSpriteUv";
 
 export interface CullBrandViewer {
   x: number;
@@ -69,6 +70,7 @@ export class CullBrandVfx {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    addPointSpriteUv(geometry);
     geometry.setDrawRange(0, EMBER_COUNT);
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 4);
     this.embers = new THREE.Points(

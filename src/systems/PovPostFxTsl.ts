@@ -12,7 +12,7 @@ import {
   RendererUtils,
   RenderPipeline,
   RenderTarget,
-  TempNode,
+  Node,
 } from "three/webgpu";
 import {
   Fn,
@@ -312,7 +312,7 @@ function buildCompositeNode(
     const vignette = smoothstep(float(POV_VIGNETTE_INNER_RADIUS), float(1.18), length(vignetteUv));
     gradedColor.mulAssign(float(1).sub(vignette.mul(u.uVignette)));
 
-    return vec4(clamp(gradedColor, 0, 1), 1);
+    return vec4(max(gradedColor, vec3(0)), 1);
   })();
 }
 
@@ -368,15 +368,15 @@ function buildLightCompositeNode(inputTexture: any, u: PovPostFxTslUniformState)
     vignetteUv.x.mulAssign(0.82);
     const vignette = smoothstep(float(POV_VIGNETTE_INNER_RADIUS), float(1.18), length(vignetteUv));
     color.mulAssign(float(1).sub(vignette.mul(u.uVignette)));
-    return vec4((clamp as any)(color, vec3(0), vec3(1)), 1);
+    return vec4(max(color, vec3(0)), 1);
   })();
 }
 
 const rendererState = { current: undefined as unknown };
 const historyQuad = /*@__PURE__*/ new QuadMesh(new NodeMaterial());
-const HistoryTempNode = TempNode as unknown as { new (type: string): any };
+const HistoryNode = Node as unknown as { new (type: string): any };
 
-class PovCrtHistoryNode extends HistoryTempNode {
+class PovCrtHistoryNode extends HistoryNode {
   readonly textureNode: any;
   private readonly uniforms: PovPostFxTslUniformState;
   private compTarget: RenderTarget;
@@ -477,6 +477,7 @@ class PovCrtHistoryNode extends HistoryTempNode {
 
   private createHistoryTarget(name: string): RenderTarget {
     const target = new RenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
       depthBuffer: false,
       stencilBuffer: false,
     });
@@ -521,13 +522,21 @@ export class PovPostFxTslPipeline {
     }
     this.scenePass = pass(scene, camera);
     this.pipeline = new RenderPipeline(renderer as never);
-    // The scene pass output already carries the renderer's tone/color transform.
-    // Reapplying it here lifts shadows and washes the WebGPU composite.
-    this.pipeline.outputColorTransform = false;
+    // Composite in linear space, then let RenderPipeline apply the canvas transform once.
+    this.pipeline.outputColorTransform = true;
     const beauty = this.scenePass.getTextureNode("output");
     this.historyNode = new PovCrtHistoryNode(beauty, this.uniforms);
     this.historyNode.setSize(this.historyWidth, this.historyHeight);
     this.updateOutputNode();
+  }
+
+  async compileAsync(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+  ): Promise<void> {
+    this.ensure(renderer, scene, camera);
+    await this.scenePass!.compileAsync(renderer as never);
   }
 
   setCrtEnabled(value: boolean): void {

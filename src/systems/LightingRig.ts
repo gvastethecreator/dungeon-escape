@@ -76,7 +76,13 @@ export class LightingRig {
   private readonly fogScratch = new THREE.Color();
   private readonly mistScratch = new THREE.Color();
 
-  constructor(private readonly scene: THREE.Scene) {
+  private readonly maxDepth: number;
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly camera?: THREE.PerspectiveCamera,
+  ) {
+    this.maxDepth = camera?.far ?? 0;
     scene.background = new THREE.Color(DEFAULT_MOOD.background);
     scene.fog = this.fog;
     // Cool high bounce + warm-ish ground so stone reads without a sun disk.
@@ -138,11 +144,12 @@ export class LightingRig {
     this.mistScratch.setHex(mood.mistColor);
     // Bright mist → pull fog color less; dark mist → allow a little air color.
     const mistLum = moodColorLuminance(mood.mistColor);
-    const airBlend = THREE.MathUtils.clamp(0.1 - mistLum * 0.07, 0.02, 0.09);
+    const airBlend = THREE.MathUtils.clamp(0.054 - mistLum * 0.05, 0.015, 0.048);
     this.fog.color.copy(this.fogScratch).lerp(this.mistScratch, airBlend);
     this.fog.density = this.baseFogDensity;
 
-    this.scene.background = new THREE.Color(mood.background);
+    // Match the far plane to fully obscured surfaces at the end of long halls.
+    this.scene.background = this.fog.color;
     this.hemisphere.color.setHex(mood.hemiSky);
     this.hemisphere.groundColor.setHex(mood.hemiGround);
     this.hemisphere.intensity =
@@ -253,16 +260,27 @@ export class LightingRig {
     this.playerBeamTarget.updateMatrixWorld();
 
     const threat = nearestThreat !== null && nearestThreat < 6 ? 1 - nearestThreat / 6 : 0;
-    // Threat closes the fog slightly and boosts the lantern — readable panic, not a full blackout.
+    // Keep a few tiles of sight in unexplored rooms. Soften the densest fog
+    // without changing clarity, the escape phase or the underlying exploration curve.
     // Multipliers below 1 come from the temporary clarity pickup (fog clear).
     // Multipliers above 1 come from gloom curse denser air.
+    const fog = THREE.MathUtils.clamp(explorationFogMultiplier, 0.08, 9.5);
+    const depth = fog <= 2.2 ? fog : 2.2 + (fog - 2.2) * 0.14;
     this.fog.density = THREE.MathUtils.damp(
       this.fog.density,
-      this.baseFogDensity * THREE.MathUtils.clamp(explorationFogMultiplier, 0.08, 9.5) +
-        threat * 0.0035,
+      this.baseFogDensity * depth * (1 - threat * 0.14),
       1.7,
       delta,
     );
+    // FogExp2 leaves exp(-9) of the surface at this depth. Quantize outwards
+    // so small fog changes don't rebuild the projection on every frame.
+    if (this.camera) {
+      const far = Math.min(this.maxDepth, Math.max(24, Math.ceil(3 / this.fog.density / 4) * 4));
+      if (this.camera.far !== far) {
+        this.camera.far = far;
+        this.camera.updateProjectionMatrix();
+      }
+    }
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
     const threatBoost = threat * PLAYER_LANTERN_TUNING.threatBoost;
     this.playerFill.intensity = THREE.MathUtils.damp(

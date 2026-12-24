@@ -79,8 +79,23 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
   );
 }
 
+/** How much of the drawn color survives, its value, and how much of its hue. */
+export const BIOME_DECOR_BLEND = { weight: 0.6, value: 0.96, saturation: 1 } as const;
+/** Ceiling cards hang flat against the dark. At the floor value they looked self-lit. */
+export const BIOME_CEILING_DECOR_BLEND = { weight: 0.36, value: 0.5, saturation: 0.3 } as const;
+
+/** Ceiling tint without most of its hue: the ochre of Ancient read as a lamp in the dark. */
+export function biomeCeilingDecorTint(mood: DungeonMood): THREE.Color {
+  const tint = biomeDecorTint(mood, "ceiling");
+  const luma = tint.r * 0.2126 + tint.g * 0.7152 + tint.b * 0.0722;
+  return tint.lerp(new THREE.Color().setScalar(luma), 0.72);
+}
+
 /** Pull authored sprite color and value toward the extracted surface palette. */
-export function integrateBiomeDecorShader(shader: { fragmentShader: string }): void {
+export function integrateBiomeDecorShader(
+  shader: { fragmentShader: string },
+  blend: { weight: number; value: number; saturation: number } = BIOME_DECOR_BLEND,
+): void {
   const mapChunk = "#include <map_fragment>";
   if (shader.fragmentShader.includes(mapChunk)) {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -91,8 +106,9 @@ export function integrateBiomeDecorShader(shader: { fragmentShader: string }): v
       float biomeDecorRelativeLuma = clamp(biomeDecorLuma / biomeDecorTintLuma, 0.0, 1.0);
       float biomeDecorSurfaceValue = mix(0.32, 0.82, smoothstep(0.08, 0.92, biomeDecorRelativeLuma));
       vec3 biomeDecorSurfaceTone = diffuse * biomeDecorSurfaceValue;
-      diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, 0.6);
-      diffuseColor.rgb *= 0.96;`,
+      diffuseColor.rgb = mix(vec3(biomeDecorLuma), diffuseColor.rgb, float(${blend.saturation}));
+      diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, ${blend.weight});
+      diffuseColor.rgb *= ${blend.value};`,
     );
   }
   const fogChunk = "#include <fog_fragment>";
@@ -191,7 +207,7 @@ function createBiomeWallDecalMaterialGlsl(
     fog: true,
   });
   material.toneMapped = true;
-  material.onBeforeCompile = integrateBiomeDecorShader;
+  material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpriteWallDecal = true;
@@ -232,15 +248,19 @@ function createBiomeFloorSpriteMaterialGlsl(
   alphaTest: number,
 ): THREE.MeshStandardMaterial {
   const isFloorDecal = placement === "floor-decal";
+  const blend = placement === "ceiling-hanging" ? BIOME_CEILING_DECOR_BLEND : BIOME_DECOR_BLEND;
   const paletteRole: BiomeSurfacePaletteRole =
     placement === "ceiling-hanging" ? "ceiling" : "floor";
   const palette = biomeSurfacePalette(mood.id, paletteRole);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
-    color: biomeDecorTint(mood, paletteRole),
+    color:
+      placement === "ceiling-hanging"
+        ? biomeCeilingDecorTint(mood)
+        : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.12 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -256,14 +276,14 @@ function createBiomeFloorSpriteMaterialGlsl(
     fog: true,
   });
   material.toneMapped = true;
-  material.onBeforeCompile = integrateBiomeDecorShader;
+  material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
   material.userData.biomeSpriteBillboard =
     placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
-  material.userData.authoredColorWeight = 0.6;
-  material.userData.brightness = 0.96;
+  material.userData.authoredColorWeight = blend.weight;
+  material.userData.brightness = blend.value;
   material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;

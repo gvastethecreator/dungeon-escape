@@ -282,7 +282,9 @@ describe("POV CRT post effect", () => {
     expect(tslSource).toContain("smoothstep(0.012, 0.24, historyDelta)");
     expect(tslSource).toContain("RenderPipeline");
 
+    expect(post.hasGameplayGrade()).toBe(false);
     post.setHazardFeel(0.5, 0.25, 0.1, 0.2);
+    expect(post.hasGameplayGrade()).toBe(true);
     expect(internals.tslUniforms!.uHeatwave.value).toBeCloseTo(0.5, 5);
     expect(internals.tslUniforms!.uToxinGreen.value).toBeCloseTo(0.25, 5);
 

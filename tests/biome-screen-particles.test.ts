@@ -30,6 +30,7 @@ describe("biome screen particles", () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const particles = await Bun.file(
       new URL("../src/ui/BiomeScreenParticles.ts", import.meta.url),
     ).text();
@@ -43,8 +44,8 @@ describe("biome screen particles", () => {
     expect(css).toContain('.end-overlay[data-end="won"] .biome-screen-particles');
     expect(css).toMatch(/\.end-overlay\[data-end="won"\]\s+\.end-stage\s*\{[\s\S]*display:\s*flex/);
     expect(main).toContain("welcomeScreenParticles.setBiome(biomeId)");
-    expect(main).toContain("endScreenParticles.setBiome(endingBiomeId)");
-    expect(main).toContain('endScreenParticles.setActive(mode === "won")');
+    expect(endScreen).toContain("endScreenParticles.setBiome(endingBiomeId)");
+    expect(endScreen).toContain('endScreenParticles.setActive(mode === "won")');
     expect(particles).toContain("(prefers-reduced-motion: reduce)");
     expect(particles).toContain("FRAME_INTERVAL_MS = 1000 / 30");
     expect(particles).toContain("MAX_PIXEL_RATIO = 1.5");

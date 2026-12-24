@@ -9,6 +9,7 @@ import {
   fillShotgunPelletDirections,
   type ShotgunVec3,
 } from "../game/Shotgun";
+import { addPointSpriteUv } from "./pointSpriteUv";
 
 export const SHOTGUN_BLAST_PELLET_COUNT = SHOTGUN_PELLET_COUNT;
 export const SHOTGUN_BLAST_MAX_SHOTS = 4;
@@ -271,6 +272,7 @@ export class ShotgunBlastVfx {
       new THREE.BufferAttribute(this.sparkPositions, 3).setUsage(THREE.DynamicDrawUsage),
     );
     sparkGeometry.setAttribute("color", new THREE.BufferAttribute(this.sparkColors, 3));
+    addPointSpriteUv(sparkGeometry);
     sparkGeometry.setAttribute(
       "size",
       new THREE.BufferAttribute(this.sparkSizes, 1).setUsage(THREE.DynamicDrawUsage),

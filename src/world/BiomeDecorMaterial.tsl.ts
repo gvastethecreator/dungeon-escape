@@ -21,6 +21,9 @@ import type { DungeonMood } from "../systems/DungeonMood";
 import { registerTslBuilder } from "../systems/TslMaterialModules";
 import type { WallSpriteTextures } from "./AssetLibrary";
 import {
+  BIOME_CEILING_DECOR_BLEND,
+  BIOME_DECOR_BLEND,
+  biomeCeilingDecorTint,
   biomeDecorTint,
   BIOME_INTEGRATED_DECOR_FLOOR_TSL_BUILDER_ID,
   BIOME_INTEGRATED_DECOR_SHADER_FACTORY_ID,
@@ -54,6 +57,7 @@ function applyMutedPropTslColor(material: MeshStandardNodeMaterial, map: THREE.T
 function applyIntegratedDecorTslColor(
   material: MeshStandardNodeMaterial,
   map: THREE.Texture,
+  blend: { weight: number; value: number; saturation: number } = BIOME_DECOR_BLEND,
 ): void {
   // materialColor already includes map × material.color (palette tint = GLSL `diffuse`).
   const sampled = vec3(materialColor);
@@ -67,7 +71,8 @@ function applyIntegratedDecorTslColor(
     smoothstep(float(0.08), float(0.92), relative),
   );
   const surfaceTone = tint.mul(surfaceValue);
-  const integrated = mix(surfaceTone, sampled, float(0.6)).mul(0.96);
+  const authored = mix(vec3(decorLuma), sampled, float(blend.saturation));
+  const integrated = mix(surfaceTone, authored, float(blend.weight)).mul(blend.value);
   material.colorNode = vec4(integrated, texture(map).a) as any;
 }
 
@@ -156,15 +161,19 @@ export function createBiomeFloorSpriteMaterialTsl(
   alphaTest: number,
 ): MeshStandardNodeMaterial {
   const isFloorDecal = placement === "floor-decal";
+  const blend = placement === "ceiling-hanging" ? BIOME_CEILING_DECOR_BLEND : BIOME_DECOR_BLEND;
   const paletteRole: BiomeSurfacePaletteRole =
     placement === "ceiling-hanging" ? "ceiling" : "floor";
   const palette = biomeSurfacePalette(mood.id, paletteRole);
   const material = new MeshStandardNodeMaterial({
     map: texture,
-    color: biomeDecorTint(mood, paletteRole),
+    color:
+      placement === "ceiling-hanging"
+        ? biomeCeilingDecorTint(mood)
+        : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.12 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -180,14 +189,14 @@ export function createBiomeFloorSpriteMaterialTsl(
     fog: true,
   });
   material.toneMapped = true;
-  applyIntegratedDecorTslColor(material, texture);
+  applyIntegratedDecorTslColor(material, texture, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-tsl-${placement}-integrated-v2`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
   material.userData.biomeSpriteBillboard =
     placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
-  material.userData.authoredColorWeight = 0.6;
-  material.userData.brightness = 0.96;
+  material.userData.authoredColorWeight = blend.weight;
+  material.userData.brightness = blend.value;
   material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
   material.userData.biomeMood = mood.id;
   material.userData.biomeSurfacePalette = palette;

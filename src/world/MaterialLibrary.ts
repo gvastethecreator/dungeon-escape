@@ -409,6 +409,8 @@ export function clearDungeonMaterialVariantsFor(materials: DungeonMaterials): vo
   const prefixes = Object.values(materials).map((material) => `${material.uuid}::`);
   for (const [key, variant] of dungeonMaterialVariantCache.entries()) {
     if (!prefixes.some((prefix) => key.startsWith(prefix))) continue;
+    // Child variants are inserted after the material they derive from.
+    prefixes.push(`${variant.uuid}::`);
     variant.dispose();
     dungeonMaterialVariantCache.delete(key);
   }

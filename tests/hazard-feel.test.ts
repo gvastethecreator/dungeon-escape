@@ -56,14 +56,17 @@ describe("hazard feel — continuous lens response", () => {
 describe("hazard feel — host wiring and styles", () => {
   test("main routes surface damage into wash kind and post hazard feel", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const view = await Bun.file(new URL("../src/player/PlayView.ts", import.meta.url)).text();
+    const hud = await Bun.file(new URL("../src/ui/RunHud.ts", import.meta.url)).text();
     const presentation = await Bun.file(
       new URL("../src/game/PlayStepPresentation.ts", import.meta.url),
     ).text();
     expect(presentation).toContain("projectPlayStepDamage");
-    expect(main).toContain("computeHazardFeel");
-    expect(main).toContain("setHazardFeel");
-    expect(main).toContain("hazardHitBoost");
-    expect(main).toContain("elements.hazardOverlay");
+    expect(view).toContain("computeHazardFeel");
+    expect(view).toContain("setHazardFeel");
+    expect(view).toContain("hazardHitBoost");
+    expect(main).toContain("playView.hazardHit()");
+    expect(hud).toContain("elements.hazardOverlay");
   });
 
   test("host exposes hazard overlay and damage vignette kinds", async () => {

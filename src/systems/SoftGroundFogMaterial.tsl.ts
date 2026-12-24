@@ -1,6 +1,6 @@
 /**
  * TSL / WebGPU port of soft ground fog (WGP-13).
- * Literal graph port of the GLSL volume raymarch — no TSL luminance() (Rec.709).
+ * Depth-tested ground layer using the shared mask and biome density.
  */
 
 import * as THREE from "three";
@@ -79,7 +79,7 @@ const floorMaskAt = /*@__PURE__*/ Fn(
       .and(uv.y.greaterThanEqual(0.0))
       .and(uv.x.lessThanEqual(1.0))
       .and(uv.y.lessThanEqual(1.0));
-    return select(inBounds, texture(uFloorMask, uv).r, float(0));
+    return select(inBounds, uFloorMask.sample(uv).r, float(0));
   },
 );
 
@@ -104,7 +104,7 @@ export function createSoftGroundFogMaterialTsl(
   const uMaxDist = uniform(SOFT_FOG_MAX_DIST);
   const uMaxAlpha = uniform(SOFT_FOG_MAX_ALPHA);
   const uHalfExtent = uniform(SOFT_FOG_LOCAL_HALF);
-  const uFloorMask = uniform(mask as any) as any;
+  const uFloorMask = texture(mask);
   const uWorldMin = uniform(worldMin.clone());
   const uWorldSize = uniform(worldSize.clone());
   const uBoxCenter = uniform(new THREE.Vector2(0, 0));
@@ -134,7 +134,7 @@ export function createSoftGroundFogMaterialTsl(
   // depth-disabled volume and emits an opaque black shell. Depth testing keeps
   // the TSL fog behind foreground geometry until that renderer bug is removed.
   material.depthTest = true;
-  material.side = THREE.BackSide;
+  material.side = THREE.FrontSide;
   material.fog = false;
   material.toneMapped = false;
   material.blending = THREE.NormalBlending;
@@ -149,7 +149,7 @@ export function createSoftGroundFogMaterialTsl(
     const drift = vec2(uTime.mul(0.012), uTime.mul(-0.009));
     const noise = fbm(worldPos.xz.mul(0.075).add(drift));
     const alpha = uMaxAlpha
-      .mul(0.62)
+      .mul(uDensity)
       .mul(maskValue)
       .mul(windowValue)
       .mul(mix(float(0.68), float(1), noise));

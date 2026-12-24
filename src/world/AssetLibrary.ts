@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
+import { textureHasRenderableImage } from "../systems/TextureSmoothing";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import {
   liftTextureLuminanceSource,
@@ -427,8 +428,11 @@ export class AssetLibrary {
     const frames = this.atlasSources.get(source) ?? [];
     this.atlasSources.set(source, frames);
     // Share the decoded image and GPU storage while each crop keeps its own UVs.
-    const texture = frames[0]
-      ? frames[0].clone()
+    const atlas = frames[0];
+    // Texture.clone() requests an upload even while the atlas is still decoding.
+    // Share its Source immediately, but only upload once the image exists.
+    const texture = atlas
+      ? new THREE.Texture()
       : loader.load(source, () => {
           if (!lifecycle.active) return;
           for (const frameTexture of frames) {
@@ -436,6 +440,10 @@ export class AssetLibrary {
             completeTextureLoad(lifecycle, frameTexture);
           }
         });
+    if (atlas) {
+      texture.source = atlas.source;
+      if (textureHasRenderableImage(atlas)) texture.needsUpdate = true;
+    }
     frames.push(texture);
     texture.name = `${source}#${frame.x},${frame.y},${frame.w},${frame.h}`;
     texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;

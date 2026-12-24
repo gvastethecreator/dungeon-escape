@@ -323,6 +323,7 @@ describe("soft ground fog", () => {
     expect(mesh.geometry).toBeInstanceOf(THREE.PlaneGeometry);
     expect(mesh.rotation.x).toBeCloseTo(-Math.PI * 0.5);
     expect((mesh.material as MeshBasicNodeMaterial).depthTest).toBe(true);
+    expect((mesh.material as MeshBasicNodeMaterial).side).toBe(THREE.FrontSide);
 
     const profile = getBiomeParticleProfile("ash");
     const support = scene.getObjectByName(

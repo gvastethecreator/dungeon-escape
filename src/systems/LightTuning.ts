@@ -15,31 +15,31 @@ export const PLAYER_LANTERN_TUNING = Object.freeze({
   /** Soft body fill; the forward cone carries most of the readable throw. */
   intensity: 118,
   /** Useful form light inside the current room, then fog and physical decay take over. */
-  range: 17,
+  range: 15,
   decay: 2,
   /** Keeps the point source out of walls when the camera reaches its collision radius. */
   backwardOffset: 0.85,
   /** Aim a SpotLight along view so corridors open ahead of the player. */
-  forwardIntensity: 110,
+  forwardIntensity: 134,
   forwardRange: 24,
-  forwardAngle: 0.78,
-  forwardPenumbra: 0.52,
+  forwardAngle: 0.69,
+  forwardPenumbra: 0.68,
   forwardOffset: 0.28,
-  threatBoost: 4,
+  threatBoost: 17,
 });
 
 export const MATERIAL_FILL_TUNING = Object.freeze({
   color: 0xe3ddd3,
   /** Readable neutral floor for dark PBR roles while key/rim lights keep the modeled depth. */
-  intensity: 1.05,
+  intensity: 1.0,
 });
 
 /** Global interior contrast pass applied after each biome's authored response. */
 export const INTERIOR_LIGHT_TUNING = Object.freeze({
-  bounceScale: 1.02,
+  bounceScale: 1.0,
   keyScale: 1.1,
   /** Biome-colored side light keeps profile faces readable without lifting distant room blacks. */
-  rimScale: 60,
+  rimScale: 52,
   /** Metals need an environment response in low-key biomes or they collapse into the background. */
   iblScale: 1.38,
   /** Slightly under 1 so authored biome fog stays atmospheric without burying mid-range rooms. */
@@ -53,7 +53,7 @@ const PLAYER_FILL_NEUTRAL = new THREE.Color(0xf1d5b5);
  * and bone maps to keep their own color response.
  */
 export function resolvePlayerLanternColor(moodColor: number): number {
-  return new THREE.Color(moodColor).lerp(PLAYER_FILL_NEUTRAL, 0.44).getHex();
+  return new THREE.Color(moodColor).lerp(PLAYER_FILL_NEUTRAL, 0.36).getHex();
 }
 
 /** Keep each biome hue while lifting dark palette swatches into usable light colors. */

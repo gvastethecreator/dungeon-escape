@@ -39,6 +39,7 @@ describe("AssetLibrary texture registration", () => {
       expect(pending).toHaveLength(1);
       expect(key).not.toBe(flask);
       expect(key.source).toBe(flask.source);
+      expect(key.version).toBe(0);
       expect(key.offset.toArray()).not.toEqual(flask.offset.toArray());
       const keyOffset = key.offset.clone();
       flask.offset.set(0, 0);
@@ -53,6 +54,7 @@ describe("AssetLibrary texture registration", () => {
       expect(loaded.texture.magFilter).toBe(THREE.LinearFilter);
       expect(loaded.texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
       expect(key.image).toBe(loaded.texture.image);
+      expect(key.version).toBeGreaterThan(0);
       expect(key.magFilter).toBe(THREE.LinearFilter);
       expect(key.minFilter).toBe(THREE.LinearMipmapLinearFilter);
       expect(registry.diagnostics().pending).toBe(0);

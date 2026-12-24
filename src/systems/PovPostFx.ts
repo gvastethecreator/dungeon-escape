@@ -42,6 +42,7 @@ const FULLSCREEN_VERTEX_SHADER = /* glsl */ `
 
 function createPostTarget(depthBuffer: boolean): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     depthBuffer,
@@ -344,12 +345,14 @@ export class PovPostFx {
           vignetteUv.x *= 0.82;
           float vignette = smoothstep(${POV_VIGNETTE_INNER_RADIUS.toFixed(2)}, 1.18, length(vignetteUv));
           gradedColor *= 1.0 - vignette * uVignette;
-          gl_FragColor = vec4(clamp(gradedColor, 0.0, 1.0), 1.0);
+          gl_FragColor = vec4(max(gradedColor, vec3(0.0)), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
       depthTest: false,
       depthWrite: false,
-      toneMapped: false,
+      toneMapped: true,
     });
 
     this.copyMaterial = new THREE.ShaderMaterial({
@@ -361,11 +364,13 @@ export class PovPostFx {
         varying vec2 vUv;
         void main() {
           gl_FragColor = texture2D(tDiffuse, vUv);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
       depthTest: false,
       depthWrite: false,
-      toneMapped: false,
+      toneMapped: true,
     });
 
     this.geometry = new THREE.PlaneGeometry(2, 2);
@@ -395,6 +400,20 @@ export class PovPostFx {
     if (this.tslUniforms) this.tslUniforms.uCrtEnabled.value = value ? 1 : 0;
     this.tslPipeline?.setCrtEnabled(value);
     this.resetCrtHistory();
+  }
+
+  /** The direct WebGPU route can skip the composite only between gameplay effects. */
+  hasGameplayGrade(): boolean {
+    const u = this.tslUniforms;
+    return (
+      !!u &&
+      (u.uCriticalRed.value > 0 ||
+        u.uHeatwave.value > 0 ||
+        u.uWaterWarp.value > 0 ||
+        u.uToxinGreen.value > 0 ||
+        u.uIceBlue.value > 0 ||
+        u.uSpikeEdge.value > 0)
+    );
   }
 
   isCrtEnabled(): boolean {
@@ -541,7 +560,6 @@ export class PovPostFx {
       return;
     }
 
-    const prevTone = renderer.toneMapping;
     const prevAutoClear = renderer.autoClear;
     try {
       if (this.animateGrain) this.material!.uniforms.uTime.value = performance.now() * 0.001;
@@ -551,8 +569,7 @@ export class PovPostFx {
       renderer.clear();
       renderer.render(scene, camera);
 
-      // Scene already tone-mapped into the RT; composite without a second grade.
-      renderer.toneMapping = THREE.NoToneMapping;
+      // The scene and history are linear. Three enables output conversion only on screen.
       renderer.autoClear = true;
 
       if (this.crtEnabled) {
@@ -576,7 +593,6 @@ export class PovPostFx {
         renderer.render(this.fsScene!, this.fsCamera!);
       }
     } finally {
-      renderer.toneMapping = prevTone;
       renderer.autoClear = prevAutoClear;
       renderer.setRenderTarget(prevTarget);
     }
@@ -589,13 +605,39 @@ export class PovPostFx {
     camera: THREE.Camera,
   ): Promise<void> {
     const previousTarget = renderer.getRenderTarget();
+    const culled: THREE.Object3D[] = [];
+    const hidden: THREE.Object3D[] = [];
     try {
       // Canvas and offscreen targets use different color-space/tone-map shaders.
       if (this.programMode === "glsl") {
         renderer.setRenderTarget(this.enabled ? this.sceneTarget : null);
+      } else {
+        // WebGPU projects the camera frustum even during compilation. Include
+        // the loaded batches and reward representatives outside the spawn view.
+        // Dynamic batches and viewmodel layers opt out of frustum culling.
+        // Their parents may be hidden until the first attack or hazard.
+        scene.traverse((object) => {
+          if (object.frustumCulled || !(object instanceof THREE.Mesh)) return;
+          for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+            if (node.visible) continue;
+            hidden.push(node);
+            node.visible = true;
+          }
+        });
+        scene.traverseVisible((object) => {
+          if (!object.frustumCulled) return;
+          culled.push(object);
+          object.frustumCulled = false;
+        });
+        if (this.enabled) {
+          await this.tslPipeline!.compileAsync(renderer, scene, camera);
+          return;
+        }
       }
       await renderer.compileAsync?.(scene, camera);
     } finally {
+      for (const object of hidden) object.visible = false;
+      for (const object of culled) object.frustumCulled = true;
       renderer.setRenderTarget(previousTarget);
     }
   }

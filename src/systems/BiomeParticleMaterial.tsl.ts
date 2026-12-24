@@ -22,6 +22,8 @@ import {
   max,
   mix,
   normalize,
+  positionView,
+  min,
   select,
   sin,
   smoothstep,
@@ -49,7 +51,7 @@ import { registerTslBuilder } from "./TslMaterialModules";
 
 function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMaterial {
   const { map, layer, wallHeight } = input;
-  const uMap = uniform(map);
+  const uMap = texture(map);
   const uColor = uniform(new THREE.Color(layer.color));
   const uColorAlt = uniform(new THREE.Color(layer.colorAlt));
   const uOpacity = uniform(layer.opacity);
@@ -128,6 +130,8 @@ export function createBiomeParticleAssemblyTslWithData(
   const aTint = instancedBufferAttribute(tintAttr, "float");
   const handles = material.userData.biomeParticleHandles as BiomeParticleUniformHandles;
   const uTime = handles.uTime;
+  const uMotion = handles.uMotion;
+  const uWallHeight = handles.uWallHeight;
   const uSpeed = handles.uSpeed;
   const uFlow = handles.uFlow;
   const uTurbulence = handles.uTurbulence;
@@ -325,24 +329,26 @@ export function createBiomeParticleAssemblyTslWithData(
   })();
 
   material.colorNode = Fn(() => {
-    const local = uv().sub(vec2(0.5, 0.5));
+    const coord = uv().sub(vec2(0.5, 0.5));
+    const phase = aPhase.mul(6.2831853);
+    const local = vec2(
+      coord.x.mul(cos(phase)).add(coord.y.mul(sin(phase))),
+      coord.y.mul(cos(phase)).sub(coord.x.mul(sin(phase))),
+    );
     const angle = atan(local.y, local.x);
     const d = length(local);
     const s = uShape;
-    const shapeMote = float(1).sub(smoothstep(0.42, 0.08, d));
+    const shapeMote = float(1).sub(smoothstep(0.08, 0.5, d));
     const shapeStreak = float(1).sub(
-      smoothstep(0.48, 0.08, abs(local.x.mul(3.4)).add(abs(local.y))),
+      smoothstep(0.08, 0.48, length(vec2(local.x.mul(3.4), local.y))),
     );
-    const shapeFlake = float(1).sub(
-      smoothstep(
-        float(0.36).add(sin(angle.mul(5).add(aPhase.mul(6.2831853))).mul(0.08)),
-        float(0.28),
-        d,
-      ),
-    );
-    const shapeAsh = float(1).sub(
-      smoothstep(float(0.3).add(sin(angle.mul(4).add(aPhase.mul(6.2831853))).mul(0.07)), 0.12, d),
-    );
+    const arms = min(abs(local.x), abs(local.y));
+    const diagonals = min(abs(local.x.add(local.y)), abs(local.x.sub(local.y))).mul(0.72);
+    const shapeFlake = float(1)
+      .sub(smoothstep(0.035, 0.075, min(arms, diagonals)))
+      .mul(float(1).sub(smoothstep(0.14, 0.37, d)));
+    const roughEdge = float(0.36).add(sin(angle.mul(5).add(phase)).mul(0.08));
+    const shapeAsh = float(1).sub(smoothstep(roughEdge.sub(0.08), roughEdge.add(0.08), d));
     const shapeWisp = smoothstep(0.5, 0.05, length(vec2(local.x.mul(0.72), local.y.mul(2.6)))).mul(
       float(0.7).add(sin(local.x.mul(18.0)).mul(0.3)),
     );
@@ -367,9 +373,8 @@ export function createBiomeParticleAssemblyTslWithData(
       smoothstep(0.42, 0.08, length(dropUv)),
       smoothstep(0.22, 0.02, length(vec2(local.x.mul(2.6), local.y.add(0.28)))),
     ).mul(smoothstep(0.5, 0.12, abs(local.x)));
-    const shapeCrumb = float(1).sub(
-      smoothstep(float(0.3).add(sin(angle.mul(4).add(aPhase.mul(6.2831853))).mul(0.07)), 0.17, d),
-    );
+    const rough = float(0.3).add(sin(angle.mul(4).add(phase)).mul(0.07));
+    const shapeCrumb = float(1).sub(smoothstep(rough.sub(0.1), rough.add(0.07), d));
 
     const mask = select(
       s.lessThan(0.5),
@@ -408,8 +413,15 @@ export function createBiomeParticleAssemblyTslWithData(
         ),
       ),
     );
-    const tex = texture(uMap, uv());
-    const alpha = mask.mul(mix(0.78, 1, tex.a)).mul(uOpacity);
+    const tex = uMap.sample(uv());
+    const depth = positionView.z.negate();
+    const fade = smoothstep(0.35, 0.9, depth).mul(float(1).sub(smoothstep(13, 24, depth)));
+    const alpha = mask
+      .mul(mix(0.78, 1, tex.a))
+      .mul(uOpacity)
+      .mul(fade)
+      .mul(aPhase.mul(0.22).add(0.78));
+    alpha.lessThan(0.025).discard();
     const color = mix(uColor, uColorAlt, aTint);
     return vec4(color, alpha);
   })();

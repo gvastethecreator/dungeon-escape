@@ -53,7 +53,7 @@ describe("minimal full-shell CRT", () => {
   test("the display control disables the whole effect and reports its state", async () => {
     const [host, main, css] = await Promise.all([
       readProjectFile("index.html"),
-      readProjectFile("src/main.ts"),
+      readProjectFile("src/ui/DisplayPostFxLab.ts"),
       readProjectFile("src/styles.css"),
     ]);
 

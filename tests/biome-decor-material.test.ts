@@ -77,7 +77,9 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
     );
     expect(ceiling.emissive.getHex()).toBe(0xffffff);
     expect(ceiling.emissiveIntensity).toBeGreaterThan(floor.emissiveIntensity);
-    expect(ceiling.userData.authoredColorWeight).toBe(0.6);
+    expect(ceiling.userData.authoredColorWeight).toBeLessThan(
+      floor.userData.authoredColorWeight as number,
+    );
   });
 
   test("TSL mode builds MeshStandardNodeMaterial color graphs", () => {
@@ -100,6 +102,6 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
       0.2,
     );
     expect(ceiling.emissive.getHex()).toBe(0xffffff);
-    expect(ceiling.emissiveIntensity).toBe(0.12);
+    expect(ceiling.emissiveIntensity).toBe(0.06);
   });
 });

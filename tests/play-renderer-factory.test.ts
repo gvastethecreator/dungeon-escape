@@ -10,7 +10,9 @@ describe("play renderer factory", () => {
     expect(main).toContain("preference: renderPathCaps.requestedRenderer");
     expect(main).toContain("__rendererInfo");
     expect(main).toContain("playRendererHandle.isWebGpuRenderer");
-    expect(main).toContain("!playRendererHandle.isWebGpuRenderer || povPost.isCrtEnabled()");
+    expect(main.replace(/\s+/g, " ")).toContain(
+      "!playRendererHandle.isWebGpuRenderer || povPost.isCrtEnabled() || povPost.hasGameplayGrade()",
+    );
     // WebGPU keeps POV post; it runs the TSL RenderPipeline instead of the GLSL passes.
     expect(main).toContain("playRendererHandle.shaderProgramMode");
     expect(main).toContain("bootPlayShaderMode(shaderProgramMode)");

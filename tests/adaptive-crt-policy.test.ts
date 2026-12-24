@@ -69,7 +69,7 @@ describe("AdaptiveCrtPolicy", () => {
   });
 
   test("host only pushes presentation when enabled flips", async () => {
-    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const main = await Bun.file(new URL("../src/ui/DisplayPostFxLab.ts", import.meta.url)).text();
     expect(main).toContain("if (crtEnabled !== previousCrtEnabled)");
     expect(main).not.toContain("crtAutoDisabled !== previousAutoDisabled");
   });

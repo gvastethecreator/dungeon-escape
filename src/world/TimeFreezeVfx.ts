@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
+import { addPointSpriteUv } from "./pointSpriteUv";
 
 export interface TimeFreezeVfxTarget {
   position: THREE.Vector3Like;
@@ -83,6 +84,7 @@ export class TimeFreezeVfx {
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    addPointSpriteUv(geometry);
     geometry.setDrawRange(0, this.particleCount);
 
     this.motes = new THREE.Points(

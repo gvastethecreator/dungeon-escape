@@ -1,6 +1,7 @@
 import type { AudioLoadDiagnostics } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
-import type { DungeonEngineApi, DungeonRuntimeState, RendererDiagnostics } from "../main";
+import type { RendererDiagnostics } from "../debug/RendererInspector";
+import type { DungeonEngineApi, DungeonRuntimeState } from "../main";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import type { PerspectiveCamera, Scene } from "three";

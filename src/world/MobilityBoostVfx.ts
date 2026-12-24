@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
+import { addPointSpriteUv } from "./pointSpriteUv";
 
 export interface MobilityBoostViewer {
   x: number;
@@ -125,6 +126,7 @@ export class MobilityBoostVfx {
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    addPointSpriteUv(geometry);
     geometry.setDrawRange(0, particleCount);
 
     this.dust = new THREE.Points(
