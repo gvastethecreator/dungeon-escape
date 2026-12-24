@@ -71,7 +71,7 @@ WebGL2 is the default renderer. To try the experimental WebGPU renderer, add `?r
 
 ## Attribution
 
-The map generator is a modified version of [Majid Manzarpour's threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream MIT notice.
+Campaigns and Forge share the TypeScript layout generator in `mapgen/`. Forge decorations adapt parts of [Majid Manzarpour's threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream MIT notice.
 
 ## Support
 
@@ -79,4 +79,4 @@ If Dungeon Escape earns another run, you can support continued development throu
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Upstream map-generator portions retain their own MIT notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. See [LICENSE](LICENSE). Upstream Forge decorations retain their own MIT notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

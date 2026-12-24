@@ -2,7 +2,7 @@
 
 ## Three.js Procedural Dungeon
 
-The procedural map generator in `src/forge/main.js` is a modified version of [majidmanzarpour/threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon) by Majid Manzarpour.
+The decoration code in `src/forge/generateForgeDungeon.js` adapts portions of [majidmanzarpour/threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon) by Majid Manzarpour.
 
 Thank you to Majid Manzarpour for the original work. The upstream project is distributed under the MIT License. The following notice applies to the upstream-derived portions.
 

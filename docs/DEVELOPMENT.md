@@ -67,6 +67,23 @@ replacement surface packs in the world constructor.
 Atlas crops keep separate texture transforms but share the decoded source and GPU storage
 when their sampling settings match. Keep source readiness and disposal in `AssetLibrary`.
 
+## Maps, runs and rendering
+
+Campaigns and Forge call the same synchronous TypeScript generator in `mapgen/index.ts`
+through `src/dungeon/generateDungeon.ts`. Forge adds theme decorations and exports the
+layout. Imported maps keep their room geometry. `generateDungeonFloors.ts` aligns the
+stairs, and `roomBeats.ts` assigns encounters, objectives and rests to rooms by ID.
+
+`src/main.ts` connects the game to the page. The HUD, input and pause controls live in
+`src/ui/`. Use `src/debug/RendererInspector.ts` to inspect the active renderer.
+WebGL2 uses GLSL. WebGPU uses TSL and renders directly until CRT, a hazard, water or
+critical health requires the post-processing pass.
+
+`LocalRunSave.ts` stores version 5 runs. `RunResumeMapping.ts` restores player state,
+equipment and cleared arenas by floor. The previous generator used different layouts for
+the same seeds. On the first load of a version 1–4 run, the welcome screen explains why
+the game removed that run. The player keeps their profile and settings.
+
 ## Game feel
 
 The game aims for dark rooms, precise movement and readable combat. `FirstPersonController`
@@ -78,8 +95,9 @@ fill consistent in the GLSL and TSL material paths without adding lights or text
 
 Enemy contact starts an attack animation. At the base attack rate, the strike follows a
 0.2-second windup and rechecks distance, height and grid line of sight; recovery lasts another
-0.2 seconds. Difficulty modifiers scale this timing. One third of rooms start empty, while
-the director keeps its 25-second wave clock and objective escalation.
+0.2 seconds. Difficulty modifiers scale this timing. Only skirmish, treasure and stone rooms
+start with enemies. `EncounterDirector.ts` schedules arena waves, ambushes and hunters.
+Adjust the opening packs and rest times in `PaceTuning.ts`.
 
 ## Runtime assets
 
