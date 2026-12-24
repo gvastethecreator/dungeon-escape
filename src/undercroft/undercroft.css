@@ -1,0 +1,428 @@
+/* The Undercroft: a sheet of paper on a dark desk. */
+.uc {
+  --desk: #14110e;
+  --desk-line: #2b241c;
+  --chalk: #d9d3c5;
+  --chalk-dim: #a39c8d;
+  --wax: #e2572b;
+  --slip: #e6d9b8;
+  --slip-ink: #1b140e;
+  --slip-line: #8d7a57;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 148px auto;
+  background: var(--desk);
+  color: var(--chalk);
+  font: 14px/1.35 var(--font-pixel);
+  text-align: left;
+}
+
+.uc[hidden],
+.uc [hidden] {
+  display: none !important;
+}
+
+.uc:focus {
+  outline: none;
+}
+
+.uc button,
+.uc input {
+  min-height: 36px;
+  margin: 0;
+  border: 2px solid #3a3630;
+  border-radius: 0;
+  background: #1b1917;
+  box-shadow: none;
+  color: var(--chalk);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.uc button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.uc button:hover:not(:disabled) {
+  border-color: #6a6355;
+  background: #2a2723;
+}
+
+.uc button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.uc button[aria-pressed="true"],
+.uc button[aria-expanded="true"] {
+  border-color: var(--chalk);
+  background: var(--chalk);
+  color: #14120f;
+}
+
+.uc button:focus-visible,
+.uc input:focus-visible {
+  outline: 3px solid var(--wax);
+  outline-offset: 2px;
+}
+
+.uc .uc-play {
+  border-color: #d0603a;
+  background: #a63a1c;
+  color: #fff4e8;
+}
+
+.uc .uc-play:hover:not(:disabled) {
+  background: #bf4823;
+}
+
+.uc svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.uc-group {
+  display: flex;
+  gap: 6px;
+}
+
+/* Bar */
+.uc-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 8px 14px;
+  border-bottom: 3px solid var(--desk-line);
+}
+
+.uc-bar h2 {
+  margin: 0;
+  font: 400 30px/1 var(--font-gothic);
+}
+
+.uc-say {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--chalk-dim);
+}
+
+.uc-say.is-refused {
+  color: #ffb38a;
+}
+
+.uc-say.is-refused::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+  background: var(--wax);
+  content: "";
+}
+
+/* Sheet */
+.uc-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.uc canvas,
+.uc-intro canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+.uc canvas:focus-visible {
+  outline: 3px solid var(--wax);
+  outline-offset: -4px;
+}
+
+.uc-title {
+  position: absolute;
+  top: 20px;
+  left: 26px;
+  display: grid;
+  max-width: 170px;
+  gap: 6px;
+  color: var(--paper-ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.uc-title b {
+  font: 400 34px/0.92 var(--font-gothic);
+}
+
+.uc-title small {
+  font: 12px/1.35 var(--font-pixel);
+}
+
+.uc-tools {
+  position: absolute;
+  bottom: 16px;
+  left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+/* Slips of paper */
+.uc-slip {
+  background: var(--slip);
+  box-shadow: 5px 6px 0 rgb(0 0 0 / 50%);
+  color: var(--slip-ink);
+  font-size: 13px;
+}
+
+.uc-slip button,
+.uc-slip input {
+  min-height: 32px;
+  border-color: var(--slip-line);
+  background: transparent;
+  color: var(--slip-ink);
+}
+
+.uc-slip button {
+  padding: 4px 7px;
+}
+
+.uc-slip button:hover:not(:disabled) {
+  border-color: #4d3d29;
+  background: #d2c196;
+}
+
+.uc-slip button[aria-pressed="true"] {
+  border-color: var(--slip-ink);
+  background: var(--slip-ink);
+  color: var(--slip);
+}
+
+.uc-room {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 248px;
+  gap: 9px;
+  padding: 12px;
+}
+
+/* A dragged room must stay in sight. */
+.uc-room.is-away {
+  visibility: hidden;
+}
+
+.uc-room header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uc-room header b {
+  font: 400 22px/1 var(--font-gothic);
+}
+
+.uc-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.uc-kinds button:has(svg) {
+  justify-content: flex-start;
+}
+
+.uc-sizes {
+  display: grid;
+  gap: 5px;
+}
+
+.uc-sizes .uc-dial > span {
+  flex: 1;
+}
+
+.uc-keys {
+  position: absolute;
+  z-index: 4;
+  bottom: 16px;
+  left: 158px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 5px 14px;
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.uc-keys dd {
+  margin: 0;
+}
+
+/* Ridge */
+.uc-strip {
+  position: relative;
+  min-width: 0;
+  border-top: 3px solid var(--desk-line);
+}
+
+/* Desk */
+.uc-desk {
+  display: grid;
+  gap: 10px;
+  padding: 11px 14px 13px;
+  border-top: 3px solid var(--desk-line);
+}
+
+.uc-wells,
+.uc-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.uc-settings {
+  gap: 8px 18px;
+}
+
+.uc-wells i {
+  width: 15px;
+  height: 18px;
+  border: 2px solid #0b0a09;
+  border-top: 6px solid var(--rim);
+  background: var(--well);
+}
+
+.uc-dial,
+.uc-seed {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.uc-dial > span,
+.uc-seed > span {
+  margin-right: 4px;
+}
+
+.uc-dial button {
+  width: 34px;
+  padding: 0;
+}
+
+.uc-dial input {
+  width: 46px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.uc-seed input {
+  width: 150px;
+  padding: 0 9px;
+}
+
+.uc-new {
+  margin-left: auto !important;
+}
+
+.uc-intro {
+  position: absolute;
+  inset: 0;
+  background: #0d0c0b;
+}
+
+@media (max-width: 1240px) {
+  .uc-bar {
+    flex-wrap: wrap;
+  }
+
+  .uc-say {
+    flex: 1 0 100%;
+    order: 9;
+    min-height: 19px;
+  }
+
+  .uc-bar h2 {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .uc {
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    align-content: start;
+    overflow: hidden auto;
+  }
+
+  .uc-map {
+    height: 100% !important;
+  }
+
+  .uc-view {
+    display: flow-root;
+  }
+
+  .uc-view > canvas.uc-map {
+    position: relative;
+    height: clamp(340px, 96vw, 620px) !important;
+  }
+
+  .uc-title {
+    top: 14px;
+    left: 18px;
+    max-width: none;
+  }
+
+  .uc-title b {
+    font-size: 28px;
+  }
+
+  .uc-tools {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+  }
+
+  .uc-room,
+  .uc-keys {
+    position: static;
+    width: auto;
+    margin: 0 14px 12px;
+  }
+
+  .uc-room.is-away {
+    visibility: visible;
+  }
+
+  .uc-strip {
+    height: 148px;
+  }
+
+  .uc-wells {
+    flex-wrap: nowrap;
+    padding: 4px;
+    margin: -4px;
+    overflow-x: auto;
+  }
+
+  .uc-new {
+    margin-left: 0 !important;
+  }
+}

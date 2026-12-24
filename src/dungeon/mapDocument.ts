@@ -41,6 +41,9 @@ export type MapEdit =
   | { op: "add"; x: number; y: number; width: number; height: number }
   | { op: "remove"; id: number }
   | { op: "connect"; from: number; to: number }
+  | { op: "disconnect"; from: number; to: number }
+  | { op: "swap"; from: number; to: number }
+  | { op: "dress"; decorDensity: number }
   | { op: "reroll"; room?: number; district?: number; seed: string };
 export interface MapHistory {
   past: MapDocument[];
@@ -90,7 +93,7 @@ const intensity: Record<RoomBeatKind, number> = {
 };
 function validate(d: MapDocument) {
   if (d && typeof d === "object" && ("grid" in d || "dungeon" in d || "W" in d))
-    throw Error("Old Forge files cannot be opened. Generate a new map.");
+    throw Error("This file comes from an older map editor. Draw a new map.");
   const fields = "version seed biome width height corridorRadius entrance rooms links";
   requireMap(
     exact(d, d?.decorDensity === undefined ? fields : fields + " decorDensity") && d.version === 1,
@@ -129,11 +132,9 @@ function validate(d: MapDocument) {
         Object.hasOwn(intensity, r.kind),
       "Invalid room or duplicate ID",
     );
+    requireMap(range(r.width, 3, 18) && range(r.height, 3, 18), "A room side needs 3 to 18 cells");
     requireMap(
-      range(r.width, 3, 18) &&
-        range(r.height, 3, 18) &&
-        range(r.x, 2, d.width - r.width - 2) &&
-        range(r.y, 2, d.height - r.height - 2),
+      range(r.x, 2, d.width - r.width - 2) && range(r.y, 2, d.height - r.height - 2),
       "Leave two cells along the map boundary",
     );
     for (let j = 0; j < i; j++)
@@ -312,6 +313,25 @@ function modify(d: MapDocument, edit: MapEdit) {
       unlocked(edit.from);
       unlocked(edit.to);
       d.links.push([edit.from, edit.to]);
+      break;
+    case "disconnect": {
+      unlocked(edit.from);
+      unlocked(edit.to);
+      const links = d.links.filter((e) => !(e.includes(edit.from) && e.includes(edit.to)));
+      requireMap(links.length < d.links.length, "These rooms are not linked");
+      d.links = links;
+      break;
+    }
+    // The counts of stones and exits are fixed, so an objective moves by trading places.
+    case "swap": {
+      const from = unlocked(edit.from),
+        to = unlocked(edit.to);
+      requireMap(from.id !== d.entrance && to.id !== d.entrance, "The entrance stays safe");
+      [from.kind, to.kind] = [to.kind, from.kind];
+      break;
+    }
+    case "dress":
+      d.decorDensity = edit.decorDensity;
       break;
     case "add": {
       let id = 0;

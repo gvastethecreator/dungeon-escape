@@ -1,6 +1,6 @@
 /**
  * Campaign runs (New Game / Hall seed replay) may enter the leaderboard.
- * Custom runs (Custom Run, Forge, Map Tools) stay playable but never rank.
+ * Custom runs (Custom Run, Undercroft, Map Tools) stay playable but never rank.
  */
 
 export type RunSource = "campaign" | "custom";

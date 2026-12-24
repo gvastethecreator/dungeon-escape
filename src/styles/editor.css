@@ -373,7 +373,7 @@
   color: var(--ink);
 }
 
-#forge-status {
+#editor-status {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -388,7 +388,7 @@
   white-space: nowrap;
 }
 
-#forge-status::before {
+#editor-status::before {
   width: 7px;
   height: 7px;
   flex: none;
@@ -397,23 +397,23 @@
   content: "";
 }
 
-#forge-status[data-state="ready"]::before {
+#editor-status[data-state="ready"]::before {
   border-color: #8ea397;
   background: #8ea397;
 }
 
-#forge-status[data-state="loading"]::before,
-#forge-status[data-state="updating"]::before {
+#editor-status[data-state="loading"]::before,
+#editor-status[data-state="updating"]::before {
   border-color: var(--ember);
   background: var(--ember);
   animation: editor-status-pulse 900ms ease-in-out infinite alternate;
 }
 
-#forge-status[data-state="error"] {
+#editor-status[data-state="error"] {
   color: #d69482;
 }
 
-#forge-status[data-state="error"]::before {
+#editor-status[data-state="error"]::before {
   border-color: var(--danger);
   background: var(--danger);
 }
@@ -758,7 +758,7 @@
     white-space: nowrap;
   }
 
-  #forge-status {
+  #editor-status {
     grid-row: 2;
     padding: 0 3px;
     font-size: 9px;
@@ -810,7 +810,7 @@
   }
 }
 
-/* New-game theater keeps only the authored Forge presentation. */
+/* New-game theater keeps only the drawn map. */
 .app-shell[data-run-intro="true"]
   > *:not(#editor-workspace):not(#scene-fade):not(#run-intro-status) {
   visibility: hidden !important;
@@ -836,7 +836,7 @@
 .app-shell[data-run-intro="true"] .editor-toolbar,
 .app-shell[data-run-intro="true"] .forge-play-btn,
 .app-shell[data-run-intro="true"] .editor-readout,
-.app-shell[data-run-intro="true"] #forge-status,
+.app-shell[data-run-intro="true"] #editor-status,
 .app-shell[data-run-intro="true"] .editor-tabs,
 .app-shell[data-run-intro="true"] .debug-panel {
   display: none !important;
@@ -852,8 +852,39 @@
   display: none !important;
 }
 
-.app-shell[data-run-intro="true"] #editor-forge-surface {
+.app-shell[data-run-intro="true"] #editor-forge-surface,
+.app-shell[data-run-intro="true"] .undercroft {
   display: block !important;
+}
+
+/* The Undercroft has its own bar and desk, so it takes the whole page. */
+.app-shell[data-engine-mode="editor"] .editor-workspace[data-editor-surface="undercroft"] {
+  z-index: 24;
+  inset: 0;
+  display: block;
+  border: 0;
+  box-shadow: none;
+}
+
+.app-shell[data-engine-mode="editor"]
+  .editor-workspace[data-editor-surface="undercroft"]
+  .editor-toolbar {
+  display: none;
+}
+
+/* Behind the sheet: keep Tab out of it. */
+.app-shell[data-engine-mode="editor"] .options-menu {
+  visibility: hidden;
+}
+
+.undercroft {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.undercroft[hidden] {
+  display: none;
 }
 
 .app-shell[data-run-intro="true"] #dungeon-forge {
@@ -896,8 +927,8 @@
     transition: none !important;
   }
 
-  #forge-status[data-state="loading"]::before,
-  #forge-status[data-state="updating"]::before {
+  #editor-status[data-state="loading"]::before,
+  #editor-status[data-state="updating"]::before {
     animation: none;
     opacity: 1;
     transform: none;

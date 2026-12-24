@@ -60,7 +60,7 @@ describe("welcome and map flow", () => {
     expect(main).toContain('setEditorSurface("runtime")');
   });
 
-  test("deferred Continue and Custom Run paint a busy state before their blocking build", async () => {
+  test("deferred Continue paints a busy state before its blocking build, and Custom Run builds none", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const continueAt = main.indexOf('elements.welcomeContinue.addEventListener("click"');
@@ -85,12 +85,9 @@ describe("welcome and map flow", () => {
     );
     expect(continueHandler).toContain("await waitForRendererWarmup(10_000)");
     expect(customHandler).toContain(
-      "setWelcomeTransitionBusy(true, COPY.status.creatingCustomDungeon)",
+      "setWelcomeTransitionBusy(true, COPY.status.openingUndercroft)",
     );
-    expect(customHandler).toContain(
-      "await setSceneFadeOpaque(true, { instant: true, showLoader: true })",
-    );
-    expect(customHandler).toContain("await waitAnimationFrames(2)");
+    expect(customHandler).not.toContain("buildDungeon(");
   });
 
   test("uses a full-frame biome cover without baking menu copy into the image", async () => {
@@ -116,13 +113,13 @@ describe("welcome and map flow", () => {
     );
   });
 
-  test("routes New Game to biome pick, Custom Run to Creation, and Continue to play", async () => {
+  test("routes New Game to biome pick, Custom Run to the Undercroft, and Continue to play", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     expect(source).toContain("showBiomePicker()");
     expect(source).toContain("startNewGameWithBiome(");
     expect(source).toContain("forcedPlayMoodId");
     expect(source).toMatch(
-      /welcomeCustom[\s\S]*setEngineMode\("editor"[\s\S]*setEditorSurface\("forge"\)/,
+      /welcomeCustom[\s\S]*setEngineMode\("editor"[\s\S]*setEditorSurface\("undercroft"\)/,
     );
     expect(source).toMatch(/welcomeContinue[\s\S]*setEngineMode\("play"/);
   });

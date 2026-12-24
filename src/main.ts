@@ -22,7 +22,7 @@ import { generateDungeonBuildWithYield } from "./dungeon/DungeonGenerationEngine
 import type { DungeonFloorCampaign } from "./dungeon/generateDungeonFloors";
 import { DUNGEON_PRESETS, type DungeonPresetId } from "./dungeon/presets";
 import { setDungeonSpawn } from "./dungeon/generateDungeon";
-import { parseForgeDungeonMessage, type ForgeDungeonIntakeValue } from "./dungeon/forgeIntake";
+import { exportMap, importMap, type MapDocument } from "./dungeon/mapDocument";
 import type { DungeonData } from "./dungeon/types";
 import { LazyDungeonEditorView } from "./editor/LazyDungeonEditorView";
 import { EditorDebugTelemetry } from "./editor/EditorDebugTelemetry";
@@ -31,7 +31,6 @@ import { type EngineMode, isEngineMode } from "./game/EngineMode";
 import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
 import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
-import { createBrowserForgeFramePort, ForgeFrameClient } from "./forge/ForgeFrameClient";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
 import {
   difficultyLabel,
@@ -133,7 +132,6 @@ import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui
 import { PlayRuntime } from "./game/PlayRuntime";
 import { shouldAdoptHydratedSeed } from "./game/hydratePolicy";
 import { mintCampaignSeed, nextCampaignSeed } from "./game/CampaignSeed";
-import { nextProceduralSeed } from "./game/SeedFactory";
 import { FloorExploration } from "./game/FloorExploration";
 import { readUserSettings, writeUserSettings, type UserSettings } from "./game/UserSettings";
 import { LocalRunSaveCoordinator } from "./game/LocalRunSaveCoordinator";
@@ -213,10 +211,6 @@ const launchHistory = createLaunchHistory({
   currentHref: () => window.location.href,
   replaceHref: (href) => window.history.replaceState({}, "", href),
 });
-
-const forgeFrameClient = new ForgeFrameClient(
-  createBrowserForgeFramePort({ frame: elements.forgeFrame }),
-);
 
 const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticles, "ancient", {
   density: 1,
@@ -473,7 +467,7 @@ const profileAvatarControl = new ProfileAvatarControl(
 let leaderboardLoadSequence = 0;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
- * Custom (Custom Run, Forge, Map Tools) never ranks.
+ * Custom (Custom Run, Undercroft, Map Tools) never ranks.
  */
 let runSource: RunSource = "campaign";
 /** When set, NEW GAME forces this biome instead of seed-random mood. */
@@ -490,35 +484,37 @@ const runIntroLoadTraces = new WeakMap<RunIntroRequest, DungeonLoadTrace>();
 let activeRunIntroTrace: DungeonLoadTrace | undefined;
 let regenerateTimer = 0;
 let currentThreatDistance: number | null = null;
-let editorSurface: "runtime" | "forge" = "forge";
-let forgeIntake: ForgeDungeonIntakeValue | null = null;
-let forgePreviewDungeon: DungeonData | null = null;
-let lastProceduralSeed = 0;
-type EditorSurfaceState = "idle" | "loading" | "updating" | "ready" | "error";
-const editorSurfaceStatus: Record<
-  "runtime" | "forge",
-  { message: string; state: EditorSurfaceState }
-> = {
-  runtime: { message: "MAP PREVIEW · WAITING", state: "idle" },
-  forge: { message: "DUNGEON CREATION · LOADING", state: "loading" },
-};
+type EditorSurface = "runtime" | "undercroft";
+/** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
+let undercroftMap: MapDocument | null = null;
+type EditorSurfaceState = "idle" | "updating" | "ready" | "error";
 
-function renderEditorSurfaceStatus(): void {
-  const status = editorSurfaceStatus[editorSurface];
-  elements.editorWorkspace.dataset.editorSurface = editorSurface;
-  elements.editorWorkspace.dataset.editorState = status.state;
-  elements.forgeStatus.dataset.state = status.state;
-  elements.forgeStatus.textContent = status.message;
-  elements.forgeStatus.classList.toggle("is-ready", status.state === "ready");
+/** Status line of the Debug map. The Undercroft reports in its own bar. */
+function setEditorStatus(message: string, state: EditorSurfaceState): void {
+  elements.editorWorkspace.dataset.editorState = state;
+  elements.editorStatus.dataset.state = state;
+  elements.editorStatus.textContent = message;
+  elements.editorStatus.classList.toggle("is-ready", state === "ready");
 }
 
-function setEditorSurfaceStatus(
-  surface: "runtime" | "forge",
-  message: string,
-  state: EditorSurfaceState,
-): void {
-  editorSurfaceStatus[surface] = { message, state };
-  if (surface === editorSurface) renderEditorSurfaceStatus();
+let undercroftModule: Promise<typeof import("./undercroft/Undercroft")> | null = null;
+let undercroftEditor: import("./undercroft/Undercroft").Undercroft | null = null;
+function loadUndercroft() {
+  undercroftModule ??= import("./undercroft/Undercroft").catch((error: unknown) => {
+    undercroftModule = null;
+    throw error;
+  });
+  return undercroftModule;
+}
+
+async function openUndercroft(): Promise<void> {
+  const { Undercroft } = await loadUndercroft();
+  if (engineMode !== "editor" || welcomeOpen || elements.undercroft.hidden) return;
+  undercroftEditor ??= new Undercroft(elements.undercroft, {
+    play: playUndercroftMap,
+    leave: returnToMainScreen,
+  });
+  undercroftEditor.open();
 }
 
 const controller = new FirstPersonController(camera, elements.scene, {
@@ -714,7 +710,8 @@ function persistCurrentRun(): boolean {
     Date.now(),
     captureLocalRunResume(),
     runSource,
-    runSource === "custom" ? (dungeon.forge ? "forge" : "procedural") : undefined,
+    runSource === "custom" ? (undercroftMap ? "undercroft" : "procedural") : undefined,
+    undercroftMap ? exportMap(undercroftMap) : undefined,
   );
 }
 
@@ -912,14 +909,9 @@ function showBiomePicker(): void {
   elements.welcomeBiomePicker.hidden = false;
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
-  // Warm the Forge iframe while the player picks a biome so New Game does not
-  // stall on a cold WebGL load under the black curtain.
-  if (!launchConfig.skipRunIntro) {
-    void forgeFrameClient.ensureLoaded({
-      timeoutMs: 8_000,
-      presentation: true,
-    });
-  }
+  // Fetch the map drawing while the player picks a biome. A failure here is
+  // harmless: the intro asks again and falls back to a plain cover.
+  if (!launchConfig.skipRunIntro) void loadUndercroft().catch(() => undefined);
   window.requestAnimationFrame(() => elements.biomePickerBack.focus());
 }
 
@@ -990,7 +982,6 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   elements.seed.value = seed;
   setWelcomeTransitionBusy(true, COPY.status.preparingDungeon);
   void startPlayWithSeed(seed, {
-    refreshProcedural: true,
     runSource: "campaign",
   }).then((result) => {
     setWelcomeTransitionBusy(false);
@@ -1061,7 +1052,7 @@ function setRunIntroActive(active: boolean, statusText = ""): void {
     elements.editorWorkspace.setAttribute("aria-busy", "true");
     // Status is screen-reader only — the generation view is map-only, no chrome.
     elements.runIntroStatus.hidden = false;
-    elements.runIntroStatus.textContent = statusText || COPY.status.forgingMap;
+    elements.runIntroStatus.textContent = statusText || COPY.status.drawingMap;
   } else {
     delete elements.shell.dataset.runIntro;
     elements.editorWorkspace.removeAttribute("aria-busy");
@@ -1119,19 +1110,11 @@ const runIntroDirector = new RunIntroDirector({
     closeEndOverlay();
     pause.setOpen(false);
   },
-  refreshProcedural() {
-    // Never regenerate a cosmetic Forge layout while the map theater is about to
-    // host the real play dungeon — that second build is a visible pop-in and a
-    // wasted full scene rebuild on the critical New Game path.
-    if (isRunIntroActive() || elements.shell.dataset.runIntroInputGate === "true") return;
-    forgeFrameClient.setProceduralSeed(makeProceduralSeed());
-  },
   fade(target, options, signal) {
     return setSceneFadeOpaque(target === "opaque", { ...options, signal });
   },
   clearLoader() {
-    // Drop the spinner only. Keep the black fade ABOVE Forge until fade("clear")
-    // so a leftover Creation/procedural map cannot flash before the host layout.
+    // Drop the spinner only. The black fade stays above the sheet until fade("clear").
     setSceneLoaderVisible(false);
   },
   enterTheater() {
@@ -1143,8 +1126,8 @@ const runIntroDirector = new RunIntroDirector({
       });
     }
     setIntroTheaterRevealed(false);
-    setRunIntroActive(true, COPY.status.forgingMap);
-    setEditorSurface("forge");
+    setRunIntroActive(true, COPY.status.drawingMap);
+    setEditorSurface("undercroft");
     setMapToolsOpen(false);
     playCue("forge");
   },
@@ -1154,7 +1137,6 @@ const runIntroDirector = new RunIntroDirector({
   leaveTheater() {
     setIntroTheaterRevealed(false);
     setRunIntroActive(false);
-    forgeFrameClient.setVisible(false);
   },
   waitFrames(count, signal) {
     return waitAnimationFrames(count, signal);
@@ -1189,13 +1171,15 @@ const runIntroDirector = new RunIntroDirector({
     }
     return renderWarmupReady ? "ready" : "degraded";
   },
-  startPresentation(presentation, options) {
-    return forgeFrameClient.startPresentation({
-      presentation,
-      loadTimeoutMs: options.loadTimeoutMs,
-      completionTimeoutMs: options.completionTimeoutMs,
-      signal: options.signal,
-    });
+  async startPresentation({ dungeon: map, animate }) {
+    try {
+      const { presentMap } = await loadUndercroft();
+      const session = presentMap(elements.undercroft, map, resolveActiveMood(map).id, animate);
+      return { ok: true, session };
+    } catch (error) {
+      console.warn("Could not draw the map intro", error);
+      return { ok: false, reason: "unavailable" };
+    }
   },
   activatePlayMode() {
     setEngineMode("play", { hydrate: false, deferController: true });
@@ -1228,7 +1212,6 @@ const runIntroDirector = new RunIntroDirector({
     setIntroTheaterRevealed(false);
     setSceneLoaderVisible(false);
     setRunIntroActive(false);
-    forgeFrameClient.setVisible(false);
     setWelcomeOpen(true);
     if (message) setStatus(message);
   },
@@ -1243,26 +1226,23 @@ const runIntroDirector = new RunIntroDirector({
     setIntroTheaterRevealed(false);
     setSceneLoaderVisible(false);
     setRunIntroActive(false);
-    forgeFrameClient.setVisible(false);
     void setSceneFadeOpaque(false, { instant: true, showLoader: false });
     if (destination === "cancelled") setWelcomeOpen(true);
   },
 });
 
 /**
- * Campaign New Game / Hall seed: build the real play map, show it isometrically
- * in Forge (same topology), then fade into first-person Play.
+ * Campaign New Game / Hall seed: build the real play map, draw its layout on
+ * paper, then fade into first-person Play.
  */
 function startPlayWithSeed(
   seed: string,
-  options: { refreshProcedural?: boolean; runSource?: RunSource } = {},
+  options: { runSource?: RunSource } = {},
 ): Promise<RunIntroResult> {
   const normalizedSeed = seed.trim() || makeSeed();
   const request: RunIntroRequest = {
     seed: normalizedSeed,
     runSource: options.runSource,
-    themeKey: resolveIntroThemeKey(),
-    refreshProcedural: options.refreshProcedural,
     skip: launchConfig.skipRunIntro,
     reducedMotion: REDUCED_MOTION_QUERY.matches,
   };
@@ -1730,7 +1710,7 @@ function syncCreationForm(params: Readonly<DungeonParams>): void {
   applyCreationParamsToForm(elements, params, { syncDifficultyLabel });
 }
 
-/** Resolve active mood: forced NEW GAME biome, URL, forge/profile, or seed. */
+/** Resolve active mood: forced biome (New Game or Undercroft map), URL, profile, or seed. */
 function resolveActiveMood(nextDungeon: DungeonData) {
   if (forcedPlayMoodId) return getDungeonMood(forcedPlayMoodId);
   const forced = parseDungeonMoodId(launchConfig.mood);
@@ -2197,8 +2177,6 @@ async function activateDungeon(
   };
 
   dungeon = nextDungeon;
-  forgePreviewDungeon = nextDungeon.forge ? nextDungeon : null;
-  // Forge maps never rank, even if the session started as campaign by mistake.
   setRunSource(runSource, Boolean(nextDungeon.forge));
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -2272,8 +2250,7 @@ async function activateDungeon(
   }
   if (options.restore?.playerPose) syncDomainExplore();
   controller.setEnabled(canEnablePlayController());
-  setEditorSurfaceStatus(
-    "runtime",
+  setEditorStatus(
     `PLAY MAP · FLOOR ${nextDungeon.floor?.number ?? 1}/${nextDungeon.floor?.count ?? 1} · ${nextDungeon.stats.roomCount} ROOMS · ${nextDungeon.stats.loopCount} LOOPS`,
     "ready",
   );
@@ -2358,6 +2335,9 @@ async function buildDungeon(
           forcedPlayMoodId ??
           parseDungeonMoodId(launchConfig.mood))
         : null;
+    // Map Tools pass params to ask for another layout; every other custom build repeats the map.
+    if (runSource !== "custom" || options.params || undercroftMap?.seed !== normalizedSeed)
+      undercroftMap = null;
     let generated: DungeonData;
     // Topology work does not clear the Three.js scene, so it can always yield.
     await yieldMapLoadFrame();
@@ -2368,7 +2348,10 @@ async function buildDungeon(
         0,
         options.restore?.generation.activeFloor ?? options.activeFloor ?? 0,
       );
-      if (runSource === "campaign" && requestedCampaignMood) {
+      if (undercroftMap) {
+        campaignFloorSet = null;
+        generated = importMap(exportMap(undercroftMap)).present.dungeon;
+      } else if (runSource === "campaign" && requestedCampaignMood) {
         const floorCount = biomeCampaignFloorCount(requestedCampaignMood);
         const result = await generateDungeonBuildWithYield(
           {
@@ -2417,96 +2400,81 @@ async function buildDungeon(
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not generate the dungeon.";
     finishDungeonLoadTrace(loadTrace, "error", message);
-    setEditorSurfaceStatus("runtime", "PLAY MAP · GENERATION FAILED", "error");
+    setEditorStatus("PLAY MAP · GENERATION FAILED", "error");
     setStatus(message);
     throw error;
   }
 }
 
 function setEditorSurface(
-  nextSurface: "runtime" | "forge",
+  nextSurface: EditorSurface,
   options: { loadEditor?: boolean } = {},
 ): void {
-  editorSurface = nextSurface;
-  renderEditorSurfaceStatus();
+  elements.editorWorkspace.dataset.editorSurface = nextSurface;
   elements.editorRuntimeSurface.hidden = nextSurface !== "runtime";
-  elements.editorForgeSurface.hidden = nextSurface !== "forge";
-  elements.editorViewButtons.forEach((button) => {
-    const active = button.dataset.editorView === nextSurface;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-selected", String(active));
-  });
-  if (nextSurface === "forge" && engineMode !== "play") {
-    void forgeFrameClient.ensureLoaded({
-      presentation: isRunIntroActive(),
-      timeoutMs: 8_000,
+  elements.undercroft.hidden = nextSurface !== "undercroft";
+  if (nextSurface === "undercroft" && engineMode === "editor" && !isRunIntroActive()) {
+    void openUndercroft().catch((error: unknown) => {
+      console.error("Could not open the Undercroft", error);
+      returnToMainScreen();
+      elements.welcomeStatus.textContent = "Could not open the Undercroft. Try again.";
     });
+    return;
   }
-  const visible = nextSurface === "forge" && (engineMode === "editor" || isRunIntroActive());
-  forgeFrameClient.setVisible(visible);
+  undercroftEditor?.close();
   if (
     nextSurface === "runtime" &&
-    engineMode !== "play" &&
+    engineMode === "debug" &&
     options.loadEditor !== false &&
     Boolean(elements.shell.dataset.engineMode)
   ) {
-    const editorDungeon = forgePreviewDungeon ?? dungeon;
-    if (editorDungeon) editorView.setDungeon(editorDungeon, resolveActiveMood(editorDungeon));
-    editorView.setDebug(engineMode === "debug");
+    if (dungeon) editorView.setDungeon(dungeon, resolveActiveMood(dungeon));
+    editorView.setDebug(true);
     void editorView.ensureLoaded().then(() => editorView.redraw());
   }
 }
 
-function applyForgeDungeon(): void {
-  if (!forgeIntake) return;
-  void (async () => {
-    if (!forgeIntake) return;
-    const trace = openDungeonLoadTrace();
+/** Starts a custom run on exactly the map the Undercroft shows. */
+function playUndercroftMap(map: MapDocument): void {
+  void audio.unlock();
+  resetCampaignClear();
+  void rebuildDungeonCovered(async () => {
     try {
-      const imported = forgePreviewDungeon ?? forgeIntake.dungeon;
-      const { params } = forgeIntake;
-      setGenerationParams(params);
-      syncCreationForm(params);
-      const mood = resolveActiveMood(imported);
-      setRunSource("custom", true);
-      await activateDungeon(
-        imported,
-        `${imported.forge?.name ?? "Dungeon Creation"} · ${mood.label} ready to play.`,
-        params,
-        {},
-        trace,
-      );
-      setContinueCandidate(null, "Imported Forge maps are session-only.");
-      setEngineMode("play");
-      showPickupFeedback(COPY.status.forgeLoaded);
-      playCue("forge");
-      setStatus("Forge map ready. Continue is unavailable for imported maps.");
+      const sides = map.rooms.flatMap((room) => [room.width, room.height]);
+      forcedPlayMoodId = map.biome;
+      // Fights and light follow the biome's campaign level; the layout is the map's own.
+      setGenerationParams({
+        ...biomeCampaignParams(map.biome),
+        profile: "custom",
+        roomTarget: map.rooms.length,
+        loopRate: Math.min(
+          100,
+          Math.round(((map.links.length - map.rooms.length + 1) / map.rooms.length) * 100),
+        ),
+        decorDensity: Math.round((map.decorDensity ?? 1) * 100),
+        mapWidth: map.width,
+        mapHeight: map.height,
+        minRoomSize: Math.min(15, ...sides),
+        maxRoomSize: Math.max(...sides),
+        corridorRadius: map.corridorRadius,
+        roomPadding: 1,
+      });
+      setRunSource("custom", false);
+      undercroftMap = map;
+      await buildDungeon(map.seed);
+      setEngineMode("play", { hydrate: false });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Could not load the Dungeon Creation map.";
-      finishDungeonLoadTrace(trace, "error", message);
-      setEditorSurfaceStatus("forge", message.toUpperCase(), "error");
-      setStatus(message);
+      undercroftEditor?.tell(
+        error instanceof Error ? error.message : "Could not start this map.",
+        true,
+      );
+      throw error;
     }
-  })();
+  });
 }
 
 function selectEditorSpawn(cell: { x: number; y: number }): void {
   if (!dungeon || engineMode !== "editor") return;
-  if (forgePreviewDungeon && forgePreviewDungeon !== dungeon) {
-    forgePreviewDungeon = setDungeonSpawn(forgePreviewDungeon, cell);
-    const previewMood = resolveActiveMood(forgePreviewDungeon);
-    editorView.setDungeon(forgePreviewDungeon, previewMood);
-    editorView.setSpawn(cell);
-    elements.editorCell.textContent = `SPAWN ${formatCell(cell)} · EXIT ${formatCell(
-      forgePreviewDungeon.exit,
-    )}`;
-    elements.shell.dataset.spawn = `${cell.x},${cell.y}`;
-    setStatus(`Generated-map spawn set to ${formatCell(cell)}.`);
-    playCue("spawn");
-    flash();
-    return;
-  }
   supersedeActiveDungeonLoadTrace("Editor spawn swap replaced the pending dungeon load.");
   const warmupSequence = beginRendererWarmup();
   dungeon = setDungeonSpawn(dungeon, cell);
@@ -2563,7 +2531,7 @@ function setEngineMode(
   if (engineMode === nextMode && initialized) {
     if (nextMode !== "play" && options.loadEditor !== false) {
       syncCreationForm(generationParams);
-      setEditorSurface(editorSurface);
+      setEditorSurface(nextMode === "debug" ? "runtime" : "undercroft");
     }
     return;
   }
@@ -2627,12 +2595,11 @@ function setEngineMode(
   debugTelemetry.setActive(nextMode === "debug");
   if (nextMode !== "play") {
     syncCreationForm(generationParams);
-    const editorDungeon = forgePreviewDungeon ?? dungeon;
-    if (editorDungeon) editorView.setDungeon(editorDungeon, resolveActiveMood(editorDungeon));
+    if (dungeon) editorView.setDungeon(dungeon, resolveActiveMood(dungeon));
     editorView.setDebug(nextMode === "debug");
   }
-  if (nextMode === "debug") setEditorSurface("runtime", { loadEditor: options.loadEditor });
-  else setEditorSurface(editorSurface, { loadEditor: options.loadEditor });
+  if (nextMode === "editor" && options.loadEditor !== false) setEditorSurface("undercroft");
+  else setEditorSurface("runtime", { loadEditor: options.loadEditor });
   // Play starts with options closed (minimal HUD). Creation/Debug keep tools docked.
   if (nextMode === "play") pause.setOpen(false);
   else pause.setOpen(false); // forces docked tools visible via engine mode CSS
@@ -2644,7 +2611,7 @@ function setEngineMode(
     nextMode === "play"
       ? COPY.status.enterPlay
       : nextMode === "editor"
-        ? "Creation mode. Generate the map or set spawn."
+        ? "The Undercroft. Draw a map, then play it."
         : "Debug mode. Graph, rooms, and telemetry visible.",
   );
   // Entering play mid-session: replay intro if the hunt is still open.
@@ -2663,7 +2630,7 @@ function setEngineMode(
   if (initialized) playCue("mode");
   flash();
   scheduleMinimapLayout();
-  if (nextMode !== "play" && options.loadEditor !== false && editorSurface === "runtime") {
+  if (nextMode === "debug" && options.loadEditor !== false) {
     void editorView.ensureLoaded().then(() => editorView.redraw());
   }
 }
@@ -2680,17 +2647,6 @@ function toggleMap(forceExpanded = !mapExpanded): void {
 
 function makeSeed(): string {
   return mintCampaignSeed();
-}
-
-function makeProceduralSeed(): number {
-  const values = new Uint32Array(1);
-  crypto.getRandomValues(values);
-  lastProceduralSeed = nextProceduralSeed(values[0] ?? 0, lastProceduralSeed);
-  return lastProceduralSeed;
-}
-
-function queueNewProceduralSeed(): void {
-  forgeFrameClient.setProceduralSeed(makeProceduralSeed());
 }
 
 function refreshMinimapViewport(): void {
@@ -2860,7 +2816,7 @@ function scheduleEditorRegeneration(): void {
     ...generationParams,
     profile: "custom",
   });
-  setEditorSurfaceStatus("runtime", "PLAY MAP · UPDATING", "updating");
+  setEditorStatus("PLAY MAP · UPDATING", "updating");
   regenerateTimer = window.setTimeout(() => {
     elements.profileSelect.value = "custom";
     setRunSource("custom", false);
@@ -3093,6 +3049,7 @@ elements.welcomeContinue.addEventListener("click", () => {
     await waitAnimationFrames(2);
     try {
       setRunSource(runSourceFromLocalSave(validSave), false);
+      undercroftMap = validSave?.customMap ? importMap(validSave.customMap).present.document : null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
@@ -3119,27 +3076,16 @@ elements.welcomeContinue.addEventListener("click", () => {
 elements.welcomeCustom.addEventListener("click", () => {
   void (async () => {
     void audio.unlock();
-    setWelcomeTransitionBusy(true, COPY.status.creatingCustomDungeon);
-    await setSceneFadeOpaque(true, { instant: true, showLoader: true });
-    // Keep feedback visible even when procedural generation takes more than one frame.
-    await waitAnimationFrames(2);
+    setWelcomeTransitionBusy(true, COPY.status.openingUndercroft);
     try {
-      forcedPlayMoodId = null;
-      setRunSource("custom", false);
-      const freshSeed = makeSeed();
-      queueNewProceduralSeed();
-      elements.seed.value = freshSeed;
-      await buildDungeon(freshSeed);
+      await loadUndercroft();
       setWelcomeTransitionBusy(false);
       setWelcomeOpen(false);
       setEngineMode("editor", { hydrate: false, loadEditor: false });
-      setEditorSurface("forge");
-      await setSceneFadeOpaque(false, { durationMs: 240 });
-      setStatus("Custom run · practice only. Create a dungeon, then select PLAY.");
+      setEditorSurface("undercroft");
     } catch (error) {
-      console.warn("Could not create custom dungeon", error);
-      setWelcomeTransitionBusy(false, "Could not create a custom dungeon. Try again.");
-      await setSceneFadeOpaque(false, { instant: true });
+      console.warn("Could not open the Undercroft", error);
+      setWelcomeTransitionBusy(false, "Could not open the Undercroft. Try again.");
     }
   })();
 });
@@ -3168,59 +3114,6 @@ elements.modeButtons.forEach((button) =>
     if (isEngineMode(nextMode)) setEngineMode(nextMode);
   }),
 );
-elements.editorViewButtons.forEach((button) =>
-  button.addEventListener("click", () => {
-    if (button.dataset.editorView === "forge") setEditorSurface("forge");
-    else setEditorSurface("runtime");
-  }),
-);
-elements.forgeApply.addEventListener("click", applyForgeDungeon);
-forgeFrameClient.onLoaded(() => {
-  if (forgeIntake) return;
-  setEditorSurfaceStatus("forge", "DUNGEON CREATION · BUILDING", "loading");
-});
-forgeFrameClient.onTrustedMessage((data) => {
-  const intake = parseForgeDungeonMessage(data);
-  if (intake.kind === "ignored") return;
-  if (intake.kind === "rejected") {
-    forgeIntake = null;
-    forgePreviewDungeon = null;
-    elements.forgeApply.disabled = true;
-    if (dungeon) editorView.setDungeon(dungeon, resolveActiveMood(dungeon));
-    setEditorSurfaceStatus("forge", intake.error.message.toUpperCase(), "error");
-    setEditorSurfaceStatus("runtime", "MAP PREVIEW · INVALID", "error");
-    return;
-  }
-  try {
-    const { dungeon: imported, params } = intake.value;
-    forgeIntake = intake.value;
-    forgePreviewDungeon = imported;
-    const mood = resolveActiveMood(imported);
-    editorView.setDungeon(imported, mood);
-    const theme = (imported.forge?.themeKey ?? params.profile).toUpperCase();
-    setEditorSurfaceStatus(
-      "forge",
-      `${(imported.forge?.name ?? "Dungeon Creation").toUpperCase()} · ${imported.stats.roomCount} ROOMS · ${theme}`,
-      "ready",
-    );
-    setEditorSurfaceStatus(
-      "runtime",
-      `MAP PREVIEW · ${imported.stats.roomCount} ROOMS · ${imported.stats.loopCount} LOOPS`,
-      "ready",
-    );
-    elements.forgeApply.disabled = false;
-  } catch (error) {
-    forgeIntake = null;
-    forgePreviewDungeon = null;
-    elements.forgeApply.disabled = true;
-    if (dungeon) editorView.setDungeon(dungeon, resolveActiveMood(dungeon));
-    const message =
-      error instanceof Error ? error.message : "Dungeon Creation preview could not be validated.";
-    setEditorSurfaceStatus("forge", message.toUpperCase(), "error");
-    setEditorSurfaceStatus("runtime", "MAP PREVIEW · INVALID", "error");
-  }
-});
-
 function updateUserSettings(patch: Partial<UserSettings>): void {
   userSettings = { ...userSettings, ...patch };
   if (!writeUserSettings(userSettings)) {
@@ -3315,6 +3208,11 @@ elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(() => buildDungeon());
 });
 elements.newDungeon.addEventListener("click", () => {
+  if (undercroftMap) {
+    setEngineMode("editor", { hydrate: false });
+    closeEndOverlay();
+    return;
+  }
   elements.seed.value = makeSeed();
   void rebuildDungeonCovered(() => buildDungeon());
 });
@@ -3816,7 +3714,7 @@ window.addEventListener("beforeunload", () => {
   localRunSave.flush();
   localRunSave.dispose();
   runIntroDirector.dispose();
-  forgeFrameClient.dispose();
+  undercroftEditor?.close();
   debugTelemetry.dispose();
   longTaskObserver?.disconnect();
   minimapResizeObserver.disconnect();
@@ -3895,12 +3793,12 @@ setBootProgress(0.12, "Binding audio…");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
-// Welcome owns the first choice. New Game starts play; Custom Run opens Creation.
+// Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
-setBootProgress(0.28, visualQaEnabled ? "Forging the QA map…" : "Opening the hall…");
+setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");
 // The welcome screen does not need either WebGL world. Keep the runtime canvas
-// empty and the Forge iframe unmounted until the player chooses a real route.
+// empty and the Undercroft unloaded until the player chooses a real route.
 setEditorSurface("runtime");
 setEngineMode("editor", { hydrate: false, persist: false, loadEditor: false });
 // Keep welcome closed only while its font and cover art settle.

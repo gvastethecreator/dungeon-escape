@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import type {
-  ForgeAnimationResult,
-  ForgePresentationSession,
-  ForgePresentationStartResult,
-} from "../src/forge/ForgeFrameClient";
-import type { ForgePresentationInput } from "../src/forge/ForgeFrameProtocol";
 import {
   RunIntroDirector,
+  type MapPresentationInput,
+  type MapPresentationResult,
+  type MapPresentationSession,
+  type MapPresentationStart,
   type RunIntroBuildResult,
   type RunIntroPort,
   type RunIntroRequest,
@@ -21,21 +19,19 @@ function request(overrides: Partial<RunIntroRequest> = {}): RunIntroRequest {
   return {
     seed: "INTRO-DIRECTOR",
     runSource: "campaign",
-    themeKey: "ancient",
-    refreshProcedural: false,
     skip: false,
     reducedMotion: false,
     ...overrides,
   };
 }
 
-class FakePresentationSession implements ForgePresentationSession {
-  readonly completion: Promise<ForgeAnimationResult>;
+class FakePresentationSession implements MapPresentationSession {
+  readonly completion: Promise<MapPresentationResult>;
   stopCount = 0;
-  readonly #finish: (result: ForgeAnimationResult) => void;
+  readonly #finish: (result: MapPresentationResult) => void;
 
   constructor(autoComplete = true) {
-    let finish = (_result: ForgeAnimationResult): void => undefined;
+    let finish = (_result: MapPresentationResult): void => undefined;
     this.completion = new Promise((resolve) => {
       finish = resolve;
     });
@@ -53,21 +49,17 @@ class FakeRunIntroPort implements RunIntroPort {
   readonly events: string[] = [];
   buildResult: RunIntroBuildResult = { ok: true, dungeon: TEST_DUNGEON };
   warmup: RunIntroWarmup = "ready";
-  presentationReason: Extract<ForgePresentationStartResult, { ok: false }>["reason"] | null = null;
+  presentationAvailable = true;
   autoCompletePresentation = true;
   blockFramesOnce = false;
   blockRestoreOnce = false;
   presentationError: Error | null = null;
   restoreCount = 0;
-  lastPresentation: ForgePresentationInput | null = null;
+  lastPresentation: MapPresentationInput | null = null;
   lastSession: FakePresentationSession | null = null;
 
   prepare(input: RunIntroRequest): void {
     this.events.push(`prepare:${input.seed}`);
-  }
-
-  refreshProcedural(): void {
-    this.events.push("refresh");
   }
 
   fade(
@@ -127,23 +119,11 @@ class FakeRunIntroPort implements RunIntroPort {
     return Promise.resolve(this.warmup);
   }
 
-  startPresentation(
-    input: ForgePresentationInput,
-    options: {
-      readonly loadTimeoutMs: number;
-      readonly completionTimeoutMs: number;
-      readonly signal: AbortSignal;
-    },
-  ): Promise<ForgePresentationStartResult> {
+  startPresentation(input: MapPresentationInput): Promise<MapPresentationStart> {
     this.lastPresentation = input;
-    this.events.push(
-      `present:${input.animate}:${options.loadTimeoutMs}:${options.completionTimeoutMs}`,
-    );
-    if (options.signal.aborted) return Promise.resolve({ ok: false, reason: "aborted" });
+    this.events.push(`present:${input.animate}`);
     if (this.presentationError) return Promise.reject(this.presentationError);
-    if (this.presentationReason) {
-      return Promise.resolve({ ok: false, reason: this.presentationReason });
-    }
+    if (!this.presentationAvailable) return Promise.resolve({ ok: false, reason: "unavailable" });
     const session = new FakePresentationSession(this.autoCompletePresentation);
     this.lastSession = session;
     return Promise.resolve({ ok: true, session });
@@ -174,30 +154,28 @@ class FakeRunIntroPort implements RunIntroPort {
 }
 
 describe("run intro director", () => {
-  test("owns the complete Forge theater transaction and restores input once", async () => {
+  test("owns the complete map theater transaction and restores input once", async () => {
     const port = new FakeRunIntroPort();
     const director = new RunIntroDirector(port);
 
-    const result = await director.start(request({ refreshProcedural: true }));
+    const result = await director.start(request());
 
     expect(result).toMatchObject({
       kind: "entered-play",
       seed: "INTRO-DIRECTOR",
-      path: "forge",
+      path: "map",
       warmup: "ready",
       animation: "completed",
     });
     expect(port.events).toEqual([
       "prepare:INTRO-DIRECTOR",
-      "refresh",
       "fade:opaque:true:0:loader=true",
       "theater:forging",
       "frames:2",
       "build:INTRO-DIRECTOR",
       "warmup:10000",
-      "present:true:6000:10000",
+      "present:true",
       "loader:clear",
-      "frames:3",
       "fade:clear:false:300:loader=false",
       "theater:entering-play",
       "fade:opaque:false:260:loader=false",
@@ -211,7 +189,7 @@ describe("run intro director", () => {
     expect(port.restoreCount).toBe(1);
     expect(port.lastPresentation).toMatchObject({
       animate: true,
-      themeKey: "ancient",
+      dungeon: TEST_DUNGEON,
     });
   });
 
@@ -221,8 +199,8 @@ describe("run intro director", () => {
 
     const result = await director.start(request({ reducedMotion: true }));
 
-    expect(result).toMatchObject({ kind: "entered-play", path: "forge" });
-    expect(port.events).toContain("present:false:6000:800");
+    expect(result).toMatchObject({ kind: "entered-play", path: "map" });
+    expect(port.events).toContain("present:false");
     expect(port.events.filter((event) => event.startsWith("fade:"))).toEqual([
       "fade:opaque:true:0:loader=true",
       "fade:clear:true:300:loader=false",
@@ -238,7 +216,7 @@ describe("run intro director", () => {
     const port = new FakeRunIntroPort();
     const director = new RunIntroDirector(port);
 
-    const result = await director.start(request({ skip: true, refreshProcedural: true }));
+    const result = await director.start(request({ skip: true }));
 
     expect(result).toEqual({
       kind: "entered-play",
@@ -248,7 +226,6 @@ describe("run intro director", () => {
     });
     expect(port.events).toEqual([
       "prepare:INTRO-DIRECTOR",
-      "refresh",
       "fade:opaque:false:260:loader=true",
       "build:INTRO-DIRECTOR",
       "play:activate",
@@ -261,17 +238,16 @@ describe("run intro director", () => {
     expect(port.lastPresentation).toBeNull();
   });
 
-  test("treats unavailable Forge as a timed fallback instead of stranding the run", async () => {
+  test("treats an unavailable drawing as a timed fallback instead of stranding the run", async () => {
     const port = new FakeRunIntroPort();
-    port.presentationReason = "load-timeout";
+    port.presentationAvailable = false;
     const director = new RunIntroDirector(port);
 
     const result = await director.start(request());
 
     expect(result).toMatchObject({
       kind: "entered-play",
-      path: "forge-fallback",
-      forgeReason: "load-timeout",
+      path: "map-fallback",
     });
     expect(port.events).toContain("delay:900");
     expect(port.events).toContain("play:restore");

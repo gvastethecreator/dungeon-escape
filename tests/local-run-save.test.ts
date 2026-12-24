@@ -121,7 +121,7 @@ describe("local dungeon continue save", () => {
     expect(canContinueLocalRun(loaded)).toBe(true);
   });
 
-  test("continues reproducible custom seeds but fails closed for imported Forge maps", () => {
+  test("continues reproducible custom seeds but keeps an Undercroft map with its save", () => {
     const storage = memoryStorage();
     expect(writeLocalRunSave(state(), storage, 7, resume(), "custom", "procedural")).toBe(true);
     expect(readLocalRunSave(storage)).toMatchObject({
@@ -130,11 +130,18 @@ describe("local dungeon continue save", () => {
     });
     expect(canContinueLocalRun(readLocalRunSave(storage))).toBe(true);
 
-    expect(writeLocalRunSave(state(), storage, 8, resume(), "custom", "forge")).toBe(true);
+    expect(writeLocalRunSave(state(), storage, 8, resume(), "custom", "undercroft", "{}")).toBe(
+      true,
+    );
     expect(readLocalRunSave(storage)).toMatchObject({
       runSource: "custom",
-      customMapKind: "forge",
+      customMapKind: "undercroft",
+      customMap: "{}",
     });
+    expect(canContinueLocalRun(readLocalRunSave(storage))).toBe(true);
+
+    // Without its map the run cannot be rebuilt.
+    expect(writeLocalRunSave(state(), storage, 9, resume(), "custom", "undercroft")).toBe(true);
     expect(canContinueLocalRun(readLocalRunSave(storage))).toBe(false);
 
     storage.setItem(
@@ -274,9 +281,8 @@ describe("local dungeon continue save", () => {
     expect(coordinatorStart).toBeGreaterThanOrEqual(0);
     expect(coordinatorEnd).toBeGreaterThan(coordinatorStart);
     expect(source).toContain("return writeLocalRunSave(");
-    expect(source).toContain('dungeon.forge ? "forge" : "procedural"');
+    expect(source).toContain('undercroftMap ? "undercroft" : "procedural"');
     expect(source).toContain("const validSave = canContinueLocalRun(save) ? save : null;");
-    expect(source).toContain("Continue is unavailable for imported maps.");
     expect(coordinatorSource).toContain("isActive: () => runHasStarted");
     expect(coordinatorSource).toContain("persist: persistCurrentRun");
     expect(coordinatorSource).toContain(

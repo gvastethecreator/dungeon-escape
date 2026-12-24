@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-> A first-person generated dungeon with seeded campaigns, eleven biomes, a visual map Forge, spatial audio, and local run saves.
+> A first-person generated dungeon with seeded campaigns, eleven biomes, the Undercroft map editor, spatial audio, and local run saves.
 
 <p align="center">
   <a href="https://github.com/gvastethecreator/dungeon-escape/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/gvastethecreator/dungeon-escape.svg?workflow=ci&branch=main&variant=secondary&size=xs" /></a>
@@ -20,11 +20,11 @@
 
 ## Tour
 
-| Welcome and Hall of Escapes                                                                       | Procedural map Forge                                                                  |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| ![Player profile and Hall of Escapes on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Generated dungeon overview in the Forge editor](docs/assets/screenshots/forge.webp) |
-| **Frost run · WebGL2**                                                                            | **Pause and run ledger**                                                              |
-| ![First-person Frost dungeon run with the four-stone HUD](docs/assets/screenshots/gameplay.webp)  | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)        |
+| Welcome and Hall of Escapes                                                                       | The Undercroft map editor                                                                                        |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| ![Player profile and Hall of Escapes on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Ink map of a Frost dungeon with its danger profile in the Undercroft](docs/assets/screenshots/undercroft.webp) |
+| **Frost run · WebGL2**                                                                            | **Pause and run ledger**                                                                                         |
+| ![First-person Frost dungeon run with the four-stone HUD](docs/assets/screenshots/gameplay.webp)  | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
 
 The screenshots were captured from isolated local QA profiles with WebGL2 explicitly selected. They contain no personal save data or production credentials.
 
@@ -32,7 +32,7 @@ The screenshots were captured from isolated local QA profiles with WebGL2 explic
 
 Start a seeded campaign in the browser. Choose a biome, collect four stones, find the portal, and leave a mark in the Hall of Escapes. Keyboard, mouse, and touch controls share the same run rules.
 
-Use **Custom Run** to open the Forge editor and inspect or reshape a generated map before entering it.
+Use **Custom Run** to open the Undercroft. Draw a map, move and link its rooms, save it to a file, and play it.
 
 ## Quick start
 
@@ -43,14 +43,14 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom Run** for the Forge.
+Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom Run** for the Undercroft.
 
 ## What is included
 
 - Seeded dungeon layouts with local replayable saves
 - Eleven biome identities with enemies, props, hazards, and spatial audio
 - First-person keyboard, mouse, and touch play
-- A procedural map Forge and in-game minimap
+- The Undercroft map editor and an in-game minimap
 - Local-first player state plus an optional authority-service boundary
 - A Cloudflare Worker and D1 path for the Hall of Escapes
 
@@ -71,7 +71,7 @@ WebGL2 is the default renderer. To try the experimental WebGPU renderer, add `?r
 
 ## Attribution
 
-Campaigns and Forge share the TypeScript layout generator in `mapgen/`. Forge decorations adapt parts of [Majid Manzarpour's threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream MIT notice.
+Campaigns and the Undercroft share the TypeScript layout generator in `mapgen/`. The retired Forge page adapts parts of [Majid Manzarpour's threejs-procedural-dungeon](https://github.com/majidmanzarpour/threejs-procedural-dungeon). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream MIT notice.
 
 ## Support
 

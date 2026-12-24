@@ -362,21 +362,4 @@ describe("Forge message intake", () => {
     expect(result.value.dungeon.forge?.props[0]?.kind).toBe("banner");
     expect(result.value.params.profile).toBe("grim");
   });
-
-  test("routes the browser adapter through one intake call and never re-prepares on Apply", async () => {
-    const mainSource = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(mainSource.match(/parseForgeDungeonMessage\(/g)).toHaveLength(1);
-
-    const applyStart = mainSource.indexOf("function applyForgeDungeon(): void {");
-    const applyEnd = mainSource.indexOf("function selectEditorSpawn", applyStart);
-    expect(applyStart).toBeGreaterThanOrEqual(0);
-    const applySource = mainSource.slice(applyStart, applyEnd);
-    expect(applySource).toContain("forgePreviewDungeon ?? forgeIntake.dungeon");
-    expect(applySource).toContain("const { params } = forgeIntake");
-    expect(applySource).not.toContain("prepareDungeonForge");
-    expect(mainSource).toContain("forgeFrameClient.onTrustedMessage");
-    expect(mainSource).not.toContain('window.addEventListener("message"');
-    expect(mainSource).not.toContain("elements.forgeFrame.contentWindow");
-    expect(mainSource).toContain("imported.forge?.themeKey ?? params.profile");
-  });
 });

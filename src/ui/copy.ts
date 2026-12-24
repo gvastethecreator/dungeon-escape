@@ -78,8 +78,8 @@ export const COPY = {
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
-    creatingCustomDungeon: "Creating custom dungeon…",
-    forgingMap: "Forging the dungeon…",
+    openingUndercroft: "Opening the Undercroft…",
+    drawingMap: "Drawing the map…",
     enteringDungeon: "Entering the depths…",
     exploring:
       "WASD move · Left-click or G strike (hold to keep swinging) · Right-click or V kick · wheel, R or 1-7 swap weapons · in reach, click opens chests and takes torches · SPACE jump · SHIFT sprint · Q/E snap 90° · F interact · ESC options.",
@@ -113,7 +113,6 @@ export const COPY = {
       `Profile ${profile} · mood ${mood}. Collect four stones. Avoid the presence.`,
     /** Player-facing line after a map loads (no tech profile / renderer timing). */
     generationPlayer: (mood: string) => `${mood}. Find the four stones. Avoid the presence.`,
-    forgeLoaded: "Dungeon creation loaded",
     pushOk: "Map params sent to the server (best effort).",
     pushOffline: "Server offline · local only.",
     serverOnline: (active: string, count: number) =>
@@ -173,7 +172,7 @@ export const COPY = {
     comparisonCustomTitle: "PRACTICE RUN",
     playSeed: (seed: string) => `Play seed ${seed}`,
     rankLabel: (rank: number) => `Rank ${rank}`,
-    /** End-screen note when the escape used Custom Run / Forge / Map Tools. */
+    /** End-screen note when the escape used Custom Run / Undercroft / Map Tools. */
     customExcluded: "Custom run · practice only. New Game scores enter the Hall.",
   },
   hud: {

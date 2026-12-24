@@ -1,16 +1,9 @@
-import { hashSeed } from "../core/random";
-import { exportPlayDungeonToForgePresentation } from "../dungeon/exportPlayDungeonToForge";
 import type { DungeonData } from "../dungeon/types";
-import type { ForgeAnimationResult, ForgePresentationStartResult } from "../forge/ForgeFrameClient";
-import type { ForgePresentationInput } from "../forge/ForgeFrameProtocol";
 import type { RunSource } from "./RunSource";
 
-const FORGE_LOAD_TIMEOUT_MS = 6_000;
-const FORGE_ANIMATION_TIMEOUT_MS = 10_000;
-const FORGE_REDUCED_MOTION_TIMEOUT_MS = 800;
-const FORGE_FALLBACK_HOLD_MS = 900;
-const FORGE_REDUCED_STATIC_HOLD_MS = 600;
-const FORGE_REDUCED_FALLBACK_HOLD_MS = 320;
+const FALLBACK_HOLD_MS = 900;
+const REDUCED_STATIC_HOLD_MS = 600;
+const REDUCED_FALLBACK_HOLD_MS = 320;
 const WORLD_BUILD_WARMUP_MS = 10_000;
 const PLAY_WARMUP_MS = 4_000;
 const FADE_TO_BLACK_MS = 260;
@@ -19,15 +12,29 @@ const FADE_TO_CLEAR_MS = 300;
 export interface RunIntroRequest {
   readonly seed: string;
   readonly runSource?: RunSource;
-  readonly themeKey: string;
-  readonly refreshProcedural?: boolean;
   readonly skip: boolean;
   readonly reducedMotion: boolean;
 }
 
 export type RunIntroCancellationReason = "cancelled" | "superseded" | "disposed";
 export type RunIntroResetDestination = RunIntroCancellationReason | "failed";
-export type RunIntroPath = "skip" | "forge" | "forge-fallback";
+export type RunIntroPath = "skip" | "map" | "map-fallback";
+export type MapPresentationResult = "completed" | "cancelled";
+
+/** One drawing of the run's map. `stop` removes it and settles `completion`. */
+export interface MapPresentationSession {
+  readonly completion: Promise<MapPresentationResult>;
+  stop(): void;
+}
+
+export interface MapPresentationInput {
+  readonly dungeon: DungeonData;
+  readonly animate: boolean;
+}
+
+export type MapPresentationStart =
+  | { readonly ok: true; readonly session: MapPresentationSession }
+  | { readonly ok: false; readonly reason: "unavailable" };
 export type RunIntroWarmup = "ready" | "degraded";
 
 export type RunIntroResult =
@@ -36,8 +43,7 @@ export type RunIntroResult =
       readonly seed: string;
       readonly path: RunIntroPath;
       readonly warmup: RunIntroWarmup;
-      readonly animation?: ForgeAnimationResult;
-      readonly forgeReason?: "load-timeout" | "post-failed" | "disposed";
+      readonly animation?: MapPresentationResult;
     }
   | {
       readonly kind: "cancelled";
@@ -60,7 +66,6 @@ export interface RunIntroBuildResult {
 export interface RunIntroPort {
   /** Atomically close menus, stop input, and select the requested run identity. */
   prepare(request: RunIntroRequest): void;
-  refreshProcedural(): void;
   fade(
     target: "opaque" | "clear",
     options: {
@@ -80,14 +85,7 @@ export interface RunIntroPort {
   waitDelay(durationMs: number, signal: AbortSignal): Promise<void>;
   buildWorld(seed: string, signal: AbortSignal): Promise<RunIntroBuildResult>;
   waitForWorldReady(timeoutMs: number, signal: AbortSignal): Promise<RunIntroWarmup>;
-  startPresentation(
-    input: ForgePresentationInput,
-    options: {
-      readonly loadTimeoutMs: number;
-      readonly completionTimeoutMs: number;
-      readonly signal: AbortSignal;
-    },
-  ): Promise<ForgePresentationStartResult>;
+  startPresentation(input: MapPresentationInput): Promise<MapPresentationStart>;
   /** Switch to Play while keeping controller input gated. */
   activatePlayMode(): void;
   /** The only successful path allowed to restore controller input and focus. */
@@ -104,7 +102,7 @@ interface RunOperation {
   readonly resolveDone: () => void;
   cancellationReason: RunIntroCancellationReason | null;
   failureStage: "build" | "intro" | "enter-play";
-  session: Extract<ForgePresentationStartResult, { ok: true }>["session"] | null;
+  session: MapPresentationSession | null;
   reset: boolean;
 }
 
@@ -193,11 +191,10 @@ export class RunIntroDirector {
     this.#port.prepare(request);
     if (signal.aborted) return this.#cancelled(operation);
 
-    if (request.refreshProcedural) this.#port.refreshProcedural();
     if (request.skip) return this.#runSkipped(operation);
 
     // Build under a black cover + spinner. The spinner is cleared as soon as the
-    // isometric theater is ready so players never read "Please wait" over the map.
+    // drawn map is ready so players never read "Please wait" over the map.
     await this.#port.fade("opaque", { instant: true, showLoader: true }, signal);
     if (signal.aborted) return this.#cancelled(operation);
     this.#port.enterTheater();
@@ -217,38 +214,23 @@ export class RunIntroDirector {
     if (signal.aborted) return this.#cancelled(operation);
 
     operation.failureStage = "intro";
-    const presentationInput: ForgePresentationInput = {
+    const presentation = await this.#port.startPresentation({
+      dungeon: build.dungeon,
       animate: !request.reducedMotion,
-      seed: hashSeed(request.seed) % 999_999 || 1,
-      themeKey: request.themeKey,
-      dungeon: exportPlayDungeonToForgePresentation(build.dungeon, request.themeKey),
-    };
-    const presentation = await this.#port.startPresentation(presentationInput, {
-      loadTimeoutMs: FORGE_LOAD_TIMEOUT_MS,
-      completionTimeoutMs: request.reducedMotion
-        ? FORGE_REDUCED_MOTION_TIMEOUT_MS
-        : FORGE_ANIMATION_TIMEOUT_MS,
-      signal,
     });
     if (signal.aborted) {
       if (presentation.ok) presentation.session.stop();
       return this.#cancelled(operation);
     }
 
-    // Drop the spinner under the black veil. Keep the fade opaque a few frames
-    // so Forge can dispose any leftover Creation layout and build the host map
-    // before the first painted reveal (avoids a two-map pop-in).
+    // Drop the spinner under the black veil, so it never covers the drawing.
     this.#port.clearLoader();
 
     let path: RunIntroPath;
-    let animation: ForgeAnimationResult | undefined;
-    let forgeReason: "load-timeout" | "post-failed" | "disposed" | undefined;
+    let animation: MapPresentationResult | undefined;
     if (presentation.ok) {
-      path = "forge";
+      path = "map";
       operation.session = presentation.session;
-      // One frame for the postMessage build, one for camera fit + first draw.
-      await this.#port.waitFrames(3, signal);
-      if (signal.aborted) return this.#cancelled(operation);
       await this.#port.fade(
         "clear",
         { instant: request.reducedMotion, durationMs: FADE_TO_CLEAR_MS, showLoader: false },
@@ -258,16 +240,14 @@ export class RunIntroDirector {
       if (request.reducedMotion) {
         [animation] = await Promise.all([
           presentation.session.completion,
-          this.#port.waitDelay(FORGE_REDUCED_STATIC_HOLD_MS, signal),
+          this.#port.waitDelay(REDUCED_STATIC_HOLD_MS, signal),
         ]);
       } else {
         animation = await presentation.session.completion;
       }
       if (signal.aborted) return this.#cancelled(operation);
     } else {
-      if (presentation.reason === "aborted") return this.#cancelled(operation);
-      path = "forge-fallback";
-      forgeReason = presentation.reason;
+      path = "map-fallback";
       await this.#port.fade(
         "clear",
         { instant: request.reducedMotion, durationMs: FADE_TO_CLEAR_MS, showLoader: false },
@@ -275,7 +255,7 @@ export class RunIntroDirector {
       );
       if (signal.aborted) return this.#cancelled(operation);
       await this.#port.waitDelay(
-        request.reducedMotion ? FORGE_REDUCED_FALLBACK_HOLD_MS : FORGE_FALLBACK_HOLD_MS,
+        request.reducedMotion ? REDUCED_FALLBACK_HOLD_MS : FALLBACK_HOLD_MS,
         signal,
       );
       if (signal.aborted) return this.#cancelled(operation);
@@ -310,14 +290,13 @@ export class RunIntroDirector {
       path,
       warmup,
       animation,
-      forgeReason,
     };
   }
 
   async #runSkipped(operation: RunOperation): Promise<RunIntroResult> {
     const signal = operation.controller.signal;
     operation.failureStage = "build";
-    // The theater covers this swap on the Forge path; without it the previous
+    // The theater covers this swap on the usual path; without it the previous
     // world stays on screen and the new layout pops in mid-frame.
     await this.#port.fade(
       "opaque",

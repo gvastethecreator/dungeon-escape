@@ -57,8 +57,6 @@ class TraceAwareWorld implements PlayWorldPort<TestDungeon, TestMood, TestPlayer
 function cancellableIntroRequest(): RunIntroRequest {
   return {
     seed: "INTRO-REBUILD",
-    themeKey: "ancient",
-    refreshProcedural: false,
     skip: false,
     reducedMotion: false,
   };
@@ -287,7 +285,6 @@ describe("DungeonLoadTrace", () => {
     const introTrace = controller.open().trace;
     const port: RunIntroPort = {
       prepare() {},
-      refreshProcedural() {},
       fade() {
         return Promise.resolve();
       },
@@ -315,7 +312,7 @@ describe("DungeonLoadTrace", () => {
         return Promise.resolve("degraded");
       },
       startPresentation() {
-        return Promise.resolve({ ok: false, reason: "aborted" });
+        return Promise.resolve({ ok: false, reason: "unavailable" });
       },
       activatePlayMode() {},
       restorePlayInputAndFocus() {
@@ -398,10 +395,6 @@ describe("DungeonLoadTrace", () => {
       source.indexOf("function startPlayWithSeed"),
       source.indexOf("let currentSelectedPortraitIndex"),
     );
-    const forge = source.slice(
-      source.indexOf("function applyForgeDungeon"),
-      source.indexOf("function selectEditorSpawn"),
-    );
     const spawn = source.slice(
       source.indexOf("function selectEditorSpawn"),
       source.indexOf("function setEngineMode", source.indexOf("function selectEditorSpawn")),
@@ -467,8 +460,6 @@ describe("DungeonLoadTrace", () => {
     );
     expect(intro).toContain("const trace = activeRunIntroTrace;");
     expect(intro).toContain("await buildDungeon(seed, {}, trace);");
-    expect(forge).toContain("const trace = openDungeonLoadTrace();");
-    expect(forge).toContain('finishDungeonLoadTrace(trace, "error", message);');
     expect(spawn.indexOf("supersedeActiveDungeonLoadTrace(")).toBeLessThan(
       spawn.indexOf("const warmupSequence = beginRendererWarmup();"),
     );

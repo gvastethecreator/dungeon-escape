@@ -61,7 +61,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('data-local-dev-only="true"');
     expect(host).toContain("SERVER RUNS");
     expect(host).toContain("PUSH TO SERVER");
-    expect(host).toContain("CREATION");
+    expect(host).toContain("UNDERCROFT");
     expect(host).not.toContain("RUN AUTHORITY");
     expect(host).not.toContain("PUSH BACKEND");
     expect(host).not.toContain('class="resolve-track"');

@@ -41,7 +41,19 @@ test("map edits preserve locks, history and a playable file", () => {
     .flatMap(([a, b]) => (a === from ? [b] : b === from ? [a] : []))
     .find((id) => id !== first.id)!;
   apply({ op: "connect", from: added.id, to });
+  apply({ op: "disconnect", from: added.id, to });
+  apply({ op: "connect", from: added.id, to });
   apply({ op: "retype", id: added.id, kind: "arena" });
+  const stones = state.present.document.rooms.filter((room) => room.kind === "stone");
+  const swap = stones
+    .map(({ id }) => editMap(state, { op: "swap", from: added.id, to: id }))
+    .find((result) => result.ok);
+  if (!swap?.ok) throw Error("No stone could move");
+  expect(swap.history.present.dungeon.beats[added.id]!.kind).toBe("stone");
+  expect(swap.history.present.document.rooms.filter((room) => room.kind === "stone")).toHaveLength(
+    4,
+  );
+  apply({ op: "dress", decorDensity: 0.4 });
   const serialized = exportMap(state.present.document);
   expect(importMap(serialized).present).toEqual(state.present);
   expect(editMap(state, { op: "move", id: added.id, x: first.x, y: first.y }).ok).toBe(false);
@@ -53,7 +65,7 @@ test("map edits preserve locks, history and a playable file", () => {
   if (!forward.ok) throw Error(forward.reason);
   expect(forward.history.present).toEqual(state.present);
   expect(document.rooms[0]!.locked).toBe(false);
-  expect(() => importMap('{"grid":[]}')).toThrow("Forge");
+  expect(() => importMap('{"grid":[]}')).toThrow("older map editor");
   for (const fields of [
     { version: 2 },
     { extra: true },

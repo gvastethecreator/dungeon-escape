@@ -26,7 +26,7 @@ describe("editor stylesheet ownership", () => {
       ".editor-readout",
       "#editor-map",
       "#dungeon-forge",
-      "#forge-status",
+      "#editor-status",
       ".forge-play-btn",
       "#forge-apply",
       ".debug-panel",
@@ -53,7 +53,7 @@ describe("editor stylesheet ownership", () => {
 
     for (const selector of [
       /\.editor-(?:fieldset|workspace|toolbar|tabs|surface|readout)(?:\b|__)/,
-      /#(?:editor-map|dungeon-forge|forge-status|forge-apply)\b/,
+      /#(?:editor-map|dungeon-forge|editor-status|forge-apply)\b/,
       /\.forge-play-btn(?:\b|__)/,
       /\.debug-panel\b/,
       /\[data-engine-mode="(?:editor|debug)"\]/,

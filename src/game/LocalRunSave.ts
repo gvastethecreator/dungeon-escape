@@ -18,8 +18,8 @@ import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
 import { STONE_ORDER, type StoneId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
-export const LOCAL_RUN_SAVE_VERSION = 5 as const;
-export type CustomMapKind = "procedural" | "forge";
+export const LOCAL_RUN_SAVE_VERSION = 6 as const;
+export type CustomMapKind = "procedural" | "undercroft";
 
 /** Player + clock fields that domain session sync does not carry. */
 export interface LocalRunResumeState {
@@ -95,8 +95,10 @@ export interface LocalRunSave {
    * Campaign runs may rank. Custom runs never do.
    */
   runSource?: RunSource;
-  /** Distinguishes reproducible custom seeds from session-only Forge imports. */
+  /** A seed rebuilds a procedural map. An Undercroft map travels with the save. */
   customMapKind?: CustomMapKind;
+  /** Exported Undercroft map. */
+  customMap?: string;
 }
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -372,7 +374,7 @@ export function readLocalRunSave(
     if (resume === null) return null;
     const runSource = isRunSource(parsed.runSource) ? parsed.runSource : undefined;
     const customMapKind =
-      parsed.customMapKind === "procedural" || parsed.customMapKind === "forge"
+      parsed.customMapKind === "procedural" || parsed.customMapKind === "undercroft"
         ? parsed.customMapKind
         : undefined;
     return {
@@ -382,6 +384,9 @@ export function readLocalRunSave(
       resume,
       ...(runSource ? { runSource } : {}),
       ...(customMapKind ? { customMapKind } : {}),
+      ...(customMapKind === "undercroft" && typeof parsed.customMap === "string"
+        ? { customMap: parsed.customMap }
+        : {}),
     };
   } catch {
     return null;
@@ -395,6 +400,7 @@ export function writeLocalRunSave(
   resume?: LocalRunResumeState,
   runSource?: RunSource,
   customMapKind?: CustomMapKind,
+  customMap?: string,
 ): boolean {
   try {
     const save: LocalRunSave = {
@@ -404,6 +410,7 @@ export function writeLocalRunSave(
       ...(resume ? { resume } : {}),
       ...(runSource ? { runSource } : {}),
       ...(runSource === "custom" && customMapKind ? { customMapKind } : {}),
+      ...(runSource === "custom" && customMap ? { customMap } : {}),
     };
     (storage ?? localStorage).setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify(save));
     return true;
@@ -427,7 +434,8 @@ export function clearLocalRunSave(storage?: StoragePort): void {
 
 export function canContinueLocalRun(save: LocalRunSave | null): save is LocalRunSave {
   if (!save || !canContinueDomainRun(save.state)) return false;
-  if (save.runSource === "custom") return save.customMapKind === "procedural";
+  if (save.runSource === "custom")
+    return save.customMapKind === "procedural" || save.customMap !== undefined;
   return true;
 }
 

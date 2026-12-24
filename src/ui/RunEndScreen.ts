@@ -132,7 +132,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       roomCount,
     });
     elements.endScore.textContent = score.toLocaleString("en-US");
-    // Custom Run / Forge / Map Tools: show the local score, never open Hall submit.
+    // Custom Run / Undercroft / Map Tools: show the local score, never open Hall submit.
     if (!isLeaderboardEligible(run.source) || Boolean(run.dungeon?.forge)) {
       roundResults.showCustom(renderEndLeaderboardComparison);
       pendingLeaderboardSubmission = null;

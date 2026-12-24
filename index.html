@@ -146,7 +146,7 @@
                     <span class="welcome-menu__mark" aria-hidden="true">◆</span>
                     <span class="welcome-menu__copy">
                       <strong>CUSTOM RUN</strong>
-                      <small>Forge a private challenge</small>
+                      <small>Draw your own map in the Undercroft</small>
                     </span>
                   </button>
                 </nav>
@@ -842,15 +842,15 @@
             BACK <kbd>ESC</kbd>
           </button>
 
-          <!-- Engine modes: Creation/Debug for tools; hidden in public play pause. -->
-          <nav class="mode-switcher" aria-label="Mode: Creation, Debug, or Play">
+          <!-- Engine modes: Undercroft/Debug for tools; hidden in public play pause. -->
+          <nav class="mode-switcher" aria-label="Mode: Undercroft, Debug, or Play">
             <button
               type="button"
               data-engine-mode="editor"
               class="is-active"
-              title="Creation · key 1"
+              title="Undercroft · key 1"
             >
-              CREATION
+              UNDERCROFT
             </button>
             <button
               type="button"
@@ -1334,54 +1334,15 @@
       <section
         id="editor-workspace"
         class="editor-workspace"
-        aria-label="Dungeon Creation, procedural editor"
-        data-editor-surface="forge"
-        data-editor-state="loading"
+        aria-label="Map workspace"
+        data-editor-surface="undercroft"
+        data-editor-state="idle"
       >
         <header class="editor-toolbar">
           <span class="editor-toolbar__label" aria-hidden="true">WORKSPACE</span>
-          <div class="editor-tabs" role="tablist" aria-label="Dungeon Creation views">
-            <button
-              id="editor-runtime-tab"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              aria-controls="editor-runtime-surface"
-              data-editor-view="runtime"
-            >
-              MAP PREVIEW
-            </button>
-            <button
-              id="editor-forge-tab"
-              class="is-active"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              aria-controls="editor-forge-surface"
-              data-editor-view="forge"
-            >
-              DUNGEON CREATION
-            </button>
-          </div>
-          <span id="forge-status" role="status" aria-live="polite">CREATION LOADING</span>
+          <span id="editor-status" role="status" aria-live="polite">MAP PREVIEW</span>
         </header>
-        <button
-          id="forge-apply"
-          class="forge-play-btn"
-          type="button"
-          disabled
-          title="Load dungeon into play"
-          aria-label="Play"
-        >
-          <span class="forge-play-btn__label">Play</span>
-        </button>
-        <div
-          id="editor-runtime-surface"
-          class="editor-surface"
-          role="tabpanel"
-          aria-labelledby="editor-runtime-tab"
-          hidden
-        >
+        <div id="editor-runtime-surface" class="editor-surface" hidden>
           <canvas id="editor-map" aria-label="Editable top-down dungeon view"></canvas>
           <div class="editor-readout">
             <strong id="editor-title">Generated map</strong>
@@ -1389,18 +1350,7 @@
             <small>CLICK: SPAWN · SHIFT/SECONDARY: PAN · WHEEL: ZOOM</small>
           </div>
         </div>
-        <div
-          id="editor-forge-surface"
-          class="editor-surface"
-          role="tabpanel"
-          aria-labelledby="editor-forge-tab"
-        >
-          <iframe
-            id="dungeon-forge"
-            title="Dungeon Creation, full procedural editor"
-            data-src="/forge.html"
-          ></iframe>
-        </div>
+        <div id="undercroft" class="undercroft" hidden></div>
         <aside id="debug-panel" class="debug-panel" hidden aria-label="Debug telemetry">
           <header><strong>MAP TELEMETRY</strong><span id="debug-mode">DEMAND</span></header>
           <dl>

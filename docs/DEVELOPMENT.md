@@ -18,7 +18,7 @@ Open `http://127.0.0.1:24211/`.
 Available entries:
 
 - `/` — editor, debug tools, and play mode.
-- `/forge.html` — procedural map Forge.
+- `/forge.html` — the retired map Forge. Nothing in the game opens it. It will be removed.
 - `/reliquary.html` — reliquary preview.
 - `/model-lab.html` — deterministic model QA captures (`?model=` and `?view=`).
 - `/model-playground.html` — interactive orbit viewer for the same runtime models.
@@ -69,9 +69,9 @@ when their sampling settings match. Keep source readiness and disposal in `Asset
 
 ## Maps, runs and rendering
 
-Campaigns and Forge call the same synchronous TypeScript generator in `mapgen/index.ts`
-through `src/dungeon/generateDungeon.ts`. Forge adds theme decorations and exports the
-layout. Imported maps keep their room geometry. `generateDungeonFloors.ts` aligns the
+Campaigns and the Undercroft call the same synchronous TypeScript generator in `mapgen/index.ts`
+through `src/dungeon/generateDungeon.ts`. `src/undercroft/` is the map editor behind Custom Run.
+It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` aligns the
 stairs, and `roomBeats.ts` assigns encounters, objectives and rests to rooms by ID.
 
 `src/main.ts` connects the game to the page. The HUD, input and pause controls live in
@@ -79,7 +79,7 @@ stairs, and `roomBeats.ts` assigns encounters, objectives and rests to rooms by 
 WebGL2 uses GLSL. WebGPU uses TSL and renders directly until CRT, a hazard, water or
 critical health requires the post-processing pass.
 
-`LocalRunSave.ts` stores version 5 runs. `RunResumeMapping.ts` restores player state,
+`LocalRunSave.ts` stores version 6 runs, with the map document for Undercroft runs. `RunResumeMapping.ts` restores player state,
 equipment and cleared arenas by floor. The previous generator used different layouts for
 the same seeds. On the first load of a version 1–4 run, the welcome screen explains why
 the game removed that run. The player keeps their profile and settings.
