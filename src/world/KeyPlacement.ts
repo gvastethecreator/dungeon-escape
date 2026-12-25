@@ -1,19 +1,19 @@
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { FLOOR, floodFill } from "../dungeon/generateDungeon";
-import { STONE_ORDER, type StoneId } from "../ui/copy";
+import { KEY_ORDER, type KeyId } from "../ui/copy";
 
-export interface MagicStonePlacement {
-  stoneId: StoneId;
+export interface KeyPlacement {
+  keyId: KeyId;
   room: DungeonRoom;
   cell: GridCell;
   offsetX: number;
   offsetZ: number;
 }
 
-/** Preferred Chebyshev gap between stones (cell centers must not share a 3×3). */
-const PREFERRED_STONE_SPACING = 2;
+/** Preferred Chebyshev gap between keys (cell centers must not share a 3×3). */
+const PREFERRED_KEY_SPACING = 2;
 /** Absolute minimum: distinct cells only (still playable, better than softlock). */
-const MINIMUM_STONE_SPACING = 1;
+const MINIMUM_KEY_SPACING = 1;
 
 function roomDistance(dungeon: DungeonData, room: DungeonRoom): number {
   return dungeon.distances[room.center.y * dungeon.width + room.center.x] ?? -1;
@@ -36,10 +36,10 @@ function hasObjectiveClearance(dungeon: DungeonData, room: DungeonRoom, cell: Gr
   return true;
 }
 
-function selectStoneCell(
+function selectKeyCell(
   dungeon: DungeonData,
   room: DungeonRoom,
-  stoneIndex: number,
+  keyIndex: number,
   used: ReadonlySet<string>,
 ): GridCell | null {
   const candidates: GridCell[] = [];
@@ -75,15 +75,15 @@ function selectStoneCell(
   ranked.sort((left, right) => {
     const leftDistance = Math.abs(left.x - room.center.x) + Math.abs(left.y - room.center.y);
     const rightDistance = Math.abs(right.x - room.center.x) + Math.abs(right.y - room.center.y);
-    const leftRank = (left.x * 31 + left.y * 17 + room.id * 13 + stoneIndex * 47) % 997;
-    const rightRank = (right.x * 31 + right.y * 17 + room.id * 13 + stoneIndex * 47) % 997;
+    const leftRank = (left.x * 31 + left.y * 17 + room.id * 13 + keyIndex * 47) % 997;
+    const rightRank = (right.x * 31 + right.y * 17 + room.id * 13 + keyIndex * 47) % 997;
     return leftDistance - rightDistance || leftRank - rightRank;
   });
   return ranked[0] ?? null;
 }
 
-function stoneOffset(roomId: number, stoneIndex: number): number {
-  return (((roomId * 17 + stoneIndex * 31) % 5) - 2) * 0.035;
+function keyOffset(roomId: number, keyIndex: number): number {
+  return (((roomId * 17 + keyIndex * 31) % 5) - 2) * 0.035;
 }
 
 function cellKey(cell: GridCell): string {
@@ -137,21 +137,21 @@ function chebyshev(left: GridCell, right: GridCell): number {
 
 function isSpacedFromPlacements(
   cell: GridCell,
-  placements: readonly MagicStonePlacement[],
-  minDistance = PREFERRED_STONE_SPACING,
+  placements: readonly KeyPlacement[],
+  minDistance = PREFERRED_KEY_SPACING,
 ): boolean {
   return placements.every((placement) => chebyshev(placement.cell, cell) >= minDistance);
 }
 
 function makePlacement(
-  stoneId: StoneId,
-  stoneIndex: number,
+  keyId: KeyId,
+  keyIndex: number,
   room: DungeonRoom,
   cell: GridCell,
-): MagicStonePlacement {
-  const offsetX = stoneOffset(room.id, stoneIndex);
+): KeyPlacement {
+  const offsetX = keyOffset(room.id, keyIndex);
   return {
-    stoneId,
+    keyId,
     room,
     cell: { ...cell },
     offsetX,
@@ -160,20 +160,20 @@ function makePlacement(
 }
 
 /**
- * Progressive search for one stone seat.
- * Prefer spaced room interiors with clearance; never leave a stone unplaced while
+ * Progressive search for one key seat.
+ * Prefer spaced room interiors with clearance; never leave a key unplaced while
  * any free reachable floor remains (corridors and entrance/exit rooms included).
  */
-function fallbackStonePlacement(
+function fallbackKeyPlacement(
   dungeon: DungeonData,
-  stoneId: StoneId,
-  stoneIndex: number,
-  placed: readonly MagicStonePlacement[],
+  keyId: KeyId,
+  keyIndex: number,
+  placed: readonly KeyPlacement[],
   minSpacing: number,
-): MagicStonePlacement | null {
+): KeyPlacement | null {
   const traversalDistances = objectiveDistances(dungeon);
   const exitDistance = objectiveDistance(dungeon, dungeon.exit);
-  const targetDistance = Math.max(1, exitDistance) * [0.28, 0.48, 0.68, 0.88][stoneIndex]!;
+  const targetDistance = Math.max(1, exitDistance) * [0.28, 0.48, 0.68, 0.88][keyIndex]!;
   const used = new Set(placed.map((placement) => cellKey(placement.cell)));
   const rankedRooms = [...dungeon.rooms].sort((left, right) => {
     const leftRole = left.role === "room" ? 0 : 1;
@@ -201,9 +201,9 @@ function fallbackStonePlacement(
       cell,
       rolePenalty: room.role === "room" ? 0 : 1,
       clearancePenalty: hasObjectiveClearance(dungeon, room, cell) ? 0 : 1,
-      spacingPenalty: isSpacedFromPlacements(cell, placed, PREFERRED_STONE_SPACING) ? 0 : 1,
+      spacingPenalty: isSpacedFromPlacements(cell, placed, PREFERRED_KEY_SPACING) ? 0 : 1,
       distanceError: Math.abs(distance - targetDistance),
-      tieBreak: (cell.x * 31 + cell.y * 17 + room.id * 13 + stoneIndex * 47) % 997,
+      tieBreak: (cell.x * 31 + cell.y * 17 + room.id * 13 + keyIndex * 47) % 997,
     });
   };
 
@@ -238,16 +238,16 @@ function fallbackStonePlacement(
   );
   const selected = candidates[0];
   if (!selected) return null;
-  return makePlacement(stoneId, stoneIndex, selected.room, selected.cell);
+  return makePlacement(keyId, keyIndex, selected.room, selected.cell);
 }
 
-function placeOneStone(
+function placeOneKey(
   dungeon: DungeonData,
-  stoneId: StoneId,
-  stoneIndex: number,
-  placed: readonly MagicStonePlacement[],
-  preferred: MagicStonePlacement | undefined,
-): MagicStonePlacement {
+  keyId: KeyId,
+  keyIndex: number,
+  placed: readonly KeyPlacement[],
+  preferred: KeyPlacement | undefined,
+): KeyPlacement {
   const preferredRoom = preferred
     ? dungeon.rooms.find(
         (room) => room.id === preferred.room.id && roomContains(room, preferred.cell),
@@ -257,65 +257,65 @@ function placeOneStone(
     preferred &&
     preferredRoom &&
     isReachableObjectiveCell(dungeon, preferred.cell) &&
-    isSpacedFromPlacements(preferred.cell, placed, PREFERRED_STONE_SPACING);
+    isSpacedFromPlacements(preferred.cell, placed, PREFERRED_KEY_SPACING);
   if (preferredValid && preferredRoom) {
-    return makePlacement(stoneId, stoneIndex, preferredRoom, preferred.cell);
+    return makePlacement(keyId, keyIndex, preferredRoom, preferred.cell);
   }
 
-  for (const spacing of [PREFERRED_STONE_SPACING, MINIMUM_STONE_SPACING]) {
-    const seat = fallbackStonePlacement(dungeon, stoneId, stoneIndex, placed, spacing);
+  for (const spacing of [PREFERRED_KEY_SPACING, MINIMUM_KEY_SPACING]) {
+    const seat = fallbackKeyPlacement(dungeon, keyId, keyIndex, placed, spacing);
     if (seat) return seat;
   }
 
   throw new Error(
-    `Dungeon completeness failed: cannot place magic stone "${stoneId}" (${stoneIndex + 1}/${STONE_ORDER.length}) on a reachable floor cell.`,
+    `Dungeon completeness failed: cannot place key "${keyId}" (${keyIndex + 1}/${KEY_ORDER.length}) on a reachable floor cell.`,
   );
 }
 
 /** Repairs missing, duplicate, blocked, or unreachable placements before Play starts. */
-function finalizeMagicStonePlacements(
+function finalizeKeyPlacements(
   dungeon: DungeonData,
-  candidates: readonly MagicStonePlacement[],
-): MagicStonePlacement[] {
-  const byId = new Map(candidates.map((placement) => [placement.stoneId, placement]));
-  const placed: MagicStonePlacement[] = [];
-  for (const [stoneIndex, stoneId] of STONE_ORDER.entries()) {
-    placed.push(placeOneStone(dungeon, stoneId, stoneIndex, placed, byId.get(stoneId)));
+  candidates: readonly KeyPlacement[],
+): KeyPlacement[] {
+  const byId = new Map(candidates.map((placement) => [placement.keyId, placement]));
+  const placed: KeyPlacement[] = [];
+  for (const [keyIndex, keyId] of KEY_ORDER.entries()) {
+    placed.push(placeOneKey(dungeon, keyId, keyIndex, placed, byId.get(keyId)));
   }
   return placed;
 }
 
 /**
- * Play contract: four ordered stones on distinct reachable floor cells, never
+ * Play contract: four ordered keys on distinct reachable floor cells, never
  * on spawn/exit. Spacing is preferred at placement time; adjacent seats still
  * count so small maps never softlock.
  */
-export function hasValidMagicStonePlacementContract(
+export function hasValidKeyPlacementContract(
   dungeon: DungeonData,
-  placements: readonly MagicStonePlacement[],
+  placements: readonly KeyPlacement[],
 ): boolean {
-  if (placements.length !== STONE_ORDER.length) return false;
-  if (placements.some((placement, index) => placement.stoneId !== STONE_ORDER[index])) return false;
+  if (placements.length !== KEY_ORDER.length) return false;
+  if (placements.some((placement, index) => placement.keyId !== KEY_ORDER[index])) return false;
   const cells = new Set<string>();
   for (const placement of placements) {
     // Reachability and uniqueness are the hard rules that prevent softlocks.
     if (!isReachableObjectiveCell(dungeon, placement.cell)) return false;
     cells.add(cellKey(placement.cell));
   }
-  return cells.size === STONE_ORDER.length;
+  return cells.size === KEY_ORDER.length;
 }
 
-/** True when the exit portal seat is a reachable floor cell from spawn. */
-export function hasValidPortalPlacementContract(dungeon: DungeonData): boolean {
+/** True when the gate seat is a reachable floor cell from spawn. */
+export function hasValidGatePlacementContract(dungeon: DungeonData): boolean {
   if (dungeon.grid[dungeon.exit.y]?.[dungeon.exit.x] !== FLOOR) return false;
   if (dungeon.exit.x === dungeon.spawn.x && dungeon.exit.y === dungeon.spawn.y) return false;
   return objectiveDistance(dungeon, dungeon.exit) >= 0;
 }
 
-/** Floor cells reserved around the four objective stones for access and clear staging. */
-export function magicStoneClearanceCells(
+/** Floor cells reserved around the four objective keys for access and clear staging. */
+export function keyClearanceCells(
   dungeon: DungeonData,
-  placements: readonly MagicStonePlacement[],
+  placements: readonly KeyPlacement[],
   radius = 1,
 ): GridCell[] {
   const cells = new Map<string, GridCell>();
@@ -337,14 +337,14 @@ export function magicStoneClearanceCells(
  * ordered result so the four map diamonds point to the rooms used in play.
  * Always returns four distinct reachable seats or throws.
  */
-export function selectMagicStonePlacements(dungeon: DungeonData): MagicStonePlacement[] {
+export function selectKeyPlacements(dungeon: DungeonData): KeyPlacement[] {
   const seats = dungeon.rooms
-    .filter((room) => dungeon.beats[room.id]?.kind === "stone")
+    .filter((room) => dungeon.beats[room.id]?.kind === "key")
     .sort((a, b) => roomDistance(dungeon, a) - roomDistance(dungeon, b));
-  if (seats.length === STONE_ORDER.length) {
-    return finalizeMagicStonePlacements(
+  if (seats.length === KEY_ORDER.length) {
+    return finalizeKeyPlacements(
       dungeon,
-      seats.map((room, i) => makePlacement(STONE_ORDER[i]!, i, room, room.center)),
+      seats.map((room, i) => makePlacement(KEY_ORDER[i]!, i, room, room.center)),
     );
   }
 
@@ -358,7 +358,7 @@ export function selectMagicStonePlacements(dungeon: DungeonData): MagicStonePlac
       : [...dungeon.rooms].sort(
           (left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right),
         );
-  if (roomPool.length === 0) return finalizeMagicStonePlacements(dungeon, []);
+  if (roomPool.length === 0) return finalizeKeyPlacements(dungeon, []);
 
   const selected: DungeonRoom[] = [];
   const percentileIndices = [0.28, 0.48, 0.68, 0.88].map((percentile) =>
@@ -370,17 +370,17 @@ export function selectMagicStonePlacements(dungeon: DungeonData): MagicStonePlac
   }
   for (const room of roomPool) {
     if (!selected.includes(room)) selected.push(room);
-    if (selected.length >= STONE_ORDER.length) break;
+    if (selected.length >= KEY_ORDER.length) break;
   }
 
   const used = new Set<string>();
-  const placements: MagicStonePlacement[] = [];
-  for (const [index, stoneId] of STONE_ORDER.entries()) {
+  const placements: KeyPlacement[] = [];
+  for (const [index, keyId] of KEY_ORDER.entries()) {
     const room = selected[index] ?? roomPool[index % roomPool.length]!;
-    const cell = selectStoneCell(dungeon, room, index, used);
+    const cell = selectKeyCell(dungeon, room, index, used);
     if (!cell) continue;
     used.add(cellKey(cell));
-    placements.push(makePlacement(stoneId, index, room, cell));
+    placements.push(makePlacement(keyId, index, room, cell));
   }
-  return finalizeMagicStonePlacements(dungeon, placements);
+  return finalizeKeyPlacements(dungeon, placements);
 }

@@ -22,7 +22,7 @@ export interface LeaderboardSubmissionInput {
   playerName: string;
   durationMs: number;
   distanceM: number;
-  stonesFound: number;
+  keysFound: number;
   biome: string;
   seed: string;
   difficultyValue: number;
@@ -36,7 +36,7 @@ export interface ValidLeaderboardSubmission extends LeaderboardSubmissionInput {
   playerName: string;
   durationMs: number;
   distanceM: number;
-  stonesFound: 4;
+  keysFound: 4;
   difficultyValue: number;
   roomCount: number;
   difficulty: DifficultyLabel;
@@ -138,7 +138,7 @@ export function parseLeaderboardSubmission(input: unknown): LeaderboardSubmissio
   if (distanceM === null) {
     return { ok: false, code: "INVALID_DISTANCE", message: "Run distance is invalid." };
   }
-  if (data.stonesFound !== 4) {
+  if (data.keysFound !== 4) {
     return { ok: false, code: "INCOMPLETE_RUN", message: "Only completed escapes can rank." };
   }
   // Custom runs stay playable in the shell but never enter the Hall.
@@ -185,7 +185,7 @@ export function parseLeaderboardSubmission(input: unknown): LeaderboardSubmissio
       playerName,
       durationMs,
       distanceM,
-      stonesFound: 4,
+      keysFound: 4,
       biome: data.biome,
       seed: data.seed,
       difficultyValue,

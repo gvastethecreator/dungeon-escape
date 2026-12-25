@@ -312,7 +312,7 @@ function finishAmbient(root: THREE.Group, kind: ImageSculptedAmbientKind): THREE
     collider: { type: "box", size: size.toArray(), offset: center.toArray() },
     destructionGroups: {
       body: Object.keys(nodes),
-      fragments: Object.keys(nodes).filter((id) => id.includes("stone") || id.includes("bone")),
+      fragments: Object.keys(nodes).filter((id) => id.includes("key") || id.includes("bone")),
     },
     geometry: {
       triangles: ambientTriangleCount(root),

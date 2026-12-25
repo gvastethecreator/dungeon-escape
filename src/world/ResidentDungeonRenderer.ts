@@ -1,32 +1,27 @@
 import { isFloorCell, WALL } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { roomTheme } from "./RoomArtDirection";
-import { hasValidPortalPlacementContract, selectMagicStonePlacements } from "./MagicStonePlacement";
+import { hasValidGatePlacementContract, selectKeyPlacements } from "./KeyPlacement";
 import type {
   ResidentDungeonFloorPlan,
   ResidentDungeonPlan,
-  ResidentDungeonStairPlan,
 } from "./ResidentDungeonPlan";
 
 export interface ResidentDungeonRenderFloorReceipt {
   readonly floorIndex: number;
   readonly floorCells: number;
   readonly boundaryWallCells: number;
-  readonly openVerticalCells: number;
-  readonly stairs: number;
   readonly rooms: number;
   readonly doorways: number;
   readonly lightFixtures: number;
   readonly rewardSlots: number;
   readonly objectives: number;
-  readonly portalRequired: boolean;
+  readonly gateRequired: boolean;
 }
 
 export interface ResidentDungeonRenderReceipt {
   readonly planHash: string;
   readonly floors: readonly ResidentDungeonRenderFloorReceipt[];
-  readonly stairIds: readonly string[];
-  readonly shaftCount: number;
 }
 
 function sameCell(left: GridCell, right: GridCell): boolean {
@@ -247,7 +242,7 @@ function assertPresentationMatchesPlan(
     }
   }
 
-  const sourceObjectives = selectMagicStonePlacements(dungeon);
+  const sourceObjectives = selectKeyPlacements(dungeon);
   if (floor.objectives.length !== sourceObjectives.length) {
     throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} objective count changed.`);
   }
@@ -255,7 +250,7 @@ function assertPresentationMatchesPlan(
     const expected = floor.objectives[index]!;
     const actual = sourceObjectives[index]!;
     if (
-      expected.stoneId !== actual.stoneId ||
+      expected.keyId !== actual.keyId ||
       expected.roomId !== actual.room.id ||
       !sameCell(expected.cell, actual.cell) ||
       expected.offsetX !== actual.offsetX ||
@@ -265,10 +260,10 @@ function assertPresentationMatchesPlan(
     }
   }
   if (
-    floor.portal.required !== hasValidPortalPlacementContract(dungeon) ||
-    !sameCell(floor.portal.cell, dungeon.exit)
+    floor.gate.required !== hasValidGatePlacementContract(dungeon) ||
+    !sameCell(floor.gate.cell, dungeon.exit)
   ) {
-    throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} portal changed.`);
+    throw new Error(`ResidentDungeonRenderer floor ${floor.floorIndex} gate changed.`);
   }
 }
 
@@ -296,40 +291,11 @@ function assertFloorMatchesPlan(dungeon: DungeonData, floor: ResidentDungeonFloo
     floor.width,
     floor.floorIndex,
   );
-  assertEncodedCells(
-    "open vertical cells",
-    floor.openVerticalCells,
-    dungeon.floor?.openVerticalCells ?? [],
-    floor.width,
-    floor.floorIndex,
-  );
-  for (const stair of floor.stairs) {
-    const source = (dungeon.floor?.stairs ?? []).find((candidate) => candidate.id === stair.id);
-    if (
-      !source ||
-      source.targetFloor !== stair.targetFloor ||
-      source.direction !== stair.direction ||
-      source.shaftId !== stair.shaftId ||
-      source.yaw !== stair.yaw
-    ) {
-      throw new Error(`ResidentDungeonRenderer stair ${stair.id} no longer matches the plan.`);
-    }
-    if (!sameCell(source.cell, stair.anchor)) {
-      throw new Error(`ResidentDungeonRenderer stair ${stair.id} anchor changed.`);
-    }
-    assertEncodedCells(
-      `stair ${stair.id} footprint`,
-      stair.footprint,
-      source.footprint,
-      floor.width,
-      floor.floorIndex,
-    );
-  }
 }
 
 /**
  * Expand-contract renderer seam. It confirms that the pure plan still matches
- * the generated dungeon before Three.js architecture/stair commit begins.
+ * the generated dungeon before Three.js architecture commit begins.
  * The receipt is scalar and safe to publish in the load trace.
  */
 export class ResidentDungeonRenderer {
@@ -342,7 +308,6 @@ export class ResidentDungeonRenderer {
       );
     }
     const receipts: ResidentDungeonRenderFloorReceipt[] = [];
-    const stairIds: string[] = [];
     floors.forEach((dungeon, index) => {
       const floor = this.plan.floors[index];
       const expectedFloorIndex = dungeon.floor?.index ?? index;
@@ -355,22 +320,17 @@ export class ResidentDungeonRenderer {
         floorIndex: floor.floorIndex,
         floorCells: floor.floorCells.length,
         boundaryWallCells: floor.boundaryWallCells.length,
-        openVerticalCells: floor.openVerticalCells.length,
-        stairs: floor.stairs.length,
         rooms: floor.rooms.length,
         doorways: floor.doorways.length,
         lightFixtures: floor.light.fixtures.length,
         rewardSlots: floor.rewards.slots.length,
         objectives: floor.objectives.length,
-        portalRequired: floor.portal.required,
+        gateRequired: floor.gate.required,
       });
-      stairIds.push(...floor.stairs.map((stair: ResidentDungeonStairPlan) => stair.id));
     });
     return Object.freeze({
       planHash: this.plan.hash,
       floors: Object.freeze(receipts),
-      stairIds: Object.freeze(stairIds),
-      shaftCount: this.plan.shafts.length,
     });
   }
 }

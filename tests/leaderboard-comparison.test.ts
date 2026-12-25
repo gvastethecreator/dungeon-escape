@@ -11,7 +11,7 @@ function entry(score: number, rank: number): LeaderboardEntry {
     scoreVersion: 1,
     durationMs: 120_000 + rank,
     distanceM: 300,
-    stonesFound: 4,
+    keysFound: 4,
     biome: "Ancient",
     seed: `HALL-${rank}`,
     difficulty: "STANDARD",

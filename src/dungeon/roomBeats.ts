@@ -58,9 +58,9 @@ export function roomBeats(
   }
   // Assign objectives by compass region. When a corner is the entrance or
   // exit, take the nearest through-room instead. Keep encounter peaks free.
-  if (rooms.length >= 6 && beats.filter((b) => b.kind === "stone").length !== 4) {
+  if (rooms.length >= 6 && beats.filter((b) => b.kind === "key").length !== 4) {
     const candidates = rooms.filter((r) => r.id !== entrance && r.id !== exit);
-    for (const r of candidates) if (beats[r.id]!.kind === "stone") beats[r.id]!.kind = "skirmish";
+    for (const r of candidates) if (beats[r.id]!.kind === "key") beats[r.id]!.kind = "skirmish";
     const maxX = Math.max(...rooms.map((r) => r.center.x));
     const maxY = Math.max(...rooms.map((r) => r.center.y));
     for (const [x, y] of [
@@ -85,7 +85,7 @@ export function roomBeats(
         }
       }
       const chosen = candidates.splice(choice, 1)[0]!;
-      beats[chosen.id]!.kind = "stone";
+      beats[chosen.id]!.kind = "key";
     }
   }
   // Reserve the low beat after each peak only once objectives are seated.

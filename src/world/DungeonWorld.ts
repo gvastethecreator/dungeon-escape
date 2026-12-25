@@ -48,15 +48,9 @@ import {
   type DifficultySnapshot,
 } from "../game/DifficultyDirector";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
-import { magicStoneIds } from "./MagicStoneKit";
-import {
-  isInsideMagicPortal,
-  setMagicPortalOpen,
-  setMagicPortalWarmupVisible,
-  updateMagicPortal,
-} from "./MagicPortalKit";
-import type { StoneId } from "../ui/copy";
-import { STONE_ORDER } from "../ui/copy";
+import { setGateOpen, updateGate } from "./GateKit";
+import type { KeyId } from "../ui/copy";
+import { KEY_ORDER } from "../ui/copy";
 import type { MinimapFeatures } from "../ui/minimapFeatures";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
@@ -86,23 +80,6 @@ import { CULL_BRAND_MIN_PHASE_VISIBILITY, tryConsumeCullBrand } from "../game/Cu
 import { clampPhoenixCharges, hasPhoenixCharge } from "../game/PhoenixEgg";
 import { shotgunHitsEnemy, shotgunMuzzleWorldOrigin, tryFireShotgun } from "../game/Shotgun";
 import {
-  cycleWeapon,
-  dropEmptyWeapon,
-  grantWeapon,
-  nextChestWeapon,
-  revokeWeapon,
-  selectWeaponSlot,
-  STRIKES,
-  tickArsenal,
-  tryAttack,
-  tryKick,
-  type ArsenalState,
-  type StrikeId,
-  type StrikeSpec,
-  type WeaponId,
-} from "../game/Arsenal";
-import { hasGridLineOfSight } from "./LightOcclusion";
-import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
   equipHandTorchFromWall,
@@ -125,16 +102,6 @@ import {
   tickRunPowerRuntime,
   type RunPowerRuntimeProgress,
 } from "../game/RunPowerRuntime";
-import {
-  COLLAPSE_BASE_SECONDS,
-  collapseUrgency,
-  startCollapse,
-  tickCollapse,
-} from "../game/Collapse";
-import type { EncounterEvent, EncounterStatus } from "../game/EncounterDirector";
-import { FEEL, PACE } from "../game/PaceTuning";
-import { impactEnemy } from "./EnemyImpact";
-import { FloorThreats, type ThreatCue } from "./FloorThreats";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
 import { ShotgunBlastVfx } from "./ShotgunBlastVfx";
@@ -149,25 +116,6 @@ import {
 } from "./ResidentEnemyRuntime";
 import { IDLE_ENEMY_SIM_RESULT, type EnemySimResult } from "./EnemySim";
 
-/** One strike that reached its contact frame. */
-export interface StrikeHit {
-  strike: StrikeId;
-  hits: number;
-  kills: number;
-  /** First impact, or the player's eye on a whiff. */
-  position: { x: number; y: number; z: number };
-}
-
-/** Per-frame combat input the controller hands the world before a step. */
-export interface CombatInput {
-  /** Primary held: melee keeps swinging, guns keep firing at their cadence. */
-  fireHeld: boolean;
-  kickPressed: boolean;
-  /** -1 / 1 from the wheel, 0 otherwise. */
-  weaponStep: number;
-  /** 1-based slot from the number row, 0 otherwise. */
-  weaponSlot: number;
-}
 import {
   clearStaticPropTemplateBatchCache,
   PLAY_DRESSING_PUMP_SKIP_DELTA,
@@ -186,11 +134,9 @@ export { knockbackAwayFrom } from "./knockback";
 type EnemyActor = ResidentEnemyActor;
 
 export interface WorldUpdate {
-  /** @deprecated use collectedStoneId — kept for domain bridge “all stones” */
-  collectedRelic: boolean;
-  collectedStoneId: StoneId | null;
-  /** Every stone bound in this simulation update; prevents world/quest count drift. */
-  collectedStoneIds: readonly StoneId[];
+  collectedKeyId: KeyId | null;
+  /** Every key bound in this simulation update; prevents world/quest count drift. */
+  collectedKeyIds: readonly KeyId[];
   /** Position is kept for the presentation layer that plays the collection source. */
   collectedPickup: {
     kind: StaticPickupKind | "hand-torch";
@@ -246,27 +192,11 @@ export interface WorldUpdate {
   } | null;
   /** Equipped shotgun shells remaining after this update. */
   shotgunShells: number;
-  /** Strike pressed this tick (swing whoosh, gun report). */
-  strikeStarted: StrikeId | null;
-  /** Strikes whose contact frame resolved this tick. */
-  strikes: readonly StrikeHit[];
-  /** Bodies that slammed into walls this tick. */
-  wallSlams: number;
-  /** A set piece started, advanced or ended, or hunters set out. */
-  encounterEvent: EncounterEvent | null;
-  /** An enemy bolt wounded the player. */
-  projectileHit: boolean;
-  /** A falling rock wounded the player. */
-  rockHit: boolean;
-  /** Bolts and rocks that need a sound or a camera kick. */
-  threatCues: readonly ThreatCue[];
-  /** Weapon a chest handed out this tick. */
-  weaponGranted: WeaponId | null;
   /** Armed phoenix charges (0 or 1) after this update. */
   phoenixCharges: number;
-  stonesFound: number;
-  stonesTotal: number;
-  portalOpen: boolean;
+  keysFound: number;
+  keysTotal: number;
+  gateOpen: boolean;
   resolveGain: number;
   damage: number;
   damageSource: {
@@ -289,12 +219,6 @@ export interface WorldUpdate {
   reachedLockedExit: boolean;
   reachedOpenExit: boolean;
   nearestThreat: number | null;
-  /** Cave-in seconds left after the fourth stone; null before the portal opens. */
-  collapseRemaining: number | null;
-  /** 0..1 rumble strength for camera and sound. */
-  collapseUrgency: number;
-  /** True on ticks where the cave-in dealt damage. */
-  collapseHit: boolean;
 }
 
 interface DungeonWorldLoadOptions {
@@ -355,26 +279,17 @@ export class DungeonWorld {
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
-  private threats: FloorThreats | null = null;
-  /** A stone was bound since the last encounter tick. */
   /** The play loop mirrors the system preference here. */
   reducedMotion = false;
-  /** Enemies beaten before the first weapon. */
-  private bareHandKills = 0;
-  /** Seconds that an early attack or kick press still counts. */
-  private attackBuffer = 0;
-  private kickBuffer = 0;
   private readonly pickupBurstWarmupPosition = new THREE.Vector3();
   /** Reused only for immediate world-coordinate reads from resident floor roots. */
   private readonly residentWorldPosition = new THREE.Vector3();
   /** Static interact XZ/Y; invalidated on open/take and dungeon clear. */
   private interactAnchorCache = new WeakMap<THREE.Object3D, { x: number; y: number; z: number }>();
-  private readonly collectedStoneIdsScratch: StoneId[] = [];
+  private readonly collectedKeyIdsScratch: KeyId[] = [];
   private readonly worldUpdateScratch = {} as WorldUpdate;
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
   private readonly idleEnemySim: EnemySimResult = {
-    wallSlams: 0,
-    engaged: false,
     damage: 0,
     nearestThreat: Number.POSITIVE_INFINITY,
     knockX: 0,
@@ -426,15 +341,6 @@ export class DungeonWorld {
     position: { x: 0, y: 0, z: 0 },
   };
   private readonly knockbackScratch = { x: 0, z: 0 };
-  private readonly combatInput: CombatInput = {
-    fireHeld: false,
-    kickPressed: false,
-    weaponStep: 0,
-    weaponSlot: 0,
-  };
-  private readonly landedStrikesScratch: StrikeId[] = [];
-  private readonly strikeHitsScratch: StrikeHit[] = [];
-  private readonly strikeTargetsScratch: { enemy: EnemyActor; distance: number }[] = [];
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
     player: new THREE.Vector3(),
@@ -446,7 +352,7 @@ export class DungeonWorld {
     doors: [],
     fires: [],
     enemies: [],
-    stones: [],
+    keys: [],
     pickups: [],
     spawn: { x: 0, y: 0 },
   };
@@ -454,8 +360,8 @@ export class DungeonWorld {
   /** Active cached projection; rebinds replace only this pointer. */
   private activeMinimapProjection: ResidentMinimapProjection | null = null;
   private minimapFeatureRevision = 0;
-  private readonly collectedStones = new Set<StoneId>();
-  private portalOpen = false;
+  private readonly collectedKeys = new Set<KeyId>();
+  private gateOpen = false;
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
     magicStones: [],
@@ -472,7 +378,6 @@ export class DungeonWorld {
   private cullBrandVfx: CullBrandVfx | null = null;
   private controlCurseVfx: ControlCurseVfx | null = null;
   private playerAirborne = false;
-  private readonly stoneTextures = new Map<StoneId, THREE.Texture>();
   private activeMood: DungeonMood = getDungeonMood("ash");
   private decorDensity = 0.6;
   private difficulty = DEFAULT_DIFFICULTY;
@@ -513,7 +418,6 @@ export class DungeonWorld {
       surfaceMaterials: this.surfaceMaterials,
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
-      stoneTextures: this.stoneTextures,
       resourceCatalog: this.staticResourceCatalog,
       textureSink: textureRegistry,
     });
@@ -556,7 +460,6 @@ export class DungeonWorld {
       candidate.setActive(candidate === runtime);
     }
     this.activeEnemyRuntime = runtime;
-    this.threats?.bindFloor(runtime);
     const slabY = runtime?.floorSlabY ?? 0;
     if (this.enemyMotionTrailVfx) {
       this.enemyMotionTrailVfx.root.position.y = slabY;
@@ -632,36 +535,32 @@ export class DungeonWorld {
     return this.staticHandles.supportHeightfields;
   }
 
-  private get supportTreads(): readonly WorldCollider[] {
-    return this.staticHandles.supportTreads;
-  }
-
-  private get portalRoot(): THREE.Group | null {
-    return this.staticHandles.portalRoot;
+  private get gateRoot(): THREE.Group | null {
+    return this.staticHandles.gateRoot;
   }
 
   private get exitPosition(): THREE.Vector3 {
     return this.staticHandles.exitPosition;
   }
 
-  private set portalRoot(value: THREE.Group | null) {
-    this.staticHandles.portalRoot = value;
+  private set gateRoot(value: THREE.Group | null) {
+    this.staticHandles.gateRoot = value;
   }
 
-  private get portalBeam(): THREE.Mesh | null {
-    return this.staticHandles.portalBeam;
+  private get gateBeam(): THREE.Mesh | null {
+    return this.staticHandles.gateBeam;
   }
 
-  private set portalBeam(value: THREE.Mesh | null) {
-    this.staticHandles.portalBeam = value;
+  private set gateBeam(value: THREE.Mesh | null) {
+    this.staticHandles.gateBeam = value;
   }
 
-  private get portalLight(): THREE.PointLight | null {
-    return this.staticHandles.portalLight;
+  private get gateLight(): THREE.PointLight | null {
+    return this.staticHandles.gateLight;
   }
 
-  private set portalLight(value: THREE.PointLight | null) {
-    this.staticHandles.portalLight = value;
+  private set gateLight(value: THREE.PointLight | null) {
+    this.staticHandles.gateLight = value;
   }
 
   private worldPositionOf(object: THREE.Object3D): THREE.Vector3 {
@@ -821,15 +720,13 @@ export class DungeonWorld {
     // Skip a second egg if the player already carries a phoenix charge.
     const phoenixArmed = hasPhoenixCharge(this.powers.phoenixCharges);
     this.staticScene.setPhoenixArmedForNextBuild(phoenixArmed);
-    this.collectedStones.clear();
-    this.portalOpen = false;
+    this.collectedKeys.clear();
+    this.gateOpen = false;
     this.lockedExitCooldown = 0;
     this.elapsed = 0;
-    this.bareHandKills = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.playerAirborne = false;
-    this.ensureStoneTextures();
     const residentFloors = stack && stack.length > 1 ? stack : [dungeon];
     let residentPlan: ResidentDungeonPlan;
     loadTrace?.begin("plan");
@@ -930,6 +827,7 @@ export class DungeonWorld {
       mood: this.activeMood,
       shadowMaterial: this.enemyShadowMaterial,
       tileSize: this.tileSize,
+      wallHeight: this.wallHeight,
       difficulty: this.difficulty,
     });
     // Register and attach before population so an exception on floor N is
@@ -937,12 +835,6 @@ export class DungeonWorld {
     this.residentEnemyRuntimesByIndex.set(floorIndex, runtime);
     (floorRuntime as ResidentFloorRuntimeOwner).attachEnemyRuntime(runtime);
     runtime.build();
-    this.threats ??= new FloorThreats(
-      this.tileSize,
-      this.wallHeight,
-      this.textureLifecycle.textureSink,
-    );
-    this.threats.addFloor(runtime, floorRuntime.occupancy);
   }
 
   /**
@@ -958,7 +850,6 @@ export class DungeonWorld {
   }
 
   private createSharedEnemyPresentation(): void {
-    if (this.threats) this.group.add(this.threats.root);
     const runtimes = [...this.residentEnemyRuntimesByIndex.values()];
     const maxSeats = Math.max(1, ...runtimes.map((runtime) => runtime.seatCount));
     this.enemyMotionTrailVfx = new EnemyMotionTrailVfx();
@@ -1028,7 +919,7 @@ export class DungeonWorld {
       this.stats.difficultyLevel = this.emptyDifficultyState.pressureLevel;
       return;
     }
-    const state = runtime.refreshDifficulty(this.difficulty, this.collectedStones.size);
+    const state = runtime.refreshDifficulty(this.difficulty, this.collectedKeys.size);
     this.stats.enemies = runtime.activeCount;
     this.stats.reserveEnemies = runtime.reserveCount;
     this.stats.difficultyLevel = state.pressureLevel;
@@ -1061,7 +952,7 @@ export class DungeonWorld {
     return {
       mode,
       difficulty: this.difficulty,
-      stonesFound: this.collectedStones.size,
+      keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
       wardActive: isLuminousWardOn(this.powers),
       pulseActive: isAnnihilationPulseOn(this.powers),
@@ -1087,21 +978,19 @@ export class DungeonWorld {
     const luminousWardActive = isLuminousWardOn(this.powers);
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
-    // A collapsing dungeon drives every enemy into the frenzy-curse pace.
-    const frenzyActive = isFrenzyCurseOn(this.powers) || this.powers.collapse.active;
+    const frenzyActive = isFrenzyCurseOn(this.powers);
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
-    if (!enemiesFrozen && !this.threats?.holdsRefill) this.updateDifficulty(enemyPlayer);
+    if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
     let resolveGain = 0;
-    let collectedStoneId: StoneId | null = null;
-    this.collectedStoneIdsScratch.length = 0;
-    const collectedStoneIds = this.collectedStoneIdsScratch;
+    let collectedKeyId: KeyId | null = null;
+    this.collectedKeyIdsScratch.length = 0;
+    const collectedKeyIds = this.collectedKeyIdsScratch;
     let collectedPickup: WorldUpdate["collectedPickup"] = null;
     let doorSound: WorldUpdate["doorSound"] = null;
     let chestSound: WorldUpdate["chestSound"] = null;
     let interactionPrompt: WorldUpdate["interactionPrompt"] = null;
-    let weaponGranted: WeaponId | null = null;
     const biomeEvent = sampleBiomeEvent(
       this.activeMood.id,
       activeEnemyRuntime?.difficultyElapsed ?? 0,
@@ -1111,7 +1000,6 @@ export class DungeonWorld {
     );
     if (biomeEvent.started) activeEnemyRuntime?.setBiomeEventCycle(biomeEvent.cycle);
 
-    const threatContext = this.threats?.simContext(enemyPlayer);
     // Combat + locomotion (sim) separate from instanced matrix writes (view).
     let sim: EnemySimResult;
     if (enemiesFrozen || !activeEnemyRuntime) {
@@ -1124,7 +1012,6 @@ export class DungeonWorld {
       sim = this.idleEnemySim;
     } else {
       sim = activeEnemyRuntime.tick({
-        ...threatContext,
         delta,
         player: enemyPlayer,
         tileSize: this.tileSize,
@@ -1155,20 +1042,6 @@ export class DungeonWorld {
       biomeEvent,
       this.composedHazardSurface,
     );
-    const collapse = this.powers.collapse;
-    const threat = this.threats?.update({
-      delta,
-      player: enemyPlayer,
-      frozen: enemiesFrozen,
-      engaged: sim.engaged,
-      difficulty: this.difficulty,
-      stonesFound: this.collectedStones.size,
-      escape: collapse.active ? 1 - Math.min(1, collapse.remaining / COLLAPSE_BASE_SECONDS) : null,
-      shieldRadius: Math.max(
-        luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
-        annihilationPulseActive ? ANNIHILATION_PULSE_REPEL_RADIUS : 0,
-      ),
-    });
     let damage = sim.damage + surfaceEffect.damage;
     const nearestThreat = sim.nearestThreat;
     let knockX = sim.knockX;
@@ -1224,32 +1097,6 @@ export class DungeonWorld {
       this.damageSourceScratch.voice = creatureVoiceForEnemy(sim.attacker.kind);
       damageSource = this.damageSourceScratch;
     }
-    if (threat && threat.damage > 0) {
-      damage += threat.damage;
-      if (threat.boltHit && activeEnemyRuntime) {
-        const from = activeEnemyRuntime.worldPositionInto(
-          threat.boltHit.position,
-          this.residentWorldPosition,
-        );
-        knockX += threat.knockX;
-        knockZ += threat.knockZ;
-        knockHits += 1;
-        this.damageSourceScratch.position.x = from.x;
-        this.damageSourceScratch.position.y = from.y;
-        this.damageSourceScratch.position.z = from.z;
-        this.damageSourceScratch.voice = creatureVoiceForEnemy(threat.boltHit.kind);
-        damageSource ??= this.damageSourceScratch;
-      }
-    }
-    // Clearing an arena pays like a chest: a new weapon or a refill, and health.
-    const cleared = threat?.event?.kind;
-    if (cleared === "arena-clear") {
-      resolveGain += PACE.arena.rewardHealth;
-      weaponGranted = nextChestWeapon(this.powers.arsenal);
-      grantWeapon(this.powers.arsenal, weaponGranted);
-    }
-    const collapseDamage = tickCollapse(this.powers.collapse, delta);
-    damage += collapseDamage;
     activeEnemyRuntime?.present({
       player: enemyPlayer,
       revealSeconds: activeEnemyRuntime.difficultyState.revealSeconds,
@@ -1324,8 +1171,6 @@ export class DungeonWorld {
       interactionPrompt = "open-chest";
       if (shouldOpenChest(interactPressed, firePressed)) {
         nearestChest.opened = true;
-        weaponGranted = nextChestWeapon(this.powers.arsenal);
-        grantWeapon(this.powers.arsenal, weaponGranted);
         this.invalidateInteractAnchor(nearestChest.root);
         setPickupDormant(nearestChest.reward.object, false);
         beginChestRewardReveal(nearestChest);
@@ -1360,43 +1205,13 @@ export class DungeonWorld {
       }
     }
 
-    const arsenal = this.powers.arsenal;
-    const combat = this.combatInput;
-    if (combat.weaponSlot > 0) selectWeaponSlot(arsenal, combat.weaponSlot);
-    else if (combat.weaponStep !== 0) cycleWeapon(arsenal, combat.weaponStep > 0 ? 1 : -1);
-    const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
-    const direction =
-      aim && aimLength > 1e-6
-        ? { x: aim.x / aimLength, y: aim.y / aimLength, z: aim.z / aimLength }
-        : { x: 0, y: 0, z: -1 };
-    // Resolve contact frames first so a fresh press never lands on its own tick.
-    const strikes = this.strikeHitsScratch;
-    strikes.length = 0;
-    for (const landed of tickArsenal(arsenal, delta, this.landedStrikesScratch)) {
-      const strike = this.applyStrike(STRIKES[landed], player, direction);
-      strikes.push(strike);
-    }
-    // The first enemies drop a weapon, so no map leaves the player with bare hands.
-    if (arsenal.owned.length === 1 && this.bareHandKills >= PACE.firstWeaponKills) {
-      weaponGranted = nextChestWeapon(arsenal);
-      grantWeapon(arsenal, weaponGranted);
-    }
-    for (const swing of [arsenal.swing, arsenal.kick]) {
-      if (!swing) continue;
-      const spec = STRIKES[swing.strike];
-      if (spec.ranged || swing.age > spec.windup + PACE.bolt.deflectSeconds) continue;
-      this.threats?.deflectBolts(enemyPlayer, direction, spec.range);
-    }
-    let strikeStarted: StrikeId | null = null;
-    const buffer = (left: number, pressed: boolean): number =>
-      pressed ? FEEL.attackBufferSeconds : Math.max(0, left - delta);
-    this.attackBuffer = buffer(this.attackBuffer, firePressed && !consumedFireAsInteract);
-    this.kickBuffer = buffer(this.kickBuffer, combat.kickPressed);
-    if ((this.attackBuffer > 0 || combat.fireHeld) && arsenal.current !== "shotgun") {
-      strikeStarted = tryAttack(arsenal);
-      if (strikeStarted) this.attackBuffer = 0;
-    } else if (firePressed && !consumedFireAsInteract && arsenal.current === "shotgun") {
+    if (firePressed && !consumedFireAsInteract && isShotgunOn(this.powers)) {
       if (tryFireShotgun(this.powers.shotgun)) {
+        const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
+        const direction =
+          aim && aimLength > 1e-6
+            ? { x: aim.x / aimLength, y: aim.y / aimLength, z: aim.z / aimLength }
+            : { x: 0, y: 0, z: -1 };
         const blast = this.applyShotgunBlast(player, direction);
         const muzzle = shotgunMuzzleWorldOrigin(player, direction);
         this.shotgunBlastVfx?.triggerBlast({
@@ -1419,16 +1234,6 @@ export class DungeonWorld {
         shotgunDryFire = this.shotgunDryFireScratch;
       }
     }
-    if (this.kickBuffer > 0 && tryKick(arsenal)) {
-      this.kickBuffer = 0;
-      strikeStarted ??= "kick";
-    }
-    if (!isShotgunOn(this.powers)) revokeWeapon(arsenal, "shotgun");
-    dropEmptyWeapon(arsenal);
-    combat.kickPressed = false;
-    combat.weaponStep = 0;
-    combat.weaponSlot = 0;
-    this.defeatSpentEnemies();
 
     // Stairs are walkable geometry only — no interact prompt or floor transition.
 
@@ -1459,7 +1264,7 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.stoneSignal?.effectColor);
+        this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
         collectedPickup = {
           kind: pickup.kind,
           position: {
@@ -1468,18 +1273,16 @@ export class DungeonWorld {
             z: pickupPosition.z,
           },
         };
-        if (pickup.kind === "stone" && pickup.stoneId) {
-          if (pickup.stoneSignal) pickup.stoneSignal.light.intensity = 0;
-          this.collectedStones.add(pickup.stoneId);
-          collectedStoneId = pickup.stoneId;
-          collectedStoneIds.push(pickup.stoneId);
-          // The next tick springs the ambush and restocks the way back.
-          this.threats?.bindStone(pickup.object.position);
-          if (this.collectedStones.size >= STONE_ORDER.length) {
-            this.openPortal();
-            const floor = this.dungeon?.floor;
-            startCollapse(this.powers.collapse, floor ? floor.count - 1 - floor.index : 0);
-          }
+        if (pickup.kind === "key" && pickup.keyId) {
+          if (pickup.keySignal) pickup.keySignal.light.intensity = 0;
+          this.collectedKeys.add(pickup.keyId);
+          collectedKeyId = pickup.keyId;
+          collectedKeyIds.push(pickup.keyId);
+          // Each bound key raises the reinforcement target and wakes seats now.
+          this.refreshDifficultyState();
+          this.activateEnemiesToTarget(player, "play");
+          if (pickup.keySignal?.beam) pickup.keySignal.beam.visible = false;
+          if (this.collectedKeys.size >= KEY_ORDER.length) this.setGateState(true);
         } else if (pickup.kind === "resolve") {
           resolveGain += 28;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
@@ -1498,20 +1301,18 @@ export class DungeonWorld {
 
     this.pickupBurstPool?.update(delta);
 
-    if (this.portalRoot) {
-      if (this.portalLight) {
-        this.portalLight.intensity = this.portalOpen ? 16 + Math.sin(this.elapsed * 4.2) * 3 : 2.5;
+    this.staticHandles.entryHatch?.close(this.elapsed);
+    if (this.gateRoot) {
+      if (this.gateLight) {
+        this.gateLight.intensity = this.gateOpen ? 16 + Math.sin(this.elapsed * 4.2) * 3 : 2.5;
       }
-      if (this.portalBeam) this.portalBeam.visible = this.portalOpen;
-      updateMagicPortal(this.portalRoot, this.elapsed);
+      if (this.gateBeam) this.gateBeam.visible = this.gateOpen;
+      updateGate(this.gateRoot, delta);
     }
 
-    const finalFloor =
-      !this.dungeon?.floor || this.dungeon.floor.index === this.dungeon.floor.count - 1;
-    const reachedLockedExit =
-      finalFloor && atExit && !this.portalOpen && this.lockedExitCooldown === 0;
+    const reachedLockedExit = atExit && !this.gateOpen && this.lockedExitCooldown === 0;
     const reachedOpenExit =
-      finalFloor && this.portalOpen && isInsideMagicPortal(player, this.exitPosition, atExit);
+      this.gateOpen && atExit && horizontalDistance(player, this.exitPosition) < 1.22;
     if (reachedLockedExit) this.lockedExitCooldown = 1.5;
     let knockback: WorldUpdate["knockback"] = null;
     if (knockHits > 0) {
@@ -1526,10 +1327,8 @@ export class DungeonWorld {
       knockback = this.knockbackScratch;
     }
     const out = this.worldUpdateScratch;
-    out.collectedRelic =
-      this.collectedStones.size >= STONE_ORDER.length && collectedStoneId !== null;
-    out.collectedStoneId = collectedStoneId;
-    out.collectedStoneIds = collectedStoneIds;
+    out.collectedKeyId = collectedKeyId;
+    out.collectedKeyIds = collectedKeyIds;
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1544,14 +1343,6 @@ export class DungeonWorld {
     out.swarmCurseActive = this.powers.swarmCurseActive;
     out.cullBrandRemaining = this.powers.cullBrand.remaining;
     out.shotgunFire = shotgunFire;
-    out.strikeStarted = strikeStarted;
-    out.strikes = strikes;
-    out.wallSlams = sim.wallSlams;
-    out.encounterEvent = threat?.event ?? null;
-    out.projectileHit = threat?.boltHit != null;
-    out.rockHit = threat?.rockHit ?? false;
-    out.threatCues = this.threats?.cues ?? [];
-    out.weaponGranted = weaponGranted;
     out.shotgunDryFire = shotgunDryFire;
     out.shotgunShells = this.powers.shotgun.shells;
     out.shotgunPumpRemaining = this.powers.shotgun.pumpSeconds;
@@ -1560,9 +1351,9 @@ export class DungeonWorld {
     out.annihilationPulse = annihilationPulse;
     out.cullBrandKill = cullBrandKill;
     out.phoenixCharges = this.powers.phoenixCharges;
-    out.stonesFound = this.collectedStones.size;
-    out.stonesTotal = STONE_ORDER.length;
-    out.portalOpen = this.portalOpen;
+    out.keysFound = this.collectedKeys.size;
+    out.keysTotal = KEY_ORDER.length;
+    out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
     out.damage = damage;
     out.damageSource = damageSource;
@@ -1575,9 +1366,6 @@ export class DungeonWorld {
     out.reachedLockedExit = reachedLockedExit;
     out.reachedOpenExit = reachedOpenExit;
     out.nearestThreat = Number.isFinite(nearestThreat) ? nearestThreat : null;
-    out.collapseRemaining = this.collapseRemaining;
-    out.collapseUrgency = collapseUrgency(this.powers.collapse);
-    out.collapseHit = collapseDamage > 0;
     return out;
   }
 
@@ -1627,94 +1415,6 @@ export class DungeonWorld {
     return hits;
   }
 
-  /** Bodies at 0 health die once their fling settles, so the hit reads first. */
-  private defeatSpentEnemies(): void {
-    const runtime = this.activeEnemyRuntime;
-    if (!runtime) return;
-    for (const enemy of runtime.actors) {
-      if (enemy.defeated || (enemy.health ?? 1) > 0) continue;
-      if ((enemy.stagger ?? 0) > 0 || (enemy.air ?? 0) > 0.02) continue;
-      // Counted here, so a body that dies against a wall counts too.
-      this.bareHandKills += 1;
-      this.defeatEnemySeat(enemy);
-    }
-  }
-
-  /** Damage, fling and flash the nearest enemies inside a strike's cone. */
-  private applyStrike(
-    spec: StrikeSpec,
-    origin: THREE.Vector3,
-    direction: { x: number; y: number; z: number },
-  ): StrikeHit {
-    const hit: StrikeHit = {
-      strike: spec.id,
-      hits: 0,
-      kills: 0,
-      position: { x: origin.x, y: origin.y, z: origin.z },
-    };
-    const runtime = this.activeEnemyRuntime;
-    if (!runtime) return hit;
-    const localOrigin = runtime.localPlayerPosition(origin);
-    const targets = this.strikeTargetsScratch;
-    targets.length = 0;
-    for (const enemy of runtime.actors) {
-      if (enemy.defeated || (enemy.health ?? 1) <= 0) continue;
-      const pose = {
-        defeated: false,
-        scaleX: enemy.scaleX,
-        scaleY: enemy.scaleY,
-        phaseVisibility: enemy.phaseVisibility,
-        position: enemy.position,
-        baseScaleX: enemy.baseScale.x,
-        baseScaleY: enemy.baseScale.y,
-      };
-      if (!shotgunHitsEnemy(localOrigin, direction, pose, spec.range, spec.coneCos)) continue;
-      if (!hasGridLineOfSight(runtime.dungeon, localOrigin, enemy.position, this.tileSize)) {
-        continue;
-      }
-      targets.push({
-        enemy,
-        distance: Math.hypot(enemy.position.x - localOrigin.x, enemy.position.z - localOrigin.z),
-      });
-    }
-    targets.sort((left, right) => left.distance - right.distance);
-    const count = Math.min(spec.maxTargets, targets.length);
-    for (let index = 0; index < count; index += 1) {
-      const enemy = targets[index]!.enemy;
-      const lethal = impactEnemy(enemy, {
-        damage: spec.damage,
-        knockback: spec.knockback,
-        lift: spec.lift,
-        awayX: enemy.position.x - localOrigin.x,
-        awayZ: enemy.position.z - localOrigin.z,
-      });
-      if (lethal) hit.kills += 1;
-      if (hit.hits === 0) {
-        const world = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
-        hit.position = { x: world.x, y: world.y + 0.6, z: world.z };
-      }
-      hit.hits += 1;
-    }
-    return hit;
-  }
-
-  /** Running set piece on the active floor, for the HUD. */
-  get encounterStatus(): Readonly<EncounterStatus> | null {
-    return this.threats?.status ?? null;
-  }
-
-  get arsenal(): Readonly<ArsenalState> {
-    return this.powers.arsenal;
-  }
-
-  /** Latch this frame's combat input; `update` consumes the edge presses. */
-  setCombatInput(input: CombatInput): void {
-    this.combatInput.fireHeld = input.fireHeld;
-    if (input.kickPressed) this.combatInput.kickPressed = true;
-    if (input.weaponStep !== 0) this.combatInput.weaponStep = input.weaponStep;
-    if (input.weaponSlot > 0) this.combatInput.weaponSlot = input.weaponSlot;
-  }
-
   private applyShotgunBlast(
     origin: THREE.Vector3,
     direction: { x: number; y: number; z: number },
@@ -1761,14 +1461,7 @@ export class DungeonWorld {
 
   updateSight(camera: THREE.PerspectiveCamera | null): void {
     const d = this.dungeon;
-    // A sight line through a stair shaft may continue on another slab.
-    if (
-      !camera ||
-      !d ||
-      d.floor?.stairs.length ||
-      camera.position.y <= 0 ||
-      camera.position.y >= this.wallHeight
-    ) {
+    if (!camera || !d || camera.position.y <= 0 || camera.position.y >= this.wallHeight) {
       this.staticScene.sight.restore();
       return;
     }
@@ -1800,8 +1493,6 @@ export class DungeonWorld {
       viewer,
     );
     this.shotgunBlastVfx?.update(delta, viewer);
-    if (this.threats) this.threats.reducedMotion = this.reducedMotion;
-    this.threats?.present(this.elapsed, delta, collapseUrgency(this.powers.collapse), viewer);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for stair continuity but are intentionally inert.
@@ -1818,8 +1509,8 @@ export class DungeonWorld {
         fires: runtime.fires,
         // The portal is one global objective. It is passed through exactly this
         // active update, never once for every resident runtime.
-        portalBeam: this.portalBeam,
-        stoneBeams: runtime.stoneBeams,
+        gateBeam: this.gateBeam,
+        keyBeams: runtime.keyBeams,
         ambientBeams: runtime.ambientBeams,
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
@@ -1839,8 +1530,8 @@ export class DungeonWorld {
       ceilingSprites: runtime.ceilingBiomeSprites,
       uncannyWallRuntime: runtime.uncannyWallRuntime,
       fires: runtime.fires,
-      portalBeam: this.portalBeam,
-      stoneBeams: runtime.stoneBeams,
+      gateBeam: this.gateBeam,
+      keyBeams: runtime.keyBeams,
       ambientBeams: runtime.ambientBeams,
       liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
     });
@@ -1851,7 +1542,6 @@ export class DungeonWorld {
     this.timeFreezeVfx?.setWarmupVisible(visible);
     this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
-    this.threats?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.mobilityBoostVfx?.setWarmupVisible(visible, {
       x: this.pickupBurstWarmupPosition.x,
@@ -1869,28 +1559,28 @@ export class DungeonWorld {
       }
       const floorVisible =
         this.residentFloorRuntimesByIndex.get(pickup.floorIndex)?.root.visible === true;
-      const key = pickup.kind === "stone" ? `stone:${pickup.stoneId ?? pickup.id}` : pickup.kind;
+      const key = pickup.kind === "key" ? `key:${pickup.keyId ?? pickup.id}` : pickup.kind;
       const representative = floorVisible && !warmupRepresentatives.has(key);
       if (representative) warmupRepresentatives.add(key);
       setPickupDormant(pickup.object, !representative);
     }
-    // Portal open materials are usually hidden until the fourth stone.
-    if (this.portalBeam) this.portalBeam.visible = visible || this.portalOpen;
-    if (this.portalRoot) setMagicPortalWarmupVisible(this.portalRoot, visible, this.portalOpen);
+    // Gate-open materials are usually hidden until the fourth key.
+    if (this.gateBeam) this.gateBeam.visible = visible || this.gateOpen;
+
   }
 
-  /** True when all four magic stones are bound (portal open). */
+  /** True when all four keys are bound (gate open). */
   get hasRelic(): boolean {
-    return this.portalOpen;
+    return this.gateOpen;
   }
-  get stonesFound(): number {
-    return this.collectedStones.size;
+  get keysFound(): number {
+    return this.collectedKeys.size;
   }
-  get stonesTotal(): number {
-    return STONE_ORDER.length;
+  get keysTotal(): number {
+    return KEY_ORDER.length;
   }
-  get isPortalOpen(): boolean {
-    return this.portalOpen;
+  get isGateOpen(): boolean {
+    return this.gateOpen;
   }
 
   get timeFreezeRemaining(): number {
@@ -1923,15 +1613,6 @@ export class DungeonWorld {
 
   get isShotgunEquipped(): boolean {
     return isShotgunOn(this.powers);
-  }
-
-  get collapseRemaining(): number | null {
-    return this.powers.collapse.active ? this.powers.collapse.remaining : null;
-  }
-
-  /** Arena rooms that the player cleared, by floor index. */
-  get clearedArenas(): Record<string, number[]> {
-    return this.threats?.clearedArenas ?? {};
   }
 
   get phoenixChargeCount(): number {
@@ -2024,13 +1705,13 @@ export class DungeonWorld {
     return isSwarmCurseOn(this.powers);
   }
 
-  restoreSession(foundStoneIds: readonly StoneId[]): void {
-    const restored = new Set(foundStoneIds.filter((id) => STONE_ORDER.includes(id)));
-    this.collectedStones.clear();
-    for (const id of restored) this.collectedStones.add(id);
+  restoreSession(foundKeyIds: readonly KeyId[]): void {
+    const restored = new Set(foundKeyIds.filter((id) => KEY_ORDER.includes(id)));
+    this.collectedKeys.clear();
+    for (const id of restored) this.collectedKeys.add(id);
     for (const pickup of this.pickups) {
-      if (pickup.kind !== "stone" || !pickup.stoneId) continue;
-      const collected = restored.has(pickup.stoneId);
+      if (pickup.kind !== "key" || !pickup.keyId) continue;
+      const collected = restored.has(pickup.keyId);
       pickup.collected = collected;
       pickup.collectTime = collected ? 1 : 0;
       pickup.object.position.y = pickup.baseY;
@@ -2040,10 +1721,10 @@ export class DungeonWorld {
         pickup.object.scale.copy(pickup.baseScale);
       }
       setPickupOpacity(pickup.object, collected ? 0 : 1);
-      if (pickup.stoneSignal)
-        pickup.stoneSignal.light.intensity = collected ? 0 : pickup.stoneSignal.baseLightIntensity;
+      if (pickup.keySignal)
+        pickup.keySignal.light.intensity = collected ? 0 : pickup.keySignal.baseLightIntensity;
     }
-    this.setPortalOpen(restored.size === STONE_ORDER.length);
+    this.setGateState(restored.size === KEY_ORDER.length);
   }
 
   /**
@@ -2053,11 +1734,9 @@ export class DungeonWorld {
   restoreRuntimeProgress(
     progress: RunPowerRuntimeProgress & {
       difficultyElapsed: number;
-      clearedArenas?: Readonly<Record<string, readonly number[]>>;
     },
     player: { x: number; z: number },
   ): void {
-    this.threats?.restoreClearedArenas(progress.clearedArenas ?? {});
     this.activeEnemyRuntime?.restoreDifficultyElapsed(progress.difficultyElapsed);
     restoreRunPowerRuntime(this.powers, progress);
     this.refreshDifficultyState();
@@ -2078,10 +1757,6 @@ export class DungeonWorld {
       height: heightfield.height,
       floorIndices: heightfield.floorIndices.slice(),
     }));
-  }
-
-  getSupportTreads(): WorldCollider[] {
-    return this.supportTreads.map((collider) => ({ ...collider }));
   }
 
   /** Switch the minimap pointer only; resident projections are built once. */
@@ -2164,7 +1839,7 @@ export class DungeonWorld {
 
   /** Positions for HRTF sound placement; no simulation state leaves this adapter. */
   getAudioFrame(): DungeonAudioFrame {
-    const portalPosition = this.portalRoot ? this.worldPositionOf(this.portalRoot) : null;
+    const portalPosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
     return projectDungeonAudioFrame(this.audioFrame, {
       fires: this.fireEffects,
       pickups: this.activeFloorRuntime?.pickups ?? [],
@@ -2195,11 +1870,6 @@ export class DungeonWorld {
     // Geometry cache pins material refs from createStaticPropTemplateBatches.
     clearStaticPropTemplateBatchCache();
     disposeEnemyContactShadowMaterial(this.enemyShadowMaterial, this.textureLifecycle.textureSink);
-    for (const texture of this.stoneTextures.values()) {
-      this.textureLifecycle.textureSink?.unregister(texture);
-      texture.dispose();
-    }
-    this.stoneTextures.clear();
     this.assets.dispose();
     this.textureLifecycle.textureSink = undefined;
     this.scene.remove(this.group);
@@ -2210,41 +1880,11 @@ export class DungeonWorld {
    * declares whether it is a wall decal, a horizontal floor mark, an upright
    * floor card, or a corner card with a bounded yaw.
    */
-  private openPortal(): void {
-    this.setPortalOpen(true);
-  }
-
-  private setPortalOpen(open: boolean): void {
-    this.portalOpen = open;
-    if (this.portalBeam) this.portalBeam.visible = open;
-    if (this.portalLight) this.portalLight.intensity = open ? 18 : 3;
-    if (this.portalRoot) {
-      const bars = this.portalRoot.getObjectByName("Portal sealed bars");
-      if (bars) bars.visible = !open;
-      setMagicPortalOpen(this.portalRoot, open);
-    }
-  }
-
-  private ensureStoneTextures(): void {
-    if (this.stoneTextures.size > 0) return;
-    const loader = new THREE.TextureLoader();
-    const lifecycle = this.textureLifecycle;
-    for (const id of magicStoneIds()) {
-      const texture = loader.load(`/assets/textures/stones/${id}-albedo.webp`, (loaded) => {
-        if (!lifecycle.active) return;
-        lifecycle.textureSink?.markRenderable(loaded);
-      });
-      texture.colorSpace = THREE.SRGBColorSpace;
-      // Pixel-art grimdark: hard texels, no bilinear mush.
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.wrapT = THREE.RepeatWrapping;
-      texture.repeat.set(2, 2);
-      lifecycle.textureSink?.register(texture);
-      this.stoneTextures.set(id, texture);
-    }
+  private setGateState(open: boolean): void {
+    this.gateOpen = open;
+    if (this.gateBeam) this.gateBeam.visible = open;
+    if (this.gateLight) this.gateLight.intensity = open ? 18 : 3;
+    if (this.gateRoot) setGateOpen(this.gateRoot, open);
   }
 
   private clear(): void {
@@ -2296,13 +1936,6 @@ export class DungeonWorld {
       this.annihilationPulseVfx.dispose();
       this.annihilationPulseVfx = null;
     }
-    if (this.threats) {
-      this.group.remove(this.threats.root);
-      this.threats.dispose();
-      this.threats = null;
-    }
-    this.attackBuffer = 0;
-    this.kickBuffer = 0;
     if (this.shotgunBlastVfx) {
       this.group.remove(this.shotgunBlastVfx.root);
       this.shotgunBlastVfx.dispose();
@@ -2312,8 +1945,8 @@ export class DungeonWorld {
     // owner removes or disposes their scene nodes.
     this.releaseStaticHandles();
     this.staticScene.clear();
-    this.collectedStones.clear();
-    this.portalOpen = false;
+    this.collectedKeys.clear();
+    this.gateOpen = false;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
       this.staticScene.isBorrowedGeometry(geometry),
     );

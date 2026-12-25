@@ -12,7 +12,7 @@ const completeRun = {
   playerName: "  Cristian   Ash  ",
   durationMs: 240_000,
   distanceM: 540,
-  stonesFound: 4,
+  keysFound: 4,
   biome: "Molten",
   seed: "ASH-TEST-17",
   difficultyValue: 0.5,
@@ -37,7 +37,7 @@ describe("leaderboard contract", () => {
   });
 
   test("rejects incomplete and malformed runs", () => {
-    expect(parseLeaderboardSubmission({ ...completeRun, stonesFound: 3 })).toEqual(
+    expect(parseLeaderboardSubmission({ ...completeRun, keysFound: 3 })).toEqual(
       expect.objectContaining({ ok: false, code: "INCOMPLETE_RUN" }),
     );
     expect(parseLeaderboardSubmission({ ...completeRun, durationMs: -1 })).toEqual(

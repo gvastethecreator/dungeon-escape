@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   MIN_SPAWN_CELL_SEPARATION,
   buildDistributedEnemySpawns,
-  buildOpeningEnemyQuotas,
+  buildInitialRoomEnemyQuotas,
   roomEnemySeatCap,
   selectEnemyKindsForSpawns,
 } from "../src/world/EnemySpawnPlan";
@@ -211,9 +211,8 @@ describe("enemy spawn plan", () => {
     expect(counts.get(2) ?? 0).toBeGreaterThan(counts.get(0) ?? 0);
   });
 
-  test("fills opening rooms from their beats and leaves arenas and safe rooms empty", () => {
-    const kinds = ["safe", "skirmish", "skirmish", "arena", "stone"] as const;
-    const rooms = kinds.map((_, id) => ({
+  test("keeps the entrance and one room in three quiet between opening encounters", () => {
+    const rooms = Array.from({ length: 12 }, (_, id) => ({
       id,
       x: id * 12,
       y: 0,
@@ -222,25 +221,45 @@ describe("enemy spawn plan", () => {
       center: { x: id * 12 + 4, y: 4 },
       role: "room" as const,
     }));
-    const beats = kinds.map((kind, roomId) => ({
-      roomId,
-      kind,
-      intensity: roomId === 1 ? 0 : 1,
-      depth: roomId,
-      onCriticalPath: true,
-    }));
-    const quotas = buildOpeningEnemyQuotas(rooms, beats, 0.5);
+    const quotas = buildInitialRoomEnemyQuotas("MAP-OCCUPANCY", rooms, 15, 0);
+    const values = [...quotas.values()];
 
     expect(quotas.get(0)).toBe(0);
-    expect(quotas.get(3)).toBe(0);
-    expect(quotas.get(1)!).toBeGreaterThan(0);
-    expect(quotas.get(2)!).toBeGreaterThan(quotas.get(1)!);
-    expect(quotas.get(4)!).toBeGreaterThan(0);
-    // The first door stays easy; difficulty adds enemies deeper in the map.
-    const hard = buildOpeningEnemyQuotas(rooms, beats, 1);
-    expect(hard.get(1)!).toBe(quotas.get(1)!);
-    const deep = beats.map((beat) => ({ ...beat, intensity: 0, depth: beat.depth + 3 }));
-    const calm = buildOpeningEnemyQuotas(rooms, deep, 0).get(1)!;
-    expect(buildOpeningEnemyQuotas(rooms, deep, 1).get(1)!).toBeGreaterThan(calm);
+    expect(values.filter((value) => value === 0)).toHaveLength(4);
+    expect(values.filter((value) => value === 1)).toHaveLength(1);
+    expect(values.filter((value) => value === 2)).toHaveLength(7);
+    expect(values.reduce<number>((total, value) => total + value, 0)).toBe(15);
+    expect(quotas).toEqual(buildInitialRoomEnemyQuotas("MAP-OCCUPANCY", rooms, 15, 0));
+    const smallQuotas = buildInitialRoomEnemyQuotas("SMALL-ENTRANCE", rooms.slice(0, 2), 2, 0);
+    expect(smallQuotas.get(0)).toBe(0);
+    expect(smallQuotas.get(1)).toBe(2);
+  });
+
+  test("opening doubles only land where the room seat cap allows two threats", () => {
+    const tinyRooms = Array.from({ length: 6 }, (_, id) => ({
+      id,
+      x: id * 8,
+      y: 0,
+      width: 4,
+      height: 4,
+      center: { x: id * 8 + 2, y: 2 },
+      role: "room" as const,
+    }));
+    // 4x4 outer → interior 2x2, small rooms still allow opening doubles.
+    expect(roomEnemySeatCap(tinyRooms[0]!)).toBe(4);
+    const tinyQuotas = buildInitialRoomEnemyQuotas("TINY-OPENING", tinyRooms, 12, 0);
+    expect([...tinyQuotas.values()].some((value) => value === 2)).toBe(true);
+
+    const midRooms = Array.from({ length: 6 }, (_, id) => ({
+      id,
+      x: id * 12,
+      y: 0,
+      width: 8,
+      height: 8,
+      center: { x: id * 12 + 4, y: 4 },
+      role: "room" as const,
+    }));
+    const midQuotas = buildInitialRoomEnemyQuotas("MID-OPENING", midRooms, 10, 0);
+    expect([...midQuotas.values()].filter((value) => value === 2).length).toBeGreaterThan(0);
   });
 });

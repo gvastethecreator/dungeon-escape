@@ -237,7 +237,7 @@ export function shotgunAimRight(
 }
 
 /**
- * World-space muzzle in front of the right-hand viewmodel.
+ * World-space muzzle in front of the left-hand viewmodel.
  * `eye` is the camera/player eye; `aim` is camera-forward.
  */
 export function shotgunMuzzleWorldOrigin(
@@ -250,9 +250,9 @@ export function shotgunMuzzleWorldOrigin(
   const fy = length > 1e-6 ? aim.y / length : 0;
   const fz = length > 1e-6 ? aim.z / length : -1;
   const right = shotgunAimRight(aim);
-  out.x = eye.x + fx * 0.48 + right.x * 0.22;
+  out.x = eye.x + fx * 0.48 - right.x * 0.22;
   out.y = eye.y + fy * 0.48 - 0.2;
-  out.z = eye.z + fz * 0.48 + right.z * 0.22;
+  out.z = eye.z + fz * 0.48 - right.z * 0.22;
   return out;
 }
 

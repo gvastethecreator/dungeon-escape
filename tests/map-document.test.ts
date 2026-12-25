@@ -44,13 +44,13 @@ test("map edits preserve locks, history and a playable file", () => {
   apply({ op: "disconnect", from: added.id, to });
   apply({ op: "connect", from: added.id, to });
   apply({ op: "retype", id: added.id, kind: "arena" });
-  const stones = state.present.document.rooms.filter((room) => room.kind === "stone");
+  const stones = state.present.document.rooms.filter((room) => room.kind === "key");
   const swap = stones
     .map(({ id }) => editMap(state, { op: "swap", from: added.id, to: id }))
     .find((result) => result.ok);
   if (!swap?.ok) throw Error("No stone could move");
-  expect(swap.history.present.dungeon.beats[added.id]!.kind).toBe("stone");
-  expect(swap.history.present.document.rooms.filter((room) => room.kind === "stone")).toHaveLength(
+  expect(swap.history.present.dungeon.beats[added.id]!.kind).toBe("key");
+  expect(swap.history.present.document.rooms.filter((room) => room.kind === "key")).toHaveLength(
     4,
   );
   apply({ op: "dress", decorDensity: 0.4 });

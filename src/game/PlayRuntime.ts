@@ -10,8 +10,7 @@ import {
   type SessionWorldUpdate,
 } from "./RunSession";
 import { QuestState } from "./QuestState";
-import type { ArsenalProgress } from "./Arsenal";
-import { STONE_ORDER, type StoneId } from "../ui/copy";
+import { KEY_ORDER, type KeyId } from "../ui/copy";
 import type { DungeonLoadPhaseObserver } from "../systems/DungeonLoadTrace";
 
 export type { PersistedRunSession } from "./RunSession";
@@ -57,7 +56,7 @@ export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends Pl
     firePressed?: boolean,
     aim?: { x: number; y: number; z: number },
   ): TWorldUpdate;
-  restoreSession(foundStoneIds: readonly StoneId[]): void;
+  restoreSession(foundKeyIds: readonly KeyId[]): void;
   restoreRuntimeProgress(
     progress: PlayRuntimeProgress["progress"],
     player: PlayRuntimeProgress["player"],
@@ -84,9 +83,6 @@ export interface PlayRuntimeProgress {
     mirrorCurseRemaining?: number;
     spinCurseRemaining?: number;
     phoenixCharges?: number;
-    arsenal?: ArsenalProgress;
-    collapseRemaining?: number;
-    clearedArenas?: Readonly<Record<string, readonly number[]>>;
   };
   player: { x: number; z: number };
 }
@@ -110,10 +106,10 @@ export interface PlayRuntimeStep<TWorldUpdate extends PlayWorldUpdate> {
 }
 
 export interface PlayRuntimeQuestState {
-  readonly stonesFound: number;
-  readonly stonesTotal: number;
-  readonly foundStoneIds: readonly StoneId[];
-  readonly portalOpen: boolean;
+  readonly keysFound: number;
+  readonly keysTotal: number;
+  readonly foundKeyIds: readonly KeyId[];
+  readonly gateOpen: boolean;
   readonly escaped: boolean;
   readonly isRunning: boolean;
 }
@@ -144,14 +140,14 @@ function immutableEffects(effects: RunSessionEffects): Readonly<RunSessionEffect
 }
 
 function immutableSnapshot(snapshot: PersistedRunSession): PlayRuntimeSnapshot {
-  const foundStoneIds = Object.freeze([...snapshot.foundStoneIds]) as unknown as StoneId[];
-  const perStoneSeconds = snapshot.perStoneSeconds
-    ? (Object.freeze({ ...snapshot.perStoneSeconds }) as Partial<Record<StoneId, number>>)
+  const foundKeyIds = Object.freeze([...snapshot.foundKeyIds]) as unknown as KeyId[];
+  const perKeySeconds = snapshot.perKeySeconds
+    ? (Object.freeze({ ...snapshot.perKeySeconds }) as Partial<Record<KeyId, number>>)
     : undefined;
   return Object.freeze({
     ...snapshot,
-    foundStoneIds,
-    perStoneSeconds,
+    foundKeyIds,
+    perKeySeconds,
     runSeconds: snapshot.runSeconds ?? 0,
   }) as PlayRuntimeSnapshot;
 }
@@ -263,11 +259,11 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
       this.quest,
       {
         collectedPickupKind: worldUpdate.collectedPickup?.kind ?? null,
-        collectedStoneId: worldUpdate.collectedStoneId,
-        collectedStoneIds: worldUpdate.collectedStoneIds,
-        stonesFound: worldUpdate.stonesFound,
-        stonesTotal: worldUpdate.stonesTotal,
-        portalOpen: worldUpdate.portalOpen,
+        collectedKeyId: worldUpdate.collectedKeyId,
+        collectedKeyIds: worldUpdate.collectedKeyIds,
+        keysFound: worldUpdate.keysFound,
+        keysTotal: worldUpdate.keysTotal,
+        gateOpen: worldUpdate.gateOpen,
         resolveGain: worldUpdate.resolveGain,
         damage: worldUpdate.damage,
         reachedLockedExit: worldUpdate.reachedLockedExit,
@@ -299,12 +295,12 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
   /** Immutable live state for host presentation, reused until a transition occurs. */
   state(): Readonly<PlayRuntimeState> {
     if (this.cachedState) return this.cachedState;
-    const foundStoneIds = Object.freeze(STONE_ORDER.filter((id) => this.quest.hasStone(id)));
+    const foundKeyIds = Object.freeze(KEY_ORDER.filter((id) => this.quest.hasKey(id)));
     const quest = Object.freeze({
-      stonesFound: this.quest.stonesFound,
-      stonesTotal: this.quest.totalStones,
-      foundStoneIds,
-      portalOpen: this.quest.portalOpen,
+      keysFound: this.quest.keysFound,
+      keysTotal: this.quest.totalKeys,
+      foundKeyIds,
+      gateOpen: this.quest.gateOpen,
       escaped: this.quest.escaped,
       isRunning: this.quest.isRunning,
     });
@@ -349,7 +345,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
       { ...persisted, runSeconds: restoredSeconds },
       this.gameplayClockMs,
     );
-    this.world.restoreSession(persisted.foundStoneIds);
+    this.world.restoreSession(persisted.foundKeyIds);
     if (runtimeProgress) {
       this.world.restoreRuntimeProgress(runtimeProgress.progress, runtimeProgress.player);
     }
@@ -360,8 +356,8 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     if (fixture === "critical") {
       return {
         resolve: 10,
-        foundStoneIds: [],
-        portalOpen: false,
+        foundKeyIds: [],
+        gateOpen: false,
         runMode: "playing",
         exitReached: false,
       };
@@ -369,33 +365,33 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     if (fixture === "dead") {
       return {
         resolve: 0,
-        foundStoneIds: [],
-        portalOpen: false,
+        foundKeyIds: [],
+        gateOpen: false,
         runMode: "dead",
         exitReached: false,
       };
     }
-    const perStoneSeconds: Partial<Record<StoneId, number>> = {};
-    for (const [index, id] of STONE_ORDER.entries()) perStoneSeconds[id] = 70 + index * 28;
+    const perKeySeconds: Partial<Record<KeyId, number>> = {};
+    for (const [index, id] of KEY_ORDER.entries()) perKeySeconds[id] = 70 + index * 28;
     if (fixture === "portal") {
       return {
         resolve: 100,
-        foundStoneIds: [...STONE_ORDER],
-        portalOpen: true,
+        foundKeyIds: [...KEY_ORDER],
+        gateOpen: true,
         runMode: "playing",
         exitReached: false,
         runSeconds: QA_WON_SECONDS,
-        perStoneSeconds,
+        perKeySeconds,
       };
     }
     return {
       resolve: 100,
-      foundStoneIds: [...STONE_ORDER],
-      portalOpen: true,
+      foundKeyIds: [...KEY_ORDER],
+      gateOpen: true,
       runMode: "won",
       exitReached: true,
       runSeconds: QA_WON_SECONDS,
-      perStoneSeconds,
+      perKeySeconds,
     };
   }
 

@@ -1,5 +1,4 @@
-import type { StoneId } from "../ui/copy";
-import type { ArsenalProgress } from "./Arsenal";
+import type { KeyId } from "../ui/copy";
 import type { FloorExplorationRestore, FloorExplorationSnapshot } from "./FloorExploration";
 import type { LocalRunResumeState } from "./LocalRunSave";
 import type { PersistedRunSession, PlayRuntimeProgress, PlayRuntimeSnapshot } from "./PlayRuntime";
@@ -8,14 +7,14 @@ import type { RunMode } from "./RunSession";
 export interface RunSessionSource {
   readonly seed: string;
   readonly resolve: number;
-  readonly foundStoneIds: readonly StoneId[];
-  readonly portalOpen: boolean;
+  readonly foundKeyIds: readonly KeyId[];
+  readonly gateOpen: boolean;
   readonly runMode: RunMode;
   readonly exitReached: boolean;
 }
 
 export interface RunResumeCaptureInput {
-  readonly play: Pick<PlayRuntimeSnapshot, "runMode" | "runSeconds" | "perStoneSeconds">;
+  readonly play: Pick<PlayRuntimeSnapshot, "runMode" | "runSeconds" | "perKeySeconds">;
   readonly player: {
     readonly position: Readonly<{ x: number; y: number; z: number }>;
     readonly lookYaw: number;
@@ -40,10 +39,6 @@ export interface RunResumeCaptureInput {
     readonly mirrorCurseRemaining: number;
     readonly spinCurseRemaining: number;
     readonly phoenixCharges: number;
-    readonly arsenal: ArsenalProgress;
-    /** Null until the fourth stone starts the cave-in clock. */
-    readonly collapseRemaining: number | null;
-    readonly clearedArenas: Record<string, number[]>;
   };
   readonly exploration: FloorExplorationSnapshot;
   readonly campaign: {
@@ -69,8 +64,8 @@ export interface RunResumeActivationPlan {
 }
 
 function cloneStoneSeconds(
-  source: Readonly<Partial<Record<StoneId, number>>> | undefined,
-): Partial<Record<StoneId, number>> | undefined {
+  source: Readonly<Partial<Record<KeyId, number>>> | undefined,
+): Partial<Record<KeyId, number>> | undefined {
   return source ? { ...source } : undefined;
 }
 
@@ -122,18 +117,11 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     mirrorCurseRemaining: input.world.mirrorCurseRemaining,
     spinCurseRemaining: input.world.spinCurseRemaining,
     phoenixCharges: input.world.phoenixCharges,
-    arsenal: {
-      owned: [...input.world.arsenal.owned],
-      current: input.world.arsenal.current,
-      ammo: { ...input.world.arsenal.ammo },
-    },
-    collapseRemaining: input.world.collapseRemaining ?? undefined,
-    clearedArenas: input.world.clearedArenas,
     activeFloor: input.exploration.activeFloor,
     campaignRootSeed: input.campaign.rootSeed,
     campaignBiomeId: input.campaign.biomeId,
     visitedFloors: cloneVisitedFloors(input.exploration.visitedFloors),
-    perStoneSeconds: cloneStoneSeconds(input.play.perStoneSeconds),
+    perKeySeconds: cloneStoneSeconds(input.play.perKeySeconds),
   };
 }
 
@@ -143,12 +131,12 @@ export function planRunResumeRestore(
 ): RunResumeActivationPlan {
   const persistedSession: PersistedRunSession = {
     resolve: domain.resolve,
-    foundStoneIds: [...domain.foundStoneIds],
-    portalOpen: domain.portalOpen,
+    foundKeyIds: [...domain.foundKeyIds],
+    gateOpen: domain.gateOpen,
     runMode: domain.runMode,
     exitReached: domain.exitReached,
     runSeconds: resume?.runSeconds ?? 0,
-    perStoneSeconds: cloneStoneSeconds(resume?.perStoneSeconds),
+    perKeySeconds: cloneStoneSeconds(resume?.perKeySeconds),
   };
   const generation = {
     seed: resume?.campaignRootSeed?.trim() || domain.seed,
@@ -179,9 +167,6 @@ export function planRunResumeRestore(
         mirrorCurseRemaining: resume.mirrorCurseRemaining,
         spinCurseRemaining: resume.spinCurseRemaining,
         phoenixCharges: resume.phoenixCharges,
-        arsenal: resume.arsenal,
-        collapseRemaining: resume.collapseRemaining,
-        clearedArenas: resume.clearedArenas,
       },
       player: { x: resume.player.x, z: resume.player.z },
     },

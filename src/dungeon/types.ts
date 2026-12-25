@@ -54,8 +54,6 @@ export interface DungeonEdge {
   kind: EdgeKind;
 }
 
-export type DungeonStairDirection = "up" | "down";
-
 export interface DungeonDoorway {
   edgeIndex: number;
   roomId: number;
@@ -78,18 +76,6 @@ export interface DungeonTopologyMetadata {
   routes?: GridCell[][];
 }
 
-export interface DungeonStair {
-  id: string;
-  direction: DungeonStairDirection;
-  cell: GridCell;
-  targetFloor: number;
-  yaw: number;
-  /** Shared id for the aligned vertical shaft linking two floors. */
-  shaftId: string;
-  /** Grid cells reserved for the flight and its two supported landings. */
-  footprint: GridCell[];
-}
-
 export interface DungeonFloorMetadata {
   /** Zero-based floor index used by runtime and saves. */
   index: number;
@@ -97,9 +83,6 @@ export interface DungeonFloorMetadata {
   number: number;
   count: number;
   rootSeed: string;
-  stairs: DungeonStair[];
-  /** Cells crossed by a flight, with an open ceiling or deck hole. */
-  openVerticalCells?: GridCell[];
 }
 
 export interface DungeonStats {
@@ -111,7 +94,7 @@ export interface DungeonStats {
   exitDistance: number;
 }
 
-export type RoomBeatKind = "safe" | "skirmish" | "arena" | "treasure" | "stone" | "exit";
+export type RoomBeatKind = "safe" | "skirmish" | "arena" | "treasure" | "key" | "exit";
 
 export interface RoomBeat {
   roomId: number;

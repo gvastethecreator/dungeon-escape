@@ -36,10 +36,10 @@ export function createSparkMaterialTsl(
   positionAttribute: THREE.InstancedBufferAttribute,
   seedAttribute: THREE.InstancedBufferAttribute,
 ): PickupSparkMaterial {
-  const uColor = uniform(new THREE.Color(BURST_COLORS.stone));
+  const uColor = uniform(new THREE.Color(BURST_COLORS.key));
   const uCoreColor = uniform(new THREE.Color(0xffffff));
   const uOpacity = uniform(0);
-  const uPointSize = uniform(BURST_PROFILES.stone.pointSize);
+  const uPointSize = uniform(BURST_PROFILES.key.pointSize);
   const uShape = uniform(SPARK_SHAPE_ID.diamond);
   const uTime = uniform(0);
   const uIntensity = uniform(1.18);

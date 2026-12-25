@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import type { WeaponId } from "../src/game/Arsenal";
 import type { FloorExplorationSnapshot } from "../src/game/FloorExploration";
 import type { LocalRunResumeState } from "../src/game/LocalRunSave";
 import {
@@ -14,8 +13,8 @@ function domain(): RunSessionSource {
   return {
     seed: "DOMAIN-SEED",
     resolve: 63,
-    foundStoneIds: ["ember", "crypt"],
-    portalOpen: false,
+    foundKeyIds: ["bone", "eye"],
+    gateOpen: false,
     runMode: "playing",
     exitReached: false,
   };
@@ -44,7 +43,7 @@ function resume(): LocalRunResumeState {
     campaignRootSeed: " CAMPAIGN ",
     campaignBiomeId: "frost",
     visitedFloors: { "0": ["1,1"], "1": ["10,12", "11,12"] },
-    perStoneSeconds: { ember: 42, crypt: 119 },
+    perKeySeconds: { bone: 42, eye: 119 },
   };
 }
 
@@ -58,11 +57,10 @@ describe("run resume mapping", () => {
       visitedFloors: { "0": floorZero, "1": visitedCells },
       mapRevealed: true,
     };
-    const perStoneSeconds = { ember: 21 };
-    const owned: WeaponId[] = ["cleaver", "crossbow"];
+    const perKeySeconds = { bone: 21 };
 
     const captured = captureRunResume({
-      play: { runMode: "playing", runSeconds: 90, perStoneSeconds },
+      play: { runMode: "playing", runSeconds: 90, perKeySeconds },
       player: {
         position: { x: 4, y: 1.62, z: 7 },
         lookYaw: 0.5,
@@ -87,9 +85,6 @@ describe("run resume mapping", () => {
         mirrorCurseRemaining: 0,
         spinCurseRemaining: 0,
         phoenixCharges: 0,
-        arsenal: { owned, current: "crossbow", ammo: { crossbow: 7 } },
-        collapseRemaining: 42.5,
-        clearedArenas: { "1": [4] },
       },
       exploration,
       campaign: { rootSeed: "ROOT", biomeId: "frost" },
@@ -123,24 +118,19 @@ describe("run resume mapping", () => {
       mirrorCurseRemaining: 0,
       spinCurseRemaining: 0,
       phoenixCharges: 0,
-      arsenal: { owned: ["cleaver", "crossbow"], current: "crossbow", ammo: { crossbow: 7 } },
-      collapseRemaining: 42.5,
-      clearedArenas: { "1": [4] },
       activeFloor: 1,
       campaignRootSeed: "ROOT",
       campaignBiomeId: "frost",
       visitedFloors: { "0": ["1,1"], "1": ["2,2"] },
-      perStoneSeconds: { ember: 21 },
+      perKeySeconds: { bone: 21 },
     });
 
     visitedCells.push("3,2");
     floorZero.push("2,1");
-    perStoneSeconds.ember = 99;
-    owned.push("mace");
-    expect(captured?.arsenal?.owned).toEqual(["cleaver", "crossbow"]);
+    perKeySeconds.ember = 99;
     expect(captured?.visitedCells).toEqual(["2,2"]);
     expect(captured?.visitedFloors).toEqual({ "0": ["1,1"], "1": ["2,2"] });
-    expect(captured?.perStoneSeconds).toEqual({ ember: 21 });
+    expect(captured?.perKeySeconds).toEqual({ bone: 21 });
   });
 
   test("does not capture finished play state", () => {
@@ -171,9 +161,6 @@ describe("run resume mapping", () => {
           mirrorCurseRemaining: 0,
           spinCurseRemaining: 0,
           phoenixCharges: 0,
-          arsenal: { owned: [], current: "fists", ammo: {} },
-          collapseRemaining: null,
-          clearedArenas: {},
         },
         exploration: {
           activeFloor: 0,
@@ -194,12 +181,12 @@ describe("run resume mapping", () => {
     expect(plan).toEqual({
       persistedSession: {
         resolve: 63,
-        foundStoneIds: ["ember", "crypt"],
-        portalOpen: false,
+        foundKeyIds: ["bone", "eye"],
+        gateOpen: false,
         runMode: "playing",
         exitReached: false,
         runSeconds: 187.5,
-        perStoneSeconds: { ember: 42, crypt: 119 },
+        perKeySeconds: { bone: 42, eye: 119 },
       },
       runtimeProgress: {
         progress: {
@@ -236,13 +223,13 @@ describe("run resume mapping", () => {
       },
     });
 
-    (source.foundStoneIds as string[]).push("ash");
+    (source.foundKeyIds as string[]).push("iron");
     local.player.x = 99;
     local.visitedCells.push("12,12");
     local.visitedFloors!["0"]!.push("2,1");
-    local.perStoneSeconds!.ember = 99;
-    expect(plan.persistedSession.foundStoneIds).toEqual(["ember", "crypt"]);
-    expect(plan.persistedSession.perStoneSeconds).toEqual({ ember: 42, crypt: 119 });
+    local.perKeySeconds!.ember = 99;
+    expect(plan.persistedSession.foundKeyIds).toEqual(["bone", "eye"]);
+    expect(plan.persistedSession.perKeySeconds).toEqual({ bone: 42, eye: 119 });
     expect(plan.playerPose?.x).toBe(4);
     expect(plan.exploration).toEqual({
       kind: "restore",
@@ -261,12 +248,12 @@ describe("run resume mapping", () => {
     expect(plan).toEqual({
       persistedSession: {
         resolve: 63,
-        foundStoneIds: ["ember", "crypt"],
-        portalOpen: false,
+        foundKeyIds: ["bone", "eye"],
+        gateOpen: false,
         runMode: "playing",
         exitReached: false,
         runSeconds: 0,
-        perStoneSeconds: undefined,
+        perKeySeconds: undefined,
       },
       generation: { seed: "DOMAIN-SEED", activeFloor: 0, campaignBiomeId: null },
       exploration: { kind: "start" },

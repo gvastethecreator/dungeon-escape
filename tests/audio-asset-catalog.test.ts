@@ -21,7 +21,7 @@ import {
 import { hasLocalSourceAssets } from "./local-source-assets";
 
 const PICKUP_KINDS = [
-  "stone",
+  "key",
   "resolve",
   "time-freeze",
   "luminous-ward",

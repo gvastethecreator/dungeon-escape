@@ -17,19 +17,11 @@ export const COPY = {
   objective: {
     label: "OBJECTIVE",
     /** Run intro banner (fades after a few seconds). */
-    intro: "Find the four magic stones",
-    findStones: (found: number, total: number) => `Find the four magic stones (${found}/${total})`,
-    openPortal: "All stones bound. The dungeon caves in. Reach the portal",
-    portalBelow: "All stones bound. The dungeon caves in. Take the stairs down",
-    escape: "Escape through the iron portal",
-  },
-  encounter: {
-    arenaStart: (waves: number) => `The room wakes. Survive ${waves} waves`,
-    arenaClear: "The room is yours",
-    ambush: "The stone calls its guards",
-    wave: (wave: number, waves: number) => `WAVE ${wave}/${waves}`,
-    ambushLabel: "AMBUSH",
-    alive: (count: number) => `${count} LEFT`,
+    intro: "Find the four keys",
+    findKeys: (found: number, total: number) => `Find the four keys (${found}/${total})`,
+    openGate: "All keys bound. Reach the open gate",
+    gateBelow: "All keys bound. Drop through the gate",
+    escape: "Escape through the iron gate",
   },
   threat: {
     clear: "NO PRESENCE NEARBY",
@@ -41,7 +33,7 @@ export const COPY = {
     curseFound: "CURSE FOUND",
     notice: "UPDATE",
     /** Large gothic body label — Title Case (not full caps). */
-    stone: (name: string) => name,
+    key: (name: string) => name,
     flask: "Health Restored",
     timeFreeze: "Time Freeze",
     luminousWard: "Ward Stone",
@@ -65,16 +57,16 @@ export const COPY = {
     takeTorch: "TAKE TORCH",
     tap: "TAP",
   },
-  stones: {
-    ember: "Ember core",
-    ash: "Ash vein",
-    crypt: "Crypt shard",
-    verdant: "Verdant heart",
+  keys: {
+    bone: "Bone key",
+    iron: "Iron key",
+    eye: "Eye key",
+    crown: "Crown key",
   } as const,
   status: {
     enter: "Click the scene to lock the pointer.",
     enterPlay:
-      "Click the scene to lock the pointer. Click to strike · right-click to kick · ESC options.",
+      "Click the scene to lock the pointer. SHIFT dash · right-click jump · ESC options.",
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
@@ -82,13 +74,13 @@ export const COPY = {
     drawingMap: "Drawing the map…",
     enteringDungeon: "Entering the depths…",
     exploring:
-      "WASD move · Left-click or G strike (hold to keep swinging) · Right-click or V kick · wheel, R or 1-7 swap weapons · in reach, click opens chests and takes torches · SPACE jump · SHIFT sprint · Q/E snap 90° · F interact · ESC options.",
+      "WASD move · Left-click or G fire · in reach, click opens chests and takes torches · Right-click or SPACE jump · SHIFT dash · Q/E snap 90° · F interact · ESC options.",
     pointerReleased: "Paused. ESC or RESUME to continue.",
     pointerFailed: "Could not capture the pointer. Click the scene to retry.",
     pointerBlocked: "The browser blocked the pointer. Click the scene to retry.",
-    portalSealed: "The portal is sealed. Four magic stones are required.",
-    portalOpen: "The portal spins open. Enter its center.",
-    stoneFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
+    gateSealed: "The gate is sealed. Four keys are required.",
+    gateOpen: "The gate is open. Drop through.",
+    keyFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
     timeFreeze: `Time frozen for ${TIME_FREEZE_DURATION_SECONDS} seconds.`,
     luminousWard: `Ward active for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
     annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
@@ -110,9 +102,9 @@ export const COPY = {
     dead: "Keep distance. Shadows strike on contact.",
     hydrate: (seed: string) => `Loaded from server · seed ${seed}`,
     generation: (profile: string, mood: string) =>
-      `Profile ${profile} · mood ${mood}. Collect four stones. Avoid the presence.`,
+      `Profile ${profile} · mood ${mood}. Collect four keys. Avoid the presence.`,
     /** Player-facing line after a map loads (no tech profile / renderer timing). */
-    generationPlayer: (mood: string) => `${mood}. Find the four stones. Avoid the presence.`,
+    generationPlayer: (mood: string) => `${mood}. Find the four keys. Avoid the presence.`,
     pushOk: "Map params sent to the server (best effort).",
     pushOffline: "Server offline · local only.",
     serverOnline: (active: string, count: number) =>
@@ -124,14 +116,14 @@ export const COPY = {
   end: {
     winKicker: "Round complete",
     winTitle: "You escaped the dungeon",
-    winLead: "All four stones are bound. The exit is open.",
-    winCopy: (totalSec: number, stones: string) =>
-      `Escape in ${formatTime(totalSec)}. Stones: ${stones}`,
+    winLead: "All four keys are bound. The exit is open.",
+    winCopy: (totalSec: number, keys: string) =>
+      `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
-    loseCopy: "The stones remain unbound.",
-    loseProgress: (stones: number, total: number, totalSec: number) =>
-      `${stones}/${total} stones · ${formatTime(totalSec)}`,
+    loseCopy: "The keys remain unbound.",
+    loseProgress: (keys: number, total: number, totalSec: number) =>
+      `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",
     newDungeon: "New dungeon",
     next: "Another run",
@@ -201,19 +193,19 @@ export const COPY = {
     kicker: "The dungeon waits",
     resumeHint: "Return to the dungeon",
     settingsHint: "Audio, display, and feel",
-    ledger: (clock: string, found: number, total: number) => `${clock} · ${found}/${total} stones`,
+    ledger: (clock: string, found: number, total: number) => `${clock} · ${found}/${total} keys`,
     restarted: "Map restarted. Click the scene to explore.",
     returnedHome: "Returned to the main screen.",
   },
   timer: {
     run: "RUN",
-    stones: "STONES",
+    keys: "KEYS",
   },
 } as const;
 
-export type StoneId = keyof typeof COPY.stones;
+export type KeyId = keyof typeof COPY.keys;
 
-export const STONE_ORDER: readonly StoneId[] = ["ember", "ash", "crypt", "verdant"];
+export const KEY_ORDER: readonly KeyId[] = ["bone", "iron", "eye", "crown"];
 
 export function formatTime(seconds: number): string {
   const safe = Math.max(0, seconds);
@@ -223,6 +215,6 @@ export function formatTime(seconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
 }
 
-export function stoneLabel(id: StoneId): string {
-  return COPY.stones[id];
+export function keyLabel(id: KeyId): string {
+  return COPY.keys[id];
 }

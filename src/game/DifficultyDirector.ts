@@ -1,4 +1,3 @@
-import { PACE, paceMix } from "./PaceTuning.ts";
 import { ENEMY_ARCHETYPES, type EnemyKind } from "../world/EnemyArchetypes.ts";
 
 export const DEFAULT_DIFFICULTY = 0.5;
@@ -6,8 +5,8 @@ export const DEFAULT_DIFFICULTY = 0.5;
 /** Hard active-enemy ceiling so large maps stay inside the instancing budget. */
 export const ENEMY_HARD_CAP = 280;
 
-/** Refill cadence. Danger bands unlock on the same clock. */
-export const DEFAULT_WAVE_SECONDS = PACE.refill.seconds;
+/** Reinforcement cadence: new seats and danger unlocks every 25s. */
+export const DEFAULT_WAVE_SECONDS = 25;
 
 /**
  * Minimum horizontal distance between newly activated enemies (world units).
@@ -26,7 +25,7 @@ export type DifficultyLabel = "MERCIFUL" | "CAUTIOUS" | "STANDARD" | "HARD" | "R
 export interface DifficultyTuning {
   value: number;
   label: DifficultyLabel;
-  /** Enemies that the room beats placed at the start. */
+  initialOccupiedRooms: number;
   initialEnemies: number;
   maxEnemies: number;
   /** Enemies added to the active target each reinforcement pulse. */
@@ -103,16 +102,6 @@ export function difficultyLabel(value: number): DifficultyLabel {
 }
 
 /** Comparable threat score built from hit strength, hit rate, speed, reach and awareness. */
-/** Hit points for one seat; tougher danger tiers take more hits. */
-export function enemyMaxHealth(kind: EnemyKind): number {
-  return 2 + (ENEMY_DANGER_TIER[kind] ?? 0);
-}
-
-/** Heavier kinds fly less far when struck. */
-export function enemyKnockbackScale(kind: EnemyKind): number {
-  return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * 0.22);
-}
-
 export function enemyDangerScore(kind: EnemyKind): number {
   const enemy = ENEMY_ARCHETYPES[kind];
   const behaviorWeight =
@@ -135,10 +124,12 @@ export function enemyDangerScore(kind: EnemyKind): number {
   );
 }
 
-/** Slow map-wide refill. Set pieces, ambushes and hunters carry the pace. */
+/**
+ * Reinforce part of the map each pulse so cleared rooms provide a short breather.
+ */
 export function resolveEnemiesPerWave(roomCount: number, difficulty: number): number {
   const rooms = Math.max(1, Math.floor(roomCount));
-  const share = paceMix(PACE.refill.perRoom, clamp01(difficulty));
+  const share = mix(0.4, 0.7, clamp01(difficulty));
   return Math.max(1, Math.round(rooms * share));
 }
 
@@ -149,24 +140,28 @@ export function resolveEnemiesPerWave(roomCount: number, difficulty: number): nu
 export function progressWaves(
   elapsedSeconds: number,
   waveSeconds: number,
-  stonesFound = 0,
+  keysFound = 0,
 ): number {
   const wave = Math.max(1, waveSeconds);
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const stones = Math.max(0, Math.floor(stonesFound));
+  const stones = Math.max(0, Math.floor(keysFound));
   return Math.floor(elapsed / wave) + stones;
 }
 
 export function resolveDifficultyTuning(
   value: number,
   roomCount: number,
-  openingEnemies: number,
   availableEnemies: number,
 ): DifficultyTuning {
   const difficulty = clamp01(value);
   const rooms = Math.max(1, Math.floor(roomCount));
   const available = Math.max(0, Math.floor(availableEnemies));
-  const initialEnemies = Math.min(available, Math.max(0, Math.floor(openingEnemies)));
+  // Leave one room in three quiet, including the entrance, between encounters.
+  const initialOccupiedRooms = Math.max(0, rooms - Math.ceil(rooms / 3));
+  const doubleRoomShare = mix(0.2, 0.65, difficulty);
+  const requestedInitialEnemies =
+    initialOccupiedRooms + Math.round(initialOccupiedRooms * doubleRoomShare);
+  const initialEnemies = Math.min(available, requestedInitialEnemies);
   const enemiesPerWave = resolveEnemiesPerWave(rooms, difficulty);
   // Keep long climb room so seat budget can actually activate over a run.
   const waveHeadroom = Math.round(mix(10, 16, difficulty));
@@ -178,6 +173,7 @@ export function resolveDifficultyTuning(
   return {
     value: difficulty,
     label: difficultyLabel(difficulty),
+    initialOccupiedRooms: Math.min(initialOccupiedRooms, initialEnemies),
     initialEnemies,
     maxEnemies,
     enemiesPerWave,
@@ -201,9 +197,9 @@ export function isEnemyKindUnlocked(
   kind: EnemyKind,
   elapsedSeconds: number,
   tuning: DifficultyTuning,
-  stonesFound = 0,
+  keysFound = 0,
 ): boolean {
-  const waves = progressWaves(elapsedSeconds, tuning.waveSeconds, stonesFound);
+  const waves = progressWaves(elapsedSeconds, tuning.waveSeconds, keysFound);
   return waves + 1e-6 >= enemyUnlockWave(kind);
 }
 
@@ -218,25 +214,37 @@ export function unlockedMaxTierForWaves(progressWaveCount: number): number {
   return tier;
 }
 
+/**
+ * Each bound magic stone permanently raises the active-enemy target by one
+ * full reinforcement pulse, so progress toward the portal also escalates threat.
+ */
+export function stoneEnemyPressureBonus(keysFound: number, enemiesPerWave: number): number {
+  const stones = Math.max(0, Math.floor(keysFound));
+  const wave = Math.max(1, Math.floor(enemiesPerWave));
+  return stones * wave;
+}
+
 export function resolveDifficultySnapshot(
   value: number,
   elapsedSeconds: number,
   roomCount: number,
-  openingEnemies: number,
   activeEnemies: number,
   reserveEnemies: number,
-  stonesFound = 0,
+  keysFound = 0,
 ): DifficultySnapshot {
   const active = Math.max(0, Math.floor(activeEnemies));
   const reserve = Math.max(0, Math.floor(reserveEnemies));
   const available = active + reserve;
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const tuning = resolveDifficultyTuning(value, roomCount, openingEnemies, available);
-  const waves = progressWaves(elapsed, tuning.waveSeconds, stonesFound);
+  const tuning = resolveDifficultyTuning(value, roomCount, available);
+  const waves = progressWaves(elapsed, tuning.waveSeconds, keysFound);
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
+  // Time and objectives use the same bounded reinforcement size.
+  const cumulativeWaveEnemies = timeWaves * tuning.enemiesPerWave;
+  const stoneBonus = stoneEnemyPressureBonus(keysFound, tuning.enemiesPerWave);
   const targetEnemies = Math.min(
     tuning.maxEnemies,
-    tuning.initialEnemies + timeWaves * tuning.enemiesPerWave,
+    tuning.initialEnemies + cumulativeWaveEnemies + stoneBonus,
   );
   const pressureLevel = Math.min(5, 1 + Math.floor(waves / LEVEL_EVERY_WAVES));
   const unlockedMaxTier = unlockedMaxTierForWaves(waves);

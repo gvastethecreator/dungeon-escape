@@ -39,7 +39,7 @@ function floorNeighborCount(dungeon: DungeonData, x: number, y: number): number 
 
 /**
  * Walkable corridor tiles for floor loot and hall scenery. Door mouths, spawn,
- * exit, stairs, and room interiors stay clear. Topology corridors
+ * exit, and room interiors stay clear. Topology corridors
  * are allowed even when they are wider than one cell.
  */
 export function collectCorridorFloorSeats(dungeon: DungeonData): GridCell[] {
@@ -50,13 +50,6 @@ export function collectCorridorFloorSeats(dungeon: DungeonData): GridCell[] {
   for (const doorway of dungeon.topology?.doorways ?? []) {
     blockTraversalCell(dungeon, blocked, doorway.cell);
     blockTraversalCell(dungeon, blocked, doorway.outside);
-  }
-  for (const stair of dungeon.floor?.stairs ?? []) {
-    blockTraversalCell(dungeon, blocked, stair.cell);
-    for (const cell of stair.footprint) blockTraversalCell(dungeon, blocked, cell);
-  }
-  for (const cell of dungeon.floor?.openVerticalCells ?? []) {
-    blockTraversalCell(dungeon, blocked, cell);
   }
 
   for (let y = 1; y < dungeon.height - 1; y += 1) {

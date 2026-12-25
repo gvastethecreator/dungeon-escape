@@ -88,7 +88,7 @@ export class ChestSeatPlanner {
       if (useMap && this.mapped.has(room.id))
         return -2 + Math.abs(this.rooms.indexOf(room) / last - depthFraction);
       const tier = this.countIn(room.id) > 0 ? 2 : kind === "treasure" ? 0 : 1;
-      const objective = kind === "stone" || kind === "exit" ? 3 : 0;
+      const objective = kind === "key" || kind === "exit" ? 3 : 0;
       return Math.max(tier, objective) + Math.abs(this.rooms.indexOf(room) / last - depthFraction);
     };
     const ranked = rooms

@@ -66,7 +66,6 @@ describe("EnemyActivation", () => {
       seat("ratling", 0, 10, 0, true),
       seat("goblin", 2, 1, 0, true),
       seat("husk", 1, 12, 0, false),
-      seat("husk", 1, 14, 0, false),
     ];
     const play = filterEnemyActivationCandidates(reserve, {
       mode: "play",
@@ -77,23 +76,21 @@ describe("EnemyActivation", () => {
       isKindUnlocked: () => true,
       isObjectOccupied: () => false,
       hasLineOfSight: (position) => position.x === 10,
-      allowsRefill: (position) => position.x !== 14,
     });
-    // goblin too close; ratling in sight; the second husk waits in a set-piece room
+    // goblin too close; ratling has LOS; husk is far enough and tier-ok but not startsActive-gated in play
     expect(play).toEqual([2]);
 
     const opening = filterEnemyActivationCandidates(reserve, {
       mode: "opening",
       player: { x: 0, z: 0 },
-      unlockedMaxTier: 0,
+      unlockedMaxTier: 2,
       safeSpawnDistance: 4,
       minSpread: 3,
       isKindUnlocked: () => true,
       isObjectOccupied: () => false,
       hasLineOfSight: () => false,
-      allowsRefill: () => false,
     });
-    // the beats chose these seats, so tier gates do not apply
+    // opening requires startsActive; husk is cold-reserve only
     expect(opening).toEqual([0, 1]);
 
     const resume = filterEnemyActivationCandidates(reserve, {
@@ -105,9 +102,8 @@ describe("EnemyActivation", () => {
       isKindUnlocked: () => true,
       isObjectOccupied: () => false,
       hasLineOfSight: () => true,
-      allowsRefill: () => true,
     });
-    expect(resume).toEqual([0, 2, 3]);
+    expect(resume).toEqual([0, 2]);
   });
 
   test("prefers newest tier with spread", () => {

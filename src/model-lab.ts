@@ -17,7 +17,7 @@ import {
   createDungeonMaterials,
   type DungeonMaterials,
 } from "./world/MaterialLibrary";
-import { createMagicStone } from "./world/MagicStoneKit";
+import { createKey } from "./world/KeyKit";
 import { createReliquaryAltar } from "./world/ReliquaryAltar";
 import { getBiomeDecorationProfile } from "./world/BiomeDecorationProfile";
 import { getDungeonMood, parseDungeonMoodId, type DungeonMoodId } from "./systems/DungeonMood";
@@ -26,7 +26,7 @@ import { createRoomProp } from "./world/RoomPropFactory";
 import { createImageSculptedProp } from "./world/ImageSculptedPropKit";
 import { createLightingPropBase } from "./world/LightingPropFactory";
 import { createFloorCampfire } from "./world/FloorCampfireFactory";
-import { createBiomeMagicPortal } from "./world/MagicPortalKit";
+import { createGate } from "./world/GateKit";
 import { createSpecialRoomSignal } from "./world/SpecialRoomSignalKit";
 import { createImageSculptedHanging } from "./world/ImageSculptedHangingKit";
 import { createImageSculptedAmbient } from "./world/AtmospherePropsKit";
@@ -159,9 +159,9 @@ export const MODEL_QA_CATALOG = [
       createBiomeDoorQa(mood === "neutral" ? "backrooms" : mood, materials, "office"),
   },
   {
-    id: "entrance-portal-gate",
-    label: "Entrance portal gate",
-    factory: (materials) => createBiomeMagicPortal("ancient", materials).root,
+    id: "descent-gate",
+    label: "Descent gate",
+    factory: (materials) => createGate("ancient", materials).root,
   },
   {
     id: "carved-pillar",
@@ -314,24 +314,24 @@ export const MODEL_QA_CATALOG = [
     factory: (materials) => createLuminousWardStone(materials),
   },
   {
-    id: "ember-stone",
-    label: "Ember magic stone",
-    factory: (materials) => createMagicStone("ember", materials).root,
+    id: "bone-key",
+    label: "Bone key",
+    factory: (materials) => createKey("bone", materials).root,
   },
   {
-    id: "ash-stone",
-    label: "Ash magic stone",
-    factory: (materials) => createMagicStone("ash", materials).root,
+    id: "iron-key",
+    label: "Iron key",
+    factory: (materials) => createKey("iron", materials).root,
   },
   {
-    id: "crypt-stone",
-    label: "Crypt magic stone",
-    factory: (materials) => createMagicStone("crypt", materials).root,
+    id: "eye-key",
+    label: "Eye key",
+    factory: (materials) => createKey("eye", materials).root,
   },
   {
-    id: "verdant-stone",
-    label: "Verdant magic stone",
-    factory: (materials) => createMagicStone("verdant", materials).root,
+    id: "crown-key",
+    label: "Crown key",
+    factory: (materials) => createKey("crown", materials).root,
   },
   {
     id: "boss-crystal",

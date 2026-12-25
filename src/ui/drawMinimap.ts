@@ -1,7 +1,7 @@
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { cellKey } from "../game/FloorExploration";
-import type { MinimapEnemy, MinimapFeatures, MinimapStone } from "./minimapFeatures";
+import type { MinimapEnemy, MinimapFeatures, MinimapKey } from "./minimapFeatures";
 
 export { cellKey, collectExploredAround, MINIMAP_REVEAL_RADIUS } from "../game/FloorExploration";
 
@@ -618,7 +618,7 @@ function drawFeatures(
   }
 
   // Stones: cyan diamonds; collected ones fade.
-  for (const stone of features.stones) {
+  for (const stone of features.keys) {
     if (!isExplored(stone.cell.x, stone.cell.y)) continue;
     drawStone(context, stone, cellCenter, cellSize);
   }
@@ -656,7 +656,7 @@ function drawEnemy(
 
 function drawStone(
   context: CanvasRenderingContext2D,
-  stone: MinimapStone,
+  stone: MinimapKey,
   cellCenter: (cell: { x: number; y: number }) => [number, number],
   cellSize: number,
 ): void {

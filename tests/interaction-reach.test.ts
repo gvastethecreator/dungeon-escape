@@ -27,8 +27,8 @@ describe("InteractionReach", () => {
     ).toBe(false);
     expect(canCollectPickupAt(player, { x: PICKUP_COLLECTION_DISTANCE, z: 0 })).toBe(true);
     expect(canCollectPickupAt(player, { x: 2, z: 0 })).toBe(false);
-    expect(canCollectPickup(STONE_COLLECTION_DISTANCE, false, "stone")).toBe(true);
-    expect(canCollectPickup(STONE_COLLECTION_DISTANCE + 0.01, false, "stone")).toBe(false);
+    expect(canCollectPickup(STONE_COLLECTION_DISTANCE, false, "key")).toBe(true);
+    expect(canCollectPickup(STONE_COLLECTION_DISTANCE + 0.01, false, "key")).toBe(false);
     expect(canInteractWithChest(CHEST_INTERACTION_DISTANCE, true)).toBe(false);
   });
 
@@ -57,9 +57,9 @@ describe("InteractionReach", () => {
   test("rejects same-XZ targets on another slab", () => {
     const player = { x: 0, y: 1.62, z: 0 };
     const otherSlab = { x: 0, y: 1.62 + 4.4, z: 0 };
-    expect(canCollectPickupAt(player, otherSlab, false, "stone")).toBe(false);
+    expect(canCollectPickupAt(player, otherSlab, false, "key")).toBe(false);
     expect(canInteractWithChestAt(player, otherSlab, false)).toBe(false);
-    expect(canCollectPickupAt(player, { x: 0.5, y: 1.7, z: 0 }, false, "stone")).toBe(true);
+    expect(canCollectPickupAt(player, { x: 0.5, y: 1.7, z: 0 }, false, "key")).toBe(true);
   });
 
   test("keeps auto-collect rewards inside the vertical interaction band", () => {

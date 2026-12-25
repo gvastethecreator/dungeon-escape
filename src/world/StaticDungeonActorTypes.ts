@@ -1,7 +1,6 @@
 import * as THREE from "three";
 
-import type { GridCell } from "../dungeon/types";
-import type { StoneId } from "../ui/copy";
+import type { KeyId } from "../ui/copy";
 import type {
   RuntimeChestInstanceHandle,
   RuntimeDoorFrameInstanceHandle,
@@ -25,7 +24,7 @@ export type ChestRewardKind =
   | "mirror-curse"
   | "spin-curse";
 
-export type StaticPickupKind = ChestRewardKind | "stone";
+export type StaticPickupKind = ChestRewardKind | "key";
 
 export interface StaticDoorActor {
   root: THREE.Group;
@@ -43,7 +42,7 @@ export interface StaticPickupActor {
   /** Stable plan/catalog identity. Present for all runtime-generated pickups. */
   id?: string;
   kind: StaticPickupKind;
-  stoneId?: StoneId;
+  keyId?: KeyId;
   object: THREE.Object3D;
   collected: boolean;
   collectTime: number;
@@ -56,11 +55,12 @@ export interface StaticPickupActor {
   baseY: number;
   baseScale: THREE.Vector3;
   autoCollect?: boolean;
-  stoneSignal?: {
+  keySignal?: {
     light: THREE.PointLight;
     glow: THREE.Mesh;
     crown: THREE.Mesh;
-    crystalAssembly: THREE.Group;
+    keyAssembly: THREE.Group;
+    beam?: THREE.Mesh;
     effectColor: number;
     baseLightIntensity: number;
     baseGlowOpacity: number;
@@ -111,9 +111,3 @@ export interface StaticChestActor {
   runtimeBatch: RuntimeChestInstanceHandle | null;
 }
 
-export interface StaticStairActor {
-  root: THREE.Group;
-  direction: "up" | "down";
-  targetFloor: number;
-  cell: GridCell;
-}

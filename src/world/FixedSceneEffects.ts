@@ -24,8 +24,8 @@ export interface FixedSceneEffectsFrame {
   ceilingSprites: readonly StaticCeilingBiomeSprite[];
   uncannyWallRuntime: UncannyWallRuntime | null;
   fires: readonly StaticFireEffect[];
-  portalBeam: THREE.Mesh | null;
-  stoneBeams: readonly THREE.Mesh[];
+  gateBeam: THREE.Mesh | null;
+  keyBeams: readonly THREE.Mesh[];
   ambientBeams: readonly THREE.Mesh[];
   liquidSurfaces: readonly LiquidSurface[] | null;
 }
@@ -37,10 +37,10 @@ export interface FixedSceneEffectsDiagnostics {
   lastUncannyWallInstances: number;
   lastFireLosIterations: number;
   lastFireUpdates: number;
-  lastStoneBeamUpdates: number;
+  lastKeyBeamUpdates: number;
   lastAmbientBeamUpdates: number;
   lastLiquidSurfaceUpdates: number;
-  portalBeamUpdates: number;
+  gateBeamUpdates: number;
 }
 
 /** Advances decorative world actors that do not own gameplay state. */
@@ -61,10 +61,10 @@ export class FixedSceneEffects {
     lastUncannyWallInstances: 0,
     lastFireLosIterations: 0,
     lastFireUpdates: 0,
-    lastStoneBeamUpdates: 0,
+    lastKeyBeamUpdates: 0,
     lastAmbientBeamUpdates: 0,
     lastLiquidSurfaceUpdates: 0,
-    portalBeamUpdates: 0,
+    gateBeamUpdates: 0,
   };
 
   update(frame: FixedSceneEffectsFrame): void {
@@ -74,7 +74,7 @@ export class FixedSceneEffects {
     this.diagnostics.lastUncannyWallInstances = 0;
     this.diagnostics.lastFireLosIterations = 0;
     this.diagnostics.lastFireUpdates = 0;
-    this.diagnostics.lastStoneBeamUpdates = 0;
+    this.diagnostics.lastKeyBeamUpdates = 0;
     this.diagnostics.lastAmbientBeamUpdates = 0;
     this.diagnostics.lastLiquidSurfaceUpdates = 0;
     if (frame.uncannyWallRuntime) {
@@ -93,13 +93,13 @@ export class FixedSceneEffects {
       this.updateFire(effect, frame, this.fireDistances[index] ?? 0);
     }
 
-    if (frame.portalBeam) {
-      tickVolumetricBeamTime(frame.portalBeam, frame.elapsed);
-      this.diagnostics.portalBeamUpdates += 1;
+    if (frame.gateBeam) {
+      tickVolumetricBeamTime(frame.gateBeam, frame.elapsed);
+      this.diagnostics.gateBeamUpdates += 1;
     }
-    for (const beam of frame.stoneBeams) {
+    for (const beam of frame.keyBeams) {
       tickVolumetricBeamTime(beam, frame.elapsed);
-      this.diagnostics.lastStoneBeamUpdates += 1;
+      this.diagnostics.lastKeyBeamUpdates += 1;
     }
     for (const beam of frame.ambientBeams) {
       tickVolumetricBeamTime(beam, frame.elapsed);

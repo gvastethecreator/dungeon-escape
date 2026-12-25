@@ -1,4 +1,4 @@
-import type { StoneId } from "./copy";
+import type { KeyId } from "./copy";
 
 /** Grid cell (x,y) for minimap rendering. */
 export interface MinimapCell {
@@ -13,11 +13,11 @@ export interface MinimapEnemy {
 }
 
 /** Magic-stone quest pickup marker. */
-export interface MinimapStone {
+export interface MinimapKey {
   cell: MinimapCell;
   /** When true, the stone is already bound; renderer fades it. */
   collected: boolean;
-  id: StoneId;
+  id: KeyId;
 }
 
 export interface MinimapStair {
@@ -39,7 +39,7 @@ export interface MinimapFeatures {
   /** Live enemies (already-collected/defeated ones are filtered upstream). */
   enemies: MinimapEnemy[];
   /** The four magic-stone quest objectives. */
-  stones: MinimapStone[];
+  keys: MinimapKey[];
   /** Resolve flasks that have not yet been picked up. */
   pickups: MinimapCell[];
   /** Time-freeze relic that has not yet been picked up. */

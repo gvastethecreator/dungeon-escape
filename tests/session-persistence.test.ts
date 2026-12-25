@@ -7,8 +7,8 @@ describe("dungeon session persistence", () => {
     const commands: Array<{ type: string; payload?: unknown }> = [];
     const session = {
       resolve: 43,
-      foundStoneIds: ["ember", "ash"] as const,
-      portalOpen: false,
+      foundKeyIds: ["bone", "iron"] as const,
+      gateOpen: false,
       runMode: "playing" as const,
       exitReached: false,
     };
@@ -26,7 +26,7 @@ describe("dungeon session persistence", () => {
     } as unknown as AuthorityClient;
     const writer = createDomainBridge({ initialSeed: "SESSION", authority: writerAuthority });
 
-    const synced = writer.syncSession({ ...session, foundStoneIds: [...session.foundStoneIds] });
+    const synced = writer.syncSession({ ...session, foundKeyIds: [...session.foundKeyIds] });
     expect(synced.ok).toBe(true);
     expect(writer.getDungeon()).toMatchObject(session);
     expect(await writer.drainRemoteWrites()).toBe(true);
@@ -67,8 +67,8 @@ describe("dungeon session persistence", () => {
 
     const result = bridge.syncSession({
       resolve: 20,
-      foundStoneIds: ["ember", "ash", "crypt", "verdant"],
-      portalOpen: true,
+      foundKeyIds: ["bone", "iron", "eye", "crown"],
+      gateOpen: true,
       runMode: "dead",
       exitReached: true,
     });

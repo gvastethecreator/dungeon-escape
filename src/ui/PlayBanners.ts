@@ -59,7 +59,7 @@ export function showPickupFeedback(
   elements.pickupFeedbackText.textContent = label;
   elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
-  if (feedback.stoneId) elements.pickupFeedback.dataset.stone = feedback.stoneId;
+  if (feedback.keyId) elements.pickupFeedback.dataset.stone = feedback.keyId;
   else delete elements.pickupFeedback.dataset.stone;
   elements.pickupFeedback.classList.add("is-active");
   pickupFeedbackAnimation?.cancel();

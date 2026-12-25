@@ -1,9 +1,7 @@
-import { stairFlightFootprintCells } from "../dungeon/StairShaftPlan";
 import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import { FloorOccupancyBit, FloorOccupancyOverlay } from "./FloorOccupancyGrid";
 import { roomTheme } from "./RoomArtDirection";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -63,24 +61,10 @@ export function buildResidentShell(
 
   // Clone only the base surface templates per theme (instance UV attrs differ).
   // makeInstance reuses scratch matrices so tile fills do not allocate per cell.
-  // Shaft cells open ceilings on both ends, but floors only where a flight
-  // arrives from the story below. Outgoing flights retain their lower deck.
-  const floorIndex = dungeon.floor?.index ?? 0;
-  // Floor and ceiling openings cannot share the public Stair bit: a lower
-  // landing opens its ceiling while an arriving flight opens its deck.
-  const openFloorCells = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
-  const openCeilingCells = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
-  for (const stair of dungeon.floor?.stairs ?? []) {
-    const target = stair.targetFloor;
-    const openings = stairFlightFootprintCells(stair.footprint);
-    const targetMask =
-      target < floorIndex ? openFloorCells : target > floorIndex ? openCeilingCells : null;
-    if (!targetMask) continue;
-    for (const cell of openings) targetMask.mark(cell.x, cell.y, FloorOccupancyBit.Stair);
-  }
+  // Every floor tile is closed masonry: descent uses the gate, never walkable shafts.
   for (const [theme, cells] of partitionCells(dungeon, floorCells)) {
-    const floorSeats = cells.filter((cell) => !openFloorCells.isOccupied(cell.x, cell.y));
-    const ceilingSeats = cells.filter((cell) => !openCeilingCells.isOccupied(cell.x, cell.y));
+    const floorSeats = cells;
+    const ceilingSeats = cells;
     if (floorSeats.length === 0 && ceilingSeats.length === 0) continue;
 
     if (floorSeats.length > 0) {
@@ -142,7 +126,7 @@ export function buildResidentShell(
   }
 
   // Slab decks are sampled from a dense support field instead of joining the
-  // solid collider index. Incoming shaft mouths remain intentionally empty.
+  // solid collider index.
 
   // Masonry as exposed face panels (not solid cubes) — kills the grid of vertical seams.
   const faces = collectExposedWallFaces(dungeon, wallCells);

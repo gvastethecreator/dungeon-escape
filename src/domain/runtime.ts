@@ -26,8 +26,8 @@ export type DungeonDomainState = DungeonParams & {
   hasRelic: boolean;
   exitReached: boolean;
   resolve: number;
-  foundStoneIds: string[];
-  portalOpen: boolean;
+  foundKeyIds: string[];
+  gateOpen: boolean;
   runMode: DungeonRunMode;
   engineMode: "editor" | "debug" | "play";
   topologySignature: string;
@@ -53,7 +53,7 @@ export type FullSurfaceProjection = SurfaceProjection & {
 
 type DungeonSessionFields = Pick<
   DungeonDomainState,
-  "resolve" | "foundStoneIds" | "portalOpen" | "runMode" | "exitReached"
+  "resolve" | "foundKeyIds" | "gateOpen" | "runMode" | "exitReached"
 >;
 
 function asObject(payload: unknown): Record<string, unknown> | null {
@@ -89,8 +89,8 @@ function createDungeonState(seed: string): DungeonDomainState {
     hasRelic: false,
     exitReached: false,
     resolve: 100,
-    foundStoneIds: [],
-    portalOpen: false,
+    foundKeyIds: [],
+    gateOpen: false,
     runMode: "playing",
     engineMode: "editor",
     topologySignature: "",
@@ -105,35 +105,35 @@ function readDungeonSession(
   if (typeof resolve !== "number" || !Number.isInteger(resolve) || resolve < 0 || resolve > 100) {
     return { ok: false, message: "resolve must be an integer from 0 to 100" };
   }
-  const rawFoundStoneIds = body.foundStoneIds ?? fallback?.foundStoneIds;
-  if (!Array.isArray(rawFoundStoneIds))
-    return { ok: false, message: "foundStoneIds must be an array" };
-  const foundStoneIds = rawFoundStoneIds.filter(
+  const rawFoundKeyIds = body.foundKeyIds ?? fallback?.foundKeyIds;
+  if (!Array.isArray(rawFoundKeyIds))
+    return { ok: false, message: "foundKeyIds must be an array" };
+  const foundKeyIds = rawFoundKeyIds.filter(
     (id): id is string =>
       typeof id === "string" && (DUNGEON_STONE_IDS as readonly string[]).includes(id),
   );
   if (
-    foundStoneIds.length !== rawFoundStoneIds.length ||
-    new Set(foundStoneIds).size !== foundStoneIds.length
+    foundKeyIds.length !== rawFoundKeyIds.length ||
+    new Set(foundKeyIds).size !== foundKeyIds.length
   ) {
-    return { ok: false, message: "foundStoneIds contains an unknown or duplicate stone" };
+    return { ok: false, message: "foundKeyIds contains an unknown or duplicate stone" };
   }
-  const portalOpen = body.portalOpen ?? fallback?.portalOpen;
+  const gateOpen = body.gateOpen ?? fallback?.gateOpen;
   const runMode = body.runMode ?? fallback?.runMode;
   const exitReached = body.exitReached ?? fallback?.exitReached;
-  if (typeof portalOpen !== "boolean" || typeof exitReached !== "boolean") {
-    return { ok: false, message: "portalOpen and exitReached must be boolean" };
+  if (typeof gateOpen !== "boolean" || typeof exitReached !== "boolean") {
+    return { ok: false, message: "gateOpen and exitReached must be boolean" };
   }
   if (runMode !== "playing" && runMode !== "dead" && runMode !== "won") {
     return { ok: false, message: "runMode must be playing|dead|won" };
   }
-  if (portalOpen !== (foundStoneIds.length === DUNGEON_STONE_IDS.length)) {
-    return { ok: false, message: "portalOpen must match the four collected stones" };
+  if (gateOpen !== (foundKeyIds.length === DUNGEON_STONE_IDS.length)) {
+    return { ok: false, message: "gateOpen must match the four collected stones" };
   }
-  if (exitReached !== (runMode === "won") || (runMode === "won" && !portalOpen)) {
+  if (exitReached !== (runMode === "won") || (runMode === "won" && !gateOpen)) {
     return { ok: false, message: "exitReached and runMode are inconsistent" };
   }
-  return { ok: true, value: { resolve, foundStoneIds, portalOpen, runMode, exitReached } };
+  return { ok: true, value: { resolve, foundKeyIds, gateOpen, runMode, exitReached } };
 }
 
 function fail(run: FullRunSnapshot, message: string): ExecuteResult {
@@ -213,8 +213,8 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           hasRelic: false,
           exitReached: false,
           resolve: 100,
-          foundStoneIds: [],
-          portalOpen: false,
+          foundKeyIds: [],
+          gateOpen: false,
           runMode: "playing",
           topologySignature: "",
         },
@@ -274,7 +274,7 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
       if (!session.ok) return fail(run, session.message);
       return succeed(
         run,
-        { ...state, ...session.value, hasRelic: session.value.portalOpen },
+        { ...state, ...session.value, hasRelic: session.value.gateOpen },
         { type: "dungeons/session-synced", payload: session.value },
       );
     }
@@ -297,8 +297,8 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           hasRelic: false,
           exitReached: false,
           resolve: 100,
-          foundStoneIds: [],
-          portalOpen: false,
+          foundKeyIds: [],
+          gateOpen: false,
           runMode: "playing",
           topologySignature: "",
         },
@@ -332,16 +332,16 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           : state.engineMode;
       const params = validateDungeonParams(body, { profile: "observed-build", fallback: state });
       if (!params.ok) return fail(run, params.message);
-      const legacyFoundStoneIds = Array.isArray(body.foundStoneIds)
-        ? body.foundStoneIds
+      const legacyFoundKeyIds = Array.isArray(body.foundKeyIds)
+        ? body.foundKeyIds
         : body.hasRelic
           ? [...DUNGEON_STONE_IDS]
           : [];
       const session = readDungeonSession(
         {
           resolve: body.resolve ?? 100,
-          foundStoneIds: legacyFoundStoneIds,
-          portalOpen: body.portalOpen ?? Boolean(body.hasRelic),
+          foundKeyIds: legacyFoundKeyIds,
+          gateOpen: body.gateOpen ?? Boolean(body.hasRelic),
           runMode: body.runMode ?? (body.exitReached ? "won" : "playing"),
           exitReached: Boolean(body.exitReached),
         },
@@ -356,7 +356,7 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
         threat,
         seed: body.seed.trim(),
         exploredCells,
-        hasRelic: session.value.portalOpen,
+        hasRelic: session.value.gateOpen,
         ...session.value,
         engineMode,
         topologySignature: typeof body.topologySignature === "string" ? body.topologySignature : "",
@@ -397,8 +397,8 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       hasRelic: state.hasRelic,
       exitReached: state.exitReached,
       resolve: state.resolve,
-      foundStoneIds: state.foundStoneIds.join(","),
-      portalOpen: state.portalOpen,
+      foundKeyIds: state.foundKeyIds.join(","),
+      gateOpen: state.gateOpen,
       runMode: state.runMode,
       engineMode: state.engineMode,
     },
@@ -409,7 +409,7 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       `Room ${state.minRoomSize}–${state.maxRoomSize} · corridor r${state.corridorRadius} · pad ${state.roomPadding}`,
       `Decor ${state.decorDensity}% · enemies ${state.enemyDensity}% · light ${state.lightLevel}%`,
       `Explored ${state.exploredCells} · threat ${state.threat} · ${state.engineMode}`,
-      `Health ${state.resolve} · stones ${state.foundStoneIds.length}/${DUNGEON_STONE_IDS.length} · ${state.runMode}`,
+      `Health ${state.resolve} · stones ${state.foundKeyIds.length}/${DUNGEON_STONE_IDS.length} · ${state.runMode}`,
       state.hasRelic ? "Portal stones bound" : "Magic stones pending",
     ],
   };

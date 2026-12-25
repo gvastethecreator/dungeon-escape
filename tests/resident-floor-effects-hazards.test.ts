@@ -247,7 +247,7 @@ function residentFloorContract(runtime: ResidentFloorRuntime): object {
         },
       })),
       ambientBeams: runtime.ambientBeams.map((beam) => meshSignature(beam, slabY)),
-      stoneBeams: runtime.stoneBeams.map((beam) => meshSignature(beam, slabY)),
+      keyBeams: runtime.keyBeams.map((beam) => meshSignature(beam, slabY)),
     },
     minimap: staticMinimapSignature(runtime.minimapProjection.features),
   };
@@ -259,7 +259,7 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
     effects: {
       fires: unknown[];
       ambientBeams: unknown[];
-      stoneBeams: unknown[];
+      keyBeams: unknown[];
     };
     minimap: {
       doors: unknown[];
@@ -278,7 +278,7 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
     effects: {
       fires: value.effects.fires.length,
       ambientBeams: value.effects.ambientBeams.length,
-      stoneBeams: value.effects.stoneBeams.length,
+      keyBeams: value.effects.keyBeams.length,
     },
     minimap: {
       doors: value.minimap.doors.length,
@@ -377,22 +377,22 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
     minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
     minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
     minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, stoneBeams: 1 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
     minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
   },
 ];

@@ -1,39 +1,29 @@
-import { generateDungeon, refreshDungeonConnectivity } from "./generateDungeon";
-import {
-  applyStairShaftCarves,
-  planStairShafts,
-  stairFlightFootprintCells,
-  type StairShaftPlan,
-} from "./StairShaftPlan";
+import { generateDungeon } from "./generateDungeon";
 import type {
   DungeonData,
   DungeonFloorMetadata,
   DungeonOptions,
-  DungeonStair,
-  GridCell,
 } from "./types";
 
-/** Campaign stack resident ceiling for continuous multi-floor play. */
+/** Campaign sequence ceiling; each entry is an independent escape map. */
 export const MAX_DUNGEON_FLOORS = 4;
 
 export interface DungeonFloorSet {
   rootSeed: string;
   floors: DungeonData[];
   signature: string;
-  shaftPlan: StairShaftPlan;
 }
 
 export type DungeonGenerator = (seed?: string, options?: DungeonOptions) => DungeonData;
 
 /**
- * Campaign floor stack. Materializes every floor on first access so stair
- * shafts stay aligned across the resident set.
+ * Campaign floor sequence. Floors are materialized deterministically on first
+ * access; gates move the run forward instead of walkable stair shafts.
  */
 export class DungeonFloorCampaign {
   readonly rootSeed: string;
   readonly count: number;
   private readonly cache = new Map<number, DungeonData>();
-  private shaftPlan: StairShaftPlan = { links: [] };
   private materialized = false;
   private readonly initialFloor: DungeonData | undefined;
 
@@ -48,7 +38,7 @@ export class DungeonFloorCampaign {
     this.count = clampFloorCount(requestedFloorCount);
     if (initialFloor) {
       if (this.count === 1) {
-        this.cache.set(0, withSingleFloorMetadata(initialFloor, this.rootSeed, 0, 1));
+        this.cache.set(0, withFloorMetadata(initialFloor, this.rootSeed, 0, 1));
         this.materialized = true;
       } else {
         this.initialFloor = initialFloor;
@@ -65,11 +55,6 @@ export class DungeonFloorCampaign {
 
   get cachedFloorCount(): number {
     return this.cache.size;
-  }
-
-  getShaftPlan(): StairShaftPlan {
-    this.ensureMaterialized();
-    return this.shaftPlan;
   }
 
   /** All floors of the stack in order. */
@@ -115,20 +100,8 @@ export class DungeonFloorCampaign {
 
   private linkAndCacheFloors(raw: DungeonData[]): void {
     if (this.materialized) return;
-    if (this.count > 1) {
-      this.shaftPlan = planStairShafts(raw, this.rootSeed);
-      for (const index of applyStairShaftCarves(raw, this.shaftPlan)) {
-        raw[index] = refreshDungeonConnectivity(raw[index]!);
-      }
-    } else {
-      this.shaftPlan = { links: [] };
-    }
-
     raw.forEach((dungeon, index) => {
-      this.cache.set(
-        index,
-        withStackFloorMetadata(dungeon, this.rootSeed, index, this.count, this.shaftPlan),
-      );
+      this.cache.set(index, withFloorMetadata(dungeon, this.rootSeed, index, this.count));
     });
     this.materialized = true;
   }
@@ -188,7 +161,7 @@ function cloneDungeonGrid(dungeon: DungeonData): DungeonData {
   };
 }
 
-function withSingleFloorMetadata(
+function withFloorMetadata(
   dungeon: DungeonData,
   rootSeed: string,
   index: number,
@@ -199,8 +172,6 @@ function withSingleFloorMetadata(
     number: index + 1,
     count,
     rootSeed,
-    stairs: [],
-    openVerticalCells: [],
   };
   return {
     ...dungeon,
@@ -209,78 +180,8 @@ function withSingleFloorMetadata(
   };
 }
 
-function withStackFloorMetadata(
-  dungeon: DungeonData,
-  rootSeed: string,
-  index: number,
-  count: number,
-  plan: StairShaftPlan,
-): DungeonData {
-  const stairs: DungeonStair[] = [];
-  const openVerticalCells: GridCell[] = [];
-  const openSeen = new Set<string>();
-
-  for (const link of plan.links) {
-    if (link.lowerFloor === index || link.upperFloor === index) {
-      for (const cell of stairFlightFootprintCells(link.footprint)) {
-        const key = `${cell.x},${cell.y}`;
-        if (openSeen.has(key)) continue;
-        openSeen.add(key);
-        openVerticalCells.push({ ...cell });
-      }
-    }
-
-    if (link.lowerFloor === index) {
-      stairs.push({
-        id: `${link.shaftId}-up`,
-        direction: "up",
-        cell: { ...link.anchor },
-        targetFloor: link.upperFloor,
-        yaw: link.yaw,
-        shaftId: link.shaftId,
-        footprint: link.footprint.map((cell) => ({ ...cell })),
-      });
-    }
-    if (link.upperFloor === index) {
-      stairs.push({
-        id: `${link.shaftId}-down`,
-        direction: "down",
-        cell: { ...link.anchor },
-        targetFloor: link.lowerFloor,
-        yaw: link.yaw + Math.PI,
-        shaftId: link.shaftId,
-        footprint: link.footprint.map((cell) => ({ ...cell })),
-      });
-    }
-  }
-
-  const floor: DungeonFloorMetadata = {
-    index,
-    number: index + 1,
-    count,
-    rootSeed,
-    stairs,
-    openVerticalCells,
-  };
-
-  const shaftSig = plan.links
-    .map((link) => `${link.shaftId}@${link.anchor.x},${link.anchor.y}:${link.yaw.toFixed(3)}`)
-    .join("|");
-
-  return {
-    ...dungeon,
-    floor,
-    decoration: dungeon.decoration?.filter(
-      ({ x, y }) =>
-        !openSeen.has(`${x},${y}`) &&
-        !stairs.some((s) => s.footprint.some((c) => c.x === x && c.y === y)),
-    ),
-    topologySignature: `${dungeon.topologySignature}:floor=${index + 1}/${count}:shafts=${shaftSig || "none"}`,
-  };
-}
-
 /**
- * Materialize a full deterministic floor stack with aligned walkable shafts.
+ * Materialize a deterministic sequence of independent escape maps.
  */
 export function generateDungeonFloorSet(
   seed = "BLACK-FLAG",
@@ -293,6 +194,5 @@ export function generateDungeonFloorSet(
     rootSeed: campaign.rootSeed,
     floors,
     signature: floors.map((floor) => floor.topologySignature).join("||"),
-    shaftPlan: campaign.getShaftPlan(),
   };
 }

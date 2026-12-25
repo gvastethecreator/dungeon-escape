@@ -10,7 +10,6 @@ import type {
   StaticChestActor,
   StaticDoorActor,
   StaticPickupActor,
-  StaticStairActor,
 } from "./StaticDungeonActorTypes";
 import type { StaticCeilingBiomeSprite, StaticFireEffect } from "./StaticDungeonScene";
 import type { ResidentEnemyRuntime } from "./ResidentEnemyRuntime";
@@ -18,8 +17,8 @@ import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
 import type { UncannyWallRuntime } from "./UncannyWallRuntime";
 
 // WebGL specializes by light count and TSL also keys its shaders by light ID.
-// Keep a single set of emitters across stairs. Floor-owned sources still drive
-// flicker, occlusion and portal intensity, even when detail meshes are culled.
+// Keep a single set of emitters across resident floors. Floor-owned sources still drive
+// flicker, occlusion and gate intensity, even when detail meshes are culled.
 export class ResidentPointLights extends THREE.Group {
   private readonly sources = new Map<ResidentFloorRuntime, THREE.PointLight[]>();
   private readonly slots: THREE.PointLight[] = [];
@@ -91,7 +90,6 @@ export interface ResidentFloorRuntime {
   readonly doors: readonly StaticDoorActor[];
   readonly chests: readonly StaticChestActor[];
   readonly pickups: readonly StaticPickupActor[];
-  readonly staircases: readonly StaticStairActor[];
   /** Roots contain only immutable frame instances for this resident floor. */
   readonly doorBatchRoots: readonly THREE.Group[];
   /** Roots contain only immutable chest body and lid instances for this floor. */
@@ -100,7 +98,7 @@ export interface ResidentFloorRuntime {
   readonly fires: readonly StaticFireEffect[];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[];
   readonly ambientBeams: readonly THREE.Mesh[];
-  readonly stoneBeams: readonly THREE.Mesh[];
+  readonly keyBeams: readonly THREE.Mesh[];
   readonly hazardCells: ReadonlySet<string>;
   readonly hazardTileSystem: HazardTileSystem | null;
   readonly liquidKit: LiquidSectionKit | null;
@@ -131,8 +129,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   readonly chests: readonly StaticChestActor[] = this.mutableChests;
   private readonly mutablePickups: StaticPickupActor[] = [];
   readonly pickups: readonly StaticPickupActor[] = this.mutablePickups;
-  private readonly mutableStaircases: StaticStairActor[] = [];
-  readonly staircases: readonly StaticStairActor[] = this.mutableStaircases;
   private readonly mutableDoorBatchRoots: THREE.Group[] = [];
   readonly doorBatchRoots: readonly THREE.Group[] = this.mutableDoorBatchRoots;
   private readonly mutableChestBatchRoots: THREE.Group[] = [];
@@ -144,8 +140,8 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     this.mutableCeilingBiomeSprites;
   private readonly mutableAmbientBeams: THREE.Mesh[] = [];
   readonly ambientBeams: readonly THREE.Mesh[] = this.mutableAmbientBeams;
-  private readonly mutableStoneBeams: THREE.Mesh[] = [];
-  readonly stoneBeams: readonly THREE.Mesh[] = this.mutableStoneBeams;
+  private readonly mutableKeyBeams: THREE.Mesh[] = [];
+  readonly keyBeams: readonly THREE.Mesh[] = this.mutableKeyBeams;
   private readonly mutableHazardCells = new Set<string>();
   readonly hazardCells: ReadonlySet<string> = this.mutableHazardCells;
   private mutableHazardTileSystem: HazardTileSystem | null = null;
@@ -222,11 +218,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     this.mutablePickups.push(pickup);
   }
 
-  registerStaircase(staircase: StaticStairActor): void {
-    this.assertActive();
-    this.mutableStaircases.push(staircase);
-  }
-
   registerDoorBatchRoot(root: THREE.Group): void {
     this.assertActive();
     this.mutableDoorBatchRoots.push(root);
@@ -252,9 +243,9 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     this.mutableAmbientBeams.push(beam);
   }
 
-  registerStoneBeam(beam: THREE.Mesh): void {
+  registerKeyBeam(beam: THREE.Mesh): void {
     this.assertActive();
-    this.mutableStoneBeams.push(beam);
+    this.mutableKeyBeams.push(beam);
   }
 
   registerHazardCell(cell: string): void {
@@ -299,8 +290,8 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     this.mutableWallFireBatchRoots.push(root);
   }
 
-  // Keep neighboring meshes visible through stairwells without recompiling all
-  // lit materials each time another floor finishes a group of lights.
+  // Keep floor meshes lit without recompiling materials when a floor finishes
+  // a group of lights.
   setPointLightsActive(active: boolean): void {
     this.root.traverse((object) => {
       if (!(object instanceof THREE.PointLight)) return;
@@ -382,14 +373,13 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
       this.mutableDoors.length = 0;
       this.mutableChests.length = 0;
       this.mutablePickups.length = 0;
-      this.mutableStaircases.length = 0;
       this.mutableDoorBatchRoots.length = 0;
       this.mutableChestBatchRoots.length = 0;
       this.mutableFires.length = 0;
       this.mutableCeilingBiomeSprites.length = 0;
       this.mutableUncannyWallRuntime = null;
       this.mutableAmbientBeams.length = 0;
-      this.mutableStoneBeams.length = 0;
+      this.mutableKeyBeams.length = 0;
       this.mutableHazardCells.clear();
       clean(() => this.mutableMinimapProjection?.clear());
       this.mutableMinimapProjection = null;

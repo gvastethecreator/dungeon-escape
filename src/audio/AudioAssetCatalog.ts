@@ -68,7 +68,7 @@ export type CreatureTone = "base" | (typeof CREATURE_TONES)[number];
 export type CreatureRole = "voice" | "attack";
 export type AudioAssetId = string;
 export type CollectedPickupKind =
-  | "stone"
+  | "key"
   | "resolve"
   | "time-freeze"
   | "luminous-ward"
@@ -439,7 +439,7 @@ const CREATURE_VOICE_TONES = buildCreatureToneTable("voice");
 const CREATURE_ATTACK_TONES = buildCreatureToneTable("attack");
 
 const PICKUP_ASSETS: Readonly<Record<CollectedPickupKind, AudioAssetId>> = {
-  stone: "pickup-stone-v2",
+  key: "pickup-stone-v2",
   resolve: "pickup-resolve-v2",
   "time-freeze": "pickup-time-freeze-v2",
   "luminous-ward": "pickup-luminous-ward-v2",

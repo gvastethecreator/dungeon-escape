@@ -53,7 +53,7 @@ export interface PlayStepPresentationEffects {
   readonly status?: string;
   readonly playPickup?: boolean;
   readonly pickup?: RunSessionEffects["pickup"] | null;
-  readonly questPortalOpen?: boolean;
+  readonly questGateOpen?: boolean;
   readonly phoenixRevive?: boolean;
   readonly phoenixCharges?: number;
   readonly playEnemyHit?: boolean;
@@ -120,7 +120,7 @@ export function collectPlayStepPresentation(
       kind: "pickup",
       pickup: worldUpdate.collectedPickup,
       feedback: effects.pickup,
-      portal: Boolean(effects.questPortalOpen),
+      portal: Boolean(effects.questGateOpen),
     });
   }
   if (worldUpdate.annihilationPulse) {

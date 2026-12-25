@@ -39,7 +39,6 @@ import {
   gridToWorld,
   groupBySpatialChunk,
   spatialChunkKey,
-  spatialChunkKeysNearCells,
   worldToGrid,
   type FloorSupportHeightfield,
   type WorldCollider,
@@ -142,15 +141,14 @@ import {
   collectCorridorPickupSeats,
   selectShotgunFloorSeats,
 } from "./CorridorLootPlacement";
-import { createMagicStone } from "./MagicStoneKit";
-import { createBiomeMagicPortal, magicPortalApproachYaw } from "./MagicPortalKit";
+import { createKey } from "./KeyKit";
+import { createEntryHatch, createGate, gateApproachYaw } from "./GateKit";
 import {
-  hasValidMagicStonePlacementContract,
-  hasValidPortalPlacementContract,
-  magicStoneClearanceCells,
-  type MagicStonePlacement,
-} from "./MagicStonePlacement";
-import type { StoneId } from "../ui/copy";
+  hasValidKeyPlacementContract,
+  hasValidGatePlacementContract,
+  keyClearanceCells,
+  type KeyPlacement,
+} from "./KeyPlacement";
 import { createLiquidSectionKit, type LiquidSectionKit } from "./LiquidSectionKit";
 import { getBiomeDecorationProfile } from "./BiomeDecorationProfile";
 import { type BiomeSpritePlacement } from "./BiomeSpriteDecorKit";
@@ -163,12 +161,6 @@ import {
   balancedBiomeDecorItem,
   selectFairBiomeDecorPlacements,
 } from "./BiomeSpriteDecorDistribution";
-import {
-  stairFlightRootPosition,
-  buildStairFlight,
-  DUNGEON_STAIR_STEP_COUNT,
-  worldTreadColliders,
-} from "./StaircaseKit";
 import { floorSlabY } from "./StoryMetrics";
 import { hasTaggedOwnedMaterialTextures, ThreeResourceDisposer } from "./ThreeResourceDisposer";
 import { StaticResourceCatalog } from "./StaticResourceCatalog";
@@ -179,7 +171,6 @@ import {
 } from "./ResidentFloorRuntime";
 import {
   createResidentMinimapProjection,
-  type MinimapStairDto,
   type ResidentMinimapPickupBinding,
 } from "../ui/projectMinimapFeatures";
 import type {
@@ -187,7 +178,6 @@ import type {
   StaticChestActor,
   StaticDoorActor,
   StaticPickupActor,
-  StaticStairActor,
 } from "./StaticDungeonActorTypes";
 export type {
   ChestRewardKind,
@@ -195,7 +185,6 @@ export type {
   StaticDoorActor,
   StaticPickupActor,
   StaticPickupKind,
-  StaticStairActor,
 } from "./StaticDungeonActorTypes";
 import {
   FloorOccupancyOverlay,
@@ -279,15 +268,12 @@ export interface StaticDungeonSceneHandles {
   doors: StaticDoorActor[];
   pickups: StaticPickupActor[];
   chests: StaticChestActor[];
-  staircases: StaticStairActor[];
   fireEffects: StaticFireEffect[];
   solidCells: Map<string, GridCell>;
   objectOccupiedCells: Set<string>;
   solidColliders: WorldCollider[];
   /** Walkable slab heights; floor decks do not need support colliders. */
   supportHeightfields: FloorSupportHeightfield[];
-  /** Treads remain physical colliders and are sampled separately for step-up. */
-  supportTreads: WorldCollider[];
   objectiveClearanceCells: Set<string>;
   /** Active-floor compatibility alias. Read `allHazardCells` only for diagnostics. */
   hazardCells: ReadonlySet<string>;
@@ -296,14 +282,15 @@ export interface StaticDungeonSceneHandles {
   ceilingBiomeSprites: StaticCeilingBiomeSprite[];
   wallSpriteOccupiedCells: Set<string>;
   exitPosition: THREE.Vector3;
-  portalRoot: THREE.Group | null;
-  portalBeam: THREE.Mesh | null;
-  portalLight: THREE.PointLight | null;
-  stoneBeams: THREE.Mesh[];
+  entryHatch: ReturnType<typeof createEntryHatch> | null;
+  gateRoot: THREE.Group | null;
+  gateBeam: THREE.Mesh | null;
+  gateLight: THREE.PointLight | null;
+  keyBeams: THREE.Mesh[];
   ambientBeams: THREE.Mesh[];
   liquidKit: LiquidSectionKit | null;
   hazardTiles: HazardTileSystem | null;
-  stonePlacements: MagicStonePlacement[];
+  keyPlacements: KeyPlacement[];
   /** Resident floor owners. Aggregate actor handles remain transitional adapters. */
   readonly residentFloors: readonly ResidentFloorRuntime[];
   /** Dense dungeon-local occupancy state, one grid for every resident floor. */
@@ -319,7 +306,6 @@ export interface StaticDungeonSceneOptions {
   surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   tileSize: number;
   wallHeight: number;
-  stoneTextures: ReadonlyMap<StoneId, THREE.Texture>;
   resourceCatalog?: StaticResourceCatalog;
   textureSink?: SceneTextureCloneSink;
 }
@@ -343,7 +329,7 @@ interface FloorBuildContext {
 interface DeferredFloorPresentation {
   dungeon: DungeonData;
   floorBuild: FloorBuildContext;
-  stonePlacements: readonly MagicStonePlacement[];
+  keyPlacements: readonly KeyPlacement[];
 }
 
 type RoomWallSeat = { cell: GridCell; intoDx: number; intoDy: number };
@@ -358,27 +344,26 @@ function createHandles(): MutableStaticDungeonSceneHandles {
     doors: [],
     pickups: [],
     chests: [],
-    staircases: [],
     fireEffects: [],
     solidCells: new Map(),
     objectOccupiedCells: new Set(),
     solidColliders: [],
     supportHeightfields: [],
-    supportTreads: [],
     objectiveClearanceCells: new Set(),
     hazardCells: new Set(),
     allHazardCells: new Set(),
     ceilingBiomeSprites: [],
     wallSpriteOccupiedCells: new Set(),
     exitPosition: new THREE.Vector3(),
-    portalRoot: null,
-    portalBeam: null,
-    portalLight: null,
-    stoneBeams: [],
+    entryHatch: null,
+    gateRoot: null,
+    gateBeam: null,
+    gateLight: null,
+    keyBeams: [],
     ambientBeams: [],
     liquidKit: null,
     hazardTiles: null,
-    stonePlacements: [],
+    keyPlacements: [],
     residentFloors: [],
     floorOccupancyGrids: [],
     occupancyReport: createFloorOccupancyReport([]),
@@ -406,7 +391,6 @@ export class StaticDungeonScene {
   private readonly surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   private readonly tileSize: number;
   private readonly wallHeight: number;
-  private readonly stoneTextures: ReadonlyMap<StoneId, THREE.Texture>;
   private readonly resourceCatalog: StaticResourceCatalog;
   private readonly ownsResourceCatalog: boolean;
   private readonly textureSink?: SceneTextureCloneSink;
@@ -554,7 +538,6 @@ export class StaticDungeonScene {
     this.surfaceMaterials = options.surfaceMaterials;
     this.tileSize = options.tileSize;
     this.wallHeight = options.wallHeight;
-    this.stoneTextures = options.stoneTextures;
     this.resourceCatalog = options.resourceCatalog ?? new StaticResourceCatalog();
     this.ownsResourceCatalog = options.resourceCatalog === undefined;
     this.textureSink = options.textureSink;
@@ -925,18 +908,18 @@ export class StaticDungeonScene {
     const previousOccupancy = this.activeFloorOccupancy;
     this.activeFloorOccupancy = floorBuild.occupancy;
     try {
-      if (!hasValidPortalPlacementContract(dungeon)) {
-        throw new Error("Dungeon cannot start Play without a reachable exit portal seat.");
+      if (!hasValidGatePlacementContract(dungeon)) {
+        throw new Error("Dungeon cannot start Play without a reachable descent gate seat.");
       }
       const roomById = new Map(dungeon.rooms.map((room) => [room.id, room]));
-      const allStonePlacements: MagicStonePlacement[] = floorBuild.plan.objectives.map(
+      const keyPlacements: KeyPlacement[] = floorBuild.plan.objectives.map(
         (objective) => {
           const room = roomById.get(objective.roomId);
           if (!room) {
             throw new Error(`Resident dungeon plan lost objective room ${objective.roomId}.`);
           }
           return {
-            stoneId: objective.stoneId,
+            keyId: objective.keyId,
             room,
             cell: { ...objective.cell },
             offsetX: objective.offsetX,
@@ -944,23 +927,12 @@ export class StaticDungeonScene {
           };
         },
       );
-      if (!hasValidMagicStonePlacementContract(dungeon, allStonePlacements)) {
-        throw new Error("Dungeon cannot start Play without four distinct reachable magic stones.");
+      if (!hasValidKeyPlacementContract(dungeon, keyPlacements)) {
+        throw new Error("Dungeon cannot start Play without four distinct reachable keys.");
       }
-      const stonePlacements =
-        dungeon.floor && dungeon.floor.count > 1
-          ? allStonePlacements.filter(
-              (_, stoneIndex) => stoneIndex % dungeon.floor!.count === dungeon.floor!.index,
-            )
-          : allStonePlacements;
-      this.handles.stonePlacements.push(...stonePlacements);
-      for (const cell of magicStoneClearanceCells(dungeon, stonePlacements))
+      this.handles.keyPlacements.push(...keyPlacements);
+      for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
-      for (const stair of dungeon.floor?.stairs ?? []) {
-        this.reserveObjectiveClearanceCell(stair.cell, FloorOccupancyBit.Stair);
-        for (const cell of stair.footprint ?? [])
-          this.reserveObjectiveClearanceCell(cell, FloorOccupancyBit.Stair);
-      }
       const floorCells: GridCell[] = [];
       for (let y = 0; y < dungeon.height; y += 1) {
         for (let x = 0; x < dungeon.width; x += 1) {
@@ -1000,14 +972,12 @@ export class StaticDungeonScene {
       if (deferPresentation) {
         this.addMarkers(dungeon, mood, floorBuild.plan);
         yield;
-        this.addStaircases(dungeon, floorBuild.plan);
-        yield;
-        this.addStaticObjectives(dungeon, stonePlacements, floorBuild.plan, true, false);
+        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan, true, false);
         yield;
         this.deferredFloorPresentations.set(floorBuild.runtime, {
           dungeon,
           floorBuild,
-          stonePlacements,
+          keyPlacements,
         });
         this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
       } else {
@@ -1028,9 +998,7 @@ export class StaticDungeonScene {
         yield;
         this.addMarkers(dungeon, mood, floorBuild.plan);
         yield;
-        this.addStaircases(dungeon, floorBuild.plan);
-        yield;
-        this.addStaticObjectives(dungeon, stonePlacements, floorBuild.plan);
+        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
         yield;
         this.addAtmosphereProps(dungeon, floorBuild.plan);
         yield;
@@ -1046,17 +1014,16 @@ export class StaticDungeonScene {
         );
         this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
       }
-      const stonePickups = this.pickups.filter((pickup) => pickup.kind === "stone");
-      // Stack builds accumulate stones across floors; only enforce on single-floor builds.
+      const keyPickups = this.pickups.filter((pickup) => pickup.kind === "key");
+      // Every generated map owns exactly four keys and one descent gate.
       if (this.floorWorldY === 0 && !this.stackBuildActive) {
-        if (stonePickups.length !== stonePlacements.length) {
+        if (keyPickups.length !== keyPlacements.length) {
           throw new Error(
-            `Dungeon completeness failed: expected ${stonePlacements.length} stone pickups, built ${stonePickups.length}.`,
+            `Dungeon completeness failed: expected ${keyPlacements.length} key pickups, built ${keyPickups.length}.`,
           );
         }
-        const finalFloor = !dungeon.floor || dungeon.floor.index === dungeon.floor.count - 1;
-        if (finalFloor && !this.portalRoot) {
-          throw new Error("Dungeon completeness failed: exit portal mesh was not created.");
+        if (!this.gateRoot) {
+          throw new Error("Dungeon completeness failed: descent gate was not created.");
         }
       }
       if (!this.stackBuildActive) {
@@ -1121,13 +1088,11 @@ export class StaticDungeonScene {
     expired.doors.length = 0;
     expired.pickups.length = 0;
     expired.chests.length = 0;
-    expired.staircases.length = 0;
     expired.fireEffects.length = 0;
     expired.solidCells.clear();
     expired.objectOccupiedCells.clear();
     expired.solidColliders.length = 0;
     expired.supportHeightfields.length = 0;
-    expired.supportTreads.length = 0;
     expired.objectiveClearanceCells.clear();
     expired.allHazardCells.clear();
     expired.hazardTiles = null;
@@ -1136,12 +1101,13 @@ export class StaticDungeonScene {
     expired.ceilingBiomeSprites.length = 0;
     expired.wallSpriteOccupiedCells.clear();
     expired.exitPosition.set(0, 0, 0);
-    expired.portalRoot = null;
-    expired.portalBeam = null;
-    expired.portalLight = null;
-    expired.stoneBeams.length = 0;
+    expired.entryHatch = null;
+    expired.gateRoot = null;
+    expired.gateBeam = null;
+    expired.gateLight = null;
+    expired.keyBeams.length = 0;
     expired.ambientBeams.length = 0;
-    expired.stonePlacements.length = 0;
+    expired.keyPlacements.length = 0;
     // Runtime disposal clears the grids and collider arrays. The aggregate
     // arrays are compatibility adapters, so clear them only after their owners.
     expired.residentFloors.length = 0;
@@ -1261,24 +1227,17 @@ export class StaticDungeonScene {
     if (!activeRuntime) return;
     for (const runtime of this.residentFloorsByIndex.values()) {
       const delta = Math.abs(runtime.floorIndex - activeRuntime.floorIndex);
-      const visible = delta <= 1;
+      const visible = delta === 0;
       if (runtime.root.visible !== visible) runtime.root.visible = visible;
       if (!visible) continue;
       if (delta === 0) {
         // Stacks see through shafts. Never rebuild the portal bounds during a floor switch.
         this.sight.bind(
           runtime.root,
-          this.residentFloorsByIndex.size === 1 ? this.portalRoot : null,
+          this.residentFloorsByIndex.size === 1 ? this.gateRoot : null,
         );
         continue;
       }
-      // Keep neighbor architecture fully visible for shaft continuity; cull only
-      // tagged dressing chunks far from the connecting shaft (PERF-38).
-      const nearShaft = this.shaftChunkKeysBetweenFloors(
-        activeRuntime.floorIndex,
-        runtime.floorIndex,
-      );
-      this.applyNeighborDressingTrim(runtime.root, nearShaft);
     }
   }
 
@@ -1303,58 +1262,6 @@ export class StaticDungeonScene {
     batch.computeBoundingSphere();
     this.residentVisibilityDirty = true;
   }
-
-  /** Chunk keys around shafts that open between two adjacent resident floors. */
-  private shaftChunkKeysBetweenFloors(floorA: number, floorB: number): Set<string> {
-    const lower = Math.min(floorA, floorB);
-    const upper = Math.max(floorA, floorB);
-    const cells: GridCell[] = [];
-    const plan = this.residentDungeonPlan;
-    if (plan) {
-      const width = plan.floors[lower]?.width ?? 0;
-      for (const shaft of plan.shafts) {
-        if (shaft.lowerFloor !== lower || shaft.upperFloor !== upper) continue;
-        cells.push({ ...shaft.anchor });
-        if (width > 0) {
-          for (const encoded of shaft.footprint) {
-            cells.push({ x: encoded % width, y: Math.floor(encoded / width) });
-          }
-        }
-      }
-    }
-    if (cells.length === 0) {
-      for (const floorIndex of [floorA, floorB]) {
-        const runtime = this.residentFloorsByIndex.get(floorIndex);
-        if (!runtime) continue;
-        for (const stair of runtime.staircases) {
-          const bridges =
-            (runtime.floorIndex === floorA && stair.targetFloor === floorB) ||
-            (runtime.floorIndex === floorB && stair.targetFloor === floorA);
-          if (bridges) cells.push({ ...stair.cell });
-        }
-      }
-    }
-    // Empty allow-list would hide every tagged chunk and blank the shaft.
-    if (cells.length === 0) return new Set<string>();
-    return spatialChunkKeysNearCells(cells);
-  }
-
-  /**
-   * Neighbor floors keep all structure chunks (shaft walls/floors stay legible)
-   * and only hide dressing chunks outside the shaft ring.
-   */
-  private applyNeighborDressingTrim(root: THREE.Object3D, nearShaft: Set<string>): void {
-    root.traverse((object) => {
-      const key = object.userData?.spatialChunkKey;
-      if (typeof key !== "string") return;
-      if (object.userData.spatialChunkRole === "structure") {
-        object.visible = true;
-        return;
-      }
-      object.visible = nearShaft.size === 0 || nearShaft.has(key);
-    });
-  }
-
 
   /**
    * Run queued neighbor hydration first, then dressing. Climb still finishes the
@@ -1430,7 +1337,7 @@ export class StaticDungeonScene {
     if (this.pendingFloorHydration.has(runtime) || this.pendingFloorDressing.has(runtime)) return;
     const deferred = this.deferredFloorPresentations.get(runtime);
     if (!deferred) return;
-    const { dungeon, floorBuild, stonePlacements } = deferred;
+    const { dungeon, floorBuild, keyPlacements } = deferred;
     const steps: Array<() => void> = [
       () => this.addLightProps(dungeon, floorBuild.plan),
       () => this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan),
@@ -1445,7 +1352,7 @@ export class StaticDungeonScene {
         );
       },
       () => {
-        this.addStaticObjectives(dungeon, stonePlacements, floorBuild.plan, false, true);
+        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan, false, true);
       },
       () => {
         this.commitDoorFrameBatches(runtime);
@@ -1606,11 +1513,6 @@ export class StaticDungeonScene {
       this.handles.chests.length,
       ...runtimes.flatMap((floor) => floor.chests),
     );
-    this.handles.staircases.splice(
-      0,
-      this.handles.staircases.length,
-      ...runtimes.flatMap((floor) => floor.staircases),
-    );
     this.handles.fireEffects.splice(
       0,
       this.handles.fireEffects.length,
@@ -1626,10 +1528,10 @@ export class StaticDungeonScene {
       this.handles.solidColliders.length,
       ...runtimes.flatMap((floor) => floor.colliders),
     );
-    this.handles.stoneBeams.splice(
+    this.handles.keyBeams.splice(
       0,
-      this.handles.stoneBeams.length,
-      ...runtimes.flatMap((floor) => floor.stoneBeams),
+      this.handles.keyBeams.length,
+      ...runtimes.flatMap((floor) => floor.keyBeams),
     );
     this.handles.ambientBeams.splice(
       0,
@@ -1780,37 +1682,37 @@ export class StaticDungeonScene {
     return this.handles.exitPosition;
   }
 
-  private get portalRoot(): THREE.Group | null {
-    return this.handles.portalRoot;
+  private get gateRoot(): THREE.Group | null {
+    return this.handles.gateRoot;
   }
 
-  private set portalRoot(value: THREE.Group | null) {
-    this.handles.portalRoot = value;
+  private set gateRoot(value: THREE.Group | null) {
+    this.handles.gateRoot = value;
   }
 
-  private get portalBeam(): THREE.Mesh | null {
-    return this.handles.portalBeam;
+  private get gateBeam(): THREE.Mesh | null {
+    return this.handles.gateBeam;
   }
 
-  private set portalBeam(value: THREE.Mesh | null) {
-    this.handles.portalBeam = value;
+  private set gateBeam(value: THREE.Mesh | null) {
+    this.handles.gateBeam = value;
   }
 
-  private get portalLight(): THREE.PointLight | null {
-    return this.handles.portalLight;
+  private get gateLight(): THREE.PointLight | null {
+    return this.handles.gateLight;
   }
 
-  private set portalLight(value: THREE.PointLight | null) {
-    this.handles.portalLight = value;
+  private set gateLight(value: THREE.PointLight | null) {
+    this.handles.gateLight = value;
   }
 
-  private get stoneBeams(): THREE.Mesh[] {
-    return this.handles.stoneBeams;
+  private get keyBeams(): THREE.Mesh[] {
+    return this.handles.keyBeams;
   }
 
-  private registerStoneBeam(beam: THREE.Mesh): void {
-    this.requireCurrentResidentFloor("Stone beam registration").registerStoneBeam(beam);
-    this.stoneBeams.push(beam);
+  private registerKeyBeam(beam: THREE.Mesh): void {
+    this.requireCurrentResidentFloor("Key beam registration").registerKeyBeam(beam);
+    this.keyBeams.push(beam);
   }
 
   private get ambientBeams(): THREE.Mesh[] {
@@ -1836,19 +1738,12 @@ export class StaticDungeonScene {
       source: pickup,
       cell: toCell(pickup.object.position),
     }));
-    const stairs: MinimapStairDto[] = (dungeon.floor?.stairs ?? []).map((stair) => ({
-      cell: {
-        ...(stair.direction === "down" ? (stair.footprint.at(-1) ?? stair.cell) : stair.cell),
-      },
-      direction: stair.direction,
-    }));
     runtime.setMinimapProjection(
       createResidentMinimapProjection({
         doors: runtime.doors.map((door) => toCell(door.root.position)),
         fires: runtime.fires.map((fire) => toCell(fire.root.position)),
         hazards: runtime.hazardTileSystem?.placements.map((hazard) => ({ ...hazard.cell })) ?? [],
         pickups,
-        stairs,
         spawn: { ...dungeon.spawn },
       }),
     );
@@ -3818,140 +3713,39 @@ export class StaticDungeonScene {
     floorPlan?: ResidentDungeonFloorPlan,
   ): void {
     const entrance = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
-    const portalCell = floorPlan?.portal.cell ?? dungeon.exit;
-    const exit = gridToWorld(dungeon, portalCell, this.tileSize);
+    const gateCell = floorPlan?.gate.cell ?? dungeon.exit;
+    const exit = gridToWorld(dungeon, gateCell, this.tileSize);
     this.exitPosition.set(exit.x, this.floorWorldY, exit.z);
 
-    const entranceRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.66, 8), this.materials.iron);
-    entranceRing.rotation.x = -Math.PI / 2;
-    entranceRing.position.set(entrance.x, 0.02, entrance.z);
+    const hatch = createEntryHatch(this.materials);
+    hatch.root.position.set(entrance.x, this.wallHeight - 0.04, entrance.z);
+    this.handles.entryHatch = hatch;
     const entranceLight = new THREE.PointLight(0x777b7c, 7, 9, 2.4);
     entranceLight.position.set(entrance.x, 1.7, entrance.z);
 
-    const finalFloor = !dungeon.floor || dungeon.floor.index === dungeon.floor.count - 1;
-    const portalRequired = floorPlan?.portal.required ?? finalFloor;
-    if (!finalFloor || !portalRequired) {
-      this.add(entranceRing, entranceLight);
-      return;
-    }
+    const gateVisual = createGate(mood.id, this.materials);
+    const gate = gateVisual.root;
+    gate.position.set(exit.x, 0, exit.z);
+    gate.rotation.y = gateApproachYaw(dungeon);
+    gate.userData.catalogKey = floorPlan?.gate.catalogKey ?? "gate/v2:runtime";
+    this.gateRoot = gate;
 
-    // Complete biome portal: full arch aperture, distinct frame/signature/seal,
-    // profile-driven vortex and isolated materials for every dungeon mood.
-    const magicPortal = createBiomeMagicPortal(mood.id, this.materials);
-    const portal = magicPortal.root;
-    portal.position.set(exit.x, 0, exit.z);
-    portal.rotation.y = magicPortalApproachYaw(dungeon);
-    portal.userData.catalogKey = floorPlan?.portal.catalogKey ?? "portal/v2:runtime";
-    this.portalRoot = portal;
-
-    const exitBeam = createVolumetricBeam(magicPortal.profile.beamColor, 4.15, 1.05, 0.18);
+    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.18);
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
     exitBeam.visible = false;
-    this.portalBeam = exitBeam;
-    const exitLight = new THREE.PointLight(magicPortal.profile.lightColor, 3, 12, 2.2);
+    this.gateBeam = exitBeam;
+    const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
     exitLight.position.set(exit.x, 2.4, exit.z);
-    this.portalLight = exitLight;
-    this.add(entranceRing, portal, exitBeam, exitLight, entranceLight);
+    this.gateLight = exitLight;
+    this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
     this.stats.beams += 1;
-  }
-
-  private addStaircases(dungeon: DungeonData, floorPlan?: ResidentDungeonFloorPlan): void {
-    const stairs =
-      floorPlan?.stairs.map((stair) => ({ ...stair, cell: stair.anchor })) ??
-      dungeon.floor?.stairs ??
-      [];
-    for (const stair of stairs) {
-      // Multi-slab stacks place one physical flight on the lower mouth only.
-      if (this.stackBuildActive && stair.targetFloor <= (dungeon.floor?.index ?? 0)) continue;
-      const position = stairFlightRootPosition(
-        gridToWorld(dungeon, stair.cell, this.tileSize),
-        stair.yaw,
-        this.tileSize,
-      );
-      const flight = buildStairFlight(stair.direction, this.materials, this.tileSize);
-      this.borrowStairFlightGeometries(flight);
-      const root = flight.root;
-      // The resident root owns slab height; flights stay in lower-slab local space.
-      root.position.set(position.x, 0, position.z);
-      root.rotation.y = stair.yaw;
-      root.userData.stairId = stair.id;
-      root.userData.targetFloor = stair.targetFloor;
-      root.userData.shaftId = stair.shaftId;
-      root.userData.walkable = true;
-      this.add(root);
-      const colliders = worldTreadColliders(
-        flight.treadColliders,
-        position.x,
-        this.floorWorldY,
-        position.z,
-        stair.yaw,
-      );
-      this.addSolidColliders(...colliders);
-      this.handles.supportTreads.push(...colliders);
-      const actor: StaticStairActor = {
-        root,
-        direction: stair.direction,
-        targetFloor: stair.targetFloor,
-        cell: { ...stair.cell },
-      };
-      this.requireCurrentResidentFloor("Stair registration").registerStaircase(actor);
-      this.handles.staircases.push(actor);
-      this.reserveObjectiveClearanceCell(stair.cell, FloorOccupancyBit.Stair);
-      this.stats.props += DUNGEON_STAIR_STEP_COUNT;
-    }
-  }
-
-  /**
-   * Stair flights are authored from the same three immutable primitive shapes
-   * on every floor. Borrow them once per world while keeping each flight's
-   * materials and transforms independent.
-   */
-  private borrowStairFlightGeometries(flight: ReturnType<typeof buildStairFlight>): void {
-    const keyFor = (mesh: THREE.Mesh): string => {
-      if (mesh.name.includes("stair tread")) {
-        return [
-          "staircase/v2",
-          "tread",
-          flight.stepWidth.toFixed(4),
-          flight.stepRise.toFixed(4),
-          flight.stepRun.toFixed(4),
-        ].join(":");
-      }
-      if (mesh.name.includes("stair side rail")) {
-        return [
-          "staircase/v2",
-          "rail",
-          flight.stepWidth.toFixed(4),
-          flight.stepRise.toFixed(4),
-          flight.stepRun.toFixed(4),
-          flight.stepCount,
-        ].join(":");
-      }
-      if (mesh.name.includes("stair direction sigil")) {
-        return ["staircase/v2", "landing", this.tileSize.toFixed(4)].join(":");
-      }
-      return "";
-    };
-    flight.root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      const key = keyFor(object);
-      if (!key) return;
-      const generated = object.geometry;
-      const borrowed = this.resourceCatalog.borrowGeometry(
-        key,
-        () => generated,
-        "staircase-static-geometry/v2",
-      );
-      if (borrowed !== generated) generated.dispose();
-      object.geometry = borrowed;
-    });
   }
 
   private addStaticObjectives(
     dungeon: DungeonData,
-    stonePlacements: readonly MagicStonePlacement[],
+    keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
-    includeStonePickups = true,
+    includeKeyPickups = true,
     includeRewards = true,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
@@ -3959,57 +3753,62 @@ export class StaticDungeonScene {
       .filter((room) => room.role === "room")
       .sort((left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right));
     // Shared editor/runtime placement keeps objective diamonds tied to the real rooms.
-    const stoneRooms = stonePlacements.map((placement) => placement.room);
-    if (includeStonePickups)
-      stonePlacements.forEach((placement) => {
-        const { stoneId } = placement;
-        const stone = createMagicStone(stoneId, this.materials, this.stoneTextures.get(stoneId));
-        preparePickupOpacity(stone.root);
-        stone.root.userData.floorIndex = runtime.floorIndex;
-        stone.root.userData.catalogKey = `floor:${runtime.floorIndex}:stone:${stoneId}`;
+    const keyRooms = keyPlacements.map((placement) => placement.room);
+    if (includeKeyPickups)
+      keyPlacements.forEach((placement) => {
+        const { keyId } = placement;
+        const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
+        preparePickupOpacity(keyVisual.root);
+        keyVisual.root.userData.floorIndex = runtime.floorIndex;
+        keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
         const p = gridToWorld(dungeon, placement.cell, this.tileSize);
-        stone.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+        keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
         const pickup: StaticPickupActor = {
           floorIndex: runtime.floorIndex,
-          id: `floor:${runtime.floorIndex}:stone:${stoneId}`,
-          kind: "stone",
-          stoneId,
-          object: stone.root,
+          id: `floor:${runtime.floorIndex}:key:${keyId}`,
+          kind: "key",
+          keyId,
+          object: keyVisual.root,
           collected: false,
           collectTime: 0,
-          collectOriginX: stone.root.position.x,
+          collectOriginX: keyVisual.root.position.x,
           collectOriginY: 0,
-          collectOriginZ: stone.root.position.z,
+          collectOriginZ: keyVisual.root.position.z,
           available: true,
           revealTime: 1,
           baseY: 0,
           baseScale: new THREE.Vector3(1, 1, 1),
           autoCollect: false,
-          stoneSignal: {
-            light: stone.light,
-            glow: stone.glow,
-            crown: stone.crown,
-            crystalAssembly: stone.crystalAssembly,
-            effectColor: stone.effectColor,
-            baseLightIntensity: stone.baseLightIntensity,
-            baseGlowOpacity: stone.baseGlowOpacity,
+          keySignal: {
+            light: keyVisual.light,
+            glow: keyVisual.glow,
+            crown: keyVisual.crown,
+            keyAssembly: keyVisual.keyAssembly,
+            effectColor: keyVisual.effectColor,
+            baseLightIntensity: keyVisual.baseLightIntensity,
+            baseGlowOpacity: keyVisual.baseGlowOpacity,
           },
         };
         runtime.registerPickup(pickup);
         this.pickups.push(pickup);
-        const beam = createVolumetricBeam(stone.effectColor, 3.8, 0.5, 0.095, {
+        const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.095, {
           signalStyle: "objective",
           topRadius: 0.1,
         });
-        beam.position.set(stone.root.position.x, this.wallHeight - 0.03, stone.root.position.z);
-        beam.name = `${stoneId} magic stone beacon`;
-        this.registerStoneBeam(beam);
-        // PointLight stays parented to the pickup so its world position follows the stone.
-        this.add(stone.root, beam);
+        beam.position.set(
+          keyVisual.root.position.x,
+          this.wallHeight - 0.03,
+          keyVisual.root.position.z,
+        );
+        beam.name = `${keyId} key beacon`;
+        pickup.keySignal!.beam = beam;
+        this.registerKeyBeam(beam);
+        // PointLight stays parented to the pickup so its world position follows the key.
+        this.add(keyVisual.root, beam);
         this.stats.beams += 1;
       });
 
-    const stoneRoomSet = new Set(stoneRooms);
+    const keyRoomSet = new Set(keyRooms);
     if (!includeRewards) return;
     const occupancy = this.requireActiveFloorOccupancy("Static objectives");
     const selected = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
@@ -4070,7 +3869,7 @@ export class StaticDungeonScene {
     // Rank-scaled free loot + health: harder biomes get more recoverability
     // and more guaranteed floor shotguns.
     const loot = floorPlan.rewards;
-    const healthRooms = rankedRooms.filter((room) => !stoneRoomSet.has(room));
+    const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     loot.healthDepths.forEach((depth, index) =>
       placeChest("resolve", depth, 29, loot.healthChestIds[index]),
     );

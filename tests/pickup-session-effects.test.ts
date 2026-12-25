@@ -37,7 +37,7 @@ describe("PickupSessionEffects", () => {
     expect(effects.sessionChanged).toBe(true);
     expect(effects.status).toBeUndefined();
     expect("status" in (pickupSessionEffects("time-freeze") ?? {})).toBe(false);
-    expect(applyPickupSessionEffects(effects, "stone")).toBe(false);
+    expect(applyPickupSessionEffects(effects, "key")).toBe(false);
     expect(applyPickupSessionEffects(effects, null)).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { stoneLabel, type StoneId } from "../ui/copy";
+import { keyLabel, type KeyId } from "../ui/copy";
 import { hasPhoenixCharge, phoenixReviveResolve, tryConsumePhoenixCharge } from "./PhoenixEgg";
 import { applyPickupSessionEffects } from "./PickupSessionEffects";
 import type { QuestState } from "./QuestState";
@@ -8,7 +8,7 @@ export type RunMode = "playing" | "dead" | "won";
 /** Subset of WorldUpdate needed for session rules (no Three). */
 export interface SessionWorldUpdate {
   collectedPickupKind?:
-    | "stone"
+    | "key"
     | "resolve"
     | "time-freeze"
     | "luminous-ward"
@@ -29,12 +29,12 @@ export interface SessionWorldUpdate {
     | null;
   /** Armed phoenix charges available before this damage resolves. */
   phoenixCharges?: number;
-  collectedStoneId: StoneId | null;
+  collectedKeyId: KeyId | null;
   /** All IDs collected in one world update. Older adapters may omit this. */
-  collectedStoneIds?: readonly StoneId[];
-  stonesFound: number;
-  stonesTotal: number;
-  portalOpen: boolean;
+  collectedKeyIds?: readonly KeyId[];
+  keysFound: number;
+  keysTotal: number;
+  gateOpen: boolean;
   resolveGain: number;
   damage: number;
   reachedLockedExit: boolean;
@@ -49,14 +49,14 @@ export interface RunSessionState {
 
 export interface PersistedRunSession {
   resolve: number;
-  foundStoneIds: StoneId[];
-  portalOpen: boolean;
+  foundKeyIds: KeyId[];
+  gateOpen: boolean;
   runMode: RunMode;
   exitReached: boolean;
   /** Active gameplay seconds at snapshot time; resume keeps this clock. */
   runSeconds?: number;
   /** Optional per-stone find offsets (run seconds). */
-  perStoneSeconds?: Partial<Record<StoneId, number>>;
+  perKeySeconds?: Partial<Record<KeyId, number>>;
 }
 
 export interface RunSessionEffects {
@@ -64,7 +64,7 @@ export interface RunSessionEffects {
   pickup?: {
     label: string;
     restoreResolve?: boolean;
-    stoneId?: StoneId;
+    keyId?: KeyId;
     timeFreeze?: boolean;
     luminousWard?: boolean;
     annihilationPulse?: boolean;
@@ -93,9 +93,9 @@ export interface RunSessionEffects {
   /** Remaining phoenix charges after this update (host syncs world). */
   phoenixCharges?: number;
   /** Prefer quest-derived progress for HUD / domain after stone events. */
-  questPortalOpen?: boolean;
-  questStonesFound?: number;
-  questStonesTotal?: number;
+  questGateOpen?: boolean;
+  questKeysFound?: number;
+  questKeysTotal?: number;
 }
 
 export function createRunSession(resolve = 100): RunSessionState {
@@ -116,12 +116,12 @@ export function snapshotRunSession(
   const questSnapshot = quest.snapshot(nowMs);
   return {
     resolve: session.resolve,
-    foundStoneIds: questSnapshot.foundIds,
-    portalOpen: questSnapshot.portalOpen,
+    foundKeyIds: questSnapshot.foundIds,
+    gateOpen: questSnapshot.gateOpen,
     runMode: session.runMode,
     exitReached: session.exitReached,
     runSeconds: questSnapshot.runSeconds,
-    perStoneSeconds: questSnapshot.perStoneSeconds,
+    perKeySeconds: questSnapshot.perKeySeconds,
   };
 }
 
@@ -136,11 +136,11 @@ export function restoreRunSession(
   session.exitReached = persisted.exitReached;
   quest.restore(
     {
-      foundIds: [...persisted.foundStoneIds],
+      foundIds: [...persisted.foundKeyIds],
       escaped: persisted.runMode === "won",
       running: persisted.runMode === "playing",
       runSeconds: Math.max(0, persisted.runSeconds ?? 0),
-      perStoneSeconds: persisted.perStoneSeconds,
+      perKeySeconds: persisted.perKeySeconds,
     },
     nowMs,
   );
@@ -159,23 +159,23 @@ export function applyWorldUpdate(
   const effects: RunSessionEffects = {};
   if (session.runMode !== "playing") return effects;
 
-  const stoneIds =
-    update.collectedStoneIds && update.collectedStoneIds.length > 0
-      ? update.collectedStoneIds
-      : update.collectedStoneId
-        ? [update.collectedStoneId]
+  const keyIds =
+    update.collectedKeyIds && update.collectedKeyIds.length > 0
+      ? update.collectedKeyIds
+      : update.collectedKeyId
+        ? [update.collectedKeyId]
         : [];
-  let lastCollectedStoneId: StoneId | null = null;
-  for (const stoneId of stoneIds) {
-    if (quest.collectStone(stoneId, nowMs)) lastCollectedStoneId = stoneId;
+  let lastCollectedKeyId: KeyId | null = null;
+  for (const keyId of keyIds) {
+    if (quest.collectKey(keyId, nowMs)) lastCollectedKeyId = keyId;
   }
-  if (lastCollectedStoneId) {
-    effects.questPortalOpen = quest.portalOpen;
-    effects.questStonesFound = quest.stonesFound;
-    effects.questStonesTotal = quest.totalStones;
+  if (lastCollectedKeyId) {
+    effects.questGateOpen = quest.gateOpen;
+    effects.questKeysFound = quest.keysFound;
+    effects.questKeysTotal = quest.totalKeys;
     effects.pickup = {
-      label: stoneLabel(lastCollectedStoneId),
-      stoneId: lastCollectedStoneId,
+      label: keyLabel(lastCollectedKeyId),
+      keyId: lastCollectedKeyId,
     };
     effects.playPickup = true;
     effects.flash = "event";
@@ -219,12 +219,12 @@ export function applyWorldUpdate(
     }
   }
 
-  const questPortalOpen = quest.portalOpen;
+  const questGateOpen = quest.gateOpen;
 
   if (
     session.runMode === "playing" &&
     update.reachedOpenExit &&
-    questPortalOpen &&
+    questGateOpen &&
     !session.exitReached
   ) {
     session.exitReached = true;

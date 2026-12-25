@@ -24,7 +24,7 @@ function submission(runId: string, playerName: string, durationMs: number, roomC
     playerName,
     durationMs,
     distanceM: 320,
-    stonesFound: 4,
+    keysFound: 4,
     biome: "Molten",
     seed: "LEADERBOARD-TEST",
     difficultyValue: 0.5,

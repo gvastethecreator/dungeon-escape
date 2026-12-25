@@ -87,7 +87,7 @@ const intensity: Record<RoomBeatKind, number> = {
   safe: 0,
   skirmish: 0.6,
   arena: 1,
-  stone: 0.75,
+  key: 0.75,
   treasure: 0.15,
   exit: 0.2,
 };
@@ -158,8 +158,8 @@ function validate(d: MapDocument) {
   requireMap(
     d.rooms.find((r) => r.id === d.entrance)?.kind === "safe" &&
       d.rooms.filter((r) => r.kind === "exit").length === 1 &&
-      d.rooms.filter((r) => r.kind === "stone").length === 4,
-    "Keep a safe entrance, one exit and four stones",
+      d.rooms.filter((r) => r.kind === "key").length === 4,
+    "Keep a safe entrance, one exit and four keys",
   );
   for (const r of d.rooms)
     if (degree.get(r.id) === 1)
@@ -218,8 +218,8 @@ function render(d: MapDocument): MapView {
       "Leave a rest after an arena",
     );
     requireMap(
-      kind !== "safe" || prior === "arena" || prior === "stone",
-      "Place a rest after an arena or a stone",
+      kind !== "safe" || prior === "arena" || prior === "key",
+      "Place a rest after an arena or a key",
     );
   }
   requireMap(
@@ -323,7 +323,7 @@ function modify(d: MapDocument, edit: MapEdit) {
       d.links = links;
       break;
     }
-    // The counts of stones and exits are fixed, so an objective moves by trading places.
+    // The counts of keys and gates are fixed, so an objective moves by trading places.
     case "swap": {
       const from = unlocked(edit.from),
         to = unlocked(edit.to);
@@ -358,7 +358,7 @@ function modify(d: MapDocument, edit: MapEdit) {
     case "remove": {
       const r = unlocked(edit.id);
       requireMap(
-        r.id !== d.entrance && r.kind !== "stone" && r.kind !== "exit",
+        r.id !== d.entrance && r.kind !== "key" && r.kind !== "exit",
         "Cannot remove an objective",
       );
       const neighbors = d.links

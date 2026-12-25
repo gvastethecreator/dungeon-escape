@@ -1713,64 +1713,6 @@ kbd {
   pointer-events: none;
 }
 
-/* Cave-in countdown after the fourth stone: the run clock turns blood red. */
-.run-timer[data-collapse] {
-  color: #e2553d;
-  text-shadow:
-    0 2px 0 rgb(0 0 0 / 92%),
-    0 0 14px rgb(160 30 18 / 70%),
-    0 0 30px rgb(120 16 8 / 55%);
-  animation: collapse-clock 1s steps(2, end) infinite;
-}
-
-.run-timer[data-collapse="caved"] {
-  color: #ff7a52;
-  animation-duration: 0.4s;
-}
-
-@keyframes collapse-clock {
-  50% {
-    opacity: 0.62;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .run-timer[data-collapse] {
-    animation: none;
-  }
-}
-
-/* Running set piece: wave and enemies left, right under the run clock. */
-.encounter-status {
-  position: absolute;
-  top: calc(var(--safe-t) + 60px);
-  left: 50%;
-  z-index: 6;
-  display: flex;
-  gap: 1.2ch;
-  align-items: baseline;
-  margin: 0;
-  color: #e8a24a;
-  font-family: var(--font-pixel);
-  font-size: clamp(15px, 1.5vw, 19px);
-  letter-spacing: 0.1em;
-  line-height: 1;
-  white-space: nowrap;
-  text-shadow:
-    0 2px 0 rgb(0 0 0 / 92%),
-    0 0 12px rgb(0 0 0 / 88%);
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.encounter-status[hidden] {
-  display: none;
-}
-
-.encounter-status span {
-  color: var(--bone);
-}
-
 /* Health orb — iron-mounted glass phial with blood-red liquid */
 .health-orb {
   --orb-size: 112px;
@@ -3897,12 +3839,6 @@ kbd {
   text-shadow: 0 0 10px rgb(138 160 180 / 52%);
 }
 
-.weapon-status {
-  border-right-color: rgb(196 142 84 / 86%);
-  background: linear-gradient(90deg, transparent, rgb(26 18 12 / 92%) 26%);
-  color: #e6d2b8;
-  text-shadow: 0 0 10px rgb(196 142 84 / 46%);
-}
 
 .phoenix-status {
   border-right-color: rgb(255 154 58 / 90%);

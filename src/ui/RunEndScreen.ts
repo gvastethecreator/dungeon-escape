@@ -148,7 +148,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       runId: createLeaderboardRunId(),
       durationMs,
       distanceM: Math.max(0, Math.round(distanceM)),
-      stonesFound: 4,
+      keysFound: 4,
       biome,
       seed,
       difficultyValue,
@@ -300,7 +300,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       const player = controller.getState();
       elements.endResults.hidden = false;
       elements.endTime.textContent = formatTime(result.runSeconds);
-      elements.endStones.textContent = `${quest.stonesFound} / ${quest.stonesTotal}`;
+      elements.endStones.textContent = `${quest.keysFound} / ${quest.keysTotal}`;
       elements.endDistance.textContent = `${Math.round(player.distanceTravelled)} m`;
       const biome = activeMood?.label ?? "Unknown";
       const seed = run.dungeon?.seed ?? "Unknown";
@@ -324,8 +324,8 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.endTitle.textContent = COPY.end.loseTitle;
       const deathQuest = playRuntime.state().quest;
       elements.endCopy.textContent = `${COPY.end.loseCopy} ${COPY.end.loseProgress(
-        deathQuest.stonesFound,
-        deathQuest.stonesTotal,
+        deathQuest.keysFound,
+        deathQuest.keysTotal,
         playRuntime.snapshot().runSeconds,
       )}`;
       elements.endResults.hidden = true;

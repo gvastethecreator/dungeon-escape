@@ -1,7 +1,5 @@
 import type { DungeonDomainState } from "../domain/bridge";
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "./AnnihilationPulse";
-import { isArsenalProgress, type ArsenalProgress } from "./Arsenal";
-import { COLLAPSE_MAX_SECONDS } from "./Collapse";
 import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
@@ -15,7 +13,7 @@ import { isRunSource, type RunSource } from "./RunSource";
 import { SLOW_CURSE_DURATION_SECONDS } from "./SlowCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "./SpinCurse";
 import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
-import { STONE_ORDER, type StoneId } from "../ui/copy";
+import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
 export const LOCAL_RUN_SAVE_VERSION = 6 as const;
@@ -67,12 +65,6 @@ export interface LocalRunResumeState {
   spinCurseRemaining?: number;
   /** Armed phoenix charges (0 or 1). */
   phoenixCharges?: number;
-  /** Chest weapons and their rounds; fists are implicit, the shotgun follows its shells. */
-  arsenal?: ArsenalProgress;
-  /** Cave-in clock after the fourth stone; absent until the portal opens. */
-  collapseRemaining?: number;
-  /** Cleared arena rooms by zero-based floor. They do not start or pay again. */
-  clearedArenas?: Record<string, number[]>;
   /** Active zero-based floor in a deterministic campaign floor set. */
   activeFloor?: number;
   /** Root seed used to regenerate every sibling floor. */
@@ -82,7 +74,7 @@ export interface LocalRunResumeState {
   /** Fog-of-war cells retained separately for each visited floor. */
   visitedFloors?: Record<string, string[]>;
   /** Optional per-stone find offsets in run seconds. */
-  perStoneSeconds?: Partial<Record<StoneId, number>>;
+  perKeySeconds?: Partial<Record<KeyId, number>>;
 }
 
 export interface LocalRunSave {
@@ -144,12 +136,12 @@ function isDungeonDomainState(value: unknown): value is DungeonDomainState {
   if (typeof value.engineMode !== "string" || typeof value.topologySignature !== "string")
     return false;
   if (typeof value.hasRelic !== "boolean" || typeof value.exitReached !== "boolean") return false;
-  if (typeof value.portalOpen !== "boolean") return false;
+  if (typeof value.gateOpen !== "boolean") return false;
   if (value.runMode !== "playing" && value.runMode !== "dead" && value.runMode !== "won")
     return false;
-  if (!Array.isArray(value.foundStoneIds)) return false;
-  const validStones = new Set<StoneId>(STONE_ORDER);
-  if (!value.foundStoneIds.every((id) => typeof id === "string" && validStones.has(id as StoneId)))
+  if (!Array.isArray(value.foundKeyIds)) return false;
+  const validStones = new Set<KeyId>(KEY_ORDER);
+  if (!value.foundKeyIds.every((id) => typeof id === "string" && validStones.has(id as KeyId)))
     return false;
   const resolve = value.resolve;
   if (typeof resolve !== "number" || resolve < 0 || resolve > 100) return false;
@@ -295,21 +287,6 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
       (value.phoenixCharges as number) > PHOENIX_MAX_CHARGES)
   )
     return false;
-  if (value.arsenal !== undefined && !isArsenalProgress(value.arsenal)) return false;
-  if (
-    value.collapseRemaining !== undefined &&
-    (!isFiniteNumber(value.collapseRemaining) ||
-      value.collapseRemaining < 0 ||
-      value.collapseRemaining > COLLAPSE_MAX_SECONDS)
-  )
-    return false;
-  if (value.clearedArenas !== undefined) {
-    if (!isRecord(value.clearedArenas)) return false;
-    for (const [floor, rooms] of Object.entries(value.clearedArenas)) {
-      if (!/^\d$/.test(floor) || !Array.isArray(rooms)) return false;
-      if (!rooms.every((room) => Number.isInteger(room) && room >= 0)) return false;
-    }
-  }
   if (!Array.isArray(value.visitedCells)) return false;
   if (!value.visitedCells.every((cell) => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell))) {
     return false;
@@ -335,11 +312,11 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if ([x, y, z].some((coordinate) => Math.abs(coordinate) > 1_000_000)) return false;
   if (Math.abs(yaw) > 1_000_000 || Math.abs(pitch) > 1_000_000) return false;
   if (distanceTravelled < 0 || distanceTravelled > MAX_RESUME_DISTANCE_M) return false;
-  if (value.perStoneSeconds !== undefined) {
-    if (!isRecord(value.perStoneSeconds)) return false;
-    const validStones = new Set<StoneId>(STONE_ORDER);
-    for (const [id, seconds] of Object.entries(value.perStoneSeconds)) {
-      if (!validStones.has(id as StoneId)) return false;
+  if (value.perKeySeconds !== undefined) {
+    if (!isRecord(value.perKeySeconds)) return false;
+    const validStones = new Set<KeyId>(KEY_ORDER);
+    for (const [id, seconds] of Object.entries(value.perKeySeconds)) {
+      if (!validStones.has(id as KeyId)) return false;
       if (!isFiniteNumber(seconds) || seconds < 0 || seconds > MAX_RESUME_SECONDS) return false;
     }
   }

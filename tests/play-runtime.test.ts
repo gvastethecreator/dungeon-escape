@@ -6,7 +6,7 @@ import {
   type PlayWorldUpdate,
 } from "../src/game/PlayRuntime";
 import type { PersistedRunSession } from "../src/game/RunSession";
-import { STONE_ORDER, type StoneId } from "../src/ui/copy";
+import { KEY_ORDER, type KeyId } from "../src/ui/copy";
 
 type TestDungeon = { id: string };
 type TestMood = { id: string };
@@ -38,8 +38,8 @@ class FakeWorld implements PlayWorldPort<TestDungeon, TestMood, TestPlayer, Test
     return next;
   }
 
-  restoreSession(foundStoneIds: readonly StoneId[]): void {
-    this.calls.push(`restoreSession:${foundStoneIds.join(",")}`);
+  restoreSession(foundKeyIds: readonly KeyId[]): void {
+    this.calls.push(`restoreSession:${foundKeyIds.join(",")}`);
   }
 
   restoreRuntimeProgress(
@@ -58,11 +58,11 @@ class FakeWorld implements PlayWorldPort<TestDungeon, TestMood, TestPlayer, Test
 
 function worldUpdate(over: Partial<TestWorldUpdate> = {}): TestWorldUpdate {
   return {
-    collectedStoneId: null,
+    collectedKeyId: null,
     collectedPickup: null,
-    stonesFound: 0,
-    stonesTotal: STONE_ORDER.length,
-    portalOpen: false,
+    keysFound: 0,
+    keysTotal: KEY_ORDER.length,
+    gateOpen: false,
     resolveGain: 0,
     damage: 0,
     reachedLockedExit: false,
@@ -95,7 +95,7 @@ describe("PlayRuntime", () => {
       resolve: 100,
       runMode: "playing",
       exitReached: false,
-      quest: { stonesFound: 0, portalOpen: false, isRunning: true },
+      quest: { keysFound: 0, gateOpen: false, isRunning: true },
     });
   });
 
@@ -137,8 +137,8 @@ describe("PlayRuntime", () => {
     const { runtime, world } = createRuntime();
     runtime.load({ dungeon, mood });
     const update = worldUpdate({
-      collectedStoneId: "ember",
-      collectedPickup: { kind: "stone", position: { x: 1, y: 2, z: 3 } },
+      collectedKeyId: "bone",
+      collectedPickup: { kind: "key", position: { x: 1, y: 2, z: 3 } },
       frame: 7,
     });
     world.updates.push(update);
@@ -149,11 +149,11 @@ describe("PlayRuntime", () => {
     expect(result.effects).toMatchObject({
       playPickup: true,
       sessionChanged: true,
-      pickup: { stoneId: "ember" },
+      pickup: { keyId: "bone" },
     });
-    expect(result.state.quest.foundStoneIds).toEqual(["ember"]);
+    expect(result.state.quest.foundKeyIds).toEqual(["bone"]);
     expect(Object.isFrozen(result.state)).toBe(true);
-    expect(Object.isFrozen(result.state.quest.foundStoneIds)).toBe(true);
+    expect(Object.isFrozen(result.state.quest.foundKeyIds)).toBe(true);
   });
 
   test("reuses immutable state between transitions", () => {
@@ -174,8 +174,8 @@ describe("PlayRuntime", () => {
     runtime.load({ dungeon, mood });
     world.updates.push(
       worldUpdate({
-        collectedStoneId: "ember",
-        collectedPickup: { kind: "stone", position: { x: 1, y: 2, z: 3 } },
+        collectedKeyId: "bone",
+        collectedPickup: { kind: "key", position: { x: 1, y: 2, z: 3 } },
       }),
     );
     runtime.step({ delta: 0.016, player, atExit: false });
@@ -184,13 +184,13 @@ describe("PlayRuntime", () => {
 
     expect(snapshot).toMatchObject({
       resolve: 100,
-      foundStoneIds: ["ember"],
+      foundKeyIds: ["bone"],
       runMode: "playing",
       runSeconds: 0.016,
-      perStoneSeconds: { ember: 0.016 },
+      perKeySeconds: { bone: 0.016 },
     });
     expect(Object.isFrozen(snapshot)).toBe(true);
-    expect(Object.isFrozen(snapshot.foundStoneIds)).toBe(true);
+    expect(Object.isFrozen(snapshot.foundKeyIds)).toBe(true);
   });
 
   test("keeps the run clock frozen while the host does not step play", () => {
@@ -211,12 +211,12 @@ describe("PlayRuntime", () => {
     const { runtime, world } = createRuntime();
     const persisted: PersistedRunSession = {
       resolve: 62,
-      foundStoneIds: ["ember", "crypt"],
-      portalOpen: false,
+      foundKeyIds: ["bone", "eye"],
+      gateOpen: false,
       runMode: "playing",
       exitReached: false,
       runSeconds: 44,
-      perStoneSeconds: { ember: 12, crypt: 31 },
+      perKeySeconds: { bone: 12, eye: 31 },
     };
 
     const state = runtime.load({
@@ -241,7 +241,7 @@ describe("PlayRuntime", () => {
     expect(state).toMatchObject({
       resolve: 62,
       runMode: "playing",
-      quest: { foundStoneIds: ["ember", "crypt"], isRunning: true },
+      quest: { foundKeyIds: ["bone", "eye"], isRunning: true },
     });
     expect(runtime.snapshot().runSeconds).toBe(44);
   });
@@ -252,8 +252,8 @@ describe("PlayRuntime", () => {
     world.calls.length = 0;
     const persisted: PersistedRunSession = {
       resolve: 38,
-      foundStoneIds: ["verdant"],
-      portalOpen: false,
+      foundKeyIds: ["crown"],
+      gateOpen: false,
       runMode: "playing",
       exitReached: false,
       runSeconds: 27,
@@ -264,18 +264,18 @@ describe("PlayRuntime", () => {
     expect(world.calls).toEqual(["restoreSession:verdant", "restoreRuntimeProgress:27:0:0:4:7"]);
     expect(state).toMatchObject({
       resolve: 38,
-      quest: { foundStoneIds: ["verdant"], isRunning: true },
+      quest: { foundKeyIds: ["crown"], isRunning: true },
     });
   });
 
   test("keeps fatal damage ahead of an open exit in the same frame", () => {
     const { runtime, world } = createRuntime();
     runtime.load({ dungeon, mood });
-    for (const [index, id] of STONE_ORDER.entries()) {
+    for (const [index, id] of KEY_ORDER.entries()) {
       world.updates.push(
         worldUpdate({
-          collectedStoneId: id,
-          collectedPickup: { kind: "stone", position: { x: index, y: 0, z: 0 } },
+          collectedKeyId: id,
+          collectedPickup: { kind: "key", position: { x: index, y: 0, z: 0 } },
         }),
       );
       runtime.step({ delta: 0.016, player, atExit: false });
@@ -312,15 +312,15 @@ describe("PlayRuntime", () => {
       resolve: 100,
       runMode: "playing",
       exitReached: false,
-      quest: { foundStoneIds: [...STONE_ORDER], portalOpen: true, escaped: false, isRunning: true },
+      quest: { foundKeyIds: [...KEY_ORDER], gateOpen: true, escaped: false, isRunning: true },
     });
     expect(runtime.loadFixture("won")).toMatchObject({
       resolve: 100,
       runMode: "won",
       exitReached: true,
-      quest: { foundStoneIds: [...STONE_ORDER], portalOpen: true, escaped: true },
+      quest: { foundKeyIds: [...KEY_ORDER], gateOpen: true, escaped: true },
     });
-    expect(world.calls).toContain(`restoreSession:${STONE_ORDER.join(",")}`);
+    expect(world.calls).toContain(`restoreSession:${KEY_ORDER.join(",")}`);
   });
 
   test("disposes the world once when called repeatedly", () => {

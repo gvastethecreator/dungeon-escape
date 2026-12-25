@@ -12,24 +12,12 @@ import {
   planOffensePowerKind,
 } from "../game/OffensePowerPlan";
 import { roomTheme } from "./RoomArtDirection";
-import { hasValidPortalPlacementContract, selectMagicStonePlacements } from "./MagicStonePlacement";
-import type { StoneId } from "../ui/copy";
+import { hasValidGatePlacementContract, selectKeyPlacements } from "./KeyPlacement";
+import type { KeyId } from "../ui/copy";
 import type { ChestRewardKind } from "./StaticDungeonActorTypes";
-import type { DungeonData, DungeonRoom, DungeonStair, GridCell } from "../dungeon/types";
+import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 
-export const RESIDENT_DUNGEON_PLAN_VERSION = "rdl17-v3";
-
-export interface ResidentDungeonStairPlan {
-  readonly id: string;
-  readonly shaftId: string;
-  readonly direction: "up" | "down";
-  readonly targetFloor: number;
-  readonly anchor: GridCell;
-  readonly yaw: number;
-  /** Linear cell indices; no Three.js values cross the planner seam. */
-  readonly footprint: Uint32Array;
-  readonly catalogKey: string;
-}
+export const RESIDENT_DUNGEON_PLAN_VERSION = "rdl17-v4";
 
 export interface ResidentDungeonRoomPlan {
   readonly id: number;
@@ -99,8 +87,8 @@ export interface ResidentDungeonAtmospherePlan {
 }
 
 export interface ResidentDungeonObjectivePlan {
-  readonly kind: "stone";
-  readonly stoneId: StoneId;
+  readonly kind: "key";
+  readonly keyId: KeyId;
   readonly roomId: number;
   readonly cell: GridCell;
   readonly offsetX: number;
@@ -108,7 +96,7 @@ export interface ResidentDungeonObjectivePlan {
   readonly catalogKey: string;
 }
 
-export interface ResidentDungeonPortalPlan {
+export interface ResidentDungeonGatePlan {
   readonly required: boolean;
   readonly cell: GridCell;
   readonly catalogKey: string;
@@ -157,26 +145,15 @@ export interface ResidentDungeonFloorPlan {
   readonly floorCells: Uint32Array;
   /** Boundary wall cells used by wall fixtures and atmosphere. */
   readonly boundaryWallCells: Uint32Array;
-  readonly openVerticalCells: Uint32Array;
-  readonly stairs: readonly ResidentDungeonStairPlan[];
   readonly rooms: readonly ResidentDungeonRoomPlan[];
   readonly doorways: readonly ResidentDungeonDoorwayPlan[];
   readonly roomWallArt: readonly ResidentDungeonRoomWallArtPlan[];
   readonly light: ResidentDungeonLightPlan;
   readonly atmosphere: ResidentDungeonAtmospherePlan;
   readonly objectives: readonly ResidentDungeonObjectivePlan[];
-  readonly portal: ResidentDungeonPortalPlan;
+  readonly gate: ResidentDungeonGatePlan;
   readonly rewards: ResidentDungeonRewardPlan;
   readonly catalogKeys: readonly string[];
-}
-
-export interface ResidentDungeonShaftPlan {
-  readonly shaftId: string;
-  readonly lowerFloor: number;
-  readonly upperFloor: number;
-  readonly anchor: GridCell;
-  readonly yaw: number;
-  readonly footprint: Uint32Array;
 }
 
 export interface ResidentDungeonPlan {
@@ -184,7 +161,6 @@ export interface ResidentDungeonPlan {
   readonly rootSeed: string;
   readonly floorCount: number;
   readonly floors: readonly ResidentDungeonFloorPlan[];
-  readonly shafts: readonly ResidentDungeonShaftPlan[];
   readonly hash: string;
 }
 
@@ -192,10 +168,6 @@ export interface ResidentDungeonPlanOptions {
   readonly moodId?: string;
   readonly decorDensity?: number;
   readonly phoenixArmed?: boolean;
-}
-
-function encodeCell(cell: GridCell, width: number): number {
-  return cell.y * width + cell.x;
 }
 
 function collectCells(
@@ -462,30 +434,6 @@ function planRewards(
   };
 }
 
-function copyStair(stair: DungeonStair, width: number): ResidentDungeonStairPlan {
-  return {
-    id: stair.id,
-    shaftId: stair.shaftId,
-    direction: stair.direction,
-    targetFloor: stair.targetFloor,
-    anchor: { ...stair.cell },
-    yaw: stair.yaw,
-    footprint: Uint32Array.from(stair.footprint.map((cell) => encodeCell(cell, width))),
-    catalogKey: `staircase/v2:${stair.shaftId}:${stair.direction}`,
-  };
-}
-
-function copyShaft(lowerFloor: number, stair: ResidentDungeonStairPlan): ResidentDungeonShaftPlan {
-  return {
-    shaftId: stair.shaftId,
-    lowerFloor,
-    upperFloor: stair.targetFloor,
-    anchor: { ...stair.anchor },
-    yaw: stair.yaw,
-    footprint: new Uint32Array(stair.footprint),
-  };
-}
-
 function copyRoom(dungeon: DungeonData, room: DungeonRoom): ResidentDungeonRoomPlan {
   return {
     id: room.id,
@@ -524,16 +472,16 @@ function lightMode(moodId?: string): ResidentDungeonLightPlan["mode"] {
 }
 
 function copyObjective(
-  placement: ReturnType<typeof selectMagicStonePlacements>[number],
+  placement: ReturnType<typeof selectKeyPlacements>[number],
 ): ResidentDungeonObjectivePlan {
   return {
-    kind: "stone",
-    stoneId: placement.stoneId,
+    kind: "key",
+    keyId: placement.keyId,
     roomId: placement.room.id,
     cell: { ...placement.cell },
     offsetX: placement.offsetX,
     offsetZ: placement.offsetZ,
-    catalogKey: `objective/v2:stone:${placement.stoneId}:room:${placement.room.id}`,
+    catalogKey: `objective/v2:key:${placement.keyId}:room:${placement.room.id}`,
   };
 }
 
@@ -554,7 +502,7 @@ function appendTyped(values: Uint32Array, target: string[]): void {
 }
 
 function computePlanHash(
-  plan: Pick<ResidentDungeonPlan, "version" | "rootSeed" | "floorCount" | "floors" | "shafts">,
+  plan: Pick<ResidentDungeonPlan, "version" | "rootSeed" | "floorCount" | "floors">,
 ): string {
   const hashParts: string[] = [plan.version, plan.rootSeed, String(plan.floorCount)];
   for (const floor of plan.floors) {
@@ -563,14 +511,13 @@ function computePlanHash(
     );
     appendTyped(floor.floorCells, hashParts);
     appendTyped(floor.boundaryWallCells, hashParts);
-    appendTyped(floor.openVerticalCells, hashParts);
     hashParts.push(
       `rooms:${floor.rooms.length}:doorways:${floor.doorways.length}`,
       `roomWallArt:${floor.roomWallArt.length}`,
       `light:${floor.light.mode}:${floor.light.seed}:${floor.light.roomCount}:${floor.light.boundaryWallCount}`,
       `lightTargets:${floor.light.torchTarget}:${floor.light.floorFireTarget}:fixtures:${floor.light.fixtures.length}`,
       `atmosphere:${floor.atmosphere.seed}:${floor.atmosphere.ambientSeed}:${floor.atmosphere.roomCount}:${floor.atmosphere.floorCellCount}:${floor.atmosphere.boundaryWallCount}:${floor.atmosphere.profileKey}`,
-      `portal:${floor.portal.required}:${floor.portal.cell.x},${floor.portal.cell.y}:${floor.portal.catalogKey}`,
+      `gate:${floor.gate.required}:${floor.gate.cell.x},${floor.gate.cell.y}:${floor.gate.catalogKey}`,
       `rewards:${floor.rewards.slots.length}:${floor.rewards.healthDepths.length}:${floor.rewards.freeFlasks}:${floor.rewards.corridorFlasks}:${floor.rewards.shotguns}:${floor.rewards.placePhoenix}:${floor.rewards.freePowers.join(",")}`,
       `healthIds:${floor.rewards.healthChestIds.join(",")}:freePickups:${floor.rewards.freePickups.length}`,
     );
@@ -596,7 +543,7 @@ function computePlanHash(
     }
     for (const objective of floor.objectives) {
       hashParts.push(
-        `objective:${objective.catalogKey}:${objective.stoneId}:${objective.roomId}:${objective.cell.x},${objective.cell.y}:${objective.offsetX}:${objective.offsetZ}`,
+        `objective:${objective.catalogKey}:${objective.keyId}:${objective.roomId}:${objective.cell.x},${objective.cell.y}:${objective.offsetX}:${objective.offsetZ}`,
       );
     }
     for (const reward of floor.rewards.slots) {
@@ -610,44 +557,13 @@ function computePlanHash(
         `pickup:${pickup.id}:${pickup.floorIndex}:${pickup.catalogKey}:${pickup.kind}:${pickup.source}`,
       );
     }
-    for (const stair of floor.stairs) {
-      hashParts.push(
-        `${stair.id}:${stair.shaftId}:${stair.direction}:${stair.targetFloor}:${stair.anchor.x},${stair.anchor.y}:${stair.yaw.toFixed(6)}`,
-      );
-      appendTyped(stair.footprint, hashParts);
-    }
-  }
-  for (const shaft of plan.shafts) {
-    const lower = plan.floors[shaft.lowerFloor];
-    const upper = plan.floors[shaft.upperFloor];
-    const lowerStair = lower?.stairs.find(
-      (stair) => stair.shaftId === shaft.shaftId && stair.direction === "up",
-    );
-    const upperStair = upper?.stairs.find(
-      (stair) => stair.shaftId === shaft.shaftId && stair.direction === "down",
-    );
-    if (!lowerStair || !upperStair) {
-      throw new Error(`ResidentDungeonPlan shaft ${shaft.shaftId} is not walkable on both floors.`);
-    }
-    if (
-      upperStair.targetFloor !== shaft.lowerFloor ||
-      lowerStair.targetFloor !== shaft.upperFloor ||
-      upperStair.footprint.length !== shaft.footprint.length ||
-      upperStair.footprint.some((cell, index) => cell !== shaft.footprint[index])
-    ) {
-      throw new Error(`ResidentDungeonPlan shaft ${shaft.shaftId} lost aligned stair metadata.`);
-    }
-    hashParts.push(
-      `${shaft.shaftId}:${shaft.lowerFloor}:${shaft.upperFloor}:${shaft.anchor.x},${shaft.anchor.y}:${shaft.yaw.toFixed(6)}`,
-    );
-    appendTyped(shaft.footprint, hashParts);
   }
   return fnv1a32(hashParts.join("|"));
 }
 
 /**
- * Build a serializable architecture/stair plan for an already generated
- * resident stack. It copies only scalar metadata and typed cell indices; no
+ * Build a serializable architecture plan for an already generated
+ * resident floor set. It copies only scalar metadata and typed cell indices; no
  * Three.js resource, scene node, material, or geometry can enter this object.
  */
 export function createResidentDungeonPlan(
@@ -659,8 +575,6 @@ export function createResidentDungeonPlan(
   const expectedCount = floors.length;
   const normalizedRootSeed = rootSeed.trim() || "BLACK-FLAG";
   const plans: ResidentDungeonFloorPlan[] = [];
-  const shafts: ResidentDungeonShaftPlan[] = [];
-  const shaftIds = new Set<string>();
 
   floors.forEach((dungeon, position) => {
     const floorIndex = dungeon.floor?.index ?? position;
@@ -670,29 +584,17 @@ export function createResidentDungeonPlan(
     if (floors.length > 1 && dungeon.floor && dungeon.floor.count !== expectedCount) {
       throw new Error(`ResidentDungeonPlan floor ${floorIndex} declares ${dungeon.floor.count}.`);
     }
-    const stairs = (dungeon.floor?.stairs ?? []).map((stair) => copyStair(stair, dungeon.width));
-    for (const stair of stairs) {
-      if (floors.length === 1 || stair.direction !== "up") continue;
-      if (shaftIds.has(stair.shaftId)) {
-        throw new Error(`ResidentDungeonPlan duplicated shaft ${stair.shaftId}.`);
-      }
-      shaftIds.add(stair.shaftId);
-      shafts.push(copyShaft(floorIndex, stair));
-    }
     const floorCells = collectCells(dungeon, (x, y) => cellIsFloor(dungeon, x, y));
     const boundaryCells = boundaryWallCells(dungeon);
-    const openVerticalCells = Uint32Array.from(
-      (dungeon.floor?.openVerticalCells ?? []).map((cell) => encodeCell(cell, dungeon.width)),
-    );
     const rooms = dungeon.rooms.map((room) => copyRoom(dungeon, room));
     const doorways = (dungeon.topology?.doorways ?? []).map(copyDoorway);
     const roomWallArt: readonly ResidentDungeonRoomWallArtPlan[] = planRoomWallArt(dungeon);
-    const objectivePlacements = selectMagicStonePlacements(dungeon).map(copyObjective);
-    const portal = {
-      required: hasValidPortalPlacementContract(dungeon),
+    const objectivePlacements = selectKeyPlacements(dungeon).map(copyObjective);
+    const gate = {
+      required: hasValidGatePlacementContract(dungeon),
       cell: { ...dungeon.exit },
-      catalogKey: `portal/v2:exit:${dungeon.exit.x}:${dungeon.exit.y}`,
-    } satisfies ResidentDungeonPortalPlan;
+      catalogKey: `gate/v2:exit:${dungeon.exit.x}:${dungeon.exit.y}`,
+    } satisfies ResidentDungeonGatePlan;
     const rewards = planRewards(dungeon, floorIndex, options.moodId, options.phoenixArmed === true);
     const plannedLights = planLightFixtures(
       dungeon,
@@ -726,20 +628,17 @@ export function createResidentDungeonPlan(
       topologySignature: dungeon.topologySignature,
       floorCells,
       boundaryWallCells: boundaryCells,
-      openVerticalCells,
-      stairs,
       rooms: Object.freeze(rooms),
       doorways: Object.freeze(doorways),
       roomWallArt,
       light,
       atmosphere,
       objectives: Object.freeze(objectivePlacements),
-      portal,
+      gate,
       rewards,
       catalogKeys: Object.freeze([
         `surface/v2:floor:${dungeon.width}x${dungeon.height}`,
         `surface/v2:wall:${dungeon.width}x${dungeon.height}`,
-        ...stairs.map((stair) => stair.catalogKey),
         ...roomWallArt.map((art) => art.catalogKey),
       ]),
     });
@@ -750,7 +649,6 @@ export function createResidentDungeonPlan(
     rootSeed: normalizedRootSeed,
     floorCount: expectedCount,
     floors: Object.freeze(plans),
-    shafts: Object.freeze(shafts),
   } satisfies Omit<ResidentDungeonPlan, "hash">;
   return Object.freeze({ ...plan, hash: computePlanHash(plan) });
 }
@@ -763,10 +661,7 @@ export function serializeResidentDungeonPlan(plan: ResidentDungeonPlan): string 
       ...floor,
       floorCells: Array.from(floor.floorCells),
       boundaryWallCells: Array.from(floor.boundaryWallCells),
-      openVerticalCells: Array.from(floor.openVerticalCells),
-      stairs: floor.stairs.map((stair) => ({ ...stair, footprint: Array.from(stair.footprint) })),
     })),
-    shafts: plan.shafts.map((shaft) => ({ ...shaft, footprint: Array.from(shaft.footprint) })),
   });
 }
 
@@ -828,22 +723,8 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
     throw new Error("ResidentDungeonPlan payload version is unsupported.");
   }
   const floorValues = asArray(root.floors, "floors");
-  const shaftValues = asArray(root.shafts, "shafts");
   const floors = floorValues.map((entry, floorIndex) => {
     const value = asRecord(entry, `floors[${floorIndex}]`);
-    const stairs = asArray(value.stairs, `floors[${floorIndex}].stairs`).map((entry, index) => {
-      const stair = asRecord(entry, `floors[${floorIndex}].stairs[${index}]`);
-      return {
-        id: asString(stair.id, "stair.id"),
-        shaftId: asString(stair.shaftId, "stair.shaftId"),
-        direction: asString(stair.direction, "stair.direction") as "up" | "down",
-        targetFloor: asNumber(stair.targetFloor, "stair.targetFloor"),
-        anchor: asCell(stair.anchor, "stair.anchor"),
-        yaw: asNumber(stair.yaw, "stair.yaw"),
-        footprint: asTypedCells(stair.footprint, "stair.footprint"),
-        catalogKey: asString(stair.catalogKey, "stair.catalogKey"),
-      } satisfies ResidentDungeonStairPlan;
-    });
     const rooms = asArray(value.rooms, `floors[${floorIndex}].rooms`).map((entry, index) => {
       const room = asRecord(entry, `floors[${floorIndex}].rooms[${index}]`);
       return {
@@ -891,8 +772,8 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       (entry, index) => {
         const objective = asRecord(entry, `floors[${floorIndex}].objectives[${index}]`);
         return {
-          kind: "stone",
-          stoneId: asString(objective.stoneId, "objective.stoneId") as StoneId,
+          kind: "key",
+          keyId: asString(objective.keyId, "objective.keyId") as KeyId,
           roomId: asNumber(objective.roomId, "objective.roomId"),
           cell: asCell(objective.cell, "objective.cell"),
           offsetX: asNumber(objective.offsetX, "objective.offsetX"),
@@ -937,7 +818,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       };
     });
     const atmosphere = asRecord(value.atmosphere, `floors[${floorIndex}].atmosphere`);
-    const portal = asRecord(value.portal, `floors[${floorIndex}].portal`);
+    const gate = asRecord(value.gate, `floors[${floorIndex}].gate`);
     const rewards = asRecord(value.rewards, `floors[${floorIndex}].rewards`);
     const rewardSlots: ResidentDungeonRewardSlotPlan[] = asArray(
       rewards.slots,
@@ -1022,8 +903,6 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       topologySignature: asString(value.topologySignature, "topologySignature"),
       floorCells: asTypedCells(value.floorCells, "floorCells"),
       boundaryWallCells: asTypedCells(value.boundaryWallCells, "boundaryWallCells"),
-      openVerticalCells: asTypedCells(value.openVerticalCells, "openVerticalCells"),
-      stairs: Object.freeze(stairs),
       rooms: Object.freeze(rooms),
       doorways: Object.freeze(doorways),
       roomWallArt: Object.freeze(roomWallArt),
@@ -1051,10 +930,10 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
         profileKey: asString(atmosphere.profileKey, "atmosphere.profileKey"),
       },
       objectives: Object.freeze(objectives),
-      portal: {
-        required: asBoolean(portal.required, "portal.required"),
-        cell: asCell(portal.cell, "portal.cell"),
-        catalogKey: asString(portal.catalogKey, "portal.catalogKey"),
+      gate: {
+        required: asBoolean(gate.required, "gate.required"),
+        cell: asCell(gate.cell, "gate.cell"),
+        catalogKey: asString(gate.catalogKey, "gate.catalogKey"),
       },
       rewards: {
         slots: Object.freeze(rewardSlots),
@@ -1086,23 +965,11 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       ),
     } satisfies ResidentDungeonFloorPlan;
   });
-  const shafts = shaftValues.map((entry, index) => {
-    const shaft = asRecord(entry, `shafts[${index}]`);
-    return {
-      shaftId: asString(shaft.shaftId, "shaft.shaftId"),
-      lowerFloor: asNumber(shaft.lowerFloor, "shaft.lowerFloor"),
-      upperFloor: asNumber(shaft.upperFloor, "shaft.upperFloor"),
-      anchor: asCell(shaft.anchor, "shaft.anchor"),
-      yaw: asNumber(shaft.yaw, "shaft.yaw"),
-      footprint: asTypedCells(shaft.footprint, "shaft.footprint"),
-    } satisfies ResidentDungeonShaftPlan;
-  });
   const plan = {
     version: RESIDENT_DUNGEON_PLAN_VERSION,
     rootSeed: asString(root.rootSeed, "rootSeed"),
     floorCount: asNumber(root.floorCount, "floorCount"),
     floors: Object.freeze(floors),
-    shafts: Object.freeze(shafts),
   } satisfies Omit<ResidentDungeonPlan, "hash">;
   if (plan.floorCount !== floors.length)
     throw new Error("ResidentDungeonPlan floor count changed.");

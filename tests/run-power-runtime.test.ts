@@ -91,6 +91,6 @@ describe("RunPowerRuntime", () => {
 
   test("applyPickupToRunPowers returns false for stone", () => {
     const state = createRunPowerRuntime();
-    expect(applyPickupToRunPowers(state, "stone")).toBe(false);
+    expect(applyPickupToRunPowers(state, "key")).toBe(false);
   });
 });

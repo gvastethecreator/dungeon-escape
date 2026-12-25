@@ -2,20 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import { FLOOR, generateDungeon } from "../src/dungeon/generateDungeon";
 import {
-  hasValidMagicStonePlacementContract,
-  hasValidPortalPlacementContract,
-  magicStoneClearanceCells,
-  selectMagicStonePlacements,
-} from "../src/world/MagicStonePlacement";
+  hasValidKeyPlacementContract,
+  hasValidGatePlacementContract,
+  keyClearanceCells,
+  selectKeyPlacements,
+} from "../src/world/KeyPlacement";
 
-describe("magic stone clearance", () => {
+describe("key clearance", () => {
   test("selects four reachable objective cells across room sizes and seeds", () => {
     for (const roomTarget of [2, 4, 8, 16, 24, 32, 48]) {
       for (let index = 0; index < 12; index += 1) {
         const dungeon = generateDungeon(`STONE-CLEAR-${roomTarget}-${index}`, { roomTarget });
-        const placements = selectMagicStonePlacements(dungeon);
+        const placements = selectKeyPlacements(dungeon);
         expect(placements).toHaveLength(4);
-        expect(hasValidMagicStonePlacementContract(dungeon, placements)).toBe(true);
+        expect(hasValidKeyPlacementContract(dungeon, placements)).toBe(true);
         expect(new Set(placements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(4);
         for (const placement of placements) {
           for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
@@ -26,7 +26,7 @@ describe("magic stone clearance", () => {
             }
           }
         }
-        const clearance = magicStoneClearanceCells(dungeon, placements);
+        const clearance = keyClearanceCells(dungeon, placements);
         // Prefer 3×3 pads (36 when disjoint); adjacent seats may share clearance cells.
         expect(clearance.length).toBeGreaterThanOrEqual(4);
         for (const placement of placements) {
@@ -38,7 +38,7 @@ describe("magic stone clearance", () => {
     }
   });
 
-  test("always materializes four stones and a reachable portal on thin corridors", () => {
+  test("always materializes four keys and a reachable gate on thin corridors", () => {
     // spawn + exit + four free seats is the minimum complete objective budget.
     const width = 20;
     const height = 5;
@@ -99,9 +99,9 @@ describe("magic stone clearance", () => {
         exitDistance: 5,
       },
     };
-    const placements = selectMagicStonePlacements(dungeon as never);
+    const placements = selectKeyPlacements(dungeon as never);
     expect(placements).toHaveLength(4);
-    expect(hasValidMagicStonePlacementContract(dungeon as never, placements)).toBe(true);
-    expect(hasValidPortalPlacementContract(dungeon as never)).toBe(true);
+    expect(hasValidKeyPlacementContract(dungeon as never, placements)).toBe(true);
+    expect(hasValidGatePlacementContract(dungeon as never)).toBe(true);
   });
 });

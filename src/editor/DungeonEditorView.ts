@@ -25,8 +25,6 @@ interface ViewTransform {
   originY: number;
 }
 
-const EDITOR_STONE_SHEET_IDS = ["ember", "ash", "crypt", "verdant"] as const;
-
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -82,8 +80,6 @@ export class DungeonEditorView {
   private bakedFloorTile: HTMLCanvasElement | null = null;
   private bakedWallTile: HTMLCanvasElement | null = null;
   private bakedTileKey: string | null = null;
-  private readonly stoneImages = new Map<string, HTMLImageElement>();
-  private readonly stoneImageLoads = new Map<string, Promise<void>>();
   private texturesReady = false;
   private mood: DungeonMood = getDungeonMood("ash");
   private lighting: EditorLightingProfile = resolveEditorLightingProfile("ash");
@@ -139,9 +135,6 @@ export class DungeonEditorView {
       this.applyMood(mood);
     } else {
       void this.loadBiomeTextures(this.mood.id);
-    }
-    if (this.projection?.stones.length) {
-      void this.loadSharedFeatureImages(this.projection);
     }
     if (!sameMap) this.scheduleDraw();
   }
@@ -272,29 +265,6 @@ export class DungeonEditorView {
       });
     this.biomeImageLoads.set(moodId, request);
     return request;
-  }
-
-  private loadStoneImage(id: (typeof EDITOR_STONE_SHEET_IDS)[number]): Promise<void> {
-    if (this.stoneImages.has(id)) return Promise.resolve();
-    const pending = this.stoneImageLoads.get(id);
-    if (pending) return pending;
-    const request = loadImage(`/assets/sprites/keyed/${id}-sheet.webp`)
-      .then((image) => {
-        this.stoneImages.set(id, image);
-        this.scheduleDraw();
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        this.stoneImageLoads.delete(id);
-      });
-    this.stoneImageLoads.set(id, request);
-    return request;
-  }
-
-  private async loadSharedFeatureImages(projection: DungeonEditorProjection): Promise<void> {
-    const stoneIds = new Set<(typeof EDITOR_STONE_SHEET_IDS)[number]>();
-    for (const stone of projection.stones) stoneIds.add(stone.id);
-    await Promise.all([...stoneIds].map((id) => this.loadStoneImage(id)));
   }
 
   private getTransform(width: number, height: number): ViewTransform {
@@ -433,7 +403,7 @@ export class DungeonEditorView {
     }
 
     this.drawMapLighting(context, projection, view, width, height);
-    this.drawStones(context, projection, view);
+    this.drawKeys(context, projection, view);
 
     if (this.debug) {
       context.lineWidth = 1;
@@ -590,9 +560,9 @@ export class DungeonEditorView {
       context.fillRect(x - size, y - size, size * 2, size * 2);
     };
     const glowSize = Math.max(5, view.scale * 3.4);
-    for (const stone of projection.stones)
+    for (const key of projection.keys)
       drawGlow(
-        stone.cell,
+        key.cell,
         this.mood.mistColor,
         this.lighting.mapGlowOpacity * 0.64,
         glowSize * 0.82,
@@ -601,7 +571,7 @@ export class DungeonEditorView {
     context.restore();
   }
 
-  private drawStones(
+  private drawKeys(
     context: CanvasRenderingContext2D,
     projection: DungeonEditorProjection,
     view: ViewTransform,
@@ -610,25 +580,18 @@ export class DungeonEditorView {
       x: view.originX + (cell.x + 0.5) * view.scale,
       y: view.originY + (cell.y + 0.5) * view.scale,
     });
-    for (const stone of projection.stones) {
-      const point = center(stone.cell);
-      const image = this.stoneImages.get(stone.id);
-      if (!image) continue;
-      const iconSize = Math.max(10, Math.min(26, view.scale * 2.4));
+    for (const key of projection.keys) {
+      const point = center(key.cell);
+      const size = Math.max(5, view.scale);
       context.save();
-      context.shadowColor = "rgba(98, 160, 178, 0.78)";
-      context.shadowBlur = Math.max(2, iconSize * 0.16);
-      context.drawImage(
-        image,
-        0,
-        0,
-        image.width / 2,
-        image.height / 2,
-        point.x - iconSize / 2,
-        point.y - iconSize / 2,
-        iconSize,
-        iconSize,
-      );
+      context.strokeStyle = "#f6c970";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(point.x, point.y - size * 0.35, size * 0.32, 0, Math.PI * 2);
+      context.moveTo(point.x, point.y);
+      context.lineTo(point.x, point.y + size * 0.7);
+      context.lineTo(point.x + size * 0.35, point.y + size * 0.7);
+      context.stroke();
       context.restore();
     }
   }

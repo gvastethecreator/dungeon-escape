@@ -1,37 +1,37 @@
-import { COPY, STONE_ORDER, formatTime, type StoneId } from "../ui/copy";
+import { COPY, KEY_ORDER, formatTime, type KeyId } from "../ui/copy";
 
-export interface StoneFindRecord {
-  id: StoneId;
+export interface KeyFindRecord {
+  id: KeyId;
   foundAt: number;
 }
 
 export interface QuestSnapshot {
-  stonesFound: number;
-  stonesTotal: number;
-  foundIds: StoneId[];
-  portalOpen: boolean;
+  keysFound: number;
+  keysTotal: number;
+  foundIds: KeyId[];
+  gateOpen: boolean;
   escaped: boolean;
   runSeconds: number;
-  perStoneSeconds: Partial<Record<StoneId, number>>;
+  perKeySeconds: Partial<Record<KeyId, number>>;
   objectiveText: string;
   timerLabel: string;
-  stoneTimerLabel: string;
+  keyTimerLabel: string;
 }
 
 export interface PersistedQuestState {
-  foundIds: StoneId[];
+  foundIds: KeyId[];
   escaped: boolean;
   running: boolean;
   /** Active gameplay time when the snapshot was taken. */
   runSeconds?: number;
-  /** Per-stone find times in run seconds, when known. */
-  perStoneSeconds?: Partial<Record<StoneId, number>>;
+  /** Per-key find times in run seconds, when known. */
+  perKeySeconds?: Partial<Record<KeyId, number>>;
 }
 
 export class QuestState {
-  readonly totalStones = STONE_ORDER.length;
-  private readonly found = new Set<StoneId>();
-  private readonly foundAt = new Map<StoneId, number>();
+  readonly totalKeys = KEY_ORDER.length;
+  private readonly found = new Set<KeyId>();
+  private readonly foundAt = new Map<KeyId, number>();
   private startedAt = 0;
   private escapedAt: number | null = null;
   private running = false;
@@ -50,10 +50,10 @@ export class QuestState {
     const runSeconds = Math.max(0, state.runSeconds ?? 0);
     // Back the start time so the supplied active clock resumes at this offset.
     this.startedAt = nowMs - runSeconds * 1000;
-    for (const id of STONE_ORDER) {
+    for (const id of KEY_ORDER) {
       if (!state.foundIds.includes(id)) continue;
       this.found.add(id);
-      const foundAt = state.perStoneSeconds?.[id];
+      const foundAt = state.perKeySeconds?.[id];
       this.foundAt.set(
         id,
         typeof foundAt === "number" && Number.isFinite(foundAt)
@@ -73,23 +73,23 @@ export class QuestState {
     return this.running;
   }
 
-  get stonesFound(): number {
+  get keysFound(): number {
     return this.found.size;
   }
 
-  get portalOpen(): boolean {
-    return this.found.size >= this.totalStones;
+  get gateOpen(): boolean {
+    return this.found.size >= this.totalKeys;
   }
 
   get escaped(): boolean {
     return this.escapedAt !== null;
   }
 
-  hasStone(id: StoneId): boolean {
+  hasKey(id: KeyId): boolean {
     return this.found.has(id);
   }
 
-  collectStone(id: StoneId, nowMs = performance.now()): boolean {
+  collectKey(id: KeyId, nowMs = performance.now()): boolean {
     if (!this.running || this.found.has(id)) return false;
     this.found.add(id);
     this.foundAt.set(id, Math.max(0, (nowMs - this.startedAt) / 1000));
@@ -107,9 +107,9 @@ export class QuestState {
     return Math.max(0, (end - this.startedAt) / 1000);
   }
 
-  perStoneSeconds(): Partial<Record<StoneId, number>> {
-    const out: Partial<Record<StoneId, number>> = {};
-    for (const id of STONE_ORDER) {
+  perKeySeconds(): Partial<Record<KeyId, number>> {
+    const out: Partial<Record<KeyId, number>> = {};
+    for (const id of KEY_ORDER) {
       const t = this.foundAt.get(id);
       if (t !== undefined) out[id] = t;
     }
@@ -118,38 +118,38 @@ export class QuestState {
 
   objectiveText(): string {
     if (this.escaped) return COPY.objective.escape;
-    if (this.portalOpen) return COPY.objective.openPortal;
-    return COPY.objective.findStones(this.found.size, this.totalStones);
+    if (this.gateOpen) return COPY.objective.openGate;
+    return COPY.objective.findKeys(this.found.size, this.totalKeys);
   }
 
   snapshot(nowMs = performance.now()): QuestSnapshot {
-    const per = this.perStoneSeconds();
-    const stoneBits = STONE_ORDER.map((id) => {
+    const per = this.perKeySeconds();
+    const keyBits = KEY_ORDER.map((id) => {
       const t = per[id];
       return t === undefined
-        ? `${COPY.stones[id].slice(0, 1)}—`
-        : `${COPY.stones[id].slice(0, 1)}${formatTime(t)}`;
+        ? `${COPY.keys[id].slice(0, 1)}—`
+        : `${COPY.keys[id].slice(0, 1)}${formatTime(t)}`;
     }).join(" ");
     return {
-      stonesFound: this.found.size,
-      stonesTotal: this.totalStones,
-      foundIds: STONE_ORDER.filter((id) => this.found.has(id)),
-      portalOpen: this.portalOpen,
+      keysFound: this.found.size,
+      keysTotal: this.totalKeys,
+      foundIds: KEY_ORDER.filter((id) => this.found.has(id)),
+      gateOpen: this.gateOpen,
       escaped: this.escaped,
       runSeconds: this.runSeconds(nowMs),
-      perStoneSeconds: per,
+      perKeySeconds: per,
       objectiveText: this.objectiveText(),
       timerLabel: `${COPY.timer.run} ${formatTime(this.runSeconds(nowMs))}`,
-      stoneTimerLabel: `${COPY.timer.stones} ${stoneBits}`,
+      keyTimerLabel: `${COPY.timer.keys} ${keyBits}`,
     };
   }
 
   endSummary(nowMs = performance.now()): string {
-    const per = this.perStoneSeconds();
-    const stones = STONE_ORDER.map((id) => {
+    const per = this.perKeySeconds();
+    const keys = KEY_ORDER.map((id) => {
       const t = per[id];
-      return `${COPY.stones[id]} ${t === undefined ? "—" : formatTime(t)}`;
+      return `${COPY.keys[id]} ${t === undefined ? "—" : formatTime(t)}`;
     }).join(" · ");
-    return COPY.end.winCopy(this.runSeconds(nowMs), stones);
+    return COPY.end.winCopy(this.runSeconds(nowMs), keys);
   }
 }

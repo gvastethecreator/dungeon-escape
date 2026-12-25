@@ -66,12 +66,12 @@ export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
 
 export function musicTrackForBiome(
   moodId: string,
-  options?: { portalOpen?: boolean },
+  options?: { gateOpen?: boolean },
 ): BiomeMusicTrack | BiomePortalMusicTrack {
   const normalized = moodId.trim().toLowerCase();
   const base = `biome-${normalized}` as BiomeMusicTrack;
   const exploration: BiomeMusicTrack = base in MUSIC_ASSET_IDS ? base : "biome-ancient";
-  if (!options?.portalOpen) return exploration;
+  if (!options?.gateOpen) return exploration;
   const portal = `${exploration}-portal` as BiomePortalMusicTrack;
   return portal in MUSIC_ASSET_IDS ? portal : "biome-ancient-portal";
 }

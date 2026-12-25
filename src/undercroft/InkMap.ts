@@ -5,12 +5,12 @@ import { LOOKS, type Look, type Pen } from "./looks";
 
 export const KIND_LABELS: Record<Mark, string> = {
   entrance: "Entrance",
-  exit: "Exit",
+  exit: "Gate",
   safe: "Rest",
   skirmish: "Skirmish",
   arena: "Arena",
   treasure: "Treasure",
-  stone: "Stone",
+  key: "Key",
   lock: "Locked",
 };
 
@@ -18,9 +18,9 @@ const NOTES: Partial<Record<Mark, string>> = {
   arena: "A hard fight. Arrive in one piece.",
   treasure: "A dead end that pays.",
   safe: "A place to breathe.",
-  stone: "All four open the way out.",
+  key: "All four open the way out.",
 };
-const NOTE_LIMIT: Partial<Record<Mark, number>> = { stone: 4, arena: 2, treasure: 2, safe: 1 };
+const NOTE_LIMIT: Partial<Record<Mark, number>> = { key: 4, arena: 2, treasure: 2, safe: 1 };
 
 export interface Box {
   x: number;

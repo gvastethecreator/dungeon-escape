@@ -55,7 +55,6 @@ import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
-import { snapshotArsenal, STRIKES, WEAPON_ORDER, type WeaponId } from "./game/Arsenal";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
 import {
@@ -187,8 +186,6 @@ import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScre
 import { biomeHoverColor, biomeIconSrc } from "./systems/BiomeUi";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL } from "./game/PaceTuning";
-import { CombatFeedback } from "./ui/CombatFeedback";
-import { EncounterHud } from "./ui/EncounterHud";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
 import { createRendererInspector, type RendererDiagnostics } from "./debug/RendererInspector";
 import { elements } from "./ui/AppElements";
@@ -524,9 +521,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
   sprintMultiplier: PLAYER_SPRINT_MULT,
   mouseSensitivity: 0.00155,
   cameraMotion: 0.72,
-  acceleration: FEEL.acceleration,
-  deceleration: FEEL.deceleration,
-  lookResponse: FEEL.lookResponse,
+  lookResponse: 38,
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
@@ -550,7 +545,7 @@ const pause = new PauseSession({
   ledger: () => {
     const quest = playRuntime.state().quest;
     const clock = formatRunClock(Math.floor(playRuntime.runSeconds()));
-    return COPY.pause.ledger(clock, quest.stonesFound, quest.stonesTotal);
+    return COPY.pause.ledger(clock, quest.keysFound, quest.keysTotal);
   },
   canEnablePlayController,
   syncDisplayLab: () => displayLab.sync(),
@@ -564,28 +559,6 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
-const combatFeedback = new CombatFeedback({
-  audio,
-  addViewKick: (pitch, yaw) => controller.addViewKick(pitch, yaw),
-  joltHands: (strength) => {
-    if (!REDUCED_MOTION_QUERY.matches) playView.jolt(strength);
-  },
-  shake: (trauma) => playView.shake(trauma),
-  reducedMotion: () => REDUCED_MOTION_QUERY.matches,
-});
-const encounterHud = new EncounterHud(
-  {
-    root: elements.encounterStatus,
-    title: elements.encounterTitle,
-    detail: elements.encounterDetail,
-  },
-  (text, holdMs) => showObjectiveBanner(text, "hunt", holdMs, 700),
-);
-function announceWeapon(id: WeaponId): void {
-  showPickupFeedback(`${STRIKES[id].label} · ${WEAPON_ORDER.indexOf(id) + 1}`);
-  localRunSave.schedule();
-}
-
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
   onSelectSpawn: selectEditorSpawn,
 });
@@ -674,9 +647,6 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       mirrorCurseRemaining: world.mirrorCurseRemaining,
       spinCurseRemaining: world.spinCurseRemaining,
       phoenixCharges: world.phoenixChargeCount,
-      arsenal: snapshotArsenal(world.arsenal),
-      collapseRemaining: world.collapseRemaining,
-      clearedArenas: world.clearedArenas,
     },
     exploration,
     campaign: {
@@ -1017,8 +987,8 @@ function setActiveBiomeMusic(): void {
     setMusicBed(null);
     return;
   }
-  const portalOpen = playRuntime.state().quest.portalOpen;
-  setMusicBed(musicTrackForBiome(resolveActiveMood(dungeon).id, { portalOpen }));
+  const gateOpen = playRuntime.state().quest.gateOpen;
+  setMusicBed(musicTrackForBiome(resolveActiveMood(dungeon).id, { gateOpen }));
 }
 
 function readStoredMusicMuted(): boolean {
@@ -1546,15 +1516,15 @@ function startRendererWarmup(
 
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
 // without this guard it rebuilds the full QuestSnapshot + toggles DOM classes even
-// when no stone/portal state changed. We compare the cheap quest getters instead.
+// when no key/gate state changed. We compare the cheap quest getters instead.
 
 function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest)) return;
-  // The fourth stone opened the portal: one banner, and a stronger music bed.
+  // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   const finalFloor = !dungeon?.floor || dungeon.floor.index === dungeon.floor.count - 1;
   showObjectiveBanner(
-    finalFloor ? COPY.objective.openPortal : COPY.objective.portalBelow,
+    finalFloor ? COPY.objective.openGate : COPY.objective.gateBelow,
     "portal",
     3600,
     1500,
@@ -1572,13 +1542,12 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   controller.setSolidColliders(
     world.getSolidColliders(),
     world.getSupportHeightfields(),
-    world.getSupportTreads(),
   );
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.portalOpen);
-  elements.shell.dataset.stones = String(state.quest.stonesFound);
+  elements.shell.dataset.relic = String(state.quest.gateOpen);
+  elements.shell.dataset.stones = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
-  runHud.resetQuest(state.quest.portalOpen);
+  runHud.resetQuest(state.quest.gateOpen);
   updateResolve();
   updateObjective();
   if (state.runMode === "playing") closeEndOverlay();
@@ -2230,7 +2199,6 @@ async function activateDungeon(
     controller.setSolidColliders(
       world.getSolidColliders(),
       world.getSupportHeightfields(),
-      world.getSupportTreads(),
     );
   } finally {
     trace?.end("colliderIndex");
@@ -2256,17 +2224,15 @@ async function activateDungeon(
   );
   elements.shell.dataset.ready = "true";
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.portalOpen);
-  elements.shell.dataset.stones = String(state.quest.stonesFound);
+  elements.shell.dataset.relic = String(state.quest.gateOpen);
+  elements.shell.dataset.stones = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   damageTimer = 0;
-  combatFeedback.reset();
-  encounterHud.sync(null);
   resetVitalsHud();
   updateStaminaHud(1, false, false);
   playView.reset();
-  runHud.resetQuest(state.quest.portalOpen);
+  runHud.resetQuest(state.quest.gateOpen);
   if (persistBuild) {
     domainBridge.setEngineMode(engineMode);
     syncDomainExplore();
@@ -2277,7 +2243,7 @@ async function activateDungeon(
   runHud.syncStatus();
   updateObjective();
   // Intro objective: appears at run start, then fades so the scene stays clean.
-  if (engineMode === "play" && state.runMode === "playing" && !state.quest.portalOpen) {
+  if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
     showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
   } else {
     clearObjectiveBannerTimers();
@@ -2494,17 +2460,16 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   controller.setSolidColliders(
     world.getSolidColliders(),
     world.getSupportHeightfields(),
-    world.getSupportTreads(),
   );
   editorView.setDungeon(dungeon, mood);
   editorView.setSpawn(cell);
   elements.editorCell.textContent = `SPAWN ${formatCell(cell)} · EXIT ${formatCell(dungeon.exit)}`;
   elements.shell.dataset.spawn = `${cell.x},${cell.y}`;
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.portalOpen);
-  elements.shell.dataset.stones = String(state.quest.stonesFound);
+  elements.shell.dataset.relic = String(state.quest.gateOpen);
+  elements.shell.dataset.stones = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
-  runHud.resetQuest(state.quest.portalOpen);
+  runHud.resetQuest(state.quest.gateOpen);
   closeEndOverlay();
   updateResolve();
   updateObjective();
@@ -2619,7 +2584,7 @@ function setEngineMode(
     nextMode === "play" &&
     dungeon &&
     runtimeState.quest.isRunning &&
-    !runtimeState.quest.portalOpen
+    !runtimeState.quest.gateOpen
   ) {
     showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
   } else if (nextMode !== "play") {
@@ -2689,7 +2654,7 @@ export interface DungeonRuntimeState {
   player?: ReturnType<FirstPersonController["getState"]>;
   exitReached?: boolean;
   hasRelic?: boolean;
-  stonesFound?: number;
+  keysFound?: number;
   timeFreezeRemaining?: number;
   luminousWardRemaining?: number;
   annihilationPulseRemaining?: number;
@@ -2774,8 +2739,8 @@ function getRuntimeState(): DungeonRuntimeState {
     stats: { ...dungeon.stats, ...world.stats },
     player: controller.getState(),
     exitReached: state.exitReached,
-    hasRelic: state.quest.portalOpen,
-    stonesFound: state.quest.stonesFound,
+    hasRelic: state.quest.gateOpen,
+    keysFound: state.quest.keysFound,
     timeFreezeRemaining: Number(world.timeFreezeRemaining.toFixed(2)),
     luminousWardRemaining: Number(world.luminousWardRemaining.toFixed(2)),
     annihilationPulseRemaining: Number(world.annihilationPulseRemaining.toFixed(2)),
@@ -3442,9 +3407,8 @@ function stepRun(
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
-  world.setCombatInput(result);
   const step = playRuntime.step({
-    delta: combatFeedback.stepDelta(delta),
+    delta,
     player: playerPosition,
     atExit: result.atExit,
     interactPressed: result.interactPressed || pause.interactQueued,
@@ -3474,18 +3438,12 @@ function stepRun(
     }
     // Walkable multi-slab stairs: no fade transition on height change.
 
-    if (effects.questStonesFound !== undefined) {
-      elements.shell.dataset.relic = effects.questPortalOpen ? "true" : "false";
-      elements.shell.dataset.stones = String(effects.questStonesFound);
+    if (effects.questKeysFound !== undefined) {
+      elements.shell.dataset.relic = effects.questGateOpen ? "true" : "false";
+      elements.shell.dataset.stones = String(effects.questKeysFound);
       updateObjective();
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
-    combatFeedback.apply(worldUpdate, delta);
-    encounterHud.announce(worldUpdate.encounterEvent);
-    encounterHud.sync(world.encounterStatus);
-    if (worldUpdate.weaponGranted) announceWeapon(worldUpdate.weaponGranted);
-    if (worldUpdate.encounterEvent?.kind === "arena-clear") localRunSave.schedule();
-    runHud.syncWeapon();
     if (effects.sessionChanged) {
       domainBridge.syncSession(playRuntime.snapshot());
       localRunSave.schedule();
@@ -3500,7 +3458,7 @@ function stepRun(
     if (
       effects.damageHit ||
       effects.pickup?.restoreResolve ||
-      effects.questStonesFound !== undefined
+      effects.questKeysFound !== undefined
     ) {
       updateResolve();
     }
@@ -3531,7 +3489,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
 }
 
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
-function lightView(now: number, delta: number, simulationActive: boolean): number {
+function lightView(delta: number): number {
   camera.getWorldDirection(lanternForward);
   const explorationView = floorExploration.activeView();
   // Clarity always wins over gloom when both windows overlap.
@@ -3540,7 +3498,7 @@ function lightView(now: number, delta: number, simulationActive: boolean): numbe
     totalWalkableCells: dungeon?.stats.floorCount ?? 1,
     mapRevealed: explorationView.mapRevealed,
     // Fourth stone opens the portal and lifts the deep fog wall for the escape run.
-    allStonesBound: playRuntime.state().quest.portalOpen,
+    allStonesBound: playRuntime.state().quest.gateOpen,
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
@@ -3551,7 +3509,6 @@ function lightView(now: number, delta: number, simulationActive: boolean): numbe
   }
   const handTorchFuel = world.handTorchRemaining;
   lanternMul *= handTorchLanternMultiplier(handTorchFuel);
-  if (simulationActive) lanternMul *= combatFeedback.lightMultiplier(now * 0.001);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
@@ -3642,12 +3599,12 @@ function frame(now: number): void {
     audio.playFootstep(
       dungeon && liquids
         ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
-        : "stone",
+        : "key",
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }
   syncSoundscape(now, delta, simulationActive);
-  const lanternMul = lightView(now, delta, simulationActive);
+  const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   runHud.status.updateShotFeedback(delta, handsActive);
   playView.update({
@@ -3661,7 +3618,6 @@ function frame(now: number): void {
     threatDistance: currentThreatDistance,
     torchFuel: world.handTorchRemaining,
     lantern: lanternMul,
-    arsenal: world.arsenal,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunPumpRemaining: runHud.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
@@ -3837,11 +3793,11 @@ if (visualQaEnabled) {
     setEngineMode("play", { hydrate: false, persist: false });
     if (visualQaState) {
       const qaState = playRuntime.loadFixture(visualQaState);
-      runHud.resetQuest(qaState.quest.portalOpen);
+      runHud.resetQuest(qaState.quest.gateOpen);
       updateResolve();
       elements.shell.dataset.resolve = String(qaState.resolve);
-      elements.shell.dataset.relic = String(qaState.quest.portalOpen);
-      elements.shell.dataset.stones = String(qaState.quest.stonesFound);
+      elements.shell.dataset.relic = String(qaState.quest.gateOpen);
+      elements.shell.dataset.stones = String(qaState.quest.keysFound);
       syncQuestHud();
       if (qaState.runMode !== "playing") showEndOverlay(qaState.runMode);
     }

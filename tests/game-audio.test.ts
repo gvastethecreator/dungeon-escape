@@ -246,7 +246,7 @@ describe("GameAudio dungeon soundscape", () => {
   test("every biome owns valid exploration and portal tracks", async () => {
     for (const biome of listBiomeIds()) {
       expect(musicTrackForBiome(biome)).toBe(`biome-${biome}`);
-      expect(musicTrackForBiome(biome, { portalOpen: true })).toBe(`biome-${biome}-portal`);
+      expect(musicTrackForBiome(biome, { gateOpen: true })).toBe(`biome-${biome}-portal`);
       for (const suffix of ["", "-portal"] as const) {
         const asset = Bun.file(
           new URL(
@@ -259,7 +259,7 @@ describe("GameAudio dungeon soundscape", () => {
       }
     }
     expect(musicTrackForBiome("unknown")).toBe("biome-ancient");
-    expect(musicTrackForBiome("unknown", { portalOpen: true })).toBe("biome-ancient-portal");
+    expect(musicTrackForBiome("unknown", { gateOpen: true })).toBe("biome-ancient-portal");
   });
 
   test("screen and biome music beds exist on disk", async () => {
@@ -327,7 +327,7 @@ describe("GameAudio dungeon soundscape", () => {
     expect(endScreen).toContain('setMusicBed("win")');
     expect(endScreen).toContain('setMusicBed("lose")');
     expect(main).toContain("musicTrackForBiome");
-    expect(main).toContain("portalOpen");
+    expect(main).toContain("gateOpen");
     expect(main).toContain("setActiveBiomeMusic");
     expect(main).toContain("audio.setMusicTrack");
     expect(main).toContain("setMusicMutedPreference");
@@ -508,7 +508,7 @@ describe("GameAudio dungeon soundscape", () => {
         enemies: [{ id: "near-goblin", voice: "goblin", x: 2, y: 1, z: 0 }],
         portal: null,
         moodId: "frost",
-        pickupKinds: ["stone", "time-freeze"],
+        pickupKinds: ["key", "time-freeze"],
       });
       const deadline = Date.now() + 2_000;
       while (Date.now() < deadline) {

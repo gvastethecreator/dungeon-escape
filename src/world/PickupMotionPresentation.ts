@@ -54,16 +54,16 @@ export function updateCollectedPickupMotion(
   const pop =
     1 +
     Math.sin(Math.min(1, progress / riseEnd) * Math.PI) *
-      (pickup.stoneSignal ? 0.52 : 0.36) *
+      (pickup.keySignal ? 0.52 : 0.36) *
       (progress <= riseEnd ? 1 : 1 - (progress - riseEnd) / (1 - riseEnd));
   const shrink = progress <= riseEnd ? 1 : 1 - 0.55 * ((progress - riseEnd) / (1 - riseEnd));
   pickup.object.scale.copy(pickup.baseScale).multiplyScalar(pop * shrink);
   pickup.object.rotation.y +=
-    frame.delta * (pickup.stoneSignal ? 3.2 + progress * 6 : 2.2 + progress * 4);
+    frame.delta * (pickup.keySignal ? 3.2 + progress * 6 : 2.2 + progress * 4);
   const fade =
     progress <= riseEnd ? 0 : THREE.MathUtils.clamp((progress - riseEnd) / (1 - riseEnd), 0, 1);
   setPickupOpacity(pickup.object, 1 - fade);
-  if (pickup.stoneSignal) pickup.stoneSignal.light.intensity = 0;
+  if (pickup.keySignal) pickup.keySignal.light.intensity = 0;
   if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
   if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
   if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
@@ -88,7 +88,7 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   // Glow opacity is mutable presentation state. Detach shared reward
   // materials once, then let subsequent frames reuse the owned instances.
   if (
-    pickup.stoneSignal ||
+    pickup.keySignal ||
     pickup.luminousWardSignal ||
     pickup.annihilationPulseSignal ||
     pickup.cullBrandSignal ||
@@ -96,13 +96,13 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   ) {
     ensurePickupMaterialOwnership(pickup.object);
   }
-  if (pickup.stoneSignal) {
+  if (pickup.keySignal) {
     const phase = frame.elapsed * 1.65 + pickup.object.id;
     pickup.object.position.y = pickup.baseY;
-    pickup.stoneSignal.crystalAssembly.position.y = Math.sin(phase) * 0.035;
-    pickup.stoneSignal.crystalAssembly.rotation.y += frame.delta * 0.56;
-    pickup.stoneSignal.crown.rotation.y -= frame.delta * 0.92;
-    pickup.stoneSignal.glow.rotation.y -= frame.delta * 0.12;
+    pickup.keySignal.keyAssembly.position.y = Math.sin(phase) * 0.035;
+    pickup.keySignal.keyAssembly.rotation.y += frame.delta * 0.56;
+    pickup.keySignal.crown.rotation.y -= frame.delta * 0.92;
+    pickup.keySignal.glow.rotation.y -= frame.delta * 0.12;
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;
@@ -145,13 +145,13 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       glowMaterial.opacity = pickup.shotgunSignal.baseGlowOpacity * (0.9 + pulse * 0.1);
     }
   }
-  if (pickup.stoneSignal) {
+  if (pickup.keySignal) {
     const pulse = 0.92 + Math.sin(frame.elapsed * 2.35 + pickup.object.id) * 0.08;
-    pickup.stoneSignal.light.intensity = pickup.stoneSignal.baseLightIntensity * pulse;
-    const glowMaterial = pickup.stoneSignal.glow.material;
+    pickup.keySignal.light.intensity = pickup.keySignal.baseLightIntensity * pulse;
+    const glowMaterial = pickup.keySignal.glow.material;
     if (glowMaterial instanceof THREE.MeshBasicMaterial) {
-      glowMaterial.opacity = pickup.stoneSignal.baseGlowOpacity * (0.82 + pulse * 0.18);
+      glowMaterial.opacity = pickup.keySignal.baseGlowOpacity * (0.82 + pulse * 0.18);
     }
-    pickup.stoneSignal.crown.scale.setScalar(0.68 * (0.97 + pulse * 0.055));
+    pickup.keySignal.crown.scale.setScalar(0.68 * (0.97 + pulse * 0.055));
   }
 }

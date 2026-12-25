@@ -92,12 +92,12 @@ export function furnish(
           ? "chest"
           : beat.kind === "safe"
             ? "campfire"
-            : beat.kind === "stone"
+            : beat.kind === "key"
               ? "pillar"
               : kinds[(key + placed) % kinds.length]!;
       if (kind === "chest") chestSeats--;
       result.push({ roomId: id, kind, x, y, rot: Math.atan2(-dx, -dy) });
-      if (++placed === (beat.kind === "arena" || beat.kind === "stone" ? 2 : 1)) break;
+      if (++placed === (beat.kind === "arena" || beat.kind === "key" ? 2 : 1)) break;
     }
   }
   return result;

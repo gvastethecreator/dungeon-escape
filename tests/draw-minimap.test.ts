@@ -103,7 +103,7 @@ describe("minimap marker layer", () => {
       doors: [],
       fires: [],
       enemies: [{ cell: { x: 3, y: 2 }, tier: 2 }],
-      stones: [],
+      keys: [],
       pickups: [],
       spawn: { x: 1, y: 2 },
     };
@@ -119,9 +119,9 @@ describe("minimap marker layer", () => {
       doors: [],
       fires: [],
       enemies: [],
-      stones: [
-        { cell: { x: 2, y: 2 }, collected: false, id: "ember" },
-        { cell: { x: 4, y: 2 }, collected: true, id: "ash" },
+      keys: [
+        { cell: { x: 2, y: 2 }, collected: false, id: "bone" },
+        { cell: { x: 4, y: 2 }, collected: true, id: "iron" },
       ],
       pickups: [],
       spawn: { x: 1, y: 2 },
@@ -139,7 +139,7 @@ describe("minimap marker layer", () => {
       doors: [{ x: 3, y: 2 }],
       fires: [{ x: 2, y: 2 }],
       enemies: [],
-      stones: [],
+      keys: [],
       pickups: [{ x: 4, y: 2 }],
       luminousWard: { x: 3, y: 1 },
       relic: { x: 5, y: 2 },
@@ -165,7 +165,7 @@ describe("minimap marker layer", () => {
       doors: [],
       fires: [{ x: 2, y: 2 }],
       enemies: [{ cell: { x: 5, y: 2 }, tier: 1 }],
-      stones: [{ cell: { x: 4, y: 2 }, collected: false, id: "ember" }],
+      keys: [{ cell: { x: 4, y: 2 }, collected: false, id: "bone" }],
       pickups: [],
       spawn: { x: 1, y: 2 },
     };

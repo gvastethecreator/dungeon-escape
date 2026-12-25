@@ -9,7 +9,7 @@ const completeRun = {
   playerName: "Cristian",
   durationMs: 240_000,
   distanceM: 540,
-  stonesFound: 4 as const,
+  keysFound: 4 as const,
   biome: "Molten",
   seed: "ASH-TEST-17",
   difficultyValue: 0.5,

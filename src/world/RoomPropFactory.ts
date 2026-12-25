@@ -1002,7 +1002,7 @@ function crystal(
       : "joined eight-sided prism, two closed crown prongs, and two low satellites",
     materialRoles: boss
       ? ["dark-load-bearing-stone", "blackened-iron", "transmissive-crystal", "inner-glow"]
-      : ["darkStone", "stone", "iron", "crystal"],
+      : ["darkStone", "key", "iron", "crystal"],
     nodes: ["stepped-base", "crystal-body", "crystal-lobes", "relief-rune", "curved-braces"],
     sockets: ["interaction", "vfx"],
     pivots: {
@@ -1596,7 +1596,7 @@ function pillar(materials: DungeonMaterials): THREE.Group {
   ];
   root.userData.sculptRuntime = {
     topology: "single closed stepped octagonal shell with planar cap UVs and instanced relief",
-    materialRoles: ["stone", "darkStone", "liftedFriezeStone", "raisedMotifStone"],
+    materialRoles: ["key", "darkStone", "liftedFriezeStone", "raisedMotifStone"],
     drawCalls: 4,
     localContrast: {
       structuralStoneValueLift: 0.07,

@@ -114,7 +114,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
     height: 1.05,
     speed: 1.58,
     detectionRange: 18,
-    preferredRange: 6.5,
+    preferredRange: 2.35,
     attackRange: 1.06,
     damage: 9,
     attackCooldown: 0.88,
@@ -434,8 +434,6 @@ export function getEnemyMotion(
   return { forward: distance > archetype.preferredRange ? 1 : 0, strafe: 0, speedMultiplier: 1 };
 }
 
-const IMP_FLIGHT_HEIGHT = 0.8;
-
 export function enemyGroundY(kind: EnemyKind, moodId: DungeonMoodId | string = "ash"): number {
   const archetype = ENEMY_ARCHETYPES[kind];
   const sprite = getEnemySpriteRenderMetrics(kind, moodId);
@@ -447,7 +445,14 @@ export function enemyGroundY(kind: EnemyKind, moodId: DungeonMoodId | string = "
   );
 }
 
-/** Rest height of a body: imps fly at head height, so a fist can reach them. */
-export function enemyRestY(kind: EnemyKind, moodId: DungeonMoodId | string = "ash"): number {
-  return enemyGroundY(kind, moodId) + (kind === "imp" ? IMP_FLIGHT_HEIGHT : 0);
+export function enemyCeilingY(
+  kind: EnemyKind,
+  wallHeight: number,
+  clearance = 0.38,
+  moodId: DungeonMoodId | string = "ash",
+): number {
+  const sprite = getEnemySpriteRenderMetrics(kind, moodId);
+  return (
+    wallHeight - clearance - sprite.planeHeight / 2 + sprite.topPaddingRatio * sprite.planeHeight
+  );
 }

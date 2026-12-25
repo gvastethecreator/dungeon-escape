@@ -24,8 +24,6 @@ export interface EnemyActivationFilterInput {
   isKindUnlocked: (kind: string) => boolean;
   isObjectOccupied: (position: { x: number; z: number }) => boolean;
   hasLineOfSight: (position: { x: number; z: number }) => boolean;
-  /** Rooms with a set piece or a rest stay as designed. */
-  allowsRefill: (position: { x: number; z: number }) => boolean;
 }
 
 export function enemyActivationDistance(
@@ -80,12 +78,8 @@ export function filterEnemyActivationCandidates(
   const candidates: number[] = [];
   for (let index = 0; index < reserve.length; index += 1) {
     const enemy = reserve[index]!;
-    // The room beats already chose the opening packs; pressure gates do not apply.
-    if (input.mode === "opening") {
-      if (enemy.startsActive && !input.isObjectOccupied(enemy.position)) candidates.push(index);
-      continue;
-    }
-    if (enemy.tier > input.unlockedMaxTier || !input.allowsRefill(enemy.position)) continue;
+    if (input.mode === "opening" && !enemy.startsActive) continue;
+    if (enemy.tier > input.unlockedMaxTier) continue;
     if (!input.isKindUnlocked(enemy.kind)) continue;
     if (input.isObjectOccupied(enemy.position)) continue;
     const distance = enemyActivationDistance(enemy.position, input.player);

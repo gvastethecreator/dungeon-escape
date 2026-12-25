@@ -1,5 +1,4 @@
 import { FLOOR, isFloorCell } from "./generateDungeon";
-import { stairFlightFootprintCells } from "./StairShaftPlan";
 import type { DungeonData, GridCell } from "./types";
 
 export interface WorldPoint {
@@ -27,7 +26,7 @@ export type CellBlocker = (cell: GridCell) => boolean;
 
 /**
  * Per-floor walkable support, encoded as floor index + 1 so zero means an
- * unsupported cell. This keeps shaft mouths genuinely open.
+ * unsupported cell.
  */
 export interface FloorSupportHeightfield {
   readonly width: number;
@@ -42,64 +41,17 @@ export interface CollisionResult {
 }
 
 /**
- * Merge a raised floor slab into row spans instead of one support AABB per cell.
- * Upper shaft mouths remain open so the player can move through the stairwell.
- */
-export function createFloorDeckColliders(
-  dungeon: DungeonData,
-  tileSize: number,
-  minY: number,
-  maxY: number,
-): WorldCollider[] {
-  const openMask = createOpenShaftMask(dungeon);
-
-  const colliders: WorldCollider[] = [];
-  const half = tileSize * 0.5;
-  const originX = -((dungeon.width - 1) * tileSize) * 0.5;
-  const originZ = -((dungeon.height - 1) * tileSize) * 0.5;
-  for (let y = 0; y < dungeon.height; y += 1) {
-    let runStart = -1;
-    for (let x = 0; x <= dungeon.width; x += 1) {
-      const supported =
-        x < dungeon.width &&
-        dungeon.grid[y]?.[x] === FLOOR &&
-        openMask[y * dungeon.width + x] === 0;
-      if (supported && runStart < 0) {
-        runStart = x;
-        continue;
-      }
-      if (supported || runStart < 0) continue;
-      const runEnd = x - 1;
-      const centerZ = originZ + y * tileSize;
-      colliders.push({
-        minX: originX + runStart * tileSize - half,
-        maxX: originX + runEnd * tileSize + half,
-        minZ: centerZ - half,
-        maxZ: centerZ + half,
-        minY,
-        maxY,
-      });
-      runStart = -1;
-    }
-  }
-  return colliders;
-}
-
-/**
  * Build compact vertical support for one dungeon slab. The caller turns a
  * sampled floor index into world Y with STORY_HEIGHT so no floor deck needs a
- * solid collider. Stair mouths intentionally stay empty.
+ * solid collider.
  */
 export function createFloorSupportHeightfield(dungeon: DungeonData): FloorSupportHeightfield {
-  const openMask = createOpenShaftMask(dungeon);
   const floorIndex = Math.max(0, Math.min(254, dungeon.floor?.index ?? 0));
   const floorIndices = new Uint8Array(dungeon.width * dungeon.height);
   for (let y = 0; y < dungeon.height; y += 1) {
     for (let x = 0; x < dungeon.width; x += 1) {
       const index = y * dungeon.width + x;
-      if (dungeon.grid[y]?.[x] === FLOOR && openMask[index] === 0) {
-        floorIndices[index] = floorIndex + 1;
-      }
+      if (dungeon.grid[y]?.[x] === FLOOR) floorIndices[index] = floorIndex + 1;
     }
   }
   return { width: dungeon.width, height: dungeon.height, floorIndices };
@@ -107,7 +59,7 @@ export function createFloorSupportHeightfield(dungeon: DungeonData): FloorSuppor
 
 /**
  * Sample one support field at an already-computed grid cell. Null means the
- * point is outside its grid or is an intentionally unsupported shaft mouth.
+ * point is outside its grid or is unsupported.
  */
 export function sampleFloorSupportHeightfield(
   heightfield: FloorSupportHeightfield,
@@ -118,21 +70,6 @@ export function sampleFloorSupportHeightfield(
   }
   const encoded = heightfield.floorIndices[cell.y * heightfield.width + cell.x] ?? 0;
   return encoded === 0 ? null : encoded - 1;
-}
-
-function createOpenShaftMask(dungeon: DungeonData): Uint8Array {
-  const openMask = new Uint8Array(dungeon.width * dungeon.height);
-  const floorIndex = dungeon.floor?.index ?? 0;
-  for (const stair of dungeon.floor?.stairs ?? []) {
-    // Only the mouth reached from the lower story opens this slab. The outgoing
-    // upward flight keeps normal support beneath its lower landing and treads.
-    if (stair.targetFloor >= floorIndex) continue;
-    for (const cell of stairFlightFootprintCells(stair.footprint)) {
-      if (cell.x < 0 || cell.y < 0 || cell.x >= dungeon.width || cell.y >= dungeon.height) continue;
-      openMask[cell.y * dungeon.width + cell.x] = 1;
-    }
-  }
-  return openMask;
 }
 
 /** Static broadphase for authored prop/chest colliders. */

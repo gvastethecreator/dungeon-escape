@@ -9,13 +9,13 @@ import {
 } from "../world/MaterialLibrary";
 import { shotgunRackPose } from "../game/Shotgun";
 
-/** Wall-prop scale is authored in meters; FP holds a tighter right-hand grip. */
+/** Wall-prop scale is authored in meters; FP holds a tighter left-hand grip. */
 export const FIRST_PERSON_SHOTGUN_SCALE = 0.42;
 
-/** Camera-local rest pose: right hand (the torch has the left), barrel into the view cone. */
+/** Camera-local rest pose: left hand, barrel into the view cone. */
 export const FIRST_PERSON_SHOTGUN_POSE = Object.freeze({
-  position: Object.freeze({ x: 0.25, y: -0.23, z: -0.52 }),
-  rotation: Object.freeze({ x: 0.08, y: Math.PI, z: 0.06 }),
+  position: Object.freeze({ x: -0.38, y: -0.28, z: -0.52 }),
+  rotation: Object.freeze({ x: 0.08, y: Math.PI, z: -0.06 }),
 });
 
 export interface FirstPersonShotgunHandle {
@@ -31,7 +31,7 @@ export interface FirstPersonShotgunHandle {
 }
 
 /**
- * First-person right-hand grip of the authored pump shotgun.
+ * First-person left-hand grip of the authored pump shotgun.
  * Parent under `scene` (not the camera) — the play camera is not in the graph.
  */
 export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPersonShotgunHandle {

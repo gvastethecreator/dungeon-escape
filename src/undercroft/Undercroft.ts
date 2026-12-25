@@ -26,7 +26,7 @@ import { Profile } from "./Profile";
 import "./undercroft.css";
 
 const DRAFT_KEY = "dungeon-escape:undercroft";
-const KINDS: readonly RoomBeatKind[] = ["safe", "skirmish", "arena", "treasure", "stone", "exit"];
+const KINDS: readonly RoomBeatKind[] = ["safe", "skirmish", "arena", "treasure", "key", "exit"];
 const FULL_DRAWING_MS = 3200;
 const QUICK_DRAWING_MS = 1300;
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -492,12 +492,12 @@ export class Undercroft {
     }
   }
 
-  /** Stones and the exit are counted, so choosing one trades places with the nearest. */
+  /** Keys and the exit are counted, so choosing one trades places with the nearest. */
   #retype(room: MapRoom, kind: RoomBeatKind): void {
     if (kind === room.kind) return;
     const done = `Room ${room.id + 1} is now ${KIND_LABELS[kind].toLowerCase()}.`;
-    if (kind !== "stone" && kind !== "exit") {
-      if (room.kind === "stone" || room.kind === "exit")
+    if (kind !== "key" && kind !== "exit") {
+      if (room.kind === "key" || room.kind === "exit")
         this.tell(`Give the ${room.kind} to another room and this one takes its type.`, true);
       else this.#edit({ op: "retype", id: room.id, kind }, done);
       return;

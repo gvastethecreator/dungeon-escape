@@ -81,7 +81,7 @@ describe("FixedSceneEffects", () => {
       ceilingSprites: [ceilingSprite, clampedCeilingSprite],
       fires: [fire],
       portalBeam,
-      stoneBeams: [stoneBeam],
+      keyBeams: [stoneBeam],
       ambientBeams: [ambientBeam],
       uncannyWallRuntime: null,
       liquidSurfaces: [

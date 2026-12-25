@@ -38,7 +38,7 @@ function box(
   material: THREE.Material,
 ): THREE.Mesh {
   // Heavy parts get a chamfer that catches the light. Thin rails stay plain.
-  const heavy = Math.min(...size) >= 0.16 && material.name.includes("stone");
+  const heavy = Math.min(...size) >= 0.16 && material.name.includes("key");
   const mesh = new THREE.Mesh(
     projectArchitectureUvs(heavy ? bevelBoxGeometry(size, 0.022) : new THREE.BoxGeometry(...size)),
     material,
@@ -445,7 +445,7 @@ export function createReliquaryAltar(baseMaterials: DungeonMaterials): THREE.Gro
   ];
   root.userData.sculptRuntime = {
     topology: "closed cabinet panels with separately hinged doors",
-    materialRoles: ["wood", "iron", "brass", "stone", "darkStone"],
+    materialRoles: ["wood", "iron", "brass", "key", "darkStone"],
     staticDrawCalls: architecture.userData.mergedDrawCalls,
     actionPivots: ["Left reliquary door hinge", "Right reliquary door hinge"],
     proportions: {

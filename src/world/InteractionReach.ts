@@ -15,7 +15,7 @@ export const STONE_COLLECTION_DISTANCE = 1.55;
  */
 export const INTERACTION_VERTICAL_BAND = 2.2;
 
-export type PickupReachKind = "stone" | "other" | string;
+export type PickupReachKind = "key" | "other" | string;
 
 export function horizontalDistance2(ax: number, az: number, bx: number, bz: number): number {
   return Math.hypot(ax - bx, az - bz);
@@ -126,7 +126,7 @@ export function canCollectPickup(
   }
   if (autoCollect) return true;
   if (!Number.isFinite(distance)) return false;
-  const limit = kind === "stone" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
+  const limit = kind === "key" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
   if (distance > limit) return false;
   return true;
 }
@@ -145,6 +145,6 @@ export function canCollectPickupAt(
     return false;
   }
   if (autoCollect) return true;
-  const limit = kind === "stone" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
+  const limit = kind === "key" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
   return inInteractionRange3d(player, pickup, limit);
 }

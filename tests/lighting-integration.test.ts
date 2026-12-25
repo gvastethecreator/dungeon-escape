@@ -26,7 +26,8 @@ import {
 } from "../src/world/EnemyBillboardMaterial";
 import {
   ENEMY_ARCHETYPES,
-  enemyRestY,
+  enemyCeilingY,
+  enemyGroundY,
   getEnemySpriteRenderMetrics,
   isLowProfileEnemy,
 } from "../src/world/EnemyArchetypes";
@@ -423,12 +424,10 @@ describe("integrated dungeon lighting", () => {
 
     for (const kind of Object.keys(ENEMY_ARCHETYPES) as (keyof typeof ENEMY_ARCHETYPES)[]) {
       const sprite = getEnemySpriteRenderMetrics(kind);
-      const y = enemyRestY(kind);
+      const y = kind === "imp" ? enemyCeilingY(kind, 4.4) : enemyGroundY(kind);
       const feetY = enemyOpaqueFeetY(y, sprite.planeHeight, sprite.bottomPaddingRatio);
       if (kind === "imp") {
-        // Imps fly at head height, inside the reach of a fist.
-        expect(feetY).toBeGreaterThan(0.8);
-        expect(feetY).toBeLessThan(1.4);
+        expect(feetY).toBeGreaterThan(2.5);
       } else if (ENEMY_ARCHETYPES[kind].hoverOffset > 0) {
         expect(feetY).toBeGreaterThan(0.15);
       } else {

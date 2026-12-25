@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { FLOOR, WALL, generateDungeon } from "../src/dungeon/generateDungeon";
 import { gridToWorld } from "../src/dungeon/gridCollision";
-import type { DungeonData } from "../src/dungeon/types";
-import { PACE } from "../src/game/PaceTuning";
 import {
   enemyContactVerticalRange,
   enemyPhaseVisibility,
@@ -26,12 +24,6 @@ import {
   HAND_TORCH_SLOW_RADIUS,
 } from "../src/game/HandTorch";
 
-/** Open floor around the world origin, so a test does not depend on generated walls. */
-function openHall(): DungeonData {
-  const grid = Array.from({ length: 21 }, () => Array.from({ length: 21 }, () => FLOOR));
-  return { width: 21, height: 21, grid } as unknown as DungeonData;
-}
-
 function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
   const arch = ENEMY_ARCHETYPES[kind];
   return {
@@ -49,6 +41,16 @@ function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
     phaseVisibility: 1,
     moving: false,
   };
+}
+
+
+function openLane(dungeon: ReturnType<typeof generateDungeon>, cells = 5) {
+  const cell = dungeon.spawn;
+  const direction = cell.x + cells + 1 < dungeon.width ? 1 : -1;
+  for (let step = 0; step <= cells + 1; step += 1) {
+    dungeon.grid[cell.y]![cell.x + step * direction] = FLOOR;
+  }
+  return { origin: gridToWorld(dungeon, cell, 2.4), direction };
 }
 
 describe("EnemySim", () => {
@@ -69,15 +71,14 @@ describe("EnemySim", () => {
     expect(first.knockHits).toBe(0);
     expect(enemy.attackPulse).toBe(1);
     expect(enemy.hitCooldown).toBeGreaterThan(0);
-    const half = PACE.melee.windup / 2;
-    expect(tickEnemySim([enemy], { ...context, delta: half }).damage).toBe(0);
-    const strike = tickEnemySim([enemy], { ...context, delta: half });
+    expect(tickEnemySim([enemy], { ...context, delta: 0.1 }).damage).toBe(0);
+    const strike = tickEnemySim([enemy], { ...context, delta: 0.1 });
     expect(strike.damage).toBeGreaterThan(0);
     expect(strike.knockHits).toBe(1);
     expect(strike.attacker).toBe(enemy);
     expect(enemy.attackPulse).toBeCloseTo(0.5);
-    expect(tickEnemySim([enemy], { ...context, delta: PACE.melee.recovery }).damage).toBe(0);
-    expect(enemy.attackPulse).toBeCloseTo(0);
+    expect(tickEnemySim([enemy], { ...context, delta: 0.2 }).damage).toBe(0);
+    expect(enemy.attackPulse).toBe(0);
   });
 
   test("large opening ticks still expose the windup before any strike", () => {
@@ -108,10 +109,7 @@ describe("EnemySim", () => {
     const stepping = body("zombie-orc", 0, 0);
     const jumping = body("spider", 0, 0);
     tickEnemySim([stepping, jumping], context);
-    // A crowd takes turns: the second enemy waits for the first swing to end.
     expect(stepping.attackPulse).toBe(1);
-    expect(jumping.attackPulse).toBe(0);
-    tickEnemySim([jumping], context);
     expect(jumping.attackPulse).toBe(1);
     const step = tickEnemySim([stepping], {
       ...context,
@@ -191,7 +189,7 @@ describe("EnemySim", () => {
       tileSize: 2.4,
     };
     tickEnemySim([spider], context);
-    const result = tickEnemySim([spider], { ...context, delta: PACE.melee.windup });
+    const result = tickEnemySim([spider], { ...context, delta: 0.2 });
     expect(result.damage).toBeGreaterThan(0);
     expect(result.attacker).toBe(spider);
   });
@@ -229,7 +227,7 @@ describe("EnemySim", () => {
       tileSize: 2.4,
     };
     tickEnemySim([orc], tallContext);
-    const tallHit = tickEnemySim([orc], { ...tallContext, delta: PACE.melee.windup });
+    const tallHit = tickEnemySim([orc], { ...tallContext, delta: 0.2 });
     expect(tallHit.damage).toBeGreaterThan(0);
     expect(tallHit.attacker).toBe(orc);
   });
@@ -270,26 +268,28 @@ describe("EnemySim", () => {
   });
 
   test("luminous ward makes enemies retreat and blocks contact damage", () => {
-    const dungeon = openHall();
-    const enemy = body("zombie-orc", 0.7, 0);
+    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
+    const enemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
     const result = tickEnemySim([enemy], {
       delta: 0.016,
       elapsed: 1,
-      player: { x: 0, y: 1.6, z: 0 },
+      player,
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
       repelRadius: 8.25,
     });
     expect(result.damage).toBe(0);
-    expect(enemy.position.x).toBeGreaterThan(0.7);
+    expect((enemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(0.7);
     expect(enemy.hitCooldown).toBe(0);
 
-    const overlapping = body("ratling", 0, 0);
+    const overlapping = body("ratling", lane.origin.x, lane.origin.z);
     tickEnemySim([overlapping], {
       delta: 0.016,
       elapsed: 1,
-      player: { x: 0, y: 1.6, z: 0 },
+      player,
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
@@ -299,10 +299,11 @@ describe("EnemySim", () => {
   });
 
   test("annihilation pulse flee speed exceeds the ward response", () => {
-    const dungeon = openHall();
-    const wardEnemy = body("zombie-orc", 0.7, 0);
-    const pulseEnemy = body("zombie-orc", 0.7, 0);
-    const player = { x: 0, y: 1.6, z: 0 };
+    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const wardEnemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
+    const pulseEnemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
+    const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
 
     tickEnemySim([wardEnemy], {
       delta: 0.016,
@@ -324,16 +325,19 @@ describe("EnemySim", () => {
       repelSpeedMultiplier: 1.85,
     });
 
-    expect(pulseEnemy.position.x - 0.7).toBeGreaterThan(wardEnemy.position.x - 0.7);
+    expect((pulseEnemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(
+      (wardEnemy.position.x - lane.origin.x) * lane.direction,
+    );
   });
 
   test("held torch makes close enemies flee and blocks contact", () => {
-    const dungeon = openHall();
-    const enemy = body("zombie-orc", 0.7, 0);
+    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const enemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
     const result = tickEnemySim([enemy], {
       delta: 0.016,
       elapsed: 1,
-      player: { x: 0, y: 1.6, z: 0 },
+      player: { x: lane.origin.x, y: 1.6, z: lane.origin.z },
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
@@ -341,16 +345,18 @@ describe("EnemySim", () => {
     });
     expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(LUMINOUS_WARD_REPEL_RADIUS);
     expect(result.damage).toBe(0);
-    expect(enemy.position.x).toBeGreaterThan(0.7);
+    expect((enemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(0.7);
     expect(enemy.hitCooldown).toBe(0);
   });
 
   test("held torch slows approaching enemies inside the slow ring", () => {
-    const dungeon = openHall();
-    const player = { x: 0, y: 1.6, z: 0 };
-    const startX = 2.6;
-    const full = body("zombie-orc", startX, 0);
-    const slowed = body("zombie-orc", startX, 0);
+    const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
+    const startOffset = 2.6;
+    const startX = lane.origin.x + startOffset * lane.direction;
+    const full = body("zombie-orc", startX, lane.origin.z);
+    const slowed = body("zombie-orc", startX, lane.origin.z);
     const ctx = {
       delta: 0.05,
       elapsed: 1,
@@ -365,9 +371,11 @@ describe("EnemySim", () => {
       slowRadius: HAND_TORCH_SLOW_RADIUS,
       slowSpeedMultiplier: HAND_TORCH_SLOW_MULTIPLIER,
     });
-    expect(full.position.x).toBeLessThan(startX);
-    expect(slowed.position.x).toBeLessThan(startX);
-    expect(startX - slowed.position.x).toBeLessThan((startX - full.position.x) * 0.7);
+    const movedFull = (startX - full.position.x) * lane.direction;
+    const movedSlowed = (startX - slowed.position.x) * lane.direction;
+    expect(movedFull).toBeGreaterThan(0);
+    expect(movedSlowed).toBeGreaterThan(0);
+    expect(movedSlowed).toBeLessThan(movedFull * 0.7);
   });
 
   test("skips defeated instanced seats in later simulation ticks", () => {

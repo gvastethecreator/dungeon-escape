@@ -7,7 +7,7 @@ import {
   createResolveFlask,
   createTimeFreezeRelic,
 } from "../src/world/ItemFactory";
-import { createMagicStone, magicStoneIds } from "../src/world/MagicStoneKit";
+import { createMagicStone, magicKeyIds } from "../src/world/MagicStoneKit";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
 function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
@@ -404,20 +404,20 @@ describe("image-sculpted magic family v2", () => {
     const cageSignatures = new Set<number>();
     const pedestalSignatures = new Set<number>();
 
-    for (const stoneId of magicStoneIds()) {
-      const visual = createMagicStone(stoneId, materials);
-      const core = visual.root.getObjectByName(`${stoneId} crystal core`) as THREE.Mesh;
+    for (const keyId of magicKeyIds()) {
+      const visual = createMagicStone(keyId, materials);
+      const core = visual.root.getObjectByName(`${keyId} crystal core`) as THREE.Mesh;
       const shardCluster = visual.root.getObjectByName(
-        `${stoneId} crystal shard cluster`,
+        `${keyId} crystal shard cluster`,
       ) as THREE.Mesh;
-      const cage = visual.root.getObjectByName(`${stoneId} iron cage ring`) as THREE.Mesh;
-      const pedestal = visual.root.getObjectByName(`${stoneId} stone pedestal`) as THREE.Mesh;
-      const runeSystem = visual.root.getObjectByName(`${stoneId} rim rune ring`) as THREE.Mesh;
+      const cage = visual.root.getObjectByName(`${keyId} iron cage ring`) as THREE.Mesh;
+      const pedestal = visual.root.getObjectByName(`${keyId} stone pedestal`) as THREE.Mesh;
+      const runeSystem = visual.root.getObjectByName(`${keyId} rim rune ring`) as THREE.Mesh;
       const crystalAssembly = visual.root.getObjectByName(
-        `${stoneId} floating crystal assembly`,
+        `${keyId} floating crystal assembly`,
       ) as THREE.Group;
       const groundGlow = visual.root.getObjectByName(
-        `${stoneId} ritual ground light`,
+        `${keyId} ritual ground light`,
       ) as THREE.Mesh;
       const coreBounds = boundsSize(core);
       const positionCount = core.geometry.getAttribute("position").count;
@@ -433,13 +433,13 @@ describe("image-sculpted magic family v2", () => {
       );
 
       expect(visual.root.userData.reference.image).toContain(
-        `/model-references-v2/magic/${stoneId}-stone-three-view.png`,
+        `/model-references-v2/magic/${keyId}-stone-three-view.png`,
       );
       expect(visual.root.userData.detailInventory).toHaveLength(4);
-      expect(visual.root.getObjectByName(`${stoneId} iron cage ring`)).toBeDefined();
-      expect(visual.root.getObjectByName(`${stoneId} stone pedestal`)).toBeDefined();
-      expect(visual.root.getObjectByName(`${stoneId} pickup socket`)).toBeDefined();
-      expect(runeSystem.userData.pattern).toBe(`${stoneId} front plinth rune system`);
+      expect(visual.root.getObjectByName(`${keyId} iron cage ring`)).toBeDefined();
+      expect(visual.root.getObjectByName(`${keyId} stone pedestal`)).toBeDefined();
+      expect(visual.root.getObjectByName(`${keyId} pickup socket`)).toBeDefined();
+      expect(runeSystem.userData.pattern).toBe(`${keyId} front plinth rune system`);
       const allMeshes: THREE.Mesh[] = [];
       visual.root.traverse((object) => {
         if (object instanceof THREE.Mesh) allMeshes.push(object);

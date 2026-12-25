@@ -101,7 +101,7 @@ describe("dungeon prop materials", () => {
       "iron",
       "paintedSteel",
       "root",
-      "stone",
+      "key",
       "wood",
     ]);
   });

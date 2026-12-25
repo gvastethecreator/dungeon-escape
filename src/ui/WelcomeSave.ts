@@ -63,7 +63,7 @@ export function syncWelcomeSaveSummary(
     return;
   }
   elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);
-  const progress = `${state.foundStoneIds.length} / 4 stones bound`;
+  const progress = `${state.foundKeyIds.length} / 4 stones bound`;
   elements.welcomeSaveDetails.textContent = `Floor ${Math.max(1, state.floor)} · ${
     presentation.runSeconds === undefined
       ? progress

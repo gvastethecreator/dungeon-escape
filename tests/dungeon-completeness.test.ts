@@ -5,17 +5,17 @@ import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 import {
-  hasValidMagicStonePlacementContract,
+  hasValidKeyPlacementContract,
   hasValidPortalPlacementContract,
-  selectMagicStonePlacements,
-} from "../src/world/MagicStonePlacement";
+  selectKeyPlacements,
+} from "../src/world/KeyPlacement";
 
 function checkObjectives(dungeon: DungeonData) {
   expect(isExitReachable(dungeon)).toBe(true);
   expect(dungeon.stats.reachableFloorCount).toBeGreaterThanOrEqual(6);
   expect(hasValidPortalPlacementContract(dungeon)).toBe(true);
-  const stones = selectMagicStonePlacements(dungeon);
-  expect(hasValidMagicStonePlacementContract(dungeon, stones)).toBe(true);
+  const stones = selectKeyPlacements(dungeon);
+  expect(hasValidKeyPlacementContract(dungeon, stones)).toBe(true);
   expect(stones).toHaveLength(4);
 }
 

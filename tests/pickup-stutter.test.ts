@@ -64,7 +64,7 @@ describe("pickup frame stability", () => {
 
     const stoneColors = [0xff5b32, 0xc8c0b0, 0x58b8d0, 0x68a878];
     for (let index = 0; index < 4; index += 1)
-      pool.trigger({ x: index, y: 0.4, z: -index }, "stone", stoneColors[index]);
+      pool.trigger({ x: index, y: 0.4, z: -index }, "key", stoneColors[index]);
     pool.update(0.2);
 
     expect(pool.activeCount).toBe(4);

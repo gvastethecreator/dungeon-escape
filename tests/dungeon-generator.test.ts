@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
-import { selectMagicStonePlacements } from "../src/world/MagicStonePlacement";
+import { selectKeyPlacements } from "../src/world/KeyPlacement";
 
 for (const [index, size] of [41, 73, 127, 89].entries())
   test(`generated floors at ${size} connect every objective, door and aligned flight at a repeatable pace`, () => {
@@ -29,8 +29,8 @@ for (const [index, size] of [41, 73, 127, 89].entries())
             if (beat.depth !== i) return false;
             const previous = path[i - 1]?.kind;
             if (beat.kind === "safe" && i > 0)
-              return (previous === "arena" || previous === "stone") && beat.intensity <= 0.2;
-            return previous !== "arena" || ["stone", "treasure", "exit"].includes(beat.kind);
+              return (previous === "arena" || previous === "key") && beat.intensity <= 0.2;
+            return previous !== "arena" || ["key", "treasure", "exit"].includes(beat.kind);
           }),
         ).toBe(true);
         const degree = new Uint8Array(d.rooms.length);
@@ -40,7 +40,7 @@ for (const [index, size] of [41, 73, 127, 89].entries())
         }
         expect(
           d.beats.every(({ roomId, kind }) =>
-            kind === "stone"
+            kind === "key"
               ? degree[roomId] > 1
               : degree[roomId] !== 1 || ["treasure", "exit", "safe"].includes(kind),
           ),
@@ -48,12 +48,12 @@ for (const [index, size] of [41, 73, 127, 89].entries())
         expect(d.stats.loopCount).toBeGreaterThan(0);
         if (path.length >= 4)
           expect(path.some((b, i) => i > 1 && b.intensity < path[i - 1]!.intensity)).toBe(true);
-        const stones = selectMagicStonePlacements(d);
+        const stones = selectKeyPlacements(d);
         expect(new Set(stones.map((p) => p.room.id)).size).toBe(4);
         const reachable = (cell: { x: number; y: number }) =>
           d.distances[cell.y * d.width + cell.x]! > 0;
         expect(
-          stones.every(({ room, cell }) => d.beats[room.id]!.kind === "stone" && reachable(cell)),
+          stones.every(({ room, cell }) => d.beats[room.id]!.kind === "key" && reachable(cell)),
         ).toBe(true);
         expect(reachable(d.exit)).toBe(true);
         expect(d.topology!.doorways).toHaveLength(d.edges.length * 2);

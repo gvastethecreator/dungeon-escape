@@ -6,12 +6,12 @@ import { stamp } from "./icons";
 const HEIGHT: Record<RoomBeatKind, number> = {
   safe: 0.08,
   treasure: 0.3,
-  stone: 0.45,
+  key: 0.45,
   skirmish: 0.55,
   exit: 0.72,
   arena: 1,
 };
-/** Types a pull can reach. Stones and the exit trade places, so they stay out. */
+/** Types a pull can reach. Keys and the exit trade places, so they stay out. */
 const LADDER: readonly RoomBeatKind[] = ["safe", "treasure", "skirmish", "arena"];
 const INK = {
   sheet: "#15120e",
@@ -95,7 +95,7 @@ export class Profile {
 
   #canPull(id: number): boolean {
     const mark = this.#plan!.mark(id);
-    return mark !== "entrance" && mark !== "exit" && mark !== "stone";
+    return mark !== "entrance" && mark !== "exit" && mark !== "key";
   }
 
   #roomAt(px: number): number | null {

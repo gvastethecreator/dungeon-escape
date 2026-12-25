@@ -17,7 +17,7 @@ import {
   StaticDungeonScene,
 } from "../src/world/StaticDungeonScene";
 import { MAGIC_PORTAL_NAMES } from "../src/world/MagicPortalKit";
-import { STONE_ORDER } from "../src/ui/copy";
+import { KEY_ORDER } from "../src/ui/copy";
 import { floorSlabY, STORY_STEP_COUNT } from "../src/world/StoryMetrics";
 import { setPickupOpacity } from "../src/world/ItemFactory";
 import { updateIdlePickupMotion } from "../src/world/PickupMotionPresentation";
@@ -618,7 +618,7 @@ describe("StaticDungeonScene", () => {
         fireEffects: handles.fireEffects.length,
         ceilingBiomeSprites: handles.ceilingBiomeSprites.length,
         solidColliders: handles.solidColliders.length,
-        stoneBeams: handles.stoneBeams.length,
+        keyBeams: handles.keyBeams.length,
         ambientBeams: handles.ambientBeams.length,
       }).toEqual({
         doors: 72,
@@ -628,7 +628,7 @@ describe("StaticDungeonScene", () => {
         fireEffects: 43,
         ceilingBiomeSprites: 128,
         solidColliders: 127,
-        stoneBeams: 4,
+        keyBeams: 4,
         ambientBeams: 8,
       });
       expect(runtimes.map((runtime) => runtime.doors.length)).toEqual([18, 18, 18, 18]);
@@ -650,7 +650,7 @@ describe("StaticDungeonScene", () => {
       expect(runtimes.map((runtime) => runtime.ceilingBiomeSprites.length)).toEqual([
         32, 32, 32, 32,
       ]);
-      expect(runtimes.map((runtime) => runtime.stoneBeams.length)).toEqual([1, 1, 1, 1]);
+      expect(runtimes.map((runtime) => runtime.keyBeams.length)).toEqual([1, 1, 1, 1]);
       expect(runtimes.map((runtime) => runtime.ambientBeams.length)).toEqual([2, 2, 2, 2]);
       expect(runtimes.map((runtime) => runtime.hazardCells.size)).toEqual([4, 4, 4, 4]);
       expect(runtimes.every((runtime) => runtime.hazardTileSystem !== null)).toBe(true);
@@ -685,7 +685,7 @@ describe("StaticDungeonScene", () => {
         handles.ceilingBiomeSprites,
         (runtime) => runtime.ceilingBiomeSprites,
       );
-      assertAggregateActorOwnership(handles.stoneBeams, (runtime) => runtime.stoneBeams);
+      assertAggregateActorOwnership(handles.keyBeams, (runtime) => runtime.keyBeams);
       assertAggregateActorOwnership(handles.ambientBeams, (runtime) => runtime.ambientBeams);
       runtimes.forEach((runtime) => {
         runtime.chests.forEach((chest) => {
@@ -726,7 +726,7 @@ describe("StaticDungeonScene", () => {
       )!;
       const upperStone = handles.pickups.find(
         (pickup) =>
-          pickup.kind === "stone" &&
+          pickup.kind === "key" &&
           residentFloorIndex(pickup.object, runtimes) === upperFloor.floorIndex,
       )!;
       const upperFire = handles.fireEffects.find(
@@ -1081,7 +1081,7 @@ describe("StaticDungeonScene", () => {
       expect(ambientMaterial.fragmentShader).toContain("#include <tonemapping_fragment>");
       expect(ambientMaterial.fragmentShader).toContain("#include <colorspace_fragment>");
       expect(classic.portalBeam?.userData.profile).toBe("signal-smooth");
-      expect(classic.stoneBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
+      expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
       expect(classic.solidCells.size).toBe(15);
@@ -1091,10 +1091,10 @@ describe("StaticDungeonScene", () => {
       expect(group.getObjectByName(MAGIC_PORTAL_NAMES.vortex)).toBeDefined();
       expect(group.getObjectByName(MAGIC_PORTAL_NAMES.spiral)).toBeDefined();
       expect(group.getObjectByName("Torch floor light pool")).toBeDefined();
-      expect(classic.stonePlacements.map((placement) => placement.stoneId)).toEqual([
-        ...STONE_ORDER,
+      expect(classic.keyPlacements.map((placement) => placement.keyId)).toEqual([
+        ...KEY_ORDER,
       ]);
-      expect(new Set(classic.stonePlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
+      expect(new Set(classic.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
       );
 
@@ -1125,10 +1125,10 @@ describe("StaticDungeonScene", () => {
       });
       expect(backrooms.solidCells.size).toBe(20);
       expect(backrooms.solidColliders).toHaveLength(20);
-      expect(backrooms.stonePlacements.map((placement) => placement.stoneId)).toEqual([
-        ...STONE_ORDER,
+      expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([
+        ...KEY_ORDER,
       ]);
-      expect(new Set(backrooms.stonePlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
+      expect(new Set(backrooms.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
       );
       expect(group.getObjectByName("Backrooms fluorescent ceiling fixture")).toBeDefined();

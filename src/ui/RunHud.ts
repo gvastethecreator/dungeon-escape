@@ -2,12 +2,11 @@
  * The run HUD: clock, weapon chip, stone sockets, power chips and floor hazard. Each
  * sync writes to the page only when its value changed.
  */
-import { STRIKES, WEAPON_ORDER } from "../game/Arsenal";
 import type { PlayRuntimeState } from "../game/PlayRuntime";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
 import { elements } from "./AppElements";
-import type { StoneId } from "./copy";
+import type { KeyId } from "./copy";
 import { formatRunClock } from "../game/DifficultyDirector";
 import { PlayStatusHud } from "./PlayStatusHud";
 
@@ -32,11 +31,9 @@ export class RunHud {
   /** Active surface for the hazard lens (toxin damage over time keeps "toxin"). */
   hazardKind: HazardSurfaceEffect["kind"] = null;
   private shownHazard: HazardSurfaceEffect["kind"] | undefined;
-  private weaponKey = "";
   private runSecond = -1;
-  private collapseSecond = -1;
-  private stonesFound = -1;
-  private portalOpen = false;
+  private keysFound = -1;
+  private gateOpen = false;
   private portalAnnounced = false;
 
   constructor(private readonly ports: RunHudPorts) {
@@ -79,21 +76,6 @@ export class RunHud {
     });
   }
 
-  syncWeapon(): void {
-    const { arsenal } = this.ports.world;
-    const spec = STRIKES[arsenal.current];
-    const ammo = arsenal.ammo[arsenal.current] ?? 0;
-    const key = `${arsenal.current}:${ammo}`;
-    if (key === this.weaponKey) return;
-    this.weaponKey = key;
-    // The shotgun keeps its own chip.
-    elements.weaponStatus.hidden = arsenal.current === "shotgun";
-    elements.weaponLabel.textContent = spec.label.toUpperCase();
-    elements.weaponValue.textContent = spec.ranged
-      ? String(ammo)
-      : `${WEAPON_ORDER.indexOf(arsenal.current) + 1}`;
-  }
-
   /** The next sync writes the clock again. */
   resetTimer(): void {
     this.runSecond = -1;
@@ -101,21 +83,6 @@ export class RunHud {
 
   syncTimer(): void {
     const { world } = this.ports;
-    // After the fourth stone the clock counts the cave-in down instead.
-    const collapse = world.collapseRemaining;
-    if (collapse !== null) {
-      const left = Math.ceil(collapse);
-      if (left === this.collapseSecond) return;
-      this.collapseSecond = left;
-      this.runSecond = -1;
-      this.showClock(left, "Collapse in");
-      elements.runTimer.dataset.collapse = left > 0 ? "true" : "caved";
-      return;
-    }
-    if (this.collapseSecond !== -1) {
-      this.collapseSecond = -1;
-      delete elements.runTimer.dataset.collapse;
-    }
     const seconds = Math.floor(this.ports.runSeconds());
     if (seconds === this.runSecond) return;
     this.runSecond = seconds;
@@ -171,30 +138,30 @@ export class RunHud {
   }
 
   /** The next sync repaints the sockets. An open portal is not announced again. */
-  resetQuest(portalOpen: boolean): void {
-    this.stonesFound = -1;
-    this.portalOpen = false;
-    this.portalAnnounced = portalOpen;
+  resetQuest(gateOpen: boolean): void {
+    this.keysFound = -1;
+    this.gateOpen = false;
+    this.portalAnnounced = gateOpen;
   }
 
   /** Returns true once, when the fourth stone opens the portal. */
   syncQuest(quest: PlayRuntimeState["quest"]): boolean {
-    const { stonesFound, portalOpen } = quest;
-    if (stonesFound === this.stonesFound && portalOpen === this.portalOpen) return false;
-    this.stonesFound = stonesFound;
-    this.portalOpen = portalOpen;
+    const { keysFound, gateOpen } = quest;
+    if (keysFound === this.keysFound && gateOpen === this.gateOpen) return false;
+    this.keysFound = keysFound;
+    this.gateOpen = gateOpen;
 
-    elements.stoneCount.textContent = `${stonesFound}/${quest.stonesTotal}`;
+    elements.stoneCount.textContent = `${keysFound}/${quest.keysTotal}`;
     for (const socket of elements.stoneSockets) {
-      const id = socket.dataset.stone as StoneId | undefined;
-      const bound = id ? quest.foundStoneIds.includes(id) : false;
+      const id = socket.dataset.stone as KeyId | undefined;
+      const bound = id ? quest.foundKeyIds.includes(id) : false;
       socket.classList.toggle("is-bound", bound);
       socket.setAttribute("aria-pressed", String(bound));
     }
-    elements.shell.classList.toggle("has-relic", portalOpen);
-    elements.shell.dataset.stones = String(stonesFound);
+    elements.shell.classList.toggle("has-relic", gateOpen);
+    elements.shell.dataset.stones = String(keysFound);
 
-    if (!portalOpen || quest.escaped || this.portalAnnounced) return false;
+    if (!gateOpen || quest.escaped || this.portalAnnounced) return false;
     this.portalAnnounced = true;
     return true;
   }

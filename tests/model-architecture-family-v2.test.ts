@@ -199,7 +199,7 @@ describe("image-sculpted architecture family v2", () => {
     expect(triangleCount(coffin)).toBeLessThanOrEqual(1_800);
     expect(coffin.userData.sculptRuntime.materialRoles).toEqual([
       "darkStone",
-      "stone",
+      "key",
       "sharedMetalVertexColor",
     ]);
     expect(

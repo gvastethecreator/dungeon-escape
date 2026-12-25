@@ -8,7 +8,7 @@ import {
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 
 export type PickupBurstKind =
-  | "stone"
+  | "key"
   | "resolve"
   | "time-freeze"
   | "luminous-ward"
@@ -82,7 +82,7 @@ interface PickupBurstSlot {
 }
 
 export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
-  stone: 0xc9b97b,
+  key: 0xc9b97b,
   resolve: 0xb52a3d,
   "time-freeze": 0x72e7ef,
   "luminous-ward": 0xb9e879,
@@ -102,7 +102,7 @@ export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
 };
 
 export const BURST_PROFILES: Readonly<Record<PickupBurstKind, PickupBurstProfile>> = {
-  stone: {
+  key: {
     motion: "bind",
     shape: "diamond",
     duration: 0.92,
@@ -428,10 +428,10 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
-        uColor: { value: new THREE.Color(BURST_COLORS.stone) },
+        uColor: { value: new THREE.Color(BURST_COLORS.key) },
         uCoreColor: { value: new THREE.Color(0xffffff) },
         uOpacity: { value: 0 },
-        uPointSize: { value: BURST_PROFILES.stone.pointSize },
+        uPointSize: { value: BURST_PROFILES.key.pointSize },
         uShape: { value: SPARK_SHAPE_ID.diamond },
         uTime: { value: 0 },
         uIntensity: { value: 1.18 },
@@ -593,7 +593,7 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
   root.visible = false;
 
   const ringMaterial = new THREE.MeshBasicMaterial({
-    color: BURST_COLORS.stone,
+    color: BURST_COLORS.key,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -646,7 +646,7 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
     active: false,
     age: 0,
     originY: 0,
-    profile: BURST_PROFILES.stone,
+    profile: BURST_PROFILES.key,
   };
 }
 

@@ -32,8 +32,8 @@ describe("dungeon domain bridge", () => {
     bridge.syncExplore({ room: "exit", exploredCells: 40, mapped: 12 });
     bridge.syncSession({
       resolve: 72,
-      foundStoneIds: ["ember", "ash", "crypt", "verdant"],
-      portalOpen: true,
+      foundKeyIds: ["bone", "iron", "eye", "crown"],
+      gateOpen: true,
       runMode: "playing",
       exitReached: false,
     });

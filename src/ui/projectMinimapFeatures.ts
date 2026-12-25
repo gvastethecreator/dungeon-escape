@@ -8,15 +8,15 @@ import type {
   MinimapEnemy,
   MinimapFeatures,
   MinimapStair,
-  MinimapStone,
+  MinimapKey,
 } from "./minimapFeatures";
-import type { StoneId } from "./copy";
+import type { KeyId } from "./copy";
 
 export interface MinimapPickupDto {
   kind: string;
   available: boolean;
   collected: boolean;
-  stoneId?: StoneId;
+  keyId?: KeyId;
   cell: MinimapCell;
 }
 
@@ -62,15 +62,15 @@ export function projectMinimapFeatures(input: ProjectMinimapFeaturesInput): Mini
     .filter(isLiveEnemy)
     .map((enemy) => ({ cell: enemy.cell, tier: enemy.tier }));
 
-  const stones: MinimapStone[] = input.pickups
+  const keys: MinimapKey[] = input.pickups
     .filter(
-      (pickup): pickup is MinimapPickupDto & { kind: "stone"; stoneId: StoneId } =>
-        pickup.kind === "stone" && pickup.stoneId !== undefined,
+      (pickup): pickup is MinimapPickupDto & { kind: "key"; keyId: KeyId } =>
+        pickup.kind === "key" && pickup.keyId !== undefined,
     )
     .map((pickup) => ({
       cell: pickup.cell,
       collected: pickup.collected,
-      id: pickup.stoneId,
+      id: pickup.keyId,
     }));
 
   const pickups: MinimapCell[] = input.pickups
@@ -89,7 +89,7 @@ export function projectMinimapFeatures(input: ProjectMinimapFeaturesInput): Mini
     fires: [...input.fires],
     hazards: input.hazards ? [...input.hazards] : [],
     enemies,
-    stones,
+    keys,
     pickups,
     timeFreeze: firstUncollected(input.pickups, "time-freeze"),
     luminousWard: firstUncollected(input.pickups, "luminous-ward"),
@@ -117,7 +117,7 @@ export function projectMinimapFeatures(input: ProjectMinimapFeaturesInput): Mini
  * resident slab is built; pickup state is patched in place afterwards.
  */
 export interface ResidentMinimapPickupBinding {
-  readonly source: Pick<MinimapPickupDto, "kind" | "available" | "collected" | "stoneId">;
+  readonly source: Pick<MinimapPickupDto, "kind" | "available" | "collected" | "keyId">;
   readonly cell: MinimapCell;
 }
 
@@ -193,7 +193,7 @@ function nextUncollectedCell(
 class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
   readonly features: MinimapFeatures;
   private readonly pickupStates: number[];
-  private readonly stoneBindings: readonly ResidentMinimapPickupBinding[];
+  private readonly keyBindings: readonly ResidentMinimapPickupBinding[];
   private readonly singletonBindings: readonly (readonly [
     ResidentMinimapSingletonKey,
     readonly ResidentMinimapPickupBinding[],
@@ -220,15 +220,15 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
       ([key, kind]) => [key, bindings.filter((binding) => binding.source.kind === kind)] as const,
     );
     this.pickupStates = bindings.map(pickupState);
-    this.stoneBindings = bindings.filter(
+    this.keyBindings = bindings.filter(
       (
         binding,
       ): binding is ResidentMinimapPickupBinding & {
         source: Pick<MinimapPickupDto, "kind" | "available" | "collected"> & {
-          kind: "stone";
-          stoneId: StoneId;
+          kind: "key";
+          keyId: KeyId;
         };
-      } => binding.source.kind === "stone" && binding.source.stoneId !== undefined,
+      } => binding.source.kind === "key" && binding.source.keyId !== undefined,
     );
     // Replace the one-shot projection's cell clones with the resident static
     // cells now, so later state changes do not allocate marker objects.
@@ -261,7 +261,7 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
     this.features.fires.length = 0;
     if (this.features.hazards) this.features.hazards.length = 0;
     this.features.enemies.length = 0;
-    this.features.stones.length = 0;
+    this.features.keys.length = 0;
     this.features.pickups.length = 0;
     if (this.features.stairs) this.features.stairs.length = 0;
     this.features.timeFreeze = undefined;
@@ -284,9 +284,9 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
 
   private syncPickupMarkers(): boolean {
     let changed = false;
-    let stoneIndex = 0;
-    for (const binding of this.stoneBindings) {
-      const marker = this.features.stones[stoneIndex];
+    let keyIndex = 0;
+    for (const binding of this.keyBindings) {
+      const marker = this.features.keys[keyIndex];
       if (!marker) break;
       if (marker.cell !== binding.cell) {
         marker.cell = binding.cell;
@@ -296,7 +296,7 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
         marker.collected = binding.source.collected;
         changed = true;
       }
-      stoneIndex += 1;
+      keyIndex += 1;
     }
 
     let writeIndex = 0;

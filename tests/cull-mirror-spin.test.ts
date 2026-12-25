@@ -87,10 +87,10 @@ describe("pickup feedback and session effects", () => {
     const quest = new QuestState();
     const cull = applyWorldUpdate(session, quest, {
       collectedPickupKind: "cull-brand",
-      collectedStoneId: null,
-      stonesFound: 0,
-      stonesTotal: 4,
-      portalOpen: false,
+      collectedKeyId: null,
+      keysFound: 0,
+      keysTotal: 4,
+      gateOpen: false,
       resolveGain: 0,
       damage: 0,
       reachedLockedExit: false,
@@ -101,10 +101,10 @@ describe("pickup feedback and session effects", () => {
 
     const mirror = applyWorldUpdate(session, quest, {
       collectedPickupKind: "mirror-curse",
-      collectedStoneId: null,
-      stonesFound: 0,
-      stonesTotal: 4,
-      portalOpen: false,
+      collectedKeyId: null,
+      keysFound: 0,
+      keysTotal: 4,
+      gateOpen: false,
       resolveGain: 0,
       damage: 0,
       reachedLockedExit: false,

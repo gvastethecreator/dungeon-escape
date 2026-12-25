@@ -41,7 +41,7 @@ export interface AudioStoneSource {
   kind: CollectedPickupKind;
   collected: boolean;
   available?: boolean;
-  stoneId?: string | null;
+  keyId?: string | null;
   object: AudioPositionSource;
 }
 
@@ -111,16 +111,16 @@ export function projectDungeonAudioFrame(
       }
       if (!duplicate) frame.pickupKinds[pickupKindCount++] = pickup.kind;
     }
-    if (pickup.kind !== "stone" || pickup.collected || !pickup.stoneId) continue;
+    if (pickup.kind !== "key" || pickup.collected || !pickup.keyId) continue;
     const anchor =
       frame.magicStones[stoneCount] ??
       ({
-        id: `stone-${pickup.stoneId}`,
+        id: `stone-${pickup.keyId}`,
         x: 0,
         y: 0,
         z: 0,
       } satisfies AudioAnchor);
-    anchor.id = `stone-${pickup.stoneId}`;
+    anchor.id = `stone-${pickup.keyId}`;
     const position = readWorldPosition(pickup.object, sourcePosition);
     anchor.x = position.x;
     anchor.y = position.y;

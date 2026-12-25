@@ -22,7 +22,7 @@ export type PickupFeedbackKind =
   | "mirror-curse"
   | "spin-curse"
   | "flask"
-  | "stone"
+  | "key"
   | "notice";
 
 export interface PickupFeedbackFlags {
@@ -45,14 +45,14 @@ export interface PickupFeedbackFlags {
   mirrorCurse?: boolean;
   spinCurse?: boolean;
   restoreResolve?: boolean;
-  stoneId?: string;
+  keyId?: string;
 }
 
 export interface PickupFeedbackProjection {
   kind: PickupFeedbackKind;
   /** Key under COPY.pickup for the small action line. */
   kickerKey: "itemFound" | "curseFound" | "notice";
-  stoneId?: string;
+  keyId?: string;
   /** True when the host should flash the vitals restore treatment. */
   restoreResolve: boolean;
 }
@@ -115,11 +115,11 @@ export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFe
   if (restoreResolve) {
     return { kind: "flask", kickerKey: "itemFound", restoreResolve: true };
   }
-  if (flags.stoneId) {
+  if (flags.keyId) {
     return {
-      kind: "stone",
+      kind: "key",
       kickerKey: "itemFound",
-      stoneId: flags.stoneId,
+      keyId: flags.keyId,
       restoreResolve: false,
     };
   }

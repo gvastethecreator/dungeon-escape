@@ -36,8 +36,8 @@ export type DungeonDomainState = {
   hasRelic: boolean;
   exitReached: boolean;
   resolve: number;
-  foundStoneIds: PersistedRunSession["foundStoneIds"];
-  portalOpen: boolean;
+  foundKeyIds: PersistedRunSession["foundKeyIds"];
+  gateOpen: boolean;
   runMode: PersistedRunSession["runMode"];
   engineMode: string;
   topologySignature: string;

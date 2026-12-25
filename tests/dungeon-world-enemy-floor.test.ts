@@ -1,11 +1,10 @@
-import { STONE_ORDER } from "../src/ui/copy";
+import { KEY_ORDER } from "../src/ui/copy";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { worldToGrid } from "../src/dungeon/gridCollision";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import type { DungeonData } from "../src/dungeon/types";
-import { PACE } from "../src/game/PaceTuning";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import { DungeonLoadTrace } from "../src/systems/DungeonLoadTrace";
@@ -466,7 +465,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       contact.y = floor0.floorSlabY + PLAYER_COMBAT_EYE_HEIGHT;
 
       expect(world.update(0, contact, false).damage).toBe(0);
-      const activeHit = world.update(PACE.melee.windup, contact, false);
+      const activeHit = world.update(0.2, contact, false);
       expect(activeHit.damage).toBeGreaterThan(0);
       expect(world.getActiveEnemyRuntime()).toBe(floor0);
 
@@ -524,7 +523,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       world.setPickupEffectsWarmupVisible(true);
       const representatives = handles.pickups.filter((pickup) => hasVisibleMesh(pickup.object));
       const keys = representatives.map((pickup) =>
-        pickup.kind === "stone" ? `stone:${pickup.stoneId ?? pickup.id}` : pickup.kind,
+        pickup.kind === "key" ? `stone:${pickup.keyId ?? pickup.id}` : pickup.kind,
       );
       expect(representatives.length).toBeGreaterThan(0);
       expect(new Set(keys).size).toBe(keys.length);
@@ -593,8 +592,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const upperDoor = floor1.doors[0]!;
       const lowerChest = floor0.chests[0]!;
       const upperChest = floor1.chests[0]!;
-      const lowerPickup = floor0.pickups.find((pickup) => pickup.kind === "stone")!;
-      const upperPickup = floor1.pickups.find((pickup) => pickup.kind === "stone")!;
+      const lowerPickup = floor0.pickups.find((pickup) => pickup.kind === "key")!;
+      const upperPickup = floor1.pickups.find((pickup) => pickup.kind === "key")!;
       upperDoor.root.position.x = lowerDoor.root.position.x;
       upperDoor.root.position.z = lowerDoor.root.position.z;
       upperChest.root.position.x = lowerChest.root.position.x;
@@ -715,7 +714,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(floor1.staircases[0]!.root.parent).toBe(floor1.root);
 
       world.rebindActiveDungeon(floorSet.floors[1]!);
-      world.restoreSession(STONE_ORDER);
+      world.restoreSession(KEY_ORDER);
       world.rebindActiveDungeon(floorSet.floors[3]!);
       expect(world.isPortalOpen).toBe(true);
     } finally {

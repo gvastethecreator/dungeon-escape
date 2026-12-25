@@ -3,7 +3,6 @@
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
 import * as THREE from "three";
-import type { ArsenalState } from "../game/Arsenal";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
 import { computeHazardFeel, decayHazardHitBoost } from "../systems/HazardFeel";
@@ -15,7 +14,6 @@ import {
   PovFeelState,
   samplePovShake,
 } from "../systems/povFeel";
-import { createFirstPersonArsenal } from "./FirstPersonArsenal";
 import { FirstPersonMotion, type FirstPersonMotionInput } from "./FirstPersonMotion";
 import { createFirstPersonShotgun } from "./FirstPersonShotgun";
 import { createFirstPersonTorch } from "./FirstPersonTorch";
@@ -42,7 +40,6 @@ export interface PlayViewFrame {
   torchFuel: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
-  arsenal: Readonly<ArsenalState>;
   shotgunEquipped: boolean;
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
@@ -54,8 +51,6 @@ export interface PlayViewFrame {
 export class PlayView {
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
-  /** Sprite fists, kick and chest weapons. */
-  private readonly arsenal = createFirstPersonArsenal();
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
   private readonly shakeEuler = new THREE.Euler(0, 0, 0, "YXZ");
@@ -67,7 +62,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    for (const hand of [this.torch, this.shotgun, this.arsenal]) {
+    for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
     }
@@ -75,10 +70,6 @@ export class PlayView {
 
   shake(trauma: number): void {
     this.hitTrauma = Math.max(this.hitTrauma, trauma);
-  }
-
-  jolt(strength: number): void {
-    this.arsenal.impact(strength);
   }
 
   hazardHit(): void {
@@ -116,7 +107,7 @@ export class PlayView {
   }
 
   private updateHands(frame: PlayViewFrame): void {
-    const { delta, seconds, handsActive, torchFuel, arsenal } = frame;
+    const { delta, seconds, handsActive, torchFuel } = frame;
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
     const showTorch = handsActive && torchFuel > 0;
     this.torch.setVisible(showTorch);
@@ -124,14 +115,7 @@ export class PlayView {
       const fuelFade = Math.min(1, torchFuel / 1.2);
       this.torch.update(delta, seconds, this.motion, frame.lantern * fuelFade);
     }
-    this.arsenal.setVisible(handsActive);
-    if (handsActive) {
-      this.arsenal.update(delta, seconds, this.motion, arsenal, {
-        leftHandBusy: showTorch,
-        showWeapon: arsenal.current !== "shotgun",
-      });
-    }
-    const showShotgun = handsActive && frame.shotgunEquipped && arsenal.current === "shotgun";
+    const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(delta, seconds, this.motion, frame.shotgunPumpRemaining);

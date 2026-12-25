@@ -7,15 +7,15 @@ import {
   snapshotRunSession,
 } from "../src/game/RunSession";
 import { QuestState } from "../src/game/QuestState";
-import type { StoneId } from "../src/ui/copy";
-import { COPY, STONE_ORDER } from "../src/ui/copy";
+import type { KeyId } from "../src/ui/copy";
+import { COPY, KEY_ORDER } from "../src/ui/copy";
 
 function emptyUpdate(over: Partial<Parameters<typeof applyWorldUpdate>[2]> = {}) {
   return {
-    collectedStoneId: null,
-    stonesFound: 0,
-    stonesTotal: 4,
-    portalOpen: false,
+    collectedKeyId: null,
+    keysFound: 0,
+    keysTotal: 4,
+    gateOpen: false,
     resolveGain: 0,
     damage: 0,
     reachedLockedExit: false,
@@ -30,17 +30,17 @@ describe("RunSession applyWorldUpdate", () => {
     const quest = new QuestState();
     quest.start(0);
     for (let i = 0; i < 3; i += 1) {
-      const id = STONE_ORDER[i] as StoneId;
-      const fx = applyWorldUpdate(session, quest, emptyUpdate({ collectedStoneId: id }), i * 1000);
-      expect(fx.questStonesFound).toBe(i + 1);
-      expect(fx.questPortalOpen).toBe(false);
+      const id = KEY_ORDER[i] as KeyId;
+      const fx = applyWorldUpdate(session, quest, emptyUpdate({ collectedKeyId: id }), i * 1000);
+      expect(fx.questKeysFound).toBe(i + 1);
+      expect(fx.questGateOpen).toBe(false);
       expect(fx.playPickup).toBe(true);
     }
-    const last = STONE_ORDER[3] as StoneId;
-    const fx = applyWorldUpdate(session, quest, emptyUpdate({ collectedStoneId: last }), 4000);
-    expect(fx.questPortalOpen).toBe(true);
-    expect(fx.questStonesFound).toBe(4);
-    expect(quest.portalOpen).toBe(true);
+    const last = KEY_ORDER[3] as KeyId;
+    const fx = applyWorldUpdate(session, quest, emptyUpdate({ collectedKeyId: last }), 4000);
+    expect(fx.questGateOpen).toBe(true);
+    expect(fx.questKeysFound).toBe(4);
+    expect(quest.gateOpen).toBe(true);
     expect(fx.sessionChanged).toBe(true);
   });
 
@@ -53,23 +53,23 @@ describe("RunSession applyWorldUpdate", () => {
       session,
       quest,
       emptyUpdate({
-        collectedStoneId: "verdant",
-        collectedStoneIds: [...STONE_ORDER],
-        stonesFound: 4,
-        portalOpen: true,
+        collectedKeyId: "crown",
+        collectedKeyIds: [...KEY_ORDER],
+        keysFound: 4,
+        gateOpen: true,
       }),
       4_000,
     );
 
     expect(quest.snapshot(4_000)).toMatchObject({
-      foundIds: [...STONE_ORDER],
-      stonesFound: 4,
-      portalOpen: true,
+      foundIds: [...KEY_ORDER],
+      keysFound: 4,
+      gateOpen: true,
     });
     expect(fx).toMatchObject({
-      questStonesFound: 4,
-      questStonesTotal: 4,
-      questPortalOpen: true,
+      questKeysFound: 4,
+      questKeysTotal: 4,
+      questGateOpen: true,
       sessionChanged: true,
     });
   });
@@ -79,15 +79,15 @@ describe("RunSession applyWorldUpdate", () => {
     const quest = new QuestState();
     quest.start(0);
 
-    applyWorldUpdate(session, quest, emptyUpdate({ collectedStoneId: "ember" }), 1_000);
+    applyWorldUpdate(session, quest, emptyUpdate({ collectedKeyId: "bone" }), 1_000);
     const duplicate = applyWorldUpdate(
       session,
       quest,
-      emptyUpdate({ collectedStoneId: "ember" }),
+      emptyUpdate({ collectedKeyId: "bone" }),
       2_000,
     );
 
-    expect(quest.stonesFound).toBe(1);
+    expect(quest.keysFound).toBe(1);
     expect(duplicate).toEqual({});
   });
 
@@ -118,7 +118,7 @@ describe("RunSession applyWorldUpdate", () => {
     const session = createRunSession(15);
     const quest = new QuestState();
     quest.start(0);
-    for (const id of STONE_ORDER) quest.collectStone(id, 1_000);
+    for (const id of KEY_ORDER) quest.collectKey(id, 1_000);
 
     const fx = applyWorldUpdate(
       session,
@@ -287,8 +287,8 @@ describe("RunSession applyWorldUpdate", () => {
     const session = createRunSession();
     const quest = new QuestState();
     quest.start(0);
-    for (const id of STONE_ORDER) {
-      applyWorldUpdate(session, quest, emptyUpdate({ collectedStoneId: id }));
+    for (const id of KEY_ORDER) {
+      applyWorldUpdate(session, quest, emptyUpdate({ collectedKeyId: id }));
     }
     const fx = applyWorldUpdate(session, quest, emptyUpdate({ reachedOpenExit: true }), 5000);
     expect(session.runMode).toBe("won");
@@ -324,7 +324,7 @@ describe("RunSession applyWorldUpdate", () => {
     const session = createRunSession(12);
     const quest = new QuestState();
     quest.start(0);
-    for (const id of STONE_ORDER) quest.collectStone(id, 1_000);
+    for (const id of KEY_ORDER) quest.collectKey(id, 1_000);
     applyWorldUpdate(session, quest, emptyUpdate({ reachedOpenExit: true }), 2_000);
     const persisted = snapshotRunSession(session, quest, 2_000);
 
@@ -334,8 +334,8 @@ describe("RunSession applyWorldUpdate", () => {
 
     expect(restoredSession).toEqual(session);
     expect(restoredQuest.snapshot(10_000)).toMatchObject({
-      foundIds: [...STONE_ORDER],
-      portalOpen: true,
+      foundIds: [...KEY_ORDER],
+      gateOpen: true,
       escaped: true,
       runSeconds: 2,
     });
@@ -346,10 +346,10 @@ describe("RunSession applyWorldUpdate", () => {
     const session = createRunSession(80);
     const quest = new QuestState();
     quest.start(0);
-    quest.collectStone("ember", 40_000);
+    quest.collectKey("bone", 40_000);
     const persisted = snapshotRunSession(session, quest, 95_000);
     expect(persisted.runSeconds).toBeCloseTo(95, 5);
-    expect(persisted.perStoneSeconds?.ember).toBeCloseTo(40, 5);
+    expect(persisted.perKeySeconds?.ember).toBeCloseTo(40, 5);
 
     const restoredSession = createRunSession();
     const restoredQuest = new QuestState();

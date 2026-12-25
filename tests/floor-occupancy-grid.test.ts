@@ -599,9 +599,9 @@ function expectFailedBuildCleanup(scene: StaticDungeonScene, group: THREE.Group)
   expect(handles.objectiveClearanceCells.size).toBe(0);
   expect(handles.hazardCells.size).toBe(0);
   expect(handles.wallSpriteOccupiedCells.size).toBe(0);
-  expect(handles.stoneBeams).toHaveLength(0);
+  expect(handles.keyBeams).toHaveLength(0);
   expect(handles.ambientBeams).toHaveLength(0);
-  expect(handles.stonePlacements).toHaveLength(0);
+  expect(handles.keyPlacements).toHaveLength(0);
   expect(handles.floorOccupancyGrids).toHaveLength(0);
   expect(handles.occupancyReport).toEqual({
     legacyFlatKeyCollisions: [],

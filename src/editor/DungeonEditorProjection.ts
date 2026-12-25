@@ -1,7 +1,7 @@
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import type { StoneId } from "../ui/copy";
-import { selectMagicStonePlacements } from "../world/MagicStonePlacement";
+import type { KeyId } from "../ui/copy";
+import { selectKeyPlacements } from "../world/KeyPlacement";
 
 export const EDITOR_CELL_KIND = Object.freeze({
   empty: 0,
@@ -11,16 +11,16 @@ export const EDITOR_CELL_KIND = Object.freeze({
   door: 4,
 });
 
-export interface EditorProjectionStone {
+export interface EditorProjectionKey {
   cell: GridCell;
-  id: StoneId;
+  id: KeyId;
 }
 
 export interface DungeonEditorProjection {
   width: number;
   height: number;
   cells: Uint8Array;
-  stones: EditorProjectionStone[];
+  keys: EditorProjectionKey[];
 }
 
 function isVisibleNeighbor(cells: Uint8Array, x: number, y: number, width: number, height: number) {
@@ -62,15 +62,15 @@ export function createDungeonEditorProjection(dungeon: DungeonData): DungeonEdit
     cells[cell.y * dungeon.width + cell.x] = EDITOR_CELL_KIND.door;
   }
 
-  const stones = selectMagicStonePlacements(dungeon).map((placement) => ({
+  const keys = selectKeyPlacements(dungeon).map((placement) => ({
     cell: { ...placement.cell },
-    id: placement.stoneId,
+    id: placement.keyId,
   }));
 
   return {
     width: dungeon.width,
     height: dungeon.height,
     cells,
-    stones,
+    keys,
   };
 }
