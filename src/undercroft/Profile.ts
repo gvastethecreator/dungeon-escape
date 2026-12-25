@@ -177,7 +177,7 @@ export class Profile {
 
     c.textAlign = "center";
     c.textBaseline = "top";
-    c.font = "12px 'Mek Sans'";
+    c.font = "12px 'Hierro Text'";
     const picked = plan.path.findIndex((room) => room.id === selected);
     // Labels thin out before they touch each other.
     const every = Math.ceil(66 / this.#step);

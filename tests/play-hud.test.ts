@@ -123,25 +123,26 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toContain("font-size: clamp(76px, 16vw, 196px)");
   });
 
-  test("uses local Mek typefaces for project chrome and titles", async () => {
-    const [html, css, editor, mekSans, mekzantine] = await Promise.all([
+  test("uses local Hierro typefaces for project chrome and titles", async () => {
+    const [html, css, editor, textFont, displayFont] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
       Bun.file(new URL("../src/editor/DungeonEditorView.ts", import.meta.url)).text(),
-      Bun.file(new URL("../public/assets/fonts/mek-sans-regular.woff2", import.meta.url)),
-      Bun.file(new URL("../public/assets/fonts/mekzantine-regular.woff2", import.meta.url)),
+      Bun.file(new URL("../public/assets/fonts/hierro-text.woff2", import.meta.url)),
+      Bun.file(new URL("../public/assets/fonts/hierro-display.woff2", import.meta.url)),
     ]);
     expect(html).not.toContain("fonts.googleapis.com");
-    expect(css).toContain('font-family: "Mek Sans"');
-    expect(css).toContain('font-family: "Mekzantine"');
-    expect(css).toContain("/assets/fonts/mek-sans-regular.woff2");
-    expect(css).toContain("/assets/fonts/mekzantine-regular.woff2");
+    expect(css).toContain('font-family: "Hierro Text"');
+    expect(css).toContain('font-family: "Hierro Display"');
+    expect(css).toContain("/assets/fonts/hierro-text.woff2");
+    expect(css).toContain("/assets/fonts/hierro-display.woff2");
     expect(editor).not.toContain("Pixelify Sans");
-    expect(editor).toContain('"Mek Sans"');
-    expect(await mekSans.exists()).toBe(true);
-    expect(await mekzantine.exists()).toBe(true);
-    expect(mekSans.size).toBeGreaterThan(10_000);
-    expect(mekzantine.size).toBeGreaterThan(10_000);
+    expect(editor).toContain('"Hierro Text"');
+    for (const file of [textFont, displayFont]) {
+      expect(await file.slice(0, 4).text()).toBe("wOF2");
+      const header = new DataView(await file.slice(0, 12).arrayBuffer());
+      expect(header.getUint32(8)).toBe(file.size);
+    }
   });
 
   test("victory has generated art and real run result fields", async () => {

@@ -689,7 +689,7 @@ export class InkMap {
     const plan = this.#plan!,
       { dungeon } = plan.sheet,
       c = this.#c;
-    c.font = "23px Mekzantine";
+    c.font = "23px Hierro Display";
     c.textBaseline = "top";
     c.textAlign = "left";
     for (const id of [dungeon.entranceRoomId, dungeon.exitRoomId]) {
@@ -737,9 +737,9 @@ export class InkMap {
     c.fillStyle = c.strokeStyle = look.ink;
     c.lineWidth = 1;
     for (const { room, head, text, right, x, y } of this.#notes) {
-      c.font = "24px Mekzantine";
+      c.font = "24px Hierro Display";
       c.fillText(head, x, y);
-      c.font = "12px 'Mek Sans'";
+      c.font = "12px 'Hierro Text'";
       wrap(text, 20).forEach((row, i) => c.fillText(row, x, y + 28 + i * 15));
       const [ex, ey] = this.toPixel(
         right ? room.x + room.width : room.x,

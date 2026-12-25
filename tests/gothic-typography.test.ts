@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-describe("Dungeon Mek typography", () => {
-  test("uses local Mek typefaces on the host page", async () => {
+describe("Dungeon Hierro typography", () => {
+  test("uses local Hierro typefaces on the host page", async () => {
     const html = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).not.toContain("Pixelify Sans");
     expect(html).not.toContain("Jacquard");
     expect(html).not.toContain("UnifrakturMaguntia");
     const styles = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(styles).toContain("/assets/fonts/mek-sans-regular.woff2");
-    expect(styles).toContain("/assets/fonts/mekzantine-regular.woff2");
+    expect(styles).toContain("/assets/fonts/hierro-text.woff2");
+    expect(styles).toContain("/assets/fonts/hierro-display.woff2");
   });
 
   test("gothic display text keeps curated mixed case without forced caps", async () => {
@@ -21,8 +21,8 @@ describe("Dungeon Mek typography", () => {
     const main = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
 
-    expect(styles).toContain('--font-gothic: "Mekzantine"');
-    expect(styles).toContain('--font-gothic-compact: "Mekzantine"');
+    expect(styles).toContain('--font-gothic: "Hierro Display"');
+    expect(styles).toContain('--font-gothic-compact: var(--font-gothic)');
     for (const css of [styles, editorStyles]) {
       const gothicBlocks = css.match(
         /[^{}]+\{[^{}]*font-family:\s*var\(--(?:font-gothic(?:-compact)?|serif)\);[^{}]*\}/g,

@@ -3,16 +3,16 @@
    Pause/editor: denser product tools with the same material tokens. */
 
 @font-face {
-  font-family: "Mek Sans";
-  src: url("/assets/fonts/mek-sans-regular.woff2") format("woff2");
+  font-family: "Hierro Text";
+  src: url("/assets/fonts/hierro-text.woff2") format("woff2");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
 }
 
 @font-face {
-  font-family: "Mekzantine";
-  src: url("/assets/fonts/mekzantine-regular.woff2") format("woff2");
+  font-family: "Hierro Display";
+  src: url("/assets/fonts/hierro-display.woff2") format("woff2");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
@@ -21,10 +21,10 @@
 :root {
   color: #b6b3a8;
   background: #070809;
-  /* Mek Sans for chrome / numbers; Mekzantine for titles and ceremony. */
-  --font-pixel: "Mek Sans", "Courier New", ui-monospace, monospace;
-  --font-gothic: "Mekzantine", "Times New Roman", serif;
-  --font-gothic-compact: "Mekzantine", "Times New Roman", serif;
+  /* Hierro Text for chrome / numbers; Hierro Display for titles and ceremony. */
+  --font-pixel: "Hierro Text", "Courier New", ui-monospace, monospace;
+  --font-gothic: "Hierro Display", "Times New Roman", serif;
+  --font-gothic-compact: var(--font-gothic);
   font-family: var(--font-pixel);
   font-synthesis: none;
 
@@ -422,7 +422,7 @@ kbd {
   letter-spacing: 0.06em;
 }
 
-/* Mekzantine is reserved for curated mixed/title-case display copy. */
+/* Hierro Display is reserved for curated mixed/title-case display copy. */
 .type-gothic,
 .play-objective,
 .options-header strong,

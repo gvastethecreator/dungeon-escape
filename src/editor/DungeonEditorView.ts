@@ -113,12 +113,12 @@ export class DungeonEditorView {
     this.resizeObserver?.observe(this.canvas);
   }
 
-  /** Ensure Mek Sans is ready before the canvas paints editor captions. */
+  /** Ensure Hierro Text is ready before the canvas paints editor captions. */
   private async loadEditorFont(): Promise<void> {
     if (typeof document === "undefined" || !("fonts" in document)) return;
     try {
-      await document.fonts.load('10px "Mek Sans"');
-      await document.fonts.load('bold 10px "Mek Sans"');
+      await document.fonts.load('10px "Hierro Text"');
+      await document.fonts.load('bold 10px "Hierro Text"');
       this.scheduleDraw();
     } catch {
       /* fall back to Courier New silently */
@@ -468,7 +468,7 @@ export class DungeonEditorView {
     this.drawMarker(context, dungeon.exit, view, "#d8d4c9", "E");
     this.drawMarker(context, this.spawn ?? dungeon.spawn, view, "#8da69b", "S");
     context.fillStyle = "#777873";
-    context.font = '10px "Mek Sans", "Courier New", monospace';
+    context.font = '10px "Hierro Text", "Courier New", monospace';
     context.fillText(
       `${dungeon.seed} · ${dungeon.stats.roomCount} rooms · ${dungeon.stats.loopCount} loops`,
       14,
@@ -646,7 +646,7 @@ export class DungeonEditorView {
     context.fillStyle = color;
     context.fillRect(Math.round(x - radius), Math.round(y - radius), radius * 2, radius * 2);
     context.fillStyle = "#070809";
-    context.font = 'bold 10px "Mek Sans", "Courier New", monospace';
+    context.font = 'bold 10px "Hierro Text", "Courier New", monospace';
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(label, x, y + 0.5);
