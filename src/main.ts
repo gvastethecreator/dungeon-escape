@@ -41,8 +41,6 @@ import {
 import { isLocalDevToolsEnabled, readLocalDevToolsEnv } from "./game/LocalDevTools";
 import { createLaunchHistory, parseLaunchConfiguration } from "./launch/LaunchConfiguration";
 import { FirstPersonController } from "./player/FirstPersonController";
-import { PLAYER_COMBAT_EYE_HEIGHT } from "./player/CombatPose";
-import { activeFloorFromSupportY } from "./world/StoryMetrics";
 import { AtmosphereSystem } from "./systems/AtmosphereSystem";
 import {
   getDungeonMood,
@@ -143,6 +141,7 @@ import {
 } from "./game/RunIntroDirector";
 import {
   captureRunResume,
+  planGateDescentRestore,
   planRunResumeRestore,
   type RunResumeActivationPlan,
 } from "./game/RunResumeMapping";
@@ -157,6 +156,7 @@ import {
 import { type RunSource } from "./game/RunSource";
 import {
   savePlayerIdentity,
+  completeCampaignBiome,
   isBiomeUnlocked,
   markPlayerRunCompleted,
   readPlayerProfile,
@@ -180,6 +180,7 @@ import {
   biomeCampaignFloorCount,
   biomeCampaignParams,
   biomeDifficultyRank,
+  nextBiomeId,
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
@@ -598,7 +599,7 @@ function isPlayerFacingStatus(message: string): boolean {
   if (!text) return false;
   if (/renderer ready|warmup|preparing renderer|compile/i.test(text)) return false;
   if (/^profile\s+/i.test(text)) return false;
-  if (/\bmood\b/i.test(text) && /collect four stones/i.test(text)) return false;
+  if (/\bmood\b/i.test(text) && /collect four keys/i.test(text)) return false;
   if (/topology|draw calls|programs|long.?task/i.test(text)) return false;
   return true;
 }
@@ -767,6 +768,17 @@ function recordPlayerRunCompleted(): void {
   const completedProfile = markPlayerRunCompleted(playerProfile);
   playerProfile = completedProfile;
   writePlayerProfile(completedProfile);
+}
+
+/** Unlock and count a biome as soon as its last gate is crossed. */
+function recordCampaignBiomeClear(biomeId: BiomeId): void {
+  if (!playerProfile) return;
+  const nextProfile = completeCampaignBiome(playerProfile, biomeId);
+  if (nextProfile === playerProfile) return;
+  playerProfile = nextProfile;
+  writePlayerProfile(nextProfile);
+  syncPlayerProfileUi();
+  renderBiomePicker();
 }
 
 function showPlayerProfileEditor(required = playerProfile === null): void {
@@ -1524,9 +1536,8 @@ function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest)) return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
-  const finalFloor = !dungeon?.floor || dungeon.floor.index === dungeon.floor.count - 1;
   showObjectiveBanner(
-    finalFloor ? COPY.objective.openGate : COPY.objective.gateBelow,
+    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.gateBelow,
     "portal",
     3600,
     1500,
@@ -1541,10 +1552,7 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   runHud.status.reset();
   runHud.syncStatus();
   runHud.syncTimer();
-  controller.setSolidColliders(
-    world.getSolidColliders(),
-    world.getSupportHeightfields(),
-  );
+  controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
   elements.shell.dataset.mode = state.runMode;
   elements.shell.dataset.relic = String(state.quest.gateOpen);
   elements.shell.dataset.stones = String(state.quest.keysFound);
@@ -1557,6 +1565,7 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
 }
 
 let mapRebuildPending = false;
+let gateTransitionPending = false;
 
 function cancelRunIntroBeforeDirectDungeonBuild(trace?: DungeonLoadTrace): boolean {
   if (trace || (!isRunIntroActive() && !activeRunIntroTrace)) return false;
@@ -2129,6 +2138,7 @@ async function activateDungeon(
     const captured = domainBridge.captureBuild({
       seed: nextDungeon.seed,
       topologySignature: nextDungeon.topologySignature,
+      floor: nextDungeon.floor?.number ?? 1,
       ...params,
     });
     if (!captured.ok) {
@@ -2160,12 +2170,7 @@ async function activateDungeon(
   // reclaim, then build the next floor. No yield without a cover — that flashed
   // empty frames and could stall the first New Game path.
   const worldStartedAt = performance.now();
-  const stack =
-    campaignFloorSet && campaignFloorSet.count > 1 ? campaignFloorSet.allFloors() : undefined;
-  let state = await playRuntime.loadWithYield(
-    { dungeon, mood, stack, loadTrace: trace },
-    yieldIfCovered,
-  );
+  let state = await playRuntime.loadWithYield({ dungeon, mood, loadTrace: trace }, yieldIfCovered);
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   const worldBuildMs = performance.now() - worldStartedAt;
   // Only re-upload textures whose sampling filters actually changed.
@@ -2198,10 +2203,7 @@ async function activateDungeon(
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
-    controller.setSolidColliders(
-      world.getSolidColliders(),
-      world.getSupportHeightfields(),
-    );
+    controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
   } finally {
     trace?.end("colliderIndex");
   }
@@ -2459,10 +2461,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   controller.setBlockedCells([]);
-  controller.setSolidColliders(
-    world.getSolidColliders(),
-    world.getSupportHeightfields(),
-  );
+  controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
   editorView.setDungeon(dungeon, mood);
   editorView.setSpawn(cell);
   elements.editorCell.textContent = `SPAWN ${formatCell(cell)} · EXIT ${formatCell(dungeon.exit)}`;
@@ -3220,15 +3219,56 @@ const minimapResizeObserver = new ResizeObserver(() => scheduleMinimapLayout());
 minimapResizeObserver.observe(elements.minimap);
 window.addEventListener("resize", resize);
 
+/** True only when the open gate of the current map is the last gate of the run. */
+function openGateLeadsToEscape(): boolean {
+  if (!dungeon) return true;
+  const floor = dungeon.floor;
+  if (floor && floor.index + 1 < floor.count) return false;
+  return runSource !== "campaign" || !nextBiomeId(resolveActiveMood(dungeon).id);
+}
+
 async function descendFloor(): Promise<DungeonRuntimeState> {
-  const result = domainBridge.descend();
-  if (!result.ok) {
-    setStatus(result.error.message);
-    return getRuntimeState();
+  if (gateTransitionPending || mapRebuildPending || !dungeon) return getRuntimeState();
+  const currentDungeon = dungeon;
+  const currentMoodId = resolveActiveMood(currentDungeon).id;
+  const floorIndex = currentDungeon.floor?.index ?? 0;
+  const floorCount = currentDungeon.floor?.count ?? biomeCampaignFloorCount(currentMoodId);
+  const nextFloorIndex =
+    runSource === "campaign" && floorIndex + 1 < floorCount ? floorIndex + 1 : null;
+  const nextBiome =
+    runSource === "campaign" && nextFloorIndex === null ? nextBiomeId(currentMoodId) : null;
+  if (nextFloorIndex === null && !nextBiome) return getRuntimeState();
+  const resume = captureLocalRunResume();
+  if (!resume) return getRuntimeState();
+  const domain = currentDomainSave();
+  gateTransitionPending = true;
+  try {
+    await rebuildDungeonCovered(async () => {
+      if (nextFloorIndex !== null) {
+        const rootSeed = currentDungeon.floor?.rootSeed ?? currentDungeon.seed;
+        const restore = planGateDescentRestore(domain, resume, {
+          rootSeed,
+          activeFloor: nextFloorIndex,
+          campaignBiomeId: currentMoodId,
+        });
+        await buildDungeon(rootSeed, { restore });
+      } else if (nextBiome) {
+        recordCampaignBiomeClear(currentMoodId);
+        forcedPlayMoodId = nextBiome;
+        setGenerationParams(biomeCampaignParams(nextBiome));
+        const rootSeed = makeSeed();
+        const restore = planGateDescentRestore(domain, resume, {
+          rootSeed,
+          activeFloor: 0,
+          campaignBiomeId: nextBiome,
+        });
+        await buildDungeon(rootSeed, { restore });
+      }
+    });
+  } finally {
+    gateTransitionPending = false;
   }
-  const nextSeed = domainBridge.getDungeon().seed;
-  elements.seed.value = nextSeed;
-  return buildDungeon(nextSeed);
+  return getRuntimeState();
 }
 
 const api: DungeonEngineApi = {
@@ -3364,34 +3404,9 @@ function getThreeLoopDiagnostics(): {
   };
 }
 
-/** Follows the player to another floor and uncovers the map around them. */
+/** Uncovers the map around the player on the current floor. */
 function followExploration(player: ReturnType<FirstPersonController["getState"]>): void {
   // Domain explore: only on cell change, and coalesced (no network/health per step).
-  // Multi-slab: rebind the logical floor from feet height (no scene rebuild).
-  if (dungeon && campaignFloorSet && campaignFloorSet.count > 1 && player.cell) {
-    const supportY = Math.max(0, player.position.y - PLAYER_COMBAT_EYE_HEIGHT);
-    const nextIndex = activeFloorFromSupportY(supportY, campaignFloorSet.count);
-    if (nextIndex !== (dungeon.floor?.index ?? 0)) {
-      const nextDungeon = campaignFloorSet.floor(nextIndex);
-      if (nextDungeon) {
-        dungeon = nextDungeon;
-        // Never call controller.setDungeon here — it teleports to spawn.
-        floorExploration.switchFloor(nextDungeon, player.cell);
-        controller.bindDungeon(nextDungeon);
-        world.rebindActiveDungeon(nextDungeon);
-        updateReadout();
-        drawMap(true);
-        const captured = domainBridge.captureBuild({
-          seed: nextDungeon.seed,
-          topologySignature: nextDungeon.topologySignature,
-          ...generationParams,
-        });
-        if (!captured.ok) {
-          // Keep play going; save path may be stale until the next successful build capture.
-        }
-      }
-    }
-  }
   if (dungeon && player.cell) {
     const exploration = floorExploration.reveal(player.cell);
     if (exploration.cellChanged) syncDomainExplore();
@@ -3414,6 +3429,7 @@ function stepRun(
     delta,
     player: playerPosition,
     atExit: result.atExit,
+    openGateLeadsToEscape: openGateLeadsToEscape(),
     interactPressed: result.interactPressed || pause.interactQueued,
     firePressed: result.firePressed,
     aim: aimScratch,
@@ -3439,8 +3455,6 @@ function stepRun(
       if (text) text.textContent = label;
       elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());
     }
-    // Walkable multi-slab stairs: no fade transition on height change.
-
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.relic = effects.questGateOpen ? "true" : "false";
       elements.shell.dataset.stones = String(effects.questKeysFound);
@@ -3466,6 +3480,14 @@ function stepRun(
       updateResolve();
     }
     if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    if (
+      worldUpdate.gateDescent &&
+      state.runMode === "playing" &&
+      !gateTransitionPending &&
+      !mapRebuildPending
+    ) {
+      void descendFloor();
+    }
     syncQuestHud();
     // Threat distance still drives lighting / audio feel; no HUD spam.
     currentThreatDistance = worldUpdate.nearestThreat;

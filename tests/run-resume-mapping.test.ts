@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 
 import type { FloorExplorationSnapshot } from "../src/game/FloorExploration";
 import type { LocalRunResumeState } from "../src/game/LocalRunSave";
+import type { KeyId } from "../src/ui/copy";
 import {
   captureRunResume,
+  planGateDescentRestore,
   planRunResumeRestore,
   type RunSessionSource,
 } from "../src/game/RunResumeMapping";
@@ -57,7 +59,7 @@ describe("run resume mapping", () => {
       visitedFloors: { "0": floorZero, "1": visitedCells },
       mapRevealed: true,
     };
-    const perKeySeconds = { bone: 21 };
+    const perKeySeconds: Partial<Record<KeyId, number>> = { bone: 21 };
 
     const captured = captureRunResume({
       play: { runMode: "playing", runSeconds: 90, perKeySeconds },
@@ -127,7 +129,7 @@ describe("run resume mapping", () => {
 
     visitedCells.push("3,2");
     floorZero.push("2,1");
-    perKeySeconds.ember = 99;
+    perKeySeconds.iron = 99;
     expect(captured?.visitedCells).toEqual(["2,2"]);
     expect(captured?.visitedFloors).toEqual({ "0": ["1,1"], "1": ["2,2"] });
     expect(captured?.perKeySeconds).toEqual({ bone: 21 });
@@ -227,7 +229,7 @@ describe("run resume mapping", () => {
     local.player.x = 99;
     local.visitedCells.push("12,12");
     local.visitedFloors!["0"]!.push("2,1");
-    local.perKeySeconds!.ember = 99;
+    local.perKeySeconds!.iron = 99;
     expect(plan.persistedSession.foundKeyIds).toEqual(["bone", "eye"]);
     expect(plan.persistedSession.perKeySeconds).toEqual({ bone: 42, eye: 119 });
     expect(plan.playerPose?.x).toBe(4);
@@ -240,6 +242,50 @@ describe("run resume mapping", () => {
         mapRevealed: false,
       },
     });
+  });
+
+  test("gate descent starts the next floor with no keys while run and power clocks continue", () => {
+    const local: LocalRunResumeState = {
+      ...resume(),
+      mapRevealed: true,
+      swarmCurseActive: true,
+    };
+    const plan = planGateDescentRestore(
+      {
+        ...domain(),
+        foundKeyIds: ["bone", "iron", "eye", "crown"],
+        gateOpen: true,
+      },
+      local,
+      { rootSeed: "CAMPAIGN", activeFloor: 2, campaignBiomeId: "frost" },
+    );
+
+    expect(plan.persistedSession).toEqual({
+      resolve: 63,
+      foundKeyIds: [],
+      gateOpen: false,
+      runMode: "playing",
+      exitReached: false,
+      runSeconds: 187.5,
+      perKeySeconds: {},
+    });
+    expect(plan.runtimeProgress?.progress).toMatchObject({
+      difficultyElapsed: 166,
+      timeFreezeRemaining: 2.5,
+      luminousWardRemaining: 1.25,
+      annihilationPulseRemaining: 0.75,
+      mapRevealed: false,
+      mobilityBoostRemaining: 3.5,
+      fogClearRemaining: 8,
+      swarmCurseActive: false,
+    });
+    expect(plan.playerPose).toBeUndefined();
+    expect(plan.generation).toEqual({
+      seed: "CAMPAIGN",
+      activeFloor: 2,
+      campaignBiomeId: "frost",
+    });
+    expect(plan.exploration).toEqual({ kind: "start" });
   });
 
   test("projects legacy domain state without inventing local restore fields", () => {
@@ -258,6 +304,18 @@ describe("run resume mapping", () => {
       generation: { seed: "DOMAIN-SEED", activeFloor: 0, campaignBiomeId: null },
       exploration: { kind: "start" },
     });
+  });
+
+  test("a domain save from a later floor resumes on that floor with its keys", () => {
+    const plan = planRunResumeRestore({ ...domain(), floor: 3, seed: "ROOT-SEED" });
+
+    expect(plan.generation).toEqual({
+      seed: "ROOT-SEED",
+      activeFloor: 2,
+      campaignBiomeId: null,
+    });
+    expect(plan.persistedSession.foundKeyIds).toEqual(["bone", "eye"]);
+    expect(plan.exploration).toEqual({ kind: "start" });
   });
 
   test("host uses activation plans only for run restore, not physical floor traversal", () => {

@@ -6,6 +6,7 @@ import type { RunMode } from "./RunSession";
 
 export interface RunSessionSource {
   readonly seed: string;
+  readonly floor?: number;
   readonly resolve: number;
   readonly foundKeyIds: readonly KeyId[];
   readonly gateOpen: boolean;
@@ -63,7 +64,7 @@ export interface RunResumeActivationPlan {
   readonly exploration: ExplorationActivation;
 }
 
-function cloneStoneSeconds(
+function cloneKeySeconds(
   source: Readonly<Partial<Record<KeyId, number>>> | undefined,
 ): Partial<Record<KeyId, number>> | undefined {
   return source ? { ...source } : undefined;
@@ -121,7 +122,7 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     campaignRootSeed: input.campaign.rootSeed,
     campaignBiomeId: input.campaign.biomeId,
     visitedFloors: cloneVisitedFloors(input.exploration.visitedFloors),
-    perKeySeconds: cloneStoneSeconds(input.play.perKeySeconds),
+    perKeySeconds: cloneKeySeconds(input.play.perKeySeconds),
   };
 }
 
@@ -136,11 +137,12 @@ export function planRunResumeRestore(
     runMode: domain.runMode,
     exitReached: domain.exitReached,
     runSeconds: resume?.runSeconds ?? 0,
-    perKeySeconds: cloneStoneSeconds(resume?.perKeySeconds),
+    perKeySeconds: cloneKeySeconds(resume?.perKeySeconds),
   };
+  const domainFloorIndex = Math.max(0, Math.floor(domain.floor ?? 1) - 1);
   const generation = {
     seed: resume?.campaignRootSeed?.trim() || domain.seed,
-    activeFloor: resume?.activeFloor ?? 0,
+    activeFloor: resume?.activeFloor ?? domainFloorIndex,
     campaignBiomeId: resume?.campaignBiomeId ?? null,
   };
   if (!resume) {
@@ -173,5 +175,49 @@ export function planRunResumeRestore(
     playerPose: { ...resume.player },
     generation,
     exploration: { kind: "restore", state: explorationRestore(resume) },
+  };
+}
+
+/**
+ * Restore plan for crossing a gate into the next map. The run clock, resolve,
+ * difficulty clock, equipment and timed powers continue; the objective starts
+ * again at the next spawn with no keys and no per-floor reveal state.
+ */
+export function planGateDescentRestore(
+  domain: RunSessionSource,
+  resume: LocalRunResumeState,
+  target: {
+    readonly rootSeed: string;
+    readonly activeFloor: number;
+    readonly campaignBiomeId?: string | null;
+  },
+): RunResumeActivationPlan {
+  const resetResume: LocalRunResumeState = {
+    ...resume,
+    activeFloor: target.activeFloor,
+    campaignRootSeed: target.rootSeed,
+    visitedCells: [],
+    mapRevealed: false,
+    swarmCurseActive: false,
+    perKeySeconds: {},
+  };
+  delete resetResume.visitedFloors;
+  if (target.campaignBiomeId) resetResume.campaignBiomeId = target.campaignBiomeId;
+  else delete resetResume.campaignBiomeId;
+  const plan = planRunResumeRestore(
+    {
+      ...domain,
+      foundKeyIds: [],
+      gateOpen: false,
+      runMode: "playing",
+      exitReached: false,
+    },
+    resetResume,
+  );
+  return {
+    persistedSession: plan.persistedSession,
+    ...(plan.runtimeProgress ? { runtimeProgress: plan.runtimeProgress } : {}),
+    generation: plan.generation,
+    exploration: { kind: "start" },
   };
 }

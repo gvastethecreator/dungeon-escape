@@ -218,7 +218,8 @@ export interface WorldUpdate {
   /** Unit XZ push away from the attacker(s); null when no hit this frame. */
   knockback: { x: number; z: number } | null;
   reachedLockedExit: boolean;
-  reachedOpenExit: boolean;
+  /** Player entered the open gate. Run code decides whether this map is the escape. */
+  gateDescent: boolean;
   nearestThreat: number | null;
 }
 
@@ -907,7 +908,7 @@ export class DungeonWorld {
   }
 
   setPlayerTraversalState(state: { jumpHeight: number }): void {
-    // Ignore the first few centimeters so ordinary stair/ground jitter cannot
+    // Ignore the first few centimeters so ordinary ground jitter cannot
     // bypass a trap; a real jump clears the floor trigger.
     this.playerAirborne = isPlayerAirborneFromJumpHeight(state.jumpHeight);
   }
@@ -1255,8 +1256,6 @@ export class DungeonWorld {
       }
     }
 
-    // Stairs are walkable geometry only — no interact prompt or floor transition.
-
     this.pickupMotionFrame.player = player;
     this.pickupMotionFrame.elapsed = this.elapsed;
     this.pickupMotionFrame.delta = delta;
@@ -1331,7 +1330,7 @@ export class DungeonWorld {
     }
 
     const reachedLockedExit = atExit && !this.gateOpen && this.lockedExitCooldown === 0;
-    const reachedOpenExit =
+    const gateDescent =
       this.gateOpen && atExit && horizontalDistance(player, this.exitPosition) < 1.22;
     if (reachedLockedExit) this.lockedExitCooldown = 1.5;
     let knockback: WorldUpdate["knockback"] = null;
@@ -1384,7 +1383,7 @@ export class DungeonWorld {
     out.biomeEvent = biomeEvent;
     out.knockback = knockback;
     out.reachedLockedExit = reachedLockedExit;
-    out.reachedOpenExit = reachedOpenExit;
+    out.gateDescent = gateDescent;
     out.nearestThreat = Number.isFinite(nearestThreat) ? nearestThreat : null;
     return out;
   }
@@ -1515,7 +1514,7 @@ export class DungeonWorld {
     this.shotgunBlastVfx?.update(delta, viewer);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
-    // roots remain visible for stair continuity but are intentionally inert.
+    // roots remain visible for floor continuity but are intentionally inert.
     if (runtime) {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
@@ -1527,7 +1526,7 @@ export class DungeonWorld {
         ceilingSprites: runtime.ceilingBiomeSprites,
         uncannyWallRuntime: runtime.uncannyWallRuntime,
         fires: runtime.fires,
-        // The portal is one global objective. It is passed through exactly this
+        // The gate is one global objective. It is passed through exactly this
         // active update, never once for every resident runtime.
         gateBeam: this.gateBeam,
         keyBeams: runtime.keyBeams,
@@ -1586,7 +1585,6 @@ export class DungeonWorld {
     }
     // Gate-open materials are usually hidden until the fourth key.
     if (this.gateBeam) this.gateBeam.visible = visible || this.gateOpen;
-
   }
 
   /** True when all four keys are bound (gate open). */

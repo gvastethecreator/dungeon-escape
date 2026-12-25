@@ -12,7 +12,7 @@ import {
   type SurfaceProjection,
 } from "./core";
 
-const DUNGEON_STONE_IDS = ["ember", "ash", "crypt", "verdant"] as const;
+const DUNGEON_KEY_IDS = ["bone", "iron", "eye", "crown"] as const;
 
 export type DungeonRunMode = "playing" | "dead" | "won";
 
@@ -106,17 +106,16 @@ function readDungeonSession(
     return { ok: false, message: "resolve must be an integer from 0 to 100" };
   }
   const rawFoundKeyIds = body.foundKeyIds ?? fallback?.foundKeyIds;
-  if (!Array.isArray(rawFoundKeyIds))
-    return { ok: false, message: "foundKeyIds must be an array" };
+  if (!Array.isArray(rawFoundKeyIds)) return { ok: false, message: "foundKeyIds must be an array" };
   const foundKeyIds = rawFoundKeyIds.filter(
     (id): id is string =>
-      typeof id === "string" && (DUNGEON_STONE_IDS as readonly string[]).includes(id),
+      typeof id === "string" && (DUNGEON_KEY_IDS as readonly string[]).includes(id),
   );
   if (
     foundKeyIds.length !== rawFoundKeyIds.length ||
     new Set(foundKeyIds).size !== foundKeyIds.length
   ) {
-    return { ok: false, message: "foundKeyIds contains an unknown or duplicate stone" };
+    return { ok: false, message: "foundKeyIds contains an unknown or duplicate key" };
   }
   const gateOpen = body.gateOpen ?? fallback?.gateOpen;
   const runMode = body.runMode ?? fallback?.runMode;
@@ -127,8 +126,8 @@ function readDungeonSession(
   if (runMode !== "playing" && runMode !== "dead" && runMode !== "won") {
     return { ok: false, message: "runMode must be playing|dead|won" };
   }
-  if (gateOpen !== (foundKeyIds.length === DUNGEON_STONE_IDS.length)) {
-    return { ok: false, message: "gateOpen must match the four collected stones" };
+  if (gateOpen !== (foundKeyIds.length === DUNGEON_KEY_IDS.length)) {
+    return { ok: false, message: "gateOpen must match the four collected keys" };
   }
   if (exitReached !== (runMode === "won") || (runMode === "won" && !gateOpen)) {
     return { ok: false, message: "exitReached and runMode are inconsistent" };
@@ -261,12 +260,17 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
             : null;
       const threat =
         body.threat === undefined ? state.threat : intField(body, "threat", state.threat, 0, 99);
-      if (threat === null) return fail(run, "threat invalid");
+      const floor =
+        body.floor === undefined ? state.floor : intField(body, "floor", state.floor, 1, 99);
+      if (threat === null || floor === null) return fail(run, "explore fields invalid");
       if (topologySignature === null) return fail(run, "topologySignature must be non-empty");
       return succeed(
         run,
-        { ...state, room, exploredCells, mapped, topologySignature, threat },
-        { type: "dungeons/explore-synced", payload: { room, exploredCells, mapped, threat } },
+        { ...state, floor, room, exploredCells, mapped, topologySignature, threat },
+        {
+          type: "dungeons/explore-synced",
+          payload: { floor, room, exploredCells, mapped, threat },
+        },
       );
     }
     case "syncSession": {
@@ -335,7 +339,7 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
       const legacyFoundKeyIds = Array.isArray(body.foundKeyIds)
         ? body.foundKeyIds
         : body.hasRelic
-          ? [...DUNGEON_STONE_IDS]
+          ? [...DUNGEON_KEY_IDS]
           : [];
       const session = readDungeonSession(
         {
@@ -409,8 +413,8 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       `Room ${state.minRoomSize}–${state.maxRoomSize} · corridor r${state.corridorRadius} · pad ${state.roomPadding}`,
       `Decor ${state.decorDensity}% · enemies ${state.enemyDensity}% · light ${state.lightLevel}%`,
       `Explored ${state.exploredCells} · threat ${state.threat} · ${state.engineMode}`,
-      `Health ${state.resolve} · stones ${state.foundKeyIds.length}/${DUNGEON_STONE_IDS.length} · ${state.runMode}`,
-      state.hasRelic ? "Portal stones bound" : "Magic stones pending",
+      `Health ${state.resolve} · keys ${state.foundKeyIds.length}/${DUNGEON_KEY_IDS.length} · ${state.runMode}`,
+      state.hasRelic ? "Gate keys bound" : "Gate keys pending",
     ],
   };
   return {

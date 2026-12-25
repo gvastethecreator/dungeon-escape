@@ -28,8 +28,13 @@ export interface PlayWorldLoadOptions<TDungeon> {
  * The gameplay subset returned by the world. Presentation-only fields can stay
  * on the concrete world update and travel through `step` unchanged.
  */
-export interface PlayWorldUpdate extends Omit<SessionWorldUpdate, "collectedPickupKind"> {
+export interface PlayWorldUpdate extends Omit<
+  SessionWorldUpdate,
+  "collectedPickupKind" | "reachedOpenExit"
+> {
   collectedPickup: { kind: PlayPickupKind; position?: unknown } | null;
+  /** Player entered the open gate. The host decides whether this map is the final escape. */
+  gateDescent: boolean;
 }
 
 /**
@@ -236,6 +241,8 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     delta: number;
     player: TPlayer;
     atExit: boolean;
+    /** True only when the current map is the last map of the run. */
+    openGateLeadsToEscape: boolean;
     interactPressed?: boolean;
     firePressed?: boolean;
     aim?: { x: number; y: number; z: number };
@@ -267,7 +274,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
         resolveGain: worldUpdate.resolveGain,
         damage: worldUpdate.damage,
         reachedLockedExit: worldUpdate.reachedLockedExit,
-        reachedOpenExit: worldUpdate.reachedOpenExit,
+        reachedOpenExit: input.openGateLeadsToEscape && worldUpdate.gateDescent,
         phoenixCharges: worldUpdate.phoenixCharges,
       },
       this.gameplayClockMs,

@@ -66,7 +66,7 @@ function worldUpdate(over: Partial<TestWorldUpdate> = {}): TestWorldUpdate {
     resolveGain: 0,
     damage: 0,
     reachedLockedExit: false,
-    reachedOpenExit: false,
+    gateDescent: false,
     frame: 1,
     ...over,
   };
@@ -78,6 +78,22 @@ function createRuntime(): {
 } {
   const world = new FakeWorld();
   return { runtime: new PlayRuntime(world), world };
+}
+
+function collectKeys(
+  runtime: PlayRuntime<TestDungeon, TestMood, TestPlayer, TestWorldUpdate>,
+  world: FakeWorld,
+  ids: readonly KeyId[],
+): void {
+  for (const [index, id] of ids.entries()) {
+    world.updates.push(
+      worldUpdate({
+        collectedKeyId: id,
+        collectedPickup: { kind: "key", position: { x: index, y: 0, z: 0 } },
+      }),
+    );
+    runtime.step({ delta: 0.016, player, atExit: false, openGateLeadsToEscape: true });
+  }
 }
 
 const dungeon = { id: "test-dungeon" };
@@ -143,7 +159,12 @@ describe("PlayRuntime", () => {
     });
     world.updates.push(update);
 
-    const result = runtime.step({ delta: 0.016, player, atExit: false });
+    const result = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: false,
+      openGateLeadsToEscape: true,
+    });
 
     expect(result.worldUpdate).toBe(update);
     expect(result.effects).toMatchObject({
@@ -156,6 +177,68 @@ describe("PlayRuntime", () => {
     expect(Object.isFrozen(result.state.quest.foundKeyIds)).toBe(true);
   });
 
+  test("keeps the gate closed with three keys and opens it with four", () => {
+    const { runtime, world } = createRuntime();
+    runtime.load({ dungeon, mood });
+
+    collectKeys(runtime, world, KEY_ORDER.slice(0, 3));
+    expect(runtime.state().quest).toMatchObject({ keysFound: 3, gateOpen: false });
+
+    const fourth = KEY_ORDER[3]!;
+    world.updates.push(
+      worldUpdate({
+        collectedKeyId: fourth,
+        collectedPickup: { kind: "key", position: { x: 3, y: 0, z: 0 } },
+      }),
+    );
+    const result = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: false,
+      openGateLeadsToEscape: true,
+    });
+
+    expect(result.effects.questGateOpen).toBe(true);
+    expect(result.state.quest).toMatchObject({ keysFound: 4, gateOpen: true });
+  });
+
+  test("only the last open gate ends the run", () => {
+    const { runtime, world } = createRuntime();
+    runtime.load({ dungeon, mood });
+    collectKeys(runtime, world, KEY_ORDER);
+
+    world.updates.push(worldUpdate({ gateOpen: true, gateDescent: true }));
+    const intermediate = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: true,
+      openGateLeadsToEscape: false,
+    });
+
+    expect(intermediate.worldUpdate?.gateDescent).toBe(true);
+    expect(intermediate.effects.endOverlay).toBeUndefined();
+    expect(intermediate.state).toMatchObject({
+      runMode: "playing",
+      exitReached: false,
+      quest: { escaped: false, isRunning: true },
+    });
+
+    world.updates.push(worldUpdate({ gateOpen: true, gateDescent: true }));
+    const final = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: true,
+      openGateLeadsToEscape: true,
+    });
+
+    expect(final.effects.endOverlay).toBe("won");
+    expect(final.state).toMatchObject({
+      runMode: "won",
+      exitReached: true,
+      quest: { escaped: true, isRunning: false },
+    });
+  });
+
   test("reuses immutable state between transitions", () => {
     const { runtime, world } = createRuntime();
     const loaded = runtime.load({ dungeon, mood });
@@ -164,7 +247,12 @@ describe("PlayRuntime", () => {
     expect(runtime.state()).toBe(loaded);
 
     world.updates.push(worldUpdate({ damage: 1 }));
-    const stepped = runtime.step({ delta: 0.016, player, atExit: false });
+    const stepped = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: false,
+      openGateLeadsToEscape: true,
+    });
     expect(stepped.state).not.toBe(loaded);
     expect(runtime.state()).toBe(stepped.state);
   });
@@ -178,7 +266,7 @@ describe("PlayRuntime", () => {
         collectedPickup: { kind: "key", position: { x: 1, y: 2, z: 3 } },
       }),
     );
-    runtime.step({ delta: 0.016, player, atExit: false });
+    runtime.step({ delta: 0.016, player, atExit: false, openGateLeadsToEscape: true });
 
     const snapshot = runtime.snapshot();
 
@@ -198,12 +286,12 @@ describe("PlayRuntime", () => {
     runtime.load({ dungeon, mood });
     world.updates.push(worldUpdate(), worldUpdate());
 
-    runtime.step({ delta: 1.25, player, atExit: false });
+    runtime.step({ delta: 1.25, player, atExit: false, openGateLeadsToEscape: true });
     expect(runtime.runSeconds()).toBeCloseTo(1.25, 5);
     expect(runtime.snapshot().runSeconds).toBeCloseTo(1.25, 5);
     expect(runtime.snapshot().runSeconds).toBeCloseTo(1.25, 5);
 
-    runtime.step({ delta: 0.75, player, atExit: false });
+    runtime.step({ delta: 0.75, player, atExit: false, openGateLeadsToEscape: true });
     expect(runtime.runSeconds()).toBeCloseTo(2, 5);
   });
 
@@ -235,7 +323,7 @@ describe("PlayRuntime", () => {
 
     expect(world.calls).toEqual([
       "setDungeon:test-dungeon:test-mood",
-      "restoreSession:ember,crypt",
+      "restoreSession:bone,eye",
       "restoreRuntimeProgress:38:8:4:4:7",
     ]);
     expect(state).toMatchObject({
@@ -261,7 +349,7 @@ describe("PlayRuntime", () => {
 
     const state = runtime.restore(persisted, { progress: { difficultyElapsed: 27 }, player });
 
-    expect(world.calls).toEqual(["restoreSession:verdant", "restoreRuntimeProgress:27:0:0:4:7"]);
+    expect(world.calls).toEqual(["restoreSession:crown", "restoreRuntimeProgress:27:0:0:4:7"]);
     expect(state).toMatchObject({
       resolve: 38,
       quest: { foundKeyIds: ["crown"], isRunning: true },
@@ -278,11 +366,16 @@ describe("PlayRuntime", () => {
           collectedPickup: { kind: "key", position: { x: index, y: 0, z: 0 } },
         }),
       );
-      runtime.step({ delta: 0.016, player, atExit: false });
+      runtime.step({ delta: 0.016, player, atExit: false, openGateLeadsToEscape: true });
     }
-    world.updates.push(worldUpdate({ damage: 100, reachedOpenExit: true }));
+    world.updates.push(worldUpdate({ damage: 100, gateDescent: true }));
 
-    const result = runtime.step({ delta: 0.016, player, atExit: true });
+    const result = runtime.step({
+      delta: 0.016,
+      player,
+      atExit: true,
+      openGateLeadsToEscape: true,
+    });
 
     expect(result.effects.endOverlay).toBe("dead");
     expect(result.state).toMatchObject({

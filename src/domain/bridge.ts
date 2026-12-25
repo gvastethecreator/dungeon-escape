@@ -217,6 +217,7 @@ export function createDomainBridge(options: DomainBridgeOptions | string = "CAMP
         mapped?: number;
         topologySignature?: string;
         threat?: number;
+        floor?: number;
       },
       applyOpts: ApplyOptions = {},
     ) {
@@ -236,6 +237,7 @@ export function createDomainBridge(options: DomainBridgeOptions | string = "CAMP
     captureBuild(input: {
       seed: string;
       topologySignature: string;
+      floor?: number;
       roomTarget: number;
       loopRate: number;
       decorDensity: number;
@@ -272,6 +274,7 @@ export function createDomainBridge(options: DomainBridgeOptions | string = "CAMP
           exploredCells: 1,
           mapped: 1,
           topologySignature: input.topologySignature,
+          floor: input.floor,
         },
       });
       if (!result.ok) return result;

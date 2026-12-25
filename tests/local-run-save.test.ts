@@ -147,7 +147,7 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     storage.setItem("profile", "Ada");
     let notices = 0;
-    for (const version of [1, 2, 3, 4, 5]) {
+    for (const version of [1, 2, 3, 4, 5, 6]) {
       storage.setItem(LOCAL_RUN_SAVE_KEY, JSON.stringify({ version, savedAt: 9, state: state() }));
       expect(readLocalRunSave(storage, () => notices++)).toBeNull();
       expect(storage.getItem(LOCAL_RUN_SAVE_KEY)).toBeNull();
@@ -165,8 +165,29 @@ describe("local dungeon continue save", () => {
     );
     expect(readLocalRunSave(storage, () => notices++)).toBeNull();
     expect(storage.getItem(LOCAL_RUN_SAVE_KEY)).toBeNull();
-    expect(notices).toBe(6);
+    expect(notices).toBe(7);
     expect(storage.getItem("profile")).toBe("Ada");
+  });
+
+  test("a save from a later campaign floor keeps its floor, keys and campaign identity", () => {
+    const storage = memoryStorage();
+    const floorTwoState = state({
+      floor: 2,
+      foundKeyIds: ["bone", "eye"],
+      topologySignature: "saved-map-floor-2",
+    });
+    const floorTwoResume = resume({
+      activeFloor: 1,
+      campaignRootSeed: "ROOT-SEED",
+      campaignBiomeId: "ancient",
+      perKeySeconds: { bone: 42, eye: 87 },
+    });
+    expect(writeLocalRunSave(floorTwoState, storage, 4321, floorTwoResume, "campaign")).toBe(true);
+    const loaded = readLocalRunSave(storage);
+    expect(canContinueLocalRun(loaded)).toBe(true);
+    expect(loaded?.state.floor).toBe(2);
+    expect(loaded?.state.foundKeyIds).toEqual(["bone", "eye"]);
+    expect(loaded?.resume).toEqual(floorTwoResume);
   });
 
   test("rejects malformed resume or finished saves", () => {

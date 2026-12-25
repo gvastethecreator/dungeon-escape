@@ -3,13 +3,7 @@
  * DungeonWorld supplies cells; this module owns filter policy.
  */
 
-import type {
-  MinimapCell,
-  MinimapEnemy,
-  MinimapFeatures,
-  MinimapStair,
-  MinimapKey,
-} from "./minimapFeatures";
+import type { MinimapCell, MinimapEnemy, MinimapFeatures, MinimapKey } from "./minimapFeatures";
 import type { KeyId } from "./copy";
 
 export interface MinimapPickupDto {
@@ -27,11 +21,6 @@ export interface MinimapEnemyDto {
   scaleY: number;
 }
 
-export interface MinimapStairDto {
-  cell: MinimapCell;
-  direction: "up" | "down";
-}
-
 export interface ProjectMinimapFeaturesInput {
   doors: readonly MinimapCell[];
   fires: readonly MinimapCell[];
@@ -39,9 +28,7 @@ export interface ProjectMinimapFeaturesInput {
   hazards?: readonly MinimapCell[];
   enemies: readonly MinimapEnemyDto[];
   pickups: readonly MinimapPickupDto[];
-  stairs?: readonly MinimapStairDto[];
   spawn: MinimapCell;
-  relic?: MinimapCell;
 }
 
 function isLiveEnemy(enemy: MinimapEnemyDto): boolean {
@@ -77,13 +64,6 @@ export function projectMinimapFeatures(input: ProjectMinimapFeaturesInput): Mini
     .filter((pickup) => pickup.kind === "resolve" && pickup.available && !pickup.collected)
     .map((pickup) => pickup.cell);
 
-  const stairs: MinimapStair[] | undefined = input.stairs
-    ? input.stairs.map((stair) => ({
-        cell: { ...stair.cell },
-        direction: stair.direction,
-      }))
-    : undefined;
-
   return {
     doors: [...input.doors],
     fires: [...input.fires],
@@ -106,8 +86,6 @@ export function projectMinimapFeatures(input: ProjectMinimapFeaturesInput): Mini
     gloomCurse: firstUncollected(input.pickups, "gloom-curse"),
     mirrorCurse: firstUncollected(input.pickups, "mirror-curse"),
     spinCurse: firstUncollected(input.pickups, "spin-curse"),
-    stairs,
-    relic: input.relic,
     spawn: { ...input.spawn },
   };
 }
@@ -126,9 +104,7 @@ export interface ResidentMinimapProjectionInput {
   readonly fires: readonly MinimapCell[];
   readonly hazards?: readonly MinimapCell[];
   readonly pickups: readonly ResidentMinimapPickupBinding[];
-  readonly stairs?: readonly MinimapStairDto[];
   readonly spawn: MinimapCell;
-  readonly relic?: MinimapCell;
 }
 
 export interface ResidentMinimapProjection {
@@ -212,9 +188,7 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
       // Enemy markers are supplied by the active runtime, not cached per floor.
       enemies: [],
       pickups: bindings.map(({ source, cell }) => ({ ...source, cell })),
-      stairs: input.stairs,
       spawn: input.spawn,
-      relic: input.relic,
     });
     this.singletonBindings = SINGLETONS.map(
       ([key, kind]) => [key, bindings.filter((binding) => binding.source.kind === kind)] as const,
@@ -263,7 +237,6 @@ class ResidentMinimapProjectionOwner implements ResidentMinimapProjection {
     this.features.enemies.length = 0;
     this.features.keys.length = 0;
     this.features.pickups.length = 0;
-    if (this.features.stairs) this.features.stairs.length = 0;
     this.features.timeFreeze = undefined;
     this.features.luminousWard = undefined;
     this.features.annihilationPulse = undefined;

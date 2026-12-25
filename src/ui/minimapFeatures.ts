@@ -12,17 +12,12 @@ export interface MinimapEnemy {
   tier: number;
 }
 
-/** Magic-stone quest pickup marker. */
+/** Gate-key quest pickup marker. */
 export interface MinimapKey {
   cell: MinimapCell;
-  /** When true, the stone is already bound; renderer fades it. */
+  /** When true, the key is already collected; renderer fades it. */
   collected: boolean;
   id: KeyId;
-}
-
-export interface MinimapStair {
-  cell: MinimapCell;
-  direction: "up" | "down";
 }
 
 /**
@@ -38,7 +33,7 @@ export interface MinimapFeatures {
   hazards?: MinimapCell[];
   /** Live enemies (already-collected/defeated ones are filtered upstream). */
   enemies: MinimapEnemy[];
-  /** The four magic-stone quest objectives. */
+  /** The four gate-key quest objectives. */
   keys: MinimapKey[];
   /** Resolve flasks that have not yet been picked up. */
   pickups: MinimapCell[];
@@ -67,10 +62,6 @@ export interface MinimapFeatures {
   gloomCurse?: MinimapCell;
   mirrorCurse?: MinimapCell;
   spinCurse?: MinimapCell;
-  /** Connections to adjacent dungeon floors. */
-  stairs?: MinimapStair[];
-  /** Special objective prop (reliquary altar / boss-shrine crystal), if any. */
-  relic?: MinimapCell;
   /** Entrance / spawn marker (dungeon.spawn). */
   spawn: MinimapCell;
 }

@@ -16,7 +16,7 @@ import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
 import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
-export const LOCAL_RUN_SAVE_VERSION = 6 as const;
+export const LOCAL_RUN_SAVE_VERSION = 7 as const;
 export type CustomMapKind = "procedural" | "undercroft";
 
 /** Player + clock fields that domain session sync does not carry. */
@@ -73,7 +73,7 @@ export interface LocalRunResumeState {
   campaignBiomeId?: string;
   /** Fog-of-war cells retained separately for each visited floor. */
   visitedFloors?: Record<string, string[]>;
-  /** Optional per-stone find offsets in run seconds. */
+  /** Optional per-key find offsets in run seconds. */
   perKeySeconds?: Partial<Record<KeyId, number>>;
 }
 
@@ -140,8 +140,8 @@ function isDungeonDomainState(value: unknown): value is DungeonDomainState {
   if (value.runMode !== "playing" && value.runMode !== "dead" && value.runMode !== "won")
     return false;
   if (!Array.isArray(value.foundKeyIds)) return false;
-  const validStones = new Set<KeyId>(KEY_ORDER);
-  if (!value.foundKeyIds.every((id) => typeof id === "string" && validStones.has(id as KeyId)))
+  const validKeys = new Set<KeyId>(KEY_ORDER);
+  if (!value.foundKeyIds.every((id) => typeof id === "string" && validKeys.has(id as KeyId)))
     return false;
   const resolve = value.resolve;
   if (typeof resolve !== "number" || resolve < 0 || resolve > 100) return false;
@@ -314,9 +314,9 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if (distanceTravelled < 0 || distanceTravelled > MAX_RESUME_DISTANCE_M) return false;
   if (value.perKeySeconds !== undefined) {
     if (!isRecord(value.perKeySeconds)) return false;
-    const validStones = new Set<KeyId>(KEY_ORDER);
+    const validKeys = new Set<KeyId>(KEY_ORDER);
     for (const [id, seconds] of Object.entries(value.perKeySeconds)) {
-      if (!validStones.has(id as KeyId)) return false;
+      if (!validKeys.has(id as KeyId)) return false;
       if (!isFiniteNumber(seconds) || seconds < 0 || seconds > MAX_RESUME_SECONDS) return false;
     }
   }
@@ -340,7 +340,7 @@ export function readLocalRunSave(
     if (parsed.version !== LOCAL_RUN_SAVE_VERSION || !knownMapKind) {
       if (
         typeof parsed.version === "number" &&
-        [1, 2, 3, 4, 5, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
+        [1, 2, 3, 4, 5, 6, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
       ) {
         clearLocalRunSave(storage);
         onObsolete?.(

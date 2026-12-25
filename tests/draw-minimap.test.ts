@@ -83,9 +83,8 @@ describe("minimap marker layer", () => {
     expect(MINIMAP_COLORS.field).toBe("#07090b");
     expect(MINIMAP_COLORS.floor).toBe("#6e7168");
     expect(MINIMAP_COLORS.enemy).not.toBe(MINIMAP_COLORS.fire);
-    expect(MINIMAP_COLORS.stone).not.toBe(MINIMAP_COLORS.pickup);
-    expect(MINIMAP_COLORS.relic).not.toBe(MINIMAP_COLORS.enemy);
-    expect(MINIMAP_COLORS.stoneCollected).not.toBe(MINIMAP_COLORS.stone);
+    expect(MINIMAP_COLORS.key).not.toBe(MINIMAP_COLORS.pickup);
+    expect(MINIMAP_COLORS.keyCollected).not.toBe(MINIMAP_COLORS.key);
     expect(MINIMAP_COLORS.wall).toBe("#1c1f1c");
   });
 
@@ -113,7 +112,7 @@ describe("minimap marker layer", () => {
     expect(ctx).toBeDefined();
   });
 
-  test("collected stone uses the faded hue, uncollected uses the live hue", () => {
+  test("collected key uses the faded hue, uncollected uses the live hue", () => {
     const { canvas, calls } = makeCanvasStub();
     const features: MinimapFeatures = {
       doors: [],
@@ -127,13 +126,13 @@ describe("minimap marker layer", () => {
       spawn: { x: 1, y: 2 },
     };
     drawMinimap(canvas, makeDungeon(), { x: 3, y: 2 }, features);
-    const live = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.stone);
-    const faded = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.stoneCollected);
+    const live = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.key);
+    const faded = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.keyCollected);
     expect(live.length).toBe(1);
     expect(faded.length).toBe(1);
   });
 
-  test("fires, pickups, doors and relic all render without raising", () => {
+  test("fires, pickups and doors all render without raising", () => {
     const { canvas, calls } = makeCanvasStub();
     const features: MinimapFeatures = {
       doors: [{ x: 3, y: 2 }],
@@ -142,15 +141,12 @@ describe("minimap marker layer", () => {
       keys: [],
       pickups: [{ x: 4, y: 2 }],
       luminousWard: { x: 3, y: 1 },
-      relic: { x: 5, y: 2 },
       spawn: { x: 1, y: 2 },
     };
     expect(() => drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 }, features)).not.toThrow();
     const strokes = calls.filter((c) => c.op === "stroke");
     // Doors (cross bars) + spawn ring = at least 2 stroke groups.
     expect(strokes.length).toBeGreaterThanOrEqual(2);
-    const relicFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.relic);
-    expect(relicFills.length).toBe(1);
     const wardSignals = calls.filter(
       (c) => c.op === "stroke" && c.stroke === MINIMAP_COLORS.luminousWard,
     );
@@ -181,12 +177,12 @@ describe("minimap marker layer", () => {
     );
 
     // One explored floor + field + wall silhouettes + player underlay/tip.
-    // Distant enemy/stone/exit/spawn must not paint their hues.
+    // Distant enemy/key/exit/spawn must not paint their hues.
     const enemyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.enemy);
-    const stoneFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.stone);
+    const keyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.key);
     const exitRects = calls.filter((c) => c.op === "fillRect").length;
     expect(enemyFills.length).toBe(0);
-    expect(stoneFills.length).toBe(0);
+    expect(keyFills.length).toBe(0);
     // Local fire on the explored cell still shows.
     const fireFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.fire);
     expect(fireFills.length).toBe(1);

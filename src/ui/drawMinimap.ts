@@ -21,8 +21,8 @@ export const MINIMAP_COLORS = {
   enemy: "#c2362e",
   fire: "#d68a2c",
   hazard: "#b85a48",
-  stone: "#3aa6a0",
-  stoneCollected: "#1d2f30",
+  key: "#3aa6a0",
+  keyCollected: "#1d2f30",
   pickup: "#6a9a4f",
   timeFreeze: "#72e7ef",
   luminousWard: "#b9e879",
@@ -39,8 +39,6 @@ export const MINIMAP_COLORS = {
   gloomCurse: "#3a3a48",
   mirrorCurse: "#7ec8e8",
   spinCurse: "#c07ae0",
-  stairs: "#d7d2c4",
-  relic: "#8a4fb0",
   door: "#3a3d3a",
   player: "#f0ebe0",
   playerCore: "#121416",
@@ -194,9 +192,9 @@ export function drawMinimap(
     drawFeatures(context, features, cellCenter, cellSize, isExplored);
   }
 
-  // Exit: only when its cell is known (or full-map mode with no fog).
-  const finalFloor = !dungeon.floor || dungeon.floor.index === dungeon.floor.count - 1;
-  if (finalFloor && isExplored(dungeon.exit.x, dungeon.exit.y)) {
+  // Exit: only when its cell is known (or full-map mode with no fog). The gate
+  // is the objective of every map, floor or biome, so it is always marked.
+  if (isExplored(dungeon.exit.x, dungeon.exit.y)) {
     const exitSize = Math.max(3, cellSize * 1.85);
     context.fillStyle = COLORS.exit;
     context.fillRect(
@@ -576,25 +574,6 @@ function drawFeatures(
     context.fill();
   }
 
-  context.fillStyle = COLORS.stairs;
-  for (const stair of features.stairs ?? []) {
-    if (!isExplored(stair.cell.x, stair.cell.y)) continue;
-    const [cx, cy] = cellCenter(stair.cell);
-    const radius = Math.max(2.2, cellSize * 0.66);
-    context.beginPath();
-    if (stair.direction === "up") {
-      context.moveTo(cx, cy - radius);
-      context.lineTo(cx + radius, cy + radius * 0.72);
-      context.lineTo(cx - radius, cy + radius * 0.72);
-    } else {
-      context.moveTo(cx, cy + radius);
-      context.lineTo(cx + radius, cy - radius * 0.72);
-      context.lineTo(cx - radius, cy - radius * 0.72);
-    }
-    context.closePath();
-    context.fill();
-  }
-
   // Enemies: rust dots, size scales with tier.
   for (const enemy of features.enemies) {
     if (!isExplored(enemy.cell.x, enemy.cell.y)) continue;
@@ -617,24 +596,10 @@ function drawFeatures(
     context.stroke();
   }
 
-  // Stones: cyan diamonds; collected ones fade.
-  for (const stone of features.keys) {
-    if (!isExplored(stone.cell.x, stone.cell.y)) continue;
-    drawStone(context, stone, cellCenter, cellSize);
-  }
-
-  // Relic: large violet diamond.
-  if (features.relic && isExplored(features.relic.x, features.relic.y)) {
-    const [cx, cy] = cellCenter(features.relic);
-    const r = Math.max(2, cellSize * 0.6);
-    context.fillStyle = COLORS.relic;
-    context.beginPath();
-    context.moveTo(cx, cy - r);
-    context.lineTo(cx + r, cy);
-    context.lineTo(cx, cy + r);
-    context.lineTo(cx - r, cy);
-    context.closePath();
-    context.fill();
+  // Keys: cyan diamonds; collected ones fade.
+  for (const key of features.keys) {
+    if (!isExplored(key.cell.x, key.cell.y)) continue;
+    drawKey(context, key, cellCenter, cellSize);
   }
 }
 
@@ -654,15 +619,15 @@ function drawEnemy(
   context.fill();
 }
 
-function drawStone(
+function drawKey(
   context: CanvasRenderingContext2D,
-  stone: MinimapKey,
+  key: MinimapKey,
   cellCenter: (cell: { x: number; y: number }) => [number, number],
   cellSize: number,
 ): void {
-  const [cx, cy] = cellCenter(stone.cell);
+  const [cx, cy] = cellCenter(key.cell);
   const r = Math.max(2, cellSize * 0.48);
-  context.fillStyle = stone.collected ? COLORS.stoneCollected : COLORS.stone;
+  context.fillStyle = key.collected ? COLORS.keyCollected : COLORS.key;
   context.beginPath();
   context.moveTo(cx, cy - r);
   context.lineTo(cx + r, cy);
