@@ -21,16 +21,7 @@ import {
   type CameraMotionProjection,
 } from "./CameraMotionProjection";
 import { LookInputFilter } from "./LookInputFilter";
-import {
-  consumeStamina,
-  createStaminaState,
-  DEFAULT_STAMINA_CONFIG,
-  JUMP_STAMINA_COST,
-  resetStamina,
-  STAMINA_MAX,
-  stepStamina,
-  type StaminaState,
-} from "./Stamina";
+import { PACE } from "../game/PaceTuning";
 import { MOBILITY_BOOST_SPEED_MULTIPLIER, MOBILITY_BOOST_STRIDE_RATE } from "../game/MobilityBoost";
 import { SLOW_CURSE_SPEED_MULTIPLIER } from "../game/SlowCurse";
 import {
@@ -98,12 +89,6 @@ export function pointerLockClickActions(
   return null;
 }
 const MAX_LOOK_PITCH = 1.18;
-const MOBILITY_STAMINA_CONFIG = Object.freeze({
-  ...DEFAULT_STAMINA_CONFIG,
-  drainPerSecond: 0,
-  regenEarlyPerSecond: 5,
-  regenExhaustedPerSecond: 5,
-});
 export {
   computeStrafeLeanTarget,
   STRAFE_LEAN_MAX,
@@ -121,9 +106,9 @@ export interface ControllerState {
   velocityZ: number;
   moving: boolean;
   sprinting: boolean;
-  /** 0..1 sprint stamina remaining. */
+  /** 0..1 dash charge. */
   stamina: number;
-  /** True after a full drain until partial recovery. */
+  /** Dash never exhausts movement. */
   staminaExhausted: boolean;
   stridePhase: number;
   cameraMotion: number;
@@ -221,14 +206,20 @@ export interface ControllerUpdate {
   jumped: boolean;
   landed: boolean;
   hitCeiling: boolean;
-  /** True on the frame sprint stamina first hits empty. */
+  /** Dash never exhausts movement. */
   justExhausted: boolean;
+  dashStarted?: boolean;
   /** 0..1 fill for the stamina meter. */
   stamina: number;
   staminaExhausted: boolean;
 }
 
 interface ControllerOptions {
+  constrainMovement?: (
+    start: { x: number; z: number },
+    end: { x: number; z: number },
+    dash: boolean,
+  ) => void;
   tileSize?: number;
   eyeHeight?: number;
   radius?: number;
@@ -266,6 +257,7 @@ export class FirstPersonController {
   private readonly tileSize: number;
   private readonly eyeHeight: number;
   private readonly radius: number;
+  private readonly constrainMovement: ControllerOptions["constrainMovement"];
   private readonly moveSpeed: number;
   private readonly sprintMultiplier: number;
   private readonly acceleration: number;
@@ -288,7 +280,8 @@ export class FirstPersonController {
   private readonly lookResponse: number;
   private readonly verticalConfig: VerticalMotionConfig;
   private readonly verticalState: VerticalMotionState;
-  private readonly staminaState: StaminaState = createStaminaState(STAMINA_MAX);
+  private dashCooldown = 0;
+  private readonly dashDirection = new THREE.Vector3();
   private dungeon: DungeonData | null = null;
   private readonly blockedCells = new Set<string>();
   private solidColliders: WorldCollider[] = [];
@@ -413,6 +406,7 @@ export class FirstPersonController {
     this.tileSize = options.tileSize ?? 2.4;
     this.eyeHeight = options.eyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT;
     this.radius = options.radius ?? 0.32;
+    this.constrainMovement = options.constrainMovement;
     this.moveSpeed = options.moveSpeed ?? 5.1;
     this.sprintMultiplier = options.sprintMultiplier ?? 1.55;
     this.acceleration = options.acceleration ?? 24;
@@ -471,7 +465,7 @@ export class FirstPersonController {
     this.sensitivityScale = 1;
     this.vaultedColliderIds.clear();
     resetVerticalMotion(this.verticalState, this.eyeHeight, this.verticalConfig.maxAirJumps);
-    resetStamina(this.staminaState, STAMINA_MAX);
+    this.dashCooldown = 0;
     this.landingDip = 0;
     this.distanceTravelled = 0;
     this.currentCell.x = dungeon.spawn.x;
@@ -720,8 +714,8 @@ export class FirstPersonController {
         landed: false,
         hitCeiling: false,
         justExhausted: false,
-        stamina: this.staminaState.value / STAMINA_MAX,
-        staminaExhausted: this.staminaState.exhausted,
+        stamina: 1 - this.dashCooldown / PACE.dash.cooldown,
+        staminaExhausted: false,
       };
 
     this.elapsed += delta;
@@ -790,13 +784,8 @@ export class FirstPersonController {
     const hasIntent = forwardInput !== 0 || sidewaysInput !== 0;
     const movementAllowed =
       this.locked || this.virtualActions.size > 0 || this.virtualPulse.size > 0;
-    const stamina = stepStamina(
-      this.staminaState,
-      delta,
-      movementAllowed && this.isActionActive("sprint"),
-      hasIntent && movementAllowed,
-      this.mobilityBoostActive ? MOBILITY_STAMINA_CONFIG : DEFAULT_STAMINA_CONFIG,
-    );
+    this.dashCooldown = Math.max(0, this.dashCooldown - delta);
+    const dashStarted = movementAllowed && this.consumePressed("sprint") && this.dashCooldown === 0;
     this.refreshVerticalSupport();
     const verticalEvents = stepVerticalMotion(
       this.verticalState,
@@ -805,7 +794,6 @@ export class FirstPersonController {
       this.verticalConfig,
     );
     const jumped = (verticalEvents & VERTICAL_EVENT.jumped) !== 0;
-    if (jumped) consumeStamina(this.staminaState, JUMP_STAMINA_COST);
     const landed = (verticalEvents & VERTICAL_EVENT.landed) !== 0;
     const hitCeiling = (verticalEvents & VERTICAL_EVENT.hitCeiling) !== 0;
     if (landed) {
@@ -835,14 +823,19 @@ export class FirstPersonController {
       }
     }
 
-    const targetSpeed =
-      hasIntent && movementAllowed
-        ? this.moveSpeed *
-          this.surfaceSpeedScale *
-          (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
-          (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1) *
-          (stamina.sprinting ? this.sprintMultiplier : 1)
-        : 0;
+    if (dashStarted) {
+      this.dashCooldown = PACE.dash.cooldown;
+      this.dashDirection.copy(hasIntent ? this.desired : this.forward);
+      this.knockVel.set(0, 0);
+    }
+    const sprinting = this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+    if (sprinting) this.desired.copy(this.dashDirection);
+    const walkSpeed =
+      this.moveSpeed *
+      this.surfaceSpeedScale *
+      (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
+      (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1);
+    const targetSpeed = sprinting ? PACE.dash.speed : hasIntent && movementAllowed ? walkSpeed : 0;
     // While airborne, steer toward the held direction so double-jumps can
     // re-commit horizontally; without input, keep air momentum (light coast).
     const airborne = !this.verticalState.grounded;
@@ -853,7 +846,7 @@ export class FirstPersonController {
       : targetSpeed > 0
         ? this.acceleration
         : this.deceleration;
-    const response = baseResponse * this.surfaceTraction;
+    const response = sprinting ? 100 : baseResponse * this.surfaceTraction;
     this.velocity.x = THREE.MathUtils.damp(
       this.velocity.x,
       this.desired.x * targetSpeed,
@@ -874,7 +867,6 @@ export class FirstPersonController {
     const totalVx = this.velocity.x + this.knockVel.x;
     const totalVz = this.velocity.y + this.knockVel.y;
     const moving = totalVx * totalVx + totalVz * totalVz > 0.0025;
-    const sprinting = stamina.sprinting && targetSpeed > this.moveSpeed + 0.01;
     let movedDistance = 0;
 
     if (moving) {
@@ -893,6 +885,24 @@ export class FirstPersonController {
         this.activeColliders,
         this.collisionVerticalRange,
       );
+      const wallX = result.position.x;
+      const wallZ = result.position.z;
+      this.constrainMovement?.(this.position, result.position, sprinting);
+      if (
+        (result.position.x !== wallX || result.position.z !== wallZ) &&
+        !canOccupy(
+          this.dungeon,
+          result.position,
+          this.tileSize,
+          this.radius,
+          this.isBlockedCell,
+          this.activeColliders,
+          this.collisionVerticalRange,
+        )
+      ) {
+        result.position.x = this.position.x;
+        result.position.z = this.position.z;
+      }
       movedDistance = Math.hypot(
         result.position.x - this.position.x,
         result.position.z - this.position.z,
@@ -944,9 +954,10 @@ export class FirstPersonController {
       jumped,
       landed,
       hitCeiling,
-      justExhausted: stamina.justExhausted,
-      stamina: this.staminaState.value / STAMINA_MAX,
-      staminaExhausted: this.staminaState.exhausted,
+      justExhausted: false,
+      dashStarted,
+      stamina: 1 - this.dashCooldown / PACE.dash.cooldown,
+      staminaExhausted: false,
     };
   }
 
@@ -962,13 +973,9 @@ export class FirstPersonController {
     s.velocityX = this.velocity.x;
     s.velocityZ = this.velocity.y;
     s.moving = this.velocity.lengthSq() > 0.0025;
-    s.sprinting =
-      this.isActionActive("sprint") &&
-      !this.staminaState.exhausted &&
-      this.staminaState.value > 0 &&
-      this.velocity.length() > this.moveSpeed * 0.72;
-    s.stamina = this.staminaState.value / STAMINA_MAX;
-    s.staminaExhausted = this.staminaState.exhausted;
+    s.sprinting = this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+    s.stamina = 1 - this.dashCooldown / PACE.dash.cooldown;
+    s.staminaExhausted = false;
     s.stridePhase = this.stridePhase;
     s.cameraMotion = this.cameraMotion;
     s.lookYaw = this.lookYaw;
@@ -1149,7 +1156,7 @@ export class FirstPersonController {
     this.onLockChange(
       this.locked,
       this.locked
-        ? "Pointer active. WASD moves. Left-click or G fires. In reach, click opens chests and takes torches. Right-click or SPACE jumps. SHIFT sprints. Q/E snap 90°. F interacts."
+        ? "Pointer active. WASD moves. Left-click or G fires. In reach, click opens chests and takes torches. Right-click or SPACE jumps. SHIFT dashes. Q/E snap 90°. F interacts."
         : "Pointer released. The run is paused.",
     );
   };

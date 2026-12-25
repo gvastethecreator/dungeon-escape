@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { FLOOR, WALL, generateDungeon } from "../src/dungeon/generateDungeon";
-import { gridToWorld } from "../src/dungeon/gridCollision";
+import { canOccupy, gridToWorld } from "../src/dungeon/gridCollision";
 import {
   enemyContactVerticalRange,
   enemyPhaseVisibility,
   enemyStrikesPlayerVertically,
   impFlightOffset,
+  Neighbours,
   PLAYER_COMBAT_EYE_HEIGHT,
   playerHurtVerticalRange,
   spiderPounceHeight,
@@ -42,7 +43,6 @@ function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
     moving: false,
   };
 }
-
 
 function openLane(dungeon: ReturnType<typeof generateDungeon>, cells = 5) {
   const cell = dungeon.spawn;
@@ -250,6 +250,124 @@ describe("EnemySim", () => {
     expect(enemyStrikesPlayerVertically(playerY, ratling, ENEMY_ARCHETYPES.ratling)).toBe(false);
     expect(enemyStrikesPlayerVertically(playerY, orc, ENEMY_ARCHETYPES["zombie-orc"])).toBe(true);
     expect(orcBand.maxY).toBeGreaterThan(1.8);
+  });
+
+  test("dash push throws an enemy without damage or contact while it flies", () => {
+    const dungeon = generateDungeon("SIM-PUSH", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const direction = lane.direction;
+    const player = { x: lane.origin.x, y: PLAYER_COMBAT_EYE_HEIGHT, z: lane.origin.z };
+    const enemy = body("zombie-orc", lane.origin.x + 0.4 * direction, lane.origin.z);
+    enemy.attackPulse = 0.6;
+    const grid = new Neighbours();
+    grid.build([enemy]);
+    grid.constrain(
+      { x: player.x, z: player.z },
+      { x: player.x + 1.2 * direction, z: player.z },
+      true,
+    );
+
+    expect(enemy.stagger).toBeGreaterThan(0);
+    expect((enemy.flingX ?? 0) * direction).toBeGreaterThan(0);
+    expect(enemy.attackPulse).toBe(0);
+
+    const result = tickEnemySim(
+      [enemy],
+      {
+        delta: 0.04,
+        elapsed: 1,
+        player,
+        dungeon,
+        solidColliders: [],
+        tileSize: 2.4,
+      },
+      grid,
+    );
+    expect(result.damage).toBe(0);
+    expect(result.knockHits).toBe(0);
+    expect((enemy.position.x - player.x) * direction).toBeLessThan(
+      ENEMY_ARCHETYPES["zombie-orc"].attackRange,
+    );
+    expect(enemy.hitCooldown).toBeGreaterThan(0);
+  });
+
+  test("a pushed enemy passes the push to the next enemy without damage", () => {
+    const dungeon = generateDungeon("SIM-PUSH-CHAIN", { roomTarget: 10 });
+    const lane = openLane(dungeon);
+    const direction = lane.direction;
+    const player = { x: lane.origin.x, y: PLAYER_COMBAT_EYE_HEIGHT, z: lane.origin.z };
+    const first = body("zombie-orc", lane.origin.x + 0.4 * direction, lane.origin.z);
+    const second = body("goblin", lane.origin.x + 1.25 * direction, lane.origin.z);
+    const grid = new Neighbours();
+    grid.build([first, second]);
+    grid.constrain(
+      { x: player.x, z: player.z },
+      { x: player.x + 1.2 * direction, z: player.z },
+      true,
+    );
+
+    const result = tickEnemySim(
+      [first, second],
+      {
+        delta: 0.04,
+        elapsed: 1,
+        player,
+        dungeon,
+        solidColliders: [],
+        tileSize: 2.4,
+      },
+      grid,
+    );
+
+    expect(result.damage).toBe(0);
+    expect(second.stagger).toBeGreaterThan(0);
+    expect((second.flingX ?? 0) * direction).toBeGreaterThan(0);
+    expect(second.hitCooldown).toBeGreaterThan(0);
+  });
+
+  test("walls stop a pushed enemy without embedding it", () => {
+    const dungeon = generateDungeon("SIM-PUSH-WALL", { roomTarget: 10 });
+    const lane = openLane(dungeon, 6);
+    const direction = lane.direction;
+    const wallCell = {
+      x: dungeon.spawn.x + 4 * direction,
+      y: dungeon.spawn.y,
+    };
+    dungeon.grid[wallCell.y]![wallCell.x] = WALL;
+    const wall = gridToWorld(dungeon, wallCell, 2.4);
+    const enemy = body("zombie-orc", wall.x - 2.55 * direction, lane.origin.z);
+    const player = {
+      x: enemy.position.x - 0.4 * direction,
+      y: PLAYER_COMBAT_EYE_HEIGHT,
+      z: lane.origin.z,
+    };
+    const grid = new Neighbours();
+    grid.build([enemy]);
+    grid.constrain(
+      { x: player.x, z: player.z },
+      { x: player.x + 1.2 * direction, z: player.z },
+      true,
+    );
+
+    let farthest = (enemy.position.x - wall.x) * direction;
+    for (let frame = 0; frame < 20; frame += 1) {
+      tickEnemySim(
+        [enemy],
+        {
+          delta: 0.05,
+          elapsed: 1 + frame * 0.05,
+          player,
+          dungeon,
+          solidColliders: [],
+          tileSize: 2.4,
+        },
+        grid,
+      );
+      farthest = Math.max(farthest, (enemy.position.x - wall.x) * direction);
+    }
+
+    expect(farthest).toBeLessThan(-1.15);
+    expect(canOccupy(dungeon, enemy.position, 2.4, 0.2)).toBe(true);
   });
 
   test("reports nearest threat distance", () => {

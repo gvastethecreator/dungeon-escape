@@ -48,6 +48,7 @@ import {
   totalEnemySeatBudget,
 } from "./EnemySpawnPlan";
 import {
+  Neighbours,
   tickEnemySim,
   type EnemySimBody,
   type EnemySimContext,
@@ -86,6 +87,7 @@ export interface ResidentEnemyRuntime {
   readonly biomeEventCycle: number;
   readonly difficultyState: Readonly<DifficultySnapshot>;
   readonly buildDurationMs: number;
+  readonly neighbours: Neighbours;
   readonly seatCount: number;
   readonly activeCount: number;
   readonly reserveCount: number;
@@ -160,6 +162,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private readonly mutableAnimationBatches = new Map<EnemyKind, EnemyAnimationBatch>();
   readonly animationBatches: ReadonlyMap<EnemyKind, EnemyAnimationBatch> =
     this.mutableAnimationBatches;
+  readonly neighbours = new Neighbours();
   readonly colliders: readonly WorldCollider[];
   readonly colliderIndex: WorldColliderSpatialIndex;
   readonly roomCount: number;
@@ -469,6 +472,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         torchActive: false,
         torchRadius: 0,
       });
+      this.neighbours.build(this.mutableActors);
       this.built = true;
     } finally {
       this.buildDurationMsValue = Math.max(0, nowMs() - startedAt);
@@ -595,13 +599,17 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     input: Omit<EnemySimContext, "elapsed" | "dungeon" | "solidColliders" | "solidColliderIndex">,
   ): EnemySimResult {
     this.assertActive();
-    return tickEnemySim(this.mutableActors, {
-      ...input,
-      elapsed: this.simulationElapsedValue,
-      dungeon: this.dungeon,
-      solidColliders: this.colliders,
-      solidColliderIndex: this.colliderIndex,
-    });
+    return tickEnemySim(
+      this.mutableActors,
+      {
+        ...input,
+        elapsed: this.simulationElapsedValue,
+        dungeon: this.dungeon,
+        solidColliders: this.colliders,
+        solidColliderIndex: this.colliderIndex,
+      },
+      this.neighbours,
+    );
   }
 
   present(input: ResidentEnemyPresentationInput): void {

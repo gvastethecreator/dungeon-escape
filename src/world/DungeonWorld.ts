@@ -47,6 +47,7 @@ import {
   resolveDifficultySnapshot,
   type DifficultySnapshot,
 } from "../game/DifficultyDirector";
+import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
 import { setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
@@ -341,6 +342,8 @@ export class DungeonWorld {
     position: { x: 0, y: 0, z: 0 },
   };
   private readonly knockbackScratch = { x: 0, z: 0 };
+  private dashStartedInput = false;
+  private dashGuard = 0;
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
     player: new THREE.Vector3(),
@@ -724,6 +727,8 @@ export class DungeonWorld {
     this.gateOpen = false;
     this.lockedExitCooldown = 0;
     this.elapsed = 0;
+    this.dashStartedInput = false;
+    this.dashGuard = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.playerAirborne = false;
@@ -907,6 +912,11 @@ export class DungeonWorld {
     this.playerAirborne = isPlayerAirborneFromJumpHeight(state.jumpHeight);
   }
 
+  /** Latch this frame's movement input; `update` consumes the dash edge. */
+  setCombatInput(input: { dashStarted?: boolean }): void {
+    this.dashStartedInput = input.dashStarted === true;
+  }
+
   getDifficultyState(): Readonly<DifficultySnapshot> {
     return this.activeEnemyRuntime?.difficultyState ?? this.emptyDifficultyState;
   }
@@ -983,6 +993,9 @@ export class DungeonWorld {
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
     if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
+    this.dashGuard = Math.max(0, this.dashGuard - delta);
+    if (this.dashStartedInput) this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
+    this.dashStartedInput = false;
     let resolveGain = 0;
     let collectedKeyId: KeyId | null = null;
     this.collectedKeyIdsScratch.length = 0;
@@ -1047,6 +1060,13 @@ export class DungeonWorld {
     let knockX = sim.knockX;
     let knockZ = sim.knockZ;
     let knockHits = sim.knockHits;
+    // A dash has a short contact guard; hazards remain independent.
+    if (damage > surfaceEffect.damage && this.dashGuard > 0) {
+      damage = surfaceEffect.damage;
+      knockX = 0;
+      knockZ = 0;
+      knockHits = 0;
+    }
     let annihilationPulse: WorldUpdate["annihilationPulse"] = null;
     let cullBrandKill: WorldUpdate["cullBrandKill"] = null;
     let shotgunFire: WorldUpdate["shotgunFire"] = null;
@@ -1066,7 +1086,7 @@ export class DungeonWorld {
     // Contact brand: first hostile strike spends the charge and kills the attacker.
     if (
       sim.attacker &&
-      sim.damage > 0 &&
+      damage > surfaceEffect.damage &&
       isCullBrandOn(this.powers) &&
       (sim.attacker.phaseVisibility ?? 1) >= CULL_BRAND_MIN_PHASE_VISIBILITY &&
       tryConsumeCullBrand(this.powers.cullBrand)

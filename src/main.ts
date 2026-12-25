@@ -516,6 +516,8 @@ async function openUndercroft(): Promise<void> {
 }
 
 const controller = new FirstPersonController(camera, elements.scene, {
+  constrainMovement: (start, end, dash) =>
+    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, dash),
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
@@ -3407,6 +3409,7 @@ function stepRun(
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
+  world.setCombatInput(result);
   const step = playRuntime.step({
     delta,
     player: playerPosition,

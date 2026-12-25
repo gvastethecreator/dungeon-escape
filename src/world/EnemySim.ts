@@ -11,7 +11,8 @@ import {
 import { applyBiomeEnemyMods } from "./EnemyBiomeMods";
 import { enemyStrikesPlayerVertically, PLAYER_COMBAT_EYE_HEIGHT } from "./EnemyContact";
 import { knockbackAwayFrom } from "./knockback";
-import { DEFAULT_DIFFICULTY } from "../game/DifficultyDirector";
+import { DEFAULT_DIFFICULTY, ENEMY_DANGER_TIER, ENEMY_HARD_CAP } from "../game/DifficultyDirector";
+import { PACE } from "../game/PaceTuning";
 import { hasGridLineOfSight } from "./LightOcclusion";
 
 export {
@@ -42,6 +43,16 @@ export interface EnemySimBody {
   moving: boolean;
   /** Permanent run-local death. The instanced seat stays allocated at zero scale. */
   defeated?: boolean;
+  /** Seconds of push stun. The body tumbles along its fling instead of pursuing. */
+  stagger?: number;
+  /** Chain transfers already taken by this flight. */
+  bounces?: number;
+  /** Horizontal fling velocity (m/s) from the last push. */
+  flingX?: number;
+  flingZ?: number;
+  /** Launch height above the gait pose, and its vertical speed. */
+  air?: number;
+  airVelocity?: number;
 }
 
 export interface EnemySimResult {
@@ -212,6 +223,217 @@ function relocatePhasedEnemy(
   }
 }
 
+function canBodyOccupy(
+  x: number,
+  y: number,
+  z: number,
+  dungeon: DungeonData,
+  ctx: EnemySimContext,
+): boolean {
+  tempPos.x = x;
+  tempPos.y = y;
+  tempPos.z = z;
+  const nearbyColliders = ctx.solidColliderIndex
+    ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
+    : ctx.solidColliders;
+  return canOccupy(dungeon, tempPos, ctx.tileSize, 0.2, undefined, nearbyColliders);
+}
+
+function enemyPushScale(kind: EnemyKind): number {
+  return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * PACE.push.weightPerTier);
+}
+
+/** Fling one enemy without damage. The direction need not be normalized. */
+function pushEnemy(
+  enemy: EnemySimBody,
+  impact: { knockback: number; lift: number; awayX: number; awayZ: number },
+): void {
+  const length = Math.hypot(impact.awayX, impact.awayZ) || 1;
+  const weight = enemyPushScale(enemy.kind);
+  enemy.bounces = 0;
+  enemy.flingX = (impact.awayX / length) * impact.knockback * weight;
+  enemy.flingZ = (impact.awayZ / length) * impact.knockback * weight;
+  enemy.airVelocity = impact.lift * weight;
+  enemy.air = Math.max(enemy.air ?? 0, PACE.body.minAir);
+  enemy.stagger = PACE.body.stagger + impact.knockback * PACE.body.staggerPerSpeed;
+  enemy.attackPulse = 0;
+  enemy.hitCooldown = Math.max(enemy.hitCooldown, PACE.body.hitDelay);
+  enemy.moving = false;
+}
+
+/**
+ * Integrate a pushed body: fling with drag, a ballistic arc, and wall stops.
+ * Props and closed cells stay solid for the whole flight.
+ */
+export function stepEnemyFling(
+  enemy: EnemySimBody,
+  delta: number,
+  dungeon: DungeonData | null,
+  ctx: EnemySimContext,
+): void {
+  enemy.stagger = Math.max(0, (enemy.stagger ?? 0) - delta);
+  let vx = enemy.flingX ?? 0;
+  let vz = enemy.flingZ ?? 0;
+  let air = enemy.air ?? 0;
+  let airVelocity = enemy.airVelocity ?? 0;
+  if (air > 0 || airVelocity > 0) {
+    airVelocity -= PACE.body.gravity * delta;
+    air += airVelocity * delta;
+    if (air <= 0) {
+      air = 0;
+      airVelocity = 0;
+    }
+  }
+  const speed = Math.hypot(vx, vz);
+  let hitWall = false;
+  if (speed > 0.05) {
+    const steps = Math.max(1, Math.ceil((speed * delta) / 0.2));
+    for (let step = 0; step < steps; step += 1) {
+      const sx = (vx * delta) / steps;
+      const sz = (vz * delta) / steps;
+      const { x, y, z } = enemy.position;
+      if (!dungeon || canBodyOccupy(x + sx, y, z + sz, dungeon, ctx)) {
+        enemy.position.x = x + sx;
+        enemy.position.z = z + sz;
+        continue;
+      }
+      if (canBodyOccupy(x + sx, y, z, dungeon, ctx)) {
+        enemy.position.x = x + sx;
+      } else {
+        hitWall = true;
+        vx *= -PACE.body.rebound;
+      }
+      if (canBodyOccupy(enemy.position.x, y, z + sz, dungeon, ctx)) {
+        enemy.position.z = z + sz;
+      } else {
+        hitWall = true;
+        vz *= -PACE.body.rebound;
+      }
+      break;
+    }
+    const decay = Math.exp(-(air > 0 ? PACE.body.airDrag : PACE.body.groundDrag) * delta);
+    vx *= decay;
+    vz *= decay;
+  } else {
+    vx = 0;
+    vz = 0;
+  }
+  enemy.flingX = vx;
+  enemy.flingZ = vz;
+  enemy.air = air;
+  enemy.airVelocity = airVelocity;
+  if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
+  enemy.position.y = enemy.baseY + air;
+  enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
+  enemy.scaleX = enemy.baseScale.x;
+  enemy.scaleY = enemy.baseScale.y;
+  enemy.attackPulse = 0;
+  enemy.moving = false;
+}
+
+/** True while a pushed body is still tumbling and must skip pursuit and strikes. */
+export function isEnemyStaggered(enemy: EnemySimBody): boolean {
+  return (enemy.stagger ?? 0) > 0 || (enemy.air ?? 0) > 0;
+}
+
+type Point = { x: number; z: number };
+
+/** Fixed spatial grid of active bodies. Each body occurs once. */
+export class Neighbours {
+  private readonly heads = new Int32Array(4096);
+  private readonly next = new Int32Array(ENEMY_HARD_CAP);
+  private readonly nearby: EnemySimBody[] = [];
+  private bodies: readonly EnemySimBody[] = [];
+
+  private key(x: number, z: number): number {
+    return ((x & 63) << 6) | (z & 63);
+  }
+
+  build(bodies: readonly EnemySimBody[]): void {
+    this.bodies = bodies;
+    this.heads.fill(-1);
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const body = bodies[i]!;
+      if (body.defeated) continue;
+      const key = this.key(
+        Math.floor(body.position.x / PACE.body.cell),
+        Math.floor(body.position.z / PACE.body.cell),
+      );
+      this.next[i] = this.heads[key]!;
+      this.heads[key] = i;
+    }
+  }
+
+  /**
+   * Shorten player movement around bodies. A dash instead transfers its force
+   * to the first body in the way, without damage, and keeps moving.
+   */
+  constrain(start: Point, end: Point, dash: boolean): void {
+    const steps = Math.ceil(Math.hypot(end.x - start.x, end.z - start.z) / PACE.body.step);
+    if (!steps) return;
+    const sx = (end.x - start.x) / steps;
+    const sz = (end.z - start.z) / steps;
+    end.x = start.x;
+    end.z = start.z;
+    for (let i = 0; i < steps; i++) {
+      const bodies = this.around(end);
+      let x = sx;
+      let z = sz;
+      for (const body of bodies) {
+        if (body.defeated || isEnemyStaggered(body) || body.phaseVisibility <= 0) continue;
+        const dx = body.position.x - end.x;
+        const dz = body.position.z - end.z;
+        const radius = PACE.body.playerDistance;
+        if ((dx - x) ** 2 + (dz - z) ** 2 >= radius * radius) continue;
+        const distance = Math.hypot(dx, dz);
+        if (!distance) continue;
+        const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
+        if (inward <= 0) continue;
+        if (dash) {
+          pushEnemy(body, {
+            knockback: PACE.push.speed,
+            lift: PACE.push.lift,
+            awayX: dx,
+            awayZ: dz,
+          });
+          continue;
+        }
+        x -= (dx * inward) / distance;
+        z -= (dz * inward) / distance;
+      }
+      for (const body of bodies) {
+        if (body.defeated || isEnemyStaggered(body) || body.phaseVisibility <= 0) continue;
+        const dx = body.position.x - end.x;
+        const dz = body.position.z - end.z;
+        if (
+          (dx - x) ** 2 + (dz - z) ** 2 + 1e-8 <
+          Math.min(PACE.body.playerDistance ** 2, dx * dx + dz * dz)
+        ) {
+          return;
+        }
+      }
+      end.x += x;
+      end.z += z;
+    }
+  }
+
+  around(position: Point): readonly EnemySimBody[] {
+    const x = Math.floor(position.x / PACE.body.cell);
+    const z = Math.floor(position.z / PACE.body.cell);
+    this.nearby.length = 0;
+    for (let a = x - 1; a <= x + 1; a++) {
+      for (let b = z - 1; b <= z + 1; b++) {
+        for (let i = this.heads[this.key(a, b)]!; i >= 0; i = this.next[i]!) {
+          this.nearby.push(this.bodies[i]!);
+        }
+      }
+    }
+    return this.nearby;
+  }
+}
+
+const defaultGrid = new Neighbours();
+
 /**
  * Pure-ish combat + motion tick. Mutates enemy bodies in place.
  * Presentation (instanced matrices) stays in DungeonWorld.
@@ -219,6 +441,7 @@ function relocatePhasedEnemy(
 export function tickEnemySim(
   enemies: readonly EnemySimBody[],
   ctx: EnemySimContext,
+  grid: Neighbours = defaultGrid,
 ): EnemySimResult {
   let damage = 0;
   let nearestThreat = Number.POSITIVE_INFINITY;
@@ -236,9 +459,57 @@ export function tickEnemySim(
   const attackRateMultiplier = Math.max(0.1, ctx.attackRateMultiplier ?? 1);
   const detectionRangeMultiplier = Math.max(0.1, ctx.detectionRangeMultiplier ?? 1);
   const eyeHeight = ctx.playerEyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT;
+  grid.build(enemies);
+  let contacts = 0;
   for (const enemy of enemies) {
     if (enemy.defeated || enemy.scaleX <= 0.001 || enemy.scaleY <= 0.001) {
       enemy.moving = false;
+      continue;
+    }
+    if (isEnemyStaggered(enemy)) {
+      stepEnemyFling(enemy, delta, dungeon, ctx);
+      const vx = enemy.flingX ?? 0;
+      const vz = enemy.flingZ ?? 0;
+      const speed = Math.hypot(vx, vz);
+      if (
+        contacts < PACE.body.maxContacts &&
+        speed > PACE.body.contactSpeed &&
+        (enemy.bounces ?? 0) < PACE.body.transfers
+      ) {
+        for (const other of grid.around(enemy.position)) {
+          if (
+            other === enemy ||
+            other.defeated ||
+            other.scaleX <= 0.001 ||
+            other.scaleY <= 0.001 ||
+            isEnemyStaggered(other)
+          ) {
+            continue;
+          }
+          const dx = other.position.x - enemy.position.x;
+          const dz = other.position.z - enemy.position.z;
+          if (dx * dx + dz * dz > PACE.body.contactRadiusSq || dx * vx + dz * vz < 0) continue;
+          if (dungeon && !hasGridLineOfSight(dungeon, enemy.position, other.position, tileSize)) {
+            continue;
+          }
+          pushEnemy(other, {
+            knockback: Math.min(PACE.body.transferSpeed, speed * PACE.body.transferRatio),
+            lift: PACE.body.transferLift,
+            awayX: vx + dx * PACE.body.spread,
+            awayZ: vz + dz * PACE.body.spread,
+          });
+          contacts += 1;
+          enemy.bounces = (enemy.bounces ?? 0) + 1;
+          other.bounces = enemy.bounces;
+          enemy.flingX = vx * PACE.body.residual;
+          enemy.flingZ = vz * PACE.body.residual;
+          break;
+        }
+      }
+      nearestThreat = Math.min(
+        nearestThreat,
+        Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z),
+      );
       continue;
     }
     const archetype = resolveSimArchetype(enemy.kind, ctx);
