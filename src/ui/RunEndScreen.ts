@@ -328,11 +328,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.endKicker.textContent = COPY.end.loseKicker;
       elements.endTitle.textContent = COPY.end.loseTitle;
       const deathQuest = playRuntime.state().quest;
-      elements.endCopy.textContent = `${COPY.end.loseCopy} ${COPY.end.loseProgress(
+      elements.endCopy.textContent = COPY.end.loseProgress(
         deathQuest.keysFound,
         deathQuest.keysTotal,
         playRuntime.snapshot().runSeconds,
-      )}`;
+      );
       elements.endResults.hidden = true;
       elements.endLeaderboardForm.hidden = true;
       elements.endLeaderboardNote.hidden = true;

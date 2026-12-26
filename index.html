@@ -107,8 +107,7 @@
           <div class="welcome-layout">
             <div class="welcome-card">
               <div id="welcome-home" class="welcome-home">
-                <i class="relic-wings" aria-hidden="true"></i
-                ><i class="relic-crest" aria-hidden="true"></i>
+                <i class="relic-crest" aria-hidden="true"></i>
                 <button id="welcome-profile-edit" type="button" class="welcome-player">
                   <span class="welcome-player__portrait">
                     <img
@@ -186,8 +185,7 @@
                     <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <div>
-                    <small>PLAYER PROFILE</small>
-                    <h2 id="welcome-profile-title">Choose your name</h2>
+                    <h2 id="welcome-profile-title">Your adventurer</h2>
                   </div>
                 </header>
                 <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
@@ -205,10 +203,10 @@
                       width="96"
                       height="96"
                     />
-                    <span>CHANGE AVATAR</span>
+                    <span>Change avatar</span>
                   </button>
                   <label class="welcome-profile__name">
-                    <span>NAME</span>
+                    <span>Name</span>
                     <input
                       id="welcome-profile-name"
                       name="player-name"
@@ -270,8 +268,7 @@
               hidden
             >
               <header>
-                <i class="relic-wings" aria-hidden="true"></i
-                ><i class="relic-crest" aria-hidden="true"></i>
+                <i class="relic-crest" aria-hidden="true"></i>
                 <h2 id="leaderboard-title">Hall of Escapes</h2>
                 <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
               </header>
@@ -714,7 +711,6 @@
 
       <!-- ESC pause overlay / editor chrome -->
       <section id="options-menu" class="options-menu" aria-label="Pause menu" hidden>
-        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="options-backdrop" data-options-dismiss tabindex="-1" aria-hidden="true"></div>
         <div
           id="options-card"
@@ -724,8 +720,7 @@
           data-ui-profile="pause"
         >
           <header class="options-header">
-            <i class="relic-wings" aria-hidden="true"></i
-            ><i class="relic-crest" aria-hidden="true"></i>
+            <i class="relic-crest" aria-hidden="true"></i>
             <p id="options-kicker" class="options-kicker pause-only">The dungeon waits</p>
             <strong id="options-title">Paused</strong>
             <p id="options-ledger" class="options-ledger pause-only"></p>
@@ -811,6 +806,14 @@
               >
                 Controls
               </button>
+              <button
+                type="button"
+                data-settings-page="guide"
+                aria-pressed="false"
+                aria-controls="guide-settings"
+              >
+                How to play
+              </button>
             </div>
             <div id="audio-settings" class="settings-page">
               <button
@@ -854,9 +857,7 @@
                 aria-pressed="false"
                 title="Use smooth texture filtering"
               >
-                <span class="options-toggle__label"
-                  >Texture smoothing<small>Soften pixel edges on walls and floors</small></span
-                >
+                <span class="options-toggle__label">Smooth textures</span>
                 <span class="options-toggle__value" data-toggle-value>OFF</span>
               </button>
               <button
@@ -866,9 +867,7 @@
                 aria-pressed="true"
                 title="Toggle CRT"
               >
-                <span class="options-toggle__label"
-                  >CRT<small>Curved glass, scanlines and glow</small></span
-                >
+                <span class="options-toggle__label">CRT</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <button
@@ -893,23 +892,37 @@
                     max="150"
                     step="5"
                     value="100"
-                  /> </label
-                ><button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
-                  <span class="options-toggle__label">Invert Y</span
-                  ><span class="options-toggle__value" data-toggle-value>OFF</span>
-                </button>
-                <label class="options-volume" for="stick-dead-zone">
-                  <span>Stick dead zone</span
-                  ><output id="dead-zone-value" for="stick-dead-zone"></output>
-                  <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
+                  />
                 </label>
-                <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
-                  <span class="options-toggle__label">Rumble</span
-                  ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                <button
+                  id="control-advanced"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="control-tuning"
+                >
+                  Advanced
                 </button>
+                <div id="control-tuning" hidden>
+                  <button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
+                    <span class="options-toggle__label">Invert Y</span
+                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                  </button>
+                  <label class="options-volume" for="stick-dead-zone">
+                    <span>Stick dead zone</span
+                    ><output id="dead-zone-value" for="stick-dead-zone"></output>
+                    <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
+                  </label>
+                  <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
+                    <span class="options-toggle__label">Rumble</span
+                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                  </button>
+                </div>
               </div>
+            </div>
+            <div id="guide-settings" class="settings-page" hidden>
+              <p>Find four keys. Follow the compass to the gate.</p>
               <div class="control-bindings">
-                <h3>In game</h3>
+                <h3 id="guide-profile">In game</h3>
                 <dl id="play-bindings"></dl>
                 <h3>Menus</h3>
                 <dl id="menu-bindings"></dl>
@@ -1434,7 +1447,6 @@
         aria-labelledby="end-title"
         data-end="dead"
       >
-        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="end-stage" aria-hidden="true">
           <img
             class="end-art"
@@ -1462,9 +1474,9 @@
             ><i data-key="crown"></i>
           </div>
           <header class="end-summary">
-            <small id="end-kicker">Run interrupted</small>
+            <small class="visually-hidden" id="end-kicker">Run interrupted</small>
             <h1 id="end-title">The ash claims you</h1>
-            <p id="end-copy">The keys remain unbound.</p>
+            <p id="end-copy"></p>
           </header>
           <dl class="end-scoreboard" aria-label="Final result">
             <div class="end-scoreboard__score">

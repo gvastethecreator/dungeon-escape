@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   gap: 10px 16px;
-  padding: 16px 24px;
+  padding: 10px 24px;
   position: relative;
   isolation: isolate;
   border-bottom: 3px solid var(--desk-line);
@@ -278,7 +278,7 @@
 .uc-desk {
   display: grid;
   gap: 10px;
-  padding: 18px 24px;
+  padding: 12px 24px;
   position: relative;
   isolation: isolate;
   border-top: 3px solid var(--desk-line);
@@ -516,13 +516,6 @@
   background: black;
   filter: contrast(1.16);
 }
-.uc-intro > .iron-sign {
-  position: absolute;
-  top: 4%;
-  left: 50%;
-  translate: -50%;
-  font-size: clamp(22px, 3.5vh, 46px);
-}
 .uc-intro p {
   position: absolute;
   bottom: 4%;
@@ -576,4 +569,15 @@
       opacity: 0.2;
     }
   }
+}
+
+.uc button:not(.uc-play, [aria-pressed="true"], [aria-expanded="true"]):before {
+  display: none;
+}
+.uc button:not(.uc-play, [aria-pressed="true"], [aria-expanded="true"]):is(:hover, :focus) {
+  background: #39281e;
+  color: var(--lite);
+}
+.uc .uc-wells button:not([aria-pressed="true"]) i {
+  display: none;
 }

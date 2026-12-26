@@ -139,7 +139,6 @@ export const COPY = {
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
-    loseCopy: "The keys remain unbound.",
     loseProgress: (keys: number, total: number, totalSec: number) =>
       `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",

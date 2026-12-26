@@ -1536,11 +1536,7 @@ kbd {
   height: 65px;
   top: -25px;
 }
-:is(
-  .welcome-leaderboard.is-expanded,
-  .end-card,
-  [data-pause-pane="menu"][data-engine-mode="play"] .options-card
-):after {
+.end-card:after {
   content: "";
   position: absolute;
   bottom: -11px;
@@ -1561,8 +1557,6 @@ kbd {
   .end-card button,
   .pause-command,
   .pause-settings-back,
-  .settings-pages button,
-  .control-profiles button,
   .uc button,
   .interaction-prompt,
   [id="boot-retry"]
@@ -1638,8 +1632,6 @@ kbd {
   .end-card #end-next-biome:enabled,
   #leaderboard-submit,
   .end-card #retry,
-  .settings-pages button[aria-pressed="true"],
-  .control-profiles button[aria-pressed="true"],
   .uc .uc-play,
   .uc button[aria-pressed="true"],
   .uc button[aria-expanded="true"],
@@ -1888,7 +1880,7 @@ kbd {
   margin-top: 10px;
 }
 .welcome-profile {
-  width: 710px;
+  width: 654px;
 }
 .welcome-profile__header,
 .welcome-biome-picker__header {
@@ -2014,10 +2006,7 @@ kbd {
 #welcome-music-toggle:before,
 .welcome-content:has(#welcome-save[hidden]) #welcome-continue,
 .welcome-menu .welcome-menu__item:not(.is-featured):before,
-.pause-command:not(#options-resume):before,
-[data-engine-mode="play"] .options-menu > .iron-sign,
-[data-engine-mode="play"] .options-card .relic-wings,
-.welcome-home .relic-wings {
+.pause-command:not(#options-resume):before {
   display: none;
 }
 .welcome-menu .welcome-menu__item:not(.is-featured):is(:hover, :focus),
@@ -2037,11 +2026,7 @@ kbd {
   height: 36px;
   background: url("/assets/ui/relicario/cup.webp") center/contain no-repeat;
 }
-.pickup-feedback:before,
-.play-objective:before,
-.uc-slip:before,
-.uc-desk:before,
-.uc-bar:before {
+.uc-slip:before {
   content: "";
   position: absolute;
   inset: 0;
@@ -2166,7 +2151,7 @@ kbd {
 .welcome-leaderboard.is-expanded {
   position: relative;
   inset: auto;
-  width: 1160px;
+  width: 1110px;
   padding: 50px 56px;
   display: grid;
   justify-content: stretch;
@@ -2185,9 +2170,9 @@ kbd {
   overflow: auto;
 }
 .is-expanded .leaderboard-entry {
-  height: 80px;
+  height: 76px;
   padding-inline: 6px 10px;
-  border-bottom: 3px solid #49382d;
+  border-bottom: 1px solid #49382d;
 }
 .is-expanded .leaderboard-entry:is(:focus-within, :hover) {
   background: linear-gradient(90deg, #51382877, #80522544);
@@ -2486,20 +2471,16 @@ kbd {
   isolation: isolate;
   image-rendering: pixelated;
 }
-.status-chip:not(.shotgun-status):before,
-.biome-event-status:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-image: url("/assets/ui/relicario/rail.webp") 12 fill/15px repeat;
+.status-chip:not(.shotgun-status),
+.biome-event-status {
+  background: linear-gradient(90deg, #0e0908e8, #110c0ad9);
 }
 .status-chip__icon {
   width: 54px;
   height: 54px;
   padding: 4px;
   background: #110d0e;
-  outline: 3px solid #926333;
+  outline: 2px solid #926333;
   outline-offset: -4px;
 }
 .curse-status .status-chip__icon {
@@ -2683,8 +2664,8 @@ kbd {
 .map-panel {
   right: 0;
   top: 0;
-  width: 170px;
-  height: 128px;
+  width: 184px;
+  height: 139px;
   padding: 3px;
   background: #080706;
   image-rendering: pixelated;
@@ -2771,9 +2752,9 @@ button.interaction-prompt {
 .pickup-feedback {
   display: none;
   position: absolute;
-  bottom: 110px;
+  bottom: 100px;
   left: 50%;
-  padding: 17px 34px;
+  padding: 10px 28px;
   z-index: 13;
   isolation: isolate;
   grid-template-columns: auto auto;
@@ -2781,13 +2762,18 @@ button.interaction-prompt {
   align-items: center;
   image-rendering: pixelated;
 }
+.pickup-feedback,
+.play-objective {
+  background: linear-gradient(90deg, transparent, #0b0808ea 14% 86%, transparent);
+  text-shadow: 0 2px 3px black;
+}
 .pickup-feedback.is-active {
   display: grid;
 }
 .pickup-feedback strong {
   font-family: var(--font-gothic);
   text-transform: capitalize;
-  font-size: 30px;
+  font-size: 26px;
   grid-column: 2;
 }
 .pickup-feedback small {
@@ -2870,7 +2856,7 @@ button.interaction-prompt {
   right: 32px;
 }
 [data-pause-pane="settings"][data-engine-mode="play"] .options-card {
-  width: 766px;
+  width: 842px;
   padding: 35px 50px 46px;
 }
 [data-pause-pane="settings"] #options-title {
@@ -2895,22 +2881,16 @@ button.interaction-prompt {
 .settings-pages,
 .control-profiles {
   display: flex;
-  gap: 14px;
+  gap: 6px;
 }
 .settings-pages button,
 .control-profiles button {
   flex: 1;
 }
-:is(.settings-pages, .control-profiles) button:focus:after {
-  left: 48%;
-  top: 106%;
-  rotate: -90deg;
-}
 .settings-page {
   display: grid;
   gap: 21px 28px;
   margin-top: 27px;
-  animation: settle 0.16s ease-out;
 }
 #display-settings,
 #audio-settings {
@@ -3008,29 +2988,59 @@ button.interaction-prompt {
   filter: drop-shadow(0 3px #090606);
 }
 [data-engine-mode="play"][data-pause-pane="settings"]
-  .options-card:has(#control-settings:not([hidden])) {
+  .options-card:has(#guide-settings:not([hidden])) {
   width: 1260px;
 }
-#control-settings {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.03fr) minmax(0, 0.93fr);
+#guide-settings {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   font-size: 18px;
   text-align: left;
 }
-.control-profiles {
+#guide-settings p {
   grid-column: 1/-1;
+  text-align: center;
 }
-.control-options {
-  grid-column: 3;
-  grid-row: 2/4;
-  align-self: start;
-  background: #0d0b0b8c;
-  padding: 18px;
-  box-shadow:
-    inset 0 3px #080706,
-    0 2px #544436;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+:is(.settings-pages, .control-profiles) button {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.control-profiles button:first-child {
+  flex: 1.45;
+}
+:is(.settings-pages, .control-profiles) button:before {
+  display: none;
+}
+:is(.settings-pages, .control-profiles) button[aria-pressed="true"] {
+  color: var(--gold);
+  box-shadow: inset 0 -3px #ce9144;
+}
+:is(.settings-pages, .control-profiles) button:is(:hover, :focus),
+#control-advanced:is(:hover, :focus) {
+  background: #50392377;
+  outline: 2px solid #fff1c9;
+  outline-offset: -2px;
+}
+.control-options,
+#control-tuning {
+  display: grid;
+  gap: 16px;
+}
+#control-advanced {
+  color: var(--lite);
+  font-size: 18px;
+}
+#control-advanced:after {
+  content: " +";
+}
+#control-advanced[aria-expanded="true"]:after {
+  content: " −";
+}
+#control-tuning {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#control-tuning label {
+  grid-column: 1/-1;
+  grid-row: 2;
 }
 .control-options .options-toggle {
   min-height: 52px;
@@ -3045,14 +3055,13 @@ button.interaction-prompt {
 }
 .control-bindings dl {
   grid-row: 3;
-  margin: -10px 0 0;
+  margin: -12px 0 0;
 }
 .control-bindings dl > div {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  min-height: 34px;
-  border-bottom: 2px solid #45382d;
+  min-height: 31px;
 }
 .control-bindings dt,
 .control-bindings dd {
@@ -3102,12 +3111,12 @@ button.interaction-prompt {
   display: none;
 }
 .end-overlay[data-end="dead"] .end-card h1 {
-  font-size: 118px;
+  font-size: 104px;
   color: #f04638;
   text-shadow:
     0 5px #780e06,
     0 10px #310b06;
-  animation: die 0.25s steps(7);
+  animation: die 0.23s steps(7);
 }
 @keyframes die {
   from {
@@ -3117,8 +3126,8 @@ button.interaction-prompt {
 }
 [data-end="dead"] .relic-wings:before,
 [data-end="dead"] .relic-wings:after {
-  width: 166px;
-  height: 216px;
+  width: 140px;
+  height: 188px;
   top: 21%;
   left: -107px;
   background-image: url("/assets/ui/relicario/gargoyle.webp");
@@ -3170,21 +3179,21 @@ button.interaction-prompt {
   display: block;
 }
 .end-overlay[data-end="won"] .end-card {
-  width: 782px;
+  width: 735px;
   justify-self: end;
   margin-right: max(5%, (100% - 1460px) / 2);
-  padding: 62px 52px 42px;
+  padding: 55px 48px 35px;
 }
 [data-end="won"] .relic-crest {
   background-image: url("/assets/ui/relicario/cup.webp");
-  height: 108px;
-  top: -43px;
+  height: 85px;
+  top: -38px;
 }
 .end-treasure {
   display: flex;
   justify-content: center;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 6px;
+  margin-bottom: 6px;
 }
 .end-treasure i {
   box-shadow: none;
@@ -3194,8 +3203,8 @@ button.interaction-prompt {
   font-size: 48px;
 }
 [data-end="won"] #end-copy {
-  margin: 7px 0 14px;
-  font-size: 17px;
+  position: absolute;
+  clip-path: inset(50%);
 }
 .end-results,
 .end-scoreboard {
@@ -3218,9 +3227,7 @@ button.interaction-prompt {
   text-overflow: ellipsis;
 }
 .end-scoreboard {
-  background: #110d0c;
-  padding: 13px;
-  box-shadow: 0 2px #60442f;
+  padding: 8px;
 }
 .end-scoreboard dd {
   color: var(--gold);
@@ -3345,16 +3352,10 @@ button.interaction-prompt {
   justify-content: center;
 }
 #display-settings .options-toggle {
-  min-height: 110px;
+  min-height: 66px;
 }
 #display-settings .options-toggle__label {
   text-align: left;
-}
-#display-settings small {
-  display: block;
-  margin-top: 8px;
-  color: #cbbeb0;
-  font: 16px/1.3 var(--font-pixel);
 }
 #display-settings {
   padding-bottom: 12px;
@@ -3380,7 +3381,7 @@ button.interaction-prompt {
 }
 .play-hud:not(:has(.map-panel.is-expanded)) {
   & .run-timer {
-    visibility: hidden;
+    opacity: 0;
   }
   & .map-panel:not(:hover, :focus-within) {
     opacity: 0.78;
@@ -3430,7 +3431,6 @@ button.interaction-prompt {
 }
 
 .play-hud:has(.map-panel.is-expanded) #gate-compass {
-  visibility: visible;
   scale: 0.72;
   z-index: 11;
 }
@@ -3515,4 +3515,25 @@ button.interaction-prompt {
     flex-wrap: wrap;
     justify-content: center;
   }
+}
+
+/* Automatic submissions keep their status and recovery action. */
+.end-leaderboard-form:has(#leaderboard-name:disabled) {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.end-leaderboard-form:has(#leaderboard-name:disabled)
+  :is(label, .end-leaderboard-preview, #leaderboard-name, #leaderboard-submit:disabled),
+[data-end="won"] #end-next-biome:disabled,
+.welcome-leaderboard.is-expanded #leaderboard-status,
+.end-actions button:is(#end-home, #new-dungeon):before {
+  display: none;
+}
+.end-actions button:is(#end-home, #new-dungeon):is(:focus, :hover) {
+  color: var(--gold);
+}
+
+.end-actions__secondary {
+  flex-wrap: wrap;
 }

@@ -1,4 +1,4 @@
-/* The same key is struck on the hall sign, on the map and on the pause seal. */
+/* The hall sign returns during loading. */
 .iron-sign,
 .welcome-brand .welcome-title {
   display: block;
@@ -246,17 +246,6 @@
 [data-engine-mode="play"] .options-card .pause-command:not(:is(:focus, :hover)) {
   filter: grayscale(0.8);
 }
-[data-engine-mode="play"] .options-menu > .iron-sign,
-.end-overlay > .iron-sign {
-  position: absolute;
-  top: 5%;
-  font-size: clamp(26px, 3.8vh, 44px);
-  pointer-events: none;
-}
-[data-engine-mode="editor"] .options-menu > .iron-sign,
-[data-pause-pane="settings"] .options-menu > .iron-sign {
-  display: none;
-}
 [data-engine-mode="play"][data-pause-pane="settings"] #options-title {
   color: #eee2ce;
 }
@@ -272,16 +261,9 @@
 .end-overlay[data-end="dead"] .end-card {
   animation: suspend 0.24s ease-out both;
 }
-.end-overlay[data-end="dead"] > .iron-sign {
-  filter: sepia(1) saturate(5) hue-rotate(322deg);
-}
 .end-overlay[data-end="won"] {
   background: #fff0c4;
   animation: arrive 0.18s ease-out;
-}
-[data-end="won"] > .iron-sign {
-  left: 6%;
-  z-index: 1;
 }
 [data-end="won"] .end-stage {
   background: #100c0a;
@@ -310,18 +292,15 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  body:after {
-    display: none;
-  }
   .welcome-screen,
   .welcome-screen *,
+  .options-menu,
   .options-menu *,
   .scene-fade,
   .scene-fade *,
   .end-overlay,
   .end-overlay *,
-  .boot-screen *,
-  body:after {
+  .boot-screen * {
     animation: none !important;
     transition: none !important;
   }
@@ -344,9 +323,6 @@
   align-self: center;
 }
 
-.options-menu > .iron-sign {
-  z-index: 1;
-}
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-title {
   font-size: 65px;
 }

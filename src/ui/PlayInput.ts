@@ -60,8 +60,15 @@ export function bindPlayInput(ports: PlayInputPorts) {
     } else if (pause.open) {
       if (ports.closeEditorToolDrawers()) return;
       if (pause.openedByPointerUnlock) return;
-      if (elements.shell.dataset.pausePane === "settings") pause.setPane("menu");
-      else pause.resume();
+      if (elements.shell.dataset.pausePane === "settings") {
+        const advanced = elements.optionsCard.querySelector<HTMLButtonElement>(
+          '#control-settings:not([hidden]) #control-advanced[aria-expanded="true"]',
+        );
+        if (advanced) {
+          advanced.click();
+          advanced.focus();
+        } else pause.setPane("menu");
+      } else pause.resume();
     } else if (session.mapExpanded) {
       ports.toggleMap(false);
     } else if (session.playable) {

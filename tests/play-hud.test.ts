@@ -90,7 +90,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(COPY.pickup.annihilationPulse).toBe("Pulse Relic");
     expect(COPY.status.annihilationPulse).toContain("13 seconds");
     expect(COPY.end.loseTitle).toBe("You Died");
-    expect(COPY.end.loseCopy).toBe("The keys remain unbound.");
+    expect(COPY.end.loseProgress(4, 4, 67)).toBe("4/4 keys · 01:07.00");
     expect(COPY.end.loseProgress(2, 4, 192)).toBe("2/4 keys · 03:12.00");
     expect(COPY.end.winTitle).toBe("You escaped the dungeon");
     expect(COPY.status.won).toBe("You escaped the dungeon");
