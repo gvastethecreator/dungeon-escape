@@ -8,6 +8,7 @@ import {
   liftTextureRoughnessSource,
   registerTextureSource,
   resolveTextureSource,
+  type SeamMode,
 } from "./TextureTreatment";
 import {
   ENEMY_ANIMATIONS,
@@ -92,7 +93,7 @@ function completeTextureLoad(
 function pixelTexture(
   source: string,
   colorSpace = true,
-  seam: "none" | "mirror" | "edge-blend" = "edge-blend",
+  seam: SeamMode = "edge-blend",
   lifecycle: TextureLoadLifecycle,
   onLoad?: (texture: THREE.Texture) => void,
 ): THREE.Texture {
@@ -179,37 +180,41 @@ function loadBiomeLayer(
   lifecycle: TextureLoadLifecycle,
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
-  // Light edge-blend on every layer with the same ratio keeps wrap borders locked.
-  // (Albedo-only blend was desyncing normal/rough and drawing false tile lines.)
-  const albedo = pixelTexture(
-    biomePath(mood, surface, "albedo"),
-    true,
-    "edge-blend",
-    lifecycle,
-    (loaded) =>
-      liftTextureLuminanceSource(loaded, {
-        targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-        contrast:
-          mood === "backrooms" && surface === "floor"
-            ? 0.78
-            : mood === "obsidian" || mood === "fungal"
-              ? 1.5
-              : 1.35,
-        gamma: 0.82,
-      }),
+  const seam =
+    surface === "floor" && (mood === "sunken" || mood === "fungal" || mood === "obsidian")
+      ? "floor-overlap"
+      : "edge-blend";
+  const albedo = pixelTexture(biomePath(mood, surface, "albedo"), true, seam, lifecycle, (loaded) =>
+    liftTextureLuminanceSource(loaded, {
+      targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
+      contrast:
+        mood === "backrooms" && surface === "floor"
+          ? 0.78
+          : mood === "obsidian" || mood === "fungal"
+            ? 1.5
+            : 1.35,
+      gamma: 0.82,
+    }),
   );
   const normal = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "normal"), false, "edge-blend", lifecycle);
+    : pixelTexture(biomePath(mood, surface, "normal"), false, seam, lifecycle);
   const rough = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "rough"), false, "edge-blend", lifecycle, (loaded) =>
+    : pixelTexture(biomePath(mood, surface, "rough"), false, seam, lifecycle, (loaded) =>
         liftTextureRoughnessSource(loaded, {
           floor: BIOME_ROUGHNESS_FLOORS[mood][surface],
           gamma: 1,
         }),
       );
-  const depth = compact ? null : dataTexture(biomePath(mood, surface, "depth"), lifecycle);
+  const depth = compact
+    ? null
+    : pixelTexture(
+        biomePath(mood, surface, "depth"),
+        false,
+        seam === "floor-overlap" ? seam : "none",
+        lifecycle,
+      );
   // Shared sampling: linear mips for all layers reduce light shimmer at tile boundaries.
   for (const tex of [albedo, normal, rough, depth].filter(
     (candidate): candidate is THREE.Texture => candidate !== null,
