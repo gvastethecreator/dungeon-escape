@@ -13,6 +13,7 @@ FINISH = {
     "molten": (17, 3, 0.55, 0.038, 0.73, 0.36, 0.94),
     "grim": (20, 4.8, 0.43, 0.021, 1.14, 0.44, 0.96),
     "verdant": (15, 5.3, 0.41, 0.045, 0.41, 0.37, 0.89),
+    "ash": (23, 3.1, 0.32, 0.028, 1.47, 0.47, 0.98),
 }
 BIOMES = ("ancient", "frost", "backrooms", *FINISH)
 
@@ -60,6 +61,8 @@ def surface(folder, layer):
             brace = (abs(y - 128) < 10) | (abs(abs(y - 128) - 99) < 10)
         elif mood == "verdant":
             brace = (abs(y - 110) < 10) | (abs(y - 23) < 11) | (abs(y - 230) < 11) | (abs(y - 207) < 6)
+        elif mood == "ash":
+            brace = abs(abs(y - 125) - 81) < 7
         else:
             brace = (abs(y - 128) < 9) | (abs(abs(y - 128) - 99) < 10) | (center < 7)
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
