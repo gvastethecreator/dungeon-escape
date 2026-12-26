@@ -1426,7 +1426,16 @@ export class StaticDungeonScene {
       const wallSeats = this.getRoomWallSeats(dungeon, room);
       const candidates = doorwaysByRoom.get(room.id) ?? [];
       for (const doorway of candidates) {
-        if (dungeon.options.circuit === "campaign" && doorway.edgeIndex === 0) continue;
+        // A one-tile arch needs masonry on both sides. Leave the full width
+        // of the gate approach, bridge and nave open.
+        if (dungeon.options.circuit === "campaign") {
+          const { outside, outDx, outDy } = doorway;
+          if (
+            dungeon.grid[outside.y + outDx]?.[outside.x + outDy] &&
+            dungeon.grid[outside.y - outDx]?.[outside.x - outDy]
+          )
+            continue;
+        }
         if ((occupancy.getMask(doorway.cell.x, doorway.cell.y) & FloorOccupancyBit.Object) !== 0) {
           continue;
         }
