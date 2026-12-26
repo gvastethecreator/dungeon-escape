@@ -14,7 +14,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   root.name = "First-person shotgun";
   root.add(gun.root);
   // The near layer is compressed about the eye. Preserve perspective and depth testing.
-  root.scale.setScalar(0.46);
+  const viewScale = 0.46;
+  root.scale.setScalar(viewScale);
   const flash = createMuzzlePlume();
   const smokeMap = plumeMap("smoke");
   const threadMaterial = new THREE.MeshBasicMaterial({
@@ -171,6 +172,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
       const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
       const lean = motion * tuck;
+      // Compress about the eye as stone approaches. This preserves the screen
+      // pose and keeps the slide and its hand on the same side of the wall.
+      root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
       poseGun(
         0.287 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
         -0.222 +
