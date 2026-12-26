@@ -3277,11 +3277,13 @@ export class StaticDungeonScene {
     };
 
     const rewardSlots = [...floorPlan.rewards.slots];
-    // Reserve scarce lids for curses. A beneficial reward can sit on the floor.
+    // Curses need lids. Preserve the shotgun reveal before spilling support loot.
     if (rewardSlots.length > chestSeats.remainingCapacity) {
-      rewardSlots.sort(
-        (a, b) => Number(b.kind.endsWith("-curse")) - Number(a.kind.endsWith("-curse")),
-      );
+      const priority = (kind: ChestRewardKind) => {
+        if (kind.endsWith("-curse")) return 2;
+        return kind === "shotgun" ? 1 : 0;
+      };
+      rewardSlots.sort((a, b) => priority(b.kind) - priority(a.kind));
     }
     for (const slot of rewardSlots) {
       placeChest(slot.kind, slot.depthFraction, slot.salt, slot.id);

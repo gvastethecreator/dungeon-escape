@@ -2,8 +2,10 @@ import { gridToWorld } from "../src/dungeon/gridCollision";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
+import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood, listDungeonMoodIds } from "../src/systems/DungeonMood";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -366,6 +368,24 @@ describe("StaticDungeonScene", () => {
     }
   });
 
+  test("keeps Ancient's only shotgun in its offense chest when lids are scarce", () => {
+    const restoreDocument = installCanvasDocument();
+    const scene = createScene(new THREE.Group());
+    try {
+      const { dungeon } = generateDungeonBuild({
+        seed: "JOIN-000",
+        params: biomeCampaignParams("ancient"),
+      });
+      const { pickups, chests } = scene.build(dungeon, getDungeonMood("ancient"), 0.6);
+      const guns = pickups.filter((pickup) => pickup.kind === "shotgun");
+      expect(guns).toHaveLength(1);
+      expect(chests.some((chest) => chest.reward === guns[0])).toBe(true);
+    } finally {
+      scene.dispose();
+      restoreDocument();
+    }
+  });
+
   test("builds batched architecture and shared rewards for an independent map", async () => {
     const restoreDocument = installCanvasDocument();
     try {
@@ -520,10 +540,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 575,
         ceilingTiles: 721,
         hazardTiles: 4,
-        pickups: 29,
+        pickups: 26,
         beams: 7,
         lights: 16,
-        props: 235,
+        props: 232,
       });
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
@@ -573,10 +593,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 520,
         ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 42,
+        pickups: 39,
         beams: 7,
         lights: 13,
-        props: 237,
+        props: 234,
       });
       expect(backrooms.solidCells.size).toBe(20);
       expect(backrooms.solidColliders).toHaveLength(20);
@@ -655,10 +675,10 @@ describe("StaticDungeonScene", () => {
         enemies: 6,
         difficultyLevel: 1,
         hazardTiles: 4,
-        pickups: 29,
+        pickups: 26,
         beams: 7,
         lights: 16,
-        props: 235,
+        props: 232,
         reserveEnemies: 35,
       });
       expect(world.getSolidCells()).toHaveLength(15);
