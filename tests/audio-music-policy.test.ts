@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { MUSIC_ASSET_IDS, musicTrackForBiome } from "../src/audio/AudioMusicPolicy";
 
 describe("AudioMusicPolicy", () => {
-  test("maps known biomes and portal beds", () => {
+  test("maps known biomes and gate beds", () => {
     expect(musicTrackForBiome("ash")).toBe("biome-ash");
-    expect(musicTrackForBiome("ash", { gateOpen: true })).toBe("biome-ash-portal");
+    expect(musicTrackForBiome("ash", { gateOpen: true })).toBe("biome-ash-gate");
   });
 
   test("falls back to ancient for unknown moods", () => {
     expect(musicTrackForBiome("not-a-biome")).toBe("biome-ancient");
-    expect(musicTrackForBiome("not-a-biome", { gateOpen: true })).toBe("biome-ancient-portal");
+    expect(musicTrackForBiome("not-a-biome", { gateOpen: true })).toBe("biome-ancient-gate");
   });
 
   test("owns welcome, hall, picker, and ending beds", () => {

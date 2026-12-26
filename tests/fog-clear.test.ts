@@ -16,7 +16,7 @@ describe("fog clear (clarity phial)", () => {
     expect(activateFogClear(25)).toBe(25);
   });
 
-  test("temporarily drops exploration fog below map-reveal and stone-clear bands", () => {
+  test("temporarily drops exploration fog below map-reveal and key-clear bands", () => {
     expect(EXPLORATION_FOG_CLARITY).toBeLessThan(EXPLORATION_FOG_CLEAR);
     expect(EXPLORATION_FOG_CLARITY).toBeLessThan(EXPLORATION_FOG_REVEALED);
     expect(EXPLORATION_FOG_CLARITY).toBeLessThan(EXPLORATION_FOG_HIDDEN_MAX);

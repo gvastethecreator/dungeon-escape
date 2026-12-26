@@ -17,7 +17,7 @@ function masks(kind: keyof LiquidMasks): LiquidMasks {
 describe("footstep surface", () => {
   test("uses the rendered liquid masks for wet footsteps", () => {
     expect(footstepSurfaceAt(dungeon, masks("pools"), cell)).toBe("water");
-    expect(footstepSurfaceAt(dungeon, masks("pools"), dungeon.exit)).toBe("key");
+    expect(footstepSurfaceAt(dungeon, masks("pools"), dungeon.exit)).toBe("stone");
     expect(footstepSurfaceAt(dungeon, masks("lakes"), cell)).toBe("water");
   });
 

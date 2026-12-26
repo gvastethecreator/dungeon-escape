@@ -12,21 +12,21 @@ export class FloorSight {
   private readonly matrix = new THREE.Matrix4();
   private readonly actorBox = new THREE.Box3();
   private enemies: ResidentEnemyRuntime | null = null;
-  private portal: THREE.Group | null = null;
-  private readonly portalBox = new THREE.Box3();
+  private gate: THREE.Group | null = null;
+  private readonly gateBox = new THREE.Box3();
   private readonly frustum = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
   private left = new Int32Array(0);
   private right = new Int32Array(0);
   private culled = false;
 
-  bind(root: THREE.Group | null, portal: THREE.Group | null = null) {
+  bind(root: THREE.Group | null, gate: THREE.Group | null = null) {
     this.restore();
     this.batches.length = 0;
     this.fixtures.length = 0;
-    this.portal = portal;
-    // The arch and seal only animate uniforms. The portal light is a sibling.
-    if (portal) this.portalBox.setFromObject(portal);
+    this.gate = gate;
+    // The gate light is a sibling. The portcullis rises inside the frame.
+    if (gate) this.gateBox.setFromObject(gate);
     root?.traverse((item) => {
       if (!(item instanceof THREE.InstancedMesh)) return;
       const owner = item.parent?.userData.runtimeBatchOwner;
@@ -52,7 +52,7 @@ export class FloorSight {
     if (!this.culled) return;
     for (const batch of this.batches) batch.visible = true;
     for (const { mesh } of this.fixtures) mesh.visible = true;
-    if (this.portal) this.portal.visible = true;
+    if (this.gate) this.gate.visible = true;
     if (this.enemies) {
       for (const batch of this.enemies.billboardBatches) batch.visible = true;
       this.enemies = null;
@@ -108,7 +108,7 @@ export class FloorSight {
           break;
         }
     }
-    if (this.portal) this.portal.visible = this.inSight(this.portalBox, d, tile);
+    if (this.gate) this.gate.visible = this.inSight(this.gateBox, d, tile);
     this.enemies = enemies;
     if (enemies) {
       for (const batch of enemies.billboardBatches) batch.visible = false;

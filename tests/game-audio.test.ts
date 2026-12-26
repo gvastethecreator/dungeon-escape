@@ -34,7 +34,7 @@ const CUES: AudioCue[] = [
   "enemyGrowl",
   "enemyAttack",
   "torch",
-  "portal",
+  "gate",
 ];
 
 describe("GameAudio dungeon soundscape", () => {
@@ -243,10 +243,10 @@ describe("GameAudio dungeon soundscape", () => {
     expect(legacyCalls).toEqual(["7,8,9"]);
   });
 
-  test("every biome owns valid exploration and portal tracks", async () => {
+  test("every biome owns valid exploration and gate tracks", async () => {
     for (const biome of listBiomeIds()) {
       expect(musicTrackForBiome(biome)).toBe(`biome-${biome}`);
-      expect(musicTrackForBiome(biome, { gateOpen: true })).toBe(`biome-${biome}-portal`);
+      expect(musicTrackForBiome(biome, { gateOpen: true })).toBe(`biome-${biome}-gate`);
       for (const suffix of ["", "-portal"] as const) {
         const asset = Bun.file(
           new URL(
@@ -259,7 +259,7 @@ describe("GameAudio dungeon soundscape", () => {
       }
     }
     expect(musicTrackForBiome("unknown")).toBe("biome-ancient");
-    expect(musicTrackForBiome("unknown", { gateOpen: true })).toBe("biome-ancient-portal");
+    expect(musicTrackForBiome("unknown", { gateOpen: true })).toBe("biome-ancient-gate");
   });
 
   test("screen and biome music beds exist on disk", async () => {
@@ -504,7 +504,7 @@ describe("GameAudio dungeon soundscape", () => {
       trackBackgroundConcurrency = true;
       audio.syncWorld({
         fires: [],
-        magicStones: [],
+        keys: [],
         enemies: [{ id: "near-goblin", voice: "goblin", x: 2, y: 1, z: 0 }],
         gate: null,
         moodId: "frost",

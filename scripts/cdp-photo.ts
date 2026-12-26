@@ -20,7 +20,7 @@ import { listBiomeIds } from "../src/systems/BiomeIdentity";
  * Set env MOOD (or THEME) to force `?mood=` lighting; it also picks the biome when BIOME is absent.
  * Set env CRT=off to capture without the CRT composite (defaults to the live CRT setting).
  * Set env PHOTO_SIMULATION=off only when a frozen pre-play frame is required; live capture is the default.
- * Set env QA_STATE=portal to open the real four-stone portal for capture.
+ * Set env QA_STATE=portal to open the gate for capture.
  * Set env ESCAPE_SMOKE=on to press Escape twice and capture the options open/close path.
  * Set env PHOTO_WIDTH and PHOTO_HEIGHT to inspect a responsive viewport.
  * Set env PERF_SECONDS=12 to record live p95/p99/max frame gaps after the shots.
@@ -845,7 +845,7 @@ try {
       const yaw = Math.atan2(-ddx, -ddz);
       const dist = Math.hypot(ddx, ddz);
       const requestedAimHeight = ${aimHeight === null ? "null" : String(aimHeight)};
-      const defaultAimHeight = /portal|doorway/i.test(target.name)
+      const defaultAimHeight = /gate|doorway/i.test(target.name)
         ? 1.7
         : /bookshelf|weapon-rack|cage|banner|lantern|reliquary|altar|ward/i.test(target.name)
           ? 1.05

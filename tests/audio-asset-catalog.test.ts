@@ -47,14 +47,14 @@ describe("AudioAssetCatalog", () => {
     expect(audioAssetCount()).toBeGreaterThan(100);
     expect(audioAssetForCue("uiSelect")).toBe("ui-select");
     expect(audioAssetForPickup("time-freeze")).toBe("pickup-time-freeze-v2");
-    expect(audioAssetForMusic("biome-backrooms-portal")).toBe("music-biome-backrooms-portal");
+    expect(audioAssetForMusic("biome-backrooms-gate")).toBe("music-biome-backrooms-gate");
     expect(audioAssetForMusic("hall")).toBe("music-hall");
     expect(audioAssetForMusic("biome-select")).toBe("music-biome-select");
     expect(getAudioAsset("music-menu")).toMatchObject({
       file: "music-menu.ogg",
       group: "music",
     });
-    expect(getAudioAsset("music-biome-backrooms-portal")).toMatchObject({
+    expect(getAudioAsset("music-biome-backrooms-gate")).toMatchObject({
       file: "music-biome-backrooms-portal.ogg",
       group: "music",
     });

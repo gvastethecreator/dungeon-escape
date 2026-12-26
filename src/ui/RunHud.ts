@@ -159,7 +159,7 @@ export class RunHud {
       socket.setAttribute("aria-pressed", String(bound));
     }
     elements.shell.classList.toggle("has-relic", gateOpen);
-    elements.shell.dataset.stones = String(keysFound);
+    elements.shell.dataset.keys = String(keysFound);
 
     if (!gateOpen || quest.escaped || this.portalAnnounced) return false;
     this.portalAnnounced = true;

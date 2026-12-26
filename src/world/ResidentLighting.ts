@@ -12,7 +12,7 @@ export function tintResidentLights(
 ): void {
   const lantern = new THREE.Color(mood.lanternColor);
   const core = lantern.clone().lerp(new THREE.Color(mood.keyColor), 0.42);
-  const signalName = /(flame|glow|halo|beam|portal|crystal|light pool)/i;
+  const signalName = /(flame|glow|halo|beam|gate|crystal|light pool)/i;
   const tintMaterial = (material: THREE.Material, color: THREE.Color, strength: number): void => {
     if (material instanceof THREE.ShaderMaterial) {
       tintAuthoredLightVfxColor(material, color, strength);

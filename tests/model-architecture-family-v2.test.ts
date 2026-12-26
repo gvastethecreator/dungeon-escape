@@ -199,7 +199,7 @@ describe("image-sculpted architecture family v2", () => {
     expect(triangleCount(coffin)).toBeLessThanOrEqual(1_800);
     expect(coffin.userData.sculptRuntime.materialRoles).toEqual([
       "darkStone",
-      "key",
+      "stone",
       "sharedMetalVertexColor",
     ]);
     expect(
@@ -321,6 +321,7 @@ describe("image-sculpted architecture family v2", () => {
         mesh.material.emissive.getHex() === profile.lightColor,
     );
     expect(insets).toHaveLength(2);
-    for (const inset of insets) expect(inset.material.map).toBe(materials.iron.map);
+    for (const inset of insets)
+      expect((inset.material as THREE.MeshStandardMaterial).map).toBe(materials.iron.map);
   });
 });

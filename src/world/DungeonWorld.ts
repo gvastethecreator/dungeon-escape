@@ -355,7 +355,7 @@ export class DungeonWorld {
   private gateOpen = false;
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
-    magicStones: [],
+    keys: [],
     enemies: [],
     gate: null,
     moodId: null,

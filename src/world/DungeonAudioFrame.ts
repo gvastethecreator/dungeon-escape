@@ -12,6 +12,7 @@ import type {
   EnemyAudioAnchor,
 } from "../audio/GameAudio";
 import type { CollectedPickupKind } from "../audio/AudioAssetCatalog";
+import type { KeyId } from "../ui/copy";
 import type { EnemyKind } from "./EnemyArchetypes";
 import { ENEMY_ARCHETYPES } from "./EnemyArchetypes";
 
@@ -37,11 +38,11 @@ export interface AudioFireSource {
   baseY: number;
 }
 
-export interface AudioStoneSource {
+export interface AudioKeySource {
   kind: CollectedPickupKind;
   collected: boolean;
   available?: boolean;
-  keyId?: string | null;
+  keyId?: KeyId | null;
   object: AudioPositionSource;
 }
 
@@ -60,7 +61,7 @@ export interface AudioGateSource {
 export function createEmptyDungeonAudioFrame(): DungeonAudioFrame {
   return {
     fires: [],
-    magicStones: [],
+    keys: [],
     enemies: [],
     gate: null,
     moodId: null,
@@ -72,7 +73,7 @@ export function projectDungeonAudioFrame(
   frame: DungeonAudioFrame,
   sources: {
     fires: readonly AudioFireSource[];
-    pickups: readonly AudioStoneSource[];
+    pickups: readonly AudioKeySource[];
     enemies: readonly AudioEnemySource[];
     /** Enemy roots are floor-local. The world supplies the active slab offset. */
     enemyWorldYOffset?: number;
@@ -99,7 +100,7 @@ export function projectDungeonAudioFrame(
   }
   frame.fires.length = fireCount;
 
-  let stoneCount = 0;
+  let keyCount = 0;
   let pickupKindCount = 0;
   for (const pickup of sources.pickups) {
     if (!pickup.collected && pickup.available !== false) {
@@ -113,21 +114,21 @@ export function projectDungeonAudioFrame(
     }
     if (pickup.kind !== "key" || pickup.collected || !pickup.keyId) continue;
     const anchor =
-      frame.magicStones[stoneCount] ??
+      frame.keys[keyCount] ??
       ({
-        id: `stone-${pickup.keyId}`,
+        id: `key-${pickup.keyId}`,
         x: 0,
         y: 0,
         z: 0,
       } satisfies AudioAnchor);
-    anchor.id = `stone-${pickup.keyId}`;
+    anchor.id = `key-${pickup.keyId}`;
     const position = readWorldPosition(pickup.object, sourcePosition);
     anchor.x = position.x;
     anchor.y = position.y;
     anchor.z = position.z;
-    frame.magicStones[stoneCount++] = anchor;
+    frame.keys[keyCount++] = anchor;
   }
-  frame.magicStones.length = stoneCount;
+  frame.keys.length = keyCount;
   frame.pickupKinds.length = pickupKindCount;
 
   let enemyCount = 0;

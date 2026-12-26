@@ -2,18 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { QuestState } from "../src/game/QuestState";
 import { KEY_ORDER } from "../src/ui/copy";
-import { createMagicStone } from "../src/world/MagicStoneKit";
+import { createKey } from "../src/world/KeyKit";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import * as THREE from "three";
 
-describe("four-stone quest", () => {
-  test("tracks per-stone find times and opens portal only at four", () => {
+describe("four-key quest", () => {
+  test("tracks per-key find times and opens gate only at four", () => {
     const quest = new QuestState();
     quest.start(1_000);
     expect(quest.gateOpen).toBe(false);
     expect(quest.collectKey("bone", 4_000)).toBe(true);
     expect(quest.keysFound).toBe(1);
-    expect(quest.perKeySeconds().ember).toBeCloseTo(3, 5);
+    expect(quest.perKeySeconds().bone).toBeCloseTo(3, 5);
     expect(quest.collectKey("bone", 5_000)).toBe(false);
     quest.collectKey("iron", 7_000);
     quest.collectKey("eye", 10_000);
@@ -26,25 +26,25 @@ describe("four-stone quest", () => {
     expect(quest.snapshot(15_000).escaped).toBe(true);
   });
 
-  test("magic stone kit builds four distinct action-ready pickups", () => {
+  test("key kit builds four distinct pickups with a shared biome inlay", () => {
     const materials = createDungeonMaterials();
-    const effectColors = new Set<number>();
+    const shapes = new Set<string>();
     for (const id of KEY_ORDER) {
-      const stone = createMagicStone(id, materials);
-      const size = new THREE.Box3().setFromObject(stone.root).getSize(new THREE.Vector3());
-      expect(stone.root.userData.pickupKind).toBe("key");
-      expect(stone.root.userData.keyId).toBe(id);
+      const key = createKey(id, materials);
+      expect(key.root.name).toBe(id + " key");
+      const size = new THREE.Box3().setFromObject(key.keyAssembly).getSize(new THREE.Vector3());
       expect(size.y).toBeGreaterThan(0.5);
       expect(size.y).toBeLessThan(1.7);
-      expect(stone.light.isPointLight).toBe(true);
-      expect(stone.crystalAssembly.isGroup).toBe(true);
-      expect(stone.glow.name).toBe(`${id} ritual ground light`);
-      effectColors.add(stone.effectColor);
+      expect(key.light.isPointLight).toBe(true);
+      expect(key.keyAssembly.isGroup).toBe(true);
+      expect(key.light.color.getHex()).toBe(key.effectColor);
+      expect(key.glow.material.color.getHex()).toBe(key.effectColor);
+      shapes.add(size.toArray().join(","));
     }
-    expect(effectColors.size).toBe(4);
+    expect(shapes.size).toBe(4);
   });
 
-  test("restores collected stone identity without replaying pickup events", () => {
+  test("restores collected key identity without replaying pickup events", () => {
     const quest = new QuestState();
     quest.restore({ foundIds: ["bone", "eye"], escaped: false, running: true }, 8_000);
 
@@ -58,7 +58,7 @@ describe("four-stone quest", () => {
     expect(quest.collectKey("iron", 9_000)).toBe(true);
   });
 
-  test("restores the stopwatch and per-stone find times for continue", () => {
+  test("restores the stopwatch and per-key find times for continue", () => {
     const quest = new QuestState();
     quest.restore(
       {

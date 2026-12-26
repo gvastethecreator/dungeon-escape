@@ -360,7 +360,7 @@ export function selectEnemyKindsForSpawns(
 
 /**
  * Pick a kind for the current progress wave: prefer the newest unlocked tier
- * (so each 25s / stone find rotates into a fresh type band), then cycle kinds.
+ * (so each 25s / key find rotates into a fresh type band), then cycle kinds.
  */
 export function selectEnemyKindForProgress(
   seed: string,

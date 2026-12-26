@@ -11,7 +11,7 @@ describe("DungeonAudioFrame", () => {
     expect(creatureVoiceForEnemy("spider")).toBe("spider");
   });
 
-  test("projects fires, stones, enemies, and portal into a pooled frame", () => {
+  test("projects fires, keys, enemies, and gate into a pooled frame", () => {
     const frame = createEmptyDungeonAudioFrame();
     projectDungeonAudioFrame(frame, {
       fires: [
@@ -24,7 +24,7 @@ describe("DungeonAudioFrame", () => {
         {
           kind: "key",
           collected: false,
-          keyId: "ember",
+          keyId: "bone",
           object: { position: { x: 3, y: 1, z: 4 } },
         },
         {
@@ -54,8 +54,8 @@ describe("DungeonAudioFrame", () => {
     });
     expect(frame.fires).toHaveLength(1);
     expect(frame.fires[0]!.y).toBeCloseTo(0.4, 5);
-    expect(frame.magicStones).toHaveLength(1);
-    expect(frame.magicStones[0]!.id).toBe("stone-ember");
+    expect(frame.keys).toHaveLength(1);
+    expect(frame.keys[0]!.id).toBe("key-bone");
     expect(frame.pickupKinds).toEqual(["key", "resolve"]);
     expect(frame.enemies).toHaveLength(1);
     expect(frame.enemies[0]!.voice).toBe("spider");
@@ -63,20 +63,20 @@ describe("DungeonAudioFrame", () => {
     expect(frame.moodId).toBe("ash");
   });
 
-  test("uses resident-root world coordinates for upper-slab fires and stones", () => {
+  test("uses resident-root world coordinates for translated fires and keys", () => {
     const residentRoot = new THREE.Group();
     residentRoot.position.y = 8.8;
     const fireRoot = new THREE.Group();
     fireRoot.position.set(1, 1.42, 2);
-    const stone = new THREE.Group();
-    stone.position.set(3, 0, 4);
-    residentRoot.add(fireRoot, stone);
+    const key = new THREE.Group();
+    key.position.set(3, 0, 4);
+    residentRoot.add(fireRoot, key);
     residentRoot.updateMatrixWorld(true);
 
     const frame = createEmptyDungeonAudioFrame();
     projectDungeonAudioFrame(frame, {
       fires: [{ root: fireRoot, baseY: 0.4 }],
-      pickups: [{ kind: "key", collected: false, keyId: "ember", object: stone }],
+      pickups: [{ kind: "key", collected: false, keyId: "bone", object: key }],
       enemies: [],
       gate: null,
       moodId: "ash",
@@ -85,8 +85,8 @@ describe("DungeonAudioFrame", () => {
     expect(frame.fires[0]!.x).toBeCloseTo(1, 5);
     expect(frame.fires[0]!.y).toBeCloseTo(10.62, 5);
     expect(frame.fires[0]!.z).toBeCloseTo(2, 5);
-    expect(frame.magicStones[0]!.x).toBeCloseTo(3, 5);
-    expect(frame.magicStones[0]!.y).toBeCloseTo(8.8, 5);
-    expect(frame.magicStones[0]!.z).toBeCloseTo(4, 5);
+    expect(frame.keys[0]!.x).toBeCloseTo(3, 5);
+    expect(frame.keys[0]!.y).toBeCloseTo(8.8, 5);
+    expect(frame.keys[0]!.z).toBeCloseTo(4, 5);
   });
 });

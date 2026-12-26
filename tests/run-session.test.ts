@@ -25,7 +25,7 @@ function emptyUpdate(over: Partial<Parameters<typeof applyWorldUpdate>[2]> = {})
 }
 
 describe("RunSession applyWorldUpdate", () => {
-  test("collects stones and opens portal on the fourth via quest", () => {
+  test("collects keys and opens gate on the fourth via quest", () => {
     const session = createRunSession();
     const quest = new QuestState();
     quest.start(0);
@@ -44,7 +44,7 @@ describe("RunSession applyWorldUpdate", () => {
     expect(fx.sessionChanged).toBe(true);
   });
 
-  test("keeps quest and portal in sync when one update binds several stones", () => {
+  test("keeps quest and gate in sync when one update binds several keys", () => {
     const session = createRunSession();
     const quest = new QuestState();
     quest.start(0);
@@ -74,7 +74,7 @@ describe("RunSession applyWorldUpdate", () => {
     });
   });
 
-  test("ignores a duplicate stone without emitting effects", () => {
+  test("ignores a duplicate key without emitting effects", () => {
     const session = createRunSession();
     const quest = new QuestState();
     quest.start(0);
@@ -283,7 +283,7 @@ describe("RunSession applyWorldUpdate", () => {
     expect(quest.escaped).toBe(false);
   });
 
-  test("open exit wins once after quest opens portal", () => {
+  test("open exit wins once after quest opens gate", () => {
     const session = createRunSession();
     const quest = new QuestState();
     quest.start(0);
@@ -320,7 +320,7 @@ describe("RunSession applyWorldUpdate", () => {
     expect(session).toEqual({ resolve: 100, runMode: "playing", exitReached: false });
   });
 
-  test("restores resolve, stones, portal and result from one persisted snapshot", () => {
+  test("restores resolve, keys, gate and result from one persisted snapshot", () => {
     const session = createRunSession(12);
     const quest = new QuestState();
     quest.start(0);
@@ -349,7 +349,7 @@ describe("RunSession applyWorldUpdate", () => {
     quest.collectKey("bone", 40_000);
     const persisted = snapshotRunSession(session, quest, 95_000);
     expect(persisted.runSeconds).toBeCloseTo(95, 5);
-    expect(persisted.perKeySeconds?.ember).toBeCloseTo(40, 5);
+    expect(persisted.perKeySeconds?.bone).toBeCloseTo(40, 5);
 
     const restoredSession = createRunSession();
     const restoredQuest = new QuestState();

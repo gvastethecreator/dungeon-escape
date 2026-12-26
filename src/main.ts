@@ -3613,7 +3613,7 @@ function frame(now: number): void {
     audio.playFootstep(
       dungeon && liquids
         ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
-        : "key",
+        : "stone",
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }

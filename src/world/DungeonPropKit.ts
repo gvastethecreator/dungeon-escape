@@ -1415,7 +1415,7 @@ function createCoffin(materials: DungeonMaterials, variant: number): THREE.Group
   root.userData.mergedDrawCalls = body.children.length + lid.children.length;
   root.userData.sculptRuntime = {
     topology: "closed faceted body and hinged relief lid",
-    materialRoles: ["darkStone", "key", "sharedMetalVertexColor"],
+    materialRoles: ["darkStone", "stone", "sharedMetalVertexColor"],
     actionPivots: ["Coffin long-edge lid hinge"],
     silhouette: {
       plan: "eight-sided coffin",

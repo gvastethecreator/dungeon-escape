@@ -20,7 +20,7 @@ export type AudioCue =
   | "enemyGrowl"
   | "enemyAttack"
   | "torch"
-  | "portal";
+  | "gate";
 
 export type AudioGroup = "sfx" | "ui" | "ambience" | "threat" | "music";
 
@@ -261,7 +261,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "ui-back": { file: "ui-back.opus", group: "ui", gain: 0.34 },
   "ui-toggle": { file: "ui-toggle.opus", group: "ui", gain: 0.34 },
   "ui-deny": { file: "ui-deny.opus", group: "ui", gain: 0.36 },
-  "pickup-stone": {
+  "pickup-key": {
     file: "pickup-stone.opus",
     group: "sfx",
     gain: 0.77,
@@ -285,7 +285,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     gain: 0.77,
     spatial: { refDistance: 1.6, maxDistance: 14, rolloff: 1.2 },
   },
-  "pickup-stone-v2": pickupAsset("pickup-stone-v2.opus", 0.76),
+  "pickup-key-v2": pickupAsset("pickup-stone-v2.opus", 0.76),
   "pickup-resolve-v2": pickupAsset("pickup-resolve-v2.opus", 0.82),
   "pickup-time-freeze-v2": pickupAsset("pickup-time-freeze-v2.opus", 0.8),
   "pickup-luminous-ward-v2": pickupAsset("pickup-luminous-ward-v2.opus", 0.75),
@@ -350,7 +350,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   damage: { file: "damage.opus", group: "sfx", gain: 1 },
   lose: { file: "lose.opus", group: "sfx", gain: 0.99 },
   win: { file: "win.opus", group: "sfx", gain: 0.98 },
-  "portal-open": {
+  "gate-open": {
     file: "portal-open.opus",
     group: "sfx",
     gain: 1,
@@ -372,33 +372,33 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "music-biome-sunken": { file: "music-biome-sunken.ogg", group: "music", gain: 0.35 },
   "music-biome-fungal": { file: "music-biome-fungal.ogg", group: "music", gain: 0.35 },
   "music-biome-backrooms": { file: "music-biome-backrooms.ogg", group: "music", gain: 0.33 },
-  "music-biome-ancient-portal": {
+  "music-biome-ancient-gate": {
     file: "music-biome-ancient-portal.ogg",
     group: "music",
     gain: 0.4,
   },
-  "music-biome-molten-portal": {
+  "music-biome-molten-gate": {
     file: "music-biome-molten-portal.ogg",
     group: "music",
     gain: 0.38,
   },
-  "music-biome-frost-portal": { file: "music-biome-frost-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-grim-portal": { file: "music-biome-grim-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-verdant-portal": {
+  "music-biome-frost-gate": { file: "music-biome-frost-portal.ogg", group: "music", gain: 0.4 },
+  "music-biome-grim-gate": { file: "music-biome-grim-portal.ogg", group: "music", gain: 0.4 },
+  "music-biome-verdant-gate": {
     file: "music-biome-verdant-portal.ogg",
     group: "music",
     gain: 0.4,
   },
-  "music-biome-ash-portal": { file: "music-biome-ash-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-iron-portal": { file: "music-biome-iron-portal.ogg", group: "music", gain: 0.38 },
-  "music-biome-obsidian-portal": {
+  "music-biome-ash-gate": { file: "music-biome-ash-portal.ogg", group: "music", gain: 0.4 },
+  "music-biome-iron-gate": { file: "music-biome-iron-portal.ogg", group: "music", gain: 0.38 },
+  "music-biome-obsidian-gate": {
     file: "music-biome-obsidian-portal.ogg",
     group: "music",
     gain: 0.4,
   },
-  "music-biome-sunken-portal": { file: "music-biome-sunken-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-fungal-portal": { file: "music-biome-fungal-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-backrooms-portal": {
+  "music-biome-sunken-gate": { file: "music-biome-sunken-portal.ogg", group: "music", gain: 0.4 },
+  "music-biome-fungal-gate": { file: "music-biome-fungal-portal.ogg", group: "music", gain: 0.4 },
+  "music-biome-backrooms-gate": {
     file: "music-biome-backrooms-portal.ogg",
     group: "music",
     gain: 0.39,
@@ -439,7 +439,7 @@ const CREATURE_VOICE_TONES = buildCreatureToneTable("voice");
 const CREATURE_ATTACK_TONES = buildCreatureToneTable("attack");
 
 const PICKUP_ASSETS: Readonly<Record<CollectedPickupKind, AudioAssetId>> = {
-  key: "pickup-stone-v2",
+  key: "pickup-key-v2",
   resolve: "pickup-resolve-v2",
   "time-freeze": "pickup-time-freeze-v2",
   "luminous-ward": "pickup-luminous-ward-v2",
@@ -475,14 +475,14 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
   uiDeny: "ui-deny",
   mode: "ui-toggle",
   metal: "ui-metal",
-  spawn: "portal-open",
+  spawn: "gate-open",
   damage: "damage",
   win: "win",
   lose: "lose",
   enemyGrowl: "enemy-growl",
   enemyAttack: "enemy-attack",
   torch: "torch-crackle",
-  portal: "portal-open",
+  gate: "gate-open",
 };
 
 const GROUP_LEVELS: Readonly<Record<AudioGroup, number>> = {

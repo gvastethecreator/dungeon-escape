@@ -837,7 +837,7 @@ export function createTimeFreezeRelic(materials: DungeonMaterials): THREE.Group 
  * A faceted ward stone with a rough pedestal, iron cage and a lifted crystal
  * core. The stone uses the biome-treated material palette supplied by the
  * dungeon, so its accent shifts with the room mood while its matte base keeps
- * the pickup from looking like a second glossy magic stone.
+ * the pickup from looking like a glossy stone.
  */
 export function createLuminousWardStone(
   materials: DungeonMaterials,

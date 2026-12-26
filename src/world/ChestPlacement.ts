@@ -26,7 +26,7 @@ export function chestCapacity(dungeon: DungeonData, room: DungeonRoom): number {
 
 /**
  * Spreads the chests of one floor. Treasure rooms come first, then ordinary rooms.
- * Rooms with a stone or the portal get a chest only when no other room is free.
+ * Rooms with a key or the gate get a chest only when no other room is free.
  */
 export class ChestSeatPlanner {
   private readonly rooms: readonly DungeonRoom[];

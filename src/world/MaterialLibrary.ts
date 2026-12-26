@@ -318,7 +318,7 @@ export function applyBiomeMapsToDungeonMaterials(
 }
 
 function surfaceTexture(
-  kind: "wood" | "key" | "metal" | "cloth",
+  kind: "wood" | "stone" | "metal" | "cloth",
   height = false,
   lifecycle?: DungeonMaterialTextureLifecycle,
 ): THREE.DataTexture {
@@ -331,7 +331,7 @@ function surfaceTexture(
   const base =
     kind === "wood"
       ? [59, 48, 39]
-      : kind === "key"
+      : kind === "stone"
         ? [74, 75, 71]
         : kind === "metal"
           ? [38, 41, 40]
@@ -341,7 +341,7 @@ function surfaceTexture(
       const grain =
         kind === "wood"
           ? Math.sin(x * 0.18 + Math.sin(y * 0.045)) * 3.5
-          : kind === "key"
+          : kind === "stone"
             ? Math.sin(x * 0.11) * Math.cos(y * 0.14) * 8
             : 0;
       const scratch = kind === "metal" && (x * 5 + y * 11) % 83 < 2 ? 18 : 0;
@@ -485,9 +485,9 @@ export function createDungeonMaterials({
   const woodHeight = needsProceduralFallback
     ? surfaceTexture("wood", true, textureLifecycle)
     : woodMap;
-  const stoneMap = stonePbr.albedo ?? surfaceTexture("key", false, textureLifecycle);
+  const stoneMap = stonePbr.albedo ?? surfaceTexture("stone", false, textureLifecycle);
   const stoneHeight = needsProceduralFallback
-    ? surfaceTexture("key", true, textureLifecycle)
+    ? surfaceTexture("stone", true, textureLifecycle)
     : stoneMap;
   const ironMap =
     ironPbr.albedo ??
@@ -535,7 +535,7 @@ export function createDungeonMaterials({
       textureLifecycle,
     );
   const crystalHeight = needsProceduralFallback
-    ? surfaceTexture("key", true, textureLifecycle)
+    ? surfaceTexture("stone", true, textureLifecycle)
     : crystalMap;
   const iceMap =
     icePbr.albedo ??
@@ -545,7 +545,7 @@ export function createDungeonMaterials({
       textureLifecycle,
     );
   const iceHeight = needsProceduralFallback
-    ? surfaceTexture("key", true, textureLifecycle)
+    ? surfaceTexture("stone", true, textureLifecycle)
     : iceMap;
 
   const materials: DungeonMaterials = {

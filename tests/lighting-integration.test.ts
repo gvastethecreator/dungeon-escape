@@ -365,12 +365,12 @@ describe("integrated dungeon lighting", () => {
     expect(beam.geometry.getAttribute("aStratumPhase").count).toBe(108);
   });
 
-  test("objective shafts use thin open strata without changing the portal default", () => {
+  test("objective shafts use thin open strata without changing the gate default", () => {
     const objective = createVolumetricBeam(0xb04a28, 3.8, 0.56, 0.12, {
       signalStyle: "objective",
       topRadius: 0.1,
     });
-    const portal = createVolumetricBeam(0x66aacc, 4.15, 1.05, 0.18);
+    const gate = createVolumetricBeam(0x66aacc, 4.15, 1.05, 0.18);
     const objectiveMaterial = objective.material as THREE.ShaderMaterial;
 
     expect(objective.userData.profile).toBe("objective-strata");
@@ -378,9 +378,9 @@ describe("integrated dungeon lighting", () => {
     expect(objective.geometry.userData.strata).toBe(4);
     expect(objectiveMaterial.defines?.OBJECTIVE_STRATA_PROFILE).toBe(1);
     expect(objectiveMaterial.side).toBe(THREE.DoubleSide);
-    expect(portal.userData.profile).toBe("signal-smooth");
+    expect(gate.userData.profile).toBe("signal-smooth");
     expect(
-      (portal.material as THREE.ShaderMaterial).defines?.OBJECTIVE_STRATA_PROFILE,
+      (gate.material as THREE.ShaderMaterial).defines?.OBJECTIVE_STRATA_PROFILE,
     ).toBeUndefined();
   });
 

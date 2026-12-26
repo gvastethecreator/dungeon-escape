@@ -27,8 +27,8 @@ function renderBucket(name: string): string {
   if (value.includes("enemy")) return "enemies";
   if (value.includes("cobweb")) return "cobwebs";
   if (value.includes("potion") || value.includes("flask")) return "potion-chests";
-  if (value.includes("key") || value.includes("beacon")) return "magic-stones";
-  if (value.includes("portal") || value.includes("entrance ring")) return "markers";
+  if (value.includes("key") || value.includes("beacon")) return "keys";
+  if (value.includes("gate") || value.includes("entry hatch")) return "markers";
   if (value.includes("liquid") || value.includes("water")) return "liquids";
   if (value.includes("door") || value.includes("arch")) return "doors-arches";
   return value || "unnamed";

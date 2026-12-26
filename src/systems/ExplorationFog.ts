@@ -3,7 +3,7 @@ export interface ExplorationFogState {
   readonly totalWalkableCells: number;
   readonly mapRevealed: boolean;
   /**
-   * True once all four magic stones are bound (portal open). Clears the deep
+   * True once all four keys are bound (gate open). Clears the deep
    * exploration fog so the escape path reads at the biome's authored density.
    */
   readonly gateOpen?: boolean;
@@ -25,8 +25,8 @@ export const EXPLORATION_FOG_HIDDEN_MAX = 8.2;
  */
 export const EXPLORATION_FOG_REVEALED = 4.5;
 /**
- * Biome base fog after all four stones bind. Multiplier 1 leaves only the
- * mood-authored FogExp2 density so corridors stay readable to the portal.
+ * Biome base fog after all four keys bind. Multiplier 1 leaves only the
+ * mood-authored FogExp2 density so corridors stay readable to the gate.
  */
 export const EXPLORATION_FOG_CLEAR = 1;
 /**
@@ -38,7 +38,7 @@ export const EXPLORATION_FOG_CLARITY = 0.18;
 /**
  * Keep unvisited geometry behind a deep fog wall early on a floor, then settle
  * into the revealed soft haze once roughly 45% of walkable cells are discovered
- * (or the map is revealed outright). Binding every stone lifts the fog wall
+ * (or the map is revealed outright). Binding every key lifts the fog wall
  * completely so the escape path is visible. The clarity pickup temporarily
  * opens the air further without changing map reveal state.
  */

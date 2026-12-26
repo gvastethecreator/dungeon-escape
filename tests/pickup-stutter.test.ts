@@ -52,7 +52,7 @@ describe("pickup frame stability", () => {
     expect(material.version).toBe(preparedVersion);
   });
 
-  test("reuses fixed burst geometry and materials across all four stones", () => {
+  test("reuses fixed burst geometry and materials across all four keys", () => {
     const pool = new PickupBurstPool(4);
     const children = [...pool.root.children];
     const geometries = children.flatMap((root) =>

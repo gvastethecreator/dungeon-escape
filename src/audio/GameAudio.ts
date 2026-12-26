@@ -29,7 +29,7 @@ import {
   type ThreatBand,
 } from "./AudioThreatPolicy";
 
-export type { BiomeMusicTrack, BiomePortalMusicTrack, MusicTrack } from "./AudioMusicPolicy";
+export type { BiomeMusicTrack, BiomeGateMusicTrack, MusicTrack } from "./AudioMusicPolicy";
 export { musicTrackForBiome, MUSIC_ASSET_IDS } from "./AudioMusicPolicy";
 export { CREATURE_TONES, CREATURE_VOICES } from "./AudioAssetCatalog";
 export type { AudioCue, AudioGroup, CreatureTone, CreatureVoice } from "./AudioAssetCatalog";
@@ -57,7 +57,7 @@ export interface EnemyAudioAnchor extends AudioAnchor {
 
 export interface DungeonAudioFrame {
   fires: AudioAnchor[];
-  magicStones: AudioAnchor[];
+  keys: AudioAnchor[];
   enemies: EnemyAudioAnchor[];
   gate: AudioAnchor | null;
   /** Active dungeon biome; drives creature tone skins. */
@@ -262,7 +262,7 @@ export class GameAudio {
   private lastThreatBand: ThreatBand = 0;
   private frame: DungeonAudioFrame = {
     fires: [],
-    magicStones: [],
+    keys: [],
     enemies: [],
     gate: null,
     moodId: null,
@@ -342,11 +342,11 @@ export class GameAudio {
 
   play(cue: AudioCue): void {
     if (cue === "step") {
-      this.playFootstep("key");
+      this.playFootstep("stone");
       return;
     }
     if (cue === "pickup") {
-      this.playAsset("pickup-stone");
+      this.playAsset("pickup-key");
       return;
     }
     this.playAsset(audioAssetForCue(cue));
@@ -386,7 +386,7 @@ export class GameAudio {
   }
 
   playGate(position: AudioPosition | null): void {
-    this.playAsset("portal-open", position ?? undefined);
+    this.playAsset("gate-open", position ?? undefined);
   }
 
   playAnnihilationPulse(position: AudioPosition): void {
@@ -693,10 +693,10 @@ export class GameAudio {
         ids.push(creatureToneAsset(voice, "attack", tone));
       }
     }
-    // Decode the escape cue and the next music bed off the stone pickup frame.
+    // Decode the escape cue and the next music bed off the key pickup frame.
     if (this.frame.moodId) {
       ids.push(
-        "portal-open",
+        "gate-open",
         audioAssetForMusic(musicTrackForBiome(this.frame.moodId, { gateOpen: true })),
       );
     }

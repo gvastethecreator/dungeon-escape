@@ -1,9 +1,5 @@
 import { generateDungeon } from "./generateDungeon";
-import type {
-  DungeonData,
-  DungeonFloorMetadata,
-  DungeonOptions,
-} from "./types";
+import type { DungeonData, DungeonFloorMetadata, DungeonOptions } from "./types";
 
 /** Campaign sequence ceiling; each entry is an independent escape map. */
 export const MAX_DUNGEON_FLOORS = 4;
@@ -18,7 +14,7 @@ export type DungeonGenerator = (seed?: string, options?: DungeonOptions) => Dung
 
 /**
  * Campaign floor sequence. Floors are materialized deterministically on first
- * access; gates move the run forward instead of walkable stair shafts.
+ * access; each gate leads to the next map.
  */
 export class DungeonFloorCampaign {
   readonly rootSeed: string;
@@ -57,13 +53,13 @@ export class DungeonFloorCampaign {
     return this.cache.size;
   }
 
-  /** All floors of the stack in order. */
+  /** All campaign maps in order. */
   allFloors(): DungeonData[] {
     this.ensureMaterialized();
     return Array.from({ length: this.count }, (_, index) => this.cache.get(index)!);
   }
 
-  /** Generate and link the complete resident stack before Play can use it. */
+  /** Generate the campaign maps before Play can use it. */
   materialize(): this {
     this.ensureMaterialized();
     return this;
@@ -80,7 +76,7 @@ export class DungeonFloorCampaign {
       raw.push(this.buildRawFloor(index));
       await yieldToMain();
     }
-    this.linkAndCacheFloors(raw);
+    this.cacheFloors(raw);
     await yieldToMain();
     return this;
   }
@@ -88,7 +84,7 @@ export class DungeonFloorCampaign {
   private ensureMaterialized(): void {
     if (this.materialized) return;
     const raw = Array.from({ length: this.count }, (_, index) => this.buildRawFloor(index));
-    this.linkAndCacheFloors(raw);
+    this.cacheFloors(raw);
   }
 
   private buildRawFloor(index: number): DungeonData {
@@ -98,7 +94,7 @@ export class DungeonFloorCampaign {
       : this.generator(floorSeed, this.options);
   }
 
-  private linkAndCacheFloors(raw: DungeonData[]): void {
+  private cacheFloors(raw: DungeonData[]): void {
     if (this.materialized) return;
     raw.forEach((dungeon, index) => {
       this.cache.set(index, withFloorMetadata(dungeon, this.rootSeed, index, this.count));
@@ -122,7 +118,7 @@ export function createDungeonFloorCampaign(
   ).materialize();
 }
 
-/** Pending campaign owner. Call `materializeWithYield` before Play uses the stack. */
+/** Pending campaign owner. Call `materializeWithYield` before Play uses the campaign. */
 export function createPendingDungeonFloorCampaign(
   seed = "BLACK-FLAG",
   options: DungeonOptions = {},

@@ -1,5 +1,5 @@
 /**
- * Pure biome / portal music track resolution.
+ * Pure biome / gate music track resolution.
  * GameAudio owns the mixer; this module owns which bed ID to request.
  */
 
@@ -16,22 +16,22 @@ export type BiomeMusicTrack =
   | "biome-fungal"
   | "biome-backrooms";
 
-export type BiomePortalMusicTrack =
-  | "biome-ancient-portal"
-  | "biome-molten-portal"
-  | "biome-frost-portal"
-  | "biome-grim-portal"
-  | "biome-verdant-portal"
-  | "biome-ash-portal"
-  | "biome-iron-portal"
-  | "biome-obsidian-portal"
-  | "biome-sunken-portal"
-  | "biome-fungal-portal"
-  | "biome-backrooms-portal";
+export type BiomeGateMusicTrack =
+  | "biome-ancient-gate"
+  | "biome-molten-gate"
+  | "biome-frost-gate"
+  | "biome-grim-gate"
+  | "biome-verdant-gate"
+  | "biome-ash-gate"
+  | "biome-iron-gate"
+  | "biome-obsidian-gate"
+  | "biome-sunken-gate"
+  | "biome-fungal-gate"
+  | "biome-backrooms-gate";
 
 export type ScreenMusicTrack = "menu" | "hall" | "biome-select" | "win" | "lose";
 
-export type MusicTrack = ScreenMusicTrack | BiomeMusicTrack | BiomePortalMusicTrack;
+export type MusicTrack = ScreenMusicTrack | BiomeMusicTrack | BiomeGateMusicTrack;
 
 /** Asset ids for every music track key (files live under public/assets/audio/dungeon). */
 export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
@@ -51,27 +51,27 @@ export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
   "biome-sunken": "music-biome-sunken",
   "biome-fungal": "music-biome-fungal",
   "biome-backrooms": "music-biome-backrooms",
-  "biome-ancient-portal": "music-biome-ancient-portal",
-  "biome-molten-portal": "music-biome-molten-portal",
-  "biome-frost-portal": "music-biome-frost-portal",
-  "biome-grim-portal": "music-biome-grim-portal",
-  "biome-verdant-portal": "music-biome-verdant-portal",
-  "biome-ash-portal": "music-biome-ash-portal",
-  "biome-iron-portal": "music-biome-iron-portal",
-  "biome-obsidian-portal": "music-biome-obsidian-portal",
-  "biome-sunken-portal": "music-biome-sunken-portal",
-  "biome-fungal-portal": "music-biome-fungal-portal",
-  "biome-backrooms-portal": "music-biome-backrooms-portal",
+  "biome-ancient-gate": "music-biome-ancient-gate",
+  "biome-molten-gate": "music-biome-molten-gate",
+  "biome-frost-gate": "music-biome-frost-gate",
+  "biome-grim-gate": "music-biome-grim-gate",
+  "biome-verdant-gate": "music-biome-verdant-gate",
+  "biome-ash-gate": "music-biome-ash-gate",
+  "biome-iron-gate": "music-biome-iron-gate",
+  "biome-obsidian-gate": "music-biome-obsidian-gate",
+  "biome-sunken-gate": "music-biome-sunken-gate",
+  "biome-fungal-gate": "music-biome-fungal-gate",
+  "biome-backrooms-gate": "music-biome-backrooms-gate",
 };
 
 export function musicTrackForBiome(
   moodId: string,
   options?: { gateOpen?: boolean },
-): BiomeMusicTrack | BiomePortalMusicTrack {
+): BiomeMusicTrack | BiomeGateMusicTrack {
   const normalized = moodId.trim().toLowerCase();
   const base = `biome-${normalized}` as BiomeMusicTrack;
   const exploration: BiomeMusicTrack = base in MUSIC_ASSET_IDS ? base : "biome-ancient";
   if (!options?.gateOpen) return exploration;
-  const portal = `${exploration}-portal` as BiomePortalMusicTrack;
-  return portal in MUSIC_ASSET_IDS ? portal : "biome-ancient-portal";
+  const gate = `${exploration}-gate` as BiomeGateMusicTrack;
+  return gate in MUSIC_ASSET_IDS ? gate : "biome-ancient-gate";
 }

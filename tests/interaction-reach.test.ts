@@ -9,7 +9,7 @@ import {
   nearestInRangeIndex,
   PICKUP_COLLECTION_DISTANCE,
   shouldOpenChest,
-  STONE_COLLECTION_DISTANCE,
+  KEY_COLLECTION_DISTANCE,
 } from "../src/world/InteractionReach";
 
 describe("InteractionReach", () => {
@@ -27,8 +27,8 @@ describe("InteractionReach", () => {
     ).toBe(false);
     expect(canCollectPickupAt(player, { x: PICKUP_COLLECTION_DISTANCE, z: 0 })).toBe(true);
     expect(canCollectPickupAt(player, { x: 2, z: 0 })).toBe(false);
-    expect(canCollectPickup(STONE_COLLECTION_DISTANCE, false, "key")).toBe(true);
-    expect(canCollectPickup(STONE_COLLECTION_DISTANCE + 0.01, false, "key")).toBe(false);
+    expect(canCollectPickup(KEY_COLLECTION_DISTANCE, false, "key")).toBe(true);
+    expect(canCollectPickup(KEY_COLLECTION_DISTANCE + 0.01, false, "key")).toBe(false);
     expect(canInteractWithChest(CHEST_INTERACTION_DISTANCE, true)).toBe(false);
   });
 

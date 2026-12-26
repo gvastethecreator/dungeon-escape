@@ -242,7 +242,7 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     vec3 col = quantize5Bit(uColor * mix(0.78, 1.12, vBeamLayer));
     gl_FragColor = vec4(col, alpha);
 #else
-    // Signal beams retain the smoother portal/stone vocabulary. This avoids
+    // Signal beams retain the smoother gate/key vocabulary. This avoids
     // applying the ambient PSone profile to authored gameplay indicators.
     float volumeFacing = smoothstep(0.12, 0.78, facing);
 

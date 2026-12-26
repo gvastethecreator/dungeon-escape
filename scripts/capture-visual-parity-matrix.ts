@@ -192,7 +192,7 @@ async function captureWithCdp(
           if (!target) {
             const names = [];
             diag.getScene().traverse((object) => {
-              if (object.name && /torch|portal|enemy|hazard/i.test(object.name)) names.push(object.name);
+              if (object.name && /torch|gate|enemy|hazard/i.test(object.name)) names.push(object.name);
             });
             return 'MISSING_TARGET:' + JSON.stringify([...new Set(names)].slice(0, 40));
           }

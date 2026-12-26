@@ -198,7 +198,7 @@ function finalizeBeamMaterial(
   return material;
 }
 
-/** Signal / portal-stone smooth dusty beam (GLSL `#else` branch). */
+/** Signal / gate-key smooth dusty beam (GLSL `#else` branch). */
 export function createSignalBeamMaterialTsl(
   color: number,
   strength: number,

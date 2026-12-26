@@ -89,7 +89,7 @@ describe("RunPowerRuntime", () => {
     expect(state.mapRevealed).toBe(true);
   });
 
-  test("applyPickupToRunPowers returns false for stone", () => {
+  test("applyPickupToRunPowers returns false for key", () => {
     const state = createRunPowerRuntime();
     expect(applyPickupToRunPowers(state, "key")).toBe(false);
   });

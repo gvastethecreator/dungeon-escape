@@ -46,7 +46,7 @@ describe("exploration-aware first-person fog", () => {
     ).toBe(EXPLORATION_FOG_REVEALED);
   });
 
-  test("clears the deep fog wall once all four stones are bound", () => {
+  test("clears the deep fog wall once all four keys are bound", () => {
     expect(
       resolveExplorationFogMultiplier({
         exploredCount: 0,
@@ -55,7 +55,7 @@ describe("exploration-aware first-person fog", () => {
         gateOpen: true,
       }),
     ).toBe(EXPLORATION_FOG_CLEAR);
-    // Bound stones beat both the dark wall and a mid map-reveal haze.
+    // Bound keys beat both the dark wall and a mid map-reveal haze.
     expect(
       resolveExplorationFogMultiplier({
         exploredCount: 0,

@@ -414,7 +414,7 @@ describe("image-sculpted magic family v2", () => {
       expect(meshesOf(root)).toHaveLength(9);
       expect(triangleCount(root)).toBeLessThanOrEqual(1800);
       expect(materialCount(root)).toBeLessThanOrEqual(6);
-      expect(body.material.map).toBe(
+      expect((body.material as THREE.MeshStandardMaterial).map).toBe(
         (id === "bone" ? materials.bone : id === "iron" ? materials.iron : materials.brass).map,
       );
       expect(light.intensity).toBeLessThanOrEqual(10);

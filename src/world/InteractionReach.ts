@@ -7,11 +7,10 @@
 export const CHEST_INTERACTION_DISTANCE = 2.55;
 /** Default pickup grab radius (health flasks, power rewards). */
 export const PICKUP_COLLECTION_DISTANCE = 1.18;
-/** Magic stones get a wider grab so dense props near the seat cannot softlock a run. */
-export const STONE_COLLECTION_DISTANCE = 1.55;
+/** Keys get a wider grab so dense props near the seat cannot softlock a run. */
+export const KEY_COLLECTION_DISTANCE = 1.55;
 /**
- * Max |player.y - target.y| for interact/collect across stacked slabs.
- * Keeps same-XZ objects on other stories out of reach (~half a story).
+ * Maximum vertical reach during jumps.
  */
 export const INTERACTION_VERTICAL_BAND = 2.2;
 
@@ -37,7 +36,7 @@ export function inInteractionRange(
   return horizontalDistance(player, target) <= range;
 }
 
-/** True when vertical separation is within the multi-slab interact band. */
+/** True when vertical separation is within the interaction band. */
 export function inVerticalInteractionBand(
   playerY: number,
   targetY: number,
@@ -47,7 +46,7 @@ export function inVerticalInteractionBand(
   return Math.abs(playerY - targetY) <= band;
 }
 
-/** XZ range plus optional vertical band (required for multi-slab stacks). */
+/** XZ range plus optional vertical band. */
 export function inInteractionRange3d(
   player: { x: number; y?: number; z: number },
   target: { x: number; y?: number; z: number },
@@ -95,7 +94,7 @@ export function canInteractWithChest(
 }
 
 /**
- * Chest open intent: F, on-screen prompt, or left-click while in reach.
+ * Chest open intent: interact, on-screen prompt, or left-click while in reach.
  * Click still fires the shotgun when no chest/torch is in range.
  */
 export function shouldOpenChest(interactPressed: boolean, firePressed = false): boolean {
@@ -126,7 +125,7 @@ export function canCollectPickup(
   }
   if (autoCollect) return true;
   if (!Number.isFinite(distance)) return false;
-  const limit = kind === "key" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
+  const limit = kind === "key" ? KEY_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
   if (distance > limit) return false;
   return true;
 }
@@ -145,6 +144,6 @@ export function canCollectPickupAt(
     return false;
   }
   if (autoCollect) return true;
-  const limit = kind === "key" ? STONE_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
+  const limit = kind === "key" ? KEY_COLLECTION_DISTANCE : PICKUP_COLLECTION_DISTANCE;
   return inInteractionRange3d(player, pickup, limit);
 }

@@ -4,7 +4,7 @@ import type { MeshBasicNodeMaterial } from "three/webgpu";
 export interface VolumetricBeamOptions {
   /** Use the subdued environment path for ambient shafts. */
   readonly role?: "signal" | "ambient";
-  /** Defaults to additive for existing portal and stone signals. */
+  /** Defaults to additive for existing gate and key signals. */
   readonly blending?: THREE.Blending;
   /** Scene fog is enabled for ambient shafts, disabled for authored beacons. */
   readonly fog?: boolean;
@@ -12,7 +12,7 @@ export interface VolumetricBeamOptions {
   readonly toneMapped?: boolean;
   /** Radius at the ceiling opening; defaults to a small non-zero source. */
   readonly topRadius?: number;
-  /** Thin open objective strata; the default signal profile remains portal-safe. */
+  /** Thin open objective strata; the default signal profile remains gate-safe. */
   readonly signalStyle?: "smooth" | "objective";
 }
 
