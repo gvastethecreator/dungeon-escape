@@ -445,6 +445,31 @@ export class LocalLightGrid {
       const shaft = runtime.ambientBeams.find(
         (b) => b.visible && Math.hypot(p.x - b.position.x, p.z - b.position.z) < profile.radius,
       );
+      if (this.mood === "ancient") {
+        const rim = actor.batch.geometry.getAttribute("aShaft");
+        if (rim) {
+          let side = 0,
+            top = 0;
+          if (shaft && hasGridLineOfSight(dungeon, p, shaft.position, tile)) {
+            // Project the gap onto this billboard's horizontal and vertical
+            // axes. The edge fades when the shaft passes in front of it.
+            const x = shaft.position.x - p.x,
+              z = shaft.position.z - p.z;
+            const span = Math.hypot(x, z);
+            const vx = viewer.x - p.x,
+              vz = viewer.z - p.z;
+            const denom = Math.max(0.01, distance * span);
+            const behind = 1 - THREE.MathUtils.smoothstep((x * vx + z * vz) / denom, -0.4, 0.6);
+            const strength = behind * (1 - THREE.MathUtils.smoothstep(span, 1, profile.radius + 1));
+            side = ((x * vz - z * vx) / denom) * strength;
+            top = 0.5 * strength;
+          }
+          if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
+            rim.setXY(actor.instanceIndex, side, top);
+            rim.needsUpdate = true;
+          }
+        }
+      }
       if (torch > 0 || shaft) {
         this.shadow(
           shaft && torch < 0.4 ? shaft.position : handLight,

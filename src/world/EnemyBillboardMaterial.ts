@@ -227,10 +227,24 @@ export function createEnemyBillboardMaterialGlsl(
             totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(core*2.56+glow*.32);
             totalEmissiveRadiance += spark * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
           }`,
+          material.normalMap
+            ? `float edgeLight=max(0.0,dot(shape.xy*2.0-1.0,vShaft));
+          totalEmissiveRadiance += vec3(0.16,0.32,0.55)*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));`
+            : "",
           "totalEmissiveRadiance = crust(pixel,vCoat,enemyFur,totalEmissiveRadiance);",
         ].join("\n"),
       );
     if (material.normalMap) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute vec2 aShaft; varying vec2 vShaft;",
+        )
+        .replace("#include <begin_vertex>", "vShaft=aShaft;\n#include <begin_vertex>");
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <common>",
+        "#include <common>\nvarying vec2 vShaft;",
+      );
       // Apply the same wind and frame UV to the packed map. Roll normals past
       // grazing on the outer bevel so a light behind the card catches its rim.
       shader.fragmentShader = shader.fragmentShader

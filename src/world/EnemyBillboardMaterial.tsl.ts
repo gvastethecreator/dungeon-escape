@@ -123,11 +123,17 @@ export function createEnemyBillboardMaterialTsl(
     return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
   })();
   const surface = albedo.mul(shade).mul(min(coat.z, 0).mul(0.94).add(1));
+  let shaftLight = vec3(0);
   if (material.normalMap) {
     const shape = texture(
       material.normalMap,
       atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
     );
+    const shaft = attribute<"vec2">("aShaft", "vec2");
+    const edgeLight = max(float(0), dot(shape.xy.mul(2).sub(1), shaft));
+    shaftLight = vec3(0.16, 0.32, 0.55)
+      .mul(edgeLight)
+      .mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
     const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
     nodeMaterial.normalNode = normalMap(
       vec3(shape.xy.sub(0.5).mul(1.46).add(0.5), shape.z.sub(rim)),
@@ -159,6 +165,7 @@ export function createEnemyBillboardMaterialTsl(
     baseRgb,
     emission
       .mul(shade)
+      .add(shaftLight)
       .add(markings)
       .add(mix(red, hotEyes, coat.w)),
   );
