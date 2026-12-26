@@ -214,18 +214,31 @@ export class HurtFilm extends Film {
     // Pool at the corners until a flask draws the whole edge down.
     this.opacity = s.vital;
     for (let x = 0; x < 100; x++) {
-      const lip = (1 - x / 100) ** 2 * (23 + sin(x * 0.23) * 5 + beat * 4) + noise(x) * 2;
+      const lip =
+        ((1 - x / 100) ** 2 * (25 + sin(x * 0.23) * 5 + beat * 4) + noise(x) * 2) *
+        (1 - smooth(s.cleanse, 0, 0.28));
       for (let y = 0; y < lip; y++) {
         const d = lip - y,
-          c = d < 1 ? 0x28020a : d < 3 ? 0xbf1420 : d < 7 ? 0x750311 : 0x410209;
-        this.pixel(x, y + s.cleanse * H, c, 0.94);
-        this.pixel(W - 1 - x, y + s.cleanse * H, c, 0.94);
+          c =
+            d < 1
+              ? 0x28020a
+              : d < 2 && noise(x + 11) > 0.63
+                ? 0xff9875
+                : d < 4
+                  ? 0xd91d22
+                  : d < 7
+                    ? 0x8e0914
+                    : 0x410209;
+        this.pixel(x, y, c, 0.94);
+        this.pixel(W - 1 - x, y, c, 0.94);
       }
     }
     for (let j = 0; j < 46; j++) {
       const x = (j % 2 ? W : 0) + (j % 2 ? -1 : 1) * (noise(j + 45) ** 2 * 81);
-      const y = 3 + noise(j + 365) * 37 + s.cleanse * H;
-      this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.1), y - s.cleanse * H);
+      const base = 4 + noise(j + 365) * 39;
+      const wash = s.reduced ? 0 : s.cleanse ** 1.55 * (0.88 + noise(j + 91) * 0.85);
+      const y = base + wash * H;
+      this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.14), base * (1 - s.cleanse));
     }
   }
   private shard(x: number, y: number, tx: number, ty: number, r: number) {
