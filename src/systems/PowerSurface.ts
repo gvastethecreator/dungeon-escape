@@ -263,7 +263,7 @@ const surface = /* glsl */ `
     }
     float gapToPaw=20.0;
     float stepPhase=0.0;
-    if(afflictions[3].w>=0.0 || (omens[0].w>=0.0 && masonry>0.0)){
+    if(afflictions[3].w>=0.0 || omens[0].w>=0.0){
       for(int idx=0;idx<4;idx++){
         float sep=distance(world.xz,paws[idx].xy);
         if(sep<gapToPaw){gapToPaw=sep;stepPhase=paws[idx].w;}
@@ -381,79 +381,69 @@ const surface = /* glsl */ `
       lit += vec3(0.71,0.38,0.16)*dust*(streak*sand+veil*(0.24+0.71*step(0.73,n.w)));
     }
     if(omens[0].w>=0.0){
-      float t = omens[0].w;
-      float life=smoothstep(.06,.41,t)*(1.0-smoothstep(18.1,20.0,t));
-      float climb=smoothstep(.15,1.32,t);
-      vec2 paper=floor(vec2(world.x+.83*world.z,h)*32.0)/32.0;
-      float breath=t*drift;
-      float varnish=.52+.48*smoothstep(.24,.69,fiber);
-      float wet=step(.34,small.x);
-      if(dist<1.21){
-        float drink=(1.0-smoothstep(.55,1.21,dist))*life*step(.11,l);
-        lit*=1.0-drink*(.28+.54*wet)*(.54+.46*sin(3.15*breath+ray.x*3.7+ray.y*7.0));
-      }
-      if(paving>0.0){
-        float moat=smoothstep(.38,1.21,gapToPaw+.49*(fiber-.5)+.11*sin(stepPhase));
-        float stain=step(.41,fiber+.085*sin(paper.x*2.6+breath));
-        lit*=1.0-life*paving*moat*(.55+.37*stain);
-      }
-      float gutter=min(joint.x,joint.y);
-      float footInk=.0;
-      float rootLength=.0;
-      if(paving>.0 && dist<17.0){
-        // Find the visible wall above this floor texel, then fold the mural
-        // around its base in world space. Open doorways break the ink.
-        vec2 atWall=coord+vec2(.0,Y_SIGN*.039);
-        float sampleDepth=readDepth(zMap,atWall);
-        vec4 projectedWall=inverseVP*vec4((atWall-vec2(.5))*vec2(2.0,Y_SIGN),sampleDepth*Z_SCALE+Z_BIAS,1.0);
-        vec3 point=projectedWall.xyz/max(.0001,projectedWall.w);
-        vec2 lines=abs(fract(point.xz/2.4)-vec2(.5))*2.4;
-        vec2 baseXZ=mix(vec2(point.x,world.z),vec2(world.x,point.z),step(lines.y,lines.x));
-        rootLength=length(world.xz-baseXZ);
-        footInk=paving*step(.026,point.y)*(1.0-smoothstep(.006,.032,min(lines.x,lines.y)))*(1.0-smoothstep(.99,3.12,rootLength));
-        paper.x=mix(paper.x,floor((baseXZ.x+.83*baseXZ.y)*32.0)/32.0,step(.01,footInk));
-      }
-      if((footInk>0.0 || wall>0.0 || (gutter<.022 && h>.0)) && dist<17.0){
-        paper.y+=rootLength*.91;
-        paper.x+=rootLength*.11*sin(3.0*paper.x+breath);
-        paper.y+=.31*sin(paper.x*1.68+breath*.49)*(1.0-smoothstep(.0,.89,paper.y));
-        float stem=paper.x+.18*sin(paper.x*1.7+paper.y*2.1+breath)+.082*sin(paper.y*5.42+breath)+.18*sin(paper.x*2.6+paper.y);
-        stem+=.095*(fiber-.46);
-        float tooth=abs(fract(stem*.91)-.5);
-        float shade=sin(floor(stem*.91)*19.95+sin(paper.x*1.53));
-        float tip=(2.33+1.16*shade+.37*sin(1.9*breath+paper.x))*climb;
-        float rag=tooth-.454+.39*paper.y/max(.22,tip)+.121*(fiber-.5);
-        float spine=step(rag,0.0);
-        float nib=step(abs(rag),.023+.037*paving)+.29*step(abs(rag+.082),.021);
-        float stroke=step(rag,.0)*step(-.133,rag);
-        float face=max(footInk,step(.004,h)*(1.0-smoothstep(.006,.022,gutter)))*(1.0-smoothstep(10.0,17.0,dist))*smoothstep(.51,1.0,gapToPaw);
-        float tongues=step(.29,shade+.43*fiber)*smoothstep(.3,1.76,paper.y);
-        face*=1.0-.61*tongues;
-
-        float shroud=life*(.19+.78*spine)*face;
-        lit*=1.0-shroud;
-        lit+=paving*face*vec3(.069,.036,.201)*(.49+.51*wet)*life*spine;
-        lit+=vec3(.114,.065,.34)*(nib+.37*stroke)*life*face*varnish*(.36+.64*wet);
-      }
-      lit*=1.0-life*(1.0-masonry)*.32*(1.0-smoothstep(.11,.46,l));
-      float blink=fract(t/4.1)*4.1;
-      float iris=smoothstep(.74,.92,blink)*(1.0-smoothstep(1.73,1.91,blink));
-      vec3 gaze=omens[0].xyz;
+      float age=omens[0].w;
+      float life=smoothstep(.04,.57,age)*(1.0-smoothstep(18.1,20.0,age));
+      float t=age*drift;
       vec3 look=ray/max(.01,dist);
-      if(iris>=.01 && dot(gaze,look)>=.88 && dist>=1.21){
-        vec2 lid=floor(vec2(dot(look.xz,vec2(-gaze.z,gaze.x))*13.6,(look.y-gaze.y)*14.2)*23.0)/23.0;
-        lid.y+=.43*lid.x+.07*sin(lid.x*2.7);
-        float slit=abs(lid.y)+.49*pow(abs(lid.x),1.49);
-        float blinkMask=life;
-        float pupil=step(.12,abs(lid.x+.19*sign(dot(gaze,vec3(inverseVP[0].xyz))))+.17*abs(lid.y));
-        float rim=step(slit,.65*iris);
-        vec3 amber=mix(vec3(.007,.003,.012),vec3(1.7,.52,.014)*(.35+.47*step(-.06,lid.y))*step(slit,.39*iris),pupil);
-        amber+=vec3(.09,.033,.156)*step(.53*iris,slit)*wet*varnish;
-        amber+=vec3(1.2,.88,.46)*step(length(lid-vec2(.14,.13)),.092);
-        float barb=abs(lid.y+.16*sin(4.1*lid.x))+.34*abs(lid.x)+.37*(fiber-.5);
-        float hood=step(barb,.92*iris)*step(abs(lid.x),1.95);
-        lit=mix(lit,vec3(.007,.004,.014)+vec3(.085,.052,.22)*step(.74*iris,barb)*wet,blinkMask*hood);
-        lit=mix(lit,amber,blinkMask*rim);
+      float torch=smoothstep(.0,.2,omens[3].w);
+      // Roll two banks down from the ceiling. Integrate along the visible ray,
+      // stopping each bank at the scene depth, including heads and raised paws.
+      float fall=smoothstep(.03,1.61,age);
+      float breathe=.5+.5*sin(t*2.4+sin(t*.87));
+      float shade=0.0;
+      for(int idx=0;idx<2;idx++){
+        float band=0.0;
+        if(idx>0){band=1.0;}
+        float bankDepth=5.35-band*2.55;
+        vec3 q=eye.xyz+look*min(dist,bankDepth);
+        float range=smoothstep(bankDepth-2.1,bankDepth+.41,dist);
+        vec2 axis=mix(vec2(.27,.96),vec2(.96,-.27),band);
+        vec2 uv=vec2(dot(q.xz,axis),q.y)+vec2(3.73,-1.72)*band;
+        float crossFlow=dot(q.xz,vec2(-axis.y,axis.x));
+        float bank=mist(grain,q.xz*.17+vec2(.018*t,-.013*t));
+        float pool=1.0-smoothstep(.18,1.24,q.y);
+        uv.y+=.31*t-.36*pool*sin(t*.71+bank*3.6)+1.7*(fall-1.0);
+        uv.x+=.34*sin(1.5*q.y+.84*t+4.0*bank)+.61*sin(t*.69+q.z)*pool;
+        vec2 eddy=vec2(mist(grain,uv*.24),mist(grain,vec2(uv.y*.32+.037*t,.31*crossFlow)))-vec2(.5);
+        vec2 curl=uv*.57+.51*eddy+.39*(bank-.5)*vec2(.78,1.0);
+        float body=mist(grain,curl);
+        float lace=mist(grain,1.83*curl+eddy*.37+vec2(-.023*t,.48*crossFlow));
+        float billow=body+.37*(lace-.48)+.46*eddy.x;
+        float ceiling=smoothstep(.85,2.68,q.y+.81*bank);
+        float around=smoothstep(.18,1.13,gapToPaw+.39*(billow-.52)+.09*sin(stepPhase));
+        float wake=1.0-(.22+.78*pool)*(1.0-around);
+        float fill=.32*pool+.34*ceiling+.43*(bank-.5)+.36*(fall-1.0);
+        float density=smoothstep(.38,.99,billow+fill);
+        float cover=life*range*wake*(.94-.37*band);
+        float thin=4.0*density*(1.0-density);
+        float scatter=.23+.77*smoothstep(.32,.75,lace+.35*eddy.y);
+        vec3 soot=vec3(.0023,.002,.0032)+vec3(.044,.039,.052)*thin*scatter*(.68+.88*pool);
+        soot+=vec3(.025,.013,.005)*torch*pool*thin*scatter;
+        float absorb=cover*(.13+.87*density)*(1.0-.32*smoothstep(.016,.12,l));
+        lit=mix(lit,soot,absorb);
+        shade+=absorb;
+      }
+      float swallow=life*(.36+.36*breathe)*(1.0-smoothstep(.65,1.76,dist));
+      lit*=1.0-swallow;
+      // A distant pair of eyes. Pin the glance to the room and lose it in light.
+      float blink=fract(age/4.1)*4.1-.41*abs(sin(floor(age/4.1)*2.31));
+      float iris=smoothstep(.77,1.52,blink)*(1.0-smoothstep(2.06,2.51,blink));
+      vec3 offset=omens[0].xyz-eye.xyz;
+      float sight=max(.01,length(offset));
+      vec3 gaze=offset/sight;
+      if(iris>.001 && dot(gaze,look)>.98 && dist>sight-.46){
+        vec2 lid=vec2(dot(look.xz,vec2(-gaze.z,gaze.x)),look.y-gaze.y);
+        lid*=sight/5.2;
+        lid.y+=.037*lid.x;
+        lid.x-=.024*sign(lid.x);
+        float openEye=1.0-smoothstep(.006,.014,length(lid*vec2(1.0,1.34/max(.08,iris))));
+        float dark=1.0-smoothstep(.018,.095,l);
+        float reveal=iris*life*smoothstep(2.5,4.2,sight)*smoothstep(-.46,.12,dist-sight)*dark*(1.0-.64*smoothstep(.89,1.53,shade));
+        float wet=exp(-dot(lid,lid)*30700.0);
+        vec2 glint=lid-vec2(.0018,.0012);
+        vec3 irisColor=vec3(.28,.137,.053)*wet+vec3(.36,.28,.21)*exp(-dot(glint,glint)*207000.0);
+        lit*=1.0-.79*reveal*exp(-dot(lid,lid)*615.0);
+        lit=mix(lit,irisColor,reveal*openEye);
       }
     }
     if(omens[2].w>=0.0){

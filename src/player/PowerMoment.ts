@@ -20,7 +20,6 @@ import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import { KEY_ORDER } from "../ui/copy";
 
 export class PowerMoment {
-  private readonly inverseLook = new THREE.Quaternion();
   private readonly anchor = new THREE.Vector3();
   private elapsed = 0;
   constructor(private readonly power: PovPostFx["power"]) {
@@ -107,25 +106,22 @@ export class PowerMoment {
       }
     }
     this.updateStone(world, update, camera.position, delta);
-    const ink = this.power.omens.elements;
-    if (ink[3]! >= 0 && ink[3]! % 4.1 < 0.77) {
-      // Latch the direction just before the blink. Turning to face the
-      // eye leaves it in the room instead of dragging it with the view.
-      const side = Math.floor(ink[3]! / 4.1) % 2 ? -0.66 : 0.66;
-      this.anchor.set(side, 0.22, -1).normalize().applyQuaternion(camera.quaternion);
-      this.anchor.toArray(ink, 0);
-    }
-    if (ink[3]! >= 0) {
-      const gaze = this.anchor
-        .fromArray(ink)
-        .applyQuaternion(this.inverseLook.copy(camera.quaternion).invert());
-      const limit = Math.tan((camera.fov * Math.PI) / 360);
-      if (
-        gaze.z >= 0 ||
-        Math.abs(gaze.x) > 0.73 * -gaze.z * limit * camera.aspect ||
-        Math.abs(gaze.y) > 0.71 * -gaze.z * limit
-      )
-        ink[0] = ink[1] = ink[2] = 0;
+    const omen = this.power.omens.elements;
+    const age = omen[3]!;
+    if (age >= 0) {
+      // Choose a place in the dark before the eyelids open. A turn or a step
+      // now changes the angle to the watcher, the same as any other creature.
+      const cycle = Math.floor(age / 4.1);
+      if (age - cycle * 4.1 < 0.77) {
+        const side = (cycle % 2 ? -1 : 1) * (0.59 + 0.1 * Math.sin(cycle * 4.3));
+        this.anchor
+          .set(side, 0.22 + 0.08 * Math.sin(cycle * 2.4), -1)
+          .normalize()
+          .applyQuaternion(camera.quaternion)
+          .multiplyScalar(5.2 + Math.sin(cycle * 1.7))
+          .add(camera.position)
+          .toArray(omen, 0);
+      }
     }
   }
 
