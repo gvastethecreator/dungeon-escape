@@ -136,6 +136,7 @@ export function createWallTorch(
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Torch procedural noise flame",
+    torch: true,
     width: 0.5,
     height: 0.74,
     phase: position.x * 0.31 + position.z * 0.23,

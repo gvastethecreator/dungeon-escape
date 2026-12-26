@@ -19,6 +19,7 @@ export interface NoiseFlameOptions {
   lean?: number;
   intensity?: number;
   emberCount?: number;
+  torch?: boolean;
 }
 
 /** Uniform handles shared by GLSL ShaderMaterial uniforms and TSL UniformNode values. */
