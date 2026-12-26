@@ -115,12 +115,15 @@ export function shotgunRackPose(
     return out;
   }
   const t = SHOTGUN_PUMP_SECONDS - pumpSeconds;
-  const pull = smooth01((t - 0.22) / 0.136);
-  const push = smooth01((t - 0.433) / 0.147);
+  const pull = smooth01((t - 0.22) / 0.123);
+  const push = smooth01((t - 0.452) / 0.128);
   out.pumpSlide = pull - push;
   out.dip = smooth01((t - 0.15) / 0.17) - smooth01((t - 0.47) / 0.27);
   out.pitch = -0.058 * out.dip + 0.047 * push * (1 - smooth01((t - 0.58) / 0.19));
-  out.roll = -0.32 * out.dip;
+  // Lift the port toward the eye and let each end of travel land.
+  const stop = Math.sin(Math.PI * smooth01((t - 0.319) / 0.092));
+  out.pitch += 0.037 * stop;
+  out.roll = -0.43 * out.dip - 0.049 * stop;
   return out;
 }
 

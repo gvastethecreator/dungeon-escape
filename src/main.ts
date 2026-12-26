@@ -3482,7 +3482,10 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => playView.kickShotgun(),
+  kickShotgun: () => {
+    playView.kickShotgun();
+    if (mapper.usingPad && !REDUCED_MOTION_QUERY.matches) mapper.rumble(0.98, 0.83, 147);
+  },
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches)

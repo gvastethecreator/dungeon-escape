@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gauntlet } from "../world/ShotgunHands";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 
 import type { DungeonMood } from "../systems/DungeonMood";
@@ -122,6 +123,12 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
+  const hand = gauntlet("Torch hand");
+  hand.scale.setScalar(1.55);
+  hand.rotation.set(-Math.PI / 2, 0.83, 0, "YXZ");
+  hand.position.y = 0.19;
+  hand.material.color.setRGB(1.18, 0.78, 0.51);
+  grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   const flameSize = assembly.flame.scale.clone();
   const firelight = shadeHeldTorch(
@@ -392,6 +399,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       disposed = true;
       grip.removeFromParent();
       attachedCamera = null;
+      hand.material.map?.dispose();
       disposeObject(grip);
       if (!materials) disposeDungeonMaterials(resolved);
     },

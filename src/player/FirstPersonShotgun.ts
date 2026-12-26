@@ -107,7 +107,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     ) {
       const motion = reduced ? 0 : m.motionScale;
       const t = age;
-      const heat = fired || (++frames < 3 && t < 0.05);
+      const heat = fired || (++frames < 3 && t < 0.041);
       ignite(heat);
       thread.visible = t > 0.09 && t < 0.74;
       if (thread.visible) {
@@ -128,35 +128,48 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         thread.instanceMatrix.needsUpdate = true;
       }
       const power = heat
-        ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.74 : 0.32)
+        ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.68 : 0.17)
         : 0;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
       flash.rotation.z = shot * 2.4 + 0.12 * frames;
-      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.86 : 1.11));
+      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.92 : 0.74));
       flash.material.opacity = power;
       const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
       gun.material.color.setRGB(
-        0.61 * ambient + warmth * 0.92 + power * 2.6,
-        0.66 * ambient + warmth * 0.37 + power * 1.12,
-        0.73 * ambient + warmth * 0.075 + power * 0.24,
+        0.77 * ambient + warmth * 0.92 + power * 2.6,
+        0.76 * ambient + warmth * 0.37 + power * 1.12,
+        0.74 * ambient + warmth * 0.075 + power * 0.24,
       );
+      gun.support!.material.color.copy(gun.material.color);
+      // Strike on the firing frame, then settle the shoulder before the muzzle.
+      const impact = 0.46 + 0.54 * ease(t, 0, 0.041);
       const kick =
-        (1 - ease(t, 0.038, 0.291)) * ease(t, 0, 0.038) -
-        0.101 * Math.sin(Math.PI * ease(t, 0.215, 0.39));
-      if (camera && !reduced && kick !== 0) {
+        impact * (1 - ease(t, 0.052, 0.323)) - 0.086 * Math.sin(Math.PI * ease(t, 0.27, 0.46));
+      const shoulder = impact * (1 - ease(t, 0.036, 0.385));
+      if (camera && shoulder !== 0 && motion > 0) {
         offset.setFromEuler(
-          pose.set(0.115 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
+          pose.set(
+            0.124 * shoulder * motion,
+            0.013 * side * shoulder * motion,
+            (0.031 * side - 0.009) * shoulder * motion,
+          ),
         );
         camera.quaternion.multiply(offset);
       }
       // Cock the action once on the way up. A real shot interrupts this pose immediately.
       const firstRack = raise < 1 && pumpSeconds === 0 ? 0.78 - Math.max(0, raise - 0.17) : 0;
       shotgunRackPose(firstRack > 0 ? firstRack : pumpSeconds, rack);
-      gun.pump.position.z = 0.117 * rack.pumpSlide;
+      gun.pump.position.z = 0.103 * rack.pumpSlide;
+      gun.trigger.position.z = 0.006 * (1 - ease(t, 0.07, 0.19));
       // Keep the elbow below the sight line as the wrist follows the slide.
       const bend = rack.pumpSlide * (reduced ? 0 : 1);
-      gun.forearm!.rotation.set(0.77 + 0.21 * bend, -0.69 - 0.16 * bend, 0.17 - 0.23 * bend, "YXZ");
-      gun.bolt.position.z = 0.096 * rack.pumpSlide;
+      gun.support!.rotation.set(
+        -0.64 + 0.21 * bend,
+        0.45 - 0.085 * bend,
+        0.08 + 0.13 * bend,
+        "YXZ",
+      );
+      gun.bolt.position.z = 0.073 * rack.pumpSlide;
       const step = m.stridePhase;
       const pace = (m.moving ? 1 : 0) * motion;
       const smooth = 1 - Math.exp(-dt * 15);
@@ -178,28 +191,28 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
       poseGun(
-        0.287 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
-        -0.222 +
+        0.274 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
+        -0.236 +
           bob -
           0.38 * lower -
           dip +
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
           0.014 * inspect * rackWeight,
-        -0.614 -
+        -0.643 -
           0.18 * reach +
-          0.108 * recoil +
+          0.138 * recoil +
           0.063 * lean -
           0.041 * inspect * rackWeight +
           0.006 * tap,
         0.004 +
-          0.34 * recoil -
+          0.372 * recoil -
           0.31 * lower -
           0.22 * lean +
           m.swayPitch -
           0.018 * tap +
           rack.pitch * rackWeight,
-        0.149 +
+        0.168 +
           0.53 * reach +
           0.23 * lean +
           m.swayYaw +
@@ -210,7 +223,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.41 * lean -
           0.38 * (m.slideDepth ?? 0) * motion +
           0.05 * Math.sin(step) * slide +
-          (0.18 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
+          (0.18 * inspect + rack.roll - 0.139 * recoil) * rackWeight,
       );
       age += dt;
       dry += dt;
