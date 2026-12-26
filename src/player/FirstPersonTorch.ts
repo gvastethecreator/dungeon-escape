@@ -88,11 +88,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
-  // Embers are 1m sprites; at viewmodel range they fill the screen and stall the GPU.
-  for (const detail of assembly.flameDetails) {
-    detail.scale.setScalar(0.08);
-    detail.frustumCulled = false;
-  }
+  assembly.flame.scale.x = 0.38;
+  for (const detail of assembly.flameDetails) detail.frustumCulled = false;
 
   const restPosition = new THREE.Vector3(
     FIRST_PERSON_TORCH_POSE.position.x,
@@ -287,13 +284,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
       applyFlameMaterials((material) => {
-        tickNoiseFlame(material, elapsed, visibility);
+        tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {
           setNoiseFlameLean(material, lean.shader);
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
-      assembly.flame.scale.y = 1;
+      assembly.flame.scale.y = 0.62 * (0.45 + visibility * 0.55);
     },
     dispose(): void {
       if (disposed) return;

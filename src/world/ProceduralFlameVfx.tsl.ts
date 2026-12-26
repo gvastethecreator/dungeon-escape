@@ -20,7 +20,6 @@ import {
   length,
   max,
   mix,
-  pow,
   sin,
   smoothstep,
   uniform,
@@ -104,7 +103,7 @@ function createNoiseFlameEmbersTsl(
     positions[index * 3] = (lateral * 2 - 1) * 0.22;
     positions[index * 3 + 1] = 0.34 + seed * 0.22;
     positions[index * 3 + 2] = (seed * 2 - 1) * 0.06;
-    sizes[index] = 0.052 + lateral * 0.042;
+    sizes[index] = 0.015 + lateral * 0.018;
   }
 
   const positionAttr = new THREE.InstancedBufferAttribute(positions, 3);
@@ -124,7 +123,7 @@ function createNoiseFlameEmbersTsl(
   const emberMotion = Fn(() => {
     const cycle = fract(
       uTime
-        .mul(float(0.18).add(aSeed.mul(0.07)))
+        .mul(float(0.66).add(aSeed.mul(0.41)))
         .add(aSeed.mul(1.73))
         .add(uPhase.mul(0.11)),
     );
@@ -228,72 +227,43 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
   const uGlowColor = uniform(new THREE.Color(palette.glow));
 
   const flameSample = Fn(() => {
-    const flameUv = uv();
+    const cells = vec2(58, 88);
+    const flameUv = floor(uv().mul(cells)).add(0.5).div(cells);
     const y = flameUv.y;
-    const x = flameUv.x.sub(0.5).mul(2.0);
-    const clock = uTime.mul(0.92).add(uPhase);
-    const upper = smoothstep(0.05, 0.94, y);
-    const baseFade = smoothstep(0.0, 0.12, y);
-
-    const broadNoise = flameFbm(vec2(y.mul(2.7).sub(clock.mul(0.72)), uPhase.mul(0.37)));
-    const curl = broadNoise.sub(0.5).mul(0.5).mul(upper).mul(uTurbulence).toVar();
-    curl.addAssign(
-      sin(y.mul(7.2).sub(clock.mul(2.1)).add(uPhase))
-        .mul(0.075)
-        .mul(upper),
+    const x = flameUv.x.sub(0.5).mul(2);
+    const clock = uTime.add(uPhase);
+    const baseFade = smoothstep(0.015, 0.14, y);
+    const tipFade = smoothstep(0.965, 1, y).oneMinus();
+    const flow = flameFbm(vec2(x.mul(1.4).add(uPhase), y.mul(4).sub(clock.mul(2.8)))).sub(0.5);
+    const axis = x.sub(y.mul(flow.mul(1.1).mul(uTurbulence).add(uLean.mul(y))));
+    const eddy = flameFbm(vec2(axis.mul(4.6).add(uPhase), y.mul(7).sub(clock.mul(4.8)))).sub(0.5);
+    const baseWidth = smoothstep(0.03, 0.17, y).mul(0.14).add(0.46);
+    const heat = baseWidth.sub(abs(axis).mul(0.81)).sub(y.mul(0.85)).toVar();
+    heat.addAssign(
+      flow
+        .mul(0.32)
+        .add(eddy.mul(y.add(0.6)))
+        .mul(uTurbulence),
     );
-    curl.addAssign(uLean.mul(y).mul(y));
-    const warpedX = x.sub(curl);
-
-    const tipFade = float(1).sub(smoothstep(0.78, 0.985, y));
-    const fineNoise = flameFbm(
-      vec2(warpedX.mul(2.4).add(clock.mul(0.13)), y.mul(5.4).sub(clock.mul(1.18))),
+    heat.addAssign(
+      sin(axis.mul(16).add(flow.mul(4)).add(clock.mul(1.8)))
+        .mul(0.13)
+        .mul(smoothstep(0.1, 0.49, y)),
     );
-    const edgeNoise = fineNoise
-      .sub(0.5)
-      .mul(mix(float(0.055), float(0.24), upper))
-      .mul(uTurbulence)
-      .toVar();
-    edgeNoise.mulAssign(mix(float(1.0), float(0.2), float(1).sub(tipFade)));
-
-    const baseWidth = mix(float(0.56), float(1.0), smoothstep(0.0, 0.2, y));
-    const shapeX = warpedX.div(baseWidth);
-    const bulb = float(0.72).sub(length(vec2(shapeX.mul(0.94), y.sub(0.2).mul(2.02))));
-    const taperWidth = mix(float(0.78).mul(baseWidth), float(0.012), pow(y, 1.18));
-    const tongue = taperWidth.sub(abs(warpedX));
-    const flameShape = max(bulb, tongue)
-      .add(edgeNoise)
-      .sub(float(1).sub(tipFade).mul(0.12))
-      .toVar();
-
-    const lobeX = float(0.3).mul(sin(clock.mul(1.17).add(uPhase.mul(1.9))));
-    const lobeY = float(0.84).add(float(0.035).mul(sin(clock.mul(1.63).add(uPhase))));
-    const lobe = float(0.095)
-      .sub(length(vec2(x.sub(lobeX).mul(0.8), y.sub(lobeY).mul(2.5))))
-      .toVar();
-    lobe.addAssign(
-      flameFbm(vec2(x.mul(5.2).sub(clock), y.mul(7.1).sub(clock.mul(1.4))))
-        .sub(0.5)
-        .mul(0.055),
-    );
-    flameShape.assign(max(flameShape, lobe));
-
-    const cardMask = baseFade.mul(float(1).sub(smoothstep(0.965, 1.0, y)));
-    const softHalo = smoothstep(-0.2, 0.015, flameShape).mul(cardMask);
-    const outerMask = smoothstep(-0.045, 0.035, flameShape).mul(cardMask);
-    const midMask = smoothstep(0.075, 0.19, flameShape).mul(
-      float(1).sub(smoothstep(0.82, 1.02, y)),
-    );
-    const coreMask = smoothstep(0.21, 0.39, flameShape).mul(float(1).sub(smoothstep(0.62, 0.9, y)));
-
-    const color = mix(uGlowColor, uOuterColor, outerMask).toVar();
-    color.assign(mix(color, uMidColor, midMask));
-    color.assign(mix(color, uCoreColor, coreMask));
-    color.addAssign(uGlowColor.mul(max(softHalo.sub(outerMask), float(0))).mul(1.1));
-    color.addAssign(uCoreColor.mul(coreMask).mul(0.38));
-    color.mulAssign(uIntensity);
-
-    const alpha = max(outerMask, softHalo.mul(0.42)).mul(uOpacity).mul(tipFade);
+    const flame = smoothstep(-0.07, 0.09, heat);
+    const halo = smoothstep(-0.31, 0.06, heat);
+    const smoke = smoothstep(0.43, 0.76, y)
+      .mul(smoothstep(-0.02, 0.26, eddy))
+      .mul(smoothstep(0.08, 0.64, abs(axis)).oneMinus());
+    const color = mix(uGlowColor, uOuterColor, flame).toVar();
+    color.assign(mix(color, uMidColor, smoothstep(0.06, 0.42, heat)));
+    color.assign(mix(color, uCoreColor, smoothstep(0.44, 0.63, heat)));
+    color.assign(mix(vec3(0.26, 0.22, 0.19), color.mul(uIntensity), halo));
+    const alpha = max(smoke.mul(0.19), max(flame, halo.mul(0.32)))
+      .mul(uOpacity)
+      .mul(baseFade)
+      .mul(tipFade)
+      .mul(smoothstep(0.81, 1, abs(x)).oneMinus());
     return vec4(color, alpha);
   });
 

@@ -103,51 +103,33 @@ const FLAME_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    vec2 uv = vFlameUv;
+    // Sample heat on a small pixel grid. Both turbulence bands travel upwards.
+    vec2 cells = vec2(58.0, 88.0);
+    vec2 uv = (floor(vFlameUv * cells) + 0.5) / cells;
     float y = uv.y;
     float x = (uv.x - 0.5) * 2.0;
-    float clock = uTime * 0.92 + uPhase;
-    float upper = smoothstep(0.05, 0.94, y);
-    float baseFade = smoothstep(0.0, 0.12, y);
-
-    float broadNoise = flameFbm(vec2(y * 2.7 - clock * 0.72, uPhase * 0.37));
-    float curl = (broadNoise - 0.5) * 0.5 * upper * uTurbulence;
-    curl += sin(y * 7.2 - clock * 2.1 + uPhase) * 0.075 * upper;
-    curl += uLean * y * y;
-    float warpedX = x - curl;
-
-    float tipFade = 1.0 - smoothstep(0.78, 0.985, y);
-    float fineNoise = flameFbm(vec2(warpedX * 2.4 + clock * 0.13, y * 5.4 - clock * 1.18));
-    float edgeNoise = (fineNoise - 0.5) * mix(0.055, 0.24, upper) * uTurbulence;
-    edgeNoise *= mix(1.0, 0.2, 1.0 - tipFade);
-
-    float baseWidth = mix(0.56, 1.0, smoothstep(0.0, 0.2, y));
-    float shapeX = warpedX / baseWidth;
-    float bulb = 0.72 - length(vec2(shapeX * 0.94, (y - 0.2) * 2.02));
-    float taperWidth = mix(0.78 * baseWidth, 0.012, pow(y, 1.18));
-    float tongue = taperWidth - abs(warpedX);
-    float flameShape = max(bulb, tongue) + edgeNoise - (1.0 - tipFade) * 0.12;
-
-    float lobeX = 0.3 * sin(clock * 1.17 + uPhase * 1.9);
-    float lobeY = 0.84 + 0.035 * sin(clock * 1.63 + uPhase);
-    float lobe = 0.095 - length(vec2((x - lobeX) * 0.8, (y - lobeY) * 2.5));
-    lobe += (flameFbm(vec2(x * 5.2 - clock, y * 7.1 - clock * 1.4)) - 0.5) * 0.055;
-    flameShape = max(flameShape, lobe);
-
-    float cardMask = baseFade * (1.0 - smoothstep(0.965, 1.0, y));
-    float softHalo = smoothstep(-0.2, 0.015, flameShape) * cardMask;
-    float outerMask = smoothstep(-0.045, 0.035, flameShape) * cardMask;
-    float midMask = smoothstep(0.075, 0.19, flameShape) * (1.0 - smoothstep(0.82, 1.02, y));
-    float coreMask = smoothstep(0.21, 0.39, flameShape) * (1.0 - smoothstep(0.62, 0.9, y));
-
-    vec3 color = mix(uGlowColor, uOuterColor, outerMask);
-    color = mix(color, uMidColor, midMask);
-    color = mix(color, uCoreColor, coreMask);
-    color += uGlowColor * max(softHalo - outerMask, 0.0) * 1.1;
-    color += uCoreColor * coreMask * 0.38;
-    color *= uIntensity;
-
-    float alpha = max(outerMask, softHalo * 0.42) * uOpacity * tipFade;
+    float clock = uTime + uPhase;
+    float baseFade = smoothstep(0.015, 0.14, y);
+    float tipFade = 1.0 - smoothstep(0.965, 1.0, y);
+    float flow = flameFbm(vec2(x * 1.4 + uPhase, y * 4.0 - clock * 2.8)) - 0.5;
+    float axis = x - y * (flow * 1.1 * uTurbulence + uLean * y);
+    float eddy = flameFbm(vec2(axis * 4.6 + uPhase, y * 7.0 - clock * 4.8)) - 0.5;
+    float baseWidth = 0.46 + 0.14 * smoothstep(0.03, 0.17, y);
+    // Narrow streams of hot gas separate as they cool. Turbulence can
+    // detach the tips completely, leaving translucent smoke behind.
+    float heat = baseWidth - abs(axis) * 0.81 - y * 0.85;
+    heat += (flow * 0.32 + eddy * (0.6 + y)) * uTurbulence;
+    heat += 0.13 * sin(axis * 16.0 + flow * 4.0 + clock * 1.8) * smoothstep(0.1, 0.49, y);
+    float flame = smoothstep(-0.07, 0.09, heat);
+    float halo = smoothstep(-0.31, 0.06, heat);
+    float smoke = smoothstep(0.43, 0.76, y) * smoothstep(-0.02, 0.26, eddy)
+      * (1.0 - smoothstep(0.08, 0.64, abs(axis)));
+    vec3 color = mix(uGlowColor, uOuterColor, flame);
+    color = mix(color, uMidColor, smoothstep(0.06, 0.42, heat));
+    color = mix(color, uCoreColor, smoothstep(0.44, 0.63, heat));
+    color = mix(vec3(0.26, 0.22, 0.19), color * uIntensity, halo);
+    float alpha = max(smoke * 0.19, max(flame, halo * 0.32)) * uOpacity * baseFade * tipFade;
+    alpha *= 1.0 - smoothstep(0.81, 1.0, abs(x));
     if (alpha < 0.008) discard;
     gl_FragColor = vec4(color, alpha);
     #include <tonemapping_fragment>
@@ -168,7 +150,7 @@ const EMBER_VERTEX_SHADER = /* glsl */ `
   #include <fog_pars_vertex>
 
   void main() {
-    float cycle = fract(uTime * (0.18 + aSeed * 0.07) + aSeed * 1.73 + uPhase * 0.11);
+    float cycle = fract(uTime * (0.66 + aSeed * 0.41) + aSeed * 1.73 + uPhase * 0.11);
     float rise = cycle * (0.42 + aSeed * 0.2);
     float drift = sin(uTime * (1.05 + aSeed * 0.9) + aSeed * 19.0 + uPhase) *
       (0.035 + aSeed * 0.035) * (0.35 + cycle);
@@ -247,7 +229,7 @@ function createNoiseFlameEmbersGlsl(
     positions[index * 3] = (lateral * 2 - 1) * 0.22;
     positions[index * 3 + 1] = 0.34 + seed * 0.22;
     positions[index * 3 + 2] = (seed * 2 - 1) * 0.06;
-    sizes[index] = 0.052 + lateral * 0.042;
+    sizes[index] = 0.015 + lateral * 0.018;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.name = "Procedural flame ember particles";
@@ -401,10 +383,14 @@ export function setNoiseFlameMoodPalette(
 ): boolean {
   const handles = noiseFlameHandles(material);
   if (!handles) return false;
-  const vividOuter = outer.clone().offsetHSL(0, 0.22, 0.07);
-  const brightCore = core.clone().offsetHSL(0, 0.1, 0.08).lerp(new THREE.Color(0xffffff), 0.22);
+  const fire = outer.r > outer.g && outer.g > outer.b;
+  const vividOuter = fire ? new THREE.Color(0xff4809) : outer.clone().offsetHSL(0, 0.22, 0.07);
+  const brightCore = fire
+    ? new THREE.Color(0xfff1c8)
+    : core.clone().offsetHSL(0, 0.1, 0.08).lerp(new THREE.Color(0xffffff), 0.22);
   handles.uOuterColor.value.copy(vividOuter);
-  handles.uMidColor.value.copy(vividOuter).lerp(brightCore, 0.48);
+  if (fire) handles.uMidColor.value.setHex(0xffb921);
+  else handles.uMidColor.value.copy(vividOuter).lerp(brightCore, 0.48);
   handles.uCoreColor.value.copy(brightCore);
   handles.uGlowColor.value.copy(vividOuter).multiplyScalar(0.62);
   const emberHandles = material.userData.emberHandles as NoiseFlameEmberUniformHandles | undefined;
