@@ -27,7 +27,6 @@
     "clean": "bun run scripts/clean.mjs",
     "deps:outdated": "bun outdated",
     "deps:audit": "bun audit",
-    "smoke:multi-floor": "bun run scripts/multi-floor-browser-smoke.mjs",
     "smoke:mobile": "bun run scripts/mobile-ui-smoke.mjs",
     "optimize:runtime-assets": "python scripts/optimize-runtime-assets.py",
     "audit:runtime-assets": "bun run scripts/audit-runtime-assets.ts",
