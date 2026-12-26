@@ -67,6 +67,7 @@ import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
+import { takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
@@ -288,14 +289,17 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
+const welcomeGraphics = takeWelcomeGraphics();
 let playRendererHandle: PlayRendererHandle;
 try {
-  playRendererHandle = await createPlayRendererHandle({
-    canvas: elements.scene,
-    preference: renderPathCaps.requestedRenderer,
-    preferDefaultGpu: renderPathCaps.preferDefaultGpu,
-    preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
-  });
+  playRendererHandle =
+    welcomeGraphics?.handle ??
+    (await createPlayRendererHandle({
+      canvas: elements.scene,
+      preference: renderPathCaps.requestedRenderer,
+      preferDefaultGpu: renderPathCaps.preferDefaultGpu,
+      preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
+    }));
 } catch (error) {
   const message =
     error instanceof Error ? error.message : "Failed to create the requested renderer.";
@@ -383,9 +387,11 @@ const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
 // Fog column shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(scene, TILE_SIZE, WORLD_WALL_HEIGHT, textureRegistry);
-const povPost = new PovPostFx({
-  programMode: playRendererHandle.shaderProgramMode,
-});
+const povPost =
+  welcomeGraphics?.post ??
+  new PovPostFx({
+    programMode: playRendererHandle.shaderProgramMode,
+  });
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
@@ -393,12 +399,12 @@ if (playRendererHandle.isWebGpuRenderer) {
 // dungeon and actors. Keep failures on the regular warmup error path.
 const compositeReady =
   webGlRenderer && renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup
-    ? povPost.compileComposite(renderer).then(
+    ? (welcomeGraphics?.composite ??
+      povPost.compileComposite(renderer).then(
         () => null,
         (error: unknown) => ({ error }),
-      )
+      ))
     : null;
-await povPost.grainReady;
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -1536,7 +1542,7 @@ function startRendererWarmup(
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
-        await lighting.bindEnvironment(renderer);
+        await Promise.all([lighting.bindEnvironment(renderer), povPost.grainReady]);
         await yieldMapLoadFrame();
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         if (
