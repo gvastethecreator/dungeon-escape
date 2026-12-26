@@ -2335,7 +2335,7 @@ export class StaticDungeonScene {
     const id = mood.id;
     const facets = id === "obsidian" || id === "fungal" || id === "grim" || id === "frost";
     const count = id === "iron" ? 5 : id === "molten" ? 37 : 13;
-    const source = new THREE.InstancedMesh(
+    const source = new THREE.InstancedMesh<THREE.BufferGeometry>(
       id === "frost"
         ? new THREE.CylinderGeometry(1, 0.04, 1, 5)
         : facets || id === "molten"
