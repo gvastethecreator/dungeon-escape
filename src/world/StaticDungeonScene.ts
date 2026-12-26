@@ -2414,19 +2414,27 @@ export class StaticDungeonScene {
     this.add(source);
   }
 
+  private chainIron(): THREE.MeshStandardMaterial {
+    return getDungeonMaterialVariant(this.materials.iron, "ancient-chain", (iron) => {
+      // The dark iron map catches grazing light through the links' actual
+      // normals. Only the faint oxide remains on the unlit side.
+      iron.color.setHex(0xe3d3bf).multiplyScalar(4.6);
+      iron.emissive.setHex(0x9d7564);
+      iron.emissiveMap = iron.map;
+      iron.emissiveIntensity = 0.26;
+      iron.metalness = 0.24;
+      iron.roughness = 0.38;
+      iron.envMapIntensity = 0.84;
+    });
+  }
+
   /** The moving iron pivots at the eye. The plate stays fixed to the stone. */
   private hangShaftChain(beam: THREE.Mesh, index: number): void {
     const template = this.getAtmosphereTemplate("shaft-iron", () => {
       const root = createHanging(this.materials, "chain", 2.25);
       const mount = addBoltedCeilingMount(new THREE.Group(), this.materials, "ceiling-mount", 0.22);
       const assembly = root.getObjectByName("Six-link chain assembly pivot")!;
-      const iron = getDungeonMaterialVariant(this.materials.iron, "shaft-iron", (m) => {
-        m.color.setHex(0xb48463);
-        m.roughness = 0.46;
-        m.emissive.setHex(0xbf8052);
-        m.emissiveMap = m.map;
-        m.emissiveIntensity = 1.18;
-      });
+      const iron = this.chainIron();
 
       const parts = new THREE.Group();
       for (const part of [mount, assembly]) {
@@ -3078,20 +3086,14 @@ export class StaticDungeonScene {
             part.material.userData.materialRole !== "readable-hanging-chain-iron"
           )
             return;
-          part.material = getDungeonMaterialVariant(
-            this.materials.iron,
-            "hanging:weathered",
-            (iron) => {
-              if (this.activeMood.id === "ancient") {
-                iron.color.setHex(0xb38972);
-                iron.emissive.setHex(0xb37852);
-                iron.emissiveMap = iron.map;
-                iron.emissiveIntensity = 1.32;
-              } else iron.emissiveIntensity = 0.014;
-              iron.roughness = 0.51;
-              iron.envMapIntensity = 0.46;
-            },
-          );
+          part.material =
+            this.activeMood.id === "ancient"
+              ? this.chainIron()
+              : getDungeonMaterialVariant(this.materials.iron, "hanging:weathered", (iron) => {
+                  iron.emissiveIntensity = 0.014;
+                  iron.roughness = 0.51;
+                  iron.envMapIntensity = 0.46;
+                });
         });
       return root;
     };
