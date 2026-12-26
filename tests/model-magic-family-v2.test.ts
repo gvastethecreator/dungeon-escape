@@ -7,7 +7,8 @@ import {
   createResolveFlask,
   createTimeFreezeRelic,
 } from "../src/world/ItemFactory";
-import { createMagicStone, magicKeyIds } from "../src/world/MagicStoneKit";
+import { createKey } from "../src/world/KeyKit";
+import { KEY_ORDER } from "../src/ui/copy";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
 function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
@@ -398,85 +399,35 @@ describe("image-sculpted magic family v2", () => {
     expect(triangleCount(ward)).toBeLessThanOrEqual(2_800);
   });
 
-  test("each magic stone has its own loft profile with bounded draw calls", () => {
+  test("four key silhouettes keep distinct geometry and bounded render cost", () => {
     const materials = createDungeonMaterials({ compact: true });
     const signatures = new Set<string>();
-    const cageSignatures = new Set<number>();
-    const pedestalSignatures = new Set<number>();
-
-    for (const keyId of magicKeyIds()) {
-      const visual = createMagicStone(keyId, materials);
-      const core = visual.root.getObjectByName(`${keyId} crystal core`) as THREE.Mesh;
-      const shardCluster = visual.root.getObjectByName(
-        `${keyId} crystal shard cluster`,
-      ) as THREE.Mesh;
-      const cage = visual.root.getObjectByName(`${keyId} iron cage ring`) as THREE.Mesh;
-      const pedestal = visual.root.getObjectByName(`${keyId} stone pedestal`) as THREE.Mesh;
-      const runeSystem = visual.root.getObjectByName(`${keyId} rim rune ring`) as THREE.Mesh;
-      const crystalAssembly = visual.root.getObjectByName(
-        `${keyId} floating crystal assembly`,
-      ) as THREE.Group;
-      const groundGlow = visual.root.getObjectByName(
-        `${keyId} ritual ground light`,
-      ) as THREE.Mesh;
-      const coreBounds = boundsSize(core);
-      const positionCount = core.geometry.getAttribute("position").count;
-      cageSignatures.add(cage.geometry.getAttribute("position").count);
-      pedestalSignatures.add(pedestal.geometry.getAttribute("position").count);
+    for (const id of KEY_ORDER) {
+      const { root, keyAssembly, glow, light, crown } = createKey(id, materials);
+      const body = meshesOf(keyAssembly)[0]!;
+      const size = boundsSize(body);
       signatures.add(
-        [
-          positionCount,
-          coreBounds.x.toFixed(2),
-          coreBounds.y.toFixed(2),
-          coreBounds.z.toFixed(2),
-        ].join(":"),
+        [body.geometry.getAttribute("position").count, size.x.toFixed(2), size.y.toFixed(2)].join(
+          ":",
+        ),
       );
-
-      expect(visual.root.userData.reference.image).toContain(
-        `/model-references-v2/magic/${keyId}-stone-three-view.png`,
+      expect(meshesOf(root)).toHaveLength(9);
+      expect(triangleCount(root)).toBeLessThanOrEqual(1800);
+      expect(materialCount(root)).toBeLessThanOrEqual(6);
+      expect(body.material.map).toBe(
+        (id === "bone" ? materials.bone : id === "iron" ? materials.iron : materials.brass).map,
       );
-      expect(visual.root.userData.detailInventory).toHaveLength(4);
-      expect(visual.root.getObjectByName(`${keyId} iron cage ring`)).toBeDefined();
-      expect(visual.root.getObjectByName(`${keyId} stone pedestal`)).toBeDefined();
-      expect(visual.root.getObjectByName(`${keyId} pickup socket`)).toBeDefined();
-      expect(runeSystem.userData.pattern).toBe(`${keyId} front plinth rune system`);
-      const allMeshes: THREE.Mesh[] = [];
-      visual.root.traverse((object) => {
-        if (object instanceof THREE.Mesh) allMeshes.push(object);
-      });
-      expect(allMeshes).toHaveLength(7);
-      expect(allMeshes.filter((part) => part.userData.compactPreviewOptional)).toHaveLength(4);
-      expect(triangleCount(visual.root)).toBeLessThanOrEqual(1_800);
-      expect(materialCount(visual.root)).toBeLessThanOrEqual(6);
-      expect((core.material as THREE.MeshStandardMaterial).map).toBe(materials.crystal.map);
-      expect((core.material as THREE.MeshStandardMaterial).emissiveIntensity).toBeLessThanOrEqual(
-        0.2,
-      );
-      expect(crystalAssembly).toBe(visual.crystalAssembly);
-      expect(core.parent).toBe(crystalAssembly);
-      expect(shardCluster.parent).toBe(crystalAssembly);
-      expect(groundGlow).toBe(visual.glow);
-      expect(groundGlow.geometry).toBeInstanceOf(THREE.BufferGeometry);
-      expect(groundGlow.geometry.userData.closedDisc).toBe(false);
-      expect(visual.light.intensity).toBeLessThanOrEqual(10);
-      expect(visual.light.distance).toBeLessThanOrEqual(7);
-      expect((visual.crown.material as THREE.MeshBasicMaterial).blending).toBe(
-        THREE.NormalBlending,
-      );
-      expect((visual.crown.material as THREE.MeshBasicMaterial).toneMapped).toBe(true);
-      expect((visual.crown.material as THREE.MeshBasicMaterial).opacity).toBeLessThanOrEqual(0.16);
-      expect(visual.root.userData.lightingProfile).toMatchObject({
-        grounded: true,
-        plantedBase: true,
-        animatedPart: "crystal-assembly",
-      });
-      expectUsefulUv(core);
-      expectUsefulUv(shardCluster);
+      expect(light.intensity).toBeLessThanOrEqual(10);
+      expect(light.distance).toBeLessThanOrEqual(7);
+      expect(glow.geometry).toBeInstanceOf(THREE.RingGeometry);
+      expect(glow.material.depthWrite).toBe(false);
+      expect(crown.material.blending).toBe(THREE.NormalBlending);
+      expect(crown.material.toneMapped).toBe(true);
+      const preview = new THREE.Mesh(body.geometry.toNonIndexed(), body.material);
+      expectUsefulUv(preview);
+      preview.geometry.dispose();
     }
-
     expect(signatures.size).toBe(4);
-    expect(cageSignatures.size).toBe(4);
-    expect(pedestalSignatures.size).toBeGreaterThanOrEqual(2);
   });
 
   test("boss and shrine crystals use separate silhouettes and action anchors", () => {

@@ -81,7 +81,7 @@ describe("Play HUD structure (Ash Binding)", () => {
 
   test("copy exposes intro objective and map toggle labels", async () => {
     const { COPY } = await import("../src/ui/copy");
-    expect(COPY.objective.intro).toBe("Find the four magic stones");
+    expect(COPY.objective.intro).toBe("Find the four keys");
     expect(COPY.hud.mapExpand).toBe("EXPAND");
     expect(COPY.hud.mapShrink).toBe("SHRINK");
     expect(COPY.pickup.itemFound).toBe("ITEM FOUND");
@@ -94,11 +94,11 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(COPY.pickup.annihilationPulse).toBe("Pulse Relic");
     expect(COPY.status.annihilationPulse).toContain("13 seconds");
     expect(COPY.end.loseTitle).toBe("You Died");
-    expect(COPY.end.loseCopy).toBe("The stones remain unbound.");
-    expect(COPY.end.loseProgress(2, 4, 192)).toBe("2/4 stones · 03:12.00");
+    expect(COPY.end.loseCopy).toBe("The keys remain unbound.");
+    expect(COPY.end.loseProgress(2, 4, 192)).toBe("2/4 keys · 03:12.00");
     expect(COPY.end.winTitle).toBe("You escaped the dungeon");
     expect(COPY.status.won).toBe("You escaped the dungeon");
-    expect(COPY.end.winLead).toBe("All four stones are bound. The exit is open.");
+    expect(COPY.end.winLead).toBe("All four keys are bound. The exit is open.");
     expect(COPY.end.retry).toBe("Try again");
     expect(COPY.end.newDungeon).toBe("New dungeon");
     expect(COPY.hud.musicOn).toBe("ON");
@@ -217,12 +217,12 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toMatch(/\.reticle\s*\{[^}]*opacity:\s*0\.28/s);
   });
 
-  test("copy mentions shift sprint", async () => {
+  test("copy mentions shift dash", async () => {
     const { COPY } = await import("../src/ui/copy");
-    expect(COPY.status.exploring.toLowerCase()).toContain("shift sprint");
+    expect(COPY.status.exploring.toLowerCase()).toContain("shift dash");
     expect(COPY.status.enterPlay.toLowerCase()).toContain("right-click");
-    expect(COPY.status.exploring.toLowerCase()).toContain("left-click or g strike");
-    expect(COPY.status.exploring.toLowerCase()).toContain("right-click or v kick");
+    expect(COPY.status.exploring.toLowerCase()).toContain("left-click or g fire");
+    expect(COPY.status.exploring.toLowerCase()).toContain("right-click or space jump");
   });
 
   test("won end-card never enables a content scrollbar", async () => {

@@ -15,6 +15,23 @@ export function gateApproachYaw(d: DungeonData) {
         2
     : 0;
 }
+// Discard only triangles completely inside the solid behind a rivet.
+function rivet(radius: number, segments: number, protrusion: number) {
+  const sphere = new THREE.SphereGeometry(radius, segments, 5);
+  const positions = sphere.getAttribute("position");
+  const index = sphere.getIndex()!;
+  const visible: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i),
+      b = index.getX(i + 1),
+      c = index.getX(i + 2);
+    if (Math.max(positions.getZ(a), positions.getZ(b), positions.getZ(c)) >= -protrusion)
+      visible.push(a, b, c);
+  }
+  sphere.setIndex(visible);
+  return sphere;
+}
+
 export function createGate(biome: BiomeId, m: DungeonMaterials) {
   const root = new THREE.Group(),
     steel: THREE.BufferGeometry[] = [],
@@ -41,15 +58,13 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     const x = side * 1.52;
     for (let i = 0; i < 6; i++) {
       frame.push(new THREE.BoxGeometry(0.595, 0.343, 0.81).translate(x, 0.927 + i * 0.36, 0));
-      edging.push(new THREE.SphereGeometry(0.055, 7, 5).translate(x, 0.927 + i * 0.36, 0.421));
+      edging.push(rivet(0.055, 7, 0.421 - 0.81 / 2).translate(x, 0.927 + i * 0.36, 0.421));
     }
     for (const y of [0.72, 2.79, 3.12])
       edging.push(new THREE.BoxGeometry(0.72, 0.092, 0.94).translate(x, y, 0));
     for (const y of [0.74, 2.42])
       for (let i = 0; i < 3; i++)
-        steel.push(
-          new THREE.SphereGeometry(0.065, 6, 5).translate(side * (i + 1) * 0.37, y, 0.116),
-        );
+        steel.push(rivet(0.065, 6, 0.116 - 0.22 / 2).translate(side * (i + 1) * 0.37, y, 0.116));
     steel.push(
       new THREE.BoxGeometry(0.09, 1.78, 0.09)
         .rotateZ(side * 0.76)
@@ -70,6 +85,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     new THREE.CylinderGeometry(0.42, 0.42, 0.14, 12).rotateX(Math.PI / 2).translate(0, 1.56, 0.195),
     new THREE.TorusGeometry(0.35, 0.041, 6, 12).translate(0, 1.56, 0.27),
   );
+  edging.push(new THREE.TorusGeometry(1.23, 0.088, 6, 16).rotateX(-Math.PI / 2));
   root.add(new THREE.Mesh(mergeGeometries(edging), m.iron));
   for (const g of edging) g.dispose();
   const bars = new THREE.Mesh(mergeGeometries(steel), m.iron);
@@ -90,10 +106,9 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
   pupil.position.set(0, 1.56, 0.36);
   bars.add(pupil);
+  const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
-    const channel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.03), trim);
-    channel.position.set(side * 1.32, 1.75, 0.412);
-    root.add(channel);
+    channels.push(new THREE.BoxGeometry(0.05, 2.1, 0.03).translate(side * 1.32, 1.75, 0.412));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.034, 6, 10), m.brass);
     ring.position.set(side * 1.52, 2.53, 0.517);
     root.add(ring);
@@ -103,16 +118,11 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     new THREE.MeshBasicMaterial({ color: 0x080504 }),
   );
   pit.position.y = 0.02;
-  const lip = new THREE.Mesh(
-    new THREE.TorusGeometry(1.23, 0.088, 6, 16).rotateX(-Math.PI / 2),
-    m.iron,
+  channels.push(
+    new THREE.TorusGeometry(1.13, 0.032, 6, 16).rotateX(-Math.PI / 2).translate(0, 0.031, 0),
   );
-  const fissure = new THREE.Mesh(
-    new THREE.TorusGeometry(1.13, 0.032, 6, 16).rotateX(-Math.PI / 2),
-    trim,
-  );
-  fissure.position.y = 0.031;
-  root.add(pit, lip, fissure);
+  root.add(pit, new THREE.Mesh(mergeGeometries(channels), trim));
+  for (const g of channels) g.dispose();
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
 export function setGateOpen(root: THREE.Group, open: boolean) {

@@ -92,8 +92,8 @@ describe("model QA lab", () => {
   );
 
   test("parses canonical model and view queries with safe fallbacks", () => {
-    expect(parseModelQaQuery("?model=crypt-stone&view=top")).toEqual({
-      id: "crypt-stone",
+    expect(parseModelQaQuery("?model=bone-key&view=top")).toEqual({
+      id: "bone-key",
       view: "top",
       mood: "neutral",
       renderer: "auto",

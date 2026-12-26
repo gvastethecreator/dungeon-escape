@@ -61,16 +61,16 @@ describe("model playground", () => {
   });
 
   test("parses and serializes model, mood, view, and spin query state", () => {
-    expect(parseModelPlaygroundQuery("?model=crypt-stone")).toMatchObject({
-      id: "crypt-stone",
+    expect(parseModelPlaygroundQuery("?model=bone-key")).toMatchObject({
+      id: "bone-key",
       view: "rear-left",
       mood: "neutral",
       renderer: "auto",
       autoRotate: false,
       errors: [],
     });
-    expect(parseModelPlaygroundQuery("?model=crypt-stone&view=top&mood=frost&spin=1")).toEqual({
-      id: "crypt-stone",
+    expect(parseModelPlaygroundQuery("?model=bone-key&view=top&mood=frost&spin=1")).toEqual({
+      id: "bone-key",
       view: "top",
       mood: "frost",
       renderer: "auto",
@@ -81,13 +81,13 @@ describe("model playground", () => {
     expect(modelPlaygroundSearch({ id: "treasure-chest" })).toBe("?model=treasure-chest");
     expect(
       modelPlaygroundSearch({
-        id: "crypt-stone",
+        id: "bone-key",
         view: "top",
         mood: "frost",
         autoRotate: true,
         renderer: "webgpu",
       }),
-    ).toBe("?model=crypt-stone&view=top&mood=frost&spin=1&renderer=webgpu");
+    ).toBe("?model=bone-key&view=top&mood=frost&spin=1&renderer=webgpu");
   });
 
   test("frames an orbit camera on the model bounds with a stable Y-up", () => {

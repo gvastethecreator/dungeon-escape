@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { createFloorCampfire } from "../src/world/FloorCampfireFactory";
-import { createBiomeMagicPortal, setMagicPortalOpen } from "../src/world/MagicPortalKit";
+import { createGate, setGateOpen, updateGate } from "../src/world/GateKit";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
 interface ModelMetrics {
@@ -62,71 +62,28 @@ function expectValidTriangleUvs(root: THREE.Object3D, solidOnly = false): void {
 }
 
 describe("model budget repairs", () => {
-  test("portal batches the full gate into bounded material roles and render cost", () => {
+  test("gate stays within the draw budget and lifts only the portcullis", () => {
     const materials = createDungeonMaterials({ compact: true });
-    const portal = createBiomeMagicPortal("ancient", materials);
-    const metrics = modelMetrics(portal.root);
-    const visibleMetrics = modelMetrics(portal.root, false, true);
-    const runtime = portal.root.userData.sculptRuntime;
-
-    expect(metrics).toEqual({ triangles: 3048, drawCalls: 12, materials: 7 });
-    expect(metrics.triangles).toBeLessThanOrEqual(4_000);
-    expect(visibleMetrics).toEqual({ triangles: 2357, drawCalls: 7, materials: 5 });
-    expect(visibleMetrics.triangles).toBeLessThanOrEqual(3_000);
-    expect(visibleMetrics.drawCalls).toBeLessThanOrEqual(10);
+    const { root } = createGate("ancient", materials);
+    const bars = root.getObjectByName("Portcullis")!;
+    const metrics = modelMetrics(root);
+    expect(metrics).toEqual({ triangles: 2976, drawCalls: 9, materials: 5 });
+    expect(modelMetrics(root, false, true)).toEqual(metrics);
+    expect(metrics.triangles).toBeLessThanOrEqual(3000);
+    expect(metrics.drawCalls).toBeLessThanOrEqual(10);
     expect(metrics.materials).toBeLessThanOrEqual(7);
-    expect(runtime.materialRoles).toHaveLength(7);
-    expect(runtime.runtimeBatching.maximumVisibleDrawCalls).toBeLessThanOrEqual(12);
-    expect(runtime.runtimeBatching.frame).toMatchObject({ drawCalls: 4, materialBatches: 4 });
-    expect(runtime.runtimeBatching.seal).toMatchObject({ drawCalls: 1, materialBatches: 1 });
-    expect(runtime.sockets.entry).toMatchObject({ type: "portal-entry" });
-    expect(runtime.destructionGroups.frame).toEqual(["Faceted escape portal arch"]);
-    expect(portal.root.userData.collider.parts).toHaveLength(2);
-
-    const bounds = new THREE.Box3().setFromObject(portal.root);
-    const size = bounds.getSize(new THREE.Vector3());
-    expect(size.x).toBeGreaterThan(2);
-    expect(size.y).toBeGreaterThan(3.4);
-    expect(size.z).toBeGreaterThan(0.5);
-    expect(size.x / size.y).toBeGreaterThan(0.85);
-    expect(size.x / size.y).toBeLessThan(0.95);
-    expect(portal.root.userData.collider.parts[0].center[0]).toBeCloseTo(-1.12);
-    expect(portal.root.userData.collider.parts[1].center[0]).toBeCloseTo(1.12);
-    expect(portal.frame.getObjectByName("Ancient upper footing collar")).toBeDefined();
-    expect(portal.frame.getObjectByName("Ancient faceted cap slab")).toBeDefined();
-    expect(portal.frame.getObjectByName("Ancient pyramidal pillar cap")).toBeDefined();
-    expect(portal.frame.getObjectByName("Ancient low gate threshold plinth")).toBeDefined();
-    expect(portal.frame.getObjectByName("Ancient rune voussoir 1")?.userData).toMatchObject({
-      renderedByMaterialBatch: true,
-      sourceGeometryType: "ExtrudeGeometry",
-    });
-    const flatMagic = portal.root.getObjectByName("Portal sealed energy veil") as THREE.Mesh<
-      THREE.BufferGeometry,
-      THREE.MeshBasicMaterial
-    >;
-    expect(flatMagic.material.opacity).toBe(0.22);
-    expect(flatMagic.material.color.getHex()).toBe(portal.profile.magicColor);
-
-    const pbrMaterials = new Set<THREE.MeshStandardMaterial>();
-    portal.root.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
-        pbrMaterials.add(object.material);
-      }
-    });
-    expect(pbrMaterials.size).toBe(4);
-    for (const material of pbrMaterials) {
-      expect(material.map, `${material.name} has albedo`).toBeDefined();
-      expect(material.normalMap, `${material.name} has normal map`).toBeDefined();
-      expect(material.roughnessMap, `${material.name} has roughness map`).toBeDefined();
-    }
-    expectValidTriangleUvs(portal.root);
-
-    setMagicPortalOpen(portal.root, true);
-    expect(portal.seal.visible).toBe(false);
-    expect(portal.interior.root.visible).toBe(true);
-    setMagicPortalOpen(portal.root, false);
-    expect(portal.seal.visible).toBe(true);
-    expect(portal.interior.root.visible).toBe(false);
+    expectValidTriangleUvs(root);
+    expect(bars.visible).toBe(true);
+    setGateOpen(root, true);
+    updateGate(root, 0.1);
+    expect(bars.position.y).toBeGreaterThan(0);
+    updateGate(root, 2);
+    expect(bars.visible).toBe(false);
+    expect(modelMetrics(root, false, true).drawCalls).toBe(6);
+    setGateOpen(root, false);
+    updateGate(root, 2);
+    expect(bars.visible).toBe(true);
+    expect(bars.position.y).toBe(0);
   });
 
   test("floor campfire keeps three solid batches and one procedural flame", () => {

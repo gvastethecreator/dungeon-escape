@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { createBiomeMagicPortal } from "../src/world/MagicPortalKit";
+import { createGate } from "../src/world/GateKit";
 import { createDungeonProp } from "../src/world/DungeonPropKit";
 import { createRoomProp } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -306,56 +306,21 @@ describe("image-sculpted architecture family v2", () => {
     });
   });
 
-  test("ancient portal keeps PBR frame mass while glow stays an inset", () => {
+  test("ancient gate keeps a masonry frame, an iron portcullis and luminous insets", () => {
     const materials = createDungeonMaterials({ compact: true });
-    const portal = createBiomeMagicPortal("ancient", materials);
-    expect(portal.root.userData.asset).toBe("entrance-portal-gate");
-    expect(portal.root.userData.collider.type).toBe("compound");
-    expect(countNamed(portal.frame, "Ancient rune voussoir 1")).toBe(1);
-    expect(
-      portal.frame.userData.runtimeBatching.sourceGeometryTypes.includes("ExtrudeGeometry"),
-    ).toBe(true);
-    expect(portal.frame.userData.runtimeBatching.drawCalls).toBe(4);
-    expect(countNamed(portal.frame, "Ancient upper footing collar")).toBe(2);
-    expect(countNamed(portal.frame, "Ancient faceted cap slab")).toBe(2);
-    expect(countNamed(portal.frame, "Ancient pyramidal pillar cap")).toBe(2);
-    expect(countNamed(portal.frame, "Ancient low gate threshold plinth")).toBe(1);
-    const portalSize = boundsSize(portal.root);
-    expect(portalSize.x / portalSize.y).toBeGreaterThan(0.85);
-    expect(portal.root.userData.detailInventory).toContain(
-      "paired low plinth steps and upper footing collars",
+    const { root, profile } = createGate("ancient", materials);
+    const meshes = collectMeshes(root);
+    const size = boundsSize(root);
+    expect(size.x / size.y).toBeGreaterThan(0.85);
+    expect(meshes.filter((mesh) => mesh.material === materials.stone)).toHaveLength(1);
+    expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(2);
+    expect((root.getObjectByName("Portcullis") as THREE.Mesh).material).toBe(materials.iron);
+    const insets = meshes.filter(
+      (mesh) =>
+        mesh.material instanceof THREE.MeshStandardMaterial &&
+        mesh.material.emissive.getHex() === profile.lightColor,
     );
-    const accents = collectMeshes(portal.frame)
-      .map((mesh) => mesh.material)
-      .filter(
-        (material): material is THREE.MeshStandardMaterial =>
-          material instanceof THREE.MeshStandardMaterial && material.name.includes("accent"),
-      );
-    expect(accents.length).toBeGreaterThan(0);
-    expect(accents.every((material) => material.emissiveIntensity <= 0.18)).toBe(true);
-    const frameMaterial = collectMeshes(portal.frame)
-      .map((mesh) => mesh.material)
-      .find(
-        (material): material is THREE.MeshStandardMaterial =>
-          material instanceof THREE.MeshStandardMaterial &&
-          material.name.includes("frame material"),
-      );
-    expect(frameMaterial?.map).toBe(materials.stone.map);
-    const reliefMaterial = collectMeshes(portal.frame)
-      .map((mesh) => mesh.material)
-      .find(
-        (material): material is THREE.MeshStandardMaterial =>
-          material instanceof THREE.MeshStandardMaterial &&
-          material.name === "ancient portal locally lifted stone relief",
-      );
-    expect(reliefMaterial?.map).toBe(materials.stone.map);
-    expect(reliefMaterial?.normalMap).toBe(materials.stone.normalMap);
-    expect(reliefMaterial?.roughnessMap).toBe(materials.stone.roughnessMap);
-    expect(reliefMaterial?.userData.portalRelief).toMatchObject({
-      localValueLift: 0.075,
-      localIndirectFill: 0.095,
-    });
-    expect(reliefMaterial?.emissiveIntensity).toBe(0.095);
-    expect(portal.trim.material.map).toBe(materials.iron.map);
+    expect(insets).toHaveLength(2);
+    for (const inset of insets) expect(inset.material.map).toBe(materials.iron.map);
   });
 });
