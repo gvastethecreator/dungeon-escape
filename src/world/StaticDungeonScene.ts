@@ -3230,7 +3230,7 @@ export class StaticDungeonScene {
     }
 
     // Rank-scaled free loot + health: harder biomes get more recoverability
-    // and more guaranteed floor shotguns.
+    // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     loot.healthDepths.forEach((depth, index) =>
@@ -3279,7 +3279,7 @@ export class StaticDungeonScene {
     const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
     const shotgunSeats = selectShotgunFloorSeats(
       dungeon,
-      loot.shotguns,
+      loot.slots.some((slot) => slot.kind === "shotgun") ? 0 : loot.shotguns,
       pickupExcluded,
       roomFreeCells,
     );

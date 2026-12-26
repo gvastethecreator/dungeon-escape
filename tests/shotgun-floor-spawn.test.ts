@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
-import { FLOOR_SHOTGUN_MIN } from "../src/game/BiomeLootPlan";
 import {
   collectCorridorFloorSeats,
   selectShotgunFloorSeats,
-  SHOTGUN_FLOOR_MIN_SEPARATION,
   SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE,
 } from "../src/world/CorridorLootPlacement";
 import type { GridCell } from "../src/dungeon/types";
@@ -34,24 +32,22 @@ describe("shotgun floor spawn", () => {
     );
   });
 
-  test("places guaranteed floor shotguns along hallways, not chests", () => {
+  test("reserves a single hall seat even for an older multi-gun plan", () => {
     const dungeon = generateDungeon("shotgun-route-spread", {
       roomTarget: 10,
       corridorRadius: 1,
     });
     const empty = { isOccupied: () => false };
-    const seats = selectShotgunFloorSeats(dungeon, FLOOR_SHOTGUN_MIN, empty);
-    expect(seats).toHaveLength(FLOOR_SHOTGUN_MIN);
+    const seats = selectShotgunFloorSeats(dungeon, 3, empty);
+    expect(seats).toHaveLength(1);
     for (const seat of seats) {
       expect(inRoom(dungeon, seat)).toBe(false);
       expect(chebyshev(seat, dungeon.spawn)).toBeGreaterThanOrEqual(
         SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE,
       );
     }
-    expect(chebyshev(seats[0]!, seats[1]!)).toBeGreaterThanOrEqual(SHOTGUN_FLOOR_MIN_SEPARATION);
-    const distances = seats.map((seat) => dungeon.distances[seat.y * dungeon.width + seat.x] ?? -1);
-    expect(Math.min(...distances)).toBeGreaterThan(0);
-    expect(Math.max(...distances) - Math.min(...distances)).toBeGreaterThanOrEqual(4);
+    expect(selectShotgunFloorSeats(dungeon, 0, empty)).toHaveLength(0);
+    expect(dungeon.distances[seats[0]!.y * dungeon.width + seats[0]!.x]).toBeGreaterThan(0);
   });
 
   test("falls back to rooms only when the hall is already taken", () => {

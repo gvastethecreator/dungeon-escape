@@ -1,6 +1,5 @@
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import { spreadDepthFractions } from "../game/BiomeLootPlan";
 import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
 import { isPlacementOccupied, type PlacementOccupancyQuery } from "./PropPlacement";
 
@@ -13,9 +12,6 @@ const CARDINALS: ReadonlyArray<readonly [number, number]> = [
 
 /** Keep floor shotguns off the first hallway tiles beside spawn. */
 export const SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE = 5;
-/** Chebyshev gap between two floor shotguns so they do not share one short hall. */
-export const SHOTGUN_FLOOR_MIN_SEPARATION = 7;
-
 function chebyshev(a: GridCell, b: GridCell): number {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 }
@@ -82,93 +78,26 @@ function sortByRoute(dungeon: DungeonData, seats: readonly GridCell[]): GridCell
   });
 }
 
-function isSeparated(cell: GridCell, picked: readonly GridCell[], minSeparation: number): boolean {
-  return picked.every((other) => chebyshev(cell, other) >= minSeparation);
-}
-
-function pickAlongRoute(
-  dungeon: DungeonData,
-  seats: readonly GridCell[],
-  count: number,
-  already: readonly GridCell[],
-  minSeparation: number,
-): GridCell[] {
-  if (seats.length === 0 || count <= 0) return [];
-  const ordered = sortByRoute(dungeon, seats);
-  const depths = spreadDepthFractions(count, 0.2, 0.62);
-  const picked: GridCell[] = [...already];
-  const chosen: GridCell[] = [];
-  const used = new Set(already.map((cell) => cell.y * dungeon.width + cell.x));
-
-  const tryClaim = (gap: number): void => {
-    for (const depth of depths) {
-      if (chosen.length >= count) return;
-      const target = Math.min(
-        ordered.length - 1,
-        Math.max(0, Math.round(depth * (ordered.length - 1))),
-      );
-      for (let radius = 0; radius < ordered.length; radius += 1) {
-        const indexes =
-          radius === 0
-            ? [target]
-            : [target + radius, target - radius].filter(
-                (index) => index >= 0 && index < ordered.length,
-              );
-        let claimed = false;
-        for (const index of indexes) {
-          const seat = ordered[index]!;
-          const key = seat.y * dungeon.width + seat.x;
-          if (used.has(key) || pathDistance(dungeon, seat) < 0) continue;
-          if (!isSeparated(seat, picked, gap)) continue;
-          used.add(key);
-          picked.push(seat);
-          chosen.push(seat);
-          claimed = true;
-          break;
-        }
-        if (claimed) break;
-      }
-    }
-  };
-
-  tryClaim(minSeparation);
-  if (chosen.length < count) tryClaim(Math.max(3, Math.floor(minSeparation / 2)));
-  if (chosen.length < count) tryClaim(1);
-  return chosen;
-}
-
-/**
- * Prefer corridor tiles spread along the spawn-to-exit route. Rooms are only
- * a fallback when the hall has too few free seats.
- */
+/** Reserve a single reachable position halfway along the route, away from spawn. */
 export function selectShotgunFloorSeats(
   dungeon: DungeonData,
   count: number,
   occupied: PlacementOccupancyQuery,
   roomFallbackSeats: readonly GridCell[] = [],
 ): GridCell[] {
-  const n = Math.max(0, Math.floor(count));
-  if (n === 0) return [];
-  const corridor = collectCorridorFloorSeats(dungeon).filter((cell) => {
-    if (isPlacementOccupied(occupied, cell)) return false;
-    if (chebyshev(cell, dungeon.spawn) < SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE) return false;
-    return pathDistance(dungeon, cell) >= 0;
-  });
-  const fromHall = pickAlongRoute(dungeon, corridor, n, [], SHOTGUN_FLOOR_MIN_SEPARATION);
-  if (fromHall.length >= n) return fromHall;
-  const used = new Set(fromHall.map((cell) => `${cell.x},${cell.y}`));
-  const fallback = roomFallbackSeats.filter((cell) => {
-    if (used.has(`${cell.x},${cell.y}`)) return false;
-    if (isPlacementOccupied(occupied, cell)) return false;
-    if (chebyshev(cell, dungeon.spawn) < SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE) return false;
-    return pathDistance(dungeon, cell) >= 0;
-  });
-  const fromRooms = pickAlongRoute(
-    dungeon,
-    fallback,
-    n - fromHall.length,
-    fromHall,
-    SHOTGUN_FLOOR_MIN_SEPARATION,
-  );
-  return [...fromHall, ...fromRooms];
+  if (count < 1) return [];
+  for (const candidates of [collectCorridorFloorSeats(dungeon), roomFallbackSeats]) {
+    const ordered = sortByRoute(
+      dungeon,
+      candidates.filter(
+        (cell) =>
+          !isPlacementOccupied(occupied, cell) &&
+          chebyshev(cell, dungeon.spawn) >= SHOTGUN_FLOOR_MIN_SPAWN_DISTANCE &&
+          pathDistance(dungeon, cell) >= 0,
+      ),
+    );
+    const seat = ordered[Math.floor(ordered.length / 2)];
+    if (seat) return [seat];
+  }
+  return [];
 }
