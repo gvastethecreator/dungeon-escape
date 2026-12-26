@@ -129,7 +129,7 @@ const TEMPLATE = `
   <div class="uc-wells" role="group" aria-label="Biome">${listBiomeIdentities()
     .map(
       ({ id, label }) =>
-        `<button type="button" data-act="biome:${id}" style="--well:rgb(${LOOKS[id].paper.join(" ")});--rim:${LOOKS[id].route}"><i></i><span>${label}</span></button>`,
+        `<button type="button" data-act="biome:${id}" data-biome-id="${id}"><i></i><span>${label}</span></button>`,
     )
     .join("")}</div>
   <div class="uc-settings">

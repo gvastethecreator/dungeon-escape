@@ -1,3 +1,4 @@
+import { actionNames, movementAction } from "../input/actionNames";
 import { elements } from "./AppElements";
 
 const ORB_SPLASH_DROPS = 16;
@@ -95,5 +96,10 @@ export function updateDashHud(ratio: number): void {
   dashState.textContent = ready ? "Ready" : `${percent}%`;
   dashMeter.style.setProperty("--fill", `${percent}%`);
   dashMeter.setAttribute("aria-valuenow", String(percent));
-  dashMeter.setAttribute("aria-valuetext", ready ? "Dash ready" : `Dash charging, ${percent}%`);
+  dashMeter.setAttribute(
+    "aria-valuetext",
+    ready
+      ? actionNames[movementAction] + " ready"
+      : `${actionNames[movementAction]} charging, ${percent}%`,
+  );
 }

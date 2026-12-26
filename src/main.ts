@@ -1,3 +1,4 @@
+import { GateCompass } from "./ui/GateCompass";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
@@ -1978,10 +1979,18 @@ function updateReadout(): void {
     : "CELL —";
 }
 
+const compass = new GateCompass(document.getElementById("gate-compass")!);
 function drawMap(force = false): void {
   if (!dungeon) return;
   const player = controller.getState();
   const exploration = floorExploration.activeView();
+  compass.sync(
+    dungeon,
+    player.position,
+    player.lookYaw,
+    world.isGateOpen,
+    world.mirrorCurseRemaining > 0,
+  );
   const features = world.getMinimapFeatures();
   if (
     !minimapDrawInvalidator.shouldDraw(
@@ -1997,6 +2006,7 @@ function drawMap(force = false): void {
   drawMinimap(elements.minimap, dungeon, player.cell, {
     features,
     viewport: minimapViewport,
+    chests: world.getActiveFloorRuntime()?.chests,
     explored: exploration.explored,
     playerYaw: player.lookYaw,
     staticLayerKey: exploration.exploredCount,

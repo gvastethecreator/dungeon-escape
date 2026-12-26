@@ -4,17 +4,14 @@
   --desk-line: #2b241c;
   --chalk: #d9d3c5;
   --chalk-dim: #a39c8d;
-  --wax: #e2572b;
-  --slip: #e6d9b8;
-  --slip-ink: #1b140e;
-  --slip-line: #8d7a57;
+  --wax: #ffbd58;
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 148px auto;
+  grid-template-rows: auto minmax(0, 1fr) min(15vh, 148px) auto;
   background: var(--desk);
   color: var(--chalk);
-  font: 14px/1.35 var(--font-pixel);
+  font: 16px/1.35 var(--font-pixel);
   text-align: left;
 }
 
@@ -27,63 +24,46 @@
   outline: none;
 }
 
-.uc button,
 .uc input {
-  min-height: 36px;
-  margin: 0;
-  border: 2px solid #3a3630;
-  border-radius: 0;
-  background: #1b1917;
-  box-shadow: none;
-  color: var(--chalk);
+  background: #100d0c;
+  color: var(--lite);
   font: inherit;
-  letter-spacing: normal;
-  text-transform: none;
+  min-height: 36px;
+  border: 3px ridge #87633a;
 }
-
 .uc button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 6px 11px;
-  cursor: pointer;
-  white-space: nowrap;
+  padding: 0 17px 3px;
+  height: 42px;
+  min-height: 38px;
+  font: inherit;
+  letter-spacing: 0;
+  min-width: 0;
+  gap: 6px;
 }
-
-.uc button:where(:hover:not(:disabled)) {
-  border-color: #6a6355;
-  background: #2a2723;
+.uc button:before {
+  border-image-width: 11px 16px;
 }
-
 .uc button:disabled {
-  cursor: default;
-  opacity: 0.42;
+  opacity: 0.55;
 }
-
-.uc button[aria-pressed="true"],
-.uc button[aria-expanded="true"] {
-  border-color: var(--chalk);
-  background: var(--chalk);
-  color: #14120f;
+.uc button:focus:after {
+  top: 100%;
+  left: 50%;
+  rotate: -90deg;
 }
-
-.uc button:focus-visible,
-.uc input:focus-visible {
-  outline: 3px solid var(--wax);
-  outline-offset: 2px;
-}
-
 .uc .uc-play {
-  border-color: #d0603a;
-  background: #a63a1c;
-  color: #fff4e8;
+  padding-inline: 32px;
 }
-
-.uc .uc-play:hover:not(:disabled) {
-  background: #bf4823;
+.uc .uc-bar h2:before {
+  content: "";
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  vertical-align: middle;
+  margin-right: 10px;
+  image-rendering: pixelated;
+  background: url("/assets/ui/relicario/hammer.webp") center/contain no-repeat;
 }
-
 .uc svg {
   flex: none;
   width: 18px;
@@ -100,7 +80,9 @@
   display: flex;
   align-items: center;
   gap: 10px 16px;
-  padding: 8px 14px;
+  padding: 16px 24px;
+  position: relative;
+  isolation: isolate;
   border-bottom: 3px solid var(--desk-line);
 }
 
@@ -160,6 +142,7 @@
   max-width: 170px;
   gap: 6px;
   color: var(--paper-ink);
+  text-shadow: 0 3px #140805;
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -180,46 +163,30 @@
   gap: 6px;
 }
 
-/* Slips of paper */
 .uc-slip {
-  background: var(--slip);
-  box-shadow: 5px 6px 0 rgb(0 0 0 / 50%);
-  color: var(--slip-ink);
-  font-size: 13px;
+  isolation: isolate;
+  font-size: 15px;
+  color: #fff2d9;
+  filter: drop-shadow(4px 5px 4px #000b);
 }
-
-.uc-slip button,
-.uc-slip input {
-  min-height: 32px;
-  border-color: var(--slip-line);
-  background: transparent;
-  color: var(--slip-ink);
-}
-
 .uc-slip button {
-  padding: 4px 7px;
+  padding: 0 10px 3px;
+  height: 36px;
+  font-size: 15px;
 }
-
-.uc-slip button:where(:hover:not(:disabled)) {
-  border-color: #4d3d29;
-  background: #d2c196;
+.uc-slip button:before,
+.uc-dial button:before {
+  border-image-width: 9px;
 }
-
-.uc-slip button[aria-pressed="true"] {
-  border-color: var(--slip-ink);
-  background: var(--slip-ink);
-  color: var(--slip);
-}
-
 .uc-room {
   position: absolute;
   z-index: 3;
   top: 0;
   left: 0;
   display: grid;
-  width: 248px;
+  width: 286px;
   gap: 9px;
-  padding: 12px;
+  padding: 21px;
 }
 
 /* A dragged room must stay in sight. */
@@ -266,7 +233,7 @@
   grid-template-columns: auto auto;
   gap: 5px 14px;
   margin: 0;
-  padding: 14px 16px;
+  padding: 24px;
 }
 
 .uc-keys dd {
@@ -284,7 +251,9 @@
 .uc-desk {
   display: grid;
   gap: 10px;
-  padding: 11px 14px 13px;
+  padding: 18px 24px;
+  position: relative;
+  isolation: isolate;
   border-top: 3px solid var(--desk-line);
 }
 
@@ -300,14 +269,55 @@
   gap: 8px 18px;
 }
 
-.uc-wells i {
-  width: 15px;
-  height: 18px;
-  border: 2px solid #0b0a09;
-  border-top: 6px solid var(--rim);
-  background: var(--well);
+.uc-wells {
+  flex-wrap: nowrap;
 }
-
+.uc-wells button {
+  flex: 1;
+  padding: 0 7px 2px;
+  height: 55px;
+  font-size: 15px;
+}
+.uc-wells i {
+  width: 30px;
+  height: 32px;
+  background: var(--vista) 80% 45%/cover;
+  filter: brightness(1.55);
+}
+.uc-keys dt {
+  color: var(--gold);
+}
+.uc-bar h2,
+.uc-room header b,
+.uc-title b {
+  color: var(--lite);
+}
+.uc-intro .uc-title {
+  max-width: none;
+  isolation: isolate;
+  padding: 24px 38px;
+  left: 3%;
+  top: 5%;
+}
+.uc-intro .uc-title:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  image-rendering: pixelated;
+  border-image: url("/assets/ui/relicario/rail.webp") 12 fill/20px repeat;
+}
+@media (max-width: 1300px) {
+  .uc-wells i {
+    display: none;
+  }
+  .uc {
+    font-size: 14px;
+  }
+  .uc-wells button {
+    font-size: 13px;
+  }
+}
 .uc-dial,
 .uc-seed {
   display: flex;
@@ -424,5 +434,50 @@
 
   .uc-new {
     margin-left: 0 !important;
+  }
+}
+
+.uc .uc-tools button,
+.uc .uc-bar button:not(.uc-play) {
+  padding-inline: 21px;
+}
+.uc-title small,
+.uc-say {
+  font-size: 16px;
+}
+.uc-room header b {
+  font-size: 24px;
+}
+.uc-keys {
+  left: 193px;
+}
+@media (max-width: 1450px) {
+  .uc-wells button {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .uc-wells i {
+    width: 23px;
+  }
+  .uc .uc-tools button,
+  .uc .uc-bar button:not(.uc-play) {
+    padding-inline: 15px;
+  }
+  .uc-say {
+    font-size: 14px;
+  }
+  .uc-keys {
+    left: 160px;
+  }
+}
+@media (max-width: 900px) {
+  .uc-wells button {
+    min-width: 100px;
+  }
+  .uc-wells i {
+    display: block;
+  }
+  .uc-title small {
+    font-size: 13px;
   }
 }

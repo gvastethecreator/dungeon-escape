@@ -1,3 +1,4 @@
+import { bindingName } from "../input/actionNames";
 import {
   INPUT_PROFILES,
   MENU_ACTIONS,
@@ -19,25 +20,6 @@ const profiles: Record<InputProfile, string> = {
   "keyboard-only": "Keyboard only",
   gamepad: "Gamepad",
 };
-const actions: Record<PlayerAction | MenuAction, string> = {
-  move: "Move",
-  look: "Look",
-  jump: "Jump / wall jump",
-  dash: "Dash",
-  interact: "Interact",
-  fire: "Fire shotgun",
-  snapTurnLeft: "Turn left 90°",
-  snapTurnRight: "Turn right 90°",
-  map: "Map",
-  pause: "Pause",
-  up: "Up",
-  down: "Down",
-  left: "Left",
-  right: "Right",
-  accept: "Select",
-  back: "Back",
-};
-
 function showBindings<T extends PlayerAction | MenuAction>(
   list: HTMLElement,
   keys: readonly T[],
@@ -49,8 +31,14 @@ function showBindings<T extends PlayerAction | MenuAction>(
     if (!label) continue;
     const action = document.createElement("dt");
     const value = document.createElement("dd");
-    action.textContent = actions[key];
-    value.textContent = label;
+    action.textContent = bindingName(key);
+    for (const part of label.split(" / ")) {
+      if (value.childNodes.length) value.append(" / ");
+      const cap = document.createElement("kbd");
+      cap.textContent = part;
+      cap.classList.toggle("mouse", /mouse|click/i.test(part));
+      value.append(cap);
+    }
     list.append(action, value);
   }
 }
@@ -78,6 +66,20 @@ export function bindSettingsPages(
     profileGroup.append(button);
     return button;
   });
+  for (const slider of document.querySelectorAll<HTMLInputElement>(
+    ".options-fx input[type=range]",
+  )) {
+    const paint = () =>
+      slider.style.setProperty(
+        "--level",
+        (100 * (slider.valueAsNumber - Number(slider.min))) /
+          (Number(slider.max) - Number(slider.min)) +
+          "%",
+      );
+    slider.addEventListener("input", paint);
+    document.getElementById("options-settings")!.addEventListener("click", paint);
+    paint();
+  }
   function save(change: Partial<InputSettings>) {
     if (!controls.write(change)) setStatus("Could not save settings.");
     syncValues();
@@ -91,6 +93,8 @@ export function bindSettingsPages(
   }
   function syncProfile() {
     const { profile } = controls.read();
+    playList.classList.toggle("pad", profile === "gamepad");
+    menuList.classList.toggle("pad", profile === "gamepad");
     buttons.forEach((button, i) =>
       button.setAttribute("aria-pressed", String(INPUT_PROFILES[i] === profile)),
     );

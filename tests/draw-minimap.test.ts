@@ -1,3 +1,4 @@
+import { gateBearing, GateCompass } from "../src/ui/GateCompass";
 import { describe, expect, test } from "bun:test";
 
 import { FLOOR, WALL } from "../src/dungeon/generateDungeon";
@@ -20,6 +21,7 @@ function makeCanvasStub(width = 200, height = 120) {
     fillRect: () => calls.push({ op: "fillRect" }),
     drawImage: () => calls.push({ op: "drawImage" }),
     beginPath: () => calls.push({ op: "beginPath" }),
+    rect: () => calls.push({ op: "rect" }),
     arc: () => calls.push({ op: "arc" }),
     moveTo: () => calls.push({ op: "moveTo" }),
     lineTo: () => calls.push({ op: "lineTo" }),
@@ -79,21 +81,19 @@ function makeDungeon(): DungeonData {
 }
 
 describe("minimap marker layer", () => {
-  test("palette keeps grimdark soot/bone base and adds distinct marker hues", () => {
-    expect(MINIMAP_COLORS.field).toBe("#07090b");
-    expect(MINIMAP_COLORS.floor).toBe("#6e7168");
+  test("slate keeps navigation distinct from ordinary markers", () => {
+    expect(MINIMAP_COLORS.field).toBe("#000000");
+
     expect(MINIMAP_COLORS.enemy).not.toBe(MINIMAP_COLORS.fire);
     expect(MINIMAP_COLORS.key).not.toBe(MINIMAP_COLORS.pickup);
     expect(MINIMAP_COLORS.keyCollected).not.toBe(MINIMAP_COLORS.key);
-    expect(MINIMAP_COLORS.wall).toBe("#1c1f1c");
   });
 
-  test("without features it only draws floor + exit (legacy behaviour)", () => {
+  test("an open room draws its perimeter without internal seams", () => {
     const { canvas, calls } = makeCanvasStub();
     drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 });
-    // Floor cells (5*3=15) + exit (1 fillRect) + field fill = 17 fillRects; player is triangle fills.
-    const fillRects = calls.filter((c) => c.op === "fillRect").length;
-    expect(fillRects).toBeGreaterThanOrEqual(15);
+    expect(calls.filter((c) => c.op === "lineTo")).toHaveLength(16 + 4);
+    expect(calls.some((c) => c.stroke === "#ffffff")).toBe(true);
   });
 
   test("enemy marker paints with the enemy hue", () => {
@@ -145,7 +145,7 @@ describe("minimap marker layer", () => {
     };
     expect(() => drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 }, features)).not.toThrow();
     const strokes = calls.filter((c) => c.op === "stroke");
-    // Doors (cross bars) + spawn ring = at least 2 stroke groups.
+    // Wall contours + spawn ring = at least 2 stroke groups.
     expect(strokes.length).toBeGreaterThanOrEqual(2);
     const wardSignals = calls.filter(
       (c) => c.op === "stroke" && c.stroke === MINIMAP_COLORS.luminousWard,
@@ -176,7 +176,7 @@ describe("minimap marker layer", () => {
       },
     );
 
-    // One explored floor + field + wall silhouettes + player underlay/tip.
+    // One explored floor + field + walls + player underlay/tip.
     // Distant enemy/key/exit/spawn must not paint their hues.
     const enemyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.enemy);
     const keyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.key);
@@ -186,8 +186,8 @@ describe("minimap marker layer", () => {
     // Local fire on the explored cell still shows.
     const fireFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.fire);
     expect(fireFills.length).toBe(1);
-    // Far fewer floor tiles than the full 15-cell room.
-    expect(exitRects).toBeLessThan(10);
+    expect(exitRects).toBe(3);
+    expect(calls.some((c) => c.fill === MINIMAP_COLORS.exit)).toBe(false);
   });
 
   test("player marker is a heading triangle, not a circle", () => {
@@ -225,6 +225,32 @@ describe("minimap marker layer", () => {
     expect(explored.size).toBe(15);
   });
 
+  test("a blind corner turns the gate needle along the corridor and Mirror reverses the turn", () => {
+    const dungeon = makeDungeon();
+    dungeon.grid[1]![3] = WALL;
+    dungeon.grid[2]![3] = WALL;
+    expect(gateBearing(dungeon, 2.5, 2.5)).toBeCloseTo(Math.PI);
+    let angle = "";
+    const dial = {
+      hidden: true,
+      style: {
+        setProperty: (_: string, v: string) => {
+          angle = v;
+        },
+      },
+      classList: { toggle() {} },
+    };
+    const compass = new GateCompass(dial as unknown as HTMLElement);
+    const position = { x: -2.4, z: 0 };
+    compass.sync(dungeon, position, -Math.PI / 2, false, false);
+    expect(dial.hidden).toBe(true);
+    compass.sync(dungeon, position, -Math.PI / 2, true, false);
+    expect(dial.hidden).toBe(false);
+    expect(angle).toBe("90deg");
+    compass.sync(dungeon, position, -Math.PI / 2, true, true);
+    expect(Math.sin((parseFloat(angle) * Math.PI) / 180)).toBeCloseTo(-1);
+  });
+
   test("reuses the static fog canvas when exploration grows", () => {
     let created = 0;
     const previous = globalThis.document;
@@ -235,6 +261,10 @@ describe("minimap marker layer", () => {
         const ctx = {
           setTransform() {},
           clearRect() {},
+          beginPath() {},
+          stroke() {},
+          moveTo() {},
+          lineTo() {},
           fillRect() {},
           fillStyle: "#000",
           drawImage() {},
