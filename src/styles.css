@@ -3071,7 +3071,30 @@ button.interaction-prompt {
   height: 14px;
   margin: 18px 0 10px;
   border: 3px solid #080505;
-  background: linear-gradient(90deg, #f9c259 var(--level), #51443a var(--level));
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(5% - 3px), #100c09 0 5%),
+    linear-gradient(transparent 50%, #2c151343 50%),
+    linear-gradient(90deg, #ffca62 var(--level), #504544 var(--level));
+  box-shadow:
+    0 2px #655349,
+    0 -2px #100d0b;
+  cursor: pointer;
+}
+.options-fx input[type="range"]:focus-visible {
+  outline: 2px solid #ffe7bf;
+  outline-offset: 6px;
+}
+#audio-settings .options-volume {
+  padding-left: 58px;
+  background: url("/assets/ui/relicario/note.webp") left center/42px no-repeat;
+  image-rendering: pixelated;
+}
+#audio-settings [for="effects-volume"] {
+  background-image: url("/assets/ui/relicario/hammer.webp");
+}
+#audio-settings:has(#audio-toggle[aria-pressed="false"]) .options-volume,
+#audio-settings:has(#music-toggle[aria-pressed="false"]) [for="music-volume"] {
+  filter: grayscale(1);
 }
 .options-fx input[type="range"]::-webkit-slider-thumb {
   appearance: none;
