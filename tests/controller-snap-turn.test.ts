@@ -89,7 +89,10 @@ function makeController(): FirstPersonController {
   return controller;
 }
 
-function pulse(controller: FirstPersonController, action: "forward" | "right" | "sprint"): void {
+function pulse(
+  controller: FirstPersonController,
+  action: "forward" | "right" | "sprint" | "jump",
+): void {
   controller.setVirtualAction(action, false);
   controller.setVirtualAction(action, true);
 }
@@ -259,6 +262,54 @@ describe("FirstPersonController dash", () => {
       expect(controller.position.x).toBeGreaterThan(2.7);
       expect(controller.position.x).toBeLessThan(3.3);
     } finally {
+      controller.dispose();
+    }
+  });
+});
+
+describe("FirstPersonController wall jump", () => {
+  test("jumps away from a grid wall without spending the ordinary air jump", () => {
+    const controller = makeController();
+    try {
+      expect(
+        controller.restorePose({
+          x: 2.55,
+          y: 1.62,
+          z: 0,
+          yaw: -Math.PI / 2,
+          pitch: 0,
+          distanceTravelled: 0,
+        }),
+      ).toBe(true);
+      controller.setVirtualAction("forward", true);
+      pulse(controller, "jump");
+      expect(controller.update(1 / 60).jumped).toBe(true);
+      controller.setVirtualAction("jump", false);
+
+      let touchedWall = false;
+      for (let frame = 0; frame < 20; frame += 1) {
+        if (controller.update(1 / 60).blockedX) touchedWall = true;
+      }
+      expect(touchedWall).toBe(true);
+      expect(controller.getState().grounded).toBe(false);
+      controller.setVirtualAction("forward", false);
+
+      const beforeWallJumpX = controller.position.x;
+      pulse(controller, "jump");
+      const wallJump = controller.update(1 / 60);
+      controller.setVirtualAction("jump", false);
+      expect(wallJump.jumped).toBe(true);
+      expect(controller.getState().verticalSpeed).toBeGreaterThan(5);
+      for (let frame = 0; frame < 8; frame += 1) controller.update(1 / 60);
+      expect(controller.position.x).toBeLessThan(beforeWallJumpX - 0.15);
+
+      pulse(controller, "jump");
+      const airJump = controller.update(1 / 60);
+      controller.setVirtualAction("jump", false);
+      expect(airJump.jumped).toBe(true);
+      expect(controller.getState().verticalSpeed).toBeGreaterThan(5);
+    } finally {
+      controller.setVirtualAction("forward", false);
       controller.dispose();
     }
   });
