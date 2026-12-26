@@ -2,9 +2,19 @@ import * as THREE from "three";
 
 // One tile for all scales. Red carries turbulent density, green a fractured
 // bevel, blue the height of the individual slab, alpha fine grain.
+const size = 256;
+
 export function powerGrain() {
-  const size = 256;
   const data = new Uint8Array(size * size * 4);
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.name = "Fissures and convection";
+  const ready = paint(data).then(() => {
+    texture.needsUpdate = true;
+  });
+  return { texture, ready };
+}
+
+async function paint(data: Uint8Array) {
   let seed = 87871;
   const rand = () => ((seed = (Math.imul(1664525, seed) + 1013904223) | 0) >>> 0) / 4294967296;
   const grid = Float32Array.from({ length: size * size }, rand);
@@ -15,11 +25,21 @@ export function powerGrain() {
       j = Math.floor(b);
     const u = THREE.MathUtils.smoothstep(a - i, 0, 1),
       v = THREE.MathUtils.smoothstep(b - j, 0, 1);
-    const at = (p: number, q: number) => grid[(p & (n - 1)) + (q & (n - 1)) * size]!;
+    const mask = n - 1;
+    const x0 = i & mask,
+      x1 = (i + 1) & mask;
+    const y0 = (j & mask) * size,
+      y1 = ((j + 1) & mask) * size;
     const blend = THREE.MathUtils.lerp;
-    return blend(blend(at(i, j), at(i + 1, j), u), blend(at(i, j + 1), at(i + 1, j + 1), u), v);
+    return blend(
+      blend(grid[y0 + x0]!, grid[y0 + x1]!, u),
+      blend(grid[y1 + x0]!, grid[y1 + x1]!, u),
+      v,
+    );
   }
-  for (let y = 0; y < size; y++)
+  for (let y = 0; y < size; y++) {
+    // Keep RNG order across chunks so both backends see the same grain.
+    if (y && y % 32 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     for (let x = 0; x < size; x++) {
       const u = x / size,
         v = y / size;
@@ -48,10 +68,11 @@ export function powerGrain() {
       }
       const gap = Math.sqrt(second) - Math.sqrt(first);
       const edge = Math.exp(-gap * 32) * 0.75 + Math.exp(-gap * 6) * 0.25;
-      data.set([cloud * 255, edge * 255, height * 255, fine * 255], 4 * (y * size + x));
+      const pixel = 4 * (y * size + x);
+      data[pixel] = cloud * 255;
+      data[pixel + 1] = edge * 255;
+      data[pixel + 2] = height * 255;
+      data[pixel + 3] = fine * 255;
     }
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.name = "Fissures and convection";
-  texture.needsUpdate = true;
-  return texture;
+  }
 }

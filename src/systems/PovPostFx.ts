@@ -84,6 +84,8 @@ export class PovPostFx {
   private readonly tslUniforms: PovPostFxTslUniformState | null;
   private readonly tslPipeline: PovPostFxTslPipeline | null;
 
+  private readonly grain = powerGrain();
+  readonly grainReady = this.grain.ready;
   readonly power = {
     hurt: new HurtFilm(),
     clock: new THREE.Vector4(-1, -1, 0, 1),
@@ -98,7 +100,7 @@ export class PovPostFx {
     glassVP: new THREE.Matrix4(),
     pyre: new THREE.Vector3(),
     inverseVP: new THREE.Matrix4(),
-    tile: powerGrain(),
+    tile: this.grain.texture,
     ink: mapInk(),
   };
 
