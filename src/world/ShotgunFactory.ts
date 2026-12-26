@@ -100,6 +100,7 @@ function workshop() {
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     parent.add(new THREE.Mesh(g, material));
+    return g;
   }
   function box(
     parent: THREE.Group,

@@ -283,27 +283,61 @@ export function makeShotgunHands(
     [-4, 53, 38, 21, 20],
     [-12, 54, 37, 19, 18],
   ]);
-  form(grip, skin, "z", [
+  const thumb = form(grip, skin, "z", [
     [-4, 52, 36, 15, 15],
     [-18, 56, 36, 14, 14],
-    [-28, 53, 34, 15, 15],
-    [-36, 45, 31, 12, 13],
+    [-25, 54, 35, 14, 14],
+    [-30, 51, 34, 16, 15],
+    [-33, 49, 33, 15, 15],
+    [-36, 45, 31, 12, 12],
+    [-40, 40, 29, 13, 13],
     [-43, 35, 27, 13, 13],
     [-47, 22, 21, 12, 12],
     [-47, 14, 18, 10, 10],
     [-46, 11, 16, 5, 6],
   ]);
-  form(grip, nail, "z", [
-    [-50, 35, 38, 5, 3],
-    [-52, 31, 37, 7, 3],
-    [-55, 23, 31, 7, 3],
-    [-54, 20, 29, 5, 2],
+  // Project the same skin grain across the joint in one plane. Fall into
+  // shadow on the pad against the walnut and under the glove's rolled edge.
+  const { position, normal, color, uv } = thumb.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    uv.setXY(i, (x + 0.65 * z) * 4.8, 0.875 + (y - 0.04 - 0.42 * z) * 1.22);
+    const light = THREE.MathUtils.smoothstep(normal.getY(i) - 0.48 * normal.getX(i), -0.22, 0.93);
+    const contact = THREE.MathUtils.smoothstep(-x, 0.014, 0.031);
+    const shade = (0.32 + 0.76 * light) * (0.49 + 0.51 * contact);
+    color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * (shade + 0.09));
+  }
+
+  // The darker cuticle follows the pad, with a narrow, chipped nail edge.
+  form(grip, 0x854b39, "z", [
+    [-49, 38, 38, 5, 3],
+    [-51, 34, 38, 9, 3],
+    [-56, 24, 32, 9, 3],
+    [-55, 19, 29, 6, 3],
   ]);
-  // A crease above the nail and the piped edge of the thumb stall.
+  form(grip, nail, "z", [
+    [-50, 36, 40, 5, 2],
+    [-52, 32, 40, 8, 3],
+    [-56, 24, 34, 8, 3],
+    [-56, 20, 31, 6, 2],
+  ]);
+  form(grip, 0xe9bb92, "z", [
+    [-61, 24, 32, 1],
+    [-56, 23, 35, 1.6],
+    [-50, 21, 35, 1],
+  ]);
+  form(grip, 0x734131, "z", [
+    [-49, 48, 35, 1],
+    [-45, 47, 42, 1.4],
+    [-39, 44, 46, 1.3],
+    [-33, 40, 44, 0.5],
+  ]);
   form(grip, 0x945b41, "z", [
-    [-41, 48, 43, 1],
-    [-43, 46, 43, 1.4],
-    [-46, 42, 40, 1],
+    [-44, 52, 40, 0.7],
+    [-40, 50, 46, 1.1],
+    [-35, 47, 48, 0.6],
   ]);
   form(grip, welt, "z", [
     [-5, 53, 38, 21, 21],
