@@ -96,17 +96,18 @@ describe("gamepad input", () => {
     expect(frame.actions.fire.pressed).toBe(false);
   });
 
-  test("B selects a single burst on press, including when run changes while held", () => {
+  test("B crouches on press and taps dash on release, including when run changes while held", () => {
     const pad = createPad();
     const mapper = new InputMapper({ settings: settings(), gamepad: () => pad });
     pad.axes[0] = -1;
     press(pad, 1);
     const lateral = mapper.update(1 / 60);
-    expect(lateral.actions.dash.pressed).toBe(true);
-    expect(lateral.actions.slide.held).toBe(false);
-    expect(lateral.dashX).toBe(-1);
-    expect(mapper.update(1 / 60).actions.dash.pressed).toBe(false);
+    expect(lateral.actions.dash.pressed).toBe(false);
+    expect(lateral.actions.slide.held).toBe(true);
+    expect(lateral.moveX).toBe(-1);
     press(pad, 1, 0);
+    expect(mapper.update(1 / 60).actions.dash.pressed).toBe(true);
+    expect(mapper.update(1 / 60).actions.dash.pressed).toBe(false);
     pad.axes[0] = 0;
     pad.axes[1] = -1;
     mapper.update(1 / 60);

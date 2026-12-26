@@ -193,7 +193,7 @@ export function syncControlLabels(mapExpanded: boolean): void {
     controls.actionLabel(movementAction)?.replaceAll(" / ", "/") +
     " " +
     action;
-  const description = `${action} and ${actionNames.dash} share a charge · ${controls.actionLabel("dash")}`;
+  const description = `${controls.actionLabel("dash")} · Hold to crouch · Dash and slide share a charge`;
   elements.dashMeter.setAttribute("aria-label", description);
   elements.dashMeter.title = description;
   document.querySelector<HTMLElement>(".touch-look [data-move=dash]")!.textContent =

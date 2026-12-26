@@ -206,7 +206,9 @@ describe("Play HUD structure (Relicario)", () => {
     const { InputMapper } = await import("../src/input");
     const mapper = new InputMapper();
     const label = mapper.getActionLabel.bind(mapper);
-    expect(COPY.status.exploring(label)).toContain("Shift run · C / Ctrl slide while running");
+    expect(COPY.status.exploring(label)).toContain(
+      "Shift run · Hold C to crouch · Tap while moving to dash or running to slide",
+    );
     expect(COPY.status.enterPlay(label)).toContain("Right click");
     expect(COPY.status.exploring(label)).toContain("Left click fire");
     expect(COPY.status.exploring(label)).toContain("E / Left click interact");
