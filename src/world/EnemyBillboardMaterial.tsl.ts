@@ -5,7 +5,7 @@ import { coatWGSL } from "./CreatureCoat";
  */
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
-import { MeshStandardNodeMaterial } from "three/webgpu";
+import { MeshStandardNodeMaterial, type Node } from "three/webgpu";
 import {
   Fn,
   normalMap,
@@ -123,7 +123,7 @@ export function createEnemyBillboardMaterialTsl(
     return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
   })();
   const surface = albedo.mul(shade).mul(min(coat.z, 0).mul(0.94).add(1));
-  let shaftLight = vec3(0);
+  let shaftLight: Node<"vec3"> = vec3(0);
   if (material.normalMap) {
     const shape = texture(
       material.normalMap,
