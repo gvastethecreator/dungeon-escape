@@ -195,18 +195,21 @@ export class LocalLightGrid {
       }
       let column = -Infinity,
         visible = false;
-      const halfWidth = Math.sqrt(Math.max(0, extentSq - dz * dz)) / STEP;
+      const dzSq = dz * dz;
+      const halfWidth = Math.sqrt(Math.max(0, extentSq - dzSq)) / STEP;
       const limitX = Math.min(SIZE - 2, cx + halfWidth);
       for (let i = Math.max(startX, Math.ceil(cx - halfWidth)); i <= limitX; i++) {
+        // Walls and an already occluded tile cannot receive any of this light.
+        const index = (j * SIZE + i) * 4;
+        if (this.data[index + 3] === 255) continue;
+        const target = this.columns[i]!;
+        if (target === column && !visible) continue;
         const dx = (i - cx) * STEP;
-        const d2 = dx * dx + dz * dz;
+        const d2 = dx * dx + dzSq;
         const falloff = 1 - d2 / radiusSq;
         if (falloff <= 0) continue;
         let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
         if (skipDim && energy < halfByte - 1e-10) continue;
-        const index = (j * SIZE + i) * 4;
-        if (this.data[index + 3] === 255) continue;
-        const target = this.columns[i]!;
         if (target !== column) {
           column = target;
           const slot = target - firstColumn;
