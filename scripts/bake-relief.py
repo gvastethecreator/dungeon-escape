@@ -50,6 +50,16 @@ def surface(folder, layer):
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
         h = gaussian_filter(h, .8)
         rough = np.where(brace, .43, .81) + wear * .05
+        if mood == "ancient":
+            # Raised iron straps cross the plank seams. Cut the grooves only
+            # in the wood, using the actual board boundaries in the plate.
+            dx = np.min(abs(center[..., None] - np.array([.5, 14.5, 31.5, 51.5, 71.5, 91.5, 109.5])), axis=2)
+            joints = np.clip(1 - dx / 2.5, 0, 1)
+            iron = gaussian_filter(brace.astype(float), .65)
+            fibres = gaussian_filter(noise(.6), (4, .3), mode="wrap")
+            h += (1 - iron) * (grain * .78 + fibres * .092 - joints * .22)
+            rough += (1 - iron) * (.19 * joints - .12 * fibres)
+            save(folder / "door-metalness.webp", .02 + iron * (.75 + wear * .035))
         if mood == "backrooms":
             # Dented enamel. The paint chips follow the actual scrapes, with
             # fine surface texture on the panels and smoother rolled borders.

@@ -1290,7 +1290,14 @@ export class StaticDungeonScene {
         material.emissiveIntensity = 0.19;
         material.normalScale.setScalar(this.activeMood.id === "backrooms" ? 2.8 : 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
-        if (this.activeMood.id === "ancient") material.color.multiplyScalar(0.48);
+        if (this.activeMood.id === "ancient") {
+          // The fire is already red-rich. Keep headroom for the grain in
+          // that channel and a neutral fill on the shaded side of the leaf.
+          material.color.setRGB(0.105, 0.39, 0.63);
+          material.emissive.setHex(0xd3d9e1);
+          material.emissiveIntensity = 0.074;
+          material.normalScale.setScalar(1.34);
+        }
         if (this.activeMood.id === "backrooms") material.color.multiplyScalar(0.46);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
         material.metalness = doorSurface.metalness
@@ -1311,6 +1318,11 @@ export class StaticDungeonScene {
         material.color.setHex(profile.hardwareTint);
         material.emissive.setHex(this.activeMood.lanternColor);
         material.emissiveIntensity = 0.055;
+        if (this.activeMood.id === "ancient") {
+          material.emissive.setHex(0x9099a8);
+          material.emissiveIntensity = 0.024;
+          material.roughness = 0.66;
+        }
         material.userData.sharedDungeonMaterial = false;
         material.userData.doorHardware = true;
       },
