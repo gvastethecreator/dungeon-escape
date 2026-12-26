@@ -6,7 +6,7 @@ describe("PickupFeedback", () => {
     expect(
       projectPickupFeedback({
         mapReveal: true,
-        keyId: "ember",
+        keyId: "bone",
         restoreResolve: true,
       }),
     ).toEqual({ kind: "map", kickerKey: "itemFound", restoreResolve: true });
@@ -71,10 +71,10 @@ describe("PickupFeedback", () => {
       kickerKey: "itemFound",
       restoreResolve: true,
     });
-    expect(projectPickupFeedback({ keyId: "ash" })).toEqual({
+    expect(projectPickupFeedback({ keyId: "eye" })).toEqual({
       kind: "key",
       kickerKey: "itemFound",
-      keyId: "ash",
+      keyId: "eye",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({})).toEqual({

@@ -984,7 +984,7 @@ kbd {
 
 .welcome-biome-picker__back {
   margin: 0 0 6px;
-  padding: 0;
+  padding: 10px 16px;
   border: 0;
   background: transparent;
   color: var(--ash);
@@ -4976,7 +4976,7 @@ kbd {
 }
 
 .app-shell[data-engine-mode="play"] #options-home {
-  color: var(--bone-dim);
+  color: var(--bone);
 }
 
 .app-shell[data-engine-mode="play"] .pause-command__mark {
@@ -5060,7 +5060,7 @@ kbd {
 
 .app-shell[data-engine-mode="play"] .pause-command--danger,
 .app-shell[data-engine-mode="play"] #options-restart {
-  color: rgb(190 150 150);
+  color: #f2c4ba;
 }
 
 .app-shell[data-engine-mode="play"] .pause-command--danger:hover,

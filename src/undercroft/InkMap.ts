@@ -7,15 +7,15 @@ export const KIND_LABELS: Record<Mark, string> = {
   entrance: "Entrance",
   exit: "Gate",
   safe: "Rest",
-  skirmish: "Skirmish",
-  arena: "Arena",
+  skirmish: "Threat",
+  arena: "Danger",
   treasure: "Treasure",
   key: "Key",
   lock: "Locked",
 };
 
 const NOTES: Partial<Record<Mark, string>> = {
-  arena: "A hard fight. Arrive in one piece.",
+  arena: "Keep moving. Find the exit.",
   treasure: "A dead end that pays.",
   safe: "A place to breathe.",
   key: "All four open the way out.",
