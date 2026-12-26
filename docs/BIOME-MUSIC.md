@@ -1,53 +1,36 @@
-# Game music
+# Dungeon Escape score
 
-Dungeon Escape uses original looping arrangements in sixteen bars. Each has a call, a reply, a variation and a rest. A contrasting phrase inverts the motif before the final return. `GameAudio` resolves the active cue from the screen, biome, and gate state. Music group gain is `0.288`.
+All music is original. The score uses Game Music Composer's Neo-SPC Compact renderer, with circular mixing and one common loop clock per biome. Ancient has 32 bars. The other cues have 24. The melodies, answers, accents and harmony live in the score scripts. The mode column gives semitones above the tonic, with A and B for 10 and 11.
 
-## Screen beds
+| Biome     | Cue                | Tonic | Mode    | BPM | Meter | Lead and response             |
+| --------- | ------------------ | ----- | ------- | --: | ----- | ----------------------------- |
+| Ancient   | Los cuatro dientes | D     | 023579A |  96 | 4/4   | Vibraphone and flute          |
+| Molten    | Boca de horno      | F     | 013578A | 112 | 4/4   | Muted brass and guitar        |
+| Frost     | La grieta azul     | D     | 024679B |  72 | 3/4   | Vibraphone and wood flute     |
+| Grim      | La cripta cuenta   | A     | 023578B |  90 | 4/4   | Organ and choir               |
+| Verdant   | Nido de helechos   | C     | 024579A | 102 | 3/4   | Wood flute and nylon guitar   |
+| Ash       | La huella seca     | B     | 013568A |  84 | 3/4   | Dark reed and muted guitar    |
+| Iron      | Turno de noche     | E     | 023579A | 126 | 5/4   | Clavinet and muted brass      |
+| Obsidian  | Filo doble         | F♯    | 014578B | 108 | 4/4   | Harpsichord and strings       |
+| Sunken    | Bajo la marea      | G     | 023578A |  78 | 3/4   | Ocarina and harp              |
+| Fungal    | Bajo las esporas   | B♭    | 013579A | 120 | 7/8   | Pizzicato and accordion       |
+| Backrooms | La planta vacía    | C     | 024679A |  88 | 4/4   | Prepared piano and vibraphone |
 
-| Screen          | Cue                | Runtime asset            | Job                                      |
-| --------------- | ------------------ | ------------------------ | ---------------------------------------- |
-| Welcome home    | Threshold Ember    | `music-menu.ogg`         | Invite, then hush under the menu         |
-| Hall of Escapes | Names in Stone     | `music-hall.ogg`         | Honor recorded names without a march     |
-| Biome picker    | Choose the Descent | `music-biome-select.ogg` | Curious, still behind the list           |
-| Win             | Open Air           | `music-win.ogg`          | Relief after escape, not a fanfare       |
-| Lose            | Last Wick          | `music-lose.ogg`         | Lantern failing; death SFX stay in front |
+`BiomeScore` fades layers on the next quarter note. If a layer decodes late it starts at the exploration track's current phase. The exploration gain is 0.54. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 0.81. Opening the gate replaces the two threat layers with a 0.90 response. Music bypasses the room and retains the player's volume and mute settings.
 
-## Exploration beds
+All four stereo loops decode at 22,050 Hz on higher-rate devices. The longest set is Ancient at 53.83 MiB of PCM. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
 
-| Biome     | Cue                 | Runtime asset               |
-| --------- | ------------------- | --------------------------- |
-| Ancient   | Dust Litany         | `music-biome-ancient.ogg`   |
-| Molten    | Slag Breath         | `music-biome-molten.ogg`    |
-| Frost     | Still Glass         | `music-biome-frost.ogg`     |
-| Grim      | Bone Interval       | `music-biome-grim.ogg`      |
-| Verdant   | Root Hum            | `music-biome-verdant.ogg`   |
-| Ash       | Cinder Veil         | `music-biome-ash.ogg`       |
-| Iron      | Bolt Murmur         | `music-biome-iron.ogg`      |
-| Obsidian  | Mirror Undercurrent | `music-biome-obsidian.ogg`  |
-| Sunken    | Pressure Drift      | `music-biome-sunken.ogg`    |
-| Fungal    | Spore Drift         | `music-biome-fungal.ogg`    |
-| Backrooms | Fluorescent Hum     | `music-biome-backrooms.ogg` |
+## Screens
 
-## Gate music after the fourth key
+The menu plays _La primera llave_, the leaderboard _Los nombres_, the picker _El atlas_ and the covered map change _La escalera_. Victory plays _Aire libre_ and defeat _La última brasa_. Screens loop independently of the dungeon threat clock.
 
-The gate tracks retain the original `-portal.ogg` filenames. They use the same key, mode, and motif as the biome's exploration bed. Tempo rises by 16 BPM and the inner pulse thickens slightly so the open gate feels urgent without covering footsteps or threats.
+## Rebuild
 
-| Biome     | Cue             | Runtime asset                      | BPM (explore → gate) |
-| --------- | --------------- | ---------------------------------- | -------------------- |
-| Ancient   | Unsealed Dust   | `music-biome-ancient-portal.ogg`   | 62 → 78              |
-| Molten    | Ember Path      | `music-biome-molten-portal.ogg`    | 70 → 86              |
-| Frost     | Fracture Light  | `music-biome-frost-portal.ogg`     | 58 → 74              |
-| Grim      | Procession Stir | `music-biome-grim-portal.ogg`      | 64 → 80              |
-| Verdant   | Canopy Wake     | `music-biome-verdant-portal.ogg`   | 68 → 84              |
-| Ash       | Buried Glow     | `music-biome-ash-portal.ogg`       | 60 → 76              |
-| Iron      | Gear Lift       | `music-biome-iron-portal.ogg`      | 72 → 88              |
-| Obsidian  | Glass Tilt      | `music-biome-obsidian-portal.ogg`  | 66 → 82              |
-| Sunken    | Surface Pull    | `music-biome-sunken-portal.ogg`    | 58 → 74              |
-| Fungal    | Bloom Pulse     | `music-biome-fungal-portal.ogg`    | 64 → 80              |
-| Backrooms | Exit Flicker    | `music-biome-backrooms-portal.ogg` | 70 → 86              |
+Use the installed Game Music Composer folder with its Compact bank, Python, FFmpeg and the dependencies in [Audio](AUDIO.md). Keep the two scratch folders separate.
 
-## Production record
+```powershell
+python -B scripts/ancient-score.py $composer .scratch/score-ancient
+python -B scripts/generate-game-music.py $composer .scratch/score-other
+```
 
-- Run `python -B scripts/generate-game-music.py` with the Python dependencies in [Audio](AUDIO.md). To render individual arrangements add `--cue ancient_explore --cue ancient_portal`.
-- The score table sets the tonic, mode, meter, tempo, lead, melody and bass degrees. The renderer synthesizes the instruments, wraps note tails and stereo reflections at the loop boundary, and measures the decoded Ogg Vorbis files.
-- Level measurements do not replace a listening pass.
+Append cue IDs to the second command for a partial render, for example `frost iron menu`. Only Ogg Vorbis loops go into the runtime. Keep the original bank private. The composer's `data/soundbank-provenance.json` records the CC0 sources. Change tempo in both the arrangement and `src/audio/BiomeScore.ts` together.
