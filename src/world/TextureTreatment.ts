@@ -549,7 +549,16 @@ float bfFbm( vec2 p ) {
 	vec2 bfQ = bfAn.y > 0.6
 		? vBfWorldPos.xz
 		: ( bfAn.x > bfAn.z ? vBfWorldPos.zy : vBfWorldPos.xy );
-	float bfMacro = bfFbm( bfQ * 0.33 );
+	#ifdef USE_AOMAP
+    // Trade two procedural octaves for the actual stepped depth of the joint.
+    float bfMacro = bfValueNoise(bfQ * 0.33) * 0.875;
+    float relief = texture2D(aoMap, vAoMapUv).r;
+    diffuseColor.rgb *= 0.46 + 0.56 * smoothstep(0.19,0.72,relief);
+    float skirting = 1.0 - smoothstep(0.1,0.13,vBfWorldPos.y);
+    diffuseColor.rgb *= 1.0 - skirting * (1.0 - bfAn.y) * 0.62;
+    #else
+    float bfMacro = bfFbm( bfQ * 0.33 );
+    #endif
 	float bfVar = mix( 0.69, 1.22, bfMacro );
 	// Damp grime band where vertical masonry meets the floor.
 	float bfGrime = (1.0 - smoothstep( 0.04, 1.1, vBfWorldPos.y )) * ( 1.0 - bfAn.y );
@@ -574,6 +583,14 @@ float bfFbm( vec2 p ) {
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
         float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
         totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade;
+        #ifdef USE_AOMAP
+          float wet = 1.0 - smoothstep(0.36,0.64,roughnessFactor);
+          // Broken glints follow the light pool and the viewing angle.
+          float grazing = 1.0 - abs(dot(normal,normalize(vViewPosition)));
+          float glint = floor(4.0 * grazing * grazing + 0.5)*0.25;
+          totalEmissiveRadiance += spill.rgb * wet * heightFade * (0.015 + 0.74*glint);
+          diffuseColor.rgb *= 1.0 - wet * 0.39;
+        #endif
         `,
         );
     }

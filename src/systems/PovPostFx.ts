@@ -100,6 +100,17 @@ export class PovPostFx {
     ink: mapInk(),
   };
 
+  private readonly air = new THREE.Vector4(0, 0, 0, 0);
+  private readonly clip = new THREE.Vector2(0.08, 120);
+
+  setMood(mood: string): void {
+    // Shadow hue, with the current exploration fog density in w.
+    if (mood === "ancient") this.air.set(0.83, 0.9, 1.07, 1);
+    else if (mood === "frost") this.air.set(0.75, 0.99, 1.18, 1);
+    else if (mood === "backrooms") this.air.set(1.01, 1, 0.74, 1);
+    else this.air.set(0, 0, 0, 0);
+  }
+
   private width = 1;
   private height = 1;
   private enabled = true;
@@ -128,6 +139,8 @@ export class PovPostFx {
       );
       const stage = build(this.power);
       this.tslUniforms = stage.uniforms;
+      this.tslUniforms.uAir.value = this.air;
+      this.tslUniforms.uClip.value = this.clip;
       this.tslPipeline = stage.pipeline;
       return;
     }
@@ -143,6 +156,8 @@ export class PovPostFx {
 
     this.material = new THREE.ShaderMaterial({
       uniforms: {
+        uAir: { value: this.air },
+        uClip: { value: this.clip },
         tDiffuse: { value: this.sceneTarget.texture },
         ublessings: { value: this.power.blessings },
         uafflictions: { value: this.power.afflictions },
@@ -199,6 +214,8 @@ export class PovPostFx {
         uniform float uCriticalRed;
         uniform float uHeatwave;
         uniform float uWaterWarp;
+        uniform vec4 uAir;
+        uniform vec2 uClip;
         uniform float uToxinGreen;
         uniform float uIceBlue;
         uniform float uSpikeEdge;
@@ -236,6 +253,7 @@ export class PovPostFx {
           glow += texture2D(tDiffuse, uv - vec2(0.0, glowStep.y)).rgb * 0.17;
 
           float highlight = smoothstep(0.34, 0.92, luma(center));
+          if(uAir.x>0.0) return glow;
           return glow * vec3(1.08, 0.91, 0.76) * highlight;
         }
 
@@ -293,11 +311,15 @@ export class PovPostFx {
             (random(vec2(crtFrame, 13.0)) - 0.5) * jitterGate * uCrtEnabled * 0.2 / max(uResolution.x, 1.0),
             0.0
           );
-          float ca = uChromatic + uCrtEnabled * 0.00022;
+          float gradeWeight = step(0.01,uAir.x);
+          float ca = uChromatic * (1.0-0.84*gradeWeight) + uCrtEnabled * 0.00022;
           vec2 heat = heatwaveOffset(vUv, uHeatwave);
           vec2 water = waterWarpOffset(vUv, uWaterWarp);
           vec2 sampleUv = vUv + heat + water + crtJitter;
 
+          vec2 grid = max(floor(uResolution * 0.93),vec2(1.0));
+          vec2 cell = floor(sampleUv*grid);
+          sampleUv = mix(sampleUv,(cell+0.5)/grid,gradeWeight);
           vec2 uvG = pincushion(sampleUv, k);
           // Radial chromatic: R/B pull slightly along the same warp direction.
           vec2 centered = vUv * 2.0 - 1.0;
@@ -321,7 +343,14 @@ export class PovPostFx {
           if (maskB < 0.5) b = fallback.b;
 
           vec3 baseColor = vec3(r, g, b);
-          vec3 crtGlow = crtHalation(uvG, fallback) * uCrtEnabled * uCrtHalation;
+          vec3 surround = crtHalation(uvG, fallback);
+          vec3 crtGlow = surround * uCrtEnabled * uCrtHalation;
+          if(gradeWeight>0.0) {
+            // Share the four CRT taps between edge diffusion and hot highlights.
+            float bright = smoothstep(0.22,0.82,max(surround.r,max(surround.g,surround.b)));
+            crtGlow *= bright;
+            baseColor = mix(baseColor,surround,0.14) + surround*bright*0.065;
+          }
           baseColor += crtGlow;
           float baseLuma = luma(baseColor);
           vec3 criticalColor = vec3(
@@ -353,6 +382,19 @@ export class PovPostFx {
             clamp(uSpikeEdge * edge, 0.0, 1.0)
           );
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
+          if(gradeWeight>0.0) {
+            float z = texture2D(uDepth,uvG).x;
+            float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
+            float veil = smoothstep(0.12,1.35,distanceZ*uAir.w);
+            float value = max(luma(gradedColor),0.0);
+            float dark = 1.0-smoothstep(0.003,0.17,value);
+            gradedColor = mix(gradedColor,vec3(value),0.48*veil);
+            gradedColor *= mix(vec3(1.0),uAir.rgb,0.44*dark) * (1.0-0.12*dark);
+            vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
+            float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
+            vec3 bands = floor(encoded*68.0+dither)/68.0;
+            gradedColor = mix(gradedColor,bands*bands,0.44);
+          }
           vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
@@ -368,7 +410,7 @@ export class PovPostFx {
           float grainB = fract(sin(dot(grainCoord * 1.37 + grainFrame * 0.71, vec2(39.346, 11.135))) * 23421.631);
           float grain = (grainA * 0.62 + grainB * 0.38) - 0.5;
           float grainResponse = mix(0.52, 1.0, smoothstep(0.03, 0.42, luma(gradedColor)));
-          gradedColor += grain * uGrain * grainResponse;
+          gradedColor += grain * uGrain * grainResponse * mix(1.0,0.24,gradeWeight);
           float scanPhase = cos(gl_FragCoord.y * 1.5707963) * 0.5 + 0.5;
           float scanBeam = mix(0.88, 1.035, scanPhase) *
             mix(0.97, 1.025, smoothstep(0.08, 0.78, luma(gradedColor)));
@@ -446,7 +488,8 @@ export class PovPostFx {
     const u = this.tslUniforms;
     return (
       !!u &&
-      (this.power.clock.x >= 0 ||
+      (this.air.x > 0 ||
+        this.power.clock.x >= 0 ||
         this.power.clock.y >= 0 ||
         this.power.clock.z > 0 ||
         this.power.relic.w > 0 ||
@@ -564,6 +607,10 @@ export class PovPostFx {
    * Draw scene → RT → fullscreen warp. When disabled, falls back to a normal render.
    */
   render(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    if (this.air.x > 0) {
+      this.air.w = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0;
+      if (camera instanceof THREE.PerspectiveCamera) this.clip.set(camera.near, camera.far);
+    }
     const { clock, relic, inverseVP, eye } = this.power;
     if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
       camera.updateWorldMatrix(true, false);

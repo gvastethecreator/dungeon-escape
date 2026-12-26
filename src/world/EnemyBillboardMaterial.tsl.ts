@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
   Fn,
+  normalMap,
   sin,
   wgslFn,
   attribute,
@@ -122,7 +123,20 @@ export function createEnemyBillboardMaterialTsl(
     return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
   })();
   const surface = albedo.mul(shade).mul(min(coat.z, 0).mul(0.94).add(1));
-  nodeMaterial.colorNode = vec4(surface, texel.a);
+  if (material.normalMap) {
+    const shape = texture(
+      material.normalMap,
+      atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
+    );
+    const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.32);
+    nodeMaterial.normalNode = normalMap(vec3(shape.xy, shape.z.sub(rim)));
+    nodeMaterial.roughnessNode = select(
+      eyes.x.greaterThan(0).and(d.lessThan(2.2)),
+      float(0.28),
+      float(0.96),
+    );
+    nodeMaterial.colorNode = vec4(surface.mul(shape.a.mul(0.48).add(0.56)), texel.a);
+  } else nodeMaterial.colorNode = vec4(surface, texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))
     .mul(smoothstep(0.5, 0.92, depth));

@@ -293,9 +293,11 @@ describe("StaticDungeonScene", () => {
           nearWall?: boolean;
         }>;
       };
-      expect(distribution.copiesPerDefinition).toEqual({ wall: 5, ceiling: 4 });
-      expect(distribution.requestedTotal).toBe(82);
-      expect(distribution.placements).toHaveLength(82);
+      const fewer = ["ancient", "frost", "backrooms"].includes(moodId);
+      const copies = fewer ? { wall: 3, ceiling: 2 } : { wall: 5, ceiling: 4 };
+      expect(distribution.copiesPerDefinition).toEqual(copies);
+      expect(distribution.requestedTotal).toBe(fewer ? 46 : 82);
+      expect(distribution.placements).toHaveLength(fewer ? 46 : 82);
       const propUsage = new Map<string, number>();
       for (const placement of distribution.placements) {
         propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
@@ -307,14 +309,14 @@ describe("StaticDungeonScene", () => {
             .filter((placement) => placement.surface === "wall")
             .map((placement) => propUsage.get(placement.id)),
         ),
-      ).toEqual(new Set([5]));
+      ).toEqual(new Set([copies.wall]));
       expect(
         new Set(
           distribution.placements
             .filter((placement) => placement.surface === "ceiling")
             .map((placement) => propUsage.get(placement.id)),
         ),
-      ).toEqual(new Set([4]));
+      ).toEqual(new Set([copies.ceiling]));
       expect(distribution.placements.some((placement) => placement.corridor)).toBe(true);
       expect(
         distribution.placements
@@ -597,7 +599,7 @@ describe("StaticDungeonScene", () => {
         pickups: 39,
         beams: 5,
         lights: 12,
-        props: 234,
+        props: 168,
       });
       expect(backrooms.solidCells.size).toBe(20);
       expect(backrooms.solidColliders).toHaveLength(20);

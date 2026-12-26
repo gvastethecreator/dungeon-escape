@@ -21,6 +21,8 @@ import {
   mix,
   normalize,
   normalWorld,
+  normalView,
+  positionViewDirection,
   positionWorld,
   replaceDefaultUV,
   select,
@@ -72,7 +74,7 @@ const bfFbm = /*@__PURE__*/ Fn(([pInput]: [any]) => {
   return v;
 });
 
-const dungeonSurfaceMacroVariation = /*@__PURE__*/ Fn(() => {
+function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
   const bfAn = abs(normalize(normalWorld));
   // Project along the dominant axis so walls/floors/ceilings all vary in-plane.
   const bfQ = select(
@@ -84,15 +86,24 @@ const dungeonSurfaceMacroVariation = /*@__PURE__*/ Fn(() => {
       vec2(positionWorld.x, positionWorld.y),
     ),
   );
-  const bfMacro = bfFbm(bfQ.mul(0.33));
+  const bfMacro = material.aoMap ? bfValueNoise(bfQ.mul(0.33)).mul(0.875) : bfFbm(bfQ.mul(0.33));
   const bfVar = mix(float(0.69), float(1.22), bfMacro).toVar();
   // Damp grime band where vertical masonry meets the floor.
   const bfGrime = float(1)
     .sub(smoothstep(0.04, 1.1, positionWorld.y))
     .mul(float(1).sub(bfAn.y));
   bfVar.mulAssign(float(1).sub(bfGrime.mul(0.3)));
+  if (material.aoMap) {
+    const relief = texture(
+      material.aoMap,
+      uv().add(attribute("aTileUvOffset", "vec2")).mul(DUNGEON_SURFACE_WORLD_UV_SCALE),
+    ).r;
+    bfVar.mulAssign(smoothstep(0.19, 0.72, relief).mul(0.56).add(0.46));
+    const skirting = smoothstep(0.1, 0.13, positionWorld.y).oneMinus();
+    bfVar.mulAssign(skirting.mul(bfAn.y.oneMinus()).mul(0.62).oneMinus());
+  }
   return bfVar;
-});
+}
 
 /**
  * TSL / WebGPU path: same tile UV offset, literal FBM macro variation, and floor
@@ -117,15 +128,32 @@ export function enableDungeonSurfaceShaderTsl(
   material.contextNode = replaceDefaultUV(() => uv().add(tileUvOffset).mul(uvScale));
   // colorNode replaces NodeMaterial's default diffuse path. `materialColor`
   // already samples `material.map` × `material.color` (MaterialNode.COLOR).
-  const base = materialColor.mul(dungeonSurfaceMacroVariation());
+  const base = Fn(() => materialColor.mul(dungeonSurfaceMacroVariation(material)))();
   if (grid) {
     const window = uniform(grid.transform);
     const uvLight = positionWorld.xz.add(normalWorld.xz.mul(0.18)).sub(window.xy).mul(window.z);
     const spill = texture(grid.map, uvLight);
     const stone = base.rgb.mul(spill.a.mul(0.78).oneMinus());
-    material.colorNode = vec4(stone, 1);
+    const wetMask = Fn(() => {
+      if (!material.aoMap || !material.roughnessMap) return float(0);
+      return smoothstep(
+        0.36,
+        0.64,
+        texture(material.roughnessMap, uv().add(tileUvOffset).mul(uvScale)).g.mul(
+          material.roughness,
+        ),
+      ).oneMinus();
+    })();
+    material.colorNode = vec4(stone.mul(wetMask.mul(0.39).oneMinus()), 1);
     const heightFade = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
-    material.emissiveNode = materialEmissive.add(stone.mul(spill.rgb).mul(4).mul(heightFade));
+    material.emissiveNode = Fn(() => {
+      const bounce = materialEmissive.add(stone.mul(spill.rgb).mul(4).mul(heightFade));
+      if (!material.aoMap || !material.roughnessMap) return bounce;
+      const wet = wetMask;
+      const grazing = abs(dot(normalView, positionViewDirection)).oneMinus();
+      const glint = floor(grazing.mul(grazing).mul(4).add(0.5)).mul(0.25);
+      return bounce.add(spill.rgb.mul(wet).mul(heightFade).mul(glint.mul(0.74).add(0.015)));
+    })();
   } else material.colorNode = base;
   material.customProgramCacheKey = () =>
     grid ? DUNGEON_SURFACE_TSL_CACHE_KEY + "-spill" : DUNGEON_SURFACE_TSL_CACHE_KEY;

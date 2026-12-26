@@ -227,13 +227,12 @@ export class FixedSceneEffects {
       halo.visible = showHalo;
       if (!(halo instanceof THREE.Mesh)) continue;
       const material = halo.material;
-      if (material instanceof THREE.ShaderMaterial && material.userData.volumetricSpace) {
-        const current = getVolumetricBeamStrength(halo);
-        if (current === null) continue;
+      const current = getVolumetricBeamStrength(halo);
+      if (current !== null) {
         const baseStrength = (halo.userData.baseStrength as number | undefined) ?? current;
         if (halo.userData.baseStrength === undefined) halo.userData.baseStrength = baseStrength;
         setVolumetricBeamStrength(halo, baseStrength * fade);
-        tickVolumetricBeamTime(halo, frame.elapsed + effect.phase);
+        tickVolumetricBeamTime(halo, frame.reducedMotion ? 0 : frame.elapsed + effect.phase);
         continue;
       }
       if (material && !Array.isArray(material) && "opacity" in material) {

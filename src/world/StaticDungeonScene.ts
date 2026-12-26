@@ -44,7 +44,7 @@ import type {
   DungeonRoom,
   GridCell,
 } from "../dungeon/types";
-import { AssetLibrary } from "./AssetLibrary";
+import { AssetLibrary, hasRelief } from "./AssetLibrary";
 import {
   createBiomeFloorSpriteMaterial,
   createBiomeWallDecalMaterial,
@@ -1253,7 +1253,8 @@ export class StaticDungeonScene {
         material.roughnessMap = doorSurface.roughness;
         material.metalnessMap = doorSurface.metalness;
         material.bumpMap = null;
-        material.aoMap = null;
+        material.aoMap = hasRelief(this.activeMood.id) ? doorSurface.roughness : null;
+        material.aoMapIntensity = 0.64;
         // A dim reflected lantern tint keeps the opening legible past the beam.
         material.emissiveMap = doorSurface.albedo;
         material.emissive.setHex(this.activeMood.lanternColor);
@@ -2108,14 +2109,33 @@ export class StaticDungeonScene {
       );
       panel.name = "Fluorescent light panel glow";
       panel.position.y = -0.065;
-      root.add(frame, panel);
+      // A central ballast separates the two tubes. The cone shares the
+      // ceiling fixture transform and terminates at the carpet.
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.042, 0.036), this.materials.iron);
+      rail.position.y = -0.072;
+      const haze = createVolumetricBeam(
+        roomLight.backrooms.shaft,
+        this.wallHeight - 0.14,
+        1.48,
+        0.046,
+        {
+          role: "ambient",
+          topRadius: 0.42,
+          blending: THREE.NormalBlending,
+          fog: true,
+          toneMapped: true,
+        },
+      );
+      haze.position.y = -0.1;
+      haze.scale.set(2.18, 1, 1.4);
+      root.add(frame, panel, rail, haze);
 
       this.add(root);
       this.registerFireEffect({
         root,
         flame: panel,
         flameDetails: [],
-        halos: [],
+        halos: [haze],
         light: null,
         baseIntensity: 0,
         baseY: panel.position.y,
@@ -2316,15 +2336,37 @@ export class StaticDungeonScene {
     const facets = id === "obsidian" || id === "fungal" || id === "grim" || id === "frost";
     const count = id === "iron" ? 5 : id === "molten" ? 37 : 13;
     const source = new THREE.InstancedMesh(
-      facets || id === "molten" ? new THREE.OctahedronGeometry(1) : new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({
-        color: 0x161413,
-        emissive: roomLight[id].shaft,
-        emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : ground ? 0.63 : 0.34,
-        roughness: 0.94,
-      }),
+      id === "frost"
+        ? new THREE.CylinderGeometry(1, 0.04, 1, 5)
+        : facets || id === "molten"
+          ? new THREE.OctahedronGeometry(1)
+          : new THREE.BoxGeometry(1, 1, 1),
+      id === "frost"
+        ? new THREE.MeshBasicMaterial({ color: roomLight.frost.shaft, vertexColors: true })
+        : new THREE.MeshStandardMaterial({
+            color: 0x161413,
+            emissive: roomLight[id].shaft,
+            emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : ground ? 0.63 : 0.34,
+            roughness: 0.94,
+          }),
       count,
     );
+    if (id === "frost") {
+      // Hard facets at the mouth of the crack, fading towards the tips.
+      const crystal = source.geometry.toNonIndexed();
+      source.geometry.dispose();
+      source.geometry = crystal;
+      const { position, normal } = crystal.attributes;
+      const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+      for (let i = 0; i < position.count; i += 3) {
+        const glint = Math.max(0, normal.getX(i) + normal.getZ(i) * 0.6);
+        for (let j = i; j < i + 3; j++) {
+          const v = (0.24 + glint * glint * 1.75) * (position.getY(j) + 0.78);
+          colors.setXYZ(j, v, v, v);
+        }
+      }
+      crystal.setAttribute("color", colors);
+    }
     source.name = mood.label + " light source";
     source.userData.warmupVariant = "room-light";
     source.position.set(beam.position.x, ground ? 0.016 : this.wallHeight - 0.022, beam.position.z);
@@ -2343,8 +2385,15 @@ export class StaticDungeonScene {
         piece.position.set(x, 0, -Math.sin(x * 2.4) * 0.53 + Math.sin(a) * 0.18);
         piece.rotation.y = a;
         piece.scale.set(0.026 + size, 0.012 + size * 0.33, 0.009 + size * 0.45);
+      } else if (id === "frost") {
+        const length = 0.08 + size * 6;
+        piece.position.set(t * 0.089, -length * 0.42, Math.cos(a) * 0.085);
+        piece.scale.set(0.035 + size, length, 0.034 + size);
+        piece.rotation.z = Math.sin(a) * 0.095;
+        piece.rotation.y = a;
+        source.setColorAt(i, new THREE.Color().setScalar(0.043 + size * 4.8));
       } else if (facets) {
-        const spike = id === "obsidian" || id === "frost";
+        const spike = id === "obsidian";
         const radius = id === "grim" ? 0.32 : id === "fungal" ? r * 1.6 : r;
         piece.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
         piece.scale.set(
@@ -2397,7 +2446,8 @@ export class StaticDungeonScene {
         center.x += (index % 2 ? -1 : 1) * (room.width / 2 - 1.5) * this.tileSize;
         center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
       }
-      const beam = createVolumetricBeam(shaft.shaft, shaft.height, shaft.width, 0.115, {
+      const aperture = mood.id === "frost" ? 1.04 : mood.id === "ancient" ? 1.38 : shaft.width;
+      const beam = createVolumetricBeam(shaft.shaft, shaft.height, aperture, 0.115, {
         role: "ambient",
         blending: THREE.NormalBlending,
         fog: true,
@@ -2595,7 +2645,10 @@ export class StaticDungeonScene {
     };
     // Wall decals batch cheaply, while hanging cards remain individual animated
     // meshes. Bias density toward architecture without returning floor clutter.
-    const copiesPerDefinition = Object.freeze({ wall: 5, ceiling: 4 });
+    const relief = hasRelief(this.activeMood.id);
+    const copiesPerDefinition = Object.freeze(
+      relief ? { wall: 3, ceiling: 2 } : { wall: 5, ceiling: 4 },
+    );
     const wallBudget = wallDefinitions.length * copiesPerDefinition.wall;
     const ceilingBudget = ceilingDefinitions.length * copiesPerDefinition.ceiling;
     const maxProps = wallBudget + ceilingBudget;
@@ -2703,6 +2756,9 @@ export class StaticDungeonScene {
     };
 
     let added = 0;
+    const stains: THREE.Matrix4[] = [];
+    const sockets: THREE.Matrix4[] = [];
+    const mount = new THREE.Object3D();
     const wallBatches = new Map<
       string,
       { definition: BiomeSpriteDecorDefinition; matrices: THREE.Matrix4[] }
@@ -2732,13 +2788,32 @@ export class StaticDungeonScene {
       const key = `${definition.slot}`;
       const batch = wallBatches.get(key) ?? { definition, matrices: [] };
       batch.matrices.push(this.tempMatrix.clone());
+      if (relief) {
+        const { width, height } = definition.worldSize;
+        mount.position.copy(this.tempPosition);
+        mount.quaternion.copy(this.tempQuaternion);
+        mount.translateZ(-0.018);
+        mount.position.y -= height * 0.055;
+        mount.scale.set(width * scale * 1.65, height * scale * 1.58, 1);
+        mount.updateMatrix();
+        stains.push(mount.matrix.clone());
+        // One continuous cleat spans both sides, even on narrow props.
+        mount.position.copy(this.tempPosition);
+        mount.translateZ(-0.024);
+        mount.position.y += height * scale * 0.23;
+        mount.scale.set(width * scale * 0.84, 0.064, 0.044);
+        mount.updateMatrix();
+        sockets.push(mount.matrix.clone());
+      }
       wallBatches.set(key, batch);
     }
     for (const { definition, matrices } of wallBatches.values()) {
-      const geometry = new THREE.PlaneGeometry(
-        definition.worldSize.width,
-        definition.worldSize.height,
-      );
+      // The artist already letterboxed each silhouette in a square atlas cell.
+      // A second aspect correction squeezed ladders and stretched pipework.
+      const size = Math.max(definition.worldSize.width, definition.worldSize.height);
+      const geometry = relief
+        ? new THREE.PlaneGeometry(size, size)
+        : new THREE.PlaneGeometry(definition.worldSize.width, definition.worldSize.height);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -2784,10 +2859,13 @@ export class StaticDungeonScene {
       const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
       const width = definition.worldSize.width * scale;
       const height = definition.worldSize.height * scale;
-      const geometry = new THREE.PlaneGeometry(width, height);
+      const span = Math.max(width, height);
+      const geometry = relief
+        ? new THREE.PlaneGeometry(span, span)
+        : new THREE.PlaneGeometry(width, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
-        (definition.anchor.y - 0.5) * height,
+        (definition.anchor.y - 0.5) * (relief ? span : height),
         0,
       );
       applyBiomeDecorAtlasUv(geometry, definition.slot);
@@ -2802,6 +2880,18 @@ export class StaticDungeonScene {
       const maxWallTurn = corridorFacing?.maxWallTurn;
       const sprite = new THREE.Mesh(geometry, material);
       sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset, p.z);
+      if (relief) {
+        mount.position.set(p.x, this.wallHeight - 0.009, p.z);
+        mount.rotation.set(Math.PI / 2, 0, 0);
+        mount.scale.set(width * 1.48, width * 1.48, 1);
+        mount.updateMatrix();
+        stains.push(mount.matrix.clone());
+        mount.rotation.set(0, baseYaw, 0);
+        mount.position.y -= 0.066;
+        mount.scale.set(width * 0.74, 0.185, width * 0.62);
+        mount.updateMatrix();
+        sockets.push(mount.matrix.clone());
+      }
       sprite.rotation.order = "YXZ";
       sprite.rotation.y = baseYaw;
       sprite.name = `${this.activeMood.label} ${definition.label} ceiling hanging`;
@@ -2845,6 +2935,27 @@ export class StaticDungeonScene {
       this.add(sprite);
       added += 1;
     }
+    if (stains.length) {
+      const grime = new THREE.MeshBasicMaterial({
+        map: this.getStaticContactShadowTexture(),
+        color: 0x050403,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.82,
+      });
+      const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
+      contact.name = "Damp around fixings";
+      contact.renderOrder = 2;
+      const iron = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(),
+        this.materials.iron,
+        sockets.length,
+      );
+      iron.name = "Wall clamps and ceiling sockets";
+      stains.forEach((matrix, index) => contact.setMatrixAt(index, matrix));
+      sockets.forEach((matrix, index) => iron.setMatrixAt(index, matrix));
+      this.add(contact, iron);
+    }
     this.stats.props += added;
   }
 
@@ -2882,7 +2993,29 @@ export class StaticDungeonScene {
       cells: Array<{ cell: GridCell; rot: number; y: number; scaleY?: number }>;
     };
     const hangingPlacements: Placement[] = [];
+    const relief = hasRelief(this.activeMood.id);
     const hangingTemplates = new Map<string, THREE.Group>();
+    const makeHanger = (kind: Parameters<typeof createHanging>[1], style: number) => {
+      const root = createHanging(this.materials, kind, profile.hangingLength, style);
+      if (relief)
+        root.traverse((part) => {
+          if (
+            !(part instanceof THREE.Mesh) ||
+            part.material.userData.materialRole !== "readable-hanging-chain-iron"
+          )
+            return;
+          part.material = getDungeonMaterialVariant(
+            this.materials.iron,
+            "hanging:weathered",
+            (iron) => {
+              iron.emissiveIntensity = 0.014;
+              iron.roughness = 0.51;
+              iron.envMapIntensity = 0.46;
+            },
+          );
+        });
+      return root;
+    };
     const profile = getBiomeDecorationProfile(this.activeMood.id);
 
     for (const room of dungeon.rooms) {
@@ -2898,9 +3031,12 @@ export class StaticDungeonScene {
         const count = Math.max(
           1,
           Math.min(
-            10,
+            relief ? 5 : 10,
             Math.round(
-              (hangingArea / 14) * this.decorDensity * 2.6 * profile.hangingDensity +
+              (hangingArea / 14) *
+                this.decorDensity *
+                (relief ? 1.1 : 2.6) *
+                profile.hangingDensity +
                 (room.width >= 6 || room.height >= 6 ? 1.2 : 0.35),
             ),
           ),
@@ -2932,7 +3068,7 @@ export class StaticDungeonScene {
             if (!template) {
               template = this.getAtmosphereTemplate(
                 `hanging:${this.activeMood.id}:${kind}:${profile.hangingLength}:${style}`,
-                () => createHanging(this.materials, kind, profile.hangingLength, style),
+                () => makeHanger(kind, style),
               );
               hangingTemplates.set(key, template);
             }
@@ -2964,7 +3100,7 @@ export class StaticDungeonScene {
         ),
     );
     const corridorHangCount = Math.min(
-      12,
+      relief ? 6 : 12,
       Math.max(0, Math.round((corridorHangSeats.length / 8) * this.decorDensity)),
     );
     const selectedCorridorHangs = pickSpreadSeats(
@@ -2977,7 +3113,7 @@ export class StaticDungeonScene {
       const style = Math.abs(dungeon.seedHash) % 4;
       const template = this.getAtmosphereTemplate(
         `hanging:${this.activeMood.id}:${kind}:${profile.hangingLength}:${style}`,
-        () => createHanging(this.materials, kind, profile.hangingLength, style),
+        () => makeHanger(kind, style),
       );
       for (const cell of selectedCorridorHangs) this.reserveCeilingObjectCell(cell);
       hangingPlacements.push({

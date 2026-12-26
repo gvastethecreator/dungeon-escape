@@ -15,6 +15,7 @@ import {
   type ShaderProgramMode,
 } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
+import { spriteRelief } from "./AssetLibrary";
 import type { WallSpriteTextures } from "./AssetLibrary";
 import {
   biomeSurfacePalette,
@@ -107,7 +108,16 @@ export function integrateBiomeDecorShader(
       vec3 biomeDecorSurfaceTone = diffuse * biomeDecorSurfaceValue;
       diffuseColor.rgb = mix(vec3(biomeDecorLuma), diffuseColor.rgb, float(${blend.saturation}));
       diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, ${blend.weight});
-      diffuseColor.rgb *= ${blend.value};`,
+      diffuseColor.rgb *= ${blend.value};
+      #ifdef USE_NORMALMAP
+        float height = texture2D(normalMap,vNormalMapUv).a;
+        diffuseColor.rgb *= 0.36 + 0.54 * height;
+        #ifdef USE_INSTANCING
+          // Wall cards cast a tight offset silhouette onto the stone.
+          float contact = texture2D(map, vMapUv + vec2(-0.0023,0.006)).a;
+          if(diffuseColor.a < 0.08 && contact > 0.35) diffuseColor = vec4(vec3(0.0),contact*0.58);
+        #endif
+      #endif`,
     );
   }
   const fogChunk = "#include <fog_fragment>";
@@ -186,6 +196,7 @@ function createBiomeWallDecalMaterialGlsl(
   const palette = biomeSurfacePalette(mood.id, "wall");
   const material = new THREE.MeshStandardMaterial({
     map: texture,
+    normalMap: spriteRelief(texture),
     color: biomeDecorTint(mood, "wall"),
     // The authored atlas is intentionally dark; white self-light preserves its
     // own hue instead of multiplying it by another low-value biome swatch.
@@ -208,6 +219,10 @@ function createBiomeWallDecalMaterialGlsl(
     fog: true,
   });
   material.toneMapped = true;
+  if (material.normalMap) {
+    material.emissiveIntensity *= 0.18;
+    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+  }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
   material.userData.sharedDungeonMaterial = true;
@@ -254,6 +269,7 @@ function createBiomeFloorSpriteMaterialGlsl(
   const palette = biomeSurfacePalette(mood.id, paletteRole);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
+    normalMap: spriteRelief(texture),
     color:
       placement === "ceiling-hanging"
         ? biomeCeilingDecorTint(mood)
@@ -274,6 +290,10 @@ function createBiomeFloorSpriteMaterialGlsl(
     fog: true,
   });
   material.toneMapped = true;
+  if (material.normalMap) {
+    material.emissiveIntensity *= 0.18;
+    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+  }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;
   material.userData.sharedDungeonMaterial = true;

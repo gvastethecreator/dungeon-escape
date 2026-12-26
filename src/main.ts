@@ -1769,6 +1769,7 @@ function applyAtmosphereFromParams(): void {
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
   lighting.applyMood(mood);
+  povPost.setMood(mood.id);
   playView.setMood(mood);
   return mood;
 }
