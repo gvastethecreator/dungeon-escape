@@ -389,11 +389,11 @@ export class LocalLightGrid {
         const light =
           THREE.MathUtils.smoothstep(fx.age, 0, 0.12) *
           (1 - THREE.MathUtils.smoothstep(fx.age, 0.36, 0.92)) *
-          (reduced ? 10 : 78);
+          (reduced ? 10 : 59);
         const stone = this.position.set(
-          fx.contact.x - fx.dx * 0.86,
+          fx.contact.x - fx.dx * 0.77 - fx.dz * fx.sign * 1.46,
           1.18,
-          fx.contact.z - fx.dz * 0.86,
+          fx.contact.z - fx.dz * 0.77 + fx.dx * fx.sign * 1.46,
         );
         this.color.setHex(0xff9c38);
         this.spill(dungeon, tile, stone, 8.4, light * 1.8);

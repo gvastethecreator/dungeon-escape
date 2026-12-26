@@ -94,7 +94,9 @@ export class PowerMoment {
     // replacement by spin must never leave a fragment in the following view.
     let mirror = -1;
     if (inWorld && world.mirrorCurseRemaining > 0) {
-      mirror = MIRROR_CURSE_DURATION_SECONDS - world.mirrorCurseRemaining;
+      // The last positive double can otherwise round up to the break frame
+      // in a float uniform while the canvas is still horizontally reflected.
+      mirror = MIRROR_CURSE_DURATION_SECONDS - Math.max(0.0001, world.mirrorCurseRemaining);
     } else if (
       inWorld &&
       !world.spinCurseRemaining &&

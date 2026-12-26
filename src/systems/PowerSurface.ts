@@ -117,7 +117,7 @@ const worldSurface = /* glsl */ `
       float hit=exp(-abs(age-.17)*22.0);
       float glow=(strike*.49+hit*.39)*drift/(1.0+dot(delta,delta)*.32);
       float gleam=step(.52,fiber)*.35;
-      lit+=gold*(glow*rock*(.4+gleam)+.084*hit*relief*drift);
+      lit+=gold*(glow*rock*(.4+gleam)+.047*hit*relief*drift*exp(-dot(delta,delta)*.12));
     }
     // Magma fills the joints before a discharge tears through them.
     if(blessings[1].w>=0.0 && fire<0.0){

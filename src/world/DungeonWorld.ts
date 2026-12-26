@@ -769,7 +769,10 @@ export class DungeonWorld {
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
     );
     this.group.add(this.matter.mesh);
-    this.luminousWardVfx = new LuminousWardVfx(this.textureLifecycle.textureSink);
+    this.luminousWardVfx = new LuminousWardVfx(
+      this.textureLifecycle.textureSink,
+      this.surfaceMaterials.corridor,
+    );
     this.group.add(this.luminousWardVfx.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
     this.group.add(this.cullBrandVfx.root);

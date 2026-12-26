@@ -3592,10 +3592,7 @@ function syncSoundscape(
   reflected: boolean,
 ): void {
   camera.getWorldDirection(audioForward);
-  if (reflected) {
-    audioForward.x *= -1;
-    audioForward.z *= -1;
-  }
+  audio.setSpatialReflection(reflected);
   audio.setListener(camera.position, audioForward);
   // World anchors move far slower than render frames. A bounded refresh keeps
   // the selected biome and HRTF placement current even before play resumes.

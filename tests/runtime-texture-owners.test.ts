@@ -139,7 +139,7 @@ describe("runtime texture owners", () => {
     ];
     expect(registry.diagnostics()).toEqual({
       smoothingEnabled: false,
-      registered: 5, // One mortar texture for both hands.
+      registered: 5, // One dust mask for both hands.
       pending: 0,
     });
 

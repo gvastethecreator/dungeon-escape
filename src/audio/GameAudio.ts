@@ -277,11 +277,48 @@ export function applyPannerPosition(
   return "none";
 }
 
+export function routeSpatialStereo(
+  input: ChannelSplitterNode,
+  output: ChannelMergerNode,
+  reflected: boolean,
+): void {
+  input.connect(output, 0, reflected ? 1 : 0);
+  input.connect(output, 1, reflected ? 0 : 1);
+}
+
 /**
  * Small mixer with asset loading, group gain, a limiter, and one-shot HRTF sources.
  * It owns sound presentation only; DungeonWorld remains the source of game state.
  */
 export class GameAudio {
+  private readonly spatialOutputs = new Map<
+    AudioNode,
+    { input: ChannelSplitterNode; output: ChannelMergerNode }
+  >();
+  private reflected = false;
+
+  // One stereo bus per destination, shared by all positional voices. Direct
+  // UI, music and centred effects keep their existing routes.
+  private spatialOutput(destination: AudioNode): ChannelSplitterNode {
+    const current = this.spatialOutputs.get(destination);
+    if (current) return current.input;
+    const input = destination.context.createChannelSplitter(2);
+    const output = destination.context.createChannelMerger(2);
+    routeSpatialStereo(input, output, this.reflected);
+    output.connect(destination);
+    this.spatialOutputs.set(destination, { input, output });
+    return input;
+  }
+
+  setSpatialReflection(reflected: boolean): void {
+    if (reflected === this.reflected) return;
+    this.reflected = reflected;
+    for (const { input, output } of this.spatialOutputs.values()) {
+      input.disconnect();
+      routeSpatialStereo(input, output, reflected);
+    }
+  }
+
   private readonly voices = new Set<Voice>();
   private readonly strides = new Map<
     string,
@@ -806,6 +843,7 @@ export class GameAudio {
     this.activePrefetchAsset = null;
     void this.context?.close();
     this.context = null;
+    this.spatialOutputs.clear();
     this.master = null;
   }
 
@@ -1389,8 +1427,8 @@ export class GameAudio {
       voice.wet = context.createGain();
       this.place(voice, true);
       gain.connect(voice.filter).connect(panner);
-      panner.connect(voice.dry).connect(destination);
-      panner.connect(voice.wet).connect(this.roomSend(context, asset.group));
+      panner.connect(voice.dry).connect(this.spatialOutput(destination));
+      panner.connect(voice.wet).connect(this.spatialOutput(this.roomSend(context, asset.group)));
     } else {
       gain.connect(destination);
       // Keep first-person actions centred. Only their reflections spread.
