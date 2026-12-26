@@ -1,3 +1,4 @@
+import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
@@ -20,7 +21,6 @@ import {
 } from "./domain/bridge";
 import { DEFAULT_DUNGEON_PARAMS, type DungeonParams } from "./domain/core";
 import { generateDungeonBuildWithYield } from "./dungeon/DungeonGenerationEngine";
-import type { DungeonFloorCampaign } from "./dungeon/generateDungeonFloors";
 import { DUNGEON_PRESETS, type DungeonPresetId } from "./dungeon/presets";
 import { setDungeonSpawn } from "./dungeon/generateDungeon";
 import { exportMap, importMap, type MapDocument } from "./dungeon/mapDocument";
@@ -232,7 +232,6 @@ const domainBridge: DomainBridge = createDomainBridge({
   authority: authorityBaseUrl ? authority : null,
 });
 const floorExploration = new FloorExploration();
-let campaignFloorSet: DungeonFloorCampaign | null = null;
 let generationParams: DungeonParams = { ...DEFAULT_DUNGEON_PARAMS };
 
 // The controls are authored beside the other display settings, then portalled
@@ -1600,6 +1599,11 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   }
 }
 
+function rebuildCurrentMap(): Promise<DungeonRuntimeState> {
+  const floor = dungeon?.floor;
+  return buildDungeon(floor?.rootSeed ?? dungeon?.seed, { activeFloor: floor?.index });
+}
+
 /** Rebuild the current seed from the pause menu (same as R while options open). */
 function restartCurrentMap(): void {
   void audio.unlock();
@@ -1608,7 +1612,7 @@ function restartCurrentMap(): void {
   void rebuildDungeonCovered(async () => {
     closeEndOverlay();
     pause.setOpen(false);
-    await buildDungeon();
+    await rebuildCurrentMap();
     setStatus(COPY.pause.restarted);
   });
 }
@@ -1696,7 +1700,10 @@ function resolveActiveMood(nextDungeon: DungeonData) {
   if (forcedPlayMoodId) return getDungeonMood(forcedPlayMoodId);
   const forced = parseDungeonMoodId(launchConfig.mood);
   if (forced) return getDungeonMood(forced);
-  return resolveDungeonMood(nextDungeon, generationParams.profile);
+  return resolveDungeonMood(
+    nextDungeon.floor ? { seedHash: hashSeed(nextDungeon.floor.rootSeed) } : nextDungeon,
+    generationParams.profile,
+  );
 }
 
 function applyAtmosphereFromParams(): void {
@@ -2271,7 +2278,7 @@ async function activateDungeon(
     geometries: renderer.info.memory.geometries,
     textures: renderer.info.memory.textures,
     programs: renderer.info.memory.programs ?? renderer.info.programs?.length ?? 0,
-    residentFloorCount: campaignFloorSet?.count ?? nextDungeon.floor?.count ?? 1,
+    residentFloorCount: 1,
   });
   startRendererWarmup(warmupSequence, message, trace);
   if (persistBuild) {
@@ -2319,45 +2326,18 @@ async function buildDungeon(
         options.restore?.generation.activeFloor ?? options.activeFloor ?? 0,
       );
       if (undercroftMap) {
-        campaignFloorSet = null;
         generated = importMap(exportMap(undercroftMap)).present.dungeon;
-      } else if (runSource === "campaign" && requestedCampaignMood) {
-        const floorCount = biomeCampaignFloorCount(requestedCampaignMood);
-        const result = await generateDungeonBuildWithYield(
-          {
-            seed: rootSeed,
-            params,
-            floorCount,
-            activeFloor,
-          },
-          yieldMapLoadFrame,
-        );
-        campaignFloorSet = result.floorSet;
-        generated = result.dungeon;
       } else {
-        const first = await generateDungeonBuildWithYield(
-          { seed: rootSeed, params },
-          yieldMapLoadFrame,
-        );
-        generated = first.dungeon;
-        if (runSource === "campaign") {
-          const moodId = resolveActiveMood(generated).id;
-          const floorCount = biomeCampaignFloorCount(moodId);
-          const result = await generateDungeonBuildWithYield(
-            {
-              seed: rootSeed,
-              params,
-              floorCount,
-              activeFloor,
-              initialFloor: generated,
-            },
+        const moodId =
+          requestedCampaignMood ??
+          resolveDungeonMood({ seedHash: hashSeed(rootSeed) }, params.profile).id;
+        const floorCount = runSource === "campaign" ? biomeCampaignFloorCount(moodId) : 1;
+        generated = (
+          await generateDungeonBuildWithYield(
+            { seed: rootSeed, params, floorCount, activeFloor },
             yieldMapLoadFrame,
-          );
-          campaignFloorSet = result.floorSet;
-          generated = result.dungeon;
-        } else {
-          campaignFloorSet = null;
-        }
+          )
+        ).dungeon;
       }
     } finally {
       loadTrace.end("generation");
@@ -2710,7 +2690,7 @@ function publishPerformanceDiagnostics(now: number): void {
   );
   dataset.renderDpr = renderer.getPixelRatio().toFixed(2);
   dataset.worldLights = String(world.stats.lights);
-  dataset.residentFloorCount = String(campaignFloorSet?.count ?? dungeon?.floor?.count ?? 1);
+  dataset.residentFloorCount = String(dungeon ? 1 : 0);
   const inventoryLoadId = dataset.dungeonLoadId ?? "no-load";
   if (launchConfig.performanceAudit && dataset.renderInventoryLoadId !== inventoryLoadId) {
     dataset.renderInventory = JSON.stringify(collectVisibleRenderInventory(scene, camera));
@@ -3171,7 +3151,7 @@ syncLookSensitivityUi();
 syncTextureSmoothingUi();
 
 elements.retry.addEventListener("click", () => {
-  void rebuildDungeonCovered(() => buildDungeon());
+  void rebuildDungeonCovered(rebuildCurrentMap);
 });
 elements.newDungeon.addEventListener("click", () => {
   if (undercroftMap) {
@@ -3210,7 +3190,7 @@ bindPlayInput({
   closeEditorToolDrawers,
   toggleMap,
   restartCurrentMap,
-  rebuild: () => void rebuildDungeonCovered(() => buildDungeon()),
+  rebuild: () => void rebuildDungeonCovered(rebuildCurrentMap),
   setEngineMode: (mode) => setEngineMode(mode),
   setStatus: (text) => setStatus(text),
 });
@@ -3278,7 +3258,7 @@ const api: DungeonEngineApi = {
   },
   getState: getRuntimeState,
   reset(seed?: string) {
-    return buildDungeon(seed ?? elements.seed.value);
+    return seed === undefined ? rebuildCurrentMap() : buildDungeon(seed);
   },
   primaryAction() {
     pause.setOpen(false);
@@ -3289,7 +3269,6 @@ const api: DungeonEngineApi = {
   setMode: setEngineMode,
   getDomain: () => domainBridge.getDungeon(),
   projectDomain: () => domainBridge.project(),
-  descendFloor,
 };
 
 export interface DungeonEngineApi {
@@ -3302,7 +3281,6 @@ export interface DungeonEngineApi {
   setMode(mode: EngineMode): void;
   getDomain(): ReturnType<DomainBridge["getDungeon"]>;
   projectDomain(): ReturnType<DomainBridge["project"]>;
-  descendFloor(): Promise<DungeonRuntimeState>;
 }
 
 window.__BLACK_FLAG_DUNGEON_ENGINE__ = api;
@@ -3310,7 +3288,7 @@ window.__BLACK_FLAG_PROTOTYPE__ = api;
 window.__THREE_GAME_DIAGNOSTICS__ = {
   getState: getRuntimeState,
   getDungeon: () => dungeon,
-  getResidentFloorCount: () => campaignFloorSet?.count ?? 1,
+  getResidentFloorCount: () => (dungeon ? 1 : 0),
   getRenderer: rendererInspector.snapshot,
   getScene: () => scene,
   getCamera: () => camera,

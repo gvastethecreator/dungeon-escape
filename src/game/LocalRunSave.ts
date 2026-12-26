@@ -67,12 +67,10 @@ export interface LocalRunResumeState {
   phoenixCharges?: number;
   /** Active zero-based floor in a deterministic campaign floor set. */
   activeFloor?: number;
-  /** Root seed used to regenerate every sibling floor. */
+  /** Root seed used to regenerate the active map. */
   campaignRootSeed?: string;
   /** Biome identity needed to regenerate the same campaign floor count. */
   campaignBiomeId?: string;
-  /** Fog-of-war cells retained separately for each visited floor. */
-  visitedFloors?: Record<string, string[]>;
   /** Optional per-key find offsets in run seconds. */
   perKeySeconds?: Partial<Record<KeyId, number>>;
 }
@@ -198,15 +196,6 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     (typeof value.campaignBiomeId !== "string" || !value.campaignBiomeId.trim())
   )
     return false;
-  if (value.visitedFloors !== undefined) {
-    if (!isRecord(value.visitedFloors)) return false;
-    for (const [floor, cells] of Object.entries(value.visitedFloors)) {
-      if (!/^[0-3]$/.test(floor) || !Array.isArray(cells)) return false;
-      if (!cells.every((cell) => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell))) {
-        return false;
-      }
-    }
-  }
   if (value.mapRevealed !== undefined && typeof value.mapRevealed !== "boolean") return false;
   if (
     value.mobilityBoostRemaining !== undefined &&

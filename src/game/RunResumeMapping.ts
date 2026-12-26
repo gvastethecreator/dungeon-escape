@@ -70,20 +70,10 @@ function cloneKeySeconds(
   return source ? { ...source } : undefined;
 }
 
-function cloneVisitedFloors(
-  source: Readonly<Record<string, readonly string[]>> | undefined,
-): Record<string, string[]> | undefined {
-  if (!source) return undefined;
-  const clone: Record<string, string[]> = {};
-  for (const [floor, cells] of Object.entries(source)) clone[floor] = [...cells];
-  return clone;
-}
-
 function explorationRestore(resume: LocalRunResumeState): FloorExplorationRestore {
   return {
     activeFloor: resume.activeFloor,
     visitedCells: [...resume.visitedCells],
-    visitedFloors: cloneVisitedFloors(resume.visitedFloors),
     mapRevealed: resume.mapRevealed,
   };
 }
@@ -121,7 +111,6 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     activeFloor: input.exploration.activeFloor,
     campaignRootSeed: input.campaign.rootSeed,
     campaignBiomeId: input.campaign.biomeId,
-    visitedFloors: cloneVisitedFloors(input.exploration.visitedFloors),
     perKeySeconds: cloneKeySeconds(input.play.perKeySeconds),
   };
 }
@@ -201,7 +190,6 @@ export function planGateDescentRestore(
     swarmCurseActive: false,
     perKeySeconds: {},
   };
-  delete resetResume.visitedFloors;
   if (target.campaignBiomeId) resetResume.campaignBiomeId = target.campaignBiomeId;
   else delete resetResume.campaignBiomeId;
   const plan = planRunResumeRestore(

@@ -33,7 +33,7 @@ describe("DungeonGenerationEngine", () => {
     const result = generateDungeonBuild({ seed: "ENGINE-SINGLE", params: FAST_PARAMS });
 
     expect(result.dungeon.seed).toBe("ENGINE-SINGLE");
-    expect(result.floorSet).toBeNull();
+    expect(result.dungeon.floor).toBeUndefined();
   });
 
   test("treats invalid floor settings as a safe single-floor request", () => {
@@ -44,11 +44,11 @@ describe("DungeonGenerationEngine", () => {
       activeFloor: Number.POSITIVE_INFINITY,
     });
 
-    expect(result.floorSet).toBeNull();
+    expect(result.dungeon.floor).toBeUndefined();
     expect(result.dungeon.seed).toBe("ENGINE-INVALID-FLOORS");
   });
 
-  test("materializes and selects the complete resident floor stack", () => {
+  test("generates the requested campaign map directly", () => {
     const result = generateDungeonBuild({
       seed: "ENGINE-STACK",
       params: FAST_PARAMS,
@@ -56,13 +56,13 @@ describe("DungeonGenerationEngine", () => {
       activeFloor: 2,
     });
 
-    expect(result.floorSet?.cachedFloorCount).toBe(4);
-    expect(result.floorSet?.allFloors()).toHaveLength(4);
+    expect(result.dungeon.seed).toBe("ENGINE-STACK:F3");
+    expect(result.dungeon.floor?.rootSeed).toBe("ENGINE-STACK");
     expect(result.dungeon.floor?.index).toBe(2);
     expect(result.dungeon.floor?.count).toBe(4);
   });
 
-  test("yields between campaign floors without changing the generated stack", async () => {
+  test("yields around generation without changing the current map", async () => {
     let yields = 0;
     const result = await generateDungeonBuildWithYield(
       {
@@ -82,9 +82,8 @@ describe("DungeonGenerationEngine", () => {
       activeFloor: 1,
     });
 
-    expect(yields).toBeGreaterThanOrEqual(4);
+    expect(yields).toBe(2);
     expect(result.dungeon.topologySignature).toBe(sync.dungeon.topologySignature);
-    expect(result.floorSet?.cachedFloorCount).toBe(4);
     expect(result.dungeon.floor?.index).toBe(1);
   });
 

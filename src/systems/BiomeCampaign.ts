@@ -166,10 +166,7 @@ export function biomeDifficultyRank(biomeId: BiomeId): number {
   return listBiomeIds().indexOf(biomeId);
 }
 
-/**
- * Floors ramp inside campaign levels. The final Backrooms level uses the full
- * four-floor resident stack; traversal never streams or regenerates a floor.
- */
+/** Later biomes require more gates. Each gate leads to an independent map. */
 export function biomeCampaignFloorCount(biomeId: BiomeId): number {
   const rank = biomeDifficultyRank(biomeId);
   if (rank <= 2) return 1;

@@ -62,41 +62,31 @@ describe("floor exploration", () => {
     exploration.start(makeFloor(0), { x: 1, y: 2 });
     exploration.reveal({ x: 2, y: 2 });
 
-    exploration.switchFloor(makeFloor(1), { x: 5, y: 2 });
+    exploration.start(makeFloor(1), { x: 5, y: 2 });
     expect([...exploration.activeView().explored!]).toEqual(["5,2"]);
     exploration.reveal({ x: 4, y: 2 });
 
-    exploration.switchFloor(makeFloor(0), { x: 1, y: 2 });
-    expect([...exploration.activeView().explored!].sort()).toEqual(["1,2", "2,2"]);
-    expect(exploration.snapshot().visitedFloors).toEqual({
-      "0": ["1,2", "2,2"],
-      "1": ["4,2", "5,2"],
-    });
+    expect(exploration.snapshot().visitedCells).toEqual(["4,2", "5,2"]);
   });
 
-  test("restores legacy and per-floor state without retaining mutable aliases", () => {
+  test("restores current map exploration without retaining mutable aliases", () => {
     const exploration = new FloorExploration({ revealRadius: 0 });
     const floor = makeFloor(1);
-    const legacy = ["4,2"];
-    const otherFloor = ["1,2"];
+    const cells = ["4,2"];
     const restore = {
       activeFloor: 1,
-      visitedCells: legacy,
-      visitedFloors: { "0": otherFloor },
+      visitedCells: cells,
       mapRevealed: false,
     };
 
     expect(exploration.restore(floor, restore, { x: 5, y: 2 })).toEqual({ ok: true });
-    legacy.push("3,2");
-    otherFloor.push("2,2");
+    cells.push("3,2");
     const firstSnapshot = exploration.snapshot();
     firstSnapshot.visitedCells.push("2,1");
-    firstSnapshot.visitedFloors["0"]!.push("3,1");
 
     expect(exploration.snapshot()).toEqual({
       activeFloor: 1,
       visitedCells: ["4,2"],
-      visitedFloors: { "0": ["1,2"], "1": ["4,2"] },
       mapRevealed: false,
     });
     expect("add" in (exploration.activeView().explored as object)).toBe(false);
@@ -110,42 +100,11 @@ describe("floor exploration", () => {
         makeFloor(1),
         {
           activeFloor: 1,
-          visitedCells: ["4,2"],
-          visitedFloors: { "1": [] },
+          visitedCells: [],
         },
         { x: 5, y: 2 },
       ),
     ).toEqual({ ok: true });
-    expect(exploration.snapshot().visitedCells).toEqual(["5,2"]);
-  });
-
-  test("drops invalid saved cells when their floor becomes active", () => {
-    const exploration = new FloorExploration({ revealRadius: 0 });
-    expect(
-      exploration.restore(
-        makeFloor(0),
-        {
-          activeFloor: 0,
-          visitedCells: ["1,2"],
-          visitedFloors: { "0": ["1,2"], "1": ["0,0", "4,2"] },
-        },
-        { x: 1, y: 2 },
-      ),
-    ).toEqual({ ok: true });
-
-    exploration.switchFloor(makeFloor(1), { x: 5, y: 2 });
-    expect(exploration.snapshot().visitedCells).toEqual(["4,2"]);
-
-    exploration.restore(
-      makeFloor(0),
-      {
-        activeFloor: 0,
-        visitedCells: ["1,2"],
-        visitedFloors: { "0": ["1,2"], "1": ["0,0"] },
-      },
-      { x: 1, y: 2 },
-    );
-    exploration.switchFloor(makeFloor(1), { x: 5, y: 2 });
     expect(exploration.snapshot().visitedCells).toEqual(["5,2"]);
   });
 
@@ -157,9 +116,8 @@ describe("floor exploration", () => {
 
     expect(
       exploration.restore(floor, {
-        activeFloor: 0,
+        activeFloor: 1,
         visitedCells: [],
-        visitedFloors: { "01": ["2,2"] },
       }),
     ).toEqual({ ok: false, reason: "invalid-floor" });
     expect(exploration.snapshot()).toEqual(before);
@@ -167,8 +125,7 @@ describe("floor exploration", () => {
     expect(
       exploration.restore(floor, {
         activeFloor: 0,
-        visitedCells: [],
-        visitedFloors: { "0": ["not-a-cell"] },
+        visitedCells: ["not-a-cell"],
       }),
     ).toEqual({ ok: false, reason: "invalid-cell" });
     expect(exploration.snapshot()).toEqual(before);
@@ -177,7 +134,6 @@ describe("floor exploration", () => {
       exploration.restore(floor, {
         activeFloor: 0,
         visitedCells: ["999999,999999"],
-        visitedFloors: {},
       }),
     ).toEqual({ ok: false, reason: "invalid-cell" });
     expect(exploration.snapshot()).toEqual(before);
@@ -186,7 +142,6 @@ describe("floor exploration", () => {
       exploration.restore(floor, {
         activeFloor: 0,
         visitedCells: ["0,0"],
-        visitedFloors: {},
       }),
     ).toEqual({ ok: false, reason: "invalid-cell" });
     expect(exploration.snapshot()).toEqual(before);
@@ -203,7 +158,7 @@ describe("floor exploration", () => {
     expect(exploration.snapshot().visitedCells).toEqual(["1,2", "2,2"]);
     exploration.start(makeFloor(0), { x: 3, y: 2 });
     expect(exploration.activeView().mapRevealed).toBe(false);
-    expect(exploration.snapshot().visitedFloors).toEqual({ "0": ["3,2"] });
+    expect(exploration.snapshot().visitedCells).toEqual(["3,2"]);
   });
 
   test("browser host consumes snapshots and views instead of editing floor maps", () => {
@@ -214,6 +169,6 @@ describe("floor exploration", () => {
     expect(main).not.toContain("targetVisited");
     expect(main).not.toContain("revealMinimapCell");
     expect(main).toContain("floorExploration.snapshot()");
-    expect(main).toContain("floorExploration.switchFloor");
+    expect(main).toContain("floorExploration.start");
   });
 });

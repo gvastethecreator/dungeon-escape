@@ -5,19 +5,16 @@ import type { DungeonData, GridCell } from "../dungeon/types";
 export const MINIMAP_REVEAL_RADIUS = 2;
 
 const CELL_KEY_PATTERN = /^-?\d+,-?\d+$/;
-const FLOOR_KEY_PATTERN = /^(0|[1-9]\d*)$/;
 
 export interface FloorExplorationRestore {
   readonly activeFloor?: number;
   readonly visitedCells?: readonly string[];
-  readonly visitedFloors?: Readonly<Record<string, readonly string[]>>;
   readonly mapRevealed?: boolean;
 }
 
 export interface FloorExplorationSnapshot {
   readonly activeFloor: number;
   readonly visitedCells: string[];
-  readonly visitedFloors: Record<string, string[]>;
   readonly mapRevealed: boolean;
 }
 
@@ -157,22 +154,21 @@ function createExplorationView(read: {
  */
 export class FloorExploration {
   readonly #revealRadius: number;
-  readonly #cellsByFloor = new Map<number, Set<string>>();
+  #cells = new Set<string>();
   readonly #activeCellsView: ReadonlySet<string>;
   readonly #view: FloorExplorationView;
   #dungeon: DungeonData | null = null;
-  #floorCount = 1;
   #activeFloor = 0;
   #lastCellKey: string | null = null;
   #mapRevealed = false;
 
   constructor(options: { revealRadius?: number } = {}) {
     this.#revealRadius = Math.max(0, Math.floor(options.revealRadius ?? MINIMAP_REVEAL_RADIUS));
-    this.#activeCellsView = createReadonlySetView(() => this.#activeCells());
+    this.#activeCellsView = createReadonlySetView(() => this.#cells);
     this.#view = createExplorationView({
       floorIndex: () => this.#activeFloor,
       explored: () => (this.#mapRevealed ? undefined : this.#activeCellsView),
-      exploredCount: () => this.#activeCells().size,
+      exploredCount: () => this.#cells.size,
       mapRevealed: () => this.#mapRevealed,
     });
   }
@@ -182,10 +178,8 @@ export class FloorExploration {
     if (!isGridCell(entry)) throw new TypeError("Exploration entry must be an integer grid cell.");
 
     const cells = collectExploredAround(dungeon, entry, this.#revealRadius);
-    this.#cellsByFloor.clear();
-    this.#cellsByFloor.set(floor.index, cells);
+    this.#cells = cells;
     this.#dungeon = dungeon;
-    this.#floorCount = floor.count;
     this.#activeFloor = floor.index;
     this.#lastCellKey = null;
     this.#mapRevealed = false;
@@ -209,74 +203,38 @@ export class FloorExploration {
       return { ok: false, reason: "invalid-floor" };
     }
 
-    const nextFloors = new Map<number, Set<string>>();
-    for (const [key, cells] of Object.entries(restore.visitedFloors ?? {})) {
-      if (!FLOOR_KEY_PATTERN.test(key)) return { ok: false, reason: "invalid-floor" };
-      const index = Number(key);
-      if (!Number.isSafeInteger(index) || index < 0 || index >= floor.count) {
-        return { ok: false, reason: "invalid-floor" };
-      }
-      if (!Array.isArray(cells) || !cells.every((cell) => isCellKeyInBounds(dungeon, cell))) {
-        return { ok: false, reason: "invalid-cell" };
-      }
-      nextFloors.set(index, new Set(cells));
-    }
-
-    const legacyCells = restore.visitedCells ?? [];
+    const savedCells = restore.visitedCells ?? [];
     if (
-      !Array.isArray(legacyCells) ||
-      !legacyCells.every((cell) => isCellKeyInBounds(dungeon, cell))
+      !Array.isArray(savedCells) ||
+      !savedCells.every((cell) => isCellKeyInBounds(dungeon, cell))
     ) {
       return { ok: false, reason: "invalid-cell" };
     }
-    const activeCells = nextFloors.get(floor.index) ?? new Set(legacyCells);
+    const activeCells = new Set(savedCells);
     if (![...activeCells].every((cell) => isWalkableCellKey(dungeon, cell))) {
       return { ok: false, reason: "invalid-cell" };
     }
-    nextFloors.set(floor.index, activeCells);
     if (activeCells.size === 0) {
       collectExploredAround(dungeon, entry, this.#revealRadius, activeCells);
     }
 
-    this.#cellsByFloor.clear();
-    for (const [index, cells] of nextFloors) this.#cellsByFloor.set(index, cells);
+    this.#cells = activeCells;
     this.#dungeon = dungeon;
-    this.#floorCount = floor.count;
     this.#activeFloor = floor.index;
     this.#lastCellKey = null;
     this.#mapRevealed = restore.mapRevealed === true;
     return { ok: true };
   }
 
-  switchFloor(dungeon: DungeonData, entry: GridCell): FloorExplorationView {
-    const floor = dungeonFloor(dungeon);
-    if (floor.count !== this.#floorCount) {
-      throw new RangeError(`Floor count changed from ${this.#floorCount} to ${floor.count}.`);
-    }
-    if (!isGridCell(entry)) throw new TypeError("Exploration entry must be an integer grid cell.");
-
-    const cells = new Set(
-      [...(this.#cellsByFloor.get(floor.index) ?? [])].filter((cell) =>
-        isWalkableCellKey(dungeon, cell),
-      ),
-    );
-    if (cells.size === 0) collectExploredAround(dungeon, entry, this.#revealRadius, cells);
-    this.#cellsByFloor.set(floor.index, cells);
-    this.#dungeon = dungeon;
-    this.#activeFloor = floor.index;
-    this.#lastCellKey = null;
-    return this.#view;
-  }
-
   reveal(cell: GridCell): ExplorationChange {
     const dungeon = this.#dungeon;
     if (!dungeon || !isGridCell(cell)) {
-      return { cellChanged: false, cellsAdded: 0, exploredCount: this.#activeCells().size };
+      return { cellChanged: false, cellsAdded: 0, exploredCount: this.#cells.size };
     }
     const key = cellKey(cell.x, cell.y);
     const cellChanged = key !== this.#lastCellKey;
     this.#lastCellKey = key;
-    const cells = this.#activeCells();
+    const cells = this.#cells;
     const before = cells.size;
     if (cellChanged) collectExploredAround(dungeon, cell, this.#revealRadius, cells);
     return {
@@ -297,19 +255,10 @@ export class FloorExploration {
   }
 
   snapshot(): FloorExplorationSnapshot {
-    const visitedFloors: Record<string, string[]> = {};
-    for (const index of [...this.#cellsByFloor.keys()].sort((left, right) => left - right)) {
-      visitedFloors[String(index)] = [...(this.#cellsByFloor.get(index) ?? [])].sort();
-    }
     return {
       activeFloor: this.#activeFloor,
-      visitedCells: visitedFloors[String(this.#activeFloor)]?.slice() ?? [],
-      visitedFloors,
+      visitedCells: [...this.#cells].sort(),
       mapRevealed: this.#mapRevealed,
     };
-  }
-
-  #activeCells(): Set<string> {
-    return this.#cellsByFloor.get(this.#activeFloor) ?? new Set<string>();
   }
 }

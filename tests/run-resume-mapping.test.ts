@@ -44,7 +44,6 @@ function resume(): LocalRunResumeState {
     activeFloor: 1,
     campaignRootSeed: " CAMPAIGN ",
     campaignBiomeId: "frost",
-    visitedFloors: { "0": ["1,1"], "1": ["10,12", "11,12"] },
     perKeySeconds: { bone: 42, eye: 119 },
   };
 }
@@ -52,11 +51,9 @@ function resume(): LocalRunResumeState {
 describe("run resume mapping", () => {
   test("captures every live resume field without retaining aliases", () => {
     const visitedCells = ["2,2"];
-    const floorZero = ["1,1"];
     const exploration: FloorExplorationSnapshot = {
       activeFloor: 1,
       visitedCells,
-      visitedFloors: { "0": floorZero, "1": visitedCells },
       mapRevealed: true,
     };
     const perKeySeconds: Partial<Record<KeyId, number>> = { bone: 21 };
@@ -123,15 +120,12 @@ describe("run resume mapping", () => {
       activeFloor: 1,
       campaignRootSeed: "ROOT",
       campaignBiomeId: "frost",
-      visitedFloors: { "0": ["1,1"], "1": ["2,2"] },
       perKeySeconds: { bone: 21 },
     });
 
     visitedCells.push("3,2");
-    floorZero.push("2,1");
     perKeySeconds.iron = 99;
     expect(captured?.visitedCells).toEqual(["2,2"]);
-    expect(captured?.visitedFloors).toEqual({ "0": ["1,1"], "1": ["2,2"] });
     expect(captured?.perKeySeconds).toEqual({ bone: 21 });
   });
 
@@ -167,7 +161,6 @@ describe("run resume mapping", () => {
         exploration: {
           activeFloor: 0,
           visitedCells: [],
-          visitedFloors: {},
           mapRevealed: false,
         },
         campaign: { biomeId: "ancient" },
@@ -219,7 +212,6 @@ describe("run resume mapping", () => {
         state: {
           activeFloor: 1,
           visitedCells: ["10,12", "11,12"],
-          visitedFloors: { "0": ["1,1"], "1": ["10,12", "11,12"] },
           mapRevealed: false,
         },
       },
@@ -228,7 +220,6 @@ describe("run resume mapping", () => {
     (source.foundKeyIds as string[]).push("iron");
     local.player.x = 99;
     local.visitedCells.push("12,12");
-    local.visitedFloors!["0"]!.push("2,1");
     local.perKeySeconds!.iron = 99;
     expect(plan.persistedSession.foundKeyIds).toEqual(["bone", "eye"]);
     expect(plan.persistedSession.perKeySeconds).toEqual({ bone: 42, eye: 119 });
@@ -238,7 +229,6 @@ describe("run resume mapping", () => {
       state: {
         activeFloor: 1,
         visitedCells: ["10,12", "11,12"],
-        visitedFloors: { "0": ["1,1"], "1": ["10,12", "11,12"] },
         mapRevealed: false,
       },
     });
