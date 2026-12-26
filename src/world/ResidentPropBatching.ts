@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bakeSkullTurns } from "./PropGaze";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
 import type { StaticResourceCatalog } from "./StaticResourceCatalog";
@@ -131,8 +132,7 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
       unmerged.push(child);
       return;
     }
-    const pivot = child.parent?.name.endsWith("skull pivot") ? child.parent.id : 0;
-    const key = `${pivot}:${child.material.uuid}:${Number(child.castShadow)}:${Number(child.receiveShadow)}`;
+    const key = `${child.material.uuid}:${Number(child.castShadow)}:${Number(child.receiveShadow)}`;
     const group = groups.get(key) ?? {
       material: child.material,
       castShadow: child.castShadow,
@@ -148,10 +148,8 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
     const geometries = group.meshes.map(prepareStaticPropGeometry);
     const geometry = geometries.length === 1 ? geometries[0]! : mergeGeometries(geometries, false);
     if (geometry) {
+      bakeSkullTurns(geometry, group.meshes, geometries);
       if (geometries.length > 1) geometries.forEach((candidate) => candidate.dispose());
-      const parent = group.meshes[0]!.parent;
-      if (parent?.name.endsWith("skull pivot"))
-        geometry.userData.skullPivot = parent.matrixWorld.toArray();
       batches.push({
         geometry,
         material: group.material,

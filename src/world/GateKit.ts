@@ -114,7 +114,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   bars.add(seal);
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
   pupil.position.set(0, 1.56, 0.36);
-  pupil.name = "Gate pupil";
+  pupil.name = "Portcullis pupil";
   bars.add(pupil);
   const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
@@ -150,7 +150,7 @@ export function updateGate(root: THREE.Group, dt: number, player?: THREE.Vector3
   bars.position.y = Math.abs(next - target) < 0.001 ? target : next;
   bars.visible = bars.position.y < WORLD_WALL_HEIGHT;
   if (player && bars.visible) {
-    const eye = bars.getObjectByName("Gate pupil")!;
+    const eye = bars.getObjectByName("Portcullis pupil")!;
     const aim = bars.worldToLocal(view.copy(player));
     aim.y -= 1.56;
     aim.z -= 0.36;
