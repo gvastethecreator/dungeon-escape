@@ -7,7 +7,7 @@ export const KIND_LABELS: Record<Mark, string> = {
   entrance: "Entrance",
   exit: "Gate",
   safe: "Rest",
-  skirmish: "Threat",
+  skirmish: "Skirmish",
   arena: "Danger",
   treasure: "Treasure",
   key: "Key",
