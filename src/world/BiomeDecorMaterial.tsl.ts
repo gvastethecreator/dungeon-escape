@@ -263,13 +263,12 @@ export function lightRoomPropTsl(
   const sky = vec3(0.017, 0.021, 0.025).mul(
     hanging ? 0 : material.userData.biomeSpriteWallDecal ? 5.4 : 1,
   );
-  material.emissiveNode = materialEmissive.add(
-    pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : hanging ? 0.26 : 0.92))).mul(facing),
-  );
-  if (!copy)
-    material.emissiveNode = material.emissiveNode.mul(
-      smoothstep(4.5, 10.5, positionView.length()).oneMinus(),
-    );
+  const reach = smoothstep(4.5, 10.5, positionView.length()).oneMinus();
+  material.emissiveNode = materialEmissive
+    .add(
+      pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : hanging ? 0.26 : 0.92))).mul(facing),
+    )
+    .mul(reach);
   return material;
 }
 registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);

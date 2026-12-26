@@ -380,16 +380,11 @@ export function lightRoomProp(
         vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
         float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
         vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
-        ${
-          copy
-            ? "totalEmissiveRadiance += pigment * (sky + incident * (0.37 * lift)) * facing;"
-            : `
-        // Lose the local fill before scene fog. Actual direct lighting is
-        // still evaluated on both faces, including on backlit vines.
+        // Lose the local fill before scene fog. Direct light still reaches
+        // both faces, including backlit vines and the curve of the lid.
         float reach = 1.0 - smoothstep(4.5, 10.5, length(vViewPosition));
         totalEmissiveRadiance *= reach;
-        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} + incident * (${hanging ? "0.26" : "0.92"} * lift)) * facing * reach;`
-        }`,
+        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} + incident * (${copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift)) * facing * reach;`,
       );
   };
   material.customProgramCacheKey = () => key + "-bounce";

@@ -417,17 +417,18 @@ export class LocalLightGrid {
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
         pos.y = 0.68 + 0.31 * chest.openness;
         this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
-        this.color.setHex(0xff9749);
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      if (distance > 17) continue;
-      this.spill(dungeon, tile, p, 2.65, 2.7);
+      if (distance > 11) continue;
+      const reach = 1 - THREE.MathUtils.smoothstep(distance, 3, 11);
+      this.color.setHex(profile.shaft);
+      this.spill(dungeon, tile, p, 2.65, 1.9 * reach);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Pick out the curve of the lid even from the unmarked back.
         this.position.copy(p);
         this.position.y += 1.35;
-        this.local(this.position, 0.32, distance);
+        this.local(this.position, 0.32 * reach, distance);
       }
     }
     for (const source of this.sources) {
