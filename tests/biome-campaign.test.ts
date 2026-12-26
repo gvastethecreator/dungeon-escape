@@ -23,7 +23,7 @@ function withinGenerationRanges(params: ReturnType<typeof biomeCampaignParams>):
 describe("biome campaign difficulty ramp", () => {
   test("uses smaller campaign layouts while keeping the biome ramp", () => {
     const expectedLayouts = {
-      ancient: [9, 47],
+      ancient: [8, 41],
       molten: [11, 51],
       frost: [12, 55],
       grim: [13, 59],

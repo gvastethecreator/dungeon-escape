@@ -8,11 +8,11 @@ import { listBiomeIds } from "./BiomeIdentity";
  */
 const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
   ancient: {
-    roomTarget: 9,
-    loopRate: 10,
+    roomTarget: 8,
+    loopRate: 50,
     decorDensity: 45,
-    mapWidth: 47,
-    mapHeight: 47,
+    mapWidth: 41,
+    mapHeight: 41,
     minRoomSize: 4,
     maxRoomSize: 7,
     corridorRadius: 0,

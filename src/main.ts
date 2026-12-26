@@ -220,7 +220,7 @@ const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticle
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 5.4;
+const PLAYER_MOVE_SPEED = 6.55;
 const PLAYER_SPRINT_MULT = 1.32;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
@@ -525,8 +525,11 @@ const controller = new FirstPersonController(camera, elements.scene, {
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
-  cameraMotion: 0.72,
-  lookResponse: 38,
+  acceleration: 35,
+  deceleration: 42,
+  airAcceleration: 27,
+  cameraMotion: 0.62,
+  lookResponse: 56,
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
