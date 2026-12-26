@@ -86,30 +86,6 @@ export interface EnemyPresentationFrame {
   trail: EnemyPresentationTrail | null;
 }
 
-// A dead seat is already out of simulation. Animate its last visible pose only.
-const throws = new WeakMap<
-  EnemyPresentationActor,
-  { age: number; dx: number; dz: number; lift: number; duration: number; roll: number }
->();
-export function flingShotgunVictim(
-  actor: EnemyPresentationActor,
-  eye: THREE.Vector3Like,
-  reduced: boolean,
-) {
-  const dx = actor.position.x - eye.x,
-    dz = actor.position.z - eye.z;
-  const d = Math.max(0.1, Math.hypot(dx, dz));
-  const force = reduced ? 0 : actor.pursuer ? 0.51 : d < 4 ? 2.25 : 1.12;
-  throws.set(actor, {
-    age: 0,
-    dx: (dx / d) * force,
-    dz: (dz / d) * force,
-    lift: force * 0.31,
-    duration: actor.pursuer ? 0.54 : 0.41,
-    roll: (dx > 0 ? 1 : -1) * force * 0.46,
-  });
-}
-
 interface EnemyPresentationActorState {
   x: number;
   y: number;
@@ -157,7 +133,6 @@ export class EnemyPresentation {
       this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
       this.quaternion.setFromEuler(this.euler);
       this.scale.set(actor.scaleX, actor.scaleY, 1);
-      const flight = throws.get(actor);
       let visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       if (fx.event === "blast") {
@@ -178,25 +153,8 @@ export class EnemyPresentation {
         coat.setXYZW(actor.instanceIndex, fx.coat.x, fx.coat.y, fx.coat.z, fx.coat.w);
         coat.needsUpdate = true;
       }
-      if (flight) {
-        flight.age += frame.delta;
-        const f = Math.min(1, flight.age / flight.duration),
-          p = 1 - (1 - f) ** 2;
-        this.position.x += flight.dx * p;
-        this.position.z += flight.dz * p;
-        this.position.y += flight.lift * 4 * f * (1 - f);
-        this.euler.z += flight.roll * p;
-        this.quaternion.setFromEuler(this.euler);
-        this.scale.set(
-          actor.baseScale.x * (1 - 0.12 * p),
-          actor.baseScale.y * (1 - 0.54 * f * f),
-          1,
-        );
-        visibility = 1 - THREE.MathUtils.smoothstep(f, 0.57, 1);
-        if (f === 1) throws.delete(actor);
-      }
       const previous = this.actorState.get(actor);
-      const reacting = !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
+      const reacting = !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
       const poseChanged =
         reacting ||
         previous?.reacting ||
@@ -221,7 +179,7 @@ export class EnemyPresentation {
       // Contact shadows are purely decorative; amortize stable actors while
       // immediately updating a changed pose so combat feedback remains exact.
       if (poseChanged || (this.frame + actor.instanceIndex) % 3 === 0) {
-        this.writeContactShadow(actor, flight ? 0 : visibility, frame.moodId);
+        this.writeContactShadow(actor, visibility, frame.moodId);
         this.dirtyShadowBatches.add(actor.shadowBatch);
       }
       if (previous) {

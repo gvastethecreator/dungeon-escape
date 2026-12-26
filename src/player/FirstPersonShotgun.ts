@@ -129,7 +129,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.74 : 0.32)
         : 0;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
-      flash.rotation.z = 0.29 * side + 0.12 * frames;
+      flash.rotation.z = shot * 2.4 + 0.12 * frames;
       flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.86 : 1.11));
       flash.material.opacity = power;
       const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
@@ -139,11 +139,11 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         0.73 * ambient + warmth * 0.075 + power * 0.24,
       );
       const kick =
-        (1 - ease(t, 0.046, 0.243)) * ease(t, 0, 0.046) -
-        0.07 * Math.sin(Math.PI * ease(t, 0.19, 0.32));
+        (1 - ease(t, 0.038, 0.291)) * ease(t, 0, 0.038) -
+        0.101 * Math.sin(Math.PI * ease(t, 0.215, 0.39));
       if (camera && !reduced && kick !== 0) {
         offset.setFromEuler(
-          pose.set(0.078 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
+          pose.set(0.115 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
         );
         camera.quaternion.multiply(offset);
       }
@@ -186,12 +186,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.014 * inspect * rackWeight,
         -0.614 -
           0.18 * reach +
-          0.065 * recoil +
+          0.108 * recoil +
           0.063 * lean -
           0.041 * inspect * rackWeight +
           0.006 * tap,
         0.004 +
-          0.235 * recoil -
+          0.34 * recoil -
           0.31 * lower -
           0.22 * lean +
           m.swayPitch -

@@ -3422,7 +3422,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
-    if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
+    if (!REDUCED_MOTION_QUERY.matches)
+      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
   },
   applyPhoenixRevive: () => {
     world.applyPhoenixRevive(playerPosition);
@@ -3689,6 +3690,7 @@ function frame(now: number): void {
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
   const delta = frameDelta - pauseTime;

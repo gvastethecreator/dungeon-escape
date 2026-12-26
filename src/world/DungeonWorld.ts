@@ -113,8 +113,8 @@ import {
 } from "../game/RunPowerRuntime";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
-import { flingShotgunVictim } from "./EnemyPresentation";
-import { ShotgunBlastVfx, shotSurface, type ShotgunImpact } from "./ShotgunBlastVfx";
+import type { ShotgunRoom } from "./ShotgunSurface";
+import { ShotgunBlastVfx, shotSurface, type ShotgunImpact, type Blast } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
 import { ENEMY_ROSTER, enemyAnimationSetsForMood } from "./EnemySpriteAtlas";
@@ -338,10 +338,30 @@ export class DungeonWorld {
     movementScale: 1,
     traction: 1,
   };
+  private readonly shotDirection = new THREE.Vector3();
+  private readonly muzzle = new THREE.Vector3();
+  private readonly impactPool: ShotgunImpact[] = Array.from({ length: 10 }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+  }));
   private readonly shotgunImpactsScratch: ShotgunImpact[] = [];
-  private readonly shotgunBlastResult = {
-    hits: 0,
+  private readonly blast: Blast = {
+    origin: this.muzzle,
+    direction: this.shotDirection,
     impacts: this.shotgunImpactsScratch,
+    seed: 0,
+  };
+  private shotRoom?: ShotgunRoom;
+  closeShot = false;
+  private readonly victimPose = {
+    defeated: false,
+    scaleX: 0,
+    scaleY: 0,
+    baseScaleX: 0,
+    baseScaleY: 0,
+    phaseVisibility: 0,
+    position: new THREE.Vector3(),
   };
   private readonly annihilationPulseScratch: NonNullable<WorldUpdate["annihilationPulse"]> = {
     position: { x: 0, y: 0, z: 0 },
@@ -781,7 +801,18 @@ export class DungeonWorld {
     this.annihilationPulseVfx = new AnnihilationPulseVfx();
     this.detachVfxPointLights(this.annihilationPulseVfx.root);
     this.group.add(this.annihilationPulseVfx.root);
-    this.shotgunBlastVfx = new ShotgunBlastVfx();
+    if (this.dungeon)
+      this.shotRoom = {
+        dungeon: this.dungeon,
+        tile: this.tileSize,
+        height: this.wallHeight,
+        floor: runtime.floorSlabY,
+        props: this.activeFloorRuntime ?? undefined,
+        metal: this.activeMood.id === "iron",
+      };
+    this.shotgunBlastVfx = new ShotgunBlastVfx(
+      this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
+    );
     this.group.add(this.shotgunBlastVfx.root);
   }
 
@@ -1154,21 +1185,14 @@ export class DungeonWorld {
     if (firePressed && isShotgunOn(this.powers)) {
       if (tryFireShotgun(this.powers.shotgun)) {
         const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
-        const direction =
-          aim && aimLength > 1e-6
-            ? { x: aim.x / aimLength, y: aim.y / aimLength, z: aim.z / aimLength }
-            : { x: 0, y: 0, z: -1 };
-        const blast = this.applyShotgunBlast(player, direction);
-        const muzzle = shotgunMuzzleWorldOrigin(player, direction);
+        const direction = this.shotDirection;
+        if (aim && aimLength > 1e-6) direction.copy(aim).multiplyScalar(1 / aimLength);
+        else direction.set(0, 0, -1);
+        const hits = this.applyShotgunBlast(player, direction);
+        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzle);
         // Keep the effect on the viewer's side of a wall at point blank range.
-        if (this.dungeon) {
-          const distance = shotSurface(
-            { dungeon: this.dungeon, tile: this.tileSize, height: this.wallHeight },
-            this.activeEnemyRuntime?.localPlayerPosition(player) ?? player,
-            direction,
-            0.56,
-            this.shotNormal,
-          );
+        if (this.shotRoom) {
+          const distance = shotSurface(this.shotRoom, player, direction, 0.56, this.shotNormal);
           if (Number.isFinite(distance)) {
             const scale = Math.max(0, (distance - 0.06) / 0.56);
             muzzle.x = player.x + (muzzle.x - player.x) * scale;
@@ -1176,29 +1200,17 @@ export class DungeonWorld {
             muzzle.z = player.z + (muzzle.z - player.z) * scale;
           }
         }
-        this.shotgunBlastVfx?.triggerBlast({
-          origin: muzzle,
-          eye: player,
-          reduced: this.reducedMotion,
-          room: this.dungeon
-            ? {
-                dungeon: this.dungeon,
-                tile: this.tileSize,
-                height: this.wallHeight,
-                floor:
-                  player.y - (this.activeEnemyRuntime?.localPlayerPosition(player).y ?? player.y),
-              }
-            : undefined,
-          direction,
-          impacts: blast.impacts,
-          seed: this.elapsed * 17.13 + player.x * 3.1 + player.z,
-        });
+        this.blast.eye = player;
+        this.blast.reduced = this.reducedMotion;
+        this.blast.room = this.shotRoom;
+        this.blast.seed = this.elapsed * 17.13 + player.x * 3.1 + player.z;
+        this.shotgunBlastVfx?.triggerBlast(this.blast);
         // Input follows the effects tick. Light the stone on the first flash frame too.
         this.updateLocalLight(player);
         this.shotgunFireScratch.position.x = muzzle.x;
         this.shotgunFireScratch.position.y = muzzle.y;
         this.shotgunFireScratch.position.z = muzzle.z;
-        this.shotgunFireScratch.hits = blast.hits;
+        this.shotgunFireScratch.hits = hits;
         this.shotgunFireScratch.shells = this.powers.shotgun.shells;
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
@@ -1422,49 +1434,44 @@ export class DungeonWorld {
   private applyShotgunBlast(
     origin: THREE.Vector3,
     direction: { x: number; y: number; z: number },
-  ): { hits: number; impacts: { x: number; y: number; z: number }[] } {
+  ): number {
     const runtime = this.activeEnemyRuntime;
     const impacts = this.shotgunImpactsScratch;
-    this.shotgunBlastResult.hits = 0;
+    this.closeShot = false;
     if (!runtime) {
       impacts.length = 0;
-      return this.shotgunBlastResult;
+      return 0;
     }
     const localOrigin = runtime.localPlayerPosition(origin);
     let hits = 0;
     for (const enemy of runtime.actors) {
-      if (
-        !shotgunHitsEnemy(localOrigin, direction, {
-          defeated: enemy.defeated,
-          scaleX: enemy.scaleX,
-          scaleY: enemy.scaleY,
-          phaseVisibility: enemy.phaseVisibility,
-          position: enemy.position,
-          baseScaleX: enemy.baseScale.x,
-          baseScaleY: enemy.baseScale.y,
-        })
-      ) {
-        continue;
-      }
-      const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
-      let impact = impacts[hits];
-      if (!impact) {
-        impact = { x: 0, y: 0, z: 0 };
+      const pose = this.victimPose;
+      pose.defeated = enemy.defeated;
+      pose.scaleX = enemy.scaleX;
+      pose.scaleY = enemy.scaleY;
+      pose.baseScaleX = enemy.baseScale.x;
+      pose.baseScaleY = enemy.baseScale.y;
+      pose.phaseVisibility = enemy.phaseVisibility;
+      pose.position.copy(enemy.position);
+      if (!shotgunHitsEnemy(localOrigin, direction, pose)) continue;
+      if (localOrigin.distanceToSquared(enemy.position) < 16) this.closeShot = true;
+      const impact = this.impactPool[hits];
+      if (impact) {
+        const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
+        impact.x = worldPosition.x;
+        impact.y = worldPosition.y;
+        impact.z = worldPosition.z;
+        impact.kind = enemy.kind;
+        impact.actor = enemy;
+        impact.pursuer = !!enemy.pursuer;
         impacts[hits] = impact;
       }
-      impact.x = worldPosition.x;
-      impact.y = worldPosition.y;
-      impact.pursuer = !!enemy.pursuer;
-      impact.kind = enemy.kind;
-      impact.z = worldPosition.z;
       this.enemySound(enemy, "pain");
-      flingShotgunVictim(enemy, localOrigin, this.reducedMotion);
       runtime.defeat(enemy);
       hits += 1;
     }
-    impacts.length = hits;
-    this.shotgunBlastResult.hits = hits;
-    return this.shotgunBlastResult;
+    impacts.length = Math.min(hits, this.impactPool.length);
+    return hits;
   }
 
   updateSight(camera: THREE.PerspectiveCamera | null): void {
@@ -1695,14 +1702,8 @@ export class DungeonWorld {
   }
   private readonly shotNormal = new THREE.Vector3();
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
-    if (!this.dungeon) return 0;
-    const distance = shotSurface(
-      { dungeon: this.dungeon, tile: this.tileSize, height: this.wallHeight },
-      this.activeEnemyRuntime?.localPlayerPosition(player) ?? player,
-      direction,
-      1.22,
-      this.shotNormal,
-    );
+    if (!this.shotRoom) return 0;
+    const distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
@@ -2076,6 +2077,8 @@ export class DungeonWorld {
       this.group.remove(this.shotgunBlastVfx.root);
       this.shotgunBlastVfx.dispose();
       this.shotgunBlastVfx = null;
+      this.shotRoom = this.blast.room = undefined;
+      for (const impact of this.impactPool) impact.actor = undefined;
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.

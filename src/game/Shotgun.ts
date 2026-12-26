@@ -240,7 +240,7 @@ export function shotgunMuzzleWorldOrigin(
   const fx = length > 1e-6 ? aim.x / length : 0;
   const fy = length > 1e-6 ? aim.y / length : 0;
   const fz = length > 1e-6 ? aim.z / length : -1;
-  const right = shotgunAimRight(aim);
+  const right = shotgunAimRight(aim, out);
   out.x = eye.x + fx * 0.48 + right.x * 0.043;
   out.y = eye.y + fy * 0.48 - 0.052;
   out.z = eye.z + fz * 0.48 + right.z * 0.043;
@@ -267,7 +267,7 @@ export function shotgunPelletDirection(
     out.z = fz;
     return out;
   }
-  const right = shotgunAimRight(aim);
+  const right = shotgunAimRight(aim, out);
   const upX = right.y * fz - right.z * fy;
   const upY = right.z * fx - right.x * fz;
   const upZ = right.x * fy - right.y * fx;
