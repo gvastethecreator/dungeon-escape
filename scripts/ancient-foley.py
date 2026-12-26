@@ -118,8 +118,12 @@ for action, index in [("shotgun-pump", 2), ("shotgun-last", 1)]:
         (.286, take(mechanism, .32, .425, 1 if index == 2 else .93, 95, 9900),
          .86 if index == 2 else .63))
 cue("shotgun-dry", -24, (0, take(gun/"Foley/12ga Pump Shotgun - Dry Trigger 001.wav",
-    .38, 0, 1, 125, 10500), 1))
-cue("shotgun-shell", -23, (0, take(shell, .95, 0, .91, 170, 9900), 1))
+    .115, 0, 1, 125, 10500), 1))
+# Use the hard brass contact first and two quieter bounces. These offsets
+# follow the casing's nominal floor contacts at 1120, 1570 and 1740 ms.
+cue("shotgun-shell", -23, (0, take(shell, .19, .225, .91, 170, 9900, .47), 1),
+    (.45, take(shell, .117, 0, .97, 230, 8900, .38), .51),
+    (.62, take(shell, .15, .343, 1.06, 310, 8100, .26), .27))
 
 cue("pickup-shotgun-v2", -21, (0, take(gun/"Foley/12ga Pump Shotgun - Load Shells 001.wav",
     .77, 0, 1, 90, 10100), 1), (.022, swish, .24))

@@ -481,7 +481,7 @@ export class GameAudio {
         z: position.z + this.forward.x * 1.2,
       },
       1,
-      0.76,
+      1.12,
     );
   }
 
