@@ -1,3 +1,4 @@
+import { audio } from "./audio/sessionAudio";
 import { portraitForIndex, randomPortraitIndex } from "./leaderboard/portraits";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
@@ -7,7 +8,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { readPlayerProfile, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
-import { shouldLoadDungeonRuntime } from "./shellRoute";
+import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
@@ -189,6 +190,7 @@ function hydrateWelcome(): void {
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
   if (runtimeStarted) return;
   runtimeStarted = true;
+  if (shellDescent(intent)) audio.setMusicTrack("descent");
   shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
@@ -225,6 +227,7 @@ back.addEventListener(
   "click",
   () => {
     shellSound("back");
+    audio.setMusicTrack("menu");
     picker.hidden = true;
     showHome();
     element("welcome-new").focus();
@@ -241,6 +244,7 @@ function bindRouteButton(id: string): void {
       if (id === "welcome-new") {
         const player = readPlayerProfile();
         if (player) {
+          audio.setMusicTrack("biome-select");
           shellSound("metal");
           crossThreshold(welcome, true);
           // Warm the world modules while choosing a biome, without starting the engine.
@@ -328,6 +332,7 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
   () => {
     const hall = element<HTMLElement>("welcome-leaderboard");
     const expanded = hall.classList.toggle("is-expanded");
+    audio.setMusicTrack(expanded ? "hall" : "menu");
     element<HTMLButtonElement>("welcome-hall-toggle").setAttribute(
       "aria-expanded",
       String(expanded),
@@ -344,6 +349,7 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   (event) => {
     const button = event.currentTarget as HTMLButtonElement;
     musicMuted = !musicMuted;
+    audio.setMusicMuted(musicMuted);
     writeMusicMuted(musicMuted);
     applyWelcomeMusicToggle(button, musicMuted, musicMuted ? "Enable music" : "Disable music");
   },
@@ -353,6 +359,14 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
 if (shouldLoadDungeonRuntime(window.location.search)) {
   void loadRuntime();
 } else {
+  audio.setPaused(true);
+  audio.setMusicTrack("menu");
+  const unlockMenu = () => {
+    if (!audio.isUnlocked) void audio.unlock();
+  };
+  for (const event of ["pointerdown", "keydown", "click"]) {
+    window.addEventListener(event, unlockMenu, { capture: true, signal: shellEvents.signal });
+  }
   hydrateWelcome();
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));

@@ -1,3 +1,4 @@
+import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
@@ -5,7 +6,13 @@ import * as THREE from "three";
 
 import { footstepSurfaceAt } from "./audio/FootstepSurface";
 import { worldToGrid } from "./dungeon/gridCollision";
-import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
+import { audio } from "./audio/sessionAudio";
+import {
+  type GameAudio,
+  musicTrackForBiome,
+  type AudioCue,
+  type MusicTrack,
+} from "./audio/GameAudio";
 import {
   resolveUiChangeCue,
   resolveUiClickCue,
@@ -392,10 +399,7 @@ const displayLab = createDisplayPostFxLab({
   setStatus: (text) => setStatus(text),
   playTick: () => playCue("uiTick"),
 });
-const audio = new GameAudio();
-audio.setMusicVolume(userSettings.musicVolume);
-audio.setEffectsVolume(userSettings.effectsVolume);
-if (userSettings.audioMuted) audio.setMuted(true);
+
 const playerPosition = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
@@ -880,8 +884,9 @@ function setWelcomeOpen(open: boolean): void {
     window.requestAnimationFrame(focusWelcomeEntry);
   } else {
     elements.scene.focus({ preventScroll: true });
-    // Leave the menu bed: restore exploration/gate music if a run is live.
-    if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
+    if (descending()) {
+      setMusicBed("descent");
+    } else if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
     else setMusicBed(null);
   }
   syncThreeRenderLoop();
@@ -953,6 +958,7 @@ function showBiomePicker(): void {
 function startNewGameWithBiome(biomeId: BiomeId): void {
   if (!playerProfile || !isBiomeUnlocked(playerProfile, biomeId)) return;
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
+  document.body.dataset.biomeId = biomeId;
   forcedPlayMoodId = biomeId;
   const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
@@ -974,7 +980,7 @@ function setMusicBed(track: MusicTrack | null): void {
 }
 
 function syncWelcomeMusic(): void {
-  if (!welcomeOpen) return;
+  if (!welcomeOpen || shellDescent()) return;
   if (!elements.welcomeBiomePicker.hidden) {
     setMusicBed("biome-select");
     return;
@@ -986,8 +992,13 @@ function syncWelcomeMusic(): void {
   setMusicBed("menu");
 }
 
+function descending(): boolean {
+  return elements.shell.dataset.runIntroInputGate === "true" || mapRebuildPending || shellDescent();
+}
+
 /** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
+  if (descending()) return;
   if (!dungeon || engineMode !== "play") {
     setMusicBed(null);
     return;
@@ -1081,7 +1092,6 @@ const runIntroDirector = new RunIntroDirector({
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     setWelcomeTransitionBusy(false);
-    setMusicBed(null);
     controller.setEnabled(false);
     closeEndOverlay();
     pause.setOpen(false);
@@ -1170,6 +1180,7 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
+    setActiveBiomeMusic();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -2508,7 +2519,7 @@ function setEngineMode(
   const external = nextMode !== "play";
   if (external) {
     audio.stopWorldAmbience();
-    if (!welcomeOpen) setMusicBed(null);
+    if (!welcomeOpen && !descending()) setMusicBed(null);
   }
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
@@ -3010,6 +3021,7 @@ elements.welcomeContinue.addEventListener("click", () => {
     if (!state) return;
 
     void audio.unlock();
+    setMusicBed("descent");
     setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
     await setSceneFadeOpaque(true, { instant: true, showLoader: true });
     // Two frames guarantee the busy cover is painted before generation work.
@@ -3036,6 +3048,7 @@ elements.welcomeContinue.addEventListener("click", () => {
         `Continued run · seed ${state.seed}. ${COPY.status.enterPlay(controls.actionLabel)}`,
       );
     } catch (error) {
+      syncWelcomeMusic();
       console.warn("Could not restore saved dungeon", error);
       setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
       await setSceneFadeOpaque(false, { instant: true });
@@ -3480,6 +3493,7 @@ function stepRun(
     aim: aimScratch,
   });
   const { worldUpdate, effects, state } = step;
+  if (effects.endOverlay === "dead") setMusicBed("lose");
   if (worldUpdate) {
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);

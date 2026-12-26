@@ -9,7 +9,7 @@ import { elements } from "./AppElements";
 import { COPY } from "./copy";
 
 export interface PauseSessionPorts {
-  audio: Pick<GameAudio, "setPaused" | "unlock">;
+  audio: Pick<GameAudio, "setPaused" | "setPauseMusic" | "unlock">;
   controller: Pick<
     FirstPersonController,
     "getState" | "releasePointerLock" | "requestPointerLock" | "setEnabled"
@@ -121,6 +121,7 @@ export class PauseSession {
       elements.optionsTitle.textContent = run.engineMode === "debug" ? "Debug" : "Creation";
       return;
     }
+    audio.setPauseMusic(open);
     this.open = open;
     if (open !== input.menuOpen) input.setContext({ menuOpen: open, interactionInReach: false });
     if (open && elements.displayPostFxLab.open) this.setDisplayLabOpen(false, false);
