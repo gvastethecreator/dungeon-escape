@@ -6629,7 +6629,7 @@ kbd {
 
 /* Programmatic focus from the pad must remain visible after pointer input. */
 .app-shell
-  :is(.welcome-screen, .options-card, .end-card, .display-post-fx-lab, .editor-workspace)
+  :is(.welcome-screen, .options-card, .end-card, .display-post-fx-lab)
   :is(button, input, select, textarea, summary, a, [role="button"]):focus {
   outline: 2px solid var(--focus) !important;
   outline-offset: 2px;

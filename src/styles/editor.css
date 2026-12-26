@@ -852,3 +852,11 @@
     transform: none;
   }
 }
+
+.app-shell
+  .editor-workspace
+  :is(button, input, select, textarea, summary, a, [role="button"]):focus {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px;
+  scroll-margin-block: 8px;
+}
