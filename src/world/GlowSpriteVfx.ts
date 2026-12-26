@@ -103,6 +103,18 @@ export class GlowSpriteBatch {
     this.write(at.x, at.y, at.z, size, size, color, brightness);
   }
 
+  /** Parallel to an upright creature card, so the glow stays behind its silhouette. */
+  upright(
+    at: THREE.Vector3Like,
+    size: number,
+    color: THREE.ColorRepresentation,
+    brightness: number,
+    yaw: number,
+  ): void {
+    this.euler.set(0, yaw, 0);
+    this.write(at.x, at.y, at.z, size, size, color, brightness);
+  }
+
   /** Quad on the floor. `yaw` turns its length axis. */
   ground(
     at: THREE.Vector3Like,

@@ -765,12 +765,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       ) {
         radius *= 0.9;
       }
-      this.halos.billboard(
+      this.halos.upright(
         this.haloPosition,
         radius * 2,
         0x960404,
         PURSUER_PRESENTATION.haloOpacity * actor.spawnReveal * actor.phaseVisibility,
-        input.player,
+        actor.yaw,
       );
     }
     this.halos.end();
