@@ -160,14 +160,7 @@ describe("DungeonEditorView asset loading", () => {
       view.setDungeon(makeDungeon(), getDungeonMood("ash"));
 
       expect([...requestedUrls].sort()).toEqual(
-        [
-          "/assets/sprites/keyed/ash-sheet.webp",
-          "/assets/sprites/keyed/crypt-sheet.webp",
-          "/assets/sprites/keyed/ember-sheet.webp",
-          "/assets/sprites/keyed/verdant-sheet.webp",
-          "/assets/textures/biomes/ash/floor.webp",
-          "/assets/textures/biomes/ash/wall.webp",
-        ].sort(),
+        ["/assets/textures/biomes/ash/floor.webp", "/assets/textures/biomes/ash/wall.webp"].sort(),
       );
     } finally {
       view.dispose();
@@ -194,7 +187,7 @@ describe("DungeonEditorView asset loading", () => {
         expect(requestedUrls.filter((requested) => requested === url)).toHaveLength(1);
 
       expect(requestedUrls.some((url) => url.includes("/biomes/ash/"))).toBe(false);
-      expect(requestedUrls).toContain("/assets/sprites/keyed/ash-sheet.webp");
+      expect(requestedUrls.sort()).toEqual(frostUrls);
       expect(drawnUrls).toEqual([]);
 
       completeImage("/assets/textures/biomes/frost/floor.webp");
