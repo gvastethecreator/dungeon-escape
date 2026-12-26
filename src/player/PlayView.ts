@@ -2,6 +2,7 @@
  * What the player feels through the eyes: the hands, the camera shake after a hit and the
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
+import { createSlideBoots } from "./SlideBoots";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -57,6 +58,7 @@ function recoil(age: number) {
 
 export class PlayView {
   private flameTime = 0;
+  private readonly boots = createSlideBoots();
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -70,6 +72,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
+    ports.scene.add(this.boots);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
@@ -99,6 +102,7 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
+    this.boots.visible = visible;
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
   }
@@ -134,6 +138,22 @@ export class PlayView {
     const dip = weight + 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
+    const depth = frame.player.slideDepth ?? 0;
+    this.boots.visible = handsActive && depth > 0.08;
+    if (this.boots.visible) {
+      const { camera } = this.ports;
+      this.boots.material.color.setRGB(
+        0.88 + frame.lantern * 0.6,
+        0.86 + frame.lantern * 0.22,
+        0.87,
+      );
+      this.boots.position
+        .set(0, -0.014 - 0.17 * (1 - depth), 0.054 * (1 - depth))
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+      this.boots.quaternion.copy(camera.quaternion);
+      this.boots.rotateZ(-0.08 * depth * this.motion.motionScale);
+    }
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {

@@ -2,8 +2,8 @@ import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
-import { footstepSurfaceAt } from "./audio/FootstepSurface";
-import { worldToGrid } from "./dungeon/gridCollision";
+import { biomeFloor, footstepSurfaceAt, type FootstepSurface } from "./audio/FootstepSurface";
+
 import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
 import {
   resolveUiChangeCue,
@@ -225,8 +225,8 @@ const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticle
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 6.55;
-const PLAYER_SPRINT_MULT = 1.32;
+const PLAYER_MOVE_SPEED = 5.1;
+const PLAYER_SPRINT_MULT = 1.46;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
 const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);
@@ -527,8 +527,8 @@ async function openUndercroft(): Promise<void> {
 
 const controller = new FirstPersonController(camera, elements.scene, {
   lockedGate: () => world.getLockedGateCollider(),
-  constrainMovement: (start, end, dash) =>
-    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, dash),
+  constrainMovement: (start, end, push) =>
+    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, push),
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
@@ -2249,6 +2249,7 @@ async function activateDungeon(
   }
   runHud.status.reset();
   syncBiomeEvent();
+  slideFloor = "stone";
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
@@ -3246,6 +3247,12 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
+window.addEventListener("beforeunload", (event) => {
+  if (!welcomeOpen && engineMode === "play" && playRuntime.state().runMode === "playing") {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 const playInput = bindPlayInput({
   audio,
   pause,
@@ -3526,9 +3533,27 @@ function stepRun(
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
+    if (
+      result.changedCell ||
+      result.slideStarted ||
+      result.footstep ||
+      worldUpdate.surfaceEffect.kind === "ice"
+    ) {
+      const kit = world.getActiveFloorRuntime()?.liquidKit;
+      slideFloor =
+        worldUpdate.surfaceEffect.kind === "ice"
+          ? "ice"
+          : dungeon &&
+              kit &&
+              result.cell &&
+              footstepSurfaceAt(dungeon, kit.masks, result.cell) === "water"
+            ? "water"
+            : biomeFloor(dungeon ? resolveActiveMood(dungeon).id : null);
+    }
     controller.setSurfaceMovement(
       worldUpdate.surfaceEffect.movementScale,
       worldUpdate.surfaceEffect.traction,
+      slideFloor === "ice" || slideFloor === "water",
     );
     runHud.syncHazard(worldUpdate.surfaceEffect);
     const interactionPrompt = worldUpdate.interactionPrompt;
@@ -3617,6 +3642,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
 }
 
 let shotStop = 0;
+let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
   camera.getWorldDirection(lanternForward);
@@ -3691,7 +3717,7 @@ function frame(now: number): void {
   const simulationActive =
     inputFrame !== null && (controller.getState().locked || pause.pointerFree);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
-  if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
+  if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
@@ -3740,18 +3766,29 @@ function frame(now: number): void {
   }
   updateDashHud(result.stamina);
   if (simulationActive) {
-    if (result.dashStarted) audio.play("dash");
+    if (result.slideStarted || result.dashStarted) audio.play("dash");
+    if (player.sliding && !reducedMotion)
+      world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {
-    const liquids = world.getActiveFloorRuntime()?.liquidKit;
-    audio.playFootstep(
-      dungeon && liquids
-        ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
-        : "stone",
-      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
-    );
+    // On the exhale beat use the longer air and fabric tail already layered over a sole.
+    if (
+      player.sprinting &&
+      slideFloor === "stone" &&
+      Math.floor(player.stridePhase / Math.PI) % 6 === 0
+    )
+      audio.play("dash");
+    else
+      audio.playFootstep(
+        slideFloor,
+        world.mobilityBoostRemaining > 0
+          ? MOBILITY_BOOST_FOOTSTEP_GAIN
+          : player.sprinting
+            ? 1.22
+            : 1,
+      );
   }
   syncSoundscape(now, delta, simulationActive);
   const lanternMul = lightView(delta);
@@ -3820,13 +3857,12 @@ document.addEventListener("visibilitychange", () => {
 });
 document.addEventListener("visibilitychange", flushLocalRunSaveWhenHidden);
 document.addEventListener("visibilitychange", syncThreeRenderLoop);
-window.addEventListener("beforeunload", () => {
-  if (appDisposed) return;
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted || appDisposed) return;
   appDisposed = true;
   stopEditorInput?.();
   renderer.setAnimationLoop(null);
   animationFrameId = 0;
-  localRunSave.flush();
   localRunSave.dispose();
   runIntroDirector.dispose();
   undercroftEditor?.close();

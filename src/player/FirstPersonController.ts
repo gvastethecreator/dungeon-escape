@@ -66,6 +66,8 @@ export interface ControllerState {
   velocityZ: number;
   moving: boolean;
   sprinting: boolean;
+  sliding: boolean;
+  slideDepth: number;
   /** 0..1 dash charge. */
   stamina: number;
   /** Dash never exhausts movement. */
@@ -166,6 +168,7 @@ export interface ControllerUpdate {
   hitCeiling: boolean;
   /** Dash never exhausts movement. */
   justExhausted: boolean;
+  slideStarted?: boolean;
   dashStarted?: boolean;
   /** 0..1 fill for the stamina meter. */
   stamina: number;
@@ -177,7 +180,7 @@ interface ControllerOptions {
   constrainMovement?: (
     start: { x: number; z: number },
     end: { x: number; z: number },
-    dash: boolean,
+    push: "run" | "slide" | "dash" | false,
   ) => void;
   tileSize?: number;
   eyeHeight?: number;
@@ -229,6 +232,13 @@ export class FirstPersonController {
   private sensitivityScale = 1;
   private readonly verticalConfig: VerticalMotionConfig;
   private readonly verticalState: VerticalMotionState;
+  private running = false;
+  private slideSpeed = 0;
+  private slideDepth = 0;
+  private runBlocked = 0;
+  private carry = 0;
+  private slick = false;
+  private readonly slideDirection = new THREE.Vector3();
   private dashCooldown = 0;
   private readonly dashDirection = new THREE.Vector3();
   private readonly wallJumpState = createWallJumpState();
@@ -339,6 +349,8 @@ export class FirstPersonController {
     velocityZ: 0,
     moving: false,
     sprinting: false,
+    sliding: false,
+    slideDepth: 0,
     stamina: 1,
     staminaExhausted: false,
     stridePhase: 0,
@@ -413,6 +425,9 @@ export class FirstPersonController {
     resetWallJumpState(this.wallJumpState);
     this.wallJumpContact.touching = false;
     this.wallJumpContact.climbable = false;
+    this.running = false;
+    this.slideSpeed = this.slideDepth = this.carry = this.runBlocked = 0;
+    this.slick = false;
     this.dashCooldown = 0;
     this.landingDip = 0;
     this.distanceTravelled = 0;
@@ -495,6 +510,8 @@ export class FirstPersonController {
     this.enabled = enabled;
     if (!enabled) {
       this.stateScratch.intents.length = 0;
+      this.running = false;
+      this.slideSpeed = this.slideDepth = this.carry = 0;
       this.dashDirection.set(0, 0, 0);
       this.velocity.set(0, 0);
       this.knockVel.set(0, 0);
@@ -535,7 +552,8 @@ export class FirstPersonController {
     this.criticalMovementDrift = THREE.MathUtils.clamp(value, -0.1, 0.1);
   }
 
-  setSurfaceMovement(speedScale: number, traction: number): void {
+  setSurfaceMovement(speedScale: number, traction: number, slick = false): void {
+    this.slick = slick;
     this.surfaceSpeedScale = THREE.MathUtils.clamp(speedScale, 0.45, 1.2);
     this.surfaceTraction = THREE.MathUtils.clamp(traction, 0.12, 1.2);
   }
@@ -728,10 +746,10 @@ export class FirstPersonController {
       this.dashDirection.copy(hasIntent ? this.desired : this.forward).normalize();
       this.knockVel.set(0, 0);
     }
-    const sprinting =
+    const dashing =
       this.dashDirection.lengthSq() > 0 &&
       this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
-    if (sprinting) {
+    if (dashing) {
       // Bend a burst into a corner with held input. Releasing or reversing
       // cannot cancel the launch or turn a push back through its target.
       if (hasIntent && this.desired.dot(this.dashDirection) >= -1e-6) {
@@ -744,7 +762,43 @@ export class FirstPersonController {
       this.surfaceSpeedScale *
       (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
       (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1);
-    const targetSpeed = sprinting ? PACE.dash.speed : hasIntent ? walkSpeed : 0;
+    this.runBlocked = Math.max(0, this.runBlocked - delta);
+    const wantsRun = actions.run.held && forwardInput > 0.2 && !this.runBlocked;
+    const slideStarted =
+      actions.slide.pressed &&
+      this.running &&
+      wantsRun &&
+      this.verticalState.grounded &&
+      this.dashCooldown === 0 &&
+      this.velocity.length() > walkSpeed * 0.72 &&
+      this.slideSpeed === 0;
+    if (slideStarted) {
+      this.dashCooldown = PACE.slide.cooldown;
+      this.slideSpeed = Math.max(
+        this.velocity.length(),
+        PACE.slide.speed * (walkSpeed / this.moveSpeed),
+      );
+      this.slideDirection.set(this.velocity.x, 0, this.velocity.y).normalize();
+    } else if (this.slideSpeed > 0) {
+      if (jumped) this.carry = this.slideSpeed;
+      const drag = this.slick || this.surfaceTraction < 0.7 ? 0.63 : 1;
+      this.slideSpeed -= PACE.slide.drag * delta * drag * (walkSpeed / this.moveSpeed);
+      if (jumped || this.slideSpeed <= walkSpeed * 0.95) this.slideSpeed = 0;
+    }
+    if (landed || wallJump.jumped) this.carry = 0;
+    if (this.slideSpeed > 0) {
+      if (hasIntent && this.desired.dot(this.slideDirection) > 0)
+        this.slideDirection.lerp(this.desired, 1 - Math.exp(-2.1 * delta)).normalize();
+      this.desired.copy(this.slideDirection);
+    }
+    this.running = wantsRun && !this.slideSpeed;
+    const sprinting = dashing || this.running || this.slideSpeed > 0;
+    const targetSpeed = dashing
+      ? PACE.dash.speed
+      : this.slideSpeed ||
+        (hasIntent
+          ? Math.max(this.carry, walkSpeed * (this.running ? this.sprintMultiplier : 1))
+          : 0);
     // While airborne, steer toward the held direction so double-jumps can
     // re-commit horizontally; without input, keep air momentum (light coast).
     const airborne = !this.verticalState.grounded;
@@ -755,7 +809,14 @@ export class FirstPersonController {
       : targetSpeed > 0
         ? this.acceleration
         : this.deceleration;
-    const response = sprinting ? 100 : baseResponse * this.surfaceTraction;
+    const response =
+      dashing || this.slideSpeed
+        ? 100
+        : this.carry && !hasIntent
+          ? 0.18
+          : this.running && !airborne
+            ? 17 * this.surfaceTraction
+            : baseResponse * this.surfaceTraction;
     this.velocity.x = THREE.MathUtils.damp(
       this.velocity.x,
       this.desired.x * targetSpeed,
@@ -769,7 +830,7 @@ export class FirstPersonController {
       delta,
     );
     const launch = this.wallJumpState;
-    if (sprinting || landed) launch.exitRemaining = 0;
+    if (dashing || landed) launch.exitRemaining = 0;
     if (wallJump.jumped) {
       this.velocity.x = wallJump.velocityX;
       this.velocity.y = wallJump.velocityZ;
@@ -813,7 +874,17 @@ export class FirstPersonController {
       );
       const wallX = result.position.x;
       const wallZ = result.position.z;
-      this.constrainMovement?.(this.position, result.position, sprinting);
+      this.constrainMovement?.(
+        this.position,
+        result.position,
+        dashing
+          ? "dash"
+          : this.slideSpeed
+            ? "slide"
+            : this.running && this.verticalState.grounded
+              ? "run"
+              : false,
+      );
       if (
         (result.position.x !== wallX || result.position.z !== wallZ) &&
         !canOccupy(
@@ -835,6 +906,12 @@ export class FirstPersonController {
       );
       this.position.set(result.position.x, this.verticalState.y, result.position.z);
       this.distanceTravelled += movedDistance;
+      if (delta > 0 && sprinting && movedDistance < Math.hypot(totalVx, totalVz) * delta * 0.65) {
+        this.running = false;
+        this.runBlocked = 0.18;
+        this.slideSpeed = this.carry = 0;
+        this.velocity.set(0, 0);
+      }
       if (result.position.x !== wallX || result.position.z !== wallZ) {
         this.wallNormals.x = this.wallNormals.z = 0;
       }
@@ -849,6 +926,7 @@ export class FirstPersonController {
         this.knockVel.y = 0;
       }
     }
+    if ((blockedX || blockedZ) && this.velocity.lengthSq() < 1e-10) this.velocity.set(0, 0);
     const contact = this.wallJumpContact;
     contact.touching = false;
     contact.climbable = false;
@@ -863,10 +941,16 @@ export class FirstPersonController {
         launch.exitRemaining = 0;
     }
 
-    // Keep footfalls, hands and head bob on the same beat. A dash covers
-    // several metres in one bound, so it must not produce a flurry of steps.
-    const strideLength = 1.76 * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
-    const groundedTravel = this.verticalState.grounded && !landed ? movedDistance : 0;
+    this.slideDepth = THREE.MathUtils.damp(
+      this.slideDepth,
+      this.slideSpeed ? 1 : 0,
+      this.slideSpeed ? 24 : 15,
+      delta,
+    );
+    const strideLength =
+      (this.running ? 2.08 : 1.76) * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
+    const groundedTravel =
+      this.verticalState.grounded && !landed && !this.slideSpeed ? movedDistance : 0;
     const previousStep = Math.floor(this.stridePhase / Math.PI);
     const steps = Math.min(groundedTravel / strideLength, delta * 4.8);
     this.stridePhase += steps * Math.PI;
@@ -896,6 +980,7 @@ export class FirstPersonController {
       landed,
       hitCeiling,
       justExhausted: false,
+      slideStarted,
       dashStarted,
       stamina: 1 - this.dashCooldown / PACE.dash.cooldown,
       staminaExhausted: false,
@@ -914,9 +999,13 @@ export class FirstPersonController {
     s.velocityX = this.velocity.x;
     s.velocityZ = this.velocity.y;
     s.moving = this.velocity.lengthSq() > 0.0025;
+    s.slideDepth = this.slideDepth;
+    s.sliding = this.slideSpeed > 0;
     s.sprinting =
-      this.dashDirection.lengthSq() > 0 &&
-      this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+      this.running ||
+      s.sliding ||
+      (this.dashDirection.lengthSq() > 0 &&
+        this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration);
     s.stamina = 1 - this.dashCooldown / PACE.dash.cooldown;
     s.staminaExhausted = false;
     s.stridePhase = this.stridePhase;
@@ -1032,8 +1121,13 @@ export class FirstPersonController {
     this.landingDip = projection.landingDip;
     this.strafeLean = projection.roll;
     this.camera.position.copy(this.position).addScaledVector(this.right, projection.rightOffset);
-    this.camera.position.y += projection.verticalOffset;
-    this.euler.set(this.lookPitch, this.lookYaw, this.strafeLean, "YXZ");
+    this.camera.position.y += projection.verticalOffset - PACE.slide.crouch * this.slideDepth;
+    this.euler.set(
+      this.lookPitch,
+      this.lookYaw,
+      this.strafeLean + (input.reducedMotion ? 0 : this.slideDepth * 0.068 * this.cameraMotion),
+      "YXZ",
+    );
     this.camera.quaternion.setFromEuler(this.euler);
     if (
       input.reducedMotion

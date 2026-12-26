@@ -800,8 +800,8 @@ export class DungeonWorld {
   }
 
   /** Latch this frame's movement input; `update` consumes the dash edge. */
-  setCombatInput(input: { dashStarted?: boolean }): void {
-    this.dashStartedInput = input.dashStarted === true;
+  setCombatInput(input: { dashStarted?: boolean; slideStarted?: boolean }): void {
+    this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
 
   getDifficultyState(): Readonly<DifficultySnapshot> {
@@ -1668,6 +1668,15 @@ export class DungeonWorld {
     return isCullBrandOn(this.powers);
   }
 
+  slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {
+    this.shotgunBlastVfx?.slideTrail(
+      eye,
+      yaw,
+      surface,
+      dt,
+      this.activeEnemyRuntime?.floorSlabY ?? 0,
+    );
+  }
   get shotgunFlash() {
     return this.shotgunBlastVfx?.illumination ?? 0;
   }

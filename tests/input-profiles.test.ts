@@ -53,6 +53,16 @@ describe("input profiles", () => {
   for (const testCase of PROFILE_CASES) {
     test(`maps the ${testCase.profile} profile`, () => {
       const mapper = new InputMapper({ settings: settings(testCase.profile) });
+      mapper.keyDown("ShiftRight");
+      for (const key of ["ControlLeft", "ControlRight", "KeyC"]) {
+        mapper.keyDown(key);
+        const frame = mapper.update(1 / 60);
+        expect(frame.actions.run.held).toBe(true);
+        expect(frame.actions.slide.pressed).toBe(true);
+        expect(mapper.update(1 / 60).actions.slide.pressed).toBe(false);
+        mapper.keyUp(key);
+      }
+      mapper.keyUp("ShiftRight");
       expect(mapper.keyDown("KeyW")).toBe(true);
       expect(mapper.update(1 / 60).moveY).toBe(1);
       mapper.keyUp("KeyW");

@@ -8,6 +8,8 @@ export const PLAYER_ACTIONS = [
   "move",
   "look",
   "jump",
+  "run",
+  "slide",
   "dash",
   "interact",
   "fire",
@@ -23,6 +25,8 @@ export type DiscreteAction = Exclude<PlayerAction, "move" | "look">;
 
 export const DISCRETE_ACTIONS = [
   "jump",
+  "run",
+  "slide",
   "dash",
   "interact",
   "fire",

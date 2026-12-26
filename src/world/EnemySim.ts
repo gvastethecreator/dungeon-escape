@@ -56,6 +56,7 @@ export interface EnemySimBody {
   stagger?: number;
   /** Chain transfers already taken by this flight. */
   bounces?: number;
+  pushSource?: "run" | "slide" | "dash";
   /** Horizontal fling velocity (m/s) from the last push. */
   flingX?: number;
   flingZ?: number;
@@ -258,6 +259,12 @@ function canBodyOccupy(
   return canOccupy(dungeon, tempPos, ctx.tileSize, 0.2, undefined, nearbyColliders);
 }
 
+// Use the canonical body footprint, never the atlas padding or animated scale.
+function bodySize(kind: EnemyKind) {
+  const { width, height } = ENEMY_ARCHETYPES[kind];
+  const area = width * height;
+  return area <= 1.26 ? "small" : area < 1.7 ? "medium" : "large";
+}
 function enemyPushScale(kind: EnemyKind): number {
   return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * PACE.push.weightPerTier);
 }
@@ -269,7 +276,9 @@ function pushEnemy(
   lift: number,
   awayX: number,
   awayZ: number,
+  source: "run" | "slide" | "dash",
 ): void {
+  enemy.pushSource = source;
   const length = Math.hypot(awayX, awayZ) || 1;
   const weight = enemyPushScale(enemy.kind);
   enemy.bounces = 0;
@@ -350,6 +359,8 @@ export function stepEnemyFling(
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
   enemy.position.y = enemy.baseY + air;
   enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
+  if (!speed && !air && enemy.pushSource === "slide" && bodySize(enemy.kind) === "large")
+    enemy.roll = 0.16 * Math.sin(((enemy.stagger ?? 0) * Math.PI) / 0.34);
   enemy.scaleX = enemy.baseScale.x;
   enemy.scaleY = enemy.baseScale.y;
   enemy.attackPulse = 0;
@@ -393,7 +404,7 @@ export class Neighbours {
    * Shorten player movement around bodies. A dash instead transfers its force
    * to the first body in the way, without damage, and keeps moving.
    */
-  constrain(start: Point, end: Point, dash: boolean): void {
+  constrain(start: Point, end: Point, push: false | "run" | "slide" | "dash"): void {
     const steps = Math.ceil(Math.hypot(end.x - start.x, end.z - start.z) / PACE.body.step);
     if (!steps) return;
     const sx = (end.x - start.x) / steps;
@@ -414,10 +425,23 @@ export class Neighbours {
         if (!distance) continue;
         const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
         if (inward <= 0) continue;
-        if (dash) {
+        if (push && (push !== "run" || bodySize(body.kind) === "small")) {
+          if (push === "slide" && bodySize(body.kind) === "large") {
+            pushEnemy(body, 0, 0, 0, 0, push);
+            body.air = 0;
+            body.stagger = 0.34;
+            continue;
+          }
           // Split a group around the dash line, including a head-on collision.
-          const side = dx * z > dz * x ? -0.3 : 0.3;
-          pushEnemy(body, PACE.push.speed, PACE.push.lift, dx - dz * side, dz + dx * side);
+          const side = dx * z > dz * x ? 0.74 : -0.74;
+          pushEnemy(
+            body,
+            push === "run" ? 13 : PACE.push.speed,
+            push === "run" ? 3.2 : PACE.push.lift,
+            dx - dz * side,
+            dz + dx * side,
+            push,
+          );
           continue;
         }
         x -= (dx * inward) / distance;
@@ -508,6 +532,8 @@ export function tickEnemySim(
         for (const other of grid.around(enemy.position)) {
           if (
             other === enemy ||
+            (enemy.pushSource === "run" && bodySize(other.kind) !== "small") ||
+            (enemy.pushSource === "slide" && bodySize(other.kind) === "large") ||
             other.defeated ||
             other.scaleX <= 0.001 ||
             other.scaleY <= 0.001 ||
@@ -535,6 +561,7 @@ export function tickEnemySim(
             PACE.body.transferLift,
             travelX * forward + sideX * PACE.body.spread,
             travelZ * forward + sideZ * PACE.body.spread,
+            enemy.pushSource ?? "dash",
           );
           contacts += 1;
           enemy.bounces = (enemy.bounces ?? 0) + 1;

@@ -260,7 +260,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
-      const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
+      const pace = motion.sprinting ? 2.3 : motion.moving ? 1 : 0.35;
       const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
       const targetBobX = Math.sin(stride) * (motion.moving ? 0.014 : 0.004) * pace;
       const targetBobY = Math.cos(stride * 2) * (motion.moving ? 0.01 : 0.003) * pace;
@@ -281,7 +281,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         localVelocity.copy(worldVelocity);
       }
       const targetPitch = THREE.MathUtils.clamp(
-        -localVelocity.z * 0.055,
+        -localVelocity.z * (motion.sprinting ? 0.087 : 0.055),
         -FIRST_PERSON_FLAME_LEAN_MAX,
         FIRST_PERSON_FLAME_LEAN_MAX,
       );

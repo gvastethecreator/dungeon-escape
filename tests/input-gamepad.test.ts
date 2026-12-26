@@ -99,6 +99,15 @@ describe("gamepad input", () => {
   test("pauses and releases every gamepad action when the pad disconnects", () => {
     const pad = createPad();
     const mapper = new InputMapper({ settings: settings(), gamepad: () => pad });
+    for (const key of [4, 10]) {
+      press(pad, key);
+      expect(mapper.update(1 / 60).actions.run.held).toBe(true);
+      press(pad, 1);
+      expect(mapper.update(1 / 60).actions.slide.pressed).toBe(true);
+      press(pad, 1, 0);
+      press(pad, key, 0);
+      mapper.update(1 / 60);
+    }
     pad.axes[0] = 1;
     press(pad, 0);
     expect(mapper.update(1 / 60).actions.jump.held).toBe(true);

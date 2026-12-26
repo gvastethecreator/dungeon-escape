@@ -171,7 +171,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         rackWeight = reduced ? 0 : 1;
       const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
       const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
-      const lean = motion * tuck;
+      const lean = motion * tuck * (1 - 0.63 * (m.slideDepth ?? 0));
       // Compress about the eye as stone approaches. This preserves the screen
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
@@ -205,7 +205,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.036 * recoil,
         -0.148 +
           2 * m.swayYaw -
-          0.41 * lean +
+          0.41 * lean -
+          0.38 * (m.slideDepth ?? 0) * motion +
           0.05 * Math.sin(step) * slide +
           (0.18 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
       );

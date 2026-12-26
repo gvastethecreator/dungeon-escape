@@ -95,5 +95,5 @@ export function updateDashHud(ratio: number): void {
   dashState.textContent = ready ? "Ready" : `${percent}%`;
   dashMeter.style.setProperty("--fill", `${percent}%`);
   dashMeter.setAttribute("aria-valuenow", String(percent));
-  dashMeter.setAttribute("aria-valuetext", ready ? "Dash ready" : `Dash charging, ${percent}%`);
+  dashMeter.setAttribute("aria-valuetext", ready ? "Slide ready" : `Slide charging, ${percent}%`);
 }

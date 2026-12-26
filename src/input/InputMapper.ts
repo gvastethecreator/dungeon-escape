@@ -36,6 +36,8 @@ export type TouchAction =
   | "turnLeft"
   | "turnRight"
   | "jump"
+  | "run"
+  | "slide"
   | "dash"
   | "interact"
   | "fire";
@@ -75,9 +77,10 @@ const MENU_KEY_HOLDERS: Record<MenuAction, readonly string[]> = {
 
 const PAD_GAME_ACTIONS: Readonly<Record<number, readonly DiscreteAction[]>> = {
   0: ["jump"],
-  1: ["dash"],
+  1: ["slide"],
   2: ["interact"],
-  4: ["dash"],
+  4: ["run"],
+  10: ["run"],
   7: ["fire"],
   8: ["map"],
   9: ["pause"],
@@ -145,6 +148,8 @@ export class InputMapper {
   private readonly padLook: StickVector = { x: 0, y: 0 };
   private readonly padActionsHeld: Record<DiscreteAction, boolean> = {
     jump: false,
+    run: false,
+    slide: false,
     dash: false,
     interact: false,
     fire: false,
@@ -259,7 +264,9 @@ export class InputMapper {
     } else if (code === "Space") {
       if (!alreadyHeld) this.pressedActions.add("jump");
     } else if (code === "ShiftLeft" || code === "ShiftRight") {
-      if (!alreadyHeld) this.pressedActions.add("dash");
+      if (!alreadyHeld) this.pressedActions.add("run");
+    } else if (code === "KeyC" || code === "ControlLeft" || code === "ControlRight") {
+      if (!alreadyHeld) this.pressedActions.add("slide");
     } else if (code === "KeyM") {
       if (!alreadyHeld) this.pressedActions.add("map");
     } else if (code === "Escape") {
@@ -318,7 +325,14 @@ export class InputMapper {
     if (this.suspended || this.context.menuOpen || this.touches.has(action)) return;
     this.touches.add(action);
     this.taps.add(action);
-    if (action === "jump" || action === "dash" || action === "interact" || action === "fire") {
+    if (
+      action === "jump" ||
+      action === "run" ||
+      action === "slide" ||
+      action === "dash" ||
+      action === "interact" ||
+      action === "fire"
+    ) {
       this.pressedActions.add(action);
     }
   }
@@ -547,7 +561,12 @@ export class InputMapper {
       const action = DISCRETE_ACTIONS[index];
       frame.actions[action].pressed = this.pressedActions.has(action);
       frame.actions[action].held =
-        ((action === "jump" || action === "dash" || action === "interact" || action === "fire") &&
+        ((action === "jump" ||
+          action === "run" ||
+          action === "slide" ||
+          action === "dash" ||
+          action === "interact" ||
+          action === "fire") &&
           this.touches.has(action)) ||
         this.keyboardActionHeld(action) ||
         this.padActionsHeld[action] ||
@@ -568,6 +587,14 @@ export class InputMapper {
       case "jump":
         return this.heldKeys.has("Space");
       case "dash":
+        return false;
+      case "slide":
+        return (
+          this.heldKeys.has("ControlLeft") ||
+          this.heldKeys.has("ControlRight") ||
+          this.heldKeys.has("KeyC")
+        );
+      case "run":
         return this.heldKeys.has("ShiftLeft") || this.heldKeys.has("ShiftRight");
       case "interact":
         return this.settings.profile === "keyboard-only"

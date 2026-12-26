@@ -223,6 +223,37 @@ export class ShotgunBlastVfx {
     bit.life = life;
   }
 
+  private trailTime = 0;
+  slideTrail(eye: Point, yaw: number, floor: string, dt: number, slab: number) {
+    this.trailTime += dt;
+    const water = floor === "water" || floor === "ice",
+      metal = floor === "metal";
+    const x = Math.cos(yaw),
+      z = -Math.sin(yaw);
+    while (this.trailTime >= 1 / 55) {
+      this.trailTime -= 1 / 55;
+      for (let i = 0; i < 6; i++) {
+        const side = (i % 2 ? 1 : -1) * (0.34 + Math.random() * 0.34);
+        const d = 1.04 + Math.random() * 0.58;
+        position.set(eye.x + side * x + d * z, slab + 0.08, eye.z + side * z - d * x);
+        normal.set(x * side * 4 + z * 4, 1 + Math.random() * (water ? 3 : 2), z * side * 4 - x * 4);
+        if (!water && i < 2) this.emit("dust", position, normal, 0.56, 0xc7a681, 0.38);
+        else if (!water && (metal || i === 3))
+          this.emit("ember", position, normal, 0.006, 0xffbd66, 0.16);
+        else
+          this.emit(
+            "chip",
+            position,
+            normal,
+            0.019 + Math.random() * 0.025,
+            water ? 0xbcd4dc : 0xb1916d,
+            0.26,
+          );
+      }
+      this.root.visible = true;
+    }
+  }
+
   triggerBlast({ origin, eye, direction, impacts = [], room, seed, reduced }: Blast) {
     this.elapsed = 0;
     this.reduced = !!reduced;
