@@ -349,7 +349,7 @@ export class PovPostFx {
             // Share the four CRT taps between edge diffusion and hot highlights.
             float bright = smoothstep(0.22,0.82,max(surround.r,max(surround.g,surround.b)));
             crtGlow *= bright;
-            baseColor = mix(baseColor,surround,0.14) + surround*bright*0.065;
+            baseColor = mix(mix(baseColor,surround,0.12),fallback,bright) + surround*bright*0.055;
           }
           baseColor += crtGlow;
           float baseLuma = luma(baseColor);
@@ -386,10 +386,16 @@ export class PovPostFx {
             float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
             float veil = smoothstep(0.12,1.35,distanceZ*uAir.w);
+            // Transparent flame and eyes inherit the depth of the room behind them.
+            // Keep the colour of luminous pixels and roll off nearby walls in RGB together.
+            float peak = max(gradedColor.r,max(gradedColor.g,gradedColor.b));
+            float excess = max(0.0,peak-0.34);
+            float shoulder = (1.0-smoothstep(0.9,2.6,distanceZ))*smoothstep(0.22,0.45,distanceZ);
+            gradedColor *= mix(1.0,(0.34+excess/(1.0+1.6*excess))/max(0.34,peak),shoulder);
             float value = max(luma(gradedColor),0.0);
             float dark = 1.0-smoothstep(0.003,0.17,value);
-            gradedColor = mix(gradedColor,vec3(value),0.48*veil);
-            gradedColor *= mix(vec3(1.0),uAir.rgb,0.44*dark) * (1.0-0.12*dark);
+            gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));
+            gradedColor *= mix(vec3(1.0),uAir.rgb,0.32*dark) * (1.0-0.12*dark);
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;

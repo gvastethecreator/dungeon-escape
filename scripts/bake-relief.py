@@ -74,6 +74,12 @@ def surface(folder, layer):
         wet = wear + noise(17) * .85 > (.36 if ice else .78)
         wet &= span > 1
         rough = np.where(wet, .4 if ice else .41, .85 if ice else .94)
+        if ice and layer == "floor":
+            # Polished centres with rough, frosted lips. Vary the polish
+            # gradually across slabs instead of cutting two-tone islands.
+            h = .21 + .44 * np.minimum(1, span / 5) ** .68 + grain * .18 + wear * .014
+            rough = np.clip(.48 - wear * .08 - noise(17) * .09, .28, .74)
+            rough += .24 * np.maximum(0, 1 - span / 4)
         if layer == "ceiling":
             rough = np.maximum(rough, .72)
     h = levels(h, 32)

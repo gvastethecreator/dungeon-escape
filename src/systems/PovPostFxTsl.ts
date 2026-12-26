@@ -266,8 +266,8 @@ function buildCompositeNode(
       .mul(u.uCrtEnabled)
       .mul(u.uCrtHalation);
     const bright = smoothstep(0.22, 0.82, max(glow.r, max(glow.g, glow.b)));
-    const diffuse = mix(baseColor, glow, 0.14).add(
-      glow.mul(bright).mul(u.uCrtEnabled.mul(u.uCrtHalation).add(0.065)),
+    const diffuse = mix(mix(baseColor, glow, 0.12), fallback, bright).add(
+      glow.mul(bright).mul(u.uCrtEnabled.mul(u.uCrtHalation).add(0.055)),
     );
     baseColor.assign(mix(baseColor.add(crtGlow), diffuse, gradeWeight));
 
@@ -308,10 +308,29 @@ function buildCompositeNode(
     const z = u.depth.sample(uvG).x;
     const distanceZ = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, z));
     const veil = smoothstep(0.12, 1.35, distanceZ.mul(u.uAir.w));
-    const value = max(rec601Luma(gradedColor), float(0));
+    const peak = max(gradedColor.r, max(gradedColor.g, gradedColor.b));
+    const excess = max(float(0), peak.sub(0.34));
+    const shoulder = smoothstep(0.9, 2.6, distanceZ)
+      .oneMinus()
+      .mul(smoothstep(0.22, 0.45, distanceZ));
+    const limited = gradedColor.mul(
+      mix(
+        float(1),
+        excess
+          .div(excess.mul(1.6).add(1))
+          .add(0.34)
+          .div(max(peak, float(0.34))),
+        shoulder,
+      ),
+    );
+    const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
-    const toned = mix(gradedColor, vec3(value), veil.mul(0.48))
-      .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.44)))
+    const toned = mix(
+      limited,
+      vec3(value),
+      veil.mul(0.34).mul(smoothstep(0.025, 0.21, peak).oneMinus()),
+    )
+      .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
       .mul(dark.mul(0.12).oneMinus());
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
     const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);

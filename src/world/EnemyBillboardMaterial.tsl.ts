@@ -128,14 +128,16 @@ export function createEnemyBillboardMaterialTsl(
       material.normalMap,
       atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
     );
-    const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.32);
-    nodeMaterial.normalNode = normalMap(vec3(shape.xy, shape.z.sub(rim)));
+    const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
+    nodeMaterial.normalNode = normalMap(
+      vec3(shape.xy.sub(0.5).mul(1.46).add(0.5), shape.z.sub(rim)),
+    );
     nodeMaterial.roughnessNode = select(
       eyes.x.greaterThan(0).and(d.lessThan(2.2)),
       float(0.28),
       float(0.96),
     );
-    nodeMaterial.colorNode = vec4(surface.mul(shape.a.mul(0.48).add(0.56)), texel.a);
+    nodeMaterial.colorNode = vec4(surface.mul(shape.a.mul(0.73).add(0.34)), texel.a);
   } else nodeMaterial.colorNode = vec4(surface, texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))

@@ -218,7 +218,10 @@ function assignLayerMaps(
   material.aoMap = hasRelief(moodId) ? layer.depth : null;
   material.aoMapIntensity = 0.68;
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
-  if (material.aoMap) material.normalScale.multiplyScalar(moodId === "backrooms" ? 0.78 : 1.62);
+  if (material.aoMap)
+    material.normalScale.multiplyScalar(
+      moodId === "backrooms" ? 0.78 : surface === "wall" ? 2.45 : moodId === "frost" ? 0.97 : 1.47,
+    );
   const finish = BIOME_SURFACE_FINISH[moodId][surface];
   material.roughness = finish.roughness;
   material.metalness = 0.02;

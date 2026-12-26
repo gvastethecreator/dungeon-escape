@@ -238,14 +238,15 @@ export function createEnemyBillboardMaterialGlsl(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
           vec4 shape = texture2D(normalMap,hairUV);
-          diffuseColor.rgb *= 0.56 + 0.48 * shape.a;
+          diffuseColor.rgb *= 0.34 + 0.73 * shape.a;
           if(vEyes.x>0.0 && min(distance(pixel,abs(vEyes.xy)),distance(pixel,vEyes.zw))<2.2) roughnessFactor=0.28;`,
         )
         .replace(
           "#include <normal_fragment_maps>",
           `
           vec3 relief = shape.xyz*2.0-1.0;
-          relief.z -= 0.64 * (1.0-smoothstep(0.36,0.63,shape.a));
+          relief.xy *= 1.46;
+          relief.z -= 0.94 * (1.0-smoothstep(0.36,0.63,shape.a));
           normal=normalize(tbn*relief);`,
         );
     }

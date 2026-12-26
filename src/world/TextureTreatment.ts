@@ -568,12 +568,13 @@ float bfFbm( vec2 p ) {
 `,
       );
     if (grid) {
+      shader.uniforms.uReflection = { value: grid.reflection };
       shader.uniforms.uSpill = { value: grid.map };
       shader.uniforms.uWindow = { value: grid.transform };
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform sampler2D uSpill;\nuniform vec3 uWindow;",
+          "#include <common>\nuniform sampler2D uReflection;\nuniform sampler2D uSpill;\nuniform vec3 uWindow;",
         )
         .replace(
           "#include <emissivemap_fragment>",
@@ -582,13 +583,20 @@ float bfFbm( vec2 p ) {
         vec4 spill = texture2D(uSpill, uvLight);
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
         float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
-        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade;
+        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade
+        #ifdef USE_AOMAP
+          * mix(0.58,0.32,abs(vBfWorldNormal.y))
+        #endif
+        ;
         #ifdef USE_AOMAP
           float wet = 1.0 - smoothstep(0.36,0.64,roughnessFactor);
-          // Broken glints follow the light pool and the viewing angle.
-          float grazing = 1.0 - abs(dot(normal,normalize(vViewPosition)));
-          float glint = floor(4.0 * grazing * grazing + 0.5)*0.25;
-          totalEmissiveRadiance += spill.rgb * wet * heightFade * (0.015 + 0.74*glint);
+          // Local height and slope split the virtual source into bright facets.
+          float plane = 1.0-smoothstep(0.05,0.15,vBfWorldPos.y);
+          vec2 slope = texture2D(normalMap,vNormalMapUv).xy*2.0-1.0;
+          vec3 reflected = texture2D(uReflection,uvLight+slope*uWindow.z*0.74).rgb;
+          float facets = 0.035+smoothstep(0.095,0.31,abs(slope.x+0.55*slope.y));
+          float wetStone = plane * wet * (1.0-spill.a);
+          totalEmissiveRadiance += reflected * (wetStone*facets*1.85);
           diffuseColor.rgb *= 1.0 - wet * 0.39;
         #endif
         `,

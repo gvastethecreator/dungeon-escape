@@ -21,8 +21,6 @@ import {
   mix,
   normalize,
   normalWorld,
-  normalView,
-  positionViewDirection,
   positionWorld,
   replaceDefaultUV,
   select,
@@ -147,12 +145,20 @@ export function enableDungeonSurfaceShaderTsl(
     material.colorNode = vec4(stone.mul(wetMask.mul(0.39).oneMinus()), 1);
     const heightFade = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
     material.emissiveNode = Fn(() => {
-      const bounce = materialEmissive.add(stone.mul(spill.rgb).mul(4).mul(heightFade));
-      if (!material.aoMap || !material.roughnessMap) return bounce;
-      const wet = wetMask;
-      const grazing = abs(dot(normalView, positionViewDirection)).oneMinus();
-      const glint = floor(grazing.mul(grazing).mul(4).add(0.5)).mul(0.25);
-      return bounce.add(spill.rgb.mul(wet).mul(heightFade).mul(glint.mul(0.74).add(0.015)));
+      const energy = stone.mul(spill.rgb).mul(4).mul(heightFade);
+      if (!material.aoMap || !material.roughnessMap || !material.normalMap)
+        return materialEmissive.add(energy);
+      const bounce = materialEmissive.add(
+        energy.mul(mix(float(0.58), float(0.32), abs(normalWorld.y))),
+      );
+      const plane = smoothstep(0.05, 0.15, positionWorld.y).oneMinus();
+      const slope = texture(material.normalMap, uv().add(tileUvOffset).mul(uvScale))
+        .xy.mul(2)
+        .sub(1);
+      const reflected = texture(grid.reflection, uvLight.add(slope.mul(window.z).mul(0.74))).rgb;
+      const facets = smoothstep(0.095, 0.31, abs(slope.x.add(slope.y.mul(0.55)))).add(0.035);
+      const wetStone = plane.mul(wetMask).mul(spill.a.oneMinus());
+      return bounce.add(reflected.mul(wetStone.mul(facets).mul(1.85)));
     })();
   } else material.colorNode = base;
   material.customProgramCacheKey = () =>

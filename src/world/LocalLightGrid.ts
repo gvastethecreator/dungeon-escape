@@ -22,6 +22,8 @@ const EXTENT = SIZE * STEP;
 export class LocalLightGrid {
   private readonly data = new Uint8ClampedArray(SIZE * SIZE * 4);
   readonly map = new THREE.DataTexture(new Uint8Array(this.data.buffer), SIZE, SIZE);
+  private readonly sheen = new Uint8ClampedArray(SIZE * SIZE * 4);
+  readonly reflection = new THREE.DataTexture(new Uint8Array(this.sheen.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
   private readonly muzzle = new THREE.Color(0xffa34e);
@@ -39,6 +41,7 @@ export class LocalLightGrid {
 
   constructor() {
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
+    this.reflection.minFilter = this.reflection.magFilter = THREE.LinearFilter;
     this.clear();
   }
 
@@ -48,6 +51,8 @@ export class LocalLightGrid {
     this.sources.length = 0;
     for (const light of this.pool) light.removeFromParent();
     this.data.fill(0);
+    this.sheen.fill(0);
+    this.reflection.needsUpdate = true;
     this.map.needsUpdate = true;
   }
 
@@ -233,6 +238,46 @@ export class LocalLightGrid {
     light.intensity = power;
   }
 
+  // Project the virtual source below the floor onto the viewing ray. Ripple
+  // along that ray, leaving the width narrow across it. Rooms share one atlas.
+  private reflect(
+    view: THREE.Vector3Like,
+    p: THREE.Vector3Like,
+    tint: THREE.Color,
+    gain: number,
+    width: number,
+    length: number,
+    shift = 0,
+  ): void {
+    const dx = p.x - view.x,
+      dz = p.z - view.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.01 || gain < 0.01) return;
+    const ax = dx / distance,
+      az = dz / distance;
+    const center = (distance * 1.62) / (1.62 + Math.max(0.25, p.y)) + shift;
+    const cx = (view.x + ax * center - this.transform.x) / STEP - 0.5;
+    const cz = (view.z + az * center - this.transform.y) / STEP - 0.5;
+    const rx = (Math.abs(ax) * length + width) / STEP,
+      rz = (Math.abs(az) * length + width) / STEP;
+    for (let j = Math.max(1, Math.ceil(cz - rz)); j <= Math.min(SIZE - 2, cz + rz); j++) {
+      const z = (j - cz) * STEP;
+      for (let i = Math.max(1, Math.ceil(cx - rx)); i <= Math.min(SIZE - 2, cx + rx); i++) {
+        const x = (i - cx) * STEP,
+          across = (x * az - z * ax) / width,
+          along = (x * ax + z * az) / length;
+        const f = 1 - across * across - along * along;
+        if (f <= 0) continue;
+        const k = (j * SIZE + i) * 4;
+        if (this.mask[k + 3] === 255) continue;
+        const energy = gain * 255 * f * f;
+        this.sheen[k] += energy * tint.r;
+        this.sheen[k + 1] += energy * tint.g;
+        this.sheen[k + 2] += energy * tint.b;
+      }
+    }
+  }
+
   update(
     runtime: ResidentFloorRuntime,
     dungeon: DungeonData,
@@ -255,11 +300,25 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
+    const reflective = this.mood === "ancient" || this.mood === "frost";
+    if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     const profile = roomLight[this.mood];
     this.color.setHex(profile.shaft);
     for (const beam of runtime.ambientBeams) {
       const p = beam.position;
+      if (
+        reflective &&
+        beam.visible &&
+        Math.hypot(p.x - viewer.x, p.z - viewer.z) < 16 &&
+        hasGridLineOfSight(dungeon, viewer, p, tile)
+      ) {
+        const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+        this.reflect(viewer, p, this.color, 1.2, 0.73, 3.9, d * 0.46);
+        // Side light at shoulder height catches the silhouette of passers-by.
+        this.position.set(p.x, 2.24, p.z);
+        this.local(this.position, 4.1, d);
+      }
       if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 21)
         this.spill(
           dungeon,
@@ -407,7 +466,11 @@ export class LocalLightGrid {
       const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);
       this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
       this.spill(dungeon, tile, p, 2.65, power);
-      if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, power, distance);
+      if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        this.local(p, power, distance);
+        if (reflective && distance < 8)
+          this.reflect(viewer, p, this.color, power * 0.29, 0.31, 1.32);
+      }
     }
     const power = Math.max(torch, muzzleFlash);
     if (power > 0) {
@@ -417,6 +480,31 @@ export class LocalLightGrid {
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
       this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
       this.shadows(runtime, handLight, power);
+    }
+    if (reflective) {
+      if (power > 0) {
+        // The bulb is at the grip. Its elongated footprint follows the forward
+        // half of the flame, slightly to the right of the sightline.
+        const dx = handLight.x - viewer.x,
+          dz = handLight.z - viewer.z;
+        this.position.set(
+          viewer.x + dx * 0.7 + dz * 0.71,
+          handLight.y,
+          viewer.z + dz * 0.7 - dx * 0.71,
+        );
+        this.reflect(viewer, this.position, this.color, power * 0.98, 1.15, 4.5, 2.6);
+      }
+      for (const lamp of this.pool)
+        if (lamp.intensity > 0.65)
+          this.reflect(
+            viewer,
+            lamp.position,
+            lamp.color,
+            Math.min(1, lamp.intensity * 0.11),
+            0.55,
+            2.65,
+          );
+      this.reflection.needsUpdate = true;
     }
     this.map.needsUpdate = true;
   }
