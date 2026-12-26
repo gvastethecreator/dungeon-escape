@@ -6,7 +6,7 @@ const surface = /* glsl */ `
   float ice = clock.x;
   float fire = clock.y-1.0;
   float motion = clock.w;
-  if (ice < 0.0 && fire < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
+  if (ice < 0.0 && clock.y < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
   vec3 c = source;
   vec2 p = coord - vec2(0.5);
   float depth = readDepth(zMap, coord);
@@ -60,15 +60,46 @@ const surface = /* glsl */ `
     c += vec3(0.25,0.8,1.0)*(front*0.52+impulse*0.1)*relief;
 
   }
-  if(fire >= 0.0){
+  if(clock.y >= 0.0){
+    vec3 heart = pyre+vec3(.0,1.03,.0);
+    float sphere = distance(world,heart);
+    float pavingHeat = 1.0-smoothstep(.013,.061,abs(world.y-pyre.y));
+    float grout = smoothstep(.43,.74,n.y)*(.42+.58*small.x)*pavingHeat;
+    if(fire < .34){
+      float age = clock.y;
+      float red = smoothstep(.0,.33,age)*(1.0-smoothstep(1.0,1.34,age));
+      float flood = smoothstep(-.81,.91,age*17.0-sphere-1.43*abs(world.y)+fiber);
+      float ledge = readDepth(zMap,coord+vec2(.0019*sign(p.x),Y_SIGN*.0018));
+      float edge = smoothstep(.0002,.0019,ledge-depth)*smoothstep(.57,1.33,dist);
+      float carbon = smoothstep(.011,.27,l);
+      vec3 printRed = vec3(.42,.006,.003)*(.032+.71*carbon)+vec3(.46,.115,.018)*smoothstep(.34,.78,l);
+      printRed += vec3(.73,.033,.004)*(edge+grout*relief*1.23)*(.54+.46*flood);
+      printRed += vec3(.65,.18,.008)*edge*step(.39,fiber);
+      c=mix(c,printRed,red*(.31+.69*flood));
+      c+=red*vec3(.15,.002,.001)*abs(p.y*Y_SIGN)*(.35+fiber);
+    }
+    if(fire >= .0){
+      float waveDist = sphere-11.5*fire;
+      float front = (1.0-smoothstep(.0,.47,abs(waveDist)))*(1.0-smoothstep(.86,1.29,fire));
+      float tailHeat = smoothstep(.0,.26,fire)*(1.0-smoothstep(.48,3.38,fire));
+      float edgeHeat = smoothstep(.065,.44,length(p));
+      vec2 convection = readTile(grain,coord*vec2(2.04,.71)-vec2(.0,Y_SIGN*fire*.29)).xy-vec2(.5);
+      vec2 refractUV = p*front*.13+tailHeat*(vec2(.053,.021)*convection+vec2(.009,.004)*sin(27.0*p.yx+fire*5.1))*(.19+edgeHeat);
+      c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.87*front,tailHeat*(.21+.56*edgeHeat)));
+      float hot = front*(.27+.55*step(.45,front)+.65*step(.87,front))*(.37+.84*fiber);
+      c+=vec3(1.13,.216,.017)*hot+vec3(.67,.46,.14)*step(.91,front)*small.y;
+      c+=vec3(.94,.085,.008)*tailHeat*grout*(1.0-smoothstep(.03,.12,abs(world.y-pyre.y)))*step(waveDist,.0);
+    }
+  }
+  if(fire >= 0.0 && fire < 2.6){
     float flare = smoothstep(0.08,0.18,fire)*(1.0-smoothstep(0.17,0.47,fire));
-    float fade = 1.0-smoothstep(0.34,1.14,fire);
+    float fade = 1.0-smoothstep(0.41,1.17,fire);
     float dark = 1.0-smoothstep(0.08,0.16,fire);
     float energy = 0.35+0.65*motion;
     c *= 1.0-0.14*dark*energy;
     vec3 offset = world-pyre;
     float reach = length(offset.xz);
-    float r = max(0.0,fire-0.1)*7.6;
+    float r = fire*11.5;
     float tail = 1.0-smoothstep(1.1,2.6,fire);
     float burn = smoothstep(-0.3,0.55,r-reach+fiber*1.6-0.8)*tail*smoothstep(0.1,0.19,fire);
     float wave = exp(-abs(r-reach+2.2*fiber-1.0)*0.9)*fade;
@@ -96,7 +127,7 @@ const surface = /* glsl */ `
     float flame = (.54*step(-.09,fireline)+.46*step(.32,fireline))*visible;
     vec2 quill=floor(p*vec2(390.0,227.0))/vec2(390.0,227.0);
     float span=abs(quill.x);
-    float altitude=quill.y*Y_SIGN+.34-(fire-.23)*1.89;
+    float altitude=quill.y*Y_SIGN+.34-(fire-.134)*1.89;
     float flight=span+.03*(lick.x-.5);
     float arc=altitude-.34*sin(7.1*flight)-3.17*flight*flight*flight;
     float barbs=flight*23.0-arc*3.9;
@@ -108,7 +139,7 @@ const surface = /* glsl */ `
     float wing=step(flight,.388+.031*sin(arc*18.0))*step(torn,fold+.127*feather)*step(-fold*1.24-.091*feather,torn);
     float breast=step(span,.021+.008*lick.y-.088*abs(altitude+.021));
     float coal=step(abs(torn),fold*(.37+.74*feather))*step(.15,tip);
-    float plumeLight=step(.195,fire)*step(fire,.319)*energy*step(1.0,dist);
+    float plumeLight=step(.086,fire)*step(fire,.222)*energy*step(.41,dist);
     c+=plumeLight*(wing*(vec3(.89,.077,.004)+coal*vec3(1.26,.43,.028)+vec3(.93,.61,.16)*step(abs(torn),.021))+vec3(1.8,.83,.17)*breast);
     float vapor = smoothstep(-1.68,0.32,fireline)*visible;
     c = mix(c,readScene(beauty,coord+0.035*(lick.xy-vec2(0.5,0.1))*motion),vapor*0.29);
