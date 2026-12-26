@@ -314,7 +314,15 @@ export class LocalLightGrid {
         hasGridLineOfSight(dungeon, viewer, p, tile)
       ) {
         const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-        this.reflect(viewer, p, this.color, 1.2, 0.73, 3.9, d * 0.46);
+        this.reflect(
+          viewer,
+          p,
+          this.color,
+          this.mood === "frost" ? 0.41 : 1.46,
+          0.93,
+          4.25,
+          d * 0.46,
+        );
         // Side light at shoulder height catches the silhouette of passers-by.
         this.position.set(p.x, 2.24, p.z);
         this.local(this.position, 4.1, d);
@@ -325,7 +333,7 @@ export class LocalLightGrid {
           tile,
           p,
           profile.radius,
-          this.mood === "ancient" ? 9 : 17,
+          this.mood === "frost" ? 23 : 17,
           2,
           reduced ? 0 : time,
         );
@@ -492,7 +500,15 @@ export class LocalLightGrid {
           handLight.y,
           viewer.z + dz * 0.7 - dx * 0.71,
         );
-        this.reflect(viewer, this.position, this.color, power * 0.98, 1.15, 4.5, 2.6);
+        this.reflect(
+          viewer,
+          this.position,
+          this.color,
+          power * (this.mood === "frost" ? 0.46 : 1.18),
+          1.28,
+          4.5,
+          2.6,
+        );
       }
       for (const lamp of this.pool)
         if (lamp.intensity > 0.65)
@@ -500,7 +516,7 @@ export class LocalLightGrid {
             viewer,
             lamp.position,
             lamp.color,
-            Math.min(1, lamp.intensity * 0.11),
+            Math.min(this.mood === "frost" ? 0.39 : 1, lamp.intensity * 0.11),
             0.55,
             2.65,
           );

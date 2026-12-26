@@ -2424,7 +2424,7 @@ export class StaticDungeonScene {
         m.roughness = 0.46;
         m.emissive.setHex(0xbf8052);
         m.emissiveMap = m.map;
-        m.emissiveIntensity = 0.22;
+        m.emissiveIntensity = 1.18;
       });
 
       const parts = new THREE.Group();
@@ -2506,13 +2506,19 @@ export class StaticDungeonScene {
         center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
       }
       const aperture = mood.id === "frost" ? 1.34 : mood.id === "ancient" ? 1.54 : shaft.width;
-      const beam = createVolumetricBeam(shaft.shaft, shaft.height, aperture, 0.115, {
-        softDust: mood.id === "ancient" || mood.id === "frost",
-        role: "ambient",
-        blending: THREE.NormalBlending,
-        fog: true,
-        toneMapped: true,
-      });
+      const beam = createVolumetricBeam(
+        shaft.shaft,
+        shaft.height,
+        aperture,
+        mood.id === "ancient" ? 0.155 : 0.115,
+        {
+          softDust: mood.id === "ancient" || mood.id === "frost",
+          role: "ambient",
+          blending: THREE.NormalBlending,
+          fog: true,
+          toneMapped: true,
+        },
+      );
       beam.name = `Ambient godray ${index + 1}`;
       beam.position.set(
         center.x + (random.next() - 0.5) * this.tileSize * 0.7,
@@ -3079,7 +3085,7 @@ export class StaticDungeonScene {
                 iron.color.setHex(0xb38972);
                 iron.emissive.setHex(0xb37852);
                 iron.emissiveMap = iron.map;
-                iron.emissiveIntensity = 0.19;
+                iron.emissiveIntensity = 1.32;
               } else iron.emissiveIntensity = 0.014;
               iron.roughness = 0.51;
               iron.envMapIntensity = 0.46;

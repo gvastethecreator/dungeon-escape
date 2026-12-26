@@ -221,7 +221,9 @@ function createBiomeWallDecalMaterialGlsl(
   material.toneMapped = true;
   if (material.normalMap) {
     material.emissiveIntensity *= 0.18;
-    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+    material.normalScale.setScalar(1.95);
+    material.color.multiplyScalar(0.58);
+    material.roughness = mood.id === "frost" ? 0.54 : 0.55;
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";

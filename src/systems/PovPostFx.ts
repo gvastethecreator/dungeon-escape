@@ -390,9 +390,10 @@ export class PovPostFx {
             // Transparent flame and eyes inherit the depth of the room behind them.
             // Keep the colour of luminous pixels and roll off nearby walls in RGB together.
             float peak = max(gradedColor.r,max(gradedColor.g,gradedColor.b));
-            float excess = max(0.0,peak-0.34);
-            float shoulder = (1.0-smoothstep(0.9,2.6,distanceZ))*smoothstep(0.22,0.45,distanceZ);
-            gradedColor *= mix(1.0,(0.34+excess/(1.0+1.6*excess))/max(0.34,peak),shoulder);
+            float closeUp = (1.0-smoothstep(0.86,2.28,distanceZ))*smoothstep(0.2,0.37,distanceZ);
+            // Correct inverse-square falloff before compressing the highlights.
+            float exposure = mix(1.0,0.045+0.095*distanceZ*distanceZ,closeUp);
+            gradedColor *= exposure/(1.0+closeUp*peak*exposure*2.1);
             float value = max(luma(gradedColor),0.0);
             float dark = 1.0-smoothstep(0.003,0.17,value);
             gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));

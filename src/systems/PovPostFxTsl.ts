@@ -312,20 +312,11 @@ function buildCompositeNode(
     const middle = smoothstep(0.13, 0.48, optical).mul(smoothstep(0.54, 1.1, optical).oneMinus());
     const deep = veil.mul(smoothstep(1.34, 2.1, optical).oneMinus());
     const peak = max(gradedColor.r, max(gradedColor.g, gradedColor.b));
-    const excess = max(float(0), peak.sub(0.34));
-    const shoulder = smoothstep(0.9, 2.6, distanceZ)
+    const closeUp = smoothstep(0.86, 2.28, distanceZ)
       .oneMinus()
-      .mul(smoothstep(0.22, 0.45, distanceZ));
-    const limited = gradedColor.mul(
-      mix(
-        float(1),
-        excess
-          .div(excess.mul(1.6).add(1))
-          .add(0.34)
-          .div(max(peak, float(0.34))),
-        shoulder,
-      ),
-    );
+      .mul(smoothstep(0.2, 0.37, distanceZ));
+    const exposure = mix(float(1), distanceZ.mul(distanceZ).mul(0.095).add(0.045), closeUp);
+    const limited = gradedColor.mul(exposure.div(closeUp.mul(peak).mul(exposure).mul(2.1).add(1)));
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
     const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));

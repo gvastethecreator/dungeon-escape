@@ -81,7 +81,11 @@ function applyIntegratedDecorTslColor(
   if (material.normalMap) {
     const height = texture(material.normalMap).a;
     material.emissiveIntensity *= 0.18;
-    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+    if (wall) {
+      material.normalScale.setScalar(1.95);
+      material.color.multiplyScalar(0.58);
+    }
+    material.roughness = mood.id === "frost" ? 0.54 : wall ? 0.55 : 0.76;
     const alpha = texture(map).a;
     const painted = vec4(integrated.mul(height.mul(0.54).add(0.36)), alpha);
     const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
