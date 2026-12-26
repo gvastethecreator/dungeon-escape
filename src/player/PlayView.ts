@@ -106,6 +106,15 @@ export class PlayView {
     this.shotgun.kick();
   }
 
+  placeTorchLight(target: THREE.Vector3): void {
+    if (this.torch.root.visible) {
+      target
+        .copy(this.torch.lightOffset)
+        .applyQuaternion(this.ports.camera.quaternion)
+        .add(this.ports.camera.position);
+    }
+  }
+
   setMood(mood: DungeonMood): void {
     this.torch.setMood(mood);
   }

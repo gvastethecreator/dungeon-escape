@@ -64,6 +64,7 @@ const WALL_ONLY_PART_NAMES = Object.freeze([
 export interface FirstPersonTorchHandle {
   readonly root: THREE.Group;
   readonly flame: THREE.Mesh;
+  readonly lightOffset: THREE.Vector3;
   /**
    * Parent the viewmodel under `scene` (not the camera). The play camera is not
    * in the scene graph, so camera children never render.
@@ -122,8 +123,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
-  // Sink the base into the coals so the flame stays attached during a stride.
-  assembly.flame.position.y -= 0.04;
+  const flameSize = assembly.flame.scale.clone();
   const firelight = shadeHeldTorch(
     grip,
     Array.isArray(flameMaterial) ? flameMaterial[0]! : flameMaterial,
@@ -154,6 +154,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   const cameraQuat = new THREE.Quaternion();
   const inverseCameraQuat = new THREE.Quaternion();
   const localPos = new THREE.Vector3();
+  const lightOffset = new THREE.Vector3();
   const localQuat = new THREE.Quaternion();
   const localEuler = new THREE.Euler(0, 0, 0, "YXZ");
   let attachedCamera: THREE.Camera | null = null;
@@ -223,6 +224,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
   return {
     root: grip,
+    lightOffset,
     flame: assembly.flame,
     attach(camera: THREE.Camera, scene: THREE.Object3D): void {
       if (attachedCamera === camera && grip.parent === scene) return;
@@ -303,7 +305,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         FIRST_PERSON_FLAME_LEAN_MAX,
       );
       const targetShaderLean = THREE.MathUtils.clamp(
-        -localVelocity.x * FIRST_PERSON_FLAME_SHADER_LEAN,
+        -localVelocity.x * FIRST_PERSON_FLAME_SHADER_LEAN - motion.swayYaw * 5 * motionScale,
         -1.2,
         1.2,
       );
@@ -326,11 +328,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
-      assembly.flame.rotation.set(lean.pitch + gust * 0.23, 0, lean.roll + gust * 0.46);
+      assembly.flame.rotation.set(
+        lean.pitch + gust * 0.23,
+        -localEuler.y,
+        lean.roll + gust * 0.46 - localEuler.z * 0.65,
+      );
       assembly.flame.position.set(
-        flameRestPosition.x - lean.roll * 0.04,
+        flameRestPosition.x - lean.roll * 0.012,
         flameRestPosition.y,
-        flameRestPosition.z + lean.pitch * 0.05,
+        flameRestPosition.z + lean.pitch * 0.012,
       );
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
@@ -345,10 +351,22 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         }
       });
       assembly.flame.scale.set(
-        flameScale,
-        flameScale * 0.62 * (0.45 + visibility * 0.55),
-        flameScale,
+        flameSize.x * (0.84 + 0.16 * flameScale),
+        flameSize.y * flameScale * (0.45 + visibility * 0.55),
+        flameSize.z,
       );
+      // The lighting pass precedes the hands. Cache only the camera-local
+      // offset so a fast turn or a dash never leaves the light behind.
+      lightOffset
+        .set(0, 0.29, 0)
+        .multiply(assembly.flame.scale)
+        .applyQuaternion(assembly.flame.quaternion)
+        .add(assembly.flame.position)
+        .multiply(assembly.root.scale)
+        .add(assembly.root.position)
+        .multiply(grip.scale)
+        .applyQuaternion(localQuat)
+        .add(localPos);
     },
     dispose(): void {
       if (disposed) return;

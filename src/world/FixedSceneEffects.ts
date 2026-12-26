@@ -6,7 +6,7 @@ import { clampBiomeSpriteYaw } from "./BiomeSpriteDecorKit";
 import { FireLosScheduler } from "./FireLosScheduler";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { tickLiquidSections, type LiquidSurface } from "./LiquidSectionKit";
-import { tickNoiseFlame } from "./ProceduralFlameVfx";
+import { setNoiseFlameLean, tickNoiseFlame } from "./ProceduralFlameVfx";
 import type { StaticCeilingBiomeSprite, StaticFireEffect } from "./StaticDungeonScene";
 import { computeTorchLod } from "./TorchLod";
 import type { UncannyWallRuntime } from "./UncannyWallRuntime";
@@ -54,6 +54,9 @@ const BIOME_SPRITE_FULL_UPDATE_DISTANCE = 14;
 const BIOME_SPRITE_STAGGER = 3;
 
 export class FixedSceneEffects {
+  private readonly previousViewer = new THREE.Vector3();
+  private readonly airflow = new THREE.Vector3();
+  private readonly draft = new THREE.Vector3();
   private readonly flamePosition = new THREE.Vector3();
   private readonly flameTarget = new THREE.Vector3();
   private readonly fireLosScheduler = new FireLosScheduler();
@@ -74,6 +77,17 @@ export class FixedSceneEffects {
 
   update(frame: FixedSceneEffectsFrame): void {
     if (this.disposed) return;
+    if (frame.viewerPosition) {
+      const viewer = frame.viewerPosition;
+      if (this.diagnostics.updateCalls && !frame.reducedMotion && frame.delta > 0) {
+        this.airflow
+          .subVectors(this.previousViewer, viewer)
+          .divideScalar(frame.delta)
+          .clampLength(0, 12);
+        this.draft.lerp(this.airflow, 1 - Math.exp(-9 * frame.delta));
+      } else this.draft.setScalar(0);
+      this.previousViewer.copy(viewer);
+    }
     this.diagnostics.updateCalls += 1;
     this.diagnostics.lastCeilingSpriteIterations = 0;
     this.diagnostics.lastUncannyWallInstances = 0;
@@ -263,6 +277,12 @@ export class FixedSceneEffects {
         effect.flame.getWorldPosition(this.flamePosition);
         this.flameTarget.set(viewer.x, this.flamePosition.y, viewer.z);
         effect.flame.lookAt(this.flameTarget);
+        if (effect.flame.userData.torch) {
+          const dx = viewer.x - this.flamePosition.x;
+          const dz = viewer.z - this.flamePosition.z;
+          const wake = (this.draft.x * dz - this.draft.z * dx) / (1 + dx * dx + dz * dz);
+          setNoiseFlameLean(flameMaterials[0]!, 0.08 + 0.16 * wake);
+        }
         const age = frame.phoenixAge;
         if (age !== undefined && age < 1.55) {
           const travel = this.flamePosition.distanceTo(this.flameTarget) / 11.5;

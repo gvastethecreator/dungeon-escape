@@ -1,19 +1,25 @@
 import { fireGLSL, fireWGSL, fireBodyWGSL } from "../systems/OrganicFire";
 
-// The basket feeds a narrow column. Let the edges cool into translucent smoke.
+// A bed of coals feeds split tongues below a single taper. Let the edges cool into translucent smoke.
 // The caller supplies the biome palette and already slows time for reduced motion.
 const torch = `
   float y=coord.y;
   float x=2.0*coord.x-1.0;
   float clock=seconds+phase;
-  float bend=lean*y*y;
+  float lift=smoothstep(.12,.44,y);
   float flicker=fireNoise(vec2(phase+.72*x,3.6*y-clock*1.6))-.5;
-  float axis=x-bend-flicker*y*.95*turbulence;
-  float feed=1.36-1.42*abs(axis)-.08*y+.10*flicker;
-  vec4 gas=organicFire(vec2(x+phase,y),vec2(x,y),vec2(.012,.007),vec2(.95,1.20),outerTint,vec2(lean*1.38,.0),feed,clock*.79,1.0);
-  float heat=max(gas.r,max(gas.g,gas.b));
+  float axis=x-lean*y*y-flicker*y*.59*turbulence;
+  float skirt=1.0-smoothstep(.16,.395,y);
+  float licks=fireNoise(vec2(x*5.7+phase,4.3*y-clock*2.1));
+  float radius=.43+.125*skirt+.12*lift-.15*y;
+  float feed=1.33-.90*abs(axis)/radius-.17*y+.12*flicker;
+  feed+=skirt*(.22+.94*(licks-.5));
+  vec4 gas=organicFire(vec2(x+phase,y),vec2(x,y),vec2(.01,.007),vec2(.95,1.20),outerTint,vec2(lean*1.38,.0),feed,clock*.79,1.0);
+  float bed=(1.0-smoothstep(.29,.49,abs(x)))*(1.0-smoothstep(.12,.19+.17*licks,y));
+  float column=(1.0-smoothstep(.02,.33-.22*y,abs(axis)))*(1.0-smoothstep(.35,.71+.18*flicker,y));
+  float heat=max(gas.r,max(gas.g,gas.b))+bed*(.61+.47*licks)+column*.83;
   float core=smoothstep(1.33,2.17,heat)*(1.0-smoothstep(.11,.42,y))*(1.0-smoothstep(.0,.35,abs(axis)));
-  float baseFade=smoothstep(.028,.126,y);
+  float baseFade=smoothstep(.012,.067,y);
   float tipFade=1.0-smoothstep(.72,.984,y);
   float margin=baseFade*tipFade*(1.0-smoothstep(.69,.99,abs(x)));
   vec3 light=mix(glowTint,outerTint,smoothstep(.0,.48,heat));
