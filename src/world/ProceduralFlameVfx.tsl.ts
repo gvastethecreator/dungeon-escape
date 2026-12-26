@@ -198,6 +198,7 @@ function createNoiseFlameEmbersTsl(
   embers.frustumCulled = false;
   embers.renderOrder = 5;
   embers.userData.vfxOnly = true;
+  embers.userData.warmupVariant = "flame-embers";
   embers.userData.emberPrimitive = "sprite";
   return { embers, material, handles };
 }

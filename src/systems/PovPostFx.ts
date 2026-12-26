@@ -618,12 +618,12 @@ export class PovPostFx {
         // Their parents may be hidden until the first attack or hazard.
         const variants = new Set<string>();
         scene.traverse((object) => {
-          if (!(object instanceof THREE.Mesh)) return;
-          if (object.frustumCulled) {
-            const variant = object.userData.warmupVariant;
-            if (!variant || variants.has(variant)) return;
+          // An ember sprite also brings its parent flame into the compile pass.
+          const variant = object.userData.warmupVariant;
+          if (variant) {
+            if (variants.has(variant)) return;
             variants.add(variant);
-          }
+          } else if (!(object instanceof THREE.Mesh) || object.frustumCulled) return;
           for (let node: THREE.Object3D | null = object; node; node = node.parent) {
             if (node.visible) continue;
             hidden.push(node);
