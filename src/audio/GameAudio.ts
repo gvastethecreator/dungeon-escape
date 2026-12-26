@@ -174,6 +174,17 @@ const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
   "door-open",
   "door-close",
   "damage",
+  "hurt-heart",
+  "hurt-flood",
+  "hurt-air",
+  "hurt-breath",
+  "hurt-fire",
+  "hurt-toxin",
+  "hurt-claw",
+  "hurt-bite",
+  "hurt-slime",
+  "hurt-frost",
+  "hurt-spikes",
   "enemy-growl",
   "enemy-attack",
   "torch-crackle",
@@ -615,8 +626,33 @@ export class GameAudio {
     return this.musicMuted;
   }
 
+  private hearing?: BiquadFilterNode;
+  private poisoned = false;
+
+  setPoisoned(active: boolean) {
+    if (!this.context || !this.hearing || active === this.poisoned) return;
+    this.poisoned = active;
+    this.hearing.frequency.setTargetAtTime(
+      active ? 1650 : 22000,
+      this.context.currentTime,
+      active ? 0.16 : 0.09,
+    );
+  }
+
+  playHurt(
+    kind: "frost" | "heart" | "air" | "breath" | "fire" | "toxin" | "spikes" | "flood",
+    gain = 1,
+  ) {
+    this.playAsset("hurt-" + kind, undefined, gain);
+  }
+
   /** Enemy attack stays at the attacker; damage feedback stays on the player. */
-  playEnemyHit(position: AudioPosition | null = null, voice: CreatureVoice | null = null): void {
+  playEnemyHit(
+    position: AudioPosition | null = null,
+    voice: CreatureVoice | null = null,
+    contact = "bruise",
+    strength = 1,
+  ): void {
     const nearest = this.nearestEnemy();
     const resolved = voice ?? nearest?.voice ?? null;
     this.playAsset(
@@ -630,7 +666,9 @@ export class GameAudio {
         : "enemy-attack",
       position ?? nearest ?? undefined,
     );
-    this.playAsset("damage");
+    if (contact !== "bruise")
+      this.playAsset("hurt-" + contact, position ?? nearest ?? undefined, 0.48 + 0.52 * strength);
+    this.playAsset("damage", undefined, (contact === "bruise" ? 1 : 0.63) * strength);
   }
 
   setMuted(muted: boolean): void {
@@ -813,6 +851,12 @@ export class GameAudio {
     const context = new AudioContext();
     const master = context.createGain();
     const limiter = context.createDynamicsCompressor();
+    const hearing = context.createBiquadFilter();
+    hearing.type = "lowpass";
+    hearing.frequency.value = 22000;
+    hearing.Q.value = -3;
+    hearing.connect(master);
+    this.hearing = hearing;
     master.gain.value = SILENT_GAIN;
     limiter.threshold.value = -12;
     limiter.knee.value = 16;
@@ -823,7 +867,7 @@ export class GameAudio {
       const gain = context.createGain();
       // UI and music remain live on paused screens (welcome / end).
       gain.gain.value = group === "ui" || group === "music" ? this.outputLevel(group) : SILENT_GAIN;
-      gain.connect(master);
+      gain.connect(group === "ambience" || group === "threat" ? hearing : master);
       this.groups.set(group, gain);
     }
     master.connect(limiter).connect(context.destination);
@@ -1341,6 +1385,7 @@ export class GameAudio {
     source.buffer = buffer;
     source.loop = id === "water-edge";
     if (
+      id.startsWith("hurt-") ||
       id === "ice-tick" ||
       id === "pursuer-chain" ||
       id === "torch-crackle" ||

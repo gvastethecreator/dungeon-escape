@@ -219,6 +219,29 @@ cue("door-close",-22,(0,take(creak,.54,.16,.89),.47),(.19,take(slide,.57,0,.94),
 cue("chest-open",-22,(0,take(latch,.22),1),(.085,old("chest-open",.83),.85),(.37,take(leather,.23),.39))
 cue("chest-reward",-23,(.149,take(links,.44),.8),(.23,take(keys,.43,.12,1.16),.45))
 cue("damage",-20,(0,take(punch,.33,0,.9),1),(.018,take(bone,.26),.41),(.07,swish,.29))
+
+# Player contacts. Keep the source bite or slash separate from the centred body.
+body = F/"Horror/BodyHorrorSoundFxPack"
+lungs = G/"Blastwave FX Body Noises"
+heart = G/"HUMAN/HEARTBEAT/HMNHart_Heartbeat Slow_B00M_ONE.wav"
+wet = take(find(body, "Little Squelch A"), .36, 0, .91)
+winded = take(lungs/"BreathHeavyMale_SFXB.1980.wav", 1.45, 0, .92, 110, 4600)
+cue("hurt-claw", -20, (0, take(find(body,"Bloody Whip"),.41),1), (.045,swish,.45))
+cue("hurt-bite", -20, (0, take(bone,.19,0,1.22),1), (.048,wet,.8))
+cue("hurt-slime", -20, (0,wet,1), (.05,take(water,.55,.65,.74),.81))
+cue("hurt-frost", -21, (0,take(ice,.62,0,.96),1), (.03,take(tinkle,.34),.47))
+cue("hurt-spikes", -20, (0,take(ratchet,.35,0,1.23),.75),
+    (.017,take(metal,.36),1), (.048,wet,.64), (.085,take(links,.49),.41))
+cue("hurt-fire", -21, (0,take(flare,.52,0,1.31),.72),
+    (.013,take(pop,.47,0,.85),.63), (.05,take(hearth,.62,.3,1.2),.71))
+cue("hurt-toxin", -22, (0,take(water,.41,1.26,.54,100,1450),.57),
+    (.064,take(find(body,"Little Squelch B"),.47,0,.7,110,2200),.65), (.1,winded[:20200],.47))
+cue("hurt-air", -22, (0,take(lungs/"BreathInhaleExhale_SFXB.198.wav",1.12,0,.94),1),(.02,swish,.21))
+cue("hurt-breath", -23, (0,winded,1),(.18,band(winded,140,920),.38))
+cue("hurt-heart", -23, (0,take(heart,.64,0,1,40,560),1),(.015,take(punch,.14,0,.57,44,210),.17))
+cue("hurt-flood", -21, (0,take(find(body,"Blood Shower"),1.26,0,.79),.87),
+    (.32,take(water,1.09,.65,.58,80,3600),.68),(.55,wet,.4))
+
 cue("lose",-22,(0,take(leather,.41,0,.65),.75),(.19,take(drag,.9,0,.76),1),(.34,take(grit,.93),.24))
 cue("win",-22,(0,take(lock,.5),.83),(.21,take(slide,1.2,0,.8),.71),(.44,take(draft,1.8),.31))
 for name, source, start, rate, length in [
