@@ -57,12 +57,12 @@ function paint(accent: number) {
   const [color, normal, alloy, glow] = buffers;
   const tone = new T.Color(accent).getHSL({ h: 0, s: 0, l: 0 });
   const jewel = new T.Color().setHSL(tone.h < 0.15 ? tone.h * 0.51 : tone.h, 1, 0.32).getHex();
-  const metal = [0.1, 0.58, 0, 0.74, 0.6, 0.69, 0.68, 0.18, 0.2, 0.24];
+  const metal = [0.1, 0.58, 0, 0.99, 0.6, 0.69, 0.68, 0.18, 0.2, 0.24];
   const base = [
     0x130e11,
     0x723419,
     0xf6ce91,
-    0x464348,
+    0x233758,
     0x663a23,
     0xe89934,
     0x32252a,
@@ -95,6 +95,7 @@ function paint(accent: number) {
           break;
         }
         case "iron":
+          rough = 203;
           if (v < 6 && a < 4) shade = u < -2 ? 1.46 : u > 1 ? 0.74 : 1;
           for (const [cx, cy, r] of blows) {
             const d = ((a - cx) ** 2 + (v - cy) ** 2) / r ** 2;
@@ -104,7 +105,7 @@ function paint(accent: number) {
             }
           }
           if (rust.some(([cx, cy]) => (a - cx) ** 2 + (v - cy) ** 2 < 3.4 + patch * 3.7)) {
-            rgb = patch > 0.66 ? 0x83451f : 0x402219;
+            rgb = patch > 0.66 ? 0x652f18 : 0x321a12;
             rough = 234;
             relief[idx] -= 0.15;
           }
@@ -156,7 +157,7 @@ function paint(accent: number) {
         const value = Math.min(255, ((rgb >> (16 - 8 * c)) & 255) * shade);
         color[i + c] = value;
         glow[i + c] =
-          value * (tile === 7 || tile === 9 ? 0.65 : tile === 8 ? 0.92 : tile === 3 ? 0.48 : 0.29);
+          value * (tile === 7 || tile === 9 ? 0.65 : tile === 8 ? 0.92 : tile === 3 ? 0.62 : 0.29);
       }
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
@@ -222,7 +223,7 @@ export class Forge {
       const rim = Math.abs(n.z) > 0.25 && Math.abs(n.z) < 0.93;
       const wear = rim
         ? finish === "iron"
-          ? 7.1
+          ? 4.2
           : finish === "bronze" || finish === "leaf"
             ? 2.35
             : 1
@@ -234,7 +235,8 @@ export class Forge {
         this.positions.push(q.x, q.y, q.z);
         const s = shade * (finish === "iris" || finish === "fire" ? 0.68 : 1);
         const left = Math.max(0, -n.x);
-        this.tint.push(s * (1 + 0.52 * left), s * (1 + 0.16 * left), s * (1 - 0.13 * left));
+        if (finish === "iron") this.tint.push(s, s, s);
+        else this.tint.push(s * (1 + 0.52 * left), s * (1 + 0.16 * left), s * (1 - 0.13 * left));
         this.uv.push(
           ((tile % 2) * span + 42 + 0.9 * q[u]) / width,
           (Math.floor(tile / 2) * rows + 56 + q[w]) / height,

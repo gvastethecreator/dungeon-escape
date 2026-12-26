@@ -112,21 +112,22 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
 
 function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
   const f = new Forge();
+  const trim = id === "iron" ? "iron" : "bronze";
   for (const [r, y] of [
     [35, 6.6],
     [31, 24.7],
     [25, 26],
     [13, 26],
   ]) {
-    f.add(new THREE.TorusGeometry(r, 1, 5, 8).rotateX(-Math.PI / 2).translate(0, y, 0), "bronze");
+    f.add(new THREE.TorusGeometry(r, 1, 5, 8).rotateX(-Math.PI / 2).translate(0, y, 0), trim);
   }
   for (let j = 0; j < 8; j++) {
     const x = Math.sin((j * Math.PI) / 4),
       z = Math.cos((j * Math.PI) / 4);
     f.rod("black", [x * 30, 7, z * 30], [x * 28, 20, z * 28], 2.6, 1.7, 5);
-    f.rod("bronze", [x * 32, 7, z * 32], [x * 29, 20, z * 29], 1.03, 0.71, 5);
+    f.rod(trim, [x * 32, 7, z * 32], [x * 29, 20, z * 29], 1.03, 0.71, 5);
     f.rod("gold", [x * 28, 25, z * 28], [x * 28, 28, z * 28], 2.1, 0, 4);
-    f.rod("bronze", [x * 13, 26, z * 13], [x * 22, 26, z * 22], 1, 0.3, 5);
+    f.rod(trim, [x * 13, 26, z * 13], [x * 22, 26, z * 22], 1, 0.3, 5);
     f.rod("fire", [x * 16, 26, z * 16], [x * 19, 26, z * 19], 0.78, 0.55, 4);
   }
   const mark = {
