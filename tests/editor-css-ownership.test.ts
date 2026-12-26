@@ -8,7 +8,13 @@ describe("editor stylesheet ownership", () => {
   test("loads editor rules after the shared root stylesheet", async () => {
     const main = (await Bun.file(mainUrl).text()).replaceAll("\r\n", "\n");
 
-    expect(main).toContain('import "./styles.css";\nimport "./styles/editor.css";');
+    const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
+    const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
+    const styles = host.indexOf('href="/src/styles.css"');
+    expect(styles).toBeGreaterThanOrEqual(0);
+    expect(host.indexOf('src="/src/shell.ts"')).toBeGreaterThan(styles);
+    expect(shell).toContain('await import("./main")');
+    expect(main).toContain('import "./styles/editor.css";');
   });
 
   test("keeps shared option primitives in root and mode-specific editor rules isolated", async () => {
