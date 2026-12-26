@@ -1,5 +1,7 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
+import { RoomReverb } from "./RoomReverb";
+import type { AcousticMap, RoomSize } from "./AcousticMap";
 import { AncientScore } from "./AncientScore";
 import type { FootstepSurface } from "./FootstepSurface";
 import { musicTrackForBiome, type MusicTrack } from "./AudioMusicPolicy";
@@ -52,12 +54,31 @@ export interface AudioAnchor extends AudioPosition {
   id: string;
 }
 
+export interface EnemySound extends AudioAnchor {
+  kind: "impact" | "warning" | "pain";
+  voice: CreatureVoice;
+}
+
+interface Voice {
+  id: AudioAssetId;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  point?: AudioPosition;
+  owner?: string;
+  panner?: PannerNode;
+  filter?: BiquadFilterNode;
+  dry?: GainNode;
+  wet?: GainNode;
+}
+
 export interface EnemyAudioAnchor extends AudioAnchor {
+  moving?: boolean;
   voice: CreatureVoice;
   pursuing?: boolean;
 }
 
 export interface DungeonAudioFrame {
+  space?: AcousticMap;
   fires: AudioAnchor[];
   keys: AudioAnchor[];
   enemies: EnemyAudioAnchor[];
@@ -236,6 +257,17 @@ export function applyPannerPosition(
  * It owns sound presentation only; DungeonWorld remains the source of game state.
  */
 export class GameAudio {
+  private readonly voices = new Set<Voice>();
+  private readonly strides = new Map<
+    string,
+    { x: number; z: number; meters: number; next: number; alternate: boolean }
+  >();
+  private readonly forward = { x: 0, z: -1 };
+  private activeSpace?: AcousticMap;
+  private room?: RoomReverb;
+  private roomSize: RoomSize = "room";
+  private duckUntil = 0;
+  private musicDecoder?: OfflineAudioContext;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private readonly groups = new Map<AudioGroup, GainNode>();
@@ -399,7 +431,13 @@ export class GameAudio {
     }
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
     if (pickup.kind === "shotgun") {
-      void this.ensureAssets(["shotgun-fire", "shotgun-pump", "shotgun-dry"]);
+      void this.ensureAssets([
+        "shotgun-fire",
+        "shotgun-pump",
+        "shotgun-last",
+        "shotgun-shell",
+        "shotgun-dry",
+      ]);
     }
   }
 
@@ -425,17 +463,34 @@ export class GameAudio {
     this.playAsset("power-cull-brand-kill", position);
   }
 
-  playShotgunFire(position: AudioPosition, options: { pump?: boolean } = {}): void {
-    this.playAsset("shotgun-fire", position);
-    if (options.pump) this.playAsset("shotgun-pump", position, 0.92, SHOTGUN_PUMP_SOUND_DELAY);
+  playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
+    this.playAsset("shotgun-fire");
+    if (!options.pump) return;
+    this.playAsset(
+      options.last ? "shotgun-last" : "shotgun-pump",
+      undefined,
+      0.92,
+      SHOTGUN_PUMP_SOUND_DELAY,
+    );
+    // Ejected to the right. Once it lands the hull stays in the world.
+    this.playAsset(
+      "shotgun-shell",
+      {
+        x: position.x - this.forward.z * 1.2,
+        y: this.frame.space?.floorY ?? position.y - 1.3,
+        z: position.z + this.forward.x * 1.2,
+      },
+      1,
+      0.76,
+    );
   }
 
-  playShotgunDry(position: AudioPosition): void {
-    this.playAsset("shotgun-dry", position);
+  playShotgunDry(_position: AudioPosition): void {
+    this.playAsset("shotgun-dry");
   }
 
-  playPhoenixRevive(position: AudioPosition): void {
-    this.playAsset("power-phoenix-revive", position);
+  playPhoenixRevive(_position: AudioPosition): void {
+    this.playAsset("power-phoenix-revive");
   }
 
   get currentMusic(): MusicTrack | null {
@@ -543,6 +598,8 @@ export class GameAudio {
   }
 
   setListener(position: AudioPosition, forward: AudioPosition): void {
+    this.forward.x = forward.x;
+    this.forward.z = forward.z;
     this.listener.x = position.x;
     this.listener.y = position.y;
     this.listener.z = position.z;
@@ -557,6 +614,11 @@ export class GameAudio {
   stopWorldAmbience(): void {
     this.freezeSeconds = 0;
     this.worldActive = false;
+    this.strides.clear();
+    for (const voice of this.voices) if (voice.point) this.fade(voice);
+    this.pendingPlayback.clear();
+    this.duckUntil = 0;
+    this.applyMix();
     if (this.ambienceSource) {
       try {
         this.ambienceSource.stop();
@@ -571,8 +633,14 @@ export class GameAudio {
   }
 
   syncWorld(frame: DungeonAudioFrame): void {
+    if (this.activeSpace !== frame.space) {
+      for (const voice of this.voices) if (voice.point) this.fade(voice);
+      this.strides.clear();
+      this.activeSpace = frame.space;
+    }
     this.worldActive = true;
     this.frame = frame;
+    this.syncSources();
     this.prefetchActiveRoute();
     this.syncBiomeSoundscape();
   }
@@ -610,6 +678,10 @@ export class GameAudio {
   /** Call once per frame in the active play loop. */
   tick(delta: number): void {
     if (!this.context || this.context.state !== "running" || this.muted || this.paused) return;
+    if (this.duckUntil && this.context.currentTime >= this.duckUntil) {
+      this.duckUntil = 0;
+      this.applyMix();
+    }
     this.threatCooldown = Math.max(0, this.threatCooldown - delta);
     this.torchTimer -= delta;
     if (this.torchTimer <= 0) {
@@ -650,6 +722,9 @@ export class GameAudio {
     this.disposed = true;
     this.stopMusicImmediate();
     this.stopWorldAmbience();
+    this.room = undefined;
+    this.musicDecoder = undefined;
+    this.voices.clear();
     this.groups.clear();
     this.buffers.clear();
     this.assetLoads.clear();
@@ -818,7 +893,12 @@ export class GameAudio {
         const encoded = await response.arrayBuffer();
         this.downloadedBytes += encoded.byteLength;
         const decodeStarted = performance.now();
-        const decoded = await context.decodeAudioData(encoded);
+        // Keep every score layer stereo and phase-aligned at a common rate.
+        const decoder =
+          asset.group === "music" && context.sampleRate > 22050
+            ? (this.musicDecoder ??= new OfflineAudioContext(2, 1, 22050))
+            : context;
+        const decoded = await decoder.decodeAudioData(encoded);
         this.decodedMilliseconds += performance.now() - decodeStarted;
         this.decodedAssets += 1;
         if (this.disposed) return false;
@@ -985,6 +1065,163 @@ export class GameAudio {
     this.musicTrack = null;
   }
 
+  playEnemySound(sound: EnemySound): void {
+    if (sound.kind === "warning") {
+      this.playAsset("pursuer", sound);
+      return;
+    }
+    if (sound.kind === "impact") {
+      this.playAsset("land", sound, 0.8);
+      return;
+    }
+    this.playAsset(
+      this.creatureTakes.select(
+        sound.voice,
+        "attack",
+        creatureToneForMood(this.frame.moodId),
+        Math.random(),
+      ),
+      sound,
+      0.52,
+    );
+  }
+
+  private distance(p: AudioPosition): number {
+    return Math.hypot(p.x - this.listener.x, p.y - this.listener.y, p.z - this.listener.z);
+  }
+
+  private syncSources(): void {
+    const context = this.context;
+    if (!context || context.state !== "running" || this.paused || this.muted) return;
+    this.roomSize = this.frame.space?.sizeAt(this.listener) ?? "room";
+    this.room?.update(this.roomSize, this.frame.moodId);
+    const water = this.frame.space?.nearestWater(this.listener);
+    let flowing = false;
+    for (const voice of this.voices) {
+      if (!voice.point) continue;
+      if (voice.id === "water-edge") {
+        if (!water) {
+          this.fade(voice);
+          continue;
+        }
+        flowing = true;
+        Object.assign(voice.point, water);
+      } else if (voice.owner) {
+        // Projection slots are pooled. A death can move a different enemy
+        // into this slot before the sound (or even its decode) ends.
+        const owner = this.frame.enemies.find((e) => e.id === voice.owner);
+        if (owner) {
+          voice.point.x = owner.x;
+          voice.point.y = owner.y;
+          voice.point.z = owner.z;
+        }
+      }
+      this.place(voice, false);
+    }
+    if (water && !flowing) {
+      if (this.buffers.has("water-edge")) this.playAsset("water-edge", water);
+      else void this.ensureAsset("water-edge");
+    }
+    const near = this.frame.enemies
+      .filter((e) => e.moving && this.distance(e) < 12)
+      .sort((a, b) => this.distance(a) - this.distance(b))
+      .slice(0, 3);
+    for (const id of this.strides.keys())
+      if (!near.some((e) => e.id === id)) this.strides.delete(id);
+    for (const enemy of near) {
+      const stride = this.strides.get(enemy.id) ?? {
+        x: enemy.x,
+        z: enemy.z,
+        meters: 0.39,
+        next: 0,
+        alternate: false,
+      };
+      const travel = Math.hypot(stride.x - enemy.x, stride.z - enemy.z);
+      stride.x = enemy.x;
+      stride.z = enemy.z;
+      this.strides.set(enemy.id, stride);
+      if (travel < 0.01 || travel > 2.5 || this.freezeSeconds > 0) continue;
+      stride.meters += travel;
+      if (stride.meters < 0.72 || stride.next > context.currentTime) continue;
+      stride.next = context.currentTime + 0.25 + Math.random() * 0.065;
+      stride.meters = 0;
+      stride.alternate = !stride.alternate;
+      const wet = this.frame.space?.waterAt(enemy);
+      this.playAsset(
+        wet
+          ? stride.alternate
+            ? "step-water-a"
+            : "step-water-b"
+          : stride.alternate
+            ? "step-stone-a"
+            : "step-stone-b",
+        enemy,
+        1.65,
+      );
+    }
+  }
+
+  private fade(voice: Voice): void {
+    this.voices.delete(voice);
+    const now = voice.source.context.currentTime;
+    voice.gain.gain.setTargetAtTime(0, now, 0.009);
+    voice.source.stop(now + 0.045);
+  }
+
+  private roomSend(context: AudioContext, group: AudioGroup): GainNode {
+    this.room ??= new RoomReverb(context, this.master!);
+    this.room.update(this.roomSize, this.frame.moodId);
+    return this.room.send(group, this.outputLevel(group));
+  }
+
+  private place(voice: Voice, start: boolean): void {
+    const { point, panner, filter, dry, wet } = voice;
+    if (!point || !panner || !filter || !dry || !wet) return;
+    const now = panner.context.currentTime;
+    if (start || !panner.positionX) applyPannerPosition(panner, point, now);
+    else {
+      panner.positionX.setTargetAtTime(point.x, now, 0.042);
+      panner.positionY.setTargetAtTime(point.y, now, 0.042);
+      panner.positionZ.setTargetAtTime(point.z, now, 0.042);
+    }
+    const dx = point.x - this.listener.x,
+      dz = point.z - this.listener.z;
+    const rear = clamp(
+      -(dx * this.forward.x + dz * this.forward.z) / Math.max(0.1, Math.hypot(dx, dz)),
+      0,
+      1,
+    );
+    const wall = this.frame.space?.obstruction(this.listener, point) ?? 0;
+    const warning = voice.id === "pursuer";
+    const far = clamp((this.distance(point) - 1.5) / 8, 0, 1);
+    const cutoff = 17500 * Math.pow(0.21, rear) * Math.pow(0.054, wall);
+    const level = (1 - 0.17 * rear) * (1 - wall * (warning ? 0.35 : 0.68));
+    const adjust = (param: AudioParam, value: number) => {
+      if (start) param.value = value;
+      else param.setTargetAtTime(value, now, 0.045);
+    };
+    adjust(filter.frequency, Math.max(720, warning ? Math.max(1900, cutoff) : cutoff));
+    adjust(dry.gain, level * (1 - far * (warning ? 0.18 : 0.53)));
+    adjust(wet.gain, level * (0.085 + far * 0.72));
+  }
+
+  private reserve(point: AudioPosition | undefined, priority: boolean): boolean {
+    if (this.voices.size < 16) return true;
+    let candidate: Voice | undefined;
+    let farthest = priority || !point ? -1 : this.distance(point);
+    for (const voice of this.voices) {
+      if (voice.id === "pursuer") continue;
+      const distance = voice.point ? this.distance(voice.point) : 0;
+      if (distance > farthest) {
+        candidate = voice;
+        farthest = distance;
+      }
+    }
+    if (!candidate) return false;
+    this.fade(candidate);
+    return true;
+  }
+
   private playAsset(
     id: AudioAssetId,
     position?: AudioPosition,
@@ -1023,10 +1260,25 @@ export class GameAudio {
       }
       return;
     }
+    if (!this.reserve(position, id === "pursuer")) return;
+    if (
+      (id === "pursuer" ||
+        id === "damage" ||
+        id === "shotgun-fire" ||
+        id === "gate-open" ||
+        id.startsWith("power-")) &&
+      this.outputLevel(asset.group) > 0
+    ) {
+      this.duckUntil = context.currentTime + 0.45;
+      this.applyMix();
+    }
     const source = context.createBufferSource();
     const gain = context.createGain();
     source.buffer = buffer;
+    source.loop = id === "water-edge";
     if (
+      id === "ice-tick" ||
+      id.startsWith("enemy-") ||
       id.startsWith("step-") ||
       id === "jump" ||
       id === "land" ||
@@ -1037,27 +1289,57 @@ export class GameAudio {
     ) {
       source.playbackRate.value = 0.955 + Math.random() * 0.09;
     }
+    if (position && id.startsWith("step-")) source.playbackRate.value *= 1.24;
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
-    if (position && asset.spatial) {
+    const voice: Voice = { id, source, gain };
+    this.voices.add(voice);
+    if (position) {
+      const spatial = asset.spatial ?? { refDistance: 2.5, maxDistance: 14, rolloff: 0.9 };
       const panner = context.createPanner();
       panner.panningModel = "HRTF";
       panner.distanceModel = "inverse";
-      panner.refDistance = asset.spatial.refDistance;
-      panner.maxDistance = asset.spatial.maxDistance;
-      panner.rolloffFactor = asset.spatial.rolloff;
+      panner.refDistance = spatial.refDistance;
+      panner.maxDistance = spatial.maxDistance;
+      panner.rolloffFactor = spatial.rolloff;
       panner.coneInnerAngle = 360;
       panner.coneOuterAngle = 360;
-      applyPannerPosition(panner, position, context.currentTime);
-      gain.connect(panner).connect(destination);
+      voice.point = { x: position.x, y: position.y, z: position.z };
+      if ("id" in position && typeof position.id === "string" && position.id.startsWith("enemy-"))
+        voice.owner = position.id;
+      voice.panner = panner;
+      voice.filter = context.createBiquadFilter();
+      voice.filter.type = "lowpass";
+      voice.filter.Q.value = -3;
+      voice.dry = context.createGain();
+      voice.wet = context.createGain();
+      this.place(voice, true);
+      gain.connect(voice.filter).connect(panner);
+      panner.connect(voice.dry).connect(destination);
+      panner.connect(voice.wet).connect(this.roomSend(context, asset.group));
     } else {
       gain.connect(destination);
+      // Keep first-person actions centred. Only their reflections spread.
+      if (
+        this.worldActive &&
+        asset.group === "sfx" &&
+        (id.startsWith("step-") || id === "shotgun-fire" || id === "land" || id === "ice-break")
+      ) {
+        voice.wet = context.createGain();
+        voice.wet.gain.value = id === "shotgun-fire" ? 0.24 : 0.075;
+        gain.connect(voice.wet).connect(this.roomSend(context, asset.group));
+      }
     }
     const when = context.currentTime + Math.max(0, delaySeconds);
     source.start(when);
     source.onended = () => {
+      this.voices.delete(voice);
       source.disconnect();
       gain.disconnect();
+      voice.filter?.disconnect();
+      voice.panner?.disconnect();
+      voice.dry?.disconnect();
+      voice.wet?.disconnect();
     };
   }
 
@@ -1092,12 +1374,16 @@ export class GameAudio {
     for (const [group, gain] of this.groups) {
       let active = group === "ui" || group === "music" || !this.paused;
       if (group === "music" && this.musicMuted) active = false;
-      gain.gain.setTargetAtTime(active ? this.outputLevel(group) : SILENT_GAIN, now, 0.12);
+      const level = active ? this.outputLevel(group) : SILENT_GAIN;
+      const bed = group === "music" || group === "ambience";
+      gain.gain.setTargetAtTime(level, now, bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12);
+      this.room?.level(group, level);
     }
   }
 
   private outputLevel(group: AudioGroup): number {
     const preference = group === "music" ? this.musicVolume : this.effectsVolume;
-    return this.groupLevels[group] * preference;
+    const duck = this.duckUntil && (group === "music" || group === "ambience") ? 0.66 : 1;
+    return this.groupLevels[group] * preference * duck;
   }
 }

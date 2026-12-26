@@ -257,8 +257,19 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   dash: { file: "dash.opus", group: "sfx", gain: 0.57 },
   jump: { file: "jump.opus", group: "sfx", gain: 0.36 },
   "wall-jump": { file: "wall-jump.opus", group: "sfx", gain: 0.41 },
-  pursuer: { file: "pursuer.opus", group: "threat", gain: 0.7 },
-  "ice-tick": { file: "ice-tick.opus", group: "sfx", gain: 0.58 },
+  pursuer: {
+    file: "pursuer.opus",
+    group: "threat",
+    gain: 0.63,
+    spatial: { refDistance: 7, maxDistance: 16, rolloff: 0.2 },
+  },
+  "water-edge": {
+    file: "water-edge.opus",
+    group: "ambience",
+    gain: 0.39,
+    spatial: { refDistance: 2, maxDistance: 9, rolloff: 1.1 },
+  },
+  "ice-tick": { file: "ice-tick.opus", group: "sfx", gain: 0.36 },
   "ice-break": { file: "ice-break.opus", group: "sfx", gain: 0.68 },
   land: { file: "land.opus", group: "sfx", gain: 0.42 },
   "step-stone-a": { file: "step-stone-a.opus", group: "sfx", gain: 0.11 },
@@ -317,9 +328,11 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "pickup-spin-curse-v2": pickupAsset("pickup-spin-curse-v2.opus", 0.7),
   "power-annihilation-pulse": pickupAsset("power-annihilation-pulse.opus", 0.9),
   "power-cull-brand-kill": pickupAsset("power-cull-brand-kill.opus", 0.84),
-  "shotgun-fire": pickupAsset("shotgun-fire.opus", 0.94),
-  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.78),
-  "shotgun-dry": pickupAsset("shotgun-dry.opus", 0.7),
+  "shotgun-fire": pickupAsset("shotgun-fire.opus", 0.8),
+  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.63),
+  "shotgun-dry": pickupAsset("shotgun-dry.opus", 0.61),
+  "shotgun-last": pickupAsset("shotgun-last.opus", 0.63),
+  "shotgun-shell": pickupAsset("shotgun-shell.opus", 0.47),
   "power-phoenix-revive": pickupAsset("power-phoenix-revive.opus", 0.88),
   "enemy-growl": {
     file: "enemy-growl.opus",
@@ -358,7 +371,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     gain: 0.73,
     spatial: { refDistance: 1.8, maxDistance: 14, rolloff: 1.3 },
   },
-  damage: { file: "damage.opus", group: "sfx", gain: 1 },
+  damage: { file: "damage.opus", group: "sfx", gain: 0.74 },
   lose: { file: "lose.opus", group: "sfx", gain: 0.99 },
   win: { file: "win.opus", group: "sfx", gain: 0.98 },
   "gate-open": {
@@ -504,9 +517,9 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
 };
 
 const GROUP_LEVELS: Readonly<Record<AudioGroup, number>> = {
-  ambience: 0.6,
+  ambience: 0.52,
   sfx: 0.84,
-  threat: 0.72,
+  threat: 0.66,
   ui: 0.28,
   music: 0.288,
 };

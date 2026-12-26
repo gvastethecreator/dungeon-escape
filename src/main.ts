@@ -3389,7 +3389,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   showPickupFeedback,
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
-  playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
+  playShotgunFire: (position, pump) =>
+    audio.playShotgunFire(position, { pump, last: world.shotgunShells === 0 }),
   playShotgunDry: (position) => audio.playShotgunDry(position),
   kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: () => runHud.status.confirmShotHit(),
@@ -3491,6 +3492,7 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     controller.setSurfaceMovement(
@@ -3564,7 +3566,6 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
   // Threat reactions and soundscape timers advance only during active play.
   if (simulationActive) {
-    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("pursuer");
     audio.setThreatDistance(currentThreatDistance);
     audio.syncFreeze(world.timeFreezeRemaining);
     audio.tick(delta);

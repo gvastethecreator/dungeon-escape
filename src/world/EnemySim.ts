@@ -85,7 +85,8 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
 
 export interface EnemySimContext {
   path?: PursuerPath;
-  announcePursuer?: () => void;
+  announcePursuer?: (enemy: EnemySimBody) => void;
+  onBodyImpact?: (enemy: EnemySimBody) => void;
   delta: number;
   elapsed: number;
   player: { x: number; y: number; z: number };
@@ -296,7 +297,8 @@ export function stepEnemyFling(
   enemy.stagger = Math.max(0, (enemy.stagger ?? 0) - delta);
   let vx = enemy.flingX ?? 0;
   let vz = enemy.flingZ ?? 0;
-  let air = enemy.air ?? 0;
+  const previousAir = enemy.air ?? 0;
+  let air = previousAir;
   let airVelocity = enemy.airVelocity ?? 0;
   if (air > 0 || airVelocity > 0) {
     airVelocity -= PACE.body.gravity * delta;
@@ -344,6 +346,7 @@ export function stepEnemyFling(
   enemy.flingZ = vz;
   enemy.air = air;
   enemy.airVelocity = airVelocity;
+  if ((hitWall && speed > 2) || (previousAir > 0 && air === 0)) ctx.onBodyImpact?.(enemy);
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
   enemy.position.y = enemy.baseY + air;
   enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
@@ -597,7 +600,7 @@ export function tickEnemySim(
       pursuitInput.slowRadius = slowRadius;
       pursuitInput.slowSpeedMultiplier = slowSpeedMultiplier;
       const move = stepPursuer(enemy.pursuer, pursuitInput, pursuitMove);
-      if (move.announce) ctx.announcePursuer?.();
+      if (move.announce) ctx.announcePursuer?.(enemy);
       if (dungeon && (previousAttackPulse === 0 || move.fleeing)) {
         const step = Math.min(
           move.speed * delta,
