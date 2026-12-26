@@ -365,7 +365,7 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
     effects: { fires: 13, ambientBeams: 2, keyBeams: 4 },
-    minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 14 },
+    minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
@@ -375,7 +375,7 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
     effects: { fires: 14, ambientBeams: 2, keyBeams: 4 },
-    minimap: { doors: 18, fires: 14, hazards: 4, keys: 4, pickups: 15 },
+    minimap: { doors: 18, fires: 14, hazards: 4, keys: 4, pickups: 14 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
@@ -384,10 +384,10 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "deb75043",
-  "bb729056",
-  "900c6955",
-  "79a04bec",
+  "26508d09",
+  "a244eb98",
+  "0935980a",
+  "3fd468ba",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {

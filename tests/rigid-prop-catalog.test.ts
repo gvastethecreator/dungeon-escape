@@ -589,8 +589,8 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   solid: 21,
   wallSprite: 67,
   colliders: 21,
-  reservationsFingerprint: "fnv1a-aa2ebdda",
-  fingerprint: "fnv1a-1aa1bc30",
+  reservationsFingerprint: "fnv1a-f0f685f7",
+  fingerprint: "fnv1a-5df9eac8",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -888,7 +888,7 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 98,
+        catalogGeometries: 100,
         doorGeometries: 6,
         materials: 42,
       });

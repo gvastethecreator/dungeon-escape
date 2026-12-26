@@ -53,8 +53,10 @@ describe("frame gap profiler", () => {
     const frameSource = source.slice(frameStart, frameEnd);
     expect(frameSource).toContain("const rawFrameGapMs = now - lastFrameMs;");
     expect(frameSource).toContain(
-      "const delta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);",
+      "const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);",
     );
+    expect(frameSource).toContain("const pauseTime = Math.min(frameDelta, shotStop);");
+    expect(frameSource).toContain("const delta = frameDelta - pauseTime;");
     expect(frameSource).toContain("frameGapProfiler.record(rawFrameGapMs);");
   });
 });
