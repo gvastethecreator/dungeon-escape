@@ -17,6 +17,7 @@ function fragment() {
     up: new THREE.Vector3(),
     normal: new THREE.Vector3(),
     wall: new THREE.Vector3(),
+    room: null as ShotgunRoom | null,
     color: new THREE.Color(),
     width: 0,
     height: 0,
@@ -133,6 +134,7 @@ export class ShotgunFragments {
         center.z + x * width * acrossZ,
       );
       p.age = 0;
+      p.room = reduced ? null : room;
       p.life = reduced ? 0.4 : 1.16 + Math.random() * 0.67;
       p.floor = (room.floor ?? 0) + 0.018 + 0.023 * Math.random();
       p.ceiling = (room.floor ?? 0) + room.height - 0.065;
@@ -153,14 +155,27 @@ export class ShotgunFragments {
     }
   }
   private step(p: Piece, dt: number) {
-    const old = p.age;
     p.age += dt;
     if (!dt) return;
     const { center, velocity } = p;
-    if (old < p.split && p.age >= p.split && !p.bounced && p.spin) {
+    if (p.room && p.age >= p.split) {
       const scatter = (p.left + p.rightEdge - 1) * (p.near ? 9.8 : 5.2) + Math.sin(p.spin) * 1.5;
       velocity.multiplyScalar(0.39 + Math.random() * 0.41).addScaledVector(p.right, scatter);
       velocity.y += (p.top + p.bottom - 1) * 4.3;
+      // Drag leaves the horizontal heading unchanged until collision. Cast once
+      // for each new trajectory, so fragments also hit the sides of a corridor.
+      tangent.set(velocity.x, 0, velocity.z).normalize();
+      const distance = shotScenery(
+        p.room,
+        center,
+        tangent,
+        shotSurface(p.room, center, tangent, 10, p.normal),
+        p.normal,
+      );
+      if (Number.isFinite(distance))
+        p.wall.copy(center).addScaledVector(tangent, Math.max(0, distance - 0.045));
+      else p.normal.setScalar(0);
+      p.room = null;
     }
     if (!p.settled) velocity.y -= 16 * dt;
     center.addScaledVector(velocity, dt);
@@ -200,7 +215,7 @@ export class ShotgunFragments {
     face.set(1, 0, 0).applyQuaternion(rotation);
     p.up.set(0, 1, 0).applyQuaternion(rotation);
     const light =
-      (1.08 + 1.12 * (1 - THREE.MathUtils.smoothstep(p.age, 0.025, 0.165))) * (1 - 0.66 * f);
+      (1.08 + 1.35 * (1 - THREE.MathUtils.smoothstep(p.age, 0.035, 0.27))) * (1 - 0.66 * f);
     decay.copy(p.color).multiplyScalar(light);
     const heat = Math.exp(-p.age * 12);
     for (const j of indices) {

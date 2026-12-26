@@ -333,7 +333,7 @@ export class ShotgunBlastVfx {
         "smoke",
         mouth,
         v,
-        0.108 + this.random() * 0.17,
+        0.092 + this.random() * 0.135,
         0x897b6d,
         0.78 + 0.64 * this.random(),
         0.06 * this.random(),
@@ -343,8 +343,10 @@ export class ShotgunBlastVfx {
     // The wad overtakes the radial pressure front. Dust peels off the ring as it expands.
     this.axis.crossVectors(right, forward);
     for (let i = 0; i < (reduced ? 4 : 19); i++) {
-      const a = i * 2.4 + seed;
-      const spread = 2.45 + this.random() * 3.6;
+      // The muzzle vents unevenly. Leave two clear gaps in the pressure wave
+      // instead of painting a full smoke circle around every victim.
+      const a = (i % 2) * Math.PI + Math.sin(seed * 15) * 0.52 + (this.random() - 0.5) * 2.32;
+      const spread = 2.7 + this.random() * 4.1;
       v.copy(forward)
         .multiplyScalar(4 + this.random() * 2)
         .addScaledVector(right, Math.sin(a) * spread)
@@ -353,9 +355,9 @@ export class ShotgunBlastVfx {
         "smoke",
         mouth,
         v,
-        0.13 + this.random() * 0.211,
+        0.09 + this.random() * 0.175,
         0x8a7667,
-        0.23 + this.random() * 0.51,
+        0.2 + this.random() * 0.43,
         0.013 * this.random(),
       );
       if (i % 8 === 0)
