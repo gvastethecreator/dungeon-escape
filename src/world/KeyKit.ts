@@ -92,6 +92,7 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
     collar,
   );
   crown.position.y = 0.47;
+  crown.scale.setScalar(0.694);
   const glow = new THREE.Mesh(
     new THREE.RingGeometry(0.72, 0.745, 8).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({

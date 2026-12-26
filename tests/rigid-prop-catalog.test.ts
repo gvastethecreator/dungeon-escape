@@ -571,7 +571,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
   renderableObjects: 47,
-  renderableInstances: 240,
+  renderableInstances: 244,
   familyVariants: [
     "Map pillar|28|44",
     "Map sarco|3|3",
@@ -582,7 +582,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Runtime door frame|2|44",
     "Runtime left door leaf|2|44",
     "Runtime right door leaf|2|44",
-    "Static prop contact shadows|1|12",
+    "Static prop contact shadows|1|16",
   ],
   doors: 22,
   objectOccupied: 183,
@@ -590,7 +590,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 21,
   reservationsFingerprint: "fnv1a-aaa9b818",
-  fingerprint: "fnv1a-a9c9cc87",
+  fingerprint: "fnv1a-c2afacb2",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

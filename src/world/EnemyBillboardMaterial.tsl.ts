@@ -20,7 +20,6 @@ import {
   materialOpacity,
   mix,
   positionView,
-  smoothstep,
   reference,
   replaceDefaultUV,
   texture,

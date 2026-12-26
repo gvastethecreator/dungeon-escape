@@ -163,6 +163,5 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     if (glowMaterial instanceof THREE.MeshBasicMaterial) {
       glowMaterial.opacity = pickup.keySignal.baseGlowOpacity * (0.82 + pulse * 0.18);
     }
-    pickup.keySignal.crown.scale.setScalar(0.68 * (0.97 + pulse * 0.055));
   }
 }

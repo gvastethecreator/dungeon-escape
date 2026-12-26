@@ -3041,7 +3041,6 @@ export class StaticDungeonScene {
         keySignal: {
           light: keyVisual.light,
           glow: keyVisual.glow,
-          crown: keyVisual.crown,
           keyAssembly: keyVisual.keyAssembly,
           effectColor: keyVisual.effectColor,
           baseLightIntensity: keyVisual.baseLightIntensity,

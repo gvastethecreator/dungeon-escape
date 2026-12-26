@@ -58,7 +58,6 @@ export interface StaticPickupActor {
   keySignal?: {
     light: THREE.PointLight;
     glow: THREE.Mesh;
-    crown: THREE.Mesh;
     keyAssembly: THREE.Group;
     beam?: THREE.Mesh;
     effectColor: number;
