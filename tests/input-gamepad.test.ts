@@ -96,6 +96,34 @@ describe("gamepad input", () => {
     expect(frame.actions.fire.pressed).toBe(false);
   });
 
+  test("B selects a single burst on press, including when run changes while held", () => {
+    const pad = createPad();
+    const mapper = new InputMapper({ settings: settings(), gamepad: () => pad });
+    pad.axes[0] = -1;
+    press(pad, 1);
+    const lateral = mapper.update(1 / 60);
+    expect(lateral.actions.dash.pressed).toBe(true);
+    expect(lateral.actions.slide.held).toBe(false);
+    expect(lateral.dashX).toBe(-1);
+    expect(mapper.update(1 / 60).actions.dash.pressed).toBe(false);
+    press(pad, 1, 0);
+    pad.axes[0] = 0;
+    pad.axes[1] = -1;
+    mapper.update(1 / 60);
+    for (const key of [4, 10]) {
+      press(pad, key);
+      expect(mapper.update(1 / 60).actions.run.held).toBe(true);
+      press(pad, 1);
+      expect(mapper.update(1 / 60).actions.slide.pressed).toBe(true);
+      press(pad, key, 0);
+      const held = mapper.update(1 / 60);
+      expect(held.actions.dash.pressed).toBe(false);
+      expect(held.actions.slide.held).toBe(true);
+      press(pad, 1, 0);
+      mapper.update(1 / 60);
+    }
+  });
+
   test("pauses and releases every gamepad action when the pad disconnects", () => {
     const pad = createPad();
     const mapper = new InputMapper({ settings: settings(), gamepad: () => pad });

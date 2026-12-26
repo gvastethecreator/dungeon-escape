@@ -73,8 +73,12 @@ export const COPY = {
       (label("look") === "Arrow keys" || label("look") === "Right stick"
         ? ""
         : "Click the scene to lock the pointer. ") +
+      label("run") +
+      " run · " +
+      label("slide") +
+      " slide while running · " +
       label("dash") +
-      " dash · " +
+      " · " +
       label("jump") +
       " jump · " +
       label("pause") +
@@ -90,7 +94,9 @@ export const COPY = {
         label("move") + " move",
         label("fire") + " fire",
         label("jump") + " jump",
-        label("dash") + " dash",
+        label("run") + " run",
+        label("slide") + " slide while running",
+        label("dash"),
         label("interact") + " interact",
         label("pause") + " options",
       ].join(" · "),

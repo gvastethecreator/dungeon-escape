@@ -37,12 +37,12 @@ describe("input focus and menus", () => {
     const input = mapper();
     input.keyDown("KeyW");
     input.keyDown("ShiftLeft");
-    expect(input.update(1 / 60).actions.dash.held).toBe(true);
+    expect(input.update(1 / 60).actions.run.held).toBe(true);
 
     input.setContext({ menuOpen: true });
     let frame = input.update(1 / 60);
     expect(frame.moveY).toBe(0);
-    expect(frame.actions.dash.held).toBe(false);
+    expect(frame.actions.run.held).toBe(false);
 
     expect(input.keyDown("ArrowDown")).toBe(true);
     frame = input.update(1 / 60);

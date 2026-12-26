@@ -142,17 +142,31 @@ function workshop() {
   return { box, tube, part, material };
 }
 
+// Model-local sockets. Only the forward hand follows the moving fore-end.
+function shotgunSockets(root: THREE.Group, pump: THREE.Group) {
+  const muzzle = group("Shotgun muzzle socket");
+  const shellPort = group("Shotgun shell port socket");
+  const pumpGrip = group("Shotgun pump socket");
+  const grip = group("Shotgun grip socket");
+  muzzle.position.set(0, 0, -0.638);
+  shellPort.position.set(-0.046, -0.01, -0.036);
+  pumpGrip.position.set(0, -0.048, -0.347);
+  grip.position.set(0, -0.055, 0.131);
+  root.add(muzzle, shellPort, grip);
+  pump.add(pumpGrip);
+  return { muzzle, shellPort, pumpGrip, grip };
+}
+
 export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   const root = group("Pump-action shotgun"),
     stock = group("Shotgun stock"),
     action = group("Receiver and barrel"),
     pump = group("Sliding walnut fore-end"),
-    bolt = group("Breech bolt"),
-    muzzle = group("Shotgun muzzle socket");
+    bolt = group("Breech bolt");
   const tools = workshop();
   const { box, tube, part, material } = tools;
-  root.add(stock, action, pump, bolt, muzzle);
-  muzzle.position.z = -0.638;
+  root.add(stock, action, pump, bolt);
+  const sockets = shotgunSockets(root, pump);
 
   // Shoulder stock cut from a single plank with a flared heel and a curved wrist.
   const profile = new THREE.Shape();
@@ -355,8 +369,8 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
     for (const s of [-1, 1])
       box(pump, band ? edge : 0x90674b, 0.036 * s, -0.016, z, 0.006, 0.004, 0.01);
   }
-  const forearm = held ? makeShotgunHands(tools, pump, stock) : undefined;
-  return { root, pump, bolt, muzzle, material, forearm };
+  const forearm = held ? makeShotgunHands(tools, sockets.pumpGrip, sockets.grip) : undefined;
+  return { root, pump, bolt, ...sockets, material, forearm };
 }
 
 export type PumpShotgunAssembly = ReturnType<typeof createPumpShotgun>;

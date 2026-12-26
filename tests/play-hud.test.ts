@@ -13,7 +13,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="dash-meter"');
     expect(host).toContain('id="dash-fill"');
     expect(host).toContain("dash-meter__track");
-    expect(host).toContain('aria-label="Dash charge"');
+    expect(host).toContain('aria-label="Dash and slide charge"');
     expect(host).not.toContain(">STAMINA</span>");
     expect(host).toContain("health-orb__liquid");
     expect(host).toContain("health-orb__mount");
@@ -222,7 +222,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     const { InputMapper } = await import("../src/input");
     const mapper = new InputMapper();
     const label = mapper.getActionLabel.bind(mapper);
-    expect(COPY.status.exploring(label)).toContain("Shift dash");
+    expect(COPY.status.exploring(label)).toContain("Shift run · C / Ctrl slide while running");
     expect(COPY.status.enterPlay(label)).toContain("Right click");
     expect(COPY.status.exploring(label)).toContain("Left click fire");
     expect(COPY.status.exploring(label)).toContain("E / Left click interact");

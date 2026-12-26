@@ -79,8 +79,8 @@ function sleeve(rows: [z: number, r: number, bias: number, tilt: number][]) {
 
 export function makeShotgunHands(
   { part, box }: ShotgunWorkshop,
-  pump: THREE.Group,
-  stock: THREE.Group,
+  pumpSocket: THREE.Group,
+  gripSocket: THREE.Group,
 ) {
   const hand = new THREE.Group(),
     grip = new THREE.Group(),
@@ -88,11 +88,9 @@ export function makeShotgunHands(
   hand.name = "Support hand";
   grip.name = "Trigger hand";
   forearm.name = "Support forearm";
-  pump.add(hand);
-  stock.add(grip);
+  pumpSocket.add(hand);
+  gripSocket.add(grip);
   hand.add(forearm);
-  hand.position.set(0, -0.048, -0.347);
-  grip.position.set(0, -0.055, 0.131);
   const form = (parent: THREE.Group, tint: number, axis: "x" | "y" | "z", rows: Section[]) =>
     part(parent, sweep(rows, axis), tint, 0, 0, 0);
 

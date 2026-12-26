@@ -36,9 +36,14 @@ export type TouchAction =
   | "turnLeft"
   | "turnRight"
   | "jump"
+  | "run"
+  | "slide"
   | "dash"
   | "interact"
   | "fire";
+
+const DASH_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD"];
+const DOUBLE_TAP_MS = 220;
 
 const SHORTCUTS = {
   KeyL: "lab",
@@ -75,9 +80,10 @@ const MENU_KEY_HOLDERS: Record<MenuAction, readonly string[]> = {
 
 const PAD_GAME_ACTIONS: Readonly<Record<number, readonly DiscreteAction[]>> = {
   0: ["jump"],
-  1: ["dash"],
+  1: ["slide"],
   2: ["interact"],
-  4: ["dash"],
+  4: ["run"],
+  10: ["run"],
   7: ["fire"],
   8: ["map"],
   9: ["pause"],
@@ -131,6 +137,11 @@ export class InputMapper {
   private suspended = false;
   private readonly touches = new Set<TouchAction>();
   private readonly taps = new Set<TouchAction>();
+  private tapKey = "";
+  private tapStart = 0;
+  private tapReleased = 0;
+  private dashKey = "";
+  private padDash = false;
   private readonly heldKeys = new Set<string>();
   private readonly pressedActions = new Set<DiscreteAction>();
   private readonly pressedMenuActions = new Set<MenuAction>();
@@ -145,6 +156,8 @@ export class InputMapper {
   private readonly padLook: StickVector = { x: 0, y: 0 };
   private readonly padActionsHeld: Record<DiscreteAction, boolean> = {
     jump: false,
+    run: false,
+    slide: false,
     dash: false,
     interact: false,
     fire: false,
@@ -182,6 +195,8 @@ export class InputMapper {
   private readonly frame: InputFrame = {
     moveX: 0,
     moveY: 0,
+    dashX: 0,
+    dashY: 0,
     lookYaw: 0,
     lookPitch: 0,
     activeDevice: "keyboard",
@@ -237,7 +252,38 @@ export class InputMapper {
     this.releaseAll();
   }
 
-  keyDown(code: string, onShortcut?: (shortcut: Shortcut) => boolean): boolean {
+  private tapMovement(code: string, time: number) {
+    // A continuously held forward run permits a lateral dash. Ordinary chords
+    // and alternating strafe corrections never count as two isolated taps.
+    const lateral = (code === "KeyA" || code === "KeyD") && this.keyboardActionHeld("run");
+    for (const key of DASH_KEYS) {
+      if (this.heldKeys.has(key) && !(lateral && key === "KeyW")) {
+        this.tapKey = "";
+        return;
+      }
+    }
+    // Ignore key chatter and near-simultaneous releases during corrections.
+    if (
+      code === this.tapKey &&
+      time - this.tapStart <= DOUBLE_TAP_MS &&
+      time - this.tapStart >= 55 &&
+      time - this.tapReleased >= 24
+    ) {
+      this.pressedActions.add("dash");
+      this.dashKey = code;
+      this.tapKey = "";
+      return;
+    }
+    this.tapKey = code;
+    this.tapStart = time;
+    this.tapReleased = Infinity;
+  }
+
+  keyDown(
+    code: string,
+    onShortcut?: (shortcut: Shortcut) => boolean,
+    time = performance.now(),
+  ): boolean {
     if (this.suspended) return false;
     this.lastInputDevice = "keyboard";
     if (code === "Escape" && onShortcut?.("escape")) return true;
@@ -254,12 +300,15 @@ export class InputMapper {
 
     const alreadyHeld = this.heldKeys.has(code);
     let consumed = true;
-    if (code === "KeyW" || code === "KeyA" || code === "KeyS" || code === "KeyD") {
-      consumed = true;
+    if (DASH_KEYS.includes(code)) {
+      if (!alreadyHeld) this.tapMovement(code, time);
     } else if (code === "Space") {
       if (!alreadyHeld) this.pressedActions.add("jump");
     } else if (code === "ShiftLeft" || code === "ShiftRight") {
-      if (!alreadyHeld) this.pressedActions.add("dash");
+      if (!alreadyHeld) this.pressedActions.add("run");
+    } else if (code === "KeyC" || code === "ControlLeft" || code === "ControlRight") {
+      this.tapKey = "";
+      if (!alreadyHeld) this.pressedActions.add("slide");
     } else if (code === "KeyM") {
       if (!alreadyHeld) this.pressedActions.add("map");
     } else if (code === "Escape") {
@@ -294,8 +343,11 @@ export class InputMapper {
     return true;
   }
 
-  keyUp(code: string): boolean {
-    return this.heldKeys.delete(code);
+  keyUp(code: string, time = performance.now()): boolean {
+    if (!this.heldKeys.delete(code)) return false;
+    if (code === this.tapKey && time - this.tapStart <= 150) this.tapReleased = time;
+    else if (DASH_KEYS.includes(code) || code.startsWith("Shift")) this.tapKey = "";
+    return true;
   }
 
   notePointerInput(): void {
@@ -318,7 +370,14 @@ export class InputMapper {
     if (this.suspended || this.context.menuOpen || this.touches.has(action)) return;
     this.touches.add(action);
     this.taps.add(action);
-    if (action === "jump" || action === "dash" || action === "interact" || action === "fire") {
+    if (
+      action === "jump" ||
+      action === "run" ||
+      action === "slide" ||
+      action === "dash" ||
+      action === "interact" ||
+      action === "fire"
+    ) {
       this.pressedActions.add(action);
     }
   }
@@ -367,6 +426,7 @@ export class InputMapper {
 
   releaseAll(): void {
     this.heldKeys.clear();
+    this.tapKey = this.dashKey = "";
     this.touches.clear();
     this.taps.clear();
     this.pressedActions.clear();
@@ -386,6 +446,7 @@ export class InputMapper {
     const pad = this.gamepadProvider?.() ?? null;
     this.pollGamepad(pad, !this.suspended);
     this.resetFrame();
+    this.frame.dashX = this.frame.dashY = 0;
     const frame = this.frame;
     frame.activeDevice =
       this.lastInputDevice ?? (this.settings.profile === "gamepad" ? "gamepad" : "keyboard");
@@ -401,7 +462,16 @@ export class InputMapper {
     if (!this.context.menuOpen) {
       this.writeMovement(frame);
       this.writeLook(frame, delta);
+      if (this.padActionsHeld.dash && this.pressedActions.has("dash")) {
+        frame.dashX = this.padMove.x;
+        frame.dashY = this.padMove.y;
+      }
       this.writeActions(frame);
+      if (this.dashKey) {
+        frame.dashX = Number(this.dashKey === "KeyD") - Number(this.dashKey === "KeyA");
+        frame.dashY = Number(this.dashKey === "KeyW") - Number(this.dashKey === "KeyS");
+        this.dashKey = "";
+      }
     } else {
       this.discardPointerLook();
       this.writeMenu(frame);
@@ -547,7 +617,12 @@ export class InputMapper {
       const action = DISCRETE_ACTIONS[index];
       frame.actions[action].pressed = this.pressedActions.has(action);
       frame.actions[action].held =
-        ((action === "jump" || action === "dash" || action === "interact" || action === "fire") &&
+        ((action === "jump" ||
+          action === "run" ||
+          action === "slide" ||
+          action === "dash" ||
+          action === "interact" ||
+          action === "fire") &&
           this.touches.has(action)) ||
         this.keyboardActionHeld(action) ||
         this.padActionsHeld[action] ||
@@ -568,6 +643,14 @@ export class InputMapper {
       case "jump":
         return this.heldKeys.has("Space");
       case "dash":
+        return false;
+      case "slide":
+        return (
+          this.heldKeys.has("ControlLeft") ||
+          this.heldKeys.has("ControlRight") ||
+          this.heldKeys.has("KeyC")
+        );
+      case "run":
         return this.heldKeys.has("ShiftLeft") || this.heldKeys.has("ShiftRight");
       case "interact":
         return this.settings.profile === "keyboard-only"
@@ -680,6 +763,7 @@ export class InputMapper {
     for (let index = 0; index < DISCRETE_ACTIONS.length; index += 1) {
       this.padActionsHeld[DISCRETE_ACTIONS[index]] = false;
     }
+    let burstPressed = false;
     const count = Math.min(pad.buttons.length, this.padButtons.length);
     for (let index = 0; index < count; index += 1) {
       const pressed = standardButtonPressed(pad.buttons[index], index === 7);
@@ -697,7 +781,8 @@ export class InputMapper {
             for (let actionIndex = 0; actionIndex < gameActions.length; actionIndex += 1) {
               const action = gameActions[actionIndex];
               this.padActionsHeld[action] = true;
-              if (!wasPressed) this.pressedActions.add(action);
+              if (action === "slide") burstPressed = !wasPressed;
+              else if (!wasPressed) this.pressedActions.add(action);
             }
           }
           if (acceptInput && this.context.menuOpen && menuAction && !wasPressed) {
@@ -710,6 +795,15 @@ export class InputMapper {
     for (let index = count; index < this.padButtons.length; index += 1) {
       this.padButtons[index] = false;
       this.padButtonsSuppressed[index] = false;
+    }
+    // B is sampled before LB and L3. Resolve it after polling both, once per press.
+    if (this.padActionsHeld.slide) {
+      if (burstPressed) {
+        this.padDash = !(this.padActionsHeld.run && this.padMove.y > 0.2);
+        this.pressedActions.add(this.padDash ? "dash" : "slide");
+      }
+      this.padActionsHeld.slide = !this.padDash;
+      this.padActionsHeld.dash = this.padDash;
     }
     if (acceptInput && newUse) this.lastInputDevice = "gamepad";
   }

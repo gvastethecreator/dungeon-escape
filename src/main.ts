@@ -3,8 +3,8 @@ import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
-import { footstepSurfaceAt } from "./audio/FootstepSurface";
-import { worldToGrid } from "./dungeon/gridCollision";
+import { biomeFloor, footstepSurfaceAt, type FootstepSurface } from "./audio/FootstepSurface";
+
 import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
 import {
   resolveUiChangeCue,
@@ -229,8 +229,8 @@ const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticle
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 6.55;
-const PLAYER_SPRINT_MULT = 1.32;
+const PLAYER_MOVE_SPEED = 5.1;
+const PLAYER_SPRINT_MULT = 1.46;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
 const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);
@@ -404,6 +404,7 @@ const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
+let torchWall = 0;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -548,8 +549,8 @@ async function openUndercroft(): Promise<void> {
 
 const controller = new FirstPersonController(camera, elements.scene, {
   lockedGate: () => world.getLockedGateCollider(),
-  constrainMovement: (start, end, dash) =>
-    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, dash),
+  constrainMovement: (start, end, push) =>
+    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, push),
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
@@ -2287,6 +2288,7 @@ async function activateDungeon(
   }
   runHud.status.reset();
   syncBiomeEvent();
+  slideFloor = "stone";
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
@@ -3284,6 +3286,12 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
+window.addEventListener("beforeunload", (event) => {
+  if (!welcomeOpen && engineMode === "play" && playRuntime.state().runMode === "playing") {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 const playInput = bindPlayInput({
   audio,
   pause,
@@ -3450,7 +3458,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
-    if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
+    if (!REDUCED_MOTION_QUERY.matches)
+      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();
@@ -3575,9 +3584,27 @@ function stepRun(
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
+    if (
+      result.changedCell ||
+      result.slideStarted ||
+      result.footstep ||
+      worldUpdate.surfaceEffect.kind === "ice"
+    ) {
+      const kit = world.getActiveFloorRuntime()?.liquidKit;
+      slideFloor =
+        worldUpdate.surfaceEffect.kind === "ice"
+          ? "ice"
+          : dungeon &&
+              kit &&
+              result.cell &&
+              footstepSurfaceAt(dungeon, kit.masks, result.cell) === "water"
+            ? "water"
+            : biomeFloor(dungeon ? resolveActiveMood(dungeon).id : null);
+    }
     controller.setSurfaceMovement(
       worldUpdate.surfaceEffect.movementScale,
       worldUpdate.surfaceEffect.traction,
+      slideFloor === "ice" || slideFloor === "water",
     );
     runHud.syncHazard(worldUpdate.surfaceEffect);
     const interactionPrompt = worldUpdate.interactionPrompt;
@@ -3673,6 +3700,7 @@ function syncSoundscape(
 }
 
 let shotStop = 0;
+let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
   camera.getWorldDirection(lanternForward);
@@ -3690,7 +3718,7 @@ function lightView(delta: number): number {
   const gloom = world.isGloomCurseActive && !world.isFogClearActive;
   let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
   const handTorchFuel = world.handTorchRemaining;
-  lanternMul *= handTorchLanternMultiplier(handTorchFuel);
+  lanternMul *= handTorchLanternMultiplier(handTorchFuel) * (1 - 0.74 * torchWall);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
@@ -3726,6 +3754,7 @@ function frame(now: number): void {
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
   let delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);
@@ -3765,7 +3794,7 @@ function frame(now: number): void {
     }
   }
   const result = controller.update(delta, simulationActive ? inputFrame : null);
-  if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
+  if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
@@ -3775,12 +3804,21 @@ function frame(now: number): void {
     // The light follows the right hand. Keep its centre inside the player
     // collision radius even when walking flush against a wall.
     const yaw = player.lookYaw;
+    torchWall =
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped
+        ? world.torchWall(playerPosition, yaw)
+        : 0;
     handLight.set(
       playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
       playerPosition.y + 0.08,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw);
+    if (torchWall) {
+      handLight.lerp(playerPosition, torchWall);
+      handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
+      handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
+    }
+    world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
   }
 
   followExploration(player);
@@ -3809,17 +3847,16 @@ function frame(now: number): void {
 
   updateDashHud(result.stamina);
   if (simulationActive) {
-    if (result.dashStarted) audio.play("dash");
+    if (result.slideStarted || result.dashStarted) audio.play("dash");
+    if (player.sliding && !reducedMotion)
+      world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {
-    const liquids = world.getActiveFloorRuntime()?.liquidKit;
     audio.playFootstep(
-      dungeon && liquids
-        ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
-        : "stone",
-      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
+      slideFloor,
+      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : player.sprinting ? 1.22 : 1,
     );
   }
   deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);
@@ -3875,6 +3912,7 @@ function frame(now: number): void {
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
     torchFuel: world.handTorchRemaining,
+    torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunShells: world.shotgunShells,
@@ -3928,13 +3966,12 @@ document.addEventListener("visibilitychange", () => {
 });
 document.addEventListener("visibilitychange", flushLocalRunSaveWhenHidden);
 document.addEventListener("visibilitychange", syncThreeRenderLoop);
-window.addEventListener("beforeunload", () => {
-  if (appDisposed) return;
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted || appDisposed) return;
   appDisposed = true;
   stopEditorInput?.();
   renderer.setAnimationLoop(null);
   animationFrameId = 0;
-  localRunSave.flush();
   localRunSave.dispose();
   runIntroDirector.dispose();
   undercroftEditor?.close();

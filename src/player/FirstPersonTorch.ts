@@ -114,6 +114,7 @@ export interface FirstPersonTorchHandle {
     flameVisibility?: number,
     flameScale?: number,
     gust?: number,
+    wall?: number,
   ): void;
   dispose(): void;
 }
@@ -217,12 +218,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     }
   };
 
+  let tuck = 0;
   const syncWorldPose = (): void => {
     if (!attachedCamera) {
       grip.position.set(
-        restPosition.x + bob.x * motionScale,
-        restPosition.y + bob.y * motionScale - inertia.landing,
-        restPosition.z,
+        restPosition.x + bob.x * motionScale - 0.312 * tuck,
+        restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+        restPosition.z + 0.235 * tuck,
       );
       grip.rotation.set(
         restEuler.x + inertia.pitch,
@@ -235,9 +237,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
     localPos.set(
-      restPosition.x + bob.x * motionScale,
-      restPosition.y + bob.y * motionScale - inertia.landing,
-      restPosition.z,
+      restPosition.x + bob.x * motionScale - 0.312 * tuck,
+      restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+      restPosition.z + 0.235 * tuck,
     );
     localPos.applyQuaternion(cameraQuat);
     grip.position.copy(cameraPos).add(localPos);
@@ -292,13 +294,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       flameVisibility = 1,
       flameScale = 1,
       gust = 0,
+      wall = 0,
     ): void {
       if (!grip.visible) return;
+      tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
+      grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * (1 - 0.49 * tuck));
       motionScale = motion.motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
-      const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
+      const pace = motion.sprinting ? 2.3 : motion.moving ? 1 : 0.35;
       const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
       const targetBobX = Math.sin(stride) * (motion.moving ? 0.014 : 0.004) * pace;
       const targetBobY = Math.cos(stride * 2) * (motion.moving ? 0.01 : 0.003) * pace;
@@ -319,7 +324,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         localVelocity.copy(worldVelocity);
       }
       const targetPitch = THREE.MathUtils.clamp(
-        -localVelocity.z * 0.055,
+        -localVelocity.z * (motion.sprinting ? 0.087 : 0.055),
         -FIRST_PERSON_FLAME_LEAN_MAX,
         FIRST_PERSON_FLAME_LEAN_MAX,
       );

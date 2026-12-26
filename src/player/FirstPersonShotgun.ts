@@ -58,6 +58,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   }
   return {
     root,
+    shellPort: gun.shellPort,
     attach(view: THREE.Camera, scene: THREE.Object3D) {
       camera = view;
       scene.add(root);
@@ -108,17 +109,18 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const t = age;
       const heat = fired || (++frames < 3 && t < 0.05);
       ignite(heat);
-      thread.visible = t > 0.08 && t < 1.52;
+      thread.visible = t > 0.09 && t < 0.74;
       if (thread.visible) {
-        threadMaterial.opacity = 0.14 * (1 - ease(t, 0.38, 1.52));
+        threadMaterial.opacity = 0.105 * (1 - ease(t, 0.17, 0.74));
         for (let i = 0; i < thread.count; i++) {
           const h = (i + 0.4) / thread.count;
           puff.position.set(
-            Math.sin(h * 7 - 6 * t) * 0.026 * h - 0.025 * h,
+            Math.sin(h * 9 - 9 * t + shot * 3) * 0.039 * h - 0.012 * h,
             h * Math.min(0.32, t * 0.6),
             -0.018 - h * 0.16,
           );
-          puff.scale.set(0.015 + 0.085 * h, 0.064 + 0.065 * h, 1);
+          const curl = 0.5 + 0.5 * Math.cos(shot + t * 12 - h * 15);
+          puff.scale.set((0.014 + 0.042 * h) * curl, 0.023 + 0.064 * h * curl, 1);
           puff.rotation.z = 0.25 * Math.sin(t * 7 + h * 8);
           puff.updateMatrix();
           thread.setMatrixAt(i, puff.matrix);
@@ -129,7 +131,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.74 : 0.32)
         : 0;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
-      flash.rotation.z = 0.29 * side + 0.12 * frames;
+      flash.rotation.z = shot * 2.4 + 0.12 * frames;
       flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.86 : 1.11));
       flash.material.opacity = power;
       const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
@@ -139,11 +141,11 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         0.73 * ambient + warmth * 0.075 + power * 0.24,
       );
       const kick =
-        (1 - ease(t, 0.046, 0.243)) * ease(t, 0, 0.046) -
-        0.07 * Math.sin(Math.PI * ease(t, 0.19, 0.32));
+        (1 - ease(t, 0.038, 0.291)) * ease(t, 0, 0.038) -
+        0.101 * Math.sin(Math.PI * ease(t, 0.215, 0.39));
       if (camera && !reduced && kick !== 0) {
         offset.setFromEuler(
-          pose.set(0.078 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
+          pose.set(0.115 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
         );
         camera.quaternion.multiply(offset);
       }
@@ -171,7 +173,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         rackWeight = reduced ? 0 : 1;
       const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
       const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
-      const lean = motion * tuck;
+      const lean = motion * tuck * (1 - 0.63 * (m.slideDepth ?? 0));
       // Compress about the eye as stone approaches. This preserves the screen
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
@@ -186,12 +188,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.014 * inspect * rackWeight,
         -0.614 -
           0.18 * reach +
-          0.065 * recoil +
+          0.108 * recoil +
           0.063 * lean -
           0.041 * inspect * rackWeight +
           0.006 * tap,
         0.004 +
-          0.235 * recoil -
+          0.34 * recoil -
           0.31 * lower -
           0.22 * lean +
           m.swayPitch -
@@ -205,7 +207,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.036 * recoil,
         -0.148 +
           2 * m.swayYaw -
-          0.41 * lean +
+          0.41 * lean -
+          0.38 * (m.slideDepth ?? 0) * motion +
           0.05 * Math.sin(step) * slide +
           (0.18 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
       );
