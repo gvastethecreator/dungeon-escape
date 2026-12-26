@@ -3454,7 +3454,8 @@ function stepRun(
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
     if (effects.sessionChanged) {
       domainBridge.syncSession(playRuntime.snapshot());
-      localRunSave.schedule();
+      if (effects.endOverlay) localRunSave.flush();
+      else localRunSave.schedule();
     }
     if (effects.playEnemyHit) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
