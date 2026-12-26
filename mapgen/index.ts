@@ -8,6 +8,7 @@ import type {
   GridCell,
 } from "../src/dungeon/types";
 import { roomBeats } from "../src/dungeon/roomBeats";
+import { campaignPlan, dressCircuit } from "./campaign";
 import { ecology, furnish } from "./ecology";
 
 type Parcel = { x: number; y: number; w: number; h: number; district: number };
@@ -254,6 +255,12 @@ function circuit(rng: SeededRandom, options: NormalizedDungeonOptions) {
 
 export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
   const rng = createSeededRandom(seed + "|" + (options.biome ?? "ancient"));
+  if (options.circuit === "campaign") {
+    const { rooms, links, corners } = campaignPlan(rng, options);
+    const dungeon = assemble(seed, options, rooms, links, 0, 1, corners);
+    dressCircuit(dungeon, corners);
+    return dungeon;
+  }
   if (options.circuit) {
     const { rooms, links, start, gate } = circuit(rng, options);
     return assemble(seed, options, rooms, links, start, gate);
@@ -294,6 +301,7 @@ export function assemble(
   links: [number, number][],
   entrance: number,
   exitId?: number,
+  shrines?: number[],
 ): DungeonData {
   const { width, height } = options,
     area = width * height;
@@ -467,6 +475,15 @@ export function assemble(
     const route = start.map(cell);
     for (const pos of line) route.push(cell(pos));
     for (let i = finish.length - 1; i >= 0; i--) route.push(cell(finish[i]!));
+    // Leave the opening vista wide enough to see both gateposts.
+    if (options.circuit === "campaign" && edgeIndex === 0) {
+      const tangent = src.step === 1 || src.step === -1 ? width : 1;
+      for (const c of route)
+        for (const dir of [-1, 1]) {
+          const pos = at(c.x, c.y) + dir * tangent;
+          if (ids[pos] < 0) corridors[pos] = 1;
+        }
+    }
     routes.push(route);
   }
   if (rooms.some((r) => root(r.id) !== root(entrance))) throw Error("All rooms must be connected");
@@ -503,7 +520,7 @@ export function assemble(
   const exit = { ...goal.center };
   byId[entrance]!.role = "entrance";
   goal.role = "exit";
-  const beats = roomBeats(rooms, edges, entrance, goal.id);
+  const beats = roomBeats(rooms, edges, entrance, goal.id, shrines);
   const grid = Array.from({ length: height }, (_, y) => flat.subarray(y * width, (y + 1) * width));
   let signature = 0;
   for (let i = 0; i < area; i++) signature = Math.imul(signature ^ flat[i], 16777619);

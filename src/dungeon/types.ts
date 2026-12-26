@@ -7,7 +7,7 @@ export interface GridCell {
 
 export interface DungeonOptions {
   biome?: BiomeId;
-  circuit?: boolean;
+  circuit?: boolean | "campaign";
   decorDensity?: number;
   width?: number;
   height?: number;
@@ -21,7 +21,7 @@ export interface DungeonOptions {
 
 export interface NormalizedDungeonOptions {
   biome?: BiomeId;
-  circuit?: boolean;
+  circuit?: boolean | "campaign";
   decorDensity?: number;
   width: number;
   height: number;
@@ -115,6 +115,7 @@ export interface Decoration extends GridCell {
 }
 export interface DungeonData {
   decoration?: Decoration[];
+  shotgunSeat?: GridCell;
   beats: RoomBeat[];
   seed: string;
   seedHash: number;

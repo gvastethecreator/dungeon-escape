@@ -37,16 +37,20 @@ describe("dungeon play completeness", () => {
         });
         checkObjectives(dungeon);
         expect(dungeon.seed).toBe(`COMPLETE-${biomeId}-${index}`);
-        if (biomeId === "ancient") {
-          const { dungeon: opening } = generateDungeonBuild({ seed: dungeon.seed, params });
-          checkObjectives(opening);
-          const { spawn, exit } = opening;
-          const dx = Math.abs(exit.x - spawn.x);
-          const dy = Math.abs(exit.y - spawn.y);
-          expect(dx * dy).toBe(0);
-          expect(opening.stats.exitDistance).toBe(dx + dy);
-          expect(opening.stats.loopCount).toBeGreaterThan(0);
+        const { dungeon: opening } = generateDungeonBuild({ seed: dungeon.seed, params });
+        checkObjectives(opening);
+        expect(opening.rooms.length).toBe(params.roomTarget);
+        const { spawn, exit } = opening;
+        const dx = Math.abs(exit.x - spawn.x);
+        const dy = Math.abs(exit.y - spawn.y);
+        expect(dx * dy).toBe(0);
+        expect(opening.stats.exitDistance).toBe(dx + dy);
+        expect(opening.stats.loopCount).toBeGreaterThan(0);
+        const degree = new Map<number, number>();
+        for (const edge of opening.edges) {
+          for (const id of [edge.left, edge.right]) degree.set(id, (degree.get(id) ?? 0) + 1);
         }
+        for (const room of opening.rooms) expect(degree.get(room.id)).toBeGreaterThanOrEqual(2);
       }
     }
   });

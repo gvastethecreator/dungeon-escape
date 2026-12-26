@@ -36,7 +36,7 @@ function normalizeOptions(options: DungeonOptions = {}): NormalizedDungeonOption
   );
   return {
     biome: options.biome ?? "ancient",
-    ...(options.circuit ? { circuit: true } : {}),
+    ...(options.circuit ? { circuit: options.circuit } : {}),
     decorDensity: params.decorDensity / 100,
     width: params.mapWidth,
     height: params.mapHeight,
