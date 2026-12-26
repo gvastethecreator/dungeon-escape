@@ -74,6 +74,7 @@ export class HurtState {
     critical: boolean,
     reduced: boolean,
     cue: (id: "air" | "breath" | "heart" | "frost") => void,
+    residue = false,
   ) {
     this.reduced = reduced;
     this.clock += dt;
@@ -82,8 +83,9 @@ export class HurtState {
     const approach = (level: number, match: boolean, rise: number, tail: number) =>
       sat(level + dt * (match ? 1 / rise : -1 / tail));
     this.fire = approach(this.fire, kind === "fire", 0.32, 1.42);
-    if (this.toxin > 0 && kind !== "toxin" && this.muted) cue("air");
-    this.muted = kind === "toxin";
+    const poisoned = residue || kind === "toxin";
+    if (!poisoned && this.muted) cue("air");
+    this.muted = poisoned;
     this.toxin = approach(this.toxin, this.muted, 0.78, 0.85);
     if (kind === "ice" && !this.ice) cue("frost");
     this.ice = approach(this.ice, kind === "ice", 0.56, 0.61);

@@ -79,6 +79,9 @@ describe("hazard feel — host wiring and styles", () => {
     state.step(0.8, "toxin", false, false, cue);
     expect(state.fire).toBeGreaterThan(0);
     expect(state.toxin).toBe(1);
+    state.step(0.3, "spikes", false, false, cue, true);
+    expect(state.muted).toBe(true);
+    expect(state.toxin).toBe(1);
     state.step(0.1, null, false, false, cue);
     state.step(1, null, false, false, cue);
     expect(sounds).toEqual(["breath", "air"]);

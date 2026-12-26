@@ -91,6 +91,15 @@ describe("HazardTraversal", () => {
     });
     expect(residue.effect.kind).toBe("toxin");
     expect(residue.effect.damage).toBe(HAZARD_TOXIN_DAMAGE);
+    const ice = tickHazardTraversal(contact.clocks, {
+      delta: 0.9,
+      contactKind: "ice",
+      spikeExposure: 0,
+      airborne: false,
+      immune: false,
+    });
+    expect(ice.effect.kind).toBe("ice");
+    expect(ice.effect.poison).toBe("tick");
   });
 
   test("spikes require exposure threshold", () => {

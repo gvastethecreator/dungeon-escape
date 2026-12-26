@@ -8,7 +8,7 @@ import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
 
 export interface PlayStepDamageInput {
   enemyDamage: number;
-  surface: Pick<HazardSurfaceEffect, "kind" | "damage">;
+  surface: Pick<HazardSurfaceEffect, "kind" | "damage" | "poison">;
   hasAttacker: boolean;
 }
 
@@ -30,7 +30,10 @@ export function projectPlayStepDamage(input: PlayStepDamageInput): PlayStepDamag
   const surfaceDamage = Math.max(0, input.surface.damage);
   const totalDamage = enemyDamage + surfaceDamage;
   const playEnemyHit = totalDamage > 0;
-  const washKind = resolveDamageWashKind(input.surface.kind, surfaceDamage);
+  const washKind = resolveDamageWashKind(
+    input.surface.poison === "tick" ? "toxin" : input.surface.kind,
+    surfaceDamage,
+  );
   return {
     totalDamage,
     playEnemyHit,

@@ -3822,6 +3822,7 @@ function frame(now: number): void {
       playRuntime.state().resolve < CRITICAL_HEALTH_THRESHOLD,
       reducedMotion,
       bodySound,
+      runHud.poisoned,
     );
   audio.setPoisoned(simulationActive && alive && hurt.muted);
   const lanternMul = lightView(delta);

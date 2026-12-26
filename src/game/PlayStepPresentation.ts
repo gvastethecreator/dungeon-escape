@@ -4,7 +4,7 @@
  * inside the renderer loop body.
  */
 
-import { projectPlayStepDamage } from "../systems/PlayStepEffects";
+import { projectPlayStepDamage, type PlayStepDamageInput } from "../systems/PlayStepEffects";
 import type { DamageWashKind } from "../systems/HazardFeel";
 import type { RunSessionEffects, SessionWorldUpdate } from "./RunSession";
 
@@ -44,10 +44,7 @@ export interface PlayStepPresentationUpdate {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
   } | null;
   readonly damage: number;
-  readonly surfaceEffect: {
-    readonly kind: "fire" | "ice" | "toxin" | "spikes" | null;
-    readonly damage: number;
-  };
+  readonly surfaceEffect: PlayStepDamageInput["surface"];
   readonly damageSource: {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
     readonly voice: unknown;
