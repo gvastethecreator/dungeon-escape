@@ -1469,6 +1469,36 @@ function markRendererWarmupReady(
   }
 }
 
+// Submit decoded material maps in small batches while shaders link. Leave
+// render targets and late-loading images to their normal first draw.
+async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
+  const maps = new Set<THREE.Texture>();
+  scene.traverseVisible((object) => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      for (const value of Object.values(material)) {
+        if (
+          value instanceof THREE.Texture &&
+          !value.isRenderTargetTexture &&
+          value.image?.width &&
+          value.version > 0
+        ) {
+          maps.add(value);
+        }
+      }
+    }
+  });
+  let start = performance.now();
+  for (const map of maps) {
+    gl.initTexture(map);
+    if (performance.now() - start > 18) {
+      await yieldMapLoadFrame();
+      if (!current()) return;
+      start = performance.now();
+    }
+  }
+}
+
 function startRendererWarmup(
   sequence: number,
   readyMessage: string,
@@ -1507,6 +1537,8 @@ function startRendererWarmup(
         playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
         await lighting.bindEnvironment(renderer);
+        await yieldMapLoadFrame();
+        if (!isCurrentRendererWarmup(sequence, trace)) return;
         if (
           (playRendererHandle.isWebGpuRenderer ||
             (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
@@ -1515,6 +1547,8 @@ function startRendererWarmup(
           const [composite] = await Promise.all([
             compositeReady,
             povPost.compileAsync(renderer, scene, camera),
+            webGlRenderer &&
+              uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
           ]);
           if (composite) throw composite.error;
         }
@@ -1534,6 +1568,8 @@ function startRendererWarmup(
         if (warmupError === null) {
           // Submit a real frame without the extra warmup meshes. WebGPU may still
           // be compiling the first submission after render() returns.
+          await yieldMapLoadFrame();
+          if (!isCurrentRendererWarmup(sequence, trace)) return;
           const frameStart = performance.now();
           povPost.render(renderer, scene, camera);
           await renderer.backend?.device?.queue.onSubmittedWorkDone();
