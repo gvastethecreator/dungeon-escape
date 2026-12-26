@@ -107,7 +107,7 @@ export class DeathBlood extends Film {
       const f = sat((flow - noise(j + 85) * 0.33) * 1.6);
       const v = noise(j + 201);
       const foot = -24 + surge * (H + 74) + this.ridges[x]! * 1.45 + f * (12 + 103 * v * v);
-      const r = 0.8 + f * (0.7 + v * 2 + surge * 9);
+      const r = 0.8 + f * (0.7 + v * 2 + surge * 11);
       for (let p = Math.max(0, Math.ceil(x - r * 4)); p <= Math.min(W - 1, x + r * 4); p++) {
         const a = Math.abs(x - p) / r;
         const cap = a < 1 ? foot + r * Math.sqrt(1 - a * a) : -100;
@@ -117,15 +117,15 @@ export class DeathBlood extends Film {
       }
       if (f > 0 && f < 1 && j % 3 !== 0) this.drop(x, foot + 7 + f * f * 79 * v, 1 + v * 1.4, 2);
     }
-    const solid = smooth(flow, 0.83, 1);
+    const solid = smooth(flow, 0.83, 1) * (1 - smooth(release, 0, 0.38));
     for (let x = 0; x < W; x++) {
       const tip = this.front[x]!,
         fold = this.folds[x]!,
         drain = release * (H + 59 + this.ridges[x]! * 2 - fold * 50);
+      const rim = Math.min(this.front[Math.max(0, x - 2)]!, this.front[Math.min(W - 1, x + 2)]!);
       for (let y = 0; y < Math.min(H, tip); y++) {
         const n = this.flecks[((y + H - Math.floor(surge * H)) % H) * W + x]!;
         if (y < drain + n * release * 3) continue;
-        const rim = Math.min(this.front[Math.max(0, x - 2)]!, this.front[Math.min(W - 1, x + 2)]!);
         const d = Math.min(tip - y, Math.max(2, rim - y + 3), release > 0 ? y - drain : 1000);
         const depth = d + n;
         const wine =
@@ -142,8 +142,8 @@ export class DeathBlood extends Film {
                     : depth < 18
                       ? 0x72020a
                       : 0x52020a;
-        const band =
-          17 * Math.floor(Math.sin(y * 0.071 + fold * 7 + n * 0.27 - t * 4) * 1.45) + 18 * fold;
+        // Light follows the thickness of each vertical stream.
+        const band = Math.round(5 * (fold - 0.7) + n * 0.92) * 5 + fold * 19;
         const red = (wine >> 16) + band;
         const r = Math.round(
           Math.max(21, Math.min(255, red * (1 - solid) + (158 + beat * 25) * solid - 53 * release)),

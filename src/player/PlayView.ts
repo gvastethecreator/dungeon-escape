@@ -49,6 +49,7 @@ export interface PlayViewFrame {
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
   drop: number;
+  torchLanding: THREE.Vector3;
   hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
@@ -141,7 +142,7 @@ export class PlayView {
     this.motion.swayYaw += frame.hurt.source.x * kick * 0.28;
     this.motion.landingDip += kick * 0.107;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
-    const showTorch = handsActive && frame.drop < 1 && torchFuel > 0 && !frame.shotgunEquipped;
+    const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
       const fuelFade = Math.min(1, torchFuel / 1.2);
@@ -153,7 +154,8 @@ export class PlayView {
         freeze ? 0.47 : 1,
       );
       if (frame.drop > 0) {
-        this.torch.root.position.y -= frame.drop * 0.83;
+        this.torch.root.position.lerp(frame.torchLanding, frame.drop);
+        this.torch.root.position.y -= frame.drop * 0.24;
         this.torch.root.rotateZ(-frame.drop * 2.4);
       }
     }
@@ -198,7 +200,7 @@ export class PlayView {
     if (active && !reducedMotion && opening > 0) {
       camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
     }
-    if (feel.shake > 0.002) {
+    if (!reducedMotion && feel.shake > 0.002) {
       const shake = samplePovShake(frame.seconds, feel.shake);
       camera.position.x += shake.x;
       camera.position.y += shake.y;

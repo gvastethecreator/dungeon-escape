@@ -67,7 +67,7 @@ import {
   type DungeonLoadTrace,
   type DungeonLoadTraceSnapshot,
 } from "./systems/DungeonLoadTrace";
-import { HurtState } from "./systems/HurtState";
+import { contactFor, HurtState } from "./systems/HurtState";
 import { type DamageWashKind } from "./systems/HazardFeel";
 import { RunHud } from "./ui/RunHud";
 import { createSceneFade, waitMs } from "./ui/SceneFade";
@@ -3453,6 +3453,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
   applyPhoenixRevive: () => {
+    hurt = new HurtState();
     world.applyPhoenixRevive(playerPosition);
     powerMoment.revive(playerPosition);
   },
@@ -3472,7 +3473,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     audio.playEnemyHit(
       position,
       voice as Parameters<GameAudio["playEnemyHit"]>[1],
-      hurt.contact,
+      contactFor(voice),
       hurt.strength,
     ),
   triggerDamageFeedback,
@@ -3800,6 +3801,7 @@ function frame(now: number): void {
   deathBlood.step(Math.max(0, Math.min(0.125, rawFrameGapMs / 1000)), reducedMotion);
   if (deathBlood.falling) {
     hurt.age += frameDelta;
+    hurt.clock += frameDelta;
     camera.position.copy(playerPosition);
     camera.position.y -= (1.36 + player.jumpHeight) * deathBlood.fall;
     camera.rotation.set(
@@ -3832,6 +3834,7 @@ function frame(now: number): void {
     active: simulationActive || deathBlood.falling,
     handsActive: handsActive || deathBlood.falling,
     drop: deathBlood.torchDrop,
+    torchLanding: handLight,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,

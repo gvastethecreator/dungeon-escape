@@ -188,10 +188,13 @@ export class HurtFilm extends Film {
         y = py(u, v) + dy;
       if (!side && !spike && y > 69 && y < 155) continue;
       if (spike && a > 0.48 && t < 0.4) {
-        const len = (y - H) * -0.33,
+        const len = (y - H) * -0.94 * (1 - smooth(t, 0.13, 0.39)),
           lean = noise(j + 62) - 0.5;
-        for (let i = 0; i < len; i++)
-          this.spot(x + lean * i, y + i, 1 + i * 0.092, i % 3 ? 0x820411 : 0xc82018);
+        for (let i = 0; i < len; i++) {
+          const u = x + lean * i + sin(i * 0.19);
+          this.spot(u, y + i, 0.55 + i * 0.056, 0x810512);
+          this.pixel(u - 1, y + i, noise(j + i) > 0.77 ? 0xff8e6a : 0xce0e19);
+        }
       }
       if (r < 0.9) this.pixel(x, y, 0xec3732);
       else this.drop(x, y, r, max(0, dy) * 0.8, contact === "slime");
@@ -200,16 +203,26 @@ export class HurtFilm extends Film {
       for (let j = 0; j < 2; j++)
         for (let i = -23; i <= 23; i++) {
           const y = H - 13 - j * 9 - abs(i) * 0.55;
-          this.spot(anchor + i, y, 3, 0x340207);
-          this.spot(anchor + i, y, 1.5, 0xf32b18);
-          this.pixel(anchor + i, y - 1, 0xffb394);
+          for (let b = -3; b <= 3; b++) {
+            this.pixel(anchor + i, y + b, abs(b) > 1 ? 0x340207 : b === -1 ? 0xffb394 : 0xf32b18);
+          }
         }
     }
   }
   private critical(s: HurtState) {
     const beat = s.reduced ? 0 : s.pulse;
+    // Pool at the corners until a flask draws the whole edge down.
     this.opacity = s.vital;
-    for (let j = 0; j < 58; j++) {
+    for (let x = 0; x < 100; x++) {
+      const lip = (1 - x / 100) ** 2 * (23 + sin(x * 0.23) * 5 + beat * 4) + noise(x) * 2;
+      for (let y = 0; y < lip; y++) {
+        const d = lip - y,
+          c = d < 1 ? 0x28020a : d < 3 ? 0xbf1420 : d < 7 ? 0x750311 : 0x410209;
+        this.pixel(x, y + s.cleanse * H, c, 0.94);
+        this.pixel(W - 1 - x, y + s.cleanse * H, c, 0.94);
+      }
+    }
+    for (let j = 0; j < 46; j++) {
       const x = (j % 2 ? W : 0) + (j % 2 ? -1 : 1) * (noise(j + 45) ** 2 * 81);
       const y = 3 + noise(j + 365) * 37 + s.cleanse * H;
       this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.1), y - s.cleanse * H);
@@ -267,14 +280,29 @@ export class HurtFilm extends Film {
       const reach = (44 + noise(seed + 1) * 49) * s.toxin;
       const ordinate = (x: number) =>
         y0 + slope * x + sin(x * 0.113 + j) * 7 + sin(x * 0.28 + j) * 2;
-      for (let i = 0; i < reach; i += 0.55) {
+      // The leading pulse runs along the wall of each branch.
+      for (let i = 0; i < reach; i++) {
         const y = ordinate(i),
           x = edge + sign * i;
-        const r = (1 - i / reach) * (2.8 + beat + sin(i * 0.31) * 0.63);
-        const pulse = sin(i * 0.12 - t * 6 + j) > 0.58;
-        this.spot(x, y, r + 1, 0x170b1a, 0.94);
-        this.spot(x, y - 1, r, pulse ? 0x72861c : 0x582849, 0.95);
-        this.pixel(x, y - r, pulse ? 0xc5de3b : 0xa35576, 0.84);
+        const r = 0.3 + (1 - i / reach) * (3.4 + beat * 1.5 + sin(i * 0.31) * 0.83);
+        const pulse = sin(i * 0.12 - t * 6 + j) > 0.39;
+        for (let b = -Math.ceil(r) - 1; b <= r + 1; b++) {
+          const c =
+            abs(b) > r
+              ? 0x190d1e
+              : b < -0.48 * r
+                ? pulse
+                  ? 0xc9e140
+                  : 0xad618d
+                : b < 0.28 * r
+                  ? pulse
+                    ? 0x7f901b
+                    : 0x722e5d
+                  : pulse
+                    ? 0x3d470b
+                    : 0x3d1637;
+          this.pixel(x, y + b, c, 0.94);
+        }
       }
       for (let q = 0; q < 5; q++) {
         const start = 7 + q * 12 + noise(seed + q) * 8,
@@ -291,9 +319,11 @@ export class HurtFilm extends Film {
         const x = edge + sign * (noise(seed + q + 4) * reach + sin(f * 6) * 5),
           y = y0 + 21 - f * 48;
         const r = (2 + noise(seed + q + 48) * 5) * (1 - f ** 8);
+        this.spot(x, y, r + 1, 0x151709, 0.91);
         this.spot(x, y, r, 0xabc02b, 0.84);
         this.spot(x, y - 0.4, r * 0.81, 0x293014, 0.65);
         this.spot(x - r * 0.3, y - r * 0.56, r * 0.2, 0xfff8b7);
+        this.spot(x + r * 0.2, y + r * 0.56, r * 0.18, 0xb2c62a);
       }
     }
   }
@@ -303,6 +333,7 @@ export class HurtFilm extends Film {
     const t = s.reduced ? 0 : s.clock,
       heat = s.fire;
     this.opacity = heat;
+    const linger = 1 - smooth(heat, 0.22, 0.8);
     for (let y = 0; y < H; y++) {
       const dy = min(y, H - 1 - y);
       for (let x = 0; x < W; x++) {
@@ -317,10 +348,14 @@ export class HurtFilm extends Film {
           0.53 * sin(x * 0.23 - y * 0.21 + t * 4.8) +
           0.24 * cos(x * 0.55 + y * 0.47 + t * 7);
         const n = noise(y * W + x);
-        const depth = (11 + f * 8 + s.tick * 4) * heat - d + n * 2;
+        const depth =
+          (9 + f * 8 + s.tick * 4 + 9 * max(0, 1 - dx / 64) * max(0, 1 - dy / 70)) * heat -
+          d +
+          n * 2;
         if (depth < -9) continue;
         const hot = depth + n * 3 + sin(x * 0.28 + y * 0.24 - t * 4) * 2;
-        if (depth < 0) this.pixel(x, y, 0xff5b08, 0.42 * (1 + depth / 9) ** 2);
+        if (linger > 0.54 && depth > 0) this.pixel(x, y, n > 0.77 ? 0x5b2819 : 0x291c1c, 0.93);
+        else if (depth < 0) this.pixel(x, y, 0xff5b08, 0.42 * (1 + depth / 9) ** 2);
         else
           this.pixel(
             x,
@@ -347,7 +382,9 @@ export class HurtFilm extends Film {
       const x = (j % 2 ? W : 0) + (j % 2 ? -1 : 1) * (noise(j + 114) * 72 + sin(j + t * 4) * 5);
       const y = H * (1 - f);
       if (j % 5 === 0) {
-        this.spot(x * 0.34 + (j % 2 ? W * 0.66 : 0), y, 3 + f * 8, 0x514343, 0.29 * (1 - f));
+        const sx = x * (0.42 + linger * 0.5) + (j % 2 ? W * (0.58 - linger * 0.5) : 0);
+        this.spot(sx, y, 3 + f * 9, 0x514343, (0.29 + linger * 0.62) * (1 - f));
+        this.spot(sx + sin(j) * 4, y - 5, 2 + f * 6, 0x786454, (0.12 + linger * 0.44) * (1 - f));
       } else if (j % 4 === 0) {
         const bx = x * 0.21 + (j % 2 ? W * 0.79 : 0);
         this.spot(bx, y, 3, 0x9c2f0b);
