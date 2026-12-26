@@ -9,12 +9,15 @@ const bpm: Record<string, number> = {
   ash: 84,
   iron: 120,
   obsidian: 108,
-  sunken: 78,
+  sunken: 80,
   fungal: 120,
   backrooms: 90,
 };
 // These arrangements leave room for the incoming part by pulling back the melody.
 const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, number>>> = {
+  "music-biome-obsidian": { near: 0.81, chase: 0.57, gate: 0.64 },
+  "music-biome-sunken": { near: 0.79, chase: 0.59, gate: 0.68 },
+  "music-biome-fungal": { near: 0.85, chase: 0.6, gate: 0.63 },
   "music-biome-grim": { near: 0.84, chase: 0.58, gate: 0.63 },
   "music-biome-verdant": { near: 0.84, chase: 0.62, gate: 0.66 },
   "music-biome-ash": { near: 0.81, chase: 0.6, gate: 0.66 },

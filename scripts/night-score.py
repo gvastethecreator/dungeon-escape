@@ -42,6 +42,7 @@ def recording(name):
 
 # Ratios, relative radiation and decay for each resonating body.
 modes = {
+    "spore": [(1, .75, 1), (1.93, .5, .92), (2.94, .28, .51), (4.1, .2, .31)],
     "bronze": [(1, 1, 1), (2.01, .42, 1.2), (2.76, .32, .8), (4.08, .18, .5), (5.4, .19, .23)],
     "glass": [(1, 1, 1), (1.007, .43, .72), (2.67, .3, .48), (4.21, .15, .2)],
     "anvil": [(1, .61, .8), (1.46, 1, .4), (2.92, .56, .33), (4.9, .3, .22), (9.8, .34, .1)],
@@ -445,7 +446,87 @@ def iron():
     return r
 
 
-cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms, grim, verdant, ash, iron)}
+
+def obsidian():
+    # A reflected note arrives first. Two faces of the same blade move apart.
+    r = Room("obsidian", 108, 90, 2.15, .21, 558)
+    p = r.play
+    for i, n in enumerate([49, 50, 56, 55, 49, 43, 44, 43, 49, 50, 56, 55, 54, 50, 48]):
+        t = i * 6
+        for j, off in enumerate([(0, 1.5, 2), (1, 2.5, 3.5), (0, 4), (2,)][i % 4]):
+            v = (0, 6, 5)[j] * (-1 if 4 <= i < 8 else 1)
+            p("", "glass", t + off - .34, 86 - v, 1.24, .32, .42, .21, -.29)
+            p("", "harpsichord_A4", t + off, n + v + 12, .73, .67, -.28)
+        if i % 3 != 1:
+            p("", "bow", t + 1.36, n + 18.15, 4.2, .32, .31, .41, -.6)
+        p(near, "bow", t, n + 6.2, 5.6, .47, .18, .76, -.51)
+        p(near, "bow", t + .81, n + 5.54, 4, .43, -.2, 1.06, .52)
+        for j in range(12):
+            at = t + .5 * j
+            p(chase, "skin", at, n - (12 if j % 2 == 0 else 6), .91, 1.69 if j % 4 == 0 else 1.14)
+            if j not in (3, 9):
+                p(chase, "harpsichord_A4", at + .22, n + (6, 5, 0, 1)[j % 4], .28, .39, (-1)**j * .21)
+        for j, step in enumerate((0, 7, 15) if i % 2 else (12, 7, 2)):
+            p(gate, "glass", t + (0, 2, 3.5)[j], n + step, 3.7, .91, .33)
+        p(gate, "string_ensemble_A3", t + .5, n + 7, 4.6, .59, -.26, .32)
+    return r
+
+
+def sunken():
+    # Two swells of different length pass beneath one another. The surface is above us.
+    r = Room("sunken", 80, 72, 4.71, .36, 118)
+    p = r.play
+    for i, n in enumerate([31, 31, 36, 32, 38, 36, 31, 30, 31]):
+        t = i * 8
+        p("", "bow", t - 1, n, 7.4, .53, -.08, 1.59, .52)
+        p("", "mains", t + 1.4, n + 12.21, 5.7, .31, .22, .94, -.31)
+        for j, step in enumerate([(19, 20), (26, 24), (19,)][i % 3]):
+            at = t + (1, 4.75)[j]
+            p("", "ocarina_A4", at, n + step, 2.32, .46, -.27, .46)
+            p("", "glass", at + .62, n + step - .36, 1.84, .4, .35, .09, -.7)
+        p(near, "ocarina_A4", t + .29, n + 12.47, 6.1, .59, .29, 1.08)
+        p(near, "bow", t + 1, n + 13, 5.8, .49, -.11, 1.36, -1.14)
+        for j in range(12):
+            at = t + j * 2 / 3
+            p(chase, "skin", at, n + (12, 7, 5)[j % 3], 1.29, 1.67 if j % 3 else 2)
+            if j % 3 != 1:
+                p(chase, "glass", at + .28, n + (19 if j % 2 else 24), .83, .82, -.16, .011, -1.32)
+        for j, step in enumerate((19, 26, 22, 21)):
+            p(gate, "harp_A4", t + j * 1.75, n + step, 2.6, .7, -.28)
+        p(gate, choir, t + 2, n + 31, 5.6, .43, .3, .86)
+    # Attenuate the air above the submerged instruments, except at the exit.
+    for part in ("", near, chase):
+        r.layers[part] = neo.circular_filter(r.layers[part], lp=690)
+    return r
+
+
+def fungal():
+    # Four voices pass the same infection around a ring of seven eighths.
+    r = Room("fungal", 120, 84, 1.87, .21, 991)
+    p = r.play
+    for i, n in enumerate([51, 52, 58, 51, 47, 46, 45, 46, 51, 58, 52, 50]):
+        t = i * 7
+        for j, off in enumerate([(0, 1, 2.5, 4), (1, 2.5, 4), (2.5, 4), (4, 5.5, 6)][i % 4]):
+            pitch = n + (0, 1, 7, 6)[j]
+            p("", "pizz_string_A3", t + off, pitch, .64, .53, -.28)
+            p("", "spore", t + off + .12, pitch, 1.48, .87, .32, .048, 1.56)
+        if i % 4 != 2:
+            p("", "spore", t + 4.6, n + 12, 3.7, .58, -.24, .24, -1.12)
+        p(near, "bow", t, n + .41, 5.8, .43, .21, 1.03, -.61)
+        for j in range(3):
+            p(near, "spore", t + 1 + .88 * j, n + 1, 3.4, .44, -.27, .29, 1.4)
+        for j in range(14):
+            at = t + j * .5
+            if j % 7 in (0, 2, 4, 5):
+                p(chase, "skin", at, n - 12, 1.12, 1.79)
+            p(chase, "spore", at + .06, n + (0, 7, -5)[j % 3], .67, .93, (-1)**j * .19, .013, -.73)
+        for j, step in enumerate((0, 7, 15, 14)):
+            p(gate, "spore", t + (0, 1, 3.5, 5)[j], n + step, 2.88, .83, .24, .08, -.14)
+        p(gate, "wood_flute_A4", t + 1.5, n + 12, 4.4, .42, -.26, .36)
+    return r
+
+
+cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms, grim, verdant, ash, iron, obsidian, sunken, fungal)}
 for name in sys.argv[3:] or cues:
     cue, _, part = name.partition(":")
     if part not in ("", "chase"):
