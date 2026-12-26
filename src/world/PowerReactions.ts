@@ -141,6 +141,8 @@ export class CreatureReaction {
         break;
       }
       case "fire":
+        // Positive values above the frost pulse range carry the local burn age.
+        this.coat.y = 2 + t * motion;
         push = (this.distance < 2 ? 2.9 : 1.75) * ease(t, 0, 0.31) * (1 - ease(t, 0.53, 1.85));
         this.offset.y = Math.sin(Math.PI * ease(t, 0, 0.78)) * 0.71 * weight;
         this.roll = this.sign * 0.57 * hit;

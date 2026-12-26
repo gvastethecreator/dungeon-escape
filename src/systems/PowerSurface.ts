@@ -1,3 +1,4 @@
+import { fireGLSL, fireWGSL } from "./OrganicFire";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
 // Both backends shade the same visible surface, including the view model.
@@ -61,98 +62,90 @@ const surface = /* glsl */ `
 
   }
   if(clock.y >= 0.0){
-    vec3 heart = pyre+vec3(.0,1.03,.0);
-    float sphere = distance(world,heart);
-    float pavingHeat = 1.0-smoothstep(.047,.19,abs(world.y-pyre.y));
-    float grout = smoothstep(.31,.68,n.y)*(.35+.65*small.x)*pavingHeat;
-    if(fire < .34){
-      float age = clock.y;
-      float red = smoothstep(.0,.33,age)*(1.0-smoothstep(1.0,1.34,age));
-      float flood = smoothstep(-.81,.91,age*17.0-sphere-1.43*abs(world.y)+fiber);
-      float ledge = readDepth(zMap,coord+vec2(.0019*sign(p.x),Y_SIGN*.0018));
-      float edge = smoothstep(.0002,.0019,ledge-depth)*smoothstep(.57,1.33,dist);
-      float carbon = smoothstep(.011,.27,l);
-      vec3 printRed = vec3(.42,.006,.003)*(.062+.72*carbon+.13*step(.48,fiber))+vec3(.46,.115,.018)*smoothstep(.34,.78,l);
-      printRed += vec3(.73,.033,.004)*(edge+grout*1.03)*(.54+.46*flood);
-      printRed += vec3(.65,.18,.008)*edge*step(.39,fiber);
-      c=mix(c,printRed,red*(.31+.69*flood));
-      c+=red*vec3(.15,.002,.001)*p.y*p.y*(.29+fiber);
+    vec3 offset=world-pyre;
+    float reach=length(offset.xz);
+    float sphere=length(offset-vec3(.0,1.03,.0));
+    float floorMask=1.0-smoothstep(.012,.044,abs(world.y));
+    float grainHeat=mist(grain,world.xz*.34);
+    // Detect dark mortar between brighter neighbours on the visible paving.
+    // Vary the sampling width with depth. Raised objects occlude the entire effect.
+    float seamHeat=.0;
+    if(floorMask>.0 && reach<11.5){
+      vec2 stride=vec2(.0038,.0061)*clamp(3.1/dist,.46,2.3);
+      vec3 du=readScene(beauty,coord+vec2(stride.x,.0))+readScene(beauty,coord-vec2(stride.x,.0));
+      vec3 dv=readScene(beauty,coord+vec2(.0,stride.y))+readScene(beauty,coord-vec2(.0,stride.y));
+      float shoulder=dot(max(du,dv),vec3(.15,.295,.055));
+      float valley=dot(readScene(beauty,coord),vec3(.3,.59,.11));
+      float joint=smoothstep(.052,.38,(shoulder-valley)/(.0005+shoulder));
+      seamHeat=joint*floorMask*smoothstep(.23,.61,grainHeat+.31*(mist(grain,world.xz*.86)-.5));
     }
-    if(fire >= .0){
-      float waveDist = sphere-11.5*fire;
-      float front = (1.0-smoothstep(.0,.47,abs(waveDist)))*(1.0-smoothstep(.86,1.29,fire));
-      float tailHeat = smoothstep(.0,.26,fire)*(1.0-smoothstep(.48,3.38,fire));
-      float edgeHeat = smoothstep(.065,.44,length(p));
-      vec2 convection = readTile(grain,coord*vec2(2.04,.71)-vec2(.0,Y_SIGN*fire*.29)).xy-vec2(.5);
-      vec2 refractUV = p*front*.13+tailHeat*(vec2(.053,.021)*convection+vec2(.009,.004)*sin(27.0*p.yx+fire*5.1))*(.19+edgeHeat);
-      c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.87*front,tailHeat*(.21+.56*edgeHeat)));
-      float hot = front*(.18+.36*step(.45,front)+.54*step(.87,front))*(.32+.74*fiber)*(.11+.89*max(pavingHeat,smoothstep(1.9,2.5,world.y)));
-      c+=vec3(1.13,.216,.017)*hot+vec3(.67,.46,.14)*step(.91,front)*pavingHeat*small.y;
-      c+=vec3(1.47,.141,.008)*tailHeat*grout*(1.0-smoothstep(.03,.12,abs(world.y-pyre.y)))*step(waveDist,.0);
+    if(fire<.34){
+      float age=clock.y;
+      float red=smoothstep(.0,.36,age)*(1.0-smoothstep(1.0,1.34,age));
+      float flood=smoothstep(-.81,.91,age*17.0-sphere-1.43*abs(world.y)+grainHeat);
+      float under=exp(-1.43*abs(offset.y))+.67*exp(-.47*sphere);
+      float body=pow(max(.0,l),.76);
+      vec3 coal=vec3(.018,.001,.002)+vec3(1.41,.063,.02)*body*(.44+.46*under);
+      coal+=source*vec3(.64,.26,.17)+vec3(.63,.041,.008)*seamHeat*under;
+      c=mix(c,coal,red*(.33+.67*flood));
+    }
+    if(fire>=.0 && fire<3.38){
+      float radius=11.5*fire;
+      float waveDist=sphere-radius;
+      float front=exp(-waveDist*waveDist*1.48)*(1.0-smoothstep(.84,1.24,fire));
+      float tail=smoothstep(.0,.26,fire)*(1.0-smoothstep(.48,3.38,fire));
+      float edge=smoothstep(.052,.43,length(p));
+      vec2 flow=coord*vec2(1.9,.71)-vec2(.0,Y_SIGN*fire*.31);
+      vec2 churn=vec2(mist(grain,flow),mist(grain,flow.yx*1.62)) - vec2(.49);
+      vec2 refractUV=p*front*.13+tail*(vec2(.11,.056)*churn+vec2(.005,.004)*sin(27.0*p.yx+fire*5.1))*(.2+edge);
+      c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.91*front,tail*(.18+.57*edge)));
+      float swept=smoothstep(-.73,.38,-waveDist+.6*churn.x);
+      float fuel=tail*swept*(1.0-smoothstep(.39,1.26+2.1*grainHeat,fire));
+      c*=1.0-.46*floorMask*fuel;
+      c+=vec3(.87,.099,.012)*seamHeat*fuel*(.4+1.19*grainHeat);
+      c+=vec3(.81,.25,.058)*relief*(.048*front+.12*exp(-abs(fire-.15)*9.0));
+      // Pass through torn sheets of fire trailing the pressure wave.
+      float path=max(.001,length(ray.xz));
+      vec2 dir=ray.xz/path;
+      vec2 origin=eye.xz-pyre.xz;
+      float along=dot(origin,dir);
+      // The initial updraft unfurls into two wings, then tears apart.
+      if(fire<.32){
+        float span=abs(p.x);
+        float up=p.y*Y_SIGN+.45-1.87*fire;
+        float arc=up-.39*sin(7.2*span)-1.92*span*span;
+        float spread=smoothstep(.035,.124,fire)*(1.0-smoothstep(.17,.32,fire));
+        vec2 plumeUV=vec2(3.71*span-.48*arc,.23+arc+.14*churn.y);
+        float feather=1.0-smoothstep(.014,.29,abs(arc+.32*churn.x));
+        vec4 flare=organicFire(plumeUV,vec2(.96,.53),vec3(1.41,.22,.012),vec2(1.34,.0),.78,fire,motion);
+        c+=(flare.rgb+vec3(.17,.031,.009))*feather*spread*(.31+.69*motion)*(1.0-smoothstep(.24,.49,span));
+      }
+      float energy=(.41+.59*motion)*smoothstep(.06,.17,fire)*(1.0-smoothstep(.71,1.62,fire));
+      if(energy>.0){
+        for(int idx=0;idx<2;idx++){
+          float layer=.0;
+          if(idx>0){layer=1.0;}
+          float azimuth=ANGLE(dir.x,dir.y);
+          float gust=mist(grain,dir*.52+vec2(layer,.08*fire));
+          float r=radius*(.81+.27*(gust-.46)-.26*layer)+.26*sin(azimuth*11.0+3.7*fire);
+          float disc=along*along-dot(origin,origin)+r*r;
+          float crossing=sqrt(max(.0,disc))-along;
+          float visible=energy*smoothstep(.0,.54,disc)*smoothstep(.06,.64,crossing)*smoothstep(-.29,1.16,path-crossing);
+          if(visible>.0){
+            vec3 q=eye.xyz+ray*(crossing/path)-pyre;
+            float swell=mist(grain,q.xz*.32+vec2(.0,-.13*fire));
+            vec2 point=vec2(azimuth*(3.74+1.61*layer)+4.1*layer,q.y);
+            point.x+=.22*sin(3.5*q.y-5.6*fire+azimuth*7.0)+.54*churn.x;
+            vec4 plume=organicFire(point,vec2(1.73,2.09),vec3(1.76,.205,.011),vec2(.58,.0),.5+.59*swell,fire,motion);
+            float cover=visible*(.27+.73*smoothstep(.07,.41,length(p)))*smoothstep(.64,2.26,crossing)*smoothstep(.22,.62,gust+.52*(swell-.48));
+            c=mix(c,vec3(.046,.026,.018),plume.w*cover);
+            c+=plume.rgb*cover*(.63+.61*gust);
+            c+=vec3(.66,.138,.022)*exp(-abs(path-crossing)*.92)*energy*floorMask*swell*(.28+.72*relief);
+          }
+        }
+      }
     }
   }
-  if(fire >= 0.0 && fire < 2.6){
-    float flare = smoothstep(0.08,0.18,fire)*(1.0-smoothstep(0.17,0.47,fire));
-    float fade = 1.0-smoothstep(0.41,1.17,fire);
-    float dark = 1.0-smoothstep(0.08,0.16,fire);
-    float energy = 0.35+0.65*motion;
-    c *= 1.0-0.14*dark*energy;
-    vec3 offset = world-pyre;
-    float reach = length(offset.xz);
-    float r = fire*11.5;
-    float tail = 1.0-smoothstep(1.1,2.6,fire);
-    float burn = smoothstep(-0.3,0.55,r-reach+fiber*1.6-0.8)*tail*smoothstep(0.1,0.19,fire);
-    float wave = exp(-abs(r-reach+2.2*fiber-1.0)*0.9)*fade*(.22+.78*smoothstep(.74,1.2,abs(offset.y-1.06)));
-    float heat = (flare*0.14+wave*0.61)*energy*smoothstep(0.09,0.18,fire);
-    float charred = burn*(1.0-smoothstep(0.06,0.52,abs(offset.y)))*(1.0-0.84*smoothstep(0.53,1.0,fire)*smoothstep(1.0,3.6,reach));
-    c *= 1.0-charred*(0.38+fiber*0.62);
-    c += vec3(1.0,0.16,0.012)*relief*(heat+charred*n.y*(0.15+fade*2.25)*(0.32+1.2*smoothstep(0.42,0.66,small.r)));
-    c += vec3(1.0,0.57,0.09)*charred*small.y*wave*0.97;
-    // Intersect a rising front with the view ray. Stone in front clips it.
-    vec2 dir = normalize(ray.xz+vec2(0.00001));
-    vec2 origin = eye.xz-pyre.xz;
-    float along = dot(origin,dir);
-    float disc = along*along-dot(origin,origin)+r*r;
-    float crossing = sqrt(max(0.0,disc))-along;
-    float path = max(0.001,length(ray.xz));
-    vec3 plume = eye.xyz + ray*(crossing/path) - pyre;
-    // Project onto the circumference so tongues keep their width at oblique angles.
-    vec2 flow = vec2(ANGLE(dir.x,dir.y)*r,plume.y-fire*2.85);
-    vec4 smoke = readTile(grain,flow*vec2(0.24,0.13));
-    vec4 lick = readTile(grain,flow*vec2(0.58,0.24)+vec2(smoke.r*0.38,fire*-0.45));
-    float fuel = smoke.x*0.59+lick.x*0.41;
-    float fireline = fuel*4.25-1.64-max(0.0,plume.y);
-    float visible = step(0.0,disc)*step(0.0,crossing)*smoothstep(-0.15,0.42,path-crossing)*fade*smoothstep(0.12,0.24,fire);
-    visible *= energy*(0.065+0.71*(1.0-smoothstep(0.18,1.01,plume.y)));
-    float flame = (.54*step(-.09,fireline)+.46*step(.32,fireline))*visible;
-    vec2 quill=floor(p*vec2(390.0,227.0))/vec2(390.0,227.0);
-    float span=abs(quill.x);
-    float altitude=quill.y*Y_SIGN+.34-(fire-.134)*1.89;
-    float flight=span+.03*(lick.x-.5);
-    float arc=altitude-.34*sin(7.1*flight)-3.17*flight*flight*flight;
-    float barbs=flight*23.0-arc*3.9;
-    float tip=fract(barbs);
-    float feather=1.0-abs(2.0*tip-1.0);
-    float notch=sin(floor(barbs)*24.31)*.032;
-    float fold=.112-.186*flight+notch;
-    float torn=arc+.16*(lick.w-.5)+.14*(smoke.y-.5);
-    float wing=step(flight,.388+.031*sin(arc*18.0))*step(torn,fold+.127*feather)*step(-fold*1.24-.091*feather,torn);
-    float breast=step(span,.021+.008*lick.y-.088*abs(altitude+.021));
-    float coal=step(abs(torn),fold*(.37+.74*feather))*step(.15,tip);
-    float plumeLight=step(.086,fire)*step(fire,.222)*energy*step(.41,dist);
-    c+=plumeLight*(wing*(vec3(.89,.077,.004)+coal*vec3(1.26,.43,.028)+vec3(.93,.61,.16)*step(abs(torn),.021))+vec3(1.8,.83,.17)*breast);
-    float vapor = smoothstep(-1.68,0.32,fireline)*visible;
-    c = mix(c,readScene(beauty,coord+0.035*(lick.xy-vec2(0.5,0.1))*motion),vapor*0.29);
-    c += vec3(0.105,0.019,0.008)*vapor+vec3(1.7,0.16,0.008)*flame;
-    c += vec3(1.65,0.77,0.13)*smoothstep(0.26,0.91,fireline)*visible;
-    float ash = smoothstep(0.59,0.71,smoke.x)*(1.0-flame)*visible*smoothstep(0.0,1.2,plume.y);
-    c = mix(c,vec3(0.13,0.074,0.056)*smoke.w,ash*0.49);
-    c += vec3(1.8,0.5,0.035)*ash*step(0.79,lick.w);
-
-  }
-
-
-
   if(clock.z > 0.0){
     float h = world.y;
     float low = 1.0-smoothstep(0.12,1.55,abs(h));
@@ -631,6 +624,7 @@ const surface = /* glsl */ `
 `;
 
 export const powerGLSL = /* glsl */ `
+${fireGLSL}
   uniform sampler2D uDepth;
   uniform sampler2D uTile, uInk;
   uniform vec4 uClock, uRelic, uEye;
@@ -668,6 +662,7 @@ export const powerWGSL = /* wgsl */ `
       .replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =")
       .replace(/\b(vec[234])\(/g, "$1f(")}
   }
+  ${fireWGSL}
   fn readTile(tex: texture_2d<f32>, p:vec2f) -> vec4f {
     return textureLoad(tex,vec2i(fract(p)*256.0),0);
   }

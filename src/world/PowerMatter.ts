@@ -331,8 +331,8 @@ export class PowerMatter {
           : 0.06 + (0.8 + noise(i) * 3.92) * t - 8.7 * t * t;
         if (y < 0 || r < 0.42) continue;
         const size = inward
-          ? 0.014 + 0.019 * q
-          : (0.027 + 0.109 * q) * (1 - smoothstep(0.24, 0.54, t));
+          ? 0.004 + 0.007 * q
+          : (0.008 + 0.026 * q) * (1 - smoothstep(0.24, 0.54, t));
         const p = inward ? viewer : this.pyre;
         this.piece(
           p.x + r * Math.sin(angle),
@@ -340,12 +340,12 @@ export class PowerMatter {
           p.z + r * Math.cos(angle),
           size,
           0.58 * size,
-          size * (inward ? 3.68 : 1.5),
+          size * (inward ? 9.3 : 3.8),
           angle,
           inward ? 0xff6619 : i % 3 ? 0x453232 : 0xf48028,
           inward ? 0 : t * 17,
           1,
-          inward,
+          true,
         );
       }
     }
@@ -400,12 +400,12 @@ export class PowerMatter {
           this.pyre.x + Math.cos(a) * r + 0.19 * Math.cos(t * 3 + i),
           h,
           this.pyre.z + Math.sin(a) * r,
-          0.021,
-          0.043,
-          0.012,
+          0.003 + 0.003 * noise(i),
+          (0.016 + 0.049 * noise(i + 6)) * (1 - smoothstep(0.4, 1.55, t) * 0.83),
+          0.005,
           a,
           t < 1.15 ? 0xffb731 : 0x977e72,
-          t * 4 + i,
+          0.42 * Math.sin(t * 4 + i),
           t < 1 ? 2.4 : 0.61,
           true,
         );
@@ -992,7 +992,7 @@ export class PowerMatter {
         if (fx.event === "fire" && fx.age < 1.6) burning++;
       }
     }
-    const tongues = Math.max(1, Math.min(12, Math.floor(96 / Math.max(1, burning))));
+    const emberPairs = Math.max(1, Math.min(12, Math.floor(96 / Math.max(1, burning))));
 
     const motion = reduced ? 0.12 : 1;
 
@@ -1113,32 +1113,8 @@ export class PowerMatter {
         continue;
       }
       if (fire && t > 1.61) continue;
-      if (fire && !a.defeated && t < 1.37) {
-        for (let j = 0; j < tongues; j++) {
-          const q = noise(j + Math.floor(a.phase * 16));
-          const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
-          const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
-          const width = (0.069 + 0.074 * q) * hot;
-          const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
-          const spread = (tongues === 1 ? q - 0.5 : j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
-          const drift = rise * rise * 0.51 - 0.27;
-          this.piece(
-            x + fx.dz * spread + fx.dx * drift,
-            h + fx.offset.y,
-            z - fx.dx * spread + fx.dz * drift,
-            width,
-            width * (1.82 + 0.58 * rise),
-            width,
-            yaw,
-            rise < 0.26 ? 0xffdf6d : rise < 0.61 ? 0xff6716 : 0xb42309,
-            0.64 * Math.sin(q * 13 + rise * 4),
-            2.22 * hot,
-            true,
-          );
-        }
-      }
       const sand = !ice && !fire && !blast;
-      const debris = sand ? 9 : fire ? 2 * tongues - 2 : 22;
+      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
           q = noise(seed),
@@ -1147,12 +1123,14 @@ export class PowerMatter {
         if (age < 0 || (fire && age >= 1.04)) continue;
         const r = 0.14 + 0.29 * q + age * motion * (sand ? 1.73 : 0.85);
         const y = fire
-          ? 0.21 + age * (0.54 + q)
+          ? 0.21 + age * (1.31 + q) - 2.35 * Math.max(0, age - 0.25) ** 2
           : ice
             ? 0.24 + q * 1.1 - 5.4 * age * age
             : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
-        const size = (0.025 + 0.054 * q) * (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
+        const size =
+          (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
+          (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
         const tint = ice
           ? i % 3
             ? 0x94daf5
@@ -1171,7 +1149,7 @@ export class PowerMatter {
           y,
           z + r * Math.sin(angle),
           size,
-          size * (ice ? 2.1 : 0.83),
+          size * (fire ? 4.7 - age * 3.6 : ice ? 2.1 : 0.83),
           size,
           yaw,
           tint,
