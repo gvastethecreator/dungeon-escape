@@ -17,6 +17,7 @@ FINISH = {
     "iron": (14, 2.5, 0.49, 0.014, 0.15, 0.31, 0.79),
     "obsidian": (11, 2.7, 0.34, 0.009, -1.1, 0.14, 0.68),
     "sunken": (13, 3.7, 0.37, 0.019, -0.83, 0.13, 0.75),
+    "fungal": (14, 5.8, 0.38, 0.033, 0.07, 0.32, 0.87),
 }
 BIOMES = ("ancient", "frost", "backrooms", *FINISH)
 
@@ -72,6 +73,8 @@ def surface(folder, layer):
             brace = luma > .32
         elif mood == "sunken":
             brace = (abs(y - 119) < 7) | (abs(y - 19) < 6) | (abs(y - 237) < 7)
+        elif mood == "fungal":
+            brace = (luma > .48) & (grain > .014)
         else:
             brace = (abs(y - 128) < 9) | (abs(abs(y - 128) - 99) < 10) | (center < 7)
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39

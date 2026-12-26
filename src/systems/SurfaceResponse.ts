@@ -11,7 +11,7 @@ interface SurfaceResponse {
   roughness: number;
   dust: number;
 }
-export const surfaceResponse: Partial<Record<DungeonMoodId, SurfaceResponse>> = {
+export const surfaceResponse: Record<DungeonMoodId, SurfaceResponse> = {
   ancient: {
     air: [0.83, 0.9, 1.07],
     gain: 1,
@@ -101,5 +101,14 @@ export const surfaceResponse: Partial<Record<DungeonMoodId, SurfaceResponse>> = 
     clarity: 0.76,
     roughness: 0.42,
     dust: 0.151,
+  },
+  fungal: {
+    air: [1.09, 0.85, 1.13],
+    gain: 0.73,
+    width: 0.9,
+    length: 0.84,
+    clarity: 0.43,
+    roughness: 0.61,
+    dust: 0.147,
   },
 };

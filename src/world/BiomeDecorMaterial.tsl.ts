@@ -95,7 +95,7 @@ function applyIntegratedDecorTslColor(
       material.normalScale.setScalar(1.95);
       material.color.multiplyScalar(0.92);
     }
-    const finish = surfaceResponse[mood.id]!.roughness;
+    const finish = surfaceResponse[mood.id].roughness;
     material.roughness = wall || mood.id === "frost" ? finish : Math.min(0.82, finish + 0.21);
     const alpha = texture(map).a;
     const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);

@@ -109,7 +109,7 @@ export class PovPostFx {
   setMood(mood: string): void {
     // Shadow hue, with the current exploration fog density in w.
     const response = surfaceResponse[mood as keyof typeof surfaceResponse];
-    if (response) this.air.set(...response.air, 1);
+    if (Object.hasOwn(surfaceResponse, mood)) this.air.set(...response.air, 1);
     else this.air.set(0, 0, 0, 0);
   }
 

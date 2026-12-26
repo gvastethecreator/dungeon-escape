@@ -2579,9 +2579,9 @@ export class StaticDungeonScene {
         shaft.shaft,
         shaft.height,
         aperture,
-        surfaceResponse[mood.id]?.dust ?? 0.115,
+        surfaceResponse[mood.id].dust,
         {
-          softDust: hasRelief(mood.id),
+          softDust: true,
           role: "ambient",
           blending: THREE.NormalBlending,
           fog: true,

@@ -226,7 +226,7 @@ function createBiomeWallDecalMaterialGlsl(
     material.emissiveIntensity = 0.29;
     material.normalScale.setScalar(1.95);
     material.color.multiplyScalar(0.92);
-    material.roughness = surfaceResponse[mood.id]!.roughness;
+    material.roughness = surfaceResponse[mood.id].roughness;
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
@@ -299,7 +299,7 @@ function createBiomeFloorSpriteMaterialGlsl(
     material.emissiveIntensity *= 0.18;
     material.roughness = Math.min(
       0.82,
-      surfaceResponse[mood.id]!.roughness + (mood.id === "frost" ? 0 : 0.21),
+      surfaceResponse[mood.id].roughness + (mood.id === "frost" ? 0 : 0.21),
     );
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader, blend);

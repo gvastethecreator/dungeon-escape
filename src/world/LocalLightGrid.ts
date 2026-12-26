@@ -279,7 +279,7 @@ export class LocalLightGrid {
     shift = 0,
   ): void {
     const ice = this.mood === "frost";
-    const finish = surfaceResponse[this.mood]!;
+    const finish = surfaceResponse[this.mood];
     width *= finish.width;
     length *= finish.length;
     gain *= finish.gain;
@@ -336,7 +336,7 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
-    const reflective = (surfaceResponse[this.mood]?.gain ?? 0) > 0;
+    const reflective = surfaceResponse[this.mood].gain > 0;
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     if (mirrorRemaining > 0) {
