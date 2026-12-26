@@ -4,7 +4,13 @@ import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gri
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
 import { creatureVoiceForEnemy, projectDungeonAudioFrame } from "./DungeonAudioFrame";
-import { canCollectPickup, canInteractWithChest, horizontalDistance } from "./InteractionReach";
+import {
+  canCollectPickup,
+  canInteractWithChest,
+  horizontalDistance,
+  interactionScore,
+  inInteractionRange3d,
+} from "./InteractionReach";
 import { canTakeWallTorch, extinguishTakenWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
@@ -199,7 +205,7 @@ export interface WorldUpdate {
     position: { x: number; y: number; z: number };
   } | null;
   chestSound: { position: { x: number; y: number; z: number } } | null;
-  interactionPrompt: "open-chest" | "take-torch" | null;
+  interactionPrompt: "open-chest" | "take-torch" | "enter-gate" | "locked-gate" | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
   /** Deterministic biome pressure window derived from the run clock. */
@@ -986,21 +992,32 @@ export class DungeonWorld {
       }
     }
 
-    let nearestChest: StaticChestActor | null = null;
-    let nearestChestDistance = Number.POSITIVE_INFINITY;
-    let nearestTorch: StaticFireEffect | null = null;
-    let nearestTorchDistance = Number.POSITIVE_INFINITY;
+    // Choose once so the prompt and the action always refer to the same object.
+    let targetChest: StaticChestActor | null = null;
+    let targetTorch: StaticFireEffect | null = null;
+    let bestScore = -Infinity;
+    if (this.gateRoot && aim && inInteractionRange3d(player, this.exitPosition, 2.55)) {
+      bestScore = interactionScore(
+        player,
+        aim,
+        this.exitPosition,
+        1.55,
+        horizontalDistance(player, this.exitPosition),
+      );
+      if (bestScore > -Infinity) interactionPrompt = this.gateOpen ? "enter-gate" : "locked-gate";
+    }
     if (activeFloorRuntime) {
       for (const chest of activeFloorRuntime.chests) {
         const chestPosition = this.cachedInteractPosition(chest.root);
         const distance = horizontalDistance(chestPosition, player);
         const verticalDelta = player.y - chestPosition.y;
-        if (
-          canInteractWithChest(distance, chest.opened, verticalDelta) &&
-          distance < nearestChestDistance
-        ) {
-          nearestChest = chest;
-          nearestChestDistance = distance;
+        if (canInteractWithChest(distance, chest.opened, verticalDelta)) {
+          const score = interactionScore(player, aim, chestPosition, 0.55, distance);
+          if (score > bestScore) {
+            bestScore = score;
+            targetChest = chest;
+            interactionPrompt = "open-chest";
+          }
         }
         updateChestPresentation(chest, delta);
       }
@@ -1009,50 +1026,45 @@ export class DungeonWorld {
         const torchPosition = this.cachedInteractPosition(fire.root);
         const distance = horizontalDistance(torchPosition, player);
         const verticalDelta = player.y - torchPosition.y;
-        if (canTakeWallTorch(distance, fire, verticalDelta) && distance < nearestTorchDistance) {
-          nearestTorch = fire;
-          nearestTorchDistance = distance;
+        if (canTakeWallTorch(distance, fire, verticalDelta)) {
+          const score = interactionScore(player, aim, torchPosition, 0, distance);
+          if (score > bestScore) {
+            bestScore = score;
+            targetTorch = fire;
+            interactionPrompt = "take-torch";
+          }
         }
       }
     }
-    // Prefer the nearer interactable; equal distance favors the chest.
-    const preferChest =
-      nearestChest !== null &&
-      (nearestTorch === null || nearestChestDistance <= nearestTorchDistance);
-    if (preferChest && nearestChest) {
-      interactionPrompt = "open-chest";
-      if (interactPressed) {
-        nearestChest.opened = true;
-        this.invalidateInteractAnchor(nearestChest.root);
-        setPickupDormant(nearestChest.reward.object, false);
-        beginChestRewardReveal(nearestChest);
-        const chestPosition = this.cachedInteractPosition(nearestChest.root);
-        chestSound = {
-          position: {
-            x: chestPosition.x,
-            y: chestPosition.y + 0.72,
-            z: chestPosition.z,
-          },
-        };
-        interactionPrompt = null;
-      }
-    } else if (nearestTorch) {
-      interactionPrompt = "take-torch";
-      if (interactPressed) {
-        extinguishTakenWallTorch(nearestTorch);
-        this.invalidateInteractAnchor(nearestTorch.root);
-        equipHandTorchFromWall(this.powers);
-        const torchPosition = this.cachedInteractPosition(nearestTorch.root);
-        collectedPickup = {
-          kind: "hand-torch",
-          position: {
-            x: torchPosition.x,
-            y: torchPosition.y + 1.1,
-            z: torchPosition.z,
-          },
-        };
-        interactionPrompt = null;
-      }
+    const useGate = interactPressed && interactionPrompt === "enter-gate";
+    if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
+      targetChest.opened = true;
+      this.invalidateInteractAnchor(targetChest.root);
+      setPickupDormant(targetChest.reward.object, false);
+      beginChestRewardReveal(targetChest);
+      const chestPosition = this.cachedInteractPosition(targetChest.root);
+      chestSound = {
+        position: {
+          x: chestPosition.x,
+          y: chestPosition.y + 0.72,
+          z: chestPosition.z,
+        },
+      };
+      interactionPrompt = null;
+    } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
+      extinguishTakenWallTorch(targetTorch);
+      this.invalidateInteractAnchor(targetTorch.root);
+      equipHandTorchFromWall(this.powers);
+      const torchPosition = this.cachedInteractPosition(targetTorch.root);
+      collectedPickup = {
+        kind: "hand-torch",
+        position: {
+          x: torchPosition.x,
+          y: torchPosition.y + 1.1,
+          z: torchPosition.z,
+        },
+      };
+      interactionPrompt = null;
     }
 
     if (firePressed && isShotgunOn(this.powers)) {
@@ -1158,9 +1170,13 @@ export class DungeonWorld {
       updateGate(this.gateRoot, delta);
     }
 
-    const reachedLockedExit = atExit && !this.gateOpen && this.lockedExitCooldown === 0;
+    const reachedLockedExit =
+      (atExit || (interactPressed && interactionPrompt === "locked-gate")) &&
+      !this.gateOpen &&
+      this.lockedExitCooldown === 0;
     const gateDescent =
-      this.gateOpen && atExit && horizontalDistance(player, this.exitPosition) < 1.22;
+      this.gateOpen &&
+      (useGate || (atExit && horizontalDistance(player, this.exitPosition) < 1.22));
     if (reachedLockedExit) this.lockedExitCooldown = 1.5;
     let knockback: WorldUpdate["knockback"] = null;
     if (knockHits > 0) {

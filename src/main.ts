@@ -3485,10 +3485,7 @@ function stepRun(
     }
     elements.interactionPrompt.hidden = interactionPrompt === null;
     if (interactionPrompt) {
-      const label =
-        interactionPrompt === "take-torch"
-          ? COPY.interaction.takeTorch
-          : COPY.interaction.openChest;
+      const label = COPY.interaction[interactionPrompt];
       const text = elements.interactionPrompt.querySelector("span");
       if (text) text.textContent = label;
       elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());

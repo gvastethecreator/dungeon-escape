@@ -93,6 +93,23 @@ export function canInteractWithChest(
   return true;
 }
 
+/** Prefer an aimed object to a nearby one. Distance breaks ties in the sight line. */
+export function interactionScore(
+  player: { x: number; y: number; z: number },
+  aim: { x: number; y: number; z: number } | undefined,
+  anchor: { x: number; y: number; z: number },
+  height: number,
+  distance: number,
+): number {
+  if (!aim) return -distance;
+  const dy = anchor.y + height - player.y;
+  const length = Math.hypot(distance, dy);
+  if (length < 0.001) return 1;
+  const alignment =
+    ((anchor.x - player.x) * aim.x + dy * aim.y + (anchor.z - player.z) * aim.z) / length;
+  return alignment < 0.3 ? -Infinity : alignment - distance * 0.01;
+}
+
 /** Point-form of chest reach for callers that still have world positions. */
 export function canInteractWithChestAt(
   player: { x: number; y?: number; z: number },

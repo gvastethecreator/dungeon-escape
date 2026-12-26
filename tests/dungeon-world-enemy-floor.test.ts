@@ -269,7 +269,27 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         (candidate) => residentFloorIndex(candidate.root, handles) === upperFloor,
       )!;
       const chestPosition = chest.root.getWorldPosition(new THREE.Vector3());
-      const opening = world.update(0.016, chestPosition, false, true);
+      // Put both targets in reach and turn in place. The prompt and E must agree.
+      const player = chestPosition.clone().add(new THREE.Vector3(1.5, 1.55, 0));
+      const exit = handles.exitPosition.clone();
+      handles.exitPosition.copy(chestPosition).add(new THREE.Vector3(1.5, 0, -2));
+      const towardGate = { x: 0, y: 0, z: -1 };
+      const locked = world.update(0.016, player, false, true, false, towardGate);
+      expect(locked.interactionPrompt).toBe("locked-gate");
+      expect(locked.gateDescent).toBe(false);
+      expect(chest.opened).toBe(false);
+      world.restoreSession(["bone", "iron", "eye", "crown"]);
+      const through = world.update(0.016, player, false, true, false, towardGate);
+      expect(through.interactionPrompt).toBe("enter-gate");
+      expect(through.gateDescent).toBe(true);
+      expect(chest.opened).toBe(false);
+      const towardChest = { x: -1, y: 0, z: 0 };
+      expect(world.update(0.016, player, false, false, false, towardChest).interactionPrompt).toBe(
+        "open-chest",
+      );
+      const opening = world.update(0.016, player, false, true, false, towardChest);
+      expect(opening.gateDescent).toBe(false);
+      handles.exitPosition.copy(exit);
       expect(chest.opened).toBe(true);
       expect(opening.chestSound?.position).toMatchObject({
         x: chestPosition.x,

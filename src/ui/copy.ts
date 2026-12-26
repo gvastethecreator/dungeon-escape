@@ -55,8 +55,10 @@ export const COPY = {
     spinCurse: "Spin Curse",
   },
   interaction: {
-    openChest: "OPEN CHEST",
-    takeTorch: "TAKE TORCH",
+    "open-chest": "OPEN CHEST",
+    "enter-gate": "ENTER GATE",
+    "locked-gate": "GATE LOCKED · 4 KEYS REQUIRED",
+    "take-torch": "TAKE TORCH",
     tap: "TAP",
   },
   keys: {
