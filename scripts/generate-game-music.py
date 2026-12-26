@@ -14,12 +14,6 @@ neo.init_worker(composer / "resources/original-sample-bank", composer / "data/in
 # A-C continue above 9. Dashes bind, dots breathe. The third four bars are
 # the bridge. Harmonic roots and accents are independent of the lead rhythm.
 scores = {
-    "molten": ("Boca de horno", 112, 53, "013578a",
-        "muted_brass_A3 distorted_guitar_A2 picked_bass_A2 frame_tom", "0356",
-        "121515426421", "11.2--1. 5-4.2-.. .1.1.6-5 2---.... 3.4-5.31 2-..1-.. 6--542.1 2-1-.... 8---7.65 4-2-3--- ..5.4.2. 5--.21.."),
-    "frost": ("La grieta azul", 72, 62, "024679b",
-        "vibraphone_A4 wood_flute_A4 bowed_contrabass_A1 brush_swirl", "024",
-        "152614251347", "8---.9 B--A-. .5-4-- 3---.. 7-8.4. 2---.6 5--3.4 2---.. ..1-34 6--7-9 8---5- 4-2-.."),
     "grim": ("La cripta cuenta", 90, 57, "023578b",
         "small_organ_A3 choir_ah_A3 bowed_contrabass_A1 impact_low", "036",
         "115465516425", ".5---6.5 3-2----- 7---1--- ........ 5---.654 2---.37. 1-..5-6- 5------- 8--.76.. 4-6-3--- ..2---3. 7-5-...."),
@@ -41,15 +35,9 @@ scores = {
     "fungal": ("Bajo las esporas", 120, 58, "013579a",
         "pizz_string_A3 accordion_A3 picked_bass_A2 wood_block", "025",
         "147214361725", "1.3.2.. 5.1..76 4-.6.3. 2--.... .13.42. 7.8.56. 4..23.5 1---... 8--.9-6 7--.5-4 2.5..31 .7.2-.."),
-    "backrooms": ("La planta vacía", 88, 60, "024679a",
-        "prepared_piano_A3 vibraphone_A4 electric_finger_bass_A2 hat_open", "146",
-        "111243271147", "3-..3-.4 3-..3-.. .7--.2-- ........ 3-..3-.4 3-..6--5 4-2---.. 1---.... .9---.7- .9---.8- 6--.4--. ..2-3..."),
     "descent": ("La escalera", 104, 55, "023578b",
         "harp_A4 prepared_piano_A3 pizz_string_A3 wood_block", "024",
         "174512636425", "853.21 7--.5. 4.65.3 2---.. 8-75.4 3.2.1. 5--.32 1--... 5.6.8- 7-..4- 2-35.4 2---.."),
-    "menu": ("La primera llave", 92, 62, "023579a",
-        "harp_A4 dark_reed_A3 upright_bass_A2 brush_swirl", "035",
-        "145176251435", "15-3-2.. 4--.35-- .8--67-5 3---.... 15-3-2.4 6-.75-3. 2-..3--7 1---.... 8--5-67- 9---.A-8 4--3.2-- 5---...."),
     "hall": ("Los nombres", 76, 57, "024579b",
         "muted_brass_A3 small_organ_A3 bowed_contrabass_A1 frame_tom", "04",
         "164512536245", "1--3-5 6---.. 4-5-2- 3---.. 3--5-8 7--6-5 2-.432 1---.. 6-8--9 A--.8- 4--.3- 5---.."),
@@ -132,7 +120,7 @@ def arrange(name, title, bpm, root, mode, ensemble, accents, chords, melody):
         play("-portal",answer if i%2 else "string_ensemble_A3","lead",
              .5 if i%2 else 0,d+(4 if i%2 else 7),meter*.66,.68,.19)
 
-    is_map = name not in ("descent","menu","hall","biome-select","win","lose")
+    is_map = name not in ("descent","hall","biome-select","win","lose")
     for suffix,events in parts.items():
         if suffix and not is_map:
             continue

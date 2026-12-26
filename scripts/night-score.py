@@ -1,0 +1,323 @@
+"""Write the night score with the calibrated Game Music Composer samples and room recordings."""
+from functools import cache
+from pathlib import Path
+import json
+import sys
+
+import numpy as np
+import pyloudnorm as pyln
+import soundfile as sf
+from scipy.signal import fftconvolve, resample_poly
+
+composer, work = map(Path, sys.argv[1:3])
+sys.path.insert(0, str(composer / "scripts"))
+import render_mix_v4 as neo
+
+neo.init_worker(composer / "resources/original-sample-bank", composer / "data/instrument-calibration.json")
+bank = Path(__file__).resolve().parents[1] / "public/assets/audio/dungeon"
+work.mkdir(parents=True, exist_ok=True)
+sr = neo.SR
+meter = pyln.Meter(sr)
+foley = Path("F:/# AUDIO/# SAMPLES/#SFX")
+ice = Path("G:/#SAMPLES/# SFX/Glacier Ice/Impacts & Slides")
+textures = {
+    "wind": (foley / "AMBIENCE/Roomtones", "Heavy Wind Outside"),
+    "stone": (foley / "FOLEY/CinematicStone", "Long Crackles, Rock And Tile Impact"),
+    "split": (ice, "Ice,Crack,Medium,Iceberg,Break_04"),
+    "slide": (ice, "Ice,Block,Slide,Medium_02"),
+    "flame": (foley / "Fire/CinematicFire", "Outside Fireplace, Big Fire"),
+    "tube": (foley / "AMBIENCE/Roomtones", "Light Buzzing, Constant"),
+}
+
+
+@cache
+def recording(name):
+    folder, text = textures[name]
+    path = next(p for p in sorted(folder.rglob(f"*{text}*.wav")) if not p.name.startswith("._"))
+    with sf.SoundFile(path) as f:
+        y = f.read(12 * f.samplerate, dtype="float32", always_2d=True).mean(axis=1)
+        y = resample_poly(y, sr, f.samplerate)
+    return y / np.max(abs(y))
+
+
+# Ratios, relative radiation and decay for each resonating body.
+modes = {
+    "bronze": [(1, 1, 1), (2.01, .42, 1.2), (2.76, .32, .8), (4.08, .18, .5), (5.4, .19, .23)],
+    "glass": [(1, 1, 1), (1.007, .43, .72), (2.67, .3, .48), (4.21, .15, .2)],
+    "anvil": [(1, .61, .8), (1.46, 1, .4), (2.92, .56, .33), (4.9, .3, .22), (9.8, .34, .1)],
+    "mains": [(1, .54, 1), (2, 1, 1), (3, .32, 1), (4, .35, 1), (6, .15, 1), (10, .07, 1)],
+    "skin": [(1, 1, .6), (1.97, .62, .37), (3.1, .31, .3), (4.28, .17, .18)],
+    "bow": [(1, 1, 1), (2, .62, 1), (3.004, .37, 1), (4, .3, 1), (5.98, .18, 1), (7, .1, 1)],
+}
+
+
+def resonate(body, pitch, seconds, bend):
+    t = np.arange(round(seconds * sr), dtype=np.float32) / sr
+    f = 440 * 2 ** ((pitch - 69) / 12)
+    cycles = f * (t + .5 * (2 ** (bend / 12) - 1) * t * t / seconds)
+    if body in ("anvil", "skin"):
+        cycles += f * .008 * (1 - np.exp(-110 * t))
+    if body == "bow":
+        cycles += .025 * np.sin(23 * t) + .06 * np.sin(6.4 * t)
+    y = np.zeros_like(t)
+    for ratio, weight, decay in modes[body]:
+        wave = np.sin((2 * np.pi * ratio) * cycles)
+        if body not in ("mains", "bow"):
+            wave *= np.exp(-4 * t / (decay * seconds))
+        y += weight * wave
+    return y * .12
+
+
+class Room:
+    def __init__(self, name, bpm, beats, decay, wet, seed):
+        self.name, self.beat, self.events = name, 60 / bpm, []
+        self.n = round(sr * beats * self.beat)
+        self.bpm = bpm
+        self.layers = {"": np.zeros((self.n, 2), np.float32)}
+        rng = np.random.default_rng(seed)
+        # Early reflections share the pulse of the room. Diffuse tails wrap through zero.
+        t = np.arange(round(sr * decay)) / sr
+        ir = rng.normal(size=(len(t), 2)) * (np.exp(-6 * t / decay) * np.minimum(1, t * 55))[:, None]
+        ir = neo.circular_filter(ir, 130, 2850)
+        ir *= wet / np.sqrt((ir ** 2).sum(axis=0))
+        for i, delay in enumerate((.037, .071, .16, .29)):
+            ir[int(delay * sr), i % 2] += wet * (.8 - .14 * i)
+        self.ir = ir
+
+    def play(self, part, voice, at, pitch, beats, level, pan=0, attack=.008, bend=0):
+        seconds = self.beat * beats
+        if voice in modes:
+            y = resonate(voice, pitch, seconds, bend)
+        elif voice in textures:
+            # Pitch here is playback speed. Negative rates pull air into the attack.
+            raw = recording(voice)
+            if voice in ("wind", "flame", "tube"):
+                start = round((at % 4) * sr)
+            else:
+                start = max(0, np.argmax(abs(raw) > .16) - 480)
+            y = neo.resample_rate(raw[start:start + round(seconds * sr * abs(pitch))], abs(pitch))
+            y = neo.circular_filter(y, 95, 3200)
+            y *= .06 / max(.001, np.sqrt(np.mean(y * y)))
+            if pitch < 0:
+                y = y[::-1]
+        else:
+            y = neo.make_note(neo.SAMPLES[voice], neo.METAS[voice], pitch, seconds, attack, .18)
+        release = min(len(y) / sr * .28, .62)
+        y *= neo.envelope(len(y), attack, release)
+        if part not in self.layers:
+            self.layers[part] = np.zeros_like(self.layers[""])
+        neo.put_circular(self.layers[part], neo.pan_stereo(level * y, pan),
+                         round(at * self.beat * sr) % self.n)
+        self.events.append((part, at, voice, pitch, beats, level, pan, attack, bend))
+
+    def export(self):
+        (work / f"{self.name}.json").write_text(json.dumps(dict(
+            bpm=self.bpm, frames=self.n, events=sorted(self.events, key=lambda e: e[1])
+        )), encoding="utf8")
+        for suffix, x in self.layers.items():
+            tail = fftconvolve(x, self.ir, axes=0)
+            x += tail[:self.n]
+            x[:len(tail)-self.n] += tail[self.n:]
+            x = neo.circular_filter(x, 41, 4600)
+            x = neo.compressor(x, -19, 1.85)
+            x *= neo.dbamp(-17 - meter.integrated_loudness(x))
+            x = .76 * np.tanh(x / .76)
+            x *= neo.dbamp(-17 - meter.integrated_loudness(x))
+            filename = "music-" + ("" if self.name == "menu" else "biome-") + self.name + suffix + ".ogg"
+            # Bound writes as in audio_render.py for the Windows Vorbis stack.
+            with sf.SoundFile(work / filename, "w", sr, 2, format="OGG", subtype="VORBIS",
+                              compression_level=.38) as stream:
+                for i in range(0, len(x), 4096):
+                    stream.write(x[i:i+4096])
+            y, rate = sf.read(work / filename, dtype="float32")
+            if rate != sr or y.shape != x.shape or not 0 < abs(y).max() < 1:
+                raise ValueError(filename)
+            (bank / filename).write_bytes((work / filename).read_bytes())
+            print(filename, flush=True)
+
+
+near, chase, gate = "-near", "-chase", "-portal"
+piano, choir, bass = "prepared_piano_A3", "choir_ah_A3", "bowed_contrabass_A1"
+
+
+def menu():
+    # The first complete statement waits until the doors part.
+    r = Room("menu", 60, 60, 5.3, .32, 1201)
+    p = r.play
+    for t, note, length in [(0, 38, 7), (12, 34, 6), (17, 33, 4),
+                            (24, 38, 6), (32, 39, 4), (36, 35, 4), (42, 31, 6), (50, 33, 4)]:
+        p("", bass, t, note - 5, length, .47, -.1, .47)
+        p("", "bow", t + .45, note - 4.92, length, .82, .22, 1.1, -.19)
+    for t, line in [(0, [(1, 50), (3, 57), (4, 53)]), (8, [(0, 49), (1.5, 50)]),
+                    (13, [(0, 57), (1, 58), (4, 53), (5, 52)]),
+                    (23, [(0, 38), (3, 45), (4, 41)]), (31, [(0, 51), (2, 50), (3, 45)]),
+                    (41, [(0, 50), (2, 57), (3, 53), (5.5, 52)]),
+                    (50, [(0, 62), (1, 61), (4, 57)])]:
+        for j, (off, note) in enumerate(line):
+            p("", piano, t + off, note, 2.8, 1 - .13 * j, -.2)
+            p("", "bronze", t + off + .04, note + 12, 3.7, .29, .35)
+    for t, n, length in [(14, 53, 6), (25, 50, 3), (28, 51, 5),
+                         (31, 57, 7), (39, 53, 6), (45, 52, 5), (50, 49, 6)]:
+        p("", choir, t, n, length, .3, .15, 1.35)
+    for t in (1, 23, 41):
+        p("", "wind", t - 4, -.67, 4.2, .39, -.35, .9)
+        p("", "skin", t, 33, 2.4, .98)
+        p("", "ritual_bell_A4", t + .08, 45, 4.8, .65, -.23, .12)
+    for t, note in ((7.5, 68), (19, 64), (34, 63), (48, 64), (55, 61)):
+        p("", "glass", t, note, 2.7, .46, .39, .21, -.24)
+    # The chain takes up slack under the incomplete call, then cuts out for the return.
+    for j, t in enumerate((30, 31.5, 32.75, 34, 35, 35.75, 36.5, 37, 37.5, 38)):
+        p("", "skin", t, 38 if j % 2 else 33, 1.12, .59 + .05 * j)
+        p("", "bronze", t + .06, 57 if j % 2 else 56, .78, .33, -.24)
+    return r
+
+
+def ancient():
+    r = Room("ancient", 96, 128, 3.4, .33, 4126)
+    p = r.play
+    # Keep the owner's opening pitches, durations and syncopation. Hollow out the answers.
+    call = [(0, 62, .7), (1.5, 69, .4), (2, 65, .8), (3.25, 64, .48), (4, 62, 1.5)]
+    for t, line in [(0, call), (8, [(1, 65, .45), (1.5, 69, .8), (3, 71, .65), (4, 67, 1.25)]),
+                    (16, [(0, 62, .6), (1.5, 69, .38), (2, 71, .95), (5, 64, 1.2), (7, 61, .85)]),
+                    (32, [(.5, 69, .6), (2, 74, .46), (2.5, 72, .42), (3, 69, .72), (4, 68, 1.65)]),
+                    (40, [(0, 59, 1.1), (1.5, 62, .5), (2, 65, 1.4)]),
+                    (48, call[:3]), (66, [(0, 56, .41), (.5, 60, .44), (1, 62, .7)]),
+                    (72, [(0, 65, 2.25), (3, 64, .8), (4, 60, 1.7)]),
+                    (80, [(0, 71, .7), (1.5, 69, .7), (2.5, 65, .6), (4, 64, 2.5)]),
+                    (96, call), (108, [(0, 67, 1.2), (2, 72, .6), (3, 76, .75)]),
+                    (112, [(0, 74, 1.9), (2.5, 71, .72), (4, 69, 1.5), (6, 64, .6), (7, 61, .8)])]:
+        for j, (off, note, d) in enumerate(line):
+            p("", "vibraphone_A4" if t in (0, 16, 96) else piano, t + off,
+              note - (12 if 32 <= t < 96 else 0), d, .73 - .06 * j, -.17)
+            p("", "bronze", t + off + .02, note - 12, d + 2, .64, .19)
+    for i, root in enumerate([38, 34, 38, 37, 33, 35, 38, 32, 33, 36, 34, 37, 38, 31, 33, 37]):
+        t = 8 * i
+        if i not in (3, 7, 11, 15):
+            p("", bass, t, root, 7.6, .77, 0, .21)
+            p("", choir, t + 2, root + (19 if i % 2 else 18), 5.7, .43, .29, .81)
+        p("", "stone", t + (5.5 if i % 2 else -.11), .47, 1.7, .36, -.4)
+        p(near, "bow", t, root + 12, 6.82 if i % 2 else 7.6, .51, -.12, .48, .25)
+        p(near, "bow", t + 1.4, root + 12.31, 6, .45, .21, .72, -.19)
+        p(near, "stone", t + 5, -.68, 2.5, .47, .32, .37)
+        if i % 4 != 3:
+            p(near, "bow", t + 3.7, root + 13, 3.2, .33, -.31, .59, .47)
+        for j, off in enumerate([0, 1.5, 3, 4, 5.5, 6.25, 7] if i % 4 != 3 else [0, 1.5, 3, 5, 6.5]):
+            p(chase, "skin", t + off, root + (7 if j % 3 else 0), 1.05, .92 if j % 3 else 1.4)
+            p(chase, "pizz_string_A3", t + off + .48, root + [12, 19, 13][j % 3], .33, .6, .25)
+        for j, note in enumerate([(57, 65, 64), (53, 62, 60), (62, 69, 65), (57, 64, 61)][i % 4]):
+            p(gate, choir, t + [0, 3, 5][j], note - (12 if i % 4 in (1, 2) else 0), [3.2, 1.7, 2.6][j], (.75, .43, .56)[j], -.19, .24)
+            p(gate, "bronze", t + [0, 3, 5][j], note - 12, 3.75, 1.06, .38)
+    return r
+
+
+def frost():
+    # The fracture runs along a five-beat fault, then comes back across three.
+    r = Room("frost", 72, 72, 4.6, .29, 923)
+    p = r.play
+    for t, note, length in [(0, 74, 4), (2.5, 73, 2), (5, 80, 3), (11, 69, 4),
+                            (16, 62, 5), (18.5, 61, 3), (21, 68, 2), (22, 69, 2),
+                            (28, 81, 4), (32, 77, 4), (36, 76, 2), (38, 74, 2),
+                            (44, 73, 5), (49, 67, 3), (53, 68, 3), (56, 74, 4),
+                            (58.5, 73, 2), (61, 80, 3), (64, 81, 4), (67, 77, 3)]:
+        p("", "glass", t, note + 12, length, 1.13, -.32, .011, -.28)
+        p("", "glass", t + .38, note - .16, length, .8, .44, .07, .18)
+    for i, n in enumerate([38, 37, 33, 39, 41, 37, 32, 38, 33]):
+        t = 8 * i
+        if i not in (1, 5):
+            p("", "bow", t + .1, n, 6.3, .28, 0, 1.4, -.36)
+        p("", "split", t + (4.93 if i % 2 else -.08), .57 + .11 * (i % 4), 1.7, .34, (-1)**i * .48)
+        p(near, "slide", t + .17, -.38, 4.65, .67, -.26, .64)
+        for shift in (0, .21):
+            p(near, "bow", t + 2 * shift, n + 24 + shift, 4.8, .33, shift * 3 - .3, .84, -.35)
+        p(near, "glass", t + 5.24, n + 31.12, 3.2, .47, .33)
+        for j, off in enumerate([0, .75, 1.5, 2, 3.5, 4, 5, 5.75, 6.5, 7] if i % 3 != 2 else
+                                [0, 1, 2.5, 3, 4, 4.5, 5, 6.5]):
+            p(chase, "glass", t + off, n + (36, 31, 25, 24)[j % 4], .73, 1.18, (-1)**j * .24)
+            if j % 3 == 0:
+                p(chase, "split", t + off, .49 + j * .055, .42, .35, .17)
+                p(chase, "skin", t + off, n + 7, .71, .72)
+        for j, note in enumerate([(62, 69, 65), (61, 64, 69), (57, 64, 68)][i % 3]):
+            p(gate, "glass", t + (0, 2.5, 5)[j], note + (12 if j == 1 else 0), 4, 1.1 - j * .2, -.21)
+            p(gate, "string_ensemble_A3", t + (0, 2.5, 5)[j], note - 12, (3.4, 2.1, 1.25)[j], .41 if i % 3 else .21, .22, .48)
+    return r
+
+
+def molten():
+    # Five strokes of the press. The bellows move half as often, out of phase.
+    r = Room("molten", 120, 100, 1.65, .24, 710)
+    p = r.play
+    for i, root in enumerate([29, 30, 29, 35, 32, 30, 29, 28, 35, 30]):
+        t = 10 * i
+        p("", "bow", t + 1.6, root + 7, 7.8, .19, -.12, 1.21, -.48)
+        if i not in (3, 7):
+            p("", "flame", t - 3.7, -.68, 4, .7, .29, .53)
+            p("", "bow", t - 3.25, root + 12, 6.3, .39, 0, .96, -.81)
+        for j, off in enumerate([(0, 3, 5.5), (0, 1, 6.5), (0, 3), (5, 7.5)][i % 4]):
+            note = root + (12, 19, 15)[j]
+            p("", "anvil", t + off, note + 12, 3.8, 1.04 - .16 * j, -.22)
+            p("", "anvil", t + off + .037, note + 24.16, 1.86, .82 - .17 * j, .36)
+            p("", "muted_brass_A3", t + off + .04, note, 1.7, .61, .2, .09)
+        p(near, "flame", t + .4, .59, 5.5, .52, -.37, .58)
+        for off in (0, 5):
+            p(near, "bow", t + off, root + 12.39, 4.7, .67, 0, .37, .62)
+            p(near, "muted_brass_A3", t + off + .64, root + 18, 3.52, .51, .26, .74)
+        for j, off in enumerate([0, .75, 1.5, 2, 3, 3.5, 4.5, 5, 6.5, 7, 8, 8.5, 9.5]):
+            if i in (2, 5, 9) and 3 <= off < 5:
+                continue
+            if off in (0, 1.5, 5, 8):
+                p(chase, "anvil", t + off, root + (24 if j % 2 else 30), 1.86, 1.78, -.22)
+            p(chase, "skin", t + off, root + [0, 12, 7][j % 3], .83, .79)
+            p(chase, "picked_bass_A2", t + off + .05, root + [12, 13, 19][j % 3], .49, .62, .21)
+            if off in (2, 7, 9.5):
+                p(chase, "muted_brass_A3", t + off, root + 24, .62, .69, .26)
+        for j, note in enumerate([(53, 60, 56, 55), (54, 61, 60, 53), (53, 56, 60, 64)][i % 3]):
+            at = t + (0, 3, 5, 7.5)[j]
+            p(gate, "muted_brass_A3", at, note, (2.4, 1.3, 2.4, .9)[j], .84 - .11 * j, .26, .23)
+            p(gate, "bronze", at + .08, note + 12, 2.9, .78 if j % 2 == 0 else .43, -.24)
+    return r
+
+
+def backrooms():
+    # A failing 60 Hz circuit, then the same corridor a quarter beat shorter.
+    r = Room("backrooms", 90, 96, .78, .14, 311)
+    p = r.play
+    for i, shift in enumerate([0, 0, -.3, 0, 1, 1, 0, -1, 0, .4, 0, 0]):
+        t = i * 8
+        line = 34.506 + shift
+        if i in (3, 7, 11):
+            p("", "tube", t + 3.25, -.58, 2.51, .17, -.27, .36)
+            p("", "mains", t + 4.25, line + 24.18, 2.13, .17, .31, .04, -1.21)
+        if i in (1, 3, 5, 7, 9, 11):
+            p("", "mains", t + 5.75, line + 19.07, 2.14, .087, .17, .2)
+        if i == 7:
+            p("", piano, t + 1.25, 46.5, 1.6, .27, .36)
+        if i != 7:
+            length = [7.7, 5.75, 7.5, 3][i % 4]
+            p("", "mains", t, line, length, .59, -.18, .06, .06)
+            p("", "mains", t + .27, line + .19, length, .44, .23, .22, -.14)
+            p("", "tube", t + .16, .92, length, .14, .42, .11)
+        for j, off in enumerate([(1, 2.75, 3.5), (1, 2.75), (1, 2.5, 3.25, 6), ()][i % 4]):
+            note = (58.5, 65.5, 61.5, 60.5)[j] - (12 if 4 <= i < 8 else 0)
+            p("", piano, t + off, note, .88 if j < 2 else 1.9, .79, -.16)
+            p("", piano, t + off + .21, note - .36, .54, .36, .42)
+        for off in (0, 3.75):
+            p(near, "mains", t + off, line + 12.46, 3.57, .68, .13, .55, -.47)
+            p(near, "tube", t + off + 1, -.73, 2.44, .46, -.32, .4)
+        # Relay and piano go out of sync every second circuit.
+        for j in range(16):
+            if j in ((4, 9, 14) if i % 2 else (3, 10, 11, 15)):
+                continue
+            at = t + j / 2
+            p(chase, "mains", at, line + (12, 19, 12, 13)[j % 4], .38, .61, .08, .013)
+            if j % 3 == 0:
+                p(chase, piano, at + (i % 3) * .125, line + 24, .31, .68, -.23)
+        for j, note in enumerate([(58.5, 65.5, 61.5, 60.5), (58.5, 60.5, 65.5, 64.5)][i % 2]):
+            p(gate, "small_organ_A3", t + j * 2, note, (2.2, 1.77, 1.36, 1.62)[j], .62 - .08 * j, .23, .27)
+            p(gate, piano, t + j * 2 + .18, note + (12 if i % 2 else 0), 1.5, .58, -.24)
+        p(gate, "mains", t + 4, line + 12, 4.15, .15, -.36, .31, .21)
+    return r
+
+
+cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms)}
+for name in sys.argv[3:] or cues:
+    cues[name]().export()

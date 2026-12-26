@@ -1096,8 +1096,7 @@ export class GameAudio {
     gain.gain.value = SILENT_GAIN;
     gain.gain.setValueAtTime(SILENT_GAIN, now);
     gain.gain.linearRampToValueAtTime(target, now + MUSIC_FADE_SEC);
-    source.connect(gain).connect(destination);
-    source.start(now);
+    gain.connect(destination);
     if (assetId.startsWith("music-biome-") && track !== "biome-select") {
       this.score = new BiomeScore(assetId, context, gain, now, async (id) => {
         await this.ensureAsset(id);
@@ -1105,6 +1104,8 @@ export class GameAudio {
       });
       this.updateScore();
     }
+    source.connect(this.score?.exploration ?? gain);
+    source.start(now);
     source.onended = () => {
       if (this.musicSource === source) {
         this.musicSource = null;
