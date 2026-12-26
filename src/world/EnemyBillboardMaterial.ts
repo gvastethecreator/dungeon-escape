@@ -9,7 +9,7 @@ import {
   type ShaderProgramMode,
 } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
-import type { EnemyAnimationDefinition } from "./EnemySpriteAtlas";
+import { ENEMY_ROSTER, type EnemyAnimationDefinition } from "./EnemySpriteAtlas";
 
 export type EnemyBiomeTintSource = Pick<
   DungeonMood,
@@ -68,6 +68,12 @@ export function resolveEnemyBiomeMaterialPalette(
   diffuse.r = Math.max(diffuse.r, ENEMY_TINT_CHANNEL_FLOOR);
   diffuse.g = Math.max(diffuse.g, ENEMY_TINT_CHANNEL_FLOOR);
   diffuse.b = Math.max(diffuse.b, ENEMY_TINT_CHANNEL_FLOOR);
+
+  // The restored sheets have dark albedo. Let practical lights pull detail
+  // out of the shadows without lifting every pixel with emissive colour.
+  if (mood.id === "ancient" || mood.id === "frost") {
+    diffuse.multiplyScalar(1 / Math.max(diffuse.r, diffuse.g, diffuse.b));
+  }
 
   // A tiny mood-colored floor keeps shadowed pixels coherent. Scene lights
   // still provide nearly all visible illumination and preserve depth.
@@ -157,7 +163,7 @@ export function createEnemyBillboardMaterialGlsl(
       )
       .replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv = aEnemyAtlasFrame.xy + vMapUv * aEnemyAtlasFrame.zw;",
+        "#include <uv_vertex>\nvMapUv = aEnemyAtlasFrame.xy + vMapUv * aEnemyAtlasFrame.zw;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif",
       )
       .replace(
         "#include <begin_vertex>",
@@ -171,7 +177,8 @@ export function createEnemyBillboardMaterialGlsl(
       .replace(
         "#include <alphatest_fragment>",
         [
-          "diffuseColor.a *= clamp(vEnemyVisibility, 0.0, 1.0);",
+          "diffuseColor.a *= clamp(vEnemyVisibility, 0.0, 1.0) * smoothstep(0.50, 0.92, vViewPosition.z);",
+          "diffuseColor.rgb *= mix(0.24, 1.0, smoothstep(0.65, 2.65, vViewPosition.z));",
           "float enemyFreeze = clamp(uEnemyFreeze, 0.0, 1.0);",
           "if (enemyFreeze > 0.001) {",
           "  float enemyGray = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));",
@@ -248,6 +255,20 @@ export function setEnemyBillboardFrame(
   const frame = animation.frames[frameIndex % animation.frames.length]!;
   const target = material.userData.enemyAtlasFrame;
   if (!target) return;
+  // Each batch keeps one creature. Tune its response to the room lights
+  // only on the first bind, while the UV rect still spans the full sheet.
+  if (target.w === 1 && material.userData.enemyBiomeMood === "frost") {
+    const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
+    if (kind === "carrion" || kind === "goblin" || kind === "ghost" || kind === "imp") {
+      const lit = material as EnemyBillboardMaterial;
+      lit.color.multiplyScalar(1.55);
+      // Sample the same markings for the cold bounce so the outlines
+      // stay dark and the ice catches light even beyond torch range.
+      lit.emissiveMap = lit.map;
+      lit.emissive.copy(normalizedChroma(lit.userData.enemyBiomeLightTint!));
+      lit.emissiveIntensity = 0.18;
+    }
+  }
   target.set(
     frame.x / animation.size[0],
     1 - (frame.y + frame.h) / animation.size[1],
@@ -339,8 +360,7 @@ export function createEnemyContactShadowMaterial(
       data[offset] = 8;
       data[offset + 1] = 7;
       data[offset + 2] = 6;
-      // Slightly stronger core so basals read under dim biome light.
-      data[offset + 3] = Math.round(alpha * alpha * 210);
+      data[offset + 3] = Math.round(alpha * alpha * (3 - 2 * alpha) * 215);
     }
   }
   const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);

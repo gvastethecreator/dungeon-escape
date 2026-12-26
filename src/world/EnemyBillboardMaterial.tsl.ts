@@ -19,6 +19,8 @@ import {
   materialEmissive,
   materialOpacity,
   mix,
+  positionView,
+  smoothstep,
   reference,
   replaceDefaultUV,
   texture,
@@ -74,7 +76,8 @@ export function createEnemyBillboardMaterialTsl(
   // materialColor keeps map × biome palette (typed vec3); map alpha is separate.
   // colorNode replaces diffuseColor, so both must be rebuilt here.
   const enemyFreeze = clamp(uEnemyFreeze, float(0), float(1));
-  const baseRgb = vec3(materialColor);
+  const depth = positionView.z.negate();
+  const baseRgb = vec3(materialColor).mul(smoothstep(0.65, 2.65, depth).mul(0.76).add(0.24));
   const enemyGray = dot(baseRgb, REC601_LUMA);
   const enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), float(0.22));
   const frozenRgb = mix(baseRgb, enemyCold, enemyFreeze.mul(0.94));
@@ -88,7 +91,9 @@ export function createEnemyBillboardMaterialTsl(
     select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)),
   );
   nodeMaterial.colorNode = vec4(frozenRgb.mul(shade), texture(map).a);
-  nodeMaterial.opacityNode = materialOpacity.mul(clamp(visibilityAttr, float(0), float(1)));
+  nodeMaterial.opacityNode = materialOpacity
+    .mul(clamp(visibilityAttr, float(0), float(1)))
+    .mul(smoothstep(0.5, 0.92, depth));
   nodeMaterial.emissiveNode = materialEmissive
     .mul(shade)
     .add(red)
