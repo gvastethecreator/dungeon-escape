@@ -15,6 +15,7 @@ import {
 const STONE_TILE_METERS = 1.2;
 const JAMB_WIDTH = 0.28;
 const DOOR_ARCH_RISE = 0.62;
+const ARCH_SEGMENTS_PER_LEAF = 7;
 
 export type DungeonDoorStyle = "dungeon" | "office";
 
@@ -127,13 +128,12 @@ function archPanel(
   springline: number,
   top: number,
   depth: number,
-  offset = 0,
 ): THREE.BufferGeometry {
-  const segments = 14;
+  const segments = ARCH_SEGMENTS_PER_LEAF * 2;
   const shape = new THREE.Shape();
   shape.moveTo(half, springline);
-  for (let index = 0; index <= segments; index += 1)
-    shape.lineTo(...pointAt((index / segments) * Math.PI, offset));
+  for (let index = 1; index < segments; index += 1)
+    shape.lineTo(...pointAt((index / segments) * Math.PI, 0));
   shape.lineTo(-half, springline);
   shape.lineTo(-half, top);
   shape.lineTo(half, top);
@@ -246,11 +246,7 @@ function addArchedDoorFrame(
         [side * (half + JAMB_WIDTH / 2), wallHeight / 2, 0],
       ),
     );
-  parts.push(
-    archPanel(pointAt, half, springline, wallHeight, depth),
-    // Thin ledge behind the leaves: they close against it and no gap shows.
-    archPanel(pointAt, half, springline, springline + DOOR_ARCH_RISE + 0.02, 0.08, -0.07),
-  );
+  parts.push(archPanel(pointAt, half, springline, wallHeight, depth));
 }
 
 /**
@@ -368,9 +364,12 @@ export function createDungeonDoor(
         new THREE.Vector2(x(inset), inset),
         new THREE.Vector2(x(leafWidth - inset), inset),
       ];
-      const steps = 7;
+      // The outer iron edge closes flush against the arch. A projecting stone
+      // stop would catch the player's light across the entire open doorway.
+      const topInset = inset === 0 ? 0 : 0.015 + inset;
+      const steps = ARCH_SEGMENTS_PER_LEAF;
       for (let index = steps; index >= 0; index -= 1) {
-        const [px, py] = doorCurve((index / steps) * (Math.PI / 2), -0.015 - inset);
+        const [px, py] = doorCurve((index / steps) * (Math.PI / 2), -topInset);
         const across = THREE.MathUtils.clamp(half - px, inset, leafWidth - inset);
         outline.push(new THREE.Vector2(x(across), py - leafBottom));
       }

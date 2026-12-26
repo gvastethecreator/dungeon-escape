@@ -70,6 +70,13 @@ describe("architecture model v2", () => {
       new THREE.Vector3(0, 0, -1),
     );
     expect(transomRay.intersectObject(door, true).length).toBeGreaterThan(0);
+    // Just below the crown, only the closed leaf should block the opening.
+    const crownRay = new THREE.Raycaster(
+      new THREE.Vector3(-0.05, door.userData.openingHeight - 0.01, 1),
+      new THREE.Vector3(0, 0, -1),
+    );
+    expect(crownRay.intersectObject(frame)).toHaveLength(0);
+    expect(crownRay.intersectObject(leftHardware).length).toBeGreaterThan(0);
     const rearRay = new THREE.Raycaster(
       new THREE.Vector3(0.4, 1.2, -1),
       new THREE.Vector3(0, 0, 1),
