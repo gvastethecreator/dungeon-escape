@@ -385,7 +385,8 @@ export class PovPostFx {
           if(gradeWeight>0.0) {
             float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
-            float veil = smoothstep(0.12,1.35,distanceZ*uAir.w);
+            float optical = distanceZ*uAir.w;
+            float veil = smoothstep(0.12,1.35,optical);
             // Transparent flame and eyes inherit the depth of the room behind them.
             // Keep the colour of luminous pixels and roll off nearby walls in RGB together.
             float peak = max(gradedColor.r,max(gradedColor.g,gradedColor.b));
@@ -396,6 +397,12 @@ export class PovPostFx {
             float dark = 1.0-smoothstep(0.003,0.17,value);
             gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));
             gradedColor *= mix(vec3(1.0),uAir.rgb,0.32*dark) * (1.0-0.12*dark);
+            // A lit middle distance and a cooler, thinner return beyond it.
+            // Fade both back to the original fog black and leave emitters alone.
+            float middle = smoothstep(0.13,0.48,optical)*(1.0-smoothstep(0.54,1.1,optical));
+            float deep = veil*(1.0-smoothstep(1.34,2.1,optical));
+            float scatter = dark*smoothstep(0.0007,0.023,luma(surround));
+            gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0025);
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;

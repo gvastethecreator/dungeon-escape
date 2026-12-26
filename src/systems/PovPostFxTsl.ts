@@ -307,7 +307,10 @@ function buildCompositeNode(
     gradedColor.assign(shadePower(gradedColor, uvG, inputTexture, u.depth, ...u.power));
     const z = u.depth.sample(uvG).x;
     const distanceZ = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, z));
-    const veil = smoothstep(0.12, 1.35, distanceZ.mul(u.uAir.w));
+    const optical = distanceZ.mul(u.uAir.w);
+    const veil = smoothstep(0.12, 1.35, optical);
+    const middle = smoothstep(0.13, 0.48, optical).mul(smoothstep(0.54, 1.1, optical).oneMinus());
+    const deep = veil.mul(smoothstep(1.34, 2.1, optical).oneMinus());
     const peak = max(gradedColor.r, max(gradedColor.g, gradedColor.b));
     const excess = max(float(0), peak.sub(0.34));
     const shoulder = smoothstep(0.9, 2.6, distanceZ)
@@ -325,13 +328,15 @@ function buildCompositeNode(
     );
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
+    const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));
     const toned = mix(
       limited,
       vec3(value),
       veil.mul(0.34).mul(smoothstep(0.025, 0.21, peak).oneMinus()),
     )
       .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
-      .mul(dark.mul(0.12).oneMinus());
+      .mul(dark.mul(0.12).oneMinus())
+      .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0025))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
     const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);
     gradedColor.assign(mix(gradedColor, mix(toned, bands.mul(bands), 0.44), gradeWeight));
