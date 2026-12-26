@@ -111,12 +111,12 @@ class Room:
                          round(at * self.beat * sr) % self.n)
         self.events.append((part, at, voice, pitch, beats, level, pan, attack, bend))
 
-    def export(self, chase_only=False):
+    def export(self, part):
         (work / f"{self.name}.json").write_text(json.dumps(dict(
             bpm=self.bpm, frames=self.n, events=sorted(self.events, key=lambda e: e[1])
         )), encoding="utf8")
         for suffix, x in self.layers.items():
-            if chase_only and suffix != chase:
+            if part is not None and suffix != part:
                 continue
             tail = fftconvolve(x, self.ir, axes=0)
             x += tail[:self.n]
@@ -348,11 +348,11 @@ def grim():
     for i, note in enumerate([40, 40, 41, 35, 40, 39, 34, 35, 40, 43, 41, 35]):
         t = i * 8
         if i not in (3, 7, 11):
-            p("", "small_organ_A3", t, note, 7.5, .85, -.1, .25)
-            p("", "small_organ_A3", t + 1, note + 7.13, 5.5, .4, .16, .74)
+            p("", "small_organ_A3", t, note - 5, 7.5, .78, -.1, .25)
+            p("", "small_organ_A3", t + 1, note + 2.13, 5.5, .42, .16, .74)
         for j, pitch in enumerate([(64, 63), (59, 53), (60, 59), (53, 52)][i % 4]):
             at = t + (1 if i % 2 else 0) + j * 3.5
-            p("", choir, at, pitch - (12 if 4 <= i < 8 else 0), 3.1, .44, .23, .6)
+            p("", choir, at, pitch + (0 if 4 <= i < 8 else 7), 3.1, .63, .23, .6)
             if j == 0:
                 p("", "bronze", at + .14, pitch - 24, 5.7, .52, -.36)
         p(near, choir, t, note + 19.17, 6.6, .52, -.21, 1.47)
@@ -427,9 +427,9 @@ def iron():
     for i, n in enumerate([42, 42, 43, 41, 36, 35, 36, 41, 42, 42, 48, 43]):
         t = 9 * i
         for j, off in enumerate([(0, 2, 6.5), (0, 2, 6.25, 7.75), (0, 4, 6), (2, 6.5)][i % 4]):
-            p("", "anvil", t + off, n + (19, 26, 22, 21)[j], 2.6, .7 - .09 * j, (-1)**j * .3)
-            p("", "clav_A4", t + off + .12, n + 12, .67, .53, -.16)
-        p("", "mains", t + 2.1, n + 7, 3.73, .27, -.14, .78, -1.34)
+            p("", "anvil", t + off, n + (31, 38, 34, 33)[j], 3.1, .7 - .09 * j, (-1)**j * .3)
+            p("", "clav_A4", t + off + .12, n + 29, .81, .44, -.16)
+        p("", "mains", t + 2.1, n - 7, 6.72, .34, -.14, .78, -1.34)
         p(near, "mains", t, n, 7.8, .44, .17, .85, .76)
         p(near, "bow", t + 1.2, n + 12.64, 6.5, .48, -.21, 1.02, -.51)
         for j in range(18):
@@ -510,6 +510,8 @@ def fungal():
             pitch = n + (0, 1, 7, 6)[j]
             p("", "pizz_string_A3", t + off, pitch, .64, .53, -.28)
             p("", "spore", t + off + .12, pitch, 1.48, .87, .32, .048, 1.56)
+        p("", "spore", t + 5.17, n - 12, 2.84, .29, .07, .22, .46)
+        p("", "bow", t + 1.21, n - 5.2, 5.92, .14, .08, 1.17, .71)
         if i % 4 != 2:
             p("", "spore", t + 4.6, n + 12, 3.7, .58, -.24, .24, -1.12)
         p(near, "bow", t, n + .41, 5.8, .43, .21, 1.03, -.61)
@@ -624,6 +626,6 @@ cues = {**biomes, "menu": menu, "biome-select": picker, "hall": hall, "descent":
         "pause": pause, "lose": defeat, "win": victory}
 for name in sys.argv[3:] or cues:
     cue, _, part = name.partition(":")
-    if part not in ("", "chase"):
+    if part not in ("", "bed", "near", "chase", "portal"):
         raise ValueError(name)
-    cues[cue]().export(chase_only=part == "chase")
+    cues[cue]().export({"": None, "bed": ""}.get(part, "-" + part))
