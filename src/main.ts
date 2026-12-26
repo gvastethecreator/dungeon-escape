@@ -2528,7 +2528,10 @@ function setEngineMode(
   // game to keep the editor-resolution render target.
   resize();
   const external = nextMode !== "play";
-  if (external && !welcomeOpen) setMusicBed(null);
+  if (external) {
+    audio.stopWorldAmbience();
+    if (!welcomeOpen) setMusicBed(null);
+  }
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
   // Keep the URL state aligned with editor, debug, and play modes.
@@ -3552,7 +3555,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   audio.setListener(camera.position, audioForward);
   // World anchors move far slower than render frames. A bounded refresh keeps
   // the selected biome and HRTF placement current even before play resumes.
-  if (now - lastAudioFrameSync >= 125) {
+  if (engineMode === "play" && now - lastAudioFrameSync >= 125) {
     audio.syncWorld(world.getAudioFrame());
     lastAudioFrameSync = now;
   }

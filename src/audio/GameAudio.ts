@@ -242,6 +242,7 @@ export class GameAudio {
   private decodedAssets = 0;
   private decodedMilliseconds = 0;
   private downloadedBytes = 0;
+  private worldActive = false;
   private ambienceSource: AudioBufferSourceNode | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceAssetId: AudioAssetId | null = null;
@@ -522,7 +523,23 @@ export class GameAudio {
     applyAudioListenerPose(context.listener, position, forward, context.currentTime);
   }
 
+  stopWorldAmbience(): void {
+    this.worldActive = false;
+    if (this.ambienceSource) {
+      try {
+        this.ambienceSource.stop();
+      } catch {
+        // Source already stopped.
+      }
+    }
+    this.ambienceSource = null;
+    this.ambienceGain?.disconnect();
+    this.ambienceGain = null;
+    this.ambienceAssetId = null;
+  }
+
   syncWorld(frame: DungeonAudioFrame): void {
+    this.worldActive = true;
     this.frame = frame;
     this.prefetchActiveRoute();
     this.syncBiomeSoundscape();
@@ -599,17 +616,7 @@ export class GameAudio {
   dispose(): void {
     this.disposed = true;
     this.stopMusicImmediate();
-    if (this.ambienceSource) {
-      try {
-        this.ambienceSource.stop();
-      } catch {
-        // Source already stopped.
-      }
-    }
-    this.ambienceSource = null;
-    this.ambienceGain?.disconnect();
-    this.ambienceGain = null;
-    this.ambienceAssetId = null;
+    this.stopWorldAmbience();
     this.groups.clear();
     this.buffers.clear();
     this.assetLoads.clear();
@@ -810,6 +817,7 @@ export class GameAudio {
   }
 
   private startAmbience(assetId: AudioAssetId): void {
+    if (!this.worldActive) return;
     const context = this.context;
     const destination = this.groups.get("ambience");
     const buffer = this.buffers.get(assetId);
