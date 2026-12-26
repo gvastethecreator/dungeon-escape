@@ -411,21 +411,23 @@ describe("image-sculpted magic family v2", () => {
           ":",
         ),
       );
-      expect(meshesOf(root)).toHaveLength(9);
-      expect(triangleCount(root)).toBeLessThanOrEqual(1800);
-      expect(materialCount(root)).toBeLessThanOrEqual(6);
-      expect((body.material as THREE.MeshStandardMaterial).map).toBe(
-        (id === "bone" ? materials.bone : id === "iron" ? materials.iron : materials.brass).map,
-      );
+      expect(meshesOf(keyAssembly)).toHaveLength(id === "eye" ? 2 : 1);
+      expect(meshesOf(root)).toHaveLength(id === "eye" ? 7 : 6);
+      expect(triangleCount(keyAssembly)).toBeLessThanOrEqual(8000);
+      expect(triangleCount(root)).toBeLessThanOrEqual(10000);
+      expect(materialCount(root)).toBeLessThanOrEqual(3);
+      const finish = body.material as THREE.MeshStandardMaterial;
+      for (const map of [finish.map, finish.normalMap, finish.emissiveMap, finish.roughnessMap]) {
+        expect(map).toBeInstanceOf(THREE.DataTexture);
+        expect(map!.magFilter).toBe(THREE.NearestFilter);
+      }
       expect(light.intensity).toBeLessThanOrEqual(10);
       expect(light.distance).toBeLessThanOrEqual(7);
       expect(glow.geometry).toBeInstanceOf(THREE.RingGeometry);
       expect(glow.material.depthWrite).toBe(false);
       expect(crown.material.blending).toBe(THREE.NormalBlending);
       expect(crown.material.toneMapped).toBe(true);
-      const preview = new THREE.Mesh(body.geometry.toNonIndexed(), body.material);
-      expectUsefulUv(preview);
-      preview.geometry.dispose();
+      expectUsefulUv(body);
     }
     expect(signatures.size).toBe(4);
   });

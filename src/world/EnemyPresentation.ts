@@ -318,10 +318,11 @@ export class EnemyPresentation {
           : 0;
       const layout =
         eyeLayout(frame.moodId, actor.kind) ??
-        (fx.coat.w > 0 ? frenzyEyes(frame.moodId, actor.kind) : undefined);
+        (fx.coat.w > 0 || fx.glint > 0 ? frenzyEyes(frame.moodId, actor.kind) : undefined);
       if (actor.pursuer?.active || layout || fx.furious) {
-        fx.furious = fx.coat.w > 0;
+        fx.furious = fx.coat.w > 0 || fx.glint > 0;
         const eyes = layout?.[frameIndex + (attacking ? 4 : 0)];
+        // Negative second Y catches the key glint, without another instance attribute.
         // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
         if (eyes)
           batch.eyeAttribute.setXYZW(
@@ -329,7 +330,7 @@ export class EnemyPresentation {
             eyes[0],
             actor.pursuer?.active ? eyes[1] : -eyes[1],
             eyes[2],
-            eyes[3],
+            fx.glint > 0 ? -eyes[3] : eyes[3],
           );
         else
           batch.eyeAttribute.setXYZW(actor.instanceIndex, actor.pursuer?.active ? -1 : 0, 0, 0, 0);

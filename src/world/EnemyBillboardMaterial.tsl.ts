@@ -100,7 +100,7 @@ export function createEnemyBillboardMaterialTsl(
   const ordinary = eyes.x.equal(0).or(eyes.y.lessThan(0));
   const shade = select(ordinary, float(1), float(look.albedo));
   const pixel = vec2(shifted.x, uv().y.oneMinus()).mul(160);
-  const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, eyes.zw));
+  const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, abs(eyes.zw)));
   const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
   const core = smoothstep(0, look.eyeRadius, d).oneMinus();
   const tint = uniform(material.userData.creatureLight!);
@@ -144,7 +144,10 @@ export function createEnemyBillboardMaterialTsl(
     emission
       .mul(shade)
       .add(markings)
-      .add(mix(red, hotEyes, coat.w)),
+      .add(mix(red, hotEyes, coat.w))
+      .add(
+        vec3(1, 0.41, 0.06).mul(select(eyes.w.lessThan(0), core.mul(8).add(glow.mul(2)), float(0))),
+      ),
   );
   nodeMaterial.customProgramCacheKey = () => ENEMY_BILLBOARD_TSL_CACHE_KEY;
   nodeMaterial.needsUpdate = true;

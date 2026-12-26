@@ -3193,7 +3193,6 @@ export class StaticDungeonScene {
     keyPlacements.forEach((placement) => {
       const { keyId } = placement;
       const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
-      preparePickupOpacity(keyVisual.root);
       keyVisual.root.userData.floorIndex = runtime.floorIndex;
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
@@ -3215,14 +3214,7 @@ export class StaticDungeonScene {
         baseY: 0,
         baseScale: new THREE.Vector3(1, 1, 1),
         autoCollect: false,
-        keySignal: {
-          light: keyVisual.light,
-          glow: keyVisual.glow,
-          keyAssembly: keyVisual.keyAssembly,
-          effectColor: keyVisual.effectColor,
-          baseLightIntensity: keyVisual.baseLightIntensity,
-          baseGlowOpacity: keyVisual.baseGlowOpacity,
-        },
+        keySignal: keyVisual,
       };
       runtime.registerPickup(pickup);
       this.pickups.push(pickup);

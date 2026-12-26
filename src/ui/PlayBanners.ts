@@ -81,6 +81,8 @@ export function showPickupFeedback(
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
     REDUCED_MOTION.matches ? reducedFrames : slideFrames,
     {
+      // Let the slowest key (iron, 1144 ms) clear the view before its name appears.
+      delay: feedback.kind === "key" ? 1200 : 0,
       duration: 1200,
       easing: "steps(10, end)",
       fill: "both",
