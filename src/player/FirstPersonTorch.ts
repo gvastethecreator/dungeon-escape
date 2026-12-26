@@ -91,6 +91,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
+  // Keep the normal RGB blend. The scene target's alpha records how much
+  // opaque scenery remains behind the transparent flame for the exposure pass.
+  const flameMaterial = assembly.flame.material;
+  for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
+    layer.blending = THREE.CustomBlending;
+    layer.blendSrc = THREE.SrcAlphaFactor;
+    layer.blendDst = THREE.OneMinusSrcAlphaFactor;
+    layer.blendSrcAlpha = THREE.ZeroFactor;
+    layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   // Wall torch grip sits near (0, ~0, 0.61); pull that point to local origin.
   assembly.root.position.set(0, -0.08, -0.61);
   assembly.root.name = "First-person torch sculpt";

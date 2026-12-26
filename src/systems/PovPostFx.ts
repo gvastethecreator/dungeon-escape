@@ -337,7 +337,8 @@ export class PovPostFx {
           float g = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0)).g * maskG;
           float b = texture2D(tDiffuse, clamp(uvB, 0.0, 1.0)).b * maskB;
           // When a channel samples outside, fall back to green sample (shared luminance).
-          vec3 fallback = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0)).rgb;
+          vec4 sceneSample = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0));
+          vec3 fallback = sceneSample.rgb;
           if (maskR < 0.5) r = fallback.r;
           if (maskG < 0.5) g = fallback.g;
           if (maskB < 0.5) b = fallback.b;
@@ -392,8 +393,8 @@ export class PovPostFx {
             float peak = max(gradedColor.r,max(gradedColor.g,gradedColor.b));
             float closeUp = (1.0-smoothstep(0.86,2.28,distanceZ))*smoothstep(0.2,0.37,distanceZ);
             // Correct inverse-square falloff before compressing the highlights.
-            float exposure = mix(1.0,0.045+0.095*distanceZ*distanceZ,closeUp);
-            gradedColor *= exposure/(1.0+closeUp*peak*exposure*2.1);
+            float exposure = mix(1.0,0.08+0.145*distanceZ*distanceZ,closeUp);
+            gradedColor *= mix(1.0,exposure/(1.0+closeUp*peak*exposure*1.8),smoothstep(0.1,0.94,sceneSample.a));
             float value = max(luma(gradedColor),0.0);
             float dark = 1.0-smoothstep(0.003,0.17,value);
             gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));

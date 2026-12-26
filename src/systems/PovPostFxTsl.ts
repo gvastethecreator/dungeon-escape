@@ -244,7 +244,8 @@ function buildCompositeNode(
       .sample(clamp(uvB, 0, 1))
       .b.mul(maskB)
       .toVar();
-    const fallback = inputTexture.sample(clamp(uvG, 0, 1)).rgb.toVar();
+    const sceneSample = inputTexture.sample(clamp(uvG, 0, 1)).toVar();
+    const fallback = sceneSample.rgb;
     r.assign(select(maskR.lessThan(0.5), fallback.r, r));
     g.assign(select(maskG.lessThan(0.5), fallback.g, g));
     b.assign(select(maskB.lessThan(0.5), fallback.b, b));
@@ -315,8 +316,14 @@ function buildCompositeNode(
     const closeUp = smoothstep(0.86, 2.28, distanceZ)
       .oneMinus()
       .mul(smoothstep(0.2, 0.37, distanceZ));
-    const exposure = mix(float(1), distanceZ.mul(distanceZ).mul(0.095).add(0.045), closeUp);
-    const limited = gradedColor.mul(exposure.div(closeUp.mul(peak).mul(exposure).mul(2.1).add(1)));
+    const exposure = mix(float(1), distanceZ.mul(distanceZ).mul(0.145).add(0.08), closeUp);
+    const limited = gradedColor.mul(
+      mix(
+        float(1),
+        exposure.div(closeUp.mul(peak).mul(exposure).mul(1.8).add(1)),
+        smoothstep(0.1, 0.94, sceneSample.a),
+      ),
+    );
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
     const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));
