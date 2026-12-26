@@ -19,10 +19,10 @@ import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFacto
 /** Wall-torch mesh scale is authored for sconces; FP holds a tighter grip. */
 export const FIRST_PERSON_TORCH_SCALE = 0.48;
 
-/** Camera-local rest pose: left hand, so the weapon never covers it. */
+/** Camera-local rest pose: right hand, tip angled into the view cone. */
 export const FIRST_PERSON_TORCH_POSE = Object.freeze({
-  position: Object.freeze({ x: -0.5, y: -0.36, z: -0.62 }),
-  rotation: Object.freeze({ x: 0.4, y: 0.62, z: -0.14 }),
+  position: Object.freeze({ x: 0.48, y: -0.4, z: -0.5 }),
+  rotation: Object.freeze({ x: 0.4, y: -0.62, z: 0.14 }),
 });
 
 /** Max tip tilt from walk inertia (radians). */

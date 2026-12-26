@@ -22,7 +22,7 @@ describe("first-person hand torch", () => {
     expect(torch.root.name).toBe("First-person hand torch");
     expect(torch.root.scale.x).toBeCloseTo(FIRST_PERSON_TORCH_SCALE, 5);
     expect(torch.root.position.x).toBeCloseTo(FIRST_PERSON_TORCH_POSE.position.x, 5);
-    expect(FIRST_PERSON_TORCH_POSE.position.x).toBeLessThan(-0.35);
+    expect(FIRST_PERSON_TORCH_POSE.position.x).toBeGreaterThan(0.35);
     expect(torch.root.getObjectByName("Torch tapered handle")).toBeDefined();
     expect(torch.root.getObjectByName("Torch basket pivot")).toBeDefined();
     expect(torch.root.getObjectByName("Torch wall plate")).toBeUndefined();
