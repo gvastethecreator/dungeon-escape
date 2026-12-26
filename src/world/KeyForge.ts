@@ -52,7 +52,7 @@ const rust = [
   [10, -38],
   [20, -38],
 ];
-function paint(accent: number) {
+function* paint(accent: number) {
   const buffers = Array.from({ length: 4 }, () => new Uint8Array(width * height * 4).fill(255));
   const [color, normal, alloy, glow] = buffers;
   const tone = new T.Color(accent).getHSL({ h: 0, s: 0, l: 0 });
@@ -71,7 +71,8 @@ function paint(accent: number) {
     jewel,
   ];
   const relief = new Float32Array(width * height);
-  for (let y = 0; y < height; y++)
+  for (let y = 0; y < height; y++) {
+    if (y && y % rows === 0) yield;
     for (let x = 0; x < width; x++) {
       const idx = x + y * width,
         i = idx * 4,
@@ -162,6 +163,7 @@ function paint(accent: number) {
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
     }
+  }
   for (let i = 0; i < relief.length; i++) {
     normal[4 * i] = 128 + 112 * (relief[i] - (relief[i + 1] ?? 0));
     normal[4 * i + 1] = 128 + 112 * (relief[i] - (relief[i + width] ?? 0));
@@ -171,11 +173,18 @@ function paint(accent: number) {
 
 // Keys on the same floor share immutable pixels. Each still owns its GPU
 // texture handles so disposing one floor never invalidates another.
-let atlas: { accent: number; pixels: ReturnType<typeof paint> } | undefined;
+let atlas: { accent: number; pixels: Uint8Array[] } | undefined;
+
+export function* prepareKeyAtlas(accent: number) {
+  if (atlas?.accent !== accent) atlas = { accent, pixels: yield* paint(accent) };
+  return atlas.pixels;
+}
 
 export function forgeMaterial(accent: number) {
-  if (atlas?.accent !== accent) atlas = { accent, pixels: paint(accent) };
-  const [map, normalMap, roughnessMap, emissiveMap] = atlas.pixels.map((data, index) => {
+  const steps = prepareKeyAtlas(accent);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  const [map, normalMap, roughnessMap, emissiveMap] = result.value.map((data, index) => {
     const t = new T.DataTexture(data, width, height);
     if (index === 0 || index === 3) t.colorSpace = T.SRGBColorSpace;
     t.needsUpdate = true;

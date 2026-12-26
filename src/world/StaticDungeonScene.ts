@@ -138,7 +138,8 @@ import {
   collectCorridorPickupSeats,
   selectShotgunFloorSeats,
 } from "./CorridorLootPlacement";
-import { createKey } from "./KeyKit";
+import { createKey, inlay } from "./KeyKit";
+import { prepareKeyAtlas } from "./KeyForge";
 import { createEntryHatch, createGate, gateApproachYaw } from "./GateKit";
 import {
   hasValidKeyPlacementContract,
@@ -759,6 +760,7 @@ export class StaticDungeonScene {
       this.addMarkers(dungeon, mood, floorBuild.plan);
       this.commitStaticContactShadows();
       yield;
+      yield* prepareKeyAtlas(inlay[mood.id]);
       this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
       yield;
       this.addAtmosphereProps(dungeon, floorBuild.plan);
