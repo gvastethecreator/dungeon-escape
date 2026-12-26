@@ -40,7 +40,7 @@ const normal = new THREE.Vector3();
 const hot = new THREE.Color(0xff5809),
   fire = new THREE.Color(0xffb548);
 
-const blood = { dark: 0x2f0305, bright: 0x790909, bone: 0xe3bb8f, mist: 0xa61b0d };
+const blood = { dark: 0x490407, bright: 0xc3120c, bone: 0xe3bb8f, mist: 0xa61b0d };
 const slime = { dark: 0x0b1806, bright: 0x52691b, bone: 0xdbc383, mist: 0x739828 };
 const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 };
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
@@ -162,12 +162,12 @@ export class ShotgunBlastVfx {
     for (let i = 0; i < count; i++) {
       const rope = !impact && i % 4 === 0;
       const fan = rope
-        ? (i % 8 ? -1 : 1) * (4 + this.random() * 3)
+        ? (i % 8 ? -1 : 1) * (6 + this.random() * 4)
         : (this.random() - 0.5) * (impact ? 5 : 11);
       const force = impact ? 1 + this.random() * 2.4 : 5 + this.random() * 9;
       const lift = (this.random() - 0.35) * (impact ? 2 : 8) + Math.max(0, axis.y) * 0.35;
       dir.set(x * force - z * fan, lift, z * force + x * fan);
-      const thick = (rope ? 0.095 : 0.033) * (0.78 + this.random() * 0.63);
+      const thick = (rope ? 0.127 : 0.041) * (0.78 + this.random() * 0.63);
       const color = rope || i % 3 === 0 ? stuff.bright : stuff.dark;
       if (stuff === spirit || stuff === cinder || stuff === dust) {
         this.emit(
@@ -202,7 +202,7 @@ export class ShotgunBlastVfx {
         spot.y = slab;
       } else if (spot.y > slab + room.height) continue;
       spot.addScaledVector(normal, 0.008 + this.random() * 0.008);
-      const area = (impact ? 0.145 : 0.25) * (0.39 + this.random()) * (i % 5 === 0 ? 1.65 : 0.75);
+      const area = (impact ? 0.166 : 0.32) * (0.39 + this.random()) * (i % 5 === 0 ? 1.65 : 0.75);
       this.emit("streak", spot, normal, area, color, 3.9 + this.random() * 1.55, end);
       const bit = this.pieces[(this.cursor + this.pieces.length - 1) % this.pieces.length]!;
       bit.angle = normal.y ? Math.atan2(-dir.x, -dir.z) : (this.random() - 0.5) * 0.56;
@@ -241,7 +241,7 @@ export class ShotgunBlastVfx {
       body.material,
     );
     primer.position.y = -0.045;
-    hull.scale.setScalar(0.47);
+    hull.scale.setScalar(0.62);
     hull.add(body, cap, lip, primer);
     hull.visible = false;
     hull.name = "Spent shell";
@@ -298,10 +298,10 @@ export class ShotgunBlastVfx {
   }
   // This is the same pulse used by the rig and the local light grid at integration.
   get illumination() {
-    const pulse = 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.009, 0.083);
+    const pulse = 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.006, 0.05);
     return this.reduced
       ? 0.14 * pulse
-      : Math.max(pulse, 0.215 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.111, 0.346)));
+      : Math.max(pulse, 0.115 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.09, 0.29)));
   }
   private emit(
     kind: Kind,
@@ -409,8 +409,8 @@ export class ShotgunBlastVfx {
     shell.bounces = 0;
     shell.hull.position.copy(origin);
     shell.floor = (room?.floor ?? 0) + 0.009;
-    shell.velocity.copy(right).multiplyScalar(0.95).addScaledVector(forward, 1.23);
-    shell.velocity.y = 1.97;
+    shell.velocity.copy(right).multiplyScalar(1.41).addScaledVector(forward, 1.57);
+    shell.velocity.y = 2.24;
     this.seed = (seed * 65536) | 0;
     const v = this.velocity;
     const outward = this.outward;
@@ -436,9 +436,9 @@ export class ShotgunBlastVfx {
         "smoke",
         mouth,
         v,
-        0.17 + f * 0.41,
+        0.24 + f * 0.49,
         0x71665c,
-        0.43 + this.random() * 0.54,
+        0.87 + this.random() * 0.65,
         0.005 * i,
       );
     }
@@ -477,14 +477,14 @@ export class ShotgunBlastVfx {
           impact,
           launch,
           room,
-          impacts.length > 1 ? Math.max(d, 4.3) : d,
+          d,
           bodies - 1,
           Math.sign(side),
           !!reduced,
           kind,
           stuff.bright,
         );
-        if (!reduced) this.spray(position.copy(impact), outward, room, kind, close ? 16 : 9);
+        if (!reduced) this.spray(position.copy(impact), outward, room, kind, close ? 24 : 13);
       }
       outward.y = 0;
       outward.normalize();
@@ -563,7 +563,7 @@ export class ShotgunBlastVfx {
           "mark",
           position,
           normal,
-          0.045 + this.random() * 0.047,
+          0.059 + this.random() * 0.057,
           0x231b19,
           6 + this.random() * 2,
           delay,
@@ -591,7 +591,7 @@ export class ShotgunBlastVfx {
             metal ? 8 : near ? 4.7 : 3,
             delay,
           );
-        this.puff(position, near ? 3 : 1, 0.22, delay, wood ? 0x93623c : 0x877462);
+        this.puff(position, near ? 3 : 1, 0.3, delay, wood ? 0x93623c : 0x877462);
       }
     }
     this.draw();
@@ -620,9 +620,12 @@ export class ShotgunBlastVfx {
     if (this.warm || !this.root.visible) return;
     this.elapsed += frameDelta;
     this.torch = torch;
-    this.fragments?.update(frameDelta, this.illumination, torch);
+    // The flash burns off in real time. Keep the victim and spray together during hit stop.
+    this.fragments?.update(dt, this.illumination, torch);
     if (viewer) this.viewer.copy(viewer);
-    for (const item of this.pieces) if (item.age < item.life) item.age += frameDelta;
+    for (const item of this.pieces)
+      if (item.age < item.life)
+        item.age += item.kind === "drop" || item.kind === "streak" ? dt : frameDelta;
     for (const s of this.shellSlots) {
       if (s.age >= 4.5) continue;
       const step = Math.min(dt, Math.max(0, s.age + dt));
@@ -758,11 +761,13 @@ export class ShotgunBlastVfx {
           .lerp(hot, Math.min(1, 3 * f))
           .multiplyScalar(1 - f * f);
       if (kind === "smoke")
-        tint.lerp(fire, Math.min(1, this.illumination * 1.52)).multiplyScalar(0.76 * (1 - f));
+        tint
+          .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
+          .multiplyScalar(0.92 * (1 - f));
       if (kind === "dust") tint.lerp(fire, this.illumination);
       if (kind === "drop" || kind === "streak") {
         const light = this.illumination + this.torch * 0.55;
-        tint.multiplyScalar(0.6 + light * 1.65);
+        tint.multiplyScalar(0.86 + light * 1.65);
         if (kind === "drop" && bit.angle % 4 < 0.68) tint.lerp(fire, light * 0.34);
       }
       mesh.setColorAt(mesh.count++, tint);
