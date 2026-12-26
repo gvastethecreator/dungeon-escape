@@ -39,26 +39,22 @@ export function weatherContact(texture: THREE.Texture): void {
   const ctx = canvas?.getContext("2d");
   if (!ctx) return;
   const size = canvas.width;
-  const pixels = ctx.getImageData(0, 0, size, size);
-  const data = pixels.data;
+  // Composite directly onto the existing contact gradient without a readback.
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const k = (x + size * y) * 4;
       const u = x / size - 0.5,
         v = y / size - 0.5;
       const grit = THREE.MathUtils.euclideanModulo(Math.sin(x * 117 + y * 43) * 9873, 1);
       const r =
         Math.hypot(u, v) + 0.026 * Math.sin(29 * u + 7 * v) + 0.018 * Math.cos(49 * v - 4 * u);
       const lip = 1 - THREE.MathUtils.smoothstep(Math.abs(r - 0.31), 0.035, 0.14);
+      if (lip < 0.04) continue;
       const crack = Math.sin(5 * Math.atan2(v, u) + r * 6 + 0.28 * Math.sin(r * 63));
       const chipped = Math.abs(crack) < 0.07 + grit * 0.16;
-      const sediment = chipped ? 0 : lip * Math.max(0, grit - 0.39);
-      const tone = Math.round(255 * sediment);
-      data[k] = data[k + 1] = data[k + 2] = tone;
-      data[k + 3] = Math.round(
-        Math.min(255, (data[k + 3] ?? 0) * 1.38 + lip * (chipped ? 153 : 70 * grit)),
-      );
+      ctx.fillStyle = chipped ? "#000" : grit > 0.67 ? "#aaa" : "#222";
+      ctx.globalAlpha = lip * (chipped ? 0.73 : 0.48 * grit);
+      ctx.fillRect(x, y, 1, 1);
     }
   }
-  ctx.putImageData(pixels, 0, 0);
+  ctx.globalAlpha = 1;
 }

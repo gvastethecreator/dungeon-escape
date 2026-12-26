@@ -1261,6 +1261,10 @@ export class StaticDungeonScene {
     let lit = this.litProps.get(source);
     if (!lit) {
       lit = lightRoomProp(source, this.lightGrid, true);
+      // Local model previews bake in white fill to show the grain. In play
+      // the room grid supplies it, including on suspended roots and cloth.
+      if (lit instanceof THREE.MeshStandardMaterial && source.userData.indirectFill !== undefined)
+        lit.emissiveIntensity = 0;
       lit.userData.sharedDungeonMaterial = true;
       this.litProps.set(source, lit);
     }
@@ -3443,7 +3447,10 @@ export class StaticDungeonScene {
         if (chunkCells.length === 0) continue;
         instanceCount += chunkCells.length;
         for (const [partIndex, part] of templateBatches.entries()) {
-          const batch = new THREE.InstancedMesh(part.geometry, part.material, chunkCells.length);
+          const material = Array.isArray(part.material)
+            ? part.material.map((partMaterial) => this.litProp(partMaterial))
+            : this.litProp(part.material);
+          const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
           if (templateName === "Hanging chain") this.chains.push(batch);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
           batch.castShadow = part.castShadow;
