@@ -2057,6 +2057,19 @@ kbd {
   margin-top: 27px;
   text-align: left;
 }
+.welcome-profile__form .welcome-profile__avatar:is(:hover, :focus-visible) img {
+  filter: drop-shadow(0 0 11px #ffb04577);
+}
+#welcome-profile-status:empty {
+  display: none;
+}
+#welcome-profile-name[aria-invalid="true"] {
+  box-shadow: 0 0 0 3px #f28a64;
+}
+.welcome-profile__form:has([aria-invalid="true"]) #welcome-profile-status {
+  color: #ffaf86;
+  text-align: center;
+}
 .welcome-profile__form .welcome-profile__avatar {
   font-size: 16px;
   color: var(--gold);

@@ -281,6 +281,7 @@ element<HTMLButtonElement>("welcome-profile-edit").addEventListener(
 );
 function cancelProfile(): void {
   if (runtimeStarted || profileBack.hidden) return;
+  shellSound("back");
   showHome();
   element<HTMLButtonElement>("welcome-profile-edit").focus();
 }
@@ -301,6 +302,7 @@ welcomeProfileForm.addEventListener(
     if (!normalizePlayerName(profileName.value)) {
       profileStatus.textContent = "Use 1–20 letters, numbers, spaces, or . _ ' -";
       profileName.setAttribute("aria-invalid", "true");
+      shellSound("back");
       profileName.focus();
       return;
     }
@@ -313,6 +315,7 @@ welcomeProfileForm.addEventListener(
           "This browser blocked saving. Check storage access and try again.";
         return;
       }
+      shellSound("select");
       hydrateWelcome();
       status.textContent = "Player saved.";
       element<HTMLButtonElement>("welcome-profile-edit").focus();
