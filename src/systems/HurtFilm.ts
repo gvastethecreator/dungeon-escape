@@ -102,31 +102,53 @@ export class HurtFilm extends Film {
     if (contact === "claw") {
       for (let j = -1; j <= 1; j++) {
         const len = (side ? 119 : 53) * reach * (1 + j * 0.09);
-        for (let i = 0; i < len; i += 0.65) {
+        // Cut across the slash so the last stamp cannot bury its wet lip.
+        for (let i = 0; i < len; i++) {
           const f = i / len,
-            u = i,
-            v = (j * 30 + (side ? 54 : 34) * (f - 0.55) + sin(f * 4 + j) * 5) * reach;
-          const r = (1 - f) * (6 + 4 * k) * (0.67 + noise(floor(i) + 31 * j) * 0.62);
-          const x = px(u, v),
-            y = py(u, v);
-          this.spot(x, y, r + 1, 0x28000b, 0.9);
-          this.spot(x, y - 1, r * 0.69, 0x8c0511);
-          this.spot(x, y - r * 0.48, r * 0.23, noise(floor(i) + j) > 0.74 ? 0xffbbaa : 0xeb241c);
+            n = noise(i + j * 137);
+          const v = (j * 33 + (side ? 68 : 41) * (f - 0.55) + sin(f * 5 + j) * 4) * reach;
+          const r = 0.6 + (1 - f) * (5 + 6 * k) * (0.68 + n * 0.54);
+          const lip = -r * (0.25 + 0.18 * sin(i * 0.28));
+          for (let b = -floor(r) - 1; b < r; b++) {
+            const edge = b - lip;
+            const col =
+              edge < -2
+                ? 0x5d0718
+                : edge < 0
+                  ? 0xa6141e
+                  : edge < 1 && n > 0.32
+                    ? n > 0.84
+                      ? 0xffdbc1
+                      : 0xff6248
+                    : edge < 2
+                      ? 0xce161a
+                      : 0x23010a;
+            this.pixel(px(i, v + b), py(i, v + b), col);
+          }
+          if (side && n > 0.938 && f < 0.74) {
+            const trail = (s.reduced ? 0 : smooth(t, 0.1, 0.92)) * (6 + noise(i + 15) * 29);
+            this.drop(px(i, v), py(i, v) + trail, 1.2 + noise(i + 14) * 2.5, trail);
+          }
         }
       }
     } else if (contact === "bite") {
       for (let j = 0; j < 12; j++) {
-        const a = (j % 6) * 0.45 - 0.95,
+        const a = (j % 6) * 0.46 - 1.15,
           big = j % 6 === 1 || j % 6 === 4;
-        const u = (30 + 28 * sin(a)) * reach,
-          v = (j < 6 ? 1 : -1) * 48 * cos(a) * reach;
-        for (let i = 0; i < (big ? 22 : 11) * reach; i++) {
-          const x = px(u + i * 0.32, v - Math.sign(v) * i),
-            y = py(u + i * 0.32, v - Math.sign(v) * i);
-          const r = (big ? 6 : 3) - i * 0.26;
-          this.spot(x, y, r + 2, 0x9e1016);
-          this.spot(x, y, r, 0x29000a);
-          this.pixel(x - r, y, 0xff9574);
+        const u = (35 + 34 * sin(a)) * reach,
+          v = (j < 6 ? 1 : -1) * 51 * cos(a * 0.74) * reach;
+        const length = (big ? 23 : 10) * reach;
+        for (let i = 0; i < length; i++) {
+          const r = (big ? 6 : 3) * (1 - i / length);
+          for (let b = -floor(r) - 1; b <= r + 1; b++) {
+            const x = u + b - i * 0.27,
+              y = v - Math.sign(v) * i;
+            this.pixel(
+              px(x, y),
+              py(x, y),
+              b < -r ? 0xff9274 : b < -r * 0.45 ? 0xbe1a19 : b < r ? 0x30000a : 0x930b1a,
+            );
+          }
         }
       }
     } else if (contact === "bruise") {
@@ -152,20 +174,27 @@ export class HurtFilm extends Film {
         );
       return;
     }
-    for (let j = 0; j < 58 * k; j++) {
+    for (let j = 0; j < (spike ? 93 : contact === "claw" ? 35 : 46) * k; j++) {
       const a = noise(j + 70),
         b = noise(j + 84),
         c = noise(j + 900);
-      const u = reach * (6 + 75 * a * a),
+      const u = reach * (6 + (spike ? 40 : 75) * a * a),
         v = (b - 0.5) * (spike ? W : 158) * reach;
-      const r = (0.42 + 3.6 * c ** 4) * (contact === "slime" ? 2 : 1);
+      const r = (0.28 + 3.3 * c ** 4) * (contact === "slime" ? 2 : 1);
       const dy =
         (s.reduced ? 0 : 1) *
         (spike ? min(150, 185 * t * t - 144 * t) * a : (0.25 + a) * min(t * t * 27, 61));
       const x = px(u, v),
         y = py(u, v) + dy;
       if (!side && !spike && y > 69 && y < 155) continue;
-      this.drop(x, y, r, max(0, dy) * 0.8, contact === "slime");
+      if (spike && a > 0.48 && t < 0.4) {
+        const len = (y - H) * -0.33,
+          lean = noise(j + 62) - 0.5;
+        for (let i = 0; i < len; i++)
+          this.spot(x + lean * i, y + i, 1 + i * 0.092, i % 3 ? 0x820411 : 0xc82018);
+      }
+      if (r < 0.9) this.pixel(x, y, 0xec3732);
+      else this.drop(x, y, r, max(0, dy) * 0.8, contact === "slime");
     }
     if (rear) {
       for (let j = 0; j < 2; j++)
@@ -183,7 +212,7 @@ export class HurtFilm extends Film {
     for (let j = 0; j < 58; j++) {
       const x = (j % 2 ? W : 0) + (j % 2 ? -1 : 1) * (noise(j + 45) ** 2 * 81);
       const y = 3 + noise(j + 365) * 37 + s.cleanse * H;
-      this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.1), y);
+      this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.1), y - s.cleanse * H);
     }
   }
   private shard(x: number, y: number, tx: number, ty: number, r: number) {
@@ -209,14 +238,18 @@ export class HurtFilm extends Film {
         dy = i % 4 < 2 ? 1 : -1;
       const x = dx > 0 ? 0 : W,
         y = dy > 0 ? 0 : H;
-      const u = noise(i) * 100,
-        v = noise(i + 134) * 63;
+      const along = i % 8 < 4,
+        u = noise(i) * 92,
+        v = noise(i + 134) * 48;
+      const rootX = x + (along ? dx * u : 0),
+        rootY = y + (!along ? dy * v : 0);
+      const length = (13 + noise(i + 734) * 38) * level;
       this.shard(
-        x + (i % 8 < 4 ? dx * u : 0),
-        y + (i % 8 >= 4 ? dy * v : 0),
-        x + dx * (0.2 + level) * (0.64 * u + 12),
-        y + dy * level * (0.82 * v + 9),
-        4 + noise(i + 38) * 8,
+        rootX,
+        rootY,
+        rootX + dx * length * (along ? 0.65 : 1),
+        rootY + dy * length * (along ? 1 : 0.58),
+        3 + noise(i + 38) * 7,
       );
     }
   }
