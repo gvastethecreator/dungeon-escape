@@ -1,6 +1,24 @@
 import type { DungeonData, GridCell, LiquidMasks } from "../dungeon/types";
 
-export type FootstepSurface = "stone" | "water";
+export type FootstepSurface = "stone" | "water" | "ice" | "metal" | "sand" | "moss" | "carpet";
+
+export function biomeFloor(mood: string | null): FootstepSurface {
+  switch (mood) {
+    case "frost":
+      return "ice";
+    case "iron":
+      return "metal";
+    case "ash":
+      return "sand";
+    case "fungal":
+    case "verdant":
+      return "moss";
+    case "backrooms":
+      return "carpet";
+    default:
+      return "stone";
+  }
+}
 
 /**
  * Resolve the audible floor under the player from the same masks that render

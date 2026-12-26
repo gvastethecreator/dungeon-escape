@@ -72,8 +72,10 @@ export interface FirstPersonTorchHandle {
 export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPersonTorchHandle {
   const resolved = materials ?? createDungeonMaterials({ compact: true });
   // Compact materials have no texture: without this the lantern bleaches the handle.
-  if (!materials)
-    for (const part of [resolved.wood, resolved.iron]) part.color.multiplyScalar(0.42);
+  if (!materials) {
+    resolved.wood.color.multiplyScalar(0.085);
+    resolved.iron.color.multiplyScalar(0.012);
+  }
   const assembly = createWallTorch(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), true, resolved);
   stripWallMount(assembly);
   // Rig owns player lighting — keep the mesh warm, drop the sconce PointLight budget.
@@ -94,11 +96,33 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
-  // Embers are 1m sprites; at viewmodel range they fill the screen and stall the GPU.
-  for (const detail of assembly.flameDetails) {
-    detail.scale.setScalar(0.08);
-    detail.frustumCulled = false;
+  // Sink the base into the coals so the flame stays attached during a stride.
+  assembly.flame.position.y -= 0.1;
+  assembly.flame.scale.x = 0.38;
+  if (!materials) {
+    const cup = grip.getObjectByName("Torch iron fire cup");
+    if (cup instanceof THREE.Mesh && cup.material instanceof THREE.MeshStandardMaterial) {
+      cup.material.color.setHex(0x161414);
+      cup.material.metalness = 1;
+      cup.material.roughness = 1;
+    }
+    const bed = grip.getObjectByName("Torch charcoal bed");
+    if (bed instanceof THREE.Mesh && bed.material instanceof THREE.MeshStandardMaterial) {
+      const positions = bed.geometry.getAttribute("position");
+      const tones = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
+      for (let i = 0; i < positions.count; i++) {
+        const y = positions.getY(i);
+        const heat = y > 0.73 ? 0.12 + 0.52 * Math.abs(Math.sin(i * 47)) : 0.014;
+        tones.setXYZ(i, heat, heat * 0.32, heat * 0.09);
+      }
+      bed.geometry.setAttribute("color", tones);
+      bed.material.vertexColors = true;
+      bed.material.metalness = 1;
+      bed.material.roughness = 1;
+      bed.material.emissiveIntensity = 0.035;
+    }
   }
+  for (const detail of assembly.flameDetails) detail.frustumCulled = false;
 
   const restPosition = new THREE.Vector3(
     FIRST_PERSON_TORCH_POSE.position.x,
@@ -299,13 +323,17 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
       applyFlameMaterials((material) => {
-        tickNoiseFlame(material, elapsed, visibility);
+        tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {
           setNoiseFlameLean(material, lean.shader);
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
-      assembly.flame.scale.setScalar(flameScale);
+      assembly.flame.scale.set(
+        flameScale,
+        flameScale * 0.62 * (0.45 + visibility * 0.55),
+        flameScale,
+      );
     },
     dispose(): void {
       if (disposed) return;

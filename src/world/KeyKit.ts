@@ -58,6 +58,12 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
   metal.emissive.copy(metal.color);
   metal.emissiveMap = metal.map;
   metal.emissiveIntensity = id === "iron" ? 0.61 : 0.13;
+  if (biome === "ancient") {
+    // The warm inlay remains legible in shadow. Dull the broad faces where
+    // the handheld point light grazes the key on approach.
+    metal.color.multiplyScalar(0.39);
+    metal.roughness = 0.78;
+  }
   keyAssembly.add(new THREE.Mesh(geometry, metal));
   const collar = pickupFinish(materials.brass);
   for (const y of [1.29, 1.03]) {

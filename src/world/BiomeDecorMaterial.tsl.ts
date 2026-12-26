@@ -120,10 +120,7 @@ export function createBiomeWallDecalMaterialTsl(
   const material = new MeshStandardNodeMaterial({
     map: texture,
     color: biomeDecorTint(mood, "wall"),
-    emissive:
-      mood.id === "ancient"
-        ? new THREE.Color(mood.surfaceTint).multiplyScalar(0.18)
-        : new THREE.Color(0xffffff),
+    emissive: new THREE.Color(mood.surfaceTint).multiplyScalar(0.09),
     emissiveMap: texture,
     emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY,
     transparent: true,

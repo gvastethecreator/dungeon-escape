@@ -29,12 +29,12 @@ export const MATERIAL_FILL_TUNING = Object.freeze({
 
 /** Global interior contrast pass applied after each biome's authored response. */
 export const INTERIOR_LIGHT_TUNING = Object.freeze({
-  bounceScale: 1.0,
-  keyScale: 1.1,
+  bounceScale: 0.031,
+  keyScale: 0.082,
   /** Biome-colored side light keeps profile faces readable without lifting distant room blacks. */
-  rimScale: 52,
+  rimScale: 0.69,
   /** Metals need an environment response in low-key biomes or they collapse into the background. */
-  iblScale: 1.38,
+  iblScale: 0.29,
   /** Slightly under 1 so authored biome fog stays atmospheric without burying mid-range rooms. */
   fogScale: 0.96,
 });

@@ -1,5 +1,8 @@
+import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
-import type { CreatureVoice, DungeonAudioFrame } from "../audio/GameAudio";
+import type { EnemySimBody } from "./EnemySim";
+import { AcousticMap } from "../audio/AcousticMap";
+import type { AudioAnchor, CreatureVoice, DungeonAudioFrame, EnemySound } from "../audio/GameAudio";
 import {
   gridToWorld,
   worldToGridInto,
@@ -8,7 +11,7 @@ import {
 } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
-import { creatureVoiceForEnemy, projectDungeonAudioFrame } from "./DungeonAudioFrame";
+import { creatureVoiceForEnemy, enemyAudioId, projectDungeonAudioFrame } from "./DungeonAudioFrame";
 import {
   canCollectPickup,
   canInteractWithChest,
@@ -66,6 +69,7 @@ import {
 } from "../game/AnnihilationPulse";
 import { AnnihilationPulseVfx } from "./AnnihilationPulseVfx";
 import {
+  handTorchBurnFactor,
   HAND_TORCH_REPEL_RADIUS,
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
@@ -204,8 +208,9 @@ export interface WorldUpdate {
   gateOpen: boolean;
   resolveGain: number;
   damage: number;
+  enemySounds: readonly EnemySound[];
   damageSource: {
-    position: { x: number; y: number; z: number };
+    position: AudioAnchor;
     voice: CreatureVoice;
   } | null;
   surfaceEffect: HazardSurfaceEffect;
@@ -265,6 +270,8 @@ export class DungeonWorld {
   private readonly group = new THREE.Group();
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
+  private readonly localLight = new LocalLightGrid();
+  private readonly handLight = new THREE.Vector3();
   private readonly surfaceMaterials: ReturnType<typeof createRoomSurfaceMaterials>;
   private readonly textureLifecycle: DungeonWorldTextureLifecycle;
   private readonly staticResourceCatalog = new StaticResourceCatalog();
@@ -289,6 +296,22 @@ export class DungeonWorld {
   private readonly residentWorldPosition = new THREE.Vector3();
   /** Static interact XZ/Y; invalidated on open/take and dungeon clear. */
   private interactAnchorCache = new WeakMap<THREE.Object3D, { x: number; y: number; z: number }>();
+  private readonly enemySounds: EnemySound[] = [];
+  private readonly onBodyImpact = (body: EnemySimBody) =>
+    this.enemySound(body as EnemyActor, "impact");
+
+  private enemySound(enemy: EnemyActor, kind: EnemySound["kind"]): void {
+    const { x, y, z } = enemy.position;
+    this.enemySounds.push({
+      kind,
+      voice: enemy.kind,
+      id: enemyAudioId(enemy),
+      x,
+      y: y + (this.activeEnemyRuntime?.floorSlabY ?? 0),
+      z,
+    });
+  }
+
   private readonly collectedKeyIdsScratch: KeyId[] = [];
   private readonly worldUpdateScratch = {} as WorldUpdate;
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
@@ -327,7 +350,7 @@ export class DungeonWorld {
     position: { x: 0, y: 0, z: 0 },
   };
   private readonly damageSourceScratch: NonNullable<WorldUpdate["damageSource"]> = {
-    position: { x: 0, y: 0, z: 0 },
+    position: { id: "", x: 0, y: 0, z: 0 },
     voice: "carrion",
   };
   private readonly shotgunFireScratch: NonNullable<WorldUpdate["shotgunFire"]> = {
@@ -412,7 +435,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials();
+    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight);
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
@@ -433,10 +456,12 @@ export class DungeonWorld {
   private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
+    if (this.activeFloorRuntime) this.localLight.bind(this.activeFloorRuntime, this.activeMood.id);
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 
   private releaseStaticHandles(): void {
+    this.localLight.clear();
     this.activeFloorRuntime = null;
     this.activeEnemyRuntime = null;
     this.activeMinimapProjection = null;
@@ -854,6 +879,7 @@ export class DungeonWorld {
     this.dashStartedInput = false;
     let resolveGain = 0;
     let collectedKeyId: KeyId | null = null;
+    this.enemySounds.length = 0;
     this.collectedKeyIdsScratch.length = 0;
     const collectedKeyIds = this.collectedKeyIdsScratch;
     let collectedPickup: WorldUpdate["collectedPickup"] = null;
@@ -881,6 +907,7 @@ export class DungeonWorld {
       sim = this.idleEnemySim;
     } else {
       sim = activeEnemyRuntime.tick({
+        onBodyImpact: this.onBodyImpact,
         delta,
         player: enemyPlayer,
         tileSize: this.tileSize,
@@ -960,12 +987,15 @@ export class DungeonWorld {
       this.cullBrandKillScratch.position.z = attackerPosition.z;
       cullBrandKill = this.cullBrandKillScratch;
     }
+    const warning = activeEnemyRuntime?.consumePursuerWarning();
+    if (warning) this.enemySound(warning, "warning");
     const attackerWorldPosition =
       sim.attacker && activeEnemyRuntime
         ? activeEnemyRuntime.worldPositionInto(sim.attacker.position, this.residentWorldPosition)
         : null;
     let damageSource: WorldUpdate["damageSource"] = null;
     if (sim.attacker && damage > surfaceEffect.damage) {
+      this.damageSourceScratch.position.id = enemyAudioId(sim.attacker as EnemyActor);
       this.damageSourceScratch.position.x = attackerWorldPosition?.x ?? sim.attacker.position.x;
       this.damageSourceScratch.position.y = attackerWorldPosition?.y ?? sim.attacker.position.y;
       this.damageSourceScratch.position.z = attackerWorldPosition?.z ?? sim.attacker.position.z;
@@ -1126,6 +1156,8 @@ export class DungeonWorld {
           impacts: blast.impacts,
           seed: this.elapsed * 17.13 + player.x * 3.1 + player.z,
         });
+        // Input follows the effects tick. Light the stone on the first flash frame too.
+        this.updateLocalLight(player);
         this.shotgunFireScratch.position.x = muzzle.x;
         this.shotgunFireScratch.position.y = muzzle.y;
         this.shotgunFireScratch.position.z = muzzle.z;
@@ -1268,6 +1300,7 @@ export class DungeonWorld {
     out.gloomCurseRemaining = this.powers.gloomCurseSeconds;
     out.swarmCurseActive = this.powers.swarmCurseActive;
     out.cullBrandRemaining = this.powers.cullBrand.remaining;
+    out.enemySounds = this.enemySounds;
     out.shotgunFire = shotgunFire;
     out.shotgunDryFire = shotgunDryFire;
     out.shotgunShells = this.powers.shotgun.shells;
@@ -1306,6 +1339,7 @@ export class DungeonWorld {
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
+    this.enemySound(enemy, "pain");
     runtime.defeat(enemy);
     const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
     this.annihilationPulseVfx?.triggerEnemyBurst(
@@ -1379,6 +1413,7 @@ export class DungeonWorld {
       impact.pursuer = !!enemy.pursuer;
       impact.kind = enemy.kind;
       impact.z = worldPosition.z;
+      this.enemySound(enemy, "pain");
       flingShotgunVictim(enemy, localOrigin, this.reducedMotion);
       runtime.defeat(enemy);
       hits += 1;
@@ -1399,7 +1434,12 @@ export class DungeonWorld {
 
   private ambientTime = 0;
 
-  updateEffects(delta: number, viewerPosition?: THREE.Vector3Like, frameDelta = delta): void {
+  updateEffects(
+    delta: number,
+    viewerPosition?: THREE.Vector3Like,
+    handLight?: THREE.Vector3Like,
+    frameDelta = delta,
+  ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
     this.ambientTime += ambientDelta;
@@ -1445,6 +1485,8 @@ export class DungeonWorld {
     if (runtime) {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
+        reducedMotion: this.reducedMotion,
+        moodId: this.activeMood.id,
         delta: ambientDelta,
         elapsed: this.ambientTime,
         viewerPosition,
@@ -1460,7 +1502,25 @@ export class DungeonWorld {
         ambientBeams: runtime.ambientBeams,
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
+      this.handLight.copy(handLight ?? viewer);
+      this.updateLocalLight(viewer);
     }
+  }
+
+  private updateLocalLight(viewer: THREE.Vector3Like): void {
+    if (!this.dungeon || !this.activeFloorRuntime) return;
+    this.localLight.update(
+      this.activeFloorRuntime,
+      this.dungeon,
+      this.tileSize,
+      viewer,
+      this.elapsed,
+      this.reducedMotion,
+      this.timeFreezeRemaining > 0,
+      handTorchBurnFactor(this.handTorchRemaining),
+      this.handLight,
+      this.shotgunFlash,
+    );
   }
 
   /** Apply distance/billboard visibility before shader warmup sees the scene. */
@@ -1829,6 +1889,20 @@ export class DungeonWorld {
 
   /** Positions for HRTF sound placement; no simulation state leaves this adapter. */
   getAudioFrame(): DungeonAudioFrame {
+    const floor = this.activeFloorRuntime;
+    if (this.dungeon && floor && this.audioFrame.space?.map !== this.dungeon) {
+      this.audioFrame.space = new AcousticMap(
+        this.dungeon,
+        this.tileSize,
+        floor.doors.map((leaf) => ({
+          leaf,
+          center: this.cachedInteractPosition(leaf.root),
+          acrossX: Math.abs(Math.sin(leaf.root.rotation.y)) > 0.5,
+        })),
+        floor.liquidKit?.masks,
+        this.activeEnemyRuntime?.floorSlabY ?? 0,
+      );
+    }
     const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
     return projectDungeonAudioFrame(this.audioFrame, {
       fires: this.fireEffects,
@@ -1855,6 +1929,7 @@ export class DungeonWorld {
     this.clear();
     this.staticScene.dispose();
     this.staticResourceCatalog.dispose();
+    this.localLight.map.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.
@@ -1878,6 +1953,7 @@ export class DungeonWorld {
   }
 
   private clear(): void {
+    this.audioFrame.space = undefined;
     this.interactAnchorCache = new WeakMap();
     // Floor transitions restore phoenix via restoreRuntimeProgress after clear.
     resetRunPowerRuntime(this.powers);

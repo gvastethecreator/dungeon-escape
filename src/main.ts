@@ -31,7 +31,11 @@ import { shouldRunGameRenderLoop } from "./editor/EditorRuntimePolicy";
 import { type EngineMode, isEngineMode } from "./game/EngineMode";
 import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
-import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
+import {
+  handTorchBurnFactor,
+  handTorchFogMultiplier,
+  handTorchLanternMultiplier,
+} from "./game/HandTorch";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
 import {
   difficultyLabel,
@@ -395,6 +399,7 @@ const playerPosition = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
+const handLight = new THREE.Vector3();
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1622,6 +1627,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
     await setSceneFadeOpaque(true, { durationMs: 180 });
@@ -1636,6 +1642,10 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
       await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
       mapRebuildPending = false;
+      if (audio.currentMusic === "descent") {
+        if (welcomeOpen) syncWelcomeMusic();
+        else setActiveBiomeMusic();
+      }
       playInput.finishRebuild();
       controller.setEnabled(canEnablePlayController());
     }
@@ -3395,7 +3405,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   showPickupFeedback,
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
-  playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
+  playShotgunFire: (position, pump) =>
+    audio.playShotgunFire(position, { pump, last: world.shotgunShells === 0 }),
   playShotgunDry: (position) => {
     playView.dryShotgun();
     audio.playShotgunDry(position);
@@ -3507,6 +3518,7 @@ function stepRun(
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     controller.setSurfaceMovement(
@@ -3580,8 +3592,19 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
   // Threat reactions and soundscape timers advance only during active play.
   if (simulationActive) {
-    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("enemyGrowl");
     audio.setThreatDistance(currentThreatDistance);
+    audio.syncFreeze(world.timeFreezeRemaining);
+    audio.syncPower("luminous-ward", world.luminousWardRemaining);
+    audio.syncPower("annihilation-pulse", world.annihilationPulseRemaining);
+    audio.syncPower("cull-brand", world.cullBrandRemaining);
+    audio.syncPower("mobility", world.mobilityBoostRemaining);
+    audio.syncPower("clarity", world.fogClearRemaining);
+    audio.syncPower("hand-torch", world.handTorchRemaining);
+    audio.syncPower("slow-curse", world.slowCurseRemaining);
+    audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
+    audio.syncPower("gloom-curse", world.gloomCurseRemaining);
+    audio.syncPower("mirror-curse", world.mirrorCurseRemaining);
+    audio.syncPower("spin-curse", world.spinCurseRemaining);
     audio.tick(delta);
   } else {
     audio.setThreatDistance(null);
@@ -3603,14 +3626,8 @@ function lightView(delta: number): number {
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
-  // The opening sightline spans up to ten tiles. Keep the far end visible
-  // before applying the torch and curse multipliers.
-  if (dungeon?.options.circuit) explorationFogMul = Math.min(explorationFogMul, 1.25);
-  let lanternMul = 1;
-  if (world.isGloomCurseActive && !world.isFogClearActive) {
-    explorationFogMul *= GLOOM_CURSE_FOG_MULTIPLIER;
-    lanternMul = GLOOM_CURSE_LANTERN_MULTIPLIER;
-  }
+  const gloom = world.isGloomCurseActive && !world.isFogClearActive;
+  let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
   const handTorchFuel = world.handTorchRemaining;
   lanternMul *= handTorchLanternMultiplier(handTorchFuel);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
@@ -3621,6 +3638,11 @@ function lightView(delta: number): number {
     lanternForward,
     explorationFogMul,
     lanternMul,
+    handTorchBurnFactor(handTorchFuel),
+    world.reducedMotion,
+    world.isFogClearActive,
+    gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
+    handLight,
   );
   if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
@@ -3671,7 +3693,15 @@ function frame(now: number): void {
   atmosphere.update(delta, playerPosition, simulationActive && !world.timeFreezeRemaining);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
-    world.updateEffects(delta, playerPosition, frameDelta);
+    // The light follows the right hand. Keep its centre inside the player
+    // collision radius even when walking flush against a wall.
+    const yaw = player.lookYaw;
+    handLight.set(
+      playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
+      playerPosition.y + 0.08,
+      playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
+    );
+    world.updateEffects(delta, playerPosition, handLight, frameDelta);
   }
 
   followExploration(player);
@@ -3706,7 +3736,7 @@ function frame(now: number): void {
   updateDashHud(result.stamina);
   if (simulationActive) {
     if (result.dashStarted) audio.play("dash");
-    if (result.jumped) audio.play("jump");
+    if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {

@@ -1,3 +1,4 @@
+import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
 import {
@@ -5,12 +6,7 @@ import {
   biomeDecorMotion,
   corridorHangerFacing,
 } from "./ResidentDecoration";
-import {
-  createStaticContactShadowTexture,
-  createTorchFloorPool,
-  createTorchFloorPoolTexture,
-  tintResidentLights,
-} from "./ResidentLighting";
+import { createStaticContactShadowTexture, tintResidentLights } from "./ResidentLighting";
 import {
   createStaticPropTemplateBatches,
   disposeTemplateGeometries,
@@ -372,7 +368,6 @@ export class StaticDungeonScene {
   private readonly resourceCatalog: StaticResourceCatalog;
   private readonly ownsResourceCatalog: boolean;
   private readonly textureSink?: SceneTextureCloneSink;
-  private torchFloorPoolTexture: THREE.Texture | null = null;
   private staticContactShadowTexture: THREE.Texture | null = null;
   private readonly buildRoots: THREE.Object3D[] = [];
   private readonly biomeWallDecalMaterials = new Map<string, BiomeDecorMaterial>();
@@ -399,7 +394,6 @@ export class StaticDungeonScene {
   private handles = createHandles();
   private activeMood: DungeonMood = getDungeonMood("ash");
   private decorDensity = 0.6;
-  private dynamicFireLightCount = 0;
   private disposed = false;
   /** Dense occupancy for the floor currently passing through the build seams. */
   private activeFloorOccupancy: FloorOccupancyGrid | null = null;
@@ -492,14 +486,6 @@ export class StaticDungeonScene {
       isBorrowedGeometry: (geometry) => this.isBorrowedStaticGeometry(geometry),
       materialKey: (material) => this.staticMaterialKey(material),
     };
-  }
-
-  private getTorchFloorPoolTexture(): THREE.Texture {
-    if (!this.torchFloorPoolTexture) {
-      this.torchFloorPoolTexture = createTorchFloorPoolTexture();
-      if (this.torchFloorPoolTexture.image) this.textureSink?.register(this.torchFloorPoolTexture);
-    }
-    return this.torchFloorPoolTexture;
   }
 
   private getStaticContactShadowTexture(): THREE.Texture {
@@ -677,6 +663,7 @@ export class StaticDungeonScene {
       mood.surfaceTint,
       0.9 + mood.surfaceStrength * 0.25,
     );
+    this.materials.wood.emissiveIntensity = 0.018;
   }
 
   private *buildFloorContents(
@@ -876,7 +863,6 @@ export class StaticDungeonScene {
     this.pendingChestBatchesByRuntime.clear();
     this.pendingDoorActorsByRuntime.clear();
     this.pendingWallFireFixtures.length = 0;
-    this.dynamicFireLightCount = 0;
     this.resetStats();
     this.handles = createHandles();
     if (hasCleanupError) throw cleanupError;
@@ -914,12 +900,11 @@ export class StaticDungeonScene {
     this.disposeRuntimeDoorTemplates();
     this.runtimeChestTemplate = null;
     this.runtimeChestTemplateBounds.makeEmpty();
-    for (const texture of [this.torchFloorPoolTexture, this.staticContactShadowTexture]) {
-      if (!texture) continue;
+    if (this.staticContactShadowTexture) {
+      const texture = this.staticContactShadowTexture;
       this.textureSink?.unregister(texture);
       texture.dispose();
     }
-    this.torchFloorPoolTexture = null;
     this.staticContactShadowTexture = null;
     if (this.ownsResourceCatalog) this.resourceCatalog.dispose();
     this.disposed = true;
@@ -995,12 +980,6 @@ export class StaticDungeonScene {
     const runtime = this.currentResidentFloor;
     (this.currentFloorRenderGroup ?? runtime?.root ?? this.group).add(...objects);
     if (!runtime) this.buildRoots.push(...objects);
-  }
-
-  /** Scene-owned effects without a resident owner stay outside floor roots. */
-  private addGlobal(...objects: THREE.Object3D[]): void {
-    this.group.add(...objects);
-    this.buildRoots.push(...objects);
   }
 
   /** Publish one collider reference to its owner and the compatibility adapter. */
@@ -1278,9 +1257,10 @@ export class StaticDungeonScene {
         // A dim reflected lantern tint keeps the opening legible past the beam.
         material.emissiveMap = doorSurface.albedo;
         material.emissive.setHex(this.activeMood.lanternColor);
-        material.emissiveIntensity = 0.26;
+        material.emissiveIntensity = 0.19;
         material.normalScale.set(0.72, 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
+        if (this.activeMood.id === "ancient") material.color.multiplyScalar(0.48);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
         material.metalness = doorSurface.metalness
           ? 1
@@ -2066,7 +2046,7 @@ export class StaticDungeonScene {
     });
 
     this.stats.props += torches.length;
-    this.stats.lights = this.fireEffects.filter((effect) => effect.light).length + 4;
+    this.stats.lights = MAX_DYNAMIC_FIRE_LIGHTS;
   }
 
   /**
@@ -2092,10 +2072,7 @@ export class StaticDungeonScene {
       seen.add(key);
       return dungeon.grid[cell.y]?.[cell.x] === FLOOR;
     });
-    const target = Math.min(
-      Math.max(0, MAX_DYNAMIC_FIRE_LIGHTS - this.dynamicFireLightCount),
-      anchors.length,
-    );
+    const target = Math.min(MAX_DYNAMIC_FIRE_LIGHTS, anchors.length);
     for (let index = 0; index < target; index += 1) {
       const cell = anchors[index]!;
       const plannedPhase = floorPlan?.light.fixtures.find(
@@ -2106,6 +2083,16 @@ export class StaticDungeonScene {
       const root = new THREE.Group();
       root.name = "Backrooms fluorescent ceiling fixture";
       root.position.set(position.x, this.wallHeight - 0.04, position.z);
+      // Leave the entry hatch clear. It sits below the fluorescent panel.
+      if (cell.x === dungeon.spawn.x && cell.y === dungeon.spawn.y) {
+        const neighbor = CARDINAL_NEIGHBORS.find(
+          ([dx, dz]) => dungeon.grid[cell.y + dz]?.[cell.x + dx] === FLOOR,
+        );
+        if (neighbor) {
+          root.position.x += neighbor[0] * this.tileSize;
+          root.position.z += neighbor[1] * this.tileSize;
+        }
+      }
       root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
 
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 0.48), this.materials.iron);
@@ -2123,20 +2110,14 @@ export class StaticDungeonScene {
       panel.position.y = -0.065;
       root.add(frame, panel);
 
-      const baseIntensity = 86;
-      const light = new THREE.PointLight(0xe5dda7, baseIntensity, 14, 1.94);
-      light.name = "Fluorescent practical point light";
-      light.position.set(0, -0.36, 0);
-      root.add(light);
       this.add(root);
-      const detachedLight = this.detachFireLight(root, light);
       this.registerFireEffect({
         root,
         flame: panel,
         flameDetails: [],
         halos: [],
-        light: detachedLight,
-        baseIntensity,
+        light: null,
+        baseIntensity: 0,
         baseY: panel.position.y,
         baseFlameScaleY: panel.scale.y,
         currentLightFactor: 1,
@@ -2148,28 +2129,17 @@ export class StaticDungeonScene {
       });
     }
     this.stats.props += target;
-    this.stats.lights = this.dynamicFireLightCount + 4;
+    this.stats.lights = MAX_DYNAMIC_FIRE_LIGHTS;
   }
 
   private addTorch(position: THREE.Vector3, phase: number, facing: THREE.Vector3): void {
-    const canAddDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
-
     const fixtureKind = Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
     const torch =
       fixtureKind === "lantern"
         ? createWallLantern(position, facing, true, this.materials)
         : createWallTorch(position, facing, true, this.materials);
-    const keepDynamicLight = canAddDynamicLight;
-    if (keepDynamicLight) {
-      // Fake light pooling on the floor — LOD-faded with the other halos.
-      const pool = createTorchFloorPool(position, facing, this.getTorchFloorPoolTexture());
-      torch.halos.push(pool);
-      this.add(pool);
-    }
     this.add(torch.root);
-    const light = keepDynamicLight
-      ? this.detachFireLight(torch.root, torch.light)
-      : this.removeFireLight(torch.root, torch.light, torch.halos);
+    const light = this.removeFireLight(torch.root, torch.light, torch.halos);
     const effect: StaticFireEffect = {
       root: torch.root,
       flame: torch.flame,
@@ -2252,26 +2222,17 @@ export class StaticDungeonScene {
     root.add(flame, halo);
     const baseIntensity = coldFlame ? 6.5 : 18;
     const lightRange = coldFlame ? 5.5 : 8;
-    const keepDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
-    const light = keepDynamicLight
-      ? new THREE.PointLight(coldFlame ? 0x78a8c2 : 0xc98a50, baseIntensity, lightRange, 2.12)
-      : null;
-    if (light) {
-      light.position.copy(flamePosition).add(new THREE.Vector3(0, 0.08, 0));
-      root.add(light);
-    }
     this.add(root);
-    const detachedLight = this.detachFireLight(root, light);
     this.registerFireEffect({
       root,
       flame,
       flameDetails: flameVfx.details,
       halos: [halo],
-      light: detachedLight,
+      light: null,
       baseIntensity,
       baseY: flameY,
       baseFlameScaleY: flame.scale.y,
-      currentLightFactor: detachedLight ? 1 : 0,
+      currentLightFactor: 0,
       cutoffDistance: lightRange,
       phase,
       losOpen: true,
@@ -2319,32 +2280,6 @@ export class StaticDungeonScene {
     this.pendingWallFireFixtures.length = 0;
   }
 
-  private detachFireLight(
-    root: THREE.Group,
-    light: THREE.PointLight | null,
-  ): THREE.PointLight | null {
-    if (!light) return null;
-    const runtime = this.currentResidentFloor;
-    root.updateWorldMatrix(true, true);
-    light.getWorldPosition(this.tempPosition);
-    light.removeFromParent();
-    if (!runtime) {
-      light.position.copy(this.tempPosition);
-      light.visible = true;
-      this.addGlobal(light);
-      this.dynamicFireLightCount += 1;
-      return light;
-    }
-    runtime.root.updateWorldMatrix(true, false);
-    runtime.root.worldToLocal(this.tempPosition);
-    light.position.copy(this.tempPosition);
-    light.visible = true;
-    runtime.root.add(light);
-    runtime.registerDynamicFireLight(light);
-    this.dynamicFireLightCount += 1;
-    return light;
-  }
-
   private removeFireLight(
     root: THREE.Group,
     light: THREE.PointLight | null,
@@ -2375,52 +2310,111 @@ export class StaticDungeonScene {
     return template;
   }
 
-  /** Sparse ceiling shafts: one quiet light cue per large dungeon wing. */
+  /** Small luminous details sit flush with the opening that casts each pool. */
+  private addLightSource(beam: THREE.Mesh, mood: DungeonMood, ground: boolean): void {
+    const id = mood.id;
+    const facets = id === "obsidian" || id === "fungal" || id === "grim" || id === "frost";
+    const count = id === "iron" ? 5 : id === "molten" ? 37 : 13;
+    const source = new THREE.InstancedMesh(
+      facets || id === "molten" ? new THREE.OctahedronGeometry(1) : new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({
+        color: 0x161413,
+        emissive: roomLight[id].shaft,
+        emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : ground ? 0.63 : 0.34,
+        roughness: 0.94,
+      }),
+      count,
+    );
+    source.name = mood.label + " light source";
+    source.userData.warmupVariant = "room-light";
+    source.position.set(beam.position.x, ground ? 0.016 : this.wallHeight - 0.022, beam.position.z);
+    const piece = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const t = i - (count - 1) / 2;
+      const a = i * 2.4,
+        r = 0.13 * Math.sqrt(i);
+      const size = 0.04 + 0.035 * Math.cos(a);
+      if (id === "iron") {
+        piece.position.set(t * 0.51, 0, 0);
+        piece.scale.set(0.055, 0.016, 1.25);
+      } else if (id === "molten") {
+        // A broken bed of embers follows the hot seam in the stone.
+        const x = t * 0.078;
+        piece.position.set(x, 0, -Math.sin(x * 2.4) * 0.53 + Math.sin(a) * 0.18);
+        piece.rotation.y = a;
+        piece.scale.set(0.026 + size, 0.012 + size * 0.33, 0.009 + size * 0.45);
+      } else if (facets) {
+        const spike = id === "obsidian" || id === "frost";
+        const radius = id === "grim" ? 0.32 : id === "fungal" ? r * 1.6 : r;
+        piece.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+        piece.scale.set(
+          size + 0.026,
+          spike ? 0.1 + size * 4 : id === "grim" ? 0.016 : size,
+          size + 0.021,
+        );
+        piece.rotation.z = spike ? Math.cos(a) * 0.44 : 0;
+      } else {
+        piece.position.set(t * 0.103, 0, Math.sin(a) * 0.054);
+        piece.scale.set(0.14, 0.02, 0.016 + size);
+      }
+      piece.updateMatrix();
+      source.setMatrixAt(i, piece.matrix);
+    }
+    this.add(source);
+  }
+
+  /** Sparse shafts leave the rest of the room in shade. */
   private addAmbientGodrays(
     dungeon: DungeonData,
     mood: DungeonMood,
     floorPlan?: ResidentDungeonFloorPlan,
   ): void {
-    if (this.decorDensity < 0.18) return;
+    if (this.decorDensity < 0.18 || mood.id === "backrooms") return;
     const random = createSeededRandom(
       floorPlan?.atmosphere.ambientSeed ?? `${dungeon.seed}:ambient-godrays`,
     );
     const candidates = dungeon.rooms
       .filter(
         (room) =>
-          room.role === "room" &&
-          room.width >= 5 &&
-          room.height >= 5 &&
+          (room.role === "room" || (mood.id === "ancient" && room.role === "exit")) &&
+          (mood.id === "ancient"
+            ? room.width * room.height >= 30
+            : room.width >= 5 && room.height >= 5) &&
           Math.hypot(room.center.x - dungeon.spawn.x, room.center.y - dungeon.spawn.y) >= 5,
       )
-      .map((room) => ({ room, tie: random.next() }))
+      .map((room) => ({ room, tie: room.role === "exit" ? 1 : random.next() }))
       .sort((left, right) => left.tie - right.tie);
-    const count = Math.min(candidates.length, this.decorDensity >= 0.72 ? 3 : 2);
-    const color = new THREE.Color(mood.keyColor)
-      .lerp(new THREE.Color(mood.mistColor), 0.42)
-      .getHex();
+    const count =
+      mood.id === "ancient"
+        ? candidates.length
+        : Math.min(candidates.length, this.decorDensity >= 0.72 ? 3 : 2);
+    const shaft = roomLight[mood.id];
     for (let index = 0; index < count; index += 1) {
       const room = candidates[index]!.room;
       const center = gridToWorld(dungeon, room.center, this.tileSize);
-      const beam = createVolumetricBeam(
-        color,
-        this.wallHeight - 0.18,
-        Math.min(0.92, Math.max(0.58, Math.min(room.width, room.height) * 0.12)),
-        0.1 + index * 0.012,
-        {
-          role: "ambient",
-          blending: THREE.NormalBlending,
-          fog: true,
-          toneMapped: true,
-        },
-      );
+      // A gap near one wall leaves the opposite side of the room in shade.
+      if (mood.id === "ancient") {
+        center.x += (index % 2 ? -1 : 1) * (room.width / 2 - 1.5) * this.tileSize;
+        center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
+      }
+      const beam = createVolumetricBeam(shaft.shaft, shaft.height, shaft.width, 0.115, {
+        role: "ambient",
+        blending: THREE.NormalBlending,
+        fog: true,
+        toneMapped: true,
+      });
       beam.name = `Ambient godray ${index + 1}`;
       beam.position.set(
         center.x + (random.next() - 0.5) * this.tileSize * 0.7,
-        this.wallHeight - 0.06,
+        shaft.height + 0.14,
         center.z + (random.next() - 0.5) * this.tileSize * 0.7,
       );
       beam.rotation.y = random.next() * Math.PI;
+      if (shaft.height < 3.5) {
+        beam.position.y = 0.06;
+        beam.rotation.x = Math.PI;
+      }
+      this.addLightSource(beam, mood, shaft.height < 3.5);
       this.registerAmbientBeam(beam);
       this.add(beam);
       this.stats.beams += 1;
@@ -3146,22 +3140,23 @@ export class StaticDungeonScene {
       });
     }
 
-    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.18);
+    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.083, {
+      role: "ambient",
+      topRadius: 0.52,
+      blending: THREE.NormalBlending,
+      fog: true,
+      toneMapped: true,
+    });
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
     exitBeam.visible = false;
     this.gateBeam = exitBeam;
-    const exitLight = new THREE.PointLight(
-      gateVisual.profile.lightColor,
-      dungeon.options.circuit ? 10 : 3,
-      12,
-      2.2,
+    const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
+    exitLight.position.set(
+      exit.x + Math.sin(gate.rotation.y) * 1.18,
+      1.65,
+      exit.z + Math.cos(gate.rotation.y) * 1.18,
     );
-    exitLight.position.set(exit.x, 2.4, exit.z);
-    if (dungeon.options.circuit) {
-      // Wash the front of the bars instead of lighting them from inside.
-      exitLight.position.x += Math.sin(gate.rotation.y) * 1.55;
-      exitLight.position.z += Math.cos(gate.rotation.y) * 1.55;
-    }
+    exitLight.userData.gateSide = gate.rotation.y;
     this.gateLight = exitLight;
     this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
     this.stats.beams += 1;
@@ -3186,6 +3181,7 @@ export class StaticDungeonScene {
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
       keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+      keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,
         id: `floor:${runtime.floorIndex}:key:${keyId}`,
@@ -3213,7 +3209,7 @@ export class StaticDungeonScene {
       };
       runtime.registerPickup(pickup);
       this.pickups.push(pickup);
-      const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.095, {
+      const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.025, {
         signalStyle: "objective",
         topRadius: 0.1,
       });

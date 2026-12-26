@@ -73,7 +73,12 @@ export function updateCollectedPickupMotion(
     key.rotation.y +=
       frame.delta *
       (iron ? (progress > 0.27 && progress < 0.46 ? 9 : 0) : eye ? 0.28 : bone ? 1.34 : 2.35);
-    key.scale.setScalar((0.86 + 0.14 * lift) * (1 - 0.92 * settle));
+    // Keep the shaft from filling the view as the player walks through it.
+    const distance = Math.hypot(
+      frame.player.x - pickup.collectOriginX,
+      frame.player.z - pickup.collectOriginZ,
+    );
+    key.scale.setScalar(Math.min(distance / 1.55, (0.86 + 0.14 * lift) * (1 - 0.92 * settle)));
     setPickupOpacity(pickup.object, 1 - settle);
     return false;
   }

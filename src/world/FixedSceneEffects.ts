@@ -1,3 +1,4 @@
+import { flameStrength, tubeStrength } from "../systems/LivingLight";
 import * as THREE from "three";
 
 import type { DungeonData } from "../dungeon/types";
@@ -16,6 +17,8 @@ import {
 } from "./VolumetricBeam";
 
 export interface FixedSceneEffectsFrame {
+  reducedMotion?: boolean;
+  moodId?: string;
   delta: number;
   elapsed: number;
   viewerPosition?: THREE.Vector3Like;
@@ -91,6 +94,15 @@ export class FixedSceneEffects {
       if (!effect) continue;
       this.diagnostics.lastFireUpdates += 1;
       this.updateFire(effect, frame, this.fireDistances[index] ?? 0);
+      if (
+        frame.moodId === "backrooms" &&
+        effect.flame.material instanceof THREE.MeshStandardMaterial
+      ) {
+        effect.flame.material.emissiveIntensity =
+          1.1 * tubeStrength(frame.elapsed, index, !!frame.reducedMotion);
+        effect.flame.scale.y = effect.baseFlameScaleY;
+        effect.flame.position.y = effect.baseY;
+      }
     }
 
     if (frame.gateBeam) {
@@ -102,7 +114,7 @@ export class FixedSceneEffects {
       this.diagnostics.lastKeyBeamUpdates += 1;
     }
     for (const beam of frame.ambientBeams) {
-      tickVolumetricBeamTime(beam, frame.elapsed);
+      tickVolumetricBeamTime(beam, frame.reducedMotion ? 0 : frame.elapsed);
       this.diagnostics.lastAmbientBeamUpdates += 1;
     }
     if (frame.liquidSurfaces) {
@@ -233,16 +245,12 @@ export class FixedSceneEffects {
       }
     }
 
-    const pulse =
-      0.86 +
-      Math.sin(frame.elapsed * 9 + effect.phase) *
-        Math.sin(frame.elapsed * 4.7 + effect.phase * 1.7) *
-        0.14;
+    const pulse = flameStrength(frame.elapsed, effect.phase, !!frame.reducedMotion);
     const flameMaterials = Array.isArray(effect.flame.material)
       ? effect.flame.material
       : [effect.flame.material];
     const procedural = flameMaterials.some((material) =>
-      tickNoiseFlame(material, frame.elapsed, fade),
+      tickNoiseFlame(material, frame.reducedMotion ? frame.elapsed * 0.35 : frame.elapsed, fade),
     );
     if (procedural) {
       if (viewer) {

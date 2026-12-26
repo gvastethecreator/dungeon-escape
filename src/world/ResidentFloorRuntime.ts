@@ -41,9 +41,8 @@ export interface ResidentFloorRuntime {
   readonly fixedSceneEffects: FixedSceneEffects;
   readonly uncannyWallRuntime: UncannyWallRuntime | null;
   readonly minimapProjection: ResidentMinimapProjection | null;
-  /** Batches and selected lights stay in the resident-local slab frame. */
+  /** Batches stay in the resident-local slab frame. */
   readonly wallFireBatchRoots: readonly THREE.Group[];
-  readonly dynamicFireLights: readonly THREE.PointLight[];
   /** Enemy seats and batches share this floor-local scene frame. */
   readonly enemyRuntime: ResidentEnemyRuntime | null;
 }
@@ -87,8 +86,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   private mutableMinimapProjection: ResidentMinimapProjection | null = null;
   private readonly mutableWallFireBatchRoots: THREE.Group[] = [];
   readonly wallFireBatchRoots: readonly THREE.Group[] = this.mutableWallFireBatchRoots;
-  private readonly mutableDynamicFireLights: THREE.PointLight[] = [];
-  readonly dynamicFireLights: readonly THREE.PointLight[] = this.mutableDynamicFireLights;
   private mutableEnemyRuntime: ResidentEnemyRuntime | null = null;
   private disposed = false;
 
@@ -235,11 +232,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     });
   }
 
-  registerDynamicFireLight(light: THREE.PointLight): void {
-    this.assertActive();
-    this.mutableDynamicFireLights.push(light);
-  }
-
   /** Attach the one enemy owner before it creates any floor-local batches. */
   attachEnemyRuntime(runtime: ResidentEnemyRuntime): void {
     this.assertActive();
@@ -319,7 +311,6 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
       clean(() => this.mutableMinimapProjection?.clear());
       this.mutableMinimapProjection = null;
       this.mutableWallFireBatchRoots.length = 0;
-      this.mutableDynamicFireLights.length = 0;
     }
     if (hasCleanupError) throw cleanupError;
   }
