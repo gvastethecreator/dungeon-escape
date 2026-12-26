@@ -458,15 +458,31 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           phaseOffset: this.mutableAnimationBatches.size * 0.03125,
         });
         const billboardGeometry = new THREE.PlaneGeometry(1, 1);
-        // A flat quad has one tangent frame. Reuse it across the whole batch
-        // instead of reconstructing it from UV derivatives for every fragment.
+        // WebGPU guarantees eight vertex buffers. Keep the small per-creature
+        // details together so normal-mapped quads fit that budget as well.
+        const stride = material.normalMap ? 12 : 10;
+        const details = new THREE.InstancedInterleavedBuffer(
+          new Float32Array(specs.length * stride),
+          stride,
+        ).setUsage(THREE.DynamicDrawUsage);
+        billboardGeometry.setAttribute(
+          "aExtraEyes",
+          new THREE.InterleavedBufferAttribute(details, 4, 0),
+        );
+        billboardGeometry.setAttribute(
+          "aIris",
+          new THREE.InterleavedBufferAttribute(details, 2, 4),
+        );
+        billboardGeometry.setAttribute(
+          "aCoat",
+          new THREE.InterleavedBufferAttribute(details, 4, 6),
+        );
         if (material.normalMap) {
+          // Reuse one tangent frame instead of reconstructing it per fragment.
           billboardGeometry.computeTangents();
           billboardGeometry.setAttribute(
             "aShaft",
-            new THREE.InstancedBufferAttribute(new Float32Array(specs.length * 2), 2).setUsage(
-              THREE.DynamicDrawUsage,
-            ),
+            new THREE.InterleavedBufferAttribute(details, 2, 10),
           );
         }
         const visibilityAttribute = new THREE.InstancedBufferAttribute(
@@ -474,24 +490,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           1,
         );
         billboardGeometry.setAttribute("aEnemyEyes", eyeAttribute);
-        for (const [name, size] of [
-          ["aExtraEyes", 4],
-          ["aIris", 2],
-        ] as const) {
-          billboardGeometry.setAttribute(
-            name,
-            new THREE.InstancedBufferAttribute(
-              new Float32Array(specs.length * size),
-              size,
-            ).setUsage(THREE.DynamicDrawUsage),
-          );
-        }
-        billboardGeometry.setAttribute(
-          "aCoat",
-          new THREE.InstancedBufferAttribute(new Float32Array(specs.length * 4), 4).setUsage(
-            THREE.DynamicDrawUsage,
-          ),
-        );
         billboardGeometry.setAttribute("aEnemyVisibility", visibilityAttribute);
         billboardGeometry.setAttribute("aEnemyAtlasFrame", atlasFrameAttribute);
         this.mutableVisibilityAttributes.add(visibilityAttribute);
