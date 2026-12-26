@@ -2448,14 +2448,21 @@ export class StaticDungeonScene {
         : facets || id === "molten"
           ? new THREE.OctahedronGeometry(1)
           : new THREE.BoxGeometry(1, 1, 1),
-      id === "frost"
-        ? new THREE.MeshBasicMaterial({ color: roomLight.frost.shaft, vertexColors: true })
-        : new THREE.MeshStandardMaterial({
-            color: 0x161413,
-            emissive: roomLight[id].shaft,
-            emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
-            roughness: 0.94,
-          }),
+      id === "obsidian"
+        ? new THREE.MeshBasicMaterial({
+            color: roomLight.obsidian.shaft,
+            vertexColors: true,
+            transparent: true,
+            depthWrite: false,
+          })
+        : id === "frost"
+          ? new THREE.MeshBasicMaterial({ color: roomLight.frost.shaft, vertexColors: true })
+          : new THREE.MeshStandardMaterial({
+              color: 0x161413,
+              emissive: roomLight[id].shaft,
+              emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
+              roughness: 0.94,
+            }),
       count,
     );
     if (id === "frost") {
@@ -2473,6 +2480,18 @@ export class StaticDungeonScene {
         }
       }
       crystal.setAttribute("color", colors);
+    }
+    if (id === "obsidian") {
+      // Let the stone show through the fissure. Each face catches a different
+      // share of the violet spill and loses it towards the tip.
+      const { position, normal } = source.geometry.attributes;
+      const colors = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
+      for (let i = 0; i < position.count; i++) {
+        const face = 0.36 + 0.16 * normal.getX(i) - 0.22 * normal.getZ(i);
+        const edge = Math.abs(position.getY(i));
+        colors.setXYZW(i, face, face, face, 0.72 * (1 - edge));
+      }
+      source.geometry.setAttribute("color", colors);
     }
     source.name = mood.label + " light source";
     source.userData.warmupVariant = "room-light";
