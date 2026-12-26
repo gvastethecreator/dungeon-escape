@@ -2652,8 +2652,12 @@ export class StaticDungeonScene {
     const wallBudget = wallDefinitions.length * copiesPerDefinition.wall;
     const ceilingBudget = ceilingDefinitions.length * copiesPerDefinition.ceiling;
     const maxProps = wallBudget + ceilingBudget;
-    const wallCandidatesPerRoom = Math.ceil(wallBudget / Math.max(rooms.length, 1)) + 1;
-    const ceilingCandidatesPerRoom = Math.ceil(ceilingBudget / Math.max(rooms.length, 1)) + 3;
+    // These seats also exclude enemy spawns. Thin only the visible dressing,
+    // keeping each seed's gameplay occupancy and random sequence intact.
+    const wallSeatsBudget = wallDefinitions.length * 5;
+    const ceilingSeatsBudget = ceilingDefinitions.length * 4;
+    const wallCandidatesPerRoom = Math.ceil(wallSeatsBudget / Math.max(rooms.length, 1)) + 1;
+    const ceilingCandidatesPerRoom = Math.ceil(ceilingSeatsBudget / Math.max(rooms.length, 1)) + 3;
 
     const wallCandidates: Array<{
       seat: ReturnType<typeof collectRoomWallSeats>[number];
@@ -2683,7 +2687,11 @@ export class StaticDungeonScene {
         }
       }
     }
-    const selectedWalls = selectWithEntrance(wallCandidates, wallBudget, dungeon.seedHash + 101);
+    const selectedWalls = selectWithEntrance(
+      wallCandidates,
+      wallSeatsBudget,
+      dungeon.seedHash + 101,
+    );
     selectedWalls.forEach(({ seat }) =>
       placementOverlay.mark(seat.cell.x, seat.cell.y, FloorOccupancyBit.WallDecoration),
     );
@@ -2709,24 +2717,24 @@ export class StaticDungeonScene {
     }
     const selectedCeilings = selectWithEntrance(
       ceilingCandidates,
-      ceilingBudget,
+      ceilingSeatsBudget,
       dungeon.seedHash + 307,
     );
     selectedCeilings.forEach(({ cell }) =>
       placementOverlay.mark(cell.x, cell.y, FloorOccupancyBit.CeilingDecoration),
     );
 
-    const wallPlacements = selectedWalls.map((candidate, index) => ({
+    const wallPlacements = selectedWalls.slice(0, wallBudget).map((candidate, index) => ({
       ...candidate,
       definition: balancedBiomeDecorItem(wallDefinitions, index, dungeon.seedHash + 401),
     }));
-    const ceilingPlacements = selectedCeilings.map((candidate, index) => ({
+    const ceilingPlacements = selectedCeilings.slice(0, ceilingBudget).map((candidate, index) => ({
       ...candidate,
       definition: balancedBiomeDecorItem(ceilingDefinitions, index, dungeon.seedHash + 431),
     }));
 
-    wallPlacements.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
-    ceilingPlacements.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
+    selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
+    selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
 
     this.requireCurrentResidentFloor(
       "Biome decor diagnostics",
@@ -2858,14 +2866,12 @@ export class StaticDungeonScene {
       const p = gridToWorld(dungeon, cell, this.tileSize);
       const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
       const width = definition.worldSize.width * scale;
-      const height = definition.worldSize.height * scale;
-      const span = Math.max(width, height);
-      const geometry = relief
-        ? new THREE.PlaneGeometry(span, span)
-        : new THREE.PlaneGeometry(width, height);
+      const rawHeight = definition.worldSize.height * scale;
+      const height = relief ? Math.max(width, rawHeight) : rawHeight;
+      const geometry = new THREE.PlaneGeometry(relief ? height : width, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
-        (definition.anchor.y - 0.5) * (relief ? span : height),
+        (definition.anchor.y - 0.5) * height,
         0,
       );
       applyBiomeDecorAtlasUv(geometry, definition.slot);
@@ -3031,12 +3037,9 @@ export class StaticDungeonScene {
         const count = Math.max(
           1,
           Math.min(
-            relief ? 5 : 10,
+            10,
             Math.round(
-              (hangingArea / 14) *
-                this.decorDensity *
-                (relief ? 1.1 : 2.6) *
-                profile.hangingDensity +
+              (hangingArea / 14) * this.decorDensity * 2.6 * profile.hangingDensity +
                 (room.width >= 6 || room.height >= 6 ? 1.2 : 0.35),
             ),
           ),
@@ -3051,7 +3054,7 @@ export class StaticDungeonScene {
             Array<{ cell: GridCell; rot: number; y: number; scaleY?: number }>
           >();
           const lengthScales = [0.52, 0.72, 0.92, 1.12, 1.32];
-          for (const seat of cells) {
+          for (const [seatIndex, seat] of cells.entries()) {
             // Bias toward the primary kind, but mix the full biome hang pool.
             const kind =
               random.next() < 0.68
@@ -3064,6 +3067,8 @@ export class StaticDungeonScene {
             const style = kindHash % 2;
             const lengthScale = lengthScales[random.integer(0, lengthScales.length - 1)]!;
             const key = `${kind}:${style}`;
+            const rot = random.next() * Math.PI * 2;
+            if (relief && seatIndex % 2) continue;
             let template = hangingTemplates.get(key);
             if (!template) {
               template = this.getAtmosphereTemplate(
@@ -3075,7 +3080,7 @@ export class StaticDungeonScene {
             const list = byTemplate.get(template) ?? [];
             list.push({
               cell: seat.cell,
-              rot: random.next() * Math.PI * 2,
+              rot,
               y: this.wallHeight,
               scaleY: lengthScale,
             });
@@ -3100,7 +3105,7 @@ export class StaticDungeonScene {
         ),
     );
     const corridorHangCount = Math.min(
-      relief ? 6 : 12,
+      12,
       Math.max(0, Math.round((corridorHangSeats.length / 8) * this.decorDensity)),
     );
     const selectedCorridorHangs = pickSpreadSeats(
@@ -3118,12 +3123,14 @@ export class StaticDungeonScene {
       for (const cell of selectedCorridorHangs) this.reserveCeilingObjectCell(cell);
       hangingPlacements.push({
         template,
-        cells: selectedCorridorHangs.map((cell, index) => ({
-          cell,
-          rot: (index * 2.399963 + random.next() * 0.35) % (Math.PI * 2),
-          y: this.wallHeight,
-          scaleY: 0.62 + (index % 4) * 0.18,
-        })),
+        cells: selectedCorridorHangs
+          .filter((_, i) => !relief || i % 2 === 0)
+          .map((cell, index) => ({
+            cell,
+            rot: (index * 2.399963 + random.next() * 0.35) % (Math.PI * 2),
+            y: this.wallHeight,
+            scaleY: 0.62 + (index % 4) * 0.18,
+          })),
       });
     }
 

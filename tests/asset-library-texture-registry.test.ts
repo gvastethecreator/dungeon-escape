@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
-import { AssetLibrary, ITEM_FRAMES } from "../src/world/AssetLibrary";
+import { AssetLibrary, ITEM_FRAMES, spriteRelief } from "../src/world/AssetLibrary";
 import { ENEMY_ANIMATIONS } from "../src/world/EnemySpriteAtlas";
 
 function layerTextures(layer: {
@@ -36,7 +36,9 @@ describe("AssetLibrary texture registration", () => {
       expect(pending).toHaveLength(0);
       const flask = assets.item(ITEM_FRAMES.resolveFlask);
       const key = assets.item(ITEM_FRAMES.ironKey);
-      expect(pending).toHaveLength(1);
+      expect(pending).toHaveLength(2);
+      expect(spriteRelief(key)!.source).toBe(spriteRelief(flask)!.source);
+      expect(spriteRelief(key)!.offset.equals(key.offset)).toBe(true);
       expect(key).not.toBe(flask);
       expect(key.source).toBe(flask.source);
       expect(key.version).toBe(0);
@@ -44,12 +46,15 @@ describe("AssetLibrary texture registration", () => {
       const keyOffset = key.offset.clone();
       flask.offset.set(0, 0);
       expect(key.offset.equals(keyOffset)).toBe(true);
-      expect(registry.diagnostics().pending).toBe(2);
+      expect(registry.diagnostics().pending).toBe(4);
 
       registry.setSmoothing(true);
       const loaded = pending[0]!;
       loaded.texture.image = { width: 8, height: 8 };
       loaded.onLoad?.(loaded.texture);
+      const relief = pending[1]!;
+      relief.texture.image = { width: 8, height: 8 };
+      relief.onLoad?.(relief.texture);
 
       expect(loaded.texture.magFilter).toBe(THREE.LinearFilter);
       expect(loaded.texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
@@ -61,7 +66,7 @@ describe("AssetLibrary texture registration", () => {
       const lateFrame = assets.item(ITEM_FRAMES.reliquary);
       expect(lateFrame.source).toBe(flask.source);
       expect(lateFrame.magFilter).toBe(THREE.LinearFilter);
-      expect(pending).toHaveLength(1);
+      expect(pending).toHaveLength(2);
       registry.setSmoothing(false);
       expect([flask, key, lateFrame].every((t) => t.magFilter === THREE.NearestFilter)).toBe(true);
       let disposals = 0;
@@ -166,9 +171,11 @@ describe("AssetLibrary texture registration", () => {
         ...layerTextures(surfaces.ceiling),
         ...Object.values(door),
         spriteProp,
+        spriteRelief(spriteProp)!,
         animation,
         enemyFrame,
         item,
+        spriteRelief(item)!,
         ...Object.values(wallArt),
       ];
       const uniqueTextures = new Set(allTextures);
