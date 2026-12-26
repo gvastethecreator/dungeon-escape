@@ -105,14 +105,14 @@ export const BURST_PROFILES: Readonly<Record<PickupBurstKind, PickupBurstProfile
   key: {
     motion: "bind",
     shape: "diamond",
-    duration: 0.92,
-    ringStart: 0.9,
-    ringEnd: 8.4,
-    ringPeakOpacity: 0.94,
-    echoPeakOpacity: 0.62,
-    sparkPeakOpacity: 1,
-    pointSize: 0.13,
-    rootLift: 2.2,
+    duration: 0.48,
+    ringStart: 0.48,
+    ringEnd: 2.25,
+    ringPeakOpacity: 0.44,
+    echoPeakOpacity: 0.16,
+    sparkPeakOpacity: 0.76,
+    pointSize: 0.055,
+    rootLift: 0.26,
     ringTilt: 0,
     echoTilt: 0,
     ringSpin: 0.72,
@@ -480,10 +480,7 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
         float mask = 0.0;
 
         if (uShape < 0.5) {
-          float diamond = abs(uv.x) + abs(uv.y);
-          float core = 1.0 - smoothstep(0.24, 0.48, diamond);
-          float glint = 1.0 - smoothstep(0.025, 0.07, min(abs(uv.x), abs(uv.y)));
-          mask = max(core, glint * smoothstep(0.48, 0.16, d));
+          mask = 1.0 - smoothstep(0.0, 0.5, d);
         } else if (uShape < 1.5) {
           vec2 drop = vec2(uv.x * 1.7, uv.y * 0.82 + 0.09);
           float body = smoothstep(0.43, 0.08, length(drop));
@@ -530,7 +527,7 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
           mask = max(outer, inner);
         }
 
-        float edge = smoothstep(0.0, 0.16, mask);
+        float edge = uShape < 0.5 ? mask * mask : smoothstep(0.0, 0.16, mask);
         float core = (1.0 - smoothstep(0.2, 0.02, d)) * edge;
         float halo = (1.0 - smoothstep(0.5, 0.12, d)) * edge;
         vec3 sparkColor = mix(uColor, uCoreColor, core * 0.82);
@@ -594,6 +591,7 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
 
   const ringMaterial = new THREE.MeshBasicMaterial({
     color: BURST_COLORS.key,
+    vertexColors: true,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -601,7 +599,16 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
     side: THREE.DoubleSide,
     toneMapped: false,
   });
-  const ringGeometry = new THREE.RingGeometry(0.22, 0.34, 32);
+  // A transparent inner and outer rim works in both renderers without a texture.
+  const ringGeometry = new THREE.RingGeometry(0.22, 0.34, 48, 6);
+  const vertices = ringGeometry.getAttribute("position");
+  const colors = new THREE.BufferAttribute(new Float32Array(vertices.count * 4), 4);
+  for (let i = 0; i < vertices.count; i++) {
+    const radius = Math.hypot(vertices.getX(i), vertices.getY(i));
+    const alpha = 1 - THREE.MathUtils.smoothstep(Math.abs(radius - 0.28), 0, 0.06);
+    colors.setXYZW(i, 1, 1, 1, alpha);
+  }
+  ringGeometry.setAttribute("color", colors);
   const ring = new THREE.Mesh(ringGeometry, ringMaterial);
   ring.name = "Pickup expanding ring";
   // Pickup FX is spawned at the loot site near the camera.
@@ -664,10 +671,10 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
 
     switch (motion) {
       case "bind": {
-        const radius = 0.12 + progress * (1.15 + seed * 0.62);
+        const radius = 0.08 + progress * (0.44 + seed * 0.28);
         x = Math.cos(angle + progress * 0.55) * radius;
         z = Math.sin(angle + progress * 0.55) * radius;
-        y = 0.12 + wave * (0.62 + seed * 0.42) + progress * 0.38;
+        y = 0.04 + wave * (0.16 + seed * 0.28) + progress * 0.18;
         break;
       }
       case "restore": {

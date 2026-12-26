@@ -70,7 +70,7 @@ export function createSparkMaterialTsl(
       sin(uTime.mul(float(1.2).add(aSeed.mul(0.8))).add(angle)).mul(0.16),
     );
     const d = length(local);
-    const diamond = float(1).sub(smoothstep(0.24, 0.48, abs(local.x).add(abs(local.y))));
+    const spark = float(1).sub(smoothstep(0, 0.5, d));
     const orb = max(
       smoothstep(0.38, 0.06, d),
       float(1).sub(smoothstep(0.035, 0.085, abs(d.sub(0.31)))),
@@ -93,7 +93,7 @@ export function createSparkMaterialTsl(
     );
     const shaped = select(
       uShape.lessThan(0.5),
-      diamond,
+      spark,
       select(
         uShape.lessThan(3.5),
         orb,
@@ -104,7 +104,7 @@ export function createSparkMaterialTsl(
         ),
       ),
     );
-    const edge = smoothstep(0.0, 0.16, shaped);
+    const edge = select(uShape.lessThan(0.5), spark.mul(spark), smoothstep(0.0, 0.16, shaped));
     const core = float(1)
       .sub(smoothstep(0.2, 0.02, d))
       .mul(edge);
