@@ -252,7 +252,7 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
     for (const [suffix, gain] of [
       ["", 0.54],
       ["-near", 0.57],
-      ["-chase", 0.81],
+      ["-chase", 1.56],
       ["-gate", 0.9],
     ] as const) {
       assets[bed + suffix] = {

@@ -110,11 +110,13 @@ class Room:
                          round(at * self.beat * sr) % self.n)
         self.events.append((part, at, voice, pitch, beats, level, pan, attack, bend))
 
-    def export(self):
+    def export(self, chase_only=False):
         (work / f"{self.name}.json").write_text(json.dumps(dict(
             bpm=self.bpm, frames=self.n, events=sorted(self.events, key=lambda e: e[1])
         )), encoding="utf8")
         for suffix, x in self.layers.items():
+            if chase_only and suffix != chase:
+                continue
             tail = fftconvolve(x, self.ir, axes=0)
             x += tail[:self.n]
             x[:len(tail)-self.n] += tail[self.n:]
@@ -204,6 +206,13 @@ def ancient():
         for j, off in enumerate([0, 1.5, 3, 4, 5.5, 6.25, 7] if i % 4 != 3 else [0, 1.5, 3, 5, 6.5]):
             p(chase, "skin", t + off, root + (7 if j % 3 else 0), 1.05, .92 if j % 3 else 1.4)
             p(chase, "pizz_string_A3", t + off + .48, root + [12, 19, 13][j % 3], .33, .6, .25)
+        # A running second tread crosses the original 3+3+2 figure.
+        for j in range(16):
+            if j in (5, 13) or (i % 4 == 3 and j > 11):
+                continue
+            p(chase, "skin", t + j / 2, root + (0, 12, 7, 12)[j % 4], .94, 1.54 if j % 2 else 1.96)
+            if j % 4 == 0:
+                p(chase, "bow", t + j / 2, root, 1.72, .53, -.1, .06, -.46)
         for j, note in enumerate([(57, 65, 64), (53, 62, 60), (62, 69, 65), (57, 64, 61)][i % 4]):
             p(gate, choir, t + [0, 3, 5][j], note - (12 if i % 4 in (1, 2) else 0), [3.2, 1.7, 2.6][j], (.75, .43, .56)[j], -.19, .24)
             p(gate, "bronze", t + [0, 3, 5][j], note - 12, 3.75, 1.06, .38)
@@ -236,6 +245,11 @@ def frost():
             if j % 3 == 0:
                 p(chase, "split", t + off, .49 + j * .055, .42, .35, .17)
                 p(chase, "skin", t + off, n + 7, .71, .72)
+        for j in range(12):
+            if i % 3 == 2 and j in (6, 7):
+                continue
+            p(chase, "skin", t + j * 2 / 3, n + (0, 7, 12)[j % 3], .8, 1.55)
+            p(chase, "glass", t + j * 2 / 3 + .31, n + (19 if j % 3 else 24), .39, .65, -.22)
         for j, note in enumerate([(62, 69, 65), (61, 64, 69), (57, 64, 68)][i % 3]):
             p(gate, "glass", t + (0, 2.5, 5)[j], note + (12 if j == 1 else 0), 4, 1.1 - j * .2, -.21)
             p(gate, "string_ensemble_A3", t + (0, 2.5, 5)[j], note - 12, (3.4, 2.1, 1.25)[j], .41 if i % 3 else .21, .22, .48)
@@ -270,6 +284,9 @@ def molten():
             p(chase, "picked_bass_A2", t + off + .05, root + [12, 13, 19][j % 3], .49, .62, .21)
             if off in (2, 7, 9.5):
                 p(chase, "muted_brass_A3", t + off, root + 24, .62, .69, .26)
+        for j in range(10):
+            p(chase, "bow", t + j, root + (0, 7, 0, 12, 1)[j % 5], .87, .52, -.12, .05, -.37)
+            p(chase, "skin", t + j + .5, root + 7, .76, 1.37 if j % 5 in (1, 4) else .83)
         for j, note in enumerate([(53, 60, 56, 55), (54, 61, 60, 53), (53, 56, 60, 64)][i % 3]):
             at = t + (0, 3, 5, 7.5)[j]
             p(gate, "muted_brass_A3", at, note, (2.4, 1.3, 2.4, .9)[j], .84 - .11 * j, .26, .23)
@@ -311,6 +328,10 @@ def backrooms():
             p(chase, "mains", at, line + (12, 19, 12, 13)[j % 4], .38, .61, .08, .013)
             if j % 3 == 0:
                 p(chase, piano, at + (i % 3) * .125, line + 24, .31, .68, -.23)
+        for j in range(16):
+            p(chase, "mains", t + j * .5, line + (0, 7, 0, 1)[j % 4], .47, .7, -.09, .02, -.7)
+            if j % 4 in (0, 3):
+                p(chase, "skin", t + j * .5 + .015, line + 5, .78, 1.14)
         for j, note in enumerate([(58.5, 65.5, 61.5, 60.5), (58.5, 60.5, 65.5, 64.5)][i % 2]):
             p(gate, "small_organ_A3", t + j * 2, note, (2.2, 1.77, 1.36, 1.62)[j], .62 - .08 * j, .23, .27)
             p(gate, piano, t + j * 2 + .18, note + (12 if i % 2 else 0), 1.5, .58, -.24)
@@ -320,4 +341,7 @@ def backrooms():
 
 cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms)}
 for name in sys.argv[3:] or cues:
-    cues[name]().export()
+    cue, _, part = name.partition(":")
+    if part not in ("", "chase"):
+        raise ValueError(name)
+    cues[cue]().export(chase_only=part == "chase")
