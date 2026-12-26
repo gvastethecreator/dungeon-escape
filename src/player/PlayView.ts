@@ -131,7 +131,7 @@ export class PlayView {
     const collect = objects.elements[15]!;
     const weight = 0.064 * recoil(collect - 0.14) + 0.09 * recoil(collect - 0.84);
     const dim = THREE.MathUtils.smoothstep(omens.elements[3]!, 0, 0.64);
-    const dip = weight + 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const dip = weight + 0.115 * recoil(fire - 1) + 0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const spin = this.ports.povPost.power.afflictions.elements[15]!;
@@ -139,6 +139,8 @@ export class PlayView {
       frame.mobilityBoostRemaining > 0
         ? Math.min(1, this.ports.povPost.power.blessings.elements[13]! / 10)
         : 0;
+    const pressure =
+      fire < 0 ? 0 : fire < 1 ? -fire * 0.83 : 1.62 * Math.max(0, 1 - (fire - 1) * 2.2);
     const jump = omens.elements[15]!;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
@@ -150,7 +152,7 @@ export class PlayView {
         this.motion,
         frame.lantern * fuelFade * (1 - 0.43 * dim),
         freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
-        frame.reducedMotion ? 0 : gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
+        frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
       );
     }
     this.motion.landingDip = landing;

@@ -1938,9 +1938,8 @@ function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
   washKind: DamageWashKind = "enemy",
 ): void {
+  if (powerMoment.inhaling) return;
   controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
-  // The rescue supplies its own flash and trauma on this presentation step.
-  if (povPost.power.clock.y === 0) return;
   damageTimer = DAMAGE_WASH_SECONDS;
   // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
   playView.shake(FEEL.trauma.hurt);
@@ -3418,15 +3417,11 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
   applyPhoenixRevive: () => {
-    world.applyPhoenixRevive(playerPosition);
+    world.rescuing = true;
     powerMoment.revive(playerPosition);
   },
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
-  playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
-  showPhoenixBanner: () => {
-    showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200);
-  },
   addHitTrauma: (amount) => playView.shake(amount),
   flash: (kind) => {
     if (povPost.power.clock.y !== 0) flash(kind);
@@ -3677,7 +3672,7 @@ function frame(now: number): void {
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  const delta = frameDelta - pauseTime;
+  let delta = frameDelta - pauseTime;
   lastFrameMs = now;
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
@@ -3702,6 +3697,17 @@ function frame(now: number): void {
   const inputFrame = playInput.update(delta);
   const simulationActive =
     inputFrame !== null && (controller.getState().locked || pause.pointerFree);
+  if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
+    delta = powerMoment.rescueDelta(delta, reducedMotion);
+    if (!powerMoment.inhaling) {
+      world.applyPhoenixRevive(povPost.power.pyre);
+      audio.playPhoenixRevive(playerPosition);
+      if (!reducedMotion) {
+        playView.shake(0.64);
+        if (mapper.usingPad) mapper.rumble(0.92, 0.68, 230);
+      }
+    }
+  }
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();

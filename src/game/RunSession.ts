@@ -204,6 +204,7 @@ export function applyWorldUpdate(
         session.resolve = phoenixReviveResolve();
         session.runMode = "playing";
         effects.phoenixRevive = true;
+        effects.playEnemyHit = false;
         effects.phoenixCharges = phoenix.charges;
         effects.endOverlay = undefined;
         effects.flash = "event";

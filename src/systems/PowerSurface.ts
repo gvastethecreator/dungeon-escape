@@ -4,7 +4,7 @@ import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 // Use explicit texel reads so branches can skip all work between events.
 const surface = /* glsl */ `
   float ice = clock.x;
-  float fire = clock.y;
+  float fire = clock.y-1.0;
   float motion = clock.w;
   if (ice < 0.0 && fire < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
   vec3 c = source;

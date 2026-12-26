@@ -662,6 +662,7 @@ export class DungeonWorld {
     this.collectedKeys.clear();
     this.gateOpen = false;
     this.lockedExitCooldown = 0;
+    this.rescuing = false;
     this.elapsed = 0;
     this.ambientTime = 0;
     this.previousEye = undefined;
@@ -1353,6 +1354,7 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
+    if (this.rescuing) damage = 0;
     out.damage = damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
@@ -1376,6 +1378,7 @@ export class DungeonWorld {
   }
 
   private previousEye?: THREE.Vector3;
+  rescuing = false;
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
@@ -1727,6 +1730,7 @@ export class DungeonWorld {
    * Arms annihilation pulse only — no ambient phoenix motes while equipped.
    */
   applyPhoenixRevive(viewer: { x: number; y: number; z: number }): void {
+    this.rescuing = false;
     this.matter?.strike(viewer, true);
     this.powers.phoenixCharges = 0;
     for (const a of this.enemies) {

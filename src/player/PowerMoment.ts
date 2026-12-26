@@ -39,6 +39,22 @@ export class PowerMoment {
     this.power.pyre.copy(position);
     this.power.pyre.y -= PLAYER_COMBAT_EYE_HEIGHT;
   }
+  // The first unit of the rescue clock is normalized real time. Once
+  // the wings open, the same channel measures seconds after ignition.
+  get inhaling() {
+    const age = this.power.clock.y;
+    return age >= 0 && age < 1;
+  }
+  rescueDelta(dt: number, reduced: boolean) {
+    if (!this.inhaling) return dt;
+    const duration = reduced ? 0.34 : 1.06;
+    const start = this.power.clock.y * duration;
+    const held = Math.min(dt, duration - start);
+    const rate = reduced ? 0.62 : 0.135;
+    const ramp = Math.min(1, (start + held * 0.5) / 0.08);
+    this.power.clock.y = start + dt >= duration ? 1 : (start + dt) / duration;
+    return dt - held * ramp * (1 - rate);
+  }
   step(
     camera: THREE.PerspectiveCamera,
     world: DungeonWorld,
@@ -61,9 +77,9 @@ export class PowerMoment {
       clock.x = Math.max(TIME_FREEZE_DURATION_SECONDS, clock.x + delta);
       if (clock.x > TIME_FREEZE_DURATION_SECONDS + 0.65) clock.x = -1;
     }
-    if (clock.y >= 0) {
+    if (clock.y >= 1) {
       clock.y += delta;
-      if (clock.y > 2.65) clock.y = -1;
+      if (clock.y > 5.2) clock.y = -1;
     }
     clock.w = reduced ? 0 : 1;
     relic.w = 0;
