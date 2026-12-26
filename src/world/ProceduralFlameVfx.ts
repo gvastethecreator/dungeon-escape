@@ -367,7 +367,7 @@ export function createNoiseFlame(
   return createNoiseFlameGlsl(options);
 }
 
-function noiseFlameHandles(material: THREE.Material): NoiseFlameUniformHandles | null {
+export function noiseFlameHandles(material: THREE.Material): NoiseFlameUniformHandles | null {
   if (material.userData.noiseFlame !== true) return null;
   const handles = material.userData.noiseFlameHandles as NoiseFlameUniformHandles | undefined;
   return handles ?? null;

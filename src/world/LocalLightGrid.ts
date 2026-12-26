@@ -31,6 +31,9 @@ export class LocalLightGrid {
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
   private readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
+  // One visibility ray per source and destination tile, shared by all
+  // texels in that tile. Values are reset at each new tile row.
+  private readonly visibility = new Int8Array(SIZE);
   private readonly columns = new Int32Array(SIZE);
   private readonly mask = new Uint8Array(SIZE * SIZE * 4);
   private readonly ranks = new Float32Array(this.pool.length);
@@ -115,17 +118,27 @@ export class LocalLightGrid {
     const d = Math.max(0.1, Math.hypot(dx, dz));
     if (d > 9) return;
     const length = torch * Math.min(3, (d * h) / Math.max(0.3, light.y - h));
-    const reach = radius * 1.8 + length;
+    // Sweep the soft disk along its projected segment. Cells outside its
+    // bounding box never receive shadow, even at the softest edge.
+    const edge = radius * 1.8;
     const cx = (x - this.transform.x) / STEP - 0.5,
       cy = (z - this.transform.y) / STEP - 0.5;
-    for (let j = Math.ceil(cy - reach / STEP); j <= cy + reach / STEP; j++) {
-      for (let i = Math.ceil(cx - reach / STEP); i <= cx + reach / STEP; i++) {
-        const u = (i - cx) * STEP,
-          v = (j - cy) * STEP;
+    const endX = cx + (length * dx) / (d * STEP);
+    const endY = cy + (length * dz) / (d * STEP);
+    const left = Math.max(1, Math.ceil(Math.min(cx, endX) - edge / STEP));
+    const right = Math.min(SIZE - 2, Math.max(cx, endX) + edge / STEP);
+    const top = Math.max(1, Math.ceil(Math.min(cy, endY) - edge / STEP));
+    const bottom = Math.min(SIZE - 2, Math.max(cy, endY) + edge / STEP);
+    for (let j = top; j <= bottom; j++) {
+      const v = (j - cy) * STEP;
+      for (let i = left; i <= right; i++) {
+        const u = (i - cx) * STEP;
         const t = THREE.MathUtils.clamp((u * dx + v * dz) / d, 0, length);
-        const lateral = Math.hypot(u - (t * dx) / d, v - (t * dz) / d);
-        const weight = 1 - THREE.MathUtils.smoothstep(lateral, radius * 0.45, radius * 1.8);
-        if (i < 1 || j < 1 || i >= SIZE - 1 || j >= SIZE - 1) continue;
+        const lx = u - (t * dx) / d,
+          lz = v - (t * dz) / d;
+        const distanceSq = lx * lx + lz * lz;
+        if (distanceSq >= edge * edge) continue;
+        const weight = 1 - THREE.MathUtils.smoothstep(Math.sqrt(distanceSq), radius * 0.45, edge);
         const k = (j * SIZE + i) * 4 + 3;
         this.data[k] = Math.max(this.data[k]!, weight * 217 * (1 - t / (length + 0.1)));
       }
@@ -150,34 +163,48 @@ export class LocalLightGrid {
     // any clamped channel. Shaft patterns and hand highlights are separate.
     const skipDim = p !== this.hand && shaftTime === undefined;
     const halfByte = 0.5 / Math.max(1, this.color.r, this.color.g, this.color.b);
+    let lastRow = -Infinity;
+    const startX = Math.max(1, Math.ceil(cx - r));
+    const firstColumn = this.columns[startX]!;
+    const { r: red, g: green, b: blue } = this.color;
+    const hand = p === this.hand;
     const limitX = Math.min(SIZE - 2, cx + r);
     const limitY = Math.min(SIZE - 2, cy + r);
     for (let j = Math.max(1, Math.ceil(cy - r)); j <= limitY; j++) {
       const dz = (j - cy) * STEP;
       this.sample.z = p.z + dz;
+      const row = Math.floor(this.sample.z / tile + dungeon.height / 2);
+      if (row !== lastRow) {
+        this.visibility.fill(0);
+        lastRow = row;
+      }
       let column = -Infinity,
         visible = false;
-      for (let i = Math.max(1, Math.ceil(cx - r)); i <= limitX; i++) {
+      for (let i = startX; i <= limitX; i++) {
         const dx = (i - cx) * STEP;
         const d2 = dx * dx + dz * dz;
         const falloff = 1 - d2 / (radius * radius);
         if (falloff <= 0) continue;
         let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
         if (skipDim && energy < halfByte - 1e-10) continue;
-        this.sample.x = p.x + dx;
         const index = (j * SIZE + i) * 4;
         if (this.data[index + 3] === 255) continue;
-        // Occlusion changes at tile boundaries. Adjacent samples on this
-        // row share a ray until the target crosses into another column.
-        const target = Math.floor(this.sample.x / tile + dungeon.width / 2);
+        const target = this.columns[i]!;
         if (target !== column) {
           column = target;
-          visible = hasGridLineOfSight(dungeon, this.origin, this.sample, tile);
+          const slot = target - firstColumn;
+          const known = this.visibility[slot];
+          if (known) visible = known > 0;
+          else {
+            this.sample.x = p.x + dx;
+            visible = hasGridLineOfSight(dungeon, this.origin, this.sample, tile);
+            this.visibility[slot] = visible ? 1 : -1;
+          }
         }
         if (!visible) continue;
         if (shaftTime !== undefined) energy *= this.pattern(dx, dz, shaftTime);
         // Reserve headroom in the dominant channel, including blue and teal flames.
-        if (p === this.hand) {
+        if (hand) {
           const peak = Math.max(this.data[index]!, this.data[index + 1]!, this.data[index + 2]!);
           if (peak + energy > 255) {
             const retain = (255 - energy) / peak;
@@ -186,9 +213,9 @@ export class LocalLightGrid {
             this.data[index + 2] *= retain;
           }
         }
-        this.data[index] += this.color.r * energy;
-        this.data[index + 1] += this.color.g * energy;
-        this.data[index + 2] += this.color.b * energy;
+        this.data[index] += red * energy;
+        this.data[index + 1] += green * energy;
+        this.data[index + 2] += blue * energy;
       }
     }
   }
@@ -473,16 +500,20 @@ export class LocalLightGrid {
         }
         continue;
       }
-      const shaft = runtime.ambientBeams.find(
-        (b) => b.visible && Math.hypot(p.x - b.position.x, p.z - b.position.z) < profile.radius,
-      );
+      const reach = profile.radius * 1.5;
+      let shaft, source;
+      for (const beam of runtime.ambientBeams) {
+        if (!beam.visible) continue;
+        const dx = p.x - beam.position.x,
+          dz = p.z - beam.position.z;
+        const spanSq = dx * dx + dz * dz;
+        if (spanSq < profile.radius * profile.radius) {
+          shaft = source = beam;
+          break;
+        }
+        if (rim && !source && spanSq < reach * reach) source = beam;
+      }
       if (rim) {
-        const reach = profile.radius * 1.5;
-        const source =
-          shaft ??
-          runtime.ambientBeams.find(
-            (b) => b.visible && Math.hypot(p.x - b.position.x, p.z - b.position.z) < reach,
-          );
         let side = 0,
           top = 0;
         if (source && hasGridLineOfSight(dungeon, p, source.position, tile)) {
@@ -540,7 +571,7 @@ export class LocalLightGrid {
         wardLights++;
       }
       const hunt = actor.pursuer?.active;
-      const source = fx.eyePower ? fx.eyeLight : p;
+      const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;
       const ember = fx.event === "fire" ? Math.max(0, fx.coat.z) : 0;
       const power =
@@ -555,11 +586,11 @@ export class LocalLightGrid {
       );
       if (ember > 0) this.color.setHex(0xff5b12);
       if (fever > 0) this.color.lerp(this.muzzle, fever * 0.67);
-      this.spill(dungeon, tile, source, ember > 0 ? fireRadius : 2.65, power);
+      this.spill(dungeon, tile, eyePosition, ember > 0 ? fireRadius : 2.65, power);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Cast the creature's bounce from behind its billboard. At the
         // centre of the sprite inverse-square lighting burns through fur.
-        const spill = this.position.copy(source);
+        const spill = this.position.copy(eyePosition);
         if (ember > 0 && !fx.eyePower) spill.add(fx.offset);
         const back = 0.53 / Math.max(0.1, distance);
         spill.x += (p.x - viewer.x) * back;
