@@ -15,6 +15,8 @@ export type AudioCue =
   | "step"
   | "dash"
   | "jump"
+  | "wallJump"
+  | "pursuer"
   | "land"
   | "pickup"
   | "damage"
@@ -254,6 +256,10 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   },
   dash: { file: "dash.opus", group: "sfx", gain: 0.57 },
   jump: { file: "jump.opus", group: "sfx", gain: 0.36 },
+  "wall-jump": { file: "wall-jump.opus", group: "sfx", gain: 0.41 },
+  pursuer: { file: "pursuer.opus", group: "threat", gain: 0.7 },
+  "ice-tick": { file: "ice-tick.opus", group: "sfx", gain: 0.58 },
+  "ice-break": { file: "ice-break.opus", group: "sfx", gain: 0.68 },
   land: { file: "land.opus", group: "sfx", gain: 0.42 },
   "step-stone-a": { file: "step-stone-a.opus", group: "sfx", gain: 0.11 },
   "step-stone-b": { file: "step-stone-b.opus", group: "sfx", gain: 0.1 },
@@ -366,7 +372,9 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "music-biome-select": { file: "music-biome-select.ogg", group: "music", gain: 0.5 },
   "music-win": { file: "music-win.ogg", group: "music", gain: 0.52 },
   "music-lose": { file: "music-lose.ogg", group: "music", gain: 0.48 },
-  "music-biome-ancient": { file: "music-biome-ancient.ogg", group: "music", gain: 0.34 },
+  "music-biome-ancient": { file: "music-biome-ancient.ogg", group: "music", gain: 0.54 },
+  "music-ancient-near": { file: "music-biome-ancient-near.ogg", group: "music", gain: 0.57 },
+  "music-ancient-chase": { file: "music-biome-ancient-chase.ogg", group: "music", gain: 0.81 },
   "music-biome-molten": { file: "music-biome-molten.ogg", group: "music", gain: 0.32 },
   "music-biome-frost": { file: "music-biome-frost.ogg", group: "music", gain: 0.35 },
   "music-biome-grim": { file: "music-biome-grim.ogg", group: "music", gain: 0.34 },
@@ -380,7 +388,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "music-biome-ancient-gate": {
     file: "music-biome-ancient-portal.ogg",
     group: "music",
-    gain: 0.4,
+    gain: 0.9,
   },
   "music-biome-molten-gate": {
     file: "music-biome-molten-portal.ogg",
@@ -483,6 +491,8 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
   spawn: "gate-open",
   dash: "dash",
   jump: "jump",
+  wallJump: "wall-jump",
+  pursuer: "pursuer",
   land: "land",
   damage: "damage",
   win: "win",

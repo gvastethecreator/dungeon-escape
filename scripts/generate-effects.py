@@ -1,4 +1,4 @@
-"""Build every non-musical runtime cue from the game's live asset catalog."""
+"""Build synthetic cues outside the layered ancient-foley.py bank."""
 import argparse
 import json
 import subprocess
@@ -145,7 +145,7 @@ CHIMES = {
     "slow-curse": (220, [0, -2, -7]), "frenzy-curse": (294, [0, 6, 1, 6]),
     "gloom-curse": (147, [6, 0, -1]), "mirror-curse": (523, [0, 6, 0]),
     "spin-curse": (330, [0, 3, 6, 9, 6]), "chest-reward": (523, [0, 7, 14]),
-    "portal-open": (196, [0, 7, 12, 15, 19]), "win": (392, [0, 4, 7, 14, 16, 19]),
+    "win": (392, [0, 4, 7, 14, 16, 19]),
     "lose": (196, [7, 3, 2, -5]), "power-phoenix-revive": (392, [0, 4, 7, 12, 16, 24]),
 }
 
@@ -154,10 +154,10 @@ def chime(s, name):
     key = name.removeprefix("pickup-").removesuffix("-v2")
     freq, notes = CHIMES[key]
     dark = "curse" in key or key == "lose"
-    broad = key in ("win", "lose", "portal-open", "power-phoenix-revive")
+    broad = key in ("win", "lose", "power-phoenix-revive")
     gap = .125 if broad else .045 if "v2" in name else .07
     start = .095 if key == "chest-reward" else 0
-    if key in ("stone", "shotgun", "portal-open"):
+    if key in ("stone", "shotgun"):
         s.latch(0, 520 if key == "stone" else 385)
     if key in ("hand-torch", "phoenix-egg", "power-phoenix-revive"):
         s.air(0, .62, 340, 3600, .57, attack=.027)
@@ -189,22 +189,6 @@ def design(s, name):
         for i, f in enumerate(pitches[name[3:]]):
             s.brass(i*.047, .065 if name in ("ui-hover", "ui-tick") else .14, f, .67)
         return -34 if name == "ui-hover" else -31
-    if name in ("jump", "dash"):
-        for i in range(7):
-            low = 180 + (6-i if name == "dash" else i)*95
-            s.air(i*.016, .14, low, low*2.5, .34, attack=.018)
-        s.tone(0, .16, 94 if name == "dash" else 191, .52, 160 if name == "dash" else -103)
-        return -24
-    if name.startswith("step-") or name == "land":
-        pitch = 87 if name == "land" else (142 if name.endswith("a") else 120)
-        s.impact(0, pitch, .78)
-        s.air(.039, .115, 400, 2900, .21)
-        if "water" in name:
-            for i in range(9):
-                s.tone(.012*i, .11, s.rng.uniform(520, 1240), .14, -311)
-            s.air(.029, .28, 1400, 5400, .33, attack=.022)
-            return -31
-        return -25 if name == "land" else -29
     if name == "torch-crackle":
         s.air(0, 1.27, 110, 850, .25, attack=.08, decay=2.7)
         for i in range(22):
@@ -218,18 +202,8 @@ def design(s, name):
         s.layer(.037, np.tanh(2*np.sin(TAU*t*hz+.58*np.sin(122*t))), .19, .04, 2)
         s.impact(.33, 76, 1 if name == "door-close" else .47)
         return -23
-    if name == "shotgun-fire":
-        s.air(0, .13, 400, 6800, .66, attack=.0004)
-        s.air(.006, .45, 74, 810, .93)
-        s.tone(0, .38, 63, 1.25, 142)
-        for delay in (.067, .116, .19):
-            s.air(delay, .55, 105, 1560, .025/delay)
-        return -18
-    if name in ("shotgun-pump", "shotgun-dry"):
+    if name == "shotgun-dry":
         s.latch(0, 764)
-        if name.endswith("pump"):
-            s.air(.016, .205, 270, 3300, .45, attack=.038, decay=2.4)
-            s.latch(.137, 412)
         return -23
     if name in ("damage", "power-cull-brand-kill", "power-annihilation-pulse"):
         s.impact(0, 72, .92)
@@ -256,6 +230,13 @@ def main():
         'console.log(JSON.stringify(listAudioAssets().map(([,a])=>a.file)))'
     ], cwd=ROOT)
     for file in sorted(set(json.loads(catalog))):
+        # Do not overwrite the layered bank produced by ancient-foley.py.
+        if Path(file).stem in {
+            "step-stone-a", "step-stone-b", "step-water-a", "step-water-b", "wall-jump",
+            "jump", "land", "dash", "shotgun-fire", "shotgun-pump", "pickup-stone-v2",
+            "pickup-time-freeze-v2", "ice-tick", "ice-break", "portal-open", "pursuer",
+        } or file.startswith(("enemy-ratling-v", "enemy-ratling-attack-v")):
+            continue
         if file.endswith(".opus") and file.startswith(args.prefix):
             name = Path(file).stem
             sound = Sound(name)

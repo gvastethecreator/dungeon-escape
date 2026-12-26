@@ -3564,8 +3564,9 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
   // Threat reactions and soundscape timers advance only during active play.
   if (simulationActive) {
-    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("enemyGrowl");
+    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("pursuer");
     audio.setThreatDistance(currentThreatDistance);
+    audio.syncFreeze(world.timeFreezeRemaining);
     audio.tick(delta);
   } else {
     audio.setThreatDistance(null);
@@ -3682,7 +3683,7 @@ function frame(now: number): void {
   updateDashHud(result.stamina);
   if (simulationActive) {
     if (result.dashStarted) audio.play("dash");
-    if (result.jumped) audio.play("jump");
+    if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {

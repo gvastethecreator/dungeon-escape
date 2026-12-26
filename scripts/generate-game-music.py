@@ -1,4 +1,4 @@
-"""Render the original 16-bar score for the menu, campaign and open gates."""
+"""Render the 16-bar cues. Ancient has its own adaptive score in ancient-score.py."""
 import argparse
 from functools import lru_cache
 
@@ -20,7 +20,7 @@ SCORES = [
     ("biome-select", "choose_the_descent", 64, "dorian", 76, 10, "glass", (0,1,5,4,2), (0,-1,3,4,0,2,5,-1)),
     ("win", "open_air", 67, "ionian", 84, 8, "flute", (2,4,7,8,4), (0,3,5,4,2,3,4,0)),
     ("lose", "last_wick", 62, "aeolian", 54, 6, "piano", (4,3,0,-1,-3), (0,5,3,0,-1,-2,3,4)),
-    ("ancient", None, 62, "phrygian", 62, 10, "reed", (1,0,4,2,-1), (0,1,0,-2,3,2,1,-1)),
+    # Ancient is rendered separately by ancient-score.py.
     ("molten", None, 64, "phrygian", 70, 8, "wire", (0,-1,1,4,3), (0,-1,1,0,3,1,-2,1)),
     ("frost", None, 66, "dorian", 58, 6, "flute", (7,4,1,2,5), (0,3,2,5,0,-1,4,3)),
     ("grim", None, 60, "aeolian", 64, 6, "reed", (2,-1,0,4,3), (0,5,-1,0,3,2,-2,-1)),

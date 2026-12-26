@@ -1,5 +1,6 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
+import { AncientScore } from "./AncientScore";
 import type { FootstepSurface } from "./FootstepSurface";
 import { musicTrackForBiome, type MusicTrack } from "./AudioMusicPolicy";
 import { SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
@@ -53,6 +54,7 @@ export interface AudioAnchor extends AudioPosition {
 
 export interface EnemyAudioAnchor extends AudioAnchor {
   voice: CreatureVoice;
+  pursuing?: boolean;
 }
 
 export interface DungeonAudioFrame {
@@ -86,6 +88,10 @@ export interface AudioLoadDiagnostics {
   backgroundPrefetchActive: boolean;
 }
 
+function musicBed(track: MusicTrack): AudioAssetId {
+  return audioAssetForMusic(track === "biome-ancient-gate" ? "biome-ancient" : track);
+}
+
 const MUSIC_FADE_SEC = 0.55;
 
 const SILENT_GAIN = 0.0001;
@@ -112,6 +118,12 @@ const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
   "chest-reward",
   "dash",
   "jump",
+  "wall-jump",
+  "pursuer",
+  "ice-tick",
+  "ice-break",
+  "step-water-a",
+  "step-water-b",
   "land",
   "door-open",
   "door-close",
@@ -249,6 +261,8 @@ export class GameAudio {
   private ambienceSource: AudioBufferSourceNode | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceAssetId: AudioAssetId | null = null;
+  private score: AncientScore | null = null;
+  private freezeSeconds = 0;
   private musicSource: AudioBufferSourceNode | null = null;
   private musicGain: GainNode | null = null;
   private musicTrack: MusicTrack | null = null;
@@ -389,6 +403,16 @@ export class GameAudio {
     }
   }
 
+  syncFreeze(seconds: number): void {
+    // Follow simulation time so pausing or renewing the power moves the cues.
+    const last = this.freezeSeconds;
+    this.freezeSeconds = seconds;
+    if (last > 0 && seconds <= 0) this.playAsset("ice-break");
+    else if ((last > 2 && seconds <= 2) || (last > 1 && seconds <= 1)) {
+      this.playAsset("ice-tick", undefined, seconds <= 1 ? 1.15 : 1);
+    }
+  }
+
   playGate(position: AudioPosition | null): void {
     this.playAsset("gate-open", position ?? undefined);
   }
@@ -427,12 +451,16 @@ export class GameAudio {
     if (this.disposed) return;
     if (this.musicTrack === track) return;
     this.musicTrack = track;
+    if (this.score && (track === "biome-ancient" || track === "biome-ancient-gate")) {
+      this.updateScore();
+      return;
+    }
     if (!this.context || this.context.state !== "running") return;
     if (!track) {
       this.startMusic(null);
       return;
     }
-    void this.ensureAsset(audioAssetForMusic(track)).then(() => {
+    void this.ensureAsset(musicBed(track)).then(() => {
       if (this.disposed || this.musicTrack !== track) return;
       if (this.musicMuted) {
         // Keep selection only; unmute restarts the bed.
@@ -454,7 +482,7 @@ export class GameAudio {
     }
     if (this.musicTrack && !this.musicSource) {
       const requestedTrack = this.musicTrack;
-      void this.ensureAsset(audioAssetForMusic(requestedTrack)).then(() => {
+      void this.ensureAsset(musicBed(requestedTrack)).then(() => {
         if (this.disposed || this.musicMuted || !this.musicTrack || this.musicSource) return;
         this.startMusic(this.musicTrack);
       });
@@ -527,6 +555,7 @@ export class GameAudio {
   }
 
   stopWorldAmbience(): void {
+    this.freezeSeconds = 0;
     this.worldActive = false;
     if (this.ambienceSource) {
       try {
@@ -552,6 +581,7 @@ export class GameAudio {
   setThreatDistance(distance: number | null): void {
     const intensity = threatIntensityFromDistance(distance);
     this.threatIntensity = intensity;
+    this.updateScore();
     const decision = resolveThreatBandBark({
       intensity,
       previousBand: this.lastThreatBand,
@@ -662,7 +692,7 @@ export class GameAudio {
       audioAssetForBiomeAmbience(this.frame.moodId),
       ...STARTUP_AUDIO_ASSETS,
     ];
-    if (this.musicTrack) assets.push(audioAssetForMusic(this.musicTrack));
+    if (this.musicTrack) assets.push(musicBed(this.musicTrack));
     return assets;
   }
 
@@ -868,6 +898,14 @@ export class GameAudio {
     this.ambienceAssetId = assetId;
   }
 
+  private updateScore(): void {
+    this.score?.update(
+      this.musicTrack === "biome-ancient-gate",
+      this.frame.enemies.some((enemy) => enemy.pursuing),
+      this.threatIntensity,
+    );
+  }
+
   private startMusic(track: MusicTrack | null): void {
     const context = this.context;
     const destination = this.groups.get("music");
@@ -875,6 +913,8 @@ export class GameAudio {
     const now = context.currentTime;
 
     if (this.musicSource && this.musicGain) {
+      const score = this.score;
+      this.score = null;
       const fading = this.musicSource;
       const fadingGain = this.musicGain;
       fadingGain.gain.cancelScheduledValues(now);
@@ -887,6 +927,7 @@ export class GameAudio {
           } catch {
             // already stopped
           }
+          score?.stop();
           fading.disconnect();
           fadingGain.disconnect();
         },
@@ -897,7 +938,7 @@ export class GameAudio {
     }
 
     if (!track) return;
-    const assetId = audioAssetForMusic(track);
+    const assetId = musicBed(track);
     const buffer = this.buffers.get(assetId);
     if (!buffer) return;
     const source = context.createBufferSource();
@@ -909,7 +950,14 @@ export class GameAudio {
     gain.gain.setValueAtTime(SILENT_GAIN, now);
     gain.gain.linearRampToValueAtTime(target, now + MUSIC_FADE_SEC);
     source.connect(gain).connect(destination);
-    source.start();
+    source.start(now);
+    if (assetId === "music-biome-ancient") {
+      this.score = new AncientScore(context, gain, now, async (id) => {
+        await this.ensureAsset(id);
+        return this.buffers.get(id);
+      });
+      this.updateScore();
+    }
     source.onended = () => {
       if (this.musicSource === source) {
         this.musicSource = null;
@@ -921,6 +969,8 @@ export class GameAudio {
   }
 
   private stopMusicImmediate(): void {
+    this.score?.stop();
+    this.score = null;
     if (this.musicSource) {
       try {
         this.musicSource.stop();
@@ -976,6 +1026,17 @@ export class GameAudio {
     const source = context.createBufferSource();
     const gain = context.createGain();
     source.buffer = buffer;
+    if (
+      id.startsWith("step-") ||
+      id === "jump" ||
+      id === "land" ||
+      id === "wall-jump" ||
+      id === "dash" ||
+      id === "shotgun-fire" ||
+      id === "shotgun-pump"
+    ) {
+      source.playbackRate.value = 0.955 + Math.random() * 0.09;
+    }
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
     if (position && asset.spatial) {

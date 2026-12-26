@@ -49,6 +49,7 @@ export interface AudioKeySource {
 export interface AudioEnemySource {
   kind: EnemyKind;
   instanceIndex: number;
+  pursuer?: { active: boolean };
   scaleX: number;
   scaleY: number;
   position: { x: number; y: number; z: number };
@@ -146,6 +147,7 @@ export function projectDungeonAudioFrame(
       } satisfies EnemyAudioAnchor);
     anchor.id = `enemy-${enemy.kind}-${enemy.instanceIndex}`;
     anchor.voice = voice;
+    anchor.pursuing = enemy.pursuer?.active === true;
     anchor.x = enemy.position.x;
     anchor.y =
       enemy.position.y +
