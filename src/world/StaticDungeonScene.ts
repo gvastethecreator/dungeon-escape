@@ -56,6 +56,12 @@ import {
   type BiomeDecorMaterial,
 } from "./BiomeDecorMaterial";
 import { createVolumetricBeam } from "./VolumetricBeam";
+import { createLightingPropBase } from "./LightingPropFactory";
+import {
+  createNoiseFlame,
+  FROST_NOISE_FLAME_PALETTE,
+  WARM_NOISE_FLAME_PALETTE,
+} from "./ProceduralFlameVfx";
 import { createFloorCampfire } from "./FloorCampfireFactory";
 import { createWallLantern, createWallTorch } from "./WallTorchFactory";
 import {
@@ -1935,6 +1941,23 @@ export class StaticDungeonScene {
       this.addBackroomsLightProps(dungeon, floorPlan);
       return;
     }
+    for (const fixture of floorPlan?.light.fixtures ?? []) {
+      if (fixture.kind !== "classic-brazier") continue;
+      const cell = fixture.cell;
+      if (
+        this.isObjectiveClearanceCell(cell) ||
+        this.isObjectOccupiedCell(cell) ||
+        dungeon.decoration?.some((prop) => prop.x === cell.x && prop.y === cell.y)
+      )
+        continue;
+      const center = gridToWorld(dungeon, cell, this.tileSize);
+      this.reserveObjectCell(cell);
+      this.addBrazier(
+        new THREE.Vector3(center.x + fixture.offsetX!, 0, center.z + fixture.offsetZ!),
+        fixture.phase,
+      );
+      this.stats.props++;
+    }
     const random = createSeededRandom(floorPlan?.light.seed ?? `${dungeon.seed}:fire-props`);
     const candidates: Array<{ wall: GridCell; floor: GridCell }> = [];
     for (const wall of collectBoundaryWalls(dungeon)) {
@@ -2122,6 +2145,89 @@ export class StaticDungeonScene {
     this.pendingWallFireFixtures.push({
       fixture: { kind: fixtureKind, root: torch.root },
       effect,
+    });
+  }
+
+  private addBrazier(position: THREE.Vector3, phase: number): void {
+    const root = createLightingPropBase("brazier", this.materials, Math.floor(phase * 10));
+    root.position.copy(position);
+    root.name = "brazier fire prop";
+    const flameSocket = root.getObjectByName("Brazier flame socket");
+    const flamePosition = flameSocket!.position;
+    const flameY = flamePosition.y;
+    const coldFlame = this.activeMood.id === "frost";
+    const emberNodes = root.getObjectByName("Brazier restrained ember nodes");
+    if (emberNodes instanceof THREE.InstancedMesh) {
+      // The whole fixture can start outside fire LOD. Compile its unique
+      // instanced emissive variant before the first approach to a brazier.
+      emberNodes.userData.warmupVariant = "brazier-embers";
+      const emberMaterial = emberNodes.material;
+      if (emberMaterial instanceof THREE.MeshStandardMaterial) {
+        emberMaterial.color.setHex(coldFlame ? 0x44231d : 0x572619);
+        emberMaterial.emissive.setHex(coldFlame ? 0xa94c2b : 0xb9471e);
+        emberMaterial.emissiveIntensity = coldFlame ? 0.18 : 0.28;
+        emberMaterial.userData.biomeAdjustedEmber = true;
+      }
+      emberNodes.scale.set(0.72, 0.58, 0.72);
+    }
+    const flameVfx = createNoiseFlame({
+      name: "Brazier runtime procedural noise flame",
+      width: 0.56,
+      height: 0.76,
+      phase,
+      palette: coldFlame ? FROST_NOISE_FLAME_PALETTE : WARM_NOISE_FLAME_PALETTE,
+      opacity: coldFlame ? 0.92 : 0.98,
+      turbulence: 1.18,
+      lean: -0.07,
+      emberCount: 8,
+    });
+    const flame = flameVfx.flame;
+    flame.position.copy(flamePosition);
+    flame.rotation.y = phase * 0.17;
+    flame.userData.decorativeVfx = true;
+
+    const halo = new THREE.Mesh(
+      new THREE.CircleGeometry(0.28, 14),
+      new THREE.MeshBasicMaterial({
+        color: coldFlame ? 0x547f9e : 0xa9683e,
+        transparent: true,
+        opacity: coldFlame ? 0.018 : 0.035,
+        blending: THREE.NormalBlending,
+        depthWrite: false,
+      }),
+    );
+    halo.name = "Brazier restrained flame halo";
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.copy(flamePosition).add(new THREE.Vector3(0, 0.018, 0));
+    halo.renderOrder = 3;
+    halo.userData.decorativeVfx = true;
+    root.add(flame, halo);
+    const baseIntensity = coldFlame ? 6.5 : 18;
+    const lightRange = coldFlame ? 5.5 : 8;
+    const keepDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
+    const light = keepDynamicLight
+      ? new THREE.PointLight(coldFlame ? 0x78a8c2 : 0xc98a50, baseIntensity, lightRange, 2.12)
+      : null;
+    if (light) {
+      light.position.copy(flamePosition).add(new THREE.Vector3(0, 0.08, 0));
+      root.add(light);
+    }
+    this.add(root);
+    const detachedLight = this.detachFireLight(root, light);
+    this.registerFireEffect({
+      root,
+      flame,
+      flameDetails: flameVfx.details,
+      halos: [halo],
+      light: detachedLight,
+      baseIntensity,
+      baseY: flameY,
+      baseFlameScaleY: flame.scale.y,
+      currentLightFactor: detachedLight ? 1 : 0,
+      cutoffDistance: lightRange,
+      phase,
+      losOpen: true,
+      losAge: deterministicLosAge(phase),
     });
   }
 

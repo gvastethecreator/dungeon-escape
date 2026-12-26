@@ -145,17 +145,8 @@ describe("StaticDungeonScene", () => {
       const group = new THREE.Group();
       const staticScene = createScene(group);
       (
-        staticScene as unknown as {
-          addFireProp(
-            kind: "brazier",
-            position: THREE.Vector3,
-            lit: boolean,
-            phase: number,
-            facing?: THREE.Vector3,
-            dynamicLight?: boolean,
-          ): void;
-        }
-      ).addFireProp("brazier", new THREE.Vector3(3, 0, 4), true, 2.4, undefined, false);
+        staticScene as unknown as { addBrazier(position: THREE.Vector3, phase: number): void }
+      ).addBrazier(new THREE.Vector3(3, 0, 4), 2.4);
 
       const root = group.getObjectByName("brazier fire prop") as THREE.Group;
       const socket = root.getObjectByName("Brazier flame socket")!;
@@ -205,17 +196,10 @@ describe("StaticDungeonScene", () => {
       const staticScene = createScene(group);
       const sceneInternals = staticScene as unknown as {
         activeMood: ReturnType<typeof getDungeonMood>;
-        addFireProp(
-          kind: "brazier",
-          position: THREE.Vector3,
-          lit: boolean,
-          phase: number,
-          facing?: THREE.Vector3,
-          dynamicLight?: boolean,
-        ): void;
+        addBrazier(position: THREE.Vector3, phase: number): void;
       };
       sceneInternals.activeMood = getDungeonMood("frost");
-      sceneInternals.addFireProp("brazier", new THREE.Vector3(), true, 0.6, undefined, true);
+      sceneInternals.addBrazier(new THREE.Vector3(), 0.6);
 
       const effect = staticScene.currentHandles.fireEffects[0]!;
       const material = effect.flame.material as THREE.ShaderMaterial;

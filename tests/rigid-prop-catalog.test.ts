@@ -585,12 +585,12 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|16",
   ],
   doors: 22,
-  objectOccupied: 183,
+  objectOccupied: 185,
   solid: 21,
   wallSprite: 67,
   colliders: 21,
-  reservationsFingerprint: "fnv1a-aaa9b818",
-  fingerprint: "fnv1a-c2afacb2",
+  reservationsFingerprint: "fnv1a-aa2ebdda",
+  fingerprint: "fnv1a-1aa1bc30",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
