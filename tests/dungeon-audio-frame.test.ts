@@ -61,6 +61,27 @@ describe("DungeonAudioFrame", () => {
     expect(frame.enemies[0]!.voice).toBe("spider");
     expect(frame.gate?.id).toBe("exit-gate");
     expect(frame.moodId).toBe("ash");
+
+    // An actor that vanishes can surrender its slot to a moving enemy.
+    const first = frame.enemies[0];
+    projectDungeonAudioFrame(frame, {
+      fires: [],
+      pickups: [],
+      gate: null,
+      moodId: "ash",
+      enemies: [
+        {
+          kind: "goblin",
+          instanceIndex: 0,
+          scaleX: 1,
+          scaleY: 1,
+          moving: true,
+          position: { x: 4, y: 0, z: -2 },
+        },
+      ],
+    });
+    expect(frame.enemies[0]).toBe(first);
+    expect(first).toMatchObject({ id: "enemy-goblin-0", moving: true, x: 4, z: -2 });
   });
 
   test("uses resident-root world coordinates for translated fires and keys", () => {

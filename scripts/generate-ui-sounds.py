@@ -5,4 +5,4 @@ from pathlib import Path
 
 if __name__ == "__main__":
     sys.argv.extend(["--prefix", "ui-"])
-    runpy.run_path(str(Path(__file__).with_name("generate-effects.py")), run_name="__main__")
+    runpy.run_path(str(Path(__file__).with_name("dungeon-foley.py")), run_name="__main__")

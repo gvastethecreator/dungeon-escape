@@ -161,6 +161,7 @@ export interface ControllerUpdate {
   firePressed: boolean;
   footstep: boolean;
   jumped: boolean;
+  wallJumped: boolean;
   landed: boolean;
   hitCeiling: boolean;
   /** Dash never exhausts movement. */
@@ -611,6 +612,7 @@ export class FirstPersonController {
         firePressed: false,
         footstep: false,
         jumped: false,
+        wallJumped: false,
         landed: false,
         hitCeiling: false,
         justExhausted: false,
@@ -890,6 +892,7 @@ export class FirstPersonController {
       firePressed,
       footstep,
       jumped,
+      wallJumped: wallJump.jumped,
       landed,
       hitCeiling,
       justExhausted: false,

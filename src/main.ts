@@ -1622,6 +1622,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
     await setSceneFadeOpaque(true, { durationMs: 180 });
@@ -1636,6 +1637,10 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
       await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
       mapRebuildPending = false;
+      if (audio.currentMusic === "descent") {
+        if (welcomeOpen) syncWelcomeMusic();
+        else setActiveBiomeMusic();
+      }
       playInput.finishRebuild();
       controller.setEnabled(canEnablePlayController());
     }
@@ -3394,7 +3399,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   showPickupFeedback,
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
-  playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
+  playShotgunFire: (position, pump) =>
+    audio.playShotgunFire(position, { pump, last: world.shotgunShells === 0 }),
   playShotgunDry: (position) => {
     playView.dryShotgun();
     audio.playShotgunDry(position);
@@ -3503,6 +3509,7 @@ function stepRun(
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     controller.setSurfaceMovement(
@@ -3576,8 +3583,19 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
   // Threat reactions and soundscape timers advance only during active play.
   if (simulationActive) {
-    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("enemyGrowl");
     audio.setThreatDistance(currentThreatDistance);
+    audio.syncFreeze(world.timeFreezeRemaining);
+    audio.syncPower("luminous-ward", world.luminousWardRemaining);
+    audio.syncPower("annihilation-pulse", world.annihilationPulseRemaining);
+    audio.syncPower("cull-brand", world.cullBrandRemaining);
+    audio.syncPower("mobility", world.mobilityBoostRemaining);
+    audio.syncPower("clarity", world.fogClearRemaining);
+    audio.syncPower("hand-torch", world.handTorchRemaining);
+    audio.syncPower("slow-curse", world.slowCurseRemaining);
+    audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
+    audio.syncPower("gloom-curse", world.gloomCurseRemaining);
+    audio.syncPower("mirror-curse", world.mirrorCurseRemaining);
+    audio.syncPower("spin-curse", world.spinCurseRemaining);
     audio.tick(delta);
   } else {
     audio.setThreatDistance(null);
@@ -3709,7 +3727,7 @@ function frame(now: number): void {
   updateDashHud(result.stamina);
   if (simulationActive) {
     if (result.dashStarted) audio.play("dash");
-    if (result.jumped) audio.play("jump");
+    if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {

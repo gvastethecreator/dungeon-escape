@@ -108,7 +108,7 @@ export interface ResidentEnemyRuntime {
   readonly reserveCount: number;
   readonly rawBatchCount: number;
   readonly isDisposed: boolean;
-  consumePursuerWarning(): boolean;
+  consumePursuerWarning(): ResidentEnemyActor | undefined;
   localPlayerPosition(player: THREE.Vector3Like): THREE.Vector3;
   worldPositionInto(position: THREE.Vector3Like, target: THREE.Vector3): THREE.Vector3;
   dispose(resourceDisposer: ThreeResourceDisposer): void;
@@ -172,10 +172,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private readonly spawnQuery: PursuerSpawnQuery;
   private readonly firstAmbush?: readonly PursuerPoint[];
   private spawnedPursuers = 0;
-  private warnings = 0;
+  private readonly warnings: ResidentEnemyActor[] = [];
   private nextWarning = 0;
-  private readonly announcePursuer = () => {
-    this.warnings++;
+  private readonly announcePursuer = (actor: EnemySimBody) => {
+    this.warnings.push(actor as ResidentEnemyActor);
   };
 
   private readonly mutableActors: ResidentEnemyActor[] = [];
@@ -612,11 +612,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.activateEnemiesToTarget(player, { ...input, mode: "play" });
   }
 
-  consumePursuerWarning(): boolean {
-    if (!this.warnings || this.simulationElapsedValue < this.nextWarning) return false;
-    this.warnings--;
-    this.nextWarning = this.simulationElapsedValue + 0.6;
-    return true;
+  consumePursuerWarning(): ResidentEnemyActor | undefined {
+    if (this.simulationElapsedValue < this.nextWarning) return;
+    while (this.warnings.length) {
+      const actor = this.warnings.shift()!;
+      if (actor.defeated) continue;
+      this.nextWarning = this.simulationElapsedValue + 0.6;
+      return actor;
+    }
+    return undefined;
   }
 
   private activatePursuers(player: PursuerPoint, keys: number, safeDistance: number): void {

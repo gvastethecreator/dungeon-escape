@@ -4,7 +4,7 @@
 
 Spatial pose is browser-safe: Chrome/Edge/Safari use `AudioListener`/`PannerNode` AudioParam axes (`positionX`…); Firefox still only exposes legacy `setPosition` / `setOrientation` on the listener. `applyAudioListenerPose` and `applyPannerPosition` pick the supported path so the play frame never throws after unlock.
 
-All effects are synthesized offline at 48 kHz. The renderer reads the runtime catalog with Bun. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the effects with
+The renderer mixes recorded layers at 48 kHz with the owner's F and G sample libraries and October Git history. Bun supplies the original creature index. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the effects with
 
 ```powershell
 pwsh -File scripts/build-audio-pack.ps1
@@ -14,16 +14,16 @@ pwsh -File scripts/build-audio-pack.ps1
 
 | Group           |                    Runtime gain |    Asset target | Effective bus target | Use                     |
 | --------------- | ------------------------------: | --------------: | -------------------: | ----------------------- |
-| ambience        |                            0.60 |        -29 LUFS |            ~-39 LUFS | Cave room tone          |
+| ambience        |                            0.52 |        -29 LUFS |            ~-39 LUFS | Cave room tone          |
 | torch           |                  ambience ×0.69 |        -25 LUFS |            ~-36 LUFS | Nearby fire             |
 | sfx (pickups)   |                            0.84 | -21 to -19 LUFS |            ~-26 LUFS | Keys and powers         |
 | sfx (world)     |                            0.84 | -24 to -22 LUFS |     ~-31 to -30 LUFS | Doors and chests        |
 | sfx (hits/ends) |                            0.84 | -25 to -18 LUFS |     ~-27 to -24 LUFS | Damage, win, lose, gate |
-| stone footsteps | 0.84 group; 0.10–0.11 per asset |        -30 LUFS |             soft bed | Dry floors (left soft)  |
-| wet footsteps   | 0.84 group; 0.14–0.16 per asset |        -32 LUFS |             soft bed | Water masks (left soft) |
-| threat          |                            0.72 | -24 to -18 LUFS |     ~-30 to -27 LUFS | Enemy voices            |
+| stone footsteps | 0.84 group; 0.10–0.11 per asset |        -21 LUFS |             soft bed | Dry floors (left soft)  |
+| wet footsteps   | 0.84 group; 0.14–0.16 per asset |        -22 LUFS |             soft bed | Water masks (left soft) |
+| threat          |                            0.66 | -24 to -18 LUFS |     ~-30 to -27 LUFS | Enemy voices            |
 | ui              |                            0.28 |        -32 LUFS |             soft bed | Soft menu clicks/ticks  |
-| music           |                           0.288 |        -16 LUFS |            under SFX | Scene and biome beds    |
+| music           |                           0.288 |        -17 LUFS |            under SFX | Scene and biome beds    |
 
 Master defaults to `0.76`. Effective level ≈ file LUFS + asset gain + group gain + master. Per-asset gains in `GameAudio` were matched to measured Opus loudness; footsteps stay intentionally quiet.
 
@@ -31,46 +31,43 @@ A compressor at -12 dB / 12:1 limits overlap. The exporter measures each signal,
 
 ## Asset map
 
-| Asset                          | Role                                                        |
-| ------------------------------ | ----------------------------------------------------------- |
-| `ambience-cave`                | Looping dungeon room tone                                   |
-| `dash`, `jump`, `land`         | Movement onset and landing impacts                          |
-| `pickup-hand-torch-v2`         | Taking a wall torch                                         |
-| `torch-crackle`                | Nearby fire one-shot                                        |
-| `step-stone-a/b`               | Dry footstep variants                                       |
-| `step-water-a/b`               | Wet footstep variants                                       |
-| `ui-metal`                     | Heavy UI confirm                                            |
-| `ui-click`                     | Default interface click                                     |
-| `ui-tick`                      | Slider ticks / seed chips                                   |
-| `ui-hover`                     | Soft menu hover blip                                        |
-| `ui-select`                    | Primary menu / biome select                                 |
-| `ui-back`                      | Back / secondary actions                                    |
-| `ui-toggle`                    | Mute / CRT / checkbox toggles                               |
-| `ui-deny`                      | Disabled control feedback                                   |
-| `pickup-key`                   | Key pickup                                                  |
-| `pickup-resolve`               | Health flask                                                |
-| `pickup-time-freeze`           | Time freeze power                                           |
-| `pickup-ward`                  | Luminous ward power                                         |
-| `enemy-growl` / `enemy-attack` | Generic threat fallbacks                                    |
-| `enemy-{kind}-v0..v2`          | Three presence takes per kind (random, no immediate repeat) |
-| `enemy-{kind}-attack-v0..v2`   | Three attack takes per kind                                 |
-| `enemy-{kind}-{biome}`         | Biome subspecies presence (one clip per non-ancient biome)  |
-| `enemy-{kind}-attack-{biome}`  | Biome subspecies attack                                     |
-| `door-open` / `door-close`     | Dungeon doors                                               |
-| `chest-open` / `chest-reward`  | Chest lid + shimmer                                         |
-| `damage`                       | Player hit                                                  |
-| `lose`                         | Death end SFX (sting)                                       |
-| `win`                          | Escape end                                                  |
-| `gate-open`                    | Gate unlock / spawn                                         |
-| `music-biome-*`                | Exploration bed per biome (see `docs/BIOME-MUSIC.md`)       |
-| `music-biome-*-gate`           | Raised bed after four keys bind                             |
-| `music-lose`                   | Death bed (`Last Wick`)                                     |
-| `music-win`                    | Escape bed (`Open Air`)                                     |
-| `music-menu`                   | Welcome home bed (`Threshold Ember`)                        |
-| `music-hall`                   | Hall of Escapes bed (`Names in Stone`)                      |
-| `music-biome-select`           | Biome picker bed (`Choose the Descent`)                     |
+| Asset                                                                                        | Role                                                        |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `ambience-cave`                                                                              | Looping dungeon room tone                                   |
+| `dash`, `jump`, `land`                                                                       | Movement onset and landing impacts                          |
+| `pickup-hand-torch-v2`                                                                       | Taking a wall torch                                         |
+| `torch-crackle`                                                                              | Nearby fire one-shot                                        |
+| `step-stone-a/b`                                                                             | Dry footstep variants                                       |
+| `step-water-a/b`                                                                             | Wet footstep variants                                       |
+| `ui-metal`                                                                                   | Heavy UI confirm                                            |
+| `ui-click`                                                                                   | Default interface click                                     |
+| `ui-tick`                                                                                    | Slider ticks / seed chips                                   |
+| `ui-hover`                                                                                   | Soft menu hover blip                                        |
+| `ui-select`                                                                                  | Primary menu / biome select                                 |
+| `ui-back`                                                                                    | Back / secondary actions                                    |
+| `ui-toggle`                                                                                  | Mute / CRT / checkbox toggles                               |
+| `ui-deny`                                                                                    | Disabled control feedback                                   |
+| `pickup-key`                                                                                 | Key pickup                                                  |
+| `pickup-resolve`                                                                             | Health flask                                                |
+| `pickup-time-freeze`                                                                         | Time freeze power                                           |
+| `pickup-ward`                                                                                | Luminous ward power                                         |
+| `enemy-growl` / `enemy-attack`                                                               | Generic threat fallbacks                                    |
+| `enemy-{kind}-v0..v2`                                                                        | Three presence takes per kind (random, no immediate repeat) |
+| `enemy-{kind}-attack-v0..v2`                                                                 | Three attack takes per kind                                 |
+| `enemy-{kind}-{biome}`                                                                       | Biome subspecies presence (one clip per non-ancient biome)  |
+| `enemy-{kind}-attack-{biome}`                                                                | Biome subspecies attack                                     |
+| `door-open` / `door-close`                                                                   | Dungeon doors                                               |
+| `chest-open` / `chest-reward`                                                                | Chest lid and latch                                         |
+| `damage`                                                                                     | Player hit                                                  |
+| `lose`                                                                                       | Death end SFX (sting)                                       |
+| `win`                                                                                        | Escape end                                                  |
+| `gate-open`                                                                                  | Gate unlock / spawn                                         |
+| `music-biome-*`                                                                              | Exploration bed per biome (see `docs/BIOME-MUSIC.md`)       |
+| `music-biome-*-near` and `-chase`                                                            | Threat layers                                               |
+| `music-biome-*-gate`                                                                         | Door response in the portal file                            |
+| `music-menu`, `music-hall`, `music-biome-select`, `music-descent`, `music-lose`, `music-win` | [Screen cues](BIOME-MUSIC.md)                               |
 
-Regenerate synthetic UI clicks with:
+Regenerate the recorded UI contacts with
 
 ```powershell
 python scripts/generate-ui-sounds.py
@@ -85,11 +82,11 @@ Kinds: `carrion`, `goblin`, `ghost`, `ratling`, `husk`, `imp`, `zombie-orc`, `sp
 | ancient           | base          | only v0–v2 (canonical species)            |
 | every other biome | that biome id | skin clips double-weighted into take pool |
 
-Each creature has a pitch range, a resonant band and a breath envelope. The filename seeds each take. Rebuild just these sounds with `build-audio-pack.ps1 -EnemyOnly`.
+Each creature has a pitch range, a resonant band and a breath envelope. Step cadence and pitch depend on species. Pursuers carry a chain on alternate steps. Rebuild just these sounds with `build-audio-pack.ps1 -EnemyOnly`.
 
 ## Spatial behavior
 
-`DungeonWorld.getAudioFrame()` exposes fire, key, enemy, and gate positions. Listener follows the camera. One-shots use HRTF with inverse distance.
+`DungeonWorld.getAudioFrame()` exposes fire, key, enemy, and gate positions. The listener follows the camera. World effects use HRTF, rear treble damping, grid obstruction and a shared room response. Player and enemy steps share the floor material. Water masks override stone, ice, sand, moss, metal or carpet.
 
 - Torch: ref 2.2 m, max 17 m
 - Pickups: ref 1.5–1.6 m, max 11–14 m
@@ -98,3 +95,22 @@ Each creature has a pitch range, a resonant band and a breath envelope. The file
 - The gate has a reference distance of 3.5 m and a maximum range of 28 m.
 
 Audio arms on the first pointer or keyboard gesture. Interrupted asset loads retry on the next gesture.
+
+## Recording sources and licence records
+
+The game uses edited, mixed effects. The raw libraries stay on the owner's machine. The following are the relevant provider terms. Keep the purchase receipts, user counts and download certificates with the source libraries. The repository cannot establish the owner's entitlements. Check those records before distributing the game. Do not redistribute the source recordings separately.
+
+| Material                                                                    | Original source                                                                                                                | Licence reference                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Boots, carpet, vegetation, stone, room air, fire, cave and spider           | Ocular Sounds, All-Round Footsteps, Room Tones, Cinematic Stone, Cinematic Fire, Fantasy Ambiences and Monsters & Creatures    | [Ocular commercial project licences](https://ocularsounds.com/en-gr/pages/license-agreements)                                                                                                                                                     |
+| Jacket, bell, running water, ceramic, ratchet, glass friction, leather      | BOOM ONE and Magic Alchemy                                                                                                     | [BOOM media licence](https://www.boomlibrary.com/terms-conditions-regular-pre-pirze-draw/)                                                                                                                                                        |
+| Pump shotgun, body, bone, friendly creatures                                | Ovani Sound, Guns, Body Horror and Friendly Creatures                                                                          | [Ovani terms linked from the packs](https://ovanisound.com/policies/terms-of-service)                                                                                                                                                             |
+| Humanoid voices                                                             | Epic Stock Media, Humanoid Creatures 3 and 4                                                                                   | [Epic Stock Media commercial game licence](https://epicstockmedia.com/pricing)                                                                                                                                                                    |
+| Animal performances and glacial cracks                                      | Mattia Cellotto, Animal Hyperrealism I and II, Glacier Ice                                                                     | [Animal recordings](https://www.asoundeffect.com/sound-library/animal-hyperrealism-vol-ii-x2/), [Glacier Ice](https://www.asoundeffect.com/sound-library/glacier-ice/), [A Sound Effect licence](https://www.asoundeffect.com/license-agreement/) |
+| Keys, debris, chain, pages, latches, impacts, slide, castle lock and casing | Big Room Sound Essential Foley Sounds and Combat, Field & Foley Medieval Essentials, Blastwave FX Bullets, Casings and Impacts | [Splice sounds and creative works](https://splice.com/terms), [Big Room Sound library](https://splice.com/sounds/packs/big-room-sound/brs-foley/samples). Match each local pack to its actual distributor and certificate.                        |
+
+`scripts/enemy-audio-sources.ts` indexes the historical October recordings in Git revision `d330daa`. The active cuts, alternate casting and animal sessions are in `scripts/dungeon-foley.py`. It excludes the historical Evilbanana, Triune and CreaturesDesigned sources. Rodent, otter, meerkat, bobcat, leopard and bat takes come from the raw sessions. Creature calls retain the performance's own breath with a filtered double and a quieter material contact. The list records the applicable licence families, not proof of purchase.
+
+## Timing
+
+The first shotgun pump starts 390 ms after pickup. An earlier shot cancels it, including during decode. The normal cycle and casing timings stay unchanged. The four keys add a material contact over the common lock recording. The freeze clock drives two fracture warnings and the final break. Other timed effects use a single quiet release when their simulation clock crosses two seconds remaining (1.8 for the pulse). Renewing a power rearms its release. Triggered impacts such as a phoenix rescue or a pulse use the game event directly.

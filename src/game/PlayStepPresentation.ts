@@ -10,6 +10,7 @@ import type { RunSessionEffects, SessionWorldUpdate } from "./RunSession";
 
 export interface PlayStepPresentationPickup {
   readonly kind: NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
+  readonly keyId?: NonNullable<RunSessionEffects["pickup"]>["keyId"];
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
 }
 
@@ -208,7 +209,9 @@ export function applyPlayStepPresentation(
         host.setStatus(event.text);
         break;
       case "pickup":
-        host.playPickup(event.pickup);
+        host.playPickup(
+          event.feedback.keyId ? { ...event.pickup, keyId: event.feedback.keyId } : event.pickup,
+        );
         if (event.gate) host.playGate();
         host.showPickupFeedback(event.feedback.label, event.feedback);
         break;

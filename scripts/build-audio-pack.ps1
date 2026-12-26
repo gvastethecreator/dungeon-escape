@@ -7,5 +7,5 @@ param(
 $ErrorActionPreference = "Stop"
 $options = @("--out", $OutputDirectory)
 if ($EnemyOnly) { $options += @("--prefix", "enemy-") }
-python -B (Join-Path $PSScriptRoot "generate-effects.py") @options
+python -B (Join-Path $PSScriptRoot "dungeon-foley.py") @options
 if ($LASTEXITCODE -ne 0) { throw "Audio render failed ($LASTEXITCODE)" }
