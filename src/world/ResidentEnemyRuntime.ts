@@ -174,6 +174,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private lastDifficulty = -1;
   private readonly pursuerSeats: ResidentEnemyActor[] = [];
   private readonly spawnQuery: PursuerSpawnQuery;
+  private readonly firstAmbush?: readonly PursuerPoint[];
   private spawnedPursuers = 0;
   private warnings = 0;
   private nextWarning = 0;
@@ -226,6 +227,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.colliders = input.floorRuntime.colliders;
     this.colliderIndex = new WorldColliderSpatialIndex(this.colliders, input.tileSize * 2);
     this.path = new EnemyPathField(this.dungeon, input.tileSize, this.colliders);
+    if (this.dungeon.options.circuit === "campaign" && this.dungeon.options.biome === "ancient") {
+      // Enter from a side passage, out of sight. The gallery itself stays open
+      // so the runner can turn into the court instead of meeting the chase.
+      this.firstAmbush = this.path.candidates.filter((point) => {
+        const { x, y } = worldToGrid(this.dungeon, point, input.tileSize);
+        const floor = (dx: number, dy: number) => isFloorCell(this.dungeon, x + dx, y + dy);
+        return (!floor(1, 0) && !floor(-1, 0)) || (!floor(0, 1) && !floor(0, -1));
+      });
+    }
     this.spawnQuery = {
       player: this.localPlayer,
       candidates: this.path.candidates,
@@ -624,6 +634,8 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     query.minDistance = Math.max(PURSUER_SPAWN_MIN_DISTANCE, safeDistance);
     while (this.spawnedPursuers < limit) {
       const actor = this.pursuerSeats[this.spawnedPursuers]!;
+      query.candidates =
+        this.spawnedPursuers === 0 && this.firstAmbush ? this.firstAmbush : this.path.candidates;
       if (!choosePursuerSpawn(query, actor.position)) break;
       activatePursuer(actor.pursuer!);
       actor.hitCooldown = this.difficultyStateValue.revealSeconds;

@@ -710,6 +710,7 @@ export class StaticDungeonScene {
       this.handles.keyPlacements.push(...keyPlacements);
       for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
+      if (dungeon.shotgunSeat) this.reserveObjectiveClearanceCell(dungeon.shotgunSeat);
       // Keep both axes of the circuit clear of chests, hazards and props.
       if (dungeon.options.circuit) {
         for (const room of dungeon.rooms) {
@@ -1425,6 +1426,7 @@ export class StaticDungeonScene {
       const wallSeats = this.getRoomWallSeats(dungeon, room);
       const candidates = doorwaysByRoom.get(room.id) ?? [];
       for (const doorway of candidates) {
+        if (dungeon.options.circuit === "campaign" && doorway.edgeIndex === 0) continue;
         if ((occupancy.getMask(doorway.cell.x, doorway.cell.y) & FloorOccupancyBit.Object) !== 0) {
           continue;
         }
@@ -1536,7 +1538,10 @@ export class StaticDungeonScene {
             disposeTemplateGeometries(template);
           }
         }
-        const scale = getRoomPropScale(cell);
+        const scale =
+          dungeon.options.circuit === "campaign" && (kind === "banner" || kind === "shrineCrystal")
+            ? 1.65
+            : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
           .makeRotationY(rot)
           .scale(new THREE.Vector3(scale, scale, scale))
@@ -1544,7 +1549,13 @@ export class StaticDungeonScene {
         const entries = placements.get(kind) ?? [];
         entries.push({ cell, matrix });
         placements.set(kind, entries);
-        if (kind === "pillar" || kind === "grave" || kind === "sarco") {
+        if (
+          kind === "pillar" ||
+          kind === "grave" ||
+          kind === "sarco" ||
+          (dungeon.options.circuit === "campaign" &&
+            ["bench", "bookshelf", "ossuary-cabinet", "shrineCrystal"].includes(kind))
+        ) {
           this.registerSolidBounds(prop.bounds.clone().applyMatrix4(matrix), {
             x: cell.x,
             y: cell.y,
@@ -3305,9 +3316,13 @@ export class StaticDungeonScene {
     }
 
     const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
+    // The armory seat was already reserved before placing doors and loot.
+    if (dungeon.shotgunSeat && shotgunPickups.length) {
+      this.addFloorPickup(dungeon, dungeon.shotgunSeat, "shotgun", shotgunPickups.shift()!.id);
+    }
     const shotgunSeats = selectShotgunFloorSeats(
       dungeon,
-      loot.shotguns,
+      shotgunPickups.length,
       pickupExcluded,
       roomFreeCells,
     );
