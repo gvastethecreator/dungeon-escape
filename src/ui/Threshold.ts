@@ -106,6 +106,7 @@ export function lightThreshold(welcome: HTMLElement) {
       e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option");
     if (!target) return;
     const style = getComputedStyle(target);
+    welcome.style.setProperty("--vista-focus", style.getPropertyValue("--vista-focus"));
     welcome.style.setProperty("--wall", style.getPropertyValue("--vista"));
     welcome.style.setProperty("--cast", style.getPropertyValue("--biome-hover"));
   };
@@ -137,13 +138,18 @@ export function crossThreshold(from: HTMLElement, gate = false) {
   veil.className = gate ? "threshold gate" : "threshold";
   veil.setAttribute("aria-hidden", "true");
   const rect = from.getBoundingClientRect();
-  if (!gate) veil.style.backgroundImage = getComputedStyle(from).getPropertyValue("--vista");
+  if (!gate) {
+    const style = getComputedStyle(from);
+    veil.style.backgroundImage = style.getPropertyValue("--vista");
+    veil.style.backgroundPosition = style.getPropertyValue("--vista-focus");
+  }
   const source = from.closest(".welcome-screen");
   // Preserve the outgoing scene under the expanding tile, even as boot takes ownership.
   if (source && !gate) {
     const wall = document.createElement("div");
     wall.className = "threshold";
-    wall.style.backgroundImage = getComputedStyle(from).getPropertyValue("--vista");
+    wall.style.backgroundImage = veil.style.backgroundImage;
+    wall.style.backgroundPosition = veil.style.backgroundPosition;
     wall.style.filter = "brightness(.33)";
     document.body.append(wall);
     const dusk = wall.animate([{ opacity: 1 }, { opacity: 0 }], {

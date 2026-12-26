@@ -132,7 +132,7 @@
   z-index: 1;
   background:
     linear-gradient(0deg, #090604a1, #0c070711),
-    var(--wall, none) center/cover,
+    var(--wall, none) var(--vista-focus, center)/cover,
     #100c0a;
   opacity: 0;
   transition: opacity 0.2s;
@@ -355,7 +355,7 @@ body[data-biome-id] .boot-screen,
 body[data-biome-id] .scene-loader {
   background:
     radial-gradient(ellipse at 50% 42%, #230d04aa, #030101ef 75%),
-    var(--vista) center/cover;
+    var(--vista) var(--vista-focus)/cover;
 }
 .boot-screen .boot-screen__inner,
 .scene-loader {

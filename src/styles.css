@@ -2105,12 +2105,15 @@ kbd {
   position: absolute;
   inset: 9px;
   z-index: -1;
-  background: var(--vista) 78% 43%/cover;
+  background: var(--vista) var(--vista-focus)/cover;
   image-rendering: auto;
-  filter: brightness(1.45);
+  filter: brightness(1.05);
 }
 .biome-picker-option:after {
-  background: linear-gradient(0deg, #0d0909 3%, #09080ad9 21%, transparent 58%);
+  background:
+    radial-gradient(ellipse 31% 64% at 94% 94%, #090508fb 24%, transparent 86%),
+    linear-gradient(0deg, #0d0909 2%, #09080add 16%, transparent 51%);
+  filter: none;
 }
 .biome-picker-option__name {
   font: 25px var(--font-gothic);
@@ -2131,7 +2134,7 @@ kbd {
   background: url("/assets/ui/relicario/lock.webp") top center/34px no-repeat;
 }
 .biome-picker-option:disabled:before {
-  filter: saturate(0.8) brightness(1.17);
+  filter: saturate(0.84);
 }
 .biome-picker-grid .biome-picker-option:enabled:is(:focus, :hover) {
   box-shadow:
@@ -2301,36 +2304,47 @@ kbd {
   border-bottom: 3px solid #49382d;
 }
 [data-biome-id="ancient"] {
+  --vista-focus: 44% 61%;
   --vista: url("/assets/ui/biome-screens/ancient-main.webp");
 }
 [data-biome-id="ash"] {
+  --vista-focus: 53% 31%;
   --vista: url("/assets/ui/biome-screens/ash-main.webp");
 }
 [data-biome-id="backrooms"] {
+  --vista-focus: 70% 44%;
   --vista: url("/assets/ui/biome-screens/backrooms-main.webp");
 }
 [data-biome-id="frost"] {
+  --vista-focus: 44% 27%;
   --vista: url("/assets/ui/biome-screens/frost-main.webp");
 }
 [data-biome-id="fungal"] {
+  --vista-focus: 59% 28%;
   --vista: url("/assets/ui/biome-screens/fungal-main.webp");
 }
 [data-biome-id="grim"] {
+  --vista-focus: 69% 26%;
   --vista: url("/assets/ui/biome-screens/grim-main.webp");
 }
 [data-biome-id="iron"] {
+  --vista-focus: 51% 47%;
   --vista: url("/assets/ui/biome-screens/iron-main.webp");
 }
 [data-biome-id="molten"] {
+  --vista-focus: 50% 42%;
   --vista: url("/assets/ui/biome-screens/molten-main.webp");
 }
 [data-biome-id="obsidian"] {
+  --vista-focus: 56% 34%;
   --vista: url("/assets/ui/biome-screens/obsidian-main.webp");
 }
 [data-biome-id="sunken"] {
+  --vista-focus: 54% 13%;
   --vista: url("/assets/ui/biome-screens/sunken-main.webp");
 }
 [data-biome-id="verdant"] {
+  --vista-focus: 57% 44%;
   --vista: url("/assets/ui/biome-screens/verdant-main.webp");
 }
 .pickup-feedback[data-kind="annihilation-pulse"] {
