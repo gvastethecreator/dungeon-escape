@@ -80,9 +80,11 @@ const dungeonSurfaceMacroVariation = /*@__PURE__*/ Fn(() => {
     ),
   );
   const bfMacro = bfFbm(bfQ.mul(0.33));
-  const bfVar = mix(float(0.8), float(1.15), bfMacro).toVar();
+  const bfVar = mix(float(0.69), float(1.22), bfMacro).toVar();
   // Damp grime band where vertical masonry meets the floor.
-  const bfGrime = smoothstep(1.1, 0.04, positionWorld.y).mul(float(1).sub(bfAn.y));
+  const bfGrime = float(1)
+    .sub(smoothstep(0.04, 1.1, positionWorld.y))
+    .mul(float(1).sub(bfAn.y));
   bfVar.mulAssign(float(1).sub(bfGrime.mul(0.3)));
   return bfVar;
 });

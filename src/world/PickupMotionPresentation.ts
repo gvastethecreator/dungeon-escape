@@ -27,6 +27,17 @@ export function updateCollectedPickupMotion(
   const duration = PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
+  // Only the key rises. Keep the stonework grounded while it fades.
+  if (pickup.keySignal) {
+    if (progress >= 1) {
+      if (!pickup.object.userData.pickupDormant) setPickupDormant(pickup.object, true);
+      return true;
+    }
+    pickup.keySignal.keyAssembly.position.y = progress * 0.65;
+    pickup.keySignal.keyAssembly.rotation.y += frame.delta * 3.1;
+    setPickupOpacity(pickup.object, 1 - progress);
+    return false;
+  }
   const originX = pickup.collectOriginX;
   const originY = pickup.collectOriginY;
   const originZ = pickup.collectOriginZ;
@@ -54,16 +65,14 @@ export function updateCollectedPickupMotion(
   const pop =
     1 +
     Math.sin(Math.min(1, progress / riseEnd) * Math.PI) *
-      (pickup.keySignal ? 0.52 : 0.36) *
+      0.36 *
       (progress <= riseEnd ? 1 : 1 - (progress - riseEnd) / (1 - riseEnd));
   const shrink = progress <= riseEnd ? 1 : 1 - 0.55 * ((progress - riseEnd) / (1 - riseEnd));
   pickup.object.scale.copy(pickup.baseScale).multiplyScalar(pop * shrink);
-  pickup.object.rotation.y +=
-    frame.delta * (pickup.keySignal ? 3.2 + progress * 6 : 2.2 + progress * 4);
+  pickup.object.rotation.y += frame.delta * (2.2 + progress * 4);
   const fade =
     progress <= riseEnd ? 0 : THREE.MathUtils.clamp((progress - riseEnd) / (1 - riseEnd), 0, 1);
   setPickupOpacity(pickup.object, 1 - fade);
-  if (pickup.keySignal) pickup.keySignal.light.intensity = 0;
   if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
   if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
   if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
@@ -99,10 +108,12 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   if (pickup.keySignal) {
     const phase = frame.elapsed * 1.65 + pickup.object.id;
     pickup.object.position.y = pickup.baseY;
-    pickup.keySignal.keyAssembly.position.y = Math.sin(phase) * 0.035;
-    pickup.keySignal.keyAssembly.rotation.y += frame.delta * 0.56;
-    pickup.keySignal.crown.rotation.y -= frame.delta * 0.92;
-    pickup.keySignal.glow.rotation.y -= frame.delta * 0.12;
+    const assembly = pickup.keySignal.keyAssembly;
+    const dx = frame.player.x - pickup.object.position.x;
+    const dz = frame.player.z - pickup.object.position.z;
+    assembly.position.y = Math.sin(phase) * 0.035;
+    assembly.rotation.y = Math.atan2(dx, dz) + Math.sin(frame.elapsed * 1.7) * 0.22;
+    assembly.scale.setScalar(Math.min(1, Math.hypot(dx, dz) / 1.55));
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;

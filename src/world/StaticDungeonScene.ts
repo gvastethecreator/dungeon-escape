@@ -746,12 +746,12 @@ export class StaticDungeonScene {
       // Gameplay, doors, practical lights, and authored furniture keep first
       // claim on their seats. The biome pass then fills every remaining room
       // from a much larger candidate pool without deleting playable content.
-      this.commitStaticContactShadows();
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       yield;
       this.addMarkers(dungeon, mood, floorBuild.plan);
+      this.commitStaticContactShadows();
       yield;
       this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
       yield;
@@ -1489,6 +1489,7 @@ export class StaticDungeonScene {
         this.stats.props += 1;
         if (kind === "campfire") {
           this.addCampfire(position, rot, room.id);
+          this.queueStaticContactShadowPlacement({ ...p, width: 1.4, depth: 1.4 });
           continue;
         }
         const key = `${this.activeMood.id}:${kind}`;
@@ -1524,6 +1525,9 @@ export class StaticDungeonScene {
             x: cell.x,
             y: cell.y,
           });
+        } else if (prop.bounds.max.y > 0.14 && prop.bounds.min.y < 0.15) {
+          const size = prop.bounds.clone().applyMatrix4(matrix).getSize(new THREE.Vector3());
+          this.queueStaticContactShadowPlacement({ ...p, width: size.x, depth: size.z });
         }
       }
     };
@@ -2979,6 +2983,14 @@ export class StaticDungeonScene {
     gate.rotation.y = gateApproachYaw(dungeon);
     gate.userData.catalogKey = floorPlan?.gate.catalogKey ?? "gate/v2:runtime";
     this.gateRoot = gate;
+    for (const side of [-1, 1]) {
+      this.queueStaticContactShadowPlacement({
+        x: exit.x + side * 1.52 * Math.cos(gate.rotation.y),
+        z: exit.z - side * 1.52 * Math.sin(gate.rotation.y),
+        width: 1.3,
+        depth: 1.3,
+      });
+    }
 
     const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.18);
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);

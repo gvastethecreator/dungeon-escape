@@ -160,11 +160,15 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
-    const lanternColor = resolvePlayerLanternColor(mood.lanternColor);
+    // Ancient's warm practicals stay in the room. The moving fill is bounced skylight.
+    const ancient = mood.id === "ancient";
+    const lanternColor = ancient ? mood.surfaceTint : resolvePlayerLanternColor(mood.lanternColor);
     this.playerFill.color.setHex(lanternColor);
     this.playerBeam.color.setHex(lanternColor);
-    this.basePlayerLightIntensity = PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale;
-    this.basePlayerBeamIntensity = PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale;
+    this.basePlayerLightIntensity =
+      PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale * (ancient ? 0.36 : 1);
+    this.basePlayerBeamIntensity =
+      PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale * (ancient ? 0.46 : 1);
     this.playerFill.intensity = this.basePlayerLightIntensity;
     this.playerBeam.intensity = this.basePlayerBeamIntensity;
     if (this.scene.environment) {
@@ -232,6 +236,8 @@ export class LightingRig {
     explorationFogMultiplier = 1,
     lanternIntensityMultiplier = 1,
   ): void {
+    // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
+    const ancient = this.mood.id === "ancient";
     this.target.copy(player);
     this.forwardScratch.set(0, 0, -1);
     if (viewForward) {
@@ -239,15 +245,21 @@ export class LightingRig {
       this.forwardScratch.y = 0;
       if (this.forwardScratch.lengthSq() > 1e-6) this.forwardScratch.normalize();
       else this.forwardScratch.set(0, 0, -1);
-      this.target.addScaledVector(this.forwardScratch, -PLAYER_LANTERN_TUNING.backwardOffset);
+      this.target.addScaledVector(
+        this.forwardScratch,
+        ancient ? -1.65 : -PLAYER_LANTERN_TUNING.backwardOffset,
+      );
     }
     this.target.y += 0.82;
-    this.playerFill.position.lerp(this.target, 1 - Math.exp(-10 * delta));
+    this.playerFill.position.lerp(this.target, ancient ? 1 : 1 - Math.exp(-10 * delta));
 
     this.beamOrigin.copy(player);
     this.beamOrigin.y += 0.72;
     if (viewForward) {
-      this.beamOrigin.addScaledVector(this.forwardScratch, PLAYER_LANTERN_TUNING.forwardOffset);
+      this.beamOrigin.addScaledVector(
+        this.forwardScratch,
+        ancient ? -1.8 : PLAYER_LANTERN_TUNING.forwardOffset,
+      );
     }
     this.beamAim
       .copy(viewForward ?? this.forwardScratch)
@@ -255,15 +267,13 @@ export class LightingRig {
       .multiplyScalar(8);
     this.beamAim.add(this.beamOrigin);
     this.beamAim.y -= 0.35;
-    this.playerBeam.position.lerp(this.beamOrigin, 1 - Math.exp(-12 * delta));
-    this.playerBeamTarget.position.lerp(this.beamAim, 1 - Math.exp(-12 * delta));
+    this.playerBeam.position.lerp(this.beamOrigin, ancient ? 1 : 1 - Math.exp(-12 * delta));
+    this.playerBeamTarget.position.lerp(this.beamAim, ancient ? 1 : 1 - Math.exp(-12 * delta));
     this.playerBeamTarget.updateMatrixWorld();
 
     const threat = nearestThreat !== null && nearestThreat < 6 ? 1 - nearestThreat / 6 : 0;
     // Keep a few tiles of sight in unexplored rooms. Soften the densest fog
-    // without changing clarity, the escape phase or the underlying exploration curve.
-    // Multipliers below 1 come from the temporary clarity pickup (fog clear).
-    // Multipliers above 1 come from gloom curse denser air.
+    // without changing the escape phase or the underlying exploration curve.
     const fog = THREE.MathUtils.clamp(explorationFogMultiplier, 0.08, 9.5);
     const depth = fog <= 2.2 ? fog : 2.2 + (fog - 2.2) * 0.14;
     this.fog.density = THREE.MathUtils.damp(

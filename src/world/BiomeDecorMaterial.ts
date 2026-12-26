@@ -189,7 +189,10 @@ function createBiomeWallDecalMaterialGlsl(
     color: biomeDecorTint(mood, "wall"),
     // The authored atlas is intentionally dark; white self-light preserves its
     // own hue instead of multiplying it by another low-value biome swatch.
-    emissive: new THREE.Color(0xffffff),
+    emissive:
+      mood.id === "ancient"
+        ? new THREE.Color(mood.surfaceTint).multiplyScalar(0.18)
+        : new THREE.Color(0xffffff),
     emissiveMap: texture,
     emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY,
     transparent: true,

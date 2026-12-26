@@ -75,80 +75,31 @@ function mirroredCanvas(image: CanvasImageSource): HTMLCanvasElement {
   return canvas;
 }
 
-/**
- * Force-wrap seamless on RGBA buffer: opposite edge strips become identical.
- * Avoids hard tile lines without the kaleidoscope look of 2×2 mirroring.
- */
+/** Join the boundary without reflecting a second copy of either strip.
+ * Each side keeps its own interior detail as the seam weight falls to zero. */
 export function edgeBlendSeamlessRgba(
   data: Uint8ClampedArray,
   size: number,
-  blendRatio = 0.16,
+  blendRatio = 0.045,
 ): void {
-  const blend = Math.max(6, Math.min(Math.floor(size * blendRatio), Math.floor(size / 3.5)));
-  const original = new Uint8ClampedArray(data);
-
-  const read = (buf: Uint8ClampedArray, x: number, y: number, channel: number): number => {
-    const sx = ((x % size) + size) % size;
-    const sy = ((y % size) + size) % size;
-    return buf[(sy * size + sx) * 4 + channel]!;
-  };
-
-  // Horizontal edges: left x and right (size-1-x) converge to the same color.
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < blend; x += 1) {
-      const t = x / Math.max(1, blend - 1);
-      const ease = t * t * (3 - 2 * t);
-      for (let channel = 0; channel < 3; channel += 1) {
-        const left = read(original, x, y, channel);
-        const right = read(original, size - 1 - x, y, channel);
-        const mixed = left * ease + right * (1 - ease);
-        data[(y * size + x) * 4 + channel] = mixed;
-        data[(y * size + (size - 1 - x)) * 4 + channel] = mixed;
-      }
-    }
-  }
-
-  original.set(data);
-  for (let x = 0; x < size; x += 1) {
-    for (let y = 0; y < blend; y += 1) {
-      const t = y / Math.max(1, blend - 1);
-      const ease = t * t * (3 - 2 * t);
-      for (let channel = 0; channel < 3; channel += 1) {
-        const top = read(original, x, y, channel);
-        const bottom = read(original, x, size - 1 - y, channel);
-        const mixed = top * ease + bottom * (1 - ease);
-        data[(y * size + x) * 4 + channel] = mixed;
-        data[((size - 1 - y) * size + x) * 4 + channel] = mixed;
-      }
-    }
-  }
-
-  // Soften corner patches where both blends meet.
-  for (let y = 0; y < blend; y += 1) {
-    for (let x = 0; x < blend; x += 1) {
-      const tx = x / Math.max(1, blend - 1);
-      const ty = y / Math.max(1, blend - 1);
-      const w = Math.min(tx, ty, 1 - tx, 1 - ty);
-      const ease = w * w * (3 - 2 * w);
-      for (const [cx, cy] of [
-        [x, y],
-        [size - 1 - x, y],
-        [x, size - 1 - y],
-        [size - 1 - x, size - 1 - y],
-      ] as const) {
-        for (let channel = 0; channel < 3; channel += 1) {
-          const i = (cy * size + cx) * 4 + channel;
-          const avg =
-            (read(data, cx, cy, channel) +
-              read(data, size - 1 - cx, cy, channel) +
-              read(data, cx, size - 1 - cy, channel) +
-              read(data, size - 1 - cx, size - 1 - cy, channel)) *
-            0.25;
-          data[i] = data[i]! * (0.55 + 0.45 * ease) + avg * (0.45 * (1 - ease));
+  const width = Math.min(Math.floor(size / 2), Math.max(2, Math.round(size * blendRatio)));
+  function join(along: number, across: number) {
+    for (let i = 0; i < size; i++) {
+      for (let k = 0; k < width; k++) {
+        const t = k / Math.max(1, width - 1);
+        const weight = 0.5 * (1 - t * t * (3 - 2 * t));
+        for (let channel = 0; channel < 3; channel++) {
+          const a = i * along + k * across + channel;
+          const b = i * along + (size - 1 - k) * across + channel;
+          const delta = (data[b]! - data[a]!) * weight;
+          data[a] = data[a]! + delta;
+          data[b] = data[b]! - delta;
         }
       }
     }
   }
+  join(size * 4, 4);
+  join(4, size * 4);
 }
 
 /** Mean RGB mismatch across opposite borders; zero is a perfect wrap. */
@@ -171,7 +122,7 @@ export function textureEdgeMismatchRgba(data: Uint8ClampedArray, size: number): 
 
 export function edgeBlendSeamlessCanvas(
   image: CanvasImageSource,
-  blendRatio = 0.16,
+  blendRatio = 0.045,
 ): HTMLCanvasElement {
   const { width: srcW, height: srcH } = imageSize(image);
   const size = Math.max(64, Math.min(512, Math.max(srcW, srcH) || 256));
@@ -595,9 +546,9 @@ float bfFbm( vec2 p ) {
 		? vBfWorldPos.xz
 		: ( bfAn.x > bfAn.z ? vBfWorldPos.zy : vBfWorldPos.xy );
 	float bfMacro = bfFbm( bfQ * 0.33 );
-	float bfVar = mix( 0.8, 1.15, bfMacro );
+	float bfVar = mix( 0.69, 1.22, bfMacro );
 	// Damp grime band where vertical masonry meets the floor.
-	float bfGrime = smoothstep( 1.1, 0.04, vBfWorldPos.y ) * ( 1.0 - bfAn.y );
+	float bfGrime = (1.0 - smoothstep( 0.04, 1.1, vBfWorldPos.y )) * ( 1.0 - bfAn.y );
 	bfVar *= 1.0 - bfGrime * 0.3;
 	diffuseColor.rgb *= bfVar;
 }

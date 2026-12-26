@@ -64,6 +64,7 @@ describe("texture seam treatment", () => {
     const right = at(size - 1, Math.floor(size / 2));
     const top = at(Math.floor(size / 2), 0);
     const bottom = at(Math.floor(size / 2), size - 1);
+    expect(at(10, size / 2)[0]).toBeGreaterThan(at(size - 11, size / 2)[0]);
     // Opposite edges must match so wrapS/T does not flash a hard line.
     expect(Math.abs(left[0] - right[0])).toBeLessThanOrEqual(2);
     expect(Math.abs(left[1] - right[1])).toBeLessThanOrEqual(2);

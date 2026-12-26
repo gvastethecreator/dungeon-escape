@@ -1,3 +1,4 @@
+import { ancientPalette } from "../systems/AncientPalette";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { KeyId } from "../ui/copy";
@@ -5,7 +6,7 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import type { BiomeId } from "../systems/BiomeIdentity";
 
 export const inlay: Record<BiomeId, number> = {
-  ancient: 0xffbf58,
+  ancient: ancientPalette.gold,
   molten: 0xff6c2d,
   frost: 0xadeaff,
   grim: 0xc9a2e4,
