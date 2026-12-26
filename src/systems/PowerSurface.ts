@@ -269,7 +269,7 @@ const surface = /* glsl */ `
         if(sep<gapToPaw){gapToPaw=sep;stepPhase=paws[idx].w;}
       }
     }
-    if(afflictions[0].w>=0.0 && paving>0.0 && dot(ray.xz,ray.xz)<11.56){
+    if(afflictions[0].w>=0.0 && paving>0.0 && dot(ray.xz,ray.xz)<18.49){
       float age=afflictions[0].w;
       float life=smoothstep(.05,.51,age)*(1.0-smoothstep(13.0,14.0,age));
       float t=age*drift;
@@ -280,16 +280,23 @@ const surface = /* glsl */ `
       vec2 fold=bed+.47*flow;
       float roll=mist(grain,fold*.67+flow*.14+vec2(-.021*t,.016*t));
       float grit=mist(grain,fold*2.31+flow*.3);
-      float edge=2.61-reach+1.53*flow.x+.99*flow.y+.49*(roll-.5)+.12*(grit-.5)-.48*(1.0-life);
-      float volume=smoothstep(-.042,.091,edge);
-      if(edge>-.19){
-        float crest=exp(-34.0*(edge-.16)*(edge-.16));
-        float wrinkle=sin(11.0*(reach-1.15*flow.x)+roll*4.0+grit*.9-1.13*t);
-        float ridge=.48+.32*wrinkle+.2*sin(8.0*roll+edge*32.0+flow.x*6.0);
-        float grainSlope=mist(grain,fold*2.31+flow*.3+vec2(.021,-.014))-grit;
-        float furrow=sin(33.0*edge+roll*9.0+grit*3.4);
-        float reliefTar=.04+.54*ridge+.67*crest+.73*(grit-.46)+.097*furrow+1.08*grainSlope;
-        reliefTar*=.66+.34*smoothstep(.01,.16,edge);
+      float angle=ANGLE(ray.z,ray.x+.0001);
+      float lobe=sin(angle*5.0+.41*t+flow.x*3.4)+.7*sin(angle*11.0-.23*t+flow.y*3.2);
+      float lip=2.57-reach+.36*lobe+.18*sin(19.0*angle+2.4*roll)+.74*flow.y+.39*(grit-.5);
+      // Stretched windows expose the underlying pavement, even inside the pool.
+      float channel=sin(5.2*fold.x+.6*roll+t*.27)+cos(6.3*fold.y+.8*flow.y)+.5*sin(dot(fold,vec2(9.7,-4.3)));
+      float windowGap=(1.65-channel)*.24+.18*(grit-.5);
+      float edge=min(lip,windowGap)-.29*(1.0-life);
+      float volume=smoothstep(-.018,.038,edge);
+      if(edge>-.12){
+        float crest=exp(-64.0*(edge-.113)*(edge-.113));
+        float crimp=mist(grain,fold*4.61+flow*.54+vec2(.04*t,.0));
+        float buckle=10.0*edge+4.6*fold.y+3.1*fold.x+roll*6.1+crimp*1.17-.36*t;
+        float wrinkle=sin(buckle)+.46*sin(2.38*buckle+grit*3.5);
+        float ridge=smoothstep(-.41,1.33,wrinkle);
+        float slope=mist(grain,fold*2.31+flow*.3+vec2(.016,-.009))-grit;
+        float reliefTar=.09+.39*ridge+.33*crest+.78*(crimp-.5)+1.43*slope;
+        reliefTar*=smoothstep(-.02,.064,edge);
         // Offset each vent independently. The skin balloons, caves in, then relaxes.
         vec2 vents=bed*1.26+flow*.15;
         vec2 seed=floor(vents);
@@ -307,10 +314,12 @@ const surface = /* glsl */ `
         float lightSide=.5+.5*dot(delta/max(.04,length(delta)),vec2(.76,-.65));
         reliefTar=mix(reliefTar,.16+1.33*lightSide+.26*grit,dome*swell);
         reliefTar+=swell*(ring*(.04+.90*lightSide*pop)*(.32+1.27*grit)-pop*dome*1.33);
-        float flame=smoothstep(-.001,.24,omens[3].w)*(1.0-smoothstep(.09,.54,abs(p.x-.31)));
-        vec3 pitch=vec3(.003,.0018,.0014)+vec3(.041,.022,.014)*max(.0,reliefTar)*(.59+.51*relief+flame*.31);
-        pitch+=vec3(.078,.029,.008)*flame*(crest+.23*swell*dome)*ridge;
-        lit*=1.0-.52*life*paving*smoothstep(-.19,.0,edge);
+        float flame=smoothstep(.0,.24,omens[3].w)*(1.0-smoothstep(14.2,15.0,omens[3].w));
+        float grazing=flame*exp(-18.0*(p.x-.32)*(p.x-.32))*smoothstep(1.2,2.54,reach);
+        float damp=(.29+.71*ridge)*(.25+.44*crest+.36*dome*swell);
+        vec3 pitch=vec3(.0021,.0018,.002)+vec3(.029,.023,.021)*max(.0,reliefTar);
+        pitch+=damp*(vec3(.108,.059,.026)*grazing+lit*.23);
+        lit*=1.0-.63*life*paving*smoothstep(-.12,.0,edge);
         lit=mix(lit,pitch,life*paving*volume);
       }
     }
@@ -416,7 +425,7 @@ const surface = /* glsl */ `
         float density=smoothstep(.38,.99,billow+fill);
         float cover=life*range*wake*(.94-.37*band);
         float thin=4.0*density*(1.0-density);
-        float scatter=.23+.77*smoothstep(.32,.75,lace+.35*eddy.y);
+        float scatter=.21+.79*smoothstep(.36,.71,lace+.35*eddy.y);
         vec3 soot=vec3(.0023,.002,.0032)+vec3(.044,.039,.052)*thin*scatter*(.68+.88*pool);
         soot+=vec3(.025,.013,.005)*torch*pool*thin*scatter;
         float absorb=cover*(.13+.87*density)*(1.0-.32*smoothstep(.016,.12,l));

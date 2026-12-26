@@ -1187,7 +1187,7 @@ export class PowerMatter {
       const t = (mark.time += dt);
       if (mark.paw) {
         const a = mark.paw;
-        if (!slow || t > 0.49 || a.defeated) mark.paw = null;
+        if (!slow || t > 0.62 || a.defeated) mark.paw = null;
         else {
           const fx = response(a);
           const dx = a.position.x + fx.offset.x + Math.cos(a.yaw) * mark.side - mark.x;
@@ -1197,9 +1197,9 @@ export class PowerMatter {
             mark.z,
             dx,
             dz,
-            (0.37 + fx.offset.y) * Math.sin((t * Math.PI) / 0.49) * motion,
+            (0.48 + fx.offset.y) * Math.sin((t * Math.PI) / 0.62) * motion,
             a.yaw,
-            t / 0.49,
+            t / 0.62,
           );
         }
       }
@@ -1275,14 +1275,14 @@ export class PowerMatter {
       // Alternate the two soles. Each strand stays planted as the foot lifts.
       for (const side of [-1, 1]) {
         const u = (this.pull + (side > 0 ? 0.5 : 0)) % 1;
-        const reach = 0.95 - u * 1.31;
+        const reach = 1.44 - u * 1.31;
         if (pace > 0.06)
           this.ground.tar(
             viewer.x + dx * reach + dz * side * 0.21,
             viewer.z + dz * reach - dx * side * 0.21,
-            dx * u * 0.81,
-            dz * u * 0.81,
-            0.35 * Math.sqrt(pace) * Math.sin(Math.PI * u),
+            dx * (0.44 - reach),
+            dz * (0.44 - reach),
+            0.43 * Math.sqrt(pace) * Math.sin(Math.PI * u),
             yaw,
             u,
           );

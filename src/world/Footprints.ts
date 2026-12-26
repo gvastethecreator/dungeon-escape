@@ -177,40 +177,50 @@ export class Footprints {
     if (f >= 1 || dx * dx + dz * dz > 1.2) return;
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
-    const tear = THREE.MathUtils.smoothstep(f, 0.64, 0.97);
-    const bow = 0.046 * Math.sin(11 * x + 5 * z);
-    let px = x,
-      pz = z,
-      py = 0.014,
-      last = 0.122;
-    for (let i = 1; i <= 12; i++) {
-      const u = i / 12;
-      const sag = Math.sin(u * Math.PI);
-      const qx = x + u * dx + c * bow * sag,
-        qz = z + u * dz - s * bow * sag;
-      const y = 0.016 + top * (u * (0.4 + 0.6 * u) - 0.11 * sag) * (1 - tear);
-      const width = (0.013 + 0.109 * (1 - sag) ** 2 * (1 - 0.52 * u)) * (1 - tear);
-      if (Math.abs(u - 0.52) > tear * 0.5) {
-        this.strip(px, py, pz, qx, y, qz, c, s, last, width, 0x301d13, 1);
-        this.strip(
-          px,
-          py + 0.003,
-          pz,
-          qx,
-          y + 0.003,
-          qz,
-          c,
-          s,
-          last * 0.55,
-          width * 0.55,
-          0x140b08,
-          1,
-        );
+    const tear = THREE.MathUtils.smoothstep(f, 0.53, 0.94);
+    const bow = 0.065 * Math.sin(11 * x + 5 * z);
+    // The lower bead slumps back onto the print. The upper end recoils with the paw.
+    for (let strand = -1; strand <= 1; strand++) {
+      let px = x,
+        pz = z,
+        py = 0.014,
+        last = 0.1;
+      for (let i = 0; i <= 12; i++) {
+        const u = i / 12;
+        const sag = Math.sin(u * Math.PI);
+        const spread =
+          bow * sag + strand * (0.132 - 0.109 * u + 0.023 * sag + 0.029 * Math.sin(sag * 4.1 + x));
+        const qx = x + u * dx + c * spread,
+          qz = z + u * dz - s * spread;
+        const curve = u * (0.33 + 0.67 * u) - 0.087 * sag;
+        const y = 0.014 - 0.031 * (1 - u) ** 7 + top * (curve + tear * ((u > 0.5 ? 1 : 0) - curve));
+        const width =
+          (0.034 + 0.151 * (1 - sag) ** 2 * (1 - 0.5 * u)) *
+          (1 - 0.72 * Math.abs(strand)) *
+          (1 - tear * u);
+        if (i && Math.abs(u - 0.54) > tear * 0.41 && (u <= 0.5 || tear < 0.94)) {
+          this.strip(px, py, pz, qx, y, qz, c, s, last, width, strand ? 0x392c27 : 0x100c0a, 1);
+          if (!strand)
+            this.strip(
+              px + c * last * 0.36,
+              py + 0.002,
+              pz - s * last * 0.36,
+              qx + c * width * 0.36,
+              y + 0.002,
+              qz - s * width * 0.36,
+              c,
+              s,
+              last * 0.46,
+              width * 0.46,
+              0x5c493e,
+              0.78,
+            );
+        }
+        px = qx;
+        py = y;
+        pz = qz;
+        last = width;
       }
-      px = qx;
-      py = y;
-      pz = qz;
-      last = width;
     }
   }
   dispose() {
