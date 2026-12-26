@@ -150,6 +150,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const firstRack = raise < 1 && pumpSeconds === 0 ? 0.78 - Math.max(0, raise - 0.17) : 0;
       shotgunRackPose(firstRack > 0 ? firstRack : pumpSeconds, rack);
       gun.pump.position.z = 0.117 * rack.pumpSlide;
+      // Keep the elbow below the sight line as the wrist follows the slide.
+      const bend = rack.pumpSlide * (reduced ? 0 : 1);
+      gun.forearm!.rotation.set(0.77 + 0.21 * bend, -0.69 - 0.16 * bend, 0.17 - 0.23 * bend, "YXZ");
       gun.bolt.position.z = 0.096 * rack.pumpSlide;
       const step = m.stridePhase;
       const pace = (m.moving ? 1 : 0) * motion;
@@ -169,34 +172,34 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
       const lean = motion * tuck;
       poseGun(
-        0.181 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
-        -0.151 +
+        0.287 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
+        -0.222 +
           bob -
           0.38 * lower -
           dip +
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
           0.014 * inspect * rackWeight,
-        -0.515 -
+        -0.614 -
           0.18 * reach +
           0.065 * recoil +
           0.063 * lean -
           0.041 * inspect * rackWeight +
           0.006 * tap,
-        0.045 +
+        0.004 +
           0.235 * recoil -
           0.31 * lower -
           0.22 * lean +
           m.swayPitch -
           0.018 * tap +
           rack.pitch * rackWeight,
-        0.123 +
+        0.149 +
           0.53 * reach +
           0.23 * lean +
           m.swayYaw +
           0.1 * inspect * rackWeight +
           0.036 * recoil,
-        -0.052 +
+        -0.148 +
           2 * m.swayYaw -
           0.41 * lean +
           0.05 * Math.sin(step) * slide +

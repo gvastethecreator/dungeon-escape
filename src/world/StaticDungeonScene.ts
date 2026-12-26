@@ -1636,6 +1636,9 @@ export class StaticDungeonScene {
     if (rewardKind === "shotgun") {
       // This chest is its own stand. Keep the glow in the bowl, clear of the hinge.
       item.getObjectByName("Shotgun floor stand")?.removeFromParent();
+      const gun = item.getObjectByName("Pump-action shotgun")!;
+      gun.scale.multiplyScalar(1.38);
+      gun.position.set(0.28, 0.86, 0.34);
       const spill = item.getObjectByName("Shotgun amber spill")!;
       spill.position.set(0, -0.69, 0.28);
       spill.scale.set(1.25, 1.8, 1);
