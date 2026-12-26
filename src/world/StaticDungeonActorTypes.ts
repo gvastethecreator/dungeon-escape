@@ -55,15 +55,7 @@ export interface StaticPickupActor {
   baseY: number;
   baseScale: THREE.Vector3;
   autoCollect?: boolean;
-  keySignal?: {
-    light: THREE.PointLight;
-    glow: THREE.Mesh;
-    keyAssembly: THREE.Group;
-    beam?: THREE.Mesh;
-    effectColor: number;
-    baseLightIntensity: number;
-    baseGlowOpacity: number;
-  };
+  keySignal?: ReturnType<typeof import("./KeyKit").createKey> & { beam?: THREE.Mesh };
   timeFreezeSignal?: {
     light: THREE.PointLight;
     baseIntensity: number;

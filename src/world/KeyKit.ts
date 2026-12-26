@@ -1,3 +1,6 @@
+import { Forge, forgeMaterial, type Point } from "./KeyForge";
+import { relic } from "./KeyRelics";
+import { keyBurst } from "./KeyBurst";
 import { ancientPalette } from "../systems/AncientPalette";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -24,110 +27,114 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
     root = new THREE.Group(),
     keyAssembly = new THREE.Group();
   root.name = id + " key";
-  const parts: THREE.BufferGeometry[] = [];
-  function block(x: number, y: number, w: number, h: number, angle = 0) {
-    parts.push(new THREE.BoxGeometry(w, h, 0.115).rotateZ(angle).translate(x, 1.38 + y, 0));
-  }
-  block(0, -0.28, 0.102, 0.73);
-  block(0.09, -0.61, 0.27, 0.096);
-  block(0.09, -0.44, 0.21, 0.082);
-  if (id === "bone") {
-    block(0, 0.19, 0.62, 0.12);
-    for (const x of [-0.29, 0.29])
-      for (const y of [0.12, 0.26])
-        parts.push(new THREE.SphereGeometry(0.126, 8, 5).translate(x, 1.38 + y, 0));
-  } else if (id === "crown") {
-    block(0, 0.11, 0.58, 0.16);
-    for (const x of [-0.26, 0, 0.26]) block(x, 0.28, 0.122, x === 0 ? 0.52 : 0.36, -x);
-  } else {
-    parts.push(
-      new THREE.TorusGeometry(0.27, 0.07, 6, id === "iron" ? 4 : 16)
-        .scale(id === "eye" ? 1.42 : 1, id === "eye" ? 0.68 : 1, 1)
-        .translate(0, 1.63, 0),
-    );
-    if (id === "eye") parts.push(new THREE.SphereGeometry(0.127, 10, 7).translate(0, 1.63, 0));
-  }
-  const geometry = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  const metal = pickupFinish(
-    id === "bone" ? materials.bone : id === "iron" ? materials.iron : materials.brass,
-  );
-  metal.color.setHex(id === "bone" ? 0xead4ab : id === "iron" ? 0xd1c3ae : 0xd39e62);
-  metal.metalness = 0.36;
-  metal.roughness = 0.51;
-  metal.emissive.copy(metal.color);
-  metal.emissiveMap = metal.map;
-  metal.emissiveIntensity = id === "iron" ? 0.61 : 0.13;
-  if (biome === "ancient") {
-    // The warm inlay remains legible in shadow. Dull the broad faces where
-    // the handheld point light grazes the key on approach.
-    metal.color.multiplyScalar(0.39);
-    metal.roughness = 0.78;
-  }
-  keyAssembly.add(new THREE.Mesh(geometry, metal));
-  const collar = pickupFinish(materials.brass);
-  for (const y of [1.29, 1.03]) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.057, 8), collar);
-    band.position.y = y;
-    keyAssembly.add(band);
-  }
-  const enamel = pickupFinish(materials.ceramic);
-  enamel.color.setHex(effectColor);
-  enamel.emissive.copy(enamel.color);
-  enamel.emissiveIntensity = 0.65;
-  const gem = new THREE.Mesh(new THREE.SphereGeometry(id === "eye" ? 0.105 : 0.076, 10, 6), enamel);
-  gem.position.set(
-    0,
-    id === "iron" ? 1.36 : id === "eye" ? 1.63 : 1.55,
-    id === "eye" ? 0.084 : 0.062,
-  );
-  keyAssembly.add(gem);
-  const plinth = new THREE.Group();
-  const stone = pickupFinish(materials.darkStone);
-  for (const [radius, y, h] of [
-    [0.75, 0.07, 0.14],
-    [0.56, 0.26, 0.24],
-    [0.65, 0.42, 0.11],
-  ] as const) {
-    const tier = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.04, radius, h, 8), stone);
-    tier.position.y = y;
-    plinth.add(tier);
-  }
-  const crown = new THREE.Mesh(
-    new THREE.TorusGeometry(0.79, 0.047, 6, 8).rotateX(-Math.PI / 2),
-    collar,
-  );
-  crown.position.y = 0.47;
-  crown.scale.setScalar(0.694);
+
+  const finish = forgeMaterial(effectColor);
+  const body = relic(id, finish);
+  keyAssembly.add(body);
+  keyAssembly.position.y = 1.39;
+  const stone = materials.darkStone.clone();
+  stone.userData.sharedDungeonMaterial = false;
+  const tiers = [
+    [0.78, 0.71, 0, 0.13],
+    [0.71, 0.54, 0.13, 0.2],
+    [0.55, 0.55, 0.2, 0.39],
+    [0.55, 0.68, 0.39, 0.46],
+    [0.68, 0.65, 0.46, 0.51],
+  ].map(([r, t, b, y]) => new THREE.CylinderGeometry(t, r, y - b, 8).translate(0, (y + b) / 2, 0));
+  const plinth = new THREE.Mesh(mergeGeometries(tiers), stone);
+  for (const g of tiers) g.dispose();
+  const crown = keySeal(id, finish);
   const glow = new THREE.Mesh(
-    new THREE.RingGeometry(0.72, 0.745, 8).rotateX(-Math.PI / 2),
+    new THREE.RingGeometry(0.435, 0.452, 16).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
       color: effectColor,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.62,
       depthWrite: false,
     }),
   );
-  glow.position.y = 0.024;
-  const light = new THREE.PointLight(effectColor, 2.1, 4.6, 1.25);
-  light.position.set(0, 1.9, 0.55);
-  plinth.add(crown, glow);
-  root.add(plinth, keyAssembly, light);
+  glow.position.y = 0.519;
+  const light = new THREE.PointLight(effectColor, 1.48, 4.6, 1.25);
+  light.position.set(-0.24, 1.64, 0.55);
+  const burst = keyBurst(id, finish);
+  root.add(plinth, crown, glow, keyAssembly, light, burst.root);
   return {
     root,
     keyAssembly,
+    light,
     glow,
     crown,
-    light,
+    burst,
+    finish,
+    lens: body.children[0],
     effectColor,
     baseLightIntensity: light.intensity,
     baseGlowOpacity: glow.material.opacity,
   };
 }
 
-// Collection fades must never change the opacity of the dungeon's shared masonry.
-function pickupFinish(source: THREE.MeshStandardMaterial) {
-  const material = source.clone();
-  material.userData.sharedDungeonMaterial = false;
-  return material;
+function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
+  const f = new Forge();
+  for (const [r, y] of [
+    [35, 6.6],
+    [31, 24.7],
+    [25, 26],
+    [13, 26],
+  ]) {
+    f.add(new THREE.TorusGeometry(r, 1, 5, 8).rotateX(-Math.PI / 2).translate(0, y, 0), "bronze");
+  }
+  for (let j = 0; j < 8; j++) {
+    const x = Math.sin((j * Math.PI) / 4),
+      z = Math.cos((j * Math.PI) / 4);
+    f.rod("iron", [x * 33, 6, z * 33], [x * 28, 24, z * 28], 3.8, 2.35, 5);
+    f.rod("gold", [x * 28, 25, z * 28], [x * 28, 28, z * 28], 2.1, 0, 4);
+    f.rod("bronze", [x * 13, 26, z * 13], [x * 22, 26, z * 22], 1, 0.3, 5);
+    f.rod("fire", [x * 16, 26, z * 16], [x * 19, 26, z * 19], 0.78, 0.55, 4);
+  }
+  const mark = {
+    bone: [
+      [-5, 1],
+      [-7, -3],
+      [-4, -7],
+      [4, -7],
+      [7, -3],
+      [5, 1],
+      [3, 2],
+      [3, 6],
+      [-3, 6],
+      [-3, 2],
+      [-5, 1],
+    ],
+    iron: [
+      [0, -8],
+      [8, 0],
+      [0, 8],
+      [-8, 0],
+      [0, -8],
+    ],
+    eye: [
+      [-10, 0],
+      [0, -5],
+      [10, 0],
+      [0, 5],
+      [-10, 0],
+    ],
+    crown: [
+      [-6, 5],
+      [-8, -4],
+      [-3, 0],
+      [0, -7],
+      [3, 0],
+      [8, -4],
+      [6, 5],
+      [-6, 5],
+    ],
+  }[id];
+  const path: Point[] = mark.map(([x, z]) => [x, 26, z]);
+  for (let i = 1; i < path.length; i++) f.rod("fire", path[i - 1], path[i], 1, 1, 6);
+  if (id === "bone") for (const x of [-2.6, 2.6]) f.rod("fire", [x, 25, -2], [x, 27, -2], 1.4);
+  if (id === "eye") f.band("fire", 26, 2, 2);
+  const mesh = f.mesh(m);
+  mesh.scale.setScalar(0.02);
+  return mesh;
 }

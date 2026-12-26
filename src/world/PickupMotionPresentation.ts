@@ -9,13 +9,15 @@ import { ensurePickupMaterialOwnership, setPickupDormant, setPickupOpacity } fro
 import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const PICKUP_COLLECT_DURATION = 0.52;
-const KEY_COLLECT_DURATION = 0.78;
+export const KEY_COLLECT_DURATION = 1.54;
 export const PICKUP_COLLECT_RISE_END = 0.23;
 const pickupPlayerLocal = new THREE.Vector3();
 
 export interface PickupMotionFrame {
   player: THREE.Vector3Like;
   elapsed: number;
+  reduced?: boolean;
+  targets?: readonly import("./KeyBurst").KeyTarget[];
   delta: number;
 }
 
@@ -42,44 +44,59 @@ export function updateCollectedPickupMotion(
     setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(reach, 0.28, 1));
     return false;
   }
-  const duration = pickup.keySignal
-    ? KEY_COLLECT_DURATION
-    : pickup.kind === "resolve"
-      ? 0.36
-      : PICKUP_COLLECT_DURATION;
+  const duration = pickup.kind === "resolve" ? 0.36 : PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
-  // Only the key rises. Keep the stonework grounded while it fades.
   if (pickup.keySignal) {
-    if (progress >= 1) {
-      if (!pickup.object.userData.pickupDormant) setPickupDormant(pickup.object, true);
+    const signal = pickup.keySignal;
+    const { keyAssembly: key, light, glow, burst, finish } = signal;
+    const t = pickup.collectTime,
+      ease = THREE.MathUtils.smoothstep;
+    if (t >= KEY_COLLECT_DURATION) {
+      if (key.visible || burst.root.visible || light.intensity) {
+        key.visible = false;
+        burst.root.visible = false;
+        light.intensity = 0;
+        glow.material.opacity = 0.24;
+        finish.emissiveIntensity = 1;
+      }
       return true;
     }
-    const key = pickup.keySignal.keyAssembly;
-    const lift = THREE.MathUtils.smoothstep(progress, 0.12, 0.52);
-    const settle = THREE.MathUtils.smoothstep(progress, 0.56, 1);
-    const snap = THREE.MathUtils.smoothstep(progress, 0.24, 0.35);
-    const bone = pickup.keyId === "bone";
-    const iron = pickup.keyId === "iron";
-    const eye = pickup.keyId === "eye";
-    const travel = iron
-      ? 0.12 * snap + 0.08 * lift
-      : bone
-        ? 0.23 * lift + Math.sin(progress * 8) * 0.064
-        : eye
-          ? 0.13 * lift
-          : 0.34 * lift;
-    key.position.y = travel - 0.18 * settle;
-    key.rotation.y +=
-      frame.delta *
-      (iron ? (progress > 0.27 && progress < 0.46 ? 9 : 0) : eye ? 0.28 : bone ? 1.34 : 2.35);
-    // Keep the shaft from filling the view as the player walks through it.
-    const distance = Math.hypot(
-      frame.player.x - pickup.collectOriginX,
-      frame.player.z - pickup.collectOriginZ,
+    const dx = frame.player.x - pickup.collectOriginX,
+      dz = frame.player.z - pickup.collectOriginZ;
+    const yaw = Math.atan2(dx, dz),
+      distance = Math.hypot(dx, dz);
+    const iron = pickup.keyId === "iron",
+      royal = pickup.keyId === "crown";
+    const beat = iron ? 0.454 : pickup.keyId === "bone" ? 0.36 : 0.24;
+    const strike = ease(t, beat - 0.06, beat) * (1 - ease(t, beat + 0.04, beat + 0.39));
+    const draw = ease(t, beat + 0.015, beat + (signal.lens ? 0.61 : 0.69));
+    const reduce = frame.reduced ?? false;
+    const move = reduce ? 0 : 1;
+    const near = draw * 0.8 * move;
+    const tail = ease(draw, 0.72, 1);
+    const reach = Math.min(1, distance / 1.55);
+    key.visible = draw < 1;
+    key.position.set(
+      dx * near + dz * 0.34 * near,
+      1.39 + move * (0.064 * strike - 0.074 * ease(t, 0, 0.15) + 0.13 * near - 0.19 * tail),
+      dz * near - dx * 0.34 * near,
     );
-    key.scale.setScalar(Math.min(distance / 1.55, (0.86 + 0.14 * lift) * (1 - 0.92 * settle)));
-    setPickupOpacity(pickup.object, 1 - settle);
+    key.rotation.set(
+      0,
+      yaw,
+      move * (iron ? -1.57 * ease(t, 0.36, 0.51) * (1 - draw) : -0.44 * draw),
+      "YXZ",
+    );
+    key.scale.setScalar(reach * (1 - 0.4 * draw * move) * (1 - tail));
+    if (signal.lens) signal.lens.scale.y = 1 - move * 0.97 * ease(t, 0.36, 0.51);
+    burst.play(t, yaw, reduce, frame.targets ?? [], pickup.object.position);
+    // Running through a plinth must not move the burst through the near plane.
+    burst.root.scale.multiplyScalar(ease(distance, 0.25, 1.24));
+    const pulse = strike * (reduce ? 0.26 : 1);
+    light.intensity = (1.46 + (royal ? 4.9 : 1.34) * pulse) * (1 - ease(t, 0.55, 1.5));
+    glow.material.opacity = 0.24 + 0.6 * (1 - ease(t, 0.44, 1.54));
+    finish.emissiveIntensity = 1 + pulse * 0.36;
     return false;
   }
   const originX = pickup.collectOriginX;
@@ -145,7 +162,6 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   // Glow opacity is mutable presentation state. Detach shared reward
   // materials once, then let subsequent frames reuse the owned instances.
   if (
-    pickup.keySignal ||
     pickup.luminousWardSignal ||
     pickup.annihilationPulseSignal ||
     pickup.cullBrandSignal ||
@@ -159,9 +175,30 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     const assembly = pickup.keySignal.keyAssembly;
     const dx = frame.player.x - pickup.object.position.x;
     const dz = frame.player.z - pickup.object.position.z;
-    assembly.position.y = Math.sin(phase) * 0.035;
-    assembly.rotation.y = Math.atan2(dx, dz) + Math.sin(frame.elapsed * 1.7) * 0.22;
-    assembly.scale.setScalar(Math.min(1, Math.hypot(dx, dz) / 1.55));
+    const distance = Math.hypot(dx, dz);
+    const far = THREE.MathUtils.smoothstep(distance, 6, 15);
+    const motion = frame.reduced ? 0 : 1;
+    assembly.position.set(0, 1.39 + motion * Math.sin(phase) * 0.046, 0);
+    assembly.rotation.z = 0.039 * motion * Math.cos(phase * 0.55);
+    const { lens, finish, light } = pickup.keySignal;
+    const yaw = Math.atan2(dx, dz);
+    const glint = 0.46 * motion * Math.sin(phase * 0.61) - 0.24;
+    light.position.set(
+      0.55 * Math.sin(yaw) + glint * Math.cos(yaw),
+      1.74,
+      0.55 * Math.cos(yaw) - glint * Math.sin(yaw),
+    );
+    // Keep the bow readable in fog without increasing the pool of light.
+    const shine = 0.46 * motion * Math.max(0, Math.cos(phase * 0.61)) ** 8;
+    finish.emissiveIntensity = 1 + shine + far * (pickup.keyId === "iron" ? 4.8 : 2.6);
+    if (lens) {
+      const blink = Math.max(0, Math.cos(phase * 0.83)) ** 148;
+      lens.scale.y = 1 - blink * 0.97 * motion;
+      lens.position.x =
+        motion * 4 * Math.sin(phase * 1.2) * THREE.MathUtils.smoothstep(distance, 1.8, 6);
+    }
+    assembly.rotation.y = yaw + (1 - far) * motion * Math.sin(phase * 0.65) * 0.48;
+    assembly.scale.setScalar(Math.min(1, distance / 1.55));
   } else if (pickup.shotgunSignal) {
     pickup.object.position.y = pickup.baseY;
     pickup.object.rotation.y = Math.atan2(
@@ -211,7 +248,9 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     }
   }
   if (pickup.keySignal) {
-    const pulse = 0.92 + Math.sin(frame.elapsed * 2.35 + pickup.object.id) * 0.08;
+    const pulse = frame.reduced
+      ? 1
+      : 0.92 + Math.sin(frame.elapsed * 2.35 + pickup.object.id) * 0.08;
     pickup.keySignal.light.intensity = pickup.keySignal.baseLightIntensity * pulse;
     const glowMaterial = pickup.keySignal.glow.material;
     if (glowMaterial instanceof THREE.MeshBasicMaterial) {

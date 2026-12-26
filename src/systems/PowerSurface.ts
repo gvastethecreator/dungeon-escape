@@ -390,60 +390,32 @@ const surface = /* glsl */ `
       float t = impacts[0].w;
       vec2 a = world.xz-impacts[0].xz;
       float k = impacts[0].y;
-      float angle = ANGLE(a.x+0.001,a.y);
-      float x = abs(a.x+0.77*a.y);
-      float radial = length(a);
-      float y = h-1.05;
-      float rise = smoothstep(0.04,0.41,t);
-      float sigil = 0.0;
-      vec3 alloy = white;
+      // The key and its moving parts supply the silhouette. Catch their light
+      // on the nearest visible surfaces, including the torch and creatures.
+      float beat = 0.24;
+      vec3 tint = gold;
+      float radius = 0.64;
       if(k<0.5){
-        float ribs = abs(fract(0.955*angle+0.36*radial-0.51*rise+0.46*fiber)-0.5);
-        sigil = exp(-ribs*5.8)*smoothstep(-0.9,0.06,1.53*rise-h+0.34*x);
+        beat = 0.36;
+        tint = vec3(0.94,0.78,0.56);
       }else if(k<1.5){
-        alloy = vec3(0.15,0.069,0.023);
-        sigil = seam*paving*exp(-abs(radial-0.66)*4.4);
-        float hit = exp(-abs(t-0.46)*26.0);
-        lit += vec3(1.0,0.26,0.04)*hit*exp(-4.6*radial-3.7*abs(h-1.26));
-        float dust = exp(-abs(t-0.57)*8.0-abs(radial-0.85)*3.1-abs(h)*3.4);
-        lit += vec3(0.25,0.14,0.064)*dust*(0.28+small.w);
-    }else if(k<2.5){
-        float lens = abs(y+0.37*a.y)-(1.42-x*x*0.66)*sin(3.14*rise*0.89);
-        sigil = exp(-abs(lens)*8.0)+exp(-x*8.0)+0.42*exp(-abs(radial-0.64)*11.0);
-        alloy=vec3(0.96,0.23,0.05);
+        beat = 0.454;
+        tint = vec3(1.0,0.32,0.08);
+      }else if(k<2.5){
+        tint = vec3(0.98,0.44,0.12);
       }else{
-        float crest = min(x,abs(x-0.76));
-        sigil = exp(-abs(h-2.4*rise+crest*2.9+0.42*x)*7.0)+exp(-crest*9.0);
-        alloy=gold;
+        radius = 0.26;
       }
-      float gleam = smoothstep(0.0,0.11,t)*(1.0-smoothstep(0.44,1.1,t));
-      // Sample the plume behind the metal, clipped by the actual key and walls.
-      vec2 dir = normalize(ray.xz+vec2(0.00001));
-      vec2 pedestal = impacts[0].xz-eye.xz;
-      float along = dot(pedestal,dir);
-      float across = abs(dot(pedestal,vec2(dir.y,-dir.x)));
-      float height = eye.y+along*ray.y/max(0.001,length(ray.xz));
-      float behind = smoothstep(0.01,0.26,length(ray.xz)-along)*step(0.0,along);
-      float veil = behind*exp(-across*across*1.3)*smoothstep(0.05,0.51,height)*(1.0-smoothstep(0.6,2.4,height));
-      vec4 sparks = readTile(grain,vec2(across*0.76,height*0.21-t*0.61*drift));
-      float grainLight = smoothstep(0.31,0.72,sparks.r+0.13*sparks.w);
-      float shape = 0.0;
-      if(k<0.5){
-        float arc = across/(0.55+height*height*0.53);
-        shape = pow(0.5+0.5*cos(arc*22.0-rise*3.1),6.0);
-      }else if(k<1.5){
-        shape = 0.0;
-    }else if(k<2.5){
-        float focus = abs(height-1.33+across*0.06);
-        shape = exp(-focus*17.0)*(1.0-smoothstep(0.39,0.84,t))*1.85;
-      }else{
-        float spire = abs(across-0.39-0.23*height);
-        shape = exp(-spire*13.0)*(0.35+sparks.r)+0.65*exp(-abs(across-0.34+0.072*sparks.w)*18.0)*smoothstep(0.12,0.31,t);
+      float kick = motion*smoothstep(beat-0.045,beat,t)*(1.0-smoothstep(beat,beat+0.096,t));
+      if(kick>0.0){
+        vec2 shift = vec2(0.0,Y_SIGN*0.0024*kick);
+        lit += readScene(beauty,coord+shift)-source;
       }
-      float loft = smoothstep(0.0,0.19,t)*(1.0-smoothstep(0.34,0.96,t));
-      lit += (1.0-step(0.5,k)*step(k,1.5))*veil*loft*(0.5+0.5*motion)*(alloy*shape*(0.24+0.93*grainLight)+white*sparks.g*step(0.72,sparks.w));
-      float stamp = exp(-length(a)*0.74)*gleam;
-      lit += rock*stamp*(alloy*(0.21+sigil+chips*0.39)+white*sigil*0.43);
+      float touch = length(vec3(a.x,h-1.33,a.y));
+      float strike = smoothstep(beat-0.09,beat,t)*(1.0-smoothstep(beat+0.06,beat+0.59,t));
+      float falloff = exp(-radius*touch)*smoothstep(0.32,1.4,touch);
+      float light = (0.23+motion*0.77)*strike*falloff;
+      lit += tint*light*(0.015+0.38*relief+0.04*floor(fiber*4.0));
     }
     if(impacts[1].w>=0.0){
       float t = impacts[1].w;
