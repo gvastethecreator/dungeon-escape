@@ -247,7 +247,7 @@ export function drawMinimap(
   if (playerCell) {
     const cx = originX + playerCell.x * cellSize + cellSize / 2;
     const cy = originY + playerCell.y * cellSize + cellSize / 2;
-    drawPlayerMarker(context, cx, cy, cellSize, playerYaw ?? 0);
+    drawPlayerMarker(context, cx, cy, playerYaw ?? 0);
   }
 }
 
@@ -420,13 +420,13 @@ function drawPlayerMarker(
   context: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  cellSize: number,
   yaw: number,
 ): void {
   const dx = -Math.sin(yaw);
   const dy = -Math.cos(yaw);
-  const len = Math.max(13, cellSize * 1.9);
-  const halfW = Math.max(5, cellSize * 0.72);
+  // This is a heading indicator, independent of the scale of the floor.
+  const len = 19;
+  const halfW = 7;
   const px = -dy;
   const py = dx;
 

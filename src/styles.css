@@ -1629,8 +1629,11 @@ kbd {
   .welcome-menu__item--primary.is-featured,
   #welcome-profile-submit,
   #options-resume,
-  .end-card #end-next-biome:enabled,
-  .end-card:has(#end-next-biome:disabled, #end-next-biome[hidden]):has(#retry[hidden]) #new-dungeon,
+  .end-card:not(:has(.end-leaderboard-form:not([hidden]) #leaderboard-submit:enabled))
+    :is(
+      #end-next-biome:enabled,
+      .end-actions:has(#end-next-biome:disabled):has(#retry[hidden]) #new-dungeon
+    ),
   #leaderboard-submit,
   .end-card #retry,
   .uc .uc-play,
@@ -2668,7 +2671,7 @@ kbd {
   width: 184px;
   height: 139px;
   padding: 3px;
-  background: #080706;
+  background: #000;
   image-rendering: pixelated;
 }
 .map-panel #minimap {
@@ -2706,8 +2709,23 @@ kbd {
 .map-heading {
   display: none;
 }
+.folding-plan {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  width: 100%;
+  height: calc(100% - 108px);
+  padding: 80px 44px 42px;
+  background: black;
+  pointer-events: none;
+}
+.play-hud:has(.status-chip:not(.shotgun-status, [hidden]), .biome-event-status:not([hidden]))
+  :is(.map-panel.is-expanded, .folding-plan) {
+  padding-left: 375px;
+}
 .map-panel.is-expanded {
-  inset: 4% 12%;
+  inset: 0 0 108px 0;
   width: auto;
   height: auto;
   padding: 80px 44px 42px;
@@ -2733,10 +2751,11 @@ kbd {
   max-width: 56%;
   padding-inline: 22px;
   font-size: 25px;
-  bottom: 100px;
+  /* One clear lane above the vitals, ammunition and key row. */
+  bottom: 112px;
 }
-.play-objective[data-state="gate"] {
-  bottom: 2px;
+.app-shell:has(.interaction-prompt:not([hidden])) .play-objective {
+  bottom: 188px;
 }
 button.interaction-prompt {
   position: absolute;
@@ -2753,7 +2772,7 @@ button.interaction-prompt {
 .pickup-feedback {
   display: none;
   position: absolute;
-  bottom: 100px;
+  bottom: 154px;
   left: 50%;
   padding: 10px 28px;
   z-index: 13;
@@ -3307,7 +3326,10 @@ button.interaction-prompt {
     left: 50%;
   }
   .pickup-feedback {
-    bottom: 255px;
+    bottom: 360px;
+  }
+  .app-shell:has(.interaction-prompt:not([hidden])) .play-objective {
+    bottom: 112px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3376,16 +3398,12 @@ button.interaction-prompt {
 .play-vitals,
 .inventory,
 .run-timer,
-.play-progress,
-.map-panel:not(.is-expanded) {
+.play-progress {
   transition: opacity 200ms ease-out;
 }
 .play-hud:not(:has(.map-panel.is-expanded)) {
   & .run-timer {
     opacity: 0;
-  }
-  & .map-panel:not(:hover, :focus-within) {
-    opacity: 0.78;
   }
 }
 .app-shell:not(.in-danger) .play-hud:not(:has(.map-panel.is-expanded)) {
@@ -3406,12 +3424,6 @@ button.interaction-prompt {
   & .play-vitals,
   & .inventory {
     z-index: 10;
-  }
-  & .map-panel {
-    inset: 0 0 108px 0;
-  }
-  &:has(.status-chip:not(.shotgun-status, [hidden]), .biome-event-status:not([hidden])) .map-panel {
-    padding-left: 375px;
   }
   & .run-timer {
     left: auto;
@@ -3532,6 +3544,7 @@ button.interaction-prompt {
   :is(label, .end-leaderboard-preview, #leaderboard-name, #leaderboard-submit:disabled),
 [data-end="won"] #end-next-biome:disabled,
 .welcome-leaderboard.is-expanded #leaderboard-status,
+.end-leaderboard-form:not([hidden]):has(#leaderboard-submit:enabled) ~ .end-actions button:before,
 .end-actions #end-home:before,
 .end-actions:has(#end-next-biome:enabled:not([hidden]), #retry:not([hidden])) #new-dungeon:before {
   display: none;

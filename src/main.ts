@@ -2725,7 +2725,9 @@ function toggleMap(forceExpanded = !mapExpanded): void {
     const from = elements.mapPanel.getBoundingClientRect();
     mapExpanded = forceExpanded;
     elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
-    turnMap(elements.mapPanel, from);
+    turnMap(elements.mapPanel, elements.minimap, from);
+    refreshMinimapViewport();
+    drawMap(true);
     playCue(mapExpanded ? "uiSelect" : "uiBack");
   }
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
@@ -2742,7 +2744,6 @@ function makeSeed(): string {
 function refreshMinimapViewport(): void {
   // Measure once here instead of on every minimap redraw (which fires on each
   // cell change). Called from resize() and at boot.
-  // A map opening from the corner is transformed. Measure its final layout.
   if (!elements.playHud.offsetWidth) return;
   const scale = elements.playHud.getBoundingClientRect().width / elements.playHud.offsetWidth;
   minimapViewport.width = elements.minimap.clientWidth * scale;

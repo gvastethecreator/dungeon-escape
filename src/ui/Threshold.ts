@@ -313,20 +313,33 @@ export function turnPanel(target: HTMLElement, back = false) {
   seam.onfinish = seam.oncancel = () => light.remove();
 }
 
-export function turnMap(panel: HTMLElement, from: DOMRect) {
+// Reveal the floor from the pocket map. The window changes size, never
+// the lettering or player marker. On close keep only a copy of the outgoing
+// plan so the real button and pocket map are immediately usable.
+export function turnMap(panel: HTMLElement, canvas: HTMLCanvasElement, from: DOMRect) {
   crossing?.cancel();
   const to = panel.getBoundingClientRect();
   if (!from.width || !to.width) return;
-  const zoom = to.width / panel.offsetWidth;
-  travel(
-    panel,
-    [
-      {
-        transformOrigin: "top left",
-        transform: `translate(${(from.left - to.left) / zoom}px,${(from.top - to.top) / zoom}px) scale(${from.width / to.width},${from.height / to.height})`,
-      },
-      { transformOrigin: "top left", transform: "none" },
-    ],
-    230,
-  );
+  const opening = to.width > from.width;
+  const small = opening ? from : to;
+  const large = opening ? to : from;
+  const pocket = {
+    clipPath: `inset(0 0 ${100 * (1 - small.height / large.height)}% ${100 * (1 - small.width / large.width)}%)`,
+  };
+  const full = { clipPath: "inset(0)" };
+  if (opening || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    travel(panel, [pocket, full], 230);
+    return;
+  }
+  const sheet = document.createElement("canvas");
+  sheet.width = canvas.width;
+  sheet.height = canvas.height;
+  sheet.getContext("2d")!.drawImage(canvas, 0, 0);
+  sheet.className = "folding-plan";
+  sheet.setAttribute("aria-hidden", "true");
+  panel.after(sheet);
+  travel(sheet, [full, { ...pocket, opacity: 0 }], 230);
+  const remove = () => sheet.remove();
+  crossing?.addEventListener("finish", remove, { once: true });
+  crossing?.addEventListener("cancel", remove, { once: true });
 }

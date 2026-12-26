@@ -351,6 +351,8 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     if (elements.shell.dataset.mode === "dead" || run.source === "custom") elements.retry.focus();
     else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
       elements.leaderboardName.focus();
+    else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardSubmit.disabled)
+      elements.leaderboardSubmit.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
       elements.endNextBiome.focus();
     else elements.newDungeon.focus();
@@ -409,6 +411,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     } catch (error) {
       elements.leaderboardSubmit.disabled = false;
       elements.leaderboardSubmit.textContent = "Retry save";
+      if (
+        document.activeElement === elements.newDungeon ||
+        document.activeElement === elements.endNextBiome
+      )
+        elements.leaderboardSubmit.focus();
       elements.leaderboardSubmitStatus.textContent =
         error instanceof Error ? error.message : COPY.leaderboard.unavailable;
     } finally {
