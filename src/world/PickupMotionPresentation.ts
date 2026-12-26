@@ -24,7 +24,7 @@ export function updateCollectedPickupMotion(
   frame: PickupMotionFrame,
 ): boolean {
   pickup.collectTime += frame.delta;
-  const duration = PICKUP_COLLECT_DURATION;
+  const duration = pickup.keySignal ? PICKUP_COLLECT_DURATION : 0.52;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
   // Only the key rises. Keep the stonework grounded while it fades.
@@ -41,7 +41,7 @@ export function updateCollectedPickupMotion(
   const originX = pickup.collectOriginX;
   const originY = pickup.collectOriginY;
   const originZ = pickup.collectOriginZ;
-  const peakY = originY + 2.85;
+  const peakY = originY + 0.54;
   const player = pickup.object.parent
     ? pickup.object.parent.worldToLocal(
         pickupPlayerLocal.set(frame.player.x, frame.player.y, frame.player.z),
@@ -59,15 +59,15 @@ export function updateCollectedPickupMotion(
     const eased = flyT * flyT * (3 - 2 * flyT);
     x = THREE.MathUtils.lerp(originX, player.x, eased);
     z = THREE.MathUtils.lerp(originZ, player.z, eased);
-    y = THREE.MathUtils.lerp(peakY, player.y - 0.12, eased);
+    y = THREE.MathUtils.lerp(peakY, player.y - 0.54, eased);
   }
   pickup.object.position.set(x, y, z);
   const pop =
     1 +
     Math.sin(Math.min(1, progress / riseEnd) * Math.PI) *
-      0.36 *
+      0.14 *
       (progress <= riseEnd ? 1 : 1 - (progress - riseEnd) / (1 - riseEnd));
-  const shrink = progress <= riseEnd ? 1 : 1 - 0.55 * ((progress - riseEnd) / (1 - riseEnd));
+  const shrink = progress <= riseEnd ? 1 : 1 - 0.92 * ((progress - riseEnd) / (1 - riseEnd));
   pickup.object.scale.copy(pickup.baseScale).multiplyScalar(pop * shrink);
   pickup.object.rotation.y += frame.delta * (2.2 + progress * 4);
   const fade =

@@ -1056,6 +1056,10 @@ export class DungeonWorld {
       this.invalidateInteractAnchor(targetTorch.root);
       equipHandTorchFromWall(this.powers);
       const torchPosition = this.cachedInteractPosition(targetTorch.root);
+      this.pickupBurstPool?.trigger(
+        { x: torchPosition.x, y: torchPosition.y + 1.1, z: torchPosition.z },
+        "hand-torch",
+      );
       collectedPickup = {
         kind: "hand-torch",
         position: {

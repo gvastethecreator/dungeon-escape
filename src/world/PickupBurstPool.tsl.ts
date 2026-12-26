@@ -6,16 +6,15 @@ import * as THREE from "three";
 import { PointsNodeMaterial } from "three/webgpu";
 import {
   Fn,
-  abs,
   clamp,
   float,
   instancedBufferAttribute,
   length,
   max,
   mix,
-  select,
   sin,
   smoothstep,
+  texture,
   uniform,
   uv,
   vec2,
@@ -28,11 +27,13 @@ import {
   BURST_PROFILES,
   PICKUP_BURST_SPARKS_SHADER_FACTORY_ID,
   SPARK_SHAPE_ID,
+  SPARK_SHAPES,
   type PickupSparkMaterial,
   type PickupSparkUniforms,
 } from "./PickupBurstPool";
 
 export function createSparkMaterialTsl(
+  atlas: THREE.DataTexture,
   positionAttribute: THREE.InstancedBufferAttribute,
   seedAttribute: THREE.InstancedBufferAttribute,
 ): PickupSparkMaterial {
@@ -70,47 +71,12 @@ export function createSparkMaterialTsl(
       sin(uTime.mul(float(1.2).add(aSeed.mul(0.8))).add(angle)).mul(0.16),
     );
     const d = length(local);
-    const spark = float(1).sub(smoothstep(0, 0.5, d));
-    const orb = max(
-      smoothstep(0.38, 0.06, d),
-      float(1).sub(smoothstep(0.035, 0.085, abs(d.sub(0.31)))),
-    );
-    const splinter = smoothstep(0.48, 0.08, length(vec2(local.x.mul(3.8), local.y.mul(0.78))));
-    const rune = max(
-      float(1).sub(smoothstep(0.025, 0.065, abs(max(abs(local.x), abs(local.y)).sub(0.29)))),
-      float(1).sub(smoothstep(0.025, 0.065, abs(local.x.add(local.y.mul(0.42))))),
-    );
-    const flame = smoothstep(
-      0.42,
-      0.08,
-      length(
-        vec2(local.x.mul(float(1.55).add(max(local.y, float(0)))), local.y.mul(0.86).add(0.08)),
-      ),
-    );
-    const voidRing = max(
-      float(1).sub(smoothstep(0.035, 0.085, abs(d.sub(0.31)))),
-      smoothstep(0.14, 0.05, d).mul(0.42),
-    );
-    const shaped = select(
-      uShape.lessThan(0.5),
-      spark,
-      select(
-        uShape.lessThan(3.5),
-        orb,
-        select(
-          uShape.lessThan(5.5),
-          splinter,
-          select(uShape.lessThan(7.5), rune, select(uShape.lessThan(9.5), flame, voidRing)),
-        ),
-      ),
-    );
-    const edge = select(uShape.lessThan(0.5), spark.mul(spark), smoothstep(0.0, 0.16, shaped));
-    const core = float(1)
-      .sub(smoothstep(0.2, 0.02, d))
-      .mul(edge);
-    const halo = float(1)
-      .sub(smoothstep(0.5, 0.12, d))
-      .mul(edge);
+    const edge = texture(
+      atlas,
+      vec2(uShape.add(uv().x).div(SPARK_SHAPES.length), float(1).sub(uv().y)),
+    ).r;
+    const core = float(1).sub(smoothstep(0.02, 0.2, d));
+    const halo = float(1).sub(smoothstep(0.12, 0.5, d));
     const color = mix(uColor, uCoreColor, core.mul(0.82))
       .add(uCoreColor.mul(halo).mul(float(0.08).add(pulse.mul(0.12))))
       .mul(uIntensity);

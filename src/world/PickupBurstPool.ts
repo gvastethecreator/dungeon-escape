@@ -9,6 +9,7 @@ import { requireTslBuilder } from "../systems/TslMaterialModules";
 
 export type PickupBurstKind =
   | "key"
+  | "hand-torch"
   | "resolve"
   | "time-freeze"
   | "luminous-ward"
@@ -27,6 +28,13 @@ export type PickupBurstKind =
   | "spin-curse";
 
 type PickupBurstMotion =
+  | "wings"
+  | "brand"
+  | "buckshot"
+  | "helix"
+  | "mirror"
+  | "vortex"
+  | "iris"
   | "bind"
   | "restore"
   | "freeze"
@@ -83,7 +91,8 @@ interface PickupBurstSlot {
 
 export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
   key: 0xc9b97b,
-  resolve: 0xb52a3d,
+  "hand-torch": 0xffb558,
+  resolve: 0xed4562,
   "time-freeze": 0x72e7ef,
   "luminous-ward": 0xb9e879,
   "annihilation-pulse": 0xff5d86,
@@ -93,287 +102,69 @@ export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
   map: 0xd5bd7a,
   mobility: 0x72d45f,
   clarity: 0xa8d8ef,
-  "swarm-curse": 0x8b1e1e,
-  "slow-curse": 0x6a6a8a,
+  "swarm-curse": 0xdb344e,
+  "slow-curse": 0x9694cf,
   "frenzy-curse": 0xc45a1a,
-  "gloom-curse": 0x2a2a38,
+  "gloom-curse": 0x8967ca,
   "mirror-curse": 0x7ec8e8,
   "spin-curse": 0xc07ae0,
 };
 
+// The silhouettes and timing are authored in pairs. Ring radii stay below
+// one metre even at the end of the burst, inside normal pickup reach.
+function burst(
+  motion: PickupBurstMotion,
+  shape: PickupSparkShape,
+  duration: number,
+  radius: number,
+  lift: number,
+  tilt: number,
+  spin: number,
+  pointSize: number,
+): PickupBurstProfile {
+  return {
+    motion,
+    shape,
+    duration,
+    ringStart: 0.48,
+    ringEnd: radius / 0.34,
+    ringPeakOpacity: 0.54,
+    echoPeakOpacity: 0.32,
+    sparkPeakOpacity: 0.9,
+    pointSize,
+    rootLift: lift,
+    ringTilt: tilt,
+    echoTilt: -tilt,
+    ringSpin: spin,
+    echoDelay: 0.16,
+  };
+}
+
 export const BURST_PROFILES: Readonly<Record<PickupBurstKind, PickupBurstProfile>> = {
   key: {
-    motion: "bind",
-    shape: "diamond",
-    duration: 0.48,
-    ringStart: 0.48,
-    ringEnd: 2.25,
+    ...burst("bind", "diamond", 0.48, 0.765, 0.26, 0, 0.72, 0.055),
     ringPeakOpacity: 0.44,
     echoPeakOpacity: 0.16,
     sparkPeakOpacity: 0.76,
-    pointSize: 0.055,
-    rootLift: 0.26,
-    ringTilt: 0,
-    echoTilt: 0,
-    ringSpin: 0.72,
     echoDelay: 0.14,
   },
-  resolve: {
-    motion: "restore",
-    shape: "droplet",
-    duration: 0.88,
-    ringStart: 1,
-    ringEnd: 7.2,
-    ringPeakOpacity: 0.78,
-    echoPeakOpacity: 0.4,
-    sparkPeakOpacity: 0.98,
-    pointSize: 0.14,
-    rootLift: 2.35,
-    ringTilt: 0.18,
-    echoTilt: -0.18,
-    ringSpin: 0.48,
-    echoDelay: 0.18,
-  },
-  "time-freeze": {
-    motion: "freeze",
-    shape: "crystal",
-    duration: 1.02,
-    ringStart: 0.82,
-    ringEnd: 5.4,
-    ringPeakOpacity: 0.62,
-    echoPeakOpacity: 0.36,
-    sparkPeakOpacity: 1,
-    pointSize: 0.155,
-    rootLift: 1.9,
-    ringTilt: 0.45,
-    echoTilt: -0.45,
-    ringSpin: -1.45,
-    echoDelay: 0.1,
-  },
-  "luminous-ward": {
-    motion: "shield",
-    shape: "orb",
-    duration: 1.05,
-    ringStart: 1.05,
-    ringEnd: 6.2,
-    ringPeakOpacity: 0.64,
-    echoPeakOpacity: 0.42,
-    sparkPeakOpacity: 0.98,
-    pointSize: 0.145,
-    rootLift: 2.05,
-    ringTilt: 0.1,
-    echoTilt: -0.12,
-    ringSpin: 1.35,
-    echoDelay: 0.16,
-  },
-  "annihilation-pulse": {
-    motion: "shockwave",
-    shape: "splinter",
-    duration: 0.9,
-    ringStart: 0.78,
-    ringEnd: 9.6,
-    ringPeakOpacity: 0.96,
-    echoPeakOpacity: 0.72,
-    sparkPeakOpacity: 1,
-    pointSize: 0.17,
-    rootLift: 1.85,
-    ringTilt: 0,
-    echoTilt: 0.12,
-    ringSpin: 2.4,
-    echoDelay: 0.1,
-  },
-  "cull-brand": {
-    motion: "shockwave",
-    shape: "thorn",
-    duration: 0.86,
-    ringStart: 0.7,
-    ringEnd: 6.8,
-    ringPeakOpacity: 0.9,
-    echoPeakOpacity: 0.58,
-    sparkPeakOpacity: 1,
-    pointSize: 0.15,
-    rootLift: 1.9,
-    ringTilt: 0.08,
-    echoTilt: -0.1,
-    ringSpin: 1.8,
-    echoDelay: 0.1,
-  },
-  shotgun: {
-    motion: "shockwave",
-    shape: "splinter",
-    duration: 0.82,
-    ringStart: 0.62,
-    ringEnd: 7.4,
-    ringPeakOpacity: 0.88,
-    echoPeakOpacity: 0.5,
-    sparkPeakOpacity: 1,
-    pointSize: 0.14,
-    rootLift: 1.7,
-    ringTilt: 0.04,
-    echoTilt: 0.08,
-    ringSpin: 1.55,
-    echoDelay: 0.09,
-  },
-  "phoenix-egg": {
-    motion: "fountain",
-    shape: "flame",
-    duration: 1.12,
-    ringStart: 0.85,
-    ringEnd: 8.2,
-    ringPeakOpacity: 0.92,
-    echoPeakOpacity: 0.66,
-    sparkPeakOpacity: 1,
-    pointSize: 0.18,
-    rootLift: 2.4,
-    ringTilt: 0.2,
-    echoTilt: -0.25,
-    ringSpin: 2.6,
-    echoDelay: 0.12,
-  },
-  map: {
-    motion: "reveal",
-    shape: "compass",
-    duration: 1,
-    ringStart: 1,
-    ringEnd: 7.4,
-    ringPeakOpacity: 0.84,
-    echoPeakOpacity: 0.52,
-    sparkPeakOpacity: 1,
-    pointSize: 0.145,
-    rootLift: 2,
-    ringTilt: 0,
-    echoTilt: 0,
-    ringSpin: 2.1,
-    echoDelay: 0.22,
-  },
-  mobility: {
-    motion: "fountain",
-    shape: "orb",
-    duration: 1.08,
-    ringStart: 0.95,
-    ringEnd: 7,
-    ringPeakOpacity: 0.72,
-    echoPeakOpacity: 0.48,
-    sparkPeakOpacity: 1,
-    pointSize: 0.16,
-    rootLift: 2.55,
-    ringTilt: 0.92,
-    echoTilt: -0.92,
-    ringSpin: 1.95,
-    echoDelay: 0.15,
-  },
-  clarity: {
-    motion: "reveal",
-    shape: "rune",
-    duration: 0.95,
-    ringStart: 0.98,
-    ringEnd: 7.1,
-    ringPeakOpacity: 0.78,
-    echoPeakOpacity: 0.46,
-    sparkPeakOpacity: 0.98,
-    pointSize: 0.14,
-    rootLift: 2.2,
-    ringTilt: 0.36,
-    echoTilt: -0.36,
-    ringSpin: -1.3,
-    echoDelay: 0.2,
-  },
-  "swarm-curse": {
-    motion: "swarm",
-    shape: "thorn",
-    duration: 1.08,
-    ringStart: 0.88,
-    ringEnd: 7.6,
-    ringPeakOpacity: 0.8,
-    echoPeakOpacity: 0.52,
-    sparkPeakOpacity: 1,
-    pointSize: 0.145,
-    rootLift: 2,
-    ringTilt: 0.5,
-    echoTilt: -0.5,
-    ringSpin: 3.8,
-    echoDelay: 0.12,
-  },
-  "slow-curse": {
-    motion: "drag",
-    shape: "clock",
-    duration: 1.18,
-    ringStart: 7.2,
-    ringEnd: 1.05,
-    ringPeakOpacity: 0.74,
-    echoPeakOpacity: 0.44,
-    sparkPeakOpacity: 0.94,
-    pointSize: 0.15,
-    rootLift: 1.55,
-    ringTilt: 0.34,
-    echoTilt: -0.34,
-    ringSpin: -0.7,
-    echoDelay: 0.08,
-  },
-  "frenzy-curse": {
-    motion: "eruption",
-    shape: "flame",
-    duration: 0.95,
-    ringStart: 0.78,
-    ringEnd: 8.8,
-    ringPeakOpacity: 0.9,
-    echoPeakOpacity: 0.62,
-    sparkPeakOpacity: 1,
-    pointSize: 0.165,
-    rootLift: 2.45,
-    ringTilt: 0.42,
-    echoTilt: -0.42,
-    ringSpin: 3.1,
-    echoDelay: 0.08,
-  },
-  "gloom-curse": {
-    motion: "collapse",
-    shape: "void",
-    duration: 1.12,
-    ringStart: 7.8,
-    ringEnd: 0.7,
-    ringPeakOpacity: 0.86,
-    echoPeakOpacity: 0.64,
-    sparkPeakOpacity: 0.96,
-    pointSize: 0.175,
-    rootLift: 1.4,
-    ringTilt: 0.68,
-    echoTilt: -0.68,
-    ringSpin: -2.5,
-    echoDelay: 0.04,
-  },
-  "mirror-curse": {
-    motion: "freeze",
-    shape: "crystal",
-    duration: 1.05,
-    ringStart: 0.9,
-    ringEnd: 6.4,
-    ringPeakOpacity: 0.78,
-    echoPeakOpacity: 0.5,
-    sparkPeakOpacity: 1,
-    pointSize: 0.15,
-    rootLift: 1.85,
-    ringTilt: 0.55,
-    echoTilt: -0.55,
-    ringSpin: -2.2,
-    echoDelay: 0.1,
-  },
-  "spin-curse": {
-    motion: "swarm",
-    shape: "orb",
-    duration: 1,
-    ringStart: 0.85,
-    ringEnd: 7.2,
-    ringPeakOpacity: 0.82,
-    echoPeakOpacity: 0.55,
-    sparkPeakOpacity: 1,
-    pointSize: 0.155,
-    rootLift: 2.05,
-    ringTilt: 0.9,
-    echoTilt: -0.9,
-    ringSpin: 4.2,
-    echoDelay: 0.08,
-  },
+  resolve: burst("restore", "droplet", 0.63, 0.58, 0.32, 0.19, 1.4, 0.106),
+  "time-freeze": burst("freeze", "crystal", 0.72, 0.88, 0.14, 0.07, -1.3, 0.126),
+  "luminous-ward": burst("shield", "orb", 0.74, 0.74, 0.24, 0.89, 2.7, 0.101),
+  "annihilation-pulse": burst("shockwave", "splinter", 0.49, 0.99, 0.08, 0, 2.8, 0.125),
+  "cull-brand": burst("brand", "thorn", 0.58, 0.67, 0.23, 0.47, -3.6, 0.134),
+  shotgun: burst("buckshot", "splinter", 0.42, 0.72, 0.09, 0.18, 0.45, 0.09),
+  "phoenix-egg": burst("wings", "flame", 0.79, 0.79, 0.26, 0.35, 2.3, 0.145),
+  "hand-torch": burst("fountain", "flame", 0.47, 0.46, 0.14, 0.14, 1.9, 0.091),
+  map: burst("reveal", "compass", 0.68, 0.94, 0.19, 0.04, 0.5, 0.136),
+  mobility: burst("helix", "orb", 0.5, 0.71, 0.28, 0.56, 4.3, 0.088),
+  clarity: burst("iris", "rune", 0.73, 0.82, 0.21, 0.82, -1.6, 0.128),
+  "swarm-curse": burst("swarm", "thorn", 0.7, 0.7, 0.22, 0.42, -3.8, 0.11),
+  "slow-curse": burst("drag", "clock", 0.84, 0.84, 0.08, 0.07, -0.65, 0.139),
+  "frenzy-curse": burst("eruption", "flame", 0.53, 0.78, 0.24, 0.31, 4.5, 0.133),
+  "gloom-curse": burst("collapse", "void", 0.71, 0.78, 0.14, 0.48, -3.7, 0.125),
+  "mirror-curse": burst("mirror", "crystal", 0.7, 0.85, 0.22, 0.63, -2.1, 0.12),
+  "spin-curse": burst("vortex", "orb", 0.71, 0.81, 0.31, 0.72, 5.8, 0.103),
 };
 
 export const SPARK_SHAPE_ID: Readonly<Record<PickupSparkShape, number>> = {
@@ -389,6 +180,82 @@ export const SPARK_SHAPE_ID: Readonly<Record<PickupSparkShape, number>> = {
   flame: 9,
   void: 10,
 };
+
+// One small, linear alpha atlas per pool. GL points and GPU instanced sprites
+// sample the same contours, including the dark centre of hollow symbols.
+export const SPARK_SHAPES = Object.keys(SPARK_SHAPE_ID) as PickupSparkShape[];
+
+function createSparkAtlas(): THREE.DataTexture {
+  const size = 48;
+  const width = size * SPARK_SHAPES.length;
+  const data = new Uint8Array(width * size);
+  const fade = (d: number, inner: number, outer: number) =>
+    1 - THREE.MathUtils.smoothstep(d, inner, outer);
+  for (const shape of SPARK_SHAPES) {
+    const offset = size * SPARK_SHAPE_ID[shape];
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        const x = (i + 0.5) / size - 0.5,
+          y = (j + 0.5) / size - 0.5;
+        const a = Math.abs(x),
+          b = Math.abs(y),
+          d = Math.hypot(x, y);
+        const ring = fade(Math.abs(d - 0.29), 0.018, 0.078);
+        const cross = fade(Math.min(a, b), 0.012, 0.052);
+        let mask: number;
+        switch (shape) {
+          case "diamond":
+            mask = fade(d, 0, 0.5) ** 2;
+            break;
+          case "droplet":
+            mask = fade(Math.hypot(x * (1.5 - y), y - 0.07), 0.1, 0.36);
+            break;
+          case "crystal":
+            mask = Math.max(fade(a * 2 + b, 0.07, 0.45), cross * 0.73);
+            break;
+          case "orb":
+            mask = Math.max(0.72 * ring, fade(d, 0.04, 0.24));
+            break;
+          case "splinter":
+            mask = fade(Math.hypot(4 * x, y), 0.06, 0.47);
+            break;
+          case "compass":
+            mask = Math.max(ring * 0.75, cross);
+            break;
+          case "rune":
+            mask = Math.max(
+              fade(Math.abs(a + b - 0.32), 0.02, 0.08),
+              fade(Math.abs(x + 0.35 * y), 0.015, 0.06),
+            );
+            break;
+          case "thorn":
+            mask = Math.max(cross, fade(Math.abs(a - b), 0, 0.053) * 0.8);
+            break;
+          case "clock":
+            mask = Math.max(
+              ring,
+              d < 0.29 && (y < 0 || x > 0) ? fade(Math.min(a, Math.abs(x - y)), 0.015, 0.055) : 0,
+            );
+            break;
+          case "flame":
+            mask = fade(
+              Math.hypot((x + 0.054 * Math.sin(10 * y)) * (1.7 - y), y - 0.05),
+              0.09,
+              0.41,
+            );
+            break;
+          case "void":
+            mask = ring;
+            break;
+        }
+        data[j * width + offset + i] = Math.round(255 * mask * fade(d, 0.33, 0.485));
+      }
+  }
+  const atlas = new THREE.DataTexture(data, width, size, THREE.RedFormat);
+  atlas.magFilter = atlas.minFilter = THREE.LinearFilter;
+  atlas.needsUpdate = true;
+  return atlas;
+}
 
 const SPARK_COUNT = 36;
 const SPARK_CORE_LIGHT = new THREE.Color(0xffffff);
@@ -423,7 +290,7 @@ export type PickupSparkMaterial = (THREE.ShaderMaterial | PointsNodeMaterial) & 
   uniforms: PickupSparkUniforms;
 };
 
-function createSparkMaterialGlsl(): PickupSparkMaterial {
+function createSparkMaterialGlsl(atlas: THREE.DataTexture): PickupSparkMaterial {
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
@@ -461,6 +328,7 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform sampler2D uAtlas;
       uniform vec3 uColor;
       uniform vec3 uCoreColor;
       uniform float uOpacity;
@@ -471,65 +339,11 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
       #include <fog_pars_fragment>
 
       void main() {
-        vec2 uv = gl_PointCoord - 0.5;
-        float angle = vSeed * 6.2831853;
-        float cs = cos(angle);
-        float sn = sin(angle);
-        uv = mat2(cs, -sn, sn, cs) * uv;
-        float d = length(uv);
-        float mask = 0.0;
-
-        if (uShape < 0.5) {
-          mask = 1.0 - smoothstep(0.0, 0.5, d);
-        } else if (uShape < 1.5) {
-          vec2 drop = vec2(uv.x * 1.7, uv.y * 0.82 + 0.09);
-          float body = smoothstep(0.43, 0.08, length(drop));
-          float tip = smoothstep(0.2, 0.02, length(vec2(uv.x * 2.6, uv.y + 0.3)));
-          mask = max(body, tip) * smoothstep(0.5, 0.13, abs(uv.x));
-        } else if (uShape < 2.5) {
-          float crystal = abs(uv.x) * 2.5 + abs(uv.y) * 0.72;
-          float body = 1.0 - smoothstep(0.28, 0.48, crystal);
-          float glint = 1.0 - smoothstep(0.018, 0.055, min(abs(uv.x), abs(uv.y)));
-          mask = max(body, glint * smoothstep(0.44, 0.12, d));
-        } else if (uShape < 3.5) {
-          float core = smoothstep(0.38, 0.06, d);
-          float rim = 1.0 - smoothstep(0.035, 0.085, abs(d - 0.31));
-          mask = max(core * 0.82, rim * 0.72);
-        } else if (uShape < 4.5) {
-          float shard = length(vec2(uv.x * 3.8, uv.y * 0.78));
-          mask = smoothstep(0.48, 0.08, shard);
-        } else if (uShape < 5.5) {
-          float ring = 1.0 - smoothstep(0.025, 0.07, abs(d - 0.28));
-          float cross = 1.0 - smoothstep(0.025, 0.06, min(abs(uv.x), abs(uv.y)));
-          mask = max(ring * 0.72, cross * smoothstep(0.45, 0.12, d));
-        } else if (uShape < 6.5) {
-          float box = max(abs(uv.x), abs(uv.y));
-          float frame = 1.0 - smoothstep(0.025, 0.065, abs(box - 0.29));
-          float slash = 1.0 - smoothstep(0.025, 0.065, abs(uv.x + uv.y * 0.42));
-          mask = max(frame * 0.8, slash * smoothstep(0.42, 0.14, d));
-        } else if (uShape < 7.5) {
-          float cardinal = 1.0 - smoothstep(0.035, 0.085, min(abs(uv.x), abs(uv.y)));
-          float diagonal = 1.0 - smoothstep(0.03, 0.075, min(abs(uv.x + uv.y), abs(uv.x - uv.y)));
-          mask = max(cardinal, diagonal * 0.72) * smoothstep(0.48, 0.16, d);
-        } else if (uShape < 8.5) {
-          float ring = 1.0 - smoothstep(0.025, 0.065, abs(d - 0.3));
-          float handA = 1.0 - smoothstep(0.02, 0.055, abs(uv.x));
-          float handB = 1.0 - smoothstep(0.02, 0.055, abs(uv.x + uv.y));
-          mask = max(ring * 0.72, max(handA, handB) * smoothstep(0.31, 0.04, d));
-        } else if (uShape < 9.5) {
-          vec2 flame = vec2(uv.x * (1.55 + max(uv.y, 0.0)), uv.y * 0.86 + 0.08);
-          float body = smoothstep(0.42, 0.08, length(flame));
-          float split = smoothstep(0.08, 0.16, abs(uv.x + sin(uv.y * 9.0) * 0.04));
-          mask = body * mix(0.55, 1.0, split);
-        } else {
-          float outer = 1.0 - smoothstep(0.035, 0.085, abs(d - 0.31));
-          float inner = smoothstep(0.14, 0.05, d) * 0.42;
-          mask = max(outer, inner);
-        }
-
-        float edge = uShape < 0.5 ? mask * mask : smoothstep(0.0, 0.16, mask);
-        float core = (1.0 - smoothstep(0.2, 0.02, d)) * edge;
-        float halo = (1.0 - smoothstep(0.5, 0.12, d)) * edge;
+        vec2 uv = gl_PointCoord;
+        float d = length(uv - 0.5);
+        float edge = texture2D(uAtlas, vec2((uShape + uv.x) / ${SPARK_SHAPES.length}.0, uv.y)).r;
+        float core = 1.0 - smoothstep(0.02, 0.2, d);
+        float halo = 1.0 - smoothstep(0.12, 0.5, d);
         vec3 sparkColor = mix(uColor, uCoreColor, core * 0.82);
         sparkColor += uCoreColor * halo * (0.08 + vPulse * 0.12);
         sparkColor *= uIntensity;
@@ -549,6 +363,7 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
     toneMapped: true,
     fog: true,
   });
+  material.uniforms.uAtlas = { value: atlas };
   material.userData.shaderProgramMode = "glsl";
   material.userData.pickupBurstSparks = true;
   material.userData.sparkPrimitive = "points";
@@ -556,6 +371,7 @@ function createSparkMaterialGlsl(): PickupSparkMaterial {
 }
 
 function createSparkObject(
+  atlas: THREE.DataTexture,
   positionAttribute: THREE.BufferAttribute | THREE.InstancedBufferAttribute,
   seedAttribute: THREE.BufferAttribute | THREE.InstancedBufferAttribute,
   mode: ShaderProgramMode,
@@ -565,6 +381,7 @@ function createSparkObject(
       PICKUP_BURST_SPARKS_SHADER_FACTORY_ID,
     );
     const material = build(
+      atlas,
       positionAttribute as THREE.InstancedBufferAttribute,
       seedAttribute as THREE.InstancedBufferAttribute,
     );
@@ -581,10 +398,36 @@ function createSparkObject(
   const sparkGeometry = new THREE.BufferGeometry();
   sparkGeometry.setAttribute("position", positionAttribute);
   sparkGeometry.setAttribute("aSeed", seedAttribute);
-  return new THREE.Points(sparkGeometry, createSparkMaterialGlsl());
+  return new THREE.Points(sparkGeometry, createSparkMaterialGlsl(atlas));
 }
 
-function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
+// Reuse the buffer for an interrupted, revolving rim. The echo shares its geometry.
+function etchRing(geometry: THREE.RingGeometry, profile: PickupBurstProfile): void {
+  const vertices = geometry.getAttribute("position");
+  const colors = geometry.getAttribute("color");
+  const facets = [0, 3, 6, 8, 12, 4, 4, 5, 12, 7, 3][SPARK_SHAPE_ID[profile.shape]]!;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      y = vertices.getY(i);
+    const radius = Math.hypot(x, y);
+    const sweep = Math.cos(facets * Math.atan2(y, x));
+    const weight = THREE.MathUtils.smoothstep(sweep, -0.84, -0.24);
+    const line = 1 - THREE.MathUtils.smoothstep(Math.abs(radius - 0.28), 0, 0.047);
+    const ticks = THREE.MathUtils.smoothstep(sweep, 0.72, 1);
+    const alpha =
+      facets === 0
+        ? 1 - THREE.MathUtils.smoothstep(Math.abs(radius - 0.28), 0, 0.06)
+        : weight * line * (0.66 + ticks * 0.34);
+    colors.setXYZW(i, 1, 1, 1, alpha);
+  }
+  colors.needsUpdate = true;
+}
+
+function createSlot(
+  index: number,
+  mode: ShaderProgramMode,
+  atlas: THREE.DataTexture,
+): PickupBurstSlot {
   const root = new THREE.Group();
   root.name = `Pooled pickup burst ${index + 1}`;
   root.visible = false;
@@ -600,14 +443,9 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
     toneMapped: false,
   });
   // A transparent inner and outer rim works in both renderers without a texture.
-  const ringGeometry = new THREE.RingGeometry(0.22, 0.34, 48, 6);
+  const ringGeometry = new THREE.RingGeometry(0.22, 0.34, 96, 6);
   const vertices = ringGeometry.getAttribute("position");
   const colors = new THREE.BufferAttribute(new Float32Array(vertices.count * 4), 4);
-  for (let i = 0; i < vertices.count; i++) {
-    const radius = Math.hypot(vertices.getX(i), vertices.getY(i));
-    const alpha = 1 - THREE.MathUtils.smoothstep(Math.abs(radius - 0.28), 0, 0.06);
-    colors.setXYZW(i, 1, 1, 1, alpha);
-  }
   ringGeometry.setAttribute("color", colors);
   const ring = new THREE.Mesh(ringGeometry, ringMaterial);
   ring.name = "Pickup expanding ring";
@@ -626,7 +464,6 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
   for (let particle = 0; particle < SPARK_COUNT; particle += 1) {
     seeds[particle] = (particle * 0.6180339887 + index * 0.137) % 1;
   }
-  const sparkGeometry = new THREE.BufferGeometry();
   const positionAttribute =
     mode === "tsl"
       ? new THREE.InstancedBufferAttribute(positions, 3)
@@ -635,9 +472,7 @@ function createSlot(index: number, mode: ShaderProgramMode): PickupBurstSlot {
     mode === "tsl"
       ? new THREE.InstancedBufferAttribute(seeds, 1)
       : new THREE.BufferAttribute(seeds, 1);
-  sparkGeometry.setAttribute("position", positionAttribute);
-  sparkGeometry.setAttribute("aSeed", seedAttribute);
-  const sparks = createSparkObject(positionAttribute, seedAttribute, mode);
+  const sparks = createSparkObject(atlas, positionAttribute, seedAttribute, mode);
   sparks.name = "Pickup rising sparks";
   // Rising sparks are short-lived camera-near VFX.
   sparks.frustumCulled = false;
@@ -670,6 +505,50 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
     let z = 0;
 
     switch (motion) {
+      case "brand": {
+        const spoke = ((particle % 5) * Math.PI * 2) / 5 + progress * 1.35;
+        const radius = 0.08 + (0.36 + seed * 0.47) * (1 - progress);
+        x = Math.cos(spoke) * radius;
+        z = Math.sin(spoke) * radius;
+        y = 0.05 + wave * (0.16 + 0.45 * seed);
+        break;
+      }
+      case "buckshot": {
+        const radius = 0.05 + Math.sqrt(progress) * (0.42 + seed * 0.5);
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+        y = 0.04 + wave * (0.24 + seed * 0.5) - 0.16 * progress;
+        break;
+      }
+      case "wings":
+      case "mirror": {
+        const side = particle % 2 === 0 ? -1 : 1;
+        const feather = Math.floor(particle / 2) / 18;
+        const fire = motion === "wings";
+        x = side * (0.11 + feather * 0.75) * (fire ? wave : 1 - progress);
+        y = 0.06 + feather * (fire ? 0.7 : 0.54) + wave * (fire ? 0.47 : 0.19);
+        z = Math.cos(feather * 8 + progress * 5) * (fire ? 0.19 : 0.42);
+        break;
+      }
+      case "helix":
+      case "vortex": {
+        const lift = (particle % 12) / 12;
+        const spiral = motion === "helix";
+        const theta =
+          lift * 4 + (Math.floor(particle / 12) * Math.PI * 2) / 3 + progress * (spiral ? 6 : -8);
+        const radius = spiral ? 0.34 * wave + 0.08 : (0.23 + 0.66 * lift) * (1 - progress);
+        x = Math.cos(theta) * radius;
+        z = Math.sin(theta) * radius;
+        y = 0.04 + lift * 0.56 + progress * 0.47;
+        break;
+      }
+      case "iris": {
+        const radius = 0.2 + wave * 0.57;
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+        y = 0.28 + wave * 0.2 + Math.sin(3 * angle + progress * 6) * 0.14;
+        break;
+      }
       case "bind": {
         const radius = 0.08 + progress * (0.44 + seed * 0.28);
         x = Math.cos(angle + progress * 0.55) * radius;
@@ -681,19 +560,19 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
         const radius = 0.12 + wave * (0.28 + seed * 0.28);
         x = Math.cos(angle + progress * 1.4) * radius;
         z = Math.sin(angle + progress * 1.4) * radius;
-        y = 0.08 + progress * (1.15 + seed * 0.72);
+        y = 0.08 + progress * (0.59 + seed * 0.48);
         break;
       }
       case "freeze": {
         const staggered = THREE.MathUtils.clamp(progress * 1.12 - seed * 0.1, 0, 1);
-        const radius = 0.12 + staggered * (0.95 + seed * 0.68);
+        const radius = 0.12 + staggered * (0.54 + seed * 0.35);
         x = Math.cos(angle) * radius;
         z = Math.sin(angle) * radius;
         y = 0.85 - staggered * (0.72 + seed * 0.38) + wobble * 0.04;
         break;
       }
       case "shield": {
-        const radius = 0.24 + progress * (0.78 + seed * 0.48);
+        const radius = 0.24 + progress * (0.43 + seed * 0.24);
         const orbit = angle + progress * (2.2 + seed * 1.4);
         x = Math.cos(orbit) * radius;
         z = Math.sin(orbit) * radius;
@@ -701,7 +580,7 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
         break;
       }
       case "shockwave": {
-        const radius = 0.1 + progress * (1.85 + seed * 0.9);
+        const radius = 0.1 + progress * (0.88 + seed * 0.33);
         x = Math.cos(angle + seed * progress) * radius;
         z = Math.sin(angle + seed * progress) * radius;
         y = 0.12 + wave * (0.28 + seed * 0.32) - progress * 0.06;
@@ -710,7 +589,7 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
       case "reveal": {
         const arm = particle % 4;
         const direction = arm * (Math.PI / 2);
-        const distance = 0.12 + progress * (1.15 + seed * 0.7);
+        const distance = 0.12 + progress * (0.64 + seed * 0.29);
         const lateral = Math.sin(seed * 17 + progress * 4) * 0.12 * wave;
         x = Math.cos(direction) * distance + Math.cos(direction + Math.PI / 2) * lateral;
         z = Math.sin(direction) * distance + Math.sin(direction + Math.PI / 2) * lateral;
@@ -721,11 +600,11 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
         const radius = 0.08 + progress * (0.52 + seed * 0.48);
         x = Math.cos(angle + progress * 1.8) * radius;
         z = Math.sin(angle + progress * 1.8) * radius;
-        y = 0.08 + wave * (1.45 + seed * 0.85) - progress * 0.12;
+        y = 0.08 + wave * (0.54 + seed * 0.39) - progress * 0.12;
         break;
       }
       case "swarm": {
-        const radius = 0.16 + progress * (0.78 + seed * 0.62);
+        const radius = 0.16 + progress * (0.43 + seed * 0.32);
         const orbit = angle + progress * (3.8 + seed * 3.2);
         x = Math.cos(orbit) * radius;
         z = Math.sin(orbit) * radius;
@@ -733,21 +612,21 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
         break;
       }
       case "drag": {
-        const radius = 1.45 * (1 - progress) + 0.12 + seed * 0.2;
+        const radius = 0.76 * (1 - progress) + 0.12 + seed * 0.2;
         x = Math.cos(angle - progress * 0.45) * radius;
         z = Math.sin(angle - progress * 0.45) * radius;
         y = 1.1 * (1 - progress) + progress * 0.35 - progress * (0.12 + seed * 0.16);
         break;
       }
       case "eruption": {
-        const radius = 0.08 + progress * (0.68 + seed * 0.68);
+        const radius = 0.08 + progress * (0.42 + seed * 0.43);
         x = Math.cos(angle + wobble * 0.16) * radius;
         z = Math.sin(angle + wobble * 0.16) * radius;
-        y = 0.08 + wave * (1.4 + seed * 0.9) + progress * 0.4;
+        y = 0.08 + wave * (0.55 + seed * 0.55) + progress * 0.4;
         break;
       }
       case "collapse": {
-        const radius = 1.65 * (1 - progress) + 0.05 + seed * 0.12;
+        const radius = 0.94 * (1 - progress) + 0.05 + seed * 0.12;
         const orbit = angle - progress * (2.4 + seed * 1.6);
         x = Math.cos(orbit) * radius;
         z = Math.sin(orbit) * radius;
@@ -763,6 +642,7 @@ function writeSparkPositions(slot: PickupBurstSlot, progress: number): void {
 
 export class PickupBurstPool {
   readonly root = new THREE.Group();
+  private readonly atlas = createSparkAtlas();
   private readonly slots: PickupBurstSlot[];
 
   constructor(capacity = 4, mode?: ShaderProgramMode) {
@@ -774,7 +654,7 @@ export class PickupBurstPool {
     this.root.userData.shaderProgramMode = resolved;
     this.root.userData.pickupBurstSparksFactoryId = PICKUP_BURST_SPARKS_SHADER_FACTORY_ID;
     this.slots = Array.from({ length: Math.max(1, capacity) }, (_, index) =>
-      createSlot(index, resolved),
+      createSlot(index, resolved, this.atlas),
     );
     this.root.add(...this.slots.map((slot) => slot.root));
   }
@@ -794,6 +674,7 @@ export class PickupBurstPool {
     slot.root.visible = true;
     slot.root.position.copy(position);
     slot.root.rotation.set(0, position.x * 0.17 + position.z * 0.11, 0);
+    etchRing(slot.ring.geometry, profile);
     slot.root.scale.setScalar(1);
     slot.root.userData.pickupBurstKind = kind;
     slot.root.userData.pickupBurstMotion = profile.motion;
@@ -837,13 +718,13 @@ export class PickupBurstPool {
 
       slot.root.position.y = slot.originY + profile.rootLift * eased;
       slot.ring.scale.setScalar(ringScale);
-      slot.ring.rotation.y += safeDelta * profile.ringSpin;
+      slot.ring.rotation.z += safeDelta * profile.ringSpin;
       slot.ring.material.opacity = Math.pow(1 - progress, 1.15) * profile.ringPeakOpacity;
 
       slot.echo.scale.setScalar(
         THREE.MathUtils.lerp(profile.ringStart * 0.72, profile.ringEnd * 0.86, echoProgress),
       );
-      slot.echo.rotation.y -= safeDelta * profile.ringSpin * 0.72;
+      slot.echo.rotation.z -= safeDelta * profile.ringSpin * 0.72;
       slot.echo.material.opacity =
         Math.sin(echoProgress * Math.PI) * profile.echoPeakOpacity * (1 - progress * 0.35);
 
@@ -872,6 +753,7 @@ export class PickupBurstPool {
   }
 
   dispose(): void {
+    this.atlas.dispose();
     for (const slot of this.slots) {
       slot.ring.geometry.dispose();
       slot.ring.material.dispose();
