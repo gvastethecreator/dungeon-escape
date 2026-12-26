@@ -25,6 +25,8 @@ import {
   type EnemyAnimationDefinition,
 } from "./EnemySpriteAtlas";
 
+type EnemyAttribute = THREE.InstancedBufferAttribute | THREE.InterleavedBufferAttribute;
+
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
   hunt?: { gather: number };
@@ -41,7 +43,7 @@ export interface EnemyPresentationActor {
   scaleY: number;
   spawnReveal: number;
   startsActive: boolean;
-  visibilityAttribute: THREE.InstancedBufferAttribute;
+  visibilityAttribute: EnemyAttribute;
   tier: number;
   defeated: boolean;
   phaseVisibility: number;
@@ -56,8 +58,8 @@ export interface EnemyAnimationBatch {
   material: EnemyBillboardMaterial;
   animation: EnemyAnimationDefinition;
   attackAnimation?: EnemyAnimationDefinition;
-  atlasFrameAttribute: THREE.InstancedBufferAttribute;
-  eyeAttribute: THREE.InstancedBufferAttribute;
+  atlasFrameAttribute: EnemyAttribute;
+  eyeAttribute: EnemyAttribute;
   frame: number;
   phaseOffset: number;
 }
@@ -76,7 +78,7 @@ export interface EnemyPresentationFrame {
   actors: readonly EnemyPresentationActor[];
   billboardBatches: ReadonlySet<THREE.InstancedMesh>;
   shadowBatches: ReadonlySet<THREE.InstancedMesh>;
-  visibilityAttributes: ReadonlySet<THREE.InstancedBufferAttribute>;
+  visibilityAttributes: ReadonlySet<EnemyAttribute>;
   animationBatches: ReadonlyMap<EnemyKind, EnemyAnimationBatch>;
   animationElapsed: number;
   revealSeconds: number;
@@ -104,7 +106,7 @@ export class EnemyPresentation {
   private readonly movingKinds = new Set<EnemyKind>();
   private readonly dirtyBillboardBatches = new Set<THREE.InstancedMesh>();
   private readonly dirtyShadowBatches = new Set<THREE.InstancedMesh>();
-  private readonly dirtyVisibilityAttributes = new Set<THREE.InstancedBufferAttribute>();
+  private readonly dirtyVisibilityAttributes = new Set<EnemyAttribute>();
   private readonly actorState = new WeakMap<EnemyPresentationActor, EnemyPresentationActorState>();
   private readonly position = new THREE.Vector3();
   private readonly scale = new THREE.Vector3();

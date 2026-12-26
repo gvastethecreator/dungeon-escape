@@ -91,7 +91,7 @@ export interface ResidentEnemyRuntime {
   readonly reserveActors: readonly ResidentEnemyActor[];
   readonly billboardBatches: ReadonlySet<THREE.InstancedMesh>;
   readonly shadowBatches: ReadonlySet<THREE.InstancedMesh>;
-  readonly visibilityAttributes: ReadonlySet<THREE.InstancedBufferAttribute>;
+  readonly visibilityAttributes: ReadonlySet<THREE.InterleavedBufferAttribute>;
   readonly animationBatches: ReadonlyMap<EnemyKind, EnemyAnimationBatch>;
   readonly colliders: readonly WorldCollider[];
   readonly colliderIndex: WorldColliderSpatialIndex;
@@ -186,8 +186,8 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   readonly billboardBatches: ReadonlySet<THREE.InstancedMesh> = this.mutableBillboardBatches;
   private readonly mutableShadowBatches = new Set<THREE.InstancedMesh>();
   readonly shadowBatches: ReadonlySet<THREE.InstancedMesh> = this.mutableShadowBatches;
-  private readonly mutableVisibilityAttributes = new Set<THREE.InstancedBufferAttribute>();
-  readonly visibilityAttributes: ReadonlySet<THREE.InstancedBufferAttribute> =
+  private readonly mutableVisibilityAttributes = new Set<THREE.InterleavedBufferAttribute>();
+  readonly visibilityAttributes: ReadonlySet<THREE.InterleavedBufferAttribute> =
     this.mutableVisibilityAttributes;
   private readonly mutableAnimationBatches = new Map<EnemyKind, EnemyAnimationBatch>();
   readonly animationBatches: ReadonlyMap<EnemyKind, EnemyAnimationBatch> =
@@ -437,16 +437,17 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         const texture = assets.enemyAnimation(animation);
         const material = createEnemyBillboardMaterial(texture, mood);
         setEnemyBillboardFrame(material, animation, 0);
-        const atlasFrameAttribute = new THREE.InstancedBufferAttribute(
-          new Float32Array(specs.length * 4),
-          4,
-        );
-        atlasFrameAttribute.setUsage(THREE.DynamicDrawUsage);
-        const eyeAttribute = new THREE.InstancedBufferAttribute(
-          new Float32Array(specs.length * 4),
-          4,
-        );
-        eyeAttribute.setUsage(THREE.DynamicDrawUsage);
+        // One upload per kind for the attributes that animate together.
+        // Sharing the buffer also keeps normal-mapped quads below WebGPU's
+        // guaranteed limit of eight vertex buffers.
+        const stride = material.normalMap ? 21 : 19;
+        const details = new THREE.InstancedInterleavedBuffer(
+          new Float32Array(specs.length * stride),
+          stride,
+        ).setUsage(THREE.DynamicDrawUsage);
+        const atlasFrameAttribute = new THREE.InterleavedBufferAttribute(details, 4, 0);
+        const eyeAttribute = new THREE.InterleavedBufferAttribute(details, 4, 4);
+        const visibilityAttribute = new THREE.InterleavedBufferAttribute(details, 1, 8);
         this.mutableAnimationBatches.set(kind, {
           eyeAttribute,
           kind,
@@ -458,37 +459,26 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           phaseOffset: this.mutableAnimationBatches.size * 0.03125,
         });
         const billboardGeometry = new THREE.PlaneGeometry(1, 1);
-        // WebGPU guarantees eight vertex buffers. Keep the small per-creature
-        // details together so normal-mapped quads fit that budget as well.
-        const stride = material.normalMap ? 12 : 10;
-        const details = new THREE.InstancedInterleavedBuffer(
-          new Float32Array(specs.length * stride),
-          stride,
-        ).setUsage(THREE.DynamicDrawUsage);
         billboardGeometry.setAttribute(
           "aExtraEyes",
-          new THREE.InterleavedBufferAttribute(details, 4, 0),
+          new THREE.InterleavedBufferAttribute(details, 4, 9),
         );
         billboardGeometry.setAttribute(
           "aIris",
-          new THREE.InterleavedBufferAttribute(details, 2, 4),
+          new THREE.InterleavedBufferAttribute(details, 2, 13),
         );
         billboardGeometry.setAttribute(
           "aCoat",
-          new THREE.InterleavedBufferAttribute(details, 4, 6),
+          new THREE.InterleavedBufferAttribute(details, 4, 15),
         );
         if (material.normalMap) {
           // Reuse one tangent frame instead of reconstructing it per fragment.
           billboardGeometry.computeTangents();
           billboardGeometry.setAttribute(
             "aShaft",
-            new THREE.InterleavedBufferAttribute(details, 2, 10),
+            new THREE.InterleavedBufferAttribute(details, 2, 19),
           );
         }
-        const visibilityAttribute = new THREE.InstancedBufferAttribute(
-          new Float32Array(specs.length),
-          1,
-        );
         billboardGeometry.setAttribute("aEnemyEyes", eyeAttribute);
         billboardGeometry.setAttribute("aEnemyVisibility", visibilityAttribute);
         billboardGeometry.setAttribute("aEnemyAtlasFrame", atlasFrameAttribute);

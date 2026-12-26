@@ -350,7 +350,7 @@ export function setEnemyBillboardFrame(
 
 /** Writes one normalized atlas rect for one enemy instance. */
 export function setEnemyBillboardInstanceFrame(
-  attribute: THREE.InstancedBufferAttribute,
+  attribute: THREE.InstancedBufferAttribute | THREE.InterleavedBufferAttribute,
   instanceIndex: number,
   animation: EnemyAnimationDefinition,
   frameIndex: number,
