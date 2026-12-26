@@ -216,7 +216,9 @@ export class PovPostFx {
         precision highp float;
         precision highp sampler2D;
         precision highp int;
-        #define texture2D texture
+        // All composite inputs are single-level. Explicit LOD keeps ANGLE
+        // from having to compute implicit derivatives across power branches.
+        #define texture2D(a,b) textureLod(a,b,0.0)
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
         out vec4 pixel;
