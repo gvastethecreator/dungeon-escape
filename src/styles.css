@@ -3120,6 +3120,12 @@ button.interaction-prompt {
 .control-options {
   grid-column: 3;
   grid-row: 2/4;
+  align-self: start;
+  background: #0d0b0b8c;
+  padding: 18px;
+  box-shadow:
+    inset 0 3px #080706,
+    0 2px #544436;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -3138,7 +3144,7 @@ button.interaction-prompt {
 .control-bindings dl {
   grid-row: 3;
   display: grid;
-  grid-template-columns: max-content auto;
+  grid-template-columns: auto minmax(max-content, 1fr);
   grid-auto-rows: 34px;
   margin: -10px 0 0;
   gap: 0;
@@ -3157,6 +3163,10 @@ button.interaction-prompt {
 }
 .control-bindings kbd {
   font-size: 15px;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px #796859,
+    0 2px #080605;
 }
 .pad kbd {
   background: #5a4330;

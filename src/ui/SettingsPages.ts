@@ -66,20 +66,20 @@ export function bindSettingsPages(
     profileGroup.append(button);
     return button;
   });
-  for (const slider of document.querySelectorAll<HTMLInputElement>(
-    ".options-fx input[type=range]",
-  )) {
-    const paint = () =>
-      slider.style.setProperty(
-        "--level",
-        (100 * (slider.valueAsNumber - Number(slider.min))) /
-          (Number(slider.max) - Number(slider.min)) +
-          "%",
-      );
-    slider.addEventListener("input", paint);
-    document.getElementById("options-settings")!.addEventListener("click", paint);
-    paint();
+  const sliders = document.querySelectorAll<HTMLInputElement>(".options-fx input[type=range]");
+  function paint(slider: HTMLInputElement) {
+    slider.style.setProperty(
+      "--level",
+      (100 * (slider.valueAsNumber - Number(slider.min))) /
+        (Number(slider.max) - Number(slider.min)) +
+        "%",
+    );
   }
+  for (const slider of sliders) slider.addEventListener("input", () => paint(slider));
+  function syncLevels() {
+    sliders.forEach(paint);
+  }
+  document.getElementById("options-settings")!.addEventListener("click", syncLevels);
   function save(change: Partial<InputSettings>) {
     if (!controls.write(change)) setStatus("Could not save settings.");
     syncValues();
@@ -99,6 +99,8 @@ export function bindSettingsPages(
       button.setAttribute("aria-pressed", String(INPUT_PROFILES[i] === profile)),
     );
     syncSensitivity();
+    syncLevels();
+    deadZone.closest("label")!.hidden = rumble.hidden = profile !== "gamepad";
     const pad = firstConnectedGamepad()?.id;
     showBindings(playList, PLAYER_ACTIONS, (action) =>
       playerActionLabel(action, profile, null, pad),
