@@ -7,7 +7,7 @@ describe("welcome and map flow", () => {
     expect(host).toContain('id="welcome-new"');
     expect(host).toContain('id="welcome-continue"');
     expect(host).toContain('id="welcome-custom"');
-    expect(host).toContain("CUSTOM RUN");
+    expect(host).toContain("Custom run");
     expect(host).toContain('id="welcome-biome-picker"');
     expect(host).toContain('id="biome-picker-grid"');
     expect(host).toContain("Choose biome");
@@ -95,22 +95,20 @@ describe("welcome and map flow", () => {
     const art = Bun.file(
       new URL("../public/assets/ui/biome-screens/ancient-main.webp", import.meta.url),
     );
-    expect(css).toMatch(/\.welcome-art\s*\{[\s\S]*object-fit:\s*cover/);
-    expect(css).toContain(".welcome-screen::before");
+    expect(css).toMatch(/\.welcome-art,[^{]*\{[\s\S]*object-fit:\s*cover/);
+    expect(css).toContain(".welcome-screen:after");
     expect(css).toContain(".welcome-menu");
     expect(css).toContain(".welcome-menu__item--primary");
     expect(css).toContain("justify-items: center");
     expect(css).toContain(".biome-picker-option__icon");
-    expect(css).toContain("--biome-hover");
+    expect(css).toContain("--vista");
     expect(await art.exists()).toBe(true);
     expect(art.size).toBeLessThan(400_000);
   });
 
   test("aligns the standalone logo with the centered welcome card", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toMatch(
-      /\.welcome-content:not\(\.is-ranked\) \.welcome-brand\s*\{[\s\S]*width:\s*min\(590px, 100%\);[\s\S]*margin-inline:\s*auto;/,
-    );
+    expect(css).toMatch(/\.welcome-brand,\s*\.welcome-home\s*\{[^}]*text-align:\s*center/);
   });
 
   test("routes New Game to biome pick, Custom Run to the Undercroft, and Continue to play", async () => {

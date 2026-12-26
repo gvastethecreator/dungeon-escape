@@ -114,7 +114,7 @@ describe("persistent leaderboard UI", () => {
     expect(host).not.toContain("No active descent");
     expect(source).toContain("elements.welcomeSave.hidden = state === null");
     expect(shell).toContain("welcomeSave.hidden = !canContinue");
-    expect(css).toContain(".welcome-save[hidden]");
+    expect(css).toMatch(/\[hidden\]\s*\{\s*display: none !important/);
   });
 
   test("first-time profile setup still shows and loads the empty leaderboard", async () => {
@@ -143,7 +143,9 @@ describe("persistent leaderboard UI", () => {
   test("responsive styles stack the ranking and name form", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(css).toContain(".welcome-leaderboard");
-    expect(css).toContain(".welcome-content.is-ranked");
+    expect(css).toContain(
+      ".welcome-content:has(.welcome-biome-picker:not([hidden])) .welcome-leaderboard",
+    );
     expect(css).toContain(".leaderboard-list");
     expect(css).toContain(".leaderboard-body");
     expect(css).toContain(".leaderboard-meta");
@@ -156,7 +158,7 @@ describe("persistent leaderboard UI", () => {
     expect(css).toContain(".end-leaderboard-form");
     expect(css).toContain(".end-leaderboard-preview");
     expect(css).toContain(".end-leaderboard-form__row");
-    expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*\.welcome-content/);
+    expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.welcome-content[\s\S]*zoom: max/);
     expect(css).toMatch(/@media \(max-width: 560px\)[\s\S]*\.end-leaderboard-form__row/);
   });
 
@@ -177,8 +179,12 @@ describe("persistent leaderboard UI", () => {
     expect(source).toContain("elements.welcomeContinue");
     expect(source).toContain("elements.welcomeNew");
     expect(source).toContain('elements.welcomeHallToggle.setAttribute("aria-expanded"');
-    expect(css).toContain(".leaderboard-list > :nth-child(n + 4)");
-    expect(css).toContain(".welcome-leaderboard.is-expanded .leaderboard-list > :nth-child(n + 4)");
-    expect(css).toContain(".welcome-hall-toggle[hidden]");
+    expect(css).toMatch(
+      /\.welcome-leaderboard:not\(\.is-expanded\)\s*:is\([^)]*\.leaderboard-entry:nth-child\(n \+ 4\)[\s\S]*?display: none/,
+    );
+    expect(css).toMatch(
+      /\.is-expanded \.leaderboard-list\s*\{[^}]*display: grid;[^}]*overflow: auto;/,
+    );
+    expect(css).toMatch(/\[hidden\]\s*\{\s*display: none !important/);
   });
 });

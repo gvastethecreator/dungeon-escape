@@ -3,7 +3,7 @@
  * One owner for active flag, 0.1s display latch, ISO duration, and urgent threshold.
  */
 
-export const TIMED_STATUS_URGENT_SECONDS = 5;
+export const TIMED_STATUS_URGENT_SECONDS = 3;
 export const TIMED_STATUS_ACTIVE_EPSILON = 0.0001;
 
 export interface TimedStatusDisplay {

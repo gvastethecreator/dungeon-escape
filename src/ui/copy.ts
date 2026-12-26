@@ -1,3 +1,4 @@
+import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
 type Label = (action: PlayerAction) => string | null;
 /** English UI copy for dungeon runtime and editor shell. */
@@ -73,11 +74,7 @@ export const COPY = {
       (label("look") === "Arrow keys" || label("look") === "Right stick"
         ? ""
         : "Click the scene to lock the pointer. ") +
-      label("run") +
-      " run · " +
-      label("slide") +
-      " slide while running · " +
-      label("dash") +
+      movementHint(label) +
       " · " +
       label("jump") +
       " jump · " +
@@ -94,9 +91,7 @@ export const COPY = {
         label("move") + " move",
         label("fire") + " fire",
         label("jump") + " jump",
-        label("run") + " run",
-        label("slide") + " slide while running",
-        label("dash"),
+        movementHint(label),
         label("interact") + " interact",
         label("pause") + " options",
       ].join(" · "),

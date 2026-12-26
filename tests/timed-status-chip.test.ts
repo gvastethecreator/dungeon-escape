@@ -15,7 +15,7 @@ describe("TimedStatusChip", () => {
 
     const urgent = formatTimedStatusSeconds(TIMED_STATUS_URGENT_SECONDS);
     expect(urgent.urgent).toBe(true);
-    expect(urgent.label).toBe("5.0s");
+    expect(urgent.label).toBe("3.0s");
   });
 
   test("treats near-zero as inactive", () => {
@@ -49,14 +49,14 @@ test("urgency crosses five seconds even when the rounded label stays unchanged",
     shellDatasetKey: "freeze",
     ariaRemaining: "Time remaining",
   });
-  chip.sync(5.04);
+  chip.sync(3.04);
   expect(attributes.has("data-urgent")).toBe(false);
-  chip.sync(4.99);
-  expect(value.textContent).toBe("5.0s");
+  chip.sync(2.99);
+  expect(value.textContent).toBe("3.0s");
   expect(attributes.has("data-urgent")).toBe(true);
   chip.reset();
   expect(root.hidden).toBe(true);
-  chip.sync(4.99);
+  chip.sync(2.99);
   expect(root.hidden).toBe(false);
   expect(attributes.has("data-urgent")).toBe(true);
 });

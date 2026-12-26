@@ -10,6 +10,18 @@
     />
     <meta name="description" content="First-person procedural grimdark dungeon exploration." />
     <title>Dungeon Escape</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/styles/threshold.css" />
+    <meta property="og:title" content="Dungeon Escape" />
+    <meta
+      property="og:description"
+      content="Find four keys and escape a shifting dungeon in this first-person dungeon crawler."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://dungeon.gvaste.dev/" />
+    <meta property="og:image" content="https://dungeon.gvaste.dev/entrance.webp" />
+    <meta property="og:image:alt" content="Dungeon Escape at the torchlit gate" />
+    <link rel="preload" as="image" href="/assets/ui/relicario/entrance.webp" />
   </head>
   <body class="is-booting">
     <div
@@ -21,12 +33,11 @@
       aria-label="Loading Dungeon Escape"
     >
       <div class="boot-screen__inner">
-        <p class="boot-screen__kicker">DUNGEON ESCAPE</p>
-        <h1 class="boot-screen__title">Loading</h1>
+        <h1 class="iron-sign">Dungeon Escape</h1>
         <div class="boot-screen__track" aria-hidden="true">
           <div id="boot-fill" class="boot-screen__fill"></div>
         </div>
-        <p id="boot-status" class="boot-screen__status">Awakening the dungeon…</p>
+        <p id="boot-status" class="boot-screen__status">Lighting the hall</p>
         <button id="boot-retry" class="welcome-profile__back" type="button" hidden>
           RELOAD GAME
         </button>
@@ -45,14 +56,15 @@
           aria-live="polite"
           aria-label="Please wait. Preparing the dungeon."
         >
+          <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
           <div id="scene-loader-enemy" class="scene-loader__enemy" hidden aria-hidden="true">
             <div id="scene-loader-enemy-sprite" class="scene-loader__enemy-sprite"></div>
           </div>
           <div class="scene-loader__track" aria-hidden="true">
             <div class="scene-loader__bar"></div>
           </div>
-          <p class="scene-loader__kicker">Please wait</p>
-          <p class="scene-loader__text">Preparing the dungeon…</p>
+
+          <p class="scene-loader__text">Carving the halls</p>
         </div>
       </div>
       <p id="run-intro-status" class="run-intro-status" role="status" aria-live="polite" hidden></p>
@@ -82,13 +94,21 @@
           data-particle-state="paused"
           aria-hidden="true"
         ></canvas>
+        <img
+          class="hall-door"
+          src="/assets/ui/relicario/entrance.webp"
+          alt=""
+          fetchpriority="high"
+        />
         <div id="welcome-content" class="welcome-content">
           <header class="welcome-brand">
-            <h1 id="welcome-title" class="welcome-title">Dungeon Escape</h1>
+            <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
           </header>
           <div class="welcome-layout">
             <div class="welcome-card">
               <div id="welcome-home" class="welcome-home">
+                <i class="relic-wings" aria-hidden="true"></i
+                ><i class="relic-crest" aria-hidden="true"></i>
                 <button id="welcome-profile-edit" type="button" class="welcome-player">
                   <span class="welcome-player__portrait">
                     <img
@@ -121,9 +141,8 @@
                     class="welcome-menu__item welcome-menu__item--primary"
                     disabled
                   >
-                    <span class="welcome-menu__mark" aria-hidden="true">◆</span>
                     <span class="welcome-menu__copy">
-                      <strong>CONTINUE</strong>
+                      <strong>Continue</strong>
                       <small>Return to your last descent</small>
                     </span>
                   </button>
@@ -132,9 +151,8 @@
                     type="button"
                     class="welcome-menu__item welcome-menu__item--primary is-featured"
                   >
-                    <span class="welcome-menu__mark" aria-hidden="true">◆</span>
                     <span class="welcome-menu__copy">
-                      <strong>NEW DESCENT</strong>
+                      <strong>New descent</strong>
                       <small>Choose a gate and enter the dark</small>
                     </span>
                   </button>
@@ -143,9 +161,8 @@
                     type="button"
                     class="welcome-menu__item welcome-menu__item--secondary"
                   >
-                    <span class="welcome-menu__mark" aria-hidden="true">◆</span>
                     <span class="welcome-menu__copy">
-                      <strong>CUSTOM RUN</strong>
+                      <strong>Custom run</strong>
                       <small>Draw your own map in the Undercroft</small>
                     </span>
                   </button>
@@ -166,7 +183,7 @@
                     type="button"
                     class="welcome-biome-picker__back"
                   >
-                    BACK
+                    <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <div>
                     <small>PLAYER PROFILE</small>
@@ -222,7 +239,7 @@
               >
                 <header class="welcome-biome-picker__header">
                   <button id="biome-picker-back" type="button" class="welcome-biome-picker__back">
-                    BACK
+                    <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <h2 id="biome-picker-title">Choose biome</h2>
                   <p class="welcome-biome-picker__hint">
@@ -255,6 +272,8 @@
               hidden
             >
               <header>
+                <i class="relic-wings" aria-hidden="true"></i
+                ><i class="relic-crest" aria-hidden="true"></i>
                 <h2 id="leaderboard-title">Hall of Escapes</h2>
                 <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
               </header>
@@ -302,22 +321,7 @@
             aria-valuetext="100 health"
             style="--fill: 100%"
           >
-            <div class="health-orb__mount" aria-hidden="true"></div>
-            <div class="health-orb__glass" aria-hidden="true">
-              <div class="health-orb__air"></div>
-              <div id="resolve-fill" class="health-orb__liquid">
-                <span class="health-orb__sheen"></span>
-                <span class="health-orb__bubbles"></span>
-              </div>
-              <div class="health-orb__meniscus">
-                <i></i>
-              </div>
-              <div class="health-orb__caustic"></div>
-              <div class="health-orb__specular"></div>
-              <div class="health-orb__specular health-orb__specular--edge"></div>
-              <div class="health-orb__fresnel"></div>
-              <div class="health-orb__glass-edge"></div>
-            </div>
+            <div id="resolve-fill" class="orb-air" aria-hidden="true"></div>
             <div class="health-orb__splatter" aria-hidden="true"></div>
             <output id="resolve-value" class="health-orb__value">100</output>
           </div>
@@ -332,7 +336,7 @@
             aria-valuetext="Dash and slide ready"
             style="--fill: 100%"
           >
-            <span aria-hidden="true">DASH / SLIDE</span
+            <span id="movement-name" aria-hidden="true"></span
             ><span id="dash-state" aria-hidden="true">Ready</span>
             <div class="dash-meter__track" aria-hidden="true">
               <div id="dash-fill" class="dash-meter__fill"></div>
@@ -344,7 +348,8 @@
           >00:00</time
         >
 
-        <section class="play-progress" aria-label="Keys and status effects">
+        <div id="gate-compass" role="img" aria-label="Route to gate" hidden><i></i></div>
+        <section class="play-progress" aria-label="Status effects">
           <div
             id="time-freeze-status"
             class="status-chip time-freeze-status"
@@ -428,20 +433,6 @@
             </span>
           </div>
           <div
-            id="shotgun-status"
-            class="status-chip shotgun-status"
-            role="status"
-            aria-live="polite"
-            hidden
-          >
-            <span class="status-chip__copy">
-              <span class="status-chip__label shotgun-status__label">SHOTGUN</span>
-              <span id="shotgun-value" class="status-chip__value" role="img"
-                ><i></i><i></i><i></i><i></i><i></i><i></i
-              ></span>
-            </span>
-          </div>
-          <div
             id="phoenix-status"
             class="status-chip phoenix-status"
             role="status"
@@ -510,7 +501,7 @@
           >
             <img
               class="status-chip__icon"
-              src="/assets/ui/pickup-icons/luminous-ward.webp"
+              src="/assets/ui/relicario/torch.webp"
               alt=""
               width="40"
               height="40"
@@ -647,44 +638,33 @@
             <span id="biome-event-label" class="biome-event-status__label"></span>
             <time id="biome-event-value" datetime="PT0S"></time>
           </div>
+        </section>
+        <section class="inventory" aria-label="Keys and ammunition">
+          <div
+            id="shotgun-status"
+            class="status-chip shotgun-status"
+            role="status"
+            aria-live="polite"
+            hidden
+          >
+            <span class="status-chip__copy">
+              <span class="status-chip__label shotgun-status__label">SHOTGUN</span>
+              <span id="shotgun-value" class="status-chip__value" role="img"
+                ><i></i><i></i><i></i><i></i><i></i><i></i
+              ></span>
+            </span>
+          </div>
           <ul class="key-slots" aria-label="Keys">
-            <li class="key-slot" data-key="bone" aria-label="Bone key, missing">
-              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
-                <path
-                  d="M13 15H9C5 20 0 14 4 10C0 5 7 1 10 7H22C25 1 32 5 28 10C32 14 27 20 23 15H19V24H25V28H19V32H28V37H19V42H13Z"
-                />
-                <circle cx="16" cy="10" r="2" />
-              </svg>
-            </li>
-            <li class="key-slot" data-key="iron" aria-label="Iron key, missing">
-              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
-                <path
-                  d="M13 18L5 11L16 2L27 11L19 18V24H25V28H19V32H28V37H19V42H13ZM11 11L16 7L21 11L16 15Z"
-                />
-                <circle cx="16" cy="10" r="2" />
-              </svg>
-            </li>
-            <li class="key-slot" data-key="eye" aria-label="Eye key, missing">
-              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
-                <path
-                  d="M13 18Q6 17 1 10Q16 -5 31 10Q26 17 19 18V24H25V28H19V32H28V37H19V42H13ZM6 10Q16 0 26 10Q16 20 6 10Z"
-                />
-                <circle cx="16" cy="10" r="3" />
-              </svg>
-            </li>
-            <li class="key-slot" data-key="crown" aria-label="Crown key, missing">
-              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
-                <path
-                  d="M13 18H6L3 4L11 10L16 1L21 10L29 4L26 18H19V24H25V28H19V32H28V37H19V42H13Z"
-                />
-                <circle cx="16" cy="10" r="2" />
-              </svg>
-            </li>
+            <li class="key-slot" data-key="bone" aria-label="Bone key, missing"></li>
+            <li class="key-slot" data-key="iron" aria-label="Iron key, missing"></li>
+            <li class="key-slot" data-key="eye" aria-label="Eye key, missing"></li>
+            <li class="key-slot" data-key="crown" aria-label="Crown key, missing"></li>
           </ul>
           <strong id="key-count" class="visually-hidden">0/4</strong>
         </section>
 
         <aside id="map-panel" class="map-panel" aria-label="Dungeon map">
+          <div class="map-heading">Floor plan</div>
           <button
             id="map-toggle"
             class="map-toggle"
@@ -736,6 +716,7 @@
 
       <!-- ESC pause overlay / editor chrome -->
       <section id="options-menu" class="options-menu" aria-label="Pause menu" hidden>
+        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="options-backdrop" data-options-dismiss tabindex="-1" aria-hidden="true"></div>
         <div
           id="options-card"
@@ -745,6 +726,8 @@
           data-ui-profile="pause"
         >
           <header class="options-header">
+            <i class="relic-wings" aria-hidden="true"></i
+            ><i class="relic-crest" aria-hidden="true"></i>
             <p id="options-kicker" class="options-kicker pause-only">The dungeon waits</p>
             <strong id="options-title">Paused</strong>
             <p id="options-ledger" class="options-ledger pause-only"></p>
@@ -756,9 +739,8 @@
               class="options-primary pause-command pause-command--primary"
               type="button"
             >
-              <span class="pause-command__mark" aria-hidden="true">◆</span>
               <span class="pause-command__copy">
-                <strong>RESUME</strong>
+                <strong>Resume</strong>
                 <small>Return to the dungeon</small>
               </span>
               <kbd>ESC</kbd>
@@ -770,9 +752,8 @@
               aria-expanded="false"
               aria-controls="pause-settings"
             >
-              <span class="pause-command__mark" aria-hidden="true">◆</span>
               <span class="pause-command__copy">
-                <strong>SETTINGS</strong>
+                <strong>Settings</strong>
                 <small>Audio, display, and controls</small>
               </span>
             </button>
@@ -783,9 +764,8 @@
                 type="button"
                 title="Return to the main menu"
               >
-                <span class="pause-command__mark" aria-hidden="true">◆</span>
                 <span class="pause-command__copy">
-                  <strong>MAIN MENU</strong>
+                  <strong>Main menu</strong>
                 </span>
               </button>
               <button
@@ -794,9 +774,8 @@
                 type="button"
                 title="Restart this map · key R"
               >
-                <span class="pause-command__mark" aria-hidden="true">◆</span>
                 <span class="pause-command__copy">
-                  <strong>RESTART MAP</strong>
+                  <strong>Restart map</strong>
                 </span>
                 <kbd>R</kbd>
               </button>
@@ -804,7 +783,7 @@
           </nav>
 
           <button id="options-settings-back" class="pause-settings-back pause-only" type="button">
-            BACK <kbd>ESC</kbd>
+            <i class="back-icon" aria-hidden="true"></i>Back <kbd>ESC</kbd>
           </button>
 
           <fieldset id="pause-settings" class="options-fx">
@@ -877,7 +856,9 @@
                 aria-pressed="false"
                 title="Use smooth texture filtering"
               >
-                <span class="options-toggle__label">Texture smoothing</span>
+                <span class="options-toggle__label"
+                  >Texture smoothing<small>Soften pixel edges on walls and floors</small></span
+                >
                 <span class="options-toggle__value" data-toggle-value>OFF</span>
               </button>
               <button
@@ -887,7 +868,9 @@
                 aria-pressed="true"
                 title="Toggle CRT"
               >
-                <span class="options-toggle__label">CRT</span>
+                <span class="options-toggle__label"
+                  >CRT<small>Curved glass, scanlines and glow</small></span
+                >
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <button
@@ -1440,7 +1423,7 @@
             FIRE
           </button>
           <button type="button" data-move="jump" aria-label="Jump">SPACE</button>
-          <button type="button" data-move="dash" aria-label="Dash">DASH</button>
+          <button type="button" data-move="dash"></button>
         </div>
       </nav>
 
@@ -1453,6 +1436,7 @@
         aria-labelledby="end-title"
         data-end="dead"
       >
+        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="end-stage" aria-hidden="true">
           <img
             class="end-art"
@@ -1473,6 +1457,12 @@
           ></canvas>
         </div>
         <div class="end-card">
+          <i class="relic-wings" aria-hidden="true"></i
+          ><i class="relic-crest" aria-hidden="true"></i>
+          <div class="end-treasure" aria-hidden="true">
+            <i data-key="bone"></i><i data-key="iron"></i><i data-key="eye"></i
+            ><i data-key="crown"></i>
+          </div>
           <header class="end-summary">
             <small id="end-kicker">Run interrupted</small>
             <h1 id="end-title">The ash claims you</h1>
@@ -1567,7 +1557,7 @@
             <div class="end-actions__secondary">
               <button id="retry" type="button">Try again</button>
               <button id="new-dungeon" type="button">New dungeon</button>
-              <button id="end-home" type="button" title="Return to the main menu">MAIN MENU</button>
+              <button id="end-home" type="button" title="Return to the main menu">Main menu</button>
             </div>
           </div>
         </div>

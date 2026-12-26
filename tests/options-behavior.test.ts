@@ -23,8 +23,9 @@ describe("pause options behavior", () => {
     expect(html).not.toContain('data-display-tuning="paletteDitherScale"');
     expect(html).toContain('id="display-post-fx-copy"');
     expect(html).toContain('id="display-post-fx-reset"');
-    expect(main).toContain("audio.setMusicVolume(userSettings.musicVolume)");
-    expect(main).toContain("audio.setEffectsVolume(userSettings.effectsVolume)");
+    const session = await Bun.file(new URL("../src/audio/sessionAudio.ts", import.meta.url)).text();
+    expect(session).toContain("audio.setMusicVolume(settings.musicVolume)");
+    expect(session).toContain("audio.setEffectsVolume(settings.effectsVolume)");
     expect(main).toContain("textureRegistry.setSmoothing(textureSmoothing)");
     expect(main).toContain("textureRegistry.diagnostics().registered");
     expect(main).not.toContain("setPaletteEffect(");

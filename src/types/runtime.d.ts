@@ -9,6 +9,7 @@ import type { PerspectiveCamera, Scene } from "three";
 declare global {
   interface Window {
     __DUNGEON_SHELL_INTENT__?:
+      | { type: "descent"; biome: import("../systems/BiomeIdentity").BiomeId }
       | { type: "click"; targetId: string }
       | { type: "leaderboard-seed"; seed: string; biome: string }
       | { type: "profile-submit"; profileName: string; avatarIndex: number };
