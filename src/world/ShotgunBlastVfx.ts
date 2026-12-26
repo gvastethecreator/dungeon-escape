@@ -40,7 +40,7 @@ const normal = new THREE.Vector3();
 const hot = new THREE.Color(0xff5809),
   fire = new THREE.Color(0xffb548);
 
-const blood = { dark: 0x490407, bright: 0xc3120c, bone: 0xe3bb8f, mist: 0xa61b0d };
+const blood = { dark: 0x490407, bright: 0x9e100a, bone: 0xe3bb8f, mist: 0xa61b0d };
 const slime = { dark: 0x0b1806, bright: 0x52691b, bone: 0xdbc383, mist: 0x739828 };
 const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 };
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
@@ -167,7 +167,7 @@ export class ShotgunBlastVfx {
       const force = impact ? 1 + this.random() * 2.4 : 5 + this.random() * 9;
       const lift = (this.random() - 0.35) * (impact ? 2 : 8) + Math.max(0, axis.y) * 0.35;
       dir.set(x * force - z * fan, lift, z * force + x * fan);
-      const thick = (rope ? 0.127 : 0.041) * (0.78 + this.random() * 0.63);
+      const thick = (rope ? 0.085 : 0.032) * (0.78 + this.random() * 0.63);
       const color = rope || i % 3 === 0 ? stuff.bright : stuff.dark;
       if (stuff === spirit || stuff === cinder || stuff === dust) {
         this.emit(
@@ -691,7 +691,8 @@ export class ShotgunBlastVfx {
           box.scale.set(
             radius,
             radius,
-            Math.min(size > 0.05 ? 0.66 : 0.13, radius + speed.length() * 0.043) * (1 - 0.81 * f),
+            Math.min(size > 0.05 ? 0.39 : 0.12, radius + speed.length() * Math.min(0.026, t)) *
+              (1 - 0.81 * f),
           );
           break;
         }

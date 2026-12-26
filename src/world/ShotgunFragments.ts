@@ -150,6 +150,13 @@ export class ShotgunFragments {
         );
     for (let i = 0; i < cuts.length; i++) {
       const p = this.pieces[this.cursor++ % limit]!;
+      // An intact body uses only the first slot. Retire the rest of the
+      // previous body when this ring buffer wraps.
+      if (i > 0 && (distant || reduced)) {
+        p.age = p.life;
+        p.room = null;
+        continue;
+      }
       p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
       p.part = i;
       p.width = actor.baseScale.x;
@@ -276,7 +283,7 @@ export class ShotgunFragments {
       (1 - smooth(p.age / p.life, 0.66, 1)) *
       (split ? 1 + 0.27 * smooth(p.age - p.split, 0, 0.074) : 1);
     const kick = p.reduced ? 0 : smooth(p.age, -0.026, 0) * (1 - smooth(p.age, 0, 0.1));
-    if (p.settled) p.tilt = -Math.PI / 2;
+    if (split && p.settled) p.tilt = -Math.PI / 2;
     this.orient(p);
     const lambert = 0.75 + 0.25 * Math.abs(Math.cos(p.tilt));
     const afterglow = (split ? 1.68 : 0.72) * (1 - smooth(p.age, 0.17, 0.69));
