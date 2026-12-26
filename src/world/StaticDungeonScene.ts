@@ -1523,9 +1523,9 @@ export class StaticDungeonScene {
           this.tempEuler.set(0, wall.angle, 0, "YXZ");
           this.tempQuaternion.setFromEuler(this.tempEuler);
           const artMatrix = new THREE.Matrix4().compose(
-            new THREE.Vector3(position.x + wall.offsetX, 2.05, position.z + wall.offsetZ),
+            new THREE.Vector3(position.x + wall.offsetX, 1.89, position.z + wall.offsetZ),
             this.tempQuaternion.clone(),
-            new THREE.Vector3(1, 1, 1),
+            new THREE.Vector3(0.74, 0.74, 1),
           );
           const mapIndex = plannedWall?.mapIndex ?? Math.abs(room.id) % 4;
           const artEntries = classicWallArtPlacements.get(mapIndex) ?? [];
@@ -1574,7 +1574,7 @@ export class StaticDungeonScene {
         }
         const scale =
           dungeon.options.circuit === "campaign" && kind === "banner"
-            ? 1.65
+            ? 1.12
             : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
           .makeRotationY(rot)
@@ -2572,7 +2572,7 @@ export class StaticDungeonScene {
     hanger.name = "Shaft chain";
     hanger.position.set(index % 2 ? -0.88 : 0.88, this.wallHeight - beam.position.y, 0.42);
     hanger.rotation.y = index * 2.39996 + 0.74;
-    hanger.scale.y = 0.88 + 0.12 * (index % 3);
+    hanger.scale.set(0.76, 0.86 + 0.09 * (index % 3), 0.76);
     beam.add(hanger);
   }
 
@@ -2947,7 +2947,7 @@ export class StaticDungeonScene {
     >();
     for (const { seat, definition } of wallPlacements) {
       const p = gridToWorld(dungeon, seat.cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
+      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const offset = wallHugWorldOffset(
         seat.intoDx,
         seat.intoDy,
@@ -2974,7 +2974,7 @@ export class StaticDungeonScene {
       mount.position.copy(this.tempPosition);
       mount.quaternion.copy(this.tempQuaternion);
       mount.translateZ(-0.018);
-      mount.position.y -= height * 0.055;
+      mount.position.y -= height * scale * 0.055;
       mount.scale.set(width * scale * 1.65, height * scale * 1.58, 1);
       mount.updateMatrix();
       stains.push(mount.matrix.clone());
@@ -3042,7 +3042,7 @@ export class StaticDungeonScene {
 
     for (const { cell, definition, corridor } of ceilingPlacements) {
       const p = gridToWorld(dungeon, cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
+      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       const height = Math.max(width, rawHeight);
@@ -3396,6 +3396,9 @@ export class StaticDungeonScene {
     // InstancedMesh has a local bounding sphere and frustum culling works.
     for (const [template, cells] of grouped) {
       if (cells.length === 0) continue;
+      // Measure the assembled drop, including the hook or weight below the links.
+      const drop = -new THREE.Box3().setFromObject(template).min.y;
+      const maxScaleY = (this.wallHeight - 2.04) / Math.max(0.01, drop);
       const templateName = template.name;
       const batchKey = `${this.activeMood.id}:${templateName}`;
       let templateBatches = this.runtimeAtmosphereBatches.get(batchKey);
@@ -3430,7 +3433,7 @@ export class StaticDungeonScene {
             position.set(p.x, cell.y, p.z);
             euler.set(0, cell.rot, 0, "YXZ");
             quaternion.setFromEuler(euler);
-            scale.set(1, cell.scaleY ?? 1, 1);
+            scale.set(0.76, Math.min(cell.scaleY ?? 1, maxScaleY), 0.76);
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
@@ -3827,20 +3830,14 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    if (rewardKind === "resolve") return 0.64;
-    if (rewardKind === "map") return 0.62;
-    if (rewardKind === "mobility" || rewardKind === "clarity") return 0.58;
-    if (
-      rewardKind === "time-freeze" ||
-      rewardKind === "annihilation-pulse" ||
-      rewardKind === "cull-brand" ||
-      rewardKind === "shotgun" ||
-      rewardKind === "phoenix-egg"
-    ) {
-      return 0.54;
-    }
-    if (isCurseRewardKind(rewardKind)) return 0.56;
-    return 0.52;
+    // Physical mesh extents, excluding pickup lights and the reveal halo.
+    if (rewardKind === "shotgun") return 0.54;
+    if (rewardKind === "map") return 0.38;
+    if (rewardKind === "time-freeze") return 0.19;
+    if (rewardKind === "phoenix-egg" || rewardKind === "cull-brand") return 0.28;
+    if (rewardKind === "luminous-ward") return 0.18;
+    if (rewardKind === "mobility" || rewardKind === "resolve") return 0.24;
+    return 0.21;
   }
 
   private attachRewardSignals(
@@ -3969,7 +3966,7 @@ export class StaticDungeonScene {
   // STATIC_SCENE_METHODS
 }
 
-const CHEST_SCALE = 0.92;
+const CHEST_SCALE = 0.64;
 const BIOME_WALL_DECAL_OFFSET = 0.026;
 
 type DungeonWallSeat = ReturnType<typeof collectRoomWallSeats>[number];

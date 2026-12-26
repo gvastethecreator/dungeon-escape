@@ -30,6 +30,9 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
 
   const finish = forgeMaterial(effectColor);
   const body = relic(id, finish);
+  // Keep the authored proportions and collection transform independent.
+  // A ceremonial key is about 34 cm long at full extension.
+  body.scale.multiplyScalar(0.28);
   keyAssembly.add(body);
   keyAssembly.position.y = 1.39;
   const stone = materials.darkStone.clone();
@@ -91,6 +94,11 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
     }),
   );
   glow.position.y = 0.519;
+  // Narrow the stand together with its inlay, keeping the altar height.
+  for (const part of [plinth, crown, glow]) {
+    part.scale.x *= 0.69;
+    part.scale.z *= 0.69;
+  }
   const light = new THREE.PointLight(effectColor, 1.23, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(id, finish);

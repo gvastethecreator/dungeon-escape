@@ -49,19 +49,22 @@ const METRIC_PROP_FAMILIES = new Set([
 
 export function getRoomPropScale(prop: RoomProp): number {
   const source = prop.scale ?? 1;
-  // Allow adult dining furniture a bit larger than the old 1.12 ceiling.
+  // The source table is 1.03 m high and the bench 0.66 m at unit scale.
   if (
     prop.kind === "table" ||
     prop.kind === "chair" ||
     prop.kind === "bench" ||
     prop.kind === "ritual-table"
   ) {
-    return THREE.MathUtils.clamp(source, 0.95, 1.18);
+    return THREE.MathUtils.clamp(source, 0.96, 1.04) * 0.75;
   }
+  if (prop.kind === "urns") return THREE.MathUtils.clamp(source, 0.9, 1.08) * 0.51;
+  if (prop.kind === "bones") return THREE.MathUtils.clamp(source, 0.8, 1.08) * 0.67;
+  if (prop.kind === "grave") return THREE.MathUtils.clamp(source, 0.9, 1.06) * 0.75;
   if (METRIC_PROP_FAMILIES.has(prop.kind)) return THREE.MathUtils.clamp(source, 0.9, 1.12);
   if (prop.kind === "reliquary") return THREE.MathUtils.clamp(source, 0.74, 0.86);
   if (prop.kind === "pillar") return THREE.MathUtils.clamp(source, 0.78, 1.05);
-  if (["debris", "bones", "roots", "moss", "crack"].includes(prop.kind))
+  if (["debris", "roots", "moss", "crack"].includes(prop.kind))
     return THREE.MathUtils.clamp(source, 0.55, 1.3);
   return THREE.MathUtils.clamp(source, 0.72, 1.24);
 }
