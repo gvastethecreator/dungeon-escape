@@ -128,7 +128,11 @@ describe("welcome and map flow", () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const input = await Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(input).toContain('event.code === "KeyM"');
+    const { InputMapper } = await import("../src/input");
+    const mapper = new InputMapper();
+    mapper.keyDown("KeyM");
+    expect(mapper.update(1 / 60).actions.map.pressed).toBe(true);
+    expect(input).toContain("frame.actions.map.pressed");
     expect(source).toContain('classList.toggle("is-expanded", mapExpanded)');
     expect(css).toContain(".map-panel.is-expanded");
     expect(css).not.toContain(".map-panel.is-collapsed");

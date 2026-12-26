@@ -47,7 +47,7 @@ const SHORTCUTS = {
   Digit2: "debug",
   Digit3: "play",
 } as const;
-export type Shortcut = (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
+export type Shortcut = "escape" | (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
 
 const MENU_KEY_ACTIONS: Readonly<Record<string, MenuAction>> = {
   ArrowUp: "up",
@@ -96,11 +96,11 @@ const PAD_MENU_ACTIONS: Readonly<Record<number, MenuAction>> = {
 export interface InputContext {
   menuOpen: boolean;
   interactionInReach: boolean;
+  mapExpanded: boolean;
 }
 
 export interface InputMapperOptions {
   settings?: InputSettings;
-  onShortcut?: (shortcut: Shortcut) => boolean;
   gamepad?: () => InputGamepad | null;
 }
 
@@ -123,9 +123,12 @@ function clamp01(value: number): number {
 export class InputMapper {
   private settings: InputSettings;
   private readonly gamepadProvider: (() => InputGamepad | null) | null;
-  private context: InputContext = { menuOpen: false, interactionInReach: false };
+  private context: InputContext = {
+    menuOpen: false,
+    interactionInReach: false,
+    mapExpanded: false,
+  };
   private suspended = false;
-  private readonly shortcut: InputMapperOptions["onShortcut"];
   private readonly touches = new Set<TouchAction>();
   private readonly taps = new Set<TouchAction>();
   private readonly heldKeys = new Set<string>();
@@ -190,8 +193,15 @@ export class InputMapper {
 
   constructor(options: InputMapperOptions = {}) {
     this.settings = sanitizeInputSettings(options.settings ?? DEFAULT_INPUT_SETTINGS);
-    this.shortcut = options.onShortcut;
     this.gamepadProvider = options.gamepad ?? null;
+  }
+
+  get usingPad(): boolean {
+    return (
+      this.padConnected &&
+      (this.lastInputDevice === "gamepad" ||
+        (this.lastInputDevice === null && this.settings.profile === "gamepad"))
+    );
   }
 
   getSettings(): InputSettings {
@@ -208,10 +218,15 @@ export class InputMapper {
     }
   }
 
+  get menuOpen(): boolean {
+    return this.context.menuOpen;
+  }
+
   setContext(context: Partial<InputContext>): void {
     const menuOpen = context.menuOpen ?? this.context.menuOpen;
     const menuChanged = menuOpen !== this.context.menuOpen;
     this.context.menuOpen = menuOpen;
+    this.context.mapExpanded = context.mapExpanded ?? this.context.mapExpanded;
     this.context.interactionInReach = context.interactionInReach ?? this.context.interactionInReach;
     if (menuChanged) this.releaseAll();
   }
@@ -222,11 +237,12 @@ export class InputMapper {
     this.releaseAll();
   }
 
-  keyDown(code: string): boolean {
+  keyDown(code: string, onShortcut?: (shortcut: Shortcut) => boolean): boolean {
     if (this.suspended) return false;
     this.lastInputDevice = "keyboard";
+    if (code === "Escape" && onShortcut?.("escape")) return true;
     const shortcut = SHORTCUTS[code as keyof typeof SHORTCUTS];
-    if (shortcut) return this.shortcut?.(shortcut) ?? false;
+    if (shortcut) return onShortcut?.(shortcut) ?? false;
     if (this.context.menuOpen) {
       const menuAction = MENU_KEY_ACTIONS[code];
       if (!menuAction) return false;
@@ -676,7 +692,7 @@ export class InputMapper {
           if (!wasPressed) newUse = true;
           const menuAction = PAD_MENU_ACTIONS[index];
           if (menuAction) this.padMenuHeld[menuAction] = true;
-          const gameActions = PAD_GAME_ACTIONS[index];
+          const gameActions = PAD_GAME_ACTIONS[this.context.mapExpanded && index === 1 ? 8 : index];
           if (acceptInput && !this.context.menuOpen && gameActions) {
             for (let actionIndex = 0; actionIndex < gameActions.length; actionIndex += 1) {
               const action = gameActions[actionIndex];

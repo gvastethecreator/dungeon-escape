@@ -1,24 +1,21 @@
-/**
- * Keys and touch controls outside movement: pause, map, restart, modes and the prompt to
- * interact. Movement and look live in `FirstPersonController`.
- */
+import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
+import { controls, input } from "./Controls";
+import { navigateMenu } from "./MenuInput";
 import type { GameAudio } from "../audio/GameAudio";
-import type { FirstPersonController, PlayerAction } from "../player/FirstPersonController";
 import { elements } from "./AppElements";
-import { COPY } from "./copy";
 import type { PauseSession } from "./PauseSession";
 
 type Mode = "editor" | "debug" | "play";
 
 export interface PlayInputPorts {
   audio: Pick<GameAudio, "unlock" | "setPaused">;
-  controller: Pick<FirstPersonController, "getState" | "setVirtualAction">;
   pause: PauseSession;
   /** Live view of the page. */
   session: {
     readonly welcomeOpen: boolean;
     readonly engineMode: string;
     readonly mapExpanded: boolean;
+    readonly playable: boolean;
   };
   devTools: boolean;
   closeEditorToolDrawers: () => boolean;
@@ -26,17 +23,98 @@ export interface PlayInputPorts {
   restartCurrentMap: () => void;
   rebuild: () => void;
   setEngineMode: (mode: Mode) => void;
-  setStatus: (text: string) => void;
 }
 
-export function bindPlayInput(ports: PlayInputPorts): void {
-  const { audio, controller, pause, session } = ports;
+export function bindPlayInput(ports: PlayInputPorts) {
+  const { audio, pause, session } = ports;
+
+  function shortcut(action: Shortcut): boolean {
+    if (session.welcomeOpen) return false;
+    const playing = session.engineMode === "play";
+    switch (action) {
+      case "escape":
+        return !playing && ports.closeEditorToolDrawers();
+      case "lab":
+        if (!playing || !ports.devTools || pause.open) return false;
+        pause.setDisplayLabOpen(!elements.displayPostFxLab.open);
+        break;
+      case "restart":
+        if (!playing) ports.rebuild();
+        else if (pause.open) ports.restartCurrentMap();
+        else return false;
+        break;
+      default:
+        ports.setEngineMode(action);
+    }
+    return true;
+  }
+
+  function back(): void {
+    if (elements.displayPostFxLab.open) {
+      pause.setDisplayLabOpen(false);
+    } else if (!elements.endOverlay.hidden) {
+      elements.endHome.click();
+    } else if (pause.open) {
+      if (pause.openedByPointerUnlock) return;
+      if (elements.shell.dataset.pausePane === "settings") pause.setPane("menu");
+      else pause.resume();
+    } else if (session.mapExpanded) {
+      ports.toggleMap(false);
+    } else if (session.playable) {
+      pause.setOpen(true, "escape");
+    }
+  }
+
+  let lastDevice: InputFrame["activeDevice"] | undefined;
+  let lastPad = "";
+  let lastProfile = controls.read().profile;
+  function update(delta: number): InputFrame | null {
+    const menuOpen = !session.playable;
+    if (menuOpen !== input.menuOpen) {
+      input.setContext({ menuOpen, interactionInReach: false });
+    }
+    const frame = input.update(delta);
+    if (
+      frame.activeDevice !== lastDevice ||
+      frame.gamepadId !== lastPad ||
+      controls.read().profile !== lastProfile
+    ) {
+      lastDevice = frame.activeDevice;
+      lastPad = frame.gamepadId;
+      lastProfile = controls.read().profile;
+      syncControlLabels(session.mapExpanded);
+    }
+    if (input.usingPad && !pause.padActive) {
+      pause.padActive = true;
+      if (session.playable) audio.setPaused(false);
+    }
+    if (!frame.gamepadConnected) pause.padActive = false;
+    if (frame.actions.pause.pressed && padWasConnected && !frame.gamepadConnected) {
+      ports.toggleMap(false);
+      pause.setOpen(true);
+    } else if (frame.menu.back.pressed || frame.actions.pause.pressed) {
+      back();
+    } else if (menuOpen) {
+      const root = elements.displayPostFxLab.open
+        ? elements.displayPostFxLab
+        : pause.open
+          ? elements.optionsCard
+          : !elements.endOverlay.hidden
+            ? elements.endOverlay
+            : null;
+      if (root) navigateMenu(root, frame.menu);
+    } else if (frame.actions.map.pressed) ports.toggleMap();
+    padWasConnected = frame.gamepadConnected;
+    return menuOpen || !session.playable ? null : frame;
+  }
+  let padWasConnected = false;
 
   function activateInteractionPrompt(): void {
     void audio.unlock();
     pause.touchActive = true;
     audio.setPaused(false);
-    pause.interactQueued = true;
+    input.setTouch("interact", true);
+    input.setTouch("interact", false);
   }
   elements.interactionPrompt.addEventListener("pointerdown", (event) => {
     event.preventDefault();
@@ -46,93 +124,47 @@ export function bindPlayInput(ports: PlayInputPorts): void {
     if (event.detail === 0) activateInteractionPrompt();
   });
 
-  document.addEventListener("keydown", (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    // Escape always owns pause, including while a range input has focus.
-    const isEscape = event.key === "Escape" || event.code === "Escape";
-    if (
-      !session.welcomeOpen &&
-      isEscape &&
-      session.engineMode !== "play" &&
-      ports.closeEditorToolDrawers()
-    ) {
-      event.preventDefault();
-      return;
-    }
-    if (!session.welcomeOpen && isEscape && session.engineMode === "play") {
-      event.preventDefault();
-      if (elements.displayPostFxLab.open) {
-        pause.setDisplayLabOpen(false);
-        return;
-      }
-      if (session.mapExpanded) {
-        ports.toggleMap(false);
-        return;
-      }
-      if (pause.open) {
-        // Some browsers emit pointerlockchange before keydown for the same Escape.
-        // The callback already opened the panel, so keep it open for this event.
-        if (pause.openedByPointerUnlock) {
-          pause.openedByPointerUnlock = false;
-          return;
-        }
-        if (elements.shell.dataset.pausePane === "settings") {
-          pause.setPane("menu");
-          return;
-        }
-        pause.resume();
-        // Escape often cannot re-lock; leave a clear click-to-continue cue.
-        if (!controller.getState().locked && !pause.touchActive) {
-          ports.setStatus(COPY.status.pointerFailed);
-        }
-      } else if (pause.suppressOnUnlock) {
-        // Mid resume-pending (options closed, not locked): Escape re-opens pause.
-        pause.suppressOnUnlock = false;
-        pause.setOpen(true, "escape");
-      } else {
-        // Open immediately. Pointer-lock release is a follow-up concern and must
-        // not decide whether the options panel is visible.
-        pause.setOpen(true, "escape");
-      }
-      return;
-    }
-    if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select"))
-      return;
-    if (session.welcomeOpen) return;
-    if (event.code === "KeyL" && session.engineMode === "play" && ports.devTools && !pause.open) {
-      event.preventDefault();
-      pause.setDisplayLabOpen(!elements.displayPostFxLab.open);
-      return;
-    }
-    if (event.code === "KeyM") {
-      event.preventDefault();
-      ports.toggleMap();
-    }
-    if (event.code === "KeyR" && (session.engineMode !== "play" || pause.open)) {
-      event.preventDefault();
-      if (session.engineMode === "play" && pause.open) ports.restartCurrentMap();
-      else ports.rebuild();
-    }
-    if (event.code === "Digit1") ports.setEngineMode("editor");
-    if (event.code === "Digit2") ports.setEngineMode("debug");
-    if (event.code === "Digit3") ports.setEngineMode("play");
-  });
-
   elements.touchButtons.forEach((button) => {
-    const action = button.dataset.move as PlayerAction | undefined;
+    const action = button.dataset.move as TouchAction | undefined;
     if (!action) return;
-    const release = (): void => controller.setVirtualAction(action, false);
+    const release = (): void => input.setTouch(action, false);
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       void audio.unlock();
       pause.touchActive = true;
       audio.setPaused(false);
       button.setPointerCapture(event.pointerId);
-      controller.setVirtualAction(action, true);
+      input.setTouch(action, true);
     });
     button.addEventListener("pointerup", release);
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
   });
   elements.touchPause.addEventListener("click", () => pause.pauseTouch());
+  const loseFocus = () => {
+    if (session.playable && pause.pointerFree) pause.setOpen(true);
+  };
+  window.addEventListener("blur", loseFocus);
+  const unbind = bindDomInput(elements.scene, input, shortcut);
+  return {
+    update,
+    dispose() {
+      unbind();
+      window.removeEventListener("blur", loseFocus);
+    },
+  };
+}
+
+export function syncControlLabels(mapExpanded: boolean): void {
+  const map = controls.actionLabel("map")!;
+  elements.mapToggle.textContent = map;
+  elements.mapToggle.title = (mapExpanded ? "Shrink map (" : "Expand map (") + map + ")";
+  const key = elements.interactionPrompt.querySelector(".interaction-prompt__fine");
+  if (key) key.textContent = controls.actionLabel("interact")!.split(" / ")[0];
+  for (const button of [elements.optionsResume, elements.optionsSettingsBack]) {
+    const hint = button.querySelector("kbd");
+    if (hint) hint.textContent = controls.menuLabel("back");
+  }
+  const restart = elements.optionsRestart.querySelector("kbd");
+  if (restart) restart.hidden = input.usingPad;
 }

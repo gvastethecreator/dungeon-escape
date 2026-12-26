@@ -192,7 +192,9 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
-import { bindPlayInput } from "./ui/PlayInput";
+import { input as mapper, controls } from "./ui/Controls";
+import { startWelcomeInput } from "./ui/MenuInput";
+import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
@@ -521,13 +523,19 @@ const controller = new FirstPersonController(camera, elements.scene, {
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
-  mouseSensitivity: 0.00155,
   cameraMotion: 0.72,
   lookResponse: 38,
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
-  onLockChange: (locked, message) => pause.onLockChange(locked, message),
+  onLockChange: (locked, message) => {
+    mapper.releaseAll();
+    if (!locked && mapExpanded && !pause.open) {
+      toggleMap(false);
+      pause.suppressOnUnlock = true;
+    }
+    pause.onLockChange(locked, locked ? COPY.status.exploring(controls.actionLabel) : message);
+  },
 });
 const pause = new PauseSession({
   audio,
@@ -553,7 +561,9 @@ const pause = new PauseSession({
   syncDisplayLab: () => displayLab.sync(),
   setStatus: (text) => setStatus(text),
 });
-controller.setLookFeelScale(userSettings.lookSensitivity);
+elements.scene.addEventListener("click", () => {
+  if (controls.read().profile !== "keyboard-only") controller.requestPointerLock();
+});
 
 const playView = new PlayView({
   camera,
@@ -826,7 +836,10 @@ function focusWelcomeEntry(): void {
   });
 }
 
+let stopWelcomeInput: (() => void) | undefined;
 function setWelcomeOpen(open: boolean): void {
+  stopWelcomeInput?.();
+  stopWelcomeInput = open ? startWelcomeInput(elements.welcomeScreen) : undefined;
   welcomeOpen = open;
   elements.welcomeScreen.hidden = !open;
   setShellInteraction(
@@ -1179,7 +1192,7 @@ const runIntroDirector = new RunIntroDirector({
     setEngineMode("play", { hydrate: false, deferController: true });
   },
   async restorePlayInputAndFocus(signal) {
-    setStatus(COPY.status.enterPlay);
+    setStatus(COPY.status.enterPlay(controls.actionLabel));
     // rAF callbacks run before style/layout. Wait until the intro visibility
     // rule has been painted away before releasing input to the Play canvas.
     for (let frame = 0; frame < 8 && !signal.aborted; frame += 1) {
@@ -1421,7 +1434,7 @@ function markRendererWarmupReady(
     if (localDevTools) {
       setStatus(`${readyMessage} Renderer warmup failed: ${detail ?? "unknown error"}.`);
     } else if (engineMode === "play") {
-      setStatus(COPY.status.enterPlay);
+      setStatus(COPY.status.enterPlay(controls.actionLabel));
     } else {
       setStatus(readyMessage);
     }
@@ -1435,7 +1448,7 @@ function markRendererWarmupReady(
   if (localDevTools && readyMs !== undefined) {
     setStatus(`${readyMessage} Renderer ready in ${readyMs}ms.`);
   } else if (engineMode === "play") {
-    setStatus(COPY.status.enterPlay);
+    setStatus(COPY.status.enterPlay(controls.actionLabel));
   } else {
     setStatus(readyMessage);
   }
@@ -1908,11 +1921,8 @@ function triggerDamageFeedback(
 }
 
 function applyCameraSettings(): void {
-  const sensitivity = 0.00034 + Number(elements.cameraSensitivity.value) * 0.0000062;
   const motion = Number(elements.cameraMotion.value) / 100;
-  controller.setMouseSensitivity(sensitivity);
   controller.setCameraMotion(motion);
-  elements.cameraSensitivityLabel.value = `${elements.cameraSensitivity.value}%`;
   elements.cameraMotionLabel.value = `${elements.cameraMotion.value}%`;
 }
 
@@ -2280,7 +2290,7 @@ async function activateDungeon(
   toggleMap(mapExpanded);
   // Players never need profile/renderer telemetry in the pause strip.
   if (localDevTools) setStatus(message);
-  else if (engineMode === "play") setStatus(COPY.status.enterPlay);
+  else if (engineMode === "play") setStatus(COPY.status.enterPlay(controls.actionLabel));
   else setStatus(message);
   publishMapLoadTelemetry({
     seed: nextDungeon.seed,
@@ -2567,10 +2577,10 @@ function setEngineMode(
   const runtimeState = playRuntime.state();
   if (runtimeState.runMode === "playing") closeEndOverlay();
   else showEndOverlay(runtimeState.runMode);
-  audio.setPaused(nextMode !== "play" || (!controller.getState().locked && !pause.touchActive));
+  audio.setPaused(nextMode !== "play" || (!controller.getState().locked && !pause.pointerFree));
   setStatus(
     nextMode === "play"
-      ? COPY.status.enterPlay
+      ? COPY.status.enterPlay(controls.actionLabel)
       : nextMode === "editor"
         ? "The Undercroft. Draw a map, then play it."
         : "Debug mode. Graph, rooms, and telemetry visible.",
@@ -2600,9 +2610,9 @@ function toggleMap(forceExpanded = !mapExpanded): void {
   mapExpanded = forceExpanded;
   elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
-  elements.mapToggle.textContent = "M";
+  mapper.setContext({ mapExpanded });
+  syncControlLabels(mapExpanded);
   elements.mapToggle.setAttribute("aria-label", mapExpanded ? "Shrink map" : "Expand map");
-  elements.mapToggle.title = mapExpanded ? "Shrink map (M)" : "Expand map (M)";
   scheduleMinimapLayout();
 }
 
@@ -2841,7 +2851,11 @@ elements.presetButtons.forEach((button) => {
     });
   });
 });
-elements.cameraSensitivity.addEventListener("input", applyCameraSettings);
+elements.cameraSensitivity.addEventListener("input", () => {
+  if (!controls.write({ mouseSensitivity: Number(elements.cameraSensitivity.value) / 100 }))
+    setStatus("Could not save settings.");
+  syncLookSensitivityUi();
+});
 elements.cameraMotion.addEventListener("input", applyCameraSettings);
 elements.reroll.addEventListener("click", () => {
   if (!localDevTools) return;
@@ -2969,13 +2983,6 @@ elements.welcomeProfileName.addEventListener("input", () => {
   elements.welcomeProfileName.removeAttribute("aria-invalid");
   elements.welcomeProfileStatus.textContent = "";
 });
-elements.welcomeProfile.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || elements.welcomeProfileBack.hidden) return;
-  event.preventDefault();
-  event.stopPropagation();
-  showWelcomeHome();
-  elements.welcomeProfileEdit.focus();
-});
 elements.welcomeProfileForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const startingNewGame = playerProfile === null;
@@ -3026,7 +3033,9 @@ elements.welcomeContinue.addEventListener("click", () => {
       setEngineMode("play", { hydrate: false });
       await setSceneFadeOpaque(false, { durationMs: 240 });
       localRunSave.schedule(0);
-      setStatus(`Continued run · seed ${state.seed}. Click the scene to look.`);
+      setStatus(
+        `Continued run · seed ${state.seed}. ${COPY.status.enterPlay(controls.actionLabel)}`,
+      );
     } catch (error) {
       console.warn("Could not restore saved dungeon", error);
       setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
@@ -3099,19 +3108,31 @@ function syncTextureSmoothingUi(): void {
     : "Use smooth texture filtering";
 }
 
+function sensitivityKey() {
+  switch (controls.read().profile) {
+    case "trackpad":
+      return "trackpadSensitivity";
+    case "keyboard-only":
+      return "keyboardSensitivity";
+    case "gamepad":
+      return "gamepadSensitivity";
+    default:
+      return "mouseSensitivity";
+  }
+}
+
 function syncLookSensitivityUi(): void {
-  const percent = Math.round(userSettings.lookSensitivity * 100);
+  const settings = controls.read();
+  const percent = Math.round(settings[sensitivityKey()] * 100);
   elements.lookSensitivity.value = String(percent);
-  elements.lookSensitivityValue.value = `${percent}%`;
+  elements.lookSensitivityValue.value = String(percent) + "%";
+  elements.cameraSensitivity.value = String(Math.round(settings.mouseSensitivity * 100));
+  elements.cameraSensitivityLabel.value = elements.cameraSensitivity.value + "%";
 }
 
 function applyLookSensitivityInput(): void {
-  const lookSensitivity = Math.max(
-    0.5,
-    Math.min(1.5, Number(elements.lookSensitivity.value) / 100),
-  );
-  controller.setLookFeelScale(lookSensitivity);
-  updateUserSettings({ lookSensitivity });
+  if (!controls.write({ [sensitivityKey()]: Number(elements.lookSensitivity.value) / 100 }))
+    setStatus("Could not save settings.");
   syncLookSensitivityUi();
 }
 
@@ -3186,9 +3207,8 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
-bindPlayInput({
+const playInput = bindPlayInput({
   audio,
-  controller,
   pause,
   session: {
     get welcomeOpen() {
@@ -3196,6 +3216,9 @@ bindPlayInput({
     },
     get engineMode() {
       return engineMode;
+    },
+    get playable() {
+      return canEnablePlayController();
     },
     get mapExpanded() {
       return mapExpanded;
@@ -3207,7 +3230,6 @@ bindPlayInput({
   restartCurrentMap,
   rebuild: () => void rebuildDungeonCovered(rebuildCurrentMap),
   setEngineMode: (mode) => setEngineMode(mode),
-  setStatus: (text) => setStatus(text),
 });
 
 const minimapResizeObserver = new ResizeObserver(() => scheduleMinimapLayout());
@@ -3423,11 +3445,10 @@ function stepRun(
     player: playerPosition,
     atExit: result.atExit,
     openGateLeadsToEscape: openGateLeadsToEscape(),
-    interactPressed: result.interactPressed || pause.interactQueued,
+    interactPressed: result.interactPressed,
     firePressed: result.firePressed,
     aim: aimScratch,
   });
-  pause.interactQueued = false;
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
     syncBiomeEvent(worldUpdate.biomeEvent);
@@ -3438,6 +3459,9 @@ function stepRun(
     );
     runHud.syncHazard(worldUpdate.surfaceEffect);
     const interactionPrompt = worldUpdate.interactionPrompt;
+    if (elements.interactionPrompt.hidden !== (interactionPrompt === null)) {
+      mapper.setContext({ interactionInReach: interactionPrompt !== null });
+    }
     elements.interactionPrompt.hidden = interactionPrompt === null;
     if (interactionPrompt) {
       const label =
@@ -3571,14 +3595,13 @@ function frame(now: number): void {
       locomotionModsScratch,
     ),
   );
-  const result = controller.update(delta);
+  const inputFrame = playInput.update(delta);
+  const simulationActive =
+    inputFrame !== null && (controller.getState().locked || pause.pointerFree);
+  const result = controller.update(delta, simulationActive ? inputFrame : null);
+  if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
-  const simulationActive =
-    engineMode === "play" &&
-    !pause.open &&
-    !elements.displayPostFxLab.open &&
-    (player.locked || pause.touchActive);
   // Local fog volume follows the player (smooth height gradient around the view).
   atmosphere.update(delta, playerPosition, simulationActive);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
@@ -3594,7 +3617,10 @@ function frame(now: number): void {
     profileWarmupUntil = simulationActive ? now + 1800 : Number.POSITIVE_INFINITY;
   }
   if (simulationActive && now >= profileWarmupUntil) frameGapProfiler.record(rawFrameGapMs);
-  if (!simulationActive) elements.interactionPrompt.hidden = true;
+  if (!simulationActive && !elements.interactionPrompt.hidden) {
+    elements.interactionPrompt.hidden = true;
+    mapper.setContext({ interactionInReach: false });
+  }
   const pausedFlag = String(!simulationActive);
   let steppedUpdate: WorldUpdate | null = null;
   if (pausedFlag !== lastPaused) {
@@ -3700,6 +3726,8 @@ window.addEventListener("beforeunload", () => {
   minimapLayout.dispose();
   editorView.dispose();
   audio.dispose();
+  stopWelcomeInput?.();
+  playInput.dispose();
   controller.dispose();
   atmosphere.dispose();
   playRuntime.dispose();

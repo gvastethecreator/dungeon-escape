@@ -2381,6 +2381,10 @@ kbd {
   line-height: 1;
 }
 
+.map-toggle:not(:empty) {
+  width: auto;
+  padding-inline: 6px;
+}
 .map-toggle:hover,
 .map-toggle:focus-visible {
   background: rgb(201 197 184 / 10%);
@@ -2549,7 +2553,7 @@ kbd {
   font: inherit;
 }
 
-.interaction-prompt__coarse {
+.interaction-prompt .interaction-prompt__coarse {
   display: none;
 }
 
@@ -4505,11 +4509,11 @@ kbd {
     pointer-events: auto;
   }
 
-  .interaction-prompt__fine {
+  .interaction-prompt .interaction-prompt__fine {
     display: none;
   }
 
-  .interaction-prompt__coarse {
+  .interaction-prompt .interaction-prompt__coarse {
     display: grid;
   }
 
@@ -4638,7 +4642,7 @@ kbd {
     grid-row: 2;
     grid-column: 2;
   }
-  .touch-look [data-move="sprint"] {
+  .touch-look [data-move="dash"] {
     grid-row: 2;
     grid-column: 3;
   }

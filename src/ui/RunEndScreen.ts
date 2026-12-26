@@ -413,14 +413,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     cycleLeaderboardPortrait();
     ports.playCue("mode");
   });
-  elements.leaderboardPortraitPreviewFace.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      cycleLeaderboardPortrait();
-      ports.playCue("mode");
-    }
-  });
-
   elements.endLeaderboardForm.addEventListener("submit", (event) => {
     event.preventDefault();
     void submitPreparedLeaderboardEntry();

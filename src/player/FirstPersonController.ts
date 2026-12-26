@@ -393,7 +393,6 @@ export class FirstPersonController {
     this.onLockChange = options.onLockChange ?? (() => undefined);
     document.addEventListener("pointerlockchange", this.handlePointerLockChange);
     document.addEventListener("pointerlockerror", this.handlePointerLockError);
-    this.domElement.addEventListener("click", this.handleSceneClick);
   }
 
   setDungeon(dungeon: DungeonData): void {
@@ -496,8 +495,8 @@ export class FirstPersonController {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) this.stateScratch.intents.length = 0;
     if (!enabled) {
+      this.stateScratch.intents.length = 0;
       this.velocity.set(0, 0);
       this.knockVel.set(0, 0);
       this.targetYaw = this.lookYaw;
@@ -900,7 +899,6 @@ export class FirstPersonController {
     this.releasePointerLock();
     document.removeEventListener("pointerlockchange", this.handlePointerLockChange);
     document.removeEventListener("pointerlockerror", this.handlePointerLockError);
-    this.domElement.removeEventListener("click", this.handleSceneClick);
   }
 
   /**
@@ -1000,7 +998,6 @@ export class FirstPersonController {
 
   private readonly handlePointerLockError = (): void =>
     this.onLockChange(false, "The browser blocked the pointer. Click the scene to retry.");
-  private readonly handleSceneClick = (): void => this.requestPointerLock();
   private syncCameraPosition(): void {
     this.camera.position.copy(this.position);
   }

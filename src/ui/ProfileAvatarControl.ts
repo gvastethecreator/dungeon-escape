@@ -16,16 +16,6 @@ export class ProfileAvatarControl {
     };
     button.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight");
     button.addEventListener("click", (event) => step(event.shiftKey ? -1 : 1), { signal });
-    button.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        event.stopPropagation();
-        step(event.key === "ArrowLeft" ? -1 : 1);
-      },
-      { signal },
-    );
   }
 
   setIndex(index: number): void {

@@ -13,6 +13,9 @@ import { resolveDungeonMood } from "./systems/DungeonMood";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { setShellInteraction } from "./ui/ShellInteraction";
 import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
+import { bindDomInput } from "./input";
+import { input } from "./ui/Controls";
+import { startWelcomeInput } from "./ui/MenuInput";
 import "./styles.css";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -243,15 +246,6 @@ profileName.addEventListener(
   },
   { signal: shellEvents.signal },
 );
-welcomeProfile.addEventListener(
-  "keydown",
-  (event) => {
-    if (event.key !== "Escape" || profileBack.hidden || runtimeStarted) return;
-    event.preventDefault();
-    cancelProfile();
-  },
-  { signal: shellEvents.signal },
-);
 welcomeProfileForm.addEventListener(
   "submit",
   (event) => {
@@ -317,6 +311,8 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   void loadRuntime();
 } else {
   hydrateWelcome();
+  shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
+  shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");
   shell?.setAttribute("data-runtime-state", "deferred");

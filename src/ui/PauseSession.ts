@@ -3,7 +3,8 @@
  * and the CRT lab, which also stops the game.
  */
 import type { GameAudio } from "../audio/GameAudio";
-import type { FirstPersonController, PlayerAction } from "../player/FirstPersonController";
+import type { FirstPersonController } from "../player/FirstPersonController";
+import { input } from "./Controls";
 import { elements } from "./AppElements";
 import { COPY } from "./copy";
 
@@ -11,7 +12,7 @@ export interface PauseSessionPorts {
   audio: Pick<GameAudio, "setPaused" | "unlock">;
   controller: Pick<
     FirstPersonController,
-    "getState" | "releasePointerLock" | "requestPointerLock" | "setEnabled" | "setVirtualAction"
+    "getState" | "releasePointerLock" | "requestPointerLock" | "setEnabled"
   >;
   devTools: boolean;
   /** Live view of the run. */
@@ -31,7 +32,11 @@ export class PauseSession {
   /** The pause panel is on screen. */
   open = false;
   touchActive = false;
-  interactQueued = false;
+  padActive = false;
+
+  get pointerFree(): boolean {
+    return this.touchActive || this.padActive || input.getSettings().profile === "keyboard-only";
+  }
   /**
    * Pointer-lock browsers can deliver `pointerlockchange` before the Escape
    * keydown. Keep that same Escape from immediately closing the panel again.
@@ -50,7 +55,8 @@ export class PauseSession {
 
   onLockChange(locked: boolean, message: string): void {
     const { audio, run, setStatus } = this.ports;
-    const hasActivePlayInput = locked || this.touchActive;
+    if (locked) this.padActive = false;
+    const hasActivePlayInput = locked || this.pointerFree;
     audio.setPaused(
       !hasActivePlayInput ||
         run.engineMode !== "play" ||
@@ -65,6 +71,7 @@ export class PauseSession {
       this.setOpen(false);
     } else if (
       !hasActivePlayInput &&
+      !this.open &&
       run.engineMode === "play" &&
       run.playing &&
       !this.suppressOnUnlock
@@ -112,7 +119,8 @@ export class PauseSession {
       return;
     }
     this.open = open;
-    if (open) this.setDisplayLabOpen(false, false);
+    if (open !== input.menuOpen) input.setContext({ menuOpen: open, interactionInReach: false });
+    if (open && elements.displayPostFxLab.open) this.setDisplayLabOpen(false, false);
     if (open) this.suppressOnUnlock = false;
     if (open && source === "pointer-unlock") {
       this.openedByPointerUnlock = true;
@@ -140,7 +148,7 @@ export class PauseSession {
       // no-ops while disabled.
       controller.setEnabled(this.ports.canEnablePlayController());
       audio.setPaused(
-        elements.displayPostFxLab.open || (!controller.getState().locked && !this.touchActive),
+        elements.displayPostFxLab.open || (!controller.getState().locked && !this.pointerFree),
       );
     }
   }
@@ -155,6 +163,7 @@ export class PauseSession {
       if (this.open) this.setOpen(false);
       this.suppressOnUnlock = true;
       this.clearTouch();
+      input.setContext({ menuOpen: true });
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
@@ -165,9 +174,9 @@ export class PauseSession {
     }
 
     controller.setEnabled(this.ports.canEnablePlayController());
-    audio.setPaused(!controller.getState().locked && !this.touchActive);
+    audio.setPaused(!controller.getState().locked && !this.pointerFree);
     if (restoreFocus) elements.scene.focus();
-    if (restoreFocus && run.engineMode === "play") {
+    if (restoreFocus && run.engineMode === "play" && !this.pointerFree) {
       // Closing from the Lab summary or keyboard is a user gesture, so resume
       // immediately where the browser permits it. Escape may still be rejected;
       // the enabled controller keeps the following scene click as a valid retry.
@@ -186,8 +195,9 @@ export class PauseSession {
     this.suppressOnUnlock = true;
     if (useTouchControls) this.touchActive = true;
     this.setOpen(false);
+    elements.scene.focus();
     void audio.unlock();
-    if (useTouchControls) {
+    if (this.pointerFree) {
       this.suppressOnUnlock = false;
       return;
     }
@@ -195,17 +205,14 @@ export class PauseSession {
   }
 
   clearTouch(): void {
-    for (const button of elements.touchButtons) {
-      const action = button.dataset.move as PlayerAction | undefined;
-      if (action) this.ports.controller.setVirtualAction(action, false);
-    }
-    this.interactQueued = false;
+    input.releaseAll();
     this.touchActive = false;
   }
 
   /** The run stops or starts again: the next resume does not return to touch controls. */
   endTouch(): void {
     this.clearTouch();
+    this.padActive = false;
     this.resumeWithTouch = false;
   }
 

@@ -547,7 +547,8 @@ describe("GameAudio dungeon soundscape", () => {
   test("touch play stays active when the browser rejects pointer lock", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const pause = await Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text();
-    expect(pause).toContain("const hasActivePlayInput = locked || this.touchActive;");
+    expect(pause).toContain("return this.touchActive || this.padActive");
+    expect(pause).toContain("const hasActivePlayInput = locked || this.pointerFree;");
     expect(main).toContain('playRuntime.state().runMode === "playing"');
   });
 

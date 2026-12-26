@@ -49,18 +49,17 @@ describe("pause options behavior", () => {
 
   test("handles Escape before editable controls can consume the pause shortcut", async () => {
     const input = await Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text();
-    const handler = input.slice(
-      input.indexOf('document.addEventListener("keydown", (event) => {'),
-      input.indexOf(
-        "elements.touchButtons.forEach",
-        input.indexOf('document.addEventListener("keydown"'),
-      ),
+    const { shouldIgnoreKeyboardEvent } = await import("../src/input");
+    const target = { closest: () => ({}) };
+    expect(shouldIgnoreKeyboardEvent({ code: "Escape", target } as unknown as KeyboardEvent)).toBe(
+      false,
     );
-    expect(
-      handler.indexOf('event.key === "Escape" || event.code === "Escape"'),
-    ).toBeGreaterThanOrEqual(0);
-    expect(handler.indexOf('event.key === "Escape" || event.code === "Escape"')).toBeLessThan(
-      handler.indexOf('event.target.closest("input, textarea, select")'),
+    expect(shouldIgnoreKeyboardEvent({ code: "KeyW", target } as unknown as KeyboardEvent)).toBe(
+      true,
+    );
+    const handler = input.slice(
+      input.indexOf("function back()"),
+      input.indexOf("function update("),
     );
     expect(handler).toContain("if (pause.open) {");
     expect(handler).toContain('dataset.pausePane === "settings"');

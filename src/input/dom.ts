@@ -1,4 +1,4 @@
-import type { InputMapper } from "./InputMapper";
+import type { InputMapper, Shortcut } from "./InputMapper";
 import type { InputGamepad } from "./gamepad";
 
 export function firstConnectedGamepad(): InputGamepad | null {
@@ -33,10 +33,14 @@ export function shouldIgnoreKeyboardEvent(event: KeyboardEvent): boolean {
   );
 }
 
-export function bindDomInput(target: HTMLElement, mapper: InputMapper): () => void {
+export function bindDomInput(
+  target: HTMLElement,
+  mapper: InputMapper,
+  onShortcut?: (shortcut: Shortcut) => boolean,
+): () => void {
   const keyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || shouldIgnoreKeyboardEvent(event)) return;
-    if (mapper.keyDown(event.code)) event.preventDefault();
+    if (mapper.keyDown(event.code, onShortcut)) event.preventDefault();
   };
   const keyUp = (event: KeyboardEvent): void => {
     if (mapper.keyUp(event.code)) event.preventDefault();

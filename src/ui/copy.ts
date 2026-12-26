@@ -1,3 +1,5 @@
+import type { PlayerAction } from "../input";
+type Label = (action: PlayerAction) => string | null;
 /** English UI copy for dungeon runtime and editor shell. */
 
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "../game/AnnihilationPulse";
@@ -65,16 +67,31 @@ export const COPY = {
   } as const,
   status: {
     enter: "Click the scene to lock the pointer.",
-    enterPlay: "Click the scene to lock the pointer. SHIFT dash · right-click jump · ESC options.",
+    enterPlay: (label: Label) =>
+      (label("look") === "Arrow keys" || label("look") === "Right stick"
+        ? ""
+        : "Click the scene to lock the pointer. ") +
+      label("dash") +
+      " dash · " +
+      label("jump") +
+      " jump · " +
+      label("pause") +
+      " options.",
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
     openingUndercroft: "Opening the Undercroft…",
     drawingMap: "Drawing the map…",
     enteringDungeon: "Entering the depths…",
-    exploring:
-      "WASD move · Left-click or G fire · in reach, click opens chests and takes torches · Right-click or SPACE jump · SHIFT dash · Q/E snap 90° · F interact · ESC options.",
-    pointerReleased: "Paused. ESC or RESUME to continue.",
+    exploring: (label: Label) =>
+      [
+        label("move") + " move",
+        label("fire") + " fire",
+        label("jump") + " jump",
+        label("dash") + " dash",
+        label("interact") + " interact",
+        label("pause") + " options",
+      ].join(" · "),
     pointerFailed: "Could not capture the pointer. Click the scene to retry.",
     pointerBlocked: "The browser blocked the pointer. Click the scene to retry.",
     gateSealed: "The gate is sealed. Four keys are required.",
@@ -84,7 +101,7 @@ export const COPY = {
     luminousWard: `Ward active for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
     annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
-    shotgun: "Pump shotgun equipped. Left-click or G to fire.",
+    shotgun: "Pump shotgun equipped.",
     phoenixEgg: "Phoenix egg equipped. Survives one death.",
     phoenixRevive: `Reborn at ${PHOENIX_REVIVE_RESOLVE} health. Annihilation pulse ignited.`,
     map: "Dungeon map found. Every room and route is now visible.",

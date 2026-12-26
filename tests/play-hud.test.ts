@@ -217,12 +217,15 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toMatch(/\.reticle\s*\{[^}]*opacity:\s*0\.28/s);
   });
 
-  test("copy mentions shift dash", async () => {
+  test("play prompts follow the active controls", async () => {
     const { COPY } = await import("../src/ui/copy");
-    expect(COPY.status.exploring.toLowerCase()).toContain("shift dash");
-    expect(COPY.status.enterPlay.toLowerCase()).toContain("right-click");
-    expect(COPY.status.exploring.toLowerCase()).toContain("left-click or g fire");
-    expect(COPY.status.exploring.toLowerCase()).toContain("right-click or space jump");
+    const { InputMapper } = await import("../src/input");
+    const mapper = new InputMapper();
+    const label = mapper.getActionLabel.bind(mapper);
+    expect(COPY.status.exploring(label)).toContain("Shift dash");
+    expect(COPY.status.enterPlay(label)).toContain("Right click");
+    expect(COPY.status.exploring(label)).toContain("Left click fire");
+    expect(COPY.status.exploring(label)).toContain("E / Left click interact");
   });
 
   test("won end-card never enables a content scrollbar", async () => {
@@ -238,10 +241,10 @@ describe("Play HUD structure (Ash Binding)", () => {
     );
   });
 
-  test("maps hold-to-run touch input through PlayerAction on a 48px phone grid", async () => {
-    const [host, controller, source, css] = await Promise.all([
+  test("maps a dash press through TouchAction on a 48px phone grid", async () => {
+    const [host, mapper, source, css] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
-      Bun.file(new URL("../src/player/FirstPersonController.ts", import.meta.url)).text(),
+      Bun.file(new URL("../src/input/InputMapper.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/ui/PlayInput.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
     ]);
@@ -256,13 +259,13 @@ describe("Play HUD structure (Ash Binding)", () => {
       "turnRight",
       "interact",
       "jump",
-      "sprint",
+      "dash",
     ]) {
       expect(touchControls).toContain(`data-move="${action}"`);
     }
-    expect(touchControls).toContain('aria-label="Run: hold to sprint">RUN</button>');
-    expect(controller).toContain('| "sprint"');
-    expect(source).toContain("button.dataset.move as PlayerAction | undefined");
+    expect(touchControls).toContain('aria-label="Dash">DASH</button>');
+    expect(mapper).toContain('| "dash"');
+    expect(source).toContain("button.dataset.move as TouchAction | undefined");
     expect(css).toMatch(
       /\.touch-move\s*\{[^}]*grid-template:\s*repeat\(2,\s*48px\)\s*\/\s*repeat\(3,\s*48px\);/s,
     );
@@ -301,8 +304,8 @@ describe("Play HUD structure (Ash Binding)", () => {
       /\.touch-look \.touch-pause\s*\{[^}]*grid-row:\s*1;[^}]*grid-column:\s*2;/s,
     );
     expect(css).toMatch(/\.touch-controls \.touch-pause\s*\{[^}]*font-size:\s*9px;/s);
-    expect(cleanup).toContain("controller.setVirtualAction(action, false);");
-    expect(cleanup).toContain("this.interactQueued = false;");
+    expect(cleanup).toContain("input.releaseAll();");
+    expect(input).toContain('input.setTouch("interact", false);');
     expect(cleanup).toContain("this.touchActive = false;");
     expect(pause.indexOf("this.clearTouch();")).toBeLessThan(pause.indexOf("this.setOpen(true);"));
     expect(pause).toContain("this.resumeWithTouch = true;");
@@ -313,7 +316,7 @@ describe("Play HUD structure (Ash Binding)", () => {
       'elements.optionsResume.addEventListener("click", () => pause.resume());',
     );
     // Touch resume skips pointer lock; desktop resume requests it after closing pause.
-    expect(pauseSession).toMatch(/if\s*\(\s*useTouchControls\s*\)\s*\{/);
+    expect(pauseSession).toMatch(/if\s*\(\s*this\.pointerFree\s*\)\s*\{/);
     expect(pauseSession).toMatch(
       /if\s*\(\s*run\.engineMode === "play"\s*&&\s*run\.playing\s*\)\s*controller\.requestPointerLock\(\);/,
     );
