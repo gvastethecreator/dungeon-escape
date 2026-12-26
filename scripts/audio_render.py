@@ -1,5 +1,5 @@
 """Shared audio export for the original score and foley. Requires numpy, scipy,
-soundfile with Opus support and pyloudnorm. No sample library is used."""
+soundfile with Opus support and pyloudnorm. The source libraries are listed in docs/AUDIO.md."""
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +10,7 @@ from scipy.signal import butter, sosfilt
 ROOT = Path(__file__).resolve().parents[1]
 BANK = ROOT / "public/assets/audio/dungeon"
 SR = 48000
-TAU = 2 * np.pi
+
 
 
 def band(x, lo, hi):
