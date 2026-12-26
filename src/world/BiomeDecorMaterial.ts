@@ -84,13 +84,13 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
 /** How much of the drawn color survives, its value, and how much of its hue. */
 export const BIOME_DECOR_BLEND = { weight: 0.6, value: 0.96, saturation: 1 } as const;
 /** Ceiling cards hang flat against the dark. At the floor value they looked self-lit. */
-export const BIOME_CEILING_DECOR_BLEND = { weight: 0.36, value: 0.5, saturation: 0.3 } as const;
+export const BIOME_CEILING_DECOR_BLEND = { weight: 0.78, value: 0.88, saturation: 0.76 } as const;
 
 /** Ceiling tint without most of its hue: the ochre of Ancient read as a lamp in the dark. */
 export function biomeCeilingDecorTint(mood: DungeonMood): THREE.Color {
   const tint = biomeDecorTint(mood, "ceiling");
   const luma = tint.r * 0.2126 + tint.g * 0.7152 + tint.b * 0.0722;
-  return tint.lerp(new THREE.Color().setScalar(luma), 0.72);
+  return tint.lerp(new THREE.Color().setScalar(luma), 0.42);
 }
 
 /** Pull authored sprite color and value toward the extracted surface palette. */
@@ -280,7 +280,7 @@ function createBiomeFloorSpriteMaterialGlsl(
         : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -352,6 +352,7 @@ export function lightRoomProp(
     )(source, grid, copy);
   }
   const material = copy ? source.clone() : source;
+  const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
   const prepare = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -379,7 +380,16 @@ export function lightRoomProp(
         vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
         float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
         vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
-        totalEmissiveRadiance += pigment * (sky + incident * (${copy ? "0.37" : "0.92"} * lift)) * facing;`,
+        ${
+          copy
+            ? "totalEmissiveRadiance += pigment * (sky + incident * (0.37 * lift)) * facing;"
+            : `
+        // Lose the local fill before scene fog. Actual direct lighting is
+        // still evaluated on both faces, including on backlit vines.
+        float reach = 1.0 - smoothstep(4.5, 10.5, length(vViewPosition));
+        totalEmissiveRadiance *= reach;
+        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} + incident * (${hanging ? "0.26" : "0.92"} * lift)) * facing * reach;`
+        }`,
       );
   };
   material.customProgramCacheKey = () => key + "-bounce";

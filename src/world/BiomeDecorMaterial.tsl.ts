@@ -14,6 +14,7 @@ import {
   diffuseColor,
   normalWorld,
   positionWorld,
+  positionView,
   sqrt,
   max,
   mix,
@@ -209,7 +210,7 @@ export function createBiomeFloorSpriteMaterialTsl(
         : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -258,10 +259,17 @@ export function lightRoomPropTsl(
   const lift = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
   const pigment = sqrt(max(diffuseColor.rgb, vec3(0)));
   const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
-  const sky = vec3(0.017, 0.021, 0.025).mul(material.userData.biomeSpriteWallDecal ? 5.4 : 1);
-  material.emissiveNode = materialEmissive.add(
-    pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : 0.92))).mul(facing),
+  const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
+  const sky = vec3(0.017, 0.021, 0.025).mul(
+    hanging ? 0 : material.userData.biomeSpriteWallDecal ? 5.4 : 1,
   );
+  material.emissiveNode = materialEmissive.add(
+    pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : hanging ? 0.26 : 0.92))).mul(facing),
+  );
+  if (!copy)
+    material.emissiveNode = material.emissiveNode.mul(
+      smoothstep(4.5, 10.5, positionView.length()).oneMinus(),
+    );
   return material;
 }
 registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);
