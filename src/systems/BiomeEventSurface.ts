@@ -11,6 +11,7 @@ export interface BiomeEventSurfaceScales {
 }
 
 export interface ComposableHazardSurface {
+  poison?: "residue" | "tick";
   kind: string | null;
   label: string;
   damage: number;
@@ -34,6 +35,7 @@ export function composeHazardWithBiomeEvent<T extends ComposableHazardSurface>(
 ): T {
   const damageScale = Number.isFinite(event.hazardDamageScale) ? event.hazardDamageScale : 1;
   const movementScale = Number.isFinite(event.movementScale) ? event.movementScale : 1;
+  if (out && out !== surface) out.poison = surface.poison;
   if (damageScale === 1 && movementScale === 1) {
     if (!out || out === surface) return surface;
     out.kind = surface.kind;

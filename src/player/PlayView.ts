@@ -1,3 +1,4 @@
+import type { HurtState } from "../systems/HurtState";
 /**
  * What the player feels through the eyes: the hands, the camera shake after a hit and the
  * lens of the screen. It writes the camera only after the controller has placed it.
@@ -48,6 +49,9 @@ export interface PlayViewFrame {
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
+  drop: number;
+  torchLanding: THREE.Vector3;
+  hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
 }
@@ -118,8 +122,8 @@ export class PlayView {
     this.hitTrauma = active ? decayHitTrauma(this.hitTrauma, delta) : 0;
     if (active && frame.justExhausted) this.exhaustionTrauma = 1;
     this.exhaustionTrauma = active ? decayExhaustionTrauma(this.exhaustionTrauma, delta) : 0;
-    this.updateHands(frame);
     this.updateLens(frame);
+    this.updateHands(frame);
   }
 
   private updateHands(frame: PlayViewFrame): void {
@@ -148,6 +152,10 @@ export class PlayView {
       0.115 * recoil(fire - 1) +
       0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
+    const yaw = this.motion.swayYaw;
+    const kick = handsActive && !frame.reducedMotion ? frame.hurt.kick : 0;
+    this.motion.swayYaw += frame.hurt.source.x * kick * 0.28;
+    this.motion.landingDip += kick * 0.107;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const spin = this.ports.povPost.power.afflictions.elements[15]!;
     const gust =
@@ -169,9 +177,14 @@ export class PlayView {
         freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
       );
+      if (frame.drop > 0) {
+        this.torch.root.position.lerp(frame.torchLanding, frame.drop);
+        this.torch.root.position.y -= frame.drop * 0.24;
+        this.torch.root.rotateZ(-frame.drop * 2.4);
+      }
     }
-    this.motion.landingDip = landing;
-    const showShotgun = handsActive && frame.shotgunEquipped;
+
+    const showShotgun = handsActive && frame.shotgunEquipped && frame.drop < 1;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(
@@ -186,6 +199,8 @@ export class PlayView {
         frame.lantern,
       );
     }
+    this.motion.landingDip = landing;
+    this.motion.swayYaw = yaw;
   }
 
   /** Close enemies shake a little; hits keep the lens unstable for a few seconds. */
@@ -212,13 +227,24 @@ export class PlayView {
     if (active && !reducedMotion && opening > 0) {
       camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
     }
-    if (feel.shake > 0.002) {
+    if (!reducedMotion && feel.shake > 0.002) {
       const shake = samplePovShake(frame.seconds, feel.shake);
       camera.position.x += shake.x;
       camera.position.y += shake.y;
       this.shakeEuler.setFromQuaternion(camera.quaternion);
       this.shakeEuler.z += shake.roll;
       camera.quaternion.setFromEuler(this.shakeEuler);
+    }
+    const hurt = frame.hurt;
+    povPost.power.hurt.update(hurt, active);
+    if (active && !reducedMotion && hurt.visible) {
+      const spike = hurt.contact === "spikes";
+      const kick = hurt.kick * frame.player.cameraMotion;
+      const side = spike ? 0 : hurt.source.x;
+      camera.position.y += kick * (spike ? 0.119 : 0.029);
+      camera.rotateY(side * 0.112 * kick);
+      camera.rotateX((spike ? 0.089 : hurt.source.y * 0.073) * kick - hurt.tick * 0.018);
+      camera.rotateZ(-side * 0.091 * kick + hurt.toxin * 0.009 * Math.sin(hurt.clock * 2.4));
     }
     povPost.setParams(
       feel.curvature,

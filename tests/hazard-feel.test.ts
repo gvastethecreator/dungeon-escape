@@ -1,3 +1,4 @@
+import { HurtState } from "../src/systems/HurtState";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -66,21 +67,26 @@ describe("hazard feel — host wiring and styles", () => {
     expect(view).toContain("setHazardFeel");
     expect(view).toContain("hazardHitBoost");
     expect(main).toContain("playView.hazardHit()");
-    expect(hud).toContain("elements.hazardOverlay");
+    expect(hud).toContain("elements.hazardStatus");
   });
 
-  test("host exposes hazard overlay and damage vignette kinds", async () => {
-    const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(host).toContain('id="hazard-overlay"');
-    expect(host).toContain('id="damage-vignette"');
-    expect(css).toContain('.damage-vignette[data-kind="toxin"]');
-    expect(css).toContain('.damage-vignette[data-kind="fire"]');
-    expect(css).toContain("hazard-heat-drift");
-    expect(css).toContain('.hazard-overlay[data-hazard="toxin"]');
-    expect(css).toContain('.hazard-overlay[data-hazard="fire"]');
+  test("the film follows toxin residue and fades after leaving fire", () => {
+    const state = new HurtState();
+    const sounds: string[] = [];
+    const cue = (id: string) => sounds.push(id);
+    state.step(0.32, "fire", false, false, cue);
+    expect(state.fire).toBe(1);
+    state.step(0.8, "toxin", false, false, cue);
+    expect(state.fire).toBeGreaterThan(0);
+    expect(state.toxin).toBe(1);
+    state.step(0.3, "spikes", false, false, cue, true);
+    expect(state.muted).toBe(true);
+    expect(state.toxin).toBe(1);
+    state.step(0.1, null, false, false, cue);
+    state.step(1, null, false, false, cue);
+    expect(sounds).toEqual(["breath", "air"]);
+    expect(state.visible).toBe(false);
   });
-
   test("post pass owns heatwave UV warp and toxin grade", async () => {
     const source = await Bun.file(new URL("../src/systems/PovPostFx.ts", import.meta.url)).text();
     expect(source).toContain("uHeatwave");

@@ -1,3 +1,4 @@
+import { DeathBlood } from "./systems/DeathBlood";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
@@ -60,13 +61,14 @@ import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
-import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
+import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
   type DungeonLoadTraceSnapshot,
 } from "./systems/DungeonLoadTrace";
+import { contactFor, HurtState } from "./systems/HurtState";
 import { type DamageWashKind } from "./systems/HazardFeel";
 import { RunHud } from "./ui/RunHud";
 import { createSceneFade, waitMs } from "./ui/SceneFade";
@@ -92,6 +94,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import {
   applyPlayStepPresentation,
   collectPlayStepPresentation,
+  shouldStartDeathBlood,
   type PlayStepPresentationEvent,
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
@@ -459,7 +462,24 @@ try {
 } catch {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
-let damageTimer = 0;
+let hurt = new HurtState();
+const deathBlood = new DeathBlood(
+  elements.deathBlood,
+  (id) => audio.playHurt(id),
+  () => showEndOverlay("dead"),
+);
+window.addEventListener(
+  "keydown",
+  (event) => {
+    if (!deathBlood.running) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (!event.repeat) deathBlood.skip();
+  },
+  true,
+);
+const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
+  audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -1631,7 +1651,8 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    await setSceneFadeOpaque(true, { durationMs: 180 });
+    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
+    await setSceneFadeOpaque(true, cover);
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
     // old layout flashes through the fade and the new one pops in behind it.
@@ -1934,24 +1955,40 @@ function flash(kind: "event" | "damage" = "event"): void {
   overlay.classList.add("is-active");
 }
 
-const DAMAGE_WASH_SECONDS = 0.85;
-
 function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
-  washKind: DamageWashKind = "enemy",
+  washKind: DamageWashKind,
+  amount: number,
+  attacker: { position: { x: number; z: number }; voice: unknown } | null,
 ): void {
   if (powerMoment.inhaling) return;
   controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
-  damageTimer = DAMAGE_WASH_SECONDS;
-  // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
-  playView.shake(FEEL.trauma.hurt);
-  if (washKind !== "enemy") playView.hazardHit();
-  elements.damage.dataset.kind = washKind;
+  if (povPost.power.clock.y === 0) return;
+  const source = attacker?.position;
+  hurt.hit(
+    washKind,
+    amount,
+    attacker?.voice,
+    source ? source.x - playerPosition.x : -(knockback?.x ?? 0),
+    source ? source.z - playerPosition.z : -(knockback?.z ?? 0),
+    controller.getState().lookYaw,
+  );
+  const direct = washKind === "enemy" || washKind === "spikes";
+  if (direct && !REDUCED_MOTION_QUERY.matches) {
+    playView.shake(FEEL.trauma.hurt * 0.46 * hurt.strength);
+    if (washKind === "spikes") shotStop = 0.043;
+  }
+  if (washKind !== "enemy") {
+    playView.hazardHit();
+    audio.playHurt(washKind === "ice" ? "frost" : washKind);
+  } else if (!attacker) audio.play("damage");
+  if (mapper.usingPad) {
+    if (washKind === "fire") mapper.rumble(0.12, 0.49, 126);
+    else if (washKind === "toxin") mapper.rumble(0.32, 0.04, 215);
+    else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
+    else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
+  }
   elements.healthOrb.dataset.damageKind = washKind;
-  elements.damage.classList.remove("is-hit");
-  void elements.damage.offsetWidth;
-  elements.damage.classList.add("is-hit");
-  damageHitActive = true;
   spawnOrbBloodSplash();
 }
 
@@ -2253,7 +2290,6 @@ async function activateDungeon(
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.damage.dataset.kind = "enemy";
   elements.healthOrb.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
@@ -2300,7 +2336,8 @@ async function activateDungeon(
   elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
-  damageTimer = 0;
+  hurt = new HurtState();
+  deathBlood.clear();
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
@@ -3384,7 +3421,6 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
 
 // Three r185+ Timer API is absent from the pinned renderer; use a local delta clock.
 let lastFrameMs = performance.now();
-let damageHitActive = false;
 let lastPaused = "";
 let lastAudioFrameSync = Number.NEGATIVE_INFINITY;
 let appDisposed = false;
@@ -3417,6 +3453,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
   applyPhoenixRevive: () => {
+    hurt = new HurtState();
     world.phoenixAge = -1;
     powerMoment.revive(playerPosition, REDUCED_MOTION_QUERY.matches);
     audio.beginPhoenixRescue(powerMoment.intakeSeconds);
@@ -3430,8 +3467,12 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
   playEnemyHit: (position, voice) =>
-    audio.playEnemyHit(position, voice as Parameters<GameAudio["playEnemyHit"]>[1]),
-  playHazardDamage: () => audio.play("damage"),
+    audio.playEnemyHit(
+      position,
+      voice as Parameters<GameAudio["playEnemyHit"]>[1],
+      contactFor(voice),
+      hurt.strength,
+    ),
   triggerDamageFeedback,
   updateResolve,
 };
@@ -3578,7 +3619,8 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    if (shouldStartDeathBlood(effects)) deathBlood.start(hurt.source.x);
+    else if (effects.endOverlay === "won") showEndOverlay("won");
     if (
       worldUpdate.gateDescent &&
       state.runMode === "playing" &&
@@ -3656,13 +3698,20 @@ function lightView(delta: number): number {
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
-    lanternMul,
+    lanternMul * (1 - 0.68 * deathBlood.torchDrop),
     handTorchBurnFactor(handTorchFuel),
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
+  if (deathBlood.torchDrop > 0) lighting.lowerTorch(deathBlood.torchDrop);
+  if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
+    lighting.burningBody(
+      hurt.fire *
+        (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
+      playerPosition,
+    );
   if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
 }
@@ -3679,7 +3728,7 @@ function frame(now: number): void {
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  let delta = frameDelta - pauseTime;
+  let delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);
   lastFrameMs = now;
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
@@ -3758,11 +3807,6 @@ function frame(now: number): void {
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  damageTimer = Math.max(0, damageTimer - delta);
-  if (damageTimer === 0 && damageHitActive) {
-    damageHitActive = false;
-    elements.damage.classList.remove("is-hit");
-  }
   updateDashHud(result.stamina);
   if (simulationActive) {
     if (result.dashStarted) audio.play("dash");
@@ -3778,6 +3822,33 @@ function frame(now: number): void {
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }
+  deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);
+  if (deathBlood.falling) {
+    hurt.age += frameDelta;
+    hurt.clock += frameDelta;
+    camera.position.copy(playerPosition);
+    camera.position.y -= (1.36 + player.jumpHeight) * deathBlood.fall;
+    camera.rotation.set(
+      player.lookPitch * (1 - deathBlood.fall) - 0.095 * deathBlood.fall,
+      player.lookYaw,
+      deathBlood.roll * 1.02,
+      "YXZ",
+    );
+    handLight.y -= (1.16 + player.jumpHeight) * deathBlood.torchDrop;
+    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
+    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
+  }
+  const alive = playRuntime.state().runMode === "playing";
+  if (simulationActive && alive)
+    hurt.step(
+      delta,
+      runHud.hazardKind,
+      playRuntime.state().resolve < CRITICAL_HEALTH_THRESHOLD,
+      reducedMotion,
+      bodySound,
+      runHud.poisoned,
+    );
+  audio.setPoisoned(simulationActive && alive && hurt.muted);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   const inWorld = handsActive && !gateTransitionPending && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
@@ -3795,8 +3866,10 @@ function frame(now: number): void {
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive,
-    handsActive,
+    active: simulationActive || deathBlood.falling,
+    handsActive: handsActive || deathBlood.falling,
+    drop: deathBlood.torchDrop,
+    torchLanding: handLight,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
@@ -3810,7 +3883,8 @@ function frame(now: number): void {
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,
-    redTint: criticalHealth.redTint,
+    hurt,
+    redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);

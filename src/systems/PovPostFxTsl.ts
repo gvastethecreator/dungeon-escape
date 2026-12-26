@@ -18,6 +18,7 @@ import {
 } from "three/webgpu";
 import {
   Fn,
+  If,
   wgslFn,
   clamp,
   cos,
@@ -62,6 +63,8 @@ const shadePower = wgslFn(powerWGSL);
  */
 export interface PovPostFxTslUniformState {
   power: any[];
+  film: any;
+  hurt: any;
   depth?: any;
   uAir: any;
   uClip: any;
@@ -88,6 +91,8 @@ export interface PovPostFxTslUniformState {
 
 export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslUniformState {
   return {
+    film: texture(p.hurt.texture),
+    hurt: uniform(p.hurt.params),
     power: [
       texture(p.tile),
       texture(p.ink),
@@ -163,6 +168,54 @@ const heatwaveOffset = /*@__PURE__*/ Fn(([uvCoord, amount, time]: [any, any, any
   return select(amount.lessThan(0.001), vec2(0, 0), vec2(wave, lift).mul(amount));
 });
 
+function periphery(v: any) {
+  const m = v.mul(2).sub(1).abs();
+  return smoothstep(0.45, 1, max(m.x, m.y));
+}
+function hurtWarp(v: any, u: PovPostFxTslUniformState) {
+  const edge = periphery(v);
+  const heat = heatwaveOffset(
+    v,
+    max(u.uHeatwave, u.hurt.w.mul(0.5)).mul(u.hurt.y).mul(edge),
+    u.uTime,
+  );
+  const swim = u.hurt.z.mul(u.hurt.y).mul(edge);
+  return heat.add(
+    vec2(sin(v.y.mul(10).add(u.uTime.mul(2.1))), cos(v.x.mul(7).add(u.uTime.mul(1.9))))
+      .mul(0.006)
+      .mul(swim),
+  );
+}
+function hurtGrade(c: any, v: any, sample: any, scene: any, u: PovPostFxTslUniformState) {
+  const edge = periphery(v);
+  If(u.hurt.z.greaterThan(0), () => {
+    const swim = u.hurt.z.mul(u.hurt.y).mul(edge);
+    const ghost = scene.sample(clamp(sample.add(vec2(0.029, 0.009).mul(swim)), 0, 1)).rgb;
+    c.assign(mix(c, ghost, swim.mul(0.38)));
+    c.mulAssign(
+      vec3(-0.35, 0.09, -0.45)
+        .mul(max(u.uToxinGreen, u.hurt.z.mul(0.42)))
+        .mul(edge.add(0.28))
+        .add(1),
+    );
+  });
+  c.mulAssign(
+    float(1).sub(
+      edge.mul(
+        u.uCriticalRed
+          .add(u.uIceBlue.mul(0.26))
+          .add(u.uSpikeEdge.mul(v.y.mul(2).sub(1).abs()).mul(0.28)),
+      ),
+    ),
+  );
+}
+function coat(c: any, v: any, u: PovPostFxTslUniformState) {
+  If(u.hurt.x.greaterThan(0), () => {
+    const paint = u.film.sample(vec2(v.x, float(1).sub(v.y)));
+    c.assign(mix(c, paint.rgb.mul(paint.rgb), paint.a));
+  });
+}
+
 const waterWarpOffset = /*@__PURE__*/ Fn(([uvCoord, amount, time]: [any, any, any]) => {
   const t = time.mul(0.55);
   const n0 = random21(floor(uvCoord.mul(18).add(t.mul(0.35))));
@@ -213,7 +266,7 @@ function buildCompositeNode(
     const ca: any = u.uChromatic
       .mul(gradeWeight.mul(0.84).oneMinus())
       .add(u.uCrtEnabled.mul(0.00022));
-    const heat: any = heatwaveOffset(vUv, u.uHeatwave, u.uTime);
+    const heat = hurtWarp(vUv, u);
     const water: any = waterWarpOffset(vUv, u.uWaterWarp, u.uTime);
     // heat + water (biome lens independent of hazard heatwave)
     const warped: any = vUv.add(heat).add(water).add(crtJitter);
@@ -272,39 +325,8 @@ function buildCompositeNode(
     );
     baseColor.assign(mix(baseColor.add(crtGlow), diffuse, gradeWeight));
 
-    const baseLuma = rec601Luma(baseColor);
-    const criticalColor = vec3(
-      max(baseColor.r, baseLuma.mul(0.82)),
-      baseColor.g.mul(0.48),
-      baseColor.b.mul(0.42),
-    );
-    const gradedColor = mix(baseColor, criticalColor, u.uCriticalRed).toVar();
-
-    const heatColor = gradedColor
-      .mul(vec3(1.14, 0.9, 0.72))
-      .add(vec3(0.05, 0.012, 0).mul(u.uHeatwave));
-    gradedColor.assign(mix(gradedColor, heatColor, clamp(u.uHeatwave.mul(0.62), 0, 1)));
-    const toxinColor = vec3(
-      gradedColor.r.mul(0.4),
-      max(gradedColor.g, baseLuma.mul(0.88)),
-      gradedColor.b.mul(0.46),
-    );
-    gradedColor.assign(mix(gradedColor, toxinColor, clamp(u.uToxinGreen, 0, 1)));
-    const iceColor = vec3(
-      gradedColor.r.mul(0.52),
-      gradedColor.g.mul(0.78),
-      max(gradedColor.b, baseLuma.mul(0.92)),
-    );
-    gradedColor.assign(mix(gradedColor, iceColor, clamp(u.uIceBlue, 0, 1)));
-    const edge = smoothstep(0.42, 1.08, length(centered));
-    gradedColor.assign(
-      mix(
-        gradedColor,
-        gradedColor.mul(vec3(0.82, 0.8, 0.76)).add(vec3(0.08, 0.07, 0.05).mul(edge)),
-        clamp(u.uSpikeEdge.mul(edge), 0, 1),
-      ),
-    );
-
+    const gradedColor = baseColor.toVar();
+    hurtGrade(gradedColor, vUv, uvG, inputTexture, u);
     gradedColor.assign(shadePower(gradedColor, uvG, inputTexture, u.depth, ...u.power));
     const z = u.depth.sample(uvG).x;
     const distanceZ = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, z));
@@ -388,6 +410,7 @@ function buildCompositeNode(
     const vignette = smoothstep(float(POV_VIGNETTE_INNER_RADIUS), float(1.18), length(vignetteUv));
     gradedColor.mulAssign(float(1).sub(vignette.mul(u.uVignette)));
 
+    coat(gradedColor, vUv, u);
     return vec4(max(gradedColor, vec3(0)), 1);
   })();
 }

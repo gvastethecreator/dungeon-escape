@@ -430,6 +430,9 @@ describe("GameAudio dungeon soundscape", () => {
           disconnect() {},
         };
       }
+      createBiquadFilter() {
+        return { ...this.createGain(), frequency: parameter(), Q: parameter() };
+      }
       createDynamicsCompressor() {
         return {
           threshold: parameter(),

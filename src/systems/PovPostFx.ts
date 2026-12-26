@@ -1,3 +1,4 @@
+import { HurtFilm } from "./HurtFilm";
 import { mapInk } from "./MapInk";
 import { powerGrain } from "./PowerGrain";
 import { powerGLSL } from "./PowerSurface";
@@ -84,6 +85,7 @@ export class PovPostFx {
   private readonly tslPipeline: PovPostFxTslPipeline | null;
 
   readonly power = {
+    hurt: new HurtFilm(),
     clock: new THREE.Vector4(-1, -1, 0, 1),
     relic: new THREE.Vector4(0, 0, 0, 0),
     eye: new THREE.Vector4(),
@@ -184,6 +186,8 @@ export class PovPostFx {
         uCrtBrightness: { value: DEFAULT_DISPLAY_POST_FX_TUNING.brightness },
         uCurvature: { value: 0.032 },
         uChromatic: { value: 0 },
+        uFilm: { value: this.power.hurt.texture },
+        uHurt: { value: this.power.hurt.params },
         uCriticalRed: { value: 0 },
         uHeatwave: { value: 0 },
         uWaterWarp: { value: 0 },
@@ -211,6 +215,7 @@ export class PovPostFx {
         uniform float uCrtBrightness;
         uniform float uCurvature;
         uniform float uChromatic;
+        uniform vec4 uHurt; uniform sampler2D uFilm;
         uniform float uCriticalRed;
         uniform float uHeatwave;
         uniform float uWaterWarp;
@@ -313,7 +318,11 @@ export class PovPostFx {
           );
           float gradeWeight = step(0.01,uAir.x);
           float ca = uChromatic * (1.0-0.84*gradeWeight) + uCrtEnabled * 0.00022;
-          vec2 heat = heatwaveOffset(vUv, uHeatwave);
+          vec2 margin=abs(vUv*2.0-1.0);
+          float edge=smoothstep(0.45,1.0,max(margin.x,margin.y));
+          vec2 heat = heatwaveOffset(vUv, max(uHeatwave,uHurt.w*.5)*uHurt.y*edge);
+          float swim=uHurt.z*uHurt.y*edge;
+          heat+=vec2(sin(vUv.y*10.+uTime*2.1),cos(vUv.x*7.+uTime*1.9))*.006*swim;
           vec2 water = waterWarpOffset(vUv, uWaterWarp);
           vec2 sampleUv = vUv + heat + water + crtJitter;
 
@@ -334,11 +343,11 @@ export class PovPostFx {
           float maskB = step(0.0, uvB.x) * step(uvB.x, 1.0) * step(0.0, uvB.y) * step(uvB.y, 1.0);
 
           float r = texture2D(tDiffuse, clamp(uvR, 0.0, 1.0)).r * maskR;
-          float g = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0)).g * maskG;
-          float b = texture2D(tDiffuse, clamp(uvB, 0.0, 1.0)).b * maskB;
-          // When a channel samples outside, fall back to green sample (shared luminance).
           vec4 sceneSample = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0));
           vec3 fallback = sceneSample.rgb;
+          float g = fallback.g * maskG;
+          float b = texture2D(tDiffuse, clamp(uvB, 0.0, 1.0)).b * maskB;
+          // When a channel samples outside, fall back to green sample (shared luminance).
           if (maskR < 0.5) r = fallback.r;
           if (maskG < 0.5) g = fallback.g;
           if (maskB < 0.5) b = fallback.b;
@@ -353,35 +362,13 @@ export class PovPostFx {
             baseColor = mix(mix(baseColor,surround,0.12),fallback,bright) + surround*bright*0.055;
           }
           baseColor += crtGlow;
-          float baseLuma = luma(baseColor);
-          vec3 criticalColor = vec3(
-            max(baseColor.r, baseLuma * 0.82),
-            baseColor.g * 0.48,
-            baseColor.b * 0.42
-          );
-          vec3 gradedColor = mix(baseColor, criticalColor, uCriticalRed);
-
-          // Hazard surface grades (after critical health so poison/ice read over low HP red).
-          vec3 heatColor = gradedColor * vec3(1.14, 0.9, 0.72) + vec3(0.05, 0.012, 0.0) * uHeatwave;
-          gradedColor = mix(gradedColor, heatColor, clamp(uHeatwave * 0.62, 0.0, 1.0));
-          vec3 toxinColor = vec3(
-            gradedColor.r * 0.4,
-            max(gradedColor.g, baseLuma * 0.88),
-            gradedColor.b * 0.46
-          );
-          gradedColor = mix(gradedColor, toxinColor, clamp(uToxinGreen, 0.0, 1.0));
-          vec3 iceColor = vec3(
-            gradedColor.r * 0.52,
-            gradedColor.g * 0.78,
-            max(gradedColor.b, baseLuma * 0.92)
-          );
-          gradedColor = mix(gradedColor, iceColor, clamp(uIceBlue, 0.0, 1.0));
-          float edge = smoothstep(0.42, 1.08, length(centered));
-          gradedColor = mix(
-            gradedColor,
-            gradedColor * vec3(0.82, 0.8, 0.76) + vec3(0.08, 0.07, 0.05) * edge,
-            clamp(uSpikeEdge * edge, 0.0, 1.0)
-          );
+          vec3 gradedColor=baseColor;
+          if(uHurt.z>0.0){
+            vec3 ghost=texture2D(tDiffuse,clamp(uvG+vec2(.029,.009)*swim,0.,1.)).rgb;
+            gradedColor=mix(gradedColor,ghost,.38*swim);
+            gradedColor*=1.+vec3(-.35,.09,-.45)*max(uToxinGreen,uHurt.z*.42)*(.28+edge);
+          }
+          gradedColor*=1.-edge*(uCriticalRed+uIceBlue*.26+uSpikeEdge*margin.y*.28);
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
           if(gradeWeight>0.0) {
             float z = texture2D(uDepth,uvG).x;
@@ -441,6 +428,10 @@ export class PovPostFx {
           vignetteUv.x *= 0.82;
           float vignette = smoothstep(${POV_VIGNETTE_INNER_RADIUS.toFixed(2)}, 1.18, length(vignetteUv));
           gradedColor *= 1.0 - vignette * uVignette;
+          if(uHurt.x>0.){
+            vec4 paint=texture2D(uFilm,vec2(vUv.x,1.-vUv.y));
+            gradedColor=mix(gradedColor,paint.rgb*paint.rgb,paint.a);
+          }
           gl_FragColor = vec4(max(gradedColor, vec3(0.0)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -508,6 +499,7 @@ export class PovPostFx {
         this.power.clock.y >= 0 ||
         this.power.clock.z > 0 ||
         this.power.relic.w > 0 ||
+        this.power.hurt.params.x > 0 ||
         u.uCriticalRed.value > 0 ||
         u.uHeatwave.value > 0 ||
         u.uWaterWarp.value > 0 ||
@@ -793,6 +785,7 @@ export class PovPostFx {
   }
 
   dispose(): void {
+    this.power.hurt.texture.dispose();
     this.power.tile.dispose();
     this.power.ink.dispose();
     if (this.programMode === "tsl") {
