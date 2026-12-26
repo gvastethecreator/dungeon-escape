@@ -79,7 +79,34 @@ describe("grid collision", () => {
       [WALL, WALL, WALL, WALL, WALL],
     ]);
     const start = gridToWorld(dungeon, { x: 1, y: 1 }, TILE_SIZE);
-    const result = moveWithCollision(dungeon, start, { x: 8, z: 0 }, TILE_SIZE, 0.3);
+    const walls = { x: 0, z: 0 };
+    const result = moveWithCollision(
+      dungeon,
+      start,
+      { x: 8, z: 0 },
+      TILE_SIZE,
+      0.3,
+      undefined,
+      [],
+      undefined,
+      walls,
+    );
+    expect(walls.x).toBe(-1);
+    // A thin blocker just in front of the same masonry is not a launch surface.
+    const panel = { minX: 0.98, maxX: 1, minZ: -1, maxZ: 1 };
+    const stopped = moveWithCollision(
+      dungeon,
+      start,
+      { x: 8, z: 0 },
+      TILE_SIZE,
+      0.3,
+      undefined,
+      [panel],
+      undefined,
+      walls,
+    );
+    expect(stopped.blockedX).toBe(true);
+    expect(walls.x).toBe(0);
     expect(result.blockedX).toBe(true);
     expect(worldToGrid(dungeon, result.position, TILE_SIZE)).toEqual({ x: 2, y: 1 });
   });
