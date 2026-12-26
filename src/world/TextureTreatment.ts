@@ -586,7 +586,7 @@ float bfFbm( vec2 p ) {
         totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade
         #ifdef USE_AOMAP
           // Restore bounce away from the hand without washing out nearby mortar.
-          * mix(0.58,1.08,smoothstep(1.45,3.1,vViewPosition.z))
+          * mix(0.58,mix(1.08,0.74,abs(vBfWorldNormal.y)),smoothstep(1.45,3.1,vViewPosition.z))
         #endif
         ;
         #ifdef USE_AOMAP

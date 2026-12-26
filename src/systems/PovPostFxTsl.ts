@@ -333,7 +333,7 @@ function buildCompositeNode(
       veil.mul(0.34).mul(smoothstep(0.025, 0.21, peak).oneMinus()),
     )
       .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
-      .mul(dark.mul(mix(float(-0.12), float(0.19), smoothstep(2.3, 5.5, distanceZ))).add(1))
+      .mul(dark.mul(mix(float(-0.12), float(-0.05), smoothstep(2.3, 5.5, distanceZ))).add(1))
       .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0025))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
     const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);

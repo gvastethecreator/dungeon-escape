@@ -150,7 +150,13 @@ export function enableDungeonSurfaceShaderTsl(
       if (!material.aoMap || !material.roughnessMap || !material.normalMap)
         return materialEmissive.add(energy);
       const bounce = materialEmissive.add(
-        energy.mul(mix(float(0.58), float(1.08), smoothstep(1.45, 3.1, positionView.z.negate()))),
+        energy.mul(
+          mix(
+            float(0.58),
+            mix(float(1.08), float(0.74), abs(normalWorld.y)),
+            smoothstep(1.45, 3.1, positionView.z.negate()),
+          ),
+        ),
       );
       const plane = smoothstep(0.05, 0.15, positionWorld.y).oneMinus();
       const slope = texture(material.normalMap, uv().add(tileUvOffset).mul(uvScale))
