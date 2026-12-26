@@ -25,15 +25,8 @@ export function createMobilityDustTexture(size = 40): THREE.Texture {
     for (let x = 0; x < resolution; x += 1) {
       const dx = (x - half) / half;
       const dy = (y - half) / half;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const core = Math.max(0, 1 - dist);
-      const alpha =
-        dist >= 1
-          ? 0
-          : Math.pow(core, 1.25) *
-            (0.61 +
-              0.14 * Math.sin(11 * dx + 4 * dy + Math.sin(8 * dy) * 3) +
-              0.23 * ((Math.sin(x * 45.31 + y * 17.37) * 741.59) % 1));
+      const core = Math.max(0, 1 - Math.abs(dx) - Math.abs(dy));
+      const alpha = core > 0.36 ? 1 : core > 0.14 ? 0.36 : 0;
       const i = (y * resolution + x) * 4;
       const glow = 0.7 + core * 0.3;
       data[i] = Math.round(255 * glow);
@@ -200,7 +193,7 @@ export class MobilityBoostVfx {
       0,
       0.72,
     );
-    this.dust.material.size = 0.19 + 0.59 * intensity * wind;
+    this.dust.material.size = 0.024 + 0.075 * intensity * wind;
     this.dust.material.color.setHex(DUST_COLOR).lerp(this.hotColor, 0.28 * intensity);
     this.dust.visible = true;
   }

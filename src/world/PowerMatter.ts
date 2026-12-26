@@ -1,4 +1,7 @@
-import { Footprints } from "./Footprints";
+import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
+import { hasGridLineOfSight } from "./LightOcclusion";
+import { WORLD_TILE_SIZE } from "./WorldMetrics";
+import { Footprints, GUST_COUNT } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import { response } from "./PowerReactions";
@@ -115,7 +118,7 @@ export class PowerMatter {
   private readonly shells = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 8, 5),
     new THREE.MeshBasicMaterial({ vertexColors: true }),
-    96 * 21,
+    96 * 21 + 240,
   );
   private carapaces = 0;
   private readonly die = new THREE.Object3D();
@@ -136,6 +139,7 @@ export class PowerMatter {
   }));
   private cursor = 0;
 
+  private sandTravel = 0;
   private pull = 0;
   private angle = 0;
   private ironTime = 2;
@@ -190,6 +194,7 @@ export class PowerMatter {
     for (const part of this.jaws) part.visible = visible;
   }
   reset() {
+    this.sandTravel = this.pull = 0;
     this.ironTime = 2;
     this.swarmTime = 0;
     for (const p of this.prints) {
@@ -307,6 +312,7 @@ export class PowerMatter {
     tilt = 0,
     brightness = 1,
   ) {
+    if (this.carapaces >= this.shells.instanceMatrix.count) return;
     this.die.position.set(x, y, z);
     this.die.rotation.set(0, yaw, tilt, "YXZ");
     this.die.scale.set(w, h, length);
@@ -453,6 +459,146 @@ export class PowerMatter {
             age * 13,
           );
       }
+    }
+  }
+  private hoard(world: DungeonWorld, reduced: boolean) {
+    for (const { root, lid, opened, reward: r } of world.getActiveFloorRuntime()?.chests ?? []) {
+      if (!opened || r.shotgunSignal || r.object.userData.pickupDormant || r.collectTime >= 0.48)
+        continue;
+      const bad = r.kind.endsWith("-curse"),
+        t = r.revealTime + r.collectTime;
+      const a = 2 * Math.atan2(root.quaternion.y, root.quaternion.w),
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const fade = (1 - smoothstep(0.27, 0.48, r.collectTime)) * smoothstep(0, 0.075, t);
+      const burst = fade * (1 + (reduced ? 0 : 1.45) * Math.exp(-Math.abs(t - 0.163) * 39));
+      const gold = bad ? 0xd32376 : 0xf59424,
+        light = bad ? 0xff67af : 0xffdf71;
+      const part = (
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        b: number,
+        col: number,
+        e: number,
+        tilt = 0,
+      ) => {
+        this.piece(
+          root.position.x + 0.92 * (x * c + z * s),
+          y * 0.92,
+          root.position.z + 0.92 * (z * c - x * s),
+          w * 0.92,
+          h * 0.92,
+          b * 0.92,
+          a,
+          col,
+          tilt,
+          e * burst,
+        );
+      };
+      const angle = -lid.rotation.x;
+      const top = 0.6 + 0.73 * Math.sin(angle),
+        front = -0.37 + 0.73 * Math.cos(angle);
+      part(0, 0.595, 0.375, 1.24, 0.024, 0.03, light, 2.1);
+      if (t < 0.12) continue;
+      if (angle > 1) part(0, top + 0.03, front, 1.27, 0.026, 0.03, gold, 0.75);
+      part(0, 0.574, 0, 1.14, 0.024, 0.62, bad ? 0x640739 : 0x951625, 0.87);
+      for (let j = -9; j <= 9; j++) {
+        const x = j * 0.057;
+        const arc = Math.cos(j * 1.33) * 0.026;
+        part(
+          x,
+          0.577 + arc,
+          0.021,
+          0.072,
+          0.05,
+          0.56,
+          bad ? 0x470323 : 0x850d1b,
+          0.58 + 0.26 * noise(j),
+        );
+      }
+      for (const sign of [-1, 1]) {
+        part(0.61 * sign, 0.603, 0, 0.04, 0.042, 0.76, gold, 1.42);
+        part(0.4 * sign, 0.338, 0.382, 0.068, 0.475, 0.045, gold, 0.47);
+        for (let i = 0; i < 4; i++)
+          part(0.4 * sign, 0.17 + 0.12 * i, 0.412, 0.025, 0.025, 0.02, light, 1.08);
+        if (bad)
+          for (let i = 0; i < 4; i++) {
+            const x = sign * (0.525 - 0.098 * i),
+              size = 0.15 - 0.028 * i;
+            for (let j = 0; j < 5; j++) {
+              const w = 0.078 * (1 - j * 0.19);
+              part(
+                x - sign * j * j * 0.002,
+                0.597 + j * size * 0.23,
+                0.288,
+                w,
+                size * 0.26,
+                w,
+                0xffccaf,
+                0.84 + j * 0.13,
+              );
+              part(
+                x - sign * j * j * 0.002,
+                top - j * size * 0.25,
+                front + 0.034,
+                w,
+                size * 0.27,
+                w,
+                0xffccaf,
+                0.73 + j * 0.14,
+              );
+            }
+          }
+      }
+      if (!bad)
+        for (let i = 0; i < 51; i++) {
+          const x = (noise(i) - 0.5) * 0.87,
+            z = (noise(i + 31) - 0.5) * 0.43;
+          const y = 0.611 + 0.104 * (1 - Math.abs(x * 1.85)) + 0.046 * noise(i + 12);
+          const tilt = 0.34 * Math.sin(i);
+          const coin = (h: number, r: number, col: number, e: number) =>
+            this.shell(
+              root.position.x + 0.92 * (x * c + z * s),
+              0.92 * y + h,
+              root.position.z + 0.92 * (z * c - x * s),
+              a,
+              r,
+              0.012,
+              r,
+              col,
+              tilt,
+              burst * e,
+            );
+          coin(0, 0.068, 0xc7650a, 1.12);
+          coin(0.013, 0.069, light, 0.56 + 0.52 * noise(i + 12));
+          coin(0.019, 0.049, 0xc86c0e, 0.85);
+          part(x - 0.031, y + 0.03, z, 0.019, 0.013, 0.019, 0xfff09a, 1.54);
+        }
+      if (!reduced)
+        for (let i = 0; i < 58; i++) {
+          const f = t - 0.108 - 0.32 * noise(i + 21);
+          if (f <= 0 || f > 0.62) continue;
+          const fall = i % 3 === 0;
+          const y = fall
+            ? 0.63 + f * (0.52 - 4 * f)
+            : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
+          const w = (0.009 + 0.021 * noise(i + 5)) * (1 - smoothstep(0.28, 0.62, f));
+          if (y > 0)
+            part(
+              (noise(i + 2) - 0.5) * (1.05 + f),
+              y,
+              fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
+              w,
+              w,
+              w,
+              fall ? 0xc58e62 : light,
+              fall ? 0.59 : 2.48,
+              12 * f,
+            );
+        }
     }
   }
   private traces(
@@ -677,7 +823,107 @@ export class PowerMatter {
           }
       } else this.ground.paw(mark.x, mark.z, mark.yaw, t);
     }
+    if (world.mobilityBoostRemaining && !reduced) {
+      const { x: dx, y: dz } = world.windDirection;
+      const speed = Math.min(1, world.windSpeed / 13);
+      const dungeon = world.getActiveEnemyRuntime()?.dungeon;
+      this.sandTravel += dt * (0.25 + speed * 2.6);
+      if (speed > 0.04)
+        for (let i = 0; i < GUST_COUNT; i++) {
+          const side = i % 2 ? 1 : -1;
+          const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
+          const ahead = 3.83 - 3.61 * phase;
+          const width = side * (0.49 + noise(i + 2) * 0.77 + 0.48 * phase);
+          const x = viewer.x + dx * ahead + dz * width,
+            z = viewer.z + dz * ahead - dx * width;
+          let size = (0.47 + 0.57 * noise(i)) * Math.sin(phase * Math.PI) * (0.32 + speed);
+          for (const a of actors) {
+            const dx = a.position.x - x;
+            if (Math.abs(dx) >= 1.12 || a.defeated) continue;
+            const dz = a.position.z - z;
+            if (Math.abs(dz) >= 1.12) continue;
+            size *= smoothstep(0.36, 1.12, Math.sqrt(dx * dx + dz * dz));
+            if (size < 0.03) break;
+          }
+          if (
+            size < 0.03 ||
+            (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
+          )
+            continue;
+          this.ground.gust(x, z, dx, dz, side, i, size, 0.65 + 0.44 * speed);
+          for (let j = 0; j < 4; j++) {
+            const q = noise(i * 7 + j),
+              w = (0.036 + 0.069 * q) * size;
+            this.piece(
+              x + dz * side * q * 0.31 + dx * q,
+              size * (0.055 + q * 0.34) * Math.sin(phase * Math.PI),
+              z - dx * side * q * 0.31 + dz * q,
+              w,
+              w * 0.77,
+              w * 0.9,
+              i,
+              0xa37a4e,
+              phase * 14,
+            );
+          }
+        }
+    }
     if (slow) {
+      const elapsed = SLOW_CURSE_DURATION_SECONDS - world.slowCurseRemaining;
+      const life = smoothstep(0.11, 0.4, elapsed) * smoothstep(0, 0.77, world.slowCurseRemaining);
+      const radiusAt = (a: number) =>
+        2.46 +
+        0.23 * Math.sin(a * 7 + elapsed * 0.6 * motion) +
+        0.16 * Math.cos(a * 13) +
+        0.075 * Math.sin(a * 27);
+      const delta = tau / 148;
+      let radius = radiusAt(0);
+      for (let j = 0; j < 148; j++) {
+        const next = radiusAt((j + 1) * delta);
+        this.ground.lip(viewer.x, viewer.z, j * delta, radius, next, delta, life);
+        radius = next;
+      }
+      for (let i = 0; i < 49; i++) {
+        const bx = Math.floor(viewer.x) + (i % 7) - 3,
+          bz = Math.floor(viewer.z) + Math.floor(i / 7) - 3,
+          seed = bx * 17 + bz * 61;
+        const x = bx + noise(seed) * 0.87,
+          z = bz + noise(seed + 18) * 0.87;
+        const r = Math.hypot(x - viewer.x, z - viewer.z);
+        if (r > 2.21) continue;
+        const t = (elapsed * 0.61 * motion + noise(seed + 25)) % 1;
+        const radius =
+          (0.102 + 0.134 * noise(bx * 7 + bz)) *
+          (1 - smoothstep(1.78, 2.21, r)) *
+          smoothstep(0, 0.46, t) *
+          (1 - smoothstep(0.79, 0.87, t)) *
+          life;
+        if (radius < 0.005) continue;
+        const y = 0.59 * radius;
+        this.shell(x, 0.009, z, seed, radius * 1.24, 0.024, radius * 1.24, 0x362931);
+        this.shell(x, 0.018, z, seed, radius * 1.14, 0.025, radius * 1.14, 0x0a0810);
+        this.shell(x, 0.003, z, seed, radius, y, radius, 0x14101b);
+        this.shell(
+          x - 0.26 * radius,
+          0.89 * y,
+          z + 0.36 * radius,
+          seed,
+          0.21 * radius,
+          0.061 * radius,
+          0.095 * radius,
+          0xc4af9e,
+        );
+        this.shell(
+          x - 0.54 * radius,
+          0.78 * y,
+          z + 0.24 * radius,
+          seed,
+          0.09 * radius,
+          0.08 * radius,
+          0.09 * radius,
+          0xcac3d2,
+        );
+      }
       const pace = Math.min(1, world.windSpeed / 2.6) * motion;
       this.pull += pace * dt * 2.1;
       for (let i = 0; i < 5; i++) {
@@ -727,12 +973,17 @@ export class PowerMatter {
     this.swarmTime = swarm ? this.swarmTime + dt : 0;
     if (swarm) this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors);
     if (!reduced && ward > 14) this.chips(viewer, LUMINOUS_WARD_DURATION_SECONDS - ward);
+    this.hoard(world, reduced);
     this.ground.begin();
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;
     if (this.carapaces) {
       this.shells.count = this.carapaces;
+      this.shells.instanceMatrix.clearUpdateRanges();
+      this.shells.instanceMatrix.addUpdateRange(0, this.carapaces * 16);
+      this.shells.instanceColor!.clearUpdateRanges();
+      this.shells.instanceColor!.addUpdateRange(0, this.carapaces * 3);
       this.shells.instanceMatrix.needsUpdate = true;
       this.shells.instanceColor!.needsUpdate = true;
     }

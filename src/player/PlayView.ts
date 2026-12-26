@@ -127,7 +127,11 @@ export class PlayView {
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
     if (!freeze) this.flameTime += delta;
-    const dip = 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const { objects, omens } = this.ports.povPost.power;
+    const collect = objects.elements[15]!;
+    const weight = 0.064 * recoil(collect - 0.14) + 0.09 * recoil(collect - 0.84);
+    const dim = THREE.MathUtils.smoothstep(omens.elements[3]!, 0, 0.64);
+    const dip = weight + 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
@@ -138,7 +142,7 @@ export class PlayView {
         delta,
         this.flameTime,
         this.motion,
-        frame.lantern * fuelFade,
+        frame.lantern * fuelFade * (1 - 0.43 * dim),
         freeze ? 0.47 : 1,
       );
     }
@@ -177,6 +181,10 @@ export class PlayView {
       reducedMotion,
     });
     const feel = this.feel.apply(target, frame.delta);
+    const opening = povPost.power.objects.elements[15]!;
+    if (active && !reducedMotion && opening > 0) {
+      camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
+    }
     if (feel.shake > 0.002) {
       const shake = samplePovShake(frame.seconds, feel.shake);
       camera.position.x += shake.x;
@@ -187,7 +195,7 @@ export class PlayView {
     }
     povPost.setParams(
       feel.curvature,
-      feel.chromatic,
+      feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
       active ? frame.redTint : 0,
       // Reduced motion: drop animated grain entirely so frozen hash noise does
       // not sit as static dirt. Normal path stays a light living film grade.

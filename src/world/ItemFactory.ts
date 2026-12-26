@@ -1357,8 +1357,8 @@ interface VesselOptions {
 }
 
 /**
- * Shared bottle construction: a bright charge, one front-side glass shell and
- * one merged metal trim. Three draws; the trim outline tells the kinds apart.
+ * Keep the charge and its meniscus on one pivot. The shell and bevels stay
+ * fixed to the trim as the contents settle.
  */
 function createVessel({
   label,
@@ -1384,7 +1384,7 @@ function createVessel({
   const glassMaterial = new THREE.MeshStandardMaterial({
     color: glass,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.17,
     roughness: 0.14,
     metalness: 0.1,
     depthWrite: false,
@@ -1400,20 +1400,59 @@ function createVessel({
     new THREE.Vector2(0, profile[0]![1]),
     ...profile.map(([radius, height]) => new THREE.Vector2(radius, height)),
   ];
+  const liquid = mesh(
+    new THREE.LatheGeometry(inner, 8).translate(0, -fill, 0),
+    chargeMaterial,
+    "Suspended liquid",
+  );
+  liquid.position.y = fill;
+  const line = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(charge).multiplyScalar(2.2).addScalar(0.24),
+  });
+  const radius = inner.at(-2)!.x;
+  liquid.add(mesh(new THREE.CylinderGeometry(radius, radius, 0.019, 8), line, "Meniscus"));
+  const accents: PlacedGeometry[] = [];
+  // Short broken bevels catch the rim light even in the dark.
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < profile.length; i++) {
+      const [r0, y0] = profile[i - 1]!,
+        [r1, y1] = profile[i]!;
+      accents.push({
+        geometry: new THREE.BoxGeometry(
+          side === 1 ? 0.011 : 0.018,
+          Math.hypot(r1 - r0, y1 - y0) * 0.93,
+          0.014,
+        ),
+        rotation: [0, 0, -side * Math.atan2(r1 - r0, y1 - y0)],
+        position: [side * (r0 + r1) * 0.483, (y0 + y1) * 0.5, (r0 + r1) * 0.094],
+      });
+    }
+  }
+  const [foot, base] = profile[0]!;
+  accents.push({
+    geometry: new THREE.CylinderGeometry(foot * 1.16, foot, 0.017, 8),
+    position: [0, base + 0.013, 0],
+  });
+  const rim = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(glass).multiplyScalar(0.72).addScalar(0.12),
+  });
   root.add(
-    mesh(new THREE.LatheGeometry(inner, 8), chargeMaterial, `${label} core`),
+    mesh(mergePlaced(accents), rim, "Glass bevels"),
+    liquid,
     mesh(new THREE.LatheGeometry(outer, 8), glassMaterial, `${label} glass`),
     mesh(mergePlaced(trimParts), trim, `${label} trim`),
   );
   return root;
 }
 
-/** Clarity phial: a slim pale bottle that carries a silver eye. */
+/** Clarity phial: a faceted flask with a gilded eye. */
 export function createClarityPhial(materials: DungeonMaterials): THREE.Group {
-  const silver = materials.brass.clone();
-  silver.color.setHex(0xc3ccd2);
-  silver.metalness = 0.7;
-  silver.roughness = 0.36;
+  const gilt = materials.brass.clone();
+  gilt.color.setHex(0xffbe5b);
+  gilt.emissive.setHex(0xe88b16);
+  gilt.emissiveIntensity = 0.67;
+  gilt.metalness = 0.7;
+  gilt.roughness = 0.36;
   const eye: readonly (readonly [number, number])[] = [
     [-0.17, 0],
     [-0.09, 0.075],
@@ -1426,7 +1465,7 @@ export function createClarityPhial(materials: DungeonMaterials): THREE.Group {
       const [x0, y0] = eye[index]!;
       return {
         geometry: new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0) + 0.015, 0.032, 0.03),
-        position: [(x0 + x1) / 2, 0.4 + (side * (y0 + y1)) / 2, 0.225],
+        position: [(x0 + x1) / 2, 0.54 + (side * (y0 + y1)) / 2, 0.27],
         rotation: [0, 0, side * Math.atan2(y1 - y0, x1 - x0)],
       };
     }),
@@ -1435,26 +1474,41 @@ export function createClarityPhial(materials: DungeonMaterials): THREE.Group {
     label: "Clarity phial",
     profile: [
       [0.13, 0.06],
-      [0.21, 0.2],
-      [0.215, 0.4],
-      [0.13, 0.68],
+      [0.254, 0.2],
+      [0.272, 0.5],
+      [0.155, 0.67],
       [0.075, 0.78],
       [0.075, 0.92],
     ],
-    fill: 0.62,
-    glass: 0xd6e2e4,
-    charge: 0x9fb8ba,
-    emissive: 0x7fa3a8,
+    fill: 0.391,
+    glass: 0x96ffeb,
+    charge: 0x14eec5,
+    emissive: 0x009689,
     emissiveIntensity: 0.55,
-    trim: silver,
+    trim: gilt,
     trimParts: [
       { geometry: new THREE.CylinderGeometry(0.15, 0.2, 0.07, 8), position: [0, 0.035, 0] },
       { geometry: new THREE.CylinderGeometry(0.095, 0.115, 0.07, 8), position: [0, 0.79, 0] },
-      { geometry: new THREE.ConeGeometry(0.085, 0.22, 8), position: [0, 1.02, 0] },
+
+      { geometry: new THREE.CylinderGeometry(0.104, 0.1, 0.034, 8), position: [0, 0.915, 0] },
       ...lids,
-      { geometry: studGeometry(0.05), position: [0, 0.4, 0.225] },
+      { geometry: studGeometry(0.05), position: [0, 0.54, 0.285] },
     ],
   });
+  root.add(
+    mesh(
+      new THREE.CylinderGeometry(0.082, 0.07, 0.144, 8).translate(0, 1.005, 0),
+      new THREE.MeshStandardMaterial({ color: 0x8e5729, emissive: 0x692f10, flatShading: true }),
+      "Cork",
+    ),
+  );
+  root.add(
+    mesh(
+      studGeometry(0.036).translate(0, 0.54, 0.322),
+      new THREE.MeshBasicMaterial({ color: 0x251216 }),
+      "Obsidian pupil",
+    ),
+  );
   root.name = "Clarity phial pickup";
   root.userData.pickupKind = "clarity";
   return root;
@@ -1519,7 +1573,7 @@ const CURSE_PICKUP_COLORS: Readonly<
   "slow-curse": {
     glass: 0x4a4a50,
     core: 0x9a98a4,
-    emissive: 0x56545f,
+    emissive: 0xac566f,
     label: "Slow curse vessel",
   },
   "frenzy-curse": {
@@ -1531,7 +1585,7 @@ const CURSE_PICKUP_COLORS: Readonly<
   "gloom-curse": {
     glass: 0x26222c,
     core: 0x3a3046,
-    emissive: 0x2c2038,
+    emissive: 0x7735a1,
     label: "Gloom curse vessel",
   },
   "mirror-curse": {

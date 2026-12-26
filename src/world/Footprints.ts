@@ -1,5 +1,36 @@
 import * as THREE from "three";
 
+// Reuse the torn profiles as the player turns. Only the distance, scale
+// and orientation of a curl change on a step.
+export const GUST_COUNT = 12;
+const curls = Array.from({ length: GUST_COUNT }, (_, phase) =>
+  Array.from({ length: 20 }, (_, j) => {
+    const i = j + 1,
+      u = i / 20,
+      theta = u * (4.7 + 1.23 * Math.sin(phase));
+    return {
+      span: 0.43 * (1 - 0.35 * u) * Math.sin(theta),
+      offset: 0.15 * u,
+      ahead: 2.15 * u - 0.81 + 0.13 * Math.sin(theta),
+      lift: (0.168 + 0.063 * Math.sin(phase * 3.2)) * (1 - Math.cos(theta)) * (1 - 0.29 * u),
+      ripple: 0.035 + 0.021 * Math.sin(i * 4 + phase),
+      taper: 0.225 * Math.sin(Math.PI * u) * (0.83 + 0.37 * Math.sin(i * 3.5 + phase)),
+      fray: 0.36 - 0.31 * Math.cos(i * 4.1 + phase),
+    };
+  }),
+);
+
+// Strip colours come from a fixed palette. Linearize each swatch once.
+const palette = new Map<number, THREE.Color>();
+function pigment(hex: number) {
+  let rgb = palette.get(hex);
+  if (!rgb) {
+    rgb = new THREE.Color(hex);
+    palette.set(hex, rgb);
+  }
+  return rgb;
+}
+
 // A single unlit batch for cuts and wet contact highlights. The widths
 // taper to the actual point of contact instead of scaling a box.
 export class Footprints {
@@ -55,13 +86,95 @@ export class Footprints {
     energy: number,
   ) {
     if (this.count + 6 > this.pos.count) return;
-    this.tint.setHex(color);
+    this.tint.copy(pigment(color));
     this.point(x - c * a, y, z + s * a, energy * 0.47);
     this.point(x + c * a, y, z - s * a, energy);
     this.point(xx - c * b, yy, zz + s * b, energy * 0.64);
     this.point(xx - c * b, yy, zz + s * b, energy * 0.64);
     this.point(x + c * a, y, z - s * a, energy);
     this.point(xx + c * b, yy, zz - s * b, energy * 0.91);
+  }
+  gust(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    side: number,
+    phase: number,
+    size: number,
+    heat: number,
+  ) {
+    const profile = curls[phase]!;
+    // Begin on the flagstone and roll the crest back toward the wake.
+    for (let layer = 0; layer < 3; layer++) {
+      let px = x - 0.81 * size * dx,
+        pz = z - 0.81 * size * dz,
+        py = 0.035,
+        w = 0;
+      for (let i = 0; i < profile.length; i++) {
+        const shape = profile[i]!;
+        const span = side * (shape.offset + size * shape.span),
+          ahead = size * shape.ahead;
+        const qx = x + dx * ahead + dz * span,
+          qz = z + dz * ahead - dx * span;
+        const h = shape.ripple + size * shape.lift + 0.004 * layer;
+        const b = size * shape.taper * (1 - 0.39 * layer);
+        // The lifting side carries darker earth. Shreds break off near the
+        // crest instead of leaving a bright outline suspended in the air.
+        if (layer === 0 && i < 15 && this.count + 6 <= this.pos.count) {
+          this.tint.copy(pigment(0xb76924));
+          this.point(px, py, pz, heat * 0.84);
+          this.point(qx, h, qz, heat);
+          this.point(px - 0.22 * size * dx, py * shape.fray, pz - 0.22 * size * dz, heat * 0.34);
+          this.point(px - 0.22 * size * dx, py * shape.fray, pz - 0.22 * size * dz, heat * 0.34);
+          this.point(qx, h, qz, heat);
+          this.point(qx - 0.32 * size * dx, h * shape.fray, qz - 0.32 * size * dz, heat * 0.19);
+        }
+        this.strip(
+          px,
+          py,
+          pz,
+          qx,
+          h,
+          qz,
+          dz,
+          dx,
+          w,
+          b,
+          layer === 0 ? 0x8e4a17 : layer === 1 ? 0xdd8526 : 0xffca62,
+          heat,
+        );
+        w = b;
+        px = qx;
+        pz = qz;
+        py = h;
+      }
+    }
+  }
+  lip(x: number, z: number, theta: number, r: number, next: number, delta: number, power: number) {
+    const c = Math.cos(theta),
+      s = Math.sin(theta);
+    const a = x + c * r,
+      b = z + s * r,
+      aa = x + Math.cos(theta + delta) * next,
+      bb = z + Math.sin(theta + delta) * next;
+    const height = power * (0.076 + 0.038 * Math.sin(18 * theta));
+    this.strip(a, 0.01, b, aa, 0.01, bb, c, -s, 0.09, 0.09, 0x070511, power);
+    this.strip(a, height, b, aa, height, bb, c, -s, 0.067, 0.067, 0x201823, power);
+    this.strip(
+      a,
+      height + 0.004,
+      b,
+      aa,
+      height + 0.004,
+      bb,
+      c,
+      -s,
+      0.014,
+      0.007,
+      0xffecc5,
+      power * Math.max(0.04, 0.21 + 0.41 * Math.sin(theta * 13) + 0.32 * Math.cos(theta * 33)),
+    );
   }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),
@@ -114,7 +227,7 @@ export class Footprints {
         const qx = mx + c * across + s * along,
           qz = mz - s * across + c * along;
         if (i && this.count + 3 <= this.pos.count) {
-          this.tint.setHex(0x080405);
+          this.tint.copy(pigment(0x080405));
           this.point(mx, 0.013, mz, 1);
           this.point(px, 0.013, pz, 1);
           this.point(qx, 0.013, qz, 1);

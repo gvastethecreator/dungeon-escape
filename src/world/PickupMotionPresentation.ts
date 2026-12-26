@@ -6,11 +6,12 @@
 import * as THREE from "three";
 
 import { ensurePickupMaterialOwnership, setPickupDormant, setPickupOpacity } from "./ItemFactory";
+import { swayLiquid, CHEST_REVEAL_SECONDS } from "./ChestPresentation";
 import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const PICKUP_COLLECT_DURATION = 0.52;
 const KEY_COLLECT_DURATION = 0.78;
-export const PICKUP_COLLECT_RISE_END = 0.23;
+export const PICKUP_COLLECT_RISE_END = 0.35;
 const pickupPlayerLocal = new THREE.Vector3();
 
 export interface PickupMotionFrame {
@@ -94,7 +95,7 @@ export function updateCollectedPickupMotion(
     if (progress >= 1) setPickupDormant(pickup.object, true);
     return progress >= 1;
   }
-  const peakY = originY + 0.084;
+  const peakY = originY + 0.025;
   const player = pickup.object.parent
     ? pickup.object.parent.worldToLocal(
         pickupPlayerLocal.set(frame.player.x, frame.player.y, frame.player.z),
@@ -108,7 +109,8 @@ export function updateCollectedPickupMotion(
   const rise = THREE.MathUtils.smoothstep(progress, 0, riseEnd);
   const draw = THREE.MathUtils.smoothstep(progress, riseEnd, 1);
   const arc = Math.sin(Math.PI * draw);
-  const side = 0.34 * arc;
+  swayLiquid(pickup.object, pickup.collectTime + CHEST_REVEAL_SECONDS);
+  const side = 0.38 * arc;
   const y =
     THREE.MathUtils.lerp(THREE.MathUtils.lerp(originY, peakY, rise), player.y - 0.12, draw) -
     0.58 * arc;
@@ -119,7 +121,7 @@ export function updateCollectedPickupMotion(
   );
   const scale = Math.min(1 + 0.04 * Math.sin(rise * Math.PI), distance * (1 - draw) * 0.69);
   pickup.object.scale.copy(pickup.baseScale).multiplyScalar(scale);
-  pickup.object.rotation.y += frame.delta * (1.2 + draw * 1.6);
+  pickup.object.rotation.y += frame.delta * (0.49 + draw * 2.8);
   pickup.object.rotation.z = -0.32 * arc;
   setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(draw, 0.53, 0.88));
   if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;

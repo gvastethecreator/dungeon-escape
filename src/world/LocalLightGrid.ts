@@ -28,6 +28,7 @@ export class LocalLightGrid {
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
   private readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
+  private readonly columns = new Int32Array(SIZE);
   private readonly mask = new Uint8Array(SIZE * SIZE * 4);
   private readonly ranks = new Float32Array(this.pool.length);
   private readonly sample = { x: 0, z: 0 };
@@ -66,11 +67,15 @@ export class LocalLightGrid {
 
   private rebuildMask(dungeon: DungeonData, tile: number): void {
     this.mask.fill(0);
+    for (let i = 1; i < SIZE - 1; i++)
+      this.columns[i] = Math.floor(
+        (this.transform.x + (i + 0.5) * STEP) / tile + dungeon.width / 2,
+      );
     for (let j = 1; j < SIZE - 1; j++) {
       const y = Math.floor((this.transform.y + (j + 0.5) * STEP) / tile + dungeon.height / 2);
       const row = dungeon.grid[y];
       for (let i = 1; i < SIZE - 1; i++) {
-        const x = Math.floor((this.transform.x + (i + 0.5) * STEP) / tile + dungeon.width / 2);
+        const x = this.columns[i]!;
         if (row?.[x] !== FLOOR) this.mask[(j * SIZE + i) * 4 + 3] = 255;
       }
     }
@@ -135,24 +140,35 @@ export class LocalLightGrid {
     const r = radius / STEP;
     this.origin.x = p.x;
     this.origin.z = p.z;
+    // Non-hand contributions smaller than half a byte cannot change
+    // any clamped channel. Shaft patterns and hand highlights are separate.
+    const skipDim = p !== this.hand && shaftTime === undefined;
+    const halfByte = 0.5 / Math.max(1, this.color.r, this.color.g, this.color.b);
     const limitX = Math.min(SIZE - 2, cx + r);
     const limitY = Math.min(SIZE - 2, cy + r);
     for (let j = Math.max(1, Math.ceil(cy - r)); j <= limitY; j++) {
       const dz = (j - cy) * STEP;
       this.sample.z = p.z + dz;
+      let column = -Infinity,
+        visible = false;
       for (let i = Math.max(1, Math.ceil(cx - r)); i <= limitX; i++) {
         const dx = (i - cx) * STEP;
         const d2 = dx * dx + dz * dz;
         const falloff = 1 - d2 / (radius * radius);
         if (falloff <= 0) continue;
+        let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
+        if (skipDim && energy < halfByte - 1e-10) continue;
         this.sample.x = p.x + dx;
         const index = (j * SIZE + i) * 4;
-        if (
-          this.data[index + 3] === 255 ||
-          !hasGridLineOfSight(dungeon, this.origin, this.sample, tile)
-        )
-          continue;
-        let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
+        if (this.data[index + 3] === 255) continue;
+        // Occlusion changes at tile boundaries. Adjacent samples on this
+        // row share a ray until the target crosses into another column.
+        const target = Math.floor(this.sample.x / tile + dungeon.width / 2);
+        if (target !== column) {
+          column = target;
+          visible = hasGridLineOfSight(dungeon, this.origin, this.sample, tile);
+        }
+        if (!visible) continue;
         if (shaftTime !== undefined) energy *= this.pattern(dx, dz, shaftTime);
         // Reserve headroom in the dominant channel, including blue and teal flames.
         if (p === this.hand) {
@@ -265,20 +281,26 @@ export class LocalLightGrid {
       if (chest.opened) {
         // Borrow a slot from the existing local rig while the lid is open.
         const item = chest.reward;
-        if (item.shotgunSignal || (item.collected && item.collectTime >= 0.46)) continue;
+        if (
+          item.shotgunSignal ||
+          item.object.userData.pickupDormant ||
+          (item.collected && item.collectTime >= 0.46)
+        )
+          continue;
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
         const fade = item.collected
           ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
           : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
         const egg = item.kind === "phoenix-egg";
-        this.color.setHex(egg ? 0xff6426 : 0xffcb8b);
-        this.spill(dungeon, tile, p, egg ? 3.8 : 2.8, fade * (egg ? 7 : 4));
+        const bad = item.kind.endsWith("-curse");
+        this.color.setHex(egg ? 0xff6426 : bad ? 0xf63796 : 0xffbb58);
+        this.spill(dungeon, tile, p, egg ? 3.8 : 2.8, fade * (egg ? 7 : 16));
         const pos = this.position.copy(item.object.position);
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
-        pos.y += 0.45;
-        this.local(pos, (egg ? 1.35 : 0.83) * fade, near);
+        pos.y = 0.68 + 0.31 * chest.openness;
+        this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
         this.color.setHex(0xff9749);
         continue;
       }

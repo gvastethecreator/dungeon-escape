@@ -88,6 +88,14 @@ export class PowerMoment {
       }
     }
     this.updateStone(world, update, camera.position, delta);
+    const ink = this.power.omens.elements;
+    if (ink[3]! >= 0 && ink[3]! % 4.1 < 0.77) {
+      // Latch the direction just before the blink. Turning to face the
+      // eye leaves it in the room instead of dragging it with the view.
+      const side = Math.floor(ink[3]! / 4.1) % 2 ? -0.87 : 0.87;
+      this.anchor.set(side, 0.22, -1).normalize().applyQuaternion(camera.quaternion);
+      this.anchor.toArray(ink, 0);
+    }
   }
 
   // Each column carries the source in world space and its age. A negative
@@ -158,7 +166,13 @@ export class PowerMoment {
     blessings.elements[14] = w.windDirection.y;
     const tracks = this.power.paws.elements;
     tracks.fill(999);
-    if (w.spinCurseRemaining || w.gloomCurseRemaining || w.mirrorCurseRemaining) {
+    if (
+      w.mobilityBoostRemaining ||
+      w.slowCurseRemaining ||
+      w.spinCurseRemaining ||
+      w.gloomCurseRemaining ||
+      w.mirrorCurseRemaining
+    ) {
       let j = 0;
       for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {
         const d = (a.position.x - eye.x) ** 2 + (a.position.z - eye.z) ** 2;
@@ -209,6 +223,8 @@ export class PowerMoment {
         : lid?.position,
       0.96,
     );
+    if (lid?.rewardKind?.endsWith("-curse"))
+      objects.elements[13] = -Math.abs(objects.elements[13]!);
     track(impacts, 0, at("key"), 1.1);
     if (u?.collectedKeyId) impacts.elements[1] = KEY_ORDER.indexOf(u.collectedKeyId);
     track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 2.1);
