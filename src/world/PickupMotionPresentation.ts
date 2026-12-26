@@ -17,7 +17,7 @@ export interface PickupMotionFrame {
   player: THREE.Vector3Like;
   elapsed: number;
   reduced?: boolean;
-  targets?: readonly import("./KeyBurst").KeyTarget[];
+  targets?: readonly import("./EnemyPresentation").EnemyPresentationActor[];
   delta: number;
 }
 
@@ -53,12 +53,22 @@ export function updateCollectedPickupMotion(
     const t = pickup.collectTime,
       ease = THREE.MathUtils.smoothstep;
     if (t >= KEY_COLLECT_DURATION) {
-      if (key.visible || burst.root.visible || light.intensity) {
+      if (key.visible || light.intensity || !burst.root.visible) {
         key.visible = false;
-        burst.root.visible = false;
+        burst.play(t, burst.root.rotation.y, false, [], pickup.object.position);
         light.intensity = 0;
         glow.material.opacity = 0.24;
         finish.emissiveIntensity = 1;
+      }
+      if (signal.lens) {
+        const pos = pickup.object.position;
+        burst.pass(
+          frame.player.x - pos.x,
+          frame.player.z - pos.z,
+          frame.player.y - pos.y,
+          frame.delta,
+          frame.reduced ?? false,
+        );
       }
       return true;
     }
@@ -73,28 +83,53 @@ export function updateCollectedPickupMotion(
     const draw = ease(t, beat + 0.015, beat + (signal.lens ? 0.61 : 0.69));
     const reduce = frame.reduced ?? false;
     const move = reduce ? 0 : 1;
-    const near = draw * 0.8 * move;
-    const tail = ease(draw, 0.72, 1);
+    // Travel past the wrist at full size. Only the relic moves, never the camera.
+    const near = draw * move;
+    const dip = ease(draw, 0.56, 1) * move;
     const reach = Math.min(1, distance / 1.55);
+    const side = 0.25 * near + 0.16 * dip;
     key.visible = draw < 1;
     key.position.set(
-      dx * near + dz * 0.34 * near,
-      1.39 + move * (0.064 * strike - 0.074 * ease(t, 0, 0.15) + 0.13 * near - 0.19 * tail),
-      dz * near - dx * 0.34 * near,
+      dx * 0.78 * near + dz * side,
+      1.39 + move * (0.064 * strike - 0.074 * ease(t, 0, 0.15) + 0.12 * near - 1.29 * dip),
+      dz * 0.78 * near - dx * side,
     );
+    const watches = signal.lens || pickup.keyId === "bone";
+    const face = Math.atan2(dx - key.position.x, dz - key.position.z);
     key.rotation.set(
-      0,
-      yaw,
-      move * (iron ? -1.57 * ease(t, 0.36, 0.51) * (1 - draw) : -0.44 * draw),
+      watches
+        ? -Math.atan2(
+            frame.player.y - pickup.baseY - key.position.y,
+            Math.max(0.3, Math.hypot(dx - key.position.x, dz - key.position.z)),
+          )
+        : -0.69 * near,
+      watches ? face : yaw + 1.35 * Math.sin(near * 5.8),
+      (iron ? -1.57 * ease(t, 0.36, 0.51) * (1 - draw) * move : 0) - 0.54 * near,
       "YXZ",
     );
-    key.scale.setScalar(reach * (1 - 0.4 * draw * move) * (1 - tail));
-    if (signal.lens) signal.lens.scale.y = 1 - move * 0.97 * ease(t, 0.36, 0.51);
-    burst.play(t, yaw, reduce, frame.targets ?? [], pickup.object.position);
-    // Running through a plinth must not move the burst through the near plane.
-    burst.root.scale.multiplyScalar(ease(distance, 0.25, 1.24));
+    key.scale.setScalar(reach);
+    if (signal.lens) {
+      signal.lens.position.x = 0;
+      signal.lens.scale.y = 1 - move * 0.97 * ease(t, 0.19, 0.29);
+    }
+    burst.play(
+      t,
+      yaw,
+      reduce,
+      frame.targets ?? [],
+      pickup.object.position,
+      distance,
+      frame.player.y - pickup.baseY,
+    );
+    light.position.set(
+      0.58 * Math.sin(yaw) - 0.43 * Math.cos(yaw),
+      1.84 - 0.46 * near,
+      0.58 * Math.cos(yaw) + 0.43 * Math.sin(yaw),
+    );
+    if (royal) light.position.set(0, 0.84, 0);
     const pulse = strike * (reduce ? 0.26 : 1);
-    light.intensity = (1.46 + (royal ? 4.9 : 1.34) * pulse) * (1 - ease(t, 0.55, 1.5));
+    light.intensity =
+      (signal.baseLightIntensity + (royal ? 2.7 : 1.34) * pulse) * (1 - ease(t, 0.55, 1.5));
     glow.material.opacity = 0.24 + 0.6 * (1 - ease(t, 0.44, 1.54));
     finish.emissiveIntensity = 1 + pulse * 0.36;
     return false;
@@ -190,14 +225,33 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     );
     // Keep the bow readable in fog without increasing the pool of light.
     const shine = 0.46 * motion * Math.max(0, Math.cos(phase * 0.61)) ** 8;
-    finish.emissiveIntensity = 1 + shine + far * (pickup.keyId === "iron" ? 4.8 : 2.6);
-    if (lens) {
-      const blink = Math.max(0, Math.cos(phase * 0.83)) ** 148;
-      lens.scale.y = 1 - blink * 0.97 * motion;
-      lens.position.x =
-        motion * 4 * Math.sin(phase * 1.2) * THREE.MathUtils.smoothstep(distance, 1.8, 6);
+    finish.emissiveIntensity = 1 + shine + far * far * (pickup.keyId === "iron" ? 18 : 8);
+    if (lens || pickup.keyId === "bone") {
+      // Bounded lag on the short arc, even across the +/- pi seam or on
+      // the first visible frame. The iris takes up the remaining angle.
+      const offset = assembly.rotation.y - yaw;
+      const decay = Math.exp(-12 * frame.delta);
+      const lag = THREE.MathUtils.clamp(
+        Math.atan2(Math.sin(offset), Math.cos(offset)) * decay,
+        -0.14,
+        0.14,
+      );
+      const sway = 0.039 * Math.sin(phase * 0.65);
+      assembly.rotation.set(
+        0,
+        yaw + motion * (lag + sway * (1 - decay)),
+        assembly.rotation.z,
+        "YXZ",
+      );
+      if (lens) {
+        const blink = Math.max(0, Math.cos(phase * 0.83)) ** 148;
+        lens.scale.y = 1 - blink * 0.97 * motion;
+        lens.position.x = 30 * Math.sin(yaw - assembly.rotation.y);
+      }
+    } else {
+      assembly.rotation.x = 0;
+      assembly.rotation.y = yaw + (1 - far) * motion * Math.sin(phase * 0.65) * 0.48;
     }
-    assembly.rotation.y = yaw + (1 - far) * motion * Math.sin(phase * 0.65) * 0.48;
     assembly.scale.setScalar(Math.min(1, distance / 1.55));
   } else if (pickup.shotgunSignal) {
     pickup.object.position.y = pickup.baseY;

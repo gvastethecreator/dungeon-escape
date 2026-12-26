@@ -29,6 +29,7 @@ export class CreatureReaction {
   upwind = true;
   frozen = false;
   furious = false;
+  glint = 0;
   roll = 0;
   squat = 0;
   yaw = 0;
@@ -74,6 +75,7 @@ export class CreatureReaction {
     this.offset.set(0, 0, 0);
     this.roll = this.squat = this.yaw = this.bite = 0;
     this.coat.set(0, 0, 0, 0);
+    if (this.glint > 0) this.glint = Math.max(0, this.glint - dt);
     const ice = world.timeFreezeRemaining;
     if (ice > 0 && !a.defeated) {
       const elapsed = TIME_FREEZE_DURATION_SECONDS - ice;

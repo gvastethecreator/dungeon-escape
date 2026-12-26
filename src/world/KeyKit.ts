@@ -34,13 +34,50 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
   keyAssembly.position.y = 1.39;
   const stone = materials.darkStone.clone();
   stone.userData.sharedDungeonMaterial = false;
-  const tiers = [
-    [0.78, 0.71, 0, 0.13],
-    [0.71, 0.54, 0.13, 0.2],
-    [0.55, 0.55, 0.2, 0.39],
-    [0.55, 0.68, 0.39, 0.46],
-    [0.68, 0.65, 0.46, 0.51],
-  ].map(([r, t, b, y]) => new THREE.CylinderGeometry(t, r, y - b, 8).translate(0, (y + b) / 2, 0));
+  stone.vertexColors = true;
+  // One uninterrupted UV strip around the octagon. Darken the undercuts,
+  // pick out the worn arrises and leave dust on the upward ledges.
+  const profile = [
+    [0.76, 0, 0.19],
+    [0.76, 0.08, 0.24],
+    [0.74, 0.11, 0.52],
+    [0.66, 0.12, 0.38],
+    [0.62, 0.15, 0.15],
+    [0.57, 0.18, 0.12],
+    [0.55, 0.21, 0.31],
+    [0.55, 0.35, 0.24],
+    [0.56, 0.365, 0.14],
+    [0.6, 0.38, 0.12],
+    [0.65, 0.42, 0.28],
+    [0.67, 0.46, 0.53],
+    [0.67, 0.49, 0.31],
+    [0.64, 0.51, 0.55],
+    [0.26, 0.515, 0.36],
+    [0.232, 0.486, 0.1],
+    [0, 0.487, 0.32],
+  ];
+  const tiers = profile.slice(1).map(([r, y, light], i) => {
+    const [start, bottom, dark] = profile[i];
+    const g = new THREE.CylinderGeometry(r, start, Math.abs(y - bottom), 8, 1, true);
+
+    if (y < bottom) {
+      g.scale(1, -1, 1);
+      const normal = g.attributes.normal;
+      for (let j = 0; j < normal.count; j++)
+        normal.setXYZ(j, -normal.getX(j), -normal.getY(j), -normal.getZ(j));
+    }
+    g.translate(0, (y + bottom) / 2, 0);
+    const color = [],
+      uv = g.attributes.uv;
+    for (let j = 0; j < uv.count; j++) {
+      const top = uv.getY(j) > 0;
+      const value = (top ? light : dark) * 1.7;
+      color.push(value, value * 0.9, value * 0.8);
+      uv.setXY(j, uv.getX(j) * 2, (top ? y : bottom) + 0.64 - (top ? r : start));
+    }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+    return g;
+  });
   const plinth = new THREE.Mesh(mergeGeometries(tiers), stone);
   for (const g of tiers) g.dispose();
   const crown = keySeal(id, finish);
@@ -54,7 +91,7 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
     }),
   );
   glow.position.y = 0.519;
-  const light = new THREE.PointLight(effectColor, 1.48, 4.6, 1.25);
+  const light = new THREE.PointLight(effectColor, 1.23, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(id, finish);
   root.add(plinth, crown, glow, keyAssembly, light, burst.root);
@@ -86,7 +123,8 @@ function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
   for (let j = 0; j < 8; j++) {
     const x = Math.sin((j * Math.PI) / 4),
       z = Math.cos((j * Math.PI) / 4);
-    f.rod("iron", [x * 33, 6, z * 33], [x * 28, 24, z * 28], 3.8, 2.35, 5);
+    f.rod("black", [x * 30, 7, z * 30], [x * 28, 20, z * 28], 2.6, 1.7, 5);
+    f.rod("bronze", [x * 32, 7, z * 32], [x * 29, 20, z * 29], 1.03, 0.71, 5);
     f.rod("gold", [x * 28, 25, z * 28], [x * 28, 28, z * 28], 2.1, 0, 4);
     f.rod("bronze", [x * 13, 26, z * 13], [x * 22, 26, z * 22], 1, 0.3, 5);
     f.rod("fire", [x * 16, 26, z * 16], [x * 19, 26, z * 19], 0.78, 0.55, 4);
@@ -130,10 +168,15 @@ function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
       [-6, 5],
     ],
   }[id];
-  const path: Point[] = mark.map(([x, z]) => [x, 26, z]);
-  for (let i = 1; i < path.length; i++) f.rod("fire", path[i - 1], path[i], 1, 1, 6);
-  if (id === "bone") for (const x of [-2.6, 2.6]) f.rod("fire", [x, 25, -2], [x, 27, -2], 1.4);
-  if (id === "eye") f.band("fire", 26, 2, 2);
+  const path: Point[] = mark.map(([x, z]) => [x, 24.45, z]);
+  for (let i = 1; i < path.length; i++) {
+    f.rod("black", path[i - 1], path[i], 1.52, 1.52, 6);
+    const [x, , z] = path[i - 1],
+      [u, , v] = path[i];
+    f.rod("fire", [x, 25.64, z], [u, 25.64, v], 0.68, 0.68, 5);
+  }
+  if (id === "bone") for (const x of [-2.6, 2.6]) f.rod("fire", [x, 24, -2], [x, 25.55, -2], 1.4);
+  if (id === "eye") f.band("fire", 24.9, 2, 2);
   const mesh = f.mesh(m);
   mesh.scale.setScalar(0.02);
   return mesh;

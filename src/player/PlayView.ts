@@ -127,7 +127,12 @@ export class PlayView {
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
     if (!freeze) this.flameTime += delta;
-    const dip = 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const key = this.ports.povPost.power.impacts.elements;
+    const arrival = key[1] === 0 ? 0.78 : key[1] === 1 ? 0.87 : 0.61;
+    const dip =
+      0.087 * recoil(key[3] - arrival) +
+      0.115 * recoil(fire) +
+      0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;

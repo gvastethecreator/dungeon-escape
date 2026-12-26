@@ -402,9 +402,11 @@ const surface = /* glsl */ `
         beat = 0.454;
         tint = vec3(1.0,0.32,0.08);
       }else if(k<2.5){
-        tint = vec3(0.98,0.44,0.12);
+        float hush=smoothstep(0.0,0.062,t)*(1.0-smoothstep(0.16,0.24,t));
+        lit *= 1.0-(0.09+0.32*motion)*hush;
+        tint = vec3(0.98,0.31,0.04);
       }else{
-        radius = 0.26;
+        radius = 0.31;
       }
       float kick = motion*smoothstep(beat-0.045,beat,t)*(1.0-smoothstep(beat,beat+0.096,t));
       if(kick>0.0){
@@ -415,6 +417,29 @@ const surface = /* glsl */ `
       float strike = smoothstep(beat-0.09,beat,t)*(1.0-smoothstep(beat+0.06,beat+0.59,t));
       float falloff = exp(-radius*touch)*smoothstep(0.32,1.4,touch);
       float light = (0.23+motion*0.77)*strike*falloff;
+      if(k>2.5){
+        // The five shafts per side stand between the low point light and
+        // the receiver. Project their angular widths onto the depth buffer.
+        vec2 front=normalize(eye.xz-impacts[0].xz+vec2(0.0001));
+        vec2 local=vec2(abs(dot(a,vec2(front.y,-front.x))),dot(a,front));
+        float reach=length(local);
+        vec2 dir=local/max(0.001,reach);
+        float shadow=0.0;
+        for(float j=0.0;j<5.0;j+=1.0){
+          vec2 post=vec2(0.205+j*0.1,-0.456+j*0.114);
+          float along=dot(post,dir);
+          float crossing=abs(post.x*dir.y-post.y*dir.x);
+          float plane=0.84+(h-0.84)*along/max(0.01,reach);
+          float tip=1.52+0.038*j;
+          float head=smoothstep(tip-0.12,tip,plane);
+          float occlusion=1.0-smoothstep(0.032+0.019*head,0.055+0.028*head,crossing);
+          shadow=max(shadow,occlusion*step(0.0,along)*smoothstep(along,along+0.24,reach)*(1.0-smoothstep(tip,tip+0.04,plane)));
+        }
+        float rake=0.22+0.78*max(0.0,-dir.y+0.46*dir.x);
+        lit*=1.0-0.51*shadow*strike*motion;
+        light*=rake*(1.0-shadow)*smoothstep(0.55,1.32,reach);
+        tint=vec3(1.0,0.48,0.12);
+      }
       lit += tint*light*(0.015+0.38*relief+0.04*floor(fiber*4.0));
     }
     if(impacts[1].w>=0.0){

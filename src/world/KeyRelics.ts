@@ -3,74 +3,189 @@ import { Forge, type Outline, type Point } from "./KeyForge";
 import type { KeyId } from "../ui/copy";
 
 function skull(f: Forge) {
-  f.oval("bone", 0, 32, -2.7, 17, 17, 12.5, 16);
-  f.oval("bone", 0, 15, 1, 7, 9, 6, 12);
-  f.oval("bone", 0, 40, 6, 12, 7, 6, 12);
-  f.rod("wire", [3, 42, 12], [7, 36, 14], 0.29, 0.15);
-  f.rod("wire", [5, 39, 13], [8, 39, 14], 0.23, 0.1);
-  f.band("wire", 10, 5, 2);
-  f.oval("black", 0, 26, 5, 15, 12, 6.4, 14);
-  const socket: Outline = [
-    [2.4, 28],
-    [6, 33],
-    [11.5, 32],
-    [14, 27],
-    [12, 22],
-    [7, 21],
-    [3, 23],
+  // Half sections from the bridge of the nose round to the nape. The
+  // socket, temple and cheek share their boundary with the cranial vault.
+  const head: Point[][] = [
+    Array.from({ length: 12 }, () => [0, 49, -2] as Point),
+    [
+      [0, 47, 6],
+      [1, 47, 6],
+      [2, 47, 5.8],
+      [4, 47, 5],
+      [6, 47, 4],
+      [7, 47, 2],
+      [8, 47, 0],
+      [8, 47, -3],
+      [7, 47, -6],
+      [5, 47, -9],
+      [3, 47, -10],
+      [0, 47, -11],
+    ],
+    [
+      [0, 42, 11],
+      [1, 42, 11],
+      [3, 42, 11],
+      [6, 42, 10],
+      [10, 42, 9],
+      [12, 42, 6],
+      [14, 42, 3],
+      [14, 42, -4],
+      [12, 42, -10],
+      [8, 42, -14],
+      [4, 42, -15],
+      [0, 42, -16],
+    ],
+    [
+      [0, 33, 15],
+      [1, 33, 15],
+      [2, 32, 15],
+      [6, 34, 14],
+      [11, 36, 12],
+      [15, 34, 9],
+      [16, 34, 4],
+      [17, 34, -4],
+      [14, 34, -13],
+      [10, 34, -17],
+      [5, 34, -18],
+      [0, 34, -19],
+    ],
+    [
+      [0, 29, 16],
+      [1, 29, 15.8],
+      [2.5, 29, 15],
+      [6, 30, 12],
+      [10, 31, 10],
+      [15, 30, 10],
+      [16, 29, 4],
+      [16, 29, -4],
+      [14, 29, -13],
+      [10, 29, -16],
+      [5, 29, -18],
+      [0, 29, -18],
+    ],
+    [
+      [0, 25, 16],
+      [0.7, 24, 16],
+      [3, 24, 15],
+      [6, 24, 12],
+      [11, 24, 10],
+      [14, 24, 10],
+      [14, 24, 4],
+      [15, 24, -4],
+      [13, 24, -12],
+      [9, 24, -15],
+      [4, 24, -16],
+      [0, 24, -16],
+    ],
+    [
+      [0, 20, 14],
+      [2.5, 20, 15],
+      [4, 21, 14],
+      [7, 20, 14],
+      [11, 20, 13],
+      [14, 21, 11],
+      [17, 21, 6],
+      [15, 21, -4],
+      [12, 21, -10],
+      [8, 21, -12],
+      [4, 21, -14],
+      [0, 21, -14],
+    ],
+    [
+      [0, 16, 14],
+      [3.2, 16, 14],
+      [5, 17, 13],
+      [7, 18, 12],
+      [11, 17, 11],
+      [14, 18, 9],
+      [15, 18, 6],
+      [12, 18, -3],
+      [9, 18, -7],
+      [6, 18, -9],
+      [3, 18, -9],
+      [0, 18, -9],
+    ],
+    [
+      [0, 15, 14],
+      [2, 14, 14],
+      [4, 14, 13],
+      [6, 14, 11],
+      [7, 14, 8],
+      [7, 14, 6],
+      [8, 14, 3],
+      [8, 14, -1],
+      [7, 14, -4],
+      [5, 14, -6],
+      [3, 14, -6],
+      [0, 14, -6],
+    ],
+    Array.from({ length: 12 }, () => [0, 12, 2] as Point),
   ];
-  f.plate(
-    "bone",
-    [
-      [-16, 30],
-      [-14, 39],
-      [-8, 44],
-      [0, 46],
-      [9, 44],
-      [15, 38],
-      [16, 30],
-      [15, 25],
-      [17, 20],
-      [13, 18],
-      [9, 19],
-      [6, 16],
-      [6, 13],
-      [-6, 13],
-      [-6, 16],
-      [-9, 19],
-      [-13, 18],
-      [-17, 20],
-      [-15, 25],
-    ],
-    5,
-    10,
-    0.78,
-    [
-      socket,
-      socket.map(([x, y]) => [-x, y]),
-      [
-        [-3.4, 16],
-        [0, 24],
-        [3.4, 16],
-        [1, 15],
-        [0, 16.5],
-        [-1, 15],
-      ],
-    ],
-  );
   for (const s of [-1, 1]) {
-    f.oval("bone", s * 8, 37, 10, 8, 5, 4, 10);
-    f.rod("bone", [s * 1.5, 30, 13], [s * 12, 34, 13], 1.7, 1.1);
-    f.oval("fire", s * 8, 26, 11.6, 1.04, 0.54, 0.64, 8);
-    f.rod("bone", [s * 14, 19, 10], [s * 15, 21, -3], 2.2, 1.3);
-    for (let i = 0; i < 3; i++) {
-      const x = s * (1.16 + i * 2.28);
+    const skin: Point[] = [];
+    function quad(a: Point, b: Point, c: Point, d: Point) {
+      skin.push(a, b, c, a, c, d);
+    }
+    function flush(material: "bone" | "black") {
+      f.surface(material, s === 1 ? skin : skin.map(([x, y, z]): Point => [-x, y, z]).reverse());
+      skin.length = 0;
+    }
+    for (let j = 0; j < head.length - 1; j++) {
+      const row = head[j],
+        next = head[j + 1];
+      for (let i = 0; i < row.length - 1; i++) {
+        if ((j >= 3 && j < 6 && i >= 2 && i < 5) || (i === 0 && j >= 5 && j < 7)) continue;
+        quad(row[i], next[i], next[i + 1], row[i + 1]);
+      }
+    }
+    flush("bone");
+    function recess(rim: Point[], x: number, y: number, z: number) {
+      let last = rim;
+      for (const [size, depth] of [
+        [0.88, 1.2],
+        [0.77, -1.1],
+        [0.55, -4],
+        [0, -6],
+      ]) {
+        const ring = rim.map(([u, v, w]): Point => [
+          x + (u - x) * size,
+          y + (v - y) * size,
+          (size ? w : z) + depth,
+        ]);
+        for (let i = 1; i < ring.length; i++) quad(last[i - 1], last[i], ring[i], ring[i - 1]);
+        flush(depth > 0 ? "bone" : "black");
+        last = ring;
+      }
+    }
+    recess(
+      [
+        head[3][2],
+        head[4][2],
+        head[5][2],
+        ...head[6].slice(2, 6),
+        head[5][5],
+        head[4][5],
+        ...head[3].slice(2, 6).reverse(),
+      ],
+      8,
+      27,
+      12,
+    );
+    recess([head[5][0], head[7][0], head[7][1], head[6][1], head[5][1], head[5][0]], 0, 19, 14);
+    f.rod("bone", [s * 3, 31.8, 15], [s * 11, 35.6, 12], 1.02, 0.85, 6);
+    f.oval("fire", s * 8, 26, 7.8, 1.04, 0.54, 0.64, 8);
+    // Mandible hinges under the zygomatic arch.
+    f.rod("bone", [s * 10, 19, 1], [s * 7, 10, 5], 3.1, 2.4, 7);
+    f.rod("bone", [s * 7, 10, 5], [0, 10, 10], 2.4, 2.65, 7);
+    for (let i = 0; i < 4; i++) {
+      const x = s * (1.05 + i * 1.96),
+        z = 13.5 - i * i * 0.61;
       f.rod(
         "bone",
-        [x, 15, 12 - i * 0.6],
-        [x, 10 + (i === 1 ? 1.2 : 0), 12 - i * 0.6],
-        1.41,
-        i === 2 ? 0.33 : 1,
+        [x, 15, z],
+        [x, 10 + (i === 1 ? 1.1 : 0), z + 0.35],
+        1.48,
+        i === 2 ? 0.36 : 1,
         6,
       );
     }
@@ -80,45 +195,77 @@ function skull(f: Forge) {
       f.rod("wire", [s * 3.8, y + 1, 4], [-s * 3.8, y - 6, 4.3], 0.59);
     }
   }
-  f.curve(
-    "black",
-    [
-      [-7, 46, 9],
-      [-5, 42, 13],
-      [-8, 38, 14],
-      [-7, 33, 14],
-    ],
-    0.43,
-  );
-  for (let i = 0; i < 3; i++) {
-    const y = 43 - i * 4;
+  f.band("wire", 10, 5, 2);
+  for (const s of [-1, 1]) {
+    f.curve(
+      "black",
+      [
+        [s * 4, 48, 2],
+        [s * 6, 46, 6],
+        [s * 5, 42, 10.8],
+        [s * 8, 39, 11.7],
+        [s * 7, 34, 14],
+      ],
+      0.32,
+    );
+    for (const [y, z] of [
+      [45, 7.9],
+      [40, 11.9],
+      [36, 13.6],
+    ]) {
+      f.curve(
+        "wire",
+        [
+          [s * 4, y, z - 1.3],
+          [s * 5, y, z + 1],
+          [s * 8, y - 0.8, z - 0.1],
+          [s * 9, y - 0.8, z - 3],
+        ],
+        0.49,
+        6,
+        5,
+      );
+    }
     f.curve(
       "wire",
       [
-        [-10, y, 10],
-        [-9, y, 14],
-        [-6, y - 0.9, 15],
-        [-4, y - 0.9, 12],
+        [s * 9, 22, 11],
+        [s * 9, 20, 14],
+        [s * 8, 17, 12],
+        [s * 8, 17, 9],
       ],
-      0.52,
-      7,
+      0.48,
+      6,
+    );
+    f.curve(
+      "black",
+      [
+        [0, 37, -18],
+        [s * 5, 34, -18.2],
+        [s * 6, 31, -17.8],
+        [s * 10, 29, -16],
+        [s * 12, 24, -11],
+      ],
+      0.33,
     );
   }
-  f.curve(
-    "wire",
-    [
-      [10, 22, 12],
-      [8, 19, 13.6],
-      [9, 17, 12],
-    ],
-    0.45,
-    4,
-  );
   f.band("bone", -19, 4, 59, 3.6);
   for (const y of [6, -3, -12, -21]) {
     f.band("bone", y, 4, 4, 5.7, 8);
     f.band("wire", y - 2, 4.5, 1.35);
   }
+  f.curve(
+    "wire",
+    [
+      [-2, -26, 3],
+      [-1.4, -32, 3.95],
+      [-2.2, -34, 3.6],
+      [-1.7, -38, 3.2],
+    ],
+    0.18,
+    6,
+    4,
+  );
   f.band("bone", -47, 5, 4, 4);
   f.plate(
     "bone",
@@ -148,7 +295,8 @@ function skull(f: Forge) {
     5,
     4,
   );
-  f.rod("edge", [20, -33, 0], [23, -42, 0.4], 3.7, 0);
+  f.rod("bone", [20, -33, 0], [22.8, -38, 0.4], 3.7, 2.12);
+  f.rod("bone", [22.8, -38, 0.4], [21, -43, 0.6], 2.12, 0);
   f.rod("bone", [12, -45, 0], [14, -39, 0], 2.5, 0);
 }
 
@@ -177,7 +325,8 @@ function jailer(f: Forge) {
     f.bar("iron", 18 * s, 27, 10, 10, 10, 0, Math.PI / 4);
     f.bar("wire", 18 * s, 27, 7, 7, 10.3, 0, Math.PI / 4);
     for (const z of [-1, 1]) f.rod("iron", [18 * s, 27, z * 5], [18 * s, 27, z * 7], 2.83, 1.9);
-    f.rod("iron", [0, 49, 3], [s * 22, 27, 3], 0.88, 0.6);
+    f.rod("iron", [0, 49, 3.85], [s * 22, 27, 3.85], 0.88, 0.6);
+    f.rod("iron", [0, 5, 3.85], [s * 22, 27, 3.85], 0.77, 0.55);
   }
   // Alternating chain planes; the last link is sheared through.
   for (let i = 0; i < 3; i++) {
@@ -211,6 +360,7 @@ function jailer(f: Forge) {
     }
   }
   f.bar("iron", 0, -19, 8, 57, 8);
+  f.rod("iron", [-3.55, 6, 3.63], [-3.55, -47, 3.63], 0.64, 0.41, 6);
   for (const y of [5, -18, -44]) {
     f.bar("wire", 0, y, 11, 8, 10);
     f.bar("iron", 0, y, 12, 6, 11);
@@ -291,6 +441,7 @@ function watcher(f: Forge) {
   f.oval("black", 0, 21, 0, 22, 8.51, 3.5, 14);
   f.band("black", -21, 4.8, 1.8);
   f.band("bronze", -22, 3.6, 52);
+  f.rod("gold", [-2.45, -1, 2.81], [-2.45, -47, 2.81], 0.51, 0.32, 5);
   for (let i = 0; i < 3; i++) {
     const path: Point[] = [];
     for (let j = 0; j <= 9; j++) {
@@ -299,7 +450,31 @@ function watcher(f: Forge) {
     }
     f.curve("gold", path, 0.77, 16);
   }
-  for (const y of [0, -3, -23, -47]) f.band("gold", y, 5, 2.5);
+  for (const y of [0, -3, -23, -47]) {
+    f.band("wire", y, 5, 3.5);
+    f.band("bronze", y, 5.2, 2.5);
+    f.band("gold", y + 1.15, 5.5, 0.65);
+  }
+  for (const [start, end] of [
+    [
+      [2, -44],
+      [19, -44],
+    ],
+    [
+      [19, -44],
+      [19, -32],
+    ],
+    [
+      [19, -32],
+      [11, -32],
+    ],
+    [
+      [7, -39],
+      [15, -39],
+    ],
+  ]) {
+    f.rod("gold", [start[0], start[1], 2.9], [end[0], end[1], 2.9], 0.48, 0.48, 5);
+  }
   f.plate(
     "bronze",
     [
@@ -325,7 +500,7 @@ function watcher(f: Forge) {
 
 export function iris(f: Forge) {
   for (const s of [-1, 1]) {
-    f.oval("fire", 0, 0, s * 2, 10.6, 9.2, 6, 18);
+    f.oval("iris", 0, 0, s * 2, 10.6, 8.8, 6, 18);
     f.oval("black", 0, 0, s * 7.7, 1.85, 8, 1.5, 10);
     for (let i = 0; i < 22; i++) {
       const a = (i * 2 * Math.PI) / 22,
@@ -333,9 +508,9 @@ export function iris(f: Forge) {
         y = Math.sin(a);
       f.rod(
         "wire",
-        [x * 9, y * 7, s * 4.9],
-        [x * (6 + Math.sin(7 * i)), y * 5, s * 6.8],
-        0.48,
+        [x * 9, y * 7.6, s * 5.41],
+        [x * (6 + Math.sin(7 * i)), y * 5, s * 7.18],
+        0.34,
         0,
         4,
       );
@@ -359,19 +534,19 @@ function diadem(f: Forge) {
       z = 16 - i * i * 3;
     const y = [50, 42, 33][Math.abs(i)],
       u = x * 1.8;
-    f.rod("bronze", [x, 7, z], [u, y - 6, z], 3.55, 2.1, 6);
-    f.rod("gold", [x, 8, z + 2.8], [u, y - 5, z + 2], 1.1, 0.74, 4);
-    const spear: Outline = [
-      [u - 4, y - 10],
-      [u - 2, y - 6],
-      [u + i * 2.4, y],
-      [u + 4, y - 9],
-      [u + 2, y - 8],
-      [u, y - 13],
-      [u - 2, y - 8],
-    ];
-    if (i === -2) spear.splice(0, 4, [u - 7, y - 7], [u - 4, y - 2], [u + 4, y - 6]);
-    f.plate("gold", spear, 3, z, 0.39);
+    f.rod("leaf", [x, 7, z], [u, y - 8, z], 3.55, 1.62, 6);
+    f.rod("gold", [x, 8, z + 2.8], [u, y - 9, z + 1.72], 1.1, 0.54, 4);
+    // Two hammered faces meet along the spine. The broken tip has a
+    // sloping cut all the way across, with no overlapping extruded lips.
+    const tip: Point = [u + i * 2.4, i === -2 ? y - 4 : y, z];
+    const l: Point = [u - 4, y - 10, z],
+      r: Point = [u + 4, y - 10, z],
+      foot: Point = [u, y - 14, z];
+    for (const side of [-1, 1]) {
+      const ridge: Point = [u, y - 8, z + 3.75 * side];
+      const faces = [l, foot, ridge, foot, r, ridge, r, tip, ridge, tip, l, ridge];
+      f.surface("gold", side > 0 ? faces : faces.reverse());
+    }
   }
   for (const x of [-10, 0, 10]) {
     const z = x ? 14 : 19,
@@ -380,7 +555,8 @@ function diadem(f: Forge) {
     f.bar("black", x, y, 8.6, 8.6, 5, z + 1, 0.785);
     if (!x) {
       f.add(new T.OctahedronGeometry(1).scale(6, 7, 4).translate(0, y, z + 3.5), "fire");
-      f.rod("edge", [-4, 17, z + 5], [-1, 21, z + 5], 0.7, 0);
+
+      f.rod("edge", [-3.5, 17, z + 5.5], [-1, 21, z + 5.5], 0.59, 0);
     }
   }
   // Smaller dented leaves along the back of the circlet.
@@ -388,32 +564,49 @@ function diadem(f: Forge) {
     const x = 8 * i,
       z = -16 + 2.6 * i * i,
       y = 20 - Math.abs(i) * 3;
-    f.rod("bronze", [x, 7, z], [1.38 * x, y, z - 4], 3.8, 1.95, 6);
+    f.rod("leaf", [x, 7, z], [1.38 * x, y, z - 4], 3.8, 1.95, 6);
     f.rod("gold", [1.38 * x, y - 2, z - 4], [1.43 * x, y + 5, z - 5], 3.55, 0, 5);
     f.rod("gold", [x, 8, z - 3], [1.38 * x, y, z - 6], 0.75, 0.43, 5);
+    f.rod("leaf", [x, 10, z - 2], [1.15 * x, 12, z - 4], 2.9, 1.88, 6);
   }
   for (let i = 0; i < 14; i++) {
     const a = (i * Math.PI) / 7,
       x = Math.sin(a),
       z = Math.cos(a);
-    f.rod("bronze", [19 * x, 4, 19 * z], [21 * x, 4, 21 * z], 3, 2.6, 8);
+    f.rod("leaf", [19 * x, 4, 19 * z], [21 * x, 4, 21 * z], 3, 2.6, 8);
     f.rod("gold", [20 * x, 4, 20 * z], [23.8 * x, 4, 23.8 * z], 2.4, 0, 4);
   }
-  f.band("bronze", -24, 4.3, 48);
+  f.band("leaf", -24, 4.3, 48);
   for (const y of [-2, -6, -27, -46]) f.band("gold", y, 5.7, 2.6);
   for (let i = 0; i < 8; i++) {
     const x = 4.3 * Math.sin(i * 0.7854),
       z = 4.3 * Math.cos(i * 0.7854);
-    f.rod("bronze", [x, -26, z], [x, -24, z], 1.1, 0.8);
+    f.rod("leaf", [x, -26, z], [x, -24, z], 1.1, 0.8);
     f.rod("gold", [x, -25, z], [x, -7, z], 0.36, 0.83, 5);
     f.rod("gold", [x, -18, z], [x + 0.38 * z, -12, z - 0.38 * x], 0.68, 0, 5);
   }
+  // Broken gold scrolls terminate at the middle ferrule.
+  for (const s of [-1, 1]) {
+    f.curve(
+      "gold",
+      [
+        [0, -24, 4.26],
+        [s * 0.74, -16, 4.34],
+        [s * 2, -13, 4.04],
+        [s * 3.4, -11, 3.25],
+        [s * 3.1, -10, 3.5],
+      ],
+      0.42,
+      9,
+      5,
+    );
+  }
   for (const y of [-33, -45]) {
     f.bar("gold", 11, y, 16, 6.5, 7);
-    f.bar("bronze", 8, y, 4, 7, 8);
+    f.bar("leaf", 8, y, 4, 7, 8);
   }
   for (const y of [-33, -45])
-    for (const x of [12, 16]) f.add(new T.OctahedronGeometry(1.24).translate(x, y, 3.6), "bronze");
+    for (const x of [12, 16]) f.add(new T.OctahedronGeometry(1.24).translate(x, y, 3.6), "leaf");
   f.bar("gold", 6, -39, 6, 8, 6);
   for (const y of [-45, -33]) f.rod("gold", [8, y, 4], [8, y, 4.9], 1.85, 0.65, 6);
 }

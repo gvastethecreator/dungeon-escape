@@ -219,9 +219,10 @@ export function createEnemyBillboardMaterialGlsl(
           float mark = max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
           totalEmissiveRadiance += uCreature * shade * mark * (0.14 + 0.52 * smoothstep(0.18,0.75,mark));
           if (vEyes.x>0.0) {
-            float d = min(distance(pixel,abs(vEyes.xy)),distance(pixel,vEyes.zw));
+            float d = min(distance(pixel,abs(vEyes.xy)),distance(pixel,abs(vEyes.zw)));
             float glow = 1.0-smoothstep(0.0,${look.eyeHalo.toFixed(2)},d);
             float core = 1.0-smoothstep(0.0,${look.eyeRadius},d);
+            if(vEyes.w<0.0) totalEmissiveRadiance += vec3(1.0,0.41,0.06)*(core*8.0+glow*2.0);
             totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(core*2.56+glow*.32);
             totalEmissiveRadiance += spark * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
           }`,

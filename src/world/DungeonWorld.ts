@@ -1835,7 +1835,7 @@ export class DungeonWorld {
           finish,
         } = pickup.keySignal;
         keyAssembly.visible = !collected;
-        burst.root.visible = false;
+        burst.play(pickup.collectTime, 0, false, [], pickup.object.position);
         finish.emissiveIntensity = 1;
         glow.material.opacity = collected ? 0.24 : baseGlowOpacity;
         if (beam) beam.visible = !collected;
