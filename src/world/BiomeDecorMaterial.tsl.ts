@@ -90,13 +90,13 @@ function applyIntegratedDecorTslColor(
     const height = texture(material.normalMap).a;
     material.emissiveIntensity *= 0.18;
     if (wall) {
+      material.emissive.setHex(0xe4e7ef);
+      material.emissiveIntensity = 0.29;
       material.normalScale.setScalar(1.95);
       material.color.multiplyScalar(0.92);
     }
-    material.roughness = Math.min(
-      0.82,
-      surfaceResponse[mood.id]!.roughness + (wall || mood.id === "frost" ? 0 : 0.21),
-    );
+    const finish = surfaceResponse[mood.id]!.roughness;
+    material.roughness = wall || mood.id === "frost" ? finish : Math.min(0.82, finish + 0.21);
     const alpha = texture(map).a;
     const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);
     const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
@@ -258,8 +258,10 @@ export function lightRoomPropTsl(
   const incident = texture(grid.map, at).rgb;
   const lift = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
   const pigment = sqrt(max(diffuseColor.rgb, vec3(0)));
+  const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
+  const sky = vec3(0.017, 0.021, 0.025).mul(material.userData.biomeSpriteWallDecal ? 5.4 : 1);
   material.emissiveNode = materialEmissive.add(
-    pigment.mul(vec3(0.009, 0.011, 0.014).add(incident.mul(lift).mul(0.82))),
+    pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : 0.92))).mul(facing),
   );
   return material;
 }

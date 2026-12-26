@@ -222,6 +222,8 @@ function createBiomeWallDecalMaterialGlsl(
   material.toneMapped = true;
   if (material.normalMap) {
     material.emissiveIntensity *= 0.18;
+    material.emissive.setHex(0xe4e7ef);
+    material.emissiveIntensity = 0.29;
     material.normalScale.setScalar(1.95);
     material.color.multiplyScalar(0.92);
     material.roughness = surfaceResponse[mood.id]!.roughness;
@@ -376,7 +378,9 @@ export function lightRoomProp(
         vec3 incident = texture2D(uSpill,at).rgb;
         float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
         vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
-        totalEmissiveRadiance += pigment * (vec3(0.009,0.011,0.014) + incident * (0.82 * lift));`,
+        float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
+        vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
+        totalEmissiveRadiance += pigment * (sky + incident * (${copy ? "0.37" : "0.92"} * lift)) * facing;`,
       );
   };
   material.customProgramCacheKey = () => key + "-bounce";
