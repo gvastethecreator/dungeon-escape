@@ -1,3 +1,4 @@
+import { response } from "./PowerReactions";
 import * as THREE from "three";
 import { eyeLayout } from "./EnemyEyes";
 import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
@@ -118,6 +119,7 @@ interface EnemyPresentationActorState {
   scaleX: number;
   scaleY: number;
   visibility: number;
+  reacting: boolean;
 }
 
 /** Applies the complete render projection for enemy actors after simulation. */
@@ -151,12 +153,31 @@ export class EnemyPresentation {
       }
 
       actor.yaw = Math.atan2(frame.player.x - actor.position.x, frame.player.z - actor.position.z);
-      this.euler.set(0, actor.yaw, actor.roll);
+      const fx = response(actor);
+      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
       this.quaternion.setFromEuler(this.euler);
       this.scale.set(actor.scaleX, actor.scaleY, 1);
       const flight = throws.get(actor);
       let visibility = actor.phaseVisibility * actor.spawnReveal;
-      this.position.copy(actor.position);
+      this.position.copy(actor.position).add(fx.offset);
+      if (fx.event === "blast") {
+        this.scale.set(actor.baseScale.x, actor.baseScale.y, 1);
+        visibility = 1 - THREE.MathUtils.smoothstep(fx.age, 0.64, 0.89);
+      }
+      this.position.y -= this.scale.y * 0.42 * fx.squat;
+      this.scale.y *= 1 - fx.squat;
+      const coat = actor.batch.geometry.getAttribute("aCoat");
+      if (
+        coat &&
+        (fx.coat.lengthSq() ||
+          coat.getX(actor.instanceIndex) ||
+          coat.getY(actor.instanceIndex) ||
+          coat.getZ(actor.instanceIndex) ||
+          coat.getW(actor.instanceIndex))
+      ) {
+        coat.setXYZW(actor.instanceIndex, fx.coat.x, fx.coat.y, fx.coat.z, fx.coat.w);
+        coat.needsUpdate = true;
+      }
       if (flight) {
         flight.age += frame.delta;
         const f = Math.min(1, flight.age / flight.duration),
@@ -175,8 +196,10 @@ export class EnemyPresentation {
         if (f === 1) throws.delete(actor);
       }
       const previous = this.actorState.get(actor);
+      const reacting = !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
       const poseChanged =
-        !!flight ||
+        reacting ||
+        previous?.reacting ||
         !previous ||
         previous.x !== actor.position.x ||
         previous.y !== actor.position.y ||
@@ -210,6 +233,7 @@ export class EnemyPresentation {
         previous.scaleX = actor.scaleX;
         previous.scaleY = actor.scaleY;
         previous.visibility = visibility;
+        previous.reacting = reacting;
       } else {
         this.actorState.set(actor, {
           x: actor.position.x,
@@ -220,6 +244,7 @@ export class EnemyPresentation {
           scaleX: actor.scaleX,
           scaleY: actor.scaleY,
           visibility,
+          reacting,
         });
       }
     }
@@ -245,7 +270,8 @@ export class EnemyPresentation {
       visibility,
       spectral: archetype.silhouette === "spectral",
     });
-    this.position.set(actor.position.x, layout.y, actor.position.z);
+    const { offset } = response(actor);
+    this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
     this.quaternion.setFromAxisAngle(this.axisX, -Math.PI / 2);
     this.scale.set(layout.width, layout.depth, 1);
     actor.shadowBatch.setMatrixAt(
@@ -270,14 +296,22 @@ export class EnemyPresentation {
     for (const actor of frame.actors) {
       const batch = frame.animationBatches.get(actor.kind);
       if (!batch) continue;
-      const attacking = actor.attackPulse > 0 && batch.attackAnimation;
+      const fx = response(actor);
+      if (
+        (frame.frozen && this.actorState.has(actor)) ||
+        fx.event === "blast" ||
+        fx.event === "brand"
+      )
+        continue;
+      const attack = Math.max(fx.bite, actor.attackPulse);
+      const attacking = attack > 0 && batch.attackAnimation;
       const animation = attacking ? batch.attackAnimation! : batch.animation;
       const frameIndex = attacking
-        ? enemyAttackFrameIndex(actor.attackPulse, animation.frames.length)
+        ? enemyAttackFrameIndex(attack, animation.frames.length)
         : actor.moving
           ? animationFrameIndex(
               batch.animation,
-              frame.animationElapsed,
+              frame.animationElapsed + fx.gait,
               batch.phaseOffset + actor.phase,
             )
           : 0;

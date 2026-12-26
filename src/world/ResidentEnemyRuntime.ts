@@ -463,6 +463,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           1,
         );
         billboardGeometry.setAttribute("aEnemyEyes", eyeAttribute);
+        billboardGeometry.setAttribute(
+          "aCoat",
+          new THREE.InstancedBufferAttribute(new Float32Array(specs.length * 4), 4).setUsage(
+            THREE.DynamicDrawUsage,
+          ),
+        );
         billboardGeometry.setAttribute("aEnemyVisibility", visibilityAttribute);
         billboardGeometry.setAttribute("aEnemyAtlasFrame", atlasFrameAttribute);
         this.mutableVisibilityAttributes.add(visibilityAttribute);

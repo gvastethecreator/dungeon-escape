@@ -1,3 +1,4 @@
+import { response } from "./PowerReactions";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { EnemySimBody } from "./EnemySim";
@@ -116,7 +117,7 @@ import { flingShotgunVictim } from "./EnemyPresentation";
 import { ShotgunBlastVfx, shotSurface, type ShotgunImpact } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
-import { ENEMY_ROSTER } from "./EnemySpriteAtlas";
+import { ENEMY_ROSTER, enemyAnimationSetsForMood } from "./EnemySpriteAtlas";
 import {
   ResidentEnemyRuntimeOwner,
   type ResidentEnemyActivationInput,
@@ -663,6 +664,8 @@ export class DungeonWorld {
     this.lockedExitCooldown = 0;
     this.elapsed = 0;
     this.ambientTime = 0;
+    this.previousEye = undefined;
+    this.windSpeed = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
@@ -762,7 +765,9 @@ export class DungeonWorld {
     }
     this.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
     this.group.add(this.timeFreezeVfx.root);
-    this.matter = new PowerMatter();
+    this.matter = new PowerMatter(
+      this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
+    );
     this.group.add(this.matter.mesh);
     this.luminousWardVfx = new LuminousWardVfx(this.textureLifecycle.textureSink);
     this.detachVfxPointLights(this.luminousWardVfx.root);
@@ -973,7 +978,14 @@ export class DungeonWorld {
       (sim.attacker.phaseVisibility ?? 1) >= CULL_BRAND_MIN_PHASE_VISIBILITY &&
       tryConsumeCullBrand(this.powers.cullBrand)
     ) {
-      this.defeatEnemySeat(sim.attacker as EnemyActor);
+      const victim = sim.attacker as EnemyActor;
+      response(victim).start("brand", enemyPlayer, 0, 0.72);
+      for (const a of this.enemies) {
+        const gap = a.position.distanceTo(victim.position);
+        if (a !== victim && gap < 5.2)
+          response(a).start("flinch", victim.position, 0.04 * gap, 0.66);
+      }
+      this.defeatEnemySeat(victim);
       damage = surfaceEffect.damage;
       knockX = 0;
       knockZ = 0;
@@ -1001,6 +1013,27 @@ export class DungeonWorld {
       this.damageSourceScratch.position.z = attackerWorldPosition?.z ?? sim.attacker.position.z;
       this.damageSourceScratch.voice = creatureVoiceForEnemy(sim.attacker.kind);
       damageSource = this.damageSourceScratch;
+    }
+    const speed =
+      this.previousEye && delta > 0
+        ? Math.min(
+            18,
+            Math.hypot(player.x - this.previousEye.x, player.z - this.previousEye.z) / delta,
+          )
+        : 0;
+    (this.previousEye ??= new THREE.Vector3()).copy(player);
+    this.windSpeed = speed;
+    for (const actor of this.enemies) {
+      const fx = response(actor);
+      const age = fx.age;
+      fx.update(enemyPlayer, this, delta, speed, this.reducedMotion);
+      if (fx.event === "blast" && age < 0.65 && fx.age >= 0.65 && !this.reducedMotion) {
+        const hit = activeEnemyRuntime!
+          .worldPositionInto(actor.position, this.residentWorldPosition)
+          .add(fx.offset);
+        // A pulse leaves hot slag regardless of the native biome.
+        this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+      }
     }
     activeEnemyRuntime?.present({
       player: enemyPlayer,
@@ -1336,17 +1369,13 @@ export class DungeonWorld {
     return this.cachedNearestThreat;
   }
 
+  private previousEye?: THREE.Vector3;
+  windSpeed = 0;
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
     this.enemySound(enemy, "pain");
     runtime.defeat(enemy);
-    const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
-    this.annihilationPulseVfx?.triggerEnemyBurst(
-      worldPosition,
-      this.activeMood.id,
-      enemy.instanceIndex + enemy.position.x * 13.17 + enemy.position.z * 7.91,
-    );
   }
 
   private applyAnnihilationPulse(origin: THREE.Vector3): number {
@@ -1369,8 +1398,18 @@ export class DungeonWorld {
         continue;
       }
 
+      response(enemy).start(
+        "blast",
+        localOrigin,
+        0.054 * enemy.position.distanceTo(localOrigin) + 0.025 * response(enemy).variation,
+        0.98,
+      );
       this.defeatEnemySeat(enemy);
       hits += 1;
+    }
+    for (const a of runtime.actors) {
+      const d = a.position.distanceTo(localOrigin);
+      if (!a.defeated && d < 12) response(a).start("flinch", localOrigin, 0.045 * d, 0.76);
     }
     return hits;
   }
@@ -1450,7 +1489,14 @@ export class DungeonWorld {
       this.activeEnemyRuntime?.actors ?? [],
     );
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
-    this.luminousWardVfx?.update(this.powers.luminousWardSeconds, dustTime, viewer, delta);
+    this.luminousWardVfx?.update(
+      this.powers.luminousWardSeconds,
+      dustTime,
+      viewer,
+      delta,
+      this.enemies,
+      this.reducedMotion,
+    );
     this.mobilityBoostVfx?.update(
       this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
       dustTime,
@@ -1469,14 +1515,16 @@ export class DungeonWorld {
       this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
       dustTime,
       viewer,
+      this.enemies,
     );
     this.matter?.update(
       delta,
       viewer,
       this.isSwarmCurseActive,
       this.luminousWardRemaining,
-      this.frenzyCurseRemaining,
       this.reducedMotion,
+      this.enemies,
+      this,
     );
     this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
     const runtime = this.activeFloorRuntime;
@@ -1582,9 +1630,6 @@ export class DungeonWorld {
   get keysTotal(): number {
     return KEY_ORDER.length;
   }
-  get frenzyOrigin(): THREE.Vector3Like | undefined {
-    return this.matter?.scratchOrigin;
-  }
   get gateYaw(): number {
     return this.gateRoot?.rotation.y ?? 0;
   }
@@ -1669,8 +1714,12 @@ export class DungeonWorld {
    * Host calls after a lethal hit spends a phoenix charge in RunSession.
    * Arms annihilation pulse only — no ambient phoenix motes while equipped.
    */
-  applyPhoenixRevive(_viewer: { x: number; y: number; z: number }): void {
+  applyPhoenixRevive(viewer: { x: number; y: number; z: number }): void {
     this.powers.phoenixCharges = 0;
+    for (const a of this.enemies) {
+      const d = Math.hypot(a.position.x - viewer.x, a.position.z - viewer.z);
+      if (d < 10) response(a).start("fire", viewer, d < 1.52 ? 0 : 0.08 + d / 7.6, 1.35);
+    }
     activateAnnihilationPulse(this.powers.annihilationPulse);
   }
 

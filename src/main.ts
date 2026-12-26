@@ -1938,6 +1938,9 @@ function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
   washKind: DamageWashKind = "enemy",
 ): void {
+  controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
+  // The rescue supplies its own flash and trauma on this presentation step.
+  if (povPost.power.clock.y === 0) return;
   damageTimer = DAMAGE_WASH_SECONDS;
   // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
   playView.shake(FEEL.trauma.hurt);
@@ -1949,8 +1952,6 @@ function triggerDamageFeedback(
   elements.damage.classList.add("is-hit");
   damageHitActive = true;
   spawnOrbBloodSplash();
-  if (knockback) controller.applyKnockback(knockback.x, knockback.z);
-  else controller.applyKnockback(0, 0);
 }
 
 function applyCameraSettings(): void {
@@ -3416,16 +3417,20 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
-  applyPhoenixRevive: () => world.applyPhoenixRevive(playerPosition),
+  applyPhoenixRevive: () => {
+    world.applyPhoenixRevive(playerPosition);
+    powerMoment.revive(playerPosition);
+  },
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
   playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
   showPhoenixBanner: () => {
-    powerMoment.revive(playerPosition);
     showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200);
   },
   addHitTrauma: (amount) => playView.shake(amount),
-  flash,
+  flash: (kind) => {
+    if (povPost.power.clock.y !== 0) flash(kind);
+  },
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
   playEnemyHit: (position, voice) =>

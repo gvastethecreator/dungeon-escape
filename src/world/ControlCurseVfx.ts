@@ -1,3 +1,4 @@
+import type { EnemyPresentationActor } from "./EnemyPresentation";
 import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
@@ -149,6 +150,7 @@ export class ControlCurseVfx {
     spinRemaining: number,
     elapsed: number,
     viewer: ControlCurseViewer,
+    actors: readonly EnemyPresentationActor[] = [],
   ): void {
     const mirrorOn = Number.isFinite(mirrorRemaining) && mirrorRemaining > 0.0001;
     const spinOn = Number.isFinite(spinRemaining) && spinRemaining > 0.0001;
@@ -182,6 +184,15 @@ export class ControlCurseVfx {
         this.spinPos[i * 3] = viewer.x + Math.cos(angle) * r;
         this.spinPos[i * 3 + 1] = 0.035 + u * u * (1.34 + 0.83 * Math.sin(5.7 * i));
         this.spinPos[i * 3 + 2] = viewer.z + Math.sin(angle) * r;
+        for (const a of actors) {
+          if (a.defeated) continue;
+          const dx = this.spinPos[i * 3]! - a.position.x,
+            dz = this.spinPos[i * 3 + 2]! - a.position.z;
+          if (dx * dx + dz * dz < 0.52) {
+            this.spinPos[i * 3 + 1] = -2;
+            break;
+          }
+        }
       }
       (this.spin.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
       this.touchBounds(this.spin, viewer);

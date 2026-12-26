@@ -1,3 +1,4 @@
+import { coatGLSL } from "./CreatureCoat";
 import { creatureTint } from "../systems/LivingLight";
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
@@ -163,7 +164,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nattribute vec4 aEnemyEyes;\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform vec4 uEnemyAtlasFrame;",
+        "#include <common>\nattribute vec4 aCoat; varying vec4 vCoat; attribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nattribute vec4 aEnemyEyes;\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform vec4 uEnemyAtlasFrame;",
       )
       .replace(
         "#include <uv_vertex>",
@@ -171,26 +172,27 @@ export function createEnemyBillboardMaterialGlsl(
       )
       .replace(
         "#include <begin_vertex>",
-        "vEnemyVisibility = aEnemyVisibility;\nvEyes=aEnemyEyes;\nvEyePixel=vec2(uv.x,1.0-uv.y)*160.0;\n#include <begin_vertex>",
+        "vCoat=aCoat; vEnemyVisibility = aEnemyVisibility;\nvEyes=aEnemyEyes;\nvEyePixel=vec2(uv.x,1.0-uv.y)*160.0;\n#include <begin_vertex>",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform float uEnemyFreeze; uniform vec3 uCreature;",
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform float uEnemyFreeze; uniform vec3 uCreature; varying vec4 vCoat;\n" +
+          coatGLSL,
       )
       .replace(
         "#include <alphatest_fragment>",
         [
           "diffuseColor.a *= clamp(vEnemyVisibility, 0.0, 1.0) * smoothstep(0.50, 0.92, vViewPosition.z);",
           "diffuseColor.rgb *= mix(0.24, 1.0, smoothstep(0.65, 2.65, vViewPosition.z));",
-          "float enemyFreeze = clamp(uEnemyFreeze, 0.0, 1.0);",
+          "vec3 enemyFur=diffuseColor.rgb; float enemyFreeze = min(vCoat.x,clamp(uEnemyFreeze, 0.0, 1.0));",
           "if (enemyFreeze > 0.001) {",
           "  float enemyGray = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));",
           "  vec3 enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), 0.22);",
           "  diffuseColor.rgb = mix(diffuseColor.rgb, enemyCold, enemyFreeze * 0.94);",
           "}",
           `float shade = vEyes.x == 0.0 || vEyes.y < 0.0 ? 1.0 : ${look.albedo};`,
-          "diffuseColor.rgb *= shade;",
+          "diffuseColor.rgb *= shade*(1.0+min(vCoat.z,0.0)*0.94);",
           "#include <alphatest_fragment>",
         ].join("\n"),
       )
@@ -206,9 +208,10 @@ export function createEnemyBillboardMaterialGlsl(
             float d = min(distance(vEyePixel,abs(vEyes.xy)),distance(vEyePixel,vEyes.zw));
             float glow = 1.0-smoothstep(0.0,${look.eyeHalo.toFixed(2)},d);
             float core = 1.0-smoothstep(0.0,${look.eyeRadius},d);
-            totalEmissiveRadiance += spark * (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
+            totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(core*3.6+glow*.81);
+            totalEmissiveRadiance += spark * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
           }`,
-          "totalEmissiveRadiance *= (1.0 - clamp(uEnemyFreeze, 0.0, 1.0) * 0.72);",
+          "totalEmissiveRadiance = crust(vEyePixel,vCoat,enemyFur,totalEmissiveRadiance);",
         ].join("\n"),
       );
   };

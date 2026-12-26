@@ -1,3 +1,4 @@
+import { response } from "../world/PowerReactions";
 import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
 import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
 import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
@@ -138,7 +139,13 @@ export class PowerMoment {
     track(blessings, 2, at("cull-brand"), CULL_BRAND_DURATION_SECONDS, w.cullBrandRemaining);
     track(blessings, 3, at("mobility"), MOBILITY_BOOST_DURATION_SECONDS, w.mobilityBoostRemaining);
     track(afflictions, 0, at("slow-curse"), SLOW_CURSE_DURATION_SECONDS, w.slowCurseRemaining);
-    track(afflictions, 1, w.frenzyOrigin, FRENZY_CURSE_DURATION_SECONDS, w.frenzyCurseRemaining);
+    track(
+      afflictions,
+      1,
+      at("frenzy-curse"),
+      FRENZY_CURSE_DURATION_SECONDS,
+      w.frenzyCurseRemaining,
+    );
     track(
       afflictions,
       2,
@@ -146,6 +153,26 @@ export class PowerMoment {
       MIRROR_CURSE_DURATION_SECONDS,
       w.mirrorCurseRemaining,
     );
+    blessings.elements[13] = w.windSpeed;
+    const tracks = this.power.paws.elements;
+    tracks.fill(999);
+    if (w.spinCurseRemaining || w.gloomCurseRemaining || w.slowCurseRemaining) {
+      let j = 0;
+      for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {
+        const d = (a.position.x - eye.x) ** 2 + (a.position.z - eye.z) ** 2;
+        if (a.defeated || d > 64) continue;
+        let slot = j;
+        if (j === 16) {
+          slot = 0;
+          for (let i = 4; i < 16; i += 4) if (tracks[i + 2]! > tracks[slot + 2]!) slot = i;
+          if (tracks[slot + 2]! <= d) continue;
+        } else j += 4;
+        tracks[slot] = a.position.x;
+        tracks[slot + 1] = a.position.z;
+        tracks[slot + 2] = d;
+        tracks[slot + 3] = a.phase + response(a).stride * 8;
+      }
+    }
     const spin = at("spin-curse");
     track(afflictions, 3, spin, SPIN_CURSE_DURATION_SECONDS, w.spinCurseRemaining);
     if (spin) {

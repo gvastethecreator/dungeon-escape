@@ -1,3 +1,5 @@
+import { response } from "./PowerReactions";
+import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import * as THREE from "three";
 import type { MeshBasicNodeMaterial, PointsNodeMaterial } from "three/webgpu";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -365,7 +367,7 @@ function basaltTexture() {
 }
 
 /** Split basalt with amber in the fault. The two halves share a jagged lip. */
-function amberRampart(rubble: boolean) {
+function amberRampart(rubble: boolean, single = false) {
   const xyz: number[] = [],
     colors: number[] = [],
     uv: number[] = [];
@@ -375,12 +377,12 @@ function amberRampart(rubble: boolean) {
     const c = new THREE.Color(color).multiplyScalar(energy);
     colors.push(c.r, c.g, c.b);
   };
-  const count = rubble ? 49 : 17;
+  const count = single ? 1 : rubble ? 49 : 17;
   for (let i = 0; i < count; i++) {
     const phase = i * 7.714;
     const angle = (2 * Math.PI * i) / count + 0.038 * Math.sin(phase);
     const width = (rubble ? 0.17 : 0.37) * (1 + 0.23 * Math.sin(phase * 2.3));
-    const r = (rubble ? 2.52 : 2.96) + Math.cos(phase * 3.1) * (rubble ? 0.41 : 0.13);
+    const r = single ? 0 : (rubble ? 2.52 : 2.96) + Math.cos(phase * 3.1) * (rubble ? 0.41 : 0.13);
     const height = (rubble ? 0.26 : 0.87) * (1 + 0.34 * Math.sin(phase));
     const ring = (level: number, j: number) => {
       const a = (Math.PI * 2 * j) / 7 + phase;
@@ -468,6 +470,9 @@ export class LuminousWardVfx {
   private readonly motes: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | THREE.Sprite;
   private readonly trails: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> | THREE.Sprite;
   private readonly particleTexture: THREE.Texture;
+  private readonly strikes: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly impact = new THREE.Object3D();
+  private readonly glow = new THREE.Color();
   private readonly basalt = basaltTexture();
   private readonly auraTexture: THREE.Texture;
   private readonly moteData: WardMote[];
@@ -523,6 +528,11 @@ export class LuminousWardVfx {
       side: THREE.DoubleSide,
     });
     const outerMaterial = ringMaterial.clone();
+    this.strikes = new THREE.InstancedMesh(amberRampart(false, true), ringMaterial, 12);
+    this.strikes.frustumCulled = false;
+    this.strikes.setColorAt(0, this.glow);
+    this.strikes.name = "Ward contact";
+    this.root.add(this.strikes);
 
     this.groundDisc = new THREE.Mesh(
       new THREE.PlaneGeometry(7.4, 7.4),
@@ -690,7 +700,14 @@ export class LuminousWardVfx {
     this.update(0, 0, { x: 0, y: 0, z: 0 }, 0);
   }
 
-  update(remaining: number, elapsed: number, viewer: LuminousWardViewer, delta = 0): void {
+  update(
+    remaining: number,
+    elapsed: number,
+    viewer: LuminousWardViewer,
+    delta = 0,
+    actors: readonly Actor[] = [],
+    reduced = false,
+  ): void {
     const active = remaining > 0.0001;
     // Keep the ward graph compiled for warmup, but skip uniform churn while idle.
     if (!active && this.idleClean && !this.particlesActive) return;
@@ -740,7 +757,40 @@ export class LuminousWardVfx {
     this.groundDisc.scale.setScalar(0.98 + breath * 0.04);
     const rise = THREE.MathUtils.smoothstep(LUMINOUS_WARD_DURATION_SECONDS - remaining, 0, 0.48);
     this.innerRing.scale.set(1, Math.sqrt(rise) * breath * Math.min(1, remaining * 0.5), 1);
-    this.outerRing.scale.set(1, rise * Math.min(1, remaining * 0.5), 1);
+    const age = LUMINOUS_WARD_DURATION_SECONDS - remaining;
+    const settle = reduced ? 1 : THREE.MathUtils.smoothstep(age, 0.32, 0.86);
+    const warning = Math.exp(-Math.abs(remaining - 1.8) * 5);
+    this.outerRing.scale.set(
+      1,
+      rise * (1 - 0.81 * settle + 0.09 * warning) * Math.min(1, remaining * 1.6),
+      1,
+    );
+    this.innerRing.scale.y *= 1 - 0.42 * settle;
+    this.shield.visible = active && age < 0.66 && !reduced;
+    this.strikes.count = 0;
+    for (const actor of actors) {
+      const fx = response(actor),
+        t = fx.age;
+      if (!active || fx.event !== "ward" || t < 0 || t > 0.64 || this.strikes.count >= 12) continue;
+      const height =
+        THREE.MathUtils.smoothstep(t, 0, 0.105) * (1 - THREE.MathUtils.smoothstep(t, 0.24, 0.64));
+      const x = fx.contact.x - viewer.x - fx.dx * 0.42,
+        z = fx.contact.z - viewer.z - fx.dz * 0.42;
+      if (Math.hypot(x, z) < 1.35) continue;
+      const m = this.impact;
+      m.position.set(x, 0, z);
+      m.rotation.y = Math.atan2(fx.dx, fx.dz);
+      m.scale.set(1.15, height * (reduced ? 0.25 : actor.pursuer ? 1.08 : 0.66), 0.79);
+      m.updateMatrix();
+      this.strikes.setMatrixAt(this.strikes.count, m.matrix);
+      this.strikes.setColorAt(
+        this.strikes.count++,
+        this.glow.setScalar(1 + 4.4 * Math.exp(-Math.abs(t - 0.12) * 16)),
+      );
+    }
+    this.strikes.visible = this.strikes.count > 0;
+    if (this.strikes.visible)
+      this.strikes.instanceMatrix.needsUpdate = this.strikes.instanceColor!.needsUpdate = true;
     this.shield.scale.setScalar((0.98 + breath * 0.05) * (0.96 + life * 0.05));
 
     const nextParticlesActive = active && fade > 0.001;
@@ -753,6 +803,8 @@ export class LuminousWardVfx {
 
   /** Keep the light registered even while the field is transparent. */
   setFieldVisible(visible: boolean): void {
+    this.strikes.visible = visible;
+    this.strikes.count = visible ? 1 : 0;
     this.groundDisc.visible = this.innerRing.visible = this.outerRing.visible = visible;
     this.shield.visible = this.motes.visible = this.trails.visible = visible;
   }
@@ -872,6 +924,8 @@ export class LuminousWardVfx {
     this.textureSink?.unregister(this.particleTexture);
     this.textureSink?.unregister(this.auraTexture);
     this.textureSink?.unregister(this.basalt);
+    this.strikes.geometry.dispose();
+    this.strikes.dispose();
     this.basalt.dispose();
     this.groundDisc.geometry.dispose();
     this.groundDisc.material.dispose();
