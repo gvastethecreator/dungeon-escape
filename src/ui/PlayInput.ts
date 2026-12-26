@@ -160,9 +160,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
   });
-  elements.touchPause.addEventListener("click", () => {
-    if (!session.rebuilding) pause.pauseTouch();
-  });
+  elements.touchPause.addEventListener("click", () => pause.pauseTouch());
   const loseFocus = () => {
     if (session.rebuilding) pauseAfterRebuild = true;
     else if (session.playable) pause.setOpen(true);

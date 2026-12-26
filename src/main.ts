@@ -549,7 +549,7 @@ const pause = new PauseSession({
       return engineMode;
     },
     get playing() {
-      return playRuntime.state().runMode === "playing";
+      return !mapRebuildPending && playRuntime.state().runMode === "playing";
     },
     get kicker() {
       return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;

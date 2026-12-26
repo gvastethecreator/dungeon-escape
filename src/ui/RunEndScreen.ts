@@ -349,7 +349,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function focusEndAction(): void {
     if (elements.endOverlay.hidden) return;
-    if (!elements.retry.hidden) elements.retry.focus();
+    if (elements.shell.dataset.mode === "dead" || run.source === "custom") elements.retry.focus();
     else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
       elements.leaderboardName.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
