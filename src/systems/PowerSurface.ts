@@ -360,22 +360,25 @@ const surface = /* glsl */ `
         lit*=1.0-life*paving*moat*(.55+.37*stain);
       }
       float gutter=min(joint.x,joint.y);
-      float footInk=paving*(1.0-smoothstep(.075,1.1,gutter))*smoothstep(2.55,4.1,dist);
-      if(footInk>0.0){
-        // Test the next mortar line against scene depth. A free floor seam
-        // must not cast a wall's shadow through the middle of the hall.
-        vec2 corner=world.xz;
-        vec2 deltaWall=(vec2(.5)-fract(corner/2.4))*2.4;
-        corner+=mix(vec2(deltaWall.x,.0),vec2(.0,deltaWall.y),step(joint.y,joint.x));
-        vec4 testPoint=glassVP*vec4(corner.x,.23,corner.y,1.0);
-        vec2 atWall=testPoint.xy/max(.01,testPoint.w)/vec2(2.0,Y_SIGN)+vec2(.5);
+      float footInk=.0;
+      float rootLength=.0;
+      if(paving>.0 && dist<17.0){
+        // Find the visible wall above this floor texel, then fold the mural
+        // around its base in world space. Open doorways break the ink.
+        vec2 atWall=coord+vec2(.0,Y_SIGN*.039);
         float sampleDepth=readDepth(zMap,atWall);
-        vec4 nearWall=inverseVP*vec4((atWall-vec2(.5))*vec2(2.0,Y_SIGN),sampleDepth*Z_SCALE+Z_BIAS,1.0);
-        footInk*=1.0-smoothstep(.06,.21,length(nearWall.xz/max(nearWall.w,.0001)-corner));
+        vec4 projectedWall=inverseVP*vec4((atWall-vec2(.5))*vec2(2.0,Y_SIGN),sampleDepth*Z_SCALE+Z_BIAS,1.0);
+        vec3 point=projectedWall.xyz/max(.0001,projectedWall.w);
+        vec2 lines=abs(fract(point.xz/2.4)-vec2(.5))*2.4;
+        vec2 baseXZ=mix(vec2(point.x,world.z),vec2(world.x,point.z),step(lines.y,lines.x));
+        rootLength=length(world.xz-baseXZ);
+        footInk=paving*step(.026,point.y)*(1.0-smoothstep(.006,.032,min(lines.x,lines.y)))*(1.0-smoothstep(.99,3.12,rootLength));
+        paper.x=mix(paper.x,floor((baseXZ.x+.83*baseXZ.y)*32.0)/32.0,step(.01,footInk));
       }
       if((footInk>0.0 || wall>0.0 || (gutter<.022 && h>.0)) && dist<17.0){
-        paper.y+=paving*gutter*3.46;
-        paper.x+=paving*gutter*.41*sin(6.0*paper.x+breath);
+        paper.y+=rootLength*.91;
+        paper.x+=rootLength*.11*sin(3.0*paper.x+breath);
+        paper.y+=.31*sin(paper.x*1.68+breath*.49)*(1.0-smoothstep(.0,.89,paper.y));
         float stem=paper.x+.18*sin(paper.x*1.7+paper.y*2.1+breath)+.082*sin(paper.y*5.42+breath)+.18*sin(paper.x*2.6+paper.y);
         stem+=.095*(fiber-.46);
         float tooth=abs(fract(stem*.91)-.5);
@@ -383,15 +386,15 @@ const surface = /* glsl */ `
         float tip=(2.33+1.16*shade+.37*sin(1.9*breath+paper.x))*climb;
         float rag=tooth-.454+.39*paper.y/max(.22,tip)+.121*(fiber-.5);
         float spine=step(rag,0.0);
-        float nib=step(abs(rag),.023)+.29*step(abs(rag+.082),.021);
+        float nib=step(abs(rag),.023+.037*paving)+.29*step(abs(rag+.082),.021);
         float stroke=step(rag,.0)*step(-.133,rag);
-        float face=max(footInk,step(.021,h)*(1.0-smoothstep(.006,.022,gutter)))*(1.0-smoothstep(10.0,17.0,dist))*smoothstep(.51,1.0,gapToPaw);
+        float face=max(footInk,step(.004,h)*(1.0-smoothstep(.006,.022,gutter)))*(1.0-smoothstep(10.0,17.0,dist))*smoothstep(.51,1.0,gapToPaw);
         float tongues=step(.29,shade+.43*fiber)*smoothstep(.3,1.76,paper.y);
         face*=1.0-.61*tongues;
 
         float shroud=life*(.19+.78*spine)*face;
         lit*=1.0-shroud;
-        lit+=paving*face*vec3(.043,.019,.13)*step(.41,small.w)*life*spine;
+        lit+=paving*face*vec3(.069,.036,.201)*(.49+.51*wet)*life*spine;
         lit+=vec3(.114,.065,.34)*(nib+.37*stroke)*life*face*varnish*(.36+.64*wet);
       }
       lit*=1.0-life*(1.0-masonry)*.32*(1.0-smoothstep(.11,.46,l));
