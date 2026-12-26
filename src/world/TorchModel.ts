@@ -31,11 +31,6 @@ async function loadTorch() {
     throw new Error("Expected a textured torch in " + asset);
   }
   const material = mesh.material;
-  // The socket backlights the iron. Preserve a little diffuse bounce from
-  // the lit wall in the deep shadow on the front of the crown.
-  material.emissiveMap = material.map;
-  material.emissive.setScalar(0.095);
-  material.color.setScalar(0.78);
   material.userData.sharedDungeonMaterial = true;
   material.userData.detachableTorch = true;
   // Preserve the imported 91 cm length inside the scaled wall bracket.
@@ -47,3 +42,53 @@ async function loadTorch() {
 }
 
 export const torchModel = await loadTorch();
+
+// Both mounts use the flame's exposure mask. The opaque body still writes
+// depth to hide fire behind the iron, including during close inspection.
+export function createTorchMaterial() {
+  return new THREE.MeshBasicMaterial({
+    map: torchModel.material.map,
+    vertexColors: true,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+    userData: { detachableTorch: true },
+  });
+}
+
+// Bake the flame in bracket space, before the instance or hand transform.
+// Upward and inward facets see the fire. The leather gets grazing light
+// along its edges and progressively less bounce below the binding.
+export function shadeTorch(geometry: THREE.BufferGeometry, lantern: THREE.Color) {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const tones =
+    geometry.getAttribute("color") ??
+    new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+  const tint = lantern.clone().lerp(new THREE.Color(0xfff0d0), 0.16);
+  const color = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i) - 0.61;
+    const nx = normal.getX(i),
+      ny = normal.getY(i),
+      nz = normal.getZ(i);
+    const h = 1.05 - y;
+    const direct = Math.max(0, (ny * h - nx * x - nz * z) / Math.hypot(x, h, z));
+    const edge = Math.abs(nx);
+    const crown = THREE.MathUtils.smoothstep(y, 0.48, 0.82);
+    const side = Math.max(0, 0.55 * nx + 0.45 * nz);
+    const bounce = (0.64 + 0.92 * side + 2.65 * edge ** 4) / (1 + 1.6 * h * h);
+    const incident = ((1.8 + 2.7 * crown) * direct) / (1 + 9 * h * h);
+    color
+      .copy(tint)
+      .multiplyScalar(bounce + incident)
+      .addScalar(0.19 + 0.17 * side);
+    tones.setXYZ(i, color.r, color.g, color.b);
+  }
+  geometry.setAttribute("color", tones);
+  tones.needsUpdate = true;
+}
