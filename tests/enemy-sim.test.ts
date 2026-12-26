@@ -321,6 +321,7 @@ describe("EnemySim", () => {
 
     expect(result.damage).toBe(0);
     expect(second.stagger).toBeGreaterThan(0);
+    expect(Math.abs(first.position.z - lane.origin.z)).toBeGreaterThan(0.05);
     expect((second.flingX ?? 0) * direction).toBeGreaterThan(0);
     expect(second.hitCooldown).toBeGreaterThan(0);
   });

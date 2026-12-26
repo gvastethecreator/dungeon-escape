@@ -246,16 +246,19 @@ function enemyPushScale(kind: EnemyKind): number {
 /** Fling one enemy without damage. The direction need not be normalized. */
 function pushEnemy(
   enemy: EnemySimBody,
-  impact: { knockback: number; lift: number; awayX: number; awayZ: number },
+  knockback: number,
+  lift: number,
+  awayX: number,
+  awayZ: number,
 ): void {
-  const length = Math.hypot(impact.awayX, impact.awayZ) || 1;
+  const length = Math.hypot(awayX, awayZ) || 1;
   const weight = enemyPushScale(enemy.kind);
   enemy.bounces = 0;
-  enemy.flingX = (impact.awayX / length) * impact.knockback * weight;
-  enemy.flingZ = (impact.awayZ / length) * impact.knockback * weight;
-  enemy.airVelocity = impact.lift * weight;
+  enemy.flingX = (awayX / length) * knockback * weight;
+  enemy.flingZ = (awayZ / length) * knockback * weight;
+  enemy.airVelocity = lift * weight;
   enemy.air = Math.max(enemy.air ?? 0, PACE.body.minAir);
-  enemy.stagger = PACE.body.stagger + impact.knockback * PACE.body.staggerPerSpeed;
+  enemy.stagger = PACE.body.stagger + knockback * PACE.body.staggerPerSpeed;
   enemy.attackPulse = 0;
   enemy.hitCooldown = Math.max(enemy.hitCooldown, PACE.body.hitDelay);
   enemy.moving = false;
@@ -390,12 +393,9 @@ export class Neighbours {
         const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
         if (inward <= 0) continue;
         if (dash) {
-          pushEnemy(body, {
-            knockback: PACE.push.speed,
-            lift: PACE.push.lift,
-            awayX: dx,
-            awayZ: dz,
-          });
+          // Split a group around the dash line, including a head-on collision.
+          const side = dx * z > dz * x ? -0.3 : 0.3;
+          pushEnemy(body, PACE.push.speed, PACE.push.lift, dx - dz * side, dz + dx * side);
           continue;
         }
         x -= (dx * inward) / distance;
@@ -467,6 +467,8 @@ export function tickEnemySim(
       continue;
     }
     if (isEnemyStaggered(enemy)) {
+      const startX = enemy.position.x;
+      const startZ = enemy.position.z;
       stepEnemyFling(enemy, delta, dungeon, ctx);
       const vx = enemy.flingX ?? 0;
       const vz = enemy.flingZ ?? 0;
@@ -476,6 +478,9 @@ export function tickEnemySim(
         speed > PACE.body.contactSpeed &&
         (enemy.bounces ?? 0) < PACE.body.transfers
       ) {
+        const travelX = enemy.position.x - startX;
+        const travelZ = enemy.position.z - startZ;
+        const travelSq = travelX * travelX + travelZ * travelZ;
         for (const other of grid.around(enemy.position)) {
           if (
             other === enemy ||
@@ -486,18 +491,27 @@ export function tickEnemySim(
           ) {
             continue;
           }
-          const dx = other.position.x - enemy.position.x;
-          const dz = other.position.z - enemy.position.z;
-          if (dx * dx + dz * dz > PACE.body.contactRadiusSq || dx * vx + dz * vz < 0) continue;
-          if (dungeon && !hasGridLineOfSight(dungeon, enemy.position, other.position, tileSize)) {
+          // A fast fling can pass the next body in a single tick. Use the
+          // closest point of the whole flight segment for contact and spread.
+          const dx = other.position.x - startX;
+          const dz = other.position.z - startZ;
+          const along = dx * travelX + dz * travelZ;
+          if (along < 0 || !travelSq) continue;
+          const t = Math.min(1, along / travelSq);
+          const sideX = dx - t * travelX;
+          const sideZ = dz - t * travelZ;
+          if (sideX * sideX + sideZ * sideZ > PACE.body.contactRadiusSq) continue;
+          if (dungeon && !hasGridLineOfSight(dungeon, enemy.position, other.position, tileSize))
             continue;
-          }
-          pushEnemy(other, {
-            knockback: Math.min(PACE.body.transferSpeed, speed * PACE.body.transferRatio),
-            lift: PACE.body.transferLift,
-            awayX: vx + dx * PACE.body.spread,
-            awayZ: vz + dz * PACE.body.spread,
-          });
+          const transfer = Math.min(PACE.body.transferSpeed, speed * PACE.body.transferRatio);
+          const forward = speed / Math.sqrt(travelSq);
+          pushEnemy(
+            other,
+            transfer,
+            PACE.body.transferLift,
+            travelX * forward + sideX * PACE.body.spread,
+            travelZ * forward + sideZ * PACE.body.spread,
+          );
           contacts += 1;
           enemy.bounces = (enemy.bounces ?? 0) + 1;
           other.bounces = enemy.bounces;
