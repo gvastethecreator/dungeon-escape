@@ -12,18 +12,18 @@ pwsh -File scripts/build-audio-pack.ps1
 
 ## Mix targets
 
-| Group           |                    Runtime gain |    Asset target | Effective bus target | Use                       |
-| --------------- | ------------------------------: | --------------: | -------------------: | ------------------------- |
-| ambience        |                            0.60 |        -29 LUFS |            ~-39 LUFS | Cave room tone            |
-| torch           |                  ambience ×0.69 |        -25 LUFS |            ~-36 LUFS | Nearby fire               |
-| sfx (pickups)   |                            0.84 | -21 to -19 LUFS |            ~-26 LUFS | Stones and powers         |
-| sfx (world)     |                            0.84 | -24 to -22 LUFS |     ~-31 to -30 LUFS | Doors and chests          |
-| sfx (hits/ends) |                            0.84 | -25 to -18 LUFS |     ~-27 to -24 LUFS | Damage, win, lose, portal |
-| stone footsteps | 0.84 group; 0.10–0.11 per asset |        -30 LUFS |             soft bed | Dry floors (left soft)    |
-| wet footsteps   | 0.84 group; 0.14–0.16 per asset |        -32 LUFS |             soft bed | Water masks (left soft)   |
-| threat          |                            0.72 | -24 to -18 LUFS |     ~-30 to -27 LUFS | Enemy voices              |
-| ui              |                            0.28 |        -32 LUFS |             soft bed | Soft menu clicks/ticks    |
-| music           |                           0.288 |        -16 LUFS |            under SFX | Scene and biome beds      |
+| Group           |                    Runtime gain |    Asset target | Effective bus target | Use                     |
+| --------------- | ------------------------------: | --------------: | -------------------: | ----------------------- |
+| ambience        |                            0.60 |        -29 LUFS |            ~-39 LUFS | Cave room tone          |
+| torch           |                  ambience ×0.69 |        -25 LUFS |            ~-36 LUFS | Nearby fire             |
+| sfx (pickups)   |                            0.84 | -21 to -19 LUFS |            ~-26 LUFS | Keys and powers         |
+| sfx (world)     |                            0.84 | -24 to -22 LUFS |     ~-31 to -30 LUFS | Doors and chests        |
+| sfx (hits/ends) |                            0.84 | -25 to -18 LUFS |     ~-27 to -24 LUFS | Damage, win, lose, gate |
+| stone footsteps | 0.84 group; 0.10–0.11 per asset |        -30 LUFS |             soft bed | Dry floors (left soft)  |
+| wet footsteps   | 0.84 group; 0.14–0.16 per asset |        -32 LUFS |             soft bed | Water masks (left soft) |
+| threat          |                            0.72 | -24 to -18 LUFS |     ~-30 to -27 LUFS | Enemy voices            |
+| ui              |                            0.28 |        -32 LUFS |             soft bed | Soft menu clicks/ticks  |
+| music           |                           0.288 |        -16 LUFS |            under SFX | Scene and biome beds    |
 
 Master defaults to `0.76`. Effective level ≈ file LUFS + asset gain + group gain + master. Per-asset gains in `GameAudio` were matched to measured Opus loudness; footsteps stay intentionally quiet.
 
@@ -45,7 +45,7 @@ A compressor at -12 dB / 12:1 limits overlap. Encode uses loudnorm plus a pre-Op
 | `ui-back`                      | Back / secondary actions                                    |
 | `ui-toggle`                    | Mute / CRT / checkbox toggles                               |
 | `ui-deny`                      | Disabled control feedback                                   |
-| `pickup-stone`                 | Magic stone bind                                            |
+| `pickup-key`                   | Key pickup                                                  |
 | `pickup-resolve`               | Health flask                                                |
 | `pickup-time-freeze`           | Time freeze power                                           |
 | `pickup-ward`                  | Luminous ward power                                         |
@@ -59,9 +59,9 @@ A compressor at -12 dB / 12:1 limits overlap. Encode uses loudnorm plus a pre-Op
 | `damage`                       | Player hit                                                  |
 | `lose`                         | Death end SFX (sting)                                       |
 | `win`                          | Escape end                                                  |
-| `portal-open`                  | Portal unlock / spawn                                       |
+| `gate-open`                    | Gate unlock / spawn                                         |
 | `music-biome-*`                | Exploration bed per biome (see `docs/BIOME-MUSIC.md`)       |
-| `music-biome-*-portal`         | Raised bed after four stones bind                           |
+| `music-biome-*-gate`           | Raised bed after four keys bind                             |
 | `music-lose`                   | Death bed (`Last Wick`)                                     |
 | `music-win`                    | Escape bed (`Open Air`)                                     |
 | `music-menu`                   | Welcome home bed (`Threshold Ember`)                        |
@@ -87,12 +87,12 @@ Sources live in `scripts/enemy-audio-sources.ts`. Rebuild with `build-audio-pack
 
 ## Spatial behavior
 
-`DungeonWorld.getAudioFrame()` exposes fire, stone, enemy, and portal positions. Listener follows the camera. One-shots use HRTF with inverse distance.
+`DungeonWorld.getAudioFrame()` exposes fire, key, enemy, and gate positions. Listener follows the camera. One-shots use HRTF with inverse distance.
 
 - Torch: ref 2.2 m, max 17 m
 - Pickups: ref 1.5–1.6 m, max 11–14 m
 - Enemy voices: ref 1.25–2.3 m, max 13–24 m
 - Doors / chest: ref 1.8–2 m, max 14–18 m
-- Portal: ref 3.5 m, max 28 m
+- The gate has a reference distance of 3.5 m and a maximum range of 28 m.
 
 Audio arms on the first pointer or keyboard gesture. Interrupted asset loads retry on the next gesture.

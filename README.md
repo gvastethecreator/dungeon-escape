@@ -24,13 +24,17 @@
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | ![Player profile and Hall of Escapes on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Ink map of a Frost dungeon with its danger profile in the Undercroft](docs/assets/screenshots/undercroft.webp) |
 | **Frost run · WebGL2**                                                                            | **Pause and run ledger**                                                                                         |
-| ![First-person Frost dungeon run with the four-stone HUD](docs/assets/screenshots/gameplay.webp)  | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
+| ![First-person Frost dungeon run with the run timer](docs/assets/screenshots/gameplay.webp)       | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
 
 The screenshots were captured from isolated local QA profiles with WebGL2 explicitly selected. They contain no personal save data or production credentials.
 
 ## Play
 
-Start a seeded campaign in the browser. Choose a biome, collect four stones, find the portal, and leave a mark in the Hall of Escapes. Keyboard, mouse, and touch controls share the same run rules.
+Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key opens the gate. Cross it to enter the next map with a fresh set of keys to find. Each gate is one-way. Escape through the final gate to enter the Hall of Escapes.
+
+Dash to dodge a creature or push it into another one. A dash deals no damage and needs a short cooldown. Jump between different walls to gain height.
+
+The four control profiles are **keyboard and mouse**, **trackpad**, **keyboard only** and **gamepad**. The default keyboard bindings use **Shift** to dash and **E** to interact.
 
 Use **Custom Run** to open the Undercroft. Draw a map, move and link its rooms, save it to a file, and play it.
 
@@ -49,7 +53,7 @@ Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom 
 
 - Seeded dungeon layouts with local replayable saves
 - Eleven biome identities with enemies, props, hazards, and spatial audio
-- First-person keyboard, mouse, and touch play
+- Four control profiles and touch controls
 - The Undercroft map editor and an in-game minimap
 - Local-first player state plus an optional authority-service boundary
 - A Cloudflare Worker and D1 path for the Hall of Escapes

@@ -45,7 +45,6 @@ bun run lint
 bun run fmt:check
 bun run audit:runtime-assets
 bun run smoke:mobile
-bun run smoke:multi-floor
 ```
 
 `bun run clean` removes only `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.scratch/build/`, `.code-review-graph/`, and `.wrangler/tmp/`. It preserves other scratch files, logs, PID files, capture trees, and local notes.
@@ -70,33 +69,25 @@ when their sampling settings match. Keep source readiness and disposal in `Asset
 
 Campaigns and the Undercroft call the same synchronous TypeScript generator in `mapgen/index.ts`
 through `src/dungeon/generateDungeon.ts`. `src/undercroft/` is the map editor behind Custom Run.
-It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` aligns the
-stairs, and `roomBeats.ts` assigns encounters, objectives and rests to rooms by ID.
+It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` builds a deterministic sequence of maps. `roomBeats.ts` assigns room roles by ID.
+
+Each map has a bone key, an iron key, an eye key and a crown key. `QuestState` opens the gate when all four distinct IDs have been collected. Each gate loads the next map in a new scene. Campaigns continue into the next biome. Only the last gate ends a campaign. The gate on a custom map ends that run.
 
 `src/main.ts` connects the game to the page. The HUD, input and pause controls live in
 `src/ui/`. Use `src/debug/RendererInspector.ts` to inspect the active renderer.
 WebGL2 uses GLSL. WebGPU uses TSL and renders directly until CRT, a hazard, water or
 critical health requires the post-processing pass.
 
-`LocalRunSave.ts` stores version 6 runs, with the map document for Undercroft runs. `RunResumeMapping.ts` restores player state,
-equipment and cleared arenas by floor. The previous generator used different layouts for
-the same seeds. On the first load of a version 1–4 run, the welcome screen explains why
-the game removed that run. The player keeps their profile and settings.
+`LocalRunSave.ts` stores version 7 runs, including the map document for Undercroft runs. The game discards saves from versions 1 through 6 with a notice and keeps profile and settings. `RunResumeMapping.ts` restores the current map and collected keys. On gate descent it clears exploration, key times and gate state while carrying health, equipment and the run clock forward.
 
-## Game feel
+## Movement and controls
 
-The game aims for dark rooms, precise movement and readable combat. `FirstPersonController`
-owns ground acceleration and braking; the play entry uses those defaults. Camera bob and
-sprint FOV follow actual movement. The exploration beam follows camera pitch as well as yaw.
+The four control profiles are keyboard and mouse, trackpad, keyboard only and gamepad. The default keyboard actions are Shift for dash and E for interaction. `FirstPersonController` handles acceleration, braking and jumps. A dash pushes creatures without dealing damage. A pushed creature can push others. Consecutive wall jumps require different walls.
 
 Decoration UVs stay half a texel inside their atlas cells. Keep authored color and ceiling
 fill consistent in the GLSL and TSL material paths without adding lights or texture files.
 
-Enemy contact starts an attack animation. At the base attack rate, the strike follows a
-0.2-second windup and rechecks distance, height and grid line of sight; recovery lasts another
-0.2 seconds. Difficulty modifiers scale this timing. Only skirmish, treasure and stone rooms
-start with enemies. `EncounterDirector.ts` schedules arena waves, ambushes and hunters.
-Adjust the opening packs and rest times in `PaceTuning.ts`.
+Enemy attacks recheck range, height and line of sight before dealing damage. The dash guard blocks enemy contact briefly. Hazard damage follows its own timing.
 
 ## Runtime assets
 
@@ -107,7 +98,7 @@ bun run optimize:runtime-assets
 bun run audit:runtime-assets
 ```
 
-The optimizer converts runtime rasters to WebP and writes each image at `floor(source / 2)` on both axes. Pixel-art families use nearest-neighbor sampling; continuous art uses Lanczos. Published animation atlases and generated pickup or stone icons keep their authored runtime dimensions. The generated manifest is `assets-source/runtime-optimization-manifest.json`. Re-running the command is idempotent when the published files match that manifest. `bun run optimize:runtime-assets` needs that local tree. `bun run audit:runtime-assets` always audits the tracked runtime package and adds manifest hash and dimension verification when the local manifest is available.
+The optimizer converts runtime rasters to WebP and writes each image at `floor(source / 2)` on both axes. Pixel-art families use nearest-neighbor sampling; continuous art uses Lanczos. Published animation atlases and generated pickup or key icons keep their authored runtime dimensions. The generated manifest is `assets-source/runtime-optimization-manifest.json`. Re-running the command is idempotent when the published files match that manifest. `bun run optimize:runtime-assets` needs that local tree. `bun run audit:runtime-assets` always audits the tracked runtime package and adds manifest hash and dimension verification when the local manifest is available.
 
 The audit rejects source-only folders, orphan enemy atlases, PNG/JPEG runtime files, broken concrete URLs, and any output whose dimensions, byte size, or SHA-256 differ from the manifest. `cloudflare:deploy` runs this audit before the production build. A push to `main` runs the same command and serves the game at `https://dungeon.gvaste.dev`.
 

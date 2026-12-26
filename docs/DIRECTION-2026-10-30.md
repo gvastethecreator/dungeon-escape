@@ -1,4 +1,6 @@
-# Direction: brawl your way out
+# Archived combat design from October 2026
+
+> Superseded on December 25, 2026. See [Play](../README.md#play) for the current escape rules.
 
 Dungeon Escape is a boomer shooter that you play as an escape. You enter a seeded dungeon,
 fight through rooms with fists, boots and whatever the chests give you, bind four stones,
