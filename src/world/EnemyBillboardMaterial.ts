@@ -1,3 +1,4 @@
+import { creatureTint } from "../systems/LivingLight";
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -85,6 +86,7 @@ export function resolveEnemyBiomeMaterialPalette(
 }
 
 type EnemyBillboardUserData = {
+  creatureLight?: THREE.Color;
   enemyAtlasFrame?: THREE.Vector4;
   enemyFreezeAmount?: { value: number };
   enemyBiomeMood?: string;
@@ -106,6 +108,7 @@ export function applyEnemyBillboardUserData(
   freezeAmount: { value: number },
 ): void {
   material.name = "Lit enemy billboard material";
+  material.userData.creatureLight = new THREE.Color(0);
   material.userData.enemyAtlasFrame = atlasFrame;
   material.userData.enemyFreezeAmount = freezeAmount;
   material.userData.enemyBiomeMood = mood.id;
@@ -156,6 +159,7 @@ export function createEnemyBillboardMaterialGlsl(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uEnemyAtlasFrame = { value: atlasFrame };
     shader.uniforms.uEnemyFreeze = freezeAmount;
+    shader.uniforms.uCreature = { value: material.userData.creatureLight };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -172,7 +176,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform float uEnemyFreeze;",
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform float uEnemyFreeze; uniform vec3 uCreature;",
       )
       .replace(
         "#include <alphatest_fragment>",
@@ -185,7 +189,7 @@ export function createEnemyBillboardMaterialGlsl(
           "  vec3 enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), 0.22);",
           "  diffuseColor.rgb = mix(diffuseColor.rgb, enemyCold, enemyFreeze * 0.94);",
           "}",
-          `float shade = vEyes.x == 0.0 ? 1.0 : ${look.albedo};`,
+          `float shade = vEyes.x == 0.0 || vEyes.y < 0.0 ? 1.0 : ${look.albedo};`,
           "diffuseColor.rgb *= shade;",
           "#include <alphatest_fragment>",
         ].join("\n"),
@@ -195,11 +199,14 @@ export function createEnemyBillboardMaterialGlsl(
         [
           "#include <emissivemap_fragment>",
           `totalEmissiveRadiance *= shade;
+          vec3 spark = vEyes.y < 0.0 || vEyes.x == 0.0 ? uCreature : vec3(1.0,0.002,0.001);
+          float mark = max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
+          totalEmissiveRadiance += uCreature * shade * mark * (0.14 + 0.52 * smoothstep(0.18,0.75,mark));
           if (vEyes.x>0.0) {
-            float d = min(distance(vEyePixel,vEyes.xy),distance(vEyePixel,vEyes.zw));
+            float d = min(distance(vEyePixel,abs(vEyes.xy)),distance(vEyePixel,vEyes.zw));
             float glow = 1.0-smoothstep(0.0,${look.eyeHalo.toFixed(2)},d);
             float core = 1.0-smoothstep(0.0,${look.eyeRadius},d);
-            totalEmissiveRadiance += vec3(1.0,0.002,0.001)*(core*${look.eyePower.toFixed(2)}+glow*0.48);
+            totalEmissiveRadiance += spark * (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
           }`,
           "totalEmissiveRadiance *= (1.0 - clamp(uEnemyFreeze, 0.0, 1.0) * 0.72);",
         ].join("\n"),
@@ -257,6 +264,14 @@ export function setEnemyBillboardFrame(
   if (!target) return;
   // Each batch keeps one creature. Tune its response to the room lights
   // only on the first bind, while the UV rect still spans the full sheet.
+  if (target.w === 1) {
+    const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
+    if (kind) {
+      const tint = (material as EnemyBillboardMaterial).userData.creatureLight;
+      tint?.setHex(creatureTint[kind]);
+      if (kind === "imp" || kind === "ghost") tint?.multiplyScalar(2.8);
+    }
+  }
   if (target.w === 1 && material.userData.enemyBiomeMood === "frost") {
     const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
     if (kind === "carrion" || kind === "goblin" || kind === "ghost" || kind === "imp") {

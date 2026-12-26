@@ -306,19 +306,24 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
 
       const upperFire = handles.fireEffects.find(
         (candidate) =>
-          residentFloorIndex(candidate.root, handles) === upperFloor && candidate.light !== null,
+          residentFloorIndex(candidate.root, handles) === upperFloor && candidate.audio !== false,
       )!;
       const firePosition = upperFire.root.getWorldPosition(new THREE.Vector3());
-      // Dynamic fire lights are no longer global orphans: their local
-      // position gets one slab transform through the resident root.
-      expect(residentFloorIndex(upperFire.light!, handles)).toBe(upperFloor);
-      expect(upperFire.light!.position.y).toBeGreaterThan(0);
-      expect(upperFire.light!.position.y).toBeLessThan(4.4);
-      expect(upperFire.light!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-        upperFire.light!.position.y,
-        5,
-      );
       world.updateEffects(0.016, firePosition);
+      // The nearest fire must light its own slab via a pooled light.
+      const flame = upperFire.flame.getWorldPosition(new THREE.Vector3());
+      const light = handles.residentFloors[0]!.root.children.find(
+        (object): object is THREE.PointLight =>
+          object instanceof THREE.PointLight &&
+          object.intensity > 0 &&
+          object.layers.isEnabled(0) &&
+          object.position.distanceTo(flame) < 0.0001,
+      )!;
+      expect(upperFire.light).toBeNull();
+      expect(residentFloorIndex(light, handles)).toBe(upperFloor);
+      expect(light.position.y).toBeGreaterThan(0);
+      expect(light.position.y).toBeLessThan(4.4);
+      expect(light.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(light.position.y, 5);
       const audio = world.getAudioFrame();
       expect(
         audio.fires.some(

@@ -1,3 +1,4 @@
+import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { CreatureVoice, DungeonAudioFrame } from "../audio/GameAudio";
 import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gridCollision";
@@ -61,6 +62,7 @@ import {
 } from "../game/AnnihilationPulse";
 import { AnnihilationPulseVfx } from "./AnnihilationPulseVfx";
 import {
+  handTorchBurnFactor,
   HAND_TORCH_REPEL_RADIUS,
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
@@ -254,6 +256,8 @@ export class DungeonWorld {
   private readonly group = new THREE.Group();
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
+  private readonly localLight = new LocalLightGrid();
+  private readonly handLight = new THREE.Vector3();
   private readonly surfaceMaterials: ReturnType<typeof createRoomSurfaceMaterials>;
   private readonly textureLifecycle: DungeonWorldTextureLifecycle;
   private readonly staticResourceCatalog = new StaticResourceCatalog();
@@ -400,7 +404,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials();
+    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight);
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
@@ -421,10 +425,12 @@ export class DungeonWorld {
   private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
+    if (this.activeFloorRuntime) this.localLight.bind(this.activeFloorRuntime, this.activeMood.id);
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 
   private releaseStaticHandles(): void {
+    this.localLight.clear();
     this.activeFloorRuntime = null;
     this.activeEnemyRuntime = null;
     this.activeMinimapProjection = null;
@@ -1114,6 +1120,8 @@ export class DungeonWorld {
           impacts: blast.impacts,
           seed: this.elapsed * 17.13 + player.x * 3.1 + player.z,
         });
+        // Input follows the effects tick. Light the stone on the first flash frame too.
+        this.updateLocalLight(player);
         this.shotgunFireScratch.position.x = muzzle.x;
         this.shotgunFireScratch.position.y = muzzle.y;
         this.shotgunFireScratch.position.z = muzzle.z;
@@ -1371,7 +1379,12 @@ export class DungeonWorld {
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
-  updateEffects(delta: number, viewerPosition?: THREE.Vector3Like, frameDelta = delta): void {
+  updateEffects(
+    delta: number,
+    viewerPosition?: THREE.Vector3Like,
+    handLight?: THREE.Vector3Like,
+    frameDelta = delta,
+  ): void {
     this.elapsed += delta;
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
@@ -1402,6 +1415,8 @@ export class DungeonWorld {
     if (runtime) {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
+        reducedMotion: this.reducedMotion,
+        moodId: this.activeMood.id,
         delta,
         elapsed: this.elapsed,
         viewerPosition,
@@ -1417,7 +1432,25 @@ export class DungeonWorld {
         ambientBeams: runtime.ambientBeams,
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
+      this.handLight.copy(handLight ?? viewer);
+      this.updateLocalLight(viewer);
     }
+  }
+
+  private updateLocalLight(viewer: THREE.Vector3Like): void {
+    if (!this.dungeon || !this.activeFloorRuntime) return;
+    this.localLight.update(
+      this.activeFloorRuntime,
+      this.dungeon,
+      this.tileSize,
+      viewer,
+      this.elapsed,
+      this.reducedMotion,
+      this.timeFreezeRemaining > 0,
+      handTorchBurnFactor(this.handTorchRemaining),
+      this.handLight,
+      this.shotgunFlash,
+    );
   }
 
   /** Apply distance/billboard visibility before shader warmup sees the scene. */
@@ -1799,6 +1832,7 @@ export class DungeonWorld {
     this.clear();
     this.staticScene.dispose();
     this.staticResourceCatalog.dispose();
+    this.localLight.map.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.

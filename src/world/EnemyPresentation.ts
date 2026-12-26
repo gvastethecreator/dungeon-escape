@@ -281,11 +281,19 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      if (actor.pursuer?.active) {
+      if (actor.pursuer?.active || eyeLayout(frame.moodId, actor.kind)) {
         const eyes = eyeLayout(frame.moodId, actor.kind)?.[frameIndex + (attacking ? 4 : 0)];
+        // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
         if (eyes)
-          batch.eyeAttribute.setXYZW(actor.instanceIndex, eyes[0], eyes[1], eyes[2], eyes[3]);
-        else batch.eyeAttribute.setXYZW(actor.instanceIndex, -1, 0, 0, 0);
+          batch.eyeAttribute.setXYZW(
+            actor.instanceIndex,
+            eyes[0],
+            actor.pursuer?.active ? eyes[1] : -eyes[1],
+            eyes[2],
+            eyes[3],
+          );
+        else
+          batch.eyeAttribute.setXYZW(actor.instanceIndex, actor.pursuer?.active ? -1 : 0, 0, 0, 0);
         batch.eyeAttribute.needsUpdate = true;
       }
       setEnemyBillboardInstanceFrame(

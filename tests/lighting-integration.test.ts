@@ -76,10 +76,13 @@ describe("integrated dungeon lighting", () => {
       PLAYER_LANTERN_TUNING.forwardIntensity * getDungeonMood("ash").playerLightScale,
       5,
     );
-    expect(rig.getLanternBeamIntensity()).toBeGreaterThan(PLAYER_LANTERN_TUNING.intensity * 0.35);
+    expect(rig.getLanternBeamIntensity()).toBeGreaterThan(
+      PLAYER_LANTERN_TUNING.forwardIntensity * 0.11,
+    );
     const beam = scene.getObjectByName("Player forward exploration beam") as THREE.SpotLight;
     expect(beam).toBeInstanceOf(THREE.SpotLight);
-    expect(beam.position.z).toBeLessThan(player.z);
+    expect(beam.position.z).toBeGreaterThan(player.z);
+    expect(beam.distance).toBeCloseTo(4.7);
     expect(beam.target.position.z).toBeLessThan(beam.position.z);
     for (const pitch of [-0.8, 0.8]) {
       forward.set(0, Math.sin(pitch), -Math.cos(pitch));
@@ -132,7 +135,7 @@ describe("integrated dungeon lighting", () => {
     const source = await Bun.file(
       new URL("../src/world/StaticDungeonScene.ts", import.meta.url),
     ).text();
-    expect(source).toContain("detachFireLight");
+    expect(source).toContain("this.removeFireLight(torch.root, torch.light, torch.halos)");
     expect(source).not.toContain("effect.light.visible");
   });
 
@@ -143,7 +146,7 @@ describe("integrated dungeon lighting", () => {
     expect(source).toContain('this.activeMood.id === "backrooms"');
     expect(source).toContain("private addBackroomsLightProps");
     expect(source).toContain("audio: false");
-    expect(source).toContain("MAX_DYNAMIC_FIRE_LIGHTS - this.dynamicFireLightCount");
+    expect(source).toContain("Math.min(MAX_DYNAMIC_FIRE_LIGHTS, anchors.length)");
   });
 
   test("every mood keeps interior IBL intensity low and fog usable", () => {
@@ -208,11 +211,24 @@ describe("integrated dungeon lighting", () => {
     expect(sunken.r).toBeGreaterThan(authored.r);
     expect(resolvedHsl.s).toBeLessThan(authoredHsl.s);
     expect(resolvedHsl.l).toBeGreaterThan(authoredHsl.l);
+
+    const rig = new LightingRig(new THREE.Scene());
+    for (const id of ["frost", "sunken", "fungal", "ancient"] as const) {
+      rig.applyMood(getDungeonMood(id));
+      rig.update(1 / 60, new THREE.Vector3(), null, undefined, 1, 1, 1);
+      const flame = new THREE.Color(rig.getLanternColorHex());
+      if (id === "ancient") expect(flame.r).toBeGreaterThan(flame.g);
+      else {
+        expect(flame.b).toBeGreaterThan(flame.r);
+        if (id === "frost") expect(flame.b).toBeGreaterThan(flame.g);
+        else expect(flame.g).toBeGreaterThan(flame.b);
+      }
+    }
   });
 
   test("side fill keeps biome identity while lifting dark palette swatches", () => {
-    expect(INTERIOR_LIGHT_TUNING.rimScale).toBeGreaterThanOrEqual(50);
-    expect(INTERIOR_LIGHT_TUNING.rimScale).toBeLessThanOrEqual(70);
+    expect(INTERIOR_LIGHT_TUNING.rimScale).toBeGreaterThanOrEqual(0.65);
+    expect(INTERIOR_LIGHT_TUNING.rimScale).toBeLessThanOrEqual(0.72);
     const ids = listDungeonMoodIds();
     const resolved = ids.map((id) => resolveInteriorRimColor(getDungeonMood(id).rimColor));
     expect(new Set(resolved).size).toBe(ids.length);
@@ -231,8 +247,8 @@ describe("integrated dungeon lighting", () => {
         MATERIAL_FILL_TUNING.intensity *
         getDungeonMood(id).bounceScale *
         INTERIOR_LIGHT_TUNING.bounceScale;
-      expect(fill).toBeGreaterThanOrEqual(0.62);
-      expect(fill).toBeLessThanOrEqual(0.82);
+      expect(fill).toBeGreaterThanOrEqual(0.018);
+      expect(fill).toBeLessThanOrEqual(0.024);
     }
   });
 
@@ -333,10 +349,10 @@ describe("integrated dungeon lighting", () => {
     expect(mat.side).toBe(THREE.DoubleSide);
     expect(mat.forceSinglePass).toBe(true);
     expect(mat.defines?.AMBIENT_STRATA_PROFILE).toBe(1);
-    expect(mat.fragmentShader).toContain("bayer4");
-    expect(mat.fragmentShader).toContain("quantize5Bit");
+    expect(mat.fragmentShader).toContain("valueNoise3(drift");
+    expect(mat.fragmentShader).not.toContain("retroDensityBand");
     expect(mat.fragmentShader).toContain("vBeamUv");
-    expect(mat.fragmentShader).toContain("coarseFlow");
+    expect(mat.fragmentShader).toContain("motes");
     expect(mat.vertexShader).toContain("aBeamLayer");
     expect(mat.vertexShader).toContain("aStratumPhase");
     expect(mat.fragmentShader).toContain("#include <tonemapping_fragment>");

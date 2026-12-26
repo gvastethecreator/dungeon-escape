@@ -210,8 +210,7 @@ describe("StaticDungeonScene", () => {
       expect(material.blending).toBe(THREE.NormalBlending);
       expect(effect.baseIntensity).toBe(6.5);
       expect(effect.cutoffDistance).toBe(5.5);
-      expect(effect.light?.intensity).toBe(6.5);
-      expect(effect.light?.distance).toBe(5.5);
+      expect(effect.light).toBeNull(); // Nearby fixtures share the six pooled lights.
       expect(effect.flameDetails).toHaveLength(1);
       expect(effect.flameDetails[0]).toBeInstanceOf(THREE.Points);
       expect(effect.halos).toHaveLength(1);
@@ -542,7 +541,7 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 26,
         beams: 7,
-        lights: 16,
+        lights: 12,
         props: 232,
       });
       expect(
@@ -560,7 +559,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.ambientBeams[0]!.geometry.userData.triangles).toBe(36);
       expect(ambientMaterial.fragmentShader).toContain("#include <tonemapping_fragment>");
       expect(ambientMaterial.fragmentShader).toContain("#include <colorspace_fragment>");
-      expect(classic.gateBeam?.userData.profile).toBe("signal-smooth");
+      expect(classic.gateBeam?.userData.profile).toBe("retro-crossed-strata");
+      expect(classic.gateBeam?.geometry.userData.closedVolume).toBe(false);
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
@@ -569,7 +569,8 @@ describe("StaticDungeonScene", () => {
       expect(group.getObjectByName("Descent gate")).toBeDefined();
       expect(group.getObjectByName("Portcullis")).toBeDefined();
       expect(group.getObjectByName("Entry hatch")).toBeDefined();
-      expect(group.getObjectByName("Torch floor light pool")).toBeDefined();
+      expect(group.getObjectByName("Torch floor light pool")).toBeUndefined();
+      expect(classic.fireEffects.every((fire) => fire.light === null)).toBe(true);
       expect(classic.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
       expect(new Set(classic.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(4);
 
@@ -594,8 +595,8 @@ describe("StaticDungeonScene", () => {
         ceilingTiles: 672,
         hazardTiles: 4,
         pickups: 39,
-        beams: 7,
-        lights: 13,
+        beams: 5,
+        lights: 12,
         props: 234,
       });
       expect(backrooms.solidCells.size).toBe(20);
@@ -677,7 +678,7 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 26,
         beams: 7,
-        lights: 16,
+        lights: 12,
         props: 232,
         reserveEnemies: 35,
       });

@@ -10,6 +10,8 @@ export interface PovFeelInput {
   speedRatio: number;
   /** Nearest hostile distance in world units, or null when none nearby. */
   threatDistance: number | null;
+  /** Limit colour separation on small eye highlights without changing impact effects. */
+  threatFringeScale?: number;
   /**
    * Residual hit trauma 0..1. Starts at 1 on damage and decays over a few
    * seconds so the camera keeps shaking after the impact.
@@ -126,7 +128,7 @@ export function computePovFeel(input: PovFeelInput): PovFeelTarget {
   );
 
   let chromatic =
-    POV_CHROMATIC_MAX * smoothstep(0.08, 1, threat) +
+    POV_CHROMATIC_MAX * (input.threatFringeScale ?? 1) * smoothstep(0.08, 1, threat) +
     POV_HIT_CHROMATIC * hitFeel +
     POV_EXHAUST_CHROMATIC * exhaustFeel +
     POV_BOOST_CHROMATIC * boost * (0.55 + 0.45 * Math.max(speed, sprintBlend));

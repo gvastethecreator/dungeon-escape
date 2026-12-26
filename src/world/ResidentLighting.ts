@@ -65,26 +65,6 @@ export function tintResidentLights(
     }
   }
 }
-/** Per-world radial pool texture for fake light pooling under wall fires. */
-export function createTorchFloorPoolTexture(): THREE.Texture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (!context) {
-    return new THREE.Texture();
-  }
-  const gradient = context.createRadialGradient(64, 64, 4, 64, 64, 63);
-  gradient.addColorStop(0, "rgba(255, 196, 128, 0.5)");
-  gradient.addColorStop(0.42, "rgba(214, 148, 84, 0.22)");
-  gradient.addColorStop(1, "rgba(120, 70, 34, 0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 export function createStaticContactShadowTexture(): THREE.Texture {
   const canvas = document.createElement("canvas");
   canvas.width = 96;
@@ -104,31 +84,6 @@ export function createStaticContactShadowTexture(): THREE.Texture {
   return texture;
 }
 
-/** Cheap warm pool where torchlight lands on the floor — sells range without a real shadow pass. */
-export function createTorchFloorPool(
-  position: THREE.Vector3,
-  facing: THREE.Vector3,
-  texture: THREE.Texture,
-): THREE.Mesh {
-  const pool = new THREE.Mesh(
-    new THREE.CircleGeometry(1.55, 20),
-    new THREE.MeshBasicMaterial({
-      map: texture,
-      color: 0xd89a58,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    }),
-  );
-  pool.name = "Torch floor light pool";
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(position.x + facing.x * 0.5, 0.028, position.z + facing.z * 0.5);
-  pool.renderOrder = 2;
-  pool.userData.baseOpacity = 0.45;
-  return pool;
-}
 /** Blend an authored practical light into the active biome without flattening its source identity. */
 export function biomeTintedLightColor(base: number, mood: DungeonMood, strength = 0.62): number {
   return new THREE.Color(base)

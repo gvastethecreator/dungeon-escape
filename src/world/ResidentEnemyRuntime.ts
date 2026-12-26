@@ -2,7 +2,6 @@ import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
 import {
-  canOccupy,
   gridToWorld,
   worldToGrid,
   WorldColliderSpatialIndex,
@@ -63,7 +62,6 @@ import {
 } from "./FloorOccupancyGrid";
 import { resolveEnemyArchetypeTable } from "./EnemyBiomeMods";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
-import { GlowSpriteBatch } from "./GlowSpriteVfx";
 import { EnemyPathField } from "./EnemyPathField";
 import {
   PURSUER_CAP,
@@ -167,8 +165,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   readonly dungeon: DungeonData;
   readonly root = new THREE.Group();
   readonly floorSlabY: number;
-  private readonly halos: GlowSpriteBatch;
-  private readonly haloPosition = new THREE.Vector3();
   private readonly path: EnemyPathField;
   private archetypes?: EnemySimContext["archetypes"];
   private lastDifficulty = -1;
@@ -256,8 +252,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     };
     this.roomCount = Math.max(1, input.dungeon.rooms.filter((room) => room.role === "room").length);
     this.activationRandom = createSeededRandom(`${input.dungeon.seed}:difficulty-activation`);
-    this.halos = new GlowSpriteBatch("Pursuer halos", "soft", PURSUER_CAP, input.textureSink);
-    this.root.add(this.halos.mesh);
     this.root.name = `Dungeon resident enemies ${this.floorIndex + 1}`;
     this.root.userData.floorIndex = this.floorIndex;
     this.root.visible = false;
@@ -760,32 +754,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       moodId: input.moodId,
       trail: input.trail,
     });
-    this.halos.begin();
-    for (const actor of this.pursuerSeats) {
-      if (!actor.pursuer?.active || actor.defeated) continue;
-      const p = actor.position;
-      this.haloPosition
-        .set(p.x - input.player.x, 0, p.z - input.player.z)
-        .setLength(0.08)
-        .add(p);
-      // Fit the soft disc above the floor and inside nearby masonry even when
-      // its billboard turns toward a player looking down from a jump.
-      let radius = Math.min(p.y, actor.baseScale.y * PURSUER_PRESENTATION.haloSize * 0.5);
-      while (
-        radius > 0.1 &&
-        !canOccupy(this.dungeon, this.haloPosition, this.input.tileSize, radius)
-      ) {
-        radius *= 0.9;
-      }
-      this.halos.upright(
-        this.haloPosition,
-        radius * 2,
-        0x960404,
-        PURSUER_PRESENTATION.haloOpacity * actor.spawnReveal * actor.phaseVisibility,
-        actor.yaw,
-      );
-    }
-    this.halos.end();
   }
 
   defeat(actor: ResidentEnemyActor): void {
@@ -814,8 +782,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.disposed = true;
     this.root.parent?.remove(this.root);
     try {
-      this.root.remove(this.halos.mesh);
-      this.halos.dispose();
       resourceDisposer.dispose(this.root);
     } finally {
       this.root.clear();

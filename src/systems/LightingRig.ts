@@ -1,3 +1,4 @@
+import { flameStrength, torchTint } from "./LivingLight";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -72,6 +73,9 @@ export class LightingRig {
     PLAYER_LANTERN_TUNING.intensity * DEFAULT_MOOD.playerLightScale;
   private basePlayerBeamIntensity =
     PLAYER_LANTERN_TUNING.forwardIntensity * DEFAULT_MOOD.playerLightScale;
+  private readonly flame = new THREE.Color(0xff882e);
+  private readonly cool = new THREE.Color(0xb4cdf0);
+  private elapsed = 0;
   private envBound = false;
   private readonly fogScratch = new THREE.Color();
   private readonly mistScratch = new THREE.Color();
@@ -148,6 +152,7 @@ export class LightingRig {
     this.fog.color.copy(this.fogScratch).lerp(this.mistScratch, airBlend);
     this.fog.density = this.baseFogDensity;
 
+    this.fog.color.multiplyScalar(0.056);
     // Match the far plane to fully obscured surfaces at the end of long halls.
     this.scene.background = this.fog.color;
     this.hemisphere.color.setHex(mood.hemiSky);
@@ -160,15 +165,14 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
-    // Ancient's warm practicals stay in the room. The moving fill is bounced skylight.
-    const ancient = mood.id === "ancient";
-    const lanternColor = ancient ? mood.surfaceTint : resolvePlayerLanternColor(mood.lanternColor);
-    this.playerFill.color.setHex(lanternColor);
-    this.playerBeam.color.setHex(lanternColor);
-    this.basePlayerLightIntensity =
-      PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale * (ancient ? 0.36 : 1);
-    this.basePlayerBeamIntensity =
-      PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale * (ancient ? 0.46 : 1);
+    this.flame.setHex(torchTint(mood.id, 0xff882e));
+    this.cool
+      .setHex(0xadc0da)
+      .lerp(new THREE.Color(resolvePlayerLanternColor(mood.lanternColor)), 0.16);
+    this.playerFill.color.copy(this.cool);
+    this.playerBeam.color.copy(this.cool);
+    this.basePlayerLightIntensity = PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale;
+    this.basePlayerBeamIntensity = PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale;
     this.playerFill.intensity = this.basePlayerLightIntensity;
     this.playerBeam.intensity = this.basePlayerBeamIntensity;
     if (this.scene.environment) {
@@ -281,6 +285,11 @@ export class LightingRig {
     viewForward?: THREE.Vector3,
     explorationFogMultiplier = 1,
     lanternIntensityMultiplier = 1,
+    burn = 0,
+    reducedMotion = false,
+    clarity = false,
+    curseFog = 1,
+    handLight?: THREE.Vector3,
   ): void {
     const rest = this.lanternRest;
     if (rest.active) {
@@ -297,7 +306,12 @@ export class LightingRig {
       rest.active = false;
     }
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
-    const ancient = this.mood.id === "ancient";
+    this.elapsed += delta;
+    const flutter = (flameStrength(this.elapsed, 0, reducedMotion) - 1) * burn;
+    this.playerFill.color.copy(this.cool).lerp(this.flame, burn);
+    this.playerBeam.color.copy(this.playerFill.color);
+    this.playerFill.distance = 4.4 + 7.6 * burn + (clarity ? 3 : 0);
+    this.playerBeam.distance = 4.7 + 8.3 * burn + (clarity ? 7 : 0);
     this.target.copy(player);
     this.forwardScratch.set(0, 0, -1);
     if (viewForward) {
@@ -305,40 +319,41 @@ export class LightingRig {
       this.forwardScratch.y = 0;
       if (this.forwardScratch.lengthSq() > 1e-6) this.forwardScratch.normalize();
       else this.forwardScratch.set(0, 0, -1);
-      this.target.addScaledVector(
-        this.forwardScratch,
-        ancient ? -1.65 : -PLAYER_LANTERN_TUNING.backwardOffset,
-      );
+      this.target.addScaledVector(this.forwardScratch, -PLAYER_LANTERN_TUNING.backwardOffset);
     }
     this.target.y += 0.82;
-    this.playerFill.position.lerp(this.target, ancient ? 1 : 1 - Math.exp(-10 * delta));
+    if (handLight) {
+      this.target.lerp(handLight, burn);
+      this.target.y += flutter * 0.5;
+    }
+    this.playerFill.position.copy(this.target);
 
     this.beamOrigin.copy(player);
     this.beamOrigin.y += 0.72;
     if (viewForward) {
-      this.beamOrigin.addScaledVector(
-        this.forwardScratch,
-        ancient ? -1.8 : PLAYER_LANTERN_TUNING.forwardOffset,
-      );
+      this.beamOrigin.addScaledVector(this.forwardScratch, -1.15);
     }
+    if (handLight) this.beamOrigin.lerp(handLight, burn * 0.74);
     this.beamAim
       .copy(viewForward ?? this.forwardScratch)
       .normalize()
       .multiplyScalar(8);
     this.beamAim.add(this.beamOrigin);
     this.beamAim.y -= 0.35;
-    this.playerBeam.position.lerp(this.beamOrigin, ancient ? 1 : 1 - Math.exp(-12 * delta));
-    this.playerBeamTarget.position.lerp(this.beamAim, ancient ? 1 : 1 - Math.exp(-12 * delta));
+    this.playerBeam.position.copy(this.beamOrigin);
+    this.playerBeamTarget.position.copy(this.beamAim);
     this.playerBeamTarget.updateMatrixWorld();
 
     const threat = nearestThreat !== null && nearestThreat < 6 ? 1 - nearestThreat / 6 : 0;
     // Keep a few tiles of sight in unexplored rooms. Soften the densest fog
     // without changing the escape phase or the underlying exploration curve.
+    // In the darker rooms, compress exploration first so unexplored cells
+    // cannot absorb the curse into the normal fog ceiling.
     const fog = THREE.MathUtils.clamp(explorationFogMultiplier, 0.08, 9.5);
     const depth = fog <= 2.2 ? fog : 2.2 + (fog - 2.2) * 0.14;
     this.fog.density = THREE.MathUtils.damp(
       this.fog.density,
-      this.baseFogDensity * depth * (1 - threat * 0.14),
+      this.baseFogDensity * depth * curseFog * (1 - threat * 0.14),
       1.7,
       delta,
     );
@@ -352,16 +367,18 @@ export class LightingRig {
       }
     }
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
-    const threatBoost = threat * PLAYER_LANTERN_TUNING.threatBoost;
+    const boost = (clarity ? 4.6 : 1) * (1 + flutter);
+    // Preserve the hand's throw and the illuminated side of nearby props.
+    // When empty, only the stones directly around the feet catch the fill.
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      (this.basePlayerLightIntensity + threatBoost * 0.45) * lanternMul,
+      this.basePlayerLightIntensity * (0.155 + burn * 0.222) * lanternMul * boost,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
       this.playerBeam.intensity,
-      (this.basePlayerBeamIntensity + threatBoost) * lanternMul,
+      this.basePlayerBeamIntensity * (0.115 + burn * 0.344) * lanternMul * boost,
       3.2,
       delta,
     );

@@ -53,6 +53,13 @@ export function updateCollectedPickupMotion(
     }
     pickup.keySignal.keyAssembly.position.y = progress * 0.65;
     pickup.keySignal.keyAssembly.rotation.y += frame.delta * 3.1;
+    // Keep the shaft from filling the view as the player walks through it.
+    const distance = Math.hypot(
+      frame.player.x - pickup.collectOriginX,
+      frame.player.z - pickup.collectOriginZ,
+    );
+    const assembly = pickup.keySignal.keyAssembly;
+    assembly.scale.setScalar(Math.min(assembly.scale.x, distance / 1.55));
     setPickupOpacity(pickup.object, 1 - progress);
     return false;
   }

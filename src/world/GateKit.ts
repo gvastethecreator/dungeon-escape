@@ -39,7 +39,10 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   root.name = "Descent gate";
   for (const side of [-1, 1]) {
     const x = side * 1.52;
-    frame.push(new THREE.BoxGeometry(0.5, 3.45, 0.69).translate(x, 1.73, 0));
+    // Split each jamb into a pair of stone piers. The passage and the
+    // illuminated seal remain visible through the side at eye height.
+    for (const z of [-0.34, 0.34])
+      frame.push(new THREE.BoxGeometry(0.48, 3.45, 0.15).translate(x, 1.73, z));
     for (const y of [0.19, 0.56, 2.91, 3.28])
       frame.push(new THREE.BoxGeometry(0.75, 0.28, 0.9).translate(x, y, 0));
   }
@@ -57,7 +60,8 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   for (const side of [-1, 1]) {
     const x = side * 1.52;
     for (let i = 0; i < 6; i++) {
-      frame.push(new THREE.BoxGeometry(0.595, 0.343, 0.81).translate(x, 0.927 + i * 0.36, 0));
+      for (const z of [-0.34, 0.34])
+        frame.push(new THREE.BoxGeometry(0.595, 0.343, 0.13).translate(x, 0.927 + i * 0.36, z));
       edging.push(rivet(0.055, 7, 0.421 - 0.81 / 2).translate(x, 0.927 + i * 0.36, 0.421));
     }
     for (const y of [0.72, 2.79, 3.12])
@@ -80,12 +84,12 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     }
   }
   frame.push(new THREE.BoxGeometry(0.47, 0.77, 1.12).translate(0, 3.46, 0));
-  edging.push(new THREE.TorusGeometry(0.159, 0.043, 6, 14).translate(0, 3.48, 0.58));
+  edging.push(new THREE.TorusGeometry(0.159, 0.043, 4, 10).translate(0, 3.48, 0.58));
   steel.push(
     new THREE.CylinderGeometry(0.42, 0.42, 0.14, 12).rotateX(Math.PI / 2).translate(0, 1.56, 0.195),
-    new THREE.TorusGeometry(0.35, 0.041, 6, 12).translate(0, 1.56, 0.27),
+    new THREE.TorusGeometry(0.35, 0.041, 4, 12).translate(0, 1.56, 0.27),
   );
-  edging.push(new THREE.TorusGeometry(1.23, 0.088, 6, 16).rotateX(-Math.PI / 2));
+  edging.push(new THREE.TorusGeometry(1.23, 0.088, 5, 16).rotateX(-Math.PI / 2));
   root.add(new THREE.Mesh(mergeGeometries(edging), m.iron));
   for (const g of edging) g.dispose();
   const bars = new THREE.Mesh(mergeGeometries(steel), m.iron);
@@ -100,7 +104,12 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     emissiveIntensity: 0.72,
     roughness: 0.5,
   });
-  const seal = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 8).scale(1, 0.61, 0.35), trim);
+  // Carry the inlay around the rim of the lock, in line with both slits.
+  const rim = new THREE.TorusGeometry(0.418, 0.035, 4, 12).translate(0, 0, -0.09);
+  const lens = new THREE.SphereGeometry(0.21, 12, 8).scale(1, 0.61, 0.35);
+  const seal = new THREE.Mesh(mergeGeometries([lens, rim]), trim);
+  lens.dispose();
+  rim.dispose();
   seal.position.set(0, 1.56, 0.29);
   bars.add(seal);
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
@@ -109,19 +118,23 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     channels.push(new THREE.BoxGeometry(0.05, 2.1, 0.03).translate(side * 1.32, 1.75, 0.412));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.034, 6, 10), m.brass);
+    for (const z of [-0.34, 0.34])
+      channels.push(new THREE.BoxGeometry(0.025, 1.98, 0.045).translate(side * 1.823, 1.75, z));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.034, 5, 8), m.brass);
     ring.position.set(side * 1.52, 2.53, 0.517);
     root.add(ring);
   }
-  const pit = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.23, 1.23, 0.03, 12),
-    new THREE.MeshBasicMaterial({ color: 0x080504 }),
-  );
-  pit.position.y = 0.02;
+  // The inlaid threshold stays in place when the portcullis rises.
+  const slab = m.stone.clone();
+  slab.emissiveMap = slab.map;
+  slab.emissive.copy(slab.color).lerp(trim.emissive, 0.36);
+  slab.emissiveIntensity = 0.14;
+  const threshold = new THREE.Mesh(new THREE.CylinderGeometry(1.23, 1.23, 0.06, 12), slab);
+  threshold.position.y = 0.017;
   channels.push(
-    new THREE.TorusGeometry(1.13, 0.032, 6, 16).rotateX(-Math.PI / 2).translate(0, 0.031, 0),
+    new THREE.TorusGeometry(1.13, 0.032, 4, 16).rotateX(-Math.PI / 2).translate(0, 0.031, 0),
   );
-  root.add(pit, new THREE.Mesh(mergeGeometries(channels), trim));
+  root.add(threshold, new THREE.Mesh(mergeGeometries(channels), trim));
   for (const g of channels) g.dispose();
   return { root, profile: { lightColor, beamColor: lightColor } };
 }

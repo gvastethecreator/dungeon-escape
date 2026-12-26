@@ -150,6 +150,8 @@ export class PlayView {
       sprinting: frame.player.sprinting && active,
       speedRatio: active ? THREE.MathUtils.clamp(frame.player.speed / maxSpeed, 0, 1) : 0,
       threatDistance: active ? frame.threatDistance : null,
+      // A green fringe separates from the amber eyes against Molten's red stone.
+      threatFringeScale: frame.moodId === "molten" ? 0.12 : 1,
       hitTrauma: active ? this.hitTrauma : 0,
       exhaustionTrauma: active ? this.exhaustionTrauma : 0,
       // Ease the tail out over the last ~1.5s instead of cutting the FX cold.
