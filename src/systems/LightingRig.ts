@@ -1,3 +1,4 @@
+import { usesLocalLight, flameStrength } from "./LivingLight";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -72,6 +73,9 @@ export class LightingRig {
     PLAYER_LANTERN_TUNING.intensity * DEFAULT_MOOD.playerLightScale;
   private basePlayerBeamIntensity =
     PLAYER_LANTERN_TUNING.forwardIntensity * DEFAULT_MOOD.playerLightScale;
+  private readonly warm = new THREE.Color(0xffb36c);
+  private readonly cool = new THREE.Color(0xb4cdf0);
+  private elapsed = 0;
   private envBound = false;
   private readonly fogScratch = new THREE.Color();
   private readonly mistScratch = new THREE.Color();
@@ -148,6 +152,8 @@ export class LightingRig {
     this.fog.color.copy(this.fogScratch).lerp(this.mistScratch, airBlend);
     this.fog.density = this.baseFogDensity;
 
+    const local = usesLocalLight(mood.id);
+    if (local) this.fog.color.multiplyScalar(0.34);
     // Match the far plane to fully obscured surfaces at the end of long halls.
     this.scene.background = this.fog.color;
     this.hemisphere.color.setHex(mood.hemiSky);
@@ -160,15 +166,19 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
-    // Ancient's warm practicals stay in the room. The moving fill is bounced skylight.
-    const ancient = mood.id === "ancient";
-    const lanternColor = ancient ? mood.surfaceTint : resolvePlayerLanternColor(mood.lanternColor);
+    if (local) {
+      this.hemisphere.intensity *= 0.21;
+      this.materialFill.intensity *= 0.11;
+      this.key.intensity *= 0.32;
+      this.rim.intensity *= 0.074;
+    }
+    const lanternColor = local ? this.cool.getHex() : resolvePlayerLanternColor(mood.lanternColor);
     this.playerFill.color.setHex(lanternColor);
     this.playerBeam.color.setHex(lanternColor);
     this.basePlayerLightIntensity =
-      PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale * (ancient ? 0.36 : 1);
+      PLAYER_LANTERN_TUNING.intensity * mood.playerLightScale * (local ? 0.23 : 1);
     this.basePlayerBeamIntensity =
-      PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale * (ancient ? 0.46 : 1);
+      PLAYER_LANTERN_TUNING.forwardIntensity * mood.playerLightScale * (local ? 0.28 : 1);
     this.playerFill.intensity = this.basePlayerLightIntensity;
     this.playerBeam.intensity = this.basePlayerBeamIntensity;
     if (this.scene.environment) {
@@ -235,9 +245,23 @@ export class LightingRig {
     viewForward?: THREE.Vector3,
     explorationFogMultiplier = 1,
     lanternIntensityMultiplier = 1,
+    burn = 0,
+    reducedMotion = false,
+    clarity = false,
   ): void {
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
-    const ancient = this.mood.id === "ancient";
+    const local = usesLocalLight(this.mood.id);
+    this.elapsed += delta;
+    const flutter = local ? (flameStrength(this.elapsed, 0, reducedMotion) - 1) * burn : 0;
+    if (local) {
+      this.playerFill.color.copy(this.cool).lerp(this.warm, burn);
+      this.playerBeam.color.copy(this.playerFill.color);
+      this.playerFill.distance = 5 + 4 * burn;
+      this.playerBeam.distance = 7 + 4 * burn + (clarity ? 6 : 0);
+    } else {
+      this.playerFill.distance = PLAYER_LANTERN_TUNING.range;
+      this.playerBeam.distance = PLAYER_LANTERN_TUNING.forwardRange;
+    }
     this.target.copy(player);
     this.forwardScratch.set(0, 0, -1);
     if (viewForward) {
@@ -247,18 +271,23 @@ export class LightingRig {
       else this.forwardScratch.set(0, 0, -1);
       this.target.addScaledVector(
         this.forwardScratch,
-        ancient ? -1.65 : -PLAYER_LANTERN_TUNING.backwardOffset,
+        local ? -1.3 + burn * 0.75 : -PLAYER_LANTERN_TUNING.backwardOffset,
       );
     }
     this.target.y += 0.82;
-    this.playerFill.position.lerp(this.target, ancient ? 1 : 1 - Math.exp(-10 * delta));
+    if (local) {
+      this.target.x -= this.forwardScratch.z * burn * 0.32;
+      this.target.z += this.forwardScratch.x * burn * 0.32;
+      this.target.y += flutter * 0.5 - burn * 0.55;
+    }
+    this.playerFill.position.lerp(this.target, local ? 1 : 1 - Math.exp(-10 * delta));
 
     this.beamOrigin.copy(player);
     this.beamOrigin.y += 0.72;
     if (viewForward) {
       this.beamOrigin.addScaledVector(
         this.forwardScratch,
-        ancient ? -1.8 : PLAYER_LANTERN_TUNING.forwardOffset,
+        local ? -1.15 : PLAYER_LANTERN_TUNING.forwardOffset,
       );
     }
     this.beamAim
@@ -267,8 +296,8 @@ export class LightingRig {
       .multiplyScalar(8);
     this.beamAim.add(this.beamOrigin);
     this.beamAim.y -= 0.35;
-    this.playerBeam.position.lerp(this.beamOrigin, ancient ? 1 : 1 - Math.exp(-12 * delta));
-    this.playerBeamTarget.position.lerp(this.beamAim, ancient ? 1 : 1 - Math.exp(-12 * delta));
+    this.playerBeam.position.lerp(this.beamOrigin, local ? 1 : 1 - Math.exp(-12 * delta));
+    this.playerBeamTarget.position.lerp(this.beamAim, local ? 1 : 1 - Math.exp(-12 * delta));
     this.playerBeamTarget.updateMatrixWorld();
 
     const threat = nearestThreat !== null && nearestThreat < 6 ? 1 - nearestThreat / 6 : 0;
@@ -292,16 +321,17 @@ export class LightingRig {
       }
     }
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
-    const threatBoost = threat * PLAYER_LANTERN_TUNING.threatBoost;
+    const boost = local ? (clarity ? 2.8 : 1) * (1 + flutter) : 1;
+    const threatBoost = (local ? 0 : threat) * PLAYER_LANTERN_TUNING.threatBoost;
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      (this.basePlayerLightIntensity + threatBoost * 0.45) * lanternMul,
+      (this.basePlayerLightIntensity + threatBoost * 0.45) * lanternMul * boost,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
       this.playerBeam.intensity,
-      (this.basePlayerBeamIntensity + threatBoost) * lanternMul,
+      (this.basePlayerBeamIntensity + threatBoost) * lanternMul * boost,
       3.2,
       delta,
     );

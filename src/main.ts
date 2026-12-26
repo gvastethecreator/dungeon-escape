@@ -31,7 +31,11 @@ import { shouldRunGameRenderLoop } from "./editor/EditorRuntimePolicy";
 import { type EngineMode, isEngineMode } from "./game/EngineMode";
 import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
-import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
+import {
+  handTorchBurnFactor,
+  handTorchFogMultiplier,
+  handTorchLanternMultiplier,
+} from "./game/HandTorch";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
 import {
   difficultyLabel,
@@ -3601,6 +3605,9 @@ function lightView(delta: number): number {
     lanternForward,
     explorationFogMul,
     lanternMul,
+    handTorchBurnFactor(handTorchFuel),
+    world.reducedMotion,
+    world.isFogClearActive,
   );
   return lanternMul;
 }

@@ -1,3 +1,4 @@
+import { flameStrength, usesLocalLight } from "../systems/LivingLight";
 import * as THREE from "three";
 
 import type { DungeonData } from "../dungeon/types";
@@ -16,6 +17,8 @@ import {
 } from "./VolumetricBeam";
 
 export interface FixedSceneEffectsFrame {
+  reducedMotion?: boolean;
+  moodId?: string;
   delta: number;
   elapsed: number;
   viewerPosition?: THREE.Vector3Like;
@@ -233,16 +236,22 @@ export class FixedSceneEffects {
       }
     }
 
-    const pulse =
-      0.86 +
-      Math.sin(frame.elapsed * 9 + effect.phase) *
-        Math.sin(frame.elapsed * 4.7 + effect.phase * 1.7) *
-        0.14;
+    const local = usesLocalLight(frame.moodId ?? "");
+    const pulse = local
+      ? flameStrength(frame.elapsed, effect.phase, !!frame.reducedMotion)
+      : 0.86 +
+        Math.sin(frame.elapsed * 9 + effect.phase) *
+          Math.sin(frame.elapsed * 4.7 + effect.phase * 1.7) *
+          0.14;
     const flameMaterials = Array.isArray(effect.flame.material)
       ? effect.flame.material
       : [effect.flame.material];
     const procedural = flameMaterials.some((material) =>
-      tickNoiseFlame(material, frame.elapsed, fade),
+      tickNoiseFlame(
+        material,
+        local && frame.reducedMotion ? frame.elapsed * 0.35 : frame.elapsed,
+        fade,
+      ),
     );
     if (procedural) {
       if (viewer) {

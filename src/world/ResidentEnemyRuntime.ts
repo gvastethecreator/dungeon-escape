@@ -1,3 +1,4 @@
+import { usesLocalLight } from "../systems/LivingLight";
 import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
@@ -748,6 +749,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       moodId: input.moodId,
       trail: input.trail,
     });
+    if (usesLocalLight(input.moodId)) return;
     this.halos.begin();
     for (const actor of this.pursuerSeats) {
       if (!actor.pursuer?.active || actor.defeated) continue;

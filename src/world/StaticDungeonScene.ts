@@ -1,3 +1,4 @@
+import { usesLocalLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
 import {
@@ -2018,7 +2019,9 @@ export class StaticDungeonScene {
     });
 
     this.stats.props += torches.length;
-    this.stats.lights = this.fireEffects.filter((effect) => effect.light).length + 4;
+    this.stats.lights = usesLocalLight(this.activeMood.id)
+      ? 12
+      : this.fireEffects.filter((effect) => effect.light).length + 4;
   }
 
   /**
@@ -2104,7 +2107,8 @@ export class StaticDungeonScene {
   }
 
   private addTorch(position: THREE.Vector3, phase: number, facing: THREE.Vector3): void {
-    const canAddDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
+    const canAddDynamicLight =
+      !usesLocalLight(this.activeMood.id) && this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
 
     const fixtureKind = Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
     const torch =
@@ -2204,7 +2208,8 @@ export class StaticDungeonScene {
     root.add(flame, halo);
     const baseIntensity = coldFlame ? 6.5 : 18;
     const lightRange = coldFlame ? 5.5 : 8;
-    const keepDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
+    const keepDynamicLight =
+      !usesLocalLight(this.activeMood.id) && this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
     const light = keepDynamicLight
       ? new THREE.PointLight(coldFlame ? 0x78a8c2 : 0xc98a50, baseIntensity, lightRange, 2.12)
       : null;
@@ -3104,6 +3109,14 @@ export class StaticDungeonScene {
     this.gateBeam = exitBeam;
     const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
     exitLight.position.set(exit.x, 2.4, exit.z);
+    if (usesLocalLight(mood.id)) {
+      exitLight.position.set(
+        exit.x + Math.sin(gate.rotation.y) * 1.18,
+        1.65,
+        exit.z + Math.cos(gate.rotation.y) * 1.18,
+      );
+      exitLight.userData.gateSide = gate.rotation.y;
+    }
     this.gateLight = exitLight;
     this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
     this.stats.beams += 1;

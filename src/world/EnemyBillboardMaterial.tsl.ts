@@ -12,6 +12,9 @@ import {
   dot,
   distance,
   min,
+  max,
+  abs,
+  uniform,
   select,
   smoothstep,
   vec2,
@@ -82,14 +85,23 @@ export function createEnemyBillboardMaterialTsl(
   const enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), float(0.22));
   const frozenRgb = mix(baseRgb, enemyCold, enemyFreeze.mul(0.94));
   const eyes = attribute<"vec4">("aEnemyEyes", "vec4");
-  const shade = select(eyes.x.equal(0), float(1), float(look.albedo));
+  const ordinary = eyes.x.equal(0).or(eyes.y.lessThan(0));
+  const shade = select(ordinary, float(1), float(look.albedo));
   const pixel = vec2(uv().x, uv().y.oneMinus()).mul(160);
-  const d = min(distance(pixel, eyes.xy), distance(pixel, eyes.zw));
+  const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, eyes.zw));
   const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
   const core = smoothstep(0, look.eyeRadius, d).oneMinus();
-  const red = vec3(1, 0.002, 0.001).mul(
-    select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)),
-  );
+  const tint = uniform(material.userData.creatureLight!);
+  const spark = select(ordinary, tint, vec3(1, 0.002, 0.001));
+  const marked = frozenRgb.mul(shade);
+  const mark = max(marked.r, max(marked.g, marked.b));
+  const markings = tint
+    .mul(shade)
+    .mul(mark)
+    .mul(smoothstep(0.18, 0.75, mark).mul(0.52).add(0.14));
+  const red = spark
+    .mul(select(ordinary, float(0.31), float(1)))
+    .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)));
   const texel = texture(map, atlasFrameAttr.xy.add(uv().mul(atlasFrameAttr.zw)));
   // The WebGPU diffuse pass otherwise washes the icy highlights toward white.
   const albedo = Fn(() => {
@@ -111,6 +123,7 @@ export function createEnemyBillboardMaterialTsl(
   })();
   nodeMaterial.emissiveNode = emission
     .mul(shade)
+    .add(markings)
     .add(red)
     .mul(float(1).sub(enemyFreeze.mul(0.72)));
   nodeMaterial.customProgramCacheKey = () => ENEMY_BILLBOARD_TSL_CACHE_KEY;

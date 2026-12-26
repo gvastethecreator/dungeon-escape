@@ -1,3 +1,4 @@
+import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { CreatureVoice, DungeonAudioFrame } from "../audio/GameAudio";
 import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gridCollision";
@@ -61,6 +62,7 @@ import {
 } from "../game/AnnihilationPulse";
 import { AnnihilationPulseVfx } from "./AnnihilationPulseVfx";
 import {
+  handTorchBurnFactor,
   HAND_TORCH_REPEL_RADIUS,
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
@@ -253,6 +255,7 @@ export class DungeonWorld {
   private readonly group = new THREE.Group();
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
+  private readonly localLight = new LocalLightGrid();
   private readonly surfaceMaterials: ReturnType<typeof createRoomSurfaceMaterials>;
   private readonly textureLifecycle: DungeonWorldTextureLifecycle;
   private readonly staticResourceCatalog = new StaticResourceCatalog();
@@ -399,7 +402,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials();
+    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight);
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
@@ -420,10 +423,12 @@ export class DungeonWorld {
   private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
+    if (this.activeFloorRuntime) this.localLight.bind(this.activeFloorRuntime, this.activeMood.id);
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 
   private releaseStaticHandles(): void {
+    this.localLight.clear();
     this.activeFloorRuntime = null;
     this.activeEnemyRuntime = null;
     this.activeMinimapProjection = null;
@@ -1367,6 +1372,8 @@ export class DungeonWorld {
     if (runtime) {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
+        reducedMotion: this.reducedMotion,
+        moodId: this.activeMood.id,
         delta,
         elapsed: this.elapsed,
         viewerPosition,
@@ -1382,6 +1389,17 @@ export class DungeonWorld {
         ambientBeams: runtime.ambientBeams,
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
+      if (this.dungeon)
+        this.localLight.update(
+          runtime,
+          this.dungeon,
+          this.tileSize,
+          viewer,
+          this.elapsed,
+          this.reducedMotion,
+          this.timeFreezeRemaining > 0,
+          handTorchBurnFactor(this.handTorchRemaining),
+        );
     }
   }
 
@@ -1735,6 +1753,7 @@ export class DungeonWorld {
     this.clear();
     this.staticScene.dispose();
     this.staticResourceCatalog.dispose();
+    this.localLight.map.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.

@@ -1,3 +1,4 @@
+import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
 import {
@@ -443,7 +444,10 @@ export function enableInstanceTileUvOffset(
  *
  * Requires geometry attribute `aTileUvOffset` (InstancedBufferAttribute, vec2).
  */
-export function enableDungeonSurfaceShaderGlsl(material: THREE.MeshStandardMaterial): void {
+export function enableDungeonSurfaceShaderGlsl(
+  material: THREE.MeshStandardMaterial,
+  grid?: LocalLightGrid,
+): void {
   if (material.userData.dungeonSurfaceShader) return;
   material.userData.dungeonSurfaceShader = true;
   material.userData.dungeonSurfaceShaderMode = "glsl";
@@ -554,15 +558,35 @@ float bfFbm( vec2 p ) {
 }
 `,
       );
+    if (grid) {
+      shader.uniforms.uSpill = { value: grid.map };
+      shader.uniforms.uWindow = { value: grid.transform };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform sampler2D uSpill;\nuniform vec3 uWindow;",
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+        vec2 uvLight = (vBfWorldPos.xz + vBfWorldNormal.xz * 0.18 - uWindow.xy) * uWindow.z;
+        vec4 spill = texture2D(uSpill, uvLight);
+        diffuseColor.rgb *= 1.0 - spill.a * 0.78;
+        float heightFade = 1.0 - smoothstep(1.2, 3.6, vBfWorldPos.y);
+        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade;
+        `,
+        );
+    }
   };
-  material.customProgramCacheKey = () => DUNGEON_SURFACE_GLSL_CACHE_KEY;
+  material.customProgramCacheKey = () =>
+    grid ? DUNGEON_SURFACE_GLSL_CACHE_KEY + "-spill" : DUNGEON_SURFACE_GLSL_CACHE_KEY;
   material.needsUpdate = true;
 }
 
 /**
  * Full dungeon surface shader: per-instance tile UV offset + world-space macro
  * luminance variation (breaks mechanical tiling) + damp grime band where walls
- * meet the floor. Cheap FBM, no extra textures or draw calls.
+ * meet the floor. Lit room surfaces also sample the floor light grid.
  *
  * Picks GLSL (default) or TSL from `mode`, falling back to the active
  * ShaderProgramMode registry.
@@ -572,6 +596,7 @@ float bfFbm( vec2 p ) {
 export function enableDungeonSurfaceShader(
   material: DungeonSurfaceMaterial,
   mode?: ShaderProgramMode,
+  grid?: LocalLightGrid,
 ): void {
   registerDungeonSurfaceShaderFactory();
   const registry = getShaderProgramModeRegistry();
@@ -586,11 +611,11 @@ export function enableDungeonSurfaceShader(
     const enableTsl = requireTslBuilder<
       typeof import("./TextureTreatment.tsl").enableDungeonSurfaceShaderTsl
     >(DUNGEON_SURFACE_SHADER_FACTORY_ID);
-    enableTsl(nodeMaterial);
+    enableTsl(nodeMaterial, grid);
     return;
   }
 
-  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial);
+  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid);
 }
 
 /** @deprecated */

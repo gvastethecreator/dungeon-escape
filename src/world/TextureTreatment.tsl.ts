@@ -1,3 +1,4 @@
+import type { LocalLightGrid } from "./LocalLightGrid";
 /**
  * TSL / WebGPU half of the dungeon surface treatment (WGP-09).
  * Loaded lazily by TslMaterialModules so the WebGL boot never pulls
@@ -13,6 +14,10 @@ import {
   floor,
   fract,
   materialColor,
+  materialEmissive,
+  uniform,
+  texture,
+  vec4,
   mix,
   normalize,
   normalWorld,
@@ -95,7 +100,10 @@ const dungeonSurfaceMacroVariation = /*@__PURE__*/ Fn(() => {
  *
  * Requires geometry attribute `aTileUvOffset` (InstancedBufferAttribute, vec2).
  */
-export function enableDungeonSurfaceShaderTsl(material: MeshStandardNodeMaterial): void {
+export function enableDungeonSurfaceShaderTsl(
+  material: MeshStandardNodeMaterial,
+  grid?: LocalLightGrid,
+): void {
   if (material.userData.dungeonSurfaceShader) return;
   material.userData.dungeonSurfaceShader = true;
   material.userData.dungeonSurfaceShaderMode = "tsl";
@@ -109,8 +117,18 @@ export function enableDungeonSurfaceShaderTsl(material: MeshStandardNodeMaterial
   material.contextNode = replaceDefaultUV(() => uv().add(tileUvOffset).mul(uvScale));
   // colorNode replaces NodeMaterial's default diffuse path. `materialColor`
   // already samples `material.map` × `material.color` (MaterialNode.COLOR).
-  material.colorNode = materialColor.mul(dungeonSurfaceMacroVariation());
-  material.customProgramCacheKey = () => DUNGEON_SURFACE_TSL_CACHE_KEY;
+  const base = materialColor.mul(dungeonSurfaceMacroVariation());
+  if (grid) {
+    const window = uniform(grid.transform);
+    const uvLight = positionWorld.xz.add(normalWorld.xz.mul(0.18)).sub(window.xy).mul(window.z);
+    const spill = texture(grid.map, uvLight);
+    const stone = base.rgb.mul(spill.a.mul(0.78).oneMinus());
+    material.colorNode = vec4(stone, 1);
+    const heightFade = smoothstep(1.2, 3.6, positionWorld.y).oneMinus();
+    material.emissiveNode = materialEmissive.add(stone.mul(spill.rgb).mul(4).mul(heightFade));
+  } else material.colorNode = base;
+  material.customProgramCacheKey = () =>
+    grid ? DUNGEON_SURFACE_TSL_CACHE_KEY + "-spill" : DUNGEON_SURFACE_TSL_CACHE_KEY;
   material.needsUpdate = true;
 }
 

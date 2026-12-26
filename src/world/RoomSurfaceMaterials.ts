@@ -1,3 +1,4 @@
+import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -166,7 +167,9 @@ function makeSurfaceMaterial(
   return new THREE.MeshStandardMaterial(params);
 }
 
-export function createRoomSurfaceMaterials(): Record<SurfaceTheme, RoomSurfaceSet> {
+export function createRoomSurfaceMaterials(
+  grid?: LocalLightGrid,
+): Record<SurfaceTheme, RoomSurfaceSet> {
   const materials = Object.fromEntries(
     (Object.keys(PALETTES) as SurfaceTheme[]).map((theme) => {
       const palette = PALETTES[theme];
@@ -191,8 +194,8 @@ export function createRoomSurfaceMaterials(): Record<SurfaceTheme, RoomSurfaceSe
       applySurfaceStability(set.wall, "wall");
       applySurfaceStability(set.ceiling, "ceiling");
       // Translate UV per cell (aTileUvOffset) + world-space macro variation/grime.
-      enableDungeonSurfaceShader(set.floor);
-      enableDungeonSurfaceShader(set.wall);
+      enableDungeonSurfaceShader(set.floor, undefined, grid);
+      enableDungeonSurfaceShader(set.wall, undefined, grid);
       enableDungeonSurfaceShader(set.ceiling);
       return [theme, set];
     }),
