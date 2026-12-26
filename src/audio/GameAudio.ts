@@ -331,6 +331,10 @@ export class GameAudio {
   private musicSource: AudioBufferSourceNode | null = null;
   private musicGain: GainNode | null = null;
   private musicTrack: MusicTrack | null = null;
+  private beforePause: MusicTrack | null = null;
+  private deathStarted = 0;
+  private musicStart = 0;
+  private resumePhase = 0;
   private muted = false;
   private musicMuted = false;
   private musicVolume = 1;
@@ -547,6 +551,21 @@ export class GameAudio {
     this.playAsset("power-phoenix-revive");
   }
 
+  /** Only the pause panel changes music. Losing pointer lock alone does not. */
+  setPauseMusic(open: boolean): void {
+    const track = this.musicTrack;
+    if (open && track?.startsWith("biome-") && track !== "biome-select") {
+      this.beforePause = track;
+      if (this.context && this.musicSource?.buffer && this.score) {
+        this.resumePhase =
+          (this.context.currentTime - this.musicStart) % this.musicSource.buffer.duration;
+      }
+      this.setMusicTrack("pause");
+    } else if (!open && track === "pause") {
+      this.setMusicTrack(this.beforePause);
+    }
+  }
+
   get currentMusic(): MusicTrack | null {
     return this.musicTrack;
   }
@@ -559,6 +578,11 @@ export class GameAudio {
   setMusicTrack(track: MusicTrack | null): void {
     if (this.disposed) return;
     if (this.musicTrack === track) return;
+    if (track !== "pause") {
+      if (track !== this.beforePause) this.resumePhase = 0;
+      this.beforePause = null;
+    }
+    if (track === "lose") this.deathStarted = this.context?.currentTime ?? 0;
     this.musicTrack = track;
     const bed = track && musicBed(track);
     // A fading source retains its own buffer. Release the cache as soon as
@@ -567,6 +591,7 @@ export class GameAudio {
       if (getAudioAsset(id).group === "music" && !this.isCurrentMusic(id)) this.buffers.delete(id);
     }
     if (this.score?.bed === bed) {
+      this.resumePhase = 0;
       this.updateScore();
       return;
     }
@@ -575,8 +600,8 @@ export class GameAudio {
       this.startMusic(null);
       return;
     }
-    void this.ensureAsset(musicBed(track)).then(() => {
-      if (this.disposed || this.musicTrack !== track) return;
+    void this.ensureAsset(musicBed(track)).then((ready) => {
+      if (!ready || this.disposed || this.musicTrack !== track) return;
       if (this.musicMuted) {
         // Keep selection only; unmute restarts the bed.
         this.startMusic(null);
@@ -1097,15 +1122,24 @@ export class GameAudio {
     gain.gain.setValueAtTime(SILENT_GAIN, now);
     gain.gain.linearRampToValueAtTime(target, now + MUSIC_FADE_SEC);
     gain.connect(destination);
+    this.musicStart = now - (track === "pause" ? 0 : this.resumePhase);
     if (assetId.startsWith("music-biome-") && track !== "biome-select") {
-      this.score = new BiomeScore(assetId, context, gain, now, async (id) => {
+      this.score = new BiomeScore(assetId, context, gain, this.musicStart, async (id) => {
         await this.ensureAsset(id);
         return this.buffers.get(id);
       });
       this.updateScore();
     }
     source.connect(this.score?.exploration ?? gain);
-    source.start(now);
+    // Count loading time toward full red. Only the quiet panel tail repeats.
+    if (track === "lose") {
+      source.loopStart = 8;
+      const elapsed = now - this.deathStarted;
+      source.start(now, elapsed < 8 ? elapsed : 8 + ((elapsed - 8) % (buffer.duration - 8)));
+    } else {
+      source.start(now, now - this.musicStart);
+      if (track !== "pause") this.resumePhase = 0;
+    }
     source.onended = () => {
       if (this.musicSource === source) {
         this.musicSource = null;

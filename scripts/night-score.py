@@ -126,7 +126,7 @@ class Room:
             x *= neo.dbamp(-17 - meter.integrated_loudness(x))
             x = .76 * np.tanh(x / .76)
             x *= neo.dbamp(-17 - meter.integrated_loudness(x))
-            filename = "music-" + ("" if self.name == "menu" else "biome-") + self.name + suffix + ".ogg"
+            filename = "music-" + ("biome-" if self.name in biomes else "") + self.name + suffix + ".ogg"
             # Bound writes as in audio_render.py for the Windows Vorbis stack.
             with sf.SoundFile(work / filename, "w", sr, 2, format="OGG", subtype="VORBIS",
                               compression_level=.38) as stream:
@@ -526,7 +526,102 @@ def fungal():
     return r
 
 
-cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms, grim, verdant, ash, iron, obsidian, sunken, fungal)}
+
+def picker():
+    # A needle finds three stops on the dial before the weight drops.
+    r = Room("biome-select", 90, 72, 2.6, .29, 258)
+    p = r.play
+    for i, n in enumerate((38, 34, 33, 37, 38, 39, 35, 33, 38, 31, 33, 37)):
+        t = 6 * i
+        p("", "bow", t, n, 5, .39, -.13, .77, .26)
+        for j, note in enumerate([(62, 69, 65, 64), (62, 60, 57), (53, 52), (49,)][i % 4]):
+            at = t + (0, 1.5, 2, 4)[j]
+            p("", "harp_A4", at, note, 2, .84, .27)
+            p("", "bronze", at + .1, note - 12.11, 3, .53, -.21)
+        if i in (2, 4, 5, 8, 9):
+            p("", choir, t + 1, n + 19, 4.6, .41, -.17, .85)
+    return r
+
+
+def hall():
+    # A second procession answers the first from a gallery one floor down.
+    r = Room("hall", 72, 64, 4.8, .38, 334)
+    p = r.play
+    for i, n in enumerate((38, 35, 34, 33, 38, 41, 34, 37)):
+        t = 8 * i
+        if i != 3:
+            p("", "small_organ_A3", t, n, 7.6, .58, -.16, .84)
+        for j, note in enumerate([(50, 57, 53, 52), (50, 48, 47), (46, 53, 58), (57, 49)][i % 4]):
+            at = t + (0, 2.5, 4, 5.75)[j]
+            p("", choir, at, note, 2.65, .55, .19, .41)
+            p("", "bronze", at + 1, note + (12 if i >= 4 else 0), 3.78, .44, -.32)
+        if i % 2 == 0:
+            p("", "stone", t + 7.3, -.5, 1.25, .47, -.3, .17)
+    return r
+
+
+def descent():
+    # Two overlapping registers trade octaves. There is no cadence to wait for.
+    r = Room("descent", 80, 48, 3.4, .29, 764)
+    p = r.play
+    for i, note in enumerate((62, 57, 53, 52, 50, 45, 41, 40)):
+        t = i * 6
+        p("", "bow", t - 1, note, 8.1, .41 + .1 * (i % 2), -.16, 1.22, -.84)
+        p("", "bow", t + 1, note + (12 if i > 3 else -12), 6.9, .37, .18, 1.11, -.87)
+        p("", "stone", t + 2.8, -.54, 2.5, .31, -.24, .54)
+        p("", "bronze", t, note, 4.1, .48, .28, .06)
+    return r
+
+
+def pause():
+    # Only the after-image of the call moves in the frozen room.
+    r = Room("pause", 60, 28, 5.9, .41, 170)
+    p = r.play
+    for t, note in [(0, 62), (3, 69), (5, 65), (9, 64), (14, 50), (18, 57), (21, 53), (25, 52)]:
+        p("", "glass", t, note, 4.6, .64, -.21, .31, -.23)
+        p("", piano, t + .37, note - 12, 2.7, .42, .22, .24)
+    for t, n in ((-1, 38), (7, 37), (13, 34), (21, 33)):
+        p("", "bow", t, n, 8.1, .27, 0, 1.36, .28)
+    return r
+
+
+def defeat():
+    # No low pulse before full red. Only the distant tail will loop under the panel.
+    r = Room("lose", 60, 36, 3.8, .27, 975)
+    p = r.play
+    p("", "wind", 0, -.58, 2.69, .64, .21, .39)
+    p("", "bow", 0, 50, 2.69, .6, -.13, .27, -10)
+    for t, n in ((.11, 62), (.81, 69), (1.22, 65), (1.94, 64)):
+        p("", piano, t, n, .72, .45, -.2)
+    p("", "skin", 2.7, 34, 2.49, 2.12)
+    p("", "bronze", 2.7, 38, 4.35, .95, .12)
+    p("", "stone", 2.7, .37, 1.32, .83, -.16)
+    for t, n in ((9, 50), (16, 45), (23, 41), (27, 40)):
+        p("", "bow", t, n, 4.1, .014, 0, 1.2, -.21)
+    return r
+
+
+def victory():
+    # The minor third finally opens. The lowest instrument leaves before the return.
+    r = Room("win", 80, 48, 4.4, .33, 469)
+    p = r.play
+    for i, n in enumerate((38, 34, 31, 33, 38, 43, 45, 38)):
+        t = 6 * i
+        if i < 6:
+            p("", bass, t, n, 5.6, .46, 0, .47)
+        for j, pitch in enumerate([(62, 69, 65, 64), (62, 60, 57), (55, 62, 64), (61, 64),
+                                   (62, 69, 66, 64), (67, 71, 74), (73, 69), (66, 64, 62)][i]):
+            at = t + (0, 2, 3, 4.5)[j]
+            p("", "small_piano_A4", at, pitch, 2.84, .73 - j * .08, -.19)
+            p("", "harp_A4", at + .11, pitch - 12, 2.7, .39, .28)
+        p("", "string_ensemble_A3", t + .7, n + 19, 4.96, .43, .12, .72)
+    return r
+
+
+biomes = {fn.__name__: fn for fn in (ancient, frost, molten, backrooms, grim, verdant, ash,
+                                    iron, obsidian, sunken, fungal)}
+cues = {**biomes, "menu": menu, "biome-select": picker, "hall": hall, "descent": descent,
+        "pause": pause, "lose": defeat, "win": victory}
 for name in sys.argv[3:] or cues:
     cue, _, part = name.partition(":")
     if part not in ("", "chase"):

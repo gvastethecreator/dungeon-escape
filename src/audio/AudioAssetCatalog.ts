@@ -427,6 +427,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     spatial: { refDistance: 3.5, maxDistance: 28, rolloff: 1.2 },
   },
   "music-menu": { file: "music-menu.ogg", group: "music", gain: 0.55 },
+  "music-pause": { file: "music-pause.ogg", group: "music", gain: 0.32 },
   "music-descent": { file: "music-descent.ogg", group: "music", gain: 0.5 },
   "music-hall": { file: "music-hall.ogg", group: "music", gain: 0.46 },
   "music-biome-select": { file: "music-biome-select.ogg", group: "music", gain: 0.5 },

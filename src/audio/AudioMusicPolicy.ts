@@ -29,13 +29,21 @@ export type BiomeGateMusicTrack =
   | "biome-fungal-gate"
   | "biome-backrooms-gate";
 
-export type ScreenMusicTrack = "menu" | "descent" | "hall" | "biome-select" | "win" | "lose";
+export type ScreenMusicTrack =
+  | "menu"
+  | "pause"
+  | "descent"
+  | "hall"
+  | "biome-select"
+  | "win"
+  | "lose";
 
 export type MusicTrack = ScreenMusicTrack | BiomeMusicTrack | BiomeGateMusicTrack;
 
 /** Asset ids for every music track key (files live under public/assets/audio/dungeon). */
 export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
   menu: "music-menu",
+  pause: "music-pause",
   descent: "music-descent",
   hall: "music-hall",
   "biome-select": "music-biome-select",

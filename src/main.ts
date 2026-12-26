@@ -880,7 +880,8 @@ function setWelcomeOpen(open: boolean): void {
   } else {
     elements.scene.focus({ preventScroll: true });
     // Leave the menu bed: restore exploration/gate music if a run is live.
-    if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
+    if (elements.shell.dataset.runIntroInputGate === "true") setMusicBed("descent");
+    else if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
     else setMusicBed(null);
   }
   syncThreeRenderLoop();
@@ -1039,6 +1040,7 @@ function syncWelcomeMusic(): void {
 
 /** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
+  if (elements.shell.dataset.runIntroInputGate === "true" || mapRebuildPending) return;
   if (!dungeon || engineMode !== "play") {
     setMusicBed(null);
     return;
@@ -1132,7 +1134,6 @@ const runIntroDirector = new RunIntroDirector({
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     setWelcomeTransitionBusy(false);
-    setMusicBed(null);
     controller.setEnabled(false);
     closeEndOverlay();
     pause.setOpen(false);
@@ -1221,6 +1222,7 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
+    setActiveBiomeMusic();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -2550,7 +2552,7 @@ function setEngineMode(
   const external = nextMode !== "play";
   if (external) {
     audio.stopWorldAmbience();
-    if (!welcomeOpen) setMusicBed(null);
+    if (!welcomeOpen && elements.shell.dataset.runIntroInputGate !== "true") setMusicBed(null);
   }
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
