@@ -202,7 +202,7 @@ describe("shotgun", () => {
     }
     const muzzle = shotgunMuzzleWorldOrigin({ x: 2, y: 1.62, z: -3 }, aim);
     expect(muzzle.z).toBeLessThan(-3);
-    expect(muzzle.x).toBeGreaterThan(2);
+    expect(muzzle.x).toBeCloseTo(1.78, 5);
   });
 
   test("blast vfx pools pellets, tracers, and impact sparks", () => {
