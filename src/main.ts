@@ -93,6 +93,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import {
   applyPlayStepPresentation,
   collectPlayStepPresentation,
+  shouldStartDeathBlood,
   type PlayStepPresentationEvent,
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
@@ -3610,8 +3611,8 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (effects.endOverlay === "dead") deathBlood.start(hurt.source.x);
-    else if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    if (shouldStartDeathBlood(effects)) deathBlood.start(hurt.source.x);
+    else if (effects.endOverlay === "won") showEndOverlay("won");
     if (
       worldUpdate.gateDescent &&
       state.runMode === "playing" &&

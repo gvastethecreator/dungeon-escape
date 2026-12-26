@@ -8,6 +8,11 @@ import { projectPlayStepDamage } from "../systems/PlayStepEffects";
 import type { DamageWashKind } from "../systems/HazardFeel";
 import type { RunSessionEffects, SessionWorldUpdate } from "./RunSession";
 
+/** Phoenix owns the whole rescue. Its spent charge is already zero on this frame. */
+export function shouldStartDeathBlood(effects: RunSessionEffects): boolean {
+  return effects.endOverlay === "dead" && !effects.phoenixRevive;
+}
+
 export interface PlayStepPresentationPickup {
   readonly kind: NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
   readonly keyId?: NonNullable<RunSessionEffects["pickup"]>["keyId"];
