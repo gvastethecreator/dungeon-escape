@@ -416,6 +416,23 @@ const surface = /* glsl */ `
     if(omens[3].w>=0.0 && ice<0.0 && fire<0.0){
       float t = omens[3].w;
       vec3 a = world-omens[3].xyz;
+      // Intersect a vertical slice through the wick. Depth clips the plume
+      // at the lantern roof and at anything crossing in front of it.
+      if(t<2.64 && distance(eye.xz,omens[3].xz)<6.0){
+        vec2 axis=normalize(omens[3].xz-eye.xz+vec2(.0001));
+        float fraction=dot(omens[3].xz-eye.xz,axis)/max(.001,dot(ray.xz,axis));
+        vec3 wick=eye.xyz+fraction*ray-omens[3].xyz;
+        float height=floor(wick.y*90.0)/90.0;
+        float local=t-height*.89;
+        float bend=height*(.074*sin(local*5.3+height*7.0)+.083*cos(local*6.7));
+        float x=dot(wick.xz,vec2(axis.y,-axis.x))-bend;
+        float plumeWidth=.018+.097*max(.0,height);
+        float cloud=readTile(grain,vec2(x*1.8,height*.57-t*.54)).x;
+        float smoke=(1.0-smoothstep(.11,.84,abs(x)/plumeWidth+.64*(cloud-.47)))*smoothstep(.01,.12,local);
+        smoke*=step(.0,height)*(1.0-smoothstep(1.0,1.56,height))*(1.0-smoothstep(.7,1.27,local))*step(fraction,1.015);
+        lit=mix(lit,vec3(.081,.063,.051)+vec3(.24,.19,.16)*step(.54,cloud),smoke*.57);
+        lit+=vec3(1.62,.43,.014)*smoke*.87*(1.0-smoothstep(.0,.32,t));
+      }
       float emberHold = smoothstep(0.0,0.1,t)*(1.0-smoothstep(13.0,15.0,t));
       float flake = readTile(grain,vec2(a.x+a.z,a.y-t*1.3*drift)*0.22).r;
       float spot = exp(-dot(a.xz,a.xz)*3.6-abs(a.y-0.26)*2.3);

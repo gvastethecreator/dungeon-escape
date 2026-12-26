@@ -1137,16 +1137,15 @@ export class DungeonWorld {
       };
       interactionPrompt = null;
     } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
-      this.matter?.smolder(targetTorch.flame);
       extinguishTakenWallTorch(targetTorch);
       this.invalidateInteractAnchor(targetTorch.root);
       equipHandTorchFromWall(this.powers);
-      const torchPosition = this.cachedInteractPosition(targetTorch.root);
+      const torchPosition = this.worldPositionOf(targetTorch.flame);
       collectedPickup = {
         kind: "hand-torch",
         position: {
           x: torchPosition.x,
-          y: torchPosition.y + 1.1,
+          y: torchPosition.y - 0.14,
           z: torchPosition.z,
         },
       };

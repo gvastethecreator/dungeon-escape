@@ -140,61 +140,17 @@ export class PowerMatter {
   }));
   private cursor = 0;
 
-  private smoke = 4;
   private haul = 3;
   private gateAngle = 0;
-  private readonly sconce = new THREE.Vector3();
   private readonly gate = new THREE.Vector3();
-  smolder(flame: THREE.Object3D) {
-    flame.getWorldPosition(this.sconce);
-    this.sconce.y -= 0.14;
-    this.smoke = 0;
-  }
   lift(p: THREE.Vector3Like, yaw: number) {
     this.gate.copy(p);
     this.gateAngle = yaw;
     this.haul = 0;
   }
   private airborne(dt: number, world: DungeonWorld, viewer: WorldPoint, reduced: boolean) {
-    this.smoke += dt;
     this.haul += dt;
     if (reduced) return;
-    if (this.smoke < 2.4) {
-      const a = Math.atan2(viewer.x - this.sconce.x, viewer.z - this.sconce.z),
-        c = Math.cos(a),
-        s = Math.sin(a);
-      let x = this.sconce.x,
-        y = this.sconce.y,
-        z = this.sconce.z;
-      for (let i = 1; i <= 34; i++) {
-        const u = i / 34,
-          t = this.smoke - 1.18 * u;
-        const curl = u * (0.14 * Math.sin(t * 6 + u * 3) + 0.071 * Math.sin(t * 12));
-        const reach = 0.027 + 0.076 * u;
-        const nextX = this.sconce.x + c * curl + s * reach;
-        const nextZ = this.sconce.z - s * curl + c * reach;
-        const nextY = this.sconce.y + u * 1.32;
-        const width = 0.019 + 0.037 * u;
-        if (t > 0 && t < 1.21)
-          this.ground.strip(
-            x,
-            y,
-            z,
-            nextX,
-            nextY,
-            nextZ,
-            c,
-            s,
-            width,
-            width * 0.91,
-            t < 0.135 ? 0xffac42 : 0x523f39,
-            0.59 + 0.31 * Math.cos(u * 16 + t),
-          );
-        x = nextX;
-        z = nextZ;
-        y = nextY;
-      }
-    }
     if (this.haul < 1.2) {
       const t = this.haul;
       const lift = gateLift(t);
@@ -442,7 +398,7 @@ export class PowerMatter {
     for (const part of this.jaws) part.visible = visible;
   }
   reset() {
-    this.smoke = this.haul = this.ash = this.shock = 6;
+    this.haul = this.ash = this.shock = 6;
     this.sandTravel = this.pull = 0;
     this.ironTime = 2;
     this.swarmTime = 0;
