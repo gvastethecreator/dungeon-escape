@@ -138,6 +138,12 @@ def surface(folder, layer):
             h = gaussian_filter(h, 1.05, mode="wrap")
             polish = .22 if mood == "sunken" else .44
         rough = dry - (dry - polish) * damp * face
+        if mood == "obsidian" and layer == "floor":
+            # Glass plates reflect at slightly different angles. The lips
+            # of the bright fissures scatter the image instead of carrying it.
+            plate = gaussian_filter(span, 2, mode="wrap")
+            h += .012 * np.minimum(plate, 13)
+            rough = .19 + .48 * np.clip(1 - plate / 7, 0, 1) + .1 * noise(18)
         if layer == "ceiling":
             rough = np.maximum(rough, .76)
     else:

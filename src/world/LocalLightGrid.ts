@@ -363,15 +363,23 @@ export class LocalLightGrid {
         hasGridLineOfSight(dungeon, viewer, p, tile)
       ) {
         const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-        this.reflect(
-          viewer,
-          p,
-          this.color,
-          this.mood === "frost" ? 0.48 : 1.46,
-          0.93,
-          4.25,
-          d * (this.mood === "frost" ? 0.58 : 0.46),
-        );
+        if (this.mood === "obsidian") {
+          // The luminous facets rise from the floor. Project the broad
+          // shoulder of the plume and the tight core separately.
+          this.position.set(p.x, profile.height * 0.52, p.z);
+          this.reflect(viewer, this.position, this.color, 0.52, 2.35, 2.2);
+          this.reflect(viewer, p, this.color, 0.95, 1.22, 1.83, -0.09 * d);
+        } else {
+          this.reflect(
+            viewer,
+            p,
+            this.color,
+            this.mood === "frost" ? 0.48 : 1.46,
+            0.93,
+            4.25,
+            d * (this.mood === "frost" ? 0.58 : 0.46),
+          );
+        }
         // Side light at shoulder height catches the silhouette of passers-by.
         this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
         this.local(this.position, 4.1, d);
