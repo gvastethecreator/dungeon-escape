@@ -285,7 +285,6 @@ export class FirstPersonController {
   /** When > 0, yaw uses this damp response instead of mouse look response. */
   private snapTurnLookResponse = 0;
   private stridePhase = 0;
-  private strideDistance = 0;
   private elapsed = 0;
   private landingDip = 0;
   /** Smoothed camera roll while strafing (radians, Z in YXZ euler). */
@@ -430,7 +429,6 @@ export class FirstPersonController {
     this.targetPitch = this.lookPitch;
     this.targetYaw = this.lookYaw;
     this.stridePhase = 0;
-    this.strideDistance = 0;
     this.elapsed = 0;
     this.strafeLean = 0;
     this.euler.set(this.lookPitch, this.lookYaw, 0, "YXZ");
@@ -473,7 +471,6 @@ export class FirstPersonController {
     this.targetYaw = restored.yaw;
     this.targetPitch = restored.pitch;
     this.stridePhase = 0;
-    this.strideDistance = 0;
     this.strafeLean = 0;
     worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
     this.lastCell.x = this.currentCell.x;
@@ -865,14 +862,14 @@ export class FirstPersonController {
         launch.exitRemaining = 0;
     }
 
-    const strideLength =
-      (sprinting ? 0.92 : 0.76) * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
+    // Keep footfalls, hands and head bob on the same beat. A dash covers
+    // several metres in one bound, so it must not produce a flurry of steps.
+    const strideLength = 1.76 * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
     const groundedTravel = this.verticalState.grounded && !landed ? movedDistance : 0;
-    const previousStep = Math.floor(this.strideDistance / strideLength);
-    this.strideDistance += groundedTravel;
-    this.stridePhase += (groundedTravel / strideLength) * Math.PI;
-    const footstep =
-      groundedTravel > 0 && Math.floor(this.strideDistance / strideLength) > previousStep;
+    const previousStep = Math.floor(this.stridePhase / Math.PI);
+    const steps = Math.min(groundedTravel / strideLength, delta * 4.8);
+    this.stridePhase += steps * Math.PI;
+    const footstep = Math.floor(this.stridePhase / Math.PI) > previousStep;
     this.syncCameraTransform(delta, movedDistance > 0.0001, sprinting);
 
     const cell = worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
