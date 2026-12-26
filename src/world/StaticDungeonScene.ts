@@ -3092,7 +3092,13 @@ export class StaticDungeonScene {
       });
     }
 
-    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.18);
+    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.083, {
+      role: "ambient",
+      topRadius: 0.52,
+      blending: THREE.NormalBlending,
+      fog: true,
+      toneMapped: true,
+    });
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
     exitBeam.visible = false;
     this.gateBeam = exitBeam;

@@ -1,4 +1,4 @@
-import { flameStrength } from "./LivingLight";
+import { flameStrength, torchTint } from "./LivingLight";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -73,7 +73,7 @@ export class LightingRig {
     PLAYER_LANTERN_TUNING.intensity * DEFAULT_MOOD.playerLightScale;
   private basePlayerBeamIntensity =
     PLAYER_LANTERN_TUNING.forwardIntensity * DEFAULT_MOOD.playerLightScale;
-  private readonly warm = new THREE.Color(0xff882e);
+  private readonly flame = new THREE.Color(0xff882e);
   private readonly cool = new THREE.Color(0xb4cdf0);
   private elapsed = 0;
   private envBound = false;
@@ -165,6 +165,7 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
+    this.flame.setHex(torchTint(mood.id, 0xff882e));
     this.cool
       .setHex(0xadc0da)
       .lerp(new THREE.Color(resolvePlayerLanternColor(mood.lanternColor)), 0.16);
@@ -247,7 +248,7 @@ export class LightingRig {
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
     this.elapsed += delta;
     const flutter = (flameStrength(this.elapsed, 0, reducedMotion) - 1) * burn;
-    this.playerFill.color.copy(this.cool).lerp(this.warm, burn);
+    this.playerFill.color.copy(this.cool).lerp(this.flame, burn);
     this.playerBeam.color.copy(this.playerFill.color);
     this.playerFill.distance = 4.4 + 7.6 * burn + (clarity ? 3 : 0);
     this.playerBeam.distance = 4.7 + 8.3 * burn + (clarity ? 7 : 0);

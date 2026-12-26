@@ -539,7 +539,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.ambientBeams[0]!.geometry.userData.triangles).toBe(36);
       expect(ambientMaterial.fragmentShader).toContain("#include <tonemapping_fragment>");
       expect(ambientMaterial.fragmentShader).toContain("#include <colorspace_fragment>");
-      expect(classic.gateBeam?.userData.profile).toBe("signal-smooth");
+      expect(classic.gateBeam?.userData.profile).toBe("retro-crossed-strata");
+      expect(classic.gateBeam?.geometry.userData.closedVolume).toBe(false);
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );

@@ -2,7 +2,13 @@ import * as THREE from "three";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
-import { creatureTint, flameStrength, roomLight, tubeStrength } from "../systems/LivingLight";
+import {
+  creatureTint,
+  flameStrength,
+  roomLight,
+  torchTint,
+  tubeStrength,
+} from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
 
@@ -17,6 +23,7 @@ export class LocalLightGrid {
   readonly map = new THREE.DataTexture(new Uint8Array(this.data.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
+  private readonly muzzle = new THREE.Color(0xffa34e);
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
   private readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
@@ -146,12 +153,15 @@ export class LocalLightGrid {
           continue;
         let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
         if (shaftTime !== undefined) energy *= this.pattern(dx, dz, shaftTime);
-        // Leave headroom for the handheld flame when two warm pools overlap.
-        if (p === this.hand && this.data[index]! + energy > 255) {
-          const retain = (255 - energy) / this.data[index]!;
-          this.data[index] *= retain;
-          this.data[index + 1] *= retain;
-          this.data[index + 2] *= retain;
+        // Reserve headroom in the dominant channel, including blue and teal flames.
+        if (p === this.hand) {
+          const peak = Math.max(this.data[index]!, this.data[index + 1]!, this.data[index + 2]!);
+          if (peak + energy > 255) {
+            const retain = (255 - energy) / peak;
+            this.data[index] *= retain;
+            this.data[index + 1] *= retain;
+            this.data[index + 2] *= retain;
+          }
         }
         this.data[index] += this.color.r * energy;
         this.data[index + 1] += this.color.g * energy;
@@ -216,6 +226,7 @@ export class LocalLightGrid {
     frozen: boolean,
     torch: number,
     handLight: THREE.Vector3Like = viewer,
+    muzzleFlash = 0,
   ): void {
     if (!this.enabled) return;
     const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
@@ -333,12 +344,15 @@ export class LocalLightGrid {
       this.spill(dungeon, tile, p, 2.65, power);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, power, distance);
     }
-    if (torch > 0) {
-      this.color.setHex(0xff7725);
-      // A broad bounce keeps the floor warm without a clipped disc at the feet.
-      this.spill(dungeon, tile, handLight, 12, torch * 128 * flameStrength(time, 0, reduced), 28);
+    const power = Math.max(torch, muzzleFlash);
+    if (power > 0) {
+      this.color.setHex(torchTint(this.mood, 0xff7725));
+      // Match the warm flash on props even when carrying a blue flame.
+      if (muzzleFlash > 0)
+        this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
+      this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
+      this.shadows(runtime, handLight, power);
     }
-    if (torch > 0) this.shadows(runtime, handLight, torch);
     this.map.needsUpdate = true;
   }
 }

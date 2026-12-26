@@ -124,15 +124,17 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     ring.position.set(side * 1.52, 2.53, 0.517);
     root.add(ring);
   }
-  const pit = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.23, 1.23, 0.03, 12),
-    new THREE.MeshBasicMaterial({ color: 0x080504 }),
-  );
-  pit.position.y = 0.02;
+  // The inlaid threshold stays in place when the portcullis rises.
+  const slab = m.stone.clone();
+  slab.emissiveMap = slab.map;
+  slab.emissive.copy(slab.color).lerp(trim.emissive, 0.36);
+  slab.emissiveIntensity = 0.14;
+  const threshold = new THREE.Mesh(new THREE.CylinderGeometry(1.23, 1.23, 0.06, 12), slab);
+  threshold.position.y = 0.017;
   channels.push(
     new THREE.TorusGeometry(1.13, 0.032, 4, 16).rotateX(-Math.PI / 2).translate(0, 0.031, 0),
   );
-  root.add(pit, new THREE.Mesh(mergeGeometries(channels), trim));
+  root.add(threshold, new THREE.Mesh(mergeGeometries(channels), trim));
   for (const g of channels) g.dispose();
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
