@@ -136,13 +136,7 @@ export class PowerMoment {
     track(blessings, 2, at("cull-brand"), CULL_BRAND_DURATION_SECONDS, w.cullBrandRemaining);
     track(blessings, 3, at("mobility"), MOBILITY_BOOST_DURATION_SECONDS, w.mobilityBoostRemaining);
     track(afflictions, 0, at("slow-curse"), SLOW_CURSE_DURATION_SECONDS, w.slowCurseRemaining);
-    track(
-      afflictions,
-      1,
-      at("frenzy-curse"),
-      FRENZY_CURSE_DURATION_SECONDS,
-      w.frenzyCurseRemaining,
-    );
+    track(afflictions, 1, w.frenzyOrigin, FRENZY_CURSE_DURATION_SECONDS, w.frenzyCurseRemaining);
     track(
       afflictions,
       2,
@@ -152,7 +146,7 @@ export class PowerMoment {
     );
     track(afflictions, 3, at("spin-curse"), SPIN_CURSE_DURATION_SECONDS, w.spinCurseRemaining);
     track(omens, 0, at("gloom-curse"), GLOOM_CURSE_DURATION_SECONDS, w.gloomCurseRemaining);
-    track(omens, 1, at("swarm-curse"), Infinity, w.isSwarmCurseActive);
+
     track(omens, 2, at("clarity"), FOG_CLEAR_DURATION_SECONDS, w.fogClearRemaining);
     track(omens, 3, at("hand-torch"), HAND_TORCH_DURATION_SECONDS, w.handTorchRemaining);
     track(objects, 0, at("resolve"), 0.38);
@@ -170,6 +164,7 @@ export class PowerMoment {
     track(impacts, 0, at("key"), 1.1);
     if (u?.collectedKeyId) impacts.elements[1] = KEY_ORDER.indexOf(u.collectedKeyId);
     track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 2.1);
+    if (u?.collectedKeyId && u.gateOpen) impacts.elements[5] = w.gateYaw;
     track(impacts, 2, u?.annihilationPulse?.position, 0.95);
     track(impacts, 3, u?.cullBrandKill?.position, 0.62);
   }

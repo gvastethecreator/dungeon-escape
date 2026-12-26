@@ -66,6 +66,7 @@ import {
   HAND_TORCH_SLOW_RADIUS,
 } from "../game/HandTorch";
 import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
+import { PowerMatter } from "./PowerMatter";
 import { LuminousWardVfx } from "./LuminousWardVfx";
 import { MobilityBoostVfx } from "./MobilityBoostVfx";
 import {
@@ -269,6 +270,7 @@ export class DungeonWorld {
   private pickupBurstPool: PickupBurstPool | null = null;
   private timeFreezeVfx: TimeFreezeVfx | null = null;
   private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
+  private matter: PowerMatter | null = null;
   private luminousWardVfx: LuminousWardVfx | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
@@ -633,6 +635,7 @@ export class DungeonWorld {
     this.dashGuard = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
+    this.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
     try {
@@ -727,6 +730,8 @@ export class DungeonWorld {
     }
     this.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
     this.group.add(this.timeFreezeVfx.root);
+    this.matter = new PowerMatter();
+    this.group.add(this.matter.mesh);
     this.luminousWardVfx = new LuminousWardVfx(this.textureLifecycle.textureSink);
     this.detachVfxPointLights(this.luminousWardVfx.root);
     this.group.add(this.luminousWardVfx.root);
@@ -1156,6 +1161,9 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
+        if (pickup.kind === "map" && activeEnemyRuntime)
+          this.matter?.trace(player, this.exitPosition, activeEnemyRuntime, this.tileSize);
+        if (pickup.keyId === "iron") this.matter?.takeIron(pickupPosition, player);
         if (pickup.kind === "shotgun")
           this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
         collectedPickup = {
@@ -1405,6 +1413,14 @@ export class DungeonWorld {
       dustTime,
       viewer,
     );
+    this.matter?.update(
+      delta,
+      viewer,
+      this.isSwarmCurseActive,
+      this.luminousWardRemaining,
+      this.frenzyCurseRemaining,
+      this.reducedMotion,
+    );
     this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
@@ -1452,6 +1468,7 @@ export class DungeonWorld {
 
   setPickupEffectsWarmupVisible(visible: boolean): void {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
     this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
@@ -1487,6 +1504,12 @@ export class DungeonWorld {
   }
   get keysTotal(): number {
     return KEY_ORDER.length;
+  }
+  get frenzyOrigin(): THREE.Vector3Like | undefined {
+    return this.matter?.scratchOrigin;
+  }
+  get gateYaw(): number {
+    return this.gateRoot?.rotation.y ?? 0;
   }
   get gatePosition(): THREE.Vector3Like {
     return this.exitPosition;
@@ -1860,6 +1883,11 @@ export class DungeonWorld {
       this.group.remove(this.enemyMotionTrailVfx.root);
       this.enemyMotionTrailVfx.dispose();
       this.enemyMotionTrailVfx = null;
+    }
+    if (this.matter) {
+      this.group.remove(this.matter.mesh);
+      this.matter.dispose();
+      this.matter = null;
     }
     if (this.luminousWardVfx) {
       this.group.remove(this.luminousWardVfx.root);

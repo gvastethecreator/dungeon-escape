@@ -80,6 +80,15 @@ export function updateCollectedPickupMotion(
   const originX = pickup.collectOriginX;
   const originY = pickup.collectOriginY;
   const originZ = pickup.collectOriginZ;
+  if (pickup.kind === "resolve") {
+    const lift = THREE.MathUtils.smoothstep(progress, 0, 0.31);
+    const draw = THREE.MathUtils.smoothstep(progress, 0.22, 1);
+    pickup.object.position.set(originX, originY + 0.12 * lift - 0.34 * draw, originZ);
+    pickup.object.scale.copy(pickup.baseScale).multiplyScalar(0.79 * (1 - draw * 0.99));
+    pickup.object.rotation.y += frame.delta * 3.4;
+    if (progress >= 1) setPickupDormant(pickup.object, true);
+    return progress >= 1;
+  }
   const peakY = originY + 0.54;
   const player = pickup.object.parent
     ? pickup.object.parent.worldToLocal(
