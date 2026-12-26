@@ -340,6 +340,7 @@ export class GameAudio {
   private room?: RoomReverb;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
+  private blastUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
 
   private cancelFirstPump(): void {
@@ -589,7 +590,7 @@ export class GameAudio {
         z: position.z + this.forward.x * 1.2,
       },
       1,
-      1.12,
+      1.13,
     );
   }
 
@@ -860,6 +861,7 @@ export class GameAudio {
     for (const voice of this.voices) if (voice.point) this.fade(voice);
     this.pendingPlayback.clear();
     this.duckUntil = 0;
+    this.blastUntil = 0;
     this.applyMix();
     if (this.ambienceSource) {
       try {
@@ -921,6 +923,10 @@ export class GameAudio {
   /** Call once per frame in the active play loop. */
   tick(delta: number): void {
     if (!this.context || this.context.state !== "running" || this.muted || this.paused) return;
+    if (this.blastUntil && this.context.currentTime >= this.blastUntil) {
+      this.blastUntil = 0;
+      this.applyMix();
+    }
     if (this.duckUntil && this.context.currentTime >= this.duckUntil) {
       this.duckUntil = 0;
       this.applyMix();
@@ -1527,6 +1533,7 @@ export class GameAudio {
         id.startsWith("power-")) &&
       this.outputLevel(asset.group) > 0
     ) {
+      if (id === "shotgun-fire") this.blastUntil = context.currentTime + 0.19;
       this.duckUntil = context.currentTime + 0.45;
       this.applyMix();
     }
@@ -1595,7 +1602,7 @@ export class GameAudio {
         (id.startsWith("step-") || id === "shotgun-fire" || id === "land" || id === "ice-break")
       ) {
         voice.wet = context.createGain();
-        voice.wet.gain.value = id === "shotgun-fire" ? 0.24 : 0.075;
+        voice.wet.gain.value = id === "shotgun-fire" ? 0.09 : 0.075;
         gain.connect(voice.wet).connect(this.roomSend(context, asset.group));
       }
     }
@@ -1646,14 +1653,21 @@ export class GameAudio {
       if (group === "music" && this.musicMuted) active = false;
       const level = active ? this.outputLevel(group) : SILENT_GAIN;
       const bed = group === "music" || group === "ambience";
-      gain.gain.setTargetAtTime(level, now, bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12);
+      const attack = this.blastUntil && (bed || group === "threat");
+      gain.gain.setTargetAtTime(
+        level,
+        now,
+        attack ? 0.009 : bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12,
+      );
       this.room?.level(group, level);
     }
   }
 
   private outputLevel(group: AudioGroup): number {
     const preference = group === "music" ? this.musicVolume : this.effectsVolume;
-    const duck = this.duckUntil && (group === "music" || group === "ambience") ? 0.66 : 1;
+    const bed = group === "music" || group === "ambience";
+    const duck =
+      this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
     return this.groupLevels[group] * preference * duck;
   }
 }

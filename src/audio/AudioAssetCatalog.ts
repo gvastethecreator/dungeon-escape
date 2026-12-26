@@ -374,10 +374,10 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "pickup-spin-curse-v2": pickupAsset("pickup-spin-curse-v2.opus", 0.7),
   "power-annihilation-pulse": pickupAsset("power-annihilation-pulse.opus", 0.9),
   "power-cull-brand-kill": pickupAsset("power-cull-brand-kill.opus", 0.84),
-  "shotgun-fire": pickupAsset("shotgun-fire.opus", 0.8),
-  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.63),
+  "shotgun-fire": pickupAsset("shotgun-fire.opus", 1.03),
+  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.82),
   "shotgun-dry": pickupAsset("shotgun-dry.opus", 0.61),
-  "shotgun-last": pickupAsset("shotgun-last.opus", 0.63),
+  "shotgun-last": pickupAsset("shotgun-last.opus", 0.82),
   "shotgun-shell": pickupAsset("shotgun-shell.opus", 0.47),
   "power-phoenix-revive": pickupAsset("power-phoenix-revive.opus", 0.88),
   "enemy-growl": {
