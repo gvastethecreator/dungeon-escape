@@ -1,3 +1,4 @@
+import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
@@ -56,6 +57,7 @@ export function showPickupFeedback(
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
 ): void {
   const feedback = projectPickupFeedback(flags);
+  if (!feedback.keyId) revealHud(elements.playProgress);
   elements.pickupFeedbackText.textContent = label;
   elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;

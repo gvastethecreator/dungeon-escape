@@ -201,7 +201,7 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { crossThreshold } from "./ui/Threshold";
+import { turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL } from "./game/PaceTuning";
@@ -1364,7 +1364,7 @@ async function refreshLeaderboard(): Promise<void> {
   elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
   const hallToggleLabel = elements.welcomeHallToggle.firstElementChild;
   const hallToggleArrow = elements.welcomeHallToggle.lastElementChild;
-  if (hallToggleLabel) hallToggleLabel.textContent = "VIEW HALL";
+  if (hallToggleLabel) hallToggleLabel.textContent = "Hall of Escapes";
   if (hallToggleArrow) hallToggleArrow.textContent = "→";
   try {
     const response = await loadLeaderboard();
@@ -1372,7 +1372,7 @@ async function refreshLeaderboard(): Promise<void> {
     playerBiomeStars = response.playerBiomeStars ?? {};
     syncWelcomeArt();
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = response.entries.length <= 3;
+    elements.welcomeHallToggle.hidden = response.entries.length === 0;
     elements.leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -1718,7 +1718,7 @@ function returnToMainScreen(): void {
   localRunSave.flush();
   const save = readLocalRunSave();
   if (canContinueLocalRun(save)) {
-    setContinueCandidate(save.state, "Saved descent ready.", {
+    setContinueCandidate(save.state, "", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
       biomeId:
@@ -1899,11 +1899,21 @@ let lastUiClickAt = 0;
 /** Light global UI SFX so menus, toggles, and pickers feel like a game shell. */
 function wireInterfaceSounds(): void {
   document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail !== 0) return;
+      const target = resolveUiSoundTarget(event.target);
+      if (target && !target.closest("#map-toggle, .touch-controls"))
+        playCue(resolveUiClickCue(target));
+    },
+    true,
+  );
+  document.addEventListener(
     "pointerdown",
     (event) => {
       if (event.button !== 0) return;
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const now = performance.now();
       if (now - lastUiClickAt < 40) return;
       lastUiClickAt = now;
@@ -1916,7 +1926,7 @@ function wireInterfaceSounds(): void {
     "pointerover",
     (event) => {
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const cue = resolveUiHoverCue(target);
       if (!cue) return;
       if (lastUiHoverTarget === target) return;
@@ -2711,8 +2721,13 @@ function setEngineMode(
 }
 
 function toggleMap(forceExpanded = !mapExpanded): void {
-  mapExpanded = forceExpanded;
-  elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+  if (mapExpanded !== forceExpanded) {
+    const from = elements.mapPanel.getBoundingClientRect();
+    mapExpanded = forceExpanded;
+    elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+    turnMap(elements.mapPanel, from);
+    playCue(mapExpanded ? "uiSelect" : "uiBack");
+  }
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
   mapper.setContext({ mapExpanded });
   syncControlLabels(mapExpanded);
@@ -2727,9 +2742,11 @@ function makeSeed(): string {
 function refreshMinimapViewport(): void {
   // Measure once here instead of on every minimap redraw (which fires on each
   // cell change). Called from resize() and at boot.
-  const bounds = elements.minimap.getBoundingClientRect();
-  minimapViewport.width = bounds.width;
-  minimapViewport.height = bounds.height;
+  // A map opening from the corner is transformed. Measure its final layout.
+  if (!elements.playHud.offsetWidth) return;
+  const scale = elements.playHud.getBoundingClientRect().width / elements.playHud.offsetWidth;
+  minimapViewport.width = elements.minimap.clientWidth * scale;
+  minimapViewport.height = elements.minimap.clientHeight * scale;
   minimapViewport.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 }
 
@@ -3060,7 +3077,6 @@ elements.runSelect.addEventListener("change", () => {
   })();
 });
 elements.welcomeNew.addEventListener("click", () => {
-  if (elements.bootScreen.hidden) crossThreshold(elements.welcomeNew, true);
   void audio.unlock();
   showBiomePicker();
 });
@@ -3073,7 +3089,7 @@ elements.welcomeHallToggle.addEventListener("click", () => {
   elements.welcomeHallToggle.setAttribute("aria-expanded", String(expanded));
   const label = elements.welcomeHallToggle.firstElementChild;
   const arrow = elements.welcomeHallToggle.lastElementChild;
-  if (label) label.textContent = expanded ? "HIDE HALL" : "VIEW HALL";
+  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
   if (arrow) arrow.textContent = expanded ? "↑" : "→";
   syncWelcomeMusic();
 });
@@ -3883,6 +3899,7 @@ function frame(now: number): void {
   if (simulationActive && document.visibilityState === "visible") {
     steppedUpdate = stepRun(delta, player, result);
   }
+  runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
@@ -4132,7 +4149,7 @@ const localContinue = readLocalRunSave(undefined, (notice) => {
 if (canContinueLocalRun(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
-  setContinueCandidate(localContinue.state, "Saved descent ready.", {
+  setContinueCandidate(localContinue.state, "", {
     runSeconds: localContinue.resume?.runSeconds,
     savedAt: localContinue.savedAt,
     biomeId: localContinue.resume?.campaignBiomeId,
@@ -4188,7 +4205,7 @@ if (visualQaEnabled) {
         if (hydrated && canContinueDomainRun(hydrated.state)) {
           applyDungeonDomainParams(hydrated.state);
           elements.seed.value = hydrated.seed;
-          setContinueCandidate(hydrated.state, "Saved descent ready.", {
+          setContinueCandidate(hydrated.state, "", {
             biomeId: forcedPlayMoodId ?? undefined,
           });
           setStatus(`Saved run ready · seed ${hydrated.seed}`);

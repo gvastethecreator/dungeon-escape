@@ -5,6 +5,7 @@
 import type { PlayRuntimeState } from "../game/PlayRuntime";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
+import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { keyLabel, type KeyId } from "./copy";
 import { formatRunClock } from "../game/DifficultyDirector";
@@ -34,6 +35,7 @@ export class RunHud {
   private shownHazard: HazardSurfaceEffect["kind"] | undefined;
   private runSecond = -1;
   private keysFound = -1;
+  private danger = false;
   private gateOpen = false;
   private gateAnnounced = false;
 
@@ -75,6 +77,16 @@ export class RunHud {
       phoenixRoot: elements.phoenixStatus,
       onFogClearActive: ports.onFogClearActive,
     });
+  }
+
+  // Keep instruments visible while pursued. A wider release radius prevents
+  // flicker as a creature crosses the edge of the warning distance.
+  syncDanger(distance: number | null): void {
+    const near = distance !== null && distance <= (this.danger ? 10 : 8);
+    const danger = near || this.hazardKind !== null;
+    if (this.danger === danger) return;
+    this.danger = danger;
+    elements.shell.classList.toggle("in-danger", danger);
   }
 
   /** The next sync writes the clock again. */
@@ -149,6 +161,7 @@ export class RunHud {
   syncQuest(quest: PlayRuntimeState["quest"]): boolean {
     const { keysFound, gateOpen } = quest;
     if (keysFound === this.keysFound && gateOpen === this.gateOpen) return false;
+    if (this.keysFound >= 0 || keysFound > 0) revealHud(elements.inventory);
     this.keysFound = keysFound;
     this.gateOpen = gateOpen;
 

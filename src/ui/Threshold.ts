@@ -57,7 +57,7 @@ export function lightThreshold(welcome: HTMLElement) {
       [378, 91, 0.27],
     ] as const) {
       glow(a, b, size * (96 + 32 * pulse), "#ff601733");
-      for (let i = 0; i < 55 * size; i++) {
+      for (let i = 0; i < 32 * size; i++) {
         const s = (t * (0.42 + (i % 7) * 0.07) + i * 0.38197) % 1;
         const px = Math.round(
           a + size * (Math.cos(i * 43) * 24 + Math.sin(i + t * 4) * 5 + 16 * s * s),
@@ -95,7 +95,7 @@ export function lightThreshold(welcome: HTMLElement) {
     const fall = (now - struck) / 640;
     if (fall < 1) {
       c.fillStyle = `rgba(223,180,117,${1 - fall})`;
-      for (let i = 0; i < 52; i++)
+      for (let i = 0; i < 20; i++)
         c.fillRect(
           91 + ((i * 41) % 262) + Math.sin(i) * fall * 22,
           128 + Math.cos(i) * 8 + fall * fall * (90 + i * 2),
@@ -110,9 +110,43 @@ export function lightThreshold(welcome: HTMLElement) {
     canvas.hidden = !lit;
     if (lit) frame = requestAnimationFrame(paint);
   }
-  const changes = new MutationObserver(sync);
+  const profile = document.getElementById("welcome-profile")!;
+  const hall = document.getElementById("welcome-leaderboard")!;
+  const panel = () =>
+    !picker.hidden
+      ? picker
+      : !profile.hidden
+        ? profile
+        : hall.classList.contains("is-expanded")
+          ? hall
+          : home;
+  let current = panel();
+  let visible = !welcome.hidden;
+  const changes = new MutationObserver(() => {
+    sync();
+    const next = panel();
+    if (!welcome.hidden && (!visible || next !== current)) turnPanel(next, next === home);
+    visible = !welcome.hidden;
+    current = next;
+  });
+  changes.observe(hall, { attributeFilter: ["class"] });
+  changes.observe(profile, { attributeFilter: ["hidden"] });
   for (const root of [welcome, picker]) changes.observe(root, { attributeFilter: ["hidden"] });
   motion.addEventListener("change", sync);
+  // Keep the edge of the last control until this event has chosen a destination.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (motion.matches || !(event.target instanceof Element)) return;
+      const button = event.target.closest("button");
+      if (!button || !button.closest(".welcome-content, .options-card, .end-card")) return;
+      origin = button.getBoundingClientRect();
+      requestAnimationFrame(() => {
+        origin = undefined;
+      });
+    },
+    true,
+  );
   document.addEventListener("visibilitychange", sync);
   welcome.addEventListener("pointermove", (e) => {
     x = (e.clientX / innerWidth) * 2 - 1;
@@ -150,54 +184,50 @@ export function lightThreshold(welcome: HTMLElement) {
 }
 
 /** Capture the actual tile or hall before its owner hides it. Only the proxy moves. */
-export function crossThreshold(from: HTMLElement, gate = false) {
+export function crossThreshold(from: HTMLElement) {
   const veil = document.createElement("div");
-  veil.className = gate ? "threshold gate" : "threshold";
+  veil.className = "threshold";
   veil.setAttribute("aria-hidden", "true");
   const rect = from.getBoundingClientRect();
-  if (!gate) {
-    const style = getComputedStyle(from);
-    veil.style.backgroundImage = style.getPropertyValue("--vista");
-    veil.style.backgroundPosition = style.getPropertyValue("--vista-focus");
-  }
-  const source = from.closest(".welcome-screen");
+  const style = getComputedStyle(from);
+  veil.style.backgroundImage = style.getPropertyValue("--vista");
+  veil.style.backgroundPosition = style.getPropertyValue("--vista-focus");
   // Preserve the outgoing scene under the expanding tile, even as boot takes ownership.
-  if (source && !gate) {
-    const wall = document.createElement("div");
-    wall.className = "threshold";
-    wall.style.backgroundImage = veil.style.backgroundImage;
-    wall.style.backgroundPosition = veil.style.backgroundPosition;
-    wall.style.filter = "brightness(.33)";
-    document.body.append(wall);
-    const dusk = wall.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 90 : 320,
-    });
-    dusk.onfinish = () => wall.remove();
-  }
+  const wall = document.createElement("div");
+  wall.className = "threshold";
+  wall.style.backgroundImage = veil.style.backgroundImage;
+  wall.style.backgroundPosition = veil.style.backgroundPosition;
+  wall.style.filter = "brightness(.33)";
+  document.body.append(wall);
+  const dusk = wall.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 90 : 320,
+  });
+  dusk.onfinish = () => wall.remove();
   document.body.append(veil);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const transform = `translate(${rect.left}px,${rect.top}px) scale(${rect.width / innerWidth},${rect.height / innerHeight})`;
+  const coverHeight =
+    (parseFloat(getComputedStyle(from, "::before").height) * rect.width) / from.offsetWidth;
+  const scale = Math.max(rect.width / innerWidth, coverHeight / innerHeight);
+  const transform = `translate(${rect.left + (rect.width - innerWidth * scale) / 2}px,${rect.top + (coverHeight - innerHeight * scale) / 2}px) scale(${scale})`;
   const a = veil.animate(
     reduced
       ? [{ opacity: 1 }, { opacity: 0 }]
-      : gate
-        ? [
-            { transform: "translateY(-100%)" },
-            { transform: "translateY(0)", offset: 0.26 },
-            { transform: "translateY(-2%)", offset: 0.32 },
-            { transform: "translateY(0)", offset: 0.54 },
-            { transform: "translateY(-100%)" },
-          ]
-        : [
-            { transform },
-            { transform: "scale(1)", offset: 0.48 },
-            { opacity: 1, offset: 0.6 },
-            { opacity: 0, transform: "scale(1.22)" },
-          ],
-    { duration: reduced ? 110 : gate ? 440 : 580, easing: "ease-out" },
+      : [
+          { transform },
+          { transform: "scale(1)", offset: 0.48 },
+          { opacity: 1, offset: 0.6 },
+          { opacity: 0, transform: "scale(1.12)" },
+        ],
+    { duration: reduced ? 100 : 480, easing: "ease-out" },
   );
   const events = new AbortController();
-  const skip = () => a.finish();
+  const skip = () => {
+    wall.remove();
+    a.finish();
+  };
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", skip, {
+    signal: events.signal,
+  });
   const pressed = () =>
     Array.from(navigator.getGamepads()).some((p) => p?.buttons.some((b) => b.pressed));
   let down = pressed();
@@ -215,4 +245,88 @@ export function crossThreshold(from: HTMLElement, gate = false) {
     events.abort();
     veil.remove();
   };
+}
+
+// The warm seam in the door moves into the leading edge of the next panel.
+// Animate only presentation. Focus and hit testing belong to the new view immediately.
+let origin: DOMRect | undefined;
+let crossing: Animation | undefined;
+let seam: Animation | undefined;
+function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
+  crossing?.cancel();
+  seam?.cancel();
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const dissolve = () => target.animate([{ opacity: 0.55 }, { opacity: 1 }], 100);
+  if (motion.matches) {
+    crossing = dissolve();
+    return;
+  }
+  const animation = target.animate(frames, { duration, easing: "cubic-bezier(.18,.72,.24,1)" });
+  const reduce = () => {
+    if (crossing !== animation) return;
+    animation.cancel();
+    seam?.cancel();
+    crossing = dissolve();
+  };
+  motion.addEventListener("change", reduce);
+  const done = () => {
+    motion.removeEventListener("change", reduce);
+    if (crossing === animation) crossing = undefined;
+  };
+  animation.onfinish = done;
+  animation.oncancel = done;
+  crossing = animation;
+}
+export function turnPanel(target: HTMLElement, back = false) {
+  const side = back ? -1 : 1;
+  const from = origin;
+  travel(
+    target,
+    [
+      {
+        translate: side * 34 + "px 0",
+        opacity: 0.55,
+      },
+      { translate: "0 0", opacity: 1 },
+    ],
+    210,
+  );
+  if (!from || !from.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const to = target.getBoundingClientRect();
+  const light = document.createElement("i");
+  light.className = "threshold-seam";
+  light.setAttribute("aria-hidden", "true");
+  document.body.append(light);
+  const edge = (x: number, y: number, w: number) => `translate(${x}px,${y}px) scaleX(${w / 100})`;
+  seam = light.animate(
+    [
+      { transform: edge(from.left, from.bottom, from.width), opacity: 0.8 },
+      {
+        transform: edge(to.left + to.width * 0.22, to.top + 5, to.width * 0.56),
+        opacity: 1,
+        offset: 0.72,
+      },
+      { transform: edge(to.left + to.width * 0.5, to.top + 5, 0), opacity: 0 },
+    ],
+    { duration: 210, easing: "ease-out" },
+  );
+  seam.onfinish = seam.oncancel = () => light.remove();
+}
+
+export function turnMap(panel: HTMLElement, from: DOMRect) {
+  crossing?.cancel();
+  const to = panel.getBoundingClientRect();
+  if (!from.width || !to.width) return;
+  const zoom = to.width / panel.offsetWidth;
+  travel(
+    panel,
+    [
+      {
+        transformOrigin: "top left",
+        transform: `translate(${(from.left - to.left) / zoom}px,${(from.top - to.top) / zoom}px) scale(${from.width / to.width},${from.height / to.height})`,
+      },
+      { transformOrigin: "top left", transform: "none" },
+    ],
+    230,
+  );
 }

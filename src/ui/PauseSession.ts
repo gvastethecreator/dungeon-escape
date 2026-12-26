@@ -6,6 +6,7 @@ import type { GameAudio } from "../audio/GameAudio";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { input } from "./Controls";
 import { elements } from "./AppElements";
+import { turnPanel } from "./Threshold";
 import { COPY } from "./copy";
 
 export interface PauseSessionPorts {
@@ -93,6 +94,7 @@ export class PauseSession {
     elements.shell.dataset.pausePane = pane;
     elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
     if (this.ports.run.engineMode !== "play") return;
+    if (restoreFocus) turnPanel(elements.optionsCard, pane === "menu");
     if (pane === "settings") {
       elements.optionsTitle.textContent = COPY.pause.settings;
       if (restoreFocus)
@@ -145,6 +147,7 @@ export class PauseSession {
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
+      turnPanel(elements.optionsCard);
       elements.optionsResume.focus();
     } else {
       // Pause and the CRT Lab can both leave the controller disabled. Re-arm it

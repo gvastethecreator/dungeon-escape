@@ -57,20 +57,12 @@
   margin-inline: -80px;
 }
 .welcome-content .welcome-brand {
-  top: calc(50% - 363px);
+  top: calc(50% - 314px);
   z-index: 3;
   pointer-events: none;
 }
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-brand {
   top: calc(50% - 366px);
-}
-.welcome-content .welcome-home,
-.welcome-content .welcome-biome-picker,
-.welcome-content .welcome-profile,
-.welcome-content .welcome-leaderboard.is-expanded,
-[data-engine-mode="play"] .options-menu .options-card {
-  transform-origin: 50% -22%;
-  animation: suspend 0.236s ease-out both;
 }
 @keyframes suspend {
   from {
@@ -82,8 +74,7 @@
     transform: perspective(900px) rotateX(5deg) rotate(1deg);
   }
 }
-.welcome-home:after,
-.welcome-biome-picker:after {
+.welcome-home:after {
   content: "";
   position: absolute;
   inset: auto 0 calc(100% - 16px);
@@ -167,6 +158,24 @@
   translate: 0 5px;
   filter: brightness(0.7);
 }
+.threshold-seam {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100px;
+  height: 2px;
+  z-index: 249;
+  pointer-events: none;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ffc160 20%,
+    #fff2bf 50%,
+    #ffc160 80%,
+    transparent
+  );
+}
 .threshold {
   position: fixed;
   z-index: 250;
@@ -175,28 +184,7 @@
   pointer-events: none;
   transform-origin: 0 0;
 }
-.threshold.gate {
-  background: url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x;
-  filter: drop-shadow(0 8px 8px #000);
-  image-rendering: pixelated;
-}
-@keyframes kindle {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-body:has(#welcome-screen:not([hidden])):after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 220;
-  background: radial-gradient(circle at 6% 52%, transparent 0%, #000 9%);
-  animation: kindle 0.72s ease-in both;
-}
+
 .boot-screen,
 .scene-loader {
   background: radial-gradient(ellipse 28% 46% at 50% 55%, #391d0c 0%, transparent 75%), #070505;
@@ -243,8 +231,8 @@ body:has(#welcome-screen:not([hidden])):after {
   background: #050405;
 }
 .options-menu .options-backdrop {
-  background: #06091485;
-  backdrop-filter: grayscale(0.9) brightness(0.62);
+  background: #09081156;
+  backdrop-filter: grayscale(0.84) brightness(0.86);
   animation: arrive 0.19s ease-out;
 }
 @keyframes arrive {
@@ -325,6 +313,7 @@ body:has(#welcome-screen:not([hidden])):after {
   body:after {
     display: none;
   }
+  .welcome-screen,
   .welcome-screen *,
   .options-menu *,
   .scene-fade,
@@ -361,12 +350,7 @@ body:has(#welcome-screen:not([hidden])):after {
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-title {
   font-size: 65px;
 }
-.threshold.gate {
-  background-color: #120908ad;
-}
-body:has(#welcome-biome-picker:not([hidden])):after {
-  display: none;
-}
+
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) #welcome-content {
   box-shadow: inset 0 0 15vh color-mix(in srgb, var(--cast) 47%, transparent);
 }
@@ -435,8 +419,11 @@ body[data-biome-id] .scene-loader {
       opacity: 0.45;
     }
   }
-  .scene-fade.is-opaque:not(:has(.scene-loader:not([hidden]))) {
-    background: linear-gradient(90deg, #030303 49.8%, #4a2e17 50%, #030303 50.2%);
+  .scene-fade:not(:has(.scene-loader:not([hidden]))) {
+    background:
+      linear-gradient(90deg, #100a05ca 49.8%, #ffbd62 50%, #100a05ca 50.2%),
+      url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
+      #090604;
   }
   .app-shell[data-run-intro="true"]:not([data-intro-reveal]) .uc-intro {
     transition: transform 0.23s ease-in;

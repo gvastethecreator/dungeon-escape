@@ -1486,13 +1486,12 @@ kbd {
   isolation: isolate;
   padding: 46px 52px;
   text-align: center;
-  animation: settle 0.21s cubic-bezier(0.18, 0.72, 0.28, 1) both;
 }
 :is(
   .welcome-home,
   .welcome-profile,
   .welcome-biome-picker,
-  .welcome-leaderboard,
+  .welcome-leaderboard.is-expanded,
   [data-engine-mode="play"] .options-card,
   .end-card,
   .map-panel.is-expanded
@@ -1538,11 +1537,9 @@ kbd {
   top: -25px;
 }
 :is(
-  .welcome-home,
   .welcome-leaderboard.is-expanded,
   .end-card,
-  [data-pause-pane="menu"][data-engine-mode="play"] .options-card,
-  .run-timer
+  [data-pause-pane="menu"][data-engine-mode="play"] .options-card
 ):after {
   content: "";
   position: absolute;
@@ -1635,8 +1632,7 @@ kbd {
   }
 }
 :is(
-  .welcome-menu__item--primary:enabled:first-child,
-  .welcome-menu:has(:first-child:disabled) #welcome-new,
+  .welcome-menu__item--primary.is-featured,
   #welcome-profile-submit,
   #options-resume,
   .end-card #end-next-biome:enabled,
@@ -1762,10 +1758,9 @@ kbd {
   letter-spacing: -2px;
   margin-inline: -38px;
   white-space: nowrap;
-  animation: settle 0.22s ease-out;
 }
 .welcome-home {
-  top: calc(50% - 192px);
+  top: calc(50% - 158px);
   padding: 48px 50px 44px;
 }
 .welcome-content:has(
@@ -1846,7 +1841,7 @@ kbd {
 }
 .welcome-menu {
   display: grid;
-  gap: 9px;
+  gap: 3px;
 }
 .welcome-menu .welcome-menu__item {
   width: 100%;
@@ -1854,17 +1849,23 @@ kbd {
 }
 #welcome-music-toggle {
   position: absolute;
-  right: 46px;
-  top: 38px;
-  min-width: 166px;
+  right: 40px;
+  top: 32px;
+  padding: 0;
+  min-width: 48px;
 }
 .welcome-music-toggle__label {
-  padding-left: 34px;
-  background: url("/assets/ui/relicario/note.webp") left center/24px no-repeat;
+  width: 36px;
+  height: 36px;
+  font-size: 0;
+  background: url("/assets/ui/relicario/note.webp") center/27px no-repeat;
 }
 .welcome-music-toggle.is-muted .welcome-music-toggle__label {
   filter: grayscale(1);
-  text-decoration: line-through;
+  opacity: 0.65;
+  background-image:
+    linear-gradient(45deg, transparent 46%, #fff 46% 54%, transparent 54%),
+    url("/assets/ui/relicario/note.webp");
 }
 .welcome-home :is(.welcome-save, .welcome-status) {
   display: flex;
@@ -1933,71 +1934,60 @@ kbd {
   grid-column: 1/-1;
 }
 .welcome-biome-picker {
-  width: 1240px;
-  padding: 36px 44px 42px;
+  width: 1300px;
+  padding: 24px 36px 32px;
 }
 .welcome-biome-picker__hint {
   max-width: 310px;
   text-align: right;
 }
 .biome-picker-grid {
-  margin-top: 20px;
+  margin-top: 12px;
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 14px;
+  gap: 10px 14px;
 }
 .biome-picker-grid .biome-picker-option {
-  position: relative;
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
   grid-column: span 3;
-  height: 178px;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 18px 21px;
-  border-image: url("/assets/ui/relicario/rail.webp") 12 fill/19px repeat;
+  gap: 5px 9px;
+  padding: 0 0 5px;
+  background: #100d0b;
   text-align: left;
+  color: #fff2d9;
 }
 .biome-picker-option:nth-child(-n + 3) {
   grid-column: span 4;
 }
-.biome-picker-option:before,
-.biome-picker-option:after {
+.biome-picker-option:before {
   content: "";
-  position: absolute;
-  inset: 9px;
-  z-index: -1;
+  grid-column: 1/-1;
+  height: 153px;
   background: var(--vista) var(--vista-focus)/cover;
-  image-rendering: auto;
-  filter: brightness(1.05);
-}
-.biome-picker-option:after {
-  background:
-    radial-gradient(ellipse 31% 64% at 94% 94%, #090508fb 24%, transparent 86%),
-    linear-gradient(0deg, #0d0909 2%, #09080add 16%, transparent 51%);
-  filter: none;
 }
 .biome-picker-option__name {
-  font: 25px var(--font-gothic);
-  text-shadow: 2px 3px #000;
+  font: 22px var(--font-gothic);
 }
 .biome-picker-option__stars {
   color: var(--gold);
   font-size: 16px;
+  margin-right: 10px;
 }
 .biome-picker-option__icon {
-  position: absolute;
-  top: 18px;
-  left: 18px;
+  margin-left: 8px;
+  width: 21px;
+  height: 21px;
 }
 .biome-picker-option:disabled .biome-picker-option__stars {
-  padding-top: 38px;
-  color: #fff0de;
-  background: url("/assets/ui/relicario/lock.webp") top center/34px no-repeat;
+  font-size: 0;
+  width: 22px;
+  height: 24px;
+  background: url("/assets/ui/relicario/lock.webp") center/contain no-repeat;
 }
 .biome-picker-option:disabled:before {
-  filter: saturate(0.84);
+  filter: saturate(0.73);
 }
 .biome-picker-grid .biome-picker-option:enabled:is(:focus, :hover) {
   box-shadow:
@@ -2009,20 +1999,44 @@ kbd {
 /* Hall of escapes */
 .welcome-leaderboard {
   position: absolute;
-  bottom: 32px;
-  left: 5%;
-  width: 90%;
-  min-height: 102px;
-  padding: 15px 30px;
+  bottom: 36px;
+  left: max(6%, (100% - 1180px) / 2);
+  width: 534px;
+  padding: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  justify-content: center;
+  gap: 16px;
+  text-shadow: 0 2px 4px black;
 }
+.welcome-leaderboard:not(.is-expanded) :is(header, .leaderboard-list),
 .welcome-leaderboard:not(.is-expanded):before,
-.inventory:before,
-.run-timer:before,
-.map-panel:not(.is-expanded):before,
+#welcome-music-toggle:before,
+.welcome-content:has(#welcome-save[hidden]) #welcome-continue,
+.welcome-menu .welcome-menu__item:not(.is-featured):before,
+.pause-command:not(#options-resume):before,
+[data-engine-mode="play"] .options-menu > .iron-sign,
+[data-engine-mode="play"] .options-card .relic-wings,
+.welcome-home .relic-wings {
+  display: none;
+}
+.welcome-menu .welcome-menu__item:not(.is-featured):is(:hover, :focus),
+.pause-command:not(#options-resume):is(:hover, :focus) {
+  color: var(--lite);
+  background: linear-gradient(90deg, transparent, #98714940, transparent);
+}
+.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle {
+  gap: 10px;
+  text-shadow: 0 2px 4px black;
+}
+.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle:before {
+  position: static;
+  content: "";
+  border-image: none;
+  width: 32px;
+  height: 36px;
+  background: url("/assets/ui/relicario/cup.webp") center/contain no-repeat;
+}
 .pickup-feedback:before,
 .play-objective:before,
 .uc-slip:before,
@@ -2146,14 +2160,6 @@ kbd {
   outline: 2px solid #ebaf55;
   outline-offset: -2px;
 }
-.welcome-leaderboard:not(.is-expanded)
-  :is(
-    .relic-wings,
-    .relic-crest,
-    .leaderboard-entry:nth-child(n + 4),
-    .leaderboard-meta,
-    .leaderboard-stars
-  ),
 .welcome-hall-toggle span:nth-child(2) {
   display: none;
 }
@@ -2423,20 +2429,16 @@ kbd {
   font-size: 32px;
   text-shadow: 0 3px #000;
 }
-#run-timer:after {
-  bottom: -14px;
-  width: 58px;
-  height: 24px;
-}
+
 #gate-compass {
   position: absolute;
   top: -11px;
-  left: calc(50% + 77px);
+  left: calc(50% - 42px);
   height: 84px;
   width: 84px;
   background: url("/assets/ui/relicario/dial.webp") center/contain;
   image-rendering: pixelated;
-  animation: settle 0.24s steps(7);
+  animation: fall 0.24s steps(7);
   filter: drop-shadow(0 4px 2px #000);
 }
 #gate-compass i,
@@ -2681,9 +2683,10 @@ kbd {
 .map-panel {
   right: 0;
   top: 0;
-  width: 218px;
-  height: 170px;
-  padding: 12px;
+  width: 170px;
+  height: 128px;
+  padding: 3px;
+  background: #080706;
   image-rendering: pixelated;
 }
 .map-panel #minimap {
@@ -2715,7 +2718,7 @@ kbd {
 .map-panel .map-toggle {
   position: absolute;
   bottom: -22px;
-  right: 10px;
+  right: 6px;
   min-height: 30px;
 }
 .map-heading {
@@ -2728,7 +2731,6 @@ kbd {
   padding: 80px 44px 42px;
   z-index: 9;
   box-shadow: 0 0 0 100vmax #080607ab;
-  animation: settle 0.2s ease-out;
 }
 .is-expanded .map-heading {
   display: block;
@@ -2747,8 +2749,8 @@ kbd {
   isolation: isolate;
   width: max-content;
   max-width: 56%;
-  padding-inline: 34px;
-  font-size: 28px;
+  padding-inline: 22px;
+  font-size: 25px;
   bottom: 100px;
 }
 .play-objective[data-state="gate"] {
@@ -2834,8 +2836,8 @@ button.interaction-prompt {
   background: #08050762;
 }
 [data-engine-mode="play"] .options-card {
-  width: 544px;
-  padding: 52px 54px 46px;
+  width: 510px;
+  padding: 46px 48px 34px;
 }
 [data-pause-pane="menu"] :is(.options-fx, #options-settings-back),
 [data-pause-pane="settings"]
@@ -2857,7 +2859,11 @@ button.interaction-prompt {
   gap: 10px;
 }
 .pause-commands {
-  margin-top: 24px;
+  margin-top: 17px;
+  gap: 2px;
+}
+.options-session {
+  gap: 2px;
 }
 .pause-command kbd {
   position: absolute;
@@ -3363,13 +3369,68 @@ button.interaction-prompt {
   background: url("/assets/ui/relicario/back.webp") center/contain no-repeat;
   image-rendering: pixelated;
 }
-.play-hud:has(.map-panel.is-expanded) > :not(.map-panel) {
-  visibility: hidden;
+/* The floor plan doubles as the status view. Only the instruments that
+   matter now stay lit outside it. The compass stays up until crossing. */
+.play-vitals,
+.inventory,
+.run-timer,
+.play-progress,
+.map-panel:not(.is-expanded) {
+  transition: opacity 200ms ease-out;
 }
+.play-hud:not(:has(.map-panel.is-expanded)) {
+  & .run-timer {
+    visibility: hidden;
+  }
+  & .map-panel:not(:hover, :focus-within) {
+    opacity: 0.78;
+  }
+}
+.app-shell:not(.in-danger) .play-hud:not(:has(.map-panel.is-expanded)) {
+  & .inventory:not(.recent):not(:has(.shotgun-status:not([hidden]))) {
+    opacity: 0;
+  }
+  & .play-vitals:not(.recent):not(:has(.is-low, .dash-meter:not([aria-valuenow="100"]))) {
+    opacity: 0;
+  }
+  &
+    .play-progress:not(.recent):not(
+      :has([data-urgent], .curse-status:not([hidden]), .biome-event-status:not([hidden]))
+    ) {
+    opacity: 0;
+  }
+}
+.play-hud:has(.map-panel.is-expanded) {
+  & .map-panel {
+    inset: 0 0 108px 0;
+  }
+  &:has(.status-chip:not(.shotgun-status, [hidden]), .biome-event-status:not([hidden])) .map-panel {
+    padding-left: 375px;
+  }
+  & .run-timer {
+    left: auto;
+    right: 130px;
+    top: 21px;
+    translate: 0;
+    z-index: 10;
+    font-size: 25px;
+  }
+  & .play-progress {
+    top: 85px;
+    left: 40px;
+    z-index: 10;
+  }
+  & #gate-compass {
+    top: 6px;
+    left: 40px;
+  }
+}
+.inventory {
+  background: #0c0908d9;
+}
+
 .play-hud:has(.map-panel.is-expanded) #gate-compass {
   visibility: visible;
-  top: calc(4% + 4px);
-  left: calc(12% + 38px);
   scale: 0.72;
   z-index: 11;
 }
@@ -3397,26 +3458,6 @@ button.interaction-prompt {
 .welcome-content:has(.welcome-biome-picker:not([hidden])) .welcome-leaderboard,
 .welcome-leaderboard:not(.is-expanded):has(.leaderboard-entry) #leaderboard-status {
   display: none;
-}
-.welcome-leaderboard:not(.is-expanded) .leaderboard-top {
-  display: grid;
-  gap: 1px;
-  text-align: left;
-}
-.welcome-leaderboard:not(.is-expanded) .leaderboard-score {
-  font-size: 16px;
-}
-.welcome-leaderboard:not(.is-expanded) .leaderboard-entry {
-  border-left: 3px solid #514135;
-  padding-left: 10px;
-  gap: 8px;
-}
-.welcome-leaderboard:not(.is-expanded) .leaderboard-face {
-  width: 51px;
-  height: 51px;
-}
-.welcome-leaderboard:not(.is-expanded) .leaderboard-list {
-  gap: 7px;
 }
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-home {
   top: calc(50% - 202px);

@@ -58,6 +58,17 @@ export function spawnOrbBloodSplash(): void {
   orbHurtTimer = setTimeout(() => elements.healthOrb.classList.remove("is-hurt"), 420);
 }
 
+// CSS keeps an instrument visible for as long as its warning is active.
+const holds = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+export function revealHud(item: HTMLElement): void {
+  clearTimeout(holds.get(item));
+  item.classList.add("recent");
+  holds.set(
+    item,
+    setTimeout(() => item.classList.remove("recent"), 2800),
+  );
+}
+
 /** Last painted state, so that an unchanged frame does not touch the DOM. */
 let lastDashPercent = -1;
 let lastResolveHudKey = "";
@@ -75,6 +86,7 @@ export function showResolve(resolve: number): void {
   const low = clamped <= 30;
   const key = `${shown}|${low ? 1 : 0}`;
   if (key === lastResolveHudKey) return;
+  if (lastResolveHudKey || shown < 100) revealHud(elements.playVitals);
   lastResolveHudKey = key;
   const fill = `${clamped}%`;
   elements.resolveValue.value = String(shown);
@@ -89,6 +101,7 @@ export function showResolve(resolve: number): void {
 export function updateDashHud(ratio: number): void {
   const percent = Math.floor(Math.max(0, Math.min(1, ratio)) * 100);
   if (percent === lastDashPercent) return;
+  if (percent === 100 && lastDashPercent >= 0) revealHud(elements.playVitals);
   lastDashPercent = percent;
   const ready = percent === 100;
   const { dashMeter, dashState } = elements;
