@@ -1,3 +1,6 @@
+/** Offset between the standing camera reference and the collision floor. */
+export const FOOT_CLEARANCE = 0.08;
+
 export interface VerticalMotionConfig {
   /**
    * Standing eye height above the default ground when `floorEyeY` is omitted.
@@ -84,7 +87,7 @@ export function stepVerticalMotion(
   state.jumpBufferRemaining = jumpRequested ? 0.12 : Math.max(0, state.jumpBufferRemaining - dt);
 
   if (state.grounded) {
-    if (state.y <= Math.max(config.eyeHeight, floorEyeY) + 0.001) state.y = floorEyeY;
+    if (state.y <= floorEyeY + FOOT_CLEARANCE + 0.001) state.y = floorEyeY;
     else {
       state.grounded = false;
       state.velocity = 0;

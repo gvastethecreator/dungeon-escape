@@ -25,6 +25,7 @@ import { MOBILITY_BOOST_SPEED_MULTIPLIER, MOBILITY_BOOST_STRIDE_RATE } from "../
 import { SLOW_CURSE_SPEED_MULTIPLIER } from "../game/SlowCurse";
 import {
   createVerticalMotionState,
+  FOOT_CLEARANCE,
   resetVerticalMotion,
   stepVerticalMotion,
   VERTICAL_EVENT,
@@ -162,7 +163,7 @@ export function resolveRestorableControllerPose(
   // Preserve the saved eye height during a jump.
   const restoredY =
     Number.isFinite(pose.y) && pose.y >= options.eyeHeight * 0.5 ? pose.y : options.eyeHeight;
-  const feetY = restoredY - options.eyeHeight + 0.08;
+  const feetY = restoredY - options.eyeHeight + FOOT_CLEARANCE;
   const verticalRange = {
     minY: feetY,
     maxY: restoredY + options.headClearance,
@@ -445,7 +446,7 @@ export class FirstPersonController {
     this.lookResponse = options.lookResponse ?? 36;
     this.verticalConfig = {
       eyeHeight: this.eyeHeight,
-      floorEyeY: this.eyeHeight - 0.08,
+      floorEyeY: this.eyeHeight - FOOT_CLEARANCE,
       ceilingHeight: options.ceilingHeight ?? 4.4,
       headClearance: 0.18,
       gravity: options.gravity ?? 17,
@@ -828,7 +829,7 @@ export class FirstPersonController {
     }
     this.position.y = this.verticalState.y;
     // Foot skin: slightly above true sole so floor-flush collider tops clear mid-jump.
-    const feetY = this.verticalState.y - this.eyeHeight + 0.08;
+    const feetY = this.verticalState.y - this.eyeHeight + FOOT_CLEARANCE;
     this.updateVaultedColliders(feetY);
     let blockedX = false;
     let blockedZ = false;
