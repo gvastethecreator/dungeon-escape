@@ -92,8 +92,8 @@ body.is-booting .app-shell {
     linear-gradient(180deg, #0a0b0c 0%, #070809 55%, #050606 100%);
   color: var(--bone);
   transition:
-    opacity 0.45s ease,
-    visibility 0.45s ease;
+    opacity 0.2s ease,
+    visibility 0.2s ease;
 }
 
 .boot-screen.is-done {
@@ -2873,6 +2873,8 @@ button.interaction-prompt {
   display: grid;
 }
 .pickup-feedback strong {
+  font-family: var(--font-gothic);
+  text-transform: capitalize;
   font-size: 30px;
   grid-column: 2;
 }
@@ -3351,10 +3353,12 @@ button.interaction-prompt {
   :is(.welcome-content, .play-hud, .end-overlay, .options-menu, .uc) *,
   :is(.welcome-content, .play-hud, .end-overlay, .options-menu, .uc) *:after,
   .health-orb.is-low:before,
-  .crt-overlay,
   .app-shell:not(.crt-off) {
     animation: none !important;
     transition: none !important;
+  }
+  .crt-overlay {
+    animation: none;
   }
   .status-chip[data-urgent] {
     color: #ff9571;
@@ -3401,8 +3405,7 @@ button.interaction-prompt {
   scale: 0.72;
   z-index: 11;
 }
-.app-shell:not([data-engine-mode]) .play-hud,
-.editor-workspace[hidden] {
+.app-shell:not([data-engine-mode]) .play-hud {
   display: none;
 }
 .map-panel.is-expanded:after {
@@ -3469,27 +3472,41 @@ button.interaction-prompt {
   font-size: 14px;
 }
 
-.boot-screen__inner {
-  position: relative;
-  isolation: isolate;
-  padding: 42px 54px;
-  width: min(90vw, 510px);
-}
-.boot-screen__inner:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  image-rendering: pixelated;
-  border-image: url("/assets/ui/relicario/panel.webp") 23 fill/46px repeat;
-}
-.scene-loader__track {
-  border-image: url("/assets/ui/relicario/rail.webp") 12 fill/10px repeat;
-  image-rendering: pixelated;
-}
 .welcome-profile__header > div:has(h2) {
   flex: 1;
 }
 .welcome-profile__header:has(button:not([hidden])) h2 {
   font-size: 40px;
+}
+
+.pickup-feedback[data-kind="map"] strong {
+  color: #f7d7a1;
+}
+.pickup-feedback[data-kind="mobility"] strong {
+  color: #f6ba77;
+}
+.pickup-feedback[data-kind="swarm-curse"] strong,
+.pickup-feedback[data-kind="slow-curse"] strong,
+.pickup-feedback[data-kind="frenzy-curse"] strong,
+.pickup-feedback[data-kind="gloom-curse"] strong {
+  color: #ff9781;
+}
+.welcome-save > strong {
+  font-family: var(--font-pixel);
+}
+.welcome-screen[aria-busy="true"] {
+  cursor: progress;
+}
+#end-next-biome:disabled {
+  filter: grayscale(1);
+  opacity: 0.58;
+}
+.leaderboard-frame {
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .end-leaderboard-form__row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }

@@ -1077,32 +1077,79 @@ export function presentMap(
   name.textContent = getBiomeIdentity(biome).label;
   if (dungeon.floor && dungeon.floor.count > 1)
     note.textContent = `Floor ${dungeon.floor.number} of ${dungeon.floor.count}`;
+  const tip = document.createElement("p");
+  tip.textContent = "Find all four keys. The compass will point to the gate.";
+  const sign = document.createElement("div");
+  sign.className = "iron-sign";
+  sign.textContent = "Dungeon Escape";
+
   title.append(name, note);
   title.style.setProperty("--paper-ink", LOOKS[biome].ink);
-  el.append(canvas, title);
+  el.append(canvas, title, sign, tip);
   root.append(el);
   const map = new InkMap(canvas),
     W = root.clientWidth,
     H = root.clientHeight,
     pad = W > 900 ? 40 : 16;
-  map.resize(W, H, { side: pad, head: W > 900 ? pad : 84, foot: pad, notes: false });
+  map.resize(W, H, {
+    side: pad,
+    head: Math.min(140, H * 0.18),
+    foot: Math.min(116, H * 0.16),
+    notes: false,
+  });
   map.show({ dungeon, biome, locked: new Set(), bare: true });
+  // The first 3D submission may block JS. Keep the lamp on the compositor,
+  // using only coordinates from this dungeon and the map's actual projection.
+  const duration = 1850;
+  const route = map.plan?.route ?? [];
+  let travel: Animation | undefined;
+  if (route.length > 1) {
+    const lamp = document.createElement("i");
+    lamp.className = "uc-ember";
+    el.append(lamp);
+    const steps = route.map(([x, y]) => {
+      const [left, top] = map.toPixel(x, y);
+      return { transform: `translate(${left}px,${top}px)` };
+    });
+    if (animate)
+      travel = lamp.animate(steps, {
+        delay: duration * 0.13,
+        duration: duration * 0.87,
+        fill: "both",
+      });
+    else lamp.style.transform = steps[steps.length - 1]!.transform;
+  }
   let frame = 0,
     settle: (result: "completed" | "cancelled") => void = () => {};
   const completion = new Promise<"completed" | "cancelled">((resolve) => (settle = resolve));
+  const input = new AbortController();
   if (animate) {
     let from = 0;
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      input.abort();
+      travel?.finish();
+      map.finish();
+      map.paint();
+      settle("completed");
+    };
+    for (const event of ["keydown", "pointerdown"])
+      window.addEventListener(event, finish, { signal: input.signal });
+    const held = () =>
+      Array.from(navigator.getGamepads()).some((p) => p?.buttons.some((b) => b.pressed));
+    let pressed = held();
     map.begin();
     const step = (now: number) => {
       from ||= now;
-      // The last part of the drawing belongs to notes and route, which a run does not show.
-      const share = (now - from) / 2600;
+      const pad = held();
+      if (pad && !pressed) return finish();
+      pressed = pad;
+      const share = Math.min((now - from) / duration, map.progress + 0.09);
       if (share < 1) {
-        map.progress = share * 0.76;
+        map.progress = share;
         frame = requestAnimationFrame(step);
       } else {
-        map.finish();
-        frame = requestAnimationFrame(() => settle("completed"));
+        return finish();
       }
       map.paint();
     };
@@ -1115,6 +1162,8 @@ export function presentMap(
     completion,
     stop() {
       cancelAnimationFrame(frame);
+      input.abort();
+      travel?.cancel();
       settle("cancelled");
       el.remove();
     },

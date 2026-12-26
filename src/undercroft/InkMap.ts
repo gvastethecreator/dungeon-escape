@@ -618,12 +618,22 @@ export class InkMap {
       c.drawImage(this.#wash.canvas, 0, 0);
       c.drawImage(this.#ink.canvas, 0, 0);
     }
+    if (bare && plan.route.length > 1) {
+      c.save();
+      this.#trace(c, plan.route, clamp((T - 0.13) / 0.87));
+      c.strokeStyle = "#e88124";
+      c.lineWidth = 2;
+      c.shadowBlur = 9;
+      c.shadowColor = "#ff5000";
+      c.stroke();
+      c.restore();
+    }
     if (!bare) {
       this.#paintRoute(clamp((T - 0.7) / 0.22), look);
       if (T >= 1) this.#paintNames(look);
       this.#paintNotes(clamp((T - 0.86) / 0.14), look);
     }
-    if (T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
+    if (!bare && T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
     this.#paintMarks(marks, look);
   }
 

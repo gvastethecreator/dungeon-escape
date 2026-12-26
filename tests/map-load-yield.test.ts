@@ -20,7 +20,7 @@ describe("map load cover and yields", () => {
     expect(scene).toMatch(/yield;\s*this\.addArchitecture/);
   });
 
-  test("welcome busy and scene loader share Please wait copy", async () => {
+  test("the cover announces progress with a visible dungeon phase", async () => {
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
     const html = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
@@ -28,7 +28,7 @@ describe("map load cover and yields", () => {
     expect(copy).toContain('pleaseWait: "Please wait"');
     expect(copy).toContain('preparingDungeon: "Preparing the dungeon…"');
     expect(html).toContain("Please wait");
-    expect(html).toContain("Preparing the dungeon…");
+    expect(html).toContain("Carving the halls");
     expect(css).toContain(".scene-loader__kicker");
     expect(css).toContain('.welcome-screen[aria-busy="true"]');
   });

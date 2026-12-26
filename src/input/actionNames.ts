@@ -28,6 +28,7 @@ export const movementAction = available("slide") ?? "dash";
 export const runAction = available("run");
 export function bindingName(action: PlayerAction | MenuAction) {
   const name = actionNames[action];
+  if (runAction && action === "dash") return name + " (shares slide charge)";
   return (
     name +
     (action === runAction
@@ -44,6 +45,6 @@ export function movementHint(label: (action: PlayerAction) => string | null) {
     label(movementAction) +
     " " +
     actionNames[movementAction].toLowerCase() +
-    (run ? " while running" : "")
+    (run ? " while running · " + label("dash") + " · Shared charge" : "")
   );
 }

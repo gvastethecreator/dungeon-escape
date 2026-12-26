@@ -190,7 +190,8 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { biomeHoverColor, biomeIconSrc } from "./systems/BiomeUi";
+import { crossThreshold } from "./ui/Threshold";
+import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
@@ -211,7 +212,6 @@ import {
   showPickupFeedback,
 } from "./ui/PlayBanners";
 import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
-import "./styles.css";
 import "./styles/editor.css";
 
 const launchConfig = parseLaunchConfiguration(window.location.search);
@@ -840,7 +840,7 @@ function showPlayerProfileEditor(required = playerProfile === null): void {
 
 function focusWelcomeEntry(): void {
   if (!elements.welcomeBiomePicker.hidden) {
-    elements.biomePickerBack.focus();
+    elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     return;
   }
   (playerProfile
@@ -928,6 +928,11 @@ function syncWelcomeArt(): void {
   });
 }
 
+function renderBiomePicker(): void {
+  if (playerProfile)
+    fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
+}
+
 function showBiomePicker(): void {
   if (!playerProfile) {
     showPlayerProfileEditor(true);
@@ -942,64 +947,7 @@ function showBiomePicker(): void {
   // Fetch the map drawing while the player picks a biome. A failure here is
   // harmless: the intro asks again and falls back to a plain cover.
   if (!launchConfig.skipRunIntro) void loadUndercroft().catch(() => undefined);
-  window.requestAnimationFrame(() => elements.biomePickerBack.focus());
-}
-
-function formatStarLabel(count: number): string {
-  if (count <= 0) return "—";
-  if (count <= 5) return "★".repeat(count);
-  return `★ ${count}`;
-}
-
-function renderBiomePicker(): void {
-  if (!playerProfile) return;
-  const fragment = document.createDocumentFragment();
-  for (const [rank, biome] of listBiomeIdentities().entries()) {
-    const button = document.createElement("button");
-    const icon = document.createElement("img");
-    const label = document.createElement("span");
-    const stars = document.createElement("span");
-    const count = playerProfile.clears[biome.id] ?? 0;
-    const unlocked = isBiomeUnlocked(playerProfile, biome.id);
-    button.type = "button";
-    button.className = "biome-picker-option";
-    button.dataset.biomeId = biome.id;
-    button.dataset.campaignRank = String(rank + 1);
-    button.dataset.locked = String(!unlocked);
-    button.disabled = !unlocked;
-    button.style.setProperty("--biome-hover", biomeHoverColor(biome.id));
-    icon.className = "biome-picker-option__icon";
-    icon.src = biomeIconSrc(biome.id);
-    icon.alt = "";
-    icon.width = 32;
-    icon.height = 32;
-    icon.decoding = "async";
-    icon.draggable = false;
-    label.className = "biome-picker-option__name";
-    stars.className =
-      count > 0 ? "biome-picker-option__stars" : "biome-picker-option__stars is-empty";
-    label.textContent = biome.label;
-    stars.textContent = unlocked
-      ? count > 0
-        ? formatStarLabel(count)
-        : `LEVEL ${String(rank + 1).padStart(2, "0")}`
-      : "LOCKED";
-    stars.title = unlocked
-      ? count > 0
-        ? `${count} clear${count === 1 ? "" : "s"}`
-        : `Campaign level ${rank + 1}`
-      : `Clear level ${rank} to unlock`;
-    button.setAttribute(
-      "aria-label",
-      unlocked ? `${biome.label}, level ${rank + 1}` : `${biome.label}, locked`,
-    );
-    button.append(icon, label, stars);
-    button.addEventListener("click", () => {
-      startNewGameWithBiome(biome.id);
-    });
-    fragment.append(button);
-  }
-  elements.biomePickerGrid.replaceChildren(fragment);
+  elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
 }
 
 function startNewGameWithBiome(biomeId: BiomeId): void {
@@ -3006,6 +2954,7 @@ elements.runSelect.addEventListener("change", () => {
   })();
 });
 elements.welcomeNew.addEventListener("click", () => {
+  if (elements.bootScreen.hidden) crossThreshold(elements.welcomeNew, true);
   void audio.unlock();
   showBiomePicker();
 });
@@ -3699,7 +3648,11 @@ function frame(now: number): void {
   );
   const inputFrame = playInput.update(delta);
   const simulationActive =
-    inputFrame !== null && (controller.getState().locked || pause.pointerFree);
+    !mapRebuildPending &&
+    !pause.open &&
+    elements.shell.dataset.runIntroInputGate !== "true" &&
+    inputFrame !== null &&
+    (controller.getState().locked || pause.pointerFree);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
@@ -3891,13 +3844,17 @@ async function dismissBootScreen(): Promise<void> {
     // hidden. Restore the first real menu action after that observable milestone.
     if (welcomeOpen) focusWelcomeEntry();
     else if (!elements.endOverlay.hidden) focusEndAction();
-  }, 480);
+  }, 220);
 }
 
 function consumeShellIntent(): void {
   const intent = window.__DUNGEON_SHELL_INTENT__;
   delete window.__DUNGEON_SHELL_INTENT__;
   if (!intent) return;
+  if (intent.type === "descent") {
+    startNewGameWithBiome(intent.biome);
+    return;
+  }
   if (intent.type === "profile-submit") {
     profileAvatarDraft = intent.avatarIndex;
     elements.welcomeProfileName.value = intent.profileName;
@@ -3917,7 +3874,7 @@ function consumeShellIntent(): void {
 
 resize();
 applyCameraSettings();
-setBootProgress(0.12, "Binding audio…");
+setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
@@ -3948,7 +3905,7 @@ if (canContinueLocalRun(localContinue)) {
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
-  setBootProgress(0.55, "Warming the renderer…");
+  setBootProgress(0.55, "Lighting the torches");
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
     setRunSource("campaign");
@@ -3974,7 +3931,7 @@ if (visualQaEnabled) {
         ? `Visual parity scene · ${launchConfig.visualQa.parityScene}`
         : `Visual QA state · ${visualQaState}`,
     );
-    setBootProgress(0.8, "Loading type…");
+    setBootProgress(0.8, "Marking the walls");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
@@ -3987,7 +3944,7 @@ if (visualQaEnabled) {
   })();
 } else {
   void (async () => {
-    setBootProgress(0.62, "Checking saved runs…");
+    setBootProgress(0.62, "Checking saved runs");
     try {
       if (localDevTools) {
         const hydrated = await domainBridge.hydrateFromAuthority();
@@ -4008,14 +3965,14 @@ if (visualQaEnabled) {
     } catch (error) {
       console.warn("Boot hydrate failed", error);
     }
-    setBootProgress(0.8, "Loading type and art…");
+    setBootProgress(0.8, "Hanging the banners");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
     ]);
     setBootProgress(0.96, "Opening the hall…");
     await waitAnimationFrames(2);
-    setWelcomeOpen(true);
+    if (window.__DUNGEON_SHELL_INTENT__?.type !== "descent") setWelcomeOpen(true);
     await dismissBootScreen();
     consumeShellIntent();
   })();

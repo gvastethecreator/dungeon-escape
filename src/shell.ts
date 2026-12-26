@@ -16,7 +16,10 @@ import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
-import "./styles.css";
+import { renderBiomePicker } from "./ui/BiomePicker";
+
+import { readUserSettings } from "./game/UserSettings";
+import { lightThreshold, crossThreshold } from "./ui/Threshold";
 
 function element<T extends HTMLElement>(id: string): T {
   const value = document.getElementById(id);
@@ -49,6 +52,7 @@ const bootRetry = element<HTMLButtonElement>("boot-retry");
 const status = element<HTMLElement>("welcome-status");
 const particleCanvas = element<HTMLCanvasElement>("welcome-particles");
 const particles = new BiomeScreenParticles(particleCanvas, "ancient", { seedSalt: 71 });
+lightThreshold(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
@@ -195,7 +199,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
-  bootStatus.textContent = "Loading dungeon runtime…";
+  bootStatus.textContent =
+    intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
   document.body.classList.add("is-booting");
   try {
     await import("./main");
@@ -208,6 +213,24 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   }
 }
 
+const picker = element("welcome-biome-picker");
+const back = element("biome-picker-back");
+function shellSound(cue: "metal" | "select" | "back") {
+  const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
+  const mix = readUserSettings();
+  sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
+  void sound.play().catch(() => undefined);
+}
+back.addEventListener(
+  "click",
+  () => {
+    shellSound("back");
+    picker.hidden = true;
+    showHome();
+    element("welcome-new").focus();
+  },
+  { signal: shellEvents.signal },
+);
 function bindRouteButton(id: string): void {
   element<HTMLButtonElement>(id).addEventListener(
     "click",
@@ -215,6 +238,26 @@ function bindRouteButton(id: string): void {
       if (runtimeStarted) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (id === "welcome-new") {
+        const player = readPlayerProfile();
+        if (player) {
+          shellSound("metal");
+          crossThreshold(welcome, true);
+          // Warm the world modules while choosing a biome, without starting the engine.
+          void import("./world/DungeonWorld").catch(() => undefined);
+          void import("./undercroft/Undercroft").catch(() => undefined);
+          const grid = element("biome-picker-grid");
+          renderBiomePicker(grid, player, (biome) => {
+            shellSound("select");
+            void loadRuntime({ type: "descent", biome });
+          });
+          welcomeHome.hidden = true;
+          welcomeLeaderboard.hidden = true;
+          picker.hidden = false;
+          grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+          return;
+        }
+      }
       void loadRuntime({ type: "click", targetId: id });
     },
     { signal: shellEvents.signal },

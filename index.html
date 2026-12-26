@@ -10,6 +10,18 @@
     />
     <meta name="description" content="First-person procedural grimdark dungeon exploration." />
     <title>Dungeon Escape</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/styles/threshold.css" />
+    <meta property="og:title" content="Dungeon Escape" />
+    <meta
+      property="og:description"
+      content="Find four keys and escape a shifting dungeon in this first-person dungeon crawler."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://dungeon.gvaste.dev/" />
+    <meta property="og:image" content="https://dungeon.gvaste.dev/entrance.webp" />
+    <meta property="og:image:alt" content="Dungeon Escape at the torchlit gate" />
+    <link rel="preload" as="image" href="/assets/ui/relicario/entrance.webp" />
   </head>
   <body class="is-booting">
     <div
@@ -21,12 +33,11 @@
       aria-label="Loading Dungeon Escape"
     >
       <div class="boot-screen__inner">
-        <p class="boot-screen__kicker">DUNGEON ESCAPE</p>
-        <h1 class="boot-screen__title">Loading</h1>
+        <h1 class="iron-sign">Dungeon Escape</h1>
         <div class="boot-screen__track" aria-hidden="true">
           <div id="boot-fill" class="boot-screen__fill"></div>
         </div>
-        <p id="boot-status" class="boot-screen__status">Awakening the dungeon…</p>
+        <p id="boot-status" class="boot-screen__status">Lighting the hall</p>
         <button id="boot-retry" class="welcome-profile__back" type="button" hidden>
           RELOAD GAME
         </button>
@@ -45,14 +56,15 @@
           aria-live="polite"
           aria-label="Please wait. Preparing the dungeon."
         >
+          <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
           <div id="scene-loader-enemy" class="scene-loader__enemy" hidden aria-hidden="true">
             <div id="scene-loader-enemy-sprite" class="scene-loader__enemy-sprite"></div>
           </div>
           <div class="scene-loader__track" aria-hidden="true">
             <div class="scene-loader__bar"></div>
           </div>
-          <p class="scene-loader__kicker">Please wait</p>
-          <p class="scene-loader__text">Preparing the dungeon…</p>
+
+          <p class="scene-loader__text">Carving the halls</p>
         </div>
       </div>
       <p id="run-intro-status" class="run-intro-status" role="status" aria-live="polite" hidden></p>
@@ -82,9 +94,15 @@
           data-particle-state="paused"
           aria-hidden="true"
         ></canvas>
+        <img
+          class="hall-door"
+          src="/assets/ui/relicario/entrance.webp"
+          alt=""
+          fetchpriority="high"
+        />
         <div id="welcome-content" class="welcome-content">
           <header class="welcome-brand">
-            <h1 id="welcome-title" class="welcome-title">Dungeon Escape</h1>
+            <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
           </header>
           <div class="welcome-layout">
             <div class="welcome-card">
@@ -699,6 +717,7 @@
 
       <!-- ESC pause overlay / editor chrome -->
       <section id="options-menu" class="options-menu" aria-label="Pause menu" hidden>
+        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="options-backdrop" data-options-dismiss tabindex="-1" aria-hidden="true"></div>
         <div
           id="options-card"
@@ -1414,6 +1433,7 @@
         aria-labelledby="end-title"
         data-end="dead"
       >
+        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="end-stage" aria-hidden="true">
           <img
             class="end-art"
