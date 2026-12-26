@@ -181,6 +181,7 @@ export class PowerMoment {
     tracks.fill(999);
     if (
       w.mobilityBoostRemaining ||
+      w.frenzyCurseRemaining ||
       w.slowCurseRemaining ||
       w.spinCurseRemaining ||
       w.gloomCurseRemaining ||

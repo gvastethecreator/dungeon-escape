@@ -925,47 +925,6 @@ export class PowerMatter {
           mark.z = z - sn * side + c * 0.13;
         }
       }
-      if (fast && !a.defeated && gap < 8 && fx.coat.w > 0.09) {
-        const phase = (100 - world.frenzyCurseRemaining * 1.49 * motion + a.phase) % 1;
-        const toward = Math.atan2(viewer.x - x, viewer.z - z);
-        const vx = Math.sin(toward),
-          vz = Math.cos(toward);
-        for (const side of [-1, 1]) {
-          const mouth = p.y - 0.103 * a.baseScale.y;
-          let lastX = x + vx * 0.18 + side * vz * 0.087,
-            lastZ = z + vz * 0.18 - side * vx * 0.087,
-            lastY = mouth;
-          for (let j = 1; j <= 8; j++) {
-            const u = j / 8,
-              reach = 0.18 + 0.72 * u;
-            const w = 0.087 + 0.17 * u + 0.036 * Math.sin(j + phase * 7);
-            const nextX = x + vx * reach + side * vz * w,
-              nextZ = z + vz * reach - side * vx * w;
-            const nextY = mouth - 0.15 * u + 0.081 * u * Math.sin(7 * u - 6 * phase);
-            const f = phase - u * 0.37;
-            if (f > 0 && f < 0.34) {
-              const width = 0.021 * Math.sin((Math.PI * f) / 0.34);
-              this.ground.strip(
-                lastX,
-                lastY,
-                lastZ,
-                nextX,
-                nextY,
-                nextZ,
-                vz,
-                vx,
-                width,
-                width * 0.8,
-                0xff571d,
-                (1.05 - u) * fx.coat.w,
-              );
-            }
-            lastX = nextX;
-            lastZ = nextZ;
-            lastY = nextY;
-          }
-        }
-      }
       if (fx.event === "brand") {
         this.fragments.cut(fx, reduced);
         const bright = 1 - smoothstep(0.16, 0.44, t);

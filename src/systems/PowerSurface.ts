@@ -213,6 +213,23 @@ const surface = /* glsl */ `
       float wake=smoothstep(.24,.92,gap+.33*(small.r-.55))*smoothstep(-.5,.71,along)*(1.0-smoothstep(2.6,4.5,along));
       lit+=vec3(.71,.29,.045)*paving*wake*streak*speed*(.06+.145*kick)*motion;
     }
+    if(afflictions[1].w>=0.0 && dist>1.0){
+      vec2 toward=ray.xz/max(.001,length(ray.xz));
+      float t=afflictions[1].w;
+      for(int idx=0;idx<4;idx++){
+        vec2 snout=paws[idx].xy-eye.xz;
+        float depthToSnout=dot(snout,toward);
+        float lateral=dot(snout,vec2(toward.y,-toward.x));
+        if(abs(lateral)<.68 && depthToSnout>1.0 && depthToSnout<8.0 && depthToSnout<length(ray.xz)+.51){
+          float breath=fract(t*(.21+motion*1.09)+paws[idx].z*.031);
+          float lift=eye.y+ray.y*(depthToSnout-.28)/max(.01,length(ray.xz))-.67-.31*breath;
+          vec2 vapour=floor(vec2(lateral,lift)*43.0)/43.0;
+          float swirl=readTile(grain,vapour*.63+vec2(.0,-.11*t)).r;
+          float fog=smoothstep(.07,.26,breath)*(1.0-smoothstep(.38,.86,breath))*(1.0-smoothstep(.03,.19+.31*breath,length(vapour)+.27*(swirl-.49)));
+          lit+=fog*vec3(.27,.049,.016)*(.23+.66*step(.49,swirl))*motion;
+        }
+      }
+    }
     float gapToPaw=20.0;
     float stepPhase=0.0;
     if(afflictions[3].w>=0.0 || (omens[0].w>=0.0 && masonry>0.0)){

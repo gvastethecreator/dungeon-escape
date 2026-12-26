@@ -53,7 +53,7 @@ export class Footprints {
     this.pos.setXYZ(this.count, x, y, z);
     this.rgb.setXYZ(this.count++, this.tint.r * energy, this.tint.g * energy, this.tint.b * energy);
   }
-  strip(
+  private strip(
     x: number,
     y: number,
     z: number,
