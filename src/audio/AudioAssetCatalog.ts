@@ -245,6 +245,26 @@ function pickupAsset(file: string, gain: number): AudioAssetDefinition {
   };
 }
 
+function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
+  const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
+  for (const biome of BIOME_AUDIO_KEYS) {
+    const bed = "music-biome-" + biome;
+    for (const [suffix, gain] of [
+      ["", 0.54],
+      ["-near", 0.57],
+      ["-chase", 0.81],
+      ["-gate", 0.9],
+    ] as const) {
+      assets[bed + suffix] = {
+        file: bed + (suffix === "-gate" ? "-portal" : suffix) + ".ogg",
+        group: "music",
+        gain,
+      };
+    }
+  }
+  return assets;
+}
+
 const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "ambience-cave": { file: "ambience-cave.opus", group: "ambience", gain: 0.7 },
   ...buildBiomeSoundscapeAssets(),
@@ -269,9 +289,35 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     gain: 0.39,
     spatial: { refDistance: 2, maxDistance: 9, rolloff: 1.1 },
   },
+  "key-bone": pickupAsset("key-bone.opus", 0.49),
+  "key-iron": pickupAsset("key-iron.opus", 0.49),
+  "key-eye": pickupAsset("key-eye.opus", 0.49),
+  "key-crown": pickupAsset("key-crown.opus", 0.49),
+  "release-luminous-ward": pickupAsset("release-luminous-ward.opus", 0.49),
+  "release-annihilation-pulse": pickupAsset("release-annihilation-pulse.opus", 0.49),
+  "release-cull-brand": pickupAsset("release-cull-brand.opus", 0.49),
+  "release-mobility": pickupAsset("release-mobility.opus", 0.49),
+  "release-clarity": pickupAsset("release-clarity.opus", 0.49),
+  "release-hand-torch": pickupAsset("release-hand-torch.opus", 0.49),
+  "release-slow-curse": pickupAsset("release-slow-curse.opus", 0.49),
+  "release-frenzy-curse": pickupAsset("release-frenzy-curse.opus", 0.49),
+  "release-gloom-curse": pickupAsset("release-gloom-curse.opus", 0.49),
+  "release-mirror-curse": pickupAsset("release-mirror-curse.opus", 0.49),
+  "release-spin-curse": pickupAsset("release-spin-curse.opus", 0.49),
   "ice-tick": { file: "ice-tick.opus", group: "sfx", gain: 0.36 },
   "ice-break": { file: "ice-break.opus", group: "sfx", gain: 0.68 },
   land: { file: "land.opus", group: "sfx", gain: 0.42 },
+  "step-ice-a": { file: "step-ice-a.opus", group: "sfx", gain: 0.11 },
+  "step-ice-b": { file: "step-ice-b.opus", group: "sfx", gain: 0.1 },
+  "step-sand-a": { file: "step-sand-a.opus", group: "sfx", gain: 0.11 },
+  "step-sand-b": { file: "step-sand-b.opus", group: "sfx", gain: 0.1 },
+  "step-metal-a": { file: "step-metal-a.opus", group: "sfx", gain: 0.11 },
+  "step-metal-b": { file: "step-metal-b.opus", group: "sfx", gain: 0.1 },
+  "step-moss-a": { file: "step-moss-a.opus", group: "sfx", gain: 0.11 },
+  "step-moss-b": { file: "step-moss-b.opus", group: "sfx", gain: 0.1 },
+  "step-carpet-a": { file: "step-carpet-a.opus", group: "sfx", gain: 0.11 },
+  "step-carpet-b": { file: "step-carpet-b.opus", group: "sfx", gain: 0.1 },
+  "pursuer-chain": { file: "pursuer-chain.opus", group: "threat", gain: 0.18 },
   "step-stone-a": { file: "step-stone-a.opus", group: "sfx", gain: 0.11 },
   "step-stone-b": { file: "step-stone-b.opus", group: "sfx", gain: 0.1 },
   "step-water-a": { file: "step-water-a.opus", group: "sfx", gain: 0.16 },
@@ -381,54 +427,12 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     spatial: { refDistance: 3.5, maxDistance: 28, rolloff: 1.2 },
   },
   "music-menu": { file: "music-menu.ogg", group: "music", gain: 0.55 },
+  "music-descent": { file: "music-descent.ogg", group: "music", gain: 0.5 },
   "music-hall": { file: "music-hall.ogg", group: "music", gain: 0.46 },
   "music-biome-select": { file: "music-biome-select.ogg", group: "music", gain: 0.5 },
   "music-win": { file: "music-win.ogg", group: "music", gain: 0.52 },
   "music-lose": { file: "music-lose.ogg", group: "music", gain: 0.48 },
-  "music-biome-ancient": { file: "music-biome-ancient.ogg", group: "music", gain: 0.54 },
-  "music-ancient-near": { file: "music-biome-ancient-near.ogg", group: "music", gain: 0.57 },
-  "music-ancient-chase": { file: "music-biome-ancient-chase.ogg", group: "music", gain: 0.81 },
-  "music-biome-molten": { file: "music-biome-molten.ogg", group: "music", gain: 0.32 },
-  "music-biome-frost": { file: "music-biome-frost.ogg", group: "music", gain: 0.35 },
-  "music-biome-grim": { file: "music-biome-grim.ogg", group: "music", gain: 0.34 },
-  "music-biome-verdant": { file: "music-biome-verdant.ogg", group: "music", gain: 0.34 },
-  "music-biome-ash": { file: "music-biome-ash.ogg", group: "music", gain: 0.34 },
-  "music-biome-iron": { file: "music-biome-iron.ogg", group: "music", gain: 0.32 },
-  "music-biome-obsidian": { file: "music-biome-obsidian.ogg", group: "music", gain: 0.34 },
-  "music-biome-sunken": { file: "music-biome-sunken.ogg", group: "music", gain: 0.35 },
-  "music-biome-fungal": { file: "music-biome-fungal.ogg", group: "music", gain: 0.35 },
-  "music-biome-backrooms": { file: "music-biome-backrooms.ogg", group: "music", gain: 0.33 },
-  "music-biome-ancient-gate": {
-    file: "music-biome-ancient-portal.ogg",
-    group: "music",
-    gain: 0.9,
-  },
-  "music-biome-molten-gate": {
-    file: "music-biome-molten-portal.ogg",
-    group: "music",
-    gain: 0.38,
-  },
-  "music-biome-frost-gate": { file: "music-biome-frost-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-grim-gate": { file: "music-biome-grim-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-verdant-gate": {
-    file: "music-biome-verdant-portal.ogg",
-    group: "music",
-    gain: 0.4,
-  },
-  "music-biome-ash-gate": { file: "music-biome-ash-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-iron-gate": { file: "music-biome-iron-portal.ogg", group: "music", gain: 0.38 },
-  "music-biome-obsidian-gate": {
-    file: "music-biome-obsidian-portal.ogg",
-    group: "music",
-    gain: 0.4,
-  },
-  "music-biome-sunken-gate": { file: "music-biome-sunken-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-fungal-gate": { file: "music-biome-fungal-portal.ogg", group: "music", gain: 0.4 },
-  "music-biome-backrooms-gate": {
-    file: "music-biome-backrooms-portal.ogg",
-    group: "music",
-    gain: 0.39,
-  },
+  ...buildScores(),
 };
 
 const MUSIC_ASSETS: Readonly<Record<MusicTrack, AudioAssetId>> = MUSIC_ASSET_IDS;

@@ -1617,6 +1617,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
     await setSceneFadeOpaque(true, { durationMs: 180 });
@@ -1631,6 +1632,10 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
       await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
       mapRebuildPending = false;
+      if (audio.currentMusic === "descent") {
+        if (welcomeOpen) syncWelcomeMusic();
+        else setActiveBiomeMusic();
+      }
       playInput.finishRebuild();
       controller.setEnabled(canEnablePlayController());
     }
@@ -3568,6 +3573,17 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   if (simulationActive) {
     audio.setThreatDistance(currentThreatDistance);
     audio.syncFreeze(world.timeFreezeRemaining);
+    audio.syncPower("luminous-ward", world.luminousWardRemaining);
+    audio.syncPower("annihilation-pulse", world.annihilationPulseRemaining);
+    audio.syncPower("cull-brand", world.cullBrandRemaining);
+    audio.syncPower("mobility", world.mobilityBoostRemaining);
+    audio.syncPower("clarity", world.fogClearRemaining);
+    audio.syncPower("hand-torch", world.handTorchRemaining);
+    audio.syncPower("slow-curse", world.slowCurseRemaining);
+    audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
+    audio.syncPower("gloom-curse", world.gloomCurseRemaining);
+    audio.syncPower("mirror-curse", world.mirrorCurseRemaining);
+    audio.syncPower("spin-curse", world.spinCurseRemaining);
     audio.tick(delta);
   } else {
     audio.setThreatDistance(null);

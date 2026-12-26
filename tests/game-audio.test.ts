@@ -9,7 +9,7 @@ import {
   musicTrackForBiome,
   type AudioCue,
 } from "../src/audio/GameAudio";
-import { audioAssetCount } from "../src/audio/AudioAssetCatalog";
+import { audioAssetCount, getAudioAsset } from "../src/audio/AudioAssetCatalog";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 import { ENEMY_ROSTER } from "../src/world/EnemySpriteAtlas";
 import { creatureVoiceForEnemy } from "../src/world/DungeonWorld";
@@ -120,8 +120,10 @@ describe("GameAudio dungeon soundscape", () => {
     expect(catalog).toContain("music-biome-select.ogg");
     expect(catalog).toContain("music-win.ogg");
     expect(catalog).toContain("music-lose.ogg");
-    expect(catalog).toContain("music-biome-backrooms.ogg");
-    expect(catalog).toContain("music-biome-backrooms-portal.ogg");
+    expect(getAudioAsset("music-biome-backrooms").file).toBe("music-biome-backrooms.ogg");
+    expect(getAudioAsset("music-biome-backrooms-gate").file).toBe(
+      "music-biome-backrooms-portal.ogg",
+    );
     expect(catalog).toContain("ui-click.opus");
     expect(catalog).toContain("ui-tick.opus");
     expect(catalog).toContain("ui-hover.opus");
@@ -243,11 +245,11 @@ describe("GameAudio dungeon soundscape", () => {
     expect(legacyCalls).toEqual(["7,8,9"]);
   });
 
-  test("every biome owns valid exploration and gate tracks", async () => {
+  test("every biome owns valid exploration, threat, chase and gate tracks", async () => {
     for (const biome of listBiomeIds()) {
       expect(musicTrackForBiome(biome)).toBe(`biome-${biome}`);
       expect(musicTrackForBiome(biome, { gateOpen: true })).toBe(`biome-${biome}-gate`);
-      for (const suffix of ["", "-portal"] as const) {
+      for (const suffix of ["", "-near", "-chase", "-portal"] as const) {
         const asset = Bun.file(
           new URL(
             `../public/assets/audio/dungeon/music-biome-${biome}${suffix}.ogg`,
@@ -524,8 +526,8 @@ describe("GameAudio dungeon soundscape", () => {
       }
       expect(maxBackgroundFetches).toBe(1);
       expect(backgroundFetchOrder.slice(0, 4)).toEqual([
-        "step-stone-a.opus",
-        "step-stone-b.opus",
+        "step-ice-a.opus",
+        "step-ice-b.opus",
         "chest-open.opus",
         "chest-reward.opus",
       ]);

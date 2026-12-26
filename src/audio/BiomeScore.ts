@@ -1,22 +1,36 @@
 import { getAudioAsset, type AudioAssetId } from "./AudioAssetCatalog";
 
-const BEAT = 60 / 96;
-const layers = ["music-ancient-near", "music-ancient-chase", "music-biome-ancient-gate"] as const;
+const bpm: Record<string, number> = {
+  ancient: 96,
+  molten: 112,
+  frost: 72,
+  grim: 90,
+  verdant: 102,
+  ash: 84,
+  iron: 126,
+  obsidian: 108,
+  sunken: 78,
+  fungal: 120,
+  backrooms: 88,
+};
 type State = "calm" | "near" | "chase" | "gate";
 
 /** Share the exploration loop's clock and fade. Late decodes enter in phase. */
-export class AncientScore {
+export class BiomeScore {
+  private readonly beat: number;
   private state: State = "calm";
   private readonly parts = new Map<AudioAssetId, GainNode>();
   private stopped = false;
 
   constructor(
+    readonly bed: AudioAssetId,
     private readonly context: AudioContext,
     destination: GainNode,
     private readonly start: number,
     load: (id: AudioAssetId) => Promise<AudioBuffer | undefined>,
   ) {
-    for (const id of layers) {
+    this.beat = 60 / bpm[bed.slice("music-biome-".length)]!;
+    for (const id of [bed + "-near", bed + "-chase", bed + "-gate"]) {
       void load(id).then((buffer) => {
         if (!buffer || this.stopped) return;
         const source = context.createBufferSource();
@@ -50,16 +64,18 @@ export class AncientScore {
   }
 
   private nextBeat(): number {
-    return this.start + Math.ceil((this.context.currentTime + 0.012 - this.start) / BEAT) * BEAT;
+    return (
+      this.start +
+      Math.ceil((this.context.currentTime + 0.012 - this.start) / this.beat) * this.beat
+    );
   }
 
   private schedule(id: AudioAssetId, level: GainNode, when: number): void {
-    const active =
-      id === layers[0]
-        ? this.state === "near" || this.state === "chase"
-        : id === layers[1]
-          ? this.state === "chase"
-          : this.state === "gate";
+    const active = id.endsWith("-near")
+      ? this.state === "near" || this.state === "chase"
+      : id.endsWith("-chase")
+        ? this.state === "chase"
+        : this.state === "gate";
     level.gain.cancelScheduledValues(when);
     level.gain.setTargetAtTime(active ? getAudioAsset(id).gain : 0, when, active ? 0.043 : 0.105);
   }
