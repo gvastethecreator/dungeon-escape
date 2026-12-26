@@ -128,7 +128,7 @@ export interface PlayRuntimeSnapshot extends PersistedRunSession {
   runSeconds: number;
 }
 
-export type PlayRuntimeFixture = "critical" | "dead" | "portal" | "won";
+export type PlayRuntimeFixture = "critical" | "dead" | "gate" | "won";
 
 const EMPTY_EFFECTS: Readonly<RunSessionEffects> = Object.freeze({});
 const QA_WON_SECONDS = 154;
@@ -374,7 +374,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     }
     const perKeySeconds: Partial<Record<KeyId, number>> = {};
     for (const [index, id] of KEY_ORDER.entries()) perKeySeconds[id] = 70 + index * 28;
-    if (fixture === "portal") {
+    if (fixture === "gate") {
       return {
         resolve: 100,
         foundKeyIds: [...KEY_ORDER],

@@ -139,7 +139,7 @@ export interface VisualParitySceneConfig {
   readonly floorIndex: number;
   readonly channelTolerance: number;
   readonly mismatchRatioThreshold: number;
-  readonly qaState?: "portal";
+  readonly qaState?: "gate";
   readonly targetName?: string;
   readonly targetDistance?: number;
   readonly targetAimHeight?: number;
@@ -184,7 +184,7 @@ export const VISUAL_PARITY_SCENES: readonly VisualParitySceneConfig[] = [
     floorIndex: 3,
     channelTolerance: 3,
     mismatchRatioThreshold: 0.005,
-    qaState: "portal",
+    qaState: "gate",
     targetName: "Escape portal gate",
     targetDistance: 4.2,
     targetAimHeight: 1.7,

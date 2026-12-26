@@ -23,7 +23,6 @@ export type DungeonDomainState = DungeonParams & {
   threat: number;
   seed: string;
   exploredCells: number;
-  hasRelic: boolean;
   exitReached: boolean;
   resolve: number;
   foundKeyIds: string[];
@@ -86,7 +85,6 @@ function createDungeonState(seed: string): DungeonDomainState {
     seed,
     ...DEFAULT_DUNGEON_PARAMS,
     exploredCells: 0,
-    hasRelic: false,
     exitReached: false,
     resolve: 100,
     foundKeyIds: [],
@@ -209,7 +207,6 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           room: "entrance",
           mapped: 1,
           exploredCells: 0,
-          hasRelic: false,
           exitReached: false,
           resolve: 100,
           foundKeyIds: [],
@@ -278,35 +275,8 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
       if (!session.ok) return fail(run, session.message);
       return succeed(
         run,
-        { ...state, ...session.value, hasRelic: session.value.gateOpen },
+        { ...state, ...session.value },
         { type: "dungeons/session-synced", payload: session.value },
-      );
-    }
-    case "descend": {
-      const floor = state.floor + 1;
-      const seed =
-        typeof body.seed === "string" && body.seed.trim()
-          ? body.seed.trim()
-          : `${state.seed}-F${floor}`;
-      return succeed(
-        run,
-        {
-          ...state,
-          floor,
-          seed,
-          room: "entrance",
-          mapped: 1,
-          exploredCells: 0,
-          threat: state.threat + 1,
-          hasRelic: false,
-          exitReached: false,
-          resolve: 100,
-          foundKeyIds: [],
-          gateOpen: false,
-          runMode: "playing",
-          topologySignature: "",
-        },
-        { type: "dungeons/descended", payload: { floor, seed } },
       );
     }
     case "raiseThreat": {
@@ -336,16 +306,11 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           : state.engineMode;
       const params = validateDungeonParams(body, { profile: "observed-build", fallback: state });
       if (!params.ok) return fail(run, params.message);
-      const legacyFoundKeyIds = Array.isArray(body.foundKeyIds)
-        ? body.foundKeyIds
-        : body.hasRelic
-          ? [...DUNGEON_KEY_IDS]
-          : [];
       const session = readDungeonSession(
         {
           resolve: body.resolve ?? 100,
-          foundKeyIds: legacyFoundKeyIds,
-          gateOpen: body.gateOpen ?? Boolean(body.hasRelic),
+          foundKeyIds: body.foundKeyIds ?? [],
+          gateOpen: body.gateOpen ?? false,
           runMode: body.runMode ?? (body.exitReached ? "won" : "playing"),
           exitReached: Boolean(body.exitReached),
         },
@@ -360,7 +325,6 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
         threat,
         seed: body.seed.trim(),
         exploredCells,
-        hasRelic: session.value.gateOpen,
         ...session.value,
         engineMode,
         topologySignature: typeof body.topologySignature === "string" ? body.topologySignature : "",
@@ -398,7 +362,6 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       lightLevel: state.lightLevel,
       profile: state.profile,
       exploredCells: state.exploredCells,
-      hasRelic: state.hasRelic,
       exitReached: state.exitReached,
       resolve: state.resolve,
       foundKeyIds: state.foundKeyIds.join(","),
@@ -414,7 +377,7 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       `Decor ${state.decorDensity}% · enemies ${state.enemyDensity}% · light ${state.lightLevel}%`,
       `Explored ${state.exploredCells} · threat ${state.threat} · ${state.engineMode}`,
       `Health ${state.resolve} · keys ${state.foundKeyIds.length}/${DUNGEON_KEY_IDS.length} · ${state.runMode}`,
-      state.hasRelic ? "Gate keys bound" : "Gate keys pending",
+      state.gateOpen ? "Gate keys bound" : "Gate keys pending",
     ],
   };
   return {

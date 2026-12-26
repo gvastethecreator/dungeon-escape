@@ -506,7 +506,7 @@ describe("GameAudio dungeon soundscape", () => {
         fires: [],
         magicStones: [],
         enemies: [{ id: "near-goblin", voice: "goblin", x: 2, y: 1, z: 0 }],
-        portal: null,
+        gate: null,
         moodId: "frost",
         pickupKinds: ["key", "time-freeze"],
       });

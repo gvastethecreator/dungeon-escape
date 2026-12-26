@@ -45,7 +45,7 @@ export interface DifficultySnapshot extends DifficultyTuning {
   unlockedKinds: number;
   /** Highest danger tier (0-4) currently unlocked. */
   unlockedMaxTier: number;
-  /** Wave index from time + stones (each stone counts as one wave of progress). */
+  /** Wave index from time + keys (each key counts as one wave of progress). */
   progressWaves: number;
   nextEscalationSeconds: number | null;
 }
@@ -134,18 +134,14 @@ export function resolveEnemiesPerWave(roomCount: number, difficulty: number): nu
 }
 
 /**
- * Time waves plus one wave of progress per bound stone so stone finds also
+ * Time waves plus one wave of progress per bound key so key finds also
  * unlock harder kinds and raise pressure.
  */
-export function progressWaves(
-  elapsedSeconds: number,
-  waveSeconds: number,
-  keysFound = 0,
-): number {
+export function progressWaves(elapsedSeconds: number, waveSeconds: number, keysFound = 0): number {
   const wave = Math.max(1, waveSeconds);
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const stones = Math.max(0, Math.floor(keysFound));
-  return Math.floor(elapsed / wave) + stones;
+  const keys = Math.max(0, Math.floor(keysFound));
+  return Math.floor(elapsed / wave) + keys;
 }
 
 export function resolveDifficultyTuning(
@@ -215,13 +211,13 @@ export function unlockedMaxTierForWaves(progressWaveCount: number): number {
 }
 
 /**
- * Each bound magic stone permanently raises the active-enemy target by one
- * full reinforcement pulse, so progress toward the portal also escalates threat.
+ * Each collected key permanently raises the active-enemy target by one
+ * full reinforcement pulse, so progress toward the gate also escalates threat.
  */
-export function stoneEnemyPressureBonus(keysFound: number, enemiesPerWave: number): number {
-  const stones = Math.max(0, Math.floor(keysFound));
+export function keyEnemyPressureBonus(keysFound: number, enemiesPerWave: number): number {
+  const keys = Math.max(0, Math.floor(keysFound));
   const wave = Math.max(1, Math.floor(enemiesPerWave));
-  return stones * wave;
+  return keys * wave;
 }
 
 export function resolveDifficultySnapshot(
@@ -241,10 +237,10 @@ export function resolveDifficultySnapshot(
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
   // Time and objectives use the same bounded reinforcement size.
   const cumulativeWaveEnemies = timeWaves * tuning.enemiesPerWave;
-  const stoneBonus = stoneEnemyPressureBonus(keysFound, tuning.enemiesPerWave);
+  const keyBonus = keyEnemyPressureBonus(keysFound, tuning.enemiesPerWave);
   const targetEnemies = Math.min(
     tuning.maxEnemies,
-    tuning.initialEnemies + cumulativeWaveEnemies + stoneBonus,
+    tuning.initialEnemies + cumulativeWaveEnemies + keyBonus,
   );
   const pressureLevel = Math.min(5, 1 + Math.floor(waves / LEVEL_EVERY_WAVES));
   const unlockedMaxTier = unlockedMaxTierForWaves(waves);

@@ -11,7 +11,7 @@ describe("launch configuration", () => {
   test("parses one immutable boot snapshot", () => {
     const config = parseLaunchConfiguration(
       "?seed=%20CAMPANA-17%20&mood=FROST&authority=%20http%3A%2F%2Flocalhost%3A8787%20" +
-        "&skipRunIntro=true&perfAudit=0&qaState=portal&quality=1&crt=0&safeRender=invalid",
+        "&skipRunIntro=true&perfAudit=0&qaState=gate&quality=1&crt=0&safeRender=invalid",
     );
 
     expect(config).toEqual({
@@ -22,7 +22,7 @@ describe("launch configuration", () => {
       performanceAudit: true,
       visualQa: {
         enabled: true,
-        state: "portal",
+        state: "gate",
         seed: "CAMPANA-17",
         parityScene: null,
         floorIndex: 0,

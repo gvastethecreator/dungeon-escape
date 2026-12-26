@@ -49,7 +49,7 @@ describe("DungeonAudioFrame", () => {
           position: { x: 0, y: 0, z: 0 },
         },
       ],
-      portal: { position: { x: 7, y: 0, z: 8 } },
+      gate: { position: { x: 7, y: 0, z: 8 } },
       moodId: "ash",
     });
     expect(frame.fires).toHaveLength(1);
@@ -59,7 +59,7 @@ describe("DungeonAudioFrame", () => {
     expect(frame.pickupKinds).toEqual(["key", "resolve"]);
     expect(frame.enemies).toHaveLength(1);
     expect(frame.enemies[0]!.voice).toBe("spider");
-    expect(frame.portal?.id).toBe("exit-portal");
+    expect(frame.gate?.id).toBe("exit-gate");
     expect(frame.moodId).toBe("ash");
   });
 
@@ -78,7 +78,7 @@ describe("DungeonAudioFrame", () => {
       fires: [{ root: fireRoot, baseY: 0.4 }],
       pickups: [{ kind: "key", collected: false, keyId: "ember", object: stone }],
       enemies: [],
-      portal: null,
+      gate: null,
       moodId: "ash",
     });
 

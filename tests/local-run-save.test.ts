@@ -31,7 +31,6 @@ function state(overrides: Partial<DungeonDomainState> = {}): DungeonDomainState 
     lightLevel: 70,
     profile: "balanced",
     exploredCells: 1,
-    hasRelic: false,
     exitReached: false,
     resolve: 74,
     foundKeyIds: ["bone"],

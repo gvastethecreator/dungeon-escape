@@ -55,7 +55,7 @@ export interface PersistedRunSession {
   exitReached: boolean;
   /** Active gameplay seconds at snapshot time; resume keeps this clock. */
   runSeconds?: number;
-  /** Optional per-stone find offsets (run seconds). */
+  /** Optional per-key find offsets (run seconds). */
   perKeySeconds?: Partial<Record<KeyId, number>>;
 }
 
@@ -92,7 +92,7 @@ export interface RunSessionEffects {
   phoenixRevive?: boolean;
   /** Remaining phoenix charges after this update (host syncs world). */
   phoenixCharges?: number;
-  /** Prefer quest-derived progress for HUD / domain after stone events. */
+  /** Prefer quest-derived progress for HUD / domain after key events. */
   questGateOpen?: boolean;
   questKeysFound?: number;
   questKeysTotal?: number;
@@ -148,7 +148,7 @@ export function restoreRunSession(
 
 /**
  * Pure play-session reducer. Mutates session + quest; returns effects for the host.
- * Portal/stone HUD authority after collect: quest (not world-only flags).
+ * Gate/key HUD authority after collect: quest (not world-only flags).
  */
 export function applyWorldUpdate(
   session: RunSessionState,

@@ -1,6 +1,6 @@
 import type { EngineMode } from "../game/EngineMode";
 
-export type VisualQaState = "critical" | "dead" | "portal" | "won";
+export type VisualQaState = "critical" | "dead" | "gate" | "won";
 export type VisualParitySceneId =
   | "empty-corridor"
   | "torch-hall"
@@ -62,7 +62,7 @@ function trimmed(value: string | null): string | null {
 }
 
 function visualQaState(value: string | null): VisualQaState | null {
-  return value === "critical" || value === "dead" || value === "portal" || value === "won"
+  return value === "critical" || value === "dead" || value === "gate" || value === "won"
     ? value
     : null;
 }

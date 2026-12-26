@@ -52,7 +52,7 @@ describe("exploration-aware first-person fog", () => {
         exploredCount: 0,
         totalWalkableCells: 400,
         mapRevealed: false,
-        allStonesBound: true,
+        gateOpen: true,
       }),
     ).toBe(EXPLORATION_FOG_CLEAR);
     // Bound stones beat both the dark wall and a mid map-reveal haze.
@@ -61,7 +61,7 @@ describe("exploration-aware first-person fog", () => {
         exploredCount: 0,
         totalWalkableCells: 400,
         mapRevealed: true,
-        allStonesBound: true,
+        gateOpen: true,
       }),
     ).toBe(EXPLORATION_FOG_CLEAR);
     expect(EXPLORATION_FOG_CLEAR).toBe(1);

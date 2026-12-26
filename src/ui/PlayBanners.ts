@@ -21,11 +21,11 @@ export function clearObjectiveBannerTimers(): void {
 
 /**
  * Show a centered objective line, hold, then fade out.
- * Used for run intro and portal-open beat.
+ * Used for run intro and gate-open beat.
  */
 export function showObjectiveBanner(
   text: string,
-  state: "hunt" | "portal" | "escaped" = "hunt",
+  state: "hunt" | "gate" | "escaped" = "hunt",
   holdMs = 3200,
   fadeMs = 1400,
 ): void {

@@ -15,7 +15,7 @@ import {
   resolveDifficultySnapshot,
   resolveDifficultyTuning,
   resolveEnemiesPerWave,
-  stoneEnemyPressureBonus,
+  keyEnemyPressureBonus,
   unlockedMaxTierForWaves,
 } from "../src/game/DifficultyDirector";
 
@@ -92,7 +92,7 @@ describe("progressive difficulty director", () => {
     expect(isEnemyKindUnlocked("zombie-orc", wave * 3, tuning)).toBe(false);
     expect(isEnemyKindUnlocked("zombie-orc", wave * 4, tuning)).toBe(true);
 
-    // Binding a stone counts as one wave of unlock progress immediately.
+    // Binding a key counts as one wave of unlock progress immediately.
     expect(isEnemyKindUnlocked("goblin", 0, tuning, 1)).toBe(true);
     expect(isEnemyKindUnlocked("bone-slime", 0, tuning, 2)).toBe(true);
 
@@ -122,14 +122,14 @@ describe("progressive difficulty director", () => {
     expect(formatRunClock(6_005)).toBe("100:05");
   });
 
-  test("each bound magic stone raises the active enemy target by one wave", () => {
+  test("each collected key raises the active enemy target by one wave", () => {
     const base = resolveDifficultySnapshot(0.5, 0, 42, 0, 200, 0);
     const one = resolveDifficultySnapshot(0.5, 0, 42, 0, 200, 1);
     const four = resolveDifficultySnapshot(0.5, 0, 42, 0, 200, 4);
     const perWave = resolveEnemiesPerWave(42, 0.5);
 
-    expect(stoneEnemyPressureBonus(1, perWave)).toBe(perWave);
-    expect(stoneEnemyPressureBonus(4, perWave)).toBe(perWave * 4);
+    expect(keyEnemyPressureBonus(1, perWave)).toBe(perWave);
+    expect(keyEnemyPressureBonus(4, perWave)).toBe(perWave * 4);
     expect(one.targetEnemies).toBe(base.targetEnemies + perWave);
     expect(four.targetEnemies).toBe(Math.min(base.maxEnemies, base.targetEnemies + perWave * 4));
   });

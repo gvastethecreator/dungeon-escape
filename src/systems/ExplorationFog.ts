@@ -6,7 +6,7 @@ export interface ExplorationFogState {
    * True once all four magic stones are bound (portal open). Clears the deep
    * exploration fog so the escape path reads at the biome's authored density.
    */
-  readonly allStonesBound?: boolean;
+  readonly gateOpen?: boolean;
   /**
    * Temporary clarity pickup. Nearly removes scene fog for a short window
    * without permanently revealing the minimap.
@@ -44,7 +44,7 @@ export const EXPLORATION_FOG_CLARITY = 0.18;
  */
 export function resolveExplorationFogMultiplier(state: ExplorationFogState): number {
   if (state.fogClearActive) return EXPLORATION_FOG_CLARITY;
-  if (state.allStonesBound) return EXPLORATION_FOG_CLEAR;
+  if (state.gateOpen) return EXPLORATION_FOG_CLEAR;
   if (state.mapRevealed) return EXPLORATION_FOG_REVEALED;
   const total = Math.max(1, Math.floor(state.totalWalkableCells));
   const explored = Math.max(0, Math.min(total, Math.floor(state.exploredCount)));

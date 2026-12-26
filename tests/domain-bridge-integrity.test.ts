@@ -60,7 +60,6 @@ function hydratedDungeonState(seed: string, engineMode: string): DungeonDomainSt
     lightLevel: 55,
     profile: "remote-profile",
     exploredCells: 32,
-    hasRelic: true,
     foundKeyIds: ["bone", "iron", "eye", "crown"],
     gateOpen: true,
     exitReached: false,
@@ -115,7 +114,6 @@ describe("dungeon domain bridge integrity", () => {
       room: "entrance",
       exploredCells: 1,
       mapped: 1,
-      hasRelic: false,
       exitReached: false,
     });
     expect(requests).toHaveLength(1);
@@ -528,7 +526,6 @@ describe("dungeon domain bridge integrity", () => {
     const mode = bridge.setEngineMode("play");
     const params = bridge.setParams({ roomTarget: 19 });
     const explore = bridge.syncExplore({ room: "blocked-room", exploredCells: 99 });
-    const descend = bridge.descend("BLOCKED-DESCEND");
     const capture = bridge.captureBuild({
       seed: "BLOCKED-BUILD",
       topologySignature: "blocked-topology",
@@ -539,7 +536,6 @@ describe("dungeon domain bridge integrity", () => {
     expect(mode).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
     expect(params).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
     expect(explore).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
-    expect(descend).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
     expect(capture).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
     expect(bridge.reconcileRemote()).toBe(false);
     expect(await bridge.hydrateFromAuthority()).toBeNull();

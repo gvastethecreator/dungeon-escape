@@ -363,7 +363,7 @@ export class DungeonWorld {
     fires: [],
     magicStones: [],
     enemies: [],
-    portal: null,
+    gate: null,
     moodId: null,
     pickupKinds: [],
   };
@@ -1704,18 +1704,18 @@ export class DungeonWorld {
 
   /** Positions for HRTF sound placement; no simulation state leaves this adapter. */
   getAudioFrame(): DungeonAudioFrame {
-    const portalPosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
+    const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
     return projectDungeonAudioFrame(this.audioFrame, {
       fires: this.fireEffects,
       pickups: this.activeFloorRuntime?.pickups ?? [],
       enemies: this.enemies,
       enemyWorldYOffset: this.activeEnemyRuntime?.floorSlabY ?? 0,
-      portal: portalPosition
+      gate: gatePosition
         ? {
             position: {
-              x: portalPosition.x,
-              y: portalPosition.y,
-              z: portalPosition.z,
+              x: gatePosition.x,
+              y: gatePosition.y,
+              z: gatePosition.z,
             },
           }
         : null,

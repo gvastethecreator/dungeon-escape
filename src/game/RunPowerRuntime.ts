@@ -39,7 +39,7 @@ import {
 } from "./Shotgun";
 import { activateTimeFreeze, isTimeFreezeActive, tickTimeFreeze } from "./TimeFreeze";
 
-/** Pickup kinds that only mutate this bag (not stones/resolve). */
+/** Pickup kinds that only mutate this bag (not keys/resolve). */
 export type RunPowerPickupKind =
   | "time-freeze"
   | "luminous-ward"

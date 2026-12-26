@@ -33,7 +33,6 @@ export type DungeonDomainState = {
   lightLevel: number;
   profile: string;
   exploredCells: number;
-  hasRelic: boolean;
   exitReached: boolean;
   resolve: number;
   foundKeyIds: PersistedRunSession["foundKeyIds"];
@@ -55,7 +54,6 @@ const REMOTE_IMMEDIATE = new Set([
   "dungeons/setParams",
   "dungeons/setEngineMode",
   "dungeons/syncSession",
-  "dungeons/descend",
   "dungeons/hydrate",
 ]);
 
@@ -228,10 +226,6 @@ export function createDomainBridge(options: DomainBridgeOptions | string = "CAMP
 
     syncSession(session: PersistedRunSession) {
       return apply("dungeons/syncSession", session, { remote: true });
-    },
-
-    descend(seed?: string) {
-      return apply("dungeons/descend", seed ? { seed } : {});
     },
 
     captureBuild(input: {

@@ -133,13 +133,18 @@ function isDungeonDomainState(value: unknown): value is DungeonDomainState {
   if (typeof value.room !== "string" || typeof value.profile !== "string") return false;
   if (typeof value.engineMode !== "string" || typeof value.topologySignature !== "string")
     return false;
-  if (typeof value.hasRelic !== "boolean" || typeof value.exitReached !== "boolean") return false;
+  if (typeof value.exitReached !== "boolean") return false;
   if (typeof value.gateOpen !== "boolean") return false;
   if (value.runMode !== "playing" && value.runMode !== "dead" && value.runMode !== "won")
     return false;
   if (!Array.isArray(value.foundKeyIds)) return false;
   const validKeys = new Set<KeyId>(KEY_ORDER);
   if (!value.foundKeyIds.every((id) => typeof id === "string" && validKeys.has(id as KeyId)))
+    return false;
+  const found = new Set(value.foundKeyIds);
+  if (found.size !== value.foundKeyIds.length || value.gateOpen !== (found.size === validKeys.size))
+    return false;
+  if (value.exitReached !== (value.runMode === "won") || (value.exitReached && !value.gateOpen))
     return false;
   const resolve = value.resolve;
   if (typeof resolve !== "number" || resolve < 0 || resolve > 100) return false;
@@ -321,7 +326,7 @@ export function readLocalRunSave(
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!isRecord(parsed) || typeof parsed.savedAt !== "number") return null;
-    if (!Number.isFinite(parsed.savedAt) || !isDungeonDomainState(parsed.state)) return null;
+    if (!Number.isFinite(parsed.savedAt)) return null;
     const knownMapKind =
       parsed.customMapKind === undefined ||
       parsed.customMapKind === "procedural" ||
@@ -338,6 +343,7 @@ export function readLocalRunSave(
       }
       return null;
     }
+    if (!isDungeonDomainState(parsed.state)) return null;
     const resume =
       parsed.resume === undefined
         ? undefined

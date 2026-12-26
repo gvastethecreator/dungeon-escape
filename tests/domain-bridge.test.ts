@@ -40,7 +40,7 @@ describe("dungeon domain bridge", () => {
     const e = bridge.getDungeon();
     expect(e.room).toBe("exit");
     expect(e.exploredCells).toBe(40);
-    expect(e.hasRelic).toBe(true);
+    expect(e.gateOpen).toBe(true);
     expect(e.resolve).toBe(72);
     bridge.setEngineMode("play");
     expect(bridge.getDungeon().engineMode).toBe("play");
@@ -49,13 +49,29 @@ describe("dungeon domain bridge", () => {
     expect(proj.domain?.metrics.seed).toBe("SEED-B");
   });
 
-  test("descend bumps floor and seed suffix", () => {
+  test("a new build resets the gate and records the actual campaign floor", () => {
     const bridge = createDomainBridge("ROOT");
-    bridge.descend();
-    const d = bridge.getDungeon();
-    expect(d.floor).toBe(2);
-    expect(d.seed).toBe("ROOT-F2");
-    expect(d.hasRelic).toBe(false);
+    bridge.syncSession({
+      resolve: 80,
+      foundKeyIds: ["bone", "iron", "eye", "crown"],
+      gateOpen: true,
+      runMode: "playing",
+      exitReached: false,
+    });
+    bridge.captureBuild({
+      seed: "ROOT:F2",
+      floor: 2,
+      topologySignature: "second",
+      roomTarget: 12,
+      loopRate: 15,
+      decorDensity: 50,
+    });
+    expect(bridge.getDungeon()).toMatchObject({
+      floor: 2,
+      seed: "ROOT:F2",
+      foundKeyIds: [],
+      gateOpen: false,
+    });
   });
 
   test("hydrate command replaces floor without descend loop", () => {
@@ -73,7 +89,8 @@ describe("dungeon domain bridge", () => {
         loopRate: 10,
         decorDensity: 40,
         exploredCells: 20,
-        hasRelic: true,
+        foundKeyIds: ["bone", "iron", "eye", "crown"],
+        gateOpen: true,
         exitReached: false,
         engineMode: "play",
         topologySignature: "t-1",
@@ -84,12 +101,12 @@ describe("dungeon domain bridge", () => {
       const d = (result.run as FullRunSnapshot).domains.dungeons as {
         seed: string;
         floor: number;
-        hasRelic: boolean;
+        gateOpen: boolean;
         engineMode: string;
       };
       expect(d.seed).toBe("HYDRATED");
       expect(d.floor).toBe(3);
-      expect(d.hasRelic).toBe(true);
+      expect(d.gateOpen).toBe(true);
       expect(d.engineMode).toBe("play");
     }
   });

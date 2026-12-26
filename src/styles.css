@@ -1647,7 +1647,7 @@ kbd {
     transform 1.4s ease;
 }
 
-.play-objective[data-state="portal"] {
+.play-objective[data-state="gate"] {
   color: var(--bone);
 }
 

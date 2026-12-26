@@ -645,7 +645,7 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       swarmCurseActive: world.isSwarmCurseActive,
       cullBrandRemaining: world.cullBrandRemaining,
       shotgunShells: world.shotgunShells,
-      shotgunPumpRemaining: runHud.shotgunPumpRemaining,
+      shotgunPumpRemaining: world.shotgunPumpRemaining,
       mirrorCurseRemaining: world.mirrorCurseRemaining,
       spinCurseRemaining: world.spinCurseRemaining,
       phoenixCharges: world.phoenixChargeCount,
@@ -834,7 +834,7 @@ function setWelcomeOpen(open: boolean): void {
     window.requestAnimationFrame(focusWelcomeEntry);
   } else {
     elements.scene.focus({ preventScroll: true });
-    // Leave the menu bed: restore exploration/portal music if a run is live.
+    // Leave the menu bed: restore exploration/gate music if a run is live.
     if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
     else setMusicBed(null);
   }
@@ -994,7 +994,7 @@ function syncWelcomeMusic(): void {
   setMusicBed("menu");
 }
 
-/** Exploration bed, or denser portal bed once all four stones are bound. */
+/** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
   if (!dungeon) {
     setMusicBed(null);
@@ -1537,7 +1537,7 @@ function syncQuestHud(): void {
   setActiveBiomeMusic();
   showObjectiveBanner(
     openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.gateBelow,
-    "portal",
+    "gate",
     3600,
     1500,
   );
@@ -1553,8 +1553,8 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   runHud.syncTimer();
   controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.gateOpen);
-  elements.shell.dataset.stones = String(state.quest.keysFound);
+  elements.shell.dataset.gateOpen = String(state.quest.gateOpen);
+  elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   runHud.resetQuest(state.quest.gateOpen);
   updateResolve();
@@ -2238,8 +2238,8 @@ async function activateDungeon(
   );
   elements.shell.dataset.ready = "true";
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.gateOpen);
-  elements.shell.dataset.stones = String(state.quest.keysFound);
+  elements.shell.dataset.gateOpen = String(state.quest.gateOpen);
+  elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   damageTimer = 0;
@@ -2450,8 +2450,8 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   elements.editorCell.textContent = `SPAWN ${formatCell(cell)} · EXIT ${formatCell(dungeon.exit)}`;
   elements.shell.dataset.spawn = `${cell.x},${cell.y}`;
   elements.shell.dataset.mode = state.runMode;
-  elements.shell.dataset.relic = String(state.quest.gateOpen);
-  elements.shell.dataset.stones = String(state.quest.keysFound);
+  elements.shell.dataset.gateOpen = String(state.quest.gateOpen);
+  elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   runHud.resetQuest(state.quest.gateOpen);
   closeEndOverlay();
@@ -2637,7 +2637,7 @@ export interface DungeonRuntimeState {
   stats?: Record<string, number>;
   player?: ReturnType<FirstPersonController["getState"]>;
   exitReached?: boolean;
-  hasRelic?: boolean;
+  gateOpen?: boolean;
   keysFound?: number;
   timeFreezeRemaining?: number;
   luminousWardRemaining?: number;
@@ -2723,7 +2723,7 @@ function getRuntimeState(): DungeonRuntimeState {
     stats: { ...dungeon.stats, ...world.stats },
     player: controller.getState(),
     exitReached: state.exitReached,
-    hasRelic: state.quest.gateOpen,
+    gateOpen: state.quest.gateOpen,
     keysFound: state.quest.keysFound,
     timeFreezeRemaining: Number(world.timeFreezeRemaining.toFixed(2)),
     luminousWardRemaining: Number(world.luminousWardRemaining.toFixed(2)),
@@ -3326,7 +3326,7 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => audio.playPickup(pickup),
-  playPortal: () => audio.playPortal(world.getAudioFrame().portal),
+  playGate: () => audio.playGate(world.getAudioFrame().gate),
   showPickupFeedback,
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
@@ -3437,8 +3437,8 @@ function stepRun(
       elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());
     }
     if (effects.questKeysFound !== undefined) {
-      elements.shell.dataset.relic = effects.questGateOpen ? "true" : "false";
-      elements.shell.dataset.stones = String(effects.questKeysFound);
+      elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
+      elements.shell.dataset.keys = String(effects.questKeysFound);
       updateObjective();
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
@@ -3503,8 +3503,8 @@ function lightView(delta: number): number {
     exploredCount: explorationView.exploredCount,
     totalWalkableCells: dungeon?.stats.floorCount ?? 1,
     mapRevealed: explorationView.mapRevealed,
-    // Fourth stone opens the portal and lifts the deep fog wall for the escape run.
-    allStonesBound: playRuntime.state().quest.gateOpen,
+    // Fourth key opens the gate and lifts the deep fog wall for the escape run.
+    gateOpen: playRuntime.state().quest.gateOpen,
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
@@ -3625,7 +3625,7 @@ function frame(now: number): void {
     torchFuel: world.handTorchRemaining,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
-    shotgunPumpRemaining: runHud.shotgunPumpRemaining,
+    shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,
     redTint: criticalHealth.redTint,
@@ -3802,8 +3802,8 @@ if (visualQaEnabled) {
       runHud.resetQuest(qaState.quest.gateOpen);
       updateResolve();
       elements.shell.dataset.resolve = String(qaState.resolve);
-      elements.shell.dataset.relic = String(qaState.quest.gateOpen);
-      elements.shell.dataset.stones = String(qaState.quest.keysFound);
+      elements.shell.dataset.gateOpen = String(qaState.quest.gateOpen);
+      elements.shell.dataset.keys = String(qaState.quest.keysFound);
       syncQuestHud();
       if (qaState.runMode !== "playing") showEndOverlay(qaState.runMode);
     }

@@ -53,7 +53,7 @@ export interface AudioEnemySource {
   position: { x: number; y: number; z: number };
 }
 
-export interface AudioPortalSource {
+export interface AudioGateSource {
   position: { x: number; y: number; z: number };
 }
 
@@ -62,7 +62,7 @@ export function createEmptyDungeonAudioFrame(): DungeonAudioFrame {
     fires: [],
     magicStones: [],
     enemies: [],
-    portal: null,
+    gate: null,
     moodId: null,
     pickupKinds: [],
   };
@@ -76,7 +76,7 @@ export function projectDungeonAudioFrame(
     enemies: readonly AudioEnemySource[];
     /** Enemy roots are floor-local. The world supplies the active slab offset. */
     enemyWorldYOffset?: number;
-    portal: AudioPortalSource | null;
+    gate: AudioGateSource | null;
     moodId: string | null;
   },
 ): DungeonAudioFrame {
@@ -155,14 +155,14 @@ export function projectDungeonAudioFrame(
   }
   frame.enemies.length = enemyCount;
 
-  if (sources.portal) {
-    const portal = frame.portal ?? { id: "exit-portal", x: 0, y: 0, z: 0 };
-    portal.x = sources.portal.position.x;
-    portal.y = sources.portal.position.y + 1.7;
-    portal.z = sources.portal.position.z;
-    frame.portal = portal;
+  if (sources.gate) {
+    const gate = frame.gate ?? { id: "exit-gate", x: 0, y: 0, z: 0 };
+    gate.x = sources.gate.position.x;
+    gate.y = sources.gate.position.y + 1.7;
+    gate.z = sources.gate.position.z;
+    frame.gate = gate;
   } else {
-    frame.portal = null;
+    frame.gate = null;
   }
   frame.moodId = sources.moodId;
   return frame;

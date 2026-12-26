@@ -66,7 +66,7 @@ export type PlayStepPresentationEvent =
       readonly kind: "pickup";
       readonly pickup: PlayStepPresentationPickup;
       readonly feedback: NonNullable<RunSessionEffects["pickup"]>;
-      readonly portal: boolean;
+      readonly gate: boolean;
     }
   | {
       readonly kind: "annihilation-pulse";
@@ -120,7 +120,7 @@ export function collectPlayStepPresentation(
       kind: "pickup",
       pickup: worldUpdate.collectedPickup,
       feedback: effects.pickup,
-      portal: Boolean(effects.questGateOpen),
+      gate: Boolean(effects.questGateOpen),
     });
   }
   if (worldUpdate.annihilationPulse) {
@@ -175,7 +175,7 @@ export function collectPlayStepPresentation(
 export interface PlayStepPresentationHost {
   setStatus(text: string): void;
   playPickup(pickup: PlayStepPresentationPickup): void;
-  playPortal(): void;
+  playGate(): void;
   showPickupFeedback(label: string, pickup: NonNullable<RunSessionEffects["pickup"]>): void;
   playAnnihilationPulse(position: { x: number; y: number; z: number }): void;
   playCullBrandKill(position: { x: number; y: number; z: number }): void;
@@ -209,7 +209,7 @@ export function applyPlayStepPresentation(
         break;
       case "pickup":
         host.playPickup(event.pickup);
-        if (event.portal) host.playPortal();
+        if (event.gate) host.playGate();
         host.showPickupFeedback(event.feedback.label, event.feedback);
         break;
       case "annihilation-pulse":

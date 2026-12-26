@@ -59,7 +59,7 @@ export interface DungeonAudioFrame {
   fires: AudioAnchor[];
   magicStones: AudioAnchor[];
   enemies: EnemyAudioAnchor[];
-  portal: AudioAnchor | null;
+  gate: AudioAnchor | null;
   /** Active dungeon biome; drives creature tone skins. */
   moodId: string | null;
   /** Distinct uncollected cues on the active floor, in stable world order. */
@@ -264,7 +264,7 @@ export class GameAudio {
     fires: [],
     magicStones: [],
     enemies: [],
-    portal: null,
+    gate: null,
     moodId: null,
     pickupKinds: [],
   };
@@ -385,7 +385,7 @@ export class GameAudio {
     }
   }
 
-  playPortal(position: AudioPosition | null): void {
+  playGate(position: AudioPosition | null): void {
     this.playAsset("portal-open", position ?? undefined);
   }
 
