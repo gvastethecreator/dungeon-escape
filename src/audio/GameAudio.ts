@@ -805,6 +805,7 @@ export class GameAudio {
   }
 
   private syncBiomeSoundscape(): void {
+    if (!this.worldActive) return;
     const context = this.context;
     if (!context || context.state !== "running" || this.disposed) return;
     const requested = audioAssetForBiomeAmbience(this.frame.moodId);
