@@ -1,4 +1,4 @@
-import { FLOOR, isFloorCell } from "./generateDungeon";
+import { isFloorCell } from "./generateDungeon";
 import type { DungeonData, GridCell } from "./types";
 
 export interface WorldPoint {
@@ -24,52 +24,10 @@ export interface VerticalCollisionRange {
 type DungeonGrid = Pick<DungeonData, "width" | "height" | "grid">;
 export type CellBlocker = (cell: GridCell) => boolean;
 
-/**
- * Per-floor walkable support, encoded as floor index + 1 so zero means an
- * unsupported cell.
- */
-export interface FloorSupportHeightfield {
-  readonly width: number;
-  readonly height: number;
-  readonly floorIndices: Uint8Array;
-}
-
 export interface CollisionResult {
   position: WorldPoint;
   blockedX: boolean;
   blockedZ: boolean;
-}
-
-/**
- * Build compact vertical support for one dungeon slab. The caller turns a
- * sampled floor index into world Y with STORY_HEIGHT so no floor deck needs a
- * solid collider.
- */
-export function createFloorSupportHeightfield(dungeon: DungeonData): FloorSupportHeightfield {
-  // A campaign index identifies a map, never a vertical offset.
-  const floorIndices = new Uint8Array(dungeon.width * dungeon.height);
-  for (let y = 0; y < dungeon.height; y += 1) {
-    for (let x = 0; x < dungeon.width; x += 1) {
-      const index = y * dungeon.width + x;
-      if (dungeon.grid[y]?.[x] === FLOOR) floorIndices[index] = 1;
-    }
-  }
-  return { width: dungeon.width, height: dungeon.height, floorIndices };
-}
-
-/**
- * Sample one support field at an already-computed grid cell. Null means the
- * point is outside its grid or is unsupported.
- */
-export function sampleFloorSupportHeightfield(
-  heightfield: FloorSupportHeightfield,
-  cell: GridCell,
-): number | null {
-  if (cell.x < 0 || cell.y < 0 || cell.x >= heightfield.width || cell.y >= heightfield.height) {
-    return null;
-  }
-  const encoded = heightfield.floorIndices[cell.y * heightfield.width + cell.x] ?? 0;
-  return encoded === 0 ? null : encoded - 1;
 }
 
 /** Static broadphase for authored prop/chest colliders. */
@@ -472,26 +430,4 @@ export function groupBySpatialChunk<T>(
     else groups.set(key, [item]);
   }
   return groups;
-}
-
-/**
- * Chunk keys within Chebyshev radius of any seed cell. Radius 1 keeps the
- * shaft mouth plus the ring of adjacent chunks readable on neighbor floors.
- */
-export function spatialChunkKeysNearCells(
-  cells: readonly GridCell[],
-  chunkTiles: number = STATIC_PROP_SPATIAL_CHUNK_TILES,
-  chebyshevRadius = 1,
-): Set<string> {
-  const keys = new Set<string>();
-  const radius = Math.max(0, Math.floor(chebyshevRadius));
-  for (const cell of cells) {
-    const { cx, cy } = spatialChunkCoord(cell, chunkTiles);
-    for (let dy = -radius; dy <= radius; dy += 1) {
-      for (let dx = -radius; dx <= radius; dx += 1) {
-        keys.add(`${cx + dx},${cy + dy}`);
-      }
-    }
-  }
-  return keys;
 }

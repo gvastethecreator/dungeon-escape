@@ -3,7 +3,7 @@ import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import { selectKeyPlacements } from "../src/world/KeyPlacement";
 
 for (const [index, size] of [41, 73, 127, 89].entries())
-  test(`generated floors at ${size} connect every objective, door and aligned flight at a repeatable pace`, () => {
+  test(`generated floors at ${size} connect every objective and door at a repeatable pace`, () => {
     for (let seed = index; seed < 64; seed += 4) {
       const options = {
         width: size,
@@ -48,12 +48,12 @@ for (const [index, size] of [41, 73, 127, 89].entries())
         expect(d.stats.loopCount).toBeGreaterThan(0);
         if (path.length >= 4)
           expect(path.some((b, i) => i > 1 && b.intensity < path[i - 1]!.intensity)).toBe(true);
-        const stones = selectKeyPlacements(d);
-        expect(new Set(stones.map((p) => p.room.id)).size).toBe(4);
+        const keys = selectKeyPlacements(d);
+        expect(new Set(keys.map((p) => p.room.id)).size).toBe(4);
         const reachable = (cell: { x: number; y: number }) =>
           d.distances[cell.y * d.width + cell.x]! > 0;
         expect(
-          stones.every(({ room, cell }) => d.beats[room.id]!.kind === "key" && reachable(cell)),
+          keys.every(({ room, cell }) => d.beats[room.id]!.kind === "key" && reachable(cell)),
         ).toBe(true);
         expect(reachable(d.exit)).toBe(true);
         expect(d.topology!.doorways).toHaveLength(d.edges.length * 2);
@@ -69,13 +69,6 @@ for (const [index, size] of [41, 73, 127, 89].entries())
             );
           }),
         ).toBe(true);
-        for (const stair of d.floor!.stairs) {
-          const other = stack.floors[stair.targetFloor]!.floor!.stairs.find(
-            (s) => s.shaftId === stair.shaftId,
-          );
-          expect(other?.footprint).toEqual(stair.footprint);
-          expect(stair.footprint.every(reachable)).toBe(true);
-        }
       }
     }
   });

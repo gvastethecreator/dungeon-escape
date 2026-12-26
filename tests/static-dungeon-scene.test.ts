@@ -4,21 +4,16 @@ import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
-import type { DungeonData, DungeonFloorMetadata } from "../src/dungeon/types";
 import { getDungeonMood, listDungeonMoodIds } from "../src/systems/DungeonMood";
-import { MAX_DYNAMIC_FIRE_LIGHTS } from "../src/systems/LightTuning";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 import { createRoomSurfaceMaterials } from "../src/world/RoomSurfaceMaterials";
-import type { ResidentFloorRuntimeOwner } from "../src/world/ResidentFloorRuntime";
 import { DungeonWorld } from "../src/world/DungeonWorld";
 import {
   clearStaticPropTemplateBatchCache,
   StaticDungeonScene,
 } from "../src/world/StaticDungeonScene";
-import { MAGIC_PORTAL_NAMES } from "../src/world/MagicPortalKit";
 import { KEY_ORDER } from "../src/ui/copy";
-import { floorSlabY, STORY_STEP_COUNT } from "../src/world/StoryMetrics";
 import { setPickupOpacity } from "../src/world/ItemFactory";
 import { updateIdlePickupMotion } from "../src/world/PickupMotionPresentation";
 
@@ -72,15 +67,7 @@ function createScene(group: THREE.Group): StaticDungeonScene {
     surfaceMaterials,
     tileSize: 2.4,
     wallHeight: 4.4,
-    stoneTextures: new Map(),
   });
-}
-
-function withFloorMetadata(
-  dungeon: DungeonData,
-  patch: Partial<DungeonFloorMetadata>,
-): DungeonData {
-  return { ...dungeon, floor: { ...dungeon.floor!, ...patch } };
 }
 
 function addOwnedBuildRoots(staticScene: StaticDungeonScene, ...roots: THREE.Object3D[]): void {
@@ -107,75 +94,6 @@ function instanceMatrices(batch: THREE.InstancedMesh): number[][] {
     batch.getMatrixAt(index, matrix);
     return matrix.toArray();
   });
-}
-
-function rounded3(value: number): number {
-  return Math.round(value * 1_000) / 1_000;
-}
-
-function fnv1a(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16);
-}
-
-function instancedWorldFingerprint(root: THREE.Object3D): string {
-  const rows: string[] = [];
-  const local = new THREE.Matrix4();
-  root.updateMatrixWorld(true);
-  root.traverse((object) => {
-    if (!(object instanceof THREE.InstancedMesh)) return;
-    for (let index = 0; index < object.count; index += 1) {
-      object.getMatrixAt(index, local);
-      const world = new THREE.Matrix4().multiplyMatrices(object.matrixWorld, local);
-      rows.push(`i|${object.name}|${index}|${world.elements.map(rounded3).join(",")}`);
-    }
-  });
-  return fnv1a(rows.join("\n"));
-}
-
-function colliderFingerprint(
-  colliders: readonly {
-    minX: number;
-    maxX: number;
-    minY?: number;
-    maxY?: number;
-    minZ: number;
-    maxZ: number;
-  }[],
-): string {
-  return fnv1a(
-    colliders
-      .map((collider) =>
-        [
-          collider.minX,
-          collider.maxX,
-          collider.minY ?? 0,
-          collider.maxY ?? 0,
-          collider.minZ,
-          collider.maxZ,
-        ]
-          .map(rounded3)
-          .join(","),
-      )
-      .join("|"),
-  );
-}
-
-function residentFloorIndex(
-  object: THREE.Object3D,
-  runtimes: readonly { floorIndex: number; root: THREE.Group }[],
-): number | null {
-  let current: THREE.Object3D | null = object;
-  while (current) {
-    const runtime = runtimes.find((candidate) => candidate.root === current);
-    if (runtime) return runtime.floorIndex;
-    current = current.parent;
-  }
-  return null;
 }
 
 function createSharedDisposalProbe(): {
@@ -366,15 +284,15 @@ describe("StaticDungeonScene", () => {
     }
   });
 
-  test("builds every physical flight of a four-floor stack in the initial scene", async () => {
+  test("builds batched architecture and shared rewards for an independent map", async () => {
     const restoreDocument = installCanvasDocument();
     try {
       const group = new THREE.Group();
       const staticScene = createScene(group);
       const stack = generateDungeonFloorSet("resident-four-floor-scene", { roomTarget: 8 }, 4);
       let floorYields = 0;
-      const handles = await staticScene.buildStackWithYield(
-        stack.floors,
+      const handles = await staticScene.buildWithYield(
+        stack.floors[0]!,
         getDungeonMood("ash"),
         0.35,
         async () => {
@@ -382,88 +300,18 @@ describe("StaticDungeonScene", () => {
         },
       );
 
-      // Intra-floor construction yields while the load cover remains opaque.
       expect(floorYields).toBeGreaterThan(4);
-      expect(staticScene.residentPlan?.floorCount).toBe(4);
-      expect(staticScene.residentPlan?.shafts).toHaveLength(3);
-      expect(staticScene.residentRenderReceipt?.planHash).toBe(staticScene.residentPlan?.hash);
-      expect(staticScene.residentRenderReceipt?.shaftCount).toBe(3);
-      expect(handles.staircases).toHaveLength(3);
-      const residentFloors = group.children.filter((child) =>
-        child.name.startsWith("Dungeon resident floor "),
-      );
-      expect(residentFloors).toHaveLength(4);
-      expect(residentFloors.every((floor) => floor.children.length > 0)).toBe(true);
-      expect(residentFloors.map((floor) => floor.visible)).toEqual([true, true, false, false]);
-      const inactiveRuntime = handles.residentFloors[1]!;
-      expect(inactiveRuntime.ceilingBiomeSprites).toHaveLength(0);
-      expect(inactiveRuntime.ceilingBiomeSprites).toHaveLength(0);
-      expect(inactiveRuntime.doors).toHaveLength(0);
-      expect(inactiveRuntime.staircases).toHaveLength(1);
-      staticScene.setActiveFloor(2);
-      expect(residentFloors.map((floor) => floor.visible)).toEqual([false, true, true, true]);
-      expect(handles.residentFloors[2]!.doors.length).toBeGreaterThan(0);
-      expect(handles.residentFloors[2]!.ceilingBiomeSprites).toHaveLength(0);
-      staticScene.flushDeferredFloorPresentation();
-      expect(handles.residentFloors[2]!.ceilingBiomeSprites.length).toBeGreaterThan(0);
-      // PERF-38: active floor shows every tagged chunk; neighbor keeps shaft-near
-      // chunks visible (small maps may still show every chunk).
-      const neighbor = handles.residentFloors[1]!;
-      const activeFloor = handles.residentFloors[2]!;
-      const taggedNeighbor: THREE.Object3D[] = [];
-      neighbor.root.traverse((object) => {
-        if (typeof object.userData.spatialChunkKey === "string") taggedNeighbor.push(object);
-      });
-      expect(taggedNeighbor.length).toBeGreaterThan(0);
-      expect(taggedNeighbor.some((object) => object.visible)).toBe(true);
-      const taggedActive: THREE.Object3D[] = [];
-      activeFloor.root.traverse((object) => {
-        if (typeof object.userData.spatialChunkKey === "string") taggedActive.push(object);
-      });
-      expect(taggedActive.length).toBeGreaterThan(0);
-      expect(taggedActive.every((object) => object.visible)).toBe(true);
-      const neighborDressing = taggedNeighbor.filter(
-        (object) => object.userData.spatialChunkRole === "dressing",
-      );
-      const dressingKeys = new Set(
-        neighborDressing.map((object) => String(object.userData.spatialChunkKey)),
-      );
-      // Structure stays visible on neighbors; only far dressing is trimmed.
-      expect(
-        taggedNeighbor
-          .filter((object) => object.userData.spatialChunkRole === "structure")
-          .every((object) => object.visible),
-      ).toBe(true);
-      if (dressingKeys.size > 6) {
-        expect(neighborDressing.some((object) => !object.visible)).toBe(true);
-      }
-      staticScene.setActiveFloor(1);
-      staticScene.setActiveFloor(3);
-      staticScene.setActiveFloor(0);
-      expect(group.getObjectByName("Runtime door frame global batches")).toBeUndefined();
-      expect(group.getObjectByName("Runtime chest global batches")).toBeUndefined();
-      expect(handles.residentFloors.map((runtime) => runtime.doorBatchRoots)).toHaveLength(4);
-      expect(handles.residentFloors.map((runtime) => runtime.chestBatchRoots)).toHaveLength(4);
-      handles.residentFloors.forEach((runtime) => {
-        expect(runtime.doorBatchRoots).toHaveLength(1);
-        expect(runtime.chestBatchRoots).toHaveLength(1);
-        expect(runtime.doorBatchRoots[0]!.parent).toBe(runtime.root);
-        expect(runtime.chestBatchRoots[0]!.parent).toBe(runtime.root);
-      });
-      expect(handles.chests.length).toBeGreaterThan(0);
       expect(handles.chests.every((chest) => chest.runtimeBatch !== null)).toBe(true);
-      stack.floors.forEach((floor, floorIndex) => {
-        const expectedDoorways = new Set(
-          floor.topology?.doorways.map((doorway) => `${doorway.edgeIndex}:${doorway.roomId}`),
-        );
-        const actualDoors = new Set(
-          handles.residentFloors[floorIndex]!.doors.map(
-            (door) =>
-              `${String(door.root.userData.edgeIndex)}:${String(door.root.userData.roomId)}`,
-          ),
-        );
-        expect(actualDoors).toEqual(expectedDoorways);
-      });
+      const floor = stack.floors[0]!;
+      const expectedDoorways = new Set(
+        floor.topology?.doorways.map((doorway) => `${doorway.edgeIndex}:${doorway.roomId}`),
+      );
+      const actualDoors = new Set(
+        handles.residentFloors[0]!.doors.map(
+          (door) => `${String(door.root.userData.edgeIndex)}:${String(door.root.userData.roomId)}`,
+        ),
+      );
+      expect(actualDoors).toEqual(expectedDoorways);
       const wallCores: THREE.InstancedMesh[] = [];
       group.traverse((object) => {
         if (object instanceof THREE.InstancedMesh && object.name.startsWith("Wall core fill")) {
@@ -507,43 +355,6 @@ describe("StaticDungeonScene", () => {
           (door) => door.root.getObjectByName("Joined stone door frame") === undefined,
         ),
       ).toBe(true);
-      handles.staircases.forEach((stair, floorIndex) => {
-        expect(stair.direction).toBe("up");
-        expect(stair.targetFloor).toBe(floorIndex + 1);
-        expect(stair.root.position.y).toBe(0);
-        expect(stair.root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-          floorSlabY(floorIndex),
-          5,
-        );
-        expect(stair.root.userData.stepCount).toBe(STORY_STEP_COUNT);
-        expect(stair.root.userData.walkable).toBe(true);
-        expect(
-          stair.root.children.filter((child) => child.name.includes("stair tread")),
-        ).toHaveLength(1);
-        expect(
-          (
-            stair.root.children.find((child) => child.name.includes("stair tread")) as
-              | THREE.InstancedMesh
-              | undefined
-          )?.count,
-        ).toBe(STORY_STEP_COUNT);
-      });
-      const firstTreadGeometry = handles.staircases[0]!.root.children.find((child) =>
-        child.name.includes("stair tread"),
-      ) as THREE.InstancedMesh;
-      expect(
-        handles.staircases
-          .slice(1)
-          .map(
-            (stair) =>
-              (
-                stair.root.children.find((child) =>
-                  child.name.includes("stair tread"),
-                ) as THREE.InstancedMesh
-              ).geometry,
-          ),
-      ).toEqual([firstTreadGeometry.geometry, firstTreadGeometry.geometry]);
-
       const sceneInternals = staticScene as unknown as {
         runtimeRewardTemplates: Map<string, THREE.Object3D>;
       };
@@ -576,384 +387,6 @@ describe("StaticDungeonScene", () => {
     }
   });
 
-  test("owns canonical resident runtimes while aggregate handles keep the same references", () => {
-    const restoreDocument = installCanvasDocument();
-    const group = new THREE.Group();
-    const staticScene = createScene(group);
-    try {
-      const floors = generateDungeonFloorSet(
-        "RDL12-runtime-map-fixture",
-        { roomTarget: 8 },
-        4,
-      ).floors;
-      const handles = staticScene.buildStack(floors, getDungeonMood("ash"), 0.55);
-      const runtimes = handles.residentFloors;
-      const runtimeOwners = runtimes as unknown as readonly ResidentFloorRuntimeOwner[];
-      // PERF-34 intentionally leaves non-zero floors structurally complete but
-      // visually deferred until their first logical rebind.
-      staticScene.setActiveFloor(1);
-      staticScene.setActiveFloor(2);
-      staticScene.setActiveFloor(3);
-      staticScene.setActiveFloor(0);
-      staticScene.flushDeferredFloorPresentation();
-      const internals = staticScene as unknown as { floorRenderGroups: THREE.Group[] };
-      expect(runtimes.map((runtime) => runtime.floorIndex)).toEqual([0, 1, 2, 3]);
-      expect(new Set(runtimes).size).toBe(4);
-      runtimes.forEach((runtime) => {
-        expect(runtime.root.position.y).toBeCloseTo(floorSlabY(runtime.floorIndex), 5);
-      });
-      expect(runtimes.every((runtime) => runtime.root.children.length > 0)).toBe(true);
-      expect(runtimes.map((runtime) => runtime.occupancy.diagnostics().occupiedCells)).toEqual([
-        207, 214, 220, 208,
-      ]);
-      expect(runtimes.map((runtime) => runtime.occupancy.memoryBytes)).toEqual([
-        5329, 5329, 5329, 5329,
-      ]);
-      expect(runtimes.map((runtime) => runtime.colliders.length)).toEqual([38, 36, 37, 16]);
-      expect({
-        doors: handles.doors.length,
-        pickups: handles.pickups.length,
-        chests: handles.chests.length,
-        staircases: handles.staircases.length,
-        fireEffects: handles.fireEffects.length,
-        ceilingBiomeSprites: handles.ceilingBiomeSprites.length,
-        solidColliders: handles.solidColliders.length,
-        keyBeams: handles.keyBeams.length,
-        ambientBeams: handles.ambientBeams.length,
-      }).toEqual({
-        doors: 72,
-        pickups: 108,
-        chests: 28,
-        staircases: 3,
-        fireEffects: 43,
-        ceilingBiomeSprites: 128,
-        solidColliders: 127,
-        keyBeams: 4,
-        ambientBeams: 8,
-      });
-      expect(runtimes.map((runtime) => runtime.doors.length)).toEqual([18, 18, 18, 18]);
-      expect(runtimes.map((runtime) => runtime.chests.length)).toEqual([7, 7, 7, 7]);
-      expect(runtimes.map((runtime) => runtime.pickups.length)).toEqual([26, 28, 27, 27]);
-      expect(runtimes.map((runtime) => runtime.staircases.length)).toEqual([1, 1, 1, 0]);
-      expect(
-        runtimes.every((runtime) =>
-          runtime.pickups.every((pickup) => pickup.floorIndex === runtime.floorIndex),
-        ),
-      ).toBe(true);
-      const pickupIds = handles.pickups.map((pickup) => pickup.id);
-      expect(pickupIds.every((id) => typeof id === "string" && id.startsWith("floor:"))).toBe(true);
-      expect(new Set(pickupIds).size).toBe(pickupIds.length);
-      expect(
-        new Set(runtimes.flatMap((runtime) => runtime.chests.map((chest) => chest.id))).size,
-      ).toBe(handles.chests.length);
-      expect(runtimes.map((runtime) => runtime.fires.length)).toEqual([11, 10, 11, 11]);
-      expect(runtimes.map((runtime) => runtime.ceilingBiomeSprites.length)).toEqual([
-        32, 32, 32, 32,
-      ]);
-      expect(runtimes.map((runtime) => runtime.keyBeams.length)).toEqual([1, 1, 1, 1]);
-      expect(runtimes.map((runtime) => runtime.ambientBeams.length)).toEqual([2, 2, 2, 2]);
-      expect(runtimes.map((runtime) => runtime.hazardCells.size)).toEqual([4, 4, 4, 4]);
-      expect(runtimes.every((runtime) => runtime.hazardTileSystem !== null)).toBe(true);
-      expect(runtimes.flatMap((runtime) => runtime.dynamicFireLights)).toHaveLength(
-        MAX_DYNAMIC_FIRE_LIGHTS,
-      );
-      expect(handles.hazardTiles).not.toBeNull();
-      expect(handles.liquidKit).toBeNull();
-
-      const assertAggregateActorOwnership = <T>(
-        aggregate: readonly T[],
-        readRuntime: (runtime: (typeof runtimes)[number]) => readonly T[],
-      ): void => {
-        const seen = new Set<T>();
-        let aggregateIndex = 0;
-        for (const runtime of runtimes) {
-          for (const actor of readRuntime(runtime)) {
-            expect(aggregate[aggregateIndex]).toBe(actor);
-            expect(seen.has(actor)).toBe(false);
-            seen.add(actor);
-            aggregateIndex += 1;
-          }
-        }
-        expect(aggregateIndex).toBe(aggregate.length);
-      };
-      assertAggregateActorOwnership(handles.doors, (runtime) => runtime.doors);
-      assertAggregateActorOwnership(handles.chests, (runtime) => runtime.chests);
-      assertAggregateActorOwnership(handles.pickups, (runtime) => runtime.pickups);
-      assertAggregateActorOwnership(handles.staircases, (runtime) => runtime.staircases);
-      assertAggregateActorOwnership(handles.fireEffects, (runtime) => runtime.fires);
-      assertAggregateActorOwnership(
-        handles.ceilingBiomeSprites,
-        (runtime) => runtime.ceilingBiomeSprites,
-      );
-      assertAggregateActorOwnership(handles.keyBeams, (runtime) => runtime.keyBeams);
-      assertAggregateActorOwnership(handles.ambientBeams, (runtime) => runtime.ambientBeams);
-      runtimes.forEach((runtime) => {
-        runtime.chests.forEach((chest) => {
-          expect(runtime.pickups.includes(chest.reward)).toBe(true);
-          expect(chest.runtimeBatch?.root).toBe(runtime.chestBatchRoots[0]);
-        });
-        runtime.doors.forEach((door) => {
-          expect(door.runtimeBatch?.root).toBe(runtime.doorBatchRoots[0]);
-        });
-        for (const root of [...runtime.doorBatchRoots, ...runtime.chestBatchRoots]) {
-          expect(root.userData.floorIndex).toBe(runtime.floorIndex);
-          expect(root.position.toArray()).toEqual([0, 0, 0]);
-          expect(root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-            floorSlabY(runtime.floorIndex),
-            5,
-          );
-        }
-        expect(runtime.wallFireBatchRoots).toHaveLength(1);
-        for (const root of runtime.wallFireBatchRoots) {
-          expect(root.parent).toBe(runtime.root);
-          expect(root.userData.floorIndex).toBe(runtime.floorIndex);
-          expect(root.position.toArray()).toEqual([0, 0, 0]);
-          expect(root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-            floorSlabY(runtime.floorIndex),
-            5,
-          );
-        }
-        runtime.dynamicFireLights.forEach((light) => expect(light.parent).toBe(runtime.root));
-      });
-
-      group.updateMatrixWorld(true);
-      const upperFloor = runtimes[1]!;
-      const upperDoor = handles.doors.find(
-        (door) => residentFloorIndex(door.root, runtimes) === upperFloor.floorIndex,
-      )!;
-      const upperChest = handles.chests.find(
-        (chest) => residentFloorIndex(chest.root, runtimes) === upperFloor.floorIndex,
-      )!;
-      const upperStone = handles.pickups.find(
-        (pickup) =>
-          pickup.kind === "key" &&
-          residentFloorIndex(pickup.object, runtimes) === upperFloor.floorIndex,
-      )!;
-      const upperFire = handles.fireEffects.find(
-        (fire) => residentFloorIndex(fire.root, runtimes) === upperFloor.floorIndex,
-      )!;
-      const upperFloorBatch = upperFloor.root.children.find(
-        (child) =>
-          child instanceof THREE.InstancedMesh && child.name.startsWith("corridor room floor"),
-      ) as THREE.InstancedMesh;
-      const upperStair = handles.staircases.find(
-        (stair) => residentFloorIndex(stair.root, runtimes) === upperFloor.floorIndex,
-      )!;
-      const upperWorldY = floorSlabY(upperFloor.floorIndex);
-
-      // Every representative actor stays authored in resident-local coordinates.
-      expect(upperDoor.root.position.y).toBe(0);
-      expect(upperChest.root.position.y).toBe(0);
-      expect(upperChest.reward.object.position.y).toBeCloseTo(upperChest.reward.baseY - 0.34, 5);
-      expect(upperStone.object.position.y).toBe(0);
-      expect(upperFire.root.position.y).toBeCloseTo(1.42, 5);
-      expect(upperStair.root.position.y).toBe(0);
-      const localFloorMatrix = new THREE.Matrix4();
-      upperFloorBatch.getMatrixAt(0, localFloorMatrix);
-      expect(localFloorMatrix.elements[13]).toBeCloseTo(-0.05, 5);
-
-      // Their renderer-facing world transforms apply exactly one resident slab.
-      expect(upperDoor.root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(upperWorldY, 5);
-      expect(upperChest.root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(upperWorldY, 5);
-      expect(upperStone.object.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(upperWorldY, 5);
-      expect(upperFire.root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-        upperWorldY + 1.42,
-        5,
-      );
-      expect(upperChest.reward.object.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(
-        upperWorldY + upperChest.reward.baseY - 0.34,
-        5,
-      );
-      expect(upperStair.root.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(upperWorldY, 5);
-
-      const upperFloorWorldMatrix = new THREE.Matrix4().multiplyMatrices(
-        upperFloorBatch.matrixWorld,
-        localFloorMatrix,
-      );
-      expect(upperFloorWorldMatrix.elements[13]).toBeCloseTo(upperWorldY - 0.05, 5);
-      expect(
-        fnv1a(
-          JSON.stringify(
-            [
-              upperDoor.root.matrixWorld,
-              upperChest.root.matrixWorld,
-              upperChest.reward.object.matrixWorld,
-              upperStone.object.matrixWorld,
-              upperFire.root.matrixWorld,
-              upperFloorWorldMatrix,
-              upperStair.root.matrixWorld,
-            ].map((matrix) => matrix.elements.map(rounded3)),
-          ),
-        ),
-      ).toBe("3f1e6bbc");
-      expect(colliderFingerprint(handles.solidColliders)).toBe("29f02b23");
-      expect(
-        runtimes.map((runtime) => instancedWorldFingerprint(runtime.doorBatchRoots[0]!)),
-      ).toEqual(["97eda3bb", "35340e7", "3620eb93", "2bc1931f"]);
-      expect(
-        runtimes.map((runtime) => instancedWorldFingerprint(runtime.chestBatchRoots[0]!)),
-      ).toEqual(["7f50edd7", "363ef7da", "503eb14a", "c9e9ed79"]);
-      expect(
-        runtimes.map((runtime) => runtime.doorBatchRoots[0]!.userData.runtimeBatching),
-      ).toEqual([
-        { doors: 18, sourceMeshes: 108, batches: 6 },
-        { doors: 18, sourceMeshes: 108, batches: 6 },
-        { doors: 18, sourceMeshes: 108, batches: 6 },
-        { doors: 18, sourceMeshes: 108, batches: 6 },
-      ]);
-      expect(
-        runtimes.map((runtime) => runtime.chestBatchRoots[0]!.userData.runtimeBatching),
-      ).toEqual([
-        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
-        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
-        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
-        { instances: 7, sourceMeshes: 35, bodyBatches: 2, lidBatches: 3 },
-      ]);
-      let residentInteractiveDrawCalls = 0;
-      runtimes.forEach((runtime) => {
-        runtime.doorBatchRoots.forEach((root) => {
-          root.traverse((object) => {
-            if (!(object instanceof THREE.InstancedMesh)) return;
-            residentInteractiveDrawCalls += 1;
-            expect(object.count).toBe(runtime.doors.length);
-          });
-        });
-        runtime.chestBatchRoots.forEach((root) => {
-          root.traverse((object) => {
-            if (!(object instanceof THREE.InstancedMesh)) return;
-            residentInteractiveDrawCalls += 1;
-            expect(object.count).toBe(runtime.chests.length);
-          });
-        });
-      });
-      // Each floor owns six door batches (the dressed surround is one) and five chest batches.
-      expect(residentInteractiveDrawCalls).toBe(44);
-      const upperChestLidBatch = upperFloor.chestBatchRoots[0]!.getObjectByName(
-        "Runtime chest lid batch 1",
-      ) as THREE.InstancedMesh;
-      const upperChestIndex = upperFloor.chests.indexOf(upperChest);
-      const closedLidMatrix = new THREE.Matrix4();
-      const openLidMatrix = new THREE.Matrix4();
-      upperChestLidBatch.getMatrixAt(upperChestIndex, closedLidMatrix);
-      upperChest.lid.rotation.x = -1.18;
-      upperChest.runtimeBatch?.updateLidMatrix();
-      upperChestLidBatch.getMatrixAt(upperChestIndex, openLidMatrix);
-      expect(openLidMatrix.equals(closedLidMatrix)).toBe(false);
-      expect(upperChest.root.getObjectByName("Chest loot socket")).toBeDefined();
-      expect(upperDoor.left.parent).toBe(upperDoor.root);
-      expect(group.getObjectByName("Runtime wall-fire global batches")).toBeUndefined();
-      expect(
-        handles.fireEffects
-          .filter((fire) => fire.runtimeFixture)
-          .every((fire) => residentFloorIndex(fire.root, runtimes) !== null),
-      ).toBe(true);
-
-      runtimes.forEach((runtime, index) => {
-        expect(staticScene.getResidentFloorRuntime(runtime.floorIndex)).toBe(runtime);
-        expect(internals.floorRenderGroups[index]).toBe(runtime.root);
-        expect(handles.floorOccupancyGrids[index]).toBe(runtime.occupancy);
-      });
-      let aggregateIndex = 0;
-      for (const runtime of runtimes) {
-        for (const collider of runtime.colliders) {
-          expect(handles.solidColliders[aggregateIndex]).toBe(collider);
-          aggregateIndex += 1;
-        }
-      }
-      expect(aggregateIndex).toBe(handles.solidColliders.length);
-
-      const beforeSwitch: THREE.Object3D[] = [];
-      group.traverse((object) => beforeSwitch.push(object));
-      const beforeSwitchLength = beforeSwitch.length;
-      expect(beforeSwitchLength).toBeGreaterThan(0);
-      const objectPrototype = THREE.Object3D.prototype;
-      const matrixPrototype = THREE.Matrix4.prototype;
-      const originalAdd = objectPrototype.add;
-      const originalRemove = objectPrototype.remove;
-      const originalUpdateMatrix = objectPrototype.updateMatrix;
-      const originalCompose = matrixPrototype.compose;
-      let addCalls = 0;
-      let removeCalls = 0;
-      let updateMatrixCalls = 0;
-      let composeCalls = 0;
-      objectPrototype.add = function (
-        this: THREE.Object3D,
-        ...objects: THREE.Object3D[]
-      ): THREE.Object3D {
-        addCalls += 1;
-        return originalAdd.apply(this, objects);
-      };
-      objectPrototype.remove = function (
-        this: THREE.Object3D,
-        ...objects: THREE.Object3D[]
-      ): THREE.Object3D {
-        removeCalls += 1;
-        return originalRemove.apply(this, objects);
-      };
-      objectPrototype.updateMatrix = function (this: THREE.Object3D): void {
-        updateMatrixCalls += 1;
-        originalUpdateMatrix.call(this);
-      };
-      matrixPrototype.compose = function (
-        this: THREE.Matrix4,
-        position: THREE.Vector3,
-        quaternion: THREE.Quaternion,
-        scale: THREE.Vector3,
-      ): THREE.Matrix4 {
-        composeCalls += 1;
-        return originalCompose.call(this, position, quaternion, scale);
-      };
-      try {
-        staticScene.setActiveFloor(2);
-      } finally {
-        objectPrototype.add = originalAdd;
-        objectPrototype.remove = originalRemove;
-        objectPrototype.updateMatrix = originalUpdateMatrix;
-        matrixPrototype.compose = originalCompose;
-      }
-      expect(runtimes.map((runtime) => runtime.root.visible)).toEqual([false, true, true, true]);
-      expect({ addCalls, removeCalls, updateMatrixCalls, composeCalls }).toEqual({
-        addCalls: 0,
-        removeCalls: 0,
-        updateMatrixCalls: 0,
-        composeCalls: 0,
-      });
-      const afterSwitch: THREE.Object3D[] = [];
-      group.traverse((object) => afterSwitch.push(object));
-      expect(afterSwitch).toHaveLength(beforeSwitchLength);
-      afterSwitch.forEach((object, index) => expect(object).toBe(beforeSwitch[index]));
-
-      const disposeCalls = new Map(runtimeOwners.map((runtime) => [runtime, 0]));
-      runtimeOwners.forEach((runtime) => {
-        const dispose = runtime.dispose.bind(runtime);
-        runtime.dispose = (resourceDisposer) => {
-          disposeCalls.set(runtime, (disposeCalls.get(runtime) ?? 0) + 1);
-          dispose(resourceDisposer);
-        };
-      });
-      staticScene.clear();
-      expect(staticScene.residentPlan).toBeNull();
-      expect(staticScene.residentRenderReceipt).toBeNull();
-      expect([...disposeCalls.values()]).toEqual([1, 1, 1, 1]);
-      expect(handles.residentFloors).toHaveLength(0);
-      expect(handles.floorOccupancyGrids).toHaveLength(0);
-      expect(handles.solidColliders).toHaveLength(0);
-      runtimeOwners.forEach((runtime) => {
-        expect(runtime.doors).toHaveLength(0);
-        expect(runtime.chests).toHaveLength(0);
-        expect(runtime.pickups).toHaveLength(0);
-        expect(runtime.staircases).toHaveLength(0);
-        expect(runtime.doorBatchRoots).toHaveLength(0);
-        expect(runtime.chestBatchRoots).toHaveLength(0);
-      });
-      staticScene.dispose();
-      expect([...disposeCalls.values()]).toEqual([1, 1, 1, 1]);
-    } finally {
-      staticScene.dispose();
-      restoreDocument();
-    }
-  });
-
   test("keeps a metadata-bearing isolated build at local Y zero", () => {
     const restoreDocument = installCanvasDocument();
     const group = new THREE.Group();
@@ -967,64 +400,6 @@ describe("StaticDungeonScene", () => {
       expect(handles.residentFloors[0]!.floorIndex).toBe(2);
       expect(handles.residentFloors[0]!.root.position.y).toBe(0);
       expect(handles.residentFloors[0]!.root.getWorldPosition(new THREE.Vector3()).y).toBe(0);
-    } finally {
-      staticScene.dispose();
-      restoreDocument();
-    }
-  });
-
-  test("rejects noncanonical resident stacks before it clears a valid scene", () => {
-    const restoreDocument = installCanvasDocument();
-    const group = new THREE.Group();
-    const staticScene = createScene(group);
-    try {
-      const floors = generateDungeonFloorSet(
-        "RDL12-canonical-validation",
-        { roomTarget: 8 },
-        4,
-      ).floors;
-      const handles = staticScene.buildStack(floors, getDungeonMood("ash"), 0.55);
-      const roots = [...group.children];
-      const invalidStacks: Array<{ floors: readonly DungeonData[]; message: string }> = [
-        {
-          floors: floors.map((floor, index) =>
-            index === 2 ? withFloorMetadata(floor, { index: 1, number: 2 }) : floor,
-          ),
-          message: "ordered contiguous floor indices 0..3; received [0, 1, 1, 3]",
-        },
-        {
-          floors: floors.map((floor, index) =>
-            index === 2
-              ? withFloorMetadata(floor, { index: 3, number: 4 })
-              : index === 3
-                ? withFloorMetadata(floor, { index: 4, number: 5 })
-                : floor,
-          ),
-          message: "ordered contiguous floor indices 0..3; received [0, 1, 3, 4]",
-        },
-        {
-          floors: [floors[0]!, floors[2]!, floors[1]!, floors[3]!],
-          message: "ordered contiguous floor indices 0..3; received [0, 2, 1, 3]",
-        },
-        {
-          floors: floors.map((floor, index) =>
-            index === 1 ? withFloorMetadata(floor, { number: 9 }) : floor,
-          ),
-          message: "requires floor number 2 for floor index 1",
-        },
-      ];
-
-      for (const invalid of invalidStacks) {
-        expect(() => staticScene.buildStack(invalid.floors, getDungeonMood("ash"), 0.55)).toThrow(
-          invalid.message,
-        );
-        expect(staticScene.currentHandles).toBe(handles);
-        expect(group.children).toHaveLength(roots.length);
-        group.children.forEach((root, index) => expect(root).toBe(roots[index]));
-        handles.residentFloors.forEach((runtime, index) => {
-          expect(staticScene.getResidentFloorRuntime(index)).toBe(runtime);
-        });
-      }
     } finally {
       staticScene.dispose();
       restoreDocument();
@@ -1059,14 +434,14 @@ describe("StaticDungeonScene", () => {
           .every((object) => object.frustumCulled === false),
       ).toBe(true);
       expect(staticScene.stats).toMatchObject({
-        floorTiles: 578,
-        wallTiles: 517,
-        ceilingTiles: 578,
+        floorTiles: 721,
+        wallTiles: 575,
+        ceilingTiles: 721,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 15,
-        props: 231,
+        props: 234,
       });
       expect(classic.ambientBeams).toHaveLength(2);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
@@ -1080,23 +455,18 @@ describe("StaticDungeonScene", () => {
       expect(classic.ambientBeams[0]!.geometry.userData.triangles).toBe(36);
       expect(ambientMaterial.fragmentShader).toContain("#include <tonemapping_fragment>");
       expect(ambientMaterial.fragmentShader).toContain("#include <colorspace_fragment>");
-      expect(classic.portalBeam?.userData.profile).toBe("signal-smooth");
+      expect(classic.gateBeam?.userData.profile).toBe("signal-smooth");
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
       expect(classic.solidCells.size).toBe(15);
       expect(classic.solidColliders).toHaveLength(15);
-      expect(group.getObjectByName("Escape portal gate")).toBeDefined();
-      expect(group.getObjectByName("Portal aperture trim")).toBeDefined();
-      expect(group.getObjectByName(MAGIC_PORTAL_NAMES.vortex)).toBeDefined();
-      expect(group.getObjectByName(MAGIC_PORTAL_NAMES.spiral)).toBeDefined();
+      expect(group.getObjectByName("Descent gate")).toBeDefined();
+      expect(group.getObjectByName("Portcullis")).toBeDefined();
+      expect(group.getObjectByName("Entry hatch")).toBeDefined();
       expect(group.getObjectByName("Torch floor light pool")).toBeDefined();
-      expect(classic.keyPlacements.map((placement) => placement.keyId)).toEqual([
-        ...KEY_ORDER,
-      ]);
-      expect(new Set(classic.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
-        4,
-      );
+      expect(classic.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
+      expect(new Set(classic.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(4);
 
       staticScene.clear();
       expect(classic.doors).toHaveLength(0);
@@ -1118,16 +488,14 @@ describe("StaticDungeonScene", () => {
         wallTiles: 520,
         ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 38,
+        pickups: 42,
         beams: 7,
         lights: 13,
-        props: 233,
+        props: 237,
       });
       expect(backrooms.solidCells.size).toBe(20);
       expect(backrooms.solidColliders).toHaveLength(20);
-      expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([
-        ...KEY_ORDER,
-      ]);
+      expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
       expect(new Set(backrooms.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
       );
@@ -1196,17 +564,17 @@ describe("StaticDungeonScene", () => {
       );
 
       expect(world.stats).toMatchObject({
-        floorTiles: 578,
-        wallTiles: 517,
-        ceilingTiles: 578,
-        enemies: 9,
+        floorTiles: 721,
+        wallTiles: 575,
+        ceilingTiles: 721,
+        enemies: 6,
         difficultyLevel: 1,
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
         lights: 15,
-        props: 231,
-        reserveEnemies: 32,
+        props: 234,
+        reserveEnemies: 35,
       });
       expect(world.getSolidCells()).toHaveLength(15);
       expect(world.getSolidColliders()).toHaveLength(15);

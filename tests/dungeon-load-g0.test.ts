@@ -246,7 +246,6 @@ function offlineMetrics(
       pickups: 8,
       chests: 3,
       doors: 9,
-      staircases: 3,
     },
     coverage: {
       fakeDom: true,

@@ -168,6 +168,6 @@ describe("floor exploration", () => {
     expect(main).not.toContain("targetVisited");
     expect(main).not.toContain("revealMinimapCell");
     expect(main).toContain("floorExploration.snapshot()");
-    expect(main).toContain("floorExploration.start");
+    expect(main).toContain("floorExploration.start(nextDungeon, nextDungeon.spawn)");
   });
 });

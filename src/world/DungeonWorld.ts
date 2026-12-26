@@ -1,11 +1,6 @@
 import * as THREE from "three";
 import type { CreatureVoice, DungeonAudioFrame } from "../audio/GameAudio";
-import {
-  gridToWorld,
-  worldToGridInto,
-  type FloorSupportHeightfield,
-  type WorldCollider,
-} from "../dungeon/gridCollision";
+import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
 import { creatureVoiceForEnemy, projectDungeonAudioFrame } from "./DungeonAudioFrame";
@@ -119,7 +114,6 @@ import { IDLE_ENEMY_SIM_RESULT, type EnemySimResult } from "./EnemySim";
 
 import {
   clearStaticPropTemplateBatchCache,
-  PLAY_DRESSING_PUMP_SKIP_DELTA,
   StaticDungeonScene,
   type StaticChestActor,
   type StaticDungeonSceneHandles,
@@ -493,10 +487,6 @@ export class DungeonWorld {
     return this.staticHandles.solidColliders;
   }
 
-  private get supportHeightfields(): readonly FloorSupportHeightfield[] {
-    return this.staticHandles.supportHeightfields;
-  }
-
   private get gateRoot(): THREE.Group | null {
     return this.staticHandles.gateRoot;
   }
@@ -558,11 +548,6 @@ export class DungeonWorld {
     this.clear();
     this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
     this.populateDungeon(dungeon, mood, options.loadTrace);
-  }
-
-  /** Tests and load barriers finish queued floor dressing without waiting for play frames. */
-  flushDeferredFloorPresentation(): void {
-    this.staticScene.flushDeferredFloorPresentation();
   }
 
   /**
@@ -834,7 +819,6 @@ export class DungeonWorld {
     firePressed = false,
     aim?: { x: number; y: number; z: number },
   ): WorldUpdate {
-    if (delta < PLAY_DRESSING_PUMP_SKIP_DELTA) this.staticScene.pumpDeferredFloorDressing();
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
     const enemiesFrozen = isTimeFreezeOn(this.powers);
@@ -1614,14 +1598,6 @@ export class DungeonWorld {
 
   getSolidColliders(): WorldCollider[] {
     return this.solidColliders.map((collider) => ({ ...collider }));
-  }
-
-  getSupportHeightfields(): FloorSupportHeightfield[] {
-    return this.supportHeightfields.map((heightfield) => ({
-      width: heightfield.width,
-      height: heightfield.height,
-      floorIndices: heightfield.floorIndices.slice(),
-    }));
   }
 
   /** Bind the projection built with the current map. */

@@ -42,7 +42,7 @@ describe("controller pose restore boundary", () => {
     });
     expect(restored?.yaw).toBeCloseTo(Math.PI, 12);
 
-    // Multi-slab / stair resume keeps the saved eye Y instead of snapping to floor 0.
+    // Resuming mid-jump preserves the saved eye height.
     expect(
       resolveRestorableControllerPose(
         dungeon(),

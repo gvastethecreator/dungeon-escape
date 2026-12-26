@@ -10,7 +10,6 @@ import {
   overlapsColliderHeight,
   overlapsWorldCollider,
   spatialChunkKey,
-  spatialChunkKeysNearCells,
   WorldColliderSpatialIndex,
   worldToGrid,
 } from "../src/dungeon/gridCollision";
@@ -284,10 +283,5 @@ describe("grid collision", () => {
         ?.map((entry) => entry.id)
         .sort(),
     ).toEqual(["b", "c"]);
-    const near = spatialChunkKeysNearCells([{ x: 16, y: 16 }], 16, 1);
-    expect(near.has("1,1")).toBe(true);
-    expect(near.has("0,0")).toBe(true);
-    expect(near.has("2,2")).toBe(true);
-    expect(near.has("3,1")).toBe(false);
   });
 });

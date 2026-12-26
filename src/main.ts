@@ -1474,9 +1474,6 @@ function startRendererWarmup(
       let warmupError: unknown = null;
       let warmupWorkMs = 0;
       try {
-        // Finish resident batches before compiling. Intermediate door and torch
-        // meshes use different shaders and must never reach the play renderer.
-        world.flushDeferredFloorPresentation();
         world.prepareVisibleZone(camera.position);
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
@@ -1561,7 +1558,7 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   runHud.status.reset();
   runHud.syncStatus();
   runHud.syncTimer();
-  controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
+  controller.setSolidColliders(world.getSolidColliders());
   elements.shell.dataset.mode = state.runMode;
   elements.shell.dataset.gateOpen = String(state.quest.gateOpen);
   elements.shell.dataset.keys = String(state.quest.keysFound);
@@ -2223,7 +2220,7 @@ async function activateDungeon(
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
-    controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
+    controller.setSolidColliders(world.getSolidColliders());
   } finally {
     trace?.end("colliderIndex");
   }
@@ -2454,7 +2451,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   controller.setBlockedCells([]);
-  controller.setSolidColliders(world.getSolidColliders(), world.getSupportHeightfields());
+  controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);
   editorView.setSpawn(cell);
   elements.editorCell.textContent = `SPAWN ${formatCell(cell)} · EXIT ${formatCell(dungeon.exit)}`;

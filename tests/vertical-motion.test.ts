@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   createVerticalMotionState,
-  pickSupportTop,
   stepVerticalMotion,
   VERTICAL_EVENT,
   type VerticalMotionConfig,
 } from "../src/player/VerticalMotion";
-import { STORY_MAX_STEP_UP, STORY_STEP_RISE } from "../src/world/StoryMetrics";
 
 const CONFIG: VerticalMotionConfig = {
   eyeHeight: 1.62,
@@ -143,22 +141,6 @@ describe("first-person vertical motion", () => {
     expect(state.y).toBeCloseTo(raised, 5);
   });
 
-  test("grounded step-up climbs successive stair treads without jumping", () => {
-    const state = createVerticalMotionState(CONFIG.eyeHeight, CONFIG.maxAirJumps);
-    const config: VerticalMotionConfig = {
-      ...CONFIG,
-      maxStepUp: STORY_MAX_STEP_UP,
-      ceilingHeight: 20,
-    };
-    for (let step = 1; step <= 20; step += 1) {
-      config.floorEyeY = CONFIG.eyeHeight + step * STORY_STEP_RISE;
-      const event = stepVerticalMotion(state, 1 / 60, false, config);
-      expect(event & VERTICAL_EVENT.steppedUp).not.toBe(0);
-      expect(state.grounded).toBe(true);
-      expect(state.y).toBeCloseTo(config.floorEyeY, 5);
-    }
-  });
-
   test("walking off a raised support starts a fall", () => {
     const state = createVerticalMotionState(CONFIG.eyeHeight + 2, CONFIG.maxAirJumps);
     const event = stepVerticalMotion(state, 1 / 60, false, {
@@ -169,23 +151,5 @@ describe("first-person vertical motion", () => {
     // Same frame begins falling after support loss.
     expect(state.y).toBeLessThan(CONFIG.eyeHeight + 2);
     expect(event & VERTICAL_EVENT.jumped).toBe(0);
-  });
-
-  test("grounded step-down follows a normal stair tread", () => {
-    const state = createVerticalMotionState(CONFIG.eyeHeight + STORY_STEP_RISE, CONFIG.maxAirJumps);
-    stepVerticalMotion(state, 1 / 60, false, {
-      ...CONFIG,
-      maxStepUp: STORY_MAX_STEP_UP,
-      floorEyeY: CONFIG.eyeHeight,
-    });
-    expect(state.grounded).toBe(true);
-    expect(state.y).toBeCloseTo(CONFIG.eyeHeight, 5);
-  });
-
-  test("pickSupportTop prefers the highest reachable tread", () => {
-    const feetY = 0.1;
-    const picked = pickSupportTop([0, 0.22, 0.44, 1.5], feetY, STORY_MAX_STEP_UP);
-    expect(picked).toBeCloseTo(0.22, 5);
-    expect(pickSupportTop([2, 3], feetY, STORY_MAX_STEP_UP)).toBeNull();
   });
 });

@@ -119,7 +119,7 @@ export class ChestSeatPlanner {
       keepsNeighboursJoined(room, cell, isFree);
     let seats = interiorSeats(room).filter(usable);
     if (seats.length === 0) {
-      // Small rooms with a hazard or a stair still have space along the walls.
+      // Small rooms with a hazard still have space along the walls.
       const cells = Array.from({ length: room.width * room.height }, (_, index) => ({
         x: room.x + (index % room.width),
         y: room.y + Math.floor(index / room.width),

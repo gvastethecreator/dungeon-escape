@@ -6,9 +6,7 @@ import {
   gridToWorld,
   moveWithCollision,
   overlapsWorldCollider,
-  sampleFloorSupportHeightfield,
   worldToGridInto,
-  type FloorSupportHeightfield,
   WorldColliderSpatialIndex,
   type VerticalCollisionRange,
   type WorldCollider,
@@ -27,7 +25,6 @@ import { MOBILITY_BOOST_SPEED_MULTIPLIER, MOBILITY_BOOST_STRIDE_RATE } from "../
 import { SLOW_CURSE_SPEED_MULTIPLIER } from "../game/SlowCurse";
 import {
   createVerticalMotionState,
-  pickSupportTop,
   resetVerticalMotion,
   stepVerticalMotion,
   VERTICAL_EVENT,
@@ -42,7 +39,6 @@ import {
   type WallJumpFrame,
   type WallJumpResult,
 } from "./WallJump";
-import { STORY_HEIGHT, STORY_MAX_STEP_UP, closedCeilingY } from "../world/StoryMetrics";
 
 export type PlayerAction =
   | "forward"
@@ -163,8 +159,7 @@ export function resolveRestorableControllerPose(
     return null;
   }
   if (Math.abs(pose.y) > 1_000_000) return null;
-  // Prefer the saved eye Y so multi-slab resumes and stair teleports keep height.
-  // Fall back to the default standing eye only when Y is missing/degenerate.
+  // Preserve the saved eye height during a jump.
   const restoredY =
     Number.isFinite(pose.y) && pose.y >= options.eyeHeight * 0.5 ? pose.y : options.eyeHeight;
   const feetY = restoredY - options.eyeHeight + 0.08;
@@ -172,8 +167,6 @@ export function resolveRestorableControllerPose(
     minY: feetY,
     maxY: restoredY + options.headClearance,
   };
-  // Walkable tops (floor decks, stair treads) must not fail occupancy when the
-  // capsule is already standing on them.
   const blockingColliders = (options.colliders ?? []).filter((collider) => {
     if (collider.maxY === undefined || !Number.isFinite(collider.maxY)) return true;
     return feetY < collider.maxY - 0.05;
@@ -322,10 +315,6 @@ export class FirstPersonController {
   private readonly blockedCells = new Set<string>();
   private solidColliders: WorldCollider[] = [];
   private solidColliderIndex: WorldColliderSpatialIndex | null = null;
-  private supportHeightfields: FloorSupportHeightfield[] = [];
-  private readonly supportCandidates: number[] = [];
-  private readonly supportSamplePoint = { x: 0, z: 0 };
-  private readonly supportSampleCell: GridCell = { x: 0, y: 0 };
   /**
    * Prop colliders the player has already cleared with their feet while airborne.
    * Kept until the player is grounded and free of that footprint so landing on a
@@ -456,12 +445,12 @@ export class FirstPersonController {
     this.lookResponse = options.lookResponse ?? 36;
     this.verticalConfig = {
       eyeHeight: this.eyeHeight,
+      floorEyeY: this.eyeHeight - 0.08,
       ceilingHeight: options.ceilingHeight ?? 4.4,
       headClearance: 0.18,
       gravity: options.gravity ?? 17,
       jumpSpeed: options.jumpSpeed ?? 5.8,
       maxAirJumps: options.maxAirJumps ?? 1,
-      maxStepUp: STORY_MAX_STEP_UP,
     };
     this.verticalState = createVerticalMotionState(this.eyeHeight, this.verticalConfig.maxAirJumps);
     this.onLockChange = options.onLockChange ?? (() => undefined);
@@ -526,21 +515,6 @@ export class FirstPersonController {
   }
 
   /**
-   * Swap the collision/grid dungeon without moving the player.
-   * Used when the multi-slab stack rebinds the active floor by height.
-   */
-  bindDungeon(dungeon: DungeonData): void {
-    this.dungeon = dungeon;
-    resetWallJumpState(this.wallJumpState);
-    this.wallJumpContact.touching = false;
-    this.wallJumpContact.climbable = false;
-    worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
-    this.lastCell.x = this.currentCell.x;
-    this.lastCell.y = this.currentCell.y;
-    this.hasLastCell = true;
-  }
-
-  /**
    * Place the player at a saved pose after setDungeon. Keeps dungeon collision
    * bindings; only body, look, and distance resume.
    */
@@ -590,17 +564,9 @@ export class FirstPersonController {
     for (const cell of cells) this.blockedCells.add(`${cell.x},${cell.y}`);
   }
 
-  setSolidColliders(
-    colliders: readonly WorldCollider[],
-    supportHeightfields: readonly FloorSupportHeightfield[] = [],
-  ): void {
+  setSolidColliders(colliders: readonly WorldCollider[]): void {
     this.solidColliders = colliders.map((collider) => ({ ...collider }));
     this.solidColliderIndex = new WorldColliderSpatialIndex(this.solidColliders, this.tileSize * 2);
-    this.supportHeightfields = supportHeightfields.map((heightfield) => ({
-      width: heightfield.width,
-      height: heightfield.height,
-      floorIndices: heightfield.floorIndices.slice(),
-    }));
     this.vaultedColliderIds.clear();
     this.activeColliders = [];
   }
@@ -832,7 +798,6 @@ export class FirstPersonController {
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
     const dashStarted = movementAllowed && this.consumePressed("sprint") && this.dashCooldown === 0;
     const jumpPressed = movementAllowed && this.consumePressed("jump");
-    this.refreshVerticalSupport();
     const wallJumpFrame = this.wallJumpFrame;
     wallJumpFrame.delta = delta;
     wallJumpFrame.jumpRequested = jumpPressed;
@@ -1085,65 +1050,6 @@ export class FirstPersonController {
    * ignored until the player is free of that footprint so landing mid-vault
    * cannot re-embed the capsule.
    */
-  /**
-   * Sample nearby collider tops and set floorEyeY / ceiling for multi-slab stairs.
-   * Falls back to the flat-floor eye plane when no support is near the capsule.
-   */
-  private refreshVerticalSupport(): void {
-    const feetY = this.verticalState.y - this.eyeHeight + 0.08;
-    const candidates = this.supportCandidates;
-    candidates.length = 0;
-    if (this.supportHeightfields.length > 0) {
-      // Match the old capsule overlap tolerance while remaining on a tiny,
-      // predictable sample set: centre plus the four nearby sole edges.
-      const sampleRadius = this.radius * 0.72;
-      this.sampleHeightfieldSupport(this.position.x, this.position.z);
-      this.sampleHeightfieldSupport(this.position.x + sampleRadius, this.position.z);
-      this.sampleHeightfieldSupport(this.position.x - sampleRadius, this.position.z);
-      this.sampleHeightfieldSupport(this.position.x, this.position.z + sampleRadius);
-      this.sampleHeightfieldSupport(this.position.x, this.position.z - sampleRadius);
-    } else {
-      // Compatibility for isolated controller callers that have not migrated
-      // to heightfield support yet.
-      candidates.push(0);
-      const nearby = this.nearbyColliderIds;
-      if (this.solidColliderIndex) {
-        this.solidColliderIndex.queryAabbIndicesInto(
-          this.position.x - this.radius * 1.2,
-          this.position.x + this.radius * 1.2,
-          this.position.z - this.radius * 1.2,
-          this.position.z + this.radius * 1.2,
-          nearby,
-        );
-      } else {
-        nearby.length = 0;
-        for (let index = 0; index < this.solidColliders.length; index += 1) nearby.push(index);
-      }
-      for (const index of nearby) {
-        const collider = this.solidColliders[index];
-        if (!collider || collider.maxY === undefined || !Number.isFinite(collider.maxY)) continue;
-        if (!overlapsWorldCollider(this.position, this.radius * 1.15, collider)) continue;
-        candidates.push(collider.maxY);
-      }
-    }
-    const supportTop = pickSupportTop(candidates, feetY, STORY_MAX_STEP_UP, STORY_MAX_STEP_UP) ?? 0;
-    this.verticalConfig.floorEyeY = supportTop + this.eyeHeight - 0.08;
-    const slabIndex = Math.max(0, Math.floor((supportTop + 0.05) / STORY_HEIGHT));
-    const slabY = slabIndex * STORY_HEIGHT;
-    this.verticalConfig.ceilingHeight = closedCeilingY(slabY, STORY_HEIGHT);
-  }
-
-  private sampleHeightfieldSupport(x: number, z: number): void {
-    if (!this.dungeon) return;
-    this.supportSamplePoint.x = x;
-    this.supportSamplePoint.z = z;
-    worldToGridInto(this.dungeon, this.supportSamplePoint, this.tileSize, this.supportSampleCell);
-    for (const heightfield of this.supportHeightfields) {
-      const floorIndex = sampleFloorSupportHeightfield(heightfield, this.supportSampleCell);
-      if (floorIndex !== null) this.supportCandidates.push(floorIndex * STORY_HEIGHT);
-    }
-  }
-
   private updateVaultedColliders(feetY: number): void {
     if (!this.verticalState.grounded) {
       const nearby = this.nearbyColliderIds;

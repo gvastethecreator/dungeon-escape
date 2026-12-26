@@ -10,7 +10,7 @@ import {
 import { ResidentDungeonRenderer } from "../src/world/ResidentDungeonRenderer";
 
 describe("resident dungeon plan", () => {
-  test("is deterministic, typed, and JSON-safe for the complete four-floor stack", () => {
+  test("is deterministic, typed, and JSON-safe for the complete four-map campaign", () => {
     const first = generateDungeonFloorSet("RDL16-plan-determinism", { roomTarget: 8 }, 4);
     const second = generateDungeonFloorSet("RDL16-plan-determinism", { roomTarget: 8 }, 4);
     const firstPlan = createResidentDungeonPlan(first.floors, undefined, {
@@ -24,7 +24,6 @@ describe("resident dungeon plan", () => {
 
     expect(firstPlan.hash).toBe(secondPlan.hash);
     expect(firstPlan.floorCount).toBe(4);
-    expect(firstPlan.shafts).toHaveLength(3);
     expect(firstPlan.floors.every((floor) => floor.rooms.length > 0)).toBe(true);
     expect(firstPlan.floors.every((floor) => floor.light.seed.endsWith(":fire-props"))).toBe(true);
     expect(firstPlan.floors.every((floor) => floor.light.fixtures.length > 0)).toBe(true);
@@ -51,28 +50,21 @@ describe("resident dungeon plan", () => {
       true,
     );
     expect(firstPlan.floors.every((floor) => floor.floorCells instanceof Uint32Array)).toBe(true);
-    expect(firstPlan.floors.every((floor) => floor.openVerticalCells instanceof Uint32Array)).toBe(
-      true,
-    );
     expect(
       firstPlan.floors.every(
         (floor) =>
-          floor.rewards.shotguns === 0 &&
+          floor.rewards.shotguns === 3 &&
           floor.rewards.freePickups.filter((pickup) => pickup.kind === "shotgun").length ===
             floor.rewards.shotguns,
       ),
     ).toBe(true);
     const decoded = JSON.parse(serializeResidentDungeonPlan(firstPlan)) as {
-      floors: Array<{ floorCells: number[]; stairs: Array<{ footprint: number[] }> }>;
-      shafts: Array<{ footprint: number[] }>;
+      floors: Array<{ floorCells: number[] }>;
     };
     expect(decoded.floors).toHaveLength(4);
     expect(decoded.floors[0]!.floorCells.length).toBeGreaterThan(0);
-    expect(decoded.floors.flatMap((floor) => floor.stairs)).toHaveLength(6);
-    expect(decoded.shafts).toHaveLength(3);
     expect(decoded.floors[0]).not.toHaveProperty("geometry");
     expect(decoded.floors[0]).not.toHaveProperty("material");
-    expect(decoded.shafts[0]).not.toHaveProperty("matrix");
     const roundTrip = deserializeResidentDungeonPlan(serializeResidentDungeonPlan(firstPlan));
     expect(roundTrip.hash).toBe(firstPlan.hash);
     expect(roundTrip.floors[0]!.floorCells).toBeInstanceOf(Uint32Array);
@@ -100,8 +92,6 @@ describe("resident dungeon plan", () => {
 
     expect(receipt.planHash).toBe(plan.hash);
     expect(receipt.floors.map((floor) => floor.floorIndex)).toEqual([0, 1, 2, 3]);
-    expect(receipt.shaftCount).toBe(3);
-    expect(receipt.stairIds).toHaveLength(6);
     expect(receipt.floors.every((floor) => floor.lightFixtures > 0)).toBe(true);
     expect(receipt.floors.every((floor) => floor.rewardSlots >= 8)).toBe(true);
 

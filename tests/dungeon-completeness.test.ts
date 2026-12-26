@@ -6,17 +6,17 @@ import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 import {
   hasValidKeyPlacementContract,
-  hasValidPortalPlacementContract,
+  hasValidGatePlacementContract,
   selectKeyPlacements,
 } from "../src/world/KeyPlacement";
 
 function checkObjectives(dungeon: DungeonData) {
   expect(isExitReachable(dungeon)).toBe(true);
   expect(dungeon.stats.reachableFloorCount).toBeGreaterThanOrEqual(6);
-  expect(hasValidPortalPlacementContract(dungeon)).toBe(true);
-  const stones = selectKeyPlacements(dungeon);
-  expect(hasValidKeyPlacementContract(dungeon, stones)).toBe(true);
-  expect(stones).toHaveLength(4);
+  expect(hasValidGatePlacementContract(dungeon)).toBe(true);
+  const keys = selectKeyPlacements(dungeon);
+  expect(hasValidKeyPlacementContract(dungeon, keys)).toBe(true);
+  expect(keys).toHaveLength(4);
 }
 
 describe("dungeon play completeness", () => {

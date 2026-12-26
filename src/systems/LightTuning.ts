@@ -1,14 +1,7 @@
 import * as THREE from "three";
 
-/** Three local practicals per resident slab — denser torch pools without blowing the shader budget. */
-export const DYNAMIC_FIRE_LIGHTS_PER_FLOOR = 3;
-
-/**
- * Resident stacks keep a few practical PointLights per slab, but only the active
- * slab exposes them to the renderer. Three.js bakes the visible light count
- * into every PBR shader, so a larger graph causes severe first-view stalls.
- */
-export const MAX_DYNAMIC_FIRE_LIGHTS = DYNAMIC_FIRE_LIGHTS_PER_FLOOR * 4;
+/** Maximum number of dynamic practical lights on the current map. */
+export const MAX_DYNAMIC_FIRE_LIGHTS = 12;
 
 export const PLAYER_LANTERN_TUNING = Object.freeze({
   color: 0xd0a064,

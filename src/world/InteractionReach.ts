@@ -1,5 +1,5 @@
 /**
- * Shared horizontal reach checks for doors, chests, stairs, and pickups.
+ * Shared horizontal reach checks for doors, chests, and pickups.
  * Owns Play grab radii; presentation modules only re-export for expand-contract.
  */
 

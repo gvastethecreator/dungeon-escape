@@ -66,8 +66,8 @@ describe("FixedSceneEffects", () => {
       swayAmplitude: 0.02,
       sharedMaterial: true,
     };
-    const portalBeam = createVolumetricBeam();
-    const stoneBeam = createVolumetricBeam();
+    const gateBeam = createVolumetricBeam();
+    const keyBeam = createVolumetricBeam();
     const ambientBeam = createVolumetricBeam();
     const liquidMaterial = createLiquidMaterial("pool");
     const effects = new FixedSceneEffects();
@@ -80,8 +80,8 @@ describe("FixedSceneEffects", () => {
       tileSize: 2.4,
       ceilingSprites: [ceilingSprite, clampedCeilingSprite],
       fires: [fire],
-      portalBeam,
-      keyBeams: [stoneBeam],
+      gateBeam,
+      keyBeams: [keyBeam],
       ambientBeams: [ambientBeam],
       uncannyWallRuntime: null,
       liquidSurfaces: [
@@ -106,7 +106,7 @@ describe("FixedSceneEffects", () => {
     expect(fire.currentLightFactor).toBeGreaterThan(0.4);
     expect((halo.material as THREE.ShaderMaterial).uniforms.uTime.value).toBe(2.9);
 
-    for (const beam of [portalBeam, stoneBeam, ambientBeam]) {
+    for (const beam of [gateBeam, keyBeam, ambientBeam]) {
       expect((beam.material as THREE.ShaderMaterial).uniforms.uTime.value).toBe(2.5);
     }
     expect((liquidMaterial.userData.liquidTime as { value: number }).value).toBe(2.5);

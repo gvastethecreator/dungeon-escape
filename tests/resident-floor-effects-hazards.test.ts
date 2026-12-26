@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import type { DungeonData } from "../src/dungeon/types";
 import { getDungeonMood } from "../src/systems/DungeonMood";
-import { DYNAMIC_FIRE_LIGHTS_PER_FLOOR, MAX_DYNAMIC_FIRE_LIGHTS } from "../src/systems/LightTuning";
 import { SceneTextureRegistry, type SceneTextureSink } from "../src/systems/SceneTextureRegistry";
 import type { MinimapFeatures } from "../src/ui/minimapFeatures";
 import { DungeonWorld } from "../src/world/DungeonWorld";
@@ -37,20 +36,13 @@ function installCanvasDocument(): () => void {
   };
 }
 
-function hydrateResidentPlayFloors(world: DungeonWorld, floors: readonly DungeonData[]): void {
-  for (const floor of floors) {
-    world.rebindActiveDungeon(floor);
-    world.flushDeferredFloorPresentation();
-  }
-}
-
 function activeRuntime(world: DungeonWorld): ResidentFloorRuntime {
   const runtime = world.getActiveFloorRuntime();
   if (!runtime) throw new Error("Expected an active resident floor runtime.");
   return runtime;
 }
 
-function sunkenFloorStack(): DungeonData[] {
+function sunkenMaps(): DungeonData[] {
   return generateDungeonFloorSet(
     "RDL14-sunken-resident-stack",
     { roomTarget: 4, width: 41, height: 41 },
@@ -171,17 +163,12 @@ function staticMinimapSignature(features: MinimapFeatures): object {
     doors: features.doors.map(cellSignature),
     fires: features.fires.map(cellSignature),
     hazards: (features.hazards ?? []).map(cellSignature),
-    stones: features.stones.map((stone) => ({
-      cell: cellSignature(stone.cell),
-      collected: stone.collected,
-      id: stone.id,
+    keys: features.keys.map((key) => ({
+      cell: cellSignature(key.cell),
+      collected: key.collected,
+      id: key.id,
     })),
     pickups: features.pickups.map(cellSignature),
-    stairs: features.stairs?.map((stair) => ({
-      cell: cellSignature(stair.cell),
-      direction: stair.direction,
-    })),
-    relic: cellSignature(features.relic),
     spawn: cellSignature(features.spawn),
     singletons: Object.fromEntries(
       MINIMAP_SINGLETONS.map((key) => [key, cellSignature(features[key])]),
@@ -265,7 +252,7 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
       doors: unknown[];
       fires: unknown[];
       hazards: unknown[];
-      stones: unknown[];
+      keys: unknown[];
       pickups: unknown[];
     };
   };
@@ -284,7 +271,7 @@ function residentContractCounts(contract: ReturnType<typeof residentFloorContrac
       doors: value.minimap.doors.length,
       fires: value.minimap.fires.length,
       hazards: value.minimap.hazards.length,
-      stones: value.minimap.stones.length,
+      keys: value.minimap.keys.length,
       pickups: value.minimap.pickups.length,
     },
   };
@@ -377,143 +364,42 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
-    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 4 },
+    minimap: { doors: 18, fires: 12, hazards: 4, keys: 4, pickups: 14 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
-    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 4 },
+    minimap: { doors: 18, fires: 12, hazards: 4, keys: 4, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
-    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 4 },
+    minimap: { doors: 18, fires: 12, hazards: 4, keys: 4, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 12, ambientBeams: 2, keyBeams: 1 },
-    minimap: { doors: 18, fires: 12, hazards: 4, stones: 1, pickups: 15 },
+    effects: { fires: 12, ambientBeams: 2, keyBeams: 4 },
+    minimap: { doors: 18, fires: 12, hazards: 4, keys: 4, pickups: 15 },
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "3b2a2dd2",
-  "68cc9d48",
-  "42535c3d",
-  "8773e4e2",
+  "3330819f",
+  "e04018b1",
+  "da381dab",
+  "3d308a3b",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
-  test("updates only the active slab and swaps its cached minimap layer without rebuilding", () => {
-    const restoreDocument = installCanvasDocument();
-    const world = new DungeonWorld(new THREE.Scene());
-    try {
-      const floorSet = generateDungeonFloorSet("RDL14-effects-active-only", { roomTarget: 8 }, 4);
-      world.setDungeon(floorSet.floors[0]!, getDungeonMood("ash"), { stack: floorSet.floors });
-      hydrateResidentPlayFloors(world, floorSet.floors);
-
-      const runtimes = floorSet.floors.map((floor) => {
-        world.rebindActiveDungeon(floor);
-        return activeRuntime(world);
-      });
-      expect(new Set(runtimes).size).toBe(4);
-      expect(runtimes.every((runtime) => runtime.hazardTileSystem !== null)).toBe(true);
-      expect(runtimes.every((runtime) => runtime.minimapProjection !== null)).toBe(true);
-      expect(
-        runtimes.every(
-          (runtime) =>
-            runtime.hazardTileSystem?.root.parent === runtime.root ||
-            runtime.hazardTileSystem?.root.parent === runtime.detailRoot,
-        ),
-      ).toBe(true);
-
-      world.rebindActiveDungeon(floorSet.floors[0]!);
-      const features0 = world.getMinimapFeatures();
-      const stable0 = {
-        doors: features0.doors,
-        fires: features0.fires,
-        hazards: features0.hazards,
-        stones: features0.stones,
-      };
-      expect(features0).toBe(runtimes[0]!.minimapProjection!.features);
-
-      const systems = runtimes.map((runtime) => runtime.hazardTileSystem!);
-      const originalSamples = systems.map((system) => system.sample.bind(system));
-      const originalUpdates = systems.map((system) => system.update.bind(system));
-      const sampleCalls = [0, 0, 0, 0];
-      const updateCalls = [0, 0, 0, 0];
-      systems.forEach((system, index) => {
-        system.sample = () => {
-          sampleCalls[index] += 1;
-          return scriptedSurfaceEffect(`FLOOR ${index + 1}`);
-        };
-        system.update = (delta) => {
-          updateCalls[index] += 1;
-          originalUpdates[index]!(delta);
-        };
-      });
-
-      try {
-        const sameXZ = new THREE.Vector3(0, 1.5, 0);
-        expect(world.update(0.016, sameXZ, false).surfaceEffect.label).toBe("FLOOR 1");
-        world.updateEffects(0.016, sameXZ);
-
-        world.rebindActiveDungeon(floorSet.floors[2]!);
-        const features2 = world.getMinimapFeatures();
-        expect(features2).toBe(runtimes[2]!.minimapProjection!.features);
-        expect(features2).not.toBe(features0);
-        expect(world.update(0.016, sameXZ, false).surfaceEffect.label).toBe("FLOOR 3");
-        world.updateEffects(0.016, sameXZ);
-
-        expect(sampleCalls).toEqual([1, 0, 1, 0]);
-        expect(updateCalls).toEqual([1, 0, 1, 0]);
-        expect(
-          runtimes.map((runtime) => runtime.fixedSceneEffects.diagnostics.updateCalls),
-        ).toEqual([1, 0, 1, 0]);
-        expect(
-          runtimes.map((runtime) => runtime.fixedSceneEffects.diagnostics.lastUncannyWallInstances),
-        ).toEqual([
-          runtimes[0]!.uncannyWallRuntime?.mesh.count ?? 0,
-          0,
-          runtimes[2]!.uncannyWallRuntime?.mesh.count ?? 0,
-          0,
-        ]);
-        expect(
-          runtimes.reduce(
-            (total, runtime) => total + runtime.fixedSceneEffects.diagnostics.portalBeamUpdates,
-            0,
-          ),
-        ).toBe(2);
-
-        world.rebindActiveDungeon(floorSet.floors[0]!);
-        expect(world.getMinimapFeatures()).toBe(features0);
-        expect(features0.doors).toBe(stable0.doors);
-        expect(features0.fires).toBe(stable0.fires);
-        expect(features0.hazards).toBe(stable0.hazards);
-        expect(features0.stones).toBe(stable0.stones);
-      } finally {
-        systems.forEach((system, index) => {
-          system.sample = originalSamples[index]!;
-          system.update = originalUpdates[index]!;
-        });
-      }
-    } finally {
-      world.dispose();
-      restoreDocument();
-    }
-  });
-
   test("keeps all four Sunken resident layers equivalent to isolated floor builds", () => {
     const restoreDocument = installCanvasDocument();
-    const floors = sunkenFloorStack();
+    const floors = sunkenMaps();
     const mood = getDungeonMood("sunken");
-    const stackWorld = new DungeonWorld(new THREE.Scene());
+    const campaignWorld = new DungeonWorld(new THREE.Scene());
     try {
-      stackWorld.setDungeon(floors[0]!, mood, { stack: floors });
-      hydrateResidentPlayFloors(stackWorld, floors);
-      const stacked = floors.map((floor) => {
-        stackWorld.rebindActiveDungeon(floor);
-        return residentFloorContract(activeRuntime(stackWorld));
+      const rebuilt = floors.map((floor) => {
+        campaignWorld.setDungeon(floor, mood);
+        return residentFloorContract(activeRuntime(campaignWorld));
       });
       const isolated = floors.map((floor) => {
         const isolatedWorld = new DungeonWorld(new THREE.Scene());
@@ -524,14 +410,14 @@ describe("resident floor effects, hazards, and minimap projections", () => {
           isolatedWorld.dispose();
         }
       });
-
       // These are independently frozen values for the deterministic fixture;
-      // a stack-versus-isolated equality alone would miss a shared regression.
+      // a rebuild-versus-isolated equality alone would miss a shared regression.
       expect(isolated.map(residentContractCounts)).toEqual([...SUNKEN_ISOLATED_COUNTS]);
       expect(isolated.map(fingerprint)).toEqual([...SUNKEN_ISOLATED_FINGERPRINTS]);
-      expect(stacked.map(residentContractCounts)).toEqual(isolated.map(residentContractCounts));
+      expect(rebuilt.map(fingerprint)).toEqual(isolated.map(fingerprint));
+      expect(rebuilt.map(residentContractCounts)).toEqual(isolated.map(residentContractCounts));
     } finally {
-      stackWorld.dispose();
+      campaignWorld.dispose();
       restoreDocument();
     }
   });
@@ -541,28 +427,24 @@ describe("resident floor effects, hazards, and minimap projections", () => {
     const textureSink = new TrackingTextureSink();
     const world = new DungeonWorld(new THREE.Scene(), { textureRegistry: textureSink });
     try {
-      const floors = sunkenFloorStack();
+      const floors = sunkenMaps();
       const internals = internalsOf(world);
       const surfaces = internals.assets.getBiomeSurfaces("sunken");
       const sharedTextures = [surfaces.wall.albedo, surfaces.floor.albedo, surfaces.ceiling.albedo];
-      world.setDungeon(floors[0]!, getDungeonMood("sunken"), { stack: floors });
-      hydrateResidentPlayFloors(world, floors);
 
-      const runtimes = floors.map((floor) => {
-        world.rebindActiveDungeon(floor);
-        return activeRuntime(world);
-      });
-      expect(runtimes.every((runtime) => runtime.hazardTileSystem !== null)).toBe(true);
-      const residentTextures = new Set(
-        runtimes.flatMap((runtime) => [...residentRuntimeTextures(runtime)]),
-      );
+      const residentTextures = new Set<THREE.Texture>();
+      for (const floor of floors) {
+        world.setDungeon(floor, getDungeonMood("sunken"));
+        const runtime = activeRuntime(world);
+        expect(runtime.hazardTileSystem).not.toBeNull();
+        const textures = residentRuntimeTextures(runtime);
+        expect(textures.size).toBe(2);
+        for (const texture of textures) residentTextures.add(texture);
+      }
+      expect(residentTextures.size).toBe(8);
       const sharedLifecyclesAfterBuild = sharedTextures.map((texture) => ({
         ...textureSink.lifecycle(texture),
       }));
-      // Each slab has two visible hazard maps.
-      expect(runtimes.map((runtime) => residentRuntimeTextures(runtime).size)).toEqual([
-        2, 2, 2, 2,
-      ]);
       expect(textureSink.registry.diagnostics().registered).toBeGreaterThan(0);
 
       internals.clear();
@@ -598,12 +480,13 @@ describe("resident floor effects, hazards, and minimap projections", () => {
     const textureSink = new TrackingTextureSink();
     const world = new DungeonWorld(new THREE.Scene(), { textureRegistry: textureSink });
     try {
-      const floors = sunkenFloorStack();
+      const floors = sunkenMaps();
       const mood = getDungeonMood("sunken");
       const internals = internalsOf(world);
-      // Warm the long-lived world-owned assets first. The partial stack must
+      // Warm the long-lived world-owned assets first. The partial build must
       // return exactly to this registry baseline, not merely to an empty scene.
-      world.setDungeon(floors[0]!, mood);
+      // The third map introduces four wall-art maps cached for the life of the world.
+      for (const floor of floors.slice(0, 3)) world.setDungeon(floor, mood);
       internals.clear();
       const registryBaseline = textureSink.registry.diagnostics().registered;
       const staticScene = internals.staticScene;
@@ -631,7 +514,7 @@ describe("resident floor effects, hazards, and minimap projections", () => {
 
       let thrown: unknown;
       try {
-        world.setDungeon(floors[0]!, mood, { stack: floors });
+        for (const floor of floors) world.setDungeon(floor, mood);
       } catch (error) {
         thrown = error;
       } finally {
@@ -648,9 +531,8 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       }
       expect(textureSink.registry.diagnostics().registered).toBe(registryBaseline);
 
-      world.setDungeon(floors[0]!, mood, { stack: floors });
       const rebuilt = floors.map((floor) => {
-        world.rebindActiveDungeon(floor);
+        world.setDungeon(floor, mood);
         return activeRuntime(world);
       });
       expect(rebuilt).toHaveLength(4);
@@ -664,79 +546,28 @@ describe("resident floor effects, hazards, and minimap projections", () => {
     }
   });
 
-  test("keeps a fixed practical-light budget per floor and exposes only the active slab", () => {
+  test("refreshes hazards, effects and minimap keys on every map", () => {
     const restoreDocument = installCanvasDocument();
-    const scene = new THREE.Scene();
-    const world = new DungeonWorld(scene);
+    const world = new DungeonWorld(new THREE.Scene());
     try {
-      const floorSet = generateDungeonFloorSet(
-        "RDL14-backrooms-light-budget",
-        { roomTarget: 8 },
-        4,
-      );
-      world.setDungeon(floorSet.floors[0]!, getDungeonMood("backrooms"), {
-        stack: floorSet.floors,
-      });
-      hydrateResidentPlayFloors(world, floorSet.floors);
-
-      const runtimes = floorSet.floors.map((floor) => {
-        world.rebindActiveDungeon(floor);
-        return activeRuntime(world);
-      });
-      expect(runtimes.map((runtime) => runtime.dynamicFireLights.length)).toEqual(
-        Array.from({ length: 4 }, () => DYNAMIC_FIRE_LIGHTS_PER_FLOOR),
-      );
-      expect(runtimes.flatMap((runtime) => runtime.dynamicFireLights)).toHaveLength(
-        MAX_DYNAMIC_FIRE_LIGHTS,
-      );
-      expect(
-        runtimes
-          .flatMap((runtime) => runtime.dynamicFireLights)
-          .every((light) =>
-            runtimes.some(
-              (runtime) => light.parent === runtime.root || light.parent === runtime.detailRoot,
-            ),
-          ),
-      ).toBe(true);
-      // Keep neighbor geometry mounted, but only shade with the active floor.
-      const litFloors = () =>
-        runtimes.map((runtime) =>
-          runtime.dynamicFireLights.some((light) => light.layers.isEnabled(0)),
-        );
-      expect(litFloors()).toEqual([false, false, false, true]);
-      expect(
-        runtimes.map((runtime) => (runtime.root.visible ? runtime.dynamicFireLights.length : 0)),
-      ).toEqual([0, 0, DYNAMIC_FIRE_LIGHTS_PER_FLOOR, DYNAMIC_FIRE_LIGHTS_PER_FLOOR]);
-
-      const emitters = () => {
-        scene.updateMatrixWorld();
-        const lights: THREE.PointLight[] = [];
-        scene.traverseVisible((object) => {
-          if (object instanceof THREE.PointLight && object.layers.isEnabled(0)) lights.push(object);
-        });
-        return lights;
-      };
-      const ids = emitters().map((light) => light.id);
-      world.rebindActiveDungeon(floorSet.floors[1]!);
-      const source = runtimes[1]!.dynamicFireLights[0]!;
-      source.intensity = 3.25;
-      const active = emitters();
-      expect(active.map((light) => light.id)).toEqual(ids);
-      expect(
-        active.some(
-          (light) =>
-            light.intensity === source.intensity && light.matrixWorld.equals(source.matrixWorld),
-        ),
-      ).toBe(true);
-      expect(litFloors()).toEqual([false, true, false, false]);
-      expect(
-        runtimes.map((runtime) => (runtime.root.visible ? runtime.dynamicFireLights.length : 0)),
-      ).toEqual([
-        DYNAMIC_FIRE_LIGHTS_PER_FLOOR,
-        DYNAMIC_FIRE_LIGHTS_PER_FLOOR,
-        DYNAMIC_FIRE_LIGHTS_PER_FLOOR,
-        0,
-      ]);
+      for (const floor of sunkenMaps()) {
+        world.setDungeon(floor, getDungeonMood("sunken"));
+        const runtime = activeRuntime(world);
+        const hazards = runtime.hazardTileSystem!;
+        const features = world.getMinimapFeatures();
+        expect(features).toBe(runtime.minimapProjection!.features);
+        expect(features.keys).toHaveLength(4);
+        expect(
+          hazards.root.parent === runtime.root || hazards.root.parent === runtime.detailRoot,
+        ).toBe(true);
+        const label = floor.seed;
+        hazards.sample = () => scriptedSurfaceEffect(label);
+        const position = new THREE.Vector3(0, 1.5, 0);
+        expect(world.update(0.016, position, false).surfaceEffect.label).toBe(label);
+        world.updateEffects(0.016, position);
+        expect(runtime.fixedSceneEffects.diagnostics.gateBeamUpdates).toBe(1);
+        expect(world.getMinimapFeatures()).toBe(features);
+      }
     } finally {
       world.dispose();
       restoreDocument();

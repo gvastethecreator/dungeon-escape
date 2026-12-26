@@ -8,7 +8,7 @@ export const PLAYER_COMBAT_EYE_HEIGHT = 1.62;
 
 /**
  * Jump height (eye rise above standing) that counts as airborne for floor traps.
- * Ignores ordinary stair/ground jitter of a few centimeters.
+ * Ignores ordinary ground jitter of a few centimeters.
  */
 export const PLAYER_AIRBORNE_JUMP_HEIGHT = 0.16;
 

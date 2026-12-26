@@ -64,7 +64,6 @@ function createScene(group: THREE.Group, catalog: StaticResourceCatalog): Static
     surfaceMaterials,
     tileSize: 2.4,
     wallHeight: 4.4,
-    stoneTextures: new Map(),
     resourceCatalog: catalog,
   });
 }
@@ -592,8 +591,8 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   solid: 21,
   wallSprite: 67,
   colliders: 21,
-  reservationsFingerprint: "fnv1a-47a4af81",
-  fingerprint: "fnv1a-20a7df5c",
+  reservationsFingerprint: "fnv1a-aaa9b818",
+  fingerprint: "fnv1a-a9c9cc87",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -735,7 +734,7 @@ describe("RDL-05 rigid prop catalog", () => {
 
       const invalid = { ...dungeon, exit: { x: -1, y: -1 } };
       expect(() => staticScene.build(invalid, getDungeonMood("ash"), 0.72)).toThrow(
-        "reachable exit portal seat",
+        "reachable descent gate seat",
       );
       expect([...disposals.values()]).toEqual(geometries.map(() => 0));
       staticScene.clear();
@@ -891,7 +890,7 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 86,
+        catalogGeometries: 98,
         doorGeometries: 6,
         materials: 42,
       });
@@ -1029,17 +1028,17 @@ describe("RDL-05 rigid prop catalog", () => {
       expect(stack.floors.every((floor) => floor.width === 105 && floor.height === 105)).toBe(true);
       expect(backroomsOptions().roomTarget).toBe(34);
 
-      const coldClones = runWithDoorCloneCounter(() =>
-        staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88),
-      );
+      const buildCampaign = () => {
+        for (const floor of stack.floors)
+          staticScene.build(floor, getDungeonMood("backrooms"), 0.88);
+      };
+      const coldClones = runWithDoorCloneCounter(() => buildCampaign());
       const coldExactCopies = exactGeometryCopies(group);
       const warmSnapshot = catalog.snapshot();
       expect(coldClones).toBeLessThanOrEqual(79);
       expect(coldExactCopies.copies).toBeLessThanOrEqual(61);
       for (let rebuild = 0; rebuild < 2; rebuild += 1) {
-        const hotClones = runWithDoorCloneCounter(() =>
-          staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88),
-        );
+        const hotClones = runWithDoorCloneCounter(() => buildCampaign());
         expect(hotClones).toBeLessThanOrEqual(79);
         expect(catalog.snapshot().live).toBe(warmSnapshot.live);
         expect(catalog.snapshot().keys).toEqual(warmSnapshot.keys);
@@ -1047,7 +1046,7 @@ describe("RDL-05 rigid prop catalog", () => {
 
       staticScene.build(stack.floors[0]!, getDungeonMood("backrooms"), 0.88);
       expect(catalog.snapshot().live).toBe(warmSnapshot.live);
-      staticScene.buildStack(stack.floors, getDungeonMood("backrooms"), 0.88);
+      buildCampaign();
       expect(catalog.snapshot().live).toBe(warmSnapshot.live);
     } finally {
       staticScene.dispose();

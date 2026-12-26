@@ -11,8 +11,7 @@ export const FloorOccupancyBit = {
   WallDecoration: 1 << 2,
   Objective: 1 << 3,
   Hazard: 1 << 4,
-  Stair: 1 << 5,
-  CeilingDecoration: 1 << 6,
+  CeilingDecoration: 1 << 5,
 } as const;
 
 export type FloorOccupancyBit = (typeof FloorOccupancyBit)[keyof typeof FloorOccupancyBit];
@@ -35,7 +34,6 @@ export type FloorOccupancyCategory =
   | "wallDecoration"
   | "objective"
   | "hazard"
-  | "stair"
   | "ceilingDecoration";
 
 export interface FloorOccupancyCell {
@@ -100,7 +98,6 @@ const BIT_DESCRIPTORS: readonly BitDescriptor[] = [
   { bit: FloorOccupancyBit.WallDecoration, category: "wallDecoration" },
   { bit: FloorOccupancyBit.Objective, category: "objective" },
   { bit: FloorOccupancyBit.Hazard, category: "hazard" },
-  { bit: FloorOccupancyBit.Stair, category: "stair" },
   { bit: FloorOccupancyBit.CeilingDecoration, category: "ceilingDecoration" },
 ];
 

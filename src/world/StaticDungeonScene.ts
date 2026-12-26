@@ -31,16 +31,13 @@ export {
 } from "./ResidentPropBatching";
 
 import { createSeededRandom } from "../core/random";
-import { MAX_DUNGEON_FLOORS } from "../dungeon/generateDungeonFloors";
 import { FloorSight } from "./FloorSight";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import {
-  createFloorSupportHeightfield,
   gridToWorld,
   groupBySpatialChunk,
   spatialChunkKey,
   worldToGrid,
-  type FloorSupportHeightfield,
   type WorldCollider,
 } from "../dungeon/gridCollision";
 import type {
@@ -120,11 +117,7 @@ import { spreadDepthFractions, type FloorFreePowerKind } from "../game/BiomeLoot
 import { createCobwebGeometry, createCobwebMaterial, createHanging } from "./AtmospherePropsKit";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { getDungeonMood } from "../systems/DungeonMood";
-import {
-  DYNAMIC_FIRE_LIGHTS_PER_FLOOR,
-  FIRE_LIGHT_TUNING,
-  MAX_DYNAMIC_FIRE_LIGHTS,
-} from "../systems/LightTuning";
+import { FIRE_LIGHT_TUNING, MAX_DYNAMIC_FIRE_LIGHTS } from "../systems/LightTuning";
 import { HazardTileSystem } from "./HazardTileSystem";
 
 import {
@@ -161,14 +154,9 @@ import {
   balancedBiomeDecorItem,
   selectFairBiomeDecorPlacements,
 } from "./BiomeSpriteDecorDistribution";
-import { floorSlabY } from "./StoryMetrics";
 import { hasTaggedOwnedMaterialTextures, ThreeResourceDisposer } from "./ThreeResourceDisposer";
 import { StaticResourceCatalog } from "./StaticResourceCatalog";
-import {
-  ResidentFloorRuntimeOwner,
-  ResidentPointLights,
-  type ResidentFloorRuntime,
-} from "./ResidentFloorRuntime";
+import { ResidentFloorRuntimeOwner, type ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import {
   createResidentMinimapProjection,
   type ResidentMinimapPickupBinding,
@@ -219,12 +207,6 @@ export interface StaticDungeonSceneStats {
   props: number;
 }
 
-/** Play-frame deferred hydration/dressing: several small steps, hard time cap. */
-export const PLAY_DRESSING_PUMP_STEPS = 6;
-export const PLAY_DRESSING_PUMP_BUDGET_MS = 3;
-/** Skip catch-up dressing after a hitch so the next frame can recover. */
-export const PLAY_DRESSING_PUMP_SKIP_DELTA = 0.04;
-
 export interface StaticFireEffect {
   root: THREE.Group;
   flame: THREE.Mesh;
@@ -272,8 +254,6 @@ export interface StaticDungeonSceneHandles {
   solidCells: Map<string, GridCell>;
   objectOccupiedCells: Set<string>;
   solidColliders: WorldCollider[];
-  /** Walkable slab heights; floor decks do not need support colliders. */
-  supportHeightfields: FloorSupportHeightfield[];
   objectiveClearanceCells: Set<string>;
   /** Active-floor compatibility alias. Read `allHazardCells` only for diagnostics. */
   hazardCells: ReadonlySet<string>;
@@ -326,12 +306,6 @@ interface FloorBuildContext {
   plan: ResidentDungeonFloorPlan;
 }
 
-interface DeferredFloorPresentation {
-  dungeon: DungeonData;
-  floorBuild: FloorBuildContext;
-  keyPlacements: readonly KeyPlacement[];
-}
-
 type RoomWallSeat = { cell: GridCell; intoDx: number; intoDy: number };
 
 interface PendingChestBatch {
@@ -348,7 +322,6 @@ function createHandles(): MutableStaticDungeonSceneHandles {
     solidCells: new Map(),
     objectOccupiedCells: new Set(),
     solidColliders: [],
-    supportHeightfields: [],
     objectiveClearanceCells: new Set(),
     hazardCells: new Set(),
     allHazardCells: new Set(),
@@ -423,48 +396,15 @@ export class StaticDungeonScene {
   private decorDensity = 0.6;
   private dynamicFireLightCount = 0;
   private disposed = false;
-  /** World Y offset for the floor slab currently being built (multi-floor stack). */
-  private floorWorldY = 0;
   /** Dense occupancy for the floor currently passing through the build seams. */
   private activeFloorOccupancy: FloorOccupancyGrid | null = null;
-  /** When true, only flights rooted on a lower slab are placed. */
-  private stackBuildActive = false;
   /** Stable canonical lookup for resident floors. Never use adapter array scans at runtime. */
   private readonly residentFloorsByIndex = new Map<number, ResidentFloorRuntimeOwner>();
-  /** Inactive slabs retain traversal topology and hydrate their visual dressing on first bind. */
-  private readonly deferredFloorPresentations = new Map<
-    ResidentFloorRuntimeOwner,
-    DeferredFloorPresentation
-  >();
-  /** Interactable hydration queued so neighbor floors can finish before a climb. */
-  private readonly pendingFloorHydration = new Map<ResidentFloorRuntimeOwner, Array<() => void>>();
-  /** Visual dressing queued after interactables so climb frames stay short. */
-  private readonly pendingFloorDressing = new Map<ResidentFloorRuntimeOwner, Array<() => void>>();
-  /** Play-pump deadline so one hydration callback can yield mid-function. */
-  private playDressingDeadline = Number.POSITIVE_INFINITY;
-  /** When set, the current queued callback still has work and must not be shifted. */
-  private deferredStepIncomplete = false;
   readonly sight = new FloorSight();
-  /** Neighbor shaft trim is only needed after new spatially tagged batches appear. */
-  private residentVisibilityDirty = false;
-  /** Room construction resumed across play frames for one resident slab. */
-  private readonly roomBuilds = new WeakMap<
-    ResidentFloorRuntimeOwner,
-    {
-      session: {
-        dressRoom(room: DungeonRoom): void;
-        commit(): void;
-      };
-      roomIndex: number;
-      committed: boolean;
-    }
-  >();
-  /** Build-only owner for render roots and collider publication. */
   private currentResidentFloor: ResidentFloorRuntimeOwner | null = null;
   /** Last logical active floor, retained without scanning aggregate adapters. */
-  private residentLights: ResidentPointLights | null = null;
   private activeResidentFloor: ResidentFloorRuntimeOwner | null = null;
-  /** Pure topology/shaft contract captured before Three.js commit. */
+  /** Pure topology contract captured before Three.js commit. */
   private residentDungeonPlan: ResidentDungeonPlan | null = null;
   /** Scalar receipt proving the committed dungeon still matches the plan. */
   private residentDungeonRenderReceipt: ResidentDungeonRenderReceipt | null = null;
@@ -593,67 +533,16 @@ export class StaticDungeonScene {
     return this.handles.occupancyReport;
   }
 
-  private validateResidentStack(floors: readonly DungeonData[]): void {
-    if (floors.length > MAX_DUNGEON_FLOORS) {
-      throw new RangeError(
-        `StaticDungeonScene buildStack supports at most ${MAX_DUNGEON_FLOORS} resident floors.`,
-      );
-    }
-
-    const indices: number[] = [];
-    for (const dungeon of floors) {
-      const floor = dungeon.floor;
-      if (!floor) {
-        throw new Error(
-          "StaticDungeonScene buildStack requires floor metadata for every resident floor.",
-        );
-      }
-      if (!Number.isSafeInteger(floor.index)) {
-        throw new Error(
-          "StaticDungeonScene buildStack requires every floor index to be an integer.",
-        );
-      }
-      if (!Number.isSafeInteger(floor.number) || floor.number !== floor.index + 1) {
-        throw new Error(
-          `StaticDungeonScene buildStack requires floor number ${floor.index + 1} for floor index ${floor.index}.`,
-        );
-      }
-      if (
-        !Number.isSafeInteger(floor.count) ||
-        floor.count < 1 ||
-        floor.count > MAX_DUNGEON_FLOORS
-      ) {
-        throw new Error(
-          `StaticDungeonScene buildStack requires a supported floor count from 1 to ${MAX_DUNGEON_FLOORS}.`,
-        );
-      }
-      if (floor.count !== floors.length) {
-        throw new Error(
-          `StaticDungeonScene buildStack requires floor count ${floors.length}; floor ${floor.index} declares ${floor.count}.`,
-        );
-      }
-      indices.push(floor.index);
-    }
-
-    const expected = Array.from({ length: floors.length }, (_, index) => index);
-    if (indices.some((floorIndex, position) => floorIndex !== expected[position])) {
-      throw new Error(
-        `StaticDungeonScene buildStack requires ordered contiguous floor indices 0..${floors.length - 1}; received [${indices.join(", ")}].`,
-      );
-    }
-  }
-
   /** Register the owner before any floor content can allocate or mount roots. */
   private createFloorBuildContext(
     dungeon: DungeonData,
-    slabY: number,
     plan: ResidentDungeonFloorPlan,
   ): FloorBuildContext {
     const floorIndex = dungeon.floor?.index ?? 0;
     if (this.residentFloorsByIndex.has(floorIndex)) {
       throw new Error("StaticDungeonScene cannot build two resident runtimes for one floor.");
     }
-    const runtime = new ResidentFloorRuntimeOwner(floorIndex, dungeon.width, dungeon.height, slabY);
+    const runtime = new ResidentFloorRuntimeOwner(floorIndex, dungeon.width, dungeon.height);
     this.group.add(runtime.root);
     this.residentFloorsByIndex.set(floorIndex, runtime);
     this.pendingChestBatchesByRuntime.set(runtime, []);
@@ -739,144 +628,29 @@ export class StaticDungeonScene {
     try {
       this.residentDungeonPlan = residentPlan;
       this.residentDungeonRenderReceipt = residentReceipt;
-      // A one-floor build is an isolated compatibility path: metadata must not
-      // turn its local presentation frame into a stacked world slab.
-      this.floorWorldY = 0;
-      this.stackBuildActive = false;
       this.applyMoodMaterials(mood, decorDensity);
       const floorPlan = residentPlan.floors[0];
       if (!floorPlan) throw new Error("StaticDungeonScene build lost its resident floor plan.");
-      const floorBuild = this.createFloorBuildContext(dungeon, this.floorWorldY, floorPlan);
+      const floorBuild = this.createFloorBuildContext(dungeon, floorPlan);
       this.currentResidentFloor = floorBuild.runtime;
       this.currentFloorRenderGroup = floorBuild.runtime.root;
       yield* this.buildFloorContents(dungeon, mood, floorBuild);
       this.currentResidentFloor = null;
       this.currentFloorRenderGroup = null;
       this.commitResidentInteractiveBatches();
-      this.setActiveFloor(floorBuild.floorIndex);
+      const runtime = floorBuild.runtime;
+      this.activeResidentFloor = runtime;
+      runtime.setPointLightsActive(true);
+      this.handles.hazardTiles = runtime.hazardTileSystem;
+      this.handles.hazardCells = runtime.hazardCells;
+      this.handles.liquidKit = runtime.liquidKit;
+      this.sight.bind(runtime.root, this.gateRoot);
       this.refreshOccupancyReport();
       built = true;
       return this.handles;
     } finally {
       this.currentResidentFloor = null;
       this.currentFloorRenderGroup = null;
-      this.floorWorldY = 0;
-      this.stackBuildActive = false;
-      if (!built) this.abortFailedBuild();
-    }
-  }
-
-  /**
-   * Build every campaign floor as stacked slabs in one scene.
-   * Stair flights are placed once on the lower mouth of each shaft.
-   */
-  buildStack(
-    floors: readonly DungeonData[],
-    mood: DungeonMood,
-    decorDensity: number,
-    preparedPlan?: ResidentDungeonPlan,
-  ): StaticDungeonSceneHandles {
-    const steps = this.buildStackSteps(floors, mood, decorDensity, preparedPlan);
-    let result = steps.next();
-    while (!result.done) result = steps.next();
-    return result.value;
-  }
-
-  /**
-   * Same resident transaction as buildStack, split at floor boundaries so the
-   * load cover and browser event loop can progress during a four-floor build.
-   * Every floor is still fully committed before input is enabled.
-   */
-  async buildStackWithYield(
-    floors: readonly DungeonData[],
-    mood: DungeonMood,
-    decorDensity: number,
-    yieldToMain: () => Promise<void>,
-    preparedPlan?: ResidentDungeonPlan,
-  ): Promise<StaticDungeonSceneHandles> {
-    const steps = this.buildStackSteps(floors, mood, decorDensity, preparedPlan);
-    try {
-      let result = steps.next();
-      while (!result.done) {
-        await yieldToMain();
-        result = steps.next();
-      }
-      return result.value;
-    } catch (error) {
-      steps.return(this.handles);
-      throw error;
-    }
-  }
-
-  private *buildStackSteps(
-    floors: readonly DungeonData[],
-    mood: DungeonMood,
-    decorDensity: number,
-    preparedPlan?: ResidentDungeonPlan,
-  ): Generator<void, StaticDungeonSceneHandles, void> {
-    if (this.disposed) throw new Error("StaticDungeonScene has been disposed.");
-    if (floors.length === 0) throw new Error("buildStack requires at least one floor.");
-    // Validate metadata-backed stacks before clear, including a one-floor
-    // stack. A legacy single dungeon without floor metadata still uses build().
-    if (floors.length > 1 || floors[0]!.floor) this.validateResidentStack(floors);
-    if (floors.length === 1) {
-      return yield* this.buildSteps(floors[0]!, mood, decorDensity, preparedPlan);
-    }
-
-    // Freeze the pure plan and verify the generated topology before clearing a
-    // valid scene. The renderer seam is intentionally Three.js-free here;
-    // object/material allocation starts only after this contract is accepted.
-    const residentPlan =
-      preparedPlan ??
-      createResidentDungeonPlan(floors, undefined, {
-        moodId: mood.id,
-        decorDensity,
-        phoenixArmed: this.pendingPhoenixArmed,
-      });
-    const residentReceipt = new ResidentDungeonRenderer(residentPlan).confirm(floors);
-
-    this.clear();
-    let built = false;
-    try {
-      this.residentDungeonPlan = residentPlan;
-      this.residentDungeonRenderReceipt = residentReceipt;
-      this.applyMoodMaterials(mood, decorDensity);
-      let totalFloorCells = 0;
-      let totalWallCells = 0;
-      for (const dungeon of floors) {
-        const floorIndex = dungeon.floor!.index;
-        this.floorWorldY = floorSlabY(floorIndex);
-        const floorPlan = residentPlan.floors[floorIndex];
-        if (!floorPlan) {
-          throw new Error(`StaticDungeonScene build lost floor plan ${floorIndex}.`);
-        }
-        const floorBuild = this.createFloorBuildContext(dungeon, this.floorWorldY, floorPlan);
-        this.currentResidentFloor = floorBuild.runtime;
-        this.currentFloorRenderGroup = floorBuild.runtime.root;
-        this.stackBuildActive = true;
-        const counts = yield* this.buildFloorContents(dungeon, mood, floorBuild);
-        totalFloorCells += counts.floorCells;
-        totalWallCells += counts.wallCells;
-        yield;
-      }
-      this.currentResidentFloor = null;
-      this.currentFloorRenderGroup = null;
-      this.floorWorldY = 0;
-      this.stackBuildActive = false;
-      this.commitResidentInteractiveBatches();
-      this.setActiveFloor(floors[0]!.floor!.index);
-      this.stats.floorTiles = totalFloorCells;
-      this.stats.wallTiles = totalWallCells;
-      this.stats.ceilingTiles = totalFloorCells;
-      this.stats.pickups = this.pickups.length;
-      this.refreshOccupancyReport();
-      built = true;
-      return this.handles;
-    } finally {
-      this.currentResidentFloor = null;
-      this.currentFloorRenderGroup = null;
-      this.floorWorldY = 0;
-      this.stackBuildActive = false;
       if (!built) this.abortFailedBuild();
     }
   }
@@ -912,21 +686,19 @@ export class StaticDungeonScene {
         throw new Error("Dungeon cannot start Play without a reachable descent gate seat.");
       }
       const roomById = new Map(dungeon.rooms.map((room) => [room.id, room]));
-      const keyPlacements: KeyPlacement[] = floorBuild.plan.objectives.map(
-        (objective) => {
-          const room = roomById.get(objective.roomId);
-          if (!room) {
-            throw new Error(`Resident dungeon plan lost objective room ${objective.roomId}.`);
-          }
-          return {
-            keyId: objective.keyId,
-            room,
-            cell: { ...objective.cell },
-            offsetX: objective.offsetX,
-            offsetZ: objective.offsetZ,
-          };
-        },
-      );
+      const keyPlacements: KeyPlacement[] = floorBuild.plan.objectives.map((objective) => {
+        const room = roomById.get(objective.roomId);
+        if (!room) {
+          throw new Error(`Resident dungeon plan lost objective room ${objective.roomId}.`);
+        }
+        return {
+          keyId: objective.keyId,
+          room,
+          cell: { ...objective.cell },
+          offsetX: objective.offsetX,
+          offsetZ: objective.offsetZ,
+        };
+      });
       if (!hasValidKeyPlacementContract(dungeon, keyPlacements)) {
         throw new Error("Dungeon cannot start Play without four distinct reachable keys.");
       }
@@ -945,9 +717,6 @@ export class StaticDungeonScene {
       yield;
       this.addMapSurfaces(dungeon, floorBuild.runtime);
       const hazardExclusions = this.createHazardExclusionQuery(dungeon, floorBuild.occupancy);
-      // Every resident slab owns its visual and traversal state. The old
-      // plan-only upper floors leaked a flat hazard set and made same-XZ traps
-      // indistinguishable at runtime.
       const hazardTiles = new HazardTileSystem(
         dungeon,
         mood,
@@ -968,70 +737,52 @@ export class StaticDungeonScene {
       });
       this.add(hazardTiles.root);
       this.stats.hazardTiles += hazardTiles.placements.length;
-      const deferPresentation = this.stackBuildActive && floorBuild.floorIndex !== 0;
-      if (deferPresentation) {
-        this.addMarkers(dungeon, mood, floorBuild.plan);
-        yield;
-        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan, true, false);
-        yield;
-        this.deferredFloorPresentations.set(floorBuild.runtime, {
-          dungeon,
-          floorBuild,
-          keyPlacements,
-        });
-        this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
-      } else {
-        // Practical lights own their planned wall anchors. Claim them before
-        // decorative atlas props so prioritising generated assets never
-        // silently lowers the fire/light budget.
-        this.addLightProps(dungeon, floorBuild.plan);
-        yield;
-        this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
-        yield;
-        // Gameplay, doors, practical lights, and authored furniture keep first
-        // claim on their seats. The biome pass then fills every remaining room
-        // from a much larger candidate pool without deleting playable content.
-        this.commitStaticContactShadows();
-        this.commitWallFireBatches();
-        yield;
-        this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
-        yield;
-        this.addMarkers(dungeon, mood, floorBuild.plan);
-        yield;
-        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
-        yield;
-        this.addAtmosphereProps(dungeon, floorBuild.plan);
-        yield;
-        // Decorative density is resolved only after every playable object has
-        // claimed its cell. The enlarged candidate pools still complete all 84
-        // placements without trading away doors, objectives, or furniture.
-        this.scatterBiomeSpriteProps(dungeon);
-        yield;
-        tintResidentLights(
-          mood,
-          this.currentResidentFloor?.root ?? this.group,
-          this.currentResidentFloor?.fires ?? this.fireEffects,
-        );
-        this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
-      }
+      // Practical lights own their planned wall anchors. Claim them before
+      // decorative atlas props so prioritising generated assets never
+      // silently lowers the fire/light budget.
+      this.addLightProps(dungeon, floorBuild.plan);
+      yield;
+      this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
+      yield;
+      // Gameplay, doors, practical lights, and authored furniture keep first
+      // claim on their seats. The biome pass then fills every remaining room
+      // from a much larger candidate pool without deleting playable content.
+      this.commitStaticContactShadows();
+      this.commitWallFireBatches();
+      yield;
+      this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
+      yield;
+      this.addMarkers(dungeon, mood, floorBuild.plan);
+      yield;
+      this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
+      yield;
+      this.addAtmosphereProps(dungeon, floorBuild.plan);
+      yield;
+      // Decorative density is resolved only after every playable object has
+      // claimed its cell. The enlarged candidate pools still complete all 84
+      // placements without trading away doors, objectives, or furniture.
+      this.scatterBiomeSpriteProps(dungeon);
+      yield;
+      tintResidentLights(
+        mood,
+        this.currentResidentFloor?.root ?? this.group,
+        this.currentResidentFloor?.fires ?? this.fireEffects,
+      );
+      this.cacheResidentMinimapProjection(dungeon, floorBuild.runtime);
       const keyPickups = this.pickups.filter((pickup) => pickup.kind === "key");
       // Every generated map owns exactly four keys and one descent gate.
-      if (this.floorWorldY === 0 && !this.stackBuildActive) {
-        if (keyPickups.length !== keyPlacements.length) {
-          throw new Error(
-            `Dungeon completeness failed: expected ${keyPlacements.length} key pickups, built ${keyPickups.length}.`,
-          );
-        }
-        if (!this.gateRoot) {
-          throw new Error("Dungeon completeness failed: descent gate was not created.");
-        }
+      if (keyPickups.length !== keyPlacements.length) {
+        throw new Error(
+          `Dungeon completeness failed: expected ${keyPlacements.length} key pickups, built ${keyPickups.length}.`,
+        );
       }
-      if (!this.stackBuildActive) {
-        this.stats.floorTiles = floorCells.length;
-        this.stats.wallTiles = wallCells.length;
-        this.stats.ceilingTiles = floorCells.length;
-        this.stats.pickups = this.pickups.length;
+      if (!this.gateRoot) {
+        throw new Error("Dungeon completeness failed: descent gate was not created.");
       }
+      this.stats.floorTiles = floorCells.length;
+      this.stats.wallTiles = wallCells.length;
+      this.stats.ceilingTiles = floorCells.length;
+      this.stats.pickups = this.pickups.length;
       return { floorCells: floorCells.length, wallCells: wallCells.length };
     } finally {
       this.activeFloorOccupancy = previousOccupancy;
@@ -1058,20 +809,14 @@ export class StaticDungeonScene {
     };
     this.currentFloorRenderGroup = null;
     this.currentResidentFloor = null;
-    this.residentLights = null;
     this.activeResidentFloor = null;
     this.residentDungeonPlan = null;
     this.residentDungeonRenderReceipt = null;
-    this.floorWorldY = 0;
-    this.stackBuildActive = false;
     this.activeFloorOccupancy = null;
     for (const runtime of this.residentFloorsByIndex.values()) {
       clean(() => runtime.dispose(resourceDisposer));
     }
     this.residentFloorsByIndex.clear();
-    this.deferredFloorPresentations.clear();
-    this.pendingFloorHydration.clear();
-    this.pendingFloorDressing.clear();
     this.floorRenderGroups.length = 0;
     for (const root of this.buildRoots.splice(0)) {
       root.parent?.remove(root);
@@ -1092,7 +837,6 @@ export class StaticDungeonScene {
     expired.solidCells.clear();
     expired.objectOccupiedCells.clear();
     expired.solidColliders.length = 0;
-    expired.supportHeightfields.length = 0;
     expired.objectiveClearanceCells.clear();
     expired.allHazardCells.clear();
     expired.hazardTiles = null;
@@ -1187,63 +931,7 @@ export class StaticDungeonScene {
   }
 
   /**
-   * Keep the active slab and its direct neighbors renderable. Neighbor floors
-   * only show spatial chunks near connecting shafts (PERF-38) so far-away
-   * dressing and structure stay culled while the shaft still reads.
-   */
-  setActiveFloor(floorIndex: number): void {
-    if (this.residentFloorsByIndex.size === 0) return;
-    const requested = Number.isFinite(floorIndex) ? Math.floor(floorIndex) : 0;
-    const active = this.residentFloorsByIndex.has(requested)
-      ? requested
-      : Math.min(this.residentFloorsByIndex.size - 1, Math.max(0, requested));
-    const activeRuntime = this.residentFloorsByIndex.get(active);
-    if (!activeRuntime) return;
-    // Finish this floor's remaining interactables only. Neighbor dressing keeps
-    // pumping on later frames so a climb does not dump every pending sprite pass.
-    this.hydrateDeferredFloorPresentation(activeRuntime);
-    if (this.activeResidentFloor !== activeRuntime) {
-      for (const runtime of this.residentFloorsByIndex.values()) {
-        runtime.setPointLightsActive(runtime === activeRuntime);
-      }
-    }
-    this.activeResidentFloor = activeRuntime;
-    if (this.residentLights) this.residentLights.active = activeRuntime;
-    // Transitional scene handles are active-owner aliases, never a latest
-    // build winner or a flat aggregate. The aggregate arrays remain outputs.
-    this.handles.hazardTiles = activeRuntime.hazardTileSystem;
-    this.handles.hazardCells = activeRuntime.hazardCells;
-    this.handles.liquidKit = activeRuntime.liquidKit;
-    this.syncResidentFloorVisibility();
-  }
-
-  /**
-   * Keep the active slab fully shown and trim neighbor dressing to the shaft
-   * ring. Background hydration can add chunks after the last climb, so pumps
-   * and flushes re-run this instead of leaving new dressing unculled.
-   */
-  private syncResidentFloorVisibility(): void {
-    const activeRuntime = this.activeResidentFloor;
-    if (!activeRuntime) return;
-    for (const runtime of this.residentFloorsByIndex.values()) {
-      const delta = Math.abs(runtime.floorIndex - activeRuntime.floorIndex);
-      const visible = delta === 0;
-      if (runtime.root.visible !== visible) runtime.root.visible = visible;
-      if (!visible) continue;
-      if (delta === 0) {
-        // Stacks see through shafts. Never rebuild the portal bounds during a floor switch.
-        this.sight.bind(
-          runtime.root,
-          this.residentFloorsByIndex.size === 1 ? this.gateRoot : null,
-        );
-        continue;
-      }
-    }
-  }
-
-  /**
    * Local bounding sphere + frustum culling for one spatial chunk batch.
-   * Role tags feed neighbor-floor shaft trimming (PERF-38).
    */
   private finalizeSpatialInstancedBatch(
     batch: THREE.InstancedMesh,
@@ -1260,284 +948,6 @@ export class StaticDungeonScene {
     batch.static = role === "structure";
     batch.computeBoundingBox();
     batch.computeBoundingSphere();
-    this.residentVisibilityDirty = true;
-  }
-
-  /**
-   * Run queued neighbor hydration first, then dressing. Climb still finishes the
-   * destination floor immediately; this pump makes that finish cheap after a
-   * short stay on the previous slab.
-   */
-  pumpDeferredFloorDressing(
-    maxSteps = PLAY_DRESSING_PUMP_STEPS,
-    budgetMs = PLAY_DRESSING_PUMP_BUDGET_MS,
-  ): number {
-    const budget = Math.max(0, Math.floor(maxSteps));
-    const deadline = performance.now() + Math.max(0, budgetMs);
-    this.residentVisibilityDirty = false;
-    const hydrated = this.pumpDeferredFloorHydration(budget, deadline);
-    const dressed =
-      hydrated >= budget ? 0 : this.pumpFloorDressingOnly(budget - hydrated, deadline);
-    const ran = hydrated + dressed;
-    if (this.residentVisibilityDirty || dressed > 0) this.syncResidentFloorVisibility();
-    return ran;
-  }
-
-  /** Tests and load barriers finish remaining hydration and dressing. */
-  flushDeferredFloorPresentation(): void {
-    for (const runtime of this.deferredFloorPresentations.keys()) {
-      this.queueFloorHydration(runtime);
-    }
-    this.pumpDeferredFloorHydration(Number.POSITIVE_INFINITY);
-    this.pumpFloorDressingOnly(Number.POSITIVE_INFINITY);
-    this.syncResidentFloorVisibility();
-    if (this.residentFloorsByIndex.size > 1 && !this.residentLights) {
-      this.residentLights = new ResidentPointLights(this.residentFloorsByIndex.values());
-      this.residentLights.active = this.activeResidentFloor;
-      this.addGlobal(this.residentLights);
-    }
-  }
-
-  private withFloorBuildContext(runtime: ResidentFloorRuntimeOwner, work: () => void): void {
-    const previousRuntime = this.currentResidentFloor;
-    const previousRenderGroup = this.currentFloorRenderGroup;
-    const previousFloorWorldY = this.floorWorldY;
-    const previousOccupancy = this.activeFloorOccupancy;
-    const previousStackBuildActive = this.stackBuildActive;
-    this.currentResidentFloor = runtime;
-    this.currentFloorRenderGroup = runtime.root;
-    this.floorWorldY = floorSlabY(runtime.floorIndex);
-    this.activeFloorOccupancy = runtime.occupancy;
-    this.stackBuildActive = true;
-    try {
-      work();
-    } finally {
-      this.currentResidentFloor = previousRuntime;
-      this.currentFloorRenderGroup = previousRenderGroup;
-      this.floorWorldY = previousFloorWorldY;
-      this.activeFloorOccupancy = previousOccupancy;
-      this.stackBuildActive = previousStackBuildActive;
-    }
-  }
-
-  /**
-   * Deferred interactables belong to their original resident runtime. Climb
-   * finishes remaining steps for the destination floor; neighbor floors keep
-   * hydrating one step per play frame so that finish stays short.
-   */
-  private hydrateDeferredFloorPresentation(runtime: ResidentFloorRuntimeOwner): void {
-    if (this.pendingFloorDressing.has(runtime) && !this.pendingFloorHydration.has(runtime)) {
-      return;
-    }
-    this.queueFloorHydration(runtime);
-    this.finishFloorHydration(runtime);
-  }
-
-  private queueFloorHydration(runtime: ResidentFloorRuntimeOwner): void {
-    if (this.pendingFloorHydration.has(runtime) || this.pendingFloorDressing.has(runtime)) return;
-    const deferred = this.deferredFloorPresentations.get(runtime);
-    if (!deferred) return;
-    const { dungeon, floorBuild, keyPlacements } = deferred;
-    const steps: Array<() => void> = [
-      () => this.addLightProps(dungeon, floorBuild.plan),
-      () => this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan),
-    ];
-    steps.push(
-      () => {
-        this.commitWallFireBatches();
-        tintResidentLights(
-          this.activeMood,
-          this.currentResidentFloor?.root ?? this.group,
-          this.currentResidentFloor?.fires ?? this.fireEffects,
-        );
-      },
-      () => {
-        this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan, false, true);
-      },
-      () => {
-        this.commitDoorFrameBatches(runtime);
-      },
-      () => {
-        this.commitChestBatches(runtime);
-        this.cacheResidentMinimapProjection(dungeon, runtime);
-        this.deferredFloorPresentations.delete(runtime);
-        this.refreshResidentAggregateHandles();
-        const atmosphereRandom = createSeededRandom(
-          floorBuild.plan.atmosphere.seed ?? `${dungeon.seed}:atmosphere`,
-        );
-        this.pendingFloorDressing.set(runtime, [
-          () => {
-            this.commitStaticContactShadows();
-          },
-          () => {
-            this.addAmbientGodrays(dungeon, this.activeMood, floorBuild.plan);
-          },
-          () => {
-            this.scatterCobwebs(dungeon, atmosphereRandom);
-          },
-          () => {
-            this.scatterRoomAtmosphereProps(dungeon, atmosphereRandom);
-          },
-          () => {
-            this.scatterBiomeSpriteProps(dungeon);
-          },
-          () => {
-            this.cacheResidentMinimapProjection(dungeon, runtime);
-            this.refreshResidentAggregateHandles();
-          },
-        ]);
-      },
-    );
-    this.pendingFloorHydration.set(runtime, steps);
-  }
-
-  private finishFloorHydration(runtime: ResidentFloorRuntimeOwner): void {
-    const steps = this.pendingFloorHydration.get(runtime);
-    if (!steps || steps.length === 0) {
-      this.pendingFloorHydration.delete(runtime);
-      return;
-    }
-    this.withFloorBuildContext(runtime, () => {
-      while (steps.length > 0) steps.shift()!();
-    });
-    this.pendingFloorHydration.delete(runtime);
-  }
-
-  private selectBackgroundHydrationRuntime(
-    skipped?: ReadonlySet<ResidentFloorRuntimeOwner>,
-  ): ResidentFloorRuntimeOwner | null {
-    const active = this.activeResidentFloor?.floorIndex ?? 0;
-    const score = (runtime: ResidentFloorRuntimeOwner): number =>
-      Math.abs(runtime.floorIndex - active) * 100 + runtime.floorIndex;
-    let best: ResidentFloorRuntimeOwner | null = null;
-    let bestScore = Number.POSITIVE_INFINITY;
-    for (const runtime of this.pendingFloorHydration.keys()) {
-      if (skipped?.has(runtime)) continue;
-      const next = score(runtime);
-      if (next >= bestScore) continue;
-      best = runtime;
-      bestScore = next;
-    }
-    if (best) return best;
-    for (const runtime of this.deferredFloorPresentations.keys()) {
-      if (skipped?.has(runtime)) continue;
-      if (this.pendingFloorDressing.has(runtime)) continue;
-      const next = score(runtime);
-      if (next >= bestScore) continue;
-      best = runtime;
-      bestScore = next;
-    }
-    return best;
-  }
-
-  private pumpDeferredFloorHydration(
-    maxSteps: number,
-    deadline = Number.POSITIVE_INFINITY,
-  ): number {
-    let remaining = Math.max(0, maxSteps);
-    let ran = 0;
-    const skipped = new Set<ResidentFloorRuntimeOwner>();
-    while (remaining > 0 && performance.now() < deadline) {
-      const runtime = this.selectBackgroundHydrationRuntime(skipped);
-      if (!runtime) break;
-      this.queueFloorHydration(runtime);
-      let steps = this.pendingFloorHydration.get(runtime);
-      if (!steps || steps.length === 0) {
-        this.pendingFloorHydration.delete(runtime);
-        this.queueFloorHydration(runtime);
-        steps = this.pendingFloorHydration.get(runtime);
-      }
-      if (!steps || steps.length === 0) {
-        skipped.add(runtime);
-        continue;
-      }
-      this.runQueuedDeferredStep(runtime, steps, deadline);
-      if (runtime !== this.activeResidentFloor) runtime.setPointLightsActive(false);
-      remaining -= 1;
-      ran += 1;
-      if (steps.length === 0) this.pendingFloorHydration.delete(runtime);
-    }
-    return ran;
-  }
-
-  private pumpFloorDressingOnly(maxSteps: number, deadline = Number.POSITIVE_INFINITY): number {
-    let remaining = Math.max(0, maxSteps);
-    let ran = 0;
-    for (const [runtime, steps] of this.pendingFloorDressing) {
-      if (remaining <= 0 || performance.now() >= deadline) break;
-      while (remaining > 0 && steps.length > 0 && performance.now() < deadline) {
-        this.runQueuedDeferredStep(runtime, steps, deadline);
-        remaining -= 1;
-        ran += 1;
-      }
-      if (steps.length === 0) this.pendingFloorDressing.delete(runtime);
-    }
-    return ran;
-  }
-
-  /** Run the head callback; leave it queued when it yields to the frame budget. */
-  private runQueuedDeferredStep(
-    runtime: ResidentFloorRuntimeOwner,
-    steps: Array<() => void>,
-    deadline: number,
-  ): void {
-    this.playDressingDeadline = deadline;
-    this.deferredStepIncomplete = false;
-    try {
-      this.withFloorBuildContext(runtime, () => {
-        steps[0]!();
-      });
-    } finally {
-      this.playDressingDeadline = Number.POSITIVE_INFINITY;
-    }
-    if (!this.deferredStepIncomplete) steps.shift();
-  }
-
-  /** Keep compatibility arrays in canonical floor order after lazy hydration. */
-  private refreshResidentAggregateHandles(): void {
-    const runtimes = [...this.residentFloorsByIndex.values()].sort(
-      (left, right) => left.floorIndex - right.floorIndex,
-    );
-    this.handles.doors.splice(
-      0,
-      this.handles.doors.length,
-      ...runtimes.flatMap((floor) => floor.doors),
-    );
-    this.handles.pickups.splice(
-      0,
-      this.handles.pickups.length,
-      ...runtimes.flatMap((floor) => floor.pickups),
-    );
-    this.handles.chests.splice(
-      0,
-      this.handles.chests.length,
-      ...runtimes.flatMap((floor) => floor.chests),
-    );
-    this.handles.fireEffects.splice(
-      0,
-      this.handles.fireEffects.length,
-      ...runtimes.flatMap((floor) => floor.fires),
-    );
-    this.handles.ceilingBiomeSprites.splice(
-      0,
-      this.handles.ceilingBiomeSprites.length,
-      ...runtimes.flatMap((floor) => floor.ceilingBiomeSprites),
-    );
-    this.handles.solidColliders.splice(
-      0,
-      this.handles.solidColliders.length,
-      ...runtimes.flatMap((floor) => floor.colliders),
-    );
-    this.handles.keyBeams.splice(
-      0,
-      this.handles.keyBeams.length,
-      ...runtimes.flatMap((floor) => floor.keyBeams),
-    );
-    this.handles.ambientBeams.splice(
-      0,
-      this.handles.ambientBeams.length,
-      ...runtimes.flatMap((floor) => floor.ambientBeams),
-    );
   }
 
   isObjectOccupiedCell(cell: GridCell, floorIndex?: number): boolean {
@@ -1662,7 +1072,7 @@ export class StaticDungeonScene {
   private registerFireEffect(effect: StaticFireEffect): void {
     // Direct scene-kit probes may build one fire without a resident slab. The
     // production build path always has an owner; keep this compatibility seam
-    // isolated from stack ownership rather than fabricating a floor runtime.
+    // isolated from scene ownership rather than fabricating a floor runtime.
     this.currentResidentFloor?.registerFire(effect);
     this.fireEffects.push(effect);
   }
@@ -1769,14 +1179,13 @@ export class StaticDungeonScene {
       floorCells,
       wallCells,
     );
-    this.handles.supportHeightfields.push(createFloorSupportHeightfield(dungeon));
   }
 
   private addMapSurfaces(dungeon: DungeonData, runtime: ResidentFloorRuntimeOwner): void {
     const size = dungeon.width * dungeon.height;
     let liquids: LiquidMasks | undefined;
     for (const cell of dungeon.decoration ?? []) {
-      // Reserve before hazards, wall fixtures and loot, including on deferred floors.
+      // Reserve before hazards, wall fixtures and loot.
       this.reserveObjectCell(cell);
       if (cell.kind !== "pool" && cell.kind !== "lake") continue;
       liquids ??= { pools: new Uint8Array(size), lakes: new Uint8Array(size) };
@@ -1953,43 +1362,9 @@ export class StaticDungeonScene {
     floorBuild?: FloorBuildContext,
     floorPlan?: ResidentDungeonFloorPlan,
   ): void {
-    const runtime = this.currentResidentFloor;
-    if (!runtime) {
-      const session = this.createRoomBuildSession(dungeon, floorBuild, floorPlan);
-      for (const room of dungeon.rooms) session.dressRoom(room);
-      session.commit();
-      return;
-    }
-    const deadline = this.playDressingDeadline;
-    let progress = this.roomBuilds.get(runtime);
-    if (!progress) {
-      progress = {
-        session: this.createRoomBuildSession(dungeon, floorBuild, floorPlan),
-        roomIndex: 0,
-        committed: false,
-      };
-      this.roomBuilds.set(runtime, progress);
-    }
-    const rooms = dungeon.rooms;
-    let didWork = false;
-    while (progress.roomIndex < rooms.length) {
-      if (didWork && performance.now() >= deadline) {
-        this.deferredStepIncomplete = true;
-        return;
-      }
-      progress.session.dressRoom(rooms[progress.roomIndex]!);
-      progress.roomIndex += 1;
-      didWork = true;
-    }
-    if (!progress.committed) {
-      if (didWork && performance.now() >= deadline) {
-        this.deferredStepIncomplete = true;
-        return;
-      }
-      progress.session.commit();
-      progress.committed = true;
-    }
-    this.roomBuilds.delete(runtime);
+    const session = this.createRoomBuildSession(dungeon, floorBuild, floorPlan);
+    for (const room of dungeon.rooms) session.dressRoom(room);
+    session.commit();
   }
 
   private createRoomBuildSession(
@@ -2146,11 +1521,10 @@ export class StaticDungeonScene {
         entries.push({ cell, matrix });
         placements.set(kind, entries);
         if (kind === "pillar" || kind === "grave" || kind === "sarco") {
-          this.registerSolidBounds(
-            prop.bounds.clone().applyMatrix4(matrix),
-            { x: cell.x, y: cell.y },
-            true,
-          );
+          this.registerSolidBounds(prop.bounds.clone().applyMatrix4(matrix), {
+            x: cell.x,
+            y: cell.y,
+          });
         }
       }
     };
@@ -2244,14 +1618,10 @@ export class StaticDungeonScene {
     this.registerSolidBounds(
       this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
       { x: cell.x, y: cell.y },
-      true,
     );
 
     const anchor = new THREE.Vector3(0, 0.91, 0.02);
     kit.root.localToWorld(anchor);
-    // Rewards mount beside the chest under the same resident root. Convert the
-    // authored chest socket back to that local frame so upper slabs do not
-    // bake their world height into the reward's transform.
     (this.currentFloorRenderGroup ?? this.currentResidentFloor?.root)?.worldToLocal(anchor);
     const item = this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
@@ -2357,7 +1727,7 @@ export class StaticDungeonScene {
 
   /**
    * Clone a pre-merged five-mesh chest instead of rebuilding its authored
-   * hundred-mesh carpentry tree for every reward seat in a resident stack.
+   * hundred-mesh carpentry tree for every reward seat in a map.
    */
   private createRuntimeChestKit(): ChestKit {
     if (!this.runtimeChestTemplate) {
@@ -2452,15 +1822,8 @@ export class StaticDungeonScene {
     }
   }
 
-  private registerSolidBounds(
-    bounds: THREE.Box3,
-    cell: GridCell,
-    boundsAreFloorLocal = false,
-  ): void {
+  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell): void {
     if (bounds.isEmpty()) return;
-    if (boundsAreFloorLocal && this.floorWorldY !== 0) {
-      bounds.translate(this.tempPosition.set(0, this.floorWorldY, 0));
-    }
     // Inset the solid slightly so decorative edges and fat AABBs do not glue the
     // player to a prop after a jump. Keep a usable core for low crates/benches.
     const inset = 0.05;
@@ -2655,17 +2018,7 @@ export class StaticDungeonScene {
       seen.add(key);
       return dungeon.grid[cell.y]?.[cell.x] === FLOOR;
     });
-    // This budget belongs to the whole resident stack, not each visible slab.
-    // A Backrooms campaign otherwise created ten detached practicals per floor.
-    const stackFloorBudget = this.stackBuildActive
-      ? Math.max(
-          0,
-          DYNAMIC_FIRE_LIGHTS_PER_FLOOR -
-            (this.currentResidentFloor?.dynamicFireLights.length ?? 0),
-        )
-      : MAX_DYNAMIC_FIRE_LIGHTS;
     const target = Math.min(
-      stackFloorBudget,
       Math.max(0, MAX_DYNAMIC_FIRE_LIGHTS - this.dynamicFireLightCount),
       anchors.length,
     );
@@ -2725,10 +2078,7 @@ export class StaticDungeonScene {
   }
 
   private addTorch(position: THREE.Vector3, phase: number, facing: THREE.Vector3): void {
-    const stackFloorLightCount = this.currentResidentFloor?.dynamicFireLights.length ?? 0;
-    const canAddDynamicLight =
-      this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS &&
-      (!this.stackBuildActive || stackFloorLightCount < DYNAMIC_FIRE_LIGHTS_PER_FLOOR);
+    const canAddDynamicLight = this.dynamicFireLightCount < MAX_DYNAMIC_FIRE_LIGHTS;
 
     const fixtureKind = Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
     const torch =
@@ -2803,8 +2153,6 @@ export class StaticDungeonScene {
     result.root.name = `Runtime wall-fire floor ${runtime.floorIndex + 1} batches`;
     result.root.userData.floorIndex = runtime.floorIndex;
     result.root.userData.runtimeBatchOwner = "resident-wall-fire";
-    // Matrices above are already relative to this resident root. Mounting the
-    // batch here applies exactly one slab transform on upper floors.
     runtime.root.add(result.root);
     runtime.registerWallFireBatchRoot(result.root);
     result.handles.forEach((handle, index) => {
@@ -2832,8 +2180,6 @@ export class StaticDungeonScene {
     }
     runtime.root.updateWorldMatrix(true, false);
     runtime.root.worldToLocal(this.tempPosition);
-    // Preserve the authored world location while keeping the light owned by
-    // the resident slab. This avoids both a global orphan and a double slab.
     light.position.copy(this.tempPosition);
     light.visible = true;
     runtime.root.add(light);
@@ -3131,7 +2477,6 @@ export class StaticDungeonScene {
       FloorOccupancyBit.Objective |
       FloorOccupancyBit.WallDecoration |
       FloorOccupancyBit.Hazard |
-      FloorOccupancyBit.Stair |
       FloorOccupancyBit.CeilingDecoration;
     const placementOverlay = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
     const isWallOccupied = (cell: GridCell): boolean =>
@@ -3147,7 +2492,6 @@ export class StaticDungeonScene {
         FloorOccupancyBit.Solid |
           FloorOccupancyBit.Objective |
           FloorOccupancyBit.Hazard |
-          FloorOccupancyBit.Stair |
           FloorOccupancyBit.CeilingDecoration,
       );
     const rooms = dungeon.rooms.filter((room) => room.role === "room" || room.role === "entrance");
@@ -3556,7 +2900,6 @@ export class StaticDungeonScene {
           FloorOccupancyBit.Solid |
             FloorOccupancyBit.Objective |
             FloorOccupancyBit.Hazard |
-            FloorOccupancyBit.Stair |
             FloorOccupancyBit.CeilingDecoration,
         ),
     );
@@ -3610,7 +2953,6 @@ export class StaticDungeonScene {
           FloorOccupancyBit.Solid |
             FloorOccupancyBit.Objective |
             FloorOccupancyBit.Hazard |
-            FloorOccupancyBit.Stair |
             FloorOccupancyBit.CeilingDecoration,
         ),
     );
@@ -3715,7 +3057,7 @@ export class StaticDungeonScene {
     const entrance = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     const gateCell = floorPlan?.gate.cell ?? dungeon.exit;
     const exit = gridToWorld(dungeon, gateCell, this.tileSize);
-    this.exitPosition.set(exit.x, this.floorWorldY, exit.z);
+    this.exitPosition.set(exit.x, 0, exit.z);
 
     const hatch = createEntryHatch(this.materials);
     hatch.root.position.set(entrance.x, this.wallHeight - 0.04, entrance.z);
@@ -3745,8 +3087,6 @@ export class StaticDungeonScene {
     dungeon: DungeonData,
     keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
-    includeKeyPickups = true,
-    includeRewards = true,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
     const rankedRooms = dungeon.rooms
@@ -3754,62 +3094,60 @@ export class StaticDungeonScene {
       .sort((left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right));
     // Shared editor/runtime placement keeps objective diamonds tied to the real rooms.
     const keyRooms = keyPlacements.map((placement) => placement.room);
-    if (includeKeyPickups)
-      keyPlacements.forEach((placement) => {
-        const { keyId } = placement;
-        const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
-        preparePickupOpacity(keyVisual.root);
-        keyVisual.root.userData.floorIndex = runtime.floorIndex;
-        keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
-        const p = gridToWorld(dungeon, placement.cell, this.tileSize);
-        keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
-        const pickup: StaticPickupActor = {
-          floorIndex: runtime.floorIndex,
-          id: `floor:${runtime.floorIndex}:key:${keyId}`,
-          kind: "key",
-          keyId,
-          object: keyVisual.root,
-          collected: false,
-          collectTime: 0,
-          collectOriginX: keyVisual.root.position.x,
-          collectOriginY: 0,
-          collectOriginZ: keyVisual.root.position.z,
-          available: true,
-          revealTime: 1,
-          baseY: 0,
-          baseScale: new THREE.Vector3(1, 1, 1),
-          autoCollect: false,
-          keySignal: {
-            light: keyVisual.light,
-            glow: keyVisual.glow,
-            crown: keyVisual.crown,
-            keyAssembly: keyVisual.keyAssembly,
-            effectColor: keyVisual.effectColor,
-            baseLightIntensity: keyVisual.baseLightIntensity,
-            baseGlowOpacity: keyVisual.baseGlowOpacity,
-          },
-        };
-        runtime.registerPickup(pickup);
-        this.pickups.push(pickup);
-        const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.095, {
-          signalStyle: "objective",
-          topRadius: 0.1,
-        });
-        beam.position.set(
-          keyVisual.root.position.x,
-          this.wallHeight - 0.03,
-          keyVisual.root.position.z,
-        );
-        beam.name = `${keyId} key beacon`;
-        pickup.keySignal!.beam = beam;
-        this.registerKeyBeam(beam);
-        // PointLight stays parented to the pickup so its world position follows the key.
-        this.add(keyVisual.root, beam);
-        this.stats.beams += 1;
+    keyPlacements.forEach((placement) => {
+      const { keyId } = placement;
+      const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
+      preparePickupOpacity(keyVisual.root);
+      keyVisual.root.userData.floorIndex = runtime.floorIndex;
+      keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
+      const p = gridToWorld(dungeon, placement.cell, this.tileSize);
+      keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+      const pickup: StaticPickupActor = {
+        floorIndex: runtime.floorIndex,
+        id: `floor:${runtime.floorIndex}:key:${keyId}`,
+        kind: "key",
+        keyId,
+        object: keyVisual.root,
+        collected: false,
+        collectTime: 0,
+        collectOriginX: keyVisual.root.position.x,
+        collectOriginY: 0,
+        collectOriginZ: keyVisual.root.position.z,
+        available: true,
+        revealTime: 1,
+        baseY: 0,
+        baseScale: new THREE.Vector3(1, 1, 1),
+        autoCollect: false,
+        keySignal: {
+          light: keyVisual.light,
+          glow: keyVisual.glow,
+          crown: keyVisual.crown,
+          keyAssembly: keyVisual.keyAssembly,
+          effectColor: keyVisual.effectColor,
+          baseLightIntensity: keyVisual.baseLightIntensity,
+          baseGlowOpacity: keyVisual.baseGlowOpacity,
+        },
+      };
+      runtime.registerPickup(pickup);
+      this.pickups.push(pickup);
+      const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.095, {
+        signalStyle: "objective",
+        topRadius: 0.1,
       });
+      beam.position.set(
+        keyVisual.root.position.x,
+        this.wallHeight - 0.03,
+        keyVisual.root.position.z,
+      );
+      beam.name = `${keyId} key beacon`;
+      pickup.keySignal!.beam = beam;
+      this.registerKeyBeam(beam);
+      // PointLight stays parented to the pickup so its world position follows the key.
+      this.add(keyVisual.root, beam);
+      this.stats.beams += 1;
+    });
 
     const keyRoomSet = new Set(keyRooms);
-    if (!includeRewards) return;
     const occupancy = this.requireActiveFloorOccupancy("Static objectives");
     const selected = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
     const excludedBits =

@@ -773,7 +773,6 @@ export interface OfflineCardinality {
   readonly pickups: number;
   readonly chests: number;
   readonly doors: number;
-  readonly staircases: number;
 }
 
 export interface OfflineMetrics {
@@ -818,7 +817,6 @@ const offlineCardinalityKeys = Object.freeze([
   "pickups",
   "chests",
   "doors",
-  "staircases",
 ] as const satisfies readonly (keyof OfflineCardinality)[]);
 
 /** Offline aggregation is fail-closed for the same three-sample contract as browser G0. */
@@ -974,10 +972,6 @@ export function validateOfflineSample(
     pickups: requireNonNegativeInteger(cardinality.pickups, "Offline G0 cardinality.pickups"),
     chests: requireNonNegativeInteger(cardinality.chests, "Offline G0 cardinality.chests"),
     doors: requireNonNegativeInteger(cardinality.doors, "Offline G0 cardinality.doors"),
-    staircases: requireNonNegativeInteger(
-      cardinality.staircases,
-      "Offline G0 cardinality.staircases",
-    ),
   };
   if (
     coverage.fakeDom !== true ||
