@@ -475,6 +475,7 @@ export class DungeonWorld {
       assets: this.assets,
       materials: this.materials,
       surfaceMaterials: this.surfaceMaterials,
+      lightGrid: this.localLight,
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
       resourceCatalog: this.staticResourceCatalog,

@@ -7,6 +7,7 @@
  * lit sprites on both backends).
  */
 import * as THREE from "three";
+import type { LocalLightGrid } from "./LocalLightGrid";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
 import type { DungeonMood } from "../systems/DungeonMood";
 import {
@@ -111,7 +112,7 @@ export function integrateBiomeDecorShader(
       diffuseColor.rgb *= ${blend.value};
       #ifdef USE_NORMALMAP
         float height = texture2D(normalMap,vNormalMapUv).a;
-        diffuseColor.rgb *= 0.36 + 0.54 * height;
+        diffuseColor.rgb *= 0.55 + 0.61 * height;
         #ifdef USE_INSTANCING
           // Wall cards cast a tight offset silhouette onto the stone.
           float contact = texture2D(map, vMapUv + vec2(-0.0023,0.006)).a;
@@ -198,8 +199,7 @@ function createBiomeWallDecalMaterialGlsl(
     map: texture,
     normalMap: spriteRelief(texture),
     color: biomeDecorTint(mood, "wall"),
-    // The authored atlas is intentionally dark; white self-light preserves its
-    // own hue instead of multiplying it by another low-value biome swatch.
+    // A trace of local colour survives outside the spill grid.
     emissive: new THREE.Color(mood.surfaceTint).multiplyScalar(0.09),
     emissiveMap: texture,
     emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY,
@@ -222,7 +222,7 @@ function createBiomeWallDecalMaterialGlsl(
   if (material.normalMap) {
     material.emissiveIntensity *= 0.18;
     material.normalScale.setScalar(1.95);
-    material.color.multiplyScalar(0.58);
+    material.color.multiplyScalar(0.92);
     material.roughness = mood.id === "frost" ? 0.54 : 0.55;
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
@@ -330,4 +330,51 @@ export function createBiomeFloorSpriteMaterial(
     return build(texture, mood, placement, alphaTest);
   }
   return createBiomeFloorSpriteMaterialGlsl(texture, mood, placement, alphaTest);
+}
+
+export const PROP_BOUNCE_ID = "room-prop-bounce";
+
+// The spill grid stores incident light in floor coordinates. Sample on
+// the exposed side of masonry so a flush mount never samples a solid tile.
+export function lightRoomProp(
+  source: BiomeDecorMaterial,
+  grid: LocalLightGrid,
+  copy: boolean,
+): BiomeDecorMaterial {
+  if (getShaderProgramModeRegistry().mode === "tsl") {
+    return requireTslBuilder<typeof import("./BiomeDecorMaterial.tsl").lightRoomPropTsl>(
+      PROP_BOUNCE_ID,
+    )(source, grid, copy);
+  }
+  const material = copy ? source.clone() : source;
+  const prepare = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    prepare.call(material, shader, renderer);
+    shader.uniforms.uSpill = { value: grid.map };
+    shader.uniforms.uWindow = { value: grid.transform };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vProp;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvProp = cameraPosition + mvPosition.xyz * mat3(viewMatrix);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vProp; uniform sampler2D uSpill; uniform vec3 uWindow;",
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        vec3 face = normal * mat3(viewMatrix);
+        vec2 at = (vProp.xz + face.xz * 0.23 - uWindow.xy) * uWindow.z;
+        vec3 incident = texture2D(uSpill,at).rgb;
+        float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
+        vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
+        totalEmissiveRadiance += pigment * (vec3(0.009,0.011,0.014) + incident * (0.82 * lift));`,
+      );
+  };
+  material.customProgramCacheKey = () => key + "-bounce";
+  return material;
 }

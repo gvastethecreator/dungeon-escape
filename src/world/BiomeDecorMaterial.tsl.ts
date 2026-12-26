@@ -9,6 +9,11 @@ import {
   dot,
   float,
   materialColor,
+  materialEmissive,
+  diffuseColor,
+  normalWorld,
+  positionWorld,
+  sqrt,
   max,
   mix,
   smoothstep,
@@ -25,6 +30,8 @@ import { registerTslBuilder } from "../systems/TslMaterialModules";
 import { spriteRelief } from "./AssetLibrary";
 import type { WallSpriteTextures } from "./AssetLibrary";
 import {
+  PROP_BOUNCE_ID,
+  type BiomeDecorMaterial,
   BIOME_CEILING_DECOR_BLEND,
   BIOME_DECOR_BLEND,
   biomeCeilingDecorTint,
@@ -83,11 +90,11 @@ function applyIntegratedDecorTslColor(
     material.emissiveIntensity *= 0.18;
     if (wall) {
       material.normalScale.setScalar(1.95);
-      material.color.multiplyScalar(0.58);
+      material.color.multiplyScalar(0.92);
     }
     material.roughness = mood.id === "frost" ? 0.54 : wall ? 0.55 : 0.76;
     const alpha = texture(map).a;
-    const painted = vec4(integrated.mul(height.mul(0.54).add(0.36)), alpha);
+    const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);
     const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
     material.colorNode = wall
       ? select(
@@ -233,3 +240,23 @@ export function createBiomeFloorSpriteMaterialTsl(
 registerTslBuilder(BIOME_MUTED_PROP_SHADER_FACTORY_ID, createWallSpriteMaterialTsl);
 registerTslBuilder(BIOME_INTEGRATED_DECOR_SHADER_FACTORY_ID, createBiomeWallDecalMaterialTsl);
 registerTslBuilder(BIOME_INTEGRATED_DECOR_FLOOR_TSL_BUILDER_ID, createBiomeFloorSpriteMaterialTsl);
+
+export function lightRoomPropTsl(
+  source: BiomeDecorMaterial,
+  grid: import("./LocalLightGrid").LocalLightGrid,
+  copy: boolean,
+) {
+  const material = copy ? new MeshStandardNodeMaterial() : (source as MeshStandardNodeMaterial);
+  if (copy)
+    THREE.MeshStandardMaterial.prototype.copy.call(material, source as THREE.MeshStandardMaterial);
+  const window = uniform(grid.transform);
+  const at = positionWorld.xz.add(normalWorld.xz.mul(0.23)).sub(window.xy).mul(window.z);
+  const incident = texture(grid.map, at).rgb;
+  const lift = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
+  const pigment = sqrt(max(diffuseColor.rgb, vec3(0)));
+  material.emissiveNode = materialEmissive.add(
+    pigment.mul(vec3(0.009, 0.011, 0.014).add(incident.mul(lift).mul(0.82))),
+  );
+  return material;
+}
+registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);

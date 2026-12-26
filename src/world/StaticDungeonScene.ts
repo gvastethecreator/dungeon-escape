@@ -45,8 +45,10 @@ import type {
   DungeonRoom,
   GridCell,
 } from "../dungeon/types";
+import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, hasRelief } from "./AssetLibrary";
 import {
+  lightRoomProp,
   createBiomeFloorSpriteMaterial,
   createBiomeWallDecalMaterial,
   createWallSpriteMaterial,
@@ -287,6 +289,7 @@ export interface StaticDungeonSceneOptions {
   assets: AssetLibrary;
   materials: DungeonMaterials;
   surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
+  lightGrid?: LocalLightGrid;
   tileSize: number;
   wallHeight: number;
   resourceCatalog?: StaticResourceCatalog;
@@ -364,6 +367,8 @@ export class StaticDungeonScene {
   private readonly group: THREE.Group;
   private readonly assets: AssetLibrary;
   private readonly materials: DungeonMaterials;
+  private readonly lightGrid?: LocalLightGrid;
+  private readonly litProps = new Map<THREE.Material, THREE.Material>();
   private readonly surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   private readonly tileSize: number;
   private readonly wallHeight: number;
@@ -477,6 +482,7 @@ export class StaticDungeonScene {
     this.assets = options.assets;
     this.materials = options.materials;
     this.surfaceMaterials = options.surfaceMaterials;
+    this.lightGrid = options.lightGrid;
     this.tileSize = options.tileSize;
     this.wallHeight = options.wallHeight;
     this.resourceCatalog = options.resourceCatalog ?? new StaticResourceCatalog();
@@ -894,6 +900,8 @@ export class StaticDungeonScene {
       }
     }
     this.mapProps.clear();
+    for (const material of this.litProps.values()) material.dispose();
+    this.litProps.clear();
     for (const template of this.runtimeAtmosphereTemplates.values()) {
       disposeTemplateGeometries(template);
     }
@@ -1238,6 +1246,24 @@ export class StaticDungeonScene {
     this.add(door);
   }
 
+  // These roles are also used by pickups and the gate. Keep their shared
+  // finishes intact and bind room bounce only to the architectural batches.
+  private litProp<T extends THREE.Material>(source: T): T {
+    if (
+      !this.lightGrid ||
+      !(source instanceof THREE.MeshStandardMaterial) ||
+      (source.emissiveIntensity >= 1 && !source.emissiveMap && source.emissive.getHex() !== 0)
+    )
+      return source;
+    let lit = this.litProps.get(source);
+    if (!lit) {
+      lit = lightRoomProp(source, this.lightGrid, true);
+      lit.userData.sharedDungeonMaterial = true;
+      this.litProps.set(source, lit);
+    }
+    return lit as T;
+  }
+
   private createDoorAppearance() {
     const profile = getBiomeDecorationProfile(this.activeMood.id);
     const doorSurface = this.assets.biomeDoorSurface?.(this.activeMood.id) ?? {
@@ -1293,6 +1319,7 @@ export class StaticDungeonScene {
       style: profile.doorStyle,
       curvedArch: profile.curvedArch,
       frameMaterial: this.surfaceMaterials.corridor.wall,
+      surroundMaterial: this.litProp(this.materials.stone),
       leafMaterial,
       hardwareMaterial,
     };
@@ -1575,6 +1602,7 @@ export class StaticDungeonScene {
           this.activeMood,
           wallSpriteRoughness,
         );
+        if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
           (entry) => entry.cell,
@@ -1608,7 +1636,9 @@ export class StaticDungeonScene {
           for (const [partIndex, part] of templateBatches.entries()) {
             const batch = new THREE.InstancedMesh(
               part.geometry,
-              part.material,
+              Array.isArray(part.material)
+                ? part.material.map((m) => this.litProp(m))
+                : this.litProp(part.material),
               chunkEntries.length,
             );
             batch.name = `Map ${kind} chunk ${chunkKey} batch ${partIndex + 1}`;
@@ -1833,6 +1863,12 @@ export class StaticDungeonScene {
         geometryKeyPrefix: this.runtimeChestCatalogKey(),
       },
     );
+    result.root.traverse((o) => {
+      if (o instanceof THREE.Mesh)
+        o.material = Array.isArray(o.material)
+          ? o.material.map((m: THREE.Material) => this.litProp(m))
+          : this.litProp(o.material);
+    });
     result.root.name = `Runtime chest floor ${runtime.floorIndex + 1} batches`;
     result.root.userData.floorIndex = runtime.floorIndex;
     result.root.userData.runtimeBatchOwner = "resident-chests";
@@ -3041,14 +3077,14 @@ export class StaticDungeonScene {
         color: 0x050403,
         transparent: true,
         depthWrite: false,
-        opacity: 0.82,
+        opacity: 0.29,
       });
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
       contact.renderOrder = 2;
       const iron = new THREE.InstancedMesh(
         new THREE.BoxGeometry(),
-        this.materials.iron,
+        this.litProp(this.materials.iron),
         sockets.length,
       );
       iron.name = "Wall clamps and ceiling sockets";
@@ -3065,6 +3101,7 @@ export class StaticDungeonScene {
     if (cached) return cached;
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
+    if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
   }
@@ -3079,6 +3116,7 @@ export class StaticDungeonScene {
     if (cached) return cached;
     const material = createBiomeFloorSpriteMaterial(texture, this.activeMood, placement, alphaTest);
     material.name = `${this.activeMood.label} v2 ${placement} biome props`;
+    if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
     this.biomeFloorSpriteMaterials.set(key, material);
     return material;
   }
