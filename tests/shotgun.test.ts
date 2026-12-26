@@ -37,15 +37,9 @@ import {
   createPumpShotgun,
   createShotgunPickup,
 } from "../src/world/ShotgunFactory";
-import {
-  createShotgunSparkTexture,
-  ShotgunBlastVfx,
-  SHOTGUN_BLAST_KILL_SPARKS,
-  SHOTGUN_BLAST_MUZZLE_SPARKS,
-  SHOTGUN_BLAST_PELLET_COUNT,
-  SHOTGUN_BLAST_SPARK_COUNT,
-} from "../src/world/ShotgunBlastVfx";
-
+import { ShotgunBlastVfx, shotSurface } from "../src/world/ShotgunBlastVfx";
+import { generateDungeon } from "../src/dungeon/generateDungeon";
+import { gridToWorld } from "../src/dungeon/gridCollision";
 describe("shotgun", () => {
   test("hand models release owned resources once and preserve borrowed materials", () => {
     const materials = createDungeonMaterials({ compact: true });
@@ -173,13 +167,15 @@ describe("shotgun", () => {
     expect(ahead.z).toBeCloseTo(-1, 5);
   });
 
-  test("rack pose dips the gun then holds a beat before rising", () => {
+  test("pump has distinct pull, hold, push and settle phases", () => {
     const rest = shotgunRackPose(0);
     expect(rest.dip).toBe(0);
     expect(rest.pumpSlide).toBe(0);
     const hold = shotgunRackPose(SHOTGUN_PUMP_SECONDS * 0.58);
     expect(hold.dip).toBeGreaterThan(0.85);
-    expect(hold.pitch).toBeGreaterThan(0.3);
+    expect(Math.abs(hold.pitch)).toBeLessThan(0.1);
+    expect(shotgunRackPose(0.39).pumpSlide).toBe(1);
+    expect(shotgunRackPose(0.27).pumpSlide).toBeLessThan(0.6);
     expect(hold.pumpSlide).toBeGreaterThan(0.85);
     const rising = shotgunRackPose(SHOTGUN_PUMP_SECONDS * 0.12);
     expect(rising.dip).toBeGreaterThan(0);
@@ -202,114 +198,71 @@ describe("shotgun", () => {
     }
     const muzzle = shotgunMuzzleWorldOrigin({ x: 2, y: 1.62, z: -3 }, aim);
     expect(muzzle.z).toBeLessThan(-3);
-    expect(muzzle.x).toBeCloseTo(1.78, 5);
+    expect(muzzle.x).toBeCloseTo(2.043, 5);
   });
 
-  test("blast vfx pools pellets, tracers, and impact sparks", () => {
+  test("warmup primes all batches, then stone impacts outlive the blast and shell", () => {
     const vfx = new ShotgunBlastVfx();
+    const map = generateDungeon("gun-impacts", { roomTarget: 8 });
+    const room = { dungeon: map, tile: 2.4, height: 3 };
+    const origin = { ...gridToWorld(map, map.spawn, room.tile), y: 1.4 };
+    const direction = { x: 0, y: -1, z: 0 };
+    const normal = new THREE.Vector3();
+    expect(shotSurface(room, origin, direction, SHOTGUN_RANGE, normal)).toBeCloseTo(1.4);
+    expect(normal.y).toBe(1);
+    const batch = (name: string) => vfx.root.getObjectByName(name) as THREE.InstancedMesh;
     try {
-      expect(vfx.root.name).toBe("Shotgun blast field");
-      expect(vfx.root.getObjectByName("Shotgun pellets")).toBeTruthy();
-      expect(vfx.root.getObjectByName("Shotgun pellet tracers")).toBeTruthy();
-      expect(vfx.activePelletCount).toBe(0);
-
+      vfx.setWarmupVisible(true, origin);
+      for (const m of vfx.root.children)
+        if (m instanceof THREE.InstancedMesh) expect(m.count).toBeGreaterThan(0);
+      const shell = vfx.root.getObjectByName("Spent shell")!;
+      expect(shell.visible).toBe(true);
+      vfx.setWarmupVisible(false, origin);
+      expect(vfx.root.visible).toBe(false);
+      expect(shell.visible).toBe(false);
       vfx.triggerBlast({
-        origin: { x: 0, y: 1.4, z: 0 },
-        direction: { x: 0, y: 0, z: -1 },
-        impacts: [{ x: 0, y: 1.4, z: -3 }],
+        origin,
+        direction,
+        room,
+        impacts: [{ ...origin, z: origin.z - 3 }],
         seed: 3,
       });
-      expect(vfx.activePelletCount).toBe(SHOTGUN_BLAST_PELLET_COUNT);
-      expect(vfx.activeSparkCount).toBe(SHOTGUN_BLAST_MUZZLE_SPARKS + SHOTGUN_BLAST_KILL_SPARKS);
-      expect(vfx.activeSparkCount).toBeLessThanOrEqual(SHOTGUN_BLAST_SPARK_COUNT);
-
-      const pellets = vfx.root.getObjectByName("Shotgun pellets") as THREE.InstancedMesh;
-      const first = new THREE.Matrix4();
-      pellets.getMatrixAt(0, first);
-      const start = new THREE.Vector3().setFromMatrixPosition(first);
-
-      vfx.update(SHOTGUN_PELLET_TRAVEL_SECONDS * 0.5, { x: 0, y: 1.6, z: 0 });
-      pellets.getMatrixAt(0, first);
-      const mid = new THREE.Vector3().setFromMatrixPosition(first);
-      expect(mid.z).toBeLessThan(start.z);
-      expect(vfx.activePelletCount).toBe(SHOTGUN_BLAST_PELLET_COUNT);
-
-      vfx.update(SHOTGUN_PELLET_TRAVEL_SECONDS, { x: 0, y: 1.6, z: 0 });
-      expect(vfx.activePelletCount).toBe(0);
-      vfx.update(1, { x: 0, y: 1.6, z: 0 });
-      expect(vfx.activeSparkCount).toBe(0);
-      vfx.update(0.016, { x: 0, y: 1.6, z: 0 });
-      expect(vfx.activePelletCount).toBe(0);
-      expect(vfx.activeSparkCount).toBe(0);
-
-      vfx.triggerBlast({
-        origin: { x: 1, y: 1.4, z: 1 },
-        direction: { x: 0, y: 0, z: -1 },
-        seed: 8,
-      });
-      vfx.triggerBlast({
-        origin: { x: 2, y: 1.4, z: 2 },
-        direction: { x: 1, y: 0, z: 0 },
-        seed: 9,
-      });
-      expect(vfx.activePelletCount).toBe(SHOTGUN_BLAST_PELLET_COUNT * 2);
+      expect(vfx.flash).toBe(true);
+      expect(batch("Shotgun fragments").count).toBeGreaterThan(0);
+      expect(batch("Shotgun cast shadows").count).toBe(1);
+      expect(batch("Shotgun stone scars").count).toBe(0);
+      vfx.update(SHOTGUN_PELLET_TRAVEL_SECONDS);
+      expect(vfx.flash).toBe(false);
+      expect(batch("Shotgun stone scars").count).toBe(SHOTGUN_PELLET_COUNT);
+      expect(batch("Shotgun smoke").count).toBeGreaterThan(0);
+      vfx.update(0.25);
+      expect(shell.visible).toBe(true);
+      const first = shell.position.clone();
+      for (let i = 0; i < 100; i++) vfx.update(0.02);
+      expect(shell.position.y).toBeLessThan(first.y);
+      expect(shell.position.y).toBeGreaterThan(0);
+      expect(batch("Shotgun smoke").count).toBe(0);
+      expect(batch("Shotgun stone scars").count).toBe(SHOTGUN_PELLET_COUNT);
+      vfx.triggerBlast({ origin, direction, room, seed: 9 });
+      vfx.update(0.2);
+      expect(batch("Shotgun stone scars").count).toBe(2 * SHOTGUN_PELLET_COUNT);
+      vfx.update(9);
+      expect(vfx.root.visible).toBe(false);
     } finally {
       vfx.dispose();
     }
   });
 
-  test("warmup draws non-empty pellets, tracers, sparks, and muzzle without starting a blast", () => {
-    const vfx = new ShotgunBlastVfx();
-    try {
-      vfx.setWarmupVisible(true, { x: 2, y: 0.4, z: -3 });
-      expect(vfx.activePelletCount).toBe(0);
-      expect(vfx.activeSparkCount).toBe(0);
-      const pellets = vfx.root.getObjectByName("Shotgun pellets") as THREE.InstancedMesh;
-      const tracers = vfx.root.getObjectByName("Shotgun pellet tracers") as THREE.LineSegments;
-      const sparks = vfx.root.getObjectByName("Shotgun blast sparks") as THREE.Points;
-      const muzzle = vfx.root.getObjectByName("Shotgun world muzzle flash") as THREE.Mesh;
-      const cone = vfx.root.getObjectByName("Shotgun muzzle cone") as THREE.Mesh;
-      expect(pellets.visible).toBe(true);
-      expect(tracers.visible).toBe(true);
-      expect(sparks.visible).toBe(true);
-      expect(muzzle.visible).toBe(true);
-      expect(cone.visible).toBe(true);
-      expect(tracers.geometry.drawRange.count).toBeGreaterThan(0);
-      const matrix = new THREE.Matrix4();
-      pellets.getMatrixAt(0, matrix);
-      const scale = new THREE.Vector3();
-      matrix.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
-      expect(scale.x).toBeGreaterThan(0.5);
-      expect((muzzle.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThan(0);
-
-      vfx.setWarmupVisible(false, { x: 2, y: 0.4, z: -3 });
-      expect(pellets.visible).toBe(false);
-      expect(tracers.visible).toBe(false);
-      expect(sparks.visible).toBe(false);
-      expect(muzzle.visible).toBe(false);
-      expect(tracers.geometry.drawRange.count).toBe(0);
-      expect(vfx.activePelletCount).toBe(0);
-    } finally {
-      vfx.dispose();
-    }
-  });
-
-  test("viewmodel warmup shows flash and sparks so the first shot does not compile them", () => {
+  test("both hands warm up with the flash, then the support hand travels with the pump", () => {
     const shotgun = createFirstPersonShotgun();
     try {
       shotgun.setWarmupVisible(true);
-      const flash = shotgun.root.getObjectByName("Shotgun muzzle flash") as THREE.Mesh;
-      const cone = shotgun.root.getObjectByName("Shotgun muzzle cone") as THREE.Mesh;
-      const sparks = shotgun.root.getObjectByName("Shotgun muzzle sparks") as THREE.Points;
-      expect(shotgun.root.visible).toBe(true);
+      const flash = shotgun.root.getObjectByName("Shotgun muzzle flash")!;
       expect(flash.visible).toBe(true);
-      expect(cone.visible).toBe(true);
-      expect(sparks.visible).toBe(true);
-      expect((flash.material as THREE.MeshBasicMaterial).opacity).toBeGreaterThan(0);
+      expect(shotgun.root.getObjectByName("Trigger hand")).toBeTruthy();
+      const hand = shotgun.root.getObjectByName("Support hand")!;
       shotgun.setWarmupVisible(false);
-      expect(shotgun.root.visible).toBe(false);
       expect(flash.visible).toBe(false);
-      expect(sparks.visible).toBe(false);
       const motion = {
         moving: false,
         sprinting: false,
@@ -322,37 +275,22 @@ describe("shotgun", () => {
         swayPitch: 0,
         landingDip: 0,
       };
-      const attribute = sparks.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const idleVersion = attribute.version;
       shotgun.setVisible(true);
       shotgun.update(1 / 60, 0, motion, 0);
-      expect(attribute.version).toBe(idleVersion);
-      const rest = shotgun.root.position.clone();
+      const rest = hand.getWorldPosition(new THREE.Vector3());
       shotgun.kick();
       shotgun.update(1 / 60, 0, motion, SHOTGUN_PUMP_SECONDS);
-      expect(sparks.visible).toBe(true);
       expect(flash.visible).toBe(true);
-      expect(shotgun.root.position.equals(rest)).toBe(true);
-      expect(attribute.version).toBeGreaterThan(idleVersion);
-      for (let frame = 0; frame < 20; frame++) shotgun.update(1 / 60, frame / 60, motion, 0);
-      expect(sparks.visible).toBe(false);
-      const clearedVersion = attribute.version;
+      for (let frame = 1; frame <= 23; frame++)
+        shotgun.update(1 / 60, frame / 60, motion, SHOTGUN_PUMP_SECONDS - frame / 60);
+      expect(flash.visible).toBe(false);
+      expect(hand.getWorldPosition(new THREE.Vector3()).z).toBeGreaterThan(rest.z);
       shotgun.update(1 / 60, 1, motion, 0);
-      expect(attribute.version).toBe(clearedVersion);
+      expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(rest)).toBeLessThan(0.001);
     } finally {
       shotgun.dispose();
     }
   });
-
-  test("spark texture is a soft disc", () => {
-    const texture = createShotgunSparkTexture(24);
-    try {
-      expect(texture.image || texture.source).toBeTruthy();
-    } finally {
-      texture.dispose();
-    }
-  });
-
   test("run powers activate and restore shotgun ammo", () => {
     const powers = createRunPowerRuntime();
     expect(applyPickupToRunPowers(powers, "shotgun")).toBe(true);

@@ -182,7 +182,7 @@ export interface PlayStepPresentationHost {
   playShotgunFire(position: { x: number; y: number; z: number }, pump: boolean): void;
   playShotgunDry(position: { x: number; y: number; z: number }): void;
   kickShotgun(): void;
-  confirmShotHit(): void;
+  confirmShotHit(hits: number): void;
   applyPhoenixRevive(): void;
   setPhoenixCharges(charges: number): void;
   syncPhoenixHud(charges: number): void;
@@ -228,9 +228,7 @@ export function applyPlayStepPresentation(
         host.kickShotgun();
         host.playShotgunFire(event.position, event.pump);
         if (event.hits > 0) {
-          host.confirmShotHit();
-          host.addHitTrauma(Math.min(0.62, 0.16 + event.hits * 0.04));
-          host.flash("event");
+          host.confirmShotHit(event.hits);
         }
         break;
       case "shotgun-dry":

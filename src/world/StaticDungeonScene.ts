@@ -1671,6 +1671,16 @@ export class StaticDungeonScene {
     kit.root.localToWorld(anchor);
     (this.currentFloorRenderGroup ?? this.currentResidentFloor?.root)?.worldToLocal(anchor);
     const item = this.createRewardObject(rewardKind);
+    if (rewardKind === "shotgun") {
+      // This chest is its own stand. Keep the glow in the bowl, clear of the hinge.
+      item.getObjectByName("Shotgun floor stand")?.removeFromParent();
+      const gun = item.getObjectByName("Pump-action shotgun")!;
+      gun.scale.multiplyScalar(1.38);
+      gun.position.set(0.28, 0.86, 0.34);
+      const spill = item.getObjectByName("Shotgun amber spill")!;
+      spill.position.set(0, -0.69, 0.28);
+      spill.scale.set(1.25, 1.8, 1);
+    }
     preparePickupOpacity(item);
     item.name = `${rewardKind} reward from chest`;
     item.userData.floorIndex = runtime.floorIndex;
@@ -3278,7 +3288,7 @@ export class StaticDungeonScene {
     }
 
     // Rank-scaled free loot + health: harder biomes get more recoverability
-    // and more guaranteed floor shotguns.
+    // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     loot.healthDepths.forEach((depth, index) =>
@@ -3324,20 +3334,16 @@ export class StaticDungeonScene {
       }
     }
 
-    const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
-    // The armory seat was already reserved before placing doors and loot.
-    if (dungeon.shotgunSeat && shotgunPickups.length) {
-      this.addFloorPickup(dungeon, dungeon.shotgunSeat, "shotgun", shotgunPickups.shift()!.id);
+    const shotgun = loot.freePickups.find((pickup) => pickup.source === "shotgun");
+    if (shotgun && !loot.slots.some((slot) => slot.kind === "shotgun")) {
+      // The armory seat was reserved before placing doors and loot.
+      if (dungeon.shotgunSeat) {
+        this.addFloorPickup(dungeon, dungeon.shotgunSeat, "shotgun", shotgun.id);
+      } else {
+        const [seat] = selectShotgunFloorSeats(dungeon, 1, pickupExcluded, roomFreeCells);
+        placeFloor("shotgun", seat, shotgun);
+      }
     }
-    const shotgunSeats = selectShotgunFloorSeats(
-      dungeon,
-      shotgunPickups.length,
-      pickupExcluded,
-      roomFreeCells,
-    );
-    shotgunSeats.forEach((cell, index) => {
-      placeFloor("shotgun", cell, shotgunPickups[index]);
-    });
 
     const corridorFlaskCells = pickSpreadSeats(
       corridorCells,

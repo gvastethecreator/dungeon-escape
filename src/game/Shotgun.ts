@@ -15,7 +15,7 @@ export const SHOTGUN_PELLET_COUNT = 10;
 export const SHOTGUN_PELLET_TRAVEL_SECONDS = 0.1;
 /** Pump delay between shots. */
 export const SHOTGUN_PUMP_SECONDS = 0.78;
-/** Rack sound starts as the gun finishes dipping out of frame. */
+/** Rack sound starts on the first pull. */
 export const SHOTGUN_PUMP_SOUND_DELAY = 0.22;
 export const SHOTGUN_MIN_PHASE_VISIBILITY = 0.04;
 export const SHOTGUN_ENEMY_REACH_MIN = 0.28;
@@ -91,7 +91,7 @@ function smooth01(value: number): number {
 }
 
 export interface ShotgunRackPose {
-  /** 0 rest, 1 fully dropped below the view. */
+  /** Weight transferred to the support wrist. */
   dip: number;
   /** Extra pitch down (radians). */
   pitch: number;
@@ -101,8 +101,7 @@ export interface ShotgunRackPose {
 }
 
 /**
- * Viewmodel rack after a shot. `pumpSeconds` counts down from `SHOTGUN_PUMP_SECONDS`.
- * The gun dips out of frame, holds a beat, racks, then rises.
+ * The hand pulls at 220 ms and pushes after a short hold.
  */
 export function shotgunRackPose(
   pumpSeconds: number,
@@ -115,21 +114,13 @@ export function shotgunRackPose(
     out.pumpSlide = 0;
     return out;
   }
-  const progress = clamp01(1 - pumpSeconds / SHOTGUN_PUMP_SECONDS);
-  let dip = 0;
-  if (progress >= 0.1 && progress < 0.32) dip = smooth01((progress - 0.1) / 0.22);
-  else if (progress >= 0.32 && progress < 0.52) dip = 1;
-  else if (progress >= 0.52) dip = 1 - smooth01((progress - 0.52) / 0.48);
-
-  let pumpSlide = 0;
-  if (progress >= 0.12 && progress < 0.36) pumpSlide = smooth01((progress - 0.12) / 0.24);
-  else if (progress >= 0.36 && progress < 0.55) pumpSlide = 1;
-  else if (progress >= 0.55) pumpSlide = 1 - smooth01((progress - 0.55) / 0.45);
-
-  out.dip = dip;
-  out.pitch = dip * 0.48;
-  out.roll = dip * 0.11;
-  out.pumpSlide = pumpSlide;
+  const t = SHOTGUN_PUMP_SECONDS - pumpSeconds;
+  const pull = smooth01((t - 0.22) / 0.136);
+  const push = smooth01((t - 0.433) / 0.147);
+  out.pumpSlide = pull - push;
+  out.dip = smooth01((t - 0.15) / 0.17) - smooth01((t - 0.47) / 0.27);
+  out.pitch = -0.058 * out.dip + 0.047 * push * (1 - smooth01((t - 0.58) / 0.19));
+  out.roll = -0.32 * out.dip;
   return out;
 }
 
@@ -237,7 +228,7 @@ export function shotgunAimRight(
 }
 
 /**
- * World-space muzzle in front of the left-hand viewmodel.
+ * World-space muzzle in front of the right-hand viewmodel.
  * `eye` is the camera/player eye; `aim` is camera-forward.
  */
 export function shotgunMuzzleWorldOrigin(
@@ -250,9 +241,9 @@ export function shotgunMuzzleWorldOrigin(
   const fy = length > 1e-6 ? aim.y / length : 0;
   const fz = length > 1e-6 ? aim.z / length : -1;
   const right = shotgunAimRight(aim);
-  out.x = eye.x + fx * 0.48 - right.x * 0.22;
-  out.y = eye.y + fy * 0.48 - 0.2;
-  out.z = eye.z + fz * 0.48 - right.z * 0.22;
+  out.x = eye.x + fx * 0.48 + right.x * 0.043;
+  out.y = eye.y + fy * 0.48 - 0.052;
+  out.z = eye.z + fz * 0.48 + right.z * 0.043;
   return out;
 }
 

@@ -1,323 +1,223 @@
 import * as THREE from "three";
+import { createMuzzlePlume, plumeMap } from "../world/ShotgunPlume";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
-
-import { batchPumpShotgunForRuntime, createPumpShotgun } from "../world/ShotgunFactory";
-import {
-  createDungeonMaterials,
-  disposeDungeonMaterials,
-  type DungeonMaterials,
-} from "../world/MaterialLibrary";
+import type { DungeonMaterials } from "../world/MaterialLibrary";
+import { createPumpShotgun, batchPumpShotgunForRuntime } from "../world/ShotgunFactory";
+import { tagOwnedMaterialTextures, ThreeResourceDisposer } from "../world/ThreeResourceDisposer";
 import { shotgunRackPose } from "../game/Shotgun";
 
-/** Wall-prop scale is authored in meters; FP holds a tighter left-hand grip. */
-export const FIRST_PERSON_SHOTGUN_SCALE = 0.42;
-
-/** Camera-local rest pose: left hand, barrel into the view cone. */
-export const FIRST_PERSON_SHOTGUN_POSE = Object.freeze({
-  position: Object.freeze({ x: -0.38, y: -0.28, z: -0.52 }),
-  rotation: Object.freeze({ x: 0.08, y: Math.PI, z: -0.06 }),
-});
-
-export interface FirstPersonShotgunHandle {
-  readonly root: THREE.Group;
-  attach(camera: THREE.Camera, scene: THREE.Object3D): void;
-  setVisible(visible: boolean): void;
-  /** Force grip, flash, and sparks into the first warmup draw so fire does not compile them. */
-  setWarmupVisible(visible: boolean): void;
-  /** 1 while a shot just fired; drives recoil + muzzle flash. */
-  kick(strength?: number): void;
-  update(delta: number, elapsed: number, motion: ViewmodelMotion, pumpSeconds: number): void;
-  dispose(): void;
-}
-
-/**
- * First-person left-hand grip of the authored pump shotgun.
- * Parent under `scene` (not the camera) — the play camera is not in the graph.
- */
-export function createFirstPersonShotgun(materials?: DungeonMaterials): FirstPersonShotgunHandle {
-  const resolved = materials ?? createDungeonMaterials({ compact: true });
-  const assembly = createPumpShotgun(resolved);
-  batchPumpShotgunForRuntime(assembly);
-  const grip = new THREE.Group();
-  grip.name = "First-person shotgun";
-  grip.frustumCulled = false;
-  assembly.root.frustumCulled = false;
-  assembly.root.name = "First-person shotgun sculpt";
-  grip.add(assembly.root);
-  grip.scale.setScalar(FIRST_PERSON_SHOTGUN_SCALE);
-
-  const flash = new THREE.Mesh(
-    new THREE.CircleGeometry(0.08, 10),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe6a8,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  flash.name = "Shotgun muzzle flash";
-  flash.position.copy(assembly.muzzle.position);
-  flash.frustumCulled = false;
-  assembly.root.add(flash);
-
-  const flashCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.055, 0.16, 7, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xffc45a,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  flashCone.name = "Shotgun muzzle cone";
-  flashCone.position.copy(assembly.muzzle.position);
-  flashCone.position.z += 0.08;
-  flashCone.rotation.x = Math.PI / 2;
-  flashCone.frustumCulled = false;
-  assembly.root.add(flashCone);
-
-  const sparkCount = 10;
-  const sparkPositions = new Float32Array(sparkCount * 3);
-  const sparkVel = new Float32Array(sparkCount * 3);
-  const sparkAges = new Float32Array(sparkCount);
-  sparkAges.fill(1);
-  for (let index = 0; index < sparkCount; index += 1) {
-    sparkPositions[index * 3 + 1] = -10;
-  }
-  const sparkGeometry = new THREE.BufferGeometry();
-  sparkGeometry.setAttribute("position", new THREE.BufferAttribute(sparkPositions, 3));
-  const sparks = new THREE.Points(
-    sparkGeometry,
-    new THREE.PointsMaterial({
-      color: 0xfff1c0,
-      size: 0.018,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      toneMapped: false,
-    }),
-  );
-  sparks.name = "Shotgun muzzle sparks";
-  sparks.frustumCulled = false;
-  sparks.visible = false;
-  assembly.root.add(sparks);
-
-  const restPosition = new THREE.Vector3(
-    FIRST_PERSON_SHOTGUN_POSE.position.x,
-    FIRST_PERSON_SHOTGUN_POSE.position.y,
-    FIRST_PERSON_SHOTGUN_POSE.position.z,
-  );
-  const restEuler = new THREE.Euler(
-    FIRST_PERSON_SHOTGUN_POSE.rotation.x,
-    FIRST_PERSON_SHOTGUN_POSE.rotation.y,
-    FIRST_PERSON_SHOTGUN_POSE.rotation.z,
-    "YXZ",
-  );
-  grip.position.copy(restPosition);
-  grip.rotation.copy(restEuler);
-  const pumpRest = assembly.pump.position.z;
-  const bob = { x: 0, y: 0, roll: 0 };
-  const inertia = { yaw: 0, pitch: 0, landing: 0 };
-  let motionScale = 1;
-  const recoil = { kick: 0, pitch: 0 };
-  const rack = { dip: 0, pitch: 0, roll: 0, pumpSlide: 0 };
-  let flashAge = 1;
-  const cameraPos = new THREE.Vector3();
-  const cameraQuat = new THREE.Quaternion();
-  const localPos = new THREE.Vector3();
-  const localQuat = new THREE.Quaternion();
-  const localEuler = new THREE.Euler(0, 0, 0, "YXZ");
-  let attachedCamera: THREE.Camera | null = null;
-  let disposed = false;
-
-  const syncWorldPose = (): void => {
-    const recoilZ = recoil.kick * 0.07 * motionScale;
-    const recoilPitch = recoil.pitch * motionScale;
-    const dipY = rack.dip * 0.34 * motionScale;
-    const dipZ = rack.dip * 0.05 * motionScale;
-    const dipPitch = rack.pitch * motionScale + recoilPitch;
-    const dipRoll = (bob.roll + rack.roll) * motionScale;
-    if (!attachedCamera) {
-      grip.position.set(
-        restPosition.x + bob.x * motionScale,
-        restPosition.y + bob.y * motionScale - inertia.landing - dipY,
-        restPosition.z + recoilZ + dipZ,
-      );
-      grip.rotation.set(
-        restEuler.x - dipPitch + inertia.pitch,
-        restEuler.y + inertia.yaw,
-        restEuler.z + dipRoll,
-      );
-      return;
+const ease = THREE.MathUtils.smoothstep;
+export function createFirstPersonShotgun(materials?: DungeonMaterials) {
+  const gun = createPumpShotgun(materials, true);
+  batchPumpShotgunForRuntime(gun);
+  const root = new THREE.Group();
+  root.name = "First-person shotgun";
+  root.add(gun.root);
+  // The near layer is compressed about the eye. Preserve perspective and depth testing.
+  const viewScale = 0.46;
+  root.scale.setScalar(viewScale);
+  const flash = createMuzzlePlume();
+  const smokeMap = plumeMap("smoke");
+  const threadMaterial = new THREE.MeshBasicMaterial({
+    map: smokeMap,
+    transparent: true,
+    depthWrite: false,
+    color: 0xd7c4ab,
+  });
+  tagOwnedMaterialTextures(threadMaterial, [smokeMap]);
+  const thread = new THREE.InstancedMesh(new THREE.PlaneGeometry(), threadMaterial, 14);
+  thread.frustumCulled = false;
+  const puff = new THREE.Object3D();
+  gun.muzzle.add(flash, thread);
+  const rack = shotgunRackPose(0);
+  let camera: THREE.Camera | undefined;
+  let shot = 0,
+    side = 0,
+    frames = 3,
+    age = 2,
+    raise = 1,
+    dry = 1,
+    tuck = 0,
+    drop = 0,
+    slide = 0,
+    fired = false;
+  const pose = new THREE.Euler(0, 0, 0, "YXZ"),
+    offset = new THREE.Quaternion();
+  const resources = new ThreeResourceDisposer();
+  function poseGun(x: number, y: number, z: number, pitch: number, yaw: number, roll: number) {
+    root.position.set(x, y, z).multiplyScalar(root.scale.x);
+    root.quaternion.setFromEuler(pose.set(pitch, yaw, roll));
+    if (camera) {
+      root.position.applyQuaternion(camera.quaternion).add(camera.position);
+      root.quaternion.premultiply(camera.quaternion);
     }
-    attachedCamera.updateMatrixWorld();
-    attachedCamera.getWorldPosition(cameraPos);
-    attachedCamera.getWorldQuaternion(cameraQuat);
-    localPos.set(
-      restPosition.x + bob.x * motionScale,
-      restPosition.y + bob.y * motionScale - inertia.landing - dipY,
-      restPosition.z + recoilZ + dipZ,
-    );
-    localPos.applyQuaternion(cameraQuat);
-    grip.position.copy(cameraPos).add(localPos);
-    localEuler.set(
-      restEuler.x - dipPitch + inertia.pitch,
-      restEuler.y + inertia.yaw,
-      restEuler.z + dipRoll,
-      "YXZ",
-    );
-    localQuat.setFromEuler(localEuler);
-    grip.quaternion.copy(cameraQuat).multiply(localQuat);
-  };
-
+  }
+  function ignite(on: boolean) {
+    flash.visible = on;
+    thread.visible = on;
+  }
   return {
-    root: grip,
-    attach(camera: THREE.Camera, scene: THREE.Object3D): void {
-      if (attachedCamera === camera && grip.parent === scene) return;
-      grip.removeFromParent();
-      scene.add(grip);
-      attachedCamera = camera;
-      syncWorldPose();
+    root,
+    attach(view: THREE.Camera, scene: THREE.Object3D) {
+      camera = view;
+      scene.add(root);
     },
-    setVisible(visible: boolean): void {
-      grip.visible = visible;
+    setVisible(show: boolean) {
+      root.visible = show;
     },
-    setWarmupVisible(visible: boolean): void {
-      this.setVisible(visible);
-      const flashMaterial = flash.material;
-      const coneMaterial = flashCone.material;
-      const sparkMaterial = sparks.material;
-      if (visible) {
-        syncWorldPose();
-        flashAge = 0;
-        sparkAges.fill(0);
-        flash.visible = true;
-        flashCone.visible = true;
-        sparks.visible = true;
-        if (flashMaterial instanceof THREE.MeshBasicMaterial) flashMaterial.opacity = 0.05;
-        if (coneMaterial instanceof THREE.MeshBasicMaterial) coneMaterial.opacity = 0.05;
-        if (sparkMaterial instanceof THREE.PointsMaterial) sparkMaterial.opacity = 0.05;
-        const muzzle = assembly.muzzle.position;
-        for (let index = 0; index < sparkCount; index += 1) {
-          sparkPositions[index * 3] = muzzle.x;
-          sparkPositions[index * 3 + 1] = muzzle.y;
-          sparkPositions[index * 3 + 2] = muzzle.z;
+    setWarmupVisible(show: boolean) {
+      root.visible = show;
+      ignite(show);
+      if (show) poseGun(0.144, -0.142, -0.415, 0.048, 0.147, -0.1);
+    },
+    reset() {
+      age = 2;
+      frames = 3;
+      raise = 1;
+      dry = 1;
+      slide = tuck = drop = 0;
+      fired = false;
+      ignite(false);
+    },
+    draw() {
+      raise = 0;
+    },
+    kick() {
+      frames = 0;
+      shot++;
+      side = Math.sin(shot * 2.38);
+      age = 0;
+      raise = 1;
+      fired = true;
+    },
+    click() {
+      dry = 0;
+    },
+    update(
+      dt: number,
+      seconds: number,
+      m: ViewmodelMotion,
+      pumpSeconds: number,
+      last = false,
+      wall = 0,
+      reduced = false,
+      warmth = 0,
+      exposure = 1,
+    ) {
+      const motion = reduced ? 0 : m.motionScale;
+      const t = age;
+      const heat = fired || (++frames < 3 && t < 0.05);
+      ignite(heat);
+      thread.visible = t > 0.08 && t < 1.52;
+      if (thread.visible) {
+        threadMaterial.opacity = 0.14 * (1 - ease(t, 0.38, 1.52));
+        for (let i = 0; i < thread.count; i++) {
+          const h = (i + 0.4) / thread.count;
+          puff.position.set(
+            Math.sin(h * 7 - 6 * t) * 0.026 * h - 0.025 * h,
+            h * Math.min(0.32, t * 0.6),
+            -0.018 - h * 0.16,
+          );
+          puff.scale.set(0.015 + 0.085 * h, 0.064 + 0.065 * h, 1);
+          puff.rotation.z = 0.25 * Math.sin(t * 7 + h * 8);
+          puff.updateMatrix();
+          thread.setMatrixAt(i, puff.matrix);
         }
-        const sparkAttr = sparkGeometry.getAttribute("position") as THREE.BufferAttribute;
-        sparkAttr.needsUpdate = true;
-        return;
+        thread.instanceMatrix.needsUpdate = true;
       }
-      flashAge = 1;
-      sparkAges.fill(1);
-      flash.visible = false;
-      flashCone.visible = false;
-      sparks.visible = false;
-      if (flashMaterial instanceof THREE.MeshBasicMaterial) flashMaterial.opacity = 0;
-      if (coneMaterial instanceof THREE.MeshBasicMaterial) coneMaterial.opacity = 0;
-      if (sparkMaterial instanceof THREE.PointsMaterial) sparkMaterial.opacity = 0;
+      const power = heat
+        ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.74 : 0.32)
+        : 0;
+      flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
+      flash.rotation.z = 0.29 * side + 0.12 * frames;
+      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.86 : 1.11));
+      flash.material.opacity = power;
+      const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
+      gun.material.color.setRGB(
+        0.61 * ambient + warmth * 0.92 + power * 2.6,
+        0.66 * ambient + warmth * 0.37 + power * 1.12,
+        0.73 * ambient + warmth * 0.075 + power * 0.24,
+      );
+      const kick =
+        (1 - ease(t, 0.046, 0.243)) * ease(t, 0, 0.046) -
+        0.07 * Math.sin(Math.PI * ease(t, 0.19, 0.32));
+      if (camera && !reduced && kick !== 0) {
+        offset.setFromEuler(
+          pose.set(0.078 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
+        );
+        camera.quaternion.multiply(offset);
+      }
+      // Cock the action once on the way up. A real shot interrupts this pose immediately.
+      const firstRack = raise < 1 && pumpSeconds === 0 ? 0.78 - Math.max(0, raise - 0.17) : 0;
+      shotgunRackPose(firstRack > 0 ? firstRack : pumpSeconds, rack);
+      gun.pump.position.z = 0.117 * rack.pumpSlide;
+      // Keep the elbow below the sight line as the wrist follows the slide.
+      const bend = rack.pumpSlide * (reduced ? 0 : 1);
+      gun.forearm!.rotation.set(0.77 + 0.21 * bend, -0.69 - 0.16 * bend, 0.17 - 0.23 * bend, "YXZ");
+      gun.bolt.position.z = 0.096 * rack.pumpSlide;
+      const step = m.stridePhase;
+      const pace = (m.moving ? 1 : 0) * motion;
+      const smooth = 1 - Math.exp(-dt * 15);
+      tuck += (Math.max(wall, m.sprinting ? 1 : 0) - tuck) * smooth;
+      drop += ((m.grounded ? 0 : 1) - drop) * smooth;
+      slide += (pace - slide) * smooth;
+      const draw = 1 - ease(raise, 0, 0.46);
+      const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
+      const spent = last && pumpSeconds > 0 ? 1 - ease(pumpSeconds, 0, 0.205) : 0;
+      const reach = reduced ? 0 : draw;
+      const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241) + spent;
+      const bob = 0.006 * Math.sin(seconds * 2.5) * motion + 0.013 * Math.cos(step * 2) * slide;
+      const recoil = kick * (reduced ? 0.13 : 1),
+        rackWeight = reduced ? 0 : 1;
+      const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
+      const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
+      const lean = motion * tuck;
+      // Compress about the eye as stone approaches. This preserves the screen
+      // pose and keeps the slide and its hand on the same side of the wall.
+      root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
+      poseGun(
+        0.287 + 0.022 * Math.sin(step) * slide + m.swayYaw * 0.3 - 0.04 * inspect * rackWeight,
+        -0.222 +
+          bob -
+          0.38 * lower -
+          dip +
+          0.018 * recoil -
+          0.022 * rack.dip * rackWeight +
+          0.014 * inspect * rackWeight,
+        -0.614 -
+          0.18 * reach +
+          0.065 * recoil +
+          0.063 * lean -
+          0.041 * inspect * rackWeight +
+          0.006 * tap,
+        0.004 +
+          0.235 * recoil -
+          0.31 * lower -
+          0.22 * lean +
+          m.swayPitch -
+          0.018 * tap +
+          rack.pitch * rackWeight,
+        0.149 +
+          0.53 * reach +
+          0.23 * lean +
+          m.swayYaw +
+          0.1 * inspect * rackWeight +
+          0.036 * recoil,
+        -0.148 +
+          2 * m.swayYaw -
+          0.41 * lean +
+          0.05 * Math.sin(step) * slide +
+          (0.18 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
+      );
+      age += dt;
+      dry += dt;
+      raise += dt;
+      fired = false;
     },
-    kick(strength = 1): void {
-      recoil.kick = Math.min(1, recoil.kick + 0.85 * strength);
-      recoil.pitch = Math.min(0.22, recoil.pitch + 0.12 * strength);
-      flashAge = 0;
-      const muzzle = assembly.muzzle.position;
-      for (let index = 0; index < sparkCount; index += 1) {
-        const angle = (index / sparkCount) * Math.PI * 2;
-        const spread = 0.35 + (index % 3) * 0.12;
-        sparkPositions[index * 3] = muzzle.x + Math.cos(angle) * 0.01;
-        sparkPositions[index * 3 + 1] = muzzle.y + Math.sin(angle) * 0.01;
-        sparkPositions[index * 3 + 2] = muzzle.z;
-        sparkVel[index * 3] = Math.cos(angle) * spread * 0.35;
-        sparkVel[index * 3 + 1] = Math.sin(angle) * spread * 0.28;
-        sparkVel[index * 3 + 2] = 1.8 + (index % 4) * 0.35;
-        sparkAges[index] = 0;
-      }
-      sparks.visible = true;
-    },
-    update(delta: number, elapsed: number, motion: ViewmodelMotion, pumpSeconds: number): void {
-      if (!grip.visible) return;
-      motionScale = motion.motionScale;
-      inertia.yaw = motion.swayYaw * motionScale;
-      inertia.pitch = motion.swayPitch * motionScale;
-      inertia.landing = motion.landingDip * motionScale;
-      const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
-      const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
-      const targetBobX = Math.sin(stride) * (motion.moving ? 0.012 : 0.003) * pace;
-      const targetBobY = Math.cos(stride * 2) * (motion.moving ? 0.008 : 0.002) * pace;
-      const targetRoll = Math.sin(stride) * (motion.moving ? 0.02 : 0.006) * pace;
-      const follow = 1 - Math.exp(-(motion.moving ? 10 : 6) * Math.max(0, delta));
-      bob.x += (targetBobX - bob.x) * follow;
-      bob.y += (targetBobY - bob.y) * follow;
-      bob.roll += (targetRoll - bob.roll) * follow;
-      const settle = 1 - Math.exp(-10 * Math.max(0, delta));
-      recoil.kick += (0 - recoil.kick) * settle;
-      recoil.pitch += (0 - recoil.pitch) * settle;
-      shotgunRackPose(pumpSeconds, rack);
-      assembly.pump.position.z = pumpRest - rack.pumpSlide * 0.11;
-      flashAge = Math.min(1, flashAge + delta * 14);
-      const flashMaterial = flash.material;
-      if (flashMaterial instanceof THREE.MeshBasicMaterial) {
-        flashMaterial.opacity = flashAge < 1 ? (1 - flashAge) * 0.9 : 0;
-      }
-      const coneMaterial = flashCone.material;
-      if (coneMaterial instanceof THREE.MeshBasicMaterial) {
-        coneMaterial.opacity = flashAge < 1 ? (1 - flashAge) * 0.55 : 0;
-      }
-      flash.visible = flashAge < 1;
-      flashCone.visible = flashAge < 1;
-      if (sparks.visible) {
-        let liveSparks = 0;
-        for (let index = 0; index < sparkCount; index += 1) {
-          sparkAges[index] = Math.min(1, sparkAges[index] + delta * 11);
-          if (sparkAges[index] >= 1) {
-            sparkPositions[index * 3 + 1] = -10;
-            continue;
-          }
-          liveSparks += 1;
-          sparkPositions[index * 3] += sparkVel[index * 3]! * delta;
-          sparkPositions[index * 3 + 1] += sparkVel[index * 3 + 1]! * delta;
-          sparkPositions[index * 3 + 2] += sparkVel[index * 3 + 2]! * delta;
-          sparkVel[index * 3 + 1]! -= 4.5 * delta;
-        }
-        const sparkAttr = sparkGeometry.getAttribute("position") as THREE.BufferAttribute;
-        sparkAttr.needsUpdate = true;
-        sparks.visible = liveSparks > 0;
-        const sparkMaterial = sparks.material;
-        if (sparkMaterial instanceof THREE.PointsMaterial) {
-          sparkMaterial.opacity = liveSparks > 0 ? 0.85 : 0;
-        }
-      }
-      syncWorldPose();
-    },
-    dispose(): void {
-      if (disposed) return;
-      disposed = true;
-      grip.removeFromParent();
-      attachedCamera = null;
-      sparkGeometry.dispose();
-      if (sparks.material instanceof THREE.PointsMaterial) sparks.material.dispose();
-      const geometries = new Set<THREE.BufferGeometry>();
-      const ownedMaterials = new Set<THREE.Material>();
-      grip.traverse((child) => {
-        if (!(child instanceof THREE.Mesh)) return;
-        geometries.add(child.geometry);
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-        for (const material of materials) {
-          if (!material || material.userData?.sharedDungeonMaterial) continue;
-          ownedMaterials.add(material);
-        }
-      });
-      for (const geometry of geometries) geometry.dispose();
-      for (const material of ownedMaterials) material.dispose();
-      if (!materials) disposeDungeonMaterials(resolved);
+    dispose() {
+      root.removeFromParent();
+      thread.dispose();
+      resources.dispose(root);
     },
   };
 }

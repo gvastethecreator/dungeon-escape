@@ -1,20 +1,16 @@
 /**
  * Deterministic per-floor loot budgets scaled by campaign biome rank.
- * Harder biomes get more health, free support, and pump shotguns without
+ * Harder biomes get more health and free support without
  * raising the offense chest slot.
  */
 
+import { planOffensePowerKind } from "./OffensePowerPlan";
 import { createSeededRandom } from "../core/random";
 import { biomeDifficultyRank } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { isBiomeId } from "../systems/BiomeIdentity";
 
 export const FLOOR_LOOT_HARD_CAP = 40;
-/** Every procedural floor places at least this many pump shotguns. */
-export const FLOOR_SHOTGUN_MIN = 2;
-/** Hardest biomes cap guaranteed floor shotguns here. */
-export const FLOOR_SHOTGUN_MAX = 4;
-
 export type FloorSupportPowerKind = "time-freeze" | "luminous-ward" | "clarity";
 export type FloorFreePowerKind = FloorSupportPowerKind;
 
@@ -31,7 +27,7 @@ export interface BiomeLootBudget {
   freePowers: readonly FloorFreePowerKind[];
   /** Extra support power chests beyond the base eight. */
   extraSupportChests: readonly FloorSupportPowerKind[];
-  /** Guaranteed floor shotguns (not the offense chest). */
+  /** The offense chest has first claim on the only shotgun. */
   shotguns: number;
   /** Place one phoenix egg when the run does not already hold a charge. */
   placePhoenix: boolean;
@@ -98,7 +94,7 @@ export function planBiomeLootBudget(
 
   const extraSupportCount = rank >= 10 ? 2 : rank >= 7 ? 1 : 0;
   const extraSupportChests = pickSupportPowers(extraSupportCount, seed, "extra-support");
-  const shotguns = clamp(2 + Math.floor(rank / 4), FLOOR_SHOTGUN_MIN, FLOOR_SHOTGUN_MAX);
+  const shotguns = planOffensePowerKind(seed) === "shotgun" ? 0 : 1;
 
   const placePhoenix = options.phoenixArmed !== true;
 

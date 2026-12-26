@@ -25,6 +25,23 @@ export function updateCollectedPickupMotion(
   frame: PickupMotionFrame,
 ): boolean {
   pickup.collectTime += frame.delta;
+  // Leave the plinth and halo in place. Only the gun comes down towards the wrists.
+  if (pickup.shotgunSignal) {
+    if (pickup.object.userData.pickupDormant) return true;
+    pickup.shotgunSignal.light.intensity = 0;
+    const lift = pickup.object.getObjectByName("Shotgun handoff")!;
+    if (pickup.collectTime >= 0.15) {
+      lift.position.set(0, 0, 0);
+      lift.rotation.y = 0;
+      setPickupDormant(pickup.object, true);
+      return true;
+    }
+    const reach = THREE.MathUtils.smoothstep(pickup.collectTime, 0, 0.15);
+    lift.position.set(0.19 * reach, -1.17 * reach, 1.45 * reach);
+    lift.rotation.y = -0.64 * reach;
+    setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(reach, 0.28, 1));
+    return false;
+  }
   const duration = pickup.keySignal ? KEY_COLLECT_DURATION : PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
@@ -79,7 +96,6 @@ export function updateCollectedPickupMotion(
   if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
   if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
   if (pickup.cullBrandSignal) pickup.cullBrandSignal.light.intensity = 0;
-  if (pickup.shotgunSignal) pickup.shotgunSignal.light.intensity = 0;
   if (progress >= 1) {
     setPickupDormant(pickup.object, true);
     return true;
@@ -116,6 +132,12 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     assembly.position.y = Math.sin(phase) * 0.035;
     assembly.rotation.y = Math.atan2(dx, dz) + Math.sin(frame.elapsed * 1.7) * 0.22;
     assembly.scale.setScalar(Math.min(1, Math.hypot(dx, dz) / 1.55));
+  } else if (pickup.shotgunSignal) {
+    pickup.object.position.y = pickup.baseY;
+    pickup.object.rotation.y = Math.atan2(
+      frame.player.x - pickup.object.position.x,
+      frame.player.z - pickup.object.position.z,
+    );
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;

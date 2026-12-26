@@ -1,0 +1,104 @@
+import * as THREE from "three";
+import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
+
+const smooth = THREE.MathUtils.smoothstep;
+function hash(x: number, y: number) {
+  const n = Math.sin(73.21 * x + 149.37 * y) * 34219;
+  return n - Math.floor(n);
+}
+
+// Smooth value noise at three scales keeps the edge ragged without single-pixel speckle.
+function noise(x: number, y: number) {
+  const i = Math.floor(x),
+    j = Math.floor(y);
+  const u = smooth(x - i, 0, 1),
+    v = smooth(y - j, 0, 1);
+  const lerp = THREE.MathUtils.lerp;
+  return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+}
+function turbulence(x: number, y: number) {
+  return 0.58 * noise(4 * x, 4 * y) + 0.28 * noise(11 * x, 11 * y) + 0.14 * noise(29 * x, 29 * y);
+}
+
+// Bake at load. Both renderers use the same nearest-filtered RGBA pixels.
+export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar") {
+  const side = kind === "fire" ? 96 : 48,
+    count = kind === "fire" ? 4 : 1;
+  const bytes = new Uint8Array(side * side * count * 4);
+  for (let tile = 0; tile < count; tile++) {
+    const jets = (
+      [
+        [2.23 + 0.26 * hash(tile, 1), 0.86, 0.29],
+        [0.36 + hash(tile, 2) * 0.65, 0.45 + 0.31 * hash(tile, 3), 0.115],
+        [-2.97 + 0.44 * hash(tile, 4), 0.43 + 0.27 * hash(tile, 5), 0.095],
+        [1.47 + 0.25 * hash(tile, 6), 0.48, 0.13],
+      ] as const
+    ).map(([angle, len, width]) => ({
+      c: Math.cos(angle),
+      s: Math.sin(angle),
+      len,
+      width,
+    }));
+    for (let j = 0; j < side; j++)
+      for (let i = 0; i < side; i++) {
+        const x = ((i + 0.5) * 2) / side - 1,
+          y = ((j + 0.5) * 2) / side - 1;
+        const d = Math.hypot(x, y);
+        const k = ((j * count + tile) * side + i) * 4;
+        if (d >= 1) continue;
+        const n = turbulence(x + tile * 4, y);
+        let alpha = 0;
+        let g = 255,
+          b = 255;
+        if (kind === "fire") {
+          let heat = 1.72 - 5.2 * d;
+          for (const { c, s, len, width } of jets) {
+            const u = (x * c + y * s) / len;
+            if (u <= 0 || u >= 1) continue;
+            const cross = Math.abs(y * c - x * s + 0.08 * (turbulence(y + tile, x) - 0.5));
+            const radius = width * (0.27 + 0.93 * Math.sin(Math.PI * Math.pow(u, 1.25)));
+            heat = Math.max(heat, 1.32 - 0.68 * u - cross / radius);
+          }
+          heat += (n - 0.48) * 1.48;
+          const halo = Math.exp(-5 * d * d);
+          alpha = Math.max(0.36 * halo, smooth(heat, -0.18, 0.28)) * (1 - smooth(d, 0.79, 1));
+          g = 53 + 202 * smooth(heat, 0.02, 1);
+          b = 9 + 246 * smooth(heat, 0.44, 1.22);
+        } else if (kind === "smoke") {
+          alpha = smooth(n - 0.64 * d, 0.015, 0.64) * (1 - smooth(d, 0.56, 1));
+        } else if (kind === "scar") {
+          alpha = 1 - smooth(d + (n - 0.5) * 0.71, 0.4, 0.68);
+        } else if (kind === "glow") {
+          alpha = Math.exp(-5 * d * d) * (1 - smooth(d, 0.67, 1));
+        } else alpha = 1 - smooth(d, 0.28, 1);
+        bytes.set([255, g, b, Math.round(255 * alpha)], k);
+      }
+  }
+  const map = new THREE.DataTexture(bytes, side * count, side);
+  map.needsUpdate = true;
+  map.repeat.x = 1 / count;
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+export function createMuzzlePlume() {
+  const map = plumeMap("fire");
+  const material = new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    blending: THREE.AdditiveBlending,
+  });
+  tagOwnedMaterialTextures(material, [map]);
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.71, 0.71), material);
+  flash.name = "Shotgun muzzle flash";
+  flash.position.z = -0.025;
+  // A second, foreshortened volume shoots past the sight along the barrel.
+  const jet = new THREE.Mesh(flash.geometry, material);
+  jet.position.set(0, 0.013, -0.285);
+  jet.scale.setScalar(0.73);
+  jet.rotation.z = 0.28;
+  flash.add(jet);
+  return flash;
+}

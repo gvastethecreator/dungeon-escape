@@ -228,6 +228,52 @@ export class LightingRig {
     return target.copy(this.playerFill.position);
   }
 
+  private readonly lanternRest = {
+    fill: new THREE.Vector3(),
+    beam: new THREE.Vector3(),
+    aim: new THREE.Vector3(),
+    fillTint: new THREE.Color(),
+    beamTint: new THREE.Color(),
+    radial: 0,
+    spot: 0,
+    range: 0,
+    reach: 0,
+    angle: 0,
+    active: false,
+  };
+  // Reuse the two real receiving lights. Keep the normal damped pose independent
+  // so the flash never trails behind a moving player or changes light counts.
+  flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {
+    const rest = this.lanternRest,
+      fill = this.playerFill,
+      beam = this.playerBeam;
+    rest.active = true;
+    rest.fill.copy(fill.position);
+    rest.beam.copy(beam.position);
+    rest.aim.copy(this.playerBeamTarget.position);
+    rest.fillTint.copy(fill.color);
+    rest.beamTint.copy(beam.color);
+    rest.radial = fill.intensity;
+    rest.spot = beam.intensity;
+    rest.range = fill.distance;
+    rest.reach = beam.distance;
+    rest.angle = beam.angle;
+    fill.position.copy(eye).addScaledVector(direction, 0.36);
+    fill.position.y -= 0.17;
+    beam.position.copy(eye);
+    this.playerBeamTarget.position.copy(eye).addScaledVector(direction, 6);
+    this.playerBeamTarget.position.y -= 0.85;
+    this.playerBeamTarget.updateMatrixWorld();
+    fill.color.lerp(this.shotTint, Math.min(1, power * 3));
+    beam.color.copy(fill.color);
+    fill.distance = 7.2;
+    beam.distance = 12;
+    beam.angle = 1.06;
+    fill.intensity += 56 * power;
+    beam.intensity += 210 * power;
+  }
+  private readonly shotTint = new THREE.Color(0xffa34e);
+
   update(
     delta: number,
     player: THREE.Vector3,
@@ -236,6 +282,20 @@ export class LightingRig {
     explorationFogMultiplier = 1,
     lanternIntensityMultiplier = 1,
   ): void {
+    const rest = this.lanternRest;
+    if (rest.active) {
+      this.playerFill.position.copy(rest.fill);
+      this.playerBeam.position.copy(rest.beam);
+      this.playerBeamTarget.position.copy(rest.aim);
+      this.playerFill.color.copy(rest.fillTint);
+      this.playerBeam.color.copy(rest.beamTint);
+      this.playerFill.intensity = rest.radial;
+      this.playerBeam.intensity = rest.spot;
+      this.playerFill.distance = rest.range;
+      this.playerBeam.distance = rest.reach;
+      this.playerBeam.angle = rest.angle;
+      rest.active = false;
+    }
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
     const ancient = this.mood.id === "ancient";
     this.target.copy(player);

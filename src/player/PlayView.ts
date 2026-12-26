@@ -41,6 +41,9 @@ export interface PlayViewFrame {
   /** Brightness of the lantern in this frame. */
   lantern: number;
   shotgunEquipped: boolean;
+  shotgunShells: number;
+  shotgunWarmth: number;
+  shotgunWall: number;
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
@@ -76,6 +79,12 @@ export class PlayView {
     this.hazardHitBoost = 1;
   }
 
+  drawShotgun() {
+    this.shotgun.draw();
+  }
+  dryShotgun() {
+    this.shotgun.click();
+  }
   kickShotgun(): void {
     this.shotgun.kick();
   }
@@ -93,6 +102,7 @@ export class PlayView {
     this.hazardHitBoost = 0;
     this.hitTrauma = 0;
     this.exhaustionTrauma = 0;
+    this.shotgun.reset();
     this.feel.reset();
   }
 
@@ -109,7 +119,7 @@ export class PlayView {
   private updateHands(frame: PlayViewFrame): void {
     const { delta, seconds, handsActive, torchFuel } = frame;
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
-    const showTorch = handsActive && torchFuel > 0;
+    const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
       const fuelFade = Math.min(1, torchFuel / 1.2);
@@ -118,7 +128,17 @@ export class PlayView {
     const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
-      this.shotgun.update(delta, seconds, this.motion, frame.shotgunPumpRemaining);
+      this.shotgun.update(
+        delta,
+        seconds,
+        this.motion,
+        frame.shotgunPumpRemaining,
+        frame.shotgunShells === 0,
+        frame.shotgunWall,
+        frame.reducedMotion,
+        frame.shotgunWarmth,
+        frame.lantern,
+      );
     }
   }
 

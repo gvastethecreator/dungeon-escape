@@ -197,7 +197,8 @@ export class PlayStatusHud {
     if (snapshot.swarm !== undefined) this.syncSwarm(snapshot.swarm);
   }
 
-  confirmShotHit(): void {
+  confirmShotHit(hits = 1): void {
+    this.ports.shell.dataset.shotCount = String(hits);
     this.shotHitRemaining = 0.18;
     this.ports.shell.dataset.shotHit = "true";
   }
@@ -232,7 +233,7 @@ export class PlayStatusHud {
     this.lastShotgunEquipped = equipped;
     this.ports.shotgun.root.hidden = !equipped;
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
-    this.ports.shotgun.value.textContent = String(remaining);
+    this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
       equipped

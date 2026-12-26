@@ -4,7 +4,6 @@ import {
   planBiomeLootBudget,
   spreadDepthFractions,
   FLOOR_LOOT_HARD_CAP,
-  FLOOR_SHOTGUN_MIN,
 } from "../src/game/BiomeLootPlan";
 import {
   armPhoenixCharge,
@@ -27,8 +26,8 @@ describe("biome loot plan", () => {
     expect(soft.extraSupportChests.length).toBe(0);
     expect(hard.extraSupportChests.length).toBe(2);
     expect(hard.freePowers.length).toBeGreaterThan(0);
-    expect(soft.shotguns).toBe(FLOOR_SHOTGUN_MIN);
-    expect(hard.shotguns).toBeGreaterThan(soft.shotguns);
+    expect([0, 1]).toContain(soft.shotguns);
+    expect(hard.shotguns).toBe(soft.shotguns);
   });
 
   test("is deterministic and respects hard cap projection", () => {

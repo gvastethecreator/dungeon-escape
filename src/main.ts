@@ -3390,9 +3390,15 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
   playShotgunFire: (position, pump) => audio.playShotgunFire(position, { pump }),
-  playShotgunDry: (position) => audio.playShotgunDry(position),
+  playShotgunDry: (position) => {
+    playView.dryShotgun();
+    audio.playShotgunDry(position);
+  },
   kickShotgun: () => playView.kickShotgun(),
-  confirmShotHit: () => runHud.status.confirmShotHit(),
+  confirmShotHit: (hits) => {
+    runHud.status.confirmShotHit(hits);
+    if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
+  },
   applyPhoenixRevive: () => world.applyPhoenixRevive(playerPosition),
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
@@ -3491,6 +3497,7 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     controller.setSurfaceMovement(
@@ -3572,6 +3579,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
 }
 
+let shotStop = 0;
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
   camera.getWorldDirection(lanternForward);
@@ -3605,6 +3613,7 @@ function lightView(delta: number): number {
     explorationFogMul,
     lanternMul,
   );
+  if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
 }
 
@@ -3617,9 +3626,12 @@ function frame(now: number): void {
   threeFrameCount += 1;
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
-  const delta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  const pauseTime = Math.min(frameDelta, shotStop);
+  shotStop -= pauseTime;
+  const delta = frameDelta - pauseTime;
   lastFrameMs = now;
-  smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, delta * 1000, 0.08);
+  smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
   world.reducedMotion = reducedMotion;
   const criticalHealth = computeCriticalHealthFeel(
@@ -3650,7 +3662,7 @@ function frame(now: number): void {
   atmosphere.update(delta, playerPosition, simulationActive);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
-    world.updateEffects(delta, playerPosition);
+    world.updateEffects(delta, playerPosition, frameDelta);
   }
 
   followExploration(player);
@@ -3713,6 +3725,9 @@ function frame(now: number): void {
     torchFuel: world.handTorchRemaining,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
+    shotgunShells: world.shotgunShells,
+    shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
+    shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,
