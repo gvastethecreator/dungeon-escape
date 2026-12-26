@@ -1630,6 +1630,7 @@ kbd {
   #welcome-profile-submit,
   #options-resume,
   .end-card #end-next-biome:enabled,
+  .end-card:has(#end-next-biome:disabled, #end-next-biome[hidden]):has(#retry[hidden]) #new-dungeon,
   #leaderboard-submit,
   .end-card #retry,
   .uc .uc-play,
@@ -3402,6 +3403,10 @@ button.interaction-prompt {
   }
 }
 .play-hud:has(.map-panel.is-expanded) {
+  & .play-vitals,
+  & .inventory {
+    z-index: 10;
+  }
   & .map-panel {
     inset: 0 0 108px 0;
   }
@@ -3527,10 +3532,13 @@ button.interaction-prompt {
   :is(label, .end-leaderboard-preview, #leaderboard-name, #leaderboard-submit:disabled),
 [data-end="won"] #end-next-biome:disabled,
 .welcome-leaderboard.is-expanded #leaderboard-status,
-.end-actions button:is(#end-home, #new-dungeon):before {
+.end-actions #end-home:before,
+.end-actions:has(#end-next-biome:enabled:not([hidden]), #retry:not([hidden])) #new-dungeon:before {
   display: none;
 }
-.end-actions button:is(#end-home, #new-dungeon):is(:focus, :hover) {
+.end-actions #end-home:is(:focus, :hover),
+.end-actions:has(#end-next-biome:enabled:not([hidden]), #retry:not([hidden]))
+  #new-dungeon:is(:focus, :hover) {
   color: var(--gold);
 }
 
