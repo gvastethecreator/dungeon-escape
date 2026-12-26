@@ -203,7 +203,7 @@ describe("RDL-02 workloads", () => {
         biome: "backrooms",
         mood: "backrooms",
         seed: "LOAD-PIPELINE-BACKROOMS-4",
-        floors: 4,
+        floors: 1,
         expectedSamples: 3,
         crt: "off",
         perfAudit: true,
@@ -349,7 +349,7 @@ describe("RDL-02 specs and result contracts", () => {
       DUNGEON_LOAD_G0_SAMPLE_ID: "offline-backrooms-01",
       DUNGEON_LOAD_G0_WORKLOAD: "backrooms",
       DUNGEON_LOAD_G0_SEED: "LOAD-PIPELINE-BACKROOMS-4",
-      DUNGEON_LOAD_G0_FLOORS: "4",
+      DUNGEON_LOAD_G0_FLOORS: "1",
       DUNGEON_LOAD_G0_RESULT_PATH: offline.resultPath,
     });
     expect(offline.environment.QA_STATE).toBeUndefined();
@@ -389,7 +389,7 @@ describe("RDL-02 specs and result contracts", () => {
     ).toEqual(trace());
     expect(() =>
       validateBrowserSample(
-        { ...result, floorCount: 1 },
+        { ...result, floorCount: 4 },
         { sampleId: "browser-backrooms-01", workload: backrooms },
       ),
     ).toThrow("floor count");

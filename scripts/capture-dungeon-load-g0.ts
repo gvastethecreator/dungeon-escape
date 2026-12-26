@@ -339,7 +339,7 @@ export const DUNGEON_LOAD_G0_WORKLOADS = Object.freeze([
     biome: "backrooms",
     mood: "backrooms",
     seed: "LOAD-PIPELINE-BACKROOMS-4",
-    floors: 4,
+    floors: 1,
     expectedSamples: 3,
     crt: "off",
     viewport: G0_VIEWPORT,

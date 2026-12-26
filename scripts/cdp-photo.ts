@@ -1129,9 +1129,11 @@ try {
     if (
       g0.workload === "backrooms" &&
       g0Diagnostics.floorCount !== null &&
-      g0Diagnostics.floorCount !== 4
+      g0Diagnostics.floorCount !== 1
     )
-      throw new Error(`G0 Backrooms reported ${g0Diagnostics.floorCount} floors instead of 4.`);
+      throw new Error(
+        `G0 Backrooms reported ${g0Diagnostics.floorCount} resident maps instead of 1.`,
+      );
     diagnosticsValue = g0Diagnostics;
   } else {
     const diagnosticsResult = (await send(

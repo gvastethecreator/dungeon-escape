@@ -111,7 +111,7 @@ describe("CDP live-scene photo tool", () => {
     expect(source).toContain("failurePhase: g0FailurePhase");
   });
 
-  test("reports the resident campaign floor count instead of walkable cells", async () => {
+  test("reports one resident map while playing and none before load", async () => {
     const [source, mainSource, runtimeTypes] = await Promise.all([
       Bun.file(new URL("../scripts/cdp-photo.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
@@ -122,8 +122,8 @@ describe("CDP live-scene photo tool", () => {
     expect(source).toContain("Number.isInteger(residentFloorCount)");
     expect(source).toContain("residentFloorCount > 0");
     expect(source).not.toContain("runtime?.stats?.floorCount");
-    expect(source).toContain("g0Diagnostics.floorCount !== 4");
-    expect(mainSource).toContain("getResidentFloorCount: () => campaignFloorSet?.count ?? 1");
+    expect(source).toContain("g0Diagnostics.floorCount !== 1");
+    expect(mainSource).toContain("getResidentFloorCount: () => (dungeon ? 1 : 0)");
     expect(runtimeTypes).toContain("getResidentFloorCount(): number;");
   });
 });
