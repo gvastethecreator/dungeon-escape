@@ -187,38 +187,40 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     }
   };
 
+  // An underdamped return keeps both position and velocity when a slide
+  // turns into a jump or a dash is stopped by a wall.
+  let swing = 0;
+  let speed = 0;
   let tuck = 0;
+  let crouch = 0;
   const syncWorldPose = (): void => {
+    const aside = swing * motionScale;
+    localPos.set(
+      restPosition.x + bob.x * motionScale - 0.20 * tuck + aside * (0.394 - 0.18 * tuck),
+      restPosition.y +
+        bob.y * motionScale -
+        inertia.landing +
+        0.125 * tuck -
+        0.055 * aside -
+        crouch,
+      restPosition.z + 0.31 * tuck + 0.043 * aside,
+    );
+    localEuler.set(
+      restEuler.x + inertia.pitch + 0.11 * aside,
+      restEuler.y + inertia.yaw - 0.24 * aside,
+      restEuler.z + bob.roll * motionScale - 0.49 * aside,
+      "YXZ",
+    );
+    localQuat.setFromEuler(localEuler);
     if (!attachedCamera) {
-      grip.position.set(
-        restPosition.x + bob.x * motionScale - 0.312 * tuck,
-        restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
-        restPosition.z + 0.235 * tuck,
-      );
-      grip.rotation.set(
-        restEuler.x + inertia.pitch,
-        restEuler.y + inertia.yaw,
-        restEuler.z + bob.roll * motionScale,
-      );
+      grip.position.copy(localPos);
+      grip.quaternion.copy(localQuat);
       return;
     }
     attachedCamera.updateMatrixWorld();
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
-    localPos.set(
-      restPosition.x + bob.x * motionScale - 0.312 * tuck,
-      restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
-      restPosition.z + 0.235 * tuck,
-    );
-    localPos.applyQuaternion(cameraQuat);
-    grip.position.copy(cameraPos).add(localPos);
-    localEuler.set(
-      restEuler.x + inertia.pitch,
-      restEuler.y + inertia.yaw,
-      restEuler.z + bob.roll * motionScale,
-      "YXZ",
-    );
-    localQuat.setFromEuler(localEuler);
+    grip.position.copy(localPos).applyQuaternion(cameraQuat).add(cameraPos);
     grip.quaternion.copy(cameraQuat).multiply(localQuat);
   };
 
@@ -271,6 +273,21 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
       grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * (1 - 0.49 * tuck));
       motionScale = motion.motionScale;
+      const rush = motion.dashing || motion.sliding;
+      const goal = rush ? 1 : motion.grounded ? 0 : 0.21;
+      const dt = THREE.MathUtils.clamp(delta, 0, 0.05);
+      const rate = rush ? 36 : 19;
+      const damping = rush ? 0.9 : 0.7;
+      // Exact damped oscillator step, including at low frame rates.
+      const decay = rate * damping;
+      const omega = rate * Math.sqrt(1 - damping * damping);
+      const envelope = Math.exp(-decay * dt);
+      const cosine = Math.cos(omega * dt);
+      const sine = Math.sin(omega * dt) / omega;
+      const offset = swing - goal;
+      swing = goal + envelope * (offset * cosine + (speed + decay * offset) * sine);
+      speed = envelope * (speed * cosine - (decay * speed + rate * rate * offset) * sine);
+      crouch = (motion.slideDepth ?? 0) * 0.031 * motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
@@ -305,7 +322,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         FIRST_PERSON_FLAME_LEAN_MAX,
       );
       const targetShaderLean = THREE.MathUtils.clamp(
-        -localVelocity.x * FIRST_PERSON_FLAME_SHADER_LEAN - motion.swayYaw * 5 * motionScale,
+        -localVelocity.x * FIRST_PERSON_FLAME_SHADER_LEAN -
+          (motion.swayYaw * 5 + speed * 0.043) * motionScale,
         -1.2,
         1.2,
       );

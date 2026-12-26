@@ -67,6 +67,7 @@ export interface ControllerState {
   moving: boolean;
   sprinting: boolean;
   sliding: boolean;
+  dashing: boolean;
   slideDepth: number;
   /** 0..1 dash charge. */
   stamina: number;
@@ -348,6 +349,7 @@ export class FirstPersonController {
     moving: false,
     sprinting: false,
     sliding: false,
+    dashing: false,
     slideDepth: 0,
     stamina: 1,
     staminaExhausted: false,
@@ -985,11 +987,10 @@ export class FirstPersonController {
     s.moving = this.velocity.lengthSq() > 0.0025;
     s.slideDepth = this.slideDepth;
     s.sliding = this.slideSpeed > 0;
-    s.sprinting =
-      this.running ||
-      s.sliding ||
-      (this.dashDirection.lengthSq() > 0 &&
-        this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration);
+    s.dashing =
+      this.dashDirection.lengthSq() > 0 &&
+      this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+    s.sprinting = this.running || s.sliding || s.dashing;
     s.stamina = 1 - this.dashCooldown / PACE.dash.cooldown;
     s.staminaExhausted = false;
     s.stridePhase = this.stridePhase;
