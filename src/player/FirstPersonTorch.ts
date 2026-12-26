@@ -15,6 +15,7 @@ import {
   setNoiseFlameWind,
   tickNoiseFlame,
 } from "../world/ProceduralFlameVfx";
+import { createTorchMaterial, shadeTorch } from "../world/TorchModel";
 import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFactory";
 
 // The hand light sits inside the basket. Bake its short-range response onto
@@ -24,55 +25,23 @@ function shadeHeldTorch(grip: THREE.Group, flame: THREE.Material) {
     THREE.BufferGeometry,
     THREE.MeshStandardMaterial | THREE.MeshBasicMaterial
   >;
-  const material = new THREE.MeshBasicMaterial({
-    map: body.material.map,
-    vertexColors: true,
-    fog: false,
-    // Mark the solid grip in the same exposure mask as the flame. Keep depth
-    // writes so the basket still occludes the coals and the base of the flame.
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.ZeroFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.ZeroFactor,
-  });
+  const material = createTorchMaterial();
+  material.fog = false;
   material.name = "Held torch firelight";
   const palette = noiseFlameHandles(flame)!;
-  const position = body.geometry.getAttribute("position");
-  const normal = body.geometry.getAttribute("normal");
-  const tones = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
-  body.geometry.setAttribute("color", tones);
   body.material = material;
-  // Keep the atlas visible. The lip faces the flame, the grip only sees bounced light.
-  const shade = () => {
-    const light = palette.uOuterColor.value.clone().lerp(palette.uCoreColor.value, 0.42);
-    const color = new THREE.Color();
-    for (let i = 0; i < position.count; i++) {
-      const x = -position.getX(i),
-        y = 0.96 - position.getY(i),
-        z = 0.61 - position.getZ(i);
-      const distance = Math.hypot(x, y, z);
-      const direct = Math.max(
-        0,
-        (normal.getX(i) * x + normal.getY(i) * y + normal.getZ(i) * z) / Math.max(0.01, distance),
-      );
-      const heat = (0.72 + 3.25 * direct) / (1 + 18 * distance * distance);
-      color.copy(light).multiplyScalar(heat).addScalar(0.14);
-      tones.setXYZ(i, color.r, color.g, color.b);
-    }
-    tones.needsUpdate = true;
-  };
-  shade();
+  const shade = (light: THREE.Color) => shadeTorch(body.geometry, light);
+  shade(palette.uOuterColor.value);
   return { material, shade };
 }
 
 /** Wall-torch mesh scale is authored for sconces; FP holds a tighter grip. */
-export const FIRST_PERSON_TORCH_SCALE = 0.48;
+export const FIRST_PERSON_TORCH_SCALE = 0.35;
 
 /** Camera-local rest pose: right hand, tip angled into the view cone. */
 export const FIRST_PERSON_TORCH_POSE = Object.freeze({
-  position: Object.freeze({ x: 0.48, y: -0.4, z: -0.5 }),
-  rotation: Object.freeze({ x: 0.4, y: -0.62, z: 0.14 }),
+  position: Object.freeze({ x: 0.39, y: -0.302, z: -0.62 }),
+  rotation: Object.freeze({ x: -0.11, y: -0.4, z: 0.21 }),
 });
 
 /** Max tip tilt from walk inertia (radians). */
@@ -148,14 +117,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     layer.blendSrcAlpha = THREE.ZeroFactor;
     layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   }
-  // Wall torch grip sits near (0, ~0, 0.61); pull that point to local origin.
-  assembly.root.position.set(0, -0.08, -0.61);
+  // The viewmodel origin is the palm centre on the bound shaft, +Y toward the fire.
+  assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   // Sink the base into the coals so the flame stays attached during a stride.
   assembly.flame.position.y -= 0.04;
-  assembly.flame.scale.x = 0.38;
   const firelight = shadeHeldTorch(
     grip,
     Array.isArray(flameMaterial) ? flameMaterial[0]! : flameMaterial,
@@ -286,7 +254,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       applyFlameMaterials((material) => {
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
-      firelight.shade();
+      firelight.shade(outer);
     },
     update(
       delta: number,
