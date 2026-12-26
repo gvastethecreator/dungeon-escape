@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 describe("Play HUD structure (Ash Binding)", () => {
-  test("keeps health left, timer top-center, and stones bottom-right", async () => {
+  test("keeps health left, timer top-center, and keys bottom-right", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="play-objective"');
     expect(host).not.toContain('id="play-toast"');
@@ -10,17 +10,17 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="look-sensitivity"');
     expect(host).toContain('class="health-orb"');
     expect(host).toContain('id="resolve-fill"');
-    expect(host).toContain('id="stamina-meter"');
-    expect(host).toContain('id="stamina-fill"');
-    expect(host).toContain("stamina-meter__track");
-    expect(host).not.toContain("stamina-meter__label");
+    expect(host).toContain('id="dash-meter"');
+    expect(host).toContain('id="dash-fill"');
+    expect(host).toContain("dash-meter__track");
+    expect(host).toContain('aria-label="Dash charge"');
     expect(host).not.toContain(">STAMINA</span>");
     expect(host).toContain("health-orb__liquid");
     expect(host).toContain("health-orb__mount");
     expect(host).toContain("health-orb__meniscus");
     expect(host).toContain("health-orb__specular");
     expect(host).toContain("health-orb__splatter");
-    expect(host).toContain('class="stone-sockets"');
+    expect(host).toContain('class="key-slots"');
     expect(host).toContain('class="play-progress"');
     expect(host).toContain('id="run-timer"');
     // Timer is a direct play-hud child so absolute top-center is viewport-relative.
@@ -39,7 +39,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="mobility-status"');
     expect(host).toContain('id="mobility-value"');
     expect(host).toContain("/assets/ui/pickup-icons/mobility.webp");
-    expect(host).toContain("/assets/ui/stone-icons/ember.webp");
+    expect(host).not.toContain("/assets/ui/stone-icons/");
     expect(host).toContain('id="slow-curse-status"');
     expect(host).toContain('id="frenzy-curse-status"');
     expect(host).toContain('id="gloom-curse-status"');
@@ -47,12 +47,13 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="hazard-status"');
     expect(host).toContain('id="hazard-overlay"');
     expect(host).toContain('datetime="PT0S"');
-    expect(host).toContain("stone-socket__empty");
-    expect(host).toContain("stone-socket__gem");
-    expect(host).toContain('data-stone="ember"');
-    expect(host).toContain('data-stone="ash"');
-    expect(host).toContain('data-stone="crypt"');
-    expect(host).toContain('data-stone="verdant"');
+    expect([...host.matchAll(/data-key="(\w+)"/g)].map((match) => match[1])).toEqual([
+      "bone",
+      "iron",
+      "eye",
+      "crown",
+    ]);
+    expect(host.match(/class="key-slot"/g)).toHaveLength(4);
     expect(host).not.toContain('class="map-head"');
     expect(host).toContain('id="map-toggle"');
     expect(host).toContain('aria-label="Expand map"');
@@ -159,7 +160,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host.indexOf('class="end-art"')).toBeLessThan(host.indexOf('id="end-particles"'));
     expect(await art.exists()).toBe(true);
     expect(art.size).toBeLessThan(400_000);
-    for (const id of ["end-time", "end-stones", "end-distance", "end-biome", "end-seed"])
+    for (const id of ["end-time", "end-keys", "end-distance", "end-biome", "end-seed"])
       expect(host).toContain(`id="${id}"`);
     expect(source).toContain("elements.endTime.textContent");
     expect(source).toContain("elements.endBiome.textContent");
@@ -183,13 +184,12 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toContain(".health-orb__mount");
     expect(css).toContain(".health-orb__splatter");
     expect(css).toContain("damage-red-wash");
-    expect(css).toContain(".stone-socket.is-bound .stone-socket__gem");
-    expect(css).toContain(".stamina-meter");
-    expect(css).toContain(".stamina-meter__fill");
-    expect(css).toContain(".stamina-meter.is-warn");
-    expect(css).toContain(".stamina-meter.is-critical");
-    expect(css).toContain(".stamina-meter.is-exhausted");
-    expect(css).not.toContain(".stamina-meter__label");
+    expect(css).toContain(".key-slot.is-held svg");
+    expect(css).toContain(".dash-meter");
+    expect(css).toContain(".dash-meter__fill");
+    expect(css).toContain('.dash-meter[aria-valuenow="100"] .dash-meter__fill');
+    expect(css).toContain(".dash-meter__track");
+    expect(css).toMatch(/\.key-slot svg\s*\{[^}]*fill:\s*none/);
     expect(css).toContain(".play-progress");
     expect(css).toContain(".run-timer");
     expect(css).toMatch(/\.run-timer\s*\{[\s\S]*left:\s*50%/);
@@ -209,7 +209,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toContain(".curse-status");
     expect(css).toContain(".curse-status--swarm");
     expect(css).toContain('.pickup-feedback[data-kind="swarm-curse"]');
-    expect(css).toMatch(/\.stone-socket\.is-bound \.stone-socket__gem\s*\{[\s\S]*opacity:\s*1/);
+    expect(css).toMatch(/\.key-slot\.is-held svg\s*\{[^}]*fill:\s*#/);
     expect(css).toContain(".map-toggle");
     expect(css).toContain(".hazard-status");
     expect(css).toContain(".play-objective.is-visible");

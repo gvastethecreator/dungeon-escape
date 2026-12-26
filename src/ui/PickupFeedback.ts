@@ -59,7 +59,7 @@ export interface PickupFeedbackProjection {
 
 /**
  * Resolve feedback kind and kicker from the same priority order as the Play host.
- * Map and clarity win over combat relics; curses outrank generic notice; stone wins next.
+ * Map and clarity win over combat relics; curses outrank generic notice; key wins next.
  * Kicker is only ITEM FOUND / CURSE FOUND (plus notice for non-loot lines).
  */
 export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFeedbackProjection {

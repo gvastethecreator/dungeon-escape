@@ -105,7 +105,7 @@ export const COPY = {
     phoenixEgg: "Phoenix egg equipped. Survives one death.",
     phoenixRevive: `Reborn at ${PHOENIX_REVIVE_RESOLVE} health. Annihilation pulse ignited.`,
     map: "Dungeon map found. Every room and route is now visible.",
-    mobility: "Speed and stamina boosted. Floor traps cannot harm you for 14 seconds.",
+    mobility: "Speed boosted. Floor traps cannot harm you for 14 seconds.",
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
     handTorch: `Torch lit for ${HAND_TORCH_DURATION_SECONDS} seconds. Nearby enemies flee or slow.`,
     swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",

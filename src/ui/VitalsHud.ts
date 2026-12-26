@@ -59,12 +59,12 @@ export function spawnOrbBloodSplash(): void {
 }
 
 /** Last painted state, so that an unchanged frame does not touch the DOM. */
-let lastStaminaHudKey = "";
+let lastDashPercent = -1;
 let lastResolveHudKey = "";
 
 /** Repaint both meters on the next update: a new dungeon starts. */
 export function resetVitalsHud(): void {
-  lastStaminaHudKey = "";
+  lastDashPercent = -1;
   lastResolveHudKey = "";
 }
 
@@ -85,27 +85,15 @@ export function showResolve(resolve: number): void {
   elements.healthOrb.setAttribute("aria-valuetext", `${shown} health`);
 }
 
-/** Stamina bar under the orb. */
-export function updateStaminaHud(ratio: number, exhausted: boolean, draining: boolean): void {
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const percent = Math.round(clamped * 100);
-  // Color follows fill so recharge recomposes: red → orange → yellow → green.
-  // Bands: empty red, <10% orange, <20% yellow, otherwise green (full).
-  const empty = percent <= 0;
-  const critical = !empty && percent < 10;
-  const warn = !empty && !critical && percent < 20;
-  const key = `${percent}|${empty ? 1 : 0}|${critical ? 1 : 0}|${warn ? 1 : 0}|${exhausted ? 1 : 0}|${draining ? 1 : 0}`;
-  if (key === lastStaminaHudKey) return;
-  lastStaminaHudKey = key;
-  const fill = `${percent}%`;
-  elements.staminaMeter.style.setProperty("--fill", fill);
-  elements.staminaMeter.classList.toggle("is-warn", warn);
-  elements.staminaMeter.classList.toggle("is-critical", critical);
-  elements.staminaMeter.classList.toggle("is-exhausted", empty);
-  elements.staminaMeter.classList.toggle("is-draining", draining && percent > 0);
-  elements.staminaMeter.setAttribute("aria-valuenow", String(percent));
-  elements.staminaMeter.setAttribute(
-    "aria-valuetext",
-    exhausted || empty ? `${percent} stamina, exhausted` : `${percent} stamina`,
-  );
+/** Never signal readiness during the last fraction of the cooldown. */
+export function updateDashHud(ratio: number): void {
+  const percent = Math.floor(Math.max(0, Math.min(1, ratio)) * 100);
+  if (percent === lastDashPercent) return;
+  lastDashPercent = percent;
+  const ready = percent === 100;
+  const { dashMeter, dashState } = elements;
+  dashState.textContent = ready ? "Ready" : `${percent}%`;
+  dashMeter.style.setProperty("--fill", `${percent}%`);
+  dashMeter.setAttribute("aria-valuenow", String(percent));
+  dashMeter.setAttribute("aria-valuetext", ready ? "Dash ready" : `Dash charging, ${percent}%`);
 }

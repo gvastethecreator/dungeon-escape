@@ -50,7 +50,7 @@ export function showObjectiveBanner(
 
 let pickupFeedbackAnimation: Animation | null = null;
 
-/** Short line under the crosshair for loot, stones and new weapons. */
+/** Short line under the crosshair for loot and keys. */
 export function showPickupFeedback(
   label: string,
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
@@ -59,8 +59,8 @@ export function showPickupFeedback(
   elements.pickupFeedbackText.textContent = label;
   elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
-  if (feedback.keyId) elements.pickupFeedback.dataset.stone = feedback.keyId;
-  else delete elements.pickupFeedback.dataset.stone;
+  if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
+  else delete elements.pickupFeedback.dataset.key;
   elements.pickupFeedback.classList.add("is-active");
   pickupFeedbackAnimation?.cancel();
   // Reduced motion keeps the text on screen for the same time, without the slide.

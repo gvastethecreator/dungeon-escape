@@ -288,10 +288,10 @@
       <!-- Play HUD: intro objective, health, run progress, minimap -->
       <aside class="play-hud" aria-label="Play status">
         <p id="play-objective" class="play-objective" role="status" aria-live="polite" hidden>
-          Find the four magic stones
+          Find the four keys
         </p>
 
-        <section class="play-vitals" aria-label="Health and stamina">
+        <section class="play-vitals" aria-label="Health and dash charge">
           <div
             class="health-orb"
             role="meter"
@@ -322,18 +322,20 @@
             <output id="resolve-value" class="health-orb__value">100</output>
           </div>
           <div
-            id="stamina-meter"
-            class="stamina-meter"
+            id="dash-meter"
+            class="dash-meter"
             role="meter"
-            aria-label="Stamina"
+            aria-label="Dash charge"
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow="100"
-            aria-valuetext="100 stamina"
+            aria-valuetext="Dash ready"
             style="--fill: 100%"
           >
-            <div class="stamina-meter__track" aria-hidden="true">
-              <div id="stamina-fill" class="stamina-meter__fill"></div>
+            <span aria-hidden="true">DASH</span
+            ><span id="dash-state" aria-hidden="true">Ready</span>
+            <div class="dash-meter__track" aria-hidden="true">
+              <div id="dash-fill" class="dash-meter__fill"></div>
             </div>
           </div>
         </section>
@@ -342,7 +344,7 @@
           >00:00</time
         >
 
-        <section class="play-progress" aria-label="Magic stones and status effects">
+        <section class="play-progress" aria-label="Keys and status effects">
           <div
             id="time-freeze-status"
             class="status-chip time-freeze-status"
@@ -643,62 +645,41 @@
             <span id="biome-event-label" class="biome-event-status__label"></span>
             <time id="biome-event-value" datetime="PT0S"></time>
           </div>
-          <ul class="stone-sockets" aria-label="Magic stone sockets">
-            <li class="stone-socket" data-stone="ember" title="Ember Core" aria-pressed="false">
-              <span class="stone-socket__empty" aria-hidden="true"></span>
-              <img
-                class="stone-socket__gem"
-                src="/assets/ui/stone-icons/ember.webp"
-                alt=""
-                width="48"
-                height="48"
-                decoding="async"
-                aria-hidden="true"
-              />
+          <ul class="key-slots" aria-label="Keys">
+            <li class="key-slot" data-key="bone" aria-label="Bone key, missing">
+              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
+                <path
+                  d="M13 15H9C5 20 0 14 4 10C0 5 7 1 10 7H22C25 1 32 5 28 10C32 14 27 20 23 15H19V24H25V28H19V32H28V37H19V42H13Z"
+                />
+                <circle cx="16" cy="10" r="2" />
+              </svg>
             </li>
-            <li class="stone-socket" data-stone="ash" title="Ash Vein" aria-pressed="false">
-              <span class="stone-socket__empty" aria-hidden="true"></span>
-              <img
-                class="stone-socket__gem"
-                src="/assets/ui/stone-icons/ash.webp"
-                alt=""
-                width="48"
-                height="48"
-                decoding="async"
-                aria-hidden="true"
-              />
+            <li class="key-slot" data-key="iron" aria-label="Iron key, missing">
+              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
+                <path
+                  d="M13 18L5 11L16 2L27 11L19 18V24H25V28H19V32H28V37H19V42H13ZM11 11L16 7L21 11L16 15Z"
+                />
+                <circle cx="16" cy="10" r="2" />
+              </svg>
             </li>
-            <li class="stone-socket" data-stone="crypt" title="Crypt Shard" aria-pressed="false">
-              <span class="stone-socket__empty" aria-hidden="true"></span>
-              <img
-                class="stone-socket__gem"
-                src="/assets/ui/stone-icons/crypt.webp"
-                alt=""
-                width="48"
-                height="48"
-                decoding="async"
-                aria-hidden="true"
-              />
+            <li class="key-slot" data-key="eye" aria-label="Eye key, missing">
+              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
+                <path
+                  d="M13 18Q6 17 1 10Q16 -5 31 10Q26 17 19 18V24H25V28H19V32H28V37H19V42H13ZM6 10Q16 0 26 10Q16 20 6 10Z"
+                />
+                <circle cx="16" cy="10" r="3" />
+              </svg>
             </li>
-            <li
-              class="stone-socket"
-              data-stone="verdant"
-              title="Verdant Heart"
-              aria-pressed="false"
-            >
-              <span class="stone-socket__empty" aria-hidden="true"></span>
-              <img
-                class="stone-socket__gem"
-                src="/assets/ui/stone-icons/verdant.webp"
-                alt=""
-                width="48"
-                height="48"
-                decoding="async"
-                aria-hidden="true"
-              />
+            <li class="key-slot" data-key="crown" aria-label="Crown key, missing">
+              <svg viewBox="0 0 32 44" fill-rule="evenodd" aria-hidden="true">
+                <path
+                  d="M13 18H6L3 4L11 10L16 1L21 10L29 4L26 18H19V24H25V28H19V32H28V37H19V42H13Z"
+                />
+                <circle cx="16" cy="10" r="2" />
+              </svg>
             </li>
           </ul>
-          <strong id="stone-count" class="visually-hidden">0/4</strong>
+          <strong id="key-count" class="visually-hidden">0/4</strong>
         </section>
 
         <aside id="map-panel" class="map-panel" aria-label="Dungeon map">
@@ -716,7 +697,7 @@
           <canvas
             id="minimap"
             role="img"
-            aria-label="Dungeon map, exit, stones and player"
+            aria-label="Dungeon map, gate, keys and player"
             width="196"
             height="150"
           ></canvas>
@@ -732,10 +713,10 @@
         class="pickup-feedback"
         role="status"
         aria-live="polite"
-        data-kind="stone"
+        data-kind="key"
       >
         <small id="pickup-feedback-kicker">ITEM FOUND</small>
-        <strong id="pickup-feedback-text">Magic stone</strong>
+        <strong id="pickup-feedback-text">Key</strong>
       </div>
       <div class="crt-overlay" aria-hidden="true"></div>
       <div class="reticle" aria-hidden="true"><i></i></div>
@@ -1435,7 +1416,7 @@
           <header class="end-summary">
             <small id="end-kicker">Run interrupted</small>
             <h1 id="end-title">The ash claims you</h1>
-            <p id="end-copy">The stones remain unbound.</p>
+            <p id="end-copy">The keys remain unbound.</p>
           </header>
           <dl class="end-scoreboard" aria-label="Final result">
             <div class="end-scoreboard__score">
@@ -1459,8 +1440,8 @@
           </dl>
           <dl id="end-results" class="end-results" aria-label="Run details">
             <div>
-              <dt>Stones</dt>
-              <dd id="end-stones">4 / 4</dd>
+              <dt>Keys</dt>
+              <dd id="end-keys">4 / 4</dd>
             </div>
             <div>
               <dt>Distance</dt>

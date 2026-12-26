@@ -203,7 +203,7 @@ import {
   showObjectiveBanner,
   showPickupFeedback,
 } from "./ui/PlayBanners";
-import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateStaminaHud } from "./ui/VitalsHud";
+import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
 import "./styles.css";
 import "./styles/editor.css";
 
@@ -2266,7 +2266,7 @@ async function activateDungeon(
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   damageTimer = 0;
   resetVitalsHud();
-  updateStaminaHud(1, false, false);
+  updateDashHud(1);
   playView.reset();
   runHud.resetQuest(state.quest.gateOpen);
   if (persistBuild) {
@@ -3638,7 +3638,7 @@ function frame(now: number): void {
     damageHitActive = false;
     elements.damage.classList.remove("is-hit");
   }
-  updateStaminaHud(result.stamina, result.staminaExhausted, simulationActive && player.sprinting);
+  updateDashHud(result.stamina);
   if (simulationActive && result.footstep) {
     const liquids = world.getActiveFloorRuntime()?.liquidKit;
     audio.playFootstep(

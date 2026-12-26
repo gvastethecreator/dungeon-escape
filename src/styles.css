@@ -1,5 +1,5 @@
 /* Dungeon Escape chrome — Ash Binding HUD system.
-   Play: scene first. Resolve + stone sockets + objective + map.
+   Play: scene first. Resolve + key slots + objective + map.
    Pause/editor: denser product tools with the same material tokens. */
 
 @font-face {
@@ -36,9 +36,6 @@
   --bone-dim: #9a968a;
   --danger: #8b423b;
   --ember: #c45a32;
-  --stone-ash: #a39e90;
-  --stone-crypt: #6d7f94;
-  --stone-verdant: #6a8a6e;
   /* Thick ghost borders — 1% bone, heavy stroke */
   --edge-w: 3px;
   --edge-w-strong: 4px;
@@ -2138,212 +2135,81 @@ kbd {
     0 0 12px rgb(200 30 30 / 55%);
 }
 
-/* Four empty sockets — fill with stone art when bound */
-.stone-sockets {
+.key-slots {
   display: grid;
   grid-template-columns: repeat(4, 52px);
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
-.stone-socket {
-  --socket: var(--bone);
-  --gem: none;
-  position: relative;
+.key-slot {
   display: grid;
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 1px solid rgb(201 197 184 / 12%);
-  border-radius: 7px;
-  background: linear-gradient(160deg, rgb(14 15 16 / 70%) 0%, rgb(5 6 7 / 82%) 100%);
-  box-shadow:
-    inset 0 0 0 1px rgb(0 0 0 / 40%),
-    0 2px 6px rgb(0 0 0 / 35%);
-  overflow: hidden;
+  border: 1px solid #ffffff38;
+  border-radius: 5px;
+  background: rgb(10 10 10 / 86%);
+  box-shadow: 0 2px 6px #0008;
 }
-
-.stone-socket__empty {
-  position: absolute;
-  inset: 7px;
-  border: 1px dashed rgb(201 197 184 / 16%);
-  border-radius: 4px;
-  opacity: 0.7;
-  transition: opacity 160ms ease;
+.key-slot svg {
+  height: 82%;
+  width: 82%;
+  fill: none;
+  stroke: #adaba6;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
 }
-
-.stone-socket__empty::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border: 1px solid rgb(201 197 184 / 18%);
-  transform: translate(-50%, -50%) rotate(45deg);
+.key-slot.is-held {
+  border-color: #daab63;
+  background: linear-gradient(#382716, #110e0a);
 }
-
-/* Real <img> icons — opacity only while the stone is bound. */
-.stone-socket__gem {
-  position: absolute;
-  inset: 3px;
-  z-index: 1;
-  width: calc(100% - 6px);
-  height: calc(100% - 6px);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  object-fit: contain;
-  object-position: center;
-  image-rendering: auto;
-  opacity: 0;
-  transform: scale(0.9);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--socket) 50%, transparent));
-  pointer-events: none;
-  transition:
-    opacity 220ms ease,
-    transform 220ms ease;
+.key-slot.is-held svg {
+  fill: #f4ce82;
+  stroke: #ffe5ae;
+  filter: drop-shadow(0 0 4px #ec9e4288);
 }
-
-.stone-socket[data-stone="ember"] {
-  --socket: var(--ember);
+.key-slot.is-held[data-key="bone"] svg {
+  fill: #fff0cb;
 }
-.stone-socket[data-stone="ash"] {
-  --socket: #cfc8b6;
+.key-slot.is-held[data-key="iron"] svg {
+  fill: #dedcd5;
+  stroke: #fff;
 }
-.stone-socket[data-stone="crypt"] {
-  --socket: var(--stone-crypt);
+.key-slot.is-held circle {
+  fill: #b63719;
+  stroke: #ffe195;
+  stroke-width: 1;
 }
-.stone-socket[data-stone="verdant"] {
-  --socket: var(--stone-verdant);
-}
-
-.stone-socket.is-bound {
-  border-color: color-mix(in srgb, var(--socket) 40%, transparent);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--socket) 18%, transparent),
-    0 0 10px color-mix(in srgb, var(--socket) 22%, transparent);
-}
-
-.stone-socket.is-bound .stone-socket__empty {
-  opacity: 0;
-}
-
-.stone-socket.is-bound .stone-socket__gem {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.play-vitals.is-restored {
-  animation: resolve-restored 420ms steps(5);
-}
-
-/* Sprint stamina — compact iron track under the health phial.
-   Fill bands: full/healthy green, <20% yellow, <10% orange, empty red.
-   Colors recompose as the bar recharges through those bands. */
-.stamina-meter {
-  --fill: 100%;
-  /* Healthy / full — green */
-  --stamina-hi: #8fd86a;
-  --stamina-mid: #4eaa3a;
-  --stamina-lo: #2a6a22;
-  --stamina-glow: rgb(90 200 70 / 30%);
-  --stamina-sheen: rgb(200 255 170 / 35%);
+.dash-meter {
   display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
   width: 112px;
-  padding: 0 2px;
-  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 55%));
+  font: 12px/1.3 var(--font-pixel);
+  color: #eee;
+  text-shadow: 0 1px 3px #000;
+  filter: drop-shadow(0 1px 3px #000);
 }
-
-.stamina-meter__track {
-  position: relative;
-  height: 11px;
-  overflow: hidden;
-  border: 1px solid rgb(201 197 184 / 28%);
-  border-radius: 2px;
-  background: linear-gradient(180deg, rgb(18 16 14 / 92%) 0%, rgb(8 7 6 / 96%) 100%);
-  box-shadow:
-    inset 0 1px 3px rgb(0 0 0 / 70%),
-    0 0 0 1px rgb(0 0 0 / 35%);
+.dash-meter__track {
+  grid-column: 1/-1;
+  height: 9px;
+  border: 1px solid #ffffff70;
+  background: #111;
+  transform: skewX(-16deg);
 }
-
-.stamina-meter__fill {
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  left: 1px;
+.dash-meter__fill {
+  height: 100%;
   width: var(--fill);
-  max-width: calc(100% - 2px);
-  border-radius: 1px;
-  background: linear-gradient(
-    180deg,
-    var(--stamina-hi) 0%,
-    var(--stamina-mid) 48%,
-    var(--stamina-lo) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--stamina-sheen),
-    0 0 8px var(--stamina-glow);
-  transition:
-    width 80ms linear,
-    background-color 220ms ease,
-    box-shadow 220ms ease;
+  background: #cd7240;
 }
-
-/* < 20% — yellow */
-.stamina-meter.is-warn {
-  --stamina-hi: #f0d84a;
-  --stamina-mid: #c9a820;
-  --stamina-lo: #7a6410;
-  --stamina-glow: rgb(220 190 40 / 34%);
-  --stamina-sheen: rgb(255 245 160 / 35%);
+.dash-meter[aria-valuenow="100"] {
+  color: #ffdf9c;
 }
-
-/* < 10% — orange */
-.stamina-meter.is-critical {
-  --stamina-hi: #f0a040;
-  --stamina-mid: #c86818;
-  --stamina-lo: #7a3a0c;
-  --stamina-glow: rgb(230 120 40 / 36%);
-  --stamina-sheen: rgb(255 200 140 / 32%);
-}
-
-/* Empty / exhausted — red (track tint so empty state stays readable) */
-.stamina-meter.is-exhausted {
-  --stamina-hi: #e05048;
-  --stamina-mid: #a02822;
-  --stamina-lo: #5a1410;
-  --stamina-glow: rgb(200 50 40 / 28%);
-  --stamina-sheen: rgb(255 140 120 / 22%);
-}
-
-.stamina-meter.is-exhausted .stamina-meter__track {
-  border-color: rgb(200 70 60 / 45%);
-  box-shadow:
-    inset 0 1px 3px rgb(0 0 0 / 70%),
-    0 0 0 1px rgb(0 0 0 / 35%),
-    0 0 8px rgb(180 40 30 / 35%);
-}
-
-.stamina-meter.is-draining .stamina-meter__fill {
-  animation: stamina-drain-pulse 520ms ease-in-out infinite alternate;
-}
-
-@keyframes stamina-drain-pulse {
-  from {
-    filter: brightness(1);
-  }
-  to {
-    filter: brightness(1.12);
-  }
-}
-
-.has-relic .stone-sockets {
-  box-shadow: 0 0 0 1px rgb(222 216 200 / 18%);
-  border-radius: 8px;
+.dash-meter[aria-valuenow="100"] .dash-meter__fill {
+  background: linear-gradient(#fff0bd, #e4a444);
+  box-shadow: 0 0 7px #ffaf4370;
 }
 
 /* Compact map with one keyboard hint at its top-right edge. */
@@ -3430,17 +3296,8 @@ kbd {
   overflow: visible;
 }
 
-.pickup-feedback[data-stone="ember"] strong {
-  color: var(--ember);
-}
-.pickup-feedback[data-stone="ash"] strong {
-  color: var(--stone-ash);
-}
-.pickup-feedback[data-stone="crypt"] strong {
-  color: var(--stone-crypt);
-}
-.pickup-feedback[data-stone="verdant"] strong {
-  color: var(--stone-verdant);
+.pickup-feedback[data-key] strong {
+  color: #ffda94;
 }
 .pickup-feedback[data-kind="flask"] strong {
   color: #f1a2aa;
@@ -4540,10 +4397,10 @@ kbd {
   .health-orb__value {
     font-size: 16px;
   }
-  .stamina-meter {
+  .dash-meter {
     width: 92px;
   }
-  .stone-sockets {
+  .key-slots {
     grid-template-columns: repeat(4, 42px);
     gap: 7px;
   }
@@ -4551,7 +4408,7 @@ kbd {
   .run-timer {
     font-size: clamp(24px, 6.5vw, 32px);
   }
-  .stone-socket {
+  .key-slot {
     width: 42px;
     height: 42px;
   }
@@ -4841,14 +4698,14 @@ kbd {
   .health-orb__value {
     font-size: 15px;
   }
-  .stamina-meter {
+  .dash-meter {
     width: 80px;
   }
-  .stone-sockets {
+  .key-slots {
     grid-template-columns: repeat(4, 36px);
     gap: 6px;
   }
-  .stone-socket {
+  .key-slot {
     width: 36px;
     height: 36px;
   }

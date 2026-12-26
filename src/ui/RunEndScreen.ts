@@ -300,7 +300,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       const player = controller.getState();
       elements.endResults.hidden = false;
       elements.endTime.textContent = formatTime(result.runSeconds);
-      elements.endStones.textContent = `${quest.keysFound} / ${quest.keysTotal}`;
+      elements.endKeys.textContent = `${quest.keysFound} / ${quest.keysTotal}`;
       elements.endDistance.textContent = `${Math.round(player.distanceTravelled)} m`;
       const biome = activeMood?.label ?? "Unknown";
       const seed = run.dungeon?.seed ?? "Unknown";

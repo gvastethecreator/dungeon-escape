@@ -1,12 +1,12 @@
 /**
- * The run HUD: clock, weapon chip, stone sockets, power chips and floor hazard. Each
+ * The run HUD: clock, shotgun shells, key slots, power chips and floor hazard. Each
  * sync writes to the page only when its value changed.
  */
 import type { PlayRuntimeState } from "../game/PlayRuntime";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
 import { elements } from "./AppElements";
-import type { KeyId } from "./copy";
+import { keyLabel, type KeyId } from "./copy";
 import { formatRunClock } from "../game/DifficultyDirector";
 import { PlayStatusHud } from "./PlayStatusHud";
 
@@ -137,7 +137,7 @@ export class RunHud {
     this.syncHazard(NO_HAZARD);
   }
 
-  /** The next sync repaints the sockets. An open gate is not announced again. */
+  /** The next sync repaints the slots. An open gate is not announced again. */
   resetQuest(gateOpen: boolean): void {
     this.keysFound = -1;
     this.gateOpen = false;
@@ -151,14 +151,14 @@ export class RunHud {
     this.keysFound = keysFound;
     this.gateOpen = gateOpen;
 
-    elements.stoneCount.textContent = `${keysFound}/${quest.keysTotal}`;
-    for (const socket of elements.stoneSockets) {
-      const id = socket.dataset.stone as KeyId | undefined;
-      const bound = id ? quest.foundKeyIds.includes(id) : false;
-      socket.classList.toggle("is-bound", bound);
-      socket.setAttribute("aria-pressed", String(bound));
+    elements.keyCount.textContent = `${keysFound}/${quest.keysTotal}`;
+    for (const slot of elements.keySlots) {
+      const id = slot.dataset.key as KeyId;
+      const held = quest.foundKeyIds.includes(id);
+      slot.classList.toggle("is-held", held);
+      slot.setAttribute("aria-label", `${keyLabel(id)}, ${held ? "collected" : "missing"}`);
     }
-    elements.shell.classList.toggle("has-relic", gateOpen);
+    elements.shell.dataset.gateOpen = String(gateOpen);
     elements.shell.dataset.keys = String(keysFound);
 
     if (!gateOpen || quest.escaped || this.gateAnnounced) return false;

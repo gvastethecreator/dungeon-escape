@@ -31,7 +31,6 @@ NEAREST_PREFIXES = (
 NEAREST_FILES = {"assets/sprites/iron-ash-items.png"}
 AUTHORED_RUNTIME_PREFIXES = (
     "assets/ui/pickup-icons/",
-    "assets/ui/key-icons/",
     "assets/ui/biome-screens/",
 )
 AUTHORED_RUNTIME_FILES = {

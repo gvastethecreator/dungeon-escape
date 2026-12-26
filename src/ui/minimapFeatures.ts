@@ -51,7 +51,7 @@ export interface MinimapFeatures {
   phoenixEgg?: MinimapCell;
   /** Full-map scroll pickup. */
   map?: MinimapCell;
-  /** Sprint/stamina/trap-immunity draught. */
+  /** Speed and trap immunity draught. */
   mobility?: MinimapCell;
   /** Temporary fog-clear clarity phial. */
   clarity?: MinimapCell;
