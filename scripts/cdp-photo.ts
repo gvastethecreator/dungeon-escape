@@ -1028,9 +1028,9 @@ try {
         }));
         const ctrl = diag.getController();
         ctrl.setEnabled(true);
-        ctrl.setVirtualAction('forward', true);
-        ctrl.setVirtualAction('sprint', true);
-        ctrl.setVirtualAction('turnRight', true);
+        document.querySelector('[data-move="forward"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="dash"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="turnRight"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,pointerType:'touch'}));
         return {
           status: 'STARTED',
           renderer,
@@ -1064,9 +1064,9 @@ try {
         expression: `(() => {
         const diag = window.__THREE_GAME_DIAGNOSTICS__;
         const ctrl = diag.getController();
-        ctrl.setVirtualAction('forward', false);
-        ctrl.setVirtualAction('sprint', false);
-        ctrl.setVirtualAction('turnRight', false);
+        document.querySelector('[data-move="forward"]').dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="dash"]').dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="turnRight"]').dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerType:'touch'}));
         const scene = document.querySelector('#scene');
         return {
           renderer: diag.getRenderer(),

@@ -204,8 +204,8 @@ async function main(): Promise<void> {
         }));
         const ctrl = diag.getController();
         ctrl.setEnabled(true);
-        ctrl.setVirtualAction('forward', true);
-        ctrl.setVirtualAction('turnRight', true);
+        document.querySelector('[data-move="forward"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="turnRight"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,pointerType:'touch'}));
         return performance.now();
       })()`,
       returnByValue: true,
@@ -229,8 +229,8 @@ async function main(): Promise<void> {
         const gaps = globalThis.__frameGapSnapshot?.() ?? null;
         const renderer = diag?.getRenderer?.() ?? null;
         const ctrl = diag?.getController?.();
-        ctrl?.setVirtualAction('forward', false);
-        ctrl?.setVirtualAction('turnRight', false);
+        document.querySelector('[data-move="forward"]').dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerType:'touch'}));
+        document.querySelector('[data-move="turnRight"]').dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerType:'touch'}));
         return JSON.stringify({ info, gaps, renderer, ua: navigator.userAgent });
       })()`,
       returnByValue: true,

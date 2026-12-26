@@ -133,7 +133,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
       void audio.unlock();
       pause.touchActive = true;
       audio.setPaused(false);
-      button.setPointerCapture(event.pointerId);
+      if (event.isTrusted) button.setPointerCapture(event.pointerId);
       input.setTouch(action, true);
     });
     button.addEventListener("pointerup", release);
