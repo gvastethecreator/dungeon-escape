@@ -6,6 +6,7 @@ import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
+  Fn,
   attribute,
   clamp,
   dot,
@@ -89,11 +90,20 @@ export function createEnemyBillboardMaterialTsl(
   const red = vec3(1, 0.002, 0.001).mul(
     select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)),
   );
-  nodeMaterial.colorNode = vec4(frozenRgb.mul(shade), texture(map).a);
+  const texel = texture(map, atlasFrameAttr.xy.add(uv().mul(atlasFrameAttr.zw)));
+  nodeMaterial.colorNode = vec4(frozenRgb.mul(shade), texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))
     .mul(smoothstep(0.5, 0.92, depth));
-  nodeMaterial.emissiveNode = materialEmissive
+  // Frame binding chooses the icy markings after construction. Resolve the
+  // binding at graph build time, reusing the exact per-instance atlas UV.
+  const emission = Fn(() => {
+    if (!material.emissiveMap) return vec3(materialEmissive);
+    return texel.rgb
+      .mul(reference("emissive", "color", material))
+      .mul(reference("emissiveIntensity", "float", material));
+  })();
+  nodeMaterial.emissiveNode = emission
     .mul(shade)
     .add(red)
     .mul(float(1).sub(enemyFreeze.mul(0.72)));
