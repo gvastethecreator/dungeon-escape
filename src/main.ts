@@ -2177,7 +2177,10 @@ async function activateDungeon(
   // reclaim, then build the next floor. No yield without a cover — that flashed
   // empty frames and could stall the first New Game path.
   const worldStartedAt = performance.now();
-  let state = await playRuntime.loadWithYield({ dungeon, mood, loadTrace: trace }, yieldIfCovered);
+  let state = await playRuntime.loadWithYield(
+    { dungeon, mood, loadTrace: trace, runtimeProgress: options.restore?.runtimeProgress },
+    yieldIfCovered,
+  );
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   const worldBuildMs = performance.now() - worldStartedAt;
   // Only re-upload textures whose sampling filters actually changed.

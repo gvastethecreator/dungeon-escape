@@ -225,7 +225,6 @@ export interface WorldUpdate {
 
 interface DungeonWorldLoadOptions {
   carryPhoenix?: boolean;
-  stack?: readonly DungeonData[];
   loadTrace?: DungeonLoadPhaseObserver;
 }
 
@@ -265,13 +264,7 @@ export class DungeonWorld {
   private readonly staticScene: StaticDungeonScene;
   private disposed = false;
   private staticHandles: StaticDungeonSceneHandles = StaticDungeonScene.emptyHandles();
-  /** Canonical resident lookup for rebinds. Aggregate scene handles stay legacy-only. */
-  private readonly residentFloorRuntimesByIndex = new Map<number, ResidentFloorRuntime>();
-  /** Interactions update this owner only. Rebind changes this pointer without rebuilding. */
   private activeFloorRuntime: ResidentFloorRuntime | null = null;
-  /** Enemy ownership follows the static resident floor owner exactly once. */
-  private readonly residentEnemyRuntimesByIndex = new Map<number, ResidentEnemyRuntimeOwner>();
-  /** Rebind swaps this pointer. Inactive slabs never simulate or present enemies. */
   private activeEnemyRuntime: ResidentEnemyRuntimeOwner | null = null;
   private readonly enemyShadowMaterial: THREE.MeshBasicMaterial;
   private pickupBurstPool: PickupBurstPool | null = null;
@@ -361,7 +354,7 @@ export class DungeonWorld {
     spawn: { x: 0, y: 0 },
   };
   private minimapFeatures: MinimapFeatures = this.emptyMinimapFeatures;
-  /** Active cached projection; rebinds replace only this pointer. */
+  /** Cached projection of the current map. */
   private activeMinimapProjection: ResidentMinimapProjection | null = null;
   private minimapFeatureRevision = 0;
   private readonly collectedKeys = new Set<KeyId>();
@@ -429,50 +422,17 @@ export class DungeonWorld {
     this.stats = this.staticScene.stats;
   }
 
-  private borrowStaticHandles(handles: StaticDungeonSceneHandles, activeFloorIndex: number): void {
+  private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
     this.staticHandles = handles;
-    this.residentFloorRuntimesByIndex.clear();
-    for (const runtime of handles.residentFloors) {
-      this.residentFloorRuntimesByIndex.set(runtime.floorIndex, runtime);
-    }
-    this.bindActiveFloorRuntime(activeFloorIndex);
+    this.activeFloorRuntime = handles.residentFloors[0] ?? null;
+    this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 
   private releaseStaticHandles(): void {
     this.activeFloorRuntime = null;
     this.activeEnemyRuntime = null;
     this.activeMinimapProjection = null;
-    this.residentFloorRuntimesByIndex.clear();
-    this.residentEnemyRuntimesByIndex.clear();
     this.staticHandles = StaticDungeonScene.emptyHandles();
-  }
-
-  private bindActiveFloorRuntime(floorIndex: number): void {
-    const requested = Number.isFinite(floorIndex) ? Math.floor(floorIndex) : 0;
-    const runtime = this.residentFloorRuntimesByIndex.get(requested) ?? null;
-    this.activeFloorRuntime = runtime;
-    this.staticScene.setActiveFloor(runtime?.floorIndex ?? requested);
-    this.bindActiveMinimapProjection(runtime);
-    this.bindActiveEnemyRuntime(runtime?.floorIndex ?? requested);
-  }
-
-  private bindActiveEnemyRuntime(floorIndex: number): void {
-    const requested = Number.isFinite(floorIndex) ? Math.floor(floorIndex) : 0;
-    const runtime = this.residentEnemyRuntimesByIndex.get(requested) ?? null;
-    if (this.activeEnemyRuntime === runtime) return;
-    for (const candidate of this.residentEnemyRuntimesByIndex.values()) {
-      candidate.setActive(candidate === runtime);
-    }
-    this.activeEnemyRuntime = runtime;
-    const slabY = runtime?.floorSlabY ?? 0;
-    if (this.enemyMotionTrailVfx) {
-      this.enemyMotionTrailVfx.root.position.y = slabY;
-      this.enemyMotionTrailVfx.resetForRebind();
-    }
-    if (this.timeFreezeVfx) {
-      this.timeFreezeVfx.root.position.y = slabY;
-      this.timeFreezeVfx.resetForRebind();
-    }
   }
 
   /** Stable RDL-14 owner seam for consumers that need active-floor state. */
@@ -485,12 +445,6 @@ export class DungeonWorld {
     return this.activeEnemyRuntime;
   }
 
-  /** Read-only lookup for resident enemy diagnostics and focused tests. */
-  getResidentEnemyRuntime(floorIndex: number): ResidentEnemyRuntime | null {
-    const requested = Number.isFinite(floorIndex) ? Math.floor(floorIndex) : 0;
-    return this.residentEnemyRuntimesByIndex.get(requested) ?? null;
-  }
-
   /** Per-floor build accounting. This allocates only for explicit diagnostics. */
   getResidentEnemyBuildDiagnostics(): readonly {
     floorIndex: number;
@@ -500,14 +454,18 @@ export class DungeonWorld {
     rawBatches: number;
     buildDurationMs: number;
   }[] {
-    return [...this.residentEnemyRuntimesByIndex.values()].map((runtime) => ({
-      floorIndex: runtime.floorIndex,
-      seats: runtime.seatCount,
-      active: runtime.activeCount,
-      reserve: runtime.reserveCount,
-      rawBatches: runtime.rawBatchCount,
-      buildDurationMs: runtime.buildDurationMs,
-    }));
+    const runtime = this.activeEnemyRuntime;
+    if (!runtime) return [];
+    return [
+      {
+        floorIndex: runtime.floorIndex,
+        seats: runtime.seatCount,
+        active: runtime.activeCount,
+        reserve: runtime.reserveCount,
+        rawBatches: runtime.rawBatchCount,
+        buildDurationMs: runtime.buildDurationMs,
+      },
+    ];
   }
 
   /** Compatibility read views. They always point at the active runtime. */
@@ -597,23 +555,9 @@ export class DungeonWorld {
     mood: DungeonMood = getDungeonMood("ash"),
     options: DungeonWorldLoadOptions = {},
   ): void {
-    // Floor transitions pass carryPhoenix so loot planning can skip a second egg.
-    const carryPhoenix = options.carryPhoenix ? this.powers.phoenixCharges : 0;
     this.clear();
-    this.powers.phoenixCharges = carryPhoenix;
-    this.populateDungeon(dungeon, mood, options.stack, options.loadTrace);
-  }
-
-  /**
-   * Point simulation at another slab of an already-built multi-floor stack.
-   * Does not rebuild meshes or colliders.
-   */
-  rebindActiveDungeon(dungeon: DungeonData): void {
-    if ((this.dungeon?.floor?.index ?? 0) !== (dungeon.floor?.index ?? 0)) {
-      this.powers.swarmCurseActive = false;
-    }
-    this.dungeon = dungeon;
-    this.bindActiveFloorRuntime(dungeon.floor?.index ?? 0);
+    this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
+    this.populateDungeon(dungeon, mood, options.loadTrace);
   }
 
   /** Tests and load barriers finish queued floor dressing without waiting for play frames. */
@@ -632,93 +576,59 @@ export class DungeonWorld {
     yieldToMain: () => Promise<void>,
     options: DungeonWorldLoadOptions = {},
   ): Promise<void> {
-    const carryPhoenix = options.carryPhoenix ? this.powers.phoenixCharges : 0;
     this.clear();
-    this.powers.phoenixCharges = carryPhoenix;
+    this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
     await yieldToMain();
-    await this.populateDungeonWithYield(
-      dungeon,
-      mood,
-      yieldToMain,
-      options.stack,
-      options.loadTrace,
-    );
+    await this.populateDungeonWithYield(dungeon, mood, yieldToMain, options.loadTrace);
   }
 
   private populateDungeon(
     dungeon: DungeonData,
     mood: DungeonMood,
-    stack?: readonly DungeonData[],
     loadTrace?: DungeonLoadPhaseObserver,
   ): void {
-    const { residentFloors, residentPlan } = this.prepareDungeonPopulation(
-      dungeon,
-      mood,
-      stack,
-      loadTrace,
-    );
+    const residentPlan = this.prepareDungeonPopulation(dungeon, mood, loadTrace);
     loadTrace?.begin("sceneCommit");
     try {
-      const staticHandles =
-        residentFloors.length > 1
-          ? this.staticScene.buildStack(residentFloors, mood, this.decorDensity, residentPlan)
-          : this.staticScene.build(dungeon, mood, this.decorDensity, residentPlan);
-      this.borrowStaticHandles(staticHandles, dungeon.floor?.index ?? 0);
+      const staticHandles = this.staticScene.build(dungeon, mood, this.decorDensity, residentPlan);
+      this.borrowStaticHandles(staticHandles);
     } finally {
       loadTrace?.end("sceneCommit");
     }
-    this.finishDungeonPopulation(dungeon, residentFloors, loadTrace);
+    this.finishDungeonPopulation(dungeon, loadTrace);
   }
 
   private async populateDungeonWithYield(
     dungeon: DungeonData,
     mood: DungeonMood,
     yieldToMain: () => Promise<void>,
-    stack?: readonly DungeonData[],
     loadTrace?: DungeonLoadPhaseObserver,
   ): Promise<void> {
     await yieldToMain();
-    const { residentFloors, residentPlan } = this.prepareDungeonPopulation(
-      dungeon,
-      mood,
-      stack,
-      loadTrace,
-    );
+    const residentPlan = this.prepareDungeonPopulation(dungeon, mood, loadTrace);
     await yieldToMain();
     loadTrace?.begin("sceneCommit");
     try {
-      const staticHandles =
-        residentFloors.length > 1
-          ? await this.staticScene.buildStackWithYield(
-              residentFloors,
-              mood,
-              this.decorDensity,
-              yieldToMain,
-              residentPlan,
-            )
-          : await this.staticScene.buildWithYield(
-              dungeon,
-              mood,
-              this.decorDensity,
-              yieldToMain,
-              residentPlan,
-            );
-      this.borrowStaticHandles(staticHandles, dungeon.floor?.index ?? 0);
+      const staticHandles = await this.staticScene.buildWithYield(
+        dungeon,
+        mood,
+        this.decorDensity,
+        yieldToMain,
+        residentPlan,
+      );
+      this.borrowStaticHandles(staticHandles);
     } finally {
       loadTrace?.end("sceneCommit");
     }
-    await this.finishDungeonPopulationWithYield(dungeon, residentFloors, loadTrace, yieldToMain);
+    this.finishDungeonPopulation(dungeon, loadTrace);
+    await yieldToMain();
   }
 
   private prepareDungeonPopulation(
     dungeon: DungeonData,
     mood: DungeonMood,
-    stack?: readonly DungeonData[],
     loadTrace?: DungeonLoadPhaseObserver,
-  ): {
-    residentFloors: readonly DungeonData[];
-    residentPlan: ResidentDungeonPlan;
-  } {
+  ): ResidentDungeonPlan {
     this.dungeon = dungeon;
     this.activeMood = mood;
     // Skip a second egg if the player already carries a phoenix charge.
@@ -733,11 +643,9 @@ export class DungeonWorld {
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.playerAirborne = false;
-    const residentFloors = stack && stack.length > 1 ? stack : [dungeon];
-    let residentPlan: ResidentDungeonPlan;
     loadTrace?.begin("plan");
     try {
-      residentPlan = createResidentDungeonPlan(residentFloors, undefined, {
+      return createResidentDungeonPlan([dungeon], undefined, {
         moodId: mood.id,
         decorDensity: this.decorDensity,
         phoenixArmed,
@@ -745,19 +653,15 @@ export class DungeonWorld {
     } finally {
       loadTrace?.end("plan");
     }
-    return { residentFloors, residentPlan };
   }
 
   private finishDungeonPopulation(
     dungeon: DungeonData,
-    residentFloors: readonly DungeonData[],
     loadTrace?: DungeonLoadPhaseObserver,
   ): void {
     loadTrace?.begin("actors");
     try {
-      this.buildResidentEnemyRuntimes(residentFloors);
-      this.createSharedEnemyPresentation();
-      this.bindActiveEnemyRuntime(dungeon.floor?.index ?? 0);
+      this.buildResidentEnemyRuntime(dungeon);
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
       // static transaction and preserve the construction error for the caller.
@@ -779,47 +683,9 @@ export class DungeonWorld {
     this.stats.pickups = this.pickups.length;
   }
 
-  private async finishDungeonPopulationWithYield(
-    dungeon: DungeonData,
-    residentFloors: readonly DungeonData[],
-    loadTrace: DungeonLoadPhaseObserver | undefined,
-    yieldToMain: () => Promise<void>,
-  ): Promise<void> {
-    loadTrace?.begin("actors");
-    try {
-      for (const floor of residentFloors) {
-        this.buildResidentEnemyRuntime(floor);
-        await yieldToMain();
-      }
-      this.createSharedEnemyPresentation();
-      this.bindActiveEnemyRuntime(dungeon.floor?.index ?? 0);
-    } catch (error) {
-      try {
-        this.clear();
-      } catch {
-        // Cleanup is best-effort. The original build error remains authoritative.
-      }
-      throw error;
-    } finally {
-      loadTrace?.end("actors");
-    }
-    this.refreshMinimapFeatures();
-    const pickupBurstAnchor = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
-    this.pickupBurstWarmupPosition.set(pickupBurstAnchor.x, 0.4, pickupBurstAnchor.z);
-    this.pickupBurstPool = new PickupBurstPool(6);
-    this.group.add(this.pickupBurstPool.root);
-    this.refreshDifficultyState();
-    this.stats.pickups = this.pickups.length;
-  }
-
-  /** Build every enemy owner after the static stack owns its floor runtimes. */
-  private buildResidentEnemyRuntimes(floors: readonly DungeonData[]): void {
-    for (const floor of floors) this.buildResidentEnemyRuntime(floor);
-  }
-
   private buildResidentEnemyRuntime(floor: DungeonData): void {
     const floorIndex = floor.floor?.index ?? 0;
-    const floorRuntime = this.residentFloorRuntimesByIndex.get(floorIndex);
+    const floorRuntime = this.activeFloorRuntime;
     if (!floorRuntime) {
       throw new Error(`Enemy actor build requires resident floor ${floorIndex + 1}.`);
     }
@@ -836,17 +702,13 @@ export class DungeonWorld {
       wallHeight: this.wallHeight,
       difficulty: this.difficulty,
     });
-    // Register and attach before population so an exception on floor N is
-    // released through the same exact-once static runtime transaction.
-    this.residentEnemyRuntimesByIndex.set(floorIndex, runtime);
+    this.activeEnemyRuntime = runtime;
     (floorRuntime as ResidentFloorRuntimeOwner).attachEnemyRuntime(runtime);
     runtime.build();
+    runtime.setActive(true);
+    this.createEnemyPresentation(runtime);
   }
 
-  /**
-   * One reusable trail field and freeze field serve the active runtime. Their
-   * capacities are maxima, not four per-floor allocations.
-   */
   private detachVfxPointLights(root: THREE.Object3D): void {
     const lights: THREE.PointLight[] = [];
     root.traverse((object) => {
@@ -855,25 +717,15 @@ export class DungeonWorld {
     for (const light of lights) light.removeFromParent();
   }
 
-  private createSharedEnemyPresentation(): void {
-    const runtimes = [...this.residentEnemyRuntimesByIndex.values()];
-    const maxSeats = Math.max(1, ...runtimes.map((runtime) => runtime.seatCount));
+  private createEnemyPresentation(runtime: ResidentEnemyRuntimeOwner): void {
+    const maxSeats = Math.max(1, runtime.seatCount);
     this.enemyMotionTrailVfx = new EnemyMotionTrailVfx();
     this.group.add(this.enemyMotionTrailVfx.root);
     for (const kind of ENEMY_ROSTER) {
-      let source: ResidentEnemyRuntimeOwner | null = null;
-      let capacity = 0;
-      for (const runtime of runtimes) {
-        const batch = runtime.animationBatches.get(kind);
-        if (!batch) continue;
-        const count = batch.atlasFrameAttribute.count;
-        if (count > capacity) {
-          capacity = count;
-          source = runtime;
-        }
-      }
-      if (!source || capacity === 0) continue;
-      const batch = source.animationBatches.get(kind)!;
+      const batch = runtime.animationBatches.get(kind);
+      if (!batch) continue;
+      const capacity = batch.atlasFrameAttribute.count;
+      if (!capacity) continue;
       this.enemyMotionTrailVfx.registerKind(
         kind,
         this.assets.enemyAnimation(batch.animation),
@@ -1569,15 +1421,14 @@ export class DungeonWorld {
     });
     // Reward clones share their template geometry/materials. Compile one visible
     // representative per active reward kind instead of drawing every dormant
-    // copy across the resident stack during the blocking first-frame warmup.
+    // copy during the blocking first-frame warmup.
     const warmupRepresentatives = new Set<string>();
     for (const pickup of this.pickups) {
       if (!visible) {
         setPickupDormant(pickup.object, pickup.collected || !pickup.available);
         continue;
       }
-      const floorVisible =
-        this.residentFloorRuntimesByIndex.get(pickup.floorIndex)?.root.visible === true;
+      const floorVisible = this.activeFloorRuntime?.root.visible === true;
       const key = pickup.kind === "key" ? `key:${pickup.keyId ?? pickup.id}` : pickup.kind;
       const representative = floorVisible && !warmupRepresentatives.has(key);
       if (representative) warmupRepresentatives.add(key);
@@ -1587,10 +1438,6 @@ export class DungeonWorld {
     if (this.gateBeam) this.gateBeam.visible = visible || this.gateOpen;
   }
 
-  /** True when all four keys are bound (gate open). */
-  get hasRelic(): boolean {
-    return this.gateOpen;
-  }
   get keysFound(): number {
     return this.collectedKeys.size;
   }
@@ -1777,7 +1624,7 @@ export class DungeonWorld {
     }));
   }
 
-  /** Switch the minimap pointer only; resident projections are built once. */
+  /** Bind the projection built with the current map. */
   private bindActiveMinimapProjection(runtime: ResidentFloorRuntime | null): void {
     this.activeMinimapProjection = runtime?.minimapProjection ?? null;
     this.minimapFeatures = this.activeMinimapProjection?.features ?? this.emptyMinimapFeatures;

@@ -46,12 +46,12 @@ export interface CollisionResult {
  * solid collider.
  */
 export function createFloorSupportHeightfield(dungeon: DungeonData): FloorSupportHeightfield {
-  const floorIndex = Math.max(0, Math.min(254, dungeon.floor?.index ?? 0));
+  // A campaign index identifies a map, never a vertical offset.
   const floorIndices = new Uint8Array(dungeon.width * dungeon.height);
   for (let y = 0; y < dungeon.height; y += 1) {
     for (let x = 0; x < dungeon.width; x += 1) {
       const index = y * dungeon.width + x;
-      if (dungeon.grid[y]?.[x] === FLOOR) floorIndices[index] = floorIndex + 1;
+      if (dungeon.grid[y]?.[x] === FLOOR) floorIndices[index] = 1;
     }
   }
   return { width: dungeon.width, height: dungeon.height, floorIndices };

@@ -18,9 +18,8 @@ export type { PersistedRunSession } from "./RunSession";
 export type PlayPickupKind = NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
 
 /** Optional, load-only observation that does not add a Play world method. */
-export interface PlayWorldLoadOptions<TDungeon> {
+export interface PlayWorldLoadOptions {
   carryPhoenix?: boolean;
-  stack?: readonly TDungeon[];
   loadTrace?: DungeonLoadPhaseObserver;
 }
 
@@ -42,7 +41,7 @@ export interface PlayWorldUpdate extends Omit<
  * browser, or Three types so a fake world can exercise the same runtime seam.
  */
 export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorldUpdate> {
-  setDungeon(dungeon: TDungeon, mood: TMood, options?: PlayWorldLoadOptions<TDungeon>): void;
+  setDungeon(dungeon: TDungeon, mood: TMood, options?: PlayWorldLoadOptions): void;
   /**
    * Optional: clear the previous floor, yield once, then rebuild. Hosts use this
    * during successive map loads so the load cover can paint between dispose and build.
@@ -51,7 +50,7 @@ export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends Pl
     dungeon: TDungeon,
     mood: TMood,
     yieldToMain: () => Promise<void>,
-    options?: PlayWorldLoadOptions<TDungeon>,
+    options?: PlayWorldLoadOptions,
   ): Promise<void>;
   update(
     delta: number,
@@ -95,8 +94,6 @@ export interface PlayRuntimeProgress {
 export interface PlayRuntimeLoad<TDungeon, TMood> {
   dungeon: TDungeon;
   mood: TMood;
-  /** Optional multi-floor stack built into one resident scene. */
-  stack?: readonly TDungeon[];
   /** Optional load-only observer for concrete world build boundaries. */
   loadTrace?: DungeonLoadPhaseObserver;
   persisted?: PersistedRunSession;
@@ -179,7 +176,6 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     const carryPhoenix = (input.runtimeProgress?.progress?.phoenixCharges ?? 0) > 0;
     this.world.setDungeon(input.dungeon, input.mood, {
       carryPhoenix,
-      stack: input.stack,
       loadTrace: input.loadTrace,
     });
     return this.finishLoad(input);
@@ -198,13 +194,11 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     if (this.world.setDungeonWithYield) {
       await this.world.setDungeonWithYield(input.dungeon, input.mood, yieldToMain, {
         carryPhoenix,
-        stack: input.stack,
         loadTrace: input.loadTrace,
       });
     } else {
       this.world.setDungeon(input.dungeon, input.mood, {
         carryPhoenix,
-        stack: input.stack,
         loadTrace: input.loadTrace,
       });
     }

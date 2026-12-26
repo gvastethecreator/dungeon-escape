@@ -26,11 +26,7 @@ class TraceAwareWorld implements PlayWorldPort<TestDungeon, TestMood, TestPlayer
 
   constructor(private readonly advance: (milliseconds: number) => void) {}
 
-  setDungeon(
-    _dungeon: TestDungeon,
-    _mood: TestMood,
-    options?: PlayWorldLoadOptions<TestDungeon>,
-  ): void {
+  setDungeon(_dungeon: TestDungeon, _mood: TestMood, options?: PlayWorldLoadOptions): void {
     this.seenTrace = options?.loadTrace;
     this.seenTrace?.begin("sceneCommit");
     this.advance(4);
