@@ -153,7 +153,6 @@ export class EnemyPresentation {
         );
       }
 
-      actor.yaw = Math.atan2(frame.player.x - actor.position.x, frame.player.z - actor.position.z);
       const fx = response(actor);
       this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
       this.quaternion.setFromEuler(this.euler);
@@ -307,7 +306,12 @@ export class EnemyPresentation {
       }
       frame.trail?.syncAnimationFrame(batch.kind, batch.frame);
     }
+    const ease = 1 - Math.exp(-10 * frame.delta);
     for (const actor of frame.actors) {
+      const dx = frame.player.x - actor.position.x;
+      const dz = frame.player.z - actor.position.z;
+      const previousYaw = actor.yaw;
+      actor.yaw = Math.atan2(dx, dz);
       const batch = frame.animationBatches.get(actor.kind);
       if (!batch) continue;
       const fx = response(actor);
@@ -339,14 +343,10 @@ export class EnemyPresentation {
         const radius = Math.min(actor.kind === "spider" ? 1.65 : 3.1, 0.96 + separation * 0.082);
         const signal = Math.max(actor.hunt?.gather ?? 0, actor.attackPulse);
         // Behind the head turn by a fraction of a second. Travel stays inside the socket.
-        const dx = frame.player.x - actor.position.x,
-          dz = frame.player.z - actor.position.z;
-        const yaw = Math.atan2(dx, dz);
-        const response = 1 - Math.exp(-10 * frame.delta);
-        const lateral = this.actorState.has(actor) ? Math.sin(yaw - actor.yaw - fx.yaw) : 0;
+        const lateral = this.actorState.has(actor) ? Math.sin(actor.yaw - previousYaw - fx.yaw) : 0;
         const dy = actor.position.y + (0.5 - eyes[1] / 160) * actor.scaleY - frame.player.y;
-        fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * response;
-        fx.gazeY += (dy / Math.max(0.01, Math.hypot(dx, dz, dy)) - fx.gazeY) * response;
+        fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * ease;
+        fx.gazeY += (dy / Math.max(0.01, Math.sqrt(dx * dx + dz * dz + dy * dy)) - fx.gazeY) * ease;
         const x = fx.gazeX * radius * 0.41,
           y = fx.gazeY * radius * 0.38;
         batch.eyeAttribute.setXYZW(

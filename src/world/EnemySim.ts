@@ -450,12 +450,13 @@ export class Neighbours {
     }
   }
 
-  around(position: Point): readonly EnemySimBody[] {
-    const x = Math.floor(position.x / PACE.body.cell);
-    const z = Math.floor(position.z / PACE.body.cell);
+  around(position: Point, radius: number = PACE.body.cell): readonly EnemySimBody[] {
+    const cell = PACE.body.cell;
+    const right = Math.floor((position.x + radius) / cell);
+    const bottom = Math.floor((position.z + radius) / cell);
     this.nearby.length = 0;
-    for (let a = x - 1; a <= x + 1; a++) {
-      for (let b = z - 1; b <= z + 1; b++) {
+    for (let a = Math.floor((position.x - radius) / cell); a <= right; a++) {
+      for (let b = Math.floor((position.z - radius) / cell); b <= bottom; b++) {
         for (let i = this.heads[this.key(a, b)]!; i >= 0; i = this.next[i]!) {
           this.nearby.push(this.bodies[i]!);
         }
@@ -613,7 +614,7 @@ export function tickEnemySim(
     );
     const dx = enemy.position.x - player.x;
     const dz = enemy.position.z - player.z;
-    let distance = Math.hypot(dx, dz);
+    let distance = Math.sqrt(dx * dx + dz * dz);
     let repelActive = repelRadius > 0 && distance < repelRadius;
     let slowActive = !repelActive && slowRadius > 0 && distance < slowRadius;
     nearestThreat = Math.min(nearestThreat, distance);
@@ -731,7 +732,7 @@ export function tickEnemySim(
             : h.lastZ;
       tempDir.x = repelActive ? dx : targetX - pos.x;
       tempDir.z = repelActive ? dz : targetZ - pos.z;
-      const length = Math.hypot(tempDir.x, tempDir.z);
+      const length = Math.sqrt(tempDir.x * tempDir.x + tempDir.z * tempDir.z);
       if (length > 0.0001) {
         tempDir.x /= length;
         tempDir.z /= length;
@@ -766,7 +767,7 @@ export function tickEnemySim(
         tempMove.x = h.x;
         tempMove.z = h.z;
       }
-      const mag = Math.hypot(tempMove.x, tempMove.z);
+      const mag = Math.sqrt(tempMove.x * tempMove.x + tempMove.z * tempMove.z);
       if (mag > 0.0001 && factor > 0) {
         const rate = elite
           ? pursuitMove.speed
@@ -779,7 +780,8 @@ export function tickEnemySim(
         let sx = (tempMove.x * step) / mag,
           sz = (tempMove.z * step) / mag;
         if (!h.locked && !repelActive && enemies.length > 1 && distance < 9) {
-          for (const other of grid.around(pos)) {
+          // The grid holds start-of-tick positions. Include the fastest stride.
+          for (const other of grid.around(pos, Math.min(PACE.body.cell, 0.7 + delta * 6.45))) {
             if (other === enemy || other.phaseVisibility < 0.2 || other.defeated) continue;
             const ax = pos.x - other.position.x,
               az = pos.z - other.position.z;
