@@ -1,3 +1,6 @@
+import { listBiomeIds } from "../systems/BiomeIdentity";
+import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
+
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
 export function lightThreshold(welcome: HTMLElement) {
   const canvas = document.createElement("canvas");
@@ -10,6 +13,20 @@ export function lightThreshold(welcome: HTMLElement) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const picker = document.getElementById("welcome-biome-picker")!;
   const home = document.getElementById("welcome-home")!;
+  // Let the browser decode the tiles during menu navigation, off the click path.
+  const start = document.getElementById("welcome-new")!;
+  function warmCovers() {
+    start.removeEventListener("pointerenter", warmCovers);
+    start.removeEventListener("focus", warmCovers);
+    for (const id of listBiomeIds()) {
+      const cover = new Image();
+      cover.fetchPriority = "low";
+      cover.src = biomeScreenArtSrc(id, "main");
+      void cover.decode().catch(() => undefined);
+    }
+  }
+  start.addEventListener("pointerenter", warmCovers);
+  start.addEventListener("focus", warmCovers);
   const lamp = document.createElement("div");
   lamp.className = "hall-lamp";
   welcome.prepend(lamp);
