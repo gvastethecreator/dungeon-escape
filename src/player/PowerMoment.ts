@@ -153,14 +153,16 @@ export class PowerMoment {
       MIRROR_CURSE_DURATION_SECONDS,
       w.mirrorCurseRemaining,
     );
+    blessings.elements[12] = w.windDirection.x;
     blessings.elements[13] = w.windSpeed;
+    blessings.elements[14] = w.windDirection.y;
     const tracks = this.power.paws.elements;
     tracks.fill(999);
-    if (w.spinCurseRemaining || w.gloomCurseRemaining || w.slowCurseRemaining) {
+    if (w.spinCurseRemaining || w.gloomCurseRemaining || w.mirrorCurseRemaining) {
       let j = 0;
       for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {
         const d = (a.position.x - eye.x) ** 2 + (a.position.z - eye.z) ** 2;
-        if (a.defeated || d > 64) continue;
+        if (a.defeated || d > 100 || d < 0.04) continue;
         let slot = j;
         if (j === 16) {
           slot = 0;

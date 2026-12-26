@@ -1021,6 +1021,10 @@ export class DungeonWorld {
             Math.hypot(player.x - this.previousEye.x, player.z - this.previousEye.z) / delta,
           )
         : 0;
+    if (this.previousEye && speed > 0.04)
+      this.windDirection
+        .set(player.x - this.previousEye.x, player.z - this.previousEye.z)
+        .normalize();
     (this.previousEye ??= new THREE.Vector3()).copy(player);
     this.windSpeed = speed;
     for (const actor of this.enemies) {
@@ -1371,6 +1375,7 @@ export class DungeonWorld {
 
   private previousEye?: THREE.Vector3;
   windSpeed = 0;
+  readonly windDirection = new THREE.Vector2(0, 1);
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
@@ -1502,6 +1507,8 @@ export class DungeonWorld {
       dustTime,
       viewer,
       delta,
+      this.windDirection,
+      this.windSpeed,
     );
     // Keep the enemy death debris. The field itself is depth shaded.
     this.annihilationPulseVfx?.update(delta, this.activeMood.id);

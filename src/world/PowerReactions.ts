@@ -23,10 +23,12 @@ export class CreatureReaction {
   gait = 0;
   stride = 0;
   speed = 0;
+  heading = 0;
   previous = new THREE.Vector3();
   ready = true;
   upwind = true;
   frozen = false;
+  furious = false;
   roll = 0;
   squat = 0;
   yaw = 0;
@@ -65,6 +67,7 @@ export class CreatureReaction {
       dist = Math.hypot(p.x - player.x, p.z - player.z);
     const motion = reduced ? 0.15 : 1;
     const ds = Math.min(0.55, Math.hypot(p.x - this.previous.x, p.z - this.previous.z));
+    if (ds > 0.002) this.heading = Math.atan2(p.x - this.previous.x, p.z - this.previous.z);
     this.previous.copy(p);
     this.speed = dt > 0 ? Math.min(10, ds / dt) : 0;
     this.stride += ds;
@@ -87,12 +90,12 @@ export class CreatureReaction {
       this.frozen = false;
       this.start("thaw", player, 0.008 * dist + 0.02 * this.variation, 0.61);
     }
-    if (dist > LUMINOUS_WARD_REPEL_RADIUS + 0.48 || !world.luminousWardRemaining) this.ready = true;
+    if (dist > LUMINOUS_WARD_REPEL_RADIUS + 0.18 || !world.luminousWardRemaining) this.ready = true;
     if (dist > 3.7 || !world.mobilityBoostRemaining) this.upwind = true;
     if (!a.defeated && !this.event) {
-      if (world.luminousWardRemaining && this.ready && dist <= LUMINOUS_WARD_REPEL_RADIUS + 0.09) {
+      if (world.luminousWardRemaining && this.ready && dist <= LUMINOUS_WARD_REPEL_RADIUS + 0.04) {
         this.ready = false;
-        this.start("ward", player, 0.025 * dist + 0.085 * this.variation, 1.32);
+        this.start("ward", player, 0.007 * dist + 0.046 * this.variation, 1.64);
       } else if (this.upwind && world.mobilityBoostRemaining && wind > 2.6 && dist < 3.25) {
         this.upwind = false;
         this.start("wind", player, dist * 0.022, 0.79);
@@ -130,10 +133,10 @@ export class CreatureReaction {
       case "ward": {
         const bounce = Math.sin(Math.PI * ease(t, 0.09, 0.53));
         push = 1.05 * stagger;
-        side = this.sign * 1.24 * ease(t, 0.39, 1.05) * (1 - ease(t, 1.03, 1.32));
-        this.offset.y = 0.29 * bounce * weight;
+        side = this.sign * 1.83 * ease(t, 0.28, 0.99) * (1 - ease(t, 1.02, 1.64));
+        this.offset.y = 0.51 * bounce * weight;
         this.roll = this.sign * 0.28 * bounce + 0.14 * Math.sin(39 * t) * stagger;
-        this.yaw = this.sign * 0.68 * stagger;
+        this.yaw = this.sign * 0.83 * stagger;
         this.squat = 0.24 * hit * motion;
         break;
       }
@@ -163,6 +166,7 @@ export class CreatureReaction {
         break;
       case "wind":
         this.bite = 1 - f;
+        this.coat.y = -stagger * motion;
         this.yaw = 0.84 * this.sign * hit;
         this.roll = 0.32 * this.sign * hit;
         this.squat = 0.21 * stagger * motion;

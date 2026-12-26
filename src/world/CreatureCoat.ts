@@ -11,7 +11,13 @@ const body = `
     if(coat.x>0.0){
       float cover = smoothstep(-.03,0.05,coat.x*1.25-1.08+p.y/160.0-.13*grit);
       float facets = 0.008+0.022*grit+1.13*min(0.71,luma)+0.042*vein;
-      vec3 shell = vec3(0.17,0.62,1.0)*facets+vec3(0.51,0.96,1.0)*vein*coat.y*0.65;
+      vec2 cell=floor(p*.2);
+      float chip=fract(sin(dot(cell,vec2(13.24,39.18)))*174.7);
+      float fault=p.x-71.0+.34*(p.y-88.0)+6.7*sin(p.y*.093)+2.7*chip+3.1*luma;
+      float spur=p.y-92.0-.52*(p.x-74.0)+5.7*sin(.17*p.x)+3.0*chip;
+      float fissure=1.0-smoothstep(.21,1.58,min(abs(fault),abs(spur)+3.0*step(p.x,74.0)));
+      float split=1.0-smoothstep(.27,1.38,abs(p.x-103.0-.5*(p.y-94.0)+4.0*sin(p.y*.21)+2.4*chip));
+      vec3 shell=vec3(.17,.62,1.0)*facets+vec3(.46,.85,.95)*coat.y*(fissure*.63+split*.43*step(91.0,p.y));
       light = mix(light,shell+0.075*emission,cover);
     }
     if(coat.z>0.0){
@@ -26,5 +32,5 @@ const body = `
 `;
 export const coatGLSL = `vec3 crust(vec2 pixel,vec4 coat,vec3 rgb,vec3 emission){${body}}`;
 export const coatWGSL = `fn crust(pixel:vec2f,coat:vec4f,rgb:vec3f,emission:vec3f)->vec3f{
-${body.replace(/\b(?:float|vec[23]) (\w+) =/g, "var $1 =").replace(/\b(vec[23])\(/g, "$1f(")}
+${body.replace(/\b(?:float|vec[23]) (\w+)\s*=/g, "var $1 =").replace(/\b(vec[23])\(/g, "$1f(")}
 }`;

@@ -10,61 +10,42 @@ export interface MobilityBoostViewer {
   z: number;
 }
 
-/** Soft green draught motes that fall and drift while the wayfinder boost runs. */
+/** Two low, broken plumes of sand along the direction of travel. */
 export const MOBILITY_DUST_COUNT = 56;
 
-const DUST_COLOR = 0xa8e07a;
-const DUST_COLOR_HOT = 0xd8f5a8;
+const DUST_COLOR = 0xc49864;
+const DUST_COLOR_HOT = 0xffdba3;
 
-/**
- * Soft circular dust disc for Points (radial alpha falloff).
- * Works in browser (Canvas) and headless tests (DataTexture).
- */
 export function createMobilityDustTexture(size = 40): THREE.Texture {
   const resolution = Math.max(8, Math.trunc(size));
-  if (typeof document === "undefined") {
-    const data = new Uint8Array(resolution * resolution * 4);
-    const half = (resolution - 1) * 0.5;
-    for (let y = 0; y < resolution; y += 1) {
-      for (let x = 0; x < resolution; x += 1) {
-        const dx = (x - half) / half;
-        const dy = (y - half) / half;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const core = Math.max(0, 1 - dist);
-        const alpha = dist >= 1 ? 0 : Math.pow(core, 1.55);
-        const i = (y * resolution + x) * 4;
-        const glow = 0.7 + core * 0.3;
-        data[i] = Math.round(210 * glow);
-        data[i + 1] = Math.round(255 * glow);
-        data[i + 2] = Math.round(160 * glow);
-        data[i + 3] = Math.round(alpha * 255);
-      }
-    }
-    const texture = new THREE.DataTexture(data, resolution, resolution);
-    texture.needsUpdate = true;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    return texture;
-  }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = resolution;
-  canvas.height = resolution;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Unable to create mobility dust texture.");
-  const mid = resolution * 0.5;
-  const gradient = context.createRadialGradient(mid, mid, 0, mid, mid, mid * 0.98);
-  gradient.addColorStop(0, "rgba(240, 255, 200, 1)");
-  gradient.addColorStop(0.22, "rgba(180, 230, 120, 0.88)");
-  gradient.addColorStop(0.55, "rgba(120, 180, 80, 0.38)");
-  gradient.addColorStop(0.82, "rgba(80, 130, 50, 0.1)");
-  gradient.addColorStop(1, "rgba(40, 80, 20, 0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, resolution, resolution);
-  const texture = new THREE.CanvasTexture(canvas);
+  const data = new Uint8Array(resolution * resolution * 4);
+  const half = (resolution - 1) * 0.5;
+  for (let y = 0; y < resolution; y += 1) {
+    for (let x = 0; x < resolution; x += 1) {
+      const dx = (x - half) / half;
+      const dy = (y - half) / half;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const core = Math.max(0, 1 - dist);
+      const alpha =
+        dist >= 1
+          ? 0
+          : Math.pow(core, 1.25) *
+            (0.61 +
+              0.14 * Math.sin(11 * dx + 4 * dy + Math.sin(8 * dy) * 3) +
+              0.23 * ((Math.sin(x * 45.31 + y * 17.37) * 741.59) % 1));
+      const i = (y * resolution + x) * 4;
+      const glow = 0.7 + core * 0.3;
+      data[i] = Math.round(255 * glow);
+      data[i + 1] = Math.round(255 * glow);
+      data[i + 2] = Math.round(232 * glow);
+      data[i + 3] = Math.round(alpha * 255);
+    }
+  }
+  const texture = new THREE.DataTexture(data, resolution, resolution);
+  texture.needsUpdate = true;
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   return texture;
 }
@@ -75,15 +56,10 @@ interface DustSeed {
   height: number;
   fall: number;
   swirl: number;
-  size: number;
+
   lateral: number;
 }
 
-/**
- * Player-centered draught mote field for the mobility boost pickup.
- * Soft circular motes fall and drift — never hard geometric diagonals.
- * (Not the ancient-biome "dustfall" ceiling atmosphere event.)
- */
 export class MobilityBoostVfx {
   readonly root = new THREE.Group();
   private readonly dust: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
@@ -113,7 +89,7 @@ export class MobilityBoostVfx {
         height: 0.35 + ((index * 0.37) % 1) * 1.85,
         fall: 0.55 + seed * 0.95,
         swirl: 0.35 + ((index * 0.19) % 1) * 1.1,
-        size: 0.7 + seed * 0.9,
+
         lateral: 0.12 + seed * 0.28,
       };
     });
@@ -152,7 +128,14 @@ export class MobilityBoostVfx {
     this.update(0, 0, { x: 0, y: 1.5, z: 0 }, 0);
   }
 
-  update(remaining: number, elapsed: number, viewer: MobilityBoostViewer, delta: number): void {
+  update(
+    remaining: number,
+    elapsed: number,
+    viewer: MobilityBoostViewer,
+    delta: number,
+    direction?: THREE.Vector2,
+    speed = 0,
+  ): void {
     const active = remaining > 0.0001;
     const safeDelta = Math.max(0, Number.isFinite(delta) ? delta : 0);
     if (active) {
@@ -178,11 +161,14 @@ export class MobilityBoostVfx {
 
     this.buffersActive = active || intensity > 0.001;
     const count = this.seeds.length;
+    const dx = direction?.x ?? 0,
+      dz = direction?.y ?? 1,
+      wind = Math.min(1, speed / 9);
     const pulse = 0.94 + Math.sin(elapsed * 5.2) * 0.06;
 
     for (let index = 0; index < count; index += 1) {
       const seed = this.seeds[index]!;
-      const cycle = 1.35 + seed.phase * 0.55;
+      const cycle = 0.78 + seed.phase * 0.14;
       const local = (elapsed * seed.fall + seed.phase * 3.1) % cycle;
       const t = local / cycle;
       const i3 = index * 3;
@@ -192,20 +178,29 @@ export class MobilityBoostVfx {
         this.positions[i3 + 2] = 0;
         continue;
       }
-      // Grains skip along two low wakes, spreading as they land.
       const side = index % 2 === 0 ? 1 : -1;
-      const hop = Math.abs(Math.sin(t * Math.PI * 2)) * Math.pow(1 - t, 2);
-      this.positions[i3] = viewer.x + side * (0.35 + seed.radius * 0.31 + t * seed.lateral);
-      this.positions[i3 + 1] = viewer.y - 1.52 + hop * seed.height * 0.28;
-      this.positions[i3 + 2] =
-        viewer.z + (t - 0.5) * 3.2 + 0.07 * Math.sin(seed.phase + elapsed * seed.swirl);
+      const lift = Math.sin(Math.PI * t);
+      const offset =
+        side *
+        (0.43 +
+          seed.radius * 0.53 +
+          t * seed.lateral +
+          0.16 * Math.sin(seed.phase + elapsed * seed.swirl));
+      const reach = 3.06 - 3.78 * t;
+      this.positions[i3] = viewer.x + offset * dz + reach * dx;
+      this.positions[i3 + 1] = viewer.y - 1.73 + lift * seed.height * (0.14 + 0.29 * wind);
+      this.positions[i3 + 2] = viewer.z - offset * dx + reach * dz;
     }
 
     const positionAttr = this.dust.geometry.getAttribute("position");
     if (positionAttr) positionAttr.needsUpdate = true;
 
-    this.dust.material.opacity = THREE.MathUtils.clamp(0.42 * intensity * pulse, 0, 0.72);
-    this.dust.material.size = 0.055 + 0.05 * intensity;
+    this.dust.material.opacity = THREE.MathUtils.clamp(
+      (0.169 + 0.16 * wind) * intensity * pulse,
+      0,
+      0.72,
+    );
+    this.dust.material.size = 0.19 + 0.59 * intensity * wind;
     this.dust.material.color.setHex(DUST_COLOR).lerp(this.hotColor, 0.28 * intensity);
     this.dust.visible = true;
   }

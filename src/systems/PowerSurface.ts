@@ -121,11 +121,12 @@ const surface = /* glsl */ `
       float t = blessings[0].w;
       float r = length(ray.xz);
       float up = smoothstep(0.0,0.29,t)*(1.0-smoothstep(14.2,15.0,t))*(0.19+0.81*(1.0-smoothstep(0.31,0.9,t))+0.36*exp(-abs(t-13.35)*5.0));
-      float fault = abs(r-2.92+0.56*(fiber-0.48));
+      float rimRadius=mix(2.92,7.68,smoothstep(.32,.86,t));
+      float fault = abs(r-rimRadius+0.56*(fiber-0.48));
       float facet = floor(0.5+ANGLE(ray.x+0.0001,ray.z)*2.70563);
       facet = facet+17.0*(1.0-step(0.0,facet));
       float phi = facet*0.369599+0.038*sin(facet*7.714);
-      vec2 seat = ray.xz-vec2(sin(phi),cos(phi))*2.63;
+      vec2 seat = ray.xz-vec2(sin(phi),cos(phi))*(rimRadius-.29);
       float shadow = exp(-dot(seat,seat)*3.2);
       float grit = exp(-abs(t-0.4)*3.6)*exp(-fault*1.42);
       lit *= 1.0-0.94*up*shadow*paving;
@@ -159,16 +160,25 @@ const surface = /* glsl */ `
     if(blessings[3].w>=0.0){
       float t = blessings[3].w;
       float speed=clamp(blessings[3].y/10.0,0.0,1.0);
-      float sand=exp(-abs(length(ray.xz)-1.39)*1.87)*smoothstep(0.39,0.76,fiber);
-      float kick=exp(-t*4.0)+exp(-abs(t-12.1)*6.0);
-      lit+=gold*rock*paving*sand*(small.w+chips)*(kick+0.32*speed);
+      vec2 drift=blessings[3].xz;
+      float along=dot(ray.xz,drift);
+      float lateral=dot(ray.xz,vec2(-drift.y,drift.x));
+      vec2 track=vec2(along*.15-t*motion*.89,lateral*.38);
+      vec4 grit=readTile(grain,track+vec2(.08*fiber,.09*sin(along*4.1+t*motion*7.0)));
+      float crosswind=lateral+.14*sin(3.5*along-5.7*motion*t)+.36*(grit.r-.5);
+      float sand=exp(-abs(abs(crosswind)-.66-.32*along)*2.62);
+      float wake=smoothstep(-.7,.78,along)*(1.0-smoothstep(1.9,3.7+speed,along));
+      float kick=exp(-t*3.0)+exp(-abs(t-12.1)*6.0);
+      float grains=smoothstep(.35,.7,.52*grit.x+.32*grit.w+.16*small.w);
+      lit+=vec3(.185,.108,.044)*paving*(.5+rock)*grains*(kick*exp(-dist*.42)+sand*wake*speed*(.31+.76*motion));
     }
     float gapToPaw=20.0;
     float stepPhase=0.0;
-    if(afflictions[0].w>=0.0 || afflictions[3].w>=0.0 || omens[0].w>=0.0){
+    vec2 pawDelta=vec2(0.0);
+    if(afflictions[3].w>=0.0 || omens[0].w>=0.0){
       for(int idx=0;idx<4;idx++){
         float sep=distance(world.xz,paws[idx].xy);
-        if(sep<gapToPaw){gapToPaw=sep;stepPhase=paws[idx].w;}
+        if(sep<gapToPaw){gapToPaw=sep;stepPhase=paws[idx].w;pawDelta=world.xz-paws[idx].xy;}
       }
     }
     if(afflictions[0].w>=0.0){
@@ -178,14 +188,54 @@ const surface = /* glsl */ `
       float level = ooze+0.46*fiber-0.42*h-0.39*smoothstep(12.0,14.0,t);
       float tar = smoothstep(0.0,0.32,t-reach*0.085)*paving*(1.0-smoothstep(1.7,3.58,reach))*(1.0-smoothstep(13.1,14.0,t));
       float pool = smoothstep(0.52,0.67,level);
-      lit = mix(lit,soot+vec3(0.031,0.023,0.012)*n.z,tar*max(pool,1.0-smoothstep(0.28,0.66,gapToPaw))*0.79);
-      lit += vec3(0.28,0.16,0.12)*rock*tar*(1.0+exp(-abs(t-12.3)*5.0))*(exp(-abs(gapToPaw+0.28*fiber-0.48-0.05*sin(stepPhase))*24.0)*0.52+exp(-abs(level-0.63)*37.0)*0.38+pow(ooze,7.0)*pool);
+      lit = mix(lit,soot*0.4+vec3(0.009,0.007,0.006)*n.z,tar*pool*0.88);
+      lit += vec3(0.18,0.15,0.14)*rock*tar*(1.0+exp(-abs(t-12.3)*5.0))*(exp(-abs(level-0.63)*37.0)*0.38+pow(ooze,7.0)*pool);
     }
-    if(afflictions[2].w>=0.0){
-      float t=afflictions[2].w;
-      vec4 pane=readTile(grain,stone*0.074);
-      float mask=paving*smoothstep(0.68,0.83,pane.z)*smoothstep(0.0,0.34,t)*(1.0-smoothstep(11.1,12.0,t))*(1.0-smoothstep(2.9,5.7,dist));
-      lit+=mask*(1.0+1.4*exp(-abs(t-10.4)*7.0))*vec3(0.31,0.26,0.48)*(0.24*pane.y+0.023*rock);
+    if(afflictions[2].w>=0.0 && paving>0.0 && dist<5.6){
+      // Sample the current scene through chipped, independently canted facets.
+      // The image comes from the same colour buffer as the stone and live eyes.
+      float age=afflictions[2].w;
+      float best=2.0;
+      vec2 shard=vec2(2.0);
+      vec2 owner=vec2(0.0);
+      vec2 across=vec2(0.0);
+      for(int idx=0;idx<4;idx++){
+        vec2 spoke=paws[idx].xy-eye.xz;
+        float span=max(0.1,length(spoke));
+        vec2 radial=spoke/span;
+        vec2 side=vec2(-radial.y,radial.x);
+        float anchor=2.05+0.83*fract(paws[idx].x*0.024+paws[idx].y*0.017)-0.10*(span-4.0);
+        vec2 cell=vec2(dot(ray.xz,side)*1.31,dot(ray.xz,radial)-anchor);
+        float score=dot(cell,cell);
+        if(score<best && span<10.0){best=score;shard=cell;owner=paws[idx].xy;across=side;}
+      }
+      if(best<1.44){
+        vec2 cut=floor(shard*88.0)/88.0;
+        float slope=.68*sin(dot(across,vec2(6.25,8.81)));
+        float bevel=min(.66-abs(cut.x+cut.y*slope),.75-abs(cut.y-cut.x*slope));
+        float rim=min(bevel,0.72-abs(cut.y*.84+cut.x*.73))-.19*max(0.0,small.w-.47)-.13*max(0.0,n.r-.5);
+        float split=cut.x+.18+.19*slope-(.46+.53*slope)*cut.y;
+        float slash=cut.y+.12-.23*slope+(.69-.52*slope)*cut.x;
+        float thin=min(abs(split),min(abs(slash),abs(cut.x+cut.y*.26-.46)));
+        float edge=min(rim,thin-.012)-.009*(n.w-.41);
+        float faceId=step(0.0,split)+2.0*step(0.0,slash)+4.0*step(.46,cut.x+cut.y*.26);
+        float tilt=sin(faceId*4.31+1.23);
+        float rate=smoothstep(0.0,.37,age)*(1.0-smoothstep(11.17,12.0,age));
+        if(edge>-.024){
+          vec2 glassPoint=owner-across*(cut.x*.94+tilt*.068);
+          vec4 reflected=glassVP*vec4(glassPoint.x,0.76-cut.y*1.26+.08*tilt,glassPoint.y,1.0);
+          vec2 imageUV=vec2(.5)+reflected.xy/max(.01,reflected.w)/vec2(2.0,Y_SIGN);
+          vec3 image=readScene(beauty,imageUV);
+          float polish=exp(-abs(cut.x+.41*cut.y-.29*tilt)*16.0);
+          float scratch=step(.958,fract((cut.x+cut.y*.68)*9.2))*step(.57,fiber);
+          vec3 silver=vec3(.62,.76,.84);
+          vec3 pane=image*vec3(1.68,1.92,2.04)*(1.07+.31*tilt)+silver*(.004+.029*polish+.002*n.w+.036*scratch);
+          float chip=step(.0,edge)*(1.0-smoothstep(.0,.022,edge));
+          float glint=chip*(.033+.15*small.w+.46*polish+exp(-abs(age-10.4)*7.0));
+          pane=pane*smoothstep(-.009,.027,edge)+silver*glint;
+          lit=mix(lit,pane,rate*paving);
+        }
+      }
     }
     if(afflictions[3].w>=0.0){
       float t = afflictions[3].w;
@@ -238,9 +288,20 @@ const surface = /* glsl */ `
       float join = smoothstep(0.24,0.56,n.x+0.14*small.w+0.11*wash);
       float soak = smoothstep(0.26,0.69,fiber+0.09*small.w);
       float floorInk = max(stain*spread, pool*join*0.43+0.4*spread*soak);
-      float ripple=exp(-abs(gapToPaw+0.53*(fiber-0.5)-0.22-0.51*fract(stepPhase*0.18))*19.0)*smoothstep(0.26,0.64,n.z);
-      float black=max((1.0-paving)*face*wash,paving*floorInk*smoothstep(0.13,0.61,gapToPaw));
-      lit+=vec3(0.142,0.109,0.157)*ink*ripple*paving*rock*(1.0+exp(-abs(t-18.1)*6.0));
+      // Split the running ink into ragged fingers. A print floods back from
+      // the broken edges as its owner lifts the next paw.
+      float gait=fract(stepPhase*.16);
+      vec2 heel=pawDelta+vec2(.19*sin(stepPhase*.39),.11*cos(stepPhase*.77));
+      vec4 tear=readTile(grain,heel*vec2(.31,.083)+vec2(.17*stepPhase,.034*t));
+      float flow=heel.x+.33*heel.y+.13*sin(heel.y*7.1+stepPhase*.37)+.49*(tear.x-.5);
+      float tongue=abs(flow+.19*sin(flow*13.5-stepPhase*.27));
+      float reach=smoothstep(.05,.83,abs(heel.y)+.29*(tear.z-.45));
+      float rag=tongue+.53*(tear.w-.46)+.29*(fiber-.49)+reach*.66;
+      float tide=.08+.21*sin(gait*3.14);
+      float washback=smoothstep(tide-.11,tide+.13,rag);
+      float black=max((1.0-paving)*face*wash,paving*floorInk*washback);
+      float fringe=exp(-abs(rag-tide)*19.0)*smoothstep(.43,.71,tear.z+small.w*.19)*(1.0-reach);
+      lit+=vec3(.195,.17,.205)*ink*fringe*paving*rock*(1.0+exp(-abs(t-18.1)*6.0));
       lit *= 1.0-ink*black*(0.43+0.48*(1.0-smoothstep(0.47,1.42,t)));
       float wet = exp(-abs(lip+0.018)*52.0)*(0.25+bead*0.85+0.25*sin(2.36*height+id));
       lit += vec3(0.12,0.105,0.16)*ink*face*run*wet*(1.0-paving);
@@ -300,12 +361,11 @@ const surface = /* glsl */ `
     if(objects[2].w>=0.0){
       float t = objects[2].w;
       vec3 a = world-objects[2].xyz;
-      float gather = max(0.0,1.0-1.26*t);
-      float husk = abs(a.x+0.72*a.z+0.45*(fiber-0.5));
-      float coal = exp(-abs(husk-0.8*gather*max(0.0,h))*6.0);
-      float nest = smoothstep(0.0,0.13,t)*(1.0-smoothstep(0.4,1.3,t))*exp(-length(a)*0.47);
-      float breath = low*rangeMask*(0.035+0.031*sin(3.7*t)*motion)*smoothstep(0.5,1.0,t);
-      lit += rock*(ember*(0.35+chips)+gold*seam)*(nest*(0.41+1.57*coal)+breath);
+      // Ember fragments live in mortar. The bowl itself is lit in 3D.
+      float nest=exp(-dot(a.xz,a.xz)*0.45)*(1.0-smoothstep(.32,1.38,t));
+      float breath=exp(-abs(length(ray.xz)-1.25)*2.31)*(.024+.019*sin(3.7*t)*motion);
+      float coal=smoothstep(.39,.70,fiber+.27*small.w);
+      lit+=paving*rock*(seam+.23*chips)*coal*(nest+breath)*(ember*2.2+gold*small.y);
     }
     if(objects[3].w>=0.0){
       float t = objects[3].w;
@@ -415,14 +475,14 @@ export const powerGLSL = /* glsl */ `
   uniform sampler2D uTile, uInk;
   uniform vec4 uClock, uRelic, uEye;
   uniform vec3 uPyre;
-  uniform mat4 uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws;
+  uniform mat4 uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP;
   vec4 readTile(sampler2D tex,vec2 p){return texture2D(tex,fract(p));}
   float readInk(sampler2D tex,vec2 p){return texelFetch(tex,ivec2(p),0).r;}
   float readDepth(sampler2D tex,vec2 p){return texture2D(tex,p).r;}
   vec3 readScene(sampler2D tex,vec2 p){return texture2D(tex,p).rgb;}
   vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain, sampler2D inkTrail,
-    vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts,mat4 paws) {
-    ${surface.replaceAll("ANGLE", "atan").replace("Y_SIGN", "2.0").replace("Z_SCALE", "2.0").replace("Z_BIAS", "-1.0")}
+    vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts,mat4 paws,mat4 glassVP) {
+    ${surface.replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replace("Z_SCALE", "2.0").replace("Z_BIAS", "-1.0")}
   }
 `;
 
@@ -430,11 +490,11 @@ export const powerGLSL = /* glsl */ `
 // WebGPU's texture origin is at the top and NDC depth already runs from 0 to 1.
 export const powerWGSL = /* wgsl */ `
   fn powers(source: vec3f, coord: vec2f, beauty: texture_2d<f32>, zMap: texture_depth_2d,
-    grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f,paws: mat4x4f) -> vec3f {
+    grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f,paws: mat4x4f,glassVP:mat4x4f) -> vec3f {
     ${surface
       .replaceAll("ANGLE", "atan2")
-      .replace("int idx=0", "var idx=0")
-      .replace("Y_SIGN", "-2.0")
+      .replaceAll("int idx=0", "var idx=0")
+      .replaceAll("Y_SIGN", "-2.0")
       .replace("Z_SCALE", "1.0")
       .replace("Z_BIAS", "0.0")
       .replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =")

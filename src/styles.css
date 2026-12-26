@@ -3239,7 +3239,7 @@ kbd {
   position: absolute;
   z-index: 11;
   inset: 0;
-  border: 0 solid rgb(214 209 194 / 0%);
+  background: radial-gradient(ellipse 45% 18% at 50% 108%, rgb(255 200 114 / 14%), transparent);
   opacity: 0;
   pointer-events: none;
 }
@@ -4317,20 +4317,12 @@ kbd {
 }
 
 @keyframes event-flash {
-  0% {
-    border-width: 0;
-    border-color: rgb(214 209 194 / 0%);
+  0%,
+  100% {
     opacity: 0;
   }
   35% {
-    border-width: 8px;
-    border-color: rgb(214 209 194 / 40%);
     opacity: 1;
-  }
-  100% {
-    border-width: 2px;
-    border-color: rgb(214 209 194 / 0%);
-    opacity: 0;
   }
 }
 

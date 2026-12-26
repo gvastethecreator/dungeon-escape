@@ -1,6 +1,6 @@
 import { response } from "./PowerReactions";
 import * as THREE from "three";
-import { eyeLayout } from "./EnemyEyes";
+import { eyeLayout, frenzyEyes } from "./EnemyEyes";
 import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
 
 import {
@@ -315,8 +315,12 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      if (actor.pursuer?.active || eyeLayout(frame.moodId, actor.kind)) {
-        const eyes = eyeLayout(frame.moodId, actor.kind)?.[frameIndex + (attacking ? 4 : 0)];
+      const layout =
+        eyeLayout(frame.moodId, actor.kind) ??
+        (fx.coat.w > 0 ? frenzyEyes(frame.moodId, actor.kind) : undefined);
+      if (actor.pursuer?.active || layout || fx.furious) {
+        fx.furious = fx.coat.w > 0;
+        const eyes = layout?.[frameIndex + (attacking ? 4 : 0)];
         // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
         if (eyes)
           batch.eyeAttribute.setXYZW(

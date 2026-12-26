@@ -65,7 +65,11 @@ export function updateChestPresentation(
     signal.light.intensity =
       THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
       (signal.baseIntensity + 21 * (1 - THREE.MathUtils.smoothstep(reveal, 0.28, 0.88)));
-  } else chest.reward.object.rotation.y += delta * (1.35 + reveal * 1.25);
+  } else if (viewer) {
+    const p = chest.reward.object.position;
+    chest.reward.object.rotation.y =
+      Math.atan2(viewer.x - p.x, viewer.z - p.z) - 0.92 + 0.63 * rise;
+  }
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
     .multiplyScalar(

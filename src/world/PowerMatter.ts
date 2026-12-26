@@ -1,3 +1,4 @@
+import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import { response } from "./PowerReactions";
@@ -113,8 +114,8 @@ function scaledIron() {
 export class PowerMatter {
   private readonly shells = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 8, 5),
-    new THREE.MeshStandardMaterial({ metalness: 0.26, roughness: 0.205 }),
-    96 * 17,
+    new THREE.MeshBasicMaterial({ vertexColors: true }),
+    96 * 21,
   );
   private carapaces = 0;
   private readonly die = new THREE.Object3D();
@@ -123,6 +124,7 @@ export class PowerMatter {
   private readonly jaws = [jaw(true, this.ironMap), jaw(false, this.ironMap)];
   private readonly anvil = new THREE.Vector3();
   private readonly fragments: SpriteFragments;
+  private readonly ground = new Footprints();
   private readonly prints = Array.from({ length: 40 }, () => ({
     x: 0,
     z: 0,
@@ -133,7 +135,7 @@ export class PowerMatter {
     side: 0,
   }));
   private cursor = 0;
-  private clock = 0;
+
   private pull = 0;
   private angle = 0;
   private ironTime = 2;
@@ -157,10 +159,19 @@ export class PowerMatter {
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       1024,
     );
+    const shell = this.shells.geometry;
+    const surfaceNormals = shell.getAttribute("normal");
+    const enamel = new THREE.BufferAttribute(new Float32Array(surfaceNormals.count * 3), 3);
+    for (let i = 0; i < surfaceNormals.count; i++) {
+      const light = Math.max(0, surfaceNormals.getY(i) * 0.86 + surfaceNormals.getZ(i) * 0.41);
+      const value = 0.085 + 0.9 * light + Math.pow(light, 18) * 2;
+      enamel.setXYZ(i, value, value, value);
+    }
+    shell.setAttribute("color", enamel);
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    this.mesh.add(this.fragments.mesh, this.shells, ...this.jaws);
+    this.mesh.add(this.ground.mesh, this.fragments.mesh, this.shells, ...this.jaws);
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -171,6 +182,8 @@ export class PowerMatter {
   warmup(visible: boolean) {
     this.warming = visible;
     this.fragments.warmup(visible);
+    this.ground.mesh.visible = visible;
+    if (visible) this.ground.mesh.geometry.setDrawRange(0, 3);
     if (visible) this.mesh.count = this.shells.count = 1;
     this.mesh.visible = visible;
     this.shells.visible = visible;
@@ -292,36 +305,43 @@ export class PowerMatter {
     length: number,
     color: number,
     tilt = 0,
+    brightness = 1,
   ) {
     this.die.position.set(x, y, z);
     this.die.rotation.set(0, yaw, tilt, "YXZ");
     this.die.scale.set(w, h, length);
     this.die.updateMatrix();
     this.shells.setMatrixAt(this.carapaces, this.die.matrix);
-    this.shells.setColorAt(this.carapaces++, this.tone.setHex(color));
+    this.shells.setColorAt(this.carapaces++, this.tone.setHex(color).multiplyScalar(brightness));
   }
   private beetles(player: WorldPoint, time: number, actors: readonly Actor[]) {
     const emerge = smoothstep(0, 0.43, this.swarmTime);
     for (let i = 0; i < 96; i++) {
       // A cluster flows past either side of the boot. Keep individual steps
       // out of phase while neighbouring insects follow the same turn.
-      const brood = i % 3,
-        theta = 1.19 + (brood * tau) / 3 + time * 0.32;
-      const run = time * 1.74 + brood * 2.4 + 0.55 * noise(i);
-      const length = 2.54 + 1.41 * Math.cos(run) + 2.14 * noise(i);
+      const brood = i % 5,
+        theta = 1.19 + (brood * tau) / 5 + time * 0.32 + 0.45 * (noise(i + 32) - 0.5);
+      const run = time * 1.48 + brood * 2.4 + 1.89 * noise(i);
+      const length = 2.32 + 1.31 * Math.cos(run) + 1.74 * noise(i);
       const lateral = (noise(i + 10) - 0.5) * 2.54 + 0.23 * Math.sin(time * 3 + i);
       const dx = this.nest.x - player.x + Math.sin(theta) * length + Math.cos(theta) * lateral;
       const dz = this.nest.z - player.z + Math.cos(theta) * length - Math.sin(theta) * lateral;
       const near = 1 - smoothstep(0.42, 2.24, Math.hypot(dx, dz));
       const turn = lateral < 0 ? -1 : 1;
-      const yaw = theta + Math.PI + 0.31 * Math.sin(time * 4.1 + i) + near * turn * 1.67;
-      const scale = (0.21 + 0.46 * noise(i + 20)) * emerge;
+      const yaw =
+        theta +
+        Math.PI * (0.5 + 0.5 * Math.tanh(Math.sin(run) * 4)) +
+        0.31 * Math.sin(time * 4.1 + i) +
+        near * turn * 1.67;
+      const scale = (0.63 + 0.59 * noise(i + 20)) * emerge;
       let x = player.x + dx + near * turn * 0.73 * Math.cos(theta);
       let z = player.z + dz - near * turn * 0.73 * Math.sin(theta);
+      let gleam = 0.34 + 0.68 * near;
       for (const a of actors) {
         if (a.defeated) continue;
         const vx = x - a.position.x,
           vz = z - a.position.z;
+        gleam = Math.max(gleam, 1.62 / (0.77 + vx * vx + vz * vz));
         if (vx * vx + vz * vz > 0.87) continue;
         const r = Math.max(0.001, Math.hypot(vx, vz));
         const slide = ((1 - smoothstep(0.17, 0.93, r)) * 0.48) / r;
@@ -340,9 +360,9 @@ export class PowerMatter {
         0.069 * scale,
         0.058 * scale,
         0.064 * scale,
-        0x292628,
+        0x503924,
       );
-      const shellColor = i % 3 === 0 ? 0x323338 : i % 3 === 1 ? 0x24273b : 0x273831;
+      const shellColor = i % 3 === 0 ? 0x55422d : i % 3 === 1 ? 0x293c50 : 0x21433f;
       for (let side = -1; side <= 1; side += 2) {
         this.shell(
           x + c * 0.044 * side,
@@ -353,6 +373,29 @@ export class PowerMatter {
           0.057 * scale,
           0.116 * scale,
           shellColor,
+        );
+        const shine = gleam * (0.52 + 0.43 * Math.cos(yaw + side * 1.35));
+        this.shell(
+          x + c * 0.052 * side + s * 0.031,
+          0.156 * scale,
+          z - s * 0.052 * side + c * 0.031,
+          yaw,
+          0.013 * scale,
+          0.006 * scale,
+          0.059 * scale,
+          i % 3 ? 0xa8d6ce : 0xffcd76,
+          0,
+          shine,
+        );
+        this.shell(
+          x + c * 0.051 * side + s * 0.197,
+          0.083 * scale,
+          z - s * 0.051 * side + c * 0.197,
+          yaw + side * (0.52 + 0.21 * Math.sin(time * 13 + i)),
+          0.009 * scale,
+          0.009 * scale,
+          0.072 * scale,
+          0xa66a3c,
         );
         for (let leg = -1; leg <= 1; leg++) {
           const gait = Math.sin(time * 22 + leg * 3 + i) * side;
@@ -372,7 +415,7 @@ export class PowerMatter {
             0.069 * scale,
             0.013 * scale,
             0.014 * scale,
-            0x473736,
+            0x895733,
             side * 0.49,
           );
           this.shell(
@@ -383,7 +426,7 @@ export class PowerMatter {
             0.077 * scale,
             0.012 * scale,
             0.011 * scale,
-            0x392f2a,
+            0x684429,
             -side * 1.02,
           );
         }
@@ -412,36 +455,6 @@ export class PowerMatter {
       }
     }
   }
-  // Tension pulls a thin strand out of a wider pool. Sag is largest
-  // immediately behind the paw, where the tar still touches the floor.
-  private strand(x: number, z: number, dx: number, dz: number, height: number) {
-    const length = Math.hypot(dx, dz);
-    if (height < 0.015 || length > 0.86) return;
-    const yaw = Math.atan2(-dz, dx);
-    for (let i = 0; i < 4; i++) {
-      const a = i / 4,
-        b = a + 0.25,
-        mid = a + 0.125;
-      const rise = height * (b * b - a * a);
-      const tilt = Math.atan2(rise, length * 0.25);
-      const span = Math.hypot(rise, length * 0.25) + 0.009;
-      const y = 0.016 + height * (a * a + b * b) * 0.5;
-      const thick = 0.014 + 0.041 * (1 - mid) ** 3;
-      this.piece(x + dx * mid, y, z + dz * mid, span, thick, thick * 1.45, yaw, 0x1c0c0b, tilt);
-      this.piece(
-        x + dx * mid,
-        y + thick * 0.49,
-        z + dz * mid,
-        span,
-        0.006,
-        0.009,
-        yaw,
-        0xae755a,
-        tilt,
-        0.74,
-      );
-    }
-  }
   private traces(
     dt: number,
     viewer: WorldPoint,
@@ -449,12 +462,10 @@ export class PowerMatter {
     world: DungeonWorld,
     reduced: boolean,
   ) {
-    this.clock += dt;
     if (
       !world.slowCurseRemaining &&
       !world.frenzyCurseRemaining &&
       !world.mobilityBoostRemaining &&
-      !world.mirrorCurseRemaining &&
       !actors.some((a) => response(a).event) &&
       this.prints.every((p) => p.time >= 1.04)
     ) {
@@ -464,10 +475,9 @@ export class PowerMatter {
     }
     const slow = world.slowCurseRemaining > 0;
     const fast = world.frenzyCurseRemaining > 0;
-    const wind = world.mobilityBoostRemaining > 0;
-    const mirror = world.mirrorCurseRemaining;
+
     const motion = reduced ? 0.12 : 1;
-    let slot = 0;
+
     this.fragments.begin();
     for (const a of actors) {
       const fx = response(a),
@@ -480,25 +490,23 @@ export class PowerMatter {
       const yaw = a.yaw,
         c = Math.cos(yaw),
         sn = Math.sin(yaw);
-      if (!a.defeated && mirror && slot < 3 && gap < 10 && gap > 0.1)
-        this.fragments.mirror(a, viewer, mirror, slot++);
       if (
         !a.defeated &&
-        ((slow && gap < 3.4) || (fast && gap < 10 && fx.coat.w > 0.08)) &&
+        ((slow && gap < 4.6) || (fast && gap < 10 && fx.coat.w > 0.08)) &&
         fx.speed > 0.18
       ) {
         const step = Math.floor(fx.stride / 0.46);
         if (step !== fx.lastFoot) {
           fx.lastFoot = step;
           const mark = this.prints[this.cursor++ % this.prints.length]!;
-          const side = step % 2 ? 0.19 : -0.19;
+          const side = (step % 2 ? 1 : -1) * a.baseScale.x * 0.19;
           mark.time = 0;
-          mark.yaw = yaw;
+          mark.yaw = fx.heading;
           mark.claw = fast;
           mark.paw = slow ? a : null;
           mark.side = side;
-          mark.x = x + c * side;
-          mark.z = z - sn * side;
+          mark.x = x + c * side + sn * 0.13;
+          mark.z = z - sn * side + c * 0.13;
         }
       }
       if (fx.event === "brand") {
@@ -562,6 +570,30 @@ export class PowerMatter {
       const ice = fx.event === "thaw",
         fire = fx.event === "fire",
         blast = fx.event === "blast";
+      if (fx.event === "wind") {
+        for (let j = 0; j < 32; j++) {
+          const q = noise(j + Math.floor(a.phase * 41));
+          const f = t - 0.16 * q;
+          if (f < 0 || f > 0.52) continue;
+          const distance = (f * 5 - 0.64) * motion;
+          const side = (0.23 + 0.49 * q) * (j % 2 ? 1 : -1);
+          const height = 0.03 + Math.sin(f * 6) * (0.28 + 0.99 * noise(j + 19)) * motion;
+          const size = (0.011 + 0.027 * noise(j + 6)) * Math.sin(f * 6);
+          const dir = world.windDirection;
+          this.piece(
+            x + dir.x * distance + dir.y * side,
+            height,
+            z + dir.y * distance - dir.x * side,
+            size,
+            size * 0.7,
+            size,
+            yaw,
+            0xc7a171,
+            j + f * 9,
+          );
+        }
+        continue;
+      }
       const sand = !ice && !fire && !blast;
       for (let i = 0; i < (sand ? 9 : 22); i++) {
         const seed = i + Math.floor(25 * a.phase),
@@ -615,101 +647,54 @@ export class PowerMatter {
           const fx = response(a);
           const dx = a.position.x + fx.offset.x + Math.cos(a.yaw) * mark.side - mark.x;
           const dz = a.position.z + fx.offset.z - Math.sin(a.yaw) * mark.side - mark.z;
-          this.strand(
+          this.ground.tar(
             mark.x,
             mark.z,
             dx,
             dz,
-            (0.16 + fx.offset.y) * Math.sin((t * Math.PI) / 0.49) * motion,
+            (0.37 + fx.offset.y) * Math.sin((t * Math.PI) / 0.49) * motion,
+            a.yaw,
+            t / 0.49,
           );
         }
       }
-      const w = 1 - smoothstep(0.32, 1.04, t);
-      const c = Math.cos(mark.yaw),
-        s = Math.sin(mark.yaw);
-      for (let j = -1; j <= 1; j++) {
-        const x = mark.x + c * j * 0.079,
-          z = mark.z - s * j * 0.079;
-        if (mark.claw) {
-          const reach = (0.49 + 0.08 * j) * smoothstep(0, 0.115, t);
-          this.piece(
-            x - s * reach * 0.5,
-            0.013,
-            z - c * reach * 0.5,
-            0.045 * w,
-            0.018,
-            reach,
-            mark.yaw,
-            0x180f0c,
-          );
-          this.piece(
-            x - s * reach * 0.5 + 0.022 * c,
-            0.024,
-            z - c * reach * 0.5 - 0.022 * s,
-            0.017 * w,
-            0.012,
-            reach,
-            mark.yaw,
-            0xff3a0e,
-            0,
-            2.1 * w,
-          );
-          if (t < 0.32 && !reduced)
+      if (mark.claw) {
+        this.ground.scratch(mark.x, mark.z, mark.yaw, t, mark.side);
+        if (t < 0.27 && !reduced)
+          for (let j = 0; j < 3; j++) {
+            const angle = mark.yaw + 2 * j + 0.4;
             this.piece(
-              x - s * t,
-              0.06 + 1.67 * t - 5 * t * t,
-              z - c * t,
-              0.04,
-              0.071,
+              mark.x + Math.sin(angle) * t,
+              0.018 + t * (1.2 + j * 0.31) - 5 * t * t,
+              mark.z + Math.cos(angle) * t,
+              0.026,
               0.03,
-              mark.yaw,
-              0xd8834f,
-              t * 10,
+              0.022,
+              angle,
+              0xbf7841,
+              t * 12,
             );
-        } else {
-          this.piece(x, 0.016, z, 0.068 * w, 0.014, 0.14 + 0.038 * j, mark.yaw, 0x0c0608);
-          this.piece(x, 0.027, z, 0.017 * w, 0.012, 0.076, mark.yaw, 0x694039);
-        }
-      }
+          }
+      } else this.ground.paw(mark.x, mark.z, mark.yaw, t);
     }
     if (slow) {
-      const pace = Math.min(1, world.windSpeed / 3) * motion;
-      this.pull += pace * dt * 2;
-      for (let i = 0; i < 12; i++) {
-        const u = (this.pull + noise(i)) % 1,
+      const pace = Math.min(1, world.windSpeed / 2.6) * motion;
+      this.pull += pace * dt * 2.1;
+      for (let i = 0; i < 5; i++) {
+        const u = (this.pull + i * 0.384) % 1,
           angle = i * 2.4;
         const dx = Math.sin(angle),
-          dz = Math.cos(angle),
-          r = 1.45 + noise(i + 7) * 0.47;
-        const stretch = u * 0.72;
-        this.strand(
-          viewer.x + dx * r,
-          viewer.z + dz * r,
-          -dx * stretch,
-          -dz * stretch,
-          pace * 0.21 * Math.sin(Math.PI * u),
-        );
-      }
-    }
-    if (wind) {
-      const speed = Math.min(1, world.windSpeed / 9);
-      for (let i = 0; i < 56; i++) {
-        const u = (this.clock * (0.57 + speed) * motion + noise(i)) % 1,
-          angle = i * 2.4;
-        const r = 0.51 + u * (1.34 + speed * 1.28);
-        const h = 0.04 + 0.36 * u * u * speed;
-        this.piece(
-          viewer.x + Math.sin(angle) * r,
-          h,
-          viewer.z + Math.cos(angle) * r,
-          0.021,
-          0.022,
-          0.032 + speed * u * 0.19,
-          angle,
-          0xbb9763,
-          0,
-          (1 - u) * (0.42 + speed),
-        );
+          dz = Math.cos(angle);
+        if (pace > 0.06)
+          this.ground.tar(
+            viewer.x + dx * 1.17,
+            viewer.z + dz * 1.17,
+            -dx * u * 0.65,
+            -dz * u * 0.65,
+            0.22 * pace * Math.sin(Math.PI * u),
+            angle,
+            u,
+          );
       }
     }
   }
@@ -742,14 +727,20 @@ export class PowerMatter {
     this.swarmTime = swarm ? this.swarmTime + dt : 0;
     if (swarm) this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors);
     if (!reduced && ward > 14) this.chips(viewer, LUMINOUS_WARD_DURATION_SECONDS - ward);
+    this.ground.begin();
     this.traces(dt, viewer, actors, world, reduced);
+    this.ground.end();
     this.shells.visible = this.carapaces > 0;
     if (this.carapaces) {
       this.shells.count = this.carapaces;
       this.shells.instanceMatrix.needsUpdate = true;
       this.shells.instanceColor!.needsUpdate = true;
     }
-    this.mesh.visible = this.count > 0 || this.carapaces > 0 || this.fragments.mesh.visible;
+    this.mesh.visible =
+      this.count > 0 ||
+      this.carapaces > 0 ||
+      this.fragments.mesh.visible ||
+      this.ground.mesh.visible;
     this.mesh.count = this.count;
     if (!this.count) return;
     this.mesh.instanceMatrix.clearUpdateRanges();
@@ -761,6 +752,7 @@ export class PowerMatter {
   }
   dispose() {
     this.fragments.dispose();
+    this.ground.dispose();
     this.ironMap.dispose();
     for (const part of this.jaws) {
       part.geometry.dispose();

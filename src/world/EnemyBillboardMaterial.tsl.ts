@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
   Fn,
+  sin,
   wgslFn,
   attribute,
   clamp,
@@ -74,13 +75,21 @@ export function createEnemyBillboardMaterialTsl(
   const atlasFrameAttr = attribute<"vec4">("aEnemyAtlasFrame", "vec4");
   const visibilityAttr = attribute<"float">("aEnemyVisibility", "float");
 
+  const coat = attribute<"vec4">("aCoat", "vec4");
+  const gust = max(coat.y.negate(), 0);
+  const drag = gust.mul(uv().y).mul(
+    sin(uv().y.mul(51).add(gust.mul(9)))
+      .mul(0.017)
+      .add(0.053),
+  );
+  const shifted = vec2(clamp(uv().x.add(drag), 0, 1), uv().y);
   nodeMaterial.contextNode = replaceDefaultUV(() =>
-    atlasFrameAttr.xy.add(uv().mul(atlasFrameAttr.zw)),
+    atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
   );
 
   // materialColor keeps map × biome palette (typed vec3); map alpha is separate.
   // colorNode replaces diffuseColor, so both must be rebuilt here.
-  const coat = attribute<"vec4">("aCoat", "vec4");
+
   const enemyFreeze = min(coat.x, clamp(uEnemyFreeze, float(0), float(1)));
   const depth = positionView.z.negate();
   const baseRgb = vec3(materialColor).mul(smoothstep(0.65, 2.65, depth).mul(0.76).add(0.24));
@@ -90,7 +99,7 @@ export function createEnemyBillboardMaterialTsl(
   const eyes = attribute<"vec4">("aEnemyEyes", "vec4");
   const ordinary = eyes.x.equal(0).or(eyes.y.lessThan(0));
   const shade = select(ordinary, float(1), float(look.albedo));
-  const pixel = vec2(uv().x, uv().y.oneMinus()).mul(160);
+  const pixel = vec2(shifted.x, uv().y.oneMinus()).mul(160);
   const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, eyes.zw));
   const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
   const core = smoothstep(0, look.eyeRadius, d).oneMinus();
@@ -105,7 +114,7 @@ export function createEnemyBillboardMaterialTsl(
   const red = spark
     .mul(select(ordinary, float(0.31), float(1)))
     .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)));
-  const texel = texture(map, atlasFrameAttr.xy.add(uv().mul(atlasFrameAttr.zw)));
+  const texel = texture(map, atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)));
   // The WebGPU diffuse pass otherwise washes the icy highlights toward white.
   const albedo = Fn(() => {
     if (!material.emissiveMap) return frozenRgb;
@@ -126,7 +135,7 @@ export function createEnemyBillboardMaterialTsl(
       .mul(reference("emissiveIntensity", "float", material));
   })();
   const hotEyes = vec3(2.8, 0.004, 0.001).mul(
-    select(eyes.x.greaterThan(0), core.mul(3.6).add(glow.mul(0.81)), float(0)),
+    select(eyes.x.greaterThan(0), core.mul(2.56).add(glow.mul(0.32)), float(0)),
   );
   nodeMaterial.emissiveNode = wgslFn(coatWGSL)(
     pixel,

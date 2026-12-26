@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { response } from "./PowerReactions";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -261,7 +262,26 @@ export class LocalLightGrid {
     }
     for (const chest of runtime.chests) {
       const p = chest.root.position;
-      if (chest.opened) continue;
+      if (chest.opened) {
+        // Borrow a slot from the existing local rig while the lid is open.
+        const item = chest.reward;
+        if (item.shotgunSignal || (item.collected && item.collectTime >= 0.46)) continue;
+        const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+        if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
+        const fade = item.collected
+          ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
+          : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
+        const egg = item.kind === "phoenix-egg";
+        this.color.setHex(egg ? 0xff6426 : 0xffcb8b);
+        this.spill(dungeon, tile, p, egg ? 3.8 : 2.8, fade * (egg ? 7 : 4));
+        const pos = this.position.copy(item.object.position);
+        pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
+        pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
+        pos.y += 0.45;
+        this.local(pos, (egg ? 1.35 : 0.83) * fade, near);
+        this.color.setHex(0xff9749);
+        continue;
+      }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
       if (distance > 17) continue;
       this.spill(dungeon, tile, p, 2.65, 2.7);
@@ -337,6 +357,29 @@ export class LocalLightGrid {
           actor.scaleX * 0.31,
           actor.scaleY * 0.8,
         );
+      }
+      // The raised stone lights the underside of the creature through
+      // the same six slots as the surrounding room.
+      const fx = response(actor);
+      if (
+        fx.event === "ward" &&
+        !frozen &&
+        fx.age > 0 &&
+        fx.age < 0.73 &&
+        hasGridLineOfSight(dungeon, viewer, p, tile)
+      ) {
+        const light =
+          THREE.MathUtils.smoothstep(fx.age, 0, 0.12) *
+          (1 - THREE.MathUtils.smoothstep(fx.age, 0.15, 0.73)) *
+          (reduced ? 1.2 : 4.9);
+        const stone = this.position.set(
+          fx.contact.x - fx.dx * 0.86,
+          0.51,
+          fx.contact.z - fx.dz * 0.86,
+        );
+        this.color.setHex(0xffb249);
+        this.spill(dungeon, tile, stone, 3.2, light * 2.8);
+        this.local(stone, light, distance);
       }
       const hunt = actor.pursuer?.active;
       const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);

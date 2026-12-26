@@ -10,7 +10,7 @@ import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const PICKUP_COLLECT_DURATION = 0.52;
 const KEY_COLLECT_DURATION = 0.78;
-export const PICKUP_COLLECT_RISE_END = 0.38;
+export const PICKUP_COLLECT_RISE_END = 0.23;
 const pickupPlayerLocal = new THREE.Vector3();
 
 export interface PickupMotionFrame {
@@ -88,45 +88,40 @@ export function updateCollectedPickupMotion(
   if (pickup.kind === "resolve") {
     const lift = THREE.MathUtils.smoothstep(progress, 0, 0.31);
     const draw = THREE.MathUtils.smoothstep(progress, 0.22, 1);
-    pickup.object.position.set(originX, originY + 0.12 * lift - 0.34 * draw, originZ);
-    pickup.object.scale.copy(pickup.baseScale).multiplyScalar(0.79 * (1 - draw * 0.99));
+    pickup.object.position.set(originX, originY + 0.046 * lift - 0.38 * draw, originZ);
+    pickup.object.scale.copy(pickup.baseScale).multiplyScalar(0.73 * (1 - draw * 0.99));
     pickup.object.rotation.y += frame.delta * 3.4;
     if (progress >= 1) setPickupDormant(pickup.object, true);
     return progress >= 1;
   }
-  const peakY = originY + 0.54;
+  const peakY = originY + 0.084;
   const player = pickup.object.parent
     ? pickup.object.parent.worldToLocal(
         pickupPlayerLocal.set(frame.player.x, frame.player.y, frame.player.z),
       )
     : pickupPlayerLocal.set(frame.player.x, frame.player.y, frame.player.z);
-  let x = originX;
-  let y = originY;
-  let z = originZ;
-  if (progress <= riseEnd) {
-    const riseT = progress / riseEnd;
-    const eased = 1 - Math.pow(1 - riseT, 3);
-    y = originY + eased * (peakY - originY);
-  } else {
-    const flyT = (progress - riseEnd) / (1 - riseEnd);
-    const eased = flyT * flyT * (3 - 2 * flyT);
-    x = THREE.MathUtils.lerp(originX, player.x, eased);
-    z = THREE.MathUtils.lerp(originZ, player.z, eased);
-    // Dip under the sight line, then reach the original hand anchor as the mesh fades.
-    y = THREE.MathUtils.lerp(peakY, player.y - 0.12, eased) - 0.42 * Math.sin(Math.PI * eased);
-  }
-  pickup.object.position.set(x, y, z);
-  const pop =
-    1 +
-    Math.sin(Math.min(1, progress / riseEnd) * Math.PI) *
-      0.14 *
-      (progress <= riseEnd ? 1 : 1 - (progress - riseEnd) / (1 - riseEnd));
-  const shrink = progress <= riseEnd ? 1 : 1 - 0.92 * ((progress - riseEnd) / (1 - riseEnd));
-  pickup.object.scale.copy(pickup.baseScale).multiplyScalar(pop * shrink);
-  pickup.object.rotation.y += frame.delta * (2.2 + progress * 4);
-  const fade =
-    progress <= riseEnd ? 0 : THREE.MathUtils.clamp((progress - riseEnd) / (1 - riseEnd), 0, 1);
-  setPickupOpacity(pickup.object, 1 - fade);
+  // The object is built up from its base. Drop that base under the eye
+  // and keep its projected size bounded as it crosses the near plane.
+  const dx = player.x - originX,
+    dz = player.z - originZ;
+  const distance = Math.max(0.01, Math.hypot(dx, dz));
+  const rise = THREE.MathUtils.smoothstep(progress, 0, riseEnd);
+  const draw = THREE.MathUtils.smoothstep(progress, riseEnd, 1);
+  const arc = Math.sin(Math.PI * draw);
+  const side = 0.34 * arc;
+  const y =
+    THREE.MathUtils.lerp(THREE.MathUtils.lerp(originY, peakY, rise), player.y - 0.12, draw) -
+    0.58 * arc;
+  pickup.object.position.set(
+    originX + dx * draw + (dz / distance) * side,
+    y,
+    originZ + dz * draw - (dx / distance) * side,
+  );
+  const scale = Math.min(1 + 0.04 * Math.sin(rise * Math.PI), distance * (1 - draw) * 0.69);
+  pickup.object.scale.copy(pickup.baseScale).multiplyScalar(scale);
+  pickup.object.rotation.y += frame.delta * (1.2 + draw * 1.6);
+  pickup.object.rotation.z = -0.32 * arc;
+  setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(draw, 0.53, 0.88));
   if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
   if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
   if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
