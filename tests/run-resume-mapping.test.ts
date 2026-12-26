@@ -37,6 +37,7 @@ function resume(): LocalRunResumeState {
     visitedCells: ["10,12", "11,12"],
     timeFreezeRemaining: 2.5,
     luminousWardRemaining: 1.25,
+    handTorchRemaining: 6,
     annihilationPulseRemaining: 0.75,
     mapRevealed: false,
     mobilityBoostRemaining: 3.5,
@@ -81,6 +82,7 @@ describe("run resume mapping", () => {
         cullBrandRemaining: 0,
         shotgunShells: 4,
         shotgunPumpRemaining: 0.2,
+        handTorchRemaining: 7,
         mirrorCurseRemaining: 0,
         spinCurseRemaining: 0,
         phoenixCharges: 0,
@@ -114,6 +116,7 @@ describe("run resume mapping", () => {
       cullBrandRemaining: 0,
       shotgunShells: 4,
       shotgunPumpRemaining: 0.2,
+      handTorchRemaining: 7,
       mirrorCurseRemaining: 0,
       spinCurseRemaining: 0,
       phoenixCharges: 0,
@@ -154,6 +157,7 @@ describe("run resume mapping", () => {
           cullBrandRemaining: 0,
           shotgunShells: 0,
           shotgunPumpRemaining: 0,
+          handTorchRemaining: 0,
           mirrorCurseRemaining: 0,
           spinCurseRemaining: 0,
           phoenixCharges: 0,
@@ -199,6 +203,7 @@ describe("run resume mapping", () => {
           cullBrandRemaining: undefined,
           shotgunShells: undefined,
           shotgunPumpRemaining: undefined,
+          handTorchRemaining: 6,
           mirrorCurseRemaining: undefined,
           spinCurseRemaining: undefined,
           phoenixCharges: undefined,
@@ -269,6 +274,7 @@ describe("run resume mapping", () => {
       fogClearRemaining: 8,
       swarmCurseActive: false,
     });
+    expect(plan.distanceAtSpawn).toBe(local.player.distanceTravelled);
     expect(plan.playerPose).toBeUndefined();
     expect(plan.generation).toEqual({
       seed: "CAMPAIGN",

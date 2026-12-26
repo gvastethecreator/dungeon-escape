@@ -84,6 +84,7 @@ export interface PlayRuntimeProgress {
     cullBrandRemaining?: number;
     shotgunShells?: number;
     shotgunPumpRemaining?: number;
+    handTorchRemaining?: number;
     mirrorCurseRemaining?: number;
     spinCurseRemaining?: number;
     phoenixCharges?: number;

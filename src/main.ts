@@ -646,6 +646,7 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       cullBrandRemaining: world.cullBrandRemaining,
       shotgunShells: world.shotgunShells,
       shotgunPumpRemaining: world.shotgunPumpRemaining,
+      handTorchRemaining: world.handTorchRemaining,
       mirrorCurseRemaining: world.mirrorCurseRemaining,
       spinCurseRemaining: world.spinCurseRemaining,
       phoenixCharges: world.phoenixChargeCount,
@@ -667,6 +668,15 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
     floorExploration.start(dungeon, dungeon.spawn);
   }
   if (plan.playerPose) controller.restorePose(plan.playerPose);
+  else if (plan.distanceAtSpawn !== undefined) {
+    const spawn = controller.getState();
+    controller.restorePose({
+      ...spawn.position,
+      yaw: spawn.lookYaw,
+      pitch: spawn.lookPitch,
+      distanceTravelled: plan.distanceAtSpawn,
+    });
+  }
   runHud.resetTimer();
 }
 

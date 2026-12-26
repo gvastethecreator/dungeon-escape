@@ -4,6 +4,7 @@ import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
 import { FOG_CLEAR_DURATION_SECONDS } from "./FogClear";
+import { HAND_TORCH_DURATION_SECONDS } from "./HandTorch";
 import { FRENZY_CURSE_DURATION_SECONDS } from "./FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "./GloomCurse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "./MirrorCurse";
@@ -59,6 +60,7 @@ export interface LocalRunResumeState {
   shotgunShells?: number;
   /** Pump delay remaining while the shotgun is equipped. */
   shotgunPumpRemaining?: number;
+  handTorchRemaining?: number;
   /** Timed look+move invert curse remaining. */
   mirrorCurseRemaining?: number;
   /** Timed yaw-bias curse remaining. */
@@ -251,6 +253,13 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     (!Number.isInteger(value.shotgunShells) ||
       (value.shotgunShells as number) < 0 ||
       (value.shotgunShells as number) > SHOTGUN_SHELLS)
+  )
+    return false;
+  if (
+    value.handTorchRemaining !== undefined &&
+    (!isFiniteNumber(value.handTorchRemaining) ||
+      value.handTorchRemaining < 0 ||
+      value.handTorchRemaining > HAND_TORCH_DURATION_SECONDS)
   )
     return false;
   if (

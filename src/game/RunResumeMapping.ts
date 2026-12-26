@@ -37,6 +37,7 @@ export interface RunResumeCaptureInput {
     readonly cullBrandRemaining: number;
     readonly shotgunShells: number;
     readonly shotgunPumpRemaining: number;
+    readonly handTorchRemaining: number;
     readonly mirrorCurseRemaining: number;
     readonly spinCurseRemaining: number;
     readonly phoenixCharges: number;
@@ -55,6 +56,7 @@ export type ExplorationActivation =
 export interface RunResumeActivationPlan {
   readonly persistedSession: PersistedRunSession;
   readonly runtimeProgress?: PlayRuntimeProgress;
+  readonly distanceAtSpawn?: number;
   readonly playerPose?: Readonly<LocalRunResumeState["player"]>;
   readonly generation: Readonly<{
     seed: string;
@@ -105,6 +107,7 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     cullBrandRemaining: input.world.cullBrandRemaining,
     shotgunShells: input.world.shotgunShells,
     shotgunPumpRemaining: input.world.shotgunPumpRemaining,
+    handTorchRemaining: input.world.handTorchRemaining,
     mirrorCurseRemaining: input.world.mirrorCurseRemaining,
     spinCurseRemaining: input.world.spinCurseRemaining,
     phoenixCharges: input.world.phoenixCharges,
@@ -155,6 +158,7 @@ export function planRunResumeRestore(
         cullBrandRemaining: resume.cullBrandRemaining,
         shotgunShells: resume.shotgunShells,
         shotgunPumpRemaining: resume.shotgunPumpRemaining,
+        handTorchRemaining: resume.handTorchRemaining,
         mirrorCurseRemaining: resume.mirrorCurseRemaining,
         spinCurseRemaining: resume.spinCurseRemaining,
         phoenixCharges: resume.phoenixCharges,
@@ -204,6 +208,7 @@ export function planGateDescentRestore(
   );
   return {
     persistedSession: plan.persistedSession,
+    distanceAtSpawn: resume.player.distanceTravelled,
     ...(plan.runtimeProgress ? { runtimeProgress: plan.runtimeProgress } : {}),
     generation: plan.generation,
     exploration: { kind: "start" },
