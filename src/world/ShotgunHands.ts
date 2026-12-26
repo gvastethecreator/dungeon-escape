@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import glove from "./gauntlet.json";
 
-// Tripo H3.5 meshes reduced in Blender. The packed buffers keep the synchronous
+// Meshy 7.5 and Tripo H3.5 meshes reduced in Blender. The packed buffers keep the synchronous
 // pickup and viewmodel factories on the same asset, including during warmup.
 function bytes(encoded: string) {
   const raw = atob(encoded);
@@ -70,6 +70,18 @@ export function forgedPiece(
   return mesh;
 }
 
+// The close-wall correction compensates for inverse-square lights. Like the
+// torch grip, these camera-local surfaces already carry their own shading.
+export function shadeHeldMetal(material: THREE.MeshBasicMaterial) {
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.OneFactor;
+  material.blendDst = THREE.ZeroFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.ZeroFactor;
+}
+
 export function gauntlet(name: string) {
-  return forgedPiece(name, glove.hand, forgedMaterial(glove.texture));
+  const material = forgedMaterial(glove.texture);
+  shadeHeldMetal(material);
+  return forgedPiece(name, glove.hand, material);
 }

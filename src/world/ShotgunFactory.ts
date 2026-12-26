@@ -3,8 +3,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { plumeMap } from "./ShotgunPlume";
-import dragon from "./dragon.json";
-import { forgedPiece, forgedMaterial, gauntlet } from "./ShotgunHands";
+import rustic from "./rustic.json";
+import { forgedPiece, forgedMaterial, gauntlet, shadeHeldMetal } from "./ShotgunHands";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 
 export const SHOTGUN_PICKUP_LIGHT_INTENSITY = 2.6;
@@ -20,42 +20,42 @@ const group = (name: string) => {
   return g;
 };
 
-// The hand sockets follow the axes of the grip openings in the scanned pose.
+// The hand sockets follow the axes of the grip openings in the posed gauntlets.
 export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   const root = group("Pump-action shotgun");
-  const material = forgedMaterial(dragon.texture);
-  const stock = forgedPiece("Shotgun stock", dragon.stock, material);
-  const barrel = forgedPiece("Receiver and barrel", dragon.barrel, material);
-  const pump = group("Carved sliding fore-end");
-  const slide = forgedPiece("Carved wood", dragon.pump, material);
-  slide.scale.z = 0.75;
-  slide.position.z = -0.102;
+  const material = forgedMaterial(rustic.texture);
+  if (held) shadeHeldMetal(material);
+  const stock = forgedPiece("Shotgun stock", rustic.stock, material);
+  const barrel = forgedPiece("Receiver and barrel", rustic.barrel, material);
+  const pump = group("Sliding wood fore-end");
+  const slide = forgedPiece("Carved wood", rustic.pump, material);
   pump.add(slide);
-  const trigger = forgedPiece("Shotgun trigger", dragon.trigger, material);
-  const bolt = forgedPiece("Breech bolt", dragon.bolt, material);
+  const trigger = forgedPiece("Shotgun trigger", rustic.trigger, material);
+  const bolt = forgedPiece("Breech bolt", rustic.bolt, material);
+  bolt.position.x = -0.001;
   const port = new THREE.Mesh(bolt.geometry.clone(), material.clone());
   port.material.color.setScalar(0.028);
   port.name = "Open chamber";
   port.position.x = 0.002;
   const muzzle = group("Shotgun muzzle socket");
-  muzzle.position.set(0, -0.016, -0.665);
+  muzzle.position.set(0, 0, -0.649);
   const shellPort = group("Shotgun shell port socket");
-  shellPort.position.set(-0.052, -0.013, 0.012);
+  shellPort.position.set(-0.041, 0.004, -0.028);
   const pumpGrip = group("Shotgun pump socket");
-  pumpGrip.position.set(0, -0.078, -0.302);
+  pumpGrip.position.set(0, -0.08, -0.305);
   const grip = group("Shotgun grip socket");
-  grip.position.set(0, -0.057, 0.167);
+  grip.position.set(0, -0.062, 0.141);
   root.add(stock, barrel, pump, bolt, port, trigger, muzzle, shellPort, grip);
   pump.add(pumpGrip);
   const support = held ? gauntlet("Support hand") : undefined;
   if (support) {
-    support.scale.set(-1.04, 1.04, 1.04);
-    support.rotation.set(-0.67, 0.12, 0.24, "YXZ");
+    support.scale.set(-0.86, 0.86, 0.86);
+    support.rotation.set(-0.78, 0.12, 0.25, "YXZ");
     pumpGrip.add(support);
     const hand = support.clone();
     hand.name = "Trigger hand";
-    hand.scale.setScalar(0.98);
-    hand.rotation.set(-1.78, 0.42, -0.42, "YXZ");
+    hand.scale.setScalar(0.84);
+    hand.rotation.set(-1.58, 0.26, -0.36, "YXZ");
     grip.add(hand);
   }
   return {
