@@ -4,11 +4,7 @@ import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gri
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
 import { creatureVoiceForEnemy, projectDungeonAudioFrame } from "./DungeonAudioFrame";
-import {
-  canCollectPickup,
-  canInteractWithChest,
-  horizontalDistance,
-} from "./InteractionReach";
+import { canCollectPickup, canInteractWithChest, horizontalDistance } from "./InteractionReach";
 import { canTakeWallTorch, extinguishTakenWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
