@@ -1263,7 +1263,7 @@ export class StaticDungeonScene {
       lit = lightRoomProp(source, this.lightGrid, true);
       // Local model previews bake in white fill to show the grain. In play
       // the room grid supplies it, including on suspended roots and cloth.
-      if (lit instanceof THREE.MeshStandardMaterial && source.userData.indirectFill !== undefined)
+      if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
         lit.emissiveIntensity = 0;
       lit.userData.sharedDungeonMaterial = true;
       this.litProps.set(source, lit);
