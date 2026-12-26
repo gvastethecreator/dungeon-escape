@@ -491,7 +491,10 @@ export class LocalLightGrid {
       if (actor.defeated || actor.scaleY <= 0) continue;
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      const rim = this.mood === "ancient" ? actor.batch.geometry.getAttribute("aShaft") : undefined;
+      const rim =
+        this.mood === "frost" || this.mood === "backrooms"
+          ? undefined
+          : actor.batch.geometry.getAttribute("aShaft");
       if (distance > 16) {
         if (rim && (rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex))) {
           rim.setXY(actor.instanceIndex, 0, 0);
@@ -527,7 +530,7 @@ export class LocalLightGrid {
           const behind = 1 - THREE.MathUtils.smoothstep((x * vx + z * vz) / denom, -0.4, 0.6);
           const strength = behind * (1 - THREE.MathUtils.smoothstep(span, 2.5, reach));
           side = ((x * vz - z * vx) / denom) * strength;
-          top = 0.5 * strength;
+          top = (profile.height < 3.5 ? -0.42 : 0.5) * strength;
         }
         if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
           rim.setXY(actor.instanceIndex, side, top);

@@ -88,13 +88,12 @@ function applyIntegratedDecorTslColor(
   const integrated = mix(surfaceTone, authored, float(blend.weight)).mul(blend.value);
   if (material.normalMap) {
     const height = texture(material.normalMap).a;
-    material.emissiveIntensity *= 0.18;
     if (wall) {
       material.emissive.setHex(0xe4e7ef);
       material.emissiveIntensity = 0.29;
       material.normalScale.setScalar(1.95);
       material.color.multiplyScalar(0.92);
-    }
+    } else material.emissiveIntensity *= 0.18;
     const finish = surfaceResponse[mood.id].roughness;
     material.roughness = wall || mood.id === "frost" ? finish : Math.min(0.82, finish + 0.21);
     const alpha = texture(map).a;

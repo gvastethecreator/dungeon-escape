@@ -221,7 +221,6 @@ function createBiomeWallDecalMaterialGlsl(
   });
   material.toneMapped = true;
   if (material.normalMap) {
-    material.emissiveIntensity *= 0.18;
     material.emissive.setHex(0xe4e7ef);
     material.emissiveIntensity = 0.29;
     material.normalScale.setScalar(1.95);

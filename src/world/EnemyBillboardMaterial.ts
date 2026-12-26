@@ -1,6 +1,6 @@
 import { spriteRelief } from "./AssetLibrary";
 import { coatGLSL } from "./CreatureCoat";
-import { creatureTint } from "../systems/LivingLight";
+import { creatureTint, roomLight } from "../systems/LivingLight";
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -119,6 +119,14 @@ export function applyEnemyBillboardUserData(
   material.userData.enemyBiomeLightTint = mood.lanternColor;
 }
 
+// Only light the edge facing the source. A low vent grazes the feet,
+// while a break in the vault catches the shoulders and crown.
+export function shaftTint(mood: EnemyBiomeTintSource): THREE.Color {
+  return mood.id === "ancient"
+    ? new THREE.Color(0.16, 0.32, 0.55)
+    : new THREE.Color(roomLight[mood.id].shaft).multiplyScalar(0.53);
+}
+
 export function enemyBillboardParams(
   map: THREE.Texture,
   palette: EnemyBiomeMaterialPalette,
@@ -162,6 +170,7 @@ export function createEnemyBillboardMaterialGlsl(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uEnemyAtlasFrame = { value: atlasFrame };
     shader.uniforms.uEnemyFreeze = freezeAmount;
+    shader.uniforms.uShaftTint = { value: shaftTint(mood) };
     shader.uniforms.uCreature = { value: material.userData.creatureLight };
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -179,7 +188,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform vec3 uCreature; varying vec4 vCoat;\n" +
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform vec3 uCreature;uniform vec3 uShaftTint; varying vec4 vCoat;\n" +
           coatGLSL,
       )
       .replace(
@@ -232,7 +241,7 @@ export function createEnemyBillboardMaterialGlsl(
           }`,
           material.normalMap
             ? `float edgeLight=max(0.0,dot(shape.xy*2.0-1.0,vShaft));
-          totalEmissiveRadiance += vec3(0.16,0.32,0.55)*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));`
+          totalEmissiveRadiance += uShaftTint*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));`
             : "",
           "totalEmissiveRadiance = crust(pixel,vCoat,enemyFur,totalEmissiveRadiance);",
         ].join("\n"),
