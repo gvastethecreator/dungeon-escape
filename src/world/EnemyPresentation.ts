@@ -135,7 +135,14 @@ export class EnemyPresentation {
   private readonly quaternion = new THREE.Quaternion();
   private readonly euler = new THREE.Euler(0, 0, 0, "YXZ");
   private readonly matrix = new THREE.Matrix4();
-  private readonly axisX = new THREE.Vector3(1, 0, 0);
+  private readonly shadowRotation = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI / 2,
+  );
+  private readonly shadowMetrics = new Map<
+    EnemyKind,
+    { mood: string; width: number; padding: number }
+  >();
   private frame = 0;
 
   update(frame: EnemyPresentationFrame): void {
@@ -273,11 +280,18 @@ export class EnemyPresentation {
 
   writeContactShadow(actor: EnemyPresentationActor, visibility: number, moodId: string): void {
     const archetype = ENEMY_ARCHETYPES[actor.kind];
-    const body = getEnemyVisualBodySize(actor.kind, moodId);
-    const sprite = getEnemySpriteRenderMetrics(actor.kind, moodId);
-    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, sprite.bottomPaddingRatio);
+    let metrics = this.shadowMetrics.get(actor.kind);
+    if (!metrics || metrics.mood !== moodId) {
+      metrics = {
+        mood: moodId,
+        width: getEnemyVisualBodySize(actor.kind, moodId).width,
+        padding: getEnemySpriteRenderMetrics(actor.kind, moodId).bottomPaddingRatio,
+      };
+      this.shadowMetrics.set(actor.kind, metrics);
+    }
+    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, metrics.padding);
     const layout = resolveEnemyContactShadowLayout({
-      bodyWidth: body.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
+      bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
       feetY,
       visibility,
@@ -285,11 +299,10 @@ export class EnemyPresentation {
     });
     const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
-    this.quaternion.setFromAxisAngle(this.axisX, -Math.PI / 2);
     this.scale.set(layout.width, layout.depth, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
-      this.matrix.compose(this.position, this.quaternion, this.scale),
+      this.matrix.compose(this.position, this.shadowRotation, this.scale),
     );
   }
 
