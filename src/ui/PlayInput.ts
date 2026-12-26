@@ -44,6 +44,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
         else return false;
         break;
       default:
+        if (!ports.devTools) return false;
         ports.setEngineMode(action);
     }
     return true;

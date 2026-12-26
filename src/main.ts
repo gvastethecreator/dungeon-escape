@@ -3480,9 +3480,12 @@ function stepRun(
     );
     runHud.syncHazard(worldUpdate.surfaceEffect);
     const interactionPrompt = worldUpdate.interactionPrompt;
-    if (elements.interactionPrompt.hidden !== (interactionPrompt === null)) {
-      mapper.setContext({ interactionInReach: interactionPrompt !== null });
-    }
+    mapper.setContext({
+      interactionInReach:
+        interactionPrompt !== null &&
+        interactionPrompt !== "locked-gate" &&
+        worldUpdate.shotgunShells === 0,
+    });
     elements.interactionPrompt.hidden = interactionPrompt === null;
     if (interactionPrompt) {
       const label = COPY.interaction[interactionPrompt];

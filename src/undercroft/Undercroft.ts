@@ -810,8 +810,8 @@ export class Undercroft {
   #key = (e: KeyboardEvent): void => {
     const target = e.target as HTMLElement,
       key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    // Developers still switch to the debug view with its own key.
-    if (key === "2" && !target.closest("input")) return;
+    // Let the shared shortcut handler decide whether mode changes are allowed.
+    if ((e.code === "Digit2" || e.code === "Digit3") && !target.closest("input")) return;
     if (key === "Escape") return;
     e.stopPropagation();
     if (target.closest("input") || e.altKey) return;
