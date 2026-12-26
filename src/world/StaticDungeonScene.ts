@@ -116,6 +116,7 @@ import {
   SHOTGUN_PICKUP_LIGHT_INTENSITY,
 } from "./ShotgunFactory";
 import { spreadDepthFractions, type FloorFreePowerKind } from "../game/BiomeLootPlan";
+import { addBoltedCeilingMount } from "./ImageSculptedHangingKit";
 import { createCobwebGeometry, createCobwebMaterial, createHanging } from "./AtmospherePropsKit";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { getDungeonMood } from "../systems/DungeonMood";
@@ -2416,7 +2417,7 @@ export class StaticDungeonScene {
   private hangShaftChain(beam: THREE.Mesh, index: number): void {
     const template = this.getAtmosphereTemplate("shaft-iron", () => {
       const root = createHanging(this.materials, "chain", 2.25);
-      const mount = root.getObjectByName("Bolted ceiling mount pivot")!;
+      const mount = addBoltedCeilingMount(new THREE.Group(), this.materials, "ceiling-mount", 0.22);
       const assembly = root.getObjectByName("Six-link chain assembly pivot")!;
       const iron = getDungeonMaterialVariant(this.materials.iron, "shaft-iron", (m) => {
         m.color.setHex(0xb48463);
@@ -2425,19 +2426,14 @@ export class StaticDungeonScene {
         m.emissiveMap = m.map;
         m.emissiveIntensity = 0.22;
       });
-      const bolt = new THREE.CylinderGeometry(0.037, 0.032, 0.05, 6);
-      for (const x of [-0.145, 0.145]) {
-        const pin = new THREE.Mesh(bolt, iron);
-        pin.position.set(x, -0.055, 0);
-        mount.add(pin);
-      }
-      root.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.material = iron;
-      });
+
       const parts = new THREE.Group();
       for (const part of [mount, assembly]) {
         const g = new THREE.Group();
         g.add(part);
+        part.traverse((piece) => {
+          if (piece instanceof THREE.Mesh) piece.material = iron;
+        });
         const batches = createStaticPropTemplateBatches(g, {
           resourceCatalog: this.resourceCatalog,
           catalogKey: "atmosphere/v2:shaft-" + part.userData.partId,
@@ -2451,6 +2447,7 @@ export class StaticDungeonScene {
           parts.add(piece);
         }
       }
+      disposeTemplateGeometries(root);
       const shadow = new THREE.Mesh(
         new THREE.PlaneGeometry(1.38, 1.22),
         new THREE.MeshBasicMaterial({
