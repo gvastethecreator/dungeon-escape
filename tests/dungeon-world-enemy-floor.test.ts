@@ -220,7 +220,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         const dungeon = floorSet.floors[expected.floorIndex]!;
         expect(dungeon.floor?.index).toBe(expected.floorIndex);
         mapWorld.setDungeon(dungeon, mood);
-        const runtime = mapWorld.getResidentEnemyRuntime(expected.floorIndex)!;
+        const runtime = mapWorld.getActiveEnemyRuntime()!;
+        expect(runtime.floorIndex).toBe(expected.floorIndex);
         const floorRuntime = internals.staticHandles.residentFloors.find(
           (candidate) => candidate.floorIndex === expected.floorIndex,
         );

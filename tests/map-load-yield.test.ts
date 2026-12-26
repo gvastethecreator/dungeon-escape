@@ -13,8 +13,10 @@ describe("map load cover and yields", () => {
     expect(main).toContain("generateDungeonBuildWithYield");
     expect(main).toContain("if (isMapLoadCovered()) await yieldMapLoadFrame()");
     expect(main).toContain("COPY.status.preparingDungeon");
-    expect(world).toContain("finishDungeonPopulationWithYield");
-    expect(world).toMatch(/this\.buildResidentEnemyRuntime\(dungeon\);\s*await yieldToMain\(\);/);
+    expect(world).toContain("this.buildResidentEnemyRuntime(dungeon)");
+    expect(world).toMatch(
+      /this\.finishDungeonPopulation\(dungeon, loadTrace\);\s*await yieldToMain\(\);/,
+    );
     expect(scene).toMatch(/yield;\s*this\.addArchitecture/);
   });
 
