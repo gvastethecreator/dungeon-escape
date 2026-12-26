@@ -242,7 +242,7 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
     heat.addAssign(
       flow
         .mul(0.32)
-        .add(eddy.mul(y.add(0.6)))
+        .add(eddy.mul(y.mul(0.58).add(0.58)))
         .mul(uTurbulence),
     );
     heat.addAssign(
@@ -250,6 +250,7 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
         .mul(0.13)
         .mul(smoothstep(0.1, 0.49, y)),
     );
+    heat.subAssign(smoothstep(0.72, 1, y).mul(0.24));
     const flame = smoothstep(-0.07, 0.09, heat);
     const halo = smoothstep(-0.31, 0.06, heat);
     const smoke = smoothstep(0.43, 0.76, y)
@@ -259,7 +260,7 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
     color.assign(mix(color, uMidColor, smoothstep(0.06, 0.42, heat)));
     color.assign(mix(color, uCoreColor, smoothstep(0.44, 0.63, heat)));
     color.assign(mix(vec3(0.26, 0.22, 0.19), color.mul(uIntensity), halo));
-    const alpha = max(smoke.mul(0.19), max(flame, halo.mul(0.32)))
+    const alpha = max(smoke.mul(0.26), max(flame, halo.mul(0.32)))
       .mul(uOpacity)
       .mul(baseFade)
       .mul(tipFade)

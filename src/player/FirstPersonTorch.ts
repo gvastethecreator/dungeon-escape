@@ -66,8 +66,10 @@ export interface FirstPersonTorchHandle {
 export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPersonTorchHandle {
   const resolved = materials ?? createDungeonMaterials({ compact: true });
   // Compact materials have no texture: without this the lantern bleaches the handle.
-  if (!materials)
-    for (const part of [resolved.wood, resolved.iron]) part.color.multiplyScalar(0.42);
+  if (!materials) {
+    resolved.wood.color.multiplyScalar(0.085);
+    resolved.iron.color.multiplyScalar(0.012);
+  }
   const assembly = createWallTorch(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), true, resolved);
   stripWallMount(assembly);
   // Rig owns player lighting — keep the mesh warm, drop the sconce PointLight budget.
@@ -88,7 +90,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
+  // Sink the base into the coals so the flame stays attached during a stride.
+  assembly.flame.position.y -= 0.1;
   assembly.flame.scale.x = 0.38;
+  if (!materials) {
+    const bed = grip.getObjectByName("Torch charcoal bed");
+    if (bed instanceof THREE.Mesh && bed.material instanceof THREE.MeshStandardMaterial) {
+      bed.material.color.multiplyScalar(0.09);
+      bed.material.emissiveIntensity = 0.2;
+    }
+  }
   for (const detail of assembly.flameDetails) detail.frustumCulled = false;
 
   const restPosition = new THREE.Vector3(

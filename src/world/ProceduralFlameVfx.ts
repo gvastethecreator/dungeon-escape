@@ -118,8 +118,9 @@ const FLAME_FRAGMENT_SHADER = /* glsl */ `
     // Narrow streams of hot gas separate as they cool. Turbulence can
     // detach the tips completely, leaving translucent smoke behind.
     float heat = baseWidth - abs(axis) * 0.81 - y * 0.85;
-    heat += (flow * 0.32 + eddy * (0.6 + y)) * uTurbulence;
+    heat += (flow * 0.32 + eddy * (0.58 + y * 0.58)) * uTurbulence;
     heat += 0.13 * sin(axis * 16.0 + flow * 4.0 + clock * 1.8) * smoothstep(0.1, 0.49, y);
+    heat -= 0.24 * smoothstep(0.72, 1.0, y);
     float flame = smoothstep(-0.07, 0.09, heat);
     float halo = smoothstep(-0.31, 0.06, heat);
     float smoke = smoothstep(0.43, 0.76, y) * smoothstep(-0.02, 0.26, eddy)
@@ -128,7 +129,7 @@ const FLAME_FRAGMENT_SHADER = /* glsl */ `
     color = mix(color, uMidColor, smoothstep(0.06, 0.42, heat));
     color = mix(color, uCoreColor, smoothstep(0.44, 0.63, heat));
     color = mix(vec3(0.26, 0.22, 0.19), color * uIntensity, halo);
-    float alpha = max(smoke * 0.19, max(flame, halo * 0.32)) * uOpacity * baseFade * tipFade;
+    float alpha = max(smoke * 0.26, max(flame, halo * 0.32)) * uOpacity * baseFade * tipFade;
     alpha *= 1.0 - smoothstep(0.81, 1.0, abs(x));
     if (alpha < 0.008) discard;
     gl_FragColor = vec4(color, alpha);
