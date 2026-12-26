@@ -522,9 +522,12 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
-        lights: 15,
-        props: 234,
+        lights: 16,
+        props: 235,
       });
+      expect(
+        classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
+      ).toHaveLength(1);
       expect(classic.ambientBeams).toHaveLength(2);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
       const ambientMaterial = classic.ambientBeams[0]!.material as THREE.ShaderMaterial;
@@ -654,8 +657,8 @@ describe("StaticDungeonScene", () => {
         hazardTiles: 4,
         pickups: 29,
         beams: 7,
-        lights: 15,
-        props: 234,
+        lights: 16,
+        props: 235,
         reserveEnemies: 35,
       });
       expect(world.getSolidCells()).toHaveLength(15);
