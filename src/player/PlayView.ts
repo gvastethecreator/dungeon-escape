@@ -23,7 +23,7 @@ export interface PlayViewPorts {
   scene: THREE.Object3D;
   /** Sprint speed in metres per second. */
   maxSpeed: number;
-  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel">;
+  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel" | "power">;
 }
 
 export interface PlayViewFrame {
@@ -51,7 +51,12 @@ export interface PlayViewFrame {
   moodId: DungeonMoodId | null;
 }
 
+function recoil(age: number) {
+  return age >= 0 && age < 0.46 ? Math.sin(age * 6.83) * Math.exp(-age * 3.7) : 0;
+}
+
 export class PlayView {
+  private flameTime = 0;
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -119,12 +124,25 @@ export class PlayView {
   private updateHands(frame: PlayViewFrame): void {
     const { delta, seconds, handsActive, torchFuel } = frame;
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
+    const { x: ice, y: fire } = this.ports.povPost.power.clock;
+    const freeze = ice >= 0 && ice < 10;
+    if (!freeze) this.flameTime += delta;
+    const dip = 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const landing = this.motion.landingDip;
+    if (!frame.reducedMotion) this.motion.landingDip += dip;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
       const fuelFade = Math.min(1, torchFuel / 1.2);
-      this.torch.update(delta, seconds, this.motion, frame.lantern * fuelFade);
+      this.torch.update(
+        delta,
+        this.flameTime,
+        this.motion,
+        frame.lantern * fuelFade,
+        freeze ? 0.47 : 1,
+      );
     }
+    this.motion.landingDip = landing;
     const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {

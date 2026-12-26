@@ -54,7 +54,13 @@ export interface FirstPersonTorchHandle {
   /** Force the viewmodel into the first warmup draw so grab does not compile shaders. */
   setWarmupVisible(visible: boolean): void;
   setMood(mood: DungeonMood): void;
-  update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility?: number): void;
+  update(
+    delta: number,
+    elapsed: number,
+    motion: ViewmodelMotion,
+    flameVisibility?: number,
+    flameScale?: number,
+  ): void;
   dispose(): void;
 }
 
@@ -218,7 +224,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
     },
-    update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility = 1): void {
+    update(
+      delta: number,
+      elapsed: number,
+      motion: ViewmodelMotion,
+      flameVisibility = 1,
+      flameScale = 1,
+    ): void {
       if (!grip.visible) return;
       motionScale = motion.motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
@@ -293,7 +305,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
-      assembly.flame.scale.y = 1;
+      assembly.flame.scale.setScalar(flameScale);
     },
     dispose(): void {
       if (disposed) return;

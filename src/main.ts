@@ -53,6 +53,7 @@ import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
+import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
 import {
@@ -373,6 +374,7 @@ const povPost = new PovPostFx({
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
+const powerMoment = new PowerMoment(povPost.power, elements.scene);
 const displayLab = createDisplayPostFxLab({
   povPost,
   renderer,
@@ -2287,6 +2289,7 @@ async function activateDungeon(
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
+  powerMoment.reset();
   runHud.resetQuest(state.quest.gateOpen);
   if (persistBuild) {
     domainBridge.setEngineMode(engineMode);
@@ -3403,7 +3406,10 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
   playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
-  showPhoenixBanner: () => showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200),
+  showPhoenixBanner: () => {
+    powerMoment.revive(playerPosition);
+    showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200);
+  },
   addHitTrauma: (amount) => playView.shake(amount),
   flash,
   playDoor: (kind, position) => audio.playDoor(kind, position),
@@ -3659,7 +3665,7 @@ function frame(now: number): void {
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
-  atmosphere.update(delta, playerPosition, simulationActive);
+  atmosphere.update(delta, playerPosition, simulationActive && !world.timeFreezeRemaining);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
     world.updateEffects(delta, playerPosition, frameDelta);
@@ -3713,6 +3719,7 @@ function frame(now: number): void {
   const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   runHud.status.updateShotFeedback(delta, handsActive);
+  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion);
   playView.update({
     delta,
     seconds: now * 0.001,

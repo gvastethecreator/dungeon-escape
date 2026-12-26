@@ -625,6 +625,7 @@ export class DungeonWorld {
     this.gateOpen = false;
     this.lockedExitCooldown = 0;
     this.elapsed = 0;
+    this.ambientTime = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
@@ -1156,7 +1157,8 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
+        if (pickup.kind !== "time-freeze")
+          this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
         collectedPickup = {
           kind: pickup.kind,
           position: {
@@ -1371,8 +1373,12 @@ export class DungeonWorld {
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
+  private ambientTime = 0;
+
   updateEffects(delta: number, viewerPosition?: THREE.Vector3Like, frameDelta = delta): void {
     this.elapsed += delta;
+    const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
+    this.ambientTime += ambientDelta;
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
       this.powers.timeFreezeSeconds,
@@ -1402,8 +1408,8 @@ export class DungeonWorld {
     if (runtime) {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
-        delta,
-        elapsed: this.elapsed,
+        delta: ambientDelta,
+        elapsed: this.ambientTime,
         viewerPosition,
         dungeon: this.dungeon,
         tileSize: this.tileSize,
