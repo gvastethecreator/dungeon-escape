@@ -536,6 +536,7 @@ export class PowerMatter {
     reduced: boolean,
   ) {
     const emerge = smoothstep(0, 0.43, this.swarmTime);
+    const chests = world.getActiveFloorRuntime()?.chests ?? [];
     for (let i = 0; i < 78; i++) {
       // A cluster flows past either side of the boot. Keep individual steps
       // out of phase while neighbouring insects follow the same turn.
@@ -570,7 +571,7 @@ export class PowerMatter {
       }
       // A beetle rides up over the curved back of the one ahead of it.
       let ground = 0;
-      for (const { root } of world.getActiveFloorRuntime()?.chests ?? []) {
+      for (const { root } of chests) {
         const u = x - root.position.x,
           v = z - root.position.z;
         if (Math.abs(u) > 1.2 || Math.abs(v) > 1.2) continue;
@@ -581,7 +582,9 @@ export class PowerMatter {
           (1 - smoothstep(0.57, 0.84, across)) * (1 - smoothstep(0.32, 0.61, Math.abs(along)));
         ground = Math.max(ground, climb * (0.59 + 0.48 * (1 - smoothstep(-0.32, -0.19, along))));
       }
-      const launch = smoothstep(0, 0.17, this.flight) * (1 - smoothstep(0.23, 0.91, this.flight));
+      const elapsed = this.flight - 0.13 * noise(i + 16);
+      const launch =
+        smoothstep(0, 0.17, elapsed) * (1 - smoothstep(0.23, 0.68 + 0.17 * noise(i), elapsed));
       const open = reduced
         ? 0
         : Math.max(launch, smoothstep(0.77, 1, Math.cos(time * 3 + i * 1.7)));
@@ -603,7 +606,9 @@ export class PowerMatter {
       const lift = level + launch * (0.46 + noise(i + 9) * 1.11);
       const c = Math.cos(yaw) * scale,
         s = Math.sin(yaw) * scale;
-      this.shell(x, ground + 0.012, z, yaw, 0.15 * scale, 0.012, 0.21 * scale, 0x010103);
+      const contact = scale * (1 - smoothstep(0.01, 0.23, lift - ground));
+      if (contact > 0.015)
+        this.shell(x, ground + 0.004, z, yaw, 0.119 * contact, 0.006, 0.156 * contact, 0x110b0f);
       this.shell(
         x,
         lift + 0.069 * scale,
