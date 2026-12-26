@@ -1573,7 +1573,7 @@ function syncQuestHud(): void {
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
-    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.gateBelow,
+    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate,
     "gate",
     3600,
     1500,

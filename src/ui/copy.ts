@@ -22,7 +22,7 @@ export const COPY = {
     intro: "Find the four keys",
     findKeys: (found: number, total: number) => `Find the four keys (${found}/${total})`,
     openGate: "All keys bound. Reach the open gate",
-    gateBelow: "All keys bound. Drop through the gate",
+    nextGate: "All keys bound. Walk through the gate",
     escape: "Escape through the iron gate",
   },
   threat: {
@@ -97,7 +97,7 @@ export const COPY = {
     pointerFailed: "Could not capture the pointer. Click the scene to retry.",
     pointerBlocked: "The browser blocked the pointer. Click the scene to retry.",
     gateSealed: "The gate is sealed. Four keys are required.",
-    gateOpen: "The gate is open. Drop through.",
+    gateOpen: "The gate is open. Walk through.",
     keyFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
     timeFreeze: `Time frozen for ${TIME_FREEZE_DURATION_SECONDS} seconds.`,
     luminousWard: `Ward active for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
