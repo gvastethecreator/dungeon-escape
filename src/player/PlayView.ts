@@ -48,6 +48,7 @@ export interface PlayViewFrame {
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
+  drop: number;
   hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
@@ -140,7 +141,7 @@ export class PlayView {
     this.motion.swayYaw += frame.hurt.source.x * kick * 0.28;
     this.motion.landingDip += kick * 0.107;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
-    const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
+    const showTorch = handsActive && frame.drop < 1 && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
       const fuelFade = Math.min(1, torchFuel / 1.2);
@@ -151,9 +152,13 @@ export class PlayView {
         frame.lantern * fuelFade * (1 - 0.43 * dim),
         freeze ? 0.47 : 1,
       );
+      if (frame.drop > 0) {
+        this.torch.root.position.y -= frame.drop * 0.83;
+        this.torch.root.rotateZ(-frame.drop * 2.4);
+      }
     }
 
-    const showShotgun = handsActive && frame.shotgunEquipped;
+    const showShotgun = handsActive && frame.shotgunEquipped && frame.drop < 1;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(

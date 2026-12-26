@@ -1,3 +1,4 @@
+import { DeathBlood } from "./systems/DeathBlood";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
@@ -460,6 +461,21 @@ try {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
 let hurt = new HurtState();
+const deathBlood = new DeathBlood(
+  elements.deathBlood,
+  (id) => audio.playHurt(id),
+  () => showEndOverlay("dead"),
+);
+window.addEventListener(
+  "keydown",
+  (event) => {
+    if (!deathBlood.running || !elements.endOverlay.hidden) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (!event.repeat) deathBlood.skip();
+  },
+  true,
+);
 const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
   audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
@@ -1633,7 +1649,10 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    await setSceneFadeOpaque(true, { durationMs: 180 });
+    await setSceneFadeOpaque(
+      true,
+      deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 },
+    );
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
     // old layout flashes through the fade and the new one pops in behind it.
@@ -2316,6 +2335,7 @@ async function activateDungeon(
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   hurt = new HurtState();
+  deathBlood.clear();
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
@@ -3589,7 +3609,8 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    if (effects.endOverlay === "dead") deathBlood.start(hurt.source.x);
+    else if (effects.endOverlay) showEndOverlay(effects.endOverlay);
     if (
       worldUpdate.gateDescent &&
       state.runMode === "playing" &&
@@ -3668,6 +3689,8 @@ function lightView(delta: number): number {
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
+  if (deathBlood.torchDrop > 0 && handTorchFuel > 0)
+    lighting.burningBody(deathBlood.torchDrop * 0.8, handLight);
   if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
     lighting.burningBody(
       hurt.fire *
@@ -3690,7 +3713,7 @@ function frame(now: number): void {
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  const delta = frameDelta - pauseTime;
+  const delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);
   lastFrameMs = now;
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
@@ -3774,6 +3797,21 @@ function frame(now: number): void {
     );
   }
   syncSoundscape(now, delta, simulationActive);
+  deathBlood.step(frameDelta, reducedMotion);
+  if (deathBlood.falling) {
+    hurt.age += frameDelta;
+    camera.position.copy(playerPosition);
+    camera.position.y -= (1.36 + player.jumpHeight) * deathBlood.fall;
+    camera.rotation.set(
+      player.lookPitch * (1 - deathBlood.fall) - 0.095 * deathBlood.fall,
+      player.lookYaw,
+      deathBlood.roll * 1.02,
+      "YXZ",
+    );
+    handLight.y -= (1.46 + player.jumpHeight) * deathBlood.torchDrop;
+    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.58;
+    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.58;
+  }
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)
     hurt.step(
@@ -3791,8 +3829,9 @@ function frame(now: number): void {
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive,
-    handsActive,
+    active: simulationActive || deathBlood.falling,
+    handsActive: handsActive || deathBlood.falling,
+    drop: deathBlood.torchDrop,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,

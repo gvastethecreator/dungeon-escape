@@ -117,6 +117,7 @@ export const elements = {
   biomeEventStatus: requireElement<HTMLElement>("#biome-event-status"),
   biomeEventLabel: requireElement<HTMLElement>("#biome-event-label"),
   biomeEventValue: requireElement<HTMLTimeElement>("#biome-event-value"),
+  deathBlood: requireElement<HTMLCanvasElement>("#death-blood"),
   hazardStatus: requireElement<HTMLElement>("#hazard-status"),
   playObjective: requireElement<HTMLElement>("#play-objective"),
   keyCount: requireElement<HTMLElement>("#key-count"),
