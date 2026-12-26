@@ -5,8 +5,9 @@ import { createLightingPropBase } from "./LightingPropFactory";
 import { createDungeonMaterials, type DungeonMaterials } from "./MaterialLibrary";
 import { createNoiseFlame } from "./ProceduralFlameVfx";
 
-/** Keep the mount readable at corridor range without pushing it above player-scale furniture. */
-export const WALL_TORCH_MESH_SCALE = 0.78;
+import { WALL_TORCH_MESH_SCALE } from "./TorchModel";
+
+export { WALL_TORCH_MESH_SCALE };
 export const WALL_LANTERN_MESH_SCALE = 0.76;
 export const WALL_LANTERN_LIGHT_INTENSITY = 25.2;
 

@@ -38,7 +38,7 @@ export interface RuntimeWallFireFixture {
 }
 
 export interface RuntimeWallFireFixtureHandle {
-  setVisible(visible: boolean): void;
+  setVisible(visible: boolean, taken?: boolean): void;
 }
 
 export interface RuntimeWallFireBatchResult {
@@ -457,12 +457,17 @@ export function batchWallFireFixturesForRuntime(
 
     entries.forEach((entry, instance) => {
       let visible = true;
+      let taken = false;
       handles[entry.sourceIndex] = {
-        setVisible(nextVisible: boolean): void {
-          if (nextVisible === visible) return;
+        setVisible(nextVisible: boolean, nextTaken = false): void {
+          if (nextVisible === visible && nextTaken === taken) return;
+          taken = nextTaken;
           visible = nextVisible;
           for (const batch of batches) {
-            batch.setMatrixAt(instance, visible ? matrices[instance]! : zeroMatrix);
+            const show =
+              visible &&
+              !(taken && !Array.isArray(batch.material) && batch.material.userData.detachableTorch);
+            batch.setMatrixAt(instance, show ? matrices[instance]! : zeroMatrix);
             batch.instanceMatrix.needsUpdate = true;
           }
         },

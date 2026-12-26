@@ -214,6 +214,17 @@ describe("runtime model batching", () => {
     result.handles[0]!.setVisible(true);
     torchBatch.getMatrixAt(0, hiddenA);
     expect(hiddenA.equals(visibleA)).toBe(true);
+    const bodyBatch = result.root.getObjectByName(
+      "Runtime wall-fire torch global batch 2",
+    ) as THREE.InstancedMesh;
+    result.handles[0]!.setVisible(true, true);
+    bodyBatch.getMatrixAt(0, hiddenA);
+    expect(hiddenA.determinant()).toBe(0);
+    torchBatch.getMatrixAt(0, hiddenA);
+    expect(hiddenA.equals(visibleA)).toBe(true);
+    bodyBatch.getMatrixAt(1, unchangedB);
+    expect(unchangedB.equals(visibleB)).toBe(true);
+    result.handles[0]!.setVisible(true, false);
 
     const batchedBounds = [
       instanceBounds(result.root, 0, "wall-fire torch"),

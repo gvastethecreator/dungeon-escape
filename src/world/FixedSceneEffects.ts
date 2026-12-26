@@ -212,7 +212,7 @@ export class FixedSceneEffects {
     const viewer = frame.viewerPosition;
     const lod = computeTorchLod(distance, effect.cutoffDistance);
     effect.root.visible = lod.rootVisible;
-    effect.runtimeFixture?.setVisible(lod.rootVisible);
+    effect.runtimeFixture?.setVisible(lod.rootVisible, effect.taken);
     if (effect.taken) {
       effect.flame.visible = false;
       for (const detail of effect.flameDetails) detail.visible = false;
