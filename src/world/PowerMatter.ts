@@ -1050,7 +1050,7 @@ export class PowerMatter {
           const q = noise(j + Math.floor(a.phase * 16));
           const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
           const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
-          const width = (0.042 + 0.055 * q) * hot;
+          const width = (0.071 + 0.079 * q) * hot;
           const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
           const spread = (j / 11 - 0.5) * a.baseScale.x * 0.76;
           const drift = rise * rise * 0.51 - 0.27;
@@ -1059,12 +1059,24 @@ export class PowerMatter {
             h + fx.offset.y,
             z - fx.dx * spread + fx.dz * drift,
             width,
-            width * (2.36 + 1.45 * rise),
+            width * (1.26 + 0.65 * rise),
             width,
             yaw,
             rise < 0.26 ? 0xffdf6d : rise < 0.61 ? 0xff6716 : 0xb42309,
-            0.4 * rise,
-            2.39 * hot,
+            0.64 * Math.sin(q * 13 + rise * 4),
+            2.1 * hot,
+          );
+          this.piece(
+            x + fx.dz * spread + fx.dx * drift,
+            h + fx.offset.y + width,
+            z - fx.dx * spread + fx.dz * drift,
+            width * 0.55,
+            width * 0.97,
+            width * 0.56,
+            yaw,
+            rise < 0.37 ? 0xff6b13 : 0xe72c06,
+            0.59 * Math.sin(q * 13 + rise * 4 + 0.7),
+            1.6 * hot,
           );
         }
       }

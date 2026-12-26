@@ -34,7 +34,9 @@ export class PowerMoment {
     this.power.clock.x = this.power.clock.y = -1;
     this.power.relic.w = 0;
   }
-  revive(position: THREE.Vector3) {
+  intakeSeconds = 1.06;
+  revive(position: THREE.Vector3, reduced: boolean) {
+    this.intakeSeconds = reduced ? 0.34 : 1.06;
     this.power.clock.y = 0;
     this.power.pyre.copy(position);
     this.power.pyre.y -= PLAYER_COMBAT_EYE_HEIGHT;
@@ -45,12 +47,12 @@ export class PowerMoment {
     const age = this.power.clock.y;
     return age >= 0 && age < 1;
   }
-  rescueDelta(dt: number, reduced: boolean) {
+  rescueDelta(dt: number) {
     if (!this.inhaling) return dt;
-    const duration = reduced ? 0.34 : 1.06;
+    const duration = this.intakeSeconds;
     const start = this.power.clock.y * duration;
     const held = Math.min(dt, duration - start);
-    const rate = reduced ? 0.62 : 0.135;
+    const rate = duration < 1 ? 0.62 : 0.135;
     const ramp = Math.min(1, (start + held * 0.5) / 0.08);
     this.power.clock.y = start + dt >= duration ? 1 : (start + dt) / duration;
     return dt - held * ramp * (1 - rate);

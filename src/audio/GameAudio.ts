@@ -303,6 +303,8 @@ export class GameAudio {
   private musicDecoder?: OfflineAudioContext;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
+  private rescueMix?: { filter: BiquadFilterNode; level: GainNode };
   private readonly groups = new Map<AudioGroup, GainNode>();
   private readonly groupLevels = createAudioGroupLevels();
   private readonly buffers = new Map<AudioAssetId, AudioBuffer>();
@@ -543,7 +545,78 @@ export class GameAudio {
     this.playAsset("shotgun-dry");
   }
 
+  private rescueTone(at: number, from: number, to: number, volume: number, duration: number) {
+    const ctx = this.context;
+    const bus = this.groups.get("sfx");
+    if (!ctx || !bus) return;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.frequency.setValueAtTime(from, at).exponentialRampToValueAtTime(to, at + duration);
+    env.gain
+      .setValueAtTime(0, at)
+      .linearRampToValueAtTime(volume, at + 0.014)
+      .exponentialRampToValueAtTime(0.0001, at + duration);
+    osc.connect(env).connect(bus);
+    osc.start(at);
+    osc.stop(at + duration);
+    return osc;
+  }
+
+  // Insert the muffled interval only on a rescue. User volume and pause
+  // automation remain on their original buses.
+  private endPhoenixMix() {
+    const { master, limiter, rescueMix: mix } = this;
+    if (!master || !limiter || !mix) return;
+    master.disconnect(mix.filter);
+    mix.filter.disconnect();
+    mix.level.disconnect();
+    master.connect(limiter);
+    this.rescueMix = undefined;
+  }
+
+  beginPhoenixRescue(duration: number) {
+    const { context: ctx, master, limiter } = this;
+    if (!ctx || !master || !limiter || this.paused) return;
+    const at = ctx.currentTime;
+    this.endPhoenixMix();
+    const filter = ctx.createBiquadFilter();
+    const level = ctx.createGain();
+    master.disconnect(limiter);
+    master.connect(filter).connect(level).connect(limiter);
+    this.rescueMix = { filter, level };
+    filter.frequency
+      .cancelScheduledValues(at)
+      .setValueAtTime(19000, at)
+      .exponentialRampToValueAtTime(370, at + 0.086);
+    level.gain
+      .cancelScheduledValues(at)
+      .setValueAtTime(1, at)
+      .linearRampToValueAtTime(0.57, at + 0.075)
+      .setValueAtTime(0.57, at + duration - 0.19)
+      .linearRampToValueAtTime(0.012, at + duration - 0.12);
+    this.rescueTone(at + 0.071, 104, 41, 0.81, 0.22);
+    if (duration > 0.5) this.rescueTone(at + 0.219, 79, 37, 0.54, 0.19);
+  }
+
   playPhoenixRevive(_position: AudioPosition): void {
+    const { context: ctx, rescueMix: mix, master, limiter } = this;
+    if (ctx && mix && master && limiter) {
+      const at = ctx.currentTime;
+      mix.level.gain
+        .cancelScheduledValues(at)
+        .setValueAtTime(0.012, at)
+        .linearRampToValueAtTime(1, at + 0.022);
+      mix.filter.frequency
+        .setValueAtTime(4400, at)
+        .exponentialRampToValueAtTime(1480, at + 0.21)
+        .exponentialRampToValueAtTime(19000, at + 2.91);
+      this.rescueTone(at, 116, 31, 0.78, 0.68);
+      const ring = this.rescueTone(at + 0.051, 2760, 2350, 0.031, 2.97);
+      if (ring)
+        ring.onended = () => {
+          if (this.rescueMix === mix) this.endPhoenixMix();
+        };
+    }
     this.playAsset("power-phoenix-revive");
   }
 
@@ -659,6 +732,7 @@ export class GameAudio {
   }
 
   setPaused(paused: boolean): void {
+    if (paused) this.endPhoenixMix();
     this.paused = paused;
     this.applyMix();
   }
@@ -807,6 +881,8 @@ export class GameAudio {
     void this.context?.close();
     this.context = null;
     this.master = null;
+    this.limiter = null;
+    this.rescueMix = undefined;
   }
 
   private createGraph(): void {
@@ -829,6 +905,7 @@ export class GameAudio {
     master.connect(limiter).connect(context.destination);
     this.context = context;
     this.master = master;
+    this.limiter = limiter;
   }
 
   private startupAssetIds(): readonly AudioAssetId[] {

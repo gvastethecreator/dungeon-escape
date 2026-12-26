@@ -3418,7 +3418,8 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   },
   applyPhoenixRevive: () => {
     world.phoenixAge = -1;
-    powerMoment.revive(playerPosition);
+    powerMoment.revive(playerPosition, REDUCED_MOTION_QUERY.matches);
+    audio.beginPhoenixRescue(powerMoment.intakeSeconds);
   },
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
@@ -3563,7 +3564,7 @@ function stepRun(
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
-    if (effects.playEnemyHit) {
+    if (effects.playEnemyHit || effects.phoenixRevive) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
     }
     applyPlayStepPresentation(
@@ -3698,7 +3699,7 @@ function frame(now: number): void {
   const simulationActive =
     inputFrame !== null && (controller.getState().locked || pause.pointerFree);
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
-    delta = powerMoment.rescueDelta(delta, reducedMotion);
+    delta = powerMoment.rescueDelta(delta);
     if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
     else {
       world.applyPhoenixRevive(povPost.power.pyre);
