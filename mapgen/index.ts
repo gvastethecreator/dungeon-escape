@@ -1,3 +1,4 @@
+import { insideRoom, openPassage } from "./architecture";
 import { createSeededRandom, hashSeed, type SeededRandom } from "../src/core/random";
 import type {
   DungeonData,
@@ -283,6 +284,7 @@ function carveRoom(room: DungeonRoom, shape: number, ids: Int16Array, stride: nu
         dy = j - center.y;
       // Keep both firing axes and the 3x3 objective pad open.
       if (dx && dy && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
+        if (shape >= 5 && !insideRoom(shape, dx, dy, w >> 1, h >> 1)) continue;
         if (shape === 1 && dx >= 2 && dy >= 1) continue; // L
         if (shape === 2 && Math.abs(dx) >= 2 && Math.abs(dy) >= 2) continue; // alcoves
         if (shape === 3 && Math.abs(dx) === 2 && Math.abs(dy) === 2 && w >= 7 && h >= 7) continue; // pillars
@@ -457,28 +459,40 @@ export function assemble(
       finish = door(b, dst, left);
     const radius =
       tree && edgeIndex % style.interval === 0 ? Math.max(1, options.corridorRadius) : 0;
-    for (const pos of line) {
-      corridors[pos] = 1;
-      for (let i = 1; i <= radius; i++)
-        for (let k = 0; k < 4; k++) {
-          const step = offsets4[k]!;
-          const q = pos + i * step;
-          if (
-            q > 0 &&
-            q < area &&
-            !blocked[q] &&
-            !blocked[q - step] &&
-            Math.abs((q % width) - (pos % width)) <= i
-          )
-            corridors[q] = 1;
-        }
-    }
+    const shaped = options.circuit === "campaign" && options.biome !== "ancient";
+    if (!shaped)
+      for (const pos of line) {
+        corridors[pos] = 1;
+        for (let i = 1; i <= radius; i++)
+          for (let k = 0; k < 4; k++) {
+            const step = offsets4[k]!;
+            const q = pos + i * step;
+            if (
+              q > 0 &&
+              q < area &&
+              !blocked[q] &&
+              !blocked[q - step] &&
+              Math.abs((q % width) - (pos % width)) <= i
+            )
+              corridors[q] = 1;
+          }
+      }
     const route = start.map(cell);
     for (const pos of line) route.push(cell(pos));
     for (let i = finish.length - 1; i >= 0; i--) route.push(cell(finish[i]!));
     // Keep both gateposts visible. Widen the nave and the two-way bridge
     // so a pursuer cannot block a mandatory return trip.
-    if (galleries?.has(edgeIndex)) {
+    if (shaped) {
+      openPassage(
+        route,
+        width,
+        corridors,
+        ids,
+        options.biome!,
+        edgeIndex,
+        galleries!.has(edgeIndex),
+      );
+    } else if (galleries?.has(edgeIndex)) {
       const tangent = src.step === 1 || src.step === -1 ? width : 1;
       for (const c of route)
         for (const dir of [-1, 1]) {

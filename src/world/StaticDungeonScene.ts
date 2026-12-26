@@ -1431,7 +1431,7 @@ export class StaticDungeonScene {
         if (dungeon.options.circuit === "campaign") {
           const { outside, outDx, outDy } = doorway;
           if (
-            dungeon.grid[outside.y + outDx]?.[outside.x + outDy] &&
+            dungeon.grid[outside.y + outDx]?.[outside.x + outDy] ||
             dungeon.grid[outside.y - outDx]?.[outside.x - outDy]
           )
             continue;

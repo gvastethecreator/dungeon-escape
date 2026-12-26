@@ -38,6 +38,8 @@ export type RoomRole = "entrance" | "exit" | "room";
 export interface DungeonRoom {
   district?: number;
   shape?: number;
+  /** Campaign distance before bending passages or compressing the floor. */
+  keyDistance?: number;
   id: number;
   x: number;
   y: number;

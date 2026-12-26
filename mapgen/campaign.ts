@@ -1,3 +1,4 @@
+import { profiles } from "./architecture";
 import type { SeededRandom } from "../src/core/random";
 import type {
   DungeonRoom,
@@ -117,6 +118,8 @@ function district(
   const rooms: DungeonRoom[] = [],
     links: [number, number][] = [];
   const ids = new Map<string, number>();
+  const palette = profiles[biome];
+  const tight = biome === "iron" || biome === "sunken" || biome === "ash";
   for (const [j, row] of rows.entries())
     for (const [i, c] of [...row].entries()) {
       if (c === ".") continue;
@@ -126,9 +129,11 @@ function district(
       const center = { x: (options.width >> 1) + x, y: (options.height >> 1) + y };
       const id = rooms.length;
       ids.set(c, id);
-      const width = rng.pick([5, 5, 7]),
-        height = rng.pick([5, 7, 7]);
-      const shape = c === "S" || c === "G" ? 0 : rng.pick([1, 2, 3, 3, 0]);
+
+      const width = rng.pick(tight ? [5, 7, 7] : [7, 7, 9]),
+        height = rng.pick(tight ? [5, 7, 7] : [7, 9, 9]);
+      const offset = c === "S" || c === "G" ? 0 : rng.integer(0, 2);
+      const shape = palette[(i + j + offset) % 3]!;
       rooms.push({
         id,
         center,
@@ -150,6 +155,74 @@ function district(
       links.push([at(lane[i - 1]!), at(lane[i]!)]);
     }
   }
+  const keyRooms = shrines.split(" ").map((group) => at(rng.pick([...group])));
+  assignKeyDistances(rooms, links, keyRooms, at("S"));
+  if (biome === "backrooms" || biome === "ash") {
+    for (const axis of ["x", "y"] as const) {
+      const positions = [...new Set(rooms.map((room) => room.center[axis]))].sort((a, b) => a - b);
+      const middle = axis === "x" ? options.width >> 1 : options.height >> 1;
+      const spacing = biome === "ash" ? 9 : 8;
+      for (const room of rooms)
+        room.center[axis] =
+          middle +
+          Math.round((positions.indexOf(room.center[axis]) - (positions.length - 1) / 2) * spacing);
+    }
+  }
+  fitRooms(rooms, links, palette, options);
+  return { rooms, links, galleries, keyRooms, entrance: at("S"), exit: at("G") };
+}
+
+function assignKeyDistances(
+  rooms: DungeonRoom[],
+  links: [number, number][],
+  keyRooms: number[],
+  entrance: number,
+) {
+  // Assign key identities by the uncompressed graph distances. A bend or
+  // shorter office corridor must not swap two keys on an existing seed.
+  const cost = rooms.map(() => Infinity);
+  cost[entrance] = 0;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [a, b] of links) {
+      const l = rooms[a]!.center,
+        r = rooms[b]!.center;
+      const length = Math.abs(l.x - r.x) + Math.abs(l.y - r.y);
+      if (cost[a]! + length < cost[b]!) {
+        cost[b] = cost[a]! + length;
+        changed = true;
+      }
+      if (cost[b]! + length < cost[a]!) {
+        cost[a] = cost[b]! + length;
+        changed = true;
+      }
+    }
+  }
+  for (const id of keyRooms) rooms[id]!.keyDistance = cost[id]!;
+}
+
+function fitRooms(
+  rooms: DungeonRoom[],
+  links: [number, number][],
+  palette: readonly number[],
+  options: NormalizedDungeonOptions,
+) {
+  // Nonadjacent rooms must not gain an opening when they expand.
+  for (const r of rooms) {
+    for (const axis of ["x", "y"] as const) {
+      const key = axis === "x" ? "width" : "height";
+      const limit = axis === "x" ? options.width : options.height;
+      const center = r.center[axis];
+      let radius = Math.min(r[key] >> 1, center - 1, limit - center - 2);
+      for (const other of rooms) {
+        const span = Math.abs(center - other.center[axis]);
+        if (span) radius = Math.min(radius, (span - 2) >> 1);
+      }
+      r[key] = 2 * radius + 1;
+      r[axis] = center - radius;
+    }
+  }
   // Keep three empty tiles between facing doors, even across a short span.
   for (const [a, b] of links) {
     const l = rooms[a]!,
@@ -160,14 +233,24 @@ function district(
     const start = horizontal ? "x" : "y";
     for (const room of [r, l]) {
       if ((l[size] + r[size]) / 2 <= distance - 3) break;
-      if (room[size] === 7) {
-        room[size] = 5;
+      if (room[size] > 5) {
+        room[size] -= 2;
         room[start]++;
       }
     }
   }
-  const keyRooms = shrines.split(" ").map((group) => at(rng.pick([...group])));
-  return { rooms, links, galleries, keyRooms, entrance: at("S"), exit: at("G") };
+  // Row-major IDs put at most two neighbours (above and left) before
+  // each room. A palette of three always has an unused silhouette.
+  for (const room of rooms) {
+    const used = new Set<number>();
+    for (const [a, b] of links) {
+      if (a !== room.id && b !== room.id) continue;
+      const other = rooms[a === room.id ? b : a]!;
+      if (other.id < room.id && other.width === room.width && other.height === room.height)
+        used.add(other.shape!);
+    }
+    if (used.has(room.shape!)) room.shape = palette.find((shape) => !used.has(shape))!;
+  }
 }
 
 export function campaignPlan(rng: SeededRandom, options: NormalizedDungeonOptions) {

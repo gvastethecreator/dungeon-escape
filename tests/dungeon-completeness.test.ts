@@ -58,6 +58,12 @@ describe("dungeon play completeness", () => {
         expect(dx * dy).toBe(0);
         expect(opening.stats.exitDistance).toBe(dx + dy);
         expect(opening.stats.loopCount).toBeGreaterThan(0);
+        const silhouettes = opening.rooms.map(({ x, y, width, height }) =>
+          opening.grid
+            .slice(y, y + height)
+            .map((row) => row.slice(x, x + width).join(""))
+            .join("/"),
+        );
         const neighbors = opening.rooms.map(() => new Set<number>());
         for (const edge of opening.edges) {
           const a = opening.rooms[edge.left]!;
@@ -65,6 +71,7 @@ describe("dungeon play completeness", () => {
           const span = Math.abs(a.center.x - b.center.x) + Math.abs(a.center.y - b.center.y);
           const size = a.center.y === b.center.y ? a.width + b.width : a.height + b.height;
           expect(span - size / 2).toBeGreaterThanOrEqual(3);
+          if (biomeId !== "ancient") expect(silhouettes[a.id]).not.toBe(silhouettes[b.id]);
           neighbors[a.id]!.add(b.id);
           neighbors[b.id]!.add(a.id);
         }
