@@ -110,4 +110,3 @@ export interface StaticChestActor {
   openness: number;
   runtimeBatch: RuntimeChestInstanceHandle | null;
 }
-

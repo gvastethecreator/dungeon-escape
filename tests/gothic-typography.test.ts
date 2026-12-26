@@ -22,7 +22,7 @@ describe("Dungeon Hierro typography", () => {
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
 
     expect(styles).toContain('--font-gothic: "Hierro Display"');
-    expect(styles).toContain('--font-gothic-compact: var(--font-gothic)');
+    expect(styles).toContain("--font-gothic-compact: var(--font-gothic)");
     for (const css of [styles, editorStyles]) {
       const gothicBlocks = css.match(
         /[^{}]+\{[^{}]*font-family:\s*var\(--(?:font-gothic(?:-compact)?|serif)\);[^{}]*\}/g,

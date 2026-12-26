@@ -65,8 +65,7 @@ export const COPY = {
   } as const,
   status: {
     enter: "Click the scene to lock the pointer.",
-    enterPlay:
-      "Click the scene to lock the pointer. SHIFT dash · right-click jump · ESC options.",
+    enterPlay: "Click the scene to lock the pointer. SHIFT dash · right-click jump · ESC options.",
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
@@ -117,8 +116,7 @@ export const COPY = {
     winKicker: "Round complete",
     winTitle: "You escaped the dungeon",
     winLead: "All four keys are bound. The exit is open.",
-    winCopy: (totalSec: number, keys: string) =>
-      `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
+    winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
     loseCopy: "The keys remain unbound.",

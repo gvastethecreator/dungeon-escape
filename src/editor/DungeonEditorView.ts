@@ -561,12 +561,7 @@ export class DungeonEditorView {
     };
     const glowSize = Math.max(5, view.scale * 3.4);
     for (const key of projection.keys)
-      drawGlow(
-        key.cell,
-        this.mood.mistColor,
-        this.lighting.mapGlowOpacity * 0.64,
-        glowSize * 0.82,
-      );
+      drawGlow(key.cell, this.mood.mistColor, this.lighting.mapGlowOpacity * 0.64, glowSize * 0.82);
 
     context.restore();
   }

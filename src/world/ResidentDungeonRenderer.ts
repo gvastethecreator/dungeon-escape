@@ -2,10 +2,7 @@ import { isFloorCell, WALL } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { roomTheme } from "./RoomArtDirection";
 import { hasValidGatePlacementContract, selectKeyPlacements } from "./KeyPlacement";
-import type {
-  ResidentDungeonFloorPlan,
-  ResidentDungeonPlan,
-} from "./ResidentDungeonPlan";
+import type { ResidentDungeonFloorPlan, ResidentDungeonPlan } from "./ResidentDungeonPlan";
 
 export interface ResidentDungeonRenderFloorReceipt {
   readonly floorIndex: number;

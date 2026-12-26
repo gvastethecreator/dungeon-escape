@@ -123,4 +123,3 @@ function pickupFinish(source: THREE.MeshStandardMaterial) {
   material.userData.sharedDungeonMaterial = false;
   return material;
 }
-
