@@ -48,4 +48,13 @@ export const surfaceResponse: Partial<Record<DungeonMoodId, SurfaceResponse>> = 
     roughness: 0.69,
     dust: 0.145,
   },
+  grim: {
+    air: [0.84, 1.03, 0.79],
+    gain: 0.46,
+    width: 0.64,
+    length: 0.76,
+    clarity: 0.16,
+    roughness: 0.78,
+    dust: 0.137,
+  },
 };

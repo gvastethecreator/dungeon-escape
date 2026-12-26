@@ -11,6 +11,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "public/assets"
 # roughness of polished patches and dry faces, measured before runtime lift.
 FINISH = {
     "molten": (17, 3, 0.55, 0.038, 0.73, 0.36, 0.94),
+    "grim": (20, 4.8, 0.43, 0.021, 1.14, 0.44, 0.96),
 }
 BIOMES = ("ancient", "frost", "backrooms", *FINISH)
 
@@ -54,6 +55,8 @@ def surface(folder, layer):
         elif mood == "molten":
             t = abs(y - 128)
             brace = (center < 9) | (abs(t - 39) < 7) | (t > 113) | (abs(t - 41 - center * .52) < 6)
+        elif mood == "grim":
+            brace = (abs(y - 128) < 10) | (abs(abs(y - 128) - 99) < 10)
         else:
             brace = (abs(y - 128) < 9) | (abs(abs(y - 128) - 99) < 10) | (center < 7)
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
