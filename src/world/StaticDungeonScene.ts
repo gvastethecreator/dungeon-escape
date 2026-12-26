@@ -710,6 +710,17 @@ export class StaticDungeonScene {
       this.handles.keyPlacements.push(...keyPlacements);
       for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
+      if (dungeon.shotgunSeat) this.reserveObjectiveClearanceCell(dungeon.shotgunSeat);
+      // Keep both axes of the circuit clear of chests, hazards and props.
+      if (dungeon.options.circuit) {
+        for (const room of dungeon.rooms) {
+          if (room.role === "entrance") continue;
+          for (let x = room.x; x < room.x + room.width; x++)
+            this.reserveObjectiveClearanceCell({ x, y: room.center.y });
+          for (let y = room.y; y < room.y + room.height; y++)
+            this.reserveObjectiveClearanceCell({ x: room.center.x, y });
+        }
+      }
       const floorCells: GridCell[] = [];
       for (let y = 0; y < dungeon.height; y += 1) {
         for (let x = 0; x < dungeon.width; x += 1) {
@@ -1215,6 +1226,7 @@ export class StaticDungeonScene {
     door: THREE.Group,
     position: { x: number; z: number },
     rotation: number,
+    open: boolean,
   ): void {
     const left = door.getObjectByName("Door leaf hinge");
     const right = door.getObjectByName("Right door leaf hinge");
@@ -1226,10 +1238,16 @@ export class StaticDungeonScene {
       root: door,
       left,
       right,
-      openness: 0,
-      targetOpen: false,
+      openness: open ? 1 : 0,
+      targetOpen: open,
       runtimeBatch: null,
     };
+    if (open) {
+      left.rotation.y = left.userData.openRotation;
+      right.rotation.y = right.userData.openRotation;
+      door.userData.passable = true;
+      door.userData.closed = false;
+    }
     runtime.registerDoor(actor);
     this.doors.push(actor);
     const pending = this.pendingDoorActorsByRuntime.get(runtime);
@@ -1408,6 +1426,16 @@ export class StaticDungeonScene {
       const wallSeats = this.getRoomWallSeats(dungeon, room);
       const candidates = doorwaysByRoom.get(room.id) ?? [];
       for (const doorway of candidates) {
+        // A one-tile arch needs masonry on both sides. Leave the full width
+        // of the gate approach, bridge and nave open.
+        if (dungeon.options.circuit === "campaign") {
+          const { outside, outDx, outDy } = doorway;
+          if (
+            dungeon.grid[outside.y + outDx]?.[outside.x + outDy] ||
+            dungeon.grid[outside.y - outDx]?.[outside.x - outDy]
+          )
+            continue;
+        }
         if ((occupancy.getMask(doorway.cell.x, doorway.cell.y) & FloorOccupancyBit.Object) !== 0) {
           continue;
         }
@@ -1418,7 +1446,8 @@ export class StaticDungeonScene {
         door.userData.roomId = room.id;
         door.userData.edgeIndex = doorway.edgeIndex;
         door.userData.connectedRoomId = doorway.connectedRoomId;
-        this.registerDoor(door, placement, placement.rotation);
+        // Open arches keep the locked gate and shrines in view from the junctions.
+        this.registerDoor(door, placement, placement.rotation, !!dungeon.options.circuit);
         occupancy.mark(doorway.cell.x, doorway.cell.y, FloorOccupancyBit.Object);
         this.stats.props += 1;
       }
@@ -1518,7 +1547,10 @@ export class StaticDungeonScene {
             disposeTemplateGeometries(template);
           }
         }
-        const scale = getRoomPropScale(cell);
+        const scale =
+          dungeon.options.circuit === "campaign" && kind === "banner"
+            ? 1.65
+            : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
           .makeRotationY(rot)
           .scale(new THREE.Vector3(scale, scale, scale))
@@ -1526,7 +1558,13 @@ export class StaticDungeonScene {
         const entries = placements.get(kind) ?? [];
         entries.push({ cell, matrix });
         placements.set(kind, entries);
-        if (kind === "pillar" || kind === "grave" || kind === "sarco") {
+        if (
+          kind === "pillar" ||
+          kind === "grave" ||
+          kind === "sarco" ||
+          (dungeon.options.circuit === "campaign" &&
+            ["bench", "bookshelf", "ossuary-cabinet"].includes(kind))
+        ) {
           this.registerSolidBounds(prop.bounds.clone().applyMatrix4(matrix), {
             x: cell.x,
             y: cell.y,
@@ -3102,8 +3140,18 @@ export class StaticDungeonScene {
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
     exitBeam.visible = false;
     this.gateBeam = exitBeam;
-    const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
+    const exitLight = new THREE.PointLight(
+      gateVisual.profile.lightColor,
+      dungeon.options.circuit ? 10 : 3,
+      12,
+      2.2,
+    );
     exitLight.position.set(exit.x, 2.4, exit.z);
+    if (dungeon.options.circuit) {
+      // Wash the front of the bars instead of lighting them from inside.
+      exitLight.position.x += Math.sin(gate.rotation.y) * 1.55;
+      exitLight.position.z += Math.cos(gate.rotation.y) * 1.55;
+    }
     this.gateLight = exitLight;
     this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
     this.stats.beams += 1;
@@ -3277,9 +3325,13 @@ export class StaticDungeonScene {
     }
 
     const shotgunPickups = loot.freePickups.filter((pickup) => pickup.source === "shotgun");
+    // The armory seat was already reserved before placing doors and loot.
+    if (dungeon.shotgunSeat && shotgunPickups.length) {
+      this.addFloorPickup(dungeon, dungeon.shotgunSeat, "shotgun", shotgunPickups.shift()!.id);
+    }
     const shotgunSeats = selectShotgunFloorSeats(
       dungeon,
-      loot.shotguns,
+      shotgunPickups.length,
       pickupExcluded,
       roomFreeCells,
     );

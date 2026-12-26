@@ -525,11 +525,10 @@ const controller = new FirstPersonController(camera, elements.scene, {
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
-  acceleration: 35,
-  deceleration: 42,
-  airAcceleration: 27,
+  acceleration: 90,
+  deceleration: 110,
+  airAcceleration: 38,
   cameraMotion: 0.62,
-  lookResponse: 56,
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
@@ -999,8 +998,6 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   if (!playerProfile || !isBiomeUnlocked(playerProfile, biomeId)) return;
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
   forcedPlayMoodId = biomeId;
-  // Apply the campaign ramp without reading or painting editor controls.
-  setGenerationParams(biomeCampaignParams(biomeId));
   const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
   setWelcomeTransitionBusy(true, COPY.status.preparingDungeon);
@@ -1263,6 +1260,9 @@ function startPlayWithSeed(
   options: { runSource?: RunSource } = {},
 ): Promise<RunIntroResult> {
   const normalizedSeed = seed.trim() || makeSeed();
+  // Both New Game and Hall replays use the biome's campaign layout.
+  if (options.runSource === "campaign" && forcedPlayMoodId)
+    setGenerationParams(biomeCampaignParams(forcedPlayMoodId));
   const request: RunIntroRequest = {
     seed: normalizedSeed,
     runSource: options.runSource,
@@ -1573,7 +1573,7 @@ function syncQuestHud(): void {
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
-    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.gateBelow,
+    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate,
     "gate",
     3600,
     1500,
@@ -3586,6 +3586,9 @@ function lightView(delta: number): number {
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
+  // The opening sightline spans up to ten tiles. Keep the far end visible
+  // before applying the torch and curse multipliers.
+  if (dungeon?.options.circuit) explorationFogMul = Math.min(explorationFogMul, 1.25);
   let lanternMul = 1;
   if (world.isGloomCurseActive && !world.isFogClearActive) {
     explorationFogMul *= GLOOM_CURSE_FOG_MULTIPLIER;

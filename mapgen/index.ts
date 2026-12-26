@@ -1,3 +1,4 @@
+import { insideRoom, openPassage } from "./architecture";
 import { createSeededRandom, hashSeed, type SeededRandom } from "../src/core/random";
 import type {
   DungeonData,
@@ -8,6 +9,7 @@ import type {
   GridCell,
 } from "../src/dungeon/types";
 import { roomBeats } from "../src/dungeon/roomBeats";
+import { campaignPlan, dressCircuit } from "./campaign";
 import { ecology, furnish } from "./ecology";
 
 type Parcel = { x: number; y: number; w: number; h: number; district: number };
@@ -194,8 +196,76 @@ function trail(
   }
   return { entrance, links };
 }
+// Four corner shrines on a continuous lap. Either gallery can lead back to
+// the gate, and the first edge makes it face the player at spawn.
+function circuit(rng: SeededRandom, options: NormalizedDungeonOptions) {
+  const rooms: DungeonRoom[] = [];
+  const turns = rng.integer(0, 3);
+  const near = rng.integer(8, 9);
+  const far = -rng.integer(10, 13);
+  function room(x: number, y: number, size: number, shape: number) {
+    for (let i = 0; i < turns; i++) [x, y] = [-y, x];
+    const center = { x: (options.width >> 1) + x, y: (options.height >> 1) + y };
+    const id = rooms.length;
+    rooms.push({
+      id,
+      center,
+      x: center.x - (size >> 1),
+      y: center.y - (size >> 1),
+      width: size,
+      height: size,
+      shape,
+      role: "room",
+    });
+    return id;
+  }
+  const start = room(0, near, 5, 2);
+  const gate = room(0, 0, 5, 2);
+  const links: [number, number][] = [[start, gate]];
+  // Leave one side uninterrupted. A long run between two shrines contrasts
+  // with the two shorter routes through the inner court.
+  const longSide = rng.pick([-1, 0, 1]);
+  const firstSide = rng.pick([-1, 1]);
+  const ends: number[] = [];
+  for (const side of [-1, 1]) {
+    // Put the first shrine close by. Save the long, unbroken sprint
+    // for the return to the entrance and the final turn toward the gate.
+    const x = side * (side === firstSide ? 9 : rng.integer(14, 15));
+    const first = room(x, near, 5, rng.integer(0, 2));
+    // Bend the end of the long hall, or stagger the two rear shrines
+    // when the uninterrupted crossing runs along the back wall.
+    const endX = side === longSide ? side * rng.integer(10, 14) : x;
+    const endY = longSide === 0 && side === firstSide ? far - rng.integer(1, 2) : far;
+    const last = room(endX, endY, rng.pick([5, 7]), rng.pick([0, 2, 3]));
+    links.push([start, first]);
+    if (side === longSide) {
+      links.push([first, last]);
+    } else {
+      const gallery = room(x, 0, near === 8 ? 5 : rng.pick([5, 7]), 3);
+      links.push([first, gallery], [gallery, last], [gallery, gate]);
+    }
+    ends.push(last);
+  }
+  if (longSide === 0) links.push([ends[0]!, ends[1]!]);
+  else {
+    const gallery = room(0, far, 5, 2);
+    links.push([ends[0]!, gallery], [gallery, ends[1]!], [gallery, gate]);
+  }
+  return { rooms, links, start, gate };
+}
+
 export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
   const rng = createSeededRandom(seed + "|" + (options.biome ?? "ancient"));
+  if (options.circuit === "campaign") {
+    const { rooms, links, keyRooms, entrance, exit, galleries } = campaignPlan(rng, options);
+    const dungeon = assemble(seed, options, rooms, links, entrance, exit, keyRooms, galleries);
+    dressCircuit(dungeon, keyRooms);
+    return dungeon;
+  }
+  if (options.circuit) {
+    const { rooms, links, start, gate } = circuit(rng, options);
+    return assemble(seed, options, rooms, links, start, gate);
+  }
   const { rooms, adjacent, style } = districts(options, rng);
   const { entrance, links } = trail(
     rooms,
@@ -214,6 +284,7 @@ function carveRoom(room: DungeonRoom, shape: number, ids: Int16Array, stride: nu
         dy = j - center.y;
       // Keep both firing axes and the 3x3 objective pad open.
       if (dx && dy && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
+        if (shape >= 5 && !insideRoom(shape, dx, dy, w >> 1, h >> 1)) continue;
         if (shape === 1 && dx >= 2 && dy >= 1) continue; // L
         if (shape === 2 && Math.abs(dx) >= 2 && Math.abs(dy) >= 2) continue; // alcoves
         if (shape === 3 && Math.abs(dx) === 2 && Math.abs(dy) === 2 && w >= 7 && h >= 7) continue; // pillars
@@ -232,6 +303,8 @@ export function assemble(
   links: [number, number][],
   entrance: number,
   exitId?: number,
+  shrines?: number[],
+  galleries?: ReadonlySet<number>,
 ): DungeonData {
   const { width, height } = options,
     area = width * height;
@@ -386,25 +459,47 @@ export function assemble(
       finish = door(b, dst, left);
     const radius =
       tree && edgeIndex % style.interval === 0 ? Math.max(1, options.corridorRadius) : 0;
-    for (const pos of line) {
-      corridors[pos] = 1;
-      for (let i = 1; i <= radius; i++)
-        for (let k = 0; k < 4; k++) {
-          const step = offsets4[k]!;
-          const q = pos + i * step;
-          if (
-            q > 0 &&
-            q < area &&
-            !blocked[q] &&
-            !blocked[q - step] &&
-            Math.abs((q % width) - (pos % width)) <= i
-          )
-            corridors[q] = 1;
-        }
-    }
+    const shaped = options.circuit === "campaign" && options.biome !== "ancient";
+    if (!shaped)
+      for (const pos of line) {
+        corridors[pos] = 1;
+        for (let i = 1; i <= radius; i++)
+          for (let k = 0; k < 4; k++) {
+            const step = offsets4[k]!;
+            const q = pos + i * step;
+            if (
+              q > 0 &&
+              q < area &&
+              !blocked[q] &&
+              !blocked[q - step] &&
+              Math.abs((q % width) - (pos % width)) <= i
+            )
+              corridors[q] = 1;
+          }
+      }
     const route = start.map(cell);
     for (const pos of line) route.push(cell(pos));
     for (let i = finish.length - 1; i >= 0; i--) route.push(cell(finish[i]!));
+    // Keep both gateposts visible. Widen the nave and the two-way bridge
+    // so a pursuer cannot block a mandatory return trip.
+    if (shaped) {
+      openPassage(
+        route,
+        width,
+        corridors,
+        ids,
+        options.biome!,
+        edgeIndex,
+        galleries!.has(edgeIndex),
+      );
+    } else if (galleries?.has(edgeIndex)) {
+      const tangent = src.step === 1 || src.step === -1 ? width : 1;
+      for (const c of route)
+        for (const dir of [-1, 1]) {
+          const pos = at(c.x, c.y) + dir * tangent;
+          if (ids[pos] < 0) corridors[pos] = 1;
+        }
+    }
     routes.push(route);
   }
   if (rooms.some((r) => root(r.id) !== root(entrance))) throw Error("All rooms must be connected");
@@ -441,7 +536,7 @@ export function assemble(
   const exit = { ...goal.center };
   byId[entrance]!.role = "entrance";
   goal.role = "exit";
-  const beats = roomBeats(rooms, edges, entrance, goal.id);
+  const beats = roomBeats(rooms, edges, entrance, goal.id, shrines);
   const grid = Array.from({ length: height }, (_, y) => flat.subarray(y * width, (y + 1) * width));
   let signature = 0;
   for (let i = 0; i < area; i++) signature = Math.imul(signature ^ flat[i], 16777619);

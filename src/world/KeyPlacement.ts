@@ -340,7 +340,10 @@ export function keyClearanceCells(
 export function selectKeyPlacements(dungeon: DungeonData): KeyPlacement[] {
   const seats = dungeon.rooms
     .filter((room) => dungeon.beats[room.id]?.kind === "key")
-    .sort((a, b) => roomDistance(dungeon, a) - roomDistance(dungeon, b));
+    .sort(
+      (a, b) =>
+        (a.keyDistance ?? roomDistance(dungeon, a)) - (b.keyDistance ?? roomDistance(dungeon, b)),
+    );
   if (seats.length === KEY_ORDER.length) {
     return finalizeKeyPlacements(
       dungeon,

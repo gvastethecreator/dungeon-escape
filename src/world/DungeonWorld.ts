@@ -1168,7 +1168,11 @@ export class DungeonWorld {
     this.staticHandles.entryHatch?.close(this.elapsed);
     if (this.gateRoot) {
       if (this.gateLight) {
-        this.gateLight.intensity = this.gateOpen ? 16 + Math.sin(this.elapsed * 4.2) * 3 : 2.5;
+        this.gateLight.intensity = this.gateOpen
+          ? 16 + Math.sin(this.elapsed * 4.2) * 3
+          : this.dungeon?.options.circuit
+            ? 10
+            : 2.5;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateOpen;
       updateGate(this.gateRoot, delta);

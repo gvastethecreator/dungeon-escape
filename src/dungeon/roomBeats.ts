@@ -6,6 +6,7 @@ export function roomBeats(
   edges: DungeonEdge[],
   entrance: number,
   exit: number,
+  shrines?: readonly number[],
 ): RoomBeat[] {
   const neighbors = new Map(rooms.map((room) => [room.id, [] as number[]]));
   for (const edge of edges) {
@@ -55,6 +56,10 @@ export function roomBeats(
                 ? 0.2
                 : 0.6,
     };
+  }
+  if (shrines) {
+    for (const id of shrines) beats[id]!.kind = "key";
+    return beats;
   }
   // Assign objectives by compass region. When a corner is the entrance or
   // exit, take the nearest through-room instead. Keep encounter peaks free.
