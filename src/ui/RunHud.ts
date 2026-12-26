@@ -34,7 +34,7 @@ export class RunHud {
   private runSecond = -1;
   private keysFound = -1;
   private gateOpen = false;
-  private portalAnnounced = false;
+  private gateAnnounced = false;
 
   constructor(private readonly ports: RunHudPorts) {
     this.status = new PlayStatusHud({
@@ -137,14 +137,14 @@ export class RunHud {
     this.syncHazard(NO_HAZARD);
   }
 
-  /** The next sync repaints the sockets. An open portal is not announced again. */
+  /** The next sync repaints the sockets. An open gate is not announced again. */
   resetQuest(gateOpen: boolean): void {
     this.keysFound = -1;
     this.gateOpen = false;
-    this.portalAnnounced = gateOpen;
+    this.gateAnnounced = gateOpen;
   }
 
-  /** Returns true once, when the fourth stone opens the portal. */
+  /** Returns true once, when the fourth key opens the gate. */
   syncQuest(quest: PlayRuntimeState["quest"]): boolean {
     const { keysFound, gateOpen } = quest;
     if (keysFound === this.keysFound && gateOpen === this.gateOpen) return false;
@@ -161,8 +161,8 @@ export class RunHud {
     elements.shell.classList.toggle("has-relic", gateOpen);
     elements.shell.dataset.keys = String(keysFound);
 
-    if (!gateOpen || quest.escaped || this.portalAnnounced) return false;
-    this.portalAnnounced = true;
+    if (!gateOpen || quest.escaped || this.gateAnnounced) return false;
+    this.gateAnnounced = true;
     return true;
   }
 
