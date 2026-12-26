@@ -15,6 +15,7 @@ FINISH = {
     "verdant": (15, 5.3, 0.41, 0.045, 0.41, 0.37, 0.89),
     "ash": (23, 3.1, 0.32, 0.028, 1.47, 0.47, 0.98),
     "iron": (14, 2.5, 0.49, 0.014, 0.15, 0.31, 0.79),
+    "obsidian": (11, 2.7, 0.34, 0.009, -1.1, 0.14, 0.68),
 }
 BIOMES = ("ancient", "frost", "backrooms", *FINISH)
 
@@ -66,6 +67,8 @@ def surface(folder, layer):
             brace = abs(abs(y - 125) - 81) < 7
         elif mood == "iron":
             brace = (abs(y - 128) < 6) | (abs(abs(y - 128) - 99) < 7) | (abs(center - 44) < 5) | (abs(center - 94) < 5)
+        elif mood == "obsidian":
+            brace = luma > .32
         else:
             brace = (abs(y - 128) < 9) | (abs(abs(y - 128) - 99) < 10) | (center < 7)
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
@@ -109,6 +112,9 @@ def surface(folder, layer):
     elif mood in FINISH:
         percentile, radius, rise, pits, threshold, polish, dry = FINISH[mood]
         seam = luma < np.percentile(luma, percentile + (layer == "wall") * 3)
+        if mood == "obsidian" and layer != "wall":
+            # Purple fissures are brighter than the glass, unlike mortar.
+            seam = luma > np.percentile(luma, 94)
         span = distance_transform_edt(np.pad(~seam, 12, mode="wrap"))[12:-12, 12:-12]
         edge = np.minimum(1, span / radius)
         # Rolled edges, shallow grain over flat facets and islands of damp.
