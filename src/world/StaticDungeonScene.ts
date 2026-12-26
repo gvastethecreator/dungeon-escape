@@ -678,6 +678,7 @@ export class StaticDungeonScene {
       mood.surfaceTint,
       0.9 + mood.surfaceStrength * 0.25,
     );
+    if (mood.id === "ancient") this.materials.wood.emissiveIntensity = 0.028;
   }
 
   private *buildFloorContents(
@@ -1264,6 +1265,7 @@ export class StaticDungeonScene {
         material.emissiveIntensity = 0.26;
         material.normalScale.set(0.72, 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
+        if (this.activeMood.id === "ancient") material.color.multiplyScalar(0.48);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
         material.metalness = doorSurface.metalness
           ? 1
@@ -2346,24 +2348,33 @@ export class StaticDungeonScene {
       .filter(
         (room) =>
           room.role === "room" &&
-          room.width >= 5 &&
-          room.height >= 5 &&
+          (mood.id === "ancient"
+            ? room.width * room.height >= 30
+            : room.width >= 5 && room.height >= 5) &&
           Math.hypot(room.center.x - dungeon.spawn.x, room.center.y - dungeon.spawn.y) >= 5,
       )
       .map((room) => ({ room, tie: random.next() }))
       .sort((left, right) => left.tie - right.tie);
-    const count = Math.min(candidates.length, this.decorDensity >= 0.72 ? 3 : 2);
+    const count =
+      mood.id === "ancient"
+        ? candidates.length
+        : Math.min(candidates.length, this.decorDensity >= 0.72 ? 3 : 2);
     const color = new THREE.Color(mood.keyColor)
       .lerp(new THREE.Color(mood.mistColor), 0.42)
       .getHex();
     for (let index = 0; index < count; index += 1) {
       const room = candidates[index]!.room;
       const center = gridToWorld(dungeon, room.center, this.tileSize);
+      // A gap near one wall leaves the opposite side of the room in shade.
+      if (mood.id === "ancient") {
+        center.x += (index % 2 ? -1 : 1) * (room.width / 2 - 1.5) * this.tileSize;
+        center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
+      }
       const beam = createVolumetricBeam(
         color,
         this.wallHeight - 0.18,
         Math.min(0.92, Math.max(0.58, Math.min(room.width, room.height) * 0.12)),
-        0.1 + index * 0.012,
+        mood.id === "ancient" ? 0.13 : 0.1 + index * 0.012,
         {
           role: "ambient",
           blending: THREE.NormalBlending,
@@ -3141,6 +3152,7 @@ export class StaticDungeonScene {
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
       keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+      keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,
         id: `floor:${runtime.floorIndex}:key:${keyId}`,
@@ -3168,10 +3180,16 @@ export class StaticDungeonScene {
       };
       runtime.registerPickup(pickup);
       this.pickups.push(pickup);
-      const beam = createVolumetricBeam(keyVisual.effectColor, 3.8, 0.5, 0.095, {
-        signalStyle: "objective",
-        topRadius: 0.1,
-      });
+      const beam = createVolumetricBeam(
+        keyVisual.effectColor,
+        3.8,
+        0.5,
+        this.activeMood.id === "ancient" ? 0.028 : 0.095,
+        {
+          signalStyle: "objective",
+          topRadius: 0.1,
+        },
+      );
       beam.position.set(
         keyVisual.root.position.x,
         this.wallHeight - 0.03,

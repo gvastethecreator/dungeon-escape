@@ -196,7 +196,7 @@ export function createRoomSurfaceMaterials(
       // Translate UV per cell (aTileUvOffset) + world-space macro variation/grime.
       enableDungeonSurfaceShader(set.floor, undefined, grid);
       enableDungeonSurfaceShader(set.wall, undefined, grid);
-      enableDungeonSurfaceShader(set.ceiling);
+      enableDungeonSurfaceShader(set.ceiling, undefined, grid);
       return [theme, set];
     }),
   ) as Record<SurfaceTheme, RoomSurfaceSet>;

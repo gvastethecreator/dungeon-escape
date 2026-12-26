@@ -124,7 +124,7 @@ export function enableDungeonSurfaceShaderTsl(
     const spill = texture(grid.map, uvLight);
     const stone = base.rgb.mul(spill.a.mul(0.78).oneMinus());
     material.colorNode = vec4(stone, 1);
-    const heightFade = smoothstep(1.2, 3.6, positionWorld.y).oneMinus();
+    const heightFade = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
     material.emissiveNode = materialEmissive.add(stone.mul(spill.rgb).mul(4).mul(heightFade));
   } else material.colorNode = base;
   material.customProgramCacheKey = () =>

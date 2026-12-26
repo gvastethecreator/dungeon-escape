@@ -1341,7 +1341,11 @@ export class DungeonWorld {
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
-  updateEffects(delta: number, viewerPosition?: THREE.Vector3Like): void {
+  updateEffects(
+    delta: number,
+    viewerPosition?: THREE.Vector3Like,
+    handLight?: THREE.Vector3Like,
+  ): void {
     this.elapsed += delta;
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
@@ -1399,6 +1403,7 @@ export class DungeonWorld {
           this.reducedMotion,
           this.timeFreezeRemaining > 0,
           handTorchBurnFactor(this.handTorchRemaining),
+          handLight,
         );
     }
   }

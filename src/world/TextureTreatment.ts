@@ -572,7 +572,7 @@ float bfFbm( vec2 p ) {
         vec2 uvLight = (vBfWorldPos.xz + vBfWorldNormal.xz * 0.18 - uWindow.xy) * uWindow.z;
         vec4 spill = texture2D(uSpill, uvLight);
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
-        float heightFade = 1.0 - smoothstep(1.2, 3.6, vBfWorldPos.y);
+        float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
         totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade;
         `,
         );

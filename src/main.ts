@@ -397,6 +397,7 @@ const playerPosition = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
+const handLight = new THREE.Vector3();
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -3606,6 +3607,7 @@ function lightView(delta: number): number {
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
+    handLight,
   );
   return lanternMul;
 }
@@ -3652,7 +3654,15 @@ function frame(now: number): void {
   atmosphere.update(delta, playerPosition, simulationActive);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
-    world.updateEffects(delta, playerPosition);
+    // The light follows the right hand. Keep its centre inside the player
+    // collision radius even when walking flush against a wall.
+    const yaw = player.lookYaw;
+    handLight.set(
+      playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
+      playerPosition.y + 0.08,
+      playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
+    );
+    world.updateEffects(delta, playerPosition, handLight);
   }
 
   followExploration(player);

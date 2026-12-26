@@ -25,6 +25,7 @@ export class LocalLightGrid {
   private readonly origin = { x: 0, z: 0 };
   private enabled = false;
   private fireTint = 0;
+  private ancient = false;
 
   constructor() {
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
@@ -44,6 +45,7 @@ export class LocalLightGrid {
     this.clear();
     if (!usesLocalLight(mood)) return;
     this.enabled = true;
+    this.ancient = mood === "ancient";
     this.fireTint = mood === "fungal" ? 0x81edd2 : mood === "molten" ? 0xff6528 : 0xffa554;
     // The rig owns six lights. Reuse six more for nearby props, even when
     // a chest opens, a torch is taken or several enemies enter together.
@@ -67,31 +69,46 @@ export class LocalLightGrid {
     }
   }
 
-  // Project a soft umbra behind solid props, shortening it as the eye rises.
-  private shadows(runtime: ResidentFloorRuntime, viewer: THREE.Vector3Like, torch: number): void {
+  private shadows(runtime: ResidentFloorRuntime, light: THREE.Vector3Like, torch: number): void {
     for (const box of runtime.colliders) {
-      const x = (box.maxX + box.minX) / 2,
-        z = (box.maxZ + box.minZ) / 2;
-      const dx = x - viewer.x,
-        dz = z - viewer.z;
-      const d = Math.hypot(dx, dz);
-      if (d > 9 || d < 0.1) continue;
       const radius = Math.min(1.2, Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) * 0.4);
-      const h = box.maxY ?? 1;
-      const length = torch * Math.min(3, (d * h) / Math.max(0.3, viewer.y - h));
-      const reach = radius * 1.8 + length;
-      const cx = (x - this.transform.x) / STEP - 0.5,
-        cy = (z - this.transform.y) / STEP - 0.5;
-      for (let j = Math.ceil(cy - reach / STEP); j <= cy + reach / STEP; j++) {
-        for (let i = Math.ceil(cx - reach / STEP); i <= cx + reach / STEP; i++) {
-          const u = (i - cx) * STEP,
-            v = (j - cy) * STEP;
-          const t = THREE.MathUtils.clamp((u * dx + v * dz) / d, 0, length);
-          const lateral = Math.hypot(u - (t * dx) / d, v - (t * dz) / d);
-          const weight = 1 - THREE.MathUtils.smoothstep(lateral, radius * 0.45, radius * 1.8);
-          const k = (j * SIZE + i) * 4 + 3;
-          this.data[k] = Math.max(this.data[k]!, weight * 175 * (1 - t / (length + 0.1)));
-        }
+      this.shadow(
+        light,
+        torch,
+        (box.maxX + box.minX) / 2,
+        (box.maxZ + box.minZ) / 2,
+        radius,
+        box.maxY ?? 1,
+      );
+    }
+  }
+
+  // Project a soft umbra away from the hand, shortening it as the light rises.
+  private shadow(
+    light: THREE.Vector3Like,
+    torch: number,
+    x: number,
+    z: number,
+    radius: number,
+    h: number,
+  ): void {
+    const dx = x - light.x,
+      dz = z - light.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 9 || d < 0.1) return;
+    const length = torch * Math.min(3, (d * h) / Math.max(0.3, light.y - h));
+    const reach = radius * 1.8 + length;
+    const cx = (x - this.transform.x) / STEP - 0.5,
+      cy = (z - this.transform.y) / STEP - 0.5;
+    for (let j = Math.ceil(cy - reach / STEP); j <= cy + reach / STEP; j++) {
+      for (let i = Math.ceil(cx - reach / STEP); i <= cx + reach / STEP; i++) {
+        const u = (i - cx) * STEP,
+          v = (j - cy) * STEP;
+        const t = THREE.MathUtils.clamp((u * dx + v * dz) / d, 0, length);
+        const lateral = Math.hypot(u - (t * dx) / d, v - (t * dz) / d);
+        const weight = 1 - THREE.MathUtils.smoothstep(lateral, radius * 0.45, radius * 1.8);
+        const k = (j * SIZE + i) * 4 + 3;
+        this.data[k] = Math.max(this.data[k]!, weight * 175 * (1 - t / (length + 0.1)));
       }
     }
   }
@@ -102,6 +119,7 @@ export class LocalLightGrid {
     p: THREE.Vector3Like,
     radius: number,
     power: number,
+    spread = 1,
   ): void {
     const cx = (p.x - this.transform.x) / STEP - 0.5;
     const cy = (p.z - this.transform.y) / STEP - 0.5;
@@ -125,7 +143,14 @@ export class LocalLightGrid {
           !hasGridLineOfSight(dungeon, this.origin, this.sample, tile)
         )
           continue;
-        const energy = Math.min(245, (64 * power * falloff * falloff) / (1 + d2));
+        const energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
+        // Leave headroom for the handheld flame when two warm pools overlap.
+        if (spread > 1 && this.data[index]! + energy > 255) {
+          const retain = (255 - energy) / this.data[index]!;
+          this.data[index] *= retain;
+          this.data[index + 1] *= retain;
+          this.data[index + 2] *= retain;
+        }
         this.data[index] += this.color.r * energy;
         this.data[index + 1] += this.color.g * energy;
         this.data[index + 2] += this.color.b * energy;
@@ -155,6 +180,7 @@ export class LocalLightGrid {
     reduced: boolean,
     frozen: boolean,
     torch: number,
+    handLight: THREE.Vector3Like = viewer,
   ): void {
     if (!this.enabled) return;
     const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
@@ -166,6 +192,19 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
+    if (this.ancient) {
+      this.color.setHex(0x90b9ef);
+      for (const beam of runtime.ambientBeams) {
+        const p = beam.position;
+        if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 21) this.spill(dungeon, tile, p, 7, 21);
+      }
+      // Reflected light at thresholds also reads from inside the next room.
+      this.color.setHex(0xffa25e);
+      for (const door of runtime.doors) {
+        const p = door.root.position;
+        if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 19) this.spill(dungeon, tile, p, 4.8, 5);
+      }
+    }
     for (const source of this.sources) {
       if (!source.intensity || !source.visible) continue;
       const p = source.getWorldPosition(this.position);
@@ -181,7 +220,8 @@ export class LocalLightGrid {
         p.x -= Math.sin(angle) * 2.36;
         p.z -= Math.cos(angle) * 2.36;
       }
-      this.spill(dungeon, tile, p, gate ? 5 : 4, intensity * 0.64);
+      const key = this.ancient && source.userData.keyLight;
+      this.spill(dungeon, tile, p, key ? 6 : gate ? 5 : 4, intensity * (key ? 5 : 0.64));
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, intensity, distance);
     }
     for (const fire of runtime.fires) {
@@ -202,6 +242,16 @@ export class LocalLightGrid {
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
       if (distance > 16) continue;
+      if (torch > 0) {
+        this.shadow(
+          handLight,
+          torch * actor.spawnReveal * actor.phaseVisibility,
+          p.x,
+          p.z,
+          actor.scaleX * 0.26,
+          actor.scaleY * 0.8,
+        );
+      }
       const hunt = actor.pursuer?.active;
       const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);
       this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
@@ -209,10 +259,11 @@ export class LocalLightGrid {
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, power, distance);
     }
     if (torch > 0) {
-      this.color.setHex(0xffac58);
-      this.spill(dungeon, tile, viewer, 8, torch * 8 * flameStrength(time, 0, reduced));
+      this.color.setHex(0xff7725);
+      // A broad bounce keeps the floor warm without a clipped disc at the feet.
+      this.spill(dungeon, tile, handLight, 12, torch * 128 * flameStrength(time, 0, reduced), 28);
     }
-    this.shadows(runtime, viewer, torch);
+    this.shadows(runtime, handLight, torch);
     this.map.needsUpdate = true;
   }
 }

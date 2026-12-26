@@ -73,7 +73,7 @@ export class LightingRig {
     PLAYER_LANTERN_TUNING.intensity * DEFAULT_MOOD.playerLightScale;
   private basePlayerBeamIntensity =
     PLAYER_LANTERN_TUNING.forwardIntensity * DEFAULT_MOOD.playerLightScale;
-  private readonly warm = new THREE.Color(0xffb36c);
+  private readonly warm = new THREE.Color(0xff882e);
   private readonly cool = new THREE.Color(0xb4cdf0);
   private elapsed = 0;
   private envBound = false;
@@ -249,6 +249,7 @@ export class LightingRig {
     reducedMotion = false,
     clarity = false,
     curseFog = 1,
+    handLight?: THREE.Vector3,
   ): void {
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
     const local = usesLocalLight(this.mood.id);
@@ -257,8 +258,8 @@ export class LightingRig {
     if (local) {
       this.playerFill.color.copy(this.cool).lerp(this.warm, burn);
       this.playerBeam.color.copy(this.playerFill.color);
-      this.playerFill.distance = 5 + 4 * burn;
-      this.playerBeam.distance = 7 + 4 * burn + (clarity ? 6 : 0);
+      this.playerFill.distance = 5 + 7 * burn;
+      this.playerBeam.distance = 7 + 6 * burn + (clarity ? 6 : 0);
     } else {
       this.playerFill.distance = PLAYER_LANTERN_TUNING.range;
       this.playerBeam.distance = PLAYER_LANTERN_TUNING.forwardRange;
@@ -272,14 +273,13 @@ export class LightingRig {
       else this.forwardScratch.set(0, 0, -1);
       this.target.addScaledVector(
         this.forwardScratch,
-        local ? -1.3 + burn * 0.75 : -PLAYER_LANTERN_TUNING.backwardOffset,
+        local ? -1.3 : -PLAYER_LANTERN_TUNING.backwardOffset,
       );
     }
     this.target.y += 0.82;
-    if (local) {
-      this.target.x -= this.forwardScratch.z * burn * 0.32;
-      this.target.z += this.forwardScratch.x * burn * 0.32;
-      this.target.y += flutter * 0.5 - burn * 0.55;
+    if (local && handLight) {
+      this.target.lerp(handLight, burn);
+      this.target.y += flutter * 0.5;
     }
     this.playerFill.position.lerp(this.target, local ? 1 : 1 - Math.exp(-10 * delta));
 
@@ -291,6 +291,7 @@ export class LightingRig {
         local ? -1.15 : PLAYER_LANTERN_TUNING.forwardOffset,
       );
     }
+    if (local && handLight) this.beamOrigin.lerp(handLight, burn * 0.74);
     this.beamAim
       .copy(viewForward ?? this.forwardScratch)
       .normalize()
@@ -324,7 +325,7 @@ export class LightingRig {
       }
     }
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
-    const boost = local ? (clarity ? 2.8 : 1) * (1 + flutter) : 1;
+    const boost = local ? (clarity ? 2.8 : 1) * (1 + flutter) * (1 + 0.64 * burn) : 1;
     const threatBoost = (local ? 0 : threat) * PLAYER_LANTERN_TUNING.threatBoost;
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
