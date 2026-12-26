@@ -306,7 +306,7 @@ describe("image-sculpted architecture family v2", () => {
     });
   });
 
-  test("ancient gate keeps a masonry frame, an iron portcullis and luminous insets", () => {
+  test("ancient gate keeps a masonry frame, twin iron doors and luminous insets", () => {
     const materials = createDungeonMaterials({ compact: true });
     const { root, profile } = createGate("ancient", materials);
     const meshes = collectMeshes(root);
@@ -314,7 +314,7 @@ describe("image-sculpted architecture family v2", () => {
     expect(size.x / size.y).toBeGreaterThan(0.85);
     expect(meshes.filter((mesh) => mesh.material === materials.stone)).toHaveLength(1);
     expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(2);
-    expect((root.getObjectByName("Portcullis") as THREE.Mesh).material).toBe(materials.iron);
+    expect((root.getObjectByName("West leaf") as THREE.Mesh).material).toBe(materials.iron);
     const insets = meshes.filter(
       (mesh) =>
         mesh.material instanceof THREE.MeshStandardMaterial &&

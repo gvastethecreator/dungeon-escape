@@ -62,28 +62,28 @@ function expectValidTriangleUvs(root: THREE.Object3D, solidOnly = false): void {
 }
 
 describe("model budget repairs", () => {
-  test("gate stays within the draw budget and lifts only the portcullis", () => {
+  test("gate stays within the draw budget and unbolts before moving the leaves", () => {
     const materials = createDungeonMaterials({ compact: true });
     const { root } = createGate("ancient", materials);
-    const bars = root.getObjectByName("Portcullis")!;
+    const leaf = root.getObjectByName("West leaf")!.parent!;
     const metrics = modelMetrics(root);
-    expect(metrics).toEqual({ triangles: 2976, drawCalls: 9, materials: 5 });
+    expect(metrics).toEqual({ triangles: 1822, drawCalls: 9, materials: 6 });
     expect(modelMetrics(root, false, true)).toEqual(metrics);
     expect(metrics.triangles).toBeLessThanOrEqual(3000);
     expect(metrics.drawCalls).toBeLessThanOrEqual(10);
     expect(metrics.materials).toBeLessThanOrEqual(7);
     expectValidTriangleUvs(root);
-    expect(bars.visible).toBe(true);
+    expect(leaf.visible).toBe(true);
     setGateOpen(root, true);
     updateGate(root, 0.1);
-    expect(bars.position.y).toBeGreaterThan(0);
+    expect(Math.abs(leaf.position.x)).toBe(0);
     updateGate(root, 2);
-    expect(bars.visible).toBe(false);
-    expect(modelMetrics(root, false, true).drawCalls).toBe(6);
+    expect(leaf.position.x).toBeLessThan(-0.4);
+    expect(modelMetrics(root, false, true).drawCalls).toBe(9);
     setGateOpen(root, false);
-    updateGate(root, 2);
-    expect(bars.visible).toBe(true);
-    expect(bars.position.y).toBe(0);
+    updateGate(root, 3);
+    expect(leaf.visible).toBe(true);
+    expect(Math.abs(leaf.position.x)).toBe(0);
   });
 
   test("floor campfire keeps three solid batches and one procedural flame", () => {

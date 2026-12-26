@@ -576,19 +576,18 @@ const worldSurface = /* glsl */ `
       float t = impacts[1].w;
       vec3 a = world-vec3(impacts[1].x,0.0,impacts[1].z);
       float reach = length(a.xz);
-      // Project the seven moving bars (GateKit, 37 cm pitch) into the room.
+      // Trace the opening between the two leaves back to the light behind them.
       float yaw = impacts[1].y;
-      float along = abs(dot(a.xz,vec2(sin(yaw),cos(yaw))));
-      float across = dot(a.xz,vec2(cos(yaw),-sin(yaw)));
-      float aperture = .21*smoothstep(.0,.22,t)+.38*smoothstep(.32,.72,t)+.41*smoothstep(.81,1.2,t);
-      float lane = across/(1.0+along*0.42);
-      float gap = abs(fract(lane/0.37+0.5)-0.5);
-      float penumbra = min(0.23,along*0.042);
-      float bars = smoothstep(0.14-penumbra,0.15+penumbra,gap)*(1.0-smoothstep(1.04,1.23,abs(lane)));
-      bars *= smoothstep(0.2,1.42,along)*smoothstep(0.0,0.34,aperture)*(0.31+0.69*n.z);
-      float spill = smoothstep(0.0,0.31,t-0.086*reach)*(1.0-smoothstep(1.23,2.1,t));
-      float grit = readTile(grain,vec2(a.x+a.z,a.y+t*t*3.4*drift)*0.32).x;
-      lit += masonry*rock*spill*exp(-reach*0.25)*(gold*(0.12+bars*paving)*smoothstep(0.92,1.32,reach)+white*smoothstep(0.54,0.71,grit)*chips);
+      float along = dot(a.xz,vec2(sin(yaw),cos(yaw)));
+      float across = abs(dot(a.xz,vec2(cos(yaw),-sin(yaw))));
+      float aperture = 1.2*smoothstep(1.56,2.77,t);
+      float lane = across/(1.0+max(0.0,along)*0.42);
+      float edge = 0.024+max(0.0,along)*0.016;
+      float shaft = 1.0-smoothstep(aperture-edge,aperture+edge,lane);
+      float spill = smoothstep(1.55,1.81,t-0.023*reach)*(1.0-smoothstep(2.72,3.52,t));
+      float grit = readTile(grain,vec2(a.x+a.z,a.y+t*t*0.46*drift)*0.32).x;
+      lit += masonry*rock*spill*exp(-reach*0.28)*smoothstep(0.0,0.28,along)*
+        (gold*(0.09+shaft*(0.24+0.86*paving)*(0.44+0.56*n.z))+white*smoothstep(0.58,0.77,grit)*chips);
     }
     // Compress only the new light. Keep the approved ice and fire curves intact.
     vec3 gain = max(vec3(0.0),lit-c);

@@ -1,3 +1,5 @@
+import { GateWalk } from "./player/GateWalk";
+import { inlay } from "./world/KeyKit";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -204,7 +206,7 @@ import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScre
 import { crossThreshold } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
-import { FEEL } from "./game/PaceTuning";
+import { FEEL, PACE } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
 import { createRendererInspector, type RendererDiagnostics } from "./debug/RendererInspector";
 import { elements } from "./ui/AppElements";
@@ -420,6 +422,8 @@ const displayLab = createDisplayPostFxLab({
 });
 
 const playerPosition = new THREE.Vector3();
+const walk = new GateWalk();
+const movementOrigin = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
@@ -600,7 +604,7 @@ const pause = new PauseSession({
       return engineMode;
     },
     get playing() {
-      return !mapRebuildPending && playRuntime.state().runMode === "playing";
+      return !mapRebuildPending && (walk.active || playRuntime.state().runMode === "playing");
     },
     get kicker() {
       return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;
@@ -1414,7 +1418,7 @@ function canEnablePlayController(): boolean {
     engineMode === "play" &&
     !pause.open &&
     !elements.displayPostFxLab.open &&
-    playRuntime.state().runMode === "playing"
+    (walk.active || playRuntime.state().runMode === "playing")
   );
 }
 
@@ -1664,10 +1668,16 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
-  if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
+  walk.active = false;
+  delete elements.shell.dataset.crossing;
+  if (engineMode === "play" && !welcomeOpen && !gateTransitionPending) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
+    const cover = gateTransitionPending
+      ? { durationMs: 290, showLoader: false }
+      : deathBlood.running
+        ? { instant: true, showLoader: false }
+        : { durationMs: 180 };
     await setSceneFadeOpaque(true, cover);
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
@@ -1710,6 +1720,8 @@ function restartCurrentMap(): void {
 
 /** Leave play and open the welcome screen without wiping the continue save. */
 function returnToMainScreen(): void {
+  walk.active = false;
+  delete elements.shell.dataset.crossing;
   runIntroDirector.cancel();
   void audio.unlock();
   pause.endTouch();
@@ -2272,7 +2284,7 @@ async function activateDungeon(
   // Never self-own a cover-and-wait here: that deadlocked first-map loads when
   // the warmup rAF and the waiter both stalled behind the same fade.
   // Only re-show the spinner while a black cover is already up for a real build.
-  if (isMapLoadCovered()) setSceneLoaderVisible(true);
+  if (isMapLoadCovered() && !gateTransitionPending) setSceneLoaderVisible(true);
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
   const yieldIfCovered = async (): Promise<void> => {
@@ -2330,6 +2342,7 @@ async function activateDungeon(
   await yieldIfCovered();
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon);
+  world.setDestination(openGateLeadsToEscape(), inlay[destinationMood()]);
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
@@ -2565,6 +2578,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   runHud.resetTimer();
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
+  world.setDestination(openGateLeadsToEscape(), inlay[destinationMood()]);
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);
@@ -3359,6 +3373,29 @@ function openGateLeadsToEscape(): boolean {
   return runSource !== "campaign" || !nextBiomeId(resolveActiveMood(dungeon).id);
 }
 
+function destinationMood() {
+  const mood = resolveActiveMood(dungeon!).id;
+  const floor = dungeon!.floor;
+  return floor && floor.index + 1 < floor.count ? mood : (nextBiomeId(mood) ?? mood);
+}
+
+function crossed(final: boolean) {
+  delete elements.shell.dataset.crossing;
+  mapper.releaseAll();
+  if (final) showEndOverlay("won");
+  else {
+    // Keep the last rendered view of the passage during the map swap. Read
+    // this frame before the renderer can discard its drawing buffer.
+    const passage = document.createElement("canvas");
+    passage.className = "gate-passage";
+    passage.width = elements.scene.width;
+    passage.height = elements.scene.height;
+    passage.getContext("2d")!.drawImage(elements.scene, 0, 0);
+    elements.sceneFade.prepend(passage);
+    void descendFloor().finally(() => passage.remove());
+  }
+}
+
 async function descendFloor(): Promise<DungeonRuntimeState> {
   if (gateTransitionPending || mapRebuildPending || !dungeon) return getRuntimeState();
   const currentDungeon = dungeon;
@@ -3578,7 +3615,11 @@ function stepRun(
   player: ReturnType<FirstPersonController["getState"]>,
   result: ReturnType<FirstPersonController["update"]>,
 ): WorldUpdate | null {
-  world.setPlayerTraversalState({ jumpHeight: player.jumpHeight });
+  const gateTime = world.gateTime;
+  world.setPlayerTraversalState({
+    jumpHeight: player.jumpHeight,
+    forwardFrom: player.intents.includes("forward") ? movementOrigin : undefined,
+  });
   camera.getWorldDirection(audioForward);
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
@@ -3608,6 +3649,10 @@ function stepRun(
       );
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
+      for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
+        if (gateTime < mark && world.gateTime >= mark) audio.play("metal");
+    }
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
@@ -3676,14 +3721,11 @@ function stepRun(
     if (shouldStartDeathBlood(effects)) {
       setMusicBed("lose");
       deathBlood.start(hurt.source.x);
-    } else if (effects.endOverlay === "won") showEndOverlay("won");
-    if (
-      worldUpdate.gateDescent &&
-      state.runMode === "playing" &&
-      !gateTransitionPending &&
-      !mapRebuildPending
-    ) {
-      void descendFloor();
+    } else if (worldUpdate.gateDescent) {
+      walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
+      elements.shell.dataset.crossing = "true";
+      elements.interactionPrompt.hidden = true;
+      toggleMap(false);
     }
     syncQuestHud();
     // Threat distance still drives lighting / audio feel; no HUD spam.
@@ -3809,6 +3851,7 @@ function frame(now: number): void {
   );
   const inputFrame = playInput.update(delta);
   const simulationActive =
+    !walk.active &&
     !mapRebuildPending &&
     !pause.open &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
@@ -3826,6 +3869,7 @@ function frame(now: number): void {
       }
     }
   }
+  movementOrigin.copy(controller.position);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
@@ -3842,7 +3886,7 @@ function frame(now: number): void {
         : 0;
     handLight.set(
       playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
-      playerPosition.y + 0.08,
+      playerPosition.y + 0.08 - PACE.slide.crouch * player.slideDepth,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
     if (world.handTorchRemaining > 0 && !world.isShotgunEquipped)
@@ -3915,6 +3959,23 @@ function frame(now: number): void {
     handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
     handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
   }
+  const crossing = walk.active;
+  if (crossing) {
+    const running = !pause.open && !document.hidden && !!inputFrame;
+    const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
+    const { t, step, shut } = walk.step(
+      camera,
+      running ? delta : 0,
+      reducedMotion,
+      running && skip,
+    );
+    world.closeBehind(t);
+    if (step && !shut) audio.playFootstep(slideFloor, 0.81);
+    if (shut) {
+      audio.playDoor("close", world.gatePosition);
+      if (!walk.final) setMusicBed(musicTrackForBiome(destinationMood(), { gateOpen: false }));
+    }
+  }
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)
     hurt.step(
@@ -3925,8 +3986,8 @@ function frame(now: number): void {
       bodySound,
       runHud.poisoned,
     );
-  audio.setPoisoned(simulationActive && alive && hurt.muted);
-  const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
+  const handsActive = !crossing && simulationActive && playRuntime.state().runMode === "playing";
   const inWorld = handsActive && !gateTransitionPending && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -3997,8 +4058,9 @@ function frame(now: number): void {
   displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
-  world.updateSight(simulationActive ? camera : null);
+  world.updateSight(simulationActive || crossing ? camera : null);
   povPost.render(renderer, scene, camera);
+  if (crossing && !walk.active) crossed(walk.final);
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
   lastRenderSnapshot.triangles = renderer.info.render.triangles;

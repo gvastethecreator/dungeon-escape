@@ -25,7 +25,7 @@ export class FloorSight {
     this.batches.length = 0;
     this.fixtures.length = 0;
     this.gate = gate;
-    // The gate light is a sibling. The portcullis rises inside the frame.
+    // The gate light is a sibling. The leaves retract inside the masonry.
     if (gate) this.gateBox.setFromObject(gate);
     root?.traverse((item) => {
       if (!(item instanceof THREE.InstancedMesh)) return;

@@ -140,7 +140,8 @@ import {
 } from "./CorridorLootPlacement";
 import { createKey, inlay } from "./KeyKit";
 import { prepareKeyAtlas } from "./KeyForge";
-import { createEntryHatch, createGate, gateApproachYaw } from "./GateKit";
+import { createEntryHatch, createGate } from "./GateKit";
+import { gateMasonry, gateApproach } from "./GatePassage";
 import {
   hasValidKeyPlacementContract,
   hasValidGatePlacementContract,
@@ -3383,7 +3384,8 @@ export class StaticDungeonScene {
     const gateVisual = createGate(mood.id, this.materials);
     const gate = gateVisual.root;
     gate.position.set(exit.x, 0, exit.z);
-    gate.rotation.y = gateApproachYaw(dungeon);
+    gate.rotation.y = gateApproach(dungeon).yaw;
+    this.addSolidColliders(...gateMasonry(exit, gate.rotation.y));
     gate.userData.catalogKey = floorPlan?.gate.catalogKey ?? "gate/v2:runtime";
     this.gateRoot = gate;
     for (const side of [-1, 1]) {
