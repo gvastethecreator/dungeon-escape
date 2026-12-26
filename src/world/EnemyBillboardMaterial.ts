@@ -1,4 +1,4 @@
-import { creatureTint, usesLocalLight } from "../systems/LivingLight";
+import { creatureTint } from "../systems/LivingLight";
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -264,7 +264,7 @@ export function setEnemyBillboardFrame(
   if (!target) return;
   // Each batch keeps one creature. Tune its response to the room lights
   // only on the first bind, while the UV rect still spans the full sheet.
-  if (target.w === 1 && usesLocalLight(String(material.userData.enemyBiomeMood))) {
+  if (target.w === 1) {
     const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
     if (kind) {
       const tint = (material as EnemyBillboardMaterial).userData.creatureLight;

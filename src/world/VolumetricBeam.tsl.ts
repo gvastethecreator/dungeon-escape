@@ -27,7 +27,6 @@ import {
   normalLocal,
   positionLocal,
   pow,
-  select,
   sin,
   smoothstep,
   step,
@@ -91,15 +90,6 @@ const bayer4 = /*@__PURE__*/ Fn(([cellIn]: [any]) => {
 
 const hash21 = /*@__PURE__*/ Fn(([pIn]: [any]) => {
   return fract(sin(dot(vec2(pIn), vec2(127.1, 311.7))).mul(43758.5453));
-});
-
-const retroDensityBand = /*@__PURE__*/ Fn(([bandIn]: [any]) => {
-  const band = float(bandIn);
-  return select(
-    band.lessThan(0.5),
-    float(0.82),
-    select(band.lessThan(1.5), float(1.0), select(band.lessThan(2.5), float(0.76), float(0.48))),
-  );
 });
 
 const quantize5Bit = /*@__PURE__*/ Fn(([colorIn]: [any]) => {
@@ -278,64 +268,25 @@ export function createAmbientBeamMaterialTsl(
     bottomRadius,
   );
   const aBeamLayer = attribute<"float">("aBeamLayer", "float");
-  const aStratumPhase = attribute<"float">("aStratumPhase", "float");
-
-  const coarseFlow = Fn(([cellIn, phaseIn]: [any, any]) => {
-    const cell = vec2(cellIn);
-    const phase = float(phaseIn);
-    const tick = floor(uTime.mul(1.35));
-    const stepped = floor(cell.add(vec2(phase.mul(11.0).add(tick.mul(0.25)), tick.mul(-0.5))));
-    return hash21(stepped);
-  });
-
   const material = new MeshBasicNodeMaterial();
   const sample = Fn(() => {
-    const { vBeamUv, height01, facing, beamVisibility } = beamVisibilityNodes(uHeight);
+    const { vWorldPos, vBeamUv, height01, facing, beamVisibility } = beamVisibilityNodes(uHeight);
     beamVisibility.lessThan(0.01).discard();
-
-    const lateral = clamp(float(1).sub(abs(vBeamUv.x.mul(2.0).sub(1.0))), 0.0, 1.0);
-    const edgeCoverage = pow(lateral, mix(float(0.72), float(1.35), aBeamLayer));
-    const ditherCell = vec2(
-      vBeamUv.x.mul(12.0).add(aStratumPhase.mul(7.0)),
-      vBeamUv.y.mul(14.0).add(floor(uTime.mul(1.35)).mul(0.25)),
-    );
-    const orderedEdge = step(bayer4(ditherCell), clamp(edgeCoverage.mul(1.12), 0.0, 1.0));
-    const edgeMask = mix(orderedEdge, float(1.0), smoothstep(0.52, 0.82, lateral));
-
-    const sourceFade = smoothstep(0.0, 0.08, height01);
-    const floorFade = float(1).sub(smoothstep(0.66, 1.0, height01));
-    const bandCoord = clamp(height01.mul(4.0), 0.0, 3.999);
-    const band = floor(bandCoord);
-    const densityBand = retroDensityBand(band);
-    const flow = coarseFlow(vec2(vBeamUv.x.mul(3.5), vBeamUv.y.mul(8.0)), aStratumPhase);
-    const flowDensity = mix(
-      float(0.8),
-      float(1.08),
-      step(float(0.42).sub(lateral.mul(0.12)), flow),
-    );
-    const facingBand = floor(clamp(facing.mul(3.0), 0.0, 2.999)).mul(0.5);
-    const viewDensity = mix(float(0.32), float(1.0), facingBand);
-    const layerDensity = mix(float(0.62), float(1.08), aBeamLayer);
-
-    const alpha = clamp(
-      uStrength
-        .mul(1.9)
-        .mul(viewDensity)
-        .mul(layerDensity)
-        .mul(densityBand)
-        .mul(flowDensity)
-        .mul(sourceFade)
-        .mul(floorFade)
-        .mul(edgeMask)
-        .mul(beamVisibility),
-      0.0,
-      0.24,
-    );
+    const drift = vWorldPos.add(vec3(uTime.mul(0.026), uTime.mul(-0.082), 0));
+    const dust = valueNoise3(drift.mul(3.6));
+    const motes = smoothstep(0.76, 0.96, valueNoise3(drift.mul(23)));
+    const radial = smoothstep(0, 1, abs(vBeamUv.x.mul(2).sub(1))).oneMinus();
+    const ends = smoothstep(0, 0.045, height01).mul(smoothstep(0.44, 1, height01).oneMinus());
+    const alpha = uStrength
+      .mul(radial)
+      .mul(ends)
+      .mul(facing)
+      .mul(facing)
+      .mul(beamVisibility)
+      .mul(dust.mul(0.42).add(0.53).add(motes.mul(1.55)))
+      .mul(mix(float(1), float(0.48), aBeamLayer));
     alpha.lessThan(0.002).discard();
-
-    const stratumValue = floor(mod(aStratumPhase.mul(19.0), 3.0)).mul(0.5);
-    const col = quantize5Bit(uColor.mul(mix(float(0.72), float(1.08), stratumValue)));
-    return vec4(col, alpha);
+    return vec4(uColor, clamp(alpha, 0, 0.24));
   })();
 
   material.colorNode = sample.rgb;

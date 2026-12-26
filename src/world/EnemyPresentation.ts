@@ -1,4 +1,3 @@
-import { usesLocalLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { eyeLayout } from "./EnemyEyes";
 import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
@@ -238,10 +237,7 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      if (
-        actor.pursuer?.active ||
-        (usesLocalLight(frame.moodId) && eyeLayout(frame.moodId, actor.kind))
-      ) {
+      if (actor.pursuer?.active || eyeLayout(frame.moodId, actor.kind)) {
         const eyes = eyeLayout(frame.moodId, actor.kind)?.[frameIndex + (attacking ? 4 : 0)];
         // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
         if (eyes)

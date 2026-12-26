@@ -121,17 +121,11 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     return hash21(stepped);
   }
 
-  float retroDensityBand(float band) {
-    if (band < 0.5) return 0.82;
-    if (band < 1.5) return 1.0;
-    if (band < 2.5) return 0.76;
-    return 0.48;
-  }
-
   vec3 quantize5Bit(vec3 color) {
     return floor(clamp(color, 0.0, 1.0) * 31.0 + 0.5) / 31.0;
   }
-#else
+#endif
+#if !defined(OBJECTIVE_STRATA_PROFILE)
   // Stable 3D value noise. The sample position is in world space so the
   // authored signal texture moves with the dungeon instead of the framebuffer.
   float hash31(vec3 p) {
@@ -178,40 +172,16 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     if (beamVisibility < 0.01) discard;
 
 #ifdef AMBIENT_STRATA_PROFILE
-    // Six open world-space planes overlap into a volume without enclosing the
-    // camera in a visible cone. Three broad strata establish the shaft while
-    // three narrow, interleaved strata make its centre deeper and irregular.
-    float lateral = clamp(1.0 - abs(vBeamUv.x * 2.0 - 1.0), 0.0, 1.0);
-    float edgeCoverage = pow(lateral, mix(0.72, 1.35, vBeamLayer));
-    vec2 ditherCell = vec2(
-      vBeamUv.x * 12.0 + vStratumPhase * 7.0,
-      vBeamUv.y * 14.0 + floor(uTime * 1.35) * 0.25
-    );
-    float orderedEdge = step(bayer4(ditherCell), clamp(edgeCoverage * 1.12, 0.0, 1.0));
-    float edgeMask = mix(orderedEdge, 1.0, smoothstep(0.52, 0.82, lateral));
-
-    float sourceFade = smoothstep(0.0, 0.08, height01);
-    float floorFade = 1.0 - smoothstep(0.66, 1.0, height01);
-    float bandCoord = clamp(height01 * 4.0, 0.0, 3.999);
-    float band = floor(bandCoord);
-    float densityBand = retroDensityBand(band);
-    float flow = coarseFlow(vec2(vBeamUv.x * 3.5, vBeamUv.y * 8.0), vStratumPhase);
-    float flowDensity = mix(0.8, 1.08, step(0.42 - lateral * 0.12, flow));
-    float facingBand = floor(clamp(facing * 3.0, 0.0, 2.999)) * 0.5;
-    float viewDensity = mix(0.32, 1.0, facingBand);
-    float layerDensity = mix(0.62, 1.08, vBeamLayer);
-
-    float alpha = clamp(
-      uStrength * 1.9 * viewDensity * layerDensity * densityBand * flowDensity *
-        sourceFade * floorFade * edgeMask * beamVisibility,
-      0.0,
-      0.24
-    );
+    // A single dust field passes continuously through every plane.
+    vec3 drift = vWorldPos + vec3(uTime * 0.026, -uTime * 0.082, 0.0);
+    float dust = valueNoise3(drift * 3.6);
+    float motes = smoothstep(0.76, 0.96, valueNoise3(drift * 23.0));
+    float radial = 1.0 - smoothstep(0.0, 1.0, abs(vBeamUv.x * 2.0 - 1.0));
+    float ends = smoothstep(0.0, 0.045, height01) * (1.0 - smoothstep(0.44, 1.0, height01));
+    float alpha = uStrength * radial * ends * facing * facing * beamVisibility
+      * (0.53 + dust * 0.42 + motes * 1.55) * mix(1.0, 0.48, vBeamLayer);
     if (alpha < 0.002) discard;
-
-    float stratumValue = floor(mod(vStratumPhase * 19.0, 3.0)) * 0.5;
-    vec3 col = quantize5Bit(uColor * mix(0.72, 1.08, stratumValue));
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(uColor, min(alpha, 0.24));
 
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

@@ -94,10 +94,26 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.flame.position.y -= 0.1;
   assembly.flame.scale.x = 0.38;
   if (!materials) {
+    const cup = grip.getObjectByName("Torch iron fire cup");
+    if (cup instanceof THREE.Mesh && cup.material instanceof THREE.MeshStandardMaterial) {
+      cup.material.color.setHex(0x161414);
+      cup.material.metalness = 1;
+      cup.material.roughness = 1;
+    }
     const bed = grip.getObjectByName("Torch charcoal bed");
     if (bed instanceof THREE.Mesh && bed.material instanceof THREE.MeshStandardMaterial) {
-      bed.material.color.multiplyScalar(0.09);
-      bed.material.emissiveIntensity = 0.2;
+      const positions = bed.geometry.getAttribute("position");
+      const tones = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
+      for (let i = 0; i < positions.count; i++) {
+        const y = positions.getY(i);
+        const heat = y > 0.73 ? 0.12 + 0.52 * Math.abs(Math.sin(i * 47)) : 0.014;
+        tones.setXYZ(i, heat, heat * 0.32, heat * 0.09);
+      }
+      bed.geometry.setAttribute("color", tones);
+      bed.material.vertexColors = true;
+      bed.material.metalness = 1;
+      bed.material.roughness = 1;
+      bed.material.emissiveIntensity = 0.035;
     }
   }
   for (const detail of assembly.flameDetails) detail.frustumCulled = false;

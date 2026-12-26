@@ -1,7 +1,33 @@
 import type { EnemyKind } from "../world/EnemyArchetypes";
 
-export function usesLocalLight(mood: string): boolean {
-  return mood === "ancient" || mood === "molten" || mood === "fungal";
+import type { DungeonMoodId } from "./DungeonMood";
+
+// Source colours are sRGB. Radius and width describe the pool on the stone.
+// Short shafts start at ground level (embers, vents and luminous spores).
+export const roomLight = {
+  ancient: { fire: 0xffa554, shaft: 0x91b8e6, radius: 5, height: 4.2, width: 0.95 },
+  molten: { fire: 0xff6528, shaft: 0xff4717, radius: 6, height: 0.58, width: 1.65 },
+  frost: { fire: 0x86b9ff, shaft: 0x9bdfff, radius: 6, height: 4.2, width: 0.5 },
+  grim: { fire: 0xff9852, shaft: 0xbdec67, radius: 3.3, height: 1.38, width: 0.65 },
+  verdant: { fire: 0xffbc69, shaft: 0xeaffb3, radius: 5.8, height: 4.2, width: 1.8 },
+  ash: { fire: 0xf79248, shaft: 0xffcd90, radius: 4, height: 3.9, width: 1.24 },
+  iron: { fire: 0xff9639, shaft: 0xff792e, radius: 5, height: 0.94, width: 1.25 },
+  obsidian: { fire: 0xff6542, shaft: 0xce81ff, radius: 4.5, height: 3, width: 0.44 },
+  sunken: { fire: 0x6bdccd, shaft: 0x6ef5ed, radius: 6.8, height: 4.2, width: 1.52 },
+  fungal: { fire: 0x81edd2, shaft: 0xcaef62, radius: 4.1, height: 1.8, width: 1.1 },
+  backrooms: { fire: 0xfff2a5, shaft: 0xfff2a5, radius: 6, height: 4.2, width: 0.8 },
+} satisfies Record<
+  DungeonMoodId,
+  { fire: number; shaft: number; radius: number; height: number; width: number }
+>;
+
+// Every third ballast is dead. The intermittent one dips slowly rather than
+// strobing. The same envelope drives the panel and its reflected light.
+export function tubeStrength(time: number, index: number, reduced: boolean): number {
+  if (index % 3 === 2) return 0;
+  if (index % 3 === 0) return 1;
+  const pulse = Math.max(0, Math.sin(time * 2.7 + index)) ** 8;
+  return reduced ? 0.64 : 0.74 - pulse * 0.52;
 }
 
 // Atlas highlights supply the markings. Eyes have their own animated anchors.
