@@ -963,7 +963,7 @@ export class PowerMatter {
         if (fx.event === "fire" && fx.age < 1.6) burning++;
       }
     }
-    const tongues = Math.max(2, Math.min(12, Math.floor(96 / Math.max(1, burning))));
+    const tongues = Math.max(1, Math.min(12, Math.floor(96 / Math.max(1, burning))));
 
     const motion = reduced ? 0.12 : 1;
 
@@ -1091,7 +1091,7 @@ export class PowerMatter {
           const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
           const width = (0.071 + 0.079 * q) * hot;
           const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
-          const spread = (j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
+          const spread = (tongues === 1 ? q - 0.5 : j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
           const drift = rise * rise * 0.51 - 0.27;
           this.piece(
             x + fx.dz * spread + fx.dx * drift,

@@ -362,7 +362,15 @@ export class LocalLightGrid {
       if (fire.losOpen && hasGridLineOfSight(dungeon, viewer, p, tile))
         this.local(p, 22 * power, distance);
     }
-    for (const actor of runtime.enemyRuntime?.actors ?? []) {
+    const actors = runtime.enemyRuntime?.actors ?? [];
+    // Keep pools of fire local in a crowd so dozens of overlapping
+    // emitters do not flatten all the shadows into solid orange.
+    let fires = 0;
+    for (const actor of actors) {
+      if (response(actor).event === "fire") fires++;
+    }
+    const fireRadius = 2.65 / Math.sqrt(Math.max(1, fires / 10));
+    for (const actor of actors) {
       if (actor.defeated || actor.scaleY <= 0) continue;
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
@@ -413,7 +421,7 @@ export class LocalLightGrid {
       this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
       if (ember > 0) this.color.setHex(0xff5b12);
       if (fever > 0) this.color.lerp(this.muzzle, fever * 0.67);
-      this.spill(dungeon, tile, p, 2.65, power);
+      this.spill(dungeon, tile, p, ember > 0 ? fireRadius : 2.65, power);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Cast the creature's bounce from behind its billboard. At the
         // centre of the sprite inverse-square lighting burns through fur.
