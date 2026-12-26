@@ -1,5 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
+import { registerPainting, registerSkulls } from "./PropGaze";
 import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
 import {
   applyBiomeDecorAtlasUv,
@@ -1580,6 +1581,14 @@ export class StaticDungeonScene {
           batch.receiveShadow = true;
           batch.userData.distanceLod = "disabled";
           chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+          if (mapIndex < 2)
+            registerPainting(
+              this.currentResidentFloor!.root,
+              batch,
+              mapIndex === 0 ? "elder" : "doctor",
+              2.3,
+              2.3,
+            );
           batch.instanceMatrix.needsUpdate = true;
           this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
           this.add(batch);
@@ -1602,6 +1611,7 @@ export class StaticDungeonScene {
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+            registerSkulls(this.currentResidentFloor!.root, batch);
             batch.instanceMatrix.needsUpdate = true;
             this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
             this.add(batch);
@@ -2773,6 +2783,13 @@ export class StaticDungeonScene {
       batch.userData.biomeSpriteDecor = metadata;
       batch.userData.biomeSpriteProp = metadata;
       matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix));
+      registerPainting(
+        this.currentResidentFloor!.root,
+        batch,
+        definition.id,
+        definition.worldSize.width,
+        definition.worldSize.height,
+      );
       batch.instanceMatrix.setUsage(THREE.StaticDrawUsage);
       batch.instanceMatrix.needsUpdate = true;
       this.add(batch);
@@ -3100,6 +3117,7 @@ export class StaticDungeonScene {
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
+          registerSkulls(this.currentResidentFloor!.root, batch);
           batch.instanceMatrix.needsUpdate = true;
           this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
           this.add(batch);

@@ -131,7 +131,8 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
       unmerged.push(child);
       return;
     }
-    const key = `${child.material.uuid}:${Number(child.castShadow)}:${Number(child.receiveShadow)}`;
+    const pivot = child.parent?.name.endsWith("skull pivot") ? child.parent.id : 0;
+    const key = `${pivot}:${child.material.uuid}:${Number(child.castShadow)}:${Number(child.receiveShadow)}`;
     const group = groups.get(key) ?? {
       material: child.material,
       castShadow: child.castShadow,
@@ -148,6 +149,9 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
     const geometry = geometries.length === 1 ? geometries[0]! : mergeGeometries(geometries, false);
     if (geometry) {
       if (geometries.length > 1) geometries.forEach((candidate) => candidate.dispose());
+      const parent = group.meshes[0]!.parent;
+      if (parent?.name.endsWith("skull pivot"))
+        geometry.userData.skullPivot = parent.matrixWorld.toArray();
       batches.push({
         geometry,
         material: group.material,

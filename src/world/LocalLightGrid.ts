@@ -404,10 +404,17 @@ export class LocalLightGrid {
         this.local(stone, light, distance);
       }
       const hunt = actor.pursuer?.active;
-      const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);
-      this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
-      this.spill(dungeon, tile, p, 2.65, power);
-      if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, power, distance);
+      const source = fx.eyePower ? fx.eyeLight : p;
+      const power =
+        actor.spawnReveal *
+        actor.phaseVisibility *
+        (frozen ? 0.33 : hunt ? 1.22 : 0.8) *
+        Math.max(1, fx.eyePower);
+      this.color.setHex(
+        frozen ? 0x90caff : hunt || fx.coat.w > 0.5 ? 0xff2111 : creatureTint[actor.kind],
+      );
+      this.spill(dungeon, tile, source, 2.65, power);
+      if (hasGridLineOfSight(dungeon, viewer, source, tile)) this.local(source, power, distance);
     }
     const power = Math.max(torch, muzzleFlash);
     if (power > 0) {

@@ -18,7 +18,7 @@ export class CreatureReaction {
   dz = 0;
   contact = new THREE.Vector3();
   offset = new THREE.Vector3();
-  coat = new THREE.Vector4();
+  coat = new THREE.Vector4(0, 0, 0, 0);
   lastFoot = -1;
   gait = 0;
   stride = 0;
@@ -28,7 +28,10 @@ export class CreatureReaction {
   ready = true;
   upwind = true;
   frozen = false;
-  furious = false;
+  readonly eyeLight = new THREE.Vector3();
+  eyePower = 0;
+  gazeX = 0;
+  gazeY = 0;
   roll = 0;
   squat = 0;
   yaw = 0;

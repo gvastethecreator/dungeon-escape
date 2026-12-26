@@ -318,6 +318,8 @@ export function getEnemySpriteRenderMetrics(
 }
 
 export interface EnemyMotion {
+  gather?: number;
+  charging?: boolean;
   forward: number;
   strafe: number;
   speedMultiplier: number;
@@ -335,6 +337,19 @@ export function isHoverEnemy(kind: EnemyKind): boolean {
   return ENEMY_ARCHETYPES[kind].hoverOffset > 0;
 }
 
+export function spiderBeat(
+  elapsed: number,
+  phase: number,
+  behavior: EnemyArchetype["behavior"],
+  elite: boolean,
+): number {
+  return (elapsed * huntTempo(behavior) + phase) % (elite ? 1.28 : 1.82);
+}
+
+function huntTempo(behavior: EnemyArchetype["behavior"]): number {
+  return behavior === "erratic" ? 1.09 : behavior === "guard" ? 0.94 : 1;
+}
+
 export function getEnemyMotion(
   kind: EnemyKind,
   distance: number,
@@ -342,96 +357,101 @@ export function getEnemyMotion(
   phase: number,
   /** Live combat stats (biome/difficulty). Defaults to the authored base. */
   archetype: EnemyArchetype = ENEMY_ARCHETYPES[kind],
+  elite = false,
 ): EnemyMotion {
-  if (distance > archetype.detectionRange) return { forward: 0, strafe: 0, speedMultiplier: 0 };
+  if (!elite && distance > archetype.detectionRange) return halt;
+  // Biomes colour the cadence. They never turn a flanker into a guard.
+  const t = elapsed * huntTempo(archetype.behavior) + phase;
+  const side = Math.cos(phase) < 0 ? -1 : 1;
   const close = distance < archetype.preferredRange;
-
-  if (archetype.behavior === "stalk") {
-    return {
-      forward: close ? -0.42 : distance > archetype.preferredRange + 0.8 ? 0.58 : 0,
-      strafe: Math.sin(elapsed * 0.72 + phase) * 0.78,
-      speedMultiplier: 1,
-    };
-  }
-  if (archetype.behavior === "erratic") {
-    const pulse = Math.sin(elapsed * 3.7 + phase) + Math.sin(elapsed * 7.1 + phase * 1.9) * 0.58;
-    const surge = pulse > 0.55;
-    const lateral =
-      Math.sin(elapsed * 5.4 + phase) * 0.55 + Math.sin(elapsed * 2.1 + phase * 2.7) * 0.28;
-    return {
-      forward: close
-        ? -0.36
-        : distance > archetype.preferredRange + 0.65
-          ? surge
-            ? 1.18
-            : 0.18
-          : surge
-            ? 0.38
-            : 0,
-      strafe: lateral * (surge ? 0.74 : 0.31),
-      speedMultiplier: surge ? 1.32 : 0.46,
-    };
-  }
-  if (archetype.behavior === "orbit") {
-    return {
-      forward: close ? -0.62 : distance > archetype.preferredRange + 1.1 ? 0.45 : 0,
-      strafe: Math.sin(elapsed * 0.48 + phase) >= 0 ? 0.72 : -0.72,
-      speedMultiplier: 1,
-    };
-  }
-  if (archetype.behavior === "guard") {
-    const closeBand = archetype.detectionRange * 0.55;
-    return {
-      forward: distance > archetype.preferredRange ? 0.85 : 0,
-      strafe: 0,
-      speedMultiplier: distance < closeBand ? 1 : 0.55,
-    };
-  }
-  if (archetype.behavior === "skitter") {
-    const lunge = Math.sin(elapsed * 3.8 + phase) > 0.62 ? 1.65 : 0.72;
-    return {
-      forward: distance > archetype.preferredRange ? 1 : 0,
-      strafe: Math.sin(elapsed * 5.4 + phase) * 0.22,
-      speedMultiplier: lunge,
-    };
-  }
-  if (archetype.behavior === "dash_halt") {
-    const cycle = Math.sin(elapsed * 2.35 + phase);
-    const dashing = cycle > 0.12;
-    const halt = cycle < -0.55;
-    if (halt) return { forward: 0, strafe: 0, speedMultiplier: 0 };
-    if (!dashing) {
+  switch (kind) {
+    case "goblin":
+    case "zombie-orc": {
+      // The simulation starts this clock on acquisition and pins the heading
+      // at the end of the approach. A dodge buys the whole braking interval.
+      const heavy = kind === "zombie-orc";
+      const beat = elapsed % chargePeriod(kind, elite);
+      const wind = heavy ? 0.64 : 0.42;
+      const sprint = heavy ? 1.48 : 0.94;
+      if (beat < 0.35) return { forward: 1, strafe: heavy ? 0 : side * 0.6, speedMultiplier: 0.8 };
+      const run = beat - 0.35 - wind;
+      if (run < 0) return { ...halt, gather: 1 + run / wind };
+      if (run >= sprint) return halt;
+      const ramp = Math.min(1, run / (heavy ? 0.65 : 0.26));
       return {
-        forward: distance > archetype.preferredRange ? 0.2 : 0,
-        strafe: Math.sin(elapsed * 1.1 + phase) * 0.35,
-        speedMultiplier: 0.15,
+        forward: 1,
+        strafe: 0,
+        speedMultiplier: 0.72 + ramp * (heavy ? 3.85 : 1.65),
+        charging: true,
       };
     }
-    return {
-      forward: distance > archetype.preferredRange * 0.85 ? 1 : close ? -0.15 : 0.4,
-      strafe: Math.sin(elapsed * 6.2 + phase) * 0.28,
-      speedMultiplier: 1.85,
-    };
-  }
-  if (archetype.behavior === "phase") {
-    const hang = Math.sin(elapsed * 0.72 + phase) < -0.72;
-    if (hang) {
+    case "ratling":
       return {
-        forward: distance > archetype.preferredRange + 2 ? 0.35 : 0,
-        strafe: Math.sin(elapsed * 0.9 + phase) * 0.28,
-        speedMultiplier: 0.28,
+        forward: 1,
+        strafe: elite ? side * 0.36 * Math.sin(t * 3) : 0,
+        speedMultiplier: elite ? 1.24 : 1,
+      };
+    case "carrion-stalker": {
+      const beat = t % 2.2;
+      if (beat < 0.36) return halt;
+      return {
+        forward: 1,
+        strafe: beat < 1.24 ? -side * 1.52 : 0,
+        speedMultiplier: beat < 1.24 ? 0.87 : 1.64,
       };
     }
-    const drift =
-      Math.sin(elapsed * 0.38 + phase) * 0.92 + Math.sin(elapsed * 1.7 + phase * 2.1) * 0.28;
-    return {
-      forward: close ? -0.18 : distance > archetype.preferredRange + 0.5 ? 1 : 0.35,
-      strafe: drift,
-      speedMultiplier: 1.05 + Math.abs(Math.sin(elapsed * 1.2 + phase)) * 0.4,
-    };
+    case "carrion":
+    case "imp": {
+      // Shared beat, opposite banks. Both commit even when the player backs away.
+      const air = kind === "imp";
+      const beat = elapsed % 4.8;
+      const ring = air ? 3.45 : 2.6;
+      if (beat < 2.52)
+        return {
+          forward: Math.max(-0.85, Math.min(1.5, (distance - ring) * 1.15)),
+          strafe: air ? -1 : 1,
+          speedMultiplier: air ? 1.42 : 1.2,
+        };
+      if (beat < 2.92) return { ...halt, gather: (beat - 2.52) / 0.4 };
+      return { forward: 1, strafe: 0, speedMultiplier: air ? 1.91 : 1.59 };
+    }
+    case "spider": {
+      const beat = spiderBeat(elapsed, phase, archetype.behavior, elite);
+      if (beat < 0.38) return { ...halt, gather: beat / 0.38 };
+      const leap = beat < 0.94;
+      return {
+        forward: leap ? 1 : 0.07,
+        strafe: 0.22 * Math.sin(t * 4.6),
+        speedMultiplier: leap ? 2.04 : 0.66,
+      };
+    }
+    case "bone-slime":
+      return { forward: close ? 0 : 1, strafe: 0, speedMultiplier: distance < 3.1 ? 1.45 : 0.55 };
+    case "husk":
+      return { forward: 1, strafe: 0, speedMultiplier: 2.1 };
+    case "white-eyed-shadow": {
+      const beat = t % 2.9;
+      if (beat < 0.42 || (beat > 1.1 && beat < 1.45)) return halt;
+      const dart = beat < 1.1 || beat > 2.42;
+      return {
+        forward: dart ? 0.16 : 1,
+        strafe: (beat < 1.1 ? side : -side) * (dart ? 1.62 : 0.23) + 0.16 * Math.sin(t * 8),
+        speedMultiplier: dart ? 2.36 : 1.27,
+      };
+    }
+    case "ghost":
+      return {
+        forward: 1,
+        strafe: Math.sin(t * 1.32) * 0.76,
+        speedMultiplier: Math.sin(t * 1.32) < -0.68 ? 0.21 : 1.34,
+      };
   }
+}
 
-  return { forward: distance > archetype.preferredRange ? 1 : 0, strafe: 0, speedMultiplier: 1 };
+const halt: EnemyMotion = { forward: 0, strafe: 0, speedMultiplier: 0 };
+
+export function chargePeriod(kind: EnemyKind, elite: boolean): number {
+  return kind === "goblin" ? 2.46 : elite ? 3.08 : 3.65;
 }
 
 export function enemyGroundY(kind: EnemyKind, moodId: DungeonMoodId | string = "ash"): number {

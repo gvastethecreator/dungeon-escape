@@ -21,6 +21,7 @@ export class EnemyPathField {
   private readonly queue: Int32Array;
   private readonly offsets: number[];
   private goal = -1;
+  private pending = -1;
   readonly candidates: WorldPoint[] = [];
 
   constructor(dungeon: DungeonData, tileSize: number, colliders: readonly WorldCollider[]) {
@@ -87,9 +88,12 @@ export class EnemyPathField {
     return (this.blockedEdges[start]! & (horizontal ? 1 : 2)) !== 0;
   }
 
-  /** One reverse flood per change of player cell, shared by all three chasers. */
+  /** Only flood when an obstructed hunter needs a route or a spawn is requested. */
   aimAt(player: WorldPoint): void {
-    const goal = this.index(player);
+    this.pending = this.index(player);
+  }
+  private refresh(): void {
+    const goal = this.pending;
     if (goal === this.goal) return;
     this.goal = goal;
     this.distances.fill(-1);
@@ -108,10 +112,12 @@ export class EnemyPathField {
   }
 
   reachable(point: WorldPoint): boolean {
+    this.refresh();
     return this.distances[this.index(point)]! > 0;
   }
 
   nextStepInto(position: WorldPoint, out: WorldPoint): boolean {
+    this.refresh();
     const cell = this.index(position);
     const here = this.distances[cell]!;
     if (here === 0) return false;

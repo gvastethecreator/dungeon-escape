@@ -1,6 +1,6 @@
 import { response } from "./PowerReactions";
 import * as THREE from "three";
-import { eyeLayout, frenzyEyes } from "./EnemyEyes";
+import { eyeLayout } from "./EnemyEyes";
 import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
 
 import {
@@ -27,6 +27,7 @@ import {
 
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
+  hunt?: { gather: number };
   kind: EnemyKind;
   position: THREE.Vector3;
   baseScale: THREE.Vector2;
@@ -195,6 +196,19 @@ export class EnemyPresentation {
         visibility = 1 - THREE.MathUtils.smoothstep(f, 0.57, 1);
         if (f === 1) throws.delete(actor);
       }
+      if (fx.eyePower) {
+        const a = frame.animationBatches.get(actor.kind)!.eyeAttribute;
+        const i = actor.instanceIndex;
+        const y = 1 - (Math.abs(a.getY(i)) + a.getW(i)) / 320;
+        const gust = Math.max(0, -fx.coat.y);
+        const x =
+          (a.getX(i) + a.getZ(i)) / 320 - gust * y * (0.053 + 0.017 * Math.sin(y * 51 + gust * 9));
+        fx.eyeLight
+          .set(x - 0.5, y - 0.5, 0)
+          .multiply(this.scale)
+          .applyQuaternion(this.quaternion)
+          .add(this.position);
+      }
       const previous = this.actorState.get(actor);
       const reacting = !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
       const poseChanged =
@@ -315,25 +329,46 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      const layout =
-        eyeLayout(frame.moodId, actor.kind) ??
-        (fx.coat.w > 0 ? frenzyEyes(frame.moodId, actor.kind) : undefined);
-      if (actor.pursuer?.active || layout || fx.furious) {
-        fx.furious = fx.coat.w > 0;
-        const eyes = layout?.[frameIndex + (attacking ? 4 : 0)];
-        // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
-        if (eyes)
-          batch.eyeAttribute.setXYZW(
-            actor.instanceIndex,
-            eyes[0],
-            actor.pursuer?.active ? eyes[1] : -eyes[1],
-            eyes[2],
-            eyes[3],
-          );
-        else
-          batch.eyeAttribute.setXYZW(actor.instanceIndex, actor.pursuer?.active ? -1 : 0, 0, 0, 0);
-        batch.eyeAttribute.needsUpdate = true;
+      const eyes = eyeLayout(frame.moodId, actor.kind)[frameIndex + (attacking ? 4 : 0)];
+      const i = actor.instanceIndex;
+      const extra = actor.batch.geometry.getAttribute("aExtraEyes");
+      const iris = actor.batch.geometry.getAttribute("aIris");
+      if (eyes) {
+        const elite = actor.pursuer?.active;
+        const separation = eyes[2] - eyes[0];
+        const radius = Math.min(actor.kind === "spider" ? 1.65 : 3.1, 0.96 + separation * 0.082);
+        const signal = Math.max(actor.hunt?.gather ?? 0, actor.attackPulse);
+        // Behind the head turn by a fraction of a second. Travel stays inside the socket.
+        const dx = frame.player.x - actor.position.x,
+          dz = frame.player.z - actor.position.z;
+        const yaw = Math.atan2(dx, dz);
+        const response = 1 - Math.exp(-10 * frame.delta);
+        const lateral = this.actorState.has(actor) ? Math.sin(yaw - actor.yaw - fx.yaw) : 0;
+        const dy = actor.position.y + (0.5 - eyes[1] / 160) * actor.scaleY - frame.player.y;
+        fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * response;
+        fx.gazeY += (dy / Math.max(0.01, Math.hypot(dx, dz, dy)) - fx.gazeY) * response;
+        const x = fx.gazeX * radius * 0.41,
+          y = fx.gazeY * radius * 0.38;
+        batch.eyeAttribute.setXYZW(
+          i,
+          eyes[0] + x,
+          (elite ? 1 : -1) * (eyes[1] + y),
+          eyes[2] + x,
+          eyes[3] + y,
+        );
+        if (eyes.length === 8)
+          extra?.setXYZW(i, eyes[4] + x, eyes[5] + y, eyes[6] + x, eyes[7] + y);
+        else extra?.setXYZW(i, -160, -160, -160, -160);
+        const glow = 1 + signal * signal * (elite ? 0.4 : 1.42);
+        iris?.setXY(i, radius, glow);
+        fx.eyePower = glow;
+      } else {
+        batch.eyeAttribute.setXYZW(i, actor.pursuer?.active ? -1 : 0, 0, 0, 0);
+        fx.eyePower = 0;
       }
+      batch.eyeAttribute.needsUpdate = true;
+      if (extra) extra.needsUpdate = true;
+      if (iris) iris.needsUpdate = true;
       setEnemyBillboardInstanceFrame(
         batch.atlasFrameAttribute,
         actor.instanceIndex,

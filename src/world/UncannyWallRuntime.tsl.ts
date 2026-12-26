@@ -28,6 +28,7 @@ import {
 export function createUncannyWallMaterialTsl(
   map: THREE.Texture,
   visualProfile: UncannyWallVisualProfile,
+  mask: THREE.DataTexture,
 ): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial();
   material.name = "Uncanny wall atlas material (TSL)";
@@ -50,13 +51,15 @@ export function createUncannyWallMaterialTsl(
   const uncannyBlend = attribute<"float">("uncannyBlend", "float");
   const uncannyVisibility = attribute<"float">("uncannyVisibility", "float");
 
+  const gaze = attribute<"vec2">("uncannyGaze", "vec2");
   const atlasUv = Fn(([frameIn]: [any]) => {
     const frame = float(frameIn);
     const sourceUv = uv();
-    return vec2(
+    const cell = vec2(
       frame.add(sourceUv.x).mul(0.25),
       float(3).sub(uncannyRow).add(sourceUv.y).mul(0.25),
     );
+    return cell.sub(gaze.mul(texture(mask, cell).r));
   });
 
   const sample = Fn(() => {

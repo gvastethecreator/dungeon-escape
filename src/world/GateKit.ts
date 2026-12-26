@@ -114,6 +114,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   bars.add(seal);
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
   pupil.position.set(0, 1.56, 0.36);
+  pupil.name = "Gate pupil";
   bars.add(pupil);
   const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
@@ -138,15 +139,26 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   for (const g of channels) g.dispose();
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
+const view = new THREE.Vector3();
 export function setGateOpen(root: THREE.Group, open: boolean) {
   root.userData.open = open;
 }
-export function updateGate(root: THREE.Group, dt: number) {
+export function updateGate(root: THREE.Group, dt: number, player?: THREE.Vector3Like) {
   const bars = root.getObjectByName("Portcullis")!;
   const target = root.userData.open ? WORLD_WALL_HEIGHT : 0;
   const next = THREE.MathUtils.damp(bars.position.y, target, 4.6, dt);
   bars.position.y = Math.abs(next - target) < 0.001 ? target : next;
   bars.visible = bars.position.y < WORLD_WALL_HEIGHT;
+  if (player && bars.visible) {
+    const eye = bars.getObjectByName("Gate pupil")!;
+    const aim = bars.worldToLocal(view.copy(player));
+    aim.y -= 1.56;
+    aim.z -= 0.36;
+    aim.normalize();
+    eye.position.x = THREE.MathUtils.damp(eye.position.x, aim.x * 0.112, 8, dt);
+    eye.position.y = THREE.MathUtils.damp(eye.position.y, 1.56 + aim.y * 0.031, 8, dt);
+    eye.position.z = 0.36 - eye.position.x * eye.position.x * 0.89;
+  }
 }
 
 /** The shaft the player fell through seals in the ceiling of each new floor. */
