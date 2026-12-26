@@ -66,6 +66,7 @@ import { GlowSpriteBatch } from "./GlowSpriteVfx";
 import { EnemyPathField } from "./EnemyPathField";
 import {
   PURSUER_CAP,
+  PURSUER_SPAWN_MIN_DISTANCE,
   PURSUER_KINDS,
   PURSUER_PRESENTATION,
   activatePursuer,
@@ -619,15 +620,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.path.aimAt(player);
     const query = this.spawnQuery;
     query.player = player;
-    query.minDistance = Math.max(6, safeDistance);
+    query.minDistance = Math.max(PURSUER_SPAWN_MIN_DISTANCE, safeDistance);
     while (this.spawnedPursuers < limit) {
       const actor = this.pursuerSeats[this.spawnedPursuers]!;
-      query.maxDistance = 15;
-      if (!choosePursuerSpawn(query, actor.position)) {
-        // In a large open room the first hidden bend can be farther away.
-        query.maxDistance = Number.MAX_VALUE;
-        if (!choosePursuerSpawn(query, actor.position)) break;
-      }
+      if (!choosePursuerSpawn(query, actor.position)) break;
       activatePursuer(actor.pursuer!);
       actor.hitCooldown = this.difficultyStateValue.revealSeconds;
       this.mutableActors.push(actor);

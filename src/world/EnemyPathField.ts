@@ -15,6 +15,8 @@ export class EnemyPathField {
   private readonly height: number;
   private readonly stride: number;
   private readonly open: Uint8Array;
+  // At index i, bit 1 closes i → east, bit 2 closes i → south.
+  private readonly blockedEdges: Uint8Array;
   private readonly distances: Int32Array;
   private readonly queue: Int32Array;
   private readonly offsets: number[];
@@ -28,6 +30,7 @@ export class EnemyPathField {
     this.offsets = [1, -1, this.width, -this.width];
     const size = this.width * this.height;
     this.open = new Uint8Array(size);
+    this.blockedEdges = new Uint8Array(size);
     this.distances = new Int32Array(size).fill(-1);
     this.queue = new Int32Array(size);
     for (let y = 0; y < dungeon.height; y++) {
@@ -44,11 +47,20 @@ export class EnemyPathField {
     for (const box of colliders) {
       const right = Math.min(this.width - 1, this.col(box.maxX + 0.2));
       const bottom = Math.min(this.height - 1, this.row(box.maxZ + 0.2));
-      for (let row = Math.max(0, this.row(box.minZ - 0.2)); row <= bottom; row++) {
-        for (let col = Math.max(0, this.col(box.minX - 0.2)); col <= right; col++) {
+      for (let row = Math.max(0, this.row(box.minZ - 0.2) - 1); row <= bottom; row++) {
+        for (let col = Math.max(0, this.col(box.minX - 0.2) - 1); col <= right; col++) {
           const i = row * this.width + col;
           this.center(i, point);
           if (overlapsWorldCollider(point, 0.2, box)) this.open[i] = 0;
+          // A thin prop can cross a link even if both endpoints are clear.
+          const x = point.x;
+          point.x = Math.max(x, Math.min(x + this.stride, box.minX));
+          if (overlapsWorldCollider(point, 0.2, box))
+            this.blockedEdges[i] = this.blockedEdges[i]! | 1;
+          point.x = x;
+          point.z = Math.max(point.z, Math.min(point.z + this.stride, box.minZ));
+          if (overlapsWorldCollider(point, 0.2, box))
+            this.blockedEdges[i] = this.blockedEdges[i]! | 2;
         }
       }
     }
@@ -68,6 +80,13 @@ export class EnemyPathField {
     out.z = (Math.floor(i / this.width) + 0.5 - this.height / 2) * this.stride;
   }
 
+  private blocked(cell: number, next: number): boolean {
+    const horizontal = Math.abs(cell - next) === 1;
+    const start = Math.min(cell, next);
+    if (horizontal && start % this.width === this.width - 1) return true;
+    return (this.blockedEdges[start]! & (horizontal ? 1 : 2)) !== 0;
+  }
+
   /** One reverse flood per change of player cell, shared by all three chasers. */
   aimAt(player: WorldPoint): void {
     const goal = this.index(player);
@@ -81,7 +100,7 @@ export class EnemyPathField {
       const cell = this.queue[i]!;
       for (const offset of this.offsets) {
         const next = cell + offset;
-        if (!this.open[next] || this.distances[next] !== -1) continue;
+        if (!this.open[next] || this.distances[next] !== -1 || this.blocked(cell, next)) continue;
         this.distances[next] = this.distances[cell]! + 1;
         this.queue[end++] = next;
       }
@@ -101,7 +120,8 @@ export class EnemyPathField {
     for (const offset of this.offsets) {
       const candidate = cell + offset;
       const steps = this.distances[candidate]!;
-      if (steps < 0 || steps >= best) continue;
+      if (steps === undefined || steps < 0 || steps >= best || this.blocked(cell, candidate))
+        continue;
       next = candidate;
       best = steps;
     }

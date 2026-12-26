@@ -26,7 +26,6 @@ import {
 
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
-
   kind: EnemyKind;
   position: THREE.Vector3;
   baseScale: THREE.Vector2;

@@ -7,7 +7,7 @@ export const PURSUER_KINDS = ["ratling", "zombie-orc", "spider"] as const;
 export const PURSUER_CAP = PURSUER_KINDS.length;
 export const PURSUER_SPEED_MULTIPLIER = 1.2;
 export const PURSUER_SPAWN_MIN_DISTANCE = 6;
-export const PURSUER_SPAWN_MAX_DISTANCE = 15;
+export const PURSUER_SPAWN_TARGET_DISTANCE = 15;
 /** Matches the dash ram stagger in 2e996b1: 0.19 + 29 * 0.016. */
 export const PURSUER_PUSH_DELAY_SECONDS = 0.654;
 
@@ -37,12 +37,6 @@ export function activatePursuer(state: PursuerState): void {
   state.pushDelay = 0;
 }
 
-export function resetPursuerState(state: PursuerState): void {
-  state.active = false;
-  state.announced = false;
-  state.pushDelay = 0;
-}
-
 /** Total pursuer seats a map may use after `keysHeld` keys are collected. */
 export function pursuerLimitForKeys(keysHeld: number): number {
   if (!Number.isFinite(keysHeld)) return 0;
@@ -55,25 +49,22 @@ export interface PursuerSpawnQuery {
   canOccupy: (point: PursuerPoint) => boolean;
   hasLineOfSight: (point: PursuerPoint) => boolean;
   minDistance?: number;
-  maxDistance?: number;
 }
 
-/** Pick the farthest hidden candidate inside the spawn ring. Spawn-time only. */
+/** Prefer a hidden spot near the outer edge of the ring. In a large room
+ * the nearest hidden bend can be farther away than the usual 15 metres. */
 export function choosePursuerSpawn(query: PursuerSpawnQuery, out: PursuerPoint): boolean {
   const minDistance = Number.isFinite(query.minDistance)
     ? Math.max(0, query.minDistance as number)
     : PURSUER_SPAWN_MIN_DISTANCE;
-  const maxDistance = Number.isFinite(query.maxDistance)
-    ? Math.max(minDistance, query.maxDistance as number)
-    : PURSUER_SPAWN_MAX_DISTANCE;
-  let bestDistance = -1;
+  let bestError = Number.POSITIVE_INFINITY;
   let found = false;
   for (const candidate of query.candidates) {
     const distance = Math.hypot(candidate.x - query.player.x, candidate.z - query.player.z);
-    if (!Number.isFinite(distance) || distance < minDistance || distance > maxDistance) continue;
-    if (distance <= bestDistance || !query.canOccupy(candidate)) continue;
-    if (query.hasLineOfSight(candidate)) continue;
-    bestDistance = distance;
+    const error = Math.abs(distance - PURSUER_SPAWN_TARGET_DISTANCE);
+    if (!Number.isFinite(distance) || distance < minDistance || error >= bestError) continue;
+    if (!query.canOccupy(candidate) || query.hasLineOfSight(candidate)) continue;
+    bestError = error;
     out.x = candidate.x;
     out.z = candidate.z;
     found = true;
@@ -89,7 +80,7 @@ export interface PursuerStepInput {
   delta: number;
   position: PursuerPoint;
   player: PursuerPoint;
-  /** Ordinary forward speed after biome, gait, and curse modifiers, before the elite multiplier. */
+  /** Ordinary forward speed after biome and curse modifiers, before the elite multiplier. */
   baseSpeed: number;
   path?: PursuerPath;
   /** Time freeze: no movement, no attack, and no recovery from push delay. */

@@ -133,7 +133,7 @@ export function enemyBillboardParams(
  * GLSL onBeforeCompile path (WebGL default): instance atlas UV + visibility +
  * Rec.601 freeze desaturation.
  *
- * Requires geometry attributes `aEnemyVisibility` (float) , `aEnemyEyes` (vec4) and `aEnemyAtlasFrame` (vec4).
+ * Requires geometry attributes `aEnemyVisibility` (float), `aEnemyEyes` (vec4) and `aEnemyAtlasFrame` (vec4).
  */
 export function createEnemyBillboardMaterialGlsl(
   map: THREE.Texture,
