@@ -139,141 +139,139 @@ function createSharedDisposalProbe(): {
 }
 
 describe("StaticDungeonScene", () => {
-  test("places generated biome atlas props for every supported mood", () => {
+  test.each(listDungeonMoodIds())("places generated biome atlas props for %s", (moodId) => {
     const restoreDocument = installCanvasDocument();
     const group = new THREE.Group();
     const staticScene = createScene(group);
     try {
-      for (const moodId of listDungeonMoodIds()) {
-        const dungeon = generateDungeon(`RDL18-biome-atlas-${moodId}`, {
-          roomTarget: 8,
-          biome: moodId,
-        });
-        const handles = staticScene.build(dungeon, getDungeonMood(moodId), 0.6);
-        const biomeSpriteNodes: THREE.Object3D[] = [];
-        group.traverse((object) => {
-          if (object.userData.biomeSpriteDecor) biomeSpriteNodes.push(object);
-        });
-        const mapped = collectMapBatches(group);
-        const wet = dungeon.decoration!.filter(
-          (item) => item.kind === "pool" || item.kind === "lake",
-        );
-        expect(handles.liquidKit?.stats.cells ?? 0).toBe(wet.length);
-        for (const item of dungeon.decoration!) {
-          const { kind, x, y, rot } = item;
-          const pos = gridToWorld(dungeon, item, 2.4);
-          const matches = (matrix: THREE.Matrix4) =>
-            Math.abs(matrix.elements[12] - pos.x) < 0.001 &&
-            Math.abs(matrix.elements[14] - pos.z) < 0.001 &&
-            Math.abs(Math.atan2(matrix.elements[8], matrix.elements[10]) - rot) < 0.001;
-          expect(handles.allHazardCells.has(`${x},${y}`)).toBe(false);
-          if (kind === "pool" || kind === "lake") {
-            expect(
-              handles.liquidKit!.masks[kind === "lake" ? "lakes" : "pools"][y * dungeon.width + x],
-            ).toBe(1);
-            expect(handles.solidCells.has(`${x},${y}`)).toBe(false);
-          } else if (kind === "chest") {
-            expect(handles.chests.some((chest) => matches(chest.root.matrix))).toBe(true);
-          } else if (kind === "campfire") {
-            expect(
-              handles.fireEffects.some((fire) => {
-                fire.root.updateMatrix();
-                return !fire.light && matches(fire.root.matrix);
-              }),
-            ).toBe(true);
-          } else {
-            expect(
-              mapped.some(
-                (batch) =>
-                  batch.name.startsWith(`Map ${kind} `) &&
-                  instanceMatrices(batch).some((values) =>
-                    matches(new THREE.Matrix4().fromArray(values)),
-                  ),
-              ),
-            ).toBe(true);
-          }
+      const dungeon = generateDungeon(`RDL18-biome-atlas-${moodId}`, {
+        roomTarget: 8,
+        biome: moodId,
+      });
+      const handles = staticScene.build(dungeon, getDungeonMood(moodId), 0.6);
+      const biomeSpriteNodes: THREE.Object3D[] = [];
+      group.traverse((object) => {
+        if (object.userData.biomeSpriteDecor) biomeSpriteNodes.push(object);
+      });
+      const mapped = collectMapBatches(group);
+      const wet = dungeon.decoration!.filter(
+        (item) => item.kind === "pool" || item.kind === "lake",
+      );
+      expect(handles.liquidKit?.stats.cells ?? 0).toBe(wet.length);
+      for (const item of dungeon.decoration!) {
+        const { kind, x, y, rot } = item;
+        const pos = gridToWorld(dungeon, item, 2.4);
+        const matches = (matrix: THREE.Matrix4) =>
+          Math.abs(matrix.elements[12] - pos.x) < 0.001 &&
+          Math.abs(matrix.elements[14] - pos.z) < 0.001 &&
+          Math.abs(Math.atan2(matrix.elements[8], matrix.elements[10]) - rot) < 0.001;
+        expect(handles.allHazardCells.has(`${x},${y}`)).toBe(false);
+        if (kind === "pool" || kind === "lake") {
+          expect(
+            handles.liquidKit!.masks[kind === "lake" ? "lakes" : "pools"][y * dungeon.width + x],
+          ).toBe(1);
+          expect(handles.solidCells.has(`${x},${y}`)).toBe(false);
+        } else if (kind === "chest") {
+          expect(handles.chests.some((chest) => matches(chest.root.matrix))).toBe(true);
+        } else if (kind === "campfire") {
+          expect(
+            handles.fireEffects.some((fire) => {
+              fire.root.updateMatrix();
+              return !fire.light && matches(fire.root.matrix);
+            }),
+          ).toBe(true);
+        } else {
+          expect(
+            mapped.some(
+              (batch) =>
+                batch.name.startsWith(`Map ${kind} `) &&
+                instanceMatrices(batch).some((values) =>
+                  matches(new THREE.Matrix4().fromArray(values)),
+                ),
+            ),
+          ).toBe(true);
         }
-        expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
-        expect(biomeSpriteNodes.length).toBeGreaterThan(0);
-        const distribution = handles.residentFloors[0]!.root.userData
-          .biomeSpriteDecorDistribution as {
-          copiesPerDefinition: { wall: number; ceiling: number };
-          requestedTotal: number;
-          placements: Array<{
-            id: string;
-            surface: string;
-            corridor: boolean;
-            placement?: string;
-            nearWall?: boolean;
-          }>;
-        };
-        expect(distribution.copiesPerDefinition).toEqual({ wall: 5, ceiling: 4 });
-        expect(distribution.requestedTotal).toBe(82);
-        expect(distribution.placements).toHaveLength(82);
-        const propUsage = new Map<string, number>();
-        for (const placement of distribution.placements) {
-          propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
-        }
-        expect(propUsage.size).toBe(18);
-        expect(
-          new Set(
-            distribution.placements
-              .filter((placement) => placement.surface === "wall")
-              .map((placement) => propUsage.get(placement.id)),
-          ),
-        ).toEqual(new Set([5]));
-        expect(
-          new Set(
-            distribution.placements
-              .filter((placement) => placement.surface === "ceiling")
-              .map((placement) => propUsage.get(placement.id)),
-          ),
-        ).toEqual(new Set([4]));
-        expect(distribution.placements.some((placement) => placement.corridor)).toBe(true);
-        expect(
+      }
+      expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
+      expect(biomeSpriteNodes.length).toBeGreaterThan(0);
+      const distribution = handles.residentFloors[0]!.root.userData
+        .biomeSpriteDecorDistribution as {
+        copiesPerDefinition: { wall: number; ceiling: number };
+        requestedTotal: number;
+        placements: Array<{
+          id: string;
+          surface: string;
+          corridor: boolean;
+          placement?: string;
+          nearWall?: boolean;
+        }>;
+      };
+      expect(distribution.copiesPerDefinition).toEqual({ wall: 5, ceiling: 4 });
+      expect(distribution.requestedTotal).toBe(82);
+      expect(distribution.placements).toHaveLength(82);
+      const propUsage = new Map<string, number>();
+      for (const placement of distribution.placements) {
+        propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
+      }
+      expect(propUsage.size).toBe(18);
+      expect(
+        new Set(
           distribution.placements
-            .filter((placement) => placement.corridor)
-            .every((placement) => placement.surface === "wall" || placement.surface === "ceiling"),
-        ).toBe(true);
-        expect(handles.ceilingBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
-        expect(handles.ceilingBiomeSprites.every((sprite) => sprite.swayAmplitude > 0)).toBe(true);
-        expect(
-          new Set(handles.ceilingBiomeSprites.map((sprite) => sprite.material)).size,
-        ).toBeLessThanOrEqual(4);
-        expect(
-          handles.residentFloors[0]!.root.children.some((child) =>
-            child.name.startsWith("Atmosphere "),
-          ),
-        ).toBe(true);
-        const atmosphereChunks = handles.residentFloors[0]!.root.children.filter(
-          (child) => child instanceof THREE.InstancedMesh && child.name.includes(" chunk "),
-        );
-        expect(atmosphereChunks.length).toBeGreaterThan(0);
-        expect(
-          atmosphereChunks.every(
-            (child) =>
-              typeof child.userData.spatialChunkKey === "string" && child.frustumCulled === true,
-          ),
-        ).toBe(true);
-        expect(
-          new Set(biomeSpriteNodes.map((object) => object.userData.biomeSpriteDecor.surface)),
-        ).toEqual(new Set(["wall", "ceiling"]));
-        for (const object of biomeSpriteNodes) {
-          if (!(object instanceof THREE.Mesh)) continue;
-          const uv = object.geometry.getAttribute("uv");
-          const slot = object.userData.biomeSpriteDecor.slot as number;
-          const column = slot % 7;
-          const row = Math.floor(slot / 7);
-          for (let vertex = 0; vertex < uv.count; vertex++) {
-            expect(uv.getX(vertex)).toBeGreaterThan(column / 7);
-            expect(uv.getX(vertex)).toBeLessThan((column + 1) / 7);
-            expect(uv.getY(vertex)).toBeGreaterThan(1 - (row + 1) / 4);
-            expect(uv.getY(vertex)).toBeLessThan(1 - row / 4);
-          }
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          for (const material of materials) {
-            if (material instanceof THREE.MeshStandardMaterial) expect(material.opacity).toBe(1);
-          }
+            .filter((placement) => placement.surface === "wall")
+            .map((placement) => propUsage.get(placement.id)),
+        ),
+      ).toEqual(new Set([5]));
+      expect(
+        new Set(
+          distribution.placements
+            .filter((placement) => placement.surface === "ceiling")
+            .map((placement) => propUsage.get(placement.id)),
+        ),
+      ).toEqual(new Set([4]));
+      expect(distribution.placements.some((placement) => placement.corridor)).toBe(true);
+      expect(
+        distribution.placements
+          .filter((placement) => placement.corridor)
+          .every((placement) => placement.surface === "wall" || placement.surface === "ceiling"),
+      ).toBe(true);
+      expect(handles.ceilingBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
+      expect(handles.ceilingBiomeSprites.every((sprite) => sprite.swayAmplitude > 0)).toBe(true);
+      expect(
+        new Set(handles.ceilingBiomeSprites.map((sprite) => sprite.material)).size,
+      ).toBeLessThanOrEqual(4);
+      expect(
+        handles.residentFloors[0]!.root.children.some((child) =>
+          child.name.startsWith("Atmosphere "),
+        ),
+      ).toBe(true);
+      const atmosphereChunks = handles.residentFloors[0]!.root.children.filter(
+        (child) => child instanceof THREE.InstancedMesh && child.name.includes(" chunk "),
+      );
+      expect(atmosphereChunks.length).toBeGreaterThan(0);
+      expect(
+        atmosphereChunks.every(
+          (child) =>
+            typeof child.userData.spatialChunkKey === "string" && child.frustumCulled === true,
+        ),
+      ).toBe(true);
+      expect(
+        new Set(biomeSpriteNodes.map((object) => object.userData.biomeSpriteDecor.surface)),
+      ).toEqual(new Set(["wall", "ceiling"]));
+      for (const object of biomeSpriteNodes) {
+        if (!(object instanceof THREE.Mesh)) continue;
+        const uv = object.geometry.getAttribute("uv");
+        const slot = object.userData.biomeSpriteDecor.slot as number;
+        const column = slot % 7;
+        const row = Math.floor(slot / 7);
+        for (let vertex = 0; vertex < uv.count; vertex++) {
+          expect(uv.getX(vertex)).toBeGreaterThan(column / 7);
+          expect(uv.getX(vertex)).toBeLessThan((column + 1) / 7);
+          expect(uv.getY(vertex)).toBeGreaterThan(1 - (row + 1) / 4);
+          expect(uv.getY(vertex)).toBeLessThan(1 - row / 4);
+        }
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          if (material instanceof THREE.MeshStandardMaterial) expect(material.opacity).toBe(1);
         }
       }
     } finally {

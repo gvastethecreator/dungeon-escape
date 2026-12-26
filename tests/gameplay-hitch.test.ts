@@ -6,9 +6,11 @@ describe("gameplay hitch recovery", () => {
       new URL("../src/world/StaticDungeonScene.ts", import.meta.url),
     ).text();
 
-    expect(scene).toContain("this.scatterCobwebs(dungeon, atmosphereRandom)");
-    expect(scene).toContain("this.scatterRoomAtmosphereProps(dungeon, atmosphereRandom)");
+    expect(scene).toContain("this.scatterCobwebs(dungeon, random)");
+    expect(scene).toContain("this.scatterRoomAtmosphereProps(dungeon, random)");
     expect(scene).toContain("this.scatterBiomeSpriteProps(dungeon)");
-    expect(scene).not.toMatch(/this\.addAtmosphereProps\([^)]+\);\s*this\.scatterBiomeSpriteProps/);
+    expect(scene).toMatch(
+      /this\.addAtmosphereProps\([^)]+\);\s*yield;\s*(?:\/\/[^\n]*\s*)*this\.scatterBiomeSpriteProps/,
+    );
   });
 });
