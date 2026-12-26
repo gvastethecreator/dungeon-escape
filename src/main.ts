@@ -1650,10 +1650,8 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    await setSceneFadeOpaque(
-      true,
-      deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 },
-    );
+    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
+    await setSceneFadeOpaque(true, cover);
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
     // old layout flashes through the fade and the new one pops in behind it.

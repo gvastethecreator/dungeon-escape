@@ -56,7 +56,9 @@ describe("frame gap profiler", () => {
       "const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);",
     );
     expect(frameSource).toContain("const pauseTime = Math.min(frameDelta, shotStop);");
-    expect(frameSource).toContain("const delta = frameDelta - pauseTime;");
+    expect(frameSource).toContain(
+      "const delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);",
+    );
     expect(frameSource).toContain("frameGapProfiler.record(rawFrameGapMs);");
   });
 });
