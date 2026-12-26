@@ -193,6 +193,7 @@ import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
 import { input as mapper, controls } from "./ui/Controls";
+import { bindSettingsPages } from "./ui/SettingsPages";
 import { startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
@@ -3183,7 +3184,7 @@ elements.textureSmoothingToggle.addEventListener("click", () => {
 syncAudioToggleUi();
 syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
 syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
-syncLookSensitivityUi();
+bindSettingsPages(syncLookSensitivityUi, setStatus);
 syncTextureSmoothingUi();
 
 elements.retry.addEventListener("click", () => {

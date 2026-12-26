@@ -95,7 +95,10 @@ export class PauseSession {
     if (this.ports.run.engineMode !== "play") return;
     if (pane === "settings") {
       elements.optionsTitle.textContent = COPY.pause.settings;
-      if (restoreFocus) elements.optionsSettingsBack.focus();
+      if (restoreFocus)
+        elements.optionsCard
+          .querySelector<HTMLButtonElement>('[data-settings-page][aria-pressed="true"]')!
+          .focus();
       return;
     }
     if (this.open) elements.optionsTitle.textContent = COPY.pause.title;
