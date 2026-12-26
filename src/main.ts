@@ -194,7 +194,7 @@ import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
-import { startWelcomeInput } from "./ui/MenuInput";
+import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
@@ -3394,7 +3394,22 @@ function shouldRunThreeRenderLoop(): boolean {
   });
 }
 
+let stopEditorInput: (() => void) | undefined;
 function syncThreeRenderLoop(): void {
+  stopEditorInput?.();
+  stopEditorInput = undefined;
+  if (
+    !appDisposed &&
+    !welcomeOpen &&
+    engineMode !== "play" &&
+    document.visibilityState === "visible"
+  ) {
+    stopEditorInput = startMenuInput(elements.shell, () => {
+      if (closeEditorToolDrawers()) return;
+      if (engineMode === "editor" && undercroftEditor) undercroftEditor.back();
+      else returnToMainScreen();
+    });
+  }
   const shouldRun = shouldRunThreeRenderLoop();
   if (!shouldRun) {
     if (animationFrameId) renderer.setAnimationLoop(null);
@@ -3715,6 +3730,7 @@ document.addEventListener("visibilitychange", syncThreeRenderLoop);
 window.addEventListener("beforeunload", () => {
   if (appDisposed) return;
   appDisposed = true;
+  stopEditorInput?.();
   renderer.setAnimationLoop(null);
   animationFrameId = 0;
   localRunSave.flush();

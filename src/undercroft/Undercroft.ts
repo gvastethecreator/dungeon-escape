@@ -797,6 +797,14 @@ export class Undercroft {
     this.#request();
   }
 
+  back(): void {
+    if (!this.#find("#uc-keys").hidden) this.#act("keys");
+    else if (this.#drawing) this.#finishDrawing();
+    else if (this.#tool) this.#setTool(null);
+    else if (this.#selected !== null) this.#select(null);
+    else this.#host.leave();
+  }
+
   // Keyboard -------------------------------------------------------------------
 
   #key = (e: KeyboardEvent): void => {
@@ -804,6 +812,7 @@ export class Undercroft {
       key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     // Developers still switch to the debug view with its own key.
     if (key === "2" && !target.closest("input")) return;
+    if (key === "Escape") return;
     e.stopPropagation();
     if (target.closest("input") || e.altKey) return;
     if (e.ctrlKey || e.metaKey) {
@@ -824,13 +833,6 @@ export class Undercroft {
       if (target !== this.#canvas || !this.#tool) return;
       e.preventDefault();
       this.#useTool();
-      return;
-    }
-    if (key === "Escape") {
-      e.preventDefault();
-      if (this.#drawing) this.#finishDrawing();
-      else if (this.#tool) this.#setTool(null);
-      else this.#select(null);
       return;
     }
     if (key === "n" || key === "p") return this.#walk(key === "n" ? 1 : -1);

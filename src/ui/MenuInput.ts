@@ -5,20 +5,16 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
   const horizontal = Number(menu.right.pressed) - Number(menu.left.pressed);
   const vertical = Number(menu.down.pressed) - Number(menu.up.pressed);
   if (!horizontal && !vertical && !menu.accept.pressed) return;
-  const targets = Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'button:enabled, [role="button"][tabindex], input:enabled, select:enabled, summary, a[href]',
-    ),
-  ).filter(
-    (node) =>
-      !node.closest('[inert], [hidden], [aria-disabled="true"]') &&
-      node.checkVisibility({ checkVisibilityCSS: true }),
-  );
+  const targets = menuTargets(root);
   const active = document.activeElement;
   const index = targets.findIndex((node) => node === active);
   const current = targets[index];
   if (menu.accept.pressed) {
     const target = current ?? targets[0];
+    if (!current) {
+      target?.focus();
+      return;
+    }
     if (target instanceof HTMLInputElement && target.type === "text") target.form?.requestSubmit();
     else target?.click();
     return;
@@ -41,29 +37,73 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     current.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: horizontal < 0 }));
     return;
   }
+  if (horizontal && current?.hasAttribute("data-settings-page")) {
+    const pages = targets.filter((node) => node.hasAttribute("data-settings-page"));
+    const next = pages[(pages.indexOf(current) + horizontal + pages.length) % pages.length];
+    next.focus();
+    next.click();
+    return;
+  }
   const direction = vertical || horizontal;
   const next = index < 0 ? 0 : (index + direction + targets.length) % targets.length;
   targets[next]?.focus();
 }
 
-// Welcome is interactive while the Three render loop is stopped.
-export function startWelcomeInput(welcome: HTMLElement): () => void {
+function menuTargets(root: HTMLElement) {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'button:enabled, [role="button"][tabindex], input:enabled, select:enabled, summary, a[href]',
+    ),
+  ).filter(
+    (node) =>
+      !node.closest('[inert], [hidden], [aria-disabled="true"]') &&
+      node.checkVisibility({ checkVisibilityCSS: true }),
+  );
+}
+
+// Keep native Tab movement inside the current modal, including range inputs.
+export function wrapMenuTab(event: KeyboardEvent, root: HTMLElement): void {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const nodes = menuTargets(root);
+  const first = nodes[0],
+    last = nodes.at(-1);
+  if (!first || !last) return;
+  if (
+    document.activeElement === (event.shiftKey ? first : last) ||
+    !root.contains(document.activeElement)
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
+// The welcome and editor surfaces are interactive while Three is stopped.
+export function startMenuInput(root: HTMLElement, back: () => void): () => void {
   input.setContext({ menuOpen: true, interactionInReach: false });
   let request = requestAnimationFrame(poll);
-  function poll(): void {
+  function poll() {
     request = requestAnimationFrame(poll);
     const { menu } = input.update(0);
-    if (menu.back.pressed) {
-      const back = Array.from(
-        welcome.querySelectorAll<HTMLElement>("#welcome-profile-back, #biome-picker-back"),
-      ).find((node) => node.checkVisibility());
-      if (back?.checkVisibility()) back.click();
-      else
-        welcome.querySelector<HTMLElement>('#welcome-hall-toggle[aria-expanded="true"]')?.click();
-    } else navigateMenu(welcome, menu);
+    if (menu.back.pressed) back();
+    else navigateMenu(root, menu);
   }
   return () => {
     cancelAnimationFrame(request);
     input.releaseAll();
   };
+}
+
+export function startWelcomeInput(welcome: HTMLElement): () => void {
+  return startMenuInput(welcome, () => {
+    const hall = welcome.querySelector<HTMLElement>('#welcome-hall-toggle[aria-expanded="true"]');
+    if (hall) {
+      hall.click();
+      hall.focus();
+      return;
+    }
+    const back = Array.from(
+      welcome.querySelectorAll<HTMLElement>("#welcome-profile-back, #biome-picker-back"),
+    ).find((node) => node.checkVisibility());
+    back?.click();
+  });
 }

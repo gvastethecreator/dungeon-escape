@@ -1,6 +1,6 @@
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
-import { navigateMenu } from "./MenuInput";
+import { navigateMenu, wrapMenuTab } from "./MenuInput";
 import type { GameAudio } from "../audio/GameAudio";
 import { elements } from "./AppElements";
 import type { PauseSession } from "./PauseSession";
@@ -55,6 +55,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
     } else if (!elements.endOverlay.hidden) {
       elements.endHome.click();
     } else if (pause.open) {
+      if (ports.closeEditorToolDrawers()) return;
       if (pause.openedByPointerUnlock) return;
       if (elements.shell.dataset.pausePane === "settings") pause.setPane("menu");
       else pause.resume();
@@ -65,6 +66,20 @@ export function bindPlayInput(ports: PlayInputPorts) {
     }
   }
 
+  function activeMenu() {
+    return elements.displayPostFxLab.open
+      ? elements.displayPostFxLab
+      : pause.open
+        ? elements.optionsCard
+        : !elements.endOverlay.hidden
+          ? elements.endOverlay
+          : null;
+  }
+  function wrapTab(event: KeyboardEvent) {
+    const menu = activeMenu();
+    if (menu) wrapMenuTab(event, menu);
+  }
+  document.addEventListener("keydown", wrapTab);
   let lastDevice: InputFrame["activeDevice"] | undefined;
   let lastPad = "";
   let lastProfile = controls.read().profile;
@@ -95,13 +110,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
     } else if (frame.menu.back.pressed || frame.actions.pause.pressed) {
       back();
     } else if (menuOpen) {
-      const root = elements.displayPostFxLab.open
-        ? elements.displayPostFxLab
-        : pause.open
-          ? elements.optionsCard
-          : !elements.endOverlay.hidden
-            ? elements.endOverlay
-            : null;
+      const root = activeMenu();
       if (root) navigateMenu(root, frame.menu);
     } else if (frame.actions.map.pressed) ports.toggleMap();
     padWasConnected = frame.gamepadConnected;
@@ -150,6 +159,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
     update,
     dispose() {
       unbind();
+      document.removeEventListener("keydown", wrapTab);
       window.removeEventListener("blur", loseFocus);
     },
   };
