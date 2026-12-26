@@ -54,9 +54,9 @@ const surface = /* glsl */ `
       c = mix(c,shell,coat*(0.26+0.74*smoothstep(0.32,0.57,drift+0.1*(n.z-0.5))));
       c += vec3(0.25,0.8,1.0)*(front*0.52+impulse*0.1)*relief;
     }else if(look == 2.0){
-      vec3 ink = vec3(0.013,0.009,0.045)+l*vec3(0.55,0.49,1.42);
-      ink += vec3(0.15,0.43,0.51)*smoothstep(0.09,0.15,l);
-      ink += vec3(0.16,0.41,0.53)*smoothstep(0.15,0.25,l);
+      vec3 ink = vec3(0.013,0.014,0.044)+l*vec3(0.58,0.64,1.2);
+      ink += vec3(0.09,0.24,0.33)*smoothstep(0.09,0.19,l);
+      ink += vec3(0.13,0.32,0.49)*smoothstep(0.17,0.33,l);
       float gleam = (1.0-smoothstep(0.0,0.56,abs(fract(ice*0.5)*10.0-dist)))*motion;
       ink += vec3(0.04,0.24,0.38)*gleam*smoothstep(0.018,0.095,l)*(0.6+beat);
       c = mix(c,ink,wake*(1.0-thaw)*0.8);
@@ -129,7 +129,7 @@ const surface = /* glsl */ `
       c += vec3(1.8,0.5,0.035)*ash*step(0.79,lick.w);
     }else if(look==2.0){
       float halo = exp(-radius*4.2);
-      c += vec3(1.0,0.21,0.022)*(halo+0.28)*(flare*1.7*energy+fade*0.66)*(0.1+relief)*(0.6+0.75*n.z);
+      c += vec3(1.0,0.21,0.022)*(halo+0.28)*(flare*1.7*energy+fade*0.66)*(0.1+relief)*(0.78+0.37*fiber);
     }else{
       float ring = exp(-abs(radius-(fire-0.1)*1.45)*24.0)*smoothstep(0.05,0.14,fire);
       ring *= motion;
