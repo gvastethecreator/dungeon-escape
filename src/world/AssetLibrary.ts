@@ -140,9 +140,9 @@ function biomePath(
 }
 
 const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
-  ancient: { floor: 0.31, wall: 0.42, ceiling: 0.28 },
+  ancient: { floor: 0.38, wall: 0.42, ceiling: 0.28 },
   molten: { floor: 0.34, wall: 0.36, ceiling: 0.26 },
-  frost: { floor: 0.34, wall: 0.42, ceiling: 0.3 },
+  frost: { floor: 0.52, wall: 0.42, ceiling: 0.3 },
   grim: { floor: 0.38, wall: 0.38, ceiling: 0.3 },
   verdant: { floor: 0.36, wall: 0.38, ceiling: 0.29 },
   ash: { floor: 0.36, wall: 0.42, ceiling: 0.29 },
@@ -150,7 +150,7 @@ const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "cei
   obsidian: { floor: 0.28, wall: 0.3, ceiling: 0.26 },
   sunken: { floor: 0.36, wall: 0.38, ceiling: 0.34 },
   fungal: { floor: 0.36, wall: 0.36, ceiling: 0.32 },
-  backrooms: { floor: 0.31, wall: 0.48, ceiling: 0.46 },
+  backrooms: { floor: 0.44, wall: 0.48, ceiling: 0.46 },
 };
 
 /**

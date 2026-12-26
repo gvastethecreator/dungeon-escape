@@ -398,7 +398,7 @@ export class PovPostFx {
             float value = max(luma(gradedColor),0.0);
             float dark = 1.0-smoothstep(0.003,0.17,value);
             gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));
-            gradedColor *= mix(vec3(1.0),uAir.rgb,0.32*dark) * (1.0-0.12*dark);
+            gradedColor *= mix(vec3(1.0),uAir.rgb,0.32*dark) * (1.0+dark*mix(-0.12,0.19,smoothstep(2.3,5.5,distanceZ)));
             // A lit middle distance and a cooler, thinner return beyond it.
             // Fade both back to the original fog black and leave emitters alone.
             float middle = smoothstep(0.13,0.48,optical)*(1.0-smoothstep(0.54,1.1,optical));
