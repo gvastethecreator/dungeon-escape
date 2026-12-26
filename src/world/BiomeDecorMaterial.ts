@@ -3,8 +3,7 @@
  *
  * GLSL keeps the historical onBeforeCompile map+fog hooks. TSL rebuilds the
  * authored-tone remap on MeshStandardNodeMaterial for the WebGPU path.
- * Fog alpha soft-kill remains GLSL-only for now (stock FogExp2 already fades
- * lit sprites on both backends).
+ * Both paths fade coverage after alpha testing, before the mist banks.
  */
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
@@ -69,6 +68,12 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
       diffuseColor.rgb *= 0.78;`,
     );
   }
+  fadeDecorCoverage(shader);
+}
+
+// Colour fog alone leaves a solid silhouette when the local fill dies.
+// Reveal the real masonry behind the cut-out without moving its alpha-test edge.
+function fadeDecorCoverage(shader: { fragmentShader: string }): void {
   const fogChunk = "#include <fog_fragment>";
   if (!shader.fragmentShader.includes(fogChunk)) return;
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -76,7 +81,8 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
     `${fogChunk}
   #ifdef USE_FOG
     float biomePropFogVisibility = 1.0 - smoothstep(0.24, 0.62, fogFactor);
-    gl_FragColor.a *= biomePropFogVisibility;
+    float coverage = 1.0 - smoothstep(4.5, 11.0, vFogDepth);
+    gl_FragColor.a *= biomePropFogVisibility * coverage;
   #endif`,
   );
 }
@@ -122,17 +128,7 @@ export function integrateBiomeDecorShader(
       #endif`,
     );
   }
-  const fogChunk = "#include <fog_fragment>";
-  if (shader.fragmentShader.includes(fogChunk)) {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      fogChunk,
-      `${fogChunk}
-  #ifdef USE_FOG
-    float biomeDecorFogVisibility = 1.0 - smoothstep(0.24, 0.62, fogFactor);
-    gl_FragColor.a *= biomeDecorFogVisibility;
-  #endif`,
-    );
-  }
+  fadeDecorCoverage(shader);
 }
 
 function createWallSpriteMaterialGlsl(

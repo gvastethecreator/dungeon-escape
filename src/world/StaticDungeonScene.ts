@@ -3004,7 +3004,8 @@ export class StaticDungeonScene {
         matrices.length,
       );
       batch.name = `${this.activeMood.label} ${definition.label} wall-mounted batch`;
-      batch.renderOrder = 5;
+      // Mounts and art belong below room mist (1) and ground fog (3).
+      batch.renderOrder = 0;
       batch.castShadow = false;
       batch.receiveShadow = true;
       // FloorSight checks the individual wall placements on a single slab.
@@ -3078,7 +3079,7 @@ export class StaticDungeonScene {
       sprite.name = `${this.activeMood.label} ${definition.label} ceiling hanging`;
       sprite.castShadow = false;
       sprite.receiveShadow = true;
-      sprite.renderOrder = 4;
+      sprite.renderOrder = 0;
       sprite.frustumCulled = catalog.runtime.culling.frustum;
       const metadata = {
         biome: this.activeMood.id,
@@ -3126,7 +3127,7 @@ export class StaticDungeonScene {
       });
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
-      contact.renderOrder = 2;
+      contact.renderOrder = -1;
       const iron = new THREE.InstancedMesh(
         new THREE.BoxGeometry(),
         this.litProp(this.materials.iron),

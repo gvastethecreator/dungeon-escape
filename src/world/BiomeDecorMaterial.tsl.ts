@@ -12,6 +12,8 @@ import {
   materialColor,
   materialEmissive,
   diffuseColor,
+  output,
+  densityFogFactor,
   normalWorld,
   positionWorld,
   positionView,
@@ -49,6 +51,16 @@ import {
   type BiomeSurfacePaletteRole,
 } from "./BiomeSurfacePalettes.generated";
 
+// Apply coverage to the fogged output, after the cut-out has passed alphaTest.
+function fadeDecorCoverage(material: MeshStandardNodeMaterial): void {
+  const density = uniform(0).onRenderUpdate(({ scene }) =>
+    scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0,
+  );
+  const visibility = smoothstep(0.24, 0.62, densityFogFactor(density)).oneMinus();
+  const coverage = smoothstep(4.5, 11, positionView.z.negate()).oneMinus();
+  material.outputNode = vec4(output.rgb, output.a.mul(visibility).mul(coverage));
+}
+
 /** Rec.601 — mute path matches the historical GLSL wall-sprite treatment. */
 const REC601_LUMA = vec3(0.299, 0.587, 0.114);
 /** Rec.709 — integrate path matches the authored-tone GLSL remap. */
@@ -60,6 +72,7 @@ const REC709_LUMA = vec3(0.2126, 0.7152, 0.0722);
  * decal renders as an opaque quad.
  */
 function applyMutedPropTslColor(material: MeshStandardNodeMaterial, map: THREE.Texture): void {
+  fadeDecorCoverage(material);
   const baseRgb = vec3(materialColor);
   const luma = dot(baseRgb, REC601_LUMA);
   const muted = mix(vec3(luma), baseRgb, float(0.38)).mul(0.78);
@@ -73,6 +86,7 @@ function applyIntegratedDecorTslColor(
   wall: boolean,
   blend: { weight: number; value: number; saturation: number } = BIOME_DECOR_BLEND,
 ): void {
+  fadeDecorCoverage(material);
   // materialColor already includes map × material.color (palette tint = GLSL `diffuse`).
   const sampled = vec3(materialColor);
   const tint = uniform(material.color) as any;
