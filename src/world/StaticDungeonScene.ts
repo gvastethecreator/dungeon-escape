@@ -1,6 +1,7 @@
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
+import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
 import { registerPainting, registerSkulls } from "./PropGaze";
 import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
 import {
@@ -501,6 +502,7 @@ export class StaticDungeonScene {
     if (!this.staticContactShadowTexture) {
       this.staticContactShadowTexture = createStaticContactShadowTexture();
       if (this.staticContactShadowTexture.image) {
+        weatherContact(this.staticContactShadowTexture);
         this.textureSink?.register(this.staticContactShadowTexture);
       }
     }
@@ -1993,9 +1995,9 @@ export class StaticDungeonScene {
     const material = new THREE.MeshBasicMaterial({
       name: "Static prop contact shadow material",
       map: this.getStaticContactShadowTexture(),
-      color: new THREE.Color(this.activeMood.surfaceTint).multiplyScalar(0.08),
+      color: deposit[this.activeMood.id],
       transparent: true,
-      opacity: this.activeMood.id === "backrooms" ? 0.21 : 0.38,
+      opacity: this.activeMood.id === "backrooms" ? 0.26 : 0.61,
       depthWrite: false,
       toneMapped: false,
       polygonOffset: true,
@@ -2011,11 +2013,11 @@ export class StaticDungeonScene {
     );
     placements.forEach((placement, index) => {
       this.tempMatrix.compose(
-        new THREE.Vector3(placement.x, 0.032, placement.z),
+        new THREE.Vector3(placement.x, 0.009, placement.z),
         rotation,
         new THREE.Vector3(
-          THREE.MathUtils.clamp(placement.width * 1.28, 0.48, 2.8),
-          THREE.MathUtils.clamp(placement.depth * 1.28, 0.48, 2.8),
+          THREE.MathUtils.clamp(placement.width * 1.66, 0.48, 2.8),
+          THREE.MathUtils.clamp(placement.depth * 1.66, 0.48, 2.8),
           1,
         ),
       );
@@ -2902,10 +2904,28 @@ export class StaticDungeonScene {
       ...candidate,
       definition: balancedBiomeDecorItem(wallDefinitions, index, dungeon.seedHash + 401),
     }));
-    const ceilingPlacements = selectedCeilings.slice(0, ceilingBudget).map((candidate, index) => ({
-      ...candidate,
-      definition: balancedBiomeDecorItem(ceilingDefinitions, index, dungeon.seedHash + 431),
-    }));
+    // Group related fittings within a room, leaving unoccupied stretches
+    // between groups. Only draw from seats already reserved by the planner.
+    const available = selectedCeilings.slice();
+    const ceilingPlacements = selectedCeilings.slice(0, ceilingBudget).map((_, index) => {
+      const definition = balancedBiomeDecorItem(ceilingDefinitions, index, dungeon.seedHash + 431);
+      const related = wallBelow[this.activeMood.id][definition.slot - 20];
+      let best = 0;
+      let nearest = 10;
+      for (const { seat, roomId, definition: wall } of wallPlacements) {
+        if (wall.slot !== related) continue;
+        for (let i = 0; i < available.length; i++) {
+          const candidate = available[i]!;
+          if (candidate.roomId !== roomId) continue;
+          const d = (candidate.cell.x - seat.cell.x) ** 2 + (candidate.cell.y - seat.cell.y) ** 2;
+          if (d < nearest) {
+            nearest = d;
+            best = i;
+          }
+        }
+      }
+      return { ...available.splice(best, 1)[0]!, definition };
+    });
 
     selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
     selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
@@ -3120,10 +3140,10 @@ export class StaticDungeonScene {
     if (stains.length) {
       const grime = new THREE.MeshBasicMaterial({
         map: this.getStaticContactShadowTexture(),
-        color: 0x050403,
+        color: deposit[this.activeMood.id],
         transparent: true,
         depthWrite: false,
-        opacity: 0.29,
+        opacity: 0.62,
       });
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
