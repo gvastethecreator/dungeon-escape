@@ -766,9 +766,9 @@ export class StaticDungeonScene {
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       yield;
       this.addMarkers(dungeon, mood, floorBuild.plan);
-      this.commitStaticContactShadows();
       yield;
       this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
+      this.commitStaticContactShadows();
       yield;
       this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
@@ -3545,6 +3545,12 @@ export class StaticDungeonScene {
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
       keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+      // Only the fixed stone blocks movement. The key and its beam leave with the pickup.
+      keyVisual.plinth.updateWorldMatrix(true, false);
+      this.registerSolidBounds(
+        this.runtimeBoundsScratch.setFromObject(keyVisual.plinth),
+        placement.cell,
+      );
       keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,
@@ -3860,11 +3866,11 @@ export class StaticDungeonScene {
     // Physical mesh extents, excluding pickup lights and the reveal halo.
     if (rewardKind === "shotgun") return 0.54;
     if (rewardKind === "map") return 0.38;
-    if (rewardKind === "time-freeze") return 0.19;
-    if (rewardKind === "phoenix-egg" || rewardKind === "cull-brand") return 0.28;
-    if (rewardKind === "luminous-ward") return 0.18;
-    if (rewardKind === "mobility" || rewardKind === "resolve") return 0.24;
-    return 0.21;
+    if (rewardKind === "time-freeze") return 0.26;
+    if (rewardKind === "phoenix-egg" || rewardKind === "cull-brand") return 0.385;
+    if (rewardKind === "luminous-ward") return 0.25;
+    if (rewardKind === "mobility" || rewardKind === "resolve") return 0.33;
+    return 0.29;
   }
 
   private attachRewardSignals(
