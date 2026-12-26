@@ -1,3 +1,4 @@
+import { mapInk } from "./MapInk";
 import { powerGrain } from "./PowerGrain";
 import { powerGLSL } from "./PowerSurface";
 import * as THREE from "three";
@@ -94,6 +95,7 @@ export class PovPostFx {
     pyre: new THREE.Vector3(),
     inverseVP: new THREE.Matrix4(),
     tile: powerGrain(),
+    ink: mapInk(),
   };
 
   private width = 1;
@@ -151,6 +153,7 @@ export class PovPostFx {
         uPyre: { value: this.power.pyre },
         uInverseVP: { value: this.power.inverseVP },
         uTile: { value: this.power.tile },
+        uInk: { value: this.power.ink },
         uDepth: { value: this.sceneTarget.depthTexture },
         tHistory: { value: this.historyTargets[0].texture },
         uHistoryReady: { value: 0 },
@@ -345,7 +348,7 @@ export class PovPostFx {
             gradedColor * vec3(0.82, 0.8, 0.76) + vec3(0.08, 0.07, 0.05) * edge,
             clamp(uSpikeEdge * edge, 0.0, 1.0)
           );
-          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts);
+          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts);
           vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
@@ -723,6 +726,7 @@ export class PovPostFx {
 
   dispose(): void {
     this.power.tile.dispose();
+    this.power.ink.dispose();
     if (this.programMode === "tsl") {
       this.tslPipeline?.dispose();
       return;

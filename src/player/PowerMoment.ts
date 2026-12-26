@@ -13,6 +13,7 @@ import { CHEST_REVEAL_SECONDS } from "../world/ChestPresentation";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import * as THREE from "three";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
+import { traceInk } from "../systems/MapInk";
 import type { PovPostFx } from "../systems/PovPostFx";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import { KEY_ORDER } from "../ui/copy";
@@ -161,6 +162,14 @@ export class PowerMoment {
     track(omens, 3, at("hand-torch"), HAND_TORCH_DURATION_SECONDS, w.handTorchRemaining);
     track(objects, 0, at("resolve"), 0.38);
     track(objects, 1, at("map"), 1.75);
+    if (pickup?.kind === "map") {
+      const route = pickup.route ?? [];
+      traceInk(this.power.ink, this.power.tile, route);
+      if (route[0]) {
+        objects.elements[4] = route[0].x;
+        objects.elements[6] = route[0].z;
+      }
+    }
     track(objects, 2, at("phoenix-egg"), Infinity, w.isPhoenixArmed);
     const lid = u?.chestSound;
     track(

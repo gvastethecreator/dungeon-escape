@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import type { CreatureVoice, DungeonAudioFrame } from "../audio/GameAudio";
-import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gridCollision";
+import {
+  gridToWorld,
+  worldToGridInto,
+  type WorldCollider,
+  type WorldPoint,
+} from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
 import { creatureVoiceForEnemy, projectDungeonAudioFrame } from "./DungeonAudioFrame";
@@ -66,6 +71,7 @@ import {
   HAND_TORCH_SLOW_RADIUS,
 } from "../game/HandTorch";
 import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
+import { EnemyPathField } from "./EnemyPathField";
 import { PowerMatter } from "./PowerMatter";
 import { LuminousWardVfx } from "./LuminousWardVfx";
 import { MobilityBoostVfx } from "./MobilityBoostVfx";
@@ -138,6 +144,7 @@ export interface WorldUpdate {
   /** Position is kept for the presentation layer that plays the collection source. */
   collectedPickup: {
     kind: StaticPickupKind | "hand-torch";
+    route?: WorldPoint[];
     position: { x: number; y: number; z: number };
   } | null;
   /** Remaining gameplay seconds in the active time-freeze field. */
@@ -1161,8 +1168,6 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        if (pickup.kind === "map" && activeEnemyRuntime)
-          this.matter?.trace(player, this.exitPosition, activeEnemyRuntime, this.tileSize);
         if (pickup.keyId === "iron") this.matter?.takeIron(pickupPosition, player);
         if (pickup.kind === "shotgun")
           this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
@@ -1174,6 +1179,18 @@ export class DungeonWorld {
             z: pickupPosition.z,
           },
         };
+        if (pickup.kind === "map" && activeEnemyRuntime) {
+          const { dungeon, colliders } = activeEnemyRuntime;
+          const flow = new EnemyPathField(dungeon, this.tileSize, colliders);
+          flow.aimAt(this.exitPosition);
+          const route = [{ x: player.x, z: player.z }];
+          while (route.length < 12) {
+            const next = { x: 0, z: 0 };
+            if (!flow.nextStepInto(route[route.length - 1]!, next)) break;
+            route.push(next);
+          }
+          collectedPickup.route = route;
+        }
         if (pickup.kind === "key" && pickup.keyId) {
           if (pickup.keySignal) pickup.keySignal.light.intensity = 0;
           this.collectedKeys.add(pickup.keyId);

@@ -1,8 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { WorldPoint } from "../dungeon/gridCollision";
-import type { ResidentEnemyRuntime } from "./ResidentEnemyRuntime";
-import { EnemyPathField } from "./EnemyPathField";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
 
@@ -110,14 +108,6 @@ function scaledIron() {
 /** Depth-tested details. Warm the same vertex
  * colours and instance attributes used during play, even in an empty room. */
 export class PowerMatter {
-  // Keep the translucent ink in the map's depth pass. The swarm can also
-  // render directly to the canvas, so its shadows belong with the shells.
-  private readonly inkSpots = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true }),
-    36 * 24 * 2,
-  );
-  private drops = 0;
   private readonly shells = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 8, 5),
     new THREE.MeshStandardMaterial({ metalness: 0.26, roughness: 0.205 }),
@@ -126,7 +116,6 @@ export class PowerMatter {
   private carapaces = 0;
   private readonly die = new THREE.Object3D();
   private readonly tone = new THREE.Color();
-  private readonly path: WorldPoint[] = [];
   private readonly ironMap = scaledIron();
   private readonly jaws = [jaw(true, this.ironMap), jaw(false, this.ironMap)];
   private readonly anvil = new THREE.Vector3();
@@ -134,7 +123,6 @@ export class PowerMatter {
   private lastRake = -1;
   private angle = 0;
   private ironTime = 2;
-  private mapTime = 2;
   private swarmTime = 0;
   private nest = { x: 0, z: 0 };
   private count = 0;
@@ -157,13 +145,7 @@ export class PowerMatter {
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    const wash = new Float32Array(this.inkSpots.geometry.attributes.position!.count * 4).fill(1);
-    for (let i = 7; i < wash.length; i += 4) wash[i] = 0.28;
-    this.inkSpots.geometry.setAttribute("color", new THREE.BufferAttribute(wash, 4));
-    this.inkSpots.frustumCulled = false;
-    this.inkSpots.setColorAt(0, this.tone);
-    this.inkSpots.count = 1;
-    this.mesh.add(this.shells, this.inkSpots, ...this.jaws);
+    this.mesh.add(this.shells, ...this.jaws);
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -173,14 +155,13 @@ export class PowerMatter {
   }
   warmup(visible: boolean) {
     this.warming = visible;
-    if (visible) this.mesh.count = this.shells.count = this.inkSpots.count = 1;
+    if (visible) this.mesh.count = this.shells.count = 1;
     this.mesh.visible = visible;
     this.shells.visible = visible;
-    this.inkSpots.visible = visible;
     for (const part of this.jaws) part.visible = visible;
   }
   reset() {
-    this.ironTime = this.mapTime = 2;
+    this.ironTime = 2;
     this.swarmTime = 0;
     this.lastRake = -1;
     this.mesh.visible = false;
@@ -209,76 +190,6 @@ export class PowerMatter {
     this.anvil.copy(origin);
     this.angle = Math.atan2(player.x - origin.x, player.z - origin.z);
     this.ironTime = 0;
-  }
-  trace(player: WorldPoint, goal: WorldPoint, runtime: ResidentEnemyRuntime, tileSize: number) {
-    // Follow the actual open lanes around pillars and chest colliders.
-    const flow = new EnemyPathField(runtime.dungeon, tileSize, runtime.colliders);
-    flow.aimAt(goal);
-    this.path.length = 0;
-    let p = { x: player.x, z: player.z };
-    this.path.push(p);
-    while (this.path.length < 36) {
-      const next = { x: 0, z: 0 };
-      if (!flow.nextStepInto(p, next)) break;
-      this.path.push(next);
-      p = next;
-    }
-    this.mapTime = 0;
-  }
-  private blot(x: number, z: number, w: number, angle: number, color: number, elongation = 1) {
-    this.die.position.set(x, 0.004, z);
-    this.die.rotation.set(0, angle, 0);
-    this.die.scale.set(w, 1, w * elongation);
-    this.die.updateMatrix();
-    this.inkSpots.setMatrixAt(this.drops, this.die.matrix);
-    this.inkSpots.setColorAt(this.drops++, this.tone.setHex(color));
-  }
-  private ink(t: number) {
-    const dry = 1 - smoothstep(1.02, 1.75, t);
-    for (let i = 1; i < this.path.length; i++) {
-      const a = this.path[i - 1]!,
-        b = this.path[i]!,
-        prev = this.path[i - 2];
-      const dx = b.x - a.x,
-        dz = b.z - a.z;
-      const turn = prev && Math.abs((a.x - prev.x) * dz - (a.z - prev.z) * dx) > 0.01;
-      const angle = Math.atan2(dx, dz);
-      for (let j = 0; j < 24; j++) {
-        const u = j / 24,
-          id = i * 24 + j;
-        const age = t - 0.11 - (i - 1 + u) * 0.065;
-        if (age < 0) return;
-        const bend =
-          (0.13 * Math.sin(id * 0.147) + 0.064 * Math.sin(id * 0.047) + 0.028 * noise(id)) *
-          Math.sin(Math.PI * u);
-        const x = a.x + dx * u + dz * bend,
-          z = a.z + dz * u - dx * bend;
-        const w =
-          dry *
-          (0.044 +
-            0.041 * noise(id) +
-            0.028 * Math.sin(id * 0.34) +
-            (turn ? 0.11 * Math.exp(-u * 8) : 0));
-        this.blot(
-          x,
-          z,
-          w,
-          angle,
-          age < 0.021 ? 0xffc674 : noise(id + 24) > 0.82 ? 0x674023 : 0x482815,
-          1.27,
-        );
-        const side = noise(id + 33) - 0.5;
-        if (noise(id + 11) > 0.57)
-          this.blot(
-            x + dz * side * 0.52,
-            z - dx * side * 0.52,
-            w * 0.36,
-            angle + side * 2.6,
-            0x774329,
-            1.36,
-          );
-      }
-    }
   }
   private teeth(t: number, reduce: boolean) {
     const { x, z } = this.anvil,
@@ -498,17 +409,14 @@ export class PowerMatter {
     frenzy: number,
     reduced: boolean,
   ) {
-    // Keep all three batches present for the warmup draw. Frames can run
+    // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
     if (this.warming) return;
     this.count = 0;
     this.carapaces = 0;
-    this.drops = 0;
     if (this.ironTime < 1.08) this.ironTime += dt;
     for (const part of this.jaws) part.visible = this.ironTime < 1.08;
     if (this.ironTime < 1.08) this.teeth(this.ironTime, reduced);
-    if (this.mapTime < 1.75) this.mapTime += dt;
-    if (this.mapTime < 1.75) this.ink(this.mapTime);
     if (swarm) {
       if (!this.swarmTime) {
         this.nest.x = viewer.x;
@@ -537,13 +445,7 @@ export class PowerMatter {
       this.shells.instanceMatrix.needsUpdate = true;
       this.shells.instanceColor!.needsUpdate = true;
     }
-    this.inkSpots.visible = this.drops > 0;
-    if (this.drops) {
-      this.inkSpots.count = this.drops;
-      this.inkSpots.instanceMatrix.needsUpdate = true;
-      this.inkSpots.instanceColor!.needsUpdate = true;
-    }
-    this.mesh.visible = this.count > 0 || this.drops > 0 || this.carapaces > 0;
+    this.mesh.visible = this.count > 0 || this.carapaces > 0;
     this.mesh.count = this.count;
     if (!this.count) return;
     this.mesh.instanceMatrix.clearUpdateRanges();
@@ -559,9 +461,6 @@ export class PowerMatter {
       part.geometry.dispose();
       part.material.dispose();
     }
-    this.inkSpots.dispose();
-    this.inkSpots.geometry.dispose();
-    this.inkSpots.material.dispose();
     this.shells.dispose();
     this.shells.geometry.dispose();
     this.shells.material.dispose();

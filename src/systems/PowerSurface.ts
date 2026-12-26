@@ -1,3 +1,5 @@
+import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
+
 // Both backends shade the same visible surface, including the view model.
 // Use explicit texel reads so branches can skip all work between events.
 const surface = /* glsl */ `
@@ -15,7 +17,7 @@ const surface = /* glsl */ `
   float l = dot(source,vec3(0.3,0.59,0.11));
   float relief = min(1.0,0.18 + 4.8 * l);
   vec2 stone = world.xz + vec2(0.65,-0.82)*world.y;
-  vec4 n = readTile(grain,stone * 0.21);
+  vec4 n = readTile(grain,stone * ${GRAIN_SCALE});
   vec4 small = readTile(grain,stone * 0.57 + vec2(0.17,0.34));
   float fiber = n.x * 0.65 + small.x * 0.35;
   float d = distance(world,relic.xyz);
@@ -297,10 +299,24 @@ const surface = /* glsl */ `
     if(objects[1].w>=0.0){
       float t = objects[1].w;
       float stain = smoothstep(0.0,0.21,t)*(1.0-smoothstep(0.96,1.75,t))*paving;
-      float bleed = 1.0-smoothstep(0.02,0.12,l);
-      float spread = t*6.2-distance(world.xz,objects[1].xz)-2.46*fiber;
-      lit *= 1.0-stain*bleed*smoothstep(0.0,0.27,spread)*seam*.49;
-      lit += vec3(.17,.081,.031)*exp(-abs(spread)*1.1)*stain*seam;
+      vec2 origin = objects[1].xz;
+      float spread = t*6.2-distance(world.xz,origin)-2.46*fiber;
+      float branch = exp(-abs(spread)*1.1)*stain*seam;
+      lit *= 1.0-stain*(1.0-smoothstep(0.02,0.12,l))*smoothstep(0.0,0.27,spread)*seam*.49;
+      lit += vec3(.105,.065,.036)*branch;
+      vec2 cell = floor(stone * ${GRAIN_SCALE} * 256.0) - floor(origin * ${GRAIN_SCALE} * 256.0);
+      if (paving > 0.0 && max(abs(cell.x),abs(cell.y)) < ${INK_SIZE / 2}.0) {
+        float mark = floor(readInk(inkTrail,cell+vec2(${INK_SIZE / 2}.0))*255.0+0.5);
+        float lip = step(128.0,mark);
+        mark = (mark-lip*128.0)/127.0;
+        float elapsed = t-0.11-mark*0.91;
+        if (mark > 0.0 && elapsed >= 0.0) {
+          float wet = (1.0-smoothstep(0.003,0.033,elapsed))*(1.0-step(1.02,t));
+          vec3 sepia = vec3(0.121,0.073,0.039)*(0.45+0.71*n.y+0.46*n.w);
+          float coverage = stain*(1.0-0.58*lip)*(1.0-smoothstep(6.2,10.5,dist));
+          lit = mix(lit,sepia+c*0.32+vec3(0.85,0.64,0.28)*wet,coverage);
+        }
+      }
     }
     if(objects[2].w>=0.0){
       float t = objects[2].w;
@@ -417,14 +433,15 @@ const surface = /* glsl */ `
 
 export const powerGLSL = /* glsl */ `
   uniform sampler2D uDepth;
-  uniform sampler2D uTile;
+  uniform sampler2D uTile, uInk;
   uniform vec4 uClock, uRelic, uEye;
   uniform vec3 uPyre;
   uniform mat4 uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts;
   vec4 readTile(sampler2D tex,vec2 p){return texture2D(tex,fract(p));}
+  float readInk(sampler2D tex,vec2 p){return texelFetch(tex,ivec2(p),0).r;}
   float readDepth(sampler2D tex,vec2 p){return texture2D(tex,p).r;}
   vec3 readScene(sampler2D tex,vec2 p){return texture2D(tex,p).rgb;}
-  vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain,
+  vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain, sampler2D inkTrail,
     vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts) {
     ${surface.replaceAll("ANGLE", "atan").replace("Y_SIGN", "2.0").replace("Z_SCALE", "2.0").replace("Z_BIAS", "-1.0")}
   }
@@ -434,7 +451,7 @@ export const powerGLSL = /* glsl */ `
 // WebGPU's texture origin is at the top and NDC depth already runs from 0 to 1.
 export const powerWGSL = /* wgsl */ `
   fn powers(source: vec3f, coord: vec2f, beauty: texture_2d<f32>, zMap: texture_depth_2d,
-    grain: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f) -> vec3f {
+    grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f) -> vec3f {
     ${surface
       .replaceAll("ANGLE", "atan2")
       .replace("Y_SIGN", "-2.0")
@@ -446,6 +463,7 @@ export const powerWGSL = /* wgsl */ `
   fn readTile(tex: texture_2d<f32>, p:vec2f) -> vec4f {
     return textureLoad(tex,vec2i(fract(p)*256.0),0);
   }
+  fn readInk(tex: texture_2d<f32>, p:vec2f) -> f32 {return textureLoad(tex,vec2i(p),0).r;}
   fn readDepth(tex: texture_depth_2d,p:vec2f) -> f32 {
     return textureLoad(tex,vec2i(clamp(p,vec2f(0.0),vec2f(0.99999))*vec2f(textureDimensions(tex))),0);
   }

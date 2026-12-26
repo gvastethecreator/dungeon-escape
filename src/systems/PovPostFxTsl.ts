@@ -88,6 +88,7 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
   return {
     power: [
       texture(p.tile),
+      texture(p.ink),
       uniform(p.clock),
       uniform(p.relic),
       uniform(p.eye),
