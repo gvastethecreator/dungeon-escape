@@ -91,7 +91,13 @@ export function createEnemyBillboardMaterialTsl(
     select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)),
   );
   const texel = texture(map, atlasFrameAttr.xy.add(uv().mul(atlasFrameAttr.zw)));
-  nodeMaterial.colorNode = vec4(frozenRgb.mul(shade), texel.a);
+  // The WebGPU diffuse pass otherwise washes the icy highlights toward white.
+  const albedo = Fn(() => {
+    if (!material.emissiveMap) return frozenRgb;
+    const tint = reference("emissive", "color", material);
+    return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
+  })();
+  nodeMaterial.colorNode = vec4(albedo.mul(shade), texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))
     .mul(smoothstep(0.5, 0.92, depth));
