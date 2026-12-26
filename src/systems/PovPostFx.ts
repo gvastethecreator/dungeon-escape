@@ -76,6 +76,7 @@ export class PovPostFx {
   private readonly copyScene: THREE.Scene | null;
   private readonly fsCamera: THREE.OrthographicCamera | null;
   private readonly material: THREE.ShaderMaterial | null;
+  private resting?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
   private readonly mesh: THREE.Mesh | null;
@@ -216,14 +217,16 @@ export class PovPostFx {
         precision highp float;
         precision highp sampler2D;
         precision highp int;
-        // All composite inputs are single-level. Explicit LOD keeps ANGLE
-        // from having to compute implicit derivatives across power branches.
-        #define texture2D(a,b) textureLod(a,b,0.0)
+        #define texture2D texture
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
         out vec4 pixel;
         uniform bool uScreen;
-        ${powerGLSL}
+        #ifdef RESTING
+          uniform sampler2D uDepth;
+        #else
+          ${powerGLSL}
+        #endif
         uniform sampler2D tDiffuse;
         uniform sampler2D tHistory;
         uniform float uHistoryReady;
@@ -389,7 +392,9 @@ export class PovPostFx {
             gradedColor*=1.+vec3(-.35,.09,-.45)*max(uToxinGreen,uHurt.z*.42)*(.28+edge);
           }
           gradedColor*=1.-edge*(uCriticalRed+uIceBlue*.26+uSpikeEdge*margin.y*.28);
+          #ifndef RESTING
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
+          #endif
           if(gradeWeight>0.0) {
             float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
@@ -650,6 +655,11 @@ export class PovPostFx {
       this.renderTsl(renderer, scene, camera);
       return;
     }
+    if (this.resting) {
+      // Same condition as the identity return at the top of powers().
+      this.mesh!.material =
+        clock.x < 0 && clock.y < 0 && clock.z === 0 && relic.w <= 0 ? this.resting : this.material!;
+    }
     this.renderGlsl(renderer, scene, camera);
   }
 
@@ -727,10 +737,29 @@ export class PovPostFx {
   /** Scene compilation does not visit the two full-screen scenes. */
   async compileComposite(renderer: DungeonRenderer): Promise<void> {
     if (!renderer.compileAsync || this.programMode !== "glsl") return;
+    // Draw normal frames without the power code. Share the live uniforms
+    // (including CRT history) so switching passes never resets an effect.
+    const active = this.material!;
+    this.resting = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      defines: { RESTING: 1 },
+      uniforms: active.uniforms,
+      vertexShader: active.vertexShader,
+      fragmentShader: active.fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.mesh!.material = this.resting;
     await Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
     ]);
+    // The driver can link the full variant in parallel. The first powered
+    // frame always selects the real program even on a very early pickup.
+    const effects = new THREE.Mesh(this.geometry!, active);
+    void renderer.compileAsync(effects, this.fsCamera!).catch((error: unknown) => {
+      console.warn("Power shader warmup failed", error);
+    });
   }
 
   /** Compile the scene for the same output target used by the live post pass. */
@@ -823,6 +852,7 @@ export class PovPostFx {
     }
     this.sceneTarget!.dispose();
     this.historyTargets!.forEach((target) => target.dispose());
+    this.resting?.dispose();
     this.material!.dispose();
     this.copyMaterial!.dispose();
     this.geometry!.dispose();
