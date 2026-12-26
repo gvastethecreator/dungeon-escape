@@ -5,12 +5,17 @@ import glove from "./gauntlet.json";
 // Tripo H3.5 meshes reduced in Blender. The packed buffers keep the synchronous
 // pickup and viewmodel factories on the same asset, including during warmup.
 function bytes(encoded: string) {
-  return Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+  const raw = atob(encoded);
+  const view = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
+  return view;
 }
 
 export function forgedMaterial(texture: string) {
   // 256 RGB swatches followed by a square sheet of palette indices.
   const data = bytes(texture);
+  // Grade the bright studio swatches once before expanding the map.
+  for (let i = 0; i < 768; i++) data[i] = 255 * (data[i] / 255) ** 1.56;
   const side = Math.sqrt(data.length - 768);
   const pixels = new Uint8Array(side * side * 4);
   for (let i = 0; i < side * side; i++) {
