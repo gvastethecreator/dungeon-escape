@@ -3677,7 +3677,12 @@ function frame(now: number): void {
     elements.damage.classList.remove("is-hit");
   }
   updateDashHud(result.stamina);
-  if (simulationActive && result.footstep) {
+  if (simulationActive) {
+    if (result.dashStarted) audio.play("dash");
+    if (result.jumped) audio.play("jump");
+    if (result.landed && player.landingSpeed > 2) audio.play("land");
+  }
+  if (simulationActive && result.footstep && !result.landed) {
     const liquids = world.getActiveFloorRuntime()?.liquidKit;
     audio.playFootstep(
       dungeon && liquids

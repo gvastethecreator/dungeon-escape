@@ -13,6 +13,9 @@ export type AudioCue =
   | "metal"
   | "spawn"
   | "step"
+  | "dash"
+  | "jump"
+  | "land"
   | "pickup"
   | "damage"
   | "win"
@@ -249,6 +252,9 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     gain: 0.69,
     spatial: { refDistance: 2.2, maxDistance: 17, rolloff: 1.5 },
   },
+  dash: { file: "dash.opus", group: "sfx", gain: 0.57 },
+  jump: { file: "jump.opus", group: "sfx", gain: 0.36 },
+  land: { file: "land.opus", group: "sfx", gain: 0.42 },
   "step-stone-a": { file: "step-stone-a.opus", group: "sfx", gain: 0.11 },
   "step-stone-b": { file: "step-stone-b.opus", group: "sfx", gain: 0.1 },
   "step-water-a": { file: "step-water-a.opus", group: "sfx", gain: 0.16 },
@@ -296,8 +302,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "pickup-map-v2": pickupAsset("pickup-map-v2.opus", 0.66),
   "pickup-mobility-v2": pickupAsset("pickup-mobility-v2.opus", 0.72),
   "pickup-clarity-v2": pickupAsset("pickup-clarity-v2.opus", 0.7),
-  /** Wall-torch grab — reuses the crackle bed as a short take cue. */
-  "pickup-hand-torch-v2": pickupAsset("torch-crackle.opus", 0.62),
+  "pickup-hand-torch-v2": pickupAsset("pickup-hand-torch-v2.opus", 0.62),
   "pickup-swarm-curse-v2": pickupAsset("pickup-swarm-curse-v2.opus", 0.7),
   "pickup-slow-curse-v2": pickupAsset("pickup-slow-curse-v2.opus", 0.72),
   "pickup-frenzy-curse-v2": pickupAsset("pickup-frenzy-curse-v2.opus", 0.75),
@@ -476,6 +481,9 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
   mode: "ui-toggle",
   metal: "ui-metal",
   spawn: "gate-open",
+  dash: "dash",
+  jump: "jump",
+  land: "land",
   damage: "damage",
   win: "win",
   lose: "lose",

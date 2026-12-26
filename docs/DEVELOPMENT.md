@@ -35,7 +35,7 @@ CI runs the same checks with the full production build in place of the code-only
 
 Tests use `bun:test`. There is no Vitest config in this repository.
 
-Tests use temporary files for local profiler inputs. They do not require the personal audio libraries on F: or G:; `scripts/build-audio-pack.ps1` checks source files when rebuilding that pack. The runtime asset audit checks the published audio package.
+Tests use temporary files for local profiler inputs. They do not require the personal audio libraries on F: or G:; The audio generator synthesizes the bank without external samples. The runtime asset audit checks the published audio package.
 
 ```bash
 bun run test

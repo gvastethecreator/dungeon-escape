@@ -4,7 +4,7 @@
 
 Spatial pose is browser-safe: Chrome/Edge/Safari use `AudioListener`/`PannerNode` AudioParam axes (`positionX`…); Firefox still only exposes legacy `setPosition` / `setOrientation` on the listener. `applyAudioListenerPose` and `applyPannerPosition` pick the supported path so the play frame never throws after unlock.
 
-Sources are a personal sample library. Rebuild with:
+All effects are synthesized offline at 48 kHz. The renderer reads the runtime catalog with Bun. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the effects with
 
 ```powershell
 pwsh -File scripts/build-audio-pack.ps1
@@ -27,13 +27,15 @@ pwsh -File scripts/build-audio-pack.ps1
 
 Master defaults to `0.76`. Effective level ≈ file LUFS + asset gain + group gain + master. Per-asset gains in `GameAudio` were matched to measured Opus loudness; footsteps stay intentionally quiet.
 
-A compressor at -12 dB / 12:1 limits overlap. Encode uses loudnorm plus a pre-Opus limiter so decoded peaks stay at or below -2 dBTP.
+A compressor at -12 dB / 12:1 limits overlap. The exporter measures each signal, applies a soft ceiling and decodes the result to check duration, loudness and sample peaks. Sounds under 400 ms use a shorter measurement window.
 
 ## Asset map
 
 | Asset                          | Role                                                        |
 | ------------------------------ | ----------------------------------------------------------- |
 | `ambience-cave`                | Looping dungeon room tone                                   |
+| `dash`, `jump`, `land`         | Movement onset and landing impacts                          |
+| `pickup-hand-torch-v2`         | Taking a wall torch                                         |
 | `torch-crackle`                | Nearby fire one-shot                                        |
 | `step-stone-a/b`               | Dry footstep variants                                       |
 | `step-water-a/b`               | Wet footstep variants                                       |
@@ -83,7 +85,7 @@ Kinds: `carrion`, `goblin`, `ghost`, `ratling`, `husk`, `imp`, `zombie-orc`, `sp
 | ancient           | base          | only v0–v2 (canonical species)            |
 | every other biome | that biome id | skin clips double-weighted into take pool |
 
-Sources live in `scripts/enemy-audio-sources.ts`. Rebuild with `build-audio-pack.ps1 -EnemyOnly`.
+Each creature has a pitch range, a resonant band and a breath envelope. The filename seeds each take. Rebuild just these sounds with `build-audio-pack.ps1 -EnemyOnly`.
 
 ## Spatial behavior
 
