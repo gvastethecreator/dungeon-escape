@@ -285,7 +285,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     const endingBiomeId = activeMood?.id ?? "ancient";
     elements.endArt.src = biomeScreenArtSrc(endingBiomeId, "ending");
     elements.endArt.dataset.biomeId = endingBiomeId;
-    elements.endOverlay.dataset.end = mode === "won" ? "won" : "dead";
+    elements.endOverlay.dataset.end = mode;
     elements.endOverlay.hidden = false;
     endScreenParticles.setBiome(endingBiomeId);
     endScreenParticles.setActive(mode === "won");
@@ -343,7 +343,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function focusEndAction(): void {
     if (elements.endOverlay.hidden) return;
-    if (!elements.retry.hidden) elements.retry.focus();
+    if (elements.shell.dataset.mode === "dead") elements.retry.focus();
     else if (!profile.current && !elements.endLeaderboardForm.hidden)
       elements.leaderboardName.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
