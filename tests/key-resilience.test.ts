@@ -5,6 +5,14 @@ import { KEY_ORDER } from "../src/ui/copy";
 import { hasValidKeyPlacementContract, selectKeyPlacements } from "../src/world/KeyPlacement";
 
 describe("key placement resilience", () => {
+  test("chooses the same four distinct key rooms on repeated placement", () => {
+    const dungeon = generateDungeon("STONE-PLACEMENT");
+    const first = selectKeyPlacements(dungeon);
+    expect(selectKeyPlacements(dungeon)).toEqual(first);
+    expect(first.map(({ keyId }) => keyId)).toEqual([...KEY_ORDER]);
+    expect(new Set(first.map(({ room }) => room.id)).size).toBe(4);
+  });
+
   test("repairs a map with missing distances and one stale room reference", () => {
     const dungeon = generateDungeon("STONE-REPAIR", { roomTarget: 9 });
     const original = selectKeyPlacements(dungeon);

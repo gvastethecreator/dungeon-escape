@@ -139,6 +139,108 @@ function createSharedDisposalProbe(): {
 }
 
 describe("StaticDungeonScene", () => {
+  test("uses the sculpted brazier base and its authored flame socket in the live scene", () => {
+    const restoreDocument = installCanvasDocument();
+    try {
+      const group = new THREE.Group();
+      const staticScene = createScene(group);
+      (
+        staticScene as unknown as {
+          addFireProp(
+            kind: "brazier",
+            position: THREE.Vector3,
+            lit: boolean,
+            phase: number,
+            facing?: THREE.Vector3,
+            dynamicLight?: boolean,
+          ): void;
+        }
+      ).addFireProp("brazier", new THREE.Vector3(3, 0, 4), true, 2.4, undefined, false);
+
+      const root = group.getObjectByName("brazier fire prop") as THREE.Group;
+      const socket = root.getObjectByName("Brazier flame socket")!;
+      const flame = root.getObjectByName("Brazier runtime procedural noise flame") as THREE.Mesh;
+      const halo = root.getObjectByName("Brazier restrained flame halo") as THREE.Mesh;
+      expect(root.userData.propFamily).toBe("brazier");
+      expect(root.getObjectByName("Brazier broad octagonal lower foot")).toBeDefined();
+      expect(root.getObjectByName("Brazier shallow octagonal iron bowl")).toBeDefined();
+      expect(root.getObjectByName("Brazier recessed charcoal bed")).toBeDefined();
+      expect(root.getObjectByName("Brazier restrained ember nodes")).toBeDefined();
+      expect(flame.position.y).toBeCloseTo(socket.position.y);
+      expect(
+        Math.hypot(flame.position.x - socket.position.x, flame.position.z - socket.position.z),
+      ).toBeLessThan(0.07);
+      expect(flame.geometry.name).toBe("Procedural teardrop noise flame card");
+      expect(flame.geometry.userData.sourceGeometry).toBe("createNoiseFlameGeometry");
+      expect(flame.geometry.userData.referenceTechnique).toBe(
+        "teardrop-noise-offset-threshold-palette",
+      );
+      expect(flame.geometry.getAttribute("position").count).toBe(4);
+      expect(flame.material).toBeInstanceOf(THREE.ShaderMaterial);
+      expect((flame.material as THREE.ShaderMaterial).blending).toBe(THREE.NormalBlending);
+      expect((flame.material as THREE.ShaderMaterial).uniforms.uOpacity.value).toBeLessThanOrEqual(
+        0.98,
+      );
+      const flameHeight = new THREE.Box3().setFromObject(flame).getSize(new THREE.Vector3()).y;
+      expect(flameHeight).toBeCloseTo(0.76);
+      const effect = staticScene.currentHandles.fireEffects[0]!;
+      expect(effect.baseY).toBe(socket.position.y);
+      expect(effect.baseIntensity).toBe(18);
+      expect(effect.cutoffDistance).toBe(8);
+      expect(effect.flameDetails).toHaveLength(1);
+      expect(effect.flameDetails[0]).toBeInstanceOf(THREE.Points);
+      expect(effect.halos).toEqual([halo]);
+      expect((halo.material as THREE.MeshBasicMaterial).opacity).toBeLessThanOrEqual(0.035);
+      expect(root.position.toArray()).toEqual([3, 0, 4]);
+      staticScene.dispose();
+    } finally {
+      restoreDocument();
+    }
+  });
+
+  test("keeps the Frost brazier blue and below clipping light and opacity limits", () => {
+    const restoreDocument = installCanvasDocument();
+    try {
+      const group = new THREE.Group();
+      const staticScene = createScene(group);
+      const sceneInternals = staticScene as unknown as {
+        activeMood: ReturnType<typeof getDungeonMood>;
+        addFireProp(
+          kind: "brazier",
+          position: THREE.Vector3,
+          lit: boolean,
+          phase: number,
+          facing?: THREE.Vector3,
+          dynamicLight?: boolean,
+        ): void;
+      };
+      sceneInternals.activeMood = getDungeonMood("frost");
+      sceneInternals.addFireProp("brazier", new THREE.Vector3(), true, 0.6, undefined, true);
+
+      const effect = staticScene.currentHandles.fireEffects[0]!;
+      const material = effect.flame.material as THREE.ShaderMaterial;
+      expect((material.uniforms.uOuterColor.value as THREE.Color).getHex()).toBe(0x287ed8);
+      expect(material.uniforms.uOpacity.value).toBe(0.92);
+      expect(material.blending).toBe(THREE.NormalBlending);
+      expect(effect.baseIntensity).toBe(6.5);
+      expect(effect.cutoffDistance).toBe(5.5);
+      expect(effect.light?.intensity).toBe(6.5);
+      expect(effect.light?.distance).toBe(5.5);
+      expect(effect.flameDetails).toHaveLength(1);
+      expect(effect.flameDetails[0]).toBeInstanceOf(THREE.Points);
+      expect(effect.halos).toHaveLength(1);
+      const emberNodes = effect.root.getObjectByName(
+        "Brazier restrained ember nodes",
+      ) as THREE.InstancedMesh;
+      const emberMaterial = emberNodes.material as THREE.MeshStandardMaterial;
+      expect(emberMaterial.emissiveIntensity).toBe(0.18);
+      expect(emberMaterial.userData.biomeAdjustedEmber).toBe(true);
+      staticScene.dispose();
+    } finally {
+      restoreDocument();
+    }
+  });
+
   test.each(listDungeonMoodIds())("places generated biome atlas props for %s", (moodId) => {
     const restoreDocument = installCanvasDocument();
     const group = new THREE.Group();
