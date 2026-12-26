@@ -173,10 +173,10 @@ describe("run intro director", () => {
       "theater:forging",
       "frames:2",
       "build:INTRO-DIRECTOR",
-      "warmup:10000",
       "present:true",
       "loader:clear",
       "fade:clear:false:300:loader=false",
+      "warmup:10000",
       "theater:entering-play",
       "fade:opaque:false:260:loader=false",
       "theater:off",
@@ -208,7 +208,8 @@ describe("run intro director", () => {
       "fade:clear:true:300:loader=false",
     ]);
     expect(port.events).toContain("loader:clear");
-    expect(port.events).toContain("delay:600");
+    expect(port.events).toContain("warmup:10000");
+    expect(port.events).not.toContain("delay:600");
     expect(port.restoreCount).toBe(1);
   });
 

@@ -21,6 +21,9 @@ export class EnemyPathField {
   private readonly queue: Int32Array;
   private readonly offsets: number[];
   private goal = -1;
+  private pending = -1;
+  private head = 0;
+  private end = 0;
   readonly candidates: WorldPoint[] = [];
 
   constructor(dungeon: DungeonData, tileSize: number, colliders: readonly WorldCollider[]) {
@@ -87,32 +90,41 @@ export class EnemyPathField {
     return (this.blockedEdges[start]! & (horizontal ? 1 : 2)) !== 0;
   }
 
-  /** One reverse flood per change of player cell, shared by all three chasers. */
+  /** Only flood when an obstructed hunter needs a route or a spawn is requested. */
   aimAt(player: WorldPoint): void {
-    const goal = this.index(player);
-    if (goal === this.goal) return;
-    this.goal = goal;
-    this.distances.fill(-1);
-    this.distances[goal] = 0;
-    this.queue[0] = goal;
-    let end = 1;
-    for (let i = 0; i < end; i++) {
-      const cell = this.queue[i]!;
+    this.pending = this.index(player);
+  }
+  // Resume the same breadth-first search for farther actors. Once a cell
+  // has a distance, all shorter paths to neighbouring cells are known.
+  private expandTo(target: number): void {
+    if (this.pending !== this.goal) {
+      this.goal = this.pending;
+      this.distances.fill(-1);
+      this.distances[this.goal] = 0;
+      this.queue[0] = this.goal;
+      this.head = 0;
+      this.end = 1;
+    }
+    while (this.head < this.end && this.distances[target] === -1) {
+      const cell = this.queue[this.head++]!;
       for (const offset of this.offsets) {
         const next = cell + offset;
         if (!this.open[next] || this.distances[next] !== -1 || this.blocked(cell, next)) continue;
         this.distances[next] = this.distances[cell]! + 1;
-        this.queue[end++] = next;
+        this.queue[this.end++] = next;
       }
     }
   }
 
   reachable(point: WorldPoint): boolean {
-    return this.distances[this.index(point)]! > 0;
+    const cell = this.index(point);
+    this.expandTo(cell);
+    return this.distances[cell]! > 0;
   }
 
   nextStepInto(position: WorldPoint, out: WorldPoint): boolean {
     const cell = this.index(position);
+    this.expandTo(cell);
     const here = this.distances[cell]!;
     if (here === 0) return false;
     let best = here < 0 ? Infinity : here;

@@ -1,3 +1,4 @@
+import { beginCuts, cutWalls, sign } from "../ui/slate";
 import type { DungeonData, DungeonRoom, RoomBeatKind } from "../dungeon/types";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { stamp, type Mark } from "./icons";
@@ -209,7 +210,7 @@ export class Plan {
 }
 
 /**
- * A map drawn with a pen on paper. The finished sheet is baked in layers; a frame only copies
+ * A map drawn with a burin on slate. The finished sheet is baked in layers; a frame only copies
  * them and adds the marks, and an edit bakes again only the box it changed.
  */
 export class InkMap {
@@ -372,7 +373,7 @@ export class InkMap {
     }
     ink.stroke();
 
-    // The floor stays clean paper.
+    // The floor stays black.
     const cell = Math.ceil(s) + 1;
     ink.globalCompositeOperation = "destination-out";
     wash.fillStyle = look.light;
@@ -384,30 +385,10 @@ export class InkMap {
     }
     ink.globalCompositeOperation = "source-over";
 
-    // Walls: two passes of an unsteady hand.
-    ink.strokeStyle = look.ink;
-    for (const [pass, weight, sway] of [
-      [0, 0.42, 0.26],
-      [1, 0.2, 0.68],
-    ] as const) {
-      const jx = (x: number, y: number) => X(x) + (noise(x, y, 31 + pass) - 0.5) * s * sway,
-        jy = (x: number, y: number) => Y(y) + (noise(x, y, 41 + pass) - 0.5) * s * sway;
-      const wall = (x0: number, y0: number, x1: number, y1: number) => {
-        ink.moveTo(jx(x0, y0), jy(x0, y0));
-        ink.lineTo(jx(x1, y1), jy(x1, y1));
-      };
-      ink.lineWidth = Math.max(pass ? 1 : 2, s * weight);
-      ink.beginPath();
-      for (const i of floors) {
-        const x = i % mw,
-          y = (i / mw) | 0;
-        if (!floor(x, y - 1)) wall(x, y, x + 1, y);
-        if (!floor(x, y + 1)) wall(x, y + 1, x + 1, y + 1);
-        if (!floor(x - 1, y)) wall(x, y, x, y + 1);
-        if (!floor(x + 1, y)) wall(x + 1, y, x + 1, y + 1);
-      }
-      ink.stroke();
-    }
+    beginCuts(ink, s);
+    for (const i of floors)
+      cutWalls(ink, dungeon, i % mw, Math.floor(i / mw), this.originX, this.originY, s);
+    ink.stroke();
 
     const ids = dungeon.topology?.roomIds;
     ink.lineWidth = 1;
@@ -424,19 +405,6 @@ export class InkMap {
     const near = [...plan.rooms.values()].filter(
       (r) => r.x + r.width > zx - 6 && r.x < zX + 6 && r.y + r.height > zy - 6 && r.y < zY + 6,
     );
-    // Colour goes under the ink, slightly out of register, like a cheap print.
-    if (!bare)
-      for (const r of near) {
-        const tone = look.wash[plan.kind(r.id)];
-        if (!tone || plan.mark(r.id) === "entrance") continue;
-        wash.fillStyle = tone;
-        wash.globalAlpha = plan.kind(r.id) === "arena" ? 0.72 : 0.6;
-        for (let y = r.y; y < r.y + r.height; y++)
-          for (let x = r.x; x < r.x + r.width; x++)
-            if (ids?.[y * mw + x] === r.id)
-              wash.fillRect(Math.round(X(x) + 2), Math.round(Y(y) + 2), Math.ceil(s), Math.ceil(s));
-      }
-    wash.globalAlpha = 1;
     for (const d of dungeon.decoration ?? []) {
       if (d.x < zx - 3 || d.x > zX + 3 || d.y < zy - 3 || d.y > zY + 3) continue;
       if (d.kind === "pool" || d.kind === "lake") {
@@ -462,18 +430,22 @@ export class InkMap {
         px = Math.round(X(x)),
         py = Math.round(Y(y));
       if (bare && mark !== "entrance") continue;
-      if (mark === "entrance" || mark === "exit") {
-        const half = size * 0.72;
-        ink.fillStyle = look.ink;
-        ink.fillRect(
-          Math.round(px - half),
-          Math.round(py - half),
-          Math.round(half * 2),
-          Math.round(half * 2),
-        );
-        ink.fillStyle = look.light;
-      } else ink.fillStyle = big ? look.ink : look.faint;
-      stamp(ink, mark, px, py, size);
+      if (mark === "key" || mark === "treasure" || mark === "exit") {
+        sign(ink, mark, px, py, size, look.route);
+      } else {
+        if (mark === "entrance") {
+          const half = size * 0.72;
+          ink.fillStyle = look.ink;
+          ink.fillRect(
+            Math.round(px - half),
+            Math.round(py - half),
+            Math.round(half * 2),
+            Math.round(half * 2),
+          );
+          ink.fillStyle = look.light;
+        } else ink.fillStyle = big ? look.ink : look.faint;
+        stamp(ink, mark, px, py, size);
+      }
       if (locked.has(r.id)) {
         ink.fillStyle = look.route;
         ink.beginPath();
@@ -646,12 +618,22 @@ export class InkMap {
       c.drawImage(this.#wash.canvas, 0, 0);
       c.drawImage(this.#ink.canvas, 0, 0);
     }
+    if (bare && plan.route.length > 1) {
+      c.save();
+      this.#trace(c, plan.route, clamp((T - 0.13) / 0.87));
+      c.strokeStyle = "#e88124";
+      c.lineWidth = 2;
+      c.shadowBlur = 9;
+      c.shadowColor = "#ff5000";
+      c.stroke();
+      c.restore();
+    }
     if (!bare) {
       this.#paintRoute(clamp((T - 0.7) / 0.22), look);
       if (T >= 1) this.#paintNames(look);
       this.#paintNotes(clamp((T - 0.86) / 0.14), look);
     }
-    if (T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
+    if (!bare && T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
     this.#paintMarks(marks, look);
   }
 
@@ -846,35 +828,13 @@ function bakePaper(W: number, H: number, look: Look): Pen {
     [R, G, B] = look.paper;
   const pack = (r: number, g: number, b: number) =>
     ((255 << 24) | (clamp(b, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(r, 0, 255)) >>> 0;
-  const beyond = pack(13, 12, 11),
-    ember = pack(150, 58, 22),
-    ragged = look.rim === "torn" ? 1 : look.rim === "burnt" ? 0.5 : 0.12;
-  // Two by two grain keeps the paper in step with the pixel type.
-  for (let y = 0; y < H; y += 2)
-    for (let x = 0; x < W; x += 2) {
-      const edge = Math.min(x, y, W - x, H - y);
-      const torn =
-        edge < 60
-          ? (smoothNoise(x / 26, y / 26, 3) * 26 + smoothNoise(x / 7, y / 7, 4) * 9) * ragged
-          : 0;
-      let n =
-        (smoothNoise(x / 130, y / 130, 1) - 0.5) * 34 +
-        (smoothNoise(x / 38, y / 9, 2) - 0.5) * 15 +
-        (noise(x, y, 5) - 0.5) * 10 -
-        Math.max(0, 1 - edge / 130) ** 2 * 46;
-      // Fold lines.
-      if (Math.abs(x - W / 3) < 2 || Math.abs(x - (W * 2) / 3) < 2 || Math.abs(y - H / 2) < 2)
-        n -= 9;
-      let colour = 0;
-      if (edge < torn * 0.55 - 5) colour = beyond;
-      else if (look.rim === "burnt" && edge < torn + 12) {
-        if (torn + 12 - edge < 5 && noise(x, y, 9) > 0.45) colour = ember;
-        n -= 26;
-      }
-      n = Math.round(n / 5) * 5;
-      colour ||= pack(R + n, G + n, B + n);
-      for (let j = y; j < Math.min(H, y + 2); j++)
-        for (let i = x; i < Math.min(W, x + 2); i++) data[j * W + i] = colour;
+  // A few shallow tool marks in black slate.
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const n = Math.round(
+        (smoothNoise(x / 34, y / 5, 2) - 0.5) * 6 + noise(x >> 1, y >> 1, 5) * 3,
+      );
+      data[y * W + x] = pack(R + n, G + n, B + n);
     }
   c.putImageData(image, 0, 0);
   return c;

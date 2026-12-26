@@ -1,10 +1,18 @@
+import { DeathBlood } from "./systems/DeathBlood";
+import { shellDescent } from "./shellRoute";
+import { GateCompass } from "./ui/GateCompass";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
 
-import { footstepSurfaceAt } from "./audio/FootstepSurface";
-import { worldToGrid } from "./dungeon/gridCollision";
-import { GameAudio, musicTrackForBiome, type AudioCue, type MusicTrack } from "./audio/GameAudio";
+import { biomeFloor, footstepSurfaceAt, type FootstepSurface } from "./audio/FootstepSurface";
+import { audio } from "./audio/sessionAudio";
+import {
+  type GameAudio,
+  musicTrackForBiome,
+  type AudioCue,
+  type MusicTrack,
+} from "./audio/GameAudio";
 import {
   resolveUiChangeCue,
   resolveUiClickCue,
@@ -57,15 +65,17 @@ import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
+import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
-import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
+import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
   type DungeonLoadTraceSnapshot,
 } from "./systems/DungeonLoadTrace";
+import { contactFor, HurtState } from "./systems/HurtState";
 import { type DamageWashKind } from "./systems/HazardFeel";
 import { RunHud } from "./ui/RunHud";
 import { createSceneFade, waitMs } from "./ui/SceneFade";
@@ -91,6 +101,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import {
   applyPlayStepPresentation,
   collectPlayStepPresentation,
+  shouldStartDeathBlood,
   type PlayStepPresentationEvent,
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
@@ -189,7 +200,8 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { biomeHoverColor, biomeIconSrc } from "./systems/BiomeUi";
+import { crossThreshold } from "./ui/Threshold";
+import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
@@ -210,7 +222,6 @@ import {
   showPickupFeedback,
 } from "./ui/PlayBanners";
 import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
-import "./styles.css";
 import "./styles/editor.css";
 
 const launchConfig = parseLaunchConfiguration(window.location.search);
@@ -225,8 +236,8 @@ const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticle
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 6.55;
-const PLAYER_SPRINT_MULT = 1.32;
+const PLAYER_MOVE_SPEED = 5.1;
+const PLAYER_SPRINT_MULT = 1.46;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
 const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);
@@ -391,15 +402,13 @@ const displayLab = createDisplayPostFxLab({
   setStatus: (text) => setStatus(text),
   playTick: () => playCue("uiTick"),
 });
-const audio = new GameAudio();
-audio.setMusicVolume(userSettings.musicVolume);
-audio.setEffectsVolume(userSettings.effectsVolume);
-if (userSettings.audioMuted) audio.setMuted(true);
+
 const playerPosition = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
+let torchWall = 0;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -458,7 +467,24 @@ try {
 } catch {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
-let damageTimer = 0;
+let hurt = new HurtState();
+const deathBlood = new DeathBlood(
+  elements.deathBlood,
+  (id) => audio.playHurt(id),
+  () => showEndOverlay("dead"),
+);
+window.addEventListener(
+  "keydown",
+  (event) => {
+    if (!deathBlood.running) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (!event.repeat) deathBlood.skip();
+  },
+  true,
+);
+const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
+  audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -527,8 +553,8 @@ async function openUndercroft(): Promise<void> {
 
 const controller = new FirstPersonController(camera, elements.scene, {
   lockedGate: () => world.getLockedGateCollider(),
-  constrainMovement: (start, end, dash) =>
-    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, dash),
+  constrainMovement: (start, end, push) =>
+    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, push),
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
@@ -839,7 +865,7 @@ function showPlayerProfileEditor(required = playerProfile === null): void {
 
 function focusWelcomeEntry(): void {
   if (!elements.welcomeBiomePicker.hidden) {
-    elements.biomePickerBack.focus();
+    elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     return;
   }
   (playerProfile
@@ -879,8 +905,9 @@ function setWelcomeOpen(open: boolean): void {
     window.requestAnimationFrame(focusWelcomeEntry);
   } else {
     elements.scene.focus({ preventScroll: true });
-    // Leave the menu bed: restore exploration/gate music if a run is live.
-    if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
+    if (descending()) {
+      setMusicBed("descent");
+    } else if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
     else setMusicBed(null);
   }
   syncThreeRenderLoop();
@@ -927,6 +954,11 @@ function syncWelcomeArt(): void {
   });
 }
 
+function renderBiomePicker(): void {
+  if (playerProfile)
+    fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
+}
+
 function showBiomePicker(): void {
   if (!playerProfile) {
     showPlayerProfileEditor(true);
@@ -941,69 +973,13 @@ function showBiomePicker(): void {
   // Fetch the map drawing while the player picks a biome. A failure here is
   // harmless: the intro asks again and falls back to a plain cover.
   if (!launchConfig.skipRunIntro) void loadUndercroft().catch(() => undefined);
-  window.requestAnimationFrame(() => elements.biomePickerBack.focus());
-}
-
-function formatStarLabel(count: number): string {
-  if (count <= 0) return "—";
-  if (count <= 5) return "★".repeat(count);
-  return `★ ${count}`;
-}
-
-function renderBiomePicker(): void {
-  if (!playerProfile) return;
-  const fragment = document.createDocumentFragment();
-  for (const [rank, biome] of listBiomeIdentities().entries()) {
-    const button = document.createElement("button");
-    const icon = document.createElement("img");
-    const label = document.createElement("span");
-    const stars = document.createElement("span");
-    const count = playerProfile.clears[biome.id] ?? 0;
-    const unlocked = isBiomeUnlocked(playerProfile, biome.id);
-    button.type = "button";
-    button.className = "biome-picker-option";
-    button.dataset.biomeId = biome.id;
-    button.dataset.campaignRank = String(rank + 1);
-    button.dataset.locked = String(!unlocked);
-    button.disabled = !unlocked;
-    button.style.setProperty("--biome-hover", biomeHoverColor(biome.id));
-    icon.className = "biome-picker-option__icon";
-    icon.src = biomeIconSrc(biome.id);
-    icon.alt = "";
-    icon.width = 32;
-    icon.height = 32;
-    icon.decoding = "async";
-    icon.draggable = false;
-    label.className = "biome-picker-option__name";
-    stars.className =
-      count > 0 ? "biome-picker-option__stars" : "biome-picker-option__stars is-empty";
-    label.textContent = biome.label;
-    stars.textContent = unlocked
-      ? count > 0
-        ? formatStarLabel(count)
-        : `LEVEL ${String(rank + 1).padStart(2, "0")}`
-      : "LOCKED";
-    stars.title = unlocked
-      ? count > 0
-        ? `${count} clear${count === 1 ? "" : "s"}`
-        : `Campaign level ${rank + 1}`
-      : `Clear level ${rank} to unlock`;
-    button.setAttribute(
-      "aria-label",
-      unlocked ? `${biome.label}, level ${rank + 1}` : `${biome.label}, locked`,
-    );
-    button.append(icon, label, stars);
-    button.addEventListener("click", () => {
-      startNewGameWithBiome(biome.id);
-    });
-    fragment.append(button);
-  }
-  elements.biomePickerGrid.replaceChildren(fragment);
+  elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
 }
 
 function startNewGameWithBiome(biomeId: BiomeId): void {
   if (!playerProfile || !isBiomeUnlocked(playerProfile, biomeId)) return;
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
+  document.body.dataset.biomeId = biomeId;
   forcedPlayMoodId = biomeId;
   const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
@@ -1025,7 +1001,7 @@ function setMusicBed(track: MusicTrack | null): void {
 }
 
 function syncWelcomeMusic(): void {
-  if (!welcomeOpen) return;
+  if (!welcomeOpen || shellDescent()) return;
   if (!elements.welcomeBiomePicker.hidden) {
     setMusicBed("biome-select");
     return;
@@ -1037,8 +1013,13 @@ function syncWelcomeMusic(): void {
   setMusicBed("menu");
 }
 
+function descending(): boolean {
+  return elements.shell.dataset.runIntroInputGate === "true" || mapRebuildPending || shellDescent();
+}
+
 /** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
+  if (descending()) return;
   if (!dungeon || engineMode !== "play") {
     setMusicBed(null);
     return;
@@ -1132,7 +1113,6 @@ const runIntroDirector = new RunIntroDirector({
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     setWelcomeTransitionBusy(false);
-    setMusicBed(null);
     controller.setEnabled(false);
     closeEndOverlay();
     pause.setOpen(false);
@@ -1221,6 +1201,7 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
+    setActiveBiomeMusic();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -1579,7 +1560,7 @@ function startRendererWarmup(
 // when no key/gate state changed. We compare the cheap quest getters instead.
 
 function syncQuestHud(): void {
-  if (!runHud.syncQuest(playRuntime.state().quest)) return;
+  if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
@@ -1630,7 +1611,8 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    await setSceneFadeOpaque(true, { durationMs: 180 });
+    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
+    await setSceneFadeOpaque(true, cover);
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
     // old layout flashes through the fade and the new one pops in behind it.
@@ -1769,6 +1751,7 @@ function applyAtmosphereFromParams(): void {
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
   lighting.applyMood(mood);
+  povPost.setMood(mood.id);
   playView.setMood(mood);
   return mood;
 }
@@ -1932,24 +1915,40 @@ function flash(kind: "event" | "damage" = "event"): void {
   overlay.classList.add("is-active");
 }
 
-const DAMAGE_WASH_SECONDS = 0.85;
-
 function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
-  washKind: DamageWashKind = "enemy",
+  washKind: DamageWashKind,
+  amount: number,
+  attacker: { position: { x: number; z: number }; voice: unknown } | null,
 ): void {
   if (powerMoment.inhaling) return;
   controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
-  damageTimer = DAMAGE_WASH_SECONDS;
-  // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
-  playView.shake(FEEL.trauma.hurt);
-  if (washKind !== "enemy") playView.hazardHit();
-  elements.damage.dataset.kind = washKind;
+  if (povPost.power.clock.y === 0) return;
+  const source = attacker?.position;
+  hurt.hit(
+    washKind,
+    amount,
+    attacker?.voice,
+    source ? source.x - playerPosition.x : -(knockback?.x ?? 0),
+    source ? source.z - playerPosition.z : -(knockback?.z ?? 0),
+    controller.getState().lookYaw,
+  );
+  const direct = washKind === "enemy" || washKind === "spikes";
+  if (direct && !REDUCED_MOTION_QUERY.matches) {
+    playView.shake(FEEL.trauma.hurt * 0.46 * hurt.strength);
+    if (washKind === "spikes") shotStop = 0.043;
+  }
+  if (washKind !== "enemy") {
+    playView.hazardHit();
+    audio.playHurt(washKind === "ice" ? "frost" : washKind);
+  } else if (!attacker) audio.play("damage");
+  if (mapper.usingPad) {
+    if (washKind === "fire") mapper.rumble(0.12, 0.49, 126);
+    else if (washKind === "toxin") mapper.rumble(0.32, 0.04, 215);
+    else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
+    else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
+  }
   elements.healthOrb.dataset.damageKind = washKind;
-  elements.damage.classList.remove("is-hit");
-  void elements.damage.offsetWidth;
-  elements.damage.classList.add("is-hit");
-  damageHitActive = true;
   spawnOrbBloodSplash();
 }
 
@@ -1977,10 +1976,18 @@ function updateReadout(): void {
     : "CELL —";
 }
 
+const compass = new GateCompass(document.getElementById("gate-compass")!);
 function drawMap(force = false): void {
   if (!dungeon) return;
   const player = controller.getState();
   const exploration = floorExploration.activeView();
+  compass.sync(
+    dungeon,
+    player.position,
+    player.lookYaw,
+    world.isGateOpen,
+    world.mirrorCurseRemaining > 0,
+  );
   const features = world.getMinimapFeatures();
   if (
     !minimapDrawInvalidator.shouldDraw(
@@ -1996,6 +2003,7 @@ function drawMap(force = false): void {
   drawMinimap(elements.minimap, dungeon, player.cell, {
     features,
     viewport: minimapViewport,
+    chests: world.getActiveFloorRuntime()?.chests,
     explored: exploration.explored,
     playerYaw: player.lookYaw,
     staticLayerKey: exploration.exploredCount,
@@ -2248,10 +2256,10 @@ async function activateDungeon(
   }
   runHud.status.reset();
   syncBiomeEvent();
+  slideFloor = "stone";
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.damage.dataset.kind = "enemy";
   elements.healthOrb.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
@@ -2298,7 +2306,8 @@ async function activateDungeon(
   elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
-  damageTimer = 0;
+  hurt = new HurtState();
+  deathBlood.clear();
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
@@ -2549,7 +2558,7 @@ function setEngineMode(
   const external = nextMode !== "play";
   if (external) {
     audio.stopWorldAmbience();
-    if (!welcomeOpen) setMusicBed(null);
+    if (!welcomeOpen && !descending()) setMusicBed(null);
   }
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
@@ -2995,6 +3004,7 @@ elements.runSelect.addEventListener("change", () => {
   })();
 });
 elements.welcomeNew.addEventListener("click", () => {
+  if (elements.bootScreen.hidden) crossThreshold(elements.welcomeNew, true);
   void audio.unlock();
   showBiomePicker();
 });
@@ -3050,6 +3060,7 @@ elements.welcomeContinue.addEventListener("click", () => {
     if (!state) return;
 
     void audio.unlock();
+    setMusicBed("descent");
     setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
     await setSceneFadeOpaque(true, { instant: true, showLoader: true });
     // Two frames guarantee the busy cover is painted before generation work.
@@ -3076,6 +3087,7 @@ elements.welcomeContinue.addEventListener("click", () => {
         `Continued run · seed ${state.seed}. ${COPY.status.enterPlay(controls.actionLabel)}`,
       );
     } catch (error) {
+      syncWelcomeMusic();
       console.warn("Could not restore saved dungeon", error);
       setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
       await setSceneFadeOpaque(false, { instant: true });
@@ -3245,6 +3257,12 @@ elements.endNextBiome.addEventListener("click", () => {
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
 });
+window.addEventListener("beforeunload", (event) => {
+  if (!welcomeOpen && engineMode === "play" && playRuntime.state().runMode === "playing") {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 const playInput = bindPlayInput({
   audio,
   pause,
@@ -3382,7 +3400,6 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
 
 // Three r185+ Timer API is absent from the pinned renderer; use a local delta clock.
 let lastFrameMs = performance.now();
-let damageHitActive = false;
 let lastPaused = "";
 let lastAudioFrameSync = Number.NEGATIVE_INFINITY;
 let appDisposed = false;
@@ -3390,8 +3407,6 @@ let animationFrameId = 0;
 let threeFrameCount = 0;
 let threeRenderCount = 0;
 const locomotionModsScratch = {
-  invertLook: false,
-  invertMove: false,
   yawBias: 0,
   sensitivityScale: 1,
   slowActive: false,
@@ -3414,9 +3429,11 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
-    if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
+    if (!REDUCED_MOTION_QUERY.matches)
+      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
   },
   applyPhoenixRevive: () => {
+    hurt = new HurtState();
     world.phoenixAge = -1;
     powerMoment.revive(playerPosition, REDUCED_MOTION_QUERY.matches);
     audio.beginPhoenixRescue(powerMoment.intakeSeconds);
@@ -3430,8 +3447,12 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
   playEnemyHit: (position, voice) =>
-    audio.playEnemyHit(position, voice as Parameters<GameAudio["playEnemyHit"]>[1]),
-  playHazardDamage: () => audio.play("damage"),
+    audio.playEnemyHit(
+      position,
+      voice as Parameters<GameAudio["playEnemyHit"]>[1],
+      contactFor(voice),
+      hurt.strength,
+    ),
   triggerDamageFeedback,
   updateResolve,
 };
@@ -3534,9 +3555,27 @@ function stepRun(
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
+    if (
+      result.changedCell ||
+      result.slideStarted ||
+      result.footstep ||
+      worldUpdate.surfaceEffect.kind === "ice"
+    ) {
+      const kit = world.getActiveFloorRuntime()?.liquidKit;
+      slideFloor =
+        worldUpdate.surfaceEffect.kind === "ice"
+          ? "ice"
+          : dungeon &&
+              kit &&
+              result.cell &&
+              footstepSurfaceAt(dungeon, kit.masks, result.cell) === "water"
+            ? "water"
+            : biomeFloor(dungeon ? resolveActiveMood(dungeon).id : null);
+    }
     controller.setSurfaceMovement(
       worldUpdate.surfaceEffect.movementScale,
       worldUpdate.surfaceEffect.traction,
+      slideFloor === "ice" || slideFloor === "water",
     );
     runHud.syncHazard(worldUpdate.surfaceEffect);
     const interactionPrompt = worldUpdate.interactionPrompt;
@@ -3578,7 +3617,10 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (effects.endOverlay) showEndOverlay(effects.endOverlay);
+    if (shouldStartDeathBlood(effects)) {
+      setMusicBed("lose");
+      deathBlood.start(hurt.source.x);
+    } else if (effects.endOverlay === "won") showEndOverlay("won");
     if (
       worldUpdate.gateDescent &&
       state.runMode === "playing" &&
@@ -3594,8 +3636,14 @@ function stepRun(
   return worldUpdate;
 }
 
-function syncSoundscape(now: number, delta: number, simulationActive: boolean): void {
+function syncSoundscape(
+  now: number,
+  delta: number,
+  simulationActive: boolean,
+  reflected: boolean,
+): void {
   camera.getWorldDirection(audioForward);
+  audio.setSpatialReflection(reflected);
   audio.setListener(camera.position, audioForward);
   // World anchors move far slower than render frames. A bounded refresh keeps
   // the selected biome and HRTF placement current even before play resumes.
@@ -3625,6 +3673,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
 }
 
 let shotStop = 0;
+let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
   camera.getWorldDirection(lanternForward);
@@ -3642,7 +3691,7 @@ function lightView(delta: number): number {
   const gloom = world.isGloomCurseActive && !world.isFogClearActive;
   let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
   const handTorchFuel = world.handTorchRemaining;
-  lanternMul *= handTorchLanternMultiplier(handTorchFuel);
+  lanternMul *= handTorchLanternMultiplier(handTorchFuel) * (1 - 0.74 * torchWall);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
@@ -3650,13 +3699,20 @@ function lightView(delta: number): number {
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
-    lanternMul,
+    lanternMul * (1 - 0.68 * deathBlood.torchDrop),
     handTorchBurnFactor(handTorchFuel),
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
+  if (deathBlood.torchDrop > 0) lighting.lowerTorch(deathBlood.torchDrop);
+  if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
+    lighting.burningBody(
+      hurt.fire *
+        (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
+      playerPosition,
+    );
   if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
 }
@@ -3671,9 +3727,10 @@ function frame(now: number): void {
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  let delta = frameDelta - pauseTime;
+  let delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);
   lastFrameMs = now;
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
@@ -3687,7 +3744,6 @@ function frame(now: number): void {
   controller.setLocomotionMods(
     projectLocomotionMods(
       {
-        mirrorCurseRemaining: world.mirrorCurseRemaining,
         spinCurseRemaining: world.spinCurseRemaining,
         slowCurseRemaining: world.slowCurseRemaining,
         mobilityBoostRemaining: world.mobilityBoostRemaining,
@@ -3697,7 +3753,11 @@ function frame(now: number): void {
   );
   const inputFrame = playInput.update(delta);
   const simulationActive =
-    inputFrame !== null && (controller.getState().locked || pause.pointerFree);
+    !mapRebuildPending &&
+    !pause.open &&
+    elements.shell.dataset.runIntroInputGate !== "true" &&
+    inputFrame !== null &&
+    (controller.getState().locked || pause.pointerFree);
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
     delta = powerMoment.rescueDelta(delta);
     if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
@@ -3711,7 +3771,7 @@ function frame(now: number): void {
     }
   }
   const result = controller.update(delta, simulationActive ? inputFrame : null);
-  if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
+  if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
@@ -3721,12 +3781,21 @@ function frame(now: number): void {
     // The light follows the right hand. Keep its centre inside the player
     // collision radius even when walking flush against a wall.
     const yaw = player.lookYaw;
+    torchWall =
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped
+        ? world.torchWall(playerPosition, yaw)
+        : 0;
     handLight.set(
       playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
       playerPosition.y + 0.08,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    world.updateEffects(delta, playerPosition, handLight, frameDelta);
+    if (torchWall) {
+      handLight.lerp(playerPosition, torchWall);
+      handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
+      handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
+    }
+    world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
   }
 
   followExploration(player);
@@ -3753,41 +3822,74 @@ function frame(now: number): void {
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  damageTimer = Math.max(0, damageTimer - delta);
-  if (damageTimer === 0 && damageHitActive) {
-    damageHitActive = false;
-    elements.damage.classList.remove("is-hit");
-  }
   updateDashHud(result.stamina);
   if (simulationActive) {
-    if (result.dashStarted) audio.play("dash");
+    if (result.slideStarted || result.dashStarted) audio.play("dash");
+    if (player.sliding && !reducedMotion)
+      world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {
-    const liquids = world.getActiveFloorRuntime()?.liquidKit;
     audio.playFootstep(
-      dungeon && liquids
-        ? footstepSurfaceAt(dungeon, liquids.masks, worldToGrid(dungeon, playerPosition, TILE_SIZE))
-        : "stone",
-      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
+      slideFloor,
+      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : player.sprinting ? 1.22 : 1,
     );
   }
-  syncSoundscape(now, delta, simulationActive);
-  const lanternMul = lightView(delta);
+  deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);
+  if (deathBlood.falling) {
+    hurt.age += frameDelta;
+    hurt.clock += frameDelta;
+    camera.position.copy(playerPosition);
+    camera.position.y -= (1.36 + player.jumpHeight) * deathBlood.fall;
+    camera.rotation.set(
+      player.lookPitch * (1 - deathBlood.fall) - 0.095 * deathBlood.fall,
+      player.lookYaw,
+      deathBlood.roll * 1.02,
+      "YXZ",
+    );
+    handLight.y -= (1.16 + player.jumpHeight) * deathBlood.torchDrop;
+    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
+    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
+  }
+  const alive = playRuntime.state().runMode === "playing";
+  if (simulationActive && alive)
+    hurt.step(
+      delta,
+      runHud.hazardKind,
+      playRuntime.state().resolve < CRITICAL_HEALTH_THRESHOLD,
+      reducedMotion,
+      bodySound,
+      runHud.poisoned,
+    );
+  audio.setPoisoned(simulationActive && alive && hurt.muted);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  const inWorld = handsActive && !gateTransitionPending && !pause.open;
+  const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
+  // Composite only the play canvas and map. Menus, chips and labels stay readable.
+  const scale = reflected ? "-1 1" : "";
+  if (elements.scene.style.scale !== scale) {
+    elements.scene.style.scale = scale;
+    elements.minimap.style.scale = scale;
+  }
+  world.setMirrorReflection(reflected);
+  syncSoundscape(now, delta, simulationActive, reflected);
+  const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, result);
+  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld, result);
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive,
-    handsActive,
+    active: simulationActive || deathBlood.falling,
+    handsActive: handsActive || deathBlood.falling,
+    drop: deathBlood.torchDrop,
+    torchLanding: handLight,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
     torchFuel: world.handTorchRemaining,
+    torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunShells: world.shotgunShells,
@@ -3796,7 +3898,8 @@ function frame(now: number): void {
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,
-    redTint: criticalHealth.redTint,
+    hurt,
+    redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
@@ -3840,13 +3943,12 @@ document.addEventListener("visibilitychange", () => {
 });
 document.addEventListener("visibilitychange", flushLocalRunSaveWhenHidden);
 document.addEventListener("visibilitychange", syncThreeRenderLoop);
-window.addEventListener("beforeunload", () => {
-  if (appDisposed) return;
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted || appDisposed) return;
   appDisposed = true;
   stopEditorInput?.();
   renderer.setAnimationLoop(null);
   animationFrameId = 0;
-  localRunSave.flush();
   localRunSave.dispose();
   runIntroDirector.dispose();
   undercroftEditor?.close();
@@ -3901,13 +4003,17 @@ async function dismissBootScreen(): Promise<void> {
     // hidden. Restore the first real menu action after that observable milestone.
     if (welcomeOpen) focusWelcomeEntry();
     else if (!elements.endOverlay.hidden) focusEndAction();
-  }, 480);
+  }, 220);
 }
 
 function consumeShellIntent(): void {
   const intent = window.__DUNGEON_SHELL_INTENT__;
   delete window.__DUNGEON_SHELL_INTENT__;
   if (!intent) return;
+  if (intent.type === "descent") {
+    startNewGameWithBiome(intent.biome);
+    return;
+  }
   if (intent.type === "profile-submit") {
     profileAvatarDraft = intent.avatarIndex;
     elements.welcomeProfileName.value = intent.profileName;
@@ -3927,7 +4033,7 @@ function consumeShellIntent(): void {
 
 resize();
 applyCameraSettings();
-setBootProgress(0.12, "Binding audio…");
+setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
@@ -3958,7 +4064,7 @@ if (canContinueLocalRun(localContinue)) {
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
-  setBootProgress(0.55, "Warming the renderer…");
+  setBootProgress(0.55, "Lighting the torches");
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
     setRunSource("campaign");
@@ -3984,7 +4090,7 @@ if (visualQaEnabled) {
         ? `Visual parity scene · ${launchConfig.visualQa.parityScene}`
         : `Visual QA state · ${visualQaState}`,
     );
-    setBootProgress(0.8, "Loading type…");
+    setBootProgress(0.8, "Marking the walls");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
@@ -3997,7 +4103,7 @@ if (visualQaEnabled) {
   })();
 } else {
   void (async () => {
-    setBootProgress(0.62, "Checking saved runs…");
+    setBootProgress(0.62, "Checking saved runs");
     try {
       if (localDevTools) {
         const hydrated = await domainBridge.hydrateFromAuthority();
@@ -4018,14 +4124,14 @@ if (visualQaEnabled) {
     } catch (error) {
       console.warn("Boot hydrate failed", error);
     }
-    setBootProgress(0.8, "Loading type and art…");
+    setBootProgress(0.8, "Hanging the banners");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
     ]);
     setBootProgress(0.96, "Opening the hall…");
     await waitAnimationFrames(2);
-    setWelcomeOpen(true);
+    if (window.__DUNGEON_SHELL_INTENT__?.type !== "descent") setWelcomeOpen(true);
     await dismissBootScreen();
     consumeShellIntent();
   })();

@@ -252,19 +252,34 @@ describe("EnemySim", () => {
     expect(orcBand.maxY).toBeGreaterThan(1.8);
   });
 
-  test("dash push throws an enemy without damage or contact while it flies", () => {
+  test("slide push throws an enemy without damage or contact while it flies", () => {
     const dungeon = generateDungeon("SIM-PUSH", { roomTarget: 10 });
     const lane = openLane(dungeon);
     const direction = lane.direction;
     const player = { x: lane.origin.x, y: PLAYER_COMBAT_EYE_HEIGHT, z: lane.origin.z };
-    const enemy = body("zombie-orc", lane.origin.x + 0.4 * direction, lane.origin.z);
+    for (const kind of ["ratling", "goblin", "zombie-orc"] as const) {
+      const target = body(kind, lane.origin.x + 0.4 * direction, lane.origin.z);
+      const nearby = new Neighbours();
+      nearby.build([target]);
+      const end = { x: player.x + direction, z: player.z };
+      nearby.constrain(player, end, "run");
+      expect(!!target.flingX).toBe(kind === "ratling");
+      if (kind !== "ratling") {
+        expect(end.x).toBeCloseTo(player.x);
+        end.x += direction;
+        nearby.constrain(player, end, "slide");
+        expect(!!target.flingX).toBe(kind === "goblin");
+        expect(target.stagger).toBeGreaterThan(0);
+      }
+    }
+    const enemy = body("carrion-stalker", lane.origin.x + 0.4 * direction, lane.origin.z);
     enemy.attackPulse = 0.6;
     const grid = new Neighbours();
     grid.build([enemy]);
     grid.constrain(
       { x: player.x, z: player.z },
       { x: player.x + 1.2 * direction, z: player.z },
-      true,
+      "slide",
     );
 
     expect(enemy.stagger).toBeGreaterThan(0);
@@ -286,7 +301,7 @@ describe("EnemySim", () => {
     expect(result.damage).toBe(0);
     expect(result.knockHits).toBe(0);
     expect((enemy.position.x - player.x) * direction).toBeLessThan(
-      ENEMY_ARCHETYPES["zombie-orc"].attackRange,
+      ENEMY_ARCHETYPES["carrion-stalker"].attackRange,
     );
     expect(enemy.hitCooldown).toBeGreaterThan(0);
   });
@@ -296,14 +311,14 @@ describe("EnemySim", () => {
     const lane = openLane(dungeon);
     const direction = lane.direction;
     const player = { x: lane.origin.x, y: PLAYER_COMBAT_EYE_HEIGHT, z: lane.origin.z };
-    const first = body("zombie-orc", lane.origin.x + 0.4 * direction, lane.origin.z);
+    const first = body("carrion-stalker", lane.origin.x + 0.4 * direction, lane.origin.z);
     const second = body("goblin", lane.origin.x + 1.25 * direction, lane.origin.z);
     const grid = new Neighbours();
     grid.build([first, second]);
     grid.constrain(
       { x: player.x, z: player.z },
       { x: player.x + 1.2 * direction, z: player.z },
-      true,
+      "slide",
     );
 
     const result = tickEnemySim(
@@ -336,7 +351,7 @@ describe("EnemySim", () => {
     };
     dungeon.grid[wallCell.y]![wallCell.x] = WALL;
     const wall = gridToWorld(dungeon, wallCell, 2.4);
-    const enemy = body("zombie-orc", wall.x - 2.55 * direction, lane.origin.z);
+    const enemy = body("carrion-stalker", wall.x - 2.55 * direction, lane.origin.z);
     const player = {
       x: enemy.position.x - 0.4 * direction,
       y: PLAYER_COMBAT_EYE_HEIGHT,
@@ -347,7 +362,7 @@ describe("EnemySim", () => {
     grid.constrain(
       { x: player.x, z: player.z },
       { x: player.x + 1.2 * direction, z: player.z },
-      true,
+      "slide",
     );
 
     let farthest = (enemy.position.x - wall.x) * direction;

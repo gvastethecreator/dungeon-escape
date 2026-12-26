@@ -1,16 +1,9 @@
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
 import { fireGLSL, fireWGSL } from "./OrganicFire";
+import { mirrorSurface } from "./MirrorSurface";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
-// Both backends shade the same visible surface, including the view model.
-// Use explicit texel reads so branches can skip all work between events.
-const surface = /* glsl */ `
-  float ice = clock.x;
-  float fire = clock.y-1.0;
-  float motion = clock.w;
-  if (ice < 0.0 && clock.y < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
-  vec3 c = source;
-  vec2 p = coord - vec2(0.5);
+const worldSurface = /* glsl */ `
   float depth = readDepth(zMap, coord);
   vec4 projected = inverseVP * vec4(p * vec2(2.0,Y_SIGN), depth * Z_SCALE + Z_BIAS, 1.0);
   vec3 world = projected.xyz / max(projected.w,0.0001);
@@ -176,20 +169,13 @@ const surface = /* glsl */ `
     float wall = (1.0-smoothstep(0.006,0.022,min(joint.x,joint.y)))*smoothstep(0.08,0.2,h);
     float masonry = max(paving,wall);
     if(blessings[0].w>=0.0){
-      float t = blessings[0].w;
-      float r = length(ray.xz);
-      float up = smoothstep(0.0,0.29,t)*(1.0-smoothstep(14.2,15.0,t))*(0.19+0.81*(1.0-smoothstep(0.31,0.9,t))+0.36*exp(-abs(t-13.35)*5.0));
-      float rimRadius=mix(2.92,7.68,smoothstep(.32,.86,t));
-      float fault = abs(r-rimRadius+0.56*(fiber-0.48));
-      float facet = floor(0.5+ANGLE(ray.x+0.0001,ray.z)*2.70563);
-      facet = facet+17.0*(1.0-step(0.0,facet));
-      float phi = facet*0.369599+0.038*sin(facet*7.714);
-      vec2 seat = ray.xz-vec2(sin(phi),cos(phi))*(rimRadius-.29);
-      float shadow = exp(-dot(seat,seat)*3.2);
-      float grit = exp(-abs(t-0.4)*3.6)*exp(-fault*1.42);
-      lit *= 1.0-0.94*up*shadow*paving;
-      lit += paving*rock*up*(gold*(0.28*exp(-fault*1.36)+1.5*seam*exp(-fault*1.93))+white*grit*small.w);
-      lit += wall*rock*up*gold*0.14*exp(-abs(r-3.0)*0.64);
+      float age=blessings[0].w;
+      vec3 delta=world-blessings[0].xyz;
+      float strike=smoothstep(.0,.16,age)*(1.0-smoothstep(.18,.83,age));
+      float hit=exp(-abs(age-.17)*22.0);
+      float glow=(strike*.49+hit*.39)*drift/(1.0+dot(delta,delta)*.32);
+      float gleam=step(.52,fiber)*.35;
+      lit+=gold*(glow*rock*(.4+gleam)+.047*hit*relief*drift*exp(-dot(delta,delta)*.12));
     }
     // Magma fills the joints before a discharge tears through them.
     if(blessings[1].w>=0.0 && fire<0.0){
@@ -344,52 +330,6 @@ const surface = /* glsl */ `
         pitch+=damp*(vec3(.108,.059,.026)*grazing+lit*.23);
         lit*=1.0-.63*life*paving*smoothstep(-.12,.0,edge);
         lit=mix(lit,pitch,life*paving*volume);
-      }
-    }
-    if(afflictions[2].w>=0.0 && paving>0.0 && dist<5.6){
-      // Sample the current scene through chipped, independently canted facets.
-      // The image comes from the same colour buffer as the stone and live eyes.
-      float age=afflictions[2].w;
-      float best=2.0;
-      vec2 shard=vec2(2.0);
-      vec2 owner=vec2(0.0);
-      vec2 across=vec2(0.0);
-      for(int idx=0;idx<4;idx++){
-        vec2 spoke=paws[idx].xy-eye.xz;
-        float span=max(0.1,length(spoke));
-        vec2 radial=spoke/span;
-        vec2 side=vec2(-radial.y,radial.x);
-        float anchor=2.05+0.83*fract(paws[idx].x*0.024+paws[idx].y*0.017)-0.10*(span-4.0);
-        vec2 cell=vec2(dot(ray.xz,side)*1.31,dot(ray.xz,radial)-anchor);
-        float score=dot(cell,cell);
-        if(score<best && span<10.0){best=score;shard=cell;owner=paws[idx].xy;across=side;}
-      }
-      if(best<1.44){
-        vec2 cut=floor(shard*88.0)/88.0;
-        float slope=.68*sin(dot(across,vec2(6.25,8.81)));
-        float bevel=min(.66-abs(cut.x+cut.y*slope),.75-abs(cut.y-cut.x*slope));
-        float rim=min(bevel,0.72-abs(cut.y*.84+cut.x*.73))-.19*max(0.0,small.w-.47)-.13*max(0.0,n.r-.5);
-        float split=cut.x+.18+.19*slope-(.46+.53*slope)*cut.y;
-        float slash=cut.y+.12-.23*slope+(.69-.52*slope)*cut.x;
-        float thin=min(abs(split),min(abs(slash),abs(cut.x+cut.y*.26-.46)));
-        float edge=min(rim,thin-.012)-.009*(n.w-.41);
-        float faceId=step(0.0,split)+2.0*step(0.0,slash)+4.0*step(.46,cut.x+cut.y*.26);
-        float tilt=sin(faceId*4.31+1.23);
-        float rate=smoothstep(0.0,.37,age)*(1.0-smoothstep(11.17,12.0,age));
-        if(edge>-.024){
-          vec2 glassPoint=owner-across*(cut.x*.94+tilt*.068);
-          vec4 reflected=glassVP*vec4(glassPoint.x,0.76-cut.y*1.26+.08*tilt,glassPoint.y,1.0);
-          vec2 imageUV=vec2(.5)+reflected.xy/max(.01,reflected.w)/vec2(2.0,Y_SIGN);
-          vec3 image=readScene(beauty,imageUV);
-          float polish=exp(-abs(cut.x+.41*cut.y-.29*tilt)*16.0);
-          float scratch=step(.958,fract((cut.x+cut.y*.68)*9.2))*step(.57,fiber);
-          vec3 silver=vec3(.62,.76,.84);
-          vec3 pane=image*vec3(1.68,1.92,2.04)*(1.07+.31*tilt)+silver*(.004+.029*polish+.002*n.w+.036*scratch);
-          float chip=step(.0,edge)*(1.0-smoothstep(.0,.022,edge));
-          float glint=chip*(.033+.15*small.w+.46*polish+exp(-abs(age-10.4)*7.0));
-          pane=pane*smoothstep(-.009,.027,edge)+silver*glint;
-          lit=mix(lit,pane,rate*paving);
-        }
       }
     }
     if(afflictions[3].w>=0.0){
@@ -573,60 +513,57 @@ const surface = /* glsl */ `
       float t = impacts[0].w;
       vec2 a = world.xz-impacts[0].xz;
       float k = impacts[0].y;
-      float angle = ANGLE(a.x+0.001,a.y);
-      float x = abs(a.x+0.77*a.y);
-      float radial = length(a);
-      float y = h-1.05;
-      float rise = smoothstep(0.04,0.41,t);
-      float sigil = 0.0;
-      vec3 alloy = white;
+      // The key and its moving parts supply the silhouette. Catch their light
+      // on the nearest visible surfaces, including the torch and creatures.
+      float beat = 0.24;
+      vec3 tint = gold;
+      float radius = 0.64;
       if(k<0.5){
-        float ribs = abs(fract(0.955*angle+0.36*radial-0.51*rise+0.46*fiber)-0.5);
-        sigil = exp(-ribs*5.8)*smoothstep(-0.9,0.06,1.53*rise-h+0.34*x);
+        beat = 0.36;
+        tint = vec3(0.94,0.78,0.56);
       }else if(k<1.5){
-        alloy = vec3(0.15,0.069,0.023);
-        sigil = seam*paving*exp(-abs(radial-0.66)*4.4);
-        float hit = exp(-abs(t-0.46)*26.0);
-        lit += vec3(1.0,0.26,0.04)*hit*exp(-4.6*radial-3.7*abs(h-1.26));
-        float dust = exp(-abs(t-0.57)*8.0-abs(radial-0.85)*3.1-abs(h)*3.4);
-        lit += vec3(0.25,0.14,0.064)*dust*(0.28+small.w);
-    }else if(k<2.5){
-        float lens = abs(y+0.37*a.y)-(1.42-x*x*0.66)*sin(3.14*rise*0.89);
-        sigil = exp(-abs(lens)*8.0)+exp(-x*8.0)+0.42*exp(-abs(radial-0.64)*11.0);
-        alloy=vec3(0.96,0.23,0.05);
+        beat = 0.454;
+        tint = vec3(1.0,0.32,0.08);
+      }else if(k<2.5){
+        float hush=smoothstep(0.0,0.062,t)*(1.0-smoothstep(0.16,0.24,t));
+        lit *= 1.0-(0.09+0.32*motion)*hush;
+        tint = vec3(0.98,0.31,0.04);
       }else{
-        float crest = min(x,abs(x-0.76));
-        sigil = exp(-abs(h-2.4*rise+crest*2.9+0.42*x)*7.0)+exp(-crest*9.0);
-        alloy=gold;
+        radius = 0.31;
       }
-      float gleam = smoothstep(0.0,0.11,t)*(1.0-smoothstep(0.44,1.1,t));
-      // Sample the plume behind the metal, clipped by the actual key and walls.
-      vec2 dir = normalize(ray.xz+vec2(0.00001));
-      vec2 pedestal = impacts[0].xz-eye.xz;
-      float along = dot(pedestal,dir);
-      float across = abs(dot(pedestal,vec2(dir.y,-dir.x)));
-      float height = eye.y+along*ray.y/max(0.001,length(ray.xz));
-      float behind = smoothstep(0.01,0.26,length(ray.xz)-along)*step(0.0,along);
-      float veil = behind*exp(-across*across*1.3)*smoothstep(0.05,0.51,height)*(1.0-smoothstep(0.6,2.4,height));
-      vec4 sparks = readTile(grain,vec2(across*0.76,height*0.21-t*0.61*drift));
-      float grainLight = smoothstep(0.31,0.72,sparks.r+0.13*sparks.w);
-      float shape = 0.0;
-      if(k<0.5){
-        float arc = across/(0.55+height*height*0.53);
-        shape = pow(0.5+0.5*cos(arc*22.0-rise*3.1),6.0);
-      }else if(k<1.5){
-        shape = 0.0;
-    }else if(k<2.5){
-        float focus = abs(height-1.33+across*0.06);
-        shape = exp(-focus*17.0)*(1.0-smoothstep(0.39,0.84,t))*1.85;
-      }else{
-        float spire = abs(across-0.39-0.23*height);
-        shape = exp(-spire*13.0)*(0.35+sparks.r)+0.65*exp(-abs(across-0.34+0.072*sparks.w)*18.0)*smoothstep(0.12,0.31,t);
+      float kick = motion*smoothstep(beat-0.045,beat,t)*(1.0-smoothstep(beat,beat+0.096,t));
+      if(kick>0.0){
+        vec2 shift = vec2(0.0,Y_SIGN*0.0024*kick);
+        lit += readScene(beauty,coord+shift)-source;
       }
-      float loft = smoothstep(0.0,0.19,t)*(1.0-smoothstep(0.34,0.96,t));
-      lit += (1.0-step(0.5,k)*step(k,1.5))*veil*loft*(0.5+0.5*motion)*(alloy*shape*(0.24+0.93*grainLight)+white*sparks.g*step(0.72,sparks.w));
-      float stamp = exp(-length(a)*0.74)*gleam;
-      lit += rock*stamp*(alloy*(0.21+sigil+chips*0.39)+white*sigil*0.43);
+      float touch = length(vec3(a.x,h-1.33,a.y));
+      float strike = smoothstep(beat-0.09,beat,t)*(1.0-smoothstep(beat+0.06,beat+0.59,t));
+      float falloff = exp(-radius*touch)*smoothstep(0.32,1.4,touch);
+      float light = (0.23+motion*0.77)*strike*falloff;
+      if(k>2.5){
+        // The five shafts per side stand between the low point light and
+        // the receiver. Project their angular widths onto the depth buffer.
+        vec2 front=normalize(eye.xz-impacts[0].xz+vec2(0.0001));
+        vec2 local=vec2(abs(dot(a,vec2(front.y,-front.x))),dot(a,front));
+        float reach=length(local);
+        vec2 dir=local/max(0.001,reach);
+        float shadow=0.0;
+        for(float j=0.0;j<5.0;j+=1.0){
+          vec2 post=vec2(0.205+j*0.1,-0.456+j*0.114);
+          float along=dot(post,dir);
+          float crossing=abs(post.x*dir.y-post.y*dir.x);
+          float plane=0.84+(h-0.84)*along/max(0.01,reach);
+          float tip=1.52+0.038*j;
+          float head=smoothstep(tip-0.12,tip,plane);
+          float occlusion=1.0-smoothstep(0.032+0.019*head,0.055+0.028*head,crossing);
+          shadow=max(shadow,occlusion*step(0.0,along)*smoothstep(along,along+0.24,reach)*(1.0-smoothstep(tip,tip+0.04,plane)));
+        }
+        float rake=0.22+0.78*max(0.0,-dir.y+0.46*dir.x);
+        lit*=1.0-0.51*shadow*strike*motion;
+        light*=rake*(1.0-shadow)*smoothstep(0.55,1.32,reach);
+        tint=vec3(1.0,0.48,0.12);
+      }
+      lit += tint*light*(0.015+0.38*relief+0.04*floor(fiber*4.0));
     }
     if(impacts[1].w>=0.0){
       float t = impacts[1].w;
@@ -650,6 +587,22 @@ const surface = /* glsl */ `
     vec3 gain = max(vec3(0.0),lit-c);
     c = min(c,lit)+gain/(vec3(1.0)+gain*1.43);
   }
+`;
+
+// Both backends shade the same visible surface, including the view model.
+// Use explicit texel reads so branches can skip all work between events.
+const surface = /* glsl */ `
+  float ice = clock.x;
+  float fire = clock.y-1.0;
+  float motion = clock.w;
+  if (ice < 0.0 && clock.y < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
+  vec3 c = source;
+  vec2 p = coord - vec2(0.5);
+  // Mode 2 is the mirror alone. Only other powers need a surface in world space.
+  if(clock.z != 2.0){
+    ${worldSurface}
+  }
+  ${mirrorSurface}
   return c;
 `;
 
@@ -685,6 +638,7 @@ export const powerWGSL = /* wgsl */ `
     grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f,paws: mat4x4f,glassVP:mat4x4f) -> vec3f {
     ${surface
       .replaceAll("ANGLE", "atan2")
+      .replaceAll("float(idx)", "f32(idx)")
       .replaceAll("int idx=0", "var idx=0")
       .replaceAll("Y_SIGN", "-2.0")
       .replaceAll("Z_SCALE", "1.0")

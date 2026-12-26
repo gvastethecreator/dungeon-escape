@@ -9,12 +9,93 @@ import {
 } from "../world/MaterialLibrary";
 import {
   isNoiseFlameMaterial,
+  noiseFlameHandles,
   setNoiseFlameLean,
   setNoiseFlameMoodPalette,
   setNoiseFlameWind,
   tickNoiseFlame,
 } from "../world/ProceduralFlameVfx";
 import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFactory";
+
+// The hand light sits inside the basket. Bake its short-range response onto
+// the existing facets instead of letting a point light saturate the mesh.
+function shadeHeldTorch(grip: THREE.Group, flame: THREE.Material) {
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    fog: false,
+    // Mark the solid grip in the same exposure mask as the flame. Keep depth
+    // writes so the basket still occludes the coals and the base of the flame.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+  });
+  material.name = "Held torch firelight";
+  const palette = noiseFlameHandles(flame)!;
+  const pieces = ["Torch tapered handle", "Torch iron fire cup", "Torch charcoal bed"].map(
+    (name) => {
+      const mesh = grip.getObjectByName(name) as THREE.Mesh;
+      const position = mesh.geometry.getAttribute("position");
+      const normal = mesh.geometry.getAttribute("normal");
+      const tones = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+      mesh.geometry.setAttribute("color", tones);
+      mesh.material = material;
+      return { name, position, normal, tones };
+    },
+  );
+  // A mood change updates the flame uniforms in place. Reuse its actual
+  // linear colours, including the pale core of cold flames.
+  const shade = () => {
+    const outer = palette.uOuterColor.value;
+    const light = outer.clone().lerp(palette.uCoreColor.value, 0.37);
+    const wood = light.clone().multiply(new THREE.Color(0xd9c9bc));
+    const color = new THREE.Color();
+    const bounce = new THREE.Color();
+    for (const { name, position, normal, tones } of pieces) {
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i);
+        const nx = normal.getX(i),
+          ny = normal.getY(i),
+          nz = normal.getZ(i);
+        const face = THREE.MathUtils.clamp(0.46 - 0.46 * nx + 0.22 * nz, 0, 1);
+        if (name === "Torch tapered handle") {
+          color.setHex(0x261d18).lerp(wood, (0.09 + 0.81 * face * face) * (0.76 + 0.54 * y));
+        } else if (name === "Torch charcoal bed") {
+          const heat = THREE.MathUtils.smoothstep(y, 0.7, 0.795);
+          color
+            .setHex(0x130e10)
+            .add(bounce.copy(outer).multiplyScalar(0.025 + heat * heat * (0.13 + 0.49 * face)))
+            .add(bounce.copy(light).multiplyScalar(0.14 * heat * Math.max(0, ny)));
+        } else {
+          // Cup and prongs are baked around the socket at z=0.61. Only
+          // inward faces see the fire directly. The outer wall catches
+          // a narrow reflection on the rolled lip above the black iron.
+          const x = position.getX(i),
+            z = position.getZ(i) - 0.61;
+          const inward = Math.max(0, -(nx * x + nz * z) / Math.max(0.01, Math.hypot(x, z)));
+          const rim = THREE.MathUtils.smoothstep(y, 0.718, 0.75);
+          const glint = face ** 6;
+          color
+            .setHex(0x17161b)
+            .multiplyScalar(0.54 + face * 0.94)
+            .add(
+              bounce
+                .copy(light)
+                .multiplyScalar(
+                  0.013 * glint +
+                    rim * (0.012 + 0.1 * glint + 0.27 * inward + 0.21 * Math.max(0, ny)),
+                ),
+            );
+        }
+        tones.setXYZ(i, color.r, color.g, color.b);
+      }
+      tones.needsUpdate = true;
+    }
+  };
+  shade();
+  return { material, shade };
+}
 
 /** Wall-torch mesh scale is authored for sconces; FP holds a tighter grip. */
 export const FIRST_PERSON_TORCH_SCALE = 0.48;
@@ -61,6 +142,7 @@ export interface FirstPersonTorchHandle {
     flameVisibility?: number,
     flameScale?: number,
     gust?: number,
+    wall?: number,
   ): void;
   dispose(): void;
 }
@@ -72,11 +154,6 @@ export interface FirstPersonTorchHandle {
  */
 export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPersonTorchHandle {
   const resolved = materials ?? createDungeonMaterials({ compact: true });
-  // Compact materials have no texture: without this the lantern bleaches the handle.
-  if (!materials) {
-    resolved.wood.color.multiplyScalar(0.085);
-    resolved.iron.color.multiplyScalar(0.012);
-  }
   const assembly = createWallTorch(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), true, resolved);
   stripWallMount(assembly);
   // Rig owns player lighting — keep the mesh warm, drop the sconce PointLight budget.
@@ -92,6 +169,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
+  // Keep the normal RGB blend. The scene target's alpha records how much
+  // opaque scenery remains behind the transparent flame for the exposure pass.
+  const flameMaterial = assembly.flame.material;
+  for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
+    layer.blending = THREE.CustomBlending;
+    layer.blendSrc = THREE.SrcAlphaFactor;
+    layer.blendDst = THREE.OneMinusSrcAlphaFactor;
+    layer.blendSrcAlpha = THREE.ZeroFactor;
+    layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   // Wall torch grip sits near (0, ~0, 0.61); pull that point to local origin.
   assembly.root.position.set(0, -0.08, -0.61);
   assembly.root.name = "First-person torch sculpt";
@@ -100,29 +187,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   // Sink the base into the coals so the flame stays attached during a stride.
   assembly.flame.position.y -= 0.1;
   assembly.flame.scale.x = 0.38;
-  if (!materials) {
-    const cup = grip.getObjectByName("Torch iron fire cup");
-    if (cup instanceof THREE.Mesh && cup.material instanceof THREE.MeshStandardMaterial) {
-      cup.material.color.setHex(0x161414);
-      cup.material.metalness = 1;
-      cup.material.roughness = 1;
-    }
-    const bed = grip.getObjectByName("Torch charcoal bed");
-    if (bed instanceof THREE.Mesh && bed.material instanceof THREE.MeshStandardMaterial) {
-      const positions = bed.geometry.getAttribute("position");
-      const tones = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
-      for (let i = 0; i < positions.count; i++) {
-        const y = positions.getY(i);
-        const heat = y > 0.73 ? 0.12 + 0.52 * Math.abs(Math.sin(i * 47)) : 0.014;
-        tones.setXYZ(i, heat, heat * 0.32, heat * 0.09);
-      }
-      bed.geometry.setAttribute("color", tones);
-      bed.material.vertexColors = true;
-      bed.material.metalness = 1;
-      bed.material.roughness = 1;
-      bed.material.emissiveIntensity = 0.035;
-    }
-  }
+  const firelight = materials
+    ? null
+    : shadeHeldTorch(grip, Array.isArray(flameMaterial) ? flameMaterial[0]! : flameMaterial);
   for (const detail of assembly.flameDetails) detail.frustumCulled = false;
 
   const restPosition = new THREE.Vector3(
@@ -181,12 +248,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     }
   };
 
+  let tuck = 0;
   const syncWorldPose = (): void => {
     if (!attachedCamera) {
       grip.position.set(
-        restPosition.x + bob.x * motionScale,
-        restPosition.y + bob.y * motionScale - inertia.landing,
-        restPosition.z,
+        restPosition.x + bob.x * motionScale - 0.312 * tuck,
+        restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+        restPosition.z + 0.235 * tuck,
       );
       grip.rotation.set(
         restEuler.x + inertia.pitch,
@@ -199,9 +267,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
     localPos.set(
-      restPosition.x + bob.x * motionScale,
-      restPosition.y + bob.y * motionScale - inertia.landing,
-      restPosition.z,
+      restPosition.x + bob.x * motionScale - 0.312 * tuck,
+      restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+      restPosition.z + 0.235 * tuck,
     );
     localPos.applyQuaternion(cameraQuat);
     grip.position.copy(cameraPos).add(localPos);
@@ -248,6 +316,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       applyFlameMaterials((material) => {
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
+      firelight?.shade();
     },
     update(
       delta: number,
@@ -256,13 +325,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       flameVisibility = 1,
       flameScale = 1,
       gust = 0,
+      wall = 0,
     ): void {
       if (!grip.visible) return;
+      tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
+      grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * (1 - 0.49 * tuck));
       motionScale = motion.motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
-      const pace = motion.sprinting ? 1.35 : motion.moving ? 1 : 0.35;
+      const pace = motion.sprinting ? 2.3 : motion.moving ? 1 : 0.35;
       const stride = motion.grounded ? motion.stridePhase : elapsed * 2.4;
       const targetBobX = Math.sin(stride) * (motion.moving ? 0.014 : 0.004) * pace;
       const targetBobY = Math.cos(stride * 2) * (motion.moving ? 0.01 : 0.003) * pace;
@@ -283,7 +355,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         localVelocity.copy(worldVelocity);
       }
       const targetPitch = THREE.MathUtils.clamp(
-        -localVelocity.z * 0.055,
+        -localVelocity.z * (motion.sprinting ? 0.087 : 0.055),
         -FIRST_PERSON_FLAME_LEAN_MAX,
         FIRST_PERSON_FLAME_LEAN_MAX,
       );
@@ -324,6 +396,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       );
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
+      firelight?.material.color.setScalar(
+        0.28 + visibility * (0.72 + motionScale * 0.055 * Math.sin(elapsed * 9)),
+      );
       applyFlameMaterials((material) => {
         tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {

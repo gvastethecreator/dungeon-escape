@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-describe("Play HUD structure (Ash Binding)", () => {
+describe("Play HUD structure (Relicario)", () => {
   test("keeps health left, timer top-center, and keys bottom-right", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="play-objective"');
@@ -13,12 +13,10 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="dash-meter"');
     expect(host).toContain('id="dash-fill"');
     expect(host).toContain("dash-meter__track");
-    expect(host).toContain('aria-label="Dash charge"');
+    expect(host).toContain('aria-label="Dash and slide charge"');
+    expect(host).toContain('id="movement-name"');
     expect(host).not.toContain(">STAMINA</span>");
-    expect(host).toContain("health-orb__liquid");
-    expect(host).toContain("health-orb__mount");
-    expect(host).toContain("health-orb__meniscus");
-    expect(host).toContain("health-orb__specular");
+    expect(host).toContain("orb-air");
     expect(host).toContain("health-orb__splatter");
     expect(host).toContain('class="key-slots"');
     expect(host).toContain('class="play-progress"');
@@ -45,14 +43,11 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="gloom-curse-status"');
     expect(host).toContain('id="swarm-curse-status"');
     expect(host).toContain('id="hazard-status"');
-    expect(host).toContain('id="hazard-overlay"');
+    expect(host).toContain('class="health-orb"');
     expect(host).toContain('datetime="PT0S"');
-    expect([...host.matchAll(/data-key="(\w+)"/g)].map((match) => match[1])).toEqual([
-      "bone",
-      "iron",
-      "eye",
-      "crown",
-    ]);
+    expect(
+      [...host.matchAll(/class="key-slot" data-key="(\w+)"/g)].map((match) => match[1]),
+    ).toEqual(["bone", "iron", "eye", "crown"]);
     expect(host.match(/class="key-slot"/g)).toHaveLength(4);
     expect(host).not.toContain('class="map-head"');
     expect(host).toContain('id="map-toggle"');
@@ -120,8 +115,8 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(source).toMatch(/audio\.play\("lose"\);[\s\S]*hideEndNextBiome\(\)/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s*\{[\s\S]*background:\s*#000;/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s+\.end-card h1/);
-    expect(css).toContain("color: #e63838");
-    expect(css).toContain("font-size: clamp(72px, 13vw, 154px)");
+    expect(css).toContain("color: #f04638");
+    expect(css).toContain("gargoyle.webp");
   });
 
   test("uses local Hierro typefaces for project chrome and titles", async () => {
@@ -164,52 +159,41 @@ describe("Play HUD structure (Ash Binding)", () => {
       expect(host).toContain(`id="${id}"`);
     expect(source).toContain("elements.endTime.textContent");
     expect(source).toContain("elements.endBiome.textContent");
-    // Victory art must stay fully framed (contain) and never under the results card.
-    expect(css).toMatch(/\.end-art\s*\{[\s\S]*object-fit:\s*contain/);
+    // Keep the exit on the left and the victory ledger on the right.
     expect(css).toMatch(
-      /\.end-overlay\[data-end="won"\]\s*\{[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)/,
+      /\.end-art\s*\{[^}]*object-fit:\s*cover;[^}]*object-position:\s*left center/,
     );
+    expect(host).toContain('class="end-treasure"');
     expect(css).toMatch(/\.end-overlay\[data-end="won"\]\s+\.end-stage\s*\{[\s\S]*display:\s*flex/);
-    expect(css).not.toMatch(
-      /\.end-overlay\[data-end="won"\]\s+\.end-art\s*\{[\s\S]*object-fit:\s*cover/,
+    expect(css).toMatch(
+      /\.end-overlay\[data-end="won"\]\s+\.end-card\s*\{[^}]*justify-self:\s*end/,
     );
   });
 
   test("styles define layered health orb, socket fill, objective fade, faint reticle", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toContain(".health-orb__liquid");
-    expect(css).toContain(".health-orb__meniscus");
-    expect(css).toContain(".health-orb__specular");
-    expect(css).toContain(".health-orb__fresnel");
-    expect(css).toContain(".health-orb__mount");
+    expect(css).toContain("life.webp");
+    expect(css).toContain(".orb-air");
+    expect(css).toContain(".health-orb.is-low");
     expect(css).toContain(".health-orb__splatter");
-    expect(css).toContain("damage-red-wash");
-    expect(css).toContain(".key-slot.is-held svg");
+    expect(css).toContain('.health-orb[data-damage-kind="fire"]');
+    expect(css).toContain(".key-slot.is-held:before");
     expect(css).toContain(".dash-meter");
     expect(css).toContain(".dash-meter__fill");
-    expect(css).toContain('.dash-meter[aria-valuenow="100"] .dash-meter__fill');
+    expect(css).toContain('.dash-meter[aria-valuenow="100"] #dash-state');
     expect(css).toContain(".dash-meter__track");
-    expect(css).toMatch(/\.key-slot svg\s*\{[^}]*fill:\s*none/);
     expect(css).toContain(".play-progress");
     expect(css).toContain(".run-timer");
     expect(css).toMatch(/\.run-timer\s*\{[\s\S]*left:\s*50%/);
-    expect(css).toMatch(/\.run-timer\s*\{[\s\S]*transform:\s*translateX\(-50%\)/);
+    expect(css).toMatch(/\.run-timer\s*\{[\s\S]*translate:\s*-50%/);
     expect(css).toContain(".status-chip");
     expect(css).toContain(".status-chip__icon");
     expect(css).toContain(".status-chip__value");
-    expect(css).toContain(".time-freeze-status");
-    expect(css).toContain(".status-chip[hidden]");
-    expect(css).toContain("time-freeze-pulse");
-    expect(css).toContain(".luminous-ward-status");
-    expect(css).toContain("luminous-ward-pulse");
-    expect(css).toContain(".annihilation-pulse-status");
-    expect(css).toContain("annihilation-pulse-status-pulse");
+    expect(css).toContain(".status-chip[data-urgent]");
+    expect(css).toContain("#gate-compass");
     expect(css).toContain(".shotgun-status");
-    expect(css).toContain(".mobility-status");
     expect(css).toContain(".curse-status");
-    expect(css).toContain(".curse-status--swarm");
     expect(css).toContain('.pickup-feedback[data-kind="swarm-curse"]');
-    expect(css).toMatch(/\.key-slot\.is-held svg\s*\{[^}]*fill:\s*#/);
     expect(css).toContain(".map-toggle");
     expect(css).toContain(".hazard-status");
     expect(css).toContain(".play-objective.is-visible");
@@ -222,7 +206,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     const { InputMapper } = await import("../src/input");
     const mapper = new InputMapper();
     const label = mapper.getActionLabel.bind(mapper);
-    expect(COPY.status.exploring(label)).toContain("Shift dash");
+    expect(COPY.status.exploring(label)).toContain("Shift run · C / Ctrl slide while running");
     expect(COPY.status.enterPlay(label)).toContain("Right click");
     expect(COPY.status.exploring(label)).toContain("Left click fire");
     expect(COPY.status.exploring(label)).toContain("E / Left click interact");
@@ -236,9 +220,6 @@ describe("Play HUD structure (Ash Binding)", () => {
       expect(block).not.toMatch(/overflow\s*:\s*auto/);
       expect(block).not.toMatch(/overflow-y\s*:\s*auto/);
     }
-    expect(css).toMatch(
-      /\.end-overlay\[data-end="won"\]\s+\.end-card\s*\{[\s\S]*?overflow\s*:\s*hidden/,
-    );
   });
 
   test("maps a dash press through TouchAction on a 48px phone grid", async () => {
@@ -263,7 +244,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     ]) {
       expect(touchControls).toContain(`data-move="${action}"`);
     }
-    expect(touchControls).toContain('aria-label="Dash">DASH</button>');
+    expect(source).toContain("actionNames[movementAction]");
     expect(mapper).toContain('| "dash"');
     expect(source).toContain("button.dataset.move as TouchAction | undefined");
     expect(css).toMatch(
@@ -275,9 +256,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toMatch(
       /\.touch-controls button\s*\{[^}]*min-width:\s*48px;[^}]*min-height:\s*48px;/s,
     );
-    expect(css).toMatch(
-      /\.play-vitals\s*\{[^}]*bottom:\s*max\(120px,\s*calc\(env\(safe-area-inset-bottom\) \+ 112px\)\);/s,
-    );
+    expect(css).toMatch(/\.play-hud\s*\{[^}]*bottom:\s*228px;/);
     expect(css).not.toContain("repeat(2, 46px)");
   });
 
@@ -345,9 +324,9 @@ describe("Play HUD structure (Ash Binding)", () => {
     const restartIndex = host.indexOf('id="options-restart"');
 
     expect(session).toContain('id="options-restart"');
-    expect(session).toContain("RESTART MAP");
+    expect(session).toContain("Restart map");
     expect(session).toContain('id="options-home"');
-    expect(session).toContain("MAIN MENU");
+    expect(session).toContain("Main menu");
     expect(resumeIndex).toBeGreaterThan(-1);
     expect(settingsIndex).toBeGreaterThan(resumeIndex);
     // Command overlay first: resume → settings → leave/restart. Settings pane follows.
@@ -360,24 +339,10 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="options-settings-back"');
     expect(host).toContain('data-pause-pane="menu"');
 
-    expect(css).toContain('.app-shell[data-engine-mode="play"] .options-session');
-    expect(css).toContain('.app-shell[data-engine-mode="play"] .pause-commands');
-    expect(css).toMatch(
-      /\.app-shell\[data-engine-mode="play"\] \.pause-commands\s*\{[^}]*order:\s*1;/s,
-    );
-    expect(css).toMatch(
-      /\.app-shell\[data-engine-mode="play"\] #options-settings-back\s*\{[^}]*order:\s*2;/s,
-    );
-    expect(css).toMatch(
-      /\.app-shell\[data-engine-mode="play"\] \.options-fx\s*\{[^}]*order:\s*3;/s,
-    );
     expect(css).toContain('[data-pause-pane="menu"]');
     expect(css).toContain('[data-pause-pane="settings"]');
-    expect(css).toContain(
-      '.app-shell[data-local-dev-tools="false"][data-engine-mode="play"] .mode-switcher',
-    );
-    expect(css).toContain(
-      '.app-shell[data-local-dev-tools="false"][data-engine-mode="play"] .options-status',
+    expect(css).toMatch(
+      /\[data-engine-mode="play"\]\s*:is\(\.mode-switcher,\s*\.record-panel,\s*\.options-status,[^}]*display:\s*none/,
     );
     expect(css).toContain(".options-toggle");
     expect(editorCss).toContain(".options-session");

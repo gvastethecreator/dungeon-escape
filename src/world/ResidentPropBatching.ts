@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bakeSkullTurns } from "./PropGaze";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
 import type { StaticResourceCatalog } from "./StaticResourceCatalog";
@@ -147,6 +148,7 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
     const geometries = group.meshes.map(prepareStaticPropGeometry);
     const geometry = geometries.length === 1 ? geometries[0]! : mergeGeometries(geometries, false);
     if (geometry) {
+      bakeSkullTurns(geometry, group.meshes, geometries);
       if (geometries.length > 1) geometries.forEach((candidate) => candidate.dispose());
       batches.push({
         geometry,

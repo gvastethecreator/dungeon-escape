@@ -325,7 +325,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       }
     } else {
       audio.play("lose");
-      ports.setMusicBed("lose");
       elements.endKicker.textContent = COPY.end.loseKicker;
       elements.endTitle.textContent = COPY.end.loseTitle;
       const deathQuest = playRuntime.state().quest;

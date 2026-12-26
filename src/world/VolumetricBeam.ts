@@ -175,7 +175,11 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     // A single dust field passes continuously through every plane.
     vec3 drift = vWorldPos + vec3(uTime * 0.026, -uTime * 0.082, 0.0);
     float dust = valueNoise3(drift * 3.6);
-    float motes = smoothstep(0.76, 0.96, valueNoise3(drift * 23.0));
+    #if SOFT_DUST
+      float motes = 0.36 * smoothstep(0.62, 0.95, valueNoise3(drift * 6.5 + dust));
+    #else
+      float motes = smoothstep(0.76, 0.96, valueNoise3(drift * 23.0));
+    #endif
     float radial = 1.0 - smoothstep(0.0, 1.0, abs(vBeamUv.x * 2.0 - 1.0));
     float ends = smoothstep(0.0, 0.045, height01) * (1.0 - smoothstep(0.44, 1.0, height01));
     float alpha = uStrength * radial * ends * facing * facing * beamVisibility
@@ -264,7 +268,7 @@ function makeBeamMaterialGlsl(
       },
     ]),
     defines: ambient
-      ? { AMBIENT_STRATA_PROFILE: 1 }
+      ? { AMBIENT_STRATA_PROFILE: 1, SOFT_DUST: options.softDust ? 1 : 0 }
       : objective
         ? { OBJECTIVE_STRATA_PROFILE: 1 }
         : {},

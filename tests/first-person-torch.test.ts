@@ -37,7 +37,7 @@ describe("first-person hand torch", () => {
   test("mounts in the scene (not on the camera) and bobbles while moving", () => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
-    const torch = createFirstPersonTorch(createDungeonMaterials({ compact: true }));
+    const torch = createFirstPersonTorch();
     torch.attach(camera, scene);
     expect(scene.children).toContain(torch.root);
     expect(camera.children).not.toContain(torch.root);
@@ -54,6 +54,19 @@ describe("first-person hand torch", () => {
     });
     expect(torch.root.position.y).not.toBeCloseTo(restY, 5);
 
+    // Compare the total blue and red light on each part as the same
+    // held torch moves from a warm map to an icy one.
+    for (const mood of ["ancient", "frost"] as const) {
+      torch.setMood(getDungeonMood(mood));
+      for (const name of ["Torch tapered handle", "Torch iron fire cup", "Torch charcoal bed"]) {
+        const mesh = torch.root.getObjectByName(name) as THREE.Mesh;
+        const tones = mesh.geometry.getAttribute("color");
+        let warmth = 0;
+        for (let i = 0; i < tones.count; i++) warmth += tones.getX(i) - tones.getZ(i);
+        if (mood === "frost") expect(warmth).toBeLessThan(0);
+        else expect(warmth).toBeGreaterThan(0);
+      }
+    }
     torch.setMood(getDungeonMood("molten"));
     torch.setWarmupVisible(true);
     expect(torch.root.visible).toBe(true);

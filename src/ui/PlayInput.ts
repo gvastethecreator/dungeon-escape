@@ -1,3 +1,4 @@
+import { actionNames, movementAction } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
 import { navigateMenu, wrapMenuTab } from "./MenuInput";
@@ -182,6 +183,21 @@ export function bindPlayInput(ports: PlayInputPorts) {
 }
 
 export function syncControlLabels(mapExpanded: boolean): void {
+  const action = actionNames[movementAction];
+  const movement = document.getElementById("movement-name")!;
+  movement.textContent =
+    controls.actionLabel("run") +
+    " " +
+    actionNames.run +
+    " · " +
+    controls.actionLabel(movementAction)?.replaceAll(" / ", "/") +
+    " " +
+    action;
+  const description = `${action} and ${actionNames.dash} share a charge · ${controls.actionLabel("dash")}`;
+  elements.dashMeter.setAttribute("aria-label", description);
+  elements.dashMeter.title = description;
+  document.querySelector<HTMLElement>(".touch-look [data-move=dash]")!.textContent =
+    actionNames.dash;
   const map = controls.actionLabel("map")!;
   elements.mapToggle.textContent = map;
   elements.mapToggle.title = (mapExpanded ? "Shrink map (" : "Expand map (") + map + ")";

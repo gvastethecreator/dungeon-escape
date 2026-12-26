@@ -1,6 +1,6 @@
 import { response } from "./PowerReactions";
 import * as THREE from "three";
-import { eyeLayout, frenzyEyes } from "./EnemyEyes";
+import { eyeLayout } from "./EnemyEyes";
 import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
 
 import {
@@ -27,6 +27,7 @@ import {
 
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
+  hunt?: { gather: number };
   kind: EnemyKind;
   position: THREE.Vector3;
   baseScale: THREE.Vector2;
@@ -86,30 +87,6 @@ export interface EnemyPresentationFrame {
   trail: EnemyPresentationTrail | null;
 }
 
-// A dead seat is already out of simulation. Animate its last visible pose only.
-const throws = new WeakMap<
-  EnemyPresentationActor,
-  { age: number; dx: number; dz: number; lift: number; duration: number; roll: number }
->();
-export function flingShotgunVictim(
-  actor: EnemyPresentationActor,
-  eye: THREE.Vector3Like,
-  reduced: boolean,
-) {
-  const dx = actor.position.x - eye.x,
-    dz = actor.position.z - eye.z;
-  const d = Math.max(0.1, Math.hypot(dx, dz));
-  const force = reduced ? 0 : actor.pursuer ? 0.51 : d < 4 ? 2.25 : 1.12;
-  throws.set(actor, {
-    age: 0,
-    dx: (dx / d) * force,
-    dz: (dz / d) * force,
-    lift: force * 0.31,
-    duration: actor.pursuer ? 0.54 : 0.41,
-    roll: (dx > 0 ? 1 : -1) * force * 0.46,
-  });
-}
-
 interface EnemyPresentationActorState {
   x: number;
   y: number;
@@ -134,7 +111,14 @@ export class EnemyPresentation {
   private readonly quaternion = new THREE.Quaternion();
   private readonly euler = new THREE.Euler(0, 0, 0, "YXZ");
   private readonly matrix = new THREE.Matrix4();
-  private readonly axisX = new THREE.Vector3(1, 0, 0);
+  private readonly shadowRotation = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI / 2,
+  );
+  private readonly shadowMetrics = new Map<
+    EnemyKind,
+    { mood: string; width: number; padding: number }
+  >();
   private frame = 0;
 
   update(frame: EnemyPresentationFrame): void {
@@ -152,12 +136,10 @@ export class EnemyPresentation {
         );
       }
 
-      actor.yaw = Math.atan2(frame.player.x - actor.position.x, frame.player.z - actor.position.z);
       const fx = response(actor);
       this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
       this.quaternion.setFromEuler(this.euler);
       this.scale.set(actor.scaleX, actor.scaleY, 1);
-      const flight = throws.get(actor);
       let visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       if (fx.event === "blast") {
@@ -178,25 +160,21 @@ export class EnemyPresentation {
         coat.setXYZW(actor.instanceIndex, fx.coat.x, fx.coat.y, fx.coat.z, fx.coat.w);
         coat.needsUpdate = true;
       }
-      if (flight) {
-        flight.age += frame.delta;
-        const f = Math.min(1, flight.age / flight.duration),
-          p = 1 - (1 - f) ** 2;
-        this.position.x += flight.dx * p;
-        this.position.z += flight.dz * p;
-        this.position.y += flight.lift * 4 * f * (1 - f);
-        this.euler.z += flight.roll * p;
-        this.quaternion.setFromEuler(this.euler);
-        this.scale.set(
-          actor.baseScale.x * (1 - 0.12 * p),
-          actor.baseScale.y * (1 - 0.54 * f * f),
-          1,
-        );
-        visibility = 1 - THREE.MathUtils.smoothstep(f, 0.57, 1);
-        if (f === 1) throws.delete(actor);
+      if (fx.eyePower) {
+        const a = frame.animationBatches.get(actor.kind)!.eyeAttribute;
+        const i = actor.instanceIndex;
+        const y = 1 - (Math.abs(a.getY(i)) + Math.abs(a.getW(i))) / 320;
+        const gust = Math.max(0, -fx.coat.y);
+        const x =
+          (a.getX(i) + a.getZ(i)) / 320 - gust * y * (0.053 + 0.017 * Math.sin(y * 51 + gust * 9));
+        fx.eyeLight
+          .set(x - 0.5, y - 0.5, 0)
+          .multiply(this.scale)
+          .applyQuaternion(this.quaternion)
+          .add(this.position);
       }
       const previous = this.actorState.get(actor);
-      const reacting = !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
+      const reacting = !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
       const poseChanged =
         reacting ||
         previous?.reacting ||
@@ -221,7 +199,7 @@ export class EnemyPresentation {
       // Contact shadows are purely decorative; amortize stable actors while
       // immediately updating a changed pose so combat feedback remains exact.
       if (poseChanged || (this.frame + actor.instanceIndex) % 3 === 0) {
-        this.writeContactShadow(actor, flight ? 0 : visibility, frame.moodId);
+        this.writeContactShadow(actor, visibility, frame.moodId);
         this.dirtyShadowBatches.add(actor.shadowBatch);
       }
       if (previous) {
@@ -260,11 +238,18 @@ export class EnemyPresentation {
 
   writeContactShadow(actor: EnemyPresentationActor, visibility: number, moodId: string): void {
     const archetype = ENEMY_ARCHETYPES[actor.kind];
-    const body = getEnemyVisualBodySize(actor.kind, moodId);
-    const sprite = getEnemySpriteRenderMetrics(actor.kind, moodId);
-    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, sprite.bottomPaddingRatio);
+    let metrics = this.shadowMetrics.get(actor.kind);
+    if (!metrics || metrics.mood !== moodId) {
+      metrics = {
+        mood: moodId,
+        width: getEnemyVisualBodySize(actor.kind, moodId).width,
+        padding: getEnemySpriteRenderMetrics(actor.kind, moodId).bottomPaddingRatio,
+      };
+      this.shadowMetrics.set(actor.kind, metrics);
+    }
+    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, metrics.padding);
     const layout = resolveEnemyContactShadowLayout({
-      bodyWidth: body.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
+      bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
       feetY,
       visibility,
@@ -272,11 +257,10 @@ export class EnemyPresentation {
     });
     const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
-    this.quaternion.setFromAxisAngle(this.axisX, -Math.PI / 2);
     this.scale.set(layout.width, layout.depth, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
-      this.matrix.compose(this.position, this.quaternion, this.scale),
+      this.matrix.compose(this.position, this.shadowRotation, this.scale),
     );
   }
 
@@ -293,7 +277,12 @@ export class EnemyPresentation {
       }
       frame.trail?.syncAnimationFrame(batch.kind, batch.frame);
     }
+    const ease = 1 - Math.exp(-10 * frame.delta);
     for (const actor of frame.actors) {
+      const dx = frame.player.x - actor.position.x;
+      const dz = frame.player.z - actor.position.z;
+      const previousYaw = actor.yaw;
+      actor.yaw = Math.atan2(dx, dz);
       const batch = frame.animationBatches.get(actor.kind);
       if (!batch) continue;
       const fx = response(actor);
@@ -315,25 +304,42 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      const layout =
-        eyeLayout(frame.moodId, actor.kind) ??
-        (fx.coat.w > 0 ? frenzyEyes(frame.moodId, actor.kind) : undefined);
-      if (actor.pursuer?.active || layout || fx.furious) {
-        fx.furious = fx.coat.w > 0;
-        const eyes = layout?.[frameIndex + (attacking ? 4 : 0)];
-        // Negative first Y encodes ordinary eyes. Unmarked pursuers retain the -1 sentinel.
-        if (eyes)
-          batch.eyeAttribute.setXYZW(
-            actor.instanceIndex,
-            eyes[0],
-            actor.pursuer?.active ? eyes[1] : -eyes[1],
-            eyes[2],
-            eyes[3],
-          );
-        else
-          batch.eyeAttribute.setXYZW(actor.instanceIndex, actor.pursuer?.active ? -1 : 0, 0, 0, 0);
-        batch.eyeAttribute.needsUpdate = true;
+      const eyes = eyeLayout(frame.moodId, actor.kind)[frameIndex + (attacking ? 4 : 0)];
+      const i = actor.instanceIndex;
+      const extra = actor.batch.geometry.getAttribute("aExtraEyes");
+      const iris = actor.batch.geometry.getAttribute("aIris");
+      if (eyes) {
+        const elite = actor.pursuer?.active;
+        const separation = eyes[2] - eyes[0];
+        const radius = Math.min(actor.kind === "spider" ? 1.65 : 3.1, 0.96 + separation * 0.082);
+        const signal = Math.max(actor.hunt?.gather ?? 0, actor.attackPulse);
+        // Behind the head turn by a fraction of a second. Travel stays inside the socket.
+        const lateral = this.actorState.has(actor) ? Math.sin(actor.yaw - previousYaw - fx.yaw) : 0;
+        const dy = actor.position.y + (0.5 - eyes[1] / 160) * actor.scaleY - frame.player.y;
+        fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * ease;
+        fx.gazeY += (dy / Math.max(0.01, Math.sqrt(dx * dx + dz * dz + dy * dy)) - fx.gazeY) * ease;
+        const x = fx.gazeX * radius * 0.41,
+          y = fx.gazeY * radius * 0.38;
+        batch.eyeAttribute.setXYZW(
+          i,
+          eyes[0] + x,
+          (elite ? 1 : -1) * (eyes[1] + y),
+          eyes[2] + x,
+          (fx.glint > 0 ? -1 : 1) * (eyes[3] + y),
+        );
+        if (eyes.length === 8)
+          extra?.setXYZW(i, eyes[4] + x, eyes[5] + y, eyes[6] + x, eyes[7] + y);
+        else extra?.setXYZW(i, -160, -160, -160, -160);
+        const glow = 1 + signal * signal * (elite ? 0.4 : 1.42);
+        iris?.setXY(i, radius, glow);
+        fx.eyePower = glow;
+      } else {
+        batch.eyeAttribute.setXYZW(i, actor.pursuer?.active ? -1 : 0, 0, 0, 0);
+        fx.eyePower = 0;
       }
+      batch.eyeAttribute.needsUpdate = true;
+      if (extra) extra.needsUpdate = true;
+      if (iris) iris.needsUpdate = true;
       setEnemyBillboardInstanceFrame(
         batch.atlasFrameAttribute,
         actor.instanceIndex,

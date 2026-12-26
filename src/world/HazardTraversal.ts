@@ -106,6 +106,7 @@ export function tickHazardTraversal(
   if (input.immune) toxinRemaining = 0;
 
   let damage = 0;
+  let toxinOnly = false;
   const contact = !input.airborne && !input.immune ? input.contactKind : null;
 
   if (contact === "fire" && fireCooldown === 0) {
@@ -114,6 +115,7 @@ export function tickHazardTraversal(
   }
   if (contact === "toxin") toxinRemaining = HAZARD_TOXIN_DURATION;
   if (toxinRemaining > 0 && toxinTickCooldown === 0) {
+    toxinOnly = damage === 0;
     damage += HAZARD_TOXIN_DAMAGE;
     toxinTickCooldown = HAZARD_TOXIN_TICK;
   }
@@ -122,6 +124,7 @@ export function tickHazardTraversal(
     spikeCooldown === 0 &&
     input.spikeExposure > HAZARD_SPIKE_EXPOSURE_THRESHOLD
   ) {
+    toxinOnly = false;
     damage += HAZARD_SPIKE_DAMAGE;
     spikeCooldown = HAZARD_SPIKE_COOLDOWN;
   }
@@ -133,6 +136,8 @@ export function tickHazardTraversal(
   result.clocks.toxinTickCooldown = toxinTickCooldown;
   result.clocks.toxinRemaining = toxinRemaining;
   result.effect.kind = kind;
+  // A tick underfoot must not invent a spike hit on a retracted trap.
+  result.effect.poison = toxinRemaining <= 0 ? undefined : toxinOnly ? "tick" : "residue";
   result.effect.label = kind ? HAZARD_LABELS[kind] : "";
   result.effect.damage = damage;
   result.effect.movementScale = kind === "ice" ? HAZARD_ICE_MOVEMENT_SCALE : 1;

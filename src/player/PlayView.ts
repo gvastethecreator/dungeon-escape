@@ -1,7 +1,10 @@
+import type { HurtState } from "../systems/HurtState";
 /**
  * What the player feels through the eyes: the hands, the camera shake after a hit and the
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
+import { createSlideBoots } from "./SlideBoots";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -38,6 +41,7 @@ export interface PlayViewFrame {
   justExhausted: boolean;
   threatDistance: number | null;
   torchFuel: number;
+  torchWall?: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
   shotgunEquipped: boolean;
@@ -47,6 +51,9 @@ export interface PlayViewFrame {
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
+  drop: number;
+  torchLanding: THREE.Vector3;
+  hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
 }
@@ -57,6 +64,7 @@ function recoil(age: number) {
 
 export class PlayView {
   private flameTime = 0;
+  private readonly boots = createSlideBoots();
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -70,6 +78,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
+    ports.scene.add(this.boots);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
@@ -84,6 +93,9 @@ export class PlayView {
     this.hazardHitBoost = 1;
   }
 
+  get shellPort() {
+    return this.shotgun.shellPort;
+  }
   drawShotgun() {
     this.shotgun.draw();
   }
@@ -99,6 +111,7 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
+    this.boots.visible = visible;
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
   }
@@ -117,8 +130,8 @@ export class PlayView {
     this.hitTrauma = active ? decayHitTrauma(this.hitTrauma, delta) : 0;
     if (active && frame.justExhausted) this.exhaustionTrauma = 1;
     this.exhaustionTrauma = active ? decayExhaustionTrauma(this.exhaustionTrauma, delta) : 0;
-    this.updateHands(frame);
     this.updateLens(frame);
+    this.updateHands(frame);
   }
 
   private updateHands(frame: PlayViewFrame): void {
@@ -131,8 +144,26 @@ export class PlayView {
     const collect = objects.elements[15]!;
     const weight = 0.064 * recoil(collect - 0.14) + 0.09 * recoil(collect - 0.84);
     const dim = THREE.MathUtils.smoothstep(omens.elements[3]!, 0, 0.64);
-    const dip = weight + 0.115 * recoil(fire - 1) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const power = this.ports.povPost.power;
+    const mirror = power.afflictions.elements[11]!;
+    const catchImpact = recoil(power.blessings.elements[3]! - 0.12);
+    const crossing = recoil(mirror - 0.23) + recoil(mirror - MIRROR_CURSE_DURATION_SECONDS);
+    if (!frame.reducedMotion && handsActive)
+      this.ports.camera.position.y -= 0.075 * catchImpact + 0.044 * crossing;
+    const key = power.impacts.elements;
+    const arrival = key[1] === 0 ? 0.78 : key[1] === 1 ? 0.87 : 0.61;
+    const dip =
+      0.087 * recoil(key[3] - arrival) +
+      weight +
+      0.095 * catchImpact +
+      0.12 * crossing +
+      0.115 * recoil(fire - 1) +
+      0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
+    const yaw = this.motion.swayYaw;
+    const kick = handsActive && !frame.reducedMotion ? frame.hurt.kick : 0;
+    this.motion.swayYaw += frame.hurt.source.x * kick * 0.28;
+    this.motion.landingDip += kick * 0.107;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const spin = this.ports.povPost.power.afflictions.elements[15]!;
     const gust =
@@ -142,6 +173,22 @@ export class PlayView {
     const pressure =
       fire < 0 ? 0 : fire < 1 ? -fire * 0.83 : 1.62 * Math.max(0, 1 - (fire - 1) * 2.2);
     const jump = omens.elements[15]!;
+    const depth = frame.player.slideDepth ?? 0;
+    this.boots.visible = handsActive && depth > 0.08;
+    if (this.boots.visible) {
+      const { camera } = this.ports;
+      this.boots.material.color.setRGB(
+        0.88 + frame.lantern * 0.6,
+        0.86 + frame.lantern * 0.22,
+        0.87,
+      );
+      this.boots.position
+        .set(0, -0.014 - 0.17 * (1 - depth), 0.054 * (1 - depth))
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+      this.boots.quaternion.copy(camera.quaternion);
+      this.boots.rotateZ(-0.08 * depth * this.motion.motionScale);
+    }
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
@@ -153,10 +200,16 @@ export class PlayView {
         frame.lantern * fuelFade * (1 - 0.43 * dim),
         freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
+        frame.torchWall,
       );
+      if (frame.drop > 0) {
+        this.torch.root.position.lerp(frame.torchLanding, frame.drop);
+        this.torch.root.position.y -= frame.drop * 0.24;
+        this.torch.root.rotateZ(-frame.drop * 2.4);
+      }
     }
-    this.motion.landingDip = landing;
-    const showShotgun = handsActive && frame.shotgunEquipped;
+
+    const showShotgun = handsActive && frame.shotgunEquipped && frame.drop < 1;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(
@@ -171,6 +224,8 @@ export class PlayView {
         frame.lantern,
       );
     }
+    this.motion.landingDip = landing;
+    this.motion.swayYaw = yaw;
   }
 
   /** Close enemies shake a little; hits keep the lens unstable for a few seconds. */
@@ -197,13 +252,24 @@ export class PlayView {
     if (active && !reducedMotion && opening > 0) {
       camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
     }
-    if (feel.shake > 0.002) {
+    if (!reducedMotion && feel.shake > 0.002) {
       const shake = samplePovShake(frame.seconds, feel.shake);
       camera.position.x += shake.x;
       camera.position.y += shake.y;
       this.shakeEuler.setFromQuaternion(camera.quaternion);
       this.shakeEuler.z += shake.roll;
       camera.quaternion.setFromEuler(this.shakeEuler);
+    }
+    const hurt = frame.hurt;
+    povPost.power.hurt.update(hurt, active);
+    if (active && !reducedMotion && hurt.visible) {
+      const spike = hurt.contact === "spikes";
+      const kick = hurt.kick * frame.player.cameraMotion;
+      const side = spike ? 0 : hurt.source.x;
+      camera.position.y += kick * (spike ? 0.119 : 0.029);
+      camera.rotateY(side * 0.112 * kick);
+      camera.rotateX((spike ? 0.089 : hurt.source.y * 0.073) * kick - hurt.tick * 0.018);
+      camera.rotateZ(-side * 0.091 * kick + hurt.toxin * 0.009 * Math.sin(hurt.clock * 2.4));
     }
     povPost.setParams(
       feel.curvature,

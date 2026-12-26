@@ -25,7 +25,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/ancient-main.webp",
     endingSrc: "/assets/ui/biome-screens/ancient-ending.webp",
     palette: "blue-gray limestone, tarnished gold, ember orange",
-    landmark: "carved catacomb arches and orbiting rune stones",
+    landmark: "a fallen torch below a vaulted arch, just out of reach of a claw",
     signature: "dust, falling grit, iron cages, bone piles, and small gold rune motes",
   },
   molten: {
@@ -34,7 +34,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/molten-main.webp",
     endingSrc: "/assets/ui/biome-screens/molten-ending.webp",
     palette: "black basalt, coal red, lava orange, and hot brass",
-    landmark: "volcanic hall split by lava seams and a scorched stone arch",
+    landmark: "a winged creature climbing a chain bridge over lava",
     signature: "rising embers, slag drips, chains, hooks, and heat haze",
   },
   frost: {
@@ -43,7 +43,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/frost-main.webp",
     endingSrc: "/assets/ui/biome-screens/frost-ending.webp",
     palette: "deep navy stone, pale ice, cyan glow, and cold silver",
-    landmark: "frozen cathedral corridor with a fractured ice gate",
+    landmark: "tiny tracks crossing the open eye of a giant beneath cracked ice",
     signature: "snow dust, suspended ice shards, melt drips, and blue lantern light",
   },
   grim: {
@@ -52,7 +52,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/grim-main.webp",
     endingSrc: "/assets/ui/biome-screens/grim-ending.webp",
     palette: "moss black, grave green, dried blood, and dull bone",
-    landmark: "ossuary crypt with a high tomb arch and broken grave markers",
+    landmark: "a hooded procession crossing a moonlit viaduct, one face turned back",
     signature: "grave wisps, blood drips, cobwebs, bone heaps, and hanging bone mobiles",
   },
   verdant: {
@@ -61,7 +61,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/verdant-main.webp",
     endingSrc: "/assets/ui/biome-screens/verdant-ending.webp",
     palette: "wet moss, root brown, leaf green, and firefly lime",
-    landmark: "collapsed ruin wrapped around a living root gate",
+    landmark: "a trail of lights descending into a mouth of roots",
     signature: "vines, pollen, sap drips, moss, and warm green fireflies",
   },
   ash: {
@@ -70,7 +70,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/ash-main.webp",
     endingSrc: "/assets/ui/biome-screens/ash-ending.webp",
     palette: "charcoal, smoke gray, burnt umber, and buried ember orange",
-    landmark: "scorched dungeon nave buried under ash with a blackened escape arch",
+    landmark: "two figures frozen in ash on either side of fresh footprints",
     signature: "ashfall, buried embers, falling dirt, cracked masonry, and dead braziers",
   },
   iron: {
@@ -79,7 +79,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/iron-main.webp",
     endingSrc: "/assets/ui/biome-screens/iron-ending.webp",
     palette: "black iron, rust brown, steel blue, and electric amber",
-    landmark: "industrial foundry passage with a heavy iron escape door",
+    landmark: "an eye and talons trapped between two turning gears",
     signature: "cages, hooks, filings, rust water, blue sparks, and orange warning lamps",
   },
   obsidian: {
@@ -88,7 +88,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/obsidian-main.webp",
     endingSrc: "/assets/ui/biome-screens/obsidian-ending.webp",
     palette: "near-black glass, violet, magenta, and ember rose",
-    landmark: "glossy obsidian cavern with a floating mirror gate",
+    landmark: "a winged reflection pressing against a fractured black mirror",
     signature: "anti-gravity glass splinters, black grit, violet glow, and sharp reflections",
   },
   sunken: {
@@ -97,7 +97,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/sunken-main.webp",
     endingSrc: "/assets/ui/biome-screens/sunken-ending.webp",
     palette: "deep teal water, algae green, wet stone, and pale aqua",
-    landmark: "waterlogged ruin corridor opening onto a submerged portal",
+    landmark: "a long shadow passing across the sunlit mouth of a flooded shaft",
     signature: "drizzle, bubbles, ceiling seepage, reflective pools, and drowned roots",
   },
   fungal: {
@@ -106,7 +106,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/fungal-main.webp",
     endingSrc: "/assets/ui/biome-screens/fungal-ending.webp",
     palette: "violet shadow, mushroom teal, spore mint, and wet brown",
-    landmark: "cavern shrine beneath giant mushroom caps and a living spore gate",
+    landmark: "a chapel of glowing mushrooms sprouting from a rib cage",
     signature: "breathing spores, slime drips, roots, glowing caps, and teal-violet pulses",
   },
   backrooms: {
@@ -115,7 +115,7 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     mainSrc: "/assets/ui/biome-screens/backrooms-main.webp",
     endingSrc: "/assets/ui/biome-screens/backrooms-ending.webp",
     palette: "stained yellow, sickly olive, beige carpet, and black shadow",
-    landmark: "endless low-ceiling office maze with a distant fluorescent exit",
+    landmark: "a figure too tall for the corridor under a single working light",
     signature: "stale dust, yellow seepage, flickering lights, wet carpet, and wrong angles",
   },
 };

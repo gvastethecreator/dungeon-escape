@@ -28,6 +28,8 @@ export interface HazardTilePlacement {
 }
 
 export interface HazardSurfaceEffect {
+  /** Toxin can outlast its tile. Keep the actual floor for traction and labels. */
+  poison?: "residue" | "tick";
   kind: HazardTileKind | null;
   label: string;
   damage: number;

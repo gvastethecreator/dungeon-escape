@@ -65,18 +65,17 @@ function openDungeon(): DungeonData {
   } as DungeonData;
 }
 
-function dashDungeon(): DungeonData {
-  return {
-    width: 5,
-    height: 5,
-    grid: Array.from({ length: 5 }, (_, y) =>
-      Uint8Array.from({ length: 5 }, (_, x) =>
-        x === 0 || y === 0 || x === 4 || y === 4 ? WALL : FLOOR,
-      ),
+function runDungeon(): DungeonData {
+  const m = openDungeon();
+  m.width = m.height = 25;
+  m.grid = Array.from({ length: 25 }, (_, y) =>
+    Uint8Array.from({ length: 25 }, (_, x) =>
+      x === 0 || y === 0 || x === 24 || y === 24 ? WALL : FLOOR,
     ),
-    spawn: { x: 2, y: 2 },
-    exit: { x: 3, y: 2 },
-  } as DungeonData;
+  );
+  m.spawn = { x: 12, y: 12 };
+  m.exit = { x: 13, y: 12 };
+  return m;
 }
 
 function makeController(): FirstPersonController {
@@ -85,13 +84,18 @@ function makeController(): FirstPersonController {
     new FakeElement() as never,
     { cameraMotion: 0 },
   );
-  controller.setDungeon(dashDungeon());
+  controller.setDungeon(runDungeon());
   return controller;
 }
 
-function pulse(mapper: InputMapper): void {
-  mapper.keyUp("ShiftLeft");
+function run(mapper: InputMapper, controller: FirstPersonController) {
   mapper.keyDown("ShiftLeft");
+  mapper.keyDown("KeyW");
+  for (let i = 0; i < 10; i++) controller.update(1 / 60, mapper.update(1 / 60));
+}
+function pulse(mapper: InputMapper) {
+  mapper.keyUp("KeyC");
+  mapper.keyDown("KeyC");
 }
 
 describe("FirstPersonController snap turn", () => {
@@ -195,92 +199,111 @@ describe("FirstPersonController snap turn", () => {
   });
 });
 
-describe("FirstPersonController dash", () => {
-  test("dashes forward at rest and in the held movement direction", () => {
-    const mapper = new InputMapper();
-    const controller = makeController();
+describe("FirstPersonController slide", () => {
+  test("a lateral dash during a run consumes the slide charge, then the slide cannot relaunch that dash", () => {
+    const mapper = new InputMapper(),
+      controller = makeController();
     try {
-      const startX = controller.position.x;
+      run(mapper, controller);
+      const tap = (t: number) => {
+        mapper.keyDown("KeyD", undefined, t);
+        mapper.keyUp("KeyD", t + 42);
+      };
+      tap(300);
+      tap(469);
+      const x = controller.position.x,
+        z = controller.position.z;
+      const tick = () => controller.update(1 / 60, mapper.update(1 / 60));
+      expect(tick().dashStarted).toBe(true);
+      for (let i = 0; i < 8; i++) tick();
+      expect(controller.position.z - z).toBeGreaterThan(2);
+      expect(controller.position.x - x).toBeLessThan(0.25);
+      pulse(mapper);
+      expect(tick().slideStarted).toBe(false);
+      for (let i = 0; i < 40; i++) tick();
       const startZ = controller.position.z;
       pulse(mapper);
-      const first = controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("ShiftLeft");
-      expect(first.dashStarted).toBe(true);
-      for (let frame = 0; frame < 8; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
-
-      const forwardDistance = controller.position.x - startX;
-      expect(forwardDistance).toBeGreaterThan(1.7);
-      expect(forwardDistance).toBeLessThan(PACE.dash.speed * PACE.dash.duration + 0.2);
-      expect(Math.abs(controller.position.z - startZ)).toBeLessThan(0.2);
-
-      for (let frame = 0; frame < 38; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
-      const beforeX = controller.position.x;
-      const beforeZ = controller.position.z;
-      mapper.keyDown("KeyD");
-      pulse(mapper);
-      const second = controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("ShiftLeft");
-      expect(second.dashStarted).toBe(true);
-      for (let frame = 0; frame < 8; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("KeyD");
-
-      expect(controller.position.z - beforeZ).toBeGreaterThan(1.7);
-      expect(Math.abs(controller.position.x - beforeX)).toBeLessThan(0.5);
+      expect(tick().slideStarted).toBe(true);
+      tap(1200);
+      tap(1350);
+      expect(tick().dashStarted).toBe(false);
+      expect(Math.abs(controller.position.z - startZ)).toBeLessThan(0.15);
     } finally {
       controller.dispose();
     }
   });
-
-  test("dash charge blocks a second dash until the cooldown refills", () => {
+  test("requires forward motion, takes the diagonal and carries launch speed into a jump", () => {
+    const mapper = new InputMapper(),
+      controller = makeController();
+    try {
+      mapper.keyDown("ShiftLeft");
+      pulse(mapper);
+      expect(controller.update(1 / 60, mapper.update(1 / 60)).slideStarted).toBe(false);
+      expect(controller.getState().speed).toBe(0);
+      mapper.keyDown("KeyD");
+      run(mapper, controller);
+      const x = controller.position.x,
+        z = controller.position.z;
+      pulse(mapper);
+      expect(controller.update(1 / 60, mapper.update(1 / 60)).slideStarted).toBe(true);
+      mapper.keyUp("ShiftLeft");
+      for (let i = 0; i < 7; i++) controller.update(1 / 60, mapper.update(1 / 60));
+      expect(controller.position.x - x).toBeGreaterThan(1.1);
+      expect(controller.position.z - z).toBeGreaterThan(1.1);
+      const speed = controller.getState().speed;
+      expect(speed).toBeGreaterThan(10);
+      expect(speed).toBeLessThan(PACE.slide.speed);
+      mapper.keyDown("Space");
+      expect(controller.update(1 / 60, mapper.update(1 / 60)).jumped).toBe(true);
+      expect(controller.getState().sliding).toBe(false);
+      expect(controller.getState().speed).toBeCloseTo(speed, 0);
+    } finally {
+      controller.dispose();
+    }
+  });
+  test("slide charge blocks a second slide until the cooldown refills", () => {
     const mapper = new InputMapper();
     const controller = makeController();
     try {
+      run(mapper, controller);
       pulse(mapper);
       const first = controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("ShiftLeft");
-      expect(first.dashStarted).toBe(true);
+      mapper.keyUp("KeyC");
+      expect(first.slideStarted).toBe(true);
       expect(first.stamina).toBe(0);
 
       for (let frame = 0; frame < 17; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
       pulse(mapper);
       const early = controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("ShiftLeft");
-      expect(early.dashStarted).toBe(false);
+      mapper.keyUp("KeyC");
+      expect(early.slideStarted).toBe(false);
       expect(early.stamina).toBeGreaterThan(0.35);
       expect(early.stamina).toBeLessThan(0.55);
 
       for (let frame = 0; frame < 30; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
       pulse(mapper);
       const recharged = controller.update(1 / 60, mapper.update(1 / 60));
-      mapper.keyUp("ShiftLeft");
-      expect(recharged.dashStarted).toBe(true);
+      mapper.keyUp("KeyC");
+      expect(recharged.slideStarted).toBe(true);
       expect(recharged.stamina).toBe(0);
     } finally {
       controller.dispose();
     }
   });
 
-  test("a wall stops the dash", () => {
-    const mapper = new InputMapper();
-    const controller = makeController();
+  test("a wall stops the slide and leaves no drift", () => {
+    const mapper = new InputMapper(),
+      controller = makeController();
     try {
-      expect(
-        controller.restorePose({
-          x: 1.9,
-          y: 1.62,
-          z: 0,
-          yaw: -Math.PI / 2,
-          pitch: 0,
-          distanceTravelled: 0,
-        }),
-      ).toBe(true);
+      controller.setDungeon(openDungeon());
+      run(mapper, controller);
       pulse(mapper);
-      expect(controller.update(1 / 60, mapper.update(1 / 60)).dashStarted).toBe(true);
-      mapper.keyUp("ShiftLeft");
-      for (let frame = 0; frame < 10; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
-
-      expect(controller.position.x).toBeGreaterThan(2.7);
-      expect(controller.position.x).toBeLessThan(3.3);
+      expect(controller.update(1 / 60, mapper.update(1 / 60)).slideStarted).toBe(true);
+      for (let i = 0; i < 18; i++) controller.update(1 / 60, mapper.update(1 / 60));
+      expect(controller.position.z).toBeGreaterThan(2.7);
+      expect(controller.position.z).toBeLessThan(3.3);
+      expect(controller.getState().sliding).toBe(false);
+      expect(controller.getState().speed).toBe(0);
     } finally {
       controller.dispose();
     }
@@ -292,6 +315,8 @@ describe("FirstPersonController wall jump", () => {
     const mapper = new InputMapper();
     const controller = makeController();
     try {
+      controller.setDungeon(openDungeon());
+      mapper.keyDown("ShiftLeft");
       expect(
         controller.restorePose({
           x: 2.55,

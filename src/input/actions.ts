@@ -8,6 +8,8 @@ export const PLAYER_ACTIONS = [
   "move",
   "look",
   "jump",
+  "run",
+  "slide",
   "dash",
   "interact",
   "fire",
@@ -23,6 +25,8 @@ export type DiscreteAction = Exclude<PlayerAction, "move" | "look">;
 
 export const DISCRETE_ACTIONS = [
   "jump",
+  "run",
+  "slide",
   "dash",
   "interact",
   "fire",
@@ -44,6 +48,9 @@ export interface ActionState {
 export interface InputFrame {
   moveX: number;
   moveY: number;
+  /** Direction latched on the second press, independent of movement at frame time. */
+  dashX: number;
+  dashY: number;
   lookYaw: number;
   lookPitch: number;
   activeDevice: InputDevice;

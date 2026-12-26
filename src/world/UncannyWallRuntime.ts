@@ -8,6 +8,7 @@ import {
 } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 import { biomeSurfacePalette } from "./BiomeSurfacePalettes.generated";
+import { wallEyeMask } from "./WallGaze";
 import type { UncannyWallAnimationDefinition } from "./UncannyWallCatalog.generated";
 
 export const UNCANNY_WALL_HOLD_MIN_SECONDS = 1;
@@ -166,6 +167,7 @@ export function tagMaterial(
 
 function createMaterialGlsl(
   texture: THREE.Texture,
+  mask: THREE.DataTexture,
   visualProfile: UncannyWallVisualProfile,
 ): THREE.ShaderMaterial {
   const material = new THREE.ShaderMaterial({
@@ -180,12 +182,12 @@ function createMaterialGlsl(
       },
     ]),
     vertexShader: `
-      attribute float uncannyRow;
+      attribute vec2 uncannyGaze; attribute float uncannyRow;
       attribute float uncannyFrameA;
       attribute float uncannyFrameB;
       attribute float uncannyBlend;
       attribute float uncannyVisibility;
-      varying vec2 uncannyUv;
+      varying vec2 uncannyUv; varying vec2 vGaze;
       varying float vUncannyRow;
       varying float vUncannyFrameA;
       varying float vUncannyFrameB;
@@ -193,7 +195,7 @@ function createMaterialGlsl(
       varying float vUncannyVisibility;
       #include <fog_pars_vertex>
       void main() {
-        uncannyUv = uv;
+        uncannyUv = uv; vGaze=uncannyGaze;
         vUncannyRow = uncannyRow;
         vUncannyFrameA = uncannyFrameA;
         vUncannyFrameB = uncannyFrameB;
@@ -206,11 +208,11 @@ function createMaterialGlsl(
       }
     `,
     fragmentShader: `
-      uniform sampler2D uncannyMap;
+      uniform sampler2D uncannyMap; uniform sampler2D gazeMask;
       uniform vec3 uncannySurfaceShadow;
       uniform vec3 uncannySurfaceTint;
       uniform vec3 uncannySurfaceHighlight;
-      varying vec2 uncannyUv;
+      varying vec2 uncannyUv; varying vec2 vGaze;
       varying float vUncannyRow;
       varying float vUncannyFrameA;
       varying float vUncannyFrameB;
@@ -218,10 +220,11 @@ function createMaterialGlsl(
       varying float vUncannyVisibility;
       #include <fog_pars_fragment>
       vec2 atlasUv(float frame) {
-        return vec2(
+        vec2 cell=vec2(
           (frame + uncannyUv.x) * 0.25,
           (3.0 - vUncannyRow + uncannyUv.y) * 0.25
         );
+        return cell - vGaze * texture2D(gazeMask, cell).r;
       }
       void main() {
         vec4 first = texture2D(uncannyMap, atlasUv(vUncannyFrameA));
@@ -269,11 +272,13 @@ function createMaterialGlsl(
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+  material.uniforms.gazeMask = { value: mask };
   return tagMaterial(material, visualProfile, "glsl") as THREE.ShaderMaterial;
 }
 
 function createMaterial(
   texture: THREE.Texture,
+  mask: THREE.DataTexture,
   visualProfile: UncannyWallVisualProfile,
   mode?: ShaderProgramMode,
 ): UncannyWallMaterial {
@@ -285,9 +290,9 @@ function createMaterial(
     const build = requireTslBuilder<
       typeof import("./UncannyWallRuntime.tsl").createUncannyWallMaterialTsl
     >(UNCANNY_WALL_SHADER_FACTORY_ID);
-    return build(texture, visualProfile);
+    return build(texture, visualProfile, mask);
   }
-  return createMaterialGlsl(texture, visualProfile);
+  return createMaterialGlsl(texture, mask, visualProfile);
 }
 
 /** One instanced atlas batch with an independent pause/play clock per wall copy. */
@@ -295,6 +300,7 @@ export class UncannyWallRuntime {
   readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, UncannyWallMaterial>;
   private readonly placements: readonly UncannyWallPlacement[];
   private readonly states: UncannyWallPlaybackState[];
+  private readonly gaze: THREE.InstancedBufferAttribute;
   private readonly frameA: THREE.InstancedBufferAttribute;
   private readonly frameB: THREE.InstancedBufferAttribute;
   private readonly blend: THREE.InstancedBufferAttribute;
@@ -332,12 +338,19 @@ export class UncannyWallRuntime {
     geometry.setAttribute("uncannyBlend", this.blend);
     geometry.setAttribute("uncannyVisibility", this.visibility);
 
+    const mask = wallEyeMask(placements);
+    this.gaze = new THREE.InstancedBufferAttribute(
+      new Float32Array(placements.length * 2),
+      2,
+    ).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("uncannyGaze", this.gaze);
     this.mesh = new THREE.InstancedMesh(
       geometry,
-      createMaterial(texture, visualProfile, mode),
+      createMaterial(texture, mask, visualProfile, mode),
       placements.length,
     );
     this.mesh.name = "Uncanny wall animation batch";
+    this.mesh.material.addEventListener("dispose", () => mask.dispose());
     this.mesh.renderOrder = 6;
     this.mesh.castShadow = false;
     this.mesh.receiveShadow = false;
@@ -377,10 +390,26 @@ export class UncannyWallRuntime {
           1,
         );
         this.visibility.setX(index, fade);
+        if (fade > 0) {
+          // Project in the painting's tangent basis, irrespective of wall orientation.
+          const m = placement.matrix.elements;
+          const dx = viewerPosition.x - placement.x,
+            dz = viewerPosition.z - placement.z;
+          const side = (dx * m[0] + dz * m[2]) / Math.max(0.001, Math.hypot(m[0], m[2]));
+          const height = viewerPosition.y - m[13];
+          const scale = 0.012 / Math.max(0.3, Math.hypot(distance, height));
+          const k = 1 - Math.exp(-7 * deltaSeconds);
+          this.gaze.setXY(
+            index,
+            THREE.MathUtils.lerp(this.gaze.getX(index), side * scale, k),
+            THREE.MathUtils.lerp(this.gaze.getY(index), height * scale * 0.7, k),
+          );
+        }
       } else {
         this.visibility.setX(index, 1);
       }
     }
+    this.gaze.needsUpdate = true;
     this.frameA.needsUpdate = true;
     this.frameB.needsUpdate = true;
     this.blend.needsUpdate = true;

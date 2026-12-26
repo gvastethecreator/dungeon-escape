@@ -245,6 +245,19 @@ export class LightingRig {
     angle: 0,
     active: false,
   };
+  private readonly ember = new THREE.Color(0xff6514);
+  // The floor is centimetres away. Keep the pool of light on the stone below clipping.
+  lowerTorch(fall: number) {
+    this.playerFill.intensity = Math.min(this.playerFill.intensity, 15 * (1 - fall) + 0.36);
+    this.playerBeam.intensity = Math.min(this.playerBeam.intensity, 75 * (1 - fall) + 1.6);
+  }
+  burningBody(power: number, eye: THREE.Vector3) {
+    const fill = this.playerFill;
+    fill.color.lerp(this.ember, power * 0.91);
+    fill.position.lerp(eye, power);
+    fill.position.y -= 0.35 * power;
+    fill.intensity = Math.max(fill.intensity, 12 * power);
+  }
   // Reuse the two real receiving lights. Keep the normal damped pose independent
   // so the flash never trails behind a moving player or changes light counts.
   flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {

@@ -29,6 +29,7 @@ export class RunHud {
   /** Pump delay of the last world step; the save and the hand sprite read it too. */
   shotgunPumpRemaining = 0;
   /** Active surface for the hazard lens (toxin damage over time keeps "toxin"). */
+  poisoned = false;
   hazardKind: HazardSurfaceEffect["kind"] = null;
   private shownHazard: HazardSurfaceEffect["kind"] | undefined;
   private runSecond = -1;
@@ -122,6 +123,7 @@ export class RunHud {
 
   syncHazard(effect: HazardSurfaceEffect): void {
     this.hazardKind = effect.kind;
+    this.poisoned = Boolean(effect.poison);
     if (effect.kind === this.shownHazard) return;
     this.shownHazard = effect.kind;
     const hazardKey = effect.kind ?? "none";
@@ -129,7 +131,6 @@ export class RunHud {
     elements.hazardStatus.textContent = effect.label;
     elements.hazardStatus.dataset.hazard = hazardKey;
     elements.shell.dataset.hazard = hazardKey;
-    elements.hazardOverlay.dataset.hazard = hazardKey;
   }
 
   clearHazard(): void {

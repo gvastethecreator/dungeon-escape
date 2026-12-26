@@ -3,6 +3,8 @@ import type { DungeonData } from "../dungeon/types";
 import {
   ENEMY_ARCHETYPES,
   getEnemyMotion,
+  chargePeriod,
+  spiderBeat,
   isHoverEnemy,
   isLowProfileEnemy,
   type EnemyArchetype,
@@ -34,6 +36,7 @@ export {
 /** Simulation-only enemy body (no Three mesh references). */
 export interface EnemySimBody {
   kind: EnemyKind;
+  hunt?: Hunt;
   position: { x: number; y: number; z: number };
   hitCooldown: number;
   attackPulse: number;
@@ -56,6 +59,7 @@ export interface EnemySimBody {
   stagger?: number;
   /** Chain transfers already taken by this flight. */
   bounces?: number;
+  pushSource?: "run" | "slide" | "dash";
   /** Horizontal fling velocity (m/s) from the last push. */
   flingX?: number;
   flingZ?: number;
@@ -84,6 +88,8 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
 };
 
 export interface EnemySimContext {
+  aim?: Point;
+  onTell?: (enemy: EnemySimBody) => void;
   path?: PursuerPath;
   announcePursuer?: (enemy: EnemySimBody) => void;
   onBodyImpact?: (enemy: EnemySimBody) => void;
@@ -134,7 +140,7 @@ const pursuitInput: PursuerStepInput = {
   baseSpeed: 0,
 };
 const tempDir = { x: 0, z: 0 };
-const tempSide = { x: 0, z: 0 };
+const pathGoal = { x: 0, z: 0 };
 const tempMove = { x: 0, z: 0 };
 const tempPos = { x: 0, y: 0, z: 0 };
 const tempSolidColliders: WorldCollider[] = [];
@@ -175,10 +181,12 @@ export function spiderPounceHeight(
   elapsed: number,
   phase: number,
   attackRange = ENEMY_ARCHETYPES.spider.attackRange,
+  behavior = ENEMY_ARCHETYPES.spider.behavior,
+  elite = false,
 ): number {
   if (distance <= attackRange * 0.9 || distance > 12) return 0;
-  const pulse = Math.max(0, Math.sin(elapsed * 3.45 + phase));
-  return Math.pow(pulse, 7) * 0.3;
+  const t = (spiderBeat(elapsed, phase, behavior, elite) - 0.38) / 0.56;
+  return t > 0 && t < 1 ? 1.2 * t * (1 - t) : 0;
 }
 
 function resolveSimArchetype(kind: EnemyKind, ctx: EnemySimContext): EnemyArchetype {
@@ -258,6 +266,12 @@ function canBodyOccupy(
   return canOccupy(dungeon, tempPos, ctx.tileSize, 0.2, undefined, nearbyColliders);
 }
 
+// Use the canonical body footprint, never the atlas padding or animated scale.
+function bodySize(kind: EnemyKind) {
+  const { width, height } = ENEMY_ARCHETYPES[kind];
+  const area = width * height;
+  return area <= 1.26 ? "small" : area < 1.7 ? "medium" : "large";
+}
 function enemyPushScale(kind: EnemyKind): number {
   return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * PACE.push.weightPerTier);
 }
@@ -269,7 +283,9 @@ function pushEnemy(
   lift: number,
   awayX: number,
   awayZ: number,
+  source: "run" | "slide" | "dash",
 ): void {
+  enemy.pushSource = source;
   const length = Math.hypot(awayX, awayZ) || 1;
   const weight = enemyPushScale(enemy.kind);
   enemy.bounces = 0;
@@ -279,6 +295,10 @@ function pushEnemy(
   enemy.air = Math.max(enemy.air ?? 0, PACE.body.minAir);
   enemy.stagger = PACE.body.stagger + knockback * PACE.body.staggerPerSpeed;
   if (enemy.pursuer) notePursuerPushed(enemy.pursuer, enemy.stagger);
+  if (enemy.hunt) {
+    enemy.hunt.resetCharge();
+    enemy.hunt.gather = 0;
+  }
   enemy.attackPulse = 0;
   enemy.hitCooldown = Math.max(enemy.hitCooldown, PACE.body.hitDelay);
   enemy.moving = false;
@@ -350,6 +370,8 @@ export function stepEnemyFling(
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
   enemy.position.y = enemy.baseY + air;
   enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
+  if (!speed && !air && enemy.pushSource === "slide" && bodySize(enemy.kind) === "large")
+    enemy.roll = 0.16 * Math.sin(((enemy.stagger ?? 0) * Math.PI) / 0.34);
   enemy.scaleX = enemy.baseScale.x;
   enemy.scaleY = enemy.baseScale.y;
   enemy.attackPulse = 0;
@@ -393,7 +415,7 @@ export class Neighbours {
    * Shorten player movement around bodies. A dash instead transfers its force
    * to the first body in the way, without damage, and keeps moving.
    */
-  constrain(start: Point, end: Point, dash: boolean): void {
+  constrain(start: Point, end: Point, push: false | "run" | "slide" | "dash"): void {
     const steps = Math.ceil(Math.hypot(end.x - start.x, end.z - start.z) / PACE.body.step);
     if (!steps) return;
     const sx = (end.x - start.x) / steps;
@@ -414,10 +436,23 @@ export class Neighbours {
         if (!distance) continue;
         const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
         if (inward <= 0) continue;
-        if (dash) {
+        if (push && (push !== "run" || bodySize(body.kind) === "small")) {
+          if (push === "slide" && bodySize(body.kind) === "large") {
+            pushEnemy(body, 0, 0, 0, 0, push);
+            body.air = 0;
+            body.stagger = 0.34;
+            continue;
+          }
           // Split a group around the dash line, including a head-on collision.
-          const side = dx * z > dz * x ? -0.3 : 0.3;
-          pushEnemy(body, PACE.push.speed, PACE.push.lift, dx - dz * side, dz + dx * side);
+          const side = dx * z > dz * x ? 0.74 : -0.74;
+          pushEnemy(
+            body,
+            push === "run" ? 13 : PACE.push.speed,
+            push === "run" ? 3.2 : PACE.push.lift,
+            dx - dz * side,
+            dz + dx * side,
+            push,
+          );
           continue;
         }
         x -= (dx * inward) / distance;
@@ -439,18 +474,62 @@ export class Neighbours {
     }
   }
 
-  around(position: Point): readonly EnemySimBody[] {
-    const x = Math.floor(position.x / PACE.body.cell);
-    const z = Math.floor(position.z / PACE.body.cell);
+  around(position: Point, radius: number = PACE.body.cell): readonly EnemySimBody[] {
+    const cell = PACE.body.cell;
+    const right = Math.floor((position.x + radius) / cell);
+    const bottom = Math.floor((position.z + radius) / cell);
     this.nearby.length = 0;
-    for (let a = x - 1; a <= x + 1; a++) {
-      for (let b = z - 1; b <= z + 1; b++) {
+    for (let a = Math.floor((position.x - radius) / cell); a <= right; a++) {
+      for (let b = Math.floor((position.z - radius) / cell); b <= bottom; b++) {
         for (let i = this.heads[this.key(a, b)]!; i >= 0; i = this.next[i]!) {
           this.nearby.push(this.bodies[i]!);
         }
       }
     }
     return this.nearby;
+  }
+}
+
+class Hunt {
+  homeX: number;
+  homeZ: number;
+  lastX: number;
+  lastZ: number;
+  px: number;
+  pz: number;
+  vx = 0;
+  vz = 0;
+  memory = 0;
+  detour = 0;
+  sightIn = 0;
+  visible = false;
+  clock = 0;
+  locked = false;
+  x = 0;
+  z = 0;
+  gather = 0;
+  signalled = false;
+  constructor(position: Point, player: Point) {
+    this.homeX = position.x;
+    this.homeZ = position.z;
+    this.px = this.lastX = player.x;
+    this.pz = this.lastZ = player.z;
+  }
+  resetCharge() {
+    this.clock = 0;
+    this.locked = false;
+    this.signalled = false;
+  }
+  observe(player: Point, dt: number) {
+    const dx = player.x - this.px,
+      dz = player.z - this.pz;
+    this.px = player.x;
+    this.pz = player.z;
+    const speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+    const scale = speed > 0 && speed < 24 ? Math.min(1, 7 / speed) / dt : 0;
+    this.vx += (dx * scale - this.vx) * Math.min(1, dt * 9);
+    this.vz += (dz * scale - this.vz) * Math.min(1, dt * 9);
+    return speed;
   }
 }
 
@@ -508,6 +587,8 @@ export function tickEnemySim(
         for (const other of grid.around(enemy.position)) {
           if (
             other === enemy ||
+            (enemy.pushSource === "run" && bodySize(other.kind) !== "small") ||
+            (enemy.pushSource === "slide" && bodySize(other.kind) === "large") ||
             other.defeated ||
             other.scaleX <= 0.001 ||
             other.scaleY <= 0.001 ||
@@ -535,6 +616,7 @@ export function tickEnemySim(
             PACE.body.transferLift,
             travelX * forward + sideX * PACE.body.spread,
             travelZ * forward + sideZ * PACE.body.spread,
+            enemy.pushSource ?? "dash",
           );
           contacts += 1;
           enemy.bounces = (enemy.bounces ?? 0) + 1;
@@ -559,7 +641,7 @@ export function tickEnemySim(
     );
     const dx = enemy.position.x - player.x;
     const dz = enemy.position.z - player.z;
-    let distance = Math.hypot(dx, dz);
+    let distance = Math.sqrt(dx * dx + dz * dz);
     let repelActive = repelRadius > 0 && distance < repelRadius;
     let slowActive = !repelActive && slowRadius > 0 && distance < slowRadius;
     nearestThreat = Math.min(nearestThreat, distance);
@@ -586,9 +668,23 @@ export function tickEnemySim(
       }
     }
     let travelled = 0;
-    // Scale perceived distance so frenzy also widens pursuit engagement bands.
-    const motionDistance =
-      detectionRangeMultiplier > 1.001 ? distance / detectionRangeMultiplier : distance;
+    const elite = !!pursuing;
+    const perceived = distance / detectionRangeMultiplier;
+    const inRange = perceived <= archetype.detectionRange;
+    const hunter = enemy.kind === "ratling" || enemy.kind === "carrion-stalker";
+    const h = (enemy.hunt ??= new Hunt(enemy.position, player));
+    h.gather = 0;
+    const speed = hunter || (elite && enemy.kind === "spider") ? h.observe(player, delta) : 0;
+    const hears = hunter && speed > 5.6 && perceived < archetype.detectionRange * 1.23;
+    const charger = enemy.kind === "goblin" || enemy.kind === "zombie-orc";
+    const home =
+      enemy.kind === "bone-slime" &&
+      (Math.hypot(player.x - h.homeX, player.z - h.homeZ) > 5 || !inRange);
+    const watched =
+      enemy.kind === "husk" &&
+      ctx.aim &&
+      distance > archetype.attackRange &&
+      dx * ctx.aim.x + dz * ctx.aim.z > distance * 0.69;
     if (pursuing && enemy.pursuer) {
       pursuitInput.delta = delta;
       pursuitInput.position = enemy.position;
@@ -601,75 +697,150 @@ export function tickEnemySim(
       pursuitInput.slowSpeedMultiplier = slowSpeedMultiplier;
       const move = stepPursuer(enemy.pursuer, pursuitInput, pursuitMove);
       if (move.announce) ctx.announcePursuer?.(enemy);
-      if (dungeon && (previousAttackPulse === 0 || move.fleeing)) {
-        const step = Math.min(
-          move.speed * delta,
-          Math.hypot(move.goalX - enemy.position.x, move.goalZ - enemy.position.z),
-        );
-        const pos = enemy.position;
-        const x = pos.x + move.dirX * step;
-        const z = pos.z + move.dirZ * step;
-        // Slide along the wall until the other axis clears the corner.
-        if (canBodyOccupy(x, pos.y, z, dungeon, ctx)) {
-          pos.x = x;
-          pos.z = z;
-          travelled = step;
-        } else if (x !== pos.x && canBodyOccupy(x, pos.y, pos.z, dungeon, ctx)) {
-          travelled = Math.abs(x - pos.x);
-          pos.x = x;
-        } else if (canBodyOccupy(pos.x, pos.y, z, dungeon, ctx)) {
-          travelled = Math.abs(z - pos.z);
-          pos.z = z;
-        }
+    }
+    h.sightIn -= delta;
+    if (h.sightIn <= 0 && (inRange || elite)) {
+      h.visible = !dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize);
+      h.sightIn = 0.11 + 0.05 * Math.abs(Math.sin(enemy.phase));
+    }
+    const seen = inRange && h.visible;
+    if (seen || hears) {
+      h.lastX = player.x;
+      h.lastZ = player.z;
+      h.memory = hunter ? 3.2 : 1.1;
+    } else h.memory = Math.max(0, h.memory - delta);
+    const active = elite || seen || hears || h.memory > 0;
+    const returning =
+      home && Math.hypot(h.homeX - enemy.position.x, h.homeZ - enemy.position.z) > 0.15;
+    const clock = charger ? h.clock : elapsed;
+
+    if (charger && (!active || repelActive)) h.resetCharge();
+    const locked = charger && h.locked;
+    if (
+      dungeon &&
+      (previousAttackPulse === 0 || repelActive) &&
+      (repelActive || returning || (active && !home && !watched))
+    ) {
+      const motion = getEnemyMotion(
+        enemy.kind,
+        Math.min(distance, archetype.detectionRange),
+        clock,
+        enemy.phase,
+        archetype,
+        elite,
+      );
+      const pos = enemy.position;
+      const seekPath =
+        !repelActive && !returning && (h.detour > 0 || !h.visible) && (elite || hears || seen);
+      if (!locked) h.detour = Math.max(0, h.detour - delta);
+      const routing =
+        seekPath && (elite ? pursuitMove.usesPath : ctx.path?.nextStepInto(pos, pathGoal));
+      if (routing && elite) {
+        pathGoal.x = pursuitMove.goalX;
+        pathGoal.z = pursuitMove.goalZ;
       }
-    } else {
-      const motion = getEnemyMotion(enemy.kind, motionDistance, elapsed, enemy.phase, archetype);
-      if (motion.speedMultiplier > 0 && dungeon && (previousAttackPulse === 0 || repelActive)) {
-        // An active protection field reverses pursuit inside its safety radius.
-        // Keep a small lateral component so several enemies do not stack on one line.
-        const flee = repelActive;
-        if (flee && distance <= 1e-4) {
-          // A just-spawned enemy can share the player's cell. Give it a stable
-          // escape heading so the ward still creates space on the first tick.
-          const escapeAngle = enemy.phase + enemy.position.x * 0.7 + enemy.position.z * 0.31;
-          tempDir.x = Math.cos(escapeAngle);
-          tempDir.z = Math.sin(escapeAngle);
-        } else {
-          tempDir.x = flee ? enemy.position.x - player.x : player.x - enemy.position.x;
-          tempDir.z = flee ? enemy.position.z - player.z : player.z - enemy.position.z;
+      const lead =
+        (hunter || (elite && enemy.kind === "spider")) && seen && distance > 1.6
+          ? Math.min(elite ? 0.83 : 0.53, distance * 0.11)
+          : 0;
+      const targetX = returning
+        ? h.homeX
+        : routing
+          ? pathGoal.x
+          : seen || elite
+            ? player.x + h.vx * lead
+            : h.lastX;
+      const targetZ = returning
+        ? h.homeZ
+        : routing
+          ? pathGoal.z
+          : seen || elite
+            ? player.z + h.vz * lead
+            : h.lastZ;
+      tempDir.x = repelActive ? dx : targetX - pos.x;
+      tempDir.z = repelActive ? dz : targetZ - pos.z;
+      const length = Math.sqrt(tempDir.x * tempDir.x + tempDir.z * tempDir.z);
+      if (length > 0.0001) {
+        tempDir.x /= length;
+        tempDir.z /= length;
+      } else if (repelActive) {
+        tempDir.x = Math.cos(enemy.phase);
+        tempDir.z = Math.sin(enemy.phase);
+      }
+      const direct = repelActive || returning || (!locked && (routing || (!seen && !elite)));
+      const factor = direct ? 1 : motion.speedMultiplier;
+      if (!direct) {
+        h.gather = motion.gather ?? 0;
+        if (h.gather > 0 && !h.signalled && distance < 9 && enemy.phaseVisibility > 0.5) {
+          ctx.onTell?.(enemy);
+          h.signalled = true;
         }
-        const len = Math.hypot(tempDir.x, tempDir.z);
-        if (len > 1e-4) {
-          tempDir.x /= len;
-          tempDir.z /= len;
+        if (!h.gather) h.signalled = false;
+        if (charger) {
+          if (!locked && (h.gather > 0 || motion.charging)) {
+            h.locked = true;
+            h.x = tempDir.x;
+            h.z = tempDir.z;
+          }
+          h.clock += delta;
+          if (h.clock >= chargePeriod(enemy.kind, elite)) h.resetCharge();
         }
-        tempSide.x = -tempDir.z;
-        tempSide.z = tempDir.x;
-        const forward = flee ? Math.max(0.84, Math.abs(motion.forward)) : motion.forward;
-        const strafe = flee ? motion.strafe * 0.18 : motion.strafe;
-        tempMove.x = tempDir.x * forward + tempSide.x * strafe;
-        tempMove.z = tempDir.z * forward + tempSide.z * strafe;
-        const mLen = Math.hypot(tempMove.x, tempMove.z);
-        if (mLen > 1e-4) {
-          tempMove.x /= mLen;
-          tempMove.z /= mLen;
+      } else if (charger) h.resetCharge();
+      const forward = direct ? 1 : motion.forward;
+      const side = direct ? 0 : motion.strafe;
+      tempMove.x = tempDir.x * forward - tempDir.z * side;
+      tempMove.z = tempDir.z * forward + tempDir.x * side;
+      if (h.locked) {
+        tempMove.x = h.x;
+        tempMove.z = h.z;
+      }
+      const mag = Math.sqrt(tempMove.x * tempMove.x + tempMove.z * tempMove.z);
+      if (mag > 0.0001 && factor > 0) {
+        const rate = elite
+          ? pursuitMove.speed
+          : archetype.speed *
+            pursuitSpeedMultiplier *
+            (repelActive ? repelSpeedMultiplier : slowActive ? slowSpeedMultiplier : 1);
+        // Do not overtake a sprint, even with both biome and frenzy bonuses.
+        const speed = repelActive ? rate : Math.min(6.45, rate * factor);
+        const step = Math.min(speed * delta, direct && !repelActive ? length : Infinity);
+        let sx = (tempMove.x * step) / mag,
+          sz = (tempMove.z * step) / mag;
+        if (!h.locked && !repelActive && enemies.length > 1 && distance < 9) {
+          // The grid holds start-of-tick positions. Include the fastest stride.
+          for (const other of grid.around(pos, Math.min(PACE.body.cell, 0.7 + delta * 6.45))) {
+            if (other === enemy || other.phaseVisibility < 0.2 || other.defeated) continue;
+            const ax = pos.x - other.position.x,
+              az = pos.z - other.position.z;
+            const gap = ax * ax + az * az;
+            if (gap >= 0.49) continue;
+            const weight = (0.49 - gap) * step * 4;
+            sx += weight * (ax || Math.sin(enemy.phase) * 0.12);
+            sz += weight * (az || Math.cos(enemy.phase) * 0.12);
+          }
+          if (sx * sx + sz * sz > step * step) {
+            const limit = step / Math.hypot(sx, sz);
+            sx *= limit;
+            sz *= limit;
+          }
         }
-        const step =
-          archetype.speed *
-          motion.speedMultiplier *
-          delta *
-          pursuitSpeedMultiplier *
-          (flee ? repelSpeedMultiplier : slowActive ? slowSpeedMultiplier : 1);
-        tempPos.x = enemy.position.x + tempMove.x * step;
-        tempPos.y = enemy.position.y;
-        tempPos.z = enemy.position.z + tempMove.z * step;
-        const nearbyColliders = ctx.solidColliderIndex
-          ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
-          : solidColliders;
-        if (canOccupy(dungeon, tempPos, tileSize, 0.2, undefined, nearbyColliders)) {
-          enemy.position.x = tempPos.x;
-          enemy.position.z = tempPos.z;
+        if (canBodyOccupy(pos.x + sx, pos.y, pos.z + sz, dungeon, ctx)) {
+          pos.x += sx;
+          pos.z += sz;
           travelled = step;
+        } else if (h.locked) {
+          // Hitting stone cancels the run. Never slide a charge around a corner.
+          h.clock = Math.max(h.clock, enemy.kind === "goblin" ? 1.72 : 2.48);
+          h.detour = 1.25;
+        } else {
+          if (sx && canBodyOccupy(pos.x + sx, pos.y, pos.z, dungeon, ctx)) {
+            pos.x += sx;
+            travelled = Math.abs(sx);
+          } else if (sz && canBodyOccupy(pos.x, pos.y, pos.z + sz, dungeon, ctx)) {
+            pos.z += sz;
+            travelled = Math.abs(sz);
+          }
+          if (!routing && !returning) h.detour = 0.63;
         }
       }
     }
@@ -684,8 +855,15 @@ export function tickEnemySim(
         ? Math.sin(elapsed * 2.8 + enemy.phase) * (enemy.kind === "ghost" ? 0.12 : 0.08)
         : 0;
     const pounce =
-      enemy.kind === "spider"
-        ? spiderPounceHeight(distance, elapsed, enemy.phase, archetype.attackRange)
+      enemy.kind === "spider" && enemy.moving && !repelActive
+        ? spiderPounceHeight(
+            distance,
+            elapsed,
+            enemy.phase,
+            archetype.attackRange,
+            archetype.behavior,
+            elite,
+          )
         : 0;
     const flight = enemy.kind === "imp" ? impFlightOffset(distance, elapsed, enemy.phase) : 0;
     const heavy =
@@ -700,6 +878,12 @@ export function tickEnemySim(
     enemy.scaleY =
       enemy.baseScale.y *
       (1 + breath * 0.026 - Math.abs(gait) * 0.018 + attack * 0.04 - Math.abs(crawl) * 0.025);
+    if (h.gather > 0) {
+      const crouch = h.gather * h.gather * 0.18;
+      enemy.position.y -= enemy.scaleY * crouch * 0.41;
+      enemy.scaleY *= 1 - crouch;
+      enemy.scaleX *= 1 + crouch * 0.6;
+    }
     const sway =
       enemy.kind === "white-eyed-shadow"
         ? 0.052
@@ -722,6 +906,11 @@ export function tickEnemySim(
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =
       (!pursuing || pursuitMove.canStrike) &&
+      (!charger ||
+        !h.locked ||
+        (h.gather === 0 &&
+          h.clock < (enemy.kind === "goblin" ? 1.72 : 2.48) &&
+          (player.x - enemy.position.x) * h.x + (player.z - enemy.position.z) * h.z > 0)) &&
       !repelActive &&
       distance < archetype.attackRange &&
       enemy.phaseVisibility >= 0.82 &&
@@ -746,6 +935,8 @@ export function tickEnemySim(
     if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
       enemy.hitCooldown = archetype.attackCooldown;
       enemy.attackPulse = 1;
+      ctx.onTell?.(enemy);
+      if (charger) h.resetCharge();
     }
   }
 

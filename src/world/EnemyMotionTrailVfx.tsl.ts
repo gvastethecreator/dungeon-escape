@@ -27,7 +27,7 @@ const ENEMY_MOTION_TRAIL_TSL_CACHE_KEY = "enemy-motion-trail-black-atlas-tsl-v1"
 
 /**
  * TSL / WebGPU path: same atlas UV uniform + trail alpha via MeshBasicNodeMaterial.
- * `colorNode` replaces diffuseColor — keep map alpha, force RGB black.
+ * `colorNode` replaces diffuseColor — keep map alpha and tint only the reflected exposure.
  *
  * Requires geometry attribute `aTrailAlpha` (float).
  */
@@ -44,9 +44,10 @@ export function createEnemyTrailMaterialTsl(map: THREE.Texture): EnemyBillboardA
   material.contextNode = replaceDefaultUV(() =>
     uEnemyAtlasFrame.xy.add(uv().mul(uEnemyAtlasFrame.zw)),
   );
-  // Keep authored silhouette alpha from the atlas; paint the body pure black.
-  material.colorNode = vec4(vec3(0), texture(map).a);
-  material.opacityNode = materialOpacity.mul(clamp(trailAlpha, float(0), float(1)));
+  const sample = texture(map);
+  const silver = vec3(0.49, 0.64, 0.77).mul(sample.rgb.dot(vec3(0.6, 1.1, 0.3)).add(0.065));
+  material.colorNode = vec4(trailAlpha.lessThan(0).select(silver, vec3(0)), sample.a);
+  material.opacityNode = materialOpacity.mul(clamp(trailAlpha.abs(), float(0), float(1)));
   material.customProgramCacheKey = () => ENEMY_MOTION_TRAIL_TSL_CACHE_KEY;
   material.needsUpdate = true;
   return material;

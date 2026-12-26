@@ -21,17 +21,20 @@ function turbulence(x: number, y: number) {
 }
 
 // Bake at load. Both renderers use the same nearest-filtered RGBA pixels.
-export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar") {
-  const side = kind === "fire" ? 96 : 48,
+export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak") {
+  const side = kind === "fire" ? 80 : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
   for (let tile = 0; tile < count; tile++) {
     const jets = (
       [
-        [2.23 + 0.26 * hash(tile, 1), 0.86, 0.29],
+        [2.23 + 0.26 * hash(tile, 1), 0.98, 0.21],
         [0.36 + hash(tile, 2) * 0.65, 0.45 + 0.31 * hash(tile, 3), 0.115],
         [-2.97 + 0.44 * hash(tile, 4), 0.43 + 0.27 * hash(tile, 5), 0.095],
-        [1.47 + 0.25 * hash(tile, 6), 0.48, 0.13],
+        [1.47 + 0.25 * hash(tile, 6), 0.83, 0.096],
+        [-1.95 + hash(tile, 7) * 0.52, 0.71, 0.058],
+        [-0.88 + hash(tile, 9) * 0.65, 0.89, 0.115],
+        [2.82 + hash(tile, 10) * 0.24, 0.73, 0.064],
       ] as const
     ).map(([angle, len, width]) => ({
       c: Math.cos(angle),
@@ -51,27 +54,39 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar") {
         let g = 255,
           b = 255;
         if (kind === "fire") {
-          let heat = 1.72 - 5.2 * d;
+          const distortion = 0.19 * (turbulence(y + tile, x) - 0.5);
+          let heat = 2.04 - 4.7 * d;
           for (const { c, s, len, width } of jets) {
             const u = (x * c + y * s) / len;
             if (u <= 0 || u >= 1) continue;
-            const cross = Math.abs(y * c - x * s + 0.08 * (turbulence(y + tile, x) - 0.5));
-            const radius = width * (0.27 + 0.93 * Math.sin(Math.PI * Math.pow(u, 1.25)));
-            heat = Math.max(heat, 1.32 - 0.68 * u - cross / radius);
+            const cross = Math.abs(y * c - x * s + distortion);
+            const radius = width * (0.105 + 1.28 * (1 - u) ** 0.8);
+            heat = Math.max(heat, 1.46 - 0.96 * u - cross / radius);
           }
-          heat += (n - 0.48) * 1.48;
+          heat += (n - 0.49) * 2.36;
           const halo = Math.exp(-5 * d * d);
-          alpha = Math.max(0.36 * halo, smooth(heat, -0.18, 0.28)) * (1 - smooth(d, 0.79, 1));
+          alpha = Math.max(0.23 * halo, smooth(heat, -0.18, 0.28)) * (1 - smooth(d, 0.79, 1));
           g = 53 + 202 * smooth(heat, 0.02, 1);
           b = 9 + 246 * smooth(heat, 0.44, 1.22);
         } else if (kind === "smoke") {
           alpha = smooth(n - 0.64 * d, 0.015, 0.64) * (1 - smooth(d, 0.56, 1));
+        } else if (kind === "streak") {
+          const spine = x + 0.08 * Math.sin(y * 7) + 0.24 * (n - 0.5);
+          const trail =
+            Math.abs(spine) < 0.11 + 0.43 * Math.exp(-9 * (y - 0.38) ** 2) + 0.25 * (n - 0.45);
+          const fingers =
+            (Math.abs(spine - 0.46) < 0.075 && y > -0.53) ||
+            (Math.abs(spine + 0.52) < 0.092 && y > -0.26);
+          alpha = (trail || fingers || n > 0.72) && d < 0.97 ? 1 : 0;
         } else if (kind === "scar") {
           alpha = 1 - smooth(d + (n - 0.5) * 0.71, 0.4, 0.68);
         } else if (kind === "glow") {
           alpha = Math.exp(-5 * d * d) * (1 - smooth(d, 0.67, 1));
         } else alpha = 1 - smooth(d, 0.28, 1);
-        bytes.set([255, g, b, Math.round(255 * alpha)], k);
+        bytes.set(
+          [255, Math.floor(g / 17) * 17, Math.floor(b / 17) * 17, Math.round(7 * alpha) * 36],
+          k,
+        );
       }
   }
   const map = new THREE.DataTexture(bytes, side * count, side);
@@ -91,14 +106,14 @@ export function createMuzzlePlume() {
     blending: THREE.AdditiveBlending,
   });
   tagOwnedMaterialTextures(material, [map]);
-  const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.71, 0.71), material);
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(1.31, 1.31), material);
   flash.name = "Shotgun muzzle flash";
   flash.position.z = -0.025;
   // A second, foreshortened volume shoots past the sight along the barrel.
   const jet = new THREE.Mesh(flash.geometry, material);
   jet.position.set(0, 0.013, -0.285);
   jet.scale.setScalar(0.73);
-  jet.rotation.z = 0.28;
+  jet.rotation.z = 1.31;
   flash.add(jet);
   return flash;
 }

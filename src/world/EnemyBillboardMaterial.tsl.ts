@@ -5,9 +5,10 @@ import { coatWGSL } from "./CreatureCoat";
  */
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
-import { MeshStandardNodeMaterial } from "three/webgpu";
+import { MeshStandardNodeMaterial, type Node } from "three/webgpu";
 import {
   Fn,
+  normalMap,
   sin,
   wgslFn,
   attribute,
@@ -100,7 +101,11 @@ export function createEnemyBillboardMaterialTsl(
   const ordinary = eyes.x.equal(0).or(eyes.y.lessThan(0));
   const shade = select(ordinary, float(1), float(look.albedo));
   const pixel = vec2(shifted.x, uv().y.oneMinus()).mul(160);
-  const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, eyes.zw));
+  const extra = attribute<"vec4">("aExtraEyes", "vec4");
+  const iris = attribute<"vec2">("aIris", "vec2");
+  const primary = min(distance(pixel, abs(eyes.xy)), distance(pixel, abs(eyes.zw)));
+  const secondary = min(distance(pixel, extra.xy), distance(pixel, extra.zw)).mul(1.42);
+  const d = min(primary, secondary).mul(look.eyeRadius).div(max(iris.x, 0.1));
   const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
   const core = smoothstep(0, look.eyeRadius, d).oneMinus();
   const tint = uniform(material.userData.creatureLight!);
@@ -113,7 +118,7 @@ export function createEnemyBillboardMaterialTsl(
     .mul(smoothstep(0.18, 0.75, mark).mul(0.52).add(0.14));
   const red = spark
     .mul(select(ordinary, float(0.31), float(1)))
-    .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)));
+    .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.31)), float(0)));
   const texel = texture(map, atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)));
   // The WebGPU diffuse pass otherwise washes the icy highlights toward white.
   const albedo = Fn(() => {
@@ -122,7 +127,28 @@ export function createEnemyBillboardMaterialTsl(
     return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
   })();
   const surface = albedo.mul(shade).mul(min(coat.z, 0).mul(0.94).add(1));
-  nodeMaterial.colorNode = vec4(surface, texel.a);
+  let shaftLight: Node<"vec3"> = vec3(0);
+  if (material.normalMap) {
+    const shape = texture(
+      material.normalMap,
+      atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
+    );
+    const shaft = attribute<"vec2">("aShaft", "vec2");
+    const edgeLight = max(float(0), dot(shape.xy.mul(2).sub(1), shaft));
+    shaftLight = vec3(0.16, 0.32, 0.55)
+      .mul(edgeLight)
+      .mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
+    const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
+    nodeMaterial.normalNode = normalMap(
+      vec3(shape.xy.sub(0.5).mul(1.46).add(0.5), shape.z.sub(rim)),
+    );
+    nodeMaterial.roughnessNode = select(
+      eyes.x.greaterThan(0).and(d.lessThan(2.2)),
+      float(0.28),
+      float(0.96),
+    );
+    nodeMaterial.colorNode = vec4(surface.mul(shape.a.mul(0.73).add(0.34)), texel.a);
+  } else nodeMaterial.colorNode = vec4(surface, texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))
     .mul(smoothstep(0.5, 0.92, depth));
@@ -143,8 +169,12 @@ export function createEnemyBillboardMaterialTsl(
     baseRgb,
     emission
       .mul(shade)
+      .add(shaftLight)
       .add(markings)
-      .add(mix(red, hotEyes, coat.w)),
+      .add(mix(red, hotEyes, coat.w).mul(iris.y))
+      .add(
+        vec3(1, 0.41, 0.06).mul(select(eyes.w.lessThan(0), core.mul(8).add(glow.mul(2)), float(0))),
+      ),
   );
   nodeMaterial.customProgramCacheKey = () => ENEMY_BILLBOARD_TSL_CACHE_KEY;
   nodeMaterial.needsUpdate = true;

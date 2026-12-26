@@ -26,7 +26,9 @@ describe("footstep surface", () => {
       new URL("../src/player/FirstPersonController.ts", import.meta.url),
     ).text();
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(controller).toContain("this.verticalState.grounded && !landed ? movedDistance : 0");
+    expect(controller).toContain(
+      "this.verticalState.grounded && !landed && !this.slideSpeed && !dashing ? movedDistance : 0",
+    );
     expect(main).toContain("simulationActive && result.footstep");
     expect(main).not.toContain("result.footstep || result.landed");
   });

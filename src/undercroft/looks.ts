@@ -1,4 +1,3 @@
-import type { RoomBeatKind } from "../dungeon/types";
 import type { BiomeId } from "../systems/BiomeIdentity";
 
 /** One stone cell beside the floor, ready for a few strokes of the pen. */
@@ -30,9 +29,8 @@ export interface Look {
   /** Second ink. Its red channel must differ from `ink`: the print keeps only two tones. */
   faint: string;
   route: string;
-  wash: Partial<Record<RoomBeatKind, string>>;
   liquid: string;
-  rim: "torn" | "burnt" | "cut";
+
   hatch: Hatch;
   mark: FloorMark;
 }
@@ -188,137 +186,24 @@ const ripples: FloorMark = (c, x, y, s, h) => {
   c.quadraticCurveTo(x + s * 1.5, y + s, x + s * 2, y + s * 0.5);
 };
 
+const slate = {
+  paper: [7, 7, 7],
+  light: "#080808",
+  ink: "#ffffff",
+  faint: "#696969",
+  route: "#ffc462",
+  liquid: "#181818",
+} as const;
 export const LOOKS: Record<BiomeId, Look> = {
-  ancient: {
-    paper: [190, 172, 134],
-    light: "#d8c9a3",
-    ink: "#1b140e",
-    faint: "#5c4a33",
-    route: "#a3231a",
-    wash: { arena: "#b8452f", treasure: "#c08a1e", key: "#7d5a8c", safe: "#8c8a4a" },
-    liquid: "#8f9a86",
-    rim: "torn",
-    hatch: weave,
-    mark: slabs,
-  },
-  molten: {
-    paper: [38, 27, 23],
-    light: "#4a332a",
-    ink: "#f0cfa4",
-    faint: "#a5673f",
-    route: "#ff7a2e",
-    wash: { arena: "#a83218", treasure: "#a87a1c", key: "#77508a", safe: "#6b5a44" },
-    liquid: "#d4541a",
-    rim: "burnt",
-    hatch: flames,
-    mark: cracks,
-  },
-  frost: {
-    paper: [178, 180, 177],
-    light: "#dfe1dd",
-    ink: "#1a1c1f",
-    faint: "#5f6466",
-    route: "#a8202c",
-    wash: { arena: "#b04a4a", treasure: "#b08c2c", key: "#77628c", safe: "#8f9a88" },
-    liquid: "#a9bcc4",
-    rim: "torn",
-    hatch: splinters,
-    mark: glaze,
-  },
-  grim: {
-    paper: [134, 128, 124],
-    light: "#b9b2a8",
-    ink: "#141110",
-    faint: "#4d4542",
-    route: "#8e1420",
-    wash: { arena: "#9c3a34", treasure: "#a37a2a", key: "#6a5478", safe: "#7f7c62" },
-    liquid: "#6f7d72",
-    rim: "torn",
-    hatch: crosses,
-    mark: specks,
-  },
-  verdant: {
-    paper: [160, 158, 112],
-    light: "#cfcb95",
-    ink: "#181c0e",
-    faint: "#4f5a2c",
-    route: "#a62a16",
-    wash: { arena: "#b04a2c", treasure: "#c29420", key: "#76578a", safe: "#8b9450" },
-    liquid: "#8fa27c",
-    rim: "torn",
-    hatch: stems,
-    mark: tufts,
-  },
-  ash: {
-    paper: [142, 136, 130],
-    light: "#c4bdb4",
-    ink: "#171514",
-    faint: "#5a5350",
-    route: "#b8401c",
-    wash: { arena: "#b05232", treasure: "#ab8236", key: "#6f5f80", safe: "#8b8676" },
-    liquid: "#8d8a88",
-    rim: "burnt",
-    hatch: grains,
-    mark: cracks,
-  },
-  iron: {
-    paper: [150, 122, 100],
-    light: "#c8ab8c",
-    ink: "#170f0b",
-    faint: "#5e3c28",
-    route: "#8f1a12",
-    wash: { arena: "#a8402a", treasure: "#c0902c", key: "#6e5480", safe: "#8c7f5c" },
-    liquid: "#7c7a70",
-    rim: "cut",
-    hatch: plates,
-    mark: slabs,
-  },
-  obsidian: {
-    paper: [30, 25, 34],
-    light: "#3c3344",
-    ink: "#ded0e4",
-    faint: "#84708f",
-    route: "#ff5b45",
-    wash: { arena: "#96303a", treasure: "#94722a", key: "#6f55a0", safe: "#565060" },
-    liquid: "#5b3f78",
-    rim: "burnt",
-    hatch: shards,
-    mark: cracks,
-  },
-  sunken: {
-    paper: [122, 142, 134],
-    light: "#b3c4b9",
-    ink: "#0e1716",
-    faint: "#3d5550",
-    route: "#9c2a1c",
-    wash: { arena: "#a8503c", treasure: "#b0923c", key: "#665a86", safe: "#84907a" },
-    liquid: "#6f9a9a",
-    rim: "torn",
-    hatch: tide,
-    mark: ripples,
-  },
-  fungal: {
-    paper: [172, 148, 152],
-    light: "#d6bdbb",
-    ink: "#24121c",
-    faint: "#6d4458",
-    route: "#a0202e",
-    wash: { arena: "#b04848", treasure: "#bd8c34", key: "#76509a", safe: "#94886c" },
-    liquid: "#a98a9c",
-    rim: "torn",
-    hatch: caps,
-    mark: specks,
-  },
-  backrooms: {
-    paper: [196, 178, 104],
-    light: "#e2d38c",
-    ink: "#2a220c",
-    faint: "#7d6a2c",
-    route: "#b02a18",
-    wash: { arena: "#bd5a30", treasure: "#c98e14", key: "#80608c", safe: "#a39c50" },
-    liquid: "#b5ab72",
-    rim: "cut",
-    hatch: wallpaper,
-    mark: specks,
-  },
+  ancient: { ...slate, hatch: weave, mark: slabs },
+  molten: { ...slate, hatch: flames, mark: cracks },
+  frost: { ...slate, hatch: splinters, mark: glaze },
+  grim: { ...slate, hatch: crosses, mark: specks },
+  verdant: { ...slate, hatch: stems, mark: tufts },
+  ash: { ...slate, hatch: grains, mark: cracks },
+  iron: { ...slate, hatch: plates, mark: slabs },
+  obsidian: { ...slate, hatch: shards, mark: cracks },
+  sunken: { ...slate, hatch: tide, mark: ripples },
+  fungal: { ...slate, hatch: caps, mark: specks },
+  backrooms: { ...slate, hatch: wallpaper, mark: specks },
 };

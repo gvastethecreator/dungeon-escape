@@ -235,8 +235,11 @@ describe("shotgun", () => {
       expect(vfx.flash).toBe(false);
       expect(batch("Shotgun stone scars").count).toBe(SHOTGUN_PELLET_COUNT);
       expect(batch("Shotgun smoke").count).toBeGreaterThan(0);
-      vfx.update(0.25);
+      const port = new THREE.Group();
+      port.position.set(origin.x + 0.7, origin.y, origin.z);
+      vfx.update(0.25, origin, 0.25, 0, port);
       expect(shell.visible).toBe(true);
+      expect(shell.position.x).toBeCloseTo(port.position.x, 1);
       const first = shell.position.clone();
       for (let i = 0; i < 100; i++) vfx.update(0.02);
       expect(shell.position.y).toBeLessThan(first.y);
@@ -314,6 +317,9 @@ describe("shotgun", () => {
     expect(assembly.root.getObjectByName("Shotgun stock")).toBeTruthy();
     expect(assembly.root.getObjectByName("Shotgun muzzle socket")).toBe(assembly.muzzle);
     expect(assembly.pump.name.length).toBeGreaterThan(0);
+    expect(assembly.root.getObjectByName("Shotgun shell port socket")).toBe(assembly.shellPort);
+    expect(assembly.root.getObjectByName("Shotgun grip socket")).toBe(assembly.grip);
+    expect(assembly.pump.getObjectByName("Shotgun pump socket")).toBe(assembly.pumpGrip);
     const bounds = new THREE.Box3().setFromObject(assembly.root);
     const pump = assembly.pump;
     const beforeMeshes: THREE.Mesh[] = [];

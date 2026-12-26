@@ -1,0 +1,218 @@
+import { listBiomeIds } from "../systems/BiomeIdentity";
+import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
+
+/** The hall lives in the light shell. Keep it mounted through engine handoff. */
+export function lightThreshold(welcome: HTMLElement) {
+  const canvas = document.createElement("canvas");
+  canvas.className = "hall-light";
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.width = 836;
+  canvas.height = 470;
+  welcome.append(canvas);
+  const c = canvas.getContext("2d")!;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const picker = document.getElementById("welcome-biome-picker")!;
+  const home = document.getElementById("welcome-home")!;
+  // Let the browser decode the tiles during menu navigation, off the click path.
+  const start = document.getElementById("welcome-new")!;
+  function warmCovers() {
+    start.removeEventListener("pointerenter", warmCovers);
+    start.removeEventListener("focus", warmCovers);
+    for (const id of listBiomeIds()) {
+      const cover = new Image();
+      cover.fetchPriority = "low";
+      cover.src = biomeScreenArtSrc(id, "main");
+      void cover.decode().catch(() => undefined);
+    }
+  }
+  start.addEventListener("pointerenter", warmCovers);
+  start.addEventListener("focus", warmCovers);
+  const lamp = document.createElement("div");
+  lamp.className = "hall-lamp";
+  welcome.prepend(lamp);
+  let x = 0,
+    y = 0,
+    last = 0,
+    frame = 0,
+    struck = -2000;
+  function glow(px: number, py: number, r: number, color: string) {
+    const light = c.createRadialGradient(px, py, 0, px, py, r);
+    light.addColorStop(0, color);
+    light.addColorStop(1, "transparent");
+    c.fillStyle = light;
+    c.fillRect(px - r, py - r, r * 2, r * 2);
+  }
+  function paint(now: number) {
+    frame = requestAnimationFrame(paint);
+    if (now - last < 40) return;
+    last = now;
+    const t = now / 1000;
+    c.clearRect(0, 0, 836, 470);
+    const pulse = 0.76 + 0.14 * Math.sin(t * 13) + 0.1 * Math.cos(t * 21);
+    lamp.style.opacity = String(pulse);
+    c.globalCompositeOperation = "lighter";
+    for (const [a, b, size] of [
+      [46, 245, 1],
+      [742, 287, 0.48],
+      [378, 91, 0.27],
+    ] as const) {
+      glow(a, b, size * (96 + 32 * pulse), "#ff601733");
+      for (let i = 0; i < 55 * size; i++) {
+        const s = (t * (0.42 + (i % 7) * 0.07) + i * 0.38197) % 1;
+        const px = Math.round(
+          a + size * (Math.cos(i * 43) * 24 + Math.sin(i + t * 4) * 5 + 16 * s * s),
+        );
+        const py = Math.round(b - size * (103 * s + 8 * Math.cos(i)));
+        c.fillStyle = s < 0.48 ? "#ffb943bd" : "#ff630e80";
+        c.fillRect(px, py, s < 0.2 ? 2 : 1, s < 0.62 ? 2 : 1);
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const u = (t * 0.034 + i * 0.147) % 1;
+      glow(936 * u - 50, 389 + 25 * Math.sin(u * 12 + i), 100, "#a6a0aa0e");
+    }
+    c.globalCompositeOperation = "source-over";
+    for (const [a, b, r, phase] of [
+      [632, 154, 3, 0],
+      [645, 157, 3, 0],
+      [518, 125, 2, 1],
+      [524, 125, 2, 1],
+      [403, 264, 2, 2],
+      [413, 264, 2, 2],
+    ] as const) {
+      const blink = (t + phase * 1.53) % 4.72 < 0.14;
+      const dy = Math.round(y + Math.sin(t * 2.6 + phase) * 0.62);
+      c.fillStyle = "#261610";
+      c.fillRect(a - r, b - 1, 2 * r + 1, 3);
+      if (blink) continue;
+      glow(a, b, 10, "#ff7a186e");
+      c.fillStyle = "#ff9e32";
+      c.fillRect(a - r + 1, b, 2 * r - 1, 1);
+      c.fillRect(a - 1, b - 1, 3, 3);
+      c.fillStyle = "#fff8b0";
+      c.fillRect(a + Math.round(x * r * 0.65) - 1, b - 1 + dy, 2, 2);
+    }
+    const fall = (now - struck) / 640;
+    if (fall < 1) {
+      c.fillStyle = `rgba(223,180,117,${1 - fall})`;
+      for (let i = 0; i < 52; i++)
+        c.fillRect(
+          91 + ((i * 41) % 262) + Math.sin(i) * fall * 22,
+          128 + Math.cos(i) * 8 + fall * fall * (90 + i * 2),
+          2,
+          2,
+        );
+    }
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    const lit = !welcome.hidden && picker.hidden && !document.hidden && !motion.matches;
+    canvas.hidden = !lit;
+    if (lit) frame = requestAnimationFrame(paint);
+  }
+  const changes = new MutationObserver(sync);
+  for (const root of [welcome, picker]) changes.observe(root, { attributeFilter: ["hidden"] });
+  motion.addEventListener("change", sync);
+  document.addEventListener("visibilitychange", sync);
+  welcome.addEventListener("pointermove", (e) => {
+    x = (e.clientX / innerWidth) * 2 - 1;
+    y = (e.clientY / innerHeight) * 2 - 1;
+  });
+  const light = (e: Event) => {
+    const target =
+      e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option");
+    if (!target) return;
+    const style = getComputedStyle(target);
+    welcome.style.setProperty("--vista-focus", style.getPropertyValue("--vista-focus"));
+    welcome.style.setProperty("--wall", style.getPropertyValue("--vista"));
+    welcome.style.setProperty("--cast", style.getPropertyValue("--biome-hover"));
+  };
+  welcome.addEventListener("pointerover", light);
+  welcome.addEventListener("focusin", light);
+  welcome.addEventListener(
+    "click",
+    (e) => {
+      if (motion.matches || !(e.target instanceof Element) || !e.target.closest("button")) return;
+      struck = performance.now();
+      home.animate(
+        [
+          { rotate: "0deg" },
+          { rotate: "-1deg", translate: "0 4px" },
+          { rotate: ".5deg" },
+          { rotate: "0deg", translate: "0" },
+        ],
+        220,
+      );
+    },
+    true,
+  );
+  sync();
+}
+
+/** Capture the actual tile or hall before its owner hides it. Only the proxy moves. */
+export function crossThreshold(from: HTMLElement, gate = false) {
+  const veil = document.createElement("div");
+  veil.className = gate ? "threshold gate" : "threshold";
+  veil.setAttribute("aria-hidden", "true");
+  const rect = from.getBoundingClientRect();
+  if (!gate) {
+    const style = getComputedStyle(from);
+    veil.style.backgroundImage = style.getPropertyValue("--vista");
+    veil.style.backgroundPosition = style.getPropertyValue("--vista-focus");
+  }
+  const source = from.closest(".welcome-screen");
+  // Preserve the outgoing scene under the expanding tile, even as boot takes ownership.
+  if (source && !gate) {
+    const wall = document.createElement("div");
+    wall.className = "threshold";
+    wall.style.backgroundImage = veil.style.backgroundImage;
+    wall.style.backgroundPosition = veil.style.backgroundPosition;
+    wall.style.filter = "brightness(.33)";
+    document.body.append(wall);
+    const dusk = wall.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 90 : 320,
+    });
+    dusk.onfinish = () => wall.remove();
+  }
+  document.body.append(veil);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const transform = `translate(${rect.left}px,${rect.top}px) scale(${rect.width / innerWidth},${rect.height / innerHeight})`;
+  const a = veil.animate(
+    reduced
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : gate
+        ? [
+            { transform: "translateY(-100%)" },
+            { transform: "translateY(0)", offset: 0.26 },
+            { transform: "translateY(-2%)", offset: 0.32 },
+            { transform: "translateY(0)", offset: 0.54 },
+            { transform: "translateY(-100%)" },
+          ]
+        : [
+            { transform },
+            { transform: "scale(1)", offset: 0.48 },
+            { opacity: 1, offset: 0.6 },
+            { opacity: 0, transform: "scale(1.22)" },
+          ],
+    { duration: reduced ? 110 : gate ? 440 : 580, easing: "ease-out" },
+  );
+  const events = new AbortController();
+  const skip = () => a.finish();
+  const pressed = () =>
+    Array.from(navigator.getGamepads()).some((p) => p?.buttons.some((b) => b.pressed));
+  let down = pressed();
+  function check() {
+    if (events.signal.aborted) return;
+    const button = pressed();
+    if (!down && button) skip();
+    else requestAnimationFrame(check);
+    down = button;
+  }
+  requestAnimationFrame(check);
+  for (const key of ["keydown", "pointerdown"])
+    window.addEventListener(key, skip, { signal: events.signal });
+  a.onfinish = () => {
+    events.abort();
+    veil.remove();
+  };
+}

@@ -34,7 +34,7 @@ describe("biome picker icons", () => {
   );
 
   test("picker render wires icon and hover color", async () => {
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const source = await Bun.file(new URL("../src/ui/BiomePicker.ts", import.meta.url)).text();
     expect(source).toContain("biomeIconSrc(");
     expect(source).toContain("biomeHoverColor(");
     expect(source).toContain("biome-picker-option__icon");

@@ -516,7 +516,7 @@ function getReadableChainIronMaterial(materials: DungeonMaterials): THREE.MeshSt
   return material;
 }
 
-function addBoltedCeilingMount(
+export function addBoltedCeilingMount(
   root: THREE.Group,
   materials: DungeonMaterials,
   partId = "ceiling-mount",

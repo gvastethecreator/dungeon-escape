@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { hasRelief } from "../world/AssetLibrary";
 
 import { createSeededRandom } from "../core/random";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -284,8 +285,8 @@ export class AtmosphereSystem {
       opacity: 1,
       depthWrite: false,
       depthTest: true,
-      fog: false,
-      toneMapped: false,
+      fog: hasRelief(mood.id),
+      toneMapped: hasRelief(mood.id),
       blending: THREE.NormalBlending,
     });
     for (let index = 0; index < bankCount; index += 1) {
@@ -294,11 +295,13 @@ export class AtmosphereSystem {
       const center = gridToWorld(dungeon, room.center, this.tileSize);
       // Prefer lower/mid air (matches ground+air exponentials).
       const heightT = Math.pow(random.next(), 1.25);
-      const baseY = 0.2 + heightT * (this.wallHeight * 0.88);
+      const baseY =
+        mood.id === "frost" ? 0.16 + heightT * 0.53 : 0.2 + heightT * (this.wallHeight * 0.88);
       const heightFade =
         0.52 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_GROUND * baseY) +
         0.48 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_AIR * baseY);
-      const baseOpacity = (0.018 + heightFade * 0.055) * mood.dustOpacityScale;
+      const baseOpacity =
+        (0.018 + heightFade * 0.055) * mood.dustOpacityScale * (mood.id === "frost" ? 1.55 : 1);
       const sprite = new THREE.Sprite(this.mistBankMaterial);
       sprite.position.set(
         center.x + (random.next() - 0.5) * room.width * this.tileSize * 0.48,

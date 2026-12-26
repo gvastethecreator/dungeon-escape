@@ -2,7 +2,7 @@ import type { DungeonData } from "../dungeon/types";
 import type { RunSource } from "./RunSource";
 
 const FALLBACK_HOLD_MS = 900;
-const REDUCED_STATIC_HOLD_MS = 600;
+
 const REDUCED_FALLBACK_HOLD_MS = 320;
 const WORLD_BUILD_WARMUP_MS = 10_000;
 const PLAY_WARMUP_MS = 4_000;
@@ -210,9 +210,7 @@ export class RunIntroDirector {
         build.message ?? "Could not generate the dungeon.",
       );
     }
-    await this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal);
-    if (signal.aborted) return this.#cancelled(operation);
-
+    // Draw as soon as topology is real. GPU preparation continues behind the ink.
     operation.failureStage = "intro";
     const presentation = await this.#port.startPresentation({
       dungeon: build.dungeon,
@@ -237,14 +235,10 @@ export class RunIntroDirector {
         signal,
       );
       if (signal.aborted) return this.#cancelled(operation);
-      if (request.reducedMotion) {
-        [animation] = await Promise.all([
-          presentation.session.completion,
-          this.#port.waitDelay(REDUCED_STATIC_HOLD_MS, signal),
-        ]);
-      } else {
-        animation = await presentation.session.completion;
-      }
+      [animation] = await Promise.all([
+        presentation.session.completion,
+        this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal),
+      ]);
       if (signal.aborted) return this.#cancelled(operation);
     } else {
       path = "map-fallback";
@@ -254,6 +248,7 @@ export class RunIntroDirector {
         signal,
       );
       if (signal.aborted) return this.#cancelled(operation);
+      await this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal);
       await this.#port.waitDelay(
         request.reducedMotion ? REDUCED_FALLBACK_HOLD_MS : FALLBACK_HOLD_MS,
         signal,

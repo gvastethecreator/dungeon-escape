@@ -274,13 +274,13 @@ describe("local dungeon continue save", () => {
     const pagehideStart = source.indexOf(
       'window.addEventListener("pagehide", () => localRunSave.flush());',
     );
-    const beforeUnloadStart = source.indexOf('window.addEventListener("beforeunload", () => {');
+    const teardownStart = source.indexOf('window.addEventListener("pagehide", (event) => {');
     expect(pagehideStart).toBeGreaterThanOrEqual(0);
-    expect(beforeUnloadStart).toBeGreaterThan(pagehideStart);
-    expect(source.slice(pagehideStart, beforeUnloadStart)).not.toContain(".dispose()");
-    expect(source.slice(beforeUnloadStart)).toContain("localRunSave.flush();");
-    expect(source.slice(beforeUnloadStart)).toContain("localRunSave.dispose();");
-    expect(source).toContain("if (appDisposed) return;");
+    expect(teardownStart).toBeGreaterThan(pagehideStart);
+    expect(source.slice(pagehideStart, teardownStart)).not.toContain(".dispose()");
+    expect(source.slice(teardownStart)).toContain("if (event.persisted || appDisposed) return;");
+    expect(source.slice(teardownStart)).toContain("localRunSave.dispose();");
+    expect(source.slice(teardownStart)).toContain("appDisposed = true;");
     expect(source).toContain("renderer.setAnimationLoop(null);");
     expect(source).toContain("playRendererHandle.dispose();");
   });

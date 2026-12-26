@@ -23,10 +23,10 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function shouldIgnoreKeyboardEvent(event: KeyboardEvent): boolean {
+export function shouldIgnoreKeyboardEvent(event: KeyboardEvent, playing = false): boolean {
   return (
     event.repeat ||
-    event.ctrlKey ||
+    (event.ctrlKey && !playing) ||
     event.altKey ||
     event.metaKey ||
     (event.code !== "Escape" && isTextEntryTarget(event.target))
@@ -38,12 +38,34 @@ export function bindDomInput(
   mapper: InputMapper,
   onShortcut?: (shortcut: Shortcut) => boolean,
 ): () => void {
+  const playing = () => !!onShortcut && !mapper.menuOpen;
+  // Browsers can reserve Ctrl+W even in fullscreen. Leave C available unconditionally.
+  const keyboard = (
+    navigator as Navigator & { keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void } }
+  ).keyboard;
+  const syncLock = () => {
+    if (!onShortcut || !keyboard) return;
+    if (document.fullscreenElement) {
+      void keyboard
+        .lock(["ControlLeft", "ControlRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyC"])
+        .catch(() => {
+          /* Permission is optional. */
+        });
+    } else keyboard.unlock();
+  };
+  document.addEventListener("fullscreenchange", syncLock);
+  syncLock();
   const keyDown = (event: KeyboardEvent): void => {
-    if (event.defaultPrevented || shouldIgnoreKeyboardEvent(event)) return;
-    if (mapper.keyDown(event.code, onShortcut)) event.preventDefault();
+    if (event.defaultPrevented || (isTextEntryTarget(event.target) && event.code !== "Escape"))
+      return;
+    const control = playing() && event.ctrlKey;
+    if (control) event.preventDefault();
+    if (shouldIgnoreKeyboardEvent(event, playing())) return;
+    if (control && /^(Key[RL]|Digit[123])$/.test(event.code)) return;
+    if (mapper.keyDown(event.code, onShortcut, event.timeStamp)) event.preventDefault();
   };
   const keyUp = (event: KeyboardEvent): void => {
-    if (mapper.keyUp(event.code)) event.preventDefault();
+    if (mapper.keyUp(event.code, event.timeStamp)) event.preventDefault();
   };
   const mouseMove = (event: MouseEvent): void => {
     if (document.pointerLockElement === target) {
@@ -85,6 +107,8 @@ export function bindDomInput(
   document.addEventListener("visibilitychange", visibilityChange);
 
   return () => {
+    document.removeEventListener("fullscreenchange", syncLock);
+    if (onShortcut) keyboard?.unlock();
     document.removeEventListener("keydown", keyDown);
     document.removeEventListener("keyup", keyUp);
     document.removeEventListener("mousemove", mouseMove);

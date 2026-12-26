@@ -2,7 +2,6 @@ import type { EnemyPresentationActor } from "./EnemyPresentation";
 import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
-import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
 import { addPointSpriteUv } from "./pointSpriteUv";
 
@@ -12,12 +11,9 @@ export interface ControlCurseViewer {
   z: number;
 }
 
-const MIRROR_COUNT = 16;
 const SPIN_COUNT = 164;
-const MIRROR_COLOR = 0x7ec8e8;
 const SPIN_COLOR = 0xffcd84;
 const POINT_SIZE = 0.115;
-const ORBIT = 1.18;
 
 function createFlakeTexture(r: number, g: number, b: number, size = 48): THREE.Texture {
   const resolution = Math.max(16, Math.trunc(size));
@@ -81,61 +77,23 @@ function makePoints(
   return points;
 }
 
-/**
- * Compact control-curse fields (mirror / spin). Small motes around the torso only.
- */
 export class ControlCurseVfx {
   readonly root = new THREE.Group();
-  private readonly mirror: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   private readonly spin: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
-  private readonly mirrorPos: Float32Array;
   private readonly spinPos: Float32Array;
-  private readonly mirrorTex: THREE.Texture;
   private readonly spinTex: THREE.Texture;
-  private mirrorActive = false;
   private spinActive = false;
   private disposed = false;
 
   constructor(private readonly textureSink?: SceneTextureSink) {
     this.root.name = "Control curse field";
-    this.mirrorTex = createFlakeTexture(126, 200, 232);
     this.spinTex = createFlakeTexture(255, 210, 153);
-    this.textureSink?.register(this.mirrorTex);
     this.textureSink?.register(this.spinTex);
-    this.mirrorPos = new Float32Array(MIRROR_COUNT * 3);
     this.spinPos = new Float32Array(SPIN_COUNT * 3);
-    this.mirror = makePoints(
-      "Mirror curse shards",
-      MIRROR_COUNT,
-      MIRROR_COLOR,
-      this.mirrorTex,
-      this.mirrorPos,
-    );
+
     this.spin = makePoints("Spin curse helix", SPIN_COUNT, SPIN_COLOR, this.spinTex, this.spinPos);
     this.spin.material.size = 0.066;
-    this.root.add(this.mirror, this.spin);
-  }
-
-  private writeOrbit(
-    positions: Float32Array,
-    count: number,
-    viewer: ControlCurseViewer,
-    elapsed: number,
-    spinRate: number,
-    radiusBase: number,
-    heightSpan: number,
-    flipX = 1,
-  ): void {
-    const baseY = viewer.y - 1.15;
-    for (let i = 0; i < count; i += 1) {
-      const t = i / count;
-      const angle = Math.floor(t * 3) * 2.094 + elapsed * spinRate + t * t * 1.35;
-      const radius = radiusBase + (i % 4) * 0.063;
-      const y = -0.33 + heightSpan * ((elapsed * 0.73 + t) % 1);
-      positions[i * 3] = viewer.x + Math.cos(angle) * radius * flipX;
-      positions[i * 3 + 1] = baseY + y;
-      positions[i * 3 + 2] = viewer.z + Math.sin(angle) * radius;
-    }
+    this.root.add(this.spin);
   }
 
   private touchBounds(points: THREE.Points, viewer: ControlCurseViewer): void {
@@ -146,32 +104,12 @@ export class ControlCurseVfx {
   }
 
   update(
-    mirrorRemaining: number,
     spinRemaining: number,
     elapsed: number,
     viewer: ControlCurseViewer,
     actors: readonly EnemyPresentationActor[] = [],
   ): void {
-    const mirrorOn = Number.isFinite(mirrorRemaining) && mirrorRemaining > 0.0001;
     const spinOn = Number.isFinite(spinRemaining) && spinRemaining > 0.0001;
-
-    if (mirrorOn) {
-      this.mirror.visible = true;
-      const urgency = THREE.MathUtils.clamp(
-        mirrorRemaining / MIRROR_CURSE_DURATION_SECONDS,
-        0.25,
-        1,
-      );
-      this.mirror.material.opacity = 0.32 + urgency * 0.32;
-      const flip = Math.cos(elapsed * 3.7);
-      this.writeOrbit(this.mirrorPos, MIRROR_COUNT, viewer, elapsed, 1.1, ORBIT, 0.55, flip);
-      (this.mirror.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
-      this.touchBounds(this.mirror, viewer);
-      this.mirrorActive = true;
-    } else if (this.mirrorActive) {
-      this.mirror.visible = false;
-      this.mirrorActive = false;
-    }
 
     if (spinOn) {
       this.spin.visible = true;
@@ -206,23 +144,18 @@ export class ControlCurseVfx {
 
   setWarmupVisible(visible: boolean, viewer: ControlCurseViewer): void {
     if (!visible) {
-      this.mirror.visible = false;
       this.spin.visible = false;
       return;
     }
-    this.update(1, 1, 0, viewer);
+    this.update(1, 0, viewer);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.textureSink?.unregister(this.mirrorTex);
     this.textureSink?.unregister(this.spinTex);
-    this.mirror.geometry.dispose();
     this.spin.geometry.dispose();
-    this.mirror.material.dispose();
     this.spin.material.dispose();
-    this.mirrorTex.dispose();
     this.spinTex.dispose();
   }
 }

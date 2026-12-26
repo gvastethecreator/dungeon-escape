@@ -888,7 +888,9 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 100,
+        // Mobility and clarity add bevels and menisci. Clarity also has a cork
+        // and pupil, and the phoenix egg rests on a separate nest.
+        catalogGeometries: 107,
         doorGeometries: 6,
         materials: 42,
       });

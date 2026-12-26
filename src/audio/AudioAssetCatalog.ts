@@ -252,7 +252,7 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
     for (const [suffix, gain] of [
       ["", 0.54],
       ["-near", 0.57],
-      ["-chase", 0.81],
+      ["-chase", 1.56],
       ["-gate", 0.9],
     ] as const) {
       assets[bed + suffix] = {
@@ -417,6 +417,24 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     gain: 0.73,
     spatial: { refDistance: 1.8, maxDistance: 14, rolloff: 1.3 },
   },
+  ...Object.fromEntries(
+    [
+      "claw",
+      "bite",
+      "slime",
+      "frost",
+      "spikes",
+      "fire",
+      "toxin",
+      "air",
+      "breath",
+      "heart",
+      "flood",
+    ].map((kind) => [
+      "hurt-" + kind,
+      { file: "hurt-" + kind + ".opus", group: "sfx" as const, gain: 0.81 },
+    ]),
+  ),
   damage: { file: "damage.opus", group: "sfx", gain: 0.74 },
   lose: { file: "lose.opus", group: "sfx", gain: 0.99 },
   win: { file: "win.opus", group: "sfx", gain: 0.98 },
@@ -427,6 +445,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     spatial: { refDistance: 3.5, maxDistance: 28, rolloff: 1.2 },
   },
   "music-menu": { file: "music-menu.ogg", group: "music", gain: 0.55 },
+  "music-pause": { file: "music-pause.ogg", group: "music", gain: 0.32 },
   "music-descent": { file: "music-descent.ogg", group: "music", gain: 0.5 },
   "music-hall": { file: "music-hall.ogg", group: "music", gain: 0.46 },
   "music-biome-select": { file: "music-biome-select.ogg", group: "music", gain: 0.5 },

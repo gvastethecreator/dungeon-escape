@@ -1,0 +1,327 @@
+import * as THREE from "three";
+import type { EnemyPresentationActor } from "./EnemyPresentation";
+import type { ShotgunRoom } from "./ShotgunSurface";
+import { shotSurface, shotScenery } from "./ShotgunSurface";
+
+// The top and bottom contours are shared until the tear. The shoulders flank the trunk.
+const cuts = [
+  [0, 1, 0.702, 1],
+  [0, 0.29, 0.315, 0.702],
+  [0.29, 0.71, 0.315, 0.702],
+  [0.71, 1, 0.315, 0.702],
+  [0, 0.5, 0, 0.315],
+  [0.5, 1, 0, 0.315],
+] as const;
+const indices = [
+  0, 1, 4, 4, 1, 5, 1, 2, 5, 5, 2, 6, 2, 3, 6, 6, 3, 7, 4, 5, 8, 8, 5, 9, 5, 6, 9, 9, 6, 10, 6, 7,
+  10, 10, 7, 11,
+];
+const limit = 120;
+const tangent = new THREE.Vector3(),
+  projected = new THREE.Vector3(),
+  face = new THREE.Vector3(),
+  up = new THREE.Vector3();
+const rotation = new THREE.Quaternion(),
+  euler = new THREE.Euler();
+const smooth = THREE.MathUtils.smoothstep;
+function fragment() {
+  return {
+    uv: new THREE.Vector4(),
+    center: new THREE.Vector3(),
+    velocity: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    wall: new THREE.Vector3(),
+    width: 0,
+    height: 0,
+    age: 0,
+    life: 0,
+    spin: 0,
+    turn: 0,
+    split: 0,
+    floor: 0,
+    ceiling: 0,
+    roll: 0,
+    tilt: 0,
+    bounced: false,
+    settled: false,
+    part: 0,
+    released: false,
+    reduced: false,
+    seam: new THREE.Color(),
+    room: null as ShotgunRoom | null,
+    kind: 0,
+    trail: 0,
+  };
+}
+type Piece = ReturnType<typeof fragment>;
+type Splatter = (
+  p: THREE.Vector3,
+  v: THREE.Vector3,
+  room: ShotgunRoom,
+  kind: number,
+  count: number,
+) => void;
+function cast(p: Piece, room: ShotgunRoom) {
+  tangent.copy(p.velocity).setY(0).normalize();
+  const d = shotScenery(
+    room,
+    p.center,
+    tangent,
+    shotSurface(room, p.center, tangent, 12, p.normal),
+    p.normal,
+  );
+  if (Number.isFinite(d)) p.wall.copy(p.center).addScaledVector(tangent, Math.max(0, d - 0.085));
+  else p.normal.setScalar(0);
+  return d;
+}
+export class ShotgunFragments {
+  private readonly pieces = Array.from({ length: limit }, fragment);
+  private cursor = 0;
+  private readonly positions = new THREE.BufferAttribute(new Float32Array(limit * 12 * 3), 3);
+  private readonly uvs = new THREE.BufferAttribute(new Float32Array(limit * 12 * 2), 2);
+  private readonly colors = new THREE.BufferAttribute(new Float32Array(limit * 12 * 3), 3);
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private count = 0;
+
+  constructor(
+    atlas: THREE.Texture,
+    private readonly splatter: Splatter,
+  ) {
+    const geometry = new THREE.BufferGeometry();
+    // Each patch has twelve unique samples, shared by its twelve triangles.
+    const faces = new Uint16Array(limit * indices.length);
+    for (let i = 0; i < faces.length; i++)
+      faces[i] = Math.floor(i / indices.length) * 12 + indices[i % indices.length]!;
+    geometry.setIndex(new THREE.BufferAttribute(faces, 1));
+    geometry.setAttribute("position", this.positions);
+    geometry.setAttribute("uv", this.uvs);
+    geometry.setAttribute("color", this.colors);
+    this.mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({
+        map: atlas,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        alphaTest: 0.34,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.mesh.name = "Shotgun torn sprites";
+  }
+  warmup(on: boolean) {
+    this.mesh.visible = on;
+    this.mesh.geometry.setDrawRange(0, on ? 3 : 0);
+  }
+  launch(
+    actor: EnemyPresentationActor,
+    center: THREE.Vector3Like,
+    dir: THREE.Vector3Like,
+    room: ShotgunRoom,
+    distance: number,
+    order: number,
+    side: number,
+    reduced: boolean,
+    kind: number,
+    inside: number,
+  ) {
+    const frame = actor.batch.geometry.getAttribute("aEnemyAtlasFrame"),
+      index = actor.instanceIndex;
+    const yaw = Math.atan2(dir.x, dir.z),
+      speed = reduced ? 1.4 : distance < 4.25 ? 17.7 : 12.7;
+    const floor = room.floor ?? 0;
+    const start = this.pieces[this.cursor % limit]!;
+    const lift = reduced ? 0 : 6.35 - 1.13 * (order % 3);
+    const thrust = Math.hypot(dir.x, dir.z) || 1;
+    start.center.copy(center);
+    start.velocity.set((speed * dir.x) / thrust, lift, (speed * dir.z) / thrust);
+    const contact = cast(start, room);
+    const landing =
+      (lift + Math.sqrt(lift * lift + 44 * Math.max(0.03, center.y - floor - 0.15))) / 22;
+    const split = reduced
+      ? 1
+      : Math.min(
+          landing,
+          Math.max(0, contact - 0.12) / speed,
+          distance < 4.25 ? 0.126 : distance < 6 ? 0.293 : Infinity,
+        );
+    for (let i = 0; i < cuts.length; i++) {
+      const p = this.pieces[this.cursor++ % limit]!;
+      p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
+      p.part = i;
+      p.width = actor.baseScale.x;
+      p.height = actor.baseScale.y;
+      p.center.copy(center);
+      p.velocity.copy(start.velocity);
+      p.wall.copy(start.wall);
+      p.normal.copy(start.normal);
+      p.age = -0.026 - 0.036 * order;
+      p.life = reduced ? 0.36 : split + 1.04 + 0.07 * i;
+      p.split = split;
+      p.floor = floor + 0.018 + 0.005 * i;
+      p.ceiling = floor + room.height - 0.075;
+      p.bounced = p.settled = p.released = false;
+      p.reduced = reduced;
+      p.turn = yaw + Math.PI;
+      p.spin = reduced ? 0 : side * (3.1 + (order % 3) * 0.45);
+      p.roll = p.tilt = 0;
+      p.room = room;
+      p.kind = kind;
+      p.seam.setHex(inside);
+      p.trail = 0;
+    }
+  }
+  private orient(p: Piece) {
+    rotation.setFromEuler(euler.set(p.tilt, p.turn, p.roll, "YXZ"));
+    face.set(1, 0, 0).applyQuaternion(rotation);
+    up.set(0, 1, 0).applyQuaternion(rotation);
+  }
+  private release(p: Piece) {
+    const [a, b, c, d] = cuts[p.part]!;
+    const x = (a + b - 1) * 0.5,
+      y = (c + d - 1) * 0.5;
+    const room = p.room!;
+    this.orient(p);
+    if (p.part === 2) this.splatter(p.center, p.velocity, room, p.kind, 22);
+    p.center.addScaledVector(face, x * p.width).addScaledVector(up, y * p.height);
+    p.center.y = Math.max(p.floor, Math.min(p.ceiling, p.center.y));
+    const wall = p.normal.lengthSq() && projected.subVectors(p.center, p.wall).dot(p.normal) < 0.5;
+    if (wall) {
+      p.center.addScaledVector(p.normal, Math.max(0, 0.035 - projected.dot(p.normal)));
+      p.velocity.reflect(p.normal).multiplyScalar(0.22);
+    } else p.velocity.multiplyScalar(0.25 + 0.03 * p.part);
+    p.velocity.addScaledVector(face, x * 10.2);
+    p.velocity.y = (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * 5.4 - 1.45;
+    p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
+    p.released = true;
+    cast(p, room);
+  }
+  private step(p: Piece, dt: number) {
+    p.age += dt;
+    if (p.age >= p.life) {
+      p.room = null;
+      return;
+    }
+    if (!dt || p.age <= 0) return;
+    let step = Math.min(p.age, dt);
+    const { velocity: v, center: o } = p;
+    if (!p.released) {
+      const travel = Math.min(step, Math.max(0, p.split - p.age + step));
+      o.addScaledVector(v, travel);
+      o.y -= 11 * travel * travel;
+      v.y -= 22 * travel;
+      p.roll += p.spin * travel;
+      p.tilt = p.reduced ? 0 : Math.min(0.91, 2.2 * p.age);
+      if (o.y > p.ceiling) {
+        o.y = p.ceiling;
+        v.y = -0.25 * Math.abs(v.y);
+      }
+      if (p.age < p.split) return;
+      this.release(p);
+      step -= travel;
+    }
+    if (!p.settled) v.y -= 24 * step;
+    o.addScaledVector(v, step);
+    p.roll += p.spin * step;
+    p.tilt += step * p.spin * 0.72;
+    if (o.y > p.ceiling) {
+      o.y = p.ceiling;
+      v.y = -Math.abs(v.y) * 0.3;
+    }
+    if (p.normal.lengthSq() && projected.subVectors(o, p.wall).dot(p.normal) < 0) {
+      o.addScaledVector(p.normal, -projected.dot(p.normal));
+      this.splatter(o, v, p.room!, p.kind, 4);
+      v.reflect(p.normal).multiplyScalar(0.23);
+      p.normal.setScalar(0);
+      p.spin *= -0.62;
+    }
+    if (o.y <= p.floor) {
+      o.y = p.floor;
+      if (!p.settled) {
+        this.splatter(o, v, p.room!, p.kind, 3);
+        if (p.bounced || v.y > -2) {
+          v.y = 0;
+          p.settled = true;
+          p.spin *= 0.18;
+        } else {
+          v.y *= -0.28;
+          p.bounced = true;
+          v.multiplyScalar(0.76);
+        }
+      }
+    }
+    if (p.trail < p.age - p.split && p.age - p.split < 0.47 && p.part % 2 === 0) {
+      this.splatter(o, v, p.room!, p.kind, 1);
+      p.trail += 0.082;
+    }
+    v.multiplyScalar(Math.exp(-(p.settled ? 8 : 1.85) * step));
+  }
+  private draw(p: Piece, glow: number, torch: number) {
+    const split = p.released;
+    if (!split && p.part !== 0) return;
+    const [left, right, base, top] = cuts[p.part]!;
+    const scale =
+      (1 - smooth(p.age / p.life, 0.66, 1)) *
+      (split ? 1 + 0.13 * smooth(p.age - p.split, 0, 0.074) : 1);
+    const kick = p.reduced ? 0 : smooth(p.age, -0.026, 0) * (1 - smooth(p.age, 0, 0.1));
+    if (p.settled) p.tilt = -Math.PI / 2;
+    this.orient(p);
+    const lambert = 0.75 + 0.25 * Math.abs(Math.cos(p.tilt));
+    const light = (1.03 + torch * 1.27 + glow * 5.4) * lambert;
+    const edge = split ? 0.86 * smooth(p.age - p.split, 0, 0.046) : 0;
+    const bend = kick * 0.19 * p.height;
+    for (let j = 0; j < 12; j++) {
+      const s = (j % 4) / 3,
+        t = Math.floor(j / 4) * 0.5;
+      const u0 = split ? left + (right - left) * s : s;
+      const v0 = split ? base + (top - base) * t : t;
+      const u = u0 + (u0 > 0 && u0 < 1 ? edge * 0.037 * Math.sin(v0 * 32 + u0 * 12) : 0);
+      const v = v0 + (v0 > 0 && v0 < 1 ? edge * 0.05 * Math.cos(u0 * 36 + v0 * 17) : 0);
+      const x = (u - (split ? (left + right) / 2 : 0.5)) * p.width * scale;
+      const y = (v - (split ? (top + base) / 2 : 0.5)) * p.height * scale * (1 - kick * 0.1);
+      projected.copy(p.center).addScaledVector(face, x).addScaledVector(up, y);
+      if (!split && t === 0.5) projected.addScaledVector(p.velocity, bend * 0.057);
+      const id = this.count++;
+      this.positions.setXYZ(id, projected.x, Math.max(p.floor, projected.y), projected.z);
+      this.uvs.setXY(id, p.uv.x + u * p.uv.z, p.uv.y + v * p.uv.w);
+      const rim =
+        (s === 0 && left) || (s === 1 && right < 1) || (t === 0 && base) || (t === 1 && top < 1)
+          ? edge
+          : 0;
+      const wet = glow * rim * (j % 3 === 1 ? 1 : 0.09);
+      this.colors.setXYZ(
+        id,
+        light * (1 - rim + rim * p.seam.r * 1.6) + wet,
+        light * (1 - 0.22 * glow) * (1 - rim + rim * p.seam.g) + wet * 0.56,
+        light * (1 - 0.45 * glow) * (1 - rim + rim * p.seam.b) + wet * 0.36,
+      );
+    }
+  }
+  update(dt: number, glow: number, torch: number) {
+    this.count = 0;
+    let light = torch;
+    for (const p of this.pieces) {
+      if (p.part === 0) light = torch;
+      if (p.age < p.life) {
+        this.step(p, dt);
+        if (p.age < p.life) {
+          if (p.part === 0) {
+            const props = p.room?.props;
+            if (props)
+              for (const fire of props.fires) {
+                if (fire.taken || !fire.losOpen) continue;
+                const lamp = fire.root.position;
+                const d = (p.center.x - lamp.x) ** 2 + (p.center.z - lamp.z) ** 2;
+                if (d < 20) light = Math.max(light, 1 - smooth(d, 1, 20));
+              }
+          }
+          this.draw(p, glow, light);
+        }
+      }
+    }
+    this.mesh.visible = this.count > 0;
+    this.mesh.geometry.setDrawRange(0, (this.count / 12) * indices.length);
+    if (this.count)
+      this.positions.needsUpdate = this.colors.needsUpdate = this.uvs.needsUpdate = true;
+  }
+}

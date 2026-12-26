@@ -117,6 +117,11 @@ export class FixedSceneEffects {
     }
     for (const beam of frame.ambientBeams) {
       tickVolumetricBeamTime(beam, frame.reducedMotion ? 0 : frame.elapsed);
+      const hook = beam.getObjectByName("Swinging hook");
+      if (hook)
+        hook.rotation.z = frame.reducedMotion
+          ? 0
+          : Math.sin(frame.elapsed * 1.38 + beam.position.x) * 0.038;
       this.diagnostics.lastAmbientBeamUpdates += 1;
     }
     if (frame.liquidSurfaces) {
@@ -229,13 +234,12 @@ export class FixedSceneEffects {
       halo.visible = showHalo;
       if (!(halo instanceof THREE.Mesh)) continue;
       const material = halo.material;
-      if (material instanceof THREE.ShaderMaterial && material.userData.volumetricSpace) {
-        const current = getVolumetricBeamStrength(halo);
-        if (current === null) continue;
+      const current = getVolumetricBeamStrength(halo);
+      if (current !== null) {
         const baseStrength = (halo.userData.baseStrength as number | undefined) ?? current;
         if (halo.userData.baseStrength === undefined) halo.userData.baseStrength = baseStrength;
         setVolumetricBeamStrength(halo, baseStrength * fade);
-        tickVolumetricBeamTime(halo, frame.elapsed + effect.phase);
+        tickVolumetricBeamTime(halo, frame.reducedMotion ? 0 : frame.elapsed + effect.phase);
         continue;
       }
       if (material && !Array.isArray(material) && "opacity" in material) {

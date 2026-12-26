@@ -16,9 +16,13 @@ import {
   uniform,
   vec3,
   vec4,
+  vec2,
+  uv,
+  select,
 } from "three/tsl";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { registerTslBuilder } from "../systems/TslMaterialModules";
+import { spriteRelief } from "./AssetLibrary";
 import type { WallSpriteTextures } from "./AssetLibrary";
 import {
   BIOME_CEILING_DECOR_BLEND,
@@ -56,6 +60,8 @@ function applyMutedPropTslColor(material: MeshStandardNodeMaterial, map: THREE.T
 function applyIntegratedDecorTslColor(
   material: MeshStandardNodeMaterial,
   map: THREE.Texture,
+  mood: DungeonMood,
+  wall: boolean,
   blend: { weight: number; value: number; saturation: number } = BIOME_DECOR_BLEND,
 ): void {
   // materialColor already includes map × material.color (palette tint = GLSL `diffuse`).
@@ -72,7 +78,25 @@ function applyIntegratedDecorTslColor(
   const surfaceTone = tint.mul(surfaceValue);
   const authored = mix(vec3(decorLuma), sampled, float(blend.saturation));
   const integrated = mix(surfaceTone, authored, float(blend.weight)).mul(blend.value);
-  material.colorNode = vec4(integrated, texture(map).a) as any;
+  if (material.normalMap) {
+    const height = texture(material.normalMap).a;
+    material.emissiveIntensity *= 0.18;
+    if (wall) {
+      material.normalScale.setScalar(1.95);
+      material.color.multiplyScalar(0.58);
+    }
+    material.roughness = mood.id === "frost" ? 0.54 : wall ? 0.55 : 0.76;
+    const alpha = texture(map).a;
+    const painted = vec4(integrated.mul(height.mul(0.54).add(0.36)), alpha);
+    const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
+    material.colorNode = wall
+      ? select(
+          alpha.lessThan(0.08).and(contact.greaterThan(0.35)),
+          vec4(vec3(0), contact.mul(0.58)),
+          painted,
+        )
+      : painted;
+  } else material.colorNode = vec4(integrated, texture(map).a) as any;
 }
 
 export function createWallSpriteMaterialTsl(
@@ -119,6 +143,7 @@ export function createBiomeWallDecalMaterialTsl(
   const palette = biomeSurfacePalette(mood.id, "wall");
   const material = new MeshStandardNodeMaterial({
     map: texture,
+    normalMap: spriteRelief(texture),
     color: biomeDecorTint(mood, "wall"),
     emissive: new THREE.Color(mood.surfaceTint).multiplyScalar(0.09),
     emissiveMap: texture,
@@ -139,7 +164,7 @@ export function createBiomeWallDecalMaterialTsl(
     fog: true,
   });
   material.toneMapped = true;
-  applyIntegratedDecorTslColor(material, texture);
+  applyIntegratedDecorTslColor(material, texture, mood, true);
   material.customProgramCacheKey = () => "biome-prop-v2-tsl-wall-integrated-v2";
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpriteWallDecal = true;
@@ -167,6 +192,7 @@ export function createBiomeFloorSpriteMaterialTsl(
   const palette = biomeSurfacePalette(mood.id, paletteRole);
   const material = new MeshStandardNodeMaterial({
     map: texture,
+    normalMap: spriteRelief(texture),
     color:
       placement === "ceiling-hanging"
         ? biomeCeilingDecorTint(mood)
@@ -187,7 +213,7 @@ export function createBiomeFloorSpriteMaterialTsl(
     fog: true,
   });
   material.toneMapped = true;
-  applyIntegratedDecorTslColor(material, texture, blend);
+  applyIntegratedDecorTslColor(material, texture, mood, false, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-tsl-${placement}-integrated-v2`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;

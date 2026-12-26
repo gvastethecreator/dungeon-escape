@@ -107,9 +107,9 @@ describe("POV CRT post effect", () => {
     expect(internals.material.fragmentShader).toContain("uCrtPhosphor");
     expect(internals.material.fragmentShader).toContain("vec3 crtGlow");
     expect(internals.material.fragmentShader).toContain("baseColor += crtGlow");
-    expect(internals.material.fragmentShader).not.toContain("Palette");
-    expect(internals.material.fragmentShader).not.toContain("palette");
-    expect(internals.material.fragmentShader).not.toContain("dither");
+    expect(internals.material.fragmentShader).toContain("uAir.rgb");
+    expect(internals.material.fragmentShader).toContain("texture2D(uDepth,uvG)");
+    expect(internals.material.fragmentShader).toContain("float dither");
     expect(internals.material.fragmentShader).toContain("heatwaveOffset");
     expect(internals.material.fragmentShader).toContain("uHeatwave");
     expect(internals.material.fragmentShader).toContain("uToxinGreen");

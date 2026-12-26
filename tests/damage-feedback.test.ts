@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { HurtFilm } from "../src/systems/HurtFilm";
+import { HurtState } from "../src/systems/HurtState";
 import { knockbackAwayFrom } from "../src/world/DungeonWorld";
 
 describe("damage feedback — knockback direction", () => {
@@ -32,15 +34,14 @@ describe("damage feedback — HUD markup and styles", () => {
   test("health orb hosts splatter layer for blood particles", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('class="health-orb__splatter"');
-    expect(host).toContain('id="damage-vignette"');
+    expect(host).not.toContain('id="damage-vignette"');
   });
 
-  test("styles define full-screen red wash and orb splash particles", async () => {
+  test("styles retain only the orb splash particles", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toContain("damage-red-wash");
-    expect(css).toContain(".damage-vignette.is-hit");
-    expect(css).toContain('.damage-vignette[data-kind="toxin"]');
-    expect(css).toContain('.damage-vignette[data-kind="fire"]');
+    expect(css).not.toContain("damage-red-wash");
+    expect(css).toContain('.health-orb[data-damage-kind="toxin"]');
+    expect(css).toContain('.health-orb[data-damage-kind="fire"]');
     expect(css).toContain(".health-orb__splatter");
     expect(css).toContain(".health-orb__drop");
     expect(css).toContain("orb-splatter");
@@ -62,13 +63,33 @@ describe("damage feedback — HUD markup and styles", () => {
     ).text();
     expect(src).toContain("triggerDamageFeedback");
     expect(src).toContain("spawnOrbBloodSplash");
-    expect(src).toContain("DAMAGE_WASH_SECONDS");
+    expect(src).toContain("elements.healthOrb.dataset.damageKind");
     expect(presentation).toContain("worldUpdate.knockback");
     expect(presentation).toContain("projectPlayStepDamage");
     expect(presentation).toContain("damageIntent.washKind");
   });
 
-  test("main arms hit trauma so the camera keeps shaking after a hit", async () => {
+  test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
+    const film = new HurtFilm();
+    const state = new HurtState();
+    const version = film.texture.version;
+    state.hit("enemy", 13, "goblin", -1, 0, 0);
+    state.step(0.12, null, false, true, () => {});
+    film.update(state, true);
+    expect(state.kick).toBe(0);
+    expect(film.texture.version).toBeGreaterThan(version);
+    const { width, height } = film.texture.image;
+    let left = 0,
+      rest = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (!film.data[i * 4 + 3]) continue;
+      if (i % width < width * 0.4) left++;
+      else rest++;
+    }
+    expect(left).toBeGreaterThan(0);
+    expect(rest).toBe(0);
+    film.texture.dispose();
+
     const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const view = await Bun.file(new URL("../src/player/PlayView.ts", import.meta.url)).text();
     expect(src).toContain("FEEL.trauma.hurt");

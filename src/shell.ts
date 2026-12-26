@@ -1,3 +1,4 @@
+import { audio } from "./audio/sessionAudio";
 import { portraitForIndex, randomPortraitIndex } from "./leaderboard/portraits";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
@@ -7,7 +8,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { readPlayerProfile, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
-import { shouldLoadDungeonRuntime } from "./shellRoute";
+import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
@@ -16,7 +17,10 @@ import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
-import "./styles.css";
+import { renderBiomePicker } from "./ui/BiomePicker";
+
+import { readUserSettings } from "./game/UserSettings";
+import { lightThreshold, crossThreshold } from "./ui/Threshold";
 
 function element<T extends HTMLElement>(id: string): T {
   const value = document.getElementById(id);
@@ -49,6 +53,7 @@ const bootRetry = element<HTMLButtonElement>("boot-retry");
 const status = element<HTMLElement>("welcome-status");
 const particleCanvas = element<HTMLCanvasElement>("welcome-particles");
 const particles = new BiomeScreenParticles(particleCanvas, "ancient", { seedSalt: 71 });
+lightThreshold(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
@@ -185,6 +190,7 @@ function hydrateWelcome(): void {
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
   if (runtimeStarted) return;
   runtimeStarted = true;
+  if (shellDescent(intent)) audio.setMusicTrack("descent");
   shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
@@ -195,7 +201,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
-  bootStatus.textContent = "Loading dungeon runtime…";
+  bootStatus.textContent =
+    intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
   document.body.classList.add("is-booting");
   try {
     await import("./main");
@@ -208,6 +215,25 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   }
 }
 
+const picker = element("welcome-biome-picker");
+const back = element("biome-picker-back");
+function shellSound(cue: "metal" | "select" | "back") {
+  const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
+  const mix = readUserSettings();
+  sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
+  void sound.play().catch(() => undefined);
+}
+back.addEventListener(
+  "click",
+  () => {
+    shellSound("back");
+    audio.setMusicTrack("menu");
+    picker.hidden = true;
+    showHome();
+    element("welcome-new").focus();
+  },
+  { signal: shellEvents.signal },
+);
 function bindRouteButton(id: string): void {
   element<HTMLButtonElement>(id).addEventListener(
     "click",
@@ -215,6 +241,27 @@ function bindRouteButton(id: string): void {
       if (runtimeStarted) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (id === "welcome-new") {
+        const player = readPlayerProfile();
+        if (player) {
+          audio.setMusicTrack("biome-select");
+          shellSound("metal");
+          crossThreshold(welcome, true);
+          // Warm the world modules while choosing a biome, without starting the engine.
+          void import("./world/DungeonWorld").catch(() => undefined);
+          void import("./undercroft/Undercroft").catch(() => undefined);
+          const grid = element("biome-picker-grid");
+          renderBiomePicker(grid, player, (biome) => {
+            shellSound("select");
+            void loadRuntime({ type: "descent", biome });
+          });
+          welcomeHome.hidden = true;
+          welcomeLeaderboard.hidden = true;
+          picker.hidden = false;
+          grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+          return;
+        }
+      }
       void loadRuntime({ type: "click", targetId: id });
     },
     { signal: shellEvents.signal },
@@ -234,6 +281,7 @@ element<HTMLButtonElement>("welcome-profile-edit").addEventListener(
 );
 function cancelProfile(): void {
   if (runtimeStarted || profileBack.hidden) return;
+  shellSound("back");
   showHome();
   element<HTMLButtonElement>("welcome-profile-edit").focus();
 }
@@ -254,6 +302,7 @@ welcomeProfileForm.addEventListener(
     if (!normalizePlayerName(profileName.value)) {
       profileStatus.textContent = "Use 1–20 letters, numbers, spaces, or . _ ' -";
       profileName.setAttribute("aria-invalid", "true");
+      shellSound("back");
       profileName.focus();
       return;
     }
@@ -266,6 +315,7 @@ welcomeProfileForm.addEventListener(
           "This browser blocked saving. Check storage access and try again.";
         return;
       }
+      shellSound("select");
       hydrateWelcome();
       status.textContent = "Player saved.";
       element<HTMLButtonElement>("welcome-profile-edit").focus();
@@ -285,6 +335,8 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
   () => {
     const hall = element<HTMLElement>("welcome-leaderboard");
     const expanded = hall.classList.toggle("is-expanded");
+    audio.setMusicTrack(expanded ? "hall" : "menu");
+    shellSound(expanded ? "metal" : "back");
     element<HTMLButtonElement>("welcome-hall-toggle").setAttribute(
       "aria-expanded",
       String(expanded),
@@ -301,6 +353,7 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   (event) => {
     const button = event.currentTarget as HTMLButtonElement;
     musicMuted = !musicMuted;
+    audio.setMusicMuted(musicMuted);
     writeMusicMuted(musicMuted);
     applyWelcomeMusicToggle(button, musicMuted, musicMuted ? "Enable music" : "Disable music");
   },
@@ -310,6 +363,14 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
 if (shouldLoadDungeonRuntime(window.location.search)) {
   void loadRuntime();
 } else {
+  audio.setPaused(true);
+  audio.setMusicTrack("menu");
+  const unlockMenu = () => {
+    if (!audio.isUnlocked) void audio.unlock();
+  };
+  for (const event of ["pointerdown", "keydown", "click"]) {
+    window.addEventListener(event, unlockMenu, { capture: true, signal: shellEvents.signal });
+  }
   hydrateWelcome();
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
