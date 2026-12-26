@@ -16,6 +16,7 @@ export interface PlayInputPorts {
     readonly engineMode: string;
     readonly mapExpanded: boolean;
     readonly playable: boolean;
+    readonly rebuilding: boolean;
   };
   devTools: boolean;
   closeEditorToolDrawers: () => boolean;
@@ -29,7 +30,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   const { audio, pause, session } = ports;
 
   function shortcut(action: Shortcut): boolean {
-    if (session.welcomeOpen) return false;
+    if (session.welcomeOpen || session.rebuilding) return false;
     const playing = session.engineMode === "play";
     switch (action) {
       case "escape":
@@ -100,6 +101,14 @@ export function bindPlayInput(ports: PlayInputPorts) {
       lastProfile = controls.read().profile;
       syncControlLabels(session.mapExpanded);
     }
+    if (session.rebuilding) {
+      if (padWasConnected && !frame.gamepadConnected) {
+        pause.padActive = false;
+        pauseAfterRebuild = true;
+      }
+      padWasConnected = frame.gamepadConnected;
+      return null;
+    }
     if (input.usingPad && !pause.padActive) {
       pause.padActive = true;
       if (session.playable) audio.setPaused(false);
@@ -118,6 +127,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
     return menuOpen || !session.playable ? null : frame;
   }
   let padWasConnected = false;
+  let pauseAfterRebuild = false;
 
   function activateInteractionPrompt(): void {
     void audio.unlock();
@@ -150,14 +160,21 @@ export function bindPlayInput(ports: PlayInputPorts) {
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
   });
-  elements.touchPause.addEventListener("click", () => pause.pauseTouch());
+  elements.touchPause.addEventListener("click", () => {
+    if (!session.rebuilding) pause.pauseTouch();
+  });
   const loseFocus = () => {
-    if (session.playable && pause.pointerFree) pause.setOpen(true);
+    if (session.rebuilding) pauseAfterRebuild = true;
+    else if (session.playable) pause.setOpen(true);
   };
   window.addEventListener("blur", loseFocus);
   const unbind = bindDomInput(elements.scene, input, shortcut);
   return {
     update,
+    finishRebuild() {
+      if (pauseAfterRebuild && session.playable) pause.setOpen(true);
+      pauseAfterRebuild = false;
+    },
     dispose() {
       unbind();
       document.removeEventListener("keydown", wrapTab);

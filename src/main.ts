@@ -536,6 +536,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       toggleMap(false);
       pause.suppressOnUnlock = true;
     }
+    if (mapRebuildPending) return;
     pause.onLockChange(locked, locked ? COPY.status.exploring(controls.actionLabel) : message);
   },
 });
@@ -843,7 +844,13 @@ function focusWelcomeEntry(): void {
 }
 
 let stopWelcomeInput: (() => void) | undefined;
+function clearThreat(): void {
+  currentThreatDistance = null;
+  audio.setThreatDistance(null);
+}
+
 function setWelcomeOpen(open: boolean): void {
+  if (open) clearThreat();
   stopWelcomeInput?.();
   stopWelcomeInput = open ? startWelcomeInput(elements.welcomeScreen) : undefined;
   welcomeOpen = open;
@@ -1393,6 +1400,7 @@ async function refreshLeaderboard(): Promise<void> {
 
 function canEnablePlayController(): boolean {
   return (
+    !mapRebuildPending &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
     !welcomeOpen &&
     renderWarmupReady &&
@@ -1620,6 +1628,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
       await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
       mapRebuildPending = false;
+      playInput.finishRebuild();
       controller.setEnabled(canEnablePlayController());
     }
   }
@@ -2188,6 +2197,7 @@ async function activateDungeon(
     if (isMapLoadCovered()) await yieldMapLoadFrame();
   };
 
+  clearThreat();
   dungeon = nextDungeon;
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -3222,6 +3232,9 @@ const playInput = bindPlayInput({
     },
     get engineMode() {
       return engineMode;
+    },
+    get rebuilding() {
+      return mapRebuildPending;
     },
     get playable() {
       return canEnablePlayController();
