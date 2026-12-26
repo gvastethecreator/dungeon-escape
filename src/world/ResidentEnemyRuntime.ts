@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
 import {
+  canOccupy,
   gridToWorld,
   worldToGrid,
   WorldColliderSpatialIndex,
@@ -755,9 +756,18 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         .set(p.x - input.player.x, 0, p.z - input.player.z)
         .setLength(0.08)
         .add(p);
+      // Fit the soft disc above the floor and inside nearby masonry even when
+      // its billboard turns toward a player looking down from a jump.
+      let radius = Math.min(p.y, actor.baseScale.y * PURSUER_PRESENTATION.haloSize * 0.5);
+      while (
+        radius > 0.1 &&
+        !canOccupy(this.dungeon, this.haloPosition, this.input.tileSize, radius)
+      ) {
+        radius *= 0.9;
+      }
       this.halos.billboard(
         this.haloPosition,
-        actor.baseScale.y * PURSUER_PRESENTATION.haloSize,
+        radius * 2,
         0x960404,
         PURSUER_PRESENTATION.haloOpacity * actor.spawnReveal * actor.phaseVisibility,
         input.player,
