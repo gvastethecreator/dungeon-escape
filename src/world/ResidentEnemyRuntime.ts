@@ -458,6 +458,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           phaseOffset: this.mutableAnimationBatches.size * 0.03125,
         });
         const billboardGeometry = new THREE.PlaneGeometry(1, 1);
+        // A flat quad has one tangent frame. Reuse it across the whole batch
+        // instead of reconstructing it from UV derivatives for every fragment.
+        if (material.normalMap) billboardGeometry.computeTangents();
         const visibilityAttribute = new THREE.InstancedBufferAttribute(
           new Float32Array(specs.length),
           1,

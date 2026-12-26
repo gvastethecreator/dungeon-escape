@@ -200,6 +200,7 @@ export function createEnemyBillboardMaterialGlsl(
         "#include <alphatest_fragment>",
         [
           "diffuseColor.a *= clamp(vEnemyVisibility, 0.0, 1.0) * smoothstep(0.50, 0.92, vViewPosition.z);",
+          "#include <alphatest_fragment>",
           "diffuseColor.rgb *= mix(0.24, 1.0, smoothstep(0.65, 2.65, vViewPosition.z));",
           "vec3 enemyFur=diffuseColor.rgb; float enemyFreeze = min(vCoat.x,clamp(uEnemyFreeze, 0.0, 1.0));",
           "if (enemyFreeze > 0.001) {",
@@ -209,7 +210,6 @@ export function createEnemyBillboardMaterialGlsl(
           "}",
           `float shade = vEyes.x == 0.0 || vEyes.y < 0.0 ? 1.0 : ${look.albedo};`,
           "diffuseColor.rgb *= shade*(1.0+min(vCoat.z,0.0)*0.94);",
-          "#include <alphatest_fragment>",
         ].join("\n"),
       )
       .replace(
