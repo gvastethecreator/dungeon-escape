@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { eyeLayout } from "./EnemyEyes";
+import { PURSUER_PRESENTATION, type PursuerState } from "./Pursuer";
 
 import {
   ENEMY_ARCHETYPES,
@@ -23,6 +25,8 @@ import {
 } from "./EnemySpriteAtlas";
 
 export interface EnemyPresentationActor {
+  pursuer?: PursuerState;
+
   kind: EnemyKind;
   position: THREE.Vector3;
   baseScale: THREE.Vector2;
@@ -52,6 +56,7 @@ export interface EnemyAnimationBatch {
   animation: EnemyAnimationDefinition;
   attackAnimation?: EnemyAnimationDefinition;
   atlasFrameAttribute: THREE.InstancedBufferAttribute;
+  eyeAttribute: THREE.InstancedBufferAttribute;
   frame: number;
   phaseOffset: number;
 }
@@ -189,9 +194,9 @@ export class EnemyPresentation {
     const archetype = ENEMY_ARCHETYPES[actor.kind];
     const body = getEnemyVisualBodySize(actor.kind, moodId);
     const sprite = getEnemySpriteRenderMetrics(actor.kind, moodId);
-    const feetY = enemyOpaqueFeetY(actor.position.y, sprite.planeHeight, sprite.bottomPaddingRatio);
+    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, sprite.bottomPaddingRatio);
     const layout = resolveEnemyContactShadowLayout({
-      bodyWidth: body.width,
+      bodyWidth: body.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
       feetY,
       visibility,
@@ -233,6 +238,13 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
+      if (actor.pursuer?.active) {
+        const eyes = eyeLayout(frame.moodId, actor.kind)?.[frameIndex + (attacking ? 4 : 0)];
+        if (eyes)
+          batch.eyeAttribute.setXYZW(actor.instanceIndex, eyes[0], eyes[1], eyes[2], eyes[3]);
+        else batch.eyeAttribute.setXYZW(actor.instanceIndex, -1, 0, 0, 0);
+        batch.eyeAttribute.needsUpdate = true;
+      }
       setEnemyBillboardInstanceFrame(
         batch.atlasFrameAttribute,
         actor.instanceIndex,

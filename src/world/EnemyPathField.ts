@@ -1,97 +1,112 @@
 import { isFloorCell } from "../dungeon/generateDungeon";
-import { gridToWorld, worldToGrid, type WorldPoint } from "../dungeon/gridCollision";
-import type { DungeonData, GridCell } from "../dungeon/types";
+import {
+  gridToWorld,
+  overlapsWorldCollider,
+  type WorldPoint,
+  type WorldCollider,
+} from "../dungeon/gridCollision";
+import type { DungeonData } from "../dungeon/types";
 
-const STEP_X = [1, -1, 0, 0] as const;
-const STEP_Y = [0, 0, 1, -1] as const;
-
-/**
- * Walking distance in cells from one goal to every cell of a floor. Enemies read it
- * to come around corners; the encounter code reads it to pick spawn cells.
- */
+// A pillar can block the centre of a tile while both sides remain passable.
+// Sample three lanes per tile, including the centre, for all pursuers on this map.
+const LANES = 3;
 export class EnemyPathField {
+  private readonly width: number;
+  private readonly height: number;
+  private readonly stride: number;
+  private readonly open: Uint8Array;
   private readonly distances: Int32Array;
   private readonly queue: Int32Array;
+  private readonly offsets: number[];
   private goal = -1;
+  readonly candidates: WorldPoint[] = [];
 
-  constructor(
-    private readonly dungeon: DungeonData,
-    private readonly tileSize: number,
-    /** One flag per cell. Cells that solid props fill are not walkable. */
-    private readonly walkable: Uint8Array,
-  ) {
-    const cells = dungeon.width * dungeon.height;
-    this.distances = new Int32Array(cells).fill(-1);
-    this.queue = new Int32Array(cells);
+  constructor(dungeon: DungeonData, tileSize: number, colliders: readonly WorldCollider[]) {
+    this.width = dungeon.width * LANES;
+    this.height = dungeon.height * LANES;
+    this.stride = tileSize / LANES;
+    this.offsets = [1, -1, this.width, -this.width];
+    const size = this.width * this.height;
+    this.open = new Uint8Array(size);
+    this.distances = new Int32Array(size).fill(-1);
+    this.queue = new Int32Array(size);
+    for (let y = 0; y < dungeon.height; y++) {
+      for (let x = 0; x < dungeon.width; x++) {
+        if (!isFloorCell(dungeon, x, y)) continue;
+        for (let row = 0; row < LANES; row++) {
+          const i = (y * LANES + row) * this.width + x * LANES;
+          this.open.fill(1, i, i + LANES);
+        }
+        this.candidates.push(gridToWorld(dungeon, { x, y }, tileSize));
+      }
+    }
+    const point = { x: 0, z: 0 };
+    for (const box of colliders) {
+      const right = Math.min(this.width - 1, this.col(box.maxX + 0.2));
+      const bottom = Math.min(this.height - 1, this.row(box.maxZ + 0.2));
+      for (let row = Math.max(0, this.row(box.minZ - 0.2)); row <= bottom; row++) {
+        for (let col = Math.max(0, this.col(box.minX - 0.2)); col <= right; col++) {
+          const i = row * this.width + col;
+          this.center(i, point);
+          if (overlapsWorldCollider(point, 0.2, box)) this.open[i] = 0;
+        }
+      }
+    }
   }
 
-  /** Rebuild only when the goal enters a different cell. */
-  aimAt(position: WorldPoint): void {
-    this.aimAtCell(worldToGrid(this.dungeon, position, this.tileSize));
+  private col(x: number): number {
+    return Math.floor(x / this.stride + this.width / 2);
+  }
+  private row(z: number): number {
+    return Math.floor(z / this.stride + this.height / 2);
+  }
+  private index(p: WorldPoint): number {
+    return this.row(p.z) * this.width + this.col(p.x);
+  }
+  private center(i: number, out: WorldPoint): void {
+    out.x = ((i % this.width) + 0.5 - this.width / 2) * this.stride;
+    out.z = (Math.floor(i / this.width) + 0.5 - this.height / 2) * this.stride;
   }
 
-  aimAtCell(cell: GridCell): void {
-    const { width } = this.dungeon;
-    const goal = cell.y * width + cell.x;
-    if (goal === this.goal || !isFloorCell(this.dungeon, cell.x, cell.y)) return;
+  /** One reverse flood per change of player cell, shared by all three chasers. */
+  aimAt(player: WorldPoint): void {
+    const goal = this.index(player);
+    if (goal === this.goal) return;
     this.goal = goal;
     this.distances.fill(-1);
     this.distances[goal] = 0;
     this.queue[0] = goal;
-    const reached = this.spread(0, 1, false);
-    // Objects can close every cell around the player, who still fits between them. Then
-    // enemies squeeze in as well: a second pass goes through the cells with objects.
-    if (reached === 1) this.spread(0, reached, true);
-  }
-
-  /** Breadth-first walk from the queued cells. Returns the new end of the queue. */
-  private spread(first: number, last: number, throughObjects: boolean): number {
-    const { width } = this.dungeon;
-    let end = last;
-    for (let start = first; start < end; start += 1) {
-      const current = this.queue[start]!;
-      const x = current % width;
-      const y = (current - x) / width;
-      for (let side = 0; side < 4; side += 1) {
-        const nextX = x + STEP_X[side]!;
-        const nextY = y + STEP_Y[side]!;
-        if (!isFloorCell(this.dungeon, nextX, nextY)) continue;
-        const next = nextY * width + nextX;
-        if (this.distances[next] !== -1 || (!throughObjects && this.walkable[next] === 0)) continue;
-        this.distances[next] = this.distances[current]! + 1;
-        this.queue[end] = next;
-        end += 1;
+    let end = 1;
+    for (let i = 0; i < end; i++) {
+      const cell = this.queue[i]!;
+      for (const offset of this.offsets) {
+        const next = cell + offset;
+        if (!this.open[next] || this.distances[next] !== -1) continue;
+        this.distances[next] = this.distances[cell]! + 1;
+        this.queue[end++] = next;
       }
     }
-    return end;
   }
 
-  /** Steps to the goal, or -1 when no path exists. */
-  stepsAt(x: number, y: number): number {
-    if (x < 0 || y < 0 || x >= this.dungeon.width || y >= this.dungeon.height) return -1;
-    return this.distances[y * this.dungeon.width + x]!;
+  reachable(point: WorldPoint): boolean {
+    return this.distances[this.index(point)]! > 0;
   }
 
-  /** Center of the next cell toward the goal. False when the body has no path. */
   nextStepInto(position: WorldPoint, out: WorldPoint): boolean {
-    const cell = worldToGrid(this.dungeon, position, this.tileSize);
-    const here = this.stepsAt(cell.x, cell.y);
-    let best = here < 0 ? Number.POSITIVE_INFINITY : here;
-    let bestX = -1;
-    let bestY = -1;
-    for (let side = 0; side < 4; side += 1) {
-      const x = cell.x + STEP_X[side]!;
-      const y = cell.y + STEP_Y[side]!;
-      const steps = this.stepsAt(x, y);
+    const cell = this.index(position);
+    const here = this.distances[cell]!;
+    if (here === 0) return false;
+    let best = here < 0 ? Infinity : here;
+    let next = -1;
+    for (const offset of this.offsets) {
+      const candidate = cell + offset;
+      const steps = this.distances[candidate]!;
       if (steps < 0 || steps >= best) continue;
+      next = candidate;
       best = steps;
-      bestX = x;
-      bestY = y;
     }
-    if (bestX < 0) return false;
-    const center = gridToWorld(this.dungeon, { x: bestX, y: bestY }, this.tileSize);
-    out.x = center.x;
-    out.z = center.z;
+    if (next < 0) return false;
+    this.center(next, out);
     return true;
   }
 }

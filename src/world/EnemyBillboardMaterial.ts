@@ -1,3 +1,4 @@
+import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -132,7 +133,7 @@ export function enemyBillboardParams(
  * GLSL onBeforeCompile path (WebGL default): instance atlas UV + visibility +
  * Rec.601 freeze desaturation.
  *
- * Requires geometry attributes `aEnemyVisibility` (float) and `aEnemyAtlasFrame` (vec4).
+ * Requires geometry attributes `aEnemyVisibility` (float) , `aEnemyEyes` (vec4) and `aEnemyAtlasFrame` (vec4).
  */
 export function createEnemyBillboardMaterialGlsl(
   map: THREE.Texture,
@@ -152,7 +153,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nvarying float vEnemyVisibility;\nuniform vec4 uEnemyAtlasFrame;",
+        "#include <common>\nattribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nattribute vec4 aEnemyEyes;\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform vec4 uEnemyAtlasFrame;",
       )
       .replace(
         "#include <uv_vertex>",
@@ -160,12 +161,12 @@ export function createEnemyBillboardMaterialGlsl(
       )
       .replace(
         "#include <begin_vertex>",
-        "vEnemyVisibility = aEnemyVisibility;\n#include <begin_vertex>",
+        "vEnemyVisibility = aEnemyVisibility;\nvEyes=aEnemyEyes;\nvEyePixel=vec2(uv.x,1.0-uv.y)*160.0;\n#include <begin_vertex>",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nuniform float uEnemyFreeze;",
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel;\nuniform float uEnemyFreeze;",
       )
       .replace(
         "#include <alphatest_fragment>",
@@ -177,6 +178,8 @@ export function createEnemyBillboardMaterialGlsl(
           "  vec3 enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), 0.22);",
           "  diffuseColor.rgb = mix(diffuseColor.rgb, enemyCold, enemyFreeze * 0.94);",
           "}",
+          `float shade = vEyes.x == 0.0 ? 1.0 : ${look.albedo};`,
+          "diffuseColor.rgb *= shade;",
           "#include <alphatest_fragment>",
         ].join("\n"),
       )
@@ -184,6 +187,13 @@ export function createEnemyBillboardMaterialGlsl(
         "#include <emissivemap_fragment>",
         [
           "#include <emissivemap_fragment>",
+          `totalEmissiveRadiance *= shade;
+          if (vEyes.x>0.0) {
+            float d = min(distance(vEyePixel,vEyes.xy),distance(vEyePixel,vEyes.zw));
+            float glow = 1.0-smoothstep(0.0,${look.eyeHalo.toFixed(2)},d);
+            float core = 1.0-smoothstep(0.0,${look.eyeRadius},d);
+            totalEmissiveRadiance += vec3(1.0,0.002,0.001)*(core*${look.eyePower.toFixed(2)}+glow*0.48);
+          }`,
           "totalEmissiveRadiance *= (1.0 - clamp(uEnemyFreeze, 0.0, 1.0) * 0.72);",
         ].join("\n"),
       );

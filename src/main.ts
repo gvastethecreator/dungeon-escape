@@ -3545,6 +3545,7 @@ function syncSoundscape(now: number, delta: number, simulationActive: boolean): 
   }
   // Threat reactions and soundscape timers advance only during active play.
   if (simulationActive) {
+    if (world.getActiveEnemyRuntime()?.consumePursuerWarning()) audio.play("enemyGrowl");
     audio.setThreatDistance(currentThreatDistance);
     audio.tick(delta);
   } else {

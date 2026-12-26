@@ -2,12 +2,18 @@
  * TSL / WebGPU half of the lit enemy billboard (WGP-10).
  * Loaded lazily by TslMaterialModules; the WebGL boot never imports it.
  */
+import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
   attribute,
   clamp,
   dot,
+  distance,
+  min,
+  select,
+  smoothstep,
+  vec2,
   float,
   materialColor,
   materialEmissive,
@@ -41,7 +47,7 @@ const REC601_LUMA = vec3(0.299, 0.587, 0.114);
  * `colorNode` replaces diffuseColor, so it starts from `materialColor` (map ×
  * biome palette tint) before freeze desaturation.
  *
- * Requires geometry attributes `aEnemyVisibility` (float) and `aEnemyAtlasFrame` (vec4).
+ * Requires geometry attributes `aEnemyVisibility` (float), `aEnemyEyes` (vec4) and `aEnemyAtlasFrame` (vec4).
  */
 export function createEnemyBillboardMaterialTsl(
   map: THREE.Texture,
@@ -72,9 +78,21 @@ export function createEnemyBillboardMaterialTsl(
   const enemyGray = dot(baseRgb, REC601_LUMA);
   const enemyCold = mix(vec3(enemyGray), vec3(0.58, 0.74, 0.86), float(0.22));
   const frozenRgb = mix(baseRgb, enemyCold, enemyFreeze.mul(0.94));
-  nodeMaterial.colorNode = vec4(frozenRgb, texture(map).a);
+  const eyes = attribute<"vec4">("aEnemyEyes", "vec4");
+  const shade = select(eyes.x.equal(0), float(1), float(look.albedo));
+  const pixel = vec2(uv().x, uv().y.oneMinus()).mul(160);
+  const d = min(distance(pixel, eyes.xy), distance(pixel, eyes.zw));
+  const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
+  const core = smoothstep(0, look.eyeRadius, d).oneMinus();
+  const red = vec3(1, 0.002, 0.001).mul(
+    select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)),
+  );
+  nodeMaterial.colorNode = vec4(frozenRgb.mul(shade), texture(map).a);
   nodeMaterial.opacityNode = materialOpacity.mul(clamp(visibilityAttr, float(0), float(1)));
-  nodeMaterial.emissiveNode = materialEmissive.mul(float(1).sub(enemyFreeze.mul(0.72)));
+  nodeMaterial.emissiveNode = materialEmissive
+    .mul(shade)
+    .add(red)
+    .mul(float(1).sub(enemyFreeze.mul(0.72)));
   nodeMaterial.customProgramCacheKey = () => ENEMY_BILLBOARD_TSL_CACHE_KEY;
   nodeMaterial.needsUpdate = true;
   return material;

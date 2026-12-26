@@ -12,6 +12,14 @@ import { applyBiomeEnemyMods } from "./EnemyBiomeMods";
 import { enemyStrikesPlayerVertically, PLAYER_COMBAT_EYE_HEIGHT } from "./EnemyContact";
 import { knockbackAwayFrom } from "./knockback";
 import { DEFAULT_DIFFICULTY, ENEMY_DANGER_TIER, ENEMY_HARD_CAP } from "../game/DifficultyDirector";
+import {
+  createPursuerMove,
+  stepPursuer,
+  notePursuerPushed,
+  type PursuerState,
+  type PursuerStepInput,
+  type PursuerPath,
+} from "./Pursuer";
 import { PACE } from "../game/PaceTuning";
 import { hasGridLineOfSight } from "./LightOcclusion";
 
@@ -43,6 +51,7 @@ export interface EnemySimBody {
   moving: boolean;
   /** Permanent run-local death. The instanced seat stays allocated at zero scale. */
   defeated?: boolean;
+  pursuer?: PursuerState;
   /** Seconds of push stun. The body tumbles along its fling instead of pursuing. */
   stagger?: number;
   /** Chain transfers already taken by this flight. */
@@ -75,6 +84,8 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
 };
 
 export interface EnemySimContext {
+  path?: PursuerPath;
+  announcePursuer?: () => void;
   delta: number;
   elapsed: number;
   player: { x: number; y: number; z: number };
@@ -114,6 +125,13 @@ export interface EnemySimContext {
 
 // Enemy simulation runs every rendered frame. Reuse its temporary vectors so
 // busy rooms do not turn ordinary pursuit into garbage-collector work.
+const pursuitMove = createPursuerMove();
+const pursuitInput: PursuerStepInput = {
+  delta: 0,
+  position: { x: 0, z: 0 },
+  player: { x: 0, z: 0 },
+  baseSpeed: 0,
+};
 const tempDir = { x: 0, z: 0 };
 const tempSide = { x: 0, z: 0 };
 const tempMove = { x: 0, z: 0 };
@@ -259,6 +277,7 @@ function pushEnemy(
   enemy.airVelocity = lift * weight;
   enemy.air = Math.max(enemy.air ?? 0, PACE.body.minAir);
   enemy.stagger = PACE.body.stagger + knockback * PACE.body.staggerPerSpeed;
+  if (enemy.pursuer) notePursuerPushed(enemy.pursuer, enemy.stagger);
   enemy.attackPulse = 0;
   enemy.hitCooldown = Math.max(enemy.hitCooldown, PACE.body.hitDelay);
   enemy.moving = false;
@@ -466,10 +485,12 @@ export function tickEnemySim(
       enemy.moving = false;
       continue;
     }
+    const pursuing = enemy.pursuer?.active;
     if (isEnemyStaggered(enemy)) {
       const startX = enemy.position.x;
       const startZ = enemy.position.z;
       stepEnemyFling(enemy, delta, dungeon, ctx);
+      if (enemy.pursuer) enemy.pursuer.pushDelay = enemy.stagger ?? 0;
       const vx = enemy.flingX ?? 0;
       const vz = enemy.flingZ ?? 0;
       const speed = Math.hypot(vx, vz);
@@ -565,56 +586,90 @@ export function tickEnemySim(
     // Scale perceived distance so frenzy also widens pursuit engagement bands.
     const motionDistance =
       detectionRangeMultiplier > 1.001 ? distance / detectionRangeMultiplier : distance;
-    const motion = getEnemyMotion(enemy.kind, motionDistance, elapsed, enemy.phase, archetype);
-    if (motion.speedMultiplier > 0 && dungeon && (previousAttackPulse === 0 || repelActive)) {
-      // An active protection field reverses pursuit inside its safety radius.
-      // Keep a small lateral component so several enemies do not stack on one line.
-      const flee = repelActive;
-      if (flee && distance <= 1e-4) {
-        // A just-spawned enemy can share the player's cell. Give it a stable
-        // escape heading so the ward still creates space on the first tick.
-        const escapeAngle = enemy.phase + enemy.position.x * 0.7 + enemy.position.z * 0.31;
-        tempDir.x = Math.cos(escapeAngle);
-        tempDir.z = Math.sin(escapeAngle);
-      } else {
-        tempDir.x = flee ? enemy.position.x - player.x : player.x - enemy.position.x;
-        tempDir.z = flee ? enemy.position.z - player.z : player.z - enemy.position.z;
+    if (pursuing && enemy.pursuer) {
+      pursuitInput.delta = delta;
+      pursuitInput.position = enemy.position;
+      pursuitInput.player = player;
+      pursuitInput.path = ctx.path;
+      pursuitInput.baseSpeed = archetype.speed * pursuitSpeedMultiplier;
+      pursuitInput.repelRadius = repelRadius;
+      pursuitInput.repelSpeedMultiplier = repelSpeedMultiplier;
+      pursuitInput.slowRadius = slowRadius;
+      pursuitInput.slowSpeedMultiplier = slowSpeedMultiplier;
+      const move = stepPursuer(enemy.pursuer, pursuitInput, pursuitMove);
+      if (move.announce) ctx.announcePursuer?.();
+      if (dungeon && (previousAttackPulse === 0 || move.fleeing)) {
+        const step = Math.min(
+          move.speed * delta,
+          Math.hypot(move.goalX - enemy.position.x, move.goalZ - enemy.position.z),
+        );
+        const pos = enemy.position;
+        const x = pos.x + move.dirX * step;
+        const z = pos.z + move.dirZ * step;
+        // Slide along the wall until the other axis clears the corner.
+        if (canBodyOccupy(x, pos.y, z, dungeon, ctx)) {
+          pos.x = x;
+          pos.z = z;
+          travelled = step;
+        } else if (x !== pos.x && canBodyOccupy(x, pos.y, pos.z, dungeon, ctx)) {
+          travelled = Math.abs(x - pos.x);
+          pos.x = x;
+        } else if (canBodyOccupy(pos.x, pos.y, z, dungeon, ctx)) {
+          travelled = Math.abs(z - pos.z);
+          pos.z = z;
+        }
       }
-      const len = Math.hypot(tempDir.x, tempDir.z);
-      if (len > 1e-4) {
-        tempDir.x /= len;
-        tempDir.z /= len;
-      }
-      tempSide.x = -tempDir.z;
-      tempSide.z = tempDir.x;
-      const forward = flee ? Math.max(0.84, Math.abs(motion.forward)) : motion.forward;
-      const strafe = flee ? motion.strafe * 0.18 : motion.strafe;
-      tempMove.x = tempDir.x * forward + tempSide.x * strafe;
-      tempMove.z = tempDir.z * forward + tempSide.z * strafe;
-      const mLen = Math.hypot(tempMove.x, tempMove.z);
-      if (mLen > 1e-4) {
-        tempMove.x /= mLen;
-        tempMove.z /= mLen;
-      }
-      const step =
-        archetype.speed *
-        motion.speedMultiplier *
-        delta *
-        pursuitSpeedMultiplier *
-        (flee ? repelSpeedMultiplier : slowActive ? slowSpeedMultiplier : 1);
-      tempPos.x = enemy.position.x + tempMove.x * step;
-      tempPos.y = enemy.position.y;
-      tempPos.z = enemy.position.z + tempMove.z * step;
-      const nearbyColliders = ctx.solidColliderIndex
-        ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
-        : solidColliders;
-      if (canOccupy(dungeon, tempPos, tileSize, 0.2, undefined, nearbyColliders)) {
-        enemy.position.x = tempPos.x;
-        enemy.position.z = tempPos.z;
-        travelled = step;
+    } else {
+      const motion = getEnemyMotion(enemy.kind, motionDistance, elapsed, enemy.phase, archetype);
+      if (motion.speedMultiplier > 0 && dungeon && (previousAttackPulse === 0 || repelActive)) {
+        // An active protection field reverses pursuit inside its safety radius.
+        // Keep a small lateral component so several enemies do not stack on one line.
+        const flee = repelActive;
+        if (flee && distance <= 1e-4) {
+          // A just-spawned enemy can share the player's cell. Give it a stable
+          // escape heading so the ward still creates space on the first tick.
+          const escapeAngle = enemy.phase + enemy.position.x * 0.7 + enemy.position.z * 0.31;
+          tempDir.x = Math.cos(escapeAngle);
+          tempDir.z = Math.sin(escapeAngle);
+        } else {
+          tempDir.x = flee ? enemy.position.x - player.x : player.x - enemy.position.x;
+          tempDir.z = flee ? enemy.position.z - player.z : player.z - enemy.position.z;
+        }
+        const len = Math.hypot(tempDir.x, tempDir.z);
+        if (len > 1e-4) {
+          tempDir.x /= len;
+          tempDir.z /= len;
+        }
+        tempSide.x = -tempDir.z;
+        tempSide.z = tempDir.x;
+        const forward = flee ? Math.max(0.84, Math.abs(motion.forward)) : motion.forward;
+        const strafe = flee ? motion.strafe * 0.18 : motion.strafe;
+        tempMove.x = tempDir.x * forward + tempSide.x * strafe;
+        tempMove.z = tempDir.z * forward + tempSide.z * strafe;
+        const mLen = Math.hypot(tempMove.x, tempMove.z);
+        if (mLen > 1e-4) {
+          tempMove.x /= mLen;
+          tempMove.z /= mLen;
+        }
+        const step =
+          archetype.speed *
+          motion.speedMultiplier *
+          delta *
+          pursuitSpeedMultiplier *
+          (flee ? repelSpeedMultiplier : slowActive ? slowSpeedMultiplier : 1);
+        tempPos.x = enemy.position.x + tempMove.x * step;
+        tempPos.y = enemy.position.y;
+        tempPos.z = enemy.position.z + tempMove.z * step;
+        const nearbyColliders = ctx.solidColliderIndex
+          ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
+          : solidColliders;
+        if (canOccupy(dungeon, tempPos, tileSize, 0.2, undefined, nearbyColliders)) {
+          enemy.position.x = tempPos.x;
+          enemy.position.z = tempPos.z;
+          travelled = step;
+        }
       }
     }
-
     enemy.moving = travelled > 0.0001;
     const breath = Math.sin(elapsed * 2.15 + enemy.phase);
     const gait =
@@ -663,6 +718,7 @@ export function tickEnemySim(
 
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =
+      (!pursuing || pursuitMove.canStrike) &&
       !repelActive &&
       distance < archetype.attackRange &&
       enemy.phaseVisibility >= 0.82 &&

@@ -1,6 +1,9 @@
 import { FLOOR } from "../dungeon/generateDungeon";
-import { worldToGrid, type WorldPoint } from "../dungeon/gridCollision";
+import { worldToGridInto, type WorldPoint } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
+
+const start = { x: 0, y: 0 };
+const end = { x: 0, y: 0 };
 
 export function hasGridLineOfSight(
   dungeon: DungeonData,
@@ -8,8 +11,8 @@ export function hasGridLineOfSight(
   to: WorldPoint,
   tileSize: number,
 ): boolean {
-  const start = worldToGrid(dungeon, from, tileSize);
-  const end = worldToGrid(dungeon, to, tileSize);
+  worldToGridInto(dungeon, from, tileSize, start);
+  worldToGridInto(dungeon, to, tileSize, end);
   let x = start.x;
   let y = start.y;
   const dx = Math.abs(end.x - start.x);

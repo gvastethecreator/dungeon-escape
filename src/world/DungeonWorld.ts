@@ -678,6 +678,7 @@ export class DungeonWorld {
       assets: this.assets,
       mood: this.activeMood,
       shadowMaterial: this.enemyShadowMaterial,
+      textureSink: this.textureLifecycle.textureSink,
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
       difficulty: this.difficulty,

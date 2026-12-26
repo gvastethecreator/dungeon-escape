@@ -50,6 +50,7 @@ describe("EnemyPresentation", () => {
       animation,
       attackAnimation: animations.attack,
       atlasFrameAttribute: atlasFrames,
+      eyeAttribute: new THREE.InstancedBufferAttribute(new Float32Array(8), 4),
       frame: -1,
       phaseOffset: 0,
     };

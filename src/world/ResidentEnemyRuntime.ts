@@ -60,6 +60,21 @@ import {
   FloorOccupancyOverlay,
   type CellOccupancyQuery,
 } from "./FloorOccupancyGrid";
+import { resolveEnemyArchetypeTable } from "./EnemyBiomeMods";
+import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
+import { GlowSpriteBatch } from "./GlowSpriteVfx";
+import { EnemyPathField } from "./EnemyPathField";
+import {
+  PURSUER_CAP,
+  PURSUER_KINDS,
+  PURSUER_PRESENTATION,
+  activatePursuer,
+  choosePursuerSpawn,
+  createPursuerState,
+  pursuerLimitForKeys,
+  type PursuerPoint,
+  type PursuerSpawnQuery,
+} from "./Pursuer";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { swarmTargetEnemies } from "../game/SwarmCurse";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
@@ -93,6 +108,7 @@ export interface ResidentEnemyRuntime {
   readonly reserveCount: number;
   readonly rawBatchCount: number;
   readonly isDisposed: boolean;
+  consumePursuerWarning(): boolean;
   localPlayerPosition(player: THREE.Vector3Like): THREE.Vector3;
   worldPositionInto(position: THREE.Vector3Like, target: THREE.Vector3): THREE.Vector3;
   dispose(resourceDisposer: ThreeResourceDisposer): void;
@@ -124,6 +140,7 @@ export interface ResidentEnemyRuntimeBuildInput {
   readonly dungeon: DungeonData;
   readonly floorRuntime: ResidentFloorRuntime;
   readonly assets: AssetLibrary;
+  readonly textureSink?: SceneTextureSink;
   readonly mood: DungeonMood;
   readonly shadowMaterial: THREE.MeshBasicMaterial;
   readonly tileSize: number;
@@ -148,6 +165,20 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   readonly dungeon: DungeonData;
   readonly root = new THREE.Group();
   readonly floorSlabY: number;
+  private readonly halos: GlowSpriteBatch;
+  private readonly haloPosition = new THREE.Vector3();
+  private readonly path: EnemyPathField;
+  private archetypes?: EnemySimContext["archetypes"];
+  private lastDifficulty = -1;
+  private readonly pursuerSeats: ResidentEnemyActor[] = [];
+  private readonly spawnQuery: PursuerSpawnQuery;
+  private spawnedPursuers = 0;
+  private warnings = 0;
+  private nextWarning = 0;
+  private readonly announcePursuer = () => {
+    this.warnings++;
+  };
+
   private readonly mutableActors: ResidentEnemyActor[] = [];
   readonly actors: readonly ResidentEnemyActor[] = this.mutableActors;
   private readonly mutableReserveActors: ResidentEnemyActor[] = [];
@@ -192,8 +223,29 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.floorSlabY = input.floorRuntime.root.position.y;
     this.colliders = input.floorRuntime.colliders;
     this.colliderIndex = new WorldColliderSpatialIndex(this.colliders, input.tileSize * 2);
+    this.path = new EnemyPathField(this.dungeon, input.tileSize, this.colliders);
+    this.spawnQuery = {
+      player: this.localPlayer,
+      candidates: this.path.candidates,
+      canOccupy: (point) => {
+        if (!this.path.reachable(point)) return false;
+        for (const actor of this.mutableActors) {
+          if (
+            !actor.defeated &&
+            Math.hypot(point.x - actor.position.x, point.z - actor.position.z) <
+              ENEMY_ACTIVATION_SPREAD
+          )
+            return false;
+        }
+        return true;
+      },
+      hasLineOfSight: (point) =>
+        hasGridLineOfSight(this.dungeon, this.spawnQuery.player, point, input.tileSize),
+    };
     this.roomCount = Math.max(1, input.dungeon.rooms.filter((room) => room.role === "room").length);
     this.activationRandom = createSeededRandom(`${input.dungeon.seed}:difficulty-activation`);
+    this.halos = new GlowSpriteBatch("Pursuer halos", "soft", PURSUER_CAP, input.textureSink);
+    this.root.add(this.halos.mesh);
     this.root.name = `Dungeon resident enemies ${this.floorIndex + 1}`;
     this.root.userData.floorIndex = this.floorIndex;
     this.root.visible = false;
@@ -340,6 +392,23 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           shadowInstanceIndex: index,
         };
       });
+      // Keep three dormant instances outside the ordinary pool so even a
+      // fully populated map can honour keys collected late or on resume.
+      const ordinaryCount = actorSpecs.length;
+      for (const kind of PURSUER_KINDS) {
+        const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
+        const scale = PURSUER_PRESENTATION.scale;
+        actorSpecs.push({
+          kind,
+          width: sprite.planeWidth * scale,
+          height: sprite.planeHeight * scale,
+          tier: 0,
+          startsActive: false,
+          position: new THREE.Vector3(0, enemyGroundY(kind, mood.id) * scale, 0),
+          phase: actorSpecs.length * 1.37 + 1.1,
+          shadowInstanceIndex: actorSpecs.length,
+        });
+      }
       const sharedShadowBatch =
         actorSpecs.length > 0
           ? new THREE.InstancedMesh(
@@ -367,7 +436,13 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           4,
         );
         atlasFrameAttribute.setUsage(THREE.DynamicDrawUsage);
+        const eyeAttribute = new THREE.InstancedBufferAttribute(
+          new Float32Array(specs.length * 4),
+          4,
+        );
+        eyeAttribute.setUsage(THREE.DynamicDrawUsage);
         this.mutableAnimationBatches.set(kind, {
+          eyeAttribute,
           kind,
           material,
           animation,
@@ -381,6 +456,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           new Float32Array(specs.length),
           1,
         );
+        billboardGeometry.setAttribute("aEnemyEyes", eyeAttribute);
         billboardGeometry.setAttribute("aEnemyVisibility", visibilityAttribute);
         billboardGeometry.setAttribute("aEnemyAtlasFrame", atlasFrameAttribute);
         this.mutableVisibilityAttributes.add(visibilityAttribute);
@@ -416,7 +492,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             tier: spec.tier,
             defeated: false,
           };
-          this.mutableReserveActors.push(actor);
+          if (spec.shadowInstanceIndex >= ordinaryCount) {
+            actor.pursuer = createPursuerState();
+            this.pursuerSeats[spec.shadowInstanceIndex - ordinaryCount] = actor;
+            // The seat can travel beyond its batch's original bounding sphere.
+            batch.frustumCulled = false;
+          } else this.mutableReserveActors.push(actor);
           batch.setMatrixAt(
             instanceIndex,
             new THREE.Matrix4().compose(
@@ -525,6 +606,35 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.activateEnemiesToTarget(player, { ...input, mode: "play" });
   }
 
+  consumePursuerWarning(): boolean {
+    if (!this.warnings || this.simulationElapsedValue < this.nextWarning) return false;
+    this.warnings--;
+    this.nextWarning = this.simulationElapsedValue + 0.6;
+    return true;
+  }
+
+  private activatePursuers(player: PursuerPoint, keys: number, safeDistance: number): void {
+    const limit = pursuerLimitForKeys(keys);
+    if (this.spawnedPursuers >= limit) return;
+    this.path.aimAt(player);
+    const query = this.spawnQuery;
+    query.player = player;
+    query.minDistance = Math.max(6, safeDistance);
+    while (this.spawnedPursuers < limit) {
+      const actor = this.pursuerSeats[this.spawnedPursuers]!;
+      query.maxDistance = 15;
+      if (!choosePursuerSpawn(query, actor.position)) {
+        // In a large open room the first hidden bend can be farther away.
+        query.maxDistance = Number.MAX_VALUE;
+        if (!choosePursuerSpawn(query, actor.position)) break;
+      }
+      activatePursuer(actor.pursuer!);
+      actor.hitCooldown = this.difficultyStateValue.revealSeconds;
+      this.mutableActors.push(actor);
+      this.spawnedPursuers++;
+    }
+  }
+
   activateEnemiesToTarget(
     player: { x: number; z: number },
     input: ResidentEnemyActivationInput,
@@ -544,9 +654,13 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       torchActive: input.torchActive,
       torchRadius: input.torchRadius,
     });
+    this.activatePursuers(player, input.keysFound, safeSpawnDistance);
     const activatedThisPulse: THREE.Vector3[] = [];
     const unlockedMaxTier = difficultyState.unlockedMaxTier;
-    while (this.mutableActors.length < target) {
+    while (
+      this.mutableActors.length - this.spawnedPursuers <
+      Math.min(target, ENEMY_HARD_CAP - PURSUER_CAP)
+    ) {
       const candidates = filterEnemyActivationCandidates(this.mutableReserveActors, {
         mode: input.mode,
         player,
@@ -599,10 +713,19 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     input: Omit<EnemySimContext, "elapsed" | "dungeon" | "solidColliders" | "solidColliderIndex">,
   ): EnemySimResult {
     this.assertActive();
+    if (this.spawnedPursuers) this.path.aimAt(input.player);
+    const difficulty = input.difficulty ?? this.input.difficulty;
+    if (difficulty !== this.lastDifficulty) {
+      this.lastDifficulty = difficulty;
+      this.archetypes = resolveEnemyArchetypeTable(this.input.mood.id, difficulty);
+    }
     return tickEnemySim(
       this.mutableActors,
       {
         ...input,
+        archetypes: input.archetypes ?? this.archetypes,
+        path: this.path,
+        announcePursuer: this.announcePursuer,
         elapsed: this.simulationElapsedValue,
         dungeon: this.dungeon,
         solidColliders: this.colliders,
@@ -628,6 +751,23 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       moodId: input.moodId,
       trail: input.trail,
     });
+    this.halos.begin();
+    for (const actor of this.pursuerSeats) {
+      if (!actor.pursuer?.active || actor.defeated) continue;
+      const p = actor.position;
+      this.haloPosition
+        .set(p.x - input.player.x, 0, p.z - input.player.z)
+        .setLength(0.08)
+        .add(p);
+      this.halos.billboard(
+        this.haloPosition,
+        actor.baseScale.y * PURSUER_PRESENTATION.haloSize,
+        0x960404,
+        PURSUER_PRESENTATION.haloOpacity * actor.spawnReveal * actor.phaseVisibility,
+        input.player,
+      );
+    }
+    this.halos.end();
   }
 
   defeat(actor: ResidentEnemyActor): void {
@@ -656,11 +796,14 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.disposed = true;
     this.root.parent?.remove(this.root);
     try {
+      this.root.remove(this.halos.mesh);
+      this.halos.dispose();
       resourceDisposer.dispose(this.root);
     } finally {
       this.root.clear();
       this.mutableActors.length = 0;
       this.mutableReserveActors.length = 0;
+      this.pursuerSeats.length = 0;
       this.mutableBillboardBatches.clear();
       this.mutableShadowBatches.clear();
       this.mutableVisibilityAttributes.clear();

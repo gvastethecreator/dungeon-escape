@@ -3,7 +3,8 @@ export interface PursuerPoint {
   z: number;
 }
 
-export const PURSUER_CAP = 3;
+export const PURSUER_KINDS = ["ratling", "zombie-orc", "spider"] as const;
+export const PURSUER_CAP = PURSUER_KINDS.length;
 export const PURSUER_SPEED_MULTIPLIER = 1.2;
 export const PURSUER_SPAWN_MIN_DISTANCE = 6;
 export const PURSUER_SPAWN_MAX_DISTANCE = 15;
@@ -70,9 +71,8 @@ export function choosePursuerSpawn(query: PursuerSpawnQuery, out: PursuerPoint):
   for (const candidate of query.candidates) {
     const distance = Math.hypot(candidate.x - query.player.x, candidate.z - query.player.z);
     if (!Number.isFinite(distance) || distance < minDistance || distance > maxDistance) continue;
-    if (!query.canOccupy(candidate)) continue;
+    if (distance <= bestDistance || !query.canOccupy(candidate)) continue;
     if (query.hasLineOfSight(candidate)) continue;
-    if (distance <= bestDistance) continue;
     bestDistance = distance;
     out.x = candidate.x;
     out.z = candidate.z;
@@ -123,6 +123,12 @@ const pathGoalScratch: PursuerPoint = { x: 0, z: 0 };
 
 function finiteOrZero(value: number): number {
   return Number.isFinite(value) ? value : 0;
+}
+
+export function createPursuerMove(): PursuerMove {
+  const move = {} as PursuerMove;
+  writeIdleMove(move);
+  return move;
 }
 
 function writeIdleMove(out: PursuerMove): void {
