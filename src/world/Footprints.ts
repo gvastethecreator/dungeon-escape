@@ -112,54 +112,6 @@ export class Footprints {
       );
     }
   }
-  crater(x: number, z: number, r: number, t: number) {
-    for (let i = 0; i < 14; i++) {
-      const a = (i * Math.PI) / 7,
-        b = ((i + 1) * Math.PI) / 7,
-        c = Math.cos(a),
-        s = Math.sin(a);
-      const h = 0.026 + 0.034 * Math.sin(t * Math.PI);
-      this.strip(
-        x + r * c,
-        h,
-        z + r * s,
-        x + r * Math.cos(b),
-        h,
-        z + r * Math.sin(b),
-        c,
-        -s,
-        0.008,
-        0.005,
-        i < 4 ? 0x9c8173 : 0x312231,
-        0.63 * (1 - t),
-      );
-    }
-  }
-  lip(x: number, z: number, theta: number, r: number, next: number, delta: number, power: number) {
-    const c = Math.cos(theta),
-      s = Math.sin(theta);
-    const a = x + c * r,
-      b = z + s * r,
-      aa = x + Math.cos(theta + delta) * next,
-      bb = z + Math.sin(theta + delta) * next;
-    const height = power * (0.076 + 0.038 * Math.sin(18 * theta));
-    this.strip(a, 0.01, b, aa, 0.01, bb, c, -s, 0.09, 0.09, 0x070511, power);
-    this.strip(a, height, b, aa, height, bb, c, -s, 0.067, 0.067, 0x201823, power);
-    this.strip(
-      a,
-      height + 0.004,
-      b,
-      aa,
-      height + 0.004,
-      bb,
-      c,
-      -s,
-      0.014,
-      0.007,
-      0xffecc5,
-      power * Math.max(0.04, 0.21 + 0.41 * Math.sin(theta * 13) + 0.32 * Math.cos(theta * 33)),
-    );
-  }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw),
@@ -215,21 +167,6 @@ export class Footprints {
           this.point(mx, 0.013, mz, 1);
           this.point(px, 0.013, pz, 1);
           this.point(qx, 0.013, qz, 1);
-          if (i === 2 || i === 3 || i === 7)
-            this.strip(
-              px,
-              0.015,
-              pz,
-              qx,
-              0.015,
-              qz,
-              s,
-              -c,
-              0.014 * w,
-              0.007 * w,
-              0xc6bbaf,
-              (i === 2 ? 0.78 : 0.34) * w,
-            );
         }
         px = qx;
         pz = qz;
@@ -240,36 +177,35 @@ export class Footprints {
     if (f >= 1 || dx * dx + dz * dz > 1.2) return;
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
+    const tear = THREE.MathUtils.smoothstep(f, 0.64, 0.97);
+    const bow = 0.046 * Math.sin(11 * x + 5 * z);
     let px = x,
       pz = z,
       py = 0.014,
-      last = 0.076;
-    for (let i = 1; i <= 9; i++) {
-      const u = i / 9;
-      const tear = THREE.MathUtils.smoothstep(f, 0.69, 1);
-      const curve = 0.089 * Math.sin(u * Math.PI) * Math.sin(11 * x + 5 * z);
-      const qx = x + u * dx + c * curve,
-        qz = z + u * dz - s * curve;
-      const neck = 1 - Math.sin(u * Math.PI);
-      const y = 0.016 + top * (u * u * u * (1 - tear) + tear * u * 0.36);
-      const width = 0.012 + 0.085 * neck * neck * (1 - 0.5 * u) + 0.011 * (1 - f);
+      last = 0.122;
+    for (let i = 1; i <= 12; i++) {
+      const u = i / 12;
+      const sag = Math.sin(u * Math.PI);
+      const qx = x + u * dx + c * bow * sag,
+        qz = z + u * dz - s * bow * sag;
+      const y = 0.016 + top * (u * (0.4 + 0.6 * u) - 0.11 * sag) * (1 - tear);
+      const width = (0.013 + 0.109 * (1 - sag) ** 2 * (1 - 0.52 * u)) * (1 - tear);
       if (Math.abs(u - 0.52) > tear * 0.5) {
-        this.strip(px, py, pz, qx, y, qz, c, s, last, width, 0x130e12, 1);
-        if (i !== 5 && i !== 6)
-          this.strip(
-            px + c * last * 0.72,
-            py + 0.003,
-            pz - s * last * 0.72,
-            qx + c * width * 0.72,
-            y + 0.003,
-            qz - s * width * 0.72,
-            c,
-            s,
-            0.011,
-            0.006,
-            0xd6cac0,
-            i === 2 || i === 8 ? 0.91 : 0.21,
-          );
+        this.strip(px, py, pz, qx, y, qz, c, s, last, width, 0x301d13, 1);
+        this.strip(
+          px,
+          py + 0.003,
+          pz,
+          qx,
+          y + 0.003,
+          qz,
+          c,
+          s,
+          last * 0.55,
+          width * 0.55,
+          0x140b08,
+          1,
+        );
       }
       px = qx;
       py = y;

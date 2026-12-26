@@ -568,7 +568,7 @@ export class PovPostFx {
     if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
       camera.updateWorldMatrix(true, false);
       inverseVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-      if (this.power.afflictions.elements[11]! >= 0 || this.power.afflictions.elements[3]! >= 0)
+      if (this.power.afflictions.elements[11]! >= 0)
         this.power.glassVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       const m = camera.matrixWorld.elements;
       eye.set(m[12], m[13], m[14], this.width / Math.max(this.height, 1));

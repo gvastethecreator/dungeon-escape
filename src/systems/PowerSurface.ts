@@ -269,42 +269,49 @@ const surface = /* glsl */ `
         if(sep<gapToPaw){gapToPaw=sep;stepPhase=paws[idx].w;}
       }
     }
-    if(afflictions[0].w>=0.0 && paving>0.0 && (dot(ray.xz,ray.xz)<9.0 || -p.y*Y_SIGN>.4)){
-      float t = afflictions[0].w;
-      float reach = length(ray.xz);
-      float life=smoothstep(.08,.37,t)*(1.0-smoothstep(13.0,14.0,t));
-      vec2 bed=floor(world.xz*48.0)/48.0;
-      float heave=t*.74*drift;
-      float angle=ANGLE(ray.z,ray.x+.0001);
-      float edge=reach-2.46-.23*sin(angle*7.0+t*.6*(.12+.88*motion))-.16*cos(angle*13.0)-.075*sin(angle*27.0);
-      float tear=sin(8.6*bed.x+sin(4.1*bed.y+heave))+cos(bed.y*7.1)+.53*sin(11.4*bed.x+6.9*bed.y);
-      edge=max(edge,(tear-2.08)*.35-.43*smoothstep(1.7,2.3,reach));
-      float walk=smoothstep(.06,1.36,blessings[3].y)*motion;
-      vec2 foot=floor(vec2(p.x,-p.y*Y_SIGN)*222.0)/222.0;
-      float heel=sign(foot.x);
-      float lift=walk*(.5+.5*heel*sin(5.3*t));
-      float neck=abs(foot.x)-.165+.068*lift-.17*(foot.y-.63);
-      float tension=abs(neck+.021*sin(foot.y*12.0+heel+.91*heave))-.008-.46*pow(abs(foot.y-.78),2.0);
-      float strand=smoothstep(.57-.16*lift,.83-.11*lift,foot.y)*step(tension,.021)*walk;
-      edge=max(edge,(.126-abs(foot.x)+.045*sin(foot.y*11.0+heave))*smoothstep(.73,.95,foot.y)*walk-.46*(1.0-smoothstep(.71,.89,foot.y)*walk));
-      float amount=life*paving*max(strand,step(edge,.015));
-      if(amount>0.0){
-        float ripple=.019*sin(bed.x*11.7+heave)+.025*(n.x-.5);
-        vec3 under=eye.xyz+ray*1.61;
-        vec4 hit=glassVP*vec4(under.x,abs(under.y)+ripple,under.z,1.0);
-        vec2 uvR=vec2(.5)+hit.xy/max(hit.w,.001)/vec2(2.0,Y_SIGN);
-        vec3 reflection=readScene(beauty,uvR);
-        float torchGlow=step(.0,omens[3].w)*pow(max(.0,1.0-abs(p.x-.29+.063*(n.w-.5))*6.73),3.0)*smoothstep(.34,.71,small.w);
-        torchGlow*=.36+.64*step(.39,sin(bed.x*53.0+heave+bed.y*2.3));
-        float fold=sin(6.4*bed.x+sin(bed.y*6.0+heave)+.4*tear+heave);
-        float gloss=.25+.51*smoothstep(-.25,.86,fold)+.14*n.w;
-        vec3 pitch=vec3(.004,.003,.009)+reflection*(.19+.62*gloss)+ember*.126*torchGlow;
-        pitch+=vec3(.093,.066,.085)*step(.986,fold)*step(.14,tear);
-        float ridge=step(-.075,edge)*step(edge,.018);
-        pitch=mix(pitch,vec3(.028,.021,.036)*(.52+small.w),step(-.093,edge));
-        pitch+=vec3(.71,.63,.57)*ridge*(.027+.32*gloss)*step(-.034,edge)*step(.56,small.r);
-        pitch=mix(pitch,vec3(.005,.003,.01)+vec3(.31,.27,.25)*step(.015,tension)*gloss,strand);
-        lit=mix(lit,pitch,amount);
+    if(afflictions[0].w>=0.0 && paving>0.0 && dot(ray.xz,ray.xz)<11.56){
+      float age=afflictions[0].w;
+      float life=smoothstep(.05,.51,age)*(1.0-smoothstep(13.0,14.0,age));
+      float t=age*drift;
+      // The bed stays on the stone. The moving pressure front drags it into folds.
+      vec2 bed=world.xz;
+      float reach=length(ray.xz);
+      vec2 flow=vec2(mist(grain,bed*.23+vec2(.016*t,.0)),mist(grain,bed.yx*.31-vec2(.0,.024*t)))-vec2(.49);
+      vec2 fold=bed+.47*flow;
+      float roll=mist(grain,fold*.67+flow*.14+vec2(-.021*t,.016*t));
+      float grit=mist(grain,fold*2.31+flow*.3);
+      float edge=2.61-reach+1.53*flow.x+.99*flow.y+.49*(roll-.5)+.12*(grit-.5)-.48*(1.0-life);
+      float volume=smoothstep(-.042,.091,edge);
+      if(edge>-.19){
+        float crest=exp(-34.0*(edge-.16)*(edge-.16));
+        float wrinkle=sin(11.0*(reach-1.15*flow.x)+roll*4.0+grit*.9-1.13*t);
+        float ridge=.48+.32*wrinkle+.2*sin(8.0*roll+edge*32.0+flow.x*6.0);
+        float grainSlope=mist(grain,fold*2.31+flow*.3+vec2(.021,-.014))-grit;
+        float furrow=sin(33.0*edge+roll*9.0+grit*3.4);
+        float reliefTar=.04+.54*ridge+.67*crest+.73*(grit-.46)+.097*furrow+1.08*grainSlope;
+        reliefTar*=.66+.34*smoothstep(.01,.16,edge);
+        // Offset each vent independently. The skin balloons, caves in, then relaxes.
+        vec2 vents=bed*1.26+flow*.15;
+        vec2 seed=floor(vents);
+        vec2 jitter=fract(sin(vec2(dot(seed,vec2(17.1,31.7)),dot(seed,vec2(71.4,13.1))))*4137.31);
+        vec2 delta=fract(vents)-vec2(.5)-.38*(jitter-vec2(.5));
+        float gas=fract(jitter.y+t*(.23+.24*jitter.x));
+        float swell=smoothstep(.03,.61,gas)*(1.0-smoothstep(.75,1.0,gas));
+        float pop=smoothstep(.57,.68,gas);
+        delta.x+=delta.y*(jitter.x-.5)+.082*(roll-.5);
+        delta.y*=.86+.36*jitter.y;
+        float r=length(delta)/(.087+.118*jitter.x);
+        float span=.76+.39*swell+.19*pop;
+        float dome=1.0-smoothstep(.13,span,r);
+        float ring=exp(-9.0*(r-span)*(r-span));
+        float lightSide=.5+.5*dot(delta/max(.04,length(delta)),vec2(.76,-.65));
+        reliefTar=mix(reliefTar,.16+1.33*lightSide+.26*grit,dome*swell);
+        reliefTar+=swell*(ring*(.04+.90*lightSide*pop)*(.32+1.27*grit)-pop*dome*1.33);
+        float flame=smoothstep(-.001,.24,omens[3].w)*(1.0-smoothstep(.09,.54,abs(p.x-.31)));
+        vec3 pitch=vec3(.003,.0018,.0014)+vec3(.041,.022,.014)*max(.0,reliefTar)*(.59+.51*relief+flame*.31);
+        pitch+=vec3(.078,.029,.008)*flame*(crest+.23*swell*dome)*ridge;
+        lit*=1.0-.52*life*paving*smoothstep(-.19,.0,edge);
+        lit=mix(lit,pitch,life*paving*volume);
       }
     }
     if(afflictions[2].w>=0.0 && paving>0.0 && dist<5.6){
@@ -631,6 +638,14 @@ export const powerGLSL = /* glsl */ `
   uniform vec3 uPyre;
   uniform mat4 uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP;
   vec4 readTile(sampler2D tex,vec2 p){return texture2D(tex,fract(p));}
+  float mist(sampler2D tex,vec2 p){
+    vec2 u=p*256.0;
+    vec2 a=(floor(u)+.5)/256.0;
+    vec2 b=fract(u);
+    vec2 dx=vec2(1.0/256.0,.0);
+    return mix(mix(readTile(tex,a).r,readTile(tex,a+dx).r,b.x),
+               mix(readTile(tex,a+dx.yx).r,readTile(tex,a+dx+dx.yx).r,b.x),b.y);
+  }
   float readInk(sampler2D tex,vec2 p){return texelFetch(tex,ivec2(p),0).r;}
   float readDepth(sampler2D tex,vec2 p){return texture2D(tex,p).r;}
   vec3 readScene(sampler2D tex,vec2 p){return texture2D(tex,p).rgb;}
@@ -656,6 +671,14 @@ export const powerWGSL = /* wgsl */ `
   }
   fn readTile(tex: texture_2d<f32>, p:vec2f) -> vec4f {
     return textureLoad(tex,vec2i(fract(p)*256.0),0);
+  }
+  fn mist(tex:texture_2d<f32>,p:vec2f) -> f32 {
+    let u=p*256.0;
+    let a=(floor(u)+vec2f(.5))/256.0;
+    let b=fract(u);
+    let dx=vec2f(1.0/256.0,.0);
+    return mix(mix(readTile(tex,a).r,readTile(tex,a+dx).r,b.x),
+               mix(readTile(tex,a+dx.yx).r,readTile(tex,a+dx+dx.yx).r,b.x),b.y);
   }
   fn readInk(tex: texture_2d<f32>, p:vec2f) -> f32 {return textureLoad(tex,vec2i(p),0).r;}
   fn readDepth(tex: texture_depth_2d,p:vec2f) -> f32 {

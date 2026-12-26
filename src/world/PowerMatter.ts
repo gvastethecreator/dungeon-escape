@@ -1,4 +1,3 @@
-import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { gateLift } from "./GateKit";
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
@@ -1269,69 +1268,22 @@ export class PowerMatter {
         }
     }
     if (slow) {
-      const elapsed = SLOW_CURSE_DURATION_SECONDS - world.slowCurseRemaining;
-      const life = smoothstep(0.11, 0.4, elapsed) * smoothstep(0, 0.77, world.slowCurseRemaining);
-      const radiusAt = (a: number) =>
-        2.46 +
-        0.23 * Math.sin(a * 7 + elapsed * 0.6 * motion) +
-        0.16 * Math.cos(a * 13) +
-        0.075 * Math.sin(a * 27);
-      const delta = tau / 148;
-      let radius = radiusAt(0);
-      for (let j = 0; j < 148; j++) {
-        const next = radiusAt((j + 1) * delta);
-        this.ground.lip(viewer.x, viewer.z, j * delta, radius, next, delta, life);
-        radius = next;
-      }
-      for (let i = 0; i < 49; i++) {
-        const bx = Math.floor(viewer.x) + (i % 7) - 3,
-          bz = Math.floor(viewer.z) + Math.floor(i / 7) - 3,
-          seed = bx * 17 + bz * 61;
-        const x = bx + noise(seed) * 0.87,
-          z = bz + noise(seed + 18) * 0.87;
-        const r = Math.hypot(x - viewer.x, z - viewer.z);
-        if (r > 2.21) continue;
-        const t = (elapsed * 0.61 * motion + noise(seed + 25)) % 1;
-        const radius =
-          (0.057 + 0.131 * noise(bx * 7 + bz)) *
-          (1 - smoothstep(1.78, 2.21, r)) *
-          smoothstep(0, 0.46, t) *
-          life;
-        if (radius < 0.005) continue;
-        const blow = smoothstep(0.64, 0.72, t);
-        const y = radius * (0.33 + 0.52 * t) * (1 - blow);
-        if (blow < 1) {
-          this.shell(x, 0.012, z, seed, radius, y, radius, 0x241829);
-          this.shell(
-            x - 0.23 * radius,
-            y + 0.009,
-            z + 0.16 * radius,
-            seed,
-            0.29 * radius,
-            0.003,
-            0.083 * radius,
-            0xa07858,
-            0,
-            0.68,
-          );
-        } else this.shell(x, 0.031, z, seed, radius, 0.013, radius, 0x060309);
-        this.ground.crater(x, z, radius * (1 + 0.47 * blow), smoothstep(0.69, 1, t));
-      }
       const pace = Math.min(1, world.windSpeed / 2.6) * motion;
-      this.pull += pace * dt * 2.1;
-      for (let i = 0; i < 5; i++) {
-        const u = (this.pull + i * 0.384) % 1,
-          angle = i * 2.4;
-        const dx = Math.sin(angle),
-          dz = Math.cos(angle);
+      this.pull += world.windSpeed * dt * 0.76;
+      const { x: dx, y: dz } = world.windDirection;
+      const yaw = Math.atan2(dx, dz);
+      // Alternate the two soles. Each strand stays planted as the foot lifts.
+      for (const side of [-1, 1]) {
+        const u = (this.pull + (side > 0 ? 0.5 : 0)) % 1;
+        const reach = 0.95 - u * 1.31;
         if (pace > 0.06)
           this.ground.tar(
-            viewer.x + dx * 1.17,
-            viewer.z + dz * 1.17,
-            -dx * u * 0.65,
-            -dz * u * 0.65,
-            0.22 * pace * Math.sin(Math.PI * u),
-            angle,
+            viewer.x + dx * reach + dz * side * 0.21,
+            viewer.z + dz * reach - dx * side * 0.21,
+            dx * u * 0.81,
+            dz * u * 0.81,
+            0.35 * Math.sqrt(pace) * Math.sin(Math.PI * u),
+            yaw,
             u,
           );
       }
