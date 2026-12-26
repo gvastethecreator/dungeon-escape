@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   PlayRuntime,
   type PlayRuntimeProgress,
+  type PlayWorldLoadOptions,
   type PlayWorldPort,
   type PlayWorldUpdate,
 } from "../src/game/PlayRuntime";
@@ -20,6 +21,7 @@ class FakeWorld implements PlayWorldPort<TestDungeon, TestMood, TestPlayer, Test
     dungeon: TestDungeon,
     mood: TestMood,
     yieldToMain: () => Promise<void>,
+    options?: PlayWorldLoadOptions,
   ) => Promise<void>;
 
   setDungeon(dungeon: TestDungeon, mood: TestMood): void {
@@ -131,13 +133,14 @@ describe("PlayRuntime", () => {
   test("loadWithYield uses setDungeonWithYield when the world provides it", async () => {
     const { runtime, world } = createRuntime();
     let yielded = 0;
-    world.setDungeonWithYield = async (nextDungeon, nextMood, yieldToMain) => {
+    world.setDungeonWithYield = async (nextDungeon, nextMood, yieldToMain, options) => {
+      expect(options?.carryPhoenix).toBe(true);
       world.calls.push(`setDungeonWithYield:${nextDungeon.id}:${nextMood.id}:before`);
       await yieldToMain();
       world.calls.push(`setDungeonWithYield:${nextDungeon.id}:${nextMood.id}:after`);
     };
 
-    const state = await runtime.loadWithYield({ dungeon, mood }, async () => {
+    const state = await runtime.loadWithYield({ dungeon, mood, carryPhoenix: true }, async () => {
       yielded += 1;
     });
 

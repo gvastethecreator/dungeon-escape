@@ -92,14 +92,21 @@ export interface PlayRuntimeProgress {
   player: { x: number; z: number };
 }
 
-export interface PlayRuntimeLoad<TDungeon, TMood> {
+export interface PlayRuntimeLoad<TDungeon, TMood> extends PlayWorldLoadOptions {
   dungeon: TDungeon;
   mood: TMood;
-  /** Optional load-only observer for concrete world build boundaries. */
-  loadTrace?: DungeonLoadPhaseObserver;
   persisted?: PersistedRunSession;
   runtimeProgress?: PlayRuntimeProgress;
   resolve?: number;
+}
+
+function worldLoadOptions(input: PlayRuntimeLoad<unknown, unknown>): PlayWorldLoadOptions {
+  return {
+    loadTrace: input.loadTrace,
+    carryPhoenix: input.runtimeProgress
+      ? (input.runtimeProgress.progress.phoenixCharges ?? 0) > 0
+      : input.carryPhoenix === true,
+  };
 }
 
 export interface PlayRuntimeStep<TWorldUpdate extends PlayWorldUpdate> {
@@ -174,11 +181,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
    */
   load(input: PlayRuntimeLoad<TDungeon, TMood>): Readonly<PlayRuntimeState> {
     this.assertActive();
-    const carryPhoenix = (input.runtimeProgress?.progress?.phoenixCharges ?? 0) > 0;
-    this.world.setDungeon(input.dungeon, input.mood, {
-      carryPhoenix,
-      loadTrace: input.loadTrace,
-    });
+    this.world.setDungeon(input.dungeon, input.mood, worldLoadOptions(input));
     return this.finishLoad(input);
   }
 
@@ -191,17 +194,11 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     yieldToMain: () => Promise<void>,
   ): Promise<Readonly<PlayRuntimeState>> {
     this.assertActive();
-    const carryPhoenix = (input.runtimeProgress?.progress?.phoenixCharges ?? 0) > 0;
+    const options = worldLoadOptions(input);
     if (this.world.setDungeonWithYield) {
-      await this.world.setDungeonWithYield(input.dungeon, input.mood, yieldToMain, {
-        carryPhoenix,
-        loadTrace: input.loadTrace,
-      });
+      await this.world.setDungeonWithYield(input.dungeon, input.mood, yieldToMain, options);
     } else {
-      this.world.setDungeon(input.dungeon, input.mood, {
-        carryPhoenix,
-        loadTrace: input.loadTrace,
-      });
+      this.world.setDungeon(input.dungeon, input.mood, options);
     }
     return this.finishLoad(input);
   }

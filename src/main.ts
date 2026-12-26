@@ -2185,7 +2185,12 @@ async function activateDungeon(
   // empty frames and could stall the first New Game path.
   const worldStartedAt = performance.now();
   let state = await playRuntime.loadWithYield(
-    { dungeon, mood, loadTrace: trace, runtimeProgress: options.restore?.runtimeProgress },
+    {
+      dungeon,
+      mood,
+      loadTrace: trace,
+      carryPhoenix: (options.restore?.runtimeProgress?.progress.phoenixCharges ?? 0) > 0,
+    },
     yieldIfCovered,
   );
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
