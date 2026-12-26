@@ -10,7 +10,6 @@ import {
   float,
   instancedBufferAttribute,
   length,
-  max,
   mix,
   sin,
   smoothstep,
@@ -57,12 +56,7 @@ export function createSparkMaterialTsl(
   material.fog = true;
   material.sizeAttenuation = true;
   material.positionNode = aPosition as any;
-  material.sizeNode = max(
-    float(0.018),
-    (uPointSize as any)
-      .mul(float(0.58).add((aSeed as any).mul(0.22)))
-      .mul(float(1.0).sub((uOpacity as any).mul(0.04))),
-  );
+  material.sizeNode = uPointSize.mul(float(0.72).add(aSeed.mul(0.34)));
 
   const sample = Fn(() => {
     const local = uv().sub(vec2(0.5));

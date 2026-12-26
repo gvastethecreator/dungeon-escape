@@ -307,6 +307,7 @@ function createSparkMaterialGlsl(atlas: THREE.DataTexture): PickupSparkMaterial 
     vertexShader: /* glsl */ `
       attribute float aSeed;
       uniform float uPointSize;
+      uniform float uHalfHeight;
       uniform float uTime;
       varying float vSeed;
       varying float vPulse;
@@ -318,8 +319,7 @@ function createSparkMaterialGlsl(atlas: THREE.DataTexture): PickupSparkMaterial 
         vPulse = 0.84 + 0.16 * sin(uTime * (1.2 + aSeed * 0.8) + phase);
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_PointSize = clamp(
-          uPointSize * (0.92 + aSeed * 0.58) * (0.92 + vPulse * 0.16) *
-            (280.0 / max(0.55, -mvPosition.z)),
+          uPointSize * (0.72 + aSeed * 0.34) * (uHalfHeight / max(0.55, -mvPosition.z)),
           2.0,
           42.0
         );
@@ -363,6 +363,13 @@ function createSparkMaterialGlsl(atlas: THREE.DataTexture): PickupSparkMaterial 
     toneMapped: true,
     fog: true,
   });
+  // Match PointsNodeMaterial size attenuation at the active render resolution.
+  const dimensions = new THREE.Vector2();
+  const halfHeight = { value: 0 };
+  material.uniforms.uHalfHeight = halfHeight;
+  material.onBeforeRender = (renderer) => {
+    halfHeight.value = renderer.getDrawingBufferSize(dimensions).y * 0.5;
+  };
   material.uniforms.uAtlas = { value: atlas };
   material.userData.shaderProgramMode = "glsl";
   material.userData.pickupBurstSparks = true;
