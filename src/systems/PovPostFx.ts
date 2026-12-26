@@ -1,3 +1,4 @@
+import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
 import { mapInk } from "./MapInk";
 import { powerGrain } from "./PowerGrain";
@@ -107,9 +108,8 @@ export class PovPostFx {
 
   setMood(mood: string): void {
     // Shadow hue, with the current exploration fog density in w.
-    if (mood === "ancient") this.air.set(0.83, 0.9, 1.07, 1);
-    else if (mood === "frost") this.air.set(0.75, 0.99, 1.18, 1);
-    else if (mood === "backrooms") this.air.set(1.01, 1, 0.74, 1);
+    const response = surfaceResponse[mood as keyof typeof surfaceResponse];
+    if (response) this.air.set(...response.air, 1);
     else this.air.set(0, 0, 0, 0);
   }
 

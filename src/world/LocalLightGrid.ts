@@ -1,3 +1,4 @@
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
 import { response } from "./PowerReactions";
@@ -278,12 +279,10 @@ export class LocalLightGrid {
     shift = 0,
   ): void {
     const ice = this.mood === "frost";
-    if (ice) {
-      // Polished ice stretches the source along the sightline. Keep the
-      // brightest band narrow across it and soften the edges of the pool.
-      width *= 0.82;
-      length *= 1.32;
-    }
+    const finish = surfaceResponse[this.mood]!;
+    width *= finish.width;
+    length *= finish.length;
+    gain *= finish.gain;
     const dx = p.x - view.x,
       dz = p.z - view.z;
     const distance = Math.hypot(dx, dz);
@@ -306,7 +305,7 @@ export class LocalLightGrid {
         const k = (j * SIZE + i) * 4;
         if (this.mask[k + 3] === 255) continue;
         const energy = gain * 255 * f * f * (ice ? f : 1);
-        if (ice) this.sheen[k + 3] = 255;
+        this.sheen[k + 3] = 255 * finish.clarity;
         this.sheen[k] += energy * tint.r;
         this.sheen[k + 1] += energy * tint.g;
         this.sheen[k + 2] += energy * tint.b;
@@ -337,7 +336,7 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
-    const reflective = this.mood === "ancient" || this.mood === "frost";
+    const reflective = (surfaceResponse[this.mood]?.gain ?? 0) > 0;
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     if (mirrorRemaining > 0) {
@@ -374,7 +373,7 @@ export class LocalLightGrid {
           d * (this.mood === "frost" ? 0.58 : 0.46),
         );
         // Side light at shoulder height catches the silhouette of passers-by.
-        this.position.set(p.x, 2.24, p.z);
+        this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
         this.local(this.position, 4.1, d);
       }
       if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 21)

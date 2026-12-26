@@ -6,6 +6,7 @@
  * Fog alpha soft-kill remains GLSL-only for now (stock FogExp2 already fades
  * lit sprites on both backends).
  */
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -223,7 +224,7 @@ function createBiomeWallDecalMaterialGlsl(
     material.emissiveIntensity *= 0.18;
     material.normalScale.setScalar(1.95);
     material.color.multiplyScalar(0.92);
-    material.roughness = mood.id === "frost" ? 0.54 : 0.55;
+    material.roughness = surfaceResponse[mood.id]!.roughness;
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
@@ -294,7 +295,10 @@ function createBiomeFloorSpriteMaterialGlsl(
   material.toneMapped = true;
   if (material.normalMap) {
     material.emissiveIntensity *= 0.18;
-    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+    material.roughness = Math.min(
+      0.82,
+      surfaceResponse[mood.id]!.roughness + (mood.id === "frost" ? 0 : 0.21),
+    );
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;

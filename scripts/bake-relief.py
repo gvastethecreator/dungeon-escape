@@ -1,4 +1,5 @@
 """Bake stepped surface relief and silhouette normals. Run with numpy, scipy and Pillow."""
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -6,7 +7,12 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 ASSETS = Path(__file__).resolve().parents[1] / "public/assets"
-BIOMES = ("ancient", "frost", "backrooms")
+# Mortar percentile, bevel radius, relief, pitting, wet threshold,
+# roughness of polished patches and dry faces, measured before runtime lift.
+FINISH = {
+    "molten": (17, 3, 0.55, 0.038, 0.73, 0.36, 0.94),
+}
+BIOMES = ("ancient", "frost", "backrooms", *FINISH)
 
 
 def save(path, pixels):
@@ -45,11 +51,19 @@ def surface(folder, layer):
             brace = (center > 117) | (center < 5) | (y < 9) | (y > 246)
         elif mood == "frost":
             brace = (abs(y - 128) < 10) | (abs(y - 128) > 106) | (abs(abs(y - 128) - center * .81) < 10)
+        elif mood == "molten":
+            t = abs(y - 128)
+            brace = (center < 9) | (abs(t - 39) < 7) | (t > 113) | (abs(t - 41 - center * .52) < 6)
         else:
             brace = (abs(y - 128) < 9) | (abs(abs(y - 128) - 99) < 10) | (center < 7)
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
         h = gaussian_filter(h, .8)
         rough = np.where(brace, .43, .81) + wear * .05
+        if mood in FINISH:
+            # Lift raised fittings and cut the fine highlights into the plate.
+            bevel = distance_transform_edt(brace)
+            h += np.minimum(bevel / 3, 1) * .09 + grain * .36
+            rough = np.where(brace, .38, FINISH[mood][-1]) + wear * .055
         if mood == "ancient":
             # Raised iron straps cross the plank seams. Cut the grooves only
             # in the wood, using the actual board boundaries in the plate.
@@ -80,6 +94,18 @@ def surface(folder, layer):
         elif layer == "ceiling":
             h -= .26 * (luma < .18)
         rough = .98 - (layer == "ceiling") * .15 + wear * .026
+    elif mood in FINISH:
+        percentile, radius, rise, pits, threshold, polish, dry = FINISH[mood]
+        seam = luma < np.percentile(luma, percentile + (layer == "wall") * 3)
+        span = distance_transform_edt(np.pad(~seam, 12, mode="wrap"))[12:-12, 12:-12]
+        edge = np.minimum(1, span / radius)
+        # Rolled edges, shallow grain over flat facets and islands of damp.
+        face = np.sqrt(edge * (2 - edge))
+        h = .66 - rise * (1 - face) + grain * .24 + wear * pits
+        damp = np.clip(.5 + (wear * .61 + noise(16) - threshold) * 1.6, 0, 1)
+        rough = dry - (dry - polish) * damp * face
+        if layer == "ceiling":
+            rough = np.maximum(rough, .76)
     else:
         # Measure the distance to mortar on a torus. The bevel stops inside
         # each block so its broad face can catch broken reflections.
@@ -142,9 +168,12 @@ def atlas(src, size, family):
 
 if __name__ == "__main__":
     (ASSETS / "textures/relief").mkdir(exist_ok=True)
-    for biome in BIOMES:
+    for biome in sys.argv[1:] or BIOMES:
+        if biome not in BIOMES:
+            raise ValueError(biome)
         for name in ("floor", "wall", "ceiling", "door"):
             surface(ASSETS / "textures/biomes" / biome, name)
         atlas(ASSETS / f"sprites/enemies-v8/biomes/{biome}-enemies.webp", (320, 1760), "enemies")
         atlas(ASSETS / f"sprites/biome-props-v2/{biome}-props.webp", (896, 512), "props")
-    atlas(ASSETS / "sprites/iron-ash-items.webp", (887, 443), "items")
+    if not sys.argv[1:]:
+        atlas(ASSETS / "sprites/iron-ash-items.webp", (887, 443), "items")

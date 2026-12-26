@@ -1,3 +1,4 @@
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { registerPainting, registerSkulls } from "./PropGaze";
@@ -2578,9 +2579,9 @@ export class StaticDungeonScene {
         shaft.shaft,
         shaft.height,
         aperture,
-        mood.id === "ancient" ? 0.155 : 0.115,
+        surfaceResponse[mood.id]?.dust ?? 0.115,
         {
-          softDust: mood.id === "ancient" || mood.id === "frost",
+          softDust: hasRelief(mood.id),
           role: "ambient",
           blending: THREE.NormalBlending,
           fog: true,

@@ -2,6 +2,7 @@
  * TSL / WebGPU half of the biome decor treatments (WGP-16).
  * Loaded lazily by TslMaterialModules; the WebGL boot never imports it.
  */
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
@@ -92,7 +93,10 @@ function applyIntegratedDecorTslColor(
       material.normalScale.setScalar(1.95);
       material.color.multiplyScalar(0.92);
     }
-    material.roughness = mood.id === "frost" ? 0.54 : wall ? 0.55 : 0.76;
+    material.roughness = Math.min(
+      0.82,
+      surfaceResponse[mood.id]!.roughness + (wall || mood.id === "frost" ? 0 : 0.21),
+    );
     const alpha = texture(map).a;
     const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);
     const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;

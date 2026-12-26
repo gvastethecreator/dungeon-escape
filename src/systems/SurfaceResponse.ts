@@ -1,0 +1,51 @@
+import type { DungeonMoodId } from "./DungeonMood";
+
+// Shadow colour, the size and coherence of reflected sources, the finish
+// of wall ornaments and the optical density of the shafts share a palette.
+interface SurfaceResponse {
+  air: [number, number, number];
+  gain: number;
+  width: number;
+  length: number;
+  clarity: number;
+  roughness: number;
+  dust: number;
+}
+export const surfaceResponse: Partial<Record<DungeonMoodId, SurfaceResponse>> = {
+  ancient: {
+    air: [0.83, 0.9, 1.07],
+    gain: 1,
+    width: 1,
+    length: 1,
+    clarity: 0,
+    roughness: 0.55,
+    dust: 0.155,
+  },
+  frost: {
+    air: [0.75, 0.99, 1.18],
+    gain: 1,
+    width: 0.82,
+    length: 1.32,
+    clarity: 1,
+    roughness: 0.54,
+    dust: 0.115,
+  },
+  backrooms: {
+    air: [1.01, 1, 0.74],
+    gain: 0,
+    width: 1,
+    length: 1,
+    clarity: 0,
+    roughness: 0.55,
+    dust: 0.115,
+  },
+  molten: {
+    air: [1.16, 0.81, 0.71],
+    gain: 0.68,
+    width: 1.16,
+    length: 0.72,
+    clarity: 0.24,
+    roughness: 0.69,
+    dust: 0.145,
+  },
+};

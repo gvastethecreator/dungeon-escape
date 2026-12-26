@@ -1,3 +1,4 @@
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { textureHasRenderableImage } from "../systems/TextureSmoothing";
@@ -24,7 +25,7 @@ export function spriteRelief(map: THREE.Texture): THREE.Texture | null {
   return sheets.get(map) ?? null;
 }
 export function hasRelief(mood: string): boolean {
-  return mood === "ancient" || mood === "frost" || mood === "backrooms";
+  return Object.hasOwn(surfaceResponse, mood);
 }
 
 export interface AtlasFrame {
