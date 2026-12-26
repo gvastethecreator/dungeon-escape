@@ -667,10 +667,11 @@ export class PovPostFx {
           culled.push(object);
           object.frustumCulled = false;
         });
-        if (this.enabled) {
-          await this.tslPipeline!.compileAsync(renderer, scene, camera);
-          return;
-        }
+        // With CRT off we draw directly until a power needs the depth pass.
+        // Warm both targets while the whole set of representatives is visible.
+        if (!this.enabled) await renderer.compileAsync?.(scene, camera);
+        await this.tslPipeline!.compileAsync(renderer, scene, camera);
+        return;
       }
       await renderer.compileAsync?.(scene, camera);
     } finally {
@@ -691,9 +692,10 @@ export class PovPostFx {
     try {
       this.enabled = true;
       if (this.programMode === "tsl") {
-        this.setCrtEnabled(false);
+        // Finish on the live graph. Switching back afterwards creates a cold composite.
+        this.setCrtEnabled(!wasCrtEnabled);
         this.render(renderer, scene, camera);
-        this.setCrtEnabled(true);
+        this.setCrtEnabled(wasCrtEnabled);
         this.render(renderer, scene, camera);
       } else {
         this.crtEnabled = false;
