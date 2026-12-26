@@ -19,7 +19,7 @@ export class DeathBlood extends Film {
   private soft = false;
   constructor(
     private canvas: HTMLCanvasElement,
-    private cue: (sound: "heart" | "flood") => void,
+    private cue: (sound: "flood") => void,
     private onOpening: () => void,
   ) {
     super();
@@ -75,7 +75,6 @@ export class DeathBlood extends Film {
     const t = (this.time += dt);
     this.soft = reduced;
     if (prev < 0.34 && t >= 0.34) this.cue("flood");
-    if (prev < FULL && t >= FULL) this.cue("heart");
     if (prev < OPEN && t >= OPEN) this.onOpening();
     if (t >= END) {
       this.clear();

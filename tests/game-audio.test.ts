@@ -344,7 +344,8 @@ describe("GameAudio dungeon soundscape", () => {
     expect(main).toContain('setMusicBed("biome-select")');
     expect(main).toContain("syncWelcomeMusic()");
     expect(endScreen).toContain('setMusicBed("win")');
-    expect(endScreen).toContain('setMusicBed("lose")');
+    expect(main).toMatch(/if \(shouldStartDeathBlood\(effects\)\) \{\s*setMusicBed\("lose"\)/);
+    expect(endScreen).not.toContain('setMusicBed("lose")');
     expect(main).toContain("musicTrackForBiome");
     expect(main).toContain("gateOpen");
     expect(main).toContain("setActiveBiomeMusic");

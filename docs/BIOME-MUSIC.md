@@ -1,36 +1,125 @@
 # Dungeon Escape score
 
-All music is original. The score uses Game Music Composer's Neo-SPC Compact renderer, with circular mixing and one common loop clock per biome. Ancient has 32 bars. The other cues have 24. The melodies, answers, accents and harmony live in the score scripts. The mode column gives semitones above the tonic, with A and B for 10 and 11.
+## The threshold
 
-| Biome     | Cue                | Tonic | Mode    | BPM | Meter | Lead and response             |
-| --------- | ------------------ | ----- | ------- | --: | ----- | ----------------------------- |
-| Ancient   | Los cuatro dientes | D     | 023579A |  96 | 4/4   | Vibraphone and flute          |
-| Molten    | Boca de horno      | F     | 013578A | 112 | 4/4   | Muted brass and guitar        |
-| Frost     | La grieta azul     | D     | 024679B |  72 | 3/4   | Vibraphone and wood flute     |
-| Grim      | La cripta cuenta   | A     | 023578B |  90 | 4/4   | Organ and choir               |
-| Verdant   | Nido de helechos   | C     | 024579A | 102 | 3/4   | Wood flute and nylon guitar   |
-| Ash       | La huella seca     | B     | 013568A |  84 | 3/4   | Dark reed and muted guitar    |
-| Iron      | Turno de noche     | E     | 023579A | 126 | 5/4   | Clavinet and muted brass      |
-| Obsidian  | Filo doble         | F♯    | 014578B | 108 | 4/4   | Harpsichord and strings       |
-| Sunken    | Bajo la marea      | G     | 023578A |  78 | 3/4   | Ocarina and harp              |
-| Fungal    | Bajo las esporas   | B♭    | 013579A | 120 | 7/8   | Pizzicato and accordion       |
-| Backrooms | La planta vacía    | C     | 024679A |  88 | 4/4   | Prepared piano and vibraphone |
+The menu plays _La boca de la noche_, twenty bars in 3/4 at 60 BPM. A prepared piano rises a fifth from D, falls to F and waits. The wind swells backwards into a bell. The low strings slide apart, a chain of impacts accelerates, then the full D–A–F–E call finally sounds at 41 seconds. The room keeps ringing through the loop. The menu has a fixed arc and no enemy clock.
 
-`BiomeScore` fades layers on the next quarter note. If a layer decodes late it starts at the exploration track's current phase. The exploration gain is 0.54. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 0.81. Opening the gate replaces the two threat layers with a 0.90 response. Music bypasses the room and retains the player's volume and mute settings.
+## Rooms
 
-All four stereo loops decode at 22,050 Hz on higher-rate devices. The longest set is Ancient at 53.83 MiB of PCM. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
+### Ancient · Los cuatro dientes
 
-## Screens
+- The stone repeats a call that was never finished. The first five notes keep the original pitches, lengths and syncopation.
+- Vibraphone, bowed bass and stone fragments answer across a 3.4-second vault. The middle drops an octave before the return in bar 25.
+- Something has learned the call. The unison splits, skins run in groups of 3+3+2 and the fourth key turns the answer over to low voices.
 
-The menu plays _La primera llave_, the leaderboard _Los nombres_, the picker _El atlas_ and the covered map change _La escalera_. Victory plays _Aire libre_ and defeat _La última brasa_. Screens loop independently of the dungeon threat clock.
+### Frost · La grieta azul
+
+- Each fracture crosses the ceiling before its echo reaches the floor.
+- Glacier impacts excite the pulse. Glass rings in close pairs over a sliding low note. Five beats out and three back make a single fault line.
+- The next step could bring the ceiling down. A reversed scrape closes in, a cascade runs downhill and strings lift the last shard into light.
+
+### Molten · Boca de horno
+
+- The furnace inhales before the hammer drops. Sometimes the hammer misses.
+- A fire recording feeds the bellows. Two inharmonic iron bodies strike 18.5 ms apart above muted brass in 5/4.
+- The press may close on the player. A rising semitone tightens, short blows crowd together and the brass opens above a final bronze resonance.
+
+### Backrooms · La planta vacía
+
+- A corridor comes back a quarter beat shorter. Its lights have separate clocks.
+- Two drifting circuits around 60 Hz beat against a recorded fluorescent buzz. A second prepared piano answers late and flat in a very short room.
+- The lights could go out before the exit. Relays slip against clipped piano, then an organ completes the call over a circuit that still drifts.
+
+### Grim · La cripta cuenta
+
+- The organ stops but the vault keeps counting.
+- A small organ presses against a detuned fifth. A choir answers high in the vault, then changes register halfway through the procession.
+- The voices converge on one pitch before the pursuit sets a second bell against the tread. The gate restores the missing procession.
+
+### Verdant · Nido de helechos
+
+- The roots are tightening around a pulse that keeps landing early.
+- Seed-like harp attacks pass into glass. A wooden flute hangs over the gaps and a reversed gust anticipates each return.
+- The flute and a rising string squeeze the space shut. Two groups of three interlock with five plucked notes until the gate lifts the flute clear.
+
+### Ash · La huella seca
+
+- A march continues without its downbeat.
+- Wind passes through a broken reed. A bent double and the resonance of bronze leave separate trails in the dust.
+- Someone is breathing where the first step should be. The hunt fills the missing beats with stone and hide. The gate leaves a distant voice.
+
+### Iron · Diente perdido
+
+- The seventh tooth slips on each turn of a nine-beat wheel.
+- A hard clavinet attack trails pitched iron. The counterweight falls in pitch between the blows.
+- The wheel is about to catch. Two pitches cross, then the teeth lock into rapid pairs. The gate releases a brass answer.
+
+### Obsidian · El otro filo
+
+- The reflection appears before the object.
+- A short glass swell precedes each plucked wire by 0.34 beats. The reflected contour reverses in the middle.
+- Two bowed notes close like blades. Wire strikes between the running pulses until the exit lets the strings sustain.
+
+### Sunken · Bajo la marea
+
+- The surface keeps slipping away.
+- Two slow swells trade octaves beneath an ocarina. The submerged parts lose upper harmonics above 690 Hz.
+- The last air escapes in triplets. The gate alone lets an unfiltered harp and choir break the surface.
+
+### Fungal · Bajo las esporas
+
+- Four growths pass an infection around a ring. Each reply comes from a different side.
+- A plucked string starts a second body ringing with stretched partials and a rising pitch. Groups of seven eighths shed notes and grow back.
+- The intervals contract into a rapid pulse. At the gate the flute holds one note above the ring.
+
+## Screen cues
+
+- **Picker** · Three stops of the dial pick out the call in harp and bronze. The suspended low note moves when the dial returns.
+- **Hall** · A procession of wordless voices answers from the gallery an octave above the first statement.
+- **Descent** · Two overlapping bows exchange registers over a stone scrape. The 36-second loop can fade at any point. Keep it running while the map is drawn and the world warms up.
+- **Pause** · Only the call's frozen after-image remains. Opening the panel saves the biome and its playback phase. Closing it restores the same point, including an open gate.
+- **Defeat** · Request `lose` at the lethal hit. The subject sinks under the room, one impact starts at 2.70 seconds and only the tail from 8 seconds onward repeats. The playback offset accounts for time spent decoding. Repeating the request when the panel appears leaves it alone.
+- **Victory** · The minor third opens to major on the return. The bass leaves before the last phrase.
+
+Use `GameAudio.setMusicTrack` once per screen on entry. Use `setPauseMusic(open)` for the play panel. World muting and pointer lock remain independent. Screen crossfades last 550 ms once the incoming loop is ready.
+
+## Loop clock and balance
+
+| Room      | BPM | Form            | Loop | Exploration gain during near / chase / gate |
+| --------- | --: | --------------- | ---: | ------------------------------------------- |
+| Ancient   |  96 | 32 × 4/4        | 80 s | 0.77 / 0.55 / 0.63                          |
+| Frost     |  72 | 9 × (5/4 + 3/4) | 60 s | 0.73 / 0.56 / 0.64                          |
+| Molten    | 120 | 20 × 5/4        | 50 s | 0.80 / 0.61 / 0.68                          |
+| Backrooms |  90 | 24 × 4/4        | 64 s | 0.78 / 0.56 / 0.63                          |
+| Grim      |  90 | 24 × 4/4        | 64 s | 0.84 / 0.58 / 0.63                          |
+| Verdant   | 108 | 24 × 3/4        | 40 s | 0.84 / 0.62 / 0.66                          |
+| Ash       |  84 | 14 × 5/4        | 50 s | 0.81 / 0.60 / 0.66                          |
+| Iron      | 120 | 12 × 9/4        | 54 s | 0.83 / 0.59 / 0.64                          |
+| Obsidian  | 108 | 30 × 3/4        | 50 s | 0.81 / 0.57 / 0.64                          |
+| Sunken    |  80 | 18 × 4/4        | 54 s | 0.79 / 0.59 / 0.68                          |
+| Fungal    | 120 | 24 × 7/8        | 42 s | 0.85 / 0.60 / 0.63                          |
+
+## Playback
+
+`BiomeScore` fades layers on the next quarter note. Late decodes enter at the exploration loop's phase. The table gives multipliers for the exploration part only. The part stays at unity until the requested layer is ready. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 1.56. The fourth key opens the gate, replacing both threat layers with a 0.90 response. The combined signal passes through a 0.54 gain into the music bus. Music bypasses the spatial room and retains the player's volume and mute settings. The existing mix ducks music and ambience to 66% for 450 ms on important cues including the pursuer warning, damage and gate.
+
+All four stereo loops decode at 22,050 Hz on higher-rate devices. Ancient remains the longest set at 53.83 MiB of PCM. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
 
 ## Rebuild
 
-Use the installed Game Music Composer folder with its Compact bank, Python, FFmpeg and the dependencies in [Audio](AUDIO.md). Keep the two scratch folders separate.
+Use the installed Game Music Composer folder with its Compact bank, Python and the dependencies in [Audio](AUDIO.md).
 
 ```powershell
-python -B scripts/ancient-score.py $composer .scratch/score-ancient
-python -B scripts/generate-game-music.py $composer .scratch/score-other
+python -B scripts/night-score.py $composer .scratch/score-night
 ```
 
-Append cue IDs to the second command for a partial render, for example `frost iron menu`. Only Ogg Vorbis loops go into the runtime. Keep the original bank private. The composer's `data/soundbank-provenance.json` records the CC0 sources. Change tempo in both the arrangement and `src/audio/BiomeScore.ts` together.
+Append cue IDs for a partial render. For example, append `grim iron:chase sunken:bed` for the complete Grim score, the Iron pursuit and the Sunken exploration loop. Use `menu biome-select hall descent pause lose win` for the screens. Change tempo in both the arrangement and `src/audio/BiomeScore.ts` together. Only Ogg Vorbis loops go into the runtime.
+
+The night score uses Neo-SPC Compact's calibrated samples, note engine and circular mixer with original resonators, pitch bends and seeded stereo impulse responses. The Python score writes timed events to scratch. An event stores layer, beat, voice, MIDI pitch (signed playback rate for recordings), length in beats, level, pan, attack in seconds and bend in semitones. Negative beats wrap into the previous bar. Renders use 32 kHz stereo and target −17 LUFS per layer.
+
+## Sources
+
+- Game Music Composer's `LICENSE-NOTES.md` and `data/soundbank-provenance.json` identify its synthesis and [Versilian Studios VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) recordings as CC0. The recorded source revision is `440300901dfe9275fd84e0b7763af1f8443ae62e`.
+- [Ocular Sounds](https://ocularsounds.com/en-gr/pages/license-agreements) Room Tones, Cinematic Stone and Cinematic Fire on F supply wind, electricity, rock and fire. Keep those effects subordinate within the composition. The SFX terms allow music and game use and exclude standalone samples and Content ID registration.
+- Mattia Cellotto's [Glacier Ice](https://www.asoundeffect.com/sound-library/glacier-ice/) on G supplies a crack and a slide. The [A Sound Effect licence](https://www.asoundeffect.com/license-agreement/) covers sounds incorporated into musical compositions and games for licensed users.
+- Keep the banks private. As with the existing [effects](AUDIO.md#recording-sources-and-licence-records), retain the actual purchase records and seat licences with the libraries. The repository cannot establish entitlement.

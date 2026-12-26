@@ -902,7 +902,8 @@ function setWelcomeOpen(open: boolean): void {
   } else {
     elements.scene.focus({ preventScroll: true });
     // Leave the menu bed: restore exploration/gate music if a run is live.
-    if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
+    if (elements.shell.dataset.runIntroInputGate === "true") setMusicBed("descent");
+    else if (playRuntime.state().runMode === "playing") setActiveBiomeMusic();
     else setMusicBed(null);
   }
   syncThreeRenderLoop();
@@ -1061,6 +1062,7 @@ function syncWelcomeMusic(): void {
 
 /** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
+  if (elements.shell.dataset.runIntroInputGate === "true" || mapRebuildPending) return;
   if (!dungeon || engineMode !== "play") {
     setMusicBed(null);
     return;
@@ -1154,7 +1156,6 @@ const runIntroDirector = new RunIntroDirector({
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     setWelcomeTransitionBusy(false);
-    setMusicBed(null);
     controller.setEnabled(false);
     closeEndOverlay();
     pause.setOpen(false);
@@ -1243,6 +1244,7 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
+    setActiveBiomeMusic();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -1601,7 +1603,7 @@ function startRendererWarmup(
 // when no key/gate state changed. We compare the cheap quest getters instead.
 
 function syncQuestHud(): void {
-  if (!runHud.syncQuest(playRuntime.state().quest)) return;
+  if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
@@ -2590,7 +2592,7 @@ function setEngineMode(
   const external = nextMode !== "play";
   if (external) {
     audio.stopWorldAmbience();
-    if (!welcomeOpen) setMusicBed(null);
+    if (!welcomeOpen && elements.shell.dataset.runIntroInputGate !== "true") setMusicBed(null);
   }
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
@@ -3646,8 +3648,10 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (shouldStartDeathBlood(effects)) deathBlood.start(hurt.source.x);
-    else if (effects.endOverlay === "won") showEndOverlay("won");
+    if (shouldStartDeathBlood(effects)) {
+      setMusicBed("lose");
+      deathBlood.start(hurt.source.x);
+    } else if (effects.endOverlay === "won") showEndOverlay("won");
     if (
       worldUpdate.gateDescent &&
       state.runMode === "playing" &&
