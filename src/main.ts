@@ -389,6 +389,15 @@ const povPost = new PovPostFx({
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
+// Start linking the scene-independent passes while preparing the textures,
+// dungeon and actors. Keep failures on the regular warmup error path.
+const compositeReady =
+  webGlRenderer && renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup
+    ? povPost.compileComposite(renderer).then(
+        () => null,
+        (error: unknown) => ({ error }),
+      )
+    : null;
 await povPost.grainReady;
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -1503,7 +1512,11 @@ function startRendererWarmup(
             (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
           typeof renderer.compileAsync === "function"
         ) {
-          await povPost.compileAsync(renderer, scene, camera);
+          const [composite] = await Promise.all([
+            compositeReady,
+            povPost.compileAsync(renderer, scene, camera),
+          ]);
+          if (composite) throw composite.error;
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         // Frames during async compilation hide unequipped hands. Restore them
