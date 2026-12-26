@@ -122,7 +122,43 @@ export class PowerMatter {
     96 * 21 + 240,
   );
   private carapaces = 0;
-  private readonly die = new THREE.Object3D();
+  private readonly die = new THREE.Matrix4();
+
+  // Each chip needs only yaw and tilt. Write YXZ with X fixed at zero
+  // without updating an Object3D and its quaternion for every ember.
+  private pose(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    yaw: number,
+    tilt: number,
+  ) {
+    const a = Math.cos(yaw),
+      b = Math.sin(yaw),
+      c = Math.cos(tilt),
+      s = Math.sin(tilt);
+    return this.die.set(
+      a * c * w,
+      -a * s * h,
+      b * d,
+      x,
+      s * w,
+      c * h,
+      0,
+      y,
+      -b * c * w,
+      b * s * h,
+      a * d,
+      z,
+      0,
+      0,
+      0,
+      1,
+    );
+  }
   private readonly tone = new THREE.Color();
   private readonly ironMap = scaledIron();
   private readonly jaws = [jaw(true, this.ironMap), jaw(false, this.ironMap)];
@@ -453,11 +489,7 @@ export class PowerMatter {
   ) {
     if (this.count >= this.mesh.instanceMatrix.count) return;
     const i = this.count++;
-    this.die.position.set(x, y, z);
-    this.die.rotation.set(0, yaw, tilt, "YXZ");
-    this.die.scale.set(sx, sy, sz);
-    this.die.updateMatrix();
-    this.mesh.setMatrixAt(i, this.die.matrix);
+    this.mesh.setMatrixAt(i, this.pose(x, y, z, sx, sy, sz, yaw, tilt));
     this.mesh.setColorAt(i, this.tone.setHex(color).multiplyScalar(shine));
   }
   takeIron(origin: THREE.Vector3Like, player: WorldPoint) {
@@ -549,11 +581,7 @@ export class PowerMatter {
     brightness = 1,
   ) {
     if (this.carapaces >= this.shells.instanceMatrix.count) return;
-    this.die.position.set(x, y, z);
-    this.die.rotation.set(0, yaw, tilt, "YXZ");
-    this.die.scale.set(w, h, length);
-    this.die.updateMatrix();
-    this.shells.setMatrixAt(this.carapaces, this.die.matrix);
+    this.shells.setMatrixAt(this.carapaces, this.pose(x, y, z, w, h, length, yaw, tilt));
     this.shells.setColorAt(this.carapaces++, this.tone.setHex(color).multiplyScalar(brightness));
   }
   private readonly colony = new Float32Array(78 * 3);

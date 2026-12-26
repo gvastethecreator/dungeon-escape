@@ -953,6 +953,11 @@ export class DungeonWorld {
     let knockX = sim.knockX;
     let knockZ = sim.knockZ;
     let knockHits = sim.knockHits;
+    // Resolve protection before the cull brand can spend another charge.
+    if (this.phoenixAge < 3.25) {
+      damage = 0;
+      knockHits = 0;
+    }
     // A dash has a short contact guard; hazards remain independent.
     if (damage > surfaceEffect.damage && this.dashGuard > 0) {
       damage = surfaceEffect.damage;
@@ -1389,7 +1394,6 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
-    if (this.phoenixAge < 3.25) damage = 0;
     out.damage = damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
