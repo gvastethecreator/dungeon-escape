@@ -263,6 +263,14 @@ body:has(#welcome-screen:not([hidden])):after {
 [data-pause-pane="settings"] .options-menu > .iron-sign {
   display: none;
 }
+[data-engine-mode="play"][data-pause-pane="settings"] #options-title {
+  color: #eee2ce;
+}
+[data-pause-pane="settings"]
+  .settings-pages
+  button[aria-pressed="false"]:not(:hover, :focus):before {
+  filter: grayscale(0.85);
+}
 .end-overlay[data-end="dead"] {
   background: radial-gradient(ellipse at center, #330404 0%, #120405 52%, #040001 82%);
   animation: arrive 0.24s ease-out;
