@@ -1,6 +1,6 @@
 # Game music
 
-Dungeon Escape uses original Neo-SPC looping beds that stay behind play. They are low energy, with long rests, and no chase or fanfare writing. `GameAudio` resolves the active cue from the screen, biome, and gate state. Music group gain is `0.288`.
+Dungeon Escape uses original looping arrangements in sixteen bars. Each has a call, a reply, a variation and a rest. A contrasting phrase inverts the motif before the final return. `GameAudio` resolves the active cue from the screen, biome, and gate state. Music group gain is `0.288`.
 
 ## Screen beds
 
@@ -48,10 +48,6 @@ The gate tracks retain the original `-portal.ogg` filenames. They use the same k
 
 ## Production record
 
-- Source: from-scratch deterministic Neo-SPC compositions. Screens and exploration use `legacy_8` or `compact_12`. Gate music uses `expanded_16`.
-- Rebuild: `python scripts/generate-game-music.py` (needs the Neo-SPC skill, FFmpeg on `PATH`, and the render Python extras).
-- Editable evidence: `.scratch/audio/soundtrack-v2/<cue>/`.
-- Samples: Neo-SPC Factory Bank, CC0-1.0, procedurally synthesized; no game samples or third-party recordings.
-- Runtime format: Ogg Vorbis under `public/assets/audio/dungeon/`.
-
-The symbolic review does not replace a representative human listening pass. Keep the source compositions and rendered previews when tuning future cues.
+- Run `python -B scripts/generate-game-music.py` with the Python dependencies in [Audio](AUDIO.md). To render individual arrangements add `--cue ancient_explore --cue ancient_portal`.
+- The score table sets the tonic, mode, meter, tempo, lead, melody and bass degrees. The renderer synthesizes the instruments, wraps note tails and stereo reflections at the loop boundary, and measures the decoded Ogg Vorbis files.
+- Level measurements do not replace a listening pass.
