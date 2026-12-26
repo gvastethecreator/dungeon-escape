@@ -1260,9 +1260,10 @@ export class StaticDungeonScene {
         material.emissiveMap = doorSurface.albedo;
         material.emissive.setHex(this.activeMood.lanternColor);
         material.emissiveIntensity = 0.19;
-        material.normalScale.set(0.72, 0.72);
+        material.normalScale.setScalar(this.activeMood.id === "backrooms" ? 2.8 : 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
         if (this.activeMood.id === "ancient") material.color.multiplyScalar(0.48);
+        if (this.activeMood.id === "backrooms") material.color.multiplyScalar(0.46);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
         material.metalness = doorSurface.metalness
           ? 1

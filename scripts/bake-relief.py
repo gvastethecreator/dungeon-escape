@@ -50,6 +50,13 @@ def surface(folder, layer):
         h = .43 + brace * .34 + grain * .52 - (center < 2) * .39
         h = gaussian_filter(h, .8)
         rough = np.where(brace, .43, .81) + wear * .05
+        if mood == "backrooms":
+            # Dented enamel. The paint chips follow the actual scrapes, with
+            # fine surface texture on the panels and smoother rolled borders.
+            chips = np.clip((.49 - luma) * 6, 0, 1)
+            peel = (.022 * noise(.8) + .036 * wear) * (1 - .7 * brace)
+            h += peel - chips * .16
+            rough = np.clip(rough + peel - .31 * chips, .28, .98)
         # The red channel holds cavity visibility. Green is Three's roughness.
         save(folder / "door-roughness.webp", np.stack((h, levels(rough, 12), h), -1))
         save(folder / "door-normal.webp", normals(h, 2.1))
