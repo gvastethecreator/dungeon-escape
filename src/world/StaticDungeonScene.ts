@@ -1292,11 +1292,11 @@ export class StaticDungeonScene {
         material.normalScale.setScalar(this.activeMood.id === "backrooms" ? 2.8 : 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
         if (this.activeMood.id === "ancient") {
-          // The fire is already red-rich. Keep headroom for the grain in
-          // that channel and a neutral fill on the shaded side of the leaf.
-          material.color.setRGB(0.105, 0.39, 0.63);
-          material.emissive.setHex(0xd3d9e1);
-          material.emissiveIntensity = 0.074;
+          // Let the red in the torch warm the oak without clipping the
+          // grain. The shaded planks keep a softer amber bounce.
+          material.color.setRGB(0.204, 0.423, 0.54);
+          material.emissive.setHex(0xffd4b1);
+          material.emissiveIntensity = 0.105;
           material.normalScale.setScalar(1.34);
         }
         if (this.activeMood.id === "backrooms") material.color.multiplyScalar(0.46);
