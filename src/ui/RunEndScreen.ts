@@ -148,7 +148,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       runId: createLeaderboardRunId(),
       durationMs,
       distanceM: Math.max(0, Math.round(distanceM)),
-      keysFound: 4,
+      stonesFound: playRuntime.state().quest.keysFound,
       biome,
       seed,
       difficultyValue,

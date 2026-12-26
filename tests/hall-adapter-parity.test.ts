@@ -14,7 +14,7 @@ const ENTRY: LeaderboardEntry = {
   scoreVersion: 1,
   durationMs: 180_000,
   distanceM: 320,
-  keysFound: 4,
+  stonesFound: 4,
   biome: "Molten",
   seed: "ADAPTER-SEED",
   difficulty: "STANDARD",

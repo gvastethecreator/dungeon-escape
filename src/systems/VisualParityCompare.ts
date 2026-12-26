@@ -185,7 +185,7 @@ export const VISUAL_PARITY_SCENES: readonly VisualParitySceneConfig[] = [
     channelTolerance: 3,
     mismatchRatioThreshold: 0.005,
     qaState: "gate",
-    targetName: "Escape portal gate",
+    targetName: "Descent gate",
     targetDistance: 4.2,
     targetAimHeight: 1.7,
   },
