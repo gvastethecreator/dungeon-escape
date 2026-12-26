@@ -15,11 +15,6 @@ const EMBER_COLOR = 0xff7a3a;
 const EMBER_HOT = 0xffd0a0;
 /** World-space particle size (meters). Small to avoid camera-near blowup. */
 const EMBER_SIZE = 0.055;
-/** Orbit tightly around torso so points stay away from the near plane. */
-const ORBIT_RADIUS = 0.42;
-const BODY_Y_MIN = 0.28;
-const BODY_Y_MAX = 0.95;
-
 function createEmberTexture(size = 48): THREE.Texture {
   const resolution = Math.max(16, Math.trunc(size));
   const data = new Uint8Array(resolution * resolution * 4);
@@ -108,16 +103,15 @@ export class CullBrandVfx {
     const urgency = THREE.MathUtils.clamp(remaining / CULL_BRAND_DURATION_SECONDS, 0.25, 1);
     this.embers.material.opacity = 0.35 + urgency * 0.35;
     this.embers.material.color.setHex(urgency > 0.35 ? EMBER_COLOR : EMBER_HOT);
-    // Eye height ~viewer.y; keep particles on torso, not in the near frustum.
-    const baseY = viewer.y - 1.15;
-    for (let i = 0; i < EMBER_COUNT; i += 1) {
-      const t = i / EMBER_COUNT;
-      const angle = t * Math.PI * 2 + elapsed * 1.6;
-      const radius = ORBIT_RADIUS + Math.sin(elapsed * 2.2 + i) * 0.04;
-      const y = THREE.MathUtils.lerp(BODY_Y_MIN, BODY_Y_MAX, (i % 6) / 5);
-      this.positions[i * 3] = viewer.x + Math.cos(angle) * radius;
-      this.positions[i * 3 + 1] = baseY + y;
-      this.positions[i * 3 + 2] = viewer.z + Math.sin(angle) * radius;
+    // Steel shavings leap from a single diagonal score, then fall under gravity.
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      const t = (elapsed * 1.8 + i * 0.037 + Math.floor(i / 6) * 0.29) % 1;
+      const side = i % 2 === 0 ? 1 : -1;
+      const speed = 0.45 + (i % 7) * 0.12;
+      const lateral = side * (0.44 + t * speed);
+      this.positions[i * 3] = viewer.x + lateral;
+      this.positions[i * 3 + 1] = viewer.y - 1.33 + speed * t * 2.5 - 3.2 * t * t;
+      this.positions[i * 3 + 2] = viewer.z - lateral + (i % 3) * 0.043;
     }
     const attr = this.embers.geometry.getAttribute("position") as THREE.BufferAttribute;
     attr.needsUpdate = true;

@@ -42,7 +42,11 @@ export function updateCollectedPickupMotion(
     setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(reach, 0.28, 1));
     return false;
   }
-  const duration = pickup.keySignal ? KEY_COLLECT_DURATION : PICKUP_COLLECT_DURATION;
+  const duration = pickup.keySignal
+    ? KEY_COLLECT_DURATION
+    : pickup.kind === "resolve"
+      ? 0.36
+      : PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
   // Only the key rises. Keep the stonework grounded while it fades.
@@ -51,9 +55,26 @@ export function updateCollectedPickupMotion(
       if (!pickup.object.userData.pickupDormant) setPickupDormant(pickup.object, true);
       return true;
     }
-    pickup.keySignal.keyAssembly.position.y = progress * 0.65;
-    pickup.keySignal.keyAssembly.rotation.y += frame.delta * 3.1;
-    setPickupOpacity(pickup.object, 1 - progress);
+    const key = pickup.keySignal.keyAssembly;
+    const lift = THREE.MathUtils.smoothstep(progress, 0.12, 0.52);
+    const settle = THREE.MathUtils.smoothstep(progress, 0.56, 1);
+    const snap = THREE.MathUtils.smoothstep(progress, 0.24, 0.35);
+    const bone = pickup.keyId === "bone";
+    const iron = pickup.keyId === "iron";
+    const eye = pickup.keyId === "eye";
+    const travel = iron
+      ? 0.12 * snap + 0.08 * lift
+      : bone
+        ? 0.23 * lift + Math.sin(progress * 8) * 0.064
+        : eye
+          ? 0.13 * lift
+          : 0.34 * lift;
+    key.position.y = travel - 0.18 * settle;
+    key.rotation.y +=
+      frame.delta *
+      (iron ? (progress > 0.27 && progress < 0.46 ? 9 : 0) : eye ? 0.28 : bone ? 1.34 : 2.35);
+    key.scale.setScalar((0.86 + 0.14 * lift) * (1 - 0.92 * settle));
+    setPickupOpacity(pickup.object, 1 - settle);
     return false;
   }
   const originX = pickup.collectOriginX;

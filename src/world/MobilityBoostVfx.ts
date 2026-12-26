@@ -185,12 +185,6 @@ export class MobilityBoostVfx {
       const cycle = 1.35 + seed.phase * 0.55;
       const local = (elapsed * seed.fall + seed.phase * 3.1) % cycle;
       const t = local / cycle;
-      // Fall from above the head down past the feet, with a soft swirl.
-      const fallY = seed.height - t * (seed.height + 0.55);
-      const angle = seed.phase + elapsed * seed.swirl + t * 1.8;
-      const radius = seed.radius * (0.72 + Math.sin(t * Math.PI) * 0.38);
-      const drift = Math.sin(elapsed * 1.7 + seed.phase * 5) * seed.lateral;
-      const riseFade = Math.sin(t * Math.PI);
       const i3 = index * 3;
       if (!active || intensity < 0.001) {
         this.positions[i3] = 0;
@@ -198,12 +192,13 @@ export class MobilityBoostVfx {
         this.positions[i3 + 2] = 0;
         continue;
       }
-      // Soft envelope pulls motes inward at birth/death so the cloud never
-      // reads as rigid rays from the player center.
-      const envelope = 0.35 + riseFade * 0.65;
-      this.positions[i3] = viewer.x + Math.cos(angle) * radius * envelope + drift;
-      this.positions[i3 + 1] = viewer.y + fallY - 0.85;
-      this.positions[i3 + 2] = viewer.z + Math.sin(angle) * radius * envelope + drift * 0.6;
+      // Grains skip along two low wakes, spreading as they land.
+      const side = index % 2 === 0 ? 1 : -1;
+      const hop = Math.abs(Math.sin(t * Math.PI * 2)) * Math.pow(1 - t, 2);
+      this.positions[i3] = viewer.x + side * (0.35 + seed.radius * 0.31 + t * seed.lateral);
+      this.positions[i3 + 1] = viewer.y - 1.52 + hop * seed.height * 0.28;
+      this.positions[i3 + 2] =
+        viewer.z + (t - 0.5) * 3.2 + 0.07 * Math.sin(seed.phase + elapsed * seed.swirl);
     }
 
     const positionAttr = this.dust.geometry.getAttribute("position");

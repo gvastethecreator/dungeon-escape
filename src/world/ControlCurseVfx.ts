@@ -15,10 +15,10 @@ const MIRROR_COUNT = 16;
 const SPIN_COUNT = 20;
 const MIRROR_COLOR = 0x7ec8e8;
 const SPIN_COLOR = 0xc07ae0;
-const POINT_SIZE = 0.05;
-const ORBIT = 0.48;
+const POINT_SIZE = 0.115;
+const ORBIT = 1.18;
 
-function createSoftDiscTexture(r: number, g: number, b: number, size = 48): THREE.Texture {
+function createFlakeTexture(r: number, g: number, b: number, size = 48): THREE.Texture {
   const resolution = Math.max(16, Math.trunc(size));
   const data = new Uint8Array(resolution * resolution * 4);
   const half = (resolution - 1) * 0.5;
@@ -26,7 +26,7 @@ function createSoftDiscTexture(r: number, g: number, b: number, size = 48): THRE
     for (let x = 0; x < resolution; x += 1) {
       const dx = (x - half) / half;
       const dy = (y - half) / half;
-      const dist = Math.sqrt(dx * dx + dy * dy);
+      const dist = Math.abs(dx + dy * 0.19) * 2.35 + Math.abs(dy);
       const core = Math.max(0, 1 - dist);
       const alpha = dist >= 1 ? 0 : Math.pow(core, 1.9);
       const i = (y * resolution + x) * 4;
@@ -97,8 +97,8 @@ export class ControlCurseVfx {
 
   constructor(private readonly textureSink?: SceneTextureSink) {
     this.root.name = "Control curse field";
-    this.mirrorTex = createSoftDiscTexture(126, 200, 232);
-    this.spinTex = createSoftDiscTexture(192, 122, 224);
+    this.mirrorTex = createFlakeTexture(126, 200, 232);
+    this.spinTex = createFlakeTexture(192, 122, 224);
     this.textureSink?.register(this.mirrorTex);
     this.textureSink?.register(this.spinTex);
     this.mirrorPos = new Float32Array(MIRROR_COUNT * 3);
@@ -127,9 +127,9 @@ export class ControlCurseVfx {
     const baseY = viewer.y - 1.15;
     for (let i = 0; i < count; i += 1) {
       const t = i / count;
-      const angle = t * Math.PI * 2 + elapsed * spinRate;
-      const radius = radiusBase + (i % 3) * 0.04;
-      const y = 0.32 + t * heightSpan;
+      const angle = Math.floor(t * 3) * 2.094 + elapsed * spinRate + t * t * 1.35;
+      const radius = radiusBase + (i % 4) * 0.063;
+      const y = -0.33 + heightSpan * ((elapsed * 0.73 + t) % 1);
       positions[i * 3] = viewer.x + Math.cos(angle) * radius * flipX;
       positions[i * 3 + 1] = baseY + y;
       positions[i * 3 + 2] = viewer.z + Math.sin(angle) * radius;
@@ -160,7 +160,7 @@ export class ControlCurseVfx {
         1,
       );
       this.mirror.material.opacity = 0.32 + urgency * 0.32;
-      const flip = Math.sin(elapsed * 4.5) >= 0 ? 1 : -1;
+      const flip = Math.cos(elapsed * 3.7);
       this.writeOrbit(this.mirrorPos, MIRROR_COUNT, viewer, elapsed, 1.1, ORBIT, 0.55, flip);
       (this.mirror.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
       this.touchBounds(this.mirror, viewer);

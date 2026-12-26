@@ -21,9 +21,9 @@ export const WARD_PARTICLE_COUNT = 16;
 /** History samples per mote used for the motion trail. */
 export const WARD_TRAIL_SAMPLES = 4;
 /** Soft green core of the ward field. */
-export const WARD_COLOR = 0xc7f39a;
-export const WARD_COLOR_OUTER = 0x84b75d;
-export const WARD_COLOR_CORE = 0xe8ffc8;
+export const WARD_COLOR = 0xf5b55e;
+export const WARD_COLOR_OUTER = 0xe09338;
+export const WARD_COLOR_CORE = 0xffe4a2;
 
 /** ShaderProgramMode factory id for the luminous ward shield shell. */
 export const LUMINOUS_WARD_SHIELD_SHADER_FACTORY_ID = "luminous-ward-shield";
@@ -319,6 +319,46 @@ function createWardTrailMaterialGlsl(particleTexture: THREE.Texture): WardTrailM
   return material as WardTrailMaterial;
 }
 
+/** Split amber fins grow in staggered pairs. Leave sight lines through the gaps. */
+function amberFins(inner: boolean) {
+  const triangles: number[] = [];
+  for (let i = 0; i < 14; i++) {
+    const angle = (i * Math.PI) / 7 + 0.13 * Math.sin(5 * i);
+    const radius = inner ? 2.63 : 3.17;
+    const dx = Math.sin(angle),
+      dz = Math.cos(angle);
+    const x = radius * dx,
+      z = radius * dz;
+    const height = (inner ? 0.44 : 0.8) * (1 + 0.37 * Math.sin(i * 3.7));
+    const width = inner ? 0.18 : 0.31;
+    const tipX = x + 0.22 * dx,
+      tipZ = z + 0.22 * dz;
+    triangles.push(
+      x - width * dz,
+      0,
+      z + width * dx,
+      x + width * dz,
+      0,
+      z - width * dx,
+      tipX,
+      height,
+      tipZ,
+      x + width * dz,
+      0,
+      z - width * dx,
+      tipX,
+      height,
+      tipZ,
+      x + 0.15 * dx,
+      height * 0.44,
+      z + 0.15 * dz,
+    );
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(triangles, 3));
+  return geometry;
+}
+
 /**
  * Player-centred field for the luminous ward. The light remains in the scene
  * at all times; intensity and material opacity fade to zero after expiry.
@@ -328,8 +368,8 @@ export class LuminousWardVfx {
   readonly root = new THREE.Group();
   readonly light: THREE.PointLight;
   private readonly groundDisc: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private readonly innerRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  private readonly outerRing: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
+  private readonly innerRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly outerRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly shield: THREE.Mesh<THREE.SphereGeometry, WardShieldMaterial>;
   private readonly motes: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | THREE.Sprite;
   private readonly trails: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> | THREE.Sprite;
@@ -411,15 +451,13 @@ export class LuminousWardVfx {
     this.groundDisc.position.y = 0.018;
     this.groundDisc.renderOrder = 2;
 
-    this.innerRing = new THREE.Mesh(new THREE.RingGeometry(3.05, 3.32, 48), ringMaterial);
+    this.innerRing = new THREE.Mesh(amberFins(true), ringMaterial);
     this.innerRing.name = "Luminous ward ground radius";
-    this.innerRing.rotation.x = -Math.PI / 2;
     this.innerRing.position.y = 0.03;
     this.innerRing.renderOrder = 3;
 
-    this.outerRing = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.032, 6, 48), outerMaterial);
-    this.outerRing.name = "Luminous ward outer ring";
-    this.outerRing.rotation.x = -Math.PI / 2;
+    this.outerRing = new THREE.Mesh(amberFins(false), outerMaterial);
+    this.outerRing.name = "Luminous ward outer facets";
     this.outerRing.position.y = 0.07;
     this.outerRing.renderOrder = 3;
 
@@ -591,27 +629,27 @@ export class LuminousWardVfx {
 
     // First-person priority: anchor the protected radius on the floor and let
     // the Fresnel shell carry height without drawing rings across enemy silhouettes.
-    this.groundDisc.material.opacity = 0.14 * fade * breath;
+    this.groundDisc.material.opacity = 0.045 * fade * breath;
     this.innerRing.material.opacity = 0.06 * fade * pulse;
     this.outerRing.material.opacity = 0.11 * fade * pulse * urgency;
 
     const shieldMat = this.shield.material;
-    shieldMat.uniforms.uOpacity.value = 0.14 * fade;
+    shieldMat.uniforms.uOpacity.value = 0.055 * fade;
     shieldMat.uniforms.uPulse.value = pulse * breath * urgency;
     shieldMat.uniforms.uTime.value = elapsed;
     // Slight warm shift as the ward runs out.
-    (shieldMat.uniforms.uColor.value as THREE.Color).setHex(life < 0.18 ? 0xd8ff90 : WARD_COLOR);
+    (shieldMat.uniforms.uColor.value as THREE.Color).setHex(life < 0.18 ? 0xffaf43 : WARD_COLOR);
 
-    this.motes.material.opacity = 0.38 * fade;
+    this.motes.material.opacity = 0.24 * fade;
     (this.trails.material as WardTrailMaterial).uniforms.uOpacity.value = 0.2 * fade;
 
-    this.outerRing.rotation.z = elapsed * 0.25;
     this.shield.rotation.y = elapsed * 0.11;
 
     this.scale.setScalar(0.96 + pulse * 0.06);
     this.groundDisc.scale.setScalar(0.98 + breath * 0.04);
-    this.innerRing.scale.copy(this.scale);
-    this.outerRing.scale.copy(this.scale);
+    const rise = THREE.MathUtils.smoothstep(LUMINOUS_WARD_DURATION_SECONDS - remaining, 0, 0.48);
+    this.innerRing.scale.set(1, rise * breath * Math.min(1, remaining * 0.5), 1);
+    this.outerRing.scale.set(1, rise * pulse * Math.min(1, remaining * 0.5), 1);
     this.shield.scale.setScalar((0.98 + breath * 0.05) * (0.96 + life * 0.05));
 
     const nextParticlesActive = active && fade > 0.001;
@@ -657,7 +695,9 @@ export class LuminousWardVfx {
 
     for (let index = 0; index < WARD_PARTICLE_COUNT; index += 1) {
       const mote = this.moteData[index]!;
-      const angle = mote.phase + elapsed * mote.spin;
+      const angle =
+        (Math.round((mote.phase * 7) / Math.PI) * Math.PI) / 7 +
+        0.07 * Math.sin(elapsed * mote.spin);
       // Mild radius pulse so paths do not look perfectly circular.
       const radius = mote.radius * (0.94 + 0.06 * Math.sin(elapsed * 1.3 + mote.phase * 2.1));
       const x = Math.cos(angle) * radius;
