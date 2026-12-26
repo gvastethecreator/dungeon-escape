@@ -2412,6 +2412,68 @@ export class StaticDungeonScene {
     this.add(source);
   }
 
+  /** The moving iron pivots at the eye. The plate stays fixed to the stone. */
+  private hangShaftChain(beam: THREE.Mesh, index: number): void {
+    const template = this.getAtmosphereTemplate("shaft-iron", () => {
+      const root = createHanging(this.materials, "chain", 2.25);
+      const mount = root.getObjectByName("Bolted ceiling mount pivot")!;
+      const assembly = root.getObjectByName("Six-link chain assembly pivot")!;
+      const iron = getDungeonMaterialVariant(this.materials.iron, "shaft-iron", (m) => {
+        m.color.setHex(0xb48463);
+        m.roughness = 0.46;
+        m.emissive.setHex(0xbf8052);
+        m.emissiveMap = m.map;
+        m.emissiveIntensity = 0.22;
+      });
+      const bolt = new THREE.CylinderGeometry(0.037, 0.032, 0.05, 6);
+      for (const x of [-0.145, 0.145]) {
+        const pin = new THREE.Mesh(bolt, iron);
+        pin.position.set(x, -0.055, 0);
+        mount.add(pin);
+      }
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.material = iron;
+      });
+      const parts = new THREE.Group();
+      for (const part of [mount, assembly]) {
+        const g = new THREE.Group();
+        g.add(part);
+        const batches = createStaticPropTemplateBatches(g, {
+          resourceCatalog: this.resourceCatalog,
+          catalogKey: "atmosphere/v2:shaft-" + part.userData.partId,
+          materialKey: (material) => this.staticMaterialKey(material),
+          resourceType: "atmosphere-static-prop-batch-geometry/v2",
+        });
+        disposeTemplateGeometries(g);
+        for (const batch of batches) {
+          const piece = new THREE.Mesh(batch.geometry, batch.material);
+          piece.name = part === mount ? "Forged plate" : "Swinging hook";
+          parts.add(piece);
+        }
+      }
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.38, 1.22),
+        new THREE.MeshBasicMaterial({
+          map: this.getStaticContactShadowTexture(),
+          color: 0x140802,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.92,
+        }),
+      );
+      shadow.rotation.x = Math.PI / 2;
+      shadow.position.y = -0.009;
+      parts.add(shadow);
+      return parts;
+    });
+    const hanger = template.clone();
+    hanger.name = "Shaft chain";
+    hanger.position.set(index % 2 ? -0.88 : 0.88, this.wallHeight - beam.position.y, 0.42);
+    hanger.rotation.y = index * 2.39996 + 0.74;
+    hanger.scale.y = 0.88 + 0.12 * (index % 3);
+    beam.add(hanger);
+  }
+
   /** Sparse shafts leave the rest of the room in shade. */
   private addAmbientGodrays(
     dungeon: DungeonData,
@@ -2446,8 +2508,9 @@ export class StaticDungeonScene {
         center.x += (index % 2 ? -1 : 1) * (room.width / 2 - 1.5) * this.tileSize;
         center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
       }
-      const aperture = mood.id === "frost" ? 1.04 : mood.id === "ancient" ? 1.38 : shaft.width;
+      const aperture = mood.id === "frost" ? 1.34 : mood.id === "ancient" ? 1.54 : shaft.width;
       const beam = createVolumetricBeam(shaft.shaft, shaft.height, aperture, 0.115, {
+        softDust: mood.id === "ancient" || mood.id === "frost",
         role: "ambient",
         blending: THREE.NormalBlending,
         fog: true,
@@ -2465,6 +2528,7 @@ export class StaticDungeonScene {
         beam.rotation.x = Math.PI;
       }
       this.addLightSource(beam, mood, shaft.height < 3.5);
+      if (mood.id === "ancient") this.hangShaftChain(beam, index);
       this.registerAmbientBeam(beam);
       this.add(beam);
       this.stats.beams += 1;
@@ -3014,7 +3078,12 @@ export class StaticDungeonScene {
             this.materials.iron,
             "hanging:weathered",
             (iron) => {
-              iron.emissiveIntensity = 0.014;
+              if (this.activeMood.id === "ancient") {
+                iron.color.setHex(0xb38972);
+                iron.emissive.setHex(0xb37852);
+                iron.emissiveMap = iron.map;
+                iron.emissiveIntensity = 0.19;
+              } else iron.emissiveIntensity = 0.014;
               iron.roughness = 0.51;
               iron.envMapIntensity = 0.46;
             },
@@ -3068,7 +3137,7 @@ export class StaticDungeonScene {
             const lengthScale = lengthScales[random.integer(0, lengthScales.length - 1)]!;
             const key = `${kind}:${style}`;
             const rot = random.next() * Math.PI * 2;
-            if (relief && seatIndex % 2) continue;
+            if (relief && this.activeMood.id !== "ancient" && seatIndex % 2) continue;
             let template = hangingTemplates.get(key);
             if (!template) {
               template = this.getAtmosphereTemplate(

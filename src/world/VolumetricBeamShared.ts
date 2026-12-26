@@ -12,6 +12,7 @@ export interface VolumetricBeamOptions {
   readonly toneMapped?: boolean;
   /** Radius at the ceiling opening; defaults to a small non-zero source. */
   readonly topRadius?: number;
+  readonly softDust?: boolean;
   /** Thin open objective strata; the default signal profile remains gate-safe. */
   readonly signalStyle?: "smooth" | "objective";
 }

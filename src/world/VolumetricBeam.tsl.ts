@@ -274,7 +274,9 @@ export function createAmbientBeamMaterialTsl(
     beamVisibility.lessThan(0.01).discard();
     const drift = vWorldPos.add(vec3(uTime.mul(0.026), uTime.mul(-0.082), 0));
     const dust = valueNoise3(drift.mul(3.6));
-    const motes = smoothstep(0.76, 0.96, valueNoise3(drift.mul(23)));
+    const motes = options.softDust
+      ? smoothstep(0.62, 0.95, valueNoise3(drift.mul(6.5).add(dust))).mul(0.36)
+      : smoothstep(0.76, 0.96, valueNoise3(drift.mul(23)));
     const radial = smoothstep(0, 1, abs(vBeamUv.x.mul(2).sub(1))).oneMinus();
     const ends = smoothstep(0, 0.045, height01).mul(smoothstep(0.44, 1, height01).oneMinus());
     const alpha = uStrength

@@ -115,6 +115,11 @@ export class FixedSceneEffects {
     }
     for (const beam of frame.ambientBeams) {
       tickVolumetricBeamTime(beam, frame.reducedMotion ? 0 : frame.elapsed);
+      const hook = beam.getObjectByName("Swinging hook");
+      if (hook)
+        hook.rotation.z = frame.reducedMotion
+          ? 0
+          : Math.sin(frame.elapsed * 1.38 + beam.position.x) * 0.038;
       this.diagnostics.lastAmbientBeamUpdates += 1;
     }
     if (frame.liquidSurfaces) {
