@@ -117,7 +117,9 @@ def surface(folder, layer):
         rough = .98 - (layer == "ceiling") * .15 + wear * .026
     elif mood in FINISH:
         percentile, radius, rise, pits, threshold, polish, dry = FINISH[mood]
-        seam = luma < np.percentile(luma, percentile + (layer == "wall") * 3)
+        pooled = layer == "floor" and mood in ("sunken", "fungal")
+        relief = gaussian_filter(luma, 1.25, mode="wrap") if pooled else luma
+        seam = relief < np.percentile(relief, percentile + (layer == "wall") * 3)
         if mood == "obsidian" and layer != "wall":
             # Purple fissures are brighter than the glass, unlike mortar.
             seam = luma > np.percentile(luma, 94)
@@ -127,6 +129,14 @@ def surface(folder, layer):
         face = np.sqrt(edge * (2 - edge))
         h = .66 - rise * (1 - face) + grain * .24 + wear * pits
         damp = np.clip(.5 + (wear * .61 + noise(16) - threshold) * 1.6, 0, 1)
+        if pooled:
+            # Gentle basins cut across the grain. Keep the raised lips dry,
+            # with a flat reflective film between them instead of pinpricks.
+            basin = noise(20) - .32 * noise(9)
+            damp = np.clip(.5 + (basin - threshold * .54) * 1.25, 0, 1)
+            h = .66 - rise * (1 - face) + wear * pits * .48
+            h = gaussian_filter(h, 1.05, mode="wrap")
+            polish = .22 if mood == "sunken" else .44
         rough = dry - (dry - polish) * damp * face
         if layer == "ceiling":
             rough = np.maximum(rough, .76)

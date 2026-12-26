@@ -180,15 +180,15 @@ function loadBiomeLayer(
   lifecycle: TextureLoadLifecycle,
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
+  const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
   const seam =
-    surface === "floor" && (mood === "sunken" || mood === "fungal" || mood === "obsidian")
-      ? "floor-overlap"
-      : "edge-blend";
+    pooled || (surface === "floor" && mood === "obsidian") ? "floor-overlap" : "edge-blend";
   const albedo = pixelTexture(biomePath(mood, surface, "albedo"), true, seam, lifecycle, (loaded) =>
     liftTextureLuminanceSource(loaded, {
       targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-      contrast:
-        mood === "backrooms" && surface === "floor"
+      contrast: pooled
+        ? 0.79
+        : mood === "backrooms" && surface === "floor"
           ? 0.78
           : mood === "obsidian" || mood === "fungal"
             ? 1.5
@@ -225,7 +225,8 @@ function loadBiomeLayer(
     tex.generateMipmaps = true;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    // Let the trilinear mip chain integrate small ripples at grazing angles.
+    tex.anisotropy = pooled ? 1 : 4;
   }
   if (normal) normal.colorSpace = THREE.NoColorSpace;
   if (rough) rough.colorSpace = THREE.NoColorSpace;
