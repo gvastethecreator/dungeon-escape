@@ -52,7 +52,7 @@ const rust = [
   [10, -38],
   [20, -38],
 ];
-function paint(accent: number) {
+function* paint(accent: number) {
   const buffers = Array.from({ length: 4 }, () => new Uint8Array(width * height * 4).fill(255));
   const [color, normal, alloy, glow] = buffers;
   const tone = new T.Color(accent).getHSL({ h: 0, s: 0, l: 0 });
@@ -71,13 +71,22 @@ function paint(accent: number) {
     jewel,
   ];
   const relief = new Float32Array(width * height);
-  for (let y = 0; y < height; y++)
+  let slice = performance.now();
+  for (let y = 0; y < height; y++) {
+    if (y % 8 === 0 && performance.now() - slice >= 24) {
+      yield;
+      slice = performance.now();
+    }
+    // Iron has the most detail. Discard hammer blows outside the scanline
+    // once per row instead of testing every rivet at every pixel.
+    const v = (y % rows) - 56 + 0.5;
+    const marks = blows.filter((mark) => (v - mark[1]) ** 2 <= 1.3 * mark[2] ** 2);
+    const spots = rust.filter((spot) => Math.abs(v - spot[1]) < 4);
     for (let x = 0; x < width; x++) {
       const idx = x + y * width,
         i = idx * 4,
         tile = Math.floor(x / span) + 2 * Math.floor(y / rows);
       const u = ((x % span) - 42 + 0.5) / 0.9,
-        v = (y % rows) - 56 + 0.5,
         a = Math.abs(u);
       const vein = Math.sin(u * 1.11 + v * 0.14) + 0.54 * Math.cos(u * 0.5 - v * 0.19);
       const patch = Math.cos(v * 0.39 + vein) + 0.64 * Math.sin(u * 0.59 - v * 0.31) + 0.27 * vein;
@@ -97,14 +106,14 @@ function paint(accent: number) {
         case "iron":
           rough = 203;
           if (v < 6 && a < 4) shade = u < -2 ? 1.46 : u > 1 ? 0.74 : 1;
-          for (const [cx, cy, r] of blows) {
+          for (const [cx, cy, r] of marks) {
             const d = ((a - cx) ** 2 + (v - cy) ** 2) / r ** 2;
             if (d < 1.3) {
               relief[idx] = Math.min(0, d - 1) * 0.48;
               shade = d < 1 ? 0.63 : 1.75;
             }
           }
-          if (rust.some(([cx, cy]) => (a - cx) ** 2 + (v - cy) ** 2 < 3.4 + patch * 3.7)) {
+          if (spots.some(([cx, cy]) => (a - cx) ** 2 + (v - cy) ** 2 < 3.4 + patch * 3.7)) {
             rgb = patch > 0.66 ? 0x652f18 : 0x321a12;
             rough = 234;
             relief[idx] -= 0.15;
@@ -162,6 +171,7 @@ function paint(accent: number) {
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
     }
+  }
   for (let i = 0; i < relief.length; i++) {
     normal[4 * i] = 128 + 112 * (relief[i] - (relief[i + 1] ?? 0));
     normal[4 * i + 1] = 128 + 112 * (relief[i] - (relief[i + width] ?? 0));
@@ -171,11 +181,18 @@ function paint(accent: number) {
 
 // Keys on the same floor share immutable pixels. Each still owns its GPU
 // texture handles so disposing one floor never invalidates another.
-let atlas: { accent: number; pixels: ReturnType<typeof paint> } | undefined;
+let atlas: { accent: number; pixels: Uint8Array[] } | undefined;
+
+export function* prepareKeyAtlas(accent: number) {
+  if (atlas?.accent !== accent) atlas = { accent, pixels: yield* paint(accent) };
+  return atlas.pixels;
+}
 
 export function forgeMaterial(accent: number) {
-  if (atlas?.accent !== accent) atlas = { accent, pixels: paint(accent) };
-  const [map, normalMap, roughnessMap, emissiveMap] = atlas.pixels.map((data, index) => {
+  const steps = prepareKeyAtlas(accent);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  const [map, normalMap, roughnessMap, emissiveMap] = result.value.map((data, index) => {
     const t = new T.DataTexture(data, width, height);
     if (index === 0 || index === 3) t.colorSpace = T.SRGBColorSpace;
     t.needsUpdate = true;

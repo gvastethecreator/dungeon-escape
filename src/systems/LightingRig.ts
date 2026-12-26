@@ -121,7 +121,7 @@ export class LightingRig {
     try {
       const pmrem = await createPmremAdapter(renderer);
       if (!pmrem) return;
-      await Promise.resolve(pmrem.compileEquirectangularShader());
+      // fromScene renders six faces directly, without a panorama conversion.
       const envScene = new RoomEnvironment();
       // Blur keeps reflections soft (interior grit, not chrome studio).
       // Keep sigma below the PMREM 20-sample ceiling; larger blur logs on every reload.

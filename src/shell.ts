@@ -380,6 +380,15 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   welcome.hidden = false;
   if (shell) setShellInteraction(shell, "welcome");
   particles.setActive(true);
+  // Let the home screen paint and settle before fetching the renderer.
+  window.setTimeout(() => {
+    if (runtimeStarted || document.hidden) return;
+    void import("./systems/WelcomeGraphics")
+      .then(({ prepareWelcomeGraphics }) =>
+        prepareWelcomeGraphics(element<HTMLCanvasElement>("scene"), shellEvents.signal),
+      )
+      .catch(() => undefined);
+  }, 650);
   document.body.classList.remove("is-booting");
   boot.hidden = true;
   boot.setAttribute("aria-busy", "false");

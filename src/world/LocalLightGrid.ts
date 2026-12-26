@@ -31,6 +31,7 @@ export class LocalLightGrid {
   private readonly muzzle = new THREE.Color(0xffa34e);
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
+  private readonly nearbyBeams: THREE.Mesh[] = [];
   private readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
   // One visibility ray per source and destination tile, shared by all
   // texels in that tile. Values are reset at each new tile row.
@@ -54,6 +55,7 @@ export class LocalLightGrid {
     this.enabled = false;
     this.transform.x = Number.MAX_SAFE_INTEGER;
     this.sources.length = 0;
+    this.nearbyBeams.length = 0;
     for (const light of this.pool) light.removeFromParent();
     this.data.fill(0);
     this.sheen.fill(0);
@@ -169,19 +171,32 @@ export class LocalLightGrid {
   ): void {
     const cx = (p.x - this.transform.x) / STEP - 0.5;
     const cy = (p.z - this.transform.y) / STEP - 0.5;
-    const r = radius / STEP;
     this.origin.x = p.x;
     this.origin.z = p.z;
     // Non-hand contributions smaller than half a byte cannot change
     // any clamped channel. Shaft patterns and hand highlights are separate.
     const skipDim = p !== this.hand && shaftTime === undefined;
     const halfByte = 0.5 / Math.max(1, this.color.r, this.color.g, this.color.b);
+    // Solve 64*power*(1-d²/radius²)² = halfByte*(spread+d²) once.
+    // Outside this circle no channel rounds up. Keep the pixel test below
+    // for the exact boundary and leave animated shafts and the hand intact.
+    const radiusSq = radius * radius;
+    let extentSq = radiusSq;
+    if (skipDim) {
+      if (power <= 0) return;
+      const q = (halfByte - 1e-10) / (64 * power);
+      if (q * spread >= 1) return;
+      const inv = 1 / radiusSq;
+      extentSq =
+        (2 * (1 - q * spread)) / (2 * inv + q + Math.sqrt(q * (q + 4 * inv * (1 + spread * inv)))) +
+        1e-9;
+    }
+    const r = Math.sqrt(extentSq) / STEP;
     let lastRow = -Infinity;
     const startX = Math.max(1, Math.ceil(cx - r));
     const firstColumn = this.columns[startX]!;
     const { r: red, g: green, b: blue } = this.color;
     const hand = p === this.hand;
-    const limitX = Math.min(SIZE - 2, cx + r);
     const limitY = Math.min(SIZE - 2, cy + r);
     for (let j = Math.max(1, Math.ceil(cy - r)); j <= limitY; j++) {
       const dz = (j - cy) * STEP;
@@ -193,16 +208,21 @@ export class LocalLightGrid {
       }
       let column = -Infinity,
         visible = false;
-      for (let i = startX; i <= limitX; i++) {
-        const dx = (i - cx) * STEP;
-        const d2 = dx * dx + dz * dz;
-        const falloff = 1 - d2 / (radius * radius);
-        if (falloff <= 0) continue;
-        let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
-        if (skipDim && energy < halfByte - 1e-10) continue;
+      const dzSq = dz * dz;
+      const halfWidth = Math.sqrt(Math.max(0, extentSq - dzSq)) / STEP;
+      const limitX = Math.min(SIZE - 2, cx + halfWidth);
+      for (let i = Math.max(startX, Math.ceil(cx - halfWidth)); i <= limitX; i++) {
+        // Walls and an already occluded tile cannot receive any of this light.
         const index = (j * SIZE + i) * 4;
         if (this.data[index + 3] === 255) continue;
         const target = this.columns[i]!;
+        if (target === column && !visible) continue;
+        const dx = (i - cx) * STEP;
+        const d2 = dx * dx + dzSq;
+        const falloff = 1 - d2 / radiusSq;
+        if (falloff <= 0) continue;
+        let energy = Math.min(245, (64 * power * falloff * falloff) / (spread + d2));
+        if (skipDim && energy < halfByte - 1e-10) continue;
         if (target !== column) {
           column = target;
           const slot = target - firstColumn;
@@ -366,15 +386,13 @@ export class LocalLightGrid {
     }
     const profile = roomLight[this.mood];
     this.color.setHex(profile.shaft);
+    const reach = profile.radius * 1.5;
+    this.nearbyBeams.length = 0;
     for (const beam of runtime.ambientBeams) {
       const p = beam.position;
-      if (
-        reflective &&
-        beam.visible &&
-        Math.hypot(p.x - viewer.x, p.z - viewer.z) < 16 &&
-        hasGridLineOfSight(dungeon, viewer, p, tile)
-      ) {
-        const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+      const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+      if (beam.visible && d <= 16 + reach) this.nearbyBeams.push(beam);
+      if (reflective && beam.visible && d < 16 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
         if (this.mood === "obsidian") {
           // The luminous facets rise from the floor. Project the broad
           // shoulder of the plume and the tight core separately.
@@ -396,7 +414,7 @@ export class LocalLightGrid {
         this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
         this.local(this.position, 4.1, d);
       }
-      if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 21)
+      if (d < 21)
         this.spill(
           dungeon,
           tile,
@@ -523,10 +541,8 @@ export class LocalLightGrid {
         }
         continue;
       }
-      const reach = profile.radius * 1.5;
       let shaft, source;
-      for (const beam of runtime.ambientBeams) {
-        if (!beam.visible) continue;
+      for (const beam of this.nearbyBeams) {
         const dx = p.x - beam.position.x,
           dz = p.z - beam.position.z;
         const spanSq = dx * dx + dz * dz;

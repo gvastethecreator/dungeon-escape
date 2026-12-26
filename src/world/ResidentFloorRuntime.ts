@@ -47,6 +47,18 @@ export interface ResidentFloorRuntime {
   readonly enemyRuntime: ResidentEnemyRuntime | null;
 }
 
+// Culling hides whole floor batches. Three still updates hidden subtrees
+// by default. Refresh them as soon as they re-enter the visible set, even
+// if their local matrix is fixed. Explicit world queries still walk parents.
+class FloorGroup extends THREE.Group {
+  override updateMatrixWorld(force = false): void {
+    this.updateWorldMatrix(false, false, force);
+    for (const child of this.children) {
+      if (child.visible) child.updateMatrixWorld(true);
+    }
+  }
+}
+
 /**
  * One resident dungeon slab. The scene keeps aggregate handles temporarily,
  * but this object owns the floor root, occupancy, colliders, and interactives.
@@ -91,7 +103,7 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
 
   constructor(floorIndex: number, width: number, height: number) {
     this.floorIndex = floorIndex;
-    this.root = new THREE.Group();
+    this.root = new FloorGroup();
     this.root.name = `Dungeon resident floor ${floorIndex + 1}`;
     this.root.userData.floorIndex = floorIndex;
     this.detailRoot = new THREE.Group();

@@ -67,6 +67,7 @@ import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
+import { takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
@@ -288,14 +289,17 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
+const welcomeGraphics = takeWelcomeGraphics();
 let playRendererHandle: PlayRendererHandle;
 try {
-  playRendererHandle = await createPlayRendererHandle({
-    canvas: elements.scene,
-    preference: renderPathCaps.requestedRenderer,
-    preferDefaultGpu: renderPathCaps.preferDefaultGpu,
-    preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
-  });
+  playRendererHandle =
+    welcomeGraphics?.handle ??
+    (await createPlayRendererHandle({
+      canvas: elements.scene,
+      preference: renderPathCaps.requestedRenderer,
+      preferDefaultGpu: renderPathCaps.preferDefaultGpu,
+      preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
+    }));
 } catch (error) {
   const message =
     error instanceof Error ? error.message : "Failed to create the requested renderer.";
@@ -383,12 +387,24 @@ const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
 // Fog column shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(scene, TILE_SIZE, WORLD_WALL_HEIGHT, textureRegistry);
-const povPost = new PovPostFx({
-  programMode: playRendererHandle.shaderProgramMode,
-});
+const povPost =
+  welcomeGraphics?.post ??
+  new PovPostFx({
+    programMode: playRendererHandle.shaderProgramMode,
+  });
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
+// Start linking the scene-independent passes while preparing the textures,
+// dungeon and actors. Keep failures on the regular warmup error path.
+const compositeReady =
+  webGlRenderer && renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup
+    ? (welcomeGraphics?.composite ??
+      povPost.compileComposite(renderer).then(
+        () => null,
+        (error: unknown) => ({ error }),
+      ))
+    : null;
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -1459,6 +1475,36 @@ function markRendererWarmupReady(
   }
 }
 
+// Submit decoded material maps in small batches while shaders link. Leave
+// render targets and late-loading images to their normal first draw.
+async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
+  const maps = new Set<THREE.Texture>();
+  scene.traverseVisible((object) => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      for (const value of Object.values(material)) {
+        if (
+          value instanceof THREE.Texture &&
+          !value.isRenderTargetTexture &&
+          value.image?.width &&
+          value.version > 0
+        ) {
+          maps.add(value);
+        }
+      }
+    }
+  });
+  let start = performance.now();
+  for (const map of maps) {
+    gl.initTexture(map);
+    if (performance.now() - start > 18) {
+      await yieldMapLoadFrame();
+      if (!current()) return;
+      start = performance.now();
+    }
+  }
+}
+
 function startRendererWarmup(
   sequence: number,
   readyMessage: string,
@@ -1496,13 +1542,21 @@ function startRendererWarmup(
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
-        await lighting.bindEnvironment(renderer);
+        await Promise.all([lighting.bindEnvironment(renderer), povPost.grainReady]);
+        await yieldMapLoadFrame();
+        if (!isCurrentRendererWarmup(sequence, trace)) return;
         if (
           (playRendererHandle.isWebGpuRenderer ||
             (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
           typeof renderer.compileAsync === "function"
         ) {
-          await povPost.compileAsync(renderer, scene, camera);
+          const [composite] = await Promise.all([
+            compositeReady,
+            povPost.compileAsync(renderer, scene, camera),
+            webGlRenderer &&
+              uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
+          ]);
+          if (composite) throw composite.error;
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         // Frames during async compilation hide unequipped hands. Restore them
@@ -1520,6 +1574,8 @@ function startRendererWarmup(
         if (warmupError === null) {
           // Submit a real frame without the extra warmup meshes. WebGPU may still
           // be compiling the first submission after render() returns.
+          await yieldMapLoadFrame();
+          if (!isCurrentRendererWarmup(sequence, trace)) return;
           const frameStart = performance.now();
           povPost.render(renderer, scene, camera);
           await renderer.backend?.device?.queue.onSubmittedWorkDone();

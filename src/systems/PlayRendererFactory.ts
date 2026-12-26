@@ -120,15 +120,23 @@ export async function createPlayRendererHandle(
     try {
       const created = await createWebGpuRenderer(options.canvas);
       const actuallyWebGpu = created.raw.backend?.isWebGPUBackend === true;
+      // Three can select its own WebGL backend after requestDevice fails.
+      // That renderer still requires node materials and cannot run our GLSL.
+      if (!actuallyWebGpu) {
+        created.raw.dispose();
+        throw new Error(
+          "WebGPU device creation failed. Open without ?renderer=webgpu to use WebGL2.",
+        );
+      }
       return withShaderMode({
         renderer: created.renderer,
-        backend: actuallyWebGpu ? "webgpu" : "webgl",
+        backend: "webgpu",
         requested: options.preference,
         availability,
-        fellBack: !actuallyWebGpu,
-        fallbackReason: actuallyWebGpu ? null : "webgpu-renderer-fell-back-to-webgl2",
+        fellBack: false,
+        fallbackReason: null,
         initDurationMs: performance.now() - startedAt,
-        isWebGpuRenderer: actuallyWebGpu,
+        isWebGpuRenderer: true,
         raw: created.raw,
         dispose: () => created.raw.dispose(),
       });
