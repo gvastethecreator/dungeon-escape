@@ -2392,9 +2392,48 @@ export class StaticDungeonScene {
     return template;
   }
 
+  /** A flush mask on the underside of the ceiling. At a grazing angle
+   * the deep slots occlude the light behind the bars. */
+  private addShaftOpening(beam: THREE.Mesh, color: number, radius: number): void {
+    const size = radius * 2.4;
+    const plane = new THREE.PlaneGeometry(size, size, 13, 13);
+    const mask = plane.toNonIndexed();
+    plane.dispose();
+    const colors = new THREE.BufferAttribute(
+      new Float32Array(mask.attributes.position.count * 3),
+      3,
+    );
+    for (let i = 0; i < 13 * 13; i++) {
+      const x = i % 13,
+        y = Math.floor(i / 13);
+      const edge = Math.min(x, y, 12 - x, 12 - y);
+      const slot = edge > 0 && x % 3 !== 0 && y !== 6;
+      const value = slot ? (edge === 1 ? 0.48 : 1) : 0.015;
+      for (let j = i * 6; j < i * 6 + 6; j++) colors.setXYZ(j, value, value, value);
+    }
+    mask.setAttribute("color", colors);
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const opening = new THREE.Mesh(mask, material);
+    opening.name = "Ceiling light grate";
+    opening.position.y = this.wallHeight - 0.018 - beam.position.y;
+    opening.rotation.x = Math.PI / 2;
+    const eye = new THREE.Vector3(),
+      cameraPosition = new THREE.Vector3();
+    opening.onBeforeRender = (_renderer, _scene, camera) => {
+      opening.getWorldPosition(eye).sub(camera.getWorldPosition(cameraPosition));
+      const through = THREE.MathUtils.smoothstep(eye.y / eye.length(), 0.22, 0.81);
+      material.color.setHex(color).multiplyScalar(0.013 + 1.2 * through * through);
+    };
+    beam.add(opening);
+  }
+
   /** Small luminous details sit flush with the opening that casts each pool. */
   private addLightSource(beam: THREE.Mesh, mood: DungeonMood, ground: boolean): void {
     const id = mood.id;
+    if (!ground && id !== "frost") {
+      this.addShaftOpening(beam, roomLight[id].shaft, beam.userData.sourceRadius);
+      return;
+    }
     const facets = id === "obsidian" || id === "fungal" || id === "grim" || id === "frost";
     const count = id === "iron" ? 5 : id === "molten" ? 37 : 13;
     const source = new THREE.InstancedMesh<THREE.BufferGeometry>(
@@ -2408,7 +2447,7 @@ export class StaticDungeonScene {
         : new THREE.MeshStandardMaterial({
             color: 0x161413,
             emissive: roomLight[id].shaft,
-            emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : ground ? 0.63 : 0.34,
+            emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
             roughness: 0.94,
           }),
       count,
@@ -2454,7 +2493,7 @@ export class StaticDungeonScene {
         piece.rotation.z = Math.sin(a) * 0.095;
         piece.rotation.y = a;
         source.setColorAt(i, new THREE.Color().setScalar(0.043 + size * 4.8));
-      } else if (facets) {
+      } else {
         const spike = id === "obsidian";
         const radius = id === "grim" ? 0.32 : id === "fungal" ? r * 1.6 : r;
         piece.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
@@ -2464,9 +2503,6 @@ export class StaticDungeonScene {
           size + 0.021,
         );
         piece.rotation.z = spike ? Math.cos(a) * 0.44 : 0;
-      } else {
-        piece.position.set(t * 0.103, 0, Math.sin(a) * 0.054);
-        piece.scale.set(0.14, 0.02, 0.016 + size);
       }
       piece.updateMatrix();
       source.setMatrixAt(i, piece.matrix);
@@ -2575,13 +2611,17 @@ export class StaticDungeonScene {
         center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
       }
       const aperture = mood.id === "frost" ? 1.34 : mood.id === "ancient" ? 1.54 : shaft.width;
+      // Bury the soft start above the ceiling so the beam fills the opening.
+      const overhead = shaft.height >= 3.5 && mood.id !== "frost";
+      const height = overhead ? this.wallHeight * 1.05 : shaft.height;
       const beam = createVolumetricBeam(
         shaft.shaft,
-        shaft.height,
+        height,
         aperture,
         surfaceResponse[mood.id].dust,
         {
           softDust: true,
+          topRadius: overhead ? aperture * 0.43 : undefined,
           role: "ambient",
           blending: THREE.NormalBlending,
           fog: true,
@@ -2591,7 +2631,7 @@ export class StaticDungeonScene {
       beam.name = `Ambient godray ${index + 1}`;
       beam.position.set(
         center.x + (random.next() - 0.5) * this.tileSize * 0.7,
-        shaft.height + 0.14,
+        overhead ? height : shaft.height + 0.14,
         center.z + (random.next() - 0.5) * this.tileSize * 0.7,
       );
       beam.rotation.y = random.next() * Math.PI;
