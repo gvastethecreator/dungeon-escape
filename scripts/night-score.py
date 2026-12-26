@@ -339,7 +339,113 @@ def backrooms():
     return r
 
 
-cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms)}
+
+def grim():
+    # The organ stops two bars before the choir. The answering vault keeps counting.
+    r = Room("grim", 90, 96, 5.6, .34, 225)
+    p = r.play
+    for i, note in enumerate([40, 40, 41, 35, 40, 39, 34, 35, 40, 43, 41, 35]):
+        t = i * 8
+        if i not in (3, 7, 11):
+            p("", "small_organ_A3", t, note, 7.5, .85, -.1, .25)
+            p("", "small_organ_A3", t + 1, note + 7.13, 5.5, .4, .16, .74)
+        for j, pitch in enumerate([(64, 63), (59, 53), (60, 59), (53, 52)][i % 4]):
+            at = t + (1 if i % 2 else 0) + j * 3.5
+            p("", choir, at, pitch - (12 if 4 <= i < 8 else 0), 3.1, .44, .23, .6)
+            if j == 0:
+                p("", "bronze", at + .14, pitch - 24, 5.7, .52, -.36)
+        p(near, choir, t, note + 19.17, 6.6, .52, -.21, 1.47)
+        p(near, "bow", t + .8, note + 18, 6, .46, .3, .97, 1.04)
+        for j in range(8):
+            p(chase, "skin", t + j, note - 5, 1.3, 1.7 if j % 3 else 2.2)
+            p(chase, "small_organ_A3", t + j + .43, note + (7, 12, 13)[j % 3], .43, .44, -.14)
+            if j % 2 == 0:
+                p(chase, "bronze", t + j + .73, note + 7, .92, .76, .26)
+        p(gate, "small_organ_A3", t, note + 12, 5.5, .52, .2, .31)
+        for j, pitch in enumerate([(64, 71, 67), (66, 67, 64), (60, 64, 71)][i % 3]):
+            p(gate, choir, t + (0, 2, 4.5)[j], pitch, 3, .69, -.22, .34)
+    return r
+
+
+def verdant():
+    # Roots knot in six. A seed pod lands one pulse early on each return.
+    r = Room("verdant", 108, 72, 1.42, .29, 616)
+    p = r.play
+    for i, root in enumerate([48, 48, 49, 43, 48, 54, 55, 49, 48, 48, 46, 43]):
+        t = 6 * i
+        for j, interval in enumerate([(12, 19, 13, 12), (19, 18, 12), (24, 23), (7,)][i % 4]):
+            at = t + (0, 1.66, 2, 4.5)[j]
+            p("", "harp_A4", at, root + interval, 1.89, .84 - .11 * j, (-1)**j * .32)
+            p("", "glass", at + .09, root + interval + .14, 1.4, .39, .27)
+        if i % 4 != 3:
+            p("", "wood_flute_A4", t + 2.4, root + 11.84, 3.3, .32, -.19, .62)
+        p("", "wind", t + 4.7 - (i % 3) * .5, -.77, 1.38, .31, -.35, .22)
+        p(near, "wood_flute_A4", t, root + 6.71, 4.8, .43, .22, .86)
+        p(near, "bow", t + .67, root - .22, 4.9, .43, -.14, 1.1, .64)
+        for j in range(12):
+            if i % 4 == 3 and j in (7, 8, 9):
+                continue
+            at = t + j / 2
+            p(chase, "pizz_string_A3", at, root + (0, 7, 1, 12, 7)[j % 5], .38, .57, (-1)**j * .18)
+            p(chase, "skin", at + .06, root - (12 if j % 3 == 0 else 5), .9, 1.73 if j % 3 == 0 else .94)
+        for j, step in enumerate((0, 7, 15, 14) if i % 2 else (7, 12, 19, 18)):
+            p(gate, "harp_A4", t + (0, 1, 1.5, 3.5)[j], root + step, 2.5, .71, -.24)
+        p(gate, "wood_flute_A4", t + 2, root + 19, 3.5, .44, .24, .41)
+    return r
+
+
+def ash():
+    # A funeral march missing its downbeat. Breath closes on the dry reed.
+    r = Room("ash", 84, 70, 2.32, .16, 875)
+    p = r.play
+    for i, pitch in enumerate([58, 57, 52, 58, 59, 52, 51, 46, 52, 55, 58, 57, 52, 51]):
+        t = 5 * i
+        p("", "wind", t - .65, .48, 3.9, .32, -.28, .49)
+        if i not in (3, 8, 13):
+            p("", "dark_reed_A3", t + .76, pitch, 2.74, .74, -.19, .19)
+            p("", "bow", t + .83, pitch + .19, 2.3, .41, .19, .42, -.53)
+        if i % 2 == 0:
+            p("", "bronze", t + 3.74, 46, 3.6, .35, .26)
+        p(near, "wind", t, -.55, 4.3, .48, .2, .38)
+        p(near, bass, t + .54, 34 + i % 2, 3.39, .65, -.22, .56)
+        for j, off in enumerate((0, .5, 1.5, 2.25, 2.5, 3, 4, 4.5)):
+            p(chase, "skin", t + off, (34, 41, 46, 35)[j % 4], 1.04, 1.82 - .32 * (j % 3))
+            if j % 2:
+                p(chase, "dark_reed_A3", t + off, pitch - 12, .47, .52, .19, .05)
+            else:
+                p(chase, "stone", t + off + .11, .73, .57, .4, -.24)
+        p(gate, choir, t + .5, (58, 65, 61, 60)[i % 4], 4.1, .58, .12, .68)
+        p(gate, "bronze", t + 2.25, pitch + 12, 3, .47, -.32)
+    return r
+
+
+def iron():
+    # Nine teeth on the wheel. The counterweight slips at the seventh.
+    r = Room("iron", 120, 108, .89, .2, 408)
+    p = r.play
+    for i, n in enumerate([42, 42, 43, 41, 36, 35, 36, 41, 42, 42, 48, 43]):
+        t = 9 * i
+        for j, off in enumerate([(0, 2, 6.5), (0, 2, 6.25, 7.75), (0, 4, 6), (2, 6.5)][i % 4]):
+            p("", "anvil", t + off, n + (19, 26, 22, 21)[j], 2.6, .7 - .09 * j, (-1)**j * .3)
+            p("", "clav_A4", t + off + .12, n + 12, .67, .53, -.16)
+        p("", "mains", t + 2.1, n + 7, 3.73, .27, -.14, .78, -1.34)
+        p(near, "mains", t, n, 7.8, .44, .17, .85, .76)
+        p(near, "bow", t + 1.2, n + 12.64, 6.5, .48, -.21, 1.02, -.51)
+        for j in range(18):
+            if j in (5, 13, 16):
+                continue
+            at = t + j / 2
+            p(chase, "skin", at, n + (0, 7, -5)[j % 3], .73, 1.38)
+            p(chase, "clav_A4", at + .08, n + (0, 1, 12, 7)[j % 4], .31, .41, -.24)
+            if j % 4 == 0:
+                p(chase, "anvil", at, n + 12, 1.59, .88, .21)
+        for j, interval in enumerate((12, 19, 15, 14)):
+            p(gate, "bronze", t + j * 2, n + interval, 3.7, .76, .26)
+            p(gate, "muted_brass_A3", t + j * 2 + .2, n + interval - 12, 1.6, .5, -.21, .13)
+    return r
+
+
+cues = {fn.__name__: fn for fn in (menu, ancient, frost, molten, backrooms, grim, verdant, ash, iron)}
 for name in sys.argv[3:] or cues:
     cue, _, part = name.partition(":")
     if part not in ("", "chase"):
