@@ -67,6 +67,7 @@
 .welcome-content .welcome-home,
 .welcome-content .welcome-biome-picker,
 .welcome-content .welcome-profile,
+.welcome-content .welcome-leaderboard.is-expanded,
 [data-engine-mode="play"] .options-menu .options-card {
   transform-origin: 50% -22%;
   animation: suspend 0.236s ease-out both;

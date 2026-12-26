@@ -336,6 +336,7 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
     const hall = element<HTMLElement>("welcome-leaderboard");
     const expanded = hall.classList.toggle("is-expanded");
     audio.setMusicTrack(expanded ? "hall" : "menu");
+    shellSound(expanded ? "metal" : "back");
     element<HTMLButtonElement>("welcome-hall-toggle").setAttribute(
       "aria-expanded",
       String(expanded),
