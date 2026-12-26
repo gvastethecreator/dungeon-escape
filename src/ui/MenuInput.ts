@@ -10,13 +10,13 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
   const index = targets.findIndex((node) => node === active);
   const current = targets[index];
   if (menu.accept.pressed) {
-    const target = current ?? targets[0];
     if (!current) {
-      target?.focus();
+      targets[0]?.focus();
       return;
     }
-    if (target instanceof HTMLInputElement && target.type === "text") target.form?.requestSubmit();
-    else target?.click();
+    if (current instanceof HTMLInputElement && current.type === "text")
+      current.form?.requestSubmit();
+    else current.click();
     return;
   }
   if (horizontal && current instanceof HTMLInputElement && current.type === "range") {

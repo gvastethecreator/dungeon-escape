@@ -827,6 +827,10 @@ function showPlayerProfileEditor(required = playerProfile === null): void {
 }
 
 function focusWelcomeEntry(): void {
+  if (!elements.welcomeBiomePicker.hidden) {
+    elements.biomePickerBack.focus();
+    return;
+  }
   (playerProfile
     ? continueDomainState
       ? elements.welcomeContinue
@@ -1270,7 +1274,7 @@ function startPlayWithSeed(
   });
 }
 
-const { closeEndOverlay, showEndOverlay, resetCampaignClear } = createRunEndScreen({
+const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = createRunEndScreen({
   audio,
   controller,
   playRuntime,
@@ -3787,6 +3791,7 @@ async function dismissBootScreen(): Promise<void> {
     // Some browsers return focus to body when the covering boot region becomes
     // hidden. Restore the first real menu action after that observable milestone.
     if (welcomeOpen) focusWelcomeEntry();
+    else if (!elements.endOverlay.hidden) focusEndAction();
   }, 480);
 }
 

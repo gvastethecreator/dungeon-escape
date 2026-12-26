@@ -5,11 +5,7 @@ import type { MinimapEnemy, MinimapFeatures, MinimapKey } from "./minimapFeature
 
 export { cellKey, collectExploredAround, MINIMAP_REVEAL_RADIUS } from "../game/FloorExploration";
 
-/**
- * Iron-ash minimap palette: soot field, bone floor, exit mark, player mark.
- * Marker layer extends the soot/bone palette with desaturated grimdark hues
- * (rust ember, ash gold, cold cyan, moss green, dust violet).
- */
+/** Match the HUD: warm metals for keys and pickups, red for danger. */
 export const MINIMAP_COLORS = {
   field: "#07090b",
   floor: "#6e7168",
@@ -21,24 +17,24 @@ export const MINIMAP_COLORS = {
   enemy: "#c2362e",
   fire: "#d68a2c",
   hazard: "#b85a48",
-  key: "#3aa6a0",
-  keyCollected: "#1d2f30",
-  pickup: "#6a9a4f",
-  timeFreeze: "#72e7ef",
-  luminousWard: "#b9e879",
+  key: "#ffcf66",
+  keyCollected: "#594529",
+  pickup: "#d7b78d",
+  timeFreeze: "#eee8de",
+  luminousWard: "#ede3a6",
   annihilationPulse: "#ff5d86",
   cullBrand: "#ff7a3a",
-  shotgun: "#8aa0b4",
+  shotgun: "#bdbbb8",
   phoenixEgg: "#ff9a3a",
   map: "#d5bd7a",
-  mobility: "#72d45f",
-  clarity: "#a8d8ef",
+  mobility: "#f5ab58",
+  clarity: "#eee1c9",
   swarmCurse: "#8b1e1e",
-  slowCurse: "#6a6a8a",
+  slowCurse: "#996462",
   frenzyCurse: "#c45a1a",
-  gloomCurse: "#3a3a48",
-  mirrorCurse: "#7ec8e8",
-  spinCurse: "#c07ae0",
+  gloomCurse: "#593535",
+  mirrorCurse: "#e38675",
+  spinCurse: "#d85f4c",
   door: "#3a3d3a",
   player: "#f0ebe0",
   playerCore: "#121416",

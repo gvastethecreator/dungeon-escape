@@ -207,7 +207,7 @@ export const COPY = {
     back: "BACK",
     kicker: "The dungeon waits",
     resumeHint: "Return to the dungeon",
-    settingsHint: "Audio, display, and feel",
+    settingsHint: "Audio, display, and controls",
     ledger: (clock: string, found: number, total: number) => `${clock} · ${found}/${total} keys`,
     restarted: "Map restarted. Click the scene to explore.",
     returnedHome: "Returned to the main screen.",

@@ -338,12 +338,17 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.retry.hidden = false;
       elements.newDungeon.textContent = COPY.end.newDungeon;
     }
-    window.requestAnimationFrame(() => {
-      if (mode === "dead") elements.retry.focus();
-      else if (!profile.current) elements.leaderboardName.focus();
-      else if (!elements.endNextBiome.disabled) elements.endNextBiome.focus();
-      else elements.newDungeon.focus();
-    });
+    window.requestAnimationFrame(focusEndAction);
+  }
+
+  function focusEndAction(): void {
+    if (elements.endOverlay.hidden) return;
+    if (!elements.retry.hidden) elements.retry.focus();
+    else if (!profile.current && !elements.endLeaderboardForm.hidden)
+      elements.leaderboardName.focus();
+    else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
+      elements.endNextBiome.focus();
+    else elements.newDungeon.focus();
   }
 
   async function submitPreparedLeaderboardEntry(): Promise<void> {
@@ -418,5 +423,5 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     void submitPreparedLeaderboardEntry();
   });
 
-  return { closeEndOverlay, showEndOverlay, resetCampaignClear };
+  return { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear };
 }

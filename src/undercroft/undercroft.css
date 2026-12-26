@@ -51,7 +51,7 @@
   white-space: nowrap;
 }
 
-.uc button:hover:not(:disabled) {
+.uc button:where(:hover:not(:disabled)) {
   border-color: #6a6355;
   background: #2a2723;
 }
@@ -200,7 +200,7 @@
   padding: 4px 7px;
 }
 
-.uc-slip button:hover:not(:disabled) {
+.uc-slip button:where(:hover:not(:disabled)) {
   border-color: #4d3d29;
   background: #d2c196;
 }

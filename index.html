@@ -772,7 +772,7 @@
               <span class="pause-command__mark" aria-hidden="true">◆</span>
               <span class="pause-command__copy">
                 <strong>SETTINGS</strong>
-                <small>Audio, display, and feel</small>
+                <small>Audio, display, and controls</small>
               </span>
             </button>
             <div class="options-session" role="group" aria-label="Run actions">
@@ -805,27 +805,6 @@
           <button id="options-settings-back" class="pause-settings-back pause-only" type="button">
             BACK <kbd>ESC</kbd>
           </button>
-
-          <!-- Engine modes: Undercroft/Debug for tools; hidden in public play pause. -->
-          <nav class="mode-switcher" aria-label="Mode: Undercroft, Debug, or Play">
-            <button
-              type="button"
-              data-engine-mode="editor"
-              class="is-active"
-              title="Undercroft · key 1"
-            >
-              UNDERCROFT
-            </button>
-            <button
-              type="button"
-              data-engine-mode="debug"
-              data-local-dev-only="true"
-              title="Debug · graph and telemetry · key 2"
-            >
-              DEBUG
-            </button>
-            <button type="button" data-engine-mode="play" title="Play · key 3">PLAY</button>
-          </nav>
 
           <fieldset id="pause-settings" class="options-fx">
             <legend>Settings</legend>
@@ -1081,6 +1060,27 @@
               </div>
             </div>
           </details>
+
+          <!-- Engine modes: Undercroft/Debug for tools; hidden in public play pause. -->
+          <nav class="mode-switcher" aria-label="Mode: Undercroft, Debug, or Play">
+            <button
+              type="button"
+              data-engine-mode="editor"
+              class="is-active"
+              title="Undercroft · key 1"
+            >
+              UNDERCROFT
+            </button>
+            <button
+              type="button"
+              data-engine-mode="debug"
+              data-local-dev-only="true"
+              title="Debug · graph and telemetry · key 2"
+            >
+              DEBUG
+            </button>
+            <button type="button" data-engine-mode="play" title="Play · key 3">PLAY</button>
+          </nav>
 
           <!-- Map Tools + Server Runs: shown only in local dev (see LocalDevTools). -->
           <details class="record-panel" data-local-dev-only="true">
