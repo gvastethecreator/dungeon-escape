@@ -19,9 +19,11 @@ export interface DungeonGenerationResult {
 
 /** Convert the product settings into the smaller topology-generator contract. */
 export function dungeonOptionsFromParams(params: Readonly<DungeonParams>): DungeonOptions {
-  const biome = parseBiomeId(params.profile.replace(/^biome-/, ""));
+  const circuit = params.profile === "ancient-circuit";
+  const biome = circuit ? "ancient" : parseBiomeId(params.profile.replace(/^biome-/, ""));
   return {
     ...(biome ? { biome } : {}),
+    ...(circuit ? { circuit } : {}),
     roomTarget: params.roomTarget,
     decorDensity: params.decorDensity / 100,
     extraConnectionRate: params.loopRate / 100,

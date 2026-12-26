@@ -157,7 +157,8 @@ export function biomeCampaignParams(biomeId: BiomeId): DungeonParams {
   return {
     ...DEFAULT_DUNGEON_PARAMS,
     ...BIOME_CAMPAIGN_OVERRIDES[biomeId],
-    profile: `biome-${biomeId}`,
+    // The layout belongs to the saved profile so existing seeds keep their original terrain.
+    profile: biomeId === "ancient" ? "ancient-circuit" : `biome-${biomeId}`,
   };
 }
 

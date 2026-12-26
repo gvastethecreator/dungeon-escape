@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
 import { generateDungeon, isExitReachable } from "../src/dungeon/generateDungeon";
 import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
@@ -36,6 +37,16 @@ describe("dungeon play completeness", () => {
         });
         checkObjectives(dungeon);
         expect(dungeon.seed).toBe(`COMPLETE-${biomeId}-${index}`);
+        if (biomeId === "ancient") {
+          const { dungeon: opening } = generateDungeonBuild({ seed: dungeon.seed, params });
+          checkObjectives(opening);
+          const { spawn, exit } = opening;
+          const dx = Math.abs(exit.x - spawn.x);
+          const dy = Math.abs(exit.y - spawn.y);
+          expect(dx * dy).toBe(0);
+          expect(opening.stats.exitDistance).toBe(dx + dy);
+          expect(opening.stats.loopCount).toBeGreaterThan(0);
+        }
       }
     }
   });

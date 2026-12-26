@@ -7,6 +7,7 @@ export interface GridCell {
 
 export interface DungeonOptions {
   biome?: BiomeId;
+  circuit?: boolean;
   decorDensity?: number;
   width?: number;
   height?: number;
@@ -20,6 +21,7 @@ export interface DungeonOptions {
 
 export interface NormalizedDungeonOptions {
   biome?: BiomeId;
+  circuit?: boolean;
   decorDensity?: number;
   width: number;
   height: number;

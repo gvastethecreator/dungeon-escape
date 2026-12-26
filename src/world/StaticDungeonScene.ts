@@ -710,6 +710,16 @@ export class StaticDungeonScene {
       this.handles.keyPlacements.push(...keyPlacements);
       for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
+      // Keep both axes of the circuit clear of chests, hazards and props.
+      if (dungeon.options.circuit) {
+        for (const room of dungeon.rooms) {
+          if (room.role === "entrance") continue;
+          for (let x = room.x; x < room.x + room.width; x++)
+            this.reserveObjectiveClearanceCell({ x, y: room.center.y });
+          for (let y = room.y; y < room.y + room.height; y++)
+            this.reserveObjectiveClearanceCell({ x: room.center.x, y });
+        }
+      }
       const floorCells: GridCell[] = [];
       for (let y = 0; y < dungeon.height; y += 1) {
         for (let x = 0; x < dungeon.width; x += 1) {
@@ -1215,6 +1225,7 @@ export class StaticDungeonScene {
     door: THREE.Group,
     position: { x: number; z: number },
     rotation: number,
+    open: boolean,
   ): void {
     const left = door.getObjectByName("Door leaf hinge");
     const right = door.getObjectByName("Right door leaf hinge");
@@ -1226,10 +1237,16 @@ export class StaticDungeonScene {
       root: door,
       left,
       right,
-      openness: 0,
-      targetOpen: false,
+      openness: open ? 1 : 0,
+      targetOpen: open,
       runtimeBatch: null,
     };
+    if (open) {
+      left.rotation.y = left.userData.openRotation;
+      right.rotation.y = right.userData.openRotation;
+      door.userData.passable = true;
+      door.userData.closed = false;
+    }
     runtime.registerDoor(actor);
     this.doors.push(actor);
     const pending = this.pendingDoorActorsByRuntime.get(runtime);
@@ -1418,7 +1435,8 @@ export class StaticDungeonScene {
         door.userData.roomId = room.id;
         door.userData.edgeIndex = doorway.edgeIndex;
         door.userData.connectedRoomId = doorway.connectedRoomId;
-        this.registerDoor(door, placement, placement.rotation);
+        // Open arches keep the locked gate and shrines in view from the junctions.
+        this.registerDoor(door, placement, placement.rotation, !!dungeon.options.circuit);
         occupancy.mark(doorway.cell.x, doorway.cell.y, FloorOccupancyBit.Object);
         this.stats.props += 1;
       }
@@ -3102,8 +3120,18 @@ export class StaticDungeonScene {
     exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
     exitBeam.visible = false;
     this.gateBeam = exitBeam;
-    const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
+    const exitLight = new THREE.PointLight(
+      gateVisual.profile.lightColor,
+      dungeon.options.circuit ? 10 : 3,
+      12,
+      2.2,
+    );
     exitLight.position.set(exit.x, 2.4, exit.z);
+    if (dungeon.options.circuit) {
+      // Wash the front of the bars instead of lighting them from inside.
+      exitLight.position.x += Math.sin(gate.rotation.y) * 1.55;
+      exitLight.position.z += Math.cos(gate.rotation.y) * 1.55;
+    }
     this.gateLight = exitLight;
     this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
     this.stats.beams += 1;

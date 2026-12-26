@@ -998,8 +998,6 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   if (!playerProfile || !isBiomeUnlocked(playerProfile, biomeId)) return;
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
   forcedPlayMoodId = biomeId;
-  // Apply the campaign ramp without reading or painting editor controls.
-  setGenerationParams(biomeCampaignParams(biomeId));
   const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
   setWelcomeTransitionBusy(true, COPY.status.preparingDungeon);
@@ -1262,6 +1260,9 @@ function startPlayWithSeed(
   options: { runSource?: RunSource } = {},
 ): Promise<RunIntroResult> {
   const normalizedSeed = seed.trim() || makeSeed();
+  // Both New Game and Hall replays use the biome's campaign layout.
+  if (options.runSource === "campaign" && forcedPlayMoodId)
+    setGenerationParams(biomeCampaignParams(forcedPlayMoodId));
   const request: RunIntroRequest = {
     seed: normalizedSeed,
     runSource: options.runSource,
@@ -3585,6 +3586,9 @@ function lightView(delta: number): number {
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
+  // The opening sightline spans up to ten tiles. Keep the far end visible
+  // before applying the torch and curse multipliers.
+  if (dungeon?.options.circuit) explorationFogMul = Math.min(explorationFogMul, 1.25);
   let lanternMul = 1;
   if (world.isGloomCurseActive && !world.isFogClearActive) {
     explorationFogMul *= GLOOM_CURSE_FOG_MULTIPLIER;

@@ -194,8 +194,70 @@ function trail(
   }
   return { entrance, links };
 }
+// Four corner shrines on a continuous lap. Either gallery can lead back to
+// the gate, and the first edge makes it face the player at spawn.
+function circuit(rng: SeededRandom, options: NormalizedDungeonOptions) {
+  const rooms: DungeonRoom[] = [];
+  const turns = rng.integer(0, 3);
+  const near = rng.integer(8, 9);
+  const far = -rng.integer(10, 13);
+  function room(x: number, y: number, size: number, shape: number) {
+    for (let i = 0; i < turns; i++) [x, y] = [-y, x];
+    const center = { x: (options.width >> 1) + x, y: (options.height >> 1) + y };
+    const id = rooms.length;
+    rooms.push({
+      id,
+      center,
+      x: center.x - (size >> 1),
+      y: center.y - (size >> 1),
+      width: size,
+      height: size,
+      shape,
+      role: "room",
+    });
+    return id;
+  }
+  const start = room(0, near, 5, 2);
+  const gate = room(0, 0, 5, 2);
+  const links: [number, number][] = [[start, gate]];
+  // Leave one side uninterrupted. A long run between two shrines contrasts
+  // with the two shorter routes through the inner court.
+  const longSide = rng.pick([-1, 0, 1]);
+  const firstSide = rng.pick([-1, 1]);
+  const ends: number[] = [];
+  for (const side of [-1, 1]) {
+    // Put the first shrine close by. Save the long, unbroken sprint
+    // for the return to the entrance and the final turn toward the gate.
+    const x = side * (side === firstSide ? 9 : rng.integer(14, 15));
+    const first = room(x, near, 5, rng.integer(0, 2));
+    // Bend the end of the long hall, or stagger the two rear shrines
+    // when the uninterrupted crossing runs along the back wall.
+    const endX = side === longSide ? side * rng.integer(10, 14) : x;
+    const endY = longSide === 0 && side === firstSide ? far - rng.integer(1, 2) : far;
+    const last = room(endX, endY, rng.pick([5, 7]), rng.pick([0, 2, 3]));
+    links.push([start, first]);
+    if (side === longSide) {
+      links.push([first, last]);
+    } else {
+      const gallery = room(x, 0, near === 8 ? 5 : rng.pick([5, 7]), 3);
+      links.push([first, gallery], [gallery, last], [gallery, gate]);
+    }
+    ends.push(last);
+  }
+  if (longSide === 0) links.push([ends[0]!, ends[1]!]);
+  else {
+    const gallery = room(0, far, 5, 2);
+    links.push([ends[0]!, gallery], [gallery, ends[1]!], [gallery, gate]);
+  }
+  return { rooms, links, start, gate };
+}
+
 export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
   const rng = createSeededRandom(seed + "|" + (options.biome ?? "ancient"));
+  if (options.circuit) {
+    const { rooms, links, start, gate } = circuit(rng, options);
+    return assemble(seed, options, rooms, links, start, gate);
+  }
   const { rooms, adjacent, style } = districts(options, rng);
   const { entrance, links } = trail(
     rooms,
