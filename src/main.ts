@@ -3876,7 +3876,15 @@ function frame(now: number): void {
   syncSoundscape(now, delta, simulationActive, reflected);
   const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld, result);
+  powerMoment.step(
+    camera,
+    world,
+    steppedUpdate,
+    handsActive ? delta : 0,
+    reducedMotion,
+    inWorld,
+    result,
+  );
   playView.update({
     delta,
     seconds: now * 0.001,

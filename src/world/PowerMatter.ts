@@ -1,3 +1,4 @@
+import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { gateLift } from "./GateKit";
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
@@ -403,9 +404,9 @@ export class PowerMatter {
           (0.009 + 0.022 * noise(i + 6)) * (1 - smoothstep(0.4, 1.55, t) * 0.83),
           0.003,
           a,
-          t < 1.15 ? 0xffb731 : 0x977e72,
+          t < 1.15 ? (noise(i) < FIRE_GRAIN ? 0xff8124 : 0xffb731) : 0x977e72,
           0.42 * Math.sin(t * 4 + i),
-          t < 1 ? 2.4 : 0.61,
+          t < 1 ? 2.4 - FIRE_GRAIN * 0.6 : 0.61,
           true,
         );
       }

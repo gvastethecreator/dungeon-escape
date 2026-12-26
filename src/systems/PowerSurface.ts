@@ -1,5 +1,5 @@
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
-import { fireGLSL, fireWGSL } from "./OrganicFire";
+import { FIRE_GRAIN, fireGLSL, fireWGSL } from "./OrganicFire";
 import { mirrorSurface } from "./MirrorSurface";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
@@ -61,6 +61,11 @@ const worldSurface = /* glsl */ `
     float sphere=length(offset-vec3(.0,1.03,.0));
     float floorMask=1.0-smoothstep(.012,.044,abs(world.y));
     float grainHeat=mist(grain,world.xz*.34);
+    float grade=${FIRE_GRAIN};
+    float strata=12.0-11.0*grade;
+    vec2 cell=fract(floor(world.xz*47.0)*.5);
+    float order=fract(cell.x+1.5*cell.y)-.375;
+    grainHeat=mix(grainHeat,floor(grainHeat*strata+.5+.44*order)/strata,grade);
     // Detect dark mortar between brighter neighbours on the visible paving.
     // Vary the sampling width with depth. Raised objects occlude the entire effect.
     float seamHeat=.0;
@@ -121,7 +126,7 @@ const worldSurface = /* glsl */ `
         float spread=smoothstep(.035,.124,fire)*(1.0-smoothstep(.17,.32,fire));
         vec2 plumeUV=vec2(3.71*span-.48*arc,.23+arc+.14*churn.y);
         float feather=1.0-smoothstep(.014,.29,abs(arc+.32*churn.x));
-        vec4 flare=organicFire(plumeUV,vec2(.96,.53),vec3(1.41,.22,.012),vec2(1.34,.0),.78,fire,motion);
+        vec4 flare=organicFire(plumeUV,vec2(3.71*span,up),vec2(.016,.012),vec2(.96,.53),vec3(1.41,.22,.012),vec2(1.34,.0),.78,fire,motion);
         c+=(flare.rgb+vec3(.17,.031,.009))*feather*spread*(.31+.69*motion)*(1.0-smoothstep(.24,.49,span));
       }
       float energy=(.41+.59*motion)*smoothstep(.06,.17,fire)*(1.0-smoothstep(.71,1.62,fire));
@@ -139,8 +144,9 @@ const worldSurface = /* glsl */ `
             vec3 q=eye.xyz+ray*(crossing/path)-pyre;
             float swell=mist(grain,q.xz*.32+vec2(.0,-.13*fire));
             vec2 point=vec2(azimuth*(3.74+1.61*layer)+4.1*layer,q.y);
+            vec2 skin=point;
             point.x+=.22*sin(3.5*q.y-5.6*fire+azimuth*7.0)+.54*churn.x;
-            vec4 plume=organicFire(point,vec2(1.73,2.09),vec3(1.76,.205,.011),vec2(.58,.0),.5+.59*swell,fire,motion);
+            vec4 plume=organicFire(point,skin,vec2(.029,.027),vec2(1.73,2.09),vec3(1.76,.205,.011),vec2(.58,.0),.5+.59*swell,fire,motion);
             float cover=visible*(.27+.73*smoothstep(.07,.41,length(p)))*smoothstep(.64,2.26,crossing)*smoothstep(.22,.62,gust+.52*(swell-.48));
             c=mix(c,vec3(.046,.026,.018),plume.w*cover);
             c+=plume.rgb*cover*(.63+.61*gust);

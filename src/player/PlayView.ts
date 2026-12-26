@@ -273,7 +273,9 @@ export class PlayView {
     }
     povPost.setParams(
       feel.curvature,
-      fire >= 0 ? 0 : feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
+      povPost.power.clock.y >= 0
+        ? 0
+        : feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
       active ? frame.redTint : 0,
       // Reduced motion: drop animated grain entirely so frozen hash noise does
       // not sit as static dirt. Normal path stays a light living film grade.
