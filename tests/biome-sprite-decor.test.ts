@@ -3,11 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { listDungeonMoodIds } from "../src/systems/DungeonMood";
 import {
   BIOME_CORRIDOR_HANGER_MAX_TURN,
-  BIOME_SPRITE_PROPS,
   clampBiomeSpriteYaw,
-  biomeSpritePropFrame,
-  biomeSpriteFloorGroundGap,
-  biomeSpritePropTextureUrl,
 } from "../src/world/BiomeSpriteDecorKit";
 import {
   BIOME_SPRITE_DECOR_ATLAS_SIZE,
@@ -41,28 +37,6 @@ const fixedEffectsSource = await Bun.file(
 ).text();
 
 describe("biome sprite decor atlas", () => {
-  test("keeps the legacy six-frame catalog as compatibility data", () => {
-    for (const mood of listDungeonMoodIds()) {
-      const props = BIOME_SPRITE_PROPS[mood];
-      expect(props).toHaveLength(6);
-      expect(new Set(props.map((prop) => prop.id)).size).toBe(6);
-      expect(props.map((prop) => prop.frame)).toEqual([0, 1, 2, 3, 4, 5]);
-      expect(props.slice(0, 3).every((prop) => prop.surface === "wall")).toBe(true);
-      expect(props.slice(3).every((prop) => prop.surface === "floor")).toBe(true);
-      expect(props.slice(0, 3).every((prop) => prop.placement === "wall-decal")).toBe(true);
-      expect(
-        props
-          .slice(3)
-          .every((prop) =>
-            ["floor-decal", "floor-standing", "corner-standing"].includes(prop.placement),
-          ),
-      ).toBe(true);
-      expect(biomeSpritePropTextureUrl(mood)).toBe(
-        `/assets/sprites/biome-props/${mood}-props.webp`,
-      );
-    }
-  });
-
   test("ships the active 28-slot wall, floor, corner, and ceiling catalog", () => {
     expect(BIOME_SPRITE_DECOR_ATLAS_SIZE).toEqual([1792, 1024]);
     expect(biomeSpriteDecorAtlasFrame(27)).toEqual({ x: 1536, y: 768, w: 256, h: 256 });
@@ -118,29 +92,6 @@ describe("biome sprite decor atlas", () => {
     expect(selectFairBiomeDecorPlacements(candidates, 4, 99)).toEqual(selected);
   });
 
-  test("maps six crops to the optimized 3x2 256px atlas without overlap", () => {
-    const frames = [0, 1, 2, 3, 4, 5].map(biomeSpritePropFrame);
-    expect(frames).toEqual([
-      { x: 0, y: 0, w: 256, h: 256 },
-      { x: 256, y: 0, w: 256, h: 256 },
-      { x: 512, y: 0, w: 256, h: 256 },
-      { x: 0, y: 256, w: 256, h: 256 },
-      { x: 256, y: 256, w: 256, h: 256 },
-      { x: 512, y: 256, w: 256, h: 256 },
-    ]);
-  });
-
-  test("uses a scenery altar in Frost instead of a chest prop", () => {
-    expect(BIOME_SPRITE_PROPS.frost[4]).toMatchObject({
-      id: "frozen-altar",
-      label: "Frozen floor altar",
-      surface: "floor",
-      frame: 4,
-      placement: "floor-decal",
-    });
-    expect(JSON.stringify(BIOME_SPRITE_PROPS.frost)).not.toContain("chest");
-  });
-
   test("renders active v2 props at authored opacity without batch-wide wall culling", () => {
     expect(staticSceneSource).toContain('"biome-prop-v2-wall-integrated-v7"');
     expect(staticSceneSource).toContain("biome-prop-v2-${placement}-integrated-v7");
@@ -193,18 +144,7 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain('surface: "wall"');
   });
 
-  test("keeps legacy floor measurements and anchors active ceiling instances", () => {
-    for (const mood of listDungeonMoodIds()) {
-      for (const frame of [3, 4, 5]) {
-        const definition = BIOME_SPRITE_PROPS[mood][frame]!;
-        if (definition.placement === "floor-decal") {
-          expect(biomeSpriteFloorGroundGap(mood, frame)).toBeGreaterThan(0);
-          continue;
-        }
-        expect(biomeSpriteFloorGroundGap(mood, frame)).toBeGreaterThan(0);
-        expect(biomeSpriteFloorGroundGap(mood, frame)).toBeLessThan(0.25);
-      }
-    }
+  test("anchors active ceiling instances", () => {
     expect(staticSceneSource).toContain("(definition.anchor.y - 0.5) * height");
     expect(fixedEffectsSource).toContain("const targetYaw = Math.atan2(deltaX, deltaZ)");
     expect(staticSceneSource).toContain("definition.mount.planeOffset");
@@ -267,43 +207,6 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain("expired.objectOccupiedCells.clear()");
     expect(staticSceneSource).toContain("!this.isObjectOccupiedCell(floor)");
   });
-
-  test.skipIf(!hasLocalSourceAssets("runtime-metadata", "sprites", "biome-props", "manifest.json"))(
-    "ships every processed atlas and a complete alpha manifest",
-    async () => {
-      const root = new URL(
-        "../assets-source/runtime-metadata/sprites/biome-props/",
-        import.meta.url,
-      );
-      const manifest = (await Bun.file(new URL("manifest.json", root)).json()) as {
-        sheets: Array<{
-          biome: string;
-          size: [number, number];
-          grid: { columns: number; rows: number; cell: number; border: number };
-          model: string;
-          frames: Array<{ bbox: number[]; edge_nonzero: number }>;
-        }>;
-      };
-      expect(manifest.sheets).toHaveLength(listDungeonMoodIds().length);
-      expect(manifest.sheets.map((sheet) => sheet.biome)).toEqual([...listDungeonMoodIds()]);
-      for (const sheet of manifest.sheets) {
-        const file = Bun.file(
-          new URL(
-            `../public/assets/sprites/biome-props/${sheet.biome}-props.webp`,
-            import.meta.url,
-          ),
-        );
-        expect(await file.exists()).toBe(true);
-        expect(file.size).toBeGreaterThan(4_000);
-        expect(sheet.size).toEqual([1536, 1024]);
-        expect(sheet.grid).toEqual({ columns: 3, rows: 2, cell: 512, border: 4 });
-        expect(sheet.model).toBe("ZhengPeng7/BiRefNet");
-        expect(sheet.frames).toHaveLength(6);
-        expect(sheet.frames.every((frame) => frame.bbox.length === 4)).toBe(true);
-        expect(sheet.frames.every((frame) => frame.edge_nonzero === 0)).toBe(true);
-      }
-    },
-  );
 
   test.skipIf(
     !hasLocalSourceAssets("runtime-metadata", "sprites", "biome-props-v2", "manifest.json"),

@@ -31,7 +31,6 @@ import {
   BIOME_WALL_DECOR_EMISSIVE_INTENSITY,
 } from "./BiomeDecorMaterial";
 import type { BiomeSpriteDecorPlacement } from "./BiomeSpriteDecorContract";
-import type { BiomeSpritePlacement } from "./BiomeSpriteDecorKit";
 import {
   biomeSurfacePalette,
   type BiomeSurfacePaletteRole,
@@ -159,10 +158,9 @@ export function createBiomeWallDecalMaterialTsl(
 export function createBiomeFloorSpriteMaterialTsl(
   texture: THREE.Texture,
   mood: DungeonMood,
-  placement: BiomeSpritePlacement | BiomeSpriteDecorPlacement,
+  placement: BiomeSpriteDecorPlacement,
   alphaTest: number,
 ): MeshStandardNodeMaterial {
-  const isFloorDecal = placement === "floor-decal";
   const blend = placement === "ceiling-hanging" ? BIOME_CEILING_DECOR_BLEND : BIOME_DECOR_BLEND;
   const paletteRole: BiomeSurfacePaletteRole =
     placement === "ceiling-hanging" ? "ceiling" : "floor";
@@ -181,12 +179,9 @@ export function createBiomeFloorSpriteMaterialTsl(
     alphaTest,
     depthWrite: false,
     depthTest: true,
-    polygonOffset: isFloorDecal,
-    polygonOffsetFactor: isFloorDecal ? -3 : 0,
-    polygonOffsetUnits: isFloorDecal ? -3 : 0,
     side: THREE.DoubleSide,
     forceSinglePass: true,
-    roughness: isFloorDecal ? 1 : 0.98,
+    roughness: 0.98,
     metalness: 0,
     envMapIntensity: THREE.MathUtils.clamp(mood.environmentIntensity * 0.8, 0.06, 0.22),
     fog: true,
@@ -196,8 +191,7 @@ export function createBiomeFloorSpriteMaterialTsl(
   material.customProgramCacheKey = () => `biome-prop-v2-tsl-${placement}-integrated-v2`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
-  material.userData.biomeSpriteBillboard =
-    placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
+  material.userData.biomeSpriteBillboard = "yaw-to-player";
   material.userData.authoredColorWeight = blend.weight;
   material.userData.brightness = blend.value;
   material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";

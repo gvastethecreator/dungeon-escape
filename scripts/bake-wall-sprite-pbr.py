@@ -82,8 +82,6 @@ def pbr_from_depth(
 
 def atlas_frames(path: Path) -> tuple[Image.Image, list[tuple[int, int, int, int]]]:
     image = Image.open(path).convert("RGBA")
-    if path.name.endswith("-wall-decor.png"):
-        return image, [(index * 256, 0, 256, 256) for index in range(4)]
     return image, [(x * 512, y * 512, 512, 512) for y in range(2) for x in range(2)]
 
 
@@ -104,8 +102,7 @@ def main() -> int:
     device = args.device if args.device != "cuda" or torch.cuda.is_available() else "cpu"
     model.to(device).eval()
 
-    inputs = sorted((SPRITES / "biomes").glob("*-wall-decor.png"))
-    inputs.append(SPRITES / "iron-ash-wall-art.webp")
+    inputs = [SPRITES / "iron-ash-wall-art.webp"]
     provenance: dict[str, object] = {
         "generator": "scripts/bake-wall-sprite-pbr.py",
         "model": model_label(args.model),

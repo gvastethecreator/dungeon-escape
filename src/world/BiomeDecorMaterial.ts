@@ -21,7 +21,6 @@ import {
   type BiomeSurfacePaletteRole,
 } from "./BiomeSurfacePalettes.generated";
 import type { BiomeSpriteDecorPlacement } from "./BiomeSpriteDecorContract";
-import type { BiomeSpritePlacement } from "./BiomeSpriteDecorKit";
 
 /** ShaderProgramMode factory id for muted environment wall sprites. */
 export const BIOME_MUTED_PROP_SHADER_FACTORY_ID = "biome-muted-prop";
@@ -246,10 +245,9 @@ export function createBiomeWallDecalMaterial(
 function createBiomeFloorSpriteMaterialGlsl(
   texture: THREE.Texture,
   mood: DungeonMood,
-  placement: BiomeSpritePlacement | BiomeSpriteDecorPlacement,
+  placement: BiomeSpriteDecorPlacement,
   alphaTest: number,
 ): THREE.MeshStandardMaterial {
-  const isFloorDecal = placement === "floor-decal";
   const blend = placement === "ceiling-hanging" ? BIOME_CEILING_DECOR_BLEND : BIOME_DECOR_BLEND;
   const paletteRole: BiomeSurfacePaletteRole =
     placement === "ceiling-hanging" ? "ceiling" : "floor";
@@ -268,12 +266,9 @@ function createBiomeFloorSpriteMaterialGlsl(
     alphaTest,
     depthWrite: false,
     depthTest: true,
-    polygonOffset: isFloorDecal,
-    polygonOffsetFactor: isFloorDecal ? -3 : 0,
-    polygonOffsetUnits: isFloorDecal ? -3 : 0,
     side: THREE.DoubleSide,
     forceSinglePass: true,
-    roughness: isFloorDecal ? 1 : 0.98,
+    roughness: 0.98,
     metalness: 0,
     envMapIntensity: THREE.MathUtils.clamp(mood.environmentIntensity * 0.8, 0.06, 0.22),
     fog: true,
@@ -283,8 +278,7 @@ function createBiomeFloorSpriteMaterialGlsl(
   material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;
   material.userData.sharedDungeonMaterial = true;
   material.userData.biomeSpritePlacement = placement;
-  material.userData.biomeSpriteBillboard =
-    placement === "floor-decal" ? "floor-fixed" : "yaw-to-player";
+  material.userData.biomeSpriteBillboard = "yaw-to-player";
   material.userData.authoredColorWeight = blend.weight;
   material.userData.brightness = blend.value;
   material.userData.mapBlend = "authored-v2-biome-surface-tone-v7";
@@ -299,7 +293,7 @@ function createBiomeFloorSpriteMaterialGlsl(
 export function createBiomeFloorSpriteMaterial(
   texture: THREE.Texture,
   mood: DungeonMood,
-  placement: BiomeSpritePlacement | BiomeSpriteDecorPlacement,
+  placement: BiomeSpriteDecorPlacement,
   alphaTest: number,
   mode?: ShaderProgramMode,
 ): BiomeDecorMaterial {

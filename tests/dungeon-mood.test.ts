@@ -8,11 +8,7 @@ import {
   resolveDungeonMood,
 } from "../src/systems/DungeonMood";
 import { hasLocalSourceAssets } from "./local-source-assets";
-import {
-  biomeDoorTextureUrl,
-  biomeTextureUrl,
-  biomeWallDecorTextureUrl,
-} from "../src/world/AssetLibrary";
+import { biomeDoorTextureUrl, biomeTextureUrl } from "../src/world/AssetLibrary";
 import { getBiomeDecorationProfile } from "../src/world/BiomeDecorationProfile";
 import {
   applyMoodToSurfaceMaterials,
@@ -150,14 +146,11 @@ describe("dungeon mood tints", () => {
     }
   });
 
-  test("every biome ships ImageGen door and wall-decor assets", () => {
+  test("every biome ships an ImageGen door", () => {
     const textureRoot = join(import.meta.dir, "../public/assets/textures/biomes");
-    const spriteRoot = join(import.meta.dir, "../public/assets/sprites/biomes");
     for (const id of listDungeonMoodIds()) {
       expect(existsSync(join(textureRoot, id, "door.webp"))).toBe(true);
-      expect(existsSync(join(spriteRoot, `${id}-wall-decor.webp`))).toBe(true);
       expect(biomeDoorTextureUrl(id)).toBe(`/assets/textures/biomes/${id}/door.webp`);
-      expect(biomeWallDecorTextureUrl(id)).toBe(`/assets/sprites/biomes/${id}-wall-decor.webp`);
     }
   });
 

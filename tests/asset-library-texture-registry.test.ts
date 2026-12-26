@@ -148,8 +148,7 @@ describe("AssetLibrary texture registration", () => {
       const assets = new AssetLibrary(registry);
       const surfaces = assets.preloadBiome("frost");
       const door = assets.biomeDoorSurface("frost");
-      const wallDecor = assets.biomeWallDecorPbr("frost", 2);
-      const spriteProp = assets.biomeSpriteProp("frost", 1);
+      const spriteProp = assets.biomeSpriteDecorAtlas("frost");
       const animation = assets.enemyAnimation(ENEMY_ANIMATIONS.goblin);
       const enemyFrame = assets.enemy({
         src: "/assets/test/enemy-frame.webp",
@@ -166,7 +165,6 @@ describe("AssetLibrary texture registration", () => {
         ...layerTextures(surfaces.wall),
         ...layerTextures(surfaces.ceiling),
         ...Object.values(door),
-        ...Object.values(wallDecor),
         spriteProp,
         animation,
         enemyFrame,

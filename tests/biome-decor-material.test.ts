@@ -66,9 +66,9 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
     expect(wall).toBeInstanceOf(THREE.MeshStandardMaterial);
     expect(wall.userData.biomeSpriteWallDecal).toBe(true);
 
-    const floor = createBiomeFloorSpriteMaterial(new THREE.Texture(), mood, "floor-decal", 0.2);
+    const floor = createBiomeFloorSpriteMaterial(new THREE.Texture(), mood, "floor-standing", 0.2);
     expect(floor).toBeInstanceOf(THREE.MeshStandardMaterial);
-    expect(floor.userData.biomeSpritePlacement).toBe("floor-decal");
+    expect(floor.userData.biomeSpritePlacement).toBe("floor-standing");
     const ceiling = createBiomeFloorSpriteMaterial(
       new THREE.Texture(),
       mood,

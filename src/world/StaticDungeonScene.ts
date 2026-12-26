@@ -144,7 +144,6 @@ import {
 } from "./KeyPlacement";
 import { createLiquidSectionKit, type LiquidSectionKit } from "./LiquidSectionKit";
 import { getBiomeDecorationProfile } from "./BiomeDecorationProfile";
-import { type BiomeSpritePlacement } from "./BiomeSpriteDecorKit";
 import { biomeSpriteDecorCatalog } from "./BiomeSpriteDecorCatalogs.generated";
 import {
   type BiomeSpriteDecorDefinition,
@@ -2208,7 +2207,6 @@ export class StaticDungeonScene {
     const random = createSeededRandom(floorPlan?.atmosphere.seed ?? `${dungeon.seed}:atmosphere`);
     this.scatterCobwebs(dungeon, random);
     this.scatterRoomAtmosphereProps(dungeon, random);
-    void this.scatterWallDecor;
   }
 
   private getAtmosphereTemplate(key: string, factory: () => THREE.Group): THREE.Group {
@@ -2367,96 +2365,6 @@ export class StaticDungeonScene {
     batch.computeBoundingSphere();
     this.add(batch);
     this.stats.props += chosen.length;
-  }
-
-  /**
-   * Lit wall sprites: two paintings, a fissure and a seal/stain. Each biome
-   * owns a four-frame atlas; instances share one mesh/material per frame.
-   */
-  private scatterWallDecor(
-    dungeon: DungeonData,
-    random: ReturnType<typeof createSeededRandom>,
-  ): void {
-    const profile = getBiomeDecorationProfile(this.activeMood.id);
-    const placements: Array<Array<{ seat: ReturnType<typeof collectRoomWallSeats>[number] }>> = [
-      [],
-      [],
-      [],
-      [],
-    ];
-    const occupancy = this.requireActiveFloorOccupancy("Wall decor");
-    const placementOverlay = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
-    const occupiedBits =
-      FloorOccupancyBit.Object |
-      FloorOccupancyBit.Solid |
-      FloorOccupancyBit.Objective |
-      FloorOccupancyBit.WallDecoration;
-    const isOccupied = (cell: GridCell): boolean =>
-      occupancy.hasAny(cell.x, cell.y, occupiedBits) || placementOverlay.isOccupied(cell.x, cell.y);
-    for (const room of dungeon.rooms) {
-      if (room.role !== "room") continue;
-      const seats = this.getRoomWallSeats(dungeon, room).filter((seat) => !isOccupied(seat.cell));
-      if (seats.length === 0) continue;
-      const area = room.width * room.height;
-      const count = Math.min(
-        3,
-        Math.max(1, Math.round((area / 42) * this.decorDensity * profile.wallDecorDensity)),
-      );
-      const selectedSeats = pickSeparatedWallSeats(seats, count, dungeon.seedHash + room.id * 41);
-      selectedSeats.forEach((seat, index) => {
-        placementOverlay.mark(seat.cell.x, seat.cell.y, FloorOccupancyBit.WallDecoration);
-        this.reserveWallObjectCell(seat.cell);
-        const frame = Math.abs(room.id * 3 + index + Math.floor(random.next() * 4)) % 4;
-        placements[frame]!.push({ seat });
-      });
-    }
-
-    for (const [frame, cells] of placements.entries()) {
-      if (cells.length === 0) continue;
-      const textures = this.assets.biomeWallDecorPbr(this.activeMood.id, frame);
-      const material = createWallSpriteMaterial(
-        textures,
-        this.activeMood,
-        profile.doorRoughness + 0.04,
-        frame < 2 ? 1 : 0.76,
-      );
-      material.polygonOffset = frame >= 2;
-      material.polygonOffsetFactor = frame >= 2 ? -3 : 0;
-      material.polygonOffsetUnits = frame >= 2 ? -3 : 0;
-      const spriteSize = 1.72 * profile.wallDecorScale;
-      const geometry = new THREE.PlaneGeometry(spriteSize, spriteSize);
-      for (const [chunkKey, chunkCells] of groupBySpatialChunk(cells, ({ seat }) => seat.cell)) {
-        const batch = new THREE.InstancedMesh(geometry, material, chunkCells.length);
-        batch.name = `${this.activeMood.label} wall decor ${frame + 1} chunk ${chunkKey}`;
-        batch.castShadow = false;
-        batch.receiveShadow = true;
-        batch.userData.distanceLod = "disabled";
-        chunkCells.forEach(({ seat }, index) => {
-          const p = gridToWorld(dungeon, seat.cell, this.tileSize);
-          const offset = wallHugWorldOffset(
-            seat.intoDx,
-            seat.intoDy,
-            this.tileSize,
-            BIOME_WALL_DECAL_OFFSET,
-          );
-          this.tempPosition.set(
-            p.x + offset.x,
-            1.75 + ((index + frame) % 3) * 0.12,
-            p.z + offset.z,
-          );
-          this.tempEuler.set(0, facingRotation(seat.intoDx, seat.intoDy), 0, "YXZ");
-          this.tempQuaternion.setFromEuler(this.tempEuler);
-          const spriteScale = 0.9 + random.next() * 0.2;
-          this.tempScale.set(spriteScale, spriteScale, 1);
-          this.tempMatrix.compose(this.tempPosition, this.tempQuaternion, this.tempScale);
-          batch.setMatrixAt(index, this.tempMatrix);
-        });
-        batch.instanceMatrix.needsUpdate = true;
-        this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
-        this.add(batch);
-        this.stats.props += chunkCells.length;
-      }
-    }
   }
 
   private scatterBiomeSpriteProps(dungeon: DungeonData): void {
@@ -2800,7 +2708,7 @@ export class StaticDungeonScene {
 
   private getBiomeFloorSpriteMaterial(
     texture: THREE.Texture,
-    placement: BiomeSpritePlacement | BiomeSpriteDecorPlacement,
+    placement: BiomeSpriteDecorPlacement,
     alphaTest: number,
   ): BiomeDecorMaterial {
     const key = `${this.activeMood.id}:v2:${placement}:${alphaTest}`;

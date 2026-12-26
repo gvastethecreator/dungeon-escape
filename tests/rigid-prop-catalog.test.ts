@@ -46,10 +46,8 @@ function createAssets(): AssetLibrary {
   return {
     getBiomeSurfaces: () => ({ floor: layer, wall: layer, ceiling: layer }),
     biomeDoor: () => albedo,
-    biomeSpriteProp: () => albedo,
     biomeSpriteDecorAtlas: () => albedo,
     uncannyWallAtlas: () => albedo,
-    biomeWallDecorPbr: () => pbr,
     wallArtPbr: () => pbr,
   } as unknown as AssetLibrary;
 }

@@ -14,11 +14,6 @@ import {
   ENEMY_ATLAS_SIZE,
   type EnemyAnimationDefinition,
 } from "./EnemySpriteAtlas";
-import {
-  BIOME_SPRITE_ATLAS_SIZE,
-  biomeSpritePropFrame,
-  biomeSpritePropTextureUrl,
-} from "./BiomeSpriteDecorKit";
 import { BIOME_SPRITE_DECOR_ATLAS_SIZE } from "./BiomeSpriteDecorContract";
 import { biomeSpriteDecorTextureUrl } from "./BiomeSpriteDecorCatalogs.generated";
 import { uncannyWallAtlasUrl } from "./UncannyWallCatalog.generated";
@@ -284,38 +279,6 @@ export class AssetLibrary {
   biomeDoor(mood: DungeonMoodId): THREE.Texture {
     return this.biomeDoorSurface(mood).albedo;
   }
-
-  /** Four lit wall sprites per biome: two paintings, one fissure, one seal/stain. */
-  biomeWallDecor(mood: DungeonMoodId, index: number): THREE.Texture {
-    return this.biomeWallDecorPbr(mood, index).albedo;
-  }
-
-  biomeWallDecorPbr(mood: DungeonMoodId, index: number): WallSpriteTextures {
-    const frame = Math.abs(index) % 4;
-    const crop = {
-      x: frame * 128,
-      y: 0,
-      w: 128,
-      h: 128,
-    };
-    const base = biomeWallDecorTextureUrl(mood).replace(/\.webp$/, "");
-    return {
-      albedo: this.atlasFrame(`${base}.webp`, [512, 128], crop),
-      normal: this.atlasFrame(`${base}-normal.webp`, [512, 128], crop, false),
-      rough: this.atlasFrame(`${base}-rough.webp`, [512, 128], crop, false),
-      depth: this.atlasFrame(`${base}-depth.webp`, [512, 128], crop, false),
-    };
-  }
-
-  /** One transparent 512px billboard crop from the active biome prop atlas. */
-  biomeSpriteProp(mood: DungeonMoodId, index: number): THREE.Texture {
-    return this.atlasFrame(
-      biomeSpritePropTextureUrl(mood),
-      BIOME_SPRITE_ATLAS_SIZE,
-      biomeSpritePropFrame(index),
-    );
-  }
-
   /**
    * One shared 7x4 v2 atlas per biome. Individual prop geometries remap their
    * UVs to a slot, avoiding 28 full-atlas texture uploads for one mood.
@@ -500,8 +463,4 @@ export function biomeTextureUrl(
 
 export function biomeDoorTextureUrl(mood: DungeonMoodId): string {
   return `/assets/textures/biomes/${mood}/door.webp`;
-}
-
-export function biomeWallDecorTextureUrl(mood: DungeonMoodId): string {
-  return `/assets/sprites/biomes/${mood}-wall-decor.webp`;
 }

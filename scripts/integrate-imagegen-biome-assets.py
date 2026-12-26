@@ -1,4 +1,4 @@
-"""Crop ImageGen masters into runtime biome surfaces, doors and wall sprites.
+"""Crop ImageGen masters into runtime biome surfaces and doors.
 
 ImageGen owns every albedo/sprite pixel. This script only crops, keys chroma,
 normalizes size/color and derives data maps from the generated surface atlas.
@@ -117,18 +117,6 @@ def key_magenta(image: Image.Image) -> Image.Image:
     return Image.fromarray(rgba.astype(np.uint8), "RGBA")
 
 
-def fit_sprite(image: Image.Image, size: int, padding: int = 8) -> Image.Image:
-    alpha = image.getchannel("A")
-    bounds = alpha.getbbox()
-    if not bounds:
-        return Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sprite = image.crop(bounds)
-    sprite.thumbnail((size - padding * 2, size - padding * 2), Image.Resampling.LANCZOS)
-    target = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    target.alpha_composite(sprite, ((size - sprite.width) // 2, (size - sprite.height) // 2))
-    return target
-
-
 def save_door(cell: Image.Image, biome: str) -> None:
     keyed = key_magenta(cell)
     bounds = keyed.getchannel("A").getbbox()
@@ -148,40 +136,14 @@ def save_door(cell: Image.Image, biome: str) -> None:
     output.save(target, optimize=True)
 
 
-def tint_sprite(sprite: Image.Image, color: tuple[int, int, int], strength: float) -> Image.Image:
-    rgba = np.asarray(sprite.convert("RGBA"), dtype=np.float32)
-    lum = rgba[..., :3].mean(axis=2, keepdims=True) / 255
-    tint = np.asarray(color, dtype=np.float32).reshape(1, 1, 3)
-    colored = rgba[..., :3] * (1 - strength) + tint * (0.55 + lum * 0.45) * strength
-    rgba[..., :3] = np.clip(colored, 0, 255)
-    return Image.fromarray(rgba.astype(np.uint8), "RGBA")
-
-
-def save_wall_decor(master: Image.Image) -> None:
-    base_frames = []
-    for frame in range(4):
-        strip = crop_grid(master, 4, 1, frame, 0)
-        base_frames.append(fit_sprite(key_magenta(strip), 256, 7))
-    for biome in BIOMES:
-        atlas = Image.new("RGBA", (1024, 256), (0, 0, 0, 0))
-        strength = 0.08 if biome == "backrooms" else 0.34
-        for frame, sprite in enumerate(base_frames):
-            atlas.alpha_composite(tint_sprite(sprite, PALETTES[biome], strength), (frame * 256, 0))
-        target = PUBLIC_ROOT / "sprites" / "biomes" / f"{biome}-wall-decor.png"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        atlas.save(target, optimize=True)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--surface-atlas", type=Path)
     parser.add_argument("--door-atlas", type=Path)
-    parser.add_argument("--wall-decor-atlas", type=Path)
     args = parser.parse_args()
 
     surface_source = canonical_source("expanded-biome-surfaces-v1.png", args.surface_atlas)
     door_source = canonical_source("biome-doors-v1.png", args.door_atlas)
-    decor_source = canonical_source("uncanny-wall-decor-v1.png", args.wall_decor_atlas)
 
     surface_master = Image.open(surface_source)
     for column, biome in enumerate(EXPANDED):
@@ -192,8 +154,7 @@ def main() -> None:
     for index, biome in enumerate(BIOMES):
         save_door(crop_grid(door_master, 4, 3, index % 4, index // 4), biome)
 
-    save_wall_decor(Image.open(decor_source))
-    print("integrated ImageGen sources: 48 surface maps, 11 doors, 11 decor atlases")
+    print("integrated ImageGen sources: 48 surface maps, 11 doors")
 
 
 if __name__ == "__main__":

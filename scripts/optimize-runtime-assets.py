@@ -22,10 +22,8 @@ PUBLIC = ROOT / "public"
 MANIFEST = ROOT / "assets-source" / "runtime-optimization-manifest.json"
 RASTER_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 NEAREST_PREFIXES = (
-    "assets/sprites/biome-props/",
     "assets/sprites/biome-props-v2/",
     "assets/sprites/enemies-v8/",
-    "assets/sprites/keyed/",
     "assets/textures/hazards/",
     "assets/ui/biome-icons/",
     "assets/ui/portraits/",
@@ -33,7 +31,7 @@ NEAREST_PREFIXES = (
 NEAREST_FILES = {"assets/sprites/iron-ash-items.png"}
 AUTHORED_RUNTIME_PREFIXES = (
     "assets/ui/pickup-icons/",
-    "assets/ui/stone-icons/",
+    "assets/ui/key-icons/",
     "assets/ui/biome-screens/",
 )
 AUTHORED_RUNTIME_FILES = {
