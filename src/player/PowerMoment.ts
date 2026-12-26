@@ -1,27 +1,35 @@
+import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
+import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
+import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
+import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
+import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
+import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
+import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
+import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
+import { ANNIHILATION_PULSE_DURATION_SECONDS } from "../game/AnnihilationPulse";
+import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { CHEST_REVEAL_SECONDS } from "../world/ChestPresentation";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import * as THREE from "three";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 import type { PovPostFx } from "../systems/PovPostFx";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
-import { PowerCels } from "./PowerCels";
+import { KEY_ORDER } from "../ui/copy";
 
 export class PowerMoment {
-  private readonly cels?: PowerCels;
   private readonly anchor = new THREE.Vector3();
   private elapsed = 0;
-  constructor(
-    private readonly power: PovPostFx["power"],
-    canvas: HTMLCanvasElement,
-  ) {
-    const look = new URLSearchParams(location.search).get("look");
-    power.clock.z = look === "b" ? 2 : look === "c" ? 3 : 1;
-    if (look === "b") this.cels = new PowerCels(canvas);
+  constructor(private readonly power: PovPostFx["power"]) {
+    this.reset();
   }
   reset() {
+    const p = this.power;
+    p.clock.z = 0;
+    for (const block of [p.blessings, p.afflictions, p.omens, p.objects, p.impacts])
+      block.elements.fill(-1);
     this.power.clock.x = this.power.clock.y = -1;
     this.power.relic.w = 0;
-    this.cels?.paint(-1, -1, false);
   }
   revive(position: THREE.Vector3) {
     this.power.clock.y = 0;
@@ -77,6 +85,92 @@ export class PowerMoment {
         );
       }
     }
-    this.cels?.paint(clock.x, clock.y, reduced);
+    this.updateStone(world, update, camera.position, delta);
+  }
+
+  // Each column carries the source in world space and its age. A negative
+  // age means dormant. Independent columns let curses coexist with powers.
+  private updateStone(w: DungeonWorld, u: WorldUpdate | null, eye: THREE.Vector3, dt: number) {
+    const { blessings, afflictions, omens, objects, impacts, clock } = this.power;
+    const pickup = u?.collectedPickup;
+    clock.z = 0;
+    const track = (
+      block: THREE.Matrix4,
+      index: number,
+      origin: THREE.Vector3Like | undefined,
+      end: number,
+      remaining?: number | boolean,
+    ) => {
+      const slot = index * 4;
+      const a = block.elements;
+      let age = a[slot + 3]!;
+      if (remaining === 0 || remaining === false) age = -1;
+      else if (origin || (remaining !== undefined && age < 0)) {
+        const pos = origin ?? eye;
+        a[slot] = pos.x;
+        a[slot + 1] = pos.y;
+        a[slot + 2] = pos.z;
+        age = origin ? 0 : 1; // Restored permanent charges begin past their pickup flash.
+      } else if (age >= 0) age += dt;
+      if (typeof remaining === "number" && remaining > 0) age = Math.max(0, end - remaining);
+      if (age >= end && remaining === undefined) age = -1;
+      a[slot + 3] = age;
+      if (age >= 0) clock.z = 1;
+    };
+    const at = (kind: NonNullable<WorldUpdate["collectedPickup"]>["kind"]) =>
+      pickup?.kind === kind ? pickup.position : undefined;
+    track(
+      blessings,
+      0,
+      at("luminous-ward"),
+      LUMINOUS_WARD_DURATION_SECONDS,
+      w.luminousWardRemaining,
+    );
+    track(
+      blessings,
+      1,
+      at("annihilation-pulse"),
+      ANNIHILATION_PULSE_DURATION_SECONDS,
+      w.annihilationPulseRemaining,
+    );
+    track(blessings, 2, at("cull-brand"), CULL_BRAND_DURATION_SECONDS, w.cullBrandRemaining);
+    track(blessings, 3, at("mobility"), MOBILITY_BOOST_DURATION_SECONDS, w.mobilityBoostRemaining);
+    track(afflictions, 0, at("slow-curse"), SLOW_CURSE_DURATION_SECONDS, w.slowCurseRemaining);
+    track(
+      afflictions,
+      1,
+      at("frenzy-curse"),
+      FRENZY_CURSE_DURATION_SECONDS,
+      w.frenzyCurseRemaining,
+    );
+    track(
+      afflictions,
+      2,
+      at("mirror-curse"),
+      MIRROR_CURSE_DURATION_SECONDS,
+      w.mirrorCurseRemaining,
+    );
+    track(afflictions, 3, at("spin-curse"), SPIN_CURSE_DURATION_SECONDS, w.spinCurseRemaining);
+    track(omens, 0, at("gloom-curse"), GLOOM_CURSE_DURATION_SECONDS, w.gloomCurseRemaining);
+    track(omens, 1, at("swarm-curse"), Infinity, w.isSwarmCurseActive);
+    track(omens, 2, at("clarity"), FOG_CLEAR_DURATION_SECONDS, w.fogClearRemaining);
+    track(omens, 3, at("hand-torch"), HAND_TORCH_DURATION_SECONDS, w.handTorchRemaining);
+    track(objects, 0, at("resolve"), 0.38);
+    track(objects, 1, at("map"), 1.75);
+    track(objects, 2, at("phoenix-egg"), Infinity, w.isPhoenixArmed);
+    const lid = u?.chestSound;
+    track(
+      objects,
+      3,
+      lid?.rewardKind === "shotgun" || lid?.rewardKind === "time-freeze"
+        ? undefined
+        : lid?.position,
+      0.96,
+    );
+    track(impacts, 0, at("key"), 1.1);
+    if (u?.collectedKeyId) impacts.elements[1] = KEY_ORDER.indexOf(u.collectedKeyId);
+    track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 2.1);
+    track(impacts, 2, u?.annihilationPulse?.position, 0.95);
+    track(impacts, 3, u?.cullBrandKill?.position, 0.62);
   }
 }

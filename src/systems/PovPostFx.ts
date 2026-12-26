@@ -83,9 +83,14 @@ export class PovPostFx {
   private readonly tslPipeline: PovPostFxTslPipeline | null;
 
   readonly power = {
-    clock: new THREE.Vector4(-1, -1, 1, 1),
+    clock: new THREE.Vector4(-1, -1, 0, 1),
     relic: new THREE.Vector4(0, 0, 0, 0),
     eye: new THREE.Vector4(),
+    blessings: new THREE.Matrix4(),
+    afflictions: new THREE.Matrix4(),
+    omens: new THREE.Matrix4(),
+    objects: new THREE.Matrix4(),
+    impacts: new THREE.Matrix4(),
     pyre: new THREE.Vector3(),
     inverseVP: new THREE.Matrix4(),
     tile: powerGrain(),
@@ -135,6 +140,11 @@ export class PovPostFx {
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.sceneTarget.texture },
+        ublessings: { value: this.power.blessings },
+        uafflictions: { value: this.power.afflictions },
+        uomens: { value: this.power.omens },
+        uobjects: { value: this.power.objects },
+        uimpacts: { value: this.power.impacts },
         uClock: { value: this.power.clock },
         uRelic: { value: this.power.relic },
         uEye: { value: this.power.eye },
@@ -335,7 +345,7 @@ export class PovPostFx {
             gradedColor * vec3(0.82, 0.8, 0.76) + vec3(0.08, 0.07, 0.05) * edge,
             clamp(uSpikeEdge * edge, 0.0, 1.0)
           );
-          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uClock,uRelic,uEye,uPyre,uInverseVP);
+          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts);
           vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
@@ -431,6 +441,7 @@ export class PovPostFx {
       !!u &&
       (this.power.clock.x >= 0 ||
         this.power.clock.y >= 0 ||
+        this.power.clock.z > 0 ||
         this.power.relic.w > 0 ||
         u.uCriticalRed.value > 0 ||
         u.uHeatwave.value > 0 ||
@@ -547,7 +558,7 @@ export class PovPostFx {
    */
   render(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const { clock, relic, inverseVP, eye } = this.power;
-    if (clock.x >= 0 || clock.y >= 0 || relic.w > 0) {
+    if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
       camera.updateWorldMatrix(true, false);
       inverseVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
       const m = camera.matrixWorld.elements;

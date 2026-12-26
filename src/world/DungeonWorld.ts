@@ -205,7 +205,10 @@ export interface WorldUpdate {
     kind: "open" | "close";
     position: { x: number; y: number; z: number };
   } | null;
-  chestSound: { position: { x: number; y: number; z: number } } | null;
+  chestSound: {
+    rewardKind?: StaticPickupKind;
+    position: { x: number; y: number; z: number };
+  } | null;
   interactionPrompt: "open-chest" | "take-torch" | "enter-gate" | "locked-gate" | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
@@ -665,7 +668,7 @@ export class DungeonWorld {
     this.refreshMinimapFeatures();
     const pickupBurstAnchor = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     this.pickupBurstWarmupPosition.set(pickupBurstAnchor.x, 0.4, pickupBurstAnchor.z);
-    this.pickupBurstPool = new PickupBurstPool(6);
+    this.pickupBurstPool = new PickupBurstPool(1);
     this.group.add(this.pickupBurstPool.root);
     this.refreshDifficultyState();
     this.stats.pickups = this.pickups.length;
@@ -915,7 +918,6 @@ export class DungeonWorld {
     if (pulseCount > 0) {
       let hits = 0;
       for (let pulse = 0; pulse < pulseCount; pulse += 1) {
-        this.annihilationPulseVfx?.triggerPulse(player, this.activeMood.id);
         hits += this.applyAnnihilationPulse(player);
       }
       this.annihilationPulseScratch.position.x = player.x;
@@ -1046,6 +1048,7 @@ export class DungeonWorld {
       beginChestRewardReveal(targetChest);
       const chestPosition = this.cachedInteractPosition(targetChest.root);
       chestSound = {
+        rewardKind: targetChest.reward.kind,
         position: {
           x: chestPosition.x,
           y: chestPosition.y + 0.72,
@@ -1058,10 +1061,6 @@ export class DungeonWorld {
       this.invalidateInteractAnchor(targetTorch.root);
       equipHandTorchFromWall(this.powers);
       const torchPosition = this.cachedInteractPosition(targetTorch.root);
-      this.pickupBurstPool?.trigger(
-        { x: torchPosition.x, y: torchPosition.y + 1.1, z: torchPosition.z },
-        "hand-torch",
-      );
       collectedPickup = {
         kind: "hand-torch",
         position: {
@@ -1157,7 +1156,7 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        if (pickup.kind !== "time-freeze")
+        if (pickup.kind === "shotgun")
           this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
         collectedPickup = {
           kind: pickup.kind,
@@ -1385,20 +1384,25 @@ export class DungeonWorld {
       this.elapsed,
       this.activeEnemyRuntime?.actors ?? [],
     );
-    this.luminousWardVfx?.update(this.powers.luminousWardSeconds, this.elapsed, viewer, delta);
-    this.mobilityBoostVfx?.update(this.powers.mobilityBoostSeconds, this.elapsed, viewer, delta);
-    this.annihilationPulseVfx?.update(
-      this.powers.annihilationPulse.remaining,
-      this.elapsed,
+    const dustTime = this.reducedMotion ? 0 : this.elapsed;
+    this.luminousWardVfx?.update(this.powers.luminousWardSeconds, dustTime, viewer, delta);
+    this.mobilityBoostVfx?.update(
+      this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
+      dustTime,
       viewer,
       delta,
-      this.activeMood.id,
     );
-    this.cullBrandVfx?.update(this.powers.cullBrand.remaining, this.elapsed, viewer);
+    // Keep the enemy death debris. The field itself is depth shaded.
+    this.annihilationPulseVfx?.update(delta, this.activeMood.id);
+    this.cullBrandVfx?.update(
+      this.reducedMotion ? 0 : this.powers.cullBrand.remaining,
+      dustTime,
+      viewer,
+    );
     this.controlCurseVfx?.update(
-      this.powers.mirrorCurseSeconds,
-      this.powers.spinCurseSeconds,
-      this.elapsed,
+      this.reducedMotion ? 0 : this.powers.mirrorCurseSeconds,
+      this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
+      dustTime,
       viewer,
     );
     this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
@@ -1452,6 +1456,8 @@ export class DungeonWorld {
     this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.cullBrandVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.mobilityBoostVfx?.setWarmupVisible(visible, {
       x: this.pickupBurstWarmupPosition.x,
       y: 1.5,
@@ -1482,6 +1488,10 @@ export class DungeonWorld {
   get keysTotal(): number {
     return KEY_ORDER.length;
   }
+  get gatePosition(): THREE.Vector3Like {
+    return this.exitPosition;
+  }
+
   get isGateOpen(): boolean {
     return this.gateOpen;
   }

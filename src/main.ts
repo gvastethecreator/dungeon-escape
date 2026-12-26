@@ -374,7 +374,7 @@ const povPost = new PovPostFx({
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
-const powerMoment = new PowerMoment(povPost.power, elements.scene);
+const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
   renderer,
