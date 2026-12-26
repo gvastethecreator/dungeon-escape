@@ -2,16 +2,30 @@ import { getAudioAsset, type AudioAssetId } from "./AudioAssetCatalog";
 
 const bpm: Record<string, number> = {
   ancient: 96,
-  molten: 112,
+  molten: 120,
   frost: 72,
   grim: 90,
-  verdant: 102,
+  verdant: 108,
   ash: 84,
-  iron: 126,
+  iron: 120,
   obsidian: 108,
-  sunken: 78,
+  sunken: 80,
   fungal: 120,
-  backrooms: 88,
+  backrooms: 90,
+};
+// These arrangements leave room for the incoming part by pulling back the melody.
+const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, number>>> = {
+  "music-biome-obsidian": { near: 0.81, chase: 0.57, gate: 0.64 },
+  "music-biome-sunken": { near: 0.79, chase: 0.59, gate: 0.68 },
+  "music-biome-fungal": { near: 0.85, chase: 0.6, gate: 0.63 },
+  "music-biome-grim": { near: 0.84, chase: 0.58, gate: 0.63 },
+  "music-biome-verdant": { near: 0.84, chase: 0.62, gate: 0.66 },
+  "music-biome-ash": { near: 0.81, chase: 0.6, gate: 0.66 },
+  "music-biome-iron": { near: 0.83, chase: 0.59, gate: 0.64 },
+  "music-biome-ancient": { near: 0.77, chase: 0.55, gate: 0.63 },
+  "music-biome-frost": { near: 0.73, chase: 0.56, gate: 0.64 },
+  "music-biome-molten": { near: 0.8, chase: 0.61, gate: 0.68 },
+  "music-biome-backrooms": { near: 0.78, chase: 0.56, gate: 0.63 },
 };
 type State = "calm" | "near" | "chase" | "gate";
 
@@ -20,6 +34,7 @@ export class BiomeScore {
   private readonly beat: number;
   private state: State = "calm";
   private readonly parts = new Map<AudioAssetId, GainNode>();
+  readonly exploration: GainNode;
   private stopped = false;
 
   constructor(
@@ -29,6 +44,8 @@ export class BiomeScore {
     private readonly start: number,
     load: (id: AudioAssetId) => Promise<AudioBuffer | undefined>,
   ) {
+    this.exploration = context.createGain();
+    this.exploration.connect(destination);
     this.beat = 60 / bpm[bed.slice("music-biome-".length)]!;
     for (const id of [bed + "-near", bed + "-chase", bed + "-gate"]) {
       void load(id).then((buffer) => {
@@ -43,6 +60,7 @@ export class BiomeScore {
         source.start(when, (when - start) % buffer.duration);
         this.parts.set(id, level);
         this.schedule(id, level, when);
+        this.balance(when);
         source.onended = () => {
           source.disconnect();
           level.disconnect();
@@ -61,6 +79,18 @@ export class BiomeScore {
     this.state = next;
     const when = this.nextBeat();
     for (const [id, level] of this.parts) this.schedule(id, level, when);
+    this.balance(when);
+  }
+
+  private balance(when: number): void {
+    const levels = bedLevels[this.bed];
+    if (!levels) return;
+    const gain = this.exploration.gain;
+    // A missing or late stem must never leave a hole in the base loop.
+    const state = this.state;
+    const active = state !== "calm" && this.parts.has(this.bed + "-" + state);
+    gain.cancelScheduledValues(when);
+    gain.setTargetAtTime(active ? levels[state] : 1, when, active ? 0.075 : 0.055);
   }
 
   private nextBeat(): number {
@@ -82,6 +112,7 @@ export class BiomeScore {
 
   stop(): void {
     this.stopped = true;
+    this.exploration.disconnect();
     for (const source of this.sources) source.stop();
   }
 }
