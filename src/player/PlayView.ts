@@ -23,7 +23,7 @@ export interface PlayViewPorts {
   scene: THREE.Object3D;
   /** Sprint speed in metres per second. */
   maxSpeed: number;
-  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel">;
+  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel" | "power">;
 }
 
 export interface PlayViewFrame {
@@ -51,7 +51,12 @@ export interface PlayViewFrame {
   moodId: DungeonMoodId | null;
 }
 
+function recoil(age: number) {
+  return age >= 0 && age < 0.46 ? Math.sin(age * 6.83) * Math.exp(-age * 3.7) : 0;
+}
+
 export class PlayView {
+  private flameTime = 0;
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -119,12 +124,38 @@ export class PlayView {
   private updateHands(frame: PlayViewFrame): void {
     const { delta, seconds, handsActive, torchFuel } = frame;
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
+    const { x: ice, y: fire } = this.ports.povPost.power.clock;
+    const freeze = ice >= 0 && ice < 10;
+    if (!freeze) this.flameTime += delta;
+    const { objects, omens } = this.ports.povPost.power;
+    const collect = objects.elements[15]!;
+    const weight = 0.064 * recoil(collect - 0.14) + 0.09 * recoil(collect - 0.84);
+    const dim = THREE.MathUtils.smoothstep(omens.elements[3]!, 0, 0.64);
+    const dip = weight + 0.115 * recoil(fire - 1) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const landing = this.motion.landingDip;
+    if (!frame.reducedMotion) this.motion.landingDip += dip;
+    const spin = this.ports.povPost.power.afflictions.elements[15]!;
+    const gust =
+      frame.mobilityBoostRemaining > 0
+        ? Math.min(1, this.ports.povPost.power.blessings.elements[13]! / 10)
+        : 0;
+    const pressure =
+      fire < 0 ? 0 : fire < 1 ? -fire * 0.83 : 1.62 * Math.max(0, 1 - (fire - 1) * 2.2);
+    const jump = omens.elements[15]!;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
       const fuelFade = Math.min(1, torchFuel / 1.2);
-      this.torch.update(delta, seconds, this.motion, frame.lantern * fuelFade);
+      this.torch.update(
+        delta,
+        this.flameTime,
+        this.motion,
+        frame.lantern * fuelFade * (1 - 0.43 * dim),
+        freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
+        frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
+      );
     }
+    this.motion.landingDip = landing;
     const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
@@ -159,6 +190,13 @@ export class PlayView {
       reducedMotion,
     });
     const feel = this.feel.apply(target, frame.delta);
+    const shock = povPost.power.impacts.elements[11]!;
+    if (active && !reducedMotion && shock >= 0)
+      camera.position.y += 0.113 * Math.sin(38 * shock) * Math.exp(-shock * 8);
+    const opening = povPost.power.objects.elements[15]!;
+    if (active && !reducedMotion && opening > 0) {
+      camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
+    }
     if (feel.shake > 0.002) {
       const shake = samplePovShake(frame.seconds, feel.shake);
       camera.position.x += shake.x;
@@ -169,7 +207,7 @@ export class PlayView {
     }
     povPost.setParams(
       feel.curvature,
-      feel.chromatic,
+      feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
       active ? frame.redTint : 0,
       // Reduced motion: drop animated grain entirely so frozen hash noise does
       // not sit as static dirt. Normal path stays a light living film grade.

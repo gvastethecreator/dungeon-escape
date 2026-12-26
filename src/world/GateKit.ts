@@ -114,6 +114,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   bars.add(seal);
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
   pupil.position.set(0, 1.56, 0.36);
+  pupil.name = "Gate pupil";
   bars.add(pupil);
   const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
@@ -141,12 +142,33 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
 export function setGateOpen(root: THREE.Group, open: boolean) {
   root.userData.open = open;
 }
-export function updateGate(root: THREE.Group, dt: number) {
+export function gateLift(t: number) {
+  return (
+    WORLD_WALL_HEIGHT *
+    (0.21 * THREE.MathUtils.smoothstep(t, 0, 0.22) +
+      0.38 * THREE.MathUtils.smoothstep(t, 0.32, 0.72) +
+      0.41 * THREE.MathUtils.smoothstep(t, 0.81, 1.2))
+  );
+}
+export function updateGate(root: THREE.Group, dt: number, viewer?: THREE.Vector3Like) {
   const bars = root.getObjectByName("Portcullis")!;
-  const target = root.userData.open ? WORLD_WALL_HEIGHT : 0;
-  const next = THREE.MathUtils.damp(bars.position.y, target, 4.6, dt);
-  bars.position.y = Math.abs(next - target) < 0.001 ? target : next;
+  const t = (root.userData.travel = THREE.MathUtils.clamp(
+    (root.userData.travel ?? 0) + (root.userData.open ? dt : -dt),
+    0,
+    1.2,
+  ));
+  // A tooth catches twice before the counterweight clears the arch.
+  bars.position.y = gateLift(t);
   bars.visible = bars.position.y < WORLD_WALL_HEIGHT;
+  if (viewer && bars.visible) {
+    const pupil = bars.getObjectByName("Gate pupil")!;
+    const u = viewer.x - root.position.x,
+      v = viewer.z - root.position.z;
+    const yaw = 2 * Math.atan2(root.quaternion.y, root.quaternion.w);
+    const d = Math.max(0.32, Math.hypot(u, v));
+    pupil.position.x = (0.086 * (u * Math.cos(yaw) - v * Math.sin(yaw))) / d;
+    pupil.position.y = 1.56 + 0.033 * Math.tanh((viewer.y - 1.56 - bars.position.y) / d);
+  }
 }
 
 /** The shaft the player fell through seals in the ceiling of each new floor. */

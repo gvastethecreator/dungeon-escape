@@ -64,3 +64,59 @@ const shared: Layout = {
 export function eyeLayout(mood: string, kind: EnemyKind) {
   return (mood === "ancient" ? ancient : shared)[kind];
 }
+
+// Additional centres used only for frenzy. The unmarked faces stay dark
+// during ordinary pursuit, including the socketless biome variants.
+function pairs(half: number, ...centres: [number, number][]): Eyes[] {
+  return centres.map(([x, y]) => [x - half, y, x + half, y]);
+}
+const oldStone: Layout = {
+  carrion: pairs(11, [80, 87], [75, 82], [82, 92], [85, 81], [82, 76], [92, 74], [82, 91]),
+  goblin: pairs(6, [81, 36], [84, 36], [81, 36], [78, 37], [85, 38], [74, 38], [76, 34]),
+  ghost: pairs(4, [79, 30], [79, 28], [79, 28], [79, 28], [79, 26], [77, 29], [79, 26]),
+  husk: pairs(4, [80, 23], [80, 23], [80, 24], [80, 24], [79, 24], [77, 26], [80, 25]),
+  imp: pairs(6, [79, 84], [80, 75], [79, 84], [79, 84], [80, 60], [80, 58], [79, 59]),
+  "bone-slime": pairs(12, [83, 93], [81, 90], [85, 91], [81, 91], [83, 94], [81, 93], [81, 91]),
+  "white-eyed-shadow": pairs(
+    3,
+    [79, 19],
+    [79, 20],
+    [79, 21],
+    [79, 19],
+    [79, 30],
+    [79, 30],
+    [79, 24],
+  ),
+  "carrion-stalker": pairs(9, [82, 81], [84, 73], [81, 82], [80, 74], [81, 76], [80, 86], [80, 82]),
+};
+const otherStone: Layout = {
+  carrion: pairs(12, [79, 93], [90, 79], [78, 93], [68, 93], [79, 93], [81, 86], [85, 88]),
+  goblin: pairs(4, [80, 34], [79, 34], [81, 34], [79, 34], [80, 36], [83, 40], [92, 36]),
+  ghost: pairs(4, [80, 21], [81, 21], [80, 21], [81, 21], [80, 21], [80, 22], [80, 21]),
+  husk: pairs(4, [79, 18], [75, 18], [79, 18], [81, 18], [79, 18], [77, 18], [79, 18]),
+  imp: pairs(7, [80, 85], [80, 88], [80, 85], [80, 61], [80, 83], [80, 85], [80, 89]),
+  "bone-slime": pairs(
+    9,
+    [79, 108],
+    [80, 109],
+    [79, 109],
+    [80, 109],
+    [79, 108],
+    [80, 108],
+    [79, 106],
+  ),
+  "white-eyed-shadow": pairs(
+    4,
+    [81, 17],
+    [80, 17],
+    [81, 17],
+    [80, 17],
+    [81, 19],
+    [80, 21],
+    [80, 21],
+  ),
+  "carrion-stalker": pairs(9, [78, 44], [86, 44], [78, 44], [72, 44], [78, 44], [82, 44], [78, 44]),
+};
+export function frenzyEyes(mood: string, kind: EnemyKind) {
+  return (mood === "ancient" ? oldStone : otherStone)[kind];
+}

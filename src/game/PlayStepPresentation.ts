@@ -187,8 +187,6 @@ export interface PlayStepPresentationHost {
   applyPhoenixRevive(): void;
   setPhoenixCharges(charges: number): void;
   syncPhoenixHud(charges: number): void;
-  playPhoenixRevive(): void;
-  showPhoenixBanner(): void;
   addHitTrauma(amount: number): void;
   flash(kind?: "event" | "damage"): void;
   playDoor(kind: "open" | "close", position: { x: number; y: number; z: number }): void;
@@ -241,10 +239,6 @@ export function applyPlayStepPresentation(
         host.applyPhoenixRevive();
         host.setPhoenixCharges(0);
         host.syncPhoenixHud(0);
-        host.playPhoenixRevive();
-        host.addHitTrauma(0.55);
-        host.flash("event");
-        host.showPhoenixBanner();
         host.updateResolve();
         break;
       case "phoenix-charges":

@@ -590,7 +590,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 21,
   reservationsFingerprint: "fnv1a-f0f685f7",
-  fingerprint: "fnv1a-3565ddbf",
+  fingerprint: "fnv1a-50347c0b",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -888,7 +888,9 @@ describe("RDL-05 rigid prop catalog", () => {
         materials: materialDisposals.size,
       }).toEqual({
         assetTextures: 26,
-        catalogGeometries: 100,
+        // Mobility and clarity add bevels and menisci. Clarity also has a cork
+        // and pupil, and the phoenix egg rests on a separate nest.
+        catalogGeometries: 107,
         doorGeometries: 6,
         materials: 42,
       });

@@ -57,6 +57,7 @@ import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
+import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
 import {
@@ -377,6 +378,7 @@ const povPost = new PovPostFx({
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
+const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
   renderer,
@@ -1522,6 +1524,9 @@ function startRendererWarmup(
           await povPost.compileAsync(renderer, scene, camera);
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
+        // Frames during async compilation hide unequipped hands. Restore them
+        // for the real depth pass before the first torch pickup.
+        playView.setWarmupVisible(true);
         povPost.warmup(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
@@ -1933,6 +1938,8 @@ function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
   washKind: DamageWashKind = "enemy",
 ): void {
+  if (powerMoment.inhaling) return;
+  controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
   damageTimer = DAMAGE_WASH_SECONDS;
   // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
   playView.shake(FEEL.trauma.hurt);
@@ -1944,8 +1951,6 @@ function triggerDamageFeedback(
   elements.damage.classList.add("is-hit");
   damageHitActive = true;
   spawnOrbBloodSplash();
-  if (knockback) controller.applyKnockback(knockback.x, knockback.z);
-  else controller.applyKnockback(0, 0);
 }
 
 function applyCameraSettings(): void {
@@ -2297,6 +2302,7 @@ async function activateDungeon(
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
+  powerMoment.reset();
   runHud.resetQuest(state.quest.gateOpen);
   if (persistBuild) {
     domainBridge.setEngineMode(engineMode);
@@ -3410,13 +3416,17 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
-  applyPhoenixRevive: () => world.applyPhoenixRevive(playerPosition),
+  applyPhoenixRevive: () => {
+    world.phoenixAge = -1;
+    powerMoment.revive(playerPosition, REDUCED_MOTION_QUERY.matches);
+    audio.beginPhoenixRescue(powerMoment.intakeSeconds);
+  },
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
   syncPhoenixHud: (charges) => runHud.syncPhoenix(charges),
-  playPhoenixRevive: () => audio.playPhoenixRevive(playerPosition),
-  showPhoenixBanner: () => showObjectiveBanner(COPY.status.phoenixRevive, "hunt", 2800, 1200),
   addHitTrauma: (amount) => playView.shake(amount),
-  flash,
+  flash: (kind) => {
+    if (povPost.power.clock.y !== 0) flash(kind);
+  },
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
   playEnemyHit: (position, voice) =>
@@ -3508,6 +3518,18 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
+      elements.healthOrb.animate(
+        [
+          { filter: "brightness(1)" },
+          { filter: "brightness(1.7) drop-shadow(0 0 9px #c42513)", offset: 0.16 },
+          { filter: "brightness(1.06)", offset: 0.37 },
+          { filter: "brightness(1.41)", offset: 0.5 },
+          { filter: "brightness(1)" },
+        ],
+        800,
+      );
+    }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
@@ -3542,7 +3564,7 @@ function stepRun(
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
-    if (effects.playEnemyHit) {
+    if (effects.playEnemyHit || effects.phoenixRevive) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
     }
     applyPlayStepPresentation(
@@ -3651,7 +3673,7 @@ function frame(now: number): void {
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  const delta = frameDelta - pauseTime;
+  let delta = frameDelta - pauseTime;
   lastFrameMs = now;
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
@@ -3676,12 +3698,24 @@ function frame(now: number): void {
   const inputFrame = playInput.update(delta);
   const simulationActive =
     inputFrame !== null && (controller.getState().locked || pause.pointerFree);
+  if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
+    delta = powerMoment.rescueDelta(delta);
+    if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
+    else {
+      world.applyPhoenixRevive(povPost.power.pyre);
+      audio.playPhoenixRevive(playerPosition);
+      if (!reducedMotion) {
+        playView.shake(0.64);
+        if (mapper.usingPad) mapper.rumble(0.92, 0.68, 230);
+      }
+    }
+  }
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if (result.dashStarted && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
-  atmosphere.update(delta, playerPosition, simulationActive);
+  atmosphere.update(delta, playerPosition, simulationActive && !world.timeFreezeRemaining);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
     // The light follows the right hand. Keep its centre inside the player
@@ -3743,6 +3777,7 @@ function frame(now: number): void {
   const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   runHud.status.updateShotFeedback(delta, handsActive);
+  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion);
   playView.update({
     delta,
     seconds: now * 0.001,

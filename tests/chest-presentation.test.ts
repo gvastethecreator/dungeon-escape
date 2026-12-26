@@ -61,7 +61,7 @@ describe("ChestPresentation", () => {
     expect(chest.reward.object.position.y).toBeCloseTo(chest.reward.baseY - CHEST_REWARD_RISE, 5);
   });
 
-  test("flies a resident pickup toward the player in the parent-local frame", () => {
+  test("keeps health over the chest while the map flies to the player in the parent-local frame", () => {
     const residentRoot = new THREE.Group();
     residentRoot.position.y = 8.8;
     const object = new THREE.Group();
@@ -69,7 +69,7 @@ describe("ChestPresentation", () => {
     residentRoot.add(object);
     const pickup: StaticPickupActor = {
       floorIndex: 1,
-      kind: "resolve",
+      kind: "map",
       object,
       collected: true,
       collectTime: 0,
@@ -82,8 +82,18 @@ describe("ChestPresentation", () => {
       baseScale: new THREE.Vector3(1, 1, 1),
     };
 
+    const health = fakeChest(true).reward;
+    residentRoot.add(health.object);
+    const player = new THREE.Vector3(5, 10, 6);
+    updateCollectedPickupMotion(health, { player, elapsed: 0, delta: 0.27 });
+    expect(health.object.position.x).toBe(health.collectOriginX);
+    expect(health.object.position.z).toBe(health.collectOriginZ);
+    expect(health.object.scale.x).toBeGreaterThan(0);
+    expect(health.object.scale.x).toBeLessThan(health.baseScale.x);
+    expect(updateCollectedPickupMotion(health, { player, elapsed: 0.36, delta: 0.09 })).toBe(true);
+
     updateCollectedPickupMotion(pickup, {
-      player: new THREE.Vector3(5, 10, 6),
+      player,
       elapsed: 0,
       delta: PICKUP_COLLECT_DURATION,
     });

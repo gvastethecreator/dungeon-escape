@@ -125,16 +125,18 @@ describe("annihilation pulse", () => {
     expect(runtime.colliders[0]?.radius).toBeGreaterThan(0.4);
   });
 
-  test("uses fixed VFX pools for rings and biome death particles", () => {
+  test("warms only the biome debris pool and retires it after the pulse", () => {
     const vfx = new AnnihilationPulseVfx();
     vfx.setWarmupVisible(true);
-    vfx.triggerPulse({ x: 1, y: 1, z: -2 }, "molten");
+    expect(vfx.root.children[0]?.visible).toBe(true);
+    vfx.setWarmupVisible(false);
+    expect(vfx.root.children[0]?.visible).toBe(false);
     vfx.triggerEnemyBurst({ x: 1, y: 1, z: -2 }, "frost", 7);
-    vfx.update(4, 0.1, { x: 1, y: 1, z: -2 }, 0.1, "frost");
+    vfx.update(0.1, "frost");
 
-    expect(vfx.root.children).toHaveLength(4 + 4);
+    expect(vfx.root.children).toHaveLength(1);
     expect(vfx.activeBurstCount).toBe(1);
-    expect(vfx.root.getObjectByName("Annihilation expanding kill ring")).toBeDefined();
+    expect(vfx.root.children[0]?.visible).toBe(true);
     const particles = vfx.root.getObjectByName(
       "Biome annihilation enemy particles",
     ) as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -142,7 +144,8 @@ describe("annihilation pulse", () => {
     expect(particles.geometry.getAttribute("aSpin")).toBeDefined();
     expect(particles.material.blending).toBe(THREE.NormalBlending);
 
-    vfx.update(4, 1, { x: 1, y: 1, z: -2 }, 1, "frost");
+    vfx.update(1, "frost");
+    expect(particles.visible).toBe(false);
     expect(vfx.activeBurstCount).toBe(0);
     vfx.dispose();
   });
@@ -154,7 +157,7 @@ describe("annihilation pulse", () => {
 
     const vfx = new AnnihilationPulseVfx();
     vfx.triggerEnemyBurst({ x: 1, y: 1, z: -2 }, "frost", 7);
-    vfx.update(4, 0.1, { x: 1, y: 1, z: -2 }, 0.1, "frost");
+    vfx.update(0.1, "frost");
     const particles = vfx.root.getObjectByName("Biome annihilation enemy particles");
     expect(particles).toBeInstanceOf(THREE.Sprite);
     expect((particles as THREE.Sprite).count).toBe(288);

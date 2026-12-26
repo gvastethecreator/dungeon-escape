@@ -18,6 +18,8 @@ import {
 
 export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
+  vortex?: number;
+  phoenixAge?: number;
   moodId?: string;
   delta: number;
   elapsed: number;
@@ -257,6 +259,14 @@ export class FixedSceneEffects {
         effect.flame.getWorldPosition(this.flamePosition);
         this.flameTarget.set(viewer.x, this.flamePosition.y, viewer.z);
         effect.flame.lookAt(this.flameTarget);
+        const age = frame.phoenixAge;
+        if (age !== undefined && age < 1.55) {
+          const travel = this.flamePosition.distanceTo(this.flameTarget) / 11.5;
+          const push =
+            age < 0 ? -(age + 1) * 0.65 : 1.3 * Math.max(0, 1 - Math.abs(age - travel - 0.12) * 4);
+          effect.flame.rotateX(push);
+        }
+        if (frame.vortex) effect.flame.rotateZ(0.41 * Math.sin(frame.vortex * 4.7));
       }
       effect.flame.scale.y = effect.baseFlameScaleY;
       effect.flame.position.y = effect.baseY;

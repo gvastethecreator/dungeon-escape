@@ -1,9 +1,15 @@
+import { response } from "./PowerReactions";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { EnemySimBody } from "./EnemySim";
 import { AcousticMap } from "../audio/AcousticMap";
 import type { AudioAnchor, CreatureVoice, DungeonAudioFrame, EnemySound } from "../audio/GameAudio";
-import { gridToWorld, worldToGridInto, type WorldCollider } from "../dungeon/gridCollision";
+import {
+  gridToWorld,
+  worldToGridInto,
+  type WorldCollider,
+  type WorldPoint,
+} from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { isPlayerAirborneFromJumpHeight } from "../player/CombatPose";
 import { creatureVoiceForEnemy, enemyAudioId, projectDungeonAudioFrame } from "./DungeonAudioFrame";
@@ -59,6 +65,7 @@ import { EnemyMotionTrailVfx } from "./EnemyMotionTrailVfx";
 import {
   activateAnnihilationPulse,
   annihilationPulseHitsEnemy,
+  ANNIHILATION_PULSE_RADIUS,
   ANNIHILATION_PULSE_REPEL_RADIUS,
   ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER,
 } from "../game/AnnihilationPulse";
@@ -70,6 +77,8 @@ import {
   HAND_TORCH_SLOW_RADIUS,
 } from "../game/HandTorch";
 import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
+import { EnemyPathField } from "./EnemyPathField";
+import { PowerMatter } from "./PowerMatter";
 import { LuminousWardVfx } from "./LuminousWardVfx";
 import { MobilityBoostVfx } from "./MobilityBoostVfx";
 import {
@@ -109,7 +118,7 @@ import { flingShotgunVictim } from "./EnemyPresentation";
 import { ShotgunBlastVfx, shotSurface, type ShotgunImpact } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
-import { ENEMY_ROSTER } from "./EnemySpriteAtlas";
+import { ENEMY_ROSTER, enemyAnimationSetsForMood } from "./EnemySpriteAtlas";
 import {
   ResidentEnemyRuntimeOwner,
   type ResidentEnemyActivationInput,
@@ -141,6 +150,7 @@ export interface WorldUpdate {
   /** Position is kept for the presentation layer that plays the collection source. */
   collectedPickup: {
     kind: StaticPickupKind | "hand-torch";
+    route?: WorldPoint[];
     position: { x: number; y: number; z: number };
   } | null;
   /** Remaining gameplay seconds in the active time-freeze field. */
@@ -210,7 +220,10 @@ export interface WorldUpdate {
     kind: "open" | "close";
     position: { x: number; y: number; z: number };
   } | null;
-  chestSound: { position: { x: number; y: number; z: number } } | null;
+  chestSound: {
+    rewardKind?: StaticPickupKind;
+    position: { x: number; y: number; z: number };
+  } | null;
   interactionPrompt: "open-chest" | "take-torch" | "enter-gate" | "locked-gate" | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
@@ -273,6 +286,7 @@ export class DungeonWorld {
   private pickupBurstPool: PickupBurstPool | null = null;
   private timeFreezeVfx: TimeFreezeVfx | null = null;
   private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
+  private matter: PowerMatter | null = null;
   private luminousWardVfx: LuminousWardVfx | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
@@ -649,11 +663,16 @@ export class DungeonWorld {
     this.collectedKeys.clear();
     this.gateOpen = false;
     this.lockedExitCooldown = 0;
+    this.phoenixAge = Infinity;
     this.elapsed = 0;
+    this.ambientTime = 0;
+    this.previousEye = undefined;
+    this.windSpeed = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
     // Preserve phoenix when setDungeon restored a carried charge after clear().
     resetRunPowerRuntime(this.powers, { carryPhoenix: true });
+    this.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
     try {
@@ -689,7 +708,7 @@ export class DungeonWorld {
     this.refreshMinimapFeatures();
     const pickupBurstAnchor = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     this.pickupBurstWarmupPosition.set(pickupBurstAnchor.x, 0.4, pickupBurstAnchor.z);
-    this.pickupBurstPool = new PickupBurstPool(6);
+    this.pickupBurstPool = new PickupBurstPool(1);
     this.group.add(this.pickupBurstPool.root);
     this.refreshDifficultyState();
     this.stats.pickups = this.pickups.length;
@@ -748,6 +767,10 @@ export class DungeonWorld {
     }
     this.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
     this.group.add(this.timeFreezeVfx.root);
+    this.matter = new PowerMatter(
+      this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
+    );
+    this.group.add(this.matter.mesh);
     this.luminousWardVfx = new LuminousWardVfx(this.textureLifecycle.textureSink);
     this.detachVfxPointLights(this.luminousWardVfx.root);
     this.group.add(this.luminousWardVfx.root);
@@ -859,6 +882,7 @@ export class DungeonWorld {
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
     if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
     this.dashGuard = Math.max(0, this.dashGuard - delta);
+    if (this.phoenixAge >= 0 && this.phoenixAge < 3.25) this.phoenixAge += delta;
     if (this.dashStartedInput) this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
     this.dashStartedInput = false;
     let resolveGain = 0;
@@ -897,7 +921,9 @@ export class DungeonWorld {
         tileSize: this.tileSize,
         repelRadius: Math.max(
           luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
-          annihilationPulseActive ? ANNIHILATION_PULSE_REPEL_RADIUS : 0,
+          annihilationPulseActive
+            ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
+            : 0,
           handTorchActive ? HAND_TORCH_REPEL_RADIUS : 0,
         ),
         repelSpeedMultiplier: annihilationPulseActive
@@ -927,6 +953,11 @@ export class DungeonWorld {
     let knockX = sim.knockX;
     let knockZ = sim.knockZ;
     let knockHits = sim.knockHits;
+    // Resolve protection before the cull brand can spend another charge.
+    if (this.phoenixAge < 3.25) {
+      damage = 0;
+      knockHits = 0;
+    }
     // A dash has a short contact guard; hazards remain independent.
     if (damage > surfaceEffect.damage && this.dashGuard > 0) {
       damage = surfaceEffect.damage;
@@ -941,13 +972,13 @@ export class DungeonWorld {
     if (pulseCount > 0) {
       let hits = 0;
       for (let pulse = 0; pulse < pulseCount; pulse += 1) {
-        this.annihilationPulseVfx?.triggerPulse(player, this.activeMood.id);
         hits += this.applyAnnihilationPulse(player);
       }
       this.annihilationPulseScratch.position.x = player.x;
       this.annihilationPulseScratch.position.y = player.y;
       this.annihilationPulseScratch.position.z = player.z;
       this.annihilationPulseScratch.hits = hits;
+      this.matter?.strike(player, false);
       annihilationPulse = this.annihilationPulseScratch;
     }
     // Contact brand: first hostile strike spends the charge and kills the attacker.
@@ -958,7 +989,14 @@ export class DungeonWorld {
       (sim.attacker.phaseVisibility ?? 1) >= CULL_BRAND_MIN_PHASE_VISIBILITY &&
       tryConsumeCullBrand(this.powers.cullBrand)
     ) {
-      this.defeatEnemySeat(sim.attacker as EnemyActor);
+      const victim = sim.attacker as EnemyActor;
+      response(victim).start("brand", enemyPlayer, 0, 0.72);
+      for (const a of this.enemies) {
+        const gap = a.position.distanceTo(victim.position);
+        if (a !== victim && gap < 5.2)
+          response(a).start("flinch", victim.position, 0.04 * gap, 0.66);
+      }
+      this.defeatEnemySeat(victim);
       damage = surfaceEffect.damage;
       knockX = 0;
       knockZ = 0;
@@ -986,6 +1024,62 @@ export class DungeonWorld {
       this.damageSourceScratch.position.z = attackerWorldPosition?.z ?? sim.attacker.position.z;
       this.damageSourceScratch.voice = creatureVoiceForEnemy(sim.attacker.kind);
       damageSource = this.damageSourceScratch;
+    }
+    const speed =
+      this.previousEye && delta > 0
+        ? Math.min(
+            18,
+            Math.hypot(player.x - this.previousEye.x, player.z - this.previousEye.z) / delta,
+          )
+        : 0;
+    if (this.previousEye && speed > 0.04)
+      this.windDirection
+        .set(player.x - this.previousEye.x, player.z - this.previousEye.z)
+        .normalize();
+    (this.previousEye ??= new THREE.Vector3()).copy(player);
+    this.windSpeed = speed;
+    for (const actor of this.enemies) {
+      const fx = response(actor);
+      if (
+        this.phoenixAge >= 0 &&
+        this.phoenixAge <= 1.06 &&
+        !actor.defeated &&
+        fx.event !== "fire"
+      ) {
+        const r = Math.hypot(
+          actor.position.x - this.phoenixOrigin.x,
+          actor.position.z - this.phoenixOrigin.z,
+        );
+        if (r <= Math.min(1, this.phoenixAge) * ANNIHILATION_PULSE_REPEL_RADIUS) {
+          fx.start("fire", this.phoenixOrigin, 0, 2.63);
+          this.enemySound(actor, "pain");
+        }
+      }
+      const age = fx.age;
+      fx.update(enemyPlayer, this, delta, speed, this.reducedMotion);
+      if (
+        fx.event === "fire" &&
+        !actor.defeated &&
+        age < 0.74 &&
+        fx.age >= 0.74 &&
+        !actor.pursuer &&
+        actor.baseScale.y <= 1.45 &&
+        fx.distance <= ANNIHILATION_PULSE_RADIUS
+      ) {
+        const hit = activeEnemyRuntime!
+          .worldPositionInto(actor.position, this.residentWorldPosition)
+          .add(fx.offset);
+        if (!this.reducedMotion)
+          this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+        activeEnemyRuntime!.defeat(actor);
+      }
+      if (fx.event === "blast" && age < 0.65 && fx.age >= 0.65 && !this.reducedMotion) {
+        const hit = activeEnemyRuntime!
+          .worldPositionInto(actor.position, this.residentWorldPosition)
+          .add(fx.offset);
+        // A pulse leaves hot slag regardless of the native biome.
+        this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+      }
     }
     activeEnemyRuntime?.present({
       player: enemyPlayer,
@@ -1075,6 +1169,7 @@ export class DungeonWorld {
       beginChestRewardReveal(targetChest);
       const chestPosition = this.cachedInteractPosition(targetChest.root);
       chestSound = {
+        rewardKind: targetChest.reward.kind,
         position: {
           x: chestPosition.x,
           y: chestPosition.y + 0.72,
@@ -1086,16 +1181,12 @@ export class DungeonWorld {
       extinguishTakenWallTorch(targetTorch);
       this.invalidateInteractAnchor(targetTorch.root);
       equipHandTorchFromWall(this.powers);
-      const torchPosition = this.cachedInteractPosition(targetTorch.root);
-      this.pickupBurstPool?.trigger(
-        { x: torchPosition.x, y: torchPosition.y + 1.1, z: torchPosition.z },
-        "hand-torch",
-      );
+      const torchPosition = this.worldPositionOf(targetTorch.flame);
       collectedPickup = {
         kind: "hand-torch",
         position: {
           x: torchPosition.x,
-          y: torchPosition.y + 1.1,
+          y: torchPosition.y - 0.14,
           z: torchPosition.z,
         },
       };
@@ -1188,7 +1279,9 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
+        if (pickup.keyId === "iron") this.matter?.takeIron(pickupPosition, player);
+        if (pickup.kind === "shotgun")
+          this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
         collectedPickup = {
           kind: pickup.kind,
           position: {
@@ -1197,6 +1290,18 @@ export class DungeonWorld {
             z: pickupPosition.z,
           },
         };
+        if (pickup.kind === "map" && activeEnemyRuntime) {
+          const { dungeon, colliders } = activeEnemyRuntime;
+          const flow = new EnemyPathField(dungeon, this.tileSize, colliders);
+          flow.aimAt(this.exitPosition);
+          const route = [{ x: player.x, z: player.z }];
+          while (route.length < 12) {
+            const next = { x: 0, z: 0 };
+            if (!flow.nextStepInto(route[route.length - 1]!, next)) break;
+            route.push(next);
+          }
+          collectedPickup.route = route;
+        }
         if (pickup.kind === "key" && pickup.keyId) {
           if (pickup.keySignal) pickup.keySignal.light.intensity = 0;
           this.collectedKeys.add(pickup.keyId);
@@ -1235,7 +1340,7 @@ export class DungeonWorld {
             : 2.5;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateOpen;
-      updateGate(this.gateRoot, delta);
+      updateGate(this.gateRoot, delta, player);
     }
 
     const reachedLockedExit =
@@ -1261,6 +1366,7 @@ export class DungeonWorld {
     const out = this.worldUpdateScratch;
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
+    if (collectedKeyId && this.gateOpen) this.matter?.lift(this.gatePosition, this.gateYaw);
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1310,17 +1416,17 @@ export class DungeonWorld {
     return this.cachedNearestThreat;
   }
 
+  private previousEye?: THREE.Vector3;
+  phoenixAge = Infinity;
+  private readonly phoenixOrigin = new THREE.Vector3();
+  windSpeed = 0;
+  readonly spinCenter = new THREE.Vector2();
+  readonly windDirection = new THREE.Vector2(0, 1);
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
     this.enemySound(enemy, "pain");
     runtime.defeat(enemy);
-    const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
-    this.annihilationPulseVfx?.triggerEnemyBurst(
-      worldPosition,
-      this.activeMood.id,
-      enemy.instanceIndex + enemy.position.x * 13.17 + enemy.position.z * 7.91,
-    );
   }
 
   private applyAnnihilationPulse(origin: THREE.Vector3): number {
@@ -1343,8 +1449,18 @@ export class DungeonWorld {
         continue;
       }
 
+      response(enemy).start(
+        "blast",
+        localOrigin,
+        0.054 * enemy.position.distanceTo(localOrigin) + 0.025 * response(enemy).variation,
+        0.98,
+      );
       this.defeatEnemySeat(enemy);
       hits += 1;
+    }
+    for (const a of runtime.actors) {
+      const d = a.position.distanceTo(localOrigin);
+      if (!a.defeated && d < 12) response(a).start("flinch", localOrigin, 0.045 * d, 0.76);
     }
     return hits;
   }
@@ -1406,6 +1522,8 @@ export class DungeonWorld {
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
+  private ambientTime = 0;
+
   updateEffects(
     delta: number,
     viewerPosition?: THREE.Vector3Like,
@@ -1413,27 +1531,54 @@ export class DungeonWorld {
     frameDelta = delta,
   ): void {
     this.elapsed += delta;
+    const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
+    this.ambientTime += ambientDelta;
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
       this.powers.timeFreezeSeconds,
       this.elapsed,
       this.activeEnemyRuntime?.actors ?? [],
     );
-    this.luminousWardVfx?.update(this.powers.luminousWardSeconds, this.elapsed, viewer, delta);
-    this.mobilityBoostVfx?.update(this.powers.mobilityBoostSeconds, this.elapsed, viewer, delta);
-    this.annihilationPulseVfx?.update(
-      this.powers.annihilationPulse.remaining,
-      this.elapsed,
+    const dustTime = this.reducedMotion ? 0 : this.elapsed;
+    this.luminousWardVfx?.update(
+      this.powers.luminousWardSeconds,
+      dustTime,
       viewer,
       delta,
-      this.activeMood.id,
+      this.enemies,
+      this.reducedMotion,
     );
-    this.cullBrandVfx?.update(this.powers.cullBrand.remaining, this.elapsed, viewer);
-    this.controlCurseVfx?.update(
-      this.powers.mirrorCurseSeconds,
-      this.powers.spinCurseSeconds,
-      this.elapsed,
+    this.mobilityBoostVfx?.update(
+      this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
+      dustTime,
       viewer,
+      delta,
+      this.windDirection,
+      this.windSpeed,
+    );
+    // Keep the enemy death debris. The field itself is depth shaded.
+    this.annihilationPulseVfx?.update(delta, this.activeMood.id);
+    this.cullBrandVfx?.update(
+      this.reducedMotion ? 0 : this.powers.cullBrand.remaining,
+      dustTime,
+      viewer,
+    );
+    this.controlCurseVfx?.update(
+      this.reducedMotion ? 0 : this.powers.mirrorCurseSeconds,
+      this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
+      dustTime,
+      viewer,
+      this.enemies,
+    );
+    this.staticScene.swingChains(this.reducedMotion ? 0 : this.powers.spinCurseSeconds);
+    this.matter?.update(
+      delta,
+      viewer,
+      this.isSwarmCurseActive,
+      this.luminousWardRemaining,
+      this.reducedMotion,
+      this.enemies,
+      this,
     );
     this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
     const runtime = this.activeFloorRuntime;
@@ -1444,8 +1589,10 @@ export class DungeonWorld {
       runtime.fixedSceneEffects.update({
         reducedMotion: this.reducedMotion,
         moodId: this.activeMood.id,
-        delta,
-        elapsed: this.elapsed,
+        delta: ambientDelta,
+        phoenixAge: this.reducedMotion ? undefined : this.phoenixAge,
+        vortex: this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
+        elapsed: this.ambientTime,
         viewerPosition,
         dungeon: this.dungeon,
         tileSize: this.tileSize,
@@ -1502,10 +1649,13 @@ export class DungeonWorld {
 
   setPickupEffectsWarmupVisible(visible: boolean): void {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
     this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.cullBrandVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.mobilityBoostVfx?.setWarmupVisible(visible, {
       x: this.pickupBurstWarmupPosition.x,
       y: 1.5,
@@ -1536,6 +1686,13 @@ export class DungeonWorld {
   get keysTotal(): number {
     return KEY_ORDER.length;
   }
+  get gateYaw(): number {
+    return this.gateRoot?.rotation.y ?? 0;
+  }
+  get gatePosition(): THREE.Vector3Like {
+    return this.exitPosition;
+  }
+
   get isGateOpen(): boolean {
     return this.gateOpen;
   }
@@ -1609,12 +1766,11 @@ export class DungeonWorld {
     return hasPhoenixCharge(this.powers.phoenixCharges);
   }
 
-  /**
-   * Host calls after a lethal hit spends a phoenix charge in RunSession.
-   * Arms annihilation pulse only — no ambient phoenix motes while equipped.
-   */
-  applyPhoenixRevive(_viewer: { x: number; y: number; z: number }): void {
-    this.powers.phoenixCharges = 0;
+  /** Release the wave once the real-time intake has finished. */
+  applyPhoenixRevive(viewer: THREE.Vector3): void {
+    this.phoenixAge = 0;
+    this.phoenixOrigin.copy(viewer);
+    this.matter?.strike(viewer, true);
     activateAnnihilationPulse(this.powers.annihilationPulse);
   }
 
@@ -1920,6 +2076,11 @@ export class DungeonWorld {
       this.group.remove(this.enemyMotionTrailVfx.root);
       this.enemyMotionTrailVfx.dispose();
       this.enemyMotionTrailVfx = null;
+    }
+    if (this.matter) {
+      this.group.remove(this.matter.mesh);
+      this.matter.dispose();
+      this.matter = null;
     }
     if (this.luminousWardVfx) {
       this.group.remove(this.luminousWardVfx.root);

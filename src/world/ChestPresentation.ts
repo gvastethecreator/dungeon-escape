@@ -29,12 +29,19 @@ export function updateChestPresentation(
   delta: number,
   viewer?: THREE.Vector3Like,
 ): void {
-  const nextOpenness = THREE.MathUtils.damp(
-    chest.openness,
-    chest.opened ? 1 : 0,
-    chest.opened ? CHEST_OPEN_DAMP : CHEST_CLOSE_DAMP,
-    delta,
-  );
+  const elapsed = chest.reward.revealTime + delta;
+  // Hold the latch under tension, then let the hinge catch and rebound.
+  const nextOpenness =
+    chest.opened && !chest.reward.shotgunSignal
+      ? 0.06 * THREE.MathUtils.smoothstep(elapsed, 0, 0.115) +
+        0.94 * THREE.MathUtils.smoothstep(elapsed, 0.115, 0.32) -
+        0.135 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 0.32, 0.51))
+      : THREE.MathUtils.damp(
+          chest.openness,
+          chest.opened ? 1 : 0,
+          chest.opened ? CHEST_OPEN_DAMP : CHEST_CLOSE_DAMP,
+          delta,
+        );
   if (Math.abs(nextOpenness - chest.openness) > 0.000_001) {
     chest.openness = nextOpenness;
     chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness);
@@ -54,7 +61,7 @@ export function updateChestPresentation(
   // Slow start: the lid must be out of the way first.
   const rise = signal
     ? THREE.MathUtils.smoothstep(reveal, 0.105, 0.56)
-    : reveal * reveal * (3 - 2 * reveal);
+    : THREE.MathUtils.smoothstep(reveal, 0.32, 0.85);
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
   if (signal) {
     const item = chest.reward.object;
@@ -65,7 +72,25 @@ export function updateChestPresentation(
     signal.light.intensity =
       THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
       (signal.baseIntensity + 21 * (1 - THREE.MathUtils.smoothstep(reveal, 0.28, 0.88)));
-  } else chest.reward.object.rotation.y += delta * (1.35 + reveal * 1.25);
+  } else if (viewer) {
+    const p = chest.reward.object.position;
+    chest.reward.object.rotation.y =
+      Math.atan2(viewer.x - p.x, viewer.z - p.z) +
+      (chest.reward.kind === "clarity" || chest.reward.kind === "phoenix-egg"
+        ? 0
+        : -2.12 + 2.01 * rise);
+    swayLiquid(chest.reward.object, elapsed);
+    if (chest.reward.kind === "phoenix-egg") {
+      const core = chest.reward.object.getObjectByName("Phoenix egg core");
+      if (core) {
+        core.position.y = 0.47 + 0.044 * Math.sin(elapsed * 16);
+        core.rotation.z = 0.23 * Math.cos(12 * elapsed);
+      }
+      chest.reward.object
+        .getObjectByName("Kindling")
+        ?.scale.setScalar(1 + 0.071 * Math.sin(17 * elapsed));
+    }
+  }
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
     .multiplyScalar(
@@ -105,4 +130,11 @@ export function beginChestRewardReveal(chest: StaticChestActor): void {
   if (chest.reward.annihilationPulseSignal)
     chest.reward.annihilationPulseSignal.light.intensity = 0;
   if (chest.reward.cullBrandSignal) chest.reward.cullBrandSignal.light.intensity = 0;
+}
+
+export function swayLiquid(vessel: THREE.Object3D, time: number) {
+  const liquid = vessel.getObjectByName("Suspended liquid");
+  if (liquid)
+    liquid.rotation.z =
+      0.24 * Math.sin(15 * (time - 0.18)) * Math.exp(-2.8 * Math.max(0, time - 0.36));
 }

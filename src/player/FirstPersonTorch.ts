@@ -54,7 +54,14 @@ export interface FirstPersonTorchHandle {
   /** Force the viewmodel into the first warmup draw so grab does not compile shaders. */
   setWarmupVisible(visible: boolean): void;
   setMood(mood: DungeonMood): void;
-  update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility?: number): void;
+  update(
+    delta: number,
+    elapsed: number,
+    motion: ViewmodelMotion,
+    flameVisibility?: number,
+    flameScale?: number,
+    gust?: number,
+  ): void;
   dispose(): void;
 }
 
@@ -242,7 +249,14 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
     },
-    update(delta: number, elapsed: number, motion: ViewmodelMotion, flameVisibility = 1): void {
+    update(
+      delta: number,
+      elapsed: number,
+      motion: ViewmodelMotion,
+      flameVisibility = 1,
+      flameScale = 1,
+      gust = 0,
+    ): void {
       if (!grip.visible) return;
       motionScale = motion.motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
@@ -302,7 +316,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
-      assembly.flame.rotation.set(lean.pitch, 0, lean.roll);
+      assembly.flame.rotation.set(lean.pitch + gust * 0.23, 0, lean.roll + gust * 0.46);
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.04,
         flameRestPosition.y,
@@ -317,7 +331,11 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
-      assembly.flame.scale.y = 0.62 * (0.45 + visibility * 0.55);
+      assembly.flame.scale.set(
+        flameScale,
+        flameScale * 0.62 * (0.45 + visibility * 0.55),
+        flameScale,
+      );
     },
     dispose(): void {
       if (disposed) return;

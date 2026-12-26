@@ -2,6 +2,8 @@
  * WGP-18: TSL / RenderPipeline path for PovPostFx (WebGPU).
  * WGP-19: CRT history ping-pong for the WebGPU path.
  */
+import { powerWGSL } from "./PowerSurface";
+import type { PovPostFx } from "./PovPostFx";
 import * as THREE from "three";
 import { POV_POST_FX_TSL_BUILDER_ID } from "./PovPostFx";
 import { registerTslBuilder } from "./TslMaterialModules";
@@ -16,6 +18,7 @@ import {
 } from "three/webgpu";
 import {
   Fn,
+  wgslFn,
   clamp,
   cos,
   dot,
@@ -49,6 +52,8 @@ import {
   POV_VIGNETTE_STRENGTH,
 } from "./PovPostFxShared";
 
+const shadePower = wgslFn(powerWGSL);
+
 /**
  * Uniform bag for the TSL composite.
  * Node field types are intentionally `any`: @types/three TSL ProxiedTuple /
@@ -56,6 +61,8 @@ import {
  * TextureTreatment dungeon-surface TSL).
  */
 export interface PovPostFxTslUniformState {
+  power: any[];
+  depth?: any;
   uCrtEnabled: any;
   uCrtHalation: any;
   uCrtPersistence: any;
@@ -77,8 +84,24 @@ export interface PovPostFxTslUniformState {
   uHistoryReady: any;
 }
 
-export function createPovPostFxTslUniforms(): PovPostFxTslUniformState {
+export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslUniformState {
   return {
+    power: [
+      texture(p.tile),
+      texture(p.ink),
+      uniform(p.clock),
+      uniform(p.relic),
+      uniform(p.eye),
+      uniform(p.pyre),
+      uniform(p.inverseVP),
+      uniform(p.blessings),
+      uniform(p.afflictions),
+      uniform(p.omens),
+      uniform(p.objects),
+      uniform(p.impacts),
+      uniform(p.paws),
+      uniform(p.glassVP),
+    ],
     uCrtEnabled: uniform(1),
     uCrtHalation: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.halation),
     uCrtPersistence: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.persistence),
@@ -267,6 +290,7 @@ function buildCompositeNode(
       ),
     );
 
+    gradedColor.assign(shadePower(gradedColor, uvG, inputTexture, u.depth, ...u.power));
     if (historyTexture) {
       const historyColor = historyTexture.sample(clamp(uvG, 0, 1)).rgb;
       const decayedHistory = historyColor.mul(vec3(0.93, 0.95, 0.92));
@@ -359,6 +383,7 @@ function buildLightCompositeNode(inputTexture: any, u: PovPostFxTslUniformState)
       ),
     );
 
+    color.assign(shadePower(color, sampleUv, inputTexture, u.depth, ...u.power));
     const grainCoord = floor(viewportCoordinate.xy);
     const grainFrame = floor(u.uTime.mul(18));
     const grain = random21(grainCoord.add(grainFrame)).sub(0.5);
@@ -521,6 +546,7 @@ export class PovPostFxTslPipeline {
       return;
     }
     this.scenePass = pass(scene, camera);
+    this.uniforms.depth = this.scenePass.getTextureNode("depth");
     this.pipeline = new RenderPipeline(renderer as never);
     // Composite in linear space, then let RenderPipeline apply the canvas transform once.
     this.pipeline.outputColorTransform = true;
@@ -595,8 +621,8 @@ export interface PovPostFxTslStage {
   readonly pipeline: PovPostFxTslPipeline;
 }
 
-export function createPovPostFxTslStage(): PovPostFxTslStage {
-  const uniforms = createPovPostFxTslUniforms();
+export function createPovPostFxTslStage(p: PovPostFx["power"]): PovPostFxTslStage {
+  const uniforms = createPovPostFxTslUniforms(p);
   return { uniforms, pipeline: new PovPostFxTslPipeline(uniforms) };
 }
 

@@ -1,3 +1,6 @@
+import { mapInk } from "./MapInk";
+import { powerGrain } from "./PowerGrain";
+import { powerGLSL } from "./PowerSurface";
 import * as THREE from "three";
 
 import type { DungeonRenderer } from "./DungeonRenderer";
@@ -80,6 +83,23 @@ export class PovPostFx {
   private readonly tslUniforms: PovPostFxTslUniformState | null;
   private readonly tslPipeline: PovPostFxTslPipeline | null;
 
+  readonly power = {
+    clock: new THREE.Vector4(-1, -1, 0, 1),
+    relic: new THREE.Vector4(0, 0, 0, 0),
+    eye: new THREE.Vector4(),
+    blessings: new THREE.Matrix4(),
+    afflictions: new THREE.Matrix4(),
+    omens: new THREE.Matrix4(),
+    objects: new THREE.Matrix4(),
+    impacts: new THREE.Matrix4(),
+    paws: new THREE.Matrix4(),
+    glassVP: new THREE.Matrix4(),
+    pyre: new THREE.Vector3(),
+    inverseVP: new THREE.Matrix4(),
+    tile: powerGrain(),
+    ink: mapInk(),
+  };
+
   private width = 1;
   private height = 1;
   private enabled = true;
@@ -106,7 +126,7 @@ export class PovPostFx {
       const build = requireTslBuilder<typeof import("./PovPostFxTsl").createPovPostFxTslStage>(
         POV_POST_FX_TSL_BUILDER_ID,
       );
-      const stage = build();
+      const stage = build(this.power);
       this.tslUniforms = stage.uniforms;
       this.tslPipeline = stage.pipeline;
       return;
@@ -115,6 +135,7 @@ export class PovPostFx {
     this.tslUniforms = null;
     this.tslPipeline = null;
     this.sceneTarget = createPostTarget(true);
+    this.sceneTarget.depthTexture = new THREE.DepthTexture(1, 1);
     this.historyTargets = [createPostTarget(false), createPostTarget(false)] as const;
     this.fsScene = new THREE.Scene();
     this.copyScene = new THREE.Scene();
@@ -123,6 +144,21 @@ export class PovPostFx {
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.sceneTarget.texture },
+        ublessings: { value: this.power.blessings },
+        uafflictions: { value: this.power.afflictions },
+        uomens: { value: this.power.omens },
+        uobjects: { value: this.power.objects },
+        uimpacts: { value: this.power.impacts },
+        upaws: { value: this.power.paws },
+        uGlassVP: { value: this.power.glassVP },
+        uClock: { value: this.power.clock },
+        uRelic: { value: this.power.relic },
+        uEye: { value: this.power.eye },
+        uPyre: { value: this.power.pyre },
+        uInverseVP: { value: this.power.inverseVP },
+        uTile: { value: this.power.tile },
+        uInk: { value: this.power.ink },
+        uDepth: { value: this.sceneTarget.depthTexture },
         tHistory: { value: this.historyTargets[0].texture },
         uHistoryReady: { value: 0 },
         uCrtEnabled: { value: 1 },
@@ -146,7 +182,9 @@ export class PovPostFx {
       },
       vertexShader: FULLSCREEN_VERTEX_SHADER,
       fragmentShader: /* glsl */ `
-        precision mediump float;
+        precision highp float;
+        precision highp sampler2D;
+        ${powerGLSL}
         uniform sampler2D tDiffuse;
         uniform sampler2D tHistory;
         uniform float uHistoryReady;
@@ -314,6 +352,7 @@ export class PovPostFx {
             gradedColor * vec3(0.82, 0.8, 0.76) + vec3(0.08, 0.07, 0.05) * edge,
             clamp(uSpikeEdge * edge, 0.0, 1.0)
           );
+          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
           vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
@@ -407,7 +446,11 @@ export class PovPostFx {
     const u = this.tslUniforms;
     return (
       !!u &&
-      (u.uCriticalRed.value > 0 ||
+      (this.power.clock.x >= 0 ||
+        this.power.clock.y >= 0 ||
+        this.power.clock.z > 0 ||
+        this.power.relic.w > 0 ||
+        u.uCriticalRed.value > 0 ||
         u.uHeatwave.value > 0 ||
         u.uWaterWarp.value > 0 ||
         u.uToxinGreen.value > 0 ||
@@ -521,6 +564,15 @@ export class PovPostFx {
    * Draw scene → RT → fullscreen warp. When disabled, falls back to a normal render.
    */
   render(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    const { clock, relic, inverseVP, eye } = this.power;
+    if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
+      camera.updateWorldMatrix(true, false);
+      inverseVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      if (this.power.afflictions.elements[11]! >= 0 || this.power.afflictions.elements[3]! >= 0)
+        this.power.glassVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const m = camera.matrixWorld.elements;
+      eye.set(m[12], m[13], m[14], this.width / Math.max(this.height, 1));
+    }
     if (this.programMode === "tsl") {
       this.renderTsl(renderer, scene, camera);
       return;
@@ -635,10 +687,11 @@ export class PovPostFx {
           culled.push(object);
           object.frustumCulled = false;
         });
-        if (this.enabled) {
-          await this.tslPipeline!.compileAsync(renderer, scene, camera);
-          return;
-        }
+        // With CRT off we draw directly until a power needs the depth pass.
+        // Warm both targets while the whole set of representatives is visible.
+        if (!this.enabled) await renderer.compileAsync?.(scene, camera);
+        await this.tslPipeline!.compileAsync(renderer, scene, camera);
+        return;
       }
       await renderer.compileAsync?.(scene, camera);
     } finally {
@@ -659,9 +712,10 @@ export class PovPostFx {
     try {
       this.enabled = true;
       if (this.programMode === "tsl") {
-        this.setCrtEnabled(false);
+        // Finish on the live graph. Switching back afterwards creates a cold composite.
+        this.setCrtEnabled(!wasCrtEnabled);
         this.render(renderer, scene, camera);
-        this.setCrtEnabled(true);
+        this.setCrtEnabled(wasCrtEnabled);
         this.render(renderer, scene, camera);
       } else {
         this.crtEnabled = false;
@@ -677,6 +731,8 @@ export class PovPostFx {
   }
 
   dispose(): void {
+    this.power.tile.dispose();
+    this.power.ink.dispose();
     if (this.programMode === "tsl") {
       this.tslPipeline?.dispose();
       return;

@@ -139,7 +139,7 @@ describe("runtime texture owners", () => {
     ];
     expect(registry.diagnostics()).toEqual({
       smoothingEnabled: false,
-      registered: 7,
+      registered: 8, // The two ward rings share one basalt map.
       pending: 0,
     });
 
@@ -157,9 +157,9 @@ describe("runtime texture owners", () => {
         }
       });
     }
-    expect(textures.size).toBe(7);
+    expect(textures.size).toBe(8);
     const versions = new Map([...textures].map((texture) => [texture, texture.version]));
-    expect(registry.setSmoothing(true)).toBe(7);
+    expect(registry.setSmoothing(true)).toBe(8);
     for (const texture of textures) expect(texture.version).toBe(versions.get(texture)! + 1);
     expect(registry.setSmoothing(true)).toBe(0);
     for (const texture of textures) expect(texture.version).toBe(versions.get(texture)! + 1);

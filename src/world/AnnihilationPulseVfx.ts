@@ -1,10 +1,6 @@
 import * as THREE from "three";
 import type { PointsNodeMaterial } from "three/webgpu";
 import {
-  ANNIHILATION_PULSE_RADIUS,
-  ANNIHILATION_PULSE_REPEL_RADIUS,
-} from "../game/AnnihilationPulse";
-import {
   getShaderProgramModeRegistry,
   onShaderProgramModeRegistryChange,
   type ShaderProgramMode,
@@ -170,15 +166,6 @@ export function getAnnihilationBurstProfile(
   return BURST_PROFILES.dust;
 }
 
-interface PulseRingSlot {
-  root: THREE.Group;
-  ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  active: boolean;
-  age: number;
-}
-
-const PULSE_RING_COUNT = 4;
-const PULSE_RING_DURATION = 0.72;
 const MAX_BURST_PARTICLES = 288;
 
 /** ShaderProgramMode factory id for annihilation enemy burst particles. */
@@ -204,28 +191,6 @@ function hash(seed: number): number {
 
 function colorChannels(hex: number): [number, number, number] {
   return [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255];
-}
-
-function createPulseRing(index: number): PulseRingSlot {
-  const root = new THREE.Group();
-  root.name = `Annihilation pulse ring ${index + 1}`;
-  root.visible = false;
-  const material = new THREE.MeshBasicMaterial({
-    color: 0xff7198,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 56), material);
-  ring.name = "Annihilation expanding kill ring";
-  ring.rotation.x = -Math.PI / 2;
-  // Expanding ring is authored at the player; cull would hide the pulse cue.
-  ring.frustumCulled = false;
-  root.add(ring);
-  return { root, ring, active: false, age: 0 };
 }
 
 type AnnihilationBurstParticleMaterial = THREE.ShaderMaterial | PointsNodeMaterial;
@@ -338,12 +303,9 @@ function createBurstParticles(
   return new THREE.Points(geometry, material as THREE.ShaderMaterial);
 }
 
-/** Fixed-budget field, expanding rings, and biome-aware enemy death particles. */
+/** The depth pass lights the floor. This pool handles enemy debris only. */
 export class AnnihilationPulseVfx {
   readonly root = new THREE.Group();
-  private readonly rings = Array.from({ length: PULSE_RING_COUNT }, (_, index) =>
-    createPulseRing(index),
-  );
   private readonly positions = new Float32Array(MAX_BURST_PARTICLES * 3);
   private readonly colors = new Float32Array(MAX_BURST_PARTICLES * 3);
   private readonly alphas = new Float32Array(MAX_BURST_PARTICLES);
@@ -360,11 +322,7 @@ export class AnnihilationPulseVfx {
   private readonly particles:
     | THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
     | THREE.Sprite;
-  private readonly field: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
-  private readonly fieldCore: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
-  private readonly light: THREE.PointLight;
   private particleCursor = 0;
-  private ringCursor = 0;
   private activeBurstCountValue = 0;
 
   constructor(mode?: ShaderProgramMode) {
@@ -372,7 +330,7 @@ export class AnnihilationPulseVfx {
     const registry = getShaderProgramModeRegistry();
     const resolved = mode ?? registry.mode;
     registry.require(ANNIHILATION_BURST_SHADER_FACTORY_ID, resolved);
-    this.root.name = "Annihilation pulse field and death particles";
+    this.root.name = "Annihilation death particles";
     this.root.userData.shaderProgramMode = resolved;
     this.root.userData.annihilationBurstFactoryId = ANNIHILATION_BURST_SHADER_FACTORY_ID;
 
@@ -423,64 +381,13 @@ export class AnnihilationPulseVfx {
     this.particles.name = "Biome annihilation enemy particles";
     // Burst particles spawn at camera-visible kill events.
     this.particles.frustumCulled = false;
-    this.particles.visible = true;
-
-    this.field = new THREE.Mesh(
-      new THREE.TorusGeometry(ANNIHILATION_PULSE_REPEL_RADIUS, 0.018, 6, 72),
-      new THREE.MeshBasicMaterial({
-        color: 0xff7198,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-      }),
-    );
-    this.field.name = "Annihilation repel radius";
-    this.field.rotation.x = Math.PI / 2;
-    // Repel field is player-centered.
-    this.field.frustumCulled = false;
-
-    this.fieldCore = new THREE.Mesh(
-      new THREE.CircleGeometry(ANNIHILATION_PULSE_RADIUS * 0.98, 48),
-      new THREE.MeshBasicMaterial({
-        color: 0x8f284e,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      }),
-    );
-    this.fieldCore.name = "Annihilation pulse inner field";
-    this.fieldCore.rotation.x = -Math.PI / 2;
-    // Inner field companion to the player-centered repel disc.
-    this.fieldCore.frustumCulled = false;
-
-    this.light = new THREE.PointLight(0xff6d91, 0, 10, 2);
-    this.light.name = "Annihilation pulse field light";
-
-    this.root.add(this.field, this.fieldCore, this.light, this.particles);
-    this.root.add(...this.rings.map((ring) => ring.root));
+    this.particles.visible = false;
+    this.root.add(this.particles);
     this.clearParticleBuffers();
   }
 
   get activeBurstCount(): number {
     return this.activeBurstCountValue;
-  }
-
-  triggerPulse(position: THREE.Vector3Like, moodId: string | null | undefined): void {
-    const slot = this.rings[this.ringCursor] ?? this.rings[0]!;
-    this.ringCursor = (this.ringCursor + 1) % this.rings.length;
-    const profile = getAnnihilationBurstProfile(moodId);
-    slot.active = true;
-    slot.age = 0;
-    slot.root.visible = true;
-    slot.root.position.set(position.x, 0.055, position.z);
-    slot.root.scale.setScalar(0.18);
-    slot.ring.material.color.setHex(profile.primary);
-    slot.ring.material.opacity = 0.82;
   }
 
   triggerEnemyBurst(
@@ -527,54 +434,10 @@ export class AnnihilationPulseVfx {
     this.geometry.getAttribute("aSpin").needsUpdate = true;
   }
 
-  private idleClean = false;
-
-  update(
-    remaining: number,
-    elapsed: number,
-    viewer: THREE.Vector3Like,
-    delta: number,
-    moodId: string | null | undefined,
-  ): void {
-    const active = Number.isFinite(remaining) && remaining > 0.0001;
+  update(delta: number, moodId: string | null | undefined): void {
+    if (!this.activeBurstCountValue) return;
     const safeDelta = Math.max(0, Number.isFinite(delta) ? delta : 0);
-    if (!active && this.idleClean && this.activeBurstCountValue === 0) {
-      let ringLive = false;
-      for (const slot of this.rings) {
-        if (slot.active) {
-          ringLive = true;
-          break;
-        }
-      }
-      if (!ringLive) return;
-    }
-
     const profile = getAnnihilationBurstProfile(moodId);
-    const pulse = 0.72 + Math.sin(elapsed * 8.2) * Math.sin(elapsed * 3.1) * 0.18;
-    this.root.position.set(0, 0, 0);
-    this.field.visible = this.fieldCore.visible = active;
-    this.field.position.set(viewer.x, 0.045, viewer.z);
-    this.fieldCore.position.set(viewer.x, 0.038, viewer.z);
-    this.light.position.set(viewer.x, 0.8, viewer.z);
-    this.field.material.color.setHex(profile.primary);
-    this.fieldCore.material.color.setHex(profile.primary);
-    this.field.material.opacity = active ? 0.13 + pulse * 0.04 : 0;
-    this.fieldCore.material.opacity = active ? 0.012 + pulse * 0.008 : 0;
-    this.light.intensity = active ? 0.16 + pulse * 0.16 : 0;
-
-    for (const slot of this.rings) {
-      if (!slot.active) continue;
-      slot.age += safeDelta;
-      const progress = THREE.MathUtils.clamp(slot.age / PULSE_RING_DURATION, 0, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      slot.root.scale.setScalar((ANNIHILATION_PULSE_RADIUS * eased) / 1.02);
-      slot.ring.material.opacity = (1 - progress) * 0.82;
-      if (progress >= 1) {
-        slot.active = false;
-        slot.root.visible = false;
-      }
-    }
-
     let activeParticles = 0;
     for (let index = 0; index < MAX_BURST_PARTICLES; index += 1) {
       if (this.particleActive[index] === 0) {
@@ -605,42 +468,14 @@ export class AnnihilationPulseVfx {
     this.geometry.getAttribute("position").needsUpdate = activeParticles > 0;
     this.geometry.getAttribute("aAlpha").needsUpdate = true;
 
-    let ringLive = false;
-    for (const slot of this.rings) {
-      if (slot.active) {
-        ringLive = true;
-        break;
-      }
-    }
     this.particles.visible = activeParticles > 0;
-    this.idleClean = !active && !ringLive && activeParticles === 0;
   }
 
   setWarmupVisible(visible: boolean): void {
-    this.root.visible = true;
-    this.field.material.opacity = 0;
-    this.fieldCore.material.opacity = 0;
-    this.light.intensity = 0;
-    for (const slot of this.rings) {
-      if (!slot.active) slot.root.visible = visible;
-      slot.ring.material.opacity = 0;
-    }
-    if (visible) {
-      this.particles.visible = this.field.visible = this.fieldCore.visible = true;
-    }
-    // Force the next update() to re-sync after direct material writes.
-    this.idleClean = false;
+    this.particles.visible = visible || this.activeBurstCountValue > 0;
   }
 
   dispose(): void {
-    this.field.geometry.dispose();
-    this.field.material.dispose();
-    this.fieldCore.geometry.dispose();
-    this.fieldCore.material.dispose();
-    for (const slot of this.rings) {
-      slot.ring.geometry.dispose();
-      slot.ring.material.dispose();
-    }
     this.geometry.dispose();
     this.particles.material.dispose();
     this.root.clear();
