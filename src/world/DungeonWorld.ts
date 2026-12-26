@@ -8,9 +8,8 @@ import {
   canCollectPickup,
   canInteractWithChest,
   horizontalDistance,
-  shouldOpenChest,
 } from "./InteractionReach";
-import { canTakeWallTorch, extinguishTakenWallTorch, shouldTakeWallTorch } from "./WallTorchTake";
+import { canTakeWallTorch, extinguishTakenWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { beginChestRewardReveal, updateChestPresentation } from "./ChestPresentation";
@@ -1023,10 +1022,9 @@ export class DungeonWorld {
     const preferChest =
       nearestChest !== null &&
       (nearestTorch === null || nearestChestDistance <= nearestTorchDistance);
-    let consumedFireAsInteract = false;
     if (preferChest && nearestChest) {
       interactionPrompt = "open-chest";
-      if (shouldOpenChest(interactPressed, firePressed)) {
+      if (interactPressed) {
         nearestChest.opened = true;
         this.invalidateInteractAnchor(nearestChest.root);
         setPickupDormant(nearestChest.reward.object, false);
@@ -1040,11 +1038,10 @@ export class DungeonWorld {
           },
         };
         interactionPrompt = null;
-        consumedFireAsInteract = firePressed;
       }
     } else if (nearestTorch) {
       interactionPrompt = "take-torch";
-      if (shouldTakeWallTorch(interactPressed, firePressed)) {
+      if (interactPressed) {
         extinguishTakenWallTorch(nearestTorch);
         this.invalidateInteractAnchor(nearestTorch.root);
         equipHandTorchFromWall(this.powers);
@@ -1058,11 +1055,10 @@ export class DungeonWorld {
           },
         };
         interactionPrompt = null;
-        consumedFireAsInteract = firePressed;
       }
     }
 
-    if (firePressed && !consumedFireAsInteract && isShotgunOn(this.powers)) {
+    if (firePressed && isShotgunOn(this.powers)) {
       if (tryFireShotgun(this.powers.shotgun)) {
         const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
         const direction =

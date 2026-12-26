@@ -26,11 +26,6 @@ export function canTakeWallTorch(
   return true;
 }
 
-/** Wall torches take F, the on-screen prompt, or left-click while in reach. */
-export function shouldTakeWallTorch(interactPressed: boolean, firePressed = false): boolean {
-  return Boolean(interactPressed || firePressed);
-}
-
 /** Kill flame, glow, and point light; leave the empty sconce mesh in place. */
 export function extinguishTakenWallTorch(effect: StaticFireEffect): void {
   effect.taken = true;

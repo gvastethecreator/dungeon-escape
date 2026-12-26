@@ -19,7 +19,7 @@ import {
   type CameraMotionInput,
   type CameraMotionProjection,
 } from "./CameraMotionProjection";
-import { LookInputFilter } from "./LookInputFilter";
+import { DISCRETE_ACTIONS, type InputFrame, type DiscreteAction } from "../input";
 import { PACE } from "../game/PaceTuning";
 import { MOBILITY_BOOST_SPEED_MULTIPLIER, MOBILITY_BOOST_STRIDE_RATE } from "../game/MobilityBoost";
 import { SLOW_CURSE_SPEED_MULTIPLIER } from "../game/SlowCurse";
@@ -41,20 +41,6 @@ import {
   type WallJumpResult,
 } from "./WallJump";
 
-export type PlayerAction =
-  | "forward"
-  | "backward"
-  | "left"
-  | "right"
-  | "sprint"
-  | "jump"
-  | "turnLeft"
-  | "turnRight"
-  | "snapTurnLeft"
-  | "snapTurnRight"
-  | "interact"
-  | "fire";
-
 /** Discrete keyboard Q/E facing change (radians). */
 const SNAP_TURN_YAW = Math.PI / 2;
 /** Look damp response while easing a Q/E quarter-turn (~0.35s settle). */
@@ -62,38 +48,6 @@ const SNAP_TURN_LOOK_RESPONSE = 9;
 /** Clear snap easing once remaining yaw error is this small (radians). */
 const SNAP_TURN_SETTLE_EPSILON = 0.012;
 
-const KEY_ACTIONS: Readonly<Record<string, PlayerAction>> = {
-  KeyW: "forward",
-  ArrowUp: "forward",
-  KeyS: "backward",
-  ArrowDown: "backward",
-  KeyA: "left",
-  ArrowLeft: "left",
-  KeyD: "right",
-  ArrowRight: "right",
-  ShiftLeft: "sprint",
-  ShiftRight: "sprint",
-  Space: "jump",
-  KeyQ: "snapTurnLeft",
-  KeyE: "snapTurnRight",
-  KeyF: "interact",
-  KeyG: "fire",
-};
-
-/**
- * Pointer-lock mouse buttons. Left-click always queues fire; DungeonWorld
- * spends that click as interact when a chest or wall torch is in reach.
- * `button === -1` covers browsers that omit the button index while locked.
- */
-export function pointerLockClickActions(
-  button: number,
-  buttons = 0,
-): readonly PlayerAction[] | null {
-  const primary = button === 0 || (button < 0 && (buttons & 1) === 1);
-  if (primary) return ["fire", "interact"];
-  if (button === 2) return ["jump"];
-  return null;
-}
 const MAX_LOOK_PITCH = 1.18;
 export {
   computeStrafeLeanTarget,
@@ -125,7 +79,7 @@ export interface ControllerState {
   verticalSpeed: number;
   landingSpeed: number;
   jumpHeight: number;
-  intents: PlayerAction[];
+  intents: (DiscreteAction | "forward" | "backward" | "left" | "right")[];
 }
 
 export interface ControllerPose {
@@ -203,7 +157,7 @@ export interface ControllerUpdate {
   cell: GridCell | null;
   atExit: boolean;
   interactPressed: boolean;
-  /** True on the frame LMB or G is pressed under pointer lock. */
+  /** One trigger press, consumed only by an equipped shotgun. */
   firePressed: boolean;
   footstep: boolean;
   jumped: boolean;
@@ -234,7 +188,6 @@ interface ControllerOptions {
   airAcceleration?: number;
   /** Horizontal coast decay while airborne with no input. */
   airDeceleration?: number;
-  mouseSensitivity?: number;
   cameraMotion?: number;
   lookResponse?: number;
   ceilingHeight?: number;
@@ -243,12 +196,6 @@ interface ControllerOptions {
   /** Extra jumps after leaving the ground (1 = double jump). */
   maxAirJumps?: number;
   onLockChange?: (locked: boolean, message: string) => void;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement && Boolean(target.closest("input, textarea, select, button"))
-  );
 }
 
 export class FirstPersonController {
@@ -268,8 +215,6 @@ export class FirstPersonController {
   private readonly airAcceleration: number;
   private readonly airDeceleration: number;
   private readonly onLockChange: (locked: boolean, message: string) => void;
-  private mouseSensitivity: number;
-  private lookFeelScale = 1;
   private cameraMotion: number;
   private criticalMovementDrift = 0;
   private surfaceSpeedScale = 1;
@@ -326,17 +271,12 @@ export class FirstPersonController {
   /** Scratch list rebuilt each move — no per-frame allocation growth beyond capacity. */
   private activeColliders: WorldCollider[] = [];
   private readonly euler = new THREE.Euler(0, 0, 0, "YXZ");
-  private readonly keys = new Set<PlayerAction>();
-  private readonly virtualActions = new Set<PlayerAction>();
-  private readonly virtualPulse = new Set<PlayerAction>();
-  private readonly justPressed = new Set<PlayerAction>();
   private readonly forward = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
   private readonly velocity = new THREE.Vector2();
   /** Separate decay impulse for hit knockback (XZ; y slot = Z). */
   private readonly knockVel = new THREE.Vector2();
-  private readonly lookInput = new LookInputFilter();
   private lookYaw = 0;
   private lookPitch = 0;
   private targetYaw = 0;
@@ -377,7 +317,6 @@ export class FirstPersonController {
   };
   private locked = false;
   private enabled = true;
-  /** LMB hold while pointer-locked → walk forward. */
   private distanceTravelled = 0;
   private readonly lastCell: GridCell = { x: 0, y: 0 };
   private hasLastCell = false;
@@ -414,8 +353,6 @@ export class FirstPersonController {
     jumpHeight: 0,
     intents: [],
   };
-  /** Union of keys + virtual actions, rebuilt in place each getState() call. */
-  private readonly intentUnion = new Set<PlayerAction>();
   /** Cached reduced-motion query (matchMedia per frame is wasteful). */
   private readonly reducedMotionQuery: MediaQueryList = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
@@ -440,7 +377,6 @@ export class FirstPersonController {
     // Air steer is intentional: redirect quickly toward held WASD, coast when released.
     this.airAcceleration = options.airAcceleration ?? 22;
     this.airDeceleration = options.airDeceleration ?? 2.4;
-    this.mouseSensitivity = options.mouseSensitivity ?? 0.0018;
     this.cameraMotion = options.cameraMotion ?? 0.72;
     // Higher look response = snappier camera (less floaty lag on pointer move).
     this.lookResponse = options.lookResponse ?? 36;
@@ -455,23 +391,9 @@ export class FirstPersonController {
     };
     this.verticalState = createVerticalMotionState(this.eyeHeight, this.verticalConfig.maxAirJumps);
     this.onLockChange = options.onLockChange ?? (() => undefined);
-    document.addEventListener("mousemove", this.handleMouseMove);
-    document.addEventListener("keydown", this.handleKeyDown);
-    document.addEventListener("keyup", this.handleKeyUp);
     document.addEventListener("pointerlockchange", this.handlePointerLockChange);
     document.addEventListener("pointerlockerror", this.handlePointerLockError);
-    document.addEventListener("visibilitychange", this.handleVisibilityChange);
-    window.addEventListener("blur", this.handleBlur);
     this.domElement.addEventListener("click", this.handleSceneClick);
-    this.domElement.addEventListener("pointerdown", this.handlePointerDown);
-    this.domElement.addEventListener("mousedown", this.handleMouseDown);
-    this.domElement.addEventListener("contextmenu", this.handleContextMenu);
-    // Locked clicks sometimes miss the canvas; capture on document still sees them.
-    document.addEventListener("pointerdown", this.handlePointerDown, true);
-    document.addEventListener("mousedown", this.handleMouseDown, true);
-    // Release may happen outside the canvas while pointer-locked.
-    document.addEventListener("pointerup", this.handlePointerUp);
-    document.addEventListener("pointercancel", this.handlePointerUp);
   }
 
   setDungeon(dungeon: DungeonData): void {
@@ -574,12 +496,10 @@ export class FirstPersonController {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (!enabled) this.stateScratch.intents.length = 0;
     if (!enabled) {
-      this.keys.clear();
-      this.virtualActions.clear();
       this.velocity.set(0, 0);
       this.knockVel.set(0, 0);
-      this.lookInput.clear();
       this.targetYaw = this.lookYaw;
       this.targetPitch = this.lookPitch;
       this.snapTurnLookResponse = 0;
@@ -607,15 +527,6 @@ export class FirstPersonController {
     // Cap so stacked hits stay readable, not teleporty.
     const knockLen = this.knockVel.length();
     if (knockLen > 14) this.knockVel.multiplyScalar(14 / knockLen);
-  }
-
-  setMouseSensitivity(value: number): void {
-    this.mouseSensitivity = THREE.MathUtils.clamp(value, 0.00045, 0.0032);
-  }
-
-  /** 0.5–1.5 player look feel. Independent of curse sensitivityScale. */
-  setLookFeelScale(value: number): void {
-    this.lookFeelScale = THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.5, 1.5);
   }
 
   setCameraMotion(value: number): void {
@@ -676,7 +587,7 @@ export class FirstPersonController {
   }
 
   requestPointerLock(): void {
-    if (!this.domElement.requestPointerLock || !this.enabled) return;
+    if (this.locked || !this.domElement.requestPointerLock || !this.enabled) return;
     const result = this.domElement.requestPointerLock();
     if (result?.catch)
       void result.catch(() =>
@@ -688,30 +599,10 @@ export class FirstPersonController {
     if (document.pointerLockElement === this.domElement) void document.exitPointerLock();
   }
 
-  setVirtualAction(action: PlayerAction, active: boolean): void {
-    if (active) {
-      if (!this.virtualActions.has(action)) {
-        this.justPressed.add(action);
-        this.virtualPulse.add(action);
-      }
-      this.virtualActions.add(action);
-    } else {
-      this.virtualActions.delete(action);
-    }
-  }
-
-  isActionActive(action: PlayerAction): boolean {
-    return this.keys.has(action) || this.virtualActions.has(action);
-  }
-
-  consumePressed(action: PlayerAction): boolean {
-    const pressed = this.justPressed.has(action);
-    this.justPressed.delete(action);
-    return pressed;
-  }
-
-  update(delta: number): ControllerUpdate {
-    if (!this.dungeon || !this.enabled)
+  update(delta: number, input: InputFrame | null): ControllerUpdate {
+    const intents = this.stateScratch.intents;
+    intents.length = 0;
+    if (!this.dungeon || !this.enabled || !input)
       return {
         moved: false,
         changedCell: false,
@@ -731,22 +622,17 @@ export class FirstPersonController {
       };
 
     this.elapsed += delta;
-    const lookDelta = this.lookInput.consume();
+    const { actions, moveX, moveY } = input;
+    if (moveY) intents.push(moveY > 0 ? "forward" : "backward");
+    if (moveX) intents.push(moveX > 0 ? "right" : "left");
+    for (const action of DISCRETE_ACTIONS) if (actions[action].held) intents.push(action);
     const lookSign = this.invertLook ? -1 : 1;
-    const lookSensitivity = this.mouseSensitivity * this.sensitivityScale * this.lookFeelScale;
-    this.targetYaw -= lookDelta.x * lookSensitivity * lookSign;
+    this.targetYaw -= input.lookYaw * this.sensitivityScale * lookSign;
     this.targetPitch = clampLookPitch(
-      this.targetPitch - lookDelta.y * lookSensitivity * 0.72 * lookSign,
+      this.targetPitch + input.lookPitch * this.sensitivityScale * lookSign,
     );
-
-    const turnDirection =
-      Number(this.isActionActive("turnRight") || this.virtualPulse.has("turnRight")) -
-      Number(this.isActionActive("turnLeft") || this.virtualPulse.has("turnLeft"));
-    if (turnDirection !== 0) {
-      this.targetYaw -= turnDirection * delta * 1.9 * lookSign;
-    }
     const snapTurnDirection =
-      Number(this.consumePressed("snapTurnRight")) - Number(this.consumePressed("snapTurnLeft"));
+      Number(actions.snapTurnRight.pressed) - Number(actions.snapTurnLeft.pressed);
     if (snapTurnDirection !== 0) {
       const snap = snapTurnDirection * SNAP_TURN_YAW * lookSign;
       this.targetYaw -= snap;
@@ -785,20 +671,12 @@ export class FirstPersonController {
     );
 
     const moveSign = this.invertMove ? -1 : 1;
-    const forwardInput =
-      (Number(this.isActionActive("forward") || this.virtualPulse.has("forward")) -
-        Number(this.isActionActive("backward") || this.virtualPulse.has("backward"))) *
-      moveSign;
-    const sidewaysInput =
-      (Number(this.isActionActive("right") || this.virtualPulse.has("right")) -
-        Number(this.isActionActive("left") || this.virtualPulse.has("left"))) *
-      moveSign;
+    const forwardInput = moveY * moveSign;
+    const sidewaysInput = moveX * moveSign;
     const hasIntent = forwardInput !== 0 || sidewaysInput !== 0;
-    const movementAllowed =
-      this.locked || this.virtualActions.size > 0 || this.virtualPulse.size > 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
-    const dashStarted = movementAllowed && this.consumePressed("sprint") && this.dashCooldown === 0;
-    const jumpPressed = movementAllowed && this.consumePressed("jump");
+    const dashStarted = actions.dash.pressed && this.dashCooldown === 0;
+    const jumpPressed = actions.jump.pressed;
     const wallJumpFrame = this.wallJumpFrame;
     wallJumpFrame.delta = delta;
     wallJumpFrame.jumpRequested = jumpPressed;
@@ -837,23 +715,22 @@ export class FirstPersonController {
     this.forward.set(-Math.sin(this.lookYaw), 0, -Math.cos(this.lookYaw));
     this.right.crossVectors(this.forward, this.camera.up).normalize();
     this.desired.set(0, 0, 0);
-    if (hasIntent && movementAllowed) {
+    if (hasIntent) {
       this.desired
         .addScaledVector(this.forward, forwardInput)
-        .addScaledVector(this.right, sidewaysInput)
-        .normalize();
+        .addScaledVector(this.right, sidewaysInput);
       if (Math.abs(this.criticalMovementDrift) > 0.0001) {
         const desiredX = this.desired.x;
         const desiredZ = this.desired.z;
         this.desired.x += -desiredZ * this.criticalMovementDrift;
         this.desired.z += desiredX * this.criticalMovementDrift;
-        this.desired.normalize();
+        this.desired.setLength(Math.hypot(moveX, moveY));
       }
     }
 
     if (dashStarted) {
       this.dashCooldown = PACE.dash.cooldown;
-      this.dashDirection.copy(hasIntent ? this.desired : this.forward);
+      this.dashDirection.copy(hasIntent ? this.desired : this.forward).normalize();
       this.knockVel.set(0, 0);
     }
     const sprinting = this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
@@ -863,7 +740,7 @@ export class FirstPersonController {
       this.surfaceSpeedScale *
       (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
       (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1);
-    const targetSpeed = sprinting ? PACE.dash.speed : hasIntent && movementAllowed ? walkSpeed : 0;
+    const targetSpeed = sprinting ? PACE.dash.speed : hasIntent ? walkSpeed : 0;
     // While airborne, steer toward the held direction so double-jumps can
     // re-commit horizontally; without input, keep air momentum (light coast).
     const airborne = !this.verticalState.grounded;
@@ -970,10 +847,8 @@ export class FirstPersonController {
     this.lastCell.x = cell.x;
     this.lastCell.y = cell.y;
     this.hasLastCell = true;
-    const interactPressed = this.consumePressed("interact");
-    const firePressed = this.consumePressed("fire");
-    this.justPressed.clear();
-    this.virtualPulse.clear();
+    const interactPressed = actions.interact.pressed;
+    const firePressed = actions.fire.pressed;
     return {
       moved: movedDistance > 0.0001,
       changedCell,
@@ -1018,32 +893,14 @@ export class FirstPersonController {
     s.verticalSpeed = this.verticalState.velocity;
     s.landingSpeed = this.verticalState.landingSpeed;
     s.jumpHeight = this.verticalState.y - this.eyeHeight;
-    // Rebuild intent union into a reused array (no Set/array allocation).
-    this.intentUnion.clear();
-    for (const k of this.keys) this.intentUnion.add(k);
-    for (const v of this.virtualActions) this.intentUnion.add(v);
-    s.intents.length = 0;
-    for (const a of this.intentUnion) s.intents.push(a);
     return s;
   }
 
   dispose(): void {
     this.releasePointerLock();
-    document.removeEventListener("mousemove", this.handleMouseMove);
-    document.removeEventListener("keydown", this.handleKeyDown);
-    document.removeEventListener("keyup", this.handleKeyUp);
     document.removeEventListener("pointerlockchange", this.handlePointerLockChange);
     document.removeEventListener("pointerlockerror", this.handlePointerLockError);
-    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
-    document.removeEventListener("pointerup", this.handlePointerUp);
-    document.removeEventListener("pointercancel", this.handlePointerUp);
-    window.removeEventListener("blur", this.handleBlur);
     this.domElement.removeEventListener("click", this.handleSceneClick);
-    this.domElement.removeEventListener("pointerdown", this.handlePointerDown);
-    this.domElement.removeEventListener("mousedown", this.handleMouseDown);
-    this.domElement.removeEventListener("contextmenu", this.handleContextMenu);
-    document.removeEventListener("pointerdown", this.handlePointerDown, true);
-    document.removeEventListener("mousedown", this.handleMouseDown, true);
   }
 
   /**
@@ -1129,88 +986,21 @@ export class FirstPersonController {
     }
   }
 
-  private readonly handleMouseMove = (event: MouseEvent): void => {
-    if (!this.locked || !this.enabled) return;
-    this.lookInput.push(event.movementX, event.movementY);
-  };
-
-  private readonly handleKeyDown = (event: KeyboardEvent): void => this.handleKeyboard(event, true);
-  private readonly handleKeyUp = (event: KeyboardEvent): void => this.handleKeyboard(event, false);
-
-  private handleKeyboard(event: KeyboardEvent, active: boolean): void {
-    if (active && (event.ctrlKey || event.metaKey || event.altKey)) return;
-    const action = KEY_ACTIONS[event.code];
-    if (!action || isEditableTarget(event.target) || !this.enabled) return;
-    event.preventDefault();
-    if (active) {
-      if (!this.keys.has(action)) this.justPressed.add(action);
-      this.keys.add(action);
-    } else {
-      this.keys.delete(action);
-    }
-  }
-
   private readonly handlePointerLockChange = (): void => {
     this.locked = document.pointerLockElement === this.domElement;
-    this.lookInput.clear();
     this.targetYaw = this.lookYaw;
     this.targetPitch = this.lookPitch;
     this.snapTurnLookResponse = 0;
     if (this.locked) this.domElement.focus();
     this.onLockChange(
       this.locked,
-      this.locked
-        ? "Pointer active. WASD moves. Left-click or G fires. In reach, click opens chests and takes torches. Right-click or SPACE jumps. SHIFT dashes. Q/E snap 90°. F interacts."
-        : "Pointer released. The run is paused.",
+      this.locked ? "Pointer active." : "Pointer released. The run is paused.",
     );
   };
 
   private readonly handlePointerLockError = (): void =>
     this.onLockChange(false, "The browser blocked the pointer. Click the scene to retry.");
-  private readonly handleBlur = (): void => {
-    this.keys.clear();
-    this.justPressed.clear();
-    this.virtualPulse.clear();
-    this.velocity.set(0, 0);
-    this.knockVel.set(0, 0);
-    this.lookInput.clear();
-    this.targetYaw = this.lookYaw;
-    this.targetPitch = this.lookPitch;
-    this.snapTurnLookResponse = 0;
-  };
-  private readonly handleVisibilityChange = (): void => {
-    if (document.hidden) this.handleBlur();
-  };
   private readonly handleSceneClick = (): void => this.requestPointerLock();
-  private readonly handleContextMenu = (event: Event): void => {
-    event.preventDefault();
-  };
-  private queuePointerLockActions(actions: readonly PlayerAction[]): void {
-    for (const action of actions) this.justPressed.add(action);
-  }
-  private applyLockedClick(event: MouseEvent): void {
-    if (!this.enabled || !this.locked) return;
-    if (
-      event.target instanceof Node &&
-      event.target !== this.domElement &&
-      !this.domElement.contains(event.target)
-    ) {
-      return;
-    }
-    const actions = pointerLockClickActions(event.button, event.buttons);
-    if (!actions) return;
-    if (actions.includes("jump")) event.preventDefault();
-    this.queuePointerLockActions(actions);
-  }
-  private readonly handlePointerDown = (event: PointerEvent): void => {
-    this.applyLockedClick(event);
-  };
-  private readonly handleMouseDown = (event: MouseEvent): void => {
-    this.applyLockedClick(event);
-  };
-  private readonly handlePointerUp = (_event: PointerEvent): void => {
-    /* Fire is edge-triggered on pointerdown; nothing to release. */
-  };
   private syncCameraPosition(): void {
     this.camera.position.copy(this.position);
   }

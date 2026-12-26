@@ -25,7 +25,6 @@ import type { StaticFireEffect } from "../src/world/StaticDungeonScene";
 import {
   canTakeWallTorch,
   extinguishTakenWallTorch,
-  shouldTakeWallTorch,
   WALL_TORCH_INTERACTION_DISTANCE,
 } from "../src/world/WallTorchTake";
 
@@ -62,10 +61,7 @@ describe("hand torch fuel", () => {
 });
 
 describe("wall torch take", () => {
-  test("takes wall torches on F or left-click and extinguishes the sconce", () => {
-    expect(shouldTakeWallTorch(true)).toBe(true);
-    expect(shouldTakeWallTorch(false)).toBe(false);
-    expect(shouldTakeWallTorch(false, true)).toBe(true);
+  test("extinguishes the sconce after taking a wall torch", () => {
     expect(
       canTakeWallTorch(WALL_TORCH_INTERACTION_DISTANCE, { takeable: true, taken: false }),
     ).toBe(true);
