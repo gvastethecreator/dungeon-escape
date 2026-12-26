@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" />
+  <title>SPECIES · Ocho vistas</title>
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      max-width: 960px;
+      margin: 5vh auto;
+      font: 18px system-ui;
+    }
+    canvas {
+      width: 100%;
+      image-rendering: pixelated;
+      background: #262424;
+    }
+    button,
+    select {
+      padding: 10px 16px;
+      background: #333;
+      border: 1px solid #777;
+      color: inherit;
+      border-radius: 6px;
+      font: inherit;
+    }
+    input {
+      accent-color: #e9a861;
+    }
+    label {
+      display: inline-block;
+      margin: 16px 12px;
+    }
+  </style>
+  <h1>SPECIES</h1>
+  <canvas width="448" height="160" aria-label="Animación de ocho vistas"></canvas>
+  <select id="motion" aria-label="Acción">
+    <option value="move">Marcha</option>
+    <option value="attack">Ataque</option>
+    <option value="idle">Reposo</option>
+    <option value="hit">Impacto</option>
+    <option value="death">Inicio de muerte</option>
+  </select>
+  <button id="play">Pausa</button>
+  <label><input id="spin" type="checkbox" checked /> Girar</label>
+  <label>Vista <input id="angle" type="range" min="0" max="7" value="0" /></label>
+  <output></output>
+  <script>
+    const atlas = FRAME_DATA;
+    const image = new Image();
+    const context = document.querySelector("canvas").getContext("2d");
+    let pause = false,
+      time = 0,
+      last = 0;
+    const play = document.querySelector("#play"),
+      motion = document.querySelector("#motion");
+    const angle = document.querySelector("#angle"),
+      spin = document.querySelector("#spin");
+    angle.oninput = () => {
+      spin.checked = false;
+    };
+    play.onclick = () => {
+      pause = !pause;
+      play.textContent = pause ? "Continuar" : "Pausa";
+    };
+    function show(i, view, x) {
+      const frame = atlas.framesById[[motion.value, i, view].join("-")];
+      const [u, v, w, h] = frame.rect;
+      context.drawImage(image, u, v, w, h, x + frame.origin[0], frame.origin[1], w, h);
+    }
+    function tick(now) {
+      if (!pause) time += (now - last) / 1000;
+      last = now;
+      const { count, duration, contact } = atlas.states[motion.value];
+      const t = duration ? (time % duration) / duration : 0;
+      const i =
+        contact === null
+          ? Math.floor(t * count)
+          : t < 0.5
+            ? Math.floor(2 * t * contact)
+            : contact + Math.floor((t * 2 - 1) * (count - contact));
+      if (spin.checked) angle.value = Math.floor(time * 2) % 8;
+      context.clearRect(0, 0, 448, 160);
+      show(i, 0, 0);
+      show(i, angle.value, 224);
+      document.querySelector("output").value = atlas.fps + " fps · " + angle.value * 45 + "°";
+      requestAnimationFrame(tick);
+    }
+    image.onload = () => requestAnimationFrame(tick);
+    image.src = "data:image/webp;base64,ATLAS_DATA";
+  </script>
+</html>
