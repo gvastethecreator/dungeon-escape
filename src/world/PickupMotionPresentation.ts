@@ -8,7 +8,8 @@ import * as THREE from "three";
 import { ensurePickupMaterialOwnership, setPickupDormant, setPickupOpacity } from "./ItemFactory";
 import type { StaticPickupActor } from "./StaticDungeonScene";
 
-export const PICKUP_COLLECT_DURATION = 0.78;
+export const PICKUP_COLLECT_DURATION = 0.52;
+const KEY_COLLECT_DURATION = 0.78;
 export const PICKUP_COLLECT_RISE_END = 0.38;
 const pickupPlayerLocal = new THREE.Vector3();
 
@@ -24,7 +25,7 @@ export function updateCollectedPickupMotion(
   frame: PickupMotionFrame,
 ): boolean {
   pickup.collectTime += frame.delta;
-  const duration = pickup.keySignal ? PICKUP_COLLECT_DURATION : 0.52;
+  const duration = pickup.keySignal ? KEY_COLLECT_DURATION : PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
   // Only the key rises. Keep the stonework grounded while it fades.
@@ -59,7 +60,8 @@ export function updateCollectedPickupMotion(
     const eased = flyT * flyT * (3 - 2 * flyT);
     x = THREE.MathUtils.lerp(originX, player.x, eased);
     z = THREE.MathUtils.lerp(originZ, player.z, eased);
-    y = THREE.MathUtils.lerp(peakY, player.y - 0.54, eased);
+    // Dip under the sight line, then reach the original hand anchor as the mesh fades.
+    y = THREE.MathUtils.lerp(peakY, player.y - 0.12, eased) - 0.42 * Math.sin(Math.PI * eased);
   }
   pickup.object.position.set(x, y, z);
   const pop =
