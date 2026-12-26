@@ -344,7 +344,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function focusEndAction(): void {
     if (elements.endOverlay.hidden) return;
     if (elements.shell.dataset.mode === "dead") elements.retry.focus();
-    else if (!profile.current && !elements.endLeaderboardForm.hidden)
+    else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
       elements.leaderboardName.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
       elements.endNextBiome.focus();
@@ -408,6 +408,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         error instanceof Error ? error.message : COPY.leaderboard.unavailable;
     } finally {
       leaderboardSubmissionPending = false;
+      // A disabled save button or name field drops keyboard focus to the body.
+      if (!elements.endOverlay.hidden && document.activeElement === document.body) {
+        if (elements.leaderboardSubmit.disabled) focusEndAction();
+        else elements.leaderboardSubmit.focus();
+      }
     }
   }
 
