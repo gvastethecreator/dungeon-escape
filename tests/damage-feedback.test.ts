@@ -32,15 +32,14 @@ describe("damage feedback — HUD markup and styles", () => {
   test("health orb hosts splatter layer for blood particles", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('class="health-orb__splatter"');
-    expect(host).toContain('id="damage-vignette"');
+    expect(host).not.toContain('id="damage-vignette"');
   });
 
-  test("styles define full-screen red wash and orb splash particles", async () => {
+  test("styles retain only the orb splash particles", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toContain("damage-red-wash");
-    expect(css).toContain(".damage-vignette.is-hit");
-    expect(css).toContain('.damage-vignette[data-kind="toxin"]');
-    expect(css).toContain('.damage-vignette[data-kind="fire"]');
+    expect(css).not.toContain("damage-red-wash");
+    expect(css).toContain('.health-orb[data-damage-kind="toxin"]');
+    expect(css).toContain('.health-orb[data-damage-kind="fire"]');
     expect(css).toContain(".health-orb__splatter");
     expect(css).toContain(".health-orb__drop");
     expect(css).toContain("orb-splatter");
@@ -62,7 +61,7 @@ describe("damage feedback — HUD markup and styles", () => {
     ).text();
     expect(src).toContain("triggerDamageFeedback");
     expect(src).toContain("spawnOrbBloodSplash");
-    expect(src).toContain("DAMAGE_WASH_SECONDS");
+    expect(src).toContain("elements.healthOrb.dataset.damageKind");
     expect(presentation).toContain("worldUpdate.knockback");
     expect(presentation).toContain("projectPlayStepDamage");
     expect(presentation).toContain("damageIntent.washKind");

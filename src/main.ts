@@ -59,13 +59,14 @@ import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
 import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
-import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
+import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
   type DungeonLoadTraceSnapshot,
 } from "./systems/DungeonLoadTrace";
+import { HurtState } from "./systems/HurtState";
 import { type DamageWashKind } from "./systems/HazardFeel";
 import { RunHud } from "./ui/RunHud";
 import { createSceneFade, waitMs } from "./ui/SceneFade";
@@ -458,7 +459,9 @@ try {
 } catch {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
-let damageTimer = 0;
+let hurt = new HurtState();
+const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
+  audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -1932,25 +1935,39 @@ function flash(kind: "event" | "damage" = "event"): void {
   overlay.classList.add("is-active");
 }
 
-const DAMAGE_WASH_SECONDS = 0.85;
-
 function triggerDamageFeedback(
   knockback: { x: number; z: number } | null,
-  washKind: DamageWashKind = "enemy",
+  washKind: DamageWashKind,
+  amount: number,
+  attacker: { position: { x: number; z: number }; voice: unknown } | null,
 ): void {
   controller.applyKnockback(knockback?.x ?? 0, knockback?.z ?? 0);
-  // The rescue supplies its own flash and trauma on this presentation step.
   if (povPost.power.clock.y === 0) return;
-  damageTimer = DAMAGE_WASH_SECONDS;
-  // Fresh hits re-arm the trauma so multi-hits stay unstable for a few seconds.
-  playView.shake(FEEL.trauma.hurt);
-  if (washKind !== "enemy") playView.hazardHit();
-  elements.damage.dataset.kind = washKind;
+  const source = attacker?.position;
+  hurt.hit(
+    washKind,
+    amount,
+    attacker?.voice,
+    source ? source.x - playerPosition.x : -(knockback?.x ?? 0),
+    source ? source.z - playerPosition.z : -(knockback?.z ?? 0),
+    controller.getState().lookYaw,
+  );
+  const direct = washKind === "enemy" || washKind === "spikes";
+  if (direct && !REDUCED_MOTION_QUERY.matches) {
+    playView.shake(FEEL.trauma.hurt * 0.46 * hurt.strength);
+    if (washKind === "spikes") shotStop = 0.043;
+  }
+  if (washKind !== "enemy") {
+    playView.hazardHit();
+    audio.playHurt(washKind === "ice" ? "frost" : washKind);
+  } else if (!attacker) audio.play("damage");
+  if (mapper.usingPad) {
+    if (washKind === "fire") mapper.rumble(0.12, 0.49, 126);
+    else if (washKind === "toxin") mapper.rumble(0.32, 0.04, 215);
+    else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
+    else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
+  }
   elements.healthOrb.dataset.damageKind = washKind;
-  elements.damage.classList.remove("is-hit");
-  void elements.damage.offsetWidth;
-  elements.damage.classList.add("is-hit");
-  damageHitActive = true;
   spawnOrbBloodSplash();
 }
 
@@ -2252,7 +2269,6 @@ async function activateDungeon(
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.damage.dataset.kind = "enemy";
   elements.healthOrb.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
@@ -2299,7 +2315,7 @@ async function activateDungeon(
   elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
-  damageTimer = 0;
+  hurt = new HurtState();
   resetVitalsHud();
   updateDashHud(1);
   playView.reset();
@@ -3383,7 +3399,6 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
 
 // Three r185+ Timer API is absent from the pinned renderer; use a local delta clock.
 let lastFrameMs = performance.now();
-let damageHitActive = false;
 let lastPaused = "";
 let lastAudioFrameSync = Number.NEGATIVE_INFINITY;
 let appDisposed = false;
@@ -3434,8 +3449,12 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   playDoor: (kind, position) => audio.playDoor(kind, position),
   playChest: (position) => audio.playChest(position),
   playEnemyHit: (position, voice) =>
-    audio.playEnemyHit(position, voice as Parameters<GameAudio["playEnemyHit"]>[1]),
-  playHazardDamage: () => audio.play("damage"),
+    audio.playEnemyHit(
+      position,
+      voice as Parameters<GameAudio["playEnemyHit"]>[1],
+      hurt.contact,
+      hurt.strength,
+    ),
   triggerDamageFeedback,
   updateResolve,
 };
@@ -3649,6 +3668,12 @@ function lightView(delta: number): number {
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
+  if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
+    lighting.burningBody(
+      hurt.fire *
+        (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
+      playerPosition,
+    );
   if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
 }
@@ -3733,11 +3758,6 @@ function frame(now: number): void {
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  damageTimer = Math.max(0, damageTimer - delta);
-  if (damageTimer === 0 && damageHitActive) {
-    damageHitActive = false;
-    elements.damage.classList.remove("is-hit");
-  }
   updateDashHud(result.stamina);
   if (simulationActive) {
     if (result.dashStarted) audio.play("dash");
@@ -3754,6 +3774,16 @@ function frame(now: number): void {
     );
   }
   syncSoundscape(now, delta, simulationActive);
+  const alive = playRuntime.state().runMode === "playing";
+  if (simulationActive && alive)
+    hurt.step(
+      delta,
+      runHud.hazardKind,
+      playRuntime.state().resolve < CRITICAL_HEALTH_THRESHOLD,
+      reducedMotion,
+      bodySound,
+    );
+  audio.setPoisoned(simulationActive && alive && hurt.muted);
   const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   runHud.status.updateShotFeedback(delta, handsActive);
@@ -3776,7 +3806,8 @@ function frame(now: number): void {
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,
-    redTint: criticalHealth.redTint,
+    hurt,
+    redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);

@@ -245,6 +245,14 @@ export class LightingRig {
     angle: 0,
     active: false,
   };
+  private readonly ember = new THREE.Color(0xff6514);
+  burningBody(power: number, eye: THREE.Vector3) {
+    const fill = this.playerFill;
+    fill.color.lerp(this.ember, power * 0.91);
+    fill.position.lerp(eye, power);
+    fill.position.y -= 0.35 * power;
+    fill.intensity = Math.max(fill.intensity, 12 * power);
+  }
   // Reuse the two real receiving lights. Keep the normal damped pose independent
   // so the flash never trails behind a moving player or changes light counts.
   flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {

@@ -129,7 +129,6 @@ export class RunHud {
     elements.hazardStatus.textContent = effect.label;
     elements.hazardStatus.dataset.hazard = hazardKey;
     elements.shell.dataset.hazard = hazardKey;
-    elements.hazardOverlay.dataset.hazard = hazardKey;
   }
 
   clearHazard(): void {

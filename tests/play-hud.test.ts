@@ -45,7 +45,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="gloom-curse-status"');
     expect(host).toContain('id="swarm-curse-status"');
     expect(host).toContain('id="hazard-status"');
-    expect(host).toContain('id="hazard-overlay"');
+    expect(host).toContain('class="health-orb"');
     expect(host).toContain('datetime="PT0S"');
     expect([...host.matchAll(/data-key="(\w+)"/g)].map((match) => match[1])).toEqual([
       "bone",
@@ -183,7 +183,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toContain(".health-orb__fresnel");
     expect(css).toContain(".health-orb__mount");
     expect(css).toContain(".health-orb__splatter");
-    expect(css).toContain("damage-red-wash");
+    expect(css).toContain('.health-orb[data-damage-kind="fire"]');
     expect(css).toContain(".key-slot.is-held svg");
     expect(css).toContain(".dash-meter");
     expect(css).toContain(".dash-meter__fill");

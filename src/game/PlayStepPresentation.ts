@@ -169,7 +169,7 @@ export function collectPlayStepPresentation(
   if (worldUpdate.chestSound) {
     events.push({ kind: "chest", position: worldUpdate.chestSound.position });
   }
-  if (effects.flash) events.push({ kind: "flash", flash: effects.flash });
+  if (effects.flash && !effects.playEnemyHit) events.push({ kind: "flash", flash: effects.flash });
   return events;
 }
 
@@ -194,8 +194,12 @@ export interface PlayStepPresentationHost {
   playDoor(kind: "open" | "close", position: { x: number; y: number; z: number }): void;
   playChest(position: { x: number; y: number; z: number }): void;
   playEnemyHit(position: { x: number; y: number; z: number }, voice: unknown): void;
-  playHazardDamage(): void;
-  triggerDamageFeedback(knockback: { x: number; z: number } | null, washKind: DamageWashKind): void;
+  triggerDamageFeedback(
+    knockback: { x: number; z: number } | null,
+    washKind: DamageWashKind,
+    amount: number,
+    attacker: PlayStepPresentationUpdate["damageSource"],
+  ): void;
   updateResolve(): void;
 }
 
@@ -257,11 +261,14 @@ export function applyPlayStepPresentation(
           surface: event.surface,
           hasAttacker: event.hasAttacker,
         });
-        host.triggerDamageFeedback(event.knockback, damageIntent.washKind);
+        host.triggerDamageFeedback(
+          event.knockback,
+          damageIntent.washKind,
+          damageIntent.totalDamage,
+          event.attacker,
+        );
         if (damageIntent.useAttackerAudio && event.attacker) {
           host.playEnemyHit(event.attacker.position, event.attacker.voice);
-        } else {
-          host.playHazardDamage();
         }
         break;
       }
