@@ -69,7 +69,7 @@ const worldSurface = /* glsl */ `
     // Detect dark mortar between brighter neighbours on the visible paving.
     // Vary the sampling width with depth. Raised objects occlude the entire effect.
     float seamHeat=.0;
-    if(floorMask>.0 && reach<11.5){
+    if(fire>=.0 && floorMask>.0 && reach<11.5){
       vec2 stride=vec2(.0038,.0061)*clamp(3.1/dist,.46,2.3);
       vec3 du=readScene(beauty,coord+vec2(stride.x,.0))+readScene(beauty,coord-vec2(stride.x,.0));
       vec3 dv=readScene(beauty,coord+vec2(.0,stride.y))+readScene(beauty,coord-vec2(.0,stride.y));
@@ -86,7 +86,8 @@ const worldSurface = /* glsl */ `
       float under=exp(-1.43*abs(offset.y))+.67*exp(-.47*sphere);
       float body=pow(max(.0,l),.76);
       vec3 coal=vec3(.018,.001,.002)+vec3(1.41,.063,.02)*body*(.44+.46*under);
-      coal+=source*vec3(.64,.112,.062)+vec3(.63,.041,.008)*seamHeat*under;
+      // Preserve the shape of reflected light in the paving until the wave arrives.
+      coal+=source*vec3(.64,.112,.062);
       c=mix(c,coal,red*(.33+.67*flood));
     }
     // During the rescue the first pulse reheats the same mortar.
