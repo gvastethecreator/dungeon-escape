@@ -501,6 +501,7 @@ export class FirstPersonController {
     this.enabled = enabled;
     if (!enabled) {
       this.stateScratch.intents.length = 0;
+      this.dashDirection.set(0, 0, 0);
       this.velocity.set(0, 0);
       this.knockVel.set(0, 0);
       this.targetYaw = this.lookYaw;
@@ -736,7 +737,9 @@ export class FirstPersonController {
       this.dashDirection.copy(hasIntent ? this.desired : this.forward).normalize();
       this.knockVel.set(0, 0);
     }
-    const sprinting = this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+    const sprinting =
+      this.dashDirection.lengthSq() > 0 &&
+      this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
     if (sprinting) this.desired.copy(this.dashDirection);
     const walkSpeed =
       this.moveSpeed *
@@ -848,8 +851,10 @@ export class FirstPersonController {
         this.knockVel.y = 0;
       }
     }
+    const contact = this.wallJumpContact;
+    contact.touching = false;
+    contact.climbable = false;
     if (moving) {
-      const contact = this.wallJumpContact;
       const { x, z } = this.wallNormals;
       const useX = x !== 0 && (!z || Math.abs(totalVx) >= Math.abs(totalVz));
       contact.touching = blockedX || blockedZ;
@@ -910,7 +915,9 @@ export class FirstPersonController {
     s.velocityX = this.velocity.x;
     s.velocityZ = this.velocity.y;
     s.moving = this.velocity.lengthSq() > 0.0025;
-    s.sprinting = this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+    s.sprinting =
+      this.dashDirection.lengthSq() > 0 &&
+      this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
     s.stamina = 1 - this.dashCooldown / PACE.dash.cooldown;
     s.staminaExhausted = false;
     s.stridePhase = this.stridePhase;
