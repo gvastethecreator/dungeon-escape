@@ -39,7 +39,7 @@ async function paint(data: Uint8Array) {
   }
   for (let y = 0; y < size; y++) {
     // Keep RNG order across chunks so both backends see the same grain.
-    if (y && y % 32 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (y && y % 16 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     for (let x = 0; x < size; x++) {
       const u = x / size,
         v = y / size;

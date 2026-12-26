@@ -71,14 +71,22 @@ function* paint(accent: number) {
     jewel,
   ];
   const relief = new Float32Array(width * height);
+  let slice = performance.now();
   for (let y = 0; y < height; y++) {
-    if (y && y % rows === 0) yield;
+    if (y % 8 === 0 && performance.now() - slice >= 24) {
+      yield;
+      slice = performance.now();
+    }
+    // Iron has the most detail. Discard hammer blows outside the scanline
+    // once per row instead of testing every rivet at every pixel.
+    const v = (y % rows) - 56 + 0.5;
+    const marks = blows.filter((mark) => (v - mark[1]) ** 2 <= 1.3 * mark[2] ** 2);
+    const spots = rust.filter((spot) => Math.abs(v - spot[1]) < 4);
     for (let x = 0; x < width; x++) {
       const idx = x + y * width,
         i = idx * 4,
         tile = Math.floor(x / span) + 2 * Math.floor(y / rows);
       const u = ((x % span) - 42 + 0.5) / 0.9,
-        v = (y % rows) - 56 + 0.5,
         a = Math.abs(u);
       const vein = Math.sin(u * 1.11 + v * 0.14) + 0.54 * Math.cos(u * 0.5 - v * 0.19);
       const patch = Math.cos(v * 0.39 + vein) + 0.64 * Math.sin(u * 0.59 - v * 0.31) + 0.27 * vein;
@@ -98,14 +106,14 @@ function* paint(accent: number) {
         case "iron":
           rough = 203;
           if (v < 6 && a < 4) shade = u < -2 ? 1.46 : u > 1 ? 0.74 : 1;
-          for (const [cx, cy, r] of blows) {
+          for (const [cx, cy, r] of marks) {
             const d = ((a - cx) ** 2 + (v - cy) ** 2) / r ** 2;
             if (d < 1.3) {
               relief[idx] = Math.min(0, d - 1) * 0.48;
               shade = d < 1 ? 0.63 : 1.75;
             }
           }
-          if (rust.some(([cx, cy]) => (a - cx) ** 2 + (v - cy) ** 2 < 3.4 + patch * 3.7)) {
+          if (spots.some(([cx, cy]) => (a - cx) ** 2 + (v - cy) ** 2 < 3.4 + patch * 3.7)) {
             rgb = patch > 0.66 ? 0x652f18 : 0x321a12;
             rough = 234;
             relief[idx] -= 0.15;
