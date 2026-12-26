@@ -264,9 +264,9 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     pendingLeaderboardSubmission = null;
     leaderboardSubmissionPending = false;
     roundResults.reset();
-    elements.shell.dataset.mode = "playing";
+    elements.shell.dataset.mode = run.engineMode === "play" ? "playing" : run.engineMode;
     controller.setEnabled(ports.canEnablePlayController());
-    if (!run.welcomeOpen) ports.setActiveBiomeMusic();
+    if (!run.welcomeOpen && run.engineMode === "play") ports.setActiveBiomeMusic();
   }
 
   function showEndOverlay(mode: "dead" | "won"): void {
@@ -276,8 +276,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     // A restored finished run remains useful context in editor/debug, but its
     // play-only ending must never cover the creation workspace.
     if (run.engineMode !== "play") {
-      endScreenParticles.setActive(false);
-      elements.endOverlay.hidden = true;
+      closeEndOverlay();
       return;
     }
     if (!ports.visualQa) ports.recordPlayerRunCompleted();
@@ -313,10 +312,17 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         seed,
         run.dungeon?.stats.roomCount ?? 28,
       );
-      recordCampaignClear(endingBiomeId as BiomeId);
-      revealEndNextBiomeAfterSave();
-      elements.retry.hidden = true;
-      elements.newDungeon.textContent = COPY.end.next;
+      if (run.source === "custom") {
+        hideEndNextBiome();
+        elements.retry.hidden = false;
+        elements.retry.textContent = COPY.end.replay;
+        elements.newDungeon.textContent = COPY.end.editor;
+      } else {
+        recordCampaignClear(endingBiomeId as BiomeId);
+        revealEndNextBiomeAfterSave();
+        elements.retry.hidden = true;
+        elements.newDungeon.textContent = COPY.end.next;
+      }
     } else {
       audio.play("lose");
       ports.setMusicBed("lose");
@@ -343,7 +349,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function focusEndAction(): void {
     if (elements.endOverlay.hidden) return;
-    if (elements.shell.dataset.mode === "dead") elements.retry.focus();
+    if (!elements.retry.hidden) elements.retry.focus();
     else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
       elements.leaderboardName.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)

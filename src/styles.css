@@ -5654,7 +5654,7 @@ kbd {
   color: var(--bone);
 }
 
-.end-overlay[data-end="dead"] #retry {
+.end-overlay #retry:not([hidden]) {
   width: 100%;
   flex: 0 0 auto;
   border-color: rgb(227 196 125 / 44%);

@@ -142,6 +142,8 @@ export const COPY = {
     loseProgress: (keys: number, total: number, totalSec: number) =>
       `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",
+    replay: "Play again",
+    editor: "Back to editor",
     newDungeon: "New dungeon",
     next: "Another run",
     /** Disabled Next run CTA (final biome, death, or not yet unlocked). */

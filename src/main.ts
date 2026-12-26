@@ -1032,7 +1032,7 @@ function syncWelcomeMusic(): void {
 
 /** Exploration bed, or denser gate bed once all four keys are bound. */
 function setActiveBiomeMusic(): void {
-  if (!dungeon) {
+  if (!dungeon || engineMode !== "play") {
     setMusicBed(null);
     return;
   }
@@ -2528,6 +2528,7 @@ function setEngineMode(
   // game to keep the editor-resolution render target.
   resize();
   const external = nextMode !== "play";
+  if (external && !welcomeOpen) setMusicBed(null);
   elements.shell.dataset.engineMode = nextMode;
   syncThreeRenderLoop();
   // Keep the URL state aligned with editor, debug, and play modes.
@@ -3206,9 +3207,8 @@ elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(rebuildCurrentMap);
 });
 elements.newDungeon.addEventListener("click", () => {
-  if (undercroftMap) {
+  if (runSource === "custom") {
     setEngineMode("editor", { hydrate: false });
-    closeEndOverlay();
     return;
   }
   elements.seed.value = makeSeed();
@@ -3218,7 +3218,7 @@ elements.endHome.addEventListener("click", () => {
   returnToMainScreen();
 });
 elements.endNextBiome.addEventListener("click", () => {
-  if (elements.endNextBiome.disabled) return;
+  if (runSource !== "campaign" || elements.endNextBiome.disabled) return;
   const biomeId = parseDungeonMoodId(elements.endNextBiome.dataset.biomeId);
   if (!biomeId) return;
   startNewGameWithBiome(biomeId);
