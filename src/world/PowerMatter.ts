@@ -954,6 +954,16 @@ export class PowerMatter {
     }
     const slow = world.slowCurseRemaining > 0;
     const fast = world.frenzyCurseRemaining > 0;
+    // Share the ember budget in a crowd. The coat and contact light still
+    // follow every body, even at the outer edge of the pressure wave.
+    let burning = 0;
+    if (world.phoenixAge >= 0 && world.phoenixAge < 3.25) {
+      for (const actor of actors) {
+        const fx = response(actor);
+        if (fx.event === "fire" && fx.age < 1.6) burning++;
+      }
+    }
+    const tongues = Math.max(2, Math.min(12, Math.floor(96 / Math.max(1, burning))));
 
     const motion = reduced ? 0.12 : 1;
 
@@ -1073,14 +1083,15 @@ export class PowerMatter {
         }
         continue;
       }
+      if (fire && t > 1.61) continue;
       if (fire && !a.defeated && t < 1.37) {
-        for (let j = 0; j < 12; j++) {
+        for (let j = 0; j < tongues; j++) {
           const q = noise(j + Math.floor(a.phase * 16));
           const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
           const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
           const width = (0.071 + 0.079 * q) * hot;
           const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
-          const spread = (j / 11 - 0.5) * a.baseScale.x * 0.76;
+          const spread = (j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
           const drift = rise * rise * 0.51 - 0.27;
           this.piece(
             x + fx.dz * spread + fx.dx * drift,
@@ -1109,12 +1120,13 @@ export class PowerMatter {
         }
       }
       const sand = !ice && !fire && !blast;
-      for (let i = 0; i < (sand ? 9 : 22); i++) {
+      const debris = sand ? 9 : fire ? 2 * tongues - 2 : 22;
+      for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
           q = noise(seed),
           angle = i * 2.4;
         const age = t - 0.13 * q - (blast ? 0.35 : fire ? 0.44 * q : 0);
-        if (age < 0) continue;
+        if (age < 0 || (fire && age >= 1.04)) continue;
         const r = 0.14 + 0.29 * q + age * motion * (sand ? 1.73 : 0.85);
         const y = fire
           ? 0.21 + age * (0.54 + q)
