@@ -3590,11 +3590,8 @@ function lightView(delta: number): number {
     // Clarity phial temporarily opens the air without revealing the minimap.
     fogClearActive: world.isFogClearActive,
   });
-  let lanternMul = 1;
-  if (world.isGloomCurseActive && !world.isFogClearActive) {
-    explorationFogMul *= GLOOM_CURSE_FOG_MULTIPLIER;
-    lanternMul = GLOOM_CURSE_LANTERN_MULTIPLIER;
-  }
+  const gloom = world.isGloomCurseActive && !world.isFogClearActive;
+  let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
   const handTorchFuel = world.handTorchRemaining;
   lanternMul *= handTorchLanternMultiplier(handTorchFuel);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
@@ -3608,6 +3605,7 @@ function lightView(delta: number): number {
     handTorchBurnFactor(handTorchFuel),
     world.reducedMotion,
     world.isFogClearActive,
+    gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
   );
   return lanternMul;
 }

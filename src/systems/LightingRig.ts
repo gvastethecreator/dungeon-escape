@@ -248,6 +248,7 @@ export class LightingRig {
     burn = 0,
     reducedMotion = false,
     clarity = false,
+    curseFog = 1,
   ): void {
     // Keep both sources behind nearby surfaces, even during a slide or sudden turn.
     const local = usesLocalLight(this.mood.id);
@@ -303,11 +304,13 @@ export class LightingRig {
     const threat = nearestThreat !== null && nearestThreat < 6 ? 1 - nearestThreat / 6 : 0;
     // Keep a few tiles of sight in unexplored rooms. Soften the densest fog
     // without changing the escape phase or the underlying exploration curve.
-    const fog = THREE.MathUtils.clamp(explorationFogMultiplier, 0.08, 9.5);
+    // In the darker rooms, compress exploration first so unexplored cells
+    // cannot absorb the curse into the normal fog ceiling.
+    const fog = THREE.MathUtils.clamp(explorationFogMultiplier * (local ? 1 : curseFog), 0.08, 9.5);
     const depth = fog <= 2.2 ? fog : 2.2 + (fog - 2.2) * 0.14;
     this.fog.density = THREE.MathUtils.damp(
       this.fog.density,
-      this.baseFogDensity * depth * (1 - threat * 0.14),
+      this.baseFogDensity * depth * (local ? curseFog : 1) * (1 - threat * 0.14),
       1.7,
       delta,
     );
