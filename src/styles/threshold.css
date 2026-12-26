@@ -142,6 +142,10 @@
 .welcome-screen:has(#welcome-biome-picker:not([hidden])):before {
   opacity: 1;
 }
+.welcome-screen:has(.welcome-profile:not([hidden]), .welcome-leaderboard.is-expanded)
+  .welcome-content {
+  z-index: 5;
+}
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) .hall-lamp {
   display: none;
 }

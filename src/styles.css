@@ -3134,11 +3134,11 @@ button.interaction-prompt {
   background: url("/assets/ui/relicario/note.webp") left center/42px no-repeat;
   image-rendering: pixelated;
 }
-#audio-settings [for="effects-volume"] {
+#audio-settings label[for="effects-volume"] {
   background-image: url("/assets/ui/relicario/hammer.webp");
 }
 #audio-settings:has(#audio-toggle[aria-pressed="false"]) .options-volume,
-#audio-settings:has(#music-toggle[aria-pressed="false"]) [for="music-volume"] {
+#audio-settings:has(#music-toggle[aria-pressed="false"]) label[for="music-volume"] {
   filter: grayscale(1);
 }
 .options-fx input[type="range"]::-webkit-slider-thumb {
@@ -3529,9 +3529,6 @@ button.interaction-prompt {
   width: 98px;
   height: 43px;
   background: url("/assets/ui/relicario/clasp.webp") center/contain no-repeat;
-}
-.options-toggle .options-toggle__value {
-  flex: none;
 }
 #movement-name {
   font-size: 15px;
