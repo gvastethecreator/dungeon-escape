@@ -153,6 +153,7 @@ import {
 } from "./KeyPlacement";
 import { createLiquidSectionKit, type LiquidSectionKit } from "./LiquidSectionKit";
 import { getBiomeDecorationProfile } from "./BiomeDecorationProfile";
+import { AncientProps, ancientRoomLimit, ancientRooms } from "./AncientProps";
 import { biomeSpriteDecorCatalog } from "./BiomeSpriteDecorCatalogs.generated";
 import {
   type BiomeSpriteDecorDefinition,
@@ -770,7 +771,7 @@ export class StaticDungeonScene {
       yield;
       yield* prepareKeyAtlas(inlay[mood.id]);
       this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
-      this.commitStaticContactShadows();
+      if (mood.id !== "ancient") this.commitStaticContactShadows();
       yield;
       this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
@@ -778,6 +779,7 @@ export class StaticDungeonScene {
       // claimed its cell. The enlarged candidate pools still complete all 84
       // placements without trading away doors, objectives, or furniture.
       this.scatterBiomeSpriteProps(dungeon);
+      if (mood.id === "ancient") this.commitStaticContactShadows();
       yield;
       tintResidentLights(
         mood,
@@ -2924,6 +2926,95 @@ export class StaticDungeonScene {
     selectedCeilings.forEach(({ cell }) =>
       placementOverlay.mark(cell.x, cell.y, FloorOccupancyBit.CeilingDecoration),
     );
+
+    if (this.activeMood.id === "ancient") {
+      const runtime = this.requireCurrentResidentFloor("Ancient props");
+      const material = new THREE.MeshStandardMaterial({
+        map: atlas,
+        // Reuse the pigment for the dim, cool bounce visible between fires.
+        color: 0xe6ebec,
+        emissiveMap: atlas,
+        emissive: 0xbacfe3,
+        emissiveIntensity: 0.145,
+        roughness: 0.86,
+        metalness: 0.13,
+      });
+      const lit = this.litProp(material);
+      const set = new AncientProps(lit, (mesh) => this.add(mesh));
+      runtime.fixedSceneEffects.ancient = set;
+      // A workshop, a cell and a burial chamber each have their own equipment.
+      // The sprite budget favours corridors. Only rooms can safely accommodate
+      // furniture. Choose an unobstructed wall, then the nearest ceiling hook.
+      const ceilingSeats = ceilingCandidates.filter((c) => !c.corridor);
+      let furnished = 0;
+      let count = 0;
+      for (const room of rooms) {
+        if (furnished >= ancientRoomLimit) break;
+        const candidate = wallCandidates.find(
+          ({ seat, roomId, corridor }) =>
+            !corridor &&
+            roomId === room.id &&
+            !occupancy.hasAny(
+              seat.cell.x,
+              seat.cell.y,
+              FloorOccupancyBit.Object | FloorOccupancyBit.Solid,
+            ),
+        );
+        if (!candidate) continue;
+        const { seat } = candidate;
+        const theme = ancientRooms[furnished++ % ancientRooms.length]!;
+        const p = gridToWorld(dungeon, seat.cell, this.tileSize);
+        const yaw = facingRotation(seat.intoDx, seat.intoDy);
+        const offset = wallHugWorldOffset(seat.intoDx, seat.intoDy, this.tileSize, -0.018);
+        const x = p.x + offset.x,
+          z = p.z + offset.z;
+        set.place(
+          theme.wall,
+          "wall",
+          x,
+          1.61 + random.next() * 0.16,
+          z,
+          yaw,
+          0.94 + 0.09 * random.next(),
+        );
+        this.reserveWallObjectCell(seat.cell);
+        // Keep the centre of the tile and both adjoining paths free.
+        const scale = 0.88 + random.next() * 0.1;
+        const bounds = set.place(
+          theme.floor,
+          "floor",
+          x + seat.intoDx * 0.43,
+          0.002,
+          z + seat.intoDy * 0.43,
+          yaw + (random.next() - 0.5) * 0.23,
+          scale,
+        );
+        this.registerSolidBounds(bounds, seat.cell);
+        count += 2;
+        const distance = (cell: GridCell) =>
+          (seat.cell.x - cell.x) ** 2 + (seat.cell.y - cell.y) ** 2;
+        const hook = ceilingSeats
+          .filter((c) => c.roomId === room.id)
+          .sort((a, b) => distance(a.cell) - distance(b.cell))[0];
+        if (!hook) continue;
+        const top = gridToWorld(dungeon, hook.cell, this.tileSize);
+        set.place(
+          theme.ceiling,
+          "ceiling",
+          top.x,
+          this.wallHeight + 0.02,
+          top.z,
+          yaw + (random.next() - 0.5) * 0.75,
+          0.93 + 0.12 * random.next(),
+        );
+        this.reserveCeilingObjectCell(hook.cell);
+        count++;
+      }
+      selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
+      selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
+      this.stats.props += count;
+      return;
+    }
 
     const wallPlacements = selectedWalls.slice(0, wallBudget).map((candidate, index) => ({
       ...candidate,

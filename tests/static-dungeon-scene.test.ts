@@ -279,54 +279,6 @@ describe("StaticDungeonScene", () => {
           ).toBe(true);
         }
       }
-      expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
-      expect(biomeSpriteNodes.length).toBeGreaterThan(0);
-      const distribution = handles.residentFloors[0]!.root.userData
-        .biomeSpriteDecorDistribution as {
-        copiesPerDefinition: { wall: number; ceiling: number };
-        requestedTotal: number;
-        placements: Array<{
-          id: string;
-          surface: string;
-          corridor: boolean;
-          placement?: string;
-          nearWall?: boolean;
-        }>;
-      };
-      const copies = { wall: 3, ceiling: 2 };
-      expect(distribution.copiesPerDefinition).toEqual(copies);
-      expect(distribution.requestedTotal).toBe(46);
-      expect(distribution.placements).toHaveLength(46);
-      const propUsage = new Map<string, number>();
-      for (const placement of distribution.placements) {
-        propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
-      }
-      expect(propUsage.size).toBe(18);
-      expect(
-        new Set(
-          distribution.placements
-            .filter((placement) => placement.surface === "wall")
-            .map((placement) => propUsage.get(placement.id)),
-        ),
-      ).toEqual(new Set([copies.wall]));
-      expect(
-        new Set(
-          distribution.placements
-            .filter((placement) => placement.surface === "ceiling")
-            .map((placement) => propUsage.get(placement.id)),
-        ),
-      ).toEqual(new Set([copies.ceiling]));
-      expect(distribution.placements.some((placement) => placement.corridor)).toBe(true);
-      expect(
-        distribution.placements
-          .filter((placement) => placement.corridor)
-          .every((placement) => placement.surface === "wall" || placement.surface === "ceiling"),
-      ).toBe(true);
-      expect(handles.ceilingBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
-      expect(handles.ceilingBiomeSprites.every((sprite) => sprite.swayAmplitude > 0)).toBe(true);
-      expect(
-        new Set(handles.ceilingBiomeSprites.map((sprite) => sprite.material)).size,
-      ).toBeLessThanOrEqual(4);
       expect(
         handles.residentFloors[0]!.root.children.some((child) =>
           child.name.startsWith("Atmosphere "),
@@ -342,24 +294,109 @@ describe("StaticDungeonScene", () => {
             typeof child.userData.spatialChunkKey === "string" && child.frustumCulled === true,
         ),
       ).toBe(true);
-      expect(
-        new Set(biomeSpriteNodes.map((object) => object.userData.biomeSpriteDecor.surface)),
-      ).toEqual(new Set(["wall", "ceiling"]));
-      for (const object of biomeSpriteNodes) {
-        if (!(object instanceof THREE.Mesh)) continue;
-        const uv = object.geometry.getAttribute("uv");
-        const slot = object.userData.biomeSpriteDecor.slot as number;
-        const column = slot % 7;
-        const row = Math.floor(slot / 7);
-        for (let vertex = 0; vertex < uv.count; vertex++) {
-          expect(uv.getX(vertex)).toBeGreaterThan(column / 7);
-          expect(uv.getX(vertex)).toBeLessThan((column + 1) / 7);
-          expect(uv.getY(vertex)).toBeGreaterThan(1 - (row + 1) / 4);
-          expect(uv.getY(vertex)).toBeLessThan(1 - row / 4);
+      if (moodId === "ancient") {
+        expect(biomeSpriteNodes).toHaveLength(0);
+        const meshes: THREE.InstancedMesh[] = [];
+        group.traverse((o) => {
+          if (o instanceof THREE.InstancedMesh && o.userData.ancientProp) meshes.push(o);
+        });
+        const visible = meshes.filter((o) => o.count > 0);
+        expect(visible).toHaveLength(9);
+        expect(meshes).toHaveLength(18);
+        expect(new Set(visible.map((o) => o.userData.ancientProp.mount))).toEqual(
+          new Set(["wall", "floor", "ceiling"]),
+        );
+        expect(new Set(visible.map((o) => o.material)).size).toBe(1);
+        for (const mesh of visible) {
+          expect(mesh.geometry.index!.count / 3).toBeLessThanOrEqual(2500);
+          expect(mesh.geometry.index!.count / 3).toBeGreaterThanOrEqual(500);
+          for (const values of instanceMatrices(mesh)) {
+            const bounds = mesh.geometry
+              .boundingBox!.clone()
+              .applyMatrix4(new THREE.Matrix4().fromArray(values));
+            if (mesh.userData.ancientProp.mount === "ceiling") {
+              expect(bounds.min.y).toBeGreaterThan(2.5);
+              expect(bounds.max.y).toBeCloseTo(4.4, 1);
+            } else if (mesh.userData.ancientProp.mount === "floor") {
+              expect(bounds.min.y).toBeCloseTo(0, 2);
+              expect(
+                handles.solidColliders.some(
+                  (s) =>
+                    Math.abs(s.minX - bounds.min.x - 0.05) < 0.001 &&
+                    Math.abs(s.minZ - bounds.min.z - 0.05) < 0.001,
+                ),
+              ).toBe(true);
+            }
+          }
         }
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          if (material instanceof THREE.MeshStandardMaterial) expect(material.opacity).toBe(1);
+      } else {
+        expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
+        expect(biomeSpriteNodes.length).toBeGreaterThan(0);
+        const distribution = handles.residentFloors[0]!.root.userData
+          .biomeSpriteDecorDistribution as {
+          copiesPerDefinition: { wall: number; ceiling: number };
+          requestedTotal: number;
+          placements: Array<{
+            id: string;
+            surface: string;
+            corridor: boolean;
+            placement?: string;
+            nearWall?: boolean;
+          }>;
+        };
+        const copies = { wall: 3, ceiling: 2 };
+        expect(distribution.copiesPerDefinition).toEqual(copies);
+        expect(distribution.requestedTotal).toBe(46);
+        expect(distribution.placements).toHaveLength(46);
+        const propUsage = new Map<string, number>();
+        for (const placement of distribution.placements) {
+          propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
+        }
+        expect(propUsage.size).toBe(18);
+        expect(
+          new Set(
+            distribution.placements
+              .filter((placement) => placement.surface === "wall")
+              .map((placement) => propUsage.get(placement.id)),
+          ),
+        ).toEqual(new Set([copies.wall]));
+        expect(
+          new Set(
+            distribution.placements
+              .filter((placement) => placement.surface === "ceiling")
+              .map((placement) => propUsage.get(placement.id)),
+          ),
+        ).toEqual(new Set([copies.ceiling]));
+        expect(distribution.placements.some((placement) => placement.corridor)).toBe(true);
+        expect(
+          distribution.placements
+            .filter((placement) => placement.corridor)
+            .every((placement) => placement.surface === "wall" || placement.surface === "ceiling"),
+        ).toBe(true);
+        expect(handles.ceilingBiomeSprites.every((sprite) => sprite.sharedMaterial)).toBe(true);
+        expect(handles.ceilingBiomeSprites.every((sprite) => sprite.swayAmplitude > 0)).toBe(true);
+        expect(
+          new Set(handles.ceilingBiomeSprites.map((sprite) => sprite.material)).size,
+        ).toBeLessThanOrEqual(4);
+        expect(
+          new Set(biomeSpriteNodes.map((object) => object.userData.biomeSpriteDecor.surface)),
+        ).toEqual(new Set(["wall", "ceiling"]));
+        for (const object of biomeSpriteNodes) {
+          if (!(object instanceof THREE.Mesh)) continue;
+          const uv = object.geometry.getAttribute("uv");
+          const slot = object.userData.biomeSpriteDecor.slot as number;
+          const column = slot % 7;
+          const row = Math.floor(slot / 7);
+          for (let vertex = 0; vertex < uv.count; vertex++) {
+            expect(uv.getX(vertex)).toBeGreaterThan(column / 7);
+            expect(uv.getX(vertex)).toBeLessThan((column + 1) / 7);
+            expect(uv.getY(vertex)).toBeGreaterThan(1 - (row + 1) / 4);
+            expect(uv.getY(vertex)).toBeLessThan(1 - row / 4);
+          }
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          for (const material of materials) {
+            if (material instanceof THREE.MeshStandardMaterial) expect(material.opacity).toBe(1);
+          }
         }
       }
     } finally {
