@@ -213,15 +213,23 @@ export class LocalLightGrid {
       this.color.copy(source.color);
       const gate = source.userData.gateSide !== undefined;
       const intensity = gate ? Math.min(20, source.intensity * 6) : source.intensity;
-      if (gate && hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        this.local(p, intensity, distance);
-        // Fixed light on the other side of the bars, including the locked state.
+      if (gate) {
+        // Light both sides of the bars. Centre the bounce between the jambs
+        // so the exit also reads in profile.
         const angle = source.userData.gateSide as number;
-        p.x -= Math.sin(angle) * 2.36;
-        p.z -= Math.cos(angle) * 2.36;
+        const dx = Math.sin(angle) * 1.18;
+        const dz = Math.cos(angle) * 1.18;
+        if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, intensity, distance);
+        p.x -= dx;
+        p.z -= dz;
+        if (this.ancient) this.spill(dungeon, tile, p, 9, intensity * 2.5, 11);
+        p.x -= dx;
+        p.z -= dz;
+        if (!this.ancient) this.spill(dungeon, tile, p, 5, intensity * 0.64);
+      } else {
+        const key = this.ancient && source.userData.keyLight;
+        this.spill(dungeon, tile, p, key ? 6 : 4, intensity * (key ? 5 : 0.64));
       }
-      const key = this.ancient && source.userData.keyLight;
-      this.spill(dungeon, tile, p, key ? 6 : gate ? 5 : 4, intensity * (key ? 5 : 0.64));
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, intensity, distance);
     }
     for (const fire of runtime.fires) {

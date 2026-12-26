@@ -2347,13 +2347,13 @@ export class StaticDungeonScene {
     const candidates = dungeon.rooms
       .filter(
         (room) =>
-          room.role === "room" &&
+          (room.role === "room" || (mood.id === "ancient" && room.role === "exit")) &&
           (mood.id === "ancient"
             ? room.width * room.height >= 30
             : room.width >= 5 && room.height >= 5) &&
           Math.hypot(room.center.x - dungeon.spawn.x, room.center.y - dungeon.spawn.y) >= 5,
       )
-      .map((room) => ({ room, tie: random.next() }))
+      .map((room) => ({ room, tie: room.role === "exit" ? 1 : random.next() }))
       .sort((left, right) => left.tie - right.tie);
     const count =
       mood.id === "ancient"
