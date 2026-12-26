@@ -3417,7 +3417,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     if (!REDUCED_MOTION_QUERY.matches) shotStop = 0.034;
   },
   applyPhoenixRevive: () => {
-    world.rescuing = true;
+    world.phoenixAge = -1;
     powerMoment.revive(playerPosition);
   },
   setPhoenixCharges: (charges) => world.setPhoenixCharges(charges),
@@ -3699,7 +3699,8 @@ function frame(now: number): void {
     inputFrame !== null && (controller.getState().locked || pause.pointerFree);
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
     delta = powerMoment.rescueDelta(delta, reducedMotion);
-    if (!powerMoment.inhaling) {
+    if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
+    else {
       world.applyPhoenixRevive(povPost.power.pyre);
       audio.playPhoenixRevive(playerPosition);
       if (!reducedMotion) {

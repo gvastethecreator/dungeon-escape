@@ -141,10 +141,12 @@ export class CreatureReaction {
         break;
       }
       case "fire":
-        push = (this.distance < 2 ? 2.9 : 1.75) * ease(f, 0, 0.28) * (1 - ease(f, 0.46, 1));
-        this.offset.y = hit * 0.52 * weight;
+        push = (this.distance < 2 ? 2.9 : 1.75) * ease(t, 0, 0.31) * (1 - ease(t, 0.53, 1.85));
+        this.offset.y = Math.sin(Math.PI * ease(t, 0, 0.78)) * 0.71 * weight;
         this.roll = this.sign * 0.57 * hit;
-        this.coat.z = ease(t, 0, 0.06) * (1 - ease(f, 0.29, 0.9));
+        this.coat.z =
+          0.67 * ease(t, 0, 0.06) * (1 - ease(t, 0.47, 1.28)) -
+          0.8 * ease(t, 0.64, 1.2) * (1 - ease(f, 0.78, 1));
         this.squat = 0.28 * stagger * motion;
         break;
       case "blast": {

@@ -63,8 +63,8 @@ const surface = /* glsl */ `
   if(clock.y >= 0.0){
     vec3 heart = pyre+vec3(.0,1.03,.0);
     float sphere = distance(world,heart);
-    float pavingHeat = 1.0-smoothstep(.013,.061,abs(world.y-pyre.y));
-    float grout = smoothstep(.43,.74,n.y)*(.42+.58*small.x)*pavingHeat;
+    float pavingHeat = 1.0-smoothstep(.047,.19,abs(world.y-pyre.y));
+    float grout = smoothstep(.31,.68,n.y)*(.35+.65*small.x)*pavingHeat;
     if(fire < .34){
       float age = clock.y;
       float red = smoothstep(.0,.33,age)*(1.0-smoothstep(1.0,1.34,age));
@@ -72,11 +72,11 @@ const surface = /* glsl */ `
       float ledge = readDepth(zMap,coord+vec2(.0019*sign(p.x),Y_SIGN*.0018));
       float edge = smoothstep(.0002,.0019,ledge-depth)*smoothstep(.57,1.33,dist);
       float carbon = smoothstep(.011,.27,l);
-      vec3 printRed = vec3(.42,.006,.003)*(.032+.71*carbon)+vec3(.46,.115,.018)*smoothstep(.34,.78,l);
-      printRed += vec3(.73,.033,.004)*(edge+grout*relief*1.23)*(.54+.46*flood);
+      vec3 printRed = vec3(.42,.006,.003)*(.062+.72*carbon+.13*step(.48,fiber))+vec3(.46,.115,.018)*smoothstep(.34,.78,l);
+      printRed += vec3(.73,.033,.004)*(edge+grout*1.03)*(.54+.46*flood);
       printRed += vec3(.65,.18,.008)*edge*step(.39,fiber);
       c=mix(c,printRed,red*(.31+.69*flood));
-      c+=red*vec3(.15,.002,.001)*abs(p.y*Y_SIGN)*(.35+fiber);
+      c+=red*vec3(.15,.002,.001)*p.y*p.y*(.29+fiber);
     }
     if(fire >= .0){
       float waveDist = sphere-11.5*fire;
@@ -86,9 +86,9 @@ const surface = /* glsl */ `
       vec2 convection = readTile(grain,coord*vec2(2.04,.71)-vec2(.0,Y_SIGN*fire*.29)).xy-vec2(.5);
       vec2 refractUV = p*front*.13+tailHeat*(vec2(.053,.021)*convection+vec2(.009,.004)*sin(27.0*p.yx+fire*5.1))*(.19+edgeHeat);
       c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.87*front,tailHeat*(.21+.56*edgeHeat)));
-      float hot = front*(.27+.55*step(.45,front)+.65*step(.87,front))*(.37+.84*fiber);
-      c+=vec3(1.13,.216,.017)*hot+vec3(.67,.46,.14)*step(.91,front)*small.y;
-      c+=vec3(.94,.085,.008)*tailHeat*grout*(1.0-smoothstep(.03,.12,abs(world.y-pyre.y)))*step(waveDist,.0);
+      float hot = front*(.18+.36*step(.45,front)+.54*step(.87,front))*(.32+.74*fiber)*(.11+.89*max(pavingHeat,smoothstep(1.9,2.5,world.y)));
+      c+=vec3(1.13,.216,.017)*hot+vec3(.67,.46,.14)*step(.91,front)*pavingHeat*small.y;
+      c+=vec3(1.47,.141,.008)*tailHeat*grout*(1.0-smoothstep(.03,.12,abs(world.y-pyre.y)))*step(waveDist,.0);
     }
   }
   if(fire >= 0.0 && fire < 2.6){
@@ -102,7 +102,7 @@ const surface = /* glsl */ `
     float r = fire*11.5;
     float tail = 1.0-smoothstep(1.1,2.6,fire);
     float burn = smoothstep(-0.3,0.55,r-reach+fiber*1.6-0.8)*tail*smoothstep(0.1,0.19,fire);
-    float wave = exp(-abs(r-reach+2.2*fiber-1.0)*0.9)*fade;
+    float wave = exp(-abs(r-reach+2.2*fiber-1.0)*0.9)*fade*(.22+.78*smoothstep(.74,1.2,abs(offset.y-1.06)));
     float heat = (flare*0.14+wave*0.61)*energy*smoothstep(0.09,0.18,fire);
     float charred = burn*(1.0-smoothstep(0.06,0.52,abs(offset.y)))*(1.0-0.84*smoothstep(0.53,1.0,fire)*smoothstep(1.0,3.6,reach));
     c *= 1.0-charred*(0.38+fiber*0.62);

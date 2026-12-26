@@ -278,10 +278,40 @@ export class PowerMatter {
     if (fire) this.ash = 0;
     else this.shock = 0;
   }
-  private eruption(dt: number, reduced: boolean) {
+  private eruption(dt: number, reduced: boolean, age: number, viewer: WorldPoint) {
     this.shock += dt;
     this.ash += dt;
     if (reduced) return;
+    if (age < 1.45) {
+      for (let i = 0; i < 94; i++) {
+        const angle = i * 2.4,
+          q = noise(i + 32);
+        const at = 0.36 + 8 * q;
+        const t = age - at / 11.5;
+        const inward = age < 0;
+        if (!inward && (t < 0 || t > 0.55)) continue;
+        const r = inward ? at * Math.max(0, -age) ** 0.86 : at + 1.68 * t;
+        const y = inward
+          ? 0.08 + noise(i) * 1.49
+          : 0.06 + (0.8 + noise(i) * 3.92) * t - 8.7 * t * t;
+        if (y < 0 || r < 0.42) continue;
+        const size = inward
+          ? 0.014 + 0.019 * q
+          : (0.027 + 0.109 * q) * (1 - smoothstep(0.24, 0.54, t));
+        const p = inward ? viewer : this.pyre;
+        this.piece(
+          p.x + r * Math.sin(angle),
+          y,
+          p.z + r * Math.cos(angle),
+          size,
+          0.58 * size,
+          size * (inward ? 3.68 : 1.5),
+          angle,
+          inward ? 0xff6619 : i % 3 ? 0x453232 : 0xf48028,
+          inward ? 0 : t * 17,
+        );
+      }
+    }
     if (this.shock < 1 && this.ash > 1.35) {
       for (let i = -6; i <= 6; i++)
         for (let j = -6; j <= 6; j++) {
@@ -1015,6 +1045,29 @@ export class PowerMatter {
         }
         continue;
       }
+      if (fire && !a.defeated && t < 1.37) {
+        for (let j = 0; j < 12; j++) {
+          const q = noise(j + Math.floor(a.phase * 16));
+          const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
+          const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
+          const width = (0.042 + 0.055 * q) * hot;
+          const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
+          const spread = (j / 11 - 0.5) * a.baseScale.x * 0.76;
+          const drift = rise * rise * 0.51 - 0.27;
+          this.piece(
+            x + fx.dz * spread + fx.dx * drift,
+            h + fx.offset.y,
+            z - fx.dx * spread + fx.dz * drift,
+            width,
+            width * (2.36 + 1.45 * rise),
+            width,
+            yaw,
+            rise < 0.26 ? 0xffdf6d : rise < 0.61 ? 0xff6716 : 0xb42309,
+            0.4 * rise,
+            2.39 * hot,
+          );
+        }
+      }
       const sand = !ice && !fire && !blast;
       for (let i = 0; i < (sand ? 9 : 22); i++) {
         const seed = i + Math.floor(25 * a.phase),
@@ -1246,7 +1299,7 @@ export class PowerMatter {
     if (!reduced && ward > 14) this.chips(viewer, LUMINOUS_WARD_DURATION_SECONDS - ward);
     this.ground.begin();
     this.airborne(dt, world, viewer, reduced);
-    this.eruption(dt, reduced);
+    this.eruption(dt, reduced, world.phoenixAge, viewer);
     this.hoard(world, reduced);
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();

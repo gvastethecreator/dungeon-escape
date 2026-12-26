@@ -65,6 +65,7 @@ import { EnemyMotionTrailVfx } from "./EnemyMotionTrailVfx";
 import {
   activateAnnihilationPulse,
   annihilationPulseHitsEnemy,
+  ANNIHILATION_PULSE_RADIUS,
   ANNIHILATION_PULSE_REPEL_RADIUS,
   ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER,
 } from "../game/AnnihilationPulse";
@@ -662,7 +663,7 @@ export class DungeonWorld {
     this.collectedKeys.clear();
     this.gateOpen = false;
     this.lockedExitCooldown = 0;
-    this.rescuing = false;
+    this.phoenixAge = Infinity;
     this.elapsed = 0;
     this.ambientTime = 0;
     this.previousEye = undefined;
@@ -881,6 +882,7 @@ export class DungeonWorld {
     activeEnemyRuntime?.advanceTimers(delta, enemiesFrozen);
     if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
     this.dashGuard = Math.max(0, this.dashGuard - delta);
+    if (this.phoenixAge >= 0 && this.phoenixAge < 3.25) this.phoenixAge += delta;
     if (this.dashStartedInput) this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
     this.dashStartedInput = false;
     let resolveGain = 0;
@@ -919,7 +921,9 @@ export class DungeonWorld {
         tileSize: this.tileSize,
         repelRadius: Math.max(
           luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
-          annihilationPulseActive ? ANNIHILATION_PULSE_REPEL_RADIUS : 0,
+          annihilationPulseActive
+            ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
+            : 0,
           handTorchActive ? HAND_TORCH_REPEL_RADIUS : 0,
         ),
         repelSpeedMultiplier: annihilationPulseActive
@@ -1031,8 +1035,39 @@ export class DungeonWorld {
     this.windSpeed = speed;
     for (const actor of this.enemies) {
       const fx = response(actor);
+      if (
+        this.phoenixAge >= 0 &&
+        this.phoenixAge <= 1.06 &&
+        !actor.defeated &&
+        fx.event !== "fire"
+      ) {
+        const r = Math.hypot(
+          actor.position.x - this.phoenixOrigin.x,
+          actor.position.z - this.phoenixOrigin.z,
+        );
+        if (r <= Math.min(1, this.phoenixAge) * ANNIHILATION_PULSE_REPEL_RADIUS) {
+          fx.start("fire", this.phoenixOrigin, 0, 2.63);
+          this.enemySound(actor, "pain");
+        }
+      }
       const age = fx.age;
       fx.update(enemyPlayer, this, delta, speed, this.reducedMotion);
+      if (
+        fx.event === "fire" &&
+        !actor.defeated &&
+        age < 0.74 &&
+        fx.age >= 0.74 &&
+        !actor.pursuer &&
+        actor.baseScale.y <= 1.45 &&
+        fx.distance <= ANNIHILATION_PULSE_RADIUS
+      ) {
+        const hit = activeEnemyRuntime!
+          .worldPositionInto(actor.position, this.residentWorldPosition)
+          .add(fx.offset);
+        if (!this.reducedMotion)
+          this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+        activeEnemyRuntime!.defeat(actor);
+      }
       if (fx.event === "blast" && age < 0.65 && fx.age >= 0.65 && !this.reducedMotion) {
         const hit = activeEnemyRuntime!
           .worldPositionInto(actor.position, this.residentWorldPosition)
@@ -1354,7 +1389,7 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
-    if (this.rescuing) damage = 0;
+    if (this.phoenixAge < 3.25) damage = 0;
     out.damage = damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
@@ -1378,7 +1413,8 @@ export class DungeonWorld {
   }
 
   private previousEye?: THREE.Vector3;
-  rescuing = false;
+  phoenixAge = Infinity;
+  private readonly phoenixOrigin = new THREE.Vector3();
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
@@ -1550,6 +1586,7 @@ export class DungeonWorld {
         reducedMotion: this.reducedMotion,
         moodId: this.activeMood.id,
         delta: ambientDelta,
+        phoenixAge: this.reducedMotion ? undefined : this.phoenixAge,
         vortex: this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
         elapsed: this.ambientTime,
         viewerPosition,
@@ -1725,18 +1762,11 @@ export class DungeonWorld {
     return hasPhoenixCharge(this.powers.phoenixCharges);
   }
 
-  /**
-   * Host calls after a lethal hit spends a phoenix charge in RunSession.
-   * Arms annihilation pulse only — no ambient phoenix motes while equipped.
-   */
-  applyPhoenixRevive(viewer: { x: number; y: number; z: number }): void {
-    this.rescuing = false;
+  /** Release the wave once the real-time intake has finished. */
+  applyPhoenixRevive(viewer: THREE.Vector3): void {
+    this.phoenixAge = 0;
+    this.phoenixOrigin.copy(viewer);
     this.matter?.strike(viewer, true);
-    this.powers.phoenixCharges = 0;
-    for (const a of this.enemies) {
-      const d = Math.hypot(a.position.x - viewer.x, a.position.z - viewer.z);
-      if (d < 10) response(a).start("fire", viewer, d < 1.52 ? 0 : 0.08 + d / 7.6, 1.35);
-    }
     activateAnnihilationPulse(this.powers.annihilationPulse);
   }
 
