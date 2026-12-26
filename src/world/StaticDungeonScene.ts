@@ -2418,10 +2418,10 @@ export class StaticDungeonScene {
     return getDungeonMaterialVariant(this.materials.iron, "ancient-chain", (iron) => {
       // The dark iron map catches grazing light through the links' actual
       // normals. Only the faint oxide remains on the unlit side.
-      iron.color.setHex(0xe3d3bf).multiplyScalar(4.6);
-      iron.emissive.setHex(0x9d7564);
+      iron.color.setHex(0xc1e2ff).multiplyScalar(4.2);
+      iron.emissive.setHex(0x818795);
       iron.emissiveMap = iron.map;
-      iron.emissiveIntensity = 0.26;
+      iron.emissiveIntensity = 0.17;
       iron.metalness = 0.24;
       iron.roughness = 0.38;
       iron.envMapIntensity = 0.84;
