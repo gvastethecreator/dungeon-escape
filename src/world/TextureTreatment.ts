@@ -594,10 +594,12 @@ float bfFbm( vec2 p ) {
           // Local height and slope split the virtual source into bright facets.
           float plane = 1.0-smoothstep(0.05,0.15,vBfWorldPos.y);
           vec2 slope = texture2D(normalMap,vNormalMapUv).xy*2.0-1.0;
-          vec3 reflected = texture2D(uReflection,uvLight+slope*uWindow.z*0.74).rgb;
+          vec4 reflected = texture2D(uReflection,uvLight+slope*uWindow.z*0.74);
           float facets = 0.035+smoothstep(0.095,0.31,abs(slope.x+0.55*slope.y));
           float wetStone = plane * wet * (1.0-spill.a);
-          totalEmissiveRadiance += reflected * (wetStone*facets*1.85);
+          // In ice the coherent reflection dominates the individual facets.
+          facets = mix(facets,0.135 + facets*0.29,reflected.a);
+          totalEmissiveRadiance += reflected.rgb * (wetStone*facets*1.85);
           diffuseColor.rgb *= 1.0 - wet * 0.39;
         #endif
         `,

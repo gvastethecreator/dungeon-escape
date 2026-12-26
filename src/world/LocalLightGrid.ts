@@ -249,6 +249,13 @@ export class LocalLightGrid {
     length: number,
     shift = 0,
   ): void {
+    const ice = this.mood === "frost";
+    if (ice) {
+      // Polished ice stretches the source along the sightline. Keep the
+      // brightest band narrow across it and soften the edges of the pool.
+      width *= 0.82;
+      length *= 1.32;
+    }
     const dx = p.x - view.x,
       dz = p.z - view.z;
     const distance = Math.hypot(dx, dz);
@@ -270,7 +277,8 @@ export class LocalLightGrid {
         if (f <= 0) continue;
         const k = (j * SIZE + i) * 4;
         if (this.mask[k + 3] === 255) continue;
-        const energy = gain * 255 * f * f;
+        const energy = gain * 255 * f * f * (ice ? f : 1);
+        if (ice) this.sheen[k + 3] = 255;
         this.sheen[k] += energy * tint.r;
         this.sheen[k + 1] += energy * tint.g;
         this.sheen[k + 2] += energy * tint.b;
@@ -318,10 +326,10 @@ export class LocalLightGrid {
           viewer,
           p,
           this.color,
-          this.mood === "frost" ? 0.41 : 1.46,
+          this.mood === "frost" ? 0.48 : 1.46,
           0.93,
           4.25,
-          d * 0.46,
+          d * (this.mood === "frost" ? 0.58 : 0.46),
         );
         // Side light at shoulder height catches the silhouette of passers-by.
         this.position.set(p.x, 2.24, p.z);

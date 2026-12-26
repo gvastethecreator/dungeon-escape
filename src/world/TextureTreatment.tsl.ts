@@ -156,10 +156,11 @@ export function enableDungeonSurfaceShaderTsl(
       const slope = texture(material.normalMap, uv().add(tileUvOffset).mul(uvScale))
         .xy.mul(2)
         .sub(1);
-      const reflected = texture(grid.reflection, uvLight.add(slope.mul(window.z).mul(0.74))).rgb;
+      const reflected = texture(grid.reflection, uvLight.add(slope.mul(window.z).mul(0.74)));
       const facets = smoothstep(0.095, 0.31, abs(slope.x.add(slope.y.mul(0.55)))).add(0.035);
       const wetStone = plane.mul(wetMask).mul(spill.a.oneMinus());
-      return bounce.add(reflected.mul(wetStone.mul(facets).mul(1.85)));
+      const response = mix(facets, facets.mul(0.29).add(0.135), reflected.a);
+      return bounce.add(reflected.rgb.mul(wetStone.mul(response).mul(1.85)));
     })();
   } else material.colorNode = base;
   material.customProgramCacheKey = () =>
