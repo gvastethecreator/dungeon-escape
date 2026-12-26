@@ -1,4 +1,4 @@
-import { isFloorCell } from "./generateDungeon";
+import { WALL, isFloorCell } from "./generateDungeon";
 import type { DungeonData, GridCell } from "./types";
 
 export interface WorldPoint {
@@ -314,6 +314,7 @@ function moveAlongAxis(
   isBlockedCell?: CellBlocker,
   colliders: readonly WorldCollider[] = [],
   verticalRange?: VerticalCollisionRange,
+  walls?: WorldPoint,
 ): { position: WorldPoint; blocked: boolean } {
   const steps = Math.max(1, Math.ceil(Math.abs(distance) / (tileSize * 0.25)));
   const increment = distance / steps;
@@ -341,6 +342,27 @@ function moveAlongAxis(
           high = fraction;
         }
       }
+      if (walls) {
+        // Inspect the actual rejected face. A diagonal corner, a sealed floor
+        // cell or a collider flush with the masonry cannot launch a jump.
+        position[axis] = safe + (attempted - safe) * high;
+        const sign = Math.sign(increment);
+        scratchSamplePoint.x = position.x + (axis === "x" ? sign * radius : 0);
+        scratchSamplePoint.z = position.z + (axis === "z" ? sign * radius : 0);
+        const cell = worldToGridInto(dungeon, scratchSamplePoint, tileSize, scratchSampleCell);
+        if (dungeon.grid[cell.y]?.[cell.x] === WALL && !isBlockedCell?.(cell)) {
+          walls[axis] = -sign;
+          for (const collider of colliders) {
+            if (
+              overlapsColliderHeight(collider, verticalRange) &&
+              overlapsWorldCollider(position, radius, collider)
+            ) {
+              walls[axis] = 0;
+              break;
+            }
+          }
+        }
+      }
       if (axis === "x") position.x = safe + (attempted - safe) * low;
       else position.z = safe + (attempted - safe) * low;
       return { position, blocked: true };
@@ -358,7 +380,9 @@ export function moveWithCollision(
   isBlockedCell?: CellBlocker,
   colliders: readonly WorldCollider[] = [],
   verticalRange?: VerticalCollisionRange,
+  walls?: WorldPoint,
 ): CollisionResult {
+  if (walls) walls.x = walls.z = 0;
   const horizontal = moveAlongAxis(
     dungeon,
     start,
@@ -369,6 +393,7 @@ export function moveWithCollision(
     isBlockedCell,
     colliders,
     verticalRange,
+    walls,
   );
   const vertical = moveAlongAxis(
     dungeon,
@@ -380,6 +405,7 @@ export function moveWithCollision(
     isBlockedCell,
     colliders,
     verticalRange,
+    walls,
   );
   return { position: vertical.position, blockedX: horizontal.blocked, blockedZ: vertical.blocked };
 }

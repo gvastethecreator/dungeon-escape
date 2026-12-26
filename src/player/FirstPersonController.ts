@@ -12,7 +12,6 @@ import {
   type WorldCollider,
 } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import { isFloorCell } from "../dungeon/generateDungeon";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import {
   stepCameraMotion,
@@ -33,6 +32,7 @@ import {
   type VerticalMotionState,
 } from "./VerticalMotion";
 import {
+  DEFAULT_WALL_JUMP_CONFIG,
   createWallJumpState,
   resetWallJumpState,
   stepWallJump,
@@ -172,6 +172,7 @@ export interface ControllerUpdate {
 }
 
 interface ControllerOptions {
+  lockedGate?: () => WorldCollider | null;
   constrainMovement?: (
     start: { x: number; z: number },
     end: { x: number; z: number },
@@ -207,6 +208,7 @@ export class FirstPersonController {
   private readonly tileSize: number;
   private readonly eyeHeight: number;
   private readonly radius: number;
+  private readonly lockedGate: ControllerOptions["lockedGate"];
   private readonly constrainMovement: ControllerOptions["constrainMovement"];
   private readonly moveSpeed: number;
   private readonly sprintMultiplier: number;
@@ -255,10 +257,9 @@ export class FirstPersonController {
     normalX: 0,
     normalZ: 0,
   };
-  private readonly wallJumpProbePoint = { x: 0, z: 0 };
-  private readonly wallJumpProbeCell: GridCell = { x: 0, y: 0 };
+  private readonly wallNormals = { x: 0, z: 0 };
   private dungeon: DungeonData | null = null;
-  private readonly blockedCells = new Set<string>();
+  private readonly blockedCells = new Set<number>();
   private solidColliders: WorldCollider[] = [];
   private solidColliderIndex: WorldColliderSpatialIndex | null = null;
   /**
@@ -328,7 +329,7 @@ export class FirstPersonController {
   private readonly movementDelta = { x: 0, z: 0 };
   private readonly collisionVerticalRange: VerticalCollisionRange = { minY: 0, maxY: 0 };
   private readonly isBlockedCell = (cell: GridCell): boolean =>
-    this.blockedCells.has(`${cell.x},${cell.y}`);
+    this.blockedCells.has(cell.y * 65536 + cell.x);
   // Hot-path scratch — getState() mutates these in place instead of allocating.
   private readonly stateScratch: ControllerState = {
     locked: false,
@@ -369,6 +370,7 @@ export class FirstPersonController {
     this.tileSize = options.tileSize ?? 2.4;
     this.eyeHeight = options.eyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT;
     this.radius = options.radius ?? 0.32;
+    this.lockedGate = options.lockedGate;
     this.constrainMovement = options.constrainMovement;
     this.moveSpeed = options.moveSpeed ?? 5.1;
     this.sprintMultiplier = options.sprintMultiplier ?? 1.55;
@@ -445,6 +447,8 @@ export class FirstPersonController {
     const restoreColliders = this.solidColliderIndex
       ? this.solidColliderIndex.queryAroundInto(pose, this.radius, this.activeColliders)
       : this.solidColliders;
+    const gate = this.lockedGate?.();
+    if (gate && overlapsWorldCollider(pose, this.radius, gate)) return false;
     const restored = resolveRestorableControllerPose(this.dungeon, pose, {
       tileSize: this.tileSize,
       eyeHeight: this.eyeHeight,
@@ -483,7 +487,7 @@ export class FirstPersonController {
 
   setBlockedCells(cells: readonly GridCell[]): void {
     this.blockedCells.clear();
-    for (const cell of cells) this.blockedCells.add(`${cell.x},${cell.y}`);
+    for (const cell of cells) this.blockedCells.add(cell.y * 65536 + cell.x);
   }
 
   setSolidColliders(colliders: readonly WorldCollider[]): void {
@@ -763,9 +767,19 @@ export class FirstPersonController {
       response,
       delta,
     );
+    const launch = this.wallJumpState;
+    if (sprinting || landed) launch.exitRemaining = 0;
     if (wallJump.jumped) {
       this.velocity.x = wallJump.velocityX;
       this.velocity.y = wallJump.velocityZ;
+    } else if (launch.exitRemaining > 0) {
+      // Preserve only the outward component. Tangential steering remains live.
+      const nx = launch.usedNormalX;
+      const nz = launch.usedNormalZ;
+      const normal = this.velocity.x * nx + this.velocity.y * nz;
+      const correction = Math.max(0, DEFAULT_WALL_JUMP_CONFIG.awaySpeed - normal);
+      this.velocity.x += nx * correction;
+      this.velocity.y += nz * correction;
     }
     // Knockback decays fast so the shove reads as a hit, not a long slide.
     this.knockVel.x = THREE.MathUtils.damp(this.knockVel.x, 0, 7.5, delta);
@@ -783,6 +797,8 @@ export class FirstPersonController {
       this.collisionVerticalRange.minY = feetY;
       this.collisionVerticalRange.maxY = this.verticalState.y + this.verticalConfig.headClearance;
       this.rebuildActiveColliders();
+      const gate = this.lockedGate?.();
+      if (gate) this.activeColliders.push(gate);
       const result = moveWithCollision(
         this.dungeon,
         this.position,
@@ -792,6 +808,7 @@ export class FirstPersonController {
         this.isBlockedCell,
         this.activeColliders,
         this.collisionVerticalRange,
+        this.wallNormals,
       );
       const wallX = result.position.x;
       const wallZ = result.position.z;
@@ -817,6 +834,9 @@ export class FirstPersonController {
       );
       this.position.set(result.position.x, this.verticalState.y, result.position.z);
       this.distanceTravelled += movedDistance;
+      if (result.position.x !== wallX || result.position.z !== wallZ) {
+        this.wallNormals.x = this.wallNormals.z = 0;
+      }
       blockedX = result.blockedX;
       blockedZ = result.blockedZ;
       if (blockedX) {
@@ -828,7 +848,17 @@ export class FirstPersonController {
         this.knockVel.y = 0;
       }
     }
-    this.updateWallJumpContact(blockedX, blockedZ, totalVx, totalVz);
+    if (moving) {
+      const contact = this.wallJumpContact;
+      const { x, z } = this.wallNormals;
+      const useX = x !== 0 && (!z || Math.abs(totalVx) >= Math.abs(totalVz));
+      contact.touching = blockedX || blockedZ;
+      contact.climbable = !!(x || z);
+      contact.normalX = useX ? x : 0;
+      contact.normalZ = useX ? 0 : z;
+      if ((blockedX && launch.usedNormalX) || (blockedZ && launch.usedNormalZ))
+        launch.exitRemaining = 0;
+    }
 
     const strideLength =
       (sprinting ? 0.92 : 0.76) * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
@@ -934,36 +964,6 @@ export class FirstPersonController {
         this.vaultedColliderIds.delete(index);
       }
     }
-  }
-
-  private updateWallJumpContact(
-    blockedX: boolean,
-    blockedZ: boolean,
-    attemptedVelocityX: number,
-    attemptedVelocityZ: number,
-  ): void {
-    const contact = this.wallJumpContact;
-    contact.touching = false;
-    contact.normalX = 0;
-    contact.normalZ = 0;
-    contact.climbable = false;
-    if (!this.dungeon || (!blockedX && !blockedZ)) return;
-
-    const useX =
-      blockedX && (!blockedZ || Math.abs(attemptedVelocityX) >= Math.abs(attemptedVelocityZ));
-    const axisVelocity = useX ? attemptedVelocityX : attemptedVelocityZ;
-    if (!Number.isFinite(axisVelocity) || Math.abs(axisVelocity) < 1e-4) return;
-    const direction = axisVelocity > 0 ? 1 : -1;
-
-    this.wallJumpProbePoint.x = this.position.x + (useX ? direction * (this.radius + 0.04) : 0);
-    this.wallJumpProbePoint.z = this.position.z + (useX ? 0 : direction * (this.radius + 0.04));
-    worldToGridInto(this.dungeon, this.wallJumpProbePoint, this.tileSize, this.wallJumpProbeCell);
-    contact.touching = true;
-    contact.normalX = useX ? -direction : 0;
-    contact.normalZ = useX ? 0 : -direction;
-    contact.climbable =
-      !isFloorCell(this.dungeon, this.wallJumpProbeCell.x, this.wallJumpProbeCell.y) &&
-      !this.isBlockedCell(this.wallJumpProbeCell);
   }
 
   private rebuildActiveColliders(): void {

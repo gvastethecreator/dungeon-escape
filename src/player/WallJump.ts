@@ -23,15 +23,19 @@ export interface WallJumpConfig {
 }
 
 export const DEFAULT_WALL_JUMP_CONFIG: Readonly<WallJumpConfig> = Object.freeze({
-  upSpeed: 5.8,
-  awaySpeed: 3.4,
+  upSpeed: 6.3,
+  awaySpeed: 6.8,
   graceSeconds: 0.12,
   bufferSeconds: 0.12,
   minHeadroom: 0.04,
   sameNormalDot: 0.98,
 });
 
+// Carry the normal impulse across one 2.4 m passage with the old key held.
+const EXIT_SECONDS = 0.29;
+
 export interface WallJumpState {
+  exitRemaining: number;
   contactRemaining: number;
   contactNormalX: number;
   contactNormalZ: number;
@@ -66,6 +70,7 @@ export interface WallJumpResult {
 
 export function createWallJumpState(): WallJumpState {
   return {
+    exitRemaining: 0,
     contactRemaining: 0,
     contactNormalX: 0,
     contactNormalZ: 0,
@@ -78,6 +83,7 @@ export function createWallJumpState(): WallJumpState {
 }
 
 export function resetWallJumpState(state: WallJumpState): void {
+  state.exitRemaining = 0;
   state.contactRemaining = 0;
   state.contactNormalX = 0;
   state.contactNormalZ = 0;
@@ -118,6 +124,7 @@ export function stepWallJump(
     return out;
   }
 
+  state.exitRemaining = Math.max(0, state.exitRemaining - delta);
   state.jumpBufferRemaining = input.jumpRequested
     ? Math.max(0, config.bufferSeconds)
     : Math.max(0, state.jumpBufferRemaining - delta);
@@ -125,6 +132,7 @@ export function stepWallJump(
   let contactValid = false;
   if (input.contact.touching) {
     const length = Math.hypot(input.contact.normalX, input.contact.normalZ);
+    if (!input.contact.climbable) state.contactRemaining = 0;
     if (length > 1e-4) {
       contactValid = true;
       state.contactRemaining = Math.max(0, config.graceSeconds);
@@ -176,6 +184,7 @@ export function stepWallJump(
   out.normalX = normalX;
   out.normalZ = normalZ;
 
+  state.exitRemaining = EXIT_SECONDS;
   state.used = true;
   state.usedNormalX = normalX;
   state.usedNormalZ = normalZ;

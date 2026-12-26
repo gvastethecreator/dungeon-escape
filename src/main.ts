@@ -519,6 +519,7 @@ async function openUndercroft(): Promise<void> {
 }
 
 const controller = new FirstPersonController(camera, elements.scene, {
+  lockedGate: () => world.getLockedGateCollider(),
   constrainMovement: (start, end, dash) =>
     world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, dash),
   tileSize: TILE_SIZE,

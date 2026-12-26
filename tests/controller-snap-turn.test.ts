@@ -313,8 +313,7 @@ describe("FirstPersonController wall jump", () => {
       }
       expect(touchedWall).toBe(true);
       expect(controller.getState().grounded).toBe(false);
-      mapper.keyUp("KeyW");
-
+      // A held key into the wall must not cancel the launch.
       const beforeWallJumpX = controller.position.x;
       mapper.keyDown("Space");
       const wallJump = controller.update(1 / 60, mapper.update(1 / 60));
@@ -322,7 +321,7 @@ describe("FirstPersonController wall jump", () => {
       expect(wallJump.jumped).toBe(true);
       expect(controller.getState().verticalSpeed).toBeGreaterThan(5);
       for (let frame = 0; frame < 8; frame += 1) controller.update(1 / 60, mapper.update(1 / 60));
-      expect(controller.position.x).toBeLessThan(beforeWallJumpX - 0.15);
+      expect(controller.position.x).toBeLessThan(beforeWallJumpX - 0.8);
 
       mapper.keyDown("Space");
       const airJump = controller.update(1 / 60, mapper.update(1 / 60));

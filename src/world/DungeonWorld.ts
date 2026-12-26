@@ -1588,6 +1588,22 @@ export class DungeonWorld {
     return [...this.solidCells.values()].map((cell) => ({ ...cell }));
   }
 
+  private readonly gateBounds: WorldCollider = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+
+  getLockedGateCollider(): WorldCollider | null {
+    const gate = this.gateRoot;
+    if (!gate || this.gateOpen) return null;
+    const sideways = Math.abs(Math.sin(gate.rotation.y)) > 0.5;
+    const halfX = sideways ? 0.35 : 1.77;
+    const halfZ = sideways ? 1.77 : 0.35;
+    const bounds = this.gateBounds;
+    bounds.minX = this.exitPosition.x - halfX;
+    bounds.maxX = this.exitPosition.x + halfX;
+    bounds.minZ = this.exitPosition.z - halfZ;
+    bounds.maxZ = this.exitPosition.z + halfZ;
+    return bounds;
+  }
+
   getSolidColliders(): WorldCollider[] {
     return this.solidColliders.map((collider) => ({ ...collider }));
   }
