@@ -228,6 +228,15 @@ export class LightingRig {
     return target.copy(this.playerFill.position);
   }
 
+  private flashFill = 0;
+  private flashBeam = 0;
+  flashShotgun(reduced: boolean) {
+    this.flashFill = reduced ? 1.5 : 12;
+    this.playerFill.intensity += this.flashFill;
+    this.flashBeam = reduced ? 4 : 48;
+    this.playerBeam.intensity += this.flashBeam;
+  }
+
   update(
     delta: number,
     player: THREE.Vector3,
@@ -294,17 +303,18 @@ export class LightingRig {
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
     const threatBoost = threat * PLAYER_LANTERN_TUNING.threatBoost;
     this.playerFill.intensity = THREE.MathUtils.damp(
-      this.playerFill.intensity,
+      this.playerFill.intensity - this.flashFill,
       (this.basePlayerLightIntensity + threatBoost * 0.45) * lanternMul,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
-      this.playerBeam.intensity,
+      this.playerBeam.intensity - this.flashBeam,
       (this.basePlayerBeamIntensity + threatBoost) * lanternMul,
       3.2,
       delta,
     );
+    this.flashFill = this.flashBeam = 0;
   }
 
   dispose(): void {

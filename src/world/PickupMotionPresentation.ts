@@ -116,6 +116,12 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     assembly.position.y = Math.sin(phase) * 0.035;
     assembly.rotation.y = Math.atan2(dx, dz) + Math.sin(frame.elapsed * 1.7) * 0.22;
     assembly.scale.setScalar(Math.min(1, Math.hypot(dx, dz) / 1.55));
+  } else if (pickup.shotgunSignal) {
+    pickup.object.position.y = pickup.baseY;
+    pickup.object.rotation.y = Math.atan2(
+      frame.player.x - pickup.object.position.x,
+      frame.player.z - pickup.object.position.z,
+    );
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;

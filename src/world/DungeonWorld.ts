@@ -101,7 +101,8 @@ import {
 } from "../game/RunPowerRuntime";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
-import { ShotgunBlastVfx } from "./ShotgunBlastVfx";
+import { flingShotgunVictim } from "./EnemyPresentation";
+import { ShotgunBlastVfx, shotSurface, type ShotgunImpact } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
 import { ENEMY_ROSTER } from "./EnemySpriteAtlas";
@@ -301,7 +302,7 @@ export class DungeonWorld {
     movementScale: 1,
     traction: 1,
   };
-  private readonly shotgunImpactsScratch: { x: number; y: number; z: number }[] = [];
+  private readonly shotgunImpactsScratch: ShotgunImpact[] = [];
   private readonly shotgunBlastResult = {
     hits: 0,
     impacts: this.shotgunImpactsScratch,
@@ -734,7 +735,7 @@ export class DungeonWorld {
     this.annihilationPulseVfx = new AnnihilationPulseVfx();
     this.detachVfxPointLights(this.annihilationPulseVfx.root);
     this.group.add(this.annihilationPulseVfx.root);
-    this.shotgunBlastVfx = new ShotgunBlastVfx(this.textureLifecycle.textureSink);
+    this.shotgunBlastVfx = new ShotgunBlastVfx();
     this.group.add(this.shotgunBlastVfx.root);
   }
 
@@ -1080,8 +1081,35 @@ export class DungeonWorld {
             : { x: 0, y: 0, z: -1 };
         const blast = this.applyShotgunBlast(player, direction);
         const muzzle = shotgunMuzzleWorldOrigin(player, direction);
+        // Keep the effect on the viewer's side of a wall at point blank range.
+        if (this.dungeon) {
+          const distance = shotSurface(
+            { dungeon: this.dungeon, tile: this.tileSize, height: this.wallHeight },
+            this.activeEnemyRuntime?.localPlayerPosition(player) ?? player,
+            direction,
+            0.56,
+            this.shotNormal,
+          );
+          if (Number.isFinite(distance)) {
+            const scale = Math.max(0, (distance - 0.06) / 0.56);
+            muzzle.x = player.x + (muzzle.x - player.x) * scale;
+            muzzle.y = player.y + (muzzle.y - player.y) * scale;
+            muzzle.z = player.z + (muzzle.z - player.z) * scale;
+          }
+        }
         this.shotgunBlastVfx?.triggerBlast({
           origin: muzzle,
+          eye: player,
+          reduced: this.reducedMotion,
+          room: this.dungeon
+            ? {
+                dungeon: this.dungeon,
+                tile: this.tileSize,
+                height: this.wallHeight,
+                floor:
+                  player.y - (this.activeEnemyRuntime?.localPlayerPosition(player).y ?? player.y),
+              }
+            : undefined,
           direction,
           impacts: blast.impacts,
           seed: this.elapsed * 17.13 + player.x * 3.1 + player.z,
@@ -1317,9 +1345,11 @@ export class DungeonWorld {
         impacts[hits] = impact;
       }
       impact.x = worldPosition.x;
-      impact.y = worldPosition.y + 0.55;
+      impact.y = worldPosition.y;
+      impact.pursuer = !!enemy.pursuer;
       impact.z = worldPosition.z;
-      this.defeatEnemySeat(enemy);
+      flingShotgunVictim(enemy, localOrigin, this.reducedMotion);
+      runtime.defeat(enemy);
       hits += 1;
     }
     impacts.length = hits;
@@ -1463,6 +1493,22 @@ export class DungeonWorld {
 
   get isCullBrandActive(): boolean {
     return isCullBrandOn(this.powers);
+  }
+
+  get shotgunFlash() {
+    return this.shotgunBlastVfx?.flash ?? false;
+  }
+  private readonly shotNormal = new THREE.Vector3();
+  shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
+    if (!this.dungeon) return 0;
+    const distance = shotSurface(
+      { dungeon: this.dungeon, tile: this.tileSize, height: this.wallHeight },
+      this.activeEnemyRuntime?.localPlayerPosition(player) ?? player,
+      direction,
+      1.22,
+      this.shotNormal,
+    );
+    return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
   get shotgunShells(): number {
