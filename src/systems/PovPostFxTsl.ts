@@ -356,7 +356,8 @@ function buildCompositeNode(
     )
       .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
       .mul(dark.mul(mix(float(-0.12), float(-0.05), smoothstep(2.3, 5.5, distanceZ))).add(1))
-      .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0025))));
+      .mul(smoothstep(0.56, 1.32, optical).mul(dark).mul(0.24).oneMinus())
+      .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0016))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
     const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);
     gradedColor.assign(mix(gradedColor, mix(toned, bands.mul(bands), 0.44), gradeWeight));

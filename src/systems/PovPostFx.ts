@@ -391,7 +391,8 @@ export class PovPostFx {
             float middle = smoothstep(0.13,0.48,optical)*(1.0-smoothstep(0.54,1.1,optical));
             float deep = veil*(1.0-smoothstep(1.34,2.1,optical));
             float scatter = dark*smoothstep(0.0007,0.023,luma(surround));
-            gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0025);
+            gradedColor *= 1.0 - 0.24 * smoothstep(0.56,1.32,optical) * dark;
+            gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0016);
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;

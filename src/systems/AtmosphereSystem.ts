@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import type { LocalLightGrid } from "../world/LocalLightGrid";
+import { roomLight } from "./LivingLight";
 import { createSeededRandom } from "../core/random";
 import { FLOOR } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
@@ -45,7 +47,8 @@ interface MistBank {
   baseY: number;
   phase: number;
   baseOpacity: number;
-  currentOpacity: number;
+  baseX: number;
+  baseZ: number;
 }
 
 interface SoftGroundFog {
@@ -217,7 +220,11 @@ export class AtmosphereSystem {
   private readonly mistTexture: THREE.Texture;
   private readonly dustTexture: THREE.Texture;
   private readonly mistBanks: MistBank[] = [];
-  private mistBankMaterial: THREE.SpriteMaterial | null = null;
+  private readonly mistColor = new THREE.Color();
+  private readonly spill = new THREE.Color();
+  private readonly flame = new THREE.Color();
+  private wake = 0;
+  private lamp = 0;
   private softGroundFog: SoftGroundFog | null = null;
   private supportParticles: THREE.Points | THREE.Sprite | null = null;
   private signatureParticles: THREE.Points | THREE.Sprite | null = null;
@@ -276,10 +283,12 @@ export class AtmosphereSystem {
 
     // Soft wisps through the column — dual-layer height bias (ground + air).
     const bankCount = Math.min(18, Math.max(9, Math.round(rooms.length * 0.6)));
-    const wispColor = fogVolumeColor(mood);
-    this.mistBankMaterial = new THREE.SpriteMaterial({
+    this.wake = this.lamp = 0;
+    this.mistColor.copy(fogVolumeColor(mood));
+    this.flame.setHex(roomLight[mood.id].fire);
+    const mist = {
       map: this.mistTexture,
-      color: wispColor,
+      color: this.mistColor,
       transparent: true,
       opacity: 1,
       depthWrite: false,
@@ -287,7 +296,7 @@ export class AtmosphereSystem {
       fog: true,
       toneMapped: true,
       blending: THREE.NormalBlending,
-    });
+    } as const;
     for (let index = 0; index < bankCount; index += 1) {
       const room = rooms[index % Math.max(1, rooms.length)];
       if (!room) continue;
@@ -301,7 +310,7 @@ export class AtmosphereSystem {
         0.48 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_AIR * baseY);
       const baseOpacity =
         (0.018 + heightFade * 0.055) * mood.dustOpacityScale * (mood.id === "frost" ? 1.55 : 1);
-      const sprite = new THREE.Sprite(this.mistBankMaterial);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial(mist));
       sprite.position.set(
         center.x + (random.next() - 0.5) * room.width * this.tileSize * 0.48,
         baseY,
@@ -315,14 +324,10 @@ export class AtmosphereSystem {
         baseY,
         phase: index * 1.71,
         baseOpacity,
-        currentOpacity: baseOpacity,
+        baseX: sprite.position.x,
+        baseZ: sprite.position.z,
       };
-      sprite.onBeforeRender = () => {
-        const material = this.mistBankMaterial;
-        if (material && material.opacity !== bank.currentOpacity) {
-          material.opacity = bank.currentOpacity;
-        }
-      };
+      sprite.material.opacity = baseOpacity;
       this.group.add(sprite);
       this.mistBanks.push(bank);
     }
@@ -362,9 +367,22 @@ export class AtmosphereSystem {
   /**
    * @param viewerPosition Player/camera XZ follow target for the local fog volume.
    */
-  update(delta: number, viewerPosition?: THREE.Vector3Like, animate = true): void {
+  update(
+    delta: number,
+    viewerPosition?: THREE.Vector3Like,
+    animate = true,
+    grid?: Pick<LocalLightGrid, "sampleAir">,
+    torch = false,
+    reduced = false,
+  ): void {
     if (animate) this.elapsed += delta;
     if (viewerPosition) {
+      const travel = Math.hypot(viewerPosition.x - this.viewer.x, viewerPosition.z - this.viewer.z);
+      // Ignore floor changes and teleports. Leave a short wake after a sprint.
+      const speed = animate && travel < 1.5 && delta > 0 ? travel / delta : 0;
+      this.wake = reduced
+        ? 0
+        : THREE.MathUtils.damp(this.wake, THREE.MathUtils.smoothstep(speed, 2.6, 6.4), 5, delta);
       this.viewer.set(viewerPosition.x, viewerPosition.y, viewerPosition.z);
       if (this.softGroundFog) {
         this.softGroundFog.mesh.position.x = viewerPosition.x;
@@ -386,11 +404,22 @@ export class AtmosphereSystem {
       return;
     }
     const clearFade = 1 - this.fogClearPulse * 0.94;
+    this.lamp = THREE.MathUtils.damp(this.lamp, torch ? 1 : 0, 12, delta);
     for (const bank of this.mistBanks) {
-      bank.sprite.position.y = bank.baseY + Math.sin(this.elapsed * 0.34 + bank.phase) * 0.1;
-      bank.currentOpacity =
-        (bank.baseOpacity + (Math.sin(this.elapsed * 0.47 + bank.phase) * 0.5 + 0.5) * 0.02) *
-        clearFade;
+      const { position, material } = bank.sprite;
+      const phase = this.elapsed * 0.31 + bank.phase;
+      const drift = reduced ? 0 : 1;
+      position.x = bank.baseX + Math.sin(phase) * 0.81 * drift;
+      position.y = bank.baseY + Math.sin(phase * 1.4) * 0.12 * drift;
+      position.z = bank.baseZ + Math.cos(phase * 0.73) * 0.56 * drift;
+      if (grid) {
+        grid.sampleAir(position.x, position.z, this.spill);
+        this.spill.multiplyScalar(0.38).add(this.mistColor);
+        material.color.lerp(this.spill, 1 - Math.exp(-delta * 5));
+      }
+      const distance = position.distanceTo(this.viewer);
+      const near = THREE.MathUtils.smoothstep(distance, 1.5, 4.5);
+      material.opacity = (bank.baseOpacity + (Math.sin(phase) + 1) * 0.012) * clearFade * near;
     }
     if (this.softGroundFog) {
       const fogHandles = softGroundFogHandles(this.softGroundFog.material);
@@ -411,6 +440,8 @@ export class AtmosphereSystem {
       if (!handles) continue;
       handles.uTime.value = this.elapsed;
       handles.uViewer.value.copy(this.viewer);
+      handles.uDraft.value = this.wake;
+      handles.uLamp.value.copy(this.flame).multiplyScalar(this.lamp);
     }
   }
 
@@ -567,12 +598,8 @@ export class AtmosphereSystem {
       if ((object as THREE.Points).isPoints) (object as THREE.Points).geometry.dispose();
       const material = object.material;
       const materials = Array.isArray(material) ? material : material ? [material] : [];
-      for (const entry of materials) {
-        if (entry !== this.mistBankMaterial) entry.dispose();
-      }
+      for (const entry of materials) entry.dispose();
     }
-    this.mistBankMaterial?.dispose();
-    this.mistBankMaterial = null;
     this.mistBanks.length = 0;
     this.supportParticles = null;
     this.signatureParticles = null;

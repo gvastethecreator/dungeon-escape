@@ -75,6 +75,18 @@ export class LocalLightGrid {
     runtime.root.add(...this.pool);
   }
 
+  /** Reuse the occluded spill map for mist. The grid is in linear RGB. */
+  sampleAir(x: number, z: number, target: THREE.Color): void {
+    const i = Math.floor((x - this.transform.x) / STEP);
+    const j = Math.floor((z - this.transform.y) / STEP);
+    if (!this.enabled || i < 1 || j < 1 || i >= SIZE - 1 || j >= SIZE - 1) {
+      target.setRGB(0, 0, 0);
+      return;
+    }
+    const k = (j * SIZE + i) * 4;
+    target.setRGB(this.data[k]! / 255, this.data[k + 1]! / 255, this.data[k + 2]! / 255);
+  }
+
   private rebuildMask(dungeon: DungeonData, tile: number): void {
     this.mask.fill(0);
     for (let i = 1; i < SIZE - 1; i++)
