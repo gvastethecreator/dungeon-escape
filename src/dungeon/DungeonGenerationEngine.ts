@@ -2,8 +2,7 @@ import { hashSeed } from "../core/random";
 import { resolveDungeonMood } from "../systems/DungeonMood";
 import { parseBiomeId } from "../systems/BiomeIdentity";
 import type { DungeonParams } from "../domain/core";
-import { generateDungeon } from "./generateDungeon";
-import { MAX_DUNGEON_FLOORS } from "./generateDungeonFloors";
+import { generateDungeonFloor } from "./generateDungeonFloors";
 import type { DungeonData, DungeonOptions } from "./types";
 
 export interface DungeonGenerationRequest {
@@ -49,18 +48,7 @@ function resolveGenerationSeed(request: DungeonGenerationRequest): string {
 export function generateDungeonBuild(request: DungeonGenerationRequest): DungeonGenerationResult {
   const rootSeed = resolveGenerationSeed(request);
   const options = generationOptions(request, rootSeed);
-  const count = Number.isFinite(request.floorCount)
-    ? Math.min(MAX_DUNGEON_FLOORS, Math.max(1, Math.trunc(request.floorCount!)))
-    : 1;
-  const index = Number.isFinite(request.activeFloor)
-    ? Math.min(count - 1, Math.max(0, Math.trunc(request.activeFloor!)))
-    : 0;
-  const seed = index === 0 ? rootSeed : `${rootSeed}:F${index + 1}`;
-  const dungeon = generateDungeon(seed, options);
-  if (count > 1) {
-    dungeon.floor = { index, number: index + 1, count, rootSeed };
-    dungeon.topologySignature += `:floor=${index + 1}/${count}`;
-  }
+  const dungeon = generateDungeonFloor(rootSeed, options, request.floorCount, request.activeFloor);
   return { dungeon, options };
 }
 

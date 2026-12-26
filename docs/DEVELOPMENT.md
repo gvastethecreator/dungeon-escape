@@ -69,7 +69,7 @@ when their sampling settings match. Keep source readiness and disposal in `Asset
 
 Campaigns and the Undercroft call the same synchronous TypeScript generator in `mapgen/index.ts`
 through `src/dungeon/generateDungeon.ts`. `src/undercroft/` is the map editor behind Custom Run.
-It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` builds a deterministic sequence of maps. `roomBeats.ts` assigns room roles by ID.
+It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` generates only the requested map from the campaign seed and index. `roomBeats.ts` assigns room roles by ID.
 
 Each map has a bone key, an iron key, an eye key and a crown key. `QuestState` opens the gate when all four distinct IDs have been collected. Each gate loads the next map in a new scene. Campaigns continue into the next biome. Only the last gate ends a campaign. The gate on a custom map ends that run.
 
