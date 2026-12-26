@@ -1,7 +1,5 @@
 import * as THREE from "three";
 
-export const GUST_COUNT = 29;
-
 // Strip colours come from a fixed palette. Linearize each swatch once.
 const palette = new Map<number, THREE.Color>();
 function pigment(hex: number) {
@@ -75,42 +73,6 @@ export class Footprints {
     this.point(xx - c * b, yy, zz + s * b, energy * 0.64);
     this.point(x + c * a, y, z - s * a, energy);
     this.point(xx + c * b, yy, zz - s * b, energy * 0.91);
-  }
-  gust(
-    x: number,
-    z: number,
-    dx: number,
-    dz: number,
-    side: number,
-    phase: number,
-    size: number,
-    heat: number,
-  ) {
-    const across = side * (0.12 + 0.14 * Math.sin(phase * 4));
-    const tint = phase % 3 === 1 ? 0xc3864e : 0xf4cea0;
-    for (let i = 0; i < 6; i++) {
-      if ((i + phase) % 4 === 0) continue;
-      const u = i / 6,
-        reach = (u - 0.5) * size * 1.86;
-      const px = x + dx * reach + dz * across * u,
-        pz = z + dz * reach - dx * across * u;
-      const y = 0.047 + size * (0.169 + 0.136 * Math.sin(phase * 4)) * (1 - u * u);
-      const w = 0.024 * size * (1 - u * 0.74);
-      this.strip(
-        px,
-        Math.abs(y),
-        pz,
-        px + dx * size * 0.26 + (dz * across) / 6,
-        Math.abs(y + 0.016 * Math.cos(phase + i)),
-        pz + dz * size * 0.26 - (dx * across) / 6,
-        dz,
-        dx,
-        w,
-        w * 0.55,
-        tint,
-        heat,
-      );
-    }
   }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),

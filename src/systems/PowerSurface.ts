@@ -1,3 +1,4 @@
+import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
 import { fireGLSL, fireWGSL } from "./OrganicFire";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
@@ -218,24 +219,43 @@ const surface = /* glsl */ `
       float heat=(1.0-smoothstep(11.5,12.0,t))*(0.34+exp(-t*4.1)+exp(-abs(t-10.1)*5.0));
       lit+=paving*heat*exp(-edge*54.0)*(ember+white*small.y)*rock;
     }
-    if(blessings[3].w>=0.0 && paving>0.0 && motion>0.0 && dist<6.0){
-      float t = blessings[3].w;
-      float speed=clamp(blessings[3].y/10.0,0.0,1.0);
-      vec2 drift=blessings[3].xz;
-      float along=dot(ray.xz,drift);
-      float lateral=dot(ray.xz,vec2(-drift.y,drift.x));
-      vec2 tile=floor(vec2(along,lateral)*37.0)/37.0;
-      float eddy=tile.x*.84+t*motion*3.84;
-      vec4 grit=readTile(grain,vec2(eddy*.11,tile.y*.37));
-      float kick=smoothstep(.66,1.0,speed);
-      float wind=abs(tile.y)+.21*sin(eddy*2.6+tile.y*3.8)+.2*(grit.r-.5);
-      float tear=abs(wind-.72-.16*tile.x)+.32*abs(grit.w-.49);
-      float dust=fract(eddy*.66+grit.r*.45+.27*sin(tile.y*18.0)+.21*tile.y);
-      float streak=(step(tear,.31)*.17+step(tear,.23)*.31+step(tear,.105)*.65)*smoothstep(.15,.83,dust);
-      float gap=10.0;
-      for(int idx=0;idx<4;idx++){gap=min(gap,length(world.xz-paws[idx].xy));}
-      float wake=smoothstep(.24,.92,gap+.33*(small.r-.55))*smoothstep(-.5,.71,along)*(1.0-smoothstep(2.6,4.5,along));
-      lit+=vec3(.71,.29,.045)*paving*wake*streak*speed*(.06+.145*kick)*motion;
+    if(blessings[3].w>=0.0 && motion>0.0 && dist>.42){
+      float t=blessings[3].w;
+      float travel=omens[1].x;
+      float speed=omens[1].y;
+      float puff=omens[1].w;
+      float strength=smoothstep(.0,.29,t)*smoothstep(.0,1.0,${MOBILITY_BOOST_DURATION_SECONDS.toFixed(1)}-t)*smoothstep(.42,1.04,dist);
+      vec2 dir=blessings[3].xz;
+      float along=dot(ray.xz,dir);
+      float side=dot(ray.xz,vec2(-dir.y,dir.x));
+      float flank=smoothstep(.06,.42,abs(p.x));
+      float kick=max(.0,omens[1].z*sign(side));
+      // Follow a low sheet of lifted dust. The ray bends it upwards at the sides.
+      float down=-p.y*Y_SIGN;
+      float reach=2.88/max(dist,.01);
+      float fan=length(vec2(p.x*1.62,down*.52));
+      vec2 flow=vec2(.36*along*reach+travel*.69-1.73*fan,down*(1.18-.58*flank)+.22*side*reach+.36*abs(p.x));
+      float roll=fireNoise(flow*vec2(1.22,1.71)+vec2(.0,travel*.39));
+      flow.y+=.34*(roll-.5)+.17*sin(flow.x*2.71+side*reach*.61);
+      vec2 billow=vec2(fireNoise(flow*vec2(2.1,4.1)),fireNoise(flow.yx*vec2(5.2,1.34)))-vec2(.5);
+      vec2 curl=flow*vec2(6.43,10.87)+billow*1.71;
+      float fluff=fireNoise(curl);
+      float grit=fireNoise(curl*3.5+vec2(fluff))+ .58*(fireNoise(curl*7.3)-.5);
+      float dust=smoothstep(.1,.87,.42*roll+.43*fluff+.54*billow.x+.19*billow.y+.26*grit);
+      float veil=exp(-2.76*abs(down-.65+.42*flank+.58*billow.y));
+      float rim=flank*veil*smoothstep(-.34,.19,down+.13);
+      float settling=smoothstep(.02,.21,abs(p.x))*(.69+.31*flank);
+      float tread=abs(abs(side)+.42*billow.y-.68-.17*max(.0,along));
+      float lowWake=paving*exp(-tread*2.45)*(1.0-smoothstep(2.3,5.2,dist));
+      float lift=.092+speed*.85+puff*.51+kick*.32;
+      float fog=clamp((rim*1.1+lowWake*.62)*dust*lift*strength*settling,.0,.74);
+      float bend=strength*flank*speed;
+      vec2 uv=coord+bend*(billow*.013-p*(.022+.026*puff));
+      vec3 bent=readScene(beauty,uv);
+      float glare=smoothstep(.16,.64,max(bent.r,source.r));
+      lit=mix(lit,bent,bend*.51*(1.0-glare));
+      vec3 sand=vec3(.21,.116,.066)*(.22+.56*fluff+.54*grit+.84*relief);
+      lit=mix(lit,sand,fog*(1.0-.87*glare));
     }
     if(afflictions[1].w>=0.0 && dist>1.0){
       vec2 toward=ray.xz/max(.001,length(ray.xz));

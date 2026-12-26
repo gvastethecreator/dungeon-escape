@@ -3777,7 +3777,7 @@ function frame(now: number): void {
   const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion);
+  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, result);
   playView.update({
     delta,
     seconds: now * 0.001,

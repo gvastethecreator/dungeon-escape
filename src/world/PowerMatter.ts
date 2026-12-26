@@ -1,7 +1,7 @@
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { gateLift } from "./GateKit";
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
-import { Footprints, GUST_COUNT } from "./Footprints";
+import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import { response } from "./PowerReactions";
@@ -1089,24 +1089,25 @@ export class PowerMatter {
         fire = fx.event === "fire",
         blast = fx.event === "blast";
       if (fx.event === "wind") {
+        if (reduced) continue;
         for (let j = 0; j < 32; j++) {
           const q = noise(j + Math.floor(a.phase * 41));
           const f = t - 0.16 * q;
           if (f < 0 || f > 0.52) continue;
           const distance = (f * 5 - 0.64) * motion;
           const side = (0.23 + 0.49 * q) * (j % 2 ? 1 : -1);
-          const height = 0.03 + Math.sin(f * 6) * (0.28 + 0.99 * noise(j + 19)) * motion;
-          const size = (0.011 + 0.027 * noise(j + 6)) * Math.sin(f * 6);
+          const height = 0.03 + Math.sin(f * 6) * (0.11 + 0.61 * noise(j + 19)) * motion;
+          const size = (0.003 + 0.012 * noise(j + 6)) * Math.sin(f * 6);
           const dir = world.windDirection;
-          this.piece(
+          this.shell(
             x + dir.x * distance + dir.y * side,
             height,
             z + dir.y * distance - dir.x * side,
-            size,
-            size * 0.7,
-            size,
             yaw,
-            0xc7a171,
+            size,
+            size * 0.58,
+            size * 0.82,
+            0x8d684b,
             j + f * 9,
           );
         }
@@ -1204,9 +1205,9 @@ export class PowerMatter {
       const { x: dx, y: dz } = world.windDirection;
       const speed = Math.min(1, world.windSpeed / 13);
       const dungeon = world.getActiveEnemyRuntime()?.dungeon;
-      this.sandTravel += dt * (0.83 + speed * 3.4);
+      this.sandTravel += dt * (0.37 + speed * 1.98);
       if (speed > 0.04)
-        for (let i = 0; i < GUST_COUNT; i++) {
+        for (let i = 0; i < 29; i++) {
           const side = i % 2 ? 1 : -1;
           const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
           const ahead = 4.82 - 5.39 * phase;
@@ -1227,19 +1228,19 @@ export class PowerMatter {
             (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
           )
             continue;
-          this.ground.gust(x, z, dx, dz, side, i, size, 0.48 + 0.49 * speed);
           for (let j = 0; j < 2; j++) {
             const q = noise(i * 7 + j),
-              w = (0.021 + 0.046 * q) * size;
-            this.piece(
+              w = (0.007 + 0.026 * q) * size,
+              hop = Math.abs(Math.sin(phase * (6.4 + 3.7 * q)));
+            this.shell(
               x + dz * side * q * 0.31 + dx * q,
-              size * (0.055 + q * 0.34) * Math.sin(phase * Math.PI),
+              w + size * (0.083 + q * 0.36) * hop * (1 - phase),
               z - dx * side * q * 0.31 + dz * q,
-              w,
-              w * 0.77,
-              w * 0.9,
               i,
-              0xa37a4e,
+              w,
+              w * 0.53,
+              w * 0.86,
+              i % 3 ? 0x735342 : 0x39261d,
               phase * 14,
             );
           }
