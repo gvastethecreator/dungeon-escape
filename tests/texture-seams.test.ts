@@ -184,10 +184,10 @@ describe("texture seam treatment", () => {
     const tsl = await Bun.file(
       new URL("../src/world/TextureTreatment.tsl.ts", import.meta.url),
     ).text();
-    expect(tsl).toContain("const base = materialColor.mul(dungeonSurfaceMacroVariation())");
+    expect(tsl).toContain("materialColor.mul(dungeonSurfaceMacroVariation(material))");
     expect(tsl).toContain("else material.colorNode = base");
     expect(tsl).toContain("const stone = base.rgb.mul(");
-    expect(tsl).toContain("material.colorNode = vec4(stone, 1)");
+    expect(tsl).toContain("material.colorNode = vec4(stone.mul(wetMask.mul(0.39).oneMinus()), 1)");
     expect(tsl).toContain('attribute("aTileUvOffset", "vec2" as const)');
     expect(tsl).toContain("materialColor");
 

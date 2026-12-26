@@ -18,6 +18,15 @@ import { BIOME_SPRITE_DECOR_ATLAS_SIZE } from "./BiomeSpriteDecorContract";
 import { biomeSpriteDecorTextureUrl } from "./BiomeSpriteDecorCatalogs.generated";
 import { uncannyWallAtlasUrl } from "./UncannyWallCatalog.generated";
 
+/** Tangent normals (RGB) and height (A), shared by all instances. */
+const sheets = new WeakMap<THREE.Texture, THREE.Texture>();
+export function spriteRelief(map: THREE.Texture): THREE.Texture | null {
+  return sheets.get(map) ?? null;
+}
+export function hasRelief(mood: string): boolean {
+  return mood === "ancient" || mood === "frost" || mood === "backrooms";
+}
+
 export interface AtlasFrame {
   x: number;
   y: number;
@@ -131,9 +140,9 @@ function biomePath(
 }
 
 const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
-  ancient: { floor: 0.38, wall: 0.42, ceiling: 0.28 },
+  ancient: { floor: 0.34, wall: 0.42, ceiling: 0.28 },
   molten: { floor: 0.34, wall: 0.36, ceiling: 0.26 },
-  frost: { floor: 0.52, wall: 0.42, ceiling: 0.3 },
+  frost: { floor: 0.48, wall: 0.42, ceiling: 0.3 },
   grim: { floor: 0.38, wall: 0.38, ceiling: 0.3 },
   verdant: { floor: 0.36, wall: 0.38, ceiling: 0.29 },
   ash: { floor: 0.36, wall: 0.42, ceiling: 0.29 },
@@ -182,7 +191,12 @@ function loadBiomeLayer(
     (loaded) =>
       liftTextureLuminanceSource(loaded, {
         targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-        contrast: mood === "obsidian" || mood === "fungal" ? 1.5 : 1.35,
+        contrast:
+          mood === "backrooms" && surface === "floor"
+            ? 0.78
+            : mood === "obsidian" || mood === "fungal"
+              ? 1.5
+              : 1.35,
         gamma: 0.82,
       }),
   );
@@ -284,12 +298,22 @@ export class AssetLibrary {
    * UVs to a slot, avoiding 28 full-atlas texture uploads for one mood.
    */
   biomeSpriteDecorAtlas(mood: DungeonMoodId): THREE.Texture {
-    return this.atlasFrame(biomeSpriteDecorTextureUrl(mood), BIOME_SPRITE_DECOR_ATLAS_SIZE, {
+    const map = this.atlasFrame(biomeSpriteDecorTextureUrl(mood), BIOME_SPRITE_DECOR_ATLAS_SIZE, {
       x: 0,
       y: 0,
       w: BIOME_SPRITE_DECOR_ATLAS_SIZE[0],
       h: BIOME_SPRITE_DECOR_ATLAS_SIZE[1],
     });
+    if (hasRelief(mood) && !sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
+    return map;
+  }
+
+  private attachRelief(map: THREE.Texture, name: string): void {
+    const relief = this.dataTexture("/assets/textures/relief/" + name);
+    relief.generateMipmaps = false;
+    relief.minFilter = relief.magFilter = THREE.NearestFilter;
+    relief.wrapS = relief.wrapT = THREE.ClampToEdgeWrapping;
+    sheets.set(map, relief);
   }
 
   /** One native 4x4 animation atlas shared by every resident floor of a biome. */
@@ -326,6 +350,8 @@ export class AssetLibrary {
     if (cached) return cached;
     const lifecycle = this.loadLifecycle;
     const texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
+    const mood = animation.src.split("/").pop()!.split("-")[0]!;
+    if (hasRelief(mood)) this.attachRelief(texture, mood + "-enemies.webp");
     texture.name = `${animation.src}#shared-animation-atlas`;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
@@ -339,7 +365,12 @@ export class AssetLibrary {
   }
 
   item(frame: AtlasFrame): THREE.Texture {
-    return this.atlasFrame("/assets/sprites/iron-ash-items.webp", [887, 443], frame);
+    const map = this.atlasFrame("/assets/sprites/iron-ash-items.webp", [887, 443], frame);
+    sheets.set(
+      map,
+      this.atlasFrame("/assets/textures/relief/iron-ash-items.webp", [887, 443], frame, false),
+    );
+    return map;
   }
 
   wallArt(index: number): THREE.Texture {

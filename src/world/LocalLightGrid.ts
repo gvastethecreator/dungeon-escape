@@ -23,6 +23,8 @@ const EXTENT = SIZE * STEP;
 export class LocalLightGrid {
   private readonly data = new Uint8ClampedArray(SIZE * SIZE * 4);
   readonly map = new THREE.DataTexture(new Uint8Array(this.data.buffer), SIZE, SIZE);
+  private readonly sheen = new Uint8ClampedArray(SIZE * SIZE * 4);
+  readonly reflection = new THREE.DataTexture(new Uint8Array(this.sheen.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
   private readonly muzzle = new THREE.Color(0xffa34e);
@@ -40,6 +42,7 @@ export class LocalLightGrid {
 
   constructor() {
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
+    this.reflection.minFilter = this.reflection.magFilter = THREE.LinearFilter;
     this.clear();
   }
 
@@ -49,6 +52,8 @@ export class LocalLightGrid {
     this.sources.length = 0;
     for (const light of this.pool) light.removeFromParent();
     this.data.fill(0);
+    this.sheen.fill(0);
+    this.reflection.needsUpdate = true;
     this.map.needsUpdate = true;
   }
 
@@ -234,6 +239,54 @@ export class LocalLightGrid {
     light.intensity = power;
   }
 
+  // Project the virtual source below the floor onto the viewing ray. Ripple
+  // along that ray, leaving the width narrow across it. Rooms share one atlas.
+  private reflect(
+    view: THREE.Vector3Like,
+    p: THREE.Vector3Like,
+    tint: THREE.Color,
+    gain: number,
+    width: number,
+    length: number,
+    shift = 0,
+  ): void {
+    const ice = this.mood === "frost";
+    if (ice) {
+      // Polished ice stretches the source along the sightline. Keep the
+      // brightest band narrow across it and soften the edges of the pool.
+      width *= 0.82;
+      length *= 1.32;
+    }
+    const dx = p.x - view.x,
+      dz = p.z - view.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.01 || gain < 0.01) return;
+    const ax = dx / distance,
+      az = dz / distance;
+    const center = (distance * 1.62) / (1.62 + Math.max(0.25, p.y)) + shift;
+    const cx = (view.x + ax * center - this.transform.x) / STEP - 0.5;
+    const cz = (view.z + az * center - this.transform.y) / STEP - 0.5;
+    const rx = (Math.abs(ax) * length + width) / STEP,
+      rz = (Math.abs(az) * length + width) / STEP;
+    for (let j = Math.max(1, Math.ceil(cz - rz)); j <= Math.min(SIZE - 2, cz + rz); j++) {
+      const z = (j - cz) * STEP;
+      for (let i = Math.max(1, Math.ceil(cx - rx)); i <= Math.min(SIZE - 2, cx + rx); i++) {
+        const x = (i - cx) * STEP,
+          across = (x * az - z * ax) / width,
+          along = (x * ax + z * az) / length;
+        const f = 1 - across * across - along * along;
+        if (f <= 0) continue;
+        const k = (j * SIZE + i) * 4;
+        if (this.mask[k + 3] === 255) continue;
+        const energy = gain * 255 * f * f * (ice ? f : 1);
+        if (ice) this.sheen[k + 3] = 255;
+        this.sheen[k] += energy * tint.r;
+        this.sheen[k + 1] += energy * tint.g;
+        this.sheen[k + 2] += energy * tint.b;
+      }
+    }
+  }
+
   update(
     runtime: ResidentFloorRuntime,
     dungeon: DungeonData,
@@ -257,6 +310,8 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
+    const reflective = this.mood === "ancient" || this.mood === "frost";
+    if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
@@ -275,13 +330,33 @@ export class LocalLightGrid {
     this.color.setHex(profile.shaft);
     for (const beam of runtime.ambientBeams) {
       const p = beam.position;
+      if (
+        reflective &&
+        beam.visible &&
+        Math.hypot(p.x - viewer.x, p.z - viewer.z) < 16 &&
+        hasGridLineOfSight(dungeon, viewer, p, tile)
+      ) {
+        const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+        this.reflect(
+          viewer,
+          p,
+          this.color,
+          this.mood === "frost" ? 0.48 : 1.46,
+          0.93,
+          4.25,
+          d * (this.mood === "frost" ? 0.58 : 0.46),
+        );
+        // Side light at shoulder height catches the silhouette of passers-by.
+        this.position.set(p.x, 2.24, p.z);
+        this.local(this.position, 4.1, d);
+      }
       if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 21)
         this.spill(
           dungeon,
           tile,
           p,
           profile.radius,
-          this.mood === "ancient" ? 9 : 17,
+          this.mood === "frost" ? 23 : 17,
           2,
           reduced ? 0 : time,
         );
@@ -390,10 +465,45 @@ export class LocalLightGrid {
       if (actor.defeated || actor.scaleY <= 0) continue;
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      if (distance > 16) continue;
+      const rim = this.mood === "ancient" ? actor.batch.geometry.getAttribute("aShaft") : undefined;
+      if (distance > 16) {
+        if (rim && (rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex))) {
+          rim.setXY(actor.instanceIndex, 0, 0);
+          rim.needsUpdate = true;
+        }
+        continue;
+      }
       const shaft = runtime.ambientBeams.find(
         (b) => b.visible && Math.hypot(p.x - b.position.x, p.z - b.position.z) < profile.radius,
       );
+      if (rim) {
+        const reach = profile.radius * 1.5;
+        const source =
+          shaft ??
+          runtime.ambientBeams.find(
+            (b) => b.visible && Math.hypot(p.x - b.position.x, p.z - b.position.z) < reach,
+          );
+        let side = 0,
+          top = 0;
+        if (source && hasGridLineOfSight(dungeon, p, source.position, tile)) {
+          // Project the gap onto this billboard's horizontal and vertical
+          // axes. The edge fades when the shaft passes in front of it.
+          const x = source.position.x - p.x,
+            z = source.position.z - p.z;
+          const span = Math.hypot(x, z);
+          const vx = viewer.x - p.x,
+            vz = viewer.z - p.z;
+          const denom = Math.max(0.01, distance * span);
+          const behind = 1 - THREE.MathUtils.smoothstep((x * vx + z * vz) / denom, -0.4, 0.6);
+          const strength = behind * (1 - THREE.MathUtils.smoothstep(span, 2.5, reach));
+          side = ((x * vz - z * vx) / denom) * strength;
+          top = 0.5 * strength;
+        }
+        if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
+          rim.setXY(actor.instanceIndex, side, top);
+          rim.needsUpdate = true;
+        }
+      }
       if (torch > 0 || shaft) {
         this.shadow(
           shaft && torch < 0.4 ? shaft.position : handLight,
@@ -450,6 +560,8 @@ export class LocalLightGrid {
         spill.z += (p.z - viewer.z) * back;
         spill.y *= 0.43;
         this.local(spill, power, distance);
+        if (reflective && distance < 8)
+          this.reflect(viewer, p, this.color, power * 0.29, 0.31, 1.32);
       }
     }
     const power = Math.max(torch, muzzleFlash);
@@ -460,6 +572,39 @@ export class LocalLightGrid {
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
       this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
       this.shadows(runtime, handLight, power);
+    }
+    if (reflective) {
+      if (power > 0) {
+        // The bulb is at the grip. Its elongated footprint follows the forward
+        // half of the flame, slightly to the right of the sightline.
+        const dx = handLight.x - viewer.x,
+          dz = handLight.z - viewer.z;
+        this.position.set(
+          viewer.x + dx * 0.7 + dz * 0.71,
+          handLight.y,
+          viewer.z + dz * 0.7 - dx * 0.71,
+        );
+        this.reflect(
+          viewer,
+          this.position,
+          this.color,
+          power * (this.mood === "frost" ? 0.46 : 1.18),
+          1.28,
+          4.5,
+          2.6,
+        );
+      }
+      for (const lamp of this.pool)
+        if (lamp.intensity > 0.65)
+          this.reflect(
+            viewer,
+            lamp.position,
+            lamp.color,
+            Math.min(this.mood === "frost" ? 0.39 : 1, lamp.intensity * 0.11),
+            0.55,
+            2.65,
+          );
+      this.reflection.needsUpdate = true;
     }
     this.map.needsUpdate = true;
   }

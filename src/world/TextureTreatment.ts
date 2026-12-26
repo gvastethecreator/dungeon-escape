@@ -549,7 +549,16 @@ float bfFbm( vec2 p ) {
 	vec2 bfQ = bfAn.y > 0.6
 		? vBfWorldPos.xz
 		: ( bfAn.x > bfAn.z ? vBfWorldPos.zy : vBfWorldPos.xy );
-	float bfMacro = bfFbm( bfQ * 0.33 );
+	#ifdef USE_AOMAP
+    // Trade two procedural octaves for the actual stepped depth of the joint.
+    float bfMacro = bfValueNoise(bfQ * 0.33) * 0.875;
+    float relief = texture2D(aoMap, vAoMapUv).r;
+    diffuseColor.rgb *= 0.46 + 0.56 * smoothstep(0.19,0.72,relief);
+    float skirting = 1.0 - smoothstep(0.1,0.13,vBfWorldPos.y);
+    diffuseColor.rgb *= 1.0 - skirting * (1.0 - bfAn.y) * 0.62;
+    #else
+    float bfMacro = bfFbm( bfQ * 0.33 );
+    #endif
 	float bfVar = mix( 0.69, 1.22, bfMacro );
 	// Damp grime band where vertical masonry meets the floor.
 	float bfGrime = (1.0 - smoothstep( 0.04, 1.1, vBfWorldPos.y )) * ( 1.0 - bfAn.y );
@@ -559,12 +568,13 @@ float bfFbm( vec2 p ) {
 `,
       );
     if (grid) {
+      shader.uniforms.uReflection = { value: grid.reflection };
       shader.uniforms.uSpill = { value: grid.map };
       shader.uniforms.uWindow = { value: grid.transform };
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform sampler2D uSpill;\nuniform vec3 uWindow;",
+          "#include <common>\nuniform sampler2D uReflection;\nuniform sampler2D uSpill;\nuniform vec3 uWindow;",
         )
         .replace(
           "#include <emissivemap_fragment>",
@@ -573,7 +583,25 @@ float bfFbm( vec2 p ) {
         vec4 spill = texture2D(uSpill, uvLight);
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
         float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
-        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade;
+        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade
+        #ifdef USE_AOMAP
+          // Restore bounce away from the hand without washing out nearby mortar.
+          * mix(0.58,mix(1.08,0.74,abs(vBfWorldNormal.y)),smoothstep(1.45,3.1,vViewPosition.z))
+        #endif
+        ;
+        #ifdef USE_AOMAP
+          float wet = 1.0 - smoothstep(0.36,0.64,roughnessFactor);
+          // Local height and slope split the virtual source into bright facets.
+          float plane = 1.0-smoothstep(0.05,0.15,vBfWorldPos.y);
+          vec2 slope = texture2D(normalMap,vNormalMapUv).xy*2.0-1.0;
+          vec4 reflected = texture2D(uReflection,uvLight+slope*uWindow.z*0.74);
+          float facets = 0.035+smoothstep(0.095,0.31,abs(slope.x+0.55*slope.y));
+          float wetStone = plane * wet * (1.0-spill.a);
+          // In ice the coherent reflection dominates the individual facets.
+          facets = mix(facets,0.135 + facets*0.29,reflected.a);
+          totalEmissiveRadiance += reflected.rgb * (wetStone*facets*1.85);
+          diffuseColor.rgb *= 1.0 - wet * 0.39;
+        #endif
         `,
         );
     }

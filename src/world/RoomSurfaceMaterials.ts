@@ -4,6 +4,7 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
+import { hasRelief } from "./AssetLibrary";
 import type { BiomeLayerTextures, BiomeSurfaceTextures } from "./AssetLibrary";
 import { enableDungeonSurfaceShader } from "./TextureTreatment";
 
@@ -214,7 +215,13 @@ function assignLayerMaps(
   material.map = layer.albedo;
   material.normalMap = layer.normal;
   material.roughnessMap = layer.rough;
+  material.aoMap = hasRelief(moodId) ? layer.depth : null;
+  material.aoMapIntensity = 0.68;
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
+  if (material.aoMap)
+    material.normalScale.multiplyScalar(
+      moodId === "backrooms" ? 0.78 : surface === "wall" ? 2.45 : moodId === "frost" ? 0.97 : 1.47,
+    );
   const finish = BIOME_SURFACE_FINISH[moodId][surface];
   material.roughness = finish.roughness;
   material.metalness = 0.02;
@@ -229,7 +236,7 @@ function assignLayerMaps(
   material.needsUpdate = true;
 }
 
-/** Apply DepthAnything-baked PBR stacks for the active biome. */
+/** Apply baked PBR stacks for the active biome. */
 export function applyBiomeMaps(
   materials: Record<SurfaceTheme, RoomSurfaceSet>,
   biome: BiomeSurfaceTextures,

@@ -5,9 +5,10 @@ import { coatWGSL } from "./CreatureCoat";
  */
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
 import * as THREE from "three";
-import { MeshStandardNodeMaterial } from "three/webgpu";
+import { MeshStandardNodeMaterial, type Node } from "three/webgpu";
 import {
   Fn,
+  normalMap,
   sin,
   wgslFn,
   attribute,
@@ -122,7 +123,28 @@ export function createEnemyBillboardMaterialTsl(
     return frozenRgb.mul(mix(vec3(1), tint, float(0.56)));
   })();
   const surface = albedo.mul(shade).mul(min(coat.z, 0).mul(0.94).add(1));
-  nodeMaterial.colorNode = vec4(surface, texel.a);
+  let shaftLight: Node<"vec3"> = vec3(0);
+  if (material.normalMap) {
+    const shape = texture(
+      material.normalMap,
+      atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)),
+    );
+    const shaft = attribute<"vec2">("aShaft", "vec2");
+    const edgeLight = max(float(0), dot(shape.xy.mul(2).sub(1), shaft));
+    shaftLight = vec3(0.16, 0.32, 0.55)
+      .mul(edgeLight)
+      .mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
+    const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
+    nodeMaterial.normalNode = normalMap(
+      vec3(shape.xy.sub(0.5).mul(1.46).add(0.5), shape.z.sub(rim)),
+    );
+    nodeMaterial.roughnessNode = select(
+      eyes.x.greaterThan(0).and(d.lessThan(2.2)),
+      float(0.28),
+      float(0.96),
+    );
+    nodeMaterial.colorNode = vec4(surface.mul(shape.a.mul(0.73).add(0.34)), texel.a);
+  } else nodeMaterial.colorNode = vec4(surface, texel.a);
   nodeMaterial.opacityNode = materialOpacity
     .mul(clamp(visibilityAttr, float(0), float(1)))
     .mul(smoothstep(0.5, 0.92, depth));
@@ -143,6 +165,7 @@ export function createEnemyBillboardMaterialTsl(
     baseRgb,
     emission
       .mul(shade)
+      .add(shaftLight)
       .add(markings)
       .add(mix(red, hotEyes, coat.w))
       .add(

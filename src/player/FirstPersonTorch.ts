@@ -16,6 +16,59 @@ import {
 } from "../world/ProceduralFlameVfx";
 import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFactory";
 
+// The hand light sits inside the basket. Bake its short-range response onto
+// the existing facets instead of letting a point light saturate the mesh.
+function shadeHeldTorch(grip: THREE.Group): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    fog: false,
+    // Mark the solid grip in the same exposure mask as the flame. Keep depth
+    // writes so the basket still occludes the coals and the base of the flame.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+  });
+  material.name = "Held torch firelight";
+  const color = new THREE.Color();
+  const hot = new THREE.Color(0xff7433);
+  const brass = new THREE.Color(0xe58e51);
+  const wood = new THREE.Color(0xe6a566);
+  for (const name of ["Torch tapered handle", "Torch iron fire cup", "Torch charcoal bed"]) {
+    const mesh = grip.getObjectByName(name);
+    if (!(mesh instanceof THREE.Mesh)) continue;
+    const geometry = mesh.geometry;
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    const tones = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      const face = THREE.MathUtils.clamp(
+        0.47 - 0.42 * normal.getX(i) + 0.22 * normal.getZ(i),
+        0,
+        1,
+      );
+      if (name === "Torch tapered handle") {
+        color.setHex(0x653515).lerp(wood, (0.12 + 0.85 * face) * (0.81 + 0.45 * y));
+      } else if (name === "Torch charcoal bed") {
+        const heat = THREE.MathUtils.smoothstep(y, 0.705, 0.82);
+        color.setHex(0x49100a).lerp(hot, heat * heat * (0.46 + 0.54 * face));
+      } else {
+        const up = Math.max(0, normal.getY(i));
+        const lip = THREE.MathUtils.smoothstep(y, 0.68, 0.76);
+        color
+          .setHex(0x19151a)
+          .lerp(brass, 0.014 + 0.065 * face * face + lip * (0.06 + 0.23 * face) + 0.31 * up);
+      }
+      tones.setXYZ(i, color.r, color.g, color.b);
+    }
+    geometry.setAttribute("color", tones);
+    mesh.material = material;
+  }
+  return material;
+}
+
 /** Wall-torch mesh scale is authored for sconces; FP holds a tighter grip. */
 export const FIRST_PERSON_TORCH_SCALE = 0.48;
 
@@ -72,11 +125,6 @@ export interface FirstPersonTorchHandle {
  */
 export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPersonTorchHandle {
   const resolved = materials ?? createDungeonMaterials({ compact: true });
-  // Compact materials have no texture: without this the lantern bleaches the handle.
-  if (!materials) {
-    resolved.wood.color.multiplyScalar(0.085);
-    resolved.iron.color.multiplyScalar(0.012);
-  }
   const assembly = createWallTorch(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), true, resolved);
   stripWallMount(assembly);
   // Rig owns player lighting — keep the mesh warm, drop the sconce PointLight budget.
@@ -92,6 +140,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
+  // Keep the normal RGB blend. The scene target's alpha records how much
+  // opaque scenery remains behind the transparent flame for the exposure pass.
+  const flameMaterial = assembly.flame.material;
+  for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
+    layer.blending = THREE.CustomBlending;
+    layer.blendSrc = THREE.SrcAlphaFactor;
+    layer.blendDst = THREE.OneMinusSrcAlphaFactor;
+    layer.blendSrcAlpha = THREE.ZeroFactor;
+    layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   // Wall torch grip sits near (0, ~0, 0.61); pull that point to local origin.
   assembly.root.position.set(0, -0.08, -0.61);
   assembly.root.name = "First-person torch sculpt";
@@ -100,29 +158,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   // Sink the base into the coals so the flame stays attached during a stride.
   assembly.flame.position.y -= 0.1;
   assembly.flame.scale.x = 0.38;
-  if (!materials) {
-    const cup = grip.getObjectByName("Torch iron fire cup");
-    if (cup instanceof THREE.Mesh && cup.material instanceof THREE.MeshStandardMaterial) {
-      cup.material.color.setHex(0x161414);
-      cup.material.metalness = 1;
-      cup.material.roughness = 1;
-    }
-    const bed = grip.getObjectByName("Torch charcoal bed");
-    if (bed instanceof THREE.Mesh && bed.material instanceof THREE.MeshStandardMaterial) {
-      const positions = bed.geometry.getAttribute("position");
-      const tones = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
-      for (let i = 0; i < positions.count; i++) {
-        const y = positions.getY(i);
-        const heat = y > 0.73 ? 0.12 + 0.52 * Math.abs(Math.sin(i * 47)) : 0.014;
-        tones.setXYZ(i, heat, heat * 0.32, heat * 0.09);
-      }
-      bed.geometry.setAttribute("color", tones);
-      bed.material.vertexColors = true;
-      bed.material.metalness = 1;
-      bed.material.roughness = 1;
-      bed.material.emissiveIntensity = 0.035;
-    }
-  }
+  const firelight = materials ? null : shadeHeldTorch(grip);
   for (const detail of assembly.flameDetails) detail.frustumCulled = false;
 
   const restPosition = new THREE.Vector3(
@@ -324,6 +360,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       );
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
+      firelight?.color.setScalar(
+        0.28 + visibility * (0.72 + motionScale * 0.055 * Math.sin(elapsed * 9)),
+      );
       applyFlameMaterials((material) => {
         tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {

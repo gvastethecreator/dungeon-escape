@@ -1,3 +1,4 @@
+import { spriteRelief } from "./AssetLibrary";
 import { coatGLSL } from "./CreatureCoat";
 import { creatureTint } from "../systems/LivingLight";
 import { PURSUER_PRESENTATION as look } from "./Pursuer";
@@ -124,6 +125,7 @@ export function enemyBillboardParams(
 ): THREE.MeshStandardMaterialParameters {
   return {
     map,
+    normalMap: spriteRelief(map),
     color: palette.diffuse,
     emissive: palette.lowLightFill,
     emissiveIntensity: 0.1,
@@ -198,6 +200,7 @@ export function createEnemyBillboardMaterialGlsl(
         "#include <alphatest_fragment>",
         [
           "diffuseColor.a *= clamp(vEnemyVisibility, 0.0, 1.0) * smoothstep(0.50, 0.92, vViewPosition.z);",
+          "#include <alphatest_fragment>",
           "diffuseColor.rgb *= mix(0.24, 1.0, smoothstep(0.65, 2.65, vViewPosition.z));",
           "vec3 enemyFur=diffuseColor.rgb; float enemyFreeze = min(vCoat.x,clamp(uEnemyFreeze, 0.0, 1.0));",
           "if (enemyFreeze > 0.001) {",
@@ -207,7 +210,6 @@ export function createEnemyBillboardMaterialGlsl(
           "}",
           `float shade = vEyes.x == 0.0 || vEyes.y < 0.0 ? 1.0 : ${look.albedo};`,
           "diffuseColor.rgb *= shade*(1.0+min(vCoat.z,0.0)*0.94);",
-          "#include <alphatest_fragment>",
         ].join("\n"),
       )
       .replace(
@@ -226,9 +228,43 @@ export function createEnemyBillboardMaterialGlsl(
             totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(core*2.56+glow*.32);
             totalEmissiveRadiance += spark * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
           }`,
+          material.normalMap
+            ? `float edgeLight=max(0.0,dot(shape.xy*2.0-1.0,vShaft));
+          totalEmissiveRadiance += vec3(0.16,0.32,0.55)*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));`
+            : "",
           "totalEmissiveRadiance = crust(pixel,vCoat,enemyFur,totalEmissiveRadiance);",
         ].join("\n"),
       );
+    if (material.normalMap) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute vec2 aShaft; varying vec2 vShaft;",
+        )
+        .replace("#include <begin_vertex>", "vShaft=aShaft;\n#include <begin_vertex>");
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <common>",
+        "#include <common>\nvarying vec2 vShaft;",
+      );
+      // Apply the same wind and frame UV to the packed map. Roll normals past
+      // grazing on the outer bevel so a light behind the card catches its rim.
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+          vec4 shape = texture2D(normalMap,hairUV);
+          diffuseColor.rgb *= 0.34 + 0.73 * shape.a;
+          if(vEyes.x>0.0 && min(distance(pixel,abs(vEyes.xy)),distance(pixel,vEyes.zw))<2.2) roughnessFactor=0.28;`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+          vec3 relief = shape.xyz*2.0-1.0;
+          relief.xy *= 1.46;
+          relief.z -= 0.94 * (1.0-smoothstep(0.36,0.63,shape.a));
+          normal=normalize(tbn*relief);`,
+        );
+    }
   };
   material.customProgramCacheKey = () => ENEMY_BILLBOARD_GLSL_CACHE_KEY;
   return material;

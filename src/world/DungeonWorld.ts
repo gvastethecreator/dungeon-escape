@@ -2057,6 +2057,7 @@ export class DungeonWorld {
     this.staticScene.dispose();
     this.staticResourceCatalog.dispose();
     this.localLight.map.dispose();
+    this.localLight.reflection.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.
