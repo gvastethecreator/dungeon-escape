@@ -25,7 +25,7 @@ const actions: Record<PlayerAction | MenuAction, string> = {
   jump: "Jump / wall jump",
   run: "Run (hold)",
   slide: "Slide while running",
-  dash: "Dash",
+  dash: "Dash (movement direction)",
   interact: "Interact",
   fire: "Fire shotgun",
   snapTurnLeft: "Turn left 90°",

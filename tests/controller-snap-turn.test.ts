@@ -200,6 +200,38 @@ describe("FirstPersonController snap turn", () => {
 });
 
 describe("FirstPersonController slide", () => {
+  test("a lateral dash during a run consumes the slide charge, then the slide cannot relaunch that dash", () => {
+    const mapper = new InputMapper(),
+      controller = makeController();
+    try {
+      run(mapper, controller);
+      const tap = (t: number) => {
+        mapper.keyDown("KeyD", undefined, t);
+        mapper.keyUp("KeyD", t + 42);
+      };
+      tap(300);
+      tap(469);
+      const x = controller.position.x,
+        z = controller.position.z;
+      const tick = () => controller.update(1 / 60, mapper.update(1 / 60));
+      expect(tick().dashStarted).toBe(true);
+      for (let i = 0; i < 8; i++) tick();
+      expect(controller.position.z - z).toBeGreaterThan(2);
+      expect(controller.position.x - x).toBeLessThan(0.25);
+      pulse(mapper);
+      expect(tick().slideStarted).toBe(false);
+      for (let i = 0; i < 40; i++) tick();
+      const startZ = controller.position.z;
+      pulse(mapper);
+      expect(tick().slideStarted).toBe(true);
+      tap(1200);
+      tap(1350);
+      expect(tick().dashStarted).toBe(false);
+      expect(Math.abs(controller.position.z - startZ)).toBeLessThan(0.15);
+    } finally {
+      controller.dispose();
+    }
+  });
   test("requires forward motion, takes the diagonal and carries launch speed into a jump", () => {
     const mapper = new InputMapper(),
       controller = makeController();

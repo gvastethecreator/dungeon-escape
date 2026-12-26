@@ -48,6 +48,9 @@ export interface ActionState {
 export interface InputFrame {
   moveX: number;
   moveY: number;
+  /** Direction latched on the second press, independent of movement at frame time. */
+  dashX: number;
+  dashY: number;
   lookYaw: number;
   lookPitch: number;
   activeDevice: InputDevice;

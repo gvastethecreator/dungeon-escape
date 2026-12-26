@@ -3,8 +3,8 @@
  * times are seconds, speeds are m/s.
  */
 export const PACE = {
-  /** SHIFT is a short burst with a fast recharge, not a held sprint drain. */
-  slide: { cooldown: 0.72, speed: 15.7, drag: 17, crouch: 0.86 },
+  slide: { speed: 15.7, drag: 17, crouch: 0.86 },
+  /** Double tap and slide consume the same charge. */
   dash: { guard: 0.18, cooldown: 0.72, duration: 0.145, speed: 18 },
   /** A dash collision throws a body without hurting it. */
   push: { speed: 29, lift: 5.8, weightPerTier: 0.22 },

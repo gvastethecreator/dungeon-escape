@@ -688,7 +688,7 @@ export class FirstPersonController {
     const sidewaysInput = moveX * moveSign;
     const hasIntent = forwardInput !== 0 || sidewaysInput !== 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
-    const dashStarted = actions.dash.pressed && this.dashCooldown === 0;
+    const dashStarted = actions.dash.pressed && this.dashCooldown === 0 && !this.slideSpeed;
     const jumpPressed = actions.jump.pressed;
     const wallJumpFrame = this.wallJumpFrame;
     wallJumpFrame.delta = delta;
@@ -743,18 +743,21 @@ export class FirstPersonController {
 
     if (dashStarted) {
       this.dashCooldown = PACE.dash.cooldown;
-      this.dashDirection.copy(hasIntent ? this.desired : this.forward).normalize();
+      if (input.dashX || input.dashY) {
+        this.dashDirection
+          .copy(this.forward)
+          .multiplyScalar(input.dashY * moveSign)
+          .addScaledVector(this.right, input.dashX * moveSign)
+          .normalize();
+      } else this.dashDirection.copy(hasIntent ? this.desired : this.forward).normalize();
+      this.carry = 0;
       this.knockVel.set(0, 0);
     }
     const dashing =
       this.dashDirection.lengthSq() > 0 &&
       this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
     if (dashing) {
-      // Bend a burst into a corner with held input. Releasing or reversing
-      // cannot cancel the launch or turn a push back through its target.
-      if (hasIntent && this.desired.dot(this.dashDirection) >= -1e-6) {
-        this.dashDirection.lerp(this.desired.normalize(), 1 - Math.exp(-18 * delta)).normalize();
-      }
+      // The tapped direction wins over a held forward run for the whole burst.
       this.desired.copy(this.dashDirection);
     }
     const walkSpeed =
@@ -773,7 +776,8 @@ export class FirstPersonController {
       this.velocity.length() > walkSpeed * 0.72 &&
       this.slideSpeed === 0;
     if (slideStarted) {
-      this.dashCooldown = PACE.slide.cooldown;
+      this.dashDirection.setScalar(0);
+      this.dashCooldown = PACE.dash.cooldown;
       this.slideSpeed = Math.max(
         this.velocity.length(),
         PACE.slide.speed * (walkSpeed / this.moveSpeed),
@@ -791,7 +795,7 @@ export class FirstPersonController {
         this.slideDirection.lerp(this.desired, 1 - Math.exp(-2.1 * delta)).normalize();
       this.desired.copy(this.slideDirection);
     }
-    this.running = wantsRun && !this.slideSpeed;
+    this.running = wantsRun && !this.slideSpeed && !dashing;
     const sprinting = dashing || this.running || this.slideSpeed > 0;
     const targetSpeed = dashing
       ? PACE.dash.speed
@@ -910,6 +914,7 @@ export class FirstPersonController {
         this.running = false;
         this.runBlocked = 0.18;
         this.slideSpeed = this.carry = 0;
+        this.dashDirection.setScalar(0);
         this.velocity.set(0, 0);
       }
       if (result.position.x !== wallX || result.position.z !== wallZ) {
@@ -950,7 +955,7 @@ export class FirstPersonController {
     const strideLength =
       (this.running ? 2.08 : 1.76) * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
     const groundedTravel =
-      this.verticalState.grounded && !landed && !this.slideSpeed ? movedDistance : 0;
+      this.verticalState.grounded && !landed && !this.slideSpeed && !dashing ? movedDistance : 0;
     const previousStep = Math.floor(this.stridePhase / Math.PI);
     const steps = Math.min(groundedTravel / strideLength, delta * 4.8);
     this.stridePhase += steps * Math.PI;

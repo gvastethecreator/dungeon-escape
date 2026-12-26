@@ -13,7 +13,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(host).toContain('id="dash-meter"');
     expect(host).toContain('id="dash-fill"');
     expect(host).toContain("dash-meter__track");
-    expect(host).toContain('aria-label="Slide charge"');
+    expect(host).toContain('aria-label="Dash and slide charge"');
     expect(host).not.toContain(">STAMINA</span>");
     expect(host).toContain("health-orb__liquid");
     expect(host).toContain("health-orb__mount");

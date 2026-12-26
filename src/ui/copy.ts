@@ -77,6 +77,8 @@ export const COPY = {
       " run · " +
       label("slide") +
       " slide while running · " +
+      label("dash") +
+      " · " +
       label("jump") +
       " jump · " +
       label("pause") +
@@ -94,6 +96,7 @@ export const COPY = {
         label("jump") + " jump",
         label("run") + " run",
         label("slide") + " slide while running",
+        label("dash"),
         label("interact") + " interact",
         label("pause") + " options",
       ].join(" · "),

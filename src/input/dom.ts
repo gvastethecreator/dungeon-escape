@@ -62,10 +62,10 @@ export function bindDomInput(
     if (control) event.preventDefault();
     if (shouldIgnoreKeyboardEvent(event, playing())) return;
     if (control && /^(Key[RL]|Digit[123])$/.test(event.code)) return;
-    if (mapper.keyDown(event.code, onShortcut)) event.preventDefault();
+    if (mapper.keyDown(event.code, onShortcut, event.timeStamp)) event.preventDefault();
   };
   const keyUp = (event: KeyboardEvent): void => {
-    if (mapper.keyUp(event.code)) event.preventDefault();
+    if (mapper.keyUp(event.code, event.timeStamp)) event.preventDefault();
   };
   const mouseMove = (event: MouseEvent): void => {
     if (document.pointerLockElement === target) {
