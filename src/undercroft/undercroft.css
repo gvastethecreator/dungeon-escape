@@ -95,7 +95,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--chalk-dim);
+  color: #e1cfaf;
 }
 
 .uc-say.is-refused {
@@ -238,6 +238,33 @@
 
 .uc-keys dd {
   margin: 0;
+  align-self: center;
+}
+.uc-keys dt {
+  padding: 3px 7px;
+  background: #100d0c;
+  box-shadow:
+    inset 0 2px #050505,
+    0 2px #574337;
+}
+.uc-keys:after {
+  content: "Room controls";
+  grid-row: 1;
+  grid-column: 1 / -1;
+  font: 30px var(--font-gothic);
+  color: var(--lite);
+  margin-bottom: 6px;
+}
+.uc-room header {
+  border-bottom: 2px solid #554234;
+  padding-bottom: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .uc-bar,
+  .uc-desk,
+  .uc-slip {
+    animation: settle 0.18s ease-out;
+  }
 }
 
 /* Ridge */
@@ -281,8 +308,8 @@
 .uc-wells i {
   width: 30px;
   height: 32px;
-  background: var(--vista) 80% 45%/cover;
-  filter: brightness(1.55);
+  background: var(--vista) var(--vista-focus)/cover;
+  box-shadow: 0 0 0 2px #080605;
 }
 .uc-keys dt {
   color: var(--gold);

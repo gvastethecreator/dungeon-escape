@@ -98,9 +98,9 @@ const TEMPLATE = `
   <div class="uc-tools" role="group" aria-label="Tools">
     <button type="button" data-act="add" title="Add a room (A)" aria-keyshortcuts="A">Add room</button>
     <button type="button" data-act="reroll" title="Reroll every unlocked room (R)" aria-keyshortcuts="R">Reroll the rest</button>
-    <button type="button" data-act="keys" aria-expanded="false" aria-controls="uc-keys">Keys</button>
+    <button type="button" data-act="keys" aria-expanded="false" aria-controls="uc-keys">Shortcuts</button>
   </div>
-  <dl class="uc-slip uc-keys" id="uc-keys" hidden>
+  <dl class="uc-slip uc-keys" aria-label="Room controls" id="uc-keys" hidden>
     <dt>N, P</dt><dd>Next or previous room</dd>
     <dt>Arrows</dt><dd>Move the room</dd>
     <dt>Shift + arrows</dt><dd>Resize it</dd>
