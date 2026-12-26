@@ -18,6 +18,7 @@ import {
 
 export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
+  vortex?: number;
   moodId?: string;
   delta: number;
   elapsed: number;
@@ -257,6 +258,7 @@ export class FixedSceneEffects {
         effect.flame.getWorldPosition(this.flamePosition);
         this.flameTarget.set(viewer.x, this.flamePosition.y, viewer.z);
         effect.flame.lookAt(this.flameTarget);
+        if (frame.vortex) effect.flame.rotateZ(0.41 * Math.sin(frame.vortex * 4.7));
       }
       effect.flame.scale.y = effect.baseFlameScaleY;
       effect.flame.position.y = effect.baseY;

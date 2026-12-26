@@ -968,6 +968,7 @@ export class DungeonWorld {
       this.annihilationPulseScratch.position.y = player.y;
       this.annihilationPulseScratch.position.z = player.z;
       this.annihilationPulseScratch.hits = hits;
+      this.matter?.strike(player, false);
       annihilationPulse = this.annihilationPulseScratch;
     }
     // Contact brand: first hostile strike spends the charge and kills the attacker.
@@ -1136,6 +1137,7 @@ export class DungeonWorld {
       };
       interactionPrompt = null;
     } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
+      this.matter?.smolder(targetTorch.flame);
       extinguishTakenWallTorch(targetTorch);
       this.invalidateInteractAnchor(targetTorch.root);
       equipHandTorchFromWall(this.powers);
@@ -1298,7 +1300,7 @@ export class DungeonWorld {
             : 2.5;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateOpen;
-      updateGate(this.gateRoot, delta);
+      updateGate(this.gateRoot, delta, player);
     }
 
     const reachedLockedExit =
@@ -1324,6 +1326,7 @@ export class DungeonWorld {
     const out = this.worldUpdateScratch;
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
+    if (collectedKeyId && this.gateOpen) this.matter?.lift(this.gatePosition, this.gateYaw);
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1375,6 +1378,7 @@ export class DungeonWorld {
 
   private previousEye?: THREE.Vector3;
   windSpeed = 0;
+  readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
@@ -1524,6 +1528,7 @@ export class DungeonWorld {
       viewer,
       this.enemies,
     );
+    this.staticScene.swingChains(this.reducedMotion ? 0 : this.powers.spinCurseSeconds);
     this.matter?.update(
       delta,
       viewer,
@@ -1543,6 +1548,7 @@ export class DungeonWorld {
         reducedMotion: this.reducedMotion,
         moodId: this.activeMood.id,
         delta: ambientDelta,
+        vortex: this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
         elapsed: this.ambientTime,
         viewerPosition,
         dungeon: this.dungeon,
@@ -1722,6 +1728,7 @@ export class DungeonWorld {
    * Arms annihilation pulse only — no ambient phoenix motes while equipped.
    */
   applyPhoenixRevive(viewer: { x: number; y: number; z: number }): void {
+    this.matter?.strike(viewer, true);
     this.powers.phoenixCharges = 0;
     for (const a of this.enemies) {
       const d = Math.hypot(a.position.x - viewer.x, a.position.z - viewer.z);

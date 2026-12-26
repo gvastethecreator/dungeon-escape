@@ -263,8 +263,8 @@ export function createResolveFlask(materials: DungeonMaterials): THREE.Group {
     flatShading: true,
   });
   const liquidMaterial = new THREE.MeshStandardMaterial({
-    color: 0x6b0914,
-    emissive: 0x4b050d,
+    color: 0x920518,
+    emissive: 0x860612,
     emissiveIntensity: 0.76,
     roughness: 0.34,
     flatShading: true,
@@ -313,7 +313,8 @@ export function createResolveFlask(materials: DungeonMaterials): THREE.Group {
     new THREE.Vector2(0, 0.025),
     new THREE.Vector2(0.17, 0.04),
     new THREE.Vector2(0.245, 0.16),
-    new THREE.Vector2(0.252, 0.37),
+    new THREE.Vector2(0.272, 0.389),
+    new THREE.Vector2(0.25, 0.37),
     new THREE.Vector2(0, 0.37),
   ];
   const liquid = mesh(
@@ -1690,7 +1691,7 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
   base.roughness = Math.max(base.roughness, 0.9);
   const shell = materials.crystal.clone();
   shell.color.setHex(0xd46a28);
-  shell.emissive.setHex(0x7a2808);
+  shell.emissive.setHex(0xb73605);
   shell.emissiveIntensity = 0.22;
   shell.roughness = 0.82;
   shell.metalness = 0.08;
@@ -1743,6 +1744,9 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
     );
   }
   eggGeometry.computeVertexNormals();
+  shell.transparent = true;
+  shell.opacity = 0.53;
+  shell.depthWrite = false;
   const egg = mesh(eggGeometry, shell, "Phoenix egg shell");
   // Narrow ribbons follow the shell surface; branches share one emissive draw.
   const crackVertices: number[] = [];
@@ -1766,18 +1770,14 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
       for (const point of [a, b, c, b, d, c]) crackVertices.push(point.x, point.y, point.z);
     }
   };
-  for (let branch = 0; branch < 7; branch += 1) {
-    const longitude = (branch * Math.PI * 2) / 7;
-    const points: [number, number][] = [];
-    for (let step = 0; step < 19; step += 1) {
-      points.push([0.42 + step * 0.125, longitude + Math.sin(step * 1.7 + branch) * 0.055]);
-    }
-    addCrack(points);
-    const junction = points[8]!;
+  // Shell ridges curl around the warm lower half.
+  for (let k = 0; k < 9; k++) {
+    const a = (k * Math.PI * 2) / 9;
     addCrack([
-      junction,
-      [junction[0] + 0.1, junction[1] + 0.17],
-      [junction[0] + 0.23, junction[1] + 0.26],
+      [2.52, a],
+      [2.13, a + 0.12],
+      [1.92, a + 0.25],
+      [1.61 + 0.19 * Math.sin(k), a + 0.38],
     ]);
   }
   const crackGeometry = new THREE.BufferGeometry();
@@ -1790,7 +1790,39 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
   crackGeometry.computeVertexNormals();
   crack.side = THREE.DoubleSide;
   const seam = mesh(crackGeometry, crack, "Phoenix egg seam");
-  const core = mesh(new THREE.OctahedronGeometry(0.1, 0), crack, "Phoenix egg core");
+  const chick: PlacedGeometry[] = [
+    {
+      geometry: new THREE.SphereGeometry(0.091, 10, 6).scale(1.33, 0.83, 0.82),
+      position: [-0.013, -0.046, 0],
+    },
+    { geometry: new THREE.SphereGeometry(0.052, 8, 6), position: [0.039, 0.061, 0.015] },
+    {
+      geometry: new THREE.SphereGeometry(0.046, 8, 6).scale(1, 1.6, 1),
+      position: [0.018, 0.011, 0.017],
+    },
+    {
+      geometry: new THREE.ConeGeometry(0.022, 0.117, 6),
+      rotation: [0, 0, 0.88],
+      position: [0.002, 0.094, 0],
+    },
+    {
+      geometry: new THREE.ConeGeometry(0.017, 0.137, 6),
+      rotation: [0, 0, 1.38],
+      position: [-0.035, 0.083, 0],
+    },
+    {
+      geometry: new THREE.ConeGeometry(0.026, 0.083, 5),
+      rotation: [0, 0, -1.91],
+      position: [0.106, 0.053, 0.018],
+    },
+  ];
+  for (let i = 0; i < 4; i++)
+    chick.push({
+      geometry: new THREE.ConeGeometry(0.026, 0.172 - i * 0.013, 5),
+      rotation: [0, 0, 0.46 + i * 0.31],
+      position: [-0.089, 0.036 - i * 0.027, 0.027],
+    });
+  const core = mesh(mergePlaced(chick), crack, "Phoenix egg core");
   core.position.y = 0.5;
   const halo = mesh(new THREE.TorusGeometry(0.38, 0.014, 5, 22), glow, "Phoenix egg halo");
   halo.rotation.x = Math.PI / 2;
@@ -1804,7 +1836,19 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
     0.55,
   );
 
-  root.add(pedestal, ring, egg, seam, core, halo, light);
+  const twigs: PlacedGeometry[] = [];
+  for (let k = 0; k < 27; k++) {
+    const a = k * 2.4,
+      r = 0.32 + 0.036 * Math.sin(k);
+    twigs.push({
+      geometry: new THREE.BoxGeometry(0.21, 0.026, 0.033),
+      position: [r * Math.sin(a), 0.15 + 0.043 * Math.cos(k * 5), r * Math.cos(a)],
+      rotation: [0, a, 0.41 * Math.sin(k)],
+    });
+  }
+  const nest = mesh(mergePlaced(twigs), shell, "Kindling");
+  core.scale.setScalar(1.13);
+  root.add(pedestal, ring, egg, seam, core, halo, light, nest);
   root.userData.pickupKind = "phoenix-egg";
   root.userData.pickupLight = light;
   root.userData.pickupGlow = halo;

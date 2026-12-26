@@ -20,6 +20,7 @@ import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import { KEY_ORDER } from "../ui/copy";
 
 export class PowerMoment {
+  private readonly inverseLook = new THREE.Quaternion();
   private readonly anchor = new THREE.Vector3();
   private elapsed = 0;
   constructor(private readonly power: PovPostFx["power"]) {
@@ -92,9 +93,21 @@ export class PowerMoment {
     if (ink[3]! >= 0 && ink[3]! % 4.1 < 0.77) {
       // Latch the direction just before the blink. Turning to face the
       // eye leaves it in the room instead of dragging it with the view.
-      const side = Math.floor(ink[3]! / 4.1) % 2 ? -0.87 : 0.87;
+      const side = Math.floor(ink[3]! / 4.1) % 2 ? -0.66 : 0.66;
       this.anchor.set(side, 0.22, -1).normalize().applyQuaternion(camera.quaternion);
       this.anchor.toArray(ink, 0);
+    }
+    if (ink[3]! >= 0) {
+      const gaze = this.anchor
+        .fromArray(ink)
+        .applyQuaternion(this.inverseLook.copy(camera.quaternion).invert());
+      const limit = Math.tan((camera.fov * Math.PI) / 360);
+      if (
+        gaze.z >= 0 ||
+        Math.abs(gaze.x) > 0.73 * -gaze.z * limit * camera.aspect ||
+        Math.abs(gaze.y) > 0.71 * -gaze.z * limit
+      )
+        ink[0] = ink[1] = ink[2] = 0;
     }
   }
 
@@ -198,13 +211,14 @@ export class PowerMoment {
       const reach = 3.7 / Math.max(0.1, Math.hypot(dx, dz));
       afflictions.elements[12] = eye.x - dz * reach + dx * 0.37;
       afflictions.elements[14] = eye.z + dx * reach + dz * 0.37;
+      w.spinCenter.set(afflictions.elements[12]!, afflictions.elements[14]!);
     }
     track(omens, 0, at("gloom-curse"), GLOOM_CURSE_DURATION_SECONDS, w.gloomCurseRemaining);
 
     track(omens, 2, at("clarity"), FOG_CLEAR_DURATION_SECONDS, w.fogClearRemaining);
     track(omens, 3, at("hand-torch"), HAND_TORCH_DURATION_SECONDS, w.handTorchRemaining);
-    track(objects, 0, at("resolve"), 0.38);
-    track(objects, 1, at("map"), 1.75);
+    track(objects, 0, at("resolve"), 0.92);
+    track(objects, 1, at("map"), 5);
     if (pickup?.kind === "map") {
       const route = pickup.route ?? [];
       traceInk(this.power.ink, this.power.tile, route);
@@ -230,6 +244,10 @@ export class PowerMoment {
     track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 2.1);
     if (u?.collectedKeyId && u.gateOpen) impacts.elements[5] = w.gateYaw;
     track(impacts, 2, u?.annihilationPulse?.position, 0.95);
-    track(impacts, 3, u?.cullBrandKill?.position, 0.62);
+    track(impacts, 3, u?.cullBrandKill?.position, 4.2);
+    if (u?.cullBrandKill) {
+      const hit = u.cullBrandKill.position;
+      impacts.elements[13] = Math.atan2(hit.x - eye.x, hit.z - eye.z) + 0.41;
+    }
   }
 }

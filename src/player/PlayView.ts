@@ -134,6 +134,12 @@ export class PlayView {
     const dip = weight + 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
+    const spin = this.ports.povPost.power.afflictions.elements[15]!;
+    const gust =
+      frame.mobilityBoostRemaining > 0
+        ? Math.min(1, this.ports.povPost.power.blessings.elements[13]! / 10)
+        : 0;
+    const jump = omens.elements[15]!;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
@@ -143,7 +149,8 @@ export class PlayView {
         this.flameTime,
         this.motion,
         frame.lantern * fuelFade * (1 - 0.43 * dim),
-        freeze ? 0.47 : 1,
+        freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
+        frame.reducedMotion ? 0 : gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
       );
     }
     this.motion.landingDip = landing;
@@ -181,6 +188,9 @@ export class PlayView {
       reducedMotion,
     });
     const feel = this.feel.apply(target, frame.delta);
+    const shock = povPost.power.impacts.elements[11]!;
+    if (active && !reducedMotion && shock >= 0)
+      camera.position.y += 0.113 * Math.sin(38 * shock) * Math.exp(-shock * 8);
     const opening = povPost.power.objects.elements[15]!;
     if (active && !reducedMotion && opening > 0) {
       camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);

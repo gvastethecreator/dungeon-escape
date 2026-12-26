@@ -124,4 +124,39 @@ export function traceInk(
           pixels[index] = 128 + arrival;
       }
   }
+  // Stencil in the same world texels as the mortar. Leave the route intact.
+  const stamp = (i: number, glyph: string[]) => {
+    const cell = trail[i]!;
+    const x = cell % stride,
+      y = Math.floor(cell / stride);
+    const mark = 1 + Math.floor((126 * i) / trail.length);
+    for (const [row, line] of glyph.entries())
+      for (let col = 0; col < line.length; col++) {
+        const a = x + row - 4,
+          b = y + col + (y > stride / 2 ? -12 : 4);
+        if (a < 0 || b < 0 || a >= stride || b >= stride) continue;
+        if (line[col] === "#" && !pixels[a + b * stride]) pixels[a + b * stride] = mark;
+      }
+  };
+  if (trail.length > 26)
+    stamp(Math.floor(trail.length * 0.24), [
+      ".###.",
+      "#...#",
+      "#...#",
+      ".###.",
+      "..#..",
+      "..###",
+      "..#..",
+      "..###",
+    ]);
+  if (trail.length > 55)
+    stamp(Math.floor(trail.length * 0.84), [
+      "..###..",
+      ".#...#.",
+      "#######",
+      "#.#.#.#",
+      "#.#.#.#",
+      "#.#.#.#",
+      "#.#.#.#",
+    ]);
 }

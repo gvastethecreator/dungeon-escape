@@ -793,6 +793,7 @@ export class StaticDungeonScene {
   }
 
   clear(): void {
+    this.chains.length = 0;
     this.sight.bind(null);
     const expired = this.handles;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
@@ -3038,6 +3039,21 @@ export class StaticDungeonScene {
    * one batch per template mesh-part across all instances. Takes pre-built
    * templates and per-cell rotations.
    */
+  private readonly chains: THREE.InstancedMesh[] = [];
+  swingChains(seconds: number) {
+    for (const mesh of this.chains) {
+      const tilt =
+        seconds > 0
+          ? 0.24 * Math.sin(seconds * 4.7) * Math.min(1, seconds, Math.max(0, (10 - seconds) * 2))
+          : 0;
+      // Shear the hanging links about their own ceiling anchor.
+      const matrix = mesh.instanceMatrix;
+      if (matrix.array[4] === 0 && tilt === 0) continue;
+      for (let i = 0; i < mesh.count; i++)
+        matrix.array[i * 16 + 4] = matrix.array[i * 16 + 5]! * tilt;
+      matrix.needsUpdate = true;
+    }
+  }
   private commitAtmosphereBatch(
     dungeon: DungeonData,
     placements: Array<{
@@ -3088,6 +3104,7 @@ export class StaticDungeonScene {
         instanceCount += chunkCells.length;
         for (const [partIndex, part] of templateBatches.entries()) {
           const batch = new THREE.InstancedMesh(part.geometry, part.material, chunkCells.length);
+          if (templateName === "Hanging chain") this.chains.push(batch);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
           batch.castShadow = part.castShadow;
           batch.receiveShadow = part.receiveShadow;

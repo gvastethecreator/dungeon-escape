@@ -1,24 +1,6 @@
 import * as THREE from "three";
 
-// Reuse the torn profiles as the player turns. Only the distance, scale
-// and orientation of a curl change on a step.
-export const GUST_COUNT = 12;
-const curls = Array.from({ length: GUST_COUNT }, (_, phase) =>
-  Array.from({ length: 20 }, (_, j) => {
-    const i = j + 1,
-      u = i / 20,
-      theta = u * (4.7 + 1.23 * Math.sin(phase));
-    return {
-      span: 0.43 * (1 - 0.35 * u) * Math.sin(theta),
-      offset: 0.15 * u,
-      ahead: 2.15 * u - 0.81 + 0.13 * Math.sin(theta),
-      lift: (0.168 + 0.063 * Math.sin(phase * 3.2)) * (1 - Math.cos(theta)) * (1 - 0.29 * u),
-      ripple: 0.035 + 0.021 * Math.sin(i * 4 + phase),
-      taper: 0.225 * Math.sin(Math.PI * u) * (0.83 + 0.37 * Math.sin(i * 3.5 + phase)),
-      fray: 0.36 - 0.31 * Math.cos(i * 4.1 + phase),
-    };
-  }),
-);
+export const GUST_COUNT = 29;
 
 // Strip colours come from a fixed palette. Linearize each swatch once.
 const palette = new Map<number, THREE.Color>();
@@ -71,7 +53,7 @@ export class Footprints {
     this.pos.setXYZ(this.count, x, y, z);
     this.rgb.setXYZ(this.count++, this.tint.r * energy, this.tint.g * energy, this.tint.b * energy);
   }
-  private strip(
+  strip(
     x: number,
     y: number,
     z: number,
@@ -104,51 +86,53 @@ export class Footprints {
     size: number,
     heat: number,
   ) {
-    const profile = curls[phase]!;
-    // Begin on the flagstone and roll the crest back toward the wake.
-    for (let layer = 0; layer < 3; layer++) {
-      let px = x - 0.81 * size * dx,
-        pz = z - 0.81 * size * dz,
-        py = 0.035,
-        w = 0;
-      for (let i = 0; i < profile.length; i++) {
-        const shape = profile[i]!;
-        const span = side * (shape.offset + size * shape.span),
-          ahead = size * shape.ahead;
-        const qx = x + dx * ahead + dz * span,
-          qz = z + dz * ahead - dx * span;
-        const h = shape.ripple + size * shape.lift + 0.004 * layer;
-        const b = size * shape.taper * (1 - 0.39 * layer);
-        // The lifting side carries darker earth. Shreds break off near the
-        // crest instead of leaving a bright outline suspended in the air.
-        if (layer === 0 && i < 15 && this.count + 6 <= this.pos.count) {
-          this.tint.copy(pigment(0xb76924));
-          this.point(px, py, pz, heat * 0.84);
-          this.point(qx, h, qz, heat);
-          this.point(px - 0.22 * size * dx, py * shape.fray, pz - 0.22 * size * dz, heat * 0.34);
-          this.point(px - 0.22 * size * dx, py * shape.fray, pz - 0.22 * size * dz, heat * 0.34);
-          this.point(qx, h, qz, heat);
-          this.point(qx - 0.32 * size * dx, h * shape.fray, qz - 0.32 * size * dz, heat * 0.19);
-        }
-        this.strip(
-          px,
-          py,
-          pz,
-          qx,
-          h,
-          qz,
-          dz,
-          dx,
-          w,
-          b,
-          layer === 0 ? 0x8e4a17 : layer === 1 ? 0xdd8526 : 0xffca62,
-          heat,
-        );
-        w = b;
-        px = qx;
-        pz = qz;
-        py = h;
-      }
+    const across = side * (0.12 + 0.14 * Math.sin(phase * 4));
+    const tint = phase % 3 === 1 ? 0xc3864e : 0xf4cea0;
+    for (let i = 0; i < 6; i++) {
+      if ((i + phase) % 4 === 0) continue;
+      const u = i / 6,
+        reach = (u - 0.5) * size * 1.86;
+      const px = x + dx * reach + dz * across * u,
+        pz = z + dz * reach - dx * across * u;
+      const y = 0.047 + size * (0.169 + 0.136 * Math.sin(phase * 4)) * (1 - u * u);
+      const w = 0.024 * size * (1 - u * 0.74);
+      this.strip(
+        px,
+        Math.abs(y),
+        pz,
+        px + dx * size * 0.26 + (dz * across) / 6,
+        Math.abs(y + 0.016 * Math.cos(phase + i)),
+        pz + dz * size * 0.26 - (dx * across) / 6,
+        dz,
+        dx,
+        w,
+        w * 0.55,
+        tint,
+        heat,
+      );
+    }
+  }
+  crater(x: number, z: number, r: number, t: number) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i * Math.PI) / 7,
+        b = ((i + 1) * Math.PI) / 7,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const h = 0.026 + 0.034 * Math.sin(t * Math.PI);
+      this.strip(
+        x + r * c,
+        h,
+        z + r * s,
+        x + r * Math.cos(b),
+        h,
+        z + r * Math.sin(b),
+        c,
+        -s,
+        0.008,
+        0.005,
+        i < 4 ? 0x9c8173 : 0x312231,
+        0.63 * (1 - t),
+      );
     }
   }
   lip(x: number, z: number, theta: number, r: number, next: number, delta: number, power: number) {

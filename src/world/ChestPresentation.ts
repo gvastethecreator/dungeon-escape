@@ -75,8 +75,21 @@ export function updateChestPresentation(
   } else if (viewer) {
     const p = chest.reward.object.position;
     chest.reward.object.rotation.y =
-      Math.atan2(viewer.x - p.x, viewer.z - p.z) - 2.12 + 2.01 * rise;
+      Math.atan2(viewer.x - p.x, viewer.z - p.z) +
+      (chest.reward.kind === "clarity" || chest.reward.kind === "phoenix-egg"
+        ? 0
+        : -2.12 + 2.01 * rise);
     swayLiquid(chest.reward.object, elapsed);
+    if (chest.reward.kind === "phoenix-egg") {
+      const core = chest.reward.object.getObjectByName("Phoenix egg core");
+      if (core) {
+        core.position.y = 0.47 + 0.044 * Math.sin(elapsed * 16);
+        core.rotation.z = 0.23 * Math.cos(12 * elapsed);
+      }
+      chest.reward.object
+        .getObjectByName("Kindling")
+        ?.scale.setScalar(1 + 0.071 * Math.sin(17 * elapsed));
+    }
   }
   chest.reward.object.scale
     .copy(chest.reward.baseScale)

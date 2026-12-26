@@ -3522,6 +3522,18 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
+      elements.healthOrb.animate(
+        [
+          { filter: "brightness(1)" },
+          { filter: "brightness(1.7) drop-shadow(0 0 9px #c42513)", offset: 0.16 },
+          { filter: "brightness(1.06)", offset: 0.37 },
+          { filter: "brightness(1.41)", offset: 0.5 },
+          { filter: "brightness(1)" },
+        ],
+        800,
+      );
+    }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);

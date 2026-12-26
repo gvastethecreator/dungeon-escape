@@ -404,10 +404,23 @@ export class LocalLightGrid {
         this.local(stone, light, distance);
       }
       const hunt = actor.pursuer?.active;
-      const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);
+      const fever = fx.coat.w;
+      const power =
+        actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8) +
+        fever ** 4 * 0.61;
       this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
+      if (fever > 0) this.color.lerp(this.muzzle, fever * 0.67);
       this.spill(dungeon, tile, p, 2.65, power);
-      if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, power, distance);
+      if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        // Cast the creature's bounce from behind its billboard. At the
+        // centre of the sprite inverse-square lighting burns through fur.
+        const spill = this.position.copy(p);
+        const back = 0.53 / Math.max(0.1, distance);
+        spill.x += (p.x - viewer.x) * back;
+        spill.z += (p.z - viewer.z) * back;
+        spill.y *= 0.43;
+        this.local(spill, power, distance);
+      }
     }
     const power = Math.max(torch, muzzleFlash);
     if (power > 0) {

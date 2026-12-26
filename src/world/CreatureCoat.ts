@@ -18,6 +18,12 @@ const body = `
       float fissure=1.0-smoothstep(.21,1.58,min(abs(fault),abs(spur)+3.0*step(p.x,74.0)));
       float split=1.0-smoothstep(.27,1.38,abs(p.x-103.0-.5*(p.y-94.0)+4.0*sin(p.y*.21)+2.4*chip));
       vec3 shell=vec3(.17,.62,1.0)*facets+vec3(.46,.85,.95)*coat.y*(fissure*.63+split*.43*step(91.0,p.y));
+      vec2 bubble=fract(p/19.0)-vec2(.5);
+      float bead=length(bubble)*19.0;
+      float pocket=step(.57,fract(sin(dot(floor(p/19.0),vec2(8.63,12.32)))*86.2));
+      shell*=1.0-.79*pocket*step(bead,1.83);
+      shell+=vec3(.29,.73,.9)*pocket*step(bead,2.66)*step(1.67,bead)*step(.0,bubble.y);
+      shell*=1.0-step(abs(fault+2.1),1.32)*.99*coat.y;
       light = mix(light,shell+0.075*emission,cover);
     }
     if(coat.z>0.0){
@@ -27,6 +33,10 @@ const body = `
     if(coat.z<0.0){
       light = mix(light,vec3(1.0,0.12,0.009)*vein*step(0.63,grit)*0.56,-coat.z);
     }
+  }
+  if(coat.w>0.0){
+    float hot=step(.065,rgb.r+.32*rgb.g);
+    light+=vec3(.43,.041,.003)*hot*coat.w*coat.w*coat.w*(.044+.28*rgb.r);
   }
   return light;
 `;

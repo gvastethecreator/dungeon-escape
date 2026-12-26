@@ -103,12 +103,12 @@ export class CreatureReaction {
     }
     const fury = world.frenzyCurseRemaining;
     if (fury > 0 && !a.defeated) {
-      this.gait += dt * (0.72 + 0.38 * this.variation);
+      this.gait += dt * (1.24 + 0.48 * this.variation);
       this.coat.w =
         ease(FRENZY_CURSE_DURATION_SECONDS - fury - dist * 0.028, 0, 0.21) *
         ease(fury, 0, 0.38) *
-        (0.81 + 0.19 * Math.exp(-Math.abs(fury - 1.75) * 5));
-      this.squat = 0.16 * this.coat.w;
+        (0.71 + 0.29 * Math.pow(0.5 + 0.5 * Math.cos(fury * 10.3), 4) * motion);
+      this.squat = (0.23 + 0.054 * Math.sin(this.stride * 8) * motion) * this.coat.w;
       this.roll = 0.07 * Math.sin(this.stride * 6) * motion * this.coat.w;
     }
     if (world.slowCurseRemaining && dist < 3.2)
@@ -168,9 +168,11 @@ export class CreatureReaction {
         this.bite = 1 - f;
         this.coat.y = -stagger * motion;
         this.yaw = 0.84 * this.sign * hit;
-        this.roll = 0.32 * this.sign * hit;
+        this.roll = 0.68 * this.sign * hit;
         this.squat = 0.21 * stagger * motion;
-        side = 0.55 * this.sign * hit;
+        side = 0.56 * this.sign * stagger;
+        push = 1.1 * stagger;
+        this.offset.y += weight * 1.26 * Math.sin(Math.PI * ease(f, 0, 0.86));
         break;
       case "flinch":
         push = 0.67 * stagger;

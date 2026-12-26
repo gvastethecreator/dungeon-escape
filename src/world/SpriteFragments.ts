@@ -65,7 +65,7 @@ export class SpriteFragments {
     const w = a.baseScale.x,
       h = a.baseScale.y;
     for (const side of [-1, 1]) {
-      const shift = -side * gap * w * 0.24;
+      const shift = -side * gap * w * 0.32;
       for (let lip = 0; lip <= 1; lip++)
         for (const j of [0, 1, 2, 2, 1, 3]) {
           const u = j % 2,
@@ -79,7 +79,10 @@ export class SpriteFragments {
                 ? 1
                 : 0;
           const local = (u - 0.5) * w + shift * s.sign;
-          const y = s.contact.y + (v - 0.5) * h + gap * (side * 0.085 - 0.79 * gap) * h;
+          const y =
+            s.contact.y +
+            (v - 0.5) * h +
+            gap * (side * 0.085 + 0.063 - 0.91 * gap + (u - 0.5) * side * 0.37) * h;
           const edge = cut && lip === 0 ? 1 - THREE.MathUtils.smoothstep(t, 0.15, 0.59) : 0;
           this.vertex(
             a,

@@ -1,6 +1,7 @@
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { hasGridLineOfSight } from "./LightOcclusion";
-import { WORLD_TILE_SIZE } from "./WorldMetrics";
+import { gateLift } from "./GateKit";
+import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
 import { Footprints, GUST_COUNT } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
@@ -139,6 +140,253 @@ export class PowerMatter {
   }));
   private cursor = 0;
 
+  private smoke = 4;
+  private haul = 3;
+  private gateAngle = 0;
+  private readonly sconce = new THREE.Vector3();
+  private readonly gate = new THREE.Vector3();
+  smolder(flame: THREE.Object3D) {
+    flame.getWorldPosition(this.sconce);
+    this.sconce.y -= 0.14;
+    this.smoke = 0;
+  }
+  lift(p: THREE.Vector3Like, yaw: number) {
+    this.gate.copy(p);
+    this.gateAngle = yaw;
+    this.haul = 0;
+  }
+  private airborne(dt: number, world: DungeonWorld, viewer: WorldPoint, reduced: boolean) {
+    this.smoke += dt;
+    this.haul += dt;
+    if (reduced) return;
+    if (this.smoke < 2.4) {
+      const a = Math.atan2(viewer.x - this.sconce.x, viewer.z - this.sconce.z),
+        c = Math.cos(a),
+        s = Math.sin(a);
+      let x = this.sconce.x,
+        y = this.sconce.y,
+        z = this.sconce.z;
+      for (let i = 1; i <= 34; i++) {
+        const u = i / 34,
+          t = this.smoke - 1.18 * u;
+        const curl = u * (0.14 * Math.sin(t * 6 + u * 3) + 0.071 * Math.sin(t * 12));
+        const reach = 0.027 + 0.076 * u;
+        const nextX = this.sconce.x + c * curl + s * reach;
+        const nextZ = this.sconce.z - s * curl + c * reach;
+        const nextY = this.sconce.y + u * 1.32;
+        const width = 0.019 + 0.037 * u;
+        if (t > 0 && t < 1.21)
+          this.ground.strip(
+            x,
+            y,
+            z,
+            nextX,
+            nextY,
+            nextZ,
+            c,
+            s,
+            width,
+            width * 0.91,
+            t < 0.135 ? 0xffac42 : 0x523f39,
+            0.59 + 0.31 * Math.cos(u * 16 + t),
+          );
+        x = nextX;
+        z = nextZ;
+        y = nextY;
+      }
+    }
+    if (this.haul < 1.2) {
+      const t = this.haul;
+      const lift = gateLift(t);
+      const c = Math.cos(this.gateAngle),
+        s = Math.sin(this.gateAngle);
+      for (const side of [-1, 1])
+        for (let i = 0; i < 18; i++) {
+          const h = 1.53 + i * 0.162 + lift;
+          if (h > WORLD_WALL_HEIGHT) break;
+          for (const sign of [-1, 1]) {
+            const u = side * 0.96 + sign * (i % 2 ? 0.027 : 0.069);
+            const x = this.gate.x + c * u + s * 0.21,
+              z = this.gate.z - s * u + c * 0.21;
+            this.piece(
+              x,
+              h,
+              z,
+              0.035,
+              0.18,
+              0.049,
+              this.gateAngle,
+              sign === 1 ? 0xa57539 : 0x694322,
+            );
+            this.piece(
+              x - c * (u - side * 0.96),
+              h + 0.092 * sign,
+              z + s * (u - side * 0.96),
+              i % 2 ? 0.074 : 0.143,
+              0.039,
+              0.042,
+              this.gateAngle,
+              0xb48448,
+            );
+          }
+        }
+    }
+    if (this.haul < 2.1)
+      for (let i = 0; i < 105; i++) {
+        const age = this.haul - [0.14, 0.67, 1.11][i % 3]! - noise(i) * 0.24;
+        if (age < 0 || age > 0.8) continue;
+        const u = (i % 2 ? 1 : -1) * (0.86 + noise(i + 35) * 0.48),
+          v = (noise(i + 13) - 0.5) * (1 + age);
+        const c = Math.cos(this.gateAngle),
+          s = Math.sin(this.gateAngle);
+        const h = WORLD_WALL_HEIGHT - 7.73 * age * age;
+        if (h > 0)
+          this.piece(
+            this.gate.x + c * u + s * v,
+            h,
+            this.gate.z - s * u + c * v,
+            0.033,
+            0.048,
+            0.031,
+            i,
+            0xc49556,
+            age * 8,
+          );
+      }
+    const spin = world.spinCurseRemaining;
+    if (spin > 0)
+      for (let i = 0; i < 114; i++) {
+        const t = (10 - spin) * (0.42 + 0.38 * noise(i));
+        const f = (t + noise(i + 24)) % 1;
+        const a = 2.4 * i - t * 6.1;
+        const r = 0.49 + f * 1.6 + noise(i) * 0.68;
+        const size =
+          (0.018 + 0.056 * noise(i + 6)) *
+          Math.sin(Math.PI * f) *
+          Math.min(1, spin, Math.max(0, t * 4));
+        this.piece(
+          world.spinCenter.x + Math.sin(a) * r,
+          3.46 * f * f,
+          world.spinCenter.y + Math.cos(a) * r,
+          size,
+          size * 0.67,
+          size * 1.34,
+          a,
+          i % 3 ? 0x88664c : 0xcb9762,
+          t * 12,
+        );
+      }
+    const clarity = world.fogClearRemaining;
+    if (clarity > 0)
+      for (let i = 0; i < 71; i++) {
+        const t = ((40 - clarity) * (0.37 + 0.34 * noise(i))) % 1;
+        const x = Math.floor(viewer.x / 2) * 2 + noise(i + 29) * 16 - 8,
+          z = Math.floor(viewer.z / 2) * 2 + noise(i + 12) * 16 - 8;
+        if (t < 0.71)
+          this.shell(
+            x,
+            3.63 - 7.16 * t * t,
+            z,
+            i,
+            0.014,
+            0.023 + 0.11 * t,
+            0.014,
+            0xb5e5f7,
+            0,
+            0.86,
+          );
+        else if (t < 0.89)
+          for (let j = 0; j < 6; j++) {
+            const r = t - 0.71;
+            this.piece(
+              x + r * Math.sin(j * 1.047),
+              0.018 + r * (0.81 - 4.1 * r),
+              z + r * Math.cos(j * 1.047),
+              0.014,
+              0.012,
+              0.024,
+              j,
+              0x91b5be,
+            );
+          }
+      }
+  }
+  private shock = 2;
+  private ash = 6;
+  private readonly fault = { x: 0, z: 0 };
+  private readonly pyre = { x: 0, z: 0 };
+  strike(p: WorldPoint, fire: boolean) {
+    const point = fire ? this.pyre : this.fault;
+    point.x = p.x;
+    point.z = p.z;
+    if (fire) this.ash = 0;
+    else this.shock = 0;
+  }
+  private eruption(dt: number, reduced: boolean) {
+    this.shock += dt;
+    this.ash += dt;
+    if (reduced) return;
+    if (this.shock < 1 && this.ash > 1.35) {
+      for (let i = -6; i <= 6; i++)
+        for (let j = -6; j <= 6; j++) {
+          const x = Math.round(this.fault.x / 0.6) * 0.6 + 0.6 * i,
+            z = Math.round(this.fault.z / 0.6) * 0.6 + 0.6 * j;
+          const seed = 400 + i * 37 + j * 17;
+          const r = Math.hypot(x - this.fault.x, z - this.fault.z);
+          const u = (this.shock - r / 18 - 0.028 * noise(seed)) / 0.43;
+          if (u <= 0 || u >= 1 || r > 3.9) continue;
+          const rise = Math.sin(Math.PI * Math.sqrt(u));
+          const height = rise * (0.07 + 0.28 * noise(seed + 6));
+          this.piece(x, 0.005, z, 0.604, 0.008, 0.604, 0, 0x120a0b);
+          this.piece(x, 0.011, z, 0.567, 0.009, 0.567, 0, 0xf33c04, 0, rise * 1.38);
+          const tilt = (noise(seed) - 0.5) * rise * 0.36;
+          this.piece(
+            x,
+            height - 0.063,
+            z,
+            0.569,
+            0.123,
+            0.558,
+            0.045 * (noise(seed + 8) - 0.5),
+            0x36262b,
+            tilt,
+          );
+          this.piece(
+            x - 0.061 * Math.sin(tilt),
+            height - 0.006,
+            z,
+            0.558,
+            0.031,
+            0.552,
+            0.045 * (noise(seed + 8) - 0.5),
+            noise(seed + 4) > 0.52 ? 0x644e45 : 0x5b4342,
+            tilt,
+          );
+        }
+    }
+    if (this.ash < 4.8)
+      for (let i = 0; i < 147; i++) {
+        const t = this.ash - 0.12 - 0.51 * noise(i),
+          a = i * 2.4;
+        if (t <= 0) continue;
+        const r = (0.6 + noise(i + 2) * 3) * smoothstep(0, 0.81, t);
+        const h =
+          (1.4 + 2.95 * noise(i + 22)) * smoothstep(0, 0.73, t) - 0.94 * Math.max(0, t - 0.74);
+        if (h <= 0) continue;
+        this.piece(
+          this.pyre.x + Math.cos(a) * r + 0.19 * Math.cos(t * 3 + i),
+          h,
+          this.pyre.z + Math.sin(a) * r,
+          0.021,
+          0.043,
+          0.012,
+          a,
+          t < 1.15 ? 0xffb731 : 0x977e72,
+          t * 4 + i,
+          t < 1 ? 2.4 : 0.61,
+        );
+      }
+  }
   private sandTravel = 0;
   private pull = 0;
   private angle = 0;
@@ -194,9 +442,11 @@ export class PowerMatter {
     for (const part of this.jaws) part.visible = visible;
   }
   reset() {
+    this.smoke = this.haul = this.ash = this.shock = 6;
     this.sandTravel = this.pull = 0;
     this.ironTime = 2;
     this.swarmTime = 0;
+    this.flight = 1;
     for (const p of this.prints) {
       p.time = 2;
       p.paw = null;
@@ -320,14 +570,22 @@ export class PowerMatter {
     this.shells.setMatrixAt(this.carapaces, this.die.matrix);
     this.shells.setColorAt(this.carapaces++, this.tone.setHex(color).multiplyScalar(brightness));
   }
-  private beetles(player: WorldPoint, time: number, actors: readonly Actor[]) {
+  private readonly colony = new Float32Array(78 * 3);
+  private flight = 1;
+  private beetles(
+    player: WorldPoint,
+    time: number,
+    actors: readonly Actor[],
+    world: DungeonWorld,
+    reduced: boolean,
+  ) {
     const emerge = smoothstep(0, 0.43, this.swarmTime);
-    for (let i = 0; i < 96; i++) {
+    for (let i = 0; i < 78; i++) {
       // A cluster flows past either side of the boot. Keep individual steps
       // out of phase while neighbouring insects follow the same turn.
       const brood = i % 5,
         theta = 1.19 + (brood * tau) / 5 + time * 0.32 + 0.45 * (noise(i + 32) - 0.5);
-      const run = time * 1.48 + brood * 2.4 + 1.89 * noise(i);
+      const run = time * (1.06 + noise(i) * 0.92) + brood * 2.4 + 5.39 * noise(i);
       const length = 2.32 + 1.31 * Math.cos(run) + 1.74 * noise(i);
       const lateral = (noise(i + 10) - 0.5) * 2.54 + 0.23 * Math.sin(time * 3 + i);
       const dx = this.nest.x - player.x + Math.sin(theta) * length + Math.cos(theta) * lateral;
@@ -339,7 +597,7 @@ export class PowerMatter {
         Math.PI * (0.5 + 0.5 * Math.tanh(Math.sin(run) * 4)) +
         0.31 * Math.sin(time * 4.1 + i) +
         near * turn * 1.67;
-      const scale = (0.63 + 0.59 * noise(i + 20)) * emerge;
+      const scale = (0.56 + 0.94 * noise(i + 20)) * emerge;
       let x = player.x + dx + near * turn * 0.73 * Math.cos(theta);
       let z = player.z + dz - near * turn * 0.73 * Math.sin(theta);
       let gleam = 0.34 + 0.68 * near;
@@ -354,13 +612,55 @@ export class PowerMatter {
         x += slide * (vx + 0.28 * vz * turn);
         z += slide * (vz - 0.28 * vx * turn);
       }
+      // A beetle rides up over the curved back of the one ahead of it.
+      let ground = 0;
+      for (const { root } of world.getActiveFloorRuntime()?.chests ?? []) {
+        const u = x - root.position.x,
+          v = z - root.position.z;
+        if (Math.abs(u) > 1.2 || Math.abs(v) > 1.2) continue;
+        const rot = 2 * Math.atan2(root.quaternion.y, root.quaternion.w);
+        const across = Math.abs(u * Math.cos(rot) - v * Math.sin(rot)),
+          along = u * Math.sin(rot) + v * Math.cos(rot);
+        const climb =
+          (1 - smoothstep(0.57, 0.84, across)) * (1 - smoothstep(0.32, 0.61, Math.abs(along)));
+        ground = Math.max(ground, climb * (0.59 + 0.48 * (1 - smoothstep(-0.32, -0.19, along))));
+      }
+      const launch = smoothstep(0, 0.17, this.flight) * (1 - smoothstep(0.23, 0.91, this.flight));
+      const open = reduced
+        ? 0
+        : Math.max(launch, smoothstep(0.77, 1, Math.cos(time * 3 + i * 1.7)));
+      let level = ground;
+      for (let j = 0; j < i * 3; j += 3) {
+        const u = x - this.colony[j]!,
+          v = z - this.colony[j + 1]!;
+        const rr = u * u + v * v;
+        if (rr < 0.112)
+          level = Math.max(
+            level,
+            Math.min(ground + 0.31, this.colony[j + 2]! + 0.168) *
+              (1 - smoothstep(0.009, 0.112, rr)),
+          );
+      }
+      this.colony[i * 3] = x;
+      this.colony[i * 3 + 1] = z;
+      this.colony[i * 3 + 2] = level;
+      const lift = level + launch * (0.46 + noise(i + 9) * 1.11);
       const c = Math.cos(yaw) * scale,
         s = Math.sin(yaw) * scale;
-      this.shell(x, 0.002, z, yaw, 0.106 * scale, 0.003, 0.169 * scale, 0x010103);
-      this.shell(x, 0.069 * scale, z, yaw, 0.092 * scale, 0.065 * scale, 0.132 * scale, 0x20191a);
+      this.shell(x, ground + 0.012, z, yaw, 0.15 * scale, 0.012, 0.21 * scale, 0x010103);
+      this.shell(
+        x,
+        lift + 0.069 * scale,
+        z,
+        yaw,
+        0.092 * scale,
+        0.065 * scale,
+        0.132 * scale,
+        0x20191a,
+      );
       this.shell(
         x + s * 0.123,
-        0.073 * scale,
+        lift + 0.073 * scale,
         z + c * 0.123,
         yaw,
         0.069 * scale,
@@ -368,23 +668,37 @@ export class PowerMatter {
         0.064 * scale,
         0x503924,
       );
-      const shellColor = i % 3 === 0 ? 0x55422d : i % 3 === 1 ? 0x293c50 : 0x21433f;
+      const shellColor = i % 3 === 0 ? 0x855027 : i % 3 === 1 ? 0x2e4266 : 0x20504a;
       for (let side = -1; side <= 1; side += 2) {
         this.shell(
-          x + c * 0.044 * side,
-          0.101 * scale,
-          z - s * 0.044 * side,
+          x + c * (0.044 + 0.042 * open) * side,
+          lift + (0.101 + 0.043 * open) * scale,
+          z - s * (0.044 + 0.042 * open) * side,
           yaw,
           0.047 * scale,
           0.057 * scale,
           0.116 * scale,
           shellColor,
+          side * open * 0.69,
         );
+        if (open > 0.1)
+          this.shell(
+            x + c * 0.114 * side,
+            lift + (0.115 + 0.071 * open) * scale,
+            z - s * 0.114 * side,
+            yaw,
+            0.151 * scale * open,
+            0.007,
+            0.089 * scale,
+            0xf2bc63,
+            side * (0.41 + 0.43 * Math.sin(time * 48 + i)),
+            0.69,
+          );
         const shine = gleam * (0.52 + 0.43 * Math.cos(yaw + side * 1.35));
         this.shell(
-          x + c * 0.052 * side + s * 0.031,
-          0.156 * scale,
-          z - s * 0.052 * side + c * 0.031,
+          x + c * (0.052 + 0.042 * open) * side + s * 0.031,
+          lift + (0.156 + 0.043 * open) * scale,
+          z - s * (0.052 + 0.042 * open) * side + c * 0.031,
           yaw,
           0.013 * scale,
           0.006 * scale,
@@ -395,7 +709,7 @@ export class PowerMatter {
         );
         this.shell(
           x + c * 0.051 * side + s * 0.197,
-          0.083 * scale,
+          lift + 0.083 * scale,
           z - s * 0.051 * side + c * 0.197,
           yaw + side * (0.52 + 0.21 * Math.sin(time * 13 + i)),
           0.009 * scale,
@@ -415,24 +729,24 @@ export class PowerMatter {
           const foot = bend + side * (0.82 + 0.14 * gait);
           this.shell(
             kneeX - side * Math.cos(bend) * 0.043 * scale,
-            0.083 * scale,
+            lift + 0.083 * scale,
             kneeZ + side * Math.sin(bend) * 0.043 * scale,
             bend,
             0.069 * scale,
             0.013 * scale,
             0.014 * scale,
-            0x895733,
+            0x553529,
             side * 0.49,
           );
           this.shell(
             kneeX + side * Math.cos(foot) * 0.031 * scale,
-            0.052 * scale,
+            lift + 0.052 * scale,
             kneeZ - side * Math.sin(foot) * 0.031 * scale,
             foot,
             0.077 * scale,
             0.012 * scale,
             0.011 * scale,
-            0x684429,
+            0x332025,
             -side * 1.02,
           );
         }
@@ -655,6 +969,47 @@ export class PowerMatter {
           mark.z = z - sn * side + c * 0.13;
         }
       }
+      if (fast && !a.defeated && gap < 8 && fx.coat.w > 0.09) {
+        const phase = (100 - world.frenzyCurseRemaining * 1.49 * motion + a.phase) % 1;
+        const toward = Math.atan2(viewer.x - x, viewer.z - z);
+        const vx = Math.sin(toward),
+          vz = Math.cos(toward);
+        for (const side of [-1, 1]) {
+          const mouth = p.y - 0.103 * a.baseScale.y;
+          let lastX = x + vx * 0.18 + side * vz * 0.087,
+            lastZ = z + vz * 0.18 - side * vx * 0.087,
+            lastY = mouth;
+          for (let j = 1; j <= 8; j++) {
+            const u = j / 8,
+              reach = 0.18 + 0.72 * u;
+            const w = 0.087 + 0.17 * u + 0.036 * Math.sin(j + phase * 7);
+            const nextX = x + vx * reach + side * vz * w,
+              nextZ = z + vz * reach - side * vx * w;
+            const nextY = mouth - 0.15 * u + 0.081 * u * Math.sin(7 * u - 6 * phase);
+            const f = phase - u * 0.37;
+            if (f > 0 && f < 0.34) {
+              const width = 0.021 * Math.sin((Math.PI * f) / 0.34);
+              this.ground.strip(
+                lastX,
+                lastY,
+                lastZ,
+                nextX,
+                nextY,
+                nextZ,
+                vz,
+                vx,
+                width,
+                width * 0.8,
+                0xff571d,
+                (1.05 - u) * fx.coat.w,
+              );
+            }
+            lastX = nextX;
+            lastZ = nextZ;
+            lastY = nextY;
+          }
+        }
+      }
       if (fx.event === "brand") {
         this.fragments.cut(fx, reduced);
         const bright = 1 - smoothstep(0.16, 0.44, t);
@@ -668,8 +1023,8 @@ export class PowerMatter {
             x + c * u * w + fx.dx * 0.18,
             p.y + fx.sign * u * w * 0.56 - fall,
             z - sn * u * w + fx.dz * 0.18,
-            0.026 * (1 - age * 3),
-            0.007 + 0.011 * noise(j),
+            0.042 * (1 - age * 2),
+            0.022 + 0.016 * noise(j),
             0.009,
             yaw,
             j % 3 ? 0xffaa36 : 0xfff2bd,
@@ -827,16 +1182,16 @@ export class PowerMatter {
       const { x: dx, y: dz } = world.windDirection;
       const speed = Math.min(1, world.windSpeed / 13);
       const dungeon = world.getActiveEnemyRuntime()?.dungeon;
-      this.sandTravel += dt * (0.25 + speed * 2.6);
+      this.sandTravel += dt * (0.83 + speed * 3.4);
       if (speed > 0.04)
         for (let i = 0; i < GUST_COUNT; i++) {
           const side = i % 2 ? 1 : -1;
           const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
-          const ahead = 3.83 - 3.61 * phase;
-          const width = side * (0.49 + noise(i + 2) * 0.77 + 0.48 * phase);
+          const ahead = 4.82 - 5.39 * phase;
+          const width = side * (0.29 + noise(i + 2) * 0.74 + 0.28 * phase);
           const x = viewer.x + dx * ahead + dz * width,
             z = viewer.z + dz * ahead - dx * width;
-          let size = (0.47 + 0.57 * noise(i)) * Math.sin(phase * Math.PI) * (0.32 + speed);
+          let size = (0.47 + 0.57 * noise(i)) * Math.sin(phase * Math.PI) * (0.46 + speed);
           for (const a of actors) {
             const dx = a.position.x - x;
             if (Math.abs(dx) >= 1.12 || a.defeated) continue;
@@ -850,10 +1205,10 @@ export class PowerMatter {
             (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
           )
             continue;
-          this.ground.gust(x, z, dx, dz, side, i, size, 0.65 + 0.44 * speed);
-          for (let j = 0; j < 4; j++) {
+          this.ground.gust(x, z, dx, dz, side, i, size, 0.48 + 0.49 * speed);
+          for (let j = 0; j < 2; j++) {
             const q = noise(i * 7 + j),
-              w = (0.036 + 0.069 * q) * size;
+              w = (0.021 + 0.046 * q) * size;
             this.piece(
               x + dz * side * q * 0.31 + dx * q,
               size * (0.055 + q * 0.34) * Math.sin(phase * Math.PI),
@@ -893,36 +1248,29 @@ export class PowerMatter {
         if (r > 2.21) continue;
         const t = (elapsed * 0.61 * motion + noise(seed + 25)) % 1;
         const radius =
-          (0.102 + 0.134 * noise(bx * 7 + bz)) *
+          (0.057 + 0.131 * noise(bx * 7 + bz)) *
           (1 - smoothstep(1.78, 2.21, r)) *
           smoothstep(0, 0.46, t) *
-          (1 - smoothstep(0.79, 0.87, t)) *
           life;
         if (radius < 0.005) continue;
-        const y = 0.59 * radius;
-        this.shell(x, 0.009, z, seed, radius * 1.24, 0.024, radius * 1.24, 0x362931);
-        this.shell(x, 0.018, z, seed, radius * 1.14, 0.025, radius * 1.14, 0x0a0810);
-        this.shell(x, 0.003, z, seed, radius, y, radius, 0x14101b);
-        this.shell(
-          x - 0.26 * radius,
-          0.89 * y,
-          z + 0.36 * radius,
-          seed,
-          0.21 * radius,
-          0.061 * radius,
-          0.095 * radius,
-          0xc4af9e,
-        );
-        this.shell(
-          x - 0.54 * radius,
-          0.78 * y,
-          z + 0.24 * radius,
-          seed,
-          0.09 * radius,
-          0.08 * radius,
-          0.09 * radius,
-          0xcac3d2,
-        );
+        const blow = smoothstep(0.64, 0.72, t);
+        const y = radius * (0.33 + 0.52 * t) * (1 - blow);
+        if (blow < 1) {
+          this.shell(x, 0.012, z, seed, radius, y, radius, 0x241829);
+          this.shell(
+            x - 0.23 * radius,
+            y + 0.009,
+            z + 0.16 * radius,
+            seed,
+            0.29 * radius,
+            0.003,
+            0.083 * radius,
+            0xa07858,
+            0,
+            0.68,
+          );
+        } else this.shell(x, 0.031, z, seed, radius, 0.013, radius, 0x060309);
+        this.ground.crater(x, z, radius * (1 + 0.47 * blow), smoothstep(0.69, 1, t));
       }
       const pace = Math.min(1, world.windSpeed / 2.6) * motion;
       this.pull += pace * dt * 2.1;
@@ -971,10 +1319,15 @@ export class PowerMatter {
       this.nest.z += (viewer.z - this.nest.z) * chase;
     }
     this.swarmTime = swarm ? this.swarmTime + dt : 0;
-    if (swarm) this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors);
+    if (swarm) {
+      this.flight = !reduced && world.windSpeed > 8 && this.flight > 0.9 ? 0 : this.flight + dt;
+      this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors, world, reduced);
+    }
     if (!reduced && ward > 14) this.chips(viewer, LUMINOUS_WARD_DURATION_SECONDS - ward);
-    this.hoard(world, reduced);
     this.ground.begin();
+    this.airborne(dt, world, viewer, reduced);
+    this.eruption(dt, reduced);
+    this.hoard(world, reduced);
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;

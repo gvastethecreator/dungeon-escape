@@ -60,6 +60,7 @@ export interface FirstPersonTorchHandle {
     motion: ViewmodelMotion,
     flameVisibility?: number,
     flameScale?: number,
+    gust?: number,
   ): void;
   dispose(): void;
 }
@@ -254,6 +255,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       motion: ViewmodelMotion,
       flameVisibility = 1,
       flameScale = 1,
+      gust = 0,
     ): void {
       if (!grip.visible) return;
       motionScale = motion.motionScale;
@@ -314,7 +316,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
-      assembly.flame.rotation.set(lean.pitch, 0, lean.roll);
+      assembly.flame.rotation.set(lean.pitch + gust * 0.23, 0, lean.roll + gust * 0.46);
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.04,
         flameRestPosition.y,
