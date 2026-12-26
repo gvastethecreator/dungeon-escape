@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { DungeonWorld } from "./DungeonWorld";
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
@@ -113,7 +114,15 @@ export class CreatureReaction {
     }
     if (world.slowCurseRemaining && dist < 3.2)
       this.offset.y = 0.105 * Math.abs(Math.sin(this.stride * 6)) * motion;
-    if (!this.event) return;
+    if (!this.event) {
+      // The reflection already faces the player as the body catches up.
+      if (!reduced && world.mirrorCurseRemaining > 0) {
+        const turn =
+          MIRROR_CURSE_DURATION_SECONDS - world.mirrorCurseRemaining - 0.23 - this.variation * 0.16;
+        this.yaw = this.sign * 0.94 * ease(turn, 0, 0.14) * (1 - ease(turn, 0.44, 0.81));
+      }
+      return;
+    }
     const t = (this.age += dt);
     if (t > this.duration) {
       this.event = null;
@@ -131,13 +140,21 @@ export class CreatureReaction {
       side = 0;
     switch (this.event) {
       case "ward": {
-        const bounce = Math.sin(Math.PI * ease(t, 0.09, 0.53));
-        push = 1.05 * stagger;
-        side = this.sign * 1.83 * ease(t, 0.28, 0.99) * (1 - ease(t, 1.02, 1.64));
-        this.offset.y = 0.51 * bounce * weight;
-        this.roll = this.sign * 0.28 * bounce + 0.14 * Math.sin(39 * t) * stagger;
-        this.yaw = this.sign * 0.83 * stagger;
-        this.squat = 0.24 * hit * motion;
+        const press = ease(t, 0.095, 0.166) * (1 - ease(t, 0.275, 0.355));
+        const launch = ease(t, 0.28, 0.56) * (1 - ease(t, 1.04, 1.64));
+        const bounce = Math.sin(Math.PI * ease(t, 0.278, 0.81));
+        // Pin the artwork to the contact point for three frames before release.
+        // Pursuit and the collision seat continue independently underneath it.
+        const hold = ease(t, 0.02, 0.125) * (1 - ease(t, 0.32, 0.62));
+        this.offset.x = (this.contact.x - p.x) * hold * motion;
+        this.offset.z = (this.contact.z - p.z) * hold * motion;
+        push = 1.33 * launch - Math.min(2.08, this.distance * 0.26) * press;
+        side = this.sign * (0.46 * press + 2.74 * launch);
+        this.offset.y = (0.72 * press + 1.15 * bounce) * weight;
+        this.roll = this.sign * (0.16 * press + 0.51 * bounce);
+        this.yaw = this.sign * 0.47 * launch;
+        this.coat.z = (0.042 * press + 0.21 * launch) * motion;
+        this.squat = (0.245 * press + 0.08 * bounce) * motion;
         break;
       }
       case "fire":

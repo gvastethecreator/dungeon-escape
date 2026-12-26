@@ -174,7 +174,7 @@ describe("run resume mapping", () => {
 
   test("projects one continue plan for session, runtime, player, generation, and exploration", () => {
     const source = domain();
-    const local = resume();
+    const local = { ...resume(), mirrorCurseRemaining: 6 };
     const plan = planRunResumeRestore(source, local);
 
     expect(plan).toEqual({
@@ -204,7 +204,7 @@ describe("run resume mapping", () => {
           shotgunShells: undefined,
           shotgunPumpRemaining: undefined,
           handTorchRemaining: 6,
-          mirrorCurseRemaining: undefined,
+          mirrorCurseRemaining: 0,
           spinCurseRemaining: undefined,
           phoenixCharges: undefined,
         },

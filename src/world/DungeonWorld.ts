@@ -771,8 +771,10 @@ export class DungeonWorld {
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
     );
     this.group.add(this.matter.mesh);
-    this.luminousWardVfx = new LuminousWardVfx(this.textureLifecycle.textureSink);
-    this.detachVfxPointLights(this.luminousWardVfx.root);
+    this.luminousWardVfx = new LuminousWardVfx(
+      this.textureLifecycle.textureSink,
+      this.surfaceMaterials.corridor,
+    );
     this.group.add(this.luminousWardVfx.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
     this.group.add(this.cullBrandVfx.root);
@@ -1529,6 +1531,7 @@ export class DungeonWorld {
     viewerPosition?: THREE.Vector3Like,
     handLight?: THREE.Vector3Like,
     frameDelta = delta,
+    viewYaw = 0,
   ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
@@ -1542,11 +1545,10 @@ export class DungeonWorld {
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
     this.luminousWardVfx?.update(
       this.powers.luminousWardSeconds,
-      dustTime,
-      viewer,
-      delta,
       this.enemies,
       this.reducedMotion,
+      viewer,
+      viewYaw,
     );
     this.mobilityBoostVfx?.update(
       this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
@@ -1564,7 +1566,6 @@ export class DungeonWorld {
       viewer,
     );
     this.controlCurseVfx?.update(
-      this.reducedMotion ? 0 : this.powers.mirrorCurseSeconds,
       this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
       dustTime,
       viewer,
@@ -1575,7 +1576,6 @@ export class DungeonWorld {
       delta,
       viewer,
       this.isSwarmCurseActive,
-      this.luminousWardRemaining,
       this.reducedMotion,
       this.enemies,
       this,
@@ -1624,6 +1624,7 @@ export class DungeonWorld {
       handTorchBurnFactor(this.handTorchRemaining),
       this.handLight,
       this.shotgunFlash,
+      this.mirrorLight,
     );
   }
 
@@ -1651,7 +1652,7 @@ export class DungeonWorld {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
-    this.luminousWardVfx?.setFieldVisible(visible || this.powers.luminousWardSeconds > 0.0001);
+    this.luminousWardVfx?.setWarmupVisible(visible);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
@@ -1817,6 +1818,12 @@ export class DungeonWorld {
 
   get isFrenzyCurseActive(): boolean {
     return isFrenzyCurseOn(this.powers);
+  }
+
+  private mirrorLight = 0;
+  setMirrorReflection(active: boolean) {
+    this.mirrorLight = active ? this.mirrorCurseRemaining : 0;
+    this.enemyMotionTrailVfx?.setMirror(active && !this.reducedMotion);
   }
 
   get mirrorCurseRemaining(): number {

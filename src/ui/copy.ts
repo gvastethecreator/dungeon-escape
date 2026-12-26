@@ -114,7 +114,7 @@ export const COPY = {
     slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,
     frenzyCurse: `Enemies hunt harder for ${FRENZY_CURSE_DURATION_SECONDS} seconds.`,
     gloomCurse: `Darkness thickens for ${GLOOM_CURSE_DURATION_SECONDS} seconds.`,
-    mirrorCurse: `Look and movement inverted for ${MIRROR_CURSE_DURATION_SECONDS} seconds.`,
+    mirrorCurse: `Left and right reversed for ${MIRROR_CURSE_DURATION_SECONDS} seconds.`,
     spinCurse: `The world spins for ${SPIN_CURSE_DURATION_SECONDS} seconds.`,
     won: "You escaped the dungeon",
     dead: "Keep distance. Shadows strike on contact.",

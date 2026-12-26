@@ -9,7 +9,7 @@ describe("play shader boot", () => {
       new URL("../src/systems/PlayShaderBoot.ts", import.meta.url),
     ).text();
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-    expect(PLAY_SHADER_FACTORY_LOADERS).toHaveLength(14);
+    expect(PLAY_SHADER_FACTORY_LOADERS).toHaveLength(13);
     expect(boot).toContain("await Promise.all(PLAY_SHADER_FACTORY_LOADERS.map");
     expect(boot).not.toContain('from "three/webgpu"');
     expect(main).toContain("bootPlayShaderMode(shaderProgramMode)");

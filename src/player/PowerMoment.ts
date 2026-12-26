@@ -63,6 +63,7 @@ export class PowerMoment {
     update: WorldUpdate | null,
     delta: number,
     reduced: boolean,
+    inWorld: boolean,
   ) {
     const { relic, clock } = this.power;
     this.elapsed += delta;
@@ -106,6 +107,7 @@ export class PowerMoment {
         );
       }
     }
+    const previous = this.power.afflictions.elements[11]!;
     this.updateStone(world, update, camera.position, delta);
     const ink = this.power.omens.elements;
     if (ink[3]! >= 0 && ink[3]! % 4.1 < 0.77) {
@@ -127,6 +129,25 @@ export class PowerMoment {
       )
         ink[0] = ink[1] = ink[2] = 0;
     }
+    // Only natural expiry breaks the glass. Pause, death, floor changes and
+    // replacement by spin must never leave a fragment in the following view.
+    let mirror = -1;
+    if (inWorld && world.mirrorCurseRemaining > 0) {
+      // The last positive double can otherwise round up to the break frame
+      // in a float uniform while the canvas is still horizontally reflected.
+      mirror = MIRROR_CURSE_DURATION_SECONDS - Math.max(0.0001, world.mirrorCurseRemaining);
+    } else if (
+      inWorld &&
+      !world.spinCurseRemaining &&
+      previous >= MIRROR_CURSE_DURATION_SECONDS - 0.15 &&
+      previous < MIRROR_CURSE_DURATION_SECONDS + (reduced ? 0.2 : 0.86)
+    ) {
+      mirror = Math.max(MIRROR_CURSE_DURATION_SECONDS, previous + delta);
+    }
+    this.power.afflictions.elements[11] = mirror;
+    // Screen-only silver needs the composite but no world or depth samples.
+    if (mirror >= 0 && clock.z === 0 && clock.x < 0 && clock.y < 0 && relic.w === 0) clock.z = 2;
+    else if (mirror >= 0) clock.z = 1;
   }
 
   // Each column carries the source in world space and its age. A negative
@@ -161,13 +182,28 @@ export class PowerMoment {
     };
     const at = (kind: NonNullable<WorldUpdate["collectedPickup"]>["kind"]) =>
       pickup?.kind === kind ? pickup.position : undefined;
-    track(
-      blessings,
-      0,
-      at("luminous-ward"),
-      LUMINOUS_WARD_DURATION_SECONDS,
-      w.luminousWardRemaining,
-    );
+    // Use the freshest contact for the short flash on the player and props.
+    const ward = blessings.elements;
+    ward[3] = -1;
+    if (w.luminousWardRemaining) {
+      const birth = LUMINOUS_WARD_DURATION_SECONDS - w.luminousWardRemaining;
+      if (birth < 0.66) {
+        ward[0] = eye.x;
+        ward[1] = eye.y - 0.8;
+        ward[2] = eye.z;
+        ward[3] = birth;
+      }
+      for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {
+        const f = response(a);
+        if (f.event !== "ward" || f.age < 0 || f.age > 0.83 || (ward[3]! >= 0 && f.age >= ward[3]!))
+          continue;
+        ward[0] = f.contact.x;
+        ward[1] = 1;
+        ward[2] = f.contact.z;
+        ward[3] = f.age;
+      }
+      if (ward[3]! >= 0) clock.z = 1;
+    }
     track(
       blessings,
       1,
@@ -185,13 +221,6 @@ export class PowerMoment {
       FRENZY_CURSE_DURATION_SECONDS,
       w.frenzyCurseRemaining,
     );
-    track(
-      afflictions,
-      2,
-      at("mirror-curse"),
-      MIRROR_CURSE_DURATION_SECONDS,
-      w.mirrorCurseRemaining,
-    );
     blessings.elements[12] = w.windDirection.x;
     blessings.elements[13] = w.windSpeed;
     blessings.elements[14] = w.windDirection.y;
@@ -202,8 +231,7 @@ export class PowerMoment {
       w.frenzyCurseRemaining ||
       w.slowCurseRemaining ||
       w.spinCurseRemaining ||
-      w.gloomCurseRemaining ||
-      w.mirrorCurseRemaining
+      w.gloomCurseRemaining
     ) {
       let j = 0;
       for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {

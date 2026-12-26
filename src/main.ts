@@ -57,6 +57,7 @@ import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
 import { PlayView } from "./player/PlayView";
+import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel } from "./systems/CriticalHealthFeel";
@@ -3390,8 +3391,6 @@ let animationFrameId = 0;
 let threeFrameCount = 0;
 let threeRenderCount = 0;
 const locomotionModsScratch = {
-  invertLook: false,
-  invertMove: false,
   yawBias: 0,
   sensitivityScale: 1,
   slowActive: false,
@@ -3594,8 +3593,14 @@ function stepRun(
   return worldUpdate;
 }
 
-function syncSoundscape(now: number, delta: number, simulationActive: boolean): void {
+function syncSoundscape(
+  now: number,
+  delta: number,
+  simulationActive: boolean,
+  reflected: boolean,
+): void {
   camera.getWorldDirection(audioForward);
+  audio.setSpatialReflection(reflected);
   audio.setListener(camera.position, audioForward);
   // World anchors move far slower than render frames. A bounded refresh keeps
   // the selected biome and HRTF placement current even before play resumes.
@@ -3687,7 +3692,6 @@ function frame(now: number): void {
   controller.setLocomotionMods(
     projectLocomotionMods(
       {
-        mirrorCurseRemaining: world.mirrorCurseRemaining,
         spinCurseRemaining: world.spinCurseRemaining,
         slowCurseRemaining: world.slowCurseRemaining,
         mobilityBoostRemaining: world.mobilityBoostRemaining,
@@ -3726,7 +3730,7 @@ function frame(now: number): void {
       playerPosition.y + 0.08,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    world.updateEffects(delta, playerPosition, handLight, frameDelta);
+    world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw);
   }
 
   followExploration(player);
@@ -3773,11 +3777,20 @@ function frame(now: number): void {
       world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : 1,
     );
   }
-  syncSoundscape(now, delta, simulationActive);
-  const lanternMul = lightView(delta);
   const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  const inWorld = handsActive && !gateTransitionPending && !pause.open;
+  const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
+  // Composite only the play canvas and map. Menus, chips and labels stay readable.
+  const scale = reflected ? "-1 1" : "";
+  if (elements.scene.style.scale !== scale) {
+    elements.scene.style.scale = scale;
+    elements.minimap.style.scale = scale;
+  }
+  world.setMirrorReflection(reflected);
+  syncSoundscape(now, delta, simulationActive, reflected);
+  const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion);
+  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
   playView.update({
     delta,
     seconds: now * 0.001,

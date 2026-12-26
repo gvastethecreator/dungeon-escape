@@ -26,7 +26,6 @@ export const PLAY_SHADER_FACTORY_LOADERS = [
   () => import("../world/PickupBurstPool"),
   () => import("../systems/SoftGroundFogMaterial"),
   () => import("../systems/BiomeParticleMaterial"),
-  () => import("../world/LuminousWardVfx"),
   () => import("../world/BiomeDecorMaterial"),
 ] as const;
 

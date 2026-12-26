@@ -159,7 +159,8 @@ export function planRunResumeRestore(
         shotgunShells: resume.shotgunShells,
         shotgunPumpRemaining: resume.shotgunPumpRemaining,
         handTorchRemaining: resume.handTorchRemaining,
-        mirrorCurseRemaining: resume.mirrorCurseRemaining,
+        // The glass belongs to the uninterrupted view, including on floor handoff.
+        mirrorCurseRemaining: 0,
         spinCurseRemaining: resume.spinCurseRemaining,
         phoenixCharges: resume.phoenixCharges,
       },

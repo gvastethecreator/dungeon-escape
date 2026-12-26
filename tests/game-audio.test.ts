@@ -5,6 +5,7 @@ import {
   GameAudio,
   applyAudioListenerPose,
   applyPannerPosition,
+  routeSpatialStereo,
   creatureToneForMood,
   musicTrackForBiome,
   type AudioCue,
@@ -174,6 +175,22 @@ describe("GameAudio dungeon soundscape", () => {
       0.5,
     );
     expect(path).toBe("modern");
+    const routes: number[][] = [];
+    const splitter = {
+      connect(_output: AudioNode, from: number, to: number) {
+        routes.push([from, to]);
+      },
+    } as ChannelSplitterNode;
+    const merger = {} as ChannelMergerNode;
+    for (const reflected of [false, true, false]) routeSpatialStereo(splitter, merger, reflected);
+    expect(routes).toEqual([
+      [0, 0],
+      [1, 1],
+      [0, 1],
+      [1, 0],
+      [0, 0],
+      [1, 1],
+    ]);
     expect(calls).toEqual([
       "px:1@0.5",
       "py:2@0.5",
