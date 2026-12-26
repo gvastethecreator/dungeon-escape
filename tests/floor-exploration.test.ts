@@ -34,7 +34,6 @@ function makeFloor(index: number, count = 2): DungeonData {
       number: index + 1,
       count,
       rootSeed: "campaign",
-      stairs: [],
     },
   };
 }
