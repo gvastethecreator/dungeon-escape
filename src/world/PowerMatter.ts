@@ -345,6 +345,8 @@ export class PowerMatter {
           angle,
           inward ? 0xff6619 : i % 3 ? 0x453232 : 0xf48028,
           inward ? 0 : t * 17,
+          1,
+          inward,
         );
       }
     }
@@ -406,6 +408,7 @@ export class PowerMatter {
           t < 1.15 ? 0xffb731 : 0x977e72,
           t * 4 + i,
           t < 1 ? 2.4 : 0.61,
+          true,
         );
       }
   }
@@ -418,6 +421,7 @@ export class PowerMatter {
   private count = 0;
   private warming = false;
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly sparks: THREE.InstancedMesh;
   constructor(atlas: THREE.Texture) {
     this.fragments = new SpriteFragments(atlas);
     const geometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.14);
@@ -433,6 +437,23 @@ export class PowerMatter {
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       1024,
     );
+    // Eight triangles per spark. A ragged hot core tapers to an ember
+    // instead of carrying the rounded stone bevels on every particle.
+    const spark = new THREE.OctahedronGeometry(0.62);
+    const points = spark.getAttribute("position");
+    const heat = new THREE.BufferAttribute(new Float32Array(points.count * 3), 3);
+    for (let i = 0; i < points.count; i++) {
+      const y = points.getY(i);
+      points.setY(i, y > 0 ? 1.14 : y * 0.57);
+      heat.setXYZ(i, 1, y > 0 ? 0.052 : 0.89, y > 0 ? 0.006 : 0.38);
+    }
+    spark.setAttribute("color", heat);
+    this.sparks = new THREE.InstancedMesh(spark, this.mesh.material, 640);
+    this.sparks.setColorAt(0, this.tone);
+    this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparks.frustumCulled = false;
+    this.sparks.count = 0;
+    this.mesh.add(this.sparks);
     const shell = this.shells.geometry;
     const surfaceNormals = shell.getAttribute("normal");
     const enamel = new THREE.BufferAttribute(new Float32Array(surfaceNormals.count * 3), 3);
@@ -458,7 +479,8 @@ export class PowerMatter {
     this.fragments.warmup(visible);
     this.ground.mesh.visible = visible;
     if (visible) this.ground.mesh.geometry.setDrawRange(0, 3);
-    if (visible) this.mesh.count = this.shells.count = 1;
+    this.sparks.visible = visible;
+    if (visible) this.mesh.count = this.shells.count = this.sparks.count = 1;
     this.mesh.visible = visible;
     this.shells.visible = visible;
     for (const part of this.jaws) part.visible = visible;
@@ -486,7 +508,15 @@ export class PowerMatter {
     color: number,
     tilt = 0,
     shine = 1,
+    spark = false,
   ) {
+    if (spark) {
+      if (this.sparks.count >= this.sparks.instanceMatrix.count) return;
+      const i = this.sparks.count++;
+      this.sparks.setMatrixAt(i, this.pose(x, y, z, sx, sy, sz, yaw, tilt));
+      this.sparks.setColorAt(i, this.tone.setHex(color).multiplyScalar(shine));
+      return;
+    }
     if (this.count >= this.mesh.instanceMatrix.count) return;
     const i = this.count++;
     this.mesh.setMatrixAt(i, this.pose(x, y, z, sx, sy, sz, yaw, tilt));
@@ -1089,7 +1119,7 @@ export class PowerMatter {
           const q = noise(j + Math.floor(a.phase * 16));
           const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
           const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
-          const width = (0.071 + 0.079 * q) * hot;
+          const width = (0.069 + 0.074 * q) * hot;
           const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
           const spread = (tongues === 1 ? q - 0.5 : j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
           const drift = rise * rise * 0.51 - 0.27;
@@ -1098,24 +1128,13 @@ export class PowerMatter {
             h + fx.offset.y,
             z - fx.dx * spread + fx.dz * drift,
             width,
-            width * (1.26 + 0.65 * rise),
+            width * (1.82 + 0.58 * rise),
             width,
             yaw,
             rise < 0.26 ? 0xffdf6d : rise < 0.61 ? 0xff6716 : 0xb42309,
             0.64 * Math.sin(q * 13 + rise * 4),
-            2.1 * hot,
-          );
-          this.piece(
-            x + fx.dz * spread + fx.dx * drift,
-            h + fx.offset.y + width,
-            z - fx.dx * spread + fx.dz * drift,
-            width * 0.55,
-            width * 0.97,
-            width * 0.56,
-            yaw,
-            rise < 0.37 ? 0xff6b13 : 0xe72c06,
-            0.59 * Math.sin(q * 13 + rise * 4 + 0.7),
-            1.6 * hot,
+            2.22 * hot,
+            true,
           );
         }
       }
@@ -1159,6 +1178,7 @@ export class PowerMatter {
           tint,
           angle + age * 9 * motion,
           blast && i % 3 === 0 ? 3 : 1,
+          fire,
         );
       }
     }
@@ -1329,7 +1349,7 @@ export class PowerMatter {
     // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
     if (this.warming) return;
-    this.count = 0;
+    this.count = this.sparks.count = 0;
     this.carapaces = 0;
     if (this.ironTime < 1.08) this.ironTime += dt;
     for (const part of this.jaws) part.visible = this.ironTime < 1.08;
@@ -1365,7 +1385,13 @@ export class PowerMatter {
       this.shells.instanceMatrix.needsUpdate = true;
       this.shells.instanceColor!.needsUpdate = true;
     }
+    this.sparks.visible = this.sparks.count > 0;
+    if (this.sparks.visible) {
+      this.sparks.instanceMatrix.needsUpdate = true;
+      this.sparks.instanceColor!.needsUpdate = true;
+    }
     this.mesh.visible =
+      this.sparks.visible ||
       this.count > 0 ||
       this.carapaces > 0 ||
       this.fragments.mesh.visible ||
@@ -1387,6 +1413,8 @@ export class PowerMatter {
       part.geometry.dispose();
       part.material.dispose();
     }
+    this.sparks.dispose();
+    this.sparks.geometry.dispose();
     this.shells.dispose();
     this.shells.geometry.dispose();
     this.shells.material.dispose();
