@@ -39,7 +39,9 @@ function showBindings<T extends PlayerAction | MenuAction>(
       cap.classList.toggle("mouse", /mouse|click/i.test(part));
       value.append(cap);
     }
-    list.append(action, value);
+    const row = document.createElement("div");
+    row.append(action, value);
+    list.append(row);
   }
 }
 

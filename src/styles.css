@@ -3188,11 +3188,14 @@ button.interaction-prompt {
 }
 .control-bindings dl {
   grid-row: 3;
-  display: grid;
-  grid-template-columns: auto minmax(max-content, 1fr);
-  grid-auto-rows: 34px;
   margin: -10px 0 0;
-  gap: 0;
+}
+.control-bindings dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  border-bottom: 2px solid #45382d;
 }
 .control-bindings dt,
 .control-bindings dd {
@@ -3200,7 +3203,6 @@ button.interaction-prompt {
   align-items: center;
   gap: 6px;
   margin: 0;
-  border-bottom: 2px solid #45382d;
 }
 .control-bindings dd {
   justify-content: end;
