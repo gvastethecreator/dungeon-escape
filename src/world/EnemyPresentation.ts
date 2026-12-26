@@ -98,14 +98,14 @@ export function flingShotgunVictim(
   const dx = actor.position.x - eye.x,
     dz = actor.position.z - eye.z;
   const d = Math.max(0.1, Math.hypot(dx, dz));
-  const force = reduced ? 0 : actor.pursuer ? 0.51 : d < 4 ? 1.48 : 0.83;
+  const force = reduced ? 0 : actor.pursuer ? 0.51 : d < 4 ? 2.25 : 1.12;
   throws.set(actor, {
     age: 0,
     dx: (dx / d) * force,
     dz: (dz / d) * force,
     lift: force * 0.31,
-    duration: actor.pursuer ? 0.42 : 0.27,
-    roll: (dx > 0 ? 1 : -1) * force * 0.69,
+    duration: actor.pursuer ? 0.54 : 0.41,
+    roll: (dx > 0 ? 1 : -1) * force * 0.46,
   });
 }
 
@@ -167,11 +167,11 @@ export class EnemyPresentation {
         this.euler.z += flight.roll * p;
         this.quaternion.setFromEuler(this.euler);
         this.scale.set(
-          actor.baseScale.x * (1 - 0.35 * p),
-          actor.baseScale.y * (1 - 0.8 * f * f),
+          actor.baseScale.x * (1 - 0.12 * p),
+          actor.baseScale.y * (1 - 0.54 * f * f),
           1,
         );
-        visibility = 1 - THREE.MathUtils.smoothstep(f, 0.38, 1);
+        visibility = 1 - THREE.MathUtils.smoothstep(f, 0.57, 1);
         if (f === 1) throws.delete(actor);
       }
       const previous = this.actorState.get(actor);

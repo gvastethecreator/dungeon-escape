@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { createMuzzlePlume, plumeMap } from "../world/ShotgunPlume";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 import type { DungeonMaterials } from "../world/MaterialLibrary";
 import { createPumpShotgun, batchPumpShotgunForRuntime } from "../world/ShotgunFactory";
-import { ThreeResourceDisposer } from "../world/ThreeResourceDisposer";
+import { tagOwnedMaterialTextures, ThreeResourceDisposer } from "../world/ThreeResourceDisposer";
 import { shotgunRackPose } from "../game/Shotgun";
 
 const ease = THREE.MathUtils.smoothstep;
@@ -14,34 +15,24 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   root.add(gun.root);
   // The near layer is compressed about the eye. Preserve perspective and depth testing.
   root.scale.setScalar(0.46);
-  const burst = new THREE.Shape();
-  for (let i = 0; i <= 24; i++) {
-    const a = (i * Math.PI) / 12,
-      r = i % 2 ? 0.056 : 0.125 + 0.058 * Math.sin(i * 7);
-    if (i === 0) burst.moveTo(r, 0);
-    else burst.lineTo(r * Math.cos(a), r * Math.sin(a));
-  }
-  const flash = new THREE.Mesh(
-    new THREE.ShapeGeometry(burst),
-    new THREE.MeshBasicMaterial({
-      color: 0xffaa39,
-      side: THREE.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  flash.name = "Shotgun muzzle flash";
-  const core = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.087),
-    new THREE.MeshBasicMaterial({ color: 0xfff7c5, toneMapped: false }),
-  );
-  core.scale.z = 2;
-  core.position.z = -0.09;
-  gun.muzzle.add(flash, core);
+  const flash = createMuzzlePlume();
+  const smokeMap = plumeMap("smoke");
+  const threadMaterial = new THREE.MeshBasicMaterial({
+    map: smokeMap,
+    transparent: true,
+    depthWrite: false,
+    color: 0xd7c4ab,
+  });
+  tagOwnedMaterialTextures(threadMaterial, [smokeMap]);
+  const thread = new THREE.InstancedMesh(new THREE.PlaneGeometry(), threadMaterial, 14);
+  thread.frustumCulled = false;
+  const puff = new THREE.Object3D();
+  gun.muzzle.add(flash, thread);
   const rack = shotgunRackPose(0);
   let camera: THREE.Camera | undefined;
-  let frames = 3,
+  let shot = 0,
+    side = 0,
+    frames = 3,
     age = 2,
     raise = 1,
     dry = 1,
@@ -61,8 +52,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     }
   }
   function ignite(on: boolean) {
-    flash.visible = core.visible = on;
-    gun.material.color.setRGB(on ? 2.4 : 1, on ? 1.67 : 1, on ? 1.2 : 1);
+    flash.visible = on;
+    thread.visible = on;
   }
   return {
     root,
@@ -92,6 +83,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     },
     kick() {
       frames = 0;
+      shot++;
+      side = Math.sin(shot * 2.38);
       age = 0;
       raise = 1;
       fired = true;
@@ -107,21 +100,55 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       last = false,
       wall = 0,
       reduced = false,
+      warmth = 0,
+      exposure = 1,
     ) {
       const motion = reduced ? 0 : m.motionScale;
       const t = age;
-      const heat = fired || ++frames < 2;
+      const heat = fired || (++frames < 3 && t < 0.05);
       ignite(heat);
-      flash.rotation.z = seconds * 17;
-      flash.scale.setScalar(reduced ? 0.36 : 1);
+      thread.visible = t > 0.08 && t < 1.52;
+      if (thread.visible) {
+        threadMaterial.opacity = 0.14 * (1 - ease(t, 0.38, 1.52));
+        for (let i = 0; i < thread.count; i++) {
+          const h = (i + 0.4) / thread.count;
+          puff.position.set(
+            Math.sin(h * 7 - 6 * t) * 0.026 * h - 0.025 * h,
+            h * Math.min(0.32, t * 0.6),
+            -0.018 - h * 0.16,
+          );
+          puff.scale.set(0.015 + 0.085 * h, 0.064 + 0.065 * h, 1);
+          puff.rotation.z = 0.25 * Math.sin(t * 7 + h * 8);
+          puff.updateMatrix();
+          thread.setMatrixAt(i, puff.matrix);
+        }
+        thread.instanceMatrix.needsUpdate = true;
+      }
+      const power = heat
+        ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.74 : 0.32)
+        : 0;
+      flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
+      flash.rotation.z = 0.29 * side + 0.12 * frames;
+      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.86 : 1.11));
+      flash.material.opacity = power;
+      const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
+      gun.material.color.setRGB(
+        0.61 * ambient + warmth * 0.92 + power * 2.6,
+        0.66 * ambient + warmth * 0.37 + power * 1.12,
+        0.73 * ambient + warmth * 0.075 + power * 0.24,
+      );
       const kick =
         (1 - ease(t, 0.046, 0.243)) * ease(t, 0, 0.046) -
         0.07 * Math.sin(Math.PI * ease(t, 0.19, 0.32));
       if (camera && !reduced && kick !== 0) {
-        offset.setFromEuler(pose.set(0.066 * kick, -0.008 * kick, -0.014 * kick));
+        offset.setFromEuler(
+          pose.set(0.078 * kick, 0.012 * side * kick, (0.032 * side - 0.009) * kick),
+        );
         camera.quaternion.multiply(offset);
       }
-      shotgunRackPose(pumpSeconds, rack);
+      // Cock the action once on the way up. A real shot interrupts this pose immediately.
+      const firstRack = raise < 1 && pumpSeconds === 0 ? 0.78 - Math.max(0, raise - 0.17) : 0;
+      shotgunRackPose(firstRack > 0 ? firstRack : pumpSeconds, rack);
       gun.pump.position.z = 0.117 * rack.pumpSlide;
       gun.bolt.position.z = 0.096 * rack.pumpSlide;
       const step = m.stridePhase;
@@ -133,7 +160,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const draw = 1 - ease(raise, 0, 0.46);
       const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
       const spent = last && pumpSeconds > 0 ? 1 - ease(pumpSeconds, 0, 0.205) : 0;
-      const lower = reduced ? 0 : draw + spent;
+      const reach = reduced ? 0 : draw;
+      const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241) + spent;
       const bob = 0.006 * Math.sin(seconds * 2.5) * motion + 0.013 * Math.cos(step * 2) * slide;
       const recoil = kick * (reduced ? 0.13 : 1),
         rackWeight = reduced ? 0 : 1;
@@ -149,7 +177,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
           0.014 * inspect * rackWeight,
-        -0.515 + 0.065 * recoil + 0.063 * lean - 0.041 * inspect * rackWeight + 0.006 * tap,
+        -0.515 -
+          0.18 * reach +
+          0.065 * recoil +
+          0.063 * lean -
+          0.041 * inspect * rackWeight +
+          0.006 * tap,
         0.045 +
           0.235 * recoil -
           0.31 * lower -
@@ -157,12 +190,17 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           m.swayPitch -
           0.018 * tap +
           rack.pitch * rackWeight,
-        0.123 + 0.23 * lean + m.swayYaw + 0.23 * inspect * rackWeight + 0.036 * recoil,
+        0.123 +
+          0.53 * reach +
+          0.23 * lean +
+          m.swayYaw +
+          0.1 * inspect * rackWeight +
+          0.036 * recoil,
         -0.052 +
           2 * m.swayYaw -
           0.41 * lean +
           0.05 * Math.sin(step) * slide +
-          (0.42 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
+          (0.18 * inspect + rack.roll - 0.085 * recoil) * rackWeight,
       );
       age += dt;
       dry += dt;
@@ -171,6 +209,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     },
     dispose() {
       root.removeFromParent();
+      thread.dispose();
       resources.dispose(root);
     },
   };

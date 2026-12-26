@@ -3610,7 +3610,7 @@ function lightView(delta: number): number {
     explorationFogMul,
     lanternMul,
   );
-  if (world.shotgunFlash) lighting.flashShotgun(world.reducedMotion);
+  if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
   return lanternMul;
 }
 
@@ -3659,7 +3659,7 @@ function frame(now: number): void {
   atmosphere.update(delta, playerPosition, simulationActive);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
-    world.updateEffects(delta, playerPosition);
+    world.updateEffects(delta, playerPosition, frameDelta);
   }
 
   followExploration(player);
@@ -3723,6 +3723,7 @@ function frame(now: number): void {
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunShells: world.shotgunShells,
+    shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,

@@ -42,6 +42,7 @@ export interface PlayViewFrame {
   lantern: number;
   shotgunEquipped: boolean;
   shotgunShells: number;
+  shotgunWarmth: number;
   shotgunWall: number;
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
@@ -135,6 +136,8 @@ export class PlayView {
         frame.shotgunShells === 0,
         frame.shotgunWall,
         frame.reducedMotion,
+        frame.shotgunWarmth,
+        frame.lantern,
       );
     }
   }

@@ -1020,7 +1020,7 @@ export class DungeonWorld {
             interactionPrompt = "open-chest";
           }
         }
-        updateChestPresentation(chest, delta);
+        updateChestPresentation(chest, delta, player);
       }
       for (const fire of activeFloorRuntime.fires) {
         if (!fire.takeable || fire.taken) continue;
@@ -1347,6 +1347,7 @@ export class DungeonWorld {
       impact.x = worldPosition.x;
       impact.y = worldPosition.y;
       impact.pursuer = !!enemy.pursuer;
+      impact.kind = enemy.kind;
       impact.z = worldPosition.z;
       flingShotgunVictim(enemy, localOrigin, this.reducedMotion);
       runtime.defeat(enemy);
@@ -1366,7 +1367,7 @@ export class DungeonWorld {
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
-  updateEffects(delta: number, viewerPosition?: THREE.Vector3Like): void {
+  updateEffects(delta: number, viewerPosition?: THREE.Vector3Like, frameDelta = delta): void {
     this.elapsed += delta;
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
@@ -1390,7 +1391,7 @@ export class DungeonWorld {
       this.elapsed,
       viewer,
     );
-    this.shotgunBlastVfx?.update(delta, viewer);
+    this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for floor continuity but are intentionally inert.
@@ -1496,7 +1497,20 @@ export class DungeonWorld {
   }
 
   get shotgunFlash() {
-    return this.shotgunBlastVfx?.flash ?? false;
+    return this.shotgunBlastVfx?.illumination ?? 0;
+  }
+  shotgunWarmth(player: THREE.Vector3) {
+    let warmth = this.handTorchRemaining > 0 ? 0.82 : 0;
+    const runtime = this.activeFloorRuntime;
+    if (!runtime) return warmth;
+    const local = this.activeEnemyRuntime?.localPlayerPosition(player) ?? player;
+    for (const fire of runtime.fires) {
+      if (fire.taken || !fire.losOpen) continue;
+      const p = fire.root.position;
+      const d2 = (p.x - local.x) ** 2 + (p.z - local.z) ** 2;
+      if (d2 < 36) warmth = Math.max(warmth, 1 - THREE.MathUtils.smoothstep(d2, 1, 36));
+    }
+    return warmth;
   }
   private readonly shotNormal = new THREE.Vector3();
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
