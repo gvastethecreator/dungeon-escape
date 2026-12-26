@@ -589,8 +589,8 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   solid: 21,
   wallSprite: 67,
   colliders: 21,
-  reservationsFingerprint: "fnv1a-f0f685f7",
-  fingerprint: "fnv1a-3565ddbf",
+  reservationsFingerprint: "fnv1a-e08b92f3",
+  fingerprint: "fnv1a-0d3d9af2",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -603,7 +603,7 @@ const SCENE_DOOR_BASELINE = Object.freeze({
     "Runtime left door leaf|2|44",
     "Runtime right door leaf|2|44",
   ],
-  fingerprint: "fnv1a-2acaf6c4",
+  fingerprint: "fnv1a-9d66d833",
 });
 
 function runWithDoorCloneCounter(run: () => void): number {
@@ -887,12 +887,12 @@ describe("RDL-05 rigid prop catalog", () => {
         doorGeometries: doorGeometries.size,
         materials: materialDisposals.size,
       }).toEqual({
-        assetTextures: 26,
-        // Mobility and clarity add bevels and menisci. Clarity also has a cork
-        // and pupil, and the phoenix egg rests on a separate nest.
-        catalogGeometries: 107,
+        // Relief atlases, batched props and the lit door surround
+        // participate in the same exact-once disposal checks below.
+        assetTextures: 28,
+        catalogGeometries: 105,
         doorGeometries: 6,
-        materials: 42,
+        materials: 43,
       });
 
       let assetOwnerCalls = 0;
