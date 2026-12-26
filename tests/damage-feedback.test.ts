@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { HurtFilm } from "../src/systems/HurtFilm";
+import { HurtState } from "../src/systems/HurtState";
 import { knockbackAwayFrom } from "../src/world/DungeonWorld";
 
 describe("damage feedback — knockback direction", () => {
@@ -67,7 +69,27 @@ describe("damage feedback — HUD markup and styles", () => {
     expect(presentation).toContain("damageIntent.washKind");
   });
 
-  test("main arms hit trauma so the camera keeps shaking after a hit", async () => {
+  test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
+    const film = new HurtFilm();
+    const state = new HurtState();
+    const version = film.texture.version;
+    state.hit("enemy", 13, "goblin", -1, 0, 0);
+    state.step(0.12, null, false, true, () => {});
+    film.update(state, true);
+    expect(state.kick).toBe(0);
+    expect(film.texture.version).toBeGreaterThan(version);
+    const { width, height } = film.texture.image;
+    let left = 0,
+      rest = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (!film.data[i * 4 + 3]) continue;
+      if (i % width < width * 0.4) left++;
+      else rest++;
+    }
+    expect(left).toBeGreaterThan(0);
+    expect(rest).toBe(0);
+    film.texture.dispose();
+
     const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const view = await Bun.file(new URL("../src/player/PlayView.ts", import.meta.url)).text();
     expect(src).toContain("FEEL.trauma.hurt");

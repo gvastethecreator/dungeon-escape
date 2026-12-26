@@ -469,7 +469,7 @@ const deathBlood = new DeathBlood(
 window.addEventListener(
   "keydown",
   (event) => {
-    if (!deathBlood.running || !elements.endOverlay.hidden) return;
+    if (!deathBlood.running) return;
     event.stopImmediatePropagation();
     event.preventDefault();
     if (!event.repeat) deathBlood.skip();
@@ -3682,7 +3682,7 @@ function lightView(delta: number): number {
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
-    lanternMul,
+    lanternMul * (1 - 0.68 * deathBlood.torchDrop),
     handTorchBurnFactor(handTorchFuel),
     world.reducedMotion,
     world.isFogClearActive,
@@ -3690,7 +3690,7 @@ function lightView(delta: number): number {
     handLight,
   );
   if (deathBlood.torchDrop > 0 && handTorchFuel > 0)
-    lighting.burningBody(deathBlood.torchDrop * 0.8, handLight);
+    lighting.burningBody(deathBlood.torchDrop * 0.29, handLight);
   if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
     lighting.burningBody(
       hurt.fire *
@@ -3797,7 +3797,7 @@ function frame(now: number): void {
     );
   }
   syncSoundscape(now, delta, simulationActive);
-  deathBlood.step(frameDelta, reducedMotion);
+  deathBlood.step(Math.max(0, Math.min(0.125, rawFrameGapMs / 1000)), reducedMotion);
   if (deathBlood.falling) {
     hurt.age += frameDelta;
     camera.position.copy(playerPosition);
@@ -3808,9 +3808,9 @@ function frame(now: number): void {
       deathBlood.roll * 1.02,
       "YXZ",
     );
-    handLight.y -= (1.46 + player.jumpHeight) * deathBlood.torchDrop;
-    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.58;
-    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.58;
+    handLight.y -= (1.16 + player.jumpHeight) * deathBlood.torchDrop;
+    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
+    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
   }
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)

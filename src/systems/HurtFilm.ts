@@ -58,7 +58,7 @@ export class HurtFilm extends Film {
   }
   update(s: HurtState, active: boolean) {
     const enabled = active && s.visible;
-    this.params.set(+enabled, s.reduced ? 0 : 1, s.toxin, s.fire);
+    this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
     if (!enabled) {
       this.next = 0;
       return;
@@ -71,6 +71,7 @@ export class HurtFilm extends Film {
     if (s.toxin > 0) this.veins(s);
     if (s.fire > 0) this.burn(s);
     if (s.age < 2.5) this.wound(s);
+    this.texture.needsUpdate = true;
   }
   private wound(s: HurtState) {
     const { age: t, strength: k, contact } = s;
