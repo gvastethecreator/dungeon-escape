@@ -256,9 +256,9 @@ function circuit(rng: SeededRandom, options: NormalizedDungeonOptions) {
 export function buildLayout(seed: string, options: NormalizedDungeonOptions): DungeonData {
   const rng = createSeededRandom(seed + "|" + (options.biome ?? "ancient"));
   if (options.circuit === "campaign") {
-    const { rooms, links, corners } = campaignPlan(rng, options);
-    const dungeon = assemble(seed, options, rooms, links, 0, 1, corners);
-    dressCircuit(dungeon, corners);
+    const { rooms, links, keyRooms, entrance, exit, galleries } = campaignPlan(rng, options);
+    const dungeon = assemble(seed, options, rooms, links, entrance, exit, keyRooms, galleries);
+    dressCircuit(dungeon, keyRooms);
     return dungeon;
   }
   if (options.circuit) {
@@ -302,6 +302,7 @@ export function assemble(
   entrance: number,
   exitId?: number,
   shrines?: number[],
+  galleries?: ReadonlySet<number>,
 ): DungeonData {
   const { width, height } = options,
     area = width * height;
@@ -475,8 +476,9 @@ export function assemble(
     const route = start.map(cell);
     for (const pos of line) route.push(cell(pos));
     for (let i = finish.length - 1; i >= 0; i--) route.push(cell(finish[i]!));
-    // Leave the opening vista wide enough to see both gateposts.
-    if (options.circuit === "campaign" && edgeIndex === 0) {
+    // Keep both gateposts visible. Widen the nave and the two-way bridge
+    // so a pursuer cannot block a mandatory return trip.
+    if (galleries?.has(edgeIndex)) {
       const tangent = src.step === 1 || src.step === -1 ? width : 1;
       for (const c of route)
         for (const dir of [-1, 1]) {

@@ -18,6 +18,7 @@ function checkObjectives(dungeon: DungeonData) {
   const keys = selectKeyPlacements(dungeon);
   expect(hasValidKeyPlacementContract(dungeon, keys)).toBe(true);
   expect(keys).toHaveLength(4);
+  return keys;
 }
 
 describe("dungeon play completeness", () => {
@@ -38,7 +39,18 @@ describe("dungeon play completeness", () => {
         checkObjectives(dungeon);
         expect(dungeon.seed).toBe(`COMPLETE-${biomeId}-${index}`);
         const { dungeon: opening } = generateDungeonBuild({ seed: dungeon.seed, params });
-        checkObjectives(opening);
+        const keys = checkObjectives(opening);
+        if (biomeId !== "ancient") {
+          // Preserve the choice to cut through the map instead of taking four outer corners.
+          const xs = opening.rooms.map((room) => room.center.x);
+          const ys = opening.rooms.map((room) => room.center.y);
+          const corners = keys.filter(
+            ({ cell: { x, y } }) =>
+              (x === Math.min(...xs) || x === Math.max(...xs)) &&
+              (y === Math.min(...ys) || y === Math.max(...ys)),
+          );
+          expect(corners.length).toBeLessThan(4);
+        }
         expect(opening.rooms.length).toBe(params.roomTarget);
         const { spawn, exit } = opening;
         const dx = Math.abs(exit.x - spawn.x);
@@ -46,15 +58,17 @@ describe("dungeon play completeness", () => {
         expect(dx * dy).toBe(0);
         expect(opening.stats.exitDistance).toBe(dx + dy);
         expect(opening.stats.loopCount).toBeGreaterThan(0);
-        const degree = new Map<number, number>();
+        const neighbors = opening.rooms.map(() => new Set<number>());
         for (const edge of opening.edges) {
           const a = opening.rooms[edge.left]!;
           const b = opening.rooms[edge.right]!;
           const span = Math.abs(a.center.x - b.center.x) + Math.abs(a.center.y - b.center.y);
-          expect(span - (a.width + b.width) / 2).toBeGreaterThanOrEqual(3);
-          for (const id of [edge.left, edge.right]) degree.set(id, (degree.get(id) ?? 0) + 1);
+          const size = a.center.y === b.center.y ? a.width + b.width : a.height + b.height;
+          expect(span - size / 2).toBeGreaterThanOrEqual(3);
+          neighbors[a.id]!.add(b.id);
+          neighbors[b.id]!.add(a.id);
         }
-        for (const room of opening.rooms) expect(degree.get(room.id)).toBeGreaterThanOrEqual(2);
+        for (const adjacent of neighbors) expect(adjacent.size).toBeGreaterThanOrEqual(2);
       }
     }
   });

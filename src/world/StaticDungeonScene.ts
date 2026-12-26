@@ -1539,7 +1539,7 @@ export class StaticDungeonScene {
           }
         }
         const scale =
-          dungeon.options.circuit === "campaign" && (kind === "banner" || kind === "shrineCrystal")
+          dungeon.options.circuit === "campaign" && kind === "banner"
             ? 1.65
             : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
@@ -1554,7 +1554,7 @@ export class StaticDungeonScene {
           kind === "grave" ||
           kind === "sarco" ||
           (dungeon.options.circuit === "campaign" &&
-            ["bench", "bookshelf", "ossuary-cabinet", "shrineCrystal"].includes(kind))
+            ["bench", "bookshelf", "ossuary-cabinet"].includes(kind))
         ) {
           this.registerSolidBounds(prop.bounds.clone().applyMatrix4(matrix), {
             x: cell.x,

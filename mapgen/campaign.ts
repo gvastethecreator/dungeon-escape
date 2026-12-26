@@ -7,36 +7,180 @@ import type {
 } from "../src/dungeon/types";
 import type { BiomeId } from "../src/systems/BiomeIdentity";
 
-// Counts are spans, not cells. The first two spans establish the entrance,
-// the nearest shrine and the gate. Each other span can grow independently.
-const spans: Record<BiomeId, [number, number, number]> = {
-  ancient: [2, 2, 10],
-  molten: [2, 3, 10],
-  frost: [3, 2, 10],
-  grim: [3, 3, 9],
-  verdant: [3, 3, 11],
-  ash: [4, 3, 10],
-  iron: [3, 4, 11],
-  obsidian: [4, 4, 11],
-  sunken: [4, 4, 12],
-  fungal: [5, 4, 12],
-  backrooms: [7, 6, 11],
+// Each row of the plan uses one character per room and dots for gaps.
+// A path joins successive rooms (SG is implicit), and each group
+// of shrine sites contributes one key. S faces G, even after a reflection.
+const districts: Record<
+  Exclude<BiomeId, "ancient">,
+  {
+    plan: string;
+    paths: string;
+    shrines: string;
+    shortcut: string;
+    pitch: number;
+    wide?: string;
+  }
+> = {
+  molten: {
+    plan: "ABG.. DCSEF ..HIJ",
+    paths: "ABG SCDA SEFJIHS BC",
+    shrines: "B CD E I",
+    shortcut: "EI",
+    pitch: 8,
+  },
+  frost: {
+    plan: "ABCD EFSH IJGK",
+    paths: "ABCD AEIJF HKGJ FS SH CS BF DH",
+    shrines: "AI F BC HK",
+    shortcut: "EF",
+    pitch: 11,
+  },
+  grim: {
+    plan: "ABC.DE FHSIJK .LG...",
+    paths: "ABCSHFA HLG SIJDEKJ",
+    shrines: "BC H I JK",
+    wide: "SI",
+    shortcut: "BH",
+    pitch: 8,
+  },
+  verdant: {
+    plan: ".AB.. CDSEF HIGJK ..LM.",
+    paths: "ABSD CD IHC AD SEJGI EFKJ JMLG",
+    shrines: "B CI EF JM",
+    shortcut: "DI",
+    pitch: 10,
+  },
+  ash: {
+    plan: "ABC... GSDE.. ..FHI. ...JKL ....MN",
+    paths: "GABCDS DEHFD HIK HJK KMNLK",
+    shrines: "AB EF IJ MN",
+    shortcut: "BS",
+    pitch: 10,
+  },
+  iron: {
+    plan: "AB.CDO ESHIJK FG.LMN",
+    paths: "AESHIJK BA BS EF FG CI CD DJ ILMN NK DOK",
+    shrines: "AB F CL KN",
+    wide: "ESHIJK",
+    shortcut: "JM",
+    pitch: 10,
+  },
+  obsidian: {
+    plan: "ABCD. EFGHI JKS.L MNOPQ",
+    paths: "ABCDHILQPONMJEA FGH KFE KSO JK",
+    shrines: "AB I NO F",
+    shortcut: "BF",
+    pitch: 10,
+  },
+  sunken: {
+    plan: "ABCDE F.H.I JKSLM N.G.O P.RUT",
+    paths: "ABCDEIMOTURPNJFA CHS GR JKSLM",
+    shrines: "H JK LM R",
+    shortcut: "BK",
+    pitch: 10,
+  },
+  fungal: {
+    plan: "..AB.. ..CD.. EFSGHI JKLMNO .UPQV. ..RT..",
+    paths: "ABDCA CS DG EFSL JKLMNO EJ FK GHI IO HN LPRTQM KUP NVQ",
+    shrines: "C EF HI PQ",
+    shortcut: "GM",
+    pitch: 10,
+  },
+  backrooms: {
+    plan: "ABCD... HIJKLMN O.PQ.RT UVWXYZ0 123GS45 ...6789",
+    paths:
+      "ABCD AH HIJKLMN DK HOU UVWXYZ0 NT0 123G S45 6789 59 JPW KQX MRZ U1 W3 G6 S7 48 05 V2 PQ YS XG Z4",
+    shrines: "I PQ MR 78",
+    shortcut: "BI",
+    pitch: 9,
+  },
 };
+
+function district(
+  rng: SeededRandom,
+  options: NormalizedDungeonOptions,
+  biome: Exclude<BiomeId, "ancient">,
+) {
+  const { plan, paths, shrines, shortcut, pitch, wide } = districts[biome];
+  const rows = plan.split(" ");
+  const turns = rng.integer(0, 3);
+  const flip = rng.pick([-1, 1]);
+  const axis = (count: number, limit: number) => {
+    const line = [0];
+    const cap = Math.floor((limit - 9) / (count - 1));
+    while (line.length < count)
+      line.push(line.at(-1)! + rng.integer(Math.max(8, pitch - 2), Math.min(pitch + 2, cap)));
+    return line.map((p) => p - (line.at(-1)! >> 1));
+  };
+  const xs = axis(rows[0]!.length, turns % 2 ? options.height : options.width);
+  const ys = axis(rows.length, turns % 2 ? options.width : options.height);
+  const rooms: DungeonRoom[] = [],
+    links: [number, number][] = [];
+  const ids = new Map<string, number>();
+  for (const [j, row] of rows.entries())
+    for (const [i, c] of [...row].entries()) {
+      if (c === ".") continue;
+      let x = xs[i]! * flip,
+        y = ys[j]!;
+      for (let turn = 0; turn < turns; turn++) [x, y] = [-y, x];
+      const center = { x: (options.width >> 1) + x, y: (options.height >> 1) + y };
+      const id = rooms.length;
+      ids.set(c, id);
+      const width = rng.pick([5, 5, 7]),
+        height = rng.pick([5, 7, 7]);
+      const shape = c === "S" || c === "G" ? 0 : rng.pick([1, 2, 3, 3, 0]);
+      rooms.push({
+        id,
+        center,
+        x: center.x - (width >> 1),
+        y: center.y - (height >> 1),
+        width,
+        height,
+        shape,
+        role: "room",
+      });
+    }
+  const at = (c: string) => ids.get(c)!;
+  const galleries = new Set([0]);
+  const lanes = ["SG", ...paths.split(" ")];
+  if (rng.chance(0.5)) lanes.push(shortcut);
+  for (const lane of lanes) {
+    for (let i = 1; i < lane.length; i++) {
+      if (wide?.includes(lane.slice(i - 1, i + 1))) galleries.add(links.length);
+      links.push([at(lane[i - 1]!), at(lane[i]!)]);
+    }
+  }
+  // Keep three empty tiles between facing doors, even across a short span.
+  for (const [a, b] of links) {
+    const l = rooms[a]!,
+      r = rooms[b]!;
+    const distance = Math.abs(l.center.x - r.center.x) + Math.abs(l.center.y - r.center.y);
+    const horizontal = l.center.y === r.center.y;
+    const size = horizontal ? "width" : "height";
+    const start = horizontal ? "x" : "y";
+    for (const room of [r, l]) {
+      if ((l[size] + r[size]) / 2 <= distance - 3) break;
+      if (room[size] === 7) {
+        room[size] = 5;
+        room[start]++;
+      }
+    }
+  }
+  const keyRooms = shrines.split(" ").map((group) => at(rng.pick([...group])));
+  return { rooms, links, galleries, keyRooms, entrance: at("S"), exit: at("G") };
+}
 
 export function campaignPlan(rng: SeededRandom, options: NormalizedDungeonOptions) {
   const biome = options.biome!;
-  const [cols, rows, pitch] = spans[biome];
+  if (biome !== "ancient") return district(rng, options, biome);
+  const cols = 2,
+    rows = 2;
   const turns = rng.integer(0, 3),
     mirror = rng.pick([-1, 1]);
-  function axis(count: number, first: number, extra: number) {
-    const line = [0, first];
-    while (line.length <= count)
-      line.push(line.at(-1)! + rng.integer(pitch - 1, pitch + 1) + extra);
-    return line;
-  }
-  const xs = axis(cols, 9, 0);
-  if (cols === 2) xs[2] = xs[1]! + rng.integer(14, 15);
-  const ys = axis(rows, 8, biome === "ancient" ? 1 : 0);
+  // Preserve the two unused random draws of the original Ancient layout.
+  rng.integer(9, 11);
+  const xs = [0, 9, 9 + rng.integer(14, 15)];
+  const ys = [0, 8, 9 + rng.integer(9, 11)];
   const rooms: DungeonRoom[] = [],
     links: [number, number][] = [];
   const sites = new Map<number, number>();
@@ -49,7 +193,7 @@ export function campaignPlan(rng: SeededRandom, options: NormalizedDungeonOption
     for (let turn = 0; turn < turns; turn++) [x, y] = [-y, x];
     const center = { x: (options.width >> 1) + x, y: (options.height >> 1) + y };
     const id = rooms.length;
-    const size = id === 0 ? 3 : j <= 1 || pitch <= 10 ? 5 : rng.pick([5, 5, 7]);
+    const size = id === 0 ? 3 : 5;
     const shape = id < 2 ? 0 : rng.pick([0, 1, 2, 3]);
     rooms.push({
       id,
@@ -72,90 +216,25 @@ export function campaignPlan(rng: SeededRandom, options: NormalizedDungeonOption
   const s: Point = [1, 0],
     g: Point = [1, 1];
   lane(s, g); // the portcullis faces the first connection
-  const corners = [room(0, 0), room(0, rows), room(cols, rows), room(cols, 0)];
-  const side = rng.chance(0.5) ? 0 : cols;
+  const keyRooms = [room(0, 0), room(0, rows), room(cols, rows), room(cols, 0)];
+  rng.chance(0.5); // Keep the approved Ancient seed sequence.
   // A missing intermediate room leaves one long passage between the shrines.
-  const straight = biome === "ancient" ? rng.pick([0, 1, 2]) : -1;
+  const straight = rng.pick([0, 1, 2]);
   const perimeter: Point[] = [];
   for (let i = 0; i < cols; i++) perimeter.push([i, 0]);
   for (let j = 0; j < rows; j++) if (j !== 1 || straight !== 2) perimeter.push([cols, j]);
   for (let i = cols; i > 0; i--) if (i !== 1 || straight !== 1) perimeter.push([i, rows]);
   for (let j = rows; j > 0; j--) if (j !== 1 || straight !== 0) perimeter.push([0, j]);
   lane(...perimeter, [0, 0]);
-  // Crossings share the same floor and collision graph as the perimeter.
-  switch (biome) {
-    case "ancient":
-      if (straight !== 0) lane(g, [0, 1]);
-      if (straight !== 1) lane(g, [1, 2]);
-      if (straight !== 2) lane(g, [2, 1]);
-      break;
-    case "molten":
-      lane([0, 1], g, [cols, 1]);
-      lane(g, [1, rows]);
-      break;
-    case "frost":
-      lane([0, 1], g, [2, 1], [cols, 1]);
-      lane([2, 0], [2, 1], [2, rows]);
-      break;
-    case "grim":
-      lane([side, 1], g, [1, rows]);
-      break;
-    case "verdant":
-      lane([0, 1], g, [2, 1], [cols, 1]);
-      lane(g, [1, rows]);
-      lane([2, 1], [2, rows]);
-      break;
-    case "ash":
-      lane(g, [cols, 1]);
-      lane([0, 2], [cols, 2]);
-      break;
-    case "iron":
-      lane(g, [1, 3], [1, rows]);
-      lane([0, 3], [1, 3], [cols, 3]);
-      break;
-    case "obsidian":
-      lane([0, 1], g, [3, 1], [3, rows]);
-      lane([3, 1], [cols, 1]);
-      break;
-    case "sunken":
-      lane([0, 1], g, [3, 1], [cols, 1]);
-      lane(g, [1, 3], [3, 3], [3, 1]);
-      lane([1, 3], [1, rows]);
-      lane([3, 3], [3, rows]);
-      break;
-    case "fungal":
-      lane(g, [1, 2], [3, 2], [4, 2], [cols, 2]);
-      lane([0, 2], [1, 2]);
-      lane([3, 0], [3, 2], [3, rows]);
-      lane([4, 2], [4, rows]);
-      break;
-    case "backrooms":
-      for (const y of [1, 4]) lane([0, y], [1, y], [3, y], [4, y], [6, y], [cols, y]);
-      for (const x of [1, 3, 4, 6]) {
-        if (x !== 1) lane([x, 0], [x, 1]);
-        lane([x, 1], [x, 4], [x, rows]);
-      }
-  }
-  // Port carving needs three free tiles between rooms. Two large rooms on
-  // the short span would otherwise force the doors around a blind corner.
-  for (const [a, b] of links) {
-    const left = rooms[a]!;
-    const right = rooms[b]!;
-    if (left.width !== 7 || right.width !== 7) continue;
-    const span =
-      Math.abs(left.center.x - right.center.x) + Math.abs(left.center.y - right.center.y);
-    if (span >= 10) continue;
-    const gallery = corners.includes(a) ? right : left;
-    gallery.width = gallery.height = 5;
-    gallery.x++;
-    gallery.y++;
-  }
-  return { rooms, links, corners };
+  if (straight !== 0) lane(g, [0, 1]);
+  if (straight !== 1) lane(g, [1, 2]);
+  if (straight !== 2) lane(g, [2, 1]);
+  return { rooms, links, galleries: new Set([0]), keyRooms, entrance: 0, exit: 1 };
 }
 
 // The arrangements sit on either side of the line of travel. Their silhouettes
 // remain identifiable when approached from the other door.
-export function dressCircuit(d: DungeonData, corners: number[]) {
+export function dressCircuit(d: DungeonData, keyRooms: number[]) {
   const props: Decoration[] = [];
   const biome = d.options.biome!;
   const landmarks = ["banner", "ossuary-cabinet", "campfire", "bookshelf"];
@@ -197,18 +276,18 @@ export function dressCircuit(d: DungeonData, corners: number[]) {
   };
   for (const r of d.rooms) {
     const { x, y } = r.center;
-    const corner = corners.indexOf(r.id);
-    if (corner >= 0) {
+    const station = keyRooms.indexOf(r.id);
+    if (station >= 0) {
       for (const dx of [-1, 1])
         for (const dy of [-1, 1]) {
-          const kind = landmarks[corner]!;
+          const kind = landmarks[station]!;
           const rot = Math.atan2(-dx, -dy);
           add(r, x + dx, y + dy, kind === "campfire" && dx !== dy ? "urns" : kind, rot);
           if (kind === "banner") add(r, x + 2 * dx, y + dy, "pillar", rot);
         }
     } else if (r.role === "exit") {
       for (const dx of [-1, 1])
-        for (const dy of [-1, 1]) add(r, x + dx, y + dy, "shrineCrystal", Math.atan2(-dx, -dy));
+        for (const dy of [-1, 1]) add(r, x + dx, y + dy, "pillar", Math.atan2(-dx, -dy));
     } else if (r.role === "room") {
       for (const p of d.decoration ?? []) if (p.roomId === r.id) props.push(p);
     }
@@ -218,7 +297,7 @@ export function dressCircuit(d: DungeonData, corners: number[]) {
 
   // A low trestle across a gallery. Either side stays open at ground level.
   if (biome === "ancient") {
-    const galleries = d.rooms.filter((r) => r.role === "room" && !corners.includes(r.id));
+    const galleries = d.rooms.filter((r) => r.role === "room" && !keyRooms.includes(r.id));
     const middle = galleries[0]!;
     const { x, y } = middle.center;
     const horizontal = d.grid[y]?.[middle.x - 1] && d.grid[y]?.[middle.x + middle.width];
@@ -238,7 +317,12 @@ export function dressCircuit(d: DungeonData, corners: number[]) {
       ny = Math.sign(entry.y - gate.y);
     const length = Math.hypot(entry.x - gate.x, entry.y - gate.y);
     for (let t = 3; t < length - 2; t++)
-      add(d.rooms[1]!, gate.x + nx * t, gate.y + ny * t, biome === "molten" ? "pool" : "lake");
+      add(
+        d.rooms[d.exitRoomId]!,
+        gate.x + nx * t,
+        gate.y + ny * t,
+        biome === "molten" ? "pool" : "lake",
+      );
   }
   d.decoration = props;
 }
