@@ -21,7 +21,7 @@ function turbulence(x: number, y: number) {
 }
 
 // Bake at load. Both renderers use the same nearest-filtered RGBA pixels.
-export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar") {
+export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak") {
   const side = kind === "fire" ? 80 : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
@@ -70,6 +70,14 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar") {
           b = 9 + 246 * smooth(heat, 0.44, 1.22);
         } else if (kind === "smoke") {
           alpha = smooth(n - 0.64 * d, 0.015, 0.64) * (1 - smooth(d, 0.56, 1));
+        } else if (kind === "streak") {
+          const spine = x + 0.08 * Math.sin(y * 7) + 0.24 * (n - 0.5);
+          const trail =
+            Math.abs(spine) < 0.11 + 0.43 * Math.exp(-9 * (y - 0.38) ** 2) + 0.25 * (n - 0.45);
+          const fingers =
+            (Math.abs(spine - 0.46) < 0.075 && y > -0.53) ||
+            (Math.abs(spine + 0.52) < 0.092 && y > -0.26);
+          alpha = (trail || fingers || n > 0.72) && d < 0.97 ? 1 : 0;
         } else if (kind === "scar") {
           alpha = 1 - smooth(d + (n - 0.5) * 0.71, 0.4, 0.68);
         } else if (kind === "glow") {

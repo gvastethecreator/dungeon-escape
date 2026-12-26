@@ -58,6 +58,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   }
   return {
     root,
+    shellPort: gun.shellPort,
     attach(view: THREE.Camera, scene: THREE.Object3D) {
       camera = view;
       scene.add(root);
@@ -108,17 +109,18 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const t = age;
       const heat = fired || (++frames < 3 && t < 0.05);
       ignite(heat);
-      thread.visible = t > 0.08 && t < 1.52;
+      thread.visible = t > 0.09 && t < 0.74;
       if (thread.visible) {
-        threadMaterial.opacity = 0.14 * (1 - ease(t, 0.38, 1.52));
+        threadMaterial.opacity = 0.105 * (1 - ease(t, 0.17, 0.74));
         for (let i = 0; i < thread.count; i++) {
           const h = (i + 0.4) / thread.count;
           puff.position.set(
-            Math.sin(h * 7 - 6 * t) * 0.026 * h - 0.025 * h,
+            Math.sin(h * 9 - 9 * t + shot * 3) * 0.039 * h - 0.012 * h,
             h * Math.min(0.32, t * 0.6),
             -0.018 - h * 0.16,
           );
-          puff.scale.set(0.015 + 0.085 * h, 0.064 + 0.065 * h, 1);
+          const curl = 0.5 + 0.5 * Math.cos(shot + t * 12 - h * 15);
+          puff.scale.set((0.014 + 0.042 * h) * curl, 0.023 + 0.064 * h * curl, 1);
           puff.rotation.z = 0.25 * Math.sin(t * 7 + h * 8);
           puff.updateMatrix();
           thread.setMatrixAt(i, puff.matrix);

@@ -1490,6 +1490,7 @@ export class DungeonWorld {
     viewerPosition?: THREE.Vector3Like,
     handLight?: THREE.Vector3Like,
     frameDelta = delta,
+    shellPort?: THREE.Object3D,
   ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
@@ -1540,7 +1541,13 @@ export class DungeonWorld {
       this.enemies,
       this,
     );
-    this.shotgunBlastVfx?.update(delta, viewer, frameDelta);
+    this.shotgunBlastVfx?.update(
+      delta,
+      viewer,
+      frameDelta,
+      this.shotgunBlastVfx.root.visible ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
+      shellPort,
+    );
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for floor continuity but are intentionally inert.
@@ -1699,6 +1706,26 @@ export class DungeonWorld {
       if (d2 < 36) warmth = Math.max(warmth, 1 - THREE.MathUtils.smoothstep(d2, 1, 36));
     }
     return warmth;
+  }
+  private readonly warmthEye = new THREE.Vector3();
+  private readonly handRay = new THREE.Vector3();
+  torchWall(eye: THREE.Vector3, yaw: number) {
+    const room = this.shotRoom;
+    if (!room) return 0;
+    // Probe the basket and the right elbow before a lateral dash reaches stone.
+    const x = Math.cos(yaw),
+      z = -Math.sin(yaw);
+    let distance = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const angle = i * Math.PI * 0.25;
+      const ray = this.handRay.set(
+        x * Math.sin(angle) + z * Math.cos(angle),
+        0,
+        z * Math.sin(angle) - x * Math.cos(angle),
+      );
+      distance = Math.min(distance, shotSurface(room, eye, ray, 1.18, this.shotNormal));
+    }
+    return 1 - THREE.MathUtils.smoothstep(distance, 0.4, 1.18);
   }
   private readonly shotNormal = new THREE.Vector3();
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {

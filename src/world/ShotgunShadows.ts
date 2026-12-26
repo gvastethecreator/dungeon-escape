@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { shotSurface, type ShotgunRoom } from "./ShotgunSurface";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 
-const corners = [0, 1, 2, 2, 1, 3];
+const corners = [0, 1, 5, 5, 1, 6];
+const grid = Array.from({ length: 35 }, () => new THREE.Vector3());
+const valid = new Uint8Array(35);
 const dir = new THREE.Vector3(),
-  point = new THREE.Vector3(),
   n = new THREE.Vector3();
 // Subdivide silhouettes so their projections bend over the wall/ceiling join.
 export class FlashShadows {
@@ -50,31 +51,33 @@ export class FlashShadows {
       tz = (x - light.x) / length;
     const attr = actor?.batch.geometry.getAttribute("aEnemyAtlasFrame"),
       id = actor?.instanceIndex ?? 0;
+    // Adjacent triangles share all 35 projection rays.
+    for (let j = 0; j < 7; j++)
+      for (let i = 0; i < 5; i++) {
+        const k = j * 5 + i;
+        dir.set(
+          x + (i / 4 - 0.5) * width * tx - light.x,
+          y + (j / 6 - 0.5) * height - light.y,
+          z + (i / 4 - 0.5) * width * tz - light.z,
+        );
+        const distance = dir.length();
+        dir.normalize();
+        const t = shotSurface(room, light, dir, 16, n);
+        valid[k] = Number(Number.isFinite(t) && t >= distance - 0.06);
+        if (valid[k]) grid[k]!.copy(light).addScaledVector(dir, t).addScaledVector(n, 0.023);
+      }
     for (let j = 0; j < 6; j++)
       for (let i = 0; i < 4; i++) {
-        const start = this.count;
+        const k = j * 5 + i;
+        if (!valid[k] || !valid[k + 1] || !valid[k + 5] || !valid[k + 6]) continue;
         for (const corner of corners) {
-          const u = (i + (corner % 2)) / 4,
-            v = (j + (corner >> 1)) / 6;
-          dir.set(
-            x + (u - 0.5) * width * tx - light.x,
-            y + (v - 0.5) * height - light.y,
-            z + (u - 0.5) * width * tz - light.z,
-          );
-          const distance = dir.length();
-          dir.normalize();
-          const t = shotSurface(room, light, dir, 16, n);
-          if (!Number.isFinite(t) || t < distance - 0.06) {
-            this.count = start;
-            break;
-          }
-          point.copy(light).addScaledVector(dir, t).addScaledVector(n, 0.023);
-          this.pos.setXYZ(this.count, point.x, point.y, point.z);
+          const p = grid[k + corner]!;
+          this.pos.setXYZ(this.count, p.x, p.y, p.z);
           if (attr)
             this.uv.setXY(
               this.count,
-              attr.getX(id) + u * attr.getZ(id),
-              attr.getY(id) + v * attr.getW(id),
+              attr.getX(id) + ((i + (corner % 5)) / 4) * attr.getZ(id),
+              attr.getY(id) + ((j + Math.floor(corner / 5)) / 6) * attr.getW(id),
             );
           this.count++;
         }

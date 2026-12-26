@@ -39,6 +39,7 @@ export interface PlayViewFrame {
   justExhausted: boolean;
   threatDistance: number | null;
   torchFuel: number;
+  torchWall?: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
   shotgunEquipped: boolean;
@@ -87,6 +88,9 @@ export class PlayView {
     this.hazardHitBoost = 1;
   }
 
+  get shellPort() {
+    return this.shotgun.shellPort;
+  }
   drawShotgun() {
     this.shotgun.draw();
   }
@@ -164,6 +168,7 @@ export class PlayView {
         this.motion,
         frame.lantern * fuelFade * (1 - 0.43 * dim),
         freeze ? 0.47 : 1,
+        frame.torchWall,
       );
     }
     this.motion.landingDip = landing;

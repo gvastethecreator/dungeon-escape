@@ -400,6 +400,7 @@ const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
+let torchWall = 0;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -3661,7 +3662,7 @@ function lightView(delta: number): number {
   const gloom = world.isGloomCurseActive && !world.isFogClearActive;
   let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
   const handTorchFuel = world.handTorchRemaining;
-  lanternMul *= handTorchLanternMultiplier(handTorchFuel);
+  lanternMul *= handTorchLanternMultiplier(handTorchFuel) * (1 - 0.74 * torchWall);
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
@@ -3729,12 +3730,21 @@ function frame(now: number): void {
     // The light follows the right hand. Keep its centre inside the player
     // collision radius even when walking flush against a wall.
     const yaw = player.lookYaw;
+    torchWall =
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped
+        ? world.torchWall(playerPosition, yaw)
+        : 0;
     handLight.set(
       playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
       playerPosition.y + 0.08,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    world.updateEffects(delta, playerPosition, handLight, frameDelta);
+    if (torchWall) {
+      handLight.lerp(playerPosition, torchWall);
+      handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
+      handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
+    }
+    world.updateEffects(delta, playerPosition, handLight, frameDelta, playView.shellPort);
   }
 
   followExploration(player);
@@ -3775,22 +3785,10 @@ function frame(now: number): void {
     if (result.landed && player.landingSpeed > 2) audio.play("land");
   }
   if (simulationActive && result.footstep && !result.landed) {
-    // On the exhale beat use the longer air and fabric tail already layered over a sole.
-    if (
-      player.sprinting &&
-      slideFloor === "stone" &&
-      Math.floor(player.stridePhase / Math.PI) % 6 === 0
-    )
-      audio.play("dash");
-    else
-      audio.playFootstep(
-        slideFloor,
-        world.mobilityBoostRemaining > 0
-          ? MOBILITY_BOOST_FOOTSTEP_GAIN
-          : player.sprinting
-            ? 1.22
-            : 1,
-      );
+    audio.playFootstep(
+      slideFloor,
+      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : player.sprinting ? 1.22 : 1,
+    );
   }
   syncSoundscape(now, delta, simulationActive);
   const lanternMul = lightView(delta);
@@ -3807,6 +3805,7 @@ function frame(now: number): void {
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
     torchFuel: world.handTorchRemaining,
+    torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunShells: world.shotgunShells,

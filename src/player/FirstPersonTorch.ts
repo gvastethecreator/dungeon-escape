@@ -60,6 +60,7 @@ export interface FirstPersonTorchHandle {
     motion: ViewmodelMotion,
     flameVisibility?: number,
     flameScale?: number,
+    wall?: number,
   ): void;
   dispose(): void;
 }
@@ -180,12 +181,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     }
   };
 
+  let tuck = 0;
   const syncWorldPose = (): void => {
     if (!attachedCamera) {
       grip.position.set(
-        restPosition.x + bob.x * motionScale,
-        restPosition.y + bob.y * motionScale - inertia.landing,
-        restPosition.z,
+        restPosition.x + bob.x * motionScale - 0.312 * tuck,
+        restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+        restPosition.z + 0.235 * tuck,
       );
       grip.rotation.set(
         restEuler.x + inertia.pitch,
@@ -198,9 +200,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     attachedCamera.getWorldPosition(cameraPos);
     attachedCamera.getWorldQuaternion(cameraQuat);
     localPos.set(
-      restPosition.x + bob.x * motionScale,
-      restPosition.y + bob.y * motionScale - inertia.landing,
-      restPosition.z,
+      restPosition.x + bob.x * motionScale - 0.312 * tuck,
+      restPosition.y + bob.y * motionScale - inertia.landing + 0.186 * tuck,
+      restPosition.z + 0.235 * tuck,
     );
     localPos.applyQuaternion(cameraQuat);
     grip.position.copy(cameraPos).add(localPos);
@@ -254,8 +256,11 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       motion: ViewmodelMotion,
       flameVisibility = 1,
       flameScale = 1,
+      wall = 0,
     ): void {
       if (!grip.visible) return;
+      tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
+      grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * (1 - 0.49 * tuck));
       motionScale = motion.motionScale;
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
