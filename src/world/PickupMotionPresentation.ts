@@ -25,6 +25,17 @@ export function updateCollectedPickupMotion(
   frame: PickupMotionFrame,
 ): boolean {
   pickup.collectTime += frame.delta;
+  // Fade the pedestal in place before the same gun rises into the player’s hands.
+  if (pickup.shotgunSignal) {
+    if (pickup.object.userData.pickupDormant) return true;
+    pickup.shotgunSignal.light.intensity = 0;
+    if (pickup.collectTime >= 0.12) {
+      setPickupDormant(pickup.object, true);
+      return true;
+    }
+    setPickupOpacity(pickup.object, 1 - pickup.collectTime / 0.12);
+    return false;
+  }
   const duration = pickup.keySignal ? KEY_COLLECT_DURATION : PICKUP_COLLECT_DURATION;
   const riseEnd = PICKUP_COLLECT_RISE_END;
   const progress = THREE.MathUtils.clamp(pickup.collectTime / duration, 0, 1);
@@ -79,7 +90,6 @@ export function updateCollectedPickupMotion(
   if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
   if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
   if (pickup.cullBrandSignal) pickup.cullBrandSignal.light.intensity = 0;
-  if (pickup.shotgunSignal) pickup.shotgunSignal.light.intensity = 0;
   if (progress >= 1) {
     setPickupDormant(pickup.object, true);
     return true;
