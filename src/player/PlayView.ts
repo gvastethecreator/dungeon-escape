@@ -2,6 +2,7 @@
  * What the player feels through the eyes: the hands, the camera shake after a hit and the
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -127,7 +128,17 @@ export class PlayView {
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
     if (!freeze) this.flameTime += delta;
-    const dip = 0.115 * recoil(fire) + 0.074 * (recoil(ice) + recoil(ice - 10));
+    const power = this.ports.povPost.power;
+    const mirror = power.afflictions.elements[11]!;
+    const catchImpact = recoil(power.blessings.elements[3]! - 0.12);
+    const crossing = recoil(mirror - 0.23) + recoil(mirror - MIRROR_CURSE_DURATION_SECONDS);
+    if (!frame.reducedMotion && handsActive)
+      this.ports.camera.position.y -= 0.075 * catchImpact + 0.044 * crossing;
+    const dip =
+      0.095 * catchImpact +
+      0.12 * crossing +
+      0.115 * recoil(fire) +
+      0.074 * (recoil(ice) + recoil(ice - 10));
     const landing = this.motion.landingDip;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;

@@ -120,7 +120,7 @@ export function enemyTrailMaterialParams(map: THREE.Texture): THREE.MeshBasicMat
 
 /**
  * GLSL onBeforeCompile path (WebGL default): atlas UV from material frame
- * uniform + per-instance trail alpha, body forced black.
+ * uniform + per-instance trail alpha, negative alpha for silver.
  *
  * Requires geometry attribute `aTrailAlpha` (float).
  */
@@ -147,9 +147,11 @@ export function createEnemyTrailMaterialGlsl(map: THREE.Texture): EnemyBillboard
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
-// Keep the authored silhouette, paint the body pure black for the afterimage.
 diffuseColor.rgb = vec3(0.0);
-diffuseColor.a *= clamp(vTrailAlpha, 0.0, 1.0);`,
+if (vTrailAlpha < 0.0) {
+  diffuseColor.rgb = vec3(.49,.64,.77)*(.065+dot(sampledDiffuseColor.rgb,vec3(.6,1.1,.3)));
+}
+diffuseColor.a *= clamp(abs(vTrailAlpha), 0.0, 1.0);`,
       );
   };
   material.customProgramCacheKey = () => ENEMY_MOTION_TRAIL_GLSL_CACHE_KEY;
@@ -157,7 +159,7 @@ diffuseColor.a *= clamp(vTrailAlpha, 0.0, 1.0);`,
 }
 
 /**
- * Unlit black afterimage of the enemy atlas. RGB is forced black; alpha comes
+ * Unlit afterimage of the enemy atlas. Opacity comes
  * from the sprite (and per-instance trail fade).
  *
  * Picks GLSL (default) or TSL from `mode`, falling back to the active
@@ -213,7 +215,7 @@ function createEmptySlot(): EnemyTrailSlot {
 }
 
 /**
- * Black sprite afterimages for enemy pursuit.
+ * Sprite afterimages for pursuit and the mirror.
  * Each kind reuses its atlas texture and shows the previous animation frame
  * while sampling poses by distance travelled.
  */
@@ -227,6 +229,13 @@ export class EnemyMotionTrailVfx {
   private readonly euler = new THREE.Euler(0, 0, 0, "YXZ");
   private updateFrame = 0;
   private resetPending = false;
+  private mirror = false;
+
+  setMirror(active: boolean) {
+    if (this.mirror === active) return;
+    this.mirror = active;
+    this.resetForRebind();
+  }
 
   constructor() {
     this.root.name = "Enemy motion trail field";
@@ -349,6 +358,47 @@ export class EnemyMotionTrailVfx {
 
       this.trackSlot(layer, slot, target.instanceIndex);
       slot.seenFrame = frame;
+
+      if (this.mirror) {
+        // One silver exposure instead of the black cascade. Its feet lag
+        // behind, but the face turns to the viewer ahead of the body.
+        const pose = slot.samples[0]!;
+        const lag = Math.abs(pose.x - target.position.x) + Math.abs(pose.z - target.position.z);
+        const blend = slot.hasLast && lag < 3 ? 1 - Math.exp(-safeDelta * 5) : 1;
+        // Let the reflection catch its owner when they stop. Avoid drawing a
+        // static second creature and uploading idle batches every frame.
+        pose.strength = !slot.hasLast
+          ? 1
+          : Math.max(Math.min(1, lag * 10), pose.strength - safeDelta);
+
+        pose.x += (target.position.x - pose.x) * blend;
+        pose.z += (target.position.z - pose.z) * blend;
+        slot.hasLast = true;
+        if (pose.strength < 0.11) {
+          this.clearSlotInstances(layer, slot, baseInstance);
+          continue;
+        }
+        const yaw = viewerPosition
+          ? Math.atan2(viewerPosition.x - pose.x, viewerPosition.z - pose.z)
+          : target.yaw;
+        const slip = (target.instanceIndex % 2 ? -1 : 1) * target.scaleX * 0.24;
+        this.position.set(
+          pose.x + slip * Math.cos(yaw) - 0.24 * Math.sin(yaw),
+          target.position.y,
+          pose.z - slip * Math.sin(yaw) - 0.24 * Math.cos(yaw),
+        );
+        this.euler.set(0, yaw, 0);
+        this.quaternion.setFromEuler(this.euler);
+        this.scale.set(target.scaleX, target.scaleY, 1);
+        layer.mesh.setMatrixAt(
+          baseInstance,
+          this.matrix.compose(this.position, this.quaternion, this.scale),
+        );
+        // Negative alpha selects the silver print in both material backends.
+        layer.alphaAttribute.setX(baseInstance, -visibility * pose.strength);
+        layer.alphaDirty = layer.matrixDirty = slot.rendered = true;
+        continue;
+      }
 
       let speed = 0;
       if (slot.hasLast) {

@@ -223,8 +223,6 @@ export class FirstPersonController {
   private surfaceTraction = 1;
   private mobilityBoostActive = false;
   private slowCurseActive = false;
-  private invertLook = false;
-  private invertMove = false;
   private yawBias = 0;
   private sensitivityScale = 1;
   private readonly verticalConfig: VerticalMotionConfig;
@@ -404,8 +402,6 @@ export class FirstPersonController {
     this.surfaceTraction = 1;
     this.mobilityBoostActive = false;
     this.slowCurseActive = false;
-    this.invertLook = false;
-    this.invertMove = false;
     this.yawBias = 0;
     this.sensitivityScale = 1;
     this.vaultedColliderIds.clear();
@@ -549,17 +545,10 @@ export class FirstPersonController {
   }
 
   /**
-   * Control-curse bag. Invert look/move for mirror; yawBias/sensitivity for spin.
+   * Spin affects sensitivity and yaw. The mirror acts on the final image.
    * Values are absolute (not stacked) so the host can clear them each frame.
    */
-  setControlMods(mods: {
-    invertLook?: boolean;
-    invertMove?: boolean;
-    yawBias?: number;
-    sensitivityScale?: number;
-  }): void {
-    this.invertLook = mods.invertLook === true;
-    this.invertMove = mods.invertMove === true;
+  setControlMods(mods: { yawBias?: number; sensitivityScale?: number }): void {
     this.yawBias = Number.isFinite(mods.yawBias) ? (mods.yawBias as number) : 0;
     this.sensitivityScale =
       Number.isFinite(mods.sensitivityScale) && (mods.sensitivityScale as number) > 0
@@ -574,8 +563,6 @@ export class FirstPersonController {
   setLocomotionMods(mods: {
     mobilityActive?: boolean;
     slowActive?: boolean;
-    invertLook?: boolean;
-    invertMove?: boolean;
     yawBias?: number;
     sensitivityScale?: number;
   }): void {
@@ -625,15 +612,12 @@ export class FirstPersonController {
     if (moveY) intents.push(moveY > 0 ? "forward" : "backward");
     if (moveX) intents.push(moveX > 0 ? "right" : "left");
     for (const action of DISCRETE_ACTIONS) if (actions[action].held) intents.push(action);
-    const lookSign = this.invertLook ? -1 : 1;
-    this.targetYaw -= input.lookYaw * this.sensitivityScale * lookSign;
-    this.targetPitch = clampLookPitch(
-      this.targetPitch + input.lookPitch * this.sensitivityScale * lookSign,
-    );
+    this.targetYaw -= input.lookYaw * this.sensitivityScale;
+    this.targetPitch = clampLookPitch(this.targetPitch + input.lookPitch * this.sensitivityScale);
     const snapTurnDirection =
       Number(actions.snapTurnRight.pressed) - Number(actions.snapTurnLeft.pressed);
     if (snapTurnDirection !== 0) {
-      const snap = snapTurnDirection * SNAP_TURN_YAW * lookSign;
+      const snap = snapTurnDirection * SNAP_TURN_YAW;
       this.targetYaw -= snap;
       if (this.reducedMotionQuery.matches) {
         this.lookYaw -= snap;
@@ -665,10 +649,7 @@ export class FirstPersonController {
     }
     this.lookPitch = this.targetPitch;
 
-    const moveSign = this.invertMove ? -1 : 1;
-    const forwardInput = moveY * moveSign;
-    const sidewaysInput = moveX * moveSign;
-    const hasIntent = forwardInput !== 0 || sidewaysInput !== 0;
+    const hasIntent = moveY !== 0 || moveX !== 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
     const dashStarted = actions.dash.pressed && this.dashCooldown === 0;
     const jumpPressed = actions.jump.pressed;
@@ -711,9 +692,7 @@ export class FirstPersonController {
     this.right.crossVectors(this.forward, this.camera.up).normalize();
     this.desired.set(0, 0, 0);
     if (hasIntent) {
-      this.desired
-        .addScaledVector(this.forward, forwardInput)
-        .addScaledVector(this.right, sidewaysInput);
+      this.desired.addScaledVector(this.forward, moveY).addScaledVector(this.right, moveX);
       if (Math.abs(this.criticalMovementDrift) > 0.0001) {
         const desiredX = this.desired.x;
         const desiredZ = this.desired.z;

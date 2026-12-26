@@ -6,7 +6,6 @@ import { SpriteFragments } from "./SpriteFragments";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { WorldPoint } from "../dungeon/gridCollision";
-import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 
 const smoothstep = (start: number, end: number, t: number) =>
   THREE.MathUtils.smoothstep(t, start, end);
@@ -433,28 +432,6 @@ export class PowerMatter {
       }
     }
   }
-  private chips(view: WorldPoint, ward: number) {
-    for (let i = 0; i < 68; i++) {
-      const phase = i * 2.399;
-      const age = ward - 0.08 - 0.34 * noise(i);
-      if (age > 0 && age < 0.62) {
-        const r = 2.86 + (noise(i + 2) - 0.5) * age * 3;
-        const y = age * (2.37 + noise(i + 5) * 3.3) - 8.8 * age * age;
-        if (y > 0)
-          this.piece(
-            view.x + r * Math.sin(phase),
-            y,
-            view.z + r * Math.cos(phase),
-            0.043,
-            0.09,
-            0.058,
-            phase,
-            0xbc8651,
-            age * 13,
-          );
-      }
-    }
-  }
   private traces(
     dt: number,
     viewer: WorldPoint,
@@ -702,7 +679,6 @@ export class PowerMatter {
     dt: number,
     viewer: WorldPoint,
     swarm: boolean,
-    ward: number,
     reduced: boolean,
     actors: readonly Actor[],
     world: DungeonWorld,
@@ -726,7 +702,6 @@ export class PowerMatter {
     }
     this.swarmTime = swarm ? this.swarmTime + dt : 0;
     if (swarm) this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors);
-    if (!reduced && ward > 14) this.chips(viewer, LUMINOUS_WARD_DURATION_SECONDS - ward);
     this.ground.begin();
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();

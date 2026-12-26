@@ -93,7 +93,6 @@ export class PovPostFx {
     objects: new THREE.Matrix4(),
     impacts: new THREE.Matrix4(),
     paws: new THREE.Matrix4(),
-    glassVP: new THREE.Matrix4(),
     pyre: new THREE.Vector3(),
     inverseVP: new THREE.Matrix4(),
     tile: powerGrain(),
@@ -150,7 +149,6 @@ export class PovPostFx {
         uobjects: { value: this.power.objects },
         uimpacts: { value: this.power.impacts },
         upaws: { value: this.power.paws },
-        uGlassVP: { value: this.power.glassVP },
         uClock: { value: this.power.clock },
         uRelic: { value: this.power.relic },
         uEye: { value: this.power.eye },
@@ -352,7 +350,7 @@ export class PovPostFx {
             gradedColor * vec3(0.82, 0.8, 0.76) + vec3(0.08, 0.07, 0.05) * edge,
             clamp(uSpikeEdge * edge, 0.0, 1.0)
           );
-          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
+          gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws);
           vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
@@ -568,8 +566,6 @@ export class PovPostFx {
     if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
       camera.updateWorldMatrix(true, false);
       inverseVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-      if (this.power.afflictions.elements[11]! >= 0)
-        this.power.glassVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       const m = camera.matrixWorld.elements;
       eye.set(m[12], m[13], m[14], this.width / Math.max(this.height, 1));
     }

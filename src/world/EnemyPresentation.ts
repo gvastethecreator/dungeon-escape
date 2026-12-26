@@ -196,7 +196,8 @@ export class EnemyPresentation {
         if (f === 1) throws.delete(actor);
       }
       const previous = this.actorState.get(actor);
-      const reacting = !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll;
+      const reacting =
+        !!flight || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
       const poseChanged =
         reacting ||
         previous?.reacting ||

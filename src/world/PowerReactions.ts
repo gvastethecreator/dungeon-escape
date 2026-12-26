@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { DungeonWorld } from "./DungeonWorld";
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
@@ -113,7 +114,15 @@ export class CreatureReaction {
     }
     if (world.slowCurseRemaining && dist < 3.2)
       this.offset.y = 0.105 * Math.abs(Math.sin(this.stride * 6)) * motion;
-    if (!this.event) return;
+    if (!this.event) {
+      // The reflection already faces the player as the body catches up.
+      if (!reduced && world.mirrorCurseRemaining > 0) {
+        const turn =
+          MIRROR_CURSE_DURATION_SECONDS - world.mirrorCurseRemaining - 0.23 - this.variation * 0.16;
+        this.yaw = this.sign * 0.94 * ease(turn, 0, 0.14) * (1 - ease(turn, 0.44, 0.81));
+      }
+      return;
+    }
     const t = (this.age += dt);
     if (t > this.duration) {
       this.event = null;
@@ -131,12 +140,13 @@ export class CreatureReaction {
       side = 0;
     switch (this.event) {
       case "ward": {
-        const bounce = Math.sin(Math.PI * ease(t, 0.09, 0.53));
-        push = 1.05 * stagger;
-        side = this.sign * 1.83 * ease(t, 0.28, 0.99) * (1 - ease(t, 1.02, 1.64));
-        this.offset.y = 0.51 * bounce * weight;
+        const bounce = Math.sin(Math.PI * ease(t, 0.14, 0.65));
+        push = 1.12 * stagger;
+        side = this.sign * 1.97 * ease(t, 0.12, 0.42) * (1 - ease(t, 1.02, 1.64));
+        this.offset.y = 0.88 * bounce * weight;
         this.roll = this.sign * 0.28 * bounce + 0.14 * Math.sin(39 * t) * stagger;
-        this.yaw = this.sign * 0.83 * stagger;
+        this.yaw = this.sign * 0.47 * stagger;
+        this.coat.z = 0.39 * stagger * motion;
         this.squat = 0.24 * hit * motion;
         break;
       }

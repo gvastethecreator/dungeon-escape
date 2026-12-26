@@ -100,7 +100,6 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
       uniform(p.objects),
       uniform(p.impacts),
       uniform(p.paws),
-      uniform(p.glassVP),
     ],
     uCrtEnabled: uniform(1),
     uCrtHalation: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.halation),

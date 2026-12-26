@@ -1,3 +1,4 @@
+import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
 import { response } from "./PowerReactions";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -228,6 +229,7 @@ export class LocalLightGrid {
     torch: number,
     handLight: THREE.Vector3Like = viewer,
     muzzleFlash = 0,
+    mirrorRemaining = 0,
   ): void {
     if (!this.enabled) return;
     const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
@@ -240,6 +242,19 @@ export class LocalLightGrid {
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
     this.hand = handLight;
+    if (mirrorRemaining > 0) {
+      // The cold reflection follows the player, using one of the local lights.
+      const age = MIRROR_CURSE_DURATION_SECONDS - mirrorRemaining;
+      const glint = reduced
+        ? 0
+        : Math.exp(-Math.abs(age - 0.28) * 13) + Math.exp(-mirrorRemaining * 12);
+      const spill = (4 + glint * 32) * THREE.MathUtils.smoothstep(age, 0, 0.17);
+      this.color.setHex(0xb3cde3);
+      // The steady silver comes from the light itself. Only the crossing and
+      // break need the additional flash projected onto the masonry grid.
+      if (glint > 0.02) this.spill(dungeon, tile, handLight, 6, spill);
+      this.local(handLight, spill * 0.28, 0);
+    }
     const profile = roomLight[this.mood];
     this.color.setHex(profile.shaft);
     for (const beam of runtime.ambientBeams) {
@@ -340,6 +355,8 @@ export class LocalLightGrid {
       if (fire.losOpen && hasGridLineOfSight(dungeon, viewer, p, tile))
         this.local(p, 22 * power, distance);
     }
+    // A crowd can rebound at once, but only two hands can surface.
+    let wardLights = 0;
     for (const actor of runtime.enemyRuntime?.actors ?? []) {
       if (actor.defeated || actor.scaleY <= 0) continue;
       const p = actor.position;
@@ -358,28 +375,30 @@ export class LocalLightGrid {
           actor.scaleY * 0.8,
         );
       }
-      // The raised stone lights the underside of the creature through
+      // The impact lights the underside of the creature through
       // the same six slots as the surrounding room.
       const fx = response(actor);
       if (
         fx.event === "ward" &&
+        wardLights < 2 &&
         !frozen &&
         fx.age > 0 &&
-        fx.age < 0.73 &&
+        fx.age < 0.92 &&
         hasGridLineOfSight(dungeon, viewer, p, tile)
       ) {
         const light =
           THREE.MathUtils.smoothstep(fx.age, 0, 0.12) *
-          (1 - THREE.MathUtils.smoothstep(fx.age, 0.15, 0.73)) *
-          (reduced ? 1.2 : 4.9);
+          (1 - THREE.MathUtils.smoothstep(fx.age, 0.36, 0.92)) *
+          (reduced ? 10 : 78);
         const stone = this.position.set(
           fx.contact.x - fx.dx * 0.86,
-          0.51,
+          1.18,
           fx.contact.z - fx.dz * 0.86,
         );
-        this.color.setHex(0xffb249);
-        this.spill(dungeon, tile, stone, 3.2, light * 2.8);
+        this.color.setHex(0xff9c38);
+        this.spill(dungeon, tile, stone, 8.4, light * 1.8);
         this.local(stone, light, distance);
+        wardLights++;
       }
       const hunt = actor.pursuer?.active;
       const power = actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8);
