@@ -147,8 +147,8 @@ export class Footprints {
         pz = z,
         py = 0.014,
         last = 0.1;
-      for (let i = 0; i <= 12; i++) {
-        const u = i / 12;
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
         const sag = Math.sin(u * Math.PI);
         const spread =
           bow * sag + strand * (0.132 - 0.109 * u + 0.023 * sag + 0.029 * Math.sin(sag * 4.1 + x));
@@ -160,7 +160,7 @@ export class Footprints {
           (0.034 + 0.151 * (1 - sag) ** 2 * (1 - 0.5 * u)) *
           (1 - 0.72 * Math.abs(strand)) *
           (1 - tear * u);
-        if (i && Math.abs(u - 0.54) > tear * 0.41 && (u <= 0.5 || tear < 0.94)) {
+        if (i && Math.abs(u - 0.525) > tear * 0.41 && (u <= 0.5 || tear < 0.94)) {
           this.strip(px, py, pz, qx, y, qz, c, s, last, width, strand ? 0x392c27 : 0x100c0a, 1);
           if (!strand)
             this.strip(

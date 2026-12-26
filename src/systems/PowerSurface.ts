@@ -84,11 +84,19 @@ const surface = /* glsl */ `
       float age=clock.y;
       float red=smoothstep(.0,.36,age)*(1.0-smoothstep(1.0,1.34,age));
       float flood=smoothstep(-.81,.91,age*17.0-sphere-1.43*abs(world.y)+grainHeat);
+      flood=max(flood,smoothstep(.21,.79,age));
       float under=exp(-1.43*abs(offset.y))+.67*exp(-.47*sphere);
       float body=pow(max(.0,l),.76);
       vec3 coal=vec3(.018,.001,.002)+vec3(1.41,.063,.02)*body*(.44+.46*under);
-      coal+=source*vec3(.64,.26,.17)+vec3(.63,.041,.008)*seamHeat*under;
+      coal+=source*vec3(.64,.112,.062)+vec3(.63,.041,.008)*seamHeat*under;
       c=mix(c,coal,red*(.33+.67*flood));
+    }
+    // During the rescue the first pulse reheats the same mortar.
+    if(impacts[2].w>=.0){
+      float beat=impacts[2].w;
+      float distanceToPulse=length(world.xz-impacts[2].xz);
+      float heat=smoothstep(.0,.17,beat-.041*distanceToPulse)*(1.0-smoothstep(.24,.95,beat));
+      c+=vec3(.46,.057,.009)*heat*(seamHeat+.083*floorMask*grainHeat)*(1.0-smoothstep(4.2,8.0,distanceToPulse));
     }
     if(fire>=.0 && fire<3.38){
       float radius=11.5*fire;
@@ -101,8 +109,10 @@ const surface = /* glsl */ `
       vec2 refractUV=p*front*.13+tail*(vec2(.11,.056)*churn+vec2(.005,.004)*sin(27.0*p.yx+fire*5.1))*(.2+edge);
       c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.91*front,tail*(.18+.57*edge)));
       float swept=smoothstep(-.73,.38,-waveDist+.6*churn.x);
-      float fuel=tail*swept*(1.0-smoothstep(.39,1.26+2.1*grainHeat,fire));
-      c*=1.0-.46*floorMask*fuel;
+      float fuel=tail*swept*(1.0-smoothstep(.39,2.03+1.76*grainHeat,fire));
+      float afterglow=smoothstep(.39,.86,fire)*(1.0-smoothstep(1.16,2.94,fire));
+      c*=1.0-.36*floorMask*fuel;
+      c+=vec3(.21,.049,.013)*afterglow*(.12+relief+.28*grainHeat)*exp(-.135*sphere);
       c+=vec3(.87,.099,.012)*seamHeat*fuel*(.4+1.19*grainHeat);
       c+=vec3(.81,.25,.058)*relief*(.048*front+.12*exp(-abs(fire-.15)*9.0));
       // Pass through torn sheets of fire trailing the pressure wave.
@@ -198,7 +208,7 @@ const surface = /* glsl */ `
       lit*=1.0-.92*mark*(1.0-smoothstep(.044,.19,scar));
       lit+=mark*(1.0-step(.012+.023*small.x,scar))*ember*(.18+small.w*small.w*1.9)*exp(-1.58*age);
     }
-    if(impacts[2].w>=0.0){
+    if(impacts[2].w>=0.0 && clock.y<.0){
       float t = impacts[2].w;
       float range = length(world.xz-impacts[2].xz);
       float rent = t*18.0-range+5.7*(fiber-0.45)+0.84*sin(world.x*4.2+world.z);

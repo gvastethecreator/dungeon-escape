@@ -331,8 +331,8 @@ export class PowerMatter {
           : 0.06 + (0.8 + noise(i) * 3.92) * t - 8.7 * t * t;
         if (y < 0 || r < 0.42) continue;
         const size = inward
-          ? 0.004 + 0.007 * q
-          : (0.008 + 0.026 * q) * (1 - smoothstep(0.24, 0.54, t));
+          ? 0.002 + 0.004 * q
+          : (0.005 + 0.012 * q) * (1 - smoothstep(0.24, 0.54, t));
         const p = inward ? viewer : this.pyre;
         this.piece(
           p.x + r * Math.sin(angle),
@@ -340,7 +340,7 @@ export class PowerMatter {
           p.z + r * Math.cos(angle),
           size,
           0.58 * size,
-          size * (inward ? 9.3 : 3.8),
+          size * (inward ? 5 : 2.9),
           angle,
           inward ? 0xff6619 : i % 3 ? 0x453232 : 0xf48028,
           inward ? 0 : t * 17,
@@ -349,7 +349,7 @@ export class PowerMatter {
         );
       }
     }
-    if (this.shock < 1 && this.ash > 1.35) {
+    if (this.shock < 1 && this.ash > 4.8) {
       for (let i = -6; i <= 6; i++)
         for (let j = -6; j <= 6; j++) {
           const x = Math.round(this.fault.x / 0.6) * 0.6 + 0.6 * i,
@@ -400,9 +400,9 @@ export class PowerMatter {
           this.pyre.x + Math.cos(a) * r + 0.19 * Math.cos(t * 3 + i),
           h,
           this.pyre.z + Math.sin(a) * r,
-          0.003 + 0.003 * noise(i),
-          (0.016 + 0.049 * noise(i + 6)) * (1 - smoothstep(0.4, 1.55, t) * 0.83),
-          0.005,
+          0.002 + 0.002 * noise(i),
+          (0.009 + 0.022 * noise(i + 6)) * (1 - smoothstep(0.4, 1.55, t) * 0.83),
+          0.003,
           a,
           t < 1.15 ? 0xffb731 : 0x977e72,
           0.42 * Math.sin(t * 4 + i),
