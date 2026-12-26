@@ -114,7 +114,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   bars.add(seal);
   const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 5).scale(0.38, 1, 0.23), m.iron);
   pupil.position.set(0, 1.56, 0.36);
-  pupil.name = "Gate pupil";
+  pupil.name = "Portcullis pupil";
   bars.add(pupil);
   const channels: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
@@ -139,6 +139,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   for (const g of channels) g.dispose();
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
+const view = new THREE.Vector3();
 export function setGateOpen(root: THREE.Group, open: boolean) {
   root.userData.open = open;
 }
@@ -150,7 +151,7 @@ export function gateLift(t: number) {
       0.41 * THREE.MathUtils.smoothstep(t, 0.81, 1.2))
   );
 }
-export function updateGate(root: THREE.Group, dt: number, viewer?: THREE.Vector3Like) {
+export function updateGate(root: THREE.Group, dt: number, player?: THREE.Vector3Like) {
   const bars = root.getObjectByName("Portcullis")!;
   const t = (root.userData.travel = THREE.MathUtils.clamp(
     (root.userData.travel ?? 0) + (root.userData.open ? dt : -dt),
@@ -160,14 +161,15 @@ export function updateGate(root: THREE.Group, dt: number, viewer?: THREE.Vector3
   // A tooth catches twice before the counterweight clears the arch.
   bars.position.y = gateLift(t);
   bars.visible = bars.position.y < WORLD_WALL_HEIGHT;
-  if (viewer && bars.visible) {
-    const pupil = bars.getObjectByName("Gate pupil")!;
-    const u = viewer.x - root.position.x,
-      v = viewer.z - root.position.z;
-    const yaw = 2 * Math.atan2(root.quaternion.y, root.quaternion.w);
-    const d = Math.max(0.32, Math.hypot(u, v));
-    pupil.position.x = (0.086 * (u * Math.cos(yaw) - v * Math.sin(yaw))) / d;
-    pupil.position.y = 1.56 + 0.033 * Math.tanh((viewer.y - 1.56 - bars.position.y) / d);
+  if (player && bars.visible) {
+    const eye = bars.getObjectByName("Portcullis pupil")!;
+    const aim = bars.worldToLocal(view.copy(player));
+    aim.y -= 1.56;
+    aim.z -= 0.36;
+    aim.normalize();
+    eye.position.x = THREE.MathUtils.damp(eye.position.x, aim.x * 0.112, 8, dt);
+    eye.position.y = THREE.MathUtils.damp(eye.position.y, 1.56 + aim.y * 0.031, 8, dt);
+    eye.position.z = 0.36 - eye.position.x * eye.position.x * 0.89;
   }
 }
 

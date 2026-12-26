@@ -474,6 +474,18 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           1,
         );
         billboardGeometry.setAttribute("aEnemyEyes", eyeAttribute);
+        for (const [name, size] of [
+          ["aExtraEyes", 4],
+          ["aIris", 2],
+        ] as const) {
+          billboardGeometry.setAttribute(
+            name,
+            new THREE.InstancedBufferAttribute(
+              new Float32Array(specs.length * size),
+              size,
+            ).setUsage(THREE.DynamicDrawUsage),
+          );
+        }
         billboardGeometry.setAttribute(
           "aCoat",
           new THREE.InstancedBufferAttribute(new Float32Array(specs.length * 4), 4).setUsage(
@@ -718,7 +730,24 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         unlockedMaxTier,
         ENEMY_ACTIVATION_SPREAD,
       );
-      const selectedIndex = pool[this.activationRandom.integer(0, pool.length - 1)]!;
+      // The room deck already mixes kinds. Preserve the same spread, danger
+      // tier and random draw when several rooms join the pursuit.
+      const start = this.activationRandom.integer(0, pool.length - 1);
+      let selectedIndex = pool[start]!;
+      let fewest = Infinity;
+      for (let offset = 0; offset < pool.length; offset++) {
+        const index = pool[(start + offset) % pool.length]!;
+        const kind = this.mutableReserveActors[index]!.kind;
+        let count = 0;
+        for (const active of this.mutableActors) {
+          if (!active.defeated && active.kind === kind) count++;
+        }
+        if (count < fewest) {
+          selectedIndex = index;
+          fewest = count;
+          if (!count) break;
+        }
+      }
       const [enemy] = this.mutableReserveActors.splice(selectedIndex, 1);
       if (!enemy) break;
       enemy.spawnReveal = input.mode === "play" ? 0 : 1;
@@ -737,7 +766,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     input: Omit<EnemySimContext, "elapsed" | "dungeon" | "solidColliders" | "solidColliderIndex">,
   ): EnemySimResult {
     this.assertActive();
-    if (this.spawnedPursuers) this.path.aimAt(input.player);
+    this.path.aimAt(input.player);
     const difficulty = input.difficulty ?? this.input.difficulty;
     if (difficulty !== this.lastDifficulty) {
       this.lastDifficulty = difficulty;

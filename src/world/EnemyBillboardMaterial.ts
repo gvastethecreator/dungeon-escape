@@ -145,7 +145,7 @@ export function enemyBillboardParams(
  * GLSL onBeforeCompile path (WebGL default): instance atlas UV + visibility +
  * Rec.601 freeze desaturation.
  *
- * Requires geometry attributes `aEnemyVisibility` (float), `aEnemyEyes` (vec4) and `aEnemyAtlasFrame` (vec4).
+ * Requires geometry attributes `aEnemyVisibility` (float), `aEnemyEyes` (vec4), `aExtraEyes` (vec4), `aIris` (vec2) and `aEnemyAtlasFrame` (vec4).
  */
 export function createEnemyBillboardMaterialGlsl(
   map: THREE.Texture,
@@ -166,7 +166,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec4 aCoat; varying vec4 vCoat; attribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nattribute vec4 aEnemyEyes;\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform vec4 uEnemyAtlasFrame;",
+        "#include <common>\nattribute vec4 aCoat; varying vec4 vCoat; attribute float aEnemyVisibility;\nattribute vec4 aEnemyAtlasFrame;\nattribute vec4 aEnemyEyes; attribute vec4 aExtraEyes; attribute vec2 aIris;\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform vec4 uEnemyAtlasFrame;",
       )
       .replace(
         "#include <uv_vertex>",
@@ -174,12 +174,12 @@ export function createEnemyBillboardMaterialGlsl(
       )
       .replace(
         "#include <begin_vertex>",
-        "vCoat=aCoat; vEnemyVisibility = aEnemyVisibility;\nvEyes=aEnemyEyes;\nvCellWidth=aEnemyAtlasFrame.z;vEyePixel=vec2(uv.x,1.0-uv.y)*160.0;\n#include <begin_vertex>",
+        "vCoat=aCoat; vEnemyVisibility = aEnemyVisibility;\nvEyes=aEnemyEyes; vExtraEyes=aExtraEyes; vIris=aIris;\nvCellWidth=aEnemyAtlasFrame.z;vEyePixel=vec2(uv.x,1.0-uv.y)*160.0;\n#include <begin_vertex>",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform vec3 uCreature; varying vec4 vCoat;\n" +
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform vec3 uCreature; varying vec4 vCoat;\n" +
           coatGLSL,
       )
       .replace(
@@ -222,11 +222,13 @@ export function createEnemyBillboardMaterialGlsl(
           totalEmissiveRadiance += uCreature * shade * mark * (0.14 + 0.52 * smoothstep(0.18,0.75,mark));
           if (vEyes.x>0.0) {
             float d = min(distance(pixel,abs(vEyes.xy)),distance(pixel,abs(vEyes.zw)));
+            d = min(d,1.42*min(distance(pixel,vExtraEyes.xy),distance(pixel,vExtraEyes.zw)));
+            d *= ${look.eyeRadius}/max(0.1,vIris.x);
             float glow = 1.0-smoothstep(0.0,${look.eyeHalo.toFixed(2)},d);
             float core = 1.0-smoothstep(0.0,${look.eyeRadius},d);
             if(vEyes.w<0.0) totalEmissiveRadiance += vec3(1.0,0.41,0.06)*(core*8.0+glow*2.0);
-            totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(core*2.56+glow*.32);
-            totalEmissiveRadiance += spark * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.48);
+            totalEmissiveRadiance += vec3(2.8,0.004,0.001)*vCoat.w*(vIris.y*(core*2.56+glow*.32));
+            totalEmissiveRadiance += spark * vIris.y * (1.0-vCoat.w)* (vEyes.y < 0.0 ? 0.31 : 1.0) *(core*${look.eyePower.toFixed(2)}+glow*0.31);
           }`,
           material.normalMap
             ? `float edgeLight=max(0.0,dot(shape.xy*2.0-1.0,vShaft));
@@ -254,7 +256,7 @@ export function createEnemyBillboardMaterialGlsl(
           `#include <roughnessmap_fragment>
           vec4 shape = texture2D(normalMap,hairUV);
           diffuseColor.rgb *= 0.34 + 0.73 * shape.a;
-          if(vEyes.x>0.0 && min(distance(pixel,abs(vEyes.xy)),distance(pixel,vEyes.zw))<2.2) roughnessFactor=0.28;`,
+          if(vEyes.x>0.0 && min(distance(pixel,abs(vEyes.xy)),distance(pixel,abs(vEyes.zw)))<2.2) roughnessFactor=0.28;`,
         )
         .replace(
           "#include <normal_fragment_maps>",

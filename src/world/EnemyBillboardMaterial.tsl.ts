@@ -101,7 +101,11 @@ export function createEnemyBillboardMaterialTsl(
   const ordinary = eyes.x.equal(0).or(eyes.y.lessThan(0));
   const shade = select(ordinary, float(1), float(look.albedo));
   const pixel = vec2(shifted.x, uv().y.oneMinus()).mul(160);
-  const d = min(distance(pixel, abs(eyes.xy)), distance(pixel, abs(eyes.zw)));
+  const extra = attribute<"vec4">("aExtraEyes", "vec4");
+  const iris = attribute<"vec2">("aIris", "vec2");
+  const primary = min(distance(pixel, abs(eyes.xy)), distance(pixel, abs(eyes.zw)));
+  const secondary = min(distance(pixel, extra.xy), distance(pixel, extra.zw)).mul(1.42);
+  const d = min(primary, secondary).mul(look.eyeRadius).div(max(iris.x, 0.1));
   const glow = smoothstep(0, look.eyeHalo, d).oneMinus();
   const core = smoothstep(0, look.eyeRadius, d).oneMinus();
   const tint = uniform(material.userData.creatureLight!);
@@ -114,7 +118,7 @@ export function createEnemyBillboardMaterialTsl(
     .mul(smoothstep(0.18, 0.75, mark).mul(0.52).add(0.14));
   const red = spark
     .mul(select(ordinary, float(0.31), float(1)))
-    .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.48)), float(0)));
+    .mul(select(eyes.x.greaterThan(0), core.mul(look.eyePower).add(glow.mul(0.31)), float(0)));
   const texel = texture(map, atlasFrameAttr.xy.add(shifted.mul(atlasFrameAttr.zw)));
   // The WebGPU diffuse pass otherwise washes the icy highlights toward white.
   const albedo = Fn(() => {
@@ -167,7 +171,7 @@ export function createEnemyBillboardMaterialTsl(
       .mul(shade)
       .add(shaftLight)
       .add(markings)
-      .add(mix(red, hotEyes, coat.w))
+      .add(mix(red, hotEyes, coat.w).mul(iris.y))
       .add(
         vec3(1, 0.41, 0.06).mul(select(eyes.w.lessThan(0), core.mul(8).add(glow.mul(2)), float(0))),
       ),

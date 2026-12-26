@@ -590,7 +590,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 21,
   reservationsFingerprint: "fnv1a-f0f685f7",
-  fingerprint: "fnv1a-50347c0b",
+  fingerprint: "fnv1a-3565ddbf",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

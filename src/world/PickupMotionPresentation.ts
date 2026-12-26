@@ -264,7 +264,19 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;
-    pickup.object.rotation.y += frame.delta * 0.46;
+    if (pickup.kind === "clarity") {
+      const p = pickupPlayerLocal.copy(frame.player);
+      pickup.object.parent?.worldToLocal(p);
+      p.sub(pickup.object.position);
+      const angle = Math.atan2(p.x, p.z) - pickup.object.rotation.y;
+      pickup.object.rotation.y +=
+        Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-7 * frame.delta));
+      const pupil = pickup.object.getObjectByName("Obsidian pupil");
+      if (pupil) {
+        pupil.position.x = 0.018 * Math.sin(angle);
+        pupil.position.y = 0.014 * Math.tanh(p.y - 0.54);
+      }
+    } else pickup.object.rotation.y += frame.delta * 0.46;
   }
   if (pickup.timeFreezeSignal) {
     const pulse = 0.95 + Math.sin(frame.elapsed * 2.35 + pickup.object.id) * 0.05;

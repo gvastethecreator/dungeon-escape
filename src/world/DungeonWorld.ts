@@ -58,6 +58,7 @@ import {
 } from "../game/DifficultyDirector";
 import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
+import { updatePropGaze } from "./PropGaze";
 import { setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
 import { KEY_ORDER } from "../ui/copy";
@@ -303,6 +304,8 @@ export class DungeonWorld {
   /** Static interact XZ/Y; invalidated on open/take and dungeon clear. */
   private interactAnchorCache = new WeakMap<THREE.Object3D, { x: number; y: number; z: number }>();
   private readonly enemySounds: EnemySound[] = [];
+  // The spatial "pain" cue plays the species' attack take.
+  private readonly onTell = (body: EnemySimBody) => this.enemySound(body as EnemyActor, "pain");
   private readonly onBodyImpact = (body: EnemySimBody) =>
     this.enemySound(body as EnemyActor, "impact");
 
@@ -924,6 +927,8 @@ export class DungeonWorld {
     } else {
       sim = activeEnemyRuntime.tick({
         onBodyImpact: this.onBodyImpact,
+        onTell: this.onTell,
+        aim,
         delta,
         player: enemyPlayer,
         tileSize: this.tileSize,
@@ -1592,6 +1597,7 @@ export class DungeonWorld {
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for floor continuity but are intentionally inert.
     if (runtime) {
+      updatePropGaze(runtime.root, viewer, ambientDelta);
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
         reducedMotion: this.reducedMotion,

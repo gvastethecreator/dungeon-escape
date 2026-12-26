@@ -540,21 +540,27 @@ export class LocalLightGrid {
         wardLights++;
       }
       const hunt = actor.pursuer?.active;
+      const source = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;
       const ember = fx.event === "fire" ? Math.max(0, fx.coat.z) : 0;
       const power =
-        actor.spawnReveal * actor.phaseVisibility * (frozen ? 0.33 : hunt ? 1.22 : 0.8) +
+        actor.spawnReveal *
+          actor.phaseVisibility *
+          (frozen ? 0.33 : hunt ? 1.22 : 0.8) *
+          Math.max(1, fx.eyePower) +
         fever ** 4 * 0.61 +
         ember * 1.57;
-      this.color.setHex(frozen ? 0x90caff : hunt ? 0xff2111 : creatureTint[actor.kind]);
+      this.color.setHex(
+        frozen ? 0x90caff : hunt || fever > 0.5 ? 0xff2111 : creatureTint[actor.kind],
+      );
       if (ember > 0) this.color.setHex(0xff5b12);
       if (fever > 0) this.color.lerp(this.muzzle, fever * 0.67);
-      this.spill(dungeon, tile, p, ember > 0 ? fireRadius : 2.65, power);
+      this.spill(dungeon, tile, source, ember > 0 ? fireRadius : 2.65, power);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Cast the creature's bounce from behind its billboard. At the
         // centre of the sprite inverse-square lighting burns through fur.
-        const spill = this.position.copy(p);
-        if (ember > 0) spill.add(fx.offset);
+        const spill = this.position.copy(source);
+        if (ember > 0 && !fx.eyePower) spill.add(fx.offset);
         const back = 0.53 / Math.max(0.1, distance);
         spill.x += (p.x - viewer.x) * back;
         spill.z += (p.z - viewer.z) * back;
