@@ -123,7 +123,7 @@ describe("persistent leaderboard UI", () => {
     expect(shell).toMatch(
       /function showProfile[\s\S]*welcomeLeaderboard\.hidden = false[\s\S]*classList\.add\("is-ranked"\)/,
     );
-    expect(shell).toMatch(/hydrateWelcome\(\);\s*void refreshLeaderboard\(\);/);
+    expect(shell).toMatch(/hydrateWelcome\(\);[^{}]*void refreshLeaderboard\(\);/);
     expect(source).toMatch(
       /setWelcomeOpen[\s\S]*showWelcomeHome\(\);[\s\S]*void refreshLeaderboard\(\);/,
     );

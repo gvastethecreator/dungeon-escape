@@ -121,7 +121,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s*\{[\s\S]*background:\s*#000;/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s+\.end-card h1/);
     expect(css).toContain("color: #e63838");
-    expect(css).toContain("font-size: clamp(76px, 16vw, 196px)");
+    expect(css).toContain("font-size: clamp(72px, 13vw, 154px)");
   });
 
   test("uses local Hierro typefaces for project chrome and titles", async () => {
@@ -303,7 +303,7 @@ describe("Play HUD structure (Ash Binding)", () => {
     expect(css).toMatch(
       /\.touch-look \.touch-pause\s*\{[^}]*grid-row:\s*1;[^}]*grid-column:\s*2;/s,
     );
-    expect(css).toMatch(/\.touch-controls \.touch-pause\s*\{[^}]*font-size:\s*9px;/s);
+    expect(css).toMatch(/\.touch-controls \.touch-pause\s*\{[^}]*font-size:\s*12px;/s);
     expect(cleanup).toContain("input.releaseAll();");
     expect(input).toContain('input.setTouch("interact", false);');
     expect(cleanup).toContain("this.touchActive = false;");
