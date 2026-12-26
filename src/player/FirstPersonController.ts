@@ -190,7 +190,6 @@ interface ControllerOptions {
   /** Horizontal coast decay while airborne with no input. */
   airDeceleration?: number;
   cameraMotion?: number;
-  lookResponse?: number;
   ceilingHeight?: number;
   jumpSpeed?: number;
   gravity?: number;
@@ -227,7 +226,6 @@ export class FirstPersonController {
   private invertMove = false;
   private yawBias = 0;
   private sensitivityScale = 1;
-  private readonly lookResponse: number;
   private readonly verticalConfig: VerticalMotionConfig;
   private readonly verticalState: VerticalMotionState;
   private dashCooldown = 0;
@@ -379,8 +377,6 @@ export class FirstPersonController {
     this.airAcceleration = options.airAcceleration ?? 22;
     this.airDeceleration = options.airDeceleration ?? 2.4;
     this.cameraMotion = options.cameraMotion ?? 0.72;
-    // Higher look response = snappier camera (less floaty lag on pointer move).
-    this.lookResponse = options.lookResponse ?? 36;
     this.verticalConfig = {
       eyeHeight: this.eyeHeight,
       floorEyeY: this.eyeHeight - FOOT_CLEARANCE,
@@ -649,9 +645,10 @@ export class FirstPersonController {
       this.targetYaw += this.yawBias * delta;
     }
 
-    const yawResponse =
-      this.snapTurnLookResponse > 0 ? this.snapTurnLookResponse : this.lookResponse * 0.72;
-    this.lookYaw = dampAngle(this.lookYaw, this.targetYaw, yawResponse, delta);
+    this.lookYaw =
+      this.snapTurnLookResponse > 0
+        ? dampAngle(this.lookYaw, this.targetYaw, this.snapTurnLookResponse, delta)
+        : this.targetYaw;
     if (this.snapTurnLookResponse > 0) {
       const remaining = Math.abs(
         Math.atan2(
@@ -664,12 +661,7 @@ export class FirstPersonController {
         this.snapTurnLookResponse = 0;
       }
     }
-    this.lookPitch = THREE.MathUtils.damp(
-      this.lookPitch,
-      this.targetPitch,
-      this.lookResponse * 0.58,
-      delta,
-    );
+    this.lookPitch = this.targetPitch;
 
     const moveSign = this.invertMove ? -1 : 1;
     const forwardInput = moveY * moveSign;
@@ -737,7 +729,14 @@ export class FirstPersonController {
     const sprinting =
       this.dashDirection.lengthSq() > 0 &&
       this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
-    if (sprinting) this.desired.copy(this.dashDirection);
+    if (sprinting) {
+      // Bend a burst into a corner with held input. Releasing or reversing
+      // cannot cancel the launch or turn a push back through its target.
+      if (hasIntent && this.desired.dot(this.dashDirection) >= -1e-6) {
+        this.dashDirection.lerp(this.desired.normalize(), 1 - Math.exp(-18 * delta)).normalize();
+      }
+      this.desired.copy(this.dashDirection);
+    }
     const walkSpeed =
       this.moveSpeed *
       this.surfaceSpeedScale *

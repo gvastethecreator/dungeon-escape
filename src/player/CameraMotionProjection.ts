@@ -105,6 +105,6 @@ export function stepCameraMotion(
   const boostFovKick = input.mobilityBoost ? MOBILITY_BOOST_FOV_KICK * stride : 0;
   const targetFov =
     input.baseFov + ((input.sprinting ? 3.2 * stride : stride * 0.8) + boostFovKick) * motionScale;
-  output.fov = damp(input.currentFov, targetFov, 7.5, input.delta);
+  output.fov = damp(input.currentFov, targetFov, input.sprinting ? 19 : 10, input.delta);
   return output;
 }

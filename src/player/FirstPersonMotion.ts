@@ -64,7 +64,7 @@ export class FirstPersonMotion implements ViewmodelMotion {
         -0.055,
         Math.min(0.055, (-(input.lookPitch - this.pitch) / dt) * 0.015),
       );
-      const follow = 1 - Math.exp(-14 * dt);
+      const follow = 1 - Math.exp(-22 * dt);
       this.swayYaw += (targetYaw - this.swayYaw) * follow;
       this.swayPitch += (targetPitch - this.swayPitch) * follow;
       this.landingDip *= Math.exp(-12 * dt);
