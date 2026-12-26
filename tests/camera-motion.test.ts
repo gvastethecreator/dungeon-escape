@@ -7,7 +7,7 @@ import {
   STRAFE_LEAN_MAX,
   type CameraMotionInput,
 } from "../src/player/CameraMotionProjection";
-import { LookInputFilter } from "../src/player/LookInputFilter";
+import { InputMapper } from "../src/input";
 import { FirstPersonMotion } from "../src/player/FirstPersonMotion";
 
 test("hand inertia is bounded, settles, and clears for reduced motion and pause", () => {
@@ -73,10 +73,12 @@ describe("camera angle smoothing", () => {
   });
 
   test("limits a burst of pointer-lock events to one bounded frame delta", () => {
-    const filter = new LookInputFilter(72, 118);
-    for (let index = 0; index < 20; index += 1) filter.push(900, -900);
-    expect(filter.consume()).toEqual({ x: 118, y: -118 });
-    expect(filter.consume()).toEqual({ x: 0, y: 0 });
+    const input = new InputMapper();
+    for (let index = 0; index < 20; index += 1) input.pointerDelta(900, -900);
+    const frame = input.update(1 / 60);
+    expect(frame.lookYaw).toBeCloseTo(118 * 0.0018);
+    expect(frame.lookPitch).toBeCloseTo(118 * 0.0018);
+    expect(input.update(1 / 60)).toMatchObject({ lookYaw: 0, lookPitch: 0 });
   });
 });
 
