@@ -136,6 +136,20 @@ export function campaignPlan(rng: SeededRandom, options: NormalizedDungeonOption
         lane([x, 1], [x, 4], [x, rows]);
       }
   }
+  // Port carving needs three free tiles between rooms. Two large rooms on
+  // the short span would otherwise force the doors around a blind corner.
+  for (const [a, b] of links) {
+    const left = rooms[a]!;
+    const right = rooms[b]!;
+    if (left.width !== 7 || right.width !== 7) continue;
+    const span =
+      Math.abs(left.center.x - right.center.x) + Math.abs(left.center.y - right.center.y);
+    if (span >= 10) continue;
+    const gallery = corners.includes(a) ? right : left;
+    gallery.width = gallery.height = 5;
+    gallery.x++;
+    gallery.y++;
+  }
   return { rooms, links, corners };
 }
 

@@ -48,6 +48,10 @@ describe("dungeon play completeness", () => {
         expect(opening.stats.loopCount).toBeGreaterThan(0);
         const degree = new Map<number, number>();
         for (const edge of opening.edges) {
+          const a = opening.rooms[edge.left]!;
+          const b = opening.rooms[edge.right]!;
+          const span = Math.abs(a.center.x - b.center.x) + Math.abs(a.center.y - b.center.y);
+          expect(span - (a.width + b.width) / 2).toBeGreaterThanOrEqual(3);
           for (const id of [edge.left, edge.right]) degree.set(id, (degree.get(id) ?? 0) + 1);
         }
         for (const room of opening.rooms) expect(degree.get(room.id)).toBeGreaterThanOrEqual(2);
