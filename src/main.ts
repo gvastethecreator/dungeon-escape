@@ -1519,6 +1519,9 @@ function startRendererWarmup(
           await povPost.compileAsync(renderer, scene, camera);
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
+        // Frames during async compilation hide unequipped hands. Restore them
+        // for the real depth pass before the first torch pickup.
+        playView.setWarmupVisible(true);
         povPost.warmup(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
