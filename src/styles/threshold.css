@@ -284,7 +284,38 @@ body:has(#welcome-screen:not([hidden])):after {
   filter: sepia(1) saturate(5) hue-rotate(322deg);
 }
 .end-overlay[data-end="won"] {
-  animation: arrive 0.23s ease-out;
+  background: #fff0c4;
+  animation: arrive 0.18s ease-out;
+}
+[data-end="won"] > .iron-sign {
+  left: 6%;
+  z-index: 1;
+}
+[data-end="won"] .end-stage {
+  background: #100c0a;
+  animation: arrive 0.24s ease-out;
+}
+[data-end="won"] .end-stage:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 40% 68% at 15% 42%, #ffe9a242, transparent),
+    linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
+}
+[data-end="won"] .end-card {
+  animation: settle 0.22s ease-out both;
+}
+[data-end="won"] .relic-crest {
+  filter: drop-shadow(0 3px #281208) drop-shadow(0 0 18px #ffc2508f);
+  animation: lift-cup 0.24s ease-out both;
+}
+@keyframes lift-cup {
+  from {
+    opacity: 0;
+    translate: -50% 36px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   body:after {

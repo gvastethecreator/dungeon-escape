@@ -1877,8 +1877,7 @@ kbd {
   object-position: 75% 50%;
   pointer-events: none;
 }
-.welcome-screen:after,
-.end-stage:after {
+.welcome-screen:after {
   content: "";
   position: absolute;
   inset: 0;
@@ -3303,22 +3302,22 @@ button.interaction-prompt {
 }
 .end-art {
   height: 100%;
-  width: 78%;
-  margin-left: auto;
-  object-fit: contain;
-  object-position: right;
+  width: 100%;
+  object-fit: cover;
+  object-position: left center;
+  image-rendering: pixelated;
 }
 .end-overlay[data-end="won"] .biome-screen-particles {
   display: block;
 }
 .end-overlay[data-end="won"] .end-card {
   width: 782px;
-  justify-self: start;
-  margin-left: max(5%, (100% - 1280px) / 2);
+  justify-self: end;
+  margin-right: max(5%, (100% - 1460px) / 2);
   padding: 62px 52px 42px;
 }
 [data-end="won"] .relic-crest {
-  background-image: url("/assets/ui/relicario/seal.webp");
+  background-image: url("/assets/ui/relicario/cup.webp");
   height: 108px;
   top: -43px;
 }
