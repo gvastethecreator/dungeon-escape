@@ -213,28 +213,59 @@ const surface = /* glsl */ `
     }
     if(afflictions[3].w>=0.0){
       float t = afflictions[3].w;
+
+      // A curling stream of suspended dust. Only its shadow and lowest grains
+      // touch the paving. No projection onto walls or upright billboards.
       vec2 a = world.xz-afflictions[3].xz;
-      float spiral = ANGLE(a.x+0.001,a.y)*3.0+length(a)*2.1+3.4*fiber+1.9*h-(6.5*t-0.27*t*t)*drift;
-      float coil = pow(0.5+0.5*cos(spiral),6.0);
-      float dust = masonry*rangeMask*smoothstep(0.0,0.33,t)*(1.0-smoothstep(8.0,10.0,t));
-      lit *= 1.0-dust*0.41*(1.0-coil);
-      lit += vec3(0.54,0.24,0.11)*rock*dust*coil*(0.68+small.w);
+      float r = length(a);
+      float spin = t*(2.45-0.075*t)*drift;
+      float phase = ANGLE(a.y,a.x+0.0001)+spin+9.8*log(1.0+r*0.86)+0.54*(fiber-0.5);
+      float trail = abs(fract(phase*0.159155+0.5)-0.5)*6.283185;
+      float wisp = abs(trail-0.21-0.25*n.r);
+      float gust = readTile(grain,a*0.093+vec2(0.024*t*drift,0.0)).x;
+      float density = smoothstep(0.37,0.71,n.x+0.28*small.w)*(0.11+0.89*smoothstep(0.32,0.58,gust));
+      float dust = (1.0-smoothstep(0.003,0.017,abs(h)))*smoothstep(0.06,0.43,t)*(1.0-smoothstep(8.0,10.0,t));
+      dust *= (1.0-smoothstep(3.3,6.5,r))*smoothstep(0.04,0.29,r);
+      float veil = exp(-trail*4.8)*density;
+      float streak = exp(-trail*19.0)+0.51*exp(-wisp*31.0)*smoothstep(0.43,0.72,fiber);
+      float sand = (0.31+1.36*small.w+1.27*chips)*mix(density,0.77,1.0-smoothstep(0.28,0.91,r));
+      lit += vec3(0.71,0.38,0.16)*dust*(streak*sand+veil*(0.24+0.71*step(0.73,n.w)));
     }
     if(omens[0].w>=0.0){
       float t = omens[0].w;
-      float dropX = (world.x+world.z)*1.63+0.29*sin((world.x+world.z)*4.21)+0.046*small.w;
-      float seed = fract(sin(floor(dropX)*19.1)*153.2);
-      float u = fract(dropX)-0.5;
-      float age = max(0.0,t-1.17*seed);
-      float fall = 4.46-age*age*(4.8+3.4*seed);
-      float bottom = max(-0.72,fall)+u*u*(3.8+seed*10.1);
-      float drip = smoothstep(-0.02,0.08,h-bottom)*exp(-u*u*(1.3+15.0*seed));
+      // Resolve each trail on a single wall axis and keep its coordinate
+      // unchanged past the corner, across the foot of the wall.
+      float edgeDist = min(joint.x,joint.y);
+      float s = mix(world.z,world.x,step(joint.y,joint.x));
+      float cell = s*1.72+0.22*sin(s*3.6)+0.08*sin(s*9.25);
+      float id = floor(cell);
+      float seed = fract(sin(id*19.1)*173.21);
+      float width = 0.056+0.27*fract(sin(id*72.54)*61.7);
+      float height = max(0.0,h);
+      float bend = 0.051*sin(height*3.61+id)+0.017*sin(height*10.4+id*8.7);
+      float lateral = abs(fract(cell)-0.5+bend);
+      float age = max(0.0,t-0.04-1.03*fract(seed*13.341));
+      float fall = 4.55-age*age*(4.56+8.5*seed);
+      float tip = max(-0.32,fall);
+      float bead = exp(-abs(height-tip-0.12)*6.4);
+      float radius = width*(0.79+0.76*bead+0.16*sin(height*3.1+id)+0.17*(fiber-0.5));
+      float lip = length(vec2(lateral,max(0.0,tip+0.11-height)*2.4*radius))-radius;
+      float run = (1.0-smoothstep(-0.018,0.018,lip))*smoothstep(0.0,0.14,age);
+      float face = (1.0-smoothstep(0.016,0.052,edgeDist))*(1.0-smoothstep(3.54,4.58,height+0.65*(fiber-0.5)));
+      float pool = smoothstep(-0.34,0.1,-fall)*exp(-edgeDist*4.5)*run;
       float ink = smoothstep(0.0,0.16,t)*(1.0-smoothstep(18.0,20.0,t));
-      float spread = smoothstep(0.0,0.34,t-0.13*dist-0.28);
-      float stain = smoothstep(0.45,0.56,n.x+small.w*0.12+0.12*spread);
-      lit *= 1.0-ink*(wall*drip*0.92+paving*stain*spread*0.82);
-      float bead = length(vec2(u*3.2,h-fall-0.13));
-      lit += wall*ink*vec3(0.108,0.077,0.129)*(exp(-abs(h-bottom)*16.0)*drip+exp(-abs(bead-.15)*27.0));
+      float spread = smoothstep(0.0,0.53,t-0.068*dist-0.18);
+      float stain = smoothstep(0.46,0.62,n.x+small.w*0.13+0.09*spread);
+      float foot = 1.0-smoothstep(0.0,0.45+0.62*seed,height);
+      float root = 1.0-smoothstep(0.01,0.24+seed*0.22,lateral-radius);
+      float wash = max(run,root*foot*smoothstep(-0.16,0.3,-fall));
+      float join = smoothstep(0.24,0.56,n.x+0.14*small.w+0.11*wash);
+      float soak = smoothstep(0.26,0.69,fiber+0.09*small.w);
+      float floorInk = max(stain*spread, pool*join*0.43+0.4*spread*soak);
+      float black = max((1.0-paving)*face*wash,paving*floorInk);
+      lit *= 1.0-ink*black*0.91;
+      float wet = exp(-abs(lip+0.018)*52.0)*(0.25+bead*0.85+0.25*sin(2.36*height+id));
+      lit += vec3(0.12,0.105,0.16)*ink*face*run*wet*(1.0-paving);
     }
     if(omens[2].w>=0.0){
       float t = omens[2].w;
@@ -315,8 +346,12 @@ const surface = /* glsl */ `
         float ribs = abs(fract(0.955*angle+0.36*radial-0.51*rise+0.46*fiber)-0.5);
         sigil = exp(-ribs*5.8)*smoothstep(-0.9,0.06,1.53*rise-h+0.34*x);
       }else if(k<1.5){
-        alloy = vec3(0.43,0.29,0.18);
+        alloy = vec3(0.15,0.069,0.023);
         sigil = seam*paving*exp(-abs(radial-0.66)*4.4);
+        float hit = exp(-abs(t-0.46)*26.0);
+        lit += vec3(1.0,0.26,0.04)*hit*exp(-4.6*radial-3.7*abs(h-1.26));
+        float dust = exp(-abs(t-0.57)*8.0-abs(radial-0.85)*3.1-abs(h)*3.4);
+        lit += vec3(0.25,0.14,0.064)*dust*(0.28+small.w);
     }else if(k<2.5){
         float lens = abs(y+0.37*a.y)-(1.42-x*x*0.66)*sin(3.14*rise*0.89);
         sigil = exp(-abs(lens)*8.0)+exp(-x*8.0)+0.42*exp(-abs(radial-0.64)*11.0);

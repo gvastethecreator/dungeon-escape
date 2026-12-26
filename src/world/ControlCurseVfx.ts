@@ -12,9 +12,9 @@ export interface ControlCurseViewer {
 }
 
 const MIRROR_COUNT = 16;
-const SPIN_COUNT = 20;
+const SPIN_COUNT = 164;
 const MIRROR_COLOR = 0x7ec8e8;
-const SPIN_COLOR = 0xc07ae0;
+const SPIN_COLOR = 0xffcd84;
 const POINT_SIZE = 0.115;
 const ORBIT = 1.18;
 
@@ -98,7 +98,7 @@ export class ControlCurseVfx {
   constructor(private readonly textureSink?: SceneTextureSink) {
     this.root.name = "Control curse field";
     this.mirrorTex = createFlakeTexture(126, 200, 232);
-    this.spinTex = createFlakeTexture(192, 122, 224);
+    this.spinTex = createFlakeTexture(255, 210, 153);
     this.textureSink?.register(this.mirrorTex);
     this.textureSink?.register(this.spinTex);
     this.mirrorPos = new Float32Array(MIRROR_COUNT * 3);
@@ -111,6 +111,7 @@ export class ControlCurseVfx {
       this.mirrorPos,
     );
     this.spin = makePoints("Spin curse helix", SPIN_COUNT, SPIN_COLOR, this.spinTex, this.spinPos);
+    this.spin.material.size = 0.066;
     this.root.add(this.mirror, this.spin);
   }
 
@@ -174,9 +175,17 @@ export class ControlCurseVfx {
       this.spin.visible = true;
       const urgency = THREE.MathUtils.clamp(spinRemaining / SPIN_CURSE_DURATION_SECONDS, 0.25, 1);
       this.spin.material.opacity = 0.34 + urgency * 0.32;
-      this.writeOrbit(this.spinPos, SPIN_COUNT, viewer, elapsed, 2.4, ORBIT * 0.95, 0.7);
+      for (let i = 0; i < SPIN_COUNT; i++) {
+        const u = (i * 0.618034 + elapsed * (0.31 + 0.07 * Math.cos(i))) % 1;
+        const angle = i * 2.4 - elapsed * 1.71 + u * 1.22;
+        const r = 0.92 + u * 2.94 + 0.36 * Math.sin(i * 61.32);
+        this.spinPos[i * 3] = viewer.x + Math.cos(angle) * r;
+        this.spinPos[i * 3 + 1] = 0.035 + u * u * (1.34 + 0.83 * Math.sin(5.7 * i));
+        this.spinPos[i * 3 + 2] = viewer.z + Math.sin(angle) * r;
+      }
       (this.spin.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
       this.touchBounds(this.spin, viewer);
+      this.spin.geometry.boundingSphere!.radius = 4.8;
       this.spinActive = true;
     } else if (this.spinActive) {
       this.spin.visible = false;

@@ -93,7 +93,8 @@ export class PowerMoment {
   private updateStone(w: DungeonWorld, u: WorldUpdate | null, eye: THREE.Vector3, dt: number) {
     const { blessings, afflictions, omens, objects, impacts, clock } = this.power;
     const pickup = u?.collectedPickup;
-    clock.z = 0;
+    // Keep the swarm on the warmed depth target when other powers expire.
+    clock.z = w.isSwarmCurseActive ? 1 : 0;
     const track = (
       block: THREE.Matrix4,
       index: number,
@@ -144,7 +145,16 @@ export class PowerMoment {
       MIRROR_CURSE_DURATION_SECONDS,
       w.mirrorCurseRemaining,
     );
-    track(afflictions, 3, at("spin-curse"), SPIN_CURSE_DURATION_SECONDS, w.spinCurseRemaining);
+    const spin = at("spin-curse");
+    track(afflictions, 3, spin, SPIN_CURSE_DURATION_SECONDS, w.spinCurseRemaining);
+    if (spin) {
+      // Put the eye of the vortex beside the chest, on the player's side.
+      const dx = spin.x - eye.x,
+        dz = spin.z - eye.z;
+      const reach = 3.7 / Math.max(0.1, Math.hypot(dx, dz));
+      afflictions.elements[12] = eye.x - dz * reach + dx * 0.37;
+      afflictions.elements[14] = eye.z + dx * reach + dz * 0.37;
+    }
     track(omens, 0, at("gloom-curse"), GLOOM_CURSE_DURATION_SECONDS, w.gloomCurseRemaining);
 
     track(omens, 2, at("clarity"), FOG_CLEAR_DURATION_SECONDS, w.fogClearRemaining);

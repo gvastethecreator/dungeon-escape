@@ -319,32 +319,47 @@ function createWardTrailMaterialGlsl(particleTexture: THREE.Texture): WardTrailM
   return material as WardTrailMaterial;
 }
 
-// Mineral veins fork along the facets instead of repeating at each edge.
+// Chipped grain at about one texel per two centimetres. The cell edges
+// are dark fractures, with a lighter ridge on one side of a pit.
 function basaltTexture() {
-  const size = 128,
-    data = new Uint8Array(size * size * 4);
+  const size = 96;
+  const data = new Uint8Array(size * size * 4);
+  const random = (x: number, y: number) => {
+    const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const i = x + size * y;
-      const hash = Math.sin(x * 137.52 + y * 17.83) * 45183.124;
-      const speck = hash - Math.floor(hash);
-      const band = Math.sin(y * 0.34 + x * 0.16 + 2 * Math.sin(x * 0.14) + speck * 0.6);
-      const fissure = Math.sin(x * 0.137 + 1.3 * Math.sin(0.12 * y) + 0.48 * band + speck * 0.22);
-      const shade = 103 + band * 12 + speck * 68 + 27 * Math.sin(0.05 * x + 0.082 * y + 1.4 * band);
-      const hot = Math.exp(-Math.abs(fissure) * 22);
+      const grain = random(x, y);
+      const u = (x + grain * 1.34) / 8,
+        v = (y + random(y, x) * 1.34) / 8;
+      let first = 4,
+        second = 4,
+        plane = 0;
+      for (let j = Math.floor(v) - 1; j <= Math.floor(v) + 1; j++) {
+        for (let i = Math.floor(u) - 1; i <= Math.floor(u) + 1; i++) {
+          const a = (i + 12) % 12,
+            b = (j + 12) % 12;
+          const dx = i + random(a, b) - u,
+            dz = j + random(b + 17, a) - v;
+          const dist = dx * dx + dz * dz;
+          if (dist < first) {
+            second = first;
+            first = dist;
+            plane = random(a + 37, b);
+          } else second = Math.min(dist, second);
+        }
+      }
+      const pit = grain < 0.14 ? 0.19 : random(x, y - 1) < 0.14 ? 1.48 : 1;
+      const shade = (68 + 102 * plane + grain * 39) * pit * (second - first < 0.04 ? 0.39 : 1);
       data.set(
-        [
-          Math.min(255, shade + hot * 193),
-          Math.min(255, shade + hot * 55),
-          Math.max(1, shade - hot * 83),
-          255,
-        ],
-        i * 4,
+        [Math.min(255, shade), Math.min(255, shade), Math.min(255, shade * 1.03), 255],
+        (y * size + x) * 4,
       );
     }
   const tex = new THREE.DataTexture(data, size, size);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -356,7 +371,7 @@ function amberRampart(rubble: boolean) {
     uv: number[] = [];
   const point = (v: THREE.Vector3, color: number, energy: number) => {
     xyz.push(v.x, v.y, v.z);
-    uv.push(v.x * 0.73 + v.z * 0.47, v.y + v.z * 0.32);
+
     const c = new THREE.Color(color).multiplyScalar(energy);
     colors.push(c.r, c.g, c.b);
   };
@@ -393,26 +408,26 @@ function amberRampart(rubble: boolean) {
           u = ring(level + 1, j),
           v = ring(level + 1, j + 1);
         const heat = 0.57 + 0.4 * Math.sin(phase + j * 2.67);
-        const base = level === 1 ? 0xffc865 : level === 3 ? 0xc79255 : 0x675250;
+        const base = level === 1 ? 0xffc865 : level === 3 ? 0x535459 : 0x39373e;
         const tint = level === 1 ? (rubble ? 0.33 : 1.92 + 0.61 * Math.sin(phase + j)) : heat;
-        point(p, level === 2 ? 0xd28740 : base, tint * 0.65);
+        point(p, level === 2 ? 0x644333 : base, tint * 0.65);
         point(u, base, tint);
-        point(q, level === 2 ? 0xd28740 : base, tint * 0.8);
-        point(q, level === 2 ? 0xd28740 : base, tint * 0.81);
+        point(q, level === 2 ? 0x644333 : base, tint * 0.8);
+        point(q, level === 2 ? 0x644333 : base, tint * 0.81);
         point(u, base, tint);
         point(v, base, tint * 1.32);
       }
       const top = ring(4, j),
         edge = ring(4, j + 1);
-      point(top, 0xdea864, 0.83);
-      point(edge, 0xdea864, 0.65);
+      point(top, 0x53535b, 0.83);
+      point(edge, 0x53535b, 0.65);
       point(
         new THREE.Vector3(
           (r + 0.18) * Math.sin(angle),
           height * 0.98,
           (r + 0.18) * Math.cos(angle),
         ),
-        0x965634,
+        0x35363e,
         1,
       );
     }
@@ -420,8 +435,21 @@ function amberRampart(rubble: boolean) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.computeVertexNormals();
+  // Project each flat facet along its dominant normal to avoid streaking
+  // on side faces nearly parallel to the texture projection.
+  const normals = geometry.getAttribute("normal");
+  for (let i = 0; i < xyz.length; i += 3) {
+    const nx = Math.abs(normals.getX(i / 3)),
+      ny = Math.abs(normals.getY(i / 3)),
+      nz = Math.abs(normals.getZ(i / 3));
+    const x = xyz[i]!,
+      y = xyz[i + 1]!,
+      z = xyz[i + 2]!;
+    if (ny >= Math.max(nx, nz)) uv.push(x * 0.65, z * 0.65);
+    else uv.push((nx > nz ? z : x) * 0.65, y * 0.65);
+  }
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   return geometry;
 }
 
