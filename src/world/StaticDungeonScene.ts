@@ -1633,6 +1633,13 @@ export class StaticDungeonScene {
     kit.root.localToWorld(anchor);
     (this.currentFloorRenderGroup ?? this.currentResidentFloor?.root)?.worldToLocal(anchor);
     const item = this.createRewardObject(rewardKind);
+    if (rewardKind === "shotgun") {
+      // This chest is its own stand. Keep the glow in the bowl, clear of the hinge.
+      item.getObjectByName("Shotgun floor stand")?.removeFromParent();
+      const spill = item.getObjectByName("Shotgun amber spill")!;
+      spill.position.set(0, -0.69, 0.28);
+      spill.scale.set(1.25, 1.8, 1);
+    }
     preparePickupOpacity(item);
     item.name = `${rewardKind} reward from chest`;
     item.userData.floorIndex = runtime.floorIndex;

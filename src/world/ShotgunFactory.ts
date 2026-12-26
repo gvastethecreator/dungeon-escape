@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import type { DungeonMaterials } from "./MaterialLibrary";
+import { plumeMap } from "./ShotgunPlume";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 
 export const SHOTGUN_PICKUP_LIGHT_INTENSITY = 2.6;
@@ -314,13 +315,95 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
     stock.add(grip);
     hand.position.set(0, -0.048, -0.335);
     grip.position.set(0, -0.055, 0.131);
-    // The right thumb hooks over the wrist of the stock from the palm.
-    box(grip, leather, 0.051, 0.018, 0.036, 0.06, 0.073, 0.078, 0.013, 0.16, 0.14, -0.28);
-    box(grip, hide, 0.034, 0.044, 0.037, 0.051, 0.036, 0.045, 0.008, 0.13, 0.35, -0.34);
-    box(grip, grain, 0.016, 0.051, 0.032, 0.014, 0.032, 0.038, 0.004, 0.1, 0.33, -0.29);
-    box(grip, skin, -0.003, 0.053, 0.021, 0.037, 0.026, 0.031, 0.006, -0.08, -0.36, 0.29);
-    box(grip, skin, -0.028, 0.041, 0.009, 0.031, 0.029, 0.033, 0.007, -0.16, -0.35, 0.59);
-    box(grip, 0xe3a47b, -0.036, 0.048, 0.007, 0.016, 0.012, 0.018, 0.003, 0, -0.19, 0.61);
+    // The thumb curves over the comb. Taper the leather and the exposed pad
+    // along one centreline so the joint reads as a bend even in silhouette.
+    function digit(points: number[][], radius: number, tint: number) {
+      const path = new THREE.CatmullRomCurve3(
+        points.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+      );
+      const segments = 12,
+        sides = 8;
+      const tube = new THREE.TubeGeometry(path, segments, radius, sides, false);
+      const positions = tube.getAttribute("position");
+      const v = new THREE.Vector3(),
+        c = new THREE.Vector3();
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        path.getPointAt(t, c);
+        const width = (1 - 0.25 * t) * (1 - 0.98 * THREE.MathUtils.smoothstep(t, 0.82, 1));
+        for (let j = 0; j <= sides; j++) {
+          const k = i * (sides + 1) + j;
+          v.fromBufferAttribute(positions, k).sub(c).multiplyScalar(width).add(c);
+          positions.setXYZ(k, v.x, v.y, v.z);
+        }
+      }
+      tube.computeVertexNormals();
+      part(grip, tube, tint, 0, 0, 0);
+    }
+    digit(
+      [
+        [0.058, 0.002, 0.058],
+        [0.047, 0.04, 0.046],
+        [0.027, 0.054, 0.04],
+        [0.014, 0.059, 0.033],
+        [0.004, 0.058, 0.026],
+      ],
+      0.024,
+      leather,
+    );
+    digit(
+      [
+        [0.026, 0.055, 0.039],
+        [0.005, 0.061, 0.037],
+        [-0.02, 0.061, 0.026],
+        [-0.038, 0.05, 0.009],
+        [-0.045, 0.039, -0.014],
+        [-0.046, 0.031, -0.021],
+      ],
+      0.019,
+      skin,
+    );
+    box(grip, 0xf0b587, -0.047, 0.056, 0.001, 0.014, 0.005, 0.017, 0.002, -0.4, 0.43, 0.66);
+    box(grip, 0x954e31, -0.023, 0.076, 0.025, 0.003, 0.002, 0.018, 0, -0.12, -0.45, 0.28);
+    box(grip, hide, 0.028, 0.071, 0.053, 0.023, 0.008, 0.026, 0.003, 0.35, -0.24, -0.35);
+    box(grip, brass, 0.026, 0.077, 0.054, 0.009, 0.004, 0.009, 0.001, 0.35, -0.24, -0.35);
+    // The index runs to the guard. The remaining three fingers curl behind it.
+    digit(
+      [
+        [0.054, -0.017, 0.003],
+        [0.048, -0.016, -0.051],
+        [0.035, -0.022, -0.085],
+        [0.009, -0.03, -0.082],
+        [-0.026, -0.026, -0.061],
+      ],
+      0.014,
+      skin,
+    );
+    for (let i = 0; i < 3; i++) {
+      const y = -0.024 - i * 0.02,
+        z = -0.021 + i * 0.01;
+      digit(
+        [
+          [0.052, y + 0.014, 0.023],
+          [0.038, y, z],
+          [0.006, y, z - 0.014],
+          [-0.031, y, z - 0.006],
+          [-0.043, y + 0.006, z + 0.018],
+        ],
+        0.0145,
+        leather,
+      );
+      digit(
+        [
+          [-0.019, y, z - 0.011],
+          [-0.039, y, z - 0.002],
+          [-0.051, y + 0.006, z + 0.019],
+          [-0.043, y + 0.006, z + 0.038],
+        ],
+        0.0125,
+        i === 2 ? hide : skin,
+      );
+    }
     for (const [parent, s] of [
       [hand, -1],
       [grip, 1],
@@ -345,40 +428,16 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
       }
       box(parent, hide, 0.061 * s, -0.021, 0.005, 0.041, 0.072, 0.094, 0.013, 0, 0.21 * s);
       box(parent, leather, 0.008 * s, -0.052, 0, 0.098, 0.046, 0.105, 0.011);
-      // Four fingers curl around the far edge, with the index on the trigger.
-      for (let i = 0; i < 4; i++) {
-        const z = front ? -0.041 + i * 0.026 : -0.046;
-        const y = front ? -0.043 : -0.046 + i * 0.021;
-        const x = front ? 0.044 : 0.017;
-        box(parent, leather, x, y, z, 0.034, 0.034, 0.024, 0.006, front ? 0 : -0.11);
-        box(
-          parent,
-          skin,
-          front ? 0.049 : -0.015,
-          front ? -0.016 : y,
-          z,
-          front ? 0.027 : 0.045,
-          front ? 0.035 : 0.019,
-          0.021,
-          0.005,
-          front ? 0.12 : 0,
-        );
-        box(
-          parent,
-          front ? 0xe7ab77 : hide,
-          front ? 0.04 : -0.033,
-          front ? 0.006 : y,
-          z + 0.006,
-          0.022,
-          0.021,
-          0.019,
-          0.005,
-        );
-      }
       if (front) {
-        box(parent, skin, 0.051 * s, 0.02, -0.038, 0.036, 0.038, 0.076, 0.009, 0.48, s * 0.24);
-        box(parent, 0xe7ab77, 0.041 * s, 0.041, -0.071, 0.031, 0.028, 0.034, 0.007, 0.24);
-        box(parent, 0xf4be87, 0.05 * s, 0.051, -0.076, 0.017, 0.009, 0.017, 0.002);
+        for (let i = 0; i < 4; i++) {
+          const z = -0.041 + i * 0.026;
+          box(hand, leather, 0.044, -0.043, z, 0.034, 0.034, 0.024, 0.006);
+          box(hand, skin, 0.049, -0.016, z, 0.027, 0.035, 0.021, 0.005, 0.12);
+          box(hand, 0xe7ab77, 0.04, 0.006, z + 0.006, 0.022, 0.021, 0.019, 0.005);
+        }
+        box(hand, skin, -0.051, 0.02, -0.038, 0.036, 0.038, 0.076, 0.009, 0.48, -0.24);
+        box(hand, 0xe7ab77, -0.041, 0.041, -0.071, 0.031, 0.028, 0.034, 0.007, 0.24);
+        box(hand, 0xf4be87, -0.05, 0.051, -0.076, 0.017, 0.009, 0.017, 0.002);
       }
       // Wrapped wrist, brass buckle and tapered sleeve.
       const end = new THREE.Vector3(
@@ -393,8 +452,50 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
       cuff.position.copy(wrist);
       cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
       parent.add(cuff);
+      if (front) {
+        for (let i = 0; i < 8; i++) {
+          const r = 0.076 + i * 0.0013;
+          part(
+            cuff,
+            new THREE.CylinderGeometry(r, r + 0.004, 0.031, 12),
+            i % 2 ? 0x795445 : 0x674840,
+            0,
+            0.163 + 0.041 * i,
+            0,
+            0.11 * Math.sin(i * 3),
+            0,
+            0.13 * Math.cos(i * 2),
+          );
+        }
+        for (const y of [0.242, 0.278])
+          part(
+            cuff,
+            new THREE.CylinderGeometry(0.089, 0.088, 0.033, 12),
+            grain,
+            0,
+            y,
+            0,
+            0.16,
+            0,
+            -0.11,
+          );
+        for (const y of [0.225, 0.293])
+          part(
+            cuff,
+            new THREE.CylinderGeometry(0.0895, 0.0895, 0.005, 12),
+            brass,
+            0,
+            y,
+            0,
+            0.16,
+            0,
+            -0.11,
+          );
+        box(cuff, brass, 0.035, 0.26, 0.082, 0.034, 0.044, 0.008, 0.003, 0, 0.4);
+        box(cuff, leather, 0.036, 0.26, 0.087, 0.025, 0.029, 0.008, 0.002, 0, 0.4);
+      }
       for (const [color, y, r, h] of [
-        [0x382931, len * 0.5, 0.069, len],
+        [0x5e4842, len * 0.5, 0.069, len],
         [leather, 0.069, 0.072, 0.119],
         [brass, 0.017, 0.075, 0.014],
         [hide, 0.05, 0.074, 0.025],
@@ -446,9 +547,11 @@ export function createShotgunPickup(materials: DungeonMaterials) {
   const pickup = group("Shotgun shrine");
   const gun = createPumpShotgun(materials);
   batchPumpShotgunForRuntime(gun);
-  gun.root.rotation.set(0.16, -Math.PI / 2, 0, "YXZ");
+  gun.root.rotation.set(0.16, Math.PI / 2, 0, "YXZ");
   gun.root.scale.setScalar(2.28);
-  gun.root.position.set(-0.2, 0.85, 0);
+  gun.root.position.set(0.2, 0.85, 0);
+  const stand = group("Shotgun floor stand");
+  pickup.add(stand);
   const { box, part } = workshop();
   for (const [radius, h, y, c] of [
     [0.79, 0.13, -0.89, iron],
@@ -457,10 +560,10 @@ export function createShotgunPickup(materials: DungeonMaterials) {
     [0.73, 0.1, -0.04, iron],
     [0.68, 0.05, 0.038, brass],
   ] as const)
-    part(pickup, new THREE.CylinderGeometry(radius, radius, h, 8), c, 0, y, 0);
+    part(stand, new THREE.CylinderGeometry(radius, radius, h, 8), c, 0, y, 0);
   for (const s of [-1, 1]) {
-    box(pickup, brass, s * 0.49, 0.25, 0, 0.045, 0.48, 0.053, 0.01);
-    box(pickup, glint, s * 0.49, 0.49, 0, 0.112, 0.112, 0.07, 0, 0, 0, Math.PI / 4);
+    box(stand, brass, s * 0.49, 0.25, 0, 0.045, 0.48, 0.053, 0.01);
+    box(stand, glint, s * 0.49, 0.49, 0, 0.112, 0.112, 0.07, 0, 0, 0, Math.PI / 4);
   }
   const halo = new THREE.Mesh(
     new THREE.TorusGeometry(0.6, 0.012, 4, 32),
@@ -477,7 +580,22 @@ export function createShotgunPickup(materials: DungeonMaterials) {
   const light = new THREE.PointLight(0xffa744, SHOTGUN_PICKUP_LIGHT_INTENSITY, 4, 2);
   light.name = "Shotgun pickup light";
   light.position.set(0, 1.1, 0.3);
-  pickup.add(gun.root, halo, light);
+  const map = plumeMap("glow");
+  const glow = new THREE.MeshBasicMaterial({
+    map,
+    color: 0xff8828,
+    transparent: true,
+    opacity: 0.66,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  tagOwnedMaterialTextures(glow, [map]);
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 1.25), glow);
+  spill.position.set(0, 0.52, -0.16);
+  spill.name = "Shotgun amber spill";
+  const lift = group("Shotgun handoff");
+  lift.add(gun.root);
+  pickup.add(lift, halo, light, spill);
   pickup.userData.pickupKind = "shotgun";
   return pickup;
 }

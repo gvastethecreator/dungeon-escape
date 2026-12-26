@@ -9,6 +9,7 @@ import type { StaticChestActor } from "./StaticDungeonScene";
 
 export const CHEST_OPEN_DAMP = 7.5;
 export const CHEST_CLOSE_DAMP = 5;
+const SHOTGUN_REVEAL_SECONDS = 1.42;
 export const CHEST_REVEAL_SECONDS = 0.52;
 export const CHEST_LID_OPEN_RADIANS = -1.18;
 /** The reward starts on the bed of the chest, below the lid, and rises this far. */
@@ -23,7 +24,11 @@ export function chestLidSwing(openness: number): number {
 }
 
 /** Damp lid openness and advance reward reveal for one chest. */
-export function updateChestPresentation(chest: StaticChestActor, delta: number): void {
+export function updateChestPresentation(
+  chest: StaticChestActor,
+  delta: number,
+  viewer?: THREE.Vector3Like,
+): void {
   const nextOpenness = THREE.MathUtils.damp(
     chest.openness,
     chest.opened ? 1 : 0,
@@ -37,14 +42,30 @@ export function updateChestPresentation(chest: StaticChestActor, delta: number):
   }
   if (!chest.opened || chest.reward.available || chest.reward.collected) return;
   chest.reward.revealTime += delta;
-  const reveal = THREE.MathUtils.clamp(chest.reward.revealTime / CHEST_REVEAL_SECONDS, 0, 1);
+  const signal = chest.reward.shotgunSignal;
+  const reveal = THREE.MathUtils.clamp(
+    chest.reward.revealTime / (signal ? SHOTGUN_REVEAL_SECONDS : CHEST_REVEAL_SECONDS),
+    0,
+    1,
+  );
   const eased = 1 - Math.pow(1 - reveal, 3);
   // Keep visible so PointLights on power rewards stay in the fixed light count.
   chest.reward.object.visible = true;
   // Slow start: the lid must be out of the way first.
-  const rise = reveal * reveal * (3 - 2 * reveal);
+  const rise = signal
+    ? THREE.MathUtils.smoothstep(reveal, 0.105, 0.56)
+    : reveal * reveal * (3 - 2 * reveal);
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
-  chest.reward.object.rotation.y += delta * (1.35 + reveal * 1.25);
+  if (signal) {
+    const item = chest.reward.object;
+    if (viewer)
+      item.rotation.y =
+        Math.atan2(viewer.x - item.position.x, viewer.z - item.position.z) + 0.37 * (1 - rise);
+    signal.light.position.set(0, 0.8 - 1.31 * rise, 0.32);
+    signal.light.intensity =
+      THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
+      (signal.baseIntensity + 21 * (1 - THREE.MathUtils.smoothstep(reveal, 0.28, 0.88)));
+  } else chest.reward.object.rotation.y += delta * (1.35 + reveal * 1.25);
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
     .multiplyScalar(

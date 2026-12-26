@@ -25,15 +25,21 @@ export function updateCollectedPickupMotion(
   frame: PickupMotionFrame,
 ): boolean {
   pickup.collectTime += frame.delta;
-  // Fade the pedestal in place before the same gun rises into the player’s hands.
+  // Leave the plinth and halo in place. Only the gun comes down towards the wrists.
   if (pickup.shotgunSignal) {
     if (pickup.object.userData.pickupDormant) return true;
     pickup.shotgunSignal.light.intensity = 0;
-    if (pickup.collectTime >= 0.12) {
+    const lift = pickup.object.getObjectByName("Shotgun handoff")!;
+    if (pickup.collectTime >= 0.15) {
+      lift.position.set(0, 0, 0);
+      lift.rotation.y = 0;
       setPickupDormant(pickup.object, true);
       return true;
     }
-    setPickupOpacity(pickup.object, 1 - pickup.collectTime / 0.12);
+    const reach = THREE.MathUtils.smoothstep(pickup.collectTime, 0, 0.15);
+    lift.position.set(0.19 * reach, -1.17 * reach, 1.45 * reach);
+    lift.rotation.y = -0.64 * reach;
+    setPickupOpacity(pickup.object, 1 - THREE.MathUtils.smoothstep(reach, 0.28, 1));
     return false;
   }
   const duration = pickup.keySignal ? KEY_COLLECT_DURATION : PICKUP_COLLECT_DURATION;
