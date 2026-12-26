@@ -174,7 +174,7 @@ export class HurtFilm extends Film {
         );
       return;
     }
-    for (let j = 0; j < (spike ? 93 : contact === "claw" ? 35 : 46) * k; j++) {
+    for (let j = 0; j < (spike ? 74 : contact === "claw" ? 35 : 46) * k; j++) {
       const a = noise(j + 70),
         b = noise(j + 84),
         c = noise(j + 900);
@@ -187,8 +187,8 @@ export class HurtFilm extends Film {
       const x = px(u, v),
         y = py(u, v) + dy;
       if (!side && !spike && y > 69 && y < 155) continue;
-      if (spike && a > 0.48 && t < 0.4) {
-        const len = (y - H) * -0.94 * (1 - smooth(t, 0.13, 0.39)),
+      if (spike && a > 0.61 && t < 0.4) {
+        const len = (y - H) * -(0.49 + 0.47 * c) * (1 - smooth(t, 0.13, 0.39)),
           lean = noise(j + 62) - 0.5;
         for (let i = 0; i < len; i++) {
           const u = x + lean * i + sin(i * 0.19);

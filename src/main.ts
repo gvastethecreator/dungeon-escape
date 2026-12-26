@@ -3690,8 +3690,7 @@ function lightView(delta: number): number {
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
-  if (deathBlood.torchDrop > 0 && handTorchFuel > 0)
-    lighting.burningBody(deathBlood.torchDrop * 0.29, handLight);
+  if (deathBlood.torchDrop > 0) lighting.lowerTorch(deathBlood.torchDrop);
   if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
     lighting.burningBody(
       hurt.fire *
@@ -3798,7 +3797,7 @@ function frame(now: number): void {
     );
   }
   syncSoundscape(now, delta, simulationActive);
-  deathBlood.step(Math.max(0, Math.min(0.125, rawFrameGapMs / 1000)), reducedMotion);
+  deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);
   if (deathBlood.falling) {
     hurt.age += frameDelta;
     hurt.clock += frameDelta;

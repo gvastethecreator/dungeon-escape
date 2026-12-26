@@ -32,7 +32,7 @@ export class DeathBlood extends Film {
       for (let y = 0; y < H; y++)
         this.flecks[y * W + x] =
           noise(y * W + x) * 1.6 +
-          Math.sin(x * 0.17 + y * 0.09) * 2 +
+          Math.sin(x * 0.15 + Math.sin(y * 0.07 + x * 0.02) * 0.68) * 1.5 +
           Math.cos(x * 0.57 - y * 0.42);
     }
   }
