@@ -4,7 +4,6 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
-import { hasRelief } from "./AssetLibrary";
 import type { BiomeLayerTextures, BiomeSurfaceTextures } from "./AssetLibrary";
 import { enableDungeonSurfaceShader } from "./TextureTreatment";
 
@@ -215,7 +214,7 @@ function assignLayerMaps(
   material.map = layer.albedo;
   material.normalMap = layer.normal;
   material.roughnessMap = layer.rough;
-  material.aoMap = hasRelief(moodId) ? layer.depth : null;
+  material.aoMap = layer.depth;
   material.aoMapIntensity = 0.68;
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
   if (material.aoMap)

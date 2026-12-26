@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { hasRelief } from "../world/AssetLibrary";
 
 import { createSeededRandom } from "../core/random";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -285,8 +284,8 @@ export class AtmosphereSystem {
       opacity: 1,
       depthWrite: false,
       depthTest: true,
-      fog: hasRelief(mood.id),
-      toneMapped: hasRelief(mood.id),
+      fog: true,
+      toneMapped: true,
       blending: THREE.NormalBlending,
     });
     for (let index = 0; index < bankCount; index += 1) {

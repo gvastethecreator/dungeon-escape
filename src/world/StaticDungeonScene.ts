@@ -47,7 +47,7 @@ import type {
   GridCell,
 } from "../dungeon/types";
 import type { LocalLightGrid } from "./LocalLightGrid";
-import { AssetLibrary, hasRelief } from "./AssetLibrary";
+import { AssetLibrary } from "./AssetLibrary";
 import {
   lightRoomProp,
   createBiomeFloorSpriteMaterial,
@@ -1283,7 +1283,7 @@ export class StaticDungeonScene {
         material.roughnessMap = doorSurface.roughness;
         material.metalnessMap = doorSurface.metalness;
         material.bumpMap = null;
-        material.aoMap = hasRelief(this.activeMood.id) ? doorSurface.roughness : null;
+        material.aoMap = doorSurface.roughness;
         material.aoMapIntensity = 0.64;
         // A dim reflected lantern tint keeps the opening legible past the beam.
         material.emissiveMap = doorSurface.albedo;
@@ -2781,17 +2781,15 @@ export class StaticDungeonScene {
     };
     // Wall decals batch cheaply, while hanging cards remain individual animated
     // meshes. Bias density toward architecture without returning floor clutter.
-    const relief = hasRelief(this.activeMood.id);
-    const copiesPerDefinition = Object.freeze(
-      relief ? { wall: 3, ceiling: 2 } : { wall: 5, ceiling: 4 },
-    );
+    const copiesPerDefinition = Object.freeze({ wall: 3, ceiling: 2 });
     const wallBudget = wallDefinitions.length * copiesPerDefinition.wall;
     const ceilingBudget = ceilingDefinitions.length * copiesPerDefinition.ceiling;
     const maxProps = wallBudget + ceilingBudget;
     // These seats also exclude enemy spawns. Thin only the visible dressing,
     // keeping each seed's gameplay occupancy and random sequence intact.
-    const wallSeatsBudget = wallDefinitions.length * 5;
-    const ceilingSeatsBudget = ceilingDefinitions.length * 4;
+    const seatsPerDefinition = { wall: 5, ceiling: 4 };
+    const wallSeatsBudget = wallDefinitions.length * seatsPerDefinition.wall;
+    const ceilingSeatsBudget = ceilingDefinitions.length * seatsPerDefinition.ceiling;
     const wallCandidatesPerRoom = Math.ceil(wallSeatsBudget / Math.max(rooms.length, 1)) + 1;
     const ceilingCandidatesPerRoom = Math.ceil(ceilingSeatsBudget / Math.max(rooms.length, 1)) + 3;
 
@@ -2932,32 +2930,28 @@ export class StaticDungeonScene {
       const key = `${definition.slot}`;
       const batch = wallBatches.get(key) ?? { definition, matrices: [] };
       batch.matrices.push(this.tempMatrix.clone());
-      if (relief) {
-        const { width, height } = definition.worldSize;
-        mount.position.copy(this.tempPosition);
-        mount.quaternion.copy(this.tempQuaternion);
-        mount.translateZ(-0.018);
-        mount.position.y -= height * 0.055;
-        mount.scale.set(width * scale * 1.65, height * scale * 1.58, 1);
-        mount.updateMatrix();
-        stains.push(mount.matrix.clone());
-        // One continuous cleat spans both sides, even on narrow props.
-        mount.position.copy(this.tempPosition);
-        mount.translateZ(-0.024);
-        mount.position.y += height * scale * 0.23;
-        mount.scale.set(width * scale * 0.84, 0.064, 0.044);
-        mount.updateMatrix();
-        sockets.push(mount.matrix.clone());
-      }
+      const { width, height } = definition.worldSize;
+      mount.position.copy(this.tempPosition);
+      mount.quaternion.copy(this.tempQuaternion);
+      mount.translateZ(-0.018);
+      mount.position.y -= height * 0.055;
+      mount.scale.set(width * scale * 1.65, height * scale * 1.58, 1);
+      mount.updateMatrix();
+      stains.push(mount.matrix.clone());
+      // One continuous cleat spans both sides, even on narrow props.
+      mount.position.copy(this.tempPosition);
+      mount.translateZ(-0.024);
+      mount.position.y += height * scale * 0.23;
+      mount.scale.set(width * scale * 0.84, 0.064, 0.044);
+      mount.updateMatrix();
+      sockets.push(mount.matrix.clone());
       wallBatches.set(key, batch);
     }
     for (const { definition, matrices } of wallBatches.values()) {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
-      const geometry = relief
-        ? new THREE.PlaneGeometry(size, size)
-        : new THREE.PlaneGeometry(definition.worldSize.width, definition.worldSize.height);
+      const geometry = new THREE.PlaneGeometry(size, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3010,8 +3004,8 @@ export class StaticDungeonScene {
       const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
-      const height = relief ? Math.max(width, rawHeight) : rawHeight;
-      const geometry = new THREE.PlaneGeometry(relief ? height : width, height);
+      const height = Math.max(width, rawHeight);
+      const geometry = new THREE.PlaneGeometry(height, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
         (definition.anchor.y - 0.5) * height,
@@ -3029,18 +3023,16 @@ export class StaticDungeonScene {
       const maxWallTurn = corridorFacing?.maxWallTurn;
       const sprite = new THREE.Mesh(geometry, material);
       sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset, p.z);
-      if (relief) {
-        mount.position.set(p.x, this.wallHeight - 0.009, p.z);
-        mount.rotation.set(Math.PI / 2, 0, 0);
-        mount.scale.set(width * 1.48, width * 1.48, 1);
-        mount.updateMatrix();
-        stains.push(mount.matrix.clone());
-        mount.rotation.set(0, baseYaw, 0);
-        mount.position.y -= 0.066;
-        mount.scale.set(width * 0.74, 0.185, width * 0.62);
-        mount.updateMatrix();
-        sockets.push(mount.matrix.clone());
-      }
+      mount.position.set(p.x, this.wallHeight - 0.009, p.z);
+      mount.rotation.set(Math.PI / 2, 0, 0);
+      mount.scale.set(width * 1.48, width * 1.48, 1);
+      mount.updateMatrix();
+      stains.push(mount.matrix.clone());
+      mount.rotation.set(0, baseYaw, 0);
+      mount.position.y -= 0.066;
+      mount.scale.set(width * 0.74, 0.185, width * 0.62);
+      mount.updateMatrix();
+      sockets.push(mount.matrix.clone());
       sprite.rotation.order = "YXZ";
       sprite.rotation.y = baseYaw;
       sprite.name = `${this.activeMood.label} ${definition.label} ceiling hanging`;
@@ -3144,26 +3136,24 @@ export class StaticDungeonScene {
       cells: Array<{ cell: GridCell; rot: number; y: number; scaleY?: number }>;
     };
     const hangingPlacements: Placement[] = [];
-    const relief = hasRelief(this.activeMood.id);
     const hangingTemplates = new Map<string, THREE.Group>();
     const makeHanger = (kind: Parameters<typeof createHanging>[1], style: number) => {
       const root = createHanging(this.materials, kind, profile.hangingLength, style);
-      if (relief)
-        root.traverse((part) => {
-          if (
-            !(part instanceof THREE.Mesh) ||
-            part.material.userData.materialRole !== "readable-hanging-chain-iron"
-          )
-            return;
-          part.material =
-            this.activeMood.id === "ancient"
-              ? this.chainIron()
-              : getDungeonMaterialVariant(this.materials.iron, "hanging:weathered", (iron) => {
-                  iron.emissiveIntensity = 0.014;
-                  iron.roughness = 0.51;
-                  iron.envMapIntensity = 0.46;
-                });
-        });
+      root.traverse((part) => {
+        if (
+          !(part instanceof THREE.Mesh) ||
+          part.material.userData.materialRole !== "readable-hanging-chain-iron"
+        )
+          return;
+        part.material =
+          this.activeMood.id === "ancient"
+            ? this.chainIron()
+            : getDungeonMaterialVariant(this.materials.iron, "hanging:weathered", (iron) => {
+                iron.emissiveIntensity = 0.014;
+                iron.roughness = 0.51;
+                iron.envMapIntensity = 0.46;
+              });
+      });
       return root;
     };
     const profile = getBiomeDecorationProfile(this.activeMood.id);
@@ -3212,7 +3202,7 @@ export class StaticDungeonScene {
             const lengthScale = lengthScales[random.integer(0, lengthScales.length - 1)]!;
             const key = `${kind}:${style}`;
             const rot = random.next() * Math.PI * 2;
-            if (relief && this.activeMood.id !== "ancient" && seatIndex % 2) continue;
+            if (this.activeMood.id !== "ancient" && seatIndex % 2) continue;
             let template = hangingTemplates.get(key);
             if (!template) {
               template = this.getAtmosphereTemplate(
@@ -3268,7 +3258,7 @@ export class StaticDungeonScene {
       hangingPlacements.push({
         template,
         cells: selectedCorridorHangs
-          .filter((_, i) => !relief || i % 2 === 0)
+          .filter((_, i) => i % 2 === 0)
           .map((cell, index) => ({
             cell,
             rot: (index * 2.399963 + random.next() * 0.35) % (Math.PI * 2),

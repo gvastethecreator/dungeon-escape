@@ -24,9 +24,6 @@ const sheets = new WeakMap<THREE.Texture, THREE.Texture>();
 export function spriteRelief(map: THREE.Texture): THREE.Texture | null {
   return sheets.get(map) ?? null;
 }
-export function hasRelief(mood: string): boolean {
-  return Object.hasOwn(surfaceResponse, mood);
-}
 
 export interface AtlasFrame {
   x: number;
@@ -305,7 +302,7 @@ export class AssetLibrary {
       w: BIOME_SPRITE_DECOR_ATLAS_SIZE[0],
       h: BIOME_SPRITE_DECOR_ATLAS_SIZE[1],
     });
-    if (hasRelief(mood) && !sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
+    if (!sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
     return map;
   }
 
@@ -352,7 +349,7 @@ export class AssetLibrary {
     const lifecycle = this.loadLifecycle;
     const texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
     const mood = animation.src.split("/").pop()!.split("-")[0]!;
-    if (hasRelief(mood)) this.attachRelief(texture, mood + "-enemies.webp");
+    if (Object.hasOwn(surfaceResponse, mood)) this.attachRelief(texture, mood + "-enemies.webp");
     texture.name = `${animation.src}#shared-animation-atlas`;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
