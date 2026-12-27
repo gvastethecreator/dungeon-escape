@@ -95,6 +95,7 @@ type Kind =
   | "powder"
   | "ember"
   | "mark"
+  | "scar"
   | "smoke"
   | "trace"
   | "shadow";
@@ -707,7 +708,7 @@ export class ShotgunBlastVfx {
             if (normal.y < 0) position.y -= CEILING_INSET;
             const size = scarSize(room, position, normal, 0.117 + this.random() * 0.093);
             if (size > 0.008)
-              this.emit("mark", position, normal, size, 0xffffff, 6 + this.random() * 2, delay);
+              this.emit("scar", position, normal, size, 0xffffff, 6 + this.random() * 2, delay);
           }
           this.breakStone(position, normal, room, delay, near ? 1.12 : 0.85, !!reduced);
           if (!reduced && spark++ % 4 === 0) {
@@ -759,7 +760,7 @@ export class ShotgunBlastVfx {
         const delay = 0.056 + d * 0.031;
         v.set(0, -this.random(), 0).addScaledVector(forward, 0.55);
         this.stoneChip(position, v, 0.012 + this.random() * 0.014, 0x897964, delay, room);
-        if (i % 3 === 0) this.puff(position, 1, 0.36, delay, 0x796452);
+        if (i % 3 === 0) this.emit("powder", position, v, 0.36, 0x998675, 0.46, delay);
       }
     }
     this.draw();
@@ -838,7 +839,7 @@ export class ShotgunBlastVfx {
             ? this.splashes
             : kind === "stone" || kind === "chip" || kind === "debris"
               ? this.shards
-              : kind === "mark"
+              : kind === "mark" || kind === "scar"
                 ? this.stains
                 : kind === "smoke" || kind === "dust" || kind === "powder"
                   ? this.haze
@@ -888,6 +889,7 @@ export class ShotgunBlastVfx {
           box.scale.set(spread * (1.05 + 0.24 * Math.sin(size * 51)), spread * 1.65, 1);
           break;
         }
+        case "scar":
         case "mark": {
           const width = size * Math.min(1, (1 - f) * 5);
           box.quaternion.setFromUnitVectors(UP, speed);
@@ -986,10 +988,11 @@ export class ShotgunBlastVfx {
           .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
           .multiplyScalar(0.92 * (1 - f));
       if (kind === "dust") tint.lerp(fire, this.illumination);
-      if (kind === "powder" || kind === "stone" || (kind === "mark" && bit.color === 0xffffff)) {
+      if (kind === "powder" || kind === "stone" || kind === "scar") {
         const p = box.position;
-        const inset = kind === "mark" ? 0.14 : 0;
-        if (this.grid) this.grid.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
+        const inset = kind === "scar" ? 0.14 : 0;
+        if (this.grid)
+          this.grid.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
         else this.light.setScalar(0);
         const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
         const base = (kind === "powder" ? 0.115 : 0.064) + bounce;
