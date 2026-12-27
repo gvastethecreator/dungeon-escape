@@ -1,5 +1,5 @@
 import { gridToWorld } from "../dungeon/gridCollision";
-import type { DungeonData } from "../dungeon/types";
+import type { DungeonData, GridCell } from "../dungeon/types";
 import { selectKeyPlacements } from "./KeyPlacement";
 
 const shrines = ["altar", "cell", "remains", "table"] as const;
@@ -31,7 +31,7 @@ export function scenePlaces(dungeon: DungeonData, tileSize: number): readonly Sc
     const key = keys.findIndex((k) => k.room.id === room.id);
     const center = entry ? spawn : gate ? exit : (keys[key]?.cell ?? room.center);
     let best = -Infinity;
-    let seat;
+    let seat: GridCell | undefined;
     for (let y = room.y; y < room.y + room.height; y++) {
       for (let x = room.x; x < room.x + room.width; x++) {
         if (!grid[y]?.[x]) continue;
