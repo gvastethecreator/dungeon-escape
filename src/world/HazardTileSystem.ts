@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -341,123 +342,33 @@ function configureForgedIronTexture(
   return texture;
 }
 
-type ForgedTextureField = "albedo" | "roughness" | "normal" | "ao";
-
-/**
- * The ImageGen source carries useful forged variation, but its full 512 px grain reads as
- * aggregate at prop scale. Downsample and compress that contrast into broad, soft hammer marks.
- */
-function loadFilteredForgedIronTexture(
-  path: string,
-  name: string,
-  colorSpace: THREE.ColorSpace,
-  field: ForgedTextureField,
-  lifecycle?: HazardTextureLifecycle,
-): THREE.Texture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 96;
-  canvas.height = 96;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (context) {
-    context.fillStyle = field === "normal" ? "rgb(128 128 255)" : "rgb(72 72 72)";
-    context.fillRect(0, 0, canvas.width, canvas.height);
+// Keep the original hammer marks and normal field. Downsampling these
+// channels separately erased both the grain and the recesses in torchlight.
+function loadPlateMaps(lifecycle?: HazardTextureLifecycle, stone = false): ForgedIronTextureSet {
+  const loader = new THREE.TextureLoader(THREE.DefaultLoadingManager);
+  function load(field: keyof ForgedIronTextureSet) {
+    const path = stone
+      ? `/assets/textures/model-materials-v2/dungeon-stone/dungeon-stone_${field}.webp`
+      : FORGED_IRON_PBR_PATHS[field];
+    const map = loader.load(path, (loaded) => {
+      if (lifecycle?.active) lifecycle.textureSink?.markRenderable(loaded);
+    });
+    return ownHazardTexture(
+      lifecycle,
+      configureForgedIronTexture(
+        map,
+        `Trap ${stone ? "stone" : "iron"} ${field}`,
+        path,
+        field === "albedo" ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+      ),
+    );
   }
-  const filtered = configureForgedIronTexture(
-    new THREE.CanvasTexture(canvas),
-    name,
-    path,
-    colorSpace,
-  );
-  const source = new THREE.TextureLoader(THREE.DefaultLoadingManager).load(path, (loaded) => {
-    if (lifecycle && (!lifecycle.active || !lifecycle.ownedTextures.has(filtered))) {
-      loaded.dispose();
-      return;
-    }
-    if (!context || !loaded.image) {
-      loaded.dispose();
-      return;
-    }
-    const sample = document.createElement("canvas");
-    sample.width = 20;
-    sample.height = 20;
-    const sampleContext = sample.getContext("2d", { willReadFrequently: true });
-    if (!sampleContext) {
-      loaded.dispose();
-      return;
-    }
-    sampleContext.imageSmoothingEnabled = true;
-    sampleContext.imageSmoothingQuality = "high";
-    sampleContext.drawImage(loaded.image as CanvasImageSource, 0, 0, sample.width, sample.height);
-    const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height);
-    const data = pixels.data;
-    if (field === "normal") {
-      for (let index = 0; index < data.length; index += 4) {
-        data[index] = 128 + (data[index]! - 128) * 0.2;
-        data[index + 1] = 128 + (data[index + 1]! - 128) * 0.2;
-        data[index + 2] = 255 - (255 - data[index + 2]!) * 0.28;
-      }
-    } else {
-      const means = [0, 0, 0];
-      const pixelCount = data.length / 4;
-      for (let index = 0; index < data.length; index += 4) {
-        means[0] += data[index]!;
-        means[1] += data[index + 1]!;
-        means[2] += data[index + 2]!;
-      }
-      means[0] /= pixelCount;
-      means[1] /= pixelCount;
-      means[2] /= pixelCount;
-      const contrast = field === "albedo" ? 0.28 : field === "roughness" ? 0.16 : 0.2;
-      for (let index = 0; index < data.length; index += 4) {
-        data[index] = means[0]! + (data[index]! - means[0]!) * contrast;
-        data[index + 1] = means[1]! + (data[index + 1]! - means[1]!) * contrast;
-        data[index + 2] = means[2]! + (data[index + 2]! - means[2]!) * contrast;
-      }
-    }
-    sampleContext.putImageData(pixels, 0, 0);
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(sample, 0, 0, canvas.width, canvas.height);
-    filtered.needsUpdate = true;
-    lifecycle?.textureSink?.markRenderable(filtered);
-    loaded.dispose();
-  });
-  source.name = `${name} source`;
-  return ownHazardTexture(lifecycle, filtered);
-}
-
-function loadForgedIronTextureSet(lifecycle?: HazardTextureLifecycle): ForgedIronTextureSet {
-  const albedo = loadFilteredForgedIronTexture(
-    FORGED_IRON_PBR_PATHS.albedo,
-    "ImageGen forged iron albedo",
-    THREE.SRGBColorSpace,
-    "albedo",
-    lifecycle,
-  );
-  const roughness = loadFilteredForgedIronTexture(
-    FORGED_IRON_PBR_PATHS.roughness,
-    "ImageGen forged iron roughness",
-    THREE.NoColorSpace,
-    "roughness",
-    lifecycle,
-  );
-  const normal = loadFilteredForgedIronTexture(
-    FORGED_IRON_PBR_PATHS.normal,
-    "ImageGen forged iron normal",
-    THREE.NoColorSpace,
-    "normal",
-    lifecycle,
-  );
-  const ao = loadFilteredForgedIronTexture(
-    FORGED_IRON_PBR_PATHS.ao,
-    "ImageGen forged iron ambient occlusion",
-    THREE.NoColorSpace,
-    "ao",
-    lifecycle,
-  );
-  ao.channel = 0;
-  return { albedo, roughness, normal, ao };
+  return {
+    albedo: load("albedo"),
+    roughness: load("roughness"),
+    normal: load("normal"),
+    ao: load("ao"),
+  };
 }
 
 /** Independent procedural PBR fields used only when images cannot load during SSR/tests. */
@@ -539,7 +450,7 @@ export function createForgedIronTextureSet(
 ): ForgedIronTextureSet {
   return typeof document === "undefined"
     ? createFallbackForgedIronTextureSet(size, lifecycle)
-    : loadForgedIronTextureSet(lifecycle);
+    : loadPlateMaps(lifecycle);
 }
 
 function createForgedIronMaterial(
@@ -550,7 +461,7 @@ function createForgedIronMaterial(
     map: textures.albedo,
     roughnessMap: textures.roughness,
     normalMap: textures.normal,
-    normalScale: new THREE.Vector2(0.08, 0.08),
+    normalScale: new THREE.Vector2(0.82, 0.82),
     aoMap: textures.ao,
     aoMapIntensity: 0.24,
     color,
@@ -562,6 +473,7 @@ function createForgedIronMaterial(
     emissiveIntensity: FORGED_IRON_INDIRECT_FILL,
     side: THREE.DoubleSide,
   });
+  material.vertexColors = true;
   material.name = "Shared image-sculpted forged iron PBR material";
   material.userData.materialRole = "readable-blackened-forged-iron";
   material.userData.indirectFill = FORGED_IRON_INDIRECT_FILL;
@@ -570,12 +482,13 @@ function createForgedIronMaterial(
 
 function createForgedFrameMaterial(textures: ForgedIronTextureSet): THREE.MeshStandardMaterial {
   const material = createForgedIronMaterial(textures, FORGED_FRAME_MATERIAL_COLOR);
+  material.vertexColors = false;
   material.name = "Raised blackened forged frame PBR material";
   material.metalness = FORGED_FRAME_METALNESS;
   material.roughness = FORGED_FRAME_ROUGHNESS;
   material.envMapIntensity = FORGED_FRAME_ENV_INTENSITY;
   material.emissiveIntensity = FORGED_FRAME_INDIRECT_FILL;
-  material.normalScale.setScalar(0.035);
+  material.normalScale.setScalar(0.63);
   material.aoMapIntensity = 0.14;
   material.userData.materialRole = "raised-blackened-forged-frame";
   material.userData.indirectFill = FORGED_FRAME_INDIRECT_FILL;
@@ -613,9 +526,9 @@ function transformedGeometry(
 /** One closed socket unit: a low plinth physically overlaps its raised collar. */
 function createSpikeSocketCollarGeometry(): THREE.BufferGeometry {
   const pieces = [
-    transformedGeometry(new THREE.CylinderGeometry(0.085, 0.115, 0.07, 8), [0, 0, 0]),
+    transformedGeometry(new THREE.CylinderGeometry(0.132, 0.156, 0.07, 8, 1, true), [0, 0, 0]),
     transformedGeometry(
-      new THREE.TorusGeometry(0.105, 0.018, 4, 8),
+      new THREE.TorusGeometry(0.123, 0.022, 4, 8),
       [0, 0.041, 0],
       [-Math.PI / 2, 0, 0],
     ),
@@ -662,19 +575,27 @@ function spikePlateRivetLayout(tileSize: number): readonly THREE.Vector3[] {
 export function createSpikePlateBaseGeometry(tileSize: number): THREE.BufferGeometry {
   const half = tileSize * 0.39;
   const rail = tileSize * 0.055;
-  const panelSpan = half * 0.76;
-  const panelOffset = half * 0.42;
+  const panel = new THREE.Shape();
+  panel.moveTo(-half, -half);
+  panel.lineTo(half, -half);
+  panel.lineTo(half, half);
+  panel.lineTo(-half, half);
+  panel.closePath();
+  for (const pin of SPIKE_LAYOUT) {
+    const hole = new THREE.Path();
+    hole.absarc(pin.x, -pin.z, 0.134, 0, Math.PI * 2, true);
+    panel.holes.push(hole);
+  }
   const pieces: THREE.BufferGeometry[] = [
-    transformedGeometry(new THREE.BoxGeometry(half * 2, 0.1, half * 2), [0, 0.05, 0]),
-    ...([-1, 1] as const).flatMap((xSign) =>
-      ([-1, 1] as const).map((zSign) =>
-        transformedGeometry(new THREE.BoxGeometry(panelSpan, 0.014, panelSpan), [
-          xSign * panelOffset,
-          0.107,
-          zSign * panelOffset,
-        ]),
-      ),
+    transformedGeometry(new THREE.ShapeGeometry(panel, 4), [0, 0.112, 0], [-Math.PI / 2, 0, 0]),
+    ...SPIKE_LAYOUT.map((pin) =>
+      transformedGeometry(new THREE.CylinderGeometry(0.136, 0.115, 0.1, 8, 1, true), [
+        pin.x,
+        0.062,
+        pin.z,
+      ]),
     ),
+    transformedGeometry(new THREE.BoxGeometry(half * 2, 0.073, half * 2), [0, 0.032, 0]),
     transformedGeometry(new THREE.BoxGeometry(half * 1.35, 0.055, rail), [0, -0.028, -half * 0.62]),
     transformedGeometry(new THREE.BoxGeometry(half * 1.35, 0.055, rail), [0, -0.028, half * 0.62]),
     transformedGeometry(new THREE.BoxGeometry(rail, 0.055, half * 1.35), [-half * 0.62, -0.028, 0]),
@@ -694,6 +615,19 @@ export function createSpikePlateBaseGeometry(tileSize: number): THREE.BufferGeom
   const geometry = mergeGeometries(pieces, false);
   pieces.forEach((piece) => piece.dispose());
   if (!geometry) throw new Error("Could not merge the forged spike plate base geometry");
+  const points = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv");
+  const colors = [];
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      z = points.getZ(i),
+      y = points.getY(i);
+    const lip = Math.max(Math.abs(x), Math.abs(z)) > half - 0.01;
+    if (y > 0.11) uv.setXY(i, 0.5 + 0.27 * x, 0.5 + 0.27 * z);
+    const wear = y < 0.08 ? 0.024 : lip ? 0.54 : 1;
+    colors.push(wear, wear * 0.93, wear * 0.84);
+  }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.name = "Image-sculpted layered forged spike plate base";
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -849,6 +783,30 @@ export function createImageSculptedSpikePlate(tileSize = 2): THREE.Group {
   return root;
 }
 
+function stoneKerb(tile: number) {
+  const blocks: PlacedGeometry[] = [];
+  const size = tile * 0.78;
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 4; j++) {
+      const angle = (i * Math.PI) / 2;
+      const u = ((j - 1.5) * size) / 4 + 0.082,
+        v = size / 2 + 0.072;
+      blocks.push({
+        geometry: bevelBoxGeometry(
+          [size / 4 - 0.009, 0.14 + 0.013 * Math.sin(i * 3 + j * 7), 0.174],
+          0.028 + 0.006 * Math.cos(i + j),
+        ),
+        position: [
+          u * Math.cos(angle) + v * Math.sin(angle),
+          0.044,
+          v * Math.cos(angle) - u * Math.sin(angle),
+        ],
+        rotation: [0, angle + 0.024 * Math.sin(i + j * 3), 0],
+      });
+    }
+  return mergePlaced(blocks).rotateX(Math.PI / 2);
+}
+
 function createHazardTexture(
   kind: HazardTileKind,
   mood: DungeonMoodId,
@@ -960,22 +918,38 @@ export class HazardTileSystem {
     const identityQuaternion = new THREE.Quaternion();
     for (const [kind, placements] of placementsByKind) {
       const response = HAZARD_MATERIAL_RESPONSE[kind];
-      const texture = createHazardTexture(kind, mood.id, this.textureLifecycle);
+      const stone =
+        kind === "spikes"
+          ? typeof document === "undefined"
+            ? forgedTextures
+            : loadPlateMaps(this.textureLifecycle, true)
+          : null;
+      const texture = stone?.albedo ?? createHazardTexture(kind, mood.id, this.textureLifecycle);
       const material = new THREE.MeshStandardMaterial({
         map: texture,
+        normalMap: stone?.normal ?? null,
+        roughnessMap: stone?.roughness ?? null,
+        aoMap: stone?.ao ?? null,
         emissiveMap: kind === "spikes" ? null : texture,
-        color: new THREE.Color(0xffffff).lerp(new THREE.Color(BIOME_ACCENTS[mood.id][0]), 0.08),
+        color: new THREE.Color(stone ? 0x76675c : 0xffffff).lerp(
+          new THREE.Color(BIOME_ACCENTS[mood.id][0]),
+          stone ? 0.045 : 0.08,
+        ),
         emissive: new THREE.Color(BIOME_ACCENTS[mood.id][0]),
-        emissiveIntensity: response.emissiveBase,
-        roughness: response.roughness,
-        metalness: response.metalness,
+        emissiveIntensity: stone ? 0 : response.emissiveBase,
+        roughness: stone ? 0.91 : response.roughness,
+        metalness: stone ? 0 : response.metalness,
         envMapIntensity: kind === "ice" ? 0.42 : 0.24,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       });
       material.name = `${mood.id} ${kind} hazard material`;
       this.materials.set(kind, material);
-      const batch = new THREE.InstancedMesh(tileGeometry, material, placements.length);
+      const batch = new THREE.InstancedMesh(
+        stone ? stoneKerb(tileSize) : tileGeometry,
+        material,
+        placements.length,
+      );
       batch.name = `${kind} hazard tile batch`;
       batch.receiveShadow = false;
       placements.forEach((placement, index) => {
@@ -1069,7 +1043,7 @@ export class HazardTileSystem {
           );
           this.spikeEuler.set(layout.leanX * 0.22, layout.yaw, layout.leanZ * 0.22);
           this.spikeQuaternion.setFromEuler(this.spikeEuler);
-          this.spikeScale.set(layout.scale, SPIKE_RETRACTED_SCALE, layout.scale);
+          this.spikeScale.set(0.28 * layout.scale, SPIKE_RETRACTED_SCALE, 0.28 * layout.scale);
           this.spikeMatrix.compose(this.spikePosition, this.spikeQuaternion, this.spikeScale);
           this.spikeInstances.setMatrixAt(instance, this.spikeMatrix);
 
@@ -1161,7 +1135,8 @@ export class HazardTileSystem {
     const frame =
       HAZARD_ANIMATION_FRAMES[Math.floor(this.elapsed * 3.5) % HAZARD_ANIMATION_FRAMES.length]!;
     for (const [kind, material] of this.materials) {
-      if (material.map) material.map.offset.x = (kind === "spikes" ? 0 : frame) * 0.25;
+      if (kind === "spikes") continue;
+      if (material.map) material.map.offset.x = frame * 0.25;
       const response = HAZARD_MATERIAL_RESPONSE[kind];
       material.emissiveIntensity =
         response.emissiveBase + (Math.sin(this.elapsed * 4.2) * 0.5 + 0.5) * response.emissivePulse;
@@ -1192,7 +1167,9 @@ export class HazardTileSystem {
         );
         this.spikeEuler.set(layout.leanX * 0.22, layout.yaw, layout.leanZ * 0.22);
         this.spikeQuaternion.setFromEuler(this.spikeEuler);
-        this.spikeScale.set(layout.scale, heightScale, layout.scale);
+        // The emerging point is narrower than the shaft inside the socket.
+        const width = layout.scale * (0.28 + 0.72 * THREE.MathUtils.smoothstep(lift, 0, 0.44));
+        this.spikeScale.set(width, heightScale, width);
         this.spikeMatrix.compose(this.spikePosition, this.spikeQuaternion, this.spikeScale);
         this.spikeInstances.setMatrixAt(instance, this.spikeMatrix);
         spikeMatricesDirty = true;

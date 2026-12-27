@@ -397,7 +397,9 @@ export function dressFloor(floor: Floor) {
             yaw: facing,
           },
           variant,
+          props,
         );
+        mark(p.x - forwardX * backing, p.z - forwardY * backing, 2.24, 1.66, facing, 0x110c09);
         floor.rim(p.x - 0.62 * Math.sin(facing), p.z - 0.62 * Math.cos(facing), facing);
         floor.solid(box, next);
         debris.trail(p.x, p.z, facing, kind);

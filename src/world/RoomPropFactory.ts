@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
-import { createImageSculptedAmbient } from "./AtmospherePropsKit";
+import { createCrystalShardGeometry, createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
@@ -1749,21 +1749,35 @@ export function createRoomProp(
     root.add(ring);
     return root;
   }
-  if (prop.kind === "icicle" || prop.kind === "shardIce") {
+  if (prop.kind === "icicle") {
+    const ice = createImageSculptedAmbient("icicle", materials, prop.v);
+    ice.scale.setScalar(0.78);
+    ice.position.y = 4.3;
+    return ice;
+  }
+  if (prop.kind === "shardIce") {
+    // Split the crown on an oblique fracture and splay the splinters out
+    // from the base. The cut face catches the moving flame.
     const root = new THREE.Group();
-    root.name = `Room prop ${prop.kind}`;
-    const shard = mesh(
-      new THREE.ConeGeometry(
-        prop.kind === "icicle" ? 0.16 : 0.25,
-        prop.kind === "icicle" ? 1.25 : 0.82,
-        5,
-      ),
-      materials.ice,
-      "Faceted textured ice shard",
-    );
-    shard.position.y = prop.kind === "icicle" ? 3.75 : 0.42;
-    if (prop.kind === "icicle") shard.rotation.z = Math.PI;
-    root.add(shard);
+    for (let i = 0; i < 7; i++) {
+      const angle = 2.4 * i;
+      const height = i === 0 ? 0.93 : 0.24 + 0.41 * (1 - i / 7);
+      const width = i === 0 ? 0.247 : 0.095 + 0.06 * Math.sin(i) ** 2;
+      const g = createCrystalShardGeometry(height, width, i === 0 ? 0.13 : 0.16, 0.04, {
+        flatFacets: true,
+        uvScale: 0.8,
+      });
+      const pos = g.getAttribute("position");
+      for (let j = 0; j < pos.count; j++) {
+        const cut = height * (i % 2 ? 0.86 : 0.79) + 0.48 * pos.getX(j) - 0.34 * pos.getZ(j);
+        pos.setY(j, Math.min(cut, pos.getY(j)));
+      }
+      g.computeVertexNormals();
+      const splinter = mesh(g, materials.ice, "Broken glacial spall");
+      splinter.rotation.y = angle;
+      if (i) splinter.position.set(0.245 * Math.cos(angle), 0, -0.245 * Math.sin(angle));
+      root.add(splinter);
+    }
     return root;
   }
   if (["bones", "roots", "moss", "crack", "debris"].includes(prop.kind))

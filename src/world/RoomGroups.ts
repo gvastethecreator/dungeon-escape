@@ -4,7 +4,90 @@ import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import type { ScenePlace } from "./ScenePlaces";
-import { salvagePart, type Piece } from "./AbandonedPlaces";
+import { ancientFurniture } from "./AncientScenery";
+import { salvagePart, salvageMaterial, type Piece } from "./AbandonedPlaces";
+
+// The floor batch and individual map sockets share these arrangements.
+// Centre each tilted scan on its actual footprint, not the rotated AABB.
+export function reclaimed(kind: string) {
+  const group = new THREE.Group();
+  function set(
+    mesh: THREE.Mesh,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    rx = 0,
+    ry = 0,
+  ) {
+    const g = mesh.geometry;
+    g.rotateX(rx);
+    g.rotateY(ry);
+    g.computeBoundingBox();
+    const box = g.boundingBox!,
+      size = box.getSize(new THREE.Vector3()),
+      c = box.getCenter(new THREE.Vector3());
+    g.translate(-c.x, -box.min.y, -c.z);
+    g.scale(w / size.x, h / size.y, d / size.z);
+    g.translate(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  const salvage = (name: Piece) => new THREE.Mesh(salvagePart(name).clone(), salvageMaterial);
+  switch (kind) {
+    case "pillar":
+      set(salvage("lintel"), 0, 0, 0, 1.02, 0.38, 1.02);
+      set(salvage("column"), 0, 0.28, 0, 0.74, 1.37, 0.74);
+      set(salvage("column"), 0, 1.29, 0, 0.72, 1.22, 0.72, Math.PI, 0.64);
+      set(salvage("lintel"), 0, 2.37, 0, 1.02, 0.36, 1.02, 0, Math.PI / 2);
+      break;
+    case "bench":
+      set(salvage("lintel"), 0, 0, 0, 1.76, 0.6, 0.65, 0, Math.PI / 2);
+      set(salvage("bag"), -0.51, 0.45, 0, 0.5, 0.32, 0.45);
+      break;
+    case "crates":
+      set(salvage("sacks"), -0.24, 0, -0.04, 1.02, 1.15, 0.95);
+      set(salvage("bag"), 0.42, 0, 0.2, 0.68, 0.49, 0.68, 0, 0.34);
+      break;
+    case "barrels":
+      set(salvage("roots"), 0, 0, 0, 1.44, 0.64, 1.17);
+      set(salvage("rocks"), -0.12, 0.14, -0.09, 0.98, 0.86, 0.82);
+      break;
+    case "weapon-rack":
+      set(salvage("ladder"), 0, 0, -0.24, 1.18, 1.86, 0.72, 0.46, 0.31);
+      set(salvage("planks"), -0.08, 0, 0.24, 1.45, 0.44, 0.72, 0, 0.14);
+      break;
+    case "chair":
+      set(salvage("watch"), 0, 0, 0, 1.53, 1.12, 1.31);
+      break;
+    case "lectern":
+      set(ancientFurniture("ossuary-cabinet").children[0] as THREE.Mesh, 0, 0, 0, 1.07, 1.78, 0.73);
+      break;
+    case "sarco":
+    case "coffin":
+      set(
+        ancientFurniture("ossuary-cabinet").children[0] as THREE.Mesh,
+        0,
+        0,
+        0,
+        1.06,
+        0.77,
+        1.89,
+        -Math.PI / 2,
+      );
+      set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
+      break;
+    case "table":
+      set(ancientFurniture("bookshelf").children[0] as THREE.Mesh, 0, 0, 0, 1.73, 1.22, 0.64);
+      set(salvage("boot"), 0.49, 0, 0.48, 0.29, 0.34, 0.43, 0, -0.45);
+      break;
+    default:
+      return;
+  }
+  return group;
+}
 
 type Fixture =
   | "chair"
@@ -55,7 +138,7 @@ export class RoomGroups extends SceneGeometry {
   ) {
     super();
   }
-  fixture(place: ScenePlace, variant: number) {
+  fixture(place: ScenePlace, variant: number, props: SceneGeometry) {
     const { kind, x, z, yaw } = place;
     const office = this.mood === "backrooms";
     let key = desks[kind];
@@ -69,9 +152,39 @@ export class RoomGroups extends SceneGeometry {
             workshop: "table",
             nest: "chair",
             vigil: "bench",
+            store: "table",
+            barricade: "chair",
+            archive: "table",
           } as Partial<Record<ScenePlace["kind"], Fixture>>
         )[kind] ?? key;
-    else if (this.mood === "iron" && kind === "vigil") key = "barrels";
+    else {
+      if (this.mood === "iron" && kind === "vigil") key = "crates";
+      let source = this.models.get(key);
+      if (!source) {
+        source = reclaimed(key)!;
+        this.models.set(key, source);
+      }
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.004, z);
+      const bounds = new THREE.Box3();
+      const tint =
+        this.mood === "fungal" || this.mood === "verdant"
+          ? 0xc7df94
+          : this.mood === "sunken"
+            ? 0x99e4d4
+            : this.mood === "iron"
+              ? 0xe0aa83
+              : 0xefdecb;
+      for (const child of source.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const g = child.geometry;
+        bounds.union(g.boundingBox!);
+        const batch = child.material === salvageMaterial ? props : this;
+        batch.append(g, frame, tint);
+      }
+      this.endCell(x, z);
+      props.endCell(x, z);
+      return bounds.applyMatrix4(frame);
+    }
     return this.furniture(key, variant, x, z, yaw, false);
   }
 
@@ -149,7 +262,7 @@ export class RoomGroups extends SceneGeometry {
         5,
       );
       cable.computeBoundingBox();
-      this.append(cable, frame, 0xffffff);
+      this.append(cable, frame, 0x584c42);
       cable.dispose();
     }
     this.endCell(x, z);

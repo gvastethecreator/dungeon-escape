@@ -1,8 +1,9 @@
 import { dressFloor } from "./FloorScenes";
+import { reclaimed } from "./RoomGroups";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
-import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
+import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
 import { supplyModel } from "./ItemModels";
@@ -790,8 +791,22 @@ export class StaticDungeonScene {
         this.reserveObjectiveClearanceCell(placement.cell, FloorOccupancyBit.Hazard);
       });
       // These instance matrices, including the moving spikes, are floor-local.
+      const litMetal = new Set<THREE.Material>();
       hazardTiles.root.traverse((part) => {
-        if (part instanceof THREE.InstancedMesh) part.userData.floorSightInstances = true;
+        if (!(part instanceof THREE.InstancedMesh)) return;
+        part.userData.floorSightInstances = true;
+        const metal = part.material;
+        if (
+          this.lightGrid &&
+          metal instanceof THREE.MeshStandardMaterial &&
+          metal.userData.materialRole &&
+          !litMetal.has(metal)
+        ) {
+          litMetal.add(metal);
+          metal.color.multiplyScalar(0.36);
+          metal.emissiveIntensity *= 0.48;
+          lightRoomProp(metal, this.lightGrid, false);
+        }
       });
       this.add(hazardTiles.root);
       this.stats.hazardTiles += hazardTiles.placements.length;
@@ -865,7 +880,7 @@ export class StaticDungeonScene {
           materials: this.materials,
           height: this.wallHeight,
           furnishing: this.litProp(
-            mood.id === "iron" ? this.materials.paintedSteel : this.materials.wood,
+            mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,
             true,
           ),
@@ -1723,7 +1738,7 @@ export class StaticDungeonScene {
             ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
             : furniture
               ? ancientFurniture(kind)
-              : createRoomProp(cell, this.materials, this.textureSink);
+              : (reclaimed(kind) ?? createRoomProp(cell, this.materials, this.textureSink));
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             const batches = createStaticPropTemplateBatches(template, {
@@ -1735,7 +1750,18 @@ export class StaticDungeonScene {
             // Measure each baked mesh once. A rotated leg's local box can
             // extend below the actual sole and leave the table floating.
             const bounds = new THREE.Box3();
-            for (const { geometry } of batches) {
+            for (const { geometry, material } of batches) {
+              // Map batching strips the vertex tint used by loose salvage.
+              // Bake the shaded foot back onto the finished, joined geometry.
+              if (material === salvageMaterial && !geometry.hasAttribute("color")) {
+                const p = geometry.getAttribute("position");
+                const colors = new Float32Array(p.count * 3);
+                for (let i = 0; i < p.count; i++) {
+                  const gain = 0.48 + 0.74 * THREE.MathUtils.smoothstep(p.getY(i), 0, 0.34);
+                  colors.fill(gain, i * 3, i * 3 + 3);
+                }
+                geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+              }
               if (!geometry.boundingBox) geometry.computeBoundingBox();
               bounds.union(geometry.boundingBox!);
             }

@@ -80,6 +80,16 @@ export function doorLeaf(side: number, width: number, height: number) {
   return leaf;
 }
 
+// The cabinet, shelving and carved boards share one atlas. Keep its UVs
+// when merging loose furniture with the floor's static batches.
+export const carvedOak = (
+  room.scene.getObjectByName("bones") as THREE.Mesh<
+    THREE.BufferGeometry,
+    THREE.MeshStandardMaterial
+  >
+).material;
+carvedOak.userData.excavated = true;
+
 export function ancientFurniture(kind: "bookshelf" | "ossuary-cabinet") {
   const root = new THREE.Group();
   root.add(kind === "bookshelf" ? part("shelf", 2.03) : part("bones", 2.05));

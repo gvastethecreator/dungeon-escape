@@ -32,6 +32,7 @@ export class LocalLightGrid {
   readonly reflection = new THREE.DataTexture(new Uint8Array(this.sheen.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
+  private readonly gaze = new THREE.Vector3();
   private readonly grip = new THREE.Color();
   private readonly muzzle = new THREE.Color(0xffa34e);
   private readonly position = new THREE.Vector3();
@@ -882,12 +883,16 @@ export class LocalLightGrid {
     }
     // The complete grid includes the hand, ceiling lights and local
     // emitters. Fill only missing light at the prop, never the whole room.
+    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
     if (life)
       for (const corner of life.corners) {
         const p = corner.position;
         corner.gain = 0;
         const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
         if (d2 >= 256) continue;
+        // The whole pool is behind the camera, even allowing a texel at the edge.
+        if (camera && (p.x - viewer.x) * this.gaze.x + (p.z - viewer.z) * this.gaze.z < -6.6)
+          continue;
         const distance = Math.sqrt(d2);
         if (corner.rim && distance <= 4) continue;
         const visible = hasGridLineOfSight(dungeon, viewer, p, tile);
