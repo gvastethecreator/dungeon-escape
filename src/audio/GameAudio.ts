@@ -16,13 +16,12 @@ import {
   audioAssetForMusic,
   audioAssetForPickup,
   createAudioGroupLevels,
-  creatureBaseTakes,
-  creatureToneAsset,
+  creatureBank,
   CREATURE_VOICES,
   CREATURE_GAIN,
   THREAT_ATTACK_SPATIAL,
   SPOT_ANCHORS,
-  layeredBiome,
+  resolveBiomeAudioKey,
   getAudioAsset,
   type AudioAssetId,
   type AudioCue,
@@ -30,25 +29,15 @@ import {
   type CollectedPickupKind,
   type CreatureVoice,
 } from "./AudioAssetCatalog";
-import { CreatureTakeSelector, creatureToneForMood } from "./CreatureTakeSelector";
-import {
-  resolveThreatAmbientBark,
-  resolveThreatBandBark,
-  threatIntensityFromDistance,
-  type ThreatBand,
-} from "./AudioThreatPolicy";
+import { CreatureTakeSelector, creatureToneForMood, type Action } from "./CreatureTakeSelector";
+import { threatIntensityFromDistance } from "./AudioThreatPolicy";
 
 export type { BiomeMusicTrack, BiomeGateMusicTrack, MusicTrack } from "./AudioMusicPolicy";
 export { musicTrackForBiome, MUSIC_ASSET_IDS } from "./AudioMusicPolicy";
 export { CREATURE_TONES, CREATURE_VOICES } from "./AudioAssetCatalog";
 export type { AudioCue, AudioGroup, CreatureTone, CreatureVoice } from "./AudioAssetCatalog";
 export { creatureToneForMood } from "./CreatureTakeSelector";
-export {
-  threatIntensityFromDistance,
-  threatBandFromIntensity,
-  resolveThreatBandBark,
-  resolveThreatAmbientBark,
-} from "./AudioThreatPolicy";
+export { threatIntensityFromDistance } from "./AudioThreatPolicy";
 
 export interface AudioPosition {
   x: number;
@@ -78,10 +67,8 @@ type TimedPower = Extract<
 >;
 
 // Each mono bank is seven triplets, padded to keep Opus pre-echo outside the cut.
-const ACTIONS = ["idle", "alert", "hunt", "attack", "hurt", "death", "move"] as const;
-type Action = (typeof ACTIONS)[number];
-const SLOT_SECONDS = 1.4;
 interface Take {
+  duration: number;
   offset: number;
   action: Action;
   heavy: boolean;
@@ -447,7 +434,7 @@ export class GameAudio {
   private calmSeconds = 0;
   private hunted = false;
   private lastSpot = -1;
-  private readonly lastSlot = new Map<string, number>();
+
   private readonly hunters = new Set<string>();
   private ambienceGain: GainNode | null = null;
   private ambienceAssetId: AudioAssetId | null = null;
@@ -471,7 +458,7 @@ export class GameAudio {
   private torchTimer = 1.4;
   private biomeAccentTimer = 8;
   private stepVariant = 0;
-  private lastThreatBand: ThreatBand = 0;
+
   private frame: DungeonAudioFrame = {
     fires: [],
     keys: [],
@@ -891,23 +878,12 @@ export class GameAudio {
     const nearest = this.nearestEnemy();
     const resolved = voice ?? nearest?.voice ?? null;
     const attacker = position ?? nearest ?? undefined;
-    if (resolved && attacker && this.frame.moodId === "ancient") {
+    if (resolved && attacker) {
       const owner = this.frame.enemies.find(
         (e) => e.voice === resolved && Math.hypot(e.x - attacker.x, e.z - attacker.z) < 0.45,
       );
       this.playTake(resolved, "attack", owner ?? attacker, owner?.pursuing);
-    } else
-      this.playAsset(
-        resolved
-          ? this.creatureTakes.select(
-              resolved,
-              "attack",
-              creatureToneForMood(this.frame.moodId),
-              Math.random(),
-            )
-          : "enemy-attack",
-        position ?? nearest ?? undefined,
-      );
+    } else this.playAsset("enemy-attack", attacker);
     if (contact !== "bruise")
       this.playAsset("hurt-" + contact, position ?? nearest ?? undefined, 0.48 + 0.52 * strength);
     this.playAsset("damage", undefined, (contact === "bruise" ? 1 : 0.63) * strength);
@@ -1015,29 +991,6 @@ export class GameAudio {
     const intensity = threatIntensityFromDistance(distance);
     this.threatIntensity = intensity;
     this.updateScore();
-    const decision = resolveThreatBandBark({
-      intensity,
-      previousBand: this.lastThreatBand,
-      cooldownRemaining: this.threatCooldown,
-    });
-    if (decision.playBark && this.frame.moodId !== "ancient") {
-      const threat = this.nearestEnemy();
-      this.playAsset(
-        threat
-          ? this.creatureTakes.select(
-              threat.voice,
-              "voice",
-              creatureToneForMood(this.frame.moodId),
-              Math.random(),
-            )
-          : decision.band === 3
-            ? "enemy-attack"
-            : "enemy-growl",
-        threat ?? undefined,
-      );
-      this.threatCooldown = decision.nextCooldown;
-    }
-    this.lastThreatBand = decision.band;
   }
 
   /** Call once per frame in the active play loop. */
@@ -1059,29 +1012,6 @@ export class GameAudio {
       this.torchTimer = 3.8 + Math.random() * 4.2;
     }
     if (this.worldActive) this.tickSoundscape(delta);
-    if (this.frame.moodId === "ancient") return;
-    const ambient = resolveThreatAmbientBark({
-      intensity: this.threatIntensity,
-      cooldownRemaining: this.threatCooldown,
-      delta,
-      randomUnit: Math.random(),
-      randomCooldownUnit: Math.random(),
-    });
-    if (ambient.playBark) {
-      const threat = this.nearestEnemy(22);
-      if (threat) {
-        this.playAsset(
-          this.creatureTakes.select(
-            threat.voice,
-            "voice",
-            creatureToneForMood(this.frame.moodId),
-            Math.random(),
-          ),
-          threat,
-        );
-      }
-      this.threatCooldown = ambient.nextCooldown;
-    }
   }
 
   dispose(): void {
@@ -1191,18 +1121,10 @@ export class GameAudio {
       ...PLAY_AUDIO_PREFETCH_ASSETS,
       ...this.frame.pickupKinds.map(audioAssetForPickup),
     ];
-    const biome = layeredBiome(this.frame.moodId);
-    if (biome) ids.push(...SPOT_ANCHORS.map((_, i) => `${biome}-spot${i}`));
-    if (biome === "ancient") {
-      ids.unshift(...voices.map((voice) => `ancient-${voice}`), "pursuer-chain");
-    } else
-      for (const voice of voices) {
-        ids.push(...creatureBaseTakes(voice, "voice"), ...creatureBaseTakes(voice, "attack"));
-        if (tone !== "base") {
-          ids.push(creatureToneAsset(voice, "voice", tone));
-          ids.push(creatureToneAsset(voice, "attack", tone));
-        }
-      }
+    const biome = resolveBiomeAudioKey(this.frame.moodId);
+    ids.push(...SPOT_ANCHORS.map((_, i) => `${biome}-spot${i}`));
+    if (voices.length)
+      ids.unshift(...voices.map((voice) => creatureBank(voice, tone)), "pursuer-chain");
     if (this.frame.moodId) ids.push("gate-open");
     if (this.frame.pickupKinds.includes("shotgun"))
       ids.push("shotgun-pump", "shotgun-fire", ...shotgunLines);
@@ -1266,14 +1188,8 @@ export class GameAudio {
   }
 
   private onCurrentMap(id: string): boolean {
-    if (id.startsWith("ancient-") || id.includes("-spot"))
-      return id.startsWith(this.frame.moodId + "-");
-    if (id.startsWith("ambience-biome-"))
-      return (
-        id === audioAssetForBiomeAmbience(this.frame.moodId) ||
-        id === audioAssetForBiomeAccent(this.frame.moodId)
-      );
-    return true;
+    const biome = getAudioAsset(id).biome;
+    return !biome || biome === resolveBiomeAudioKey(this.frame.moodId);
   }
 
   private async ensureAssets(ids: readonly AudioAssetId[]): Promise<void> {
@@ -1298,9 +1214,7 @@ export class GameAudio {
         const decodeStarted = performance.now();
         // Keep score layers phase-aligned and bound the decoded size of long mono banks.
         const decoder =
-          (asset.group === "music" ||
-            id.startsWith("ancient-") ||
-            (id.startsWith("ambience-biome-") && layeredBiome(this.frame.moodId))) &&
+          (asset.group === "music" || (asset.biome && !id.includes("-spot"))) &&
           context.sampleRate > 22050
             ? (this.bankDecoder ??= new OfflineAudioContext(2, 1, 22050))
             : context;
@@ -1342,18 +1256,14 @@ export class GameAudio {
       )
         return;
       const bed = this.buffers.get(requested);
-      const layer = layeredBiome(this.frame.moodId) ? this.buffers.get(accent) : null;
+      const layer = this.buffers.get(accent);
       if (!bed || layer === undefined) return;
       this.startAmbience(requested, bed, layer);
       this.biomeAccentTimer = 5 + Math.random() * 5;
     });
   }
 
-  private startAmbience(
-    assetId: AudioAssetId,
-    buffer: AudioBuffer,
-    layer: AudioBuffer | null,
-  ): void {
+  private startAmbience(assetId: AudioAssetId, buffer: AudioBuffer, layer: AudioBuffer): void {
     const context = this.context;
     const destination = this.groups.get("ambience");
     if (!context || !destination) return;
@@ -1386,20 +1296,24 @@ export class GameAudio {
     source.loop = true;
     gain.gain.value = SILENT_GAIN;
     gain.gain.setValueAtTime(SILENT_GAIN, now);
-    const level = getAudioAsset(assetId).gain / (layer ? Math.hypot(1, 0.68) : 1);
+    const level = getAudioAsset(assetId).gain / Math.hypot(1, 0.68);
     gain.gain.linearRampToValueAtTime(level, now + MUSIC_FADE_SEC);
     source.connect(gain).connect(destination);
-    source.start();
-    if (layer) {
-      const second = context.createBufferSource();
-      second.buffer = layer;
-      second.loop = true;
-      const blend = context.createGain();
-      blend.gain.value = 0.68;
-      second.connect(blend).connect(gain);
-      second.start();
-      this.secondLayer = second;
+    if (this.room) {
+      const diffuse = context.createGain();
+      diffuse.gain.value = 0.16;
+      gain.connect(diffuse).connect(this.room.send("ambience", this.outputLevel("ambience")));
     }
+    source.start();
+
+    const second = context.createBufferSource();
+    second.buffer = layer;
+    second.loop = true;
+    const blend = context.createGain();
+    blend.gain.value = 0.68;
+    second.connect(blend).connect(gain);
+    second.start();
+    this.secondLayer = second;
     source.onended = () => {
       if (this.ambienceSource === source) {
         this.ambienceSource = null;
@@ -1431,18 +1345,18 @@ export class GameAudio {
     heavy = false,
     scale = 1,
   ): void {
-    const key = voice + ":" + action;
-    const last = this.lastSlot.get(key);
-    const slot =
-      last === undefined
-        ? Math.floor(Math.random() * 3)
-        : (last + 1 + Math.floor(Math.random() * 2)) % 3;
-    this.lastSlot.set(key, slot);
+    const { bank, offset, duration } = this.creatureTakes.select(
+      voice,
+      action,
+      creatureToneForMood(this.frame.moodId),
+      Math.random(),
+    );
     const attack = action === "attack";
     const gain = CREATURE_GAIN[voice];
-    const offset = (ACTIONS.indexOf(action) * 3 + slot) * SLOT_SECONDS;
-    this.playAsset("ancient-" + voice, at, scale * (attack ? gain.attack / gain.voice : 1), 0, {
+
+    this.playAsset(bank, at, scale * (attack ? gain.attack / gain.voice : 1), 0, {
       offset,
+      duration,
       action,
       heavy,
     });
@@ -1453,22 +1367,15 @@ export class GameAudio {
 
   private tickSoundscape(delta: number): void {
     const { moodId, enemies } = this.frame;
-    const biome = layeredBiome(moodId);
+    const biome = resolveBiomeAudioKey(moodId);
     this.biomeAccentTimer -= delta;
-    if (!biome) {
-      if (this.biomeAccentTimer <= 0) {
-        this.playAsset(audioAssetForBiomeAccent(moodId));
-        this.biomeAccentTimer = 12 + Math.random() * 18;
-      }
-      return;
-    }
     const hunting = enemies.some((e) => (e.hunting || e.pursuing) && this.distance(e) < 18);
     if (hunting !== this.hunted) {
       this.hunted = hunting;
       this.applyMix();
     }
     this.calmSeconds = hunting ? 0 : this.calmSeconds + delta;
-    if (biome === "ancient" && this.freezeSeconds <= 0) {
+    if (this.freezeSeconds <= 0) {
       for (const id of this.hunters)
         if (!enemies.some((e) => e.id === id && (e.hunting || e.pursuing))) this.hunters.delete(id);
       let newlyAware: EnemyAudioAnchor | undefined;
@@ -1499,7 +1406,11 @@ export class GameAudio {
     SPOT_ANCHORS.forEach((anchor, index) => {
       if (index === this.lastSpot || (anchor === "distant" && this.calmSeconds < 38)) return;
       let point: AudioPosition | null | undefined;
-      if (anchor === "fire") point = this.nearestAnchor(fires, 14);
+      if (anchor === "fire")
+        point =
+          biome === "backrooms"
+            ? space?.masonry(this.listener, true, false)
+            : this.nearestAnchor(fires, 14);
       else if (anchor === "iron") {
         const iron = space?.hangingIron.filter((p) => this.distance(p) < 15);
         if (iron?.length) point = iron[Math.floor(Math.random() * iron.length)];
@@ -1624,24 +1535,11 @@ export class GameAudio {
       this.playAsset("land", sound, 0.8);
       return;
     }
-    if (this.frame.moodId === "ancient") {
-      this.playTake(
-        sound.voice,
-        sound.kind === "death" ? "death" : "hurt",
-        sound,
-        sound.pursuing,
-        0.52,
-      );
-      return;
-    }
-    this.playAsset(
-      this.creatureTakes.select(
-        sound.voice,
-        "attack",
-        creatureToneForMood(this.frame.moodId),
-        Math.random(),
-      ),
+    this.playTake(
+      sound.voice,
+      sound.kind === "death" ? "death" : "hurt",
       sound,
+      sound.pursuing,
       0.52,
     );
   }
@@ -1724,9 +1622,7 @@ export class GameAudio {
         enemy,
         enemy.pursuing ? 1.86 : profile.gain,
       );
-      if (this.frame.moodId === "ancient") {
-        this.playTake(enemy.voice, "move", enemy, enemy.pursuing, enemy.pursuing ? 0.36 : 0.21);
-      }
+      this.playTake(enemy.voice, "move", enemy, enemy.pursuing, enemy.pursuing ? 0.36 : 0.21);
       if (enemy.pursuing && stride.alternate) this.playAsset("pursuer-chain", enemy);
     }
   }
@@ -1993,7 +1889,7 @@ export class GameAudio {
               : 0.76;
       const duration = gun
         ? 0.245
-        : (take ? SLOT_SECONDS : buffer.duration) / source.playbackRate.value;
+        : (take?.duration ?? buffer.duration) / source.playbackRate.value;
       room.bounce(
         field,
         voice.dry ?? gain,
@@ -2007,7 +1903,7 @@ export class GameAudio {
       );
     }
     if (gun) source.start(when, 0, 0.245 * source.playbackRate.value);
-    else if (take) source.start(when, take.offset, SLOT_SECONDS);
+    else if (take) source.start(when, take.offset, take.duration);
     else source.start(when);
     source.onended = () => {
       if (this.speaking === source) this.speaking = undefined;
