@@ -4,6 +4,7 @@ import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
+import { ironCladding } from "./IronPost";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
   bevelBoxGeometry,
@@ -1492,8 +1493,12 @@ export function serviceColumn(materials: DungeonMaterials, office: boolean, heig
         });
   }
   root.add(mesh(mergePlaced(pieces), trim, "Post fittings"));
-  const core = mesh(bevelBoxGeometry([0.64, height, 0.63], 0.035), shell, "Clad post");
-  core.position.y = height / 2;
+  const core = mesh(
+    office ? bevelBoxGeometry([0.64, height, 0.63], 0.035) : ironCladding(height),
+    shell,
+    "Clad post",
+  );
+  if (office) core.position.y = height / 2;
   root.add(core);
   return root;
 }
