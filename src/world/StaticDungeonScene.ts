@@ -1,4 +1,5 @@
 import { dressFloor } from "./FloorScenes";
+import { coldOpenings } from "./ColdOpenings";
 import { reclaimed } from "./RoomGroups";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
@@ -827,6 +828,15 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
+      if (mood.id === "frost" && this.decorDensity >= 0.18) {
+        const beams = floorBuild.runtime.ambientBeams;
+        coldOpenings(dungeon, this.tileSize, this.wallHeight, beams, (beam) => {
+          this.addLightSource(beam, mood, false);
+          this.registerAmbientBeam(beam);
+          this.add(beam);
+          this.stats.beams++;
+        });
+      }
       if (this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
         floor.life = new RoomLife(mood.id, floor.ambientBeams, this.wallHeight);
