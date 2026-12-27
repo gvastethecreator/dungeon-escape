@@ -22,6 +22,8 @@ export type CustomMapKind = "procedural" | "undercroft";
 
 /** Player + clock fields that domain session sync does not carry. */
 export interface LocalRunResumeState {
+  /** Campaign totals at entry and creatures defeated on this map before a reload. */
+  mapProgress?: { startSeconds: number; startDistance: number; defeated: number };
   /** Quest stopwatch when the save was written. */
   runSeconds: number;
   /** Difficulty director clock (HUD run timer / enemy pressure). */
@@ -318,6 +320,15 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if ([x, y, z].some((coordinate) => Math.abs(coordinate) > 1_000_000)) return false;
   if (Math.abs(yaw) > 1_000_000 || Math.abs(pitch) > 1_000_000) return false;
   if (distanceTravelled < 0 || distanceTravelled > MAX_RESUME_DISTANCE_M) return false;
+  if (value.mapProgress !== undefined) {
+    if (!isRecord(value.mapProgress)) return false;
+    const { startSeconds, startDistance, defeated } = value.mapProgress;
+    if (!isFiniteNumber(startSeconds) || startSeconds < 0 || startSeconds > value.runSeconds)
+      return false;
+    if (!isFiniteNumber(startDistance) || startDistance < 0 || startDistance > distanceTravelled)
+      return false;
+    if (!isFiniteNumber(defeated) || !Number.isSafeInteger(defeated) || defeated < 0) return false;
+  }
   if (value.perKeySeconds !== undefined) {
     if (!isRecord(value.perKeySeconds)) return false;
     const validKeys = new Set<KeyId>(KEY_ORDER);

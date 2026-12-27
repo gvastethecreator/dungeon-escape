@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
+import type { GateWalk } from "./GateWalk";
 import type { ControllerState } from "./FirstPersonController";
 
 const runner = await loadModel("/assets/models/runner.glb");
@@ -234,6 +235,32 @@ export class Runner {
         leg.foot.rotateX(-0.17 * Math.sin(t * Math.PI));
       }
     }
+  }
+
+  enterGate(
+    walk: GateWalk,
+    projection: THREE.Matrix4,
+    dt: number,
+    held: "torch" | "shotgun" | "empty",
+  ) {
+    this.show(this.scene, true);
+    const depth = 1.21 * walk.t - 0.74;
+    const position = this.root.position;
+    position.set(0, 0.951 + 0.23 * Math.max(0, depth - 1.58), -depth);
+    // The tunnel is projected into a shallow recess. Match its scale and
+    // perspective once the runner's feet cross the threshold.
+    const scale = depth > 0 ? 1 / (1 - projection.elements[11]! * depth) : 1;
+    if (depth > 0) position.applyMatrix4(projection);
+    const height = position.y;
+    const distance = -position.z;
+    position.copy(walk.gate).addScaledVector(walk.forward, distance);
+    position.y += height;
+    this.root.scale.setScalar(scale);
+    this.root.rotation.y = Math.PI + walk.camera.rotation.y;
+    this.sample("walk", walk.t, dt, (walk.t / 0.88) % 1);
+    this.torch.visible = held === "torch";
+    this.gun.visible = held === "shotgun";
+    this.equipment.quaternion.identity();
   }
 
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {

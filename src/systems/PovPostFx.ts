@@ -48,15 +48,6 @@ const FULLSCREEN_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-function isDrawable(node: THREE.Object3D): boolean {
-  return (
-    node instanceof THREE.Mesh ||
-    node instanceof THREE.Sprite ||
-    node instanceof THREE.Line ||
-    node instanceof THREE.Points
-  );
-}
-
 function createPostTarget(depthBuffer: boolean): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
@@ -869,98 +860,6 @@ export class PovPostFx {
     });
     await ready;
     this.primePickup = true;
-  }
-
-  /** During the stair walk, submit the next floor a few programs at a time.
-   * Three's compileAsync traverses and links synchronously before it returns.
-   * Use the real scene for lighting and the original meshes for all variants. */
-  async compileNextFloor(
-    gl: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    nextFrame: () => Promise<void>,
-    current: () => boolean,
-  ): Promise<void> {
-    const draws: THREE.Object3D[] = [];
-    scene.traverse((node) => {
-      if (isDrawable(node)) draws.push(node);
-    });
-    // A traversal view avoids moving any nodes or gathering their lights twice.
-    const batch = new THREE.Group();
-    let cursor = 0;
-    batch.traverse = (visit) => {
-      const start = performance.now();
-      const first = gl.info.programs?.length ?? 0;
-      do {
-        visit(draws[cursor++]!);
-      } while (
-        cursor < draws.length &&
-        (gl.info.programs?.length ?? 0) - first < 3 &&
-        performance.now() - start < 4
-      );
-    };
-    const pending: Promise<unknown>[] = [];
-    while (cursor < draws.length && current()) {
-      const previous = gl.getRenderTarget();
-      try {
-        gl.setRenderTarget(this.enabled ? this.sceneTarget : null);
-        pending.push(gl.compileAsync(batch, camera, scene));
-      } finally {
-        gl.setRenderTarget(previous);
-      }
-      await nextFrame();
-    }
-    await Promise.all(pending);
-  }
-
-  // The stair worker covers the canvas. Programs are linked, but Three still
-  // creates buffers, bounds and uniform bindings on the first draw. Interleave
-  // the visible meshes so no single pass pays for a whole floor. Keep lights
-  // and parent visibility intact, and never leave modified layers across a yield.
-  async primeNextFloor(
-    renderer: DungeonRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    nextFrame: () => Promise<void>,
-    current: () => boolean,
-  ): Promise<void> {
-    const draws: THREE.Object3D[] = [];
-    const dynamic: THREE.Object3D[] = [];
-    scene.traverseVisible((node) => {
-      if (!isDrawable(node)) return;
-      // WebGPU still builds instance-specific nodes on the first real draw.
-      // Spread morphing eyes and animated atlases one per frame.
-      if (
-        this.programMode === "tsl" &&
-        node instanceof THREE.InstancedMesh &&
-        (node.morphTexture || node.geometry.hasAttribute("aEnemyAtlasFrame"))
-      )
-        dynamic.push(node);
-      else draws.push(node);
-    });
-    draws.push(...dynamic);
-    const masks = new Int32Array(draws.length);
-    const slices = Math.max(4, dynamic.length);
-    for (let pass = 0; pass < slices; pass++) {
-      await nextFrame();
-      if (!current()) return;
-      const previous = renderer.getRenderTarget();
-      try {
-        for (let i = 0; i < draws.length; i++) {
-          masks[i] = draws[i]!.layers.mask;
-          if (i % slices !== pass) draws[i]!.layers.disableAll();
-        }
-        if (this.programMode === "tsl") this.renderTsl(renderer, scene, camera);
-        else {
-          renderer.setRenderTarget(this.enabled ? this.sceneTarget : null);
-          renderer.render(scene, camera);
-        }
-      } finally {
-        for (let i = 0; i < draws.length; i++) draws[i]!.layers.mask = masks[i]!;
-        renderer.setRenderTarget(previous);
-      }
-    }
-    this.resetCrtHistory();
   }
 
   /** Compile the scene for the same output target used by the live post pass. */

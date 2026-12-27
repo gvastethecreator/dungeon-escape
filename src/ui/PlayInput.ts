@@ -1,6 +1,7 @@
 import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
+import { mapResults } from "./MapResults";
 import { navigateMenu, wrapMenuTab } from "./MenuInput";
 import type { GameAudio } from "../audio/GameAudio";
 import { elements } from "./AppElements";
@@ -31,7 +32,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   const { audio, pause, session } = ports;
 
   function shortcut(action: Shortcut): boolean {
-    if (session.welcomeOpen || session.rebuilding) return false;
+    if (session.welcomeOpen || session.rebuilding || mapResults.open) return false;
     const playing = session.engineMode === "play";
     switch (action) {
       case "escape":
@@ -77,6 +78,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   }
 
   function activeMenu() {
+    if (mapResults.open) return mapResults;
     return elements.displayPostFxLab.open
       ? elements.displayPostFxLab
       : pause.open

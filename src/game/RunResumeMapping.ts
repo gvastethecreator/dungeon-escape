@@ -16,6 +16,7 @@ export interface RunSessionSource {
 }
 
 export interface RunResumeCaptureInput {
+  readonly mapProgress?: LocalRunResumeState["mapProgress"];
   readonly play: Pick<PlayRuntimeSnapshot, "runMode" | "runSeconds" | "perKeySeconds">;
   readonly player: {
     readonly position: Readonly<{ x: number; y: number; z: number }>;
@@ -56,6 +57,7 @@ export type ExplorationActivation =
   | { readonly kind: "restore"; readonly state: FloorExplorationRestore };
 
 export interface RunResumeActivationPlan {
+  readonly mapProgress?: LocalRunResumeState["mapProgress"];
   readonly persistedSession: PersistedRunSession;
   readonly runtimeProgress?: PlayRuntimeProgress;
   readonly distanceAtSpawn?: number;
@@ -85,6 +87,7 @@ function explorationRestore(resume: LocalRunResumeState): FloorExplorationRestor
 export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeState | undefined {
   if (input.play.runMode !== "playing") return undefined;
   return {
+    mapProgress: input.mapProgress,
     runSeconds: input.play.runSeconds,
     difficultyElapsed: input.world.difficultyElapsed,
     player: {
@@ -144,6 +147,7 @@ export function planRunResumeRestore(
     return { persistedSession, generation, exploration: { kind: "start" } };
   }
   return {
+    mapProgress: resume.mapProgress,
     persistedSession,
     runtimeProgress: {
       progress: {
@@ -225,6 +229,11 @@ export function planGateDescentRestore(
     resetResume,
   );
   return {
+    mapProgress: {
+      startSeconds: resume.runSeconds,
+      startDistance: resume.player.distanceTravelled,
+      defeated: 0,
+    },
     persistedSession: plan.persistedSession,
     distanceAtSpawn: resume.player.distanceTravelled,
     ...(plan.runtimeProgress ? { runtimeProgress: plan.runtimeProgress } : {}),
