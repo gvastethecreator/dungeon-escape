@@ -1743,10 +1743,11 @@ export class StaticDungeonScene {
         const service =
           kind === "pillar" &&
           (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
+        const fluted = this.activeMood.id === "obsidian" && kind === "pillar";
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
-        const shape = ice ? kind + variant : kind;
+        const shape = ice ? kind + variant : fluted ? "obsidian-pillar" : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1754,7 +1755,7 @@ export class StaticDungeonScene {
             ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
             : furniture
               ? ancientFurniture(kind)
-              : (reclaimed(kind) ??
+              : (reclaimed(fluted ? shape : kind) ??
                 createRoomProp(
                   ice ? { ...cell, v: variant } : cell,
                   this.materials,

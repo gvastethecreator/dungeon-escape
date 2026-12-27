@@ -37,6 +37,11 @@ export function reclaimed(kind: string) {
   }
   const salvage = (name: Piece) => new THREE.Mesh(salvagePart(name).clone(), salvageMaterial);
   switch (kind) {
+    case "obsidian-pillar":
+      set(salvage("lintel"), 0, 0, 0, 1.02, 0.38, 1.02);
+      set(salvage("column"), 0, 0.24, 0, 0.79, 2.28, 0.79);
+      set(salvage("lintel"), 0, 2.26, 0, 0.97, 0.4, 0.97, 0, Math.PI / 2);
+      break;
     case "pillar":
       set(salvage("lintel"), 0, 0, 0, 1.02, 0.38, 1.02);
       set(salvage("column"), 0, 0.28, 0, 0.74, 1.37, 0.74);
