@@ -11,9 +11,9 @@ export function preserveItemExposure(material: THREE.MeshStandardMaterial) {
   material.blendDstAlpha = THREE.ZeroFactor;
 }
 
-// A softbox and bounce in view space. Keep the atlas and normal map in the
-// same light from the floor to the hand. Only the rim uses the item's hue.
-// Install on construction so opacity-owned clones keep the warmed shader.
+// Let the room light the surface. Fade in the inspection light only as the
+// model reaches the camera, with the same shader on the floor and in hand.
+// Both atlases pack occlusion, roughness and metalness in the same texture.
 export class PickupMaterial extends THREE.MeshStandardMaterial {
   constructor(params?: THREE.MeshStandardMaterialParameters) {
     super(params);
@@ -26,17 +26,26 @@ export class PickupMaterial extends THREE.MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <opaque_fragment>",
       `vec3 view = normalize(vViewPosition);
-       vec3 key = normalize(vec3(-0.62,0.75,0.63));
+       float held = 1.-smoothstep(1.,1.65,length(vViewPosition));
+       vec3 key = normalize(vec3(-0.78,0.69,0.48));
        float direct = max(0.,dot(normal,key));
-       float fill = max(0.,dot(normal,vec3(0.74,-0.24,0.62)));
-       float edge = pow(1.-saturate(dot(nonPerturbedNormal,view)),4.);
-       float shine = pow(max(0.,dot(normal,normalize(view+key))),mix(54.,9.,roughnessFactor));
+       float edge = pow(1.-saturate(dot(nonPerturbedNormal,view)), 2.4 + 1.6*held);
+       float cavity = max(0.32, 1.-3.*(1.-ambientOcclusion));
        vec3 paint = diffuseColor.rgb;
-       vec3 base = paint*(vec3(1.04,1.08,1.14)+vec3(2.18,2.04,1.86)*direct+fill*0.86);
-       vec3 room = max(outgoingLight-totalEmissiveRadiance,vec3(0.));
-       vec3 lit = base + paint*room/(1.+1.7*room) + totalEmissiveRadiance*edge
-                  + (0.04+0.5*metalnessFactor)*shine;
-       outgoingLight = lit/(1.+0.91*lit);
+       vec3 pigment = max(vec3(0.), mix(vec3(dot(paint,vec3(.22,.7,.08))),paint,1.21));
+       // Limit the peak across RGB together to retain the torch hue.
+       vec3 light = max(outgoingLight-totalEmissiveRadiance,vec3(0.))/(paint+0.04);
+       float peak = max(max(light.r,light.g),light.b);
+       vec3 room = light/(1.+0.22*peak);
+       float metal = smoothstep(.008,.105,metalnessFactor);
+       float shine = pow(max(0.,dot(normal,normalize(view+key))),mix(72.,30.,roughnessFactor));
+       float lift = mix(.29,1.,held);
+       vec3 lit = pigment * (lift * (vec3(.34,.39,.48)+vec3(2.38,2.13,1.88)*direct)
+                  + vec3(.14,.17,.21)*(1.-held) + room*mix(.84,.68,held));
+       lit += (0.012 + .48*metal)*shine*(lift+.23*room);
+       lit += totalEmissiveRadiance*(edge*.74+.11*(1.-held)) + edge*vec3(.034,.06,.102);
+       lit *= cavity;
+       outgoingLight = lit/(1.+.76*lit);
        #include <opaque_fragment>`,
     );
   }

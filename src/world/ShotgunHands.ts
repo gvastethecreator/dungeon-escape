@@ -56,7 +56,7 @@ export function forgedMaterial(texture: string, role: "hands" | "held" | "pickup
   const params = {
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.64, 0.64),
+    normalScale: role === "pickup" ? new THREE.Vector2(1, 1) : new THREE.Vector2(0.64, 0.64),
     roughnessMap: surface,
     metalnessMap: surface,
     aoMap: surface,

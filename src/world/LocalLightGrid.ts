@@ -503,7 +503,9 @@ export class LocalLightGrid {
         this.spill(dungeon, tile, p, 1.12, strength * 0.23);
         continue;
       }
-      this.spill(dungeon, tile, p, 1.65, strength);
+      if (this.mood === "ancient" && !pickup.keySignal)
+        this.spill(dungeon, tile, p, 1.32, 0.69 + strength * 1.7, 0.65);
+      else this.spill(dungeon, tile, p, 1.65, strength);
       if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.21, 0.08);
       if (d2 < 12 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
         this.position.copy(p);

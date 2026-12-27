@@ -26,6 +26,7 @@ function instance(kind: AncientItem, name: string) {
   const mesh = source.clone();
   if (name === kind) {
     mesh.material = new PickupMaterial().copy(source.material);
+    mesh.material.normalScale.multiplyScalar(1.35);
     preserveItemExposure(mesh.material);
     mesh.material.emissive.setHex(lightForPickup(kind)[0]).multiplyScalar(0.17);
   } else {
