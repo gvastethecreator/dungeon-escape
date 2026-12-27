@@ -415,8 +415,12 @@ export class LocalLightGrid {
     camera?: THREE.PerspectiveCamera,
   ): void {
     if (!this.enabled) return;
-    const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
-    const top = Math.floor(viewer.z / STEP) * STEP - EXTENT / 2;
+    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    // In a straight office corridor the backing behind the bars can sit just
+    // outside the grid. Keep the fluorescent spill one tile farther in view.
+    const lead = camera && this.mood === "backrooms" ? tile : 0;
+    const left = Math.floor((viewer.x + lead * this.gaze.x) / STEP) * STEP - EXTENT / 2;
+    const top = Math.floor((viewer.z + lead * this.gaze.z) / STEP) * STEP - EXTENT / 2;
     if (this.transform.x !== left || this.transform.y !== top) {
       this.transform.set(left, top, 1 / EXTENT);
       this.rebuildMask(dungeon, tile);
@@ -933,7 +937,6 @@ export class LocalLightGrid {
     }
     // The complete grid includes the hand, ceiling lights and local
     // emitters. Fill only missing light at the prop, never the whole room.
-    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
     const dense = this.mood === "obsidian" || this.mood === "frost";
     if (life)
       for (const corner of life.corners) {
