@@ -27,6 +27,9 @@ export class LightVolume {
   readonly lights: Emitter[] = [];
   private readonly pool: Emitter[] = [];
   private readonly field = new Float32Array(plane * layers);
+  private readonly running = new Float32Array(plane);
+  private readonly touched = new Uint16Array((plane / 4) * layers);
+  private readonly ends = new Uint32Array(layers);
   private readonly point = new THREE.Vector3();
   private density = 1;
   fine = true;
@@ -86,7 +89,9 @@ export class LightVolume {
       fy = camera.projectionMatrix.elements[5]!;
     const matrix = camera.matrixWorld.elements;
     const step = this.fine ? 1 : 2;
-    field.fill(0);
+    const { touched, ends, running } = this;
+    running.fill(0);
+    for (let k = 1; k < layers; k++) ends[k] = (k * plane) / 4;
     let strongest = 0;
     this.source.set(0, 0, 0, 0);
     for (const l of this.lights) {
@@ -160,6 +165,12 @@ export class LightVolume {
               ((((1 - q) * (1 - q)) / (1 + q * (l.opening ? 1 : 5))) * (0.72 + 0.64 * floor)) /
               (1 + 0.006 * z * z);
             const off = k * plane + 4 * (j * width + i);
+            // Alpha is unused in the staging field. Mark each cell once
+            // even where the influence of multiple lamps overlaps.
+            if (!field[off + 3]) {
+              touched[ends[k]!++] = off - k * plane;
+              field[off + 3] = 1;
+            }
             field[off]! += density * l.red;
             field[off + 1]! += density * l.green;
             field[off + 2]! += density * l.blue;
@@ -167,17 +178,24 @@ export class LightVolume {
         }
       }
     }
+    // Unlit cells inherit the previous slice exactly. Keep full precision
+    // across empty space, but visit only the cells that received light.
     for (let k = 1; k < layers; k++) {
-      for (let j = 0; j < height; j += step)
-        for (let i = 0; i < width; i += step) {
-          const off = k * plane + 4 * (j * width + i);
-          for (let c = off; c < off + 3; c++) {
-            const total = field[c]! + field[c - plane]!;
-            field[c] = total;
-            data[c] = Math.min(255, total * 255 + 0.5);
-            if (step === 2) data[c + 4] = data[c + width * 4] = data[c + width * 4 + 4] = data[c]!;
-          }
+      const start = k * plane;
+      data.copyWithin(start, start - plane, start);
+      for (let j = start / 4; j < ends[k]!; j++) {
+        const cell = touched[j]!;
+        for (let c = cell; c < cell + 3; c++) {
+          const index = start + c;
+          const total = running[c]! + field[index]!;
+          running[c] = total;
+          field[index] = 0;
+          data[index] = Math.min(255, total * 255 + 0.5);
+          if (step === 2)
+            data[index + 4] = data[index + width * 4] = data[index + width * 4 + 4] = data[index]!;
         }
+        field[start + cell + 3] = 0;
+      }
     }
     this.texture.needsUpdate = true;
   }
