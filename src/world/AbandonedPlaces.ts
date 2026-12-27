@@ -234,14 +234,18 @@ export function abandonedPlace(
           : wide
             ? -0.43
             : -0.39;
+  // The Grim arrival faces the spawn lane. Keep the plinth and its wax
+  // against the wall even at the widest rotation.
+  const shrine = mood === "grim" && kind === "arrival";
+  const depth = shrine ? -1.12 : z;
   const h = put(
     main,
     x,
-    z,
-    main === "watch" ? 0.94 : wide ? 1 : 0.95,
+    depth,
+    shrine ? 0.6 : main === "watch" ? 0.94 : wide ? 1 : 0.95,
     wide ? Math.PI / 2 : rng.next() * 0.66 - 0.33,
   );
-  if (second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
+  if (second === "candles" && main === "altar") put(second, x, depth, 0.81, 0, h - 0.04);
   else if (second === "hearth") put(second, 0, 0, 1, 0.35);
   else
     put(
