@@ -1,5 +1,19 @@
 import * as THREE from "three";
 import type { ControllerState } from "./FirstPersonController";
+import { FOOT_CLEARANCE } from "./VerticalMotion";
+import { PACE } from "../game/PaceTuning";
+
+// The shadow and the skinned body share the same pivot, even when the
+// legs are outside the view. Breathing, shake and bob move the eye only.
+export function runnerScale(p: ControllerState) {
+  const height = p.position.y - p.jumpHeight - FOOT_CLEARANCE - PACE.slide.crouch * p.slideDepth;
+  return THREE.MathUtils.clamp(height / 1.52, 0.44, 1);
+}
+
+export function runnerSetback(p: ControllerState, scale: number) {
+  // The low slide drops the waist into the wider bottom of the frustum.
+  return scale * (0.235 + 0.16 * THREE.MathUtils.smoothstep(p.slideDepth, 0.38, 0.86));
+}
 
 // The rig faces +Z. Bone translations stay fixed, including the slight
 // outward splay between hip, knee and ankle.
@@ -83,11 +97,6 @@ export class RunnerLegs {
     this.spine = root.getObjectByName("Spine")!;
     this.hips = root.getObjectByName("Hips")!;
     this.legs = [new Leg(root, "R"), new Leg(root, "L")];
-  }
-
-  // The low slide drops the waist into the wider bottom of the frustum.
-  get eyeOffset() {
-    return 0.235 + 0.16 * THREE.MathUtils.smoothstep(-this.hips.position.y, 0.38, 0.66);
   }
 
   reset() {

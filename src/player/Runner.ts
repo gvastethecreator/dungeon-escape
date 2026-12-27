@@ -2,9 +2,8 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
-import { PACE } from "../game/PaceTuning";
 import type { ControllerState } from "./FirstPersonController";
-import { RunnerLegs } from "./RunnerLegs";
+import { RunnerLegs, runnerScale, runnerSetback } from "./RunnerLegs";
 import { FOOT_CLEARANCE } from "./VerticalMotion";
 
 const runner = await loadModel("/assets/models/runner.glb");
@@ -146,11 +145,8 @@ export class Runner {
     else if (name === "stand" || name === "crouch") time %= action.getClip().duration;
     this.sample(name, time, dt, phase);
     this.root.rotation.y = Math.PI + p.lookYaw;
-    // Use the controller's height. Breathing, shake and head bob move the eye only.
-    const floor = p.jumpHeight + FOOT_CLEARANCE;
-    const height = p.position.y - floor - PACE.slide.crouch * p.slideDepth;
-    const scale = THREE.MathUtils.clamp(height / 1.52, 0.44, 1);
-    const behind = this.stride.eyeOffset * scale;
+    const scale = runnerScale(p);
+    const behind = runnerSetback(p, scale);
     // Below the knee the torch cone clears the shrunken first-person mesh.
     // Return more of its diffuse bounce as the eye approaches the lit floor.
     const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
@@ -158,7 +154,7 @@ export class Runner {
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(
       p.position.x + Math.sin(p.lookYaw) * behind,
-      0.951 * scale + floor,
+      0.951 * scale + p.jumpHeight + FOOT_CLEARANCE,
       p.position.z + Math.cos(p.lookYaw) * behind,
     );
     this.stride.pose(p, dt);

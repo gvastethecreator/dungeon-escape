@@ -8,6 +8,8 @@ import { ENEMY_VISUAL_METRICS, ENEMY_VISUAL_METRIC_FRAME_SIZE } from "./EnemyVis
 import { response } from "./PowerReactions";
 import type { Emitter } from "../systems/LightVolume";
 import type { ControllerState } from "../player/FirstPersonController";
+import { runnerScale, runnerSetback } from "../player/RunnerLegs";
+import { FOOT_CLEARANCE } from "../player/VerticalMotion";
 
 // Sixteen poses per loadout by eight bearings, baked from the same skinned runner as the view.
 const runnerMap =
@@ -299,8 +301,15 @@ export class CastShadows {
   }
 
   private projectRunner(target: Receiver, p: ControllerState, light: Emitter, strength: number) {
-    const { x, z } = p.position;
-    const cycle = (p.stridePhase / (2 * Math.PI)) % 1;
+    const scale = runnerScale(p);
+    const behind = runnerSetback(p, scale);
+    const sin = Math.sin(p.lookYaw);
+    const cos = Math.cos(p.lookYaw);
+    const x = p.position.x + sin * behind;
+    const z = p.position.z + cos * behind;
+    if (Math.hypot(light.x - x, light.z - z) < 0.12) return;
+    const backwards = p.velocityX * sin + p.velocityZ * cos > p.speed * 0.2;
+    const cycle = (p.stridePhase / (2 * Math.PI) + (backwards ? 0.5 : 0)) % 1;
     // The atlas has eight-row banks for empty, torch, level gun and lowered gun.
     let pose = 0;
     if (p.sliding) pose = 3;
@@ -315,10 +324,10 @@ export class CastShadows {
     // The feet sit at 91% of each square. Keep clear of the player's own tile seam.
     target.project(
       x,
-      0.93 + p.jumpHeight,
+      0.93 * scale + p.jumpHeight + FOOT_CLEARANCE,
       z,
-      2.26,
-      2.26,
+      2.26 * scale,
+      2.26 * scale,
       (col + (pose % 2) * 8) / 16,
       (31 - row) / 32,
       1 / 16,
