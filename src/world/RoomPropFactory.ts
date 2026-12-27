@@ -4,6 +4,7 @@ import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
+import { officeDuct } from "./OfficeFittings";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
   bevelBoxGeometry,
@@ -1491,6 +1492,7 @@ export function serviceColumn(materials: DungeonMaterials, office: boolean, heig
           position: [side * 0.29, (i * height) / 8, 0],
         });
   }
+  if (office) officeDuct(pieces, height);
   root.add(mesh(mergePlaced(pieces), trim, "Post fittings"));
   const core = mesh(bevelBoxGeometry([0.64, height, 0.63], 0.035), shell, "Clad post");
   core.position.y = height / 2;

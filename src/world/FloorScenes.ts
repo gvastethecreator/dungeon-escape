@@ -14,6 +14,8 @@ import { deposit } from "./SurfaceWear";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
+import { grimVigils } from "./GrimVigils";
+import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -194,6 +196,11 @@ export function dressFloor(floor: Floor) {
     const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
     const corner =
       walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
+    if (mood === "backrooms" && !hazard && !prop && walls.length === 1 && !(mask & Bit.Objective)) {
+      const [dx, dz] = walls[0]!;
+      carpetWear(mark, p, dx, dz);
+      dampSkirting(marks, p, dx, dz, tile);
+    }
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
     if (!hazard && (walls.length || pile)) {
@@ -339,7 +346,14 @@ export function dressFloor(floor: Floor) {
     variants.set(kind, variant + 1);
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
-    const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
+    const scene =
+      mood === "backrooms"
+        ? {
+            bounds: groups.officeSite(place, variant),
+            contacts: [],
+            wicks: [],
+          }
+        : abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     anchor.userData.wicks = scene.wicks;
@@ -348,6 +362,20 @@ export function dressFloor(floor: Floor) {
     if (kind === "cell") debris.wall(x - 0.954 * Math.sin(yaw), z - 0.954 * Math.cos(yaw), yaw);
     mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
     debris.trail(x, z, yaw, kind);
+    if (mood === "backrooms") {
+      looseForms(groups, x, z, yaw, variant);
+      if (kind === "barricade") {
+        const dx = Math.round(Math.cos(yaw)),
+          dy = -Math.round(Math.sin(yaw));
+        for (const side of [-1, 1]) {
+          const bay = { x: cell.x + side * dx, y: cell.y + side * dy };
+          if (!clear(bay) || occupancy.hasAny(bay.x, bay.y, Bit.Objective | Bit.Object)) continue;
+          const p = gridToWorld(dungeon, bay, tile);
+          floor.rim(p.x, p.z, yaw);
+          break;
+        }
+      }
+    }
     props.endCell(x, z);
     debris.endCell(x, z);
     if (staged && room.role === "room") {
@@ -417,7 +445,8 @@ export function dressFloor(floor: Floor) {
         break;
       }
       if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
-      let fallenChair = mood === "backrooms" && kind !== "store" && kind !== "cell";
+      let fallenChair =
+        mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
       for (const door of doors) {
         // Stagger the two low groups on opposite shoulders of the route.
         for (const side of [-1, 1]) {
@@ -484,6 +513,7 @@ export function dressFloor(floor: Floor) {
         }
       }
   }
+  if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

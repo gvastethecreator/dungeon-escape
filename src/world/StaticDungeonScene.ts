@@ -1,5 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { reclaimed } from "./RoomGroups";
+import { grimPillar, stainOssuaries } from "./GrimPillar";
+import { ballast, officeModel } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -1739,28 +1741,43 @@ export class StaticDungeonScene {
         const service =
           kind === "pillar" &&
           (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
+        const office = this.activeMood.id === "backrooms" && (furniture || kind === "high-chair");
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
-        const shape = ice ? kind + variant : kind;
+        const grimCoffin = this.activeMood.id === "grim" && (kind === "coffin" || kind === "sarco");
+        const memorial = kind === "pillar" && this.activeMood.id === "grim";
+        const broken = memorial && room.role === "exit" && cell.y < room.center.y;
+        const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
-          const template = service
-            ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
-            : furniture
-              ? ancientFurniture(kind)
-              : (reclaimed(kind) ??
-                createRoomProp(
-                  ice ? { ...cell, v: variant } : cell,
-                  this.materials,
-                  this.textureSink,
-                ));
+          const template = office
+            ? officeModel(
+                this.materials,
+                kind === "bookshelf" ? 1 : 0,
+                kind === "high-chair" ? "chair" : "archive",
+              )
+            : memorial
+              ? grimPillar(broken)
+              : service
+                ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+                : furniture
+                  ? ancientFurniture(kind)
+                  : (reclaimed(kind, grimCoffin) ??
+                    createRoomProp(
+                      ice ? { ...cell, v: variant } : cell,
+                      this.materials,
+                      this.textureSink,
+                    ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture || service ? key : `map-prop/v1:${shape}`,
+              catalogKey:
+                office || furniture || service || memorial || grimCoffin
+                  ? key
+                  : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
@@ -1783,14 +1800,14 @@ export class StaticDungeonScene {
               bounds.union(geometry.boundingBox!);
             }
             prop = { bounds, batches };
-            if (furniture) fitAncientFootprint(prop.bounds, kind);
+            if (furniture && !office) fitAncientFootprint(prop.bounds, kind);
             this.mapProps.set(key, prop);
           } finally {
             disposeTemplateGeometries(template);
           }
         }
         const scale =
-          furniture || service
+          office || furniture || service
             ? 1
             : dungeon.options.circuit === "campaign" && kind === "banner"
               ? 1.12
@@ -1892,6 +1909,7 @@ export class StaticDungeonScene {
         entries.push({ cell: seatCell, matrix });
         placements.set(shape, entries);
         if (
+          office ||
           kind === "pillar" ||
           kind === "grave" ||
           kind === "sarco" ||
@@ -1981,6 +1999,7 @@ export class StaticDungeonScene {
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+            if (this.activeMood.id === "grim" && kind === "ossuary-cabinet") stainOssuaries(batch);
             registerSkulls(this.currentResidentFloor!.root, batch);
             batch.instanceMatrix.needsUpdate = true;
             this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
@@ -2438,7 +2457,12 @@ export class StaticDungeonScene {
           root.position.z += dz * this.tileSize;
         }
       }
-      root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
+      if (cell.x === dungeon.exit.x && cell.y === dungeon.exit.y) {
+        const { yaw } = gateApproach(dungeon);
+        root.position.x += Math.sin(yaw) * 1.63;
+        root.position.z += Math.cos(yaw) * 1.63;
+        root.rotation.y = yaw;
+      } else root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
 
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 0.48), this.materials.iron);
       frame.name = "Fluorescent fixture frame";
@@ -2455,7 +2479,7 @@ export class StaticDungeonScene {
       panel.position.y = -0.065;
       // A central ballast separates the two tubes. The cone shares the
       // ceiling fixture transform and terminates at the carpet.
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.042, 0.036), this.materials.iron);
+      const rail = new THREE.Mesh(ballast(index), this.materials.iron);
       rail.position.y = -0.072;
       root.add(frame, panel, rail);
 

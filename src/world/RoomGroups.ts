@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { createDungeonProp } from "./DungeonPropKit";
+
+import { officeModel, officePiece, type OfficePiece } from "./OfficeFittings";
 import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -9,7 +10,7 @@ import { salvagePart, salvageMaterial, type Piece } from "./AbandonedPlaces";
 
 // The floor batch and individual map sockets share these arrangements.
 // Centre each tilted scan on its actual footprint, not the rotated AABB.
-export function reclaimed(kind: string) {
+export function reclaimed(kind: string, grim = false) {
   const group = new THREE.Group();
   function set(
     mesh: THREE.Mesh,
@@ -81,7 +82,10 @@ export function reclaimed(kind: string) {
       // salvage atlas. Their relief picks up the hand light from either side.
       for (const end of [-1, 1])
         set(salvage("planks"), 0, 0.035, end * 0.911, 1.04, 0.675, 0.096, (-end * Math.PI) / 2);
-      set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
+      if (grim) {
+        set(salvage("planks"), 0, 0.69, 0, 1.01, 0.16, 1.81, 0, 0.06);
+        set(salvage("bones"), -0.1, 0.75, -0.49, 0.62, 0.23, 0.54, 0, -0.47);
+      } else set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
       break;
     case "table":
       set(ancientFurniture("bookshelf").children[0] as THREE.Mesh, 0, 0, 0, 1.73, 1.22, 0.64);
@@ -117,14 +121,14 @@ const desks: Record<ScenePlace["kind"], Fixture> = {
   camp: "bench",
   barricade: "crates",
 };
-const leavings: Record<DungeonMoodId, readonly Piece[]> = {
+const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = {
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
   ash: ["rocks", "planks", "bones"],
   fungal: ["roots", "bones", "shards"],
   frost: ["sacks", "rocks", "bag"],
   verdant: ["roots", "shards", "planks"],
-  backrooms: ["bag", "planks", "sacks"],
+
   sunken: ["planks", "roots", "bowl"],
   obsidian: ["shards", "rocks", "bones"],
   molten: ["rocks", "shards", "sacks"],
@@ -134,7 +138,7 @@ const leavings: Record<DungeonMoodId, readonly Piece[]> = {
 // Bake existing carpentry into a single spatially culled material batch.
 // Cache only within a floor build: the source meshes never go into the scene.
 export class RoomGroups extends SceneGeometry {
-  private readonly models = new Map<Fixture, THREE.Group>();
+  private readonly models = new Map<string, THREE.Group>();
   constructor(
     private readonly materials: DungeonMaterials,
     private readonly mood: DungeonMoodId,
@@ -150,28 +154,14 @@ export class RoomGroups extends SceneGeometry {
     cell: { x: number; z: number },
   ) {
     const { kind, x, z, yaw } = place;
-    const office = this.mood === "backrooms";
-    let key = desks[kind];
-    if (office)
-      key =
-        (
-          {
-            remains: "chair",
-            cell: "bench",
-            altar: "table",
-            workshop: "table",
-            nest: "chair",
-            vigil: "bench",
-            store: "table",
-            barricade: "chair",
-            archive: "table",
-          } as Partial<Record<ScenePlace["kind"], Fixture>>
-        )[kind] ?? key;
-    else {
+    if (this.mood === "backrooms") {
+      return this.furniture(officePiece(kind), variant, x, z, yaw, false);
+    } else {
+      let key = desks[kind];
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       let source = this.models.get(key);
       if (!source) {
-        source = reclaimed(key)!;
+        source = reclaimed(key, this.mood === "grim")!;
         this.models.set(key, source);
       }
       const shelf = key === "table" || key === "lectern";
@@ -219,28 +209,37 @@ export class RoomGroups extends SceneGeometry {
       props.endCell(x, z);
       return bounds;
     }
-    return this.furniture(key, variant, x, z, yaw, false);
+  }
+
+  // Keep the first file spill and the abandoned seat low. Campaign rooms
+  // already get a standing workstation in the adjacent, checked bay.
+  officeSite(place: ScenePlace, variant: number) {
+    const { kind, x, z, yaw } = place;
+    if (kind === "remains") {
+      this.overturnedChair(x, z, yaw, variant);
+      return [];
+    }
+    if (kind === "altar" || kind === "table" || kind === "archive") {
+      this.furniture("tray", variant, x, z, yaw, false);
+      return [];
+    }
+    return [this.furniture(officePiece(kind), variant, x, z, yaw, false)];
   }
 
   private furniture(
-    key: Fixture,
+    key: OfficePiece,
     variant: number,
     x: number,
     z: number,
     yaw: number,
     fallen: boolean,
   ) {
-    let template = this.models.get(key);
+    const id = key + (variant % 3);
+    let template = this.models.get(id);
     if (!template) {
-      template = createDungeonProp(key, this.materials, variant % 3);
-      if (key === "table" && this.mood === "backrooms") {
-        const chair = createDungeonProp("chair", this.materials, variant % 3);
-        chair.position.set(-0.48, 0, 0.79);
-        chair.rotation.y = Math.PI + 0.24;
-        template.add(chair);
-      }
+      template = officeModel(this.materials, variant % 3, key);
       template.updateMatrixWorld(true);
-      this.models.set(key, template);
+      this.models.set(id, template);
     }
     const box = new THREE.Box3().setFromObject(template, true);
     const roll = new THREE.Matrix4().makeRotationZ(fallen ? Math.PI / 2 : 0);
@@ -262,19 +261,7 @@ export class RoomGroups extends SceneGeometry {
       const g = o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const base = new THREE.Matrix4().multiplyMatrices(matrix, o.matrixWorld);
-      const tint =
-        o.material === this.materials.iron
-          ? 0x777979
-          : this.mood === "backrooms"
-            ? 0xe5d6a4
-            : 0xf3eeee;
-      if (o instanceof THREE.InstancedMesh) {
-        const m = new THREE.Matrix4();
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, m);
-          this.append(g, m.premultiply(base), tint);
-        }
-      } else this.append(g, base, tint);
+      this.append(g, base, o.userData.tint);
     });
     this.endCell(x, z);
     return bounds;
@@ -306,10 +293,13 @@ export class RoomGroups extends SceneGeometry {
     this.furniture("chair", variant, x, z, yaw + variant * 0.67, true);
   }
   remnants(batch: SceneGeometry, x: number, z: number, yaw: number, index: number) {
+    if (this.mood === "backrooms") {
+      this.furniture("tray", index, x, z, yaw + index * 0.59, false);
+      return;
+    }
     const parts = leavings[this.mood];
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
-    const count = this.mood === "backrooms" ? 1 + (index % 2) : 3;
-    for (let j = 0; j < count; j++) {
+    for (let j = 0; j < 3; j++) {
       const g = salvagePart(parts[(index + j) % parts.length]!);
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());

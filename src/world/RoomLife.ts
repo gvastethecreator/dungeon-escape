@@ -183,8 +183,11 @@ export class RoomLife {
         gain: 0,
       });
     }
+    // The Grim plinth sits back against the wall, away from the floor scatter.
+    const flame = this.mood === "grim" && kind === "arrival" && wicks[0];
     this.sites.push({
       ...place,
+      ...(flame && { x: flame.x, z: flame.z }),
       y: wicks.length ? wicks[0]!.y + 0.085 : place.kind === "camp" ? 0.32 : 0.48,
       phase: Math.abs(sin(place.x * 12.73 + place.z * 3.41)) * 37,
       wicks,
@@ -519,6 +522,7 @@ export class RoomLife {
         pz = z + cos(yaw) * 1.03;
       if (
         (damp && (entry || kind === "store" || kind === "nest")) ||
+        (this.mood === "backrooms" && kind === "barricade") ||
         ((this.mood === "ancient" || this.mood === "iron") &&
           (kind === "cell" || kind === "workshop"))
       ) {
@@ -528,6 +532,7 @@ export class RoomLife {
         entry ||
         kind === "workshop" ||
         kind === "barricade" ||
+        (this.mood === "grim" && kind === "vigil" && s.wicks.length > 0) ||
         kind === "altar" ||
         kind === "nest"
       ) {
