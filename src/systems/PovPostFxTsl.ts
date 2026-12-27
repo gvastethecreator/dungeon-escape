@@ -2,6 +2,7 @@
  * WGP-18: TSL / RenderPipeline path for PovPostFx (WebGPU).
  * WGP-19: CRT history ping-pong for the WebGPU path.
  */
+import { roomAirWGSL } from "./RoomAir";
 import { powerWGSL } from "./PowerSurface";
 import type { PovPostFx } from "./PovPostFx";
 import * as THREE from "three";
@@ -53,6 +54,7 @@ import {
   POV_VIGNETTE_STRENGTH,
 } from "./PovPostFxShared";
 
+const scatterRoom = wgslFn(roomAirWGSL);
 const shadePower = wgslFn(powerWGSL);
 
 /**
@@ -68,6 +70,12 @@ export interface PovPostFxTslUniformState {
   depth?: any;
   uAir: any;
   uClip: any;
+  flame: any;
+  tint: any;
+  rays: any;
+  ports: any;
+  volume: any;
+  shaft: any;
   uCrtEnabled: any;
   uCrtHalation: any;
   uCrtPersistence: any;
@@ -111,6 +119,12 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     ],
     uAir: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uClip: uniform(new THREE.Vector2()),
+    flame: uniform(p.volume.flame),
+    tint: uniform(p.volume.tint),
+    rays: uniform(p.volume.rays),
+    ports: uniform(p.volume.ports),
+    volume: texture(p.volume.texture),
+    shaft: uniform(p.volume.source),
     uCrtEnabled: uniform(1),
     uCrtHalation: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.halation),
     uCrtPersistence: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.persistence),
@@ -349,6 +363,49 @@ function buildCompositeNode(
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
     const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));
+    const slice = clamp(distanceZ.div(0.7), 0, 22.999).toVar();
+    const q = vec2(uvG.x, clamp(uvG.y.oneMinus(), 0.014, 0.986).add(floor(slice)).div(24));
+    const air: any = mix(
+      u.volume.sample(q).rgb,
+      u.volume.sample(q.add(vec2(0, 1 / 24))).rgb,
+      fract(slice),
+    );
+    const openAir = float(1).toVar();
+    If(
+      u.shaft.w
+        .abs()
+        .greaterThan(0)
+        .and(max(air.r, max(air.g, air.b)).greaterThan(0.015)),
+      () => {
+        for (let k = 1; k <= 5; k++) {
+          const hit = u.depth
+            .sample(mix(uvG, vec2(u.shaft.x, u.shaft.y.oneMinus()), float(k * 0.16)))
+            .level(0).x;
+          const depth = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, hit));
+          openAir.subAssign(
+            u.shaft.w
+              .abs()
+              .mul(0.196)
+              .mul(smoothstep(0.025, 0.27, u.shaft.z.sub(depth))),
+          );
+        }
+      },
+    );
+    const integratedAir: any = scatterRoom(
+      vec2(uvG.x, uvG.y.oneMinus()),
+      distanceZ,
+      openAir,
+      u.rays,
+      u.ports,
+      u.flame,
+      u.tint,
+      air,
+      u.shaft,
+      value,
+    );
+    const scatterLight = integratedAir
+      .mul(smoothstep(0.42, 1.1, distanceZ))
+      .mul(smoothstep(0.38, 1.34, peak).oneMinus());
     const toned = mix(
       limited,
       vec3(value),
@@ -357,6 +414,7 @@ function buildCompositeNode(
       .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
       .mul(dark.mul(mix(float(-0.12), float(-0.05), smoothstep(2.3, 5.5, distanceZ))).add(1))
       .mul(smoothstep(0.56, 1.32, optical).mul(dark).mul(0.24).oneMinus())
+      .add(scatterLight)
       .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0016))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
     const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);

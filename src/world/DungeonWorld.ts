@@ -290,7 +290,7 @@ export class DungeonWorld {
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
   private readonly localLight = new LocalLightGrid();
-  get airLight(): Pick<LocalLightGrid, "sampleAir"> {
+  get airLight(): Pick<LocalLightGrid, "sampleAir" | "volume"> {
     return this.localLight;
   }
   private readonly handLight = new THREE.Vector3();
@@ -1831,6 +1831,7 @@ export class DungeonWorld {
       this.handLight,
       this.shotgunFlash,
       this.mirrorLight,
+      this.gateOpen ? null : this.exitPosition,
     );
   }
 

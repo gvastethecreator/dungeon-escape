@@ -593,16 +593,10 @@ describe("StaticDungeonScene", () => {
       ).toHaveLength(1);
       expect(classic.ambientBeams).toHaveLength(2);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
-      const ambientMaterial = classic.ambientBeams[0]!.material as THREE.ShaderMaterial;
-      expect(ambientMaterial.blending).toBe(THREE.NormalBlending);
-      expect(ambientMaterial.fog).toBe(true);
-      expect(ambientMaterial.toneMapped).toBe(true);
-      expect(classic.ambientBeams[0]!.userData.screenSpace).toBe(false);
-      expect(classic.ambientBeams[0]!.userData.profile).toBe("retro-crossed-strata");
-      expect(classic.ambientBeams[0]!.geometry.userData.closedVolume).toBe(false);
-      expect(classic.ambientBeams[0]!.geometry.userData.triangles).toBe(36);
-      expect(ambientMaterial.fragmentShader).toContain("#include <tonemapping_fragment>");
-      expect(ambientMaterial.fragmentShader).toContain("#include <colorspace_fragment>");
+      const anchor = classic.ambientBeams[0]!;
+      expect(anchor).toBeInstanceOf(THREE.Group);
+      expect(anchor.userData.sourceRadius).toBeGreaterThan(0);
+      expect(anchor.getObjectByName("Ceiling light grate")).toBeDefined();
       expect(classic.gateBeam?.userData.profile).toBe("retro-crossed-strata");
       expect(classic.gateBeam?.geometry.userData.closedVolume).toBe(false);
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(

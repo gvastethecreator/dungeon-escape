@@ -405,6 +405,7 @@ if (playRendererHandle.isWebGpuRenderer) {
 }
 // Start linking the scene-independent passes while preparing the textures,
 // dungeon and actors. Keep failures on the regular warmup error path.
+world.airLight.volume = povPost.power.volume;
 const compositeReady =
   webGlRenderer && renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup
     ? (welcomeGraphics?.composite ??
@@ -3344,7 +3345,9 @@ function syncVolumeControl(
   output.value = `${percent}%`;
 }
 
-function syncTextureSmoothingUi(): void {
+function syncGraphicsOptions(): void {
+  povPost.power.volume.fine = userSettings.detailedLight;
+  setToggleValue(elements.detailedLightToggle, userSettings.detailedLight, "HIGH", "LOW");
   setToggleValue(elements.textureSmoothingToggle, userSettings.textureSmoothing, "ON", "OFF");
   elements.textureSmoothingToggle.title = userSettings.textureSmoothing
     ? "Use crisp texture filtering"
@@ -3423,19 +3426,23 @@ elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
 elements.effectsVolume.addEventListener("change", () => playCue("uiTick"));
+elements.detailedLightToggle.addEventListener("click", () => {
+  updateUserSettings({ detailedLight: !userSettings.detailedLight });
+  syncGraphicsOptions();
+});
 elements.textureSmoothingToggle.addEventListener("click", () => {
   const textureSmoothing = !userSettings.textureSmoothing;
   updateUserSettings({ textureSmoothing });
   textureRegistry.setSmoothing(textureSmoothing);
   const textureCount = textureRegistry.diagnostics().registered;
-  syncTextureSmoothingUi();
+  syncGraphicsOptions();
   setStatus(`Texture smoothing ${textureSmoothing ? "on" : "off"} · ${textureCount} textures.`);
 });
 syncAudioToggleUi();
 syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
 syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
 bindSettingsPages(syncLookSensitivityUi, setStatus);
-syncTextureSmoothingUi();
+syncGraphicsOptions();
 
 elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(rebuildCurrentMap);
@@ -4384,6 +4391,7 @@ function frame(now: number): void {
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
   world.updateSight(simulationActive || crossing ? camera : null);
+
   povPost.render(renderer, scene, camera);
 
   threeRenderCount += 1;

@@ -51,6 +51,8 @@ export interface BiomeParticleUniformHandles {
   uViewer: { value: THREE.Vector3 };
   uWake: { value: number };
   uDraft: { value: number };
+  uPool: { value: THREE.Vector4 };
+  uPoolB: { value: THREE.Vector4 };
   uLamp: { value: THREE.Color };
 }
 

@@ -59,6 +59,7 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
   uniform float uTurbulence;
   uniform float uWallHeight;
   uniform vec3 uViewer;
+  uniform vec4 uPool,uPoolB;uniform vec3 uLamp;
   uniform float uWake;
   uniform float uDraft;
   varying float vLamp;
@@ -146,6 +147,8 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
     vAlpha = uOpacity * max(0.56, alphaPulse) * (0.78 + aPhase * 0.22);
     // Only motes close to the flame catch the warm or icy side light.
     vLamp = 1.0 - smoothstep(0.55,3.85,length(mvPosition.xyz - vec3(0.42,-0.24,-0.98)));
+    float lit=max(vLamp*length(uLamp),max(step(.001,uPool.w)*(1.-smoothstep(.18,1.,distance(worldPosition.xyz,uPool.xyz)*uPool.w)),step(.001,uPoolB.w)*(1.-smoothstep(.18,1.,distance(worldPosition.xyz,uPoolB.xyz)*uPoolB.w))));
+    vAlpha*=smoothstep(.025,.59,lit);
     vTint = aTint;
     vPhase = phase;
     vDepthFade = smoothstep(0.35, 0.9, depth) * (1.0 - smoothstep(13.0, 24.0, depth));
@@ -242,6 +245,8 @@ function makeBiomeParticleUniforms(
     uViewer: { value: new THREE.Vector3() },
     uWake: { value: layer.wake },
     uDraft: { value: 0 },
+    uPool: { value: new THREE.Vector4() },
+    uPoolB: { value: new THREE.Vector4() },
     uLamp: { value: new THREE.Color(0) },
   };
 }

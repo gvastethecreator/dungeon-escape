@@ -35,7 +35,7 @@ export interface ResidentFloorRuntime {
   /** Fires and related LOD/LOS state are authored and updated by one floor only. */
   readonly fires: readonly StaticFireEffect[];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[];
-  readonly ambientBeams: readonly THREE.Mesh[];
+  readonly ambientBeams: readonly THREE.Object3D[];
   readonly keyBeams: readonly THREE.Mesh[];
   readonly hazardCells: ReadonlySet<string>;
   readonly hazardTileSystem: HazardTileSystem | null;
@@ -89,8 +89,8 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   private readonly mutableCeilingBiomeSprites: StaticCeilingBiomeSprite[] = [];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[] =
     this.mutableCeilingBiomeSprites;
-  private readonly mutableAmbientBeams: THREE.Mesh[] = [];
-  readonly ambientBeams: readonly THREE.Mesh[] = this.mutableAmbientBeams;
+  private readonly mutableAmbientBeams: THREE.Object3D[] = [];
+  readonly ambientBeams: readonly THREE.Object3D[] = this.mutableAmbientBeams;
   private readonly mutableKeyBeams: THREE.Mesh[] = [];
   readonly keyBeams: readonly THREE.Mesh[] = this.mutableKeyBeams;
   private readonly mutableHazardCells = new Set<string>();
@@ -191,7 +191,7 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
     this.mutableCeilingBiomeSprites.push(sprite);
   }
 
-  registerAmbientBeam(beam: THREE.Mesh): void {
+  registerAmbientBeam(beam: THREE.Object3D): void {
     this.assertActive();
     this.mutableAmbientBeams.push(beam);
   }

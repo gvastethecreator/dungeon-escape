@@ -68,7 +68,10 @@ describe("FixedSceneEffects", () => {
     };
     const gateBeam = createVolumetricBeam();
     const keyBeam = createVolumetricBeam();
-    const ambientBeam = createVolumetricBeam();
+    const ambientBeam = new THREE.Group();
+    const hook = new THREE.Group();
+    hook.name = "Swinging hook";
+    ambientBeam.add(hook);
     const liquidMaterial = createLiquidMaterial("pool");
     const effects = new FixedSceneEffects();
 
@@ -106,7 +109,8 @@ describe("FixedSceneEffects", () => {
     expect(fire.currentLightFactor).toBeGreaterThan(0.4);
     expect((halo.material as THREE.ShaderMaterial).uniforms.uTime.value).toBe(2.9);
 
-    for (const beam of [gateBeam, keyBeam, ambientBeam]) {
+    expect(hook.rotation.z).not.toBe(0);
+    for (const beam of [gateBeam, keyBeam]) {
       expect((beam.material as THREE.ShaderMaterial).uniforms.uTime.value).toBe(2.5);
     }
     expect((liquidMaterial.userData.liquidTime as { value: number }).value).toBe(2.5);

@@ -1,7 +1,9 @@
+import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
 import { mapInk } from "./MapInk";
 import { powerGrain } from "./PowerGrain";
+import { roomAirGLSL } from "./RoomAir";
 import { powerGLSL } from "./PowerSurface";
 import * as THREE from "three";
 
@@ -101,6 +103,7 @@ export class PovPostFx {
   private readonly grain = powerGrain();
   readonly grainReady = this.grain.ready;
   readonly power = {
+    volume: new LightVolume(),
     hurt: new HurtFilm(),
     clock: new THREE.Vector4(-1, -1, 0, 1),
     relic: new THREE.Vector4(0, 0, 0, 0),
@@ -179,6 +182,12 @@ export class PovPostFx {
       uniforms: {
         uScreen: { value: false },
         uAir: { value: this.air },
+        uVolume: { value: this.power.volume.texture },
+        uFlame: { value: this.power.volume.flame },
+        uTint: { value: this.power.volume.tint },
+        uRays: { value: this.power.volume.rays },
+        uPorts: { value: this.power.volume.ports },
+        uShaft: { value: this.power.volume.source },
         uClip: { value: this.clip },
         tDiffuse: { value: this.sceneTarget.texture },
         ublessings: { value: this.power.blessings },
@@ -251,6 +260,10 @@ export class PovPostFx {
         uniform float uHeatwave;
         uniform float uWaterWarp;
         uniform vec4 uAir;
+        uniform sampler2D uVolume; uniform vec4 uShaft;
+        uniform vec4 uFlame;uniform vec3 uTint;
+        uniform mat4 uRays,uPorts;
+        ${roomAirGLSL}
         uniform vec2 uClip;
         uniform float uToxinGreen;
         uniform float uIceBlue;
@@ -424,6 +437,19 @@ export class PovPostFx {
             float scatter = dark*smoothstep(0.0007,0.023,luma(surround));
             gradedColor *= 1.0 - 0.24 * smoothstep(0.56,1.32,optical) * dark;
             gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0016);
+            // Bilinear XY and linear camera depth. Sample to the receiver,
+            // never to the background behind the hands or an enemy.
+            float slice=clamp(distanceZ/.7,0.,22.999);
+            vec2 q=vec2(uvG.x,(clamp(uvG.y,.014,.986)+floor(slice))/24.);
+            vec3 air=mix(texture2D(uVolume,q).rgb,texture2D(uVolume,q+vec2(0.,1./24.)).rgb,fract(slice));
+            float openAir=1.;
+            if(abs(uShaft.w)>0. && max(air.r,max(air.g,air.b))>.015) for(int k=1;k<=5;k++){
+              float t=float(k)*.16;
+              float hit=textureLod(uDepth,mix(uvG,uShaft.xy,t),0.).x;
+              float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
+              openAir-=.196*abs(uShaft.w)*smoothstep(.025,.27,uShaft.z-depth);
+            }
+            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,value)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;
@@ -647,7 +673,11 @@ export class PovPostFx {
   render(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     if (this.air.x > 0) {
       this.air.w = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0;
-      if (camera instanceof THREE.PerspectiveCamera) this.clip.set(camera.near, camera.far);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        this.clip.set(camera.near, camera.far);
+        camera.updateWorldMatrix(true, false);
+        this.power.volume.integrate(camera);
+      }
     }
     const { clock, relic, inverseVP, eye } = this.power;
     if (clock.x >= 0 || clock.y >= 0 || clock.z > 0 || relic.w > 0) {
@@ -982,6 +1012,7 @@ export class PovPostFx {
     this.power.hurt.texture.dispose();
     this.power.tile.dispose();
     this.power.ink.dispose();
+    this.power.volume.texture.dispose();
     if (this.programMode === "tsl") {
       this.tslPipeline?.dispose();
       return;
