@@ -532,7 +532,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       vec3 dye=mix(gold,vec3(1.0,.038,.29),step(objects[3].y,0.0));
       lit+=dye*leak*(.18+flash*.39)*rock*exp(-length(a.xz)*1.18)*(paving+wall);
     }
-    ${glsl ? "#ifndef PICKUPS" : ""}
+    ${glsl ? "#ifndef ENTRY" : ""}
     if(impacts[0].w>=0.0){
       float t = impacts[0].w;
       vec2 a = world.xz-impacts[0].xz;

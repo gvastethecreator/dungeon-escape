@@ -663,8 +663,8 @@ export class PovPostFx {
     const { clock, afflictions, omens, impacts, blessings, objects } = this.power;
     const wave = clock.y >= 0;
     if (clock.z !== 0) {
-      // Column w is the age, negative when inactive. Curses and key effects
-      // require the complete surface, including combinations with a rescue.
+      // Column w is the age, negative when inactive. Keep the complete
+      // surface for curses and overlapping rescue effects.
       const a = afflictions.elements;
       const hit = impacts.elements;
       if (
@@ -672,9 +672,7 @@ export class PovPostFx {
         a[7]! >= 0 ||
         a[11]! >= 0 ||
         a[15]! >= 0 ||
-        omens.elements[3]! >= 0 ||
-        hit[3]! >= 0 ||
-        hit[7]! >= 0
+        omens.elements[3]! >= 0
       )
         return this.material!;
       const b = blessings.elements;
@@ -685,6 +683,8 @@ export class PovPostFx {
         (b[7]! >= 0 && clock.y < 1) ||
         b[11]! >= 0 ||
         b[15]! >= 0 ||
+        hit[3]! >= 0 ||
+        hit[7]! >= 0 ||
         hit[15]! >= 0 ||
         (!wave && hit[11]! >= 0) ||
         omens.elements[11]! >= 0 ||
@@ -793,16 +793,19 @@ export class PovPostFx {
     const ready = Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
+      // A key can be taken immediately. Its draw must never synchronously
+      // query uniforms on the still-linking full curse and rescue program.
+      renderer.compileAsync(new THREE.Mesh(this.geometry!, this.pickupPass), this.fsCamera!),
     ]);
     void Promise.all(
-      [this.wavePass, this.pickupPass, active].map(async (material) => {
-        await renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!);
-        if (material === this.pickupPass) this.primePickup = true;
-      }),
+      [this.wavePass, active].map((material) =>
+        renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
+      ),
     ).catch((error: unknown) => {
       console.warn("Power shader warmup failed", error);
     });
     await ready;
+    this.primePickup = true;
   }
 
   /** During the stair walk, submit the next floor a few programs at a time.
@@ -925,12 +928,12 @@ export class PovPostFx {
         // The driver may defer work until the first actual draw.
         this.mesh!.material = this.entryPass ?? this.material!;
         this.renderGlsl(renderer, scene, camera);
-        // Prime the linked heal variant on the same framebuffer. Reuse the
+        // Prime the pickup and key variant on the same framebuffer. Reuse the
         // scene and depth textures, before the covered frame is replaced.
         if (this.primePickup) {
+          this.primePickup = false;
           this.mesh!.material = this.pickupPass!;
           renderer.render(this.fsScene!, this.fsCamera!);
-          this.primePickup = false;
         }
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
