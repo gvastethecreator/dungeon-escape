@@ -14,6 +14,7 @@ import {
   type DisplayPostFxTuning,
 } from "./DisplayPostFxTuning";
 import {
+  PERIPHERAL_SHADE,
   POV_CRT_RENDER_SCALE,
   POV_VIGNETTE_INNER_RADIUS,
   POV_VIGNETTE_STRENGTH,
@@ -184,10 +185,13 @@ export class PovPostFx {
         uAir: { value: this.air },
         uVolume: { value: this.power.volume.texture },
         uFlame: { value: this.power.volume.flame },
+        uThreshold: { value: this.power.volume.threshold },
+        uGateTint: { value: this.power.volume.gateTint },
         uTint: { value: this.power.volume.tint },
         uRays: { value: this.power.volume.rays },
         uPorts: { value: this.power.volume.ports },
         uShaft: { value: this.power.volume.source },
+        uMount: { value: this.power.volume.mount },
         uClip: { value: this.clip },
         tDiffuse: { value: this.sceneTarget.texture },
         ublessings: { value: this.power.blessings },
@@ -260,8 +264,8 @@ export class PovPostFx {
         uniform float uHeatwave;
         uniform float uWaterWarp;
         uniform vec4 uAir;
-        uniform sampler2D uVolume; uniform vec4 uShaft;
-        uniform vec4 uFlame;uniform vec3 uTint;
+        uniform sampler2D uVolume; uniform vec4 uShaft, uMount;
+        uniform vec4 uFlame, uThreshold;uniform vec3 uTint, uGateTint;
         uniform mat4 uRays,uPorts;
         ${roomAirGLSL}
         uniform vec2 uClip;
@@ -293,17 +297,19 @@ export class PovPostFx {
           return mask * grille;
         }
 
-        vec3 crtHalation(vec2 uv, vec3 center) {
-          vec2 glowStep = vec2(1.8, 1.5) / max(uResolution, vec2(1.0));
+        // Spread the existing four samples beyond 16:9. Scale offsets
+        // in screen space and limit light leaking from hot neighbours.
+        vec3 crtHalation(vec2 uv, vec3 center, float aspect, float wing) {
+          vec2 stepUV = vec2(1.8, 1.5) / uResolution;
+          vec2 pixel = vec2(1./aspect, 1.) / 1080.;
+          vec2 a = mix(vec2(stepUV.x, 0.), pixel * vec2(6., 3.), wing);
+          vec2 b = mix(vec2(0., stepUV.y), pixel * vec2(-2., 4.), wing);
           vec3 glow = center * 0.32;
-          glow += texture2D(tDiffuse, uv + vec2(glowStep.x, 0.0)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv - vec2(glowStep.x, 0.0)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv + vec2(0.0, glowStep.y)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv - vec2(0.0, glowStep.y)).rgb * 0.17;
-
-          float highlight = smoothstep(0.34, 0.92, luma(center));
-          if(uAir.x>0.0) return glow;
-          return glow * vec3(1.08, 0.91, 0.76) * highlight;
+          glow += texture2D(tDiffuse, uv + a).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv - a).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv + b).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv - b).rgb * 0.17;
+          return mix(glow, min(glow, center + .08), wing);
         }
 
         // Pincushion warp (edges pull outward): opposite of inward barrel.
@@ -312,7 +318,7 @@ export class PovPostFx {
         vec2 pincushion(vec2 uv, float k) {
           vec2 c = uv * 2.0 - 1.0;
           // Mild aspect correction so wide screens don't stretch the warp.
-          float aspect = uResolution.x / max(uResolution.y, 1.0);
+          float aspect = min(16.0 / 9.0, uResolution.x / max(uResolution.y, 1.0));
           c.x *= aspect;
           float r2 = dot(c, c);
           c *= 1.0 - k * r2;
@@ -386,6 +392,21 @@ export class PovPostFx {
           float maskG = step(0.0, uvG.x) * step(uvG.x, 1.0) * step(0.0, uvG.y) * step(uvG.y, 1.0);
           float maskB = step(0.0, uvB.x) * step(uvB.x, 1.0) * step(0.0, uvB.y) * step(uvB.y, 1.0);
 
+          // Bilinear colour must not borrow a bright foreground wall and
+          // expose it at the depth of the room behind it. At a depth step,
+          // use the same texel as the depth buffer for all three channels.
+          float z = texture2D(uDepth,uvG).x;
+          vec2 size = vec2(textureSize(uDepth, 0));
+          vec2 center = floor(uvG * size) + 0.5;
+          vec2 stepUV = sign(uvG * size - center) / size;
+          vec3 adjacent = vec3(texture2D(uDepth, uvG + vec2(stepUV.x, 0.)).x,
+                               texture2D(uDepth, uvG + vec2(0., stepUV.y)).x,
+                               texture2D(uDepth, uvG + stepUV).x);
+          vec3 jump = abs(adjacent - z);
+          if (gradeWeight > 0. && max(jump.x,max(jump.y,jump.z)) > uClip.x * 0.035) {
+            uvG = center / size;
+            uvR = uvB = uvG;
+          }
           float r = texture2D(tDiffuse, clamp(uvR, 0.0, 1.0)).r * maskR;
           vec4 sceneSample = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0));
           vec3 fallback = sceneSample.rgb;
@@ -397,7 +418,9 @@ export class PovPostFx {
           if (maskB < 0.5) b = fallback.b;
 
           vec3 baseColor = vec3(r, g, b);
-          vec3 surround = crtHalation(uvG, fallback);
+          float aspect = uResolution.x / uResolution.y;
+          float wing = smoothstep(0., max(.002, aspect - 16./9.), margin.x * aspect - 16./9.);
+          vec3 surround = crtHalation(uvG, fallback, aspect, wing);
           vec3 crtGlow = surround * uCrtEnabled * uCrtHalation;
           if(gradeWeight>0.0) {
             // Share the four CRT taps between edge diffusion and hot highlights.
@@ -405,7 +428,11 @@ export class PovPostFx {
             crtGlow *= bright;
             baseColor = mix(mix(baseColor,surround,0.12),fallback,bright) + surround*bright*0.055;
           }
+          else {
+            crtGlow *= vec3(1.08, .91, .76) * smoothstep(.34, .92, luma(fallback));
+          }
           baseColor += crtGlow;
+          baseColor = mix(baseColor, surround, wing);
           vec3 gradedColor=baseColor;
           if(uHurt.z>0.0){
             vec3 ghost=texture2D(tDiffuse,clamp(uvG+vec2(.029,.009)*swim,0.,1.)).rgb;
@@ -415,7 +442,6 @@ export class PovPostFx {
           gradedColor*=1.-edge*(uCriticalRed+uIceBlue*.26+uSpikeEdge*margin.y*.28);
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
           if(gradeWeight>0.0) {
-            float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
             float optical = distanceZ*uAir.w;
             float veil = smoothstep(0.12,1.35,optical);
@@ -443,13 +469,16 @@ export class PovPostFx {
             vec2 q=vec2(uvG.x,(clamp(uvG.y,.014,.986)+floor(slice))/24.);
             vec3 air=mix(texture2D(uVolume,q).rgb,texture2D(uVolume,q+vec2(0.,1./24.)).rgb,fract(slice));
             float openAir=1.;
-            if(abs(uShaft.w)>0. && max(air.r,max(air.g,air.b))>.015) for(int k=1;k<=5;k++){
+            // Fade the occlusion taps in. A binary cutoff stamps the edge
+            // of the air volume onto any overlapping skylight.
+            float cover=max(0.,-uShaft.w)*smoothstep(.015,.06,max(air.r,max(air.g,air.b)));
+            if(cover>0.) for(int k=1;k<=5;k++){
               float t=float(k)*.16;
               float hit=textureLod(uDepth,mix(uvG,uShaft.xy,t),0.).x;
               float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
-              openAir-=.196*abs(uShaft.w)*smoothstep(.025,.27,uShaft.z-depth);
+              openAir-=.196*cover*smoothstep(.025,.27,uShaft.z-depth);
             }
-            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,value)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
+            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,uThreshold,uGateTint)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;
@@ -486,6 +515,7 @@ export class PovPostFx {
           vignetteUv.x *= 0.82;
           float vignette = smoothstep(${POV_VIGNETTE_INNER_RADIUS.toFixed(2)}, 1.18, length(vignetteUv));
           gradedColor *= 1.0 - vignette * uVignette;
+          gradedColor *= 1. - wing * (${PERIPHERAL_SHADE} + grain * .012);
           if(uHurt.x>0.){
             vec4 paint=texture2D(uFilm,vec2(vUv.x,1.-vUv.y));
             gradedColor=mix(gradedColor,paint.rgb*paint.rgb,paint.a);

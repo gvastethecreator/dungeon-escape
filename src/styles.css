@@ -2185,7 +2185,10 @@ body {
 }
 /* Walking the floor */
 .play-hud {
-  inset: 30px;
+  /* Keep the HUD near the centre on ultrawide displays, independent of CSS zoom. */
+  --map-footer: 125px;
+  inset-block: calc(6dvh / var(--relic-scale));
+  inset-inline: calc(max(4.5vw, 50vw - 86dvh) / var(--relic-scale));
   --warmth: 0;
   z-index: 8;
   text-shadow:
@@ -2194,7 +2197,7 @@ body {
 }
 .play-vitals {
   position: absolute;
-  bottom: -22px;
+  bottom: -5px;
   left: 0;
   width: 88px;
   height: 124px;
@@ -2562,7 +2565,7 @@ kbd {
   right: 0;
   z-index: -1;
   width: 100%;
-  height: calc(100% - 108px);
+  height: calc(100% - var(--map-footer));
   padding: 80px 44px 42px;
   background: black;
   pointer-events: none;
@@ -2572,7 +2575,7 @@ kbd {
   padding-left: 375px;
 }
 .map-panel.is-expanded {
-  inset: 0 0 108px 0;
+  inset: 0 0 var(--map-footer) 0;
   width: auto;
   height: auto;
   padding: 80px 44px 42px;

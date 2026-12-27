@@ -7,10 +7,9 @@ import type { GameAudio } from "../audio/GameAudio";
 const breakables = {
   ...RELICS,
   oil: ["Oil Jug", "stone", null],
-  shell: ["Shell", "paper", null],
   "shell-box": ["Shell Box", "paper", null],
 } as const;
-type Breakable = Relic | Supply;
+type Breakable = Relic | Exclude<Supply, "shell">;
 
 // Provisional material Foley from the local library. No additional audio graph.
 const sounds = {

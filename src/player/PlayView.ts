@@ -4,7 +4,7 @@ import type { HurtState } from "../systems/HurtState";
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
-import { createSlideBoots } from "./SlideBoots";
+import { Runner } from "./Runner";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -54,8 +54,6 @@ export interface PlayViewFrame {
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
-  drop: number;
-  torchLanding: THREE.Vector3;
   hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
@@ -67,7 +65,7 @@ function recoil(age: number) {
 
 export class PlayView {
   private flameTime = 0;
-  private readonly boots = createSlideBoots();
+  readonly runner: Runner;
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -81,7 +79,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    ports.scene.add(this.boots);
+    this.runner = new Runner(ports.scene, this.torch.root, this.shotgun.root);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
@@ -96,6 +94,9 @@ export class PlayView {
     this.hazardHitBoost = 1;
   }
 
+  get muzzleOffset() {
+    return this.shotgun.muzzleOffset;
+  }
   get shellPort() {
     return this.shotgun.shellPort;
   }
@@ -123,7 +124,7 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
-    this.boots.visible = visible;
+    this.runner.warm(visible);
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
   }
@@ -133,7 +134,12 @@ export class PlayView {
     this.hitTrauma = 0;
     this.exhaustionTrauma = 0;
     this.shotgun.reset();
+    this.runner.reset();
     this.feel.reset();
+  }
+
+  get handMotion() {
+    return this.motion;
   }
 
   update(frame: PlayViewFrame): void {
@@ -187,21 +193,6 @@ export class PlayView {
     const jump = omens.elements[15]!;
     const depth = frame.player.slideDepth ?? 0;
     this.motion.landingDip += depth * 0.047;
-    this.boots.visible = handsActive && !!frame.player.sliding && depth > 0.08;
-    if (this.boots.visible) {
-      const { camera } = this.ports;
-      this.boots.material.color.setRGB(
-        0.88 + frame.lantern * 0.6,
-        0.86 + frame.lantern * 0.22,
-        0.87,
-      );
-      this.boots.position
-        .set(0, -0.014 - 0.17 * (1 - depth), 0.054 * (1 - depth))
-        .applyQuaternion(camera.quaternion)
-        .add(camera.position);
-      this.boots.quaternion.copy(camera.quaternion);
-      this.boots.rotateZ(-0.08 * depth * this.motion.motionScale);
-    }
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
@@ -215,14 +206,9 @@ export class PlayView {
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
         frame.torchWall,
       );
-      if (frame.drop > 0) {
-        this.torch.root.position.lerp(frame.torchLanding, frame.drop);
-        this.torch.root.position.y -= frame.drop * 0.24;
-        this.torch.root.rotateZ(-frame.drop * 2.4);
-      }
     }
 
-    const showShotgun = handsActive && frame.shotgunEquipped && frame.drop < 1;
+    const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(
@@ -241,9 +227,8 @@ export class PlayView {
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {
       const root = showTorch ? this.torch.root : this.shotgun.root;
-      root.translateX(frame.itemReach * 0.125);
+      if (showShotgun) root.translateX(frame.itemReach * 0.125);
       root.translateY(-0.086 * frame.itemReach + 0.035 * frame.itemImpulse);
-      root.rotateZ(-0.14 * frame.itemReach);
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;

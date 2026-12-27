@@ -263,6 +263,7 @@ export function lightRoomPropTsl(
   source: BiomeDecorMaterial,
   grid: import("./LocalLightGrid").LocalLightGrid,
   copy: boolean,
+  chest = false,
 ) {
   const material = copy ? new MeshStandardNodeMaterial() : (source as MeshStandardNodeMaterial);
   if (copy)
@@ -271,18 +272,28 @@ export function lightRoomPropTsl(
   const at = positionWorld.xz.add(normalWorld.xz.mul(0.23)).sub(window.xy).mul(window.z);
   const incident = texture(grid.map, at).rgb;
   const lift = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
-  const pigment = sqrt(max(diffuseColor.rgb, vec3(0)));
+  const pigment = chest ? diffuseColor.rgb.mul(1.68) : sqrt(max(diffuseColor.rgb, vec3(0)));
   const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
   const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
   const sky = vec3(0.017, 0.021, 0.025).mul(
     hanging ? 0 : material.userData.biomeSpriteWallDecal ? 5.4 : 1,
   );
-  const reach = smoothstep(4.5, 10.5, positionView.length()).oneMinus();
-  material.emissiveNode = materialEmissive
-    .add(
-      pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : hanging ? 0.26 : 0.92))).mul(facing),
-    )
-    .mul(reach);
+  const reach = smoothstep(chest ? 6 : 4.5, 10.5, positionView.length()).oneMinus();
+  const bounce = smoothstep(11.5, 16, positionView.length())
+    .oneMinus()
+    .mul(smoothstep(4.5, 10.5, positionView.length()).mul(3.2).add(1));
+  material.emissiveNode = materialEmissive.mul(reach).add(
+    pigment
+      .mul(
+        sky.mul(reach).add(
+          incident
+            .mul(bounce)
+            .mul(lift)
+            .mul(chest ? 0.86 : copy ? 0.37 : hanging ? 0.26 : 0.92),
+        ),
+      )
+      .mul(facing),
+  );
   return material;
 }
 registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);

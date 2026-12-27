@@ -112,11 +112,13 @@ export function buildResidentShell(
   // stays within one tile so runoff always follows the courses downward.
   const scale = 0.62;
   const wallPatina =
-    options.mood === "sunken" || options.mood === "fungal"
-      ? 2
-      : options.mood === "ancient" || options.mood === "verdant"
-        ? 1
-        : -1;
+    options.mood === "backrooms"
+      ? -2
+      : options.mood === "sunken" || options.mood === "fungal"
+        ? 2
+        : options.mood === "ancient" || options.mood === "verdant"
+          ? 1
+          : -1;
   const uv = wallFaceTemplate.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);

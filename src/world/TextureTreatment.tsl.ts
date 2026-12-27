@@ -105,6 +105,16 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
       uv().add(attribute("aTileUvOffset", "vec2")).mul(DUNGEON_SURFACE_WORLD_UV_SCALE),
     ).r;
     bfVar.mulAssign(smoothstep(0.19, 0.72, relief).mul(0.56).add(0.46));
+    const nearWall = bfAn.y
+      .oneMinus()
+      .mul(smoothstep(0.45, 2.35, positionView.z.negate()).oneMinus());
+    const pit = texture(
+      material.aoMap,
+      uv()
+        .add(attribute("aTileUvOffset", "vec2"))
+        .mul(DUNGEON_SURFACE_WORLD_UV_SCALE * 5),
+    ).r;
+    bfVar.mulAssign(nearWall.mul(pit.sub(0.52)).mul(0.52).add(1));
     const skirting = smoothstep(0.1, 0.13, positionWorld.y).oneMinus();
     bfVar.mulAssign(skirting.mul(bfAn.y.oneMinus()).mul(0.62).oneMinus());
   }
@@ -118,6 +128,19 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
     const streak = bfValueNoise(
       vec2(bfQ.x.mul(5.7).add(dot(bfAn.xz, positionWorld.xz)), y.mul(0.54)),
     ).toVar();
+    If(wear.x.lessThan(-1.5), () => {
+      const seam = abs(fract(bfQ.x.mul(1.72).add(streak.mul(0.012))).sub(0.5));
+      const weave = abs(fract(bfQ.mul(vec2(8, 6))).sub(0.5));
+      const printWear = smoothstep(0.04, 0.14, abs(weave.x.add(weave.y).sub(0.5)));
+      const stain = bfValueNoise(bfQ.mul(vec2(13, 2.7)));
+      tint.mulAssign(
+        printWear
+          .mul(0.23)
+          .add(0.42)
+          .add(stain.mul(0.28))
+          .mul(smoothstep(0.003, 0.021, seam).mul(0.42).add(0.58)),
+      );
+    });
     const pool = smoothstep(0.2, 0.76, bfMacro.add(streak.mul(0.32))).toVar();
     const damp = smoothstep(
       0.12,
@@ -208,7 +231,10 @@ export function enableDungeonSurfaceShaderTsl(
     material.colorNode = vec4(stone.mul(wetMask.mul(0.39).oneMinus()), 1);
     const heightFade = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
     material.emissiveNode = Fn(() => {
-      const energy = stone.mul(spill.rgb).mul(4).mul(heightFade);
+      const energy = stone
+        .mul(spill.rgb)
+        .mul(smoothstep(5, 12, positionView.z.negate()).mul(13).add(4))
+        .mul(heightFade);
       if (!material.aoMap || !material.roughnessMap || !material.normalMap)
         return materialEmissive.add(energy);
       const bounce = materialEmissive.add(

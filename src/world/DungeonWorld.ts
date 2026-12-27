@@ -103,7 +103,12 @@ import {
 } from "../game/FrenzyCurse";
 import { CULL_BRAND_MIN_PHASE_VISIBILITY, tryConsumeCullBrand } from "../game/CullBrand";
 import { clampPhoenixCharges, hasPhoenixCharge } from "../game/PhoenixEgg";
-import { shotgunHitsEnemy, shotgunMuzzleWorldOrigin, tryFireShotgun } from "../game/Shotgun";
+import {
+  shotgunHitsEnemy,
+  shotgunMuzzleWorldOrigin,
+  tryFireShotgun,
+  SHOTGUN_ZERO_DISTANCE,
+} from "../game/Shotgun";
 import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
@@ -364,6 +369,7 @@ export class DungeonWorld {
     traction: 1,
   };
   private readonly shotDirection = new THREE.Vector3();
+  private readonly muzzleOffset = new THREE.Vector3();
   private readonly muzzle = new THREE.Vector3();
   private readonly impactPool: ShotgunImpact[] = Array.from({ length: 10 }, () => ({
     x: 0,
@@ -444,6 +450,13 @@ export class DungeonWorld {
   private gateDraft = 0;
   get gateTime(): number {
     return this.gateRoot?.userData.travel ?? 0;
+  }
+  previewPassage() {
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
+      this.gateRoot!.userData.tunnel;
+    const stair = tunnel.root.clone();
+    stair.visible = true;
+    return new THREE.Scene().add(stair);
   }
   enterPassage() {
     const gate = this.gateRoot!;
@@ -913,8 +926,12 @@ export class DungeonWorld {
     this.playerAirborne = isPlayerAirborneFromJumpHeight(state.jumpHeight);
   }
 
-  /** Latch this frame's movement input; `update` consumes the dash edge. */
-  setCombatInput(input: { dashStarted?: boolean; slideStarted?: boolean }): void {
+  /** Latch the dash edge and camera-local muzzle before firing. */
+  setCombatInput(
+    input: { dashStarted?: boolean; slideStarted?: boolean },
+    muzzleOffset: THREE.Vector3,
+  ): void {
+    this.muzzleOffset.copy(muzzleOffset);
     this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
 
@@ -1005,7 +1022,10 @@ export class DungeonWorld {
     if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
     this.dashGuard = Math.max(0, this.dashGuard - delta);
     if (this.phoenixAge >= 0 && this.phoenixAge < 3.25) this.phoenixAge += delta;
-    if (this.dashStartedInput) this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
+    if (this.dashStartedInput) {
+      this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
+      this.activeFloorRuntime?.life?.disturb(4.5);
+    }
     this.dashStartedInput = false;
     let resolveGain = 0;
     let collectedKeyId: KeyId | null = null;
@@ -1344,7 +1364,7 @@ export class DungeonWorld {
         if (aim && aimLength > 1e-6) direction.copy(aim).multiplyScalar(1 / aimLength);
         else direction.set(0, 0, -1);
         const hits = this.applyShotgunBlast(player, direction);
-        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzle);
+        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzleOffset, this.muzzle);
         // Keep the effect on the viewer's side of a wall at point blank range.
         if (this.shotRoom) {
           const distance = shotSurface(this.shotRoom, player, direction, 0.56, this.shotNormal);
@@ -1355,6 +1375,8 @@ export class DungeonWorld {
             muzzle.z = player.z + (muzzle.z - player.z) * scale;
           }
         }
+        // Hitscan already used the aim ray. Converge only the visible trails.
+        direction.multiplyScalar(SHOTGUN_ZERO_DISTANCE).add(player).sub(muzzle).normalize();
         this.blast.eye = player;
         this.blast.reduced = this.reducedMotion;
         this.blast.room = this.shotRoom;
@@ -1369,6 +1391,7 @@ export class DungeonWorld {
         this.shotgunFireScratch.shells = this.powers.shotgun.shells;
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
+        this.activeFloorRuntime?.life?.disturb(9);
       } else {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
@@ -2030,6 +2053,10 @@ export class DungeonWorld {
     return this.powers.shotgun.pumpSeconds;
   }
 
+  get heldItem() {
+    return this.isShotgunEquipped ? "shotgun" : this.handTorchRemaining > 0 ? "torch" : "empty";
+  }
+
   get isShotgunEquipped(): boolean {
     return isShotgunOn(this.powers);
   }
@@ -2347,9 +2374,11 @@ export class DungeonWorld {
           y: y + (this.activeEnemyRuntime?.floorSlabY ?? 0),
           z,
         })),
+        floor.life?.hearth(this.activeEnemyRuntime?.floorSlabY ?? 0),
       );
     }
     const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
+    this.audioFrame.drip = floor?.life?.takeDrip();
     return projectDungeonAudioFrame(this.audioFrame, {
       fires: this.fireEffects,
       pickups: this.activeFloorRuntime?.pickups ?? [],

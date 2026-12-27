@@ -22,6 +22,7 @@ export type DungeonDoorStyle = "dungeon" | "office";
 
 export interface DungeonDoorOptions {
   ancient?: boolean;
+  biomeFinish?: boolean;
   /** Clear height of the walkable opening under the lintel. */
   openingHeight?: number;
   /** Office doors stay square; dungeon doors gain a curved masonry trim. */
@@ -121,6 +122,53 @@ function archCurve(half: number, springline: number, rise: number): ArchPoint {
       springline + Math.sin(angle) * rise + (ny / length) * offset,
     ];
   };
+}
+
+// The carved surround is wider than the structural wall. Line the entire
+// reveal with one closed strip so neither lip exposes the cut of the scan.
+function stoneReveal(half: number, spring: number, curve: ArchPoint) {
+  const n = ARCH_SEGMENTS_PER_LEAF * 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(half, 0);
+  shape.lineTo(half, spring);
+  for (let i = 1; i < n; i++) {
+    const angle = (i * Math.PI) / n;
+    // Recess the mortar between the seven stones without opening a gap.
+    if (i % 2 === 0) {
+      shape.lineTo(...curve(angle - 0.018, 0));
+      shape.lineTo(...curve(angle, 0.016));
+      shape.lineTo(...curve(angle + 0.018, 0));
+    } else shape.lineTo(...curve(angle, 0));
+  }
+  shape.lineTo(-half, spring);
+  shape.lineTo(-half, 0);
+  shape.lineTo(-half - 0.14, 0);
+  for (let i = n; i >= 0; i--) shape.lineTo(...curve((i * Math.PI) / n, 0.14));
+  shape.lineTo(half + 0.14, 0);
+  shape.closePath();
+
+  const strip = new THREE.ExtrudeGeometry(shape, { depth: 0.68, bevelEnabled: false });
+  strip.translate(0, 0, -0.34);
+  const p = strip.getAttribute("position"),
+    normal = strip.getAttribute("normal"),
+    uv = strip.getAttribute("uv");
+  // Unroll the soffit around the opening. Depth is a full texture axis,
+  // even at the crown where a front projection would stretch into streaks.
+  const span = Math.PI * Math.sqrt((half ** 2 + DOOR_ARCH_RISE ** 2) / 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    let u = x,
+      v = y;
+    if (Math.abs(normal.getZ(i)) < 0.5) {
+      const angle = Math.atan2(Math.max(0, y - spring) / DOOR_ARCH_RISE, x / half);
+      u = (span * angle) / Math.PI + Math.max(0, spring - y) * (x < 0 ? 1 : -1);
+      v = z;
+    }
+    uv.setXY(i, 0.23 + (u * 0.62) / 2.4, 0.42 + (v * 0.74) / 2.4);
+  }
+  return strip;
 }
 
 /** Flat masonry over an arch, from the curve up to `top`. */
@@ -275,6 +323,7 @@ export function createDungeonDoor(
   wallHeight = 4.4,
   {
     ancient = false,
+    biomeFinish = false,
     openingHeight = 2.35,
     style = "dungeon",
     curvedArch = style !== "office",
@@ -316,7 +365,28 @@ export function createDungeonDoor(
   const doorCurve = archCurve(half, doorSpringline, DOOR_ARCH_RISE);
   const stoneParts: THREE.BufferGeometry[] = [];
   if (archedDoor) {
-    addArchedDoorFrame(stoneParts, doorCurve, half, doorSpringline, safeWallHeight, frameDepth);
+    const seat = ancient ? 0.06 : 0;
+    addArchedDoorFrame(
+      stoneParts,
+      (angle, offset) => doorCurve(angle, offset + seat),
+      half + seat,
+      doorSpringline,
+      safeWallHeight,
+      frameDepth,
+    );
+    if (ancient) {
+      // Match the wall repeats in ResidentShell on both outer faces.
+      for (const part of stoneParts) {
+        const uv = part.getAttribute("uv");
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(
+            i,
+            (uv.getX(i) * STONE_TILE_METERS * 0.62) / 2.4,
+            (uv.getY(i) * STONE_TILE_METERS * 0.74) / 2.4,
+          );
+      }
+      stoneParts.push(stoneReveal(half, doorSpringline, doorCurve));
+    }
   } else {
     addRectangularDoorFrame(stoneParts, safeWidth, safeOpening, safeWallHeight, frameDepth);
   }
@@ -327,7 +397,32 @@ export function createDungeonDoor(
   frame.receiveShadow = true;
   root.add(frame);
   if (ancient) {
-    const surround = doorSurround(openingWidth, safeOpening);
+    const surround: THREE.Mesh = doorSurround(openingWidth, safeOpening);
+    // Seat the rough inner edge inside the masonry, clear of both leaves.
+    const geometry = surround.geometry;
+    const p = geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i);
+      const u = x / (half + 0.074);
+      const v = Math.max(0, y - doorSpringline) / (DOOR_ARCH_RISE + 0.074);
+      const radius = Math.max(1e-6, Math.hypot(u, v));
+      if (radius >= 1) continue;
+      p.setX(i, x / radius);
+      if (v > 0) p.setY(i, doorSpringline + (y - doorSpringline) / radius);
+    }
+    geometry.computeVertexNormals();
+    if (biomeFinish) {
+      // Use one projection per triangle, including the sides of the carving.
+      const carved = geometry.toNonIndexed();
+      const shading = carved.getAttribute("normal").clone();
+      carved.computeVertexNormals();
+      projectBoxUvs(carved, "y", [0, 0], STONE_TILE_METERS);
+      carved.setAttribute("normal", shading);
+      surround.geometry = carved;
+      geometry.dispose();
+      surround.material = surroundMaterial;
+    }
     root.add(surround);
   } else if (archedDoor) {
     const surroundParts: THREE.BufferGeometry[] = [];
@@ -363,7 +458,9 @@ export function createDungeonDoor(
     };
 
     if (ancient) {
-      hinge.add(doorLeaf(side, leafWidth, leafHeight));
+      const leaf = doorLeaf(side, leafWidth, leafHeight);
+      if (biomeFinish) projectFinish(leaf, leafMaterial, leafWidth * 1.06, leafHeight + 0.025);
+      hinge.add(leaf);
       return hinge;
     }
     const centerX = inward * leafWidth * 0.5;
@@ -476,4 +573,14 @@ export function createDungeonDoor(
   root.userData.transomSealed = true;
   root.userData.openDistance = DOOR_DEFAULT_OPEN_DISTANCE;
   return root;
+}
+
+// Each biome supplies a full plate. The original UVs address tiny islands
+// inside the Ancient furniture atlas, so project both faces in leaf space.
+function projectFinish(mesh: THREE.Mesh, material: THREE.Material, w: number, h: number) {
+  const p = mesh.geometry.getAttribute("position"),
+    uv = mesh.geometry.getAttribute("uv");
+  for (let i = 0; i < p.count; i++)
+    uv.setXY(i, 0.5 + (p.getX(i) + 0.06 * p.getZ(i)) / w, (p.getY(i) + 0.05 * p.getZ(i)) / h);
+  mesh.material = material;
 }

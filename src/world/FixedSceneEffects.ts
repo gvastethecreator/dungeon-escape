@@ -1,3 +1,4 @@
+import type { FloorScenes } from "./FloorScenes";
 import type { AncientProps } from "./AncientProps";
 import { flameStrength, tubeStrength } from "../systems/LivingLight";
 import * as THREE from "three";
@@ -64,6 +65,7 @@ const BIOME_SPRITE_STAGGER = 3;
 
 export class FixedSceneEffects {
   ancient?: AncientProps;
+  floorScenes?: FloorScenes;
   eyePositions?: THREE.Vector3[];
   private readonly previousViewer = new THREE.Vector3();
   private readonly airflow = new THREE.Vector3();
@@ -117,6 +119,7 @@ export class FixedSceneEffects {
       this.diagnostics.lastUncannyWallInstances = frame.uncannyWallRuntime.mesh.count;
     }
     if (frame.viewerPosition) {
+      this.floorScenes?.update(frame);
       this.ancient?.update(
         frame.viewerPosition,
         frame.delta,
@@ -246,6 +249,7 @@ export class FixedSceneEffects {
     if (this.disposed) return;
     this.disposed = true;
     this.ancient = undefined;
+    this.floorScenes = undefined;
     this.eyePositions = undefined;
     this.fireDistances = new Float32Array(0);
     this.ceilingSpritePhase = 0;

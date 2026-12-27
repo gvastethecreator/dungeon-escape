@@ -341,11 +341,12 @@ export function lightRoomProp(
   source: BiomeDecorMaterial,
   grid: LocalLightGrid,
   copy: boolean,
+  chest = false,
 ): BiomeDecorMaterial {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./BiomeDecorMaterial.tsl").lightRoomPropTsl>(
       PROP_BOUNCE_ID,
-    )(source, grid, copy);
+    )(source, grid, copy, chest);
   }
   const material = copy ? source.clone() : source;
   const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
@@ -373,16 +374,17 @@ export function lightRoomProp(
         vec2 at = (vProp.xz + face.xz * 0.23 - uWindow.xy) * uWindow.z;
         vec3 incident = texture2D(uSpill,at).rgb;
         float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
-        vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
+        vec3 pigment = ${chest ? "diffuseColor.rgb * 1.68" : "sqrt(max(diffuseColor.rgb,vec3(0.0)))"};
         float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
         vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
-        // Lose the local fill before scene fog. Direct light still reaches
-        // both faces, including backlit vines and the curve of the lid.
-        float reach = 1.0 - smoothstep(4.5, 10.5, length(vViewPosition));
+        // Only light from a nearby source travels across the room.
+        // Keep the unlit sky term and self-emission at their old range.
+        float reach = 1.0 - smoothstep(${chest ? "6.0" : "4.5"}, 10.5, length(vViewPosition));
         totalEmissiveRadiance *= reach;
-        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} + incident * (${copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift)) * facing * reach;`,
+        float bounce = (1.0 - smoothstep(11.5,16.0,length(vViewPosition))) * (1.0+3.2*smoothstep(4.5,10.5,length(vViewPosition)));
+        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;`,
       );
   };
-  material.customProgramCacheKey = () => key + "-bounce";
+  material.customProgramCacheKey = () => key + (chest ? "-chest-bounce" : "-bounce");
   return material;
 }

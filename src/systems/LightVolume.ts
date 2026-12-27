@@ -7,6 +7,7 @@ export interface Emitter {
   z: number;
   opening: number;
   lamp: boolean;
+  mount?: THREE.Vector3Like;
   cast: number;
   radius: number;
   height: number;
@@ -25,12 +26,15 @@ export class LightVolume {
   readonly data = new Uint8Array(plane * layers);
   readonly texture = new THREE.DataTexture(this.data, width, height * layers);
   readonly hand = new THREE.Vector3();
+  readonly threshold = new THREE.Vector4();
+  readonly gateTint = new THREE.Color();
   readonly flame = new THREE.Vector4();
   readonly tint = new THREE.Color();
   readonly rays = new THREE.Matrix4();
   // Each column packs one geometric or colour parameter of a portal.
   readonly ports = new THREE.Matrix4();
   private readonly scale = new THREE.Vector3();
+  readonly mount = new THREE.Vector4();
   readonly source = new THREE.Vector4();
   readonly lights: Emitter[] = [];
   private readonly pool: Emitter[] = [];
@@ -50,6 +54,7 @@ export class LightVolume {
     this.ports.elements.fill(0);
     this.ports.elements[7] = time;
     this.ports.elements[15] = mood === "molten" || mood === "ash" ? 1 : 0;
+    this.threshold.w = 0;
     this.flame.w = 0;
     this.lights.length = 0;
     this.density =
@@ -93,6 +98,7 @@ export class LightVolume {
     y = p.y,
     opening = 0,
     lamp = false,
+    mount?: THREE.Vector3Like,
   ) {
     const light = (this.pool[this.lights.length] ??= {
       x: 0,
@@ -112,6 +118,7 @@ export class LightVolume {
     light.z = p.z;
     light.opening = opening;
     light.lamp = lamp;
+    light.mount = mount;
     light.cast = cast;
     light.radius = radius;
     light.height = vertical;
@@ -140,6 +147,7 @@ export class LightVolume {
     let strongest = 0,
       runnerUp = 0;
     this.source.set(0, 0, 0, 0);
+    this.mount.w = 0;
     for (const l of this.lights) {
       const p = this.point.copy(l).applyMatrix4(camera.matrixWorldInverse);
       const distance = -p.z,
@@ -170,6 +178,8 @@ export class LightVolume {
         Math.abs(p.y * fy) < distance
       ) {
         strongest = score;
+        if (l.mount) this.mount.set(l.mount.x, l.mount.y, l.mount.z, 1);
+        else this.mount.w = 0;
         // Test occlusion towards the opening, above the diffuse centre.
         const lift = l.opening ? 4.38 - l.y : 0;
         const projection = Math.max(0.1, distance - lift * matrix[9]!);
@@ -177,8 +187,7 @@ export class LightVolume {
           0.5 + (0.5 * (p.x + lift * matrix[1]!) * fx) / projection,
           THREE.MathUtils.clamp(0.5 + (0.5 * (p.y + lift * matrix[5]!) * fy) / projection, 0, 1),
           projection,
-          // Sign selects the forward lobe of an open flame. Other lights
-          // only use the magnitude for occlusion.
+          // A flame has a local pool. Only apertures need occlusion taps.
           (l.lamp ? 1 : -1) * Math.min(1, score * 3.8),
         );
       }

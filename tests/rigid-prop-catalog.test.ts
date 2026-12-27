@@ -570,40 +570,40 @@ function doorParityBaseline(fixture: string, handles: ReturnType<StaticDungeonSc
 const SCENE_CLASSIC_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
-  renderableObjects: 47,
-  renderableInstances: 257,
+  renderableObjects: 23,
+  renderableInstances: 190,
   familyVariants: [
-    "Map pillar|28|44",
-    "Map sarco|3|3",
+    "Map pillar|7|11",
+    "Map sarco|2|2",
     "Room wall artwork 1|3|3",
     "Room wall artwork 3|1|1",
     "Runtime chest body|2|18",
     "Runtime chest lid|3|27",
     "Runtime door frame|2|44",
-    "Runtime left door leaf|2|44",
-    "Runtime right door leaf|2|44",
-    "Static prop contact shadows|1|29",
+    "Runtime left door leaf|1|22",
+    "Runtime right door leaf|1|22",
+    "Static prop contact shadows|1|40",
   ],
   doors: 22,
-  objectOccupied: 189,
-  solid: 25,
+  objectOccupied: 195,
+  solid: 33,
   wallSprite: 67,
-  colliders: 28,
-  reservationsFingerprint: "fnv1a-e3b705a1",
-  fingerprint: "fnv1a-a9eb1939",
+  colliders: 39,
+  reservationsFingerprint: "fnv1a-d3aeefe5",
+  fingerprint: "fnv1a-5e0d7e58",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:doors",
   actors: 22,
-  renderableObjects: 6,
-  renderableInstances: 132,
+  renderableObjects: 4,
+  renderableInstances: 88,
   familyVariants: [
     "Runtime door frame|2|44",
-    "Runtime left door leaf|2|44",
-    "Runtime right door leaf|2|44",
+    "Runtime left door leaf|1|22",
+    "Runtime right door leaf|1|22",
   ],
-  fingerprint: "fnv1a-9d66d833",
+  fingerprint: "fnv1a-b9eb4326",
 });
 
 function runWithDoorCloneCounter(run: () => void): number {
@@ -643,6 +643,18 @@ function expectExactDisposals(
 ): void {
   expect(counts.size).toBeGreaterThan(0);
   expect([...counts.values()]).toEqual([...counts].map(() => expected));
+}
+
+// Hardware is carved into each leaf. Both leaf meshes share the same
+// name, so resolve them under their distinct hinges.
+function doorParts(root: THREE.Object3D) {
+  return [
+    root.getObjectByName("Joined stone door frame"),
+    root.getObjectByName("Ancient frame"),
+    ...["Door leaf hinge", "Right door leaf hinge"].map((name) =>
+      root.getObjectByName(name)?.getObjectByName("Ancient leaf"),
+    ),
+  ];
 }
 
 describe("RDL-05 rigid prop catalog", () => {
@@ -685,20 +697,11 @@ describe("RDL-05 rigid prop catalog", () => {
       internals.createRuntimeDoor(2.4 * 1.12);
       expect(internals.runtimeDoorTemplates.size).toBe(1);
       const template = [...internals.runtimeDoorTemplates.values()][0]!;
-      const expectedNames = [
-        "Joined stone door frame",
-        "Dressed stone door surround",
-        "Left closed iron-bound door leaf",
-        "Right closed iron-bound door leaf",
-        "Left door iron straps",
-        "Right door iron straps",
-      ];
-      const geometries = expectedNames.map((name) => {
-        const mesh = template.getObjectByName(name);
+      const geometries = doorParts(template).map((mesh) => {
         expect(mesh).toBeInstanceOf(THREE.Mesh);
         return (mesh as THREE.Mesh).geometry;
       });
-      expect(new Set(geometries).size).toBe(expectedNames.length);
+      expect(new Set(geometries).size).toBe(4);
       const disposals = new Map(geometries.map((geometry) => [geometry, 0]));
       for (const geometry of geometries) {
         geometry.addEventListener("dispose", () => {
@@ -712,15 +715,13 @@ describe("RDL-05 rigid prop catalog", () => {
       const expectedDoorCount = first.doors.length;
       expect([...disposals.values()]).toEqual(geometries.map(() => 0));
       for (const door of first.doors) {
-        for (const name of expectedNames.slice(1)) {
-          expect(door.root.getObjectByName(name)).toBeUndefined();
-        }
+        expect(doorParts(door.root)).toEqual([undefined, undefined, undefined, undefined]);
         expect(door.runtimeBatch).not.toBeNull();
       }
       const doorBatches = first.residentFloors[0]!.doorBatchRoots[0]!.children.filter(
         (object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh,
       );
-      expect(doorBatches).toHaveLength(6);
+      expect(doorBatches).toHaveLength(4);
       expect(doorBatches.every((batch) => batch.count === expectedDoorCount)).toBe(true);
 
       const second = staticScene.build(dungeon, getDungeonMood("ash"), 0.72);
@@ -788,21 +789,14 @@ describe("RDL-05 rigid prop catalog", () => {
         }
       ).staticScene.runtimeDoorTemplates;
       expect([...leftDoorTemplates.keys()]).toEqual([...rightDoorTemplates.keys()]);
-      const doorGeometryNames = [
-        "Joined stone door frame",
-        "Dressed stone door surround",
-        "Left closed iron-bound door leaf",
-        "Right closed iron-bound door leaf",
-        "Left door iron straps",
-        "Right door iron straps",
-      ];
       for (const key of leftDoorTemplates.keys()) {
         const leftTemplate = leftDoorTemplates.get(key)!;
         const rightTemplate = rightDoorTemplates.get(key)!;
-        for (const name of doorGeometryNames) {
-          expect((leftTemplate.getObjectByName(name) as THREE.Mesh).geometry).not.toBe(
-            (rightTemplate.getObjectByName(name) as THREE.Mesh).geometry,
-          );
+        const rightParts = doorParts(rightTemplate);
+        for (const [i, part] of doorParts(leftTemplate).entries()) {
+          expect(part).toBeInstanceOf(THREE.Mesh);
+          expect(rightParts[i]).toBeInstanceOf(THREE.Mesh);
+          expect((part as THREE.Mesh).geometry).not.toBe((rightParts[i] as THREE.Mesh).geometry);
         }
       }
 
@@ -890,10 +884,10 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        // The twin-barrel pickup has two additional moving parts.
-        catalogGeometries: 107,
-        doorGeometries: 6,
-        materials: 43,
+        // Carved leaf hardware and the batched stone courses share their finishes.
+        catalogGeometries: 101,
+        doorGeometries: 4,
+        materials: 42,
       });
 
       let assetOwnerCalls = 0;

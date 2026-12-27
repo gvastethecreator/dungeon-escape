@@ -71,6 +71,7 @@ import { LightingRig } from "./systems/LightingRig";
 import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
+import { HeadMotion } from "./player/HeadMotion";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
@@ -1634,6 +1635,13 @@ function startRendererWarmup(
             webGlRenderer && uploadVisibleMaps(webGlRenderer, current, uploaded),
           ]);
           if (composite) throw composite.error;
+          // WebGPU shares compile state. Warm the unlit stair separately, using
+          // the same offscreen target we will draw into after the final gate.
+          if (!gateTransitionPending && current()) {
+            const stair = world.previewPassage();
+            playView.runner.preview(stair);
+            await povPost.compileAsync(renderer, stair, camera);
+          }
           // Prop and creature atlases can finish loading while shaders link.
           // Catch them before they all upload in the first scene draw.
           if (uploaded && webGlRenderer && current())
@@ -2897,9 +2905,19 @@ function scheduleMinimapLayout(): void {
   minimapLayout.schedule();
 }
 
+const headMotion = new HeadMotion();
+const movingHud = [
+  elements.playVitals,
+  elements.runTimer,
+  elements.inventory,
+  elements.minimap,
+  elements.gateCompass,
+];
+let viewHeight = window.innerHeight;
 function resize(): void {
-  const width = window.innerWidth;
   const height = window.innerHeight;
+  viewHeight = height;
+  const width = window.innerWidth;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
@@ -3841,7 +3859,7 @@ function stepRun(
   aimScratch.z = audioForward.z;
   world.itemMotion.fov = camera.fov;
   world.itemMotion.aspect = camera.aspect;
-  world.setCombatInput(result);
+  world.setCombatInput(result, playView.muzzleOffset);
   const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
@@ -3882,8 +3900,6 @@ function stepRun(
       // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
       if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
-      if (worldUpdate.shotgunFire?.shells === 0 && world.spareShells === 0)
-        itemBreaks.queue("shell");
     }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
@@ -3977,6 +3993,7 @@ function stepRun(
     }
     if (shouldStartDeathBlood(effects)) {
       setMusicBed("lose");
+      world.getActiveEnemyRuntime()?.projections.hidePlayer();
       deathBlood.start(hurt.source.x);
     } else if (worldUpdate.gateDescent) {
       if (state.runMode !== "won") prepareDescent();
@@ -4155,6 +4172,7 @@ function frame(now: number): void {
     if (step && !shut) audio.playFootstep(slideFloor, 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (passage) {
+      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
       passage.closeBehind(t);
       passage.advance(clock, reducedMotion);
       const fade = elements.sceneFade;
@@ -4234,6 +4252,12 @@ function frame(now: number): void {
       handLight.lerp(playerPosition, torchWall);
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
+    }
+    const projections = world.getActiveFloorRuntime()?.enemyRuntime?.projections;
+    if (projections) {
+      projections.player =
+        deathBlood.running || playRuntime.state().runMode !== "playing" ? undefined : player;
+      projections.held = world.heldItem;
     }
     world.updateEffects(
       delta,
@@ -4346,7 +4370,7 @@ function frame(now: number): void {
       runHud.poisoned,
     );
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
-  const handsActive = !crossing && simulationActive && playRuntime.state().runMode === "playing";
+  const handsActive = !deathBlood.running && !crossing && simulationActive && alive;
   const inWorld = handsActive && !gateTransitionPending && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -4383,9 +4407,7 @@ function frame(now: number): void {
     delta,
     seconds: now * 0.001,
     active: simulationActive || deathBlood.falling || jam,
-    handsActive: handsActive || deathBlood.falling || jam,
-    drop: deathBlood.torchDrop,
-    torchLanding: handLight,
+    handsActive: handsActive || (jam && !deathBlood.running),
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
@@ -4411,6 +4433,18 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
+  headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
+  headMotion.moveHud(movingHud, viewHeight, mapExpanded);
+  playView.runner.update(
+    player,
+    camera,
+    handsActive,
+    delta,
+    reducedMotion,
+    lanternMul,
+    result.wallJumped,
+    result.landed,
+  );
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {
@@ -4418,7 +4452,8 @@ function frame(now: number): void {
   }
   povPost.setEnabled(
     engineMode === "play" &&
-      (!playRendererHandle.isWebGpuRenderer ||
+      (camera.aspect > 16 / 9 ||
+        !playRendererHandle.isWebGpuRenderer ||
         povPost.isCrtEnabled() ||
         povPost.hasGameplayGrade()),
   );

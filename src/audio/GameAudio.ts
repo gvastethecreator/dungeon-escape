@@ -95,6 +95,7 @@ export interface EnemyAudioAnchor extends AudioAnchor {
 }
 
 export interface DungeonAudioFrame {
+  drip?: AudioPosition;
   space?: AcousticMap;
   fires: AudioAnchor[];
   keys: AudioAnchor[];
@@ -1013,6 +1014,11 @@ export class GameAudio {
     this.worldActive = true;
     this.frame = frame;
     this.prepareRoom();
+    if (frame.drip && this.buffers.has("step-water-b")) {
+      // Pitch the short wet transient above the much heavier footsteps.
+      const drop = this.playAsset("step-water-b", frame.drip, 0.49);
+      if (drop) drop.playbackRate.value = 2.3 + Math.random() * 0.42;
+    }
     this.prefetchActiveRoute();
     this.syncSources();
     this.syncBiomeSoundscape();
@@ -1445,7 +1451,9 @@ export class GameAudio {
         point =
           biome === "backrooms"
             ? space?.masonry(this.listener, true, false)
-            : this.nearestAnchor(fires, 14);
+            : index === 0 && space?.hearth && this.distance(space.hearth) < 10
+              ? space.hearth
+              : this.nearestAnchor(fires, 14);
       else if (anchor === "iron") {
         const iron = space?.hangingIron.filter((p) => this.distance(p) < 15);
         if (iron?.length) point = iron[Math.floor(Math.random() * iron.length)];

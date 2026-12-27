@@ -50,21 +50,23 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   grip.position.set(0, -0.051, 0.127);
   root.add(stock, barrel, pump, bolt, port, trigger, muzzle, lowerMuzzle, shellPort, grip);
   pump.add(pumpGrip);
-  const support = held ? gauntlet("Support hand") : undefined;
+  const support = held ? gauntlet("Support hand", 0.33) : undefined;
   if (support) {
     support.scale.set(-0.86, 0.86, 0.86);
-    support.rotation.set(-0.78, 0.12, 0.25, "YXZ");
+    support.rotation.set(-1.07, -0.16, 0.095, "YXZ");
     pumpGrip.add(support);
     const hand = support.clone();
     hand.name = "Trigger hand";
     hand.scale.setScalar(0.84);
-    hand.rotation.set(-1.58, 0.26, -0.36, "YXZ");
+    hand.position.set(0, -0.008, -0.018);
+    hand.rotation.set(-1.54, 0.09, -0.21, "YXZ");
     grip.add(hand);
   }
   return {
     root,
     material,
     pump,
+    slide,
     bolt,
     trigger,
     muzzle,

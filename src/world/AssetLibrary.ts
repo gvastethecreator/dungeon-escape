@@ -174,6 +174,38 @@ const BIOME_ROUGHNESS_FLOORS: Record<
   backrooms: { floor: 0.02, wall: 0.02, ceiling: 0.02 },
 };
 
+// The Grim source has three pale insets baked into its 28-board repeat.
+// Replace whole boards along the joints in every PBR channel, including depth.
+function continuousBoards(texture: THREE.Texture) {
+  const source = texture.image as HTMLImageElement;
+  if (!source?.width) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(source, 0, 0);
+  const x = (board: number) => Math.round((board * canvas.width) / 28);
+  for (const [from, to, n] of [
+    [10, 3, 6],
+    [10, 15, 5],
+    [0, 20, 3],
+    [10, 23, 3],
+  ] as const) {
+    ctx.drawImage(
+      source,
+      x(from),
+      0,
+      x(from + n) - x(from),
+      canvas.height,
+      x(to),
+      0,
+      x(to + n) - x(to),
+      canvas.height,
+    );
+  }
+  texture.image = canvas;
+}
+
 function loadBiomeLayer(
   mood: DungeonMoodId,
   surface: "floor" | "wall" | "ceiling",
@@ -181,12 +213,14 @@ function loadBiomeLayer(
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
   const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
+  const boards = mood === "grim" && surface === "floor" ? continuousBoards : undefined;
   const albedo = pixelTexture(
     biomePath(mood, surface, "albedo"),
     true,
     "none",
     lifecycle,
-    (loaded) =>
+    (loaded) => {
+      boards?.(loaded);
       liftTextureLuminanceSource(
         loaded,
         {
@@ -201,14 +235,16 @@ function loadBiomeLayer(
           gamma: 0.82,
         },
         1024,
-      ),
+      );
+    },
   );
   const normal = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "normal"), false, "none", lifecycle);
+    : pixelTexture(biomePath(mood, surface, "normal"), false, "none", lifecycle, boards);
   const rough = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "rough"), false, "none", lifecycle, (loaded) =>
+    : pixelTexture(biomePath(mood, surface, "rough"), false, "none", lifecycle, (loaded) => {
+        boards?.(loaded);
         liftTextureRoughnessSource(
           loaded,
           {
@@ -216,11 +252,11 @@ function loadBiomeLayer(
             gamma: 1,
           },
           1024,
-        ),
-      );
+        );
+      });
   const depth = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "depth"), false, "none", lifecycle);
+    : pixelTexture(biomePath(mood, surface, "depth"), false, "none", lifecycle, boards);
   // Shared sampling: linear mips for all layers reduce light shimmer at tile boundaries.
   for (const tex of [albedo, normal, rough, depth].filter(
     (candidate): candidate is THREE.Texture => candidate !== null,

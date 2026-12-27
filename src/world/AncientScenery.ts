@@ -28,12 +28,15 @@ room.scene.traverse((mesh) => {
   if (!(mesh instanceof THREE.Mesh)) return;
   const material: THREE.MeshStandardMaterial = mesh.material;
   material.userData.sharedDungeonMaterial = true;
+  material.normalScale.setScalar(0.76);
+  material.roughness = 1;
+  material.metalness = 0.53;
   if (material.name === "Old oak and iron") {
-    material.color.setRGB(0.58, 0.83, 1);
+    material.color.setRGB(0.42, 0.65, 0.81);
     material.emissiveMap = material.map;
-    material.emissive.setRGB(0.052, 0.074, 0.09);
+    material.emissive.setRGB(0.013, 0.022, 0.032);
   } else {
-    material.color.setRGB(0.68, 0.79, 0.88);
+    material.color.setRGB(0.43, 0.59, 0.73);
   }
 });
 
@@ -48,6 +51,8 @@ function part(name: string, height: number, width?: number, depth?: number) {
   const size = geometry.boundingBox!.getSize(new THREE.Vector3());
   const scale = height / size.y;
   geometry.scale(width ? width / size.x : scale, scale, depth ? depth / size.z : scale);
+  if (name === "bones" || name === "shelf" || name === "pedestal")
+    material.userData.excavated = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "Ancient " + name;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -74,6 +79,16 @@ export function doorLeaf(side: number, width: number, height: number) {
   leaf.position.x = -side * width * 0.49;
   return leaf;
 }
+
+// The cabinet, shelving and carved boards share one atlas. Keep its UVs
+// when merging loose furniture with the floor's static batches.
+export const carvedOak = (
+  room.scene.getObjectByName("bones") as THREE.Mesh<
+    THREE.BufferGeometry,
+    THREE.MeshStandardMaterial
+  >
+).material;
+carvedOak.userData.excavated = true;
 
 export function ancientFurniture(kind: "bookshelf" | "ossuary-cabinet") {
   const root = new THREE.Group();
@@ -135,7 +150,7 @@ export function attachEye(chest: ChestKit, seed = 0) {
   const enamel = upper.material.clone();
   enamel.userData.sharedDungeonMaterial = false;
   enamel.emissiveMap = enamel.map;
-  enamel.emissive.setScalar(0.78);
+  enamel.emissive.setScalar(0.21);
   upper.material = lower.material = enamel;
   lower.position.set(0.012, rim - 0.036, 0.33);
   chest.root.add(lower);

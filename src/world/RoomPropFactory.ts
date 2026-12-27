@@ -1462,6 +1462,42 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
   return root;
 }
 
+// Service columns in the industrial hall and the office use their own
+// cladding, with a recessed channel and collars at the slab joints.
+export function serviceColumn(materials: DungeonMaterials, office: boolean, height: number) {
+  const root = new THREE.Group();
+  const shell = office ? materials.ceramic : materials.paintedSteel;
+  const trim = office ? materials.wood : materials.iron;
+  const pieces: PlacedGeometry[] = [];
+  for (const end of [0, height])
+    for (const [width, offset] of [
+      [0.87, 0.095],
+      [0.78, 0.24],
+    ] as const) {
+      pieces.push({
+        geometry: bevelBoxGeometry([width, 0.15, width], 0.025),
+        position: [0, end === 0 ? offset : height - offset, 0],
+      });
+    }
+  for (const side of [-1, 1]) {
+    pieces.push({
+      geometry: bevelBoxGeometry([0.075, height - 0.5, 0.12], 0.012),
+      position: [side * 0.32, height / 2, 0.26],
+    });
+    if (!office)
+      for (let i = 1; i < 8; i++)
+        pieces.push({
+          geometry: bevelBoxGeometry([0.09, 0.09, 0.72], 0.018),
+          position: [side * 0.29, (i * height) / 8, 0],
+        });
+  }
+  root.add(mesh(mergePlaced(pieces), trim, "Post fittings"));
+  const core = mesh(bevelBoxGeometry([0.64, height, 0.63], 0.035), shell, "Clad post");
+  core.position.y = height / 2;
+  root.add(core);
+  return root;
+}
+
 function pillar(materials: DungeonMaterials): THREE.Group {
   const root = new THREE.Group();
   root.name = "Image-sculpted carved octagonal pillar v2";
@@ -1621,7 +1657,20 @@ function banner(materials: DungeonMaterials): THREE.Group {
   );
   rail.rotation.z = Math.PI / 2;
   rail.position.y = 1.82;
-  const cloth = mesh(new THREE.PlaneGeometry(1.05, 1.6), materials.cloth, "Torn heraldic banner");
+  // Keep the cloth on the rail. The folds deepen into an uneven hem.
+  const fabric = new THREE.PlaneGeometry(1.05, 1.6, 24, 12);
+  const p = fabric.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      drop = (0.8 - y) / 1.6;
+    const fold = Math.sin(x * 22 + drop * 0.81) + 0.35 * Math.sin(x * 37 - drop);
+    p.setZ(i, drop * (0.088 + 0.056 * fold));
+    p.setX(i, x * (1 - 0.15 * drop));
+    p.setY(i, y + drop ** 7 * (0.052 * fold + (i % 7 === 0 ? 0.14 : 0)));
+  }
+  fabric.computeVertexNormals();
+  const cloth = mesh(fabric, materials.cloth, "Torn heraldic banner");
   cloth.position.set(0, 1, 0.04);
   root.add(rail, cloth);
   return root;
@@ -1649,6 +1698,120 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
   detail.position.y = 0.012;
   root.add(detail);
   return root;
+}
+
+// Broken, partially embedded floes. The thin outer bevel is opaque rime,
+// the face is translucent and the fissures sit just inside the surface.
+function brokenIce(variant: number) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [];
+  const vertex = (p: THREE.Vector3, shade: number) => {
+    positions.push(p.x, p.y, p.z);
+    uv.push(p.x * 0.82 + p.z * 0.48 + variant * 0.17, p.y * 0.84 + p.z * 0.4);
+    const dirt =
+      1 - THREE.MathUtils.smoothstep(p.y + 0.038 * Math.sin(21 * p.x + 13 * p.z), 0.018, 0.23);
+    colors.push(
+      shade * (0.84 - 0.5 * dirt),
+      shade * (0.87 - 0.68 * dirt),
+      shade * (0.79 - 0.7 * dirt),
+      Math.min(1, 0.48 + shade * 0.14 + 0.39 * dirt),
+    );
+  };
+  const layouts = [
+    [
+      [0, 0, 0.46, 0.32, 0.62, 0.22],
+      [-0.39, 0.14, 0.25, 0.19, 0.27, -0.15],
+      [0.27, 0.28, 0.24, 0.18, 0.19, 0.11],
+    ],
+    [
+      [-0.18, 0, 0.27, 0.31, 0.74, -0.24],
+      [0.24, -0.1, 0.32, 0.25, 0.44, 0.09],
+      [0.04, 0.28, 0.31, 0.16, 0.22, 0.12],
+    ],
+    [
+      [-0.23, 0.12, 0.45, 0.26, 0.29, 0.06],
+      [0.15, -0.14, 0.52, 0.28, 0.39, 0.16],
+      [0.45, 0.24, 0.2, 0.16, 0.13, -0.12],
+    ],
+  ] as const;
+  for (const [index, [x, z, w, d, h, lean]] of layouts[variant % 3]!.entries()) {
+    const top: THREE.Vector3[] = [],
+      foot: THREE.Vector3[] = [],
+      lip: THREE.Vector3[] = [];
+    const count = 9;
+    for (let j = 0; j < count; j++) {
+      const t = (j * 2 * Math.PI) / count + index * 1.4 + variant;
+      const u = Math.cos(t),
+        v = Math.sin(t),
+        r = 0.85 + 0.15 * Math.sin(13 * t + index);
+      const y = h * (0.78 + 0.21 * u - 0.15 * v + 0.17 * Math.sin(7 * t));
+      top.push(new THREE.Vector3(x + lean + w * u * r, y, z + d * v * r));
+      lip.push(new THREE.Vector3(x + lean + w * u * (r + 0.07), y - 0.029, z + d * v * (r + 0.07)));
+      foot.push(new THREE.Vector3(x + w * u * 1.21, 0, z + d * v * 1.24));
+    }
+    const crown = new THREE.Vector3(x + lean, 0.84 * h, z);
+    for (let j = 0; j < count; j++) {
+      const next = (j + 1) % count;
+      const a = top[j]!,
+        b = top[next]!,
+        c = lip[j]!,
+        e = lip[next]!,
+        f = foot[j]!,
+        g = foot[next]!;
+      const shade = 0.41 + 0.24 * Math.sin(j * 5 + variant);
+      vertex(crown, 0.48);
+      vertex(b, 1.25);
+      vertex(a, 0.9);
+      vertex(a, 2.9 + 0.8 * Math.sin(j + variant));
+      vertex(b, 2.7 + 0.8 * Math.sin(j + variant + 1));
+      vertex(c, 2.1);
+      vertex(b, 2.7 + 0.8 * Math.sin(j + variant + 1));
+      vertex(e, 1.9);
+      vertex(c, 2.1);
+      vertex(c, shade);
+      vertex(e, shade);
+      vertex(f, 0.41);
+      vertex(e, shade);
+      vertex(g, 0.37);
+      vertex(f, 0.41);
+      if ((j + index) % 3 === 0) continue;
+      const edge = (u: number, v: number) => c.clone().lerp(e, u).lerp(f.clone().lerp(g, u), v);
+      const bend = 0.22 * Math.sin(17 * j + index + variant);
+      const line = [
+        edge(0.31 + bend, 0.01),
+        edge(0.59 - bend, 0.22),
+        edge(0.38 + bend, 0.32),
+        edge(0.65 - bend, 0.68),
+      ];
+      // A hairline fracture continues under the top crust.
+      const split = a.clone().lerp(b, 0.31 + bend);
+      vertex(split, 3.6);
+      vertex(crown.clone().lerp(a, 0.21 + 0.12 * bend), 2.4);
+      vertex(split.clone().lerp(b, 0.055), 3.6);
+      for (let k = 0; k < 3; k++) {
+        const p = line[k]!,
+          q = line[k + 1]!,
+          offset = e
+            .clone()
+            .sub(c)
+            .normalize()
+            .multiplyScalar(0.014 - 0.003 * k);
+        vertex(p, 4);
+        vertex(q, 3);
+        vertex(p.clone().add(offset), 3);
+        vertex(q, 3);
+        vertex(q.clone().addScaledVector(offset, 0.6), 3);
+        vertex(p.clone().add(offset), 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
 }
 
 export function createRoomProp(
@@ -1700,21 +1863,15 @@ export function createRoomProp(
     root.add(ring);
     return root;
   }
-  if (prop.kind === "icicle" || prop.kind === "shardIce") {
+  if (prop.kind === "icicle") {
+    const ice = createImageSculptedAmbient("icicle", materials, prop.v);
+    ice.scale.setScalar(0.78);
+    ice.position.y = 4.3;
+    return ice;
+  }
+  if (prop.kind === "shardIce") {
     const root = new THREE.Group();
-    root.name = `Room prop ${prop.kind}`;
-    const shard = mesh(
-      new THREE.ConeGeometry(
-        prop.kind === "icicle" ? 0.16 : 0.25,
-        prop.kind === "icicle" ? 1.25 : 0.82,
-        5,
-      ),
-      materials.ice,
-      "Faceted textured ice shard",
-    );
-    shard.position.y = prop.kind === "icicle" ? 3.75 : 0.42;
-    if (prop.kind === "icicle") shard.rotation.z = Math.PI;
-    root.add(shard);
+    root.add(mesh(brokenIce(prop.v ?? 0), materials.ice, "Fractured ice shelf"));
     return root;
   }
   if (["bones", "roots", "moss", "crack", "debris"].includes(prop.kind))

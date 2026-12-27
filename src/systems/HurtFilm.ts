@@ -1,4 +1,4 @@
-import { DataTexture, NearestFilter, Vector4 } from "three";
+import { DataTexture, LinearFilter, Vector4 } from "three";
 import { type HurtState, sat, smooth } from "./HurtState";
 
 export const W = 384,
@@ -10,7 +10,7 @@ export function noise(i: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-// Draw directly on the game's pixel grid. No antialiasing or resampling on upload.
+// Paint the damage mask in logical pixels. The film sampler softens the rim.
 export class Film {
   readonly data = new Uint8Array(W * H * 4);
   opacity = 1;
@@ -46,14 +46,14 @@ export class Film {
   }
 }
 
-/** A single reusable nearest texture. Only repaint while a wound is visible. */
+/** A single reusable linear texture. Only repaint while a wound is visible. */
 export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
   readonly params = new Vector4(0, 0, 0, 0);
   private next = 0;
   constructor() {
     super();
-    this.texture.magFilter = this.texture.minFilter = NearestFilter;
+    this.texture.magFilter = this.texture.minFilter = LinearFilter;
     this.texture.needsUpdate = true;
   }
   update(s: HurtState, active: boolean) {
@@ -251,14 +251,14 @@ export class HurtFilm extends Film {
         this.pixel(
           x + (i * dx - j * dy) / l,
           y + (i * dy + j * dx) / l,
-          j < 1 - w ? 0xe2ffff : j < 0 ? 0x93b3d1 : j < 1 ? 0xc5eaff : 0x526d92,
+          j < 1 - w ? 0xb7c9ca : j < 0 ? 0x93b3d1 : j < 1 ? 0x9db4bf : 0x526d92,
           j < 1 - w ? 0.92 : 0.6,
         );
       }
     }
   }
   private crystals(level: number) {
-    this.opacity = level;
+    this.opacity = level * 0.68;
     for (let i = 0; i < 84; i++) {
       const dx = i % 2 ? 1 : -1,
         dy = i % 4 < 2 ? 1 : -1;
@@ -280,63 +280,40 @@ export class HurtFilm extends Film {
     }
   }
 
+  // Low-contrast capillaries under translucent, mottled skin. Soften
+  // the leading edge and keep the centre of the field clear.
   private veins(s: HurtState) {
-    const beat = s.reduced ? 0 : s.pulse * 0.42 + s.tick * 0.52,
-      t = s.reduced ? 0 : s.clock;
-    this.opacity = s.toxin * (s.fire > 0 ? 0.64 : 0.96);
-    for (let j = 0; j < 16; j++) {
-      const sign = j % 2 ? -1 : 1,
-        edge = sign > 0 ? 0 : W;
-      const seed = j * 71,
-        y0 = (j >> 1) * 32 + noise(seed) * 20 - 12;
-      const slope = (noise(seed + 3) - 0.5) * 1.6;
-      const reach = (44 + noise(seed + 1) * 49) * s.toxin;
-      const ordinate = (x: number) =>
-        y0 + slope * x + sin(x * 0.113 + j) * 7 + sin(x * 0.28 + j) * 2;
-      // The leading pulse runs along the wall of each branch.
+    const t = s.reduced ? 0 : s.clock;
+    const pulse = s.reduced ? 0 : s.tick * 0.16 + s.pulse * 0.12;
+    this.opacity = s.toxin * (s.fire > 0 ? 0.48 : 0.8);
+    for (let y = 0; y < H; y++) {
+      const fold = sin(y * 0.059 + t * 0.48) * 6 + sin(y * 0.144 - t * 0.34) * 2.5;
+      const reach = 36 + fold + 15 * abs((2 * y) / H - 1) ** 3;
       for (let i = 0; i < reach; i++) {
-        const y = ordinate(i),
-          x = edge + sign * i;
-        const r = 0.3 + (1 - i / reach) * (3.4 + beat * 1.5 + sin(i * 0.31) * 0.83);
-        const pulse = sin(i * 0.12 - t * 6 + j) > 0.39;
-        for (let b = -Math.ceil(r) - 1; b <= r + 1; b++) {
-          const c =
-            abs(b) > r
-              ? 0x190d1e
-              : b < -0.48 * r
-                ? pulse
-                  ? 0xc9e140
-                  : 0xad618d
-                : b < 0.28 * r
-                  ? pulse
-                    ? 0x7f901b
-                    : 0x722e5d
-                  : pulse
-                    ? 0x3d470b
-                    : 0x3d1637;
-          this.pixel(x, y + b, c, 0.94);
-        }
+        const d = 1 - i / reach;
+        const grain = noise(y * W + i);
+        const shade = sin(i * 0.25 + y * 0.092 + fold * 0.57) + sin(y * 0.17 - i * 0.13);
+        const a = d * d * (0.61 + 0.14 * grain + 0.09 * shade + pulse);
+        const tone = shade > 0.9 ? 0x636637 : shade > -0.64 ? 0x3a4626 : 0x282e22;
+        this.pixel(i, y, tone, a);
+        this.pixel(W - 1 - i, H - 1 - y, tone, a);
       }
-      for (let q = 0; q < 5; q++) {
-        const start = 7 + q * 12 + noise(seed + q) * 8,
-          dir = q % 2 ? -1 : 1;
-        for (let i = 0; i < min(25, reach - start); i++) {
-          const y = ordinate(start) + dir * i + sin(i * 0.26) * 3,
-            x = edge + sign * (start + i * 0.8);
-          this.spot(x, y, 1.53 - i * 0.052, 0x321629, 0.87);
-          this.pixel(x, y - 1, 0x965470, 0.71);
+    }
+    for (let j = 0; j < 19; j++) {
+      const side = j % 2 ? 1 : -1;
+      const depth = 17 + noise(j * 89) * 37;
+      const start = noise(j + 41) * H;
+      for (let i = 0; i < depth; i++) {
+        const x = side > 0 ? i : W - 1 - i;
+        const y =
+          start + i * (noise(j + 18) - 0.5) * 1.8 + sin(i * 0.16 + j) * 3 + sin(i * 0.38 + j);
+        const fade = 1 - i / depth;
+        const width = 1 + 3 * fade;
+        for (let v = -4; v <= 4; v++) {
+          const alpha = 1 - abs(v) / width;
+          if (alpha > 0)
+            this.pixel(x, y + v, v < 0 ? 0x625835 : 0x29231e, alpha * fade * (0.59 + pulse));
         }
-      }
-      for (let q = 0; q < 3; q++) {
-        const f = (noise(seed + q + 8) + t * 0.22) % 1;
-        const x = edge + sign * (noise(seed + q + 4) * reach + sin(f * 6) * 5),
-          y = y0 + 21 - f * 48;
-        const r = (2 + noise(seed + q + 48) * 5) * (1 - f ** 8);
-        this.spot(x, y, r + 1, 0x151709, 0.91);
-        this.spot(x, y, r, 0xabc02b, 0.84);
-        this.spot(x, y - 0.4, r * 0.81, 0x293014, 0.65);
-        this.spot(x - r * 0.3, y - r * 0.56, r * 0.2, 0xfff8b7);
-        this.spot(x + r * 0.2, y + r * 0.56, r * 0.18, 0xb2c62a);
       }
     }
   }
@@ -345,7 +322,7 @@ export class HurtFilm extends Film {
   private burn(s: HurtState) {
     const t = s.reduced ? 0 : s.clock,
       heat = s.fire;
-    this.opacity = heat;
+    this.opacity = heat * 0.81;
     const linger = 1 - smooth(heat, 0.22, 0.8);
     for (let y = 0; y < H; y++) {
       const dy = min(y, H - 1 - y);
@@ -374,11 +351,11 @@ export class HurtFilm extends Film {
             x,
             y,
             depth < 1.45
-              ? 0xffed91
+              ? 0xe3ad65
               : hot < 4
-                ? 0xffb521
+                ? 0xd37930
                 : hot < 7
-                  ? 0xfa5810
+                  ? 0xb84e22
                   : hot < 10
                     ? 0xaa2311
                     : hot < 15
@@ -390,7 +367,7 @@ export class HurtFilm extends Film {
           );
       }
     }
-    for (let j = 0; j < 99; j++) {
+    for (let j = 0; j < 48; j++) {
       const f = (noise(j + 214) + t * (0.39 + 0.48 * noise(j))) % 1;
       const x = (j % 2 ? W : 0) + (j % 2 ? -1 : 1) * (noise(j + 114) * 72 + sin(j + t * 4) * 5);
       const y = H * (1 - f);

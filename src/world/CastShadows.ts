@@ -7,7 +7,13 @@ import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { ENEMY_VISUAL_METRICS, ENEMY_VISUAL_METRIC_FRAME_SIZE } from "./EnemyVisualSizes.generated";
 import { response } from "./PowerReactions";
 import type { Emitter } from "../systems/LightVolume";
+import type { ControllerState } from "../player/FirstPersonController";
 
+// Sixteen poses per loadout by eight bearings, baked from the same skinned runner as the view.
+const runnerMap =
+  typeof Bun !== "undefined"
+    ? new THREE.Texture()
+    : await new THREE.TextureLoader().loadAsync("/assets/models/runner-shadow.webp");
 const columns = 12;
 const rows = 8;
 const floatsPerVertex = 9;
@@ -23,10 +29,15 @@ class Receiver {
   private readonly openAlpha = new Float64Array(rows + 1);
   private readonly geometry = new THREE.BufferGeometry();
   count = 0;
-  constructor(root: THREE.Group, map: THREE.Texture, capacity: number) {
+  constructor(
+    root: THREE.Group,
+    map: THREE.Texture,
+    capacity: number,
+    private readonly soft = false,
+  ) {
     // Reserve two lights with two penumbra samples per actor. All seats
     // sharing this atlas fit, including reinforcements spawned mid-fight.
-    const maxSheets = capacity * 4;
+    const maxSheets = capacity * (soft ? 2 : 4);
     // Position, UV and opacity always move together. Keep black RGB at
     // zero and upload only the used prefix in one contiguous write.
     this.data = new Float32Array(stride * maxSheets * floatsPerVertex);
@@ -127,6 +138,28 @@ class Receiver {
     const angle = actor.roll + fx.roll;
     const cos = Math.cos(angle),
       sin = Math.sin(angle);
+    this.project(x, y, z, width, height, u, v, du, dv, cos, sin, light, alpha, clip, d);
+  }
+
+  project(
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    u: number,
+    v: number,
+    du: number,
+    dv: number,
+    cos: number,
+    sin: number,
+    light: Emitter,
+    alpha: number,
+    clip: CastShadows,
+    d = Math.hypot(x - light.x, z - light.z),
+  ) {
+    const dx = (x - light.x) / d,
+      dz = (z - light.z) / d;
     const atlasWidth = width,
       atlasHeight = height;
     width = Math.abs(cos) * atlasWidth + Math.abs(sin) * atlasHeight;
@@ -136,7 +169,8 @@ class Receiver {
     const slope = Math.min(4.2, d / Math.max(0.46, light.y - 0.46 * height));
     const top = y + height * 0.5,
       extent = Math.min(6, Math.max(0, top) * slope);
-    const sheets = clip.fine && alpha > 0.12 ? 2 : 1;
+    // The runner atlas already includes a soft penumbra.
+    const sheets = !this.soft && clip.fine && alpha > 0.12 ? 2 : 1;
     // The two outer rays bound every column. Only skip a whole projection
     // when both ends of that expanding strip, including its maximum wall
     // height, lie outside the same plane. An offscreen caster can still
@@ -206,7 +240,8 @@ class Receiver {
             const fade =
               (1 - 0.58 * THREE.MathUtils.smoothstep(ground + rise * 0.32, 1.2, 5.8)) *
               (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
-            opacity = weight * fade;
+            // Looking down exposes the near edge of the runner's shadow between the boots.
+            opacity = this.soft && row === 0 ? 0 : weight * fade;
             if (!wall) {
               this.openGround[row] = ground;
               this.openAltitude[row] = altitude;
@@ -232,6 +267,8 @@ class Receiver {
 }
 
 export class CastShadows {
+  player?: ControllerState;
+  held: "empty" | "torch" | "shotgun" = "empty";
   private readonly batches = new Map<THREE.Texture, Receiver>();
   private readonly frustum = new THREE.Frustum();
   private readonly clipMatrix = new THREE.Matrix4();
@@ -242,12 +279,56 @@ export class CastShadows {
   fine = true;
 
   register(root: THREE.Group, batches: Iterable<EnemyAnimationBatch>) {
+    this.batches.set(runnerMap, new Receiver(root, runnerMap, 1, true));
     const counts = new Map<THREE.Texture, number>();
     for (const batch of batches) {
       const map = batch.material.map;
       if (map) counts.set(map, (counts.get(map) ?? 0) + batch.atlasFrameAttribute.count);
     }
     for (const [map, count] of counts) this.batches.set(map, new Receiver(root, map, count));
+  }
+
+  // A lethal hit can arrive after projection but before this frame is drawn.
+  hidePlayer() {
+    this.player = undefined;
+    const receiver = this.batches.get(runnerMap);
+    if (receiver) {
+      receiver.count = 0;
+      receiver.finish();
+    }
+  }
+
+  private projectRunner(target: Receiver, p: ControllerState, light: Emitter, strength: number) {
+    const { x, z } = p.position;
+    const cycle = (p.stridePhase / (2 * Math.PI)) % 1;
+    // The atlas has eight-row banks for empty, torch, level gun and lowered gun.
+    let pose = 0;
+    if (p.sliding) pose = 3;
+    else if (!p.grounded) pose = 2;
+    else if (p.slideDepth > 0.38) pose = 1;
+    else if (p.moving) pose = p.sprinting ? 8 + Math.floor(cycle * 8) : 4 + Math.floor(cycle * 4);
+    const bank =
+      this.held === "shotgun" ? (p.lookPitch < -0.64 ? 3 : 2) : this.held === "torch" ? 1 : 0;
+    const row = bank * 8 + (pose >> 1);
+    const angle = p.lookYaw + Math.PI - Math.atan2(light.x - x, light.z - z);
+    const col = ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8;
+    // The feet sit at 91% of each square. Keep clear of the player's own tile seam.
+    target.project(
+      x,
+      0.93 + p.jumpHeight,
+      z,
+      2.26,
+      2.26,
+      (col + (pose % 2) * 8) / 16,
+      (31 - row) / 32,
+      1 / 16,
+      1 / 32,
+      1,
+      0,
+      light,
+      Math.min(0.8, strength * 0.99),
+      this,
+    );
   }
 
   // Exact first grid boundary. Never march through a thin corner or a
@@ -317,6 +398,34 @@ export class CastShadows {
     for (const door of floor.doors) if (door.openness < 0.75) block(door.root.position);
     if (gate) block(gate);
     for (const batch of this.batches.values()) batch.count = 0;
+    const player = this.player;
+    if (player && camera) {
+      const target = this.batches.get(runnerMap)!;
+      let a: Emitter | undefined,
+        b: Emitter | undefined,
+        first = 0,
+        second = 0;
+      for (const light of lights) {
+        const dx = light.x - view.x,
+          dz = light.z - view.z,
+          d = Math.hypot(dx, dz);
+        if (!light.cast || d < 0.12 || d > 8) continue;
+        const score = light.cast / (1 + 0.07 * d * d);
+        if (score <= second || this.distance(view.x, view.z, dx / d, dz / d, d) < d - 0.04)
+          continue;
+        if (score > first) {
+          second = first;
+          b = a;
+          first = score;
+          a = light;
+        } else {
+          second = score;
+          b = light;
+        }
+      }
+      if (a) this.projectRunner(target, player, a, first);
+      if (b) this.projectRunner(target, player, b, second * 0.9);
+    }
     for (const actor of runtime.actors) {
       const batch = runtime.animationBatches.get(actor.kind);
       const receiver = batch?.material.map && this.batches.get(batch.material.map);

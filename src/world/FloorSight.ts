@@ -9,6 +9,7 @@ export class FloorSight {
   private readonly batches: THREE.InstancedMesh[] = [];
   private readonly fixtures: { mesh: THREE.InstancedMesh; boxes: THREE.Box3[]; version: number }[] =
     [];
+  private readonly groups: { mesh: THREE.Mesh; boxes: THREE.Box3[] }[] = [];
   private readonly matrix = new THREE.Matrix4();
   private readonly actorBox = new THREE.Box3();
   private enemies: ResidentEnemyRuntime | null = null;
@@ -24,6 +25,7 @@ export class FloorSight {
     this.restore();
     this.batches.length = 0;
     this.fixtures.length = 0;
+    this.groups.length = 0;
     this.gate = gate;
     // The projected stair and haze stay inside the visible masonry.
     if (gate) {
@@ -31,11 +33,16 @@ export class FloorSight {
       this.gateBox.setFromObject(gate.getObjectByName("Vaulted masonry")!);
     }
     root?.traverse((item) => {
+      if (item instanceof THREE.Mesh && item.userData.roomBounds) {
+        this.groups.push({ mesh: item, boxes: item.userData.roomBounds });
+        return;
+      }
       if (!(item instanceof THREE.InstancedMesh)) return;
       const owner = item.parent?.userData.runtimeBatchOwner;
       if (
         owner === "resident-chests" ||
         owner === "resident-door-frames" ||
+        item.userData.spatialChunkRole === "dressing" ||
         item.userData.floorSightInstances
       ) {
         if (!item.geometry.boundingBox) item.geometry.computeBoundingBox();
@@ -55,6 +62,7 @@ export class FloorSight {
     if (!this.culled) return;
     for (const batch of this.batches) batch.visible = true;
     for (const { mesh } of this.fixtures) mesh.visible = true;
+    for (const { mesh } of this.groups) mesh.visible = true;
     if (this.gate) this.gate.visible = true;
     if (this.enemies) {
       for (const batch of this.enemies.billboardBatches) batch.visible = true;
@@ -92,6 +100,16 @@ export class FloorSight {
     // Keep one extra tile around the sight lines for corners and wall caps.
     for (const batch of this.batches) {
       batch.visible = this.inSight(batch.boundingBox!, d, tile);
+    }
+    // Merged room meshes have no per-instance transforms. Their nearby
+    // bounds follow the active index ranges rather than the entire map.
+    for (const { mesh, boxes } of this.groups) {
+      mesh.visible = !boxes.length;
+      for (const box of boxes)
+        if (this.inSight(box, d, tile)) {
+          mesh.visible = true;
+          break;
+        }
     }
     // These batches span the floor. Test the individual pieces, refreshing
     // the cached floor-local bounds only when an instance moves.

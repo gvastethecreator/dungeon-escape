@@ -113,7 +113,9 @@ function borrowStaticPropTemplateBatches(
 
 function prepareStaticPropGeometry(part: THREE.Mesh): THREE.BufferGeometry {
   if (!(part instanceof THREE.InstancedMesh))
-    return normalizeGeometryForMerge(part.geometry, part.matrixWorld);
+    return normalizeGeometryForMerge(part.geometry, part.matrixWorld, {
+      keepColor: part.geometry.getAttribute("color")?.itemSize === 4,
+    });
 
   // The outer batch instances whole props. First bake the local placements
   // of collars, rivets and feet so a unit primitive cannot replace them.

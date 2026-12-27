@@ -58,6 +58,37 @@ describe("first-person hand torch", () => {
     });
     expect(torch.root.position.y).not.toBeCloseTo(restY, 5);
 
+    // Even with bob disabled, lower through the bottom edge, never off to the side.
+    const grip = new THREE.Vector3();
+    const hand = torch.root.getObjectByName("Torch hand")!;
+    for (const [lookDown, visible] of [
+      [1, false],
+      [0.18, false],
+      [0, true],
+      [0.18, true],
+    ] as const) {
+      for (let i = 0; i < 8; i++) {
+        torch.update(1 / 30, 2, {
+          ...cosmeticMotion,
+          motionScale: 0,
+          lookDown,
+          moving: false,
+          sprinting: false,
+          stridePhase: 0,
+          grounded: true,
+          velocityX: 0,
+          velocityZ: 0,
+        });
+      }
+      grip.copy(torch.root.position).project(camera);
+      expect(grip.x).toBeGreaterThan(0);
+      expect(grip.x).toBeLessThan(1);
+      expect(grip.y < -1).toBe(!visible);
+      expect(hand.visible).toBe(visible);
+      expect(torch.lightOffset.x).toBeGreaterThan(0);
+      expect(torch.lightOffset.z).toBeLessThan(0);
+    }
+
     // Compare the total blue and red light on each part as the same
     // held torch moves from a warm map to an icy one.
     for (const mood of ["ancient", "frost"] as const) {

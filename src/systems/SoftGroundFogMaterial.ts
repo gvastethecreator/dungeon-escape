@@ -184,8 +184,10 @@ const SOFT_FOG_FRAGMENT = /* glsl */ `
       float hd = heightDensity(p.y);
       // Keep both wisps at full detail. Along the ray, replace the three
       // finer octaves with their mean: 0.5 * (0.25 + 0.125 + 0.0625).
-      float dn = 0.5 * valueNoise(p.xz * 0.07 + vec2(p.y * 0.2, uTime * 0.02)) + 0.21875;
-      detailAcc += (0.88 + 0.22 * dn) * mix(1.0, 0.55, clamp(p.y / max(uHeight, 0.001), 0.0, 1.0)) * hd;
+      float dn = 0.5 * valueNoise(p.xz * 0.24 + vec2(p.y * 0.2, uTime * 0.02)) + 0.21875;
+      // Lift the local bank crest with the same moving density field.
+      float bank = 1.0-smoothstep(0.04,0.93,p.y+(0.47-dn)*1.35);
+      detailAcc += (0.14+1.84*bank*smoothstep(0.28,0.58,dn))*hd*smoothstep(0.9,2.85,tt);
     }
     float mask = maskAcc / float(SAMPLES);
     float window = winAcc / float(SAMPLES);
@@ -195,7 +197,7 @@ const SOFT_FOG_FRAGMENT = /* glsl */ `
     float nearSoft = smoothstep(0.2, 1.4, tEnter + T * 0.35);
 
     optical *= mask * window * nearSoft;
-    optical *= mix(0.9, 1.18, clamp(detail, 0.0, 1.5));
+    optical *= clamp(detail*1.85, 0.0, 1.2);
 
     float up = clamp(rd.y, 0.0, 1.0);
     optical *= 1.0 - up * 0.22;
