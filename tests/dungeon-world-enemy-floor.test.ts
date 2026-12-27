@@ -277,6 +277,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const towardGate = { x: 0, y: 0, z: -1 };
       const locked = world.update(0.016, player, false, true, false, towardGate);
       expect(locked.interactionPrompt).toBe("locked-gate");
+      expect(locked.interactionAnchor).toMatchObject(handles.exitPosition);
       expect(locked.gateDescent).toBe(false);
       expect(chest.opened).toBe(false);
       world.restoreSession(["bone", "iron", "eye", "crown"]);
@@ -295,11 +296,12 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(world.update(0.016, threshold, true, false, false, towardGate).gateDescent).toBe(true);
       expect(chest.opened).toBe(false);
       const towardChest = { x: -1, y: 0, z: 0 };
-      expect(world.update(0.016, player, false, false, false, towardChest).interactionPrompt).toBe(
-        "open-chest",
-      );
+      const selected = world.update(0.016, player, false, false, false, towardChest);
+      expect(selected.interactionPrompt).toBe("open-chest");
+      expect(selected.interactionAnchor).toMatchObject({ ...chestPosition });
       const opening = world.update(0.016, player, false, true, false, towardChest);
       expect(opening.gateDescent).toBe(false);
+      expect(opening.interactionAnchor).toBeNull();
       handles.exitPosition.copy(exit);
       expect(chest.opened).toBe(true);
       expect(opening.chestSound?.position).toMatchObject({

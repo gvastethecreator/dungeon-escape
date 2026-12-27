@@ -8,6 +8,7 @@ import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
+import { InteractionPrompt } from "./ui/InteractionPrompt";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
 import * as THREE from "three";
@@ -2173,6 +2174,7 @@ function updateReadout(): void {
 }
 
 const compass = new GateCompass(elements.gateCompass);
+const prompt = new InteractionPrompt(elements.interactionPrompt, elements.interactionLabel);
 function drawMap(force = false): void {
   if (!dungeon) return;
   const player = controller.getState();
@@ -2899,12 +2901,7 @@ function scheduleMinimapLayout(): void {
 }
 
 const headMotion = new HeadMotion();
-const movingHud = [
-  elements.playVitals,
-  elements.runTimer,
-  elements.inventory,
-  elements.minimap,
-];
+const movingHud = [elements.playVitals, elements.runTimer, elements.inventory, elements.minimap];
 let viewHeight = window.innerHeight;
 function resize(): void {
   const height = window.innerHeight;
@@ -3948,13 +3945,6 @@ function stepRun(
         interactionPrompt !== "locked-gate" &&
         worldUpdate.shotgunShells === 0,
     });
-    elements.interactionPrompt.hidden = interactionPrompt === null;
-    if (interactionPrompt) {
-      const label = COPY.interaction[interactionPrompt];
-      const text = elements.interactionPrompt.querySelector("span");
-      if (text) text.textContent = label;
-      elements.interactionPrompt.setAttribute("aria-label", label.toLowerCase());
-    }
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
       elements.shell.dataset.keys = String(effects.questKeysFound);
@@ -3993,7 +3983,6 @@ function stepRun(
       itemBreaks.cross(world);
       walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
       elements.shell.dataset.crossing = "true";
-      elements.interactionPrompt.hidden = true;
       toggleMap(false);
     }
     syncQuestHud();
@@ -4428,6 +4417,7 @@ function frame(now: number): void {
   headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
   if (dungeon) compass.sync(dungeon, player.position, player.lookYaw, world.isGateOpen, reflected);
+  prompt.sync(inWorld ? steppedUpdate : null, camera, viewHeight, reflected);
   playView.runner.update(
     player,
     camera,

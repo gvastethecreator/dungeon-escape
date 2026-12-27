@@ -366,7 +366,6 @@ body[data-biome-id] .scene-loader {
     .pickup-feedback,
     .status-chip,
     .biome-event-status,
-    .interaction-prompt,
     .uc-slip,
     .uc-help,
     .settings-page
@@ -374,7 +373,7 @@ body[data-biome-id] .scene-loader {
   [data-engine-mode="play"] .options-menu.is-closing {
     transition: display var(--ash-time, 280ms) allow-discrete;
   }
-  :is(.play-objective, .pickup-feedback, .status-chip, .interaction-prompt, .biome-event-status) {
+  :is(.play-objective, .pickup-feedback, .status-chip, .biome-event-status) {
     --ash-time: 200ms;
     --pull: 4px;
   }
@@ -393,8 +392,7 @@ body[data-biome-id] .scene-loader {
     .welcome-biome-picker,
     .settings-page,
     .options-menu,
-    .end-overlay,
-    .interaction-prompt
+    .end-overlay
   )[hidden] {
     interactivity: inert;
   }
@@ -416,7 +414,6 @@ body[data-biome-id] .scene-loader {
     .welcome-biome-picker,
     .status-chip,
     .biome-event-status,
-    .interaction-prompt,
     .uc-slip,
     .uc-help,
     .settings-page
@@ -468,8 +465,7 @@ body[data-biome-id] .scene-loader {
     .welcome-profile,
     .welcome-biome-picker,
     .end-overlay,
-    .status-chip,
-    .interaction-prompt
+    .status-chip
   ) {
     transition:
       opacity 100ms,

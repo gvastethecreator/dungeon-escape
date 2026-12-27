@@ -1321,6 +1321,7 @@ kbd {
 /* Relicario. Units match the original 1366 × 768 plate, scaled as a unit. */
 body {
   --relic-scale: clamp(0.55, min(tan(atan2(100vw, 1366px)), tan(atan2(100dvh, 768px))), 1.5);
+  --hud-inset: max(4.5vw, 50vw - 86dvh);
   --gold: var(--quiet);
   --lite: var(--ink);
   --old-metal: url("#alloy");
@@ -1343,7 +1344,6 @@ body {
 :is(
   .welcome-content,
   .end-card,
-  .interaction-prompt,
   .pickup-feedback,
   [data-engine-mode="play"] .options-card,
   .play-hud
@@ -1475,7 +1475,6 @@ body {
   .pause-command,
   .pause-settings-back,
   .uc button,
-  .interaction-prompt,
   [id="boot-retry"]
 ) {
   position: relative;
@@ -1556,8 +1555,7 @@ body {
   .end-card #retry,
   .uc .uc-play,
   .uc button[aria-pressed="true"],
-  .uc button[aria-expanded="true"],
-  button.interaction-prompt
+  .uc button[aria-expanded="true"]
 ) {
   color: var(--ink);
   text-shadow: 0 2px #120706;
@@ -2188,7 +2186,7 @@ body {
   /* Keep the HUD near the centre on ultrawide displays, independent of CSS zoom. */
   --map-footer: 125px;
   inset-block: calc(6dvh / var(--relic-scale));
-  inset-inline: calc(max(4.5vw, 50vw - 86dvh) / var(--relic-scale));
+  inset-inline: calc(var(--hud-inset) / var(--relic-scale));
   --warmth: 0;
   z-index: 8;
   text-shadow:
@@ -2587,17 +2585,56 @@ kbd {
 .app-shell:has(.interaction-prompt:not([hidden])) .play-objective {
   visibility: hidden;
 }
-button.interaction-prompt {
+/* Project in viewport pixels. Percentage translations include the current key and action. */
+#interaction-prompt {
+  --limit: calc(50vw - var(--hud-inset));
+  --bottom: 44dvh;
   position: absolute;
   z-index: 8;
-  left: 31%;
-  bottom: 136px;
-  translate: -50%;
-  height: 54px;
-  font-size: 19px;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(2 * var(--limit));
+  translate: clamp(calc(-1 * var(--limit)), var(--hint-x) - 50%, var(--limit) - 100%)
+    clamp(-44dvh, var(--hint-y), var(--bottom) - 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32em;
+  min-height: 44px;
+  padding: 0.25em 0.4em;
+  touch-action: manipulation;
+  background: none;
+  border: none;
+  transform: none;
+  color: #fff3d8;
+  font: clamp(16px, 21px * var(--relic-scale), 31px) / 1.1 var(--font-pixel);
+  letter-spacing: normal;
+  text-shadow:
+    -1px 0 #100b05,
+    1px 0 #100b05,
+    0 -1px #100b05,
+    0 1px #100b05,
+    0 2px 3px #000;
+}
+#interaction-prompt kbd {
+  padding: 0;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: #ffda7d;
+  font: inherit;
 }
 .interaction-prompt__coarse {
   display: none;
+}
+@media (pointer: coarse) {
+  .interaction-prompt:not([data-pad]) .interaction-prompt__fine {
+    display: none;
+  }
+  .interaction-prompt:not([data-pad]) .interaction-prompt__coarse {
+    display: block;
+  }
 }
 .pickup-feedback {
   display: none;
@@ -3141,15 +3178,8 @@ button.interaction-prompt {
   .play-hud {
     bottom: 228px;
   }
-  .interaction-prompt__fine {
-    display: none;
-  }
-  .interaction-prompt__coarse {
-    display: block;
-  }
-  button.interaction-prompt {
-    bottom: 255px;
-    left: 50%;
+  #interaction-prompt {
+    --bottom: max(72px, 50dvh - 172px);
   }
   .pickup-feedback {
     bottom: 360px;
@@ -3202,9 +3232,6 @@ button.interaction-prompt {
 }
 #display-settings {
   padding-bottom: 12px;
-}
-button.interaction-prompt {
-  font: 19px var(--font-pixel);
 }
 
 :is(.welcome-biome-picker__back, .pause-settings-back) .back-icon {

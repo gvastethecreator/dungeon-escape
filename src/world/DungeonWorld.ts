@@ -247,6 +247,7 @@ export interface WorldUpdate {
     position: { x: number; y: number; z: number };
   } | null;
   interactionPrompt: "open-chest" | "take-torch" | "locked-gate" | null;
+  interactionAnchor: THREE.Vector3Like | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
   /** Deterministic biome pressure window derived from the run clock. */
@@ -1263,6 +1264,7 @@ export class DungeonWorld {
     }
 
     // Choose once so the prompt and the action always refer to the same object.
+    let interactionAnchor: THREE.Vector3Like | null = null;
     let targetChest: StaticChestActor | null = null;
     let chestBite = false;
     let targetTorch: StaticFireEffect | null = null;
@@ -1281,7 +1283,10 @@ export class DungeonWorld {
         1.55,
         horizontalDistance(player, this.exitPosition),
       );
-      if (bestScore > -Infinity) interactionPrompt = "locked-gate";
+      if (bestScore > -Infinity) {
+        interactionPrompt = "locked-gate";
+        interactionAnchor = this.exitPosition;
+      }
     }
     if (activeFloorRuntime) {
       for (const chest of activeFloorRuntime.chests) {
@@ -1313,6 +1318,7 @@ export class DungeonWorld {
           if (score > bestScore) {
             bestScore = score;
             targetChest = chest;
+            interactionAnchor = chestPosition;
             interactionPrompt = "open-chest";
           }
         }
@@ -1329,6 +1335,7 @@ export class DungeonWorld {
           if (score > bestScore) {
             bestScore = score;
             targetTorch = fire;
+            interactionAnchor = torchPosition;
             interactionPrompt = "take-torch";
           }
         }
@@ -1615,6 +1622,7 @@ export class DungeonWorld {
     out.chestBite = chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
+    out.interactionAnchor = interactionPrompt ? interactionAnchor : null;
     out.biomeEvent = biomeEvent;
     out.knockback = gateDescent ? null : knockback;
     out.reachedLockedExit = reachedLockedExit;

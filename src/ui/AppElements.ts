@@ -126,6 +126,8 @@ export const elements = {
   pickupFeedbackKicker: requireElement<HTMLElement>("#pickup-feedback-kicker"),
   pickupFeedbackText: requireElement<HTMLElement>("#pickup-feedback-text"),
   interactionPrompt: requireElement<HTMLButtonElement>("#interaction-prompt"),
+  interactionLabel: requireElement<HTMLSpanElement>("#interaction-prompt span"),
+  interactionKey: requireElement<HTMLElement>(".interaction-prompt__fine"),
   mapPanel: requireElement<HTMLElement>("#map-panel"),
   mapToggle: requireElement<HTMLButtonElement>("#map-toggle"),
   minimap: requireElement<HTMLCanvasElement>("#minimap"),

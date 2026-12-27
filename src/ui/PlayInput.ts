@@ -195,8 +195,8 @@ export function syncControlLabels(mapExpanded: boolean): void {
   const map = controls.actionLabel("map")!;
   elements.mapToggle.textContent = map;
   elements.mapToggle.title = (mapExpanded ? "Shrink map (" : "Expand map (") + map + ")";
-  const key = elements.interactionPrompt.querySelector(".interaction-prompt__fine");
-  if (key) key.textContent = controls.actionLabel("interact")!.split(" / ")[0];
+  elements.interactionKey.textContent = controls.actionLabel("interact")!.split(" / ")[0];
+  elements.interactionPrompt.toggleAttribute("data-pad", input.usingPad);
   for (const button of [elements.optionsResume, elements.optionsSettingsBack]) {
     const hint = button.querySelector("kbd");
     if (hint) hint.textContent = controls.menuLabel("back");
