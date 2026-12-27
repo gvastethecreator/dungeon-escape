@@ -230,6 +230,7 @@ describe("minimap marker layer", () => {
     dungeon.grid[1]![3] = WALL;
     dungeon.grid[2]![3] = WALL;
     expect(gateBearing(dungeon, 2.5, 2.5)).toBeCloseTo(Math.PI);
+    expect(gateBearing(dungeon, 5.5, 3.1)).toBeCloseTo(0);
     let angle = "";
     const dial = {
       hidden: true,

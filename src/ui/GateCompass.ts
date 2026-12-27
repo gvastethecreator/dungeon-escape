@@ -14,14 +14,12 @@ export function gateBearing(d: DungeonData, x: number, y: number): number | null
     routes.set(d, route);
   }
   const { front, grid, distances: distance } = route;
-  if (
-    (Math.floor(x) === d.exit.x && Math.floor(y) === d.exit.y) ||
-    Math.hypot(x - front.x - 0.5, y - front.y - 0.5) < 0.34
-  )
-    return Math.atan2(d.exit.x + 0.5 - x, y - d.exit.y - 0.5);
   const w = d.width;
   let i = Math.floor(y) * w + Math.floor(x),
     steps = distance[i] ?? -1;
+  // Once on the approach tile, the waypoint behind the player is no longer useful.
+  if (steps === 0 || i === d.exit.y * w + d.exit.x)
+    return Math.atan2(d.exit.x + 0.5 - x, y - d.exit.y - 0.5);
   if (steps < 0) return null;
   let tx = front.x + 0.5,
     ty = front.y + 0.5;
