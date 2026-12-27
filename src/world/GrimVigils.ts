@@ -42,18 +42,23 @@ export function grimVigils(
     candles(x, z, yaw + side * 0.42, side === 1 ? 0.87 : 0.61);
   }
 
-  // A lone votive in a wall recess, visible before the gate comes into range.
+  // Keep the votive on the shoulder even where the approach widens into a hall.
   const blocked = Bit.Hazard | Bit.Objective | Bit.Solid | Bit.Object;
   for (const step of [1, 2, 3, 4, 5, 6]) {
     const x = dungeon.exit.x + s * step,
       y = dungeon.exit.y + c * step;
     if (!dungeon.grid[y]?.[x]) break;
-    if (step < 4 || occupancy.hasAny(x, y, blocked) || isProtectedTraversalCell(dungeon, { x, y }))
-      continue;
+    if (step < 4) continue;
     for (const side of [-1, 1]) {
-      if (dungeon.grid[y - side * s]?.[x + side * c]) continue;
-      const p = gridToWorld(dungeon, { x, y }, tile);
-      candles(p.x + side * c * 0.94, p.z - side * s * 0.94, yaw - (side * Math.PI) / 2, 0.72);
+      const dx = side * c,
+        dy = -side * s;
+      const open = dungeon.grid[y + dy]?.[x + dx];
+      const seat = open ? { x: x + dx, y: y + dy } : { x, y };
+      if (occupancy.hasAny(seat.x, seat.y, blocked) || isProtectedTraversalCell(dungeon, seat))
+        continue;
+      const p = gridToWorld(dungeon, seat, tile);
+      const edge = open ? -0.73 : 0.94;
+      candles(p.x + dx * edge, p.z + dy * edge, yaw - (side * Math.PI) / 2, 0.72);
       return;
     }
   }
