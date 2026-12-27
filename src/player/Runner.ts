@@ -4,6 +4,8 @@ import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
 import { PACE } from "../game/PaceTuning";
 import type { ControllerState } from "./FirstPersonController";
+import { RunnerLegs } from "./RunnerLegs";
+import { FOOT_CLEARANCE } from "./VerticalMotion";
 
 const runner = await loadModel("/assets/models/runner.glb");
 const cycle = 2 * Math.PI;
@@ -20,38 +22,12 @@ export class Runner {
     runner.animations.map((clip) => [clip.name, this.mixer.clipAction(clip)]),
   );
   private readonly material = (this.legs.material as THREE.MeshStandardMaterial).clone();
-  private readonly hips = this.root.getObjectByName("Hips")!;
-  private readonly knees = ["R", "L"].map((side) => ({
-    side: side === "R" ? -1 : 1,
-    rest: new THREE.Quaternion(),
-    ankle: new THREE.Quaternion(),
-    plant: new THREE.Vector3(),
-    step: -1,
-    thigh: this.root.getObjectByName("Thigh" + side)!,
-    knee: this.root.getObjectByName("Knee" + side)!,
-    foot: this.root.getObjectByName("Foot" + side)!,
-  }));
-  private tilted = false;
-  private readonly legRotation = new THREE.Quaternion();
-
-  // Keep the open top of the belt behind the eye without pitching the femurs.
-  private dressLegs(sliding: boolean) {
-    this.tilted = true;
-    this.hips.rotation.x = sliding ? -0.46 : -0.36;
-    this.legRotation.copy(this.hips.quaternion).invert();
-    for (const { thigh, foot, rest, ankle, side } of this.knees) {
-      rest.copy(thigh.quaternion);
-      thigh.quaternion.premultiply(this.legRotation);
-      ankle.copy(foot.quaternion);
-      foot.scale.set(1.14, 1, 1.18);
-      foot.rotateY(side * 0.14);
-    }
-  }
+  private readonly stride = new RunnerLegs(this.root);
+  private readonly equipmentRotation = new THREE.Quaternion();
   private current?: THREE.AnimationAction;
   private age = 0;
   private wall = false;
   private landing = 0;
-  private readonly direction = new THREE.Vector3();
 
   private readonly wrist = this.root.getObjectByName("WristR")!;
   private readonly equipment = new THREE.Group();
@@ -95,15 +71,7 @@ export class Runner {
   private show(parent: THREE.Object3D, whole: boolean) {
     if (this.root.parent !== parent) parent.add(this.root);
     this.root.visible = true;
-    if (this.tilted) {
-      this.hips.rotation.x = 0;
-      for (const { thigh, rest, foot, ankle } of this.knees) {
-        thigh.quaternion.copy(rest);
-        foot.quaternion.copy(ankle);
-        foot.scale.setScalar(1);
-      }
-      this.tilted = false;
-    }
+    this.stride.restore();
     this.equipment.visible = this.coat.visible = this.hood.visible = whole;
     this.material.lightMapIntensity = parent === this.scene ? 1.35 : 3.4;
   }
@@ -155,7 +123,7 @@ export class Runner {
     this.landing = landed ? 0.26 : Math.max(0, this.landing - dt);
     // Cull only once even a raised toe is below the frustum.
     if (!visible || (!p.sliding && p.lookPitch - (camera.fov * Math.PI) / 360 > -0.96)) {
-      for (const leg of this.knees) leg.step = -1;
+      this.stride.reset();
       this.root.visible = false;
       return;
     }
@@ -179,49 +147,21 @@ export class Runner {
     this.sample(name, time, dt, phase);
     this.root.rotation.y = Math.PI + p.lookYaw;
     // Use the controller's height. Breathing, shake and head bob move the eye only.
-    const height = p.position.y - p.jumpHeight - PACE.slide.crouch * p.slideDepth;
+    const floor = p.jumpHeight + FOOT_CLEARANCE;
+    const height = p.position.y - floor - PACE.slide.crouch * p.slideDepth;
     const scale = THREE.MathUtils.clamp(height / 1.52, 0.44, 1);
-    const behind = (p.sliding ? 0.17 : 0.235) * scale;
+    const behind = this.stride.eyeOffset * scale;
     // Below the knee the torch cone clears the shrunken first-person mesh.
     // Return more of its diffuse bounce as the eye approaches the lit floor.
     const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
     this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4) * bounce;
-    this.dressLegs(p.sliding);
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(
       p.position.x + Math.sin(p.lookYaw) * behind,
-      0.951 * this.root.scale.y + p.jumpHeight,
+      0.951 * scale + floor,
       p.position.z + Math.cos(p.lookYaw) * behind,
     );
-    // Contact starts at the same half-cycle crossing that emits a footstep.
-    // Pin the sole in world space until heel lift, then roll into the swing.
-    for (const leg of this.knees) {
-      if (phase === undefined) {
-        leg.step = -1;
-        continue;
-      }
-      const beat = p.stridePhase / Math.PI + (leg.side < 0 ? 1 : 0);
-      const step = Math.floor(beat);
-      const t = beat - step;
-      if (step % 2 === 0) {
-        const { foot, plant } = leg;
-        if (leg.step !== step) {
-          leg.step = step;
-          foot.getWorldPosition(plant);
-        }
-        const lock = 1 - THREE.MathUtils.smoothstep(t, 0.105, 0.38);
-        if (lock > 0) {
-          const target = leg.knee.worldToLocal(this.direction.copy(plant));
-          foot.position.lerp(target, lock);
-        }
-        const lift = THREE.MathUtils.smoothstep(t, 0.2, 0.6);
-        const roll = Math.sin(lift * Math.PI);
-        foot.rotateX(roll * 0.17);
-        foot.position.y += roll * 0.057;
-      } else {
-        leg.foot.rotateX(-0.17 * Math.sin(t * Math.PI));
-      }
-    }
+    this.stride.pose(p, dt);
   }
 
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {
@@ -234,11 +174,12 @@ export class Runner {
     this.gun.visible = held === "shotgun";
     // Keep the carried item upright while the wrist follows the raised arm.
     this.wrist.getWorldQuaternion(this.equipment.quaternion).invert();
-    this.equipment.quaternion.multiply(this.root.getWorldQuaternion(this.legRotation));
+    this.equipment.quaternion.multiply(this.root.getWorldQuaternion(this.equipmentRotation));
   }
 
   reset() {
     this.show(this.scene, false);
+    this.stride.reset();
     this.wall = false;
     this.landing = 0;
     this.root.visible = false;
