@@ -28,7 +28,6 @@ room.scene.traverse((mesh) => {
   if (!(mesh instanceof THREE.Mesh)) return;
   const material: THREE.MeshStandardMaterial = mesh.material;
   material.userData.sharedDungeonMaterial = true;
-  material.userData.roomFinish = true;
   material.normalScale.setScalar(0.76);
   material.roughness = 1;
   material.metalness = 0.53;

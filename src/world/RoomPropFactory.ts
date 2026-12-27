@@ -1621,7 +1621,20 @@ function banner(materials: DungeonMaterials): THREE.Group {
   );
   rail.rotation.z = Math.PI / 2;
   rail.position.y = 1.82;
-  const cloth = mesh(new THREE.PlaneGeometry(1.05, 1.6), materials.cloth, "Torn heraldic banner");
+  // Keep the cloth on the rail. The folds deepen into an uneven hem.
+  const fabric = new THREE.PlaneGeometry(1.05, 1.6, 24, 12);
+  const p = fabric.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      drop = (0.8 - y) / 1.6;
+    const fold = Math.sin(x * 22 + drop * 0.81) + 0.35 * Math.sin(x * 37 - drop);
+    p.setZ(i, drop * (0.088 + 0.056 * fold));
+    p.setX(i, x * (1 - 0.15 * drop));
+    p.setY(i, y + drop ** 7 * (0.052 * fold + (i % 7 === 0 ? 0.14 : 0)));
+  }
+  fabric.computeVertexNormals();
+  const cloth = mesh(fabric, materials.cloth, "Torn heraldic banner");
   cloth.position.set(0, 1, 0.04);
   root.add(rail, cloth);
   return root;

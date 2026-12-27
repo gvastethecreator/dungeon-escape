@@ -147,7 +147,7 @@ export function dressFloor(floor: Floor) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    cells.length * 5 + places.length * 6 + floor.fires.length,
+    cells.length * 5 + places.length * 14 + floor.fires.length,
   );
   marks.name = "Soot, drag marks and deposits";
   marks.renderOrder = -1;
@@ -177,51 +177,48 @@ export function dressFloor(floor: Floor) {
     const p = gridToWorld(dungeon, cell, tile);
     const mask = occupancy.getMask(x, y);
     const prop = mask & (Bit.Solid | Bit.Object);
-    let edges = 0;
-    for (const [dx, dz] of directions) {
-      const wall = !dungeon.grid[y + dz]?.[x + dx];
-      if (!wall && !prop) continue;
-      const a = Math.atan2(dx, dz);
-      const edge = (wall ? 0.39 : 0.31) * tile;
-      const u = p.x + dx * edge,
-        v = p.z + dz * edge;
-      mark(u, v, 2.7, 1.06 + rng.next() * 0.48, a, deposit[mood]);
-      if (wall) edges++;
-      const count = wall ? 4 : 1;
-      for (let i = 0; i < count; i++) {
-        const side = tile * ((i + 0.5) / count - 0.5) + (rng.next() - 0.5) * 0.38;
-        const depth = (rng.next() - 0.54) * 0.52;
-        debris.patch(
-          u + side * dz + depth * dx,
-          v - side * dx + depth * dz,
-          a,
-          0.89 + rng.next() * 0.63,
-        );
+    const hazard = mask & Bit.Hazard;
+    if (hazard) debris.rim(p.x, p.z, tile);
+    const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
+    const corner =
+      walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
+    const pile = corner || mask & Bit.Solid;
+    const mouth = isProtectedTraversalCell(dungeon, cell);
+    if (!hazard && (walls.length || pile)) {
+      const sides = walls.length ? walls : directions;
+      for (const [dx, dz] of sides) {
+        const a = Math.atan2(dx, dz);
+        const edge = walls.length ? 0.417 * tile : 0.42;
+        const u = p.x + dx * edge,
+          v = p.z + dz * edge;
+        mark(u, v, walls.length ? 2.75 : 1.18, 0.65 + rng.next() * 0.45, a, deposit[mood]);
+        if (mouth || (!pile && !rng.chance(0.64))) continue;
+        const count = corner ? 3 : pile ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const side = (rng.next() - 0.5) * (walls.length ? 1.82 : 0.84);
+          const depth = rng.next() * (corner ? 0.51 : 0.21);
+          debris.patch(
+            u + side * dz - depth * dx,
+            v - side * dx - depth * dz,
+            a,
+            (corner ? 1.28 : 0.89) + rng.next() * 0.57,
+          );
+        }
       }
-      if (wall && edges > 1) {
-        debris.patch(u - dz * 0.7, v + dx * 0.7, a + 0.44, 1.8);
+      if (
+        !mouth &&
+        !prop &&
+        !(mask & Bit.Objective) &&
+        walls.length &&
+        rng.chance(corner ? 0.94 : 0.3)
+      ) {
+        const [dx, dz] = walls[0]!;
+        const side = (rng.next() - 0.5) * 1.12;
+        effects.add(cell, p.x + 0.72 * dx + side * dz, p.z + 0.72 * dz - side * dx, rng.next() * 6);
       }
     }
-    // A worn centre line between drifts, including unwalled room cells.
-    const side = rng.chance(0.5) ? 1 : -1;
-    debris.patch(
-      p.x + side * (0.52 + rng.next() * 0.47),
-      p.z + rng.next() - 0.5,
-      rng.next() * 6,
-      (mood === "iron" || mood === "fungal" ? 0.83 : 0.45) + rng.next() * 0.57,
-    );
-    if (!edges || prop)
-      debris.patch(p.x - 0.68 * side, p.z + side * 0.74, rng.next() * 6, 0.82 + rng.next() * 0.66);
     debris.endCell(p.x, p.z);
-    if (mask & (Bit.Hazard | Bit.Objective)) continue;
     if (mask & Bit.CeilingDecoration) mark(p.x, p.z, 1.23, 0.77, rng.next() * 5, 0x1b1814);
-    if (!prop && rng.chance(edges ? 0.64 : 0.23))
-      effects.add(
-        cell,
-        p.x + (rng.next() - 0.5) * 1.3,
-        p.z + (rng.next() - 0.5) * 1.3,
-        rng.next() * 6,
-      );
   }
   const reserved = new Set<number>();
   for (const { x, y, kind } of dungeon.decoration ?? []) {
@@ -233,6 +230,7 @@ export function dressFloor(floor: Floor) {
     reserved.add(y * dungeon.width + x);
   }
   const variants = new Map<string, number>();
+  const layout = createSeededRandom(dungeon.seed + ":furnishings");
   for (const planned of places) {
     const entry = planned.kind === "camp";
     const kind =
@@ -242,6 +240,11 @@ export function dressFloor(floor: Floor) {
       (r) => from.x >= r.x && from.y >= r.y && from.x < r.x + r.width && from.y < r.y + r.height,
     );
     if (!room) continue;
+    const trade = kind === "nest" || kind === "workshop" || kind === "store";
+    // Leave the axes between doors alone. Alternate open galleries with
+    // collapses in one of their quadrants.
+    const collapse =
+      trade && room.width * room.height >= 35 && ((room.id + dungeon.seedHash) & 1) === 0;
     const clear = (c: GridCell) =>
       !!dungeon.grid[c.y]?.[c.x] && !occupancy.hasAny(c.x, c.y, Bit.Solid | Bit.Hazard);
     let best = Infinity;
@@ -262,7 +265,15 @@ export function dressFloor(floor: Floor) {
         for (const [dx, dz] of directions) {
           const wall = !dungeon.grid[y + dz]?.[x + dx];
           const column = occupancy.hasAny(x + dx, y + dz, Bit.Solid);
-          if (!wall && (!column || kind === "cell")) continue;
+          if (
+            !wall &&
+            ((!column && !collapse) ||
+              kind === "cell" ||
+              kind === "camp" ||
+              kind === "arrival" ||
+              (kind === "workshop" && !collapse))
+          )
+            continue;
           const offset = entry ? -0.34 : 0.22;
           // Slide a corner composition along its wall towards the initial view.
           const tangent = dz * Math.sin(facing) - dx * Math.cos(facing);
@@ -284,7 +295,13 @@ export function dressFloor(floor: Floor) {
             score =
               score * 0.15 + (forward - 4.7) ** 2 + 3 * Math.max(0, across - forward * 0.48) ** 2;
           }
-          if (!wall) score += 3;
+          if (collapse)
+            score =
+              (wall ? 35 : column ? 0 : 6) +
+              Math.abs(x - room.center.x) +
+              Math.abs(y - room.center.y) +
+              score * 0.02;
+          else if (!wall) score += 3;
           if (occupancy.hasAny(x, y, Bit.Object)) score += 1.5;
           if (score >= best || !keepsNeighboursJoined(room, cell, clear)) continue;
           best = score;
@@ -299,9 +316,13 @@ export function dressFloor(floor: Floor) {
     anchor.position.set(x, 0.004, z);
     anchor.rotation.y = yaw;
     anchor.updateMatrix();
-    const variant = variants.get(kind) ?? rng.integer(0, 2);
-    variants.set(kind, (variant + 1) % 3);
-    const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, rng);
+    const variant = variants.get(kind) ?? layout.integer(0, 2);
+    variants.set(kind, variant + 1);
+    const againstWall =
+      !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
+    const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
+    for (const shadow of scene.contacts)
+      mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     anchor.userData.wicks = scene.wicks;
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);
@@ -327,6 +348,7 @@ export function dressFloor(floor: Floor) {
     }
   }
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
+  debris.finish(dungeon.width, dungeon.height, tile);
   effects.batch(debris, floor.litter, "Floor drifts", floor);
   if (marks.count) floor.add(marks);
   effects.attach(floor);
