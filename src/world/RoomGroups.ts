@@ -121,7 +121,7 @@ const leavings: Record<DungeonMoodId, readonly Piece[]> = {
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
   ash: ["rocks", "planks", "bones"],
-  fungal: ["roots", "bones", "shards"],
+  fungal: ["roots", "bones", "shards", "rocks", "bowl", "planks", "bones"],
   frost: ["sacks", "rocks", "bag"],
   verdant: ["roots", "shards", "planks"],
   backrooms: ["bag", "planks", "sacks"],
@@ -312,7 +312,8 @@ export class RoomGroups extends SceneGeometry {
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
     const count = this.mood === "backrooms" ? 1 + (index % 2) : 3;
     for (let j = 0; j < count; j++) {
-      const g = salvagePart(parts[(index + j) % parts.length]!);
+      const piece = parts[(index + j) % parts.length]!;
+      const g = salvagePart(piece);
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());
       const s = Math.min(
@@ -323,7 +324,8 @@ export class RoomGroups extends SceneGeometry {
         .makeRotationY(index + j * 1.65)
         .scale(new THREE.Vector3(s, s, s))
         .setPosition(j === 0 ? 0 : j === 1 ? -0.49 : 0.56, -box.min.y * s, j === 0 ? -0.15 : 0.38);
-      batch.append(g, m.premultiply(frame), this.mood === "fungal" ? 0x93cf87 : 0xf0dbc0);
+      const patina = this.mood === "fungal" && piece === "roots";
+      batch.append(g, m.premultiply(frame), patina ? 0x93cf87 : 0xf0dbc0);
     }
     batch.endCell(x, z);
   }
