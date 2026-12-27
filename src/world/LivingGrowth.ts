@@ -113,6 +113,19 @@ export class LivingGrowth {
       z = p.z + (dz * tile) / 2;
     if (this.mood === "verdant") {
       if (corridor) rim(p.x + dx * tile * 0.29, p.z + dz * tile * 0.29, yaw);
+      const frame = new THREE.Matrix4().makeRotationY(yaw);
+      const length = 0.77 + 0.28 * cos(seed);
+      this.ivy(frame.setPosition(x, length * 1.08, z), length, 0.31 * sin(seed));
+      this.ivy(
+        frame.setPosition(x, 0.004, z),
+        corridor ? 0.36 : length * 0.72,
+        -0.94,
+        -Math.PI / 2,
+      );
+      if (!corridor && seed % 2) {
+        frame.setPosition(x + dz * 0.22, 0.66, z - dx * 0.22);
+        this.ivy(frame, 0.61, 0.55);
+      }
       return;
     }
     if (!corridor) {
