@@ -6,7 +6,7 @@ import runpy
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 NAME = "ancient-enemies.webp"
 COLOR = Path("sprites/enemies-v8/biomes") / NAME
@@ -62,7 +62,12 @@ def pack(root, source, output):
                     crop = region(cell, 112 - half, 0, half * 2, 160)
                     if view:
                         # Keep a common pivot, with more canvas along the strike.
-                        crop = crop.resize((w, h), Image.Resampling.BOX)
+                        crop = crop.resize((w, h), Image.Resampling.LANCZOS)
+                        crop = crop.filter(
+                            ImageFilter.UnsharpMask(
+                                radius=0.85, percent=49, threshold=5
+                            )
+                        )
                         a = np.array(crop)
                         a[:, :, 3] = (a[:, :, 3] >= 105) * 255
                         a[a[:, :, 3] == 0] = 0
@@ -78,7 +83,14 @@ def pack(root, source, output):
                         [round((px - 112) * 80 / half + 80, 1), round(py, 1)]
                         for px, py in frame["eyes"]
                     ]
-                    eyes[name].append([v for pair in marks for v in pair])
+                    # A far eye can disappear when the packed silhouette loses a pixel.
+                    visible = [
+                        (a, b)
+                        for a, b in marks
+                        if crop.getpixel((int(a * w / 160), int(b * h / 160)))[3]
+                    ]
+                    assert view or len(visible) == 2, (name, key, marks)
+                    eyes[name].append([v for pair in visible for v in pair])
                 pos += 1
         assert pos == (s + 1) * 23
 

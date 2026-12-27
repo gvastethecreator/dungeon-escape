@@ -159,7 +159,7 @@ def convert(sequence):
 
 def render(cfg, d, k, j, tex, pal, compare=False):
     s = 3
-    v = project(cfg, j, d[k])
+    v = project(cfg, j, d[k], k)
     x, y, _ = v.T
     margin = min(x.min(), 224 - x.max(), y.min(), 160 - y.max())
     v[:, :2] *= s
@@ -222,7 +222,7 @@ def render(cfg, d, k, j, tex, pal, compare=False):
     rich += 0.38 * (rich - nd.gaussian_filter(rich, (0.92, 0.92, 0)))
     eyes = []
     rot = camera(cfg, j)
-    for ei, (x, y, depth) in enumerate(project(cfg, j, d["eyes_" + k])):
+    for ei, (x, y, depth) in enumerate(project(cfg, j, d["eyes_" + k], k)):
         facing = (
             rot[2]
             @ d["head_" + k][:3, :3]

@@ -6,6 +6,12 @@
   "scale": 86,
   "pitch": 0.08,
   "base": 146,
+  "strikeCamera": {
+    "axis": [78, 90],
+    "distance": 2.2,
+    "focusDepth": 0.15,
+    "perspective": [0, 0.26, 0.56, 1, 0.77, 0.25]
+  },
   "rates": {
     "idle": 12,
     "move": 12,

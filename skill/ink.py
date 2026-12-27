@@ -90,16 +90,26 @@ def camera(cfg, j):
     return np.array([[co, 0, -si], [si * sp, -cp, co * sp], [si * cp, sp, co * cp]])
 
 
-def project(cfg, j, v):
+def project(cfg, j, v, pose):
     r = v @ camera(cfg, j).T
     r[:, :2] *= cfg["scale"]
     r[:, :2] += [112, cfg["base"]]
+    # An off-axis frustum on the frontal strike only. Project bones, accessories
+    # and eye markers together. The model and its bone lengths never scale.
+    lens = cfg.get("strikeCamera")
+    if lens and j == 0 and pose.startswith("attack_"):
+        weight = lens["perspective"][int(pose.split("_")[-1])]
+        axis = np.array(lens["axis"])
+        depth = (r[:, 2] - lens["focusDepth"]) * weight / lens["distance"]
+        if depth.max() >= 1:
+            raise ValueError("Strike crosses near plane")
+        r[:, :2] = axis + (r[:, :2] - axis) / (1 - depth[:, None])
     return r
 
 
 def classic(cfg, poses, k, j, tex, palette, ref):
     ss = 3
-    v = project(cfg, j, poses[k])
+    v = project(cfg, j, poses[k], k)
     xy = v[:, :2]
     margin = min(xy.min(), 224 - xy[:, 0].max(), 160 - xy[:, 1].max())
     xy *= ss
@@ -194,7 +204,7 @@ def classic(cfg, poses, k, j, tex, palette, ref):
         )[:, None]
         color[yy, xx, :3] = w * face[:, :3] + (1 - w) * color[yy, xx, :3]
     eyes = []
-    for x, y, d in project(cfg, j, poses["eyes_" + k]):
+    for x, y, d in project(cfg, j, poses["eyes_" + k], k):
         if j in [3, 4, 5] or not (0 < x < 224 and 0 < y < 160):
             continue
         if z[int(y), int(x)] - d > 0.053 or not mask[int(y), int(x)]:

@@ -1,51 +1,60 @@
 ---
 name: creature-sprites-eight
-description: Bake and inspect eight directional creature sprites for Dungeon Escape from an existing rigged GLB and the approved drawn atlas. Use for an offline pilot and compare 12 and 16 fps before deciding whether to integrate.
+description: Bake eight animated views from a rigged GLB for Dungeon Escape, compare the pixel treatments, pack an Ancient floor and check eyes, foot plants, memory and timing in the game.
 ---
 
 # Eight views from a rigged creature
 
-Draft for Dungeon Escape. Keep outputs outside the runtime package. The two presets cover a Mixamo biped and a four-legged SmartRig. A successful bake proves that the atlas can be read back. It cannot decide whether the character belongs in the game.
+This draft runs in the Dungeon Escape clone. Use Blender in background mode. See the renderer comparison below before considering a viewer that imports only static meshes. Keep the originals and the large masters outside the runtime package.
 
-## Inputs and setup
+## Reproduce the pilots
 
-Use the game clone as working directory. Provide a GLB with one skinned mesh, one armature, UVs and an embedded base colour texture. Read the species' two adjacent rows in the 640 × 3520 reference atlas. Each row has four 160 px cells. Record provenance and keep the original files intact. Verify that the left and right sides, camera, scale, contacts, mouth and striking hand match the accepted drawing before animating.
+Use the two original rigs and their sibling four-view `sheet.png` files. The front, like the seven other views, comes from the rig. The drawing supplies the colour ramp, landmarks and pose targets. Use a new output directory. The input to `--reference` is the **drawn** Ancient sheet, 640 × 3520. The packed texture in the working tree has a different layout.
 
-The verified host used Blender 5.3.1 in background mode, Python 3.13.17, NumPy 2.5.5, SciPy 1.18.1, Pillow 13.0.0 and Numba 0.68.1. The existing `~/.agents/skills/spritesheet-expert/scripts` supplies `sheet`, `composite_with_extrusion`, `frame_bbox`, `alpha_center` and `make_onion`. Keep it read-only. The colour conversion here uses a fixed per-species ramp sampled from the game and a projected facial material. A generic reduction of each frame would change that ramp. Set aside a private empty scratch directory on a volume with room for the pose cache. Use a fresh destination per revision.
-
-## Bake
-
-Run one command per species. Use a new path after `--scratch`. The baker creates it. Adjust the input paths if the model archive moves. Pass `--blender` for a different Blender binary.
+The verified host used Blender 5.3.1 in background mode, Python 3.13.17, NumPy 2.5.5, SciPy 1.18.1, Pillow 13.0.0 and Numba 0.68.1. The existing `~/.agents/skills/spritesheet-expert/scripts` supplies `sheet`, `composite_with_extrusion`, `frame_bbox`, `alpha_center` and `make_onion`. Keep it read-only. Use FFmpeg with libvpx for the reels. Allow about four minutes per rig on this host and use a separate temporary directory for the pose cache. Check space and the shared heavy job lock first.
 
 ```powershell
-python skill/bake.py skill/goblin.json ../creatures3d/goblin/actions.glb .scratch/proof/goblin --scratch B:/sprites8-job
-python skill/bake.py skill/carrion.json ../creatures3d/carrion/rig.glb .scratch/proof/carrion --scratch B:/sprites8-job
+$root = ".scratch/creature-review"
+$src = "$root/reference"
+New-Item -ItemType Directory -Path $src
+git archive -o "$root/source.tar" fc3b262 public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
+tar -xf "$root/source.tar" -C $src
+$ref = "$src/public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp"
+python skill/bake.py skill/goblin.json ../creatures3d/goblin/actions.glb "$root/goblin" --reference $ref --scratch "$root/work"
+python skill/bake.py skill/carrion.json ../creatures3d/carrion/rig.glb "$root/carrion" --reference $ref --scratch "$root/work"
+python skill/study.py $root
+python skill/floor.py $root "$src/public/assets" "$root/assets"
+python skill/capacity.py $root
+python skill/reel.py $root
 ```
 
-The baker imports the rig and clears animation tracks. It solves the limbs from the preset, then lets Blender apply the weights. It renders the evaluated triangles in orthographic projection at three samples per pixel axis. The skinning and the mouth hinge operate in 3D. The face uses the approved drawing as a texture on the moving head. The depth buffer chooses the visible surface. A fixed palette, recessed lines and lit edges finish the sprite. Raw vertex arrays are temporary.
-
-For each rate, inspect the local `turn.html` in the output directory. It embeds the atlas, shows the fixed front and the selected direction, and supports pause, rotation and action selection. The optional comparison uses FFmpeg with VP9 and Windows Segoe UI. Run `python skill/reel.py .scratch/proof/goblin` or substitute the Carrion output. The two six-second silent films show frame sampling and the eight poses in isolation. The distance board approximates a 336 px high render at 70° vertical field of view. Its last columns correspond to 4 m and 8 m. This is an offline visual check.
+Stop on an error. Use `--blender` to locate a different Blender executable. Each bake emits a grey contact sheet before inking, a 2K painted texture, five state sheets, onion skins, two cropped WebP masters, a manifest, a local viewer, a technique study and a JSON audit. The viewer compares the front with a rotating copy. The reel decodes the final floor atlas, pairs it with the drawing, then alternates them at the same pivot.
 
 ## Tune a species
 
 - Copy the matching preset. Set the atlas row, height in pixels per metre, ground line, camera pitch in radians, walking speed and clip durations. Coordinates use metres with Y up and +Z forward.
 - In `rig`, bind the root, head and limb chains. Each side lists the arm or front leg first and the hind leg second. Each chain names a proximal joint, elbow or knee, and wrist or ankle. Inspect the bind mesh. Record one pair of eye landmarks in head bind space as positive half-spacing, height and depth. The baker transforms both landmarks and checks occlusion per pose. For asymmetric eyes replace the paired landmark definition before using this recipe.
-- Place the lower jaw hinge by height, depth and half-width on the bind mesh. In `face`, set the original eye midpoint for idle and open mouth, projection scale X and Y, then material radii X and Y. Retune these once for the model and artwork. Never place a separate pair of glowing points in each frame.
+- Place the lower jaw hinge by height, depth and half-width on the bind mesh. For the first-round comparison only, in `face`, set the original eye midpoint for idle and open mouth, projection scale X and Y, then material radii X and Y. Retune these once for the model and artwork. Never place a separate pair of glowing points in each frame.
 - In each `curves` list, row zero gives normalized phase. The following nine rows control lateral displacement, vertical displacement, forward tilt, forward displacement, arm lift, reach, jaw angle, head recoil and torso twist. Keep matching row lengths and end the loops on the first pose. Use metres for displacements, radians for rotations and normalized lift and reach. Use the four source poses for the action extremes. Tune the support leg and the drive before adding secondary motion.
-- The move cycle lasts 500 ms. The attack lasts 400 ms, with contact at 200 ms. Select the first half of the samples before contact and the rest from contact onward. In the 12 fps preset that means two frames before and three from contact. The 16 fps preset uses three on either side. Use the game's pulse for phase. Never change damage timing to suit the bake.
+- The camera is orthographic except for the frontal Goblin strike. Its optical axis passes through (78, 90) in the 224 × 160 work cell, 2.2 m from the focus plane. Animate the perspective factor with the six samples. Apply the projection to vertices and eye landmarks together. Check both claws, jaw tips, knees and projected soles before accepting a pose.
+- `pose.py` uses volume-preserving skinning and two-link IK. Keep the muzzle rigid in head space, pivot the separate lower jaw, and attach accessories in bone space in `details.py`. Retune the bind-space ranges, fingers and teeth for a new skeleton. In `finish.py`, register the four views once against UVs, before moving the mesh. Check the dorsal seam, side wraps, wounds and vest.
+- Idle, walk and hit sample at 12 fps. The walk covers 0.975 m or 0.775 m in 500 ms. In play advance by distance travelled. A strike uses six poses over 400 ms. Sample around the 200 ms contact at 16 Hz. The outer two poses hold for 75 ms each and the middle four for 62.5 ms each. The damage clock remains in the simulation.
 - For a biome pass that biome's atlas through `--reference`, clone the preset, and register that variant's landmarks and palette. Inspect straps, skull, scars, claws, costume and body proportions first. A different silhouette needs its own approved source. Never recolour a creature into an unrelated variant.
 - Render all eight views on these two rigs. Mirroring is valid only if the silhouette, materials, weapon, straps, scars, dominant hand, light, eye positions and motion remain correct. Reverse the horizontal component of the tangent normal and exchange eye indices if using a mirrored pair elsewhere.
 
-## Output and acceptance
+## Choose the treatment
 
-Each rate has a lossless colour WebP, a full-resolution relief WebP with normal XYZ in RGB and camera depth in A, and `atlas.json`. This is a study of geometry. The game's existing half-size relief uses a different height convention. Compare the two in the target lighting before choosing a runtime encoding.
+Use the same six poses at 1× and 2×. Read `tones.json` in sheet order. Each triple gives distinct opaque RGB colours, covered pixels and the standard deviation of mean RGB. The last value measures global contrast, so inspect teeth and brows separately.
 
-The logical canvas is 224 × 160, retaining the centre of the original 160 px square and adding 32 px at each side for the reaching hand. The pivot is in logical pixels from the top left. Every key is `action-index-view`. View 0 is the front, 2 and 6 are profiles and 4 is the back. A positive step moves the camera 45° toward +X. Copy the atlas `rect` at `origin` on the logical canvas. Preserve the same pivot for eyes, motion trails and cut pieces. Avoid filtering across the two-pixel gutters.
+The combined treatment won on these rigs. Rasterize at 3×. Derive normals, rim, occlusion and line masks from depth, surface breaks and mesh parts. Use four light intervals, a selective edge multiplier of 0.56, a 2.1 extra weight for wounds, metal and teeth, linear-light area reduction, 0.38 sharpening and OKLab mapping. The shared palette per species has 112 base colours and up to 20 rare highlights. The 4×4 shadow pattern adds grain when the silhouette moves. The generic converter scattered highlights on the muzzle. Plain area reduction lost the teeth. Show all six alternatives beside the combined result.
 
-1. Read `audit.json`. Check hashes, native dimensions, decoded rectangles, alpha, positive margin, view-specific eye counts and actual displacement of the same planted sole vertices. Small joint target error alone does not guarantee skin contact.
-2. Review each action's contact sheet and onion overlay. Check weight transfer on both diagonals, the contact at 200 ms, mouth shape, and the wrist from the side. Compare each front frame to the reference at native size, then play through the loops. Read `motion.json` as a measure of changing silhouettes, never as an aesthetic score.
-3. Compare release-sized bytes and texture memory for the complete floor. Count both textures and the atlas shared by the other creatures. Test the same frames in a second directory and compare hashes before claiming repeatability.
-4. Stop before integration if the frontal artwork loses clarity or threat. Preserve the comparison and the exact candidate. Only after approval evaluate camera-relative orientation with hysteresis, gaze and occlusion, trails, breakup, both rendering paths, program warm-up and frame time in the real game.
+## Integrate and verify
+
+Keep `skill/floor.py`, `src/world/AncientTurns.ts` and the matching eye data in sync. Only copy the two checked WebPs under `assets` to matching paths under `public/assets` and `ancient-eyes.json` to `src/world`. Format the JSON. All nine unmodified species occupy the first 960 rows in a 3 × 3 array of strips. Next come 160 px fronts and 96 px turns. The latter cover a 212 × 160 window. Restore horizontal scale by 212/160 around the original pivot. Reverse the seven idle samples to complete the twelve-frame breath. No mipmaps. Relief is half size in each dimension.
+
+Measure the packed floor with `budget.json`. Enforce 4,000,000 download bytes including eye data and 32,000,000 bytes for resident colour plus relief. `projection.json` estimates eleven directional species from the larger of the two independent trial encodes. Inspect the downsampled proofs. Repack and measure with real art as the roster expands. Keep all eight views on asymmetric attacks.
+
+Run the affected presentation, roster and world tests and the project gate. In Ancient inspect walking past, retreat, pursuit, attack, freeze, the light on the coat, shadows, trails and the shotgun cut. Confirm no eye glow behind the head. Review at 4 and 8 m under torchlight, shadow and cold light. Compare short alternating 60-actor batches against the reference on both renderers. Record adapter, lights, program count and frame-time distributions. Distinguish a staged diagnostic run from free play.
 
 ## Reproducing the renderer comparison
 

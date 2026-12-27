@@ -113,6 +113,10 @@ def build(args, work):
     out = args.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
     reference = args.reference
+    if Image.open(reference).size != (640, 3520):
+        raise ValueError(
+            "Use the drawn source sheet, 640 × 3520, before the turn pack."
+        )
     y = cfg["row"] * 160
     ref = Image.open(reference).convert("RGBA").crop((0, y, 640, y + 320))
     ref.save(out / "reference.png")
@@ -154,12 +158,13 @@ def finish(cfg, src, data, folder, ref):
     import runpy
 
     from finish import palette, render
-    from study import inputs
+    from study import inputs, samples
 
     relief = runpy.run_path(str(here.parent / "scripts/bake-relief.py"))["relief"]
     tex = inputs(cfg, src, data)
     Image.fromarray(tex).save(folder / "paint.png")
     pal = palette(ref)
+    samples(cfg, data, tex, pal, ref, folder)
     frames = {}
     states = {}
     eyes_count = [set() for i in range(8)]

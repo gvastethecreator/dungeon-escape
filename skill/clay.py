@@ -18,7 +18,8 @@ def grey(cfg, d, out):
         sheet = Image.new("L", (8 * 224, 160 * n), 18)
         for i in range(n):
             for j in range(8):
-                p = project(cfg, j, d[f"{act}_{fps}_{i}"])
+                key = f"{act}_{fps}_{i}"
+                p = project(cfg, j, d[key], key)
                 x, y, _ = p.T
                 bounds = np.minimum(
                     bounds, [x.min(), y.min(), 224 - x.max(), 160 - y.max()]
