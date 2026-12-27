@@ -57,6 +57,25 @@ export function doorway(
   c.fill();
 }
 
+/** Use the same complete plate for the presentation and a revealed floor. */
+export function drawFloor(
+  c: CanvasRenderingContext2D,
+  dungeon: DungeonData,
+  ox: number,
+  oy: number,
+  size: number,
+  colors = activePlan,
+) {
+  beginCuts(c, size, colors);
+  for (let y = 0; y < dungeon.height; y++) {
+    for (let x = 0; x < dungeon.width; x++) {
+      if (dungeon.grid[y]![x] === FLOOR) cutWalls(c, dungeon, x, y, ox, oy, size);
+    }
+  }
+  c.stroke();
+}
+
+// Compact silhouettes of the inventory's four keys and portcullis.
 const glyphs = {
   entrance: [
     "..#####..",
@@ -69,16 +88,57 @@ const glyphs = {
     "#...#...#",
     "#...#...#",
   ],
-  key: [
+  bone: [
     "..###..",
-    ".##.##.",
+    ".#####.",
+    ".#.#.#.",
+    ".#####.",
+    "..###..",
+    "...#...",
+    "...#...",
+    "...#...",
+    "...####",
+    "...#...",
+    "...###.",
+  ],
+  iron: [
+    "...#...",
+    "..#.#..",
     ".#...#.",
-    ".##.##.",
-    "..###..",
+    "..#.#..",
+    "...#...",
+    "...#...",
+    "...#...",
+    "...#...",
+    "...####",
+    "...##.#",
+    "...#..#",
+  ],
+  eye: [
+    "..#.#..",
+    ".#####.",
+    "##.#.##",
+    ".#####.",
+    "..#.#..",
+    "...#...",
+    "...#...",
+    "...#...",
+    "...#.##",
+    "...##.#",
+    "...####",
+  ],
+  crown: [
+    "...#...",
+    ".#.#.#.",
+    "##.#.##",
+    ".#####.",
+    ".#####.",
+    "...#...",
+    "...#...",
     "...#...",
     "...###.",
     "...#...",
-    "...##..",
+    "...###.",
   ],
   treasure: [
     ".#######.",
@@ -91,15 +151,17 @@ const glyphs = {
     "#########",
   ],
   exit: [
-    "..#####..",
-    ".##...##.",
-    "##..#..##",
-    "#.#.#.#.#",
-    "#########",
-    "#.#.#.#.#",
-    "#.#.#.#.#",
-    "#.......#",
-    "##.....##",
+    "...#####...",
+    ".#########.",
+    "###########",
+    "###########",
+    "##.#.#.#.##",
+    "###########",
+    "##.#.#.#.##",
+    "##.#.#.#.##",
+    "##.......##",
+    "##.......##",
+    "##.......##",
   ],
 };
 
@@ -112,7 +174,7 @@ export function sign(
   color: string,
 ) {
   const rows = glyphs[kind],
-    u = Math.max(1, Math.round(size / 9));
+    u = Math.max(1, Math.round(size / rows.length));
   const l = Math.round(x - (rows[0]!.length * u) / 2),
     t = Math.round(y - (rows.length * u) / 2);
   c.fillStyle = activePlan.field;

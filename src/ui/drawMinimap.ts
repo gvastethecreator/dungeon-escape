@@ -1,5 +1,5 @@
 import { activePlan as COLORS } from "./Patina";
-import { beginCuts, cutWalls, doorway, sign } from "./slate";
+import { beginCuts, cutWalls, doorway, drawFloor, sign } from "./slate";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import { worldToGridInto } from "../dungeon/gridCollision";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -47,6 +47,7 @@ interface MinimapStaticLayer {
   dungeon: DungeonData;
   explored: ReadonlySet<string> | undefined;
   key: number;
+  exploredSize: number;
   width: number;
   height: number;
   originX: number;
@@ -56,9 +57,36 @@ interface MinimapStaticLayer {
   cssHeight: number;
   pixelRatio: number;
   canvas: HTMLCanvasElement;
-  painted: Set<string>;
+  colors: typeof COLORS;
+  revealed: Uint8Array;
+  doors: MinimapFeatures["doors"] | undefined;
 }
 
+/** Reuse the projection and grid scratch while the player looks around. */
+class MarkerView {
+  x = 0;
+  y = 0;
+  size = 0;
+  readonly chest = { x: 0, y: 0 };
+  private readonly point: [number, number] = [0, 0];
+  explored?: ReadonlySet<string>;
+  layer?: MinimapStaticLayer | null;
+
+  readonly center = (cell: GridCell): [number, number] => {
+    this.point[0] = this.x + (cell.x + 0.5) * this.size;
+    this.point[1] = this.y + (cell.y + 0.5) * this.size;
+    return this.point;
+  };
+
+  readonly visible = (x: number, y: number): boolean => {
+    if (!this.explored) return true;
+    if (!this.layer) return this.explored.has(cellKey(x, y));
+    const { width } = this.layer.dungeon;
+    return x >= 0 && x < width && this.layer.revealed[y * width + x] === 1;
+  };
+}
+
+const markerViews = new WeakMap<HTMLCanvasElement, MarkerView>();
 const staticLayers = new WeakMap<HTMLCanvasElement, MinimapStaticLayer>();
 
 export function drawMinimap(
@@ -148,20 +176,14 @@ export function drawMinimap(
     : 0;
   const originX = (plateW - dungeon.width * cellSize) / 2 - left;
   const originY = (plateH - dungeon.height * cellSize) / 2 - top;
-  const center: [number, number] = [0, 0];
-  const cellCenter = (cell: { x: number; y: number }): [number, number] => {
-    center[0] = originX + cell.x * cellSize + cellSize / 2;
-    center[1] = originY + cell.y * cellSize + cellSize / 2;
-    return center;
-  };
-  const isExplored = (x: number, y: number): boolean => !explored || explored.has(cellKey(x, y));
-
+  const doors = features?.doors;
   const layerKey = staticLayerKey ?? explored?.size ?? -1;
   const staticLayer = getStaticLayer(
     canvas,
     dungeon,
     explored,
     layerKey,
+    doors,
     Math.ceil(plateW * pixelRatio),
     Math.ceil(plateH * pixelRatio),
     plateW,
@@ -173,7 +195,7 @@ export function drawMinimap(
   );
   if (staticLayer) {
     context.drawImage(
-      staticLayer,
+      staticLayer.canvas,
       left * pixelRatio,
       top * pixelRatio,
       width,
@@ -184,7 +206,19 @@ export function drawMinimap(
       cssHeight,
     );
   } else {
-    drawStaticLayer(context, dungeon, explored, originX, originY, cellSize);
+    drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize);
+  }
+  let view = markerViews.get(canvas);
+  if (!view) markerViews.set(canvas, (view = new MarkerView()));
+  view.x = originX;
+  view.y = originY;
+  view.size = cellSize;
+  view.layer = staticLayer;
+  view.explored = explored;
+  const { center: cellCenter, visible: isExplored } = view;
+  if (features && isExplored(features.spawn.x, features.spawn.y)) {
+    const [sx, sy] = cellCenter(features.spawn);
+    sign(context, "entrance", sx, sy, cellSize * 1.6, COLORS.spawn);
   }
 
   if (features) {
@@ -192,7 +226,7 @@ export function drawMinimap(
   }
 
   if (featuresOrOptions && "chests" in featuresOrOptions && featuresOrOptions.chests) {
-    const cell = { x: 0, y: 0 };
+    const cell = view.chest;
     for (const chest of featuresOrOptions.chests) {
       if (chest.opened) continue;
       worldToGridInto(dungeon, chest.root.position, WORLD_TILE_SIZE, cell);
@@ -205,11 +239,6 @@ export function drawMinimap(
     const [x, y] = cellCenter(dungeon.exit);
     sign(context, "exit", x, y, cellSize * 2.2, COLORS.exit);
   }
-  if (features && isExplored(features.spawn.x, features.spawn.y)) {
-    const [sx, sy] = cellCenter(features.spawn);
-    sign(context, "entrance", sx, sy, cellSize * 1.6, COLORS.spawn);
-  }
-
   if (playerCell) {
     const cx = originX + playerCell.x * cellSize + cellSize / 2;
     const cy = originY + playerCell.y * cellSize + cellSize / 2;
@@ -222,6 +251,7 @@ function getStaticLayer(
   dungeon: DungeonData,
   explored: ReadonlySet<string> | undefined,
   key: number,
+  doors: MinimapFeatures["doors"] | undefined,
   width: number,
   height: number,
   cssWidth: number,
@@ -230,12 +260,14 @@ function getStaticLayer(
   originX: number,
   originY: number,
   cellSize: number,
-): HTMLCanvasElement | null {
+): MinimapStaticLayer | null {
   if (typeof document === "undefined") return null;
   const cached = staticLayers.get(canvas);
   const sameLayout =
     cached &&
     cached.dungeon === dungeon &&
+    cached.colors === COLORS &&
+    cached.doors === doors &&
     cached.width === width &&
     cached.height === height &&
     cached.originX === originX &&
@@ -245,21 +277,30 @@ function getStaticLayer(
     cached.cssHeight === cssHeight &&
     cached.pixelRatio === pixelRatio;
   if (sameLayout && cached.key === key && cached.explored === explored) {
-    return cached.canvas;
+    return cached;
   }
   if (
     sameLayout &&
     explored &&
-    cached.explored &&
-    key >= cached.key &&
-    cached.painted.size <= explored.size
+    cached.explored === explored &&
+    cached.exploredSize <= explored.size &&
+    key >= cached.key
   ) {
     const context = cached.canvas.getContext("2d");
     if (context) {
-      paintNewExploredCells(context, dungeon, explored, cached.painted, originX, originY, cellSize);
-      cached.explored = explored;
+      drawStaticLayer(
+        context,
+        dungeon,
+        explored,
+        doors,
+        originX,
+        originY,
+        cellSize,
+        cached.revealed,
+      );
+      cached.exploredSize = explored.size;
       cached.key = key;
-      return cached.canvas;
+      return cached;
     }
   }
   const layer = sameLayout ? cached.canvas : document.createElement("canvas");
@@ -268,13 +309,13 @@ function getStaticLayer(
   const context = layer.getContext("2d");
   if (!context) return null;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  drawStaticLayer(context, dungeon, explored, originX, originY, cellSize);
-  const painted = new Set<string>();
-  if (explored) for (const cell of explored) painted.add(cell);
-  staticLayers.set(canvas, {
+  const revealed = new Uint8Array(dungeon.width * dungeon.height);
+  drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, revealed);
+  const result: MinimapStaticLayer = {
     dungeon,
     explored,
     key,
+    exploredSize: explored?.size ?? 0,
     width,
     height,
     originX,
@@ -284,73 +325,52 @@ function getStaticLayer(
     cssHeight,
     pixelRatio,
     canvas: layer,
-    painted,
-  });
-  return layer;
-}
-
-function paintNewExploredCells(
-  context: CanvasRenderingContext2D,
-  dungeon: DungeonData,
-  explored: ReadonlySet<string>,
-  painted: Set<string>,
-  originX: number,
-  originY: number,
-  cellSize: number,
-): void {
-  beginCuts(context, cellSize);
-  for (const key of explored) {
-    if (painted.has(key)) continue;
-    const sep = key.indexOf(",");
-    const x = Number(key.slice(0, sep));
-    const y = Number(key.slice(sep + 1));
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    paintExploredFloorCell(context, dungeon, x, y, originX, originY, cellSize);
-    painted.add(key);
-  }
-  context.stroke();
+    revealed,
+    doors,
+    colors: COLORS,
+  };
+  staticLayers.set(canvas, result);
+  return result;
 }
 
 function drawStaticLayer(
   context: CanvasRenderingContext2D,
   dungeon: DungeonData,
   explored: ReadonlySet<string> | undefined,
+  doors: MinimapFeatures["doors"] | undefined,
   originX: number,
   originY: number,
   cellSize: number,
+  revealed?: Uint8Array,
 ): void {
-  beginCuts(context, cellSize);
   if (explored) {
+    beginCuts(context, cellSize);
     for (const key of explored) {
       const sep = key.indexOf(",");
       const x = Number(key.slice(0, sep));
       const y = Number(key.slice(sep + 1));
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      paintExploredFloorCell(context, dungeon, x, y, originX, originY, cellSize);
+      const index = y * dungeon.width + x;
+      if (revealed?.[index] || dungeon.grid[y]?.[x] !== FLOOR) continue;
+      cutWalls(context, dungeon, x, y, originX, originY, cellSize);
+      if (revealed) revealed[index] = 1;
     }
     context.stroke();
-    return;
+  } else {
+    drawFloor(context, dungeon, originX, originY, cellSize);
   }
-  for (let y = 0; y < dungeon.height; y += 1) {
-    for (let x = 0; x < dungeon.width; x += 1) {
-      if (dungeon.grid[y]?.[x] !== FLOOR) continue;
-      paintExploredFloorCell(context, dungeon, x, y, originX, originY, cellSize);
-    }
+  if (!doors) return;
+  for (const { x, y } of doors) {
+    if (x < 0 || x >= dungeon.width) continue;
+    if (explored && !(revealed ? revealed[y * dungeon.width + x] : explored.has(cellKey(x, y))))
+      continue;
+    doorway(
+      context,
+      originX + (x + 0.5) * cellSize,
+      originY + (y + 0.5) * cellSize,
+      cellSize,
+      COLORS.door,
+    );
   }
-  context.stroke();
-}
-
-function paintExploredFloorCell(
-  context: CanvasRenderingContext2D,
-  dungeon: DungeonData,
-  x: number,
-  y: number,
-  originX: number,
-  originY: number,
-  cellSize: number,
-): void {
-  if (dungeon.grid[y]?.[x] !== FLOOR) return;
-  cutWalls(context, dungeon, x, y, originX, originY, cellSize);
 }
 
 function isOptionsBag(value: MinimapFeatures | DrawMinimapOptions): value is DrawMinimapOptions {
@@ -393,8 +413,8 @@ function drawPlayerMarker(
   // Black backing cuts across the wall strokes.
   context.beginPath();
   context.moveTo(tipX + dx * 1.2, tipY + dy * 1.2);
-  context.lineTo(leftX + px * 1.5 - dx * 0.4, leftY - py * 0.8 - dy * 0.4);
-  context.lineTo(rightX - px * 1.5 - dx * 0.4, rightY + py * 0.8 - dy * 0.4);
+  context.lineTo(leftX + px * 1.5 - dx * 0.4, leftY + py * 1.5 - dy * 0.4);
+  context.lineTo(rightX - px * 1.5 - dx * 0.4, rightY - py * 1.5 - dy * 0.4);
   context.closePath();
   context.fillStyle = COLORS.playerCore;
   context.fill();
@@ -428,20 +448,15 @@ function drawFeatures(
   cellSize: number,
   isExplored: (x: number, y: number) => boolean,
 ): void {
-  for (const door of features.doors) {
-    if (!isExplored(door.x, door.y)) continue;
-    const [cx, cy] = cellCenter(door);
-    doorway(context, cx, cy, cellSize, COLORS.door);
-  }
-
   // Hazards sit under fires and pickups so an item keeps its readable marker.
   context.fillStyle = COLORS.hazard;
   const hazardR = Math.max(0.65, cellSize * 0.16);
-  for (const hazard of features.hazards ?? []) {
-    if (!isExplored(hazard.x, hazard.y)) continue;
-    const [cx, cy] = cellCenter(hazard);
-    context.fillRect(cx - hazardR, cy - hazardR, hazardR * 2, hazardR * 2);
-  }
+  if (features.hazards)
+    for (const hazard of features.hazards) {
+      if (!isExplored(hazard.x, hazard.y)) continue;
+      const [cx, cy] = cellCenter(hazard);
+      context.fillRect(cx - hazardR, cy - hazardR, hazardR * 2, hazardR * 2);
+    }
 
   // Fires: small ember dots.
   context.fillStyle = COLORS.fire;
@@ -604,5 +619,5 @@ function drawKey(
   cellSize: number,
 ): void {
   const [cx, cy] = cellCenter(key.cell);
-  sign(context, "key", cx, cy, cellSize * 1.8, key.collected ? COLORS.keyCollected : COLORS.key);
+  sign(context, key.id, cx, cy, cellSize * 1.9, key.collected ? COLORS.keyCollected : COLORS.key);
 }

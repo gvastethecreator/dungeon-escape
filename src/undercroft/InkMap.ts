@@ -1,4 +1,4 @@
-import { beginCuts, cutWalls, doorway, sign } from "../ui/slate";
+import { beginCuts, cutWalls, doorway, drawFloor, sign } from "../ui/slate";
 import type { DungeonData, DungeonRoom, RoomBeatKind } from "../dungeon/types";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { stamp, type Mark } from "./icons";
@@ -65,8 +65,19 @@ interface Note {
   x: number;
   y: number;
 }
-interface Stroke {
+interface Trace {
   points: [number, number][];
+  lengths: number[];
+  total: number;
+}
+function measure(points: [number, number][]): Trace {
+  const lengths = points.map(([x, y], i) =>
+    i ? Math.hypot(x - points[i - 1]![0], y - points[i - 1]![1]) : 0,
+  );
+  return { points, lengths, total: lengths.reduce((a, b) => a + b, 0) };
+}
+
+interface Stroke extends Trace {
   room?: DungeonRoom;
   start: number;
   length: number;
@@ -95,6 +106,7 @@ export class Plan {
   readonly path: DungeonRoom[];
   /** Cells the main route walks. */
   readonly route: [number, number][] = [];
+  readonly routeTrace: Trace;
   readonly #keys = new Map<number, string>();
 
   constructor(readonly sheet: Sheet) {
@@ -115,6 +127,7 @@ export class Plan {
       ]);
       if (cells) this.route.push(...(dungeon.edges[edge]!.left === a ? cells : cells.reverse()));
     }
+    this.routeTrace = measure(this.route);
     for (const r of dungeon.rooms) {
       this.#keys.set(
         r.id,
@@ -212,7 +225,11 @@ export class InkMap {
   #blend: Pen | null = null;
   #notes: Note[] = [];
   #strokes: Stroke[] | null = null;
-  #nibs: [number, number][] = [];
+  readonly #nibs: [number, number][] = [
+    [0, 0],
+    [0, 0],
+  ];
+  #nibCount = 0;
   #far = new Uint8Array(0);
   /** Share of the drawing on the sheet, 1 when finished. */
   progress = 1;
@@ -303,13 +320,7 @@ export class InkMap {
     if (bare) {
       // Use the play map's floor, marks and stroke directly. Only the editor needs
       // hatching, furniture and the two-tone print pass.
-      beginCuts(ink, s, look);
-      for (let y = 0; y < mh; y++) {
-        for (let x = 0; x < mw; x++) {
-          if (floor(x, y)) cutWalls(ink, dungeon, x, y, this.originX, this.originY, s);
-        }
-      }
-      ink.stroke();
+      drawFloor(ink, dungeon, this.originX, this.originY, s, look);
       for (const { cell, outDx, outDy, outside } of dungeon.topology?.doorways ?? []) {
         // Broad campaign openings have no arch in the world.
         if (
@@ -441,7 +452,7 @@ export class InkMap {
         px = Math.round(X(x)),
         py = Math.round(Y(y));
       if (mark === "key" || mark === "treasure" || mark === "exit") {
-        sign(ink, mark, px, py, size, look[mark]);
+        sign(ink, mark === "key" ? "iron" : mark, px, py, size, look[mark]);
       } else {
         if (mark === "entrance") {
           const half = size * 0.72;
@@ -537,13 +548,13 @@ export class InkMap {
       const { x, y, width: w, height: h } = room;
       return {
         room,
-        points: [
+        ...measure([
           [x, y],
           [x + w, y],
           [x + w, y + h],
           [x, y + h],
           [x, y],
-        ],
+        ]),
         start: (depth(room.id) / span) * 0.6,
         length: 0.16,
         done: 0,
@@ -554,7 +565,7 @@ export class InkMap {
         points = cells.map(({ x, y }): [number, number] => [x + 0.5, y + 0.5]);
       if (depth(left) > depth(right)) points.reverse();
       this.#strokes!.push({
-        points,
+        ...measure(points),
         start: ((Math.min(depth(left), depth(right)) + 0.5) / span) * 0.6,
         length: 0.12,
         done: 0,
@@ -565,48 +576,55 @@ export class InkMap {
   finish(): void {
     this.progress = 1;
     this.#strokes = null;
-    this.#nibs = [];
+    this.#nibCount = 0;
   }
 
   #uncover(): void {
     const mask = this.#mask!,
       s = this.scale;
     mask.lineCap = "square";
-    this.#nibs = [];
+    this.#nibCount = 0;
     for (const e of this.#strokes!) {
       const p = clamp((this.progress - e.start) / e.length);
       if (p <= e.done) continue;
       mask.lineWidth = s * (e.room ? 7 : 7.5);
-      const end = this.#trace(mask, e.points, p);
+      const nib = p < 1 ? this.#nibs[this.#nibCount++ % 2] : undefined;
+      this.#trace(mask, e, p, nib);
       mask.stroke();
-      if (p < 1) this.#nibs.push(end);
-      else if (e.room)
-        mask.fillRect(...this.toPixel(e.room.x, e.room.y), e.room.width * s, e.room.height * s);
+      if (e.room && p === 1)
+        mask.fillRect(
+          this.originX + e.room.x * s,
+          this.originY + e.room.y * s,
+          e.room.width * s,
+          e.room.height * s,
+        );
       e.done = p;
     }
   }
 
-  /** Lays part of a line in the current path and returns where the pen stops. */
-  #trace(c: Pen, points: readonly [number, number][], share: number): [number, number] {
-    const lengths = points.map((p, i) =>
-      i ? Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1]) : 0,
-    );
-    let left = lengths.reduce((a, b) => a + b, 0) * share,
-      pen = this.toPixel(...points[0]!);
+  /** Segment lengths are fixed for the whole reveal. */
+  #trace(c: Pen, { points, lengths, total }: Trace, share: number, nib?: [number, number]): void {
+    let left = total * share;
+    let x = this.originX + points[0]![0] * this.scale;
+    let y = this.originY + points[0]![1] * this.scale;
     c.beginPath();
-    c.moveTo(...pen);
+    c.moveTo(x, y);
     for (let i = 1; i < points.length && left > 0; i++) {
       const f = Math.min(1, left / (lengths[i] || 1)),
         a = points[i - 1]!,
         b = points[i]!;
-      pen = this.toPixel(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
-      c.lineTo(...pen);
+      x = this.originX + (a[0] + (b[0] - a[0]) * f) * this.scale;
+      y = this.originY + (a[1] + (b[1] - a[1]) * f) * this.scale;
+      c.lineTo(x, y);
       left -= lengths[i]!;
     }
-    return pen;
+    if (nib) {
+      nib[0] = x;
+      nib[1] = y;
+    }
   }
 
-  paint(marks: Marks = {}): void {
+  paint(marks?: Marks): void {
     const plan = this.#plan,
       c = this.#c,
       T = this.progress;
@@ -633,7 +651,7 @@ export class InkMap {
     }
     if (bare && plan.route.length > 1) {
       c.save();
-      this.#trace(c, plan.route, clamp((T - 0.13) / 0.87));
+      this.#trace(c, plan.routeTrace, clamp((T - 0.13) / 0.87));
       c.strokeStyle = look.route;
       c.lineWidth = clamp(this.scale * 0.2, 1, 2);
       c.lineJoin = "bevel";
@@ -645,8 +663,13 @@ export class InkMap {
       if (T >= 1) this.#paintNames(look);
       this.#paintNotes(clamp((T - 0.86) / 0.14), look);
     }
-    if (!bare && T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
-    if (!bare) this.#paintMarks(marks, look);
+    if (!bare && T < 1) {
+      for (let i = Math.max(0, this.#nibCount - 2); i < this.#nibCount; i++) {
+        const nib = this.#nibs[i % 2]!;
+        quill(c, nib[0], nib[1], look);
+      }
+    }
+    if (!bare && marks) this.#paintMarks(marks, look);
   }
 
   #paintRoute(share: number, look: Look): void {
@@ -670,7 +693,7 @@ export class InkMap {
     c.lineJoin = "round";
     c.strokeStyle = look.field;
     c.lineWidth = weight + 3;
-    this.#trace(c, plan.route, share);
+    this.#trace(c, plan.routeTrace, share);
     c.stroke();
     c.strokeStyle = look.route;
     c.lineWidth = weight;
