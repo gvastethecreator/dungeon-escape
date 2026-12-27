@@ -364,7 +364,10 @@ export function dressFloor(floor: Floor) {
     if (kind === "cell") debris.wall(x - 0.954 * Math.sin(yaw), z - 0.954 * Math.cos(yaw), yaw);
     mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
     debris.trail(x, z, yaw, kind);
-    if (mood === "backrooms") looseForms(groups, x, z, yaw, variant);
+    if (mood === "backrooms") {
+      looseForms(groups, x, z, yaw, variant);
+      if (kind === "barricade") floor.rim(x + 1.52 * Math.cos(yaw), z - 1.52 * Math.sin(yaw), yaw);
+    }
     props.endCell(x, z);
     debris.endCell(x, z);
     if (staged && room.role === "room") {

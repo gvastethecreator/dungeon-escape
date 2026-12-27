@@ -519,6 +519,7 @@ export class RoomLife {
         pz = z + cos(yaw) * 1.03;
       if (
         (damp && (entry || kind === "store" || kind === "nest")) ||
+        (this.mood === "backrooms" && kind === "barricade") ||
         ((this.mood === "ancient" || this.mood === "iron") &&
           (kind === "cell" || kind === "workshop"))
       ) {
