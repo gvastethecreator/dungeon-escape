@@ -405,6 +405,9 @@ const compositeReady =
         (error: unknown) => ({ error }),
       ))
     : null;
+// Queue the neutral environment before constructing the map. LightingRig
+// applies the biome intensity when the mood arrives, regardless of order.
+const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -1542,7 +1545,10 @@ function startRendererWarmup(
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
-        await Promise.all([lighting.bindEnvironment(renderer), povPost.grainReady]);
+        await Promise.all([
+          initialEnvironment ?? lighting.bindEnvironment(renderer),
+          povPost.grainReady,
+        ]);
         await yieldMapLoadFrame();
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         if (
@@ -2275,8 +2281,13 @@ async function activateDungeon(
   if (isMapLoadCovered()) setSceneLoaderVisible(true);
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
+  let sliceStarted = loadStartedAt;
   const yieldIfCovered = async (): Promise<void> => {
-    if (isMapLoadCovered()) await yieldMapLoadFrame();
+    // Several small scene steps fit between paints. Yield once per time
+    // budget instead of spending a frame on every generator boundary.
+    if (!isMapLoadCovered() || performance.now() - sliceStarted < 12) return;
+    await yieldMapLoadFrame();
+    sliceStarted = performance.now();
   };
 
   clearThreat();
