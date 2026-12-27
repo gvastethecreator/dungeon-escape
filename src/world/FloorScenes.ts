@@ -350,36 +350,55 @@ export function dressFloor(floor: Floor) {
     props.endCell(x, z);
     debris.endCell(x, z);
     if (staged && room.role === "room") {
-      const free = (c: GridCell) =>
+      const free = (c: GridCell, low = false) =>
         c.x >= room.x &&
         c.y >= room.y &&
         c.x < room.x + room.width &&
         c.y < room.y + room.height &&
         clear(c) &&
         !reserved.has(c.y * dungeon.width + c.x) &&
-        !occupancy.hasAny(c.x, c.y, Bit.Objective | Bit.Object) &&
+        // Keys reserve a 3x3 square for movement. Ankle-high scatter can
+        // sit on its diagonals, clear of the pickups and both through lanes.
+        (low
+          ? c.x !== room.center.x && c.y !== room.center.y
+          : !occupancy.hasAny(c.x, c.y, Bit.Objective | Bit.Object)) &&
         !isProtectedTraversalCell(dungeon, c);
       reserved.add(cell.y * dungeon.width + cell.x);
       const forwardX = Math.round(Math.sin(yaw)),
         forwardY = Math.round(Math.cos(yaw));
-      // The large piece and the small remains share a bay, leaving the axes
-      // between entrances and the key open.
+      // A key is already a strong silhouette. In other rooms bring the
+      // furniture forward from the dark back wall, just off the sightline.
+      const bays = [];
+      if (trade || kind === "workshop") {
+        for (const { cell: mouth, outDx: dx, outDy: dy } of doors) {
+          for (const step of [2, 1])
+            for (const side of [-1, 1]) {
+              const next = {
+                x: mouth.x - step * dx + side * dy,
+                y: mouth.y - step * dy - side * dx,
+              };
+              bays.push({ next, facing: Math.atan2(dx, dy) - side * 0.31, backing: 0 });
+            }
+        }
+      }
       for (const side of [1, -1]) {
         const next = { x: cell.x + side * forwardY, y: cell.y - side * forwardX };
+        bays.push({ next, facing: yaw + side * 0.11, backing: againstWall ? 0.28 : 0 });
+      }
+      for (const { next, facing, backing } of bays) {
         if (!free(next) || !keepsNeighboursJoined(room, next, clear)) continue;
         const p = gridToWorld(dungeon, next, tile);
-        const backing = againstWall ? 0.28 : 0;
         const box = groups.fixture(
           {
             kind,
             x: p.x - forwardX * backing,
             z: p.z - forwardY * backing,
-            yaw: yaw + side * 0.11,
+            yaw: facing,
           },
           variant,
         );
         floor.solid(box, next);
-        debris.trail(p.x, p.z, yaw, kind);
+        debris.trail(p.x, p.z, facing, kind);
         debris.endCell(p.x, p.z);
         break;
       }
@@ -388,15 +407,16 @@ export function dressFloor(floor: Floor) {
         // Stagger the two low groups on opposite shoulders of the route.
         for (const side of [-1, 1]) {
           const { cell: mouth, outDx: dx, outDy: dy } = door;
-          for (const step of side === 1 ? [1, 2, 0, 3] : [2, 1, 3, 0]) {
+          for (const step of side === 1 ? [1, 2, 3, 0] : [2, 1, 3, 0]) {
             const next = { x: mouth.x - step * dx + side * dy, y: mouth.y - step * dy - side * dx };
-            if (!free(next)) continue;
+            if (!free(next, true)) continue;
             reserved.add(next.y * dungeon.width + next.x);
             const p = gridToWorld(dungeon, next, tile);
             const angle = Math.atan2(dx, dy) + side * 0.51;
-            const u = p.x - side * dy * 0.38,
-              v = p.z + side * dx * 0.38;
-            groups.remnants(props, u, v, angle, room.id + step);
+            const stagger = side === 1 ? 0.14 : 0.74;
+            const u = p.x - side * dy * 0.48 - dx * stagger,
+              v = p.z + side * dx * 0.48 - dy * stagger;
+            groups.remnants(props, u, v, angle, room.id + step + (side + 1));
             mark(u, v, 1.96, 1.48, angle, 0x140f0d);
             debris.trail(u, v, angle, "store");
             debris.endCell(u, v);

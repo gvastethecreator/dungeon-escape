@@ -139,8 +139,8 @@ export class RoomGroups extends SceneGeometry {
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());
       const s = Math.min(
-        (j === 0 ? 0.39 : 0.27) / span.y,
-        (j === 0 ? 1.12 : 0.68) / Math.max(span.x, span.z),
+        (j === 0 ? 0.43 : 0.31) / span.y,
+        (j === 0 ? 1.38 : 0.82) / Math.max(span.x, span.z),
       );
       const m = new THREE.Matrix4()
         .makeRotationY(index + j * 1.65)
