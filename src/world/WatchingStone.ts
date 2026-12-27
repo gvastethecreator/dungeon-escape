@@ -1,5 +1,10 @@
 import * as THREE from "three";
 import type { DungeonData, GridCell } from "../dungeon/types";
+import { biomeDifficultyRank } from "../systems/BiomeCampaign";
+import type { BiomeId } from "../systems/BiomeIdentity";
+import { bookshelfWood } from "./DungeonPropKit";
+import type { DungeonMaterials } from "./MaterialLibrary";
+import { getRoomPropScale } from "./RoomPropFactory";
 import { WALL } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
@@ -14,6 +19,19 @@ const breaks = [
   { face: "ceiling", name: "Burst", span: 1.14, depth: 0.22, eye: 0.42 },
   { face: "floor", name: "Slab", span: 1.08, depth: 0.036, eye: 0.38 },
 ] as const;
+const population = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+// Local metres after the template's own scale. The front of a prop is +Z.
+// These mounts are recessed into still furniture, never into a moving part.
+const mounts: Record<string, readonly [number, number, number, number][]> = {
+  bookshelf: [
+    [-0.28, 1.52, -0.118, 0.36],
+    [0.36, 1.52, -0.118, 0.35],
+  ],
+  "ossuary-cabinet": [
+    [-0.201, 1.31, 0.287, 0.18],
+    [0.201, 1.31, 0.287, 0.18],
+  ],
+};
 interface Seat extends GridCell {
   dx: number;
   dy: number;
@@ -21,6 +39,10 @@ interface Seat extends GridCell {
 
 export function placeWatchers(
   d: DungeonData,
+  biome: BiomeId,
+  shrine: GridCell,
+  gateYaw: number,
+  dungeonMaterials: DungeonMaterials,
   floors: GridCell[],
   occupied: CellOccupancyQuery,
   materials: Record<SurfaceTheme, RoomSurfaceSet>,
@@ -31,12 +53,34 @@ export function placeWatchers(
   group.name = "Watching stone";
   const sockets: Socket[] = [];
   const seats: Seat[] = [];
+  const woodRifts: THREE.Matrix4[] = [];
+  const recessMatrices: THREE.Matrix4[] = [];
+  const rank = biomeDifficultyRank(biome);
+  const count = population[rank]!;
   const blocked = [d.exit];
-  // Cast from all walkable cells, including both ends of long corridors.
-  // Reject an eye as soon as it shares a viewpoint with the gate or a peer.
-  const viewpoints = floors.map((cell) => gridToWorld(d, cell, tile));
-  const exit = gridToWorld(d, d.exit, tile);
-  const seen = viewpoints.filter((from) => hasGridLineOfSight(d, from, exit, tile));
+  const viewpoints = rank < 3 ? floors.map((cell) => gridToWorld(d, cell, tile)) : [];
+  // Exclude only viewpoints in front of a recessed eye. The back of a
+  // cabinet or the masonry of the gate hides its occupant completely.
+  function sightlines(cell: GridCell, yaw?: number) {
+    const p = gridToWorld(d, cell, tile);
+    const dx = Math.sin(yaw ?? 0),
+      dz = Math.cos(yaw ?? 0);
+    return viewpoints.filter(
+      (from) =>
+        (yaw === undefined || (from.x - p.x) * dx + (from.z - p.z) * dz > 0) &&
+        hasGridLineOfSight(d, from, p, tile),
+    );
+  }
+  const seen = new Set(sightlines(d.exit, gateYaw));
+  function reserve(cell: GridCell, facing?: number) {
+    if (blocked.some((c) => Math.hypot(c.x - cell.x, c.y - cell.y) < (rank < 3 ? 5 : 2)))
+      return false;
+    const visible = sightlines(cell, facing);
+    if (visible.some((from) => seen.has(from))) return false;
+    blocked.push(cell);
+    for (const from of visible) seen.add(from);
+    return true;
+  }
   for (const cell of floors) {
     const { x, y } = cell;
     if (
@@ -51,25 +95,90 @@ export function placeWatchers(
     }
   }
   let seed = d.seedHash;
-  for (let i = seats.length - 1; i > 0; i--) {
+  function roll(n: number) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const j = seed % (i + 1);
-    [seats[i], seats[j]] = [seats[j], seats[i]];
+    return Math.floor((seed / 4294967296) * n);
   }
-  const count = 3 + (d.seedHash & 1);
-  const recessMatrices: THREE.Matrix4[] = [];
+  function shuffle<T>(items: T[]) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = roll(i + 1);
+      [items[i], items[j]] = [items[j]!, items[i]!];
+    }
+  }
+  const furniture = (d.decoration ?? []).filter(
+    (c) => mounts[c.kind] && !isProtectedTraversalCell(d, c),
+  );
+  shuffle(furniture);
+  const quota = rank < 2 ? 0 : Math.round(count / (rank < 6 ? 4 : 3));
+  function nextSeed() {
+    return d.seedHash + Math.imul(sockets.length + 1, 0x9e3779b1);
+  }
+  for (const prop of furniture) {
+    if (sockets.length >= quota) break;
+    if (!reserve(prop, prop.rot)) continue;
+    const options = mounts[prop.kind]!;
+    const [x, y, z, width] = options[roll(options.length)]!;
+    const p = gridToWorld(d, prop, tile);
+    const orientation = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      prop.rot,
+    );
+    const scale = getRoomPropScale(prop);
+    const position = new THREE.Vector3(x, y, z)
+      .multiplyScalar(scale)
+      .applyQuaternion(orientation)
+      .add(new THREE.Vector3(p.x, 0, p.z));
+    sockets.push({ position, orientation, width: width * scale, relief: 0.65, seed: nextSeed() });
+    if (prop.kind === "bookshelf") {
+      // The back planks end 38 mm behind the lids. Let the torn oak
+      // overlap them, with a narrow strip of flesh visible in the split.
+      const back = new THREE.Vector3(0, 0, -0.038 * scale)
+        .applyQuaternion(orientation)
+        .add(position);
+      woodRifts.push(
+        new THREE.Matrix4().compose(
+          back,
+          orientation,
+          new THREE.Vector3(0.82, 0.93, 0.155).multiplyScalar(scale),
+        ),
+      );
+      recessMatrices.push(
+        new THREE.Matrix4().compose(
+          back,
+          orientation,
+          new THREE.Vector3(0.8, 0.28, 0.062).multiplyScalar(scale),
+        ),
+      );
+    }
+  }
+  shuffle(seats);
+  if (rank === 0) {
+    // A shrine is mandatory even when players take a different branch of the
+    // circuit. Prefer its flank on the way out, clear of the arrival sightline.
+    const from = gridToWorld(d, shrine, tile);
+    const start = gridToWorld(d, d.spawn, tile);
+    const score = (seat: Seat) => {
+      const p = gridToWorld(d, seat, tile);
+      return (
+        Math.hypot(seat.x - shrine.x, seat.y - shrine.y) +
+        (hasGridLineOfSight(d, from, p, tile) ? 0 : 30) +
+        (hasGridLineOfSight(d, start, p, tile) ? 60 : 0)
+      );
+    };
+    const scores = new Map(seats.map((seat) => [seat, score(seat)]));
+    seats.sort((a, b) => scores.get(a)! - scores.get(b)!);
+  }
+  const paired = rank >= 7 && d.seedHash % 3 === 1;
+  let stoneCount = 0;
   for (const seat of seats) {
-    if (blocked.some((c) => Math.hypot(c.x - seat.x, c.y - seat.y) < 5)) continue;
-    const i = sockets.length;
-    const { face, name, span, depth, eye } = breaks[i % 3];
+    if (!reserve(seat)) continue;
+    const i = stoneCount++;
+    const { face, name, span, depth, eye } = breaks[i % 3]!;
     const { dx, dy } = seat;
     const wall = face === "wall";
     const above = face === "ceiling";
     const p = gridToWorld(d, seat, tile);
     const offset = wall ? tile / 2 : above ? 0 : (tile - span) / 2 - 0.07;
-    if (seen.some((from) => hasGridLineOfSight(d, from, p, tile))) continue;
-    blocked.push(seat);
-    for (const from of viewpoints) if (hasGridLineOfSight(d, from, p, tile)) seen.push(from);
     const center = new THREE.Vector3(
       p.x + offset * dx,
       wall ? (i === 0 ? 1.62 : 0.63) : above ? height - 0.01 : 0,
@@ -102,8 +211,11 @@ export function placeWatchers(
       1,
     );
     stone.name = name;
-    stone.position.copy(center);
-    stone.quaternion.copy(orientation);
+    stone.setMatrixAt(
+      0,
+      new THREE.Matrix4().makeRotationFromQuaternion(orientation).setPosition(center),
+    );
+    stone.userData.floorSightInstances = true;
     group.add(stone);
     const twist = face === "floor" ? -0.67 : 0;
     const socketRotation = orientation
@@ -127,16 +239,39 @@ export function placeWatchers(
           orientation,
         ),
       );
-    sockets.push({
-      position,
-      orientation: socketRotation,
-      width: eye,
-      relief: wall ? 0.85 : above ? 0.95 : 0.16,
-      seed: d.seedHash + Math.imul(i + 1, 0x9e3779b1),
-    });
+    const pair = paired && i === 0;
+    for (const side of pair ? [-1, 1] : [0]) {
+      const offset = new THREE.Vector3(side * 0.177, 0, 0).applyQuaternion(socketRotation);
+      sockets.push({
+        position: offset.add(position),
+        ...(pair ? { focus: position } : {}),
+        orientation: socketRotation,
+        width: pair ? 0.285 : eye,
+        relief: wall ? 0.85 : above ? 0.95 : 0.16,
+        seed: nextSeed(),
+      });
+    }
     if (sockets.length === count) break;
   }
   if (!sockets.length) return;
+  if (woodRifts.length) {
+    // Project the bookshelf grain across the Meshy fracture. All the
+    // bookshelves on this floor share the same draw and backing batch.
+    const { geometry } = part("Rift");
+    const uv = geometry.getAttribute("uv"),
+      pos = geometry.getAttribute("position");
+    for (let j = 0; j < pos.count; j++)
+      uv.setXY(j, 0.5 + pos.getX(j) * 3.8, 0.66 + pos.getY(j) * 0.44);
+    const wood = new THREE.InstancedMesh(
+      geometry,
+      bookshelfWood(dungeonMaterials).recessedWoodMaterial,
+      woodRifts.length,
+    );
+    wood.name = "Splintered oak";
+    wood.userData.floorSightInstances = true;
+    woodRifts.forEach((matrix, i) => wood.setMatrixAt(i, matrix));
+    group.add(wood);
+  }
   const eyes = livingEyes(sockets);
   for (const mesh of eyes.root.children) mesh.userData.floorSightInstances = true;
   // The masonry behind the opening would otherwise run straight across
@@ -149,7 +284,7 @@ export function placeWatchers(
   const recesses = new THREE.InstancedMesh(
     hollow,
     new THREE.MeshLambertMaterial({ map: eyes.skin, color: 0x523134 }),
-    sockets.length,
+    recessMatrices.length,
   );
   recesses.name = "Recess shadows";
   recesses.userData.floorSightInstances = true;

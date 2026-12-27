@@ -554,9 +554,7 @@ function createChair(materials: DungeonMaterials, variant: number): THREE.Group 
   });
 }
 
-function createBookshelf(materials: DungeonMaterials, variant: number): THREE.Group {
-  const root = new THREE.Group();
-  root.name = `Image-sculpted iron-bound bookshelf v2 variant ${variant + 1}`;
+export function bookshelfWood(materials: DungeonMaterials) {
   const shelfWoodMaterial = getDungeonMaterialVariant(
     materials.wood,
     "bookshelf-dark-aged-oak",
@@ -594,6 +592,13 @@ function createBookshelf(materials: DungeonMaterials, variant: number): THREE.Gr
     },
   );
 
+  return { shelfWoodMaterial, recessedWoodMaterial };
+}
+
+function createBookshelf(materials: DungeonMaterials, variant: number): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `Image-sculpted iron-bound bookshelf v2 variant ${variant + 1}`;
+  const { shelfWoodMaterial, recessedWoodMaterial } = bookshelfWood(materials);
   const shelfIronMaterial = getDungeonMaterialVariant(
     materials.iron,
     "bookshelf-forged-iron",
