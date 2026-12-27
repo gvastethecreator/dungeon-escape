@@ -220,6 +220,12 @@ export class LivingGrowth {
     this.rosette(frame.makeRotationY(-2.18).setPosition(x - 0.29, 0.012, z - 0.32), 0.15);
   }
 
+  shoulder(x: number, z: number, yaw: number, side: number) {
+    const foot = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
+    this.ivy(foot, 0.69 + 0.156 * sin(x + z), side * 0.82, -Math.PI / 2);
+    this.ivy(foot, 0.42, -side * 0.51, -Math.PI / 2);
+  }
+
   timber(kind: ScenePlace["kind"], cell: { x: number; z: number }, yaw: number) {
     const cabinet = kind === "archive" || kind === "altar";
     if (!cabinet && kind !== "workbench" && kind !== "table") return;

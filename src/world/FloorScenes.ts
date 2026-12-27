@@ -448,6 +448,7 @@ export function dressFloor(floor: Floor) {
               groups.overturnedChair(u, v, angle, variant);
               fallenChair = false;
             } else groups.remnants(props, u, v, angle, room.id + step + (side + 1));
+            if (mood === "verdant") effects.growth?.shoulder(u, v, angle, side);
             mark(u, v, 1.96, 1.48, angle, 0x140f0d);
             debris.trail(u, v, angle, "store");
             debris.endCell(u, v);
