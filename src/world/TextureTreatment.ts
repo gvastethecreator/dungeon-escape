@@ -488,7 +488,9 @@ export function enableDungeonSurfaceShaderGlsl(
         "#include <common>",
         /* glsl */ `#include <common>
 attribute vec2 aTileUvOffset;
+attribute vec2 aWallWear;
 varying vec3 vBfWorldPos;
+varying vec3 vWallWear;
 varying vec3 vBfWorldNormal;
 `,
       )
@@ -514,6 +516,7 @@ varying vec3 vBfWorldNormal;
 	#endif
 	bfWp = modelMatrix * bfWp;
 	vBfWorldPos = bfWp.xyz;
+    vWallWear = vec3(aWallWear, position.x);
 }
 `,
       )
@@ -542,6 +545,7 @@ varying vec3 vBfWorldNormal;
         "#include <common>",
         /* glsl */ `#include <common>
 varying vec3 vBfWorldPos;
+varying vec3 vWallWear;
 varying vec3 vBfWorldNormal;
 
 float bfHash21( vec2 p ) {
@@ -595,6 +599,20 @@ float bfFbm( vec2 p ) {
 	float bfGrime = (1.0 - smoothstep( 0.04, 1.1, vBfWorldPos.y )) * ( 1.0 - bfAn.y );
 	bfVar *= 1.0 - bfGrime * 0.3;
 	diffuseColor.rgb *= bfVar;
+    if (vWallWear.x != 0.0) {
+      // World metres. Runoff crosses joints and changes from one wall to the next.
+      float y = vBfWorldPos.y;
+      float streak = bfValueNoise(vec2(bfQ.x*5.7 + dot(bfAn.xz,vBfWorldPos.xz),y*.54));
+      float pool = smoothstep(.2,.76,bfMacro+.32*streak);
+      float damp = 1.0-smoothstep(.12,.92+.43*abs(vWallWear.x),y+.65-.97*pool);
+      vec3 patina = vWallWear.x < 0.0 ? vec3(.61,.48,.42)
+        : (vWallWear.x > 1.0 ? vec3(.27,.79,.44) : vec3(.56,.72,.33));
+      float salt = smoothstep(2.0,4.3,y+streak) * smoothstep(.45,.91,streak) * (1.0-.82*pool);
+      float soot = vWallWear.y*smoothstep(1.54,2.03,y)*(1.0-smoothstep(2.46,4.21,y))
+        *(1.0-smoothstep(.03,.17+.12*y,abs(vWallWear.z+.13*streak-.065)));
+      diffuseColor.rgb *= mix(vec3(1.0),patina,damp*pool)
+        * (1.0+salt*vec3(.39,.31,.18)) * (1.0-soot*(.52+.36*streak));
+    }
 }
 `,
       );

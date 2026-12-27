@@ -6,7 +6,12 @@ import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
 import { registerPainting, registerSkulls } from "./PropGaze";
-import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
+import {
+  WallSoot,
+  buildResidentShell,
+  CARDINAL_NEIGHBORS,
+  collectBoundaryWalls,
+} from "./ResidentShell";
 import {
   applyBiomeDecorAtlasUv,
   biomeDecorMotion,
@@ -744,8 +749,9 @@ export class StaticDungeonScene {
         }
       }
       const wallCells = collectBoundaryWalls(dungeon);
+      const soot = new WallSoot();
       yield;
-      this.addArchitecture(dungeon, floorCells, wallCells);
+      this.addArchitecture(dungeon, floorCells, wallCells, soot);
       yield;
       this.addMapSurfaces(dungeon, floorBuild.runtime);
       yield;
@@ -774,7 +780,7 @@ export class StaticDungeonScene {
       // decorative atlas props so prioritising generated assets never
       // silently lowers the fire/light budget.
       yield;
-      yield* this.addLightProps(dungeon, floorBuild.plan);
+      yield* this.addLightProps(dungeon, soot, floorBuild.plan);
       yield;
       yield* this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
       yield;
@@ -1211,9 +1217,12 @@ export class StaticDungeonScene {
     dungeon: DungeonData,
     floorCells: readonly GridCell[],
     wallCells: readonly GridCell[],
+    soot: WallSoot,
   ): void {
     buildResidentShell(
       {
+        soot,
+        mood: this.activeMood.id,
         tileSize: this.tileSize,
         wallHeight: this.wallHeight,
         surfaceMaterials: this.surfaceMaterials,
@@ -2096,6 +2105,7 @@ export class StaticDungeonScene {
 
   private *addLightProps(
     dungeon: DungeonData,
+    soot: WallSoot,
     floorPlan?: ResidentDungeonFloorPlan,
   ): Generator<void> {
     if (this.activeMood.id === "backrooms") {
@@ -2176,6 +2186,7 @@ export class StaticDungeonScene {
         this.tileSize * 0.505,
       );
       this.reserveWallObjectCell(candidate.floor);
+      soot.mark(candidate.wall, candidate.floor);
       this.addTorch(position, index * 1.73, direction);
       yield;
     }
