@@ -95,6 +95,7 @@ export class HurtFilm extends Film {
   // Keep the middle clear even with a second impact or an ultrawide viewport.
   private side = false;
   private origin = 0;
+  private center = 0;
   private sign = 1;
   private scaleX = 1;
   private depth = 1;
@@ -103,7 +104,6 @@ export class HurtFilm extends Film {
   private x(u: number, v: number) {
     return this.side ? this.origin + this.sign * u * this.depth : this.center + v * this.scaleX;
   }
-  private center = 0;
   private y(u: number, v: number) {
     return this.side ? this.center + v : this.origin + this.sign * u * this.depth;
   }
@@ -113,7 +113,8 @@ export class HurtFilm extends Film {
 
   private wound(hit: HitMark, reduced: boolean, opacity: number) {
     const { contact, strength: k, source, age } = hit;
-    const side = (this.side = abs(source.x) > 0.72);
+    this.side = abs(source.x) > 0.72;
+    const side = this.side;
     this.seed = hit.seed;
     this.sign = side ? (source.x < 0 ? 1 : -1) : source.y < 0 ? -1 : 1;
     this.origin = this.sign === 1 ? 0 : (side ? W : H) - 1;
@@ -179,54 +180,10 @@ export class HurtFilm extends Film {
         }
         break;
       case "bruise":
-        for (let v = -67; v <= 67; v++)
-          for (let u = 0; u < 85; u++) {
-            const n = noise(this.seed + u + 191 * v);
-            const d =
-              sqrt(((u - 14) / 65) ** 2 + (v / 59) ** 2) / reach +
-              0.08 * sin(v * 0.26 + u * 0.14) +
-              0.09 * n;
-            if (d < 1)
-              this.ink(
-                u,
-                v,
-                d < 0.41 ? 0x200f21 : d < 0.63 ? 0x541b32 : d < 0.81 ? 0x88222d : 0xa35831,
-                (1 - d * d) * (0.68 + 0.32 * n),
-              );
-          }
-        for (let i = 0; i < 17; i++) {
-          const a = i * 2.4,
-            r = (33 + 41 * noise(i + this.seed)) * reach;
-          this.shard(
-            this.x(13, 0),
-            this.y(13, 0),
-            this.x(13 + cos(a) * r, sin(a) * r),
-            this.y(13 + cos(a) * r, sin(a) * r),
-            1.5 + 3 * noise(i),
-            true,
-          );
-        }
+        this.bruise(reach, t);
         break;
       case "spikes":
-        for (let j = -2; j <= 2; j++) {
-          const len = (86 - 10 * abs(j) + 8 * sin(j * 13)) * reach;
-          for (let u = 0; u < len; u++) {
-            const v = 51 * j * (1 - u * 0.002);
-            const r = (len - u) * 0.16;
-            const n = noise(this.seed + u + j * 175);
-            for (let b = -floor(r) - 2; b <= r + 1; b++) {
-              const iron =
-                b < -r + 1 ? 0xffdda3 : b < -0.35 * r ? 0xa89580 : b < r - 1 ? 0x473335 : 0x1b121b;
-              const blood = b < -r ? 0xe94427 : b < 0 ? 0x530410 : 0x910a16;
-              this.ink(
-                u,
-                v + b,
-                u < len * (1 - smooth(t, 0.12, 0.32)) - n * 6 ? iron : blood,
-                0.73 + n * 0.27,
-              );
-            }
-          }
-        }
+        this.spikes(reach, t);
         break;
       case "frost":
         for (let i = 0; i < 19; i++) {
@@ -265,6 +222,88 @@ export class HurtFilm extends Film {
     this.flecks(contact, t, reach, k, reduced);
   }
 
+  private bruise(reach: number, t: number) {
+    // Swelling moves out from a dark, crushed centre. Only the leading rim
+    // catches light. Short splits in the skin follow the pressure arc.
+    const swell = reach * (0.8 + 0.2 * smooth(t, 0, 0.22));
+    for (let v = -72; v <= 72; v++) {
+      const w = v * 0.016;
+      const fold = 0.057 * sin(v * 0.35) + 0.041 * sin(v * 0.14);
+      for (let u = 0; u < 88; u++) {
+        const n = noise(this.seed + u + 191 * v);
+        const d = sqrt(((u - 11) / 69) ** 2 + w * w) / swell;
+        if (d > 1.12) continue;
+        const tissue = sin(v * 0.15 + u * 0.25) + sin(v * 0.37 - u * 0.17);
+        const contour = d + fold + 0.042 * tissue + 0.1 * n;
+        const pressure = 1 - smooth(d, 0.34, 1.12);
+        const split = abs(contour - 0.63);
+        const shade =
+          contour < 0.32
+            ? 0x200d1a
+            : contour < 0.49
+              ? 0x53102c
+              : split < 0.044
+                ? 0x9b2934
+                : contour < 0.78
+                  ? 0x6f2028
+                  : 0x673b26;
+        this.ink(u, v, shade, pressure * (0.68 + 0.3 * n));
+      }
+    }
+    for (let j = 0; j < 13; j++) {
+      const a = (noise(this.seed + j) - 0.5) * 2.82;
+      const r = (28 + noise(j + 144) * 33) * swell;
+      const len = 7 + 19 * noise(j + 91);
+      const x = 10 + cos(a) * r,
+        y = sin(a) * r;
+      for (let i = 0; i < len; i++) {
+        const f = i / len;
+        const n = noise(this.seed + 47 * j + i);
+        const u = x - sin(a) * i * 0.54 + f * f * 8 + n * 1.4,
+          v = y + cos(a) * i;
+        const width = sin(Math.PI * f) * (1 + n * 2.4);
+        this.spot(this.x(u, v), this.y(u, v), width, 0x310918, 0.82);
+        this.ink(u + width, v, n > 0.87 ? 0xffa177 : 0xd43124, 0.45 + 0.48 * n);
+      }
+    }
+  }
+
+  private spikes(reach: number, t: number) {
+    const retract = smooth(t, 0.105, 0.32);
+    for (let j = -2; j <= 2; j++) {
+      const len = (86 - 10 * abs(j) + 8 * sin(j * 13)) * reach;
+      for (let u = 0; u < len; u++) {
+        const v = 51 * j * (1 - u * 0.002);
+        const n = noise(this.seed + u + j * 175);
+        const taper = 1 - u / len;
+        const metal = (len * (1 - retract) - u) * 0.16;
+        const cut = 0.8 + taper * (2 + 4 * n);
+        const r = max(cut, metal);
+        for (let b = -floor(r) - 1; b <= r + 1; b++) {
+          const grit = noise(531 * u + j * 87 + b);
+          const wet = b < -cut + 1 ? (n > 0.8 ? 0xff926d : 0xbf1b19) : b < 0 ? 0x29040c : 0x740b14;
+          const glint = n + grit * 0.47;
+          const steel =
+            b < -metal + 1
+              ? 0xffd7a4
+              : b < -0.34 * metal
+                ? glint > 0.99
+                  ? 0xd0b398
+                  : 0x857267
+                : b < metal - 1
+                  ? glint > 0.86
+                    ? 0x513a38
+                    : 0x312427
+                  : 0x170f14;
+          if (abs(b) < metal && u < len - 2 - grit * 8)
+            this.ink(u, v + b, steel, 0.89 + grit * 0.11);
+          else if (abs(b) < cut + n)
+            this.ink(u, v + b + sin(u * 0.23 + j) * 1.6, wet, 0.72 + grit * 0.28);
+        }
+      }
+    }
+  }
+
   private cut(u: number, v: number, r: number, n: number) {
     const lip = -r * (0.26 + 0.18 * sin(u * 0.28));
     for (let b = -floor(r) - 1; b <= r; b++) {
@@ -292,12 +331,13 @@ export class HurtFilm extends Film {
     for (let v = -77; v <= 77; v++) {
       const wave = 0.54 * sin(v * 0.18) + 0.28 * cos(v * 0.31) + 0.18 * sin(v * 0.74);
       const taper = 1 - (v / 78) ** 2;
+      const digit = cos(v * 0.22 + sin(v * 0.079) * 0.75);
       const length =
         (contact === "ghost"
-          ? 33 + 55 * max(0, cos(v * 0.224)) ** 0.4
+          ? 25 + 6 * wave + (61 + 7 * sin(v * 0.11)) * max(0, digit) ** 0.58
           : contact === "fire"
             ? 46 + 30 * wave + 12 * sin(v * 0.22 + t * 13)
-            : 47 + 29 * wave) *
+            : 39 + 21 * sin(v * 0.165) + 9 * cos(v * 0.24) + 4 * wave) *
         reach *
         sqrt(taper);
       for (let u = 0; u < length; u++) {
@@ -305,13 +345,14 @@ export class HurtFilm extends Film {
           d = length - u + n * 2,
           f = u / length;
         if (contact === "ghost") {
-          const curl = sin(u * 0.068 + t * 4) * 7 + u * 0.13;
-          const bone = cos(v * 0.224) > 0.91 && u > 26 && sin(u * 0.29) > -0.74;
+          const curl = sin(u * 0.068 + t * 4 + 0.026 * v) * 7 + u * 0.13;
+          const wisp = sin(u * 0.16 + v * 0.4 - t * 7);
+          const bone = digit > 0.9 && u > 18 && wisp + n * 0.31 > -0.63;
           this.ink(
             u,
             v + curl,
-            d < 3 || bone ? 0xd9f3e3 : d < 9 ? 0x7aaead : 0x342d53,
-            (0.35 + n * 0.28 + 0.21 * f) * (1 - smooth(t, 0.45, 1.27) * n),
+            bone ? 0xc5e2d4 : d < 6 || wisp > 0.6 ? 0x659692 : 0x382f4e,
+            (0.21 + n * 0.24 + 0.25 * f + 0.14 * wisp) * (1 - smooth(t, 0.45, 1.27) * n),
           );
         } else if (contact === "fire") {
           const char = d + n * 6 + 7 * sin(0.39 * v + u * 0.17 - t * 11) - 19 * t;
@@ -371,12 +412,24 @@ export class HurtFilm extends Film {
           this.ink(u, w, 0xb4c437, 0.32 + r * 0.56);
         }
       }
-      const x = this.x(30, v),
-        y = this.y(30, v);
-      this.spot(x, y, 9, 0x80922e, 0.92);
-      this.spot(x, y, 7, 0x44192b);
-      this.spot(x, y, 5, 0x100d19);
-      this.spot(x - 2, y - 5, 1.1, 0xdcea83);
+      for (let i = -10; i < 19; i++) {
+        const n = noise(this.seed + 71 * j + i);
+        const w = v + (j ? 1 : -1) * (i * 0.31 - 0.013 * i * i);
+        const r = (4 + n * 2.6) * sqrt(1 - ((i - 4) / 15) ** 2);
+        for (let b = -floor(r) - 2; b < r + 2; b++) {
+          const c =
+            b < -r
+              ? 0x59631c
+              : b < 1 - r && n > 0.66
+                ? 0xd6ea76
+                : b < -r * 0.45
+                  ? 0x788435
+                  : b < r * 0.77
+                    ? 0x150919
+                    : 0x481729;
+          this.ink(i + 30, w + b, c, 0.78 + n * 0.22);
+        }
+      }
     }
   }
 
@@ -390,11 +443,17 @@ export class HurtFilm extends Film {
       const u = (19 + 78 * a) * reach,
         v = (b - 0.5) * 184;
       const r = 0.4 + (contact === "slime" ? 5 : 2.4) * c ** 4;
-      const drift = reduced ? 0 : wet ? (0.2 + a) * min(t * t * 21, 26) : -min(31, t * 38) * a;
+      const drift = reduced
+        ? 0
+        : contact === "spikes"
+          ? a * min(58, 160 * t * t - 125 * t)
+          : wet
+            ? (0.2 + a) * min(t * t * 21, 26)
+            : -min(31, t * 38) * a;
       const x = this.x(u, v),
         y = this.y(u, v) + drift;
       if (abs(y - H * 0.5) < H * 0.21 && abs(x - W * 0.5) < W * 0.22) continue;
-      if (wet && r > 1.3) this.drop(x, y, r, min(drift, 13), contact === "slime");
+      if (wet && r > 1.3) this.drop(x, y, r, min(max(0, drift), 13), contact === "slime");
       else this.spot(x, y, r, j % 4 === 0 ? pigment.body : pigment.lip, 0.54 + c * 0.44);
     }
   }
@@ -430,7 +489,7 @@ export class HurtFilm extends Film {
       this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.14), base * (1 - s.cleanse));
     }
   }
-  private shard(x: number, y: number, tx: number, ty: number, r: number, bruise = false) {
+  private shard(x: number, y: number, tx: number, ty: number, r: number) {
     const dx = tx - x,
       dy = ty - y,
       l = Math.hypot(dx, dy);
@@ -440,17 +499,7 @@ export class HurtFilm extends Film {
         this.pixel(
           x + (i * dx - j * dy) / l,
           y + (i * dy + j * dx) / l,
-          bruise
-            ? j < 1 - w
-              ? 0xd99064
-              : 0x280f20
-            : j < 1 - w
-              ? 0xb7c9ca
-              : j < 0
-                ? 0x93b3d1
-                : j < 1
-                  ? 0x9db4bf
-                  : 0x526d92,
+          j < 1 - w ? 0xb7c9ca : j < 0 ? 0x93b3d1 : j < 1 ? 0x9db4bf : 0x526d92,
           j < 1 - w ? 0.92 : 0.6,
         );
       }
