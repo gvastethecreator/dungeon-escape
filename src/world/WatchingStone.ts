@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import { biomeDifficultyRank } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
+import { bookshelfWood } from "./DungeonPropKit";
+import type { DungeonMaterials } from "./MaterialLibrary";
 import { getRoomPropScale } from "./RoomPropFactory";
 import { WALL } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
@@ -40,6 +42,7 @@ export function placeWatchers(
   biome: BiomeId,
   shrine: GridCell,
   gateYaw: number,
+  dungeonMaterials: DungeonMaterials,
   floors: GridCell[],
   occupied: CellOccupancyQuery,
   materials: Record<SurfaceTheme, RoomSurfaceSet>,
@@ -50,6 +53,8 @@ export function placeWatchers(
   group.name = "Watching stone";
   const sockets: Socket[] = [];
   const seats: Seat[] = [];
+  const woodRifts: THREE.Matrix4[] = [];
+  const recessMatrices: THREE.Matrix4[] = [];
   const rank = biomeDifficultyRank(biome);
   const count = population[rank]!;
   const blocked = [d.exit];
@@ -124,6 +129,27 @@ export function placeWatchers(
       .applyQuaternion(orientation)
       .add(new THREE.Vector3(p.x, 0, p.z));
     sockets.push({ position, orientation, width: width * scale, relief: 0.65, seed: nextSeed() });
+    if (prop.kind === "bookshelf") {
+      // The back planks end 38 mm behind the lids. Let the torn oak
+      // overlap them, with a narrow strip of flesh visible in the split.
+      const back = new THREE.Vector3(0, 0, -0.038 * scale)
+        .applyQuaternion(orientation)
+        .add(position);
+      woodRifts.push(
+        new THREE.Matrix4().compose(
+          back,
+          orientation,
+          new THREE.Vector3(0.82, 0.93, 0.155).multiplyScalar(scale),
+        ),
+      );
+      recessMatrices.push(
+        new THREE.Matrix4().compose(
+          back,
+          orientation,
+          new THREE.Vector3(0.8, 0.28, 0.062).multiplyScalar(scale),
+        ),
+      );
+    }
   }
   shuffle(seats);
   if (rank === 0) {
@@ -143,10 +169,10 @@ export function placeWatchers(
     seats.sort((a, b) => scores.get(a)! - scores.get(b)!);
   }
   const paired = rank >= 7 && d.seedHash % 3 === 1;
-  const recessMatrices: THREE.Matrix4[] = [];
+  let stoneCount = 0;
   for (const seat of seats) {
     if (!reserve(seat)) continue;
-    const i = recessMatrices.length;
+    const i = stoneCount++;
     const { face, name, span, depth, eye } = breaks[i % 3]!;
     const { dx, dy } = seat;
     const wall = face === "wall";
@@ -228,6 +254,24 @@ export function placeWatchers(
     if (sockets.length === count) break;
   }
   if (!sockets.length) return;
+  if (woodRifts.length) {
+    // Project the bookshelf grain across the Meshy fracture. All the
+    // bookshelves on this floor share the same draw and backing batch.
+    const { geometry } = part("Rift");
+    const uv = geometry.getAttribute("uv"),
+      pos = geometry.getAttribute("position");
+    for (let j = 0; j < pos.count; j++)
+      uv.setXY(j, 0.5 + pos.getX(j) * 3.8, 0.66 + pos.getY(j) * 0.44);
+    const wood = new THREE.InstancedMesh(
+      geometry,
+      bookshelfWood(dungeonMaterials).recessedWoodMaterial,
+      woodRifts.length,
+    );
+    wood.name = "Splintered oak";
+    wood.userData.floorSightInstances = true;
+    woodRifts.forEach((matrix, i) => wood.setMatrixAt(i, matrix));
+    group.add(wood);
+  }
   const eyes = livingEyes(sockets);
   for (const mesh of eyes.root.children) mesh.userData.floorSightInstances = true;
   // The masonry behind the opening would otherwise run straight across

@@ -796,6 +796,7 @@ export class StaticDungeonScene {
         mood.id,
         keyPlacements[1]!.cell,
         this.gateRoot.rotation.y,
+        this.materials,
         floorCells,
         floorBuild.occupancy,
         this.surfaceMaterials,
