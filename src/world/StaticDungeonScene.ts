@@ -863,6 +863,7 @@ export class StaticDungeonScene {
           cells: floorCells,
           tile: this.tileSize,
           occupancy: floorBuild.occupancy,
+          pickups: floorBuild.runtime.pickups,
           fires: floorBuild.runtime.fires,
           grain,
           atlas,

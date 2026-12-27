@@ -17,6 +17,7 @@ interface Floor {
   tile: number;
   cells: readonly GridCell[];
   occupancy: FloorOccupancyGrid;
+  pickups: readonly { available: boolean; object: THREE.Object3D }[];
   fires: readonly { root: THREE.Object3D }[];
   grain: THREE.Material;
   atlas?: THREE.Material;
@@ -321,17 +322,56 @@ export function dressFloor(floor: Floor) {
         rng.next() * 6,
       );
   }
-  for (const place of places) {
+  const looseLoot = new Set<number>();
+  for (const pickup of floor.pickups) {
+    if (!pickup.available) continue;
+    const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
+    looseLoot.add(y * dungeon.width + x);
+  }
+  for (const planned of places) {
+    let place = planned;
     if (!complete && place.kind !== "camp") continue;
-    const cell = worldToGrid(dungeon, place, tile);
+    let cell = worldToGrid(dungeon, place, tile);
     const room = dungeon.rooms.find(
       (r) => cell.x >= r.x && cell.y >= r.y && cell.x < r.x + r.width && cell.y < r.y + r.height,
     );
     const clear = (c: GridCell) =>
       !!dungeon.grid[c.y]?.[c.x] && !occupancy.hasAny(c.x, c.y, Bit.Solid | Bit.Hazard);
+    // Chests, hazards and props are committed after the shared plan. Move
+    // a displaced scene to the nearest free room edge, never the reward.
+    if (!clear(cell) || looseLoot.has(cell.y * dungeon.width + cell.x)) {
+      if (!room) continue;
+      let best = Infinity;
+      let seat: GridCell | undefined;
+      for (let y = room.y; y < room.y + room.height; y++) {
+        for (let x = room.x; x < room.x + room.width; x++) {
+          if (
+            x === room.center.x ||
+            y === room.center.y ||
+            !clear({ x, y }) ||
+            looseLoot.has(y * dungeon.width + x) ||
+            occupancy.hasAny(x, y, Bit.Object | Bit.Objective) ||
+            isProtectedTraversalCell(dungeon, { x, y })
+          )
+            continue;
+          const score = (x - cell.x) ** 2 + (y - cell.y) ** 2;
+          if (score < best) {
+            best = score;
+            seat = { x, y };
+          }
+        }
+      }
+      if (!seat) continue;
+      cell = seat;
+      place = {
+        kind: planned.kind,
+        ...gridToWorld(dungeon, cell, tile),
+        yaw: Math.atan2(room.center.x - cell.x, room.center.y - cell.y),
+      };
+    }
     const standing =
+      place === planned &&
       !!room &&
-      clear(cell) &&
       !occupancy.hasAny(cell.x, cell.y, Bit.Object | Bit.Objective) &&
       !isProtectedTraversalCell(dungeon, cell) &&
       keepsNeighboursJoined(room, cell, clear);
@@ -346,6 +386,7 @@ export function dressFloor(floor: Floor) {
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = "Abandoned " + place.kind;
+      if (material === floor.grain) mesh.userData.scenePlace = place;
       if (material === floor.grain && scene.wicks.length) mesh.userData.wicks = scene.wicks;
       if (material === floor.atlas) mesh.userData.warmupVariant = "salvaged-furniture";
       mesh.applyMatrix4(anchor);
