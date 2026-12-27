@@ -9,7 +9,7 @@ import { salvagePart, salvageMaterial, type Piece } from "./AbandonedPlaces";
 
 // The floor batch and individual map sockets share these arrangements.
 // Centre each tilted scan on its actual footprint, not the rotated AABB.
-export function reclaimed(kind: string) {
+export function reclaimed(kind: string, grim = false) {
   const group = new THREE.Group();
   function set(
     mesh: THREE.Mesh,
@@ -81,7 +81,10 @@ export function reclaimed(kind: string) {
       // salvage atlas. Their relief picks up the hand light from either side.
       for (const end of [-1, 1])
         set(salvage("planks"), 0, 0.035, end * 0.911, 1.04, 0.675, 0.096, (-end * Math.PI) / 2);
-      set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
+      if (grim) {
+        set(salvage("planks"), 0, 0.69, 0, 1.01, 0.16, 1.81, 0, 0.06);
+        set(salvage("bones"), -0.1, 0.75, -0.49, 0.62, 0.23, 0.54, 0, -0.47);
+      } else set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
       break;
     case "table":
       set(ancientFurniture("bookshelf").children[0] as THREE.Mesh, 0, 0, 0, 1.73, 1.22, 0.64);
@@ -171,7 +174,7 @@ export class RoomGroups extends SceneGeometry {
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       let source = this.models.get(key);
       if (!source) {
-        source = reclaimed(key)!;
+        source = reclaimed(key, this.mood === "grim")!;
         this.models.set(key, source);
       }
       const shelf = key === "table" || key === "lectern";

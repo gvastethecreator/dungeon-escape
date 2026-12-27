@@ -1,6 +1,17 @@
 import * as THREE from "three";
 import { salvageMaterial, salvagePart } from "./AbandonedPlaces";
 
+// Vary the grime on the carved cupboards without copying their shared material.
+export function stainOssuaries(batch: THREE.InstancedMesh) {
+  const m = new THREE.Matrix4(),
+    tint = new THREE.Color();
+  for (let i = 0; i < batch.count; i++) {
+    batch.getMatrixAt(i, m);
+    const patina = Math.sin(m.elements[12] * 4 + m.elements[14] * 3);
+    batch.setColorAt(i, tint.setRGB(1 + 0.31 * patina, 0.93 - 0.13 * patina, 0.82 - 0.22 * patina));
+  }
+}
+
 export function grimPillar(broken: boolean) {
   const root = new THREE.Group();
   function course(

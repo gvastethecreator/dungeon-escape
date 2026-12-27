@@ -1,6 +1,6 @@
 import { dressFloor } from "./FloorScenes";
 import { reclaimed } from "./RoomGroups";
-import { grimPillar } from "./GrimPillar";
+import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -1743,6 +1743,7 @@ export class StaticDungeonScene {
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
+        const grimCoffin = this.activeMood.id === "grim" && (kind === "coffin" || kind === "sarco");
         const memorial = kind === "pillar" && this.activeMood.id === "grim";
         const broken = memorial && room.role === "exit" && cell.y < room.center.y;
         const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
@@ -1755,7 +1756,7 @@ export class StaticDungeonScene {
               ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
               : furniture
                 ? ancientFurniture(kind)
-                : (reclaimed(kind) ??
+                : (reclaimed(kind, grimCoffin) ??
                   createRoomProp(
                     ice ? { ...cell, v: variant } : cell,
                     this.materials,
@@ -1765,7 +1766,8 @@ export class StaticDungeonScene {
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture || service || memorial ? key : `map-prop/v1:${shape}`,
+              catalogKey:
+                furniture || service || memorial || grimCoffin ? key : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
@@ -1986,6 +1988,7 @@ export class StaticDungeonScene {
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+            if (this.activeMood.id === "grim" && kind === "ossuary-cabinet") stainOssuaries(batch);
             registerSkulls(this.currentResidentFloor!.root, batch);
             batch.instanceMatrix.needsUpdate = true;
             this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");
