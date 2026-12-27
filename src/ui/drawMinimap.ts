@@ -1,4 +1,5 @@
-import { beginCuts, cutWalls, sign } from "./slate";
+import { activePlan as COLORS } from "./Patina";
+import { beginCuts, cutWalls, doorway, sign } from "./slate";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import { worldToGridInto } from "../dungeon/gridCollision";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -8,40 +9,7 @@ import type { MinimapEnemy, MinimapFeatures, MinimapKey } from "./minimapFeature
 
 export { cellKey, collectExploredAround, MINIMAP_REVEAL_RADIUS } from "../game/FloorExploration";
 
-/** Match the HUD: reserve colour for navigation. */
-export const MINIMAP_COLORS = {
-  field: "#000000",
-
-  exit: "#ffbd58",
-  spawn: "#aaaaaa",
-  enemy: "#c0c0c0",
-  fire: "#595959",
-  hazard: "#777777",
-  key: "#ffcf66",
-  keyCollected: "#594529",
-  pickup: "#dddddd",
-  timeFreeze: "#dddddd",
-  luminousWard: "#dddddd",
-  annihilationPulse: "#dddddd",
-  cullBrand: "#dddddd",
-  shotgun: "#dddddd",
-  phoenixEgg: "#dddddd",
-  map: "#dddddd",
-  mobility: "#dddddd",
-  clarity: "#dddddd",
-  swarmCurse: "#dddddd",
-  slowCurse: "#dddddd",
-  frenzyCurse: "#dddddd",
-  gloomCurse: "#dddddd",
-  mirrorCurse: "#dddddd",
-  spinCurse: "#dddddd",
-
-  player: "#ff5436",
-  playerCore: "#080808",
-} as const;
-
-/** Alias kept for internal use; the const is exported for tests/extension. */
-const COLORS = MINIMAP_COLORS;
+export { COLORS as MINIMAP_COLORS };
 
 /**
  * Precomputed minimap viewport. Pass this to drawMinimap to skip the per-call
@@ -230,7 +198,7 @@ export function drawMinimap(
       worldToGridInto(dungeon, chest.root.position, WORLD_TILE_SIZE, cell);
       if (!isExplored(cell.x, cell.y)) continue;
       const [x, y] = cellCenter(cell);
-      sign(context, "treasure", x, y, cellSize * 1.6, "#e39954");
+      sign(context, "treasure", x, y, cellSize * 1.6, COLORS.treasure);
     }
   }
   if (isExplored(dungeon.exit.x, dungeon.exit.y)) {
@@ -239,12 +207,7 @@ export function drawMinimap(
   }
   if (features && isExplored(features.spawn.x, features.spawn.y)) {
     const [sx, sy] = cellCenter(features.spawn);
-    const spawnR = Math.max(2, cellSize * 0.7);
-    context.lineWidth = Math.max(1, cellSize * 0.18);
-    context.strokeStyle = COLORS.spawn;
-    context.beginPath();
-    context.arc(sx, sy, spawnR, 0, Math.PI * 2);
-    context.stroke();
+    sign(context, "entrance", sx, sy, cellSize * 1.6, COLORS.spawn);
   }
 
   if (playerCell) {
@@ -387,16 +350,6 @@ function paintExploredFloorCell(
   cellSize: number,
 ): void {
   if (dungeon.grid[y]?.[x] !== FLOOR) return;
-  if (cellSize >= 6) {
-    // A survey point keeps a newly seen stretch legible even inside a room with no walls in sight.
-    context.fillStyle = "#444";
-    context.fillRect(
-      Math.round(originX + (x + 0.5) * cellSize),
-      Math.round(originY + (y + 0.5) * cellSize),
-      1,
-      1,
-    );
-  }
   cutWalls(context, dungeon, x, y, originX, originY, cellSize);
 }
 
@@ -455,6 +408,18 @@ function drawPlayerMarker(
   context.fill();
 }
 
+const minorPickups = [
+  "map",
+  "mobility",
+  "clarity",
+  "swarmCurse",
+  "slowCurse",
+  "frenzyCurse",
+  "gloomCurse",
+  "mirrorCurse",
+  "spinCurse",
+] as const;
+
 /** Renders every world-feature marker layer below the exit/player caps. */
 function drawFeatures(
   context: CanvasRenderingContext2D,
@@ -463,6 +428,12 @@ function drawFeatures(
   cellSize: number,
   isExplored: (x: number, y: number) => boolean,
 ): void {
+  for (const door of features.doors) {
+    if (!isExplored(door.x, door.y)) continue;
+    const [cx, cy] = cellCenter(door);
+    doorway(context, cx, cy, cellSize, COLORS.door);
+  }
+
   // Hazards sit under fires and pickups so an item keeps its readable marker.
   context.fillStyle = COLORS.hazard;
   const hazardR = Math.max(0.65, cellSize * 0.16);
@@ -497,7 +468,7 @@ function drawFeatures(
   if (features.timeFreeze && isExplored(features.timeFreeze.x, features.timeFreeze.y)) {
     const [cx, cy] = cellCenter(features.timeFreeze);
     const r = Math.max(2, cellSize * 0.52);
-    context.fillStyle = COLORS.timeFreeze;
+    context.fillStyle = COLORS.pickup;
     context.beginPath();
     context.moveTo(cx, cy - r);
     context.lineTo(cx + r * 0.72, cy);
@@ -527,12 +498,12 @@ function drawFeatures(
   ) {
     const [cx, cy] = cellCenter(features.annihilationPulse);
     const r = Math.max(2, cellSize * 0.62);
-    context.strokeStyle = COLORS.annihilationPulse;
+    context.strokeStyle = COLORS.pickup;
     context.lineWidth = Math.max(1, cellSize * 0.14);
     context.beginPath();
     context.arc(cx, cy, r, 0, Math.PI * 2);
     context.stroke();
-    context.fillStyle = COLORS.annihilationPulse;
+    context.fillStyle = COLORS.pickup;
     context.beginPath();
     context.moveTo(cx, cy - r * 0.52);
     context.lineTo(cx + r * 0.52, cy);
@@ -545,12 +516,12 @@ function drawFeatures(
   if (features.cullBrand && isExplored(features.cullBrand.x, features.cullBrand.y)) {
     const [cx, cy] = cellCenter(features.cullBrand);
     const r = Math.max(2, cellSize * 0.58);
-    context.strokeStyle = COLORS.cullBrand;
+    context.strokeStyle = COLORS.pickup;
     context.lineWidth = Math.max(1, cellSize * 0.14);
     context.beginPath();
     context.arc(cx, cy, r, 0, Math.PI * 2);
     context.stroke();
-    context.fillStyle = COLORS.cullBrand;
+    context.fillStyle = COLORS.pickup;
     context.beginPath();
     context.moveTo(cx, cy - r * 0.55);
     context.lineTo(cx + r * 0.42, cy + r * 0.45);
@@ -562,19 +533,19 @@ function drawFeatures(
   if (features.shotgun && isExplored(features.shotgun.x, features.shotgun.y)) {
     const [cx, cy] = cellCenter(features.shotgun);
     const r = Math.max(2, cellSize * 0.55);
-    context.strokeStyle = COLORS.shotgun;
+    context.strokeStyle = COLORS.pickup;
     context.lineWidth = Math.max(1, cellSize * 0.14);
     context.beginPath();
     context.arc(cx, cy, r, 0, Math.PI * 2);
     context.stroke();
-    context.fillStyle = COLORS.shotgun;
+    context.fillStyle = COLORS.pickup;
     context.fillRect(cx - r * 0.55, cy - r * 0.18, r * 1.1, r * 0.36);
   }
 
   if (features.phoenixEgg && isExplored(features.phoenixEgg.x, features.phoenixEgg.y)) {
     const [cx, cy] = cellCenter(features.phoenixEgg);
     const r = Math.max(2, cellSize * 0.55);
-    context.fillStyle = COLORS.phoenixEgg;
+    context.fillStyle = COLORS.pickup;
     context.beginPath();
     context.moveTo(cx, cy - r);
     context.lineTo(cx + r * 0.72, cy);
@@ -584,23 +555,14 @@ function drawFeatures(
     context.fill();
   }
 
-  for (const [cell, color, shape] of [
-    [features.map, COLORS.map, "square"],
-    [features.mobility, COLORS.mobility, "circle"],
-    [features.clarity, COLORS.clarity, "circle"],
-    [features.swarmCurse, COLORS.swarmCurse, "circle"],
-    [features.slowCurse, COLORS.slowCurse, "circle"],
-    [features.frenzyCurse, COLORS.frenzyCurse, "circle"],
-    [features.gloomCurse, COLORS.gloomCurse, "circle"],
-    [features.mirrorCurse, COLORS.mirrorCurse, "circle"],
-    [features.spinCurse, COLORS.spinCurse, "circle"],
-  ] as const) {
+  for (const kind of minorPickups) {
+    const cell = features[kind];
     if (!cell || !isExplored(cell.x, cell.y)) continue;
     const [cx, cy] = cellCenter(cell);
     const radius = Math.max(1.8, cellSize * 0.5);
-    context.fillStyle = color;
+    context.fillStyle = COLORS.pickup;
     context.beginPath();
-    if (shape === "circle") context.arc(cx, cy, radius, 0, Math.PI * 2);
+    if (kind !== "map") context.arc(cx, cy, radius, 0, Math.PI * 2);
     else context.rect(cx - radius, cy - radius * 0.72, radius * 2, radius * 1.44);
     context.fill();
   }
@@ -611,7 +573,7 @@ function drawFeatures(
     drawEnemy(context, enemy, cellCenter, cellSize);
   }
 
-  // The gap in the wall is the door.
+  // Objectives stay above incidental markers.
   for (const key of features.keys) {
     if (!isExplored(key.cell.x, key.cell.y)) continue;
     drawKey(context, key, cellCenter, cellSize);

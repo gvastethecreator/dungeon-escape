@@ -145,7 +145,8 @@ describe("minimap marker layer", () => {
     };
     expect(() => drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 }, features)).not.toThrow();
     const strokes = calls.filter((c) => c.op === "stroke");
-    // Wall contours + spawn ring = at least 2 stroke groups.
+    expect(calls.some((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.door)).toBe(true);
+    // Wall contours and the luminous ward both use strokes.
     expect(strokes.length).toBeGreaterThanOrEqual(2);
     const wardSignals = calls.filter(
       (c) => c.op === "stroke" && c.stroke === MINIMAP_COLORS.luminousWard,
@@ -158,7 +159,7 @@ describe("minimap marker layer", () => {
     const dungeon = makeDungeon();
     const explored = new Set([cellKey(2, 2)]);
     const features: MinimapFeatures = {
-      doors: [],
+      doors: [{ x: 4, y: 2 }],
       fires: [{ x: 2, y: 2 }],
       enemies: [{ cell: { x: 5, y: 2 }, tier: 1 }],
       keys: [{ cell: { x: 4, y: 2 }, collected: false, id: "bone" }],
@@ -181,6 +182,7 @@ describe("minimap marker layer", () => {
     const enemyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.enemy);
     const keyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.key);
     const floorRects = calls.filter((c) => c.op === "fillRect").length;
+    expect(calls.some((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.door)).toBe(false);
     expect(enemyFills.length).toBe(0);
     expect(keyFills.length).toBe(0);
     // Local fire on the explored cell still shows.

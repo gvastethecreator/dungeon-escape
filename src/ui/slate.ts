@@ -1,4 +1,4 @@
-import { planInk } from "./Patina";
+import { activePlan } from "./Patina";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
 
@@ -12,6 +12,10 @@ export function cutWalls(
   oy: number,
   s: number,
 ) {
+  if (s >= 6) {
+    // A survey point keeps a newly seen stretch legible even in a room with no walls in sight.
+    c.fillRect(Math.round(ox + (x + 0.5) * s), Math.round(oy + (y + 0.5) * s), 1, 1);
+  }
   const grid = d.grid;
   const cut = (a: number, b: number, u: number, v: number) => {
     const sway = Math.min(1.1, Math.max(0, s - 2) * 0.14);
@@ -24,14 +28,47 @@ export function cutWalls(
   if (grid[y]?.[x - 1] !== FLOOR) cut(x, y, x, y + 1);
   if (grid[y]?.[x + 1] !== FLOOR) cut(x + 1, y, x + 1, y + 1);
 }
-export function beginCuts(c: CanvasRenderingContext2D, s: number) {
-  c.strokeStyle = planInk();
+export function beginCuts(c: CanvasRenderingContext2D, s: number, colors = activePlan) {
+  c.strokeStyle = colors.ink;
+  c.fillStyle = colors.survey;
   c.lineCap = "square";
-  c.lineWidth = Math.min(2.6, Math.max(0.68, s * 0.24));
+  c.lineWidth = Math.min(2.6, Math.max(1, s * 0.24));
   c.beginPath();
 }
 
+/** An open arch has two jambs and a lintel, distinct from the barred exit. */
+export function doorway(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+) {
+  const u = Math.max(1, Math.round(size / 6));
+  const l = Math.round(x - 2.5 * u);
+  const t = Math.round(y - 2.5 * u);
+  c.fillStyle = activePlan.field;
+  c.fillRect(l, t, 5 * u, 5 * u);
+  c.fillStyle = color;
+  c.beginPath();
+  c.rect(l + u, t, 3 * u, u);
+  c.rect(l, t + u, u, 4 * u);
+  c.rect(l + 4 * u, t + u, u, 4 * u);
+  c.fill();
+}
+
 const glyphs = {
+  entrance: [
+    "..#####..",
+    ".##...##.",
+    "##.....##",
+    "#...#...#",
+    "#..###..#",
+    "#.#####.#",
+    "#...#...#",
+    "#...#...#",
+    "#...#...#",
+  ],
   key: [
     "..###..",
     ".##.##.",
@@ -78,7 +115,7 @@ export function sign(
     u = Math.max(1, Math.round(size / 9));
   const l = Math.round(x - (rows[0]!.length * u) / 2),
     t = Math.round(y - (rows.length * u) / 2);
-  c.fillStyle = "#000";
+  c.fillStyle = activePlan.field;
   c.fillRect(l - 1, t - 1, rows[0]!.length * u + 2, rows.length * u + 2);
   c.fillStyle = color;
   c.beginPath();

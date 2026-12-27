@@ -1,3 +1,4 @@
+import { planColors } from "../ui/Patina";
 import type { BiomeId } from "../systems/BiomeIdentity";
 
 /** One stone cell beside the floor, ready for a few strokes of the pen. */
@@ -21,16 +22,7 @@ type Hatch = (c: Pen, cell: HatchCell) => void;
 /** Strokes on a floor cell. `x` and `y` are its upper left corner in pixels. */
 type FloorMark = (c: Pen, x: number, y: number, s: number, h: number) => void;
 
-export interface Look {
-  /** Paper tone as RGB. */
-  paper: readonly [number, number, number];
-  light: string;
-  ink: string;
-  /** Second ink. Its red channel must differ from `ink`: the print keeps only two tones. */
-  faint: string;
-  route: string;
-  liquid: string;
-
+export interface Look extends ReturnType<typeof planColors> {
   hatch: Hatch;
   mark: FloorMark;
 }
@@ -186,24 +178,16 @@ const ripples: FloorMark = (c, x, y, s, h) => {
   c.quadraticCurveTo(x + s * 1.5, y + s, x + s * 2, y + s * 0.5);
 };
 
-const slate = {
-  paper: [7, 7, 7],
-  light: "#080808",
-  ink: "#ffffff",
-  faint: "#696969",
-  route: "#ffc462",
-  liquid: "#181818",
-} as const;
 export const LOOKS: Record<BiomeId, Look> = {
-  ancient: { ...slate, hatch: weave, mark: slabs },
-  molten: { ...slate, hatch: flames, mark: cracks },
-  frost: { ...slate, hatch: splinters, mark: glaze },
-  grim: { ...slate, hatch: crosses, mark: specks },
-  verdant: { ...slate, hatch: stems, mark: tufts },
-  ash: { ...slate, hatch: grains, mark: cracks },
-  iron: { ...slate, hatch: plates, mark: slabs },
-  obsidian: { ...slate, hatch: shards, mark: cracks },
-  sunken: { ...slate, hatch: tide, mark: ripples },
-  fungal: { ...slate, hatch: caps, mark: specks },
-  backrooms: { ...slate, hatch: wallpaper, mark: specks },
+  ancient: { ...planColors("ancient"), hatch: weave, mark: slabs },
+  molten: { ...planColors("molten"), hatch: flames, mark: cracks },
+  frost: { ...planColors("frost"), hatch: splinters, mark: glaze },
+  grim: { ...planColors("grim"), hatch: crosses, mark: specks },
+  verdant: { ...planColors("verdant"), hatch: stems, mark: tufts },
+  ash: { ...planColors("ash"), hatch: grains, mark: cracks },
+  iron: { ...planColors("iron"), hatch: plates, mark: slabs },
+  obsidian: { ...planColors("obsidian"), hatch: shards, mark: cracks },
+  sunken: { ...planColors("sunken"), hatch: tide, mark: ripples },
+  fungal: { ...planColors("fungal"), hatch: caps, mark: specks },
+  backrooms: { ...planColors("backrooms"), hatch: wallpaper, mark: specks },
 };

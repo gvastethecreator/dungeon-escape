@@ -1,4 +1,4 @@
-import { beginCuts, cutWalls, sign } from "../ui/slate";
+import { beginCuts, cutWalls, doorway, sign } from "../ui/slate";
 import type { DungeonData, DungeonRoom, RoomBeatKind } from "../dungeon/types";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { stamp, type Mark } from "./icons";
@@ -34,7 +34,7 @@ export interface Sheet {
   dungeon: DungeonData;
   biome: BiomeId;
   locked: ReadonlySet<number>;
-  /** Layout only: no room types, route or notes. Used before a run, so it spoils nothing. */
+  /** Entry presentation. Keep loot and encounter information private until explored. */
   bare?: boolean;
 }
 
@@ -206,8 +206,6 @@ export class InkMap {
   #height = 0;
   #margins: Margins = { side: 14, head: 14, foot: 14, notes: false };
   #plan: Plan | null = null;
-  #paper: Pen | null = null;
-  #paperOf = "";
   #ink: Pen | null = null;
   #wash: Pen | null = null;
   #mask: Pen | null = null;
@@ -238,7 +236,6 @@ export class InkMap {
     this.#ink = layer(width, height, true);
     this.#wash = layer(width, height);
     this.#mask = this.#blend = null;
-    this.#paperOf = "";
     if (this.#plan) this.#bakeAll();
   }
 
@@ -265,7 +262,7 @@ export class InkMap {
   }
 
   #bakeAll(): void {
-    const { dungeon, biome } = this.#plan!.sheet,
+    const { dungeon } = this.#plan!.sheet,
       { side, head, foot } = this.#margins,
       W = this.#width,
       H = this.#height;
@@ -275,10 +272,6 @@ export class InkMap {
     );
     this.originX = Math.round((W - dungeon.width * this.scale) / 2);
     this.originY = Math.round(head + (H - head - foot - dungeon.height * this.scale) / 2);
-    if (this.#paperOf !== biome) {
-      this.#paper = bakePaper(W, H, LOOKS[biome]);
-      this.#paperOf = biome;
-    }
     this.#strokes = null;
     this.#bake(null);
   }
@@ -306,6 +299,39 @@ export class InkMap {
       c.rect(bx, by, bw, bh);
       c.clip();
       c.clearRect(bx, by, bw, bh);
+    }
+    if (bare) {
+      // Use the play map's floor, marks and stroke directly. Only the editor needs
+      // hatching, furniture and the two-tone print pass.
+      beginCuts(ink, s, look);
+      for (let y = 0; y < mh; y++) {
+        for (let x = 0; x < mw; x++) {
+          if (floor(x, y)) cutWalls(ink, dungeon, x, y, this.originX, this.originY, s);
+        }
+      }
+      ink.stroke();
+      for (const { cell, outDx, outDy, outside } of dungeon.topology?.doorways ?? []) {
+        // Broad campaign openings have no arch in the world.
+        if (
+          dungeon.options.circuit === "campaign" &&
+          (floor(outside.x + outDy, outside.y + outDx) ||
+            floor(outside.x - outDy, outside.y - outDx))
+        )
+          continue;
+        doorway(ink, X(cell.x + 0.5 + outDx / 2), Y(cell.y + 0.5 + outDy / 2), s, look.door);
+      }
+      sign(
+        ink,
+        "entrance",
+        X(dungeon.spawn.x + 0.5),
+        Y(dungeon.spawn.y + 0.5),
+        s * 1.6,
+        look.spawn,
+      );
+      sign(ink, "exit", X(dungeon.exit.x + 0.5), Y(dungeon.exit.y + 0.5), s * 2.2, look.exit);
+      ink.restore();
+      wash.restore();
+      return;
     }
     ink.lineCap = "round";
     ink.lineJoin = "round";
@@ -363,7 +389,7 @@ export class InkMap {
     // The floor stays black.
     const cell = Math.ceil(s) + 1;
     ink.globalCompositeOperation = "destination-out";
-    wash.fillStyle = look.light;
+    wash.fillStyle = look.field;
     for (const i of floors) {
       const px = Math.floor(X(i % mw)),
         py = Math.floor(Y((i / mw) | 0));
@@ -372,7 +398,7 @@ export class InkMap {
     }
     ink.globalCompositeOperation = "source-over";
 
-    beginCuts(ink, s);
+    beginCuts(ink, s, look);
     for (const i of floors)
       cutWalls(ink, dungeon, i % mw, Math.floor(i / mw), this.originX, this.originY, s);
     ink.stroke();
@@ -398,13 +424,11 @@ export class InkMap {
         wash.fillStyle = look.liquid;
         wash.fillRect(Math.floor(X(d.x)), Math.floor(Y(d.y)), cell, cell);
       }
-      if (!bare || d.kind !== "chest") {
-        ink.save();
-        ink.translate(X(d.x) + s / 2, Y(d.y) + s / 2);
-        ink.rotate(-d.rot);
-        drawDecoration(ink, d.kind, -s / 2, -s / 2, s, look);
-        ink.restore();
-      }
+      ink.save();
+      ink.translate(X(d.x) + s / 2, Y(d.y) + s / 2);
+      ink.rotate(-d.rot);
+      drawDecoration(ink, d.kind, -s / 2, -s / 2, s, look);
+      ink.restore();
     }
     crisp(ink, look, bx, by, bw, bh);
 
@@ -416,9 +440,8 @@ export class InkMap {
         size = this.#symbolSize(r, big),
         px = Math.round(X(x)),
         py = Math.round(Y(y));
-      if (bare && mark !== "entrance") continue;
       if (mark === "key" || mark === "treasure" || mark === "exit") {
-        sign(ink, mark, px, py, size, look.route);
+        sign(ink, mark, px, py, size, look[mark]);
       } else {
         if (mark === "entrance") {
           const half = size * 0.72;
@@ -429,7 +452,7 @@ export class InkMap {
             Math.round(half * 2),
             Math.round(half * 2),
           );
-          ink.fillStyle = look.light;
+          ink.fillStyle = look.field;
         } else ink.fillStyle = big ? look.ink : look.faint;
         stamp(ink, mark, px, py, size);
       }
@@ -438,13 +461,13 @@ export class InkMap {
         ink.beginPath();
         ink.arc(X(r.x + r.width), Y(r.y), 10, 0, 7);
         ink.fill();
-        ink.fillStyle = look.light;
+        ink.fillStyle = look.field;
         stamp(ink, "lock", X(r.x + r.width), Y(r.y), 12);
       }
     }
     ink.restore();
     wash.restore();
-    this.#notes = this.#margins.notes && !bare ? this.#writeNotes() : [];
+    this.#notes = this.#margins.notes ? this.#writeNotes() : [];
   }
 
   #symbolSize(r: DungeonRoom, big: boolean): number {
@@ -587,31 +610,33 @@ export class InkMap {
     const plan = this.#plan,
       c = this.#c,
       T = this.progress;
-    if (!plan || !this.#paper || !this.#ink || !this.#wash) return;
+    if (!plan || !this.#ink || !this.#wash) return;
     const { biome, bare } = plan.sheet,
       look = LOOKS[biome];
-    c.drawImage(this.#paper.canvas, 0, 0);
+    c.fillStyle = look.field;
+    c.fillRect(0, 0, this.#width, this.#height);
     if (this.#strokes && T < 1) {
       this.#uncover();
       const t = this.#blend!;
       t.globalCompositeOperation = "copy";
-      t.drawImage(this.#wash.canvas, 0, 0);
-      t.globalCompositeOperation = "source-over";
+      if (!bare) {
+        t.drawImage(this.#wash.canvas, 0, 0);
+        t.globalCompositeOperation = "source-over";
+      }
       t.drawImage(this.#ink.canvas, 0, 0);
       t.globalCompositeOperation = "destination-in";
       t.drawImage(this.#mask!.canvas, 0, 0);
       c.drawImage(t.canvas, 0, 0);
     } else {
-      c.drawImage(this.#wash.canvas, 0, 0);
+      if (!bare) c.drawImage(this.#wash.canvas, 0, 0);
       c.drawImage(this.#ink.canvas, 0, 0);
     }
     if (bare && plan.route.length > 1) {
       c.save();
       this.#trace(c, plan.route, clamp((T - 0.13) / 0.87));
-      c.strokeStyle = "#e88124";
-      c.lineWidth = 2;
-      c.shadowBlur = 9;
-      c.shadowColor = "#ff5000";
+      c.strokeStyle = look.route;
+      c.lineWidth = clamp(this.scale * 0.2, 1, 2);
+      c.lineJoin = "bevel";
       c.stroke();
       c.restore();
     }
@@ -621,7 +646,7 @@ export class InkMap {
       this.#paintNotes(clamp((T - 0.86) / 0.14), look);
     }
     if (!bare && T < 1) for (const [x, y] of this.#nibs.slice(-2)) quill(c, x, y, look);
-    this.#paintMarks(marks, look);
+    if (!bare) this.#paintMarks(marks, look);
   }
 
   #paintRoute(share: number, look: Look): void {
@@ -643,7 +668,7 @@ export class InkMap {
     c.clip("evenodd");
     const weight = clamp(this.scale * 0.75, 2, 6);
     c.lineJoin = "round";
-    c.strokeStyle = look.light;
+    c.strokeStyle = look.field;
     c.lineWidth = weight + 3;
     this.#trace(c, plan.route, share);
     c.stroke();
@@ -692,7 +717,7 @@ export class InkMap {
         py = Math.round(clamp(spot[1], 4, this.#height - 28));
       c.fillStyle = look.ink;
       c.fillRect(px - 6, py - 2, width + 12, 25);
-      c.fillStyle = look.light;
+      c.fillStyle = look.field;
       c.fillText(text, px, py);
     }
   }
@@ -744,7 +769,7 @@ export class InkMap {
         const [x, y] = this.handle(on);
         c.fillStyle = look.route;
         c.fillRect(x - 6, y - 6, 12, 12);
-        c.fillStyle = look.light;
+        c.fillStyle = look.field;
         c.fillRect(x - 3, y - 3, 6, 6);
       }
     }
@@ -766,7 +791,7 @@ export class InkMap {
         w = ghost.width * this.scale,
         h = ghost.height * this.scale;
       c.globalAlpha = 0.45;
-      c.fillStyle = ghost.fits ? look.light : look.route;
+      c.fillStyle = ghost.fits ? look.field : look.route;
       c.fillRect(x, y, w, h);
       c.globalAlpha = 1;
       c.strokeStyle = ghost.fits ? look.ink : look.route;
@@ -806,41 +831,6 @@ export class InkMap {
     }
     c.stroke();
   }
-}
-
-function bakePaper(W: number, H: number, look: Look): Pen {
-  const c = layer(W, H),
-    image = c.createImageData(W, H),
-    data = new Uint32Array(image.data.buffer),
-    [R, G, B] = look.paper;
-  const pack = (r: number, g: number, b: number) =>
-    ((255 << 24) | (clamp(b, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(r, 0, 255)) >>> 0;
-  // A few shallow tool marks in black slate.
-  // Reuse the four corners of each 34 x 5 noise cell. Preserve the
-  // interpolation order so rounding the paper colour gives identical bytes.
-  const ease = (v: number) => v * v * (3 - 2 * v);
-  const palette = Array.from({ length: 10 }, (_, i) => pack(R + i - 3, G + i - 3, B + i - 3));
-  const u = Array.from({ length: W }, (_, x) => ease(x / 34 - Math.floor(x / 34)));
-  for (let y = 0; y < H; y++) {
-    const Y = Math.floor(y / 5),
-      v = ease(y / 5 - Y);
-    for (let start = 0; start < W; start += 34) {
-      const X = start / 34;
-      const a = noise(X, Y, 2),
-        b = noise(X + 1, Y, 2);
-      const c = noise(X, Y + 1, 2),
-        d = noise(X + 1, Y + 1, 2);
-      const end = Math.min(start + 34, W);
-      for (let x = start; x < end; x++) {
-        const t = u[x]!;
-        const smooth = a + (b - a) * t + (c - a) * v + (a - b - c + d) * t * v;
-        const n = Math.round((smooth - 0.5) * 6 + noise(x >> 1, y >> 1, 5) * 3);
-        data[y * W + x] = palette[n + 3]!;
-      }
-    }
-  }
-  c.putImageData(image, 0, 0);
-  return c;
 }
 
 /** Two inks and no soft edges: the look of a woodcut, and of the game's pixel type. */
@@ -934,7 +924,7 @@ function wrap(text: string, columns: number): string[] {
 function quill(c: Pen, x: number, y: number, look: Look): void {
   c.save();
   c.translate(x, y);
-  c.fillStyle = look.light;
+  c.fillStyle = look.field;
   c.strokeStyle = look.ink;
   c.lineWidth = 1.5;
   c.beginPath();

@@ -29,21 +29,50 @@ const names = [
 ];
 const key = "dungeon-escape:last-biome";
 let last: BiomeId = "ancient";
-let colors = palettes.ancient.split(" ");
+// Canvas and CSS draw from the same ramp. Resolve it on a biome change, never in a frame.
+const black = "#000000";
+const ember = "#c45a32";
+export function planColors(id: BiomeId) {
+  const [ground, , dark, mid, light, line, ink, quiet, accent] = palettes[id]
+    .split(" ")
+    .map((hex) => "#" + hex);
+  return {
+    field: black,
+    ink,
+    faint: mid,
+    liquid: ground,
+    route: accent,
+    door: line,
+    spawn: quiet,
+    exit: ink,
+    key: accent,
+    keyCollected: light,
+    treasure: line,
+    player: ember,
+    playerCore: black,
+    enemy: quiet,
+    fire: mid,
+    hazard: light,
+    survey: dark,
+    pickup: ink,
+    luminousWard: quiet,
+  };
+}
+export let activePlan = planColors(last);
 export function restoreMetal() {
   try {
     last = parseBiomeId(localStorage.getItem(key)) ?? last;
   } catch {
     /* Storage may be blocked. */
   }
-  colors = palettes[last].split(" ");
+  activePlan = planColors(last);
   showMetal(last);
 }
 export function runMetal(id: BiomeId) {
   showMetal(id);
   if (id === last) return;
   last = id;
-  colors = palettes[id].split(" ");
+  activePlan = planColors(id);
   try {
     localStorage.setItem(key, id);
   } catch {
@@ -56,6 +85,8 @@ export function showMetal(id: BiomeId = last) {
   const root = document.body;
   if (root.dataset.metal === id) return;
   root.dataset.metal = id;
+  root.style.setProperty("--plan-black", black);
+  root.style.setProperty("--ember", ember);
   const next = palettes[id]
     .split(" ")
     .map((color) => [0, 2, 4].map((start) => parseInt(color.slice(start, start + 2), 16)));
@@ -101,9 +132,6 @@ export function showMetal(id: BiomeId = last) {
   );
 }
 export function mounting() {
+  const colors = palettes[last].split(" ");
   return ["#" + colors[1], "#" + colors[4]];
-}
-
-export function planInk() {
-  return "#" + colors[6];
 }
