@@ -168,15 +168,15 @@ export function liftTextureLuminanceRgba(
 ): void {
   const pixelCount = data.length / 4;
   if (pixelCount === 0) return;
-  const transformed = new Float32Array(pixelCount * 3);
+  // Each byte has only 256 possible levels. Keep the original accumulation
+  // order for the means, without a three-float scratch buffer per pixel.
+  const gamma = new Float64Array(256);
+  for (let value = 0; value < 256; value++) gamma[value] = Math.pow(value / 255, levels.gamma);
   const means = [0, 0, 0];
-
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      const value = Math.pow(data[pixel * 4 + channel]! / 255, levels.gamma);
-      transformed[pixel * 3 + channel] = value;
-      means[channel]! += value;
-    }
+  for (let i = 0; i < data.length; i += 4) {
+    means[0]! += gamma[data[i]!]!;
+    means[1]! += gamma[data[i + 1]!]!;
+    means[2]! += gamma[data[i + 2]!]!;
   }
   means.forEach((value, channel) => {
     means[channel] = value / pixelCount;
@@ -184,12 +184,21 @@ export function liftTextureLuminanceRgba(
   const meanLuma = means[0]! * 0.2126 + means[1]! * 0.7152 + means[2]! * 0.0722;
   const gain = levels.targetLuma / Math.max(0.01, meanLuma);
 
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      const centered =
-        means[channel]! + (transformed[pixel * 3 + channel]! - means[channel]!) * levels.contrast;
-      data[pixel * 4 + channel] = Math.round(THREE.MathUtils.clamp(centered * gain, 0, 1) * 255);
+  const colors = new Uint8Array(3 * 256);
+  for (let channel = 0; channel < 3; channel++) {
+    const mean = means[channel]!;
+    for (let value = 0; value < 256; value++) {
+      // Preserve Float32 rounding before applying contrast.
+      const centered = mean + (Math.fround(gamma[value]!) - mean) * levels.contrast;
+      colors[channel * 256 + value] = Math.round(
+        THREE.MathUtils.clamp(centered * gain, 0, 1) * 255,
+      );
     }
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = colors[data[i]!]!;
+    data[i + 1] = colors[256 + data[i + 1]!]!;
+    data[i + 2] = colors[512 + data[i + 2]!]!;
   }
 }
 
@@ -199,10 +208,13 @@ export function liftTextureRoughnessRgba(
 ): void {
   const floor = THREE.MathUtils.clamp(levels.floor, 0, 0.95);
   const gamma = THREE.MathUtils.clamp(levels.gamma ?? 1, 0.65, 1.5);
+  const shades = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    const remapped = floor + Math.pow(i / 255, gamma) * (1 - floor);
+    shades[i] = Math.round(THREE.MathUtils.clamp(remapped, 0, 1) * 255);
+  }
   for (let pixel = 0; pixel < data.length; pixel += 4) {
-    const value = Math.pow(data[pixel]! / 255, gamma);
-    const remapped = floor + value * (1 - floor);
-    const output = Math.round(THREE.MathUtils.clamp(remapped, 0, 1) * 255);
+    const output = shades[data[pixel]!]!;
     data[pixel] = output;
     data[pixel + 1] = output;
     data[pixel + 2] = output;

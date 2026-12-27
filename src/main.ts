@@ -4073,8 +4073,11 @@ function frame(now: number): void {
       locomotionModsScratch,
     ),
   );
+  // Accept can close the dialog and change renderer mode inside update().
+  // This frame belongs to the results, even after the next intro has started.
+  const showingResults = mapResults.open;
   const inputFrame = playInput.update(delta);
-  if (mapResults.open) return;
+  if (showingResults) return;
   // Finish the barrel split on the player camera before the exit shot.
   if (walk.active && !itemBreaks.breakAge) {
     const running = !pause.open && !document.hidden && !!inputFrame;
