@@ -1,5 +1,16 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
+import { requireTslBuilder } from "../systems/TslMaterialModules";
+
+function passageMaterial(params: THREE.MeshBasicMaterialParameters) {
+  if (getShaderProgramModeRegistry().mode === "tsl") {
+    return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
+      params,
+    );
+  }
+  return new THREE.MeshBasicMaterial(params);
+}
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
 // Both renderers sample the map's ordinary wall and floor albedos.
@@ -7,7 +18,7 @@ export function createPassage() {
   const root = new THREE.Group();
   root.name = "Gate stair";
   root.matrixAutoUpdate = false;
-  const stone = new THREE.MeshBasicMaterial({
+  const stone = passageMaterial({
     vertexColors: true,
     fog: false,
   });
@@ -137,7 +148,7 @@ export function createPassage() {
     shadeFloor = surface(steps, paving);
   // The last arch opens onto a luminous volume. Offset the centre of the
   // spill above the stairs so the corners still have depth as we approach.
-  const mist = new THREE.MeshBasicMaterial({ fog: false, vertexColors: true });
+  const mist = passageMaterial({ fog: false, vertexColors: true });
   const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
   const endPos = end.getAttribute("position");
   const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
@@ -147,7 +158,7 @@ export function createPassage() {
   sky.frustumCulled = false;
   root.add(sky);
   const air = new THREE.BufferGeometry();
-  const veil = new THREE.MeshBasicMaterial({
+  const veil = passageMaterial({
     transparent: true,
     vertexColors: true,
     fog: false,

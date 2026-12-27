@@ -48,6 +48,7 @@ export async function loadTslMaterialModules(): Promise<void> {
       import("../world/BiomeDecorMaterial.tsl"),
       import("../world/EnemyBillboardMaterial.tsl"),
       import("../world/EnemyMotionTrailVfx.tsl"),
+      import("../world/GateTunnel.tsl"),
       import("../world/LiquidSectionKit.tsl"),
       import("../world/PickupBurstPool.tsl"),
       import("../world/ProceduralFlameVfx.tsl"),

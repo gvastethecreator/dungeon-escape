@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { creatureToneAsset } from "../src/audio/AudioAssetCatalog";
+
 import { CreatureTakeSelector, creatureToneForMood } from "../src/audio/CreatureTakeSelector";
 
 describe("CreatureTakeSelector", () => {
@@ -17,24 +17,31 @@ describe("CreatureTakeSelector", () => {
   test("uses the supplied random unit for deterministic base takes", () => {
     const selector = new CreatureTakeSelector();
 
-    expect(selector.select("goblin", "voice", "base", 0)).toBe("enemy-goblin-v0");
-    expect(selector.select("ratling", "attack", "base", 0.99)).toBe("enemy-ratling-attack-v2");
+    expect(selector.select("goblin", "idle", "base", 0)).toEqual({
+      bank: "ancient-goblin",
+      offset: 0,
+      duration: 1.4,
+    });
+    expect(selector.select("ratling", "attack", "base", 0.99).offset).toBe(15.4);
   });
 
-  test("weights biome takes and avoids an immediate repeat", () => {
+  test("always uses the biome performance and avoids an immediate repeat", () => {
     const selector = new CreatureTakeSelector();
-    const themed = creatureToneAsset("carrion", "voice", "frost");
-
-    expect(selector.select("carrion", "voice", "frost", 0.99)).toBe(themed);
-    expect(selector.select("carrion", "voice", "frost", 0.99)).toBe("enemy-carrion-v2");
-    expect(selector.select("carrion", "voice", "frost", 0.99)).toBe(themed);
+    const next = () => selector.select("carrion", "hunt", "frost", 0.99);
+    const first = next(),
+      second = next(),
+      third = next();
+    expect(first.bank).toBe("frost-carrion");
+    expect(second.bank).toBe(first.bank);
+    expect(third.bank).toBe(first.bank);
+    expect(new Set([first.offset, second.offset, third.offset]).size).toBe(3);
   });
 
   test("tracks voice and attack pools independently", () => {
     const selector = new CreatureTakeSelector();
 
-    expect(selector.select("imp", "voice", "base", 0)).toBe("enemy-imp-v0");
-    expect(selector.select("imp", "attack", "base", 0)).toBe("enemy-imp-attack-v0");
-    expect(selector.select("imp", "voice", "base", 0)).toBe("enemy-imp-v1");
+    expect(selector.select("imp", "idle", "base", 0).offset).toBe(0);
+    expect(selector.select("imp", "attack", "base", 0).offset).toBe(12.6);
+    expect(selector.select("imp", "idle", "base", 0).offset).toBe(1.4);
   });
 });
