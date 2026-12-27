@@ -1099,7 +1099,7 @@ export function presentMap(
   const [x, y] = map.toPixel(dungeon.spawn.x + 0.5, dungeon.spawn.y + 0.5);
   el.style.setProperty("--entry-x", (100 * x) / W + "%");
   el.style.setProperty("--entry-y", (100 * y) / H + "%");
-  const duration = 2200;
+  const duration = 1930;
   const route = map.plan?.route ?? [];
   let travel: Animation | undefined;
   if (route.length > 1) {
@@ -1139,7 +1139,7 @@ export function presentMap(
   };
   const rest = () => {
     map.paint();
-    timer = window.setTimeout(done, quick ? 160 : animate ? 580 : 1400);
+    timer = window.setTimeout(done, quick ? 160 : animate ? 450 : 1400);
   };
   if (shorten.aborted) accelerate();
   else shorten.addEventListener("abort", accelerate, { once: true });

@@ -1269,6 +1269,8 @@ const runIntroDirector = new RunIntroDirector({
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
     setActiveBiomeMusic();
+    const { quest } = playRuntime.state();
+    if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -1729,6 +1731,8 @@ function startRendererWarmup(
 }
 
 function showRunHint() {
+  // Start the full reading time once the map has cleared and input is available.
+  if (elements.shell.dataset.runIntroInputGate === "true") return;
   let first = false;
   if (playerProfile && !playerProfile.hasCompletedRun) {
     try {
