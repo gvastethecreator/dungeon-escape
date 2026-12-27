@@ -443,7 +443,7 @@ export class ShotgunBlastVfx {
       "powder",
       at,
       v,
-      (reduced ? 0.28 : 0.56) * (0.72 + this.random() * 0.46),
+      (reduced ? 0.28 : 0.65) * (0.72 + this.random() * 0.46),
       0xcabca7,
       0.35 + this.random() * 0.23,
       delay,
@@ -995,7 +995,7 @@ export class ShotgunBlastVfx {
           this.grid.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
         else this.light.setScalar(0);
         const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
-        const base = (kind === "powder" ? 0.115 : 0.064) + bounce;
+        const base = (kind === "powder" ? 0.178 : 0.064) + bounce;
         this.light.addScalar(base).lerp(fire, this.illumination * 0.81);
         tint.multiply(this.light);
         if (kind === "powder") tint.multiplyScalar(1 - 0.76 * f);
