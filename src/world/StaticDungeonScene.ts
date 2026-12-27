@@ -1,4 +1,5 @@
 import { isSupply, type Supply } from "../game/ItemRules";
+import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
 import { supplyModel } from "./ItemModels";
 import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { surfaceResponse } from "../systems/SurfaceResponse";
@@ -387,7 +388,7 @@ export class StaticDungeonScene {
   private readonly assets: AssetLibrary;
   private readonly materials: DungeonMaterials;
   private readonly lightGrid?: LocalLightGrid;
-  private readonly litProps = new Map<THREE.Material, THREE.Material>();
+  private readonly litProps = new Map<string, THREE.Material>();
   private readonly surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   private readonly tileSize: number;
   private readonly wallHeight: number;
@@ -1300,22 +1301,27 @@ export class StaticDungeonScene {
 
   // These roles are also used by pickups and the gate. Keep their shared
   // finishes intact and bind room bounce only to the architectural batches.
-  private litProp<T extends THREE.Material>(source: T): T {
+  private litProp<T extends THREE.Material>(source: T, chest = false): T {
     if (
       !this.lightGrid ||
       !(source instanceof THREE.MeshStandardMaterial) ||
       (source.emissiveIntensity >= 1 && !source.emissiveMap && source.emissive.getHex() !== 0)
     )
       return source;
-    let lit = this.litProps.get(source);
+    // The chest shares oak and iron with the room. Apply close lighting only
+    // to its finished grid material, after lightRoomProp has copied the base.
+    const key = chest ? "chest:" + source.uuid : source.uuid;
+    let lit = this.litProps.get(key);
     if (!lit) {
-      lit = lightRoomProp(source, this.lightGrid, true);
+      const finish = lightRoomProp(source, this.lightGrid, true);
+      if (chest) softenCloseLight(finish);
+      lit = finish;
       // Local model previews bake in white fill to show the grain. In play
       // the room grid supplies it, including on suspended roots and cloth.
       if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
         lit.emissiveIntensity = 0;
       lit.userData.sharedDungeonMaterial = true;
-      this.litProps.set(source, lit);
+      this.litProps.set(key, lit);
     }
     return lit as T;
   }
@@ -1955,8 +1961,8 @@ export class StaticDungeonScene {
     result.root.traverse((o) => {
       if (o instanceof THREE.Mesh)
         o.material = Array.isArray(o.material)
-          ? o.material.map((m: THREE.Material) => this.litProp(m))
-          : this.litProp(o.material);
+          ? o.material.map((m: THREE.Material) => this.litProp(m, true))
+          : this.litProp(o.material, true);
     });
     result.root.name = `Runtime chest floor ${runtime.floorIndex + 1} batches`;
     result.root.userData.floorIndex = runtime.floorIndex;
@@ -4033,7 +4039,10 @@ export class StaticDungeonScene {
         // luminous-ward material is created per template and is already
         // detached from the shared palette; retain it as the explicit owner.
         if (hasTaggedOwnedMaterialTextures(material)) return material;
-        const owned = material.clone();
+        const owned =
+          material instanceof THREE.MeshStandardMaterial && material.type === "MeshStandardMaterial"
+            ? new CloseLightMaterial().copy(material)
+            : material.clone();
         owned.userData.sharedDungeonMaterial = false;
         owned.userData.pickupSharedTemplate = false;
         return owned;
