@@ -96,8 +96,8 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
   glow.position.y = 0.519;
   // Narrow the stand together with its inlay, keeping the altar height.
   for (const part of [plinth, crown, glow]) {
-    part.scale.x *= 0.82;
-    part.scale.z *= 0.82;
+    part.scale.x *= 0.5;
+    part.scale.z *= 0.5;
   }
   const light = new THREE.PointLight(effectColor, 1.23, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);

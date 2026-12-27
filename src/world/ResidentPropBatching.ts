@@ -112,7 +112,21 @@ function borrowStaticPropTemplateBatches(
 }
 
 function prepareStaticPropGeometry(part: THREE.Mesh): THREE.BufferGeometry {
-  return normalizeGeometryForMerge(part.geometry, part.matrixWorld);
+  if (!(part instanceof THREE.InstancedMesh))
+    return normalizeGeometryForMerge(part.geometry, part.matrixWorld);
+
+  // The outer batch instances whole props. First bake the local placements
+  // of collars, rivets and feet so a unit primitive cannot replace them.
+  const matrix = new THREE.Matrix4();
+  const pieces: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < part.count; i++) {
+    part.getMatrixAt(i, matrix);
+    pieces.push(normalizeGeometryForMerge(part.geometry, matrix.premultiply(part.matrixWorld)));
+  }
+  const geometry = mergeGeometries(pieces, false);
+  for (const piece of pieces) piece.dispose();
+  if (!geometry) throw new Error(`Cannot batch instances of ${part.name}`);
+  return geometry;
 }
 
 function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTemplateBatch[] {
@@ -127,7 +141,8 @@ function buildStaticPropTemplateBatches(template: THREE.Object3D): StaticPropTem
   >();
   const unmerged: THREE.Mesh[] = [];
   template.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
+    if (!(child instanceof THREE.Mesh) || (child instanceof THREE.InstancedMesh && !child.count))
+      return;
     if (Array.isArray(child.material)) {
       unmerged.push(child);
       return;

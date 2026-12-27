@@ -1566,15 +1566,20 @@ export class StaticDungeonScene {
           const template = createRoomProp(cell, this.materials, this.textureSink);
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
-            prop = {
-              bounds: new THREE.Box3().setFromObject(template),
-              batches: createStaticPropTemplateBatches(template, {
-                resourceCatalog: this.resourceCatalog,
-                catalogKey: `map-prop/v1:${kind}`,
-                materialKey: (material) => this.staticMaterialKey(material),
-                resourceType: "map-prop-batch-geometry/v1",
-              }),
-            };
+            const batches = createStaticPropTemplateBatches(template, {
+              resourceCatalog: this.resourceCatalog,
+              catalogKey: `map-prop/v1:${kind}`,
+              materialKey: (material) => this.staticMaterialKey(material),
+              resourceType: "map-prop-batch-geometry/v1",
+            });
+            // Measure each baked mesh once. A rotated leg's local box can
+            // extend below the actual sole and leave the table floating.
+            const bounds = new THREE.Box3();
+            for (const { geometry } of batches) {
+              if (!geometry.boundingBox) geometry.computeBoundingBox();
+              bounds.union(geometry.boundingBox!);
+            }
+            prop = { bounds, batches };
             this.mapProps.set(key, prop);
           } finally {
             disposeTemplateGeometries(template);
@@ -1584,6 +1589,9 @@ export class StaticDungeonScene {
           dungeon.options.circuit === "campaign" && kind === "banner"
             ? 1.12
             : getRoomPropScale(cell);
+        // Snap feet to the floor, preserving intentional offsets on decals,
+        // banners and ceiling mounts.
+        if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         const matrix = new THREE.Matrix4()
           .makeRotationY(rot)
           .scale(new THREE.Vector3(scale, scale, scale))
@@ -1720,7 +1728,6 @@ export class StaticDungeonScene {
       // This chest is its own stand. Keep the glow in the bowl, clear of the hinge.
       item.getObjectByName("Shotgun floor stand")?.removeFromParent();
       const gun = item.getObjectByName("Pump-action shotgun")!;
-      gun.scale.multiplyScalar(1.38);
       gun.position.set(0.28, 0.86, 0.34);
       const spill = item.getObjectByName("Shotgun amber spill")!;
       spill.position.set(0, -0.69, 0.28);
@@ -2262,7 +2269,6 @@ export class StaticDungeonScene {
     root.name = "brazier fire prop";
     const flameSocket = root.getObjectByName("Brazier flame socket");
     const flamePosition = flameSocket!.position;
-    const flameY = flamePosition.y;
     const coldFlame = this.activeMood.id === "frost";
     const emberNodes = root.getObjectByName("Brazier restrained ember nodes");
     if (emberNodes instanceof THREE.InstancedMesh) {
@@ -2310,6 +2316,12 @@ export class StaticDungeonScene {
     halo.renderOrder = 3;
     halo.userData.decorativeVfx = true;
     root.add(flame, halo);
+    // Keep the effect origin in world metres for positional sound and LOD.
+    // Scale the body, socket and fire together before recording the anchors.
+    for (const part of root.children) {
+      part.position.multiplyScalar(0.8);
+      part.scale.multiplyScalar(0.8);
+    }
     const baseIntensity = coldFlame ? 6.5 : 18;
     const lightRange = coldFlame ? 5.5 : 8;
     this.add(root);
@@ -2320,7 +2332,7 @@ export class StaticDungeonScene {
       halos: [halo],
       light: null,
       baseIntensity,
-      baseY: flameY,
+      baseY: flame.position.y,
       baseFlameScaleY: flame.scale.y,
       currentLightFactor: 0,
       cutoffDistance: lightRange,
@@ -3443,7 +3455,7 @@ export class StaticDungeonScene {
       if (cells.length === 0) continue;
       // Measure the assembled drop, including the hook or weight below the links.
       const drop = -new THREE.Box3().setFromObject(template).min.y;
-      const maxScaleY = (this.wallHeight - 2.04) / Math.max(0.01, drop);
+      const maxScaleY = (this.wallHeight - 2.35) / Math.max(0.01, drop);
       const templateName = template.name;
       const batchKey = `${this.activeMood.id}:${templateName}`;
       let templateBatches = this.runtimeAtmosphereBatches.get(batchKey);
@@ -3884,14 +3896,17 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    // Physical mesh extents, excluding pickup lights and the reveal halo.
-    if (rewardKind === "shotgun") return 0.54;
-    if (rewardKind === "map") return 0.38;
-    if (rewardKind === "time-freeze") return 0.26;
-    if (rewardKind === "phoenix-egg" || rewardKind === "cull-brand") return 0.385;
-    if (rewardKind === "luminous-ward") return 0.25;
-    if (rewardKind === "mobility" || rewardKind === "resolve") return 0.33;
-    return 0.29;
+    // Longest visible edge, excluding lights and reveal halos. A power
+    // reads as half a ceremonial key, on its own or above an open chest.
+    if (rewardKind === "shotgun") return 1.08 / 2.458;
+    if (rewardKind === "map") return 0.32 / 1.063;
+    if (rewardKind === "time-freeze") return 0.32 / 1.576;
+    if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
+    if (rewardKind === "cull-brand") return 0.32 / 0.92;
+    if (rewardKind === "luminous-ward") return 0.32 / 1.38;
+    if (rewardKind === "mobility") return 0.32 / 0.91;
+    if (rewardKind === "resolve") return 0.32 / 0.994;
+    return 0.32 / 1.071;
   }
 
   private attachRewardSignals(
@@ -3971,9 +3986,11 @@ export class StaticDungeonScene {
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;
     if (stableId) item.userData.catalogKey = stableId;
-    const rewardScale = this.rewardScaleForKind(rewardKind) * 0.92;
+    const rewardScale = this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
-    const baseY = rewardKind === "resolve" ? 0.42 : 0.48;
+    // The shotgun stand extends down from the pickup origin.
+    const baseY =
+      rewardKind === "shotgun" ? 0.955 * rewardScale : rewardKind === "resolve" ? 0.42 : 0.48;
     item.position.set(world.x, baseY, world.z);
     item.scale.copy(baseScale);
     setPickupDormant(item, false);
@@ -4020,7 +4037,7 @@ export class StaticDungeonScene {
   // STATIC_SCENE_METHODS
 }
 
-const CHEST_SCALE = 0.64;
+const CHEST_SCALE = 0.54;
 const BIOME_WALL_DECAL_OFFSET = 0.026;
 
 type DungeonWallSeat = ReturnType<typeof collectRoomWallSeats>[number];

@@ -62,6 +62,7 @@ import { updatePropGaze } from "./PropGaze";
 import { setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
 import { KEY_ORDER } from "../ui/copy";
+import { ENEMY_ARCHETYPES, vulnerableToPhoenix } from "./EnemyArchetypes";
 import type { MinimapFeatures } from "../ui/minimapFeatures";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
@@ -1111,7 +1112,7 @@ export class DungeonWorld {
         age < 0.74 &&
         fx.age >= 0.74 &&
         !actor.pursuer &&
-        actor.baseScale.y <= 1.45 &&
+        vulnerableToPhoenix(actor.kind, this.activeMood.id) &&
         fx.distance <= ANNIHILATION_PULSE_RADIUS
       ) {
         const hit = activeEnemyRuntime!
@@ -1513,10 +1514,13 @@ export class DungeonWorld {
       pose.defeated = enemy.defeated;
       pose.scaleX = enemy.scaleX;
       pose.scaleY = enemy.scaleY;
+      const top = 0.5 - (enemy.topPaddingRatio ?? 0);
+      const bottom = 0.5 - (enemy.bottomPaddingRatio ?? 0);
       pose.baseScaleX = enemy.baseScale.x;
-      pose.baseScaleY = enemy.baseScale.y;
+      pose.baseScaleY = enemy.baseScale.y * (top + bottom);
       pose.phaseVisibility = enemy.phaseVisibility;
       pose.position.copy(enemy.position);
+      pose.position.y += (top - bottom) * enemy.scaleY * 0.5;
       if (!shotgunHitsEnemy(localOrigin, direction, pose)) continue;
       if (localOrigin.distanceToSquared(enemy.position) < 16) this.closeShot = true;
       const impact = this.impactPool[hits];
@@ -2024,12 +2028,15 @@ export class DungeonWorld {
       const previousX = marker.cell.x;
       const previousY = marker.cell.y;
       const previousTier = marker.tier;
+      const previousHeight = marker.height;
+      marker.height = ENEMY_ARCHETYPES[enemy.kind].height;
       enemyRuntime.worldPositionInto(enemy.position, this.residentWorldPosition);
       worldToGridInto(dungeon, this.residentWorldPosition, this.tileSize, marker.cell);
       marker.tier = enemy.tier;
       if (
         marker.cell.x !== previousX ||
         marker.cell.y !== previousY ||
+        marker.height !== previousHeight ||
         marker.tier !== previousTier
       ) {
         changed = true;

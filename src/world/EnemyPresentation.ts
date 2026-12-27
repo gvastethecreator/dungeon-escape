@@ -1,3 +1,5 @@
+import type { DungeonMoodId } from "../systems/DungeonMood";
+import { ENEMY_VISUAL_METRICS, ENEMY_VISUAL_METRIC_FRAME_SIZE } from "./EnemyVisualSizes.generated";
 import { response } from "./PowerReactions";
 import * as THREE from "three";
 import { eyeLayout } from "./EnemyEyes";
@@ -41,6 +43,8 @@ export interface EnemyPresentationActor {
   roll: number;
   scaleX: number;
   scaleY: number;
+  topPaddingRatio?: number;
+  frameLift?: number;
   spawnReveal: number;
   startsActive: boolean;
   visibilityAttribute: EnemyAttribute;
@@ -144,6 +148,7 @@ export class EnemyPresentation {
       this.scale.set(actor.scaleX, actor.scaleY, 1);
       let visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
+      this.position.y += (actor.frameLift ?? 0) * actor.scaleY;
       if (fx.event === "blast") {
         this.scale.set(actor.baseScale.x, actor.baseScale.y, 1);
         visibility = 1 - THREE.MathUtils.smoothstep(fx.age, 0.64, 0.89);
@@ -175,6 +180,7 @@ export class EnemyPresentation {
           .applyQuaternion(this.quaternion)
           .add(this.position);
       }
+      const billboardY = this.position.y;
       const previous = this.actorState.get(actor);
       const reacting = !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
       const poseChanged =
@@ -182,7 +188,7 @@ export class EnemyPresentation {
         previous?.reacting ||
         !previous ||
         previous.x !== actor.position.x ||
-        previous.y !== actor.position.y ||
+        previous.y !== billboardY ||
         previous.z !== actor.position.z ||
         previous.yaw !== actor.yaw ||
         previous.roll !== actor.roll ||
@@ -206,7 +212,7 @@ export class EnemyPresentation {
       }
       if (previous) {
         previous.x = actor.position.x;
-        previous.y = actor.position.y;
+        previous.y = billboardY;
         previous.z = actor.position.z;
         previous.yaw = actor.yaw;
         previous.roll = actor.roll;
@@ -217,7 +223,7 @@ export class EnemyPresentation {
       } else {
         this.actorState.set(actor, {
           x: actor.position.x,
-          y: actor.position.y,
+          y: billboardY,
           z: actor.position.z,
           yaw: actor.yaw,
           roll: actor.roll,
@@ -249,7 +255,7 @@ export class EnemyPresentation {
       };
       this.shadowMetrics.set(actor.kind, metrics);
     }
-    const feetY = enemyOpaqueFeetY(actor.position.y, actor.baseScale.y, metrics.padding);
+    const feetY = enemyOpaqueFeetY(actor.position.y, actor.scaleY, metrics.padding);
     const layout = resolveEnemyContactShadowLayout({
       bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
@@ -306,7 +312,15 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      const eyes = eyeLayout(frame.moodId, actor.kind)[frameIndex + (attacking ? 4 : 0)];
+      const pose = frameIndex + (attacking ? 4 : 0);
+      const shape = ENEMY_VISUAL_METRICS[frame.moodId as DungeonMoodId]?.[actor.kind];
+      // The feet stay at the idle anchor. Animation may still reach higher.
+      if (shape) {
+        actor.frameLift = (shape.bottom[0]! - shape.bottom[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
+        actor.topPaddingRatio =
+          1 - (shape.bottom[0]! + shape.height[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
+      }
+      const eyes = eyeLayout(frame.moodId, actor.kind)[pose];
       const i = actor.instanceIndex;
       const extra = actor.batch.geometry.getAttribute("aExtraEyes");
       const iris = actor.batch.geometry.getAttribute("aIris");
@@ -317,7 +331,10 @@ export class EnemyPresentation {
         const signal = Math.max(actor.hunt?.gather ?? 0, actor.attackPulse);
         // Behind the head turn by a fraction of a second. Travel stays inside the socket.
         const lateral = this.actorState.has(actor) ? Math.sin(actor.yaw - previousYaw - fx.yaw) : 0;
-        const dy = actor.position.y + (0.5 - eyes[1] / 160) * actor.scaleY - frame.player.y;
+        const dy =
+          actor.position.y +
+          (0.5 + (actor.frameLift ?? 0) - eyes[1] / 160) * actor.scaleY -
+          frame.player.y;
         fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * ease;
         fx.gazeY += (dy / Math.max(0.01, Math.sqrt(dx * dx + dz * dz + dy * dy)) - fx.gazeY) * ease;
         const x = fx.gazeX * radius * 0.41,

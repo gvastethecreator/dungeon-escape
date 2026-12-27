@@ -179,10 +179,12 @@ export interface ControllerUpdate {
 interface ControllerOptions {
   lockedGate?: () => WorldCollider | null;
   constrainMovement?: (
-    start: { x: number; z: number },
+    start: { x: number; y: number; z: number },
     end: { x: number; z: number },
     push: "run" | "slide" | "dash" | false,
-  ) => void;
+    delta: number,
+    eyeHeight: number,
+  ) => boolean | undefined;
   tileSize?: number;
   eyeHeight?: number;
   radius?: number;
@@ -213,6 +215,7 @@ export class FirstPersonController {
   private readonly eyeHeight: number;
   private readonly radius: number;
   private readonly lockedGate: ControllerOptions["lockedGate"];
+  private crossingEnemy = false;
   private readonly constrainMovement: ControllerOptions["constrainMovement"];
   private readonly moveSpeed: number;
   private readonly sprintMultiplier: number;
@@ -845,7 +848,7 @@ export class FirstPersonController {
     const moving = totalVx * totalVx + totalVz * totalVz > 0.0025;
     let movedDistance = 0;
 
-    if (moving) {
+    if (moving || this.crossingEnemy || !this.verticalState.grounded) {
       this.movementDelta.x = totalVx * delta;
       this.movementDelta.z = totalVz * delta;
       this.collisionVerticalRange.minY = feetY;
@@ -869,17 +872,20 @@ export class FirstPersonController {
       );
       const wallX = result.position.x;
       const wallZ = result.position.z;
-      this.constrainMovement?.(
-        this.position,
-        result.position,
-        dashing
-          ? "dash"
-          : this.slideSpeed
-            ? "slide"
-            : this.running && this.verticalState.grounded
-              ? "run"
-              : false,
-      );
+      this.crossingEnemy =
+        this.constrainMovement?.(
+          this.position,
+          result.position,
+          dashing
+            ? "dash"
+            : this.slideSpeed
+              ? "slide"
+              : this.running && this.verticalState.grounded
+                ? "run"
+                : false,
+          delta,
+          this.eyeHeight - FOOT_CLEARANCE,
+        ) ?? false;
       if (
         (result.position.x !== wallX || result.position.z !== wallZ) &&
         !canOccupy(
