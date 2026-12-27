@@ -3349,7 +3349,7 @@ button.interaction-prompt {
 .welcome-player__edit:before,
 .welcome-music-toggle:before,
 .welcome-leaderboard header:before,
-.end-card #end-title:before,
+[data-end="dead"] .end-summary:before,
 .leaderboard-frame,
 .welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle:before,
 .back-icon,
