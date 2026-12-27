@@ -355,14 +355,14 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       const approaches = [];
       for (const point of this.path.candidates) {
         const cell = worldToGrid(dungeon, point, tileSize);
-        if (excludedSpawnCells.isOccupied(cell.x, cell.y) || !this.path.reachable(point)) continue;
+        if (
+          excludedSpawnCells.isOccupied(cell.x, cell.y) ||
+          hasGridLineOfSight(dungeon, entrance, point, tileSize) ||
+          !this.path.reachable(point)
+        )
+          continue;
         approaches.push(cell);
       }
-      approaches.sort(
-        (a, b) =>
-          dungeon.distances[a.y * dungeon.width + a.x]! -
-          dungeon.distances[b.y * dungeon.width + b.x]!,
-      );
       const spawnRecords = buildDistributedEnemySpawns(
         dungeon.seed,
         enemyRooms,
@@ -409,9 +409,21 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           const quota = openingQuotas.get(spawn.roomId) ?? 0;
           const startsActive = hidden.has(spawn) && used < quota;
           if (startsActive) usedOpeningSlots.set(spawn.roomId, used + 1);
-          return { ...spawn, tier: startsActive ? 0 : spawn.tier, startsActive };
+          return { ...spawn, startsActive, hidden: hidden.has(spawn) };
         })
-        .sort((a, b) => Number(b.startsActive) - Number(a.startsActive));
+        .sort(
+          (a, b) =>
+            Number(b.startsActive) - Number(a.startsActive) || Number(b.hidden) - Number(a.hidden),
+        );
+      // A room's first two passes may both be in the opening. Count reserve
+      // seats separately or the first unlocked band can be completely empty.
+      // Allow for a key and a timed pulse on the same approach.
+      let reserveIndex = 0;
+      for (const spawn of plannedSpawns) {
+        spawn.tier = spawn.startsActive
+          ? 0
+          : Math.min(4, 1 + Math.floor(reserveIndex++ / (2 * openingTuning.enemiesPerWave)));
+      }
       this.activationRandom = createSeededRandom(`${dungeon.seed}:difficulty-activation`);
       this.kindRotation = 0;
       const selectedKinds = selectEnemyKindsForSpawns(

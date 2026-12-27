@@ -146,9 +146,13 @@ export function resolveDifficultyTuning(
   // runners can reach the next room before even the shortest interval.
   const waveSeconds = Math.max(6, Math.min(12, Math.round(fastSeconds / 5)));
   const doubles = mix(0.1, 0.5, difficulty) + Math.min(0.35, 9 / Math.max(1, fastSeconds));
-  const initialEnemies = Math.min(available, Math.round(rooms * (1 + doubles)));
   // Leave seats for the four key pulses as well as the timed reinforcements.
   const pulses = 4 + Math.floor(fastSeconds / waveSeconds);
+  const initialEnemies = Math.min(
+    available,
+    Math.round(rooms * (1 + doubles)),
+    Math.max(rooms, available - pulses),
+  );
   const share = Math.round(rooms * mix(0.22, 0.44, difficulty));
   const enemiesPerWave = Math.max(
     1,

@@ -45,39 +45,39 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 164,
+    count: 152,
     active: 43,
-    reserve: 121,
+    reserve: 109,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "38a12869",
+    hash: "a0f98848",
   },
   {
     floorIndex: 1,
-    count: 148,
+    count: 132,
     active: 44,
-    reserve: 104,
+    reserve: 88,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "37444871",
+    hash: "b9b5ec14",
   },
   {
     floorIndex: 2,
-    count: 163,
+    count: 153,
     active: 44,
-    reserve: 119,
+    reserve: 109,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "fd0e2108",
+    hash: "8a9cc6f0",
   },
   {
     floorIndex: 3,
-    count: 152,
+    count: 143,
     active: 44,
-    reserve: 108,
+    reserve: 99,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "7590d212",
+    hash: "16c74b3d",
   },
 ]);
 
@@ -232,6 +232,13 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         expect(enemy.hitCooldown).toBeGreaterThanOrEqual(3);
         expect(hasGridLineOfSight(ancient, start, enemy.position, WORLD_TILE_SIZE)).toBe(false);
       }
+      const { activeCount, difficultyState } = opening;
+      mapWorld.update(
+        difficultyState.waveSeconds,
+        new THREE.Vector3(start.x, 1.62, start.z),
+        false,
+      );
+      expect(opening.activeCount).toBe(activeCount + difficultyState.enemiesPerWave);
       mapWorld.setEnemyDensity(0.5);
       mapWorld.setDecorDensity(0.6);
 

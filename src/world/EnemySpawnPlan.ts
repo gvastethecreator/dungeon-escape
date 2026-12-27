@@ -169,6 +169,11 @@ export function buildDistributedEnemySpawns(
     height = Math.max(height, cell.y + 1);
     outskirts.get(nearest.id)!.push(cell);
   }
+  for (const room of rooms) {
+    const distance = (cell: GridCell) =>
+      (room.center.x - cell.x) ** 2 + (room.center.y - cell.y) ** 2;
+    outskirts.get(room.id)!.sort((a, b) => distance(a) - distance(b));
+  }
   const used = new FloorOccupancyOverlay(width, height);
   const result: PlannedEnemySpawn[] = [];
   let attempts = 0;
@@ -194,7 +199,8 @@ export function buildDistributedEnemySpawns(
         const swap = random.integer(0, index);
         [candidates[index], candidates[swap]] = [candidates[swap]!, candidates[index]!];
       }
-      if (seated < 4) candidates.push(...outskirts.get(room.id)!);
+      // Supply one patrol and two reserve seats even in furnished rooms.
+      if (seated < 3) candidates.push(...outskirts.get(room.id)!);
       attempts += 1;
       const cell = candidates.find(
         (candidate) =>
