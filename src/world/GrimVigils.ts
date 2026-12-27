@@ -6,6 +6,7 @@ import { gateApproach } from "./GatePassage";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell } from "./PropPlacement";
 import type { SceneGeometry } from "./SceneGeometry";
+import type { FloorLitter } from "./FloorLitter";
 import type { ScenePlace } from "./ScenePlaces";
 
 export function grimVigils(
@@ -13,6 +14,7 @@ export function grimVigils(
   tile: number,
   props: SceneGeometry,
   occupancy: FloorOccupancyGrid,
+  debris: FloorLitter,
   site: (place: ScenePlace, anchor: THREE.Object3D) => void,
 ) {
   function candles(x: number, z: number, yaw: number, size: number) {
@@ -23,6 +25,8 @@ export function grimVigils(
     anchor.updateMatrix();
     props.append(salvagePart("candles"), anchor.matrix, 0xffefce);
     props.endCell(x, z);
+    debris.trail(x, z, yaw, "remains");
+    debris.endCell(x, z);
     anchor.userData.wicks = wickTips;
     site({ kind: "vigil", x, z, yaw }, anchor);
   }

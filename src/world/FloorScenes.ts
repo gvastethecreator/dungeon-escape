@@ -485,7 +485,7 @@ export function dressFloor(floor: Floor) {
         }
       }
   }
-  if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, floor.site);
+  if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);
