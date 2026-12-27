@@ -194,7 +194,10 @@ export class Runner {
     this.root.rotation.y = Math.PI + p.lookYaw;
     const scale = THREE.MathUtils.clamp((camera.position.y - p.jumpHeight) / 1.52, 0.44, 1);
     const ahead = -(p.sliding ? 0.39 : 0.405) * scale;
-    this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4);
+    // Below the knee the torch cone clears the shrunken first-person mesh.
+    // Return more of its diffuse bounce as the eye approaches the lit floor.
+    const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
+    this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4) * bounce;
     this.reach(p.sliding ? 0.26 : 0.77 + 0.18 * p.slideDepth, p.sliding ? 0.46 : 0.36);
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(

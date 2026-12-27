@@ -442,32 +442,49 @@ kbd {
     /* Ease into the hem even when the window is only one pixel too wide. */
     opacity: clamp(0, tan(atan2(100vw - 1600dvh / 9, 6dvh)), 1);
   }
-  .runner-hood > i {
+  /* Two independent layers on each cheek, with matching reflected-light masks.
+     The first 180px at 1080p hold the overhang at the brow. */
+  .runner-hood :is(i, b) {
     position: absolute;
-    top: -4dvh;
-    height: 108dvh;
-    width: min(calc(50% - 800dvh / 9 + 11dvh), 100dvh);
-    background: url("/assets/ui/runner-hood.webp") right top / auto 200% no-repeat;
-    right: calc(50% + 800dvh / 9 - 7.65dvh);
-    transform-origin: 50% 23%;
+    height: 110dvh;
+    background: url("/assets/ui/runner-hood.webp") var(--panel) / auto 400% no-repeat;
+  }
+  .runner-hood > i {
+    --panel: right top;
+    top: -5dvh;
+    width: min(calc(50% - 800dvh / 9 + 20dvh), 100dvh);
+    right: calc(50% + 800dvh / 9 - 100dvh / 6);
+    transform-origin: 50% 80%;
     color: transparent;
   }
-  .runner-hood > i::after {
+  .runner-hood b {
+    --panel: right calc(200% / 3);
+    width: 49dvh;
+    right: 0;
+    transform-origin: right 10%;
+    z-index: 1;
+  }
+  .runner-hood :is(i, b)::after {
     content: "";
     position: absolute;
     inset: 0 0 0 auto;
-    width: 15.33334dvh;
+    width: 40dvh;
     background-color: currentColor;
-    mask: url("/assets/ui/runner-hem.webp") right top / auto 200% no-repeat;
+    mask: url("/assets/ui/runner-hem.webp") var(--panel) / auto 400% no-repeat;
   }
   .runner-hood > i + i {
+    --panel: left calc(100% / 3);
     right: auto;
-    left: calc(50% + 800dvh / 9 - 7.65dvh);
-    background-position: left bottom;
+    left: calc(50% + 800dvh / 9 - 100dvh / 6);
   }
-  .runner-hood > i + i::after {
+  .runner-hood > i + i b {
+    --panel: left bottom;
+    transform-origin: left 10%;
     left: 0;
-    mask-position: left bottom;
+  }
+  .runner-hood > i + i::after,
+  .runner-hood > i + i b::after {
+    left: 0;
   }
 }
 
@@ -2239,6 +2256,10 @@ body {
 /* Walking the floor */
 .play-hud {
   inset: 30px;
+  /* Preserve the hood clearance once the HUD reaches its maximum zoom. */
+  @media (aspect-ratio > 16/9) and (height > 1152px) {
+    inset: calc(3.9dvh / var(--relic-scale));
+  }
   --warmth: 0;
   z-index: 8;
   text-shadow:

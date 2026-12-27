@@ -41,7 +41,7 @@ export class HeadMotion {
       const x = -motion.swayYaw * 153 + hurt.source.x * hit * 30;
       const y =
         -motion.swayPitch * 94 + motion.landingDip * 208 - (rush ? 8 : 0) - shot * 21 + hit * 13;
-      const pressure = rush ? 1 : !motion.grounded ? 0.42 : motion.sprinting ? 0.23 : 0;
+      const pressure = rush ? 1 : !motion.grounded ? 0.42 : motion.sprinting ? 0.43 : 0;
       // Substep the damped springs even when the game stalls for a frame.
       for (let left = Math.min(dt, 0.08); left > 0; left -= 1 / 120) {
         const h = Math.min(1 / 120, left);
@@ -63,27 +63,42 @@ export class HeadMotion {
       (threat === null ? 0 : 3 * MathUtils.clamp(1 - threat / 4, 0, 1));
     for (let i = 0; i < 2; i++) {
       const panel = this.hood.children[i] as HTMLElement;
+      const fold = panel.firstElementChild as HTMLElement;
       if (still) {
-        if (panel.style.transform) panel.style.transform = "";
+        if (panel.style.transform) {
+          panel.style.transform = "";
+          fold.style.transform = "";
+        }
         continue;
       }
+      // Anchor the lower cloth by the shoulder. The free lip swings past it
+      // and changes how much of the underlying fold catches the light.
       const sign = i ? 1 : -1;
-      const dx =
-        sign *
-        MathUtils.clamp(
-          sign * (offset.x + pace * Math.sin(stride) * 2) + this.tension * 6 - close - breath,
-          -6,
-          9,
-        );
-      const dy =
-        offset.y +
-        2.3 * breath +
-        pace * 3 * Math.cos(2 * stride + 0.22 * sign) -
-        this.tension * 7 +
-        Math.abs(player.lookPitch) * 6;
-      const shear =
-        sign * (player.lookPitch * 0.46 - this.tension * 0.28 + breath * 0.09) + offset.x * 0.021;
-      panel.style.transform = `translate3d(${(dx / 10.8).toFixed(3)}dvh,${(dy / 10.8).toFixed(3)}dvh,0) skewX(${shear.toFixed(3)}deg)`;
+      const swing = pace * Math.sin(stride + sign * 0.25);
+      const lift = pace * Math.cos(2 * stride + sign * 0.28);
+      const drag = MathUtils.clamp(offset.x * 1.7 + swing * 5, -15, 15);
+      const pressure = this.tension;
+      const dx = sign * (pressure * 3 - close - breath) + drag * 0.12;
+      const dy = Math.min(
+        9,
+        offset.y + 2.3 * breath + lift * 3 - pressure * 8 + Math.abs(player.lookPitch) * 6,
+      );
+      const lean = MathUtils.clamp(
+        -drag * 0.041 - sign * (pressure * 0.23 + breath * 0.09),
+        -0.57,
+        0.57,
+      );
+      panel.style.transform = `translate3d(${vh(dx)},${vh(dy)},0) skewX(${lean.toFixed(3)}deg)`;
+
+      // Open the pleat around the brow, 158px from the inner texture boundary.
+      const pull = MathUtils.clamp(
+        pressure * 0.12 + sign * drag * 0.009 + pace * 0.04,
+        -0.14,
+        0.21,
+      );
+      const stretch = 1 - pressure * 0.099 + sign * drag * 0.004 + lift * 0.015 + breath * 0.009;
+      const drop = MathUtils.clamp(dy * 0.75 - pressure * 15 + swing * 3, -29, 3);
+      fold.style.transform = `translate3d(${vh(sign * -158 * pull)},${vh(drop)},0) scale(${(1 + pull).toFixed(3)},${stretch.toFixed(3)})`;
     }
   }
 
@@ -104,7 +119,7 @@ export class HeadMotion {
   }
 
   // Sample the receiving lights already selected for the player and room.
-  // The narrow alpha mask confines the reflected colour to the rolled seam.
+  // The alpha masks expose the roll and the ridges that face the light.
   illuminate(
     eye: Vector3Like,
     yaw: number,
@@ -136,6 +151,10 @@ export class HeadMotion {
       }
     }
   }
+}
+
+function vh(px: number) {
+  return (px / 10.8).toFixed(3) + "dvh";
 }
 
 function channel(power: number) {
