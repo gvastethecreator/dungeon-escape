@@ -34,6 +34,9 @@ export interface EnemyPresentationActor {
   pursuer?: PursuerState;
   hunt?: { gather: number; facingPlayer?: boolean };
   turnFrame?: TurnFrame;
+  castStrip?: TurnFrame[];
+  castPose?: number;
+  castBearing?: number;
   deathFrame?: TurnFrame;
   bearing?: number;
   stepPhase?: number;
@@ -277,7 +280,7 @@ export class EnemyPresentation {
     });
     const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
-    this.scale.set(layout.width, layout.depth, 1);
+    this.scale.set(layout.width * 0.78, layout.depth * 0.66, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
       this.matrix.compose(this.position, this.shadowRotation, this.scale),
@@ -356,6 +359,9 @@ export class EnemyPresentation {
             : actor.moving
               ? Math.floor(actor.stepPhase) % 6
               : Math.floor((frame.animationElapsed + actor.phase) * 12) % 12;
+        actor.castStrip = strip;
+        actor.castPose = pose;
+        actor.castBearing = forced ? actor.yaw : actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
         actor.deathFrame = turns.death[view];
       }

@@ -23,6 +23,7 @@ import {
   mix,
   normalize,
   positionView,
+  positionWorld,
   min,
   select,
   sin,
@@ -86,6 +87,8 @@ function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMateria
     uViewer,
     uWake,
     uDraft: uniform(0),
+    uPool: uniform(new THREE.Vector4()),
+    uPoolB: uniform(new THREE.Vector4()),
     uLamp: uniform(new THREE.Color(0)),
   } as BiomeParticleUniformHandles;
 
@@ -417,17 +420,26 @@ export function createBiomeParticleAssemblyTslWithData(
     const tex = uMap.sample(uv());
     const depth = positionView.z.negate();
     const fade = smoothstep(0.35, 0.9, depth).mul(float(1).sub(smoothstep(13, 24, depth)));
-    const alpha = mask
-      .mul(mix(0.78, 1, tex.a))
-      .mul(uOpacity)
-      .mul(fade)
-      .mul(aPhase.mul(0.22).add(0.78));
-    alpha.lessThan(0.025).discard();
     const lamp = smoothstep(
       0.55,
       3.85,
       length(positionView.sub(vec3(0.42, -0.24, -0.98))),
     ).oneMinus();
+    const pool = (source: typeof handles.uPool) =>
+      smoothstep(0, 0.001, source.w).mul(
+        smoothstep(0.18, 1, length(positionWorld.sub(source.xyz)).mul(source.w)).oneMinus(),
+      );
+    const lit = max(
+      lamp.mul(length(handles.uLamp)),
+      max(pool(handles.uPool), pool(handles.uPoolB)),
+    );
+    const alpha = mask
+      .mul(smoothstep(0.025, 0.59, lit))
+      .mul(mix(0.78, 1, tex.a))
+      .mul(uOpacity)
+      .mul(fade)
+      .mul(aPhase.mul(0.22).add(0.78));
+    alpha.lessThan(0.025).discard();
     const color = mix(uColor, uColorAlt, aTint).add(handles.uLamp.mul(lamp).mul(1.75));
     return vec4(color, alpha);
   })();

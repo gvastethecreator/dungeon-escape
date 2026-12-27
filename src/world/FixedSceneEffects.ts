@@ -34,7 +34,7 @@ export interface FixedSceneEffectsFrame {
   fires: readonly StaticFireEffect[];
   gateBeam: THREE.Mesh | null;
   keyBeams: readonly THREE.Mesh[];
-  ambientBeams: readonly THREE.Mesh[];
+  ambientBeams: readonly THREE.Object3D[];
   liquidSurfaces: readonly LiquidSurface[] | null;
 }
 
@@ -141,7 +141,6 @@ export class FixedSceneEffects {
       this.diagnostics.lastKeyBeamUpdates += 1;
     }
     for (const beam of frame.ambientBeams) {
-      tickVolumetricBeamTime(beam, frame.reducedMotion ? 0 : frame.elapsed);
       const hook = beam.getObjectByName("Swinging hook");
       if (hook)
         hook.rotation.z = frame.reducedMotion
