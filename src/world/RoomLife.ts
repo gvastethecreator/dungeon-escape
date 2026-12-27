@@ -578,7 +578,9 @@ export class RoomLife {
         const alarm = this.reaction(state, t, dist, torch, impulse, step);
         const u = t + Math.abs(x + z);
         if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
+        if (this.mood === "frost" && dist < 7) this.rime(x, z, u);
         if (beam.userData.leak) continue;
+        if (this.mood === "sunken") this.drip(x, z, u, t, previous, dist, floorY);
         if (this.mood === "fungal") this.spores(x, z, u, alarm);
         else if (this.mood === "ancient" || this.mood === "iron" || this.mood === "verdant")
           this.moths(x, z, u, alarm);

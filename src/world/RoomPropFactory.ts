@@ -6,6 +6,7 @@ import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import { officeDuct } from "./OfficeFittings";
 import { ironBands, ironCladding } from "./IronPost";
+import { iceChips } from "./FrostDetail";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
   bevelBoxGeometry,
@@ -1723,13 +1724,13 @@ function brokenIce(variant: number) {
   };
   const layouts = [
     [
-      [0, 0, 0.46, 0.32, 0.62, 0.22],
+      [0, 0, 0.46, 0.32, 0.4, 0.22],
       [-0.39, 0.14, 0.25, 0.19, 0.27, -0.15],
       [0.27, 0.28, 0.24, 0.18, 0.19, 0.11],
     ],
     [
-      [-0.18, 0, 0.27, 0.31, 0.74, -0.24],
-      [0.24, -0.1, 0.32, 0.25, 0.44, 0.09],
+      [-0.18, 0, 0.22, 0.31, 0.4, -0.24],
+      [0.24, -0.1, 0.27, 0.25, 0.36, 0.16],
       [0.04, 0.28, 0.31, 0.16, 0.22, 0.12],
     ],
     [
@@ -1737,12 +1738,19 @@ function brokenIce(variant: number) {
       [0.15, -0.14, 0.52, 0.28, 0.39, 0.16],
       [0.45, 0.24, 0.2, 0.16, 0.13, -0.12],
     ],
+    [
+      [-0.34, -0.04, 0.22, 0.34, 0.14, -0.11],
+      [-0.03, 0.13, 0.15, 0.31, 0.24, -0.08],
+      [0.23, 0.02, 0.17, 0.41, 0.37, 0.05],
+      [0.5, -0.14, 0.13, 0.22, 0.19, 0.08],
+    ],
   ] as const;
-  for (const [index, [x, z, w, d, h, lean]] of layouts[variant % 3]!.entries()) {
+  const pieces = [...layouts[variant % layouts.length]!, ...iceChips(variant)];
+  for (const [index, [x, z, w, d, h, lean]] of pieces.entries()) {
     const top: THREE.Vector3[] = [],
       foot: THREE.Vector3[] = [],
       lip: THREE.Vector3[] = [];
-    const count = 9;
+    const count = w < 0.14 ? 5 : 9;
     for (let j = 0; j < count; j++) {
       const t = (j * 2 * Math.PI) / count + index * 1.4 + variant;
       const u = Math.cos(t),
@@ -1778,7 +1786,7 @@ function brokenIce(variant: number) {
       vertex(e, shade);
       vertex(g, 0.37);
       vertex(f, 0.41);
-      if ((j + index) % 3 === 0) continue;
+      if (count === 5 || (j + index) % 3 === 0) continue;
       const edge = (u: number, v: number) => c.clone().lerp(e, u).lerp(f.clone().lerp(g, u), v);
       const bend = 0.22 * Math.sin(17 * j + index + variant);
       const line = [

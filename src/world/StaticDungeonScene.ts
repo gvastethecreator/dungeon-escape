@@ -1,5 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { addPassageLights } from "./PassageLights";
+import { coldOpenings } from "./ColdOpenings";
+import { hangingIce } from "./FrostDetail";
 import { reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel } from "./OfficeFittings";
@@ -831,6 +833,17 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
+      const ice = mood.id === "frost";
+      const floodedGate = mood.id === "sunken" && dungeon.options.circuit === "campaign";
+      if ((ice || floodedGate) && this.decorDensity >= 0.18) {
+        const beams = floorBuild.runtime.ambientBeams;
+        coldOpenings(dungeon, ice, this.tileSize, this.wallHeight, beams, (beam) => {
+          this.addLightSource(beam, mood, false);
+          this.registerAmbientBeam(beam);
+          this.add(beam);
+          this.stats.beams++;
+        });
+      }
       if (this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
         floor.life = new RoomLife(mood.id, floor.ambientBeams, this.wallHeight);
@@ -1761,7 +1774,7 @@ export class StaticDungeonScene {
         const office = this.activeMood.id === "backrooms" && (furniture || kind === "high-chair");
         const fluted = this.activeMood.id === "obsidian" && kind === "pillar";
         const ice = kind === "shardIce";
-        const variant = iceIndex % 3;
+        const variant = iceIndex % 4;
         if (ice) iceIndex++;
         const grimCoffin = this.activeMood.id === "grim" && (kind === "coffin" || kind === "sarco");
         const memorial = kind === "pillar" && this.activeMood.id === "grim";
@@ -2837,12 +2850,7 @@ export class StaticDungeonScene {
         piece.rotation.y = a;
         piece.scale.set(0.026 + size, 0.012 + size * 0.33, 0.009 + size * 0.45);
       } else if (id === "frost") {
-        const length = 0.08 + size * 6;
-        piece.position.set(t * 0.089, -length * 0.42, Math.cos(a) * 0.085);
-        piece.scale.set(0.035 + size, length, 0.034 + size);
-        piece.rotation.z = Math.sin(a) * 0.095;
-        piece.rotation.y = a;
-        source.setColorAt(i, new THREE.Color().setScalar(0.043 + size * 4.8));
+        source.setColorAt(i, new THREE.Color().setScalar(hangingIce(piece, beam, i, t)));
       } else {
         const spike = id === "obsidian";
         const radius = id === "grim" ? 0.32 : id === "fungal" ? r * 1.6 : r;

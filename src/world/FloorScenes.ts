@@ -19,6 +19,10 @@ import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { chippedFeet } from "./ObsidianShards";
+import { frostRime } from "./FrostDetail";
+import { galleryRims } from "./ColdOpenings";
+import { stainTimber, washedEdge } from "./SunkenDetail";
+import { strandDebris } from "./SunkenBanks";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -50,6 +54,10 @@ export class FloorScenes {
   batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
     const batch = source.build(material, name);
     if (!batch) return;
+    if (material === floor.furnishing || material === floor.salvage) {
+      if (floor.mood === "frost") frostRime(batch.mesh.geometry);
+      if (floor.mood === "sunken") stainTimber(batch.mesh.geometry);
+    }
     floor.add(batch.mesh);
     this.batches.push(batch);
   }
@@ -228,7 +236,11 @@ export function dressFloor(floor: Floor) {
         const edge = walls.length ? 0.417 * tile : 0.42;
         const u = p.x + dx * edge,
           v = p.z + dz * edge;
-        mark(u, v, walls.length ? 2.75 : 1.18, 0.65 + rng.next() * 0.45, a, deposit[mood]);
+        const depth = 0.65 + rng.next() * 0.45;
+        if (mood === "sunken" && walls.length) {
+          const wash = washedEdge(u, v, a);
+          mark(wash.x, wash.z, wash.width, wash.depth, wash.yaw, deposit.sunken);
+        } else mark(u, v, walls.length ? 2.75 : 1.18, depth, a, deposit[mood]);
         if (mouth || (!pile && !rng.chance(0.64))) continue;
         const count = corner ? 3 : pile ? 2 : 1;
         for (let i = 0; i < count; i++) {
@@ -555,11 +567,14 @@ export function dressFloor(floor: Floor) {
           );
           floor.rim(p.x - dx * inset, p.z - dz * inset, Math.atan2(-dx, -dz));
           if (mood === "frost" || mood === "obsidian") {
+            // Stagger the two ice openings. Keep one at the room end so its
+            // light reaches the wall beyond the pool on the approach.
+            const outer = mood === "frost" ? Math.min(0.45, inset) : inset;
             const cross = side * 2;
             if (dungeon.grid[cell.y + dx * cross]?.[cell.x - dz * cross])
               floor.rim(
-                p.x - dz * cross * tile - dx * inset,
-                p.z + dx * cross * tile - dz * inset,
+                p.x - dz * cross * tile - dx * outer,
+                p.z + dx * cross * tile - dz * outer,
                 Math.atan2(-dx, -dz),
               );
           }
@@ -573,6 +588,8 @@ export function dressFloor(floor: Floor) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
   }
+  if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
+  if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);
