@@ -827,6 +827,54 @@ export class PovPostFx {
     await ready;
   }
 
+  /** During the stair walk, submit the next floor a few programs at a time.
+   * Three's compileAsync traverses and links synchronously before it returns.
+   * Use the real scene for lighting and the original meshes for all variants. */
+  async compileNextFloor(
+    gl: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    nextFrame: () => Promise<void>,
+    current: () => boolean,
+  ): Promise<void> {
+    const draws: THREE.Object3D[] = [];
+    scene.traverse((node) => {
+      if (
+        node instanceof THREE.Mesh ||
+        node instanceof THREE.Sprite ||
+        node instanceof THREE.Line ||
+        node instanceof THREE.Points
+      )
+        draws.push(node);
+    });
+    // A traversal view avoids moving any nodes or gathering their lights twice.
+    const batch = new THREE.Group();
+    let cursor = 0;
+    batch.traverse = (visit) => {
+      const start = performance.now();
+      const first = gl.info.programs?.length ?? 0;
+      do {
+        visit(draws[cursor++]!);
+      } while (
+        cursor < draws.length &&
+        (gl.info.programs?.length ?? 0) - first < 3 &&
+        performance.now() - start < 4
+      );
+    };
+    const pending: Promise<unknown>[] = [];
+    while (cursor < draws.length && current()) {
+      const previous = gl.getRenderTarget();
+      try {
+        gl.setRenderTarget(this.enabled ? this.sceneTarget : null);
+        pending.push(gl.compileAsync(batch, camera, scene));
+      } finally {
+        gl.setRenderTarget(previous);
+      }
+      await nextFrame();
+    }
+    await Promise.all(pending);
+  }
+
   /** Compile the scene for the same output target used by the live post pass. */
   async compileAsync(
     renderer: DungeonRenderer,

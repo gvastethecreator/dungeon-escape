@@ -1511,9 +1511,12 @@ function markRendererWarmupReady(
 // render targets and late-loading images to their normal first draw.
 async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
   const maps = new Set<THREE.Texture>();
+  const seen = new Set<THREE.Material>();
   scene.traverseVisible((object) => {
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (seen.has(material)) continue;
+      seen.add(material);
       for (const value of Object.values(material)) {
         if (
           value instanceof THREE.Texture &&
@@ -1526,10 +1529,14 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
       }
     }
   });
+  if (gateTransitionPending) {
+    await waitAnimationFrames(1);
+    if (!current()) return;
+  }
   let start = performance.now();
   for (const map of maps) {
     gl.initTexture(map);
-    if (performance.now() - start > 18) {
+    if (performance.now() - start > (gateTransitionPending ? 3 : 18)) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1587,7 +1594,15 @@ function startRendererWarmup(
         ) {
           const [composite] = await Promise.all([
             compositeReady,
-            povPost.compileAsync(renderer, scene, camera),
+            gateTransitionPending && webGlRenderer
+              ? povPost.compileNextFloor(
+                  webGlRenderer,
+                  scene,
+                  camera,
+                  () => waitAnimationFrames(1),
+                  () => isCurrentRendererWarmup(sequence, trace),
+                )
+              : povPost.compileAsync(renderer, scene, camera),
             webGlRenderer &&
               uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
           ]);
@@ -2352,7 +2367,12 @@ async function activateDungeon(
   const loadStartedAt = performance.now();
   let sliceStarted = loadStartedAt;
   const yieldIfCovered = async (): Promise<void> => {
-    if (gateTransitionPending) return yieldToEventLoop();
+    if (gateTransitionPending) {
+      if (performance.now() - sliceStarted < 7) return;
+      await waitAnimationFrames(1);
+      sliceStarted = performance.now();
+      return;
+    }
     // Several small scene steps fit between paints. Yield once per time
     // budget instead of spending a frame on every generator boundary.
     if (!isMapLoadCovered() || performance.now() - sliceStarted < 12) return;

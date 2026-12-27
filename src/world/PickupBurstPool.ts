@@ -185,9 +185,9 @@ export const SPARK_SHAPE_ID: Readonly<Record<PickupSparkShape, number>> = {
 // sample the same contours, including the dark centre of hollow symbols.
 export const SPARK_SHAPES = Object.keys(SPARK_SHAPE_ID) as PickupSparkShape[];
 
-function createSparkAtlas(): THREE.DataTexture {
-  const size = 48;
-  const width = size * SPARK_SHAPES.length;
+// The shape masks are immutable. Only the texture handle belongs to a floor.
+let sparkPixels: Uint8Array<ArrayBuffer> | undefined;
+function paintSparkAtlas(size: number, width: number) {
   const data = new Uint8Array(width * size);
   const fade = (d: number, inner: number, outer: number) =>
     1 - THREE.MathUtils.smoothstep(d, inner, outer);
@@ -251,7 +251,14 @@ function createSparkAtlas(): THREE.DataTexture {
         data[j * width + offset + i] = Math.round(255 * mask * fade(d, 0.33, 0.485));
       }
   }
-  const atlas = new THREE.DataTexture(data, width, size, THREE.RedFormat);
+  return data;
+}
+
+function createSparkAtlas(): THREE.DataTexture {
+  const size = 48;
+  const width = size * SPARK_SHAPES.length;
+  sparkPixels ??= paintSparkAtlas(size, width);
+  const atlas = new THREE.DataTexture(sparkPixels, width, size, THREE.RedFormat);
   atlas.magFilter = atlas.minFilter = THREE.LinearFilter;
   atlas.needsUpdate = true;
   return atlas;

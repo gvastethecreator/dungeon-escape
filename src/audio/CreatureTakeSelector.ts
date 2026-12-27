@@ -1,49 +1,37 @@
 import {
-  CREATURE_TONES,
-  creatureBaseTakes,
-  creatureToneAsset,
-  type AudioAssetId,
-  type CreatureRole,
+  creatureBank,
+  resolveBiomeAudioKey,
   type CreatureTone,
   type CreatureVoice,
 } from "./AudioAssetCatalog";
+import cuts from "./CreatureCuts.generated.json";
 
-function isBiomeCreatureTone(value: string): value is Exclude<CreatureTone, "base"> {
-  return (CREATURE_TONES as readonly string[]).includes(value);
-}
-
-/** Ancient keeps the canonical v0–v2 pool. Every other biome has its own species skin. */
 export function creatureToneForMood(moodId: string | null | undefined): CreatureTone {
-  const id = (moodId ?? "").trim().toLowerCase();
-  return isBiomeCreatureTone(id) ? id : "base";
+  const biome = resolveBiomeAudioKey(moodId);
+  return biome === "ancient" ? "base" : biome;
 }
 
-/** Selects weighted creature takes without immediately repeating a prior pick. */
+export const ACTIONS = ["idle", "alert", "hunt", "attack", "hurt", "death", "move"] as const;
+export type Action = (typeof ACTIONS)[number];
+const starts: Readonly<Record<string, readonly number[]>> = cuts;
+const ancientStarts = Array.from({ length: ACTIONS.length * 3 + 1 }, (_, i) => 1400 * i);
+
 export class CreatureTakeSelector {
-  private readonly lastTake = new Map<string, AudioAssetId>();
+  private readonly previous = new Map<string, number>();
 
-  select(
-    voice: CreatureVoice,
-    role: CreatureRole,
-    tone: CreatureTone,
-    randomUnit: number,
-  ): AudioAssetId {
-    const pool = [...creatureBaseTakes(voice, role)];
-    if (tone !== "base") {
-      const themed = creatureToneAsset(voice, role, tone);
-      pool.push(themed, themed);
-    }
-
-    const key = `${voice}:${role}`;
-    const last = this.lastTake.get(key);
-    const choices = last ? pool.filter((id) => id !== last) : pool;
-    const available = choices.length > 0 ? choices : pool;
-    const index = Math.min(
-      available.length - 1,
-      Math.floor(Math.max(0, randomUnit) * available.length),
-    );
-    const selected = available[index] ?? pool[0]!;
-    this.lastTake.set(key, selected);
-    return selected;
+  select(voice: CreatureVoice, action: Action, tone: CreatureTone, randomUnit: number) {
+    const bank = creatureBank(voice, tone);
+    const key = bank + ":" + action;
+    const last = this.previous.get(key);
+    const unit = Math.max(0, Math.min(0.999999, randomUnit));
+    const slot = last === undefined ? Math.floor(3 * unit) : (last + 1 + Math.floor(2 * unit)) % 3;
+    this.previous.set(key, slot);
+    const index = ACTIONS.indexOf(action) * 3 + slot;
+    const times = tone === "base" ? ancientStarts : starts[bank];
+    return {
+      bank,
+      offset: times[index] / 1000,
+      duration: (times[index + 1] - times[index]) / 1000,
+    };
   }
 }

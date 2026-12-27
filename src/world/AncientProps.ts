@@ -167,6 +167,8 @@ export class AncientProps {
           capacity.get(id)!,
         );
         mesh.name = "Ancient " + id + (level ? " distant" : " near");
+        // All rooms share this material, even when their batches start hidden.
+        mesh.userData.warmupVariant = "ancient-props";
         if (mount === "debris") mesh.userData.ancientDebris = id;
         else mesh.userData.ancientProp = { id, mount, level };
         mesh.count = 0;
