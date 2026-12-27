@@ -1,3 +1,5 @@
+import { ancientBreakSample } from "./AncientItems";
+import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
@@ -301,6 +303,7 @@ export class DungeonWorld {
   private activeFloorRuntime: ResidentFloorRuntime | null = null;
   private activeEnemyRuntime: ResidentEnemyRuntimeOwner | null = null;
   private readonly enemyShadowMaterial: THREE.MeshBasicMaterial;
+  private breakSample?: ReturnType<typeof ancientBreakSample>;
   private pickupBurstPool: PickupBurstPool | null = null;
   private timeFreezeVfx: TimeFreezeVfx | null = null;
   private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
@@ -793,6 +796,11 @@ export class DungeonWorld {
     this.pickupBurstWarmupPosition.set(pickupBurstAnchor.x, 0.4, pickupBurstAnchor.z);
     this.pickupBurstPool = new PickupBurstPool(1);
     this.group.add(this.pickupBurstPool.root);
+    if (this.activeMood.id === "ancient") {
+      this.breakSample = ancientBreakSample();
+      this.breakSample.position.copy(this.pickupBurstWarmupPosition);
+      this.group.add(this.breakSample);
+    }
     this.refreshDifficultyState();
     this.stats.pickups = this.pickups.length;
   }
@@ -1275,9 +1283,9 @@ export class DungeonWorld {
           }
           if (!chest.opened) {
             chest.eye.eye.visible = !!this.firstChest && chest.id !== this.firstChest;
-            if (chest.eye.eye.visible && distance < 9)
-              chest.eye.watch(player, delta, handTorchActive, this.reducedMotion);
           }
+          if (chest.eye.eye.visible && distance < 9)
+            chest.eye.watch(player, delta, handTorchActive, this.reducedMotion);
         }
         if (canInteractWithChest(distance, chest.opened, verticalDelta)) {
           const score = interactionScore(player, aim, chestPosition, 0.55, distance);
@@ -1434,8 +1442,13 @@ export class DungeonWorld {
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
         if (pickup.keyId === "iron") this.matter?.takeIron(pickupPosition, player);
-        if (pickup.kind === "shotgun")
-          this.pickupBurstPool?.trigger(pickupPosition, pickup.kind, pickup.keySignal?.effectColor);
+        if (
+          aim &&
+          !this.reducedMotion &&
+          !pickup.keySignal &&
+          (this.activeMood.id === "ancient" || pickup.kind === "shotgun")
+        )
+          this.pickupBurstPool?.attract(player, aim, lightForPickup(pickup.kind)[0]);
         collectedPickup = {
           kind: pickup.kind,
           position: {
@@ -1482,7 +1495,7 @@ export class DungeonWorld {
       } while (settle && this.itemMotion.waiting);
     }
 
-    this.pickupBurstPool?.update(delta);
+    this.pickupBurstPool?.update(delta, player);
 
     this.staticHandles.entryHatch?.close(this.elapsed);
     if (this.gateRoot) {
@@ -1829,6 +1842,7 @@ export class DungeonWorld {
   }
 
   setPickupEffectsWarmupVisible(visible: boolean): void {
+    if (this.breakSample) this.breakSample.visible = visible;
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
@@ -1848,9 +1862,10 @@ export class DungeonWorld {
     for (const chest of this.activeFloorRuntime?.chests ?? []) {
       if (!chest.eye) continue;
       chest.eye.eye.visible =
-        visible || (!chest.opened && !!this.firstChest && chest.id !== this.firstChest);
-      chest.eye.drop.visible = visible;
-      chest.eye.reveal(visible);
+        visible ||
+        chest.eye.bitten ||
+        (!chest.opened && !!this.firstChest && chest.id !== this.firstChest);
+      chest.eye.reveal(visible || chest.eye.bitten);
     }
     const warmupRepresentatives = new Set<string>();
     for (const pickup of this.pickups) {
@@ -2162,7 +2177,8 @@ export class DungeonWorld {
         chest.opened = true;
         if (chest.eye) {
           chest.eye.bitten = bitten;
-          chest.eye.eye.visible = false;
+          chest.eye.eye.visible = bitten;
+          chest.eye.reveal(bitten);
         }
         if (!chest.reward.collected) {
           chest.reward.autoCollect = true;
@@ -2377,6 +2393,11 @@ export class DungeonWorld {
     this.activeMinimapProjection = null;
     this.minimapFeatures = this.emptyMinimapFeatures;
     this.minimapFeatureRevision += 1;
+    if (this.breakSample) {
+      this.breakSample.removeFromParent();
+      this.breakSample.material.dispose();
+      this.breakSample = undefined;
+    }
     if (this.pickupBurstPool) {
       this.group.remove(this.pickupBurstPool.root);
       this.pickupBurstPool.dispose();

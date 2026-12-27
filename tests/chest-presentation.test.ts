@@ -65,7 +65,8 @@ describe("ChestPresentation", () => {
     expect(advanceBite(chest, 0.1, false)).toBe(true);
     expect(chest.reward.available).toBe(false);
     expect(advanceBite(chest, 0.12, false)).toBe(false);
-    expect(chest.eye.eye.visible).toBe(false);
+    expect(chest.eye.eye.visible).toBe(true);
+    expect(chest.eye.fangs.visible).toBe(true);
     updateChestPresentation(chest, CHEST_REVEAL_SECONDS);
     expect(chest.reward.available).toBe(true);
     expect(chest.reward.autoCollect).toBe(true);
@@ -146,7 +147,13 @@ describe("ChestPresentation", () => {
     expect(flight.hold?.pickup).toBe(chest.reward);
     expect(chest.reward.object.position.z).toBeCloseTo(5.2);
     expect(tick(1)).toBeUndefined();
-    expect(tick(0.3)?.pickup).toBe(chest.reward);
+    const reward = chest.reward.object;
+    const projected = () => reward.scale.x / (player.z - reward.position.z);
+    const held = projected();
+    expect(tick(0.14)).toBeUndefined();
+    expect(reward.position.z).toBeGreaterThan(5.2);
+    expect(projected()).toBeGreaterThanOrEqual(held);
+    expect(tick(0.16)?.pickup).toBe(chest.reward);
     expect(tick(0.24, true)).toBeUndefined();
     expect(object.position.x).toBeCloseTo(5);
     expect(object.position.y).toBeCloseTo(10 - 8.8 - 0.8 * 0.046 * Math.tan((Math.PI * 35) / 180));

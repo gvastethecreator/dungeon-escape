@@ -50,6 +50,7 @@ export function updateChestPresentation(
   if (Math.abs(nextOpenness - chest.openness) > 0.000_001) {
     chest.openness = nextOpenness;
     chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness);
+    if (chest.eye?.bitten) chest.eye.followLid(chest.openness);
     chest.runtimeBatch?.updateLidMatrix();
   }
   if (!chest.opened || chest.reward.available || chest.reward.collected) return;
@@ -62,16 +63,26 @@ export function updateChestPresentation(
   // Slow start: the lid must be out of the way first.
   const rise = reduced ? 1 : THREE.MathUtils.smoothstep(reveal, 0.17, 1);
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
+  chest.reward.object.scale
+    .copy(chest.reward.baseScale)
+    .multiplyScalar(
+      CHEST_REWARD_START_SCALE +
+        rise * (1 - CHEST_REWARD_START_SCALE) +
+        (reduced ? 0 : Math.sin(reveal * Math.PI) * 0.08 * rise),
+    );
   if (signal) {
     const item = chest.reward.object;
     if (viewer)
       item.rotation.y =
         Math.atan2(viewer.x - item.position.x, viewer.z - item.position.z) +
         (reduced ? 0 : 0.37 * (1 - rise));
-    signal.light.position.set(0, 0.8 - 1.31 * rise, 0.32);
+    // Keep the light in the bowl rather than lifting a billboard with the gun.
+    signal.light.position.set(0, (0.55 - item.position.y) / item.scale.y, 0);
     signal.light.intensity =
       THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
-      (signal.baseIntensity + 21 * (1 - THREE.MathUtils.smoothstep(reveal, 0.28, 0.88)));
+      signal.baseIntensity *
+      1.85 *
+      (1 - THREE.MathUtils.smoothstep(reveal, 0.45, 1));
   } else if (viewer) {
     const p = chest.reward.object.position;
     chest.reward.object.rotation.y =
@@ -89,13 +100,6 @@ export function updateChestPresentation(
         ?.scale.setScalar(1 + 0.071 * Math.sin(17 * elapsed));
     }
   }
-  chest.reward.object.scale
-    .copy(chest.reward.baseScale)
-    .multiplyScalar(
-      CHEST_REWARD_START_SCALE +
-        rise * (1 - CHEST_REWARD_START_SCALE) +
-        (reduced ? 0 : Math.sin(reveal * Math.PI) * 0.08 * rise),
-    );
   if (chest.reward.timeFreezeSignal) {
     chest.reward.timeFreezeSignal.light.intensity =
       chest.reward.timeFreezeSignal.baseIntensity * eased;
@@ -112,12 +116,6 @@ export function updateChestPresentation(
     chest.reward.cullBrandSignal.light.intensity =
       chest.reward.cullBrandSignal.baseIntensity * eased;
   }
-  if (chest.eye?.bitten) {
-    const drop = chest.eye.drop;
-    drop.visible = rise > 0.36;
-    drop.position.set(0, chest.reward.object.position.y + 0.08, 0.27);
-    drop.scale.setScalar(0.52 * rise);
-  }
   if (reveal >= 1) {
     chest.reward.available = true;
     chest.reward.object.scale.copy(chest.reward.baseScale);
@@ -127,6 +125,11 @@ export function updateChestPresentation(
 /** Snap reward into the closed-chest dormant pose after open. */
 export function beginChestRewardReveal(chest: StaticChestActor): void {
   chest.reward.revealTime = 0;
+  if (chest.reward.shotgunSignal) {
+    chest.reward.shotgunSignal.glow.visible = false;
+    const spill = chest.reward.object.getObjectByName("Shotgun amber spill");
+    if (spill) spill.visible = false;
+  }
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE;
   chest.reward.object.scale.copy(chest.reward.baseScale).multiplyScalar(CHEST_REWARD_START_SCALE);
   if (chest.reward.timeFreezeSignal) chest.reward.timeFreezeSignal.light.intensity = 0;
@@ -151,7 +154,6 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   const t = eye.age;
   const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
   if (hit) eye.bitten = true;
-  eye.eye.visible = !eye.bitten;
   eye.reveal(t > 0.108 && !eye.bitten);
   if (hit) eye.shut();
   const ease = THREE.MathUtils.smoothstep;
@@ -161,6 +163,8 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   chest.runtimeBatch?.updateLidMatrix();
   if (t >= ITEM_RULES.rewardAt) {
     eye.age = -1;
+    eye.snapOpen();
+    eye.reveal(true);
     revealReward(chest);
   }
   return hit;

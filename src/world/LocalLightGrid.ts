@@ -1,4 +1,5 @@
-import type { StaticPickupKind } from "./StaticDungeonActorTypes";
+import { CHEST_REVEAL_SECONDS } from "./ChestPresentation";
+import { lightForPickup } from "./PickupLight";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
@@ -15,24 +16,6 @@ import {
 } from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
-
-const curseGlow = [0xde447e, 0.64] as const;
-const pickupLight: Partial<Record<StaticPickupKind, readonly [number, number]>> = {
-  "phoenix-egg": [0xff5722, 1.24],
-  resolve: [0xb73328, 0.72],
-  "time-freeze": [0x70cbff, 1.04],
-  clarity: [0xffbd65, 0.85],
-  oil: [0xff942d, 0.48],
-  shell: [0xffae5a, 0.23],
-  "shell-box": [0x96bb63, 0.32],
-  map: [0xffce86, 0.24],
-  mobility: [0xe6b974, 0.27],
-  key: [0xffd486, 0.43],
-  shotgun: [0xff9b43, 0.67],
-  "luminous-ward": [0x8ad3c2, 0.92],
-  "cull-brand": [0xd38fff, 0.78],
-  "annihilation-pulse": [0xe26d42, 0.8],
-};
 
 const SIZE = 128;
 const STEP = 0.3;
@@ -463,17 +446,30 @@ export class LocalLightGrid {
           continue;
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
-        const fade = item.collected
-          ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
-          : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
+        const fade =
+          this.mood === "ancient"
+            ? THREE.MathUtils.smoothstep(item.revealTime, 0, 0.09) *
+              (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.22, CHEST_REVEAL_SECONDS))
+            : item.collected
+              ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
+              : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
+        if (!fade) continue;
         const egg = item.kind === "phoenix-egg";
         const bad = item.kind.endsWith("-curse");
-        this.color.setHex(egg ? 0xff6426 : bad ? 0xf63796 : 0xffbb58);
+        this.color.setHex(
+          this.mood === "ancient"
+            ? lightForPickup(item.kind)[0]
+            : egg
+              ? 0xff6426
+              : bad
+                ? 0xf63796
+                : 0xffbb58,
+        );
         this.spill(dungeon, tile, p, egg ? 3.8 : 2.8, fade * (egg ? 7 : 16));
         const pos = this.position.copy(item.object.position);
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
-        pos.y = 0.68 + 0.31 * chest.openness;
+        pos.y = this.mood === "ancient" ? 0.55 : 0.68 + 0.31 * chest.openness;
         this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
         continue;
       }
@@ -501,8 +497,12 @@ export class LocalLightGrid {
         dz = p.z - viewer.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > 100) continue;
-      const [tint, strength] = pickupLight[pickup.kind] ?? curseGlow;
+      const [tint, strength] = lightForPickup(pickup.kind);
       this.color.setHex(tint);
+      if (pickup.reserved && (this.mood === "ancient" || pickup.shotgunSignal)) {
+        this.spill(dungeon, tile, p, 1.12, strength * 0.23);
+        continue;
+      }
       this.spill(dungeon, tile, p, 1.65, strength);
       if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.21, 0.08);
       if (d2 < 12 && hasGridLineOfSight(dungeon, viewer, p, tile)) {

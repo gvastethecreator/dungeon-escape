@@ -1,3 +1,5 @@
+import { PickupMaterial, preserveItemExposure } from "./PickupMaterial";
+import { lightForPickup } from "./PickupLight";
 import * as THREE from "three";
 import { RELICS, isSupply, type Relic, type Supply } from "../game/ItemRules";
 import { loadModel } from "./LoadModel";
@@ -22,10 +24,15 @@ function part(name: string) {
 function instance(kind: AncientItem, name: string) {
   const source = part(name);
   const mesh = source.clone();
-  mesh.material = source.material.clone();
-  mesh.material.emissiveMap = mesh.material.map;
-  // Keep the painted hues visible in unlit halls without adding scene lights.
-  mesh.material.emissive.setScalar(kind === "oil" || kind === "shell-box" ? 4.2 : 0.95);
+  if (name === kind) {
+    mesh.material = new PickupMaterial().copy(source.material);
+    preserveItemExposure(mesh.material);
+    mesh.material.emissive.setHex(lightForPickup(kind)[0]).multiplyScalar(0.17);
+  } else {
+    mesh.material = source.material.clone();
+    mesh.material.emissiveMap = mesh.material.map;
+    mesh.material.emissive.setScalar(kind === "oil" || kind === "shell-box" ? 4.2 : 0.95);
+  }
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
@@ -39,6 +46,13 @@ export function ancientItemModel(kind: AncientItem) {
   root.userData.flatPickup = false;
   root.add(item);
   return root;
+}
+
+// Keep one real shard resident so WebGPU retains the pipeline between breaks.
+export function ancientBreakSample() {
+  const shard = instance("resolve", "resolve-piece-1");
+  shard.castShadow = shard.visible = shard.frustumCulled = false;
+  return shard;
 }
 
 // Local positions reassemble the intact mesh. Each origin is the center

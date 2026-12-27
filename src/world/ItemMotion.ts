@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { StaticChestActor, StaticFireEffect, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
-import { pickupBody, POSES, TURN } from "./PickupMotionPresentation";
+import { pickupBody } from "./PickupMotionPresentation";
 import { isFlatPickup } from "./ItemShape";
-import { ensurePickupMaterialOwnership, setPickupDormant } from "./ItemFactory";
+import { setPickupDormant } from "./ItemFactory";
 import { extinguishTakenWallTorch } from "./WallTorchTake";
 
 type Take = {
@@ -42,6 +42,7 @@ function shape(body: THREE.Object3D) {
   const size = bounds.getSize(new THREE.Vector3());
   return {
     center: bounds.getCenter(new THREE.Vector3()),
+    width: size.x,
     height: Math.max(0.05, size.y, size.x * 0.64, size.z * 0.64),
   };
 }
@@ -71,6 +72,7 @@ export class ItemMotion {
   hands = 0;
   impulse = 0;
   fov = 70;
+  aspect = 16 / 9;
   clear() {
     this.pending.length = 0;
     this.seen.clear();
@@ -106,36 +108,22 @@ export class ItemMotion {
     const lantern = fire && fire.flame.position.z < 0.5;
     const size = p
       ? shape(body)
-      : { height: lantern ? 0.86 : 1.2, center: new THREE.Vector3(0, lantern ? 0 : 0.32, 0) };
+      : {
+          width: 0,
+          height: lantern ? 0.86 : 1.2,
+          center: new THREE.Vector3(0, lantern ? 0 : 0.32, 0),
+        };
     this.center.copy(size.center);
     this.origin.copy(this.center);
     body.localToWorld(this.origin);
     this.startScale = body.getWorldScale(this.offset).x;
-    this.height = size.height;
+    this.height = p?.shotgunSignal ? size.width / (2 * this.aspect) : size.height;
     if (p?.shotgunSignal) {
       // Only the handoff group travels. Extinguish the stationary shrine at take-off.
       p.shotgunSignal.light.intensity = 0;
       p.shotgunSignal.glow.visible = false;
       const spill = p.object.getObjectByName("Shotgun amber spill");
       if (spill) spill.visible = false;
-      // The display gun uses baked vertex colours, so a point light alone cannot lift the metal.
-      ensurePickupMaterialOwnership(p.object);
-      body.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial)
-          child.material.color.setRGB(4.4, 3.7, 3.2);
-      });
-    }
-    const eye = take.chest?.eye;
-    if (eye?.bitten) {
-      body.add(eye.drop);
-      eye.drop.visible = true;
-      eye.drop.position
-        .copy(this.center)
-        .addScaledVector(
-          this.offset.set(0.11, p?.shotgunSignal ? -0.125 : -0.33, p?.shotgunSignal ? 0.07 : 0.34),
-          this.height,
-        );
-      eye.drop.scale.setScalar(this.height * 1.45);
     }
     this.age = 0;
     this.look.copy(look);
@@ -178,13 +166,11 @@ export class ItemMotion {
     }
     const finish = ease(t, this.holdEnd, this.holdEnd + 0.3);
     const p = take.pickup;
-    const drop = take.chest?.eye?.drop;
     if (settle || finish >= 1) {
       this.pending.shift();
       this.body = undefined;
       this.contact = take;
       this.impulse = 1;
-      if (drop) drop.visible = false;
       if (p) {
         p.reserved = false;
         if (p.keySignal) p.keySignal.keyAssembly.visible = false;
@@ -208,13 +194,18 @@ export class ItemMotion {
       : Infinity;
     const depth = Math.max(0.16, hit >= 1.2 ? 0.8 : Math.min(0.8, hit * 0.68));
     const half = Math.tan((this.fov * Math.PI) / 360);
-    const pull = reduced ? 0 : finish * finish;
+    const pull = reduced ? 0 : finish;
+    const weapon = !!p?.shotgunSignal;
+    const toHand = weapon || p?.kind === "shell" || p?.kind === "shell-box" || !!take.fire;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.046 + 0.804 * pull))
-      .addScaledVector(this.side, distance * 0.115 * pull);
+      .addScaledVector(this.up, -distance * half * (0.046 + 1.48 * pull * pull))
+      .addScaledVector(
+        this.side,
+        distance * half * (toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)),
+      );
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
     if (arrival < 1) {
@@ -234,10 +225,12 @@ export class ItemMotion {
     const angle = Math.atan2(-look.x, -look.z);
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
     if (!reduced && (!p || !isFlatPickup(body)))
-      body.rotateY((Math.floor(t * POSES) - 6) * TURN * (p?.shotgunSignal ? 0.32 : 0.66));
-    const scale =
-      THREE.MathUtils.lerp(this.startScale, (depth * half * 0.4) / this.height, arrival) *
-      (1 - 0.97 * pull);
+      body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
+    const scale = THREE.MathUtils.lerp(
+      this.startScale,
+      (distance * half * 0.4 * (1 + 0.22 * pull)) / this.height,
+      arrival,
+    );
     const parent = body.parent;
 
     if (parent) {

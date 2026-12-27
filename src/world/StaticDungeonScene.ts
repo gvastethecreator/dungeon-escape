@@ -408,6 +408,7 @@ export class StaticDungeonScene {
       z: number;
       width: number;
       depth: number;
+      shadowOnly?: boolean;
     }>
   >();
   /** Seat topology is immutable for a generated dungeon; reuse it across
@@ -1783,6 +1784,7 @@ export class StaticDungeonScene {
     this.registerSolidBounds(
       this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
       { x: cell.x, y: cell.y },
+      this.activeMood.id === "ancient",
     );
 
     const anchor = new THREE.Vector3(0, 0.91, 0.02);
@@ -1794,9 +1796,6 @@ export class StaticDungeonScene {
       item.getObjectByName("Shotgun floor stand")?.removeFromParent();
       const gun = item.getObjectByName("Shotgun")!;
       gun.position.set(0.28, 0.86, 0.34);
-      const spill = item.getObjectByName("Shotgun amber spill")!;
-      spill.position.set(0, -0.69, 0.28);
-      spill.scale.set(1.25, 1.8, 1);
     }
     preparePickupOpacity(item);
     item.name = `${rewardKind} reward from chest`;
@@ -1952,7 +1951,7 @@ export class StaticDungeonScene {
     }
   }
 
-  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell): void {
+  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell, shadowOnly = false): void {
     if (bounds.isEmpty()) return;
     // Inset the solid slightly so decorative edges and fat AABBs do not glue the
     // player to a prop after a jump. Keep a usable core for low crates/benches.
@@ -1991,6 +1990,7 @@ export class StaticDungeonScene {
         z: (minZ + maxZ) * 0.5,
         width: maxX - minX,
         depth: maxZ - minZ,
+        shadowOnly,
       });
     }
   }
@@ -2000,6 +2000,7 @@ export class StaticDungeonScene {
     z: number;
     width: number;
     depth: number;
+    shadowOnly?: boolean;
   }): void {
     const runtime = this.currentResidentFloor;
     if (!runtime) return;
@@ -2040,6 +2041,8 @@ export class StaticDungeonScene {
       -Math.PI / 2,
     );
     placements.forEach((placement, index) => {
+      // Keep the contact gradient under Ancient chests without the gold grit.
+      if (placement.shadowOnly) batch.setColorAt(index, new THREE.Color(0));
       this.tempMatrix.compose(
         new THREE.Vector3(placement.x, 0.009, placement.z),
         rotation,

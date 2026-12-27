@@ -94,13 +94,3 @@ export function supplyModel(kind: Supply) {
   }
   return mesh(kind);
 }
-export function biteDrop() {
-  const { piece, mesh } = carving();
-  piece(new THREE.SphereGeometry(0.036, 12, 8).scale(1, 1.45, 1), 0xe3191f, 0, 0, 0);
-  piece(new THREE.ConeGeometry(0.031, 0.085, 6), 0xf2251a, 0, 0.061, 0);
-  piece(new THREE.SphereGeometry(0.011, 8, 6), 0xff9683, -0.016, 0.012, 0.03);
-  const drop = mesh("Bite blood");
-  drop.visible = false;
-  drop.userData.vfxOnly = true;
-  return drop;
-}

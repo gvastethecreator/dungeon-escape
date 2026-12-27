@@ -3786,6 +3786,7 @@ function stepRun(
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
   world.itemMotion.fov = camera.fov;
+  world.itemMotion.aspect = camera.aspect;
   world.setCombatInput(result);
   const storedOil = world.hasOil;
   const step = playRuntime.step({

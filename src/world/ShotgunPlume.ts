@@ -21,7 +21,10 @@ function turbulence(x: number, y: number) {
 }
 
 // Bake at load. Both renderers use the same RGBA pixels.
-export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak") {
+export function plumeMap(
+  kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak",
+  smoothGlow = false,
+) {
   const side = kind === "fire" ? 80 : kind === "streak" ? 64 : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
@@ -82,13 +85,18 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "
           alpha = Math.exp(-5 * d * d) * (1 - smooth(d, 0.67, 1));
         } else alpha = 1 - smooth(d, 0.28, 1);
         bytes.set(
-          [255, Math.floor(g / 17) * 17, Math.floor(b / 17) * 17, Math.round(7 * alpha) * 36],
+          [
+            255,
+            Math.floor(g / 17) * 17,
+            Math.floor(b / 17) * 17,
+            smoothGlow ? Math.round(255 * alpha) : Math.round(7 * alpha) * 36,
+          ],
           k,
         );
       }
   }
   const map = new THREE.DataTexture(bytes, side * count, side);
-  if (kind === "streak") map.minFilter = map.magFilter = THREE.LinearFilter;
+  if (kind === "streak" || smoothGlow) map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   map.repeat.x = 1 / count;
   map.colorSpace = THREE.SRGBColorSpace;

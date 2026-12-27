@@ -87,6 +87,7 @@ interface PickupBurstSlot {
   age: number;
   originY: number;
   profile: PickupBurstProfile;
+  inward?: boolean;
 }
 
 export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
@@ -258,6 +259,7 @@ function createSparkAtlas(): THREE.DataTexture {
 }
 
 const SPARK_COUNT = 36;
+const MOTE_COUNT = 7;
 const SPARK_CORE_LIGHT = new THREE.Color(0xffffff);
 
 /** ShaderProgramMode factory id for pickup burst spark particles. */
@@ -674,6 +676,10 @@ export class PickupBurstPool {
     const slot = this.slots.find((candidate) => !candidate.active) ?? this.slots[0]!;
     const profile = BURST_PROFILES[kind];
     const color = colorOverride ?? BURST_COLORS[kind];
+    slot.inward = false;
+    slot.ring.visible = slot.echo.visible = true;
+    if (slot.sparks instanceof THREE.Points) slot.sparks.geometry.setDrawRange(0, SPARK_COUNT);
+    else slot.sparks.count = SPARK_COUNT;
     slot.active = true;
     slot.age = 0;
     slot.originY = position.y;
@@ -708,11 +714,57 @@ export class PickupBurstPool {
     writeSparkPositions(slot, 0);
   }
 
-  update(delta: number): void {
+  // Reuse the prewarmed spark atlas and position buffer. Seven embers trail
+  // the object down to the player, without a floor ring or a second emitter.
+  attract(player: THREE.Vector3Like, aim: THREE.Vector3Like, tint: number) {
+    const slot = this.slots.find((candidate) => !candidate.active) ?? this.slots[0]!;
+    slot.active = slot.inward = slot.root.visible = true;
+    slot.age = 0;
+    slot.ring.visible = slot.echo.visible = false;
+    slot.root.scale.setScalar(1);
+    slot.root.position.copy(player);
+    slot.root.rotation.set(
+      Math.asin(THREE.MathUtils.clamp(aim.y, -1, 1)),
+      Math.atan2(-aim.x, -aim.z),
+      0,
+      "YXZ",
+    );
+    if (slot.sparks instanceof THREE.Points) slot.sparks.geometry.setDrawRange(0, MOTE_COUNT);
+    else slot.sparks.count = MOTE_COUNT;
+    const uniforms = (slot.sparks.material as PickupSparkMaterial).uniforms;
+    uniforms.uColor.value.setHex(tint);
+    uniforms.uCoreColor.value.setHex(tint).lerp(SPARK_CORE_LIGHT, 0.22);
+    uniforms.uShape.value = SPARK_SHAPE_ID.orb;
+    uniforms.uIntensity.value = 1.34;
+    uniforms.uPointSize.value = 0.012;
+  }
+
+  update(delta: number, viewer?: THREE.Vector3Like): void {
     const safeDelta = Math.max(0, Number.isFinite(delta) ? delta : 0);
     for (const slot of this.slots) {
       if (!slot.active) continue;
       slot.age += safeDelta;
+      if (slot.inward) {
+        if (viewer) slot.root.position.copy(viewer);
+        const u = (slot.sparks.material as PickupSparkMaterial).uniforms;
+        const t = Math.min(1, slot.age / 0.32);
+        u.uTime.value = slot.age;
+        u.uOpacity.value = 0.8 * (1 - t * t);
+        for (let i = 0; i < MOTE_COUNT; i++) {
+          const a = i * 2.4;
+          const s = THREE.MathUtils.smoothstep(t, i * 0.025, 0.78 + i * 0.036);
+          const r = (1 - s) * (0.08 + i * 0.023);
+          slot.sparkPositionAttribute.setXYZ(
+            i,
+            Math.cos(a) * r + 0.045,
+            -0.19 + Math.sin(a) * r * 0.54 - 0.04 * s,
+            -0.67 + 0.55 * s,
+          );
+        }
+        slot.sparkPositionAttribute.needsUpdate = true;
+        if (t === 1) slot.active = slot.root.visible = false;
+        continue;
+      }
       const profile = slot.profile;
       const progress = THREE.MathUtils.clamp(slot.age / profile.duration, 0, 1);
       const eased = 1 - Math.pow(1 - progress, 3);

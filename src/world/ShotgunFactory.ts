@@ -1,14 +1,15 @@
+import { preserveItemExposure } from "./PickupMaterial";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { plumeMap } from "./ShotgunPlume";
 import rustic from "./rustic.json";
-import { forgedPiece, forgedMaterial, gauntlet, shadeHeldMetal } from "./ShotgunHands";
+import { forgedPiece, forgedMaterial, gauntlet } from "./ShotgunHands";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 
 export const SHOTGUN_PICKUP_LIGHT_INTENSITY = 2.6;
-export const SHOTGUN_PICKUP_GLOW_OPACITY = 0.34;
+export const SHOTGUN_PICKUP_GLOW_OPACITY = 0.12;
 
 const soot = 0x19181d,
   iron = 0x404149,
@@ -23,8 +24,8 @@ const group = (name: string) => {
 // The hand sockets follow the axes of the grip openings in the posed gauntlets.
 export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   const root = group("Shotgun");
-  const material = forgedMaterial(rustic.texture, held);
-  if (held) shadeHeldMetal(material);
+  const material = forgedMaterial(rustic.texture, held ? "held" : "pickup");
+  preserveItemExposure(material);
   const stock = forgedPiece("Shotgun stock", rustic.stock, material);
   const barrel = forgedPiece("Receiver and barrel", rustic.barrel, material);
   const pump = group("Sliding wood fore-end");
@@ -127,12 +128,12 @@ export function createShotgunPickup(materials: DungeonMaterials) {
     mount(bevelBoxGeometry([0.045, 0.48, 0.053], 0.01), brass, s * 0.49, 0.25);
     mount(new THREE.BoxGeometry(0.112, 0.112, 0.07), glint, s * 0.49, 0.49, Math.PI / 4);
   }
-  const haloMap = plumeMap("glow");
+  const haloMap = plumeMap("glow", true);
   const halo = new THREE.Mesh(
     new THREE.PlaneGeometry(2.1, 0.76),
     new THREE.MeshBasicMaterial({
       map: haloMap,
-      color: 0xffa042,
+      color: 0xffc674,
       transparent: true,
       opacity: SHOTGUN_PICKUP_GLOW_OPACITY,
       depthWrite: false,
@@ -142,15 +143,15 @@ export function createShotgunPickup(materials: DungeonMaterials) {
   tagOwnedMaterialTextures(halo.material, [haloMap]);
   halo.name = "Shotgun pickup halo";
   halo.position.set(0, 0.84, -0.23);
-  const light = new THREE.PointLight(0xffa744, SHOTGUN_PICKUP_LIGHT_INTENSITY, 4, 2);
+  const light = new THREE.PointLight(0xffce8b, SHOTGUN_PICKUP_LIGHT_INTENSITY, 4, 2);
   light.name = "Shotgun pickup light";
   light.position.set(0, 1.1, 0.3);
-  const map = plumeMap("glow");
+  const map = plumeMap("glow", true);
   const glow = new THREE.MeshBasicMaterial({
     map,
-    color: 0xff8828,
+    color: 0xffba70,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.22,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
