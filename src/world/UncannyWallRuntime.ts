@@ -314,6 +314,8 @@ export class UncannyWallRuntime {
     visualProfile: UncannyWallVisualProfile = uncannyWallVisualProfile("ancient"),
     mode?: ShaderProgramMode,
   ) {
+    // The atlas slot remains available to the sprite catalogue only.
+    placements = placements.filter(({ definition }) => definition.id !== "masonry-eyelid-blister");
     this.placements = placements;
     this.states = placements.map(({ seed }) => createUncannyWallPlayback(seed));
     this.interpolate = interpolate;

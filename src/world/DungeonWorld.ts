@@ -1410,7 +1410,8 @@ export class DungeonWorld {
           : 13;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
-      updateGate(this.gateRoot, delta, this.reducedMotion);
+      updateGate(this.gateRoot, delta, this.reducedMotion, player, handTorchActive);
+      this.staticScene.updateEyes(delta, player, handTorchActive, this.reducedMotion);
       this.gateDraft = this.reducedMotion
         ? 0
         : Math.max(0, 1 - Math.abs(this.gateTime - 1.99) * 2.1);

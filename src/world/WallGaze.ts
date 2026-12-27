@@ -14,7 +14,6 @@ const portraits = (x: number, y: number, h: number): Mark[][] => Array(4).fill(p
 const eyes: Record<string, Mark[][]> = {
   "ancestor-portrait-eye-drift": [pair(63, 47, 6), pair(63, 47, 6), [], pair(63, 47, 6)],
   "barred-watch-slit-approach": [[], pair(62, 64, 6, 3), pair(63, 57, 7), pair(62, 60, 6, 3)],
-  "masonry-eyelid-blister": [[], [], [[66, 57, 14]], [[65, 56, 6]]],
   "scorched-portrait-face": portraits(62, 50, 8),
   "charred-nest-eyes": [
     [],

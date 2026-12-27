@@ -144,6 +144,7 @@ import {
 } from "./CorridorLootPlacement";
 import { createKey, inlay } from "./KeyKit";
 import { prepareKeyAtlas } from "./KeyForge";
+import { placeWatchers } from "./WatchingStone";
 import { createEntryHatch, createGate } from "./GateKit";
 import { gateMasonry, gateApproach } from "./GatePassage";
 import {
@@ -779,6 +780,17 @@ export class StaticDungeonScene {
       // claimed its cell. The enlarged candidate pools still complete all 84
       // placements without trading away doors, objectives, or furniture.
       this.scatterBiomeSpriteProps(dungeon);
+      if (mood.id === "ancient") {
+        this.watchers = placeWatchers(
+          dungeon,
+          floorCells,
+          floorBuild.occupancy,
+          this.surfaceMaterials,
+          this.tileSize,
+          this.wallHeight,
+        );
+        if (this.watchers) this.add(this.watchers.group);
+      }
       yield;
       tintResidentLights(
         mood,
@@ -807,6 +819,7 @@ export class StaticDungeonScene {
   }
 
   clear(): void {
+    this.watchers = undefined;
     this.chains.length = 0;
     this.sight.bind(null);
     const expired = this.handles;
@@ -3397,11 +3410,10 @@ export class StaticDungeonScene {
     return picked.map((cell) => ({ cell }));
   }
 
-  /**
-   * Fan a list of {template, cells} placements out into InstancedMesh batches —
-   * one batch per template mesh-part across all instances. Takes pre-built
-   * templates and per-cell rotations.
-   */
+  private watchers?: ReturnType<typeof placeWatchers>;
+  updateEyes(delta: number, player: THREE.Vector3, torch: boolean, calm: boolean) {
+    if (delta > 0) this.watchers?.update(delta, player, torch, calm);
+  }
   private readonly chains: THREE.InstancedMesh[] = [];
   swingChains(seconds: number) {
     for (const mesh of this.chains) {
@@ -3417,6 +3429,11 @@ export class StaticDungeonScene {
       matrix.needsUpdate = true;
     }
   }
+  /**
+   * Fan a list of {template, cells} placements out into InstancedMesh batches —
+   * one batch per template mesh-part across all instances. Takes pre-built
+   * templates and per-cell rotations.
+   */
   private commitAtmosphereBatch(
     dungeon: DungeonData,
     placements: Array<{
@@ -3518,7 +3535,12 @@ export class StaticDungeonScene {
       entranceLight.position.y = 2.85;
     }
 
-    const gateVisual = createGate(mood.id, this.materials, this.surfaceMaterials.corridor.wall);
+    const gateVisual = createGate(
+      mood.id,
+      this.materials,
+      this.surfaceMaterials.corridor.wall,
+      dungeon.seedHash,
+    );
     const gate = gateVisual.root;
     gate.position.set(exit.x, 0, exit.z);
     gate.rotation.y = gateApproach(dungeon).yaw;
