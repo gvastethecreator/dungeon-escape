@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
+import { gridToWorld } from "../src/dungeon/gridCollision";
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import type { DungeonData, LiquidMasks } from "../src/dungeon/types";
 import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
@@ -52,7 +53,7 @@ describe("connected liquid sections", () => {
     const { dungeon, liquids } = dungeonWithLiquids();
     const materials = createDungeonMaterials({ compact: true });
     const registry = new SceneTextureRegistry(true);
-    const kit = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry);
+    const kit = createLiquidSectionKit(dungeon, liquids, materials.darkStone, 2.4, registry);
     expect(kit).not.toBeNull();
     expect(kit!.surfaces.length).toBeGreaterThanOrEqual(1);
     for (const surface of kit!.surfaces) {
@@ -67,17 +68,33 @@ describe("connected liquid sections", () => {
     expect(registry.diagnostics().registered).toBe(
       new Set(kit!.surfaces.map((surface) => surface.material.map)).size,
     );
+    const center = gridToWorld(dungeon, dungeon.spawn, 2.4);
+    const viewer = { ...center, y: 1.62 };
+    const poolSurface = kit!.surfaces.find((s) => s.kind === "pool")!;
+    const motion = poolSurface.material.userData.motion;
+    tickLiquidSections(kit!.surfaces, 2, viewer, undefined, true);
+    expect(motion.step.z).toBe(2);
+    tickLiquidSections(kit!.surfaces, 3, { ...viewer, x: viewer.x - 2.4 }, undefined, true);
+    expect(motion.step.z).toBe(2);
+    expect(poolSurface.material.emissiveIntensity).toBe(0);
     if (kit) disposeLiquidSectionKit(kit);
     expect(registry.diagnostics().registered).toBe(0);
     // Same layout, different mood. The glowing seams must stay under the
     // cracks while the plates move and release their own map with the floor.
     dungeon.options.biome = "molten";
-    const molten = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry)!;
+    const molten = createLiquidSectionKit(dungeon, liquids, materials.darkStone, 2.4, registry)!;
     const pool = molten.surfaces[0]!.material;
-    expect(pool.emissiveMap).toBe(pool.map);
-    expect(pool.emissiveIntensity).toBe(2.6);
+    expect(pool.emissiveMap).not.toBe(pool.map);
+    expect(pool.emissiveIntensity).toBe(0.91);
     disposeLiquidSectionKit(molten);
-    const ancient = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry, true)!;
+    const ancient = createLiquidSectionKit(
+      dungeon,
+      liquids,
+      materials.darkStone,
+      2.4,
+      registry,
+      "ancient",
+    )!;
     const lava = ancient.surfaces[0]!.material;
     const mask = lava.emissiveMap as THREE.DataTexture;
     expect(mask).not.toBe(lava.map);

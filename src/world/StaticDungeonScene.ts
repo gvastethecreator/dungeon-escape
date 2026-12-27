@@ -817,7 +817,10 @@ export class StaticDungeonScene {
           this.tileSize,
           this.wallHeight,
         );
-        if (this.watchers) this.add(this.watchers.group);
+        if (this.watchers) {
+          this.add(this.watchers.group);
+          floorBuild.runtime.fixedSceneEffects.eyePositions = this.watchers.positions;
+        }
       }
       if (mood.id === "ancient") this.commitStaticContactShadows();
       yield;
@@ -1253,10 +1256,10 @@ export class StaticDungeonScene {
     const kit = createLiquidSectionKit(
       dungeon,
       liquids,
-      this.materials,
+      this.surfaceMaterials.corridor.floor,
       this.tileSize,
       this.textureSink,
-      this.activeMood.id === "ancient",
+      this.activeMood.id,
     );
     if (kit) {
       runtime.setLiquidKit(kit);

@@ -80,7 +80,7 @@ function bakeCrust() {
   return { stone, heat };
 }
 
-export function createAncientLava(sink?: SceneTextureSink) {
+export function createLavaMaps(sink?: SceneTextureSink) {
   pixels ??= bakeCrust();
   function texture(data: Uint8Array, name: string) {
     const map = new THREE.DataTexture(data, size, size);
@@ -94,11 +94,5 @@ export function createAncientLava(sink?: SceneTextureSink) {
     sink?.register(map);
     return map;
   }
-  // A single standard PBR pass in both renderers. Only the cracks emit.
-  return new THREE.MeshStandardMaterial({
-    map: texture(pixels.stone, "Ancient basalt"),
-    emissiveMap: texture(pixels.heat, "Ancient fissures"),
-    emissive: 0xffffff,
-    roughness: 0.94,
-  });
+  return { map: texture(pixels.stone, "Basalt"), emissiveMap: texture(pixels.heat, "Fissures") };
 }

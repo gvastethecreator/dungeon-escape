@@ -19,6 +19,7 @@ import {
 
 export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
+  airborne?: boolean;
   vortex?: number;
   gateDraft?: number;
   shot?: number;
@@ -58,6 +59,7 @@ const BIOME_SPRITE_STAGGER = 3;
 
 export class FixedSceneEffects {
   ancient?: AncientProps;
+  eyePositions?: THREE.Vector3[];
   private readonly previousViewer = new THREE.Vector3();
   private readonly airflow = new THREE.Vector3();
   private readonly draft = new THREE.Vector3();
@@ -89,7 +91,10 @@ export class FixedSceneEffects {
           .divideScalar(frame.delta)
           .clampLength(0, 12);
         this.draft.lerp(this.airflow, 1 - Math.exp(-9 * frame.delta));
-      } else this.draft.setScalar(0);
+      } else {
+        this.draft.setScalar(0);
+        this.airflow.setScalar(0);
+      }
       this.previousViewer.copy(viewer);
     }
     this.diagnostics.updateCalls += 1;
@@ -150,7 +155,28 @@ export class FixedSceneEffects {
       this.diagnostics.lastAmbientBeamUpdates += 1;
     }
     if (frame.liquidSurfaces) {
-      tickLiquidSections(frame.liquidSurfaces, frame.elapsed);
+      let eye: THREE.Vector3 | undefined;
+      const viewer = frame.viewerPosition;
+      if (viewer && frame.dungeon && this.eyePositions) {
+        let best = 64;
+        for (const point of this.eyePositions) {
+          const d = point.distanceToSquared(viewer);
+          if (d < best && hasGridLineOfSight(frame.dungeon, viewer, point, frame.tileSize)) {
+            best = d;
+            eye = point;
+          }
+        }
+      }
+      tickLiquidSections(
+        frame.liquidSurfaces,
+        frame.reducedMotion ? 0 : frame.elapsed,
+        viewer,
+        eye,
+        !frame.airborne &&
+          this.airflow.x ** 2 + this.airflow.z ** 2 > 0.18 &&
+          !frame.reducedMotion &&
+          frame.delta > 0,
+      );
       this.diagnostics.lastLiquidSurfaceUpdates = frame.liquidSurfaces.length;
     }
   }
@@ -159,6 +185,7 @@ export class FixedSceneEffects {
     if (this.disposed) return;
     this.disposed = true;
     this.ancient = undefined;
+    this.eyePositions = undefined;
     this.fireDistances = new Float32Array(0);
     this.ceilingSpritePhase = 0;
   }
