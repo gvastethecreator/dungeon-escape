@@ -46,7 +46,7 @@ const entries: Record<DungeonMoodId, Arrangement> = {
   ash: ["lintel", "hearth", "sacks", "boot"],
   molten: ["rocks", "hearth", "sacks", "shards"],
   fungal: ["roots", "bones", "rocks", "bowl"],
-  iron: ["ladder", "candles", "sacks", "boot"],
+  iron: ["ladder", "candles", "bag", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
   grim: ["bones", "candles", "lintel", "shards"],
   sunken: ["planks", "roots", "bag", "shards"],
@@ -127,7 +127,7 @@ export function abandonedPlace(
   const overgrown = mood === "fungal" || mood === "verdant";
   const salvage: Record<DungeonMoodId, Piece> = {
     ancient: "shards",
-    iron: "planks",
+    iron: entry ? "shards" : "planks",
     fungal: "roots",
     sunken: "roots",
     molten: "rocks",
