@@ -107,7 +107,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     ) {
       const motion = reduced ? 0 : m.motionScale;
       const t = age;
-      const heat = fired || (++frames < 3 && t < 0.041);
+      const heat = fired || (++frames < 2 && t < 0.041);
       ignite(heat);
       thread.visible = t > 0.09 && t < 0.74;
       if (thread.visible) {
@@ -127,12 +127,10 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         }
         thread.instanceMatrix.needsUpdate = true;
       }
-      const power = heat
-        ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : frames === 1 ? 0.68 : 0.17)
-        : 0;
+      const power = heat ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : 0.57) : 0;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
       flash.rotation.z = shot * 2.4 + 0.12 * frames;
-      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.92 : 0.74));
+      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.6 : 0.28));
       flash.material.opacity = power;
       const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
       gun.material.color.setRGB(

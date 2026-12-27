@@ -286,8 +286,9 @@ export class ShotgunFragments {
     if (split && p.settled) p.tilt = -Math.PI / 2;
     this.orient(p);
     const lambert = 0.75 + 0.25 * Math.abs(Math.cos(p.tilt));
-    const afterglow = (split ? 1.68 : 0.72) * (1 - smooth(p.age, 0.17, 0.69));
-    const light = (1.03 + afterglow + torch * 1.27 + glow * 5.4) * lambert;
+    // Keep the atlas detail in the warm light after the flash, even while motion is held.
+    const light = (0.76 + torch * 0.82 + glow * 2.2) * lambert;
+    const warmth = Math.min(1, 0.48 + torch * 0.52 + glow);
     const edge = split ? 0.86 * smooth(p.age - p.split, 0, 0.046) : 0;
     const bend = kick * 0.19 * p.height;
     for (let j = 0; j < 12; j++) {
@@ -312,8 +313,8 @@ export class ShotgunFragments {
       this.colors.setXYZ(
         id,
         light * (1 - rim + rim * p.seam.r * 1.6) + wet,
-        light * (1 - 0.22 * glow) * (1 - rim + rim * p.seam.g) + wet * 0.56,
-        light * (1 - 0.45 * glow) * (1 - rim + rim * p.seam.b) + wet * 0.36,
+        light * (1 - 0.29 * warmth) * (1 - rim + rim * p.seam.g) + wet * 0.56,
+        light * (1 - 0.51 * warmth) * (1 - rim + rim * p.seam.b) + wet * 0.36,
       );
     }
   }

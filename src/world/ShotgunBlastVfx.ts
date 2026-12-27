@@ -40,7 +40,7 @@ const normal = new THREE.Vector3();
 const hot = new THREE.Color(0xff5809),
   fire = new THREE.Color(0xffb548);
 
-const blood = { dark: 0x490407, bright: 0x9e100a, bone: 0xe3bb8f, mist: 0xa61b0d };
+const blood = { dark: 0x340807, bright: 0x72120d, bone: 0xe3bb8f, mist: 0xa61b0d };
 const slime = { dark: 0x0b1806, bright: 0x52691b, bone: 0xdbc383, mist: 0x739828 };
 const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 };
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
@@ -65,13 +65,12 @@ function pool(
   opacity = 1,
   geometry: THREE.BufferGeometry = new THREE.BoxGeometry(),
   map: THREE.DataTexture | null = null,
+  wet = false,
 ) {
-  const material = new THREE.MeshBasicMaterial({
-    map,
-    transparent: opacity < 1,
-    opacity,
-    depthWrite: opacity === 1,
-  });
+  const options = { map, transparent: opacity < 1, opacity, depthWrite: opacity === 1 };
+  const material = wet
+    ? new THREE.MeshStandardMaterial({ ...options, roughness: 0.38 })
+    : new THREE.MeshBasicMaterial(options);
   if (map) tagOwnedMaterialTextures(material, [map]);
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = name;
@@ -133,13 +132,21 @@ export class ShotgunBlastVfx {
     new THREE.PlaneGeometry(),
     plumeMap("shadow"),
   );
-  private readonly fluid = pool("Thrown droplets", 196, 1, new THREE.IcosahedronGeometry(0.58, 0));
+  private readonly fluid = pool(
+    "Thrown droplets",
+    196,
+    1,
+    new THREE.IcosahedronGeometry(0.58, 0),
+    null,
+    true,
+  );
   private readonly splashes = pool(
     "Running stains",
     220,
-    0.98,
+    0.86,
     new THREE.PlaneGeometry(),
     plumeMap("streak"),
+    true,
   );
   private readonly spillDir = new THREE.Vector3();
   private readonly splashPoint = new THREE.Vector3();
@@ -205,8 +212,12 @@ export class ShotgunBlastVfx {
       const area = (impact ? 0.166 : 0.32) * (0.39 + this.random()) * (i % 5 === 0 ? 1.65 : 0.75);
       this.emit("streak", spot, normal, area, color, 3.9 + this.random() * 1.55, end);
       const bit = this.pieces[(this.cursor + this.pieces.length - 1) % this.pieces.length]!;
-      bit.angle = normal.y ? Math.atan2(-dir.x, -dir.z) : (this.random() - 0.5) * 0.56;
-      bit.run = Math.min(area * 1.6, Math.max(0, spot.y - slab - 0.04));
+      // Project the velocity at contact onto the stone. Only gravity pulls the runoff down.
+      bit.angle = normal.y
+        ? Math.atan2(-dir.x, -dir.z)
+        : Math.atan2(dir.z * normal.x - dir.x * normal.z, dir.y - 18 * end) +
+          (this.random() - 0.5) * 0.45;
+      bit.run = normal.y || !rope ? 0 : Math.min(area * 0.83, Math.max(0, spot.y - slab - 0.04));
     }
   };
   private readonly pools = [
@@ -257,6 +268,7 @@ export class ShotgunBlastVfx {
   private cursor = 0;
   private nextShell = 0;
   private elapsed = 10;
+  private fragmentFlashPending = false;
   private reduced = false;
   private warm = false;
   private disposed = false;
@@ -398,6 +410,7 @@ export class ShotgunBlastVfx {
 
   triggerBlast({ origin, eye, direction, impacts = [], room, seed, reduced }: Blast) {
     this.elapsed = 0;
+    this.fragmentFlashPending = true;
     this.reduced = !!reduced;
 
     this.viewer.copy(eye ?? origin);
@@ -621,7 +634,9 @@ export class ShotgunBlastVfx {
     this.elapsed += frameDelta;
     this.torch = torch;
     // The flash burns off in real time. Keep the victim and spray together during hit stop.
-    this.fragments?.update(dt, this.illumination, torch);
+    const flash = this.fragmentFlashPending && this.elapsed < 0.05 ? this.illumination : 0;
+    this.fragmentFlashPending = false;
+    this.fragments?.update(dt, flash, torch);
     if (viewer) this.viewer.copy(viewer);
     for (const item of this.pieces)
       if (item.age < item.life)
@@ -697,15 +712,22 @@ export class ShotgunBlastVfx {
           break;
         }
         case "streak": {
-          const wall = speed.y === 0,
-            run = wall ? bit.run * THREE.MathUtils.smoothstep(t, 0.03, 1.7) : 0;
-          const length = size * 2.6 * Math.min(1, 0.54 + t * 5);
-          if (wall) {
-            box.rotation.set(0, Math.atan2(speed.x, speed.z), bit.angle, "YXZ");
-            box.position.y -= run * 0.42;
-          } else box.rotation.set(-Math.PI / 2, bit.angle, 0, "YXZ");
           const fade = 1 - THREE.MathUtils.smoothstep(f, 0.74, 1);
-          box.scale.set(size * 0.94 * fade, (length + run) * fade, 1);
+          const spread = size * fade * Math.min(1, 0.48 + t * 7);
+          if (speed.y === 0) {
+            box.rotation.set(0, Math.atan2(speed.x, speed.z), 0, "YXZ");
+            const run = bit.run * THREE.MathUtils.smoothstep(t, 0.1, 1.65) * fade;
+            if (run > 0 && mesh.count + 1 < mesh.instanceMatrix.count) {
+              box.position.y -= run * 0.48;
+              box.scale.set(spread * 0.14, run * 1.64, 1);
+              box.updateMatrix();
+              mesh.setMatrixAt(mesh.count, box.matrix);
+              mesh.setColorAt(mesh.count++, tint.set(bit.color));
+              box.position.copy(bit.start);
+            }
+            box.rotation.z = bit.angle;
+          } else box.rotation.set(-Math.PI / 2, bit.angle, 0, "YXZ");
+          box.scale.set(spread * (1.05 + 0.24 * Math.sin(size * 51)), spread * 1.65, 1);
           break;
         }
         case "mark": {
@@ -728,7 +750,8 @@ export class ShotgunBlastVfx {
           const r = size * (0.41 + 1.22 * Math.sin(Math.PI * f)) * (1 - f * f);
           if (kind === "smoke") {
             box.rotateZ(Math.sin(phase) * 0.34);
-            box.scale.set(r * 1.4, r * 0.82, 1);
+            const spread = r * (0.49 + 0.51 * THREE.MathUtils.smoothstep(t, 0.12, 0.44));
+            box.scale.set(spread * 1.4, spread * 0.82, 1);
           } else box.scale.set(r, r * 0.89, 1);
           break;
         }
@@ -766,11 +789,6 @@ export class ShotgunBlastVfx {
           .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
           .multiplyScalar(0.92 * (1 - f));
       if (kind === "dust") tint.lerp(fire, this.illumination);
-      if (kind === "drop" || kind === "streak") {
-        const light = this.illumination + this.torch * 0.55;
-        tint.multiplyScalar(0.86 + light * 1.65);
-        if (kind === "drop" && bit.angle % 4 < 0.68) tint.lerp(fire, light * 0.34);
-      }
       mesh.setColorAt(mesh.count++, tint);
     }
     let active = this.elapsed < 4.85;

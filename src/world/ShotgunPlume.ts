@@ -20,9 +20,9 @@ function turbulence(x: number, y: number) {
   return 0.58 * noise(4 * x, 4 * y) + 0.28 * noise(11 * x, 11 * y) + 0.14 * noise(29 * x, 29 * y);
 }
 
-// Bake at load. Both renderers use the same nearest-filtered RGBA pixels.
+// Bake at load. Both renderers use the same RGBA pixels.
 export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak") {
-  const side = kind === "fire" ? 80 : 32,
+  const side = kind === "fire" ? 80 : kind === "streak" ? 64 : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
   for (let tile = 0; tile < count; tile++) {
@@ -55,7 +55,7 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "
           b = 255;
         if (kind === "fire") {
           const distortion = 0.19 * (turbulence(y + tile, x) - 0.5);
-          let heat = 2.04 - 4.7 * d;
+          let heat = 1.86 - 6.75 * d;
           for (const { c, s, len, width } of jets) {
             const u = (x * c + y * s) / len;
             if (u <= 0 || u >= 1) continue;
@@ -65,19 +65,17 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "
           }
           heat += (n - 0.49) * 2.36;
           const halo = Math.exp(-5 * d * d);
-          alpha = Math.max(0.23 * halo, smooth(heat, -0.18, 0.28)) * (1 - smooth(d, 0.79, 1));
+          alpha = Math.max(0.12 * halo, smooth(heat, -0.18, 0.28)) * (1 - smooth(d, 0.79, 1));
           g = 53 + 202 * smooth(heat, 0.02, 1);
           b = 9 + 246 * smooth(heat, 0.44, 1.22);
         } else if (kind === "smoke") {
           alpha = smooth(n - 0.64 * d, 0.015, 0.64) * (1 - smooth(d, 0.56, 1));
         } else if (kind === "streak") {
-          const spine = x + 0.08 * Math.sin(y * 7) + 0.24 * (n - 0.5);
-          const trail =
-            Math.abs(spine) < 0.11 + 0.43 * Math.exp(-9 * (y - 0.38) ** 2) + 0.25 * (n - 0.45);
-          const fingers =
-            (Math.abs(spine - 0.46) < 0.075 && y > -0.53) ||
-            (Math.abs(spine + 0.52) < 0.092 && y > -0.26);
-          alpha = (trail || fingers || n > 0.72) && d < 0.97 ? 1 : 0;
+          // A torn central pool, with smaller beads scattered along the impact vector.
+          const radius = Math.hypot(x * (1 + 0.44 * y), y + 0.08);
+          const pool = 1 - smooth(radius - 0.85 * (n - 0.5), 0.29, 0.61);
+          const drops = smooth(noise(9 * x, 6 * y) + 0.23 * y, 0.83, 1.03);
+          alpha = Math.max(pool * (0.71 + n * 0.29), drops) * (1 - smooth(d, 0.78, 1));
         } else if (kind === "scar") {
           alpha = 1 - smooth(d + (n - 0.5) * 0.71, 0.4, 0.68);
         } else if (kind === "glow") {
@@ -90,6 +88,7 @@ export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "
       }
   }
   const map = new THREE.DataTexture(bytes, side * count, side);
+  if (kind === "streak") map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   map.repeat.x = 1 / count;
   map.colorSpace = THREE.SRGBColorSpace;
@@ -111,8 +110,8 @@ export function createMuzzlePlume() {
   flash.position.z = -0.025;
   // A second, foreshortened volume shoots past the sight along the barrel.
   const jet = new THREE.Mesh(flash.geometry, material);
-  jet.position.set(0, 0.013, -0.285);
-  jet.scale.setScalar(0.73);
+  jet.position.set(0, 0.013, -0.115);
+  jet.scale.setScalar(0.42);
   jet.rotation.z = 1.31;
   flash.add(jet);
   return flash;
