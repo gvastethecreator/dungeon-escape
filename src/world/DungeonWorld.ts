@@ -713,6 +713,7 @@ export class DungeonWorld {
     } finally {
       loadTrace?.end("sceneCommit");
     }
+    await yieldToMain();
     this.finishDungeonPopulation(dungeon, loadTrace);
     await yieldToMain();
   }

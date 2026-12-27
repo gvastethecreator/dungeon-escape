@@ -835,8 +835,8 @@ export class PovPostFx {
         visit(draws[cursor++]!);
       } while (
         cursor < draws.length &&
-        (gl.info.programs?.length ?? 0) - first < 5 &&
-        performance.now() - start < 7
+        (gl.info.programs?.length ?? 0) - first < 3 &&
+        performance.now() - start < 4
       );
     };
     const pending: Promise<unknown>[] = [];
