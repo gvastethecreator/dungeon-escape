@@ -1175,7 +1175,11 @@ const runIntroDirector = new RunIntroDirector({
     resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
     if (request.skip) closeThreshold();
-    else holdThreshold(resolveSceneLoaderMoodId());
+    else {
+      holdThreshold(resolveSceneLoaderMoodId());
+      // The vista now covers the world. Retire the exit veil left under the results.
+      if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
+    }
     void audio.unlock();
     if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
@@ -2400,7 +2404,7 @@ async function activateDungeon(
   // Never self-own a cover-and-wait here: that deadlocked first-map loads when
   // the warmup rAF and the waiter both stalled behind the same fade.
   // Only re-show the spinner while a black cover is already up for a real build.
-  if (isMapLoadCovered()) setSceneLoaderVisible(true);
+  if (isSceneFadeCovering()) setSceneLoaderVisible(true);
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
   let sliceStarted = loadStartedAt;
