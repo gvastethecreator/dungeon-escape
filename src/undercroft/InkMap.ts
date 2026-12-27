@@ -250,8 +250,7 @@ export class InkMap {
     this.#width = this.canvas.width = width;
     this.#height = this.canvas.height = height;
     this.#margins = margins;
-    this.#ink = layer(width, height, true);
-    this.#wash = layer(width, height);
+    this.#ink = this.#wash = null;
     this.#mask = this.#blend = null;
     if (this.#plan) this.#bakeAll();
   }
@@ -279,10 +278,12 @@ export class InkMap {
   }
 
   #bakeAll(): void {
-    const { dungeon } = this.#plan!.sheet,
+    const { dungeon, bare } = this.#plan!.sheet,
       { side, head, foot } = this.#margins,
       W = this.#width,
       H = this.#height;
+    this.#ink ??= layer(W, H, !bare);
+    if (!bare) this.#wash ??= layer(W, H);
     this.scale = Math.max(
       0.5,
       Math.min((H - head - foot) / dungeon.height, (W - side * 2) / dungeon.width),
@@ -310,14 +311,8 @@ export class InkMap {
       bh = clamp(Math.ceil(Y(zY)), 0, this.#height) - by;
     if (bw <= 0 || bh <= 0) return;
     const floor = (x: number, y: number) => grid[y]?.[x] === 1;
-    for (const c of [ink, wash]) {
-      c.save();
-      c.beginPath();
-      c.rect(bx, by, bw, bh);
-      c.clip();
-      c.clearRect(bx, by, bw, bh);
-    }
     if (bare) {
+      ink.clearRect(0, 0, this.#width, this.#height);
       // Use the play map's floor, marks and stroke directly. Only the editor needs
       // hatching, furniture and the two-tone print pass.
       drawFloor(ink, dungeon, this.originX, this.originY, s, look);
@@ -340,9 +335,14 @@ export class InkMap {
         look.spawn,
       );
       sign(ink, "exit", X(dungeon.exit.x + 0.5), Y(dungeon.exit.y + 0.5), s * 2.2, look.exit);
-      ink.restore();
-      wash.restore();
       return;
+    }
+    for (const c of [ink, wash]) {
+      c.save();
+      c.beginPath();
+      c.rect(bx, by, bw, bh);
+      c.clip();
+      c.clearRect(bx, by, bw, bh);
     }
     ink.lineCap = "round";
     ink.lineJoin = "round";
@@ -628,28 +628,13 @@ export class InkMap {
     const plan = this.#plan,
       c = this.#c,
       T = this.progress;
-    if (!plan || !this.#ink || !this.#wash) return;
+    if (!plan || !this.#ink) return;
     const { biome, bare } = plan.sheet,
       look = LOOKS[biome];
     c.fillStyle = look.field;
     c.fillRect(0, 0, this.#width, this.#height);
-    if (this.#strokes && T < 1) {
-      this.#uncover();
-      const t = this.#blend!;
-      t.globalCompositeOperation = "copy";
-      if (!bare) {
-        t.drawImage(this.#wash.canvas, 0, 0);
-        t.globalCompositeOperation = "source-over";
-      }
-      t.drawImage(this.#ink.canvas, 0, 0);
-      t.globalCompositeOperation = "destination-in";
-      t.drawImage(this.#mask!.canvas, 0, 0);
-      c.drawImage(t.canvas, 0, 0);
-    } else {
-      if (!bare) c.drawImage(this.#wash.canvas, 0, 0);
-      c.drawImage(this.#ink.canvas, 0, 0);
-    }
     if (bare && plan.route.length > 1) {
+      // Keep the route underneath the arches and gate, even as they appear.
       c.save();
       this.#trace(c, plan.routeTrace, clamp((T - 0.13) / 0.87));
       c.strokeStyle = look.route;
@@ -657,6 +642,22 @@ export class InkMap {
       c.lineJoin = "bevel";
       c.stroke();
       c.restore();
+    }
+    if (this.#strokes && T < 1) {
+      this.#uncover();
+      const t = this.#blend!;
+      t.globalCompositeOperation = "copy";
+      if (!bare) {
+        t.drawImage(this.#wash!.canvas, 0, 0);
+        t.globalCompositeOperation = "source-over";
+      }
+      t.drawImage(this.#ink.canvas, 0, 0);
+      t.globalCompositeOperation = "destination-in";
+      t.drawImage(this.#mask!.canvas, 0, 0);
+      c.drawImage(t.canvas, 0, 0);
+    } else {
+      if (!bare) c.drawImage(this.#wash!.canvas, 0, 0);
+      c.drawImage(this.#ink.canvas, 0, 0);
     }
     if (!bare) {
       this.#paintRoute(clamp((T - 0.7) / 0.22), look);

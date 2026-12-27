@@ -1323,6 +1323,7 @@ body {
   --gold: var(--quiet);
   --lite: var(--ink);
   --old-metal: url("#alloy");
+  --panel-frame: url("/assets/ui/relicario/panel.webp") 23;
   --ash-cursor: url("/assets/ui/relicario/cursor.svg") 3 2, auto;
 }
 [hidden] {
@@ -1416,7 +1417,7 @@ body {
   inset: 0;
   z-index: -1;
   background: url("/assets/ui/relicario/wear.webp") 0 var(--wear)/100% 1100% no-repeat black;
-  border-image: url("/assets/ui/relicario/panel.webp") 23 fill/46px repeat;
+  border-image: var(--panel-frame) fill / 46px repeat;
   image-rendering: pixelated;
   filter: var(--old-metal) drop-shadow(0 8px 8px #000a);
   pointer-events: none;

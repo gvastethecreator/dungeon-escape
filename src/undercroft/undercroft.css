@@ -498,7 +498,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-image: url("/assets/ui/relicario/panel.webp") 23 / clamp(22px, 4vh, 46px) repeat;
+  border-image: var(--panel-frame) / clamp(22px, 4vh, 46px) repeat;
   filter: var(--old-metal);
   image-rendering: pixelated;
   pointer-events: none;

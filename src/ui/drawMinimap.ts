@@ -47,7 +47,7 @@ interface MinimapStaticLayer {
   dungeon: DungeonData;
   explored: ReadonlySet<string> | undefined;
   key: number;
-  exploredSize: number;
+  painted: Set<string>;
   width: number;
   height: number;
   originX: number;
@@ -235,6 +235,12 @@ export function drawMinimap(
       sign(context, "treasure", x, y, cellSize * 1.6, COLORS.treasure);
     }
   }
+  // Objectives stay above incidental markers and chest signs.
+  if (features) {
+    for (const key of features.keys) {
+      if (isExplored(key.cell.x, key.cell.y)) drawKey(context, key, cellCenter, cellSize);
+    }
+  }
   if (isExplored(dungeon.exit.x, dungeon.exit.y)) {
     const [x, y] = cellCenter(dungeon.exit);
     sign(context, "exit", x, y, cellSize * 2.2, COLORS.exit);
@@ -283,22 +289,12 @@ function getStaticLayer(
     sameLayout &&
     explored &&
     cached.explored === explored &&
-    cached.exploredSize <= explored.size &&
+    cached.painted.size <= explored.size &&
     key >= cached.key
   ) {
     const context = cached.canvas.getContext("2d");
     if (context) {
-      drawStaticLayer(
-        context,
-        dungeon,
-        explored,
-        doors,
-        originX,
-        originY,
-        cellSize,
-        cached.revealed,
-      );
-      cached.exploredSize = explored.size;
+      drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, cached);
       cached.key = key;
       return cached;
     }
@@ -309,13 +305,11 @@ function getStaticLayer(
   const context = layer.getContext("2d");
   if (!context) return null;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  const revealed = new Uint8Array(dungeon.width * dungeon.height);
-  drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, revealed);
   const result: MinimapStaticLayer = {
     dungeon,
     explored,
     key,
-    exploredSize: explored?.size ?? 0,
+    painted: new Set(),
     width,
     height,
     originX,
@@ -325,10 +319,11 @@ function getStaticLayer(
     cssHeight,
     pixelRatio,
     canvas: layer,
-    revealed,
+    revealed: new Uint8Array(dungeon.width * dungeon.height),
     doors,
     colors: COLORS,
   };
+  drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, result);
   staticLayers.set(canvas, result);
   return result;
 }
@@ -341,18 +336,21 @@ function drawStaticLayer(
   originX: number,
   originY: number,
   cellSize: number,
-  revealed?: Uint8Array,
+  layer?: MinimapStaticLayer,
 ): void {
   if (explored) {
     beginCuts(context, cellSize);
     for (const key of explored) {
+      if (layer?.painted.has(key)) continue;
       const sep = key.indexOf(",");
       const x = Number(key.slice(0, sep));
       const y = Number(key.slice(sep + 1));
-      const index = y * dungeon.width + x;
-      if (revealed?.[index] || dungeon.grid[y]?.[x] !== FLOOR) continue;
+      if (dungeon.grid[y]?.[x] !== FLOOR) continue;
       cutWalls(context, dungeon, x, y, originX, originY, cellSize);
-      if (revealed) revealed[index] = 1;
+      if (layer) {
+        layer.revealed[y * dungeon.width + x] = 1;
+        layer.painted.add(key);
+      }
     }
     context.stroke();
   } else {
@@ -361,7 +359,7 @@ function drawStaticLayer(
   if (!doors) return;
   for (const { x, y } of doors) {
     if (x < 0 || x >= dungeon.width) continue;
-    if (explored && !(revealed ? revealed[y * dungeon.width + x] : explored.has(cellKey(x, y))))
+    if (explored && !(layer ? layer.revealed[y * dungeon.width + x] : explored.has(cellKey(x, y))))
       continue;
     doorway(
       context,
@@ -586,12 +584,6 @@ function drawFeatures(
   for (const enemy of features.enemies) {
     if (!isExplored(enemy.cell.x, enemy.cell.y)) continue;
     drawEnemy(context, enemy, cellCenter, cellSize);
-  }
-
-  // Objectives stay above incidental markers.
-  for (const key of features.keys) {
-    if (!isExplored(key.cell.x, key.cell.y)) continue;
-    drawKey(context, key, cellCenter, cellSize);
   }
 }
 
