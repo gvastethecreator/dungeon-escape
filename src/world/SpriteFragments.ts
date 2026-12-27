@@ -1,4 +1,4 @@
-import { viewWidth } from "./AncientTurns";
+import { viewHeight, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { CreatureReaction } from "./PowerReactions";
@@ -64,7 +64,7 @@ export class SpriteFragments {
     const c = Math.cos(a.yaw),
       sn = Math.sin(a.yaw);
     const w = a.baseScale.x * viewWidth(a.turnFrame),
-      h = a.baseScale.y;
+      h = a.baseScale.y * viewHeight(a.turnFrame);
     for (const side of [-1, 1]) {
       const shift = -side * gap * w * 0.32;
       for (let lip = 0; lip <= 1; lip++)
@@ -82,6 +82,7 @@ export class SpriteFragments {
           const local = (u - 0.5) * w + shift * s.sign;
           const y =
             s.contact.y +
+            (a.frameLift ?? 0) * a.baseScale.y +
             (v - 0.5) * h +
             gap * (side * 0.085 + 0.063 - 0.91 * gap + (u - 0.5) * side * 0.37) * h;
           const edge = cut && lip === 0 ? 1 - THREE.MathUtils.smoothstep(t, 0.15, 0.59) : 0;

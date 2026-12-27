@@ -1,6 +1,6 @@
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { ENEMY_VISUAL_METRICS, ENEMY_VISUAL_METRIC_FRAME_SIZE } from "./EnemyVisualSizes.generated";
-import { viewWidth, viewFromBearing, type TurnFrame } from "./AncientTurns";
+import { viewHeight, viewWidth, viewFromBearing, type TurnFrame } from "./AncientTurns";
 import { response } from "./PowerReactions";
 import * as THREE from "three";
 import { eyeLayout } from "./EnemyEyes";
@@ -152,12 +152,13 @@ export class EnemyPresentation {
       this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
       this.quaternion.setFromEuler(this.euler);
       const width = viewWidth(actor.turnFrame);
-      this.scale.set(actor.scaleX * width, actor.scaleY, 1);
+      const height = viewHeight(actor.turnFrame);
+      this.scale.set(actor.scaleX * width, actor.scaleY * height, 1);
       let visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       this.position.y += (actor.frameLift ?? 0) * actor.scaleY;
       if (fx.event === "blast") {
-        this.scale.set(actor.baseScale.x * width, actor.baseScale.y, 1);
+        this.scale.set(actor.baseScale.x * width, actor.baseScale.y * height, 1);
         visibility = 1 - THREE.MathUtils.smoothstep(fx.age, 0.64, 0.89);
       }
       if (!actor.turnFrame) {
@@ -190,6 +191,7 @@ export class EnemyPresentation {
           .add(this.position);
       }
       const billboardY = this.position.y;
+      const billboardHeight = this.scale.y;
       const previous = this.actorState.get(actor);
       const reacting = !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
       const poseChanged =
@@ -203,7 +205,7 @@ export class EnemyPresentation {
         previous.yaw !== actor.yaw ||
         previous.roll !== actor.roll ||
         previous.scaleX !== actor.scaleX ||
-        previous.scaleY !== actor.scaleY ||
+        previous.scaleY !== billboardHeight ||
         previous.visibility !== visibility;
       if (poseChanged) {
         actor.visibilityAttribute.setX(actor.instanceIndex, visibility);
@@ -228,7 +230,7 @@ export class EnemyPresentation {
         previous.yaw = actor.yaw;
         previous.roll = actor.roll;
         previous.scaleX = actor.scaleX;
-        previous.scaleY = actor.scaleY;
+        previous.scaleY = billboardHeight;
         previous.visibility = visibility;
         previous.reacting = reacting;
       } else {
@@ -240,7 +242,7 @@ export class EnemyPresentation {
           yaw: actor.yaw,
           roll: actor.roll,
           scaleX: actor.scaleX,
-          scaleY: actor.scaleY,
+          scaleY: billboardHeight,
           visibility,
           reacting,
         });
@@ -363,7 +365,9 @@ export class EnemyPresentation {
       const shape = ENEMY_VISUAL_METRICS[frame.moodId as DungeonMoodId]?.[actor.kind];
       // The feet stay at the idle anchor. Animation may still reach higher.
       if (shape) {
-        actor.frameLift = (shape.bottom[0]! - shape.bottom[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
+        actor.frameLift =
+          (shape.bottom[0]! - shape.bottom[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE +
+          (viewHeight(actor.turnFrame) - 1) * 0.5;
         actor.topPaddingRatio =
           1 - (shape.bottom[0]! + shape.height[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
       }
@@ -386,7 +390,8 @@ export class EnemyPresentation {
             : 0;
         const dy =
           actor.position.y +
-          (0.5 + (actor.frameLift ?? 0) - eyes[1]! / 160) * actor.scaleY -
+          ((actor.frameLift ?? 0) + (0.5 - eyes[1]! / 160) * viewHeight(actor.turnFrame)) *
+            actor.scaleY -
           frame.player.y;
         fx.gazeX += (THREE.MathUtils.clamp(lateral * 6, -1, 1) - fx.gazeX) * ease;
         fx.gazeY += (dy / Math.max(0.01, Math.sqrt(dx * dx + dz * dz + dy * dy)) - fx.gazeY) * ease;

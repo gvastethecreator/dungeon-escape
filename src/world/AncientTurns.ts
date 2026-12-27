@@ -5,7 +5,7 @@ import type {
   EnemyRosterKind,
 } from "./EnemySpriteAtlas";
 
-export const ANCIENT_SIZE = [1920, 3232] as const;
+export const ANCIENT_SIZE = [4096, 4096] as const;
 const sector = Math.PI / 4;
 const deadZone = sector / 2 + Math.PI / 60;
 export function viewFromBearing(bearing: number, prev: number): number {
@@ -84,4 +84,7 @@ export function frontStrip(src: string, turns: TurnSet, attack: boolean): EnemyA
   };
 }
 
-export const viewWidth = (frame?: TurnFrame) => (frame ? frame.w / frame.h : 1);
+// Side cells omit empty rows. One world-space plane always spans 112 side pixels.
+export const viewHeight = (frame?: TurnFrame) => (frame?.view ? frame.h / 112 : 1);
+export const viewWidth = (frame?: TurnFrame) =>
+  frame ? frame.w / (frame.view ? 112 : frame.h) : 1;

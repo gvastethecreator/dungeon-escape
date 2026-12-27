@@ -1,4 +1,4 @@
-import { viewWidth, type TurnFrame } from "./AncientTurns";
+import { viewHeight, viewWidth, type TurnFrame } from "./AncientTurns";
 import * as THREE from "three";
 import {
   getShaderProgramModeRegistry,
@@ -45,6 +45,7 @@ export interface EnemyMotionTrailTarget {
   spawnReveal: number;
   moving: boolean;
   turnFrame?: TurnFrame;
+  frameLift?: number;
 }
 
 interface TrailSample {
@@ -398,12 +399,16 @@ export class EnemyMotionTrailVfx {
         const slip = (target.instanceIndex % 2 ? -1 : 1) * target.scaleX * 0.24;
         this.position.set(
           pose.x + slip * Math.cos(yaw) - 0.24 * Math.sin(yaw),
-          target.position.y,
+          target.position.y + (target.frameLift ?? 0) * target.scaleY,
           pose.z - slip * Math.sin(yaw) - 0.24 * Math.cos(yaw),
         );
         this.euler.set(0, yaw, 0);
         this.quaternion.setFromEuler(this.euler);
-        this.scale.set(target.scaleX * viewWidth(target.turnFrame), target.scaleY, 1);
+        this.scale.set(
+          target.scaleX * viewWidth(target.turnFrame),
+          target.scaleY * viewHeight(target.turnFrame),
+          1,
+        );
         if (target.turnFrame)
           setEnemyBillboardInstanceFrame(
             layer.frames,
@@ -463,12 +468,12 @@ export class EnemyMotionTrailVfx {
       if (writeTrail) {
         const sample = slot.samples[slot.writeIndex]!;
         sample.x = target.position.x;
-        sample.y = target.position.y;
+        sample.y = target.position.y + (target.frameLift ?? 0) * target.scaleY;
         sample.z = target.position.z;
         sample.yaw = target.yaw;
         sample.frame = target.turnFrame;
         sample.scaleX = target.scaleX * viewWidth(sample.frame);
-        sample.scaleY = target.scaleY;
+        sample.scaleY = target.scaleY * viewHeight(sample.frame);
         // Peak near 1; material opacity (0.4) and age fade set the final look.
         sample.strength =
           visibility * (0.92 + speedBoost * 0.08) * (spectral ? 1.05 : dashy ? 1.0 : 0.96);

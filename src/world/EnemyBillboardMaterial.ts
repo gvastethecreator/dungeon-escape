@@ -334,6 +334,14 @@ export function setEnemyBillboardFrame(
     if (kind) {
       const tint = (material as EnemyBillboardMaterial).userData.creatureLight;
       tint?.setHex(creatureTint[kind]);
+      if (kind === "white-eyed-shadow" && material.userData.enemyBiomeMood === "ancient") {
+        // Black albedo also absorbs the torch's specular lobe. Keep the eye emission neutral.
+        const lit = material as EnemyBillboardMaterial;
+        lit.metalness = 1;
+        lit.roughness = 1;
+        lit.color.setRGB(0.35, 0.42, 0.55);
+        tint?.setRGB(1, 1, 1);
+      }
       if (kind === "imp" || kind === "ghost") tint?.multiplyScalar(2.8);
     }
   }

@@ -186,6 +186,14 @@ def ink(n, d, k, j, tex, pal):
         contrast = np.clip(0.82 + 0.24 * folds + 0.31 * ridge, 0.22, 1.63)
         shade[palm] *= contrast[palm, None]
         shade[palm & ~nd.binary_erosion(palm, iterations=s)] *= 0.33
+    if j and 8 <= k <= 10 and n in ("ghost", "zombie-orc", "carrion-stalker"):
+        # Separate the fingers from the jaw and sleeve where they cross in projection.
+        fingers = palm | (ids == 15)
+        stroke = nd.binary_dilation(fingers, iterations=s) & ~fingers
+        shade[stroke] *= 0.43
+        ridge = (nd.minimum_filter(h, 3) < h - 0.42) & (ny > -0.15)
+        shade[palm & ridge] = shade[palm & ridge] * 1.23 + [42, 33, 24]
+        shade[ids == 15] *= 1.34
     paint_mouth(shade, v, n, d, k, j, s, z)
     mask = on.reshape(160, s, 224, s).sum((1, 3)) >= s * s * 0.37
     mask &= nd.convolve(mask.astype("B"), np.ones((3, 3), "B")) > 1

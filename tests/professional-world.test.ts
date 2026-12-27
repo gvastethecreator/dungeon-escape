@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import ancientFrames from "../src/world/ancient-eyes.json";
 import * as THREE from "three";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
@@ -99,17 +100,13 @@ describe("professional world kit", () => {
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
         const frames = animations[kind].frames;
         if (moodId === "ancient") {
-          expect(animations[kind].size).toEqual([1920, 3232]);
+          expect(animations[kind].size).toEqual([4096, 4096]);
           expect(frames).toEqual(
-            Array.from({ length: index < 2 ? 6 : 4 }, (_, i) => ({
-              x: index < 2 ? ((index * 23 + i) % 12) * 160 : ((index - 2) % 3) * 640 + i * 160,
-              y:
-                index < 2
-                  ? 960 + Math.floor((index * 23 + i) / 12) * 160
-                  : Math.floor((index - 2) / 3) * 320,
-              w: 160,
-              h: 160,
-            })),
+            Array.from({ length: 6 }, (_, i) => {
+              const [x, y, w, h] = ancientFrames[kind][i * 8]!;
+              expect(h).toBe(index < 2 ? 160 : 112);
+              return { x, y, w, h };
+            }),
           );
           continue;
         }

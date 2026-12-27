@@ -127,7 +127,7 @@ describe("EnemyPresentation", () => {
     expect(trail.frozen).toBe(true);
     expect(atlasFrames.version).toBeGreaterThan(0);
     expect(atlasFrames.getX(0)).not.toBe(atlasFrames.getX(1));
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3232, 6);
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (animation.frames[2]!.y + 160) / 4096, 6);
 
     const update = () =>
       presentation.update({
@@ -149,7 +149,11 @@ describe("EnemyPresentation", () => {
     update();
     expect(actor.turnFrame?.view).toBe(4);
     expect(animationBatch.eyeAttribute.getZ(0)).toBe(0);
-    expect(atlasFrames.getZ(0)).toBeCloseTo(actor.turnFrame!.w / 1920, 6);
+    expect(atlasFrames.getZ(0)).toBeCloseTo(actor.turnFrame!.w / 4096, 6);
+    billboard.getMatrixAt(0, matrix);
+    matrix.decompose(position, rotation, scale);
+    expect(scale.x / actor.scaleX).toBeCloseTo(actor.turnFrame!.w / 112, 5);
+    expect(scale.y / actor.scaleY).toBeCloseTo(actor.turnFrame!.h / 112, 5);
     actor.hunt = { gather: 0, facingPlayer: true };
     update();
     expect(actor.turnFrame?.view).toBe(0);
@@ -158,9 +162,9 @@ describe("EnemyPresentation", () => {
     actor.attackPulse = 0.5;
     actor.moving = false;
     update();
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3232, 6);
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (animations.attack!.frames[3]!.y + 160) / 4096, 6);
 
-    expect(atlasFrames.getX(0)).toBeCloseTo((8 * 160) / 1920, 6);
+    expect(atlasFrames.getX(0)).toBeCloseTo(animations.attack!.frames[3]!.x / 4096, 6);
     expect(actor.turnFrame?.view).toBe(0);
     shadow.getMatrixAt(0, matrix);
     matrix.decompose(position, rotation, scale);

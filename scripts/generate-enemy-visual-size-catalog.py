@@ -243,7 +243,7 @@ def render_typescript() -> str:
             heights, bottom = [], []
             if ancient:
                 # Index zero calibrates world size. The following 23 x 8 entries
-                # follow AncientTurns, including the smaller side-view cells.
+                # follow AncientTurns, including the trimmed side-view cells.
                 poses = [(16, 0)] + [(pose, view) for pose in range(23) for view in range(8)]
                 cells = [TURNS["slot"](row * 23 + pose, view) for pose, view in poses]
             else:
@@ -255,8 +255,9 @@ def render_typescript() -> str:
                     raise ValueError(f"{biome}/{enemy}: empty frame {index}")
                 if index == 0:
                     width = round((bounds[2] - bounds[0]) * RUNTIME_CELL / h)
-                heights.append(round((bounds[3] - bounds[1]) * RUNTIME_CELL / h))
-                bottom.append(round((h - bounds[3]) * RUNTIME_CELL / h))
+                scale = TURNS["RESOLUTION"] if ancient and poses[index][1] else h
+                heights.append(round((bounds[3] - bounds[1]) * RUNTIME_CELL / scale))
+                bottom.append(round((h - bounds[3]) * RUNTIME_CELL / scale))
             key = f'"{enemy}"' if "-" in enemy else enemy
             lines.extend([
                 f"    {key}: {{",

@@ -78,7 +78,7 @@ describe("enemy atlas runtime contract", () => {
         expect(animations[kind].frames).toHaveLength(moodId === "ancient" ? 6 : 4);
         expect(animations[kind].size).toEqual(
           moodId === "ancient"
-            ? [1920, 3232]
+            ? [4096, 4096]
             : enemyAtlasUsesAttackRows(moodId)
               ? [640, 3520]
               : [640, 1760],
@@ -97,7 +97,7 @@ describe("enemy atlas runtime contract", () => {
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
         if (moodId === "ancient") {
           const { movement, attack } = sets[kind];
-          expect(movement.size).toEqual([1920, 3232]);
+          expect(movement.size).toEqual([4096, 4096]);
           expect(attack?.frames).toHaveLength(6);
           expect(attack?.loop).toBe(false);
           expect(movement.fps).toBe(12);
@@ -115,8 +115,8 @@ describe("enemy atlas runtime contract", () => {
             ...turns.hit,
             ...turns.death,
           ]) {
-            expect(cell.x + cell.w).toBeLessThanOrEqual(1920);
-            expect(cell.y + cell.h).toBeLessThanOrEqual(3232);
+            expect(cell.x + cell.w).toBeLessThanOrEqual(4096);
+            expect(cell.y + cell.h).toBeLessThanOrEqual(4096);
             if (cell.view === 0 && (!turns.death.includes(cell) || index < 2))
               expect(cell.eyes).toHaveLength(kind === "spider" ? 8 : 4);
             if (cell.eyes) for (const pos of cell.eyes) expect(pos >= 0 && pos < 160).toBe(true);
