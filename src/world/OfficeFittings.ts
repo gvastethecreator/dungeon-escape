@@ -1,6 +1,26 @@
 import * as THREE from "three";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { bevelBoxGeometry } from "./ObjectGeometryKit";
+import { bevelBoxGeometry, type PlacedGeometry } from "./ObjectGeometryKit";
+
+// Conduit and stamped return-air grilles stay inside the existing plinth.
+export function officeDuct(parts: PlacedGeometry[], height: number) {
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i * Math.PI) / 2;
+    function fitting(x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) {
+      const g = bevelBoxGeometry([w, h, d], 0.005);
+      g.rotateX(tilt).translate(x, y, z).rotateY(yaw);
+      parts.push({ geometry: g });
+    }
+    fitting(-0.235, height / 2, 0.332, 0.046, height - 0.58, 0.048);
+    for (const y of [0.55, 1.88, height - 0.56]) fitting(-0.235, y, 0.353, 0.087, 0.051, 0.028);
+    const y = i % 2 ? 1.37 : 0.85;
+    for (const side of [-1, 1]) {
+      fitting(0.041 + side * 0.176, y, 0.329, 0.027, 0.437, 0.039);
+      fitting(0.041, y + side * 0.207, 0.329, 0.333, 0.029, 0.039);
+    }
+    for (let j = -3; j <= 3; j++) fitting(0.041, y + j * 0.053, 0.342, 0.326, 0.025, 0.062, 0.52);
+  }
+}
 
 // All dimensions are in metres. The same pieces go through the floor batch
 // and the map's static prop baker, so the drawers count towards the footprint.
