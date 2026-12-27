@@ -31,3 +31,17 @@ export function stainTimber(g: THREE.BufferGeometry) {
     );
   }
 }
+
+// Vary the reach of the last wash along the stone. The mask is the existing
+// weathered contact print, so its chips follow the light at grazing angles.
+export function washedEdge(x: number, z: number, yaw: number) {
+  const run = Math.sin(x * 1.7 + z * 2.3 + yaw);
+  const drift = 0.31 * Math.cos(z * 5.7 - x * 3.2);
+  return {
+    x: x + Math.cos(yaw) * drift - Math.sin(yaw) * 0.13 * run,
+    z: z - Math.sin(yaw) * drift - Math.cos(yaw) * 0.13 * run,
+    yaw: yaw + 0.21 * drift,
+    depth: 1.42 + 0.55 * run,
+    width: 2.91 - 0.64 * run,
+  };
+}

@@ -16,7 +16,7 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
-import { stainTimber } from "./SunkenDetail";
+import { stainTimber, washedEdge } from "./SunkenDetail";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -210,7 +210,11 @@ export function dressFloor(floor: Floor) {
         const edge = walls.length ? 0.417 * tile : 0.42;
         const u = p.x + dx * edge,
           v = p.z + dz * edge;
-        mark(u, v, walls.length ? 2.75 : 1.18, 0.65 + rng.next() * 0.45, a, deposit[mood]);
+        const depth = 0.65 + rng.next() * 0.45;
+        if (mood === "sunken" && walls.length) {
+          const wash = washedEdge(u, v, a);
+          mark(wash.x, wash.z, wash.width, wash.depth, wash.yaw, deposit.sunken);
+        } else mark(u, v, walls.length ? 2.75 : 1.18, depth, a, deposit[mood]);
         if (mouth || (!pile && !rng.chance(0.64))) continue;
         const count = corner ? 3 : pile ? 2 : 1;
         for (let i = 0; i < count; i++) {
