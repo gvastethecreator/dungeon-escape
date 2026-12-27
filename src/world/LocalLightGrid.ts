@@ -474,7 +474,11 @@ export class LocalLightGrid {
           const d = Math.hypot(viewer.x - p.x, viewer.z - p.z);
           if (d >= 12 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
           const strength = 1 - THREE.MathUtils.smoothstep(d, 8, 12);
-          air.add(p, this.color, 0.24 * strength, 2.35, 0.4 * strength, 1.38);
+          // The lava sits below the silhouette. Scatter in the
+          // rising air and bounce the same hue onto nearby stone and feet.
+          air.add(p, this.color, 0.48 * strength, 2.5, 0.4 * strength, 1.85);
+          this.spill(dungeon, tile, p, 4.6, strength * 6.8);
+          this.local(p, strength * 6, d);
         }
       }
     }
