@@ -71,16 +71,25 @@ export function createGate(
   // Map each voussoir to a different patch of the wall. A worn corner and
   // slightly different courses keep the radial joints visible in torchlight.
   for (const [index, block] of arch.entries()) {
+    block.computeBoundingSphere();
     const uv = block.getAttribute("uv");
     const pos = block.getAttribute("position");
+    const normal = block.getAttribute("normal");
     for (let j = 0; j < pos.count; j++) {
       const x = pos.getX(j),
-        y = pos.getY(j);
-      pos.setZ(j, pos.getZ(j) + 0.027 * Math.sin(x * 19 + y * 8));
+        y = pos.getY(j),
+        z = pos.getZ(j);
+      pos.setZ(j, z + 0.027 * Math.sin(x * 19 + y * 8));
+      // Use metres on both axes, including the long inside face of a wedge.
+      const side = Math.abs(normal.getX(j)) > 0.707;
+      const cap = Math.abs(normal.getY(j)) > 0.707;
       uv.setXY(
         j,
-        0.36 * uv.getX(j) + ((index * 0.21) % 0.63),
-        0.32 * uv.getY(j) + ((index * 0.31) % 0.67),
+        0.5 +
+          0.39 * (side ? z + 0.21 : x - block.boundingSphere!.center.x + 0.56 * Math.cos(index)),
+        0.5 +
+          0.39 * (cap ? z + 0.21 : y - block.boundingSphere!.center.y) +
+          0.036 * Math.sin(index),
       );
     }
   }

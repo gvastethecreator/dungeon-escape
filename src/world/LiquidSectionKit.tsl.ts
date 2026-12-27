@@ -6,6 +6,11 @@ import type * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
   Fn,
+  attribute,
+  materialOpacity,
+  min,
+  smoothstep,
+  vec4,
   float,
   materialColor,
   positionGeometry,
@@ -54,6 +59,7 @@ export function createLiquidMaterialTsl(
   kind: LiquidKind,
   liquidTime: { value: number },
   map: THREE.Texture,
+  lava = false,
 ): THREE.MeshStandardMaterial {
   const material = new MeshStandardNodeMaterial(params);
   const uLiquidTime = uniform(0);
@@ -61,6 +67,16 @@ export function createLiquidMaterialTsl(
   material.userData.liquidTimeUniform = uLiquidTime;
   material.userData.liquidShaderMode = "tsl";
   applyLiquidMaterialTsl(material, kind, uLiquidTime, map);
+  if (lava) {
+    const p = uv();
+    const edges = vec4(p.y.oneMinus(), p.x.oneMinus(), p.y, p.x).add(
+      attribute("liquidShared", "vec4"),
+    );
+    const rim = min(min(edges.x, edges.y), min(edges.z, edges.w));
+    const drift = sin(p.x.mul(12.566).add(p.y.mul(18.85))).mul(0.045);
+    material.opacityNode = materialOpacity.mul(smoothstep(0.04, 0.29, rim.add(drift)));
+    material.customProgramCacheKey = () => `connected-liquid-wave-${kind}-tsl-v1-lava`;
+  }
   return material as unknown as THREE.MeshStandardMaterial;
 }
 

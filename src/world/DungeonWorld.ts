@@ -438,12 +438,17 @@ export class DungeonWorld {
     return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
   setDestination(final: boolean, id: DungeonMood["id"]) {
-    if (this.gateRoot)
-      this.gateRoot.userData.tunnel.configure(
-        final,
-        this.assets.getBiomeSurfaces(final ? "ancient" : id),
-        inlay[id],
-      );
+    const surfaces = this.assets.getBiomeSurfaces(final ? "ancient" : id);
+    this.gateRoot?.userData.tunnel.configure(
+      final,
+      surfaces.wall.albedo,
+      surfaces.floor.albedo,
+      inlay[id],
+    );
+  }
+  gateTextures(id: DungeonMood["id"]) {
+    const { wall, floor } = this.assets.getBiomeSurfaces(id);
+    return [wall.albedo, floor.albedo];
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
@@ -864,7 +869,13 @@ export class DungeonWorld {
     this.refreshDifficultyState();
   }
 
-  setPlayerTraversalState(state: { jumpHeight: number; forwardFrom?: THREE.Vector3Like }): void {
+  private gateDelta?: number;
+  setPlayerTraversalState(state: {
+    jumpHeight: number;
+    forwardFrom?: THREE.Vector3Like;
+    gateDelta?: number;
+  }): void {
+    this.gateDelta = state.gateDelta;
     this.approachFrom = state.forwardFrom ?? null;
     // Ignore the first few centimeters so ordinary ground jitter cannot
     // bypass a trap; a real jump clears the floor trigger.
@@ -1410,8 +1421,17 @@ export class DungeonWorld {
           : 13;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
-      updateGate(this.gateRoot, delta, this.reducedMotion, player, handTorchActive);
+      updateGate(
+        this.gateRoot,
+        this.gateDelta ?? delta,
+        this.reducedMotion,
+        player,
+        handTorchActive,
+      );
       this.staticScene.updateEyes(delta, player, handTorchActive, this.reducedMotion);
+      this.gateDelta = undefined;
+      if (this.gateRoot.visible && this.gateOpen)
+        this.gateRoot.userData.tunnel.advance(this.elapsed, this.reducedMotion);
       this.gateDraft = this.reducedMotion
         ? 0
         : Math.max(0, 1 - Math.abs(this.gateTime - 1.99) * 2.1);
