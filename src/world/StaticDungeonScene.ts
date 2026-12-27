@@ -3381,7 +3381,7 @@ export class StaticDungeonScene {
     const entranceLight = new THREE.PointLight(0x777b7c, 7, 9, 2.4);
     entranceLight.position.set(entrance.x, 1.7, entrance.z);
 
-    const gateVisual = createGate(mood.id, this.materials);
+    const gateVisual = createGate(mood.id, this.materials, this.surfaceMaterials.corridor.wall);
     const gate = gateVisual.root;
     gate.position.set(exit.x, 0, exit.z);
     gate.rotation.y = gateApproach(dungeon).yaw;

@@ -1,5 +1,4 @@
 import { GateWalk } from "./player/GateWalk";
-import { inlay } from "./world/KeyKit";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -2342,7 +2341,7 @@ async function activateDungeon(
   await yieldIfCovered();
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon);
-  world.setDestination(openGateLeadsToEscape(), inlay[destinationMood()]);
+  world.setDestination(openGateLeadsToEscape(), destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
@@ -2578,7 +2577,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   runHud.resetTimer();
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
-  world.setDestination(openGateLeadsToEscape(), inlay[destinationMood()]);
+  world.setDestination(openGateLeadsToEscape(), destinationMood());
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);

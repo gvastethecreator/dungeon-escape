@@ -60,6 +60,7 @@ import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
 import { updatePropGaze } from "./PropGaze";
 import { facesGate, entersGate } from "./GatePassage";
+import { inlay } from "./KeyKit";
 import { closeGate, setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
 import { KEY_ORDER } from "../ui/copy";
@@ -430,8 +431,9 @@ export class DungeonWorld {
   closeBehind(t: number) {
     if (this.gateRoot) closeGate(this.gateRoot, t);
   }
-  setDestination(final: boolean, tint: number) {
-    if (this.gateRoot) this.gateRoot.userData.vista(final, tint);
+  setDestination(final: boolean, id: DungeonMood["id"]) {
+    if (this.gateRoot)
+      this.gateRoot.userData.destination(final, this.assets.getBiomeSurfaces(id), inlay[id]);
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
@@ -1579,6 +1581,7 @@ export class DungeonWorld {
       this.staticScene.sight.restore();
       return;
     }
+    this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot);
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
