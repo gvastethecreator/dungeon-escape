@@ -368,6 +368,12 @@ export function dressFloor(floor: Floor) {
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     if (mood === "ash" && entry && againstWall)
       smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
+    if (mood === "ash" && againstWall && scene.wicks.length) {
+      const tip = scene.wicks[0]!;
+      const u = x - 0.96 * Math.sin(yaw) + tip.x * Math.cos(yaw);
+      const v = z - 0.96 * Math.cos(yaw) - tip.x * Math.sin(yaw);
+      smokeStain(marks, u, tip.y + 0.42, v, yaw, kind === "altar" ? 0.82 : 0.51);
+    }
     anchor.userData.wicks = scene.wicks;
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);
