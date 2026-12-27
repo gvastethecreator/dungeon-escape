@@ -111,7 +111,8 @@ describe("EnemyPresentation", () => {
     expect(actor.yaw).toBeCloseTo(Math.PI / 4, 5);
     expect(visibility.getX(0)).toBeCloseTo(0.2, 5);
     expect(position.x).toBeCloseTo(2, 5);
-    expect(position.y).toBeCloseTo(0.9, 5);
+    // The second stride raises the billboard by one texel to keep its soles planted.
+    expect(position.y).toBeCloseTo(0.9 + 1.4 / 160, 5);
     expect(position.z).toBeCloseTo(3, 5);
     expect(scale.x).toBeCloseTo(1.2, 5);
     expect(scale.y).toBeCloseTo(1.4, 5);

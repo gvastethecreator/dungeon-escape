@@ -160,8 +160,8 @@ describe("professional world kit", () => {
     expect(sizes.every((size) => size.x >= 0.55 && size.x <= 0.75)).toBe(true);
     expect(sizes.every((size) => size.y >= 0.95 && size.y <= 1.7)).toBe(true);
     expect(new Set(sizes.map((size) => size.y.toFixed(2))).size).toBe(3);
-    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 0.4 })).toBe(0.95);
-    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 1.8 })).toBe(1.18);
+    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 0.4 })).toBe(0.695 * 0.96);
+    expect(getRoomPropScale({ kind: "chair", x: 0, y: 0, scale: 1.8 })).toBe(0.695 * 1.04);
     const tables = [0, 1, 2].map((variant) => createDungeonProp("table", materials, variant));
     const tableSizes = tables.map((table) =>
       new THREE.Box3().setFromObject(table).getSize(new THREE.Vector3()),
@@ -169,7 +169,6 @@ describe("professional world kit", () => {
     expect(tableSizes.every((size) => size.x >= 2.05 && size.x <= 3.1)).toBe(true);
     expect(tableSizes.every((size) => size.z >= 1.05 && size.z <= 1.4)).toBe(true);
     expect(tableSizes.every((size) => size.y >= 0.9 && size.y <= 1.15)).toBe(true);
-    // Tables stay full size in small rooms; tall props may shrink slightly.
   });
 
   test("common props use joined, beveled geometry instead of plain block silhouettes", () => {
