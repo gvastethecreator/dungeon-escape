@@ -354,6 +354,8 @@ export function dressFloor(floor: Floor) {
     const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
+    if (mood === "ash" && entry && againstWall)
+      smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
     anchor.userData.wicks = scene.wicks;
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);

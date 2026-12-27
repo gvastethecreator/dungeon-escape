@@ -43,7 +43,7 @@ export function salvagePart(name: Piece): THREE.BufferGeometry {
 type Arrangement = readonly [Piece, Piece, Piece, Piece];
 const entries: Record<DungeonMoodId, Arrangement> = {
   ancient: ["bed", "hearth", "bag", "bowl"],
-  ash: ["lintel", "hearth", "sacks", "boot"],
+  ash: ["lintel", "hearth", "column", "boot"],
   molten: ["rocks", "hearth", "sacks", "shards"],
   fungal: ["roots", "bones", "rocks", "bowl"],
   iron: ["ladder", "candles", "sacks", "boot"],
@@ -149,7 +149,7 @@ export function abandonedPlace(
   const pose = new THREE.Object3D(),
     matrix = new THREE.Matrix4();
   function put(name: Piece, x: number, z: number, size: number, yaw: number, y = 0) {
-    if (name === "column") name = "rocks";
+    if (name === "column" && !(entry && mood === "ash")) name = "rocks";
     if (
       office &&
       !["bag", "sacks", "planks", "boot", "bowl", "shards", "spoon", "ladder"].includes(name)

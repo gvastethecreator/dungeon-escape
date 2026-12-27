@@ -149,6 +149,7 @@ export class RoomLife {
     if (place.kind === "camp") {
       this.coals = coalBed();
       this.coals.position.set(place.x, 0, place.z);
+      if (this.mood === "ash") this.coals.scale.set(0.83, 0.86, 0.71);
       this.mesh.add(this.coals);
     }
     const tips: readonly THREE.Vector3[] =
