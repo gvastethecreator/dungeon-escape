@@ -25,7 +25,8 @@ python skill/bake.py skill/carrion.json ../creatures3d/carrion/rig.glb "$root/ca
 python skill/study.py $root
 $approved = "$root/approved"
 New-Item -ItemType Directory -Path $approved
-git archive -o "$root/approved.tar" 26e09e1 public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
+# Use the checkout with the approved eight-view movement, including after a rebase.
+git archive -o "$root/approved.tar" HEAD public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
 tar -xf "$root/approved.tar" -C $approved
 python skill/floor.py $root "$src/public/assets" "$root/assets" --attack-only "$approved/public/assets"
 python skill/capacity.py $root
