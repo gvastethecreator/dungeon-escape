@@ -3897,7 +3897,13 @@ function frame(now: number): void {
   if (simulationActive && result.footstep && !result.landed) {
     audio.playFootstep(
       slideFloor,
-      world.mobilityBoostRemaining > 0 ? MOBILITY_BOOST_FOOTSTEP_GAIN : player.sprinting ? 1.22 : 1,
+      player.slideDepth > 0.25
+        ? 0.43
+        : world.mobilityBoostRemaining > 0
+          ? MOBILITY_BOOST_FOOTSTEP_GAIN
+          : player.sprinting
+            ? 1.22
+            : 1,
     );
   }
   deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);

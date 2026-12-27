@@ -82,7 +82,7 @@ critical health requires the post-processing pass.
 
 ## Movement and controls
 
-The four control profiles are keyboard and mouse, trackpad, keyboard only and gamepad. The default keyboard actions are Shift for dash and E for interaction. `FirstPersonController` handles acceleration, braking and jumps. A dash pushes creatures without dealing damage. A pushed creature can push others. Consecutive wall jumps require different walls.
+The four control profiles are keyboard and mouse, trackpad, keyboard only and gamepad. Hold C to crouch at walking speed, tap C with a direction to dash, or press C during a Shift run to slide. B uses the same gestures on a gamepad. Dash and slide share a charge. E interacts by default. `FirstPersonController` handles acceleration, braking and jumps. A dash pushes creatures without dealing damage. A pushed creature can push others. Consecutive wall jumps require different walls.
 
 Decoration UVs stay half a texel inside their atlas cells. Keep authored color and ceiling
 fill consistent in the GLSL and TSL material paths without adding lights or texture files.

@@ -6,8 +6,8 @@ const KEYBOARD_MOUSE_LABELS: Record<PlayerAction, string | null> = {
   look: "Mouse",
   jump: "Space / Right click",
   run: "Shift",
-  slide: "C / Ctrl",
-  dash: "Double tap to dash",
+  slide: "C",
+  dash: "C",
   interact: "E / Left click",
   fire: "Left click",
   snapTurnLeft: null,
@@ -21,8 +21,8 @@ const TRACKPAD_LABELS: Record<PlayerAction, string | null> = {
   look: "Trackpad / Left and right arrows",
   jump: "Space",
   run: "Shift",
-  slide: "C / Ctrl",
-  dash: "Double tap to dash",
+  slide: "C",
+  dash: "C",
   interact: "E / Tap",
   fire: "Click / G",
   snapTurnLeft: null,
@@ -36,8 +36,8 @@ const KEYBOARD_ONLY_LABELS: Record<PlayerAction, string | null> = {
   look: "Arrow keys",
   jump: "Space",
   run: "Shift",
-  slide: "C / Ctrl",
-  dash: "Double tap to dash",
+  slide: "C",
+  dash: "C",
   interact: "F / Enter",
   fire: "G",
   snapTurnLeft: "Q",
@@ -81,9 +81,8 @@ export function gamepadPlayerActionLabel(action: PlayerAction, padId: string): s
     case "run":
       return playStation ? "L3 / L1" : "LS / LB";
     case "slide":
-      return playStation ? "Circle" : "B";
     case "dash":
-      return playStation ? "Circle to dash" : "B to dash";
+      return playStation ? "Circle" : "B";
     case "interact":
       return playStation ? "Square" : "X";
     case "fire":

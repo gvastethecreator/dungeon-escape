@@ -200,17 +200,14 @@ describe("FirstPersonController snap turn", () => {
 });
 
 describe("FirstPersonController slide", () => {
-  test("a lateral dash during a run consumes the slide charge, then the slide cannot relaunch that dash", () => {
+  test("a lateral tap from crouch consumes the slide charge, then the slide cannot relaunch that dash", () => {
     const mapper = new InputMapper(),
       controller = makeController();
     try {
-      run(mapper, controller);
-      const tap = (t: number) => {
-        mapper.keyDown("KeyD", undefined, t);
-        mapper.keyUp("KeyD", t + 42);
-      };
-      tap(300);
-      tap(469);
+      mapper.keyDown("KeyD");
+      mapper.keyDown("KeyC");
+      controller.update(1 / 60, mapper.update(1 / 60));
+      mapper.keyUp("KeyC");
       const x = controller.position.x,
         z = controller.position.z;
       const tick = () => controller.update(1 / 60, mapper.update(1 / 60));
@@ -218,16 +215,45 @@ describe("FirstPersonController slide", () => {
       for (let i = 0; i < 8; i++) tick();
       expect(controller.position.z - z).toBeGreaterThan(2);
       expect(controller.position.x - x).toBeLessThan(0.25);
+      mapper.keyUp("KeyD");
+      run(mapper, controller);
       pulse(mapper);
       expect(tick().slideStarted).toBe(false);
+      mapper.keyUp("KeyC");
       for (let i = 0; i < 40; i++) tick();
       const startZ = controller.position.z;
       pulse(mapper);
       expect(tick().slideStarted).toBe(true);
-      tap(1200);
-      tap(1350);
+      mapper.keyUp("KeyC");
       expect(tick().dashStarted).toBe(false);
       expect(Math.abs(controller.position.z - startZ)).toBeLessThan(0.15);
+    } finally {
+      controller.dispose();
+    }
+  });
+  test("a held slide settles at walking pace and stays low until clear", () => {
+    const mapper = new InputMapper(),
+      controller = makeController();
+    const tick = () => controller.update(1 / 60, mapper.update(1 / 60));
+    try {
+      mapper.keyDown("KeyW");
+      for (let i = 0; i < 50; i++) tick();
+      const walk = controller.getState().speed;
+      run(mapper, controller);
+      mapper.keyDown("KeyC");
+      expect(tick().slideStarted).toBe(true);
+      for (let i = 0; i < 100; i++) tick();
+      expect(controller.getState().slideDepth).toBeCloseTo(1);
+      expect(controller.getState().speed).toBeCloseTo(walk);
+      const { x, z } = controller.position;
+      controller.setSolidColliders([
+        { minX: x - 1, maxX: x + 1, minZ: z - 1, maxZ: z + 1, minY: 1.3, maxY: 3 },
+      ]);
+      mapper.keyUp("KeyC");
+      expect(tick().dashStarted).toBe(false);
+      expect(controller.getState().slideDepth).toBeCloseTo(1);
+      for (let i = 0; i < 44; i++) tick();
+      expect(controller.getState().slideDepth).toBeCloseTo(0);
     } finally {
       controller.dispose();
     }
@@ -240,6 +266,8 @@ describe("FirstPersonController slide", () => {
       pulse(mapper);
       expect(controller.update(1 / 60, mapper.update(1 / 60)).slideStarted).toBe(false);
       expect(controller.getState().speed).toBe(0);
+      mapper.keyUp("KeyC");
+      controller.update(1 / 60, mapper.update(1 / 60));
       mapper.keyDown("KeyD");
       run(mapper, controller);
       const x = controller.position.x,

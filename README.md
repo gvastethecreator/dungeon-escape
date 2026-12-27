@@ -34,7 +34,7 @@ Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key o
 
 Dash to dodge a creature or push it into another one. A dash deals no damage and needs a short cooldown. Jump between different walls to gain height.
 
-The four control profiles are **keyboard and mouse**, **trackpad**, **keyboard only** and **gamepad**. The default keyboard bindings use **Shift** to dash and **E** to interact.
+The four control profiles are **keyboard and mouse**, **trackpad**, **keyboard only** and **gamepad**. Hold C to crouch at walking speed, tap C while moving to dash, or press C while running (Shift) to slide. Keep holding to stay low. Both bursts use the same charge. Use B on a gamepad. Press E to interact.
 
 Use **Custom Run** to open the Undercroft. Draw a map, move and link its rooms, save it to a file, and play it.
 

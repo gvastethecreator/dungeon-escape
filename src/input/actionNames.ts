@@ -5,7 +5,7 @@ export const actionNames = {
   jump: "Jump / wall jump",
   dash: "Dash",
   run: "Run",
-  slide: "Slide",
+  slide: "Crouch",
   interact: "Interact",
   fire: "Fire shotgun",
   snapTurnLeft: "Turn left 90°",
@@ -23,11 +23,11 @@ export const actionNames = {
 export const movementAction = "slide";
 export function bindingName(action: PlayerAction | MenuAction) {
   const name = actionNames[action];
-  if (action === "dash") return name + " (shares slide charge)";
+  if (action === "dash") return name + " (tap while moving)";
   if (action === "run") return name + " (hold)";
-  if (action === "slide") return name + " while running";
+  if (action === "slide") return name + " (hold) / Slide while running";
   return name;
 }
 export function movementHint(label: (action: PlayerAction) => string | null) {
-  return `${label("run")} run · ${label("slide")} slide while running · ${label("dash")} · Shared charge`;
+  return `${label("run")} run · Hold ${label("slide")} to crouch · Tap while moving to dash or running to slide · Shared charge`;
 }

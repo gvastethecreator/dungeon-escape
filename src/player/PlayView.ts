@@ -37,7 +37,7 @@ export interface PlayViewFrame {
   /** `active`, and the run has not ended. */
   handsActive: boolean;
   reducedMotion: boolean;
-  player: FirstPersonMotionInput & { readonly speed: number };
+  player: FirstPersonMotionInput & { readonly speed: number; readonly sliding?: boolean };
   justExhausted: boolean;
   threatDistance: number | null;
   torchFuel: number;
@@ -183,7 +183,8 @@ export class PlayView {
       fire < 0 ? 0 : fire < 1 ? -fire * 0.83 : 1.62 * Math.max(0, 1 - (fire - 1) * 2.2);
     const jump = omens.elements[15]!;
     const depth = frame.player.slideDepth ?? 0;
-    this.boots.visible = handsActive && depth > 0.08;
+    this.motion.landingDip += depth * 0.047;
+    this.boots.visible = handsActive && !!frame.player.sliding && depth > 0.08;
     if (this.boots.visible) {
       const { camera } = this.ports;
       this.boots.material.color.setRGB(

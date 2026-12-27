@@ -50,62 +50,6 @@ const PROFILE_CASES: readonly {
 ];
 
 describe("input profiles", () => {
-  test("double taps require a distinct, quick release with no intervening correction", () => {
-    const m = new InputMapper();
-    const down = (k: string, t: number) => m.keyDown(k, undefined, t);
-    const dash = () => m.update(1 / 60).actions.dash.pressed;
-    for (const [key, x, y] of [
-      ["KeyW", 0, 1],
-      ["KeyA", -1, 0],
-      ["KeyS", 0, -1],
-      ["KeyD", 1, 0],
-    ] as const) {
-      down(key, 0);
-      down(key, 60);
-      expect(dash()).toBe(false);
-      m.keyUp(key, 80);
-      down(key, 220);
-      m.keyUp(key, 235);
-      const frame = m.update(1 / 60);
-      expect(frame.actions.dash.pressed).toBe(true);
-      expect([frame.dashX, frame.dashY]).toEqual([x, y]);
-      expect(dash()).toBe(false);
-      down(key, 300);
-      m.keyUp(key, 352);
-      down(key, 521);
-      expect(dash()).toBe(false);
-      m.releaseAll();
-    }
-    down("KeyA", 0);
-    m.keyUp("KeyA", 160);
-    down("KeyA", 210);
-    expect(dash()).toBe(false);
-    m.releaseAll();
-    down("KeyA", 0);
-    m.keyUp("KeyA", 56);
-    down("KeyA", 68);
-    expect(dash()).toBe(false);
-    m.releaseAll();
-    down("KeyA", 0);
-    m.keyUp("KeyA", 48);
-    down("KeyD", 75);
-    m.keyUp("KeyD", 110);
-    down("KeyA", 166);
-    expect(dash()).toBe(false);
-    m.releaseAll();
-    down("KeyW", 0);
-    down("KeyD", 10);
-    m.keyUp("KeyD", 66);
-    down("KeyD", 180);
-    expect(dash()).toBe(false);
-    m.releaseAll();
-    down("KeyS", 0);
-    m.keyUp("KeyS", 60);
-    m.setContext({ menuOpen: true });
-    m.setContext({ menuOpen: false });
-    down("KeyS", 150);
-    expect(dash()).toBe(false);
-  });
   for (const testCase of PROFILE_CASES) {
     test(`maps the ${testCase.profile} profile`, () => {
       const mapper = new InputMapper({ settings: settings(testCase.profile) });
@@ -119,12 +63,15 @@ describe("input profiles", () => {
         mapper.keyUp(key);
       }
       mapper.keyUp("ShiftRight");
-      mapper.keyDown("KeyW", undefined, 0);
-      mapper.keyUp("KeyW", 55);
-      expect(mapper.keyDown("KeyW", undefined, 164)).toBe(true);
+      mapper.update(1 / 60);
+      expect(mapper.keyDown("KeyW")).toBe(true);
+      mapper.keyDown("KeyC");
       const forward = mapper.update(1 / 60);
       expect(forward.moveY).toBe(1);
-      expect(forward.actions.dash.pressed).toBe(true);
+      expect(forward.actions.dash.pressed).toBe(false);
+      mapper.keyUp("KeyC");
+      expect(mapper.update(1 / 60).actions.dash.pressed).toBe(true);
+      expect(mapper.update(1 / 60).actions.dash.pressed).toBe(false);
       mapper.keyUp("KeyW");
 
       expect(mapper.keyDown(testCase.interactKey)).toBe(true);
