@@ -122,7 +122,7 @@ const leavings: Record<DungeonMoodId, readonly Piece[]> = {
   iron: ["planks", "sacks", "bag"],
   ash: ["rocks", "planks", "bones"],
   fungal: ["roots", "bones", "shards"],
-  frost: ["sacks", "rocks", "bag"],
+  frost: ["sacks", "rocks", "boot", "planks", "bag", "shards", "bones"],
   verdant: ["roots", "shards", "planks"],
   backrooms: ["bag", "planks", "sacks"],
   sunken: ["planks", "roots", "bowl"],
