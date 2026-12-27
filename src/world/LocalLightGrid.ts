@@ -933,6 +933,15 @@ export class LocalLightGrid {
         )
           continue;
         const distance = Math.sqrt(d2);
+        if (this.mood === "molten" && corner.fracture && distance < 6) {
+          // The hot lip is still visible up close, where the distant rim drops out.
+          const heat = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
+          this.position.set(p.x, 0.24, p.z);
+          this.color.setHex(0xff8a44);
+          // Use the existing point pool without changing the room bounce sample.
+          if (hasGridLineOfSight(dungeon, viewer, p, tile))
+            this.local(this.position, 2.8 * heat, distance);
+        }
         if (corner.rim && distance <= 4) continue;
         const visible = hasGridLineOfSight(dungeon, viewer, p, tile);
         // Even behind a jamb the source can illuminate the opposite wall.

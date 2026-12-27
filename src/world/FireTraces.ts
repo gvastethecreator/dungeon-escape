@@ -65,6 +65,22 @@ export class FireTraces {
       }
       return;
     }
+    // Hot slots on opposite flanks of the shrine, just behind the low scrap.
+    for (const seat of dungeon.decoration ?? []) {
+      if (seat.kind !== "weapon-rack" || Math.sin(seat.rot) * Math.cos(seat.rot) < 0) continue;
+      const p = gridToWorld(dungeon, seat, tile);
+      this.sources.push({
+        kind: "grate",
+        x: p.x - 0.67 * Math.sin(seat.rot),
+        y: 0.27,
+        z: p.z - 0.67 * Math.cos(seat.rot),
+        yaw: seat.rot,
+        power: 4.25,
+        radius: 2.9,
+        tint: 0xff8b40,
+        gain: 0,
+      });
+    }
     const gate = gridToWorld(dungeon, dungeon.exit, tile);
     const { yaw } = gateApproach(dungeon);
     const dx = Math.sin(yaw),
