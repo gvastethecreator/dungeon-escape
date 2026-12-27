@@ -428,7 +428,10 @@ export class ShotgunBlastVfx {
       const a = angle + j * 2.4,
         spread = 0.5 + this.random() * 1.8;
       const size = (j ? 0.014 : 0.034) + this.random() * 0.021;
-      v.set(Math.cos(a) * spread, Math.sin(a) * spread + 0.63, Math.sin(a) * spread);
+      // Spread around both tangents, including a hit on an east/west wall.
+      const radial = Math.cos(a) * spread;
+      const lateral = Math.sin(a) * spread;
+      v.set(radial, lateral + 0.63, n.x ? radial : lateral);
       v.addScaledVector(n, 1.15 + 1.77 * this.random() - v.dot(n));
       v.multiplyScalar((reduced ? 0.34 : 1) * force * (1.18 - 6 * size));
       this.stoneChip(at, v, size, j % 2 ? 0xbeb19b : 0x917e6a, delay, room);
@@ -894,6 +897,19 @@ export class ShotgunBlastVfx {
         }
         case "stone": {
           const r = size * (1 - THREE.MathUtils.smoothstep(f, 0.86, 1));
+          const slab = bit.room!.floor ?? 0;
+          const gap = box.position.y - slab;
+          // Ground the last hop with a short contact shadow from the existing pool.
+          if (gap < 0.12 && this.shadows.count < 22) {
+            const spread = r * (2.1 - 12 * gap);
+            box.position.y = slab + 0.0004;
+            box.rotation.set(-Math.PI / 2, bit.angle * 0.71, 0, "YXZ");
+            box.scale.set(spread, spread * 0.68, 1);
+            box.updateMatrix();
+            this.shadows.setMatrixAt(this.shadows.count, box.matrix);
+            this.shadows.setColorAt(this.shadows.count++, tint.setHex(0x100e0c));
+            box.position.y = slab + gap;
+          }
           const turn = bit.bounces === 3 ? 0 : bit.angle;
           box.rotation.set(turn, bit.angle * 0.71, turn * 0.46);
           box.scale.set(r * 1.27, r * 0.49, r * 0.81);
@@ -973,7 +989,8 @@ export class ShotgunBlastVfx {
       if (kind === "powder" || kind === "stone" || (kind === "mark" && bit.color === 0xffffff)) {
         const p = box.position;
         const inset = kind === "mark" ? 0.14 : 0;
-        this.grid?.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
+        if (this.grid) this.grid.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
+        else this.light.setScalar(0);
         const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
         const base = (kind === "powder" ? 0.115 : 0.064) + bounce;
         this.light.addScalar(base).lerp(fire, this.illumination * 0.81);
