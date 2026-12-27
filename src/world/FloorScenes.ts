@@ -344,6 +344,7 @@ export function dressFloor(floor: Floor) {
     variants.set(kind, variant + 1);
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
+    if (mood === "fungal" && entry && againstWall) effects.growth?.arrival(anchor.matrix);
     const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);

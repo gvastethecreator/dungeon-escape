@@ -125,6 +125,16 @@ export class LivingGrowth {
 
   constructor(private readonly mood: "verdant" | "fungal") {}
 
+  arrival(frame: THREE.Matrix4) {
+    // The arrival seat is pulled 34 cm away from its wall cell.
+    const wall = (x: number, y: number) =>
+      new THREE.Matrix4().makeTranslation(x, y, -1.54).premultiply(frame);
+    this.shelves(wall(-0.38, 0.59), 0.32, 5);
+    this.shelves(wall(0.08, 0.35), 0.26, 4);
+    this.shelves(wall(-0.84, 1.31), 0.18, 3);
+    this.shelves(wall(0.36, 0.12), 0.14, 2);
+  }
+
   gate(dungeon: DungeonData, tile: number) {
     const { yaw } = gateApproach(dungeon);
     const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
