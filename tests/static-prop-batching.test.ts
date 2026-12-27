@@ -28,7 +28,14 @@ describe("static Creation prop batching", () => {
     base.position.y = 0.1;
     cap.position.y = 0.35;
     spike.position.y = 0.75;
-    root.add(base, cap, spike);
+    const collars = new THREE.InstancedMesh(new THREE.BoxGeometry(), iron, 2);
+    collars.position.y = 0.5;
+    for (const [index, x] of [-0.3, 0.3].entries())
+      collars.setMatrixAt(
+        index,
+        new THREE.Matrix4().makeScale(0.1, 0.1, 0.1).setPosition(x, 0.6, 0),
+      );
+    root.add(base, cap, spike, collars);
 
     const batches = createStaticPropTemplateBatches(root);
 
@@ -38,11 +45,18 @@ describe("static Creation prop batching", () => {
     const stoneBatch = batches.find((batch) => batch.material === stone)!;
     stoneBatch.geometry.computeBoundingBox();
     expect(stoneBatch.geometry.boundingBox?.max.y).toBeGreaterThan(0.45);
+    const metal = batches.find((batch) => batch.material === iron)!.geometry;
+    metal.computeBoundingBox();
+    expect(metal.boundingBox!.min.x).toBeCloseTo(-0.35);
+    expect(metal.boundingBox!.max.x).toBeCloseTo(0.35);
+    expect(metal.boundingBox!.max.y).toBeCloseTo(1.15);
 
     batches.forEach((batch) => batch.geometry.dispose());
     base.geometry.dispose();
     cap.geometry.dispose();
     spike.geometry.dispose();
+    collars.geometry.dispose();
+    collars.dispose();
     stone.dispose();
     iron.dispose();
   });

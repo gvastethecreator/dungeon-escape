@@ -75,9 +75,15 @@ describe("enemy atlas runtime contract", () => {
       const animations = enemyAnimationsForMood(moodId);
       for (const kind of ENEMY_ROSTER) {
         expect(animations[kind].src).toBe(src);
-        expect(animations[kind].frames).toHaveLength(4);
+        expect(animations[kind].frames).toHaveLength(
+          moodId === "ancient" && (kind === "goblin" || kind === "carrion") ? 6 : 4,
+        );
         expect(animations[kind].size).toEqual(
-          enemyAtlasUsesAttackRows(moodId) ? [640, 3520] : [640, 1760],
+          moodId === "ancient"
+            ? [1920, 3232]
+            : enemyAtlasUsesAttackRows(moodId)
+              ? [640, 3520]
+              : [640, 1760],
         );
       }
       const file = Bun.file(new URL(`../public${src}`, import.meta.url));
@@ -86,11 +92,48 @@ describe("enemy atlas runtime contract", () => {
     }
   });
 
-  test("every biome exposes four movement and four attack frames per enemy", () => {
+  test("every biome exposes the authored movement and attack frames per enemy", () => {
     for (const moodId of listDungeonMoodIds()) {
       expect(enemyAtlasUsesAttackRows(moodId)).toBe(true);
       const sets = enemyAnimationSetsForMood(moodId);
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
+        if (moodId === "ancient") {
+          const { movement, attack } = sets[kind];
+          expect(movement.size).toEqual([1920, 3232]);
+          expect(attack?.frames).toHaveLength(index < 2 ? 6 : 4);
+          expect(attack?.loop).toBe(false);
+          if (index < 2) {
+            const turns = movement.turns!;
+            expect(turns.attack).toHaveLength(48);
+            expect(turns.idle).toHaveLength(96);
+            expect(turns.death).toHaveLength(8);
+            expect(turns.hit).toHaveLength(24);
+            expect(turns.move).toHaveLength(48);
+            for (const cell of [
+              ...turns.attack,
+              ...turns.move,
+              ...turns.idle,
+              ...turns.hit,
+              ...turns.death,
+            ]) {
+              expect(cell.x + cell.w).toBeLessThanOrEqual(1920);
+              expect(cell.y + cell.h).toBeLessThanOrEqual(3232);
+              if (cell.view === 0) expect(cell.eyes).toHaveLength(4);
+              if (cell.view >= 3 && cell.view <= 5) expect(cell.eyes).toBeUndefined();
+            }
+          }
+          expect(movement.frames[0]!.y).toBe(
+            index < 2
+              ? 960 + Math.floor((index * 23) / 12) * 160
+              : Math.floor((index - 2) / 3) * 320,
+          );
+          expect(attack!.frames[0]!.y).toBe(
+            index < 2
+              ? 960 + Math.floor((index * 23 + 6) / 12) * 160
+              : Math.floor((index - 2) / 3) * 320 + 160,
+          );
+          continue;
+        }
         expect(sets[kind].movement.size).toEqual([640, 3520]);
         expect(sets[kind].movement.frames[0]?.y).toBe(index * 320);
         expect(sets[kind].attack?.frames).toHaveLength(4);

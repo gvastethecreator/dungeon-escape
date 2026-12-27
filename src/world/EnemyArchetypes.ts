@@ -41,7 +41,7 @@ export interface EnemyArchetype {
 export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   carrion: {
     width: 1.38,
-    height: 0.95,
+    height: 0.86,
     speed: 1.55,
     detectionRange: 15,
     preferredRange: 0.78,
@@ -55,7 +55,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   goblin: {
     width: 0.88,
-    height: 1.55,
+    height: 1.42,
     speed: 1.95,
     detectionRange: 17,
     preferredRange: 0.88,
@@ -69,7 +69,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   ghost: {
     width: 0.9,
-    height: 1.95,
+    height: 1.84,
     speed: 0.92,
     detectionRange: 20,
     preferredRange: 1.5,
@@ -83,7 +83,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   ratling: {
     width: 0.95,
-    height: 1.2,
+    height: 0.9,
     speed: 1.78,
     detectionRange: 15,
     preferredRange: 0.7,
@@ -97,7 +97,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   husk: {
     width: 0.78,
-    height: 1.95,
+    height: 1.78,
     speed: 0.72,
     detectionRange: 14,
     preferredRange: 1.1,
@@ -125,7 +125,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   "zombie-orc": {
     width: 1.35,
-    height: 2.2,
+    height: 2.18,
     speed: 0.76,
     detectionRange: 16,
     preferredRange: 1.2,
@@ -139,7 +139,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   spider: {
     width: 1.55,
-    height: 0.75,
+    height: 0.68,
     speed: 1.68,
     detectionRange: 16,
     preferredRange: 0.72,
@@ -153,7 +153,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   "bone-slime": {
     width: 1.25,
-    height: 1,
+    height: 0.8,
     speed: 0.82,
     detectionRange: 15,
     preferredRange: 1.02,
@@ -167,7 +167,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   "white-eyed-shadow": {
     width: 0.82,
-    height: 1.95,
+    height: 1.88,
     speed: 1.18,
     detectionRange: 20,
     preferredRange: 1.72,
@@ -181,7 +181,7 @@ export const ENEMY_ARCHETYPES: Readonly<Record<EnemyKind, EnemyArchetype>> = {
   },
   "carrion-stalker": {
     width: 1.48,
-    height: 1.08,
+    height: 1.1,
     speed: 1.74,
     detectionRange: 16,
     preferredRange: 0.7,
@@ -278,7 +278,7 @@ export interface EnemyVisualBodySize {
   height: number;
 }
 
-/** Stable body size measured from the approved identity anchor for this biome. */
+/** One world height per kind. Visible width follows the shipped pose. */
 export function getEnemyVisualBodySize(
   kind: EnemyKind,
   moodId: DungeonMoodId | string = "ash",
@@ -288,7 +288,8 @@ export function getEnemyVisualBodySize(
     const fallback = ENEMY_ARCHETYPES[kind];
     return { width: fallback.width, height: fallback.height };
   }
-  return { width: metric[0], height: metric[1] };
+  const height = ENEMY_ARCHETYPES[kind].height;
+  return { width: (height * metric.width) / metric.height[0]!, height };
 }
 
 export function getEnemySpriteRenderMetrics(
@@ -299,13 +300,12 @@ export function getEnemySpriteRenderMetrics(
   const sprite = metric
     ? {
         frameSize: ENEMY_VISUAL_METRIC_FRAME_SIZE,
-        opaqueWidth: metric[2],
-        opaqueHeight: metric[3],
-        topPadding: metric[4],
-        bottomPadding: metric[5],
+        opaqueHeight: metric.height[0]!,
+        topPadding: ENEMY_VISUAL_METRIC_FRAME_SIZE - metric.height[0]! - metric.bottom[0]!,
+        bottomPadding: metric.bottom[0]!,
       }
     : ENEMY_SPRITE_METRICS[kind];
-  const body = getEnemyVisualBodySize(kind, moodId);
+  const body = ENEMY_ARCHETYPES[kind];
   // Every atlas frame is square and contains square pixels. Use one world scale
   // for both axes so the billboard never stretches the authored silhouette.
   const planeSize = body.height / (sprite.opaqueHeight / sprite.frameSize);
@@ -315,6 +315,35 @@ export function getEnemySpriteRenderMetrics(
     bottomPaddingRatio: sprite.bottomPadding / sprite.frameSize,
     topPaddingRatio: sprite.topPadding / sprite.frameSize,
   };
+}
+
+// Phoenix lethality belongs to each biome's roster. Texture padding and
+// presentation scale must not promote a kill to a stagger or vice versa.
+export function vulnerableToPhoenix(kind: EnemyKind, mood: DungeonMoodId): boolean {
+  switch (kind) {
+    case "bone-slime":
+    case "carrion-stalker":
+      return true;
+    case "goblin":
+      return mood === "molten" || mood === "frost";
+    case "carrion":
+      return mood !== "grim";
+    case "ratling":
+      return mood !== "verdant";
+    case "imp":
+      return mood !== "grim" && mood !== "verdant";
+    case "spider":
+      return mood !== "grim" && mood !== "verdant" && mood !== "ash" && mood !== "backrooms";
+    default:
+      return false;
+  }
+}
+
+// Three routing lanes fit across a tile. Keep the torso inside the lane,
+// excluding weapons and outstretched arms.
+export const MAX_ENEMY_FOOT_RADIUS = 0.32;
+export function enemyFootRadius(kind: EnemyKind): number {
+  return Math.min(MAX_ENEMY_FOOT_RADIUS, Math.max(0.2, ENEMY_ARCHETYPES[kind].height * 0.18));
 }
 
 export interface EnemyMotion {

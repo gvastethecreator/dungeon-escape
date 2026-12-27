@@ -1,12 +1,37 @@
+import { hasStoneRelief } from "./SurfaceWear";
 import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
+import type { DungeonMoodId } from "../systems/DungeonMood";
 import { roomTheme } from "./RoomArtDirection";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
 import type { DungeonMaterials } from "./MaterialLibrary";
 
+/** Only kept between building the shell and placing the wall fixtures on one floor. */
+export class WallSoot {
+  private readonly panels = new Map<string, { wear: Float32Array; index: number }>();
+
+  private key(wall: GridCell, dx: number, dy: number): string {
+    return `${wall.x},${wall.y},${dx},${dy}`;
+  }
+
+  register(face: WallFaceSeat, wear: Float32Array, instance: number): void {
+    this.panels.set(this.key(face.cell, face.intoDx, face.intoDy), {
+      wear,
+      index: instance * 2 + 1,
+    });
+  }
+
+  mark(wall: GridCell, floor: GridCell): void {
+    const panel = this.panels.get(this.key(wall, floor.x - wall.x, floor.y - wall.y));
+    if (panel) panel.wear[panel.index] = 1;
+  }
+}
+
 interface ShellOptions {
+  soot: WallSoot;
+  mood: DungeonMoodId;
   tileSize: number;
   wallHeight: number;
   surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
@@ -58,6 +83,17 @@ export function buildResidentShell(
     options.wallHeight,
     options.tileSize,
   );
+
+  // About 6.24 m of continuous masonry by 5.23 m. The full wall height
+  // stays within one tile so runoff always follows the courses downward.
+  const weathered = hasStoneRelief(options.mood);
+  const scale = weathered ? 0.62 : 1;
+  if (weathered) {
+    const uv = wallFaceTemplate.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);
+    }
+  }
 
   // Clone only the base surface templates per theme (instance UV attrs differ).
   // makeInstance reuses scratch matrices so tile fills do not allocate per cell.
@@ -142,12 +178,17 @@ export function buildResidentShell(
     for (const [chunkKey, chunkFaces] of groupBySpatialChunk(themeFaces, (face) => face.cell)) {
       const wallOffsets = new Float32Array(chunkFaces.length * 2);
       const wallGeometry = wallFaceTemplate.clone();
+      const wear = new Float32Array(chunkFaces.length * 2);
       chunkFaces.forEach((face, instance) => {
         const uv = dungeonWallUvOffset(face.cell, face.intoDx, face.intoDy);
-        wallOffsets[instance * 2] = uv[0];
-        wallOffsets[instance * 2 + 1] = uv[1];
+        wallOffsets[instance * 2] = uv[0] * scale;
+        if (weathered) {
+          // Signed wetness selects moss, submerged algae or dry volcanic ash.
+          wear[instance * 2] = options.mood === "molten" ? -1 : options.mood === "sunken" ? 2 : 1;
+          options.soot.register(face, wear, instance);
+        }
       });
-      setTileUvOffsets(wallGeometry, wallOffsets);
+      setTileUvOffsets(wallGeometry, wallOffsets, wear);
 
       const walls = new THREE.InstancedMesh(
         wallGeometry,
@@ -267,7 +308,12 @@ function createFloorTileGeometry(footprint: number): THREE.BoxGeometry {
 }
 
 /** Attach per-instance UV offsets (geometry must not be shared across meshes). */
-function setTileUvOffsets(geometry: THREE.BufferGeometry, offsets: Float32Array): void {
+function setTileUvOffsets(
+  geometry: THREE.BufferGeometry,
+  offsets: Float32Array,
+  wear = new Float32Array(offsets.length),
+): void {
+  geometry.setAttribute("aWallWear", new THREE.InstancedBufferAttribute(wear, 2));
   geometry.setAttribute("aTileUvOffset", new THREE.InstancedBufferAttribute(offsets, 2));
 }
 
@@ -317,7 +363,7 @@ export function collectBoundaryWalls(dungeon: DungeonData): GridCell[] {
 }
 
 /** Resolve authored room material for a floor cell. */
-function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
+export function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
   const room = dungeon.rooms.find(
     (candidate) =>
       cell.x >= candidate.x &&

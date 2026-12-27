@@ -81,7 +81,7 @@ describe("play step presentation", () => {
       },
       {
         playPickup: true,
-        pickup: { label: "Pump shotgun" },
+        pickup: { label: "Shotgun" },
         phoenixRevive: true,
         flash: "event",
       },

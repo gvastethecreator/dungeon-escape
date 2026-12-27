@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Supply } from "../game/ItemRules";
-import type { StaticChestActor } from "./StaticDungeonActorTypes";
 
 // A single draw per rigid part. Exchange these stand-ins at the model boundary.
 function carving() {
@@ -95,74 +94,13 @@ export function supplyModel(kind: Supply) {
   }
   return mesh(kind);
 }
-
-export function attachEye(chest: StaticChestActor) {
-  const frame = carving(),
-    iris = carving(),
-    teeth = carving(),
-    jaw = carving();
-  const oval = (x: number, y: number, z: number) =>
-    new THREE.SphereGeometry(1, 14, 8).scale(x, y, z);
-  frame.piece(oval(0.22, 0.166, 0.091), brass, 0, 0, -0.066);
-  frame.piece(oval(0.211, 0.155, 0.059), gold, 0, 0, 0);
-  frame.piece(oval(0.199, 0.147, 0.064), ebony, 0, 0, 0.017);
-  frame.piece(oval(0.167, 0.098, 0.058), 0xffb437, 0, 0, 0.036);
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const x = s * (0.24 + i * 0.111);
-      teeth.piece(
-        new THREE.ConeGeometry(0.054, i === 1 ? 0.197 : 0.144, 5),
-        0xffddaa,
-        x,
-        0.646,
-        0.33,
-      );
-      jaw.piece(
-        new THREE.ConeGeometry(0.063, i === 1 ? 0.251 : 0.187, 5).rotateX(Math.PI),
-        0xffeac4,
-        x,
-        -0.046,
-        0.68,
-      );
-    }
-  }
-  iris.piece(oval(0.061, 0.088, 0.018), 0xa63913, 0, 0, 0);
-  iris.piece(oval(0.022, 0.078, 0.02), 0x130907, 0, 0, 0.004);
-  iris.piece(oval(0.013, 0.016, 0.006), 0xfffadb, -0.016, 0.039, 0.022);
-  const eye = frame.mesh("Watcher"),
-    pupil = iris.mesh("Slit pupil"),
-    lower = teeth.mesh("Lower fangs"),
-    fangs = jaw.mesh("Fangs");
-  eye.position.set(0, 0.524, 0.561);
-  eye.rotation.x = -0.54;
-  eye.add(pupil);
-  chest.root.add(eye, lower);
-  chest.lid.add(fangs);
-  lower.visible = fangs.visible = false;
-  const blood = carving();
-  blood.piece(oval(0.036, 0.052, 0.036), 0xe3191f, 0, 0, 0);
-  blood.piece(new THREE.ConeGeometry(0.031, 0.085, 6), 0xf2251a, 0, 0.061, 0);
-  blood.piece(oval(0.011, 0.014, 0.008), 0xff9683, -0.016, 0.012, 0.03);
-  const drop = blood.mesh("Bite blood");
+export function biteDrop() {
+  const { piece, mesh } = carving();
+  piece(new THREE.SphereGeometry(0.036, 12, 8).scale(1, 1.45, 1), 0xe3191f, 0, 0, 0);
+  piece(new THREE.ConeGeometry(0.031, 0.085, 6), 0xf2251a, 0, 0.061, 0);
+  piece(new THREE.SphereGeometry(0.011, 8, 6), 0xff9683, -0.016, 0.012, 0.03);
+  const drop = mesh("Bite blood");
   drop.visible = false;
   drop.userData.vfxOnly = true;
-  chest.root.add(drop);
-  const local = new THREE.Vector3();
-  return {
-    eye,
-    drop,
-    lower,
-    fangs,
-    age: -1,
-    bitten: false,
-    watch(player: THREE.Vector3Like) {
-      eye.worldToLocal(local.copy(player));
-      pupil.position.set(
-        0.073 * Math.tanh(local.x),
-        0.019 * Math.tanh(local.y),
-        0.094 - 0.016 * Math.abs(Math.tanh(local.x)),
-      );
-    },
-  };
+  return drop;
 }
-export type ChestEye = ReturnType<typeof attachEye>;

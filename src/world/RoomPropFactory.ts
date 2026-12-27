@@ -32,37 +32,33 @@ const IMAGE_SCULPTED_FAMILIES = new Set<ImageSculptedPropFamily>([
   "ritual-table",
   "ossuary-cabinet",
 ]);
-const METRIC_PROP_FAMILIES = new Set([
-  "table",
-  "bench",
-  "chair",
-  "bookshelf",
-  "crates",
-  "barrels",
-  "coffin",
-  "sarco",
-  "urns",
-  "weapon-rack",
-  "lectern",
-  ...IMAGE_SCULPTED_FAMILIES,
-]);
+// Multipliers for the assembled meshes. Limit seed variation so seats still
+// fit under tables and a shelf stays within reach across rooms.
+const FURNITURE_SCALE: Partial<Record<RoomProp["kind"], number>> = {
+  table: 0.75,
+  "ritual-table": 0.75,
+  bench: 0.695,
+  chair: 0.695,
+  "high-chair": 0.9,
+  bookshelf: 0.82,
+  "ossuary-cabinet": 0.95,
+  crates: 0.8,
+  barrels: 1,
+  coffin: 0.86,
+  sarco: 0.86,
+  "weapon-rack": 1,
+  lectern: 0.81,
+  shrine: 0.81,
+  reliquary: 0.706,
+};
 
 export function getRoomPropScale(prop: RoomProp): number {
   const source = prop.scale ?? 1;
-  // The source table is 1.03 m high and the bench 0.66 m at unit scale.
-  if (
-    prop.kind === "table" ||
-    prop.kind === "chair" ||
-    prop.kind === "bench" ||
-    prop.kind === "ritual-table"
-  ) {
-    return THREE.MathUtils.clamp(source, 0.96, 1.04) * 0.75;
-  }
+  const furniture = FURNITURE_SCALE[prop.kind];
+  if (furniture !== undefined) return THREE.MathUtils.clamp(source, 0.96, 1.04) * furniture;
   if (prop.kind === "urns") return THREE.MathUtils.clamp(source, 0.9, 1.08) * 0.51;
   if (prop.kind === "bones") return THREE.MathUtils.clamp(source, 0.8, 1.08) * 0.67;
   if (prop.kind === "grave") return THREE.MathUtils.clamp(source, 0.9, 1.06) * 0.75;
-  if (METRIC_PROP_FAMILIES.has(prop.kind)) return THREE.MathUtils.clamp(source, 0.9, 1.12);
-  if (prop.kind === "reliquary") return THREE.MathUtils.clamp(source, 0.74, 0.86);
   if (prop.kind === "pillar") return THREE.MathUtils.clamp(source, 0.78, 1.05);
   if (["debris", "roots", "moss", "crack"].includes(prop.kind))
     return THREE.MathUtils.clamp(source, 0.55, 1.3);

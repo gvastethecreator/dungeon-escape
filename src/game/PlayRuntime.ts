@@ -276,7 +276,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
         keysTotal: worldUpdate.keysTotal,
         gateOpen: worldUpdate.gateOpen,
         resolveGain: worldUpdate.resolveGain,
-        damage: worldUpdate.damage,
+        damage: worldUpdate.gateDescent ? 0 : worldUpdate.damage,
         reachedLockedExit: worldUpdate.reachedLockedExit,
         reachedOpenExit: input.openGateLeadsToEscape && worldUpdate.gateDescent,
         phoenixCharges: worldUpdate.phoenixCharges,

@@ -1,6 +1,10 @@
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
+import { createTransit } from "./player/GateTransit";
+import { inlay } from "./world/KeyKit";
+import { GateWalk } from "./player/GateWalk";
+import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -204,15 +208,16 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { crossThreshold } from "./ui/Threshold";
+import { turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
-import { FEEL } from "./game/PaceTuning";
+import { FEEL, PACE } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
 import { createRendererInspector, type RendererDiagnostics } from "./debug/RendererInspector";
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { movementHint } from "./input/actionNames";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -225,7 +230,7 @@ import {
   showObjectiveBanner,
   showPickupFeedback,
 } from "./ui/PlayBanners";
-import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
+import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
 const launchConfig = parseLaunchConfiguration(window.location.search);
@@ -408,6 +413,9 @@ const compositeReady =
         (error: unknown) => ({ error }),
       ))
     : null;
+// Queue the neutral environment before constructing the map. LightingRig
+// applies the biome intensity when the mood arrives, regardless of order.
+const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 const itemBreaks = new ItemBreaks(audio);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -424,11 +432,16 @@ const displayLab = createDisplayPostFxLab({
 });
 
 const playerPosition = new THREE.Vector3();
+const walk = new GateWalk();
+const movementOrigin = new THREE.Vector3();
 const audioForward = new THREE.Vector3();
 const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
 let torchWall = 0;
+const spill = new THREE.Color();
+let warmth = 0,
+  displayedWarmth = -1;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -503,8 +516,7 @@ window.addEventListener(
   },
   true,
 );
-const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
-  audio.playHurt(id, id === "frost" ? 0.55 : 1);
+const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -538,6 +550,11 @@ const runIntroLoadTraces = new WeakMap<RunIntroRequest, DungeonLoadTrace>();
 let activeRunIntroTrace: DungeonLoadTrace | undefined;
 let regenerateTimer = 0;
 let currentThreatDistance: number | null = null;
+let chargeSpent = false;
+function heartbeat(strength: number) {
+  audio.pulse(strength);
+  if (mapper.usingPad && strength < 1) mapper.rumble(strength * 0.15, strength * 0.09, 62);
+}
 type EditorSurface = "runtime" | "undercroft";
 /** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
 let undercroftMap: MapDocument | null = null;
@@ -573,8 +590,16 @@ async function openUndercroft(): Promise<void> {
 
 const controller = new FirstPersonController(camera, elements.scene, {
   lockedGate: () => world.getLockedGateCollider(),
-  constrainMovement: (start, end, push) =>
-    world.getActiveEnemyRuntime()?.neighbours.constrain(start, end, push),
+  constrainMovement: (start, end, push, delta, eyeHeight) => {
+    const runtime = world.getActiveEnemyRuntime();
+    return runtime?.neighbours.constrain(
+      runtime.localPlayerPosition(start),
+      end,
+      push,
+      delta,
+      eyeHeight,
+    );
+  },
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
   sprintMultiplier: PLAYER_SPRINT_MULT,
@@ -591,7 +616,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       toggleMap(false);
       pause.suppressOnUnlock = true;
     }
-    if (mapRebuildPending) return;
+    if (mapRebuildPending && !walk.active) return;
     pause.onLockChange(locked, locked ? COPY.status.exploring(controls.actionLabel) : message);
   },
 });
@@ -604,7 +629,7 @@ const pause = new PauseSession({
       return engineMode;
     },
     get playing() {
-      return !mapRebuildPending && playRuntime.state().runMode === "playing";
+      return walk.active || (!mapRebuildPending && playRuntime.state().runMode === "playing");
     },
     get kicker() {
       return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;
@@ -1103,6 +1128,7 @@ function setRunIntroStatus(statusText: string): void {
 /** True when a load cover is up so yielding cannot flash the unfinished scene. */
 function isMapLoadCovered(): boolean {
   return (
+    gateTransitionPending ||
     isSceneFadeCovering() ||
     isRunIntroActive() ||
     elements.welcomeScreen.getAttribute("aria-busy") === "true"
@@ -1133,6 +1159,7 @@ const runIntroDirector = new RunIntroDirector({
     if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
+    if (forcedPlayMoodId) showMetal(forcedPlayMoodId);
     setWelcomeTransitionBusy(false);
     controller.setEnabled(false);
     closeEndOverlay();
@@ -1268,6 +1295,7 @@ function startPlayWithSeed(
   seed: string,
   options: { runSource?: RunSource } = {},
 ): Promise<RunIntroResult> {
+  audio.startPlayerRun();
   const normalizedSeed = seed.trim() || makeSeed();
   // Both New Game and Hall replays use the biome's campaign layout.
   if (options.runSource === "campaign" && forcedPlayMoodId)
@@ -1369,7 +1397,7 @@ async function refreshLeaderboard(): Promise<void> {
   elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
   const hallToggleLabel = elements.welcomeHallToggle.firstElementChild;
   const hallToggleArrow = elements.welcomeHallToggle.lastElementChild;
-  if (hallToggleLabel) hallToggleLabel.textContent = "VIEW HALL";
+  if (hallToggleLabel) hallToggleLabel.textContent = "Hall of Escapes";
   if (hallToggleArrow) hallToggleArrow.textContent = "→";
   try {
     const response = await loadLeaderboard();
@@ -1377,7 +1405,7 @@ async function refreshLeaderboard(): Promise<void> {
     playerBiomeStars = response.playerBiomeStars ?? {};
     syncWelcomeArt();
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = response.entries.length <= 3;
+    elements.welcomeHallToggle.hidden = response.entries.length === 0;
     elements.leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -1419,7 +1447,7 @@ function canEnablePlayController(): boolean {
     engineMode === "play" &&
     !pause.open &&
     !elements.displayPostFxLab.open &&
-    playRuntime.state().runMode === "playing"
+    (walk.active || playRuntime.state().runMode === "playing")
   );
 }
 
@@ -1502,7 +1530,7 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
   let start = performance.now();
   for (const map of maps) {
     gl.initTexture(map);
-    if (performance.now() - start > 18) {
+    if (performance.now() - start > (gateTransitionPending ? 6 : 18)) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1547,7 +1575,10 @@ function startRendererWarmup(
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
         const drawStartedAt = performance.now();
-        await Promise.all([lighting.bindEnvironment(renderer), povPost.grainReady]);
+        await Promise.all([
+          initialEnvironment ?? lighting.bindEnvironment(renderer),
+          povPost.grainReady,
+        ]);
         await yieldMapLoadFrame();
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         if (
@@ -1557,7 +1588,15 @@ function startRendererWarmup(
         ) {
           const [composite] = await Promise.all([
             compositeReady,
-            povPost.compileAsync(renderer, scene, camera),
+            gateTransitionPending && webGlRenderer
+              ? povPost.compileNextFloor(
+                  webGlRenderer,
+                  scene,
+                  camera,
+                  () => waitAnimationFrames(1),
+                  () => isCurrentRendererWarmup(sequence, trace),
+                )
+              : povPost.compileAsync(renderer, scene, camera),
             webGlRenderer &&
               uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
           ]);
@@ -1616,12 +1655,35 @@ function startRendererWarmup(
   window.requestAnimationFrame(runWarmup);
 }
 
+function showRunHint() {
+  let first = false;
+  if (playerProfile && !playerProfile.hasCompletedRun) {
+    try {
+      const key = "dungeon-escape:movement-hint";
+      first = !localStorage.getItem(key);
+      if (first) localStorage.setItem(key, "seen");
+    } catch {
+      /* Private storage may be disabled. The guide stays available. */
+    }
+  }
+  if (first)
+    elements.mapToggle.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
+      5400,
+    );
+  const text = first
+    ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
+    : COPY.objective.intro;
+  showObjectiveBanner(text, "hunt", first ? 5400 : 3400, 1500);
+}
+
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
 // without this guard it rebuilds the full QuestSnapshot + toggles DOM classes even
 // when no key/gate state changed. We compare the cheap quest getters instead.
 
 function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
+  prepareDescent();
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
@@ -1669,6 +1731,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  cancelWalk();
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
@@ -1702,6 +1765,7 @@ function rebuildCurrentMap(): Promise<DungeonRuntimeState> {
 
 /** Rebuild the current seed from the pause menu (same as R while options open). */
 function restartCurrentMap(): void {
+  audio.startPlayerRun();
   void audio.unlock();
   pause.endTouch();
   resetCampaignClear();
@@ -1715,6 +1779,7 @@ function restartCurrentMap(): void {
 
 /** Leave play and open the welcome screen without wiping the continue save. */
 function returnToMainScreen(): void {
+  cancelWalk();
   runIntroDirector.cancel();
   void audio.unlock();
   pause.endTouch();
@@ -1723,7 +1788,7 @@ function returnToMainScreen(): void {
   localRunSave.flush();
   const save = readLocalRunSave();
   if (canContinueLocalRun(save)) {
-    setContinueCandidate(save.state, "Saved descent ready.", {
+    setContinueCandidate(save.state, "", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
       biomeId:
@@ -1811,6 +1876,12 @@ function applyAtmosphereFromParams(): void {
 
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
+  if (runSource === "campaign") {
+    document.body.dataset.biomeId = mood.id;
+    runMetal(mood.id);
+  }
+  itemBreaks.ancient = mood.id === "ancient";
+  elements.pickupFeedback.classList.toggle("model-label", itemBreaks.ancient);
   lighting.applyMood(mood);
   povPost.setMood(mood.id);
   playView.setMood(mood);
@@ -1904,11 +1975,21 @@ let lastUiClickAt = 0;
 /** Light global UI SFX so menus, toggles, and pickers feel like a game shell. */
 function wireInterfaceSounds(): void {
   document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail !== 0) return;
+      const target = resolveUiSoundTarget(event.target);
+      if (target && !target.closest("#map-toggle, .touch-controls"))
+        playCue(resolveUiClickCue(target));
+    },
+    true,
+  );
+  document.addEventListener(
     "pointerdown",
     (event) => {
       if (event.button !== 0) return;
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const now = performance.now();
       if (now - lastUiClickAt < 40) return;
       lastUiClickAt = now;
@@ -1921,7 +2002,7 @@ function wireInterfaceSounds(): void {
     "pointerover",
     (event) => {
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const cue = resolveUiHoverCue(target);
       if (!cue) return;
       if (lastUiHoverTarget === target) return;
@@ -2009,8 +2090,8 @@ function triggerDamageFeedback(
     else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
     else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
   }
-  elements.healthOrb.dataset.damageKind = washKind;
-  spawnOrbBloodSplash();
+  elements.playVitals.dataset.damageKind = washKind;
+  heart.hit();
 }
 
 function applyCameraSettings(): void {
@@ -2277,14 +2358,26 @@ async function activateDungeon(
   // Never self-own a cover-and-wait here: that deadlocked first-map loads when
   // the warmup rAF and the waiter both stalled behind the same fade.
   // Only re-show the spinner while a black cover is already up for a real build.
-  if (isMapLoadCovered()) setSceneLoaderVisible(true);
+  if (isMapLoadCovered() && !gateTransitionPending) setSceneLoaderVisible(true);
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
+  let sliceStarted = loadStartedAt;
   const yieldIfCovered = async (): Promise<void> => {
-    if (isMapLoadCovered()) await yieldMapLoadFrame();
+    if (gateTransitionPending) {
+      if (performance.now() - sliceStarted < 9) return;
+      await waitAnimationFrames(1);
+      sliceStarted = performance.now();
+      return;
+    }
+    // Several small scene steps fit between paints. Yield once per time
+    // budget instead of spending a frame on every generator boundary.
+    if (!isMapLoadCovered() || performance.now() - sliceStarted < 12) return;
+    await yieldMapLoadFrame();
+    sliceStarted = performance.now();
   };
 
   clearThreat();
+  if (!gateTransitionPending) releasePassage();
   dungeon = nextDungeon;
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -2321,7 +2414,7 @@ async function activateDungeon(
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.healthOrb.dataset.damageKind = "enemy";
+  elements.playVitals.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
   trace?.begin("atmosphere");
@@ -2335,6 +2428,7 @@ async function activateDungeon(
   await yieldIfCovered();
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon);
+  world.setDestination(openGateLeadsToEscape(), destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
@@ -2355,6 +2449,7 @@ async function activateDungeon(
         : undefined,
     );
   }
+  audio.preparePlayerLines(world.isShotgunEquipped, world.isPhoenixArmed);
   if (options.restore?.playerPose) syncDomainExplore();
   controller.setEnabled(canEnablePlayController());
   setEditorStatus(
@@ -2370,7 +2465,7 @@ async function activateDungeon(
   hurt = new HurtState();
   deathBlood.clear();
   resetVitalsHud();
-  updateDashHud(1);
+  chargeSpent = false;
   playView.reset();
   powerMoment.reset();
   if (!gateTransitionPending) itemBreaks.reset(world);
@@ -2386,7 +2481,7 @@ async function activateDungeon(
   updateObjective();
   // Intro objective: appears at run start, then fades so the scene stays clean.
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -2427,6 +2522,7 @@ async function buildDungeon(
     restore?: RunResumeActivationPlan;
     params?: Readonly<DungeonParams>;
     activeFloor?: number;
+    prepared?: Promise<DungeonData>;
   } = {},
   trace?: DungeonLoadTrace,
 ): Promise<DungeonRuntimeState> {
@@ -2456,7 +2552,9 @@ async function buildDungeon(
         0,
         options.restore?.generation.activeFloor ?? options.activeFloor ?? 0,
       );
-      if (undercroftMap) {
+      if (options.prepared) {
+        generated = await options.prepared;
+      } else if (undercroftMap) {
         generated = importMap(exportMap(undercroftMap)).present.dungeon;
       } else {
         const moodId =
@@ -2571,6 +2669,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   runHud.resetTimer();
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
+  world.setDestination(openGateLeadsToEscape(), destinationMood());
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);
@@ -2702,7 +2801,7 @@ function setEngineMode(
     runtimeState.quest.isRunning &&
     !runtimeState.quest.gateOpen
   ) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else if (nextMode !== "play") {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -2717,8 +2816,15 @@ function setEngineMode(
 }
 
 function toggleMap(forceExpanded = !mapExpanded): void {
-  mapExpanded = forceExpanded;
-  elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+  if (mapExpanded !== forceExpanded) {
+    const from = elements.mapPanel.getBoundingClientRect();
+    mapExpanded = forceExpanded;
+    elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+    turnMap(elements.mapPanel, elements.minimap, from);
+    refreshMinimapViewport();
+    drawMap(true);
+    playCue(mapExpanded ? "uiSelect" : "uiBack");
+  }
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
   mapper.setContext({ mapExpanded });
   syncControlLabels(mapExpanded);
@@ -2733,9 +2839,10 @@ function makeSeed(): string {
 function refreshMinimapViewport(): void {
   // Measure once here instead of on every minimap redraw (which fires on each
   // cell change). Called from resize() and at boot.
-  const bounds = elements.minimap.getBoundingClientRect();
-  minimapViewport.width = bounds.width;
-  minimapViewport.height = bounds.height;
+  if (!elements.playHud.offsetWidth) return;
+  const scale = elements.playHud.getBoundingClientRect().width / elements.playHud.offsetWidth;
+  minimapViewport.width = elements.minimap.clientWidth * scale;
+  minimapViewport.height = elements.minimap.clientHeight * scale;
   minimapViewport.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 }
 
@@ -3066,7 +3173,6 @@ elements.runSelect.addEventListener("change", () => {
   })();
 });
 elements.welcomeNew.addEventListener("click", () => {
-  if (elements.bootScreen.hidden) crossThreshold(elements.welcomeNew, true);
   void audio.unlock();
   showBiomePicker();
 });
@@ -3079,7 +3185,7 @@ elements.welcomeHallToggle.addEventListener("click", () => {
   elements.welcomeHallToggle.setAttribute("aria-expanded", String(expanded));
   const label = elements.welcomeHallToggle.firstElementChild;
   const arrow = elements.welcomeHallToggle.lastElementChild;
-  if (label) label.textContent = expanded ? "HIDE HALL" : "VIEW HALL";
+  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
   if (arrow) arrow.textContent = expanded ? "↑" : "→";
   syncWelcomeMusic();
 });
@@ -3281,6 +3387,14 @@ function onMusicToggleClick(): void {
 }
 elements.musicToggle.addEventListener("click", onMusicToggleClick);
 elements.welcomeMusicToggle.addEventListener("click", onMusicToggleClick);
+function syncPlayerLinesToggle() {
+  setToggleValue(elements.playerLinesToggle, userSettings.playerLines, "ON", "OFF");
+}
+elements.playerLinesToggle.addEventListener("click", () => {
+  updateUserSettings({ playerLines: !userSettings.playerLines });
+  syncPlayerLinesToggle();
+});
+syncPlayerLinesToggle();
 elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
@@ -3336,10 +3450,10 @@ const playInput = bindPlayInput({
       return engineMode;
     },
     get rebuilding() {
-      return mapRebuildPending;
+      return mapRebuildPending && !walk.active;
     },
     get playable() {
-      return canEnablePlayController();
+      return walk.active ? !pause.open : canEnablePlayController();
     },
     get mapExpanded() {
       return mapExpanded;
@@ -3365,51 +3479,111 @@ function openGateLeadsToEscape(): boolean {
   return runSource !== "campaign" || !nextBiomeId(resolveActiveMood(dungeon).id);
 }
 
-async function descendFloor(): Promise<DungeonRuntimeState> {
-  if (gateTransitionPending || mapRebuildPending || !dungeon) return getRuntimeState();
-  const currentDungeon = dungeon;
-  const currentMoodId = resolveActiveMood(currentDungeon).id;
-  const floorIndex = currentDungeon.floor?.index ?? 0;
-  const floorCount = currentDungeon.floor?.count ?? biomeCampaignFloorCount(currentMoodId);
-  const nextFloorIndex =
-    runSource === "campaign" && floorIndex + 1 < floorCount ? floorIndex + 1 : null;
-  const nextBiome =
-    runSource === "campaign" && nextFloorIndex === null ? nextBiomeId(currentMoodId) : null;
-  if (nextFloorIndex === null && !nextBiome) return getRuntimeState();
+function destinationMood() {
+  const mood = resolveActiveMood(dungeon!).id;
+  const floor = dungeon!.floor;
+  return floor && floor.index + 1 < floor.count ? mood : (nextBiomeId(mood) ?? mood);
+}
+
+let preparedDescent: ReturnType<typeof planDescent> | undefined;
+let passage: ReturnType<DungeonWorld["enterPassage"]> | undefined;
+let nextFloorReady = false;
+
+function planDescent(source: DungeonData) {
+  const current = resolveActiveMood(source).id;
+  const mood = destinationMood();
+  const changingBiome = mood !== current;
+  const rootSeed = changingBiome ? makeSeed() : (source.floor?.rootSeed ?? source.seed);
+  const activeFloor = changingBiome ? 0 : (source.floor?.index ?? 0) + 1;
+  const params = changingBiome ? biomeCampaignParams(mood) : generationParams;
+  const transit = createTransit(elements.scene, camera, world.gateTextures(mood), inlay[mood], {
+    seed: rootSeed,
+    params,
+    activeFloor,
+    floorCount: biomeCampaignFloorCount(mood),
+  });
+  return { source, current, mood, rootSeed, activeFloor, params, transit };
+}
+
+function prepareDescent() {
+  if (
+    !dungeon ||
+    gateTransitionPending ||
+    openGateLeadsToEscape() ||
+    preparedDescent?.source === dungeon
+  )
+    return;
+  const plan = planDescent(dungeon);
+  preparedDescent = plan;
+  void plan.transit.prepared.catch((error) => {
+    if (preparedDescent !== plan) return;
+    cancelWalk();
+    returnToMainScreen();
+    console.error("Gate preparation failed", error);
+  });
+}
+
+// The player has cleared the grille. Only now may the old world be released.
+// Keep the stair and its camera independent until the first usable frame.
+async function descendFloor() {
+  prepareDescent();
+  const plan = preparedDescent;
   const resume = captureLocalRunResume();
-  if (!resume) return getRuntimeState();
-  const domain = currentDomainSave();
-  itemBreaks.cross(world);
-  if (world.isShotgunEquipped) elements.sceneFade.classList.add("is-jammed");
+  if (!plan || !resume) throw new Error("Missing gate descent state");
+  const { current, mood, rootSeed, activeFloor, params, transit } = plan;
+  const restore = planGateDescentRestore(currentDomainSave(), resume, {
+    rootSeed,
+    activeFloor,
+    campaignBiomeId: mood,
+  });
   gateTransitionPending = true;
-  try {
-    await rebuildDungeonCovered(async () => {
-      if (nextFloorIndex !== null) {
-        const rootSeed = currentDungeon.floor?.rootSeed ?? currentDungeon.seed;
-        const restore = planGateDescentRestore(domain, resume, {
-          rootSeed,
-          activeFloor: nextFloorIndex,
-          campaignBiomeId: currentMoodId,
-        });
-        await buildDungeon(rootSeed, { restore });
-      } else if (nextBiome) {
-        recordCampaignBiomeClear(currentMoodId);
-        forcedPlayMoodId = nextBiome;
-        setGenerationParams(biomeCampaignParams(nextBiome));
-        const rootSeed = makeSeed();
-        const restore = planGateDescentRestore(domain, resume, {
-          rootSeed,
-          activeFloor: 0,
-          campaignBiomeId: nextBiome,
-        });
-        await buildDungeon(rootSeed, { restore });
-      }
-    });
-  } finally {
-    elements.sceneFade.classList.remove("is-jammed");
-    gateTransitionPending = false;
+  mapRebuildPending = true;
+  controller.setEnabled(false);
+  if (current !== mood) {
+    recordCampaignBiomeClear(current);
+    forcedPlayMoodId = mood;
   }
-  return getRuntimeState();
+  await buildDungeon(rootSeed, { restore, params, prepared: transit.prepared });
+  await waitForRendererWarmup(10_000);
+}
+
+function releasePassage() {
+  preparedDescent?.transit.dispose();
+  preparedDescent = undefined;
+  passage?.dispose();
+  passage = undefined;
+  nextFloorReady = false;
+  delete elements.shell.dataset.crossing;
+}
+
+function cancelWalk() {
+  walk.active = false;
+  if (passage || preparedDescent) {
+    if (gateTransitionPending) mapRebuildPending = gateTransitionPending = false;
+    releasePassage();
+    elements.sceneFade.style.opacity = "";
+    elements.sceneFade.style.background = "";
+    void setSceneFadeOpaque(false, { instant: true });
+  }
+}
+
+function crossed(final: boolean) {
+  mapper.releaseAll();
+  releasePassage();
+  if (!final) {
+    gateTransitionPending = false;
+    mapRebuildPending = false;
+    playInput.finishRebuild();
+    controller.setEnabled(canEnablePlayController());
+    return;
+  }
+  const fade = elements.sceneFade;
+  void setSceneFadeOpaque(true, { instant: true, showLoader: false });
+  fade.style.opacity = "";
+  showEndOverlay("won");
+  void setSceneFadeOpaque(false, { durationMs: 410 }).finally(() => {
+    fade.style.background = "";
+  });
 }
 
 const api: DungeonEngineApi = {
@@ -3481,9 +3655,9 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    // Placeholder cues from the installed sound library.
-    if (pickup.kind === "oil") audio.play("torch");
-    else if (pickup.kind === "shell" || pickup.kind === "shell-box") audio.play("metal");
+    if (pickup.kind === "oil") audio.play("torch", pickup.position);
+    else if (pickup.kind === "shell" || pickup.kind === "shell-box")
+      audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
   playGate: () => audio.playGate(world.getAudioFrame().gate),
@@ -3501,11 +3675,14 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => playView.kickShotgun(),
+  kickShotgun: () => {
+    playView.kickShotgun();
+    if (mapper.usingPad && !REDUCED_MOTION_QUERY.matches) mapper.rumble(0.98, 0.83, 147);
+  },
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches)
-      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
+      shotStop = world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037;
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();
@@ -3594,16 +3771,23 @@ function followExploration(player: ReturnType<FirstPersonController["getState"]>
 /** One step of the run, and everything on the page that answers to it. */
 function stepRun(
   delta: number,
+  gateDelta: number,
   player: ReturnType<FirstPersonController["getState"]>,
   result: ReturnType<FirstPersonController["update"]>,
 ): WorldUpdate | null {
-  world.setPlayerTraversalState({ jumpHeight: player.jumpHeight });
+  const gateTime = world.gateTime;
+  world.setPlayerTraversalState({
+    gateDelta,
+    jumpHeight: player.jumpHeight,
+    forwardFrom: player.intents.includes("forward") ? movementOrigin : undefined,
+  });
   camera.getWorldDirection(audioForward);
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
   world.itemMotion.fov = camera.fov;
   world.setCombatInput(result);
+  const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
     player: playerPosition,
@@ -3620,8 +3804,7 @@ function stepRun(
       const kind = held.pickup?.kind ?? "hand-torch";
       const key = held.pickup?.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
-      else if (kind === "resolve")
-        showPickupFeedback(RELICS.resolve[0], { restoreResolve: true }, true);
+      else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
       else if (kind !== "key") {
         const row = pickupSessionEffects(kind)?.pickup;
         if (row) showPickupFeedback(row.label, row);
@@ -3637,26 +3820,28 @@ function stepRun(
         0.36,
       );
     }
-    if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
-      elements.healthOrb.animate(
-        [
-          { filter: "brightness(1)" },
-          { filter: "brightness(1.7) drop-shadow(0 0 9px #c42513)", offset: 0.16 },
-          { filter: "brightness(1.06)", offset: 0.37 },
-          { filter: "brightness(1.41)", offset: 0.5 },
-          { filter: "brightness(1)" },
-        ],
-        800,
-      );
-    }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
     if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if (itemBreaks.ancient) {
+      // The box empties into the reserve. A saved jug lasts until the next torch.
+      if (spent === "shell-box") itemBreaks.queue(spent);
+      if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
+      if (worldUpdate.shotgunFire?.shells === 0 && world.spareShells === 0)
+        itemBreaks.queue("shell");
+    }
     if (worldUpdate.chestBite) {
-      audio.play("enemyAttack");
+      audio.play("enemyAttack", worldUpdate.chestSound?.position);
       if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
+      for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
+        if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
+    }
+    const shot = worldUpdate.shotgunFire;
+    if (shot?.hits)
+      audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
@@ -3725,14 +3910,13 @@ function stepRun(
     if (shouldStartDeathBlood(effects)) {
       setMusicBed("lose");
       deathBlood.start(hurt.source.x);
-    } else if (effects.endOverlay === "won") showEndOverlay("won");
-    if (
-      worldUpdate.gateDescent &&
-      state.runMode === "playing" &&
-      !gateTransitionPending &&
-      !mapRebuildPending
-    ) {
-      void descendFloor();
+    } else if (worldUpdate.gateDescent) {
+      if (state.runMode !== "won") prepareDescent();
+      itemBreaks.cross(world);
+      walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
+      elements.shell.dataset.crossing = "true";
+      elements.interactionPrompt.hidden = true;
+      toggleMap(false);
     }
     syncQuestHud();
     // Threat distance still drives lighting / audio feel; no HUD spam.
@@ -3857,7 +4041,79 @@ function frame(now: number): void {
     ),
   );
   const inputFrame = playInput.update(delta);
+  // Finish the visible barrel split on the player camera before the stair takes over.
+  if (walk.active && !itemBreaks.breakAge) {
+    const running = !pause.open && !document.hidden && !!inputFrame;
+    const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
+    const { t, clock, cover, step, shut } = walk.step(
+      walk.camera,
+      running
+        ? Math.max(
+            0,
+            Math.min(
+              rawFrameGapMs / 1000,
+              gateTransitionPending && !nextFloorReady ? Infinity : 0.22,
+            ),
+          )
+        : 0,
+      reducedMotion,
+      running && skip,
+      walk.final || nextFloorReady,
+    );
+    if (!passage && t >= 0.2) passage = world.enterPassage();
+    const transit = preparedDescent?.transit;
+    if (
+      passage &&
+      !walk.final &&
+      t >= 0.45 &&
+      transit?.warmed &&
+      running &&
+      !gateTransitionPending
+    ) {
+      const current = passage;
+      setMusicBed(musicTrackForBiome(destinationMood(), { gateOpen: false }));
+      void descendFloor()
+        .then(() => {
+          if (current === passage) nextFloorReady = true;
+        })
+        .catch((error) => {
+          console.error("Dungeon descent failed", error);
+          cancelWalk();
+          mapRebuildPending = gateTransitionPending = false;
+          returnToMainScreen();
+        });
+    }
+    if (step && !shut) audio.playFootstep(slideFloor, 0.81);
+    if (shut) audio.playDoor("close", walk.gate);
+    if (passage) {
+      passage.closeBehind(t);
+      passage.advance(clock, reducedMotion);
+      const fade = elements.sceneFade;
+      if (walk.final && cover > 0) {
+        fade.hidden = false;
+        fade.style.transitionDuration = "0ms";
+        fade.style.background = "#f5fbff";
+        fade.style.opacity = String(cover);
+      }
+    } else world.updateSight(walk.camera);
+    itemBreaks.frame(running ? delta : 0, world, false, true);
+    itemBreaks.present(passage?.scene ?? scene, walk.camera);
+    if (gateTransitionPending && transit) {
+      transit.present(t, reducedMotion, running, nextFloorReady, cover);
+      if (nextFloorReady) {
+        playerPosition.copy(camera.position);
+        lightView(delta);
+        world.updateEffects(delta, playerPosition);
+        world.updateSight(camera);
+        povPost.render(renderer, scene, camera);
+      }
+    } else povPost.render(renderer, passage?.scene ?? scene, walk.camera);
+    threeRenderCount += 1;
+    if (!walk.active) crossed(walk.final);
+    return;
+  }
   const simulationActive =
+    !walk.active &&
     !mapRebuildPending &&
     !pause.open &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
@@ -3876,6 +4132,7 @@ function frame(now: number): void {
       }
     }
   }
+  movementOrigin.copy(controller.position);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
@@ -3899,7 +4156,7 @@ function frame(now: number): void {
         : 0;
     handLight.set(
       playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
-      playerPosition.y + 0.08,
+      playerPosition.y + 0.08 - PACE.slide.crouch * player.slideDepth,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
     if (world.handTorchRemaining > 0 && !world.isShotgunEquipped)
@@ -3910,6 +4167,15 @@ function frame(now: number): void {
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
     world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
+    world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
+    const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
+    const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
+    warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
+    const step = Math.round(warmth * 16);
+    if (step !== displayedWarmth) {
+      displayedWarmth = step;
+      elements.playHud.style.setProperty("--warmth", String(step / 16));
+    }
   }
 
   followExploration(player);
@@ -3931,12 +4197,31 @@ function frame(now: number): void {
     elements.shell.dataset.paused = pausedFlag;
   }
   if (simulationActive && document.visibilityState === "visible") {
-    steppedUpdate = stepRun(delta, player, result);
+    steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
   }
+  runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  updateDashHud(result.stamina);
+  if ((simulationActive || deathBlood.running) && !pause.open)
+    heart.step(Math.min(frameDelta, 0.1), currentThreatDistance, reducedMotion, heartbeat);
+  if (simulationActive && inputFrame) {
+    const spent = result.stamina < 1;
+    if (
+      spent &&
+      !result.slideStarted &&
+      !result.dashStarted &&
+      // The initial press is a valid crouch, including on an empty charge.
+      // Wait for the tap that asks to dash. A slide also releases the same key.
+      !player.sliding &&
+      inputFrame.actions.dash.pressed
+    ) {
+      audio.charge(false);
+      if (!reducedMotion) playView.shake(0.12);
+    }
+    if (chargeSpent && !spent) audio.charge(true);
+    chargeSpent = spent;
+  }
   if (simulationActive) {
     if (result.slideStarted || result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)
@@ -3972,6 +4257,7 @@ function frame(now: number): void {
     handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
     handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
   }
+  const crossing = walk.active;
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)
     hurt.step(
@@ -3982,8 +4268,8 @@ function frame(now: number): void {
       bodySound,
       runHud.poisoned,
     );
-  audio.setPoisoned(simulationActive && alive && hurt.muted);
-  const handsActive = simulationActive && playRuntime.state().runMode === "playing";
+  audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
+  const handsActive = !crossing && simulationActive && playRuntime.state().runMode === "playing";
   const inWorld = handsActive && !gateTransitionPending && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -3994,6 +4280,14 @@ function frame(now: number): void {
   }
   world.setMirrorReflection(reflected);
   syncSoundscape(now, delta, simulationActive, reflected);
+  audio.syncPlayerLines(
+    inWorld &&
+      userSettings.playerLines &&
+      !result.atExit &&
+      !powerMoment.inhaling &&
+      !(hurt.age < 1 && hurt.strength >= 0.7) &&
+      document.visibilityState === "visible",
+  );
   const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
   powerMoment.step(
@@ -4005,12 +4299,13 @@ function frame(now: number): void {
     inWorld,
     result,
   );
-  itemBreaks.frame(frameDelta, world, handsActive, gateTransitionPending);
-  const jam = gateTransitionPending && itemBreaks.breakAge > 0;
+  itemBreaks.frame(frameDelta, world, handsActive, crossing);
+  itemBreaks.present(scene, camera);
+  const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive || deathBlood.falling,
+    active: simulationActive || deathBlood.falling || jam,
     handsActive: handsActive || deathBlood.falling || jam,
     drop: deathBlood.torchDrop,
     torchLanding: handLight,
@@ -4063,8 +4358,9 @@ function frame(now: number): void {
   displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
-  world.updateSight(simulationActive ? camera : null);
+  world.updateSight(simulationActive || crossing ? camera : null);
   povPost.render(renderer, scene, camera);
+
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
   lastRenderSnapshot.triangles = renderer.info.render.triangles;
@@ -4083,6 +4379,7 @@ document.addEventListener("visibilitychange", syncThreeRenderLoop);
 window.addEventListener("pagehide", (event) => {
   if (event.persisted || appDisposed) return;
   appDisposed = true;
+  releasePassage();
   stopEditorInput?.();
   renderer.setAnimationLoop(null);
   animationFrameId = 0;
@@ -4191,7 +4488,7 @@ const localContinue = readLocalRunSave(undefined, (notice) => {
 if (canContinueLocalRun(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
-  setContinueCandidate(localContinue.state, "Saved descent ready.", {
+  setContinueCandidate(localContinue.state, "", {
     runSeconds: localContinue.resume?.runSeconds,
     savedAt: localContinue.savedAt,
     biomeId: localContinue.resume?.campaignBiomeId,
@@ -4247,7 +4544,7 @@ if (visualQaEnabled) {
         if (hydrated && canContinueDomainRun(hydrated.state)) {
           applyDungeonDomainParams(hydrated.state);
           elements.seed.value = hydrated.seed;
-          setContinueCandidate(hydrated.state, "Saved descent ready.", {
+          setContinueCandidate(hydrated.state, "", {
             biomeId: forcedPlayMoodId ?? undefined,
           });
           setStatus(`Saved run ready · seed ${hydrated.seed}`);

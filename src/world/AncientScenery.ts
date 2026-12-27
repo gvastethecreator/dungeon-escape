@@ -1,3 +1,4 @@
+import { biteDrop } from "./ItemModels";
 import * as THREE from "three";
 import { loadModel } from "./LoadModel";
 import type { ChestKit } from "./RoomPropFactory";
@@ -107,7 +108,8 @@ export function ancientChest(): ChestKit {
 export function attachEye(chest: ChestKit, seed = 0) {
   const watcher = chestEye(0.3, seed);
   const eye = watcher.root;
-  eye.position.set(0, 0.095, halfDepth * 2 + 0.033);
+  const front = -2 * chest.lid.position.z;
+  eye.position.set(0, 0.095, front + 0.033);
   eye.rotation.x = -0.49;
   // The hand torch can reach the cornea at arm's length. Keep the gate's
   // materials intact while exposing the iris for that much shorter distance.
@@ -124,7 +126,7 @@ export function attachEye(chest: ChestKit, seed = 0) {
   const fangs = new THREE.Group();
   const upper = part("jaw", 0.235, 0.98, 0.06);
   upper.rotation.z = Math.PI;
-  upper.position.set(0, 0.036, 0.714);
+  upper.position.set(0, 0.036, front - 0.102);
   const lining = part("lining", 0.53, 0.28, 0.17);
   lining.position.set(-0.08, -0.41, 0.59);
   fangs.add(upper, lining);
@@ -133,8 +135,13 @@ export function attachEye(chest: ChestKit, seed = 0) {
   lower.position.set(0.012, rim - 0.036, 0.33);
   chest.root.add(lower);
   fangs.visible = lower.visible = false;
+  const drop = biteDrop();
+  chest.root.add(drop);
   return {
+    drop,
     eye,
+    shut: watcher.shut,
+    snapOpen: watcher.snapOpen,
     fangs,
     age: -1,
     bitten: false,

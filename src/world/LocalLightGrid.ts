@@ -522,19 +522,14 @@ export class LocalLightGrid {
       if (distance > 19) continue;
       this.color.copy(source.color);
       const gate = source.userData.gateSide !== undefined;
-      const intensity = gate ? Math.min(20, source.intensity * 6) : source.intensity;
+      const intensity = gate ? Math.min(20, source.intensity * 1.25) : source.intensity;
       if (gate) {
-        // Light both sides of the bars. Centre the bounce between the jambs
-        // so the exit also reads in profile.
-        const angle = source.userData.gateSide as number;
-        const dx = Math.sin(angle) * 1.18;
-        const dz = Math.cos(angle) * 1.18;
-        if (hasGridLineOfSight(dungeon, viewer, p, tile)) this.local(p, intensity, distance);
-        p.x -= dx;
-        p.z -= dz;
+        // Keep the source in front of the now solid rear wall.
         this.spill(dungeon, tile, p, 7.5, intensity * 2.1, 11);
-        p.x -= dx;
-        p.z -= dz;
+      } else if (source.userData.hatch) {
+        // The lava bed is self-lit. Give the surrounding stone a readable
+        // gradient from the entry shaft, using the existing light pool.
+        this.spill(dungeon, tile, p, 10, intensity * 5, 16);
       } else {
         const key = source.userData.keyLight;
         this.spill(dungeon, tile, p, key ? 4.8 : 3.5, intensity * (key ? 3.6 : 0.51));

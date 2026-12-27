@@ -9,6 +9,7 @@ import {
   countLiquidBoundaryEdges,
   createLiquidSectionKit,
   disposeLiquidSectionKit,
+  tickLiquidSections,
   LIQUID_SURFACE_Y,
 } from "../src/world/LiquidSectionKit";
 import { createDungeonMaterials, disposeDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -67,6 +68,29 @@ describe("connected liquid sections", () => {
       new Set(kit!.surfaces.map((surface) => surface.material.map)).size,
     );
     if (kit) disposeLiquidSectionKit(kit);
+    expect(registry.diagnostics().registered).toBe(0);
+    // Same layout, different mood. The glowing seams must stay under the
+    // cracks while the plates move and release their own map with the floor.
+    dungeon.options.biome = "molten";
+    const molten = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry)!;
+    const pool = molten.surfaces[0]!.material;
+    expect(pool.emissiveMap).toBe(pool.map);
+    expect(pool.emissiveIntensity).toBe(1.22);
+    disposeLiquidSectionKit(molten);
+    const ancient = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry, true)!;
+    const lava = ancient.surfaces[0]!.material;
+    const mask = lava.emissiveMap as THREE.DataTexture;
+    expect(mask).not.toBe(lava.map);
+    expect(mask.image.width).toBe(256);
+    const rgba = mask.image.data!;
+    let lit = 0;
+    for (let i = 0; i < rgba.length; i += 4) if (rgba[i]) lit++;
+    expect(lit).toBeGreaterThan(0);
+    expect(lit).toBeLessThan((rgba.length / 4) * 0.2);
+    tickLiquidSections(ancient.surfaces, 10);
+    expect(mask.offset.length()).toBeGreaterThan(0);
+    expect(mask.offset.equals(lava.map!.offset)).toBe(true);
+    disposeLiquidSectionKit(ancient);
     expect(registry.diagnostics().registered).toBe(0);
     disposeDungeonMaterials(materials);
   });

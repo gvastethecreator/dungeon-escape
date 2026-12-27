@@ -339,7 +339,7 @@ describe("shotgun", () => {
   test("procedural factory exposes named parts and pickup sockets", () => {
     const materials = createDungeonMaterials({ compact: true });
     const assembly = createPumpShotgun(materials);
-    expect(assembly.root.name).toBe("Pump-action shotgun");
+    expect(assembly.root.name).toBe("Shotgun");
     expect(assembly.root.getObjectByName("Shotgun stock")).toBeTruthy();
     expect(assembly.root.getObjectByName("Shotgun muzzle socket")).toBe(assembly.muzzle);
     expect(assembly.pump.name.length).toBeGreaterThan(0);

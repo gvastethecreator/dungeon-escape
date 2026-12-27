@@ -111,7 +111,8 @@ describe("EnemyPresentation", () => {
     expect(actor.yaw).toBeCloseTo(Math.PI / 4, 5);
     expect(visibility.getX(0)).toBeCloseTo(0.2, 5);
     expect(position.x).toBeCloseTo(2, 5);
-    expect(position.y).toBeCloseTo(0.9, 5);
+    // The second stride raises the billboard by one texel to keep its soles planted.
+    expect(position.y).toBeCloseTo(0.9 + 1.4 / 160, 5);
     expect(position.z).toBeCloseTo(3, 5);
     expect(scale.x).toBeCloseTo(1.2, 5);
     expect(scale.y).toBeCloseTo(1.4, 5);
@@ -126,26 +127,41 @@ describe("EnemyPresentation", () => {
     expect(trail.frozen).toBe(true);
     expect(atlasFrames.version).toBeGreaterThan(0);
     expect(atlasFrames.getX(0)).not.toBe(atlasFrames.getX(1));
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3520, 6);
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (1280 + 160) / 3232, 6);
 
+    const update = () =>
+      presentation.update({
+        actors: [actor],
+        billboardBatches: new Set([billboard]),
+        shadowBatches: new Set([shadow]),
+        visibilityAttributes: new Set([visibility]),
+        animationBatches: new Map([["goblin", animationBatch]]),
+        animationElapsed: 0.2,
+        revealSeconds: 1,
+        frozen: false,
+        player: new THREE.Vector3(5, 1.62, 6),
+        delta: 0,
+        moodId: "ancient",
+        trail: null,
+      });
+    actor.position.x -= 0.1;
+    actor.position.z -= 0.1;
+    update();
+    expect(actor.turnFrame?.view).toBe(4);
+    expect(animationBatch.eyeAttribute.getZ(0)).toBe(0);
+    expect(atlasFrames.getZ(0)).toBeCloseTo(96 / 1920, 6);
+    actor.hunt = { gather: 0, facingPlayer: true };
+    update();
+    expect(actor.turnFrame?.view).toBe(0);
+    expect(animationBatch.eyeAttribute.getZ(0)).toBeGreaterThan(0);
+    actor.hunt.facingPlayer = false;
     actor.attackPulse = 0.5;
     actor.moving = false;
-    presentation.update({
-      actors: [actor],
-      billboardBatches: new Set([billboard]),
-      shadowBatches: new Set([shadow]),
-      visibilityAttributes: new Set([visibility]),
-      animationBatches: new Map([["goblin", animationBatch]]),
-      animationElapsed: 0.2,
-      revealSeconds: 1,
-      frozen: false,
-      player: new THREE.Vector3(5, 1.62, 6),
-      delta: 0,
-      moodId: "ancient",
-      trail: null,
-    });
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (480 + 160) / 3520, 6);
+    update();
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (1280 + 160) / 3232, 6);
 
+    expect(atlasFrames.getX(0)).toBeCloseTo((8 * 160) / 1920, 6);
+    expect(actor.turnFrame?.view).toBe(0);
     shadow.getMatrixAt(0, matrix);
     matrix.decompose(position, rotation, scale);
     expect(position.x).toBeCloseTo(actor.position.x, 5);

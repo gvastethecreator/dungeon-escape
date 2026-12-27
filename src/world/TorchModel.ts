@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadModel } from "./LoadModel";
 
 const asset = "/assets/models/torch.glb";
 export const WALL_TORCH_MESH_SCALE = 0.78;
@@ -7,21 +7,7 @@ export const WALL_TORCH_MESH_SCALE = 0.78;
 // One decode before any synchronous floor or viewmodel assembly. The template
 // and its atlas live with the game. Each owner can dispose its own geometry.
 async function loadTorch() {
-  const loader = new GLTFLoader();
-  const headless = typeof Bun !== "undefined";
-  if (headless) {
-    // Bun builds the same meshes for geometry checks without a browser image decoder.
-    loader.register(() => ({
-      name: "geometry-only",
-      loadTexture: async () => new THREE.Texture(),
-    }));
-  }
-  const model = headless
-    ? await loader.parseAsync(
-        await Bun.file(import.meta.dir + "/../../public" + asset).arrayBuffer(),
-        "",
-      )
-    : await loader.loadAsync(asset);
+  const model = await loadModel(asset);
   const mesh = model.scene.getObjectByName("torch");
   if (
     !(mesh instanceof THREE.Mesh) ||

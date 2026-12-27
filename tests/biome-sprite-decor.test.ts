@@ -179,7 +179,7 @@ describe("biome sprite decor atlas", () => {
 
   test("keeps the retired wall atlas out while restoring batched 3D atmosphere props", () => {
     const atmosphereBody = staticSceneSource.slice(
-      staticSceneSource.indexOf("private addAtmosphereProps("),
+      staticSceneSource.indexOf("private *addAtmosphereProps("),
       staticSceneSource.indexOf("private getAtmosphereTemplate("),
     );
     expect(atmosphereBody).toContain("this.scatterCobwebs(dungeon, random)");

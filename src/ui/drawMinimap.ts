@@ -145,9 +145,6 @@ export function drawMinimap(
   const context = canvas.getContext("2d");
   if (!context) return;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.clearRect(0, 0, cssWidth, cssHeight);
-  context.fillStyle = COLORS.field;
-  context.fillRect(0, 0, cssWidth, cssHeight);
 
   const padding = 12;
   const scale = Math.min(
@@ -156,6 +153,12 @@ export function drawMinimap(
   );
   // The pocket map is a window over the same cached plate. Pan the blit, never repaint walls to scroll.
   const local = cssWidth < 340 && playerCell;
+  if (local) {
+    context.clearRect(0, 0, cssWidth, cssHeight);
+  } else {
+    context.fillStyle = COLORS.field;
+    context.fillRect(0, 0, cssWidth, cssHeight);
+  }
   const cellSize = local ? Math.max(Math.round(cssHeight / 15), scale) : scale;
   const plateW = Math.max(cssWidth, dungeon.width * cellSize + padding * 2);
   const plateH = Math.max(cssHeight, dungeon.height * cellSize + padding * 2);
@@ -213,7 +216,7 @@ export function drawMinimap(
       cssHeight,
     );
   } else {
-    drawStaticLayer(context, dungeon, explored, cssWidth, cssHeight, originX, originY, cellSize);
+    drawStaticLayer(context, dungeon, explored, originX, originY, cellSize);
   }
 
   if (features) {
@@ -247,7 +250,7 @@ export function drawMinimap(
   if (playerCell) {
     const cx = originX + playerCell.x * cellSize + cellSize / 2;
     const cy = originY + playerCell.y * cellSize + cellSize / 2;
-    drawPlayerMarker(context, cx, cy, cellSize, playerYaw ?? 0);
+    drawPlayerMarker(context, cx, cy, playerYaw ?? 0);
   }
 }
 
@@ -302,7 +305,7 @@ function getStaticLayer(
   const context = layer.getContext("2d");
   if (!context) return null;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  drawStaticLayer(context, dungeon, explored, cssWidth, cssHeight, originX, originY, cellSize);
+  drawStaticLayer(context, dungeon, explored, originX, originY, cellSize);
   const painted = new Set<string>();
   if (explored) for (const cell of explored) painted.add(cell);
   staticLayers.set(canvas, {
@@ -349,15 +352,10 @@ function drawStaticLayer(
   context: CanvasRenderingContext2D,
   dungeon: DungeonData,
   explored: ReadonlySet<string> | undefined,
-  cssWidth: number,
-  cssHeight: number,
   originX: number,
   originY: number,
   cellSize: number,
 ): void {
-  context.clearRect(0, 0, cssWidth, cssHeight);
-  context.fillStyle = COLORS.field;
-  context.fillRect(0, 0, cssWidth, cssHeight);
   beginCuts(context, cellSize);
   if (explored) {
     for (const key of explored) {
@@ -420,13 +418,13 @@ function drawPlayerMarker(
   context: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  cellSize: number,
   yaw: number,
 ): void {
   const dx = -Math.sin(yaw);
   const dy = -Math.cos(yaw);
-  const len = Math.max(13, cellSize * 1.9);
-  const halfW = Math.max(5, cellSize * 0.72);
+  // This is a heading indicator, independent of the scale of the floor.
+  const len = 19;
+  const halfW = 7;
   const px = -dy;
   const py = dx;
 
@@ -629,7 +627,8 @@ function drawEnemy(
   const [cx, cy] = cellCenter(enemy.cell);
   // Tier 0 → 0.32, tier 3 → 0.5; bigger threat, bigger dot.
   const tierScale = 0.32 + Math.max(0, Math.min(3, enemy.tier)) * 0.06;
-  const r = Math.max(1.4, cellSize * tierScale);
+  const bodyScale = Math.max(0.78, Math.min(1.16, 1 + ((enemy.height ?? 1.75) - 1.75) * 0.28));
+  const r = Math.max(1.4, cellSize * tierScale * bodyScale);
   context.fillStyle = COLORS.enemy;
   context.beginPath();
   context.arc(cx, cy, r, 0, Math.PI * 2);

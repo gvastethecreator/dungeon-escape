@@ -14,7 +14,7 @@ export const UI_SOUND_SELECTOR =
 const PRIMARY_SELECTOR =
   ".biome-picker-option, .welcome-menu__item--primary, #leaderboard-submit, #welcome-new, #options-resume, #end-next-biome";
 const SECONDARY_SELECTOR =
-  "#biome-picker-back, .welcome-menu__item--secondary, #welcome-custom, summary, #retry, #new-dungeon";
+  "#welcome-profile-back, #options-settings-back, #biome-picker-back, .welcome-menu__item--secondary, #welcome-custom, summary, #retry, #new-dungeon";
 const TOGGLE_SELECTOR =
   "#music-toggle, #welcome-music-toggle, #audio-toggle, #crt-toggle, #texture-smoothing-toggle, input[type='checkbox']";
 const TICK_SELECTOR = "select, .leaderboard-seed";

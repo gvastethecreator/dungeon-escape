@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createSeededRandom } from "../core/random";
+import { createAncientLava } from "./AncientLava";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell, LiquidMasks } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -46,6 +48,7 @@ export const LIQUID_RIM_Y = 0.012;
 export const LIQUID_RIM_HEIGHT = 0.04;
 
 export interface LiquidSurface {
+  cooling?: boolean;
   kind: LiquidKind;
   mesh: THREE.Mesh;
   material: THREE.MeshStandardMaterial;
@@ -150,6 +153,7 @@ function applyLiquidMaterialGlsl(
   material: THREE.MeshStandardMaterial,
   kind: LiquidKind,
   liquidTime: { value: number },
+  lava: boolean,
 ): void {
   const lake = kind === "lake";
   material.onBeforeCompile = (shader) => {
@@ -181,14 +185,29 @@ function applyLiquidMaterialGlsl(
          float liquidRipple = liquidRippleA * liquidRippleB;
          diffuseColor.rgb *= 0.91 + liquidRipple * ${lake ? "0.035" : "0.075"};`,
       );
+    if (lava) {
+      shader.vertexShader =
+        "attribute vec4 liquidShared; varying vec4 vShared;\n" +
+        shader.vertexShader.replace("vLiquidUv = uv;", "vLiquidUv = uv; vShared = liquidShared;");
+      shader.fragmentShader =
+        "varying vec4 vShared;\n" +
+        shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+        vec4 distances = vec4(1.0-vLiquidUv.y, 1.0-vLiquidUv.x, vLiquidUv.y, vLiquidUv.x) + vShared;
+        float rim = min(min(distances.x, distances.y), min(distances.z, distances.w));
+        diffuseColor.a *= smoothstep(0.04, 0.29, rim + 0.045*sin(12.566*vLiquidUv.x + 18.85*vLiquidUv.y));`,
+        );
+    }
   };
-  material.customProgramCacheKey = () => `connected-liquid-wave-${kind}-v3`;
+  material.customProgramCacheKey = () => `connected-liquid-wave-${kind}-v3${lava ? "-lava" : ""}`;
 }
 
 export function createLiquidMaterial(
   kind: LiquidKind,
   textureSink?: SceneTextureSink,
   mode?: ShaderProgramMode,
+  lava = false,
 ): THREE.MeshStandardMaterial {
   registerLiquidShaderFactory();
   const registry = getShaderProgramModeRegistry();
@@ -219,13 +238,13 @@ export function createLiquidMaterial(
       requireTslBuilder<typeof import("./LiquidSectionKit.tsl").createLiquidMaterialTsl>(
         LIQUID_SHADER_FACTORY_ID,
       );
-    return build(common, kind, liquidTime, map);
+    return build(common, kind, liquidTime, map, lava);
   }
 
   const material = new THREE.MeshStandardMaterial(common);
   material.userData.liquidTime = liquidTime;
   material.userData.liquidShaderMode = "glsl";
-  applyLiquidMaterialGlsl(material, kind, liquidTime);
+  applyLiquidMaterialGlsl(material, kind, liquidTime, lava);
   return material;
 }
 
@@ -236,6 +255,7 @@ function createBoundaryRim(
   tileSize: number,
   material: THREE.Material,
   kind: LiquidKind,
+  broken: boolean,
 ): THREE.InstancedMesh | null {
   const edges: Array<{ cell: GridCell; dx: number; dy: number }> = [];
   for (const section of sections) {
@@ -250,7 +270,13 @@ function createBoundaryRim(
     }
   }
   if (edges.length === 0) return null;
-  const rim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, edges.length);
+  const pieces = broken ? 8 : 1;
+  const rim = new THREE.InstancedMesh(
+    broken ? new THREE.DodecahedronGeometry(1) : new THREE.BoxGeometry(1, 1, 1),
+    material,
+    edges.length * pieces,
+  );
+  const random = broken ? createSeededRandom(dungeon.seed + ":lava-edge") : null;
   rim.name = `${kind} boundary rim`;
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
@@ -258,6 +284,28 @@ function createBoundaryRim(
   const rotation = new THREE.Quaternion();
   edges.forEach((edge, index) => {
     const center = gridToWorld(dungeon, edge.cell, tileSize);
+    if (random) {
+      for (let j = 0; j < pieces; j++) {
+        const along = ((j + 0.28 + 0.44 * random.next()) / pieces - 0.5) * tileSize;
+        const across = tileSize * 0.5 - 0.13 * random.next();
+        position.set(
+          center.x + edge.dx * across + edge.dy * along,
+          0.006,
+          center.z + edge.dy * across + edge.dx * along,
+        );
+        rotation.setFromAxisAngle(
+          THREE.Object3D.DEFAULT_UP,
+          (edge.dx ? Math.PI / 2 : 0) + random.next() - 0.5,
+        );
+        scale.set(
+          0.12 + 0.19 * random.next(),
+          0.034 + 0.08 * random.next(),
+          0.105 + 0.13 * random.next(),
+        );
+        rim.setMatrixAt(index * pieces + j, matrix.compose(position, rotation, scale));
+      }
+      return;
+    }
     position.set(
       center.x + edge.dx * tileSize * 0.49,
       LIQUID_RIM_Y,
@@ -283,6 +331,7 @@ export function createLiquidSectionKit(
   materials: DungeonMaterials,
   tileSize: number,
   textureSink?: SceneTextureSink,
+  ancient = false,
 ): LiquidSectionKit | null {
   const root = new THREE.Group();
   root.name = "Connected liquid sections";
@@ -300,7 +349,6 @@ export function createLiquidSectionKit(
     }
     const sections = collectLiquidSections(mask, dungeon.width, dungeon.height);
     if (sections.length === 0) continue;
-    const material = createLiquidMaterial(kind, textureSink);
     sectionCount += sections.length;
     cellCount += sections.reduce((total, section) => total + section.cells.length, 0);
     boundaryEdges += sections.reduce(
@@ -310,19 +358,38 @@ export function createLiquidSectionKit(
     );
     const biome = dungeon.options.biome;
     const lava = biome === "molten" || biome === "obsidian";
+    const cooling = ancient && lava;
+    const material = cooling
+      ? createAncientLava(textureSink)
+      : createLiquidMaterial(kind, textureSink, undefined, lava);
     const ice = biome === "frost";
-    const slime = biome === "fungal";
-    material.color.setHex(lava ? 0xff881b : ice ? 0xb5eaff : slime ? 0xb6d845 : 0x38989a);
-    material.emissive.setHex(lava ? 0xff3b05 : ice ? 0x68c7ee : slime ? 0x91c82f : 0x176771);
-    material.emissiveMap = material.map;
-    material.roughness = ice ? 0.22 : 0.36;
-    material.opacity = lava ? 0.98 : 0.88;
-    material.userData.glow = material.emissiveIntensity = lava ? 2.6 : ice ? 0.85 : 0.74;
+    if (!cooling) {
+      const slime = biome === "fungal";
+      material.color.setHex(lava ? 0xff881b : ice ? 0xb5eaff : slime ? 0xb6d845 : 0x38989a);
+      material.emissive.setHex(lava ? 0xf97940 : ice ? 0x68c7ee : slime ? 0x91c82f : 0x176771);
+      material.emissiveMap = material.map;
+      material.roughness = ice ? 0.22 : 0.36;
+      material.opacity = lava ? 0.98 : 0.88;
+      material.userData.glow = material.emissiveIntensity = lava ? 1.22 : ice ? 0.85 : 0.74;
+    }
     material.name = `${biome} ${kind}`;
     // All islands of one material share one draw. The rim follows the mask,
     // so adjacent tiles have no internal ledge.
     const geometry = new THREE.PlaneGeometry(tileSize, tileSize).rotateX(-Math.PI / 2);
     const cells = sections.flatMap((section) => section.cells);
+    if (lava && !cooling) {
+      // An offset of one hides a shared edge from the shader's distance test.
+      const shared = new THREE.InstancedBufferAttribute(new Float32Array(cells.length * 4), 4);
+      cells.forEach((cell, index) => {
+        for (const [edge, [dx, dy]] of NEIGHBORS.entries()) {
+          const x = cell.x + dx,
+            y = cell.y + dy;
+          if (inBounds(x, y, dungeon.width, dungeon.height) && mask[y * dungeon.width + x])
+            shared.setComponent(index, edge, 1);
+        }
+      });
+      geometry.setAttribute("liquidShared", shared);
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, cells.length);
     mesh.name = material.name;
     mesh.userData.floorSightInstances = true;
@@ -333,7 +400,7 @@ export function createLiquidSectionKit(
       mesh.setMatrixAt(index, matrix.makeTranslation(center.x, LIQUID_SURFACE_Y, center.z));
     });
     root.add(mesh);
-    surfaces.push({ kind, mesh, material });
+    surfaces.push({ kind, mesh, material, cooling });
     const rim = createBoundaryRim(
       dungeon,
       sections,
@@ -341,6 +408,7 @@ export function createLiquidSectionKit(
       tileSize,
       ice ? materials.ice : materials.darkStone,
       kind,
+      cooling,
     );
     if (rim) root.add(rim);
   }
@@ -361,6 +429,14 @@ export function tickLiquidSections(surfaces: readonly LiquidSurface[], time: num
   for (const surface of surfaces) {
     if (updated.has(surface.material)) continue;
     updated.add(surface.material);
+    const { map, emissiveMap } = surface.material;
+    if (surface.cooling && map && emissiveMap) {
+      // Keep the seam and the hot core aligned as the crust drifts.
+      map.offset.set(time * 0.0025, -time * 0.001);
+      emissiveMap.offset.copy(map.offset);
+      surface.material.emissiveIntensity = 0.91 + 0.14 * Math.sin(time * 0.83);
+      continue;
+    }
     const liquidTime = surface.material.userData.liquidTime as { value: number } | undefined;
     if (liquidTime) liquidTime.value = time;
     const liquidTimeUniform = surface.material.userData.liquidTimeUniform as
@@ -404,6 +480,8 @@ export function disposeLiquidSectionKit(kit: LiquidSectionKit): void {
       for (const material of entries) {
         if (material.userData.sharedDungeonMaterial) continue;
         materials.add(material);
+        if ("emissiveMap" in material && material.emissiveMap instanceof THREE.Texture)
+          textures.add(material.emissiveMap);
         if ("map" in material && material.map instanceof THREE.Texture) textures.add(material.map);
       }
     });

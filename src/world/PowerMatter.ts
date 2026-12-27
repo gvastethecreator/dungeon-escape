@@ -1,6 +1,6 @@
 import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { hasGridLineOfSight } from "./LightOcclusion";
-import { gateLift } from "./GateKit";
+
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
@@ -175,7 +175,7 @@ export class PowerMatter {
   }));
   private cursor = 0;
 
-  private haul = 3;
+  private haul = 6;
   private gateAngle = 0;
   private readonly gate = new THREE.Vector3();
   lift(p: THREE.Vector3Like, yaw: number) {
@@ -186,48 +186,33 @@ export class PowerMatter {
   private airborne(dt: number, world: DungeonWorld, viewer: WorldPoint, reduced: boolean) {
     this.haul += dt;
     if (reduced) return;
-    if (this.haul < 1.2) {
-      const t = this.haul;
-      const lift = gateLift(t);
-      const c = Math.cos(this.gateAngle),
-        s = Math.sin(this.gateAngle);
-      for (const side of [-1, 1])
-        for (let i = 0; i < 18; i++) {
-          const h = 1.53 + i * 0.162 + lift;
-          if (h > WORLD_WALL_HEIGHT) break;
-          for (const sign of [-1, 1]) {
-            const u = side * 0.96 + sign * (i % 2 ? 0.027 : 0.069);
-            const x = this.gate.x + c * u + s * 0.21,
-              z = this.gate.z - s * u + c * 0.21;
-            this.piece(
-              x,
-              h,
-              z,
-              0.035,
-              0.18,
-              0.049,
-              this.gateAngle,
-              sign === 1 ? 0xa57539 : 0x694322,
-            );
-            this.piece(
-              x - c * (u - side * 0.96),
-              h + 0.092 * sign,
-              z + s * (u - side * 0.96),
-              i % 2 ? 0.074 : 0.143,
-              0.039,
-              0.042,
-              this.gateAngle,
-              0xb48448,
-            );
-          }
-        }
+    if (this.haul > 1.54 && this.haul < 2.86) {
+      const t = this.haul - 1.54,
+        s = Math.sin(this.gateAngle),
+        c = Math.cos(this.gateAngle);
+      for (let i = 0; i < 56; i++) {
+        const age = t - noise(i) * 0.68;
+        if (age < 0 || age > 0.62) continue;
+        const u = (noise(i + 31) - 0.5) * (0.28 + age * 3);
+        const z = 0.32 + age * 4;
+        this.piece(
+          this.gate.x + u * c + s * z,
+          0.15 + noise(i + 17) * 2.65 - age * 0.25,
+          this.gate.z - u * s + c * z,
+          0.016,
+          0.019,
+          0.065,
+          this.gateAngle,
+          0xffdb92,
+        );
+      }
     }
-    if (this.haul < 2.1)
+    if (this.haul < 3.12)
       for (let i = 0; i < 105; i++) {
-        const age = this.haul - [0.14, 0.67, 1.11][i % 3]! - noise(i) * 0.24;
+        const age = this.haul - [1.32, 1.62, 2.47][i % 3]! - noise(i) * 0.24;
         if (age < 0 || age > 0.8) continue;
         const u = (i % 2 ? 1 : -1) * (0.86 + noise(i + 35) * 0.48),
-          v = (noise(i + 13) - 0.5) * (1 + age);
+          v = 0.55 + noise(i + 13) * (0.15 + age);
         const c = Math.cos(this.gateAngle),
           s = Math.sin(this.gateAngle);
         const h = WORLD_WALL_HEIGHT - 7.73 * age * age;
@@ -804,12 +789,17 @@ export class PowerMatter {
   private hoard(world: DungeonWorld, reduced: boolean) {
     for (const { root, lid, opened, eye, reward: r } of world.getActiveFloorRuntime()?.chests ??
       []) {
-      if (!opened || r.shotgunSignal || r.object.userData.pickupDormant || r.collectTime >= 0.48)
+      if (
+        root.userData.ancientChest ||
+        !opened ||
+        r.shotgunSignal ||
+        r.object.userData.pickupDormant ||
+        r.collectTime >= 0.48
+      )
         continue;
       const bad = r.kind.endsWith("-curse"),
         t = r.revealTime + r.collectTime;
-      const ancient = root.userData.ancientChest;
-      const scale = ancient ? root.scale.x : 0.92;
+      const scale = root.scale.x;
       const a = 2 * Math.atan2(root.quaternion.y, root.quaternion.w),
         c = Math.cos(a),
         s = Math.sin(a);
@@ -844,67 +834,64 @@ export class PowerMatter {
       const angle = -lid.rotation.x;
       const top = 0.6 + 0.73 * Math.sin(angle),
         front = -0.37 + 0.73 * Math.cos(angle);
-      if (!ancient) part(0, 0.595, 0.375, 1.24, 0.024, 0.03, light, 2.1);
+      part(0, 0.595, 0.375, 1.24, 0.024, 0.03, light, 2.1);
       if (t < 0.12) continue;
-      // Ancient has its own lining, ironwork and teeth on the moving meshes.
-      if (!ancient) {
-        if (angle > 1) part(0, top + 0.03, front, 1.27, 0.026, 0.03, gold, 0.75);
-        part(0, 0.574, 0, 1.14, 0.024, 0.62, bad ? 0x640739 : 0x951625, 0.87);
-        for (let j = -9; j <= 9; j++) {
-          const x = j * 0.057;
-          const arc = Math.cos(j * 1.33) * 0.026;
-          part(
-            x,
-            0.577 + arc,
-            0.021,
-            0.072,
-            0.05,
-            0.56,
-            bad ? 0x470323 : 0x850d1b,
-            0.58 + 0.26 * noise(j),
-          );
-        }
-        for (const sign of [-1, 1]) {
-          part(0.61 * sign, 0.603, 0, 0.04, 0.042, 0.76, gold, 1.42);
-          part(0.4 * sign, 0.338, 0.382, 0.068, 0.475, 0.045, gold, 0.47);
-          for (let i = 0; i < 4; i++)
-            part(0.4 * sign, 0.17 + 0.12 * i, 0.412, 0.025, 0.025, 0.02, light, 1.08);
-          if (bad)
-            for (let i = 0; i < 4; i++) {
-              const x = sign * (0.525 - 0.098 * i),
-                size = 0.15 - 0.028 * i;
-              for (let j = 0; j < 5; j++) {
-                const w = 0.078 * (1 - j * 0.19);
-                part(
-                  x - sign * j * j * 0.002,
-                  0.597 + j * size * 0.23,
-                  0.288,
-                  w,
-                  size * 0.26,
-                  w,
-                  0xffccaf,
-                  0.84 + j * 0.13,
-                );
-                part(
-                  x - sign * j * j * 0.002,
-                  top - j * size * 0.25,
-                  front + 0.034,
-                  w,
-                  size * 0.27,
-                  w,
-                  0xffccaf,
-                  0.73 + j * 0.14,
-                );
-              }
+
+      if (angle > 1) part(0, top + 0.03, front, 1.27, 0.026, 0.03, gold, 0.75);
+      part(0, 0.574, 0, 1.14, 0.024, 0.62, bad ? 0x640739 : 0x951625, 0.87);
+      for (let j = -9; j <= 9; j++) {
+        const x = j * 0.057;
+        const arc = Math.cos(j * 1.33) * 0.026;
+        part(
+          x,
+          0.577 + arc,
+          0.021,
+          0.072,
+          0.05,
+          0.56,
+          bad ? 0x470323 : 0x850d1b,
+          0.58 + 0.26 * noise(j),
+        );
+      }
+      for (const sign of [-1, 1]) {
+        part(0.61 * sign, 0.603, 0, 0.04, 0.042, 0.76, gold, 1.42);
+        part(0.4 * sign, 0.338, 0.382, 0.068, 0.475, 0.045, gold, 0.47);
+        for (let i = 0; i < 4; i++)
+          part(0.4 * sign, 0.17 + 0.12 * i, 0.412, 0.025, 0.025, 0.02, light, 1.08);
+        if (bad)
+          for (let i = 0; i < 4; i++) {
+            const x = sign * (0.525 - 0.098 * i),
+              size = 0.15 - 0.028 * i;
+            for (let j = 0; j < 5; j++) {
+              const w = 0.078 * (1 - j * 0.19);
+              part(
+                x - sign * j * j * 0.002,
+                0.597 + j * size * 0.23,
+                0.288,
+                w,
+                size * 0.26,
+                w,
+                0xffccaf,
+                0.84 + j * 0.13,
+              );
+              part(
+                x - sign * j * j * 0.002,
+                top - j * size * 0.25,
+                front + 0.034,
+                w,
+                size * 0.27,
+                w,
+                0xffccaf,
+                0.73 + j * 0.14,
+              );
             }
-        }
+          }
       }
       if (!bad && !eye)
         for (let i = 0; i < 51; i++) {
           const x = (noise(i) - 0.5) * 0.87,
             z = (noise(i + 31) - 0.5) * 0.43;
-          const y =
-            (ancient ? 0.49 : 0.611) + 0.104 * (1 - Math.abs(x * 1.85)) + 0.046 * noise(i + 12);
+          const y = 0.611 + 0.104 * (1 - Math.abs(x * 1.85)) + 0.046 * noise(i + 12);
           const tilt = 0.34 * Math.sin(i);
           const coin = (h: number, r: number, col: number, e: number) =>
             this.shell(
@@ -912,9 +899,9 @@ export class PowerMatter {
               scale * y + h,
               root.position.z + scale * (z * c - x * s),
               a,
-              ancient ? r * scale : r,
+              r,
               0.012,
-              ancient ? r * scale : r,
+              r,
               col,
               tilt,
               burst * e,

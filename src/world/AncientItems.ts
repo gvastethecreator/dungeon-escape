@@ -25,7 +25,7 @@ function instance(kind: AncientItem, name: string) {
   mesh.material = source.material.clone();
   mesh.material.emissiveMap = mesh.material.map;
   // Keep the painted hues visible in unlit halls without adding scene lights.
-  mesh.material.emissive.setScalar(isSupply(kind) ? 0.65 : 0.95);
+  mesh.material.emissive.setScalar(kind === "oil" || kind === "shell-box" ? 4.2 : 0.95);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
@@ -36,6 +36,7 @@ export function ancientItemModel(kind: AncientItem) {
   const item = instance(kind, kind);
   item.geometry = item.geometry.clone();
   root.userData.pickupKind = kind;
+  root.userData.flatPickup = false;
   root.add(item);
   return root;
 }

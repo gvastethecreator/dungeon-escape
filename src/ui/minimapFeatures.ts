@@ -10,6 +10,7 @@ export interface MinimapCell {
 export interface MinimapEnemy {
   cell: MinimapCell;
   tier: number;
+  height?: number;
 }
 
 /** Gate-key quest pickup marker. */
@@ -45,7 +46,7 @@ export interface MinimapFeatures {
   annihilationPulse?: MinimapCell;
   /** Cull brand relic that has not yet been picked up. */
   cullBrand?: MinimapCell;
-  /** Pump shotgun that has not yet been picked up. */
+  /** Shotgun that has not yet been picked up. */
   shotgun?: MinimapCell;
   /** Phoenix egg that has not yet been picked up. */
   phoenixEgg?: MinimapCell;

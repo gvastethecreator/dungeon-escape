@@ -12,8 +12,8 @@ import {
   audioAssetForPickup,
   PICKUP_AUDIO_ASSET_IDS,
   createAudioGroupLevels,
-  creatureBaseTakes,
-  creatureToneAsset,
+  creatureBank,
+  SPOT_ANCHORS,
   getAudioAsset,
   listAudioAssets,
   type CollectedPickupKind,
@@ -102,16 +102,19 @@ describe("AudioAssetCatalog", () => {
     },
   );
 
-  test("covers all creature base takes and biome tone assets", () => {
-    for (const voice of CREATURE_VOICES) {
-      for (const role of ["voice", "attack"] as const) {
-        const base = creatureBaseTakes(voice, role);
-        expect(base).toHaveLength(3);
-        for (const id of base) expect(getAudioAsset(id).group).toBe("threat");
-        for (const tone of CREATURE_TONES) {
-          expect(getAudioAsset(creatureToneAsset(voice, role, tone)).group).toBe("threat");
-        }
+  test("binds each species bank and each positional sound to its own biome", () => {
+    for (const tone of ["base", ...CREATURE_TONES] as const) {
+      const biome = tone === "base" ? "ancient" : tone;
+      for (const voice of CREATURE_VOICES) {
+        expect(getAudioAsset(creatureBank(voice, tone))).toMatchObject({
+          group: "threat",
+          biome,
+          file: `${biome}-${voice}.opus`,
+        });
       }
+      expect(SPOT_ANCHORS).toHaveLength(9);
+      for (const i of SPOT_ANCHORS.keys())
+        expect(getAudioAsset(`${biome}-spot${i}`)).toMatchObject({ group: "ambience", biome });
     }
   });
 

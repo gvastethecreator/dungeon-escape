@@ -1,4 +1,4 @@
-import { attachEye } from "../src/world/ItemModels";
+import { attachEye } from "../src/world/AncientScenery";
 import { eyeSeats, planSupplies } from "../src/game/ItemRules";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
@@ -8,6 +8,7 @@ import {
   openChest,
   beginChestRewardReveal,
   CHEST_LID_OPEN_RADIANS,
+  CHEST_REVEAL_SECONDS,
   CHEST_REWARD_RISE,
   chestLidSwing,
   updateChestPresentation,
@@ -65,9 +66,11 @@ describe("ChestPresentation", () => {
     expect(chest.reward.available).toBe(false);
     expect(advanceBite(chest, 0.12, false)).toBe(false);
     expect(chest.eye.eye.visible).toBe(false);
-    updateChestPresentation(chest, 0.55);
+    updateChestPresentation(chest, CHEST_REVEAL_SECONDS);
     expect(chest.reward.available).toBe(true);
     expect(chest.reward.autoCollect).toBe(true);
+    updateChestPresentation(chest, 0.016);
+    expect(chest.openness).toBeCloseTo(1);
     for (let i = 0; i < 32; i++) {
       const first = planSupplies(String(i), true);
       expect(first.includes("shell-box")).toBe(false);
@@ -146,7 +149,7 @@ describe("ChestPresentation", () => {
     expect(tick(0.3)?.pickup).toBe(chest.reward);
     expect(tick(0.24, true)).toBeUndefined();
     expect(object.position.x).toBeCloseTo(5);
-    expect(object.position.y).toBeCloseTo(10 - 8.8 - 0.8 * 0.16 * Math.tan((Math.PI * 35) / 180));
+    expect(object.position.y).toBeCloseTo(10 - 8.8 - 0.8 * 0.046 * Math.tan((Math.PI * 35) / 180));
     expect(object.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(5.2);
     expect(tick(0.5)?.pickup).toBe(pickup);
     expect(flight.waiting).toBe(false);

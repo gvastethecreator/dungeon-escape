@@ -1,3 +1,4 @@
+import { shotgunLines, phoenixLines } from "./PlayerLines";
 import { MUSIC_ASSET_IDS, type MusicTrack } from "./AudioMusicPolicy";
 
 export type AudioCue =
@@ -70,7 +71,7 @@ export const CREATURE_TONES = [
   "backrooms",
 ] as const;
 export type CreatureTone = "base" | (typeof CREATURE_TONES)[number];
-export type CreatureRole = "voice" | "attack";
+
 export type AudioAssetId = string;
 export type CollectedPickupKind =
   | "key"
@@ -94,6 +95,7 @@ export type CollectedPickupKind =
 
 export interface AudioAssetDefinition {
   readonly file: string;
+  readonly biome?: BiomeAudioKey;
   readonly group: AudioGroup;
   readonly gain: number;
   readonly spatial?: {
@@ -122,13 +124,13 @@ const THREAT_PRESENCE_SPATIAL = {
   maxDistance: 19,
   rolloff: 1.45,
 } as const;
-const THREAT_ATTACK_SPATIAL = {
+export const THREAT_ATTACK_SPATIAL = {
   refDistance: 1.25,
   maxDistance: 16,
   rolloff: 1.25,
 } as const;
 
-const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
+export const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
   carrion: { voice: 0.74, attack: 0.72 },
   goblin: { voice: 0.78, attack: 0.76 },
   ghost: { voice: 0.7, attack: 0.68 },
@@ -142,42 +144,22 @@ const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: num
   "carrion-stalker": { voice: 0.76, attack: 0.74 },
 };
 
-function threatAsset(file: string, gain: number, attack: boolean): AudioAssetDefinition {
-  return {
-    file,
-    group: "threat",
-    gain,
-    spatial: attack ? { ...THREAT_ATTACK_SPATIAL } : { ...THREAT_PRESENCE_SPATIAL },
-  };
+export function creatureBank(voice: CreatureVoice, tone: CreatureTone): AudioAssetId {
+  return `${tone === "base" ? "ancient" : tone}-${voice}`;
 }
 
 function buildEnemyThreatAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const kind of CREATURE_VOICES) {
-    const gains = CREATURE_GAIN[kind];
-    for (let take = 0; take < 3; take++) {
-      assets[`enemy-${kind}-v${take}`] = threatAsset(
-        `enemy-${kind}-v${take}.opus`,
-        gains.voice,
-        false,
-      );
-      assets[`enemy-${kind}-attack-v${take}`] = threatAsset(
-        `enemy-${kind}-attack-v${take}.opus`,
-        gains.attack,
-        true,
-      );
-    }
-    for (const tone of CREATURE_TONES) {
-      assets[`enemy-${kind}-${tone}`] = threatAsset(
-        `enemy-${kind}-${tone}.opus`,
-        gains.voice,
-        false,
-      );
-      assets[`enemy-${kind}-attack-${tone}`] = threatAsset(
-        `enemy-${kind}-attack-${tone}.opus`,
-        gains.attack,
-        true,
-      );
+    for (const biome of BIOME_AUDIO_KEYS) {
+      const id = `${biome}-${kind}`;
+      assets[id] = {
+        file: id + ".opus",
+        group: "threat",
+        gain: CREATURE_GAIN[kind].voice,
+        spatial: THREAT_PRESENCE_SPATIAL,
+        biome,
+      };
     }
   }
   return assets;
@@ -219,15 +201,39 @@ function biomeAccentAssetId(biome: BiomeAudioKey): AudioAssetId {
   return `ambience-biome-${biome}-accent`;
 }
 
+export const SPOT_ANCHORS = [
+  "fire",
+  "fire",
+  "iron",
+  "gate",
+  "stone",
+  "stone",
+  "above",
+  "vent",
+  "distant",
+] as const;
+
 function buildBiomeSoundscapeAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const biome of BIOME_AUDIO_KEYS) {
+    SPOT_ANCHORS.forEach((_, i) => {
+      const id = `${biome}-spot${i}`;
+      assets[id] = {
+        file: id + ".opus",
+        biome,
+        group: "ambience",
+        gain: BIOME_ACCENT_GAIN[biome],
+        spatial: { refDistance: 3, maxDistance: 24, rolloff: 0.85 },
+      };
+    });
     assets[biomeAmbienceAssetId(biome)] = {
+      biome,
       file: `ambience-${biome}.opus`,
       group: "ambience",
       gain: BIOME_AMBIENCE_GAIN[biome],
     };
     assets[biomeAccentAssetId(biome)] = {
+      biome,
       file: `ambience-${biome}-accent.opus`,
       group: "ambience",
       gain: BIOME_ACCENT_GAIN[biome],
@@ -268,6 +274,12 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
 const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "ambience-cave": { file: "ambience-cave.opus", group: "ambience", gain: 0.7 },
   ...buildBiomeSoundscapeAssets(),
+  ...Object.fromEntries(
+    [...shotgunLines, ...phoenixLines].map((id) => [
+      id,
+      { file: id + ".opus", group: "sfx" as const, gain: 0.52 },
+    ]),
+  ),
   "torch-crackle": {
     file: "torch-crackle.opus",
     group: "ambience",
@@ -374,10 +386,10 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "pickup-spin-curse-v2": pickupAsset("pickup-spin-curse-v2.opus", 0.7),
   "power-annihilation-pulse": pickupAsset("power-annihilation-pulse.opus", 0.9),
   "power-cull-brand-kill": pickupAsset("power-cull-brand-kill.opus", 0.84),
-  "shotgun-fire": pickupAsset("shotgun-fire.opus", 0.8),
-  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.63),
+  "shotgun-fire": pickupAsset("shotgun-fire.opus", 1.03),
+  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.82),
   "shotgun-dry": pickupAsset("shotgun-dry.opus", 0.61),
-  "shotgun-last": pickupAsset("shotgun-last.opus", 0.63),
+  "shotgun-last": pickupAsset("shotgun-last.opus", 0.82),
   "shotgun-shell": pickupAsset("shotgun-shell.opus", 0.47),
   "power-phoenix-revive": pickupAsset("power-phoenix-revive.opus", 0.88),
   "enemy-growl": {
@@ -455,37 +467,6 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
 };
 
 const MUSIC_ASSETS: Readonly<Record<MusicTrack, AudioAssetId>> = MUSIC_ASSET_IDS;
-
-function buildCreatureTakeTable(
-  role: CreatureRole,
-): Readonly<Record<CreatureVoice, readonly AudioAssetId[]>> {
-  const table = {} as Record<CreatureVoice, readonly AudioAssetId[]>;
-  for (const kind of CREATURE_VOICES) {
-    const prefix = role === "voice" ? `enemy-${kind}` : `enemy-${kind}-attack`;
-    table[kind] = [`${prefix}-v0`, `${prefix}-v1`, `${prefix}-v2`];
-  }
-  return table;
-}
-
-const CREATURE_VOICE_TAKES = buildCreatureTakeTable("voice");
-const CREATURE_ATTACK_TAKES = buildCreatureTakeTable("attack");
-
-function buildCreatureToneTable(
-  role: CreatureRole,
-): Readonly<Record<Exclude<CreatureTone, "base">, Readonly<Record<CreatureVoice, AudioAssetId>>>> {
-  const table = {} as Record<Exclude<CreatureTone, "base">, Record<CreatureVoice, AudioAssetId>>;
-  for (const tone of CREATURE_TONES) {
-    const row = {} as Record<CreatureVoice, AudioAssetId>;
-    for (const kind of CREATURE_VOICES) {
-      row[kind] = role === "voice" ? `enemy-${kind}-${tone}` : `enemy-${kind}-attack-${tone}`;
-    }
-    table[tone] = row;
-  }
-  return table;
-}
-
-const CREATURE_VOICE_TONES = buildCreatureToneTable("voice");
-const CREATURE_ATTACK_TONES = buildCreatureToneTable("attack");
 
 const PICKUP_ASSETS: Readonly<Record<CollectedPickupKind, AudioAssetId>> = {
   key: "pickup-key-v2",
@@ -571,7 +552,7 @@ export function audioAssetForPickup(kind: CollectedPickupKind): AudioAssetId {
   return PICKUP_ASSETS[kind];
 }
 
-function resolveBiomeAudioKey(moodId: string | null | undefined): BiomeAudioKey {
+export function resolveBiomeAudioKey(moodId: string | null | undefined): BiomeAudioKey {
   const normalized = moodId?.trim().toLowerCase();
   return BIOME_AUDIO_KEYS.includes(normalized as BiomeAudioKey)
     ? (normalized as BiomeAudioKey)
@@ -592,19 +573,4 @@ export function audioAssetForMusic(track: MusicTrack): AudioAssetId {
 
 export function createAudioGroupLevels(): Record<AudioGroup, number> {
   return { ...GROUP_LEVELS };
-}
-
-export function creatureBaseTakes(
-  voice: CreatureVoice,
-  role: CreatureRole,
-): readonly AudioAssetId[] {
-  return role === "voice" ? CREATURE_VOICE_TAKES[voice] : CREATURE_ATTACK_TAKES[voice];
-}
-
-export function creatureToneAsset(
-  voice: CreatureVoice,
-  role: CreatureRole,
-  tone: Exclude<CreatureTone, "base">,
-): AudioAssetId {
-  return role === "voice" ? CREATURE_VOICE_TONES[tone][voice] : CREATURE_ATTACK_TONES[tone][voice];
 }

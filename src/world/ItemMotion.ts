@@ -113,6 +113,11 @@ export class ItemMotion {
     this.startScale = body.getWorldScale(this.offset).x;
     this.height = size.height;
     if (p?.shotgunSignal) {
+      // Only the handoff group travels. Extinguish the stationary shrine at take-off.
+      p.shotgunSignal.light.intensity = 0;
+      p.shotgunSignal.glow.visible = false;
+      const spill = p.object.getObjectByName("Shotgun amber spill");
+      if (spill) spill.visible = false;
       // The display gun uses baked vertex colours, so a point light alone cannot lift the metal.
       ensurePickupMaterialOwnership(p.object);
       body.traverse((child) => {
@@ -208,7 +213,7 @@ export class ItemMotion {
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.16 + 0.69 * pull))
+      .addScaledVector(this.up, -distance * half * (0.046 + 0.804 * pull))
       .addScaledVector(this.side, distance * 0.115 * pull);
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;

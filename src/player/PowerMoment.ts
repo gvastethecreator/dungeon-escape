@@ -299,7 +299,7 @@ export class PowerMoment {
       objects.elements[13] = -Math.abs(objects.elements[13]!);
     track(impacts, 0, at("key"), 1.1);
     if (u?.collectedKeyId) impacts.elements[1] = KEY_ORDER.indexOf(u.collectedKeyId);
-    track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 2.1);
+    track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 3.52);
     if (u?.collectedKeyId && u.gateOpen) impacts.elements[5] = w.gateYaw;
     track(impacts, 2, u?.annihilationPulse?.position, 0.95);
     track(impacts, 3, u?.cullBrandKill?.position, 4.2);

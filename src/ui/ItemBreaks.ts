@@ -1,6 +1,16 @@
-import { ITEM_RULES, RELICS, type Relic } from "../game/ItemRules";
+import * as THREE from "three";
+import { ancientItemPieces, isAncientItem } from "../world/AncientItems";
+import { ITEM_RULES, RELICS, type Relic, type Supply } from "../game/ItemRules";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import type { GameAudio } from "../audio/GameAudio";
+
+const breakables = {
+  ...RELICS,
+  oil: ["Oil Jug", "stone", null],
+  shell: ["Shell", "paper", null],
+  "shell-box": ["Shell Box", "paper", null],
+} as const;
+type Breakable = Relic | Supply;
 
 // Provisional material Foley from the local library. No additional audio graph.
 const sounds = {
@@ -40,9 +50,18 @@ export class ItemBreaks {
   private readonly root = element(document.body, "item-break");
   private readonly line = element(this.root, "break-line");
   private readonly pieces = element(this.root, "break-pieces");
-  private readonly pending: Relic[] = [];
+  ancient = false;
+  private readonly pending: { kind: Breakable; ancient: boolean }[] = [];
+  private readonly fragments = new THREE.Group();
+  private parts: { mesh: ReturnType<typeof ancientItemPieces>[number]; start: THREE.Vector3 }[] =
+    [];
+  private spread = 1;
+  private duration = 1;
+  private age = 0;
+  private breaking = false;
+
   private readonly previous = new Float32Array(clocks.length);
-  private shown?: Relic;
+  private shown?: Breakable;
   private left = 0;
   private wasArmed = false;
   private lastShells = 0;
@@ -63,11 +82,51 @@ export class ItemBreaks {
     this.line.textContent = "";
     this.draw();
   }
-  private draw(kind?: Relic) {
+  // Keep real cut surfaces in the scene, below the reticle and above the caption.
+  present(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    if (!this.parts.length || this.root.hidden) {
+      this.fragments.removeFromParent();
+      return;
+    }
+    const group = this.fragments;
+    if (group.parent !== scene) scene.add(group);
+    const d = 0.29,
+      half = d * Math.tan((camera.fov * Math.PI) / 360);
+    group.position
+      .set(0, -0.51 * half, -d)
+      .applyQuaternion(camera.quaternion)
+      .add(camera.position);
+    group.quaternion.copy(camera.quaternion);
+    group.scale.setScalar(half * 0.94);
+    for (const [i, { mesh, start }] of this.parts.entries()) {
+      const t = this.reduced.matches ? 0 : Math.min(1, this.age / (this.duration + i * 0.027));
+      const spread = this.reduced.matches
+        ? this.breaking
+          ? 0.36
+          : 0.04
+        : this.breaking
+          ? t
+          : 0.022 * Math.floor(5 * Math.min(1, this.age / ITEM_RULES.warning));
+      mesh.position.copy(start).multiplyScalar(1 + spread);
+      const sign = start.x < 0 ? -1 : 1;
+      if (this.breaking) {
+        mesh.position.x += sign * spread * this.spread * (0.1 + 0.02 * i);
+        if (!this.reduced.matches) mesh.position.y += 0.36 * t - 1.48 * t * t;
+      }
+      mesh.rotation.set(spread * (i - 2) * 0.46, spread * sign * 1.42, -spread * sign * 1.8);
+    }
+  }
+  private draw(kind?: Breakable, ancient = this.ancient) {
+    this.fragments.removeFromParent();
+    this.fragments.clear();
+    for (const { mesh } of this.parts) mesh.material.dispose();
+    this.parts = [];
+    this.age = 0;
+    this.breaking = this.left > 0;
     this.shown = kind;
     this.pieces.replaceChildren();
     if (!kind) return;
-    const [, material, icon] = RELICS[kind];
+    const [, material, icon] = breakables[kind];
     const spread = {
       flesh: 0.62,
       glass: 1.32,
@@ -88,6 +147,18 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
+    if (ancient && isAncientItem(kind)) {
+      this.spread = spread;
+      this.duration = fall / 1000;
+      this.parts = ancientItemPieces(kind).map((mesh) => {
+        this.fragments.add(mesh);
+        mesh.castShadow = false;
+        mesh.material.emissiveIntensity = 2;
+        return { mesh, start: mesh.position.clone() };
+      });
+      this.dust();
+      return;
+    }
     if (!icon) return;
     for (const [i, clip] of shards.entries()) {
       const part = element(this.pieces, "break-fragment");
@@ -122,6 +193,9 @@ export class ItemBreaks {
           easing: "steps(5)",
         });
     }
+    this.dust();
+  }
+  private dust() {
     if (!this.left || this.reduced.matches) return;
     for (let i = 0; i < 16; i++) {
       const dust = element(this.pieces, "break-dust");
@@ -138,8 +212,8 @@ export class ItemBreaks {
       );
     }
   }
-  queue(kind: Relic) {
-    this.pending.push(kind);
+  queue(kind: Breakable) {
+    this.pending.push({ kind, ancient: this.ancient });
     this.advance(0);
   }
   private advance(delta: number) {
@@ -150,20 +224,21 @@ export class ItemBreaks {
       this.line.textContent = "";
       this.draw();
     }
-    const kind = this.pending.shift();
-    if (!kind) return;
+    const next = this.pending.shift();
+    if (!next) return;
+    const { kind, ancient } = next;
     this.left = 1.55;
-    const [name, material] = RELICS[kind];
+    const [name, material] = breakables[kind];
     this.line.textContent = name + " has broken";
     this.line.animate(
       [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }],
       1550,
     );
-    if (kind === "phoenix-egg" || kind === "shotgun") {
+    if ((kind === "phoenix-egg" && !ancient) || kind === "shotgun") {
       this.draw();
       return;
     }
-    this.draw(kind);
+    this.draw(kind, ancient);
     const sound = sounds[material];
     if (sound === "land") this.audio.play(sound);
     else this.audio.playFootstep(sound, 1.35);
@@ -185,9 +260,11 @@ export class ItemBreaks {
       return;
     }
     if (this.root.hidden) this.root.hidden = false;
+    this.age += delta;
     this.advance(delta);
     if (this.jam > 0) {
-      if (this.jam < 0.063 && this.jam + delta >= 0.063) this.audio.play("metal");
+      if (this.jam < 0.063 && this.jam + delta >= 0.063)
+        this.audio.play("metal", world.gatePosition);
       this.jam += delta;
       if (this.jam > 0.22) this.jam = 0;
     }

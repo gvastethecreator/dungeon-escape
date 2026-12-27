@@ -1,3 +1,4 @@
+import { viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { CreatureReaction } from "./PowerReactions";
@@ -62,7 +63,7 @@ export class SpriteFragments {
     const dim = 1 - THREE.MathUtils.smoothstep(t, 0.42, 0.72);
     const c = Math.cos(a.yaw),
       sn = Math.sin(a.yaw);
-    const w = a.baseScale.x,
+    const w = a.baseScale.x * viewWidth(a.turnFrame),
       h = a.baseScale.y;
     for (const side of [-1, 1]) {
       const shift = -side * gap * w * 0.32;

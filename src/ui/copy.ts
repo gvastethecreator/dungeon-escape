@@ -43,7 +43,7 @@ export const COPY = {
     luminousWard: RELICS["luminous-ward"][0],
     annihilationPulse: RELICS["annihilation-pulse"][0],
     cullBrand: RELICS["cull-brand"][0],
-    shotgun: "Pump Shotgun",
+    shotgun: "Shotgun",
     phoenixEgg: "Phoenix Egg",
     map: "Dungeon Map",
     mobility: RELICS["mobility"][0],
@@ -58,7 +58,6 @@ export const COPY = {
   },
   interaction: {
     "open-chest": "OPEN CHEST",
-    "enter-gate": "ENTER GATE",
     "locked-gate": "GATE LOCKED · 4 KEYS REQUIRED",
     "take-torch": "TAKE TORCH",
     tap: "TAP",
@@ -105,7 +104,7 @@ export const COPY = {
     luminousWard: `Ward active for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
     annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
-    shotgun: "Pump shotgun equipped.",
+    shotgun: "Shotgun equipped.",
     phoenixEgg: "Phoenix egg equipped. Survives one death.",
     phoenixRevive: `Reborn at ${PHOENIX_REVIVE_RESOLVE} health. Annihilation pulse ignited.`,
     map: "Dungeon map found. Every room and route is now visible.",
@@ -140,7 +139,6 @@ export const COPY = {
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
-    loseCopy: "The keys remain unbound.",
     loseProgress: (keys: number, total: number, totalSec: number) =>
       `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",
@@ -153,7 +151,7 @@ export const COPY = {
     /** Victory CTA after Hall save when a harder biome remains. */
     nextBiome: (label: string) => `Next level · ${label}`,
     /** Victory note after Hall save on the final campaign biome. */
-    finalBiomeSaved: "Final biome cleared. The hall remembers this escape.",
+    finalBiomeSaved: "Final biome cleared.",
   },
   leaderboard: {
     title: "Hall of Escapes",
@@ -164,8 +162,7 @@ export const COPY = {
     namePlaceholder: "Wanderer",
     submit: "Save score",
     saving: "Saving…",
-    saved: (rank: number, score: number) =>
-      `Saved at rank ${rank}. Score ${score.toLocaleString("en-US")}.`,
+    saved: "Score saved.",
     comparisonLoadingTitle: "CHECKING THE HALL",
     comparisonLoading: "Comparing this run with the leaderboard.",
     comparisonEmptyTitle: "FIRST ESCAPE",

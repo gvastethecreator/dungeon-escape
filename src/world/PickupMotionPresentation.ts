@@ -7,6 +7,7 @@ export const KEY_COLLECT_DURATION = 1.54;
 export const POSES = 12;
 export const TURN = Math.PI / 24;
 export interface PickupMotionFrame {
+  gateOpen?: boolean;
   player: THREE.Vector3Like;
   elapsed: number;
   reduced?: boolean;
@@ -96,7 +97,10 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
   const angle = (pose + body.id * 19) * TURN;
   const lift = frame.reduced ? 0 : Math.sin(angle * 2) * 0.04;
   const obj = pickup.object;
-  const yaw = Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z);
+  const yaw =
+    flat || frame.reduced || pickup.keySignal
+      ? Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z)
+      : angle;
   body.rotation.y = flat || frame.reduced ? yaw : angle;
   body.position.y =
     (pickup.keySignal ? 1.39 : body === obj ? pickup.baseY : 0) +

@@ -32,13 +32,15 @@ export function updateChestPresentation(
   viewer?: THREE.Vector3Like,
   reduced = false,
 ): void {
+  // The reveal clock stops on delivery. Never replay the rebound on later frames.
+  if (chest.opened && chest.openness === 1 && chest.reward.available) return;
   const elapsed = chest.reward.revealTime + delta;
   // Hold the latch under tension, then let the hinge catch and rebound.
   const nextOpenness =
     chest.opened && !chest.reward.shotgunSignal
       ? 0.06 * THREE.MathUtils.smoothstep(elapsed, 0, 0.115) +
         0.94 * THREE.MathUtils.smoothstep(elapsed, 0.115, 0.32) -
-        0.135 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 0.32, 0.51))
+        0.135 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 0.32, CHEST_REVEAL_SECONDS))
       : THREE.MathUtils.damp(
           chest.openness,
           chest.opened ? 1 : 0,
@@ -150,7 +152,8 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
   if (hit) eye.bitten = true;
   eye.eye.visible = !eye.bitten;
-  eye.lower.visible = eye.fangs.visible = t > 0.108 && !eye.bitten;
+  eye.reveal(t > 0.108 && !eye.bitten);
+  if (hit) eye.shut();
   const ease = THREE.MathUtils.smoothstep;
   chest.openness =
     (reduced ? 0.35 : 0.94) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
@@ -171,6 +174,7 @@ export function openChest(chest: StaticChestActor) {
   chest.opened = true;
   chest.reward.autoCollect = true;
   if (chest.eye?.eye.visible) {
+    chest.eye.snapOpen();
     chest.eye.age = 0;
   } else revealReward(chest);
 }
