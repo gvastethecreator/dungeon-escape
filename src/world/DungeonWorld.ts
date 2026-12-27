@@ -120,7 +120,7 @@ import {
 } from "../game/RunPowerRuntime";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
-import type { ShotgunRoom } from "./ShotgunSurface";
+import { shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { ShotgunBlastVfx, shotSurface, type ShotgunImpact, type Blast } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
@@ -1818,6 +1818,7 @@ export class DungeonWorld {
   torchWall(eye: THREE.Vector3, yaw: number) {
     const room = this.shotRoom;
     if (!room) return 0;
+    const nearGate = this.gateRoot && eye.distanceToSquared(this.exitPosition) < 20;
     // Probe the basket and the right elbow before a lateral dash reaches stone.
     const x = Math.cos(yaw),
       z = -Math.sin(yaw);
@@ -1830,13 +1831,21 @@ export class DungeonWorld {
         z * Math.sin(angle) - x * Math.cos(angle),
       );
       distance = Math.min(distance, shotSurface(room, eye, ray, 1.18, this.shotNormal));
+      // The gate occupies a floor tile. Grid rays miss its jambs and rear wall.
+      if (nearGate)
+        distance = Math.min(distance, shotScenery(room, eye, ray, 1.18, this.shotNormal));
     }
     return 1 - THREE.MathUtils.smoothstep(distance, 0.4, 1.18);
   }
   private readonly shotNormal = new THREE.Vector3();
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
     if (!this.shotRoom) return 0;
-    const distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
+    let distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
+    if (this.gateRoot && player.distanceToSquared(this.exitPosition) < 20)
+      distance = Math.min(
+        distance,
+        shotScenery(this.shotRoom, player, direction, 1.22, this.shotNormal),
+      );
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
