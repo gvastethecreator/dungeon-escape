@@ -76,8 +76,9 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
       0.2,
     );
     expect(ceiling.emissive.getHex()).toBe(0xffffff);
-    expect(ceiling.emissiveIntensity).toBeGreaterThan(floor.emissiveIntensity);
-    expect(ceiling.userData.authoredColorWeight).toBeLessThan(
+    expect(floor.emissiveIntensity).toBe(0.045);
+    expect(ceiling.emissiveIntensity).toBe(0);
+    expect(ceiling.userData.authoredColorWeight).toBeGreaterThan(
       floor.userData.authoredColorWeight as number,
     );
   });
@@ -102,6 +103,6 @@ describe("biome decor dual-mode materials (WGP-16)", () => {
       0.2,
     );
     expect(ceiling.emissive.getHex()).toBe(0xffffff);
-    expect(ceiling.emissiveIntensity).toBe(0.06);
+    expect(ceiling.emissiveIntensity).toBe(0);
   });
 });

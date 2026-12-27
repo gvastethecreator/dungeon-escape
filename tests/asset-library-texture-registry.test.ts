@@ -173,6 +173,7 @@ describe("AssetLibrary texture registration", () => {
         spriteProp,
         spriteRelief(spriteProp)!,
         animation,
+        spriteRelief(animation)!,
         enemyFrame,
         item,
         spriteRelief(item)!,

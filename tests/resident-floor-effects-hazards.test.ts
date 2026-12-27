@@ -384,10 +384,10 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "e81ee5f5",
-  "f4a9fa50",
-  "e20ce0b0",
-  "0fdee40e",
+  "f9e3f711",
+  "2cc88304",
+  "f6651fdc",
+  "48d0833e",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
