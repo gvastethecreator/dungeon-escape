@@ -1,3 +1,4 @@
+import type { attachEye } from "./AncientScenery";
 import * as THREE from "three";
 
 import type { KeyId } from "../ui/copy";
@@ -93,6 +94,7 @@ export interface StaticPickupActor {
 }
 
 export interface StaticChestActor {
+  eye?: ReturnType<typeof attachEye>;
   id: string;
   root: THREE.Group;
   lid: THREE.Group;

@@ -1,3 +1,4 @@
+import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
@@ -1274,6 +1275,13 @@ export class StaticDungeonScene {
   }
 
   private createDoorAppearance() {
+    if (this.activeMood.id === "ancient")
+      return {
+        ancient: true,
+        style: "dungeon" as const,
+        curvedArch: true,
+        frameMaterial: this.surfaceMaterials.corridor.wall,
+      };
     const profile = getBiomeDecorationProfile(this.activeMood.id);
     const doorSurface = this.assets.biomeDoorSurface?.(this.activeMood.id) ?? {
       albedo: this.assets.biomeDoor(this.activeMood.id),
@@ -1299,14 +1307,6 @@ export class StaticDungeonScene {
         material.emissiveIntensity = 0.19;
         material.normalScale.setScalar(this.activeMood.id === "backrooms" ? 2.8 : 0.72);
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
-        if (this.activeMood.id === "ancient") {
-          // Let the red in the torch warm the oak without clipping the
-          // grain. The shaded planks keep a softer amber bounce.
-          material.color.setRGB(0.204, 0.423, 0.54);
-          material.emissive.setHex(0xffd4b1);
-          material.emissiveIntensity = 0.105;
-          material.normalScale.setScalar(1.34);
-        }
         if (this.activeMood.id === "backrooms") material.color.multiplyScalar(0.46);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
         material.metalness = doorSurface.metalness
@@ -1327,11 +1327,6 @@ export class StaticDungeonScene {
         material.color.setHex(profile.hardwareTint);
         material.emissive.setHex(this.activeMood.lanternColor);
         material.emissiveIntensity = 0.055;
-        if (this.activeMood.id === "ancient") {
-          material.emissive.setHex(0x9099a8);
-          material.emissiveIntensity = 0.024;
-          material.roughness = 0.66;
-        }
         material.userData.sharedDungeonMaterial = false;
         material.userData.doorHardware = true;
       },
@@ -1374,6 +1369,8 @@ export class StaticDungeonScene {
   }
 
   private runtimeChestCatalogKey(): string {
+    if (this.activeMood.id === "ancient")
+      return "rigid-prop/v2:family:chest:topology:ancient-oak-v1:bake:normalized";
     return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v3:bake:normalized";
   }
 
@@ -1394,7 +1391,7 @@ export class StaticDungeonScene {
   private createRuntimeDoor(width: number): THREE.Group {
     const appearance = this.createDoorAppearance();
     const topology = [
-      "door-frame/v3",
+      this.activeMood.id === "ancient" ? "ancient-arch/v1" : "door-frame/v3",
       `style:${appearance.style}`,
       `curved:${Number(appearance.curvedArch)}`,
       `width:${width.toFixed(4)}`,
@@ -1406,6 +1403,12 @@ export class StaticDungeonScene {
     let template = this.runtimeDoorTemplates.get(key);
     if (!template) {
       template = createDungeonDoor(this.materials, width, this.wallHeight, appearance);
+      if (this.activeMood.id === "ancient") {
+        template.traverse((part) => {
+          if (part instanceof THREE.Mesh && part.material !== appearance.frameMaterial)
+            part.material = this.litProp(part.material);
+        });
+      }
       template.userData.staticDoorFrameTopology = topology;
       this.registerRuntimeDoorTemplateGeometry(template);
       this.runtimeDoorTemplates.set(key, template);
@@ -1560,28 +1563,34 @@ export class StaticDungeonScene {
           this.queueStaticContactShadowPlacement({ ...p, width: 1.4, depth: 1.4 });
           continue;
         }
+        const furniture =
+          this.activeMood.id === "ancient" && (kind === "bookshelf" || kind === "ossuary-cabinet");
         const key = `${this.activeMood.id}:${kind}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
-          const template = createRoomProp(cell, this.materials, this.textureSink);
+          const template = furniture
+            ? ancientFurniture(kind)
+            : createRoomProp(cell, this.materials, this.textureSink);
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             prop = {
               bounds: new THREE.Box3().setFromObject(template),
               batches: createStaticPropTemplateBatches(template, {
                 resourceCatalog: this.resourceCatalog,
-                catalogKey: `map-prop/v1:${kind}`,
+                catalogKey: furniture ? key : `map-prop/v1:${kind}`,
                 materialKey: (material) => this.staticMaterialKey(material),
                 resourceType: "map-prop-batch-geometry/v1",
               }),
             };
+            if (furniture) fitAncientFootprint(prop.bounds, kind);
             this.mapProps.set(key, prop);
           } finally {
             disposeTemplateGeometries(template);
           }
         }
-        const scale =
-          dungeon.options.circuit === "campaign" && kind === "banner"
+        const scale = furniture
+          ? 1
+          : dungeon.options.circuit === "campaign" && kind === "banner"
             ? 1.12
             : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
@@ -1828,12 +1837,12 @@ export class StaticDungeonScene {
   }
 
   /**
-   * Clone a pre-merged five-mesh chest instead of rebuilding its authored
-   * hundred-mesh carpentry tree for every reward seat in a map.
+   * Clone the pre-merged chest instead of rebuilding its authored parts for every reward seat in a map.
    */
   private createRuntimeChestKit(): ChestKit {
     if (!this.runtimeChestTemplate) {
-      this.runtimeChestTemplate = createChest(this.materials);
+      this.runtimeChestTemplate =
+        this.activeMood.id === "ancient" ? ancientChest() : createChest(this.materials);
       batchChestForRuntime(this.runtimeChestTemplate, {
         geometryStrategy: this.runtimeModelBatchingGeometryStrategy,
         geometryKeyPrefix: this.runtimeChestCatalogKey(),
@@ -1847,6 +1856,8 @@ export class StaticDungeonScene {
       templateRoot.scale.set(1, 1, 1);
       templateRoot.updateMatrixWorld(true);
       this.runtimeChestTemplateBounds.setFromObject(templateRoot);
+      if (this.activeMood.id === "ancient")
+        fitAncientFootprint(this.runtimeChestTemplateBounds, "box");
       templateRoot.position.copy(templatePosition);
       templateRoot.quaternion.copy(templateQuaternion);
       templateRoot.scale.copy(templateScale);
@@ -3562,16 +3573,20 @@ export class StaticDungeonScene {
     keyPlacements.forEach((placement) => {
       const { keyId } = placement;
       const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
+      if (this.activeMood.id === "ancient")
+        keyVisual.plinth.material = this.litProp(keyVisual.plinth.material);
       keyVisual.root.userData.floorIndex = runtime.floorIndex;
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
       keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
       // Only the fixed stone blocks movement. The key and its beam leave with the pickup.
       keyVisual.plinth.updateWorldMatrix(true, false);
-      this.registerSolidBounds(
-        this.runtimeBoundsScratch.setFromObject(keyVisual.plinth),
-        placement.cell,
-      );
+      const bounds = this.runtimeBoundsScratch.setFromObject(keyVisual.plinth);
+      if (this.activeMood.id === "ancient") {
+        fitAncientFootprint(bounds, "pedestal");
+        bounds.translate(keyVisual.root.position);
+      }
+      this.registerSolidBounds(bounds, placement.cell);
       keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,

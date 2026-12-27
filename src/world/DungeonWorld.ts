@@ -1,3 +1,5 @@
+import { eyeSeats } from "../game/ItemRules";
+import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -726,6 +728,12 @@ export class DungeonWorld {
     loadTrace?.begin("actors");
     try {
       this.buildResidentEnemyRuntime(dungeon);
+      if (this.activeMood.id === "ancient") {
+        const chests = this.activeFloorRuntime?.chests ?? [];
+        const eyes = eyeSeats(dungeon.seed, chests);
+        for (const chest of chests)
+          if (eyes.includes(chest.id)) chest.eye = attachEye(chest, eyes.indexOf(chest.id));
+      }
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
       // static transaction and preserve the construction error for the caller.
@@ -1193,6 +1201,11 @@ export class DungeonWorld {
           }
         }
         updateChestPresentation(chest, delta, player);
+        if (chest.eye) {
+          chest.eye.reveal(chest.openness > 0.15);
+          if (!chest.opened && distance < 10)
+            chest.eye.watch(player, delta, handTorchActive, this.reducedMotion);
+        }
       }
       for (const fire of activeFloorRuntime.fires) {
         if (!fire.takeable || fire.taken) continue;

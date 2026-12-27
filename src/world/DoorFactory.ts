@@ -1,3 +1,4 @@
+import { doorLeaf, doorSurround } from "./AncientScenery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -20,6 +21,7 @@ const ARCH_SEGMENTS_PER_LEAF = 7;
 export type DungeonDoorStyle = "dungeon" | "office";
 
 export interface DungeonDoorOptions {
+  ancient?: boolean;
   /** Clear height of the walkable opening under the lintel. */
   openingHeight?: number;
   /** Office doors stay square; dungeon doors gain a curved masonry trim. */
@@ -272,6 +274,7 @@ export function createDungeonDoor(
   width = 2.4,
   wallHeight = 4.4,
   {
+    ancient = false,
     openingHeight = 2.35,
     style = "dungeon",
     curvedArch = style !== "office",
@@ -323,7 +326,10 @@ export function createDungeonDoor(
   frame.castShadow = true;
   frame.receiveShadow = true;
   root.add(frame);
-  if (archedDoor) {
+  if (ancient) {
+    const surround = doorSurround(openingWidth, safeOpening);
+    root.add(surround);
+  } else if (archedDoor) {
     const surroundParts: THREE.BufferGeometry[] = [];
     addDoorSurround(surroundParts, doorCurve, half, doorSpringline, frameDepth / 2);
     const surround = new THREE.Mesh(mergeParts(surroundParts), surroundMaterial);
@@ -356,6 +362,10 @@ export function createDungeonDoor(
       center: [inward * leafWidth * 0.5, leafHeight * 0.5, 0],
     };
 
+    if (ancient) {
+      hinge.add(doorLeaf(side, leafWidth, leafHeight));
+      return hinge;
+    }
     const centerX = inward * leafWidth * 0.5;
     // Closed outline of one leaf, from the hinge to the seam. `inset` moves it inward.
     const leafOutline = (inset: number): THREE.Vector2[] => {

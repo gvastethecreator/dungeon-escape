@@ -1,3 +1,4 @@
+import { ancientPlinth } from "./AncientScenery";
 import { Forge, forgeMaterial, type Point } from "./KeyForge";
 import { relic } from "./KeyRelics";
 import { keyBurst } from "./KeyBurst";
@@ -35,54 +36,7 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
   body.scale.multiplyScalar(0.51);
   keyAssembly.add(body);
   keyAssembly.position.y = 1.39;
-  const stone = materials.darkStone.clone();
-  stone.userData.sharedDungeonMaterial = false;
-  stone.vertexColors = true;
-  // One uninterrupted UV strip around the octagon. Darken the undercuts,
-  // pick out the worn arrises and leave dust on the upward ledges.
-  const profile = [
-    [0.76, 0, 0.19],
-    [0.76, 0.08, 0.24],
-    [0.74, 0.11, 0.52],
-    [0.66, 0.12, 0.38],
-    [0.62, 0.15, 0.15],
-    [0.57, 0.18, 0.12],
-    [0.55, 0.21, 0.31],
-    [0.55, 0.35, 0.24],
-    [0.56, 0.365, 0.14],
-    [0.6, 0.38, 0.12],
-    [0.65, 0.42, 0.28],
-    [0.67, 0.46, 0.53],
-    [0.67, 0.49, 0.31],
-    [0.64, 0.51, 0.55],
-    [0.26, 0.515, 0.36],
-    [0.232, 0.486, 0.1],
-    [0, 0.487, 0.32],
-  ];
-  const tiers = profile.slice(1).map(([r, y, light], i) => {
-    const [start, bottom, dark] = profile[i];
-    const g = new THREE.CylinderGeometry(r, start, Math.abs(y - bottom), 8, 1, true);
-
-    if (y < bottom) {
-      g.scale(1, -1, 1);
-      const normal = g.attributes.normal;
-      for (let j = 0; j < normal.count; j++)
-        normal.setXYZ(j, -normal.getX(j), -normal.getY(j), -normal.getZ(j));
-    }
-    g.translate(0, (y + bottom) / 2, 0);
-    const color = [],
-      uv = g.attributes.uv;
-    for (let j = 0; j < uv.count; j++) {
-      const top = uv.getY(j) > 0;
-      const value = (top ? light : dark) * 1.7;
-      color.push(value, value * 0.9, value * 0.8);
-      uv.setXY(j, uv.getX(j) * 2, (top ? y : bottom) + 0.64 - (top ? r : start));
-    }
-    g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-    return g;
-  });
-  const plinth = new THREE.Mesh(mergeGeometries(tiers), stone);
-  for (const g of tiers) g.dispose();
+  const plinth = biome === "ancient" ? ancientPlinth() : traditionalPlinth(materials);
   const crown = keySeal(id, finish);
   const glow = new THREE.Mesh(
     new THREE.RingGeometry(0.435, 0.452, 16).rotateX(-Math.PI / 2),
@@ -95,10 +49,16 @@ export function createKey(id: KeyId, materials: DungeonMaterials, biome: BiomeId
   );
   glow.position.y = 0.519;
   // Narrow the stand together with its inlay, keeping the altar height.
-  for (const part of [plinth, crown, glow]) {
-    part.scale.x *= 0.82;
-    part.scale.z *= 0.82;
-  }
+  if (biome === "ancient") {
+    crown.scale.multiplyScalar(0.38);
+    crown.position.y = 0.32;
+    glow.scale.set(0.645, 1, 0.645);
+    glow.position.y = 0.514;
+  } else
+    for (const part of [plinth, crown, glow]) {
+      part.scale.x *= 0.82;
+      part.scale.z *= 0.82;
+    }
   const light = new THREE.PointLight(effectColor, 1.23, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(id, finish);
@@ -190,4 +150,56 @@ function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
   const mesh = f.mesh(m);
   mesh.scale.setScalar(0.02);
   return mesh;
+}
+
+function traditionalPlinth(materials: DungeonMaterials) {
+  const stone = materials.darkStone.clone();
+  stone.userData.sharedDungeonMaterial = false;
+  stone.vertexColors = true;
+  // One uninterrupted UV strip around the octagon. Darken the undercuts,
+  // pick out the worn arrises and leave dust on the upward ledges.
+  const profile = [
+    [0.76, 0, 0.19],
+    [0.76, 0.08, 0.24],
+    [0.74, 0.11, 0.52],
+    [0.66, 0.12, 0.38],
+    [0.62, 0.15, 0.15],
+    [0.57, 0.18, 0.12],
+    [0.55, 0.21, 0.31],
+    [0.55, 0.35, 0.24],
+    [0.56, 0.365, 0.14],
+    [0.6, 0.38, 0.12],
+    [0.65, 0.42, 0.28],
+    [0.67, 0.46, 0.53],
+    [0.67, 0.49, 0.31],
+    [0.64, 0.51, 0.55],
+    [0.26, 0.515, 0.36],
+    [0.232, 0.486, 0.1],
+    [0, 0.487, 0.32],
+  ];
+  const tiers = profile.slice(1).map(([r, y, light], i) => {
+    const [start, bottom, dark] = profile[i];
+    const g = new THREE.CylinderGeometry(r, start, Math.abs(y - bottom), 8, 1, true);
+
+    if (y < bottom) {
+      g.scale(1, -1, 1);
+      const normal = g.attributes.normal;
+      for (let j = 0; j < normal.count; j++)
+        normal.setXYZ(j, -normal.getX(j), -normal.getY(j), -normal.getZ(j));
+    }
+    g.translate(0, (y + bottom) / 2, 0);
+    const color = [],
+      uv = g.attributes.uv;
+    for (let j = 0; j < uv.count; j++) {
+      const top = uv.getY(j) > 0;
+      const value = (top ? light : dark) * 1.7;
+      color.push(value, value * 0.9, value * 0.8);
+      uv.setXY(j, uv.getX(j) * 2, (top ? y : bottom) + 0.64 - (top ? r : start));
+    }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+    return g;
+  });
+  const plinth = new THREE.Mesh(mergeGeometries(tiers), stone);
+  for (const g of tiers) g.dispose();
+  return plinth;
 }
