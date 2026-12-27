@@ -1238,6 +1238,7 @@ const runIntroDirector = new RunIntroDirector({
       playCue("metal");
       return { ok: true, session };
     } catch (error) {
+      await crossing.ready;
       console.warn("Could not draw the map intro", error);
       return { ok: false, reason: "unavailable" };
     }
@@ -1250,7 +1251,8 @@ const runIntroDirector = new RunIntroDirector({
     // loop to replace it before starting the dissolve, even on a fast entry.
     const before = threeRenderCount;
     while (!signal.aborted && threeRenderCount === before) await waitAnimationFrames(1, signal);
-    if (signal.aborted || !dungeon) return;
+    if (signal.aborted) return;
+    if (!dungeon) throw new Error("Could not enter the dungeon.");
     const mood = resolveActiveMood(dungeon).id;
     setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
     await holdThreshold(mood).reveal();

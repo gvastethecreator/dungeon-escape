@@ -277,7 +277,11 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   const shorten = new AbortController();
   const signal = events.signal;
   const reduced = motion.matches;
-  let start = "scale(1.08)";
+  let start: Keyframe = { transform: "scale(1)", opacity: 0 };
+  const ending = document.querySelector<HTMLImageElement>(".end-overlay:not([hidden]) .end-art");
+  if (!from && ending?.currentSrc) {
+    surface.style.background = `#100b09 url("${ending.currentSrc}") left center/cover`;
+  }
   if (from && !reduced) {
     const box = from.getBoundingClientRect();
     const height = parseFloat(getComputedStyle(from, "::before").height);
@@ -285,16 +289,38 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     const scale = Math.max(box.width / innerWidth, art / innerHeight);
     const x = box.left + (box.width - innerWidth) / 2;
     const y = box.top + (art - innerHeight) / 2;
-    start = `translate(${x}px,${y}px) scale(${scale})`;
+    const insetX = Math.max(0, (innerWidth - box.width / scale) / 2);
+    const insetY = Math.max(0, (innerHeight - art / scale) / 2);
+    start = {
+      transform: `translate(${x}px,${y}px) scale(${scale})`,
+      clipPath: `inset(${insetY}px ${insetX}px)`,
+      opacity: 1,
+    };
+    // Let the surrounding tiles recede while the shell releases the actual picker.
+    const grid = from.closest<HTMLElement>(".biome-picker-grid");
+    if (grid) {
+      const rect = grid.getBoundingClientRect();
+      const copy = grid.cloneNode(true) as HTMLElement;
+      copy.removeAttribute("id");
+      copy.inert = true;
+      copy.style.left = rect.left + "px";
+      copy.style.top = rect.top + "px";
+      copy.style.width = grid.offsetWidth + "px";
+      copy.style.transform = `scale(${rect.width / grid.offsetWidth})`;
+      surface.prepend(copy);
+      copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 410, fill: "both" }).onfinish =
+        () => copy.remove();
+    }
   }
   document.body.append(surface);
   const opening = vista.animate(
     reduced
       ? [{ opacity: 0.7 }, { opacity: 1, offset: 0.25 }, { opacity: 1 }]
       : [
-          { transform: start },
-          { transform: "scale(1)", offset: 0.72 },
-          { transform: "scale(1.025)" },
+          start,
+          { opacity: 1, offset: 0.36 },
+          { transform: "scale(1.005)", clipPath: "inset(0px)", offset: 0.72 },
+          { transform: "scale(1.04)", clipPath: "inset(0px)" },
         ],
     { duration: reduced ? 850 : 1320, easing: "cubic-bezier(.32,0,.2,1)", fill: "both" },
   );

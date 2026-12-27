@@ -55,6 +55,7 @@ class FakeRunIntroPort implements RunIntroPort {
   blockRestoreOnce = false;
   presentationError: Error | null = null;
   restoreCount = 0;
+  mapVisibleAtReveal = false;
   lastPresentation: MapPresentationInput | null = null;
   lastSession: FakePresentationSession | null = null;
 
@@ -134,6 +135,7 @@ class FakeRunIntroPort implements RunIntroPort {
   }
 
   revealPlay(signal: AbortSignal): Promise<void> {
+    this.mapVisibleAtReveal = this.lastSession?.stopCount === 0;
     this.events.push("play:reveal");
     return abortableResolution(signal);
   }
@@ -185,6 +187,7 @@ describe("run intro director", () => {
       "play:reveal",
       "play:restore",
     ]);
+    expect(port.mapVisibleAtReveal).toBe(true);
     expect(port.lastSession?.stopCount).toBe(1);
     expect(port.restoreCount).toBe(1);
     expect(port.lastPresentation).toMatchObject({

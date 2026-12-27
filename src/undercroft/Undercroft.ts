@@ -1083,7 +1083,6 @@ export function presentMap(
   title.append(name, note);
   title.style.setProperty("--paper-ink", LOOKS[biome].ink);
   el.append(canvas, title, tip);
-  root.append(el);
   const map = new InkMap(canvas),
     W = root.clientWidth,
     H = root.clientHeight,
@@ -1119,6 +1118,7 @@ export function presentMap(
       });
     else lamp.style.transform = steps[steps.length - 1]!.transform;
   }
+  root.append(el);
   let frame = 0,
     settle: (result: "completed" | "cancelled") => void = () => {};
   const completion = new Promise<"completed" | "cancelled">((resolve) => (settle = resolve));
@@ -1145,6 +1145,7 @@ export function presentMap(
   else shorten.addEventListener("abort", accelerate, { once: true });
   if (animate) {
     let last = 0;
+    let elapsed = 0;
     const held = () => {
       for (const pad of navigator.getGamepads()) {
         if (pad) for (const button of pad.buttons) if (button.pressed) return true;
@@ -1157,10 +1158,10 @@ export function presentMap(
       const pad = held();
       if (pad && !pressed) accelerate();
       pressed = pad;
-      const elapsed = last ? now - last : 0;
+      if (last) elapsed += (now - last) * (quick ? 3 : 1);
       last = now;
-      // Limit the ink advance after a stalled GPU submission, even on a fast entry.
-      map.progress += Math.min(0.09, (elapsed * (quick ? 3 : 1)) / duration);
+      // Let the ink catch up to the lamp after a stall without jumping to the end.
+      map.progress = Math.min(map.progress + 0.09, elapsed / duration);
       if (map.progress >= 1) {
         travel?.finish();
         map.finish();

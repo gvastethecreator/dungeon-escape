@@ -134,6 +134,11 @@
   touch-action: none;
   background: radial-gradient(ellipse at 50% 48%, #452717, transparent 66%), #0d0908;
 }
+.threshold > .biome-picker-grid {
+  position: absolute;
+  margin: 0;
+  transform-origin: 0 0;
+}
 .threshold:before,
 .threshold-vista,
 .threshold-vista:after {
@@ -151,7 +156,7 @@
 }
 .threshold .uc-intro {
   animation: none;
-  opacity: 0.94;
+  opacity: 0.9;
   transform-origin: var(--entry-x) var(--entry-y);
 }
 .threshold .uc-intro:after {
@@ -190,6 +195,10 @@
     to {
       transform: translate(calc(50% - var(--entry-x)), calc(50% - var(--entry-y))) scale(2.2);
     }
+  }
+  .threshold.arriving :is(.uc-title, .uc-intro p) {
+    opacity: 0;
+    transition: opacity calc(var(--arrival) * 0.32);
   }
   .threshold.arriving .uc-intro:after {
     animation: threshold-kindle var(--arrival) ease-out both;
