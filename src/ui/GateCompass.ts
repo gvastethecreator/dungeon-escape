@@ -83,9 +83,11 @@ export class GateCompass {
     }
     if (this.aim === null) {
       if (!this.dial.hidden) this.dial.hidden = true;
+      this.last = NaN;
       return;
     }
     const degrees = Math.round(((this.aim + yaw) * (mirror ? -180 : 180)) / Math.PI);
+    // Keep the CSS rotation on the nearest turn across the +/-180 degree seam.
     const previous = this.last;
     const next = Number.isNaN(previous)
       ? degrees
@@ -93,7 +95,6 @@ export class GateCompass {
     if (next === previous) return;
     this.last = next;
     this.dial.style.setProperty("--bearing", next + "deg");
-    this.dial.classList.toggle("aligned", Math.abs(next - 360 * Math.round(next / 360)) <= 12);
     if (this.dial.hidden) this.dial.hidden = false;
   }
 }

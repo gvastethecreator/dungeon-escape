@@ -2172,18 +2172,11 @@ function updateReadout(): void {
     : "CELL —";
 }
 
-const compass = new GateCompass(document.getElementById("gate-compass")!);
+const compass = new GateCompass(elements.gateCompass);
 function drawMap(force = false): void {
   if (!dungeon) return;
   const player = controller.getState();
   const exploration = floorExploration.activeView();
-  compass.sync(
-    dungeon,
-    player.position,
-    player.lookYaw,
-    world.isGateOpen,
-    world.mirrorCurseRemaining > 0,
-  );
   const features = world.getMinimapFeatures();
   if (
     !minimapDrawInvalidator.shouldDraw(
@@ -2911,7 +2904,6 @@ const movingHud = [
   elements.runTimer,
   elements.inventory,
   elements.minimap,
-  elements.gateCompass,
 ];
 let viewHeight = window.innerHeight;
 function resize(): void {
@@ -4435,6 +4427,7 @@ function frame(now: number): void {
   });
   headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
+  if (dungeon) compass.sync(dungeon, player.position, player.lookYaw, world.isGateOpen, reflected);
   playView.runner.update(
     player,
     camera,

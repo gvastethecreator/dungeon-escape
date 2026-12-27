@@ -2243,39 +2243,19 @@ body {
 
 #gate-compass {
   position: absolute;
-  top: -11px;
-  left: calc(50% - 42px);
-  height: 84px;
-  width: 84px;
-  background: url("/assets/ui/relicario/dial.webp") center/contain;
-  image-rendering: pixelated;
-  animation: fall 0.24s steps(7);
-  filter: var(--old-metal) drop-shadow(0 4px 2px #000);
-}
-#gate-compass i,
-#gate-compass i:after {
-  content: "";
-  position: absolute;
-  inset: 0;
+  top: 12px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px #000);
 }
 #gate-compass i {
+  position: absolute;
+  inset: 1px 5px;
+  clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
+  background: linear-gradient(90deg, #e6aa3e, #ffe08a 50%, #c68c29 50%, #efbf52);
   rotate: var(--bearing);
-  transition: rotate 185ms cubic-bezier(0.18, 0.72, 0.32, 1.22);
-}
-#gate-compass i:after {
-  background: url("/assets/ui/relicario/needle.webp") center/contain;
-  animation: quiver 1.8s steps(6) infinite;
-}
-#gate-compass.aligned {
-  filter: var(--old-metal) drop-shadow(0 0 6px #b04735);
-}
-@keyframes quiver {
-  25% {
-    rotate: 1.7deg;
-  }
-  65% {
-    rotate: -1.6deg;
-  }
+  transition: rotate 90ms ease-out;
 }
 .play-progress {
   top: 0;

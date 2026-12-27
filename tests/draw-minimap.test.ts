@@ -238,7 +238,6 @@ describe("minimap marker layer", () => {
           angle = v;
         },
       },
-      classList: { toggle() {} },
     };
     const compass = new GateCompass(dial as unknown as HTMLElement);
     const position = { x: -2.4, z: 0 };
@@ -247,6 +246,10 @@ describe("minimap marker layer", () => {
     compass.sync(dungeon, position, -Math.PI / 2, true, false);
     expect(dial.hidden).toBe(false);
     expect(angle).toBe("90deg");
+    compass.sync(dungeon, position, -Math.PI / 180, true, false);
+    expect(angle).toBe("179deg");
+    compass.sync(dungeon, position, Math.PI / 180 - 2 * Math.PI, true, false);
+    expect(angle).toBe("181deg");
     compass.sync(dungeon, position, -Math.PI / 2, true, true);
     expect(Math.sin((parseFloat(angle) * Math.PI) / 180)).toBeCloseTo(-1);
   });
