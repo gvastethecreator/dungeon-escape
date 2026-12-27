@@ -11,7 +11,7 @@ import { FloorLitter } from "./FloorLitter";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
-import { smokeStain } from "./AshDamage";
+import { gateCollapse, smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
@@ -234,6 +234,10 @@ export function dressFloor(floor: Floor) {
     }
     debris.endCell(p.x, p.z);
     if (mask & Bit.CeilingDecoration) mark(p.x, p.z, 1.23, 0.77, rng.next() * 5, 0x1b1814);
+  }
+  if (mood === "ash" && staged) {
+    const fall = gateCollapse(dungeon, tile, props);
+    mark(fall.x, fall.z, 1.91, 2.32, fall.yaw, 0x090706);
   }
   const reserved = new Set<number>();
   if (mood === "molten") {

@@ -1,4 +1,38 @@
 import { Color, Object3D, type InstancedMesh } from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { DungeonData } from "../dungeon/types";
+import { salvagePart, type Piece } from "./AbandonedPlaces";
+import { gateApproach } from "./GatePassage";
+import type { SceneGeometry } from "./SceneGeometry";
+
+// The collapse lies between one gate jamb and its outer pillar. Respect the
+// full opening and stay below the same step height as the loose room salvage.
+export function gateCollapse(dungeon: DungeonData, tile: number, batch: SceneGeometry) {
+  const gate = gridToWorld(dungeon, dungeon.exit, tile),
+    { yaw } = gateApproach(dungeon);
+  const sign = dungeon.seedHash & 1 ? 1 : -1;
+  const x = gate.x + 1.28 * Math.sin(yaw) + sign * 1.96 * Math.cos(yaw),
+    z = gate.z + 1.28 * Math.cos(yaw) - sign * 1.96 * Math.sin(yaw);
+  const pose = new Object3D();
+  function fall(part: Piece, u: number, v: number, angle: number, size: number, tint: number) {
+    const g = salvagePart(part);
+    pose.position.set(
+      x + sign * u * Math.cos(yaw) + v * Math.sin(yaw),
+      0.004,
+      z - sign * u * Math.sin(yaw) + v * Math.cos(yaw),
+    );
+    pose.rotation.y = yaw + sign * angle;
+    pose.scale.setScalar(size);
+    pose.updateMatrix();
+    batch.append(g, pose.matrix, tint);
+  }
+  fall("lintel", 0, 0, -0.43, 0.79, 0xa79a92);
+  fall("rocks", 0.46, -0.21, 0.6, 0.66, 0x938780);
+  fall("planks", -0.11, 0.57, 1.26, 0.77, 0x625350);
+  fall("shards", -0.46, 0.1, -0.7, 0.96, 0xbbb1a5);
+  batch.endCell(x, z);
+  return { x, z, yaw };
+}
 
 // Reuse the chipped contact mask. Successive stains spread and curl up the wall.
 export function smokeStain(
