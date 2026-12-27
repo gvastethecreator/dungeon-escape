@@ -22,6 +22,40 @@ import { renderBiomePicker } from "./ui/BiomePicker";
 import { readUserSettings } from "./game/UserSettings";
 import { lightThreshold } from "./ui/Threshold";
 
+if (import.meta.env.PROD) {
+  const root = new URL("/assets/", location.origin).href;
+  let requested = false;
+  function requestReload() {
+    if (requested) return;
+    requested = true;
+    document.exitPointerLock();
+    const spanish = navigator.language.startsWith("es");
+    const prompt = document.createElement("dialog");
+    const message = document.createElement("p");
+    message.textContent = spanish
+      ? "Faltan archivos de esta versión. Recarga la página para seguir jugando."
+      : "Some files for this version are missing. Reload the page to keep playing.";
+    const reload = document.createElement("button");
+    reload.textContent = spanish ? "Recargar" : "Reload";
+    reload.onclick = () => location.reload();
+    prompt.className = "reload-game";
+    prompt.append(message, reload);
+    prompt.addEventListener("cancel", (event) => event.preventDefault());
+    document.body.append(prompt);
+    prompt.showModal();
+  }
+  window.addEventListener("vite:preloadError", requestReload);
+  // Covers CSS, detached images, model loaders and audio fetches. Some hosts
+  // return the HTML entry page for paths that no longer exist.
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
+      if (!entry.name.startsWith(root)) continue;
+      const html = "contentType" in entry && entry.contentType === "text/html";
+      if (entry.responseStatus >= 400 || html) requestReload();
+    }
+  }).observe({ type: "resource", buffered: true });
+}
+
 function element<T extends HTMLElement>(id: string): T {
   const value = document.getElementById(id);
   if (!(value instanceof HTMLElement)) throw new Error(`Missing shell element #${id}.`);

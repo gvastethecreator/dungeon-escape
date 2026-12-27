@@ -94,6 +94,14 @@ export function createGate(
     }
   }
   const frame = batch([...stone, ...arch], wall ?? m.stone);
+  // The gate uses local stone UVs with the same shader as tiled room walls.
+  if (wall) {
+    const count = frame.geometry.getAttribute("position").count;
+    frame.geometry.setAttribute(
+      "aTileUvOffset",
+      new THREE.BufferAttribute(new Float32Array(count * 2), 2),
+    );
+  }
   frame.name = "Vaulted masonry";
   root.add(frame);
   const leaf = new THREE.Group();

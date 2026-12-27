@@ -3507,3 +3507,25 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty))
   padding-inline: 18px;
   min-width: 128px;
 }
+.reload-game {
+  max-width: min(90vw, 32rem);
+  margin: auto;
+  padding: 1.5rem;
+  background: #171411;
+  color: #f2eadc;
+  border: 2px solid #8c7356;
+  text-align: center;
+}
+
+.reload-game::backdrop {
+  background: #0a0909;
+}
+
+.reload-game button {
+  margin-top: 1rem;
+  padding: 0.5rem 1.25rem;
+  color: inherit;
+  background: #503828;
+  border: 1px solid #bd996d;
+  cursor: pointer;
+}
