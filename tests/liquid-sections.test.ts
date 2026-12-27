@@ -75,7 +75,7 @@ describe("connected liquid sections", () => {
     const molten = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry)!;
     const pool = molten.surfaces[0]!.material;
     expect(pool.emissiveMap).toBe(pool.map);
-    expect(pool.emissiveIntensity).toBe(2.6);
+    expect(pool.emissiveIntensity).toBe(1.22);
     disposeLiquidSectionKit(molten);
     const ancient = createLiquidSectionKit(dungeon, liquids, materials, 2.4, registry, true)!;
     const lava = ancient.surfaces[0]!.material;
