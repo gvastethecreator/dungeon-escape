@@ -62,28 +62,35 @@ function expectValidTriangleUvs(root: THREE.Object3D, solidOnly = false): void {
 }
 
 describe("model budget repairs", () => {
-  test("gate stays within the draw budget and lifts only the portcullis", () => {
+  test("gate stays within the draw budget and unbolts before lifting the portcullis", () => {
     const materials = createDungeonMaterials({ compact: true });
     const { root } = createGate("ancient", materials);
-    const bars = root.getObjectByName("Portcullis")!;
+    const leaf = root.getObjectByName("Portcullis")!;
+    const stair = root.getObjectByName("Gate stair")!;
+    expect(modelMetrics(root).drawCalls).toBeLessThanOrEqual(9 + 4);
+    expect(new THREE.Box3().setFromObject(stair).min.z).toBeLessThan(-7.9);
+    expect(modelMetrics(stair).drawCalls).toBe(4);
+    // Keep the original independent gate and UV budget. The corridor
+    // samples repeating environment textures in world units.
+    stair.removeFromParent();
     const metrics = modelMetrics(root);
-    expect(metrics).toEqual({ triangles: 2976, drawCalls: 9, materials: 5 });
+    expect(metrics).toEqual({ triangles: 2700, drawCalls: 5, materials: 5 });
     expect(modelMetrics(root, false, true)).toEqual(metrics);
     expect(metrics.triangles).toBeLessThanOrEqual(3000);
     expect(metrics.drawCalls).toBeLessThanOrEqual(10);
     expect(metrics.materials).toBeLessThanOrEqual(7);
     expectValidTriangleUvs(root);
-    expect(bars.visible).toBe(true);
+    expect(leaf.visible).toBe(true);
     setGateOpen(root, true);
     updateGate(root, 0.1);
-    expect(bars.position.y).toBeGreaterThan(0);
+    expect(Math.abs(leaf.position.y)).toBe(0);
     updateGate(root, 2);
-    expect(bars.visible).toBe(false);
-    expect(modelMetrics(root, false, true).drawCalls).toBe(6);
+    expect(leaf.position.y).toBeGreaterThan(0.4);
+    expect(modelMetrics(root, false, true).drawCalls).toBe(5);
     setGateOpen(root, false);
-    updateGate(root, 2);
-    expect(bars.visible).toBe(true);
-    expect(bars.position.y).toBe(0);
+    updateGate(root, 3);
+    expect(leaf.visible).toBe(true);
+    expect(Math.abs(leaf.position.y)).toBe(0);
   });
 
   test("floor campfire keeps three solid batches and one procedural flame", () => {

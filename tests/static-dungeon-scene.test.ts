@@ -175,7 +175,7 @@ describe("StaticDungeonScene", () => {
         0.98,
       );
       const flameHeight = new THREE.Box3().setFromObject(flame).getSize(new THREE.Vector3()).y;
-      expect(flameHeight).toBeCloseTo(0.76);
+      expect(flameHeight).toBeCloseTo(0.76 * 0.8);
       const effect = staticScene.currentHandles.fireEffects[0]!;
       expect(effect.baseY).toBe(socket.position.y);
       expect(effect.baseIntensity).toBe(18);
@@ -566,7 +566,7 @@ describe("StaticDungeonScene", () => {
         true,
       );
       expect(classic.solidCells.size).toBe(19);
-      expect(classic.solidColliders).toHaveLength(19);
+      expect(classic.solidColliders).toHaveLength(22);
       expect(group.getObjectByName("Descent gate")).toBeDefined();
       expect(group.getObjectByName("Portcullis")).toBeDefined();
       expect(group.getObjectByName("Entry hatch")).toBeDefined();
@@ -601,7 +601,7 @@ describe("StaticDungeonScene", () => {
         props: 171,
       });
       expect(backrooms.solidCells.size).toBe(24);
-      expect(backrooms.solidColliders).toHaveLength(24);
+      expect(backrooms.solidColliders).toHaveLength(27);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
       expect(new Set(backrooms.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
@@ -701,7 +701,7 @@ describe("StaticDungeonScene", () => {
       const items = world.itemProgress;
       expect(items.bitten).toEqual([trap!.id]);
       expect(world.getSolidCells()).toHaveLength(19);
-      expect(world.getSolidColliders()).toHaveLength(19);
+      expect(world.getSolidColliders()).toHaveLength(22);
     } finally {
       world.dispose();
       restoreDocument();

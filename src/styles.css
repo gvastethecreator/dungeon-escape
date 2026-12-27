@@ -211,11 +211,6 @@ body.is-booting .app-shell {
   pointer-events: auto;
 }
 
-/* Keep the barrel visible in the first part of the existing 180 ms cover. */
-.scene-fade.is-opaque.is-jammed {
-  transition-timing-function: cubic-bezier(0.68, 0, 0.92, 0.2);
-}
-
 .scene-fade.is-instant {
   transition: none;
 }

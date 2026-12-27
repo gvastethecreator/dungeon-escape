@@ -61,7 +61,9 @@ import {
 import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
 import { updatePropGaze } from "./PropGaze";
-import { setGateOpen, updateGate } from "./GateKit";
+import { facesGate, entersGate } from "./GatePassage";
+import { inlay } from "./KeyKit";
+import { closeGate, setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
 import { KEY_ORDER } from "../ui/copy";
 import { ENEMY_ARCHETYPES, vulnerableToPhoenix } from "./EnemyArchetypes";
@@ -122,7 +124,7 @@ import {
 } from "../game/RunPowerRuntime";
 import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
-import type { ShotgunRoom } from "./ShotgunSurface";
+import { shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { ShotgunBlastVfx, shotSurface, type ShotgunImpact, type Blast } from "./ShotgunBlastVfx";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
@@ -233,7 +235,7 @@ export interface WorldUpdate {
     rewardKind?: StaticPickupKind;
     position: { x: number; y: number; z: number };
   } | null;
-  interactionPrompt: "open-chest" | "take-torch" | "enter-gate" | "locked-gate" | null;
+  interactionPrompt: "open-chest" | "take-torch" | "locked-gate" | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
   /** Deterministic biome pressure window derived from the run clock. */
@@ -407,6 +409,7 @@ export class DungeonWorld {
   private dashGuard = 0;
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
+    gateOpen: false,
     reduced: false,
     targets: [] as readonly EnemyActor[],
     player: new THREE.Vector3(),
@@ -428,6 +431,29 @@ export class DungeonWorld {
   private minimapFeatureRevision = 0;
   private readonly collectedKeys = new Set<KeyId>();
   private gateOpen = false;
+  private approachFrom: THREE.Vector3Like | null = null;
+  private gateDraft = 0;
+  get gateTime(): number {
+    return this.gateRoot?.userData.travel ?? 0;
+  }
+  enterPassage() {
+    const gate = this.gateRoot!;
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
+  }
+  setDestination(final: boolean, id: DungeonMood["id"]) {
+    const surfaces = this.assets.getBiomeSurfaces(final ? "ancient" : id);
+    this.gateRoot?.userData.tunnel.configure(
+      final,
+      surfaces.wall.albedo,
+      surfaces.floor.albedo,
+      inlay[id],
+    );
+  }
+  gateTextures(id: DungeonMood["id"]) {
+    const { wall, floor } = this.assets.getBiomeSurfaces(id);
+    return [wall.albedo, floor.albedo];
+  }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
     keys: [],
@@ -700,6 +726,8 @@ export class DungeonWorld {
     this.staticScene.setPhoenixArmedForNextBuild(phoenixArmed);
     this.collectedKeys.clear();
     this.gateOpen = false;
+    this.approachFrom = null;
+    this.gateDraft = 0;
     this.lockedExitCooldown = 0;
     this.phoenixAge = Infinity;
     this.elapsed = 0;
@@ -850,7 +878,14 @@ export class DungeonWorld {
     this.refreshDifficultyState();
   }
 
-  setPlayerTraversalState(state: { jumpHeight: number }): void {
+  private gateDelta?: number;
+  setPlayerTraversalState(state: {
+    jumpHeight: number;
+    forwardFrom?: THREE.Vector3Like;
+    gateDelta?: number;
+  }): void {
+    this.gateDelta = state.gateDelta;
+    this.approachFrom = state.forwardFrom ?? null;
     // Ignore the first few centimeters so ordinary ground jitter cannot
     // bypass a trap; a real jump clears the floor trigger.
     this.playerAirborne = isPlayerAirborneFromJumpHeight(state.jumpHeight);
@@ -925,6 +960,15 @@ export class DungeonWorld {
     firePressed = false,
     aim?: { x: number; y: number; z: number },
   ): WorldUpdate {
+    const gateDescent = !!(
+      this.gateOpen &&
+      this.gateTime >= 2.58 &&
+      aim &&
+      this.approachFrom &&
+      !this.playerAirborne &&
+      entersGate(this.exitPosition, this.gateYaw, player, aim, this.approachFrom)
+    );
+    this.approachFrom = null;
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
     const enemiesFrozen = isTimeFreezeOn(this.powers);
@@ -1005,7 +1049,7 @@ export class DungeonWorld {
       biomeEvent,
       this.composedHazardSurface,
     );
-    let damage = sim.damage + surfaceEffect.damage;
+    let damage = gateDescent ? 0 : sim.damage + surfaceEffect.damage;
     const nearestThreat = sim.nearestThreat;
     let knockX = sim.knockX;
     let knockZ = sim.knockZ;
@@ -1179,7 +1223,13 @@ export class DungeonWorld {
     let chestBite = false;
     let targetTorch: StaticFireEffect | null = null;
     let bestScore = -Infinity;
-    if (this.gateRoot && aim && inInteractionRange3d(player, this.exitPosition, 2.55)) {
+    if (
+      this.gateRoot &&
+      !this.gateOpen &&
+      aim &&
+      facesGate(this.exitPosition, this.gateYaw, player, aim) &&
+      inInteractionRange3d(player, this.exitPosition, 2.55)
+    ) {
       bestScore = interactionScore(
         player,
         aim,
@@ -1187,7 +1237,7 @@ export class DungeonWorld {
         1.55,
         horizontalDistance(player, this.exitPosition),
       );
-      if (bestScore > -Infinity) interactionPrompt = this.gateOpen ? "enter-gate" : "locked-gate";
+      if (bestScore > -Infinity) interactionPrompt = "locked-gate";
     }
     if (activeFloorRuntime) {
       for (const chest of activeFloorRuntime.chests) {
@@ -1238,7 +1288,6 @@ export class DungeonWorld {
         }
       }
     }
-    const useGate = interactPressed && interactionPrompt === "enter-gate";
     if (targetChest && !this.firstChest) this.firstChest = targetChest.id;
     if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
       openChest(targetChest);
@@ -1311,6 +1360,7 @@ export class DungeonWorld {
       }
     }
 
+    this.pickupMotionFrame.gateOpen = this.gateOpen;
     this.pickupMotionFrame.player = player;
     this.pickupMotionFrame.reduced = this.reducedMotion;
     this.pickupMotionFrame.targets = this.enemies;
@@ -1404,22 +1454,26 @@ export class DungeonWorld {
     if (this.gateRoot) {
       if (this.gateLight) {
         this.gateLight.intensity = this.gateOpen
-          ? 16 + Math.sin(this.elapsed * 4.2) * 3
-          : this.dungeon?.options.circuit
-            ? 10
-            : 2.5;
+          ? 14 +
+            THREE.MathUtils.smoothstep(this.gateTime, 1.5, 2.35) *
+              (3 + Math.sin(this.elapsed * 4.2) * 2)
+          : 13;
       }
-      if (this.gateBeam) this.gateBeam.visible = this.gateOpen;
-      updateGate(this.gateRoot, delta, player);
+      if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
+      updateGate(this.gateRoot, this.gateDelta ?? delta, this.reducedMotion);
+      this.gateDelta = undefined;
+      if (this.gateRoot.visible && this.gateOpen)
+        this.gateRoot.userData.tunnel.advance(this.elapsed, this.reducedMotion);
+      this.gateDraft = this.reducedMotion
+        ? 0
+        : Math.max(0, 1 - Math.abs(this.gateTime - 1.99) * 2.1);
     }
 
     const reachedLockedExit =
-      (atExit || (interactPressed && interactionPrompt === "locked-gate")) &&
+      (atExit || interactPressed) &&
+      interactionPrompt === "locked-gate" &&
       !this.gateOpen &&
       this.lockedExitCooldown === 0;
-    const gateDescent =
-      this.gateOpen &&
-      (useGate || (atExit && horizontalDistance(player, this.exitPosition) < 1.22));
     if (reachedLockedExit) this.lockedExitCooldown = 1.5;
     let knockback: WorldUpdate["knockback"] = null;
     if (knockHits > 0) {
@@ -1450,6 +1504,12 @@ export class DungeonWorld {
     out.gloomCurseRemaining = this.powers.gloomCurseSeconds;
     out.swarmCurseActive = this.powers.swarmCurseActive;
     out.cullBrandRemaining = this.powers.cullBrand.remaining;
+    if (gateDescent && activeEnemyRuntime) {
+      const near = this.enemies.find(
+        (e) => !e.defeated && horizontalDistance(e.position, player) < 6,
+      );
+      if (near) this.enemySound(near, "pain");
+    }
     out.enemySounds = this.enemySounds;
     out.shotgunFire = shotgunFire;
     out.shotgunDryFire = shotgunDryFire;
@@ -1472,7 +1532,7 @@ export class DungeonWorld {
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
     out.biomeEvent = biomeEvent;
-    out.knockback = knockback;
+    out.knockback = gateDescent ? null : knockback;
     out.reachedLockedExit = reachedLockedExit;
     out.gateDescent = gateDescent;
     out.nearestThreat = Number.isFinite(nearestThreat) ? nearestThreat : null;
@@ -1588,6 +1648,7 @@ export class DungeonWorld {
       this.staticScene.sight.restore();
       return;
     }
+    this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot);
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 
@@ -1676,6 +1737,7 @@ export class DungeonWorld {
         fires: runtime.fires,
         // The gate is one global objective. It is passed through exactly this
         // active update, never once for every resident runtime.
+        gateDraft: this.gateDraft,
         gateBeam: this.gateBeam,
         keyBeams: runtime.keyBeams,
         ambientBeams: runtime.ambientBeams,
@@ -1832,6 +1894,7 @@ export class DungeonWorld {
   torchWall(eye: THREE.Vector3, yaw: number) {
     const room = this.shotRoom;
     if (!room) return 0;
+    const nearGate = this.gateRoot && eye.distanceToSquared(this.exitPosition) < 20;
     // Probe the basket and the right elbow before a lateral dash reaches stone.
     const x = Math.cos(yaw),
       z = -Math.sin(yaw);
@@ -1844,13 +1907,21 @@ export class DungeonWorld {
         z * Math.sin(angle) - x * Math.cos(angle),
       );
       distance = Math.min(distance, shotSurface(room, eye, ray, 1.18, this.shotNormal));
+      // The gate occupies a floor tile. Grid rays miss its jambs and rear wall.
+      if (nearGate)
+        distance = Math.min(distance, shotScenery(room, eye, ray, 1.18, this.shotNormal));
     }
     return 1 - THREE.MathUtils.smoothstep(distance, 0.4, 1.18);
   }
   private readonly shotNormal = new THREE.Vector3();
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
     if (!this.shotRoom) return 0;
-    const distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
+    let distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
+    if (this.gateRoot && player.distanceToSquared(this.exitPosition) < 20)
+      distance = Math.min(
+        distance,
+        shotScenery(this.shotRoom, player, direction, 1.22, this.shotNormal),
+      );
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
@@ -2062,10 +2133,10 @@ export class DungeonWorld {
 
   getLockedGateCollider(): WorldCollider | null {
     const gate = this.gateRoot;
-    if (!gate || this.gateOpen) return null;
+    if (!gate || this.gateTime >= 2.58) return null;
     const sideways = Math.abs(Math.sin(gate.rotation.y)) > 0.5;
-    const halfX = sideways ? 0.35 : 1.77;
-    const halfZ = sideways ? 1.77 : 0.35;
+    const halfX = sideways ? 0.49 : 1.77;
+    const halfZ = sideways ? 1.77 : 0.49;
     const bounds = this.gateBounds;
     bounds.minX = this.exitPosition.x - halfX;
     bounds.maxX = this.exitPosition.x + halfX;
@@ -2220,7 +2291,7 @@ export class DungeonWorld {
    */
   private setGateState(open: boolean): void {
     this.gateOpen = open;
-    if (this.gateBeam) this.gateBeam.visible = open;
+    if (this.gateBeam) this.gateBeam.visible = false;
     if (this.gateLight) this.gateLight.intensity = open ? 18 : 3;
     if (this.gateRoot) setGateOpen(this.gateRoot, open);
   }
@@ -2293,6 +2364,8 @@ export class DungeonWorld {
     this.staticScene.clear();
     this.collectedKeys.clear();
     this.gateOpen = false;
+    this.approachFrom = null;
+    this.gateDraft = 0;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
       this.staticScene.isBorrowedGeometry(geometry),
     );

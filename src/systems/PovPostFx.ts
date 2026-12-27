@@ -872,7 +872,9 @@ export class PovPostFx {
         this.render(renderer, scene, camera);
       } else {
         this.crtEnabled = false;
-        this.render(renderer, scene, camera);
+        // The driver may defer work until the first actual draw.
+        this.mesh!.material = this.entryPass!;
+        this.renderGlsl(renderer, scene, camera);
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
       }

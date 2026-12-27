@@ -443,3 +443,8 @@ body[data-biome-id] .scene-loader {
     transform: perspective(700px) rotateX(36deg) translateY(14%) scale(0.75);
   }
 }
+
+.app-shell[data-crossing] :is(.play-hud, .reticle, .touch-controls) {
+  opacity: 0;
+  transition: opacity 210ms;
+}

@@ -1,6 +1,6 @@
 import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { hasGridLineOfSight } from "./LightOcclusion";
-import { gateLift } from "./GateKit";
+
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
@@ -175,7 +175,7 @@ export class PowerMatter {
   }));
   private cursor = 0;
 
-  private haul = 3;
+  private haul = 6;
   private gateAngle = 0;
   private readonly gate = new THREE.Vector3();
   lift(p: THREE.Vector3Like, yaw: number) {
@@ -186,48 +186,33 @@ export class PowerMatter {
   private airborne(dt: number, world: DungeonWorld, viewer: WorldPoint, reduced: boolean) {
     this.haul += dt;
     if (reduced) return;
-    if (this.haul < 1.2) {
-      const t = this.haul;
-      const lift = gateLift(t);
-      const c = Math.cos(this.gateAngle),
-        s = Math.sin(this.gateAngle);
-      for (const side of [-1, 1])
-        for (let i = 0; i < 18; i++) {
-          const h = 1.53 + i * 0.162 + lift;
-          if (h > WORLD_WALL_HEIGHT) break;
-          for (const sign of [-1, 1]) {
-            const u = side * 0.96 + sign * (i % 2 ? 0.027 : 0.069);
-            const x = this.gate.x + c * u + s * 0.21,
-              z = this.gate.z - s * u + c * 0.21;
-            this.piece(
-              x,
-              h,
-              z,
-              0.035,
-              0.18,
-              0.049,
-              this.gateAngle,
-              sign === 1 ? 0xa57539 : 0x694322,
-            );
-            this.piece(
-              x - c * (u - side * 0.96),
-              h + 0.092 * sign,
-              z + s * (u - side * 0.96),
-              i % 2 ? 0.074 : 0.143,
-              0.039,
-              0.042,
-              this.gateAngle,
-              0xb48448,
-            );
-          }
-        }
+    if (this.haul > 1.54 && this.haul < 2.86) {
+      const t = this.haul - 1.54,
+        s = Math.sin(this.gateAngle),
+        c = Math.cos(this.gateAngle);
+      for (let i = 0; i < 56; i++) {
+        const age = t - noise(i) * 0.68;
+        if (age < 0 || age > 0.62) continue;
+        const u = (noise(i + 31) - 0.5) * (0.28 + age * 3);
+        const z = 0.32 + age * 4;
+        this.piece(
+          this.gate.x + u * c + s * z,
+          0.15 + noise(i + 17) * 2.65 - age * 0.25,
+          this.gate.z - u * s + c * z,
+          0.016,
+          0.019,
+          0.065,
+          this.gateAngle,
+          0xffdb92,
+        );
+      }
     }
-    if (this.haul < 2.1)
+    if (this.haul < 3.12)
       for (let i = 0; i < 105; i++) {
-        const age = this.haul - [0.14, 0.67, 1.11][i % 3]! - noise(i) * 0.24;
+        const age = this.haul - [1.32, 1.62, 2.47][i % 3]! - noise(i) * 0.24;
         if (age < 0 || age > 0.8) continue;
         const u = (i % 2 ? 1 : -1) * (0.86 + noise(i + 35) * 0.48),
-          v = (noise(i + 13) - 0.5) * (1 + age);
+          v = 0.55 + noise(i + 13) * (0.15 + age);
         const c = Math.cos(this.gateAngle),
           s = Math.sin(this.gateAngle);
         const h = WORLD_WALL_HEIGHT - 7.73 * age * age;

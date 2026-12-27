@@ -273,6 +273,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const player = chestPosition.clone().add(new THREE.Vector3(1.5, 1.55, 0));
       const exit = handles.exitPosition.clone();
       handles.exitPosition.copy(chestPosition).add(new THREE.Vector3(1.5, 0, -2));
+      handles.gateRoot!.rotation.y = 0;
       const towardGate = { x: 0, y: 0, z: -1 };
       const locked = world.update(0.016, player, false, true, false, towardGate);
       expect(locked.interactionPrompt).toBe("locked-gate");
@@ -280,8 +281,18 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(chest.opened).toBe(false);
       world.restoreSession(["bone", "iron", "eye", "crown"]);
       const through = world.update(0.016, player, false, true, false, towardGate);
-      expect(through.interactionPrompt).toBe("enter-gate");
-      expect(through.gateDescent).toBe(true);
+      expect(through.interactionPrompt).toBeNull();
+      expect(through.gateDescent).toBe(false);
+      world.update(3, player, false, false, false, towardGate);
+      const threshold = player.clone();
+      threshold.z -= 1.4;
+      const back = { x: 0, y: 0, z: 1 };
+      world.setPlayerTraversalState({ jumpHeight: 0, forwardFrom: player });
+      expect(world.update(0.016, threshold, true, false, false, back).gateDescent).toBe(false);
+      world.setPlayerTraversalState({ jumpHeight: 0, forwardFrom: threshold });
+      expect(world.update(0.016, threshold, true, true, false, towardGate).gateDescent).toBe(false);
+      world.setPlayerTraversalState({ jumpHeight: 0, forwardFrom: player });
+      expect(world.update(0.016, threshold, true, false, false, towardGate).gateDescent).toBe(true);
       expect(chest.opened).toBe(false);
       const towardChest = { x: -1, y: 0, z: 0 };
       expect(world.update(0.016, player, false, false, false, towardChest).interactionPrompt).toBe(

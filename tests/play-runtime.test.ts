@@ -375,7 +375,7 @@ describe("PlayRuntime", () => {
       expect(step.state.runMode).toBe("playing");
     }
   });
-  test("keeps fatal damage ahead of an open exit in the same frame", () => {
+  test("protects the player on the frame they cross the open gate", () => {
     const { runtime, world } = createRuntime();
     runtime.load({ dungeon, mood });
     for (const [index, id] of KEY_ORDER.entries()) {
@@ -396,12 +396,12 @@ describe("PlayRuntime", () => {
       openGateLeadsToEscape: true,
     });
 
-    expect(result.effects.endOverlay).toBe("dead");
+    expect(result.effects.endOverlay).toBe("won");
     expect(result.state).toMatchObject({
-      resolve: 0,
-      runMode: "dead",
-      exitReached: false,
-      quest: { escaped: false, isRunning: false },
+      resolve: 100,
+      runMode: "won",
+      exitReached: true,
+      quest: { escaped: true, isRunning: false },
     });
   });
 

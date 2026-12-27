@@ -58,7 +58,6 @@ export const COPY = {
   },
   interaction: {
     "open-chest": "OPEN CHEST",
-    "enter-gate": "ENTER GATE",
     "locked-gate": "GATE LOCKED · 4 KEYS REQUIRED",
     "take-torch": "TAKE TORCH",
     tap: "TAP",

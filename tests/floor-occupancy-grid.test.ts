@@ -319,7 +319,8 @@ describe("FloorOccupancyGrid", () => {
   test("keeps occupancy hot paths free of cell strings and room-sized set clones", () => {
     const gridSource = readFileSync("src/world/FloorOccupancyGrid.ts", "utf8");
     const sceneSource = readFileSync("src/world/StaticDungeonScene.ts", "utf8");
-    const start = sceneSource.indexOf("private addDoorsAndRoomProps");
+    const start = sceneSource.indexOf("private *addDoorsAndRoomProps");
+    expect(start).toBeGreaterThanOrEqual(0);
     const end = sceneSource.indexOf("private createRuntimeChestKit", start);
     const classicSource = sceneSource.slice(start, end);
 
