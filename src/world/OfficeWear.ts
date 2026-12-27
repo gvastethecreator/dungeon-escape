@@ -30,6 +30,27 @@ export function looseForms(
   page.dispose();
 }
 
+// Share the broken contact mask. One stain fits the remaining mark budget
+// on a one-wall cell even with two scuffs and an overhead fixture.
+export function dampSkirting(
+  marks: THREE.InstancedMesh,
+  p: { x: number; z: number },
+  dx: number,
+  dz: number,
+  tile: number,
+) {
+  const spread = Math.sin(2.17 * p.x + 0.6 * p.z);
+  if (spread < -0.25) return;
+  const h = 0.78 + spread * 0.53;
+  const inset = tile * 0.5 - 0.024;
+  const matrix = new THREE.Matrix4()
+    .makeRotationY(Math.atan2(-dx, -dz))
+    .scale(new THREE.Vector3(1.74 - 0.46 * spread, h, 1))
+    .setPosition(p.x + dx * inset + dz * 0.18, 0.34 * h, p.z + dz * inset - dx * 0.18);
+  marks.setMatrixAt(marks.count, matrix);
+  marks.setColorAt(marks.count++, new THREE.Color(0x342318));
+}
+
 // Worn paths drift towards corners. Leave gaps between successive marks
 // and use the floor's broken contact edge to avoid a straight seam.
 export function carpetWear(mark: Mark, p: { x: number; z: number }, dx: number, dz: number) {

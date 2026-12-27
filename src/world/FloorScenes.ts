@@ -15,7 +15,7 @@ import { deposit } from "./SurfaceWear";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { carpetWear, looseForms } from "./OfficeWear";
+import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -199,6 +199,7 @@ export function dressFloor(floor: Floor) {
     if (mood === "backrooms" && !hazard && !prop && walls.length === 1 && !(mask & Bit.Objective)) {
       const [dx, dz] = walls[0]!;
       carpetWear(mark, p, dx, dz);
+      dampSkirting(marks, p, dx, dz, tile);
     }
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
