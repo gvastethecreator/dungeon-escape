@@ -229,8 +229,11 @@ export function lightThreshold(welcome: HTMLElement) {
     y = ((e.clientY - bounds.top) / bounds.height) * 2 - 1;
   });
   const light = (e: Event) => {
+    if (picker.hidden || !(e.target instanceof Element)) return;
+    // A pointer preview ends at the tile edge. Keep the backdrop with the keyboard choice.
     const target =
-      e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option:enabled");
+      e.target.closest<HTMLElement>(".biome-picker-option:enabled") ??
+      picker.querySelector<HTMLElement>(".biome-picker-option:enabled:focus");
     if (!target || target.hasAttribute("data-preview")) return;
     picker.querySelector("[data-preview]")?.removeAttribute("data-preview");
     target.setAttribute("data-preview", "");
