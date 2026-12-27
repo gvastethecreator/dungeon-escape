@@ -14,6 +14,7 @@ import { deposit } from "./SurfaceWear";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
+import { grimVigils } from "./GrimVigils";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -484,6 +485,7 @@ export function dressFloor(floor: Floor) {
         }
       }
   }
+  if (mood === "grim" && staged) grimVigils(dungeon, tile, props, floor.site);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

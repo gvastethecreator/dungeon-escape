@@ -282,7 +282,7 @@ export function abandonedPlace(
 }
 
 // Local peaks of the wax stubs in the final, simplified model.
-const wickTips = [
+export const wickTips = [
   new THREE.Vector3(0.02, 0.45, -0.052),
   new THREE.Vector3(-0.088, 0.361, -0.011),
   new THREE.Vector3(0.11, 0.327, -0.007),
