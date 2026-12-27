@@ -133,7 +133,7 @@ export function abandonedPlace(
     molten: "rocks",
     ash: "planks",
     frost: "rocks",
-    grim: "bones",
+    grim: "shards",
     verdant: "roots",
     obsidian: "shards",
     backrooms: "bag",
