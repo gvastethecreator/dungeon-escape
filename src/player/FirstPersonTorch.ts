@@ -124,12 +124,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   const hand = gauntlet("Torch hand");
-  hand.scale.set(1.58, 1.58, 1.12);
+  hand.scale.set(1.67, 1.67, 1.12);
   hand.rotation.set(-Math.PI / 2, 0.19, 0, "YXZ");
   hand.position.y = 0.126;
   // The palm sits directly under the point light inside the basket.
-  hand.material.color.setScalar(0.038);
-  hand.material.roughness = 1.55;
+  // Attenuate both diffuse and specular light without recoloring the steel.
+  hand.material.blendSrc = THREE.ConstantColorFactor;
+  hand.material.blendColor.setScalar(0.012);
   grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   const flameSize = assembly.flame.scale.clone();
