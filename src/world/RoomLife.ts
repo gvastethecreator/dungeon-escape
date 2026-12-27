@@ -1,5 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
+import { grateSparks } from "./PassageLights";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -91,6 +92,7 @@ export class RoomLife {
   readonly corners: {
     site: Pick<ScenePlace, "x" | "z" | "yaw">;
     rim?: boolean;
+    passage?: number;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
@@ -303,7 +305,7 @@ export class RoomLife {
         : kind === "arrival" && (this.mood === "sunken" || this.mood === "frost")
           ? 0x8accff
           : kind === "arrival" && this.mood === "obsidian"
-            ? 0xb2a0ff
+            ? 0xffbe88
             : 0xff813a;
       s.glow =
         kind === "arrival"
@@ -368,6 +370,11 @@ export class RoomLife {
           ? 1
           : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), deep ? 14 : 12, deep ? 18.5 : 16);
         if (!fade) continue;
+        if (source.passage && !reduced && this.mood === "obsidian" && fade === 1) {
+          this.moving = true;
+          this.glints(x, z, t + x * 0.73 - z, 0, 5);
+          this.moving = false;
+        }
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(
           "seam",
@@ -399,6 +406,7 @@ export class RoomLife {
         color,
         gain,
       );
+      if (source.passage && !reduced && this.mood === "iron") grateSparks(this.motes, x, z, t);
       if (growth)
         for (let i = 0; i < 5; i++) {
           const a = i * 2.4;
@@ -884,9 +892,9 @@ export class RoomLife {
     }
   }
 
-  private glints(x: number, z: number, t: number, alarm: number) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 17) {
     // Spinning dust catches the purple reflection only at grazing angles.
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;
       const r = 0.24 + (0.67 * (i % 5)) / 4 + alarm * 0.44;
       const shine = Math.pow(Math.abs(cos(i * 7 + t * 1.62)), 8);

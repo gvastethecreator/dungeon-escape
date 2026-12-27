@@ -16,6 +16,7 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
+import { chippedFeet } from "./ObsidianShards";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -514,6 +515,7 @@ export function dressFloor(floor: Floor) {
       }
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
+  if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

@@ -1,4 +1,5 @@
 import { dressFloor } from "./FloorScenes";
+import { addPassageLights } from "./PassageLights";
 import { reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel } from "./OfficeFittings";
@@ -905,6 +906,9 @@ export class StaticDungeonScene {
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }
+      const life = floorBuild.runtime.life;
+      if (life && (mood.id === "obsidian" || mood.id === "iron"))
+        addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(
@@ -1742,6 +1746,7 @@ export class StaticDungeonScene {
           kind === "pillar" &&
           (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
         const office = this.activeMood.id === "backrooms" && (furniture || kind === "high-chair");
+        const fluted = this.activeMood.id === "obsidian" && kind === "pillar";
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
@@ -1764,7 +1769,7 @@ export class StaticDungeonScene {
                 ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
                 : furniture
                   ? ancientFurniture(kind)
-                  : (reclaimed(kind, grimCoffin) ??
+                  : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin) ??
                     createRoomProp(
                       ice ? { ...cell, v: variant } : cell,
                       this.materials,
@@ -1775,7 +1780,7 @@ export class StaticDungeonScene {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
               catalogKey:
-                office || furniture || service || memorial || grimCoffin
+                office || furniture || service || fluted || memorial || grimCoffin
                   ? key
                   : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
@@ -1891,6 +1896,14 @@ export class StaticDungeonScene {
           .makeRotationY(yaw)
           .scale(new THREE.Vector3(scale, scale, scale))
           .setPosition(position);
+        // Preserve the authored socket and yaw. The final scaled matrix
+        // also sets the solid bounds used by the player.
+        if (kind === "pillar" && room.role === "exit") {
+          const diagonal = (cell.x - room.center.x) * (cell.y - room.center.y);
+          if (fluted && diagonal < 0) matrix.scale(new THREE.Vector3(0.95, 0.84, 1));
+          if (this.activeMood.id === "iron" && diagonal > 0)
+            matrix.scale(new THREE.Vector3(0.77, 1, 1));
+        }
         if (fallen) {
           // A full wall leaves only floor space. Rest the cabinet on its
           // back, centred in its planned cell with the doors facing up.

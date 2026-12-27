@@ -47,12 +47,12 @@ const entries: Record<SalvageMood, Arrangement> = {
   ash: ["lintel", "hearth", "sacks", "boot"],
   molten: ["rocks", "hearth", "sacks", "shards"],
   fungal: ["roots", "bones", "rocks", "bowl"],
-  iron: ["ladder", "candles", "sacks", "boot"],
+  iron: ["ladder", "candles", "bag", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
   grim: ["altar", "candles", "bones", "shards"],
   sunken: ["planks", "roots", "bag", "shards"],
   verdant: ["altar", "roots", "candles", "bowl"],
-  obsidian: ["altar", "candles", "bones", "spoon"],
+  obsidian: ["altar", "candles", "bones", "shards"],
 };
 const rooms: Record<Exclude<ScenePlace["kind"], "camp" | "arrival">, readonly Arrangement[]> = {
   remains: [
@@ -127,7 +127,7 @@ export function abandonedPlace(
   const overgrown = mood === "fungal" || mood === "verdant";
   const salvage: Record<SalvageMood, Piece> = {
     ancient: "shards",
-    iron: "planks",
+    iron: entry ? "shards" : "planks",
     fungal: "roots",
     sunken: "roots",
     molten: "rocks",
@@ -135,7 +135,7 @@ export function abandonedPlace(
     frost: "rocks",
     grim: "shards",
     verdant: "roots",
-    obsidian: "shards",
+    obsidian: entry ? "rocks" : "shards",
   };
   const cover = salvage[mood];
   const main: Piece = primary === "column" ? (kind === "workshop" ? "ladder" : "lintel") : primary;
@@ -195,7 +195,7 @@ export function abandonedPlace(
               : mood === "sunken"
                 ? 0x90cabe
                 : mood === "obsidian"
-                  ? 0xd1b9e5
+                  ? 0xb697d9
                   : 0xffffff;
     batch.append(g, matrix, tint);
     if (y === 0) {
