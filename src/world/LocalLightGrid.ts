@@ -541,6 +541,16 @@ export class LocalLightGrid {
     const life = runtime.life;
     if (life) {
       life.light(time, reduced, frozen);
+      if (life.fire) {
+        life.fire.light(viewer, reduced ? 0 : time);
+        for (const p of life.fire.sources) {
+          if (!p.gain) continue;
+          this.color.setHex(p.tint);
+          if (p.radius) this.spill(dungeon, tile, p, p.radius, p.power * p.gain * 2.6, 2);
+          if (hasGridLineOfSight(dungeon, viewer, p, tile))
+            this.local(p, p.power * p.gain, Math.hypot(p.x - viewer.x, p.z - viewer.z));
+        }
+      }
       for (const site of life.sites) {
         if (!site.glow) continue;
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
@@ -944,6 +954,15 @@ export class LocalLightGrid {
           if (hasGridLineOfSight(dungeon, viewer, p, tile))
             this.local(p, corner.passage * gain, distance);
           continue;
+        }
+        if (this.mood === "molten" && corner.fracture && distance < 6) {
+          // The hot lip is still visible up close, where the distant rim drops out.
+          const heat = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
+          this.position.set(p.x, 0.24, p.z);
+          this.color.setHex(0xff8a44);
+          // Use the existing point pool without changing the room bounce sample.
+          if (hasGridLineOfSight(dungeon, viewer, p, tile))
+            this.local(this.position, 2.8 * heat, distance);
         }
         if (corner.rim && distance <= 4) continue;
         const visible = hasGridLineOfSight(dungeon, viewer, p, tile);

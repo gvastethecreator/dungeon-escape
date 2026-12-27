@@ -66,6 +66,7 @@ import type {
 import { hasGridLineOfSight } from "./LightOcclusion";
 import type { ScenePlace } from "./ScenePlaces";
 import { RoomLife } from "./RoomLife";
+import { FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
@@ -909,6 +910,16 @@ export class StaticDungeonScene {
       const life = floorBuild.runtime.life;
       if (life && (mood.id === "obsidian" || mood.id === "iron"))
         addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
+      if ((mood.id === "molten" || mood.id === "ash") && life)
+        life.fire = new FireTraces(
+          mood.id,
+          dungeon,
+          this.tileSize,
+          floorCells,
+          floorBuild.occupancy,
+          life.sites,
+          this.wallHeight,
+        );
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(
@@ -1733,6 +1744,8 @@ export class StaticDungeonScene {
       }
       for (const cell of byRoom.get(room.id) ?? []) {
         const { kind, rot } = cell;
+        // Molten's open rack seats carry low salvage in the floor batch.
+        if (this.activeMood.id === "molten" && kind === "weapon-rack") continue;
         const p = gridToWorld(dungeon, cell, this.tileSize);
         const position = new THREE.Vector3(p.x, 0, p.z);
         this.stats.props += 1;

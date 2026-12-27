@@ -1,0 +1,302 @@
+import { MathUtils } from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { DungeonData } from "../dungeon/types";
+import { gateApproach } from "./GatePassage";
+import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
+import { isProtectedTraversalCell } from "./PropPlacement";
+import type { RoomMotes } from "./RoomMotes";
+import type { ScenePlace } from "./ScenePlaces";
+
+// Keep the ends thin and the central opening close to the light sample.
+export function moltenSeam(
+  motes: RoomMotes,
+  x: number,
+  z: number,
+  yaw: number,
+  alpha: number,
+  time: number,
+) {
+  const bend = Math.sin(x + z * 3.7);
+  const span = 0.79 + 0.25 * Math.sin(x * 2.71 + z);
+  motes.add(
+    "seam",
+    x,
+    0.007,
+    z,
+    Math.sin(x * 3.7 + z) > 0 ? span : -span,
+    0.29 + 0.12 * bend,
+    yaw + 0.44 * bend,
+    0,
+    bend > 0 ? 0xffab42 : 0xff762f,
+    alpha,
+  );
+  if (!time) return;
+  // Separate brief spits of slag from the slow airborne ash.
+  const phase = (time * 0.61 + Math.abs(x * 0.31 + z * 0.73)) % 1;
+  if (phase > 0.38) return;
+  const t = phase / 0.38,
+    spread = 0.13 * t;
+  const size = 0.017 * (1 - t * t);
+  motes.add(
+    "ember",
+    x + spread * bend,
+    0.027 + 0.61 * t - 0.26 * t * t,
+    z - spread * Math.cos(yaw),
+    size,
+    size * 1.85,
+    yaw,
+    1.42,
+    0xffaa41,
+    alpha,
+  );
+}
+
+// The visible aperture and its contribution to the local light grid share a seat.
+export class FireTraces {
+  readonly sources: {
+    kind: "grate" | "cinders" | "vault" | "fissure" | "flue";
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    power: number;
+    radius: number;
+    tint: number;
+    gain: number;
+  }[] = [];
+
+  constructor(
+    mood: "ash" | "molten",
+    dungeon: DungeonData,
+    tile: number,
+    cells: readonly { x: number; y: number }[],
+    occupancy: FloorOccupancyGrid,
+    sites: readonly ScenePlace[],
+    ceiling: number,
+  ) {
+    const molten = mood === "molten";
+    for (const cell of cells) {
+      const { x, y } = cell;
+      if (
+        occupancy.hasAny(x, y, Bit.Solid | Bit.Objective | Bit.Object | Bit.Hazard) ||
+        isProtectedTraversalCell(dungeon, cell) ||
+        dungeon.decoration?.some((d) => d.x === x && d.y === y)
+      )
+        continue;
+      if (
+        dungeon.rooms.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+      )
+        continue;
+      const p = gridToWorld(dungeon, cell, tile);
+      if (this.sources.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < 7 ** 2)) continue;
+      const sign = (x + y) % 2 ? 1 : -1;
+      for (const [dx, dz] of [
+        [sign, 0],
+        [0, sign],
+        [-sign, 0],
+        [0, -sign],
+      ] as const) {
+        if (dungeon.grid[y + dz]?.[x + dx]) continue;
+        this.sources.push({
+          kind: molten ? "fissure" : "cinders",
+          x: p.x + dx * tile * 0.39,
+          z: p.z + dz * tile * 0.39,
+          y: 0.14,
+          yaw: Math.atan2(dx, dz),
+          power: molten ? 3.7 : 2.45,
+          radius: molten ? 3.45 : 3.1,
+          tint: molten ? 0xff7b2d : 0xff6533,
+          gain: 0,
+        });
+        break;
+      }
+    }
+    if (!molten) {
+      for (const { x, z, yaw, kind } of sites) {
+        if (kind !== "workshop" && kind !== "store" && kind !== "archive" && kind !== "workbench")
+          continue;
+        this.sources.push({
+          kind: "cinders",
+          x: x + 0.48 * Math.sin(yaw),
+          y: 0.16,
+          z: z + 0.48 * Math.cos(yaw),
+          yaw,
+          power: 2.8,
+          radius: 2.46,
+          tint: 0xff6223,
+          gain: 0,
+        });
+      }
+      return;
+    }
+    if (dungeon.options.circuit === "campaign") {
+      const dx = Math.sign(dungeon.exit.x - dungeon.spawn.x),
+        dz = Math.sign(dungeon.exit.y - dungeon.spawn.y);
+      const x = dungeon.spawn.x + 3 * dx,
+        y = dungeon.spawn.y + 3 * dz;
+      if (dungeon.decoration?.some((d) => d.kind === "pool" && d.x === x && d.y === y)) {
+        for (const side of [-1, 1]) {
+          // The crossing can widen by a tile on either side of the lava.
+          // Use the narrow jamb before the pool or the wall beside its dry bank.
+          const right = side * dz,
+            down = -side * dx;
+          const seat = !dungeon.grid[y - dz + down]?.[x - dx + right]
+            ? { x: x - dx, y: y - dz }
+            : dungeon.grid[y + down]?.[x + right]
+              ? { x: x + right, y: y + down }
+              : { x, y };
+          if (!dungeon.grid[seat.y]?.[seat.x] || dungeon.grid[seat.y + down]?.[seat.x + right])
+            continue;
+          const p = gridToWorld(dungeon, seat, tile);
+          const inset = side * (tile * 0.5 - 0.025);
+          this.sources.push({
+            kind: "flue",
+            x: p.x + inset * dz,
+            z: p.z - inset * dx,
+            y: 0.76,
+            yaw: Math.atan2(-side * dz, side * dx),
+            power: 4.1,
+            radius: 3,
+            tint: 0xff6425,
+            gain: 0,
+          });
+        }
+      }
+    }
+    // Give each vault one fault off the key axis. Keep its light up at the stone.
+    for (const room of dungeon.rooms) {
+      if (room.role !== "room") continue;
+      const turn = (room.id + dungeon.seedHash) & 3;
+      for (let i = 0; i < 8; i++) {
+        const yaw = ((i + turn) * Math.PI) / 2,
+          offset = i < 4 ? 2 : 1;
+        const x = room.center.x + Math.round(Math.sin(yaw)) * offset,
+          y = room.center.y + Math.round(Math.cos(yaw)) * offset;
+        if (
+          !dungeon.grid[y]?.[x] ||
+          occupancy.hasAny(x, y, Bit.CeilingDecoration | Bit.Solid) ||
+          isProtectedTraversalCell(dungeon, { x, y })
+        )
+          continue;
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        this.sources.push({
+          kind: "vault",
+          x: p.x,
+          y: ceiling - 0.54,
+          z: p.z,
+          yaw: yaw + 0.39 * Math.sin(p.x + p.z),
+          power: 3.6,
+          radius: 0,
+          tint: 0xff702e,
+          gain: 0,
+        });
+        break;
+      }
+    }
+    // Hot slots on opposite flanks of the shrine, just behind the low scrap.
+    for (const seat of dungeon.decoration ?? []) {
+      if (seat.kind !== "weapon-rack" || Math.sin(seat.rot) * Math.cos(seat.rot) < 0) continue;
+      const p = gridToWorld(dungeon, seat, tile);
+      this.sources.push({
+        kind: "grate",
+        x: p.x - 0.67 * Math.sin(seat.rot),
+        y: 0.27,
+        z: p.z - 0.67 * Math.cos(seat.rot),
+        yaw: seat.rot,
+        power: 4.25,
+        radius: 2.9,
+        tint: 0xff8b40,
+        gain: 0,
+      });
+    }
+    const gate = gridToWorld(dungeon, dungeon.exit, tile);
+    const { yaw } = gateApproach(dungeon);
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw);
+    // On the two stone feet, outside the walkable opening.
+    for (const side of [-1, 1]) {
+      this.sources.push({
+        kind: "grate",
+        x: gate.x + dx * 0.74 + dz * side * 1.49,
+        y: 0.24,
+        z: gate.z + dz * 0.74 - dx * side * 1.49,
+        yaw,
+        power: 6,
+        radius: 3.6,
+        tint: 0xff7530,
+        gain: 0,
+      });
+    }
+  }
+
+  light(viewer: { x: number; z: number }, time: number) {
+    for (const p of this.sources) {
+      const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
+      p.gain =
+        (1 - MathUtils.smoothstep(d2, 100, 196)) * (0.91 + 0.09 * Math.sin(time * 2.4 + p.x + p.z));
+    }
+  }
+
+  draw(motes: RoomMotes, time: number, reduced: boolean) {
+    for (const p of this.sources) {
+      // Reduced motion builds a single batch for the entire floor.
+      const gain = reduced ? 0.84 : p.gain;
+      if (!gain) continue;
+      if (p.kind === "flue") {
+        motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, gain);
+      } else if (p.kind === "fissure") {
+        motes.add(
+          "seam",
+          p.x,
+          0.012,
+          p.z,
+          0.85 + 0.17 * Math.sin(p.x + p.z),
+          0.24,
+          p.yaw + 0.16 * Math.cos(p.x - p.z),
+          0,
+          0xff8526,
+          gain,
+        );
+      } else if (p.kind === "vault") {
+        const span = 1.12 + 0.26 * Math.sin(p.x * 3 + p.z);
+        motes.add("seam", p.x, p.y + 0.515, p.z, span, 0.47, p.yaw, 0, 0xff6326, 0.83 * gain);
+        motes.add(
+          "seam",
+          p.x + 0.58 * Math.cos(p.yaw),
+          p.y + 0.513,
+          p.z - 0.58 * Math.sin(p.yaw),
+          -0.49,
+          0.25,
+          p.yaw + 0.74,
+          0,
+          0xff9e44,
+          0.6 * gain,
+        );
+      } else if (p.kind === "cinders") {
+        motes.add("contact", p.x, 0.01, p.z, 0.79, 0.37, p.yaw, 0, 0x110b0a, 0.86);
+        motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, gain);
+        if (reduced) continue;
+        for (let i = 0; i < 5; i++) {
+          const u = 0.24 * Math.sin(i * 2.4 + p.x),
+            v = 0.08 * Math.cos(i * 3 + p.z);
+          const rise = (time * 0.56 + i * 0.32 + Math.abs(p.z)) % 1;
+          const lift = i === 0 ? Math.max(0, rise - 0.54) * 0.74 : 0;
+          motes.add(
+            "ember",
+            p.x + u * Math.cos(p.yaw) + v * Math.sin(p.yaw),
+            0.022 + lift,
+            p.z - u * Math.sin(p.yaw) + v * Math.cos(p.yaw),
+            0.035,
+            0.019,
+            i,
+            lift * 4.5,
+            0xff8b31,
+            gain *
+              (1 - MathUtils.smoothstep(lift, 0.13, 0.32)) *
+              (0.8 + 0.2 * Math.sin(time * 3 + i + p.z)),
+          );
+        }
+      } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, gain);
+    }
+  }
+}

@@ -44,8 +44,8 @@ type Arrangement = readonly [Piece, Piece, Piece, Piece];
 type SalvageMood = Exclude<DungeonMoodId, "backrooms">;
 const entries: Record<SalvageMood, Arrangement> = {
   ancient: ["bed", "hearth", "bag", "bowl"],
-  ash: ["lintel", "hearth", "sacks", "boot"],
-  molten: ["rocks", "hearth", "sacks", "shards"],
+  ash: ["lintel", "hearth", "column", "boot"],
+  molten: ["altar", "hearth", "rocks", "bowl"],
   fungal: ["roots", "bones", "rocks", "bowl"],
   iron: ["ladder", "candles", "bag", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
@@ -130,7 +130,7 @@ export function abandonedPlace(
     iron: entry ? "shards" : "planks",
     fungal: "roots",
     sunken: "roots",
-    molten: "rocks",
+    molten: "shards",
     ash: "planks",
     frost: "rocks",
     grim: "shards",
@@ -147,11 +147,13 @@ export function abandonedPlace(
   const pose = new THREE.Object3D(),
     matrix = new THREE.Matrix4();
   function put(name: Piece, x: number, z: number, size: number, yaw: number, y = 0) {
-    if (name === "column") name = "rocks";
+    if (name === "column" && !(entry && mood === "ash")) name = "rocks";
     if (name === "ladder" && !againstWall) name = "planks";
     const g = salvagePart(name);
     pose.position.set(sign * x, y, z);
     pose.scale.setScalar(size);
+    // Only a shattered drum remains beside the Ash hearth, low enough to step over.
+    if (mood === "ash" && name === "column") pose.scale.y = 0.35;
     pose.rotation.y = sign * (yaw + (rng.next() - 0.5) * 0.18);
     // Correct the slant of the scanned bedding and lean the rungs into the wall.
     if (name === "bed") {
@@ -199,7 +201,8 @@ export function abandonedPlace(
                 : mood === "obsidian"
                   ? 0xb697d9
                   : 0xffffff;
-    batch.append(g, matrix, tint);
+    const charred = mood === "ash" && (name === "planks" || name === "ladder" || name === "sacks");
+    batch.append(g, matrix, charred ? (name === "sacks" ? 0x928276 : 0x746963) : tint);
     if (y === 0) {
       const foot = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
       if (name === "ladder") {
@@ -216,11 +219,11 @@ export function abandonedPlace(
     }
     if (sloped) {
       if (sloped.max.y - sloped.min.y > 0.43) bounds.push(sloped.applyMatrix4(anchor));
-    } else if (box.max.y * size > 0.43) bounds.push(box.clone().applyMatrix4(matrix));
+    } else if (box.max.y * pose.scale.y > 0.43) bounds.push(box.clone().applyMatrix4(matrix));
     if (name === "candles") {
       for (const tip of wickTips) wicks.push(tip.clone().applyMatrix4(pose.matrix));
     }
-    return box.max.y * size + y;
+    return box.max.y * pose.scale.y + y;
   }
   // The back of the largest piece sits inside the masonry. Keep low
   // companions to one side or on the shelf instead of forming a row.
@@ -228,7 +231,9 @@ export function abandonedPlace(
   const x = wide ? 0 : rng.next() * 0.28 - 0.14;
   const z =
     kind === "camp"
-      ? -0.78
+      ? mood === "molten"
+        ? -0.9
+        : -0.78
       : kind === "arrival"
         ? -0.57
         : main === "watch"

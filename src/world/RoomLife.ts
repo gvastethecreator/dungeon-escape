@@ -1,6 +1,7 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
 import { grateSparks } from "./PassageLights";
+import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -75,6 +76,7 @@ function coalBed() {
 // One batch per resident floor for transient sparks, insects and drips.
 // Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
+  fire?: FireTraces;
   readonly mesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshBasicMaterial(),
@@ -149,6 +151,7 @@ export class RoomLife {
     if (place.kind === "camp") {
       this.coals = coalBed();
       this.coals.position.set(place.x, 0, place.z);
+      if (this.mood === "ash") this.coals.scale.set(0.83, 0.86, 0.71);
       this.mesh.add(this.coals);
     }
     const tips: readonly THREE.Vector3[] =
@@ -355,6 +358,7 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
+    this.fire?.draw(this.motes, t, reduced);
     this.moving = false;
     for (const source of this.corners) {
       if (!source.fracture && !reduced && source.gain <= 0) continue;
@@ -375,6 +379,10 @@ export class RoomLife {
           this.glints(x, z, t + x * 0.73 - z, 0, 5);
           this.moving = false;
         }
+        if (this.mood === "molten") {
+          moltenSeam(this.motes, x, z, yaw, reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain, t);
+          continue;
+        }
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(
           "seam",
@@ -385,7 +393,7 @@ export class RoomLife {
           0.32,
           yaw + 0.36 * sin(x + z * 3.7),
           0,
-          this.mood === "molten" ? 0xffab42 : 0xd59aff,
+          0xd59aff,
           reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain,
         );
         continue;

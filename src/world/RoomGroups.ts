@@ -129,13 +129,13 @@ const desks: Record<ScenePlace["kind"], Fixture> = {
 const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = {
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
-  ash: ["rocks", "planks", "bones"],
+  ash: ["planks", "bones", "boot", "lintel", "rocks", "bag", "planks", "shards"],
   fungal: ["roots", "bones", "shards", "rocks", "bowl", "planks", "bones"],
   frost: ["sacks", "rocks", "bag"],
   verdant: ["roots", "shards", "planks", "bag", "roots", "rocks", "bowl"],
   sunken: ["planks", "roots", "bowl"],
   obsidian: ["shards", "rocks", "bones"],
-  molten: ["rocks", "shards", "sacks"],
+  molten: ["rocks", "bowl", "shards", "lintel", "rocks", "planks", "bowl"],
   grim: ["bones", "planks", "boot"],
 };
 
@@ -163,6 +163,8 @@ export class RoomGroups extends SceneGeometry {
     } else {
       let key = desks[kind];
       if (this.mood === "iron" && kind === "vigil") key = "crates";
+      if (this.mood === "molten" && key === "weapon-rack") key = "bench";
+      if (this.mood === "ash" && key === "weapon-rack") key = "crates";
       let source = this.models.get(key);
       if (!source) {
         source = reclaimed(key, this.mood === "grim")!;
@@ -209,7 +211,8 @@ export class RoomGroups extends SceneGeometry {
         }
         bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
         const batch = child.material === salvageMaterial ? props : this;
-        batch.append(g, placement, tint);
+        const burned = this.mood === "ash" && (key === "crates" || key === "coffin" || shelf);
+        batch.append(g, placement, burned ? 0x978377 : tint);
       }
       this.endCell(x, z);
       props.endCell(x, z);
@@ -313,13 +316,17 @@ export class RoomGroups extends SceneGeometry {
       const s = Math.min(
         (j === 0 ? 0.43 : 0.31) / span.y,
         (j === 0 ? 1.38 : 0.82) / Math.max(span.x, span.z),
+        this.mood === "molten" && part === "bowl" ? 1.54 : Infinity,
+        this.mood === "ash" && part === "boot" ? 1.12 : Infinity,
       );
       const m = new THREE.Matrix4()
         .makeRotationY(index + j * 1.65)
         .scale(new THREE.Vector3(s, s, s))
         .setPosition(j === 0 ? 0 : j === 1 ? -0.49 : 0.56, -box.min.y * s, j === 0 ? -0.15 : 0.38);
       const patina = this.mood === "fungal" && piece === "roots";
-      batch.append(g, m.premultiply(frame), patina ? 0x93cf87 : 0xf0dbc0);
+      const burnt = this.mood === "ash" && (piece === "planks" || piece === "bag");
+      const tint = burnt ? 0x83736c : patina ? 0x93cf87 : 0xf0dbc0;
+      batch.append(g, m.premultiply(frame), tint);
     }
     batch.endCell(x, z);
   }

@@ -12,6 +12,7 @@ import { LivingGrowth } from "./LivingGrowth";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
+import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
@@ -166,7 +167,7 @@ export function dressFloor(floor: Floor) {
     cells.length * 5 +
       places.length * 16 +
       (dungeon.topology?.doorways.length ?? 0) * 2 +
-      floor.fires.length,
+      floor.fires.length * (mood === "ash" ? 8 : 1),
   );
   marks.name = "Soot, drag marks and deposits";
   marks.renderOrder = -1;
@@ -184,6 +185,16 @@ export function dressFloor(floor: Floor) {
   for (const fire of floor.fires) {
     const { x, z } = fire.root.position;
     mark(x, z, 1.93, 1.6, rng.next(), 0x0e0905);
+    if (mood === "ash") {
+      const yaw = fire.root.rotation.y;
+      const wall = fire.root.userData.wallTorchTakeable;
+      if (wall) smokeStain(marks, x, fire.root.position.y + 1.02, z, yaw, 1);
+      const reach = wall ? 0.46 : 0.16;
+      const u = x + reach * Math.sin(yaw);
+      const v = z + reach * Math.cos(yaw);
+      mark(u, v, wall ? 1.68 : 2.9, wall ? 1.32 : 2.4, yaw, 0x100907);
+      mark(u + 0.19 * Math.cos(yaw), v - 0.19 * Math.sin(yaw), 1.34, 0.69, yaw + x, 0x080607);
+    }
   }
   const directions = [
     [1, 0],
@@ -246,7 +257,20 @@ export function dressFloor(floor: Floor) {
     debris.endCell(p.x, p.z);
     if (mask & Bit.CeilingDecoration) mark(p.x, p.z, 1.23, 0.77, rng.next() * 5, 0x1b1814);
   }
+  if (mood === "ash" && staged) {
+    const fall = gateCollapse(dungeon, tile, props);
+    mark(fall.x, fall.z, 1.91, 2.32, fall.yaw, 0x090706);
+  }
   const reserved = new Set<number>();
+  if (mood === "molten") {
+    for (const prop of dungeon.decoration ?? []) {
+      if (prop.kind !== "weapon-rack") continue;
+      const { x, z } = gridToWorld(dungeon, prop, tile);
+      reserved.add(prop.y * dungeon.width + prop.x);
+      groups.remnants(props, x, z, prop.rot, prop.x + 2 * prop.y);
+      mark(x, z, 2.12, 1.61, prop.rot, 0x130c09);
+    }
+  }
   for (const { x, y, kind } of dungeon.decoration ?? []) {
     if (kind === "pool" || kind === "lake") reserved.add(y * dungeon.width + x);
   }
@@ -372,6 +396,14 @@ export function dressFloor(floor: Floor) {
       );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
+    if (mood === "ash" && entry && againstWall)
+      smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
+    if (mood === "ash" && againstWall && scene.wicks.length) {
+      const tip = scene.wicks[0]!;
+      const u = x - 0.96 * Math.sin(yaw) + tip.x * Math.cos(yaw);
+      const v = z - 0.96 * Math.cos(yaw) - tip.x * Math.sin(yaw);
+      smokeStain(marks, u, tip.y + 0.42, v, yaw, kind === "altar" ? 0.82 : 0.51);
+    }
     anchor.userData.wicks = scene.wicks;
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);
@@ -462,7 +494,10 @@ export function dressFloor(floor: Floor) {
         debris.endCell(p.x, p.z);
         break;
       }
-      if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
+      if (room.width * room.height >= 30 || mood === "backrooms") {
+        if (mood === "ash") brokenBeam(props, x, z, yaw, floor.height, room.id);
+        else groups.hang(x, z, yaw, room.id);
+      }
       let fallenChair =
         mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
       for (const door of doors) {
