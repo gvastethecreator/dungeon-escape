@@ -58,6 +58,9 @@ import type {
   DungeonRoom,
   GridCell,
 } from "../dungeon/types";
+import { hasGridLineOfSight } from "./LightOcclusion";
+import type { ScenePlace } from "./ScenePlaces";
+import { RoomLife } from "./RoomLife";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
@@ -799,6 +802,11 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
+      if (mood.id !== "backrooms" && this.decorDensity >= 0.18) {
+        const floor = this.requireCurrentResidentFloor("Room life");
+        floor.life = new RoomLife(mood.id, floor.ambientBeams);
+        this.add(floor.life.mesh);
+      }
       yield;
       this.addMarkers(dungeon, mood, floorBuild.plan);
       yield;
@@ -1089,8 +1097,37 @@ export class StaticDungeonScene {
     const runtime = this.currentResidentFloor;
     (this.currentFloorRenderGroup ?? runtime?.root ?? this.group).add(...objects);
     if (!runtime) this.buildRoots.push(...objects);
+    if (runtime?.life) {
+      for (const object of objects) {
+        const site: ScenePlace | undefined = object.userData.scenePlace;
+        if (!site) continue;
+        runtime.life.registerPlace(site, object);
+        this.addSceneOpening(site, runtime);
+      }
+    }
   }
 
+  // Keep a narrow pool over the tally marks and the abandoned tools.
+  private addSceneOpening(site: ScenePlace, floor: ResidentFloorRuntimeOwner) {
+    const mood = this.activeMood;
+    const vent = mood.id === "iron" && site.kind === "workshop";
+    if (!vent && !(mood.id === "ancient" && site.kind === "cell")) return;
+    const beam = new THREE.Group();
+    beam.name = vent ? "Workshop vent" : "Cell skylight";
+    beam.position.set(
+      site.x + 0.88 * Math.sin(site.yaw),
+      vent ? 0.03 : this.wallHeight * 1.05,
+      site.z + 0.88 * Math.cos(site.yaw),
+    );
+    if (floor.ambientBeams.some((other) => other.position.distanceToSquared(beam.position) < 6.25))
+      return;
+    beam.userData.sourceRadius = vent ? 0.2 : 0.31;
+    beam.userData.leak = true;
+    this.addLightSource(beam, mood, vent);
+    this.registerAmbientBeam(beam);
+    this.add(beam);
+    this.stats.beams++;
+  }
   /** Publish one collider reference to its owner and the compatibility adapter. */
   private addSolidColliders(...colliders: WorldCollider[]): void {
     const runtime = this.requireCurrentResidentFloor("Collider registration");
@@ -2237,12 +2274,12 @@ export class StaticDungeonScene {
       root.position.set(position.x, this.wallHeight - 0.04, position.z);
       // Leave the entry hatch clear. It sits below the fluorescent panel.
       if (cell.x === dungeon.spawn.x && cell.y === dungeon.spawn.y) {
-        const neighbor = CARDINAL_NEIGHBORS.find(
-          ([dx, dz]) => dungeon.grid[cell.y + dz]?.[cell.x + dx] === FLOOR,
-        );
-        if (neighbor) {
-          root.position.x += neighbor[0] * this.tileSize;
-          root.position.z += neighbor[1] * this.tileSize;
+        const dx = Math.sign(dungeon.exit.x - cell.x),
+          dz = Math.sign(dungeon.exit.y - cell.y);
+        for (let step = 1; step <= 2; step++) {
+          if (!dungeon.grid[cell.y + dz * step]?.[cell.x + dx * step]) break;
+          root.position.x += dx * this.tileSize;
+          root.position.z += dz * this.tileSize;
         }
       }
       root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
@@ -2573,6 +2610,7 @@ export class StaticDungeonScene {
     source.name = mood.label + " light source";
     source.userData.warmupVariant = "room-light";
     source.position.set(beam.position.x, ground ? 0.016 : this.wallHeight - 0.022, beam.position.z);
+    if (beam.userData.leak) source.scale.setScalar(0.46);
     const piece = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const t = i - (count - 1) / 2;
@@ -2700,11 +2738,36 @@ export class StaticDungeonScene {
         ? candidates.length
         : Math.min(candidates.length, this.decorDensity >= 0.72 ? 3 : 2);
     const shaft = roomLight[mood.id];
-    for (let index = 0; index < count; index += 1) {
-      const room = candidates[index]!.room;
-      const center = gridToWorld(dungeon, room.center, this.tileSize);
-      // A gap near one wall leaves the opposite side of the room in shade.
-      if (mood.id === "ancient") {
+    // The entrance is opposite the camp. Preserve the room random stream.
+    const angle = Math.atan2(dungeon.exit.x - dungeon.spawn.x, dungeon.exit.y - dungeon.spawn.y);
+    for (let index = -1; index < count; index++) {
+      const entry = index < 0;
+      const room = entry ? null : candidates[index]!.room;
+      const center = gridToWorld(dungeon, room?.center ?? dungeon.spawn, this.tileSize);
+      if (entry) {
+        const side = dungeon.seedHash & 1 ? -1 : 1;
+        // A narrow doorway may occupy the preferred side. Keep both the
+        // opening and its pool on the visible side of the masonry.
+        const spawn = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
+        for (const [forward, across] of [
+          [2.23, 0.81],
+          [2.23, 0.14],
+          [1.32, 0.65],
+          [1, 0],
+        ] as const) {
+          center.x =
+            spawn.x + this.tileSize * (Math.sin(angle) * forward + side * Math.cos(angle) * across);
+          center.z =
+            spawn.z + this.tileSize * (Math.cos(angle) * forward - side * Math.sin(angle) * across);
+          const cell = worldToGrid(dungeon, center, this.tileSize);
+          if (
+            dungeon.grid[cell.y]?.[cell.x] === FLOOR &&
+            hasGridLineOfSight(dungeon, spawn, center, this.tileSize)
+          )
+            break;
+        }
+      }
+      if (room && mood.id === "ancient") {
         center.x += (index % 2 ? -1 : 1) * (room.width / 2 - 1.5) * this.tileSize;
         center.z += (index % 3 ? 1 : -1) * (room.height / 2 - 1.5) * this.tileSize;
       }
@@ -2718,17 +2781,18 @@ export class StaticDungeonScene {
       beam.userData.sourceRadius = overhead ? aperture * 0.43 : Math.min(aperture * 0.24, 0.28);
       beam.name = `Ambient godray ${index + 1}`;
       beam.position.set(
-        center.x + (random.next() - 0.5) * this.tileSize * 0.7,
+        center.x + (entry ? 0 : (random.next() - 0.5) * this.tileSize * 0.7),
         overhead ? height : shaft.height + 0.14,
-        center.z + (random.next() - 0.5) * this.tileSize * 0.7,
+        center.z + (entry ? 0 : (random.next() - 0.5) * this.tileSize * 0.7),
       );
-      beam.rotation.y = random.next() * Math.PI;
+      beam.userData.entry = entry;
+      beam.rotation.y = entry ? angle + 0.24 : random.next() * Math.PI;
       if (shaft.height < 3.5) {
         beam.position.y = 0.06;
         beam.rotation.x = Math.PI;
       }
       this.addLightSource(beam, mood, shaft.height < 3.5);
-      if (mood.id === "ancient") this.hangShaftChain(beam, index);
+      if (mood.id === "ancient") this.hangShaftChain(beam, entry ? 2 : index);
       this.registerAmbientBeam(beam);
       this.add(beam);
       this.stats.beams += 1;
@@ -3653,14 +3717,15 @@ export class StaticDungeonScene {
     const hatch = createEntryHatch(this.materials);
     hatch.root.position.set(entrance.x, this.wallHeight - 0.04, entrance.z);
     this.handles.entryHatch = hatch;
-    const entranceLight = new THREE.PointLight(0x777b7c, 7, 9, 2.4);
-    entranceLight.position.set(entrance.x, 1.7, entrance.z);
-    if (mood.id === "molten") {
-      entranceLight.userData.hatch = true;
-      entranceLight.color.setHex(0xffb576);
-      entranceLight.intensity = 17;
-      entranceLight.position.y = 2.85;
-    }
+    const molten = mood.id === "molten";
+    const entranceLight = new THREE.PointLight(
+      molten ? 0xffb576 : roomLight[mood.id].shaft,
+      molten ? 17 : 11,
+      9,
+      2.4,
+    );
+    entranceLight.position.set(entrance.x, 2.85, entrance.z);
+    entranceLight.userData.hatch = true;
 
     const gateVisual = createGate(
       mood.id,

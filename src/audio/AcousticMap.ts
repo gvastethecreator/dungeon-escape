@@ -19,6 +19,7 @@ export class AcousticMap {
     private readonly liquids: LiquidMasks | undefined,
     readonly floorY: number,
     readonly hangingIron: readonly AudioPosition[] = [],
+    readonly hearth?: AudioPosition,
   ) {
     this.field = new RoomField(map, tile);
     this.parent = new Int32Array(map.width * map.height);

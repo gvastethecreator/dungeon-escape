@@ -184,6 +184,8 @@ export class PovPostFx {
         uAir: { value: this.air },
         uVolume: { value: this.power.volume.texture },
         uFlame: { value: this.power.volume.flame },
+        uThreshold: { value: this.power.volume.threshold },
+        uGateTint: { value: this.power.volume.gateTint },
         uTint: { value: this.power.volume.tint },
         uRays: { value: this.power.volume.rays },
         uPorts: { value: this.power.volume.ports },
@@ -261,7 +263,7 @@ export class PovPostFx {
         uniform float uWaterWarp;
         uniform vec4 uAir;
         uniform sampler2D uVolume; uniform vec4 uShaft;
-        uniform vec4 uFlame;uniform vec3 uTint;
+        uniform vec4 uFlame, uThreshold;uniform vec3 uTint, uGateTint;
         uniform mat4 uRays,uPorts;
         ${roomAirGLSL}
         uniform vec2 uClip;
@@ -443,13 +445,16 @@ export class PovPostFx {
             vec2 q=vec2(uvG.x,(clamp(uvG.y,.014,.986)+floor(slice))/24.);
             vec3 air=mix(texture2D(uVolume,q).rgb,texture2D(uVolume,q+vec2(0.,1./24.)).rgb,fract(slice));
             float openAir=1.;
-            if(abs(uShaft.w)>0. && max(air.r,max(air.g,air.b))>.015) for(int k=1;k<=5;k++){
+            // Fade the occlusion taps in. A binary cutoff stamps the edge
+            // of the air volume onto any overlapping skylight.
+            float cover=abs(uShaft.w)*smoothstep(.015,.06,max(air.r,max(air.g,air.b)));
+            if(cover>0.) for(int k=1;k<=5;k++){
               float t=float(k)*.16;
               float hit=textureLod(uDepth,mix(uvG,uShaft.xy,t),0.).x;
               float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
-              openAir-=.196*abs(uShaft.w)*smoothstep(.025,.27,uShaft.z-depth);
+              openAir-=.196*cover*smoothstep(.025,.27,uShaft.z-depth);
             }
-            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,value)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
+            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,value,uThreshold,uGateTint)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;

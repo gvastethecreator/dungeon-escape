@@ -70,6 +70,8 @@ export interface PovPostFxTslUniformState {
   depth?: any;
   uAir: any;
   uClip: any;
+  threshold: any;
+  gateTint: any;
   flame: any;
   tint: any;
   rays: any;
@@ -119,6 +121,8 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     ],
     uAir: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uClip: uniform(new THREE.Vector2()),
+    threshold: uniform(p.volume.threshold),
+    gateTint: uniform(p.volume.gateTint),
     flame: uniform(p.volume.flame),
     tint: uniform(p.volume.tint),
     rays: uniform(p.volume.rays),
@@ -371,26 +375,16 @@ function buildCompositeNode(
       fract(slice),
     );
     const openAir = float(1).toVar();
-    If(
-      u.shaft.w
-        .abs()
-        .greaterThan(0)
-        .and(max(air.r, max(air.g, air.b)).greaterThan(0.015)),
-      () => {
-        for (let k = 1; k <= 5; k++) {
-          const hit = u.depth
-            .sample(mix(uvG, vec2(u.shaft.x, u.shaft.y.oneMinus()), float(k * 0.16)))
-            .level(0).x;
-          const depth = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, hit));
-          openAir.subAssign(
-            u.shaft.w
-              .abs()
-              .mul(0.196)
-              .mul(smoothstep(0.025, 0.27, u.shaft.z.sub(depth))),
-          );
-        }
-      },
-    );
+    const cover = u.shaft.w.abs().mul(smoothstep(0.015, 0.06, max(air.r, max(air.g, air.b))));
+    If(cover.greaterThan(0), () => {
+      for (let k = 1; k <= 5; k++) {
+        const hit = u.depth
+          .sample(mix(uvG, vec2(u.shaft.x, u.shaft.y.oneMinus()), float(k * 0.16)))
+          .level(0).x;
+        const depth = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, hit));
+        openAir.subAssign(cover.mul(0.196).mul(smoothstep(0.025, 0.27, u.shaft.z.sub(depth))));
+      }
+    });
     const integratedAir: any = scatterRoom(
       vec2(uvG.x, uvG.y.oneMinus()),
       distanceZ,
@@ -402,6 +396,8 @@ function buildCompositeNode(
       air,
       u.shaft,
       value,
+      u.threshold,
+      u.gateTint,
     );
     const scatterLight = integratedAir
       .mul(smoothstep(0.42, 1.1, distanceZ))

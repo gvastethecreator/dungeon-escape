@@ -2347,6 +2347,7 @@ export class DungeonWorld {
           y: y + (this.activeEnemyRuntime?.floorSlabY ?? 0),
           z,
         })),
+        floor.life?.hearth(this.activeEnemyRuntime?.floorSlabY ?? 0),
       );
     }
     const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;

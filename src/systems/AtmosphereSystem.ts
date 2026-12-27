@@ -301,15 +301,14 @@ export class AtmosphereSystem {
       const room = rooms[index % Math.max(1, rooms.length)];
       if (!room) continue;
       const center = gridToWorld(dungeon, room.center, this.tileSize);
-      // Prefer lower/mid air (matches ground+air exponentials).
+      // Keep the dense banks below waist level, clear of the sight line.
       const heightT = Math.pow(random.next(), 1.25);
-      const baseY =
-        mood.id === "frost" ? 0.16 + heightT * 0.53 : 0.2 + heightT * (this.wallHeight * 0.88);
+      const baseY = 0.12 + heightT * 0.54;
       const heightFade =
         0.52 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_GROUND * baseY) +
         0.48 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_AIR * baseY);
       const baseOpacity =
-        (0.018 + heightFade * 0.055) * mood.dustOpacityScale * (mood.id === "frost" ? 1.55 : 1);
+        (0.012 + heightFade * 0.031) * mood.dustOpacityScale * (mood.id === "frost" ? 1.55 : 1);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial(mist));
       sprite.position.set(
         center.x + (random.next() - 0.5) * room.width * this.tileSize * 0.48,
@@ -317,7 +316,7 @@ export class AtmosphereSystem {
         center.z + (random.next() - 0.5) * room.height * this.tileSize * 0.48,
       );
       const scale = 4.0 + random.next() * 3.8 + heightFade * 2.0;
-      sprite.scale.set(scale, scale * (0.42 + heightFade * 0.28), 1);
+      sprite.scale.set(scale, scale * (0.13 + heightFade * 0.09), 1);
       sprite.renderOrder = 1;
       const bank: MistBank = {
         sprite,

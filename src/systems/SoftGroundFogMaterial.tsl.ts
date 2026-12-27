@@ -200,18 +200,20 @@ export function createSoftGroundFogMaterialTsl(
       const noise = valueNoise(p.xz.mul(0.07).add(vec2(p.y.mul(0.2), uTime.mul(0.02))))
         .mul(0.5)
         .add(0.21875);
+      const bank = smoothstep(0.12, 0.84, p.y).oneMinus();
       detail.addAssign(
-        noise
-          .mul(0.22)
-          .add(0.88)
-          .mul(mix(1, 0.55, clamp(p.y.div(uHeight), 0, 1)))
-          .mul(layers),
+        bank
+          .mul(1.84)
+          .mul(smoothstep(0.28, 0.58, noise))
+          .add(0.14)
+          .mul(layers)
+          .mul(smoothstep(0.9, 2.85, start.add(span.mul(smoothstep(0, 1, t))))),
       );
     });
     const weight = coverage.mul(window).div(64);
     weight.lessThan(0.018).discard();
     optical.mulAssign(weight.mul(smoothstep(0.2, 1.4, start.add(span.mul(0.35)))));
-    optical.mulAssign(mix(0.9, 1.18, clamp(detail.div(8), 0, 1.5)));
+    optical.mulAssign(clamp(detail.mul(1.85 / 8), 0, 1.2));
     optical.mulAssign(float(1).sub(clamp(rd.y, 0, 1).mul(0.22)));
     const absorbed = float(1).sub(exp(max(0, optical).negate()));
     const alpha = uMaxAlpha.mul(float(1).sub(exp(absorbed.mul(-1.35)))).toVar();

@@ -1445,7 +1445,9 @@ export class GameAudio {
         point =
           biome === "backrooms"
             ? space?.masonry(this.listener, true, false)
-            : this.nearestAnchor(fires, 14);
+            : index === 0 && space?.hearth && this.distance(space.hearth) < 10
+              ? space.hearth
+              : this.nearestAnchor(fires, 14);
       else if (anchor === "iron") {
         const iron = space?.hangingIron.filter((p) => this.distance(p) < 15);
         if (iron?.length) point = iron[Math.floor(Math.random() * iron.length)];

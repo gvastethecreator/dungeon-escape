@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import type { RoomLife } from "./RoomLife";
 import type { WorldCollider } from "../dungeon/gridCollision";
 import type { ResidentMinimapProjection } from "../ui/projectMinimapFeatures";
 import { FixedSceneEffects } from "./FixedSceneEffects";
@@ -35,6 +36,7 @@ export interface ResidentFloorRuntime {
   /** Fires and related LOD/LOS state are authored and updated by one floor only. */
   readonly fires: readonly StaticFireEffect[];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[];
+  readonly life?: RoomLife;
   readonly ambientBeams: readonly THREE.Object3D[];
   readonly keyBeams: readonly THREE.Mesh[];
   readonly hazardCells: ReadonlySet<string>;
@@ -90,6 +92,7 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[] =
     this.mutableCeilingBiomeSprites;
   private readonly mutableAmbientBeams: THREE.Object3D[] = [];
+  life?: RoomLife;
   readonly ambientBeams: readonly THREE.Object3D[] = this.mutableAmbientBeams;
   private readonly mutableKeyBeams: THREE.Mesh[] = [];
   readonly keyBeams: readonly THREE.Mesh[] = this.mutableKeyBeams;
