@@ -176,7 +176,18 @@ export class LivingGrowth {
     });
   }
 
-  furnishings(frame: THREE.Matrix4, variant: number) {
+  furnishings(frame: THREE.Matrix4, variant: number, altar?: THREE.Box3) {
+    if (altar) {
+      // Use the settled stone centre, including its random lateral offset.
+      const centre = altar.getCenter(new THREE.Vector3());
+      const face = frame.clone().setPosition(centre.x, 0, centre.z);
+      this.shelves(new THREE.Matrix4().makeTranslation(0, 0.34, 0.36).premultiply(face), 0.203, 4);
+      this.shelves(
+        new THREE.Matrix4().makeTranslation(-0.18, 0.18, 0.405).premultiply(face),
+        0.145,
+        2,
+      );
+    }
     this.rosette(
       new THREE.Matrix4()
         .makeTranslation(variant % 2 ? -0.11 : 0.13, 0.012, 0.63)

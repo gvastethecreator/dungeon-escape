@@ -348,8 +348,9 @@ export function dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
-    if (mood === "fungal" && !entry) effects.growth?.furnishings(anchor.matrix, variant);
     const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
+    if (mood === "fungal" && !entry)
+      effects.growth?.furnishings(anchor.matrix, variant, kind === "altar" ? scene.bounds[0] : undefined);
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     anchor.userData.wicks = scene.wicks;
