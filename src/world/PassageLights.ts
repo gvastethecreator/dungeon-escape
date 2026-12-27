@@ -4,6 +4,30 @@ import type { DungeonData } from "../dungeon/types";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { gateApproach } from "./GatePassage";
 import type { RoomLife } from "./RoomLife";
+import type { RoomMotes } from "./RoomMotes";
+
+// One short gust, with a quiet interval between bursts.
+export function grateSparks(motes: RoomMotes, x: number, z: number, time: number) {
+  const phase = (time + Math.abs(x * 0.37 + z)) % 3.7;
+  for (let i = 0; i < 4; i++) {
+    const age = phase - i * 0.09;
+    if (age <= 0 || age >= 1) continue;
+    const size = 0.011 * Math.sin(age * Math.PI);
+    const angle = x + i * 2.4;
+    motes.add(
+      "ember",
+      x + 0.18 * Math.cos(angle + age),
+      0.04 + age * (1.18 - 0.13 * i),
+      z + 0.16 * Math.sin(angle + age * 2),
+      size,
+      size * 2.4,
+      angle,
+      1.52,
+      i % 2 ? 0xff7428 : 0xffb24d,
+      0.94 - age * 0.67,
+    );
+  }
+}
 
 // Floor-bound sources share the room mote atlas and the six pooled prop lights.
 // Unlike distant room bounce, these remain visible when stepped over.

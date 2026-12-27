@@ -1,5 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
+import { grateSparks } from "./PassageLights";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -402,6 +403,7 @@ export class RoomLife {
         color,
         gain,
       );
+      if (source.passage && !reduced && this.mood === "iron") grateSparks(this.motes, x, z, t);
       if (growth)
         for (let i = 0; i < 5; i++) {
           const a = i * 2.4;
