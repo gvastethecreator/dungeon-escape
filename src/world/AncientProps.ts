@@ -19,7 +19,7 @@ interface Batch {
 
 // Each vertex stores normalized XYZ, signed normal and normalized UV (13 bytes).
 // The indices following the vertices are little-endian uint16s.
-function decode(id: AncientProp, mount: Mount, level: number) {
+export function ancientGeometry(id: AncientProp, mount: Mount, level: number) {
   const { size, levels } = source[id];
   const { count, data } = levels[level]!;
   const raw = atob(data);
@@ -162,7 +162,7 @@ export class AncientProps {
     if (!batch) {
       const make = (level: number) => {
         const mesh = new THREE.InstancedMesh(
-          decode(id, mount, level),
+          ancientGeometry(id, mount, level),
           this.material,
           capacity.get(id)!,
         );

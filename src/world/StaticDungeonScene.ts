@@ -1,3 +1,5 @@
+import { dressFloor } from "./FloorScenes";
+import { wornGrain } from "./SceneGeometry";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
 import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { isSupply, type Supply } from "../game/ItemRules";
@@ -806,7 +808,6 @@ export class StaticDungeonScene {
         keyPlacements,
         floorBuild.plan,
       );
-      if (mood.id !== "ancient") this.commitStaticContactShadows();
       yield;
       yield* this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
@@ -834,7 +835,43 @@ export class StaticDungeonScene {
         this.add(this.watchers.group);
         floorBuild.runtime.fixedSceneEffects.eyePositions = this.watchers.positions;
       }
-      if (mood.id === "ancient") this.commitStaticContactShadows();
+      if (this.decorDensity > 0) {
+        const map = wornGrain();
+        const grain = this.litProp(
+          new THREE.MeshStandardMaterial({
+            map,
+            vertexColors: true,
+            side: THREE.DoubleSide,
+            roughness: 0.98,
+            color: 0xc6bbb0,
+          }),
+        );
+        grain.addEventListener("dispose", () => map.dispose());
+        const atlas =
+          mood.id === "ancient" || mood.id === "iron" || mood.id === "fungal"
+            ? this.litProp(
+                new THREE.MeshStandardMaterial({
+                  map: this.assets.biomeSpriteDecorAtlas("ancient"),
+                  vertexColors: true,
+                  roughness: 0.86,
+                }),
+              )
+            : undefined;
+        floorBuild.runtime.fixedSceneEffects.floorScenes = dressFloor({
+          dungeon,
+          mood: mood.id,
+          cells: floorCells,
+          tile: this.tileSize,
+          occupancy: floorBuild.occupancy,
+          fires: floorBuild.runtime.fires,
+          grain,
+          atlas,
+          contact: this.getStaticContactShadowTexture(),
+          add: (mesh) => this.add(mesh),
+          solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
+        });
+      }
+      this.commitStaticContactShadows();
       yield;
       tintResidentLights(
         mood,
