@@ -1247,6 +1247,7 @@ export class StaticDungeonScene {
       this.materials,
       this.tileSize,
       this.textureSink,
+      this.activeMood.id === "ancient",
     );
     if (kit) {
       runtime.setLiquidKit(kit);
