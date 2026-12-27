@@ -66,7 +66,7 @@ export function createGate(
     for (const y of [0.19, 0.47, 1.96, 3.58, 4.16])
       arch.push(box(0.9, y === 0.19 ? 0.38 : 0.138, 1.81, side * 1.53, y, -0.24));
     for (let j = 0; j < 3; j++)
-      stone.push(box(0.83, 0.21, 1.72, side * (1.62 + 0.17 * j), 3.75 + j * 0.2, -0.29));
+      stone.push(box(0.83, 0.198, 1.72, side * (1.62 + 0.17 * j), 3.75 + j * 0.2, -0.29));
   }
   // Map each voussoir to a different patch of the wall. A worn corner and
   // slightly different courses keep the radial joints visible in torchlight.

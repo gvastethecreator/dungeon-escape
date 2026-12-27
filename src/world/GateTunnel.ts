@@ -47,7 +47,18 @@ export function createPassage() {
   root.matrixAutoUpdate = false;
   const light = new THREE.Color();
   const aperture = new THREE.Vector4(0, 0, 0, 0);
-  const surfaceParams = { vertexColors: true, fog: false };
+  // The composite uses alpha to correct nearby walls for torch falloff.
+  // These surfaces have their own lighting and their depth is compressed
+  // until entry. Write solid RGB and depth, with zero exposure weight.
+  const surfaceParams: THREE.MeshBasicMaterialParameters = {
+    vertexColors: true,
+    fog: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+  };
   const stone = passageMaterial(surfaceParams, aperture);
   const paving = passageMaterial(surfaceParams, aperture);
   const walls: THREE.BufferGeometry[] = [];
@@ -71,7 +82,8 @@ export function createPassage() {
   }
   // Radial joints, with a narrow reveal between neighbouring stones.
   const angle = Math.PI / 11;
-  for (const depth of [0.54, 2.65, 4.76, 7.36]) {
+  const lastArch = 7.36;
+  for (const depth of [0.54, 2.65, 4.76, lastArch]) {
     const spring = stairElevation(depth) + 2.2;
     for (const side of [-1, 1]) {
       for (let j = 0; j < 6; j++) {
@@ -97,6 +109,16 @@ export function createPassage() {
       );
     }
   }
+  // Close the two spandrels above the last arch. Otherwise the rectangular
+  // daylight plane shows through between the crown and the sloping ceiling.
+  const infill = new THREE.PlaneGeometry(2.4, 1, 32);
+  const vertices = infill.getAttribute("position");
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i);
+    const y = vertices.getY(i) > 0 ? 3.7 : 2.2 + Math.sqrt(Math.max(0, 1.1 ** 2 - x * x));
+    vertices.setXYZ(i, x, stairElevation(lastArch) + y, -lastArch);
+  }
+  walls.push(infill);
   for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
       walls.push(
