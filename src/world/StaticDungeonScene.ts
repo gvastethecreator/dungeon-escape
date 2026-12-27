@@ -911,6 +911,7 @@ export class StaticDungeonScene {
           this.tileSize,
           floorCells,
           floorBuild.occupancy,
+          floorBuild.runtime.life.sites,
         );
       this.commitStaticContactShadows();
       yield;

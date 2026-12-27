@@ -352,7 +352,7 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
-    this.fire?.draw(this.motes);
+    this.fire?.draw(this.motes, t, reduced);
     this.moving = false;
     for (const source of this.corners) {
       if (!source.fracture && !reduced && source.gain <= 0) continue;
