@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +96,11 @@ def alpha_metrics(frame: Image.Image) -> dict[str, Any]:
 
 def font(size: int) -> ImageFont.ImageFont:
     path = Path(r"C:\Windows\Fonts\segoeui.ttf")
-    return ImageFont.truetype(str(path), size) if path.exists() else ImageFont.load_default()
+    return (
+        ImageFont.truetype(str(path), size)
+        if path.exists()
+        else ImageFont.load_default()
+    )
 
 
 def composite(frame: Image.Image, color: tuple[int, int, int]) -> Image.Image:
@@ -104,16 +109,52 @@ def composite(frame: Image.Image, color: tuple[int, int, int]) -> Image.Image:
     return background.convert("RGB")
 
 
+TURNS = runpy.run_path(str(ROOT / "skill" / "floor.py"))
+
+
+def frame_groups(atlas, mood, row):
+    """Read the shipped rectangles including every physically stored turn."""
+    if mood == "ancient" and row < 2:
+        first = row * 23
+        for state, count in zip(TURNS["STATES"], (6, 6, 3, 1, 7), strict=True):
+            for view in range(8):
+                yield (
+                    f"{state} {45 * view}°",
+                    [
+                        TURNS["region"](atlas, *TURNS["slot"](first + i, view))
+                        for i in range(count)
+                    ],
+                )
+            first += count
+        return
+    x = (row - 2) % 3 * 640 if mood == "ancient" else 0
+    y = ((row - 2) // 3 if mood == "ancient" else row) * 320
+    for index, state in enumerate(ANIMATION_STATES):
+        yield (
+            state,
+            [
+                TURNS["region"](atlas, x + column * CELL, y + index * CELL, CELL, CELL)
+                for column in range(COLS)
+            ],
+        )
+
+
 def write_background_review(
     atlas: Image.Image, mood: str, roster: list[str], destination: Path
 ) -> None:
     thumb = 88
     label = 150
     header = 48
-    panel_count = COLS * 3
+    groups = [
+        (kind, state, cells)
+        for row, kind in enumerate(roster)
+        for state, cells in frame_groups(atlas, mood, row)
+    ]
+    columns = max(len(cells) for _, _, cells in groups)
+    panel_count = columns * 3
     output = Image.new(
         "RGB",
-        (label + panel_count * thumb, header + len(roster) * len(ANIMATION_STATES) * thumb),
+        (label + panel_count * thumb, header + len(groups) * thumb),
         (20, 20, 23),
     )
     draw = ImageDraw.Draw(output)
@@ -124,33 +165,25 @@ def write_background_review(
         fill=(245, 245, 242),
         font=body_font,
     )
-    for column in range(COLS):
+    for column in range(columns):
         x = label + column * thumb * 3
-        draw.text((x + 3, 27), f"f{column} D / L / A", fill=(190, 190, 196), font=body_font)
-    for roster_row, kind in enumerate(roster):
-        for state_index, state in enumerate(ANIMATION_STATES):
-            atlas_row = roster_row * 2 + state_index
-            review_row = atlas_row
-            y = header + review_row * thumb
-            draw.text((8, y + 35), f"{kind} {state}", fill=(245, 245, 242), font=body_font)
-            for column in range(COLS):
-                frame = atlas.crop(
-                    (
-                        column * CELL,
-                        atlas_row * CELL,
-                        (column + 1) * CELL,
-                        (atlas_row + 1) * CELL,
-                    )
-                ).resize((thumb, thumb), Image.Resampling.LANCZOS)
-                alpha = frame.getchannel("A").convert("RGB")
-                panels = (
-                    composite(frame, (8, 8, 10)),
-                    composite(frame, (238, 238, 232)),
-                    alpha,
-                )
-                for panel_index, panel in enumerate(panels):
-                    x = label + (column * 3 + panel_index) * thumb
-                    output.paste(panel, (x, y))
+        draw.text(
+            (x + 3, 27), f"f{column} D / L / A", fill=(190, 190, 196), font=body_font
+        )
+    for review_row, (kind, state, cells) in enumerate(groups):
+        y = header + review_row * thumb
+        draw.text((8, y + 35), f"{kind} {state}", fill=(245, 245, 242), font=body_font)
+        for column, cell in enumerate(cells):
+            frame = cell.resize((thumb, thumb), Image.Resampling.LANCZOS)
+            alpha = frame.getchannel("A").convert("RGB")
+            panels = (
+                composite(frame, (8, 8, 10)),
+                composite(frame, (238, 238, 232)),
+                alpha,
+            )
+            for panel_index, panel in enumerate(panels):
+                x = label + (column * 3 + panel_index) * thumb
+                output.paste(panel, (x, y))
     destination.parent.mkdir(parents=True, exist_ok=True)
     output.save(destination, "PNG", optimize=True)
 
@@ -201,8 +234,9 @@ def main() -> int:
             atlas = loaded.convert("RGBA")
         if loaded.mode != "RGBA":
             issues.append(f"{mood}: expected RGBA, got {loaded.mode}")
-        if atlas.size != ANIMATED_SHEET_SIZE:
-            issues.append(f"{mood}: expected {ANIMATED_SHEET_SIZE}, got {atlas.size}")
+        expected = TURNS["SIZE"] if mood == "ancient" else ANIMATED_SHEET_SIZE
+        if atlas.size != expected:
+            issues.append(f"{mood}: expected {expected}, got {atlas.size}")
             continue
 
         frames: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -222,23 +256,16 @@ def main() -> int:
                     "source_dimensions": source_dimensions,
                 }
             )
-            for state_index, state in enumerate(ANIMATION_STATES):
-                atlas_row = row * 2 + state_index
+            for state, cells in frame_groups(atlas, mood, row):
                 frames[kind][state] = []
-                for column in range(COLS):
-                    frame = atlas.crop(
-                        (
-                            column * CELL,
-                            atlas_row * CELL,
-                            (column + 1) * CELL,
-                            (atlas_row + 1) * CELL,
-                        )
-                    )
+                for column, frame in enumerate(cells):
                     metrics = alpha_metrics(frame)
                     if not metrics["bbox"]:
                         issues.append(f"{mood}/{kind}/{state}/f{column}: empty alpha")
                     if metrics["edge_nonzero"]:
-                        issues.append(f"{mood}/{kind}/{state}/f{column}: alpha touches cell edge")
+                        issues.append(
+                            f"{mood}/{kind}/{state}/f{column}: alpha touches cell edge"
+                        )
                     frames[kind][state].append(metrics)
 
         review = qa_root / f"{mood}-background-review.png"
@@ -262,7 +289,7 @@ def main() -> int:
         package = load_json(animation_package)
         if package.get("output_sha256") != atlas_reports[mood]["sha256"]:
             issues.append(f"{mood}: animation package hash does not match atlas")
-        if package.get("size") != list(ANIMATED_SHEET_SIZE):
+        if package.get("size") != atlas_reports[mood]["dimensions"]:
             issues.append(f"{mood}: animation package has invalid atlas size")
 
     report = {
@@ -340,7 +367,7 @@ def main() -> int:
                 "sha256": atlas_reports[mood]["sha256"],
                 "size_bytes": atlas_reports[mood]["size_bytes"],
                 "animation_package": relative(animation_package),
-                "atlas_size": list(ANIMATED_SHEET_SIZE),
+                "atlas_size": atlas_reports[mood]["dimensions"],
             }
         MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

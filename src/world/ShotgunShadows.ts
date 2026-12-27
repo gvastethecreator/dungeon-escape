@@ -1,3 +1,4 @@
+import { viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import { shotSurface, type ShotgunRoom } from "./ShotgunSurface";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
@@ -45,6 +46,7 @@ export class FlashShadows {
     height: number,
     actor?: EnemyPresentationActor,
   ) {
+    width *= viewWidth(actor?.turnFrame);
     const length = Math.hypot(x - light.x, z - light.z);
     if (length < 0.36 || length > 7 || this.count + 144 > this.pos.count) return;
     const tx = -(z - light.z) / length,

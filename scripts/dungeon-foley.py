@@ -110,8 +110,8 @@ cue("land", -20, (0, sole[3], 1), (.048, sole[1], .64), (.067, swish, .31))
 cue("dash", -22, (0, sole[2], .63), (.007, take(cloth, .43, .08, .73, 72, 6200), 1),
     (.06, swish, .35))
 
-# The original muzzle transient starts in the first 10 ms. Leave the full
-# report and its recorded decay, then send it to the stone room in GameAudio.
+# Keep the original muzzle transient. GameAudio fades the recorded decay
+# from 135 to 245 ms so the simulated walls can supply the tail.
 cue("shotgun-fire", -16, (0, take(gun/"Gunshots/12ga Pump Shotgun - Gunshot B 003.wav",
     .99, 0, 1, 42, 14100, .03), 1))
 for action, index in [("shotgun-pump", 2), ("shotgun-last", 1)]:
@@ -326,17 +326,17 @@ for entry in takes:
 
 
 # Continuous beds are overlapped in the source domain and filtered before
-# the wrap. A single loop per map leaves the moving water to the spatial bus.
+# the wrap. Leave the two-layer ElevenLabs banks intact.
 def room_take(path):
     with sf.SoundFile(path) as f:
         data = f.read(24*f.samplerate, always_2d=True).mean(axis=1)
         return band(resample_poly(data,SR,f.samplerate),55,7500)
 
 for key, room, detail, accent in [
-    ("cave",cave,draft,rock), ("ancient",cave,river,drag), ("frost",draft,air,ice),
+    ("cave",cave,draft,rock), ("frost",draft,air,ice),
     ("ash",air,draft,grit),("iron",fan,hum,ratchet),("backrooms",hum,fan,latch),
-    ("obsidian",cave,fan,rock),("sunken",river,lake,water),("fungal",drip,cave,dust),
-    ("grim",draft,cave,creak),("molten",hearth,draft,pop),("verdant",lake,air,paper),
+    ("obsidian",cave,fan,rock),("fungal",drip,cave,dust),
+    ("grim",draft,cave,creak),("verdant",lake,air,paper),
 ]:
     name = "ambience-"+key
     if not name.startswith(options.prefix):

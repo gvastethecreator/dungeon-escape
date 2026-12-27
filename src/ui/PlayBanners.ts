@@ -1,3 +1,4 @@
+import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
@@ -56,6 +57,7 @@ export function showPickupFeedback(
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
 ): void {
   const feedback = projectPickupFeedback(flags);
+  if (!feedback.keyId) revealHud(elements.playProgress);
   elements.pickupFeedbackText.textContent = label;
   elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
@@ -76,7 +78,7 @@ export function showPickupFeedback(
     { opacity: 1, transform: "translate(-50%, -4px)", offset: 0.12 },
     { opacity: 1, transform: "translate(-50%, 0)", offset: 0.22 },
     { opacity: 1, transform: "translate(-50%, -6px)", offset: 0.72 },
-    { opacity: 0, transform: "translate(-50%, -18px)", offset: 1 },
+    { opacity: 1, transform: "translate(-50%, -6px)", offset: 1 },
   ];
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
     REDUCED_MOTION.matches ? reducedFrames : slideFrames,
@@ -93,9 +95,4 @@ export function showPickupFeedback(
     () => elements.pickupFeedback.classList.remove("is-active"),
     { once: true },
   );
-  if (feedback.restoreResolve) {
-    elements.playVitals.classList.remove("is-restored");
-    void elements.playVitals.offsetWidth;
-    elements.playVitals.classList.add("is-restored");
-  }
 }

@@ -1,3 +1,4 @@
+import { viewWidth, type TurnFrame } from "./AncientTurns";
 import * as THREE from "three";
 import {
   getShaderProgramModeRegistry,
@@ -6,7 +7,11 @@ import {
 } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 import { ENEMY_ARCHETYPES, type EnemyKind } from "./EnemyArchetypes";
-import { setEnemyBillboardFrame, type EnemyBillboardAtlasMaterial } from "./EnemyBillboardMaterial";
+import {
+  setEnemyBillboardFrame,
+  setEnemyBillboardInstanceFrame,
+  type EnemyBillboardAtlasMaterial,
+} from "./EnemyBillboardMaterial";
 import type { EnemyAnimationDefinition } from "./EnemySpriteAtlas";
 
 /** ShaderProgramMode factory id for black enemy motion-trail afterimages. */
@@ -39,9 +44,11 @@ export interface EnemyMotionTrailTarget {
   phaseVisibility: number;
   spawnReveal: number;
   moving: boolean;
+  turnFrame?: TurnFrame;
 }
 
 interface TrailSample {
+  frame?: TurnFrame;
   x: number;
   y: number;
   z: number;
@@ -72,6 +79,7 @@ interface KindTrailLayer {
   mesh: THREE.InstancedMesh;
   material: EnemyBillboardAtlasMaterial;
   animation: EnemyAnimationDefinition;
+  frames: THREE.InstancedBufferAttribute;
   alphaAttribute: THREE.InstancedBufferAttribute;
   capacity: number;
   slots: EnemyTrailSlot[];
@@ -135,11 +143,11 @@ export function createEnemyTrailMaterialGlsl(map: THREE.Texture): EnemyBillboard
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute float aTrailAlpha;\nvarying float vTrailAlpha;\nuniform vec4 uEnemyAtlasFrame;",
+        "#include <common>\nattribute vec4 aTrailFrame; attribute float aTrailAlpha;\nvarying float vTrailAlpha;\nuniform vec4 uEnemyAtlasFrame;",
       )
       .replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv = uEnemyAtlasFrame.xy + vMapUv * uEnemyAtlasFrame.zw;",
+        "#include <uv_vertex>\nvec4 slot=aTrailFrame.z>0.0 ? aTrailFrame : uEnemyAtlasFrame; vMapUv = slot.xy + vMapUv * slot.zw;",
       )
       .replace("#include <begin_vertex>", "vTrailAlpha = aTrailAlpha;\n#include <begin_vertex>");
     shader.fragmentShader = shader.fragmentShader
@@ -265,6 +273,11 @@ export class EnemyMotionTrailVfx {
     const alphaAttribute = new THREE.InstancedBufferAttribute(alphaArray, 1);
     alphaAttribute.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute("aTrailAlpha", alphaAttribute);
+    const frames = new THREE.InstancedBufferAttribute(
+      new Float32Array(count * TRAIL_SAMPLES * 4),
+      4,
+    ).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("aTrailFrame", frames);
 
     const mesh = new THREE.InstancedMesh(geometry, material, count * TRAIL_SAMPLES);
     mesh.name = `Enemy motion trail ${kind}`;
@@ -279,6 +292,7 @@ export class EnemyMotionTrailVfx {
       material,
       animation,
       alphaAttribute,
+      frames,
       capacity: count,
       slots: Array.from({ length: count }, () => createEmptySlot()),
       activeSlots: [],
@@ -389,7 +403,15 @@ export class EnemyMotionTrailVfx {
         );
         this.euler.set(0, yaw, 0);
         this.quaternion.setFromEuler(this.euler);
-        this.scale.set(target.scaleX, target.scaleY, 1);
+        this.scale.set(target.scaleX * viewWidth(target.turnFrame), target.scaleY, 1);
+        if (target.turnFrame)
+          setEnemyBillboardInstanceFrame(
+            layer.frames,
+            baseInstance,
+            layer.animation,
+            0,
+            target.turnFrame,
+          );
         layer.mesh.setMatrixAt(
           baseInstance,
           this.matrix.compose(this.position, this.quaternion, this.scale),
@@ -444,7 +466,8 @@ export class EnemyMotionTrailVfx {
         sample.y = target.position.y;
         sample.z = target.position.z;
         sample.yaw = target.yaw;
-        sample.scaleX = target.scaleX;
+        sample.frame = target.turnFrame;
+        sample.scaleX = target.scaleX * viewWidth(sample.frame);
         sample.scaleY = target.scaleY;
         // Peak near 1; material opacity (0.4) and age fade set the final look.
         sample.strength =
@@ -469,6 +492,7 @@ export class EnemyMotionTrailVfx {
       this.decayMissingSlots(layer, frame, safeDelta);
       // Keep fading history even when its owner has left the active set.
       layer.mesh.visible = layer.activeSlots.some((index) => layer.slots[index]!.rendered);
+      if (layer.matrixDirty && layer.animation.turns) layer.frames.needsUpdate = true;
       if (layer.matrixDirty) layer.mesh.instanceMatrix.needsUpdate = true;
       if (layer.alphaDirty) layer.alphaAttribute.needsUpdate = true;
     }
@@ -623,6 +647,14 @@ export class EnemyMotionTrailVfx {
         continue;
       }
 
+      if (sample.frame)
+        setEnemyBillboardInstanceFrame(
+          layer.frames,
+          instanceIndex,
+          layer.animation,
+          0,
+          sample.frame,
+        );
       const ageT = age / Math.max(1, TRAIL_SAMPLES - 1);
       const sizeFade = 0.88 + (1 - ageT) * 0.12;
       this.position.set(sample.x, sample.y - ageT * 0.025, sample.z);

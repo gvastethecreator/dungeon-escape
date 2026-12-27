@@ -1,3 +1,4 @@
+import { hasStoneRelief } from "./SurfaceWear";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -181,20 +182,28 @@ function loadBiomeLayer(
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
   const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
-  const seam =
-    pooled || (surface === "floor" && mood === "obsidian") ? "floor-overlap" : "edge-blend";
+  const remastered = hasStoneRelief(mood);
+  const seam = remastered
+    ? "none"
+    : pooled || (surface === "floor" && mood === "obsidian")
+      ? "floor-overlap"
+      : "edge-blend";
   const albedo = pixelTexture(biomePath(mood, surface, "albedo"), true, seam, lifecycle, (loaded) =>
-    liftTextureLuminanceSource(loaded, {
-      targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-      contrast: pooled
-        ? 0.79
-        : mood === "backrooms" && surface === "floor"
-          ? 0.78
-          : mood === "obsidian" || mood === "fungal"
-            ? 1.5
-            : 1.35,
-      gamma: 0.82,
-    }),
+    liftTextureLuminanceSource(
+      loaded,
+      {
+        targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
+        contrast: pooled
+          ? 0.79
+          : mood === "backrooms" && surface === "floor"
+            ? 0.78
+            : mood === "obsidian" || mood === "fungal"
+              ? 1.5
+              : 1.35,
+        gamma: 0.82,
+      },
+      remastered ? 1024 : undefined,
+    ),
   );
   const normal = compact
     ? null
@@ -202,10 +211,14 @@ function loadBiomeLayer(
   const rough = compact
     ? null
     : pixelTexture(biomePath(mood, surface, "rough"), false, seam, lifecycle, (loaded) =>
-        liftTextureRoughnessSource(loaded, {
-          floor: BIOME_ROUGHNESS_FLOORS[mood][surface],
-          gamma: 1,
-        }),
+        liftTextureRoughnessSource(
+          loaded,
+          {
+            floor: BIOME_ROUGHNESS_FLOORS[mood][surface],
+            gamma: 1,
+          },
+          remastered ? 1024 : undefined,
+        ),
       );
   const depth = compact
     ? null
@@ -226,7 +239,8 @@ function loadBiomeLayer(
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     // Let the trilinear mip chain integrate small ripples at grazing angles.
-    tex.anisotropy = pooled ? 1 : 4;
+    tex.anisotropy = pooled && !remastered ? 1 : 4;
+    if (remastered) tex.userData.stoneRelief = true;
   }
   if (normal) normal.colorSpace = THREE.NoColorSpace;
   if (rough) rough.colorSpace = THREE.NoColorSpace;

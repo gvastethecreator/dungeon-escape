@@ -1,3 +1,4 @@
+import { ANCIENT_SIZE, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { ShotgunRoom } from "./ShotgunSurface";
@@ -51,6 +52,7 @@ function fragment() {
     room: null as ShotgunRoom | null,
     kind: 0,
     trail: 0,
+    distant: false,
   };
 }
 type Piece = ReturnType<typeof fragment>;
@@ -127,11 +129,13 @@ export class ShotgunFragments {
   ) {
     const frame = actor.batch.geometry.getAttribute("aEnemyAtlasFrame"),
       index = actor.instanceIndex;
-    const yaw = Math.atan2(dir.x, dir.z),
-      speed = reduced ? 1.4 : distance < 4.25 ? 17.7 : 12.7;
+    const yaw = Math.atan2(dir.x, dir.z);
+    const distant = distance >= 6;
+    const heavy = actor.baseScale.y >= 2 || actor.pursuer != null;
+    const speed = reduced ? 1.4 : distant ? 4.2 : heavy ? 15.4 : 19.5;
     const floor = room.floor ?? 0;
     const start = this.pieces[this.cursor % limit]!;
-    const lift = reduced ? 0 : 6.35 - 1.13 * (order % 3);
+    const lift = reduced ? 0 : distant ? 1.65 : (heavy ? 6.4 : 8.1) - 0.83 * (order % 3);
     const thrust = Math.hypot(dir.x, dir.z) || 1;
     start.center.copy(center);
     start.velocity.set((speed * dir.x) / thrust, lift, (speed * dir.z) / thrust);
@@ -143,27 +147,43 @@ export class ShotgunFragments {
       : Math.min(
           landing,
           Math.max(0, contact - 0.12) / speed,
-          distance < 4.25 ? 0.126 : distance < 6 ? 0.293 : Infinity,
+          distance < 4.25 ? 0.119 : distant ? Infinity : 0.161,
         );
     for (let i = 0; i < cuts.length; i++) {
       const p = this.pieces[this.cursor++ % limit]!;
-      p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
+      // An intact body uses only the first slot. Retire the rest of the
+      // previous body when this ring buffer wraps.
+      if (i > 0 && (distant || reduced)) {
+        p.age = p.life;
+        p.room = null;
+        continue;
+      }
+      const death = actor.deathFrame;
+      if (death)
+        p.uv.set(
+          death.x / ANCIENT_SIZE[0],
+          1 - (death.y + death.h) / ANCIENT_SIZE[1],
+          death.w / ANCIENT_SIZE[0],
+          death.h / ANCIENT_SIZE[1],
+        );
+      else p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
       p.part = i;
-      p.width = actor.baseScale.x;
+      p.width = actor.baseScale.x * viewWidth(actor.deathFrame);
       p.height = actor.baseScale.y;
       p.center.copy(center);
       p.velocity.copy(start.velocity);
       p.wall.copy(start.wall);
       p.normal.copy(start.normal);
-      p.age = -0.026 - 0.036 * order;
-      p.life = reduced ? 0.36 : split + 1.04 + 0.07 * i;
+      p.age = -0.009 * (order % 3);
+      p.distant = distant;
+      p.life = reduced ? 0.36 : distant ? split + 0.44 : split + 1.38 + 0.063 * i;
       p.split = split;
       p.floor = floor + 0.018 + 0.005 * i;
       p.ceiling = floor + room.height - 0.075;
       p.bounced = p.settled = p.released = false;
       p.reduced = reduced;
       p.turn = yaw + Math.PI;
-      p.spin = reduced ? 0 : side * (3.1 + (order % 3) * 0.45);
+      p.spin = reduced ? 0 : side * (distant ? 1.5 : 3.4 + (order % 3) * 0.55);
       p.roll = p.tilt = 0;
       p.room = room;
       p.kind = kind;
@@ -189,9 +209,9 @@ export class ShotgunFragments {
     if (wall) {
       p.center.addScaledVector(p.normal, Math.max(0, 0.035 - projected.dot(p.normal)));
       p.velocity.reflect(p.normal).multiplyScalar(0.22);
-    } else p.velocity.multiplyScalar(0.25 + 0.03 * p.part);
-    p.velocity.addScaledVector(face, x * 10.2);
-    p.velocity.y = (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * 5.4 - 1.45;
+    } else p.velocity.multiplyScalar(0.34 + 0.026 * p.part);
+    p.velocity.addScaledVector(face, x * 15.4);
+    p.velocity.y = (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * 7.6 - 1.93;
     p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
     p.released = true;
     cast(p, room);
@@ -217,10 +237,18 @@ export class ShotgunFragments {
         v.y = -0.25 * Math.abs(v.y);
       }
       if (p.age < p.split) return;
+      // At range keep the silhouette intact as it buckles and falls.
+      if (p.distant) {
+        if (!p.settled && p.part === 0) this.splatter(o, v, p.room!, p.kind, 4);
+        p.settled = true;
+        p.tilt = Math.min(Math.PI / 2, 2.2 * p.split + 5 * (p.age - p.split));
+        o.y = Math.max(p.floor, o.y - 3 * (step - travel));
+        return;
+      }
       this.release(p);
       step -= travel;
     }
-    if (!p.settled) v.y -= 24 * step;
+    if (!p.settled) v.y -= 29 * step;
     o.addScaledVector(v, step);
     p.roll += p.spin * step;
     p.tilt += step * p.spin * 0.72;
@@ -244,7 +272,7 @@ export class ShotgunFragments {
           p.settled = true;
           p.spin *= 0.18;
         } else {
-          v.y *= -0.28;
+          v.y *= -0.21;
           p.bounced = true;
           v.multiplyScalar(0.76);
         }
@@ -262,12 +290,14 @@ export class ShotgunFragments {
     const [left, right, base, top] = cuts[p.part]!;
     const scale =
       (1 - smooth(p.age / p.life, 0.66, 1)) *
-      (split ? 1 + 0.13 * smooth(p.age - p.split, 0, 0.074) : 1);
+      (split ? 1 + 0.27 * smooth(p.age - p.split, 0, 0.074) : 1);
     const kick = p.reduced ? 0 : smooth(p.age, -0.026, 0) * (1 - smooth(p.age, 0, 0.1));
-    if (p.settled) p.tilt = -Math.PI / 2;
+    if (split && p.settled) p.tilt = -Math.PI / 2;
     this.orient(p);
     const lambert = 0.75 + 0.25 * Math.abs(Math.cos(p.tilt));
-    const light = (1.03 + torch * 1.27 + glow * 5.4) * lambert;
+    // Keep the atlas detail in the warm light after the flash, even while motion is held.
+    const light = (0.76 + torch * 0.82 + glow * 2.2) * lambert;
+    const warmth = Math.min(1, 0.48 + torch * 0.52 + glow);
     const edge = split ? 0.86 * smooth(p.age - p.split, 0, 0.046) : 0;
     const bend = kick * 0.19 * p.height;
     for (let j = 0; j < 12; j++) {
@@ -292,8 +322,8 @@ export class ShotgunFragments {
       this.colors.setXYZ(
         id,
         light * (1 - rim + rim * p.seam.r * 1.6) + wet,
-        light * (1 - 0.22 * glow) * (1 - rim + rim * p.seam.g) + wet * 0.56,
-        light * (1 - 0.45 * glow) * (1 - rim + rim * p.seam.b) + wet * 0.36,
+        light * (1 - 0.29 * warmth) * (1 - rim + rim * p.seam.g) + wet * 0.56,
+        light * (1 - 0.51 * warmth) * (1 - rim + rim * p.seam.b) + wet * 0.36,
       );
     }
   }

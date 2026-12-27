@@ -1,7 +1,9 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
+import { PlayerLines, shotgunLines, phoenixLines } from "./PlayerLines";
 import { RoomReverb } from "./RoomReverb";
-import type { AcousticMap, RoomSize } from "./AcousticMap";
+import type { AcousticMap } from "./AcousticMap";
+import type { RoomSize } from "./RoomField";
 import { BiomeScore } from "./BiomeScore";
 import { biomeFloor, type FootstepSurface } from "./FootstepSurface";
 import type { MusicTrack } from "./AudioMusicPolicy";
@@ -17,6 +19,10 @@ import {
   creatureBaseTakes,
   creatureToneAsset,
   CREATURE_VOICES,
+  CREATURE_GAIN,
+  THREAT_ATTACK_SPATIAL,
+  SPOT_ANCHORS,
+  layeredBiome,
   getAudioAsset,
   type AudioAssetId,
   type AudioCue,
@@ -55,7 +61,8 @@ export interface AudioAnchor extends AudioPosition {
 }
 
 export interface EnemySound extends AudioAnchor {
-  kind: "impact" | "warning" | "pain";
+  kind: "impact" | "warning" | "pain" | "death";
+  pursuing?: boolean;
   voice: CreatureVoice;
 }
 
@@ -69,6 +76,16 @@ type TimedPower = Extract<
   | "clarity"
   | "hand-torch"
 >;
+
+// Each mono bank is seven triplets, padded to keep Opus pre-echo outside the cut.
+const ACTIONS = ["idle", "alert", "hunt", "attack", "hurt", "death", "move"] as const;
+type Action = (typeof ACTIONS)[number];
+const SLOT_SECONDS = 1.4;
+interface Take {
+  offset: number;
+  action: Action;
+  heavy: boolean;
+}
 
 interface Voice {
   id: AudioAssetId;
@@ -84,6 +101,7 @@ interface Voice {
 
 export interface EnemyAudioAnchor extends AudioAnchor {
   moving?: boolean;
+  hunting?: boolean;
   voice: CreatureVoice;
   pursuing?: boolean;
 }
@@ -191,6 +209,11 @@ const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
 ];
 
 const BACKGROUND_PREFETCH_YIELD_MS = 16;
+
+function adjust(param: AudioParam, value: number, start: boolean, now: number): void {
+  if (start) param.value = value;
+  else param.setTargetAtTime(value, now, 0.045);
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -302,6 +325,48 @@ export function routeSpatialStereo(
  * It owns sound presentation only; DungeonWorld remains the source of game state.
  */
 export class GameAudio {
+  private readonly playerLines = new PlayerLines();
+  private speaking?: AudioBufferSourceNode;
+
+  startPlayerRun() {
+    this.stopLine();
+    this.playerLines.startRun();
+  }
+
+  preparePlayerLines(shotgun: boolean, phoenix: boolean) {
+    if (shotgun) void this.ensureAssets(shotgunLines);
+    if (phoenix) void this.ensureAssets(phoenixLines);
+  }
+
+  private stopLine() {
+    this.playerLines.cancel();
+    if (!this.speaking) return;
+    for (const voice of this.voices) if (voice.source === this.speaking) this.fade(voice);
+    this.speaking = undefined;
+  }
+
+  shotgunKill(hits: number, big: boolean, last: boolean) {
+    if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
+  }
+
+  syncPlayerLines(allowed: boolean) {
+    if (!this.speaking && !this.playerLines.pendingLine) return;
+    const ctx = this.context;
+    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
+      this.stopLine();
+      return;
+    }
+    const safe =
+      (!this.frame.gate || this.distance(this.frame.gate) > 3.5) &&
+      !this.frame.enemies.some((enemy) => this.distance(enemy) < (enemy.pursuing ? 10 : 7));
+    if (!safe && this.speaking) this.stopLine();
+    this.playerLines.tick(ctx.currentTime, safe, (id) => {
+      if (!this.buffers.has(id)) return false;
+      this.speaking = this.playAsset(id);
+      return !!this.speaking;
+    });
+  }
+
   private readonly spatialOutputs = new Map<
     AudioNode,
     { input: ChannelSplitterNode; output: ChannelMergerNode }
@@ -331,6 +396,7 @@ export class GameAudio {
   }
 
   private readonly voices = new Set<Voice>();
+  private readonly walkers: EnemyAudioAnchor[] = [];
   private readonly strides = new Map<
     string,
     { x: number; z: number; meters: number; next: number; alternate: boolean }
@@ -338,8 +404,10 @@ export class GameAudio {
   private readonly forward = { x: 0, z: -1 };
   private activeSpace?: AcousticMap;
   private room?: RoomReverb;
+  private voiceRoom?: GainNode;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
+  private blastUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
 
   private cancelFirstPump(): void {
@@ -348,7 +416,7 @@ export class GameAudio {
     this.firstPump = undefined;
   }
 
-  private musicDecoder?: OfflineAudioContext;
+  private bankDecoder?: OfflineAudioContext;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
@@ -359,7 +427,7 @@ export class GameAudio {
   private readonly assetLoads = new Map<AudioAssetId, Promise<boolean>>();
   private readonly pendingPlayback = new Map<
     AudioAssetId,
-    { position?: AudioPosition; gainScale: number; delaySeconds: number }
+    { position?: AudioPosition; gainScale: number; delaySeconds: number; take?: Take }
   >();
   private readonly pendingPlaybackWaiters = new Set<AudioAssetId>();
   private readonly backgroundPrefetchQueue: AudioAssetId[] = [];
@@ -374,6 +442,13 @@ export class GameAudio {
   private downloadedBytes = 0;
   private worldActive = false;
   private ambienceSource: AudioBufferSourceNode | null = null;
+  private secondLayer: AudioBufferSourceNode | null = null;
+  private loadingBed: string | null = null;
+  private calmSeconds = 0;
+  private hunted = false;
+  private lastSpot = -1;
+  private readonly lastSlot = new Map<string, number>();
+  private readonly hunters = new Set<string>();
   private ambienceGain: GainNode | null = null;
   private ambienceAssetId: AudioAssetId | null = null;
   private score: BiomeScore | null = null;
@@ -468,7 +543,10 @@ export class GameAudio {
     await this.ensureAssets(this.startupAssetIds());
     if (context.state !== "running") return false;
     this.applyMix();
-    this.startAmbience(audioAssetForBiomeAmbience(this.frame.moodId));
+    if (this.worldActive) {
+      this.prefetchActiveRoute();
+      this.prepareRoom();
+    }
     // Welcome/end may request a bed before the first unlock gesture resolves.
     if (this.musicTrack && !this.musicSource && !this.musicMuted) {
       this.startMusic(this.musicTrack);
@@ -477,7 +555,7 @@ export class GameAudio {
     return true;
   }
 
-  play(cue: AudioCue): void {
+  play(cue: AudioCue, position?: AudioPosition): void {
     if (cue === "step") {
       this.playFootstep("stone");
       return;
@@ -486,7 +564,7 @@ export class GameAudio {
       this.playAsset("pickup-key");
       return;
     }
-    this.playAsset(audioAssetForCue(cue));
+    this.playAsset(audioAssetForCue(cue), position);
   }
 
   playFootstep(surface: FootstepSurface, gainScale = 1): void {
@@ -511,6 +589,7 @@ export class GameAudio {
       return;
     }
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
+    this.preparePlayerLines(pickup.kind === "shotgun", pickup.kind === "phoenix-egg");
     if (pickup.kind === "key" && pickup.keyId)
       this.playAsset(`key-${pickup.keyId}`, pickup.position);
     if (pickup.kind === "shotgun" && this.context && !this.paused && !this.muted) {
@@ -589,12 +668,32 @@ export class GameAudio {
         z: position.z + this.forward.x * 1.2,
       },
       1,
-      1.12,
+      1.13,
     );
   }
 
   playShotgunDry(_position: AudioPosition): void {
     this.playAsset("shotgun-dry");
+  }
+
+  pulse(strength: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime,
+      gain = 0.013 + 0.14 * strength * strength;
+    this.rescueTone(at, 95, 43, gain, 0.16);
+    this.rescueTone(at + 0.17, 117, 55, gain * 0.59, 0.115);
+  }
+
+  charge(ready: boolean) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    if (!ready) this.playHurt("breath", 0.29);
+    this.rescueTone(
+      this.context.currentTime,
+      ready ? 215 : 116,
+      ready ? 295 : 48,
+      ready ? 0.039 : 0.12,
+      ready ? 0.12 : 0.16,
+    );
   }
 
   private rescueTone(at: number, from: number, to: number, volume: number, duration: number) {
@@ -670,6 +769,7 @@ export class GameAudio {
         };
     }
     this.playAsset("power-phoenix-revive");
+    if (this.context) this.playerLines.phoenix(this.context.currentTime);
   }
 
   /** Only the pause panel changes music. Losing pointer lock alone does not. */
@@ -790,24 +890,33 @@ export class GameAudio {
   ): void {
     const nearest = this.nearestEnemy();
     const resolved = voice ?? nearest?.voice ?? null;
-    this.playAsset(
-      resolved
-        ? this.creatureTakes.select(
-            resolved,
-            "attack",
-            creatureToneForMood(this.frame.moodId),
-            Math.random(),
-          )
-        : "enemy-attack",
-      position ?? nearest ?? undefined,
-    );
+    const attacker = position ?? nearest ?? undefined;
+    if (resolved && attacker && this.frame.moodId === "ancient") {
+      const owner = this.frame.enemies.find(
+        (e) => e.voice === resolved && Math.hypot(e.x - attacker.x, e.z - attacker.z) < 0.45,
+      );
+      this.playTake(resolved, "attack", owner ?? attacker, owner?.pursuing);
+    } else
+      this.playAsset(
+        resolved
+          ? this.creatureTakes.select(
+              resolved,
+              "attack",
+              creatureToneForMood(this.frame.moodId),
+              Math.random(),
+            )
+          : "enemy-attack",
+        position ?? nearest ?? undefined,
+      );
     if (contact !== "bruise")
       this.playAsset("hurt-" + contact, position ?? nearest ?? undefined, 0.48 + 0.52 * strength);
     this.playAsset("damage", undefined, (contact === "bruise" ? 1 : 0.63) * strength);
   }
 
   setMuted(muted: boolean): void {
+    if (muted) this.stopLine();
     this.muted = muted;
+    this.room?.audible(!this.paused && !muted);
     this.applyMix();
   }
 
@@ -832,8 +941,12 @@ export class GameAudio {
   }
 
   setPaused(paused: boolean): void {
-    if (paused) this.endPhoenixMix();
+    if (paused) {
+      this.stopLine();
+      this.endPhoenixMix();
+    }
     this.paused = paused;
+    this.room?.audible(!paused && !this.muted);
     this.applyMix();
   }
 
@@ -856,10 +969,16 @@ export class GameAudio {
     this.sustained.clear();
     this.freezeSeconds = 0;
     this.worldActive = false;
+    this.room?.audible(false);
+    this.clearSoundscape();
+    this.secondLayer?.stop();
+    this.secondLayer = null;
+    this.loadingBed = null;
     this.strides.clear();
     for (const voice of this.voices) if (voice.point) this.fade(voice);
     this.pendingPlayback.clear();
     this.duckUntil = 0;
+    this.blastUntil = 0;
     this.applyMix();
     if (this.ambienceSource) {
       try {
@@ -875,16 +994,19 @@ export class GameAudio {
   }
 
   syncWorld(frame: DungeonAudioFrame): void {
-    if (this.activeSpace !== frame.space) {
+    if (this.activeSpace !== frame.space || this.frame.moodId !== frame.moodId) {
+      this.clearSoundscape();
       for (const voice of this.voices) if (voice.point) this.fade(voice);
       this.strides.clear();
       this.sustained.clear();
       this.activeSpace = frame.space;
     }
+    if (!this.worldActive) this.room?.audible(!this.paused && !this.muted);
     this.worldActive = true;
     this.frame = frame;
-    this.syncSources();
+    this.prepareRoom();
     this.prefetchActiveRoute();
+    this.syncSources();
     this.syncBiomeSoundscape();
   }
 
@@ -898,7 +1020,7 @@ export class GameAudio {
       previousBand: this.lastThreatBand,
       cooldownRemaining: this.threatCooldown,
     });
-    if (decision.playBark) {
+    if (decision.playBark && this.frame.moodId !== "ancient") {
       const threat = this.nearestEnemy();
       this.playAsset(
         threat
@@ -921,6 +1043,10 @@ export class GameAudio {
   /** Call once per frame in the active play loop. */
   tick(delta: number): void {
     if (!this.context || this.context.state !== "running" || this.muted || this.paused) return;
+    if (this.blastUntil && this.context.currentTime >= this.blastUntil) {
+      this.blastUntil = 0;
+      this.applyMix();
+    }
     if (this.duckUntil && this.context.currentTime >= this.duckUntil) {
       this.duckUntil = 0;
       this.applyMix();
@@ -932,11 +1058,8 @@ export class GameAudio {
       if (fire) this.playAsset("torch-crackle", fire);
       this.torchTimer = 3.8 + Math.random() * 4.2;
     }
-    this.biomeAccentTimer -= delta;
-    if (this.biomeAccentTimer <= 0) {
-      this.playAsset(audioAssetForBiomeAccent(this.frame.moodId));
-      this.biomeAccentTimer = 12 + Math.random() * 18;
-    }
+    if (this.worldActive) this.tickSoundscape(delta);
+    if (this.frame.moodId === "ancient") return;
     const ambient = resolveThreatAmbientBark({
       intensity: this.threatIntensity,
       cooldownRemaining: this.threatCooldown,
@@ -965,8 +1088,9 @@ export class GameAudio {
     this.disposed = true;
     this.stopMusicImmediate();
     this.stopWorldAmbience();
+    this.voiceRoom = undefined;
     this.room = undefined;
-    this.musicDecoder = undefined;
+    this.bankDecoder = undefined;
     this.voices.clear();
     this.groups.clear();
     this.buffers.clear();
@@ -1009,7 +1133,17 @@ export class GameAudio {
       gain.connect(group === "ambience" || group === "threat" ? hearing : master);
       this.groups.set(group, gain);
     }
-    master.connect(limiter).connect(context.destination);
+    // The compressor lets short, coincident wall and muzzle peaks through.
+    // Keep unity gain below -8.4 dBFS and leave room for intersample peaks.
+    const peaks = context.createWaveShaper();
+    const curve = new Float32Array(4097);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (2 * i) / (curve.length - 1) - 1;
+      const excess = Math.abs(x) - 0.38;
+      curve[i] = excess <= 0 ? x : Math.sign(x) * (0.38 + 0.065 * Math.tanh(excess / 0.065));
+    }
+    peaks.curve = curve;
+    master.connect(limiter).connect(peaks).connect(context.destination);
     this.context = context;
     this.master = master;
     this.limiter = limiter;
@@ -1050,21 +1184,29 @@ export class GameAudio {
     });
     const voices = [...new Set(orderedEnemies.map((enemy) => enemy.voice))];
     this.prefetchedRouteKey = routeKey;
+    for (const id of this.buffers.keys()) if (!this.onCurrentMap(id)) this.buffers.delete(id);
     const ids: AudioAssetId[] = [
       `step-${biomeFloor(this.frame.moodId)}-a`,
       `step-${biomeFloor(this.frame.moodId)}-b`,
       ...PLAY_AUDIO_PREFETCH_ASSETS,
       ...this.frame.pickupKinds.map(audioAssetForPickup),
     ];
-    for (const voice of voices) {
-      ids.push(...creatureBaseTakes(voice, "voice"), ...creatureBaseTakes(voice, "attack"));
-      if (tone !== "base") {
-        ids.push(creatureToneAsset(voice, "voice", tone));
-        ids.push(creatureToneAsset(voice, "attack", tone));
+    const biome = layeredBiome(this.frame.moodId);
+    if (biome) ids.push(...SPOT_ANCHORS.map((_, i) => `${biome}-spot${i}`));
+    if (biome === "ancient") {
+      ids.unshift(...voices.map((voice) => `ancient-${voice}`), "pursuer-chain");
+    } else
+      for (const voice of voices) {
+        ids.push(...creatureBaseTakes(voice, "voice"), ...creatureBaseTakes(voice, "attack"));
+        if (tone !== "base") {
+          ids.push(creatureToneAsset(voice, "voice", tone));
+          ids.push(creatureToneAsset(voice, "attack", tone));
+        }
       }
-    }
     if (this.frame.moodId) ids.push("gate-open");
-    if (this.frame.pickupKinds.includes("shotgun")) ids.push("shotgun-pump", "shotgun-fire");
+    if (this.frame.pickupKinds.includes("shotgun"))
+      ids.push("shotgun-pump", "shotgun-fire", ...shotgunLines);
+    if (this.frame.pickupKinds.includes("phoenix-egg")) ids.push(...phoenixLines);
     this.replaceBackgroundPrefetch(ids);
   }
 
@@ -1123,6 +1265,17 @@ export class GameAudio {
     }
   }
 
+  private onCurrentMap(id: string): boolean {
+    if (id.startsWith("ancient-") || id.includes("-spot"))
+      return id.startsWith(this.frame.moodId + "-");
+    if (id.startsWith("ambience-biome-"))
+      return (
+        id === audioAssetForBiomeAmbience(this.frame.moodId) ||
+        id === audioAssetForBiomeAccent(this.frame.moodId)
+      );
+    return true;
+  }
+
   private async ensureAssets(ids: readonly AudioAssetId[]): Promise<void> {
     await Promise.all(ids.map((id) => this.ensureAsset(id)));
   }
@@ -1143,15 +1296,18 @@ export class GameAudio {
         const encoded = await response.arrayBuffer();
         this.downloadedBytes += encoded.byteLength;
         const decodeStarted = performance.now();
-        // Keep every score layer stereo and phase-aligned at a common rate.
+        // Keep score layers phase-aligned and bound the decoded size of long mono banks.
         const decoder =
-          asset.group === "music" && context.sampleRate > 22050
-            ? (this.musicDecoder ??= new OfflineAudioContext(2, 1, 22050))
+          (asset.group === "music" ||
+            id.startsWith("ancient-") ||
+            (id.startsWith("ambience-biome-") && layeredBiome(this.frame.moodId))) &&
+          context.sampleRate > 22050
+            ? (this.bankDecoder ??= new OfflineAudioContext(2, 1, 22050))
             : context;
         const decoded = await decoder.decodeAudioData(encoded);
         this.decodedMilliseconds += performance.now() - decodeStarted;
         this.decodedAssets += 1;
-        if (this.disposed) return false;
+        if (this.disposed || !this.onCurrentMap(id)) return false;
         if (asset.group === "music" && !this.isCurrentMusic(id)) return false;
         this.buffers.set(id, decoded);
         return true;
@@ -1173,21 +1329,36 @@ export class GameAudio {
     const context = this.context;
     if (!context || context.state !== "running" || this.disposed) return;
     const requested = audioAssetForBiomeAmbience(this.frame.moodId);
-    if (requested === this.ambienceAssetId && this.ambienceSource) return;
-    void this.ensureAssets([requested, audioAssetForBiomeAccent(this.frame.moodId)]).then(() => {
-      if (this.disposed || requested !== audioAssetForBiomeAmbience(this.frame.moodId)) return;
-      this.startAmbience(requested);
-      this.biomeAccentTimer = 7 + Math.random() * 8;
+    if (requested === this.ambienceAssetId || requested === this.loadingBed) return;
+    this.loadingBed = requested;
+    const accent = audioAssetForBiomeAccent(this.frame.moodId);
+    void this.ensureAssets([requested, accent]).then(() => {
+      if (this.loadingBed !== requested) return;
+      this.loadingBed = null;
+      if (
+        this.disposed ||
+        !this.worldActive ||
+        requested !== audioAssetForBiomeAmbience(this.frame.moodId)
+      )
+        return;
+      const bed = this.buffers.get(requested);
+      const layer = layeredBiome(this.frame.moodId) ? this.buffers.get(accent) : null;
+      if (!bed || layer === undefined) return;
+      this.startAmbience(requested, bed, layer);
+      this.biomeAccentTimer = 5 + Math.random() * 5;
     });
   }
 
-  private startAmbience(assetId: AudioAssetId): void {
-    if (!this.worldActive) return;
+  private startAmbience(
+    assetId: AudioAssetId,
+    buffer: AudioBuffer,
+    layer: AudioBuffer | null,
+  ): void {
     const context = this.context;
     const destination = this.groups.get("ambience");
-    const buffer = this.buffers.get(assetId);
-    if (!context || !destination || !buffer || this.disposed) return;
-    if (this.ambienceSource && this.ambienceAssetId === assetId) return;
+    if (!context || !destination) return;
+    const fadingLayer = this.secondLayer;
+    this.secondLayer = null;
     const now = context.currentTime;
     const fadingSource = this.ambienceSource;
     const fadingGain = this.ambienceGain;
@@ -1199,6 +1370,7 @@ export class GameAudio {
         () => {
           try {
             fadingSource.stop();
+            fadingLayer?.stop();
           } catch {
             // Source already stopped.
           }
@@ -1214,9 +1386,20 @@ export class GameAudio {
     source.loop = true;
     gain.gain.value = SILENT_GAIN;
     gain.gain.setValueAtTime(SILENT_GAIN, now);
-    gain.gain.linearRampToValueAtTime(getAudioAsset(assetId).gain, now + MUSIC_FADE_SEC);
+    const level = getAudioAsset(assetId).gain / (layer ? Math.hypot(1, 0.68) : 1);
+    gain.gain.linearRampToValueAtTime(level, now + MUSIC_FADE_SEC);
     source.connect(gain).connect(destination);
     source.start();
+    if (layer) {
+      const second = context.createBufferSource();
+      second.buffer = layer;
+      second.loop = true;
+      const blend = context.createGain();
+      blend.gain.value = 0.68;
+      second.connect(blend).connect(gain);
+      second.start();
+      this.secondLayer = second;
+    }
     source.onended = () => {
       if (this.ambienceSource === source) {
         this.ambienceSource = null;
@@ -1227,6 +1410,112 @@ export class GameAudio {
     this.ambienceSource = source;
     this.ambienceGain = gain;
     this.ambienceAssetId = assetId;
+  }
+
+  private clearSoundscape(): void {
+    this.pendingPlayback.forEach((pending, id) => {
+      if (pending.position) this.pendingPlayback.delete(id);
+    });
+    this.hunters.clear();
+    this.hunted = false;
+    this.calmSeconds = 0;
+    this.threatCooldown = 0;
+    this.lastSpot = -1;
+    this.applyMix();
+  }
+
+  private playTake(
+    voice: CreatureVoice,
+    action: Action,
+    at: AudioPosition,
+    heavy = false,
+    scale = 1,
+  ): void {
+    const key = voice + ":" + action;
+    const last = this.lastSlot.get(key);
+    const slot =
+      last === undefined
+        ? Math.floor(Math.random() * 3)
+        : (last + 1 + Math.floor(Math.random() * 2)) % 3;
+    this.lastSlot.set(key, slot);
+    const attack = action === "attack";
+    const gain = CREATURE_GAIN[voice];
+    const offset = (ACTIONS.indexOf(action) * 3 + slot) * SLOT_SECONDS;
+    this.playAsset("ancient-" + voice, at, scale * (attack ? gain.attack / gain.voice : 1), 0, {
+      offset,
+      action,
+      heavy,
+    });
+    // Elite calls carry a second chest/air performance under the main take.
+    if (heavy && action !== "move" && action !== "idle")
+      this.playTake(voice, "idle", at, true, scale * 0.37);
+  }
+
+  private tickSoundscape(delta: number): void {
+    const { moodId, enemies } = this.frame;
+    const biome = layeredBiome(moodId);
+    this.biomeAccentTimer -= delta;
+    if (!biome) {
+      if (this.biomeAccentTimer <= 0) {
+        this.playAsset(audioAssetForBiomeAccent(moodId));
+        this.biomeAccentTimer = 12 + Math.random() * 18;
+      }
+      return;
+    }
+    const hunting = enemies.some((e) => (e.hunting || e.pursuing) && this.distance(e) < 18);
+    if (hunting !== this.hunted) {
+      this.hunted = hunting;
+      this.applyMix();
+    }
+    this.calmSeconds = hunting ? 0 : this.calmSeconds + delta;
+    if (biome === "ancient" && this.freezeSeconds <= 0) {
+      for (const id of this.hunters)
+        if (!enemies.some((e) => e.id === id && (e.hunting || e.pursuing))) this.hunters.delete(id);
+      let newlyAware: EnemyAudioAnchor | undefined;
+      for (const e of enemies) {
+        if (!(e.hunting || e.pursuing) || this.hunters.has(e.id) || this.distance(e) > 15) continue;
+        this.hunters.add(e.id);
+        if (!newlyAware || this.distance(e) < this.distance(newlyAware)) newlyAware = e;
+      }
+      let actor = newlyAware;
+      if (!actor && this.threatCooldown <= 0) {
+        for (const enemy of enemies) {
+          if (hunting && !enemy.hunting && !enemy.pursuing) continue;
+          if (this.distance(enemy) < (actor ? this.distance(actor) : 12)) actor = enemy;
+        }
+      }
+      if (actor) {
+        const action = newlyAware ? "alert" : actor.hunting || actor.pursuing ? "hunt" : "idle";
+        this.playTake(actor.voice, action, actor, actor.pursuing);
+        this.threatCooldown =
+          (action === "alert" ? 1.55 : action === "hunt" ? 2.7 : 5) + Math.random() * 1.9;
+      }
+    }
+    if (this.biomeAccentTimer > 0) return;
+    const interval = this.roomSize === "hall" ? 6 : this.roomSize === "corridor" ? 11 : 8;
+    this.biomeAccentTimer = (interval + Math.random() * 8) * (hunting ? 1.6 : 1);
+    const { fires, gate, space } = this.frame;
+    const choices: { index: number; point: AudioPosition }[] = [];
+    SPOT_ANCHORS.forEach((anchor, index) => {
+      if (index === this.lastSpot || (anchor === "distant" && this.calmSeconds < 38)) return;
+      let point: AudioPosition | null | undefined;
+      if (anchor === "fire") point = this.nearestAnchor(fires, 14);
+      else if (anchor === "iron") {
+        const iron = space?.hangingIron.filter((p) => this.distance(p) < 15);
+        if (iron?.length) point = iron[Math.floor(Math.random() * iron.length)];
+      } else if (anchor === "gate") point = gate && this.distance(gate) < 18 ? gate : null;
+      else if (
+        (anchor === "stone" && (biome === "sunken" || (biome === "molten" && index === 5))) ||
+        (biome === "sunken" && anchor === "vent")
+      )
+        point = space?.nearestWater(this.listener);
+      else point = space?.masonry(this.listener, anchor === "above", anchor === "distant");
+      if (point) choices.push({ index, point });
+    });
+    const selected = choices[Math.floor(Math.random() * choices.length)];
+    if (!selected) return;
+    this.lastSpot = selected.index;
+    this.playAsset(`${biome}-spot${selected.index}`, selected.point);
   }
 
   private updateScore(): void {
@@ -1335,6 +1624,16 @@ export class GameAudio {
       this.playAsset("land", sound, 0.8);
       return;
     }
+    if (this.frame.moodId === "ancient") {
+      this.playTake(
+        sound.voice,
+        sound.kind === "death" ? "death" : "hurt",
+        sound,
+        sound.pursuing,
+        0.52,
+      );
+      return;
+    }
     this.playAsset(
       this.creatureTakes.select(
         sound.voice,
@@ -1354,8 +1653,7 @@ export class GameAudio {
   private syncSources(): void {
     const context = this.context;
     if (!context || context.state !== "running" || this.paused || this.muted) return;
-    this.roomSize = this.frame.space?.sizeAt(this.listener) ?? "room";
-    this.room?.update(this.roomSize, this.frame.moodId);
+
     const water = this.frame.space?.nearestWater(this.listener);
     let flowing = false;
     for (const voice of this.voices) {
@@ -1370,11 +1668,12 @@ export class GameAudio {
       } else if (voice.owner) {
         // Projection slots are pooled. A death can move a different enemy
         // into this slot before the sound (or even its decode) ends.
-        const owner = this.frame.enemies.find((e) => e.id === voice.owner);
-        if (owner) {
+        for (const owner of this.frame.enemies) {
+          if (owner.id !== voice.owner) continue;
           voice.point.x = owner.x;
           voice.point.y = owner.y;
           voice.point.z = owner.z;
+          break;
         }
       }
       this.place(voice, false);
@@ -1383,12 +1682,22 @@ export class GameAudio {
       if (this.buffers.has("water-edge")) this.playAsset("water-edge", water);
       else void this.ensureAsset("water-edge");
     }
-    const near = this.frame.enemies
-      .filter((e) => e.moving && this.distance(e) < 12)
-      .sort((a, b) => this.distance(a) - this.distance(b))
-      .slice(0, 3);
+    // Only three stride tracks are audible. Keep a stable, bounded shortlist.
+    const near = this.walkers;
+    near.length = 0;
+    for (const enemy of this.frame.enemies) {
+      if (!enemy.moving) continue;
+      const distance = this.distance(enemy);
+      if (distance >= 12) continue;
+      let i = near.length;
+      while (i > 0 && distance < this.distance(near[i - 1]!)) {
+        if (i < 3) near[i] = near[i - 1]!;
+        i--;
+      }
+      if (i < 3) near[i] = enemy;
+    }
     for (const id of this.strides.keys())
-      if (!near.some((e) => e.id === id)) this.strides.delete(id);
+      if (near[0]?.id !== id && near[1]?.id !== id && near[2]?.id !== id) this.strides.delete(id);
     for (const enemy of near) {
       const stride = this.strides.get(enemy.id) ?? {
         x: enemy.x,
@@ -1415,6 +1724,9 @@ export class GameAudio {
         enemy,
         enemy.pursuing ? 1.86 : profile.gain,
       );
+      if (this.frame.moodId === "ancient") {
+        this.playTake(enemy.voice, "move", enemy, enemy.pursuing, enemy.pursuing ? 0.36 : 0.21);
+      }
       if (enemy.pursuing && stride.alternate) this.playAsset("pursuer-chain", enemy);
     }
   }
@@ -1426,41 +1738,62 @@ export class GameAudio {
     voice.source.stop(now + 0.045);
   }
 
-  private roomSend(context: AudioContext, group: AudioGroup): GainNode {
-    this.room ??= new RoomReverb(context, this.master!);
-    this.room.update(this.roomSize, this.frame.moodId);
-    return this.room.send(group, this.outputLevel(group));
+  private prepareRoom(): void {
+    const field = this.frame.space?.field;
+    if (!field || !this.context || !this.master) return;
+    field.measure(this.listener, this.frame.moodId);
+    this.roomSize = field.size;
+    if (!this.room) {
+      this.room = new RoomReverb(this.context, this.spatialOutput(this.master));
+      this.room.audible(!this.paused && !this.muted);
+    }
+    this.room.update(field);
+  }
+
+  /** Parallel return only. The caller keeps the line's existing dry route. */
+  playerVoiceRoomSend(): GainNode | undefined {
+    if (!this.context || !this.room || !this.worldActive) return;
+    if (!this.voiceRoom) {
+      this.voiceRoom = this.context.createGain();
+      this.voiceRoom.gain.value = 0.075;
+      this.voiceRoom.connect(this.room.send("sfx", this.outputLevel("sfx")));
+    }
+    return this.voiceRoom;
   }
 
   private place(voice: Voice, start: boolean): void {
     const { point, panner, filter, dry, wet } = voice;
     if (!point || !panner || !filter || !dry || !wet) return;
     const now = panner.context.currentTime;
-    if (start || !panner.positionX) applyPannerPosition(panner, point, now);
+    const space = this.frame.space;
+    const wall = space?.obstruction(this.listener, point) ?? 0;
+    const direction = space?.arrival ?? point;
+    if (start || !panner.positionX) applyPannerPosition(panner, direction, now);
     else {
-      panner.positionX.setTargetAtTime(point.x, now, 0.042);
-      panner.positionY.setTargetAtTime(point.y, now, 0.042);
-      panner.positionZ.setTargetAtTime(point.z, now, 0.042);
+      panner.positionX.setTargetAtTime(direction.x, now, 0.042);
+      panner.positionY.setTargetAtTime(direction.y, now, 0.042);
+      panner.positionZ.setTargetAtTime(direction.z, now, 0.042);
     }
-    const dx = point.x - this.listener.x,
-      dz = point.z - this.listener.z;
+    const dx = direction.x - this.listener.x,
+      dz = direction.z - this.listener.z;
     const rear = clamp(
       -(dx * this.forward.x + dz * this.forward.z) / Math.max(0.1, Math.hypot(dx, dz)),
       0,
       1,
     );
-    const wall = this.frame.space?.obstruction(this.listener, point) ?? 0;
+    const sourceDecay = space?.field.sourceDecay(point) ?? 0.85;
     const warning = voice.id === "pursuer";
     const far = clamp((this.distance(point) - 1.5) / 8, 0, 1);
-    const cutoff = 17500 * Math.pow(0.21, rear) * Math.pow(0.054, wall);
+    const cutoff =
+      17500 * Math.pow(0.21, rear) * Math.pow(0.054, wall) * Math.min(1, 1.25 - 0.17 * sourceDecay);
     const level = (1 - 0.17 * rear) * (1 - wall * (warning ? 0.35 : 0.68));
-    const adjust = (param: AudioParam, value: number) => {
-      if (start) param.value = value;
-      else param.setTargetAtTime(value, now, 0.045);
-    };
-    adjust(filter.frequency, Math.max(720, warning ? Math.max(1900, cutoff) : cutoff));
-    adjust(dry.gain, level * (1 - far * (warning ? 0.18 : 0.53)));
-    adjust(wet.gain, level * (0.085 + far * 0.72));
+
+    adjust(filter.frequency, Math.max(720, warning ? Math.max(1900, cutoff) : cutoff), start, now);
+    adjust(dry.gain, level * (1 - far * (warning ? 0.18 : 0.53)), start, now);
+    // Distance along the bend is already attenuated by the panner.
+    const colour = clamp(0.45 + 0.72 * sourceDecay, 0.6, 1.75);
+    const amount = voice.id === "pursuer-chain" || voice.id.startsWith("step-") ? 0.46 : 1;
+    adjust(wet.gain, amount * colour * (0.14 + far * 0.47 + wall * 0.35), start, now);
   }
 
   private reserve(point: AudioPosition | undefined, priority: boolean): boolean {
@@ -1485,6 +1818,7 @@ export class GameAudio {
     position?: AudioPosition,
     gainScale = 1,
     delaySeconds = 0,
+    take?: Take,
   ): AudioBufferSourceNode | undefined {
     const context = this.context;
     const asset = getAudioAsset(id);
@@ -1504,6 +1838,7 @@ export class GameAudio {
         position: position ? { ...position } : undefined,
         gainScale,
         delaySeconds,
+        take,
       });
       if (!this.pendingPlaybackWaiters.has(id)) {
         this.pendingPlaybackWaiters.add(id);
@@ -1512,13 +1847,21 @@ export class GameAudio {
           this.pendingPlayback.delete(id);
           this.pendingPlaybackWaiters.delete(id);
           if (loaded && pending) {
-            this.playAsset(id, pending.position, pending.gainScale, pending.delaySeconds);
+            this.playAsset(
+              id,
+              pending.position,
+              pending.gainScale,
+              pending.delaySeconds,
+              pending.take,
+            );
           }
         });
       }
       return;
     }
     if (!this.reserve(position, id === "pursuer")) return;
+    const call = take?.action === "alert" || take?.action === "hunt";
+    if (id === "pursuer" || call) this.room?.duck();
     if (
       (id === "pursuer" ||
         id === "damage" ||
@@ -1527,6 +1870,7 @@ export class GameAudio {
         id.startsWith("power-")) &&
       this.outputLevel(asset.group) > 0
     ) {
+      if (id === "shotgun-fire") this.blastUntil = context.currentTime + 0.19;
       this.duckUntil = context.currentTime + 0.45;
       this.applyMix();
     }
@@ -1559,12 +1903,26 @@ export class GameAudio {
       const actor = position as EnemyAudioAnchor;
       source.playbackRate.value *= actor.pursuing ? 0.73 : gait[actor.voice].rate;
     }
+    if (take) source.playbackRate.value = (take.heavy ? 0.88 : 1) * (0.98 + Math.random() * 0.04);
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
     const voice: Voice = { id, source, gain };
+    const room = this.worldActive && this.frame.space ? this.room : undefined;
+    const field = this.frame.space?.field;
+    const gun = id === "shotgun-fire";
+    const when = context.currentTime + Math.max(0, delaySeconds);
+    if (gun) {
+      // Preserve the entire pressure transient, remove the recorded room
+      // and the second mechanical noise well after the report.
+      gain.gain.setValueAtTime(gain.gain.value, when + 0.135);
+      gain.gain.linearRampToValueAtTime(0, when + 0.245);
+    }
     this.voices.add(voice);
     if (position) {
-      const spatial = asset.spatial ?? { refDistance: 2.5, maxDistance: 14, rolloff: 0.9 };
+      const spatial =
+        take?.action === "attack"
+          ? THREAT_ATTACK_SPATIAL
+          : (asset.spatial ?? { refDistance: 2.5, maxDistance: 14, rolloff: 0.9 });
       const panner = context.createPanner();
       panner.panningModel = "HRTF";
       panner.distanceModel = "inverse";
@@ -1585,23 +1943,74 @@ export class GameAudio {
       this.place(voice, true);
       gain.connect(voice.filter).connect(panner);
       panner.connect(voice.dry).connect(this.spatialOutput(destination));
-      panner.connect(voice.wet).connect(this.spatialOutput(this.roomSend(context, asset.group)));
+      if (room)
+        panner.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
     } else {
       gain.connect(destination);
       // Keep first-person actions centred. Only their reflections spread.
-      if (
-        this.worldActive &&
+      if (id.startsWith("player-line-")) {
+        const send = this.playerVoiceRoomSend();
+        if (send) gain.connect(send);
+      } else if (
+        room &&
         asset.group === "sfx" &&
-        (id.startsWith("step-") || id === "shotgun-fire" || id === "land" || id === "ice-break")
+        (id.startsWith("step-") ||
+          id.startsWith("shotgun-") ||
+          id === "land" ||
+          id === "ice-break" ||
+          id === "power-phoenix-revive" ||
+          id === "gate-open")
       ) {
         voice.wet = context.createGain();
-        voice.wet.gain.value = id === "shotgun-fire" ? 0.24 : 0.075;
-        gain.connect(voice.wet).connect(this.roomSend(context, asset.group));
+        voice.wet.gain.value = gun ? 0.62 : id === "land" ? 0.21 : 0.11;
+        gain.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
       }
     }
-    const when = context.currentTime + Math.max(0, delaySeconds);
-    source.start(when);
+    if (
+      room &&
+      field &&
+      (gun ||
+        id === "gate-open" ||
+        id === "door-close" ||
+        id === "land" ||
+        id === "pursuer-chain" ||
+        id.startsWith("step-") ||
+        id === "power-annihilation-pulse" ||
+        id === "power-phoenix-revive" ||
+        id.startsWith("enemy-") ||
+        call ||
+        take?.action === "attack")
+    ) {
+      const light = id.startsWith("step-") || id === "pursuer-chain";
+      const strength = light
+        ? 0.14
+        : gun
+          ? 1
+          : id === "land"
+            ? 0.32
+            : id === "door-close"
+              ? 0.45
+              : 0.76;
+      const duration = gun
+        ? 0.245
+        : (take ? SLOT_SECONDS : buffer.duration) / source.playbackRate.value;
+      room.bounce(
+        field,
+        voice.dry ?? gain,
+        this.spatialOutput(destination),
+        this.listener,
+        position ?? this.listener,
+        this.forward,
+        gun,
+        strength,
+        duration + delaySeconds,
+      );
+    }
+    if (gun) source.start(when, 0, 0.245 * source.playbackRate.value);
+    else if (take) source.start(when, take.offset, SLOT_SECONDS);
+    else source.start(when);
     source.onended = () => {
+      if (this.speaking === source) this.speaking = undefined;
       this.voices.delete(voice);
       source.disconnect();
       gain.disconnect();
@@ -1646,14 +2055,23 @@ export class GameAudio {
       if (group === "music" && this.musicMuted) active = false;
       const level = active ? this.outputLevel(group) : SILENT_GAIN;
       const bed = group === "music" || group === "ambience";
-      gain.gain.setTargetAtTime(level, now, bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12);
+      const attack = this.blastUntil && (bed || group === "threat");
+      gain.gain.setTargetAtTime(
+        level,
+        now,
+        attack ? 0.009 : bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12,
+      );
       this.room?.level(group, level);
     }
   }
 
   private outputLevel(group: AudioGroup): number {
     const preference = group === "music" ? this.musicVolume : this.effectsVolume;
-    const duck = this.duckUntil && (group === "music" || group === "ambience") ? 0.66 : 1;
-    return this.groupLevels[group] * preference * duck;
+    const bed = group === "music" || group === "ambience";
+    const duck =
+      this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
+    return (
+      this.groupLevels[group] * preference * duck * (group === "ambience" && this.hunted ? 0.63 : 1)
+    );
   }
 }

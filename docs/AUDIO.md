@@ -4,7 +4,7 @@
 
 Spatial pose is browser-safe: Chrome/Edge/Safari use `AudioListener`/`PannerNode` AudioParam axes (`positionX`…); Firefox still only exposes legacy `setPosition` / `setOrientation` on the listener. `applyAudioListenerPose` and `applyPannerPosition` pick the supported path so the play frame never throws after unlock.
 
-The renderer mixes recorded layers at 48 kHz with the owner's F and G sample libraries and October Git history. Bun supplies the original creature index. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the effects with
+The renderer mixes recorded layers at 48 kHz with the owner's F and G sample libraries and October Git history. Bun supplies the original creature index. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the library effects with
 
 ```powershell
 pwsh -File scripts/build-audio-pack.ps1
@@ -78,18 +78,23 @@ python scripts/generate-ui-sounds.py
 
 Kinds: `carrion`, `goblin`, `ghost`, `ratling`, `husk`, `imp`, `zombie-orc`, `spider`, `bone-slime`, `white-eyed-shadow`, `carrion-stalker`.
 
-`creatureVoiceForEnemy(kind)` is 1:1 with roster kind. Proximity picks from presence takes; `playEnemyHit` picks from attack takes. The active dungeon mood is on `DungeonAudioFrame.moodId` and maps via `creatureToneForMood`:
+### Ancient, Sunken and Molten
 
-| Mood              | Tone          | Pool effect                               |
-| ----------------- | ------------- | ----------------------------------------- |
-| ancient           | base          | only v0–v2 (canonical species)            |
-| every other biome | that biome id | skin clips double-weighted into take pool |
+Each uses two independent mono loops, `ambience-{biome}` and `ambience-{biome}-accent` (48 and 56.97 seconds). The second layer is quieter. Their combined gain follows the existing map level. The nine `{biome}-spot0..8` clips follow fires, hanging chains and cages, gate hardware, masonry and liquid masks. The last one needs 38 seconds of calm. Room size changes the interval. Hunting lowers the ambience bus and delays the next event.
 
-Each creature has a pitch range, a resonant band and a breath envelope. Step cadence and pitch depend on species. Pursuers carry a chain on alternate steps. Rebuild just these sounds with `build-audio-pack.ps1 -EnemyOnly`.
+Ancient uses one `ancient-{kind}.opus` per species. Each contains three 1.4 s slots per action in this order — idle, alert, hunt, attack, hurt, death, movement. The mixer skips the last selection on each action. It follows the actor's awareness, impacts and stride. Pursuers layer a second breath under calls and keep the chain on alternate steps. The bank and long beds decode at 22.05 kHz on devices with a higher context rate. Map changes release obsolete banks.
+
+These assets were generated with [ElevenLabs Sound Effects v3](https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert) under a [paid commercial licence](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform). Keep the prompts, receipts and 48 kHz masters outside the deploy package. The library renderer leaves these files intact.
+
+Other biomes still mix the v0–v2 presence and attack recordings with their own double-weighted skin. `build-audio-pack.ps1 -EnemyOnly` rebuilds these library creatures.
 
 ## Spatial behavior
 
 `DungeonWorld.getAudioFrame()` exposes fire, key, enemy, and gate positions. The listener follows the camera. World effects use HRTF, rear treble damping, grid obstruction and a shared room response. Player and enemy steps share the floor material. Water masks override stone, ice, sand, moss, metal or carpet.
+
+`RoomField` measures each room's floor, perimeter and openings from the dungeon grid. Eight rays update when the listener changes cells. Decay uses a 4.4 m ceiling, biome absorption, open portal losses and reduced diffusion in narrow passages. Early reflections travel at 343 m/s from visible wall faces. Four taps serve the shotgun and four serve other impacts. The shotgun fades from 135 to 245 ms to keep its recorded tail out of the simulation.
+
+`RoomReverb` feeds a short stereo diffuser into eight coupled delays. The return glides across doorways and ducks for the pursuer. Occluded sources use a shared, bounded grid search to arrive from the first visible bend. The source room affects their tone and send level. Connect a player line in parallel to `GameAudio.playerVoiceRoomSend()` while the world is active. Music, UI sounds and the heartbeat stay dry.
 
 - Torch: ref 2.2 m, max 17 m
 - Pickups: ref 1.5–1.6 m, max 11–14 m
@@ -113,6 +118,12 @@ The game uses edited, mixed effects. The raw libraries stay on the owner's machi
 | Breathing (Blastwave FX Body Noises), keys, debris, chain, pages, latches, impacts, slide, castle lock and casing | Big Room Sound Essential Foley Sounds and Combat, Field & Foley Medieval Essentials, Blastwave FX Bullets, Casings and Impacts | [Splice sounds and creative works](https://splice.com/terms), [Big Room Sound library](https://splice.com/sounds/packs/big-room-sound/brs-foley/samples). Match each local pack to its actual distributor and certificate.                        |
 
 `scripts/enemy-audio-sources.ts` indexes the historical October recordings in Git revision `d330daa`. The active cuts, alternate casting and animal sessions are in `scripts/dungeon-foley.py`. It excludes the historical Evilbanana, Triune and CreaturesDesigned sources. Rodent, otter, meerkat, bobcat, leopard and bat takes come from the raw sessions. Creature calls retain the performance's own breath with a filtered double and a quieter material contact. The list records the applicable licence families, not proof of purchase.
+
+## Player lines
+
+**Player lines** in Audio is on by default. The 32 mono Opus files use [Callum](https://elevenlabs.io/app/voice-library?voiceId=N2lVS1w4EtoT3dr4eOWO) from ElevenLabs, voice ID `N2lVS1w4EtoT3dr4eOWO`, with Multilingual v2. Generated on an active Creator subscription under the [commercial terms](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform). The audio pack script does not generate these recordings. They are band-limited to 176–4900 Hz with soft saturation and 10-bit quantization before encoding. The dry voice stays centered on the effects bus. The room send follows the dungeon.
+
+`PlayerLines` selects files 01–10 for ordinary shotgun kills, 11–15 for multiple kills, 16–20 for large creatures or elites, 21–24 for the last shell and 25–32 for a phoenix revival. A multiple kill takes precedence over the last shell. The first shotgun kill and multiple kills always qualify. Other shotgun kills have a 25% chance. Playback starts 540–700 ms after the trigger, with at least 12 seconds between starts. Nearby threats, the gate, heavy damage and leaving active play take priority. An expired cue is discarded.
 
 ## Timing
 

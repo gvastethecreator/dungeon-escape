@@ -30,7 +30,7 @@ The screenshots were captured from isolated local QA profiles with WebGL2 explic
 
 ## Play
 
-Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key opens the gate. Cross it to enter the next map with a fresh set of keys to find. Each gate is one-way. Escape through the final gate to enter the Hall of Escapes.
+Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key opens the gate. Face it and walk straight through to enter the next map with a fresh set of keys to find. Each gate is one-way. After seeing a crossing once, press Jump or Interact to skip it. Escape through the final gate to enter the Hall of Escapes.
 
 Dash to dodge a creature or push it into another one. A dash deals no damage and needs a short cooldown. Jump between different walls to gain height.
 

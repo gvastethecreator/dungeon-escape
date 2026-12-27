@@ -6,6 +6,7 @@ import type { GameAudio } from "../audio/GameAudio";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { input } from "./Controls";
 import { elements } from "./AppElements";
+import { turnPanel } from "./Threshold";
 import { COPY } from "./copy";
 
 export interface PauseSessionPorts {
@@ -93,6 +94,7 @@ export class PauseSession {
     elements.shell.dataset.pausePane = pane;
     elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
     if (this.ports.run.engineMode !== "play") return;
+    if (restoreFocus) turnPanel(elements.optionsCard, pane === "menu");
     if (pane === "settings") {
       elements.optionsTitle.textContent = COPY.pause.settings;
       if (restoreFocus)
@@ -122,6 +124,9 @@ export class PauseSession {
       return;
     }
     if (run.playing && this.open !== open) audio.setPauseMusic(open);
+    // Switching from the docked editor to play also hides this host. Only
+    // fracture a pause window that the player actually had open.
+    elements.optionsMenu.classList.toggle("is-closing", this.open && !open);
     this.open = open;
     if (open !== input.menuOpen) input.setContext({ menuOpen: open, interactionInReach: false });
     if (open && elements.displayPostFxLab.open) this.setDisplayLabOpen(false, false);
@@ -137,14 +142,15 @@ export class PauseSession {
     elements.optionsMenu.hidden = !open;
     elements.optionsCard.setAttribute("role", "dialog");
     elements.optionsCard.setAttribute("aria-modal", "true");
-    this.setPane("menu", false);
-    elements.optionsTitle.textContent = open ? COPY.pause.title : "Play";
+    // Keep the outgoing buttons and title intact while the panel breaks up.
     if (open) {
+      this.setPane("menu", false);
       elements.optionsLedger.textContent = this.ports.ledger();
       elements.optionsKicker.textContent = run.kicker;
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
+      turnPanel(elements.optionsCard);
       elements.optionsResume.focus();
     } else {
       // Pause and the CRT Lab can both leave the controller disabled. Re-arm it

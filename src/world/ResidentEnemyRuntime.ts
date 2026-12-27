@@ -1,7 +1,9 @@
+import { FOOT_CLEARANCE } from "../player/VerticalMotion";
 import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
 import {
+  canOccupy,
   gridToWorld,
   worldToGrid,
   WorldColliderSpatialIndex,
@@ -33,6 +35,7 @@ import {
 import {
   enemyCeilingY,
   enemyGroundY,
+  enemyFootRadius,
   getEnemySpriteRenderMetrics,
   type EnemyKind,
 } from "./EnemyArchetypes";
@@ -49,6 +52,7 @@ import {
 } from "./EnemySpawnPlan";
 import {
   Neighbours,
+  PLAYER_COMBAT_EYE_HEIGHT,
   tickEnemySim,
   type EnemySimBody,
   type EnemySimContext,
@@ -375,10 +379,29 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         dungeon.seed,
         plannedSpawns.map((spawn) => ({ tier: spawn.tier, roomId: spawn.roomId })),
       );
+      const spawnColliders: WorldCollider[] = [];
       const actorSpecs = plannedSpawns.map((spawn, index) => {
         const kind = selectedKinds[index] ?? kinds[index % kinds.length] ?? "goblin";
         const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
         const p = gridToWorld(dungeon, spawn.cell, tileSize);
+        const position = new THREE.Vector3(
+          p.x + (random.next() - 0.5) * 0.56,
+          0,
+          p.z + (random.next() - 0.5) * 0.56,
+        );
+        const radius = enemyFootRadius(kind);
+        if (
+          !canOccupy(
+            dungeon,
+            position,
+            tileSize,
+            radius,
+            undefined,
+            this.colliderIndex.queryAroundInto(position, radius, spawnColliders),
+          )
+        ) {
+          position.set(p.x, 0, p.z);
+        }
         const spawnY =
           kind === "imp"
             ? enemyCeilingY(kind, wallHeight, 0.38, mood.id)
@@ -389,11 +412,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           height: sprite.planeHeight,
           tier: spawn.tier,
           startsActive: spawn.startsActive,
-          position: new THREE.Vector3(
-            p.x + (random.next() - 0.5) * 0.56,
-            spawnY,
-            p.z + (random.next() - 0.5) * 0.56,
-          ),
+          position: position.setY(spawnY),
           phase: index * 1.37 + 1.1,
           shadowInstanceIndex: index,
         };
@@ -487,6 +506,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         batch.name = `Enemy billboard batch ${kind} floor ${this.floorIndex + 1}`;
         batch.renderOrder = 2;
         batch.frustumCulled = true;
+        const padding = getEnemySpriteRenderMetrics(kind, mood.id);
         specs.forEach((spec, instanceIndex) => {
           setEnemyBillboardInstanceFrame(atlasFrameAttribute, instanceIndex, animation, 0);
           if (!sharedShadowBatch) return;
@@ -496,9 +516,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             batch,
             shadowBatch: sharedShadowBatch,
             instanceIndex,
+            authoredPose: !!animation.turns,
             shadowInstanceIndex: spec.shadowInstanceIndex,
             hitCooldown: 0,
             baseY: spec.position.y,
+            topPaddingRatio: padding.topPaddingRatio,
+            bottomPaddingRatio: padding.bottomPaddingRatio,
             baseScale: new THREE.Vector2(spec.width, spec.height),
             phase: spec.phase,
             attackPulse: 0,
@@ -764,6 +787,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       this.mutableActors,
       {
         ...input,
+        playerEyeHeight: input.playerEyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT - FOOT_CLEARANCE,
         archetypes: input.archetypes ?? this.archetypes,
         path: this.path,
         announcePursuer: this.announcePursuer,

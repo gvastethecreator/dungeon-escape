@@ -37,6 +37,8 @@ export interface PlayStatusSnapshot {
   annihilationPulse?: number;
   cullBrand?: number;
   shotgunShells?: number;
+  spareShells?: number;
+  shotgunEquipped?: boolean;
   shotgunPumpRemaining?: number;
   fogClear?: number;
   mobility?: number;
@@ -65,7 +67,7 @@ export class PlayStatusHud {
   private readonly mirrorCurse: TimedStatusChip;
   private readonly spinCurse: TimedStatusChip;
   private lastFogClearActive: boolean | null = null;
-  private shotgunSeen = false;
+  private lastSpare = -1;
   private lastSwarm: boolean | null = null;
   private lastPhoenix: boolean | null = null;
   private lastShotgunShells: number | null = null;
@@ -153,7 +155,7 @@ export class PlayStatusHud {
     this.luminousWard.reset();
     this.annihilationPulse.reset();
     this.cullBrand.reset();
-    this.shotgunSeen = false;
+    this.lastSpare = -1;
     this.lastShotgunShells = null;
     this.lastShotgunEquipped = null;
     this.lastSwarm = null;
@@ -180,7 +182,12 @@ export class PlayStatusHud {
       this.annihilationPulse.sync(snapshot.annihilationPulse);
     if (snapshot.cullBrand !== undefined) this.cullBrand.sync(snapshot.cullBrand);
     if (snapshot.shotgunShells !== undefined || snapshot.shotgunPumpRemaining !== undefined) {
-      this.syncShotgun(snapshot.shotgunShells ?? 0, snapshot.shotgunPumpRemaining ?? 0);
+      this.syncShotgun(
+        snapshot.shotgunShells ?? 0,
+        snapshot.shotgunPumpRemaining ?? 0,
+        snapshot.spareShells,
+        snapshot.shotgunEquipped,
+      );
     }
     if (snapshot.fogClear !== undefined) {
       this.fogClear.sync(snapshot.fogClear);
@@ -224,23 +231,26 @@ export class PlayStatusHud {
     this.ports.shell.dataset.phoenix = armed ? "true" : "false";
   }
 
-  private syncShotgun(shells: number, pumpSeconds = 0): void {
+  private syncShotgun(shells: number, pumpSeconds = 0, spare = 0, held?: boolean): void {
     const remaining = Math.max(0, Math.floor(shells));
-    if (remaining > 0 || pumpSeconds > 0.0001) this.shotgunSeen = true;
-    const equipped = this.shotgunSeen;
-    if (this.lastShotgunShells === remaining && this.lastShotgunEquipped === equipped) return;
+    const equipped = held ?? (remaining > 0 || pumpSeconds > 0.0001);
+    if (
+      this.lastSpare === spare &&
+      this.lastShotgunShells === remaining &&
+      this.lastShotgunEquipped === equipped
+    )
+      return;
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
-    this.ports.shotgun.root.hidden = !equipped;
+    this.lastSpare = spare;
+    this.ports.shotgun.root.hidden = !remaining && !spare;
+    this.ports.shotgun.value.setAttribute("data-spare", String(spare));
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
-      equipped
-        ? remaining > 0
-          ? `${remaining} shotgun shells remaining`
-          : "0 shotgun shells remaining"
-        : "shotgun unequipped",
+      (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
+        (spare ? ", " + spare + " spare" : ""),
     );
   }
 

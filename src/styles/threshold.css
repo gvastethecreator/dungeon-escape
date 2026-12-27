@@ -1,4 +1,4 @@
-/* The same key is struck on the hall sign, on the map and on the pause seal. */
+/* The hall sign returns during loading. */
 .iron-sign,
 .welcome-brand .welcome-title {
   display: block;
@@ -8,24 +8,10 @@
   white-space: nowrap;
   text-align: center;
   text-shadow: none;
-  background:
-    linear-gradient(106deg, transparent 36%, #fffac9 46%, transparent 50%) 120% 0/420% 100%
-      no-repeat,
-    repeating-linear-gradient(151deg, transparent 0 6px, #380e0063 6px 7px, transparent 7px 11px),
-    linear-gradient(
-      #ffe7be 14%,
-      #955332 26%,
-      #ffda93 40%,
-      #ffe9ba 49%,
-      #bb7643 50%,
-      #f7c580 78%,
-      #9b5326 81%
-    );
+  background: var(--quiet) url("/assets/ui/relicario/patina.webp") repeat;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(1px -1px #fff2c8) drop-shadow(0 2px #6a3217) drop-shadow(0 3px #1c0e08)
-    drop-shadow(0 4px 5px #000);
-  animation: glint 7s ease-out infinite;
+  filter: drop-shadow(0 4px 5px #000);
 }
 .iron-sign:after {
   content: "";
@@ -36,54 +22,20 @@
   background: url("/assets/ui/relicario/ward.webp") center/contain no-repeat;
   image-rendering: pixelated;
 }
-@keyframes glint {
-  0%,
-  6% {
-    background-position:
-      116% 0,
-      0 0,
-      0 0;
-  }
-  32%,
-  100% {
-    background-position:
-      -10% 0,
-      0 0,
-      0 0;
-  }
-}
+
 .welcome-brand .welcome-title {
   font-size: 72px;
   margin-inline: -80px;
 }
 .welcome-content .welcome-brand {
-  top: calc(50% - 363px);
+  top: calc(50% - 314px);
   z-index: 3;
   pointer-events: none;
 }
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-brand {
   top: calc(50% - 366px);
 }
-.welcome-content .welcome-home,
-.welcome-content .welcome-biome-picker,
-.welcome-content .welcome-profile,
-.welcome-content .welcome-leaderboard.is-expanded,
-[data-engine-mode="play"] .options-menu .options-card {
-  transform-origin: 50% -22%;
-  animation: suspend 0.236s ease-out both;
-}
-@keyframes suspend {
-  from {
-    opacity: 0;
-    transform: perspective(900px) rotateX(-30deg) rotate(-4deg) translateY(-13%);
-  }
-  65% {
-    opacity: 1;
-    transform: perspective(900px) rotateX(5deg) rotate(1deg);
-  }
-}
-.welcome-home:after,
-.welcome-biome-picker:after {
+.welcome-home:after {
   content: "";
   position: absolute;
   inset: auto 0 calc(100% - 16px);
@@ -91,7 +43,7 @@
   background:
     url("/assets/ui/relicario/chain.webp") 11% bottom/24px 40px repeat-y,
     url("/assets/ui/relicario/chain.webp") 89% bottom/24px 40px repeat-y;
-  filter: drop-shadow(4px 4px 3px #000);
+  filter: var(--old-metal) drop-shadow(4px 4px 3px #000);
   image-rendering: pixelated;
   pointer-events: none;
   z-index: -2;
@@ -118,6 +70,7 @@
 .hall-lamp {
   background: radial-gradient(ellipse 43% 60% at 6% 54%, #ff812e60, transparent 76%);
   mix-blend-mode: screen;
+  filter: saturate(0.48) brightness(0.64);
   z-index: 3;
 }
 .hall-light {
@@ -135,7 +88,7 @@
   background:
     linear-gradient(0deg, #090604a1, #0c070711),
     var(--wall, none) var(--vista-focus, center)/cover,
-    #100c0a;
+    var(--ground);
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -150,22 +103,27 @@
   display: none;
 }
 #welcome-content:has(#welcome-biome-picker:not([hidden])) {
-  background: radial-gradient(
-    ellipse at center,
-    transparent 42%,
-    color-mix(in srgb, var(--cast, #f5a250) 27%, transparent)
-  );
+  background-color: color-mix(in srgb, var(--ground) 50%, transparent);
+  transition: background-color 200ms;
 }
 .welcome-biome-picker:before {
-  filter: drop-shadow(0 5px 16px #000)
-    drop-shadow(0 0 16px color-mix(in srgb, var(--cast, #ffb754) 30%, transparent));
-  transition: filter 0.2s;
+  transition: background-color 200ms;
 }
 .welcome-screen .welcome-menu__item:active,
 .options-menu .pause-command:active,
 .end-actions button:active {
-  translate: 0 5px;
   filter: brightness(0.7);
+}
+.threshold-seam {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100px;
+  height: 2px;
+  z-index: 249;
+  pointer-events: none;
+  transform-origin: left center;
+  background: var(--line);
 }
 .threshold {
   position: fixed;
@@ -175,28 +133,7 @@
   pointer-events: none;
   transform-origin: 0 0;
 }
-.threshold.gate {
-  background: url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x;
-  filter: drop-shadow(0 8px 8px #000);
-  image-rendering: pixelated;
-}
-@keyframes kindle {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-body:has(#welcome-screen:not([hidden])):after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 220;
-  background: radial-gradient(circle at 6% 52%, transparent 0%, #000 9%);
-  animation: kindle 0.72s ease-in both;
-}
+
 .boot-screen,
 .scene-loader {
   background: radial-gradient(ellipse 28% 46% at 50% 55%, #391d0c 0%, transparent 75%), #070505;
@@ -212,7 +149,7 @@ body:has(#welcome-screen:not([hidden])):after {
   width: 88px;
   image-rendering: pixelated;
   background: url("/assets/ui/relicario/torch.webp") center/contain no-repeat;
-  filter: drop-shadow(0 0 22px #fc7620);
+  filter: var(--old-metal) drop-shadow(0 0 12px var(--metal-dark));
   animation: wick 0.34s steps(4) alternate infinite;
 }
 @keyframes wick {
@@ -228,7 +165,7 @@ body:has(#welcome-screen:not([hidden])):after {
 }
 .boot-screen #boot-status,
 .scene-loader .scene-loader__text {
-  color: #d0b795;
+  color: var(--quiet);
   font: 18px var(--font-pixel);
   letter-spacing: 0;
   text-transform: none;
@@ -243,8 +180,7 @@ body:has(#welcome-screen:not([hidden])):after {
   background: #050405;
 }
 .options-menu .options-backdrop {
-  background: #06091485;
-  backdrop-filter: grayscale(0.9) brightness(0.62);
+  background: #090809a8;
   animation: arrive 0.19s ease-out;
 }
 @keyframes arrive {
@@ -252,51 +188,24 @@ body:has(#welcome-screen:not([hidden])):after {
     opacity: 0;
   }
 }
-[data-engine-mode="play"] .options-card:before {
-  filter: grayscale(0.87) drop-shadow(0 10px 20px #000a);
-}
-[data-engine-mode="play"] .options-card .pause-command:not(:is(:focus, :hover)) {
-  filter: grayscale(0.8);
-}
-[data-engine-mode="play"] .options-menu > .iron-sign,
-.end-overlay > .iron-sign {
-  position: absolute;
-  top: 5%;
-  font-size: clamp(26px, 3.8vh, 44px);
-  pointer-events: none;
-}
-[data-engine-mode="editor"] .options-menu > .iron-sign,
-[data-pause-pane="settings"] .options-menu > .iron-sign {
-  display: none;
-}
 [data-engine-mode="play"][data-pause-pane="settings"] #options-title {
-  color: #eee2ce;
+  color: var(--ink);
 }
 [data-pause-pane="settings"]
   .settings-pages
   button[aria-pressed="false"]:not(:hover, :focus):before {
-  filter: grayscale(0.85);
+  filter: var(--old-metal) brightness(0.9);
 }
 .end-overlay[data-end="dead"] {
-  background: radial-gradient(ellipse at center, #330404 0%, #120405 52%, #040001 82%);
+  background: color-mix(in srgb, var(--ground), #460606 24%);
   animation: arrive 0.24s ease-out;
 }
-.end-overlay[data-end="dead"] .end-card {
-  animation: suspend 0.24s ease-out both;
-}
-.end-overlay[data-end="dead"] > .iron-sign {
-  filter: sepia(1) saturate(5) hue-rotate(322deg);
-}
 .end-overlay[data-end="won"] {
-  background: #fff0c4;
+  background: var(--ground);
   animation: arrive 0.18s ease-out;
 }
-[data-end="won"] > .iron-sign {
-  left: 6%;
-  z-index: 1;
-}
 [data-end="won"] .end-stage {
-  background: #100c0a;
+  background: var(--ground);
   animation: arrive 0.24s ease-out;
 }
 [data-end="won"] .end-stage:after {
@@ -305,14 +214,27 @@ body:has(#welcome-screen:not([hidden])):after {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 40% 68% at 15% 42%, #ffe9a242, transparent),
+    radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
 }
-[data-end="won"] .end-card {
-  animation: settle 0.22s ease-out both;
+@media (prefers-reduced-motion: no-preference) {
+  .end-overlay:not([hidden]) .end-card {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
+    animation: gather 220ms steps(7, end);
+  }
+  @keyframes gather {
+    from {
+      mask-position: 0 46.66667%;
+      opacity: 0.45;
+    }
+    to {
+      mask-position: 0 0;
+      opacity: 1;
+    }
+  }
 }
 [data-end="won"] .relic-crest {
-  filter: drop-shadow(0 3px #281208) drop-shadow(0 0 18px #ffc2508f);
+  filter: var(--old-metal) drop-shadow(0 3px #281208);
   animation: lift-cup 0.24s ease-out both;
 }
 @keyframes lift-cup {
@@ -322,17 +244,15 @@ body:has(#welcome-screen:not([hidden])):after {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  body:after {
-    display: none;
-  }
+  .welcome-screen,
   .welcome-screen *,
+  .options-menu,
   .options-menu *,
   .scene-fade,
   .scene-fade *,
   .end-overlay,
   .end-overlay *,
-  .boot-screen *,
-  body:after {
+  .boot-screen * {
     animation: none !important;
     transition: none !important;
   }
@@ -355,34 +275,17 @@ body:has(#welcome-screen:not([hidden])):after {
   align-self: center;
 }
 
-.options-menu > .iron-sign {
-  z-index: 1;
-}
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-title {
   font-size: 65px;
 }
-.threshold.gate {
-  background-color: #120908ad;
-}
-body:has(#welcome-biome-picker:not([hidden])):after {
-  display: none;
-}
+
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) #welcome-content {
-  box-shadow: inset 0 0 15vh color-mix(in srgb, var(--cast) 47%, transparent);
+  box-shadow: inset 0 0 15vh var(--ground);
 }
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) .welcome-biome-picker:before {
-  filter: drop-shadow(0 5px 14px #000) drop-shadow(0 0 20px var(--cast));
+  filter: var(--old-metal) drop-shadow(0 5px 14px #000);
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-engine-mode="play"] .options-menu {
-    transition:
-      opacity 130ms,
-      display 130ms allow-discrete;
-  }
-  [data-engine-mode="play"] .options-menu[hidden] {
-    opacity: 0;
-    pointer-events: none;
-  }
   .scene-fade:not(.is-opaque):not([hidden]) {
     animation: unbar 0.275s ease-in both;
   }
@@ -435,11 +338,165 @@ body[data-biome-id] .scene-loader {
       opacity: 0.45;
     }
   }
-  .scene-fade.is-opaque:not(:has(.scene-loader:not([hidden]))) {
-    background: linear-gradient(90deg, #030303 49.8%, #4a2e17 50%, #030303 50.2%);
+  .scene-fade:not(:has(.scene-loader:not([hidden]))) {
+    background:
+      linear-gradient(90deg, #100a05ca 49.8%, #a8775a 50%, #100a05ca 50.2%),
+      url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
+      #090604;
   }
   .app-shell[data-run-intro="true"]:not([data-intro-reveal]) .uc-intro {
     transition: transform 0.23s ease-in;
     transform: perspective(700px) rotateX(36deg) translateY(14%) scale(0.75);
+  }
+}
+
+.app-shell[data-crossing] :is(.play-hud, .reticle, .touch-controls) {
+  opacity: 0;
+  transition: opacity 210ms;
+}
+
+/* One sheet of chipped cells cuts the real, outgoing surface. Display
+   stays discrete until the last frame. Hidden controls never catch clicks. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .end-overlay,
+    .pickup-feedback,
+    .status-chip,
+    .biome-event-status,
+    .interaction-prompt,
+    .uc-slip,
+    .uc-help,
+    .settings-page
+  ),
+  [data-engine-mode="play"] .options-menu.is-closing {
+    transition: display var(--ash-time, 280ms) allow-discrete;
+  }
+  :is(.play-objective, .pickup-feedback, .status-chip, .interaction-prompt, .biome-event-status) {
+    --ash-time: 200ms;
+    --pull: 4px;
+  }
+  .welcome-biome-picker,
+  .welcome-profile,
+  .settings-page {
+    --pull: -19px;
+  }
+  .welcome-home {
+    --pull: 21px;
+  }
+  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .settings-page,
+    .options-menu,
+    .end-overlay,
+    .interaction-prompt
+  )[hidden] {
+    interactivity: inert;
+  }
+  .end-overlay[data-end][hidden],
+  [data-engine-mode="play"] .options-menu[hidden] {
+    pointer-events: none;
+    background: transparent;
+    & * {
+      pointer-events: none !important;
+    }
+    & :is(.options-backdrop, .end-stage) {
+      opacity: 0;
+    }
+  }
+  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .status-chip,
+    .biome-event-status,
+    .interaction-prompt,
+    .uc-slip,
+    .uc-help,
+    .settings-page
+  )[hidden],
+  .play-objective.is-fading,
+  .pickup-feedback:not(.is-active),
+  [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
+  .end-overlay[hidden] .end-card,
+  .folding-plan {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
+    animation: fracture var(--ash-time, 280ms) steps(15, end) both;
+    pointer-events: none !important;
+    & * {
+      pointer-events: none !important;
+    }
+  }
+  .settings-page[hidden] {
+    position: absolute;
+    inset: 115px 50px auto;
+  }
+  .play-objective.is-fading {
+    opacity: 1;
+    transform: translateX(-50%);
+    transition: none;
+  }
+  .pickup-feedback:not(.is-active) {
+    transform: translateX(-50%);
+  }
+  .folding-plan {
+    --ash-time: 230ms;
+    --pull: -12px;
+  }
+  @keyframes fracture {
+    0% {
+      mask-position: 0 0;
+      translate: 0 0;
+    }
+    100% {
+      mask-position: 0 100%;
+      opacity: 0;
+      translate: var(--pull, 5px) var(--drift);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .options-menu.is-closing,
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .end-overlay,
+    .status-chip,
+    .interaction-prompt
+  ) {
+    transition:
+      opacity 100ms,
+      display 100ms allow-discrete !important;
+    &[hidden] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+}
+
+.material-flakes {
+  position: fixed;
+  inset: 0;
+  z-index: 198;
+  pointer-events: none;
+}
+.material-flakes i {
+  position: absolute;
+  background: var(--metal-mid);
+  clip-path: polygon(0 0, 100% 25%, 65% 100%, 15% 75%);
+}
+.material-flakes i:nth-child(3n) {
+  background: var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .material-flakes {
+    display: none;
   }
 }

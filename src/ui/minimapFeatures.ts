@@ -10,6 +10,7 @@ export interface MinimapCell {
 export interface MinimapEnemy {
   cell: MinimapCell;
   tier: number;
+  height?: number;
 }
 
 /** Gate-key quest pickup marker. */

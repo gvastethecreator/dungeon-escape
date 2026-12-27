@@ -1,4 +1,4 @@
-import { actionNames, movementAction } from "../input/actionNames";
+import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
 import { navigateMenu, wrapMenuTab } from "./MenuInput";
@@ -60,8 +60,15 @@ export function bindPlayInput(ports: PlayInputPorts) {
     } else if (pause.open) {
       if (ports.closeEditorToolDrawers()) return;
       if (pause.openedByPointerUnlock) return;
-      if (elements.shell.dataset.pausePane === "settings") pause.setPane("menu");
-      else pause.resume();
+      if (elements.shell.dataset.pausePane === "settings") {
+        const advanced = elements.optionsCard.querySelector<HTMLButtonElement>(
+          '#control-settings:not([hidden]) #control-advanced[aria-expanded="true"]',
+        );
+        if (advanced) {
+          advanced.click();
+          advanced.focus();
+        } else pause.setPane("menu");
+      } else pause.resume();
     } else if (session.mapExpanded) {
       ports.toggleMap(false);
     } else if (session.playable) {
@@ -183,19 +190,6 @@ export function bindPlayInput(ports: PlayInputPorts) {
 }
 
 export function syncControlLabels(mapExpanded: boolean): void {
-  const action = actionNames[movementAction];
-  const movement = document.getElementById("movement-name")!;
-  movement.textContent =
-    controls.actionLabel("run") +
-    " " +
-    actionNames.run +
-    " · " +
-    controls.actionLabel(movementAction)?.replaceAll(" / ", "/") +
-    " " +
-    action;
-  const description = `${controls.actionLabel("dash")} · Hold to crouch · Dash and slide share a charge`;
-  elements.dashMeter.setAttribute("aria-label", description);
-  elements.dashMeter.title = description;
   document.querySelector<HTMLElement>(".touch-look [data-move=dash]")!.textContent =
     actionNames.dash;
   const map = controls.actionLabel("map")!;

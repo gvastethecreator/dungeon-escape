@@ -11,7 +11,10 @@ describe("map load cover and yields", () => {
     expect(main).toContain("function isMapLoadCovered");
     expect(main).toContain("function yieldToEventLoop");
     expect(main).toContain("generateDungeonBuildWithYield");
-    expect(main).toContain("if (isMapLoadCovered()) await yieldMapLoadFrame()");
+    expect(main).toContain("if (gateTransitionPending) return yieldToEventLoop()");
+    expect(main).toMatch(
+      /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < 12\) return;\s*await yieldMapLoadFrame\(\);/,
+    );
     expect(main).toContain("COPY.status.preparingDungeon");
     expect(world).toContain("this.buildResidentEnemyRuntime(dungeon)");
     expect(world).toMatch(

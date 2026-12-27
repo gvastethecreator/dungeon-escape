@@ -11,6 +11,7 @@ import {
   type MenuAction,
   type PlayerAction,
 } from "../input";
+import { turnPanel } from "./Threshold";
 import { controls } from "./Controls";
 import { setToggleValue } from "./toggleValue";
 
@@ -49,12 +50,20 @@ export function bindSettingsPages(
   syncSensitivity: () => void,
   setStatus: (message: string) => void,
 ) {
-  const tabs = document.querySelectorAll<HTMLButtonElement>("[data-settings-page]");
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-settings-page]"));
+  const advanced = document.querySelector<HTMLButtonElement>("#control-advanced")!;
+  const tuning = document.querySelector<HTMLElement>("#control-tuning")!;
+  advanced.addEventListener("click", () => {
+    tuning.hidden = !tuning.hidden;
+    advanced.setAttribute("aria-expanded", String(!tuning.hidden));
+    if (!tuning.hidden) turnPanel(tuning);
+  });
   const profileGroup = document.querySelector<HTMLElement>(".control-profiles")!;
   const invert = document.querySelector<HTMLButtonElement>("#invert-y")!;
   const rumble = document.querySelector<HTMLButtonElement>("#rumble")!;
   const deadZone = document.querySelector<HTMLInputElement>("#stick-dead-zone")!;
   const deadZoneValue = document.querySelector<HTMLOutputElement>("#dead-zone-value")!;
+  const guideTitle = document.querySelector<HTMLElement>("#guide-profile")!;
   const playList = document.querySelector<HTMLElement>("#play-bindings")!;
   const menuList = document.querySelector<HTMLElement>("#menu-bindings")!;
   const buttons = INPUT_PROFILES.map((profile) => {
@@ -95,6 +104,7 @@ export function bindSettingsPages(
   }
   function syncProfile() {
     const { profile } = controls.read();
+    guideTitle.textContent = profiles[profile];
     playList.classList.toggle("pad", profile === "gamepad");
     menuList.classList.toggle("pad", profile === "gamepad");
     buttons.forEach((button, i) =>
@@ -114,11 +124,16 @@ export function bindSettingsPages(
   deadZone.addEventListener("input", () => save({ stickDeadZone: deadZone.valueAsNumber / 100 }));
   for (const tab of tabs)
     tab.addEventListener("click", () => {
+      const active = tabs.findIndex((other) => other.getAttribute("aria-pressed") === "true");
+      const next = tabs.indexOf(tab);
+      if (next === active) return;
       for (const other of tabs) {
         other.setAttribute("aria-pressed", String(other === tab));
         document.getElementById(other.getAttribute("aria-controls")!)!.hidden = other !== tab;
       }
-      if (tab.dataset.settingsPage === "controls") syncProfile();
+      if (tab.dataset.settingsPage === "controls" || tab.dataset.settingsPage === "guide")
+        syncProfile();
+      turnPanel(document.getElementById(tab.getAttribute("aria-controls")!)!, next < active);
     });
   window.addEventListener("gamepadconnected", syncProfile);
   window.addEventListener("gamepaddisconnected", syncProfile);

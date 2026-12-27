@@ -1,3 +1,5 @@
+import { isSupply } from "../game/ItemRules";
+
 /**
  * Idle bob / signal pulse and collect fly motion for pickups.
  * Collect eligibility stays on InteractionReach.
@@ -15,6 +17,7 @@ export const PICKUP_COLLECT_RISE_END = 0.23;
 const pickupPlayerLocal = new THREE.Vector3();
 
 export interface PickupMotionFrame {
+  gateOpen?: boolean;
   player: THREE.Vector3Like;
   elapsed: number;
   reduced?: boolean;
@@ -88,11 +91,14 @@ export function updateCollectedPickupMotion(
     const near = draw * move;
     const dip = ease(draw, 0.56, 1) * move;
     const reach = Math.min(1, distance / 1.55);
-    const side = 0.25 * near + 0.16 * dip;
+    const aside = frame.gateOpen ? ease(t, 0, 0.19) : 0;
+    const side = 0.25 * near + 0.16 * dip + 0.64 * aside;
     key.visible = draw < 1;
     key.position.set(
       dx * 0.78 * near + dz * side,
-      1.39 + move * (0.064 * strike - 0.074 * ease(t, 0, 0.15) + 0.12 * near - 1.29 * dip),
+      1.39 -
+        0.28 * aside +
+        move * (0.064 * strike - 0.074 * ease(t, 0, 0.15) + 0.12 * near - 1.29 * dip),
       dz * 0.78 * near - dx * side,
     );
     const watches = signal.lens || pickup.keyId === "bone";
@@ -108,7 +114,7 @@ export function updateCollectedPickupMotion(
       (iron ? -1.57 * ease(t, 0.36, 0.51) * (1 - draw) * move : 0) - 0.54 * near,
       "YXZ",
     );
-    key.scale.setScalar(reach);
+    key.scale.setScalar(reach * (1 - 0.42 * aside));
     if (signal.lens) {
       signal.lens.position.x = 0;
       signal.lens.scale.y = 1 - move * 0.97 * ease(t, 0.19, 0.29);
@@ -116,7 +122,7 @@ export function updateCollectedPickupMotion(
     burst.play(
       t,
       yaw,
-      reduce,
+      reduce || (royal && !!frame.gateOpen),
       frame.targets ?? [],
       pickup.object.position,
       distance,
@@ -260,12 +266,16 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       assembly.rotation.y = yaw + (1 - far) * motion * Math.sin(phase * 0.65) * 0.48;
     }
     assembly.scale.setScalar(Math.min(1, distance / 1.55));
-  } else if (pickup.shotgunSignal) {
+  } else if (pickup.shotgunSignal || isSupply(pickup.kind)) {
     pickup.object.position.y = pickup.baseY;
     pickup.object.rotation.y = Math.atan2(
       frame.player.x - pickup.object.position.x,
       frame.player.z - pickup.object.position.z,
     );
+    if (!pickup.shotgunSignal && !frame.reduced) {
+      pickup.object.rotation.y += 0.26 * Math.sin(frame.elapsed * 1.4);
+      pickup.object.position.y += 0.024 * Math.sin(frame.elapsed * 2);
+    }
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;

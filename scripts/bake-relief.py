@@ -213,7 +213,9 @@ if __name__ == "__main__":
             raise ValueError(biome)
         for name in ("floor", "wall", "ceiling", "door"):
             surface(ASSETS / "textures/biomes" / biome, name)
-        atlas(ASSETS / f"sprites/enemies-v8/biomes/{biome}-enemies.webp", (320, 1760), "enemies")
+        # Ancient mixes two sprite sizes. skill/floor.py writes relief alongside colour.
+        if biome != "ancient":
+            atlas(ASSETS / f"sprites/enemies-v8/biomes/{biome}-enemies.webp", (320, 1760), "enemies")
         atlas(ASSETS / f"sprites/biome-props-v2/{biome}-props.webp", (896, 512), "props")
     if not sys.argv[1:]:
         atlas(ASSETS / "sprites/iron-ash-items.webp", (887, 443), "items")

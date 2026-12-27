@@ -20,6 +20,7 @@ import {
 export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
   vortex?: number;
+  gateDraft?: number;
   shot?: number;
   phoenixAge?: number;
   moodId?: string;
@@ -300,6 +301,15 @@ export class FixedSceneEffects {
           const push =
             age < 0 ? -(age + 1) * 0.65 : 1.3 * Math.max(0, 1 - Math.abs(age - travel - 0.12) * 4);
           effect.flame.rotateX(push);
+        }
+        if (frame.gateDraft && frame.gateBeam) {
+          const gate = frame.gateBeam.position;
+          const dx = this.flamePosition.x - gate.x,
+            dz = this.flamePosition.z - gate.z;
+          const weight = frame.gateDraft * Math.max(0, 1 - Math.hypot(dx, dz) / 8);
+          effect.flame.rotateZ(
+            -weight * 0.85 * Math.sign(dx * (viewer.z - gate.z) - dz * (viewer.x - gate.x)),
+          );
         }
         if (frame.vortex) effect.flame.rotateZ(0.41 * Math.sin(frame.vortex * 4.7));
       }

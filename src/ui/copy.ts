@@ -1,3 +1,4 @@
+import { RELICS } from "../game/ItemRules";
 import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
 type Label = (action: PlayerAction) => string | null;
@@ -38,15 +39,15 @@ export const COPY = {
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
-    timeFreeze: "Time Freeze",
-    luminousWard: "Ward Stone",
-    annihilationPulse: "Pulse Relic",
-    cullBrand: "Cull Brand",
+    timeFreeze: RELICS["time-freeze"][0],
+    luminousWard: RELICS["luminous-ward"][0],
+    annihilationPulse: RELICS["annihilation-pulse"][0],
+    cullBrand: RELICS["cull-brand"][0],
     shotgun: "Pump Shotgun",
     phoenixEgg: "Phoenix Egg",
     map: "Dungeon Map",
-    mobility: "Wayfinder Draught",
-    clarity: "Clear Air",
+    mobility: RELICS["mobility"][0],
+    clarity: RELICS["clarity"][0],
     handTorch: "Wall Torch",
     swarmCurse: "Swarm Curse",
     slowCurse: "Heavy Limbs",
@@ -57,7 +58,6 @@ export const COPY = {
   },
   interaction: {
     "open-chest": "OPEN CHEST",
-    "enter-gate": "ENTER GATE",
     "locked-gate": "GATE LOCKED · 4 KEYS REQUIRED",
     "take-torch": "TAKE TORCH",
     tap: "TAP",
@@ -139,7 +139,6 @@ export const COPY = {
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
-    loseCopy: "The keys remain unbound.",
     loseProgress: (keys: number, total: number, totalSec: number) =>
       `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",
@@ -152,7 +151,7 @@ export const COPY = {
     /** Victory CTA after Hall save when a harder biome remains. */
     nextBiome: (label: string) => `Next level · ${label}`,
     /** Victory note after Hall save on the final campaign biome. */
-    finalBiomeSaved: "Final biome cleared. The hall remembers this escape.",
+    finalBiomeSaved: "Final biome cleared.",
   },
   leaderboard: {
     title: "Hall of Escapes",
@@ -163,8 +162,7 @@ export const COPY = {
     namePlaceholder: "Wanderer",
     submit: "Save score",
     saving: "Saving…",
-    saved: (rank: number, score: number) =>
-      `Saved at rank ${rank}. Score ${score.toLocaleString("en-US")}.`,
+    saved: "Score saved.",
     comparisonLoadingTitle: "CHECKING THE HALL",
     comparisonLoading: "Comparing this run with the leaderboard.",
     comparisonEmptyTitle: "FIRST ESCAPE",

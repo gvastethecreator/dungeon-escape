@@ -1,3 +1,4 @@
+import { shotgunLines, phoenixLines } from "./PlayerLines";
 import { MUSIC_ASSET_IDS, type MusicTrack } from "./AudioMusicPolicy";
 
 export type AudioCue =
@@ -122,13 +123,13 @@ const THREAT_PRESENCE_SPATIAL = {
   maxDistance: 19,
   rolloff: 1.45,
 } as const;
-const THREAT_ATTACK_SPATIAL = {
+export const THREAT_ATTACK_SPATIAL = {
   refDistance: 1.25,
   maxDistance: 16,
   rolloff: 1.25,
 } as const;
 
-const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
+export const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
   carrion: { voice: 0.74, attack: 0.72 },
   goblin: { voice: 0.78, attack: 0.76 },
   ghost: { voice: 0.7, attack: 0.68 },
@@ -155,6 +156,7 @@ function buildEnemyThreatAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const kind of CREATURE_VOICES) {
     const gains = CREATURE_GAIN[kind];
+    assets[`ancient-${kind}`] = threatAsset(`ancient-${kind}.opus`, gains.voice, false);
     for (let take = 0; take < 3; take++) {
       assets[`enemy-${kind}-v${take}`] = threatAsset(
         `enemy-${kind}-v${take}.opus`,
@@ -219,9 +221,36 @@ function biomeAccentAssetId(biome: BiomeAudioKey): AudioAssetId {
   return `ambience-biome-${biome}-accent`;
 }
 
+export function layeredBiome(mood: string | null) {
+  return mood === "ancient" || mood === "sunken" || mood === "molten" ? mood : null;
+}
+
+export const SPOT_ANCHORS = [
+  "fire",
+  "fire",
+  "iron",
+  "gate",
+  "stone",
+  "stone",
+  "above",
+  "vent",
+  "distant",
+] as const;
+
 function buildBiomeSoundscapeAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const biome of BIOME_AUDIO_KEYS) {
+    if (layeredBiome(biome)) {
+      SPOT_ANCHORS.forEach((_, i) => {
+        const id = `${biome}-spot${i}`;
+        assets[id] = {
+          file: id + ".opus",
+          group: "ambience",
+          gain: BIOME_ACCENT_GAIN[biome],
+          spatial: { refDistance: 3, maxDistance: 24, rolloff: 0.85 },
+        };
+      });
+    }
     assets[biomeAmbienceAssetId(biome)] = {
       file: `ambience-${biome}.opus`,
       group: "ambience",
@@ -268,6 +297,12 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
 const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "ambience-cave": { file: "ambience-cave.opus", group: "ambience", gain: 0.7 },
   ...buildBiomeSoundscapeAssets(),
+  ...Object.fromEntries(
+    [...shotgunLines, ...phoenixLines].map((id) => [
+      id,
+      { file: id + ".opus", group: "sfx" as const, gain: 0.52 },
+    ]),
+  ),
   "torch-crackle": {
     file: "torch-crackle.opus",
     group: "ambience",
@@ -374,10 +409,10 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "pickup-spin-curse-v2": pickupAsset("pickup-spin-curse-v2.opus", 0.7),
   "power-annihilation-pulse": pickupAsset("power-annihilation-pulse.opus", 0.9),
   "power-cull-brand-kill": pickupAsset("power-cull-brand-kill.opus", 0.84),
-  "shotgun-fire": pickupAsset("shotgun-fire.opus", 0.8),
-  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.63),
+  "shotgun-fire": pickupAsset("shotgun-fire.opus", 1.03),
+  "shotgun-pump": pickupAsset("shotgun-pump.opus", 0.82),
   "shotgun-dry": pickupAsset("shotgun-dry.opus", 0.61),
-  "shotgun-last": pickupAsset("shotgun-last.opus", 0.63),
+  "shotgun-last": pickupAsset("shotgun-last.opus", 0.82),
   "shotgun-shell": pickupAsset("shotgun-shell.opus", 0.47),
   "power-phoenix-revive": pickupAsset("power-phoenix-revive.opus", 0.88),
   "enemy-growl": {

@@ -1,0 +1,220 @@
+import { ITEM_RULES, RELICS, type Relic } from "../game/ItemRules";
+import type { DungeonWorld } from "../world/DungeonWorld";
+import type { GameAudio } from "../audio/GameAudio";
+
+// Provisional material Foley from the local library. No additional audio graph.
+const sounds = {
+  flesh: "moss",
+  glass: "ice",
+  stone: "stone",
+  bone: "land",
+  bronze: "metal",
+  leather: "carpet",
+  paper: "sand",
+  steel: "metal",
+} as const;
+const clocks = [
+  ["time-freeze", "timeFreezeRemaining"],
+  ["luminous-ward", "luminousWardRemaining"],
+  ["mobility", "mobilityBoostRemaining"],
+  ["clarity", "fogClearRemaining"],
+  ["cull-brand", "cullBrandRemaining"],
+] as const;
+const shards = [
+  "0 0,55% 0,43% 28%,54% 47%,0 32%",
+  "55% 0,100% 0,100% 28%,54% 47%,43% 28%",
+  "0 32%,54% 47%,29% 64%,0 71%",
+  "54% 47%,100% 28%,100% 74%,72% 62%",
+  "0 71%,29% 64%,54% 47%,45% 100%,0 100%",
+  "54% 47%,72% 62%,100% 74%,100% 100%,45% 100%",
+];
+
+function element(parent: HTMLElement, cls: string) {
+  const node = document.createElement("div");
+  node.className = cls;
+  parent.append(node);
+  return node;
+}
+
+export class ItemBreaks {
+  private readonly root = element(document.body, "item-break");
+  private readonly line = element(this.root, "break-line");
+  private readonly pieces = element(this.root, "break-pieces");
+  private readonly pending: Relic[] = [];
+  private readonly previous = new Float32Array(clocks.length);
+  private shown?: Relic;
+  private left = 0;
+  private wasArmed = false;
+  private lastShells = 0;
+
+  private jam = 0;
+  private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  constructor(private readonly audio: GameAudio) {
+    this.line.setAttribute("role", "status");
+    this.pieces.setAttribute("aria-hidden", "true");
+  }
+  reset(world: DungeonWorld) {
+    this.previous.fill(0);
+    this.wasArmed = world.isShotgunEquipped;
+    this.lastShells = world.shotgunShells;
+    this.left = this.jam = 0;
+    this.pending.length = 0;
+
+    this.line.textContent = "";
+    this.draw();
+  }
+  private draw(kind?: Relic) {
+    this.shown = kind;
+    this.pieces.replaceChildren();
+    if (!kind) return;
+    const [, material, icon] = RELICS[kind];
+    const spread = {
+      flesh: 0.62,
+      glass: 1.32,
+      stone: 0.53,
+      bone: 0.9,
+      bronze: 0.74,
+      paper: 1.14,
+      leather: 0.8,
+      steel: 1,
+    }[material];
+    const fall = {
+      flesh: 530,
+      glass: 620,
+      stone: 425,
+      bone: 545,
+      bronze: 460,
+      paper: 970,
+      leather: 710,
+      steel: 460,
+    }[material];
+    if (!icon) return;
+    for (const [i, clip] of shards.entries()) {
+      const part = element(this.pieces, "break-fragment");
+      part.style.backgroundImage = "url(/assets/ui/pickup-icons/" + icon + ".webp)";
+      part.style.clipPath = "polygon(" + clip + ")";
+      const dx = (i % 2 ? 1 : -1) * (i < 2 ? 24 : 38);
+      const dy = (Math.floor(i / 2) - 1) * 30;
+      const move = (n: number, y: number) =>
+        "translate(" +
+        Math.round(dx * n * spread) +
+        "px," +
+        Math.round(dy * n + y) +
+        "px) rotate(" +
+        Math.round(dx * n) +
+        "deg)";
+      if (this.left > 0 && !this.reduced.matches) {
+        part.animate(
+          [
+            { transform: move(0.08, 0) },
+            { transform: move(0.16, -5), offset: 0.18 },
+            { transform: move(0.9, -12), offset: 0.46 },
+            { transform: move(material === "paper" ? 0.42 : 1.36, 22), opacity: 1, offset: 0.68 },
+            { transform: move(1.8, 188), opacity: 0 },
+          ],
+          { duration: fall + i * 27, fill: "forwards" },
+        );
+      } else if (this.reduced.matches) part.style.transform = move(this.left ? 0.38 : 0.085, 0);
+      else
+        part.animate([{ transform: move(0.016, 0) }, { transform: move(0.094, 0) }], {
+          duration: ITEM_RULES.warning * 1000,
+          fill: "forwards",
+          easing: "steps(5)",
+        });
+    }
+    if (!this.left || this.reduced.matches) return;
+    for (let i = 0; i < 16; i++) {
+      const dust = element(this.pieces, "break-dust");
+      dust.animate(
+        [
+          { transform: "translate(0,0)", opacity: 1 },
+          {
+            transform:
+              "translate(" + Math.round(84 * Math.sin(8 * i)) + "px," + (i * 6 - 67) + "px)",
+            opacity: 0,
+          },
+        ],
+        { duration: 440 + 25 * i, delay: 105, fill: "both" },
+      );
+    }
+  }
+  queue(kind: Relic) {
+    this.pending.push(kind);
+    this.advance(0);
+  }
+  private advance(delta: number) {
+    if (this.left > 0) {
+      this.left -= delta;
+      if (this.left > 0) return;
+      this.left = 0;
+      this.line.textContent = "";
+      this.draw();
+    }
+    const kind = this.pending.shift();
+    if (!kind) return;
+    this.left = 1.55;
+    const [name, material] = RELICS[kind];
+    this.line.textContent = name + " has broken";
+    this.line.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }],
+      1550,
+    );
+    if (kind === "phoenix-egg" || kind === "shotgun") {
+      this.draw();
+      return;
+    }
+    this.draw(kind);
+    const sound = sounds[material];
+    if (sound === "land") this.audio.play(sound);
+    else this.audio.playFootstep(sound, 1.35);
+  }
+  cross(world: DungeonWorld) {
+    if (world.isShotgunEquipped) {
+      this.jam = 0.018;
+      this.audio.playShotgunDry(world.gatePosition);
+      this.queue("shotgun");
+    }
+    if (world.isMapRevealed) this.queue("map");
+  }
+  get breakAge() {
+    return this.jam;
+  }
+  frame(delta: number, world: DungeonWorld, playing: boolean, crossing: boolean) {
+    if (!playing && !crossing) {
+      if (!this.root.hidden) this.root.hidden = true;
+      return;
+    }
+    if (this.root.hidden) this.root.hidden = false;
+    this.advance(delta);
+    if (this.jam > 0) {
+      if (this.jam < 0.063 && this.jam + delta >= 0.063)
+        this.audio.play("metal", world.gatePosition);
+      this.jam += delta;
+      if (this.jam > 0.22) this.jam = 0;
+    }
+    if (crossing) {
+      this.wasArmed = false;
+      this.lastShells = 0;
+      return;
+    }
+    const equipped = world.isShotgunEquipped;
+    if (this.wasArmed && !equipped) this.queue("shotgun");
+    if (this.wasArmed && world.shotgunShells > this.lastShells)
+      this.audio.playFootstep("metal", 0.75);
+    this.wasArmed = equipped;
+    this.lastShells = world.shotgunShells;
+    let warning: Relic | undefined;
+    let soonest: number = ITEM_RULES.warning;
+    for (let i = 0; i < clocks.length; i++) {
+      const [kind, key] = clocks[i]!;
+      const t = world[key];
+      if (this.previous[i]! > 0 && t <= 0) this.queue(kind);
+      if (t > 0 && t <= soonest) {
+        soonest = t;
+        warning = kind;
+      }
+      this.previous[i] = t;
+    }
+    if (!this.left && warning !== this.shown) this.draw(warning);
+  }
+}

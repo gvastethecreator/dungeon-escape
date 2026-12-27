@@ -588,9 +588,9 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   objectOccupied: 189,
   solid: 25,
   wallSprite: 67,
-  colliders: 25,
-  reservationsFingerprint: "fnv1a-1a0e6402",
-  fingerprint: "fnv1a-b982efad",
+  colliders: 28,
+  reservationsFingerprint: "fnv1a-e3b705a1",
+  fingerprint: "fnv1a-a9eb1939",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -890,7 +890,8 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        catalogGeometries: 105,
+        // The twin-barrel pickup has two additional moving parts.
+        catalogGeometries: 107,
         doorGeometries: 6,
         materials: 43,
       });

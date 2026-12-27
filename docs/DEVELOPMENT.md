@@ -71,7 +71,7 @@ Campaigns and the Undercroft call the same synchronous TypeScript generator in `
 through `src/dungeon/generateDungeon.ts`. `src/undercroft/` is the map editor behind Custom Run.
 It edits only through `src/dungeon/mapDocument.ts`, and a run plays the document as drawn. `generateDungeonFloors.ts` generates only the requested map from the campaign seed and index. `roomBeats.ts` assigns room roles by ID.
 
-Each map has a bone key, an iron key, an eye key and a crown key. `QuestState` opens the gate when all four distinct IDs have been collected. Each gate loads the next map in a new scene. Campaigns continue into the next biome. Only the last gate ends a campaign. The gate on a custom map ends that run.
+Each map has a bone key, an iron key, an eye key and a crown key. `QuestState` opens the gate when all four distinct IDs have been collected. The player must face the opening and move forward through it. GateWalk freezes play at the threshold and calls the handoff after the leaves close. Jump or Interact skips a previously seen crossing. Campaigns continue into the next biome. Only the last gate ends a campaign. The gate on a custom map ends that run.
 
 `src/main.ts` connects the game to the page. The HUD, input and pause controls live in
 `src/ui/`. Use `src/debug/RendererInspector.ts` to inspect the active renderer.
