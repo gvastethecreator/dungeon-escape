@@ -1723,6 +1723,7 @@ export class DungeonWorld {
     frameDelta = delta,
     viewYaw = 0,
     shellPort?: THREE.Object3D,
+    camera?: THREE.PerspectiveCamera,
   ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
@@ -1813,11 +1814,11 @@ export class DungeonWorld {
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
       this.handLight.copy(handLight ?? viewer);
-      this.updateLocalLight(viewer);
+      this.updateLocalLight(viewer, camera);
     }
   }
 
-  private updateLocalLight(viewer: THREE.Vector3Like): void {
+  private updateLocalLight(viewer: THREE.Vector3Like, camera?: THREE.PerspectiveCamera): void {
     if (!this.dungeon || !this.activeFloorRuntime) return;
     this.localLight.update(
       this.activeFloorRuntime,
@@ -1832,6 +1833,7 @@ export class DungeonWorld {
       this.shotgunFlash,
       this.mirrorLight,
       this.gateOpen ? null : this.exitPosition,
+      camera,
     );
   }
 

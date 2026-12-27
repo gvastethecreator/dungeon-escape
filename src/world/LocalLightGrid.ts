@@ -121,15 +121,12 @@ export class LocalLightGrid {
       this.shadow(light, torch, p.x, p.z, 0.16, p.y + 0.15);
     }
     for (const box of runtime.colliders) {
+      const x = (box.maxX + box.minX) * 0.5;
+      const z = (box.maxZ + box.minZ) * 0.5;
+      // Reject distant props before computing their footprint and distance.
+      if (Math.abs(x - light.x) > 9 || Math.abs(z - light.z) > 9) continue;
       const radius = Math.min(1.2, Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) * 0.4);
-      this.shadow(
-        light,
-        torch,
-        (box.maxX + box.minX) / 2,
-        (box.maxZ + box.minZ) / 2,
-        radius,
-        box.maxY ?? 1,
-      );
+      this.shadow(light, torch, x, z, radius, box.maxY ?? 1);
     }
   }
 
@@ -373,6 +370,7 @@ export class LocalLightGrid {
     muzzleFlash = 0,
     mirrorRemaining = 0,
     gatePosition: THREE.Vector3Like | null = null,
+    camera?: THREE.PerspectiveCamera,
   ): void {
     if (!this.enabled) return;
     const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
@@ -868,6 +866,7 @@ export class LocalLightGrid {
         air.lights,
         air.fine,
         gatePosition,
+        camera,
       );
     this.map.needsUpdate = true;
   }

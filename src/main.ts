@@ -1509,9 +1509,12 @@ function markRendererWarmupReady(
   }
 }
 
-// Submit decoded material maps in small batches while shaders link. Leave
-// render targets and late-loading images to their normal first draw.
-async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
+// Submit decoded material maps in small batches while shaders link.
+async function uploadVisibleMaps(
+  gl: THREE.WebGLRenderer,
+  current: () => boolean,
+  uploaded?: Set<THREE.Texture>,
+) {
   const maps = new Set<THREE.Texture>();
   const seen = new Set<THREE.Material>();
   scene.traverseVisible((object) => {
@@ -1524,6 +1527,7 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
           value instanceof THREE.Texture &&
           !value.isRenderTargetTexture &&
           value.image?.width &&
+          !uploaded?.has(value) &&
           value.version > 0
         ) {
           maps.add(value);
@@ -1531,6 +1535,7 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
       }
     }
   });
+  if (!maps.size) return;
   if (gateTransitionPending) {
     // TextureLoader reports the image before the browser necessarily decodes
     // it. Do that off the draw path instead of blocking texSubImage2D.
@@ -1544,7 +1549,18 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
   }
   let start = performance.now();
   for (const map of maps) {
+    // A large atlas upload can take most of a frame budget on its own.
+    // Give it a separate task from shader linking and other textures.
+    if (
+      gateTransitionPending &&
+      map.image instanceof HTMLImageElement &&
+      map.image.width * map.image.height >= 1024 * 1024
+    ) {
+      await yieldToEventLoop();
+      if (!current()) return;
+    }
     gl.initTexture(map);
+    uploaded?.add(map);
     if (performance.now() - start > (gateTransitionPending ? 3 : 18)) {
       await yieldMapLoadFrame();
       if (!current()) return;
@@ -1601,6 +1617,9 @@ function startRendererWarmup(
             (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
           typeof renderer.compileAsync === "function"
         ) {
+          const uploaded =
+            gateTransitionPending && webGlRenderer ? new Set<THREE.Texture>() : undefined;
+          const current = () => isCurrentRendererWarmup(sequence, trace);
           const [composite] = await Promise.all([
             compositeReady,
             gateTransitionPending && webGlRenderer
@@ -1612,10 +1631,13 @@ function startRendererWarmup(
                   () => isCurrentRendererWarmup(sequence, trace),
                 )
               : povPost.compileAsync(renderer, scene, camera),
-            webGlRenderer &&
-              uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
+            webGlRenderer && uploadVisibleMaps(webGlRenderer, current, uploaded),
           ]);
           if (composite) throw composite.error;
+          // Prop and creature atlases can finish loading while shaders link.
+          // Catch them before they all upload in the first scene draw.
+          if (uploaded && webGlRenderer && current())
+            await uploadVisibleMaps(webGlRenderer, current, uploaded);
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         // Frames during async compilation hide unequipped hands. Restore them
@@ -4213,7 +4235,15 @@ function frame(now: number): void {
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
-    world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
+    world.updateEffects(
+      delta,
+      playerPosition,
+      handLight,
+      frameDelta,
+      yaw,
+      playView.shellPort,
+      deathBlood.running ? undefined : camera,
+    );
     world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
     const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
     const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);

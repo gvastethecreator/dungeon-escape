@@ -10,14 +10,14 @@ import type { Emitter } from "../systems/LightVolume";
 
 const columns = 12;
 const rows = 8;
+const floatsPerVertex = 9;
 const stride = (columns + 1) * (rows + 1);
 
 // One transient receiver mesh per atlas. The columns follow rays from the
 // light through the sprite. Insert a vertex row at the floor/wall crease.
 class Receiver {
-  private readonly vertices: THREE.BufferAttribute;
-  private readonly uv: THREE.BufferAttribute;
-  private readonly tint: THREE.BufferAttribute;
+  private readonly data: Float32Array;
+  private readonly buffer: THREE.InterleavedBuffer;
   private readonly openGround = new Float64Array(rows + 1);
   private readonly openAltitude = new Float64Array(rows + 1);
   private readonly openAlpha = new Float64Array(rows + 1);
@@ -27,11 +27,11 @@ class Receiver {
     // Reserve two lights with two penumbra samples per actor. All seats
     // sharing this atlas fit, including reinforcements spawned mid-fight.
     const maxSheets = capacity * 4;
-    const attribute = (size: number) =>
-      new THREE.BufferAttribute(new Float32Array(stride * maxSheets * size), size);
-    this.vertices = attribute(3);
-    this.uv = attribute(2);
-    this.tint = attribute(4);
+    // Position, UV and opacity always move together. Keep black RGB at
+    // zero and upload only the used prefix in one contiguous write.
+    this.data = new Float32Array(stride * maxSheets * floatsPerVertex);
+    this.buffer = new THREE.InterleavedBuffer(this.data, floatsPerVertex);
+    this.buffer.setUsage(THREE.DynamicDrawUsage);
     const index = new Uint16Array(maxSheets * columns * rows * 6);
     let head = 0;
     for (let i = 0; i < maxSheets; i++)
@@ -47,9 +47,9 @@ class Receiver {
           index[head++] = a + 1;
         }
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    this.geometry.setAttribute("position", this.vertices.setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setAttribute("uv", this.uv.setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setAttribute("color", this.tint.setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute("position", new THREE.InterleavedBufferAttribute(this.buffer, 3, 0));
+    this.geometry.setAttribute("uv", new THREE.InterleavedBufferAttribute(this.buffer, 2, 3));
+    this.geometry.setAttribute("color", new THREE.InterleavedBufferAttribute(this.buffer, 4, 5));
     this.geometry.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicMaterial({
       map,
@@ -68,12 +68,10 @@ class Receiver {
   }
   finish() {
     this.geometry.setDrawRange(0, this.count * columns * rows * 6);
-    if (this.count)
-      for (const a of [this.vertices, this.uv, this.tint]) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, this.count * stride * a.itemSize);
-        a.needsUpdate = true;
-      }
+    if (!this.count) return;
+    this.buffer.clearUpdateRanges();
+    this.buffer.addUpdateRange(0, this.count * stride * floatsPerVertex);
+    this.buffer.needsUpdate = true;
   }
   draw(
     actor: EnemyPresentationActor,
@@ -139,14 +137,35 @@ class Receiver {
     const top = y + height * 0.5,
       extent = Math.min(6, Math.max(0, top) * slope);
     const sheets = clip.fine && alpha > 0.12 ? 2 : 1;
+    // The two outer rays bound every column. Only skip a whole projection
+    // when both ends of that expanding strip, including its maximum wall
+    // height, lie outside the same plane. An offscreen caster can still
+    // project into the view.
+    if (clip.planes) {
+      const half = width * 0.5;
+      const far = half + extent * ((half * 0.8) / Math.max(1, d) + (sheets === 1 ? 0 : 0.0225));
+      const rise = Math.max(0, top) * (1 + extent / Math.max(0.6, d));
+      for (const plane of clip.planes) {
+        const n = plane.normal;
+        const across = Math.abs(n.z * dx - n.x * dz);
+        const along = n.x * dx + n.z * dz;
+        const base = n.x * x + n.z * z + n.y * 0.024 + plane.constant;
+        if (
+          base + Math.max(0, n.y * rise) + Math.max(across * half, along * extent + across * far) <
+          -0.01
+        )
+          return;
+      }
+    }
     const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
     // All unobstructed rays have the same depths and fade for this light.
     // Compute them once across the columns and both penumbra samples.
     const maxGround = (top * d) / Math.max(0.01, light.y - top);
     const sourceY = Math.max(0.18, light.y);
+    const data = this.data;
     let openReady = false;
     for (let layer = 0; layer < sheets; layer++) {
-      let offset = this.count++ * stride;
+      let offset = this.count++ * stride * floatsPerVertex;
       for (let col = 0; col <= columns; col++) {
         const f = col / columns;
         const across = (f - 0.5) * width;
@@ -198,14 +217,13 @@ class Receiver {
           const horizontal = 0.5 + (across * cos + (altitude - y) * sin) / atlasWidth;
           const valid =
             horizontal >= -0.001 && horizontal <= 1.001 && h >= -0.001 && h <= 1.001 && hit > 0;
-          this.vertices.setXYZ(offset, sx + vx * ground, 0.024 + rise, sz + vz * ground);
-          this.uv.setXY(
-            offset,
-            u + du * THREE.MathUtils.clamp(horizontal, 0.006, 0.994),
-            v + dv * THREE.MathUtils.clamp(h, 0.006, 0.994),
-          );
-          this.tint.setW(offset, valid ? opacity : 0);
-          offset++;
+          data[offset] = sx + vx * ground;
+          data[offset + 1] = 0.024 + rise;
+          data[offset + 2] = sz + vz * ground;
+          data[offset + 3] = u + du * THREE.MathUtils.clamp(horizontal, 0.006, 0.994);
+          data[offset + 4] = v + dv * THREE.MathUtils.clamp(h, 0.006, 0.994);
+          data[offset + 8] = valid ? opacity : 0;
+          offset += floatsPerVertex;
         }
         if (!wall) openReady = true;
       }
@@ -215,7 +233,10 @@ class Receiver {
 
 export class CastShadows {
   private readonly batches = new Map<THREE.Texture, Receiver>();
-  private readonly blockers = new Set<number>();
+  private readonly frustum = new THREE.Frustum();
+  private readonly clipMatrix = new THREE.Matrix4();
+  planes?: THREE.Plane[];
+  private blockers = new Uint8Array(0);
   private dungeon!: DungeonData;
   private tile = 1;
   fine = true;
@@ -245,7 +266,7 @@ export class CastShadows {
       tz = (vz < 0 ? gz - b : 1 + b - gz) * dz;
     let d = 0;
     while (d < limit) {
-      if (grid[b]?.[a] !== FLOOR || this.blockers.has(b * width + a)) return Math.max(0, d - 0.024);
+      if (grid[b]?.[a] !== FLOOR || this.blockers[b * width + a]) return Math.max(0, d - 0.024);
       if (tx < tz) {
         a += sx;
         d = tx;
@@ -266,18 +287,33 @@ export class CastShadows {
     lights: readonly Emitter[],
     fine: boolean,
     gate: THREE.Vector3Like | null,
+    camera?: THREE.PerspectiveCamera,
   ) {
     const runtime = floor.enemyRuntime;
     if (!runtime) return;
+    this.planes = undefined;
+    if (camera) {
+      camera.updateWorldMatrix(true, false);
+      runtime.root.updateWorldMatrix(true, false);
+      this.clipMatrix
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        .multiply(runtime.root.matrixWorld);
+      this.planes = this.frustum.setFromProjectionMatrix(
+        this.clipMatrix,
+        camera.coordinateSystem,
+      ).planes;
+    }
     this.dungeon = dungeon;
     this.tile = tile;
     this.fine = fine;
-    this.blockers.clear();
-    const block = (p: THREE.Vector3Like) =>
-      this.blockers.add(
-        Math.floor(p.x / tile + dungeon.width * 0.5) +
-          Math.floor(p.z / tile + dungeon.height * 0.5) * dungeon.width,
-      );
+    const cells = dungeon.width * dungeon.height;
+    if (this.blockers.length !== cells) this.blockers = new Uint8Array(cells);
+    else this.blockers.fill(0);
+    const block = (p: THREE.Vector3Like) => {
+      const x = Math.floor(p.x / tile + dungeon.width * 0.5);
+      const z = Math.floor(p.z / tile + dungeon.height * 0.5);
+      this.blockers[z * dungeon.width + x] = 1;
+    };
     for (const door of floor.doors) if (door.openness < 0.75) block(door.root.position);
     if (gate) block(gate);
     for (const batch of this.batches.values()) batch.count = 0;
