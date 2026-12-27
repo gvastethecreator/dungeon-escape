@@ -8,7 +8,7 @@ const worldSource = [
 ].join("\n");
 const assetSource = await Bun.file(new URL("../src/world/AssetLibrary.ts", import.meta.url)).text();
 
-describe("flat wall sprite material contract", () => {
+describe("wall sprite material contract", () => {
   test("ships every derived atlas companion", async () => {
     for (const kind of ["depth", "normal", "rough"]) {
       const file = Bun.file(
@@ -19,8 +19,9 @@ describe("flat wall sprite material contract", () => {
     }
   });
 
-  test("keeps square atlas cells flat and uniformly scaled", () => {
-    expect(worldSource).toContain("new THREE.PlaneGeometry(2.3, 2.3)");
+  test("keeps square atlas cells uniformly scaled with a raised border", () => {
+    expect(worldSource).toContain("new THREE.PlaneGeometry(2.3, 2.3, 24, 24)");
+    expect(worldSource).toContain("p.setZ(i, edge > 1.1 ? 0 : edge > 0.95 ? 0.085 : 0.018)");
     expect(worldSource).toContain("new THREE.Vector3(1, 1, 1)");
     expect(worldSource).not.toContain("createPictureFrameGeometry");
     expect(worldSource).not.toContain("wall decor dimensional frames");
