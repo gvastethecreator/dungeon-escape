@@ -99,7 +99,7 @@ describe("biome sprite decor atlas", () => {
     expect(staticSceneSource).toContain("BIOME_WALL_DECOR_EMISSIVE_INTENSITY = 0.9");
     expect(staticSceneSource).toContain("emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY");
     expect(staticSceneSource).toContain(
-      'emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045',
+      'emissiveIntensity: placement === "ceiling-hanging" ? 0 : 0.045',
     );
     expect(staticSceneSource).toContain(
       'material.userData.mapBlend = "authored-v2-biome-surface-tone-v7"',

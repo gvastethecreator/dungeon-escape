@@ -278,6 +278,9 @@ export class DungeonWorld {
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
   private readonly localLight = new LocalLightGrid();
+  get airLight(): Pick<LocalLightGrid, "sampleAir"> {
+    return this.localLight;
+  }
   private readonly handLight = new THREE.Vector3();
   private readonly surfaceMaterials: ReturnType<typeof createRoomSurfaceMaterials>;
   private readonly textureLifecycle: DungeonWorldTextureLifecycle;
@@ -475,6 +478,7 @@ export class DungeonWorld {
       assets: this.assets,
       materials: this.materials,
       surfaceMaterials: this.surfaceMaterials,
+      lightGrid: this.localLight,
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
       resourceCatalog: this.staticResourceCatalog,

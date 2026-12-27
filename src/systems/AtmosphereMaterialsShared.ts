@@ -50,6 +50,8 @@ export interface BiomeParticleUniformHandles {
   uWallHeight: { value: number };
   uViewer: { value: THREE.Vector3 };
   uWake: { value: number };
+  uDraft: { value: number };
+  uLamp: { value: THREE.Color };
 }
 
 export type BiomeParticleMaterial = THREE.ShaderMaterial | PointsNodeMaterial;

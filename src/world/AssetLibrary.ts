@@ -1,3 +1,4 @@
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { textureHasRenderableImage } from "../systems/TextureSmoothing";
@@ -7,6 +8,7 @@ import {
   liftTextureRoughnessSource,
   registerTextureSource,
   resolveTextureSource,
+  type SeamMode,
 } from "./TextureTreatment";
 import {
   ENEMY_ANIMATIONS,
@@ -22,9 +24,6 @@ import { uncannyWallAtlasUrl } from "./UncannyWallCatalog.generated";
 const sheets = new WeakMap<THREE.Texture, THREE.Texture>();
 export function spriteRelief(map: THREE.Texture): THREE.Texture | null {
   return sheets.get(map) ?? null;
-}
-export function hasRelief(mood: string): boolean {
-  return mood === "ancient" || mood === "frost" || mood === "backrooms";
 }
 
 export interface AtlasFrame {
@@ -94,7 +93,7 @@ function completeTextureLoad(
 function pixelTexture(
   source: string,
   colorSpace = true,
-  seam: "none" | "mirror" | "edge-blend" = "edge-blend",
+  seam: SeamMode = "edge-blend",
   lifecycle: TextureLoadLifecycle,
   onLoad?: (texture: THREE.Texture) => void,
 ): THREE.Texture {
@@ -181,37 +180,41 @@ function loadBiomeLayer(
   lifecycle: TextureLoadLifecycle,
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
-  // Light edge-blend on every layer with the same ratio keeps wrap borders locked.
-  // (Albedo-only blend was desyncing normal/rough and drawing false tile lines.)
-  const albedo = pixelTexture(
-    biomePath(mood, surface, "albedo"),
-    true,
-    "edge-blend",
-    lifecycle,
-    (loaded) =>
-      liftTextureLuminanceSource(loaded, {
-        targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-        contrast:
-          mood === "backrooms" && surface === "floor"
-            ? 0.78
-            : mood === "obsidian" || mood === "fungal"
-              ? 1.5
-              : 1.35,
-        gamma: 0.82,
-      }),
+  const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
+  const seam =
+    pooled || (surface === "floor" && mood === "obsidian") ? "floor-overlap" : "edge-blend";
+  const albedo = pixelTexture(biomePath(mood, surface, "albedo"), true, seam, lifecycle, (loaded) =>
+    liftTextureLuminanceSource(loaded, {
+      targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
+      contrast: pooled
+        ? 0.79
+        : mood === "backrooms" && surface === "floor"
+          ? 0.78
+          : mood === "obsidian" || mood === "fungal"
+            ? 1.5
+            : 1.35,
+      gamma: 0.82,
+    }),
   );
   const normal = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "normal"), false, "edge-blend", lifecycle);
+    : pixelTexture(biomePath(mood, surface, "normal"), false, seam, lifecycle);
   const rough = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "rough"), false, "edge-blend", lifecycle, (loaded) =>
+    : pixelTexture(biomePath(mood, surface, "rough"), false, seam, lifecycle, (loaded) =>
         liftTextureRoughnessSource(loaded, {
           floor: BIOME_ROUGHNESS_FLOORS[mood][surface],
           gamma: 1,
         }),
       );
-  const depth = compact ? null : dataTexture(biomePath(mood, surface, "depth"), lifecycle);
+  const depth = compact
+    ? null
+    : pixelTexture(
+        biomePath(mood, surface, "depth"),
+        false,
+        seam === "floor-overlap" ? seam : "none",
+        lifecycle,
+      );
   // Shared sampling: linear mips for all layers reduce light shimmer at tile boundaries.
   for (const tex of [albedo, normal, rough, depth].filter(
     (candidate): candidate is THREE.Texture => candidate !== null,
@@ -222,7 +225,8 @@ function loadBiomeLayer(
     tex.generateMipmaps = true;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    // Let the trilinear mip chain integrate small ripples at grazing angles.
+    tex.anisotropy = pooled ? 1 : 4;
   }
   if (normal) normal.colorSpace = THREE.NoColorSpace;
   if (rough) rough.colorSpace = THREE.NoColorSpace;
@@ -304,7 +308,7 @@ export class AssetLibrary {
       w: BIOME_SPRITE_DECOR_ATLAS_SIZE[0],
       h: BIOME_SPRITE_DECOR_ATLAS_SIZE[1],
     });
-    if (hasRelief(mood) && !sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
+    if (!sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
     return map;
   }
 
@@ -351,7 +355,7 @@ export class AssetLibrary {
     const lifecycle = this.loadLifecycle;
     const texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
     const mood = animation.src.split("/").pop()!.split("-")[0]!;
-    if (hasRelief(mood)) this.attachRelief(texture, mood + "-enemies.webp");
+    if (Object.hasOwn(surfaceResponse, mood)) this.attachRelief(texture, mood + "-enemies.webp");
     texture.name = `${animation.src}#shared-animation-atlas`;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;

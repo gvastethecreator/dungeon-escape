@@ -39,6 +39,7 @@ import { registerTslBuilder } from "../systems/TslMaterialModules";
 import {
   applyEnemyBillboardUserData,
   enemyBillboardParams,
+  shaftTint,
   ENEMY_BILLBOARD_SHADER_FACTORY_ID,
   resolveEnemyBiomeMaterialPalette,
   type EnemyBillboardMaterial,
@@ -135,7 +136,7 @@ export function createEnemyBillboardMaterialTsl(
     );
     const shaft = attribute<"vec2">("aShaft", "vec2");
     const edgeLight = max(float(0), dot(shape.xy.mul(2).sub(1), shaft));
-    shaftLight = vec3(0.16, 0.32, 0.55)
+    shaftLight = uniform(shaftTint(mood))
       .mul(edgeLight)
       .mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
     const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
