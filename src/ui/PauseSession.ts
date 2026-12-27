@@ -124,6 +124,9 @@ export class PauseSession {
       return;
     }
     if (run.playing && this.open !== open) audio.setPauseMusic(open);
+    // Switching from the docked editor to play also hides this host. Only
+    // fracture a pause window that the player actually had open.
+    elements.optionsMenu.classList.toggle("is-closing", this.open && !open);
     this.open = open;
     if (open !== input.menuOpen) input.setContext({ menuOpen: open, interactionInReach: false });
     if (open && elements.displayPostFxLab.open) this.setDisplayLabOpen(false, false);

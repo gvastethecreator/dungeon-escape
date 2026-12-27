@@ -379,7 +379,7 @@ body[data-biome-id] .scene-loader {
     .uc-help,
     .settings-page
   ),
-  [data-engine-mode="play"] .options-menu {
+  [data-engine-mode="play"] .options-menu.is-closing {
     transition: display var(--ash-time, 280ms) allow-discrete;
   }
   :is(.play-objective, .pickup-feedback, .status-chip, .interaction-prompt, .biome-event-status) {
@@ -431,7 +431,7 @@ body[data-biome-id] .scene-loader {
   )[hidden],
   .play-objective.is-fading,
   .pickup-feedback:not(.is-active),
-  [data-engine-mode="play"] .options-menu[hidden] .options-card,
+  [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
   .end-overlay[hidden] .end-card,
   .folding-plan {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
@@ -471,7 +471,7 @@ body[data-biome-id] .scene-loader {
 }
 @media (prefers-reduced-motion: reduce) {
   :is(
-    .options-menu,
+    .options-menu.is-closing,
     .welcome-home,
     .welcome-profile,
     .welcome-biome-picker,

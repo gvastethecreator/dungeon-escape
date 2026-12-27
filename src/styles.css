@@ -2277,7 +2277,7 @@ kbd {
   animation: quiver 1.8s steps(6) infinite;
 }
 #gate-compass.aligned {
-  filter: brightness(1.4) drop-shadow(0 0 6px #fcb94f99);
+  filter: var(--old-metal) drop-shadow(0 0 6px #b04735);
 }
 @keyframes quiver {
   25% {
