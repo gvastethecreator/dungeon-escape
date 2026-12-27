@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
-import type { DungeonData } from "../dungeon/types";
+import type { DungeonData, GridCell } from "../dungeon/types";
 import { gateApproach } from "./GatePassage";
 import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
@@ -93,7 +93,26 @@ export class LivingGrowth {
     }
   }
 
-  passage(x: number, z: number, yaw: number, seed: number) {
+  passage(
+    dungeon: DungeonData,
+    tile: number,
+    cell: GridCell,
+    walls: readonly (readonly [number, number])[],
+    rim: (x: number, z: number, yaw: number) => void,
+  ) {
+    const { x: i, y: j } = cell;
+    if (!dungeon.topology?.corridors[j * dungeon.width + i]) return;
+    const seed = i * 73 + j * 107;
+    if (seed % 5) return;
+    const [dx, dz] = walls[seed % walls.length]!;
+    const yaw = Math.atan2(-dx, -dz),
+      p = gridToWorld(dungeon, cell, tile);
+    if (this.mood === "verdant") {
+      rim(p.x + dx * tile * 0.29, p.z + dz * tile * 0.29, yaw);
+      return;
+    }
+    const x = p.x + (dx * tile) / 2,
+      z = p.z + (dz * tile) / 2;
     const h = 0.87 + 0.56 * sin(seed);
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, h, z);
     this.shelves(frame, 0.16 + 0.04 * cos(seed * 7), 3 + (seed % 3));
@@ -103,6 +122,8 @@ export class LivingGrowth {
       power: 2.15,
     });
   }
+
+  constructor(private readonly mood: "verdant" | "fungal") {}
 
   gate(dungeon: DungeonData, tile: number) {
     const { yaw } = gateApproach(dungeon);
