@@ -25,8 +25,6 @@ export function grimVigils(
     anchor.updateMatrix();
     props.append(salvagePart("candles"), anchor.matrix, 0xffefce);
     props.endCell(x, z);
-    debris.trail(x, z, yaw, "remains");
-    debris.endCell(x, z);
     anchor.userData.wicks = wickTips;
     site({ kind: "vigil", x, z, yaw }, anchor);
   }
@@ -40,6 +38,9 @@ export function grimVigils(
     const x = gate.x + 0.78 * s + side * 1.45 * c;
     const z = gate.z + 0.78 * c - side * 1.45 * s;
     candles(x, z, yaw + side * 0.42, side === 1 ? 0.87 : 0.61);
+    // A single drift at each jamb keeps the transparent patches off the threshold.
+    debris.patch(x + 0.3 * s, z + 0.3 * c, yaw + side * 0.42, 1.16);
+    debris.endCell(x, z);
   }
 
   // Keep the votive on the shoulder even where the approach widens into a hall.
@@ -58,7 +59,12 @@ export function grimVigils(
         continue;
       const p = gridToWorld(dungeon, seat, tile);
       const edge = open ? -0.73 : 0.94;
-      candles(p.x + dx * edge, p.z + dy * edge, yaw - (side * Math.PI) / 2, 0.72);
+      const facing = yaw - (side * Math.PI) / 2;
+      p.x += dx * edge;
+      p.z += dy * edge;
+      candles(p.x, p.z, facing, 0.72);
+      debris.trail(p.x, p.z, facing, "remains");
+      debris.endCell(p.x, p.z);
       return;
     }
   }
