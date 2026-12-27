@@ -67,7 +67,7 @@ describe("model budget repairs", () => {
     const { root } = createGate("ancient", materials);
     const leaf = root.getObjectByName("West leaf")!.parent!;
     const metrics = modelMetrics(root);
-    expect(metrics).toEqual({ triangles: 1822, drawCalls: 9, materials: 6 });
+    expect(metrics).toEqual({ triangles: 2566, drawCalls: 9, materials: 6 });
     expect(modelMetrics(root, false, true)).toEqual(metrics);
     expect(metrics.triangles).toBeLessThanOrEqual(3000);
     expect(metrics.drawCalls).toBeLessThanOrEqual(10);

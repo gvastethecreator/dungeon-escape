@@ -6,7 +6,14 @@ export function gateVista() {
   const size = 192;
   const texture = new THREE.DataTexture(new Uint8Array(size * size * 4), size, size);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map: texture, fog: false });
+  // The post pass uses alpha as a near-surface mask. This is a distant
+  // view, even when the player is close to its frame.
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    fog: false,
+    blending: THREE.NoBlending,
+    opacity: 0.1,
+  });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 3.34), material);
   mesh.position.set(0, 1.67, -1.08);
   const color = new THREE.Color();
@@ -51,10 +58,21 @@ export function gateVista() {
           const r = Math.max(a, Math.hypot(a, Math.max(0, h) * 1.24), -h * 0.87);
           const band = Math.floor(10 * r);
           let light = 0.025 + 0.023 * grain;
-          if (r < 0.13) light = 1.6 + grain * 0.25;
-          else if (h < 0 && -h * 0.87 >= a) light = (0.17 + grain * 0.15) * (a < 0.08 ? 2 : 1);
-          else if (r * 10 - band < 0.16) light = 0.52;
+          const mortar = Math.floor(j / 6) % 2;
+          if (r < 0.13) {
+            const distance = Math.max(0, (0.13 - r) * 10);
+            light = 0.42 + distance + grain * 0.06;
+            // A second flight of stairs and a lamp beyond the nearest arch.
+            if (h < -0.03 && a < -h + 0.024) light *= j % 4 === 0 ? 0.82 : 0.25;
+            else if (a < 0.058 && h > -0.033 && Math.hypot(x, Math.max(0, h - 0.023)) < 0.054)
+              light *= 0.13;
+            if (a < 0.009 && h > 0 && h < 0.047) light = h < 0.024 ? 3 : 0.38;
+          } else if (h < 0 && -h * 0.87 >= a) {
+            const seam = j % 7 === 0 || Math.floor((19 * x) / h + mortar * 3) % 7 === 0;
+            light = (seam ? 0.05 : 0.18 + grain * 0.1) * (a < -h * 0.38 ? 1.6 : 1);
+          } else if (r * 10 - band < 0.16) light = 0.29 + 0.12 * grain;
           else if (Math.abs(a - 0.25) < 0.012 && Math.abs(h) < 0.08) light = 2;
+          else if (j % 6 && (i + mortar * 5) % 12) light += 0.027;
           color.copy(hue).multiplyScalar(light);
         }
         color.convertLinearToSRGB();

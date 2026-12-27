@@ -1390,9 +1390,9 @@ export class DungeonWorld {
     if (this.gateRoot) {
       if (this.gateLight) {
         this.gateLight.intensity = this.gateOpen
-          ? 2.5 +
+          ? 7.5 +
             THREE.MathUtils.smoothstep(this.gateTime, 1.5, 2.35) *
-              (14 + Math.sin(this.elapsed * 4.2) * 2)
+              (9 + Math.sin(this.elapsed * 4.2) * 2)
           : this.dungeon?.options.circuit
             ? 10
             : 2.5;

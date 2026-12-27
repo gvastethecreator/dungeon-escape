@@ -34,6 +34,14 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     box(3.84, 1.16, 1.52, 0, 3.82, -0.39),
     box(2.45, 0.08, 1.89, 0, 0.01, -0.16),
   );
+  // Corbels carry the arch out into the ceiling. A staggered bond breaks
+  // up the blind face without making a second opening at the back.
+  stone.push(box(5.12, 0.21, 2.11, 0, 4.29, -0.29), box(0.46, 0.8, 0.35, 0, 3.5, 0.45));
+  for (let i = 0; i < 10; i++) {
+    const shift = i % 2 ? 0.32 : -0.32;
+    for (let j = -1; j <= 1; j++)
+      stone.push(box(1.12, 0.422, 0.082, 1.13 * j + shift * 0.6, 0.22 + i * 0.44, -1.17));
+  }
   for (let i = -4; i <= 4; i++) {
     const a = i * 0.342;
     stone.push(
@@ -47,6 +55,27 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
     for (let i = 0; i < 10; i++)
       stone.push(box(0.77, 0.435, 1.62, side * 1.535, 0.22 + i * 0.44, -0.35));
     for (const y of [0.16, 1.94, 3.91]) stone.push(box(0.84, 0.18, 1.71, side * 1.52, y, -0.33));
+    for (let j = 0; j < 3; j++)
+      stone.push(box(0.74, 0.18, 1.91, side * (1.66 + 0.15 * j), 3.78 + 0.16 * j, -0.31));
+    const insets: THREE.BufferGeometry[] = [];
+    for (const rise of [-1, 1]) {
+      for (const r of [0.09, 0.044])
+        insets.push(
+          new THREE.BoxGeometry(0.028, 2.84 * r, 0.03)
+            .rotateZ((side * rise * Math.PI) / 4)
+            .translate(side * r, 3.49 + rise * r, 0.638),
+        );
+      for (const x of [1.29, 1.59])
+        insets.push(box(0.22, 0.038, 0.14, side * x, 1.08 + rise * 0.69, 0.49));
+    }
+    for (let i = 1; i <= 4; i++) {
+      const a = side * i * 0.342;
+      insets.push(
+        new THREE.BoxGeometry(0.38, 0.036, 0.035)
+          .rotateZ(-a)
+          .translate(1.34 * Math.sin(a), 1.95 + 1.34 * Math.cos(a), 0.569),
+      );
+    }
     const leaf = new THREE.Group();
     leaves.push(leaf);
     const steel: THREE.BufferGeometry[] = [],
@@ -75,7 +104,8 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
       leaf,
       batch(
         [
-          box(0.055, 2.39, 0.04, side * 1.31, 1.57, 0.463),
+          ...insets,
+          box(0.044, 1.72, 0.13, side * 1.31, 1.08, 0.49),
           box(0.082, 0.032, 1.68, side * 1.05, 0.061, -0.09),
         ],
         trim,
@@ -88,7 +118,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   // one small dynamic batch so four keys and both bolts cost one draw.
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
-    const bow = new THREE.TorusGeometry(0.135, 0.038, 4, [6, 4, 10, 8][i]!).rotateY(Math.PI / 2);
+    const bow = new THREE.TorusGeometry(0.135, 0.038, 4, [6, 4, 10, 8][i]!).rotateY(0.74);
     if (i === 2) bow.scale(1, 0.65, 1.3);
     const key = [
       bow,
@@ -104,7 +134,8 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   const metal = m.brass.clone();
   metal.userData.sharedDungeonMaterial = false;
   metal.vertexColors = true;
-  metal.emissive.set(0x603612);
+  metal.emissive.set(0xffb655);
+  metal.emissiveIntensity = 0.42;
   const mechanism = batch(parts, metal);
   const geo = mechanism.geometry;
   const positions = geo.getAttribute("position"),
@@ -142,14 +173,14 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
       const scale = key ? ease(age, 0, 0.09) : 1;
       const x = key
         ? side * (0.54 + gap * 0.76)
-        : side * (0.51 * ease(t, 1.28 + (i - 4) * 0.12, 1.48 + (i - 4) * 0.12) + gap * 0.76);
+        : side * (0.51 * ease(t, 1.28 + (i - 4) * 0.12, 1.48 + (i - 4) * 0.12) + gap * 0.88);
       const y = key ? (i < 2 ? 2.02 : 1.1) : i === 4 ? 2.58 : 0.55;
       const z = key ? 0.52 - 0.34 * travel + (calm ? 0 : 0.58) * (1 - ease(age, 0, 0.23)) : 0.265;
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
         v.fromBufferAttribute(original, j);
         positions.setXYZ(
           j,
-          x + scale * (v.x * c - v.y * s),
+          x + scale * (key ? 1 : 1 - 0.38 * travel) * (v.x * c - v.y * s),
           y + scale * (v.y * c + v.x * s),
           z + scale * v.z,
         );
@@ -162,6 +193,10 @@ export function createGate(biome: BiomeId, m: DungeonMaterials) {
   pose(0, 0, false);
   root.userData.pose = pose;
   root.userData.vista = vista.paint;
+  root.userData.advance = (t: number) => {
+    // Keep the distant landscape in view once the jambs are behind the eye.
+    vista.mesh.scale.setScalar(1 - 0.33 * ease(t, 0.86, 1.76));
+  };
   root.userData.travel = 0;
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
@@ -185,6 +220,7 @@ export function updateGate(root: THREE.Group, dt: number, calm = false) {
   );
 }
 export function closeGate(root: THREE.Group, t: number) {
+  root.userData.advance(t);
   root.userData.pose(2.85, 1 - ease(t, 1.32, 1.86), true);
 }
 

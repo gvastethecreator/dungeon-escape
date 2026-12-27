@@ -1669,7 +1669,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
   walk.active = false;
-  delete elements.shell.dataset.crossing;
+  if (!gateTransitionPending) delete elements.shell.dataset.crossing;
   if (engineMode === "play" && !welcomeOpen && !gateTransitionPending) setMusicBed("descent");
   controller.setEnabled(false);
   try {
@@ -3380,10 +3380,11 @@ function destinationMood() {
 }
 
 function crossed(final: boolean) {
-  delete elements.shell.dataset.crossing;
   mapper.releaseAll();
-  if (final) showEndOverlay("won");
-  else {
+  if (final) {
+    delete elements.shell.dataset.crossing;
+    showEndOverlay("won");
+  } else {
     // Keep the last rendered view of the passage during the map swap. Read
     // this frame before the renderer can discard its drawing buffer.
     const passage = document.createElement("canvas");
@@ -3392,7 +3393,10 @@ function crossed(final: boolean) {
     passage.height = elements.scene.height;
     passage.getContext("2d")!.drawImage(elements.scene, 0, 0);
     elements.sceneFade.prepend(passage);
-    void descendFloor().finally(() => passage.remove());
+    void descendFloor().finally(() => {
+      delete elements.shell.dataset.crossing;
+      passage.remove();
+    });
   }
 }
 
