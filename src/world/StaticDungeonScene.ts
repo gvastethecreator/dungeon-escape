@@ -1806,6 +1806,8 @@ export class StaticDungeonScene {
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         let yaw = rot;
         if (fluted && cell.x < room.center.x) yaw += Math.PI / 2;
+        if (service && this.activeMood.id === "iron" && room.role === "exit")
+          yaw = (cell.x < room.center.x) !== (cell.y < room.center.y) ? 0 : Math.PI / 2;
         // Campaign banners have a matching pillar one cell farther out.
         // Hang the rail on its inward face, clear of the walking lane.
         if (kind === "banner" && dungeon.options.circuit === "campaign") {
