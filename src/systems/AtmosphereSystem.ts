@@ -5,11 +5,7 @@ import { createSeededRandom } from "../core/random";
 import { FLOOR } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import type {
-  BiomeParticleGeometryData,
-  BiomeParticleMaterial,
-  SoftGroundFogMaterial,
-} from "./AtmosphereMaterialsShared";
+import type { BiomeParticleGeometryData, BiomeParticleMaterial } from "./AtmosphereMaterialsShared";
 import { biomeParticleHandles, createBiomeParticleAssembly } from "./BiomeParticleMaterial";
 import {
   getBiomeParticleProfile,
@@ -19,45 +15,9 @@ import {
 import type { DungeonMood } from "./DungeonMood";
 import { getDungeonMood } from "./DungeonMood";
 import type { SceneTextureSink } from "./SceneTextureRegistry";
-import {
-  createSoftGroundFogMaterial,
-  SOFT_FOG_DENSITY,
-  SOFT_FOG_DEFAULT_WALL_HEIGHT,
-  SOFT_FOG_HEIGHT_FALLOFF_AIR,
-  SOFT_FOG_HEIGHT_FALLOFF_GROUND,
-  SOFT_FOG_LOCAL_HALF,
-  softGroundFogHandles,
-} from "./SoftGroundFogMaterial";
-
-export {
-  SOFT_FOG_DEFAULT_WALL_HEIGHT,
-  SOFT_FOG_DENSITY,
-  SOFT_FOG_DIST_FALLOFF,
-  SOFT_FOG_HEIGHT_FALLOFF,
-  SOFT_FOG_HEIGHT_FALLOFF_AIR,
-  SOFT_FOG_HEIGHT_FALLOFF_GROUND,
-  SOFT_FOG_LOCAL_HALF,
-  SOFT_FOG_MAX_ALPHA,
-  SOFT_FOG_MAX_DIST,
-} from "./SoftGroundFogMaterial";
-
-interface MistBank {
-  sprite: THREE.Sprite;
-  baseY: number;
-  phase: number;
-  baseOpacity: number;
-  baseX: number;
-  baseZ: number;
-}
-
-interface SoftGroundFog {
-  mesh: THREE.Mesh;
-  material: SoftGroundFogMaterial;
-  baseDensity: number;
-  mask: THREE.DataTexture;
-  worldMin: THREE.Vector2;
-  worldSize: THREE.Vector2;
-}
+export const SOFT_FOG_DEFAULT_WALL_HEIGHT = 4.4;
+// Extinction per metre before the biome and vertical profile are applied.
+export const SOFT_FOG_DENSITY = 0.14;
 
 interface MoteCloud {
   object: THREE.Points | THREE.Sprite;
@@ -82,32 +42,6 @@ export function fogVolumeColor(mood: DungeonMood): THREE.Color {
     color.multiplyScalar(0.88);
   }
   return color;
-}
-
-function createMistTexture(): THREE.Texture {
-  if (typeof document === "undefined") {
-    const data = new Uint8Array([200, 202, 198, 120]);
-    const texture = new THREE.DataTexture(data, 1, 1);
-    texture.needsUpdate = true;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 64;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Unable to create mist texture.");
-  const gradient = context.createRadialGradient(64, 34, 3, 64, 34, 61);
-  gradient.addColorStop(0, "rgba(214, 216, 207, 0.44)");
-  gradient.addColorStop(0.44, "rgba(157, 166, 165, 0.2)");
-  gradient.addColorStop(1, "rgba(88, 98, 101, 0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  return texture;
 }
 
 /** Spread the visible grains across the floor without filling the sight line. */
@@ -140,76 +74,24 @@ function createDustTexture(): THREE.Texture {
   return texture;
 }
 
-/** Soft floor mask: 5×5 blur so walkable area edges feather, not grid. */
-function createFloorMaskTexture(dungeon: DungeonData): THREE.DataTexture {
-  const w = dungeon.width;
-  const h = dungeon.height;
-  const raw = new Float32Array(w * h);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      raw[y * w + x] = dungeon.grid[y]?.[x] === FLOOR ? 1 : 0;
-    }
-  }
-  const soft = new Float32Array(w * h);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      let sum = 0;
-      let count = 0;
-      for (let dy = -2; dy <= 2; dy += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
-          const sx = x + dx;
-          const sy = y + dy;
-          if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
-          // Distance weight for rounder soft edges.
-          const weight = 1 / (1 + dx * dx + dy * dy);
-          sum += raw[sy * w + sx]! * weight;
-          count += weight;
-        }
-      }
-      soft[y * w + x] = sum / Math.max(1e-6, count);
-    }
-  }
-  const data = new Uint8Array(w * h);
-  for (let i = 0; i < soft.length; i += 1) {
-    data[i] = Math.round(Math.min(1, soft[i]!) * 255);
-  }
-  const texture = new THREE.DataTexture(data, w, h, THREE.RedFormat);
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.name = "Dungeon floor fog mask";
-  return texture;
-}
-
 /** How hard a biome-event pulse ramps ceiling precipitation opacity. */
 export const CEILING_EVENT_OPACITY_BOOST = 2.35;
 /** Extra fall speed while a biome-event pulse is active. */
 export const CEILING_EVENT_SPEED_BOOST = 1.7;
 
 export class AtmosphereSystem {
-  readonly stats = { mistBanks: 0, motes: 0, groundFogTiles: 0 };
+  readonly stats = { motes: 0 };
   private readonly group = new THREE.Group();
-  private readonly mistTexture: THREE.Texture;
   private readonly dustTexture: THREE.Texture;
-  private readonly mistBanks: MistBank[] = [];
-  private readonly mistColor = new THREE.Color();
-  private readonly spill = new THREE.Color();
+  private density = 0;
   private readonly particles: BiomeParticleMaterial[] = [];
   private wake = 0;
-  private softGroundFog: SoftGroundFog | null = null;
-  private supportParticles: THREE.Points | THREE.Sprite | null = null;
-  private signatureParticles: THREE.Points | THREE.Sprite | null = null;
-  private ceilingParticles: THREE.Points | THREE.Sprite | null = null;
   private ceilingParticleMaterial: BiomeParticleMaterial | null = null;
   private ceilingBaseOpacity = 0;
   private ceilingBaseSpeed = 0;
   /** 0..1 — biome event pulse (dustfall, cinderfall, …) intensifies ceiling fallers. */
   private eventPulse = 0;
-  /** 0..1 — clarity pickup thins soft volume fog and mist banks. */
+  /** 0..1 — clarity pickup thins the room fog. */
   private fogClearPulse = 0;
   private elapsed = 0;
   private readonly wallHeight: number;
@@ -219,14 +101,12 @@ export class AtmosphereSystem {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly tileSize: number,
-    private readonly grid: Pick<LocalLightGrid, "map" | "transform" | "sampleAir" | "volume">,
+    private readonly grid: Pick<LocalLightGrid, "map" | "transform" | "volume">,
     wallHeight: number = SOFT_FOG_DEFAULT_WALL_HEIGHT,
     private readonly textureSink?: SceneTextureSink,
   ) {
     this.wallHeight = wallHeight;
-    this.mistTexture = createMistTexture();
     this.dustTexture = createDustTexture();
-    this.textureSink?.register(this.mistTexture);
     this.textureSink?.register(this.dustTexture);
     this.group.name = "Dungeon atmosphere";
     scene.add(this.group);
@@ -241,10 +121,11 @@ export class AtmosphereSystem {
     this.applyCeilingEventPulse();
   }
 
-  /** Temporary clarity pickup: fade soft ground fog and mist banks. */
+  /** Temporary clarity pickup: fade the room fog. */
   setFogClearPulse(amount: number): void {
     this.fogClearPulse = THREE.MathUtils.clamp(amount, 0, 1);
-    this.applyFogClearPulse();
+    this.applyCeilingEventPulse();
+    this.updateFog();
   }
 
   setDungeon(dungeon: DungeonData, mood: DungeonMood = getDungeonMood("ash")): void {
@@ -253,55 +134,13 @@ export class AtmosphereSystem {
     this.eventPulse = 0;
     this.fogClearPulse = 0;
     const random = createSeededRandom(`${dungeon.seed}:atmosphere`);
-    const rooms = [...dungeon.rooms].sort((a, b) => b.width * b.height - a.width * a.height);
-
-    // Soft wisps through the column — dual-layer height bias (ground + air).
-    const bankCount = Math.min(18, Math.max(9, Math.round(rooms.length * 0.6)));
     this.wake = 0;
-    this.mistColor.copy(fogVolumeColor(mood));
-    const mist = {
-      map: this.mistTexture,
-      color: this.mistColor,
-      transparent: true,
-      opacity: 1,
-      depthWrite: false,
-      depthTest: true,
-      fog: true,
-      toneMapped: true,
-      blending: THREE.NormalBlending,
-    } as const;
-    for (let index = 0; index < bankCount; index += 1) {
-      const room = rooms[index % Math.max(1, rooms.length)];
-      if (!room) continue;
-      const center = gridToWorld(dungeon, room.center, this.tileSize);
-      // Keep the dense banks below waist level, clear of the sight line.
-      const heightT = Math.pow(random.next(), 1.25);
-      const baseY = 0.12 + heightT * 0.54;
-      const heightFade =
-        0.52 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_GROUND * baseY) +
-        0.48 * Math.exp(-SOFT_FOG_HEIGHT_FALLOFF_AIR * baseY);
-      const baseOpacity =
-        (0.012 + heightFade * 0.031) * mood.dustOpacityScale * (mood.id === "frost" ? 1.55 : 1);
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial(mist));
-      sprite.position.set(
-        center.x + (random.next() - 0.5) * room.width * this.tileSize * 0.48,
-        baseY,
-        center.z + (random.next() - 0.5) * room.height * this.tileSize * 0.48,
-      );
-      const scale = 4.0 + random.next() * 3.8 + heightFade * 2.0;
-      sprite.scale.set(scale, scale * (0.13 + heightFade * 0.09), 1);
-      sprite.renderOrder = 1;
-      const bank: MistBank = {
-        sprite,
-        baseY,
-        phase: index * 1.71,
-        baseOpacity,
-        baseX: sprite.position.x,
-        baseZ: sprite.position.z,
-      };
-      sprite.material.opacity = baseOpacity;
-      this.group.add(sprite);
-      this.mistBanks.push(bank);
+    this.density = SOFT_FOG_DENSITY * mood.volumeFogMul;
+    const volume = this.grid.volume;
+    if (volume) {
+      const tint = fogVolumeColor(mood);
+      volume.fog.set(tint.r, tint.g, tint.b, this.density);
+      volume.fogFlow.set(0, 0);
     }
 
     const floorCells: GridCell[] = [];
@@ -310,34 +149,29 @@ export class AtmosphereSystem {
         if (dungeon.grid[y]?.[x] === FLOOR) floorCells.push({ x, y });
     }
 
-    this.addSoftGroundFog(dungeon, floorCells, mood);
-
-    if (floorCells.length === 0) {
-      this.stats.mistBanks = this.mistBanks.length;
-      this.stats.motes = 0;
-      return;
-    }
+    if (!floorCells.length) return;
 
     const profile = getBiomeParticleProfile(mood.id);
     const support = this.createMoteCloud(dungeon, floorCells, random, profile.support);
     const signature = this.createMoteCloud(dungeon, floorCells, random, profile.signature);
     const ceiling = this.createMoteCloud(dungeon, floorCells, random, profile.ceiling);
-    this.supportParticles = support.object;
-    this.signatureParticles = signature.object;
-    this.ceilingParticles = ceiling.object;
+    biomeParticleHandles(support.material)!.uOpacity.value *= mood.dustOpacityScale;
     this.particles.push(support.material, signature.material, ceiling.material);
     this.ceilingParticleMaterial = ceiling.material;
     this.ceilingBaseOpacity = profile.ceiling.opacity;
     this.ceilingBaseSpeed = profile.ceiling.speed;
     this.applyCeilingEventPulse();
-    this.group.add(this.supportParticles, this.signatureParticles, this.ceilingParticles);
-    this.stats.mistBanks = this.mistBanks.length;
+    this.group.add(support.object, signature.object, ceiling.object);
     this.stats.motes = support.count + signature.count + ceiling.count;
   }
 
-  /**
-   * @param viewerPosition Player/camera XZ follow target for the local fog volume.
-   */
+  private updateFog(): void {
+    const volume = this.grid.volume;
+    if (!volume) return;
+    volume.fog.w = this.density * (1 - this.fogClearPulse * 0.94);
+    volume.fogFlow.set(this.elapsed, this.wake);
+  }
+
   update(delta: number, viewerPosition?: THREE.Vector3Like, animate = true, reduced = false): void {
     if (animate && !reduced) this.elapsed += delta;
     if (viewerPosition) {
@@ -348,13 +182,8 @@ export class AtmosphereSystem {
         ? 0
         : THREE.MathUtils.damp(this.wake, THREE.MathUtils.smoothstep(speed, 0.55, 4.7), 5, delta);
       this.viewer.set(viewerPosition.x, viewerPosition.y, viewerPosition.z);
-      if (this.softGroundFog) {
-        this.softGroundFog.mesh.position.x = viewerPosition.x;
-        this.softGroundFog.mesh.position.z = viewerPosition.z;
-        const fogHandles = softGroundFogHandles(this.softGroundFog.material);
-        fogHandles?.uBoxCenter.value.set(viewerPosition.x, viewerPosition.z);
-      }
     }
+    this.updateFog();
     for (const material of this.particles) {
       const handles = biomeParticleHandles(material)!;
       handles.uViewer.value.copy(this.viewer);
@@ -362,41 +191,13 @@ export class AtmosphereSystem {
       handles.uDraft.value = this.wake;
       if (animate && !reduced) handles.uTravel.value += delta * handles.uSpeed.value;
     }
-    if (!animate) return;
-    const clearFade = 1 - this.fogClearPulse * 0.94;
-    for (const bank of this.mistBanks) {
-      const { position, material } = bank.sprite;
-      const phase = this.elapsed * 0.31 + bank.phase;
-      const drift = reduced ? 0 : 1;
-      position.x = bank.baseX + Math.sin(phase) * 0.81 * drift;
-      position.y = bank.baseY + Math.sin(phase * 1.4) * 0.12 * drift;
-      position.z = bank.baseZ + Math.cos(phase * 0.73) * 0.56 * drift;
-      {
-        this.grid.sampleAir(position.x, position.z, this.spill);
-        this.spill.multiplyScalar(0.38).add(this.mistColor);
-        material.color.lerp(this.spill, 1 - Math.exp(-delta * 5));
-      }
-      const distance = position.distanceTo(this.viewer);
-      const near = THREE.MathUtils.smoothstep(distance, 1.5, 4.5);
-      material.opacity = (bank.baseOpacity + (Math.sin(phase) + 1) * 0.012) * clearFade * near;
-    }
-    if (this.softGroundFog) {
-      const fogHandles = softGroundFogHandles(this.softGroundFog.material);
-      if (fogHandles) {
-        fogHandles.uTime.value = this.elapsed;
-        const pulse = 1 + Math.sin(this.elapsed * 0.17) * 0.03;
-        fogHandles.uDensity.value = this.softGroundFog.baseDensity * pulse * clearFade;
-      }
-    }
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.clear();
-    this.textureSink?.unregister(this.mistTexture);
     this.textureSink?.unregister(this.dustTexture);
-    this.mistTexture.dispose();
     this.dustTexture.dispose();
     this.scene.remove(this.group);
   }
@@ -412,53 +213,6 @@ export class AtmosphereSystem {
       this.ceilingBaseOpacity * (1 + pulse * (CEILING_EVENT_OPACITY_BOOST - 1)) * clearFade,
     );
     handles.uSpeed.value = this.ceilingBaseSpeed * (1 + pulse * (CEILING_EVENT_SPEED_BOOST - 1));
-  }
-
-  private applyFogClearPulse(): void {
-    // Ceiling opacity depends on both event and clarity pulses.
-    this.applyCeilingEventPulse();
-  }
-
-  private addSoftGroundFog(
-    dungeon: DungeonData,
-    floorCells: readonly GridCell[],
-    mood: DungeonMood,
-  ): void {
-    if (floorCells.length === 0) return;
-
-    const worldMin = new THREE.Vector2(
-      -(dungeon.width * this.tileSize) / 2,
-      -(dungeon.height * this.tileSize) / 2,
-    );
-    const worldSize = new THREE.Vector2(
-      dungeon.width * this.tileSize,
-      dungeon.height * this.tileSize,
-    );
-
-    const mask = createFloorMaskTexture(dungeon);
-    this.textureSink?.register(mask);
-    // Local box: follows player each frame; height = full wall column.
-    const side = SOFT_FOG_LOCAL_HALF * 2;
-    const baseDensity = SOFT_FOG_DENSITY * mood.volumeFogMul;
-    const material = createSoftGroundFogMaterial({
-      color: fogVolumeColor(mood),
-      density: baseDensity,
-      mask,
-      worldMin,
-      worldSize,
-      wallHeight: this.wallHeight,
-    });
-    const geometry = new THREE.BoxGeometry(side, this.wallHeight, side);
-
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = "Soft volumetric ground fog";
-    mesh.position.set(0, this.wallHeight * 0.5, 0);
-    mesh.renderOrder = 3;
-    // Volume spans the dungeon; local bounds would cull valid fog slabs.
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
-    this.softGroundFog = { mesh, material, baseDensity, mask, worldMin, worldSize };
-    this.stats.groundFogTiles = floorCells.length;
   }
 
   private createMoteCloud(
@@ -525,31 +279,16 @@ export class AtmosphereSystem {
   }
 
   private clear(): void {
-    if (this.softGroundFog) {
-      this.textureSink?.unregister(this.softGroundFog.mask);
-      this.softGroundFog.mask.dispose();
-      this.softGroundFog = null;
-    }
+    if (this.grid.volume) this.grid.volume.fog.w = 0;
     while (this.group.children.length > 0) {
       const child = this.group.children[0]!;
       this.group.remove(child);
-      if (child instanceof THREE.InstancedMesh || child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        const material = child.material;
-        const materials = Array.isArray(material) ? material : [material];
-        for (const entry of materials) entry.dispose();
-        continue;
-      }
       const object = child as THREE.Points | THREE.Sprite;
       if ((object as THREE.Points).isPoints) (object as THREE.Points).geometry.dispose();
       const material = object.material;
       const materials = Array.isArray(material) ? material : material ? [material] : [];
       for (const entry of materials) entry.dispose();
     }
-    this.mistBanks.length = 0;
-    this.supportParticles = null;
-    this.signatureParticles = null;
-    this.ceilingParticles = null;
     this.particles.length = 0;
     this.ceilingParticleMaterial = null;
     this.ceilingBaseOpacity = 0;
@@ -557,8 +296,6 @@ export class AtmosphereSystem {
     this.eventPulse = 0;
     this.fogClearPulse = 0;
 
-    this.stats.mistBanks = 0;
     this.stats.motes = 0;
-    this.stats.groundFogTiles = 0;
   }
 }

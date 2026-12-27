@@ -172,19 +172,19 @@ describe("runtime texture owners", () => {
     expect(registry.diagnostics().registered).toBe(0);
   });
 
-  test("keeps persistent atmosphere maps registered across rebuilds and replaces only the mask", () => {
+  test("keeps the shared dust map registered across rebuilds without retaining a fog mask", () => {
     const registry = new SceneTextureRegistry(true);
     const scene = new THREE.Scene();
     const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid(), 4.4, registry);
-    expect(registry.diagnostics().registered).toBe(2);
+    expect(registry.diagnostics().registered).toBe(1);
 
     atmosphere.setDungeon(generateDungeon("ATMOSPHERE-REGISTRY-A", { roomTarget: 10 }));
-    expect(registry.diagnostics().registered).toBe(3);
+    expect(registry.diagnostics().registered).toBe(1);
     atmosphere.setDungeon(
       generateDungeon("ATMOSPHERE-REGISTRY-B", { roomTarget: 10 }),
       getDungeonMood("frost"),
     );
-    expect(registry.diagnostics().registered).toBe(3);
+    expect(registry.diagnostics().registered).toBe(1);
 
     atmosphere.dispose();
     atmosphere.dispose();

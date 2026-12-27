@@ -103,7 +103,6 @@ const trace = /* glsl */ `
           haze += edge*(0.09+0.91*bars)*(1.0+0.12*drift)*smoothstep(0.0,0.14,drop)*(1.0-smoothstep(4.3,4.5,drop))/(1.0+0.33*max(drop,0.0));
         }
       }
-
       light += sky.rgb*(0.197*stone*patchLight+0.095*haze*stepT*length(ray))*visibility;
     }
   }
@@ -139,15 +138,41 @@ const trace = /* glsl */ `
     float low = 1.0-smoothstep(0.18,3.4,endPoint.y);
     light+=gateTint*(gate.w*falloff*falloff*(0.005+0.019*low+0.019*floorMask));
   }
-  return light;
+  // Integrate only the air between the eye and the nearest opaque surface.
+  // Depth is axial, so take the ray length into account at wide fields of view.
+  // The last samples lie closer together to resolve the shallow layer at the feet.
+  float reach = max(length(ray),0.001);
+  float clearRadius = 0.78 + 0.68 * flow.y;
+  float path = max(0.0,min(depth * reach,18.0) - clearRadius);
+  vec2 wind = vec2(0.043,-0.028)*flow.x;
+  float column = 0.0;
+  for(int i=0;i<4;i++){
+    float f = (float(i)+0.5)*0.25;
+    float along = clearRadius + path*f*(1.6-0.6*f);
+    vec3 p = eyePos + ray*(along/reach);
+    vec2 curl = vec2(0.47,-0.31)*sin(dot(p.xz,vec2(0.82,1.13))+p.y*2.1+flow.x*0.16);
+    float cloud = mist(grain,(p.xz+wind+curl)*0.052);
+    float strand = smoothstep(0.27,0.72,cloud);
+    float bank = 1.0-smoothstep(0.05,1.24,p.y+0.93*(0.5-cloud));
+    float airDensity = (0.21+0.38*strand)*exp(-0.52*max(p.y,0.0));
+    float lowDensity = bank*(0.32+2.4*strand);
+    column += (airDensity+lowDensity)*(1.6-1.2*f);
+  }
+  float extinction = 1.0-exp(-fog.w*path*column*0.25);
+  float opacity = 0.28*extinction;
+  // Keep distant unlit corridors black. Scattered lamp colour already stops
+  // at this receiver in the light volume, including at creature silhouettes.
+  float ambient = (0.34+0.44*stone)*(1.0-smoothstep(12.0,24.0,depth*reach));
+  light += (fog.rgb*ambient + air*(0.16*visibility))*opacity;
+  return vec4(light,opacity);
 `;
 
 export const roomAirGLSL = `
-vec3 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,vec4 gate,vec3 gateTint){
+vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain){
   ${trace}
 }`;
 export const roomAirWGSL = `
-fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,gate:vec4f,gateTint:vec3f)->vec3f{
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>)->vec4f{
   ${trace
     .replaceAll("int i=0", "var i=0")
     .replaceAll("float(i)", "f32(i)")

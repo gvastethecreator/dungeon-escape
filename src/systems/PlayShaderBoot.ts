@@ -24,7 +24,6 @@ export const PLAY_SHADER_FACTORY_LOADERS = [
   () => import("../world/UncannyWallRuntime"),
   () => import("../world/AnnihilationPulseVfx"),
   () => import("../world/PickupBurstPool"),
-  () => import("../systems/SoftGroundFogMaterial"),
   () => import("../systems/BiomeParticleMaterial"),
   () => import("../world/BiomeDecorMaterial"),
 ] as const;

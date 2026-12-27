@@ -394,7 +394,7 @@ const world = new DungeonWorld(scene, {
 });
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
-// Fog column shares WorldMetrics with the architecture stack.
+// Ceiling debris shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(
   scene,
   TILE_SIZE,
@@ -4230,7 +4230,7 @@ function frame(now: number): void {
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
-  // Local fog volume follows the player (smooth height gradient around the view).
+  // Drive the world-space drift and wake before the depth composite.
   atmosphere.update(
     delta,
     playerPosition,

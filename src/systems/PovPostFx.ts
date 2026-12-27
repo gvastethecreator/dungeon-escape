@@ -183,6 +183,8 @@ export class PovPostFx {
       uniforms: {
         uScreen: { value: false },
         uAir: { value: this.air },
+        uFog: { value: this.power.volume.fog },
+        uFogFlow: { value: this.power.volume.fogFlow },
         uVolume: { value: this.power.volume.texture },
         uFlame: { value: this.power.volume.flame },
         uThreshold: { value: this.power.volume.threshold },
@@ -263,7 +265,8 @@ export class PovPostFx {
         uniform float uCriticalRed;
         uniform float uHeatwave;
         uniform float uWaterWarp;
-        uniform vec4 uAir;
+        uniform vec4 uAir, uFog;
+        uniform vec2 uFogFlow;
         uniform sampler2D uVolume; uniform vec4 uShaft, uMount;
         uniform vec4 uFlame, uThreshold;uniform vec3 uTint, uGateTint;
         uniform mat4 uRays,uPorts;
@@ -478,7 +481,9 @@ export class PovPostFx {
               float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
               openAir-=.196*cover*smoothstep(.025,.27,uShaft.z-depth);
             }
-            gradedColor+=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,uThreshold,uGateTint)*smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
+            vec4 room=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,uThreshold,uGateTint,uFog,uFogFlow,uTile);
+            float visible=smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
+            gradedColor+=(room.rgb-gradedColor*room.a)*visible;
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;
