@@ -10,7 +10,7 @@ import type { ScenePlace } from "./ScenePlaces";
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
-    kind: "grate" | "cinders" | "vault" | "fissure";
+    kind: "grate" | "cinders" | "vault" | "fissure" | "flue";
     x: number;
     y: number;
     z: number;
@@ -84,6 +84,30 @@ export class FireTraces {
         });
       }
       return;
+    }
+    if (dungeon.options.circuit === "campaign") {
+      const dx = Math.sign(dungeon.exit.x - dungeon.spawn.x),
+        dz = Math.sign(dungeon.exit.y - dungeon.spawn.y);
+      const x = dungeon.spawn.x + 3 * dx,
+        y = dungeon.spawn.y + 3 * dz;
+      if (dungeon.decoration?.some((d) => d.kind === "pool" && d.x === x && d.y === y)) {
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        for (const side of [-1, 1]) {
+          if (dungeon.grid[y - side * dx]?.[x + side * dz]) continue;
+          const inset = side * (tile * 0.5 - 0.025);
+          this.sources.push({
+            kind: "flue",
+            x: p.x + inset * dz,
+            z: p.z - inset * dx,
+            y: 0.76,
+            yaw: Math.atan2(-side * dz, side * dx),
+            power: 4.1,
+            radius: 3,
+            tint: 0xff6425,
+            gain: 0,
+          });
+        }
+      }
     }
     // Give each vault one fault off the key axis. Keep its light up at the stone.
     for (const room of dungeon.rooms) {
@@ -162,7 +186,9 @@ export class FireTraces {
   draw(motes: RoomMotes, time: number, reduced: boolean) {
     for (const p of this.sources) {
       if (!p.gain) continue;
-      if (p.kind === "fissure") {
+      if (p.kind === "flue") {
+        motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, p.gain);
+      } else if (p.kind === "fissure") {
         motes.add(
           "seam",
           p.x,
