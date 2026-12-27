@@ -58,7 +58,8 @@ describe("first-person hand torch", () => {
     });
     expect(torch.root.position.y).not.toBeCloseTo(restY, 5);
 
-    // Even with bob disabled, looking down clears the boots and retains the light.
+    // Even with bob disabled, lower through the bottom edge, never off to the side.
+    const grip = new THREE.Vector3();
     const hand = torch.root.getObjectByName("Torch hand")!;
     for (const [lookDown, visible] of [
       [1, false],
@@ -79,6 +80,10 @@ describe("first-person hand torch", () => {
           velocityZ: 0,
         });
       }
+      grip.copy(torch.root.position).project(camera);
+      expect(grip.x).toBeGreaterThan(0);
+      expect(grip.x).toBeLessThan(1);
+      expect(grip.y < -1).toBe(!visible);
       expect(hand.visible).toBe(visible);
       expect(torch.lightOffset.x).toBeGreaterThan(0);
       expect(torch.lightOffset.z).toBeLessThan(0);

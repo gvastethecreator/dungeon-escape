@@ -138,6 +138,10 @@ export class PlayView {
     this.feel.reset();
   }
 
+  get hoodMotion() {
+    return this.motion;
+  }
+
   update(frame: PlayViewFrame): void {
     const { active, delta } = frame;
     this.hazardHitBoost = active ? decayHazardHitBoost(this.hazardHitBoost, delta) : 0;
@@ -223,9 +227,8 @@ export class PlayView {
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {
       const root = showTorch ? this.torch.root : this.shotgun.root;
-      root.translateX(frame.itemReach * 0.125);
+      if (showShotgun) root.translateX(frame.itemReach * 0.125);
       root.translateY(-0.086 * frame.itemReach + 0.035 * frame.itemImpulse);
-      if (showTorch) root.rotateZ(-0.14 * frame.itemReach);
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;

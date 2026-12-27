@@ -293,7 +293,12 @@ applyLocalDevToolsChrome();
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 120);
+const camera = new THREE.PerspectiveCamera(
+  70,
+  elements.shell.clientWidth / window.innerHeight,
+  0.08,
+  120,
+);
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
@@ -2904,10 +2909,14 @@ function scheduleMinimapLayout(): void {
   minimapLayout.schedule();
 }
 
+let hoodVisible = false;
+let hoodTug = 0;
 function resize(): void {
-  const width = window.innerWidth;
   const height = window.innerHeight;
-  camera.aspect = width / height;
+  hoodVisible = window.innerWidth * 9 > height * 16;
+  // Match the shell, including the lens pass. Never allocate the covered columns.
+  const width = hoodVisible ? Math.round((height * 16) / 9) : window.innerWidth;
+  camera.aspect = hoodVisible ? 16 / 9 : width / height;
   camera.updateProjectionMatrix();
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
   // so a first run does not silently retain the editor's higher DPR.
@@ -4422,6 +4431,19 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
+  if (hoodVisible) {
+    const motion = playView.hoodMotion;
+    if (!handsActive || reducedMotion) {
+      hoodTug = 0;
+      if (elements.hood.style.transform) elements.hood.style.transform = "";
+    } else {
+      // Share the hand inertia so turning and landing move both layers together.
+      hoodTug += ((motion.dashing ? 1 : 0) - hoodTug) * (1 - Math.exp(-delta * 16));
+      const x = motion.swayYaw * 4.5;
+      const y = Math.sin(now * 0.0019) * 0.22 + motion.landingDip * 17 - hoodTug * 0.64;
+      elements.hood.style.transform = `translate3d(${x.toFixed(3)}dvh,${y.toFixed(3)}dvh,0)`;
+    }
+  }
   playView.runner.update(
     player,
     camera,

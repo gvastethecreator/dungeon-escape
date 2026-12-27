@@ -41,8 +41,8 @@ export const FIRST_PERSON_TORCH_SCALE = 0.35;
 
 /** Camera-local rest pose: right hand, tip angled into the view cone. */
 export const FIRST_PERSON_TORCH_POSE = Object.freeze({
-  position: Object.freeze({ x: 0.39, y: -0.302, z: -0.62 }),
-  rotation: Object.freeze({ x: -0.11, y: -0.4, z: 0.21 }),
+  position: Object.freeze({ x: 0.353, y: -0.323, z: -0.685 }),
+  rotation: Object.freeze({ x: -0.16, y: -0.38, z: 0.14 }),
 });
 
 /** Max tip tilt from walk inertia (radians). */
@@ -125,7 +125,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.add(assembly.root);
   const hand = gauntlet("Torch hand");
   hand.scale.set(1.67, 1.67, 1.12);
-  hand.rotation.set(-Math.PI / 2, 0.19, 0, "YXZ");
+  hand.rotation.set(-0.84, -0.83, 0, "YXZ");
   hand.position.y = 0.126;
   // The palm sits directly under the point light inside the basket.
   // Attenuate both diffuse and specular light without recoloring the steel.
@@ -205,25 +205,23 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   let lowered = false;
   let lowering = 0;
   let equipped = false;
-  const lowerAxis = new THREE.Vector3(0.68, -0.69, 0.2);
+  // Keep the approved light anchor independent of the visible arm's new angle.
+  const lightPose = new THREE.Quaternion();
   const lowLight = new THREE.Vector3(0.42, -0.24, -0.54);
   const syncWorldPose = (): void => {
-    // Blend out of the current dash or jump instead of adding a second swing.
-    const aside = THREE.MathUtils.lerp(swing * motionScale, 1, lowering);
-    localPos.set(
-      restPosition.x + bob.x * motionScale - 0.2 * tuck + aside * (0.394 - 0.18 * tuck),
-      restPosition.y +
-        bob.y * motionScale -
-        inertia.landing +
-        0.125 * tuck -
-        0.055 * aside -
-        crouch,
-      restPosition.z + 0.31 * tuck + 0.043 * aside,
-    );
+    // Tuck about the eye, preserving the grip and the arm's exit through the bottom.
+    const compression = grip.scale.x / FIRST_PERSON_TORCH_SCALE;
+    localPos
+      .set(
+        restPosition.x + bob.x * motionScale,
+        restPosition.y + bob.y * motionScale - inertia.landing - crouch,
+        restPosition.z,
+      )
+      .multiplyScalar(compression);
     localEuler.set(
-      restEuler.x + inertia.pitch + 0.11 * aside,
-      restEuler.y + inertia.yaw - 0.24 * aside,
-      restEuler.z + bob.roll * motionScale - 0.49 * aside,
+      restEuler.x + inertia.pitch,
+      restEuler.y + inertia.yaw,
+      restEuler.z + bob.roll * motionScale,
       "YXZ",
     );
     localQuat.setFromEuler(localEuler);
@@ -304,7 +302,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       equipped = true;
       hand.visible = assembly.root.visible = lowering < 1;
       const rush = motion.dashing || motion.sliding;
-      const goal = rush ? 1 : motion.grounded ? 0 : 0.21;
+      const goal = rush ? 1 : motion.grounded ? 0 : 1;
       const rate = rush ? 36 : 19;
       const damping = rush ? 0.9 : 0.7;
       // Exact damped oscillator step, including at low frame rates.
@@ -323,9 +321,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       const stepping = motion.grounded && motion.moving && !rush;
       const pace = stepping ? (motion.sprinting ? 1.72 : 1) : 0;
       const stride = motion.stridePhase;
-      const targetBobX = Math.sin(stride) * 0.029 * pace;
-      const targetBobY = Math.cos(stride * 2) * 0.017 * pace + Math.sin(elapsed * 1.9) * 0.0013;
-      const targetRoll = Math.sin(stride - 0.37) * 0.039 * pace;
+      const targetBobX = Math.sin(stride) * 0.012 * pace;
+      const targetBobY = Math.cos(stride * 2) * 0.009 * pace + Math.sin(elapsed * 1.9) * 0.0013;
+      const targetRoll = Math.sin(stride - 0.37) * 0.018 * pace;
       const follow = 1 - Math.exp(-(stepping ? 14 : 9) * dt);
       bob.x += (targetBobX - bob.x) * follow;
       bob.y += (targetBobY - bob.y) * follow;
@@ -405,6 +403,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       );
       // The lighting pass precedes the hands. Cache only the camera-local
       // offset so a fast turn or a dash never leaves the light behind.
+      const drop = THREE.MathUtils.lerp(swing * motionScale, 1, lowering);
+      lightPose.setFromEuler(
+        localEuler.set(
+          -0.11 + inertia.pitch,
+          -0.4 + inertia.yaw,
+          0.21 + bob.roll * motionScale,
+          "YXZ",
+        ),
+      );
       lightOffset
         .set(0, 0.29, 0)
         .multiply(assembly.flame.scale)
@@ -413,12 +420,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         .multiply(assembly.root.scale)
         .add(assembly.root.position)
         .multiply(grip.scale)
-        .applyQuaternion(localQuat)
-        .add(localPos)
-        .lerp(lowLight, lowering);
-      // Only the visible mesh leaves the frustum. Keep the light at the hip.
-      if (lowering > 0) {
-        grip.translateOnAxis(lowerAxis, lowering * lowering);
+        .applyQuaternion(lightPose);
+      lightOffset.x += 0.39 + bob.x * motionScale - 0.2 * tuck;
+      lightOffset.y += -0.302 + bob.y * motionScale - inertia.landing + 0.125 * tuck - crouch;
+      lightOffset.z += -0.62 + 0.31 * tuck;
+      lightOffset.lerp(lowLight, drop);
+      // Lower vertically in view space. Dash, jump and looking down share one stroke.
+      if (drop !== 0) {
+        localPos.y -= 0.76 * compression * drop;
+        grip.position.copy(localPos).applyQuaternion(cameraQuat).add(cameraPos);
       }
     },
     dispose(): void {

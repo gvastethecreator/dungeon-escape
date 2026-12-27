@@ -7,6 +7,7 @@ function requireElement<T extends Element>(selector: string): T {
 /** Every element of index.html that the game drives. Missing markup fails at boot. */
 export const elements = {
   shell: requireElement<HTMLElement>(".app-shell"),
+  hood: requireElement<HTMLElement>(".runner-hood"),
   scene: requireElement<HTMLCanvasElement>("#scene"),
   welcomeScreen: requireElement<HTMLElement>("#welcome-screen"),
   welcomeContent: requireElement<HTMLElement>("#welcome-content"),

@@ -90,7 +90,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       root.visible = show;
       detach(show);
       ignite(show);
-      if (show) poseGun(0.134, -0.233, -0.59, 0, 0);
+      if (show) poseGun(0.176, -0.227, -0.591, 0, 0);
     },
     reset() {
       age = 2;
@@ -228,12 +228,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
       poseGun(
-        0.134 -
-          0.089 * down +
+        0.176 -
+          0.104 * down +
           0.024 * Math.sin(step) * slide +
           m.swayYaw * 0.38 -
           0.025 * inspect * rackWeight,
-        -0.233 -
+        -0.227 -
           0.042 * down +
           bob -
           0.38 * lower -
@@ -242,7 +242,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.022 * rack.dip * rackWeight +
           0.006 * inspect * rackWeight +
           m.swayPitch * 0.4,
-        -0.59 -
+        -0.591 -
           0.065 * reach +
           0.126 * recoil +
           0.063 * lean -

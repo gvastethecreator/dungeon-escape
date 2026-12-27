@@ -224,8 +224,9 @@ export function lightThreshold(welcome: HTMLElement) {
   );
   document.addEventListener("visibilitychange", sync);
   welcome.addEventListener("pointermove", (e) => {
-    x = (e.clientX / innerWidth) * 2 - 1;
-    y = (e.clientY / innerHeight) * 2 - 1;
+    const bounds = welcome.getBoundingClientRect();
+    x = ((e.clientX - bounds.left) / bounds.width) * 2 - 1;
+    y = ((e.clientY - bounds.top) / bounds.height) * 2 - 1;
   });
   const light = (e: Event) => {
     const target =
