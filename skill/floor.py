@@ -26,7 +26,7 @@ def slot(index, view):
     return (k % 20 * 96, 1600 + k // 20 * 96, 96, 96)
 
 
-def pack(root, source, output):
+def pack(root, source, output, approved=None):
     tiles = [Image.new("RGBA", (SIZE[0] // s, SIZE[1] // s)) for s in (1, 2)]
     rel = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "scripts/bake-relief.py")
@@ -110,6 +110,18 @@ def pack(root, source, output):
     normal = np.array(tiles[1])
     normal[480:] = np.round(normal[480:] / 17) * 17
     tiles[1] = Image.fromarray(normal)
+    # Median cut depends on the entire histogram. A revised swipe must never
+    # recolour an approved walk, idle or death in another part of the texture.
+    if approved:
+        for i, path in enumerate([COLOR, RELIEF]):
+            fixed = Image.open(approved / path).convert("RGBA")
+            assert fixed.size == tiles[i].size
+            for base in (0, 23):
+                for pose in range(6, 15):
+                    for view in range(8):
+                        x, y, w, h = [v // (i + 1) for v in slot(base + pose, view)]
+                        fixed.paste(region(tiles[i], x, y, w, h), (x, y))
+            tiles[i] = fixed
     meta = json.dumps(eyes, separators=(",", ":"))
     (root / "ancient-eyes.json").write_text(meta)
     sizes = [save(0), save(1), len(meta)]
@@ -123,5 +135,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for arg in ["root", "source", "out"]:
         p.add_argument(arg, type=Path)
+    p.add_argument(
+        "--attack-only",
+        type=Path,
+        help="Approved runtime assets directory. Replace only attack and flinch frames.",
+    )
     args = p.parse_args()
-    pack(args.root, args.source, args.out)
+    pack(args.root, args.source, args.out, args.attack_only)

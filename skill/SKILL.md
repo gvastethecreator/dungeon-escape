@@ -23,10 +23,16 @@ $ref = "$src/public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp"
 python skill/bake.py skill/goblin.json ../creatures3d/goblin/actions.glb "$root/goblin" --reference $ref --scratch "$root/work"
 python skill/bake.py skill/carrion.json ../creatures3d/carrion/rig.glb "$root/carrion" --reference $ref --scratch "$root/work"
 python skill/study.py $root
-python skill/floor.py $root "$src/public/assets" "$root/assets"
+$approved = "$root/approved"
+New-Item -ItemType Directory -Path $approved
+git archive -o "$root/approved.tar" 26e09e1 public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
+tar -xf "$root/approved.tar" -C $approved
+python skill/floor.py $root "$src/public/assets" "$root/assets" --attack-only "$approved/public/assets"
 python skill/capacity.py $root
 python skill/reel.py $root
 ```
+
+Use `--attack-only` to preserve approved artwork when revising the attack and hit reaction. The whole palette would otherwise change when the histogram shifts. Omit the switch when packing a new roster. Keep the normal pose presets and eye markers fixed for a partial update. Compare both decoded atlases and eye lists outside the two clips with the previous revision.
 
 Stop on an error. Use `--blender` to locate a different Blender executable. Each bake emits a grey contact sheet before inking, a 2K painted texture, five state sheets, onion skins, two cropped WebP masters, a manifest, a local viewer, a technique study and a JSON audit. The viewer compares the front with a rotating copy. The reel decodes the final floor atlas, pairs it with the drawing, then alternates them at the same pivot.
 
@@ -36,7 +42,8 @@ Stop on an error. Use `--blender` to locate a different Blender executable. Each
 - In `rig`, bind the root, head and limb chains. Each side lists the arm or front leg first and the hind leg second. Each chain names a proximal joint, elbow or knee, and wrist or ankle. Inspect the bind mesh. Record one pair of eye landmarks in head bind space as positive half-spacing, height and depth. The baker transforms both landmarks and checks occlusion per pose. For asymmetric eyes replace the paired landmark definition before using this recipe.
 - Place the lower jaw hinge by height, depth and half-width on the bind mesh. For the first-round comparison only, in `face`, set the original eye midpoint for idle and open mouth, projection scale X and Y, then material radii X and Y. Retune these once for the model and artwork. Never place a separate pair of glowing points in each frame.
 - In each `curves` list, row zero gives normalized phase. The following nine rows control lateral displacement, vertical displacement, forward tilt, forward displacement, arm lift, reach, jaw angle, head recoil and torso twist. Keep matching row lengths and end the loops on the first pose. Use metres for displacements, radians for rotations and normalized lift and reach. Use the four source poses for the action extremes. Tune the support leg and the drive before adding secondary motion.
-- The camera is orthographic except for the frontal Goblin strike. Its optical axis passes through (78, 90) in the 224 × 160 work cell, 2.2 m from the focus plane. Animate the perspective factor with the six samples. Apply the projection to vertices and eye landmarks together. Check both claws, jaw tips, knees and projected soles before accepting a pose.
+- Set one `claw` row for each of the six attack frames. Each row gives wrist XYZ in metres, XYZ angles in radians and finger spread from zero to one. Check the bind-space wrist cut in `pose.py`. Keep the feet and original costume outside it. The attack uses its own triangle list. Each of the four digits has a local chain of joints and an ivory tip. The other clips keep the original hand.
+- Use orthographic projection except at the front during attacks. Set `strikeCamera` per species. Its axis is in 224 × 160 cell pixels. The focus depth and lens distance are in metres. Animate the perspective factor with the six samples. Project vertices and eye landmarks together. Compare black silhouettes first, with the strongest drawn pose beside the new contact. At 200 ms the hand should open towards the player and the mouth should read separately from the teeth. Check both claws, jaw tips, knees and projected soles before accepting a pose.
 - `pose.py` uses volume-preserving skinning and two-link IK. Keep the muzzle rigid in head space, pivot the separate lower jaw, and attach accessories in bone space in `details.py`. Retune the bind-space ranges, fingers and teeth for a new skeleton. In `finish.py`, register the four views once against UVs, before moving the mesh. Check the dorsal seam, side wraps, wounds and vest.
 - Idle, walk and hit sample at 12 fps. The walk covers 0.975 m or 0.775 m in 500 ms. In play advance by distance travelled. A strike uses six poses over 400 ms. Sample around the 200 ms contact at 16 Hz. The outer two poses hold for 75 ms each and the middle four for 62.5 ms each. The damage clock remains in the simulation.
 - For a biome pass that biome's atlas through `--reference`, clone the preset, and register that variant's landmarks and palette. Inspect straps, skull, scars, claws, costume and body proportions first. A different silhouette needs its own approved source. Never recolour a creature into an unrelated variant.
@@ -54,7 +61,7 @@ Keep `skill/floor.py`, `src/world/AncientTurns.ts` and the matching eye data in 
 
 Measure the packed floor with `budget.json`. Enforce 4,000,000 download bytes including eye data and 32,000,000 bytes for resident colour plus relief. `projection.json` estimates eleven directional species from the larger of the two independent trial encodes. At eleven directional species use a 1920 × 3272 layout with 96 px fronts and 46 px turns. The test sheets show the cost in claw and mane definition. Do not apply this reduction while the two full-size pilots and nine strips fit. Inspect the downsampled proofs. Repack and measure with real art as the roster expands. Keep all eight views on asymmetric attacks.
 
-Run the affected presentation, roster and world tests and the project gate. In Ancient inspect walking past, retreat, pursuit, attack, freeze, the light on the coat, shadows, trails and the shotgun cut. Confirm no eye glow behind the head. Review at 4 and 8 m under torchlight, shadow and cold light. Compare short alternating 60-actor batches against the reference on both renderers. Record adapter, lights, program count and frame-time distributions. Distinguish a staged diagnostic run from free play.
+Run the affected presentation, roster and world tests and the project gate. In Ancient inspect walking past, retreat, pursuit, attack, freeze, the light on the coat, shadows, trails and the shotgun cut. Confirm no eye glow behind the head. Check the front attack at 1.5, 2.5 and 4 m with the torch on and off. Review at 4 and 8 m under torchlight, shadow and cold light. Compare short alternating 60-actor batches against the reference on both renderers. Record adapter, lights, program count and frame-time distributions. Distinguish a staged diagnostic run from free play.
 
 ## Reproducing the renderer comparison
 

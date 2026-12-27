@@ -112,9 +112,9 @@ def pilot(folder, atlas):
                 new = (tick // 18) % 2
                 strike = tick >= 648
                 label(board, 480, 45, "Nuevo" if new else "Dibujo original")
-                ref = region(old, 320 if strike else 0, 160 if strike else 0, 160, 160)
+                ref = region(old, 160 if strike else 0, 160 if strike else 0, 160, 160)
                 put(board, pose(9 if strike else 16, 0) if new else ref, 480, 232, 2)
-                label(board, 480, 432, "Contacto" if strike else "Reposo")
+                label(board, 480, 432, "Máximo alcance" if strike else "Reposo")
             yield board
 
     board = Image.new("RGB", (8 * 212, 23 * 160), "#151413")

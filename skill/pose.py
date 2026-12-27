@@ -43,6 +43,11 @@ face = (
     & (by > (0.15 if quad else 1.04))
 )
 lower = face & (by < cfg["rig"]["mandible"][0])
+hand_mask = (
+    ((bx < -0.18) & (by < 0.21) & (bz > 0.163))
+    if quad
+    else ((bx < -0.37) & (by < 0.566) & (by > 0.175))
+)
 
 
 def translation(x, y, z):
@@ -70,7 +75,7 @@ def phase(t):
     return (-0.25 + 0.5 * s * s * (3 - 2 * s), sin(pi * s) ** 2)
 
 
-def pose(action, t):
+def pose(action, t, sample):
     events = cfg["curves"][action]
     roll, bob, lean, drive, raise_arm, reach, gape, recoil, twist = [
         float(np.interp(t, events[0], y)) for y in events[1:]
@@ -99,9 +104,22 @@ def pose(action, t):
         origin(head),
         turn(-lean * 0.75 - recoil - (0.10 if quad else 0), -twist * 0.7, roll * 0.9),
     )
-    if quad:
+    if quad and action == "attack":
+        head_t = (
+            translation(0.03 * reach, 0.023 + 0.096 * reach + 0.033 * raise_arm, 0)
+            @ head_t
+        )
+    elif quad:
         head_t = translation(0, 0.023 + 0.081 * reach + 0.039 * raise_arm, 0) @ head_t
+    if action == "attack":
+        head_t = head_t @ about(
+            origin(head),
+            turn(
+                -0.12 * reach if quad else -0.04 * reach, -0.68 * twist, -0.09 * reach
+            ),
+        )
     mat[head] = head_t
+    claw = None
     anchors = []
     for side, limbs in enumerate(rig_names["limbs"]):
         sign = 1 if side == 0 else -1
@@ -114,23 +132,27 @@ def pose(action, t):
             )
             length = cfg["speed"] * cfg["duration"]["move"]
             joint = (base if pair else chest) @ A
-            if not pair and not quad:
+            striking = action == "attack" and not pair and side == 1
+            if not pair and not quad and not striking:
                 # Contralateral arm leads. Closing the elbow brings the claw up.
-                strike = reach if side else 0
+                back = reach if not side else 0
                 wind = raise_arm if side else 0
                 swing = (
                     stride * 2.8
                     + 0.41 * wind
-                    + 1.21 * strike
-                    - (0 if side else 0.53 * reach)
+                    - (1.09 if action == "attack" else 0.53) * back
                 )
                 mat[a] = chest @ about(
                     A,
                     turn(
                         -swing,
-                        -0.07 * strike,
+                        0,
                         sign
-                        * (0.14 * wind + 0.045 + (0.21 * reach if not side else 0)),
+                        * (
+                            0.14 * wind
+                            + 0.045
+                            + (0.62 if action == "attack" else 0.21) * back
+                        ),
                     ),
                 )
                 mat[b] = mat[a] @ about(
@@ -138,28 +160,20 @@ def pose(action, t):
                     turn(
                         -0.16
                         - 0.83 * wind
-                        + 0.25 * strike
-                        - (0.48 * reach if not side else 0),
-                        -0.18 * strike,
+                        - (1.46 if action == "attack" else 0.48) * back,
                     ),
                 )
-                mat[c] = mat[b] @ about(
-                    C, turn(0.19 + 0.43 * strike, -0.98 * strike, sign * 0.14 * wind)
-                )
+                mat[c] = mat[b] @ about(C, turn(0.19, 0, sign * 0.14 * wind))
                 for i, digit in enumerate(
                     ["Index", "Middle", "Ring", "Pinky", "Thumb"]
                 ):
                     parent = mat[c]
                     for n in range(1, 4):
                         finger = c + digit + str(n)
-                        angle = (0.09 * wind - 0.16 * strike) * (1 if i < 4 else -0.48)
+                        angle = 0.09 * wind * (1 if i < 4 else -0.48)
                         parent = parent @ about(
                             origin(finger),
-                            turn(
-                                angle,
-                                0.0,
-                                sign * (i - 1.5) * strike * 0.11 if n == 1 else 0,
-                            ),
+                            turn(angle),
                         )
                         mat[finger] = parent
                 continue
@@ -179,6 +193,10 @@ def pose(action, t):
             if pair and not quad and side and action == "attack":
                 target.z += 0.197 * reach
                 target.y += 0.061 * raise_arm * (1 - reach)
+            if striking:
+                x, y, z, rx, ry, rz, spread = cfg["claw"][sample]
+                target = Vector((x, y, z))
+                claw = (Matrix.Translation(target) @ turn(rx, ry, rz), spread)
             # Two-link IK, with pole towards the original elbow/knee.
             u = target - joint
             d = max(0.001, u.length)
@@ -191,6 +209,8 @@ def pose(action, t):
                 d = l1 + l2 - 0.001
             projection = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
             pole = B - (A + C) * 0.5
+            if striking:
+                pole = Vector((-1, -0.41, -0.23))
             pole = (pole - u * pole.dot(u)).normalized()
             mid = (
                 joint
@@ -200,6 +220,9 @@ def pose(action, t):
             for bone, x, y, p, q in [(a, A, B, joint, mid), (b, B, C, mid, target)]:
                 r = align(y - x, q - p)
                 mat[bone] = Matrix.Translation(p) @ r @ Matrix.Translation(-x)
+            if striking:
+                mat[c] = mat[b]
+                continue
             mat[c] = Matrix.Translation(target - C)
             if not pair:
                 mat[c] = mat[c] @ about(C, turn(-0.33 * reach if side else 0))
@@ -239,7 +262,9 @@ def pose(action, t):
     y, z, r = rig_names["mandible"]
     jaw = head_t @ about(Vector((0, y, z)), turn(gape))
     mat["_rest"] = rest
-    ext, indices, parts = accessories(quad, mat, base, head_t, jaw, reach, delay)
+    ext, indices, parts = accessories(quad, mat, base, head_t, jaw, reach, delay, claw)
+    if claw:
+        v[hand_mask] = np.array(claw[0].translation)
     v = np.vstack([v, ext])
     eyes = np.array(
         [[sign * x, y, z] for sign in [-1, 1] for x, y, z in [rig_names["eyes"]]]
@@ -258,6 +283,8 @@ def save():
     tex[:, :, 1] = 1 - tex[:, :, 1]
     keep = ~(lower[tri].sum(1) >= 2)
     tri, tex = tri[keep], tex[keep]
+    # Cut the original closed hand at the wrist only for the striking poses.
+    visible = hand_mask[tri].sum(1) < 2
     poses = {}
     for action, dur in cfg["duration"].items():
         for fps in [cfg["rates"][action]]:
@@ -273,16 +300,25 @@ def save():
                         else 0.5 + 0.5 * (i - contact) / (count - contact)
                     )
                 k = f"{action}_{fps}_{i}"
-                v, e, h, a, indices, parts = pose(action, t)
+                v, e, h, a, indices, parts = pose(action, t, i)
+                prefix = "strike_" if action == "attack" else ""
+                if prefix + "tri" not in poses:
+                    faces, coords = (
+                        (tri[visible], tex[visible]) if prefix else (tri, tex)
+                    )
+                    poses[prefix + "tri"] = np.vstack([faces, indices + len(bind)])
+                    poses[prefix + "uv"] = np.concatenate(
+                        [coords, np.zeros((len(parts), 3, 2), "f")]
+                    )
+                    poses[prefix + "parts"] = np.r_[
+                        np.zeros(len(faces), dtype="i"), parts
+                    ]
                 poses[k] = v
                 poses["eyes_" + k] = e
                 poses["head_" + k] = h
                 poses["feet_" + k] = np.array(a)
     np.savez(
         out / "poses.npz",
-        tri=np.vstack([tri, indices + len(bind)]),
-        uv=np.concatenate([tex, np.zeros((len(parts), 3, 2), "f")]),
-        parts=np.r_[np.zeros(len(tri), dtype="i"), parts],
         bind=bind,
         **poses,
     )

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from bake import check_soles, check_stance
-from ink import COLORS, draw, project
+from ink import COLORS, draw, geometry, project
 from PIL import Image
 
 
@@ -19,6 +19,7 @@ def grey(cfg, d, out):
         for i in range(n):
             for j in range(8):
                 key = f"{act}_{fps}_{i}"
+                tri, uv, parts = geometry(d, key)
                 p = project(cfg, j, d[key], key)
                 x, y, _ = p.T
                 bounds = np.minimum(
@@ -27,11 +28,11 @@ def grey(cfg, d, out):
                 p[:, :2] *= 2
                 z, _, _ = draw(
                     p,
-                    d["tri"],
-                    d["uv"],
+                    tri,
+                    uv,
                     np.zeros((1, 1, 3), "B"),
                     448,
-                    d["parts"],
+                    parts,
                     COLORS,
                 )
                 gy, gx = np.gradient(z[:320, 0:448] * cfg["scale"] * 2)

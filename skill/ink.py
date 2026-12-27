@@ -90,6 +90,11 @@ def camera(cfg, j):
     return np.array([[co, 0, -si], [si * sp, -cp, co * sp], [si * cp, sp, co * cp]])
 
 
+def geometry(d, key):
+    prefix = "strike_" if key.startswith("attack_") else ""
+    return [d[prefix + k] for k in ("tri", "uv", "parts")]
+
+
 def project(cfg, j, v, pose):
     r = v @ camera(cfg, j).T
     r[:, :2] *= cfg["scale"]
@@ -109,13 +114,12 @@ def project(cfg, j, v, pose):
 
 def classic(cfg, poses, k, j, tex, palette, ref):
     ss = 3
+    tri, uv, parts = geometry(poses, k)
     v = project(cfg, j, poses[k], k)
     xy = v[:, :2]
     margin = min(xy.min(), 224 - xy[:, 0].max(), 160 - xy[:, 1].max())
     xy *= ss
-    depth, pix, _ = draw(
-        v, poses["tri"], poses["uv"], tex, 224 * ss, poses["parts"], COLORS
-    )
+    depth, pix, _ = draw(v, tri, uv, tex, 224 * ss, parts, COLORS)
     depth = depth[: 160 * ss].reshape(160, ss, 224, ss)
     valid = depth > -8
     weight = valid.sum((1, 3))

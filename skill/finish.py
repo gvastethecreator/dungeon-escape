@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from ink import COLORS, camera, draw, project
+from ink import COLORS, camera, draw, geometry, project
 from numba import njit
 from PIL import Image
 from scipy import ndimage as nd
@@ -159,11 +159,12 @@ def convert(sequence):
 
 def render(cfg, d, k, j, tex, pal, compare=False):
     s = 3
+    tri, uv, parts = geometry(d, k)
     v = project(cfg, j, d[k], k)
     x, y, _ = v.T
     margin = min(x.min(), 224 - x.max(), y.min(), 160 - y.max())
     v[:, :2] *= s
-    z, raw, part = draw(v, d["tri"], d["uv"], tex, 224 * s, d["parts"], COLORS)
+    z, raw, part = draw(v, tri, uv, tex, 224 * s, parts, COLORS)
     z, raw, part = [a[: 160 * s] for a in (z, raw, part)]
     on = z > -8
     h = z * cfg["scale"] * s
@@ -188,7 +189,7 @@ def render(cfg, d, k, j, tex, pal, compare=False):
     shade = raw * light[:, :, None] + (bright + grain * 0.76 - 10)[:, :, None]
     shade[seams | strokes] *= 0.41
     shade[edge] *= 0.29
-    teeth = (part == 1) | (part == 6)
+    teeth = (part == 1) | (part == 6) | (part == 15)
     wound = (raw[:, :, 0] > raw[:, :, 1] * 1.68) & (raw[:, :, 0] > 56)
     # Fibres follow the tufts, broken highlights pick out the stitches.
     coat = (part == 4) | (part == 5) | (part == 7) | (part == 8) | (part == 9)
@@ -206,6 +207,49 @@ def render(cfg, d, k, j, tex, pal, compare=False):
     )
     shade[wet] += np.array([38, 24, 15])
     shade[(part == 4) & (ny > 0.35)] += np.array([27, 19, 11])
+    if k.startswith("attack_"):
+        # Let the throat absorb torchlight and break the knuckles into lit planes.
+        throat = part == 11
+        shade[throat] = [18, 7, 6]
+        # Pick out the two lit ridges on the tongue inside the visible throat.
+        ty, tx = np.nonzero(throat)
+        if len(ty) and np.ptp(ty) > 5 * s:
+            u = (tx - tx.min()) * 2 / max(1, np.ptp(tx)) - 1
+            v = (ty - ty.min()) / np.ptp(ty)
+            bulge = (u / 0.72) ** 2 + ((v - 0.77) / 0.32) ** 2
+            ridge = (bulge < 1) * (
+                0.56
+                + 0.24 * (bulge < 0.71)
+                + 0.32 * (bulge < 0.45)
+                - 0.4 * (abs(u) < 0.1)
+            )
+            shade[ty, tx] += ridge[:, None] * np.array([113, 46, 32])
+            rim = (abs(u) > 0.76) & (v > 0.36)
+            shade[ty[rim], tx[rim]] += [59, 19, 13]
+            shine = (abs(bulge - 0.52) < 0.17) & (u < -0.1)
+            shade[ty[shine], tx[shine]] += [51, 39, 19]
+        shade[part == 2] *= 0.49
+        shade[part == 3] *= [0.74, 0.51, 0.46]
+        shade[part == 1] *= 1.12
+        skin = (part == 13) | (part == 14)
+        shade[skin] *= (
+            0.84 + 0.14 * np.cos(16 * nx[skin]) + 0.09 * np.sin(11 * ny[skin])
+        )[:, None]
+        shade[skin & (ny > 0.41) & (key > 0.85)] += [39, 28, 12]
+        # Bone-coloured points, rough skin, and a broken highlight along each tendon.
+        nail = part == 15
+        shade[nail] = (
+            np.array([193, 155, 100]) * (0.68 + 0.46 * key[nail].clip(-0.5, 1))[:, None]
+        )
+        shade[nail & (nx < -0.28)] += [41, 36, 27]
+        shade[nail & (nx > 0.58)] *= 0.55
+        shade[skin & (nx > 0.44)] *= 0.65
+        shade[skin & (key > 0.42) & (np.abs(nx + 0.49) < 0.16)] += [46, 37, 23]
+        shade[skin & (np.abs(ny + 0.31) < 0.073)] *= 0.38
+        shade[(part == 14)] *= [0.82, 0.94, 1.08]
+        shade[skin & seams] *= 0.66
+        shade[skin & (ny > 0.34) & (nz > 0.68)] *= 0.81
+        shade[nail & (nx < -0.1) & (ny > 0)] += [36, 28, 21]
     boost = teeth | wound | (part == 4)
     silhouette = on.reshape(160, s, 224, s).sum((1, 3)) >= 4
     mask = (on.astype("f") * (1 + boost * 1.65)).reshape(160, s, 224, s).sum(
@@ -220,6 +264,13 @@ def render(cfg, d, k, j, tex, pal, compare=False):
     edge = mask & ~nd.binary_erosion(mask)
     rich[edge] *= 0.56
     rich += 0.38 * (rich - nd.gaussian_filter(rich, (0.92, 0.92, 0)))
+    if k.startswith("attack_"):
+        # Give each talon a lit crest even on the unlit side of a flexed finger.
+        ivory = nail.reshape(160, s, 224, s).sum((1, 3)) >= 3
+        rich[ivory] = np.maximum(rich[ivory], [119, 92, 60])
+        rich[ivory & ~np.roll(ivory, 1, axis=1)] += [54, 49, 37]
+        skin_px = skin.reshape(160, s, 224, s).sum((1, 3)) >= 4
+        rich[skin_px & np.roll(ivory, -1, axis=0)] *= 0.4
     eyes = []
     rot = camera(cfg, j)
     for ei, (x, y, depth) in enumerate(project(cfg, j, d["eyes_" + k], k)):
