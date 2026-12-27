@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import runpy
 import statistics
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = ROOT / "assets-source" / "enemies" / "biomes-v2"
@@ -93,8 +93,20 @@ def source_foreground(image: Image.Image) -> tuple[tuple[int, int, int, int], Im
     return bounds, mask
 
 
-def atlas_idle_bounds(image: Image.Image, row: int) -> tuple[int, int, int, int]:
-    frame = image.crop((0, row * RUNTIME_CELL, RUNTIME_CELL, (row + 1) * RUNTIME_CELL))
+def idle_position(biome: str, index: int, rows_per_enemy: int) -> tuple[int, int]:
+    if biome != "ancient":
+        return 0, index * rows_per_enemy
+    if index < 2:
+        x, y, _, _ = TURNS["slot"](index * 23 + 16, 0)
+        return x // RUNTIME_CELL, y // RUNTIME_CELL
+    return (index - 2) % 3 * 4, (index - 2) // 3 * 2
+
+
+TURNS = runpy.run_path(str(ROOT / "skill" / "floor.py"))
+
+
+def atlas_idle_bounds(image: Image.Image, column: int, row: int) -> tuple[int, int, int, int]:
+    frame = TURNS["region"](image, column * RUNTIME_CELL, row * RUNTIME_CELL, RUNTIME_CELL, RUNTIME_CELL)
     alpha = frame.getchannel("A")
     bounds = alpha.point(
         lambda value: 255 if value >= ATLAS_ALPHA_THRESHOLD else 0,
@@ -130,11 +142,16 @@ def build_catalog() -> dict[str, Any]:
         atlas_path = ATLAS_ROOT / f"{biome}-enemies.webp"
         with Image.open(atlas_path) as opened_atlas:
             atlas = opened_atlas.convert("RGBA")
-        if atlas.width != len(range(4)) * RUNTIME_CELL:
-            raise ValueError(f"{biome}: unexpected atlas width {atlas.width}")
-        rows_per_enemy = atlas.height // (len(ENEMIES) * RUNTIME_CELL)
-        if rows_per_enemy not in (1, 2) or atlas.height != len(ENEMIES) * rows_per_enemy * RUNTIME_CELL:
-            raise ValueError(f"{biome}: unexpected atlas height {atlas.height}")
+        if biome == "ancient":
+            if atlas.size != TURNS["SIZE"]:
+                raise ValueError(f"Ancient: unexpected atlas size {atlas.size}")
+            rows_per_enemy = 0
+        else:
+            if atlas.width != len(range(4)) * RUNTIME_CELL:
+                raise ValueError(f"{biome}: unexpected atlas width {atlas.width}")
+            rows_per_enemy = atlas.height // (len(ENEMIES) * RUNTIME_CELL)
+            if rows_per_enemy not in (1, 2) or atlas.height != len(ENEMIES) * rows_per_enemy * RUNTIME_CELL:
+                raise ValueError(f"{biome}: unexpected atlas height {atlas.height}")
 
         for enemy_index, enemy in enumerate(ENEMIES):
             key = f"{biome}/{enemy}"
@@ -145,8 +162,8 @@ def build_catalog() -> dict[str, Any]:
             source_bounds, _ = source_foreground(source)
             width, height = body_size(enemy, source_bounds, source.size)
 
-            idle_row = enemy_index * rows_per_enemy
-            idle_bounds = atlas_idle_bounds(atlas, idle_row)
+            column, idle_row = idle_position(biome, enemy_index, rows_per_enemy)
+            idle_bounds = atlas_idle_bounds(atlas, column, idle_row)
             opaque_width = idle_bounds[2] - idle_bounds[0]
             opaque_height = idle_bounds[3] - idle_bounds[1]
             entries.append(
@@ -165,6 +182,7 @@ def build_catalog() -> dict[str, Any]:
                         "atlas": f"public/assets/sprites/enemies-v8/biomes/{biome}-enemies.webp",
                         "atlas_size": list(atlas.size),
                         "row": idle_row,
+                        "column": column,
                         "cell": RUNTIME_CELL,
                         "alpha_bounds": list(idle_bounds),
                         "opaque_width": opaque_width,

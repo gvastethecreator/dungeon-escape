@@ -10,8 +10,8 @@ export const ENEMY_VISUAL_METRICS: Readonly<
   Record<DungeonMoodId, Readonly<Record<EnemyRosterKind, EnemyVisualMetricTuple>>>
 > = {
   ancient: {
-    carrion: [1.023, 0.937, 140, 129, 23, 8],
-    goblin: [1.08, 1.43, 106, 140, 12, 8],
+    carrion: [1.023, 0.937, 128, 119, 25, 16],
+    goblin: [1.08, 1.43, 116, 134, 13, 13],
     ghost: [1.262, 1.946, 91, 140, 12, 8],
     ratling: [1.031, 1.159, 125, 140, 12, 8],
     husk: [0.891, 1.847, 72, 140, 12, 8],
