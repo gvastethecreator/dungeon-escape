@@ -1982,7 +1982,9 @@ export class StaticDungeonScene {
         "classic-wall-art-geometry/v2",
       );
       const wallSpriteRoughness =
-        getBiomeDecorationProfile(this.activeMood.id).doorRoughness + 0.04;
+        this.activeMood.id === "iron"
+          ? 0.94
+          : getBiomeDecorationProfile(this.activeMood.id).doorRoughness + 0.04;
       for (const [mapIndex, artEntries] of classicWallArtPlacements) {
         const material = createWallSpriteMaterial(
           this.assets.wallArtPbr(mapIndex),
@@ -1990,7 +1992,7 @@ export class StaticDungeonScene {
           wallSpriteRoughness,
         );
         material.normalScale.setScalar(0.72);
-        material.color.multiplyScalar(0.74);
+        material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.48 : 0.74);
         if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
@@ -2496,7 +2498,8 @@ export class StaticDungeonScene {
           root.position.z += dz * this.tileSize;
         }
       }
-      if (cell.x === dungeon.exit.x && cell.y === dungeon.exit.y) {
+      const aboveGate = cell.x === dungeon.exit.x && cell.y === dungeon.exit.y;
+      if (aboveGate) {
         const { yaw } = gateApproach(dungeon);
         root.position.x += Math.sin(yaw) * 1.63;
         root.position.z += Math.cos(yaw) * 1.63;
@@ -2533,7 +2536,7 @@ export class StaticDungeonScene {
         baseY: panel.position.y,
         baseFlameScaleY: panel.scale.y,
         currentLightFactor: 1,
-        cutoffDistance: 14,
+        cutoffDistance: aboveGate ? 21 : 14,
         phase: plannedPhase ?? index * 2.47,
         losOpen: true,
         losAge: deterministicLosAge(plannedPhase ?? index * 2.47),
@@ -3445,7 +3448,19 @@ export class StaticDungeonScene {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
-      const geometry = new THREE.PlaneGeometry(size, size);
+      // The four ceramic flues sit side by side in the centre of their
+      // square atlas cell. Round the faces without changing their footprint.
+      const flues = definition.id === "ceramic-flue-cluster";
+      const geometry = new THREE.PlaneGeometry(size, size, flues ? 48 : 1);
+      if (flues) {
+        const p = geometry.getAttribute("position");
+        const span = definition.worldSize.width / 4;
+        for (let i = 0; i < p.count; i++) {
+          const x = Math.abs(p.getX(i));
+          if (x < 2 * span) p.setZ(i, Math.sin((Math.PI * (x % span)) / span) * span * 0.44);
+        }
+        geometry.computeVertexNormals();
+      }
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,

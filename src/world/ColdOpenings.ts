@@ -56,14 +56,20 @@ export function galleryRims(
   const topology = dungeon.topology;
   if (!topology?.routes) return;
   for (const route of topology.routes) {
-    const i = Math.floor(route.length / 2);
-    const cell = route[i],
-      from = route[i - 1];
-    if (!cell || !from || topology.roomIds[cell.y * dungeon.width + cell.x]! >= 0) continue;
-    const p = gridToWorld(dungeon, cell, tile);
-    const dx = cell.x - from.x,
-      dz = cell.y - from.y;
-    const side = ((cell.x + cell.y) & 1 ? 1 : -1) * tile * 0.29;
-    rim(p.x + dz * side, p.z - dx * side, Math.atan2(dx, dz));
+    // A midpoint in a room casts no light around a bend. Prefer the
+    // nearest open corridor cell, then put the source on its shoulder.
+    const middle = Math.floor(route.length / 2);
+    for (let offset = 0; offset < route.length; offset++) {
+      const i = middle + (offset % 2 ? -(offset + 1) / 2 : offset / 2);
+      const cell = route[i],
+        from = route[i - 1];
+      if (!cell || !from || topology.roomIds[cell.y * dungeon.width + cell.x]! >= 0) continue;
+      const p = gridToWorld(dungeon, cell, tile);
+      const dx = cell.x - from.x,
+        dz = cell.y - from.y;
+      const side = ((cell.x + cell.y) & 1 ? 1 : -1) * tile * 0.29;
+      rim(p.x + dz * side, p.z - dx * side, Math.atan2(dx, dz));
+      break;
+    }
   }
 }

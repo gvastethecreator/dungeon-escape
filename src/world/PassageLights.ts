@@ -108,8 +108,8 @@ export function addPassageLights(
       }
       if (seat) source(seat.x, seat.z, seat.yaw, 5.2);
     }
-    const mouth = topology.doorways.find((door) => door.roomId === dungeon.entranceRoomId);
-    if (mouth && clear(mouth.cell.x, mouth.cell.y)) {
+    for (const mouth of topology.doorways) {
+      if (mouth.roomId !== dungeon.entranceRoomId || !clear(mouth.cell.x, mouth.cell.y)) continue;
       const p = gridToWorld(dungeon, mouth.cell, tile);
       const { outDx, outDy } = mouth;
       source(p.x + outDy * 0.72, p.z - outDx * 0.72, Math.atan2(outDx, outDy) + Math.PI / 2, 7);
@@ -134,19 +134,18 @@ export function addPassageLights(
 
   for (const [index, route] of topology.routes.entries()) {
     const run = route.filter(({ x, y }) => topology.corridors[y * dungeon.width + x]);
-    if (run.length < 2) continue;
+    if (!run.length || (iron && run.length < 2)) continue;
     const middle = Math.floor(run.length / 2);
     const far = run[run.length - 2]!;
     const seats =
-      iron && run.length >= 5
-        ? [1, clear(far.x, far.y) ? run.length - 2 : run.length - 1]
-        : [middle];
+      run.length >= 5 ? [1, clear(far.x, far.y) ? run.length - 2 : run.length - 1] : [middle];
     let side = (index + dungeon.seedHash) % 2 ? 1 : -1;
     for (const i of seats) {
       const cell = run[i]!;
       if (!clear(cell.x, cell.y)) continue;
       const p = gridToWorld(dungeon, cell, tile);
-      const prev = run[i - 1]!;
+      const prev = run[i - 1] ?? route[route.indexOf(cell) - 1];
+      if (!prev) continue;
       const angle = Math.atan2(cell.x - prev.x, cell.y - prev.y);
       source(
         p.x + side * 0.68 * Math.cos(angle),

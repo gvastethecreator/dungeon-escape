@@ -68,7 +68,24 @@ export function strandDebris(
       const side = (index + i) % 4;
       const dx = side === 0 ? 1 : side === 2 ? -1 : 0;
       const dz = side === 1 ? 1 : side === 3 ? -1 : 0;
-      if (strand({ x: u - dx, y: v - dz }, dx, dz)) break;
+      const bank = { x: u - dx, y: v - dz };
+      if (!strand(bank, dx, dz)) continue;
+      // Break the straight water line where two exposed edges meet.
+      // The little stones stay inside the occupied bank, below a step.
+      const p = gridToWorld(dungeon, bank, tile);
+      for (const side of [-1, 1]) {
+        if (wet.has(key({ x: u + side * dz, y: v - side * dx }))) continue;
+        const along = side * (0.52 + 0.31 * Math.cos(index + side));
+        const x = p.x + dx * tile * 0.46 + dz * along;
+        const z = p.z + dz * tile * 0.46 - dx * along;
+        pose
+          .makeRotationY(index * 0.83 + side)
+          .scale(new THREE.Vector3(0.62, 0.23, 0.47))
+          .setPosition(x, 0.004, z);
+        props.append(salvagePart("rocks"), pose, 0x99a787);
+        props.endCell(x, z);
+      }
+      break;
     }
   }
 }

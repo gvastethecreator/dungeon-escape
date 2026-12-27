@@ -22,6 +22,8 @@ export function fungalToxin(tile: THREE.PlaneGeometry, material: THREE.MeshStand
   skin.computeVertexNormals();
   material.vertexColors = true;
   material.roughness = 0.46;
-  material.emissive.setHex(0xb8e36a).multiplyScalar(3.2);
+  // Keep the rippled atlas readable beside chests, even at the low
+  // point of the shared toxin pulse.
+  material.emissive.setHex(0xb8e36a).multiplyScalar(8);
   return skin;
 }

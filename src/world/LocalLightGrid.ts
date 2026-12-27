@@ -556,10 +556,13 @@ export class LocalLightGrid {
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
         if (distance >= 17) continue;
         const gain = site.glow * (1 - THREE.MathUtils.smoothstep(distance, 12, 17));
-        const wick = this.mood === "obsidian" || this.mood === "iron" ? site.wicks[0] : undefined;
+        const wick =
+          this.mood === "obsidian" || this.mood === "iron" || this.mood === "grim"
+            ? site.wicks[0]
+            : undefined;
         const p = this.position.set(wick?.x ?? site.x, site.y, wick?.z ?? site.z);
         this.color.setHex(site.tint);
-        this.spill(dungeon, tile, p, 4.6, gain * 3, 4);
+        this.spill(dungeon, tile, p, this.mood === "grim" ? 5.8 : 4.6, gain * 3, 4);
         if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
           this.local(p, site.kind === "camp" ? gain * 0.35 : gain, distance);
           air?.add(p, this.color, 0.012 * gain, 1.14, 0.12, 0.83);
