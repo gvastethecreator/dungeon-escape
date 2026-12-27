@@ -189,7 +189,9 @@ export class RoomGroups extends SceneGeometry {
       const bounds = new THREE.Box3();
       const tint =
         this.mood === "fungal" || this.mood === "verdant"
-          ? 0xc7df94
+          ? this.mood === "fungal"
+            ? 0xfce1ce
+            : 0xc7df94
           : this.mood === "sunken"
             ? 0x99e4d4
             : this.mood === "iron"

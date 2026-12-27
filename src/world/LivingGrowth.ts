@@ -134,6 +134,32 @@ export class LivingGrowth {
     this.poses.push(pose.matrix.premultiply(frame));
   }
 
+  // The centre of every fan sits in the soil. A low reflection strikes
+  // the sides of the furniture without bleaching the upper half.
+  rosette(frame: THREE.Matrix4, size: number) {
+    for (let i = 0; i < 4; i++) {
+      const fan = new THREE.Matrix4()
+        .makeRotationY(i * 1.72)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.24 - 0.18 * sin(i * 4)))
+        .premultiply(frame);
+      this.shelves(fan, size * (1 - 0.17 * i), 1);
+    }
+    this.lights.push({
+      position: new THREE.Vector3(0, 0.21, 0.12).applyMatrix4(frame),
+      tint: 0xa9e5a7,
+      power: 1.64,
+    });
+  }
+
+  furnishings(frame: THREE.Matrix4, variant: number) {
+    this.rosette(
+      new THREE.Matrix4()
+        .makeTranslation(variant % 2 ? -0.11 : 0.13, 0.012, 0.63)
+        .premultiply(frame),
+      0.186,
+    );
+  }
+
   arrival(frame: THREE.Matrix4) {
     // The arrival seat is pulled 34 cm away from its wall cell.
     const wall = (x: number, y: number) =>

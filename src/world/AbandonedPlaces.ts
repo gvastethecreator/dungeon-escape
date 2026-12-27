@@ -194,7 +194,9 @@ export function abandonedPlace(
       mood === "frost"
         ? 0xc9e7ff
         : overgrown
-          ? 0xb3dc8e
+          ? mood === "fungal" && name !== "roots"
+            ? 0xffe7dc
+            : 0xb3dc8e
           : mood === "iron"
             ? 0xe5ab81
             : mood === "ash" || mood === "molten"
