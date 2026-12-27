@@ -2,6 +2,9 @@ import { Color, MathUtils, Vector2, type PointLight, type Vector3Like } from "th
 import type { HurtState } from "../systems/HurtState";
 import type { FirstPersonMotion, FirstPersonMotionInput } from "./FirstPersonMotion";
 
+// Internal art review. No setting or persistent preference.
+const SHOW_HOOD_BROW = false;
+
 // Displacement in pixels at 1080p. The hem has a slower second response to
 // air pressure, independent of the short impulses felt at the head.
 export class HeadMotion {
@@ -17,7 +20,17 @@ export class HeadMotion {
   private readonly reflected = [new Color(0), new Color(0)];
   private readonly tint = ["", ""];
 
-  constructor(private readonly hood: HTMLElement) {}
+  private readonly brow?: HTMLElement;
+  private fall = 0;
+  private fallSpeed = 0;
+
+  constructor(private readonly hood: HTMLElement) {
+    if (SHOW_HOOD_BROW) this.brow = hood.appendChild(document.createElement("span"));
+  }
+
+  get browVisible() {
+    return this.fall > 0;
+  }
 
   update(
     dt: number,
@@ -35,6 +48,7 @@ export class HeadMotion {
       offset.set(0, 0);
       velocity.set(0, 0);
       this.tension = this.pull = 0;
+      this.fall = this.fallSpeed = 0;
     } else {
       const hit = hurt.strength * Math.exp(-hurt.age * 17);
       const rush = motion.dashing || motion.sliding;
@@ -42,6 +56,9 @@ export class HeadMotion {
       const y =
         -motion.swayPitch * 94 + motion.landingDip * 208 - (rush ? 8 : 0) - shot * 21 + hit * 13;
       const pressure = rush ? 1 : !motion.grounded ? 0.42 : motion.sprinting ? 0.43 : 0;
+      const exposure = this.brow
+        ? Math.max(motion.sprinting ? 0.89 : 0, MathUtils.smoothstep(player.lookPitch, 0.11, 0.54))
+        : 0;
       // Substep the damped springs even when the game stalls for a frame.
       for (let left = Math.min(dt, 0.08); left > 0; left -= 1 / 120) {
         const h = Math.min(1 / 120, left);
@@ -50,8 +67,23 @@ export class HeadMotion {
         offset.addScaledVector(velocity, h);
         this.pull += ((pressure - this.tension) * 320 - 16 * this.pull) * h;
         this.tension += this.pull * h;
+        if (this.brow) {
+          this.fallSpeed += ((exposure - this.fall) * 320 - 31 * this.fallSpeed) * h;
+          this.fall += this.fallSpeed * h;
+        }
       }
       this.breath += dt * (1.84 + hurt.vital * 2.4 + hit * 4);
+    }
+    if (this.brow) {
+      if (this.fall < 0.001 && this.fallSpeed <= 0) {
+        this.fall = this.fallSpeed = 0;
+        if (this.brow.style.transform) this.brow.style.transform = "";
+      } else {
+        const step = motion.sprinting ? Math.cos(motion.stridePhase * 2) * 3 : 0;
+        const lift = MathUtils.clamp(offset.y * 0.45 + step + Math.sin(this.breath), -6, 1);
+        const y = (76 + lift) * this.fall - 132;
+        this.brow.style.transform = `translate3d(calc(-50% + ${vh(offset.x)}),${vh(y)},0)`;
+      }
     }
     if (!wide) return;
     const stride = motion.stridePhase;
@@ -147,6 +179,7 @@ export class HeadMotion {
       const color = `rgb(${channel(lit.r)} ${channel(lit.g)} ${channel(lit.b)})`;
       if (this.tint[i] !== color) {
         this.tint[i] = color;
+        this.brow?.style.setProperty(i ? "--right" : "--left", color);
         (this.hood.children[i] as HTMLElement).style.color = color;
       }
     }

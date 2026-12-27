@@ -421,6 +421,37 @@ kbd {
 /* Keep fixed HUD layers, fades and menus in the same viewport as the scene. */
 .runner-hood {
   display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+@media (aspect-ratio: 16/9) {
+  .runner-hood:has(span) {
+    display: block;
+  }
+}
+
+.runner-hood > span {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 0;
+  width: calc(2016dvh / 10.8);
+  height: calc(132dvh / 10.8);
+  transform: translate(-50%, -100%);
+  background: url("/assets/ui/runner-brow.webp") center / 100% 100%;
+}
+
+.runner-hood > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--left), var(--right));
+  mask: url("/assets/ui/runner-brow.webp") center / 100% 100% luminance;
+  mix-blend-mode: screen;
 }
 
 @media (aspect-ratio > 16/9) {
@@ -435,10 +466,6 @@ kbd {
   }
   .runner-hood {
     display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 260;
-    pointer-events: none;
     /* Ease into the hem even when the window is only one pixel too wide. */
     opacity: clamp(0, tan(atan2(100vw - 1600dvh / 9, 6dvh)), 1);
   }

@@ -4452,7 +4452,7 @@ function frame(now: number): void {
     hoodVisible,
   );
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
-  if (hoodVisible)
+  if (hoodVisible || headMotion.browVisible)
     headMotion.illuminate(
       playerPosition,
       player.lookYaw,
