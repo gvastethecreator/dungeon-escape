@@ -80,6 +80,9 @@ export function registerSkulls(root: THREE.Object3D, batch: THREE.InstancedMesh)
   const pivots: number[][] | undefined = batch.geometry.userData.skullPivots;
   if (!pivots) return;
   const mesh = new THREE.Mesh(batch.geometry, batch.material);
+  // WebGPU reads uniforms instead of the instance texture for a single skull.
+  // Share the weights updated by updatePropGaze, including during warmup.
+  if (batch.count === 1) batch.morphTargetInfluences = mesh.morphTargetInfluences;
   const m = new THREE.Matrix4();
   for (let i = 0; i < batch.count; i++) {
     batch.getMatrixAt(i, m);

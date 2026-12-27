@@ -290,5 +290,5 @@ export function placeWatchers(
   recesses.userData.floorSightInstances = true;
   recessMatrices.forEach((matrix, i) => recesses.setMatrixAt(i, matrix));
   group.add(eyes.root, recesses);
-  return { group, update: eyes.update };
+  return { group, update: eyes.update, positions: sockets.map((s) => s.position) };
 }
