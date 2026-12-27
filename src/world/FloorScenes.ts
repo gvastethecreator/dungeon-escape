@@ -144,6 +144,7 @@ export function dressFloor(floor: Floor) {
   const places = scenePlaces(dungeon, tile);
   const effects = new FloorScenes(dungeon, tile, floor.salvage, cells.length);
   const debris = new FloorLitter(mood, rng);
+  if (mood === "fungal") effects.growth = new LivingGrowth();
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
@@ -198,6 +199,13 @@ export function dressFloor(floor: Floor) {
       walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
+    if (mood === "fungal" && walls.length && !mouth && !mask && dungeon.topology?.corridors[y * dungeon.width + x]) {
+      const seed = x * 73 + y * 107;
+      if (seed % 5 === 0) {
+        const [dx, dz] = walls[seed % walls.length]!;
+        effects.growth!.passage(p.x + dx * tile / 2, p.z + dz * tile / 2, Math.atan2(-dx, -dz), seed);
+      }
+    }
     if (!hazard && (walls.length || pile)) {
       const sides = walls.length ? walls : directions;
       for (const [dx, dz] of sides) {
@@ -486,8 +494,7 @@ export function dressFloor(floor: Floor) {
         }
       }
   }
-  if (mood === "fungal") {
-    effects.growth = new LivingGrowth();
+  if (effects.growth) {
     effects.growth.gate(dungeon, tile);
     floor.add(effects.growth.build());
   }

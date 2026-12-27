@@ -93,6 +93,17 @@ export class LivingGrowth {
     }
   }
 
+  passage(x: number, z: number, yaw: number, seed: number) {
+    const h = 0.87 + 0.56 * sin(seed);
+    const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, h, z);
+    this.shelves(frame, 0.16 + 0.04 * cos(seed * 7), 3 + (seed % 3));
+    this.lights.push({
+      position: new THREE.Vector3(0, 0.09, 0.28).applyMatrix4(frame),
+      tint: 0xbade6f,
+      power: 2.15,
+    });
+  }
+
   gate(dungeon: DungeonData, tile: number) {
     const { yaw } = gateApproach(dungeon);
     const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
