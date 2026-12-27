@@ -21,7 +21,9 @@ const torch = `
   float core=smoothstep(1.33,2.17,heat)*(1.0-smoothstep(.11,.42,y))*(1.0-smoothstep(.0,.35,abs(axis)));
   float baseFade=smoothstep(.012,.067,y);
   float tipFade=1.0-smoothstep(.72,.984,y);
-  float margin=baseFade*tipFade*(1.0-smoothstep(.69,.99,abs(x)));
+  // At coal height the prongs leave only the inner radius exposed.
+  float mouth=.45+.52*smoothstep(.19,.53,y);
+  float margin=baseFade*tipFade*(1.0-smoothstep(mouth-.09,mouth,abs(x)));
   vec3 light=mix(glowTint,outerTint,smoothstep(.0,.48,heat));
   light=mix(light,midTint,smoothstep(.62,1.80,heat));
   light=mix(light,coreTint,core);
