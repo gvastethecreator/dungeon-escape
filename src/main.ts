@@ -2912,8 +2912,17 @@ function scheduleMinimapLayout(): void {
 
 let hoodVisible = false;
 const headMotion = new HeadMotion(elements.hood);
+const movingHud = [
+  elements.playVitals,
+  elements.runTimer,
+  elements.inventory,
+  elements.minimap,
+  elements.gateCompass,
+];
+let viewHeight = window.innerHeight;
 function resize(): void {
   const height = window.innerHeight;
+  viewHeight = height;
   hoodVisible = window.innerWidth * 9 > height * 16;
   // Match the shell, including the lens pass. Never allocate the covered columns.
   const width = hoodVisible ? Math.round((height * 16) / 9) : window.innerWidth;
@@ -4442,6 +4451,7 @@ function frame(now: number): void {
     handsActive,
     hoodVisible,
   );
+  headMotion.moveHud(movingHud, viewHeight, mapExpanded);
   if (hoodVisible)
     headMotion.illuminate(
       playerPosition,

@@ -6,6 +6,8 @@ import type { FirstPersonMotion, FirstPersonMotionInput } from "./FirstPersonMot
 // air pressure, independent of the short impulses felt at the head.
 export class HeadMotion {
   private readonly offset = new Vector2();
+  private hudX = 0;
+  private hudY = 0;
   private readonly velocity = new Vector2();
   private tension = 0;
   private pull = 0;
@@ -36,9 +38,9 @@ export class HeadMotion {
     } else {
       const hit = hurt.strength * Math.exp(-hurt.age * 17);
       const rush = motion.dashing || motion.sliding;
-      const x = motion.swayYaw * 153 + hurt.source.x * hit * 30;
+      const x = -motion.swayYaw * 153 + hurt.source.x * hit * 30;
       const y =
-        motion.swayPitch * 94 + motion.landingDip * 208 - (rush ? 8 : 0) - shot * 21 + hit * 13;
+        -motion.swayPitch * 94 + motion.landingDip * 208 - (rush ? 8 : 0) - shot * 21 + hit * 13;
       const pressure = rush ? 1 : !motion.grounded ? 0.42 : motion.sprinting ? 0.23 : 0;
       // Substep the damped springs even when the game stalls for a frame.
       for (let left = Math.min(dt, 0.08); left > 0; left -= 1 / 120) {
@@ -56,7 +58,9 @@ export class HeadMotion {
     const pace = motion.moving && motion.grounded ? (motion.sprinting ? 1 : 0.47) : 0;
     const breath = Math.sin(this.breath) + hurt.vital * 0.3 * Math.sin(this.breath * 2.4);
     const close =
-      motion.slideDepth * 5.4 + (threat === null ? 0 : 3 * MathUtils.clamp(1 - threat / 4, 0, 1));
+      motion.slideDepth * 5.4 +
+      Math.max(0, player.lookPitch) * 3 +
+      (threat === null ? 0 : 3 * MathUtils.clamp(1 - threat / 4, 0, 1));
     for (let i = 0; i < 2; i++) {
       const panel = this.hood.children[i] as HTMLElement;
       if (still) {
@@ -75,12 +79,28 @@ export class HeadMotion {
         offset.y +
         2.3 * breath +
         pace * 3 * Math.cos(2 * stride + 0.22 * sign) -
-        this.tension * 7 -
-        player.lookPitch * 6;
+        this.tension * 7 +
+        Math.abs(player.lookPitch) * 6;
       const shear =
         sign * (player.lookPitch * 0.46 - this.tension * 0.28 + breath * 0.09) + offset.x * 0.021;
       panel.style.transform = `translate3d(${(dx / 10.8).toFixed(3)}dvh,${(dy / 10.8).toFixed(3)}dvh,0) skewX(${shear.toFixed(3)}deg)`;
     }
+  }
+
+  // Quantize after scaling to the screen. Cancel the HUD's CSS zoom so the
+  // type moves by whole pixels without disturbing the heartbeat transform.
+  moveHud(parts: readonly HTMLElement[], height: number, expanded: boolean) {
+    const scale = expanded
+      ? 0
+      : (Math.min(0.38, 5.5 / Math.max(1, this.offset.length())) * height) / 1080;
+    const x = Math.round(this.offset.x * scale);
+    const y = Math.round(this.offset.y * scale);
+    if (x === this.hudX && y === this.hudY) return;
+    this.hudX = x;
+    this.hudY = y;
+    const shift =
+      x || y ? `calc(${x}px / var(--relic-scale)) calc(${y}px / var(--relic-scale))` : "";
+    for (const part of parts) part.style.translate = shift;
   }
 
   // Sample the receiving lights already selected for the player and room.
