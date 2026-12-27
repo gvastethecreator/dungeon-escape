@@ -85,9 +85,14 @@ export interface RunIntroPort {
   waitDelay(durationMs: number, signal: AbortSignal): Promise<void>;
   buildWorld(seed: string, signal: AbortSignal): Promise<RunIntroBuildResult>;
   waitForWorldReady(timeoutMs: number, signal: AbortSignal): Promise<RunIntroWarmup>;
-  startPresentation(input: MapPresentationInput): Promise<MapPresentationStart>;
+  startPresentation(
+    input: MapPresentationInput,
+    signal: AbortSignal,
+  ): Promise<MapPresentationStart>;
   /** Switch to Play while keeping controller input gated. */
   activatePlayMode(): void;
+  /** Keep the vista and drawing above Play until its first frame has been painted. */
+  revealPlay(signal: AbortSignal): Promise<void>;
   /** The only successful path allowed to restore controller input and focus. */
   restorePlayInputAndFocus(signal: AbortSignal): Promise<void>;
   recoverToWelcome(message?: string): void;
@@ -193,10 +198,7 @@ export class RunIntroDirector {
 
     if (request.skip) return this.#runSkipped(operation);
 
-    // Build under a black cover + spinner. The spinner is cleared as soon as the
-    // drawn map is ready so players never read "Please wait" over the map.
-    await this.#port.fade("opaque", { instant: true, showLoader: true }, signal);
-    if (signal.aborted) return this.#cancelled(operation);
+    // The selected vista already covers the shell. Build during its opening beat.
     this.#port.enterTheater();
     await this.#port.waitFrames(2, signal);
     if (signal.aborted) return this.#cancelled(operation);
@@ -212,71 +214,38 @@ export class RunIntroDirector {
     }
     // Draw as soon as topology is real. GPU preparation continues behind the ink.
     operation.failureStage = "intro";
-    const presentation = await this.#port.startPresentation({
-      dungeon: build.dungeon,
-      animate: !request.reducedMotion,
-    });
+    const presentation = await this.#port.startPresentation(
+      {
+        dungeon: build.dungeon,
+        animate: !request.reducedMotion,
+      },
+      signal,
+    );
     if (signal.aborted) {
       if (presentation.ok) presentation.session.stop();
       return this.#cancelled(operation);
     }
 
-    // Drop the spinner under the black veil, so it never covers the drawing.
-    this.#port.clearLoader();
-
-    let path: RunIntroPath;
-    let animation: MapPresentationResult | undefined;
-    if (presentation.ok) {
-      path = "map";
-      operation.session = presentation.session;
-      await this.#port.fade(
-        "clear",
-        { instant: request.reducedMotion, durationMs: FADE_TO_CLEAR_MS, showLoader: false },
-        signal,
-      );
-      if (signal.aborted) return this.#cancelled(operation);
-      [animation] = await Promise.all([
-        presentation.session.completion,
-        this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal),
-      ]);
-      if (signal.aborted) return this.#cancelled(operation);
-    } else {
-      path = "map-fallback";
-      await this.#port.fade(
-        "clear",
-        { instant: request.reducedMotion, durationMs: FADE_TO_CLEAR_MS, showLoader: false },
-        signal,
-      );
-      if (signal.aborted) return this.#cancelled(operation);
-      await this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal);
-      await this.#port.waitDelay(
-        request.reducedMotion ? REDUCED_FALLBACK_HOLD_MS : FALLBACK_HOLD_MS,
-        signal,
-      );
-      if (signal.aborted) return this.#cancelled(operation);
-    }
-
-    // Clean black bookend into FPS — no map-build spinner on this veil.
-    this.#port.setTheaterStatus("entering-play");
-    await this.#port.fade(
-      "opaque",
-      { instant: request.reducedMotion, durationMs: FADE_TO_BLACK_MS, showLoader: false },
-      signal,
-    );
+    const path = presentation.ok ? "map" : "map-fallback";
+    if (presentation.ok) operation.session = presentation.session;
+    const [animation, warmup] = await Promise.all([
+      operation.session?.completion ??
+        this.#port.waitDelay(
+          request.reducedMotion ? REDUCED_FALLBACK_HOLD_MS : FALLBACK_HOLD_MS,
+          signal,
+        ),
+      this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal),
+    ]);
     if (signal.aborted) return this.#cancelled(operation);
-    this.#stopSession(operation);
-    this.#port.leaveTheater();
+    if (warmup !== "ready") throw new Error("Could not prepare the dungeon renderer.");
 
+    this.#port.setTheaterStatus("entering-play");
+    this.#port.leaveTheater();
     operation.failureStage = "enter-play";
     this.#port.activatePlayMode();
-    const warmup = await this.#port.waitForWorldReady(PLAY_WARMUP_MS, signal);
+    await this.#port.revealPlay(signal);
     if (signal.aborted) return this.#cancelled(operation);
-    await this.#port.fade(
-      "clear",
-      { instant: request.reducedMotion, durationMs: FADE_TO_CLEAR_MS, showLoader: false },
-      signal,
-    );
-    if (signal.aborted) return this.#cancelled(operation);
+    this.#stopSession(operation);
     await this.#port.restorePlayInputAndFocus(signal);
     if (signal.aborted) return this.#cancelled(operation);
     return {
@@ -284,7 +253,7 @@ export class RunIntroDirector {
       seed: request.seed,
       path,
       warmup,
-      animation,
+      animation: animation ?? undefined,
     };
   }
 

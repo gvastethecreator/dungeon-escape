@@ -311,6 +311,9 @@ describe("DungeonLoadTrace", () => {
         return Promise.resolve({ ok: false, reason: "unavailable" });
       },
       activatePlayMode() {},
+      revealPlay() {
+        return Promise.resolve();
+      },
       restorePlayInputAndFocus() {
         return Promise.resolve();
       },

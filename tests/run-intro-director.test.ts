@@ -55,6 +55,7 @@ class FakeRunIntroPort implements RunIntroPort {
   blockRestoreOnce = false;
   presentationError: Error | null = null;
   restoreCount = 0;
+  mapVisibleAtReveal = false;
   lastPresentation: MapPresentationInput | null = null;
   lastSession: FakePresentationSession | null = null;
 
@@ -133,6 +134,12 @@ class FakeRunIntroPort implements RunIntroPort {
     this.events.push("play:activate");
   }
 
+  revealPlay(signal: AbortSignal): Promise<void> {
+    this.mapVisibleAtReveal = this.lastSession?.stopCount === 0;
+    this.events.push("play:reveal");
+    return abortableResolution(signal);
+  }
+
   restorePlayInputAndFocus(signal: AbortSignal): Promise<void> {
     if (signal.aborted) return Promise.resolve();
     this.restoreCount += 1;
@@ -169,22 +176,18 @@ describe("run intro director", () => {
     });
     expect(port.events).toEqual([
       "prepare:INTRO-DIRECTOR",
-      "fade:opaque:true:0:loader=true",
       "theater:forging",
       "frames:2",
       "build:INTRO-DIRECTOR",
       "present:true",
-      "loader:clear",
-      "fade:clear:false:300:loader=false",
       "warmup:10000",
       "theater:entering-play",
-      "fade:opaque:false:260:loader=false",
       "theater:off",
       "play:activate",
-      "warmup:4000",
-      "fade:clear:false:300:loader=false",
+      "play:reveal",
       "play:restore",
     ]);
+    expect(port.mapVisibleAtReveal).toBe(true);
     expect(port.lastSession?.stopCount).toBe(1);
     expect(port.restoreCount).toBe(1);
     expect(port.lastPresentation).toMatchObject({
@@ -193,7 +196,7 @@ describe("run intro director", () => {
     });
   });
 
-  test("keeps reduced motion in the theater with instant fades and no map animation", async () => {
+  test("keeps reduced motion in the theater with no black cover or map animation", async () => {
     const port = new FakeRunIntroPort();
     const director = new RunIntroDirector(port);
 
@@ -201,13 +204,8 @@ describe("run intro director", () => {
 
     expect(result).toMatchObject({ kind: "entered-play", path: "map" });
     expect(port.events).toContain("present:false");
-    expect(port.events.filter((event) => event.startsWith("fade:"))).toEqual([
-      "fade:opaque:true:0:loader=true",
-      "fade:clear:true:300:loader=false",
-      "fade:opaque:true:260:loader=false",
-      "fade:clear:true:300:loader=false",
-    ]);
-    expect(port.events).toContain("loader:clear");
+    expect(port.events.filter((event) => event.startsWith("fade:"))).toEqual([]);
+    expect(port.events).toContain("play:reveal");
     expect(port.events).toContain("warmup:10000");
     expect(port.events).not.toContain("delay:600");
     expect(port.restoreCount).toBe(1);
@@ -320,7 +318,8 @@ describe("run intro director", () => {
     port.autoCompletePresentation = false;
     const director = new RunIntroDirector(port);
     const running = director.start(request());
-    await waitForEvent(port, "fade:clear:false:300:loader=false");
+    await waitForEvent(port, "warmup:10000");
+    expect(port.events).not.toContain("play:reveal");
 
     expect(director.cancel()).toBe(true);
     expect(await running).toMatchObject({ kind: "cancelled", reason: "cancelled" });

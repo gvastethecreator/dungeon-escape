@@ -209,7 +209,7 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { turnMap } from "./ui/Threshold";
+import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL, PACE } from "./game/PaceTuning";
@@ -1157,6 +1157,8 @@ const runIntroDirector = new RunIntroDirector({
     activeRunIntroTrace = trace && dungeonLoadTraces.isActive(trace) ? trace : undefined;
     resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
+    if (request.skip) closeThreshold();
+    else holdThreshold(resolveSceneLoaderMoodId());
     void audio.unlock();
     if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
@@ -1171,7 +1173,6 @@ const runIntroDirector = new RunIntroDirector({
     return setSceneFadeOpaque(target === "opaque", { ...options, signal });
   },
   clearLoader() {
-    // Drop the spinner only. The black fade stays above the sheet until fade("clear").
     setSceneLoaderVisible(false);
   },
   enterTheater() {
@@ -1186,7 +1187,6 @@ const runIntroDirector = new RunIntroDirector({
     setRunIntroActive(true, COPY.status.drawingMap);
     setEditorSurface("undercroft");
     setMapToolsOpen(false);
-    playCue("metal");
   },
   setTheaterStatus() {
     setRunIntroStatus(COPY.status.enteringDungeon);
@@ -1228,18 +1228,35 @@ const runIntroDirector = new RunIntroDirector({
     }
     return renderWarmupReady ? "ready" : "degraded";
   },
-  async startPresentation({ dungeon: map, animate }) {
+  async startPresentation({ dungeon: map, animate }, signal) {
+    const mood = resolveActiveMood(map).id;
+    const crossing = holdThreshold(mood);
     try {
-      const { presentMap } = await loadUndercroft();
-      const session = presentMap(elements.undercroft, map, resolveActiveMood(map).id, animate);
+      const [{ presentMap }] = await Promise.all([loadUndercroft(), crossing.ready]);
+      if (signal.aborted) return { ok: false, reason: "unavailable" };
+      const session = presentMap(crossing.surface, map, mood, animate, crossing.shorten);
+      playCue("metal");
       return { ok: true, session };
     } catch (error) {
+      await crossing.ready;
       console.warn("Could not draw the map intro", error);
       return { ok: false, reason: "unavailable" };
     }
   },
   activatePlayMode() {
     setEngineMode("play", { hydrate: false, deferController: true });
+  },
+  async revealPlay(signal) {
+    // Switching from the editor resizes the render target. Wait for the Play
+    // loop to replace it before starting the dissolve, even on a fast entry.
+    const before = threeRenderCount;
+    while (!signal.aborted && threeRenderCount === before) await waitAnimationFrames(1, signal);
+    if (signal.aborted) return;
+    if (!dungeon) throw new Error("Could not enter the dungeon.");
+    const mood = resolveActiveMood(dungeon).id;
+    setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
+    await holdThreshold(mood).reveal();
+    if (!signal.aborted) closeThreshold();
   },
   async restorePlayInputAndFocus(signal) {
     setStatus(COPY.status.enterPlay(controls.actionLabel));
@@ -1252,6 +1269,8 @@ const runIntroDirector = new RunIntroDirector({
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
     setActiveBiomeMusic();
+    const { quest } = playRuntime.state();
+    if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
     const trace = activeRunIntroTrace;
@@ -1265,6 +1284,7 @@ const runIntroDirector = new RunIntroDirector({
     }
   },
   recoverToWelcome(message) {
+    closeThreshold();
     finishDungeonLoadTrace(activeRunIntroTrace, "error", message ?? "Run intro recovery");
     delete elements.shell.dataset.runIntroInputGate;
     setIntroTheaterRevealed(false);
@@ -1274,6 +1294,7 @@ const runIntroDirector = new RunIntroDirector({
     if (message) setStatus(message);
   },
   resetIntro(destination) {
+    closeThreshold();
     finishDungeonLoadTrace(
       activeRunIntroTrace,
       destination === "superseded" ? "superseded" : "error",
@@ -1710,6 +1731,8 @@ function startRendererWarmup(
 }
 
 function showRunHint() {
+  // Start the full reading time once the map has cleared and input is available.
+  if (elements.shell.dataset.runIntroInputGate === "true") return;
   let first = false;
   if (playerProfile && !playerProfile.hasCompletedRun) {
     try {
@@ -2862,8 +2885,10 @@ function setEngineMode(
     elements.playObjective.hidden = true;
     elements.playObjective.classList.remove("is-visible", "is-fading");
   }
-  if (initialized) playCue("mode");
-  flash();
+  if (elements.shell.dataset.runIntroInputGate !== "true") {
+    if (initialized) playCue("mode");
+    flash();
+  }
   scheduleMinimapLayout();
   if (nextMode === "debug" && options.loadEditor !== false) {
     void editorView.ensureLoaded().then(() => editorView.redraw());
@@ -3797,6 +3822,7 @@ function syncThreeRenderLoop(): void {
   if (
     !appDisposed &&
     !welcomeOpen &&
+    elements.shell.dataset.runIntroInputGate !== "true" &&
     engineMode !== "play" &&
     document.visibilityState === "visible"
   ) {

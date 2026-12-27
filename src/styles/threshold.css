@@ -129,9 +129,85 @@
   position: fixed;
   z-index: 250;
   inset: 0;
-  background: 50% 50%/cover no-repeat;
-  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+  background: radial-gradient(ellipse at 50% 48%, #452717, transparent 66%), #0d0908;
+}
+.threshold > .biome-picker-grid {
+  position: absolute;
+  margin: 0;
   transform-origin: 0 0;
+}
+.threshold:before,
+.threshold-vista,
+.threshold-vista:after {
+  position: absolute;
+  inset: 0;
+  background: var(--vista) var(--vista-focus)/cover no-repeat;
+}
+.threshold:before {
+  content: "";
+  opacity: 0.26;
+}
+.threshold-vista:after {
+  content: "";
+  background: radial-gradient(ellipse at 50% 48%, #ffaf6014, transparent 36%, #0d0706c9 93%);
+}
+.threshold .uc-intro {
+  animation: none;
+  opacity: 0.9;
+  transform-origin: var(--entry-x) var(--entry-y);
+}
+.threshold .uc-intro:after {
+  content: "";
+  position: absolute;
+  left: var(--entry-x);
+  top: var(--entry-y);
+  width: 24vmin;
+  aspect-ratio: 1;
+  background: radial-gradient(#ffb45c52, #ff772312 39%, transparent 70%);
+  translate: -50% -50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .threshold-vista:after {
+    animation: threshold-light 1.55s ease-in-out alternate infinite;
+  }
+  @keyframes threshold-light {
+    to {
+      opacity: 0.58;
+      transform: scale(1.13);
+    }
+  }
+  .threshold .uc-intro {
+    animation: threshold-draw 760ms ease-out both;
+  }
+  @keyframes threshold-draw {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  .threshold.arriving .uc-intro {
+    animation: threshold-enter var(--arrival) cubic-bezier(0.52, 0, 0.35, 1) both;
+  }
+  @keyframes threshold-enter {
+    to {
+      transform: translate(calc(50% - var(--entry-x)), calc(50% - var(--entry-y))) scale(2.2);
+    }
+  }
+  .threshold.arriving :is(.uc-title, .uc-intro p) {
+    opacity: 0;
+    transition: opacity calc(var(--arrival) * 0.32);
+  }
+  .threshold.arriving .uc-intro:after {
+    animation: threshold-kindle var(--arrival) ease-out both;
+  }
+  @keyframes threshold-kindle {
+    to {
+      transform: scale(4);
+    }
+  }
 }
 
 .boot-screen,
@@ -343,10 +419,6 @@ body[data-biome-id] .scene-loader {
       linear-gradient(90deg, #100a05ca 49.8%, #a8775a 50%, #100a05ca 50.2%),
       url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
       #090604;
-  }
-  .app-shell[data-run-intro="true"]:not([data-intro-reveal]) .uc-intro {
-    transition: transform 0.23s ease-in;
-    transform: perspective(700px) rotateX(36deg) translateY(14%) scale(0.75);
   }
 }
 

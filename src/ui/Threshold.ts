@@ -255,68 +255,130 @@ export function lightThreshold(welcome: HTMLElement) {
   sync();
 }
 
-/** Capture the actual tile or hall before its owner hides it. Only the proxy moves. */
-export function crossThreshold(from: HTMLElement) {
-  const veil = document.createElement("div");
-  veil.className = "threshold";
-  veil.setAttribute("aria-hidden", "true");
-  const rect = from.getBoundingClientRect();
-  const style = getComputedStyle(from);
-  veil.style.backgroundImage = style.getPropertyValue("--vista");
-  veil.style.backgroundPosition = style.getPropertyValue("--vista-focus");
-  // Preserve the outgoing scene under the expanding tile, even as boot takes ownership.
-  const wall = document.createElement("div");
-  wall.className = "threshold";
-  wall.style.backgroundImage = veil.style.backgroundImage;
-  wall.style.backgroundPosition = veil.style.backgroundPosition;
-  wall.style.filter = "brightness(.33)";
-  document.body.append(wall);
-  const dusk = wall.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 90 : 320,
-  });
-  dusk.onfinish = () => wall.remove();
-  document.body.append(veil);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const coverHeight =
-    (parseFloat(getComputedStyle(from, "::before").height) * rect.width) / from.offsetWidth;
-  const scale = Math.max(rect.width / innerWidth, coverHeight / innerHeight);
-  const transform = `translate(${rect.left + (rect.width - innerWidth * scale) / 2}px,${rect.top + (coverHeight - innerHeight * scale) / 2}px) scale(${scale})`;
-  const a = veil.animate(
-    reduced
-      ? [{ opacity: 1 }, { opacity: 0 }]
-      : [
-          { transform },
-          { transform: "scale(1)", offset: 0.48 },
-          { opacity: 1, offset: 0.6 },
-          { opacity: 0, transform: "scale(1.12)" },
-        ],
-    { duration: reduced ? 100 : 480, easing: "ease-out" },
-  );
+// The shell owns the click, but Play can arrive much later. Keep the same
+// surface across the dynamic import, map drawing and first-person render.
+let threshold: ReturnType<typeof crossThreshold> | undefined;
+
+export function closeThreshold() {
+  threshold?.dispose();
+  threshold = undefined;
+}
+
+export function holdThreshold(biome: string) {
+  return threshold ?? crossThreshold(undefined, biome);
+}
+
+export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId) {
+  closeThreshold();
+  const surface = document.createElement("div");
+  surface.className = "threshold";
+  surface.setAttribute("aria-hidden", "true");
+  if (biome) surface.dataset.biomeId = biome;
+  const vista = document.createElement("div");
+  vista.className = "threshold-vista";
+  surface.append(vista);
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const events = new AbortController();
-  const skip = () => {
-    wall.remove();
-    a.finish();
-  };
-  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", skip, {
-    signal: events.signal,
-  });
-  const pressed = () =>
-    Array.from(navigator.getGamepads()).some((p) => p?.buttons.some((b) => b.pressed));
-  let down = pressed();
-  function check() {
-    if (events.signal.aborted) return;
-    const button = pressed();
-    if (!down && button) skip();
-    else requestAnimationFrame(check);
-    down = button;
+  const shorten = new AbortController();
+  const signal = events.signal;
+  const reduced = motion.matches;
+  let start: Keyframe = { transform: "scale(1)", opacity: 0 };
+  const ending = document.querySelector<HTMLImageElement>(".end-overlay:not([hidden]) .end-art");
+  if (!from && ending?.currentSrc) {
+    surface.style.background = `#100b09 url("${ending.currentSrc}") left center/cover`;
   }
-  requestAnimationFrame(check);
-  for (const key of ["keydown", "pointerdown"])
-    window.addEventListener(key, skip, { signal: events.signal });
-  a.onfinish = () => {
-    events.abort();
-    veil.remove();
+  if (from && !reduced) {
+    const box = from.getBoundingClientRect();
+    const height = parseFloat(getComputedStyle(from, "::before").height);
+    const art = (height * box.width) / from.offsetWidth || box.height;
+    const scale = Math.max(box.width / innerWidth, art / innerHeight);
+    const x = box.left + (box.width - innerWidth) / 2;
+    const y = box.top + (art - innerHeight) / 2;
+    const insetX = Math.max(0, (innerWidth - box.width / scale) / 2);
+    const insetY = Math.max(0, (innerHeight - art / scale) / 2);
+    start = {
+      transform: `translate(${x}px,${y}px) scale(${scale})`,
+      clipPath: `inset(${insetY}px ${insetX}px)`,
+      opacity: 1,
+    };
+    // Let the surrounding tiles recede while the shell releases the actual picker.
+    const grid = from.closest<HTMLElement>(".biome-picker-grid");
+    if (grid) {
+      const rect = grid.getBoundingClientRect();
+      const copy = grid.cloneNode(true) as HTMLElement;
+      copy.removeAttribute("id");
+      copy.inert = true;
+      copy.style.left = rect.left + "px";
+      copy.style.top = rect.top + "px";
+      copy.style.width = grid.offsetWidth + "px";
+      copy.style.transform = `scale(${rect.width / grid.offsetWidth})`;
+      surface.prepend(copy);
+      copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 410, fill: "both" }).onfinish =
+        () => copy.remove();
+    }
+  }
+  document.body.append(surface);
+  const opening = vista.animate(
+    reduced
+      ? [{ opacity: 0.7 }, { opacity: 1, offset: 0.25 }, { opacity: 1 }]
+      : [
+          start,
+          { opacity: 1, offset: 0.36 },
+          { transform: "scale(1.005)", clipPath: "inset(0px)", offset: 0.72 },
+          { transform: "scale(1.04)", clipPath: "inset(0px)" },
+        ],
+    { duration: reduced ? 850 : 1320, easing: "cubic-bezier(.32,0,.2,1)", fill: "both" },
+  );
+  const hurry = () => {
+    if (opening.playState === "finished") shorten.abort();
   };
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (!event.repeat) hurry();
+    },
+    { capture: true, signal },
+  );
+  surface.addEventListener("pointerdown", hurry, { signal });
+  motion.addEventListener(
+    "change",
+    () => {
+      if (motion.matches) {
+        opening.finish();
+        shorten.abort();
+      }
+    },
+    { signal },
+  );
+
+  const ready = opening.finished.catch(() => undefined);
+  const crossing = {
+    surface,
+    ready,
+    shorten: shorten.signal,
+    async reveal() {
+      const duration = motion.matches ? 260 : shorten.signal.aborted ? 520 : 1080;
+      if (!motion.matches) surface.classList.add("arriving");
+      surface.style.setProperty("--arrival", duration + "ms");
+      const fade = surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.14 }, { opacity: 0 }], {
+        duration,
+        easing: "ease-in-out",
+        fill: "forwards",
+      });
+      await fade.finished.catch(() => undefined);
+    },
+    dispose() {
+      events.abort();
+      opening.cancel();
+      for (const animation of surface.getAnimations({ subtree: true })) animation.cancel();
+      surface.remove();
+    },
+  };
+  threshold = crossing;
+  return crossing;
 }
 
 // The warm seam in the door moves into the leading edge of the next panel.
