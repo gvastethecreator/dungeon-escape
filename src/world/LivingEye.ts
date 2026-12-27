@@ -116,7 +116,9 @@ export function livingEyes(sockets: Socket[], gate = false) {
         : e.shift * Math.exp(-8 * (clock - e.lastDart)) + 0.0018 * Math.sin(31 * clock + e.phase);
       const follow = 1 - Math.exp(-dt * (calm ? 2.1 : gate && travel > 0 ? 10 : 4.6));
       e.yaw += (toward.x * a - e.yaw) * follow;
-      e.pitch += (toward.y * a - e.pitch) * follow;
+      // The aperture is narrower vertically. Keep the iris in sight when
+      // looking across a floor or ceiling socket at a grazing angle.
+      e.pitch += (toward.y * a * 0.64 - e.pitch) * follow;
       const dark = torch ? smooth(distance, 0.75, 5) : 1;
       e.pupil += (dark - e.pupil) * (1 - Math.exp(-dt * (dark > e.pupil ? 1.35 : 3.8)));
       const closing = gate
@@ -145,7 +147,13 @@ export function livingEyes(sockets: Socket[], gate = false) {
     folds.morphTexture!.needsUpdate = true;
     folds.instanceMatrix.needsUpdate = true;
   }
-  return { root, update, shut: () => setShut(true), snapOpen: () => setShut(false) };
+  return {
+    root,
+    update,
+    skin: lids.material.map,
+    shut: () => setShut(true),
+    snapOpen: () => setShut(false),
+  };
 }
 
 /** Attach root to the chest lid. Pass the player's world position to look. */

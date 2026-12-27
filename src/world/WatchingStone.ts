@@ -1,46 +1,22 @@
 import * as THREE from "three";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import { FLOOR, WALL } from "../dungeon/generateDungeon";
+import { WALL } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell } from "./PropPlacement";
 import { CARDINAL_NEIGHBORS, surfaceThemeForCell } from "./ResidentShell";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
+import { hasGridLineOfSight } from "./LightOcclusion";
 import { livingEyes, part, type Socket } from "./LivingEye";
 
 const breaks = [
   { face: "wall", name: "Rift", span: 1.66, depth: 0.14, eye: 0.42 },
   { face: "ceiling", name: "Burst", span: 1.14, depth: 0.22, eye: 0.42 },
-  { face: "floor", name: "Slab", span: 0.92, depth: 0.029, eye: 0.38 },
+  { face: "floor", name: "Slab", span: 1.08, depth: 0.036, eye: 0.38 },
 ] as const;
 interface Seat extends GridCell {
   dx: number;
   dy: number;
-}
-
-// Reject seats sharing a sightline from any nearby walkable cell, even if
-// the cells themselves are separated by a corner.
-function views(d: DungeonData, seat: GridCell) {
-  const cells: number[] = [];
-  for (let y = seat.y - 10; y <= seat.y + 10; y++)
-    for (let x = seat.x - 10; x <= seat.x + 10; x++) {
-      if (d.grid[y]?.[x] !== FLOOR) continue;
-      const dx = x - seat.x,
-        dy = y - seat.y,
-        steps = 2 * Math.max(Math.abs(dx), Math.abs(dy));
-      let clear = true;
-      for (let k = 1; k < steps; k++) {
-        if (
-          d.grid[seat.y + Math.round((dy * k) / steps)]?.[seat.x + Math.round((dx * k) / steps)] !==
-          FLOOR
-        ) {
-          clear = false;
-          break;
-        }
-      }
-      if (clear) cells.push(y * d.width + x);
-    }
-  return cells;
 }
 
 export function placeWatchers(
@@ -56,7 +32,11 @@ export function placeWatchers(
   const sockets: Socket[] = [];
   const seats: Seat[] = [];
   const blocked = [d.exit];
-  const seen = new Set(views(d, d.exit));
+  // Cast from all walkable cells, including both ends of long corridors.
+  // Reject an eye as soon as it shares a viewpoint with the gate or a peer.
+  const viewpoints = floors.map((cell) => gridToWorld(d, cell, tile));
+  const exit = gridToWorld(d, d.exit, tile);
+  const seen = viewpoints.filter((from) => hasGridLineOfSight(d, from, exit, tile));
   for (const cell of floors) {
     const { x, y } = cell;
     if (
@@ -77,12 +57,9 @@ export function placeWatchers(
     [seats[i], seats[j]] = [seats[j], seats[i]];
   }
   const count = 3 + (d.seedHash & 1);
+  const recessMatrices: THREE.Matrix4[] = [];
   for (const seat of seats) {
     if (blocked.some((c) => Math.hypot(c.x - seat.x, c.y - seat.y) < 5)) continue;
-    const sight = views(d, seat);
-    if (sight.some((index) => seen.has(index))) continue;
-    blocked.push(seat);
-    for (const index of sight) seen.add(index);
     const i = sockets.length;
     const { face, name, span, depth, eye } = breaks[i % 3];
     const { dx, dy } = seat;
@@ -90,6 +67,9 @@ export function placeWatchers(
     const above = face === "ceiling";
     const p = gridToWorld(d, seat, tile);
     const offset = wall ? tile / 2 : above ? 0 : (tile - span) / 2 - 0.07;
+    if (seen.some((from) => hasGridLineOfSight(d, from, p, tile))) continue;
+    blocked.push(seat);
+    for (const from of viewpoints) if (hasGridLineOfSight(d, from, p, tile)) seen.push(from);
     const center = new THREE.Vector3(
       p.x + offset * dx,
       wall ? (i === 0 ? 1.62 : 0.63) : above ? height - 0.01 : 0,
@@ -125,12 +105,31 @@ export function placeWatchers(
     stone.position.copy(center);
     stone.quaternion.copy(orientation);
     group.add(stone);
+    const twist = face === "floor" ? -0.67 : 0;
+    const socketRotation = orientation
+      .clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), twist));
+    recessMatrices.push(
+      new THREE.Matrix4().compose(
+        center,
+        socketRotation,
+        new THREE.Vector3(
+          span * (wall ? 1 : above ? 0.68 : 1.02),
+          span * (wall ? 0.28 : above ? 0.65 : 0.52),
+          depth * 0.45,
+        ),
+      ),
+    );
     const position = center
       .clone()
-      .add(new THREE.Vector3(0, 0, depth * 0.42).applyQuaternion(orientation));
+      .add(
+        new THREE.Vector3(0, 0, depth * (wall ? 0.45 : above ? 0.52 : 0.78)).applyQuaternion(
+          orientation,
+        ),
+      );
     sockets.push({
       position,
-      orientation,
+      orientation: socketRotation,
       width: eye,
       relief: wall ? 0.85 : above ? 0.95 : 0.16,
       seed: d.seedHash + Math.imul(i + 1, 0x9e3779b1),
@@ -140,6 +139,21 @@ export function placeWatchers(
   if (!sockets.length) return;
   const eyes = livingEyes(sockets);
   for (const mesh of eyes.root.children) mesh.userData.floorSightInstances = true;
-  group.add(eyes.root);
+  // The masonry behind the opening would otherwise run straight across
+  // the wound. A dark, flattened instance of the same globe fills its back.
+  const { geometry: hollow } = part("Globe");
+  // Sample the folds above the opening as the shadowed skin inside the fracture.
+  const inner = hollow.getAttribute("uv");
+  for (let j = 0; j < inner.count; j++) inner.setY(j, 0.12 + 0.27 * inner.getY(j));
+  hollow.morphAttributes = {};
+  const recesses = new THREE.InstancedMesh(
+    hollow,
+    new THREE.MeshLambertMaterial({ map: eyes.skin, color: 0x523134 }),
+    sockets.length,
+  );
+  recesses.name = "Recess shadows";
+  recesses.userData.floorSightInstances = true;
+  recessMatrices.forEach((matrix, i) => recesses.setMatrixAt(i, matrix));
+  group.add(eyes.root, recesses);
   return { group, update: eyes.update };
 }
