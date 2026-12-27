@@ -166,6 +166,9 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   const tools = workshop();
   const { box, tube, part, material } = tools;
   root.add(stock, action, pump, bolt);
+  const barrel = held ? group("Breakaway barrel") : action;
+  const bands = held ? group("Barrel bands") : action;
+  if (held) root.add(barrel, bands);
   const sockets = shotgunSockets(root, pump);
 
   // Shoulder stock cut from a single plank with a flared heel and a curved wrist.
@@ -305,19 +308,19 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   ] as const)
     box(action, c, 0, y, 0.036, size, 0.003, size, 0, 0, Math.PI / 4);
   for (const s of [-1, 1]) box(action, iron, s * 0.022, 0.036, 0.081, 0.014, 0.026, 0.019, 0.003);
-  tube(action, iron, 0, -0.375, 0.022, 0.525);
+  tube(barrel, iron, 0, -0.375, 0.022, 0.525);
   tube(action, soot, -0.046, -0.349, 0.018, 0.482);
   tube(action, iron, -0.046, -0.59, 0.02, 0.022);
   tube(action, iron, -0.046, -0.605, 0.016, 0.013);
   for (const z of [-0.133, -0.548, -0.621]) {
-    tube(action, soot, 0, z, 0.025, 0.022);
-    tube(action, z === -0.621 ? 0x2a2525 : iron, 0, z - 0.006, 0.026, 0.006);
+    tube(bands, soot, 0, z, 0.025, 0.022);
+    tube(bands, z === -0.621 ? 0x2a2525 : iron, 0, z - 0.006, 0.026, 0.006);
   }
-  box(action, iron, 0, -0.027, -0.548, 0.046, 0.081, 0.022, 0.006);
+  box(bands, iron, 0, -0.027, -0.548, 0.046, 0.081, 0.022, 0.006);
   // Broken strips of rubbed metal, fading to soot behind the front sight.
   for (let i = 0; i < 8; i++)
     box(
-      action,
+      barrel,
       i % 3 === 0 ? iron : edge,
       -0.009,
       0.0205,
@@ -327,11 +330,11 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
       0.012 + 0.024 * Math.abs(Math.sin(i * 11)),
     );
   for (let i = 0; i < 9; i++)
-    tube(action, i % 3 === 0 ? soot : 0x28262a, 0, -0.574 - i * 0.006, 0.0224, 0.0061);
+    tube(barrel, i % 3 === 0 ? soot : 0x28262a, 0, -0.574 - i * 0.006, 0.0224, 0.0061);
   for (let i = 0; i < 14; i++) {
     const z = 0.028 + 0.043 * Math.sin(41 * i);
     box(
-      action,
+      barrel,
       i % 4 ? 0x716c65 : soot,
       -0.0391,
       -0.033 + 0.006 * (i % 5),
@@ -342,13 +345,13 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
       0.82 + 0.14 * (i % 4),
     );
   }
-  box(action, soot, 0, 0.025, -0.603, 0.012, 0.017, 0.036, 0.003);
-  box(action, glint, 0, 0.036, -0.6, 0.006, 0.009, 0.012);
-  part(action, new THREE.RingGeometry(0.014, 0.022, 12), edge, 0, 0, -0.638, 0, Math.PI);
-  tube(action, 0x110e12, 0, -0.638, 0.014, 0.002);
+  box(barrel, soot, 0, 0.025, -0.603, 0.012, 0.017, 0.036, 0.003);
+  box(barrel, glint, 0, 0.036, -0.6, 0.006, 0.009, 0.012);
+  part(barrel, new THREE.RingGeometry(0.014, 0.022, 12), edge, 0, 0, -0.638, 0, Math.PI);
+  tube(barrel, 0x110e12, 0, -0.638, 0.014, 0.002);
   for (let i = 0; i < 37; i++) {
     const z = -0.14 - 0.38 * Math.abs(Math.sin(i * 7.11));
-    box(action, i % 3 ? edge : soot, -0.016, 0.014, z, 0.003, 0.003, 0.003 + (i % 5) * 0.002);
+    box(barrel, i % 3 ? edge : soot, -0.016, 0.014, z, 0.003, 0.003, 0.003 + (i % 5) * 0.002);
   }
   for (const s of [-1, 1]) box(pump, edge, s * 0.021, -0.044, -0.189, 0.006, 0.015, 0.19);
   box(pump, grain, 0, -0.047, -0.358, 0.078, 0.066, 0.211, 0.013);
@@ -370,7 +373,16 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
       box(pump, band ? edge : 0x90674b, 0.036 * s, -0.016, z, 0.006, 0.004, 0.01);
   }
   const forearm = held ? makeShotgunHands(tools, sockets.pumpGrip, sockets.grip) : undefined;
-  return { root, pump, bolt, ...sockets, material, forearm };
+  return {
+    root,
+    pump,
+    bolt,
+    barrel: held ? barrel : undefined,
+    bands: held ? bands : undefined,
+    ...sockets,
+    material,
+    forearm,
+  };
 }
 
 export type PumpShotgunAssembly = ReturnType<typeof createPumpShotgun>;
@@ -382,15 +394,22 @@ export function batchPumpShotgunForRuntime({
   bolt,
   material,
   forearm,
+  barrel,
+  bands,
 }: PumpShotgunAssembly) {
   root.updateMatrixWorld(true);
-  for (const parent of [forearm, pump, bolt, root]) {
+  for (const parent of [forearm, pump, bolt, barrel, bands, root]) {
     if (!parent) continue;
     const pieces: THREE.Mesh[] = [];
     parent.traverse((o) => {
       if (
         o instanceof THREE.Mesh &&
-        (o.parent === parent || (o.parent !== pump && o.parent !== bolt && o.parent !== forearm))
+        (o.parent === parent ||
+          (o.parent !== pump &&
+            o.parent !== bolt &&
+            o.parent !== forearm &&
+            o.parent !== barrel &&
+            o.parent !== bands))
       )
         pieces.push(o);
     });

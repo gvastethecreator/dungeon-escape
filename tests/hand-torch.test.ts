@@ -16,6 +16,7 @@ import {
 } from "../src/game/HandTorch";
 import {
   createRunPowerRuntime,
+  applyPickupToRunPowers,
   equipHandTorchFromWall,
   isHandTorchOn,
   tickRunPowerRuntime,
@@ -57,6 +58,18 @@ describe("hand torch fuel", () => {
     expect(isHandTorchOn(state)).toBe(true);
     tickRunPowerRuntime(state, 2);
     expect(state.handTorchSeconds).toBeCloseTo(13);
+    applyPickupToRunPowers(state, "oil");
+    tickRunPowerRuntime(state, 1);
+    expect(state.handTorchSeconds).toBe(27);
+    applyPickupToRunPowers(state, "oil");
+    expect(state.handTorchSeconds).toBe(30);
+    tickRunPowerRuntime(state, 30);
+    applyPickupToRunPowers(state, "oil");
+    expect(state.handTorchSeconds).toBe(0);
+    expect(state.oil).toBe(true);
+    equipHandTorchFromWall(state);
+    expect(state.handTorchSeconds).toBe(30);
+    expect(state.oil).toBe(false);
   });
 });
 

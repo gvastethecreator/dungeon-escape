@@ -1,3 +1,4 @@
+import { ITEM_RULES, type ItemProgress, type Supply } from "./ItemRules";
 /**
  * Runtime bag for timed powers, curses, and related run-local flags.
  * DungeonWorld keeps presentation and seats; this owns remaining windows.
@@ -41,6 +42,7 @@ import { activateTimeFreeze, isTimeFreezeActive, tickTimeFreeze } from "./TimeFr
 
 /** Pickup kinds that only mutate this bag (not keys/resolve). */
 export type RunPowerPickupKind =
+  | Supply
   | "time-freeze"
   | "luminous-ward"
   | "annihilation-pulse"
@@ -70,6 +72,7 @@ export interface RunPowerRuntimeState {
   mirrorCurseSeconds: number;
   spinCurseSeconds: number;
   cullBrand: CullBrandState;
+  oil: boolean;
   shotgun: ShotgunState;
   annihilationPulse: AnnihilationPulseClock;
   phoenixCharges: number;
@@ -89,6 +92,7 @@ export interface RunPowerRuntimeProgress {
   gloomCurseRemaining?: number;
   swarmCurseActive?: boolean;
   cullBrandRemaining?: number;
+  items?: ItemProgress;
   shotgunShells?: number;
   shotgunPumpRemaining?: number;
   mirrorCurseRemaining?: number;
@@ -115,6 +119,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     mirrorCurseSeconds: 0,
     spinCurseSeconds: 0,
     cullBrand: createCullBrandState(),
+    oil: false,
     shotgun: createShotgunState(),
     annihilationPulse: createAnnihilationPulseClock(),
     phoenixCharges: 0,
@@ -131,6 +136,7 @@ export function resetRunPowerRuntime(
   state.luminousWardSeconds = 0;
   state.mobilityBoostSeconds = 0;
   state.fogClearSeconds = 0;
+  state.oil = false;
   state.handTorchSeconds = 0;
   state.slowCurseSeconds = 0;
   state.frenzyCurseSeconds = 0;
@@ -186,7 +192,14 @@ export function restoreRunPowerRuntime(
   state.spinCurseSeconds = Math.max(0, progress.spinCurseRemaining ?? 0);
   const cullRemaining = Math.max(0, progress.cullBrandRemaining ?? 0);
   restoreCullBrand(state.cullBrand, cullRemaining, cullRemaining > 0 ? 1 : 0);
-  restoreShotgun(state.shotgun, progress.shotgunShells ?? 0, progress.shotgunPumpRemaining ?? 0);
+  restoreShotgun(
+    state.shotgun,
+    progress.shotgunShells ?? 0,
+    progress.shotgunPumpRemaining ?? 0,
+    progress.items?.spare,
+    progress.items?.load,
+  );
+  state.oil = progress.items?.oil ?? false;
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
 }
 
@@ -205,6 +218,21 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
       return true;
     case "cull-brand":
       activateCullBrand(state.cullBrand);
+      return true;
+    case "shell":
+    case "shell-box":
+      state.shotgun.spare = Math.min(
+        ITEM_RULES.spareLimit,
+        state.shotgun.spare + (kind === "shell" ? ITEM_RULES.shell : ITEM_RULES.box),
+      );
+      return true;
+    case "oil":
+      if (isHandTorchOn(state))
+        state.handTorchSeconds = Math.min(
+          ITEM_RULES.fuelLimit,
+          state.handTorchSeconds + ITEM_RULES.oilSeconds,
+        );
+      else state.oil = true;
       return true;
     case "shotgun":
       activateShotgun(state.shotgun);
@@ -273,9 +301,13 @@ export function isHandTorchOn(state: RunPowerRuntimeState): boolean {
   return isHandTorchActive(state.handTorchSeconds);
 }
 
-/** Refresh a full 15s hand-torch window from a wall sconce grab. */
+/** Keep an existing longer burn and use a stored jug on the next grab. */
 export function equipHandTorchFromWall(state: RunPowerRuntimeState): void {
-  state.handTorchSeconds = activateHandTorch();
+  state.handTorchSeconds = Math.max(
+    state.handTorchSeconds,
+    activateHandTorch(state.oil ? ITEM_RULES.fuelLimit : undefined),
+  );
+  state.oil = false;
 }
 
 export function isSlowCurseOn(state: RunPowerRuntimeState): boolean {

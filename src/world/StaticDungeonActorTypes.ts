@@ -1,3 +1,5 @@
+import type { Supply } from "../game/ItemRules";
+import type { ChestEye } from "./ItemModels";
 import * as THREE from "three";
 
 import type { KeyId } from "../ui/copy";
@@ -24,7 +26,7 @@ export type ChestRewardKind =
   | "mirror-curse"
   | "spin-curse";
 
-export type StaticPickupKind = ChestRewardKind | "key";
+export type StaticPickupKind = ChestRewardKind | "key" | Supply;
 
 export interface StaticDoorActor {
   root: THREE.Group;
@@ -93,6 +95,7 @@ export interface StaticPickupActor {
 }
 
 export interface StaticChestActor {
+  eye?: ChestEye;
   id: string;
   root: THREE.Group;
   lid: THREE.Group;

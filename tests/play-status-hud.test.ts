@@ -90,10 +90,12 @@ describe("PlayStatusHud", () => {
     hud.sync({ shotgunShells: 0, shotgunPumpRemaining: 0.4 });
     expect(shell.dataset.shotgun).toBe("true");
 
-    hud.sync({ shotgunShells: 0, shotgunPumpRemaining: 0 });
-    expect(shell.dataset.shotgun).toBe("true");
+    hud.sync({ shotgunShells: 0, shotgunPumpRemaining: 0, spareShells: 3 });
+    expect(shell.dataset.shotgun).toBe("false");
     expect(shotgun.root.hidden).toBe(false);
-    expect(shotgun.value.getAttribute("aria-label")).toBe("0 shotgun shells remaining");
+    expect(shotgun.value.getAttribute("aria-label")).toBe("shotgun unequipped, 3 spare");
+    hud.sync({ shotgunShells: 0, shotgunPumpRemaining: 0 });
+    expect(shotgun.root.hidden).toBe(true);
 
     hud.reset();
     expect(shell.dataset.phoenix).toBe("false");

@@ -1,3 +1,5 @@
+import type { Supply } from "../game/ItemRules";
+
 /**
  * Pure pickup HUD kicker and dataset.kind projection.
  * main.ts still owns DOM animation; this module owns flag priority.
@@ -11,6 +13,7 @@ export type PickupFeedbackKind =
   | "hand-torch"
   | "annihilation-pulse"
   | "cull-brand"
+  | Supply
   | "shotgun"
   | "phoenix-egg"
   | "luminous-ward"
@@ -34,6 +37,7 @@ export interface PickupFeedbackFlags {
   handTorch?: boolean;
   annihilationPulse?: boolean;
   cullBrand?: boolean;
+  supply?: Supply;
   shotgun?: boolean;
   phoenixEgg?: boolean;
   luminousWard?: boolean;
@@ -82,6 +86,7 @@ export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFe
   if (flags.cullBrand) {
     return { kind: "cull-brand", kickerKey: "itemFound", restoreResolve };
   }
+  if (flags.supply) return { kind: flags.supply, kickerKey: "itemFound", restoreResolve };
   if (flags.shotgun) {
     return { kind: "shotgun", kickerKey: "itemFound", restoreResolve };
   }

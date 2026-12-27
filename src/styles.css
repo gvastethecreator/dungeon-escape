@@ -211,6 +211,11 @@ body.is-booting .app-shell {
   pointer-events: auto;
 }
 
+/* Keep the barrel visible in the first part of the existing 180 ms cover. */
+.scene-fade.is-opaque.is-jammed {
+  transition-timing-function: cubic-bezier(0.68, 0, 0.92, 0.2);
+}
+
 .scene-fade.is-instant {
   transition: none;
 }
@@ -2661,6 +2666,27 @@ kbd {
   gap: 4px;
   align-items: center;
 }
+#shotgun-value:after {
+  content: "+" attr(data-spare);
+  color: #dfc697;
+  font-size: 0.72em;
+  margin-left: 4px;
+}
+[data-shotgun="false"] #shotgun-value:before {
+  content: "";
+  width: 12px;
+  height: 26px;
+  background: url("/assets/ui/relicario/shell.webp") center/contain no-repeat;
+  margin-right: 0;
+}
+[data-shotgun="false"] #shotgun-value:after {
+  content: attr(data-spare);
+  font-size: 0.9em;
+}
+
+[data-shotgun="false"] #shotgun-value i {
+  display: none;
+}
 #shotgun-value:before {
   content: attr(data-rounds);
   margin-right: 7px;
@@ -2800,9 +2826,12 @@ button.interaction-prompt {
   height: 60px;
   background: var(--token, url("/assets/ui/relicario/gate.webp")) center/contain no-repeat;
 }
+.pickup-feedback[data-kind="oil"],
 .pickup-feedback[data-kind="hand-torch"] {
   --token: url("/assets/ui/relicario/torch.webp");
 }
+.pickup-feedback[data-kind="shell"],
+.pickup-feedback[data-kind="shell-box"],
 .pickup-feedback[data-kind="shotgun"] {
   --token: url("/assets/ui/relicario/shell.webp");
 }
@@ -3474,4 +3503,52 @@ button.interaction-prompt {
     flex-wrap: wrap;
     justify-content: center;
   }
+}
+
+.item-break {
+  position: fixed;
+  pointer-events: none;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  z-index: 61;
+  text-align: center;
+}
+.break-line {
+  font:
+    clamp(16px, 2vw, 30px) "Hierro Text",
+    serif;
+  color: #f1ddba;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 3px black,
+    0 0 10px black;
+}
+.break-pieces {
+  position: absolute;
+  width: clamp(58px, 10vh, 105px);
+  aspect-ratio: 1;
+  left: 50%;
+  bottom: calc(100% + 30px);
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 3px #130900);
+}
+@media (min-width: 900px) {
+  body:has(.pickup-feedback.is-active) .break-pieces {
+    margin-left: -300px;
+  }
+}
+.break-fragment {
+  position: absolute;
+  inset: 0;
+  background: center/contain no-repeat;
+  image-rendering: pixelated;
+}
+.break-dust {
+  position: absolute;
+  top: 55%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  background: #e6c898;
 }

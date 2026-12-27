@@ -4,7 +4,7 @@ import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
 import { FOG_CLEAR_DURATION_SECONDS } from "./FogClear";
-import { HAND_TORCH_DURATION_SECONDS } from "./HandTorch";
+import { ITEM_RULES, validItems, type ItemProgress } from "./ItemRules";
 import { FRENZY_CURSE_DURATION_SECONDS } from "./FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "./GloomCurse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "./MirrorCurse";
@@ -56,6 +56,8 @@ export interface LocalRunResumeState {
   swarmCurseActive?: boolean;
   /** Cull brand window remaining while a charge is held. */
   cullBrandRemaining?: number;
+  /** Reserve and stable floor identities. Absent on runs saved before supplies. */
+  items?: ItemProgress;
   /** Equipped shotgun shells remaining. */
   shotgunShells?: number;
   /** Pump delay remaining while the shotgun is equipped. */
@@ -259,7 +261,7 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     value.handTorchRemaining !== undefined &&
     (!isFiniteNumber(value.handTorchRemaining) ||
       value.handTorchRemaining < 0 ||
-      value.handTorchRemaining > HAND_TORCH_DURATION_SECONDS)
+      value.handTorchRemaining > ITEM_RULES.fuelLimit)
   )
     return false;
   if (
@@ -294,6 +296,7 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if (!value.visitedCells.every((cell) => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell))) {
     return false;
   }
+  if (value.items !== undefined && !validItems(value.items)) return false;
   if (!isRecord(value.player)) return false;
   const player = value.player;
   const x = player.x;

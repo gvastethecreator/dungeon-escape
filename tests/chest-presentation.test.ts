@@ -1,7 +1,11 @@
+import { attachEye } from "../src/world/ItemModels";
+import { eyeSeats, planSupplies } from "../src/game/ItemRules";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
 import {
+  advanceBite,
+  openChest,
   beginChestRewardReveal,
   CHEST_LID_OPEN_RADIANS,
   CHEST_REWARD_RISE,
@@ -44,6 +48,33 @@ function fakeChest(opened: boolean): StaticChestActor {
 }
 
 describe("ChestPresentation", () => {
+  test("seeded eyes avoid curses and bite once before yielding even the flask", () => {
+    const pool = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i),
+      reward: { kind: i < 2 ? "spin-curse" : "resolve" },
+    }));
+    const seats = eyeSeats("tomb", pool);
+    expect(seats).toEqual(eyeSeats("tomb", pool));
+    expect(seats.length).toBe(2);
+    expect(seats.every((id) => Number(id) >= 2)).toBe(true);
+    const chest = fakeChest(false);
+    chest.eye = attachEye(chest);
+    openChest(chest);
+    expect(advanceBite(chest, 0.23, false)).toBe(false);
+    expect(chest.openness).toBeGreaterThan(0.5);
+    expect(advanceBite(chest, 0.1, false)).toBe(true);
+    expect(chest.reward.available).toBe(false);
+    expect(advanceBite(chest, 0.12, false)).toBe(false);
+    expect(chest.eye.eye.visible).toBe(false);
+    updateChestPresentation(chest, 0.55);
+    expect(chest.reward.available).toBe(true);
+    expect(chest.reward.autoCollect).toBe(true);
+    for (let i = 0; i < 32; i++) {
+      const first = planSupplies(String(i), true);
+      expect(first.includes("shell-box")).toBe(false);
+      expect(first.filter((k) => k === "shell").length).toBeLessThanOrEqual(1);
+    }
+  });
   test("damps lid open rotation when opened", () => {
     const chest = fakeChest(true);
     updateChestPresentation(chest, 0.5);

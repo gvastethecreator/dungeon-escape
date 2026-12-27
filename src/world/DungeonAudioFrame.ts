@@ -1,3 +1,4 @@
+import { isSupply, type Supply } from "../game/ItemRules";
 /**
  * Pure projection of world anchors into a reusable DungeonAudioFrame.
  * DungeonWorld supplies iterators; this module fills the pooled frame.
@@ -39,7 +40,7 @@ export interface AudioFireSource {
 }
 
 export interface AudioKeySource {
-  kind: CollectedPickupKind;
+  kind: CollectedPickupKind | Supply;
   collected: boolean;
   available?: boolean;
   keyId?: KeyId | null;
@@ -109,7 +110,7 @@ export function projectDungeonAudioFrame(
   let keyCount = 0;
   let pickupKindCount = 0;
   for (const pickup of sources.pickups) {
-    if (!pickup.collected && pickup.available !== false) {
+    if (!pickup.collected && pickup.available !== false && !isSupply(pickup.kind)) {
       let duplicate = false;
       for (let index = 0; index < pickupKindCount; index += 1) {
         if (frame.pickupKinds[index] !== pickup.kind) continue;

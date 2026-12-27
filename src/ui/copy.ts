@@ -1,3 +1,4 @@
+import { RELICS } from "../game/ItemRules";
 import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
 type Label = (action: PlayerAction) => string | null;
@@ -38,15 +39,15 @@ export const COPY = {
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
-    timeFreeze: "Time Freeze",
-    luminousWard: "Ward Stone",
-    annihilationPulse: "Pulse Relic",
-    cullBrand: "Cull Brand",
+    timeFreeze: RELICS["time-freeze"][0],
+    luminousWard: RELICS["luminous-ward"][0],
+    annihilationPulse: RELICS["annihilation-pulse"][0],
+    cullBrand: RELICS["cull-brand"][0],
     shotgun: "Pump Shotgun",
     phoenixEgg: "Phoenix Egg",
     map: "Dungeon Map",
-    mobility: "Wayfinder Draught",
-    clarity: "Clear Air",
+    mobility: RELICS["mobility"][0],
+    clarity: RELICS["clarity"][0],
     handTorch: "Wall Torch",
     swarmCurse: "Swarm Curse",
     slowCurse: "Heavy Limbs",
