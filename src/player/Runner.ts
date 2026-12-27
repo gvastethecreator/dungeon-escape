@@ -21,7 +21,7 @@ export class Runner {
     runner.animations.map((clip) => [clip.name, this.mixer.clipAction(clip)]),
   );
   private readonly material = (this.legs.material as THREE.MeshStandardMaterial).clone();
-  private readonly stride = new RunnerLegs(this.root);
+  private readonly stride = new RunnerLegs(this.root, this.legs);
   private readonly equipmentRotation = new THREE.Quaternion();
   private current?: THREE.AnimationAction;
   private age = 0;

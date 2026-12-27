@@ -82,10 +82,11 @@ class Leg {
 export class RunnerLegs {
   private readonly hips: THREE.Object3D;
   private readonly legs: Leg[];
-  private readonly spine: THREE.Object3D;
-  private readonly restSpine = new THREE.Quaternion();
+  private readonly belt = new THREE.Bone();
+  private readonly original: THREE.Bone[];
+  private readonly firstPerson: THREE.Bone[];
+  private readonly trim: { source: THREE.Bone; bone: THREE.Bone }[] = [];
   private readonly inverse = new THREE.Matrix4();
-  private readonly untilt = new THREE.Quaternion();
   private hipY = 0;
   private posed = false;
   private lastBeat = -1;
@@ -93,10 +94,30 @@ export class RunnerLegs {
   private readonly previous = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
 
-  constructor(private readonly root: THREE.Object3D) {
-    this.spine = root.getObjectByName("Spine")!;
+  constructor(
+    private readonly root: THREE.Object3D,
+    private readonly skin: THREE.SkinnedMesh,
+  ) {
     this.hips = root.getObjectByName("Hips")!;
     this.legs = [new Leg(root, "R"), new Leg(root, "L")];
+
+    // The belt mesh includes part of the coat. Fold only that open rim
+    // away from the lens, leaving the real spine, hips and legs upright.
+    this.hips.add(this.belt);
+    this.original = skin.skeleton.bones;
+    const joints = new Map<THREE.Object3D, THREE.Bone>([[this.hips, this.belt]]);
+    this.firstPerson = this.original.map((source) => {
+      if (source === this.hips) return this.belt;
+      const parent = joints.get(source.parent!);
+      if (!parent || source.name.startsWith("Thigh")) return source;
+      const bone = new THREE.Bone();
+      bone.position.copy(source.position);
+      parent.add(bone);
+      joints.set(source, bone);
+      if (source.name === "Spine") bone.rotation.x = -0.24;
+      else this.trim.push({ source, bone });
+      return bone;
+    });
   }
 
   reset() {
@@ -112,8 +133,7 @@ export class RunnerLegs {
   restore() {
     if (!this.posed) return;
     this.hips.position.y = this.hipY;
-    this.hips.rotation.x = 0;
-    this.spine.quaternion.copy(this.restSpine);
+    this.skin.skeleton.bones = this.original;
     for (const leg of this.legs) {
       leg.thigh.quaternion.copy(leg.restThigh);
       leg.knee.quaternion.copy(leg.restKnee);
@@ -162,13 +182,10 @@ export class RunnerLegs {
       hips.position.y = -0.951 - Math.min(this.legs[0].slideHeight(), this.legs[1].slideHeight());
     }
 
-    // Keep the open top of the belt behind the eye without pitching the femurs.
-    this.restSpine.copy(this.spine.quaternion);
-    this.spine.rotation.set(-0.24, 0, 0);
-    hips.rotation.x = p.sliding ? -0.46 : -0.36;
-    this.untilt.copy(hips.quaternion).invert();
+    this.skin.skeleton.bones = this.firstPerson;
+    this.belt.rotation.x = p.sliding ? -0.46 : -0.36;
+    for (const { source, bone } of this.trim) bone.quaternion.copy(source.quaternion);
     for (const leg of this.legs) {
-      leg.thigh.quaternion.premultiply(this.untilt);
       leg.foot.scale.set(1.14, 1, 1.18);
       leg.foot.rotateY(leg.side * 0.14);
     }
