@@ -584,14 +584,15 @@ describe("StaticDungeonScene", () => {
         ceilingTiles: 721,
         hazardTiles: 4,
         pickups: 29,
-        beams: 7,
+        beams: 8,
         lights: 12,
         props: 165,
       });
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
       ).toHaveLength(1);
-      expect(classic.ambientBeams).toHaveLength(2);
+      expect(classic.ambientBeams).toHaveLength(3);
+      expect(classic.ambientBeams.filter((beam) => beam.userData.entry)).toHaveLength(1);
       expect(group.getObjectByName("Ambient godray 1")).toBeDefined();
       const anchor = classic.ambientBeams[0]!;
       expect(anchor).toBeInstanceOf(THREE.Group);
@@ -602,8 +603,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
-      expect(classic.solidCells.size).toBe(19);
-      expect(classic.solidColliders).toHaveLength(22);
+      expect(classic.solidCells.size).toBe(26);
+      expect(classic.solidColliders).toHaveLength(30);
       expect(group.getObjectByName("Descent gate")).toBeDefined();
       expect(group.getObjectByName("Portcullis")).toBeDefined();
       expect(group.getObjectByName("Entry hatch")).toBeDefined();
@@ -638,8 +639,8 @@ describe("StaticDungeonScene", () => {
         lights: 12,
         props: 171,
       });
-      expect(backrooms.solidCells.size).toBe(24);
-      expect(backrooms.solidColliders).toHaveLength(27);
+      expect(backrooms.solidCells.size).toBe(31);
+      expect(backrooms.solidColliders).toHaveLength(36);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
       expect(new Set(backrooms.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
@@ -716,7 +717,7 @@ describe("StaticDungeonScene", () => {
         difficultyLevel: 1,
         hazardTiles: 4,
         pickups: 29,
-        beams: 7,
+        beams: 8,
         lights: 12,
         props: 165,
         reserveEnemies: 35,
@@ -738,8 +739,8 @@ describe("StaticDungeonScene", () => {
       expect(world.update(0.34, at(trap), false).chestBite).toBe(true);
       const items = world.itemProgress;
       expect(items.bitten).toEqual([trap!.id]);
-      expect(world.getSolidCells()).toHaveLength(19);
-      expect(world.getSolidColliders()).toHaveLength(22);
+      expect(world.getSolidCells()).toHaveLength(26);
+      expect(world.getSolidColliders()).toHaveLength(30);
     } finally {
       world.dispose();
       restoreDocument();

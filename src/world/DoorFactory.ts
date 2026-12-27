@@ -22,6 +22,7 @@ export type DungeonDoorStyle = "dungeon" | "office";
 
 export interface DungeonDoorOptions {
   ancient?: boolean;
+  biomeFinish?: boolean;
   /** Clear height of the walkable opening under the lintel. */
   openingHeight?: number;
   /** Office doors stay square; dungeon doors gain a curved masonry trim. */
@@ -275,6 +276,7 @@ export function createDungeonDoor(
   wallHeight = 4.4,
   {
     ancient = false,
+    biomeFinish = false,
     openingHeight = 2.35,
     style = "dungeon",
     curvedArch = style !== "office",
@@ -328,6 +330,8 @@ export function createDungeonDoor(
   root.add(frame);
   if (ancient) {
     const surround = doorSurround(openingWidth, safeOpening);
+    if (biomeFinish)
+      projectFinish(surround, surroundMaterial, STONE_TILE_METERS, STONE_TILE_METERS);
     root.add(surround);
   } else if (archedDoor) {
     const surroundParts: THREE.BufferGeometry[] = [];
@@ -363,7 +367,9 @@ export function createDungeonDoor(
     };
 
     if (ancient) {
-      hinge.add(doorLeaf(side, leafWidth, leafHeight));
+      const leaf = doorLeaf(side, leafWidth, leafHeight);
+      if (biomeFinish) projectFinish(leaf, leafMaterial, leafWidth * 1.06, leafHeight + 0.025);
+      hinge.add(leaf);
       return hinge;
     }
     const centerX = inward * leafWidth * 0.5;
@@ -476,4 +482,14 @@ export function createDungeonDoor(
   root.userData.transomSealed = true;
   root.userData.openDistance = DOOR_DEFAULT_OPEN_DISTANCE;
   return root;
+}
+
+// Each biome supplies a full plate. The original UVs address tiny islands
+// inside the Ancient furniture atlas, so project both faces in leaf space.
+function projectFinish(mesh: THREE.Mesh, material: THREE.Material, w: number, h: number) {
+  const p = mesh.geometry.getAttribute("position"),
+    uv = mesh.geometry.getAttribute("uv");
+  for (let i = 0; i < p.count; i++)
+    uv.setXY(i, 0.5 + (p.getX(i) + 0.06 * p.getZ(i)) / w, (p.getY(i) + 0.05 * p.getZ(i)) / h);
+  mesh.material = material;
 }

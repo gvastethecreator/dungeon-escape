@@ -28,12 +28,16 @@ room.scene.traverse((mesh) => {
   if (!(mesh instanceof THREE.Mesh)) return;
   const material: THREE.MeshStandardMaterial = mesh.material;
   material.userData.sharedDungeonMaterial = true;
+  material.userData.roomFinish = true;
+  material.normalScale.setScalar(0.76);
+  material.roughness = 1;
+  material.metalness = 0.53;
   if (material.name === "Old oak and iron") {
-    material.color.setRGB(0.58, 0.83, 1);
+    material.color.setRGB(0.42, 0.65, 0.81);
     material.emissiveMap = material.map;
-    material.emissive.setRGB(0.052, 0.074, 0.09);
+    material.emissive.setRGB(0.013, 0.022, 0.032);
   } else {
-    material.color.setRGB(0.68, 0.79, 0.88);
+    material.color.setRGB(0.43, 0.59, 0.73);
   }
 });
 
@@ -135,7 +139,7 @@ export function attachEye(chest: ChestKit, seed = 0) {
   const enamel = upper.material.clone();
   enamel.userData.sharedDungeonMaterial = false;
   enamel.emissiveMap = enamel.map;
-  enamel.emissive.setScalar(0.78);
+  enamel.emissive.setScalar(0.21);
   upper.material = lower.material = enamel;
   lower.position.set(0.012, rim - 0.036, 0.33);
   chest.root.add(lower);

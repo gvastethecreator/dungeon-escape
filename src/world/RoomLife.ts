@@ -110,9 +110,27 @@ export class RoomLife {
       const dist = Math.hypot(x - viewer.x, z - viewer.z);
       const u = t + s.phase;
       const heat = 0.85 + 0.1 * sin(u * 2.2) + 0.05 * sin(u * 5);
-      const fungus = this.mood === "fungal" && (kind === "nest" || kind === "remains");
-      s.tint = fungus ? 0xa7e457 : 0xff813a;
-      s.glow = kind === "camp" ? 11 * heat : s.wicks.length ? 6 * heat : fungus ? 4 : 0;
+      const fungus =
+        this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
+      s.tint = fungus
+        ? 0xa7e457
+        : kind === "arrival" && (this.mood === "sunken" || this.mood === "frost")
+          ? 0x8accff
+          : kind === "arrival" && this.mood === "obsidian"
+            ? 0xb2a0ff
+            : 0xff813a;
+      s.glow =
+        kind === "arrival"
+          ? this.mood === "iron"
+            ? 11 * heat
+            : 7
+          : kind === "camp"
+            ? 11 * heat
+            : s.wicks.length
+              ? 6 * heat
+              : fungus
+                ? 4
+                : 0;
       if (!reduced && dist > 12) {
         s.near = false;
         continue;
@@ -123,7 +141,7 @@ export class RoomLife {
             r = 0.043 * Math.sqrt(i);
           this.fleck(
             x + r * cos(a),
-            0.078 + 0.021 * cos(i * 7),
+            0.159 + 0.021 * cos(i * 7),
             z + r * sin(a),
             0.044,
             0.024,
@@ -140,7 +158,7 @@ export class RoomLife {
             const r = 0.013 * (1 - v);
             this.fleck(
               x + 0.13 * sin(i * 17 + v * 4) + v * 0.23,
-              0.12 + v * v * (0.55 + 0.11 * i),
+              0.18 + v * v * (0.55 + 0.11 * i),
               z + 0.14 * cos(i + v * 2),
               r,
               2 * r,

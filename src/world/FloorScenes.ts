@@ -3,12 +3,13 @@ import { createSeededRandom } from "../core/random";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
-import { abandonedPlace } from "./AbandonedPlaces";
+import { abandonedPlace, salvagePart } from "./AbandonedPlaces";
 import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
-import { SceneGeometry, shape } from "./SceneGeometry";
-import { scenePlaces } from "./ScenePlaces";
+import { FloorLitter } from "./FloorLitter";
+import { SceneGeometry } from "./SceneGeometry";
+import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
 
 interface Floor {
@@ -19,8 +20,9 @@ interface Floor {
   occupancy: FloorOccupancyGrid;
   pickups: readonly { available: boolean; object: THREE.Object3D }[];
   fires: readonly { root: THREE.Object3D }[];
-  grain: THREE.Material;
-  atlas?: THREE.Material;
+  salvage: THREE.Material;
+  litter: THREE.Material;
+  site: (site: ScenePlace, object: THREE.Object3D) => void;
   contact: THREE.Texture;
   add: (mesh: THREE.Mesh) => void;
   solid: (bounds: THREE.Box3, cell: GridCell) => void;
@@ -29,40 +31,21 @@ interface Floor {
 type Stone = { x: number; z: number; index: number; dx: number; dz: number; age: number };
 
 export class FloorScenes {
-  private readonly nearby: { mesh: THREE.InstancedMesh; all: Float32Array }[] = [];
-  private readonly places: THREE.Mesh[] = [];
+  private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
-
-  // Compact the expensive heaps only after a few metres of travel. Keep
-  // the original bounds, since the active slice always fits inside them.
-  track(mesh: THREE.Mesh) {
-    if (mesh instanceof THREE.InstancedMesh) {
-      mesh.computeBoundingSphere();
-      this.nearby.push({
-        mesh,
-        all: mesh.instanceMatrix.array.slice(0, mesh.count * 16) as Float32Array,
-      });
-    } else this.places.push(mesh);
+  batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
+    const batch = source.build(material, name);
+    if (!batch) return;
+    floor.add(batch.mesh);
+    this.batches.push(batch);
   }
   private around(x: number, z: number) {
     if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 9) return;
     this.lastX = x;
     this.lastZ = z;
-    for (const mesh of this.places)
-      mesh.visible = (mesh.position.x - x) ** 2 + (mesh.position.z - z) ** 2 < 26 ** 2;
-    for (const { mesh, all } of this.nearby) {
-      mesh.count = 0;
-      for (let i = 0; i < all.length; i += 16) {
-        if ((all[i + 12]! - x) ** 2 + (all[i + 14]! - z) ** 2 < 17 ** 2) {
-          this.transform.fromArray(all, i);
-          mesh.setMatrixAt(mesh.count++, this.transform);
-        }
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    for (const batch of this.batches) batch.around(x, z);
   }
-
   private readonly moving = new Set<Stone>();
   private readonly transform = new THREE.Matrix4();
   private readonly spin = new THREE.Matrix4();
@@ -76,9 +59,7 @@ export class FloorScenes {
     material: THREE.Material,
     count: number,
   ) {
-    const g = new SceneGeometry();
-    g.piece(shape.chip, 0xb9ab91, 0, 0, 0, 0.131, 0.075, 0.096);
-    this.mesh = new THREE.InstancedMesh(g.build(), material, count);
+    this.mesh = new THREE.InstancedMesh(salvagePart("chip").clone(), material, count);
     this.mesh.name = "Loose chips";
     this.mesh.count = 0;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -148,101 +129,13 @@ export class FloorScenes {
   }
 }
 
-function litter(mood: DungeonMoodId) {
-  const g = new SceneGeometry(),
-    rng = createSeededRandom("litter:" + mood);
-  const put = g.piece.bind(g);
-  const tint = deposit[mood];
-  for (let i = 0; i < 13; i++) {
-    const x = rng.next() * 0.84 - 0.42,
-      z = rng.next() * 0.4 - 0.2,
-      s = rng.next() * 0.133 + 0.046,
-      yaw = rng.next() * 6.28;
-    if (mood === "backrooms")
-      put(shape.box, i % 3 ? 0xd3ceae : 0xa59464, x, 0.006 + i * 0.003, z, s, 0.003, s * 1.32, yaw);
-    else if (mood === "iron" && i < 4)
-      put(shape.post, 0xcca282, x, 0.001, z, 0.026, s, 0.025, yaw, 1.56);
-    else if ((mood === "verdant" || mood === "fungal") && i < 7)
-      put(shape.chip, i % 2 ? 0xb09a43 : 0x6b8844, x, 0.009, z, s, 0.023, s * 0.46, yaw);
-    else if (mood === "grim" && i < 3)
-      put(shape.post, 0xe3d7b9, x, 0.009, z, 0.038, s * 1.54, 0.044, yaw, 1.55);
-    else if (mood === "ancient" && i < 5)
-      put(shape.box, i % 2 ? 0xc69a56 : 0x88623d, x, 0.011, z, s * 1.67, 0.014, 0.023, yaw);
-    else
-      put(
-        shape.chip,
-        i % 2 ? tint : mood === "frost" ? 0xf3ffff : 0xbca993,
-        x,
-        0.004,
-        z,
-        s,
-        s * (mood === "obsidian" ? 0.95 : 0.54),
-        s * 0.79,
-        yaw,
-        0.1,
-      );
-  }
-  if (mood === "ancient") put(shape.post, 0x8a734f, 0.26, 0.005, -0.135, 0.063, 0.012, 0.063);
-  if (mood === "sunken") put(shape.bowl, 0xe4d2aa, -0.11, 0.001, 0.13, 0.126, 0.08, 0.119);
-  return g.build();
-}
-
-// A broken lip in the masonry catches local deposits. The central path
-// stays bare. These larger clumps only go at a corner or under a fixture.
-function fall(mood: DungeonMoodId) {
-  const g = new SceneGeometry(),
-    put = g.piece.bind(g);
-  const { box, post, chip, cap, hoop } = shape,
-    tint = deposit[mood];
-  if (mood === "backrooms") {
-    put(box, 0xaba998, 0, 0, 0, 0.62, 0.046, 0.52, 0.17, 0.062);
-    put(box, 0x937545, -0.13, 0.082, -0.12, 0.25, 0.038, 0.33, 0.32);
-    put(box, 0xd4caae, -0.127, 0.12, -0.087, 0.213, 0.012, 0.3, 0.25);
-  } else {
-    put(chip, tint, -0.18, 0, 0, 0.59, 0.26, 0.41, 0.17, 0.11);
-    put(chip, 0x97897c, 0.135, 0, -0.03, 0.32, 0.19, 0.39, 0.72);
-    for (let i = 0; i < 5; i++) {
-      const x = 0.12 * i - 0.24,
-        z = -0.13 + 0.07 * Math.cos(i * 2.1);
-      if (mood === "fungal") {
-        const h = 0.23 + 0.073 * Math.sin(i * 2.1);
-        put(post, 0xefdaaa, x, 0, z, 0.056, h, 0.061);
-        put(cap, i % 2 ? 0xcd694f : 0xdeae82, x, h - 0.02, z, 0.156, 0.089, 0.176, i, 0.14);
-      } else if (mood === "iron")
-        put(hoop, tint, x, 0.013, z - 0.15, 0.157, 0.119, 0.106, 0, i % 2);
-      else if (mood === "verdant" || mood === "sunken")
-        put(post, tint, x, 0.008, z, 0.07, 0.61, 0.082, 0.43 * i, 1.4);
-      else if (mood === "frost" || mood === "obsidian")
-        put(
-          chip,
-          i % 2 ? tint : mood === "frost" ? 0xe8ffff : 0x503b6d,
-          x,
-          0,
-          z,
-          0.124,
-          0.295,
-          0.121,
-          0.6,
-          i * 0.15,
-        );
-      else put(chip, mood === "ancient" ? 0xae987a : 0x433631, x, 0.081, z, 0.18, 0.167, 0.13, i);
-    }
-  }
-  return g.build();
-}
-
 export function dressFloor(floor: Floor) {
   const { dungeon, mood, tile, occupancy, cells } = floor;
   const rng = createSeededRandom(dungeon.seed + ":settled");
-  const complete = mood === "ancient" || mood === "iron" || mood === "fungal";
   const places = scenePlaces(dungeon, tile);
-  const effects = new FloorScenes(dungeon, tile, floor.grain, cells.length);
-  const falls = new THREE.InstancedMesh(fall(mood), floor.grain, cells.length);
-  falls.name = "Collapsed edges";
-  falls.count = 0;
-  const chips = new THREE.InstancedMesh(litter(mood), floor.grain, cells.length * 4);
-  chips.name = "Wall falls and splinters";
-  chips.count = 0;
+  const effects = new FloorScenes(dungeon, tile, floor.salvage, cells.length);
+  const debris = new FloorLitter(mood, rng);
+  const props = new SceneGeometry();
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -283,38 +176,46 @@ export function dressFloor(floor: Floor) {
     const { x, y } = cell;
     const p = gridToWorld(dungeon, cell, tile);
     const mask = occupancy.getMask(x, y);
-    if (mask & (Bit.Hazard | Bit.Objective)) continue;
     const prop = mask & (Bit.Solid | Bit.Object);
-    let edges = 0,
-      fallen = false;
+    let edges = 0;
     for (const [dx, dz] of directions) {
       const wall = !dungeon.grid[y + dz]?.[x + dx];
-      if (!wall && (!prop || edges)) continue;
-      const side = (rng.next() - 0.5) * tile * 0.52;
-      const depth = (wall ? 0.406 : 0.273) * tile;
-      const u = p.x + dx * depth + dz * side,
-        v = p.z + dz * depth - dx * side;
+      if (!wall && !prop) continue;
       const a = Math.atan2(dx, dz);
-      mark(u, v, 1.78 + rng.next(), 0.65 + rng.next() * 0.56, a, deposit[mood]);
-      edges++;
-      if (!fallen && (edges > 1 || prop || mask & Bit.WallDecoration) && rng.chance(0.46)) {
-        stamp.position.set(u - dx * 0.137, 0.004, v - dz * 0.137);
-        stamp.rotation.set(0, a + rng.next() * 0.46 - 0.23, 0);
-        stamp.scale.set(0.82 + rng.next() * 0.5, 0.62 + rng.next() * 0.72, 0.95);
-        stamp.updateMatrix();
-        falls.setMatrixAt(falls.count++, stamp.matrix);
-        fallen = true;
+      const edge = (wall ? 0.39 : 0.31) * tile;
+      const u = p.x + dx * edge,
+        v = p.z + dz * edge;
+      mark(u, v, 2.7, 1.06 + rng.next() * 0.48, a, deposit[mood]);
+      if (wall) edges++;
+      const count = wall ? 4 : 1;
+      for (let i = 0; i < count; i++) {
+        const side = tile * ((i + 0.5) / count - 0.5) + (rng.next() - 0.5) * 0.38;
+        const depth = (rng.next() - 0.54) * 0.52;
+        debris.patch(
+          u + side * dz + depth * dx,
+          v - side * dx + depth * dz,
+          a,
+          0.89 + rng.next() * 0.63,
+        );
       }
-      if (!rng.chance(prop || edges > 1 ? 0.86 : 0.46)) continue;
-      const size = 0.52 + rng.next() * 0.79;
-      stamp.position.set(u, 0.004, v);
-      stamp.rotation.set(0, a + rng.next() * 0.48 - 0.24, 0);
-      stamp.scale.set(size, 0.65 + rng.next() * 0.91, size);
-      stamp.updateMatrix();
-      chips.setMatrixAt(chips.count++, stamp.matrix);
+      if (wall && edges > 1) {
+        debris.patch(u - dz * 0.7, v + dx * 0.7, a + 0.44, 1.8);
+      }
     }
+    // A worn centre line between drifts, including unwalled room cells.
+    const side = rng.chance(0.5) ? 1 : -1;
+    debris.patch(
+      p.x + side * (0.52 + rng.next() * 0.47),
+      p.z + rng.next() - 0.5,
+      rng.next() * 6,
+      (mood === "iron" || mood === "fungal" ? 0.83 : 0.45) + rng.next() * 0.57,
+    );
+    if (!edges || prop)
+      debris.patch(p.x - 0.68 * side, p.z + side * 0.74, rng.next() * 6, 0.82 + rng.next() * 0.66);
+    debris.endCell(p.x, p.z);
+    if (mask & (Bit.Hazard | Bit.Objective)) continue;
     if (mask & Bit.CeilingDecoration) mark(p.x, p.z, 1.23, 0.77, rng.next() * 5, 0x1b1814);
-    if (!prop && edges && mood !== "backrooms" && rng.chance(0.56))
+    if (!prop && rng.chance(edges ? 0.64 : 0.23))
       effects.add(
         cell,
         p.x + (rng.next() - 0.5) * 1.3,
@@ -322,103 +223,93 @@ export function dressFloor(floor: Floor) {
         rng.next() * 6,
       );
   }
-  const looseLoot = new Set<number>();
+  const reserved = new Set<number>();
+  for (const { x, y, kind } of dungeon.decoration ?? []) {
+    if (kind === "pool" || kind === "lake") reserved.add(y * dungeon.width + x);
+  }
   for (const pickup of floor.pickups) {
     if (!pickup.available) continue;
     const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
-    looseLoot.add(y * dungeon.width + x);
+    reserved.add(y * dungeon.width + x);
   }
+  const variants = new Map<string, number>();
   for (const planned of places) {
-    let place = planned;
-    if (!complete && place.kind !== "camp") continue;
-    let cell = worldToGrid(dungeon, place, tile);
+    const entry = planned.kind === "camp";
+    const kind =
+      entry && mood !== "ancient" && mood !== "ash" && mood !== "molten" ? "arrival" : planned.kind;
+    const from = worldToGrid(dungeon, planned, tile);
     const room = dungeon.rooms.find(
-      (r) => cell.x >= r.x && cell.y >= r.y && cell.x < r.x + r.width && cell.y < r.y + r.height,
+      (r) => from.x >= r.x && from.y >= r.y && from.x < r.x + r.width && from.y < r.y + r.height,
     );
+    if (!room) continue;
     const clear = (c: GridCell) =>
       !!dungeon.grid[c.y]?.[c.x] && !occupancy.hasAny(c.x, c.y, Bit.Solid | Bit.Hazard);
-    // Chests, hazards and props are committed after the shared plan. Move
-    // a displaced scene to the nearest free room edge, never the reward.
-    if (!clear(cell) || looseLoot.has(cell.y * dungeon.width + cell.x)) {
-      if (!room) continue;
-      let best = Infinity;
-      let seat: GridCell | undefined;
-      for (let y = room.y; y < room.y + room.height; y++) {
-        for (let x = room.x; x < room.x + room.width; x++) {
-          if (
-            x === room.center.x ||
-            y === room.center.y ||
-            !clear({ x, y }) ||
-            looseLoot.has(y * dungeon.width + x) ||
-            occupancy.hasAny(x, y, Bit.Object | Bit.Objective) ||
-            isProtectedTraversalCell(dungeon, { x, y })
-          )
-            continue;
-          const score = (x - cell.x) ** 2 + (y - cell.y) ** 2;
-          if (score < best) {
-            best = score;
-            seat = { x, y };
+    let best = Infinity;
+    let seat: { cell: GridCell; place: ScenePlace } | undefined;
+    const spawn = gridToWorld(dungeon, dungeon.spawn, tile);
+    const facing = Math.atan2(dungeon.exit.x - dungeon.spawn.x, dungeon.exit.y - dungeon.spawn.y);
+    for (let y = room.y; y < room.y + room.height; y++)
+      for (let x = room.x; x < room.x + room.width; x++) {
+        const cell = { x, y };
+        if (
+          !clear(cell) ||
+          reserved.has(y * dungeon.width + x) ||
+          occupancy.hasAny(x, y, Bit.Objective) ||
+          isProtectedTraversalCell(dungeon, cell)
+        )
+          continue;
+        const center = gridToWorld(dungeon, cell, tile);
+        for (const [dx, dz] of directions) {
+          const wall = !dungeon.grid[y + dz]?.[x + dx];
+          const column = occupancy.hasAny(x + dx, y + dz, Bit.Solid);
+          if (!wall && (!column || kind === "cell")) continue;
+          const offset = entry ? -0.34 : 0.22;
+          // Slide a corner composition along its wall towards the initial view.
+          const tangent = dz * Math.sin(facing) - dx * Math.cos(facing);
+          const side = (center.x - spawn.x) * dz - (center.z - spawn.z) * dx;
+          const slide = entry
+            ? Math.abs(tangent) > 0.7
+              ? 0.28 * Math.sign(tangent)
+              : -0.35 * Math.sign(side)
+            : 0;
+          const px = center.x + dx * offset + dz * slide,
+            pz = center.z + dz * offset - dx * slide;
+          const yaw = Math.atan2(-dx, -dz);
+          let score = (px - planned.x) ** 2 + (pz - planned.z) ** 2;
+          if (entry) {
+            const u = px - spawn.x,
+              v = pz - spawn.z;
+            const forward = u * Math.sin(facing) + v * Math.cos(facing);
+            const across = Math.abs(u * Math.cos(facing) - v * Math.sin(facing));
+            score =
+              score * 0.15 + (forward - 4.7) ** 2 + 3 * Math.max(0, across - forward * 0.48) ** 2;
           }
+          if (!wall) score += 3;
+          if (occupancy.hasAny(x, y, Bit.Object)) score += 1.5;
+          if (score >= best || !keepsNeighboursJoined(room, cell, clear)) continue;
+          best = score;
+          seat = { cell, place: { kind, x: px, z: pz, yaw } };
         }
       }
-      if (!seat) continue;
-      cell = seat;
-      place = {
-        kind: planned.kind,
-        ...gridToWorld(dungeon, cell, tile),
-        yaw: Math.atan2(room.center.x - cell.x, room.center.y - cell.y),
-      };
-    }
-    const standing =
-      place === planned &&
-      !!room &&
-      !occupancy.hasAny(cell.x, cell.y, Bit.Object | Bit.Objective) &&
-      !isProtectedTraversalCell(dungeon, cell) &&
-      keepsNeighboursJoined(room, cell, clear);
-    const scene = abandonedPlace(place.kind, mood, rng, standing);
-    // Run the long edge of the bedroll along the passage wall.
-    const yaw =
-      (place.kind === "camp"
-        ? Math.atan2(dungeon.spawn.x - dungeon.exit.x, dungeon.spawn.y - dungeon.exit.y)
-        : place.yaw) +
-      (rng.next() - 0.5) * 0.32;
-    const anchor = new THREE.Matrix4().makeRotationY(yaw).setPosition(place.x, 0.004, place.z);
-    const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = "Abandoned " + place.kind;
-      if (material === floor.grain) mesh.userData.scenePlace = place;
-      if (material === floor.grain && scene.wicks.length) mesh.userData.wicks = scene.wicks;
-      if (material === floor.atlas) mesh.userData.warmupVariant = "salvaged-furniture";
-      mesh.applyMatrix4(anchor);
-      mesh.receiveShadow = true;
-      effects.track(mesh);
-      floor.add(mesh);
-    };
-    add(scene.geometry, floor.grain);
-    if (scene.salvage.index!.count) add(scene.salvage, floor.atlas!);
-    for (const bounds of scene.bounds) floor.solid(bounds.applyMatrix4(anchor), cell);
-    mark(place.x, place.z, 2.56, 2.13, yaw, 0x100c0b);
-    if (place.kind === "camp" && mood !== "backrooms") {
-      // Dull cracks in the coals, no point lights or animated billboards.
-      const coals = new SceneGeometry();
-      for (let j = 0; j < 14; j++) {
-        const a = j * 2.39,
-          r = 0.046 + 0.141 * (j / 14);
-        const red = j % 3 ? 0x8a210b : 0xe66521;
-        coals.piece(
-          shape.chip,
-          mood === "fungal" ? 0x529678 : red,
-          r * Math.sin(a),
-          0.094 + rng.next() * 0.037,
-          r * Math.cos(a),
-          0.06,
-          0.024,
-          0.041,
-          a,
-        );
-      }
-      add(coals.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
-    }
+    if (!seat) continue;
+    const { cell, place } = seat;
+    const { x, z, yaw } = place;
+    const anchor = new THREE.Object3D();
+    anchor.name = "Abandoned " + kind;
+    anchor.position.set(x, 0.004, z);
+    anchor.rotation.y = yaw;
+    anchor.updateMatrix();
+    const variant = variants.get(kind) ?? rng.integer(0, 2);
+    variants.set(kind, (variant + 1) % 3);
+    const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, rng);
+    anchor.userData.wicks = scene.wicks;
+    floor.site(place, anchor);
+    for (const bounds of scene.bounds) floor.solid(bounds, cell);
+    if (kind === "cell") debris.wall(x - 0.954 * Math.sin(yaw), z - 0.954 * Math.cos(yaw), yaw);
+    mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
+    debris.trail(x, z, yaw, kind);
+    props.endCell(x, z);
+    debris.endCell(x, z);
     const drag = place.kind === "barricade" || place.kind === "store" || place.kind === "remains";
     if (!drag) {
       mark(place.x, place.z, 1.56, 1.44, yaw, 0x100b06);
@@ -435,12 +326,8 @@ export function dressFloor(floor: Floor) {
       );
     }
   }
-  for (const mesh of [falls, chips]) {
-    if (mesh.count) {
-      effects.track(mesh);
-      floor.add(mesh);
-    }
-  }
+  effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
+  effects.batch(debris, floor.litter, "Floor drifts", floor);
   if (marks.count) floor.add(marks);
   effects.attach(floor);
   return effects;

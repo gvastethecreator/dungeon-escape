@@ -197,10 +197,10 @@ export function createSoftGroundFogMaterialTsl(
         .mul(0.52)
         .add(exp(uBetaAir.mul(height).negate()).mul(0.48));
       // Match the GLSL ray samples, including the mean of the finer octaves.
-      const noise = valueNoise(p.xz.mul(0.07).add(vec2(p.y.mul(0.2), uTime.mul(0.02))))
+      const noise = valueNoise(p.xz.mul(0.24).add(vec2(p.y.mul(0.2), uTime.mul(0.02))))
         .mul(0.5)
         .add(0.21875);
-      const bank = smoothstep(0.12, 0.84, p.y).oneMinus();
+      const bank = smoothstep(0.04, 0.93, p.y.add(float(0.47).sub(noise).mul(1.35))).oneMinus();
       detail.addAssign(
         bank
           .mul(1.84)

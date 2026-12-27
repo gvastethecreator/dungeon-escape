@@ -448,8 +448,8 @@ export class LocalLightGrid {
       if (beam.userData.entry && exposed) {
         const iron = this.mood === "iron";
         this.position.set(p.x, profile.height >= 3.5 ? 2.5 : iron ? 1.96 : 1.06, p.z);
-        this.local(this.position, iron ? 68 : 20, d);
-        if (iron) this.spill(dungeon, tile, p, 6.9, 45, 18);
+        this.local(this.position, iron ? 82 : 20, d);
+        if (iron) this.spill(dungeon, tile, p, 7.8, 57, 21);
       }
       if (reflective && exposed) {
         if (this.mood === "obsidian") {

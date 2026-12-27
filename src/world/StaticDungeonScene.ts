@@ -1,5 +1,6 @@
 import { dressFloor } from "./FloorScenes";
-import { wornGrain } from "./SceneGeometry";
+import { salvageMaterial } from "./AbandonedPlaces";
+import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
 import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { isSupply, type Supply } from "../game/ItemRules";
@@ -844,27 +845,6 @@ export class StaticDungeonScene {
         floorBuild.runtime.fixedSceneEffects.eyePositions = this.watchers.positions;
       }
       if (this.decorDensity > 0) {
-        const map = wornGrain();
-        const grain = this.litProp(
-          new THREE.MeshStandardMaterial({
-            map,
-            vertexColors: true,
-            side: THREE.DoubleSide,
-            roughness: 0.98,
-            color: 0xc6bbb0,
-          }),
-        );
-        grain.addEventListener("dispose", () => map.dispose());
-        const atlas =
-          mood.id === "ancient" || mood.id === "iron" || mood.id === "fungal"
-            ? this.litProp(
-                new THREE.MeshStandardMaterial({
-                  map: this.assets.biomeSpriteDecorAtlas("ancient"),
-                  vertexColors: true,
-                  roughness: 0.86,
-                }),
-              )
-            : undefined;
         floorBuild.runtime.fixedSceneEffects.floorScenes = dressFloor({
           dungeon,
           mood: mood.id,
@@ -873,8 +853,12 @@ export class StaticDungeonScene {
           occupancy: floorBuild.occupancy,
           pickups: floorBuild.runtime.pickups,
           fires: floorBuild.runtime.fires,
-          grain,
-          atlas,
+          salvage: this.litProp(salvageMaterial),
+          litter: this.litProp(litterMaterial),
+          site: (site, object) => {
+            floorBuild.runtime.life?.registerPlace(site, object);
+            this.addSceneOpening(site, floorBuild.runtime);
+          },
           contact: this.getStaticContactShadowTexture(),
           add: (mesh) => this.add(mesh),
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
@@ -1097,14 +1081,6 @@ export class StaticDungeonScene {
     const runtime = this.currentResidentFloor;
     (this.currentFloorRenderGroup ?? runtime?.root ?? this.group).add(...objects);
     if (!runtime) this.buildRoots.push(...objects);
-    if (runtime?.life) {
-      for (const object of objects) {
-        const site: ScenePlace | undefined = object.userData.scenePlace;
-        if (!site) continue;
-        runtime.life.registerPlace(site, object);
-        this.addSceneOpening(site, runtime);
-      }
-    }
   }
 
   // Keep a narrow pool over the tally marks and the abandoned tools.
@@ -1395,13 +1371,13 @@ export class StaticDungeonScene {
       (source.emissiveIntensity >= 1 && !source.emissiveMap && source.emissive.getHex() !== 0)
     )
       return source;
-    // The chest shares oak and iron with the room. Apply close lighting only
-    // to its finished grid material, after lightRoomProp has copied the base.
+    // Apply the same near-torch response to stone, furniture and loose pieces
+    // after the grid material has copied the maps.
     const key = chest ? "chest:" + source.uuid : source.uuid;
     let lit = this.litProps.get(key);
     if (!lit) {
       const finish = lightRoomProp(source, this.lightGrid, true);
-      if (chest) softenCloseLight(finish);
+      if (chest || source.userData.roomFinish) softenCloseLight(finish);
       lit = finish;
       // Local model previews bake in white fill to show the grain. In play
       // the room grid supplies it, including on suspended roots and cloth.
@@ -1458,25 +1434,14 @@ export class StaticDungeonScene {
         material.userData.doorLeaf = true;
       },
     );
-    // Hardware tint is profile-stable per mood; share one variant across doors.
-    const hardwareMaterial = getDungeonMaterialVariant(
-      this.materials.iron,
-      `door-hardware:${this.activeMood.id}:${profile.hardwareTint.toString(16)}`,
-      (material) => {
-        material.color.setHex(profile.hardwareTint);
-        material.emissive.setHex(this.activeMood.lanternColor);
-        material.emissiveIntensity = 0.055;
-        material.userData.sharedDungeonMaterial = false;
-        material.userData.doorHardware = true;
-      },
-    );
     return {
-      style: profile.doorStyle,
-      curvedArch: profile.curvedArch,
+      ancient: true,
+      biomeFinish: true,
+      style: "dungeon" as const,
+      curvedArch: true,
       frameMaterial: this.surfaceMaterials.corridor.wall,
-      surroundMaterial: this.litProp(this.materials.stone),
+      surroundMaterial: this.materials.stone,
       leafMaterial,
-      hardwareMaterial,
     };
   }
 
@@ -1530,7 +1495,7 @@ export class StaticDungeonScene {
   private createRuntimeDoor(width: number): THREE.Group {
     const appearance = this.createDoorAppearance();
     const topology = [
-      this.activeMood.id === "ancient" ? "ancient-arch/v1" : "door-frame/v3",
+      "ancient-arch/v1",
       `style:${appearance.style}`,
       `curved:${Number(appearance.curvedArch)}`,
       `width:${width.toFixed(4)}`,
@@ -1542,12 +1507,10 @@ export class StaticDungeonScene {
     let template = this.runtimeDoorTemplates.get(key);
     if (!template) {
       template = createDungeonDoor(this.materials, width, this.wallHeight, appearance);
-      if (this.activeMood.id === "ancient") {
-        template.traverse((part) => {
-          if (part instanceof THREE.Mesh && part.material !== appearance.frameMaterial)
-            part.material = this.litProp(part.material);
-        });
-      }
+      template.traverse((part) => {
+        if (part instanceof THREE.Mesh && part.material !== appearance.frameMaterial)
+          part.material = this.litProp(part.material);
+      });
       template.userData.staticDoorFrameTopology = topology;
       this.registerRuntimeDoorTemplateGeometry(template);
       this.runtimeDoorTemplates.set(key, template);

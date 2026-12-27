@@ -5,7 +5,12 @@ import { selectKeyPlacements } from "./KeyPlacement";
 const shrines = ["altar", "cell", "remains", "table"] as const;
 const trades = ["workshop", "store", "nest"] as const;
 export interface ScenePlace {
-  readonly kind: (typeof shrines)[number] | (typeof trades)[number] | "camp" | "barricade";
+  readonly kind:
+    | (typeof shrines)[number]
+    | (typeof trades)[number]
+    | "arrival"
+    | "camp"
+    | "barricade";
   readonly x: number;
   readonly z: number;
   /** Radians about Y. Local +Z faces into the room. */
