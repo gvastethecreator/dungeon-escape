@@ -159,6 +159,10 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
           .sub(vec3(0.58, 0.33, 0.45).mul(wet))
           .add(vec3(1.54, 0.95, 0.53).mul(crust)),
       );
+      const silt = smoothstep(0.05, pool.mul(0.18).add(0.12), y)
+        .oneMinus()
+        .mul(smoothstep(0.24, 0.81, streak));
+      tint.mulAssign(vec3(1).add(vec3(1.85, 0.22, -0.36).mul(silt)));
     });
     const patina = select(
       wear.x.lessThan(0),

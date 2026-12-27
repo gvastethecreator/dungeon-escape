@@ -9,6 +9,9 @@ export const floodMarkGlsl = /* glsl */ `
     float crust = (1.-smoothstep(.012,.056,abs(dy))) * smoothstep(.16,.68,streak);
     float wet = 1.-smoothstep(-.13,.014,dy);
     diffuseColor.rgb *= vec3(1.) - vec3(.58,.33,.45)*wet + vec3(1.54,.95,.53)*crust;
+    // The heaviest sediment stays at the foot of the runnels.
+    float silt = (1.-smoothstep(.05,.12+.18*pool,y)) * smoothstep(.24,.81,streak);
+    diffuseColor.rgb *= vec3(1.) + vec3(1.85,.22,-.36)*silt;
   }
 `;
 
