@@ -327,8 +327,11 @@ export class DungeonWorld {
   private readonly enemySounds: EnemySound[] = [];
   // The spatial "pain" cue plays the species' attack take.
   private readonly onTell = (body: EnemySimBody) => this.enemySound(body as EnemyActor, "pain");
-  private readonly onBodyImpact = (body: EnemySimBody) =>
+  private readonly onBodyImpact = (body: EnemySimBody, nx: number, nz: number) => {
     this.enemySound(body as EnemyActor, "impact");
+    if (this.shotRoom && !this.shotRoom.metal)
+      this.shotgunBlastVfx?.bodyImpact(body.position, nx, nz, this.shotRoom, this.reducedMotion);
+  };
 
   private enemySound(enemy: EnemyActor, kind: EnemySound["kind"]): void {
     const { x, y, z } = enemy.position;
@@ -901,6 +904,7 @@ export class DungeonWorld {
       };
     this.shotgunBlastVfx = new ShotgunBlastVfx(
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
+      this.localLight,
     );
     this.group.add(this.shotgunBlastVfx.root);
   }

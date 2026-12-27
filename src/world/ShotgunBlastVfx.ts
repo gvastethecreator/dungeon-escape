@@ -15,6 +15,8 @@ import {
 import { createSeededRandom } from "../core/random";
 import { softenCloseLight } from "./CloseLight";
 import { preserveItemExposure } from "./PickupMaterial";
+import type { LocalLightGrid } from "./LocalLightGrid";
+import { CEILING_INSET, fallStone, scarSize } from "./StoneImpact";
 import { plumeMap } from "./ShotgunPlume";
 import { tagOwnedMaterialTextures, ThreeResourceDisposer } from "./ThreeResourceDisposer";
 
@@ -89,6 +91,8 @@ type Kind =
   | "debris"
   | "dust"
   | "chip"
+  | "stone"
+  | "powder"
   | "ember"
   | "mark"
   | "smoke"
@@ -98,6 +102,8 @@ function particle() {
   return {
     kind: "chip" as Kind,
     run: 0,
+    room: undefined as ShotgunRoom | undefined,
+    bounces: 0,
     age: 0,
     angle: 0,
     life: 0,
@@ -184,7 +190,7 @@ export class ShotgunBlastVfx {
     256,
     0.91,
     new THREE.PlaneGeometry(),
-    plumeMap("scar"),
+    plumeMap("scar", true),
   );
   private readonly shadows = pool(
     "Shotgun cast shadows",
@@ -237,12 +243,16 @@ export class ShotgunBlastVfx {
       dir.set(x * force - z * fan, lift, z * force + x * fan);
       const thick = (rope ? 0.085 : 0.032) * (0.78 + this.random() * 0.63);
       const color = rope || i % 3 === 0 ? stuff.bright : stuff.dark;
-      if (stuff === spirit || stuff === cinder || stuff === dust) {
+      if (stuff === dust) {
+        this.stoneChip(at, dir, thick, color, 0, room);
+        continue;
+      }
+      if (stuff === spirit || stuff === cinder) {
         this.emit(
-          stuff === spirit ? "smoke" : stuff === dust ? "chip" : "ember",
+          stuff === spirit ? "smoke" : "ember",
           at,
           dir,
-          stuff === spirit ? 0.29 : stuff === dust ? thick : 0.008,
+          stuff === spirit ? 0.29 : 0.008,
           color,
           0.26 + this.random() * 0.28,
         );
@@ -327,7 +337,16 @@ export class ShotgunBlastVfx {
   private readonly surfaceDir = new THREE.Vector3();
 
   private readonly axis = new THREE.Vector3();
-  constructor(atlas?: THREE.Texture) {
+  private readonly light = new THREE.Color(0, 0, 0);
+  constructor(
+    atlas?: THREE.Texture,
+    private readonly grid?: Pick<LocalLightGrid, "sampleAir">,
+  ) {
+    // The wall itself has a -1.5 / -2 bias. Keep the same plane at every angle.
+    const material = this.stains.material;
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -2;
+    material.polygonOffsetUnits = -4;
     this.root.add(this.columns.mesh);
     if (atlas) {
       this.fragments = new ShotgunFragments(atlas, this.spray);
@@ -376,6 +395,71 @@ export class ShotgunBlastVfx {
     bit.color = color;
     bit.age = -delay;
     bit.life = life;
+    return bit;
+  }
+
+  private stoneChip(
+    p: Point,
+    speed: Point,
+    size: number,
+    color: number,
+    delay: number,
+    room: ShotgunRoom,
+  ) {
+    const bit = this.emit("stone", p, speed, size, color, 2.7 + this.random() * 1.42, delay);
+    bit.room = room;
+    bit.bounces = 0;
+    bit.start.y = Math.max((room.floor ?? 0) + size * 0.47, bit.start.y);
+  }
+
+  private breakStone(
+    p: Point,
+    n: Point,
+    room: ShotgunRoom,
+    delay: number,
+    force: number,
+    reduced: boolean,
+  ) {
+    const v = this.velocity;
+    const at = this.seedPoint.copy(p).addScaledVector(n, 0.026);
+    const angle = this.random() * Math.PI * 2;
+    const count = reduced ? 1 : force > 0.9 ? 4 : 2;
+    for (let j = 0; j < count; j++) {
+      const a = angle + j * 2.4,
+        spread = 0.5 + this.random() * 1.8;
+      const size = (j ? 0.014 : 0.034) + this.random() * 0.021;
+      v.set(Math.cos(a) * spread, Math.sin(a) * spread + 0.63, Math.sin(a) * spread);
+      v.addScaledVector(n, 1.15 + 1.77 * this.random() - v.dot(n));
+      v.multiplyScalar((reduced ? 0.34 : 1) * force * (1.18 - 6 * size));
+      this.stoneChip(at, v, size, j % 2 ? 0xbeb19b : 0x917e6a, delay, room);
+    }
+    // One small dust front expands out of the hole, then loses momentum.
+    v.set(Math.cos(angle) * 0.38, 0.39, Math.sin(angle) * 0.38).addScaledVector(n, 1.03);
+    this.emit(
+      "powder",
+      at,
+      v,
+      (reduced ? 0.28 : 0.56) * (0.72 + this.random() * 0.46),
+      0xcabca7,
+      0.35 + this.random() * 0.23,
+      delay,
+    );
+  }
+
+  bodyImpact(p: Point, nx: number, nz: number, room: ShotgunRoom, reduced: boolean) {
+    position.copy(p);
+    position.y += room.floor ?? 0;
+    if (nx || nz) {
+      const dir = this.surfaceDir.set(-nx, 0, -nz).normalize();
+      const distance = shotSurface(room, position, dir, 0.85, normal);
+      if (!Number.isFinite(distance)) return;
+      position.addScaledVector(dir, distance);
+    } else {
+      normal.set(0, 1, 0);
+      position.y = room.floor ?? 0;
+    }
+    this.breakStone(position, normal, room, 0, 0.71, reduced);
+    this.root.visible = true;
   }
 
   private trailTime = 0;
@@ -600,6 +684,7 @@ export class ShotgunBlastVfx {
     this.columns.end();
     this.silhouettes?.end();
     if (room) {
+      let spark = 0;
       for (const dir of fillShotgunPelletDirections(direction, seed, this.directions)) {
         const boundary = shotSurface(room, origin, dir, SHOTGUN_RANGE, normal);
         const distance = shotScenery(room, origin, dir, boundary, normal, this.surface);
@@ -612,8 +697,23 @@ export class ShotgunBlastVfx {
         v.copy(dir).multiplyScalar(SHOTGUN_RANGE / SHOTGUN_PELLET_TRAVEL_SECONDS);
         this.emit("trace", origin, v, 0.0016, 0xffbb72, delay);
         if (!Number.isFinite(distance)) continue;
-        position.copy(origin).addScaledVector(dir, distance).addScaledVector(normal, 0.012);
+        position.copy(origin).addScaledVector(dir, distance);
         const near = distance < 3;
+        if (!wood && !metal) {
+          if (distance === boundary) {
+            if (normal.y < 0) position.y -= CEILING_INSET;
+            const size = scarSize(room, position, normal, 0.117 + this.random() * 0.093);
+            if (size > 0.008)
+              this.emit("mark", position, normal, size, 0xffffff, 6 + this.random() * 2, delay);
+          }
+          this.breakStone(position, normal, room, delay, near ? 1.12 : 0.85, !!reduced);
+          if (!reduced && spark++ % 4 === 0) {
+            v.copy(dir).reflect(normal).multiplyScalar(3.7).addScaledVector(normal, 0.65);
+            this.emit("ember", position, v, 0.0034, 0xffdb86, 0.088 + this.random() * 0.059, delay);
+          }
+          continue;
+        }
+        position.addScaledVector(normal, 0.012);
         this.emit(
           "mark",
           position,
@@ -638,14 +738,7 @@ export class ShotgunBlastVfx {
               delay,
             );
           }
-        } else
-          this.scatter(
-            position,
-            normal,
-            metal ? 19 : near ? 11 : 6,
-            metal ? 8 : near ? 4.7 : 3,
-            delay,
-          );
+        } else this.scatter(position, normal, 19, 8, delay);
         this.puff(position, near ? 3 : 1, 0.3, delay, wood ? 0x93623c : 0x877462);
       }
     }
@@ -662,7 +755,7 @@ export class ShotgunBlastVfx {
         position.y = ceiling;
         const delay = 0.056 + d * 0.031;
         v.set(0, -this.random(), 0).addScaledVector(forward, 0.55);
-        this.emit("chip", position, v, 0.012 + this.random() * 0.014, 0x664e3b, 0.51, delay);
+        this.stoneChip(position, v, 0.012 + this.random() * 0.014, 0x897964, delay, room);
         if (i % 3 === 0) this.puff(position, 1, 0.36, delay, 0x796452);
       }
     }
@@ -697,9 +790,12 @@ export class ShotgunBlastVfx {
     this.fragmentFlashPending = false;
     this.fragments?.update(dt, flash, torch);
     if (viewer) this.viewer.copy(viewer);
-    for (const item of this.pieces)
-      if (item.age < item.life)
-        item.age += item.kind === "drop" || item.kind === "streak" ? dt : frameDelta;
+    for (const item of this.pieces) {
+      if (item.age >= item.life) continue;
+      item.age += item.kind === "drop" || item.kind === "streak" ? dt : frameDelta;
+      if (item.kind === "stone" && item.age > 0 && item.age < item.life && item.bounces < 3)
+        fallStone(item, item.room!, Math.min(item.age, frameDelta));
+    }
     for (const s of this.shellSlots) {
       if (s.age >= 4.5) continue;
       const step = Math.min(dt, Math.max(0, s.age + dt));
@@ -737,11 +833,11 @@ export class ShotgunBlastVfx {
           ? this.fluid
           : kind === "streak"
             ? this.splashes
-            : kind === "chip" || kind === "debris"
+            : kind === "stone" || kind === "chip" || kind === "debris"
               ? this.shards
               : kind === "mark"
                 ? this.stains
-                : kind === "smoke" || kind === "dust"
+                : kind === "smoke" || kind === "dust" || kind === "powder"
                   ? this.haze
                   : kind === "shadow"
                     ? this.shadows
@@ -792,8 +888,29 @@ export class ShotgunBlastVfx {
         case "mark": {
           const width = size * Math.min(1, (1 - f) * 5);
           box.quaternion.setFromUnitVectors(UP, speed);
-          box.rotateZ(size * 100);
-          box.scale.set(width, width * 0.76, 0.007);
+          box.rotateZ(speed.y ? bit.angle : Math.sin(bit.angle) * 0.62);
+          box.scale.set(width, width, 1);
+          break;
+        }
+        case "stone": {
+          const r = size * (1 - THREE.MathUtils.smoothstep(f, 0.86, 1));
+          const turn = bit.bounces === 3 ? 0 : bit.angle;
+          box.rotation.set(turn, bit.angle * 0.71, turn * 0.46);
+          box.scale.set(r * 1.27, r * 0.49, r * 0.81);
+          break;
+        }
+        case "powder": {
+          const drag = 0.21 * (1 - Math.exp(-7 * t));
+          box.position.addScaledVector(speed, drag);
+          box.position.y += t * (0.24 - 0.43 * t);
+          box.lookAt(this.viewer);
+          box.rotateZ(bit.angle + t * 0.63);
+          const r =
+            size *
+            (0.21 + 4.3 * drag) *
+            (1 - THREE.MathUtils.smoothstep(f, 0.54, 1)) *
+            THREE.MathUtils.smoothstep(box.position.distanceTo(this.viewer), 0.23, 0.86);
+          box.scale.set(r * 1.27, r, 1);
           break;
         }
         case "dust":
@@ -853,6 +970,16 @@ export class ShotgunBlastVfx {
           .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
           .multiplyScalar(0.92 * (1 - f));
       if (kind === "dust") tint.lerp(fire, this.illumination);
+      if (kind === "powder" || kind === "stone" || (kind === "mark" && bit.color === 0xffffff)) {
+        const p = box.position;
+        const inset = kind === "mark" ? 0.14 : 0;
+        this.grid?.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
+        const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
+        const base = (kind === "powder" ? 0.115 : 0.064) + bounce;
+        this.light.addScalar(base).lerp(fire, this.illumination * 0.81);
+        tint.multiply(this.light);
+        if (kind === "powder") tint.multiplyScalar(1 - 0.76 * f);
+      }
       mesh.setColorAt(mesh.count++, tint);
     }
     let active = this.elapsed < 4.85;

@@ -26,7 +26,11 @@ export function plumeMap(
   smoothAlpha = false,
 ) {
   const side =
-      kind === "fire" ? 80 : kind === "streak" || (kind === "smoke" && smoothAlpha) ? 64 : 32,
+      kind === "fire"
+        ? 80
+        : kind === "streak" || kind === "scar" || (kind === "smoke" && smoothAlpha)
+          ? 64
+          : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
   for (let tile = 0; tile < count; tile++) {
@@ -55,7 +59,8 @@ export function plumeMap(
         if (d >= 1) continue;
         const n = turbulence(x + tile * 4, y);
         let alpha = 0;
-        let g = 255,
+        let r = 255,
+          g = 255,
           b = 255;
         if (kind === "fire") {
           const distortion = 0.19 * (turbulence(y + tile, x) - 0.5);
@@ -81,13 +86,42 @@ export function plumeMap(
           const drops = smooth(noise(9 * x, 6 * y) + 0.23 * y, 0.83, 1.03);
           alpha = Math.max(pool * (0.71 + n * 0.29), drops) * (1 - smooth(d, 0.78, 1));
         } else if (kind === "scar") {
-          alpha = 1 - smooth(d + (n - 0.5) * 0.71, 0.4, 0.68);
+          // Concave break: shadow beneath the upper lip, exposed lower facets
+          // and a handful of tapering fissures cutting into the intact stone.
+          const grain = hash(i, j);
+          const a = Math.atan2(y, x);
+          const face = Math.floor(a * 2.86 + 0.55 * n);
+          const radius = d + 0.41 * (n - 0.5) + 0.074 * Math.sin(face * 5.23);
+          const bowl = 1 - smooth(radius, 0.13, 0.35);
+          const bevel = smooth(radius, 0.19, 0.32) * (1 - smooth(radius, 0.36, 0.53));
+          const exposed = Math.max(0, Math.cos(face * 0.35 + 1.28));
+          let split = 0;
+          for (const { c, s, len } of jets) {
+            const u = (x * c + y * s) / len;
+            if (u < 0.25 || u > 1) continue;
+            const v = Math.abs(x * s - y * c + (n - 0.5) * 0.21);
+            split = Math.max(split, 1 - smooth(v, 0.002, 0.009 + 0.054 * (1 - u)));
+          }
+          const grit = 0.72 + 0.41 * grain + 0.15 * Math.sin(17 * face);
+          const value =
+            (0.08 * bowl + (0.28 + 0.69 * exposed) * bevel + 0.48 * smooth(radius, 0.38, 0.54)) *
+            grit;
+          r = Math.min(255, Math.round(255 * value * (1 - 0.94 * split)));
+          g = r * 0.94;
+          b = r * 0.84;
+          alpha =
+            Math.max(
+              split,
+              1 - smooth(radius, 0.34, 0.55),
+              (0.14 + 0.32 * grain) * (1 - smooth(radius, 0.46, 0.81)),
+            ) *
+            (1 - smooth(d, 0.8, 1));
         } else if (kind === "glow") {
           alpha = Math.exp(-5 * d * d) * (1 - smooth(d, 0.67, 1));
         } else alpha = 1 - smooth(d, 0.28, 1);
         bytes.set(
           [
-            255,
+            r,
             Math.floor(g / 17) * 17,
             Math.floor(b / 17) * 17,
             smoothAlpha ? Math.round(255 * alpha) : Math.round(7 * alpha) * 36,
@@ -98,6 +132,11 @@ export function plumeMap(
   }
   const map = new THREE.DataTexture(bytes, side * count, side);
   if (kind === "streak" || smoothAlpha) map.minFilter = map.magFilter = THREE.LinearFilter;
+  if (kind === "scar") {
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.anisotropy = 4;
+  }
   map.needsUpdate = true;
   map.repeat.x = 1 / count;
   map.colorSpace = THREE.SRGBColorSpace;

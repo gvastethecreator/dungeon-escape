@@ -237,7 +237,15 @@ describe("shotgun", () => {
       expect(batch("Shotgun stone scars").count).toBe(0);
       vfx.update(SHOTGUN_PELLET_TRAVEL_SECONDS);
       expect(vfx.flash).toBe(false);
-      expect(batch("Shotgun stone scars").count).toBe(SHOTGUN_PELLET_COUNT);
+      const scars = batch("Shotgun stone scars");
+      expect(scars.count).toBe(SHOTGUN_PELLET_COUNT);
+      const transform = new THREE.Matrix4();
+      scars.getMatrixAt(0, transform);
+      expect(transform.elements[13]).toBeCloseTo(0, 5);
+      expect(new THREE.Vector3().setFromMatrixColumn(transform, 0).length()).toBeCloseTo(
+        new THREE.Vector3().setFromMatrixColumn(transform, 1).length(),
+        5,
+      );
       expect(batch("Shotgun smoke").count).toBeGreaterThan(0);
       const port = new THREE.Group();
       port.position.set(origin.x + 0.7, origin.y, origin.z);
@@ -249,6 +257,15 @@ describe("shotgun", () => {
       expect(shell.position.y).toBeLessThan(first.y);
       expect(shell.position.y).toBeGreaterThan(0);
       expect(batch("Shotgun smoke").count).toBe(0);
+      const debris = batch("Shotgun debris");
+      expect(debris.count).toBeGreaterThan(0);
+      debris.getMatrixAt(0, transform);
+      const settled = transform.clone();
+      expect(settled.elements[13]).toBeGreaterThan(0);
+      expect(settled.elements[13]).toBeLessThan(0.02);
+      vfx.update(0.05);
+      debris.getMatrixAt(0, transform);
+      expect(transform.equals(settled)).toBe(true);
       expect(batch("Shotgun stone scars").count).toBe(SHOTGUN_PELLET_COUNT);
       vfx.triggerBlast({ origin, direction, room, seed: 9 });
       vfx.update(0.2);

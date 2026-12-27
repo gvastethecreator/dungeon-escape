@@ -98,7 +98,7 @@ export interface EnemySimContext {
   onTell?: (enemy: EnemySimBody) => void;
   path?: PursuerPath;
   announcePursuer?: (enemy: EnemySimBody) => void;
-  onBodyImpact?: (enemy: EnemySimBody) => void;
+  onBodyImpact?: (enemy: EnemySimBody, nx: number, nz: number) => void;
   delta: number;
   elapsed: number;
   player: { x: number; y: number; z: number };
@@ -342,7 +342,8 @@ export function stepEnemyFling(
     }
   }
   const speed = Math.hypot(vx, vz);
-  let hitWall = false;
+  let wallX = 0,
+    wallZ = 0;
   if (speed > 0.05) {
     const steps = Math.max(1, Math.ceil((speed * delta) / 0.2));
     for (let step = 0; step < steps; step += 1) {
@@ -357,13 +358,13 @@ export function stepEnemyFling(
       if (canBodyOccupy(enemy.kind, x + sx, y, z, dungeon, ctx)) {
         enemy.position.x = x + sx;
       } else {
-        hitWall = true;
+        wallX = -Math.sign(vx);
         vx *= -PACE.body.rebound;
       }
       if (canBodyOccupy(enemy.kind, enemy.position.x, y, z + sz, dungeon, ctx)) {
         enemy.position.z = z + sz;
       } else {
-        hitWall = true;
+        wallZ = -Math.sign(vz);
         vz *= -PACE.body.rebound;
       }
       break;
@@ -379,7 +380,9 @@ export function stepEnemyFling(
   enemy.flingZ = vz;
   enemy.air = air;
   enemy.airVelocity = airVelocity;
-  if ((hitWall && speed > 2) || (previousAir > 0 && air === 0)) ctx.onBodyImpact?.(enemy);
+  const hitWall = wallX !== 0 || wallZ !== 0;
+  if ((hitWall && speed > 2) || (previousAir > 0 && air === 0))
+    ctx.onBodyImpact?.(enemy, wallX, wallZ);
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
   enemy.position.y = enemy.baseY + air;
   enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
