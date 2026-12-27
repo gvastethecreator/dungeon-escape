@@ -316,8 +316,8 @@ export class RoomGroups extends SceneGeometry {
       const s = Math.min(
         (j === 0 ? 0.43 : 0.31) / span.y,
         (j === 0 ? 1.38 : 0.82) / Math.max(span.x, span.z),
-        this.mood === "molten" && part === "bowl" ? 1.54 : Infinity,
-        this.mood === "ash" && part === "boot" ? 1.12 : Infinity,
+        this.mood === "molten" && piece === "bowl" ? 1.54 : Infinity,
+        this.mood === "ash" && piece === "boot" ? 1.12 : Infinity,
       );
       const m = new THREE.Matrix4()
         .makeRotationY(index + j * 1.65)
