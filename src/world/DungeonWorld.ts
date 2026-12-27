@@ -317,6 +317,7 @@ export class DungeonWorld {
     this.enemySounds.push({
       kind,
       voice: enemy.kind,
+      pursuing: enemy.pursuer?.active,
       id: enemyAudioId(enemy),
       x,
       y: y + (this.activeEnemyRuntime?.floorSlabY ?? 0),
@@ -1119,6 +1120,7 @@ export class DungeonWorld {
           .add(fx.offset);
         if (!this.reducedMotion)
           this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+        if (this.activeMood.id === "ancient") this.enemySound(actor, "death");
         activeEnemyRuntime!.defeat(actor);
       }
       if (fx.event === "blast" && age < 0.65 && fx.age >= 0.65 && !this.reducedMotion) {
@@ -1455,7 +1457,7 @@ export class DungeonWorld {
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
-    this.enemySound(enemy, "pain");
+    this.enemySound(enemy, "death");
     runtime.defeat(enemy);
   }
 
@@ -1530,8 +1532,7 @@ export class DungeonWorld {
         impact.pursuer = !!enemy.pursuer;
         impacts[hits] = impact;
       }
-      this.enemySound(enemy, "pain");
-      runtime.defeat(enemy);
+      this.defeatEnemySeat(enemy);
       hits += 1;
     }
     impacts.length = Math.min(hits, this.impactPool.length);
@@ -2075,6 +2076,11 @@ export class DungeonWorld {
         })),
         floor.liquidKit?.masks,
         this.activeEnemyRuntime?.floorSlabY ?? 0,
+        floor.hangingIron.map(({ x, y, z }) => ({
+          x,
+          y: y + (this.activeEnemyRuntime?.floorSlabY ?? 0),
+          z,
+        })),
       );
     }
     const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;

@@ -1,3 +1,4 @@
+import { WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import type { DungeonData, LiquidMasks } from "../dungeon/types";
 import { hasGridLineOfSight } from "../world/LightOcclusion";
@@ -18,6 +19,7 @@ export class AcousticMap {
     private readonly doors: readonly Door[],
     private readonly liquids: LiquidMasks | undefined,
     readonly floorY: number,
+    readonly hangingIron: readonly AudioPosition[] = [],
   ) {}
 
   sizeAt(p: AudioPosition): RoomSize {
@@ -49,6 +51,23 @@ export class AcousticMap {
       if (Math.abs(offset) <= this.tile * 0.51) loss = Math.max(loss, 0.78 * (1 - leaf.openness));
     }
     return loss;
+  }
+
+  // Sample nearby masonry only when an irregular event is due.
+  masonry(p: AudioPosition, above: boolean, distant: boolean): AudioPosition | undefined {
+    const cell = worldToGrid(this.map, p, this.tile);
+    const points: AudioPosition[] = [];
+    const radius = Math.ceil((distant ? 18 : 9) / this.tile);
+    for (let y = cell.y - radius; y <= cell.y + radius; y++) {
+      for (let x = cell.x - radius; x <= cell.x + radius; x++) {
+        if (this.map.grid[y]?.[x] !== WALL) continue;
+        const point = gridToWorld(this.map, { x, y }, this.tile);
+        const d = Math.hypot(p.x - point.x, p.z - point.z);
+        if (d < (distant ? 10 : 1.5) || d > (distant ? 18 : 9)) continue;
+        points.push({ ...point, y: this.floorY + (above ? 4.5 : 1.2) });
+      }
+    }
+    return points[Math.floor(Math.random() * points.length)];
   }
 
   private wet(x: number, y: number): boolean {

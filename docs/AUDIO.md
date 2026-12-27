@@ -4,7 +4,7 @@
 
 Spatial pose is browser-safe: Chrome/Edge/Safari use `AudioListener`/`PannerNode` AudioParam axes (`positionX`…); Firefox still only exposes legacy `setPosition` / `setOrientation` on the listener. `applyAudioListenerPose` and `applyPannerPosition` pick the supported path so the play frame never throws after unlock.
 
-The renderer mixes recorded layers at 48 kHz with the owner's F and G sample libraries and October Git history. Bun supplies the original creature index. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the effects with
+The renderer mixes recorded layers at 48 kHz with the owner's F and G sample libraries and October Git history. Bun supplies the original creature index. It uses Python with NumPy, SciPy, pyloudnorm and soundfile with Ogg Opus and Vorbis support. Rebuild the library effects with
 
 ```powershell
 pwsh -File scripts/build-audio-pack.ps1
@@ -78,14 +78,15 @@ python scripts/generate-ui-sounds.py
 
 Kinds: `carrion`, `goblin`, `ghost`, `ratling`, `husk`, `imp`, `zombie-orc`, `spider`, `bone-slime`, `white-eyed-shadow`, `carrion-stalker`.
 
-`creatureVoiceForEnemy(kind)` is 1:1 with roster kind. Proximity picks from presence takes; `playEnemyHit` picks from attack takes. The active dungeon mood is on `DungeonAudioFrame.moodId` and maps via `creatureToneForMood`:
+### Ancient, Sunken and Molten
 
-| Mood              | Tone          | Pool effect                               |
-| ----------------- | ------------- | ----------------------------------------- |
-| ancient           | base          | only v0–v2 (canonical species)            |
-| every other biome | that biome id | skin clips double-weighted into take pool |
+Each uses two independent mono loops, `ambience-{biome}` and `ambience-{biome}-accent` (48 and 56.97 seconds). The second layer is quieter. Their combined gain follows the existing map level. The nine `{biome}-spot0..8` clips follow fires, hanging chains and cages, gate hardware, masonry and liquid masks. The last one needs 38 seconds of calm. Room size changes the interval. Hunting lowers the ambience bus and delays the next event.
 
-Each creature has a pitch range, a resonant band and a breath envelope. Step cadence and pitch depend on species. Pursuers carry a chain on alternate steps. Rebuild just these sounds with `build-audio-pack.ps1 -EnemyOnly`.
+Ancient uses one `ancient-{kind}.opus` per species. Each contains three 1.4 s slots per action in this order — idle, alert, hunt, attack, hurt, death, movement. The mixer skips the last selection on each action. It follows the actor's awareness, impacts and stride. Pursuers layer a second breath under calls and keep the chain on alternate steps. The bank and long beds decode at 22.05 kHz on devices with a higher context rate. Map changes release obsolete banks.
+
+These assets were generated with [ElevenLabs Sound Effects v3](https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert) under a [paid commercial licence](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform). Keep the prompts, receipts and 48 kHz masters outside the deploy package. The library renderer leaves these files intact.
+
+Other biomes still mix the v0–v2 presence and attack recordings with their own double-weighted skin. `build-audio-pack.ps1 -EnemyOnly` rebuilds these library creatures.
 
 ## Spatial behavior
 

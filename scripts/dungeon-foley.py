@@ -326,17 +326,17 @@ for entry in takes:
 
 
 # Continuous beds are overlapped in the source domain and filtered before
-# the wrap. A single loop per map leaves the moving water to the spatial bus.
+# the wrap. Leave the two-layer ElevenLabs banks intact.
 def room_take(path):
     with sf.SoundFile(path) as f:
         data = f.read(24*f.samplerate, always_2d=True).mean(axis=1)
         return band(resample_poly(data,SR,f.samplerate),55,7500)
 
 for key, room, detail, accent in [
-    ("cave",cave,draft,rock), ("ancient",cave,river,drag), ("frost",draft,air,ice),
+    ("cave",cave,draft,rock), ("frost",draft,air,ice),
     ("ash",air,draft,grit),("iron",fan,hum,ratchet),("backrooms",hum,fan,latch),
-    ("obsidian",cave,fan,rock),("sunken",river,lake,water),("fungal",drip,cave,dust),
-    ("grim",draft,cave,creak),("molten",hearth,draft,pop),("verdant",lake,air,paper),
+    ("obsidian",cave,fan,rock),("fungal",drip,cave,dust),
+    ("grim",draft,cave,creak),("verdant",lake,air,paper),
 ]:
     name = "ambience-"+key
     if not name.startswith(options.prefix):

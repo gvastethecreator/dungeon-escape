@@ -122,13 +122,13 @@ const THREAT_PRESENCE_SPATIAL = {
   maxDistance: 19,
   rolloff: 1.45,
 } as const;
-const THREAT_ATTACK_SPATIAL = {
+export const THREAT_ATTACK_SPATIAL = {
   refDistance: 1.25,
   maxDistance: 16,
   rolloff: 1.25,
 } as const;
 
-const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
+export const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; attack: number }>> = {
   carrion: { voice: 0.74, attack: 0.72 },
   goblin: { voice: 0.78, attack: 0.76 },
   ghost: { voice: 0.7, attack: 0.68 },
@@ -155,6 +155,7 @@ function buildEnemyThreatAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const kind of CREATURE_VOICES) {
     const gains = CREATURE_GAIN[kind];
+    assets[`ancient-${kind}`] = threatAsset(`ancient-${kind}.opus`, gains.voice, false);
     for (let take = 0; take < 3; take++) {
       assets[`enemy-${kind}-v${take}`] = threatAsset(
         `enemy-${kind}-v${take}.opus`,
@@ -219,9 +220,36 @@ function biomeAccentAssetId(biome: BiomeAudioKey): AudioAssetId {
   return `ambience-biome-${biome}-accent`;
 }
 
+export function layeredBiome(mood: string | null) {
+  return mood === "ancient" || mood === "sunken" || mood === "molten" ? mood : null;
+}
+
+export const SPOT_ANCHORS = [
+  "fire",
+  "fire",
+  "iron",
+  "gate",
+  "stone",
+  "stone",
+  "above",
+  "vent",
+  "distant",
+] as const;
+
 function buildBiomeSoundscapeAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const biome of BIOME_AUDIO_KEYS) {
+    if (layeredBiome(biome)) {
+      SPOT_ANCHORS.forEach((_, i) => {
+        const id = `${biome}-spot${i}`;
+        assets[id] = {
+          file: id + ".opus",
+          group: "ambience",
+          gain: BIOME_ACCENT_GAIN[biome],
+          spatial: { refDistance: 3, maxDistance: 24, rolloff: 0.85 },
+        };
+      });
+    }
     assets[biomeAmbienceAssetId(biome)] = {
       file: `ambience-${biome}.opus`,
       group: "ambience",
