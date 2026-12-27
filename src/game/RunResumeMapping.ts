@@ -201,6 +201,7 @@ export function planGateDescentRestore(
       ),
       load: 0,
       oil: resume.items?.oil ?? false,
+      seen: resume.items?.seen,
       bitten: [],
       collected: [],
     },

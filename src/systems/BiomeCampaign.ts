@@ -176,6 +176,15 @@ export function biomeCampaignFloorCount(biomeId: BiomeId): number {
   return 4;
 }
 
+/** Zero-based journey position across biome boundaries. */
+export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
+  for (const id of listBiomeIds()) {
+    if (id === biomeId) break;
+    floor += biomeCampaignFloorCount(id);
+  }
+  return floor;
+}
+
 /** Next campaign biome after `biomeId`, or null on the final step (Backrooms). */
 export function nextBiomeId(biomeId: BiomeId): BiomeId | null {
   const ids = listBiomeIds();

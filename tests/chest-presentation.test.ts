@@ -12,10 +12,8 @@ import {
   chestLidSwing,
   updateChestPresentation,
 } from "../src/world/ChestPresentation";
-import {
-  PICKUP_COLLECT_DURATION,
-  updateCollectedPickupMotion,
-} from "../src/world/PickupMotionPresentation";
+import { ItemMotion } from "../src/world/ItemMotion";
+import { updateIdlePickupMotion } from "../src/world/PickupMotionPresentation";
 import type { StaticChestActor, StaticPickupActor } from "../src/world/StaticDungeonScene";
 
 function fakeChest(opened: boolean): StaticChestActor {
@@ -53,8 +51,9 @@ describe("ChestPresentation", () => {
       id: String(i),
       reward: { kind: i < 2 ? "spin-curse" : "resolve" },
     }));
-    const seats = eyeSeats("tomb", pool);
-    expect(seats).toEqual(eyeSeats("tomb", pool));
+    expect([0, 1, 2, 3].map((i) => eyeSeats("tomb", pool, i).length)).toEqual([0, 1, 1, 2]);
+    const seats = eyeSeats("tomb", pool, 3);
+    expect(seats).toEqual(eyeSeats("tomb", pool, 3));
     expect(seats.length).toBe(2);
     expect(seats.every((id) => Number(id) >= 2)).toBe(true);
     const chest = fakeChest(false);
@@ -92,7 +91,7 @@ describe("ChestPresentation", () => {
     expect(chest.reward.object.position.y).toBeCloseTo(chest.reward.baseY - CHEST_REWARD_RISE, 5);
   });
 
-  test("keeps health over the chest while the map flies to the player in the parent-local frame", () => {
+  test("reserves the chest before release and brings queued items to the camera across resident floors", () => {
     const residentRoot = new THREE.Group();
     residentRoot.position.y = 8.8;
     const object = new THREE.Group();
@@ -102,7 +101,8 @@ describe("ChestPresentation", () => {
       floorIndex: 1,
       kind: "map",
       object,
-      collected: true,
+      collected: false,
+      id: "map",
       collectTime: 0,
       collectOriginX: 1,
       collectOriginY: 0.5,
@@ -113,25 +113,42 @@ describe("ChestPresentation", () => {
       baseScale: new THREE.Vector3(1, 1, 1),
     };
 
-    const health = fakeChest(true).reward;
-    residentRoot.add(health.object);
+    const chest = fakeChest(false);
+    chest.reward.id = "heart";
+    residentRoot.add(chest.reward.object);
     const player = new THREE.Vector3(5, 10, 6);
-    updateCollectedPickupMotion(health, { player, elapsed: 0, delta: 0.27 });
-    expect(health.object.position.x).toBe(health.collectOriginX);
-    expect(health.object.position.z).toBe(health.collectOriginZ);
-    expect(health.object.scale.x).toBeGreaterThan(0);
-    expect(health.object.scale.x).toBeLessThan(health.baseScale.x);
-    expect(updateCollectedPickupMotion(health, { player, elapsed: 0.36, delta: 0.09 })).toBe(true);
-
-    updateCollectedPickupMotion(pickup, {
-      player,
-      elapsed: 0,
-      delta: PICKUP_COLLECT_DURATION,
-    });
-
-    expect(object.position.x).toBeCloseTo(5, 5);
-    expect(object.position.y).toBeCloseTo(1.08, 5);
-    expect(object.position.z).toBeCloseTo(6, 5);
-    expect(object.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(9.88, 5);
+    const flight = new ItemMotion();
+    const tick = (delta: number, rush = false) =>
+      flight.step(delta, player, undefined, undefined, false, rush);
+    object.add(new THREE.Mesh(new THREE.BoxGeometry()));
+    const wait = (elapsed: number, reduced = false) =>
+      updateIdlePickupMotion(pickup, { player, elapsed, delta: 0.01, reduced });
+    wait(0);
+    const angle = object.rotation.y;
+    wait(0.08);
+    expect(object.rotation.y).toBe(angle);
+    wait(0.084);
+    expect(object.rotation.y - angle).toBeCloseTo(Math.PI / 24);
+    wait(0.12, true);
+    expect(object.position.y).toBe(pickup.baseY);
+    openChest(chest);
+    flight.reserve(chest.reward, chest);
+    flight.reserve(pickup);
+    expect(flight.snapshot().reserved).toEqual(["heart", "map"]);
+    expect(tick(0.2)).toBeUndefined();
+    updateChestPresentation(chest, 0.45);
+    expect(tick(0.45)).toBeUndefined();
+    expect(chest.reward.object.position.y).toBe(chest.reward.baseY);
+    expect(tick(0.23)).toBeUndefined();
+    expect(flight.hold?.pickup).toBe(chest.reward);
+    expect(chest.reward.object.position.z).toBeCloseTo(5.2);
+    expect(tick(1)).toBeUndefined();
+    expect(tick(0.3)?.pickup).toBe(chest.reward);
+    expect(tick(0.24, true)).toBeUndefined();
+    expect(object.position.x).toBeCloseTo(5);
+    expect(object.position.y).toBeCloseTo(10 - 8.8 - 0.8 * 0.16 * Math.tan((Math.PI * 35) / 180));
+    expect(object.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(5.2);
+    expect(tick(0.5)?.pickup).toBe(pickup);
+    expect(flight.waiting).toBe(false);
   });
 });

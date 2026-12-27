@@ -232,6 +232,8 @@ export interface StaticFireEffect {
   losOpen: boolean;
   losAge: number;
   /** Wall torch/lantern sconces the player can F-take into hand. */
+  itemPose?: number;
+  itemLift?: number;
   takeable?: boolean;
   /** True after the sconce flame was grabbed; stays extinguished. */
   taken?: boolean;

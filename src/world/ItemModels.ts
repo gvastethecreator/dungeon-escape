@@ -139,9 +139,18 @@ export function attachEye(chest: StaticChestActor) {
   chest.root.add(eye, lower);
   chest.lid.add(fangs);
   lower.visible = fangs.visible = false;
+  const blood = carving();
+  blood.piece(oval(0.036, 0.052, 0.036), 0xe3191f, 0, 0, 0);
+  blood.piece(new THREE.ConeGeometry(0.031, 0.085, 6), 0xf2251a, 0, 0.061, 0);
+  blood.piece(oval(0.011, 0.014, 0.008), 0xff9683, -0.016, 0.012, 0.03);
+  const drop = blood.mesh("Bite blood");
+  drop.visible = false;
+  drop.userData.vfxOnly = true;
+  chest.root.add(drop);
   const local = new THREE.Vector3();
   return {
     eye,
+    drop,
     lower,
     fangs,
     age: -1,

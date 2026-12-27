@@ -1,3 +1,5 @@
+import { ItemMotion } from "./ItemMotion";
+import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./ItemModels";
 import { response } from "./PowerReactions";
@@ -22,13 +24,14 @@ import {
   interactionScore,
   inInteractionRange3d,
 } from "./InteractionReach";
-import { canTakeWallTorch, extinguishTakenWallTorch } from "./WallTorchTake";
+import { canTakeWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
 import {
   KEY_COLLECT_DURATION,
-  updateCollectedPickupMotion,
+  updateKeyBurst,
+  idleTorch,
   updateIdlePickupMotion,
 } from "./PickupMotionPresentation";
 import {
@@ -439,6 +442,7 @@ export class DungeonWorld {
   private elapsed = 0;
   private cachedNearestThreat = Number.POSITIVE_INFINITY;
   private nextNearestThreatSampleAt = Number.NEGATIVE_INFINITY;
+  readonly itemMotion = new ItemMotion();
   private firstChest?: string;
   private readonly powers = createRunPowerRuntime();
   private cullBrandVfx: CullBrandVfx | null = null;
@@ -730,9 +734,14 @@ export class DungeonWorld {
     loadTrace?.begin("actors");
     try {
       this.buildResidentEnemyRuntime(dungeon);
+      this.itemMotion.clear();
       this.firstChest = undefined;
       const chests = this.activeFloorRuntime?.chests ?? [];
-      const eyes = eyeSeats(dungeon.seed, chests);
+      const eyes = eyeSeats(
+        dungeon.seed,
+        chests,
+        campaignMapIndex(this.activeMood.id, dungeon.floor?.index ?? 0),
+      );
       for (const chest of chests) if (eyes.includes(chest.id)) chest.eye = attachEye(chest);
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
@@ -923,6 +932,7 @@ export class DungeonWorld {
     interactPressed = false,
     firePressed = false,
     aim?: { x: number; y: number; z: number },
+    resolve = 100,
   ): WorldUpdate {
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
@@ -1220,10 +1230,11 @@ export class DungeonWorld {
             interactionPrompt = "open-chest";
           }
         }
-        updateChestPresentation(chest, delta, player);
+        updateChestPresentation(chest, delta, player, this.reducedMotion);
       }
       for (const fire of activeFloorRuntime.fires) {
         if (!fire.takeable || fire.taken) continue;
+        idleTorch(fire, this.elapsed, this.reducedMotion);
         const torchPosition = this.cachedInteractPosition(fire.root);
         const distance = horizontalDistance(torchPosition, player);
         const verticalDelta = player.y - torchPosition.y;
@@ -1241,6 +1252,7 @@ export class DungeonWorld {
     if (targetChest && !this.firstChest) this.firstChest = targetChest.id;
     if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
       openChest(targetChest);
+      this.itemMotion.reserve(targetChest.reward, targetChest);
       this.invalidateInteractAnchor(targetChest.root);
       if (!targetChest.eye || targetChest.eye.age < 0) {
         const chestPosition = this.cachedInteractPosition(targetChest.root);
@@ -1255,18 +1267,8 @@ export class DungeonWorld {
       }
       interactionPrompt = null;
     } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
-      extinguishTakenWallTorch(targetTorch);
+      this.itemMotion.takeTorch(targetTorch, activeFloorRuntime!.fires.indexOf(targetTorch));
       this.invalidateInteractAnchor(targetTorch.root);
-      equipHandTorchFromWall(this.powers);
-      const torchPosition = this.worldPositionOf(targetTorch.flame);
-      collectedPickup = {
-        kind: "hand-torch",
-        position: {
-          x: torchPosition.x,
-          y: torchPosition.y - 0.14,
-          z: torchPosition.z,
-        },
-      };
       interactionPrompt = null;
     }
 
@@ -1319,10 +1321,11 @@ export class DungeonWorld {
     if (activeFloorRuntime) {
       for (const pickup of activeFloorRuntime.pickups) {
         if (pickup.collected) {
-          updateCollectedPickupMotion(pickup, pickupMotionFrame);
+          updateKeyBurst(pickup, pickupMotionFrame);
           continue;
         }
-        if (!pickup.available) continue;
+        if (!pickup.available || pickup.reserved) continue;
+        updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
           this.powers.shotgun.spare >= ITEM_RULES.spareLimit
@@ -1333,7 +1336,6 @@ export class DungeonWorld {
           (this.powers.oil || this.handTorchRemaining >= ITEM_RULES.fuelLimit)
         )
           continue;
-        updateIdlePickupMotion(pickup, pickupMotionFrame);
         const pickupPosition = this.worldPositionOf(pickup.object);
         if (
           !canCollectPickup(
@@ -1344,6 +1346,34 @@ export class DungeonWorld {
           )
         )
           continue;
+        this.itemMotion.reserve(pickup);
+      }
+      const settle =
+        damage >= resolve ||
+        (this.gateOpen &&
+          (useGate || (atExit && horizontalDistance(player, this.exitPosition) < 1.22)));
+      const urgent = nearestThreat < 4 || damage > 0 || this.dashGuard > 0 || !!shotgunFire;
+      do {
+        const take = this.itemMotion.step(
+          delta,
+          player,
+          aim,
+          this.shotRoom,
+          this.reducedMotion,
+          urgent,
+          settle,
+        );
+        if (!take) break;
+        if (take.fire) {
+          equipHandTorchFromWall(this.powers);
+          collectedPickup = {
+            kind: "hand-torch",
+            position: { x: player.x, y: player.y, z: player.z },
+          };
+          continue;
+        }
+        const pickup = take.pickup!;
+        const pickupPosition = this.worldPositionOf(pickup.object);
         pickup.collected = true;
         pickup.collectTime = 0;
         pickup.collectOriginX = pickup.object.position.x;
@@ -1384,6 +1414,7 @@ export class DungeonWorld {
         } else if (pickup.kind === "resolve") {
           resolveGain += 28;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
+          if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
           if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
           if (pickup.cullBrandSignal) pickup.cullBrandSignal.light.intensity = 0;
           if (pickup.shotgunSignal) pickup.shotgunSignal.light.intensity = 0;
@@ -1394,7 +1425,7 @@ export class DungeonWorld {
             this.activateEnemiesToTarget(player, "play");
           }
         }
-      }
+      } while (settle && this.itemMotion.waiting);
     }
 
     this.pickupBurstPool?.update(delta);
@@ -1740,6 +1771,7 @@ export class DungeonWorld {
       if (!chest.eye) continue;
       chest.eye.eye.visible =
         visible || (!chest.opened && !!this.firstChest && chest.id !== this.firstChest);
+      chest.eye.drop.visible = visible;
       chest.eye.lower.visible = chest.eye.fangs.visible = visible;
     }
     const warmupRepresentatives = new Set<string>();
@@ -1860,6 +1892,7 @@ export class DungeonWorld {
       load: this.powers.shotgun.load,
       oil: this.powers.oil,
       firstChest: this.firstChest,
+      ...this.itemMotion.snapshot(),
       bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],
       collected:
         floor?.pickups.flatMap((p) => (p.collected && p.id && p.kind !== "key" ? [p.id] : [])) ??
@@ -2022,6 +2055,7 @@ export class DungeonWorld {
     const floor = this.activeFloorRuntime;
     if (items && floor) {
       this.firstChest = items.firstChest;
+      this.itemMotion.restoreSeen(items.seen ?? []);
       for (const pickup of floor.pickups) {
         if (!pickup.id || !items.collected.includes(pickup.id)) continue;
         pickup.collected = true;
@@ -2044,6 +2078,22 @@ export class DungeonWorld {
           revealReward(chest);
         }
         updateChestPresentation(chest, 2);
+      }
+      for (const id of items.reserved ?? []) {
+        if (id.startsWith("torch:")) {
+          const index = Number(id.slice(6));
+          const fire = floor.fires[index];
+          if (fire?.takeable && !fire.taken) this.itemMotion.takeTorch(fire, index);
+          continue;
+        }
+        const pickup = floor.pickups.find((p) => p.id === id);
+        if (!pickup || pickup.collected) continue;
+        const chest = floor.chests.find((c) => c.reward === pickup);
+        if (chest && !chest.opened) {
+          if (chest.eye) chest.eye.eye.visible = chest.id !== this.firstChest;
+          openChest(chest);
+        }
+        this.itemMotion.reserve(pickup, chest);
       }
     }
     this.refreshDifficultyState();

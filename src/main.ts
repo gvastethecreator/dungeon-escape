@@ -1,3 +1,5 @@
+import { pickupSessionEffects } from "./game/PickupSessionEffects";
+import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
@@ -142,7 +144,7 @@ type PlayHostRenderer = DungeonRenderer & {
   dispose(): void;
 };
 import { drawMinimap } from "./ui/drawMinimap";
-import { COPY } from "./ui/copy";
+import { COPY, keyLabel } from "./ui/copy";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui/minimapLayout";
 import { PlayRuntime } from "./game/PlayRuntime";
@@ -3485,7 +3487,9 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
   playGate: () => audio.playGate(world.getAudioFrame().gate),
-  showPickupFeedback,
+  showPickupFeedback: (label, flags) => {
+    if (!world.itemMotion.contact?.shown) showPickupFeedback(label, flags);
+  },
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
   playShotgunFire: (position, pump) =>
@@ -3598,6 +3602,7 @@ function stepRun(
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
+  world.itemMotion.fov = camera.fov;
   world.setCombatInput(result);
   const step = playRuntime.step({
     delta,
@@ -3610,6 +3615,28 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    const held = world.itemMotion.hold;
+    if (held) {
+      const kind = held.pickup?.kind ?? "hand-torch";
+      const key = held.pickup?.keyId;
+      if (key) showPickupFeedback(keyLabel(key), { keyId: key });
+      else if (kind === "resolve")
+        showPickupFeedback(RELICS.resolve[0], { restoreResolve: true }, true);
+      else if (kind !== "key") {
+        const row = pickupSessionEffects(kind)?.pickup;
+        if (row) showPickupFeedback(row.label, row);
+      }
+      audio.playFootstep(
+        kind === "time-freeze" || kind === "oil"
+          ? "ice"
+          : kind === "key" || kind === "shotgun" || kind === "shell"
+            ? "metal"
+            : kind === "resolve"
+              ? "moss"
+              : "stone",
+        0.36,
+      );
+    }
     if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
       elements.healthOrb.animate(
         [
@@ -3991,6 +4018,8 @@ function frame(now: number): void {
     player,
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
+    itemReach: world.itemMotion.hands,
+    itemImpulse: world.itemMotion.impulse,
     torchFuel: world.handTorchRemaining,
     torchWall,
     lantern: lanternMul,

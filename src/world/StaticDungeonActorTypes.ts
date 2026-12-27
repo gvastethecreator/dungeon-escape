@@ -47,6 +47,9 @@ export interface StaticPickupActor {
   keyId?: KeyId;
   object: THREE.Object3D;
   collected: boolean;
+  reserved?: boolean;
+  pose?: number;
+  body?: THREE.Object3D;
   collectTime: number;
   /** Parent-local origin captured when the collect flourish starts. */
   collectOriginX: number;
