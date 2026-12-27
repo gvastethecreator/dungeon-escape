@@ -23,6 +23,8 @@ export interface Socket {
   relief?: number;
   openingHeight?: number;
   seed: number;
+  /** Two eyes sharing a fissure turn about its centre. */
+  focus?: THREE.Vector3;
 }
 const smooth = THREE.MathUtils.smoothstep;
 const limit = THREE.MathUtils.degToRad(35);
@@ -32,6 +34,9 @@ function rhythm(socket: Socket) {
   const roll = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   return {
     socket,
+    clock: 0,
+    lidWeight: -1,
+    pupilWeight: -1,
     inverse: socket.orientation.clone().invert(),
     roll,
     phase: roll() * 6.28,
@@ -80,18 +85,29 @@ export function livingEyes(sockets: Socket[], gate = false) {
     mount.compose(position, orientation, scale.set(width, height, width * relief));
     matrix.compose(mesh === ball ? pivot : origin, rot, scale.setScalar(1));
     mesh.setMatrixAt(i, matrix.premultiply(mount));
+    // A texture upload can stall the whole batch. Keep tracking at full
+    // precision and accumulate subpixel changes until the shape is visible.
+    const eye = eyes[i];
+    const key = mesh === ball ? "pupilWeight" : "lidWeight";
+    if (eyes.length > 1 && Math.abs(eye[key] - weight) < 1 / 512) return;
+    eye[key] = weight;
     morph.morphTargetInfluences![0] = weight;
     mesh.setMorphAt(i, morph);
+    mesh.morphTexture!.needsUpdate = true;
     // WebGPU uses the object's uniform for a lone instance.
     if (eyes.length === 1) (mesh.morphTargetInfluences ??= [0])[0] = weight;
   }
-  let clock = 0,
-    shut = false;
+  let shut = false;
   function update(dt: number, head: THREE.Vector3Like, torch: boolean, calm: boolean, travel = 0) {
-    clock += dt;
+    let changed = false;
     for (let i = 0; i < eyes.length; i++) {
       const e = eyes[i];
-      toward.copy(head).sub(e.socket.position).applyQuaternion(e.inverse);
+      toward.copy(head).sub(e.socket.focus ?? e.socket.position);
+      // Keep each sleeping eye at its last pose, including mid-blink.
+      if (dt > 0 && !gate && toward.lengthSq() > 18 * 18) continue;
+      changed = true;
+      const clock = (e.clock += dt);
+      toward.applyQuaternion(e.inverse);
       const distance = toward.length();
       if (gate && travel > 0 && travel < 1.56) {
         const key = Math.min(3, Math.floor(travel / 0.31));
@@ -133,18 +149,17 @@ export function livingEyes(sockets: Socket[], gate = false) {
         shut ? 1 : Math.max(close, closing, 0.022 + breath),
       );
     }
+    if (!changed) return;
     ball.instanceMatrix.needsUpdate = folds.instanceMatrix.needsUpdate = true;
-    ball.morphTexture!.needsUpdate = folds.morphTexture!.needsUpdate = true;
   }
   update(0, toward, false, true);
   function setShut(value: boolean) {
     shut = value;
     for (let i = 0; i < eyes.length; i++) {
       const e = eyes[i];
-      if (!value) e.blink = clock + 7 + 13 * e.roll();
+      if (!value) e.blink = e.clock + 7 + 13 * e.roll();
       pose(folds, i, 0.078 * e.yaw, 0.095 * e.pitch, value ? 1 : 0);
     }
-    folds.morphTexture!.needsUpdate = true;
     folds.instanceMatrix.needsUpdate = true;
   }
   return {

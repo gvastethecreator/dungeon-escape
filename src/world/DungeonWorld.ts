@@ -1428,7 +1428,13 @@ export class DungeonWorld {
         player,
         handTorchActive,
       );
-      this.staticScene.updateEyes(delta, player, handTorchActive, this.reducedMotion);
+      this.staticScene.updateEyes(
+        delta,
+        player,
+        handTorchActive,
+        this.reducedMotion,
+        this.collectedKeys.size,
+      );
       this.gateDelta = undefined;
       if (this.gateRoot.visible && this.gateOpen)
         this.gateRoot.userData.tunnel.advance(this.elapsed, this.reducedMotion);

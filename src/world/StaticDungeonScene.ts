@@ -788,17 +788,21 @@ export class StaticDungeonScene {
       // claimed its cell. The enlarged candidate pools still complete all 84
       // placements without trading away doors, objectives, or furniture.
       this.scatterBiomeSpriteProps(dungeon);
-      if (mood.id === "ancient") {
-        this.watchers = placeWatchers(
-          dungeon,
-          floorCells,
-          floorBuild.occupancy,
-          this.surfaceMaterials,
-          this.tileSize,
-          this.wallHeight,
-        );
-        if (this.watchers) this.add(this.watchers.group);
+      if (!this.gateRoot) {
+        throw new Error("Dungeon completeness failed: descent gate was not created.");
       }
+      this.watchers = placeWatchers(
+        dungeon,
+        mood.id,
+        keyPlacements[1]!.cell,
+        this.gateRoot.rotation.y,
+        floorCells,
+        floorBuild.occupancy,
+        this.surfaceMaterials,
+        this.tileSize,
+        this.wallHeight,
+      );
+      if (this.watchers) this.add(this.watchers.group);
       yield;
       tintResidentLights(
         mood,
@@ -812,9 +816,6 @@ export class StaticDungeonScene {
         throw new Error(
           `Dungeon completeness failed: expected ${keyPlacements.length} key pickups, built ${keyPickups.length}.`,
         );
-      }
-      if (!this.gateRoot) {
-        throw new Error("Dungeon completeness failed: descent gate was not created.");
       }
       this.stats.floorTiles = floorCells.length;
       this.stats.wallTiles = wallCells.length;
@@ -3433,8 +3434,10 @@ export class StaticDungeonScene {
   }
 
   private watchers?: ReturnType<typeof placeWatchers>;
-  updateEyes(delta: number, player: THREE.Vector3, torch: boolean, calm: boolean) {
-    if (delta > 0) this.watchers?.update(delta, player, torch, calm);
+  updateEyes(delta: number, player: THREE.Vector3, torch: boolean, calm: boolean, keys: number) {
+    if (!this.watchers || delta <= 0) return;
+    this.watchers.group.visible = this.activeMood.id !== "ancient" || keys > 0;
+    if (this.watchers.group.visible) this.watchers.update(delta, player, torch, calm);
   }
   private readonly chains: THREE.InstancedMesh[] = [];
   swingChains(seconds: number) {
