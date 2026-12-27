@@ -230,8 +230,10 @@ export function lightThreshold(welcome: HTMLElement) {
   });
   const light = (e: Event) => {
     const target =
-      e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option");
-    if (!target) return;
+      e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option:enabled");
+    if (!target || target.hasAttribute("data-preview")) return;
+    picker.querySelector("[data-preview]")?.removeAttribute("data-preview");
+    target.setAttribute("data-preview", "");
     const style = getComputedStyle(target);
     showMetal(parseBiomeId(target.dataset.biomeId) ?? undefined);
     welcome.style.setProperty("--vista-focus", style.getPropertyValue("--vista-focus"));

@@ -1784,15 +1784,11 @@ body {
 .welcome-profile {
   width: 654px;
 }
-.welcome-profile__header,
-.welcome-biome-picker__header {
+.welcome-profile__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 22px;
-}
-.welcome-profile__header {
   justify-content: center;
+  gap: 22px;
 }
 .welcome-profile__form {
   display: grid;
@@ -1828,69 +1824,101 @@ body {
   grid-column: 1/-1;
 }
 .welcome-biome-picker {
-  width: 1300px;
-  padding: 24px 36px 32px;
+  /* Keep the hall's fit on small screens, cap the combined zoom on large ones. */
+  zoom: min(1, 1.2 / var(--relic-scale));
+  width: 1060px;
+  padding: 30px 38px 36px;
+}
+.welcome-biome-picker__header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 20px;
+}
+.welcome-biome-picker__header button {
+  justify-self: start;
+}
+#biome-picker-title {
+  font-size: 40px;
 }
 .welcome-biome-picker__hint {
-  max-width: 310px;
   text-align: right;
 }
 .biome-picker-grid {
-  margin-top: 12px;
+  margin-top: 18px;
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 10px 14px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
 }
 .biome-picker-grid .biome-picker-option {
   display: grid;
-  grid-template-columns: 26px 1fr auto;
+  grid-template-columns: 30px 1fr auto;
+  grid-template-rows: 102px 38px;
   align-items: center;
   grid-column: span 3;
-  gap: 5px 9px;
-  padding: 0 0 5px;
+  column-gap: 7px;
+  padding: 0;
   background: var(--recess);
+  box-shadow: 0 0 0 2px var(--metal-dark);
   text-align: left;
   color: var(--ink);
+  white-space: nowrap;
 }
 .biome-picker-option:nth-child(-n + 3) {
   grid-column: span 4;
 }
 .biome-picker-option:before {
   content: "";
-  grid-column: 1/-1;
-  height: 153px;
+  grid-area: 1/1/2/-1;
+  align-self: stretch;
   background: var(--vista) var(--vista-focus)/cover;
+  box-shadow: inset 0 -12px 18px -8px #000b;
 }
 .biome-picker-option__name {
-  font: 22px var(--font-gothic);
+  font: 20px var(--font-gothic);
 }
 .biome-picker-option__stars {
-  color: var(--gold);
-  font-size: 16px;
+  color: var(--accent);
+  font-size: 14px;
   margin-right: 10px;
 }
-.biome-picker-option:is(:focus, :hover) .biome-picker-option__icon {
+.biome-picker-option__stars.is-empty {
+  color: var(--quiet);
+}
+.biome-picker-option[data-preview] .biome-picker-option__icon {
   background-color: color-mix(in srgb, var(--biome-hover) 21%, transparent);
 }
 .biome-picker-option__icon {
-  margin-left: 8px;
-  width: 21px;
-  height: 21px;
+  justify-self: end;
+  width: 20px;
+  height: 20px;
 }
-.biome-picker-option:disabled .biome-picker-option__stars {
-  font-size: 0;
-  width: 22px;
-  height: 24px;
-  background: url("/assets/ui/relicario/lock.webp") center/contain no-repeat;
+.biome-picker-grid .biome-picker-option[data-preview] {
+  box-shadow: 0 0 0 3px var(--line);
+  background: var(--choice);
+}
+.biome-picker-option:enabled:hover:before {
+  filter: brightness(1.14);
+}
+.biome-picker-option:enabled:active:before {
+  filter: brightness(0.78);
+}
+.biome-picker-grid .biome-picker-option:disabled {
+  background: #111;
+  box-shadow: 0 0 0 2px #282828;
 }
 .biome-picker-option:disabled:before {
-  filter: saturate(0.73);
+  grid-row: 1/-1;
+  filter: grayscale(1) brightness(0.56);
 }
-.biome-picker-grid .biome-picker-option:enabled:is(:focus, :hover) {
-  box-shadow: 0 0 0 4px var(--line);
-  background: var(--choice);
-  filter: saturate(0.87);
-  outline: none;
+.biome-picker-option:disabled:after {
+  content: "";
+  grid-area: 1/1/-1/-1;
+  place-self: center;
+  width: 26px;
+  height: 38px;
+  background: url("/assets/ui/relicario/lock.webp") center/contain no-repeat;
+  filter: drop-shadow(0 2px 3px black);
 }
 /* Hall of escapes */
 .welcome-leaderboard {
@@ -3450,8 +3478,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty))
 .map-panel.is-expanded:after,
 .mouse:before,
 .uc-slip:before,
-.pickup-feedback:after,
-.welcome-biome-picker .biome-picker-option:disabled .biome-picker-option__stars {
+.pickup-feedback:after {
   filter: var(--old-metal);
 }
 .options-toggle.is-active .options-toggle__value {
