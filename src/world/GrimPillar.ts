@@ -17,6 +17,24 @@ export function grimPillar(broken: boolean) {
     if (flip) g.rotateX(Math.PI);
     g.rotateY(yaw);
     g.translate(0, flip ? y + height : y, 0);
+    const p = g.getAttribute("position");
+    const rgba = new THREE.BufferAttribute(new Float32Array(p.count * 4), 4);
+    const tone = new THREE.Color(
+      piece === "bones"
+        ? 0xffedcb
+        : piece === "lintel"
+          ? 0xc3c8b3
+          : height < 1
+            ? 0xe7bf80
+            : 0xa5b5bf,
+    );
+    for (let i = 0; i < p.count; i++) {
+      const light =
+        (0.45 + THREE.MathUtils.smoothstep(p.getY(i), 0, 0.43)) *
+        (1.08 + 0.3 * g.getAttribute("normal").getY(i));
+      rgba.setXYZW(i, tone.r * light, tone.g * light, tone.b * light, 1);
+    }
+    g.setAttribute("color", rgba);
     const stone = new THREE.Mesh(g, salvageMaterial);
     stone.castShadow = stone.receiveShadow = true;
     root.add(stone);
