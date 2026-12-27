@@ -3,6 +3,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
+import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { WORLD_TILE_SIZE } from "./WorldMetrics";
 
 function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: THREE.Vector4) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
@@ -130,6 +132,8 @@ export function createPassage() {
     coords.setXYZ(i, -coords.getX(i), height, -depth);
   }
   stair.computeVertexNormals();
+  // Match the room shader and the narrower horizontal courses in ResidentShell.
+  const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
   function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
@@ -141,11 +145,11 @@ export function createPassage() {
         y = pos.getY(i),
         z = pos.getZ(i);
       if (mat === paving) {
-        uv.setXY(i, x / 2.4 + 0.5, (-z - y) / 2.4);
+        uv.setXY(i, x * repeats + 0.5, (-z - y) * repeats);
       } else {
         const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
         const cap = !side && Math.abs(normal.getY(i)) > 0.5;
-        uv.setXY(i, (side ? z : x) * 0.26, (cap ? z : y) * 0.26);
+        uv.setXY(i, (side ? z : x) * repeats * 0.62, (cap ? z : y) * repeats * 0.74);
       }
     }
     const mesh = new THREE.Mesh(geometry, mat);
