@@ -1,6 +1,24 @@
 import * as THREE from "three";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { bevelBoxGeometry, type PlacedGeometry } from "./ObjectGeometryKit";
+import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
+
+export function ballast(index: number) {
+  // The live strip still follows tubeStrength, including reduced motion.
+  const pieces: PlacedGeometry[] = [{ geometry: bevelBoxGeometry([1.56, 0.042, 0.036], 0.005) }];
+  for (const end of [-1, 1]) {
+    const width = end === 1 && index % 3 === 1 ? 0.245 : 0.082;
+    pieces.push({
+      geometry: bevelBoxGeometry([width, 0.056, 0.33], 0.008),
+      position: [end * (0.78 - width / 2), 0, 0],
+    });
+  }
+  if (index % 3 === 1)
+    pieces.push({
+      geometry: bevelBoxGeometry([1.48, 0.034, 0.139], 0.012),
+      position: [0, -0.012, 0.081],
+    });
+  return mergePlaced(pieces);
+}
 
 // Conduit and stamped return-air grilles stay inside the existing plinth.
 export function officeDuct(parts: PlacedGeometry[], height: number) {

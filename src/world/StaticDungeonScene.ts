@@ -1,7 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
-import { officeModel } from "./OfficeFittings";
+import { ballast, officeModel } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -2479,7 +2479,7 @@ export class StaticDungeonScene {
       panel.position.y = -0.065;
       // A central ballast separates the two tubes. The cone shares the
       // ceiling fixture transform and terminates at the carpet.
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.042, 0.036), this.materials.iron);
+      const rail = new THREE.Mesh(ballast(index), this.materials.iron);
       rail.position.y = -0.072;
       root.add(frame, panel, rail);
 
