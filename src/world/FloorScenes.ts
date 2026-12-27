@@ -500,7 +500,7 @@ export function dressFloor(floor: Floor) {
       }
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
-  if (mood === "frost") galleryRims(dungeon, tile, floor.rim);
+  if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);
