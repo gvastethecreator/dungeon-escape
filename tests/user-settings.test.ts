@@ -52,6 +52,7 @@ describe("persistent user settings", () => {
       writeUserSettings(
         {
           musicVolume: 0.35,
+          playerLines: false,
           effectsVolume: 0.8,
           textureSmoothing: true,
           audioMuted: true,
@@ -62,6 +63,7 @@ describe("persistent user settings", () => {
     ).toBe(true);
     expect(readUserSettings(storage)).toEqual({
       musicVolume: 0.35,
+      playerLines: false,
       effectsVolume: 0.8,
       textureSmoothing: true,
       audioMuted: true,
@@ -73,6 +75,7 @@ describe("persistent user settings", () => {
     );
     expect(readUserSettings(storage)).toEqual({
       musicVolume: 1,
+      playerLines: true,
       effectsVolume: 0,
       textureSmoothing: false,
       audioMuted: false,

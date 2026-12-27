@@ -277,7 +277,7 @@ function canBodyOccupy(
 }
 
 // Push resistance is gameplay mass. Redrawing a silhouette must not change it.
-function bodySize(kind: EnemyKind) {
+export function bodySize(kind: EnemyKind) {
   if (kind === "zombie-orc" || kind === "ghost") return "large";
   if (kind === "spider" || kind === "ratling" || kind === "bone-slime" || kind === "imp")
     return "small";

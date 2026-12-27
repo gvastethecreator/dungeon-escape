@@ -1,5 +1,6 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
+import { PlayerLines, shotgunLines, phoenixLines } from "./PlayerLines";
 import { RoomReverb } from "./RoomReverb";
 import type { AcousticMap } from "./AcousticMap";
 import type { RoomSize } from "./RoomField";
@@ -324,6 +325,48 @@ export function routeSpatialStereo(
  * It owns sound presentation only; DungeonWorld remains the source of game state.
  */
 export class GameAudio {
+  private readonly playerLines = new PlayerLines();
+  private speaking?: AudioBufferSourceNode;
+
+  startPlayerRun() {
+    this.stopLine();
+    this.playerLines.startRun();
+  }
+
+  preparePlayerLines(shotgun: boolean, phoenix: boolean) {
+    if (shotgun) void this.ensureAssets(shotgunLines);
+    if (phoenix) void this.ensureAssets(phoenixLines);
+  }
+
+  private stopLine() {
+    this.playerLines.cancel();
+    if (!this.speaking) return;
+    for (const voice of this.voices) if (voice.source === this.speaking) this.fade(voice);
+    this.speaking = undefined;
+  }
+
+  shotgunKill(hits: number, big: boolean, last: boolean) {
+    if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
+  }
+
+  syncPlayerLines(allowed: boolean) {
+    if (!this.speaking && !this.playerLines.pendingLine) return;
+    const ctx = this.context;
+    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
+      this.stopLine();
+      return;
+    }
+    const safe =
+      (!this.frame.gate || this.distance(this.frame.gate) > 3.5) &&
+      !this.frame.enemies.some((enemy) => this.distance(enemy) < (enemy.pursuing ? 10 : 7));
+    if (!safe && this.speaking) this.stopLine();
+    this.playerLines.tick(ctx.currentTime, safe, (id) => {
+      if (!this.buffers.has(id)) return false;
+      this.speaking = this.playAsset(id);
+      return !!this.speaking;
+    });
+  }
+
   private readonly spatialOutputs = new Map<
     AudioNode,
     { input: ChannelSplitterNode; output: ChannelMergerNode }
@@ -546,6 +589,7 @@ export class GameAudio {
       return;
     }
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
+    this.preparePlayerLines(pickup.kind === "shotgun", pickup.kind === "phoenix-egg");
     if (pickup.kind === "key" && pickup.keyId)
       this.playAsset(`key-${pickup.keyId}`, pickup.position);
     if (pickup.kind === "shotgun" && this.context && !this.paused && !this.muted) {
@@ -725,6 +769,7 @@ export class GameAudio {
         };
     }
     this.playAsset("power-phoenix-revive");
+    if (this.context) this.playerLines.phoenix(this.context.currentTime);
   }
 
   /** Only the pause panel changes music. Losing pointer lock alone does not. */
@@ -869,6 +914,7 @@ export class GameAudio {
   }
 
   setMuted(muted: boolean): void {
+    if (muted) this.stopLine();
     this.muted = muted;
     this.room?.audible(!this.paused && !muted);
     this.applyMix();
@@ -895,7 +941,10 @@ export class GameAudio {
   }
 
   setPaused(paused: boolean): void {
-    if (paused) this.endPhoenixMix();
+    if (paused) {
+      this.stopLine();
+      this.endPhoenixMix();
+    }
     this.paused = paused;
     this.room?.audible(!paused && !this.muted);
     this.applyMix();
@@ -1155,7 +1204,9 @@ export class GameAudio {
         }
       }
     if (this.frame.moodId) ids.push("gate-open");
-    if (this.frame.pickupKinds.includes("shotgun")) ids.push("shotgun-pump", "shotgun-fire");
+    if (this.frame.pickupKinds.includes("shotgun"))
+      ids.push("shotgun-pump", "shotgun-fire", ...shotgunLines);
+    if (this.frame.pickupKinds.includes("phoenix-egg")) ids.push(...phoenixLines);
     this.replaceBackgroundPrefetch(ids);
   }
 
@@ -1704,7 +1755,7 @@ export class GameAudio {
     if (!this.context || !this.room || !this.worldActive) return;
     if (!this.voiceRoom) {
       this.voiceRoom = this.context.createGain();
-      this.voiceRoom.gain.value = 0.12;
+      this.voiceRoom.gain.value = 0.075;
       this.voiceRoom.connect(this.room.send("sfx", this.outputLevel("sfx")));
     }
     return this.voiceRoom;
@@ -1897,7 +1948,10 @@ export class GameAudio {
     } else {
       gain.connect(destination);
       // Keep first-person actions centred. Only their reflections spread.
-      if (
+      if (id.startsWith("player-line-")) {
+        const send = this.playerVoiceRoomSend();
+        if (send) gain.connect(send);
+      } else if (
         room &&
         asset.group === "sfx" &&
         (id.startsWith("step-") ||
@@ -1956,6 +2010,7 @@ export class GameAudio {
     else if (take) source.start(when, take.offset, SLOT_SECONDS);
     else source.start(when);
     source.onended = () => {
+      if (this.speaking === source) this.speaking = undefined;
       this.voices.delete(voice);
       source.disconnect();
       gain.disconnect();

@@ -119,6 +119,12 @@ The game uses edited, mixed effects. The raw libraries stay on the owner's machi
 
 `scripts/enemy-audio-sources.ts` indexes the historical October recordings in Git revision `d330daa`. The active cuts, alternate casting and animal sessions are in `scripts/dungeon-foley.py`. It excludes the historical Evilbanana, Triune and CreaturesDesigned sources. Rodent, otter, meerkat, bobcat, leopard and bat takes come from the raw sessions. Creature calls retain the performance's own breath with a filtered double and a quieter material contact. The list records the applicable licence families, not proof of purchase.
 
+## Player lines
+
+**Player lines** in Audio is on by default. The 32 mono Opus files use [Callum](https://elevenlabs.io/app/voice-library?voiceId=N2lVS1w4EtoT3dr4eOWO) from ElevenLabs, voice ID `N2lVS1w4EtoT3dr4eOWO`, with Multilingual v2. Generated on an active Creator subscription under the [commercial terms](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform). The audio pack script does not generate these recordings. They are band-limited to 176–4900 Hz with soft saturation and 10-bit quantization before encoding. The dry voice stays centered on the effects bus. The room send follows the dungeon.
+
+`PlayerLines` selects files 01–10 for ordinary shotgun kills, 11–15 for multiple kills, 16–20 for large creatures or elites, 21–24 for the last shell and 25–32 for a phoenix revival. A multiple kill takes precedence over the last shell. The first shotgun kill and multiple kills always qualify. Other shotgun kills have a 25% chance. Playback starts 540–700 ms after the trigger, with at least 12 seconds between starts. Nearby threats, the gate, heavy damage and leaving active play take priority. An expired cue is discarded.
+
 ## Timing
 
 The first shotgun pump starts 390 ms after pickup. An earlier shot cancels it, including during decode. The normal cycle and casing timings stay unchanged. The four keys add a material contact over the common lock recording. The freeze clock drives two fracture warnings and the final break. Other timed effects use a single quiet release when their simulation clock crosses two seconds remaining (1.8 for the pulse). Renewing a power rearms its release. Triggered impacts such as a phoenix rescue or a pulse use the game event directly.

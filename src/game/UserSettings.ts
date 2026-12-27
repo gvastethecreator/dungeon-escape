@@ -2,6 +2,7 @@ export const USER_SETTINGS_KEY = "dungeon-escape:user-settings-v1";
 
 export interface UserSettings {
   readonly musicVolume: number;
+  readonly playerLines: boolean;
   readonly effectsVolume: number;
   readonly textureSmoothing: boolean;
   readonly audioMuted: boolean;
@@ -10,6 +11,7 @@ export interface UserSettings {
 
 export const DEFAULT_USER_SETTINGS: UserSettings = Object.freeze({
   musicVolume: 1,
+  playerLines: true,
   effectsVolume: 1,
   textureSmoothing: false,
   audioMuted: false,
@@ -31,6 +33,7 @@ export function readUserSettings(storage?: SettingsStorage): UserSettings {
     const value = JSON.parse(raw) as Record<string, unknown>;
     return {
       musicVolume: volume(value.musicVolume, DEFAULT_USER_SETTINGS.musicVolume),
+      playerLines: value.playerLines !== false,
       effectsVolume: volume(value.effectsVolume, DEFAULT_USER_SETTINGS.effectsVolume),
       textureSmoothing:
         typeof value.textureSmoothing === "boolean"
