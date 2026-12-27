@@ -1528,7 +1528,7 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
   let start = performance.now();
   for (const map of maps) {
     gl.initTexture(map);
-    if (performance.now() - start > 18) {
+    if (performance.now() - start > (gateTransitionPending ? 6 : 18)) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1586,7 +1586,15 @@ function startRendererWarmup(
         ) {
           const [composite] = await Promise.all([
             compositeReady,
-            povPost.compileAsync(renderer, scene, camera),
+            gateTransitionPending && webGlRenderer
+              ? povPost.compileNextFloor(
+                  webGlRenderer,
+                  scene,
+                  camera,
+                  () => waitAnimationFrames(1),
+                  () => isCurrentRendererWarmup(sequence, trace),
+                )
+              : povPost.compileAsync(renderer, scene, camera),
             webGlRenderer &&
               uploadVisibleMaps(webGlRenderer, () => isCurrentRendererWarmup(sequence, trace)),
           ]);
@@ -2351,7 +2359,12 @@ async function activateDungeon(
   const loadStartedAt = performance.now();
   let sliceStarted = loadStartedAt;
   const yieldIfCovered = async (): Promise<void> => {
-    if (gateTransitionPending) return yieldToEventLoop();
+    if (gateTransitionPending) {
+      if (performance.now() - sliceStarted < 9) return;
+      await waitAnimationFrames(1);
+      sliceStarted = performance.now();
+      return;
+    }
     // Several small scene steps fit between paints. Yield once per time
     // budget instead of spending a frame on every generator boundary.
     if (!isMapLoadCovered() || performance.now() - sliceStarted < 12) return;
