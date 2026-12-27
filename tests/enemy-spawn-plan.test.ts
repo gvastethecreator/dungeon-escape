@@ -211,7 +211,7 @@ describe("enemy spawn plan", () => {
     expect(counts.get(2) ?? 0).toBeGreaterThan(counts.get(0) ?? 0);
   });
 
-  test("keeps the entrance and one room in three quiet between opening encounters", () => {
+  test("fills safe rooms closest to the entrance first and keeps the entrance clear", () => {
     const rooms = Array.from({ length: 12 }, (_, id) => ({
       id,
       x: id * 12,
@@ -221,16 +221,18 @@ describe("enemy spawn plan", () => {
       center: { x: id * 12 + 4, y: 4 },
       role: "room" as const,
     }));
-    const quotas = buildInitialRoomEnemyQuotas("MAP-OCCUPANCY", rooms, 15, 0);
+    const available = new Map(rooms.map((room) => [room.id, 3]));
+    const quotas = buildInitialRoomEnemyQuotas(rooms, 15, available, 0);
     const values = [...quotas.values()];
 
     expect(quotas.get(0)).toBe(0);
-    expect(values.filter((value) => value === 0)).toHaveLength(4);
-    expect(values.filter((value) => value === 1)).toHaveLength(1);
-    expect(values.filter((value) => value === 2)).toHaveLength(7);
+    expect(values.filter((value) => value === 0)).toHaveLength(1);
+    expect(quotas.get(1)).toBe(2);
+    expect(values.filter((value) => value === 1)).toHaveLength(7);
+    expect(values.filter((value) => value === 2)).toHaveLength(4);
     expect(values.reduce<number>((total, value) => total + value, 0)).toBe(15);
-    expect(quotas).toEqual(buildInitialRoomEnemyQuotas("MAP-OCCUPANCY", rooms, 15, 0));
-    const smallQuotas = buildInitialRoomEnemyQuotas("SMALL-ENTRANCE", rooms.slice(0, 2), 2, 0);
+    expect(quotas).toEqual(buildInitialRoomEnemyQuotas(rooms, 15, available, 0));
+    const smallQuotas = buildInitialRoomEnemyQuotas(rooms.slice(0, 2), 2, available, 0);
     expect(smallQuotas.get(0)).toBe(0);
     expect(smallQuotas.get(1)).toBe(2);
   });
@@ -247,7 +249,8 @@ describe("enemy spawn plan", () => {
     }));
     // 4x4 outer → interior 2x2, small rooms still allow opening doubles.
     expect(roomEnemySeatCap(tinyRooms[0]!)).toBe(4);
-    const tinyQuotas = buildInitialRoomEnemyQuotas("TINY-OPENING", tinyRooms, 12, 0);
+    const available = new Map(tinyRooms.map((room) => [room.id, 4]));
+    const tinyQuotas = buildInitialRoomEnemyQuotas(tinyRooms, 12, available, 0);
     expect([...tinyQuotas.values()].some((value) => value === 2)).toBe(true);
 
     const midRooms = Array.from({ length: 6 }, (_, id) => ({
@@ -259,7 +262,7 @@ describe("enemy spawn plan", () => {
       center: { x: id * 12 + 4, y: 4 },
       role: "room" as const,
     }));
-    const midQuotas = buildInitialRoomEnemyQuotas("MID-OPENING", midRooms, 10, 0);
+    const midQuotas = buildInitialRoomEnemyQuotas(midRooms, 10, available, 0);
     expect([...midQuotas.values()].filter((value) => value === 2).length).toBeGreaterThan(0);
   });
 });

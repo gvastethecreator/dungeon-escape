@@ -961,7 +961,7 @@ export class DungeonWorld {
   /**
    * opening — only deterministic first-wave seats (cold start).
    * play — reinforce away from the player with LOS filters.
-   * resume — fill target count for the restored clock without LOS gates.
+   * resume — refill hidden seats for the restored clock.
    */
   private activateEnemiesToTarget(
     player: { x: number; z: number },
@@ -999,7 +999,7 @@ export class DungeonWorld {
   ): WorldUpdate {
     const gateDescent = !!(
       this.gateOpen &&
-      this.gateTime >= 2.58 &&
+      this.gateTime >= PACE.gateOpen &&
       aim &&
       this.approachFrom &&
       !this.playerAirborne &&
@@ -2268,7 +2268,7 @@ export class DungeonWorld {
 
   getLockedGateCollider(): WorldCollider | null {
     const gate = this.gateRoot;
-    if (!gate || this.gateTime >= 2.58) return null;
+    if (!gate || this.gateTime >= PACE.gateOpen) return null;
     const sideways = Math.abs(Math.sin(gate.rotation.y)) > 0.5;
     const halfX = sideways ? 0.49 : 1.77;
     const halfZ = sideways ? 1.77 : 0.49;

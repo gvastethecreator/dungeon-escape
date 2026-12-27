@@ -245,8 +245,8 @@ const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticle
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
-const PLAYER_MOVE_SPEED = 5.1;
-const PLAYER_SPRINT_MULT = 1.46;
+const PLAYER_MOVE_SPEED = PACE.moveSpeed;
+const PLAYER_SPRINT_MULT = PACE.sprintMultiplier;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
 const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);

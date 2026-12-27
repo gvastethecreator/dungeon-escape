@@ -53,11 +53,12 @@ function passage(kind: Occasion) {
 
 export class PlayerLines {
   private firstKill = true;
-  private pending?: { kind: Occasion; at: number; deadline: number; pickupNumber?: number };
+  private pending?: { kind: Occasion; at: number; deadline: number; pickup?: Phrase };
   private last = -Infinity;
   private readonly played = new Map<Occasion, number>();
-  private pickupNumber = 0;
-  private spokenPickup = -1;
+  // Tenths of a line. Keep a small outstanding balance through combat, never
+  // a backlog of old reactions to play after the player has moved on.
+  private pickupCredit = 5;
   private readonly recent = new Map<Occasion, Phrase[]>();
   private readonly alternateNext = new Set<Phrase>();
   private lastKind?: Occasion;
@@ -68,6 +69,12 @@ export class PlayerLines {
   get pendingLine() {
     return !!this.pending;
   }
+  get pendingPickup() {
+    return !!this.pending?.pickup;
+  }
+  get speakingPickup() {
+    return this.lastKind !== undefined && Object.hasOwn(pickups, this.lastKind);
+  }
   get atGate() {
     const kind = this.pending?.kind ?? this.lastKind;
     return kind !== undefined && passage(kind);
@@ -75,9 +82,12 @@ export class PlayerLines {
 
   startRun() {
     this.firstKill = true;
-    this.pickupNumber = 0;
-    this.spokenPickup = -1;
+    this.pickupCredit = 5;
     this.cancel();
+  }
+
+  interrupted() {
+    if (this.speakingPickup) this.pickupCredit = Math.min(40, this.pickupCredit + 10);
   }
 
   cancel() {
@@ -98,48 +108,62 @@ export class PlayerLines {
 
   pickup(now: number, item: string, keys: number, delay: number) {
     const kind = item === "key" ? (keys === 4 ? "fourth" : keys === 1 ? "first" : "another") : item;
-    if (!Object.hasOwn(pickups, kind)) return;
-    const number = ++this.pickupNumber;
-    if (Math.random() >= 1 / 3 || this.spokenPickup === number - 1) return;
-    this.queue(now, kind as keyof typeof pickups, delay, number);
+    this.pickupCredit = Math.min(40, this.pickupCredit + 7);
+    if (this.pickupCredit < 10 || !Object.hasOwn(pickups, kind) || this.pending) return;
+    const occasion = kind as keyof typeof pickups;
+    const pickup = this.choose(occasion);
+    if (!pickup) return;
+    const at = now + delay;
+    this.pending = { kind: occasion, at, deadline: at + 2.8, pickup };
+    return pickup[0];
   }
 
   moment(now: number, kind: Moment) {
     this.queue(now, kind, kind === "bite" ? 1.18 : 0.48);
   }
 
-  private queue(now: number, kind: Occasion, delay = 0.54, pickupNumber?: number) {
+  private queue(now: number, kind: Occasion, delay = 0.54) {
     const urgent = kind === "bite" || kind === "phoenix" || kind in kills;
     if (now - this.last < (urgent ? 6 : 12) || now - (this.played.get(kind) ?? -Infinity) < 30)
       return;
     if (this.pending && !urgent && !passage(kind)) return;
     const at = now + delay;
-    this.pending = { kind, at, deadline: at + 0.16, pickupNumber };
+    this.pending = { kind, at, deadline: at + 0.16 };
   }
 
-  // Delay only for a warning already in progress. Neither dropped cues nor failed
-  // decodes consume a phrase, start a cooldown or advance the alternate take.
-  tick(now: number, safe: boolean, warning: boolean, play: (id: string) => boolean) {
+  private choose(kind: Occasion) {
+    const pool = pools[kind];
+    if (pool.length === 1 && this.lastKind === kind) return;
+    const recent = this.recent.get(kind);
+    const choices = recent ? pool.filter((line) => !recent.includes(line)) : pool;
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+
+  // A pickup can wait briefly for a safe gap or a pending decode. Expired
+  // cues and failed starts consume neither credit nor a recorded take.
+  tick(now: number, safe: boolean, warning: boolean, play: (id: string) => boolean | undefined) {
     const cue = this.pending;
     if (!cue || now < cue.at) return;
-    if (now > cue.deadline || !safe) return this.cancel();
-    if (warning) {
-      cue.deadline = cue.at + 1.5;
+    if (now > cue.deadline || (!safe && !cue.pickup)) return this.cancel();
+    if (warning || !safe) {
+      if (!cue.pickup) cue.deadline = cue.at + 1.5;
       return;
     }
     const pool = pools[cue.kind];
-    const recent = this.recent.get(cue.kind) ?? [];
-    const choices = pool.filter((line) => !recent.includes(line));
-    const line = choices[Math.floor(Math.random() * choices.length)]!;
+    const line = cue.pickup ?? this.choose(cue.kind);
+    if (!line) return this.cancel();
     const alternate = this.alternateNext.has(line);
+    const started = play(alternate ? line[1]! : line[0]);
+    if (started === undefined && cue.pickup) return;
     this.cancel();
-    if (!play(alternate ? line[1]! : line[0])) return;
+    if (!started) return;
     if (alternate) this.alternateNext.delete(line);
     else if (line.length > 1) this.alternateNext.add(line);
+    const recent = this.recent.get(cue.kind) ?? [];
     recent.push(line);
     if (recent.length >= pool.length) recent.shift();
     this.recent.set(cue.kind, recent);
-    if (cue.pickupNumber !== undefined) this.spokenPickup = cue.pickupNumber;
+    if (cue.pickup) this.pickupCredit -= 10;
     this.last = now;
     this.lastKind = cue.kind;
     this.played.set(cue.kind, now);

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { worldToGrid } from "../src/dungeon/gridCollision";
+import { gridToWorld, worldToGrid } from "../src/dungeon/gridCollision";
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
+import { hasGridLineOfSight } from "../src/world/LightOcclusion";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
@@ -43,39 +45,39 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 137,
-    active: 27,
-    reserve: 110,
+    count: 152,
+    active: 43,
+    reserve: 109,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "36a78bdf",
+    hash: "a0f98848",
   },
   {
     floorIndex: 1,
-    count: 110,
-    active: 26,
-    reserve: 84,
+    count: 132,
+    active: 44,
+    reserve: 88,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "42e1f510",
+    hash: "b9b5ec14",
   },
   {
     floorIndex: 2,
-    count: 135,
-    active: 29,
-    reserve: 106,
+    count: 153,
+    active: 44,
+    reserve: 109,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "7bb9fc84",
+    hash: "8a9cc6f0",
   },
   {
     floorIndex: 3,
-    count: 133,
-    active: 29,
-    reserve: 104,
+    count: 143,
+    active: 44,
+    reserve: 99,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "57f4e740",
+    hash: "16c74b3d",
   },
 ]);
 
@@ -208,13 +210,37 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
     }
   });
 
-  test("keeps Backrooms enemy seats floor-owned across map changes", () => {
+  test("keeps a safe Ancient opening and floor-owned seats across map changes", () => {
     const restoreDocument = installCanvasDocument();
     const mapWorld = createWorld();
     try {
       const floorSet = generateDungeonFloorSet("LOAD-PIPELINE-BACKROOMS-4", backroomsOptions(), 4);
       const mood = getDungeonMood("backrooms");
       const internals = enemyInternals(mapWorld);
+
+      // On this floor every room interior was occupied by scenery.
+      const params = biomeCampaignParams("ancient");
+      const { dungeon: ancient } = generateDungeonBuild({ seed: "CAMPAIGN-17", params });
+      mapWorld.setEnemyDensity(params.enemyDensity / 100);
+      mapWorld.setDecorDensity(params.decorDensity / 100);
+      mapWorld.setDungeon(ancient, getDungeonMood("ancient"));
+      const opening = mapWorld.getActiveEnemyRuntime()!;
+      const start = gridToWorld(ancient, ancient.spawn, WORLD_TILE_SIZE);
+      expect(opening.activeCount).toBeGreaterThan(1);
+      expect(opening.difficultyState.fastSeconds).toBeCloseTo(35.1, 1);
+      for (const enemy of opening.actors) {
+        expect(enemy.hitCooldown).toBeGreaterThanOrEqual(3);
+        expect(hasGridLineOfSight(ancient, start, enemy.position, WORLD_TILE_SIZE)).toBe(false);
+      }
+      const { activeCount, difficultyState } = opening;
+      mapWorld.update(
+        difficultyState.waveSeconds,
+        new THREE.Vector3(start.x, 1.62, start.z),
+        false,
+      );
+      expect(opening.activeCount).toBe(activeCount + difficultyState.enemiesPerWave);
+      mapWorld.setEnemyDensity(0.5);
+      mapWorld.setDecorDensity(0.6);
 
       for (const expected of ENEMY_FLOOR_FIXTURE) {
         const dungeon = floorSet.floors[expected.floorIndex]!;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PACE } from "../game/PaceTuning";
 import type { StaticChestActor, StaticFireEffect, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { pickupBody } from "./PickupMotionPresentation";
@@ -130,7 +131,7 @@ export class ItemMotion {
     this.announced = false;
     const kind = p?.kind ?? "hand-torch";
     this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
-    this.holdEnd = this.full ? 1.22 : 0;
+    this.holdEnd = this.full ? PACE.pickupHold : 0;
     this.seen.add(kind);
   }
   step(
@@ -164,7 +165,7 @@ export class ItemMotion {
       take.shown = true;
       this.announced = true;
     }
-    const finish = ease(t, this.holdEnd, this.holdEnd + 0.3);
+    const finish = ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
     const p = take.pickup;
     if (settle || finish >= 1) {
       this.pending.shift();

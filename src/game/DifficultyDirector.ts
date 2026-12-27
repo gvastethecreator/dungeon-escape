@@ -5,9 +5,6 @@ export const DEFAULT_DIFFICULTY = 0.5;
 /** Hard active-enemy ceiling so large maps stay inside the instancing budget. */
 export const ENEMY_HARD_CAP = 280;
 
-/** Reinforcement cadence: new seats and danger unlocks every 25s. */
-export const DEFAULT_WAVE_SECONDS = 25;
-
 /**
  * Minimum horizontal distance between newly activated enemies (world units).
  * Keeps reinforcement pops from stacking on the same corner.
@@ -16,7 +13,7 @@ export const ENEMY_ACTIVATION_SPREAD = 11;
 
 /**
  * Pressure steps and danger-band unlocks climb every this many reinforcement
- * pulses. 1 = a new type band every 25 seconds.
+ * pulses. 1 = a new type band every pulse.
  */
 export const LEVEL_EVERY_WAVES = 1;
 
@@ -25,6 +22,7 @@ export type DifficultyLabel = "MERCIFUL" | "CAUTIOUS" | "STANDARD" | "HARD" | "R
 export interface DifficultyTuning {
   value: number;
   label: DifficultyLabel;
+  fastSeconds: number;
   initialOccupiedRooms: number;
   initialEnemies: number;
   maxEnemies: number;
@@ -79,7 +77,7 @@ const KIND_PHASE: Readonly<Record<EnemyKind, number>> = {
   "zombie-orc": 4,
 };
 
-// One new danger band every wave (25s): tier 0 at t=0, tier 1 at 25s, …
+// One new danger band every wave or key.
 const PHASE_WAVES = [0, 1, 2, 3, 4] as const;
 const PHASE_KIND_COUNTS = [3, 6, 8, 10, 11] as const;
 
@@ -125,15 +123,6 @@ export function enemyDangerScore(kind: EnemyKind): number {
 }
 
 /**
- * Reinforce part of the map each pulse so cleared rooms provide a short breather.
- */
-export function resolveEnemiesPerWave(roomCount: number, difficulty: number): number {
-  const rooms = Math.max(1, Math.floor(roomCount));
-  const share = mix(0.4, 0.7, clamp01(difficulty));
-  return Math.max(1, Math.round(rooms * share));
-}
-
-/**
  * Time waves plus one wave of progress per bound key so key finds also
  * unlock harder kinds and raise pressure.
  */
@@ -148,17 +137,27 @@ export function resolveDifficultyTuning(
   value: number,
   roomCount: number,
   availableEnemies: number,
+  fastSeconds: number,
 ): DifficultyTuning {
   const difficulty = clamp01(value);
   const rooms = Math.max(1, Math.floor(roomCount));
-  const available = Math.max(0, Math.floor(availableEnemies));
-  // Leave one room in three quiet, including the entrance, between encounters.
-  const initialOccupiedRooms = Math.max(0, rooms - Math.ceil(rooms / 3));
-  const doubleRoomShare = mix(0.2, 0.65, difficulty);
-  const requestedInitialEnemies =
-    initialOccupiedRooms + Math.round(initialOccupiedRooms * doubleRoomShare);
-  const initialEnemies = Math.min(available, requestedInitialEnemies);
-  const enemiesPerWave = resolveEnemiesPerWave(rooms, difficulty);
+  const available = Math.min(ENEMY_HARD_CAP, Math.max(0, Math.floor(availableEnemies)));
+  // Aim for five timed pulses on a fast route. Front-load short maps where
+  // runners can reach the next room before even the shortest interval.
+  const waveSeconds = Math.max(6, Math.min(12, Math.round(fastSeconds / 5)));
+  const doubles = mix(0.1, 0.5, difficulty) + Math.min(0.35, 9 / Math.max(1, fastSeconds));
+  // Leave seats for the four key pulses as well as the timed reinforcements.
+  const pulses = 4 + Math.floor(fastSeconds / waveSeconds);
+  const initialEnemies = Math.min(
+    available,
+    Math.round(rooms * (1 + doubles)),
+    Math.max(rooms, available - pulses),
+  );
+  const share = Math.round(rooms * mix(0.22, 0.44, difficulty));
+  const enemiesPerWave = Math.max(
+    1,
+    Math.min(share, Math.floor((available - initialEnemies) / pulses)),
+  );
   // Keep long climb room so seat budget can actually activate over a run.
   const waveHeadroom = Math.round(mix(10, 16, difficulty));
   const mapCap = initialEnemies + enemiesPerWave * waveHeadroom;
@@ -169,12 +168,12 @@ export function resolveDifficultyTuning(
   return {
     value: difficulty,
     label: difficultyLabel(difficulty),
-    initialOccupiedRooms: Math.min(initialOccupiedRooms, initialEnemies),
+    fastSeconds,
+    initialOccupiedRooms: Math.min(rooms, initialEnemies),
     initialEnemies,
     maxEnemies,
     enemiesPerWave,
-    waveSeconds: DEFAULT_WAVE_SECONDS,
-    // Fixed scale so unlocks land on the 25s pulse clock.
+    waveSeconds,
     dangerUnlockScale: 1,
     safeSpawnDistance: mix(14, 11, difficulty),
     revealSeconds: mix(1.45, 1.05, difficulty),
@@ -226,13 +225,14 @@ export function resolveDifficultySnapshot(
   roomCount: number,
   activeEnemies: number,
   reserveEnemies: number,
+  fastSeconds: number,
   keysFound = 0,
 ): DifficultySnapshot {
   const active = Math.max(0, Math.floor(activeEnemies));
   const reserve = Math.max(0, Math.floor(reserveEnemies));
   const available = active + reserve;
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const tuning = resolveDifficultyTuning(value, roomCount, available);
+  const tuning = resolveDifficultyTuning(value, roomCount, available, fastSeconds);
   const waves = progressWaves(elapsed, tuning.waveSeconds, keysFound);
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
   // Time and objectives use the same bounded reinforcement size.

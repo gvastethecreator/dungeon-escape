@@ -405,14 +405,6 @@ describe("GameAudio dungeon soundscape", () => {
     const play = (id: string) => !!played.push(id);
     const random = spyOn(Math, "random").mockReturnValue(0.32);
     try {
-      random
-        .mockReturnValueOnce(1 / 3)
-        .mockReturnValueOnce(0.9)
-        .mockReturnValueOnce(0.9);
-      lines.pickup(-60, "shotgun", 0, 1);
-      lines.pickup(-40, "key", 4, 1);
-      lines.pickup(-20, "mobility", 0, 1);
-      expect(lines.pendingLine).toBe(false);
       lines.pickup(0, "shotgun", 0, 1);
       lines.tick(1, true, false, play);
       lines.phoenix(6.9);
@@ -436,6 +428,9 @@ describe("GameAudio dungeon soundscape", () => {
       lines.pickup(40, "mobility", 0, 1);
       lines.tick(41, true, false, play);
       lines.pickup(80, "key", 4, 1);
+      lines.tick(81, false, true, play);
+      expect(lines.pendingLine).toBe(true);
+      lines.tick(84, true, false, play);
       expect(lines.pendingLine).toBe(false);
       lines.pickup(90, "key", 4, 1);
       lines.tick(91, true, false, play);
@@ -443,6 +438,21 @@ describe("GameAudio dungeon soundscape", () => {
         expect.stringMatching(/player-line-5[89]$/),
         expect.stringMatching(/player-line-3[78]$/),
       ]);
+
+      lines.startRun();
+      played.length = 0;
+      for (let i = 0; i < 100; i++) {
+        const at = 100 + i * 3;
+        lines.pickup(at, i % 5 < 2 ? "oil" : "shell", 0, 0.55);
+        lines.tick(at + 0.6, true, i % 6 === 0, play);
+        lines.tick(at + 1.2, true, false, play);
+        if (i === 0) {
+          lines.interrupted();
+          played.pop();
+        }
+      }
+      expect(played).toHaveLength(70);
+      expect(played.every((id, i) => id !== played[i - 1])).toBe(true);
     } finally {
       random.mockRestore();
     }

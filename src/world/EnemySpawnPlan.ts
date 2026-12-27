@@ -109,64 +109,23 @@ export function totalEnemySeatBudget(
   return rooms.reduce((sum, room) => sum + roomEnemySeatCap(room), 0);
 }
 
-/**
- * Assigns the opening room quota. A preferred room (normally the entrance)
- * consumes the first empty slot. Larger rooms may open with 2–4 enemies so
- * halls never start quieter than small combat rooms.
- */
+/** Rooms are ordered by walking distance from the entrance. Fill the nearest
+ * safe approaches first, then give each room a second seat before a third. */
 export function buildInitialRoomEnemyQuotas(
-  seed: string,
   rooms: readonly DungeonRoom[],
   initialEnemies: number,
-  preferredEmptyRoomId?: number,
+  available: ReadonlyMap<number, number>,
+  entranceRoomId?: number,
 ): ReadonlyMap<number, number> {
-  const random = createSeededRandom(`${seed}:initial-room-occupation`);
-  const shuffled = [...rooms];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swap = random.integer(0, index);
-    [shuffled[index], shuffled[swap]] = [shuffled[swap]!, shuffled[index]!];
-  }
-  if (preferredEmptyRoomId !== undefined) {
-    const preferredIndex = shuffled.findIndex((room) => room.id === preferredEmptyRoomId);
-    if (preferredIndex >= 0) {
-      const [preferred] = shuffled.splice(preferredIndex, 1);
-      if (preferred) shuffled.unshift(preferred);
-    }
-  }
-
-  const emptyRooms = Math.ceil(rooms.length / 3);
-  const occupiedRooms = Math.max(0, rooms.length - emptyRooms);
-  const openingCaps = new Map(rooms.map((room) => [room.id, roomOpeningEnemyCap(room)]));
-  const maxOpeningSeats = rooms.reduce((sum, room) => sum + (openingCaps.get(room.id) ?? 0), 0);
-  const requested = Math.max(0, Math.min(Math.floor(initialEnemies), maxOpeningSeats));
-  const occupiedTarget = Math.min(occupiedRooms, requested);
-  const quotas = new Map<number, number>(rooms.map((room) => [room.id, 0]));
-  const occupied = shuffled.slice(emptyRooms, emptyRooms + occupiedTarget);
-
-  // Prefer seating larger rooms first when stacking beyond the first enemy.
-  const bySize = [...occupied].sort(
-    (left, right) => roomInteriorArea(right) - roomInteriorArea(left) || left.id - right.id,
-  );
-
-  // Seed every occupied room with one seat if the room can hold it.
-  let placed = 0;
-  for (const room of occupied) {
-    if (placed >= requested) break;
-    if ((openingCaps.get(room.id) ?? 0) >= 1) {
-      quotas.set(room.id, 1);
-      placed += 1;
-    }
-  }
-  // Stack extra opening seats into the largest rooms first.
-  for (let stack = 2; stack <= 5 && placed < requested; stack += 1) {
-    for (const room of bySize) {
-      if (placed >= requested) break;
-      const cap = openingCaps.get(room.id) ?? 0;
-      const current = quotas.get(room.id) ?? 0;
-      if (current < stack && cap >= stack) {
-        quotas.set(room.id, stack);
-        placed += 1;
-      }
+  const quotas = new Map(rooms.map((room) => [room.id, 0]));
+  let remaining = initialEnemies;
+  for (let pass = 1; pass <= 3 && remaining > 0; pass++) {
+    for (const room of rooms) {
+      if (remaining <= 0) break;
+      if (room.id === entranceRoomId || (available.get(room.id) ?? 0) < pass) continue;
+      if (roomOpeningEnemyCap(room) < pass) continue;
+      quotas.set(room.id, pass);
+      remaining--;
     }
   }
   return quotas;
@@ -182,6 +141,7 @@ export function buildDistributedEnemySpawns(
   rooms: readonly DungeonRoom[],
   count: number,
   excludedCells: EnemySpawnExclusionQuery = EMPTY_ENEMY_SPAWN_EXCLUSION_QUERY,
+  approaches: readonly GridCell[] = [],
 ): PlannedEnemySpawn[] {
   if (rooms.length === 0 || count <= 0) return [];
   const random = createSeededRandom(`${seed}:enemy-cells`);
@@ -190,7 +150,31 @@ export function buildDistributedEnemySpawns(
   const seatsByRoom = new Map<number, number>(rooms.map((room) => [room.id, 0]));
   const maxX = rooms.reduce((max, room) => Math.max(max, room.x + room.width), 1);
   const maxY = rooms.reduce((max, room) => Math.max(max, room.y + room.height), 1);
-  const used = new FloorOccupancyOverlay(maxX, maxY);
+  // Furnished rooms can have no free interior at all. Share their reachable
+  // outskirts with the nearest room, under the same seat and spacing limits.
+  const outskirts = new Map<number, GridCell[]>(rooms.map((room) => [room.id, []]));
+  let width = maxX;
+  let height = maxY;
+  for (const cell of approaches) {
+    let nearest = rooms[0]!;
+    let distance = Infinity;
+    for (const room of rooms) {
+      const d = (room.center.x - cell.x) ** 2 + (room.center.y - cell.y) ** 2;
+      if (d < distance) {
+        nearest = room;
+        distance = d;
+      }
+    }
+    width = Math.max(width, cell.x + 1);
+    height = Math.max(height, cell.y + 1);
+    outskirts.get(nearest.id)!.push(cell);
+  }
+  for (const room of rooms) {
+    const distance = (cell: GridCell) =>
+      (room.center.x - cell.x) ** 2 + (room.center.y - cell.y) ** 2;
+    outskirts.get(room.id)!.sort((a, b) => distance(a) - distance(b));
+  }
+  const used = new FloorOccupancyOverlay(width, height);
   const result: PlannedEnemySpawn[] = [];
   let attempts = 0;
   let passIndex = 0;
@@ -215,6 +199,8 @@ export function buildDistributedEnemySpawns(
         const swap = random.integer(0, index);
         [candidates[index], candidates[swap]] = [candidates[swap]!, candidates[index]!];
       }
+      // Supply one patrol and two reserve seats even in furnished rooms.
+      if (seated < 3) candidates.push(...outskirts.get(room.id)!);
       attempts += 1;
       const cell = candidates.find(
         (candidate) =>
@@ -225,7 +211,7 @@ export function buildDistributedEnemySpawns(
       // Tighter gap in small rooms so seat caps are actually reachable.
       markSpawnNeighborhood(used, cell, roomSpawnSeparation(room));
       const rank = rankById.get(room.id) ?? 0;
-      // Each later pass is one danger band higher (aligned with 25s unlock waves).
+      // Each later pass is one danger band higher.
       // Opening pass stays tier 0; pass 1+ climbs so reserves unlock over time.
       const distanceTier = Math.floor((rank / Math.max(1, rooms.length)) * 5);
       const passTier = Math.min(4, passIndex);
@@ -360,7 +346,7 @@ export function selectEnemyKindsForSpawns(
 
 /**
  * Pick a kind for the current progress wave: prefer the newest unlocked tier
- * (so each 25s / key find rotates into a fresh type band), then cycle kinds.
+ * (so each pulse or key find rotates into a fresh type band), then cycle kinds.
  */
 export function selectEnemyKindForProgress(
   seed: string,
