@@ -2,11 +2,14 @@ import { MathUtils } from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { gateApproach } from "./GatePassage";
+import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
+import { isProtectedTraversalCell } from "./PropPlacement";
 import type { RoomMotes } from "./RoomMotes";
 
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
+    kind: "grate" | "cinders";
     x: number;
     y: number;
     z: number;
@@ -17,7 +20,51 @@ export class FireTraces {
     gain: number;
   }[] = [];
 
-  constructor(dungeon: DungeonData, tile: number) {
+  constructor(
+    mood: "ash" | "molten",
+    dungeon: DungeonData,
+    tile: number,
+    cells: readonly { x: number; y: number }[],
+    occupancy: FloorOccupancyGrid,
+  ) {
+    if (mood === "ash") {
+      for (const cell of cells) {
+        const { x, y } = cell;
+        if (
+          occupancy.hasAny(x, y, Bit.Solid | Bit.Objective | Bit.Object | Bit.Hazard) ||
+          isProtectedTraversalCell(dungeon, cell)
+        )
+          continue;
+        if (
+          dungeon.rooms.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+        )
+          continue;
+        const p = gridToWorld(dungeon, cell, tile);
+        if (this.sources.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < 7 ** 2)) continue;
+        const sign = (x + y) % 2 ? 1 : -1;
+        for (const [dx, dz] of [
+          [sign, 0],
+          [0, sign],
+          [-sign, 0],
+          [0, -sign],
+        ] as const) {
+          if (dungeon.grid[y + dz]?.[x + dx]) continue;
+          this.sources.push({
+            kind: "cinders",
+            x: p.x + dx * tile * 0.39,
+            z: p.z + dz * tile * 0.39,
+            y: 0.14,
+            yaw: Math.atan2(dx, dz),
+            power: 2.45,
+            radius: 3.1,
+            tint: 0xff6533,
+            gain: 0,
+          });
+          break;
+        }
+      }
+      return;
+    }
     const gate = gridToWorld(dungeon, dungeon.exit, tile);
     const { yaw } = gateApproach(dungeon);
     const dx = Math.sin(yaw),
@@ -25,6 +72,7 @@ export class FireTraces {
     // On the two stone feet, outside the walkable opening.
     for (const side of [-1, 1]) {
       this.sources.push({
+        kind: "grate",
         x: gate.x + dx * 0.74 + dz * side * 1.49,
         y: 0.24,
         z: gate.z + dz * 0.74 - dx * side * 1.49,
@@ -48,7 +96,26 @@ export class FireTraces {
   draw(motes: RoomMotes) {
     for (const p of this.sources) {
       if (!p.gain) continue;
-      motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, p.gain);
+      if (p.kind === "cinders") {
+        motes.add("contact", p.x, 0.01, p.z, 0.79, 0.37, p.yaw, 0, 0x110b0a, 0.86);
+        motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, p.gain);
+        for (let i = 0; i < 5; i++) {
+          const u = 0.24 * Math.sin(i * 2.4 + p.x),
+            v = 0.08 * Math.cos(i * 3 + p.z);
+          motes.add(
+            "ember",
+            p.x + u * Math.cos(p.yaw) + v * Math.sin(p.yaw),
+            0.022,
+            p.z - u * Math.sin(p.yaw) + v * Math.cos(p.yaw),
+            0.035,
+            0.019,
+            i,
+            0,
+            0xff8b31,
+            p.gain,
+          );
+        }
+      } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, p.gain);
     }
   }
 }

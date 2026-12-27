@@ -904,8 +904,14 @@ export class StaticDungeonScene {
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }
-      if (mood.id === "molten" && floorBuild.runtime.life)
-        floorBuild.runtime.life.fire = new FireTraces(dungeon, this.tileSize);
+      if ((mood.id === "molten" || mood.id === "ash") && floorBuild.runtime.life)
+        floorBuild.runtime.life.fire = new FireTraces(
+          mood.id,
+          dungeon,
+          this.tileSize,
+          floorCells,
+          floorBuild.occupancy,
+        );
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(
