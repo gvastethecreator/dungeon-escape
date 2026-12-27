@@ -313,9 +313,9 @@ function buildCompositeNode(
     const z = u.depth.sample(uvG).x.toVar();
     const size = vec2(u.depth.size()).toVar();
     const center = floor(uvG.mul(size)).add(0.5);
-    const stepUV = sign(uvG.mul(size).sub(center)).div(size);
+    const zStep = sign(uvG.mul(size).sub(center)).div(size);
     const jump = (offset: any) => abs(u.depth.sample(uvG.add(offset)).x.sub(z));
-    const delta = max(jump(stepUV), max(jump(vec2(stepUV.x, 0)), jump(vec2(0, stepUV.y))));
+    const delta = max(jump(zStep), max(jump(vec2(zStep.x, 0)), jump(vec2(0, zStep.y))));
     const edge = delta.greaterThan(u.uClip.x.mul(0.035)).and(gradeWeight.greaterThan(0)).toVar();
     uvG.assign(select(edge, center.div(size), uvG));
     const r = inputTexture
