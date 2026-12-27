@@ -20,7 +20,7 @@ export const ITEM_RULES = {
 export const SUPPLIES = ["shell", "shell-box", "oil"] as const;
 export type Supply = (typeof SUPPLIES)[number];
 export function isSupply(kind: string): kind is Supply {
-  return SUPPLIES.some((s) => s === kind);
+  return kind === "shell" || kind === "shell-box" || kind === "oil";
 }
 
 // Independent stream: adding supplies never changes an existing roll.

@@ -398,6 +398,7 @@ export function batchPumpShotgunForRuntime({
   bands,
 }: PumpShotgunAssembly) {
   root.updateMatrixWorld(true);
+  const detachable: THREE.BufferGeometry[] = [];
   for (const parent of [forearm, pump, bolt, barrel, bands, root]) {
     if (!parent) continue;
     const pieces: THREE.Mesh[] = [];
@@ -415,16 +416,28 @@ export function batchPumpShotgunForRuntime({
     });
     if (pieces.length < 2) continue;
     const inverse = parent.matrixWorld.clone().invert();
-    const merged = mergeGeometries(
-      pieces.map((m) =>
-        m.geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld)),
-      ),
+    const parts = pieces.map((m) =>
+      m.geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld)),
     );
+    // Both detachable groups are direct, identity children of the held gun.
+    // Keep their vertices at the end of the rigid batch until the jam.
+    const body = parent === root && barrel && bands;
+    const merged = mergeGeometries(body ? parts.concat(detachable) : parts);
+    if (parent === barrel || parent === bands) detachable.push(merged);
     for (const m of pieces) {
       m.removeFromParent();
       m.geometry.dispose();
     }
     parent.add(new THREE.Mesh(merged, material));
+    if (body && barrel && bands) {
+      const count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
+      barrel.visible = bands.visible = false;
+      return (broken: boolean) => {
+        if (barrel.visible === broken) return;
+        barrel.visible = bands.visible = broken;
+        merged.setDrawRange(0, broken ? count : Infinity);
+      };
+    }
   }
 }
 
