@@ -22,6 +22,10 @@ import {
   texture,
   vec4,
   mix,
+  min,
+  mod,
+  step,
+  length,
   normalize,
   normalWorld,
   positionWorld,
@@ -143,6 +147,20 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
         .mul(vec3(0.39, 0.31, 0.18).mul(salt).add(1))
         .mul(soot.mul(streak.mul(0.36).add(0.52)).oneMinus()),
     );
+  }).ElseIf(wear.y.lessThan(0), () => {
+    // Same eight wall bits and floor UV orientation as the GLSL path.
+    const cell = vec2(uv().x, uv().y.oneMinus());
+    const side = step(vec2(0.5), cell).toVar();
+    const d = vec2(0.5)
+      .sub(abs(cell.sub(0.5)))
+      .toVar();
+    const mask = wear.y.negate();
+    const edges = mod(floor(vec2(mask).div(vec2(side.x.add(1), side.y.mul(4).add(4)))), 2);
+    const corner = mod(floor(mask.div(side.x.mul(16).add(16).mul(side.y.mul(3).add(1)))), 2);
+    const gap = mix(vec2(1), d, edges).toVar();
+    const distanceToWall = min(min(gap.x, gap.y), mix(float(1), length(d), corner));
+    const dirt = smoothstep(0.01, bfMacro.mul(0.3).add(0.19), distanceToWall).oneMinus();
+    tint.mulAssign(mix(vec3(1), vec3(0.63, 0.61, 0.54), dirt));
   });
   return vec4(tint, bfVar);
 }

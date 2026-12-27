@@ -490,7 +490,7 @@ export function enableDungeonSurfaceShaderGlsl(
 attribute vec2 aTileUvOffset;
 attribute vec2 aWallWear;
 varying vec3 vBfWorldPos;
-varying vec3 vWallWear;
+varying vec4 vWallWear;
 varying vec3 vBfWorldNormal;
 `,
       )
@@ -516,7 +516,7 @@ varying vec3 vBfWorldNormal;
 	#endif
 	bfWp = modelMatrix * bfWp;
 	vBfWorldPos = bfWp.xyz;
-    vWallWear = vec3(aWallWear, position.x);
+    vWallWear = vec4(aWallWear, aWallWear.y < 0.0 ? vec2(uv.x,1.0-uv.y) : position.xz);
 }
 `,
       )
@@ -545,7 +545,7 @@ varying vec3 vBfWorldNormal;
         "#include <common>",
         /* glsl */ `#include <common>
 varying vec3 vBfWorldPos;
-varying vec3 vWallWear;
+varying vec4 vWallWear;
 varying vec3 vBfWorldNormal;
 
 float bfHash21( vec2 p ) {
@@ -612,6 +612,18 @@ float bfFbm( vec2 p ) {
         *(1.0-smoothstep(.03,.17+.12*y,abs(vWallWear.z+.13*streak-.065)));
       diffuseColor.rgb *= mix(vec3(1.0),patina,damp*pool)
         * (1.0+salt*vec3(.39,.31,.18)) * (1.0-soot*(.52+.36*streak));
+    } else if (vWallWear.y < 0.0) {
+      // Distance to the nearest real wall in cell units. Keep the travelled
+      // centre clear and let world-space variation break up the margin.
+      vec2 side = step(vec2(.5),vWallWear.zw);
+      vec2 d = .5 - abs(vWallWear.zw-.5);
+      float mask = -vWallWear.y;
+      vec2 edges = mod(floor(mask / vec2(1.0+side.x,4.0+4.0*side.y)),2.0);
+      float corner = mod(floor(mask / ((16.0+16.0*side.x)*(1.0+3.0*side.y))),2.0);
+      vec2 gap = mix(vec2(1.0),d,edges);
+      float distanceToWall = min(min(gap.x,gap.y),mix(1.0,length(d),corner));
+      float dirt = 1.0-smoothstep(.01,.19+.30*bfMacro,distanceToWall);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(.63,.61,.54), dirt);
     }
 }
 `,

@@ -64,6 +64,27 @@ export const CARDINAL_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [0, 1],
   [-1, 0],
 ];
+// Pairs of opposite edges, then the four corners. A diagonal
+// wall continues the same deposit around a turn, even on an open tile.
+const floorNeighbors = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
+
+function floorBoundary(dungeon: DungeonData, cell: GridCell): number {
+  let mask = 0;
+  for (const [bit, [dx, dy]] of floorNeighbors.entries()) {
+    if (dungeon.grid[cell.y + dy]?.[cell.x + dx] === WALL) mask |= 1 << bit;
+  }
+  return mask;
+}
+
 export function buildResidentShell(
   options: ShellOptions,
   dungeon: DungeonData,
@@ -72,7 +93,14 @@ export function buildResidentShell(
 ): void {
   const floorFootprint = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   const wallFaceWidth = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
-  const floorTemplate = createFloorTileGeometry(floorFootprint);
+  const weathered = hasStoneRelief(options.mood);
+  // The vertical sides of adjacent boxes can show through the depth-biased
+  // deck as dotted lines. Keep just the walkable face at the same height.
+  const floorTemplate = weathered
+    ? new THREE.PlaneGeometry(floorFootprint, floorFootprint)
+        .rotateX(-Math.PI / 2)
+        .translate(0, 0.05, 0)
+    : createFloorTileGeometry(floorFootprint);
   // Plane faces +Z; rotate to face down (-Y) so players look at the textured underside.
   const ceilingTemplate = new THREE.PlaneGeometry(floorFootprint, floorFootprint);
   const ceilingOrientation = new THREE.Quaternion().setFromEuler(
@@ -86,7 +114,6 @@ export function buildResidentShell(
 
   // About 6.24 m of continuous masonry by 5.23 m. The full wall height
   // stays within one tile so runoff always follows the courses downward.
-  const weathered = hasStoneRelief(options.mood);
   const scale = weathered ? 0.62 : 1;
   if (weathered) {
     const uv = wallFaceTemplate.getAttribute("uv");
@@ -97,7 +124,7 @@ export function buildResidentShell(
 
   // Clone only the base surface templates per theme (instance UV attrs differ).
   // makeInstance reuses scratch matrices so tile fills do not allocate per cell.
-  // Every floor tile is closed masonry: descent uses the gate, never walkable shafts.
+  // The floor is continuous. Descent uses the gate.
   for (const [theme, cells] of partitionCells(dungeon, floorCells)) {
     const floorSeats = cells;
     const ceilingSeats = cells;
@@ -107,12 +134,15 @@ export function buildResidentShell(
       for (const [chunkKey, chunkSeats] of groupBySpatialChunk(floorSeats, (cell) => cell)) {
         const floorOffsets = new Float32Array(chunkSeats.length * 2);
         const floorGeometry = floorTemplate.clone();
+        const wear = new Float32Array(floorOffsets.length);
         chunkSeats.forEach((cell, instance) => {
           const floorUv = dungeonFloorUvOffset(cell);
           floorOffsets[instance * 2] = floorUv[0];
           floorOffsets[instance * 2 + 1] = floorUv[1];
+          // Negative Y distinguishes floor boundaries from soot on wall faces.
+          if (weathered) wear[instance * 2 + 1] = -floorBoundary(dungeon, cell);
         });
-        setTileUvOffsets(floorGeometry, floorOffsets);
+        setTileUvOffsets(floorGeometry, floorOffsets, wear);
         const floor = new THREE.InstancedMesh(
           floorGeometry,
           options.surfaceMaterials[theme].floor,
