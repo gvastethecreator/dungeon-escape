@@ -1,7 +1,8 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
 import { RoomReverb } from "./RoomReverb";
-import type { AcousticMap, RoomSize } from "./AcousticMap";
+import type { AcousticMap } from "./AcousticMap";
+import type { RoomSize } from "./RoomField";
 import { BiomeScore } from "./BiomeScore";
 import { biomeFloor, type FootstepSurface } from "./FootstepSurface";
 import type { MusicTrack } from "./AudioMusicPolicy";
@@ -81,7 +82,7 @@ type Action = (typeof ACTIONS)[number];
 const SLOT_SECONDS = 1.4;
 interface Take {
   offset: number;
-  attack: boolean;
+  action: Action;
   heavy: boolean;
 }
 
@@ -207,6 +208,11 @@ const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
 ];
 
 const BACKGROUND_PREFETCH_YIELD_MS = 16;
+
+function adjust(param: AudioParam, value: number, start: boolean, now: number): void {
+  if (start) param.value = value;
+  else param.setTargetAtTime(value, now, 0.045);
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -347,6 +353,7 @@ export class GameAudio {
   }
 
   private readonly voices = new Set<Voice>();
+  private readonly walkers: EnemyAudioAnchor[] = [];
   private readonly strides = new Map<
     string,
     { x: number; z: number; meters: number; next: number; alternate: boolean }
@@ -354,6 +361,7 @@ export class GameAudio {
   private readonly forward = { x: 0, z: -1 };
   private activeSpace?: AcousticMap;
   private room?: RoomReverb;
+  private voiceRoom?: GainNode;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
@@ -491,7 +499,10 @@ export class GameAudio {
     await this.ensureAssets(this.startupAssetIds());
     if (context.state !== "running") return false;
     this.applyMix();
-    if (this.worldActive) this.prefetchActiveRoute();
+    if (this.worldActive) {
+      this.prefetchActiveRoute();
+      this.prepareRoom();
+    }
     // Welcome/end may request a bed before the first unlock gesture resolves.
     if (this.musicTrack && !this.musicSource && !this.musicMuted) {
       this.startMusic(this.musicTrack);
@@ -838,6 +849,7 @@ export class GameAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.room?.audible(!this.paused && !muted);
     this.applyMix();
   }
 
@@ -864,6 +876,7 @@ export class GameAudio {
   setPaused(paused: boolean): void {
     if (paused) this.endPhoenixMix();
     this.paused = paused;
+    this.room?.audible(!paused && !this.muted);
     this.applyMix();
   }
 
@@ -886,6 +899,7 @@ export class GameAudio {
     this.sustained.clear();
     this.freezeSeconds = 0;
     this.worldActive = false;
+    this.room?.audible(false);
     this.clearSoundscape();
     this.secondLayer?.stop();
     this.secondLayer = null;
@@ -916,8 +930,10 @@ export class GameAudio {
       this.sustained.clear();
       this.activeSpace = frame.space;
     }
+    if (!this.worldActive) this.room?.audible(!this.paused && !this.muted);
     this.worldActive = true;
     this.frame = frame;
+    this.prepareRoom();
     this.prefetchActiveRoute();
     this.syncSources();
     this.syncBiomeSoundscape();
@@ -997,6 +1013,7 @@ export class GameAudio {
     this.disposed = true;
     this.stopMusicImmediate();
     this.stopWorldAmbience();
+    this.voiceRoom = undefined;
     this.room = undefined;
     this.bankDecoder = undefined;
     this.voices.clear();
@@ -1041,7 +1058,17 @@ export class GameAudio {
       gain.connect(group === "ambience" || group === "threat" ? hearing : master);
       this.groups.set(group, gain);
     }
-    master.connect(limiter).connect(context.destination);
+    // The compressor lets short, coincident wall and muzzle peaks through.
+    // Keep unity gain below -8.4 dBFS and leave room for intersample peaks.
+    const peaks = context.createWaveShaper();
+    const curve = new Float32Array(4097);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (2 * i) / (curve.length - 1) - 1;
+      const excess = Math.abs(x) - 0.38;
+      curve[i] = excess <= 0 ? x : Math.sign(x) * (0.38 + 0.065 * Math.tanh(excess / 0.065));
+    }
+    peaks.curve = curve;
+    master.connect(limiter).connect(peaks).connect(context.destination);
     this.context = context;
     this.master = master;
     this.limiter = limiter;
@@ -1339,7 +1366,7 @@ export class GameAudio {
     const offset = (ACTIONS.indexOf(action) * 3 + slot) * SLOT_SECONDS;
     this.playAsset("ancient-" + voice, at, scale * (attack ? gain.attack / gain.voice : 1), 0, {
       offset,
-      attack,
+      action,
       heavy,
     });
     // Elite calls carry a second chest/air performance under the main take.
@@ -1549,8 +1576,7 @@ export class GameAudio {
   private syncSources(): void {
     const context = this.context;
     if (!context || context.state !== "running" || this.paused || this.muted) return;
-    this.roomSize = this.frame.space?.sizeAt(this.listener) ?? "room";
-    this.room?.update(this.roomSize, this.frame.moodId);
+
     const water = this.frame.space?.nearestWater(this.listener);
     let flowing = false;
     for (const voice of this.voices) {
@@ -1565,11 +1591,12 @@ export class GameAudio {
       } else if (voice.owner) {
         // Projection slots are pooled. A death can move a different enemy
         // into this slot before the sound (or even its decode) ends.
-        const owner = this.frame.enemies.find((e) => e.id === voice.owner);
-        if (owner) {
+        for (const owner of this.frame.enemies) {
+          if (owner.id !== voice.owner) continue;
           voice.point.x = owner.x;
           voice.point.y = owner.y;
           voice.point.z = owner.z;
+          break;
         }
       }
       this.place(voice, false);
@@ -1578,12 +1605,22 @@ export class GameAudio {
       if (this.buffers.has("water-edge")) this.playAsset("water-edge", water);
       else void this.ensureAsset("water-edge");
     }
-    const near = this.frame.enemies
-      .filter((e) => e.moving && this.distance(e) < 12)
-      .sort((a, b) => this.distance(a) - this.distance(b))
-      .slice(0, 3);
+    // Only three stride tracks are audible. Keep a stable, bounded shortlist.
+    const near = this.walkers;
+    near.length = 0;
+    for (const enemy of this.frame.enemies) {
+      if (!enemy.moving) continue;
+      const distance = this.distance(enemy);
+      if (distance >= 12) continue;
+      let i = near.length;
+      while (i > 0 && distance < this.distance(near[i - 1]!)) {
+        if (i < 3) near[i] = near[i - 1]!;
+        i--;
+      }
+      if (i < 3) near[i] = enemy;
+    }
     for (const id of this.strides.keys())
-      if (!near.some((e) => e.id === id)) this.strides.delete(id);
+      if (near[0]?.id !== id && near[1]?.id !== id && near[2]?.id !== id) this.strides.delete(id);
     for (const enemy of near) {
       const stride = this.strides.get(enemy.id) ?? {
         x: enemy.x,
@@ -1624,41 +1661,62 @@ export class GameAudio {
     voice.source.stop(now + 0.045);
   }
 
-  private roomSend(context: AudioContext, group: AudioGroup): GainNode {
-    this.room ??= new RoomReverb(context, this.master!);
-    this.room.update(this.roomSize, this.frame.moodId);
-    return this.room.send(group, this.outputLevel(group));
+  private prepareRoom(): void {
+    const field = this.frame.space?.field;
+    if (!field || !this.context || !this.master) return;
+    field.measure(this.listener, this.frame.moodId);
+    this.roomSize = field.size;
+    if (!this.room) {
+      this.room = new RoomReverb(this.context, this.spatialOutput(this.master));
+      this.room.audible(!this.paused && !this.muted);
+    }
+    this.room.update(field);
+  }
+
+  /** Parallel return only. The caller keeps the line's existing dry route. */
+  playerVoiceRoomSend(): GainNode | undefined {
+    if (!this.context || !this.room || !this.worldActive) return;
+    if (!this.voiceRoom) {
+      this.voiceRoom = this.context.createGain();
+      this.voiceRoom.gain.value = 0.12;
+      this.voiceRoom.connect(this.room.send("sfx", this.outputLevel("sfx")));
+    }
+    return this.voiceRoom;
   }
 
   private place(voice: Voice, start: boolean): void {
     const { point, panner, filter, dry, wet } = voice;
     if (!point || !panner || !filter || !dry || !wet) return;
     const now = panner.context.currentTime;
-    if (start || !panner.positionX) applyPannerPosition(panner, point, now);
+    const space = this.frame.space;
+    const wall = space?.obstruction(this.listener, point) ?? 0;
+    const direction = space?.arrival ?? point;
+    if (start || !panner.positionX) applyPannerPosition(panner, direction, now);
     else {
-      panner.positionX.setTargetAtTime(point.x, now, 0.042);
-      panner.positionY.setTargetAtTime(point.y, now, 0.042);
-      panner.positionZ.setTargetAtTime(point.z, now, 0.042);
+      panner.positionX.setTargetAtTime(direction.x, now, 0.042);
+      panner.positionY.setTargetAtTime(direction.y, now, 0.042);
+      panner.positionZ.setTargetAtTime(direction.z, now, 0.042);
     }
-    const dx = point.x - this.listener.x,
-      dz = point.z - this.listener.z;
+    const dx = direction.x - this.listener.x,
+      dz = direction.z - this.listener.z;
     const rear = clamp(
       -(dx * this.forward.x + dz * this.forward.z) / Math.max(0.1, Math.hypot(dx, dz)),
       0,
       1,
     );
-    const wall = this.frame.space?.obstruction(this.listener, point) ?? 0;
+    const sourceDecay = space?.field.sourceDecay(point) ?? 0.85;
     const warning = voice.id === "pursuer";
     const far = clamp((this.distance(point) - 1.5) / 8, 0, 1);
-    const cutoff = 17500 * Math.pow(0.21, rear) * Math.pow(0.054, wall);
+    const cutoff =
+      17500 * Math.pow(0.21, rear) * Math.pow(0.054, wall) * Math.min(1, 1.25 - 0.17 * sourceDecay);
     const level = (1 - 0.17 * rear) * (1 - wall * (warning ? 0.35 : 0.68));
-    const adjust = (param: AudioParam, value: number) => {
-      if (start) param.value = value;
-      else param.setTargetAtTime(value, now, 0.045);
-    };
-    adjust(filter.frequency, Math.max(720, warning ? Math.max(1900, cutoff) : cutoff));
-    adjust(dry.gain, level * (1 - far * (warning ? 0.18 : 0.53)));
-    adjust(wet.gain, level * (0.085 + far * 0.72));
+
+    adjust(filter.frequency, Math.max(720, warning ? Math.max(1900, cutoff) : cutoff), start, now);
+    adjust(dry.gain, level * (1 - far * (warning ? 0.18 : 0.53)), start, now);
+    // Distance along the bend is already attenuated by the panner.
+    const colour = clamp(0.45 + 0.72 * sourceDecay, 0.6, 1.75);
+    const amount = voice.id === "pursuer-chain" || voice.id.startsWith("step-") ? 0.46 : 1;
+    adjust(wet.gain, amount * colour * (0.14 + far * 0.47 + wall * 0.35), start, now);
   }
 
   private reserve(point: AudioPosition | undefined, priority: boolean): boolean {
@@ -1725,6 +1783,8 @@ export class GameAudio {
       return;
     }
     if (!this.reserve(position, id === "pursuer")) return;
+    const call = take?.action === "alert" || take?.action === "hunt";
+    if (id === "pursuer" || call) this.room?.duck();
     if (
       (id === "pursuer" ||
         id === "damage" ||
@@ -1769,11 +1829,22 @@ export class GameAudio {
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
     const voice: Voice = { id, source, gain };
+    const room = this.worldActive && this.frame.space ? this.room : undefined;
+    const field = this.frame.space?.field;
+    const gun = id === "shotgun-fire";
+    const when = context.currentTime + Math.max(0, delaySeconds);
+    if (gun) {
+      // Preserve the entire pressure transient, remove the recorded room
+      // and the second mechanical noise well after the report.
+      gain.gain.setValueAtTime(gain.gain.value, when + 0.135);
+      gain.gain.linearRampToValueAtTime(0, when + 0.245);
+    }
     this.voices.add(voice);
     if (position) {
-      const spatial = take?.attack
-        ? THREAT_ATTACK_SPATIAL
-        : (asset.spatial ?? { refDistance: 2.5, maxDistance: 14, rolloff: 0.9 });
+      const spatial =
+        take?.action === "attack"
+          ? THREAT_ATTACK_SPATIAL
+          : (asset.spatial ?? { refDistance: 2.5, maxDistance: 14, rolloff: 0.9 });
       const panner = context.createPanner();
       panner.panningModel = "HRTF";
       panner.distanceModel = "inverse";
@@ -1794,22 +1865,68 @@ export class GameAudio {
       this.place(voice, true);
       gain.connect(voice.filter).connect(panner);
       panner.connect(voice.dry).connect(this.spatialOutput(destination));
-      panner.connect(voice.wet).connect(this.spatialOutput(this.roomSend(context, asset.group)));
+      if (room)
+        panner.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
     } else {
       gain.connect(destination);
       // Keep first-person actions centred. Only their reflections spread.
       if (
-        this.worldActive &&
+        room &&
         asset.group === "sfx" &&
-        (id.startsWith("step-") || id === "shotgun-fire" || id === "land" || id === "ice-break")
+        (id.startsWith("step-") ||
+          gun ||
+          id === "land" ||
+          id === "ice-break" ||
+          id === "power-phoenix-revive" ||
+          id === "gate-open")
       ) {
         voice.wet = context.createGain();
-        voice.wet.gain.value = id === "shotgun-fire" ? 0.24 : 0.075;
-        gain.connect(voice.wet).connect(this.roomSend(context, asset.group));
+        voice.wet.gain.value = gun ? 0.62 : id === "land" ? 0.21 : 0.11;
+        gain.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
       }
     }
-    const when = context.currentTime + Math.max(0, delaySeconds);
-    if (take) source.start(when, take.offset, SLOT_SECONDS);
+    if (
+      room &&
+      field &&
+      (gun ||
+        id === "gate-open" ||
+        id === "door-close" ||
+        id === "land" ||
+        id === "pursuer-chain" ||
+        id.startsWith("step-") ||
+        id === "power-annihilation-pulse" ||
+        id === "power-phoenix-revive" ||
+        id.startsWith("enemy-") ||
+        call ||
+        take?.action === "attack")
+    ) {
+      const light = id.startsWith("step-") || id === "pursuer-chain";
+      const strength = light
+        ? 0.14
+        : gun
+          ? 1
+          : id === "land"
+            ? 0.32
+            : id === "door-close"
+              ? 0.45
+              : 0.76;
+      const duration = gun
+        ? 0.245
+        : (take ? SLOT_SECONDS : buffer.duration) / source.playbackRate.value;
+      room.bounce(
+        field,
+        voice.dry ?? gain,
+        this.spatialOutput(destination),
+        this.listener,
+        position ?? this.listener,
+        this.forward,
+        gun,
+        strength,
+        duration + delaySeconds,
+      );
+    }
+    if (gun) source.start(when, 0, 0.245 * source.playbackRate.value);
+    else if (take) source.start(when, take.offset, SLOT_SECONDS);
     else source.start(when);
     source.onended = () => {
       this.voices.delete(voice);

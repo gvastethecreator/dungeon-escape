@@ -92,6 +92,10 @@ Other biomes still mix the v0–v2 presence and attack recordings with their own
 
 `DungeonWorld.getAudioFrame()` exposes fire, key, enemy, and gate positions. The listener follows the camera. World effects use HRTF, rear treble damping, grid obstruction and a shared room response. Player and enemy steps share the floor material. Water masks override stone, ice, sand, moss, metal or carpet.
 
+`RoomField` measures each room's floor, perimeter and openings from the dungeon grid. Eight rays update when the listener changes cells. Decay uses a 4.4 m ceiling, biome absorption, open portal losses and reduced diffusion in narrow passages. Early reflections travel at 343 m/s from visible wall faces. Four taps serve the shotgun and four serve other impacts. The shotgun fades from 135 to 245 ms to keep its recorded tail out of the simulation.
+
+`RoomReverb` feeds a short stereo diffuser into eight coupled delays. The return glides across doorways and ducks for the pursuer. Occluded sources use a shared, bounded grid search to arrive from the first visible bend. The source room affects their tone and send level. Connect a player line in parallel to `GameAudio.playerVoiceRoomSend()` while the world is active. Music, UI sounds and the heartbeat stay dry.
+
 - Torch: ref 2.2 m, max 17 m
 - Pickups: ref 1.5–1.6 m, max 11–14 m
 - Enemy voices: ref 1.25–2.3 m, max 13–24 m

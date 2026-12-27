@@ -110,8 +110,8 @@ cue("land", -20, (0, sole[3], 1), (.048, sole[1], .64), (.067, swish, .31))
 cue("dash", -22, (0, sole[2], .63), (.007, take(cloth, .43, .08, .73, 72, 6200), 1),
     (.06, swish, .35))
 
-# The original muzzle transient starts in the first 10 ms. Leave the full
-# report and its recorded decay, then send it to the stone room in GameAudio.
+# Keep the original muzzle transient. GameAudio fades the recorded decay
+# from 135 to 245 ms so the simulated walls can supply the tail.
 cue("shotgun-fire", -16, (0, take(gun/"Gunshots/12ga Pump Shotgun - Gunshot B 003.wav",
     .99, 0, 1, 42, 14100, .03), 1))
 for action, index in [("shotgun-pump", 2), ("shotgun-last", 1)]:

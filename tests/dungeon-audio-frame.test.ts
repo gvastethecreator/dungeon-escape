@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
+import { AcousticMap } from "../src/audio/AcousticMap";
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
+import { gridToWorld } from "../src/dungeon/gridCollision";
+import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import {
   createEmptyDungeonAudioFrame,
   creatureVoiceForEnemy,
@@ -7,6 +11,40 @@ import {
 } from "../src/world/DungeonAudioFrame";
 
 describe("DungeonAudioFrame", () => {
+  test("measures the room, mirrors the near wall and routes an obscured voice through the door", () => {
+    const map = generateDungeonBuild({
+      seed: "ECHO-0",
+      params: biomeCampaignParams("ancient"),
+    }).dungeon;
+    const at = (x: number, y: number) => ({ ...gridToWorld(map, { x, y }, 2.4), y: 1.55 });
+    const door = { center: at(9, 15.5), acrossX: false, leaf: { openness: 1 } };
+    const space = new AcousticMap(map, 2.4, [door], undefined, 0);
+    const { field } = space;
+    const corridor = at(9, 14);
+    field.measure(corridor, "ancient");
+    const short = field.decay;
+    field.measure(at(18, 10), "ancient");
+    const middle = field.decay;
+    const wall = at(7, 18);
+    field.measure(wall, "ancient");
+    expect(short).toBeLessThan(middle);
+    expect(middle).toBeLessThan(field.decay);
+    expect(field.reflect(wall, wall, { x: 0, z: -1 })).toBeGreaterThan(0);
+    expect(field.echoes[0]!.delay).toBeCloseTo(2.4 / 343, 6);
+    expect(field.echoes[0]!.pan).toBeCloseTo(-1);
+
+    const listener = at(7, 17);
+    const open = space.obstruction(listener, corridor);
+    expect(open).toBeGreaterThan(0);
+    // The last visible cell is (9, 16), two tiles east and one north.
+    expect((space.arrival.x - listener.x) / (listener.z - space.arrival.z)).toBeCloseTo(2);
+    door.leaf.openness = 0.5;
+    const ajar = space.obstruction(listener, corridor);
+    door.leaf.openness = 0;
+    expect(ajar).toBeGreaterThan(open);
+    expect(space.obstruction(listener, corridor)).toBeGreaterThan(ajar);
+  });
+
   test("maps creature voice 1:1 with kind", () => {
     expect(creatureVoiceForEnemy("spider")).toBe("spider");
   });
