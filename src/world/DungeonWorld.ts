@@ -462,6 +462,7 @@ export class DungeonWorld {
   enterPassage() {
     const gate = this.gateRoot!;
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    if (this.localLight.volume) this.localLight.volume.threshold.w = 0;
     return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
   setDestination(final: boolean, id: DungeonMood["id"]) {
@@ -1924,7 +1925,11 @@ export class DungeonWorld {
       setPickupDormant(pickup.object, !representative);
     }
     // Gate-open materials are usually hidden until the fourth key.
-    if (this.gateBeam) this.gateBeam.visible = visible || this.gateRoot!.userData.opening > 0;
+    if (this.gateRoot) {
+      const show = visible || this.gateRoot.userData.opening > 0;
+      this.gateRoot.userData.tunnel.root.visible = show;
+      if (this.gateBeam) this.gateBeam.visible = show;
+    }
   }
 
   get keysFound(): number {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { generateDungeonBuild } from "../dungeon/DungeonGenerationEngine";
 import type { TransitMessage } from "../player/GateTransit";
-import { stairDepth, stairHeight, STAIR_SECONDS, stairTime } from "../player/GateWalk";
+import { stairDepth, stairHeight, STAIR_PITCH, STAIR_SECONDS, stairTime } from "../player/GateWalk";
 import { roomLight } from "../systems/LivingLight";
 import { createPassage } from "./GateTunnel";
 import { prepareKeyAtlas } from "./KeyForge";
@@ -28,6 +28,7 @@ async function receive({ data }: MessageEvent<TransitMessage>) {
       const texture = new THREE.Texture(image);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.flipY = false;
+      texture.anisotropy = 4;
       texture.needsUpdate = true;
       return texture;
     });
@@ -36,7 +37,7 @@ async function receive({ data }: MessageEvent<TransitMessage>) {
     draw = (t, time, reduced) => {
       const depth = stairDepth(t, STAIR_SECONDS);
       camera.position.set(0, 1.59 + stairHeight(t, depth, reduced), -depth);
-      camera.rotation.x = 0.028;
+      camera.rotation.x = STAIR_PITCH;
       passage.advance(time, reduced);
       renderer.render(passage.scene, camera);
     };

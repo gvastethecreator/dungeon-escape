@@ -24,8 +24,9 @@ export function passageMaterialTsl(
   const p = positionGeometry;
   const gate = varying(vec3(p.xy.mul(eye.z).sub(eye.xy.mul(p.z)), eye.z.sub(p.z)));
   const arch = max(0, gate.y.sub(gate.z.mul(2)));
-  material.maskNode = gate.y
-    .greaterThanEqual(0)
+  material.maskNode = eye.w
+    .greaterThan(0)
+    .and(gate.y.greaterThanEqual(0))
     .and(gate.y.lessThanEqual(eye.w.mul(gate.z)))
     .and(
       gate.x

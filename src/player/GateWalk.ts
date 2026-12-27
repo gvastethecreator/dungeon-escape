@@ -1,12 +1,19 @@
 import * as THREE from "three";
 
 export const STAIR_SECONDS = 2.38;
+export const STAIR_PITCH = -0.21;
+
+// Sample at tread centres for masonry and continuously for the two cameras.
+export function stairElevation(depth: number) {
+  return -THREE.MathUtils.clamp(depth - 0.75, 0, 7) * 0.23;
+}
+
 export function stairDepth(t: number, duration: number) {
   return (6.8 * Math.max(0, t - 0.16)) / (duration - 0.16);
 }
 export function stairHeight(t: number, depth: number, reduced: boolean) {
   return (
-    Math.max(0, depth - 1.58) * 0.23 -
+    stairElevation(depth) -
     (reduced
       ? 0
       : 0.026 * Math.sin(7.1 * t) ** 2 + 0.024 * Math.max(0, 1 - 12 * Math.abs(t - 1.86)))
@@ -46,7 +53,7 @@ export class GateWalk {
     this.gate.copy(gate);
     this.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     this.camera.copy(camera, false);
-    this.target.setFromEuler(new THREE.Euler(final ? 0.098 : 0.028, yaw, 0, "YXZ"));
+    this.target.setFromEuler(new THREE.Euler(STAIR_PITCH, yaw, 0, "YXZ"));
     try {
       this.seen = localStorage.getItem(this.key) === "1";
     } catch {

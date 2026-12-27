@@ -70,6 +70,15 @@ describe("model budget repairs", () => {
     expect(modelMetrics(root).drawCalls).toBeLessThanOrEqual(9 + 4);
     expect(new THREE.Box3().setFromObject(stair).min.z).toBeLessThan(-7.9);
     expect(modelMetrics(stair).drawCalls).toBe(4);
+    const treads = stair.getObjectByName("Stair treads")!;
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, -1, 0));
+    let previous = 0;
+    for (let i = 2; i < 16; i++) {
+      ray.ray.origin.z = -0.25 - i * 0.5;
+      const hit = ray.intersectObject(treads)[0]!;
+      expect(hit.point.y).toBeLessThan(previous);
+      previous = hit.point.y;
+    }
     // Keep the original independent gate and UV budget. The corridor
     // samples repeating environment textures in world units.
     stair.removeFromParent();

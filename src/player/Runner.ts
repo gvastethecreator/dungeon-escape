@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { stairElevation } from "./GateWalk";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
@@ -239,7 +240,7 @@ export class Runner {
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {
     this.show(passage, true);
     this.root.scale.setScalar(0.83);
-    this.root.position.set(0, 1.28 + 0.951 * 0.83, -7.24);
+    this.root.position.set(0, stairElevation(7.25) + 0.951 * 0.83, -7.24);
     this.root.rotation.y = Math.PI + (held === "empty" ? 0.32 : -0.49);
     this.sample("victory", reduced ? 1.3 : Math.max(0, t - 0.42), 1 / 16);
     this.torch.visible = held === "torch";
