@@ -91,6 +91,7 @@ export class RoomLife {
   readonly corners: {
     site: Pick<ScenePlace, "x" | "z" | "yaw">;
     rim?: boolean;
+    passage?: number;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;

@@ -1,4 +1,5 @@
 import { dressFloor } from "./FloorScenes";
+import { addPassageLights } from "./PassageLights";
 import { reclaimed } from "./RoomGroups";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
@@ -903,6 +904,9 @@ export class StaticDungeonScene {
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }
+      const life = floorBuild.runtime.life;
+      if (life && mood.id === "obsidian")
+        addPassageLights(life, dungeon, this.tileSize, floorBuild.occupancy);
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(
