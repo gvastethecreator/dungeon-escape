@@ -1,3 +1,4 @@
+import { planSupplies, SUPPLIES, type Supply } from "../game/ItemRules";
 import { isFloorCell, WALL } from "../dungeon/generateDungeon";
 import { createSeededRandom } from "../core/random";
 import {
@@ -114,11 +115,24 @@ export interface ResidentDungeonRewardSlotPlan {
 export interface ResidentDungeonFreePickupPlan {
   readonly id: string;
   readonly floorIndex: number;
-  readonly kind: Exclude<
-    ChestRewardKind,
-    "swarm-curse" | "slow-curse" | "frenzy-curse" | "gloom-curse" | "mirror-curse" | "spin-curse"
-  >;
-  readonly source: "phoenix" | "corridor-flask" | "room-flask" | "free-power" | "shotgun";
+  readonly kind:
+    | Supply
+    | Exclude<
+        ChestRewardKind,
+        | "swarm-curse"
+        | "slow-curse"
+        | "frenzy-curse"
+        | "gloom-curse"
+        | "mirror-curse"
+        | "spin-curse"
+      >;
+  readonly source:
+    | "supply"
+    | "phoenix"
+    | "corridor-flask"
+    | "room-flask"
+    | "free-power"
+    | "shotgun";
   readonly catalogKey: string;
 }
 
@@ -418,6 +432,8 @@ function planRewards(
   for (const [index, kind] of loot.freePowers.entries()) {
     addFreePickup(kind, "free-power", index);
   }
+  const first = floorIndex === 0 && (!moodId || moodId === "ancient");
+  planSupplies(dungeon.seed, first).forEach((kind, i) => addFreePickup(kind, "supply", i));
   const healthDepths = spreadDepthFractions(loot.healthChests, 0.15, 0.75);
   return {
     slots: Object.freeze(slots),
@@ -861,6 +877,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       const pickup = asRecord(entry, `rewards.freePickups[${index}]`);
       const kind = asString(pickup.kind, `rewards.freePickups[${index}].kind`);
       const allowedKinds = [
+        ...SUPPLIES,
         "resolve",
         "time-freeze",
         "luminous-ward",
@@ -878,6 +895,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       const source = asString(pickup.source, `rewards.freePickups[${index}].source`);
       const allowedSources: readonly ResidentDungeonFreePickupPlan["source"][] = [
         "phoenix",
+        "supply",
         "corridor-flask",
         "room-flask",
         "free-power",

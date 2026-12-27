@@ -1,3 +1,5 @@
+import { isSupply } from "../game/ItemRules";
+
 /**
  * Idle bob / signal pulse and collect fly motion for pickups.
  * Collect eligibility stays on InteractionReach.
@@ -260,12 +262,16 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       assembly.rotation.y = yaw + (1 - far) * motion * Math.sin(phase * 0.65) * 0.48;
     }
     assembly.scale.setScalar(Math.min(1, distance / 1.55));
-  } else if (pickup.shotgunSignal) {
+  } else if (pickup.shotgunSignal || isSupply(pickup.kind)) {
     pickup.object.position.y = pickup.baseY;
     pickup.object.rotation.y = Math.atan2(
       frame.player.x - pickup.object.position.x,
       frame.player.z - pickup.object.position.z,
     );
+    if (!pickup.shotgunSignal && !frame.reduced) {
+      pickup.object.rotation.y += 0.26 * Math.sin(frame.elapsed * 1.4);
+      pickup.object.position.y += 0.024 * Math.sin(frame.elapsed * 2);
+    }
   } else {
     pickup.object.position.y =
       pickup.baseY + Math.sin(frame.elapsed * 2 + pickup.object.id) * 0.08 * motionScale;

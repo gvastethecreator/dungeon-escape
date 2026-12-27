@@ -242,9 +242,22 @@ describe("run resume mapping", () => {
   test("gate descent starts the next floor with no keys while run and power clocks continue", () => {
     const local: LocalRunResumeState = {
       ...resume(),
+      shotgunShells: 4,
+      shotgunPumpRemaining: 0.3,
+      items: {
+        spare: 5,
+        load: 0,
+        oil: true,
+        firstChest: "one",
+        bitten: ["two"],
+        collected: ["shotgun"],
+      },
       mapRevealed: true,
       swarmCurseActive: true,
     };
+    expect(planRunResumeRestore(domain(), local).runtimeProgress?.progress.items).toEqual(
+      local.items,
+    );
     const plan = planGateDescentRestore(
       {
         ...domain(),
@@ -273,6 +286,11 @@ describe("run resume mapping", () => {
       mobilityBoostRemaining: 3.5,
       fogClearRemaining: 8,
       swarmCurseActive: false,
+    });
+    expect(plan.runtimeProgress?.progress).toMatchObject({
+      shotgunShells: 0,
+      shotgunPumpRemaining: 0,
+      items: { spare: 9, load: 0, oil: true, bitten: [], collected: [] },
     });
     expect(plan.distanceAtSpawn).toBe(local.player.distanceTravelled);
     expect(plan.playerPose).toBeUndefined();

@@ -1,3 +1,4 @@
+import { RELICS, type Supply } from "./ItemRules";
 import { keyLabel, type KeyId } from "../ui/copy";
 import { hasPhoenixCharge, phoenixReviveResolve, tryConsumePhoenixCharge } from "./PhoenixEgg";
 import { applyPickupSessionEffects } from "./PickupSessionEffects";
@@ -14,6 +15,7 @@ export interface SessionWorldUpdate {
     | "luminous-ward"
     | "annihilation-pulse"
     | "cull-brand"
+    | Supply
     | "shotgun"
     | "phoenix-egg"
     | "map"
@@ -69,6 +71,7 @@ export interface RunSessionEffects {
     luminousWard?: boolean;
     annihilationPulse?: boolean;
     cullBrand?: boolean;
+    supply?: Supply;
     shotgun?: boolean;
     mapReveal?: boolean;
     mobilityBoost?: boolean;
@@ -186,7 +189,7 @@ export function applyWorldUpdate(
 
   if (update.resolveGain > 0) {
     session.resolve = Math.min(100, session.resolve + update.resolveGain);
-    effects.pickup = { label: `Health +${update.resolveGain}`, restoreResolve: true };
+    effects.pickup = { label: RELICS.resolve[0] + " +" + update.resolveGain, restoreResolve: true };
     effects.playPickup = true;
     effects.flash = "event";
     effects.sessionChanged = true;

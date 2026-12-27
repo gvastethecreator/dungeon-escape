@@ -1,3 +1,5 @@
+import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
+import { attachEye } from "./ItemModels";
 import { response } from "./PowerReactions";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -23,7 +25,7 @@ import {
 import { canTakeWallTorch, extinguishTakenWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
-import { beginChestRewardReveal, updateChestPresentation } from "./ChestPresentation";
+import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
 import {
   KEY_COLLECT_DURATION,
   updateCollectedPickupMotion,
@@ -209,6 +211,7 @@ export interface WorldUpdate {
   } | null;
   /** Equipped shotgun shells remaining after this update. */
   shotgunShells: number;
+  chestBite?: boolean;
   /** Armed phoenix charges (0 or 1) after this update. */
   phoenixCharges: number;
   keysFound: number;
@@ -437,6 +440,7 @@ export class DungeonWorld {
   private elapsed = 0;
   private cachedNearestThreat = Number.POSITIVE_INFINITY;
   private nextNearestThreatSampleAt = Number.NEGATIVE_INFINITY;
+  private firstChest?: string;
   private readonly powers = createRunPowerRuntime();
   private cullBrandVfx: CullBrandVfx | null = null;
   private controlCurseVfx: ControlCurseVfx | null = null;
@@ -727,6 +731,10 @@ export class DungeonWorld {
     loadTrace?.begin("actors");
     try {
       this.buildResidentEnemyRuntime(dungeon);
+      this.firstChest = undefined;
+      const chests = this.activeFloorRuntime?.chests ?? [];
+      const eyes = eyeSeats(dungeon.seed, chests);
+      for (const chest of chests) if (eyes.includes(chest.id)) chest.eye = attachEye(chest);
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
       // static transaction and preserve the construction error for the caller.
@@ -1168,6 +1176,7 @@ export class DungeonWorld {
 
     // Choose once so the prompt and the action always refer to the same object.
     let targetChest: StaticChestActor | null = null;
+    let chestBite = false;
     let targetTorch: StaticFireEffect | null = null;
     let bestScore = -Infinity;
     if (this.gateRoot && aim && inInteractionRange3d(player, this.exitPosition, 2.55)) {
@@ -1185,6 +1194,25 @@ export class DungeonWorld {
         const chestPosition = this.cachedInteractPosition(chest.root);
         const distance = horizontalDistance(chestPosition, player);
         const verticalDelta = player.y - chestPosition.y;
+        if (chest.eye) {
+          if (chest.opened && chest.eye.age >= 0) {
+            if (advanceBite(chest, delta, this.reducedMotion)) {
+              chestBite = true;
+              knockX += player.x - chestPosition.x;
+              knockZ += player.z - chestPosition.z;
+              knockHits++;
+              chestSound = {
+                rewardKind: chest.reward.kind,
+                position: { x: chestPosition.x, y: chestPosition.y + 0.72, z: chestPosition.z },
+              };
+            }
+            continue;
+          }
+          if (!chest.opened) {
+            chest.eye.eye.visible = !!this.firstChest && chest.id !== this.firstChest;
+            if (chest.eye.eye.visible && distance < 9) chest.eye.watch(player);
+          }
+        }
         if (canInteractWithChest(distance, chest.opened, verticalDelta)) {
           const score = interactionScore(player, aim, chestPosition, 0.55, distance);
           if (score > bestScore) {
@@ -1211,20 +1239,21 @@ export class DungeonWorld {
       }
     }
     const useGate = interactPressed && interactionPrompt === "enter-gate";
+    if (targetChest && !this.firstChest) this.firstChest = targetChest.id;
     if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
-      targetChest.opened = true;
+      openChest(targetChest);
       this.invalidateInteractAnchor(targetChest.root);
-      setPickupDormant(targetChest.reward.object, false);
-      beginChestRewardReveal(targetChest);
-      const chestPosition = this.cachedInteractPosition(targetChest.root);
-      chestSound = {
-        rewardKind: targetChest.reward.kind,
-        position: {
-          x: chestPosition.x,
-          y: chestPosition.y + 0.72,
-          z: chestPosition.z,
-        },
-      };
+      if (!targetChest.eye || targetChest.eye.age < 0) {
+        const chestPosition = this.cachedInteractPosition(targetChest.root);
+        chestSound = {
+          rewardKind: targetChest.reward.kind,
+          position: {
+            x: chestPosition.x,
+            y: chestPosition.y + 0.72,
+            z: chestPosition.z,
+          },
+        };
+      }
       interactionPrompt = null;
     } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
       extinguishTakenWallTorch(targetTorch);
@@ -1295,6 +1324,16 @@ export class DungeonWorld {
           continue;
         }
         if (!pickup.available) continue;
+        if (
+          (pickup.kind === "shell" || pickup.kind === "shell-box") &&
+          this.powers.shotgun.spare >= ITEM_RULES.spareLimit
+        )
+          continue;
+        if (
+          pickup.kind === "oil" &&
+          (this.powers.oil || this.handTorchRemaining >= ITEM_RULES.fuelLimit)
+        )
+          continue;
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         const pickupPosition = this.worldPositionOf(pickup.object);
         if (
@@ -1429,6 +1468,7 @@ export class DungeonWorld {
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
     out.doorSound = doorSound;
+    out.chestBite = chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
     out.biomeEvent = biomeEvent;
@@ -1700,6 +1740,12 @@ export class DungeonWorld {
     // Reward clones share their template geometry/materials. Compile one visible
     // representative per active reward kind instead of drawing every dormant
     // copy during the blocking first-frame warmup.
+    for (const chest of this.activeFloorRuntime?.chests ?? []) {
+      if (!chest.eye) continue;
+      chest.eye.eye.visible =
+        visible || (!chest.opened && !!this.firstChest && chest.id !== this.firstChest);
+      chest.eye.lower.visible = chest.eye.fangs.visible = visible;
+    }
     const warmupRepresentatives = new Set<string>();
     for (const pickup of this.pickups) {
       if (!visible) {
@@ -1806,6 +1852,23 @@ export class DungeonWorld {
     if (!this.shotRoom) return 0;
     const distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
+  }
+
+  get spareShells() {
+    return this.powers.shotgun.spare;
+  }
+  get itemProgress(): ItemProgress {
+    const floor = this.activeFloorRuntime;
+    return {
+      spare: this.spareShells,
+      load: this.powers.shotgun.load,
+      oil: this.powers.oil,
+      firstChest: this.firstChest,
+      bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],
+      collected:
+        floor?.pickups.flatMap((p) => (p.collected && p.id && p.kind !== "key" ? [p.id] : [])) ??
+        [],
+    };
   }
 
   get shotgunShells(): number {
@@ -1959,6 +2022,34 @@ export class DungeonWorld {
   ): void {
     this.activeEnemyRuntime?.restoreDifficultyElapsed(progress.difficultyElapsed);
     restoreRunPowerRuntime(this.powers, progress);
+    const items = progress.items;
+    const floor = this.activeFloorRuntime;
+    if (items && floor) {
+      this.firstChest = items.firstChest;
+      for (const pickup of floor.pickups) {
+        if (!pickup.id || !items.collected.includes(pickup.id)) continue;
+        pickup.collected = true;
+        pickup.collectTime = 10;
+        setPickupDormant(pickup.object, true);
+        pickup.object.traverse((o) => {
+          if (o instanceof THREE.PointLight) o.intensity = 0;
+        });
+      }
+      for (const chest of floor.chests) {
+        const bitten = items.bitten.includes(chest.id);
+        if (!chest.reward.collected && !bitten) continue;
+        chest.opened = true;
+        if (chest.eye) {
+          chest.eye.bitten = bitten;
+          chest.eye.eye.visible = false;
+        }
+        if (!chest.reward.collected) {
+          chest.reward.autoCollect = true;
+          revealReward(chest);
+        }
+        updateChestPresentation(chest, 2);
+      }
+    }
     this.refreshDifficultyState();
     this.activateEnemiesToTarget(player, "resume");
   }

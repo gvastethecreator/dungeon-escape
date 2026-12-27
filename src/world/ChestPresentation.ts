@@ -1,3 +1,5 @@
+import { ITEM_RULES } from "../game/ItemRules";
+import { setPickupDormant } from "./ItemFactory";
 /**
  * Chest lid damp and reward reveal animation.
  * Open intent and nearest selection stay in the Play facade.
@@ -137,4 +139,38 @@ export function swayLiquid(vessel: THREE.Object3D, time: number) {
   if (liquid)
     liquid.rotation.z =
       0.24 * Math.sin(15 * (time - 0.18)) * Math.exp(-2.8 * Math.max(0, time - 0.36));
+}
+
+/** Return a hit only on the closing edge, before starting ordinary reward motion. */
+export function advanceBite(chest: StaticChestActor, delta: number, reduced: boolean) {
+  const eye = chest.eye;
+  if (!eye || eye.age < 0) return false;
+  eye.age += delta;
+  const t = eye.age;
+  const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
+  if (hit) eye.bitten = true;
+  eye.eye.visible = !eye.bitten;
+  eye.lower.visible = eye.fangs.visible = t > 0.108 && !eye.bitten;
+  const ease = THREE.MathUtils.smoothstep;
+  chest.openness =
+    (reduced ? 0.35 : 0.94) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
+  chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chest.openness;
+  chest.runtimeBatch?.updateLidMatrix();
+  if (t >= ITEM_RULES.rewardAt) {
+    eye.age = -1;
+    revealReward(chest);
+  }
+  return hit;
+}
+
+export function revealReward(chest: StaticChestActor) {
+  setPickupDormant(chest.reward.object, false);
+  beginChestRewardReveal(chest);
+}
+export function openChest(chest: StaticChestActor) {
+  chest.opened = true;
+  if (chest.eye?.eye.visible) {
+    chest.eye.age = 0;
+    chest.reward.autoCollect = true;
+  } else revealReward(chest);
 }

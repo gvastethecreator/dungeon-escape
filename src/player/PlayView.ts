@@ -46,6 +46,7 @@ export interface PlayViewFrame {
   lantern: number;
   shotgunEquipped: boolean;
   shotgunShells: number;
+  shotgunBreakAge: number;
   shotgunWarmth: number;
   shotgunWall: number;
   shotgunPumpRemaining: number;
@@ -232,6 +233,7 @@ export class PlayView {
         frame.reducedMotion,
         frame.shotgunWarmth,
         frame.lantern,
+        frame.shotgunBreakAge,
       );
     }
     this.motion.landingDip = landing;
