@@ -29,6 +29,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   thread.frustumCulled = false;
   const puff = new THREE.Object3D();
   gun.muzzle.add(flash, thread);
+  const lowerFlash = flash.clone();
+  lowerFlash.name = "Lower muzzle flash";
+  gun.lowerMuzzle.add(lowerFlash);
   const rack = shotgunRackPose(0);
   let camera: THREE.Camera | undefined;
   let shot = 0,
@@ -53,7 +56,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     }
   }
   function ignite(on: boolean) {
-    flash.visible = on;
+    lowerFlash.visible = flash.visible = on;
     thread.visible = on;
   }
   return {
@@ -106,7 +109,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       exposure = 1,
     ) {
       const motion = reduced ? 0 : m.motionScale;
-      const t = age;
+      // End the whole return with the rack, including a restored or cancelled pump.
+      const t = pumpSeconds > 0 || fired ? age : 2;
       const heat = fired || (++frames < 2 && t < 0.041);
       ignite(heat);
       thread.visible = t > 0.09 && t < 0.74;
@@ -130,26 +134,25 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const power = heat ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : 0.57) : 0;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
       flash.rotation.z = shot * 2.4 + 0.12 * frames;
-      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.6 : 0.28));
+      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.54 : 0.26));
+      lowerFlash.rotation.z = flash.rotation.z + 1.91;
+      lowerFlash.scale.copy(flash.scale);
       flash.material.opacity = power;
-      const ambient = THREE.MathUtils.clamp(exposure, 0.35, 1.22);
-      gun.material.color.setRGB(
-        0.77 * ambient + warmth * 0.92 + power * 2.6,
-        0.76 * ambient + warmth * 0.37 + power * 1.12,
-        0.74 * ambient + warmth * 0.075 + power * 0.24,
-      );
-      gun.support!.material.color.copy(gun.material.color);
+      // The muzzle light is very close to the camera. Limit its peak without tinting the albedo.
+      const gain = 1.12 / (1 + 0.58 * warmth + 0.35 * exposure + power * 3.5);
+      gun.material.color.setScalar(gain);
+      gun.support!.material.color.setScalar(gain);
       // Strike on the firing frame, then settle the shoulder before the muzzle.
-      const impact = 0.46 + 0.54 * ease(t, 0, 0.041);
+      const impact = 0.58 + 0.42 * ease(t, 0, 0.039);
       const kick =
-        impact * (1 - ease(t, 0.052, 0.323)) - 0.086 * Math.sin(Math.PI * ease(t, 0.25, 0.391));
-      const shoulder = impact * (1 - ease(t, 0.036, 0.385));
+        impact * (1 - ease(t, 0.075, 0.39)) - 0.106 * Math.sin(Math.PI * ease(t, 0.334, 0.5));
+      const shoulder = impact * (1 - ease(t, 0.053, 0.535));
       if (camera && shoulder !== 0 && motion > 0) {
         offset.setFromEuler(
           pose.set(
-            0.124 * shoulder * motion,
+            0.159 * shoulder * motion,
             0.013 * side * shoulder * motion,
-            (0.031 * side - 0.009) * shoulder * motion,
+            (0.048 * side - 0.015) * shoulder * motion,
           ),
         );
         camera.quaternion.multiply(offset);
@@ -194,12 +197,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.014 * inspect * rackWeight,
         -0.574 -
           0.18 * reach +
-          0.138 * recoil +
+          0.17 * recoil +
           0.063 * lean -
           0.041 * inspect * rackWeight +
           0.006 * tap,
         -0.032 +
-          0.372 * recoil -
+          0.432 * recoil -
           0.31 * lower -
           0.22 * lean +
           m.swayPitch -

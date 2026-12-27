@@ -275,9 +275,11 @@ export class LightingRig {
     rest.range = fill.distance;
     rest.reach = beam.distance;
     rest.angle = beam.angle;
-    fill.position.copy(eye).addScaledVector(direction, 0.36);
-    fill.position.y -= 0.17;
-    beam.position.copy(eye);
+    // As the pulse fades, carry the existing fill up the corridor.
+    const travel = THREE.MathUtils.smoothstep(power, 0.12, 0.98);
+    fill.position.copy(eye).addScaledVector(direction, 1.48 + (1 - travel) * 1.38);
+    fill.position.y += 0.48 - travel * 0.4;
+    beam.position.copy(eye).addScaledVector(direction, 0.69);
     this.playerBeamTarget.position.copy(eye).addScaledVector(direction, 6);
     this.playerBeamTarget.position.y -= 0.85;
     this.playerBeamTarget.updateMatrixWorld();

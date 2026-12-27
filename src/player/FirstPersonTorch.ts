@@ -127,7 +127,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   hand.scale.setScalar(1.11);
   hand.rotation.set(-Math.PI / 2, 0.83, 0, "YXZ");
   hand.position.y = 0.126;
-  hand.material.color.setRGB(1.18, 0.78, 0.51);
+  hand.material.color.setScalar(0.42);
   grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   const flameSize = assembly.flame.scale.clone();
@@ -400,6 +400,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       grip.removeFromParent();
       attachedCamera = null;
       hand.material.map?.dispose();
+      hand.material.normalMap?.dispose();
+      hand.material.aoMap?.dispose();
       disposeObject(grip);
       if (!materials) disposeDungeonMaterials(resolved);
     },

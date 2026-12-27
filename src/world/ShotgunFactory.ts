@@ -38,14 +38,16 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   port.name = "Open chamber";
   port.position.x = 0.002;
   const muzzle = group("Shotgun muzzle socket");
-  muzzle.position.set(0, 0, -0.649);
+  muzzle.position.set(0, 0.019, -0.706);
+  const lowerMuzzle = group("Lower muzzle socket");
+  lowerMuzzle.position.set(0, -0.045, -0.706);
   const shellPort = group("Shotgun shell port socket");
-  shellPort.position.set(-0.041, 0.004, -0.028);
+  shellPort.position.set(-0.045, 0.004, -0.028);
   const pumpGrip = group("Shotgun pump socket");
-  pumpGrip.position.set(0, -0.08, -0.305);
+  pumpGrip.position.set(0, -0.113, -0.361);
   const grip = group("Shotgun grip socket");
-  grip.position.set(0, -0.062, 0.141);
-  root.add(stock, barrel, pump, bolt, port, trigger, muzzle, shellPort, grip);
+  grip.position.set(0, -0.051, 0.127);
+  root.add(stock, barrel, pump, bolt, port, trigger, muzzle, lowerMuzzle, shellPort, grip);
   pump.add(pumpGrip);
   const support = held ? gauntlet("Support hand") : undefined;
   if (support) {
@@ -65,6 +67,7 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
     bolt,
     trigger,
     muzzle,
+    lowerMuzzle,
     shellPort,
     pumpGrip,
     grip,
@@ -88,22 +91,6 @@ export function createShotgunPickup(materials: DungeonMaterials) {
   const pickup = group("Shotgun shrine");
   const gun = createPumpShotgun(materials);
   batchPumpShotgunForRuntime(gun);
-  // Warm reflected light on the underside of the display gun. Keep this
-  // out of the first-person material, which responds to the room instead.
-  gun.root.traverse((piece) => {
-    if (!(piece instanceof THREE.Mesh)) return;
-    const { position, normal, color } = piece.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const edge = Math.max(0, -normal.getY(i) * 0.8 - normal.getX(i) * 0.55);
-      const rake = (0.09 + 0.84 * edge * edge) / (1 + 8 * position.getZ(i) ** 2);
-      color.setXYZ(
-        i,
-        color.getX(i) * (1 + rake) + 0.16 * rake,
-        color.getY(i) * (1 + 0.43 * rake) + 0.064 * rake,
-        color.getZ(i) + 0.024 * rake,
-      );
-    }
-  });
   gun.root.rotation.set(0.16, Math.PI / 2, 0, "YXZ");
   gun.root.scale.setScalar(2.28);
   gun.root.position.set(0.2, 0.85, 0);

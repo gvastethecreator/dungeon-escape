@@ -131,10 +131,10 @@ export class ShotgunFragments {
     const yaw = Math.atan2(dir.x, dir.z);
     const distant = distance >= 6;
     const heavy = actor.baseScale.y >= 2 || actor.pursuer != null;
-    const speed = reduced ? 1.4 : distant ? 4.2 : heavy ? 12.8 : 16.8;
+    const speed = reduced ? 1.4 : distant ? 4.2 : heavy ? 15.4 : 19.5;
     const floor = room.floor ?? 0;
     const start = this.pieces[this.cursor % limit]!;
-    const lift = reduced ? 0 : distant ? 1.65 : (heavy ? 4.8 : 6.7) - 0.83 * (order % 3);
+    const lift = reduced ? 0 : distant ? 1.65 : (heavy ? 6.4 : 8.1) - 0.83 * (order % 3);
     const thrust = Math.hypot(dir.x, dir.z) || 1;
     start.center.copy(center);
     start.velocity.set((speed * dir.x) / thrust, lift, (speed * dir.z) / thrust);
@@ -146,7 +146,7 @@ export class ShotgunFragments {
       : Math.min(
           landing,
           Math.max(0, contact - 0.12) / speed,
-          distance < 4.25 ? 0.088 : distant ? Infinity : 0.161,
+          distance < 4.25 ? 0.119 : distant ? Infinity : 0.161,
         );
     for (let i = 0; i < cuts.length; i++) {
       const p = this.pieces[this.cursor++ % limit]!;
@@ -200,7 +200,7 @@ export class ShotgunFragments {
     if (wall) {
       p.center.addScaledVector(p.normal, Math.max(0, 0.035 - projected.dot(p.normal)));
       p.velocity.reflect(p.normal).multiplyScalar(0.22);
-    } else p.velocity.multiplyScalar(0.25 + 0.03 * p.part);
+    } else p.velocity.multiplyScalar(0.34 + 0.026 * p.part);
     p.velocity.addScaledVector(face, x * 15.4);
     p.velocity.y = (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * 7.6 - 1.93;
     p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
@@ -239,7 +239,7 @@ export class ShotgunFragments {
       this.release(p);
       step -= travel;
     }
-    if (!p.settled) v.y -= 24 * step;
+    if (!p.settled) v.y -= 29 * step;
     o.addScaledVector(v, step);
     p.roll += p.spin * step;
     p.tilt += step * p.spin * 0.72;
@@ -263,7 +263,7 @@ export class ShotgunFragments {
           p.settled = true;
           p.spin *= 0.18;
         } else {
-          v.y *= -0.28;
+          v.y *= -0.21;
           p.bounced = true;
           v.multiplyScalar(0.76);
         }

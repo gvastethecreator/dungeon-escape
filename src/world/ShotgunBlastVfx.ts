@@ -607,6 +607,23 @@ export class ShotgunBlastVfx {
         this.puff(position, near ? 3 : 1, 0.3, delay, wood ? 0x93623c : 0x877462);
       }
     }
+    if (room && !reduced) {
+      // Loose grit follows the pressure wave along the ceiling, beyond the sight line.
+      const ceiling = (room.floor ?? 0) + room.height - 0.06;
+      const reach = Math.min(5.2, shotSurface(room, origin, forward, 5.2, normal));
+      for (let i = 0; i < 14; i++) {
+        const d = reach * (0.29 + 0.66 * this.random());
+        position
+          .copy(origin)
+          .addScaledVector(forward, d)
+          .addScaledVector(right, (this.random() - 0.5) * 1.45);
+        position.y = ceiling;
+        const delay = 0.056 + d * 0.031;
+        v.set(0, -this.random(), 0).addScaledVector(forward, 0.55);
+        this.emit("chip", position, v, 0.012 + this.random() * 0.014, 0x664e3b, 0.51, delay);
+        if (i % 3 === 0) this.puff(position, 1, 0.36, delay, 0x796452);
+      }
+    }
     this.draw();
   }
 

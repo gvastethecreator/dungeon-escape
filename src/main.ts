@@ -3489,7 +3489,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches)
-      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
+      shotStop = world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037;
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();

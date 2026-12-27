@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
+import { unzlibSync } from "three/addons/libs/fflate.module.js";
 import glove from "./gauntlet.json";
 
 // Meshy 7.5 and Tripo H3.5 meshes reduced in Blender. The packed buffers keep the synchronous
@@ -12,33 +13,40 @@ function bytes(encoded: string) {
 }
 
 export function forgedMaterial(texture: string) {
-  // 256 RGB swatches followed by a square sheet of palette indices.
-  const data = bytes(texture);
-  // Grade the bright studio swatches once before expanding the map.
-  for (let i = 0; i < 768; i++) data[i] = 255 * (data[i] / 255) ** 1.56;
-  const side = Math.sqrt(data.length - 768);
-  const pixels = new Uint8Array(side * side * 4);
-  for (let i = 0; i < side * side; i++) {
-    const k = data[768 + i] * 3;
-    pixels[i * 4] = data[k];
-    pixels[i * 4 + 1] = data[k + 1];
-    pixels[i * 4 + 2] = data[k + 2];
-    pixels[i * 4 + 3] = 255;
+  // Three RGBA sheets sharing UVs. The third packs occlusion, roughness and metalness.
+  const pixels = unzlibSync(bytes(texture));
+  const length = pixels.length / 3;
+  const side = Math.sqrt(length / 4);
+  function sheet(offset: number) {
+    const map = new THREE.DataTexture(pixels.subarray(offset, offset + length), side, side);
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    return map;
   }
-  const map = new THREE.DataTexture(pixels, side, side);
+  const map = sheet(0);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.magFilter = THREE.NearestFilter;
-  map.minFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  const material = new THREE.MeshBasicMaterial({ map, vertexColors: true });
-  tagOwnedMaterialTextures(material, [map]);
+  const normalMap = sheet(length);
+  const surface = sheet(2 * length);
+  const material = new THREE.MeshStandardMaterial({
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(0.64, 0.64),
+    roughnessMap: surface,
+    metalnessMap: surface,
+    aoMap: surface,
+    metalness: 0.82,
+    roughness: 1.2,
+  });
+  tagOwnedMaterialTextures(material, [map, normalMap, surface]);
   return material;
 }
 
 export function forgedPiece(
   name: string,
   part: typeof glove.hand,
-  material: THREE.MeshBasicMaterial,
+  material: THREE.MeshStandardMaterial,
 ) {
   const geo = new THREE.BufferGeometry();
   const points = new Int16Array(bytes(part.vertices).buffer);
@@ -55,24 +63,13 @@ export function forgedPiece(
   );
   geo.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(part.index).buffer), 1));
   geo.computeVertexNormals();
-  // Preserve the relief of the bands under the very low dungeon exposure.
-  const normal = geo.getAttribute("normal");
-  const tones = new THREE.BufferAttribute(new Float32Array(normal.count * 3), 3);
-  for (let i = 0; i < normal.count; i++) {
-    const key = Math.max(0, 0.82 * normal.getY(i) - 0.47 * normal.getX(i) + 0.31 * normal.getZ(i));
-    const glint = 0.76 * key ** 10;
-    const diffuse = 0.43 + 0.68 * key;
-    tones.setXYZ(i, diffuse + glint, diffuse + glint, diffuse + glint * 1.13);
-  }
-  geo.setAttribute("color", tones);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = name;
   return mesh;
 }
 
-// The close-wall correction compensates for inverse-square lights. Like the
-// torch grip, these camera-local surfaces already carry their own shading.
-export function shadeHeldMetal(material: THREE.MeshBasicMaterial) {
+// Prevent the wall exposure correction from being applied to camera-local geometry.
+export function shadeHeldMetal(material: THREE.MeshStandardMaterial) {
   material.blending = THREE.CustomBlending;
   material.blendSrc = THREE.OneFactor;
   material.blendDst = THREE.ZeroFactor;
