@@ -89,7 +89,8 @@ export class RoomLife {
     tint: number;
   })[] = [];
   readonly corners: {
-    site: ScenePlace;
+    site: Pick<ScenePlace, "x" | "z" | "yaw">;
+    rim?: boolean;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
@@ -191,6 +192,23 @@ export class RoomLife {
       near: false,
       glow: 0,
       tint: 0xff863e,
+    });
+  }
+
+  // Grazing light at the room boundary and behind secondary furniture.
+  // Reuse the biome's openings, seams and growth in the existing mote batch.
+  rim(x: number, z: number, yaw: number) {
+    if (this.corners.some((c) => (c.position.x - x) ** 2 + (c.position.z - z) ** 2 < 2.4 ** 2))
+      return;
+    const overhead = roomLight[this.mood].height >= 3.5;
+    const fracture = this.mood === "obsidian" || this.mood === "molten";
+    this.corners.push({
+      site: { x, z, yaw },
+      position: new THREE.Vector3(x, overhead ? 2.25 : fracture ? -0.18 : 0.63, z),
+      overhead,
+      fracture,
+      gain: 0,
+      rim: true,
     });
   }
 
@@ -342,7 +360,7 @@ export class RoomLife {
       } = source;
       // The opening stays cut into the stone even in torchlight.
       if (source.fracture) {
-        const fade = reduced ? 1 : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), 8, 12);
+        const fade = reduced ? 1 : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), 12, 16);
         if (!fade) continue;
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(

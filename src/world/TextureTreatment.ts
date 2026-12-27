@@ -619,7 +619,7 @@ float bfFbm( vec2 p ) {
         vec4 spill = texture2D(uSpill, uvLight);
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
         float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
-        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * 4.0 * heightFade
+        totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * (4.0+13.0*smoothstep(5.0,12.0,vViewPosition.z)) * heightFade
         #ifdef USE_AOMAP
           // Restore bounce away from the hand without washing out nearby mortar.
           * mix(0.58,mix(1.08,0.74,abs(vBfWorldNormal.y)),smoothstep(1.45,3.1,vViewPosition.z))

@@ -218,7 +218,10 @@ export function enableDungeonSurfaceShaderTsl(
     material.colorNode = vec4(stone.mul(wetMask.mul(0.39).oneMinus()), 1);
     const heightFade = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
     material.emissiveNode = Fn(() => {
-      const energy = stone.mul(spill.rgb).mul(4).mul(heightFade);
+      const energy = stone
+        .mul(spill.rgb)
+        .mul(smoothstep(5, 12, positionView.z.negate()).mul(13).add(4))
+        .mul(heightFade);
       if (!material.aoMap || !material.roughnessMap || !material.normalMap)
         return materialEmissive.add(energy);
       const bounce = materialEmissive.add(

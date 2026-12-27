@@ -871,6 +871,7 @@ export class StaticDungeonScene {
           ),
           salvage: this.litProp(salvageMaterial),
           litter,
+          rim: (x, z, yaw) => floorBuild.runtime.life?.rim(x, z, yaw),
           site: (site, object) => {
             floorBuild.runtime.life?.registerPlace(site, object);
             this.addSceneOpening(site, floorBuild.runtime);

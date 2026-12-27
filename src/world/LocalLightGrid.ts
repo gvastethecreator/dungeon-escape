@@ -32,6 +32,7 @@ export class LocalLightGrid {
   readonly reflection = new THREE.DataTexture(new Uint8Array(this.sheen.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
+  private readonly grip = new THREE.Color();
   private readonly muzzle = new THREE.Color(0xffa34e);
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
@@ -503,8 +504,8 @@ export class LocalLightGrid {
       for (const site of life.sites) {
         if (!site.glow) continue;
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
-        if (distance >= 14) continue;
-        const gain = site.glow * (1 - THREE.MathUtils.smoothstep(distance, 9, 14));
+        if (distance >= 17) continue;
+        const gain = site.glow * (1 - THREE.MathUtils.smoothstep(distance, 12, 17));
         const p = this.position.set(site.x, site.y, site.z);
         this.color.setHex(site.tint);
         this.spill(dungeon, tile, p, 4.6, gain * 3, 4);
@@ -861,6 +862,7 @@ export class LocalLightGrid {
       // Match the warm flash on props even when carrying a blue flame.
       if (muzzleFlash > 0)
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
+      this.grip.copy(this.color);
       this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
       this.shadows(runtime, handLight, power);
       const pulse = flameStrength(time, 0, reduced);
@@ -883,19 +885,23 @@ export class LocalLightGrid {
     if (life)
       for (const corner of life.corners) {
         const p = corner.position;
-        const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         corner.gain = 0;
-        if (distance >= 12) continue;
-        // A door jamb can hide the source while the bench or cot behind
-        // it is still visible. Trace back from the prop too, since a ray
-        // on a tile edge can visit different cells in each direction.
+        const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
+        if (d2 >= 256) continue;
+        const distance = Math.sqrt(d2);
+        if (corner.rim && distance <= 4) continue;
         const visible = hasGridLineOfSight(dungeon, viewer, p, tile);
-        if (!visible && !hasGridLineOfSight(dungeon, corner.site, viewer, tile)) continue;
+        // Even behind a jamb the source can illuminate the opposite wall.
+        // spill clips each texel at intervening walls.
         this.sampleAir(p.x, p.z, this.color);
         const incident = Math.max(this.color.r, this.color.g, this.color.b);
+        // Fade the distant bounce out at the edge of the hand torch. Keep
+        // direct illumination and specular reflections local to the source.
+        const far = THREE.MathUtils.smoothstep(distance, 4, 7);
         const gain =
-          (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18)) *
-          (1 - THREE.MathUtils.smoothstep(distance, 8, 12));
+          (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18 + 0.82 * far)) *
+          (1 - THREE.MathUtils.smoothstep(distance, 12, 16)) *
+          (corner.rim ? far : 1);
         if (gain <= 0) continue;
         corner.gain = gain;
         this.color.setHex(this.mood === "molten" ? 0xff803b : profile.shaft);
@@ -909,7 +915,15 @@ export class LocalLightGrid {
                 : 1.22;
         // Concentrate the glow on the stone. The buried source lights nearby
         // faces from below and has no separate image on the floor.
-        this.spill(dungeon, tile, p, 3.65, 7.2 * gain * fill, corner.fracture ? 2.55 : 4);
+        this.spill(
+          dungeon,
+          tile,
+          p,
+          3.65 + far * 2.3,
+          (7.2 + far * 29) * gain * fill,
+          corner.fracture ? 2.55 : 4,
+        );
+        if (far > 0 && visible) air?.add(p, this.color, 0.14 * far * gain, 2.38, 0, 2.45, 1.61);
         if (!visible) continue;
         this.local(
           p,
@@ -934,7 +948,7 @@ export class LocalLightGrid {
         this.reflect(
           viewer,
           this.position,
-          this.color,
+          this.grip,
           power * (this.mood === "frost" ? 0.46 : 1.18),
           1.28,
           4.5,

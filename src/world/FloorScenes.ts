@@ -28,6 +28,7 @@ interface Floor {
   fires: readonly { root: THREE.Object3D }[];
   salvage: THREE.Material;
   litter: THREE.Material;
+  rim: (x: number, z: number, yaw: number) => void;
   site: (site: ScenePlace, object: THREE.Object3D) => void;
   contact: THREE.Texture;
   add: (mesh: THREE.Mesh) => void;
@@ -397,6 +398,7 @@ export function dressFloor(floor: Floor) {
           },
           variant,
         );
+        floor.rim(p.x - 0.62 * Math.sin(facing), p.z - 0.62 * Math.cos(facing), facing);
         floor.solid(box, next);
         debris.trail(p.x, p.z, facing, kind);
         debris.endCell(p.x, p.z);
@@ -432,6 +434,31 @@ export function dressFloor(floor: Floor) {
     // Contact shadows are already attached to the actual feet. Loose
     // fragments trace movement without the old straight twin brush marks.
     mark(x, z, 1.56, 1.44, yaw, 0x100b06);
+  }
+  // Opposing pools mark the extent of the room from either doorway. Offset
+  // them from the centreline so a doorway never becomes a bright rectangle.
+  for (const room of dungeon.rooms) {
+    if (room.role !== "room") continue;
+
+    const side = room.id % 2 ? 1 : -1;
+    for (const horizontal of [true, false])
+      for (const sign of [-1, 1]) {
+        const dx = horizontal ? sign : 0,
+          dz = horizontal ? 0 : sign;
+        // The corners of cruciform and octagonal rooms are solid. Walk
+        // inward along the shoulder until the source sits over open floor.
+        for (let step = Math.floor((horizontal ? room.width : room.height) / 2); step > 0; step--) {
+          const cell = {
+            x: room.center.x + dx * step + dz * side,
+            y: room.center.y + dz * step - dx * side,
+          };
+          if (!dungeon.grid[cell.y]?.[cell.x]) continue;
+          const p = gridToWorld(dungeon, cell, tile);
+          const inset = Math.min(2.6, Math.max(0, step - 2) * 1.9);
+          floor.rim(p.x - dx * inset, p.z - dz * inset, Math.atan2(-dx, -dz));
+          break;
+        }
+      }
   }
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
