@@ -131,6 +131,7 @@ export class FloorLitter extends SceneGeometry {
     // Dark oxide tends to disappear into the iron floor at a grazing angle.
     if (this.mood === "iron" && base === rust) size *= 1.32;
     if (this.mood === "fungal" && base === leaf) size *= 1.24;
+    if (this.mood === "verdant" && base === leaf) size *= crop ? 1.63 : 1.18;
     const turn = diagonal + (r.chance(0.5) ? Math.PI : 0) + (r.next() - 0.5) * 0.74;
     this.stamp(
       slot,
@@ -146,7 +147,9 @@ export class FloorLitter extends SceneGeometry {
           ? 0xd1e4f6
           : this.mood === "fungal"
             ? 0xd4e8bc
-            : 0xe7dfd6,
+            : this.mood === "verdant" && base === leaf
+              ? 0xdfff9c
+              : 0xe7dfd6,
       false,
       crop,
     );

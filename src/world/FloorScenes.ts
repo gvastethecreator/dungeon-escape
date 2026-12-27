@@ -8,6 +8,7 @@ import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
+import { LivingGrowth } from "./LivingGrowth";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -41,6 +42,7 @@ interface Floor {
 type Stone = { x: number; z: number; index: number; dx: number; dz: number; age: number };
 
 export class FloorScenes {
+  growth?: LivingGrowth;
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -54,6 +56,7 @@ export class FloorScenes {
     if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 9) return;
     this.lastX = x;
     this.lastZ = z;
+    this.growth?.around(x, z);
     for (const batch of this.batches) batch.around(x, z);
   }
   private readonly moving = new Set<Stone>();
@@ -145,6 +148,7 @@ export function dressFloor(floor: Floor) {
   const places = scenePlaces(dungeon, tile);
   const effects = new FloorScenes(dungeon, tile, floor.salvage, cells.length);
   const debris = new FloorLitter(mood, rng);
+  if (mood === "fungal" || mood === "verdant") effects.growth = new LivingGrowth(mood);
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
@@ -204,6 +208,8 @@ export function dressFloor(floor: Floor) {
     }
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
+    if (effects.growth && walls.length && !mouth && !mask)
+      effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
     if (!hazard && (walls.length || pile)) {
       const sides = walls.length ? walls : directions;
       for (const [dx, dz] of sides) {
@@ -246,6 +252,8 @@ export function dressFloor(floor: Floor) {
   }
   for (const pickup of floor.pickups) {
     if (!pickup.available) continue;
+    if (effects.growth && "kind" in pickup && pickup.kind === "key")
+      effects.growth.plinth(pickup.object.position);
     const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
     reserved.add(y * dungeon.width + x);
   }
@@ -347,6 +355,7 @@ export function dressFloor(floor: Floor) {
     variants.set(kind, variant + 1);
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
+    if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
     const scene =
       mood === "backrooms"
         ? {
@@ -355,6 +364,12 @@ export function dressFloor(floor: Floor) {
             wicks: [],
           }
         : abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
+    if (mood === "fungal" && !entry)
+      effects.growth?.furnishings(
+        anchor.matrix,
+        variant,
+        kind === "altar" ? scene.bounds[0] : undefined,
+      );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     anchor.userData.wicks = scene.wicks;
@@ -419,6 +434,8 @@ export function dressFloor(floor: Floor) {
         if (!free(next) || !keepsNeighboursJoined(room, next, clear)) continue;
         const p = gridToWorld(dungeon, next, tile);
         const wall = directions.find(([dx, dz]) => !dungeon.grid[next.y + dz]?.[next.x + dx]);
+        if (mood === "verdant" && wall)
+          effects.growth?.timber(kind, p, Math.atan2(-wall[0], -wall[1]));
         const box = groups.fixture(
           {
             kind,
@@ -465,6 +482,7 @@ export function dressFloor(floor: Floor) {
               groups.overturnedChair(u, v, angle, variant);
               fallenChair = false;
             } else groups.remnants(props, u, v, angle, room.id + step + (side + 1));
+            if (mood === "verdant") effects.growth?.shoulder(u, v, angle, side);
             mark(u, v, 1.96, 1.48, angle, 0x140f0d);
             debris.trail(u, v, angle, "store");
             debris.endCell(u, v);
@@ -516,6 +534,10 @@ export function dressFloor(floor: Floor) {
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
+  if (effects.growth) {
+    effects.growth.gate(dungeon, tile, props, floor.site);
+    floor.add(effects.growth.build());
+  }
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

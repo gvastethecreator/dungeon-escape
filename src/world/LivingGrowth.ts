@@ -1,0 +1,340 @@
+import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { DungeonData, GridCell } from "../dungeon/types";
+import { gateApproach } from "./GatePassage";
+import { salvagePart } from "./AbandonedPlaces";
+import type { SceneGeometry } from "./SceneGeometry";
+import type { ScenePlace } from "./ScenePlaces";
+import { trailingIvy } from "./TrailingIvy";
+
+const { sin, cos } = Math;
+
+// A bracket grows out of the wall along +Z. Its rippled lip rolls back
+// underneath into radial gills. Only the thin growing edge is luminous.
+function bracket() {
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const bands = [
+    [0, 0.28, 0x281621],
+    [0.29, 0.26, 0x63303a],
+    [0.54, 0.18, 0x532339],
+    [0.61, 0.15, 0x91454b],
+    [0.8, 0.09, 0x572037],
+    [0.9, 0.03, 0xa58141],
+    [0.99, 0, 0xdbff87],
+    [1, -0.047, 0xabdf52],
+    [0.94, -0.08, 0x7fab34],
+    [0.44, -0.27, 0x56752f],
+    [0, -0.47, 0x241525],
+  ];
+  const tint = new THREE.Color();
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32 - 0.5) * 3.42;
+    const reach = 1 + 0.075 * sin(a * 7) + 0.047 * cos(13 * a);
+    for (const [j, [r, h, color]] of bands.entries()) {
+      const y = h + r * (0.12 * cos(4 * a) + 0.062 * sin(11 * a));
+      positions.push(sin(a) * reach * r, y, cos(a) * r * reach * 0.69);
+      tint.setHex(color).multiplyScalar(j >= 8 && i % 2 ? 0.24 : 0.83 + 0.17 * cos(i * 2.4 + j));
+      colors.push(tint.r, tint.g, tint.b);
+      if (i && j) {
+        const p = i * bands.length + j,
+          q = p - bands.length;
+        indices.push(q - 1, q, p, p, p - 1, q - 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+// Leave the smaller stubs cold. Read the tallest wick from the scanned wax.
+function gateVotives(
+  gate: THREE.Matrix4,
+  yaw: number,
+  props: SceneGeometry,
+  site: (place: ScenePlace, object: THREE.Object3D) => void,
+) {
+  const wax = salvagePart("candles"),
+    p = wax.getAttribute("position");
+  const tip = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > tip.y) tip.fromBufferAttribute(p, i);
+  for (const side of [-1, 1]) {
+    const anchor = new THREE.Object3D();
+    anchor.position.set(side * 1.44, side < 0 ? 2.02 : 0.532, 0.575).applyMatrix4(gate);
+    anchor.rotation.y = yaw + side * 0.24;
+    anchor.scale.setScalar(side < 0 ? 0.75 : 0.64);
+    anchor.updateMatrix();
+    props.append(wax, anchor.matrix, 0xffefce);
+    anchor.userData.wicks = [tip];
+    site({ kind: "table", x: anchor.position.x, z: anchor.position.z, yaw }, anchor);
+  }
+  props.endCell(gate.elements[12], gate.elements[14]);
+}
+
+export class LivingGrowth {
+  readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
+  private readonly poses: THREE.Matrix4[] = [];
+
+  private shelves(frame: THREE.Matrix4, size: number, count: number) {
+    const pose = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const r = size * (1 - 0.13 * i);
+      pose.position.set(size * 0.84 * sin(i * 4), i * size * 0.58, -0.025);
+      pose.rotation.set(0.12 * cos(i * 5), 0.08 * sin(i), 0.19 * sin(i * 11));
+      pose.scale.setScalar(r);
+      pose.updateMatrix();
+      this.poses.push(pose.matrix.clone().premultiply(frame));
+    }
+  }
+
+  wall(
+    dungeon: DungeonData,
+    tile: number,
+    cell: GridCell,
+    walls: readonly (readonly [number, number])[],
+    rim: (x: number, z: number, yaw: number) => void,
+  ) {
+    const { x: i, y: j } = cell;
+    const index = j * dungeon.width + i;
+    const corridor = dungeon.topology?.corridors[index];
+    const seed = i * 73 + j * 107;
+    if (corridor ? seed % 5 : seed % 3) return;
+    const [dx, dz] = walls[seed % walls.length]!;
+    const yaw = Math.atan2(-dx, -dz),
+      p = gridToWorld(dungeon, cell, tile);
+    const x = p.x + (dx * tile) / 2,
+      z = p.z + (dz * tile) / 2;
+    if (this.mood === "verdant") {
+      if (corridor) rim(p.x + dx * tile * 0.29, p.z + dz * tile * 0.29, yaw);
+      const frame = new THREE.Matrix4().makeRotationY(yaw);
+      const length = 0.77 + 0.28 * cos(seed);
+      this.ivy(frame.setPosition(x, length * 1.08, z), length, 0.31 * sin(seed));
+      this.ivy(
+        frame.setPosition(x, 0.004, z),
+        corridor ? 0.36 : length * 0.72,
+        -0.94,
+        -Math.PI / 2,
+      );
+      if (!corridor && seed % 2) {
+        frame.setPosition(x + dz * 0.22, 0.66, z - dx * 0.22);
+        this.ivy(frame, 0.61, 0.55);
+      }
+      return;
+    }
+    if (!corridor) {
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.09, z);
+      this.shelves(frame, 0.21 + 0.06 * sin(seed), 2 + (seed % 4));
+      this.shelves(new THREE.Matrix4().makeTranslation(0.31, 0.04, 0).premultiply(frame), 0.124, 2);
+      this.lights.push({
+        position: new THREE.Vector3(0.11, 0.21, 0.32).applyMatrix4(frame),
+        tint: 0xbdde73,
+        power: 1.22,
+      });
+      return;
+    }
+    const h = 0.87 + 0.56 * sin(seed);
+    const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, h, z);
+    this.shelves(frame, 0.16 + 0.04 * cos(seed * 7), 3 + (seed % 3));
+    this.lights.push({
+      position: new THREE.Vector3(0, 0.09, 0.28).applyMatrix4(frame),
+      tint: 0xbade6f,
+      power: 2.15,
+    });
+  }
+
+  constructor(private readonly mood: "verdant" | "fungal") {}
+
+  private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
+    const pose = new THREE.Object3D();
+    pose.scale.set(Math.min(1, length), length, Math.min(1, length));
+    pose.rotation.set(pitch, 0, lean);
+    pose.updateMatrix();
+    this.poses.push(pose.matrix.premultiply(frame));
+  }
+
+  // The centre of every fan sits in the soil. A low reflection strikes
+  // the sides of the furniture without bleaching the upper half.
+  private rosette(frame: THREE.Matrix4, size: number) {
+    for (let i = 0; i < 4; i++) {
+      const fan = new THREE.Matrix4()
+        .makeRotationY(i * 1.72)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.24 - 0.18 * sin(i * 4)))
+        .premultiply(frame);
+      this.shelves(fan, size * (1 - 0.17 * i), 1);
+    }
+    this.lights.push({
+      position: new THREE.Vector3(0, 0.21, 0.12).applyMatrix4(frame),
+      tint: 0xa9e5a7,
+      power: 1.64,
+    });
+  }
+
+  furnishings(frame: THREE.Matrix4, variant: number, altar?: THREE.Box3) {
+    if (altar) {
+      // Use the settled stone centre, including its random lateral offset.
+      const centre = altar.getCenter(new THREE.Vector3());
+      const face = frame.clone().setPosition(centre.x, 0, centre.z);
+      this.shelves(new THREE.Matrix4().makeTranslation(0, 0.34, 0.36).premultiply(face), 0.203, 4);
+      this.shelves(
+        new THREE.Matrix4().makeTranslation(-0.18, 0.18, 0.405).premultiply(face),
+        0.145,
+        2,
+      );
+    }
+    this.rosette(
+      new THREE.Matrix4()
+        .makeTranslation(variant % 2 ? -0.11 : 0.13, 0.012, 0.63)
+        .premultiply(frame),
+      0.186,
+    );
+  }
+
+  plinth({ x, z }: THREE.Vector3) {
+    const frame = new THREE.Matrix4();
+    if (this.mood === "verdant") {
+      for (const side of [-1, 1]) {
+        frame
+          .makeRotationY(side < 0 ? Math.PI : 0)
+          .setPosition(x + 0.18 * side, 0.418, z + side * 0.32);
+        this.ivy(frame, 0.384, side * 0.32);
+        frame.setPosition(x + 0.14 * side, 0.006, z + side * 0.26);
+        this.ivy(frame, 0.52, 0.85, -Math.PI / 2);
+        this.ivy(frame, 0.38, -0.25, -Math.PI / 2);
+      }
+      return;
+    }
+    // Keep every shelf below the seal and rooted in a carved side panel.
+    for (const side of [-1, 1]) {
+      frame
+        .makeRotationY(side < 0 ? Math.PI : 0)
+        .setPosition(x + side * 0.09, 0.14, z + side * 0.276);
+      this.shelves(frame, side < 0 ? 0.127 : 0.092, 3);
+    }
+    this.rosette(frame.makeRotationY(-2.18).setPosition(x - 0.29, 0.012, z - 0.32), 0.15);
+  }
+
+  shoulder(x: number, z: number, yaw: number, side: number) {
+    const foot = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
+    this.ivy(foot, 0.69 + 0.156 * sin(x + z), side * 0.82, -Math.PI / 2);
+    this.ivy(foot, 0.42, -side * 0.51, -Math.PI / 2);
+  }
+
+  timber(kind: ScenePlace["kind"], cell: { x: number; z: number }, yaw: number) {
+    const cabinet = kind === "archive" || kind === "altar";
+    if (!cabinet && kind !== "workbench" && kind !== "table") return;
+    // Match the front edge of the upright carved oak in RoomGroups.
+    const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(cell.x, 0, cell.z);
+    const edge = (x: number) =>
+      new THREE.Matrix4()
+        .makeTranslation(x, cabinet ? 1.78 : 1.22, cabinet ? -0.425 : -0.52)
+        .premultiply(frame);
+    this.ivy(edge(cabinet ? -0.31 : 0.57), cabinet ? 1.07 : 0.82, -0.13);
+    this.ivy(edge(cabinet ? -0.36 : 0.61), 0.49, 0.32);
+  }
+
+  arrival(frame: THREE.Matrix4) {
+    // The arrival seat is pulled 34 cm away from its wall cell.
+    const wall = (x: number, y: number) =>
+      new THREE.Matrix4().makeTranslation(x, y, -1.54).premultiply(frame);
+    if (this.mood === "verdant") {
+      this.ivy(wall(-0.78, 3.38), 1.65, 0.28);
+      this.ivy(wall(-0.8, 3.38), 1.18, -0.36);
+      this.ivy(wall(-0.56, 2.61), 1.26, -0.06);
+      this.ivy(wall(0.72, 2.56), 1.47, 0.22);
+      this.ivy(wall(0.76, 2.56), 0.73, -0.32);
+      // The long shoots have reached the paving and turn towards the light.
+      const foot = new THREE.Matrix4().makeTranslation(-0.32, 0.012, -0.23).premultiply(frame);
+      this.ivy(foot, 0.96, -0.64, -Math.PI / 2);
+      this.ivy(foot, 0.62, 0.33, -Math.PI / 2);
+      this.ivy(foot, 0.85, -1.38, -Math.PI / 2);
+      return;
+    }
+    this.shelves(wall(-0.38, 0.59), 0.32, 5);
+    this.shelves(wall(0.08, 0.35), 0.26, 4);
+    this.shelves(wall(-0.84, 1.31), 0.18, 3);
+    this.shelves(wall(0.36, 0.12), 0.14, 2);
+  }
+
+  gate(
+    dungeon: DungeonData,
+    tile: number,
+    props: SceneGeometry,
+    site: (place: ScenePlace, object: THREE.Object3D) => void,
+  ) {
+    const { yaw } = gateApproach(dungeon);
+    const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
+    const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    if (this.mood === "verdant") {
+      gateVotives(gate, yaw, props, site);
+      for (const side of [-1, 1]) {
+        const ledge = (u: number, y: number) =>
+          new THREE.Matrix4().makeTranslation(side * u, y, 0.64).premultiply(gate);
+        this.ivy(ledge(1.73, 1.97), side < 0 ? 1.1 : 1.61, -0.1 * side);
+        this.ivy(ledge(1.68, 1.97), 0.77, side * 0.18);
+        this.ivy(ledge(1.43, 0.35), 0.32, side * 0.51);
+        this.ivy(ledge(1.51, 0.006), 0.69, side * 0.8, -Math.PI / 2);
+      }
+      return;
+    }
+    for (const side of [-1, 1]) {
+      const base = new THREE.Matrix4().makeTranslation(side * 1.61, 0.013, 0.69).premultiply(gate);
+      this.rosette(base, side < 0 ? 0.19 : 0.26);
+      this.shelves(
+        new THREE.Matrix4().makeTranslation(side * 1.39, 0.083, 0.64).premultiply(gate),
+        0.154,
+        side < 0 ? 3 : 2,
+      );
+      const y = side < 0 ? 1.23 : 0.73;
+      const socket = new THREE.Matrix4().makeTranslation(side * 1.42, y, 0.52).premultiply(gate);
+      this.shelves(socket, 0.21, side < 0 ? 5 : 3);
+      this.lights.push({
+        position: new THREE.Vector3(-side * 0.18, 0.14, 0.44).applyMatrix4(socket),
+        tint: 0xc3f477,
+        power: 4.5,
+      });
+    }
+  }
+
+  private mesh?: THREE.InstancedMesh;
+  // The floor refreshes its nearby sets every three metres. Keep the full
+  // floor sphere for frustum tests, and send only nearby transforms.
+  around(x: number, z: number) {
+    const mesh = this.mesh;
+    if (!mesh) return;
+    mesh.count = 0;
+    for (const pose of this.poses) {
+      const e = pose.elements;
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
+    }
+    mesh.instanceMatrix.clearUpdateRanges();
+    if (mesh.count) {
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  build() {
+    const vine = this.mood === "verdant";
+    const mesh = new THREE.InstancedMesh(
+      vine ? trailingIvy() : bracket(),
+      vine
+        ? new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.87,
+            side: THREE.DoubleSide,
+          })
+        : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      this.poses.length,
+    );
+    mesh.name = vine ? "Trailing ivy" : "Luminous bracket fungi";
+    for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
+    mesh.computeBoundingSphere();
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh = mesh;
+    return mesh;
+  }
+}
