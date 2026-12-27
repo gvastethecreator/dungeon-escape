@@ -1,3 +1,4 @@
+import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -426,6 +427,9 @@ const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
 let torchWall = 0;
+const spill = new THREE.Color();
+let warmth = 0,
+  displayedWarmth = -1;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1133,6 +1137,7 @@ const runIntroDirector = new RunIntroDirector({
     if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
+    if (forcedPlayMoodId) showMetal(forcedPlayMoodId);
     setWelcomeTransitionBusy(false);
     controller.setEnabled(false);
     closeEndOverlay();
@@ -1627,6 +1632,11 @@ function showRunHint() {
       /* Private storage may be disabled. The guide stays available. */
     }
   }
+  if (first)
+    elements.mapToggle.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
+      5400,
+    );
   const text = first
     ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
     : COPY.objective.intro;
@@ -1828,6 +1838,10 @@ function applyAtmosphereFromParams(): void {
 
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
+  if (runSource === "campaign") {
+    document.body.dataset.biomeId = mood.id;
+    runMetal(mood.id);
+  }
   lighting.applyMood(mood);
   povPost.setMood(mood.id);
   playView.setMood(mood);
@@ -3426,6 +3440,8 @@ async function descendFloor(): Promise<DungeonRuntimeState> {
       } else if (nextBiome) {
         recordCampaignBiomeClear(currentMoodId);
         forcedPlayMoodId = nextBiome;
+        showMetal(nextBiome);
+        document.body.dataset.biomeId = nextBiome;
         setGenerationParams(biomeCampaignParams(nextBiome));
         const rootSeed = makeSeed();
         const restore = planGateDescentRestore(domain, resume, {
@@ -3887,6 +3903,15 @@ function frame(now: number): void {
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
     world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
+    world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
+    const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
+    const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
+    warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
+    const step = Math.round(warmth * 16);
+    if (step !== displayedWarmth) {
+      displayedWarmth = step;
+      elements.playHud.style.setProperty("--warmth", String(step / 16));
+    }
   }
 
   followExploration(player);

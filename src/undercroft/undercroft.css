@@ -332,6 +332,7 @@
   inset: 0;
   z-index: -1;
   image-rendering: pixelated;
+  filter: var(--old-metal);
   border-image: url("/assets/ui/relicario/rail.webp") 12 fill/20px repeat;
 }
 @media (max-width: 1300px) {

@@ -1,8 +1,82 @@
-import { listBiomeIds } from "../systems/BiomeIdentity";
+import { restoreMetal, showMetal } from "./Patina";
+import { parseBiomeId, listBiomeIds } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
 export function lightThreshold(welcome: HTMLElement) {
+  restoreMetal();
+  document.addEventListener("animationstart", (event) => {
+    if (
+      event.animationName !== "fracture" ||
+      !(event.target instanceof HTMLElement) ||
+      motion.matches
+    )
+      return;
+    const surface = event.target;
+    const box = surface.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const fracture = surface
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === "fracture");
+    if (!fracture) return;
+    const duration = fracture.effect?.getTiming().duration;
+    if (typeof duration !== "number") return;
+    const flakes = document.createElement("div");
+    flakes.className = "material-flakes";
+    flakes.setAttribute("aria-hidden", "true");
+    const small = duration <= 230;
+    const shape = document.body.dataset.metal;
+    const ash = shape === "molten" || shape === "ash";
+    const wet = shape === "sunken";
+    const splinter = shape === "frost" || shape === "obsidian";
+    const leaf = shape === "verdant" || shape === "grim";
+    const paper = shape === "backrooms";
+    const count = small ? 7 : 22;
+    for (let i = 0; i < count; i++) {
+      const flake = document.createElement("i");
+      const t = ((i * 73 + 35) % 101) / 100;
+      const x = i % 2 ? t : i % 4 ? 0 : 1;
+      const y = i % 2 ? (i % 4 === 1 ? 1 : 0) : t;
+      const size = (small ? 2 : 4) + (i % 5);
+      flake.style.left = box.left + x * box.width + "px";
+      flake.style.top = box.top + y * box.height + "px";
+      flake.style.width = size + "px";
+      flake.style.height =
+        (ash
+          ? size * 0.56
+          : splinter
+            ? size * 2.25
+            : paper
+              ? size * 0.4
+              : wet
+                ? size * 1.25
+                : size * 0.82) + "px";
+      if (leaf) flake.style.borderRadius = "80% 0";
+      if (splinter) flake.style.clipPath = "polygon(0 10%,100% 0,72% 100%)";
+      flakes.append(flake);
+      const dx = ((i % 3) - 1) * (7 + (leaf || paper ? 40 : 17) * t),
+        dy = (ash ? -1 : 1) * (small ? 14 : 32) * (1 + t);
+      flake.animate(
+        [
+          { opacity: 0 },
+          { opacity: 1, offset: 0.2 },
+          {
+            opacity: 0,
+            transform: "translate(" + dx + "px," + dy + "px) rotate(" + (50 + i * 33) + "deg)",
+          },
+        ],
+        {
+          delay: t * duration * 0.32,
+          duration: duration * (0.65 - 0.2 * t),
+          easing: ash || paper ? "ease-out" : "ease-in",
+          fill: "both",
+        },
+      );
+    }
+    document.body.append(flakes);
+    const clear = () => flakes.remove();
+    void fracture.finished.then(clear, clear);
+  });
   const canvas = document.createElement("canvas");
   canvas.className = "hall-light";
   canvas.setAttribute("aria-hidden", "true");
@@ -125,6 +199,7 @@ export function lightThreshold(welcome: HTMLElement) {
   const changes = new MutationObserver(() => {
     sync();
     const next = panel();
+    if (!welcome.hidden && picker.hidden) showMetal();
     if (!welcome.hidden && (!visible || next !== current)) turnPanel(next, next === home);
     visible = !welcome.hidden;
     current = next;
@@ -157,9 +232,9 @@ export function lightThreshold(welcome: HTMLElement) {
       e.target instanceof Element && e.target.closest<HTMLElement>(".biome-picker-option");
     if (!target) return;
     const style = getComputedStyle(target);
+    showMetal(parseBiomeId(target.dataset.biomeId) ?? undefined);
     welcome.style.setProperty("--vista-focus", style.getPropertyValue("--vista-focus"));
     welcome.style.setProperty("--wall", style.getPropertyValue("--vista"));
-    welcome.style.setProperty("--cast", style.getPropertyValue("--biome-hover"));
   };
   welcome.addEventListener("pointerover", light);
   welcome.addEventListener("focusin", light);
@@ -168,15 +243,6 @@ export function lightThreshold(welcome: HTMLElement) {
     (e) => {
       if (motion.matches || !(e.target instanceof Element) || !e.target.closest("button")) return;
       struck = performance.now();
-      home.animate(
-        [
-          { rotate: "0deg" },
-          { rotate: "-1deg", translate: "0 4px" },
-          { rotate: ".5deg" },
-          { rotate: "0deg", translate: "0" },
-        ],
-        220,
-      );
     },
     true,
   );
@@ -300,7 +366,7 @@ export function turnPanel(target: HTMLElement, back = false) {
       maskImage: 'url("/assets/ui/relicario/fracture.webp")',
       maskSize: "100% 1600%",
       maskPosition: "0 " + ((6 - i) * 100) / 15 + "%",
-      translate: side * (6 - i) * 4 + "px 0",
+
       easing: "steps(1, end)",
       opacity: 0.55 + 0.075 * i,
     })),

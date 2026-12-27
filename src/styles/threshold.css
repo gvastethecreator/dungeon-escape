@@ -8,10 +8,10 @@
   white-space: nowrap;
   text-align: center;
   text-shadow: none;
-  background: #bd9d7e url("/assets/ui/relicario/patina.webp") repeat;
+  background: var(--quiet) url("/assets/ui/relicario/patina.webp") repeat;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px #452c22) drop-shadow(0 4px 5px #000);
+  filter: drop-shadow(0 4px 5px #000);
 }
 .iron-sign:after {
   content: "";
@@ -34,16 +34,6 @@
 }
 .welcome-content:has(.welcome-save:not([hidden])) .welcome-brand {
   top: calc(50% - 366px);
-}
-@keyframes suspend {
-  from {
-    opacity: 0;
-    transform: perspective(900px) rotateX(-30deg) rotate(-4deg) translateY(-13%);
-  }
-  65% {
-    opacity: 1;
-    transform: perspective(900px) rotateX(5deg) rotate(1deg);
-  }
 }
 .welcome-home:after {
   content: "";
@@ -98,7 +88,7 @@
   background:
     linear-gradient(0deg, #090604a1, #0c070711),
     var(--wall, none) var(--vista-focus, center)/cover,
-    #100c0a;
+    var(--ground);
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -113,21 +103,15 @@
   display: none;
 }
 #welcome-content:has(#welcome-biome-picker:not([hidden])) {
-  background: radial-gradient(
-    ellipse at center,
-    transparent 42%,
-    color-mix(in srgb, var(--cast, #f5a250) 27%, transparent)
-  );
+  background-color: color-mix(in srgb, var(--ground) 50%, transparent);
+  transition: background-color 200ms;
 }
 .welcome-biome-picker:before {
-  filter: drop-shadow(0 5px 16px #000)
-    drop-shadow(0 0 16px color-mix(in srgb, var(--cast, #b08167) 30%, transparent));
-  transition: filter 0.2s;
+  transition: background-color 200ms;
 }
 .welcome-screen .welcome-menu__item:active,
 .options-menu .pause-command:active,
 .end-actions button:active {
-  translate: 0 5px;
   filter: brightness(0.7);
 }
 .threshold-seam {
@@ -139,14 +123,7 @@
   z-index: 249;
   pointer-events: none;
   transform-origin: left center;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #995340 20%,
-    #dca88c 50%,
-    #995340 80%,
-    transparent
-  );
+  background: var(--line);
 }
 .threshold {
   position: fixed;
@@ -188,7 +165,7 @@
 }
 .boot-screen #boot-status,
 .scene-loader .scene-loader__text {
-  color: #d0b795;
+  color: var(--quiet);
   font: 18px var(--font-pixel);
   letter-spacing: 0;
   text-transform: none;
@@ -212,26 +189,23 @@
   }
 }
 [data-engine-mode="play"][data-pause-pane="settings"] #options-title {
-  color: #eee2ce;
+  color: var(--ink);
 }
 [data-pause-pane="settings"]
   .settings-pages
   button[aria-pressed="false"]:not(:hover, :focus):before {
-  filter: grayscale(0.85);
+  filter: var(--old-metal) brightness(0.9);
 }
 .end-overlay[data-end="dead"] {
-  background: radial-gradient(ellipse at center, #330404 0%, #120405 52%, #040001 82%);
+  background: color-mix(in srgb, var(--ground), #460606 24%);
   animation: arrive 0.24s ease-out;
 }
-.end-overlay[data-end="dead"] .end-card {
-  animation: suspend 0.24s ease-out both;
-}
 .end-overlay[data-end="won"] {
-  background: #100c0a;
+  background: var(--ground);
   animation: arrive 0.18s ease-out;
 }
 [data-end="won"] .end-stage {
-  background: #100c0a;
+  background: var(--ground);
   animation: arrive 0.24s ease-out;
 }
 [data-end="won"] .end-stage:after {
@@ -243,8 +217,21 @@
     radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
 }
-[data-end="won"] .end-card {
-  animation: settle 0.22s ease-out both;
+@media (prefers-reduced-motion: no-preference) {
+  .end-overlay:not([hidden]) .end-card {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
+    animation: gather 220ms steps(7, end);
+  }
+  @keyframes gather {
+    from {
+      mask-position: 0 46.66667%;
+      opacity: 0.45;
+    }
+    to {
+      mask-position: 0 0;
+      opacity: 1;
+    }
+  }
 }
 [data-end="won"] .relic-crest {
   filter: var(--old-metal) drop-shadow(0 3px #281208);
@@ -293,10 +280,10 @@
 }
 
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) #welcome-content {
-  box-shadow: inset 0 0 15vh color-mix(in srgb, var(--cast) 47%, transparent);
+  box-shadow: inset 0 0 15vh var(--ground);
 }
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) .welcome-biome-picker:before {
-  filter: drop-shadow(0 5px 14px #000) drop-shadow(0 0 20px var(--cast));
+  filter: var(--old-metal) drop-shadow(0 5px 14px #000);
 }
 @media (prefers-reduced-motion: no-preference) {
   .scene-fade:not(.is-opaque):not([hidden]) {
@@ -384,7 +371,7 @@ body[data-biome-id] .scene-loader {
   }
   :is(.play-objective, .pickup-feedback, .status-chip, .interaction-prompt, .biome-event-status) {
     --ash-time: 200ms;
-    --pull: 9px;
+    --pull: 4px;
   }
   .welcome-biome-picker,
   .welcome-profile,
@@ -464,8 +451,8 @@ body[data-biome-id] .scene-loader {
     }
     100% {
       mask-position: 0 100%;
-      translate: 0 var(--pull, 26px);
-      filter: sepia(0.87) brightness(0.54);
+      opacity: 0;
+      translate: var(--pull, 5px) var(--drift);
     }
   }
 }
@@ -486,5 +473,25 @@ body[data-biome-id] .scene-loader {
       opacity: 0;
       pointer-events: none;
     }
+  }
+}
+
+.material-flakes {
+  position: fixed;
+  inset: 0;
+  z-index: 198;
+  pointer-events: none;
+}
+.material-flakes i {
+  position: absolute;
+  background: var(--metal-mid);
+  clip-path: polygon(0 0, 100% 25%, 65% 100%, 15% 75%);
+}
+.material-flakes i:nth-child(3n) {
+  background: var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .material-flakes {
+    display: none;
   }
 }

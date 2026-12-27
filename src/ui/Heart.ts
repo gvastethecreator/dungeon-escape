@@ -1,3 +1,4 @@
+import { mounting } from "./Patina";
 const skips = [1.02, 0.47, 1.23, 0.86, 1.57, 0.45, 0.96];
 const spike = (time: number, at: number, width: number) =>
   Math.max(0, 1 - Math.abs(time - at) / width);
@@ -15,6 +16,7 @@ export class Heart {
   private painted = -1;
   private drops = 0;
   private dying = false;
+  private metal = mounting();
   private sheet = new Image();
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -24,6 +26,7 @@ export class Heart {
   setHealth(value: number, initial: boolean) {
     if (initial) {
       this.age = this.clock = this.strength = 0;
+      this.metal = mounting();
       this.shown = value;
       this.next = 0;
       this.dying = false;
@@ -79,20 +82,54 @@ export class Heart {
     const squeeze = small * (spike(a, 0.09, 0.09) + 0.67 * spike(a, 0.255, 0.1));
     // Columns squeeze the ventricles. Rows contract the atria independently.
     // The lower half contains the same poses with dried tissue.
-    const ventricle = Math.round(squeeze * 10);
-    const atrium = Math.round(small * spike(a, 0.04, 0.08) * 3);
+    const ventricle = Math.round(squeeze * 16);
+    const atrium = Math.round(small * spike(a, 0.135, 0.12) * 4);
     const bleed = !reduce && (this.drops > 0 || (low && !this.dying && !this.healing));
     const level = Math.round(this.shown * 0.9);
-    const id = level * 44 + atrium * 11 + ventricle;
+    const id = level * 85 + atrium * 17 + ventricle;
     if (!bleed && !this.healing && id === this.painted) return;
     this.painted = bleed || this.healing ? -1 : id;
     const sx = ventricle * 88,
       sy = atrium * 100;
     const c = this.canvas.getContext("2d")!;
     c.clearRect(0, 0, 88, 124);
-    const y = level === 90 ? 0 : level === 0 ? 96 : 92 - level;
-    if (y) c.drawImage(this.sheet, sx, sy + 400, 88, y, 0, 0, 88, y);
+    const y = level === 90 ? 0 : level === 0 ? 96 : 91 - level;
+    if (y) c.drawImage(this.sheet, sx, sy + 500, 88, y, 0, 0, 88, y);
     c.drawImage(this.sheet, sx, sy + y, 88, 100 - y, 0, y, 88, 100 - y);
+    if (low && level > 0) {
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = "#b4152299";
+      c.fillRect(0, y, 88, 100 - y);
+      c.fillStyle = "#762334a8";
+      for (let i = 0; i < 5; i++) {
+        const x = 16 + i * 11;
+        const size = 4 + ((i * 17) % 13);
+        c.fillRect(x, y - size, 2, size);
+        c.fillRect(x - 3, y - size + 1, 3, 2);
+      }
+      c.fillStyle = "#be392a";
+      c.fillRect(0, y, 88, 2);
+      c.globalCompositeOperation = "source-over";
+    }
+    for (let i = 0; i < 2; i++) {
+      c.fillStyle = this.metal[i]!;
+      for (const side of [0, 1]) {
+        c.save();
+        if (side) {
+          c.translate(86, 0);
+          c.scale(-1, 1);
+        }
+        c.beginPath();
+        c.moveTo(6 + i * 2, 51 + i * 5);
+        c.lineTo(18, 64 + i * 2);
+        c.lineTo(19, 69 + i);
+        c.lineTo(31 - i * 4, 80);
+        c.lineTo(25, 84 - i * 3);
+        c.lineTo(11 + i * 2, 72 - i * 2);
+        c.fill();
+        c.restore();
+      }
+    }
     if (this.healing) {
       c.globalCompositeOperation = "source-atop";
       c.fillStyle = `rgba(255,140,77,${0.35 * this.healing})`;
@@ -114,7 +151,7 @@ export class Heart {
         c.fillStyle = "#b71c25";
         c.fillRect(x - 1, end, 4, 5);
         c.fillRect(x, end - 3, 2, 4);
-        c.fillStyle = "#f38765";
+        c.fillStyle = "#af4431";
         c.fillRect(x, end + 1, 1, 2);
       }
     }

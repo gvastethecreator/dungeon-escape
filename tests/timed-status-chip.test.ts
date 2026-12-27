@@ -29,6 +29,7 @@ test("urgency crosses five seconds even when the rounded label stays unchanged",
   const attributes = new Set<string>();
   const root = {
     hidden: true,
+    dataset: {},
     toggleAttribute(name: string, force: boolean) {
       if (force) attributes.add(name);
       else attributes.delete(name);

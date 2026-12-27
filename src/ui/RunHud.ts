@@ -35,6 +35,7 @@ export class RunHud {
   private shownHazard: HazardSurfaceEffect["kind"] | undefined;
   private runSecond = -1;
   private keysFound = -1;
+  private shells = 0;
   private danger = false;
   private gateOpen = false;
   private gateAnnounced = false;
@@ -109,6 +110,10 @@ export class RunHud {
   syncStatus(update?: WorldUpdate): void {
     const { world } = this.ports;
     const from = update ?? world;
+    if (this.shells !== from.shotgunShells) {
+      this.shells = from.shotgunShells;
+      revealHud(elements.inventory);
+    }
     this.status.sync({
       timeFreeze: from.timeFreezeRemaining,
       luminousWard: from.luminousWardRemaining,

@@ -1,3 +1,4 @@
+import { showMetal } from "./Patina";
 import { isBiomeUnlocked, type PlayerProfile } from "../game/PlayerProfile";
 import { listBiomeIdentities, type BiomeId } from "../systems/BiomeIdentity";
 import { biomeHoverColor, biomeIconSrc } from "../systems/BiomeUi";
@@ -56,6 +57,7 @@ export function renderBiomePicker(
     );
     button.append(icon, label, stars);
     button.addEventListener("click", () => {
+      showMetal(biome.id);
       document.body.dataset.biomeId = biome.id;
       crossThreshold(button);
       select(biome.id);

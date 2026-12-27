@@ -52,6 +52,7 @@ export interface TimedStatusChipPorts {
  * Call `reset()` when a run ends or a map rebinds.
  */
 export class TimedStatusChip {
+  private peak = 0;
   private lastLabel = "";
   private lastActive: boolean | null = null;
   private lastUrgent: boolean | null = null;
@@ -82,6 +83,8 @@ export class TimedStatusChip {
       return;
     }
     if (display.label === this.lastLabel) return;
+    this.peak = Math.max(this.lastLabel ? this.peak : 0, remaining);
+    elements.root.dataset.spent = Math.round(78 * (1 - remaining / this.peak)) + "%";
     this.lastLabel = display.label;
     elements.value.textContent = display.label;
     if ("dateTime" in elements.value) {

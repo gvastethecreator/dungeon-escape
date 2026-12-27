@@ -93,7 +93,7 @@ describe("minimap marker layer", () => {
     const { canvas, calls } = makeCanvasStub();
     drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 });
     expect(calls.filter((c) => c.op === "lineTo")).toHaveLength(16 + 4);
-    expect(calls.some((c) => c.stroke === "#ffffff")).toBe(true);
+    expect(calls.some((c) => c.stroke === "#e4d8c6")).toBe(true);
   });
 
   test("enemy marker paints with the enemy hue", () => {
