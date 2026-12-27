@@ -399,6 +399,8 @@ export function dressFloor(floor: Floor) {
         if (!free(next) || !keepsNeighboursJoined(room, next, clear)) continue;
         const p = gridToWorld(dungeon, next, tile);
         const wall = directions.find(([dx, dz]) => !dungeon.grid[next.y + dz]?.[next.x + dx]);
+        if (mood === "verdant" && wall)
+          effects.growth?.timber(kind, p, Math.atan2(-wall[0], -wall[1]));
         const box = groups.fixture(
           {
             kind,

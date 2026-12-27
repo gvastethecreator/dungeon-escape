@@ -172,6 +172,19 @@ export class LivingGrowth {
     this.rosette(frame.makeRotationY(-2.18).setPosition(x - 0.29, 0.012, z - 0.32), 0.15);
   }
 
+  timber(kind: ScenePlace["kind"], cell: { x: number; z: number }, yaw: number) {
+    const cabinet = kind === "archive" || kind === "altar";
+    if (!cabinet && kind !== "workbench" && kind !== "table") return;
+    // Match the front edge of the upright carved oak in RoomGroups.
+    const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(cell.x, 0, cell.z);
+    const edge = (x: number) =>
+      new THREE.Matrix4()
+        .makeTranslation(x, cabinet ? 1.78 : 1.22, cabinet ? -0.425 : -0.52)
+        .premultiply(frame);
+    this.ivy(edge(cabinet ? -0.31 : 0.57), cabinet ? 1.07 : 0.82, -0.13);
+    this.ivy(edge(cabinet ? -0.36 : 0.61), 0.49, 0.32);
+  }
+
   arrival(frame: THREE.Matrix4) {
     // The arrival seat is pulled 34 cm away from its wall cell.
     const wall = (x: number, y: number) =>
