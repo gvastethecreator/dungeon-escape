@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
+import { PACE } from "../game/PaceTuning";
 import type { ControllerState } from "./FirstPersonController";
 
 const runner = await loadModel("/assets/models/runner.glb");
@@ -33,32 +34,17 @@ export class Runner {
   private tilted = false;
   private readonly legRotation = new THREE.Quaternion();
 
-  // Project the short stride along the view, keeping footwear level while
-  // the hips stay behind the lens. Restore the authored offsets in wide shots.
-  private reach(distance: number, tilt = 0) {
-    this.tilted = tilt !== 0;
-    if (tilt) this.hips.rotation.x = -tilt;
-    for (const { thigh, knee, foot, rest, ankle, side } of this.knees) {
-      foot.scale.set(tilt ? 1.14 : 1, 1, tilt ? 1.18 : 1);
-      thigh.position.y = 0;
-      thigh.position.z = distance * 0.28;
-      const shift = this.direction
-        .set(0, 0, distance * 0.4)
-        .applyQuaternion(this.legRotation.copy(thigh.quaternion).invert());
-      knee.position.setY(-0.258 + shift.y).setZ(shift.z);
-      shift
-        .set(0, 0, distance * 0.32)
-        .applyQuaternion(
-          this.legRotation.multiplyQuaternions(thigh.quaternion, knee.quaternion).invert(),
-        );
-      foot.position.set(0.022 * side, -0.281 + shift.y, shift.z);
-      if (tilt) {
-        ankle.copy(foot.quaternion);
-        foot.rotateY(side * 0.14);
-        rest.copy(thigh.quaternion);
-        thigh.quaternion.premultiply(this.legRotation.copy(this.hips.quaternion).invert());
-        thigh.position.applyQuaternion(this.legRotation);
-      }
+  // Keep the open top of the belt behind the eye without pitching the femurs.
+  private dressLegs(sliding: boolean) {
+    this.tilted = true;
+    this.hips.rotation.x = sliding ? -0.46 : -0.36;
+    this.legRotation.copy(this.hips.quaternion).invert();
+    for (const { thigh, foot, rest, ankle, side } of this.knees) {
+      rest.copy(thigh.quaternion);
+      thigh.quaternion.premultiply(this.legRotation);
+      ankle.copy(foot.quaternion);
+      foot.scale.set(1.14, 1, 1.18);
+      foot.rotateY(side * 0.14);
     }
   }
   private current?: THREE.AnimationAction;
@@ -114,10 +100,10 @@ export class Runner {
       for (const { thigh, rest, foot, ankle } of this.knees) {
         thigh.quaternion.copy(rest);
         foot.quaternion.copy(ankle);
+        foot.scale.setScalar(1);
       }
       this.tilted = false;
     }
-    if (whole) this.reach(0);
     this.equipment.visible = this.coat.visible = this.hood.visible = whole;
     this.material.lightMapIntensity = parent === this.scene ? 1.35 : 3.4;
   }
@@ -167,8 +153,8 @@ export class Runner {
     if (wallJump) this.wall = true;
     if (p.grounded) this.wall = false;
     this.landing = landed ? 0.26 : Math.max(0, this.landing - dt);
-    // Wait until the entire toe and instep clear the bottom of the lens.
-    if (!visible || (!p.sliding && p.lookPitch > (p.moving ? -1.02 : -0.96))) {
+    // Cull only once even a raised toe is below the frustum.
+    if (!visible || (!p.sliding && p.lookPitch - (camera.fov * Math.PI) / 360 > -0.96)) {
       for (const leg of this.knees) leg.step = -1;
       this.root.visible = false;
       return;
@@ -192,18 +178,20 @@ export class Runner {
     else if (name === "stand" || name === "crouch") time %= action.getClip().duration;
     this.sample(name, time, dt, phase);
     this.root.rotation.y = Math.PI + p.lookYaw;
-    const scale = THREE.MathUtils.clamp((camera.position.y - p.jumpHeight) / 1.52, 0.44, 1);
-    const ahead = -(p.sliding ? 0.39 : 0.405) * scale;
+    // Use the controller's height. Breathing, shake and head bob move the eye only.
+    const height = p.position.y - p.jumpHeight - PACE.slide.crouch * p.slideDepth;
+    const scale = THREE.MathUtils.clamp(height / 1.52, 0.44, 1);
+    const behind = (p.sliding ? 0.17 : 0.235) * scale;
     // Below the knee the torch cone clears the shrunken first-person mesh.
     // Return more of its diffuse bounce as the eye approaches the lit floor.
     const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
     this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4) * bounce;
-    this.reach(p.sliding ? 0.26 : 0.77 + 0.18 * p.slideDepth, p.sliding ? 0.46 : 0.36);
+    this.dressLegs(p.sliding);
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(
-      p.position.x - Math.sin(p.lookYaw) * ahead,
+      p.position.x + Math.sin(p.lookYaw) * behind,
       0.951 * this.root.scale.y + p.jumpHeight,
-      p.position.z - Math.cos(p.lookYaw) * ahead,
+      p.position.z + Math.cos(p.lookYaw) * behind,
     );
     // Contact starts at the same half-cycle crossing that emits a footstep.
     // Pin the sole in world space until heel lift, then roll into the swing.
