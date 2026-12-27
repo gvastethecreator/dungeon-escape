@@ -1744,12 +1744,13 @@ export class StaticDungeonScene {
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
         const memorial = kind === "pillar" && this.activeMood.id === "grim";
-        const shape = ice ? kind + variant : kind;
+        const broken = memorial && room.role === "exit" && cell.y < room.center.y;
+        const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
           const template = memorial
-            ? grimPillar()
+            ? grimPillar(broken)
             : service
               ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
               : furniture

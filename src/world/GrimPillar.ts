@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { salvageMaterial, salvagePart } from "./AbandonedPlaces";
 
-export function grimPillar() {
+export function grimPillar(broken: boolean) {
   const root = new THREE.Group();
   function course(
-    piece: "lintel" | "column",
+    piece: "lintel" | "column" | "bones",
     y: number,
     width: number,
     height: number,
@@ -23,6 +23,11 @@ export function grimPillar() {
   }
   course("lintel", 0, 1.02, 0.36);
   course("column", 0.26, 0.74, 1.29);
+  if (broken) {
+    course("lintel", 1.35, 0.88, 0.29, false, -0.16);
+    course("bones", 1.56, 0.65, 0.24, false, 0.47);
+    return root;
+  }
   course("column", 1.3, 0.74, 1.24, true);
   // Bury both fractured ends inside a pair of matching carved collars.
   course("column", 1.41, 0.81, 0.61);
