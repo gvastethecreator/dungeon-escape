@@ -50,6 +50,17 @@ export function strandDebris(
     return true;
   }
 
+  // Leave the landing clear. The current catches loose boards just inside
+  // the first turn, against one shoulder of each opening.
+  for (const door of dungeon.topology?.doorways ?? []) {
+    if (door.roomId !== dungeon.entranceRoomId) continue;
+    const { cell, outDx: dx, outDy: dz } = door;
+    for (const side of [-1, 1]) {
+      const c = { x: cell.x - dx + side * dz, y: cell.y - dz - side * dx };
+      if (strand(c, side * dz, -side * dx)) break;
+    }
+  }
+
   for (const index of wet) {
     const u = index % dungeon.width,
       v = Math.floor(index / dungeon.width);
