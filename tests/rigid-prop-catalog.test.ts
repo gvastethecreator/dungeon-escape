@@ -590,7 +590,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 39,
   reservationsFingerprint: "fnv1a-d3aeefe5",
-  fingerprint: "fnv1a-105c5ac0",
+  fingerprint: "fnv1a-5e0d7e58",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -603,7 +603,7 @@ const SCENE_DOOR_BASELINE = Object.freeze({
     "Runtime left door leaf|1|22",
     "Runtime right door leaf|1|22",
   ],
-  fingerprint: "fnv1a-680c00ae",
+  fingerprint: "fnv1a-b9eb4326",
 });
 
 function runWithDoorCloneCounter(run: () => void): number {

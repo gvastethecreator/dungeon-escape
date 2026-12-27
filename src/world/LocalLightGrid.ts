@@ -765,7 +765,18 @@ export class LocalLightGrid {
       this.spill(dungeon, tile, p, 6.8, 12 * power);
       if (exposed) {
         this.local(p, 22 * power, distance);
-        air?.add(p, this.color, 0.87 * power, 2.16, 0.96 * power, 2.08, p.y, 0, true);
+        air?.add(
+          p,
+          this.color,
+          0.87 * power,
+          2.16,
+          0.96 * power,
+          2.08,
+          p.y,
+          0,
+          true,
+          fire.takeable ? fire.root.position : undefined,
+        );
       }
     }
     const actors = runtime.enemyRuntime?.actors ?? [];

@@ -80,6 +80,7 @@ export interface PovPostFxTslUniformState {
   ports: any;
   volume: any;
   shaft: any;
+  mount: any;
   uCrtEnabled: any;
   uCrtHalation: any;
   uCrtPersistence: any;
@@ -131,6 +132,7 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     ports: uniform(p.volume.ports),
     volume: texture(p.volume.texture),
     shaft: uniform(p.volume.source),
+    mount: uniform(p.volume.mount),
     uCrtEnabled: uniform(1),
     uCrtHalation: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.halation),
     uCrtPersistence: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.persistence),
@@ -385,7 +387,9 @@ function buildCompositeNode(
       fract(slice),
     );
     const openAir = float(1).toVar();
-    const cover = u.shaft.w.abs().mul(smoothstep(0.015, 0.06, max(air.r, max(air.g, air.b))));
+    const cover = max(0, u.shaft.w.negate()).mul(
+      smoothstep(0.015, 0.06, max(air.r, max(air.g, air.b))),
+    );
     If(cover.greaterThan(0), () => {
       for (let k = 1; k <= 5; k++) {
         const hit = u.depth
@@ -405,6 +409,7 @@ function buildCompositeNode(
       u.tint,
       air,
       u.shaft,
+      u.mount,
       value,
       u.threshold,
       u.gateTint,
