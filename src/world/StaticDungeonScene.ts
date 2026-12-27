@@ -803,7 +803,7 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
-      if (mood.id !== "backrooms" && this.decorDensity >= 0.18) {
+      if (this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
         floor.life = new RoomLife(mood.id, floor.ambientBeams);
         this.add(floor.life.mesh);

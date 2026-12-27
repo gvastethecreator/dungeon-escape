@@ -1005,7 +1005,10 @@ export class DungeonWorld {
     if (!enemiesFrozen && activeEnemyRuntime) this.updateDifficulty(enemyPlayer);
     this.dashGuard = Math.max(0, this.dashGuard - delta);
     if (this.phoenixAge >= 0 && this.phoenixAge < 3.25) this.phoenixAge += delta;
-    if (this.dashStartedInput) this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
+    if (this.dashStartedInput) {
+      this.dashGuard = Math.max(this.dashGuard, PACE.dash.guard);
+      this.activeFloorRuntime?.life?.disturb(4.5);
+    }
     this.dashStartedInput = false;
     let resolveGain = 0;
     let collectedKeyId: KeyId | null = null;
@@ -1369,6 +1372,7 @@ export class DungeonWorld {
         this.shotgunFireScratch.shells = this.powers.shotgun.shells;
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
+        this.activeFloorRuntime?.life?.disturb(9);
       } else {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
@@ -2351,6 +2355,7 @@ export class DungeonWorld {
       );
     }
     const gatePosition = this.gateRoot ? this.worldPositionOf(this.gateRoot) : null;
+    this.audioFrame.drip = floor?.life?.takeDrip();
     return projectDungeonAudioFrame(this.audioFrame, {
       fires: this.fireEffects,
       pickups: this.activeFloorRuntime?.pickups ?? [],
