@@ -120,7 +120,7 @@ const desks: Record<ScenePlace["kind"], Fixture> = {
 const leavings: Record<DungeonMoodId, readonly Piece[]> = {
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
-  ash: ["rocks", "planks", "bones"],
+  ash: ["planks", "bones", "boot", "lintel", "rocks", "bag", "planks", "shards"],
   fungal: ["roots", "bones", "shards"],
   frost: ["sacks", "rocks", "bag"],
   verdant: ["roots", "shards", "planks"],
@@ -321,12 +321,15 @@ export class RoomGroups extends SceneGeometry {
         (j === 0 ? 0.43 : 0.31) / span.y,
         (j === 0 ? 1.38 : 0.82) / Math.max(span.x, span.z),
         this.mood === "molten" && part === "bowl" ? 1.54 : Infinity,
+        this.mood === "ash" && part === "boot" ? 1.12 : Infinity,
       );
       const m = new THREE.Matrix4()
         .makeRotationY(index + j * 1.65)
         .scale(new THREE.Vector3(s, s, s))
         .setPosition(j === 0 ? 0 : j === 1 ? -0.49 : 0.56, -box.min.y * s, j === 0 ? -0.15 : 0.38);
-      batch.append(g, m.premultiply(frame), this.mood === "fungal" ? 0x93cf87 : 0xf0dbc0);
+      const burnt = this.mood === "ash" && (part === "planks" || part === "bag");
+      const tint = burnt ? 0x83736c : this.mood === "fungal" ? 0x93cf87 : 0xf0dbc0;
+      batch.append(g, m.premultiply(frame), tint);
     }
     batch.endCell(x, z);
   }
