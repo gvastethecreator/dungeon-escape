@@ -187,7 +187,8 @@ export class ItemBreaks {
     if (this.root.hidden) this.root.hidden = false;
     this.advance(delta);
     if (this.jam > 0) {
-      if (this.jam < 0.063 && this.jam + delta >= 0.063) this.audio.play("metal");
+      if (this.jam < 0.063 && this.jam + delta >= 0.063)
+        this.audio.play("metal", world.gatePosition);
       this.jam += delta;
       if (this.jam > 0.22) this.jam = 0;
     }

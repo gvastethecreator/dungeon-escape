@@ -30,6 +30,8 @@ export interface ResidentFloorRuntime {
   readonly doorBatchRoots: readonly THREE.Group[];
   /** Roots contain only immutable chest body and lid instances for this floor. */
   readonly chestBatchRoots: readonly THREE.Group[];
+  /** Floor-local centres of suspended chains and cages. */
+  readonly hangingIron: readonly THREE.Vector3Like[];
   /** Fires and related LOD/LOS state are authored and updated by one floor only. */
   readonly fires: readonly StaticFireEffect[];
   readonly ceilingBiomeSprites: readonly StaticCeilingBiomeSprite[];
@@ -80,6 +82,8 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   readonly doorBatchRoots: readonly THREE.Group[] = this.mutableDoorBatchRoots;
   private readonly mutableChestBatchRoots: THREE.Group[] = [];
   readonly chestBatchRoots: readonly THREE.Group[] = this.mutableChestBatchRoots;
+  private readonly mutableIron: THREE.Vector3Like[] = [];
+  readonly hangingIron: readonly THREE.Vector3Like[] = this.mutableIron;
   private readonly mutableFires: StaticFireEffect[] = [];
   readonly fires: readonly StaticFireEffect[] = this.mutableFires;
   private readonly mutableCeilingBiomeSprites: StaticCeilingBiomeSprite[] = [];
@@ -170,6 +174,11 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
   registerChestBatchRoot(root: THREE.Group): void {
     this.assertActive();
     this.mutableChestBatchRoots.push(root);
+  }
+
+  registerHangingIron(point: THREE.Vector3Like): void {
+    this.assertActive();
+    this.mutableIron.push(point);
   }
 
   registerFire(fire: StaticFireEffect): void {
@@ -314,6 +323,7 @@ export class ResidentFloorRuntimeOwner implements ResidentFloorRuntime {
       this.mutablePickups.length = 0;
       this.mutableDoorBatchRoots.length = 0;
       this.mutableChestBatchRoots.length = 0;
+      this.mutableIron.length = 0;
       this.mutableFires.length = 0;
       this.mutableCeilingBiomeSprites.length = 0;
       this.mutableUncannyWallRuntime = null;

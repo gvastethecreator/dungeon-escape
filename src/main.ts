@@ -3627,9 +3627,9 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    // Placeholder cues from the installed sound library.
-    if (pickup.kind === "oil") audio.play("torch");
-    else if (pickup.kind === "shell" || pickup.kind === "shell-box") audio.play("metal");
+    if (pickup.kind === "oil") audio.play("torch", pickup.position);
+    else if (pickup.kind === "shell" || pickup.kind === "shell-box")
+      audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
   playGate: () => audio.playGate(world.getAudioFrame().gate),
@@ -3771,13 +3771,13 @@ function stepRun(
     const spent = worldUpdate.collectedPickup?.kind;
     if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
     if (worldUpdate.chestBite) {
-      audio.play("enemyAttack");
+      audio.play("enemyAttack", worldUpdate.chestSound?.position);
       if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
-        if (gateTime < mark && world.gateTime >= mark) audio.play("metal");
+        if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);

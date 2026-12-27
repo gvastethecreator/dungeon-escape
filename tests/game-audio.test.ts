@@ -434,6 +434,9 @@ describe("GameAudio dungeon soundscape", () => {
       createBiquadFilter() {
         return { ...this.createGain(), frequency: parameter(), Q: parameter() };
       }
+      createWaveShaper() {
+        return { ...this.createGain(), curve: null };
+      }
       createDynamicsCompressor() {
         return {
           threshold: parameter(),
@@ -487,7 +490,7 @@ describe("GameAudio dungeon soundscape", () => {
       }
       const isPlayPathAsset =
         trackBackgroundConcurrency &&
-        /\/(?:step-|chest-|door-|damage|pickup-|enemy-|torch-)[^/]+$/.test(url);
+        /\/(?:step-|chest-|door-|damage|pickup-|enemy-|torch-|ancient-|pursuer-)[^/]+$/.test(url);
       if (isPlayPathAsset) {
         activeBackgroundFetches += 1;
         maxBackgroundFetches = Math.max(maxBackgroundFetches, activeBackgroundFetches);
@@ -556,6 +559,22 @@ describe("GameAudio dungeon soundscape", () => {
         queuedAssets: 0,
         backgroundPrefetchActive: false,
       });
+      // The first elite stride can arrive before the pursuer warning finishes.
+      backgroundFetchOrder.length = 0;
+      audio.syncWorld({
+        fires: [],
+        keys: [],
+        enemies: [{ id: "enemy-goblin-0", voice: "goblin", pursuing: true, x: 2, y: 1, z: 0 }],
+        gate: null,
+        moodId: "ancient",
+        pickupKinds: [],
+      });
+      while (audio.getLoadDiagnostics().backgroundPrefetchActive) await Bun.sleep(10);
+      expect(backgroundFetchOrder.slice(0, 2)).toEqual([
+        "ancient-goblin.opus",
+        "pursuer-chain.opus",
+      ]);
+      expect(maxBackgroundFetches).toBe(1);
     } finally {
       audio.dispose();
       globalThis.fetch = originalFetch;

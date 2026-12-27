@@ -3585,6 +3585,16 @@ export class StaticDungeonScene {
       const drop = -new THREE.Box3().setFromObject(template).min.y;
       const maxScaleY = (this.wallHeight - 2.35) / Math.max(0.01, drop);
       const templateName = template.name;
+      const family = template.userData.propFamily;
+      if (family === "hanging-chain" || family === "iron-cage") {
+        for (const { cell, y, scaleY } of cells) {
+          const point = gridToWorld(dungeon, cell, this.tileSize);
+          this.currentResidentFloor!.registerHangingIron({
+            ...point,
+            y: y - drop * Math.min(scaleY ?? 1, maxScaleY) * 0.5,
+          });
+        }
+      }
       const batchKey = `${this.activeMood.id}:${templateName}`;
       let templateBatches = this.runtimeAtmosphereBatches.get(batchKey);
       if (!templateBatches) {

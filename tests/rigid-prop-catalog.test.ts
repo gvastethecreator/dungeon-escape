@@ -890,7 +890,8 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        catalogGeometries: 105,
+        // The twin-barrel pickup has two additional moving parts.
+        catalogGeometries: 107,
         doorGeometries: 6,
         materials: 43,
       });
