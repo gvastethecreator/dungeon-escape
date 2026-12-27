@@ -441,6 +441,10 @@ export class LocalLightGrid {
         );
       }
       if (beam.visible && d <= 16 + reach) this.nearbyBeams.push(beam);
+      if (beam.userData.leak && exposed) {
+        this.position.set(p.x, this.mood === "iron" ? 0.73 : 1.91, p.z);
+        this.local(this.position, this.mood === "iron" ? 7 : 9, d);
+      }
       if (beam.userData.entry && exposed) {
         const iron = this.mood === "iron";
         this.position.set(p.x, profile.height >= 3.5 ? 2.5 : iron ? 1.96 : 1.06, p.z);
@@ -467,7 +471,7 @@ export class LocalLightGrid {
         }
         // Side light at shoulder height catches the silhouette of passers-by.
         this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
-        if (!beam.userData.entry) this.local(this.position, 4.1, d);
+        if (!beam.userData.entry && !beam.userData.leak) this.local(this.position, 4.1, d);
       }
       if (d < 21)
         this.spill(

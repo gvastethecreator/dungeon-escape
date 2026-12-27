@@ -1,7 +1,6 @@
 import * as THREE from "three";
-import type { DungeonData } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
-import { scenePlaces } from "./ScenePlaces";
+import type { ScenePlace } from "./ScenePlaces";
 
 const { sin, cos } = Math;
 const smooth = THREE.MathUtils.smoothstep;
@@ -14,31 +13,25 @@ export class RoomLife {
     new THREE.MeshBasicMaterial(),
     256,
   );
-  readonly sites;
+  readonly sites: (ScenePlace & {
+    y: number;
+    phase: number;
+    wicks: THREE.Vector3[];
+    startled: number;
+    near: boolean;
+    glow: number;
+    tint: number;
+  })[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private last = -1;
   private readonly detailed: boolean;
 
   constructor(
-    dungeon: DungeonData,
-    tile: number,
     private readonly mood: DungeonMoodId,
     private readonly beams: readonly THREE.Object3D[],
   ) {
     this.detailed = mood === "ancient" || mood === "iron" || mood === "fungal";
-    this.sites = scenePlaces(dungeon, tile)
-      .filter((place) => this.detailed || place.kind === "camp")
-      .map((place) => ({
-        ...place,
-        y: place.kind === "camp" ? 0.32 : place.kind === "altar" ? 0.97 : 0.48,
-        phase: Math.abs(sin(place.x * 12.73 + place.z * 3.41)) * 37,
-        wicks: [] as THREE.Vector3[],
-        startled: -100,
-        near: false,
-        glow: 0,
-        tint: 0xff863e,
-      }));
     this.mesh.name = "Hearth and room life";
     this.mesh.userData.warmupVariant = "room-life";
     this.mesh.frustumCulled = false;
@@ -49,15 +42,26 @@ export class RoomLife {
     this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
   }
 
-  registerWicks(object: THREE.Object3D, tips: readonly THREE.Vector3[]) {
-    const { x, z } = object.position;
-    const site = this.sites.find((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01);
-    if (!site) return;
-    object.updateMatrix();
-    // Leave a few burnt down. The altar may stand or lie on its side.
-    for (let i = 0; i < tips.length; i += 2)
-      site.wicks.push(tips[i]!.clone().applyMatrix4(object.matrix));
-    if (site.wicks.length) site.y = site.wicks[0]!.y + 0.085;
+  // Register the final seat after late chests, loot and hazards have moved
+  // or removed any colliding scene. Never light an abandoned candidate.
+  registerPlace(place: ScenePlace, object: THREE.Object3D) {
+    const wicks: THREE.Vector3[] = [];
+    const tips: readonly THREE.Vector3[] = object.userData.wicks ?? [];
+    if (tips.length) object.updateMatrix();
+    for (const [index, tip] of tips.entries()) {
+      if (index % 3 === 1) continue;
+      wicks.push(tip.clone().applyMatrix4(object.matrix));
+    }
+    this.sites.push({
+      ...place,
+      y: wicks.length ? wicks[0]!.y + 0.085 : place.kind === "camp" ? 0.32 : 0.48,
+      phase: Math.abs(sin(place.x * 12.73 + place.z * 3.41)) * 37,
+      wicks,
+      startled: -100,
+      near: false,
+      glow: 0,
+      tint: 0xff863e,
+    });
   }
 
   hearth(floorY: number) {
@@ -215,7 +219,7 @@ export class RoomLife {
     if (this.detailed && !reduced)
       for (const beam of this.beams) {
         const { x, z } = beam.position;
-        if (Math.hypot(x - viewer.x, z - viewer.z) > 12) continue;
+        if (beam.userData.leak || Math.hypot(x - viewer.x, z - viewer.z) > 12) continue;
         if (this.mood === "fungal") this.spores(x, z, t + Math.abs(x));
         else this.moths(x, z, t + Math.abs(z));
       }

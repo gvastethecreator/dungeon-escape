@@ -57,6 +57,7 @@ import type {
   GridCell,
 } from "../dungeon/types";
 import { hasGridLineOfSight } from "./LightOcclusion";
+import type { ScenePlace } from "./ScenePlaces";
 import { RoomLife } from "./RoomLife";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
@@ -801,7 +802,7 @@ export class StaticDungeonScene {
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       if (mood.id !== "backrooms" && this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
-        floor.life = new RoomLife(dungeon, this.tileSize, mood.id, floor.ambientBeams);
+        floor.life = new RoomLife(mood.id, floor.ambientBeams);
         this.add(floor.life.mesh);
       }
       yield;
@@ -1060,11 +1061,35 @@ export class StaticDungeonScene {
     if (!runtime) this.buildRoots.push(...objects);
     if (runtime?.life) {
       for (const object of objects) {
-        if (object.userData.wicks) runtime.life.registerWicks(object, object.userData.wicks);
+        const site: ScenePlace | undefined = object.userData.scenePlace;
+        if (!site) continue;
+        runtime.life.registerPlace(site, object);
+        this.addSceneOpening(site, runtime);
       }
     }
   }
 
+  // Keep a narrow pool over the tally marks and the abandoned tools.
+  private addSceneOpening(site: ScenePlace, floor: ResidentFloorRuntimeOwner) {
+    const mood = this.activeMood;
+    const vent = mood.id === "iron" && site.kind === "workshop";
+    if (!vent && !(mood.id === "ancient" && site.kind === "cell")) return;
+    const beam = new THREE.Group();
+    beam.name = vent ? "Workshop vent" : "Cell skylight";
+    beam.position.set(
+      site.x + 0.88 * Math.sin(site.yaw),
+      vent ? 0.03 : this.wallHeight * 1.05,
+      site.z + 0.88 * Math.cos(site.yaw),
+    );
+    if (floor.ambientBeams.some((other) => other.position.distanceToSquared(beam.position) < 6.25))
+      return;
+    beam.userData.sourceRadius = vent ? 0.2 : 0.31;
+    beam.userData.leak = true;
+    this.addLightSource(beam, mood, vent);
+    this.registerAmbientBeam(beam);
+    this.add(beam);
+    this.stats.beams++;
+  }
   /** Publish one collider reference to its owner and the compatibility adapter. */
   private addSolidColliders(...colliders: WorldCollider[]): void {
     const runtime = this.requireCurrentResidentFloor("Collider registration");
@@ -2547,6 +2572,7 @@ export class StaticDungeonScene {
     source.name = mood.label + " light source";
     source.userData.warmupVariant = "room-light";
     source.position.set(beam.position.x, ground ? 0.016 : this.wallHeight - 0.022, beam.position.z);
+    if (beam.userData.leak) source.scale.setScalar(0.46);
     const piece = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const t = i - (count - 1) / 2;
