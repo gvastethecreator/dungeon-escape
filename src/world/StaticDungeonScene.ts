@@ -1750,7 +1750,7 @@ export class StaticDungeonScene {
           kind === "pillar" &&
           (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
         const ice = kind === "shardIce";
-        const variant = iceIndex % 3;
+        const variant = iceIndex % 4;
         if (ice) iceIndex++;
         const shape = ice ? kind + variant : kind;
         const key = `${this.activeMood.id}:${shape}`;
