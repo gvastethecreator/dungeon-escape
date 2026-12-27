@@ -1460,7 +1460,14 @@ export class DungeonWorld {
           : 13;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
-      updateGate(this.gateRoot, this.gateDelta ?? delta, this.reducedMotion);
+      updateGate(
+        this.gateRoot,
+        this.gateDelta ?? delta,
+        this.reducedMotion,
+        player,
+        handTorchActive,
+      );
+      this.staticScene.updateEyes(delta, player, handTorchActive, this.reducedMotion);
       this.gateDelta = undefined;
       if (this.gateRoot.visible && this.gateOpen)
         this.gateRoot.userData.tunnel.advance(this.elapsed, this.reducedMotion);

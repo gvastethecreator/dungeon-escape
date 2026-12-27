@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { createGate } from "../src/world/GateKit";
+import { createGate, setGateOpen, updateGate } from "../src/world/GateKit";
 import { createDungeonProp } from "../src/world/DungeonPropKit";
 import { createRoomProp } from "../src/world/RoomPropFactory";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -306,27 +306,36 @@ describe("image-sculpted architecture family v2", () => {
     });
   });
 
-  test("ancient gate keeps a masonry frame, a forged portcullis and one luminous seal", () => {
+  test("ancient gate keeps a masonry frame, four locks and one living seal on the portcullis", () => {
     const materials = createDungeonMaterials({ compact: true });
     const { root, profile } = createGate("ancient", materials);
     const meshes = collectMeshes(root);
     const size = boundsSize(root.getObjectByName("Vaulted masonry")!);
     expect(size.x / size.y).toBeGreaterThan(0.85);
     expect(meshes.filter((mesh) => mesh.material === materials.stone)).toHaveLength(1);
-    expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(1);
-    const bars = root.getObjectByName("Forged bars") as THREE.Mesh<
-      THREE.BufferGeometry,
-      THREE.MeshStandardMaterial
-    >;
-    expect(bars.material.map).toBe(materials.iron.map);
-    expect(bars.material.vertexColors).toBe(true);
-    const insets = meshes.filter(
-      (mesh) =>
-        mesh.material instanceof THREE.MeshStandardMaterial &&
-        mesh.material.emissive.getHex() === profile.lightColor,
-    );
-    expect(insets).toHaveLength(1);
-    for (const inset of insets)
-      expect((inset.material as THREE.MeshStandardMaterial).map).toBe(materials.iron.map);
+    const leaf = root.getObjectByName("Portcullis")!;
+    expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(0);
+    for (const name of ["Forged bars", "Iron seal", "Locks", "Sliding bolts"]) {
+      const mesh = leaf.getObjectByName(name) as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardMaterial
+      >;
+      expect(mesh.material.map).toBeInstanceOf(THREE.Texture);
+      expect(mesh.material.emissive.getHex()).not.toBe(profile.lightColor);
+      if (mesh instanceof THREE.InstancedMesh) expect(mesh.count).toBe(4);
+    }
+    const eye = leaf.getObjectByName("Living eye")!;
+    expect(eye.children).toHaveLength(2);
+    const head = new THREE.Vector3(2, 1.62, 1.5);
+    const [globe, lids] = eye.children as THREE.InstancedMesh[];
+    const before = globe.instanceMatrix.array.slice();
+    updateGate(root, 1 / 60, false, head, true);
+    expect(globe.instanceMatrix.array).not.toEqual(before);
+    const watching = globe.instanceMatrix.array.slice();
+    updateGate(root, 0, false, head.negate(), false);
+    expect(globe.instanceMatrix.array).toEqual(watching);
+    setGateOpen(root, true);
+    for (let frame = 0; frame < 120; frame++) updateGate(root, 1 / 60, false, head, false);
+    expect(lids.morphTargetInfluences![0]).toBe(1);
   });
 });

@@ -317,7 +317,7 @@ export function collectBoundaryWalls(dungeon: DungeonData): GridCell[] {
 }
 
 /** Resolve authored room material for a floor cell. */
-function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
+export function surfaceThemeForCell(dungeon: DungeonData, cell: GridCell): SurfaceTheme {
   const room = dungeon.rooms.find(
     (candidate) =>
       cell.x >= candidate.x &&

@@ -1,3 +1,4 @@
+import { livingEyes, part } from "./LivingEye";
 import * as THREE from "three";
 import { createPassage } from "./GateTunnel";
 
@@ -6,6 +7,8 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import { inlay } from "./KeyKit";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+// In metres. The clear aperture is 67.7% of the outer lid width.
+const sealSize = { center: 1.56, diameter: 0.9, lensWidth: 0.42, lensHeight: 0.26 };
 const ease = THREE.MathUtils.smoothstep;
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
   new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -16,7 +19,12 @@ function batch(parts: THREE.BufferGeometry[], material: THREE.Material) {
   return mesh;
 }
 
-export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.MeshStandardMaterial) {
+export function createGate(
+  biome: BiomeId,
+  m: DungeonMaterials,
+  wall?: THREE.MeshStandardMaterial,
+  seed = 0,
+) {
   const root = new THREE.Group(),
     stone: THREE.BufferGeometry[] = [];
   const lightColor = inlay[biome];
@@ -25,16 +33,6 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   root.add(tunnel.root);
   root.userData.tunnel = tunnel;
   stone.push(box(3.84, 4.4, 0.08, 0, 2.2, -1.13), box(2.32, 0.91, 1.4, 0, 3.94, -0.4));
-  const eye = new THREE.MeshStandardMaterial({
-    color: 0xc78649,
-    map: m.iron.map,
-    emissive: lightColor,
-    emissiveIntensity: 1.7,
-    roughness: 0.77,
-  });
-  const seal: THREE.BufferGeometry[] = [];
-  const trim: THREE.BufferGeometry[] = [];
-  const iron: THREE.BufferGeometry[] = [];
   const arch: THREE.BufferGeometry[] = [];
   // Taper each voussoir around the spring line. Stagger the front faces.
   for (let i = -6; i <= 6; i++) {
@@ -101,62 +99,53 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   const leaf = new THREE.Group();
   leaf.name = "Portcullis";
   root.add(leaf);
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 0.323;
-    iron.push(
-      box(0.102, 3.22, 0.115, x, 1.93, 0.01),
-      new THREE.ConeGeometry(0.118, 0.38, 4).rotateX(Math.PI).translate(x, 0.2, 0.01),
-    );
-    for (const y of [0.67, 2.44]) trim.push(box(0.064, 0.064, 0.056, x, y, 0.169));
+
+  const bars = part("Bars"),
+    ring = part("Ring"),
+    lock = part("Lock"),
+    bolt = part("Bolt");
+  const grid = new THREE.Mesh(bars.geometry, bars.material);
+  grid.name = "Forged bars";
+  grid.position.y = 1.77;
+  const seal = new THREE.Mesh(ring.geometry, ring.material);
+  seal.name = "Iron seal";
+  seal.scale.setScalar(sealSize.diameter / 0.86);
+  seal.position.set(0, sealSize.center, 0.232);
+  const locks = new THREE.InstancedMesh(lock.geometry, lock.material, 4);
+  const bolts = new THREE.InstancedMesh(bolt.geometry, lock.material, 4);
+  locks.name = "Locks";
+  bolts.name = "Sliding bolts";
+  const mount = new THREE.Matrix4();
+  for (let i = 0; i < 4; i++) {
+    mount.makeTranslation(i % 2 ? 0.54 : -0.54, i < 2 ? 2.02 : 1.1, 0.165);
+    locks.setMatrixAt(i, mount);
   }
-  for (const y of [0.67, 2.44]) iron.push(box(2.28, 0.142, 0.097, 0, y, 0.097));
-  for (const side of [-1, 1]) {
-    iron.push(
-      new THREE.BoxGeometry(0.077, 1.52, 0.102)
-        .rotateZ(side * 0.785)
-        .translate(side * 0.55, 1.69, 0.054),
-    );
-    for (const y of [1.1, 2.02]) {
-      iron.push(
-        new THREE.BoxGeometry(0.34, 0.34, 0.13).rotateZ(0.785).translate(side * 0.54, y, 0.115),
-      );
-      trim.push(new THREE.TorusGeometry(0.139, 0.028, 4, 10).translate(side * 0.54, y, 0.197));
-      iron.push(box(0.05, 0.119, 0.052, side * 0.54, y, 0.204));
-    }
-  }
-  iron.push(
-    new THREE.CylinderGeometry(0.423, 0.423, 0.12, 16)
-      .rotateX(Math.PI / 2)
-      .translate(0, 1.56, 0.174),
+  const eye = livingEyes(
+    [
+      {
+        position: new THREE.Vector3(0, sealSize.center, 0.218),
+        orientation: new THREE.Quaternion(),
+        width: sealSize.lensWidth / 0.677,
+        openingHeight: sealSize.lensHeight,
+        seed,
+      },
+    ],
+    true,
   );
-  for (const r of [0.388, 0.304])
-    trim.push(new THREE.TorusGeometry(r, 0.024, 4, 16).translate(0, 1.56, 0.254));
-  for (let i = 0; i < 12; i++) {
-    const a = (Math.PI * i) / 6;
-    trim.push(
-      new THREE.BoxGeometry(0.049, i % 3 ? 0.06 : 0.2, 0.05)
-        .rotateZ(-a)
-        .translate(0.345 * Math.sin(a), 1.56 + 0.345 * Math.cos(a), 0.27),
-    );
-  }
-  seal.push(new THREE.SphereGeometry(0.196, 12, 5).scale(1, 0.48, 0.29).translate(0, 1.56, 0.234));
-  iron.push(new THREE.SphereGeometry(0.068, 8, 5).scale(0.74, 1.6, 0.47).translate(0, 1.56, 0.294));
-  const rust = m.iron.clone();
-  rust.userData.sharedDungeonMaterial = false;
-  rust.vertexColors = true;
-  rust.metalness = 0.43;
-  const panel = batch(iron, rust);
-  const pos = panel.geometry.getAttribute("position");
-  const patina = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
-  for (let j = 0; j < pos.count; j++) {
-    const ox = 0.5 + 0.5 * Math.sin(41 * pos.getX(j) + 7 * pos.getY(j));
-    patina.setXYZ(j, 1.3 + 1.8 * ox, 1.48 - 0.41 * ox, 1.4 - ox);
-  }
-  panel.geometry.setAttribute("color", patina);
-  panel.name = "Forged bars";
-  leaf.add(panel, batch(trim, m.brass), batch(seal, eye));
-  // Each bow turns about its own shaft. Bake the six local movements into
-  // one small dynamic batch so four keys and both bolts cost one draw.
+  const local = new THREE.Vector3();
+  root.userData.look = (
+    dt: number,
+    head: THREE.Vector3Like,
+    torch: boolean,
+    calm: boolean,
+    t: number,
+  ) => {
+    local.copy(head);
+    leaf.worldToLocal(local);
+    eye.update(dt, local, torch, calm, t);
+  };
+  leaf.add(grid, seal, locks, bolts, eye.root);
+  // Keep the four turning key silhouettes in one dynamic draw.
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
     const bow = new THREE.TorusGeometry(0.135, 0.038, 4, [6, 4, 10, 8][i]!).rotateY(0.74);
@@ -171,12 +160,13 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
     parts.push(mergeGeometries(key));
     for (const g of key) g.dispose();
   }
-  for (let i = 0; i < 2; i++) parts.push(box(0.94, 0.105, 0.106, 0, 0, 0));
-  const metal = m.brass.clone();
+
+  const metal = m.iron.clone();
   metal.userData.sharedDungeonMaterial = false;
   metal.vertexColors = true;
   metal.emissive.set(0);
   const mechanism = batch(parts, metal);
+  mechanism.name = "Turning keys";
   const geo = mechanism.geometry;
   const positions = geo.getAttribute("position"),
     normals = geo.getAttribute("normal");
@@ -191,21 +181,20 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   const v = new THREE.Vector3();
   function pose(t: number, travel: number, calm: boolean) {
     leaf.position.y = 3.19 * travel;
-    eye.emissiveIntensity = 1.22 + ease(t, 1.22, 1.56) * 1.48;
-    for (let i = 0; i < 6; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
+    for (let i = 0; i < 4; i++) {
+      const side = i % 2 ? 1 : -1;
       const age = t - i * 0.31;
-      const key = i < 4;
-      const turn = key ? (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5 : 0;
+      const turn = (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5;
       const c = Math.cos(turn),
         s = Math.sin(turn);
-      const scale = key ? ease(age, 0, 0.09) : 1;
-      const x = key
-        ? side * 0.54
-        : side * (0.51 * ease(t, 1.28 + (i - 4) * 0.12, 1.48 + (i - 4) * 0.12));
-      const y = key ? (i < 2 ? 2.02 : 1.1) : i === 4 ? 2.44 : 0.67;
-      const z = key ? 0.49 + (calm ? 0 : 0.58) * (1 - ease(age, 0, 0.23)) : 0.265;
-      const pulse = key ? Math.max(0, 1 - Math.abs(age - 0.31) * 6) : 0;
+      const scale = ease(age, 0, 0.09);
+      const x = side * 0.54,
+        y = i < 2 ? 2.02 : 1.1;
+      const z = 0.54 + (calm ? 0 : 0.58) * (1 - ease(age, 0, 0.23));
+      const pulse = Math.max(0, 1 - Math.abs(age - 0.31) * 6);
+      mount.makeRotationZ(side < 0 ? Math.PI : 0);
+      mount.setPosition(x - side * 0.14 * ease(age, 0.28, 0.5), y, 0.165);
+      bolts.setMatrixAt(i, mount);
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
         colors.setXYZ(j, 1.8 + pulse * 46, 1.2 + pulse * 21, 0.8 + pulse * 6);
         v.fromBufferAttribute(original, j);
@@ -219,6 +208,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
         normals.setXYZ(j, v.x * c - v.y * s, v.y * c + v.x * s, v.z);
       }
     }
+    bolts.instanceMatrix.needsUpdate = true;
     colors.needsUpdate = positions.needsUpdate = normals.needsUpdate = true;
   }
   pose(0, 0, false);
@@ -230,9 +220,16 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
 export function setGateOpen(root: THREE.Group, open: boolean) {
   root.userData.open = open;
 }
-export function updateGate(root: THREE.Group, dt: number, calm = false) {
+export function updateGate(
+  root: THREE.Group,
+  dt: number,
+  calm = false,
+  head?: THREE.Vector3Like,
+  torch = false,
+) {
   const data = root.userData;
   const t = THREE.MathUtils.clamp(data.travel + (data.open ? dt : -dt), 0, 2.85);
+  if (dt > 0 && head) data.look(dt, head, torch, calm, t);
   if (t === data.travel) return;
   data.travel = t;
   const gap = ease(t, 1.56, 2.77);
