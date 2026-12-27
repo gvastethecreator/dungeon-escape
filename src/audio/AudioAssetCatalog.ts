@@ -70,7 +70,7 @@ export const CREATURE_TONES = [
   "backrooms",
 ] as const;
 export type CreatureTone = "base" | (typeof CREATURE_TONES)[number];
-export type CreatureRole = "voice" | "attack";
+
 export type AudioAssetId = string;
 export type CollectedPickupKind =
   | "key"
@@ -94,6 +94,7 @@ export type CollectedPickupKind =
 
 export interface AudioAssetDefinition {
   readonly file: string;
+  readonly biome?: BiomeAudioKey;
   readonly group: AudioGroup;
   readonly gain: number;
   readonly spatial?: {
@@ -142,43 +143,22 @@ export const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; atta
   "carrion-stalker": { voice: 0.76, attack: 0.74 },
 };
 
-function threatAsset(file: string, gain: number, attack: boolean): AudioAssetDefinition {
-  return {
-    file,
-    group: "threat",
-    gain,
-    spatial: attack ? { ...THREAT_ATTACK_SPATIAL } : { ...THREAT_PRESENCE_SPATIAL },
-  };
+export function creatureBank(voice: CreatureVoice, tone: CreatureTone): AudioAssetId {
+  return `${tone === "base" ? "ancient" : tone}-${voice}`;
 }
 
 function buildEnemyThreatAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const kind of CREATURE_VOICES) {
-    const gains = CREATURE_GAIN[kind];
-    assets[`ancient-${kind}`] = threatAsset(`ancient-${kind}.opus`, gains.voice, false);
-    for (let take = 0; take < 3; take++) {
-      assets[`enemy-${kind}-v${take}`] = threatAsset(
-        `enemy-${kind}-v${take}.opus`,
-        gains.voice,
-        false,
-      );
-      assets[`enemy-${kind}-attack-v${take}`] = threatAsset(
-        `enemy-${kind}-attack-v${take}.opus`,
-        gains.attack,
-        true,
-      );
-    }
-    for (const tone of CREATURE_TONES) {
-      assets[`enemy-${kind}-${tone}`] = threatAsset(
-        `enemy-${kind}-${tone}.opus`,
-        gains.voice,
-        false,
-      );
-      assets[`enemy-${kind}-attack-${tone}`] = threatAsset(
-        `enemy-${kind}-attack-${tone}.opus`,
-        gains.attack,
-        true,
-      );
+    for (const biome of BIOME_AUDIO_KEYS) {
+      const id = `${biome}-${kind}`;
+      assets[id] = {
+        file: id + ".opus",
+        group: "threat",
+        gain: CREATURE_GAIN[kind].voice,
+        spatial: THREAT_PRESENCE_SPATIAL,
+        biome,
+      };
     }
   }
   return assets;
@@ -220,10 +200,6 @@ function biomeAccentAssetId(biome: BiomeAudioKey): AudioAssetId {
   return `ambience-biome-${biome}-accent`;
 }
 
-export function layeredBiome(mood: string | null) {
-  return mood === "ancient" || mood === "sunken" || mood === "molten" ? mood : null;
-}
-
 export const SPOT_ANCHORS = [
   "fire",
   "fire",
@@ -239,23 +215,24 @@ export const SPOT_ANCHORS = [
 function buildBiomeSoundscapeAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const biome of BIOME_AUDIO_KEYS) {
-    if (layeredBiome(biome)) {
-      SPOT_ANCHORS.forEach((_, i) => {
-        const id = `${biome}-spot${i}`;
-        assets[id] = {
-          file: id + ".opus",
-          group: "ambience",
-          gain: BIOME_ACCENT_GAIN[biome],
-          spatial: { refDistance: 3, maxDistance: 24, rolloff: 0.85 },
-        };
-      });
-    }
+    SPOT_ANCHORS.forEach((_, i) => {
+      const id = `${biome}-spot${i}`;
+      assets[id] = {
+        file: id + ".opus",
+        biome,
+        group: "ambience",
+        gain: BIOME_ACCENT_GAIN[biome],
+        spatial: { refDistance: 3, maxDistance: 24, rolloff: 0.85 },
+      };
+    });
     assets[biomeAmbienceAssetId(biome)] = {
+      biome,
       file: `ambience-${biome}.opus`,
       group: "ambience",
       gain: BIOME_AMBIENCE_GAIN[biome],
     };
     assets[biomeAccentAssetId(biome)] = {
+      biome,
       file: `ambience-${biome}-accent.opus`,
       group: "ambience",
       gain: BIOME_ACCENT_GAIN[biome],
@@ -484,37 +461,6 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
 
 const MUSIC_ASSETS: Readonly<Record<MusicTrack, AudioAssetId>> = MUSIC_ASSET_IDS;
 
-function buildCreatureTakeTable(
-  role: CreatureRole,
-): Readonly<Record<CreatureVoice, readonly AudioAssetId[]>> {
-  const table = {} as Record<CreatureVoice, readonly AudioAssetId[]>;
-  for (const kind of CREATURE_VOICES) {
-    const prefix = role === "voice" ? `enemy-${kind}` : `enemy-${kind}-attack`;
-    table[kind] = [`${prefix}-v0`, `${prefix}-v1`, `${prefix}-v2`];
-  }
-  return table;
-}
-
-const CREATURE_VOICE_TAKES = buildCreatureTakeTable("voice");
-const CREATURE_ATTACK_TAKES = buildCreatureTakeTable("attack");
-
-function buildCreatureToneTable(
-  role: CreatureRole,
-): Readonly<Record<Exclude<CreatureTone, "base">, Readonly<Record<CreatureVoice, AudioAssetId>>>> {
-  const table = {} as Record<Exclude<CreatureTone, "base">, Record<CreatureVoice, AudioAssetId>>;
-  for (const tone of CREATURE_TONES) {
-    const row = {} as Record<CreatureVoice, AudioAssetId>;
-    for (const kind of CREATURE_VOICES) {
-      row[kind] = role === "voice" ? `enemy-${kind}-${tone}` : `enemy-${kind}-attack-${tone}`;
-    }
-    table[tone] = row;
-  }
-  return table;
-}
-
-const CREATURE_VOICE_TONES = buildCreatureToneTable("voice");
-const CREATURE_ATTACK_TONES = buildCreatureToneTable("attack");
-
 const PICKUP_ASSETS: Readonly<Record<CollectedPickupKind, AudioAssetId>> = {
   key: "pickup-key-v2",
   resolve: "pickup-resolve-v2",
@@ -599,7 +545,7 @@ export function audioAssetForPickup(kind: CollectedPickupKind): AudioAssetId {
   return PICKUP_ASSETS[kind];
 }
 
-function resolveBiomeAudioKey(moodId: string | null | undefined): BiomeAudioKey {
+export function resolveBiomeAudioKey(moodId: string | null | undefined): BiomeAudioKey {
   const normalized = moodId?.trim().toLowerCase();
   return BIOME_AUDIO_KEYS.includes(normalized as BiomeAudioKey)
     ? (normalized as BiomeAudioKey)
@@ -620,19 +566,4 @@ export function audioAssetForMusic(track: MusicTrack): AudioAssetId {
 
 export function createAudioGroupLevels(): Record<AudioGroup, number> {
   return { ...GROUP_LEVELS };
-}
-
-export function creatureBaseTakes(
-  voice: CreatureVoice,
-  role: CreatureRole,
-): readonly AudioAssetId[] {
-  return role === "voice" ? CREATURE_VOICE_TAKES[voice] : CREATURE_ATTACK_TAKES[voice];
-}
-
-export function creatureToneAsset(
-  voice: CreatureVoice,
-  role: CreatureRole,
-  tone: Exclude<CreatureTone, "base">,
-): AudioAssetId {
-  return role === "voice" ? CREATURE_VOICE_TONES[tone][voice] : CREATURE_ATTACK_TONES[tone][voice];
 }

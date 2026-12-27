@@ -3,7 +3,6 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 import argparse
-import json
 import subprocess
 import numpy as np
 import soundfile as sf
@@ -136,33 +135,6 @@ cue("portal-open", -18, (0, take(lock, .75, 0, .91), 1),
     (.09, take(slide, 1.75, .02, .73), .73),
     (.64, take(brs/"BRS_Dust_Debris_Falls_Rocks_Dirt.wav", 1.429, 0, .67), .29))
 
-# Only use raw performances from the Animal Hyperrealism sessions. The
-# October animal compilation has no identifiable game licence.
-raw1 = G/"Animal Hyperrealism Vol I/Raw Section"
-raw2 = G/"A Sound Effect Animal Hyperrealism Vol II WAV/Animal Hyperrealism Vol II -192KHz Resampled/Raw Section"
-
-
-def animal(which, number):
-    folder = raw1 if which in ("Bobcat","Small-Clawed Otter") else raw2
-    pool = sorted(folder.glob(which+" - *.wav"))
-    if which == "Slender Tailed Meerkat":
-        pool.extend(sorted(raw1.glob(which+" - *.wav")))
-    return pool[number]
-
-
-for i in range(3):
-    for attack in [False,True]:
-        name = "enemy-ratling-"+("attack-" if attack else "")+f"v{i}"
-        if not name.startswith(options.prefix):
-            continue
-        source = animal("Peruvian Guinea Pig",i+3) if attack else animal("Roborovski Hamster",i)
-        voice = take(source,.87 if attack else 1.36,0,[.76,.83,.71][i],125,4800,.07)
-        if attack:
-            voice = voice[max(0,np.argmax(abs(voice)>.46)-960):]
-        throat = resample_poly(band(voice,480,3800),2,1)[:len(voice)]
-        cue(name, -18 if attack else -21, (0, band(voice,230,3900), 1),
-            (.006, throat, .68), (.009, swish, .22 if attack else .035))
-
 # Two uneven strokes on the same real handbell, reinforced by a heavy latch.
 cue("pursuer", -19, (0, take(bell, .79, .01, .52, 95, 3800), .64),
     (0, take(lock, .46, 0, .79, 70, 920), .61),
@@ -189,11 +161,6 @@ pop = find(flames,"Inside Fireplace, Transient Pops")
 flare = find(flames,"Quick Torch Whoosh")
 rooms = F/"AMBIENCE/Roomtones"
 draft = find(rooms,"Heavy Wind Outside")
-hum = find(rooms,"Light Buzzing, Constant")
-drip = find(rooms,"Bathroom, Water Dripping")
-fan = find(rooms,"Sound Of Ventilation Shaft")
-lake = find(F/"AMBIENCE/LAKESIDE","Channel Water Flow Into Lake Distance")
-air = find(rooms,"Constant Hiss")
 cave = find(F/"AMBIENCE/FantasyAmbiences","Opressing Cave, Heavy Wind")
 metal = find(feet,"Boots One Step Metal Close")
 ratchet = find(F/"METAL/MISC","Metal Train Ratchet")
@@ -254,75 +221,19 @@ for name, source, start, rate, length in [
         (.016,take(leather,length*.7),.25))
 
 
-# Use the October game recordings for non-animal voices. Recast the
-# four unverified insect/blob cuts and the Triune parts from the same roster.
-cast = {
-    "spider-grim":"spider-v2","bone-slime-grim":"bone-slime-ash",
-    "goblin-frost":"spider-frost","husk-frost":"carrion-v1",
-    "ghost-frost":"ghost-v1","ghost-grim":"ghost-v2","ghost-sunken":"ghost-v0",
-    "ghost-fungal":"ghost-ash","ghost-backrooms":"ghost-iron",
-    "imp-v0":"imp-grim","imp-v1":"imp-ash","imp-v2":"imp-iron","imp-fungal":"spider-v1",
-    "white-eyed-shadow-v0":"white-eyed-shadow-obsidian",
-    "white-eyed-shadow-v1":"white-eyed-shadow-sunken",
-    "white-eyed-shadow-v2":"white-eyed-shadow-fungal",
-    "white-eyed-shadow-frost":"white-eyed-shadow-backrooms",
-    "white-eyed-shadow-grim":"ghost-v1","white-eyed-shadow-ash":"ghost-v2",
-}
-# Rate, throat cutoff and physical detail of each species.
-voices = {
-    "carrion":(.94,5800,cloth),"goblin":(1.06,5900,leather),"ghost":(.81,3900,draft),
-    "ratling":(.84,4700,cloth),"husk":(.91,4200,bone),"imp":(1.23,6100,grit),
-    "zombie-orc":(.76,3900,leather),"spider":(1.13,5600,links),
-    "bone-slime":(.86,4800,water),"white-eyed-shadow":(.71,3500,draft),
-    "carrion-stalker":(.88,4900,punch),
-}
-takes = json.loads(subprocess.check_output(["bun","scripts/export-enemy-audio-sources.ts"],cwd=ROOT))
-for entry in takes:
-    name = entry["name"]
-    if not name.startswith(options.prefix) or (name.startswith("enemy-ratling-") and name.endswith(("-v0","-v1","-v2"))):
+# Only generic cues use the archived game. Roster banks come from creature-banks.py.
+for name in ("enemy-attack", "enemy-growl"):
+    if not name.startswith(options.prefix):
         continue
-    attack = "attack" in name
-    part = name[6:].replace("-attack-","-")
-    kind, _, skin = part.rpartition("-")
-    origin = name
-    if part in cast:
-        actor, take_id = cast[part].rsplit("-",1)
-        origin = "enemy-"+actor+("-attack-" if attack else "-")+take_id
-    source = next(a["source"] for a in takes if a["name"]==origin)
-    assert "Triune" not in source and "CreaturesDesigned" not in source, name
-    rate, cutoff, texture = voices[kind or "husk"]
-    if part in cast:
-        rate *= .87 if skin in ("grim","ash","v1") else 1.11
-    if "Evilbanana" in source:
-        actor, take_id = origin.removeprefix("enemy-").replace("-attack-","-").rsplit("-",1)
-        if actor=="ratling":
-            index = ["frost","grim","verdant","ash","sunken","fungal"].index(take_id)
-            mammal = ("Small-Clawed Otter","Slender Tailed Meerkat")[int(attack)]
-        elif actor=="spider":
-            mammal, index = "Dwarf Little Fruit Bat", int(attack)
-        elif actor=="carrion-stalker":
-            mammal, index = "Amur Leopard", 4+int(attack)
-        else:
-            mammal = "Amur Leopard" if attack else "Bobcat"
-            index = int(take_id[-1])
-        voice = take(animal(mammal,index),1.17 if attack else 2.14,0,rate,88,cutoff,.047)
-    else:
-        voice = old(origin,1.17 if attack else 2.14,0,rate,88,cutoff,.047)
-    # Contain the narrow 3-5 kHz calls. The quieter low register comes
-    # from a second real rodent take with the same breath length.
-    if (kind=="ratling" and not attack and skin in ("ash","grim","sunken","verdant","fungal")) or name=="enemy-ratling-attack-fungal":
-        second = take(animal("Roborovski Hamster",1),len(voice)/SR,0,.49,100,2200)
-        voice = mix((0,band(voice,90,1750),.5),(.008,second,.83))
-    if name in {"enemy-bone-slime-frost", "enemy-bone-slime-attack-frost",
-                "enemy-spider-attack-ash", "enemy-spider-fungal", "enemy-spider-iron"}:
-        voice = norm(band(voice, 80, 2050))
+    attack = name == "enemy-attack"
+    voice = old(name,1.17 if attack else 2.14,0,.91,88,4200,.047)
     if attack:
         voice = voice[max(0,np.argmax(abs(voice)>.34)-960):]
     # Reinforce the air from the actual performance, below the direct call.
-    breath = band(voice,650,cutoff)
+    breath = band(voice,650,4200)
     body = resample_poly(voice,7,6)[:len(voice)]
     cue(name,-20 if attack else -24,(0,voice,1),(.004,body,.24),(.021,breath,.18),
-        (.014,take(texture,.33,0,rate,95,5100),.23 if attack else .075))
+        (.014,take(bone,.33,0,.91,95,5100),.23 if attack else .075))
 
 
 # Continuous beds are overlapped in the source domain and filtered before
@@ -332,31 +243,14 @@ def room_take(path):
         data = f.read(24*f.samplerate, always_2d=True).mean(axis=1)
         return band(resample_poly(data,SR,f.samplerate),55,7500)
 
-for key, room, detail, accent in [
-    ("cave",cave,draft,rock), ("frost",draft,air,ice),
-    ("ash",air,draft,grit),("iron",fan,hum,ratchet),("backrooms",hum,fan,latch),
-    ("obsidian",cave,fan,rock),("fungal",drip,cave,dust),
-    ("grim",draft,cave,creak),("verdant",lake,air,paper),
-]:
-    name = "ambience-"+key
-    if not name.startswith(options.prefix):
-        continue
-    a,b = map(room_take,(room,detail))
+if "ambience-cave".startswith(options.prefix):
+    a,b = map(room_take,(cave,draft))
     n = min(len(a),len(b))
-    assert n > 3*SR, (key,n)
+    assert n > 3*SR
     bed = norm(a[:n])+.39*norm(b[:n])
     fade = np.linspace(0,1,SR)
     bed[:SR] = bed[:SR]*fade+bed[-SR:]*(1-fade)
-    # The codec pads both ends independently. Place the splice at a quiet
-    # zero crossing in the low, exposed wind in Grim.
-    bed = bed[:-SR]
-    if key == "grim":
-        quiet = np.convolve(np.abs(bed[:SR]),np.ones(384),mode="same")
-        cut = int(np.argmin(quiet[384:-384]))+384
-        bed = np.roll(bed,-cut)
-    export(BANK/(name+".opus"),bed,-29,loop=True)
-    if key!="cave":
-        cue(name+"-accent",-27,(0,take(accent,1.68,0,.84),.71),(.17,take(room,2.3),.37))
+    export(BANK/"ambience-cave.opus",bed[:-SR],-29,loop=True)
 
 # Stone, cloth and air follow the room animation. Times are relative to
 # each independent gameplay event, never to a wall-clock timeout.

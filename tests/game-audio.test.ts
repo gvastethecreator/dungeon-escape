@@ -141,8 +141,8 @@ describe("GameAudio dungeon soundscape", () => {
     expect(source).not.toContain("lastCreatureTake");
     expect(source).toContain("creatureToneForMood");
     expect(catalog).toContain("buildEnemyThreatAssets");
-    expect(catalog).toContain("enemy-${kind}-v${take}.opus");
-    expect(catalog).toContain("enemy-${kind}-attack-${tone}.opus");
+    expect(catalog).toContain("creatureBank");
+    expect(source).toContain("take.offset, take.duration");
     expect(source).not.toContain(".opus");
     // Firefox AudioListener lacks positionX; pose must fall back to setPosition.
     expect(source).toContain("applyAudioListenerPose");
@@ -310,15 +310,7 @@ describe("GameAudio dungeon soundscape", () => {
     expect([...ENEMY_ROSTER]).toEqual([...CREATURE_VOICES]);
     for (const kind of ENEMY_ROSTER) {
       expect(creatureVoiceForEnemy(kind)).toBe(kind);
-      const names: string[] = [];
-      for (let take = 0; take < 3; take++) {
-        names.push(`enemy-${kind}-v${take}.opus`);
-        names.push(`enemy-${kind}-attack-v${take}.opus`);
-      }
-      for (const tone of CREATURE_TONES) {
-        names.push(`enemy-${kind}-${tone}.opus`);
-        names.push(`enemy-${kind}-attack-${tone}.opus`);
-      }
+      const names = ["ancient", ...CREATURE_TONES].map((biome) => `${biome}-${kind}.opus`);
       for (const file of names) {
         const path = new URL(`../public/assets/audio/dungeon/${file}`, import.meta.url);
         const blob = Bun.file(path);
@@ -490,7 +482,9 @@ describe("GameAudio dungeon soundscape", () => {
       }
       const isPlayPathAsset =
         trackBackgroundConcurrency &&
-        /\/(?:step-|chest-|door-|damage|pickup-|enemy-|torch-|ancient-|pursuer-)[^/]+$/.test(url);
+        /\/(?:step-|chest-|door-|damage|pickup-|enemy-|torch-|ancient-|frost-|pursuer-)[^/]+$/.test(
+          url,
+        );
       if (isPlayPathAsset) {
         activeBackgroundFetches += 1;
         maxBackgroundFetches = Math.max(maxBackgroundFetches, activeBackgroundFetches);
@@ -549,7 +543,10 @@ describe("GameAudio dungeon soundscape", () => {
         await Bun.sleep(10);
       }
       expect(maxBackgroundFetches).toBe(1);
-      expect(backgroundFetchOrder.slice(0, 4)).toEqual([
+      // Every map now preloads the local performance and elite chain first.
+      expect(backgroundFetchOrder.slice(0, 6)).toEqual([
+        "frost-goblin.opus",
+        "pursuer-chain.opus",
         "step-ice-a.opus",
         "step-ice-b.opus",
         "chest-open.opus",
@@ -559,7 +556,7 @@ describe("GameAudio dungeon soundscape", () => {
         queuedAssets: 0,
         backgroundPrefetchActive: false,
       });
-      // The first elite stride can arrive before the pursuer warning finishes.
+      // The next map replaces the bank but keeps the resident chain.
       backgroundFetchOrder.length = 0;
       audio.syncWorld({
         fires: [],
@@ -570,10 +567,8 @@ describe("GameAudio dungeon soundscape", () => {
         pickupKinds: [],
       });
       while (audio.getLoadDiagnostics().backgroundPrefetchActive) await Bun.sleep(10);
-      expect(backgroundFetchOrder.slice(0, 2)).toEqual([
-        "ancient-goblin.opus",
-        "pursuer-chain.opus",
-      ]);
+      expect(backgroundFetchOrder[0]).toBe("ancient-goblin.opus");
+      expect(backgroundFetchOrder).not.toContain("pursuer-chain.opus");
       expect(maxBackgroundFetches).toBe(1);
     } finally {
       audio.dispose();
