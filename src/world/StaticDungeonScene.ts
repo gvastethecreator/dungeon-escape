@@ -829,9 +829,11 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
-      if (mood.id === "frost" && this.decorDensity >= 0.18) {
+      const ice = mood.id === "frost";
+      const floodedGate = mood.id === "sunken" && dungeon.options.circuit === "campaign";
+      if ((ice || floodedGate) && this.decorDensity >= 0.18) {
         const beams = floorBuild.runtime.ambientBeams;
-        coldOpenings(dungeon, this.tileSize, this.wallHeight, beams, (beam) => {
+        coldOpenings(dungeon, ice, this.tileSize, this.wallHeight, beams, (beam) => {
           this.addLightSource(beam, mood, false);
           this.registerAmbientBeam(beam);
           this.add(beam);

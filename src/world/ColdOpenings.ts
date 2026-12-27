@@ -6,6 +6,7 @@ import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 // six local lights as every other source. They never occupy a floor cell.
 export function coldOpenings(
   dungeon: DungeonData,
+  ice: boolean,
   tile: number,
   height: number,
   existing: readonly THREE.Object3D[],
@@ -26,7 +27,7 @@ export function coldOpenings(
 
   // The main shaft faces the exit. Trace the two side galleries from
   // the other side of the entry hall with smaller cracks over the jambs.
-  for (const door of dungeon.topology?.doorways ?? []) {
+  for (const door of ice ? (dungeon.topology?.doorways ?? []) : []) {
     if (door.roomId !== dungeon.entranceRoomId) continue;
     const { outDx: dx, outDy: dz } = door;
     const forward =
@@ -39,7 +40,10 @@ export function coldOpenings(
   // Light opposite corners of the masonry, including the back a player
   // can reach by circling the gate without the keys.
   const exit = gridToWorld(dungeon, dungeon.exit, tile);
-  for (const side of [-1, 1]) slit(exit.x + side * 2.18, exit.z + side * 2.18, -0.74);
+  for (const side of [-1, 1]) {
+    const offset = side * (ice ? 2.18 : 2.36);
+    slit(exit.x + offset, exit.z + offset, ice ? -0.74 : 0);
+  }
 }
 
 // Aim one small existing skylight at a shoulder of each connecting passage.
