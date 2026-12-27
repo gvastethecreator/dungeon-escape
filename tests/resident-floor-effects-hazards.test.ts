@@ -367,30 +367,30 @@ function internalsOf(world: DungeonWorld): DungeonWorldInternals {
 const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 13, ambientBeams: 2, keyBeams: 4 },
+    effects: { fires: 13, ambientBeams: 3, keyBeams: 4 },
     minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 13, ambientBeams: 2, keyBeams: 4 },
+    effects: { fires: 13, ambientBeams: 3, keyBeams: 4 },
     minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 15 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 14, ambientBeams: 2, keyBeams: 4 },
+    effects: { fires: 14, ambientBeams: 3, keyBeams: 4 },
     minimap: { doors: 18, fires: 14, hazards: 4, keys: 4, pickups: 14 },
   },
   {
     hazards: { cells: 4, placements: 4, batches: 2 },
-    effects: { fires: 13, ambientBeams: 2, keyBeams: 4 },
+    effects: { fires: 13, ambientBeams: 3, keyBeams: 4 },
     minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 15 },
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "09fd1ea4",
-  "1a064243",
-  "77f17343",
-  "8f32df07",
+  "f7614703",
+  "4b77796e",
+  "2625464c",
+  "c7c329a6",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {

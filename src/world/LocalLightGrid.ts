@@ -414,6 +414,11 @@ export class LocalLightGrid {
         const high = profile.height >= 3.5;
         const aperture =
           high && this.mood !== "frost" ? Number(beam.userData.sourceRadius) * 1.6 : 0;
+        // A low grate uses the same aperture slot for rising steam.
+        if (this.mood === "iron" && d < nearestGrate) {
+          nearestGrate = d;
+          air.grate(p, -1, beam.rotation.y, this.color, 1 - THREE.MathUtils.smoothstep(d, 10, 16));
+        }
         if (aperture && d < nearestGrate) {
           nearestGrate = d;
           air.grate(
@@ -436,6 +441,12 @@ export class LocalLightGrid {
         );
       }
       if (beam.visible && d <= 16 + reach) this.nearbyBeams.push(beam);
+      if (beam.userData.entry && exposed) {
+        const iron = this.mood === "iron";
+        this.position.set(p.x, profile.height >= 3.5 ? 2.5 : iron ? 1.96 : 1.06, p.z);
+        this.local(this.position, iron ? 68 : 20, d);
+        if (iron) this.spill(dungeon, tile, p, 6.9, 45, 18);
+      }
       if (reflective && exposed) {
         if (this.mood === "obsidian") {
           // The luminous facets rise from the floor. Project the broad
@@ -456,7 +467,7 @@ export class LocalLightGrid {
         }
         // Side light at shoulder height catches the silhouette of passers-by.
         this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
-        this.local(this.position, 4.1, d);
+        if (!beam.userData.entry) this.local(this.position, 4.1, d);
       }
       if (d < 21)
         this.spill(
@@ -464,10 +475,27 @@ export class LocalLightGrid {
           tile,
           p,
           profile.radius,
-          this.mood === "frost" ? 23 : 17,
+          beam.userData.entry ? (this.mood === "iron" ? 110 : 64) : this.mood === "frost" ? 23 : 17,
           2,
           reduced ? 0 : time,
         );
+    }
+    const life = runtime.life;
+    if (life) {
+      life.update(viewer, time, reduced, frozen, torch);
+      for (const site of life.sites) {
+        if (!site.glow) continue;
+        const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
+        if (distance >= 14) continue;
+        const gain = site.glow * (1 - THREE.MathUtils.smoothstep(distance, 9, 14));
+        const p = this.position.set(site.x, site.y, site.z);
+        this.color.setHex(site.tint);
+        this.spill(dungeon, tile, p, 4.6, gain * 3, 4);
+        if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
+          this.local(p, site.kind === "camp" ? gain * 0.35 : gain, distance);
+          air?.add(p, this.color, 0.012 * gain, 1.14, 0.12, 0.83);
+        }
+      }
     }
     const masks = runtime.liquidKit?.masks;
     const crust = runtime.liquidKit?.surfaces[0]?.cooling;
@@ -634,24 +662,33 @@ export class LocalLightGrid {
       if (!source.intensity || !source.visible) continue;
       const p = source.getWorldPosition(this.position);
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+      const gate = source.userData.gateSide !== undefined;
+      if (gate && air && distance < 32 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        air.threshold.set(
+          p.x,
+          p.z,
+          0,
+          THREE.MathUtils.smoothstep(distance, 7, 14) *
+            (1 - THREE.MathUtils.smoothstep(distance, 23, 32)),
+        );
+        air.gateTint.copy(source.color);
+      }
       if (distance > 19) continue;
       this.color.copy(source.color);
-      const gate = source.userData.gateSide !== undefined;
       const intensity = gate ? Math.min(20, source.intensity * 1.25) : source.intensity;
       if (gate) {
         // Keep the source in front of the now solid rear wall.
-        this.spill(dungeon, tile, p, 7.5, intensity * 2.1, 11);
+        this.spill(dungeon, tile, p, 7.5, intensity * 4, 9);
       } else if (source.userData.hatch) {
-        // The lava bed is self-lit. Give the surrounding stone a readable
-        // gradient from the entry shaft, using the existing light pool.
-        this.spill(dungeon, tile, p, 10, intensity * 5, 16);
+        // Keep the entrance pool tight except over the wide lava bed.
+        this.spill(dungeon, tile, p, this.mood === "molten" ? 10 : 5.8, intensity * 5, 16);
       } else {
         const key = source.userData.keyLight;
         this.spill(dungeon, tile, p, key ? 4.8 : 3.5, intensity * (key ? 3.6 : 0.51));
       }
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         this.local(p, intensity, distance);
-        if (gate || source.userData.hatch)
+        if (gate || (source.userData.hatch && this.mood === "molten"))
           air?.add(p, this.color, 0.32 * Math.min(1, intensity * 0.24), 2.25, 0.58, 2.1);
         else if (source.userData.keyLight)
           air?.add(p, this.color, Math.min(0.34, intensity * 0.24), 1.36, 0);

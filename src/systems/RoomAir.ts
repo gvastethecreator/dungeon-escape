@@ -40,6 +40,25 @@ const trace = /* glsl */ `
   }
   float stone = 0.16+0.84*smoothstep(0.0,0.045,value);
   float floorMask = 1.0-smoothstep(0.025,0.085,abs(endPoint.y));
+  if(grate.z<0.0){
+    // Condensation above a hot floor vent. Intersect the closest part of
+    // the column, softening the depth boundary as the player crosses it.
+    vec2 vent = grate.xy-eyePos.xz;
+    float along = dot(vent,ray.xz)/max(dot(ray.xz,ray.xz),0.001);
+    float rise = eyePos.y+along*ray.y;
+    if(along>0.0 && along<depth+0.4 && rise>0.0 && rise<2.4){
+      vec2 side = vec2(cos(grate.w),-sin(grate.w));
+      float offset = dot(ray.xz*along-vent,side);
+      float curl = 0.15*rise*sin(4.1*rise-1.68*sky.w+offset*3.0);
+      vec2 drift = ray.xz*along-vent+side*curl;
+      float vapor = 1.0-smoothstep(0.0,0.61+rise*0.27,length(drift));
+      float roll = sin(7.0*rise-2.6*sky.w+offset*4.0+curl*8.0);
+      float jet = 0.5+0.5*sin(1.32*sky.w+grate.y);
+      float mask = smoothstep(0.0,0.15,rise)*(1.0-smoothstep(0.38,2.4,rise));
+      mask *= smoothstep(0.0,1.1,along)*smoothstep(-0.4,0.38,depth-along);
+      light+=vec3(1.0,0.73,0.55)*sky.r*(0.006+0.034*jet)*(0.7+0.3*roll)*mask*vapor;
+    }
+  }
   if(grate.z>0.0){
     vec2 incline = vec2(0.166,0.048);
     vec2 root = eyePos.xz-grate.xy-incline*(4.4-eyePos.y);
@@ -106,15 +125,23 @@ const trace = /* glsl */ `
       light+=glow.rgb*(0.015*beam*stride*length(ray));
     }
   }
+  // Transmitted gate light on its own reveal and sill. Only opaque
+  // receivers near the gate can catch this distant return.
+  if(gate.w>0.0){
+    vec2 deltaGate = endPoint.xz-gate.xy;
+    float falloff = 1.0-smoothstep(0.15,4.45,length(deltaGate));
+    float low = 1.0-smoothstep(0.18,3.4,endPoint.y);
+    light+=gateTint*(gate.w*falloff*falloff*(0.005+0.019*low+0.019*floorMask));
+  }
   return light;
 `;
 
 export const roomAirGLSL = `
-vec3 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,float value){
+vec3 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,float value,vec4 gate,vec3 gateTint){
   ${trace}
 }`;
 export const roomAirWGSL = `
-fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,value:f32)->vec3f{
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,value:f32,gate:vec4f,gateTint:vec3f)->vec3f{
   ${trace
     .replaceAll("int i=0", "var i=0")
     .replaceAll("float(i)", "f32(i)")

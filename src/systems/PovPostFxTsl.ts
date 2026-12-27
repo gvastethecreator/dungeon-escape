@@ -70,6 +70,8 @@ export interface PovPostFxTslUniformState {
   depth?: any;
   uAir: any;
   uClip: any;
+  threshold: any;
+  gateTint: any;
   flame: any;
   tint: any;
   rays: any;
@@ -119,6 +121,8 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     ],
     uAir: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uClip: uniform(new THREE.Vector2()),
+    threshold: uniform(p.volume.threshold),
+    gateTint: uniform(p.volume.gateTint),
     flame: uniform(p.volume.flame),
     tint: uniform(p.volume.tint),
     rays: uniform(p.volume.rays),
@@ -402,6 +406,8 @@ function buildCompositeNode(
       air,
       u.shaft,
       value,
+      u.threshold,
+      u.gateTint,
     );
     const scatterLight = integratedAir
       .mul(smoothstep(0.42, 1.1, distanceZ))

@@ -25,6 +25,8 @@ export class LightVolume {
   readonly data = new Uint8Array(plane * layers);
   readonly texture = new THREE.DataTexture(this.data, width, height * layers);
   readonly hand = new THREE.Vector3();
+  readonly threshold = new THREE.Vector4();
+  readonly gateTint = new THREE.Color();
   readonly flame = new THREE.Vector4();
   readonly tint = new THREE.Color();
   readonly rays = new THREE.Matrix4();
@@ -50,6 +52,7 @@ export class LightVolume {
     this.ports.elements.fill(0);
     this.ports.elements[7] = time;
     this.ports.elements[15] = mood === "molten" || mood === "ash" ? 1 : 0;
+    this.threshold.w = 0;
     this.flame.w = 0;
     this.lights.length = 0;
     this.density =
