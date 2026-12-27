@@ -860,7 +860,11 @@ export class StaticDungeonScene {
             this.addSceneOpening(site, floorBuild.runtime);
           },
           contact: this.getStaticContactShadowTexture(),
-          add: (mesh) => this.add(mesh),
+          add: (mesh) => {
+            if (mesh instanceof THREE.InstancedMesh && mesh.name === "Loose chips")
+              floorBuild.runtime.life?.registerChips(mesh);
+            this.add(mesh);
+          },
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }

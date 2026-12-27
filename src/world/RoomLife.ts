@@ -1,3 +1,5 @@
+import { RoomMotes } from "./RoomMotes";
+import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import type { ScenePlace } from "./ScenePlaces";
@@ -96,6 +98,8 @@ export class RoomLife {
   private impact?: THREE.Vector3Like;
   private readonly gaze = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
+  private readonly motes = new RoomMotes(this.eye, this.gaze);
+  private chips?: THREE.InstancedMesh;
   private moving = false;
   private lastX = 0;
   private lastZ = 0;
@@ -115,6 +119,7 @@ export class RoomLife {
     private readonly mood: DungeonMoodId,
     private readonly beams: readonly THREE.Object3D[],
   ) {
+    this.mesh.add(this.motes.mesh);
     this.mesh.name = "Hearth and room life";
     this.mesh.userData.warmupVariant = "room-life";
     this.mesh.frustumCulled = false;
@@ -169,17 +174,12 @@ export class RoomLife {
     yaw = 0,
     roll = 0,
     gain = 1,
+    luminous = false,
   ) {
     const mesh = this.mesh;
     if (mesh.count >= mesh.instanceMatrix.count) return;
     if (this.moving) {
-      const dx = x - this.eye.x,
-        dy = y - this.eye.y,
-        dz = z - this.eye.z;
-      const along = dx * this.gaze.x + dy * this.gaze.y + dz * this.gaze.z;
-      const r2 = dx * dx + dy * dy + dz * dz;
-      // Keep the reticle and near plane clear, even inside a swarm.
-      const fade = smooth(r2, 0.19, 0.76) * smooth(r2 - along * along, 0.0016 * r2, 0.009 * r2);
+      const fade = this.motes.visibility(x, y, z);
       if (!fade) return;
       w *= fade;
       h *= fade;
@@ -191,7 +191,9 @@ export class RoomLife {
     pose.rotation.set(0, yaw, roll, "YXZ");
     pose.updateMatrix();
     mesh.setMatrixAt(mesh.count, pose.matrix);
-    mesh.setColorAt(mesh.count++, this.color.setHex(tint).multiplyScalar(gain));
+    this.color.setHex(tint).multiplyScalar(gain);
+    if (this.moving && !luminous) this.motes.illuminate(x, z, this.color);
+    mesh.setColorAt(mesh.count++, this.color);
   }
 
   private reaction(
@@ -214,42 +216,28 @@ export class RoomLife {
     return smooth(age, 0, 0.58) * (1 - smooth(age, 2.8, 6.4));
   }
 
-  update(
-    viewer: THREE.Vector3Like,
-    time: number,
-    reduced: boolean,
-    frozen: boolean,
-    torch: number,
-    camera?: THREE.PerspectiveCamera,
-    floorY = 0,
-  ) {
-    const tick = reduced ? -2 : Math.floor(time * 12);
-    if (reduced || frozen) {
-      this.impulse = 0;
-      this.impact = undefined;
+  // The free stones use the coloured salvage material but are instanced
+  // directly, bypassing the vertex tint and contact of the static batch.
+  registerChips(mesh: THREE.InstancedMesh) {
+    const g = mesh.geometry,
+      p = g.getAttribute("position");
+    const attr = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const v = 0.21 + 0.77 * smooth(p.getY(i), 0, 0.035);
+      attr.setXYZ(i, v, v * 0.91, v * 0.84);
     }
+    g.setAttribute("color", attr);
+    this.chips = mesh;
+  }
+
+  // Publish emitters before the spill grid is drawn. Animate only after the
+  // completed grid contains both the room lights and the player's torch.
+  light(time: number, reduced: boolean, frozen: boolean) {
+    const tick = reduced ? -2 : Math.floor(time * 12);
     if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
-    const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
-    const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
-    this.lastX = viewer.x;
-    this.lastZ = viewer.z;
-    this.eye.copy(viewer);
-    this.eye.y -= floorY;
-    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    else this.gaze.set(0, 0, 0);
-    const previous = this.last / 12;
-    this.last = tick;
-    const impulse = Math.max(this.impulse, !this.lit && torch > 0.1 ? 3.85 : 0);
-    this.lit = torch > 0.1;
-    this.impulse = 0;
-    const t = reduced ? 0 : tick / 12;
-    const mesh = this.mesh;
-    mesh.count = 0;
     for (const s of this.sites) {
-      this.moving = false;
-      const { x, z, yaw, kind } = s;
-      const dist = Math.hypot(x - viewer.x, z - viewer.z);
-      const u = t + s.phase;
+      const { kind } = s;
+      const u = (reduced ? 0 : tick / 12) + s.phase;
       const heat = 0.85 + 0.1 * sin(u * 2.2) + 0.05 * sin(u * 5);
       const fungus =
         this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
@@ -273,6 +261,58 @@ export class RoomLife {
                 ? 4
                 : 0;
       if (this.mood === "backrooms") s.glow = 0;
+    }
+  }
+  update(
+    viewer: THREE.Vector3Like,
+    time: number,
+    reduced: boolean,
+    frozen: boolean,
+    torch: number,
+    camera?: THREE.PerspectiveCamera,
+    floorY = 0,
+    grid?: LocalLightGrid,
+  ) {
+    const tick = reduced ? -2 : Math.floor(time * 12);
+    if (reduced || frozen) {
+      this.impulse = 0;
+      this.impact = undefined;
+    }
+    if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
+    const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
+    const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
+    this.lastX = viewer.x;
+    this.lastZ = viewer.z;
+    this.eye.copy(viewer);
+    this.eye.y -= floorY;
+    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    else this.gaze.set(0, 0, 0);
+    const previous = this.last / 12;
+    this.last = tick;
+    const impulse = Math.max(this.impulse, !this.lit && torch > 0.1 ? 3.85 : 0);
+    this.lit = torch > 0.1;
+    this.impulse = 0;
+    const t = reduced ? 0 : tick / 12;
+    const mesh = this.mesh;
+    mesh.count = 0;
+    this.motes.begin(grid);
+    if (this.chips) {
+      const poses = this.chips.instanceMatrix.array;
+      for (let i = 0; i < this.chips.count; i++) {
+        const x = poses[16 * i + 12]!,
+          z = poses[16 * i + 14]!,
+          h = poses[16 * i + 13]!;
+        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 > 49) continue;
+        this.motes.add("contact", x, 0.008, z, 0.137, 0.108, 0, 0, 0x100c07, 0.8 - 5 * h);
+      }
+    }
+    for (const s of this.sites) {
+      this.moving = false;
+      const { x, z, yaw, kind } = s;
+      const dist = Math.hypot(x - viewer.x, z - viewer.z);
+      const u = t + s.phase;
+      const fungus =
+        this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
       if (!reduced && dist > 12) {
         s.near = false;
         continue;
@@ -301,6 +341,7 @@ export class RoomLife {
               i,
               v,
               1.2 - v,
+              true,
             );
           }
       }
@@ -406,6 +447,7 @@ export class RoomLife {
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
+    this.motes.end();
     if (mesh.count) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
@@ -436,16 +478,18 @@ export class RoomLife {
       const dx = sin(a),
         dz = cos(a),
         s = 0.85 + 0.115 * (i % 3);
-      this.fleck(bx, 0.025, bz, 0.031 * s, 0.023, 0.047 * s, damp ? 0x172320 : 0x281b13, a);
-      this.fleck(bx + 0.042 * s * dx, 0.023, bz + 0.042 * s * dz, 0.022, 0.018, 0.021, 0x18110a, a);
+      this.motes.add("contact", bx, 0.008, bz, 0.088 * s, 0.108 * s, a, 0, 0x120c09, 0.8);
+      this.fleck(bx, 0.031, bz, 0.036 * s, 0.03, 0.055 * s, damp ? 0x536862 : 0x5e5047, a);
+      this.fleck(bx, 0.036, bz, 0.003, 0.029, 0.05 * s, 0x1b1211, a);
+      this.fleck(bx + 0.055 * s * dx, 0.028, bz + 0.055 * s * dz, 0.027, 0.024, 0.027, 0x463126, a);
       this.fleck(
-        bx,
-        0.045,
-        bz,
+        bx - 0.008 * dz,
+        0.058,
+        bz + 0.008 * dx,
         0.012,
         0.005,
         0.03 * s,
-        damp ? 0x659188 : 0x966340,
+        damp ? 0xbad6b5 : 0xd2b998,
         a,
         0,
         0.56 + 0.33 * cos(a + t),
@@ -453,9 +497,22 @@ export class RoomLife {
       if (dist > 5) continue;
       // Three opposing pairs of legs swing in alternating tripods.
       for (let leg = -1; leg <= 1; leg++) {
-        const swing = 0.36 * sin(t * 9 + i + leg * Math.PI);
-        const d = leg * 0.026 * s;
-        this.fleck(bx + d * dx, 0.012, bz + d * dz, 0.046 * s, 0.005, 0.006, 0x271b12, a + swing);
+        const swing = 0.014 * sin(t * 11 + i + leg * Math.PI);
+        for (let side = -1; side <= 1; side += 2) {
+          const d = leg * 0.031 * s + side * swing,
+            offset = side * 0.04 * s;
+          this.fleck(
+            bx + d * dx + offset * dz,
+            0.014,
+            bz + d * dz - offset * dx,
+            0.026 * s,
+            0.005,
+            0.005,
+            0x493421,
+            a - side * leg * 0.49,
+            -side * 0.46,
+          );
+        }
       }
     }
   }
@@ -514,6 +571,10 @@ export class RoomLife {
         r,
         r,
         0xcbe973,
+        0,
+        0,
+        1,
+        true,
       );
     }
   }
@@ -530,7 +591,18 @@ export class RoomLife {
     const period = (this.mood === "sunken" ? 2.32 : 3.87) + 0.29 * sin(x + z);
     const age = u % period;
     if (age < 0.9) {
-      this.fleck(x, 4 - age * age * 4.9, z, 0.018, 0.04 + age * 0.086, 0.018, 0xc7e3ec);
+      this.motes.add(
+        "drop",
+        x,
+        4 - age * age * 4.9,
+        z,
+        0.01,
+        0.022 + age * 0.063,
+        Math.atan2(this.eye.x - x, this.eye.z - z),
+        Math.PI / 2,
+        0xe1f7ff,
+        0.75,
+      );
       return;
     }
     if (
@@ -547,31 +619,34 @@ export class RoomLife {
     if (f > 1) return;
     const carpet = this.mood === "backrooms";
     const radius = 0.04 + (carpet ? 0.21 : 0.42) * Math.sqrt(f);
-    for (let i = 0; i < 21; i++) {
-      const a = (i * 2 * Math.PI) / 21;
-      const fade = 1 - smooth(f, 0.42 + 0.13 * sin(i), 1);
-      this.fleck(
-        x + radius * sin(a),
-        0.021,
-        z + radius * cos(a),
-        0.16 * radius * fade,
-        0.005 * fade,
-        0.008 * fade,
-        carpet ? 0xbd995f : 0x91b7bc,
+    const a = Math.atan2(this.eye.x - x, this.eye.z - z);
+    this.motes.add(
+      "ripple",
+      x,
+      0.014,
+      z,
+      radius,
+      radius,
+      a,
+      0,
+      0xd8f5ff,
+      (carpet ? 0.36 : 0.75) * (1 - f) ** 1.45,
+    );
+    for (let i = 0; i < 3; i++) {
+      const v = f / (0.29 + i * 0.043);
+      if (v > 1) continue;
+      this.motes.add(
+        "drop",
+        x + 0.14 * v * sin(i * 2.4),
+        0.016 + v * (1 - v) * (0.31 + i * 0.049),
+        z + 0.14 * v * cos(i * 2.4),
+        0.009,
+        0.013,
         a,
-        0,
-        0.15 + 0.72 * cos(a + 0.7) ** 6,
+        Math.PI / 2,
+        0xe3f8ff,
+        0.79 * (1 - v ** 4),
       );
-      if (i % 3 === 0 && f < 0.43)
-        this.fleck(
-          x + 0.52 * f * sin(a),
-          0.022 + f * (0.43 - f) * 2.65,
-          z + 0.52 * f * cos(a),
-          0.012,
-          0.023,
-          0.012,
-          0xb8dce0,
-        );
     }
   }
 
@@ -582,16 +657,17 @@ export class RoomLife {
       const a = i * 2.4,
         r = 0.14 + f * 0.56,
         s = 0.017 * (1 - f);
-      this.fleck(
+      this.motes.add(
+        "ash",
         x + r * sin(a),
-        0.027 + f * (1 - f) * (1 + 0.9 * sin(i)),
+        0.019 + f * (1 - f) * (0.91 + 0.72 * sin(i)),
         z + r * cos(a),
         s,
-        s * 0.57,
-        s,
-        0x967758,
+        s * 0.7,
         a,
         a + f * 4,
+        0xad8864,
+        0.7,
       );
     }
   }
@@ -625,17 +701,34 @@ export class RoomLife {
       const h = 0.018 + lift * (0.31 + 0.08 * i) + 0.047 * flutter ** 4;
       const u = (0.14 + 0.116 * i + 0.34 * lift) * s,
         v = 0.23 * cos(i * 7) + 0.29 * lift;
-      this.fleck(
-        x + u * cos(yaw) + v * sin(yaw),
+      const px = x + u * cos(yaw) + v * sin(yaw),
+        pz = z - u * sin(yaw) + v * cos(yaw);
+      const angle = yaw + i + lift * 3;
+      if (h < 0.16)
+        this.motes.add(
+          "contact",
+          px,
+          0.009,
+          pz,
+          0.091,
+          0.065,
+          angle,
+          0,
+          0x211708,
+          0.42 * (1 - h / 0.16),
+        );
+      this.motes.add(
+        paper ? "paper" : "leaf",
+        px,
         h,
-        z - u * sin(yaw) + v * cos(yaw),
-        paper ? 0.092 : 0.079,
-        0.006,
-        paper ? 0.055 : 0.032,
-        paper ? (i % 2 ? 0xd49f64 : 0xccac85) : i % 2 ? 0xb19045 : 0x659044,
-        yaw + i + lift * 3,
-        flutter * 0.33 + lift * 6.28,
-        (0.43 + 0.22 * cos(t * 2 + i)) * (1 - 0.5 * lift),
+        pz,
+        paper ? 0.064 : 0.056,
+        paper ? 0.042 : 0.03,
+        angle,
+        flutter * 0.38 + lift * 6.28,
+        paper ? (i % 2 ? 0xb59166 : 0xe3d2af) : i % 2 ? 0xc0a14d : 0x91ae4f,
+        0.91,
+        0.014 * (1 + 0.4 * sin(t * 3 + i)),
       );
     }
   }
@@ -644,22 +737,24 @@ export class RoomLife {
     const cold = this.mood === "frost",
       hot = this.mood === "molten";
     const kick = age < 1.4 ? sin(age * 2.24) : 0;
-    for (let i = 0; i < 23; i++) {
-      const f = (t * (hot ? 0.31 : 0.13) + i * 0.38197) % 1,
+    for (let i = 0; i < (cold ? 13 : 22); i++) {
+      const spark = !cold && (hot ? i % 3 !== 0 : i % 7 === 0);
+      const f = (t * (spark ? 0.41 : cold ? 0.17 : 0.13) + i * 0.38197) % 1,
         a = i * 2.4;
-      const s = (0.014 + 0.012 * cos(i) ** 2) * sin(f * Math.PI);
+      const s = (0.011 + 0.008 * cos(i) ** 2) * sin(f * Math.PI);
       const sway = 0.26 * sin(t * 1.3 + a) + 0.46 * kick;
-      this.fleck(
+      this.motes.add(
+        spark ? "ember" : cold ? "ice" : "ash",
         x + sin(a) * (0.38 + f) + sway,
-        0.12 + (hot ? f : 1 - f) * (2.4 + 0.78 * sin(a)) + 0.36 * kick,
+        0.12 + (spark ? f : 1 - f) * (2.4 + 0.78 * sin(a)) + 0.36 * kick,
         z + 0.76 * cos(a + f),
-        s,
-        hot ? s * 2.4 : s * 0.49,
-        s * 0.72,
-        cold ? 0xb5daeb : hot ? (i % 3 ? 0xff7024 : 0xffc263) : i % 4 ? 0x96847a : 0xd56934,
+        spark ? s * 1.23 : s,
+        s * (spark ? 2.45 : 1),
         a,
-        t * 3 + i,
-        0.63 + 0.28 * sin(t + i),
+        spark ? 1.57 + 0.25 * cos(t * 5 + i) : t * 3 + i,
+        cold ? 0xcde7fa : spark ? (i % 2 ? 0xff7c27 : 0xff4714) : 0xb5a799,
+        0.71 + 0.25 * sin(t * 3 + i),
+        spark ? 0 : s * 0.36,
       );
     }
   }
@@ -687,23 +782,23 @@ export class RoomLife {
 
   private rime(x: number, z: number, t: number) {
     // A short draft carries ice needles out of the crack before they settle.
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 14; i++) {
       const f = ((t + 0.016 * i) % 4.3) / 2.1;
       if (f > 1) continue;
       const a = i * 2.4,
         r = f * (0.16 + i * 0.01),
         s = 0.016 * sin(Math.PI * f);
-      this.fleck(
+      this.motes.add(
+        "ice",
         x + 0.78 * f + r * sin(a),
         0.23 + 0.45 * f + r * cos(a),
         z + r * cos(2 * a),
-        2 * s,
-        0.6 * s,
-        0.58 * s,
-        0xabcbe0,
+        1.57 * s,
+        0.62 * s,
         a,
         a + t,
-        0.6,
+        0xc0e0f4,
+        0.68,
       );
     }
   }

@@ -486,7 +486,7 @@ export class LocalLightGrid {
     }
     const life = runtime.life;
     if (life) {
-      life.update(viewer, time, reduced, frozen, torch, camera, runtime.root.position.y);
+      life.light(time, reduced, frozen);
       for (const site of life.sites) {
         if (!site.glow) continue;
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
@@ -909,6 +909,7 @@ export class LocalLightGrid {
         gatePosition,
         camera,
       );
+    life?.update(viewer, time, reduced, frozen, torch, camera, runtime.root.position.y, this);
     this.map.needsUpdate = true;
   }
 }
