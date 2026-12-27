@@ -6,9 +6,12 @@ import math
 import struct
 
 import numpy as np
+from details import MATERIALS
 from numba import njit
 from PIL import Image
 from scipy import ndimage as nd
+
+COLORS = np.array(MATERIALS, dtype="f")
 
 
 def albedo(path):
@@ -17,19 +20,22 @@ def albedo(path):
         doc = json.loads(f.read(struct.unpack("<II", f.read(8))[0]))
         f.read(8)
         i = doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
-        buf = doc["bufferViews"][doc["images"][doc["textures"][i]["source"]]["bufferView"]]
+        buf = doc["bufferViews"][
+            doc["images"][doc["textures"][i]["source"]]["bufferView"]
+        ]
         f.seek(buf["byteOffset"], 1)
         return np.asarray(
             Image.open(io.BytesIO(f.read(buf["byteLength"])))
             .convert("RGB")
-            .resize((1024, 1024), Image.Resampling.LANCZOS)
+            .resize((2048, 2048), Image.Resampling.LANCZOS)
         )
 
 
 @njit(cache=True)
-def draw(v, tris, uv, tex, n):
+def draw(v, tris, uv, tex, n, parts, colors):
     z = np.full((n, n), -8.0, np.float32)
     rgb = np.zeros((n, n, 3), np.float32)
+    ids = np.zeros((n, n), np.int16)
     for k, tri in enumerate(tris):
         a, b, c = v[tri[0]], v[tri[1]], v[tri[2]]
         x1, y1 = b[0] - a[0], b[1] - a[1]
@@ -38,10 +44,12 @@ def draw(v, tris, uv, tex, n):
         if abs(area) < 1e-7:
             continue
         for y in range(
-            max(0, math.floor(min(a[1], b[1], c[1]))), min(n, math.ceil(max(a[1], b[1], c[1])))
+            max(0, math.floor(min(a[1], b[1], c[1]))),
+            min(n, math.ceil(max(a[1], b[1], c[1]))),
         ):
             for x in range(
-                max(0, math.floor(min(a[0], b[0], c[0]))), min(n, math.ceil(max(a[0], b[0], c[0])))
+                max(0, math.floor(min(a[0], b[0], c[0]))),
+                min(n, math.ceil(max(a[0], b[0], c[0]))),
             ):
                 px = x + 0.5 - a[0]
                 py = y + 0.5 - a[1]
@@ -55,16 +63,23 @@ def draw(v, tris, uv, tex, n):
                     continue
                 z[y, x] = d
                 u = (
-                    int((uv[k, 0, 0] * A + uv[k, 1, 0] * B + uv[k, 2, 0] * C) * tex.shape[1])
+                    int(
+                        (uv[k, 0, 0] * A + uv[k, 1, 0] * B + uv[k, 2, 0] * C)
+                        * tex.shape[1]
+                    )
                     % tex.shape[1]
                 )
                 t = (
-                    int((uv[k, 0, 1] * A + uv[k, 1, 1] * B + uv[k, 2, 1] * C) * tex.shape[0])
+                    int(
+                        (uv[k, 0, 1] * A + uv[k, 1, 1] * B + uv[k, 2, 1] * C)
+                        * tex.shape[0]
+                    )
                     % tex.shape[0]
                 )
+                ids[y, x] = parts[k]
                 for i in range(3):
-                    rgb[y, x, i] = tex[t, u, i]
-    return z, rgb
+                    rgb[y, x, i] = colors[parts[k], i] if parts[k] else tex[t, u, i]
+    return z, rgb, ids
 
 
 def camera(cfg, j):
@@ -82,13 +97,15 @@ def project(cfg, j, v):
     return r
 
 
-def paint(cfg, poses, k, j, tex, palette, ref):
+def classic(cfg, poses, k, j, tex, palette, ref):
     ss = 3
     v = project(cfg, j, poses[k])
     xy = v[:, :2]
     margin = min(xy.min(), 224 - xy[:, 0].max(), 160 - xy[:, 1].max())
     xy *= ss
-    depth, pix = draw(v, poses["tri"], poses["uv"], tex, 224 * ss)
+    depth, pix, _ = draw(
+        v, poses["tri"], poses["uv"], tex, 224 * ss, poses["parts"], COLORS
+    )
     depth = depth[: 160 * ss].reshape(160, ss, 224, ss)
     valid = depth > -8
     weight = valid.sum((1, 3))
@@ -152,7 +169,8 @@ def paint(cfg, poses, k, j, tex, palette, ref):
         f0, f1, sx, sy, rx, ry = cfg["face"]
         opened = (
             k.startswith("attack_")
-            and int(k.split("_")[2]) == round(cfg["duration"]["attack"] * int(k.split("_")[1])) // 2
+            and int(k.split("_")[2])
+            == round(cfg["duration"]["attack"] * int(k.split("_")[1])) // 2
         )
         cx, cy = f1 if opened else f0
         row = 160 if opened else 0
@@ -164,7 +182,9 @@ def paint(cfg, poses, k, j, tex, palette, ref):
             * cfg["scale"]
         ).astype(int)
         face = np.asarray(ref)[v.clip(0, 159) + row, u.clip(0, 159) + row]
-        gate = np.sqrt((x / rx) ** 2 + ((y - ey) / (ry * (1.9 if quad and opened else 1))) ** 2)
+        gate = np.sqrt(
+            (x / rx) ** 2 + ((y - ey) / (ry * (1.9 if quad and opened else 1))) ** 2
+        )
         w = (
             np.clip((1.19 - gate) * 3.3, 0, 1)
             * np.clip((d - ez + 0.15) * 12, 0, 1)

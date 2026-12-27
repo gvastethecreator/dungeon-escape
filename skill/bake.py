@@ -1,4 +1,4 @@
-"""Build the two rates for one creature. No network or game writes."""
+"""Build five states at authored rates for one creature. No network or game writes."""
 
 import argparse
 import base64
@@ -41,10 +41,14 @@ def check_soles(poses, fps, cfg):
     n = round(cfg["duration"]["move"] * fps)
     rest = poses[f"idle_{fps}_0"]
     anchors = poses[f"feet_idle_{fps}_0"][:, :3]
-    nearest = np.linalg.norm(rest[:, None, :] - anchors[None, :, :], axis=2).argmin(axis=1)
+    nearest = np.linalg.norm(rest[:, None, :] - anchors[None, :, :], axis=2).argmin(
+        axis=1
+    )
     points = np.array([poses[f"move_{fps}_{i % n}"] for i in range(n + 1)], dtype=float)
     points[:, :, 2] += np.arange(n + 1)[:, None] * cfg["speed"] / fps
-    contact = np.array([poses[f"feet_move_{fps}_{i % n}"][:, 3] for i in range(n + 1)], dtype=bool)
+    contact = np.array(
+        [poses[f"feet_move_{fps}_{i % n}"][:, 3] for i in range(n + 1)], dtype=bool
+    )
     worst = []
     for leg in range(len(anchors)):
         region = nearest == leg
@@ -95,7 +99,9 @@ def package(frames, out):
 def review(out, cfg, manifest):
     src = base64.b64encode((out / "color.webp").read_bytes()).decode()
     page = (here / "turn.html").read_text(encoding="utf8").replace("ATLAS_DATA", src)
-    page = page.replace("FRAME_DATA", json.dumps(manifest)).replace("SPECIES", cfg["name"].title())
+    page = page.replace("FRAME_DATA", json.dumps(manifest)).replace(
+        "SPECIES", cfg["name"].title()
+    )
     (out / "turn.html").write_text(page, encoding="utf8")
 
 
@@ -129,75 +135,12 @@ def build(args, work):
         check=True,
         timeout=240,
     )
-    from ink import albedo, paint, tones
+    from clay import grey
 
-    data = np.load(work / "poses.npz")
-    tex = albedo(src)
-    pal = tones(ref)
-    report = {}
-    for fps in cfg["rates"]:
-        folder = out / str(fps)
-        folder.mkdir(exist_ok=True)
-        frames = {}
-        states = {}
-        eyes_count = [set() for i in range(8)]
-        worst = 160
-        for act, dur in cfg["duration"].items():
-            n = max(1, round(dur * fps))
-            states[act] = {
-                "count": n,
-                "duration": dur,
-                "contact": n // 2 if act == "attack" else None,
-            }
-            for i in range(n):
-                key = f"{act}_{fps}_{i}"
-                for j in range(8):
-                    im, rel, eyes, margin = paint(cfg, data, key, j, tex, pal, ref)
-                    box = frame_bbox(im)
-                    label = f"{act}-{i}-{j}"
-                    if not box or margin < 1:
-                        raise ValueError(f"{label} clipped at {margin:.2f}")
-                    assert box == frame_bbox(rel)
-                    if (j == 0 and len(eyes) != 2) or (j in [3, 4, 5] and eyes):
-                        raise ValueError(f"{label} eyes {eyes}")
-                    worst = min(worst, margin)
-                    eyes_count[j].add(len(eyes))
-                    frames[label] = (im, rel, eyes, box)
-            front = [frames[f"{act}-{i}-0"][0] for i in range(n)]
-            if n > 1:
-                make_onion(
-                    act,
-                    front,
-                    [frame_bbox(f) for f in front],
-                    [alpha_center(f) for f in front],
-                    cfg["base"],
-                ).save(folder / (act + "-onion.png"))
-            contact = sheet(
-                [frames[f"{act}-{i}-{j}"][0] for i in range(n) for j in range(8)], (8, n)
-            )
-            bg = Image.new("RGB", contact.size, "#24201e")
-            bg.paste(contact, mask=contact.getchannel(3))
-            bg.save(folder / (act + "-views.png"))
-        records, size, images = package(frames, folder)
-        summary = {
-            "fps": fps,
-            "frames": len(records),
-            "size": size,
-            "images": images,
-            "rgbaBytes": size[0] * size[1] * 8,
-            "trimmedPixels": sum(v["rect"][2] * v["rect"][3] for v in records.values()),
-            "eyeCounts": [sorted(t) for t in eyes_count],
-            "minMargin": worst,
-            "stanceTargetDrift": check_stance(data, fps, cfg["speed"]),
-        }
-        manifest = dict(
-            **summary, states=states, cell=[224, 160], pivot=[112, cfg["base"]], framesById=records
-        )
-        (folder / "atlas.json").write_text(json.dumps(manifest, separators=(",", ":")))
-        review(folder, cfg, manifest)
-        report[fps] = dict(**summary, soleMotionPixels=check_soles(data, fps, cfg))
-        print(cfg["name"], fps, summary, flush=True)
-    data.close()
+    data = dict(np.load(work / "poses.npz"))
+    grey(cfg, data, out)
+    finish(cfg, src, data, out, ref)
+    report = json.loads((out / "audit.json").read_text())
     report.update(
         model=digest(src),
         reference=digest(reference),
@@ -205,6 +148,86 @@ def build(args, work):
         seconds=time.perf_counter() - start,
     )
     (out / "audit.json").write_text(json.dumps(report, indent=2))
+
+
+def finish(cfg, src, data, folder, ref):
+    import runpy
+
+    from finish import palette, render
+    from study import inputs
+
+    relief = runpy.run_path(str(here.parent / "scripts/bake-relief.py"))["relief"]
+    tex = inputs(cfg, src, data)
+    Image.fromarray(tex).save(folder / "paint.png")
+    pal = palette(ref)
+    frames = {}
+    states = {}
+    eyes_count = [set() for i in range(8)]
+    worst = 160
+    for act, dur in cfg["duration"].items():
+        fps = cfg["rates"][act]
+        n = max(1, round(dur * fps))
+        states[act] = {
+            "fps": fps,
+            "count": n,
+            "duration": dur,
+            "contact": n // 2 if act == "attack" else None,
+        }
+        for i in range(n):
+            key = f"{act}_{fps}_{i}"
+            for j in range(8):
+                im, eyes, margin, _ = render(cfg, data, key, j, tex, pal)
+                a = np.array(im)
+                shape = relief(a / 255, 20, 6.4)
+                shape[a[:, :, 3] == 0] = 0
+                rel = Image.fromarray((shape.clip(0, 1) * 255).astype("B"))
+                box = frame_bbox(im)
+                label = f"{act}-{i}-{j}"
+                if not box or margin < 1:
+                    raise ValueError(f"{label} clipped at {margin:.2f}")
+                assert box == frame_bbox(rel)
+                if (j == 0 and len(eyes) != 2) or (j in [3, 4, 5] and eyes):
+                    raise ValueError(f"{label} eyes {eyes}")
+                worst = min(worst, margin)
+                eyes_count[j].add(len(eyes))
+                frames[label] = (im, rel, eyes, box)
+        front = [frames[f"{act}-{i}-0"][0] for i in range(n)]
+        if n > 1:
+            make_onion(
+                act,
+                front,
+                [frame_bbox(f) for f in front],
+                [alpha_center(f) for f in front],
+                cfg["base"],
+            ).save(folder / (act + "-onion.png"))
+        contact = sheet(
+            [frames[f"{act}-{i}-{j}"][0] for i in range(n) for j in range(8)], (8, n)
+        )
+        bg = Image.new("RGB", contact.size, "#24201e")
+        bg.paste(contact, mask=contact.getchannel(3))
+        bg.save(folder / (act + "-views.png"))
+        print(act, flush=True)
+    records, size, images = package(frames, folder)
+    summary = {
+        "frames": len(records),
+        "size": size,
+        "images": images,
+        "eyeCounts": [sorted(t) for t in eyes_count],
+        "minMargin": worst,
+        "stanceTargetDrift": check_stance(data, 12, cfg["speed"]),
+        "soleMotionPixels": check_soles(data, 12, cfg),
+    }
+    manifest = dict(
+        **summary,
+        states=states,
+        cell=[224, 160],
+        pivot=[112, cfg["base"]],
+        framesById=records,
+    )
+    (folder / "atlas.json").write_text(json.dumps(manifest, separators=(",", ":")))
+    review(folder, cfg, manifest)
+    (folder / "audit.json").write_text(json.dumps(summary, indent=2))
+    print(cfg["name"], summary, flush=True)
 
 
 if __name__ == "__main__":
@@ -216,10 +239,11 @@ if __name__ == "__main__":
     parse.add_argument(
         "--reference",
         type=Path,
-        default=here.parent / "public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp",
+        required=True,
     )
     parse.add_argument(
-        "--blender", default="C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+        "--blender",
+        default="C:/Program Files/Blender Foundation/Blender 5.3/blender.exe",
     )
     args = parse.parse_args()
     args.scratch.mkdir(parents=True, exist_ok=True)
