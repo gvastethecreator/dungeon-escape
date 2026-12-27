@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { generateDungeonBuild } from "../dungeon/DungeonGenerationEngine";
 import type { TransitMessage } from "../player/GateTransit";
 import { stairDepth, stairHeight, STAIR_SECONDS, stairTime } from "../player/GateWalk";
+import { roomLight } from "../systems/LivingLight";
 import { createPassage } from "./GateTunnel";
 import { prepareKeyAtlas } from "./KeyForge";
 
@@ -30,7 +31,7 @@ async function receive({ data }: MessageEvent<TransitMessage>) {
       texture.needsUpdate = true;
       return texture;
     });
-    tunnel.configure(false, wall, floor, tint);
+    tunnel.configure(false, wall, floor, roomLight[dungeon.options.biome!].shaft);
     const passage = tunnel.enter(new THREE.Group());
     draw = (t, time, reduced) => {
       const depth = stairDepth(t, STAIR_SECONDS);

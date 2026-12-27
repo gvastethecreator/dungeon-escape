@@ -189,6 +189,7 @@ export function createGate(
   const v = new THREE.Vector3();
   function pose(t: number, travel: number, calm: boolean) {
     leaf.position.y = 3.19 * travel;
+    root.userData.opening = leaf.position.y;
     for (let i = 0; i < 4; i++) {
       const side = i % 2 ? 1 : -1;
       const age = t - i * 0.31;

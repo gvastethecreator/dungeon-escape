@@ -3,13 +3,37 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 
-function passageMaterial(params: THREE.MeshBasicMaterialParameters) {
+function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: THREE.Vector4) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
       params,
+      aperture,
     );
   }
-  return new THREE.MeshBasicMaterial(params);
+  const material = new THREE.MeshBasicMaterial(params);
+  // Intersect the ray to each fragment with the gate plane, before compressing
+  // depth. Homogeneous coordinates also work at the instant the eye crosses it.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.aperture = { value: aperture };
+    const header = "uniform vec4 aperture; varying vec3 vGate;\n";
+    shader.vertexShader =
+      header +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        `vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
+      #include <project_vertex>`,
+      );
+    shader.fragmentShader =
+      header +
+      shader.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+      vec2 arch = vec2(vGate.x, max(0.0, vGate.y - 2.0 * vGate.z));
+      if(vGate.y < 0.0 || vGate.y > aperture.w * vGate.z ||
+         dot(arch, arch) > 1.14 * 1.14 * vGate.z * vGate.z) discard;`,
+      );
+  };
+  return material;
 }
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
@@ -18,11 +42,11 @@ export function createPassage() {
   const root = new THREE.Group();
   root.name = "Gate stair";
   root.matrixAutoUpdate = false;
-  const stone = passageMaterial({
-    vertexColors: true,
-    fog: false,
-  });
-  const paving = stone.clone();
+  const light = new THREE.Color();
+  const aperture = new THREE.Vector4(0, 0, 0, 0);
+  const surfaceParams = { vertexColors: true, fog: false };
+  const stone = passageMaterial(surfaceParams, aperture);
+  const paving = passageMaterial(surfaceParams, aperture);
   const walls: THREE.BufferGeometry[] = [],
     steps: THREE.BufferGeometry[] = [];
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
@@ -148,23 +172,26 @@ export function createPassage() {
     shadeFloor = surface(steps, paving);
   // The last arch opens onto a luminous volume. Offset the centre of the
   // spill above the stairs so the corners still have depth as we approach.
-  const mist = passageMaterial({ fog: false, vertexColors: true });
+  const mist = passageMaterial(surfaceParams, aperture);
   const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
   const endPos = end.getAttribute("position");
   const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
   end.setAttribute("color", radiance);
   const sky = new THREE.Mesh(end, mist);
-  sky.position.set(0, 2.76, -8.14);
+  const skyGrid = endPos.clone();
   sky.frustumCulled = false;
   root.add(sky);
   const air = new THREE.BufferGeometry();
-  const veil = passageMaterial({
-    transparent: true,
-    vertexColors: true,
-    fog: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const veil = passageMaterial(
+    {
+      transparent: true,
+      vertexColors: true,
+      fog: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    },
+    aperture,
+  );
   veil.forceSinglePass = true;
   const dust = new THREE.Mesh(air, veil);
   dust.frustumCulled = false;
@@ -200,11 +227,6 @@ export function createPassage() {
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
     mist.color.setScalar(1 + 0.085 * pulse);
     paving.color.setScalar(1 + 0.05 * pulse);
-    dust.position.set(
-      0.066 * Math.sin(clock * 1.8),
-      0.16 * Math.sin(clock),
-      0.035 * Math.cos(clock),
-    );
     const pos = air.getAttribute("position");
     for (let j = 21; j < pos.count; j += 3) {
       const y = 0.52 + ((j * 0.33 + clock * (0.23 + (j % 7) * 0.034)) % 3.32);
@@ -224,6 +246,7 @@ export function createPassage() {
     root.matrix.identity();
     root.matrixWorldNeedsUpdate = true;
     root.visible = true;
+    aperture.set(0, 0, 0, 3.19);
     return {
       scene,
       advance,
@@ -238,22 +261,22 @@ export function createPassage() {
   }
   return {
     root,
+    light,
     enter,
     advance,
     configure(final: boolean, wall: THREE.Texture, floor: THREE.Texture, tint: number) {
-      sky.position.z = final ? -8.14 : -11.86;
-      sky.scale.setScalar(final ? 1 : 1.55);
       stone.map = wall;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
-      const light = new THREE.Color(final ? 0xc3e2ff : tint);
-      if (!final) light.lerp(new THREE.Color(0xa79985), 0.28);
+      light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
       shade(light, final);
       shadeFloor(light, final);
       for (let i = 0; i < endPos.count; i++) {
-        const x = endPos.getX(i),
-          y = endPos.getY(i);
+        const x = skyGrid.getX(i),
+          y = skyGrid.getY(i);
+        const scale = final ? 1 : 1.55;
+        endPos.setXYZ(i, x * scale, 2.76 + y * scale, final ? -8.14 : -11.86);
         const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
         const glow = final ? 3.8 : 0.28 + 2.4 * Math.exp(-1.8 * d);
         const core = final ? 0 : 1.12 * Math.exp(-7 * d);
@@ -264,16 +287,17 @@ export function createPassage() {
           light.b * glow + core * 0.42,
         );
       }
-      radiance.needsUpdate = true;
+      endPos.needsUpdate = radiance.needsUpdate = true;
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
       gate.worldToLocal(eye.copy(position));
-      root.visible = eye.z > -0.14 && Math.abs(eye.x) < 1.3 + eye.z * 1.2;
+      aperture.set(eye.x, eye.y, eye.z, gate.userData.opening);
+      root.visible = aperture.w > 0 && eye.z > -0.14;
       if (!root.visible) return;
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
-      const k = 0.89 / (eye.z + 0.94);
+      const k = 1 / (eye.z + 0.94);
       root.matrix.set(
         1,
         0,

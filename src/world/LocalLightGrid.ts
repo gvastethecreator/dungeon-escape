@@ -708,24 +708,10 @@ export class LocalLightGrid {
       if (!source.intensity || !source.visible) continue;
       const p = source.getWorldPosition(this.position);
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      const gate = source.userData.gateSide !== undefined;
-      if (gate && air && distance < 32 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        air.threshold.set(
-          p.x,
-          p.z,
-          0,
-          THREE.MathUtils.smoothstep(distance, 7, 14) *
-            (1 - THREE.MathUtils.smoothstep(distance, 23, 32)),
-        );
-        air.gateTint.copy(source.color);
-      }
       if (distance > 19) continue;
       this.color.copy(source.color);
-      const intensity = gate ? Math.min(20, source.intensity * 1.25) : source.intensity;
-      if (gate) {
-        // Keep the source in front of the now solid rear wall.
-        this.spill(dungeon, tile, p, 7.5, intensity * 4, 9);
-      } else if (source.userData.hatch) {
+      const intensity = source.intensity;
+      if (source.userData.hatch) {
         // Keep the entrance pool tight except over the wide lava bed.
         this.spill(dungeon, tile, p, this.mood === "molten" ? 10 : 5.8, intensity * 5, 16);
       } else {
@@ -734,7 +720,7 @@ export class LocalLightGrid {
       }
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         this.local(p, intensity, distance);
-        if (gate || (source.userData.hatch && this.mood === "molten"))
+        if (source.userData.hatch && this.mood === "molten")
           air?.add(p, this.color, 0.32 * Math.min(1, intensity * 0.24), 2.25, 0.58, 2.1);
         else if (source.userData.keyLight)
           air?.add(p, this.color, Math.min(0.34, intensity * 0.24), 1.36, 0);

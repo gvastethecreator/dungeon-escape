@@ -305,7 +305,6 @@ export interface StaticDungeonSceneHandles {
   entryHatch: ReturnType<typeof createEntryHatch> | null;
   gateRoot: THREE.Group | null;
   gateBeam: THREE.Mesh | null;
-  gateLight: THREE.PointLight | null;
   keyBeams: THREE.Mesh[];
   ambientBeams: THREE.Object3D[];
   liquidKit: LiquidSectionKit | null;
@@ -372,7 +371,6 @@ function createHandles(): MutableStaticDungeonSceneHandles {
     entryHatch: null,
     gateRoot: null,
     gateBeam: null,
-    gateLight: null,
     keyBeams: [],
     ambientBeams: [],
     liquidKit: null,
@@ -991,7 +989,6 @@ export class StaticDungeonScene {
     expired.entryHatch = null;
     expired.gateRoot = null;
     expired.gateBeam = null;
-    expired.gateLight = null;
     expired.keyBeams.length = 0;
     expired.ambientBeams.length = 0;
     expired.keyPlacements.length = 0;
@@ -1264,14 +1261,6 @@ export class StaticDungeonScene {
 
   private set gateBeam(value: THREE.Mesh | null) {
     this.handles.gateBeam = value;
-  }
-
-  private get gateLight(): THREE.PointLight | null {
-    return this.handles.gateLight;
-  }
-
-  private set gateLight(value: THREE.PointLight | null) {
-    this.handles.gateLight = value;
   }
 
   private get keyBeams(): THREE.Mesh[] {
@@ -3922,25 +3911,19 @@ export class StaticDungeonScene {
       });
     }
 
-    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 4.15, 1.05, 0.083, {
+    const exitBeam = createVolumetricBeam(gateVisual.profile.beamColor, 1, 0.96, 0.083, {
       role: "ambient",
-      topRadius: 0.52,
+      topRadius: 0.39,
       blending: THREE.NormalBlending,
       fog: true,
       toneMapped: true,
     });
-    exitBeam.position.set(exit.x, this.wallHeight - 0.02, exit.z);
+    exitBeam.position.set(exit.x, 0, exit.z);
+    exitBeam.rotation.y = gate.rotation.y;
+    exitBeam.scale.z = 0.12;
     exitBeam.visible = false;
     this.gateBeam = exitBeam;
-    const exitLight = new THREE.PointLight(gateVisual.profile.lightColor, 3, 12, 2.2);
-    exitLight.position.set(
-      exit.x + Math.sin(gate.rotation.y) * 1.18,
-      1.65,
-      exit.z + Math.cos(gate.rotation.y) * 1.18,
-    );
-    exitLight.userData.gateSide = gate.rotation.y;
-    this.gateLight = exitLight;
-    this.add(hatch.root, gate, exitBeam, exitLight, entranceLight);
+    this.add(hatch.root, gate, exitBeam, entranceLight);
     this.stats.beams += 1;
   }
 
