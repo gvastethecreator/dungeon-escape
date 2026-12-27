@@ -889,7 +889,7 @@ export class StaticDungeonScene {
         const litter = this.litProp(litterMaterial);
         litter.aoMap = this.surfaceMaterials.corridor.floor.aoMap;
         litter.aoMapIntensity = 0.94;
-        floorBuild.runtime.fixedSceneEffects.floorScenes = dressFloor({
+        floorBuild.runtime.fixedSceneEffects.floorScenes = yield* dressFloor({
           dungeon,
           mood: mood.id,
           cells: floorCells,
@@ -4130,9 +4130,10 @@ export class StaticDungeonScene {
     // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
-    loot.healthDepths.forEach((depth, index) =>
-      placeChest("resolve", depth, 29, loot.healthChestIds[index]),
-    );
+    for (const [index, depth] of loot.healthDepths.entries()) {
+      placeChest("resolve", depth, 29, loot.healthChestIds[index]);
+      yield;
+    }
 
     const placeFloor = (
       kind: ChestRewardKind,
@@ -4162,6 +4163,7 @@ export class StaticDungeonScene {
       );
     }
 
+    yield;
     const corridorCells = collectCorridorPickupSeats(dungeon, pickupExcluded);
     const roomFreeCells: GridCell[] = [];
     for (const room of healthRooms) {
@@ -4194,6 +4196,7 @@ export class StaticDungeonScene {
       placeFloor("resolve", cell, corridorPickups[index]),
     );
 
+    yield;
     const remainingFlasks = Math.max(0, loot.freeFlasks - corridorFlaskCells.length);
     const roomFlaskCells = pickSpreadSeats(
       roomFreeCells.filter((cell) => !pickupExcluded.isOccupied(cell.x, cell.y)),
@@ -4203,6 +4206,7 @@ export class StaticDungeonScene {
     const roomPickups = loot.freePickups.filter((pickup) => pickup.source === "room-flask");
     roomFlaskCells.forEach((cell, index) => placeFloor("resolve", cell, roomPickups[index]));
 
+    yield;
     const freePowerDepths = spreadDepthFractions(loot.freePowers.length, 0.22, 0.6);
     const freePowerPickups = loot.freePickups.filter((pickup) => pickup.source === "free-power");
     loot.freePowers.forEach((kind: FloorFreePowerKind, index) => {

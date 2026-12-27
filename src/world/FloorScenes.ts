@@ -151,7 +151,7 @@ export class FloorScenes {
   }
 }
 
-export function dressFloor(floor: Floor) {
+export function* dressFloor(floor: Floor) {
   const { dungeon, mood, tile, occupancy, cells } = floor;
   const rng = createSeededRandom(dungeon.seed + ":settled");
   const places = scenePlaces(dungeon, tile);
@@ -210,7 +210,10 @@ export function dressFloor(floor: Floor) {
     [-1, 0],
     [0, -1],
   ] as const;
+  // Check the shared build budget in small batches, including long empty halls.
+  let processed = 0;
   for (const cell of cells) {
+    if (++processed % 64 === 0) yield;
     const { x, y } = cell;
     const p = gridToWorld(dungeon, cell, tile);
     const mask = occupancy.getMask(x, y);
@@ -296,6 +299,7 @@ export function dressFloor(floor: Floor) {
   const variants = new Map<string, number>();
   const layout = createSeededRandom(dungeon.seed + ":furnishings");
   for (const planned of places) {
+    yield;
     const entry = planned.kind === "camp";
     const kind =
       entry && mood !== "ancient" && mood !== "ash" && mood !== "molten" ? "arrival" : planned.kind;
@@ -590,9 +594,12 @@ export function dressFloor(floor: Floor) {
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
+  yield;
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
+  yield;
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);
+  yield;
   effects.batch(debris, floor.litter, "Floor drifts", floor);
   if (marks.count) floor.add(marks);
   effects.attach(floor);
