@@ -1177,6 +1177,7 @@ export class StaticDungeonScene {
   ): void {
     buildResidentShell(
       {
+        mood: this.activeMood.id,
         tileSize: this.tileSize,
         wallHeight: this.wallHeight,
         surfaceMaterials: this.surfaceMaterials,

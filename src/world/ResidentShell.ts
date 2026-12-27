@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
+import type { DungeonMoodId } from "../systems/DungeonMood";
 import { roomTheme } from "./RoomArtDirection";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
 import type { DungeonMaterials } from "./MaterialLibrary";
 
 interface ShellOptions {
+  mood: DungeonMoodId;
   tileSize: number;
   wallHeight: number;
   surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
@@ -58,6 +60,20 @@ export function buildResidentShell(
     options.wallHeight,
     options.tileSize,
   );
+
+  // The 320px walls are baked on a slant. Advance three of seven courses per
+  // wrap so adjacent spans show different stones while the joints stay level.
+  // Apply the same linear transform to local UVs and cell offsets on both renderers.
+  const coursed =
+    options.mood === "ancient" || options.mood === "sunken" || options.mood === "molten";
+  const scale = coursed ? 256 / 320 : 1;
+  const rise = coursed ? (scale * 3) / 7 : 0;
+  if (coursed) {
+    const uv = wallFaceTemplate.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale + uv.getX(i) * rise);
+    }
+  }
 
   // Clone only the base surface templates per theme (instance UV attrs differ).
   // makeInstance reuses scratch matrices so tile fills do not allocate per cell.
@@ -144,8 +160,8 @@ export function buildResidentShell(
       const wallGeometry = wallFaceTemplate.clone();
       chunkFaces.forEach((face, instance) => {
         const uv = dungeonWallUvOffset(face.cell, face.intoDx, face.intoDy);
-        wallOffsets[instance * 2] = uv[0];
-        wallOffsets[instance * 2 + 1] = uv[1];
+        wallOffsets[instance * 2] = uv[0] * scale;
+        wallOffsets[instance * 2 + 1] = uv[1] * scale + uv[0] * rise;
       });
       setTileUvOffsets(wallGeometry, wallOffsets);
 
