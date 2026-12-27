@@ -85,6 +85,8 @@ function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMateria
     uWallHeight,
     uViewer,
     uWake,
+    uDraft: uniform(0),
+    uLamp: uniform(new THREE.Color(0)),
   } as BiomeParticleUniformHandles;
 
   const material = new PointsNodeMaterial();
@@ -279,8 +281,7 @@ export function createBiomeParticleAssemblyTslWithData(
     const dist = length(delta).max(0.001);
     const wakeStrength = float(1)
       .sub(smoothstep(1.1, 4.8, dist))
-      .mul(uWake)
-      .mul(0.42);
+      .mul(uWake.mul(0.42).add(handles.uDraft.mul(1.75)));
     const tangent = vec2(delta.y.negate(), delta.x).div(dist);
     const wob = sin(aPhase.mul(6.2831853).add(uTime.mul(1.3)));
     return pos.add(
@@ -422,7 +423,12 @@ export function createBiomeParticleAssemblyTslWithData(
       .mul(fade)
       .mul(aPhase.mul(0.22).add(0.78));
     alpha.lessThan(0.025).discard();
-    const color = mix(uColor, uColorAlt, aTint);
+    const lamp = smoothstep(
+      0.55,
+      3.85,
+      length(positionView.sub(vec3(0.42, -0.24, -0.98))),
+    ).oneMinus();
+    const color = mix(uColor, uColorAlt, aTint).add(handles.uLamp.mul(lamp).mul(1.75));
     return vec4(color, alpha);
   })();
 

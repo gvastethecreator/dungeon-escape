@@ -1,6 +1,7 @@
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
+import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
 import { registerPainting, registerSkulls } from "./PropGaze";
 import { buildResidentShell, CARDINAL_NEIGHBORS, collectBoundaryWalls } from "./ResidentShell";
 import {
@@ -141,7 +142,8 @@ import {
   collectCorridorPickupSeats,
   selectShotgunFloorSeats,
 } from "./CorridorLootPlacement";
-import { createKey } from "./KeyKit";
+import { createKey, inlay } from "./KeyKit";
+import { prepareKeyAtlas } from "./KeyForge";
 import { createEntryHatch, createGate, gateApproachYaw } from "./GateKit";
 import {
   hasValidKeyPlacementContract,
@@ -501,6 +503,7 @@ export class StaticDungeonScene {
     if (!this.staticContactShadowTexture) {
       this.staticContactShadowTexture = createStaticContactShadowTexture();
       if (this.staticContactShadowTexture.image) {
+        weatherContact(this.staticContactShadowTexture);
         this.textureSink?.register(this.staticContactShadowTexture);
       }
     }
@@ -764,9 +767,10 @@ export class StaticDungeonScene {
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       yield;
       this.addMarkers(dungeon, mood, floorBuild.plan);
-      this.commitStaticContactShadows();
       yield;
+      yield* prepareKeyAtlas(inlay[mood.id]);
       this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
+      this.commitStaticContactShadows();
       yield;
       this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
@@ -1259,6 +1263,10 @@ export class StaticDungeonScene {
     let lit = this.litProps.get(source);
     if (!lit) {
       lit = lightRoomProp(source, this.lightGrid, true);
+      // Local model previews bake in white fill to show the grain. In play
+      // the room grid supplies it, including on suspended roots and cloth.
+      if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
+        lit.emissiveIntensity = 0;
       lit.userData.sharedDungeonMaterial = true;
       this.litProps.set(source, lit);
     }
@@ -1523,9 +1531,9 @@ export class StaticDungeonScene {
           this.tempEuler.set(0, wall.angle, 0, "YXZ");
           this.tempQuaternion.setFromEuler(this.tempEuler);
           const artMatrix = new THREE.Matrix4().compose(
-            new THREE.Vector3(position.x + wall.offsetX, 2.05, position.z + wall.offsetZ),
+            new THREE.Vector3(position.x + wall.offsetX, 1.89, position.z + wall.offsetZ),
             this.tempQuaternion.clone(),
-            new THREE.Vector3(1, 1, 1),
+            new THREE.Vector3(0.74, 0.74, 1),
           );
           const mapIndex = plannedWall?.mapIndex ?? Math.abs(room.id) % 4;
           const artEntries = classicWallArtPlacements.get(mapIndex) ?? [];
@@ -1574,7 +1582,7 @@ export class StaticDungeonScene {
         }
         const scale =
           dungeon.options.circuit === "campaign" && kind === "banner"
-            ? 1.65
+            ? 1.12
             : getRoomPropScale(cell);
         const matrix = new THREE.Matrix4()
           .makeRotationY(rot)
@@ -1993,9 +2001,9 @@ export class StaticDungeonScene {
     const material = new THREE.MeshBasicMaterial({
       name: "Static prop contact shadow material",
       map: this.getStaticContactShadowTexture(),
-      color: new THREE.Color(this.activeMood.surfaceTint).multiplyScalar(0.08),
+      color: deposit[this.activeMood.id],
       transparent: true,
-      opacity: this.activeMood.id === "backrooms" ? 0.21 : 0.38,
+      opacity: this.activeMood.id === "backrooms" ? 0.26 : 0.61,
       depthWrite: false,
       toneMapped: false,
       polygonOffset: true,
@@ -2011,11 +2019,11 @@ export class StaticDungeonScene {
     );
     placements.forEach((placement, index) => {
       this.tempMatrix.compose(
-        new THREE.Vector3(placement.x, 0.032, placement.z),
+        new THREE.Vector3(placement.x, 0.009, placement.z),
         rotation,
         new THREE.Vector3(
-          THREE.MathUtils.clamp(placement.width * 1.28, 0.48, 2.8),
-          THREE.MathUtils.clamp(placement.depth * 1.28, 0.48, 2.8),
+          THREE.MathUtils.clamp(placement.width * 1.66, 0.48, 2.8),
+          THREE.MathUtils.clamp(placement.depth * 1.66, 0.48, 2.8),
           1,
         ),
       );
@@ -2442,14 +2450,21 @@ export class StaticDungeonScene {
         : facets || id === "molten"
           ? new THREE.OctahedronGeometry(1)
           : new THREE.BoxGeometry(1, 1, 1),
-      id === "frost"
-        ? new THREE.MeshBasicMaterial({ color: roomLight.frost.shaft, vertexColors: true })
-        : new THREE.MeshStandardMaterial({
-            color: 0x161413,
-            emissive: roomLight[id].shaft,
-            emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
-            roughness: 0.94,
-          }),
+      id === "obsidian"
+        ? new THREE.MeshBasicMaterial({
+            color: roomLight.obsidian.shaft,
+            vertexColors: true,
+            transparent: true,
+            depthWrite: false,
+          })
+        : id === "frost"
+          ? new THREE.MeshBasicMaterial({ color: roomLight.frost.shaft, vertexColors: true })
+          : new THREE.MeshStandardMaterial({
+              color: 0x161413,
+              emissive: roomLight[id].shaft,
+              emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
+              roughness: 0.94,
+            }),
       count,
     );
     if (id === "frost") {
@@ -2467,6 +2482,18 @@ export class StaticDungeonScene {
         }
       }
       crystal.setAttribute("color", colors);
+    }
+    if (id === "obsidian") {
+      // Let the stone show through the fissure. Each face catches a different
+      // share of the violet spill and loses it towards the tip.
+      const { position, normal } = source.geometry.attributes;
+      const colors = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
+      for (let i = 0; i < position.count; i++) {
+        const face = 0.36 + 0.16 * normal.getX(i) - 0.22 * normal.getZ(i);
+        const edge = Math.abs(position.getY(i));
+        colors.setXYZW(i, face, face, face, 0.72 * (1 - edge));
+      }
+      source.geometry.setAttribute("color", colors);
     }
     source.name = mood.label + " light source";
     source.userData.warmupVariant = "room-light";
@@ -2572,7 +2599,7 @@ export class StaticDungeonScene {
     hanger.name = "Shaft chain";
     hanger.position.set(index % 2 ? -0.88 : 0.88, this.wallHeight - beam.position.y, 0.42);
     hanger.rotation.y = index * 2.39996 + 0.74;
-    hanger.scale.y = 0.88 + 0.12 * (index % 3);
+    hanger.scale.set(0.76, 0.86 + 0.09 * (index % 3), 0.76);
     beam.add(hanger);
   }
 
@@ -2902,10 +2929,28 @@ export class StaticDungeonScene {
       ...candidate,
       definition: balancedBiomeDecorItem(wallDefinitions, index, dungeon.seedHash + 401),
     }));
-    const ceilingPlacements = selectedCeilings.slice(0, ceilingBudget).map((candidate, index) => ({
-      ...candidate,
-      definition: balancedBiomeDecorItem(ceilingDefinitions, index, dungeon.seedHash + 431),
-    }));
+    // Group related fittings within a room, leaving unoccupied stretches
+    // between groups. Only draw from seats already reserved by the planner.
+    const available = selectedCeilings.slice();
+    const ceilingPlacements = selectedCeilings.slice(0, ceilingBudget).map((_, index) => {
+      const definition = balancedBiomeDecorItem(ceilingDefinitions, index, dungeon.seedHash + 431);
+      const related = wallBelow[this.activeMood.id][definition.slot - 20];
+      let best = 0;
+      let nearest = 10;
+      for (const { seat, roomId, definition: wall } of wallPlacements) {
+        if (wall.slot !== related) continue;
+        for (let i = 0; i < available.length; i++) {
+          const candidate = available[i]!;
+          if (candidate.roomId !== roomId) continue;
+          const d = (candidate.cell.x - seat.cell.x) ** 2 + (candidate.cell.y - seat.cell.y) ** 2;
+          if (d < nearest) {
+            nearest = d;
+            best = i;
+          }
+        }
+      }
+      return { ...available.splice(best, 1)[0]!, definition };
+    });
 
     selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
     selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
@@ -2947,7 +2992,7 @@ export class StaticDungeonScene {
     >();
     for (const { seat, definition } of wallPlacements) {
       const p = gridToWorld(dungeon, seat.cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
+      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const offset = wallHugWorldOffset(
         seat.intoDx,
         seat.intoDy,
@@ -2974,7 +3019,7 @@ export class StaticDungeonScene {
       mount.position.copy(this.tempPosition);
       mount.quaternion.copy(this.tempQuaternion);
       mount.translateZ(-0.018);
-      mount.position.y -= height * 0.055;
+      mount.position.y -= height * scale * 0.055;
       mount.scale.set(width * scale * 1.65, height * scale * 1.58, 1);
       mount.updateMatrix();
       stains.push(mount.matrix.clone());
@@ -3042,7 +3087,7 @@ export class StaticDungeonScene {
 
     for (const { cell, definition, corridor } of ceilingPlacements) {
       const p = gridToWorld(dungeon, cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08);
+      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       const height = Math.max(width, rawHeight);
@@ -3120,10 +3165,10 @@ export class StaticDungeonScene {
     if (stains.length) {
       const grime = new THREE.MeshBasicMaterial({
         map: this.getStaticContactShadowTexture(),
-        color: 0x050403,
+        color: deposit[this.activeMood.id],
         transparent: true,
         depthWrite: false,
-        opacity: 0.29,
+        opacity: 0.62,
       });
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
@@ -3396,6 +3441,9 @@ export class StaticDungeonScene {
     // InstancedMesh has a local bounding sphere and frustum culling works.
     for (const [template, cells] of grouped) {
       if (cells.length === 0) continue;
+      // Measure the assembled drop, including the hook or weight below the links.
+      const drop = -new THREE.Box3().setFromObject(template).min.y;
+      const maxScaleY = (this.wallHeight - 2.04) / Math.max(0.01, drop);
       const templateName = template.name;
       const batchKey = `${this.activeMood.id}:${templateName}`;
       let templateBatches = this.runtimeAtmosphereBatches.get(batchKey);
@@ -3420,7 +3468,10 @@ export class StaticDungeonScene {
         if (chunkCells.length === 0) continue;
         instanceCount += chunkCells.length;
         for (const [partIndex, part] of templateBatches.entries()) {
-          const batch = new THREE.InstancedMesh(part.geometry, part.material, chunkCells.length);
+          const material = Array.isArray(part.material)
+            ? part.material.map((partMaterial) => this.litProp(partMaterial))
+            : this.litProp(part.material);
+          const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
           if (templateName === "Hanging chain") this.chains.push(batch);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
           batch.castShadow = part.castShadow;
@@ -3430,7 +3481,7 @@ export class StaticDungeonScene {
             position.set(p.x, cell.y, p.z);
             euler.set(0, cell.rot, 0, "YXZ");
             quaternion.setFromEuler(euler);
-            scale.set(1, cell.scaleY ?? 1, 1);
+            scale.set(0.76, Math.min(cell.scaleY ?? 1, maxScaleY), 0.76);
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
@@ -3515,6 +3566,12 @@ export class StaticDungeonScene {
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
       keyVisual.root.position.set(p.x + placement.offsetX, 0, p.z + placement.offsetZ);
+      // Only the fixed stone blocks movement. The key and its beam leave with the pickup.
+      keyVisual.plinth.updateWorldMatrix(true, false);
+      this.registerSolidBounds(
+        this.runtimeBoundsScratch.setFromObject(keyVisual.plinth),
+        placement.cell,
+      );
       keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,
@@ -3827,20 +3884,14 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    if (rewardKind === "resolve") return 0.64;
-    if (rewardKind === "map") return 0.62;
-    if (rewardKind === "mobility" || rewardKind === "clarity") return 0.58;
-    if (
-      rewardKind === "time-freeze" ||
-      rewardKind === "annihilation-pulse" ||
-      rewardKind === "cull-brand" ||
-      rewardKind === "shotgun" ||
-      rewardKind === "phoenix-egg"
-    ) {
-      return 0.54;
-    }
-    if (isCurseRewardKind(rewardKind)) return 0.56;
-    return 0.52;
+    // Physical mesh extents, excluding pickup lights and the reveal halo.
+    if (rewardKind === "shotgun") return 0.54;
+    if (rewardKind === "map") return 0.38;
+    if (rewardKind === "time-freeze") return 0.26;
+    if (rewardKind === "phoenix-egg" || rewardKind === "cull-brand") return 0.385;
+    if (rewardKind === "luminous-ward") return 0.25;
+    if (rewardKind === "mobility" || rewardKind === "resolve") return 0.33;
+    return 0.29;
   }
 
   private attachRewardSignals(
@@ -3969,7 +4020,7 @@ export class StaticDungeonScene {
   // STATIC_SCENE_METHODS
 }
 
-const CHEST_SCALE = 0.92;
+const CHEST_SCALE = 0.64;
 const BIOME_WALL_DECAL_OFFSET = 0.026;
 
 type DungeonWallSeat = ReturnType<typeof collectRoomWallSeats>[number];

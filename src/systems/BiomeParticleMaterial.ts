@@ -60,6 +60,8 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
   uniform float uWallHeight;
   uniform vec3 uViewer;
   uniform float uWake;
+  uniform float uDraft;
+  varying float vLamp;
   varying float vAlpha;
   varying float vTint;
   varying float vPhase;
@@ -131,7 +133,7 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
     vec2 particleWorldXZ = (modelMatrix * vec4(pos, 1.0)).xz;
     vec2 delta = particleWorldXZ - uViewer.xz;
     float distanceToViewer = length(delta);
-    float wake = (1.0 - smoothstep(1.1, 4.8, distanceToViewer)) * uWake * 0.42;
+    float wake = (1.0 - smoothstep(1.1, 4.8, distanceToViewer)) * (uWake * 0.42 + 1.75 * uDraft);
     vec2 tangent = distanceToViewer > 0.001 ? vec2(-delta.y, delta.x) / distanceToViewer : vec2(0.0);
     pos.xz += tangent * wake * sin(phase + uTime * 1.3) * 0.32;
     pos.y += wake * 0.1 * sin(phase * 1.9 + uTime);
@@ -142,6 +144,8 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
     gl_PointSize = clamp(aSize * sizePulse * uAtten * uPixelRatio / depth, 1.0, 10.0);
     gl_Position = projectionMatrix * mvPosition;
     vAlpha = uOpacity * max(0.56, alphaPulse) * (0.78 + aPhase * 0.22);
+    // Only motes close to the flame catch the warm or icy side light.
+    vLamp = 1.0 - smoothstep(0.55,3.85,length(mvPosition.xyz - vec3(0.42,-0.24,-0.98)));
     vTint = aTint;
     vPhase = phase;
     vDepthFade = smoothstep(0.35, 0.9, depth) * (1.0 - smoothstep(13.0, 24.0, depth));
@@ -152,6 +156,8 @@ const BIOME_PARTICLE_FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 uColor;
   uniform vec3 uColorAlt;
+  uniform vec3 uLamp;
+  varying float vLamp;
   uniform float uShape;
   varying float vAlpha;
   varying float vTint;
@@ -207,7 +213,7 @@ const BIOME_PARTICLE_FRAGMENT = /* glsl */ `
     vec4 tex = texture2D(map, gl_PointCoord);
     float a = mask * mix(0.78, 1.0, tex.a) * vAlpha * vDepthFade;
     if (a < 0.025) discard;
-    vec3 color = mix(uColor, uColorAlt, vTint);
+    vec3 color = mix(uColor, uColorAlt, vTint) + uLamp * (vLamp * 1.75);
     gl_FragColor = vec4(color, a);
   }
 `;
@@ -235,6 +241,8 @@ function makeBiomeParticleUniforms(
     uWallHeight: { value: wallHeight },
     uViewer: { value: new THREE.Vector3() },
     uWake: { value: layer.wake },
+    uDraft: { value: 0 },
+    uLamp: { value: new THREE.Color(0) },
   };
 }
 

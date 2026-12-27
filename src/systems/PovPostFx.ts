@@ -85,6 +85,8 @@ export class PovPostFx {
   private readonly tslUniforms: PovPostFxTslUniformState | null;
   private readonly tslPipeline: PovPostFxTslPipeline | null;
 
+  private readonly grain = powerGrain();
+  readonly grainReady = this.grain.ready;
   readonly power = {
     hurt: new HurtFilm(),
     clock: new THREE.Vector4(-1, -1, 0, 1),
@@ -99,7 +101,7 @@ export class PovPostFx {
     glassVP: new THREE.Matrix4(),
     pyre: new THREE.Vector3(),
     inverseVP: new THREE.Matrix4(),
-    tile: powerGrain(),
+    tile: this.grain.texture,
     ink: mapInk(),
   };
 
@@ -156,8 +158,13 @@ export class PovPostFx {
     this.copyScene = new THREE.Scene();
     this.fsCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    this.material = new THREE.ShaderMaterial({
+    // This pass is expensive to compile. A raw program keeps a single cache
+    // key for both outputs. Only the canvas needs the game's ACES + sRGB
+    // conversion. Three supplies toneMappingExposure on material refresh.
+    this.material = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
       uniforms: {
+        uScreen: { value: false },
         uAir: { value: this.air },
         uClip: { value: this.clip },
         tDiffuse: { value: this.sceneTarget.texture },
@@ -199,10 +206,23 @@ export class PovPostFx {
         uTime: { value: 0 },
         uResolution: { value: new THREE.Vector2(1, 1) },
       },
-      vertexShader: FULLSCREEN_VERTEX_SHADER,
+      vertexShader: /* glsl */ `
+        in vec3 position;
+        in vec2 uv;
+        #define varying out
+        ${FULLSCREEN_VERTEX_SHADER}
+      `,
       fragmentShader: /* glsl */ `
         precision highp float;
         precision highp sampler2D;
+        precision highp int;
+        // All composite inputs are single-level. Explicit LOD keeps ANGLE
+        // from having to compute implicit derivatives across power branches.
+        #define texture2D(a,b) textureLod(a,b,0.0)
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        out vec4 pixel;
+        uniform bool uScreen;
         ${powerGLSL}
         uniform sampler2D tDiffuse;
         uniform sampler2D tHistory;
@@ -228,7 +248,7 @@ export class PovPostFx {
         uniform float uVignette;
         uniform float uTime;
         uniform vec2 uResolution;
-        varying vec2 vUv;
+        in vec2 vUv;
 
         float luma(vec3 color) {
           return dot(color, vec3(0.299, 0.587, 0.114));
@@ -391,7 +411,8 @@ export class PovPostFx {
             float middle = smoothstep(0.13,0.48,optical)*(1.0-smoothstep(0.54,1.1,optical));
             float deep = veil*(1.0-smoothstep(1.34,2.1,optical));
             float scatter = dark*smoothstep(0.0007,0.023,luma(surround));
-            gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0025);
+            gradedColor *= 1.0 - 0.24 * smoothstep(0.56,1.32,optical) * dark;
+            gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0016);
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;
@@ -432,9 +453,8 @@ export class PovPostFx {
             vec4 paint=texture2D(uFilm,vec2(vUv.x,1.-vUv.y));
             gradedColor=mix(gradedColor,paint.rgb*paint.rgb,paint.a);
           }
-          gl_FragColor = vec4(max(gradedColor, vec3(0.0)), 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
+          pixel = vec4(max(gradedColor, vec3(0.0)), 1.0);
+          if (uScreen) pixel = sRGBTransferOETF(vec4(ACESFilmicToneMapping(pixel.rgb), 1.0));
         }
       `,
       depthTest: false,
@@ -675,9 +695,10 @@ export class PovPostFx {
       renderer.clear();
       renderer.render(scene, camera);
 
-      // The scene and history are linear. Three enables output conversion only on screen.
+      // Keep history linear. Only the final canvas pass applies output conversion.
       renderer.autoClear = true;
 
+      this.material!.uniforms.uScreen.value = !this.crtEnabled;
       if (this.crtEnabled) {
         const historyWriteIndex = 1 - this.historyReadIndex;
         const historyRead = this.historyTargets![this.historyReadIndex];
@@ -702,6 +723,15 @@ export class PovPostFx {
       renderer.autoClear = prevAutoClear;
       renderer.setRenderTarget(prevTarget);
     }
+  }
+
+  /** Scene compilation does not visit the two full-screen scenes. */
+  async compileComposite(renderer: DungeonRenderer): Promise<void> {
+    if (!renderer.compileAsync || this.programMode !== "glsl") return;
+    await Promise.all([
+      renderer.compileAsync(this.fsScene!, this.fsCamera!),
+      renderer.compileAsync(this.copyScene!, this.fsCamera!),
+    ]);
   }
 
   /** Compile the scene for the same output target used by the live post pass. */

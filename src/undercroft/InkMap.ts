@@ -81,19 +81,6 @@ function noise(x: number, y: number, k: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function smoothNoise(x: number, y: number, k: number): number {
-  const X = Math.floor(x),
-    Y = Math.floor(y),
-    ease = (a: number) => a * a * (3 - 2 * a),
-    u = ease(x - X),
-    v = ease(y - Y);
-  const a = noise(X, Y, k),
-    b = noise(X + 1, Y, k),
-    c = noise(X, Y + 1, k),
-    d = noise(X + 1, Y + 1, k);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
 function layer(width: number, height: number, readBack = false): Pen {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -829,13 +816,29 @@ function bakePaper(W: number, H: number, look: Look): Pen {
   const pack = (r: number, g: number, b: number) =>
     ((255 << 24) | (clamp(b, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(r, 0, 255)) >>> 0;
   // A few shallow tool marks in black slate.
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const n = Math.round(
-        (smoothNoise(x / 34, y / 5, 2) - 0.5) * 6 + noise(x >> 1, y >> 1, 5) * 3,
-      );
-      data[y * W + x] = pack(R + n, G + n, B + n);
+  // Reuse the four corners of each 34 x 5 noise cell. Preserve the
+  // interpolation order so rounding the paper colour gives identical bytes.
+  const ease = (v: number) => v * v * (3 - 2 * v);
+  const palette = Array.from({ length: 10 }, (_, i) => pack(R + i - 3, G + i - 3, B + i - 3));
+  const u = Array.from({ length: W }, (_, x) => ease(x / 34 - Math.floor(x / 34)));
+  for (let y = 0; y < H; y++) {
+    const Y = Math.floor(y / 5),
+      v = ease(y / 5 - Y);
+    for (let start = 0; start < W; start += 34) {
+      const X = start / 34;
+      const a = noise(X, Y, 2),
+        b = noise(X + 1, Y, 2);
+      const c = noise(X, Y + 1, 2),
+        d = noise(X + 1, Y + 1, 2);
+      const end = Math.min(start + 34, W);
+      for (let x = start; x < end; x++) {
+        const t = u[x]!;
+        const smooth = a + (b - a) * t + (c - a) * v + (a - b - c + d) * t * v;
+        const n = Math.round((smooth - 0.5) * 6 + noise(x >> 1, y >> 1, 5) * 3);
+        data[y * W + x] = palette[n + 3]!;
+      }
     }
+  }
   c.putImageData(image, 0, 0);
   return c;
 }
