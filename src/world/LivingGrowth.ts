@@ -170,6 +170,11 @@ export class LivingGrowth {
       this.ivy(wall(-0.56, 2.61), 1.26, -0.06);
       this.ivy(wall(0.72, 2.56), 1.47, 0.22);
       this.ivy(wall(0.76, 2.56), 0.73, -0.32);
+      // The long shoots have reached the paving and turn towards the light.
+      const foot = new THREE.Matrix4().makeTranslation(-0.32, 0.012, -0.23).premultiply(frame);
+      this.ivy(foot, 0.96, -0.64, -Math.PI / 2);
+      this.ivy(foot, 0.62, 0.33, -Math.PI / 2);
+      this.ivy(foot, 0.85, -1.38, -Math.PI / 2);
       return;
     }
     this.shelves(wall(-0.38, 0.59), 0.32, 5);
