@@ -159,6 +159,8 @@ export function abandonedPlace(
     const g = salvagePart(name);
     pose.position.set(sign * x, y, z);
     pose.scale.setScalar(size);
+    // Only a shattered drum remains beside the Ash hearth, low enough to step over.
+    if (mood === "ash" && name === "column") pose.scale.y = 0.35;
     pose.rotation.y = sign * (yaw + (rng.next() - 0.5) * 0.18);
     // Correct the slant of the scanned bedding and lean the rungs into the wall.
     if (name === "bed") {
@@ -222,11 +224,11 @@ export function abandonedPlace(
     }
     if (sloped) {
       if (sloped.max.y - sloped.min.y > 0.43) bounds.push(sloped.applyMatrix4(anchor));
-    } else if (box.max.y * size > 0.43) bounds.push(box.clone().applyMatrix4(matrix));
+    } else if (box.max.y * pose.scale.y > 0.43) bounds.push(box.clone().applyMatrix4(matrix));
     if (name === "candles") {
       for (const tip of wickTips) wicks.push(tip.clone().applyMatrix4(pose.matrix));
     }
-    return box.max.y * size + y;
+    return box.max.y * pose.scale.y + y;
   }
   // The back of the largest piece sits inside the masonry. Keep low
   // companions to one side or on the shelf instead of forming a row.
