@@ -330,7 +330,7 @@ export function setEnemyBillboardFrame(
   // Each batch keeps one creature. Tune its response to the room lights
   // only on the first bind, while the UV rect still spans the full sheet.
   if (target.w === 1) {
-    const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
+    const kind = animation.kind ?? ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
     if (kind) {
       const tint = (material as EnemyBillboardMaterial).userData.creatureLight;
       tint?.setHex(creatureTint[kind]);
@@ -338,7 +338,7 @@ export function setEnemyBillboardFrame(
     }
   }
   if (target.w === 1 && material.userData.enemyBiomeMood === "frost") {
-    const kind = ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
+    const kind = animation.kind ?? ENEMY_ROSTER[Math.floor(frame.y / (2 * frame.h))];
     if (kind === "carrion" || kind === "goblin" || kind === "ghost" || kind === "imp") {
       const lit = material as EnemyBillboardMaterial;
       lit.color.multiplyScalar(1.55);
@@ -363,8 +363,8 @@ export function setEnemyBillboardInstanceFrame(
   instanceIndex: number,
   animation: EnemyAnimationDefinition,
   frameIndex: number,
+  frame = animation.frames[frameIndex % animation.frames.length]!,
 ): void {
-  const frame = animation.frames[frameIndex % animation.frames.length]!;
   attribute.setXYZW(
     instanceIndex,
     frame.x / animation.size[0],

@@ -1,3 +1,4 @@
+import { ANCIENT_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { listDungeonMoodIds, parseDungeonMoodId } from "../systems/DungeonMood";
 
@@ -10,6 +11,8 @@ export interface EnemyAtlasFrame {
 
 export interface EnemyAnimationDefinition {
   src: string;
+  kind?: EnemyRosterKind;
+  turns?: TurnSet;
   size: readonly [number, number];
   frames: readonly EnemyAtlasFrame[];
   fps: number;
@@ -157,25 +160,32 @@ function buildEnemyAnimationSets(
     ) as Record<EnemyRosterKind, EnemyAnimationSet>;
   }
   return Object.fromEntries(
-    ENEMY_ROSTER.map((kind, index) => [
-      kind,
-      {
-        movement: atlasRowAnimation(
-          index * 2,
+    ENEMY_ROSTER.map((kind, index) => {
+      if (id === "ancient" && (kind === "goblin" || kind === "carrion")) {
+        const turns = ancientTurns(kind);
+        return [
+          kind,
+          {
+            movement: { ...frontStrip(src, turns, false), kind },
+            attack: { ...frontStrip(src, turns, true), kind },
+          },
+        ];
+      }
+      const row = (strike: boolean) => {
+        const ancient = id === "ancient";
+        const sheet = atlasRowAnimation(
+          (ancient ? Math.floor((index - 2) / 3) : index) * 2 + Number(strike),
           src,
-          ANIMATED_ATLAS_SIZE,
-          ANIMATED_MOVEMENT_FPS[kind],
-          true,
-        ),
-        attack: atlasRowAnimation(
-          index * 2 + 1,
-          src,
-          ANIMATED_ATLAS_SIZE,
-          ANIMATED_ATTACK_FPS[kind],
-          false,
-        ),
-      },
-    ]),
+          ancient ? ANCIENT_SIZE : ANIMATED_ATLAS_SIZE,
+          (strike ? ANIMATED_ATTACK_FPS : ANIMATED_MOVEMENT_FPS)[kind],
+          !strike,
+        );
+        if (ancient) for (const cell of sheet.frames) cell.x += ((index - 2) % 3) * 640;
+        sheet.kind = kind;
+        return sheet;
+      };
+      return [kind, { movement: row(false), attack: row(true) }];
+    }),
   ) as Record<EnemyRosterKind, EnemyAnimationSet>;
 }
 
@@ -214,7 +224,7 @@ export function enemyAnimationsForMood(
   return built;
 }
 
-/** Attack pulse runs from 1 to 0; map it once through the authored four-frame strike. */
+/** Attack pulse runs from 1 to 0; map it once through the authored strike. */
 export function enemyAttackFrameIndex(attackPulse: number, frameCount: number): number {
   if (frameCount <= 1) return 0;
   const progress = 1 - Math.min(1, Math.max(0, attackPulse));

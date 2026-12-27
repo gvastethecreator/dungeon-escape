@@ -496,6 +496,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             batch,
             shadowBatch: sharedShadowBatch,
             instanceIndex,
+            authoredPose: !!animation.turns,
             shadowInstanceIndex: spec.shadowInstanceIndex,
             hitCooldown: 0,
             baseY: spec.position.y,

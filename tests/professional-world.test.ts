@@ -98,6 +98,21 @@ describe("professional world kit", () => {
       expect(animations.goblin.src).toBe(enemyAtlasSrcForMood(moodId));
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
         const frames = animations[kind].frames;
+        if (moodId === "ancient") {
+          expect(animations[kind].size).toEqual([1920, 3232]);
+          expect(frames).toEqual(
+            Array.from({ length: index < 2 ? 6 : 4 }, (_, i) => ({
+              x: index < 2 ? ((index * 23 + i) % 12) * 160 : ((index - 2) % 3) * 640 + i * 160,
+              y:
+                index < 2
+                  ? 960 + Math.floor((index * 23 + i) / 12) * 160
+                  : Math.floor((index - 2) / 3) * 320,
+              w: 160,
+              h: 160,
+            })),
+          );
+          continue;
+        }
         const canonicalFrames = ENEMY_ANIMATIONS[kind].frames;
         expect(frames.map(({ x, w, h }) => ({ x, w, h }))).toEqual(
           canonicalFrames.map(({ x, w, h }) => ({ x, w, h })),
