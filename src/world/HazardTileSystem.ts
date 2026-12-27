@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { createSeededRandom } from "../core/random";
 import { gridToWorld } from "../dungeon/gridCollision";
+import { fungalToxin } from "./FungalToxin";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import {
@@ -957,7 +958,11 @@ export class HazardTileSystem {
       material.name = `${mood.id} ${kind} hazard material`;
       this.materials.set(kind, material);
       const batch = new THREE.InstancedMesh(
-        stone ? stoneKerb(tileSize) : tileGeometry,
+        stone
+          ? stoneKerb(tileSize)
+          : mood.id === "fungal" && kind === "toxin"
+            ? fungalToxin(tileGeometry, material)
+            : tileGeometry,
         material,
         placements.length,
       );
