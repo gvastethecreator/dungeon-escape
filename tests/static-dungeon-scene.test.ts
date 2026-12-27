@@ -297,12 +297,16 @@ describe("StaticDungeonScene", () => {
       if (moodId === "ancient") {
         expect(biomeSpriteNodes).toHaveLength(0);
         const meshes: THREE.InstancedMesh[] = [];
+        const rooms = new Set<string>();
         group.traverse((o) => {
-          if (o instanceof THREE.InstancedMesh && o.userData.ancientProp) meshes.push(o);
+          if (!(o instanceof THREE.InstancedMesh)) return;
+          if (o.userData.ancientProp) meshes.push(o);
+          if (o.count && o.userData.ancientDebris) rooms.add(o.userData.ancientDebris);
         });
         const visible = meshes.filter((o) => o.count > 0);
-        expect(visible).toHaveLength(9);
-        expect(meshes).toHaveLength(18);
+        expect(rooms).toEqual(new Set(["lift", "grave", "store"]));
+        expect(visible).toHaveLength(6);
+        expect(meshes).toHaveLength(12);
         expect(new Set(visible.map((o) => o.userData.ancientProp.mount))).toEqual(
           new Set(["wall", "floor", "ceiling"]),
         );

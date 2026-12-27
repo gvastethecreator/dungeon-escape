@@ -122,7 +122,12 @@ import {
 } from "./ShotgunFactory";
 import { spreadDepthFractions, type FloorFreePowerKind } from "../game/BiomeLootPlan";
 import { addBoltedCeilingMount } from "./ImageSculptedHangingKit";
-import { createCobwebGeometry, createCobwebMaterial, createHanging } from "./AtmospherePropsKit";
+import {
+  createBonePile,
+  createCobwebGeometry,
+  createCobwebMaterial,
+  createHanging,
+} from "./AtmospherePropsKit";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { FIRE_LIGHT_TUNING, MAX_DYNAMIC_FIRE_LIGHTS } from "../systems/LightTuning";
@@ -2936,10 +2941,8 @@ export class StaticDungeonScene {
       const lit = this.litProp(material);
       const set = new AncientProps(lit, (mesh) => this.add(mesh));
       runtime.fixedSceneEffects.ancient = set;
-      // A workshop, a cell and a burial chamber each have their own equipment.
-      // The sprite budget favours corridors. Only rooms can safely accommodate
-      // furniture. Choose an unobstructed wall, then the nearest ceiling hook.
-      const ceilingSeats = ceilingCandidates.filter((c) => !c.corridor);
+      // One wall bay per scene. Keep furniture out of protected routes and
+      // keep the near edge of every solid inside its reserved tile.
       let furnished = 0;
       let count = 0;
       for (const room of rooms) {
@@ -2948,62 +2951,41 @@ export class StaticDungeonScene {
           ({ seat, roomId, corridor }) =>
             !corridor &&
             roomId === room.id &&
-            !occupancy.hasAny(
-              seat.cell.x,
-              seat.cell.y,
-              FloorOccupancyBit.Object | FloorOccupancyBit.Solid,
-            ),
+            !occupancy.hasAny(seat.cell.x, seat.cell.y, occupiedBits),
         );
         if (!candidate) continue;
         const { seat } = candidate;
-        const theme = ancientRooms[furnished++ % ancientRooms.length]!;
+        const theme = ancientRooms[((dungeon.seedHash >>> 0) + furnished++) % ancientRooms.length]!;
         const p = gridToWorld(dungeon, seat.cell, this.tileSize);
         const yaw = facingRotation(seat.intoDx, seat.intoDy);
-        const offset = wallHugWorldOffset(seat.intoDx, seat.intoDy, this.tileSize, -0.018);
+        const offset = wallHugWorldOffset(seat.intoDx, seat.intoDy, this.tileSize, 0);
         const x = p.x + offset.x,
           z = p.z + offset.z;
-        set.place(
-          theme.wall,
-          "wall",
-          x,
-          1.61 + random.next() * 0.16,
-          z,
-          yaw,
-          0.94 + 0.09 * random.next(),
+        count += set.furnish(theme, x, z, yaw, this.wallHeight, (bounds) =>
+          this.registerSolidBounds(bounds, seat.cell),
         );
         this.reserveWallObjectCell(seat.cell);
-        // Keep the centre of the tile and both adjoining paths free.
-        const scale = 0.88 + random.next() * 0.1;
-        const bounds = set.place(
-          theme.floor,
-          "floor",
-          x + seat.intoDx * 0.43,
-          0.002,
-          z + seat.intoDy * 0.43,
-          yaw + (random.next() - 0.5) * 0.23,
-          scale,
-        );
-        this.registerSolidBounds(bounds, seat.cell);
-        count += 2;
-        const distance = (cell: GridCell) =>
-          (seat.cell.x - cell.x) ** 2 + (seat.cell.y - cell.y) ** 2;
-        const hook = ceilingSeats
-          .filter((c) => c.roomId === room.id)
-          .sort((a, b) => distance(a.cell) - distance(b.cell))[0];
-        if (!hook) continue;
-        const top = gridToWorld(dungeon, hook.cell, this.tileSize);
-        set.place(
-          theme.ceiling,
-          "ceiling",
-          top.x,
-          this.wallHeight + 0.02,
-          top.z,
-          yaw + (random.next() - 0.5) * 0.75,
-          0.93 + 0.12 * random.next(),
-        );
-        this.reserveCeilingObjectCell(hook.cell);
-        count++;
+        if (theme.pieces.some((piece) => piece.mount === "ceiling"))
+          this.reserveCeilingObjectCell(seat.cell);
+        if (theme.bones) {
+          const bones = createBonePile(this.materials, room.id);
+          bones.scale.setScalar(theme.bones.scale);
+          bones.rotation.y = yaw + theme.bones.yaw;
+          bones.position.set(
+            x + seat.intoDx * theme.bones.z + seat.intoDy * theme.bones.x,
+            0,
+            z + seat.intoDy * theme.bones.z - seat.intoDx * theme.bones.x,
+          );
+          this.add(bones);
+          count++;
+        }
       }
+      set.addWebs(
+        createCobwebGeometry(1),
+        createCobwebMaterial(this.activeMood.dustColor, 0.41, 1),
+        this.wallHeight,
+      );
+
       set.addContact(this.getStaticContactShadowTexture());
       set.addCeilingHaze(runtime.ambientBeams, this.wallHeight);
       selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
