@@ -20,7 +20,7 @@ import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 
 import { readUserSettings } from "./game/UserSettings";
-import { lightThreshold } from "./ui/Threshold";
+import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
   const root = new URL("/assets/", location.origin).href;
@@ -243,6 +243,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   try {
     await import("./main");
   } catch (error) {
+    closeThreshold();
     console.error("Dungeon runtime failed to load", error);
     bootStatus.textContent = "Runtime failed to load. Reload the game to try again.";
     boot.setAttribute("aria-busy", "false");

@@ -1066,6 +1066,7 @@ export function presentMap(
   dungeon: DungeonData,
   biome: BiomeId,
   animate: boolean,
+  shorten: AbortSignal,
 ): { completion: Promise<"completed" | "cancelled">; stop(): void } {
   const el = document.createElement("div"),
     canvas = document.createElement("canvas");
@@ -1096,7 +1097,10 @@ export function presentMap(
   map.show({ dungeon, biome, locked: new Set(), bare: true });
   // The first 3D submission may block JS. Keep the lamp on the compositor,
   // using only coordinates from this dungeon and the map's actual projection.
-  const duration = 1850;
+  const [x, y] = map.toPixel(dungeon.spawn.x + 0.5, dungeon.spawn.y + 0.5);
+  el.style.setProperty("--entry-x", (100 * x) / W + "%");
+  el.style.setProperty("--entry-y", (100 * y) / H + "%");
+  const duration = 2200;
   const route = map.plan?.route ?? [];
   let travel: Animation | undefined;
   if (route.length > 1) {
@@ -1118,47 +1122,62 @@ export function presentMap(
   let frame = 0,
     settle: (result: "completed" | "cancelled") => void = () => {};
   const completion = new Promise<"completed" | "cancelled">((resolve) => (settle = resolve));
-  const input = new AbortController();
+  let timer = 0;
+  let quick = false;
+  const accelerate = () => {
+    if (quick) return;
+    quick = true;
+    travel?.updatePlaybackRate(3);
+    if (timer) {
+      clearTimeout(timer);
+      timer = window.setTimeout(done, 160);
+    }
+  };
+  const done = () => {
+    shorten.removeEventListener("abort", accelerate);
+    settle("completed");
+  };
+  const rest = () => {
+    map.paint();
+    timer = window.setTimeout(done, quick ? 160 : animate ? 580 : 1400);
+  };
+  if (shorten.aborted) accelerate();
+  else shorten.addEventListener("abort", accelerate, { once: true });
   if (animate) {
-    let from = 0;
-    const finish = () => {
-      cancelAnimationFrame(frame);
-      input.abort();
-      travel?.finish();
-      map.finish();
-      map.paint();
-      settle("completed");
+    let last = 0;
+    const held = () => {
+      for (const pad of navigator.getGamepads()) {
+        if (pad) for (const button of pad.buttons) if (button.pressed) return true;
+      }
+      return false;
     };
-    for (const event of ["keydown", "pointerdown"])
-      window.addEventListener(event, finish, { signal: input.signal });
-    const held = () =>
-      Array.from(navigator.getGamepads()).some((p) => p?.buttons.some((b) => b.pressed));
     let pressed = held();
     map.begin();
     const step = (now: number) => {
-      from ||= now;
       const pad = held();
-      if (pad && !pressed) return finish();
+      if (pad && !pressed) accelerate();
       pressed = pad;
-      const share = Math.min((now - from) / duration, map.progress + 0.09);
-      if (share < 1) {
-        map.progress = share;
-        frame = requestAnimationFrame(step);
-      } else {
-        return finish();
+      const elapsed = last ? now - last : 0;
+      last = now;
+      // Limit the ink advance after a stalled GPU submission, even on a fast entry.
+      map.progress += Math.min(0.09, (elapsed * (quick ? 3 : 1)) / duration);
+      if (map.progress >= 1) {
+        travel?.finish();
+        map.finish();
+        rest();
+        return;
       }
       map.paint();
+      frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-  } else {
-    map.paint();
-    settle("completed");
-  }
+  } else rest();
   return {
     completion,
     stop() {
       cancelAnimationFrame(frame);
-      input.abort();
+      clearTimeout(timer);
+      shorten.removeEventListener("abort", accelerate);
       travel?.cancel();
       settle("cancelled");
       el.remove();

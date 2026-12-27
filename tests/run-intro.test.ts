@@ -29,7 +29,7 @@ describe("new-game map theater intro", () => {
     expect(source).toContain("generateDungeonBuild");
     expect(source).toContain("runIntroInputGate");
 
-    expect(source).toContain("presentMap(elements.undercroft, map");
+    expect(source).toContain("presentMap(crossing.surface, map");
     expect(director).toContain('"map-fallback"');
     expect(director).toContain("restorePlayInputAndFocus");
   });
