@@ -526,6 +526,18 @@ export class LocalLightGrid {
           reduced ? 0 : time,
         );
     }
+    if (this.mood === "fungal") {
+      const growth = runtime.fixedSceneEffects.floorScenes?.growth;
+      if (growth)
+        for (const { position, tint, power } of growth.lights) {
+          const d = Math.hypot(position.x - viewer.x, position.z - viewer.z);
+          if (d >= 13) continue;
+          const gain = power * (1 - THREE.MathUtils.smoothstep(d, 9, 13));
+          this.color.setHex(tint);
+          this.spill(dungeon, tile, position, 3.6, gain * 2, 3);
+          if (hasGridLineOfSight(dungeon, viewer, position, tile)) this.local(position, gain, d);
+        }
+    }
     const life = runtime.life;
     if (life) {
       life.light(time, reduced, frozen);

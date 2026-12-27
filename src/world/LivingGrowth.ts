@@ -1,0 +1,92 @@
+import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { DungeonData } from "../dungeon/types";
+import { gateApproach } from "./GatePassage";
+
+const { sin, cos } = Math;
+
+// A bracket grows out of the wall along +Z. Its rippled lip rolls back
+// underneath into radial gills. Only the thin growing edge is luminous.
+function bracket() {
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const bands = [
+    [0, 0.28, 0x281621],
+    [0.29, 0.26, 0x63303a],
+    [0.54, 0.18, 0x532339],
+    [0.61, 0.15, 0x91454b],
+    [0.8, 0.09, 0x572037],
+    [0.9, 0.03, 0xa58141],
+    [0.99, 0, 0xdbff87],
+    [1, -0.047, 0xabdf52],
+    [0.94, -0.08, 0x7fab34],
+    [0.44, -0.27, 0x56752f],
+    [0, -0.47, 0x241525],
+  ];
+  const tint = new THREE.Color();
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32 - 0.5) * 3.42;
+    const reach = 1 + 0.075 * sin(a * 7) + 0.047 * cos(13 * a);
+    for (const [j, [r, h, color]] of bands.entries()) {
+      const y = h + r * (0.12 * cos(4 * a) + 0.062 * sin(11 * a));
+      positions.push(sin(a) * reach * r, y, cos(a) * r * reach * 0.69);
+      tint.setHex(color).multiplyScalar(j >= 8 && i % 2 ? 0.24 : 0.83 + 0.17 * cos(i * 2.4 + j));
+      colors.push(tint.r, tint.g, tint.b);
+      if (i && j) {
+        const p = i * bands.length + j,
+          q = p - bands.length;
+        indices.push(q - 1, q, p, p, p - 1, q - 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+export class LivingGrowth {
+  readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
+  private readonly poses: THREE.Matrix4[] = [];
+
+  private shelves(frame: THREE.Matrix4, size: number, count: number) {
+    const pose = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const r = size * (1 - 0.13 * i);
+      pose.position.set(size * 0.84 * sin(i * 4), i * size * 0.58, -0.025);
+      pose.rotation.set(0.12 * cos(i * 5), 0.08 * sin(i), 0.19 * sin(i * 11));
+      pose.scale.setScalar(r);
+      pose.updateMatrix();
+      this.poses.push(pose.matrix.clone().premultiply(frame));
+    }
+  }
+
+  gate(dungeon: DungeonData, tile: number) {
+    const { yaw } = gateApproach(dungeon);
+    const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
+    const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    for (const side of [-1, 1]) {
+      const y = side < 0 ? 1.23 : 0.73;
+      const socket = new THREE.Matrix4().makeTranslation(side * 1.42, y, 0.52).premultiply(gate);
+      this.shelves(socket, 0.21, side < 0 ? 5 : 3);
+      this.lights.push({
+        position: new THREE.Vector3(-side * 0.18, 0.14, 0.44).applyMatrix4(socket),
+        tint: 0xc3f477,
+        power: 4.5,
+      });
+    }
+  }
+
+  build() {
+    const mesh = new THREE.InstancedMesh(
+      bracket(),
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      this.poses.length,
+    );
+    mesh.name = "Luminous bracket fungi";
+    for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
+    return mesh;
+  }
+}

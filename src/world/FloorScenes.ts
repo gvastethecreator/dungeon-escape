@@ -8,6 +8,7 @@ import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
+import { LivingGrowth } from "./LivingGrowth";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -38,6 +39,7 @@ interface Floor {
 type Stone = { x: number; z: number; index: number; dx: number; dz: number; age: number };
 
 export class FloorScenes {
+  growth?: LivingGrowth;
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -483,6 +485,11 @@ export function dressFloor(floor: Floor) {
           break;
         }
       }
+  }
+  if (mood === "fungal") {
+    effects.growth = new LivingGrowth();
+    effects.growth.gate(dungeon, tile);
+    floor.add(effects.growth.build());
   }
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
