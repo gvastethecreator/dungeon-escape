@@ -161,7 +161,7 @@ export class LivingGrowth {
 
   // The centre of every fan sits in the soil. A low reflection strikes
   // the sides of the furniture without bleaching the upper half.
-  rosette(frame: THREE.Matrix4, size: number) {
+  private rosette(frame: THREE.Matrix4, size: number) {
     for (let i = 0; i < 4; i++) {
       const fan = new THREE.Matrix4()
         .makeRotationY(i * 1.72)
@@ -267,6 +267,13 @@ export class LivingGrowth {
     const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
     const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
     for (const side of [-1, 1]) {
+      const base = new THREE.Matrix4().makeTranslation(side * 1.61, 0.013, 0.69).premultiply(gate);
+      this.rosette(base, side < 0 ? 0.19 : 0.26);
+      this.shelves(
+        new THREE.Matrix4().makeTranslation(side * 1.39, 0.083, 0.64).premultiply(gate),
+        0.154,
+        side < 0 ? 3 : 2,
+      );
       const y = side < 0 ? 1.23 : 0.73;
       const socket = new THREE.Matrix4().makeTranslation(side * 1.42, y, 0.52).premultiply(gate);
       this.shelves(socket, 0.21, side < 0 ? 5 : 3);
