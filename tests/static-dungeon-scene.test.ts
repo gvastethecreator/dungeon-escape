@@ -713,14 +713,14 @@ describe("StaticDungeonScene", () => {
         floorTiles: 721,
         wallTiles: 575,
         ceilingTiles: 721,
-        enemies: 6,
+        enemies: 9,
         difficultyLevel: 1,
         hazardTiles: 4,
         pickups: 29,
         beams: 8,
         lights: 12,
         props: 165,
-        reserveEnemies: 33,
+        reserveEnemies: 30,
       });
       const floor = world.getActiveFloorRuntime()!;
       expect(
