@@ -187,10 +187,6 @@ function* paint(accent: number) {
 // texture handles so disposing one floor never invalidates another.
 let atlas: { accent: number; pixels: Uint8Array[] } | undefined;
 
-export function installKeyAtlas(accent: number, pixels: Uint8Array[]) {
-  atlas = { accent, pixels };
-}
-
 export function* prepareKeyAtlas(accent: number) {
   if (atlas?.accent !== accent) atlas = { accent, pixels: yield* paint(accent) };
   return atlas.pixels;

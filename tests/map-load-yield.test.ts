@@ -11,7 +11,7 @@ describe("map load cover and yields", () => {
     expect(main).toContain("function isMapLoadCovered");
     expect(main).toContain("function yieldToEventLoop");
     expect(main).toContain("generateDungeonBuildWithYield");
-    expect(main).toMatch(/if \(gateTransitionPending\) \{[^}]*await waitAnimationFrames\(1\)/);
+    expect(main).toMatch(/await yieldMapLoadFrame\(\);\s*loadTrace\.begin\("generation"\);/);
     expect(main).toMatch(
       /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < 12\) return;\s*await yieldMapLoadFrame\(\);/,
     );

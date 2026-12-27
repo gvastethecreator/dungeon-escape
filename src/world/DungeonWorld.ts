@@ -472,9 +472,12 @@ export class DungeonWorld {
       inlay[id],
     );
   }
-  gateTextures(id: DungeonMood["id"]) {
-    const { wall, floor } = this.assets.getBiomeSurfaces(id);
-    return [wall.albedo, floor.albedo];
+  // Keep the gate in the lit room for the rear view of a map exit.
+  closePassage(t: number, reduced: boolean) {
+    const gate = this.gateRoot!;
+    closeGate(gate, t - 0.54);
+    gate.userData.tunnel.advance(this.elapsed + t, reduced);
+    return (gate.userData.tunnel.root as THREE.Group).matrix;
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
