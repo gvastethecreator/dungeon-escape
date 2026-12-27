@@ -1996,15 +1996,6 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.4, 1.18);
   }
   private readonly shotNormal = new THREE.Vector3();
-  fallClearance(player: THREE.Vector3, ray: THREE.Vector3) {
-    if (!this.shotRoom) return 0;
-    return Math.min(
-      2.45,
-      shotSurface(this.shotRoom, player, ray, 2.45, this.shotNormal),
-      shotScenery(this.shotRoom, player, ray, 2.45, this.shotNormal),
-    );
-  }
-
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
     if (!this.shotRoom) return 0;
     let distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
@@ -2044,6 +2035,10 @@ export class DungeonWorld {
 
   get shotgunPumpRemaining(): number {
     return this.powers.shotgun.pumpSeconds;
+  }
+
+  get heldItem() {
+    return this.isShotgunEquipped ? "shotgun" : this.handTorchRemaining > 0 ? "torch" : "empty";
   }
 
   get isShotgunEquipped(): boolean {

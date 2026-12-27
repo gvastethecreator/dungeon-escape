@@ -3984,6 +3984,7 @@ function stepRun(
     }
     if (shouldStartDeathBlood(effects)) {
       setMusicBed("lose");
+      world.getActiveEnemyRuntime()?.projections.hidePlayer();
       deathBlood.start(hurt.source.x);
     } else if (worldUpdate.gateDescent) {
       if (state.runMode !== "won") prepareDescent();
@@ -4162,7 +4163,7 @@ function frame(now: number): void {
     if (step && !shut) audio.playFootstep(slideFloor, 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (passage) {
-      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion);
+      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
       passage.closeBehind(t);
       passage.advance(clock, reducedMotion);
       const fade = elements.sceneFade;
@@ -4244,7 +4245,11 @@ function frame(now: number): void {
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
     const projections = world.getActiveFloorRuntime()?.enemyRuntime?.projections;
-    if (projections) projections.player = deathBlood.running ? undefined : player;
+    if (projections) {
+      projections.player =
+        deathBlood.running || playRuntime.state().runMode !== "playing" ? undefined : player;
+      projections.held = world.heldItem;
+    }
     world.updateEffects(
       delta,
       playerPosition,
@@ -4356,7 +4361,7 @@ function frame(now: number): void {
       runHud.poisoned,
     );
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
-  const handsActive = !crossing && simulationActive && playRuntime.state().runMode === "playing";
+  const handsActive = !deathBlood.running && !crossing && simulationActive && alive;
   const inWorld = handsActive && !gateTransitionPending && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -4393,9 +4398,7 @@ function frame(now: number): void {
     delta,
     seconds: now * 0.001,
     active: simulationActive || deathBlood.falling || jam,
-    handsActive: handsActive || jam,
-    drop: deathBlood.torchDrop,
-    torchLanding: handLight,
+    handsActive: handsActive || (jam && !deathBlood.running),
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
@@ -4421,21 +4424,16 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
-  if (deathBlood.falling)
-    playView.runner.fall(player, camera, deathBlood.elapsed, reducedMotion, (ray) =>
-      world.fallClearance(playerPosition, ray),
-    );
-  else
-    playView.runner.update(
-      player,
-      camera,
-      handsActive,
-      delta,
-      reducedMotion,
-      lanternMul,
-      result.wallJumped,
-      result.landed,
-    );
+  playView.runner.update(
+    player,
+    camera,
+    handsActive,
+    delta,
+    reducedMotion,
+    lanternMul,
+    result.wallJumped,
+    result.landed,
+  );
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {

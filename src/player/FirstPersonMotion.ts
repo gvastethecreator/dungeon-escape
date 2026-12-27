@@ -15,6 +15,7 @@ export interface FirstPersonMotionInput {
 }
 
 export interface ViewmodelMotion {
+  readonly lookDown?: number;
   readonly moving: boolean;
   readonly sprinting: boolean;
   readonly slideDepth?: number;
@@ -32,6 +33,7 @@ export interface ViewmodelMotion {
 
 /** One frame of cosmetic motion, sampled before either hand consumes it. */
 export class FirstPersonMotion implements ViewmodelMotion {
+  lookDown = 0;
   moving = false;
   sprinting = false;
   slideDepth = 0;
@@ -87,6 +89,8 @@ export class FirstPersonMotion implements ViewmodelMotion {
       this.landingDip = 0;
     }
     this.yaw = input.lookYaw;
+    const down = Math.min(1, Math.max(0, (-input.lookPitch - 0.08) / 1.1));
+    this.lookDown = down * down * (3 - 2 * down);
     this.pitch = input.lookPitch;
     this.active = active;
   }

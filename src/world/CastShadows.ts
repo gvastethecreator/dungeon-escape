@@ -9,7 +9,7 @@ import { response } from "./PowerReactions";
 import type { Emitter } from "../systems/LightVolume";
 import type { ControllerState } from "../player/FirstPersonController";
 
-// Six poses by eight bearings, baked from the same skinned runner as the view.
+// Sixteen poses per loadout by eight bearings, baked from the same skinned runner as the view.
 const runnerMap =
   typeof Bun !== "undefined"
     ? new THREE.Texture()
@@ -240,7 +240,8 @@ class Receiver {
             const fade =
               (1 - 0.58 * THREE.MathUtils.smoothstep(ground + rise * 0.32, 1.2, 5.8)) *
               (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
-            opacity = weight * fade;
+            // Looking down exposes the near edge of the runner's shadow between the boots.
+            opacity = this.soft && row === 0 ? 0 : weight * fade;
             if (!wall) {
               this.openGround[row] = ground;
               this.openAltitude[row] = altitude;
@@ -267,6 +268,7 @@ class Receiver {
 
 export class CastShadows {
   player?: ControllerState;
+  held: "empty" | "torch" | "shotgun" = "empty";
   private readonly batches = new Map<THREE.Texture, Receiver>();
   private readonly frustum = new THREE.Frustum();
   private readonly clipMatrix = new THREE.Matrix4();
@@ -286,17 +288,27 @@ export class CastShadows {
     for (const [map, count] of counts) this.batches.set(map, new Receiver(root, map, count));
   }
 
+  // A lethal hit can arrive after projection but before this frame is drawn.
+  hidePlayer() {
+    this.player = undefined;
+    const receiver = this.batches.get(runnerMap);
+    if (receiver) {
+      receiver.count = 0;
+      receiver.finish();
+    }
+  }
+
   private projectRunner(target: Receiver, p: ControllerState, light: Emitter, strength: number) {
     const { x, z } = p.position;
-    const row = p.sliding
-      ? 4
-      : !p.grounded
-        ? 5
-        : p.slideDepth > 0.38
-          ? 3
-          : p.moving
-            ? 1 + (Math.floor(p.stridePhase / Math.PI) % 2)
-            : 0;
+    const cycle = (p.stridePhase / (2 * Math.PI)) % 1;
+    // The atlas has one eight-row bank per item, two poses on each row.
+    let pose = 0;
+    if (p.sliding) pose = 3;
+    else if (!p.grounded) pose = 2;
+    else if (p.slideDepth > 0.38) pose = 1;
+    else if (p.moving) pose = p.sprinting ? 8 + Math.floor(cycle * 8) : 4 + Math.floor(cycle * 4);
+    const bank = this.held === "torch" ? 1 : this.held === "shotgun" ? 2 : 0;
+    const row = bank * 8 + (pose >> 1);
     const angle = p.lookYaw + Math.PI - Math.atan2(light.x - x, light.z - z);
     const col = ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8;
     // The feet sit at 91% of each square. Keep clear of the player's own tile seam.
@@ -306,10 +318,10 @@ export class CastShadows {
       z,
       2.26,
       2.26,
-      col / 8,
-      (5 - row) / 6,
-      1 / 8,
-      1 / 6,
+      (col + (pose % 2) * 8) / 16,
+      (23 - row) / 24,
+      1 / 16,
+      1 / 24,
       1,
       0,
       light,

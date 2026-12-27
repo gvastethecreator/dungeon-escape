@@ -202,11 +202,20 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   let speed = 0;
   let tuck = 0;
   let crouch = 0;
+  let down = 0;
   const syncWorldPose = (): void => {
     const aside = swing * motionScale;
+    // Turn around the shaft, keeping the thumb and fingers on their grip.
+    // Looking down brings the wrist back under the near shoulder.
+    hand.rotation.y = 0.19 - 1.18 * down;
     localPos.set(
-      restPosition.x + bob.x * motionScale - 0.2 * tuck + aside * (0.394 - 0.18 * tuck),
+      restPosition.x -
+        0.073 * down +
+        bob.x * motionScale -
+        0.2 * tuck +
+        aside * (0.394 - 0.18 * tuck),
       restPosition.y +
+        0.005 * down +
         bob.y * motionScale -
         inertia.landing +
         0.125 * tuck -
@@ -215,9 +224,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       restPosition.z + 0.31 * tuck + 0.043 * aside,
     );
     localEuler.set(
-      restEuler.x + inertia.pitch + 0.11 * aside,
+      restEuler.x + 0.62 * down + inertia.pitch + 0.11 * aside,
       restEuler.y + inertia.yaw - 0.24 * aside,
-      restEuler.z + bob.roll * motionScale - 0.49 * aside,
+      restEuler.z - 0.42 * down + bob.roll * motionScale - 0.49 * aside,
       "YXZ",
     );
     localQuat.setFromEuler(localEuler);
@@ -286,6 +295,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       // Cancel only the inverse-square gain from that change in scale.
       hand.material.blendColor.setScalar(0.012 * compression * compression);
       motionScale = motion.motionScale;
+      down = motion.lookDown ?? 0;
       const rush = motion.dashing || motion.sliding;
       const goal = rush ? 1 : motion.grounded ? 0 : 0.21;
       const dt = THREE.MathUtils.clamp(delta, 0, 0.05);
@@ -307,8 +317,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       const stepping = motion.grounded && motion.moving && !rush;
       const pace = stepping ? (motion.sprinting ? 1.72 : 1) : 0;
       const stride = motion.stridePhase;
-      const targetBobX = Math.sin(stride) * 0.021 * pace;
-      const targetBobY = Math.cos(stride * 2) * 0.013 * pace + Math.sin(elapsed * 1.9) * 0.0013;
+      const targetBobX = Math.sin(stride) * 0.029 * pace;
+      const targetBobY = Math.cos(stride * 2) * 0.017 * pace + Math.sin(elapsed * 1.9) * 0.0013;
       const targetRoll = Math.sin(stride - 0.37) * 0.039 * pace;
       const follow = 1 - Math.exp(-(stepping ? 14 : 9) * dt);
       bob.x += (targetBobX - bob.x) * follow;

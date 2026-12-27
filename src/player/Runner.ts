@@ -60,7 +60,31 @@ export class Runner {
   private landing = 0;
   private readonly direction = new THREE.Vector3();
 
-  constructor(private readonly scene: THREE.Object3D) {
+  private readonly wrist = this.root.getObjectByName("WristR")!;
+  private readonly equipment = new THREE.Group();
+  private readonly torch = new THREE.Group();
+  private readonly gun = new THREE.Group();
+
+  constructor(
+    private readonly scene: THREE.Object3D,
+    torch: THREE.Group,
+    shotgun: THREE.Group,
+  ) {
+    // Share the viewmodels' geometry and materials. No extra lights or muzzle FX.
+    this.torch.add(torch.getObjectByName("First-person torch sculpt")!.clone());
+    this.torch.scale.setScalar(0.87);
+    this.torch.position.y = -0.095;
+    for (const name of ["Shotgun stock", "Carved wood", "Breech bolt", "Shotgun trigger"]) {
+      const part = shotgun.getObjectByName(name)!.clone(false);
+      part.position.sub(shotgun.getObjectByName("Shotgun grip socket")!.position);
+      part.frustumCulled = false;
+      this.gun.add(part);
+    }
+    this.gun.rotation.x = 1.22;
+    this.gun.scale.setScalar(0.87);
+    this.equipment.position.set(-0.022, -0.09, 0.024);
+    this.equipment.add(this.torch, this.gun);
+    this.wrist.add(this.equipment);
     this.root.name = "Dungeon runner";
     this.root.visible = false;
     // Reflected diffuse light below the cone follows the lantern's falloff.
@@ -84,17 +108,22 @@ export class Runner {
       this.tilted = false;
     }
     if (whole) this.reach(0);
-    this.coat.visible = this.hood.visible = whole;
+    this.equipment.visible = this.coat.visible = this.hood.visible = whole;
     this.material.lightMapIntensity = parent === this.scene ? 1.35 : 3.4;
   }
   // The last stair is a separate, baked scene without the dungeon's light array.
   preview(stair: THREE.Scene) {
     const figure = this.root.clone();
-    figure.visible = true;
+    figure.traverse((node) => {
+      node.visible = true;
+    });
     stair.add(figure);
   }
   warm(visible: boolean) {
-    if (visible) this.show(this.scene, true);
+    if (visible) {
+      this.show(this.scene, true);
+      this.torch.visible = this.gun.visible = true;
+    }
     this.root.visible = visible;
   }
 
@@ -152,9 +181,9 @@ export class Runner {
     this.sample(name, time, dt, phase);
     this.root.rotation.y = Math.PI + p.lookYaw;
     const scale = THREE.MathUtils.clamp((camera.position.y - p.jumpHeight) / 1.52, 0.44, 1);
-    const ahead = -(p.sliding ? 0.315 : 0.179) * scale;
+    const ahead = -(p.sliding ? 0.39 : 0.422) * scale;
     this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4);
-    this.reach(p.sliding ? 0.26 : low ? 0.42 : 0.53, p.sliding ? 0.46 : 0.69);
+    this.reach(p.sliding ? 0.26 : low ? 0.59 : 0.71, p.sliding ? 0.46 : 0.36);
     this.root.scale.set(scale * 1.12, scale, scale);
     this.root.position.set(
       p.position.x - Math.sin(p.lookYaw) * ahead,
@@ -163,58 +192,21 @@ export class Runner {
     );
   }
 
-  exit(passage: THREE.Scene, t: number, reduced: boolean) {
+  exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {
     this.show(passage, true);
     this.root.scale.setScalar(0.83);
     this.root.position.set(0, 1.28 + 0.951 * 0.83, -7.24);
-    this.root.rotation.y = Math.PI + 0.32;
+    this.root.rotation.y = Math.PI + (held === "empty" ? 0.32 : -0.49);
     this.sample("victory", reduced ? 1.3 : Math.max(0, t - 0.42), 1 / 16);
+    this.torch.visible = held === "torch";
+    this.gun.visible = held === "shotgun";
+    // Keep the carried item upright while the wrist follows the raised arm.
+    this.wrist.getWorldQuaternion(this.equipment.quaternion).invert();
+    this.equipment.quaternion.multiply(this.root.getWorldQuaternion(this.legRotation));
   }
 
-  fall(
-    p: ControllerState,
-    camera: THREE.PerspectiveCamera,
-    time: number,
-    reduced: boolean,
-    clearance: (ray: THREE.Vector3) => number,
-  ) {
-    this.show(this.scene, true);
-    this.root.scale.setScalar(1);
-    this.root.position.set(p.position.x, 0.951, p.position.z);
-    this.sample("death", reduced ? 1.47 : time * 1.52, 1 / 16);
-    // Choose the clearest nearby angle once. Never travel through a closed door.
-    if (!this.hasAngle) {
-      let best = 0;
-      for (let i = 0; i < 8; i++) {
-        const a = p.lookYaw + Math.PI + (i * Math.PI) / 4;
-        const ray = this.direction.set(Math.sin(a), 0, Math.cos(a));
-        const room = clearance(ray);
-        if (room > best) {
-          best = room;
-          this.angle = a;
-        }
-      }
-      this.distance = Math.max(0.16, best - 0.19);
-      this.hasAngle = true;
-    }
-    this.root.rotation.y = this.angle;
-    camera.position.set(
-      p.position.x + this.distance * Math.sin(this.angle),
-      1.69 + Math.max(0, 1.9 - this.distance) * 0.6,
-      p.position.z + this.distance * Math.cos(this.angle),
-    );
-    camera.lookAt(
-      p.position.x,
-      reduced ? 0.39 : 0.86 - 0.53 * THREE.MathUtils.smoothstep(time, 0, 0.8),
-      p.position.z,
-    );
-  }
-  private angle = 0;
-  private distance = 0;
-  private hasAngle = false;
   reset() {
     this.show(this.scene, false);
-    this.hasAngle = false;
     this.wall = false;
     this.landing = 0;
     this.root.visible = false;

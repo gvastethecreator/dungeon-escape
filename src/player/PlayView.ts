@@ -54,8 +54,6 @@ export interface PlayViewFrame {
   shotgunPumpRemaining: number;
   mobilityBoostRemaining: number;
   hazardKind: Parameters<typeof computeHazardFeel>[0];
-  drop: number;
-  torchLanding: THREE.Vector3;
   hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
@@ -81,7 +79,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    this.runner = new Runner(ports.scene);
+    this.runner = new Runner(ports.scene, this.torch.root, this.shotgun.root);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
@@ -201,14 +199,9 @@ export class PlayView {
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
         frame.torchWall,
       );
-      if (frame.drop > 0) {
-        this.torch.root.position.lerp(frame.torchLanding, frame.drop);
-        this.torch.root.position.y -= frame.drop * 0.24;
-        this.torch.root.rotateZ(-frame.drop * 2.4);
-      }
     }
 
-    const showShotgun = handsActive && frame.shotgunEquipped && frame.drop < 1;
+    const showShotgun = handsActive && frame.shotgunEquipped;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(

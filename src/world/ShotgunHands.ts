@@ -101,5 +101,16 @@ export function forgedPiece(
 export function gauntlet(name: string) {
   const material = forgedMaterial(glove.texture, "hands");
   preserveItemExposure(material);
-  return forgedPiece(name, glove.hand, material);
+  const hand = forgedPiece(name, glove.hand, material);
+  // Continue only the hidden sleeve past the lower frustum, including when
+  // the pump comes back. The fingers, wrist and armour keep their sockets.
+  const points = hand.geometry.getAttribute("position");
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i);
+    const tail = THREE.MathUtils.smoothstep(x - y, 0.5, 0.61);
+    points.setXY(i, x + tail * 0.115, y - tail * 0.17);
+  }
+  hand.geometry.computeVertexNormals();
+  return hand;
 }
