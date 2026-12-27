@@ -10,7 +10,7 @@ import type { ScenePlace } from "./ScenePlaces";
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
-    kind: "grate" | "cinders" | "vault";
+    kind: "grate" | "cinders" | "vault" | "fissure";
     x: number;
     y: number;
     z: number;
@@ -30,42 +30,44 @@ export class FireTraces {
     sites: readonly ScenePlace[],
     ceiling: number,
   ) {
-    if (mood === "ash") {
-      for (const cell of cells) {
-        const { x, y } = cell;
-        if (
-          occupancy.hasAny(x, y, Bit.Solid | Bit.Objective | Bit.Object | Bit.Hazard) ||
-          isProtectedTraversalCell(dungeon, cell)
-        )
-          continue;
-        if (
-          dungeon.rooms.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
-        )
-          continue;
-        const p = gridToWorld(dungeon, cell, tile);
-        if (this.sources.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < 7 ** 2)) continue;
-        const sign = (x + y) % 2 ? 1 : -1;
-        for (const [dx, dz] of [
-          [sign, 0],
-          [0, sign],
-          [-sign, 0],
-          [0, -sign],
-        ] as const) {
-          if (dungeon.grid[y + dz]?.[x + dx]) continue;
-          this.sources.push({
-            kind: "cinders",
-            x: p.x + dx * tile * 0.39,
-            z: p.z + dz * tile * 0.39,
-            y: 0.14,
-            yaw: Math.atan2(dx, dz),
-            power: 2.45,
-            radius: 3.1,
-            tint: 0xff6533,
-            gain: 0,
-          });
-          break;
-        }
+    const molten = mood === "molten";
+    for (const cell of cells) {
+      const { x, y } = cell;
+      if (
+        occupancy.hasAny(x, y, Bit.Solid | Bit.Objective | Bit.Object | Bit.Hazard) ||
+        isProtectedTraversalCell(dungeon, cell) ||
+        dungeon.decoration?.some((d) => d.x === x && d.y === y)
+      )
+        continue;
+      if (
+        dungeon.rooms.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+      )
+        continue;
+      const p = gridToWorld(dungeon, cell, tile);
+      if (this.sources.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < 7 ** 2)) continue;
+      const sign = (x + y) % 2 ? 1 : -1;
+      for (const [dx, dz] of [
+        [sign, 0],
+        [0, sign],
+        [-sign, 0],
+        [0, -sign],
+      ] as const) {
+        if (dungeon.grid[y + dz]?.[x + dx]) continue;
+        this.sources.push({
+          kind: molten ? "fissure" : "cinders",
+          x: p.x + dx * tile * 0.39,
+          z: p.z + dz * tile * 0.39,
+          y: 0.14,
+          yaw: Math.atan2(dx, dz),
+          power: molten ? 3.7 : 2.45,
+          radius: molten ? 3.45 : 3.1,
+          tint: molten ? 0xff7b2d : 0xff6533,
+          gain: 0,
+        });
+        break;
       }
+    }
+    if (!molten) {
       for (const { x, z, yaw, kind } of sites) {
         if (kind !== "workshop" && kind !== "store" && kind !== "archive" && kind !== "workbench")
           continue;
@@ -160,7 +162,20 @@ export class FireTraces {
   draw(motes: RoomMotes, time: number, reduced: boolean) {
     for (const p of this.sources) {
       if (!p.gain) continue;
-      if (p.kind === "vault") {
+      if (p.kind === "fissure") {
+        motes.add(
+          "seam",
+          p.x,
+          0.012,
+          p.z,
+          0.85 + 0.17 * Math.sin(p.x + p.z),
+          0.24,
+          p.yaw + 0.16 * Math.cos(p.x - p.z),
+          0,
+          0xff8526,
+          p.gain,
+        );
+      } else if (p.kind === "vault") {
         const span = 1.12 + 0.26 * Math.sin(p.x * 3 + p.z);
         motes.add("seam", p.x, p.y + 0.515, p.z, span, 0.47, p.yaw, 0, 0xff6326, 0.83 * p.gain);
         motes.add(
