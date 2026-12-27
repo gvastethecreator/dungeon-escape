@@ -170,6 +170,7 @@ export class RoomGroups extends SceneGeometry {
     else {
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       if (this.mood === "molten" && key === "weapon-rack") key = "bench";
+      if (this.mood === "ash" && key === "weapon-rack") key = "crates";
       let source = this.models.get(key);
       if (!source) {
         source = reclaimed(key)!;
@@ -214,7 +215,8 @@ export class RoomGroups extends SceneGeometry {
         }
         bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
         const batch = child.material === salvageMaterial ? props : this;
-        batch.append(g, placement, tint);
+        const burned = this.mood === "ash" && (key === "crates" || key === "coffin" || shelf);
+        batch.append(g, placement, burned ? 0x978377 : tint);
       }
       this.endCell(x, z);
       props.endCell(x, z);

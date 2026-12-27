@@ -204,7 +204,8 @@ export function abandonedPlace(
                 : mood === "obsidian"
                   ? 0xd1b9e5
                   : 0xffffff;
-    batch.append(g, matrix, tint);
+    const charred = mood === "ash" && (name === "planks" || name === "ladder" || name === "sacks");
+    batch.append(g, matrix, charred ? (name === "sacks" ? 0x928276 : 0x746963) : tint);
     if (y === 0) {
       const foot = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
       if (name === "ladder") {
