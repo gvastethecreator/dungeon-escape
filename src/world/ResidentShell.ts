@@ -1,4 +1,3 @@
-import { hasStoneRelief } from "./SurfaceWear";
 import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
@@ -41,7 +40,7 @@ interface ShellOptions {
 /** Coplanar tile faces meet edge-to-edge; overlap causes z-fighting grid seams. */
 export const DUNGEON_SURFACE_TILE_SCALE = 1;
 export function dungeonFloorUvOffset(cell: GridCell): readonly [number, number] {
-  // BoxGeometry's top-face V axis runs against world +Z.
+  // The floor's V axis runs against world +Z.
   return [cell.x, -cell.y] as const;
 }
 
@@ -93,14 +92,11 @@ export function buildResidentShell(
 ): void {
   const floorFootprint = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   const wallFaceWidth = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
-  const weathered = hasStoneRelief(options.mood);
   // The vertical sides of adjacent boxes can show through the depth-biased
   // deck as dotted lines. Keep just the walkable face at the same height.
-  const floorTemplate = weathered
-    ? new THREE.PlaneGeometry(floorFootprint, floorFootprint)
-        .rotateX(-Math.PI / 2)
-        .translate(0, 0.05, 0)
-    : createFloorTileGeometry(floorFootprint);
+  const floorTemplate = new THREE.PlaneGeometry(floorFootprint, floorFootprint)
+    .rotateX(-Math.PI / 2)
+    .translate(0, 0.05, 0);
   // Plane faces +Z; rotate to face down (-Y) so players look at the textured underside.
   const ceilingTemplate = new THREE.PlaneGeometry(floorFootprint, floorFootprint);
   const ceilingOrientation = new THREE.Quaternion().setFromEuler(
@@ -114,12 +110,16 @@ export function buildResidentShell(
 
   // About 6.24 m of continuous masonry by 5.23 m. The full wall height
   // stays within one tile so runoff always follows the courses downward.
-  const scale = weathered ? 0.62 : 1;
-  if (weathered) {
-    const uv = wallFaceTemplate.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);
-    }
+  const scale = 0.62;
+  const wallPatina =
+    options.mood === "sunken" || options.mood === "fungal"
+      ? 2
+      : options.mood === "ancient" || options.mood === "verdant"
+        ? 1
+        : -1;
+  const uv = wallFaceTemplate.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);
   }
 
   // Clone only the base surface templates per theme (instance UV attrs differ).
@@ -140,7 +140,7 @@ export function buildResidentShell(
           floorOffsets[instance * 2] = floorUv[0];
           floorOffsets[instance * 2 + 1] = floorUv[1];
           // Negative Y distinguishes floor boundaries from soot on wall faces.
-          if (weathered) wear[instance * 2 + 1] = -floorBoundary(dungeon, cell);
+          wear[instance * 2 + 1] = -floorBoundary(dungeon, cell);
         });
         setTileUvOffsets(floorGeometry, floorOffsets, wear);
         const floor = new THREE.InstancedMesh(
@@ -212,11 +212,9 @@ export function buildResidentShell(
       chunkFaces.forEach((face, instance) => {
         const uv = dungeonWallUvOffset(face.cell, face.intoDx, face.intoDy);
         wallOffsets[instance * 2] = uv[0] * scale;
-        if (weathered) {
-          // Signed wetness selects moss, submerged algae or dry volcanic ash.
-          wear[instance * 2] = options.mood === "molten" ? -1 : options.mood === "sunken" ? 2 : 1;
-          options.soot.register(face, wear, instance);
-        }
+        // Signed wetness selects moss, submerged algae or dry volcanic ash.
+        wear[instance * 2] = wallPatina;
+        options.soot.register(face, wear, instance);
       });
       setTileUvOffsets(wallGeometry, wallOffsets, wear);
 
@@ -330,11 +328,6 @@ function createWallFaceGeometry(
   }
   uv.needsUpdate = true;
   return geometry;
-}
-
-/** Floor/ceiling tiles: UV 0..1 per cell; aTileUvOffset continues the pattern. */
-function createFloorTileGeometry(footprint: number): THREE.BoxGeometry {
-  return new THREE.BoxGeometry(footprint, 0.1, footprint);
 }
 
 /** Attach per-instance UV offsets (geometry must not be shared across meshes). */
