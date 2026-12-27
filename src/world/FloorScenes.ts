@@ -160,7 +160,7 @@ export function dressFloor(floor: Floor) {
     cells.length * 5 +
       places.length * 16 +
       (dungeon.topology?.doorways.length ?? 0) * 2 +
-      floor.fires.length * (mood === "ash" ? 6 : 1),
+      floor.fires.length * (mood === "ash" ? 8 : 1),
   );
   marks.name = "Soot, drag marks and deposits";
   marks.renderOrder = -1;
@@ -178,8 +178,16 @@ export function dressFloor(floor: Floor) {
   for (const fire of floor.fires) {
     const { x, z } = fire.root.position;
     mark(x, z, 1.93, 1.6, rng.next(), 0x0e0905);
-    if (mood === "ash" && fire.root.userData.wallTorchTakeable)
-      smokeStain(marks, x, fire.root.position.y + 1.02, z, fire.root.rotation.y, 1);
+    if (mood === "ash") {
+      const yaw = fire.root.rotation.y;
+      const wall = fire.root.userData.wallTorchTakeable;
+      if (wall) smokeStain(marks, x, fire.root.position.y + 1.02, z, yaw, 1);
+      const reach = wall ? 0.46 : 0.16;
+      const u = x + reach * Math.sin(yaw);
+      const v = z + reach * Math.cos(yaw);
+      mark(u, v, wall ? 1.68 : 2.9, wall ? 1.32 : 2.4, yaw, 0x100907);
+      mark(u + 0.19 * Math.cos(yaw), v - 0.19 * Math.sin(yaw), 1.34, 0.69, yaw + x, 0x080607);
+    }
   }
   const directions = [
     [1, 0],
