@@ -41,3 +41,25 @@ export function coldOpenings(
   const exit = gridToWorld(dungeon, dungeon.exit, tile);
   for (const side of [-1, 1]) slit(exit.x + side * 2.18, exit.z + side * 2.18, -0.74);
 }
+
+// Aim one small existing skylight at a shoulder of each connecting passage.
+// Use the carved route, including bends, instead of a straight line between rooms.
+export function galleryRims(
+  dungeon: DungeonData,
+  tile: number,
+  rim: (x: number, z: number, yaw: number) => void,
+) {
+  const topology = dungeon.topology;
+  if (!topology?.routes) return;
+  for (const route of topology.routes) {
+    const i = Math.floor(route.length / 2);
+    const cell = route[i],
+      from = route[i - 1];
+    if (!cell || !from || topology.roomIds[cell.y * dungeon.width + cell.x]! >= 0) continue;
+    const p = gridToWorld(dungeon, cell, tile);
+    const dx = cell.x - from.x,
+      dz = cell.y - from.y;
+    const side = ((cell.x + cell.y) & 1 ? 1 : -1) * tile * 0.29;
+    rim(p.x + dz * side, p.z - dx * side, Math.atan2(dx, dz));
+  }
+}
