@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
+import { gateApproach } from "./GatePassage";
 import type { RoomLife } from "./RoomLife";
 
 // Floor-bound sources share the room mote atlas and the six pooled prop lights.
@@ -21,6 +22,16 @@ export function addPassageLights(
       fracture: true,
       gain: 0,
     });
+  }
+
+  // The closed gate is recessed behind the two returns. Rake the lock from
+  // the approach side and leave the walking line between the two sources.
+  const gate = gridToWorld(dungeon, dungeon.exit, tile);
+  const { yaw } = gateApproach(dungeon);
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw);
+  for (const side of [-1, 1]) {
+    seam(gate.x + s * 0.96 + c * side, gate.z + c * 0.96 - s * side, yaw + side * 0.28, 12);
   }
 
   const topology = dungeon.topology;
