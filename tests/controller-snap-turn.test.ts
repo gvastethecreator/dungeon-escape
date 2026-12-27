@@ -6,6 +6,8 @@ import { FLOOR, WALL } from "../src/dungeon/generateDungeon";
 import type { DungeonData } from "../src/dungeon/types";
 import { PACE } from "../src/game/PaceTuning";
 import { FirstPersonController } from "../src/player/FirstPersonController";
+import { RunnerLegs } from "../src/player/RunnerLegs";
+import { loadModel } from "../src/world/LoadModel";
 
 const originalWindow = globalThis.window;
 const originalDocument = globalThis.document;
@@ -97,6 +99,41 @@ function pulse(mapper: InputMapper) {
   mapper.keyUp("KeyC");
   mapper.keyDown("KeyC");
 }
+
+test("the boot passes under the hip and stays planted through footfall", async () => {
+  const { scene } = await loadModel("/assets/models/runner.glb");
+  const legs = new RunnerLegs(scene, scene.getObjectByName("BootsAndBelt") as THREE.SkinnedMesh);
+  const controller = makeController();
+  const mapper = new InputMapper();
+  const ankle = new THREE.Vector3();
+  const hip = new THREE.Vector3();
+  const tick = () => {
+    const step = controller.update(1 / 60, mapper.update(1 / 60));
+    const player = controller.getState();
+    scene.position.copy(player.position);
+    scene.rotation.y = player.lookYaw + Math.PI;
+    legs.restore();
+    legs.pose(player, 1 / 60);
+    scene.getObjectByName("FootR")!.getWorldPosition(ankle);
+    scene.getObjectByName("ThighR")!.getWorldPosition(hip);
+    return step.footstep;
+  };
+  try {
+    // The spawn faces +X. The right boot starts behind the hip.
+    mapper.keyDown("KeyW");
+    tick();
+    expect(ankle.x).toBeLessThan(hip.x);
+    let frames = 0;
+    while (frames < 60 && !tick()) frames++;
+    expect(frames).toBeLessThan(60);
+    expect(ankle.x).toBeGreaterThan(hip.x);
+    const planted = ankle.clone();
+    tick();
+    expect(ankle.distanceTo(planted)).toBeLessThan(0.001);
+  } finally {
+    controller.dispose();
+  }
+});
 
 describe("FirstPersonController snap turn", () => {
   test("ignores modified movement presses but still releases held keys", () => {
