@@ -236,6 +236,15 @@ export function dressFloor(floor: Floor) {
     if (mask & Bit.CeilingDecoration) mark(p.x, p.z, 1.23, 0.77, rng.next() * 5, 0x1b1814);
   }
   const reserved = new Set<number>();
+  if (mood === "molten") {
+    for (const prop of dungeon.decoration ?? []) {
+      if (prop.kind !== "weapon-rack") continue;
+      const { x, z } = gridToWorld(dungeon, prop, tile);
+      reserved.add(prop.y * dungeon.width + prop.x);
+      groups.remnants(props, x, z, prop.rot, prop.x + 2 * prop.y);
+      mark(x, z, 2.12, 1.61, prop.rot, 0x130c09);
+    }
+  }
   for (const { x, y, kind } of dungeon.decoration ?? []) {
     if (kind === "pool" || kind === "lake") reserved.add(y * dungeon.width + x);
   }

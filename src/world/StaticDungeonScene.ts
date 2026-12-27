@@ -1730,6 +1730,8 @@ export class StaticDungeonScene {
       }
       for (const cell of byRoom.get(room.id) ?? []) {
         const { kind, rot } = cell;
+        // Molten's open rack seats carry low salvage in the floor batch.
+        if (this.activeMood.id === "molten" && kind === "weapon-rack") continue;
         const p = gridToWorld(dungeon, cell, this.tileSize);
         const position = new THREE.Vector3(p.x, 0, p.z);
         this.stats.props += 1;

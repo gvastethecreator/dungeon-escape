@@ -169,6 +169,7 @@ export class RoomGroups extends SceneGeometry {
         )[kind] ?? key;
     else {
       if (this.mood === "iron" && kind === "vigil") key = "crates";
+      if (this.mood === "molten" && key === "weapon-rack") key = "bench";
       let source = this.models.get(key);
       if (!source) {
         source = reclaimed(key)!;
