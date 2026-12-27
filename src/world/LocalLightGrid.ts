@@ -36,7 +36,7 @@ export class LocalLightGrid {
   private readonly position = new THREE.Vector3();
   private readonly sources: THREE.PointLight[] = [];
   private readonly nearbyBeams: THREE.Object3D[] = [];
-  private readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
+  readonly pool = Array.from({ length: 6 }, () => new THREE.PointLight(0, 0, 2.35));
   // One visibility ray per source and destination tile, shared by all
   // texels in that tile. Values are reset at each new tile row.
   private readonly visibility = new Int8Array(SIZE);

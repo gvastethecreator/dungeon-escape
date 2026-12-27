@@ -71,6 +71,7 @@ import { LightingRig } from "./systems/LightingRig";
 import { resolveExplorationFogMultiplier } from "./systems/ExplorationFog";
 import { SceneTextureRegistry } from "./systems/SceneTextureRegistry";
 import { resolveDungeonExposure } from "./systems/LightTuning";
+import { HeadMotion } from "./player/HeadMotion";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
@@ -2910,7 +2911,7 @@ function scheduleMinimapLayout(): void {
 }
 
 let hoodVisible = false;
-let hoodTug = 0;
+const headMotion = new HeadMotion(elements.hood);
 function resize(): void {
   const height = window.innerHeight;
   hoodVisible = window.innerWidth * 9 > height * 16;
@@ -4431,19 +4432,24 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
-  if (hoodVisible) {
-    const motion = playView.hoodMotion;
-    if (!handsActive || reducedMotion) {
-      hoodTug = 0;
-      if (elements.hood.style.transform) elements.hood.style.transform = "";
-    } else {
-      // Share the hand inertia so turning and landing move both layers together.
-      hoodTug += ((motion.dashing ? 1 : 0) - hoodTug) * (1 - Math.exp(-delta * 16));
-      const x = motion.swayYaw * 4.5;
-      const y = Math.sin(now * 0.0019) * 0.22 + motion.landingDip * 17 - hoodTug * 0.64;
-      elements.hood.style.transform = `translate3d(${x.toFixed(3)}dvh,${y.toFixed(3)}dvh,0)`;
-    }
-  }
+  headMotion.update(
+    delta,
+    playView.hoodMotion,
+    player,
+    hurt,
+    world.shotgunFlash,
+    currentThreatDistance,
+    handsActive,
+    hoodVisible,
+  );
+  if (hoodVisible)
+    headMotion.illuminate(
+      playerPosition,
+      player.lookYaw,
+      lighting.lanternLight,
+      world.nearbyLights,
+      delta,
+    );
   playView.runner.update(
     player,
     camera,

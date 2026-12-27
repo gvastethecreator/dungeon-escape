@@ -1,0 +1,123 @@
+import { Color, MathUtils, Vector2, type PointLight, type Vector3Like } from "three";
+import type { HurtState } from "../systems/HurtState";
+import type { FirstPersonMotion, FirstPersonMotionInput } from "./FirstPersonMotion";
+
+// Displacement in pixels at 1080p. The hem has a slower second response to
+// air pressure, independent of the short impulses felt at the head.
+export class HeadMotion {
+  private readonly offset = new Vector2();
+  private readonly velocity = new Vector2();
+  private tension = 0;
+  private pull = 0;
+  private breath = 0;
+  private readonly side = new Vector2();
+  private readonly light = new Color();
+  private readonly reflected = [new Color(0), new Color(0)];
+  private readonly tint = ["", ""];
+
+  constructor(private readonly hood: HTMLElement) {}
+
+  update(
+    dt: number,
+    motion: FirstPersonMotion,
+    player: FirstPersonMotionInput,
+    hurt: HurtState,
+    shot: number,
+    threat: number | null,
+    active: boolean,
+    wide: boolean,
+  ) {
+    const { offset, velocity } = this;
+    const still = !active || !motion.motionScale;
+    if (still) {
+      offset.set(0, 0);
+      velocity.set(0, 0);
+      this.tension = this.pull = 0;
+    } else {
+      const hit = hurt.strength * Math.exp(-hurt.age * 17);
+      const rush = motion.dashing || motion.sliding;
+      const x = motion.swayYaw * 153 + hurt.source.x * hit * 30;
+      const y =
+        motion.swayPitch * 94 + motion.landingDip * 208 - (rush ? 8 : 0) - shot * 21 + hit * 13;
+      const pressure = rush ? 1 : !motion.grounded ? 0.42 : motion.sprinting ? 0.23 : 0;
+      // Substep the damped springs even when the game stalls for a frame.
+      for (let left = Math.min(dt, 0.08); left > 0; left -= 1 / 120) {
+        const h = Math.min(1 / 120, left);
+        velocity.x += ((x - offset.x) * 980 - velocity.x * 46) * h;
+        velocity.y += ((y - offset.y) * 980 - velocity.y * 46) * h;
+        offset.addScaledVector(velocity, h);
+        this.pull += ((pressure - this.tension) * 320 - 16 * this.pull) * h;
+        this.tension += this.pull * h;
+      }
+      this.breath += dt * (1.84 + hurt.vital * 2.4 + hit * 4);
+    }
+    if (!wide) return;
+    const stride = motion.stridePhase;
+    const pace = motion.moving && motion.grounded ? (motion.sprinting ? 1 : 0.47) : 0;
+    const breath = Math.sin(this.breath) + hurt.vital * 0.3 * Math.sin(this.breath * 2.4);
+    const close =
+      motion.slideDepth * 5.4 + (threat === null ? 0 : 3 * MathUtils.clamp(1 - threat / 4, 0, 1));
+    for (let i = 0; i < 2; i++) {
+      const panel = this.hood.children[i] as HTMLElement;
+      if (still) {
+        if (panel.style.transform) panel.style.transform = "";
+        continue;
+      }
+      const sign = i ? 1 : -1;
+      const dx =
+        sign *
+        MathUtils.clamp(
+          sign * (offset.x + pace * Math.sin(stride) * 2) + this.tension * 6 - close - breath,
+          -6,
+          9,
+        );
+      const dy =
+        offset.y +
+        2.3 * breath +
+        pace * 3 * Math.cos(2 * stride + 0.22 * sign) -
+        this.tension * 7 -
+        player.lookPitch * 6;
+      const shear =
+        sign * (player.lookPitch * 0.46 - this.tension * 0.28 + breath * 0.09) + offset.x * 0.021;
+      panel.style.transform = `translate3d(${(dx / 10.8).toFixed(3)}dvh,${(dy / 10.8).toFixed(3)}dvh,0) skewX(${shear.toFixed(3)}deg)`;
+    }
+  }
+
+  // Sample the receiving lights already selected for the player and room.
+  // The narrow alpha mask confines the reflected colour to the rolled seam.
+  illuminate(
+    eye: Vector3Like,
+    yaw: number,
+    fill: PointLight,
+    lamps: readonly PointLight[],
+    dt: number,
+  ) {
+    this.side.set(Math.cos(yaw), -Math.sin(yaw));
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? 1 : -1;
+      const c = this.light.setRGB(0, 0, 0);
+      for (let j = -1; j < lamps.length; j++) {
+        const lamp = j < 0 ? fill : lamps[j]!;
+        if (!lamp.intensity) continue;
+        const dx = lamp.position.x - eye.x,
+          dz = lamp.position.z - eye.z;
+        const d2 = lamp.position.distanceToSquared(eye);
+        const side = ((dx * this.side.x + dz * this.side.y) * sign) / Math.sqrt(0.06 + d2);
+        const weight = (lamp.intensity * (0.56 + 0.44 * side)) / (1 + d2);
+        c.r += lamp.color.r * weight;
+        c.g += lamp.color.g * weight;
+        c.b += lamp.color.b * weight;
+      }
+      const lit = this.reflected[i]!.lerp(c, 1 - Math.exp(-dt * (fill.intensity > 30 ? 48 : 16)));
+      const color = `rgb(${channel(lit.r)} ${channel(lit.g)} ${channel(lit.b)})`;
+      if (this.tint[i] !== color) {
+        this.tint[i] = color;
+        (this.hood.children[i] as HTMLElement).style.color = color;
+      }
+    }
+  }
+}
+
+function channel(power: number) {
+  return Math.round(15 * Math.sqrt(power / (power + 10))) * 6;
+}

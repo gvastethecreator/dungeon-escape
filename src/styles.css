@@ -442,20 +442,32 @@ kbd {
     /* Ease into the hem even when the window is only one pixel too wide. */
     opacity: clamp(0, tan(atan2(100vw - 1600dvh / 9, 6dvh)), 1);
   }
-  .runner-hood::before,
-  .runner-hood::after {
-    content: "";
+  .runner-hood > i {
     position: absolute;
     top: -4dvh;
     height: 108dvh;
-    width: min(calc(50% - 800dvh / 9 + 4dvh), 100dvh);
+    width: min(calc(50% - 800dvh / 9 + 11dvh), 100dvh);
     background: url("/assets/ui/runner-hood.webp") right top / auto 200% no-repeat;
-    right: calc(50% + 800dvh / 9 - 2dvh);
+    right: calc(50% + 800dvh / 9 - 7.65dvh);
+    transform-origin: 50% 23%;
+    color: transparent;
   }
-  .runner-hood::after {
+  .runner-hood > i::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 15.33334dvh;
+    background-color: currentColor;
+    mask: url("/assets/ui/runner-hem.webp") right top / auto 200% no-repeat;
+  }
+  .runner-hood > i + i {
     right: auto;
-    left: calc(50% + 800dvh / 9 - 2dvh);
+    left: calc(50% + 800dvh / 9 - 7.65dvh);
     background-position: left bottom;
+  }
+  .runner-hood > i + i::after {
+    left: 0;
+    mask-position: left bottom;
   }
 }
 
