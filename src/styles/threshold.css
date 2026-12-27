@@ -43,7 +43,7 @@
   background:
     url("/assets/ui/relicario/chain.webp") 11% bottom/24px 40px repeat-y,
     url("/assets/ui/relicario/chain.webp") 89% bottom/24px 40px repeat-y;
-  filter: drop-shadow(4px 4px 3px #000);
+  filter: var(--old-metal) drop-shadow(4px 4px 3px #000);
   image-rendering: pixelated;
   pointer-events: none;
   z-index: -2;
@@ -149,7 +149,7 @@
   width: 88px;
   image-rendering: pixelated;
   background: url("/assets/ui/relicario/torch.webp") center/contain no-repeat;
-  filter: drop-shadow(0 0 22px #fc7620);
+  filter: var(--old-metal) drop-shadow(0 0 12px var(--metal-dark));
   animation: wick 0.34s steps(4) alternate infinite;
 }
 @keyframes wick {

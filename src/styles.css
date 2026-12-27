@@ -1755,7 +1755,7 @@ body {
   background: url("/assets/ui/relicario/note.webp") center/27px no-repeat;
 }
 .welcome-music-toggle.is-muted .welcome-music-toggle__label {
-  filter: grayscale(1);
+  filter: var(--old-metal);
   opacity: 0.65;
   background-image:
     linear-gradient(45deg, transparent 46%, #fff 46% 54%, transparent 54%),
@@ -3341,13 +3341,12 @@ button.interaction-prompt {
   filter: saturate(0.56) brightness(0.82);
 }
 .iron-sign:after,
-.welcome-home:after,
 .relic-crest,
 .relic-wings:before,
 .relic-wings:after,
 .end-card:after,
-.welcome-player__edit:before,
-.welcome-music-toggle:before,
+.welcome-player__edit,
+.welcome-music-toggle__label,
 .welcome-leaderboard header:before,
 [data-end="dead"] .end-summary:before,
 .leaderboard-frame,
