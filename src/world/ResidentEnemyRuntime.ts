@@ -494,8 +494,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           new THREE.InterleavedBufferAttribute(details, 4, 15),
         );
         if (material.normalMap) {
-          // Reuse one tangent frame instead of reconstructing it per fragment.
-          billboardGeometry.computeTangents();
+          // WebGPU rotates the instance normal but not a shared tangent. At
+          // quarter turns they coincide, so derive the frame from the rotated quad.
+          if (material.userData.enemyBillboardShaderMode === "glsl")
+            billboardGeometry.computeTangents();
           billboardGeometry.setAttribute(
             "aShaft",
             new THREE.InterleavedBufferAttribute(details, 2, 19),

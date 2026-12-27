@@ -18,6 +18,9 @@ class Receiver {
   private readonly vertices: THREE.BufferAttribute;
   private readonly uv: THREE.BufferAttribute;
   private readonly tint: THREE.BufferAttribute;
+  private readonly openGround = new Float64Array(rows + 1);
+  private readonly openAltitude = new Float64Array(rows + 1);
+  private readonly openAlpha = new Float64Array(rows + 1);
   private readonly geometry = new THREE.BufferGeometry();
   count = 0;
   constructor(root: THREE.Group, map: THREE.Texture, capacity: number) {
@@ -137,6 +140,11 @@ class Receiver {
       extent = Math.min(6, Math.max(0, top) * slope);
     const sheets = clip.fine && alpha > 0.12 ? 2 : 1;
     const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
+    // All unobstructed rays have the same depths and fade for this light.
+    // Compute them once across the columns and both penumbra samples.
+    const maxGround = (top * d) / Math.max(0.01, light.y - top);
+    const sourceY = Math.max(0.18, light.y);
+    let openReady = false;
     for (let layer = 0; layer < sheets; layer++) {
       let offset = this.count++ * stride;
       for (let col = 0; col <= columns; col++) {
@@ -159,26 +167,35 @@ class Receiver {
           Math.min(top, (Math.max(0.18, light.y) * hit) / (d + hit)),
           bend,
         );
+        const end = wall && cut === top ? Math.min(hit, maxGround) : hit;
         for (let row = 0; row <= rows; row++) {
-          const floor = row <= 5;
-          const ground =
-            wall && cut === top
-              ? Math.min(hit, (top * d) / Math.max(0.01, light.y - top)) * Math.min(1, row / 5)
-              : hit * Math.min(1, row / 5);
-          const altitude = floor
-            ? THREE.MathUtils.lerp(
-                ground / slope,
-                (Math.max(0.18, light.y) * ground) / (d + ground),
-                bend,
-              )
-            : cut + ((top - cut) * (row - 5)) / 3;
-          const rise = wall ? Math.max(0, altitude - cut) * magnification * bend : 0;
+          let ground: number,
+            altitude: number,
+            rise = 0,
+            opacity: number;
+          if (!wall && openReady) {
+            ground = this.openGround[row]!;
+            altitude = this.openAltitude[row]!;
+            opacity = this.openAlpha[row]!;
+          } else {
+            ground = end * Math.min(1, row / 5);
+            altitude =
+              row <= 5
+                ? THREE.MathUtils.lerp(ground / slope, (sourceY * ground) / (d + ground), bend)
+                : cut + ((top - cut) * (row - 5)) / 3;
+            if (wall) rise = Math.max(0, altitude - cut) * magnification * bend;
+            const fade =
+              (1 - 0.58 * THREE.MathUtils.smoothstep(ground + rise * 0.32, 1.2, 5.8)) *
+              (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
+            opacity = weight * fade;
+            if (!wall) {
+              this.openGround[row] = ground;
+              this.openAltitude[row] = altitude;
+              this.openAlpha[row] = opacity;
+            }
+          }
           const h = 0.5 + ((altitude - y) * cos - across * sin) / atlasHeight;
           const horizontal = 0.5 + (across * cos + (altitude - y) * sin) / atlasWidth;
-          const travel = ground + rise * 0.32;
-          const fade =
-            (1 - 0.58 * THREE.MathUtils.smoothstep(travel, 1.2, 5.8)) *
-            (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
           const valid =
             horizontal >= -0.001 && horizontal <= 1.001 && h >= -0.001 && h <= 1.001 && hit > 0;
           this.vertices.setXYZ(offset, sx + vx * ground, 0.024 + rise, sz + vz * ground);
@@ -187,9 +204,10 @@ class Receiver {
             u + du * THREE.MathUtils.clamp(horizontal, 0.006, 0.994),
             v + dv * THREE.MathUtils.clamp(h, 0.006, 0.994),
           );
-          this.tint.setXYZW(offset, 0, 0, 0, valid ? weight * fade : 0);
+          this.tint.setW(offset, valid ? opacity : 0);
           offset++;
         }
+        if (!wall) openReady = true;
       }
     }
   }

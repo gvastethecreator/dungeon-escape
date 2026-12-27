@@ -1630,6 +1630,13 @@ function startRendererWarmup(
             () => waitAnimationFrames(1),
             () => isCurrentRendererWarmup(sequence, trace),
           );
+        } else if (gateTransitionPending) {
+          // The WebGPU composite survives the stair. Toggling CRT here would
+          // rebuild both graphs synchronously on top of the last scene compile.
+          await waitAnimationFrames(1);
+          if (!isCurrentRendererWarmup(sequence, trace)) return;
+          povPost.render(renderer, scene, camera);
+          povPost.resetCrtHistory();
         } else povPost.warmup(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
