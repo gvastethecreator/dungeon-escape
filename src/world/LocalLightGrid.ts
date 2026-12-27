@@ -894,10 +894,17 @@ export class LocalLightGrid {
               : corner.overhead
                 ? 1
                 : 1.22;
-        this.spill(dungeon, tile, p, 3.65, 7.2 * gain * fill, 4);
+        // Concentrate the glow on the stone. The buried source lights nearby
+        // faces from below and has no separate image on the floor.
+        this.spill(dungeon, tile, p, 3.65, 7.2 * gain * fill, corner.fracture ? 2.55 : 4);
         if (!visible) continue;
-        this.local(p, (corner.overhead ? 4.6 : 2.35) * gain * fill, distance);
-        if (reflective) this.reflect(viewer, p, this.color, 0.31 * gain, 0.52, 1.95);
+        this.local(
+          p,
+          (corner.overhead ? 4.6 : corner.fracture ? 3.35 : 2.35) * gain * fill,
+          distance,
+        );
+        if (reflective && !corner.fracture)
+          this.reflect(viewer, p, this.color, 0.31 * gain, 0.52, 1.95);
         if (corner.overhead) air?.add(p, this.color, 0.034 * gain * fill, 0.72, 0, 2.3, 2.45, 0.33);
       }
     if (reflective) {

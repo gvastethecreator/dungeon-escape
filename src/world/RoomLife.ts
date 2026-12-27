@@ -93,6 +93,7 @@ export class RoomLife {
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
+    fracture: boolean;
   }[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
@@ -168,14 +169,16 @@ export class RoomLife {
       const forward = kind === "cell" ? 1.05 : kind === "store" ? 0.74 : 0.89;
       const side = kind === "nest" ? -0.48 : kind === "workshop" ? 0.58 : 0.36;
       const overhead = roomLight[this.mood].height >= 3.5;
+      const fracture = this.mood === "obsidian" || this.mood === "molten";
       this.corners.push({
         position: new THREE.Vector3(
           x + forward * sin(yaw) + side * cos(yaw),
-          overhead ? 1.78 : 0.63,
+          overhead ? 1.78 : fracture ? -0.18 : 0.63,
           z + forward * cos(yaw) - side * sin(yaw),
         ),
         site: place,
         overhead,
+        fracture,
         gain: 0,
       });
     }
@@ -331,18 +334,37 @@ export class RoomLife {
     this.motes.begin(grid);
     this.moving = false;
     for (const source of this.corners) {
-      if (!reduced && source.gain <= 0) continue;
+      if (!source.fracture && !reduced && source.gain <= 0) continue;
       const {
         position: { x, z },
         site: { yaw },
         overhead,
       } = source;
+      // The opening stays cut into the stone even in torchlight.
+      if (source.fracture) {
+        const fade = reduced ? 1 : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), 8, 12);
+        if (!fade) continue;
+        const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
+        this.motes.add(
+          "seam",
+          x,
+          0.003,
+          z,
+          direction * 0.64,
+          0.32,
+          yaw + 0.36 * sin(x + z * 3.7),
+          0,
+          this.mood === "molten" ? 0xffab42 : 0xd59aff,
+          reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain,
+        );
+        continue;
+      }
       const gain = reduced ? 0.76 : source.gain;
       const color = roomLight[this.mood].shaft;
       const slot = overhead ? "skylight" : this.mood === "iron" ? "vent" : null;
       const growth = this.mood === "fungal" || this.mood === "grim";
       this.motes.add(
-        slot ?? (growth ? "lichen" : "seam"),
+        slot ?? "lichen",
         x,
         overhead ? this.ceiling - 0.018 : 0.012,
         z,

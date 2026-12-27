@@ -15,17 +15,135 @@ const tile = {
   contact: 7,
   vent: 8,
   lichen: 9,
-  seam: 10,
-  skylight: 11,
+  skylight: 10,
+  seam: 12,
 };
 type Kind = keyof typeof tile;
 const size = 96;
 const capacity = 256;
 
+// A floor fracture needs finer detail than airborne motes. Bake the last
+// two rows of the shared atlas once. Points are (x, z, aperture) in texels.
+function paintFracture(pixels: Uint8ClampedArray) {
+  const width = size * 4,
+    height = size * 2;
+  const paths = [
+    [
+      [10, 128, 0],
+      [39, 117, 0.38],
+      [52, 102, 0.92],
+      [76, 105, 1],
+      [98, 86, 1.8],
+      [126, 91, 1.1],
+      [151, 83, 4.5],
+      [174, 95, 3],
+      [186, 94, 1.8],
+      [209, 113, 5.6],
+      [224, 109, 4.3],
+      [249, 112, 1.4],
+      [267, 95, 3.2],
+      [296, 91, 0.85],
+      [312, 78, 1.2],
+      [337, 80, 0.8],
+      [376, 57, 0],
+    ],
+    [
+      [151, 83, 3.2],
+      [168, 68, 2.2],
+      [167, 44, 1.2],
+      [192, 26, 0.8],
+      [198, 10, 0],
+    ],
+    [
+      [168, 68, 1.2],
+      [199, 64, 0.6],
+      [210, 53, 0],
+    ],
+    [
+      [174, 95, 2],
+      [158, 109, 1.3],
+      [129, 112, 0.7],
+      [116, 128, 0],
+    ],
+    [
+      [209, 113, 3.3],
+      [197, 127, 1.65],
+      [201, 142, 2],
+      [174, 150, 0.7],
+      [161, 176, 0],
+    ],
+    [
+      [201, 142, 1.6],
+      [217, 146, 0.7],
+      [237, 163, 0],
+    ],
+    [
+      [267, 95, 2.1],
+      [256, 72, 1],
+      [259, 58, 1.4],
+      [240, 37, 0],
+    ],
+    [
+      [296, 91, 0.8],
+      [312, 98, 0.6],
+      [332, 97, 0],
+    ],
+  ] satisfies [number, number, number][][];
+  const field = new Float32Array(width * height).fill(32);
+  const opening = new Float32Array(field.length);
+  for (const path of paths)
+    for (let i = 1; i < path.length; i++) {
+      const [x, z, a] = path[i - 1]!,
+        [u, v, b] = path[i]!;
+      const dx = u - x,
+        dz = v - z;
+      const left = Math.max(0, Math.min(x, u) - 32),
+        right = Math.min(width, Math.max(x, u) + 32);
+      const top = Math.max(0, Math.min(z, v) - 32),
+        bottom = Math.min(height, Math.max(z, v) + 32);
+      for (let j = top; j < bottom; j++)
+        for (let k = left; k < right; k++) {
+          const t = THREE.MathUtils.clamp(
+            ((k - x) * dx + (j - z) * dz) / (dx * dx + dz * dz),
+            0,
+            1,
+          );
+          const radius = a + (b - a) * t;
+          const distance = hypot(k - x - t * dx, j - z - t * dz) - radius;
+          const index = j * width + k;
+          if (distance < field[index]!) {
+            field[index] = distance;
+            opening[index] = radius;
+          }
+        }
+    }
+  // Chip the lips at two scales. The deepest cuts expose the hot core,
+  // with a thin dark bevel separating it from light scattered on the rock.
+  for (let i = 0; i < field.length; i++) {
+    const x = i % width,
+      z = Math.floor(i / width);
+    const grain = THREE.MathUtils.euclideanModulo(sin(x * 27.17 + z * 73.57) * 391.75, 1);
+    const chip = sin(x * 0.37 + z * 0.21) * cos(z * 0.48 - x * 0.13);
+    const distance = field[i]! + chip * 1.6 + 1.5 * (grain - 0.5);
+    const heat = smooth(opening[i]!, 0, 4.8);
+    const core = (1 - smooth(distance, -1.3, 0.7)) * (0.1 + 0.9 * heat);
+    const rim = distance - 2.7 - 2.9 * chip - 2.7 * grain;
+    const lip = 1 - smooth(rim, -2.5, 3);
+    const bounce = (1 - smooth(distance, 0, 31)) ** 2 * (0.1 + 0.9 * heat);
+    const tone = core + bounce * ((0.42 + 0.47 * grain) * (1 - lip) + 0.07 * grain);
+    const offset = (width * size * 3 + i) * 4;
+    pixels[offset] = 255 * tone;
+    pixels[offset + 1] = 255 * tone * (0.1 + 0.9 * core);
+    pixels[offset + 2] = 255 * tone;
+    pixels[offset + 3] =
+      255 * smooth(opening[i]!, 0, 1.8) * Math.max(core, 0.8 * lip, 0.74 * bounce);
+  }
+}
+
 // Linear masks with a clear gutter. The two lobes of the ripple only pick up
 // the reflected light, leaving the floor visible through the centre.
 function maskPixels() {
-  const pixels = new Uint8ClampedArray(size * size * 12 * 4);
+  const pixels = new Uint8ClampedArray(size * size * 20 * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) * 2) / size - 1,
@@ -96,18 +214,13 @@ function maskPixels() {
       const bed = 1 - smooth(r + 0.15 * sin(17 * x + 4 * y) + 0.13 * sin(12 * y), 0.27, 0.9);
       const flecks = 0.5 + 0.5 * cos(x * 61 + sin(y * 18) * 3) * sin(y * 35 + sin(x * 18) * 2);
       paint(tile.lichen, bed * (0.21 + 0.77 * flecks), 0.09 + noise * 0.14 + 0.76 * flecks ** 4);
-      const line = abs(y - 0.21 * sin(x * 6) - 0.09 * sin(x * 19) - 0.09 * noise);
-      paint(
-        tile.seam,
-        (1 - smooth(line, 0.025, 0.31)) * (1 - smooth(abs(x), 0.48, 0.92)),
-        0.07 + (0.54 + 0.41 * noise) * (1 - smooth(line, 0, 0.17)),
-      );
     }
+  paintFracture(pixels);
   return new Uint8Array(pixels.buffer);
 }
 let atlas: Uint8Array | undefined;
 function masks() {
-  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 3);
+  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 5);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
@@ -231,7 +344,8 @@ export class RoomMotes {
       const shade =
         fold === 0 ? 1 : (0.65 + 0.25 * cp + 0.1 * a * sin(pitch + 0.8)) * (a === 0 ? 1 : 0.74);
       this.position.setXYZ(start + k, x + ca * w * a + sa * run, y + h, z - sa * w * a + ca * run);
-      this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 3);
+      if (kind === "seam") this.uv.setXY(start + k, 0.5 + 0.49 * a, (4 + 0.98 * b) / 5);
+      else this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 5);
       this.color.setXYZW(start + k, color.r * shade, color.g * shade, color.b * shade, alpha);
     }
   }
