@@ -248,6 +248,7 @@ export interface WorldUpdate {
     position: { x: number; y: number; z: number };
   } | null;
   interactionPrompt: "open-chest" | "take-torch" | "locked-gate" | null;
+  interactionAnchor: THREE.Vector3Like | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
   /** Deterministic biome pressure window derived from the run clock. */
@@ -346,6 +347,7 @@ export class DungeonWorld {
 
   private readonly collectedKeyIdsScratch: KeyId[] = [];
   private readonly worldUpdateScratch = {} as WorldUpdate;
+  private readonly interactionFoot = new THREE.Vector3();
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
   private readonly idleEnemySim: EnemySimResult = {
     damage: 0,
@@ -1610,6 +1612,20 @@ export class DungeonWorld {
     out.chestBite = chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
+    out.interactionAnchor = interactionPrompt === "locked-gate" ? this.exitPosition : null;
+    if (interactionPrompt === "open-chest" && targetChest) {
+      // Intersect the player's sight line with the near edge of the chest footprint.
+      const foot = targetChest.root.worldToLocal(this.interactionFoot.copy(player));
+      foot.y = 0;
+      const depth = Math.abs(targetChest.lid.position.z);
+      foot.multiplyScalar(Math.min(1, 0.62 / Math.abs(foot.x), depth / Math.abs(foot.z)));
+      out.interactionAnchor = targetChest.root.localToWorld(foot);
+    } else if (interactionPrompt === "take-torch" && targetTorch) {
+      // The cage and handle hang out from the wall. Ignore their small idle lift.
+      const z = targetTorch.flame.position.z;
+      const foot = this.interactionFoot.set(0, z < 0.5 ? -0.44 : -0.25, z);
+      out.interactionAnchor = targetTorch.root.localToWorld(foot);
+    }
     out.biomeEvent = biomeEvent;
     out.knockback = gateDescent ? null : knockback;
     out.reachedLockedExit = reachedLockedExit;
