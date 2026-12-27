@@ -1739,6 +1739,11 @@ export class DungeonWorld {
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
         airborne: this.playerAirborne,
+        hand: this.handTorchRemaining > 0 ? handLight : undefined,
+        floorY: runtime.root.position.y,
+        yaw: viewYaw,
+        actors: this.activeEnemyRuntime?.actors,
+        pickups: this.pickups,
         shot: this.shotgunFlash,
         reducedMotion: this.reducedMotion,
         moodId: this.activeMood.id,

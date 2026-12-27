@@ -76,6 +76,20 @@ describe("connected liquid sections", () => {
     expect(motion.step.z).toBe(2);
     tickLiquidSections(kit!.surfaces, 3, { ...viewer, x: viewer.x - 2.4 }, undefined, true);
     expect(motion.step.z).toBe(2);
+    // Project a key at eye height on a lower floor. Its reflection lies
+    // halfway to the key and disappears immediately after collection.
+    const below = { ...viewer, y: viewer.y - 8 };
+    tickLiquidSections(kit!.surfaces, 4, below, undefined, false, {
+      floorY: -8,
+      key: { ...below, x: below.x + 2 },
+      walker: below,
+    });
+    expect(motion.key.x).toBeCloseTo(below.x + 1);
+    expect(motion.key.w).toBeGreaterThan(0);
+    expect(motion.wake.z).toBe(4);
+    tickLiquidSections(kit!.surfaces, 5, below, undefined, false, { floorY: -8 });
+    expect(motion.key.w).toBe(0);
+    expect(motion.wake.z).toBe(4);
     expect(poolSurface.material.emissiveIntensity).toBe(0);
     if (kit) disposeLiquidSectionKit(kit);
     expect(registry.diagnostics().registered).toBe(0);

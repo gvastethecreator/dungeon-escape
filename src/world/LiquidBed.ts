@@ -2,78 +2,100 @@ import * as THREE from "three";
 import { createSeededRandom } from "../core/random";
 import type { BiomeId } from "../systems/BiomeIdentity";
 
-// One seamless bed. Alpha carries local silt height, not transparency.
 const size = 256;
-const beds = new Map<BiomeId, Uint8Array>();
-function bakeBed(biome: BiomeId) {
-  const ice = biome === "frost",
-    slime = biome === "fungal";
-  const random = createSeededRandom("sediment/" + biome);
-  const data = new Uint8Array(size * size * 4);
-  const noise = Array.from({ length: 64 * 64 }, () => random.next());
-  function grain(x: number, y: number, n: number) {
-    const i = Math.floor(x),
-      j = Math.floor(y);
-    const u = THREE.MathUtils.smoothstep(x - i, 0, 1),
-      v = THREE.MathUtils.smoothstep(y - j, 0, 1);
-    const at = (a: number, b: number) => noise[(a & (n - 1)) + 64 * (b & (n - 1))]!;
-    return THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(at(i, j), at(i + 1, j), u),
-      THREE.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), u),
-      v,
-    );
-  }
+const beds = new Map<string, Uint8Array>();
+// RG are signed ripple slopes. B and A hold separate depth layers in ice.
+function bakeBed(ice: boolean) {
+  const random = createSeededRandom("capillary-waves");
+  const data = new Uint8ClampedArray(size * size * 4);
+  const pixel = (x: number, y: number) =>
+    4 * ((Math.floor(x) & 255) + size * (Math.floor(y) & 255));
+  const waves = [
+    [3, 7],
+    [1, 14],
+    [-6, 12],
+    [4, 21],
+    [7, 28],
+    [-8, 34],
+    [13, 42],
+    [-5, 56],
+  ];
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const u = x / size,
-        v = y / size,
-        k = 4 * (x + y * size);
-      const grit = grain(u * 64, v * 64, 64);
-      const silt = grain(16 * u, 16 * v, 16);
-      const cloud = grain(4 * u + silt * 0.4, 4 * v + silt * 0.4, 4);
-      const h = 0.42 * cloud + 0.32 * silt + 0.2 * grit + 0.06 * random.next();
-      const fleck = THREE.MathUtils.smoothstep(h, 0.6, 0.78);
-      const vein = ice ? Math.max(0, 1 - Math.abs(cloud + silt * 0.06 - 0.56) * 65) : 0;
-      const value = ice ? 44 + 61 * h + 46 * vein : 26 + 35 * h + 12 * grit;
-      data[k] = value * (ice ? 0.74 : slime ? 0.83 : 0.41) + fleck * 23;
-      data[k + 1] = value * (slime ? 1.05 : 0.93) + fleck * (slime ? 33 : 16);
-      data[k + 2] = value * (ice ? 1.12 : slime ? 0.59 : 1.23);
-      data[k + 3] = 255 * h;
-    }
-  // Veined leaves, iron flakes, spores or ash in the sediment.
-  const leaves = biome === "verdant" || biome === "sunken";
-  for (let i = 0; i < (leaves ? 46 : 190); i++) {
-    const x = random.next() * size,
-      y = random.next() * size,
-      a = random.next() * 6.28;
-    const len = (leaves ? 2.8 : 1.2) * (0.4 + random.next());
-    for (let j = -5; j <= 5; j++)
-      for (let l = -5; l <= 5; l++) {
-        const along = (l * Math.cos(a) + j * Math.sin(a)) / len;
-        const across = (j * Math.cos(a) - l * Math.sin(a)) / len;
-        if (Math.abs(along) + Math.abs(across) * (leaves ? 2 : 1) > 1) continue;
-        const k = 4 * (((Math.floor(x) + l) & 255) + size * ((Math.floor(y) + j) & 255));
-        const tint = ice ? 180 : biome === "ash" ? 100 : slime ? 109 : leaves ? 91 : 70;
-        data[k] = tint + (biome === "iron" ? 62 : 0);
-        data[k + 1] = tint * (slime ? 1.35 : leaves ? 0.78 : 1);
-        data[k + 2] = tint * (ice ? 1.13 : leaves || slime ? 0.33 : 0.83);
+      const k = pixel(x, y),
+        u = (x * Math.PI * 2) / size,
+        v = (y * Math.PI * 2) / size;
+      let dx = 0,
+        dy = 0;
+      for (const [i, [a, b]] of waves.entries()) {
+        const phase =
+          u * a! +
+          v * b! +
+          1.9 * Math.sin(u * ((i % 3) + 1) + v * 2 + i) +
+          0.7 * Math.sin(u * 6 - v * 3);
+        const slope = Math.sin(phase) * (31 - 2.3 * i);
+        dy += slope;
+        dx += (slope * a!) / b!;
       }
+      data[k] = 128 + dx * 2;
+      data[k + 1] = 128 + dy;
+      data[k + 2] =
+        128 +
+        60 * Math.sin(3 * u + Math.sin(v * 5)) +
+        42 * Math.sin(9 * v + Math.sin(8 * u) * 2) +
+        random.next() * 25;
+    }
+  if (ice) {
+    function score(x: number, y: number, a: number, n: number, layer: number, strength: number) {
+      for (let i = 0; i < n; i++) {
+        if (layer === 2 && i > 3 && random.next() < 0.024) score(x, y, a + 1, 12, layer + 1, 90);
+        a += (random.next() - 0.5) * (layer === 2 ? 0.54 : 0.012);
+        x += Math.cos(a) * 0.49;
+        y += Math.sin(a) * 0.49;
+        const k = pixel(x, y) + layer;
+        data[k] = Math.max(data[k]!, strength * (1 - i / n) * (0.58 + 0.42 * random.next()));
+      }
+    }
+    for (let i = 2; i < data.length; i += 4) data[i] = 0;
+    for (let i = 0; i < 48; i++)
+      score(
+        random.next() * size,
+        random.next() * size,
+        random.next() * 6.28,
+        i < 7 ? 200 : 54,
+        i < 7 ? 2 : 3,
+        i < 7 ? 255 : 110,
+      );
+    for (let group = 0; group < 12; group++) {
+      const cx = random.next() * size,
+        cy = random.next() * size;
+      for (let i = 0; i < 9; i++) {
+        const x = cx + random.next() * 20,
+          y = cy + random.next() * 14,
+          r = 0.65 + random.next() ** 3 * 2.8;
+        for (let j = -4; j <= 4; j++)
+          for (let l = -4; l <= 4; l++) {
+            const d = Math.hypot(j, l) / r;
+            if (d <= 1) data[pixel(x + j, y + l) + 2] = d > 0.62 ? (j + l < 0 ? 245 : 115) : 54;
+          }
+      }
+    }
   }
-  return data;
+  return new Uint8Array(data.buffer);
 }
 export function createLiquidBed(biome: BiomeId) {
-  let data = beds.get(biome);
+  const key = biome === "frost" ? "ice" : "waves";
+  let data = beds.get(key);
   if (!data) {
-    data = bakeBed(biome);
-    beds.set(biome, data);
+    data = bakeBed(key === "ice");
+    beds.set(key, data);
   }
   const map = new THREE.DataTexture(data, size, size);
-  map.name = biome + " sediment";
+  map.name = key;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
-  map.colorSpace = THREE.SRGBColorSpace;
   map.needsUpdate = true;
   return map;
 }

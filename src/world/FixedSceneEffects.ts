@@ -20,6 +20,11 @@ import {
 export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
   airborne?: boolean;
+  floorY?: number;
+  hand?: THREE.Vector3Like;
+  yaw?: number;
+  actors?: readonly import("./ResidentEnemyRuntime").ResidentEnemyActor[];
+  pickups?: readonly import("./StaticDungeonActorTypes").StaticPickupActor[];
   vortex?: number;
   gateDraft?: number;
   shot?: number;
@@ -63,6 +68,8 @@ export class FixedSceneEffects {
   private readonly previousViewer = new THREE.Vector3();
   private readonly airflow = new THREE.Vector3();
   private readonly draft = new THREE.Vector3();
+  private readonly lampPosition = new THREE.Vector3();
+  private readonly reflectedKey = new THREE.Vector3();
   private readonly flamePosition = new THREE.Vector3();
   private readonly flameTarget = new THREE.Vector3();
   private readonly fireLosScheduler = new FireLosScheduler();
@@ -160,11 +167,57 @@ export class FixedSceneEffects {
       if (viewer && frame.dungeon && this.eyePositions) {
         let best = 64;
         for (const point of this.eyePositions) {
-          const d = point.distanceToSquared(viewer);
+          const d = (point.x - viewer.x) ** 2 + (point.z - viewer.z) ** 2;
           if (d < best && hasGridLineOfSight(frame.dungeon, viewer, point, frame.tileSize)) {
             best = d;
             eye = point;
           }
+        }
+      }
+      let lamp: THREE.Vector3 | undefined,
+        key: THREE.Vector3 | undefined,
+        walker: THREE.Vector3 | undefined;
+      let keyTint: number | undefined;
+      if (viewer && frame.liquidSurfaces.some((surface) => !surface.cooling)) {
+        const distance = (p: THREE.Vector3) => (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
+        const closer = (p: THREE.Vector3, last?: THREE.Vector3) =>
+          distance(p) < (last ? distance(last) : 144);
+        for (const fire of frame.fires)
+          if (!fire.taken && fire.losOpen && fire.root.visible && closer(fire.root.position, lamp))
+            lamp = fire.flame.getWorldPosition(this.lampPosition);
+        for (const pickup of frame.pickups ?? []) {
+          if (
+            pickup.keySignal &&
+            pickup.available &&
+            !pickup.collected &&
+            closer(pickup.object.position, key) &&
+            frame.dungeon &&
+            hasGridLineOfSight(frame.dungeon, viewer, pickup.object.position, frame.tileSize)
+          ) {
+            key = pickup.keySignal.keyAssembly.getWorldPosition(this.reflectedKey);
+            keyTint = pickup.keySignal.effectColor;
+          }
+        }
+        for (const actor of frame.actors ?? []) {
+          if (
+            actor.defeated ||
+            actor.phaseVisibility <= 0 ||
+            (!closer(actor.position, eye) && !closer(actor.position, walker))
+          )
+            continue;
+          if (
+            !frame.dungeon ||
+            !hasGridLineOfSight(frame.dungeon, viewer, actor.position, frame.tileSize)
+          )
+            continue;
+          if (closer(actor.position, eye)) eye = actor.position;
+          if (
+            actor.moving &&
+            actor.kind !== "ghost" &&
+            closer(actor.position, walker) &&
+            frame.liquidSurfaces.some((s) => s.containsStep?.(actor.position))
+          )
+            walker = actor.position;
         }
       }
       tickLiquidSections(
@@ -176,6 +229,15 @@ export class FixedSceneEffects {
           this.airflow.x ** 2 + this.airflow.z ** 2 > 0.18 &&
           !frame.reducedMotion &&
           frame.delta > 0,
+        {
+          floorY: frame.floorY,
+          hand: frame.hand,
+          yaw: frame.yaw,
+          lamp,
+          key,
+          keyTint,
+          walker: frame.reducedMotion ? undefined : walker,
+        },
       );
       this.diagnostics.lastLiquidSurfaceUpdates = frame.liquidSurfaces.length;
     }

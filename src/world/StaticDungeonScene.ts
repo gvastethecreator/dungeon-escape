@@ -1260,6 +1260,7 @@ export class StaticDungeonScene {
       this.tileSize,
       this.textureSink,
       this.activeMood.id,
+      this.surfaceMaterials.corridor.wall.map,
     );
     if (kit) {
       runtime.setLiquidKit(kit);
