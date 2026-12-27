@@ -2,6 +2,7 @@
  * WGP-18: TSL / RenderPipeline path for PovPostFx (WebGPU).
  * WGP-19: CRT history ping-pong for the WebGPU path.
  */
+import { roomAirWGSL } from "./RoomAir";
 import { powerWGSL } from "./PowerSurface";
 import type { PovPostFx } from "./PovPostFx";
 import * as THREE from "three";
@@ -53,6 +54,7 @@ import {
   POV_VIGNETTE_STRENGTH,
 } from "./PovPostFxShared";
 
+const scatterRoom = wgslFn(roomAirWGSL);
 const shadePower = wgslFn(powerWGSL);
 
 /**
@@ -68,6 +70,10 @@ export interface PovPostFxTslUniformState {
   depth?: any;
   uAir: any;
   uClip: any;
+  flame: any;
+  tint: any;
+  rays: any;
+  ports: any;
   volume: any;
   shaft: any;
   uCrtEnabled: any;
@@ -113,6 +119,10 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     ],
     uAir: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uClip: uniform(new THREE.Vector2()),
+    flame: uniform(p.volume.flame),
+    tint: uniform(p.volume.tint),
+    rays: uniform(p.volume.rays),
+    ports: uniform(p.volume.ports),
     volume: texture(p.volume.texture),
     shaft: uniform(p.volume.source),
     uCrtEnabled: uniform(1),
@@ -361,20 +371,41 @@ function buildCompositeNode(
       fract(slice),
     );
     const openAir = float(1).toVar();
-    If(u.shaft.w.greaterThan(0).and(max(air.r, max(air.g, air.b)).greaterThan(0.015)), () => {
-      for (let k = 1; k <= 5; k++) {
-        const hit = u.depth
-          .sample(mix(uvG, vec2(u.shaft.x, u.shaft.y.oneMinus()), float(k * 0.16)))
-          .level(0).x;
-        const depth = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, hit));
-        openAir.subAssign(u.shaft.w.mul(0.18).mul(smoothstep(0.08, 0.6, u.shaft.z.sub(depth))));
-      }
-    });
-    const scatterLight = air
-      .mul(0.038)
-      .mul(openAir)
+    If(
+      u.shaft.w
+        .abs()
+        .greaterThan(0)
+        .and(max(air.r, max(air.g, air.b)).greaterThan(0.015)),
+      () => {
+        for (let k = 1; k <= 5; k++) {
+          const hit = u.depth
+            .sample(mix(uvG, vec2(u.shaft.x, u.shaft.y.oneMinus()), float(k * 0.16)))
+            .level(0).x;
+          const depth = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, hit));
+          openAir.subAssign(
+            u.shaft.w
+              .abs()
+              .mul(0.196)
+              .mul(smoothstep(0.025, 0.27, u.shaft.z.sub(depth))),
+          );
+        }
+      },
+    );
+    const integratedAir: any = scatterRoom(
+      vec2(uvG.x, uvG.y.oneMinus()),
+      distanceZ,
+      openAir,
+      u.rays,
+      u.ports,
+      u.flame,
+      u.tint,
+      air,
+      u.shaft,
+      value,
+    );
+    const scatterLight = integratedAir
       .mul(smoothstep(0.42, 1.1, distanceZ))
-      .mul(smoothstep(0.12, 0.64, peak).oneMinus());
+      .mul(smoothstep(0.38, 1.34, peak).oneMinus());
     const toned = mix(
       limited,
       vec3(value),

@@ -368,7 +368,7 @@ export function createLiquidSectionKit(
       material.color.setHex(lava ? 0xff881b : ice ? 0xb5eaff : slime ? 0xb6d845 : 0x38989a);
       material.emissive.setHex(lava ? 0xf97940 : ice ? 0x68c7ee : slime ? 0x91c82f : 0x176771);
       material.emissiveMap = material.map;
-      material.roughness = ice ? 0.22 : 0.36;
+      material.roughness = ice ? 0.22 : lava ? 0.94 : 0.36;
       material.opacity = lava ? 0.98 : 0.88;
       material.userData.glow = material.emissiveIntensity = lava ? 1.22 : ice ? 0.85 : 0.74;
     }

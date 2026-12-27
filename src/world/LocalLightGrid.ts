@@ -385,7 +385,9 @@ export class LocalLightGrid {
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     const air = this.volume;
-    air?.begin(this.mood);
+    air?.begin(this.mood, reduced ? 0 : time);
+    let nearestGrate = 16,
+      nearestDoor = 12;
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
       const age = MIRROR_CURSE_DURATION_SECONDS - mirrorRemaining;
@@ -411,10 +413,20 @@ export class LocalLightGrid {
         const high = profile.height >= 3.5;
         const aperture =
           high && this.mood !== "frost" ? Number(beam.userData.sourceRadius) * 1.6 : 0;
+        if (aperture && d < nearestGrate) {
+          nearestGrate = d;
+          air.grate(
+            p,
+            aperture * 0.75,
+            beam.rotation.y,
+            this.color,
+            1 - THREE.MathUtils.smoothstep(d, 10, 16),
+          );
+        }
         air.add(
           p,
           this.color,
-          (aperture ? 0.91 : high ? 0.46 : 0.41) * (1 - THREE.MathUtils.smoothstep(d, 12, 16)),
+          (aperture ? 0.105 : high ? 0.21 : 0.18) * (1 - THREE.MathUtils.smoothstep(d, 12, 16)),
           aperture ? aperture + 0.8 : high ? Math.max(0.83, profile.width) : 1.95,
           high ? 0.42 : 0.78,
           high ? 3.4 : profile.height + 0.46,
@@ -476,7 +488,7 @@ export class LocalLightGrid {
           const strength = 1 - THREE.MathUtils.smoothstep(d, 8, 12);
           // The lava sits below the silhouette. Scatter in the
           // rising air and bounce the same hue onto nearby stone and feet.
-          air.add(p, this.color, 0.48 * strength, 2.5, 0.4 * strength, 1.85);
+          air.add(p, this.color, 0.22 * strength, 2.26, 0.4 * strength, 1.85);
           this.spill(dungeon, tile, p, 4.6, strength * 6.8);
           this.local(p, strength * 6, d);
         }
@@ -485,7 +497,46 @@ export class LocalLightGrid {
     this.color.setHex(0xff9749);
     for (const door of runtime.doors) {
       const p = door.root.position;
-      if (Math.hypot(p.x - viewer.x, p.z - viewer.z) < 19) this.spill(dungeon, tile, p, 3.7, 3.8);
+      const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+      if (d < 19) this.spill(dungeon, tile, p, 3.7, 3.8);
+      if (
+        !air ||
+        door.openness < 0.12 ||
+        d >= nearestDoor ||
+        !hasGridLineOfSight(dungeon, viewer, p, tile)
+      )
+        continue;
+      // Net flux from either side. Opposing lamps cancel in an evenly lit room.
+      const yaw = door.root.rotation.y;
+      let flux = 0;
+      for (const fire of runtime.fires) {
+        if (fire.taken) continue;
+        if (Math.abs(fire.root.position.x - p.x) > 9 || Math.abs(fire.root.position.z - p.z) > 9)
+          continue;
+        const q = fire.flame.getWorldPosition(this.position);
+        const x = q.x - p.x,
+          z = q.z - p.z;
+        const dist = x * x + z * z;
+        const along = x * Math.sin(yaw) + z * Math.cos(yaw);
+        // Start on the lit side of the jamb. Its grid cell may be the
+        // diagonally opposite corner from the torch fixed to the arch.
+        const side = Math.sign(along) * tile * 0.3;
+        this.origin.x = p.x + side * Math.sin(yaw);
+        this.origin.z = p.z + side * Math.cos(yaw);
+        if (dist > 64 || !hasGridLineOfSight(dungeon, this.origin, q, tile)) continue;
+        flux += along / (1 + dist);
+      }
+      if (Math.abs(flux) > 0.01) {
+        nearestDoor = d;
+        air.doorway(
+          p,
+          yaw + (flux > 0 ? Math.PI : 0),
+          this.color,
+          Math.min(1, Math.abs(flux) * 14) *
+            THREE.MathUtils.smoothstep(door.openness, 0.12, 0.94) *
+            (1 - THREE.MathUtils.smoothstep(d, 8, 12)),
+        );
+      }
     }
     for (const chest of runtime.chests) {
       const p = chest.root.position;
@@ -548,7 +599,9 @@ export class LocalLightGrid {
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         this.local(p, intensity, distance);
         if (gate || source.userData.hatch)
-          air?.add(p, this.color, 0.34 * Math.min(1, intensity * 0.24), 2.75, 0.58, 2.1);
+          air?.add(p, this.color, 0.32 * Math.min(1, intensity * 0.24), 2.25, 0.58, 2.1);
+        else if (source.userData.keyLight)
+          air?.add(p, this.color, Math.min(0.34, intensity * 0.24), 1.36, 0);
       }
     }
     for (let i = 0; i < runtime.fires.length; i++) {
@@ -569,14 +622,14 @@ export class LocalLightGrid {
         if (tube > 0) {
           this.spill(dungeon, tile, p, profile.radius, tube * 27, 7, 0);
           if (fire.losOpen) this.local(p, tube * 5, distance);
-          if (exposed) air?.add(p, this.color, 0.45 * tube, 2.58, 0.84 * tube, 3.2);
+          if (exposed) air?.add(p, this.color, 0.24 * tube, 2.58, 0.84 * tube, 3.2);
         }
         continue;
       }
       this.spill(dungeon, tile, p, 6.8, 12 * power);
       if (exposed) {
         this.local(p, 22 * power, distance);
-        air?.add(p, this.color, 0.59 * power, 2.58, 0.96 * power, 1.85);
+        air?.add(p, this.color, 0.87 * power, 2.16, 0.96 * power, 2.08, p.y, 0, true);
       }
     }
     const actors = runtime.enemyRuntime?.actors ?? [];
@@ -659,6 +712,7 @@ export class LocalLightGrid {
         this.color.setHex(0xff9c38);
         this.spill(dungeon, tile, stone, 8.4, light * 1.8);
         this.local(stone, light, distance);
+        air?.add(stone, this.color, light * 0.018, 1.56, 0, 1.28);
         wardLights++;
       }
       const hunt = actor.pursuer?.active;
@@ -682,7 +736,7 @@ export class LocalLightGrid {
         // Cast the creature's bounce from behind its billboard. At the
         // centre of the sprite inverse-square lighting burns through fur.
         if (distance < 10 && fx.eyePower > 0)
-          air?.add(eyePosition, this.color, Math.min(0.23, power * 0.16), 0.75, 0, 0.53);
+          air?.add(eyePosition, this.color, Math.min(0.079, power * 0.055), 0.75, 0, 0.53);
         const spill = this.position.copy(eyePosition);
         if (ember > 0 && !fx.eyePower) spill.add(fx.offset);
         const back = 0.53 / Math.max(0.1, distance);
@@ -703,10 +757,15 @@ export class LocalLightGrid {
       this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
       this.shadows(runtime, handLight, power);
       const pulse = flameStrength(time, 0, reduced);
+      if (air && torch > 0) {
+        air.hand.copy(handLight);
+        air.flame.w = torch * pulse;
+        air.tint.copy(this.color);
+      }
       air?.add(
         handLight,
         this.color,
-        0.024 * torch * pulse + 0.54 * muzzleFlash,
+        0.001 * torch * pulse + 0.54 * muzzleFlash,
         1.08,
         Math.min(1, power * (0.84 + 0.16 * pulse)),
         1.03,

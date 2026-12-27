@@ -6,6 +6,7 @@ export interface Emitter {
   y: number;
   z: number;
   opening: number;
+  lamp: boolean;
   cast: number;
   radius: number;
   height: number;
@@ -23,6 +24,13 @@ const width = 64,
 export class LightVolume {
   readonly data = new Uint8Array(plane * layers);
   readonly texture = new THREE.DataTexture(this.data, width, height * layers);
+  readonly hand = new THREE.Vector3();
+  readonly flame = new THREE.Vector4();
+  readonly tint = new THREE.Color();
+  readonly rays = new THREE.Matrix4();
+  // Each column packs one geometric or colour parameter of a portal.
+  readonly ports = new THREE.Matrix4();
+  private readonly scale = new THREE.Vector3();
   readonly source = new THREE.Vector4();
   readonly lights: Emitter[] = [];
   private readonly pool: Emitter[] = [];
@@ -38,14 +46,42 @@ export class LightVolume {
     this.texture.name = "Integrated room light";
     this.texture.needsUpdate = true;
   }
-  begin(mood: DungeonMoodId) {
+  begin(mood: DungeonMoodId, time = 0) {
+    this.ports.elements.fill(0);
+    this.ports.elements[7] = time;
+    this.ports.elements[15] = mood === "molten" || mood === "ash" ? 1 : 0;
+    this.flame.w = 0;
     this.lights.length = 0;
     this.density =
-      mood === "sunken" || mood === "fungal"
-        ? 1.28
-        : mood === "molten" || mood === "ash"
-          ? 0.84
-          : 1;
+      mood === "sunken" || mood === "fungal" || mood === "verdant" || mood === "grim"
+        ? 1.42
+        : mood === "frost" || mood === "backrooms"
+          ? 0.57
+          : mood === "molten" || mood === "ash"
+            ? 0.84
+            : 1;
+  }
+  grate(p: THREE.Vector3Like, radius: number, yaw: number, color: THREE.Color, fade: number) {
+    const m = this.ports.elements;
+    m[0] = p.x;
+    m[1] = p.z;
+    m[2] = radius;
+    m[3] = yaw;
+    const gain = fade * this.density;
+    m[4] = color.r * gain;
+    m[5] = color.g * gain;
+    m[6] = color.b * gain;
+  }
+  doorway(p: THREE.Vector3Like, yaw: number, color: THREE.Color, power: number) {
+    const m = this.ports.elements;
+    m[8] = p.x;
+    m[9] = p.z;
+    m[10] = Math.sin(yaw);
+    m[11] = Math.cos(yaw);
+    const gain = power * this.density;
+    m[12] = color.r * gain;
+    m[13] = color.g * gain;
+    m[14] = color.b * gain;
   }
   add(
     p: THREE.Vector3Like,
@@ -56,6 +92,7 @@ export class LightVolume {
     vertical = radius,
     y = p.y,
     opening = 0,
+    lamp = false,
   ) {
     const light = (this.pool[this.lights.length] ??= {
       x: 0,
@@ -68,11 +105,13 @@ export class LightVolume {
       height: 0,
       cast: 0,
       opening: 0,
+      lamp: false,
     });
     light.x = p.x;
     light.y = y;
     light.z = p.z;
     light.opening = opening;
+    light.lamp = lamp;
     light.cast = cast;
     light.radius = radius;
     light.height = vertical;
@@ -87,12 +126,19 @@ export class LightVolume {
       data = this.data;
     const fx = camera.projectionMatrix.elements[0]!,
       fy = camera.projectionMatrix.elements[5]!;
+    this.rays.copy(camera.matrixWorld).scale(this.scale.set(1 / fx, 1 / fy, -1));
+    if (this.flame.w > 0) {
+      const p = this.point.copy(this.hand).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -p.z;
+      this.flame.set(p.x, p.y, depth, depth > 0.1 ? this.flame.w : 0);
+    }
     const matrix = camera.matrixWorld.elements;
     const step = this.fine ? 1 : 2;
     const { touched, ends, running } = this;
     running.fill(0);
     for (let k = 1; k < layers; k++) ends[k] = (k * plane) / 4;
-    let strongest = 0;
+    let strongest = 0,
+      runnerUp = 0;
     this.source.set(0, 0, 0, 0);
     for (const l of this.lights) {
       const p = this.point.copy(l).applyMatrix4(camera.matrixWorldInverse);
@@ -116,6 +162,7 @@ export class LightVolume {
             0.76,
             1,
           ));
+      runnerUp = Math.max(runnerUp, Math.min(score, strongest));
       if (
         distance > 1 &&
         score > strongest &&
@@ -123,11 +170,16 @@ export class LightVolume {
         Math.abs(p.y * fy) < distance
       ) {
         strongest = score;
+        // Test occlusion towards the opening, above the diffuse centre.
+        const lift = l.opening ? 4.38 - l.y : 0;
+        const projection = Math.max(0.1, distance - lift * matrix[9]!);
         this.source.set(
-          0.5 + (0.5 * p.x * fx) / distance,
-          0.5 + (0.5 * p.y * fy) / distance,
-          distance,
-          Math.min(1, score * 3.8),
+          0.5 + (0.5 * (p.x + lift * matrix[1]!) * fx) / projection,
+          THREE.MathUtils.clamp(0.5 + (0.5 * (p.y + lift * matrix[5]!) * fy) / projection, 0, 1),
+          projection,
+          // Sign selects the forward lobe of an open flame. Other lights
+          // only use the magnitude for occlusion.
+          (l.lamp ? 1 : -1) * Math.min(1, score * 3.8),
         );
       }
       const inv = 1 / (r * r),
@@ -178,6 +230,9 @@ export class LightVolume {
         }
       }
     }
+    // Fade the radial term at ties so switching winners cannot snap it
+    // across the screen. The integrated glow of both remains continuous.
+    this.source.w *= THREE.MathUtils.smoothstep(strongest - runnerUp, 0, 0.085);
     // Unlit cells inherit the previous slice exactly. Keep full precision
     // across empty space, but visit only the cells that received light.
     for (let k = 1; k < layers; k++) {
