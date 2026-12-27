@@ -1805,6 +1805,7 @@ export class StaticDungeonScene {
         if (ice) position.y = -0.048;
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         let yaw = rot;
+        if (fluted && cell.x < room.center.x) yaw += Math.PI / 2;
         // Campaign banners have a matching pillar one cell farther out.
         // Hang the rail on its inward face, clear of the walking lane.
         if (kind === "banner" && dungeon.options.circuit === "campaign") {
@@ -1879,6 +1880,8 @@ export class StaticDungeonScene {
           .makeRotationY(yaw)
           .scale(new THREE.Vector3(scale, scale, scale))
           .setPosition(position);
+        if (fluted && room.role === "exit" && (cell.x < room.center.x) !== (cell.y < room.center.y))
+          matrix.scale(new THREE.Vector3(1, 0.84, 1));
         if (fallen) {
           // A full wall leaves only floor space. Rest the cabinet on its
           // back, centred in its planned cell with the doors facing up.
