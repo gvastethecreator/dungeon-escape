@@ -366,7 +366,17 @@ export function dressFloor(floor: Floor) {
     debris.trail(x, z, yaw, kind);
     if (mood === "backrooms") {
       looseForms(groups, x, z, yaw, variant);
-      if (kind === "barricade") floor.rim(x + 1.52 * Math.cos(yaw), z - 1.52 * Math.sin(yaw), yaw);
+      if (kind === "barricade") {
+        const dx = Math.round(Math.cos(yaw)),
+          dy = -Math.round(Math.sin(yaw));
+        for (const side of [-1, 1]) {
+          const bay = { x: cell.x + side * dx, y: cell.y + side * dy };
+          if (!clear(bay) || occupancy.hasAny(bay.x, bay.y, Bit.Objective | Bit.Object)) continue;
+          const p = gridToWorld(dungeon, bay, tile);
+          floor.rim(p.x, p.z, yaw);
+          break;
+        }
+      }
     }
     props.endCell(x, z);
     debris.endCell(x, z);
