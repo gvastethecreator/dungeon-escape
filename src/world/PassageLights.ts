@@ -136,7 +136,11 @@ export function addPassageLights(
     const run = route.filter(({ x, y }) => topology.corridors[y * dungeon.width + x]);
     if (run.length < 2) continue;
     const middle = Math.floor(run.length / 2);
-    const seats = iron && run.length >= 5 ? [1, run.length - 2] : [middle];
+    const far = run[run.length - 2]!;
+    const seats =
+      iron && run.length >= 5
+        ? [1, clear(far.x, far.y) ? run.length - 2 : run.length - 1]
+        : [middle];
     let side = (index + dungeon.seedHash) % 2 ? 1 : -1;
     for (const i of seats) {
       const cell = run[i]!;
