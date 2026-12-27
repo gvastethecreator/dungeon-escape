@@ -139,7 +139,6 @@ export const COPY = {
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     loseKicker: "The dungeon keeps its dead",
     loseTitle: "You Died",
-    loseCopy: "The keys remain unbound.",
     loseProgress: (keys: number, total: number, totalSec: number) =>
       `${keys}/${total} keys · ${formatTime(totalSec)}`,
     retry: "Try again",
@@ -152,7 +151,7 @@ export const COPY = {
     /** Victory CTA after Hall save when a harder biome remains. */
     nextBiome: (label: string) => `Next level · ${label}`,
     /** Victory note after Hall save on the final campaign biome. */
-    finalBiomeSaved: "Final biome cleared. The hall remembers this escape.",
+    finalBiomeSaved: "Final biome cleared.",
   },
   leaderboard: {
     title: "Hall of Escapes",
@@ -163,8 +162,7 @@ export const COPY = {
     namePlaceholder: "Wanderer",
     submit: "Save score",
     saving: "Saving…",
-    saved: (rank: number, score: number) =>
-      `Saved at rank ${rank}. Score ${score.toLocaleString("en-US")}.`,
+    saved: "Score saved.",
     comparisonLoadingTitle: "CHECKING THE HALL",
     comparisonLoading: "Comparing this run with the leaderboard.",
     comparisonEmptyTitle: "FIRST ESCAPE",

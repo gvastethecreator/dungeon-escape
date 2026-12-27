@@ -20,7 +20,6 @@ export const actionNames = {
   back: "Back",
 } satisfies Record<PlayerAction | MenuAction, string>;
 
-export const movementAction = "slide";
 export function bindingName(action: PlayerAction | MenuAction) {
   const name = actionNames[action];
   if (action === "dash") return name + " (tap while moving)";

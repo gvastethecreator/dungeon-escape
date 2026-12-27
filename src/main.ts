@@ -2,6 +2,7 @@ import { ItemBreaks } from "./ui/ItemBreaks";
 import { createTransit } from "./player/GateTransit";
 import { inlay } from "./world/KeyKit";
 import { GateWalk } from "./player/GateWalk";
+import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -205,7 +206,7 @@ import {
 } from "./systems/BiomeCampaign";
 import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
-import { crossThreshold } from "./ui/Threshold";
+import { turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL, PACE } from "./game/PaceTuning";
@@ -214,6 +215,7 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { movementHint } from "./input/actionNames";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -226,7 +228,7 @@ import {
   showObjectiveBanner,
   showPickupFeedback,
 } from "./ui/PlayBanners";
-import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
+import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
 const launchConfig = parseLaunchConfiguration(window.location.search);
@@ -435,6 +437,9 @@ const aimScratch = { x: 0, y: 0, z: 0 };
 const lanternForward = new THREE.Vector3();
 const handLight = new THREE.Vector3();
 let torchWall = 0;
+const spill = new THREE.Color();
+let warmth = 0,
+  displayedWarmth = -1;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -509,8 +514,7 @@ window.addEventListener(
   },
   true,
 );
-const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
-  audio.playHurt(id, id === "frost" ? 0.55 : 1);
+const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -544,6 +548,11 @@ const runIntroLoadTraces = new WeakMap<RunIntroRequest, DungeonLoadTrace>();
 let activeRunIntroTrace: DungeonLoadTrace | undefined;
 let regenerateTimer = 0;
 let currentThreatDistance: number | null = null;
+let chargeSpent = false;
+function heartbeat(strength: number) {
+  audio.pulse(strength);
+  if (mapper.usingPad && strength < 1) mapper.rumble(strength * 0.15, strength * 0.09, 62);
+}
 type EditorSurface = "runtime" | "undercroft";
 /** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
 let undercroftMap: MapDocument | null = null;
@@ -1148,6 +1157,7 @@ const runIntroDirector = new RunIntroDirector({
     if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
+    if (forcedPlayMoodId) showMetal(forcedPlayMoodId);
     setWelcomeTransitionBusy(false);
     controller.setEnabled(false);
     closeEndOverlay();
@@ -1384,7 +1394,7 @@ async function refreshLeaderboard(): Promise<void> {
   elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
   const hallToggleLabel = elements.welcomeHallToggle.firstElementChild;
   const hallToggleArrow = elements.welcomeHallToggle.lastElementChild;
-  if (hallToggleLabel) hallToggleLabel.textContent = "VIEW HALL";
+  if (hallToggleLabel) hallToggleLabel.textContent = "Hall of Escapes";
   if (hallToggleArrow) hallToggleArrow.textContent = "→";
   try {
     const response = await loadLeaderboard();
@@ -1392,7 +1402,7 @@ async function refreshLeaderboard(): Promise<void> {
     playerBiomeStars = response.playerBiomeStars ?? {};
     syncWelcomeArt();
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = response.entries.length <= 3;
+    elements.welcomeHallToggle.hidden = response.entries.length === 0;
     elements.leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -1634,6 +1644,28 @@ function startRendererWarmup(
   window.requestAnimationFrame(runWarmup);
 }
 
+function showRunHint() {
+  let first = false;
+  if (playerProfile && !playerProfile.hasCompletedRun) {
+    try {
+      const key = "dungeon-escape:movement-hint";
+      first = !localStorage.getItem(key);
+      if (first) localStorage.setItem(key, "seen");
+    } catch {
+      /* Private storage may be disabled. The guide stays available. */
+    }
+  }
+  if (first)
+    elements.mapToggle.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
+      5400,
+    );
+  const text = first
+    ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
+    : COPY.objective.intro;
+  showObjectiveBanner(text, "hunt", first ? 5400 : 3400, 1500);
+}
+
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
 // without this guard it rebuilds the full QuestSnapshot + toggles DOM classes even
 // when no key/gate state changed. We compare the cheap quest getters instead.
@@ -1744,7 +1776,7 @@ function returnToMainScreen(): void {
   localRunSave.flush();
   const save = readLocalRunSave();
   if (canContinueLocalRun(save)) {
-    setContinueCandidate(save.state, "Saved descent ready.", {
+    setContinueCandidate(save.state, "", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
       biomeId:
@@ -1832,6 +1864,10 @@ function applyAtmosphereFromParams(): void {
 
 function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDungeonMood> {
   const mood = resolveActiveMood(nextDungeon);
+  if (runSource === "campaign") {
+    document.body.dataset.biomeId = mood.id;
+    runMetal(mood.id);
+  }
   lighting.applyMood(mood);
   povPost.setMood(mood.id);
   playView.setMood(mood);
@@ -1925,11 +1961,21 @@ let lastUiClickAt = 0;
 /** Light global UI SFX so menus, toggles, and pickers feel like a game shell. */
 function wireInterfaceSounds(): void {
   document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail !== 0) return;
+      const target = resolveUiSoundTarget(event.target);
+      if (target && !target.closest("#map-toggle, .touch-controls"))
+        playCue(resolveUiClickCue(target));
+    },
+    true,
+  );
+  document.addEventListener(
     "pointerdown",
     (event) => {
       if (event.button !== 0) return;
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const now = performance.now();
       if (now - lastUiClickAt < 40) return;
       lastUiClickAt = now;
@@ -1942,7 +1988,7 @@ function wireInterfaceSounds(): void {
     "pointerover",
     (event) => {
       const target = resolveUiSoundTarget(event.target);
-      if (!target || target.closest("#scene, .touch-controls")) return;
+      if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const cue = resolveUiHoverCue(target);
       if (!cue) return;
       if (lastUiHoverTarget === target) return;
@@ -2030,8 +2076,8 @@ function triggerDamageFeedback(
     else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
     else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
   }
-  elements.healthOrb.dataset.damageKind = washKind;
-  spawnOrbBloodSplash();
+  elements.playVitals.dataset.damageKind = washKind;
+  heart.hit();
 }
 
 function applyCameraSettings(): void {
@@ -2349,7 +2395,7 @@ async function activateDungeon(
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.healthOrb.dataset.damageKind = "enemy";
+  elements.playVitals.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
   trace?.begin("atmosphere");
@@ -2399,7 +2445,7 @@ async function activateDungeon(
   hurt = new HurtState();
   deathBlood.clear();
   resetVitalsHud();
-  updateDashHud(1);
+  chargeSpent = false;
   playView.reset();
   powerMoment.reset();
   if (!gateTransitionPending) itemBreaks.reset(world);
@@ -2415,7 +2461,7 @@ async function activateDungeon(
   updateObjective();
   // Intro objective: appears at run start, then fades so the scene stays clean.
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -2735,7 +2781,7 @@ function setEngineMode(
     runtimeState.quest.isRunning &&
     !runtimeState.quest.gateOpen
   ) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else if (nextMode !== "play") {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -2750,8 +2796,15 @@ function setEngineMode(
 }
 
 function toggleMap(forceExpanded = !mapExpanded): void {
-  mapExpanded = forceExpanded;
-  elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+  if (mapExpanded !== forceExpanded) {
+    const from = elements.mapPanel.getBoundingClientRect();
+    mapExpanded = forceExpanded;
+    elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+    turnMap(elements.mapPanel, elements.minimap, from);
+    refreshMinimapViewport();
+    drawMap(true);
+    playCue(mapExpanded ? "uiSelect" : "uiBack");
+  }
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
   mapper.setContext({ mapExpanded });
   syncControlLabels(mapExpanded);
@@ -2766,9 +2819,10 @@ function makeSeed(): string {
 function refreshMinimapViewport(): void {
   // Measure once here instead of on every minimap redraw (which fires on each
   // cell change). Called from resize() and at boot.
-  const bounds = elements.minimap.getBoundingClientRect();
-  minimapViewport.width = bounds.width;
-  minimapViewport.height = bounds.height;
+  if (!elements.playHud.offsetWidth) return;
+  const scale = elements.playHud.getBoundingClientRect().width / elements.playHud.offsetWidth;
+  minimapViewport.width = elements.minimap.clientWidth * scale;
+  minimapViewport.height = elements.minimap.clientHeight * scale;
   minimapViewport.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 }
 
@@ -3099,7 +3153,6 @@ elements.runSelect.addEventListener("change", () => {
   })();
 });
 elements.welcomeNew.addEventListener("click", () => {
-  if (elements.bootScreen.hidden) crossThreshold(elements.welcomeNew, true);
   void audio.unlock();
   showBiomePicker();
 });
@@ -3112,7 +3165,7 @@ elements.welcomeHallToggle.addEventListener("click", () => {
   elements.welcomeHallToggle.setAttribute("aria-expanded", String(expanded));
   const label = elements.welcomeHallToggle.firstElementChild;
   const arrow = elements.welcomeHallToggle.lastElementChild;
-  if (label) label.textContent = expanded ? "HIDE HALL" : "VIEW HALL";
+  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
   if (arrow) arrow.textContent = expanded ? "↑" : "→";
   syncWelcomeMusic();
 });
@@ -3714,18 +3767,6 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
-    if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
-      elements.healthOrb.animate(
-        [
-          { filter: "brightness(1)" },
-          { filter: "brightness(1.7) drop-shadow(0 0 9px #c42513)", offset: 0.16 },
-          { filter: "brightness(1.06)", offset: 0.37 },
-          { filter: "brightness(1.41)", offset: 0.5 },
-          { filter: "brightness(1)" },
-        ],
-        800,
-      );
-    }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
     if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
@@ -4061,6 +4102,15 @@ function frame(now: number): void {
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
     world.updateEffects(delta, playerPosition, handLight, frameDelta, yaw, playView.shellPort);
+    world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
+    const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
+    const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
+    warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
+    const step = Math.round(warmth * 16);
+    if (step !== displayedWarmth) {
+      displayedWarmth = step;
+      elements.playHud.style.setProperty("--warmth", String(step / 16));
+    }
   }
 
   followExploration(player);
@@ -4084,10 +4134,29 @@ function frame(now: number): void {
   if (simulationActive && document.visibilityState === "visible") {
     steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
   }
+  runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  updateDashHud(result.stamina);
+  if ((simulationActive || deathBlood.running) && !pause.open)
+    heart.step(Math.min(frameDelta, 0.1), currentThreatDistance, reducedMotion, heartbeat);
+  if (simulationActive && inputFrame) {
+    const spent = result.stamina < 1;
+    if (
+      spent &&
+      !result.slideStarted &&
+      !result.dashStarted &&
+      // The initial press is a valid crouch, including on an empty charge.
+      // Wait for the tap that asks to dash. A slide also releases the same key.
+      !player.sliding &&
+      inputFrame.actions.dash.pressed
+    ) {
+      audio.charge(false);
+      if (!reducedMotion) playView.shake(0.12);
+    }
+    if (chargeSpent && !spent) audio.charge(true);
+    chargeSpent = spent;
+  }
   if (simulationActive) {
     if (result.slideStarted || result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)
@@ -4343,7 +4412,7 @@ const localContinue = readLocalRunSave(undefined, (notice) => {
 if (canContinueLocalRun(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
-  setContinueCandidate(localContinue.state, "Saved descent ready.", {
+  setContinueCandidate(localContinue.state, "", {
     runSeconds: localContinue.resume?.runSeconds,
     savedAt: localContinue.savedAt,
     biomeId: localContinue.resume?.campaignBiomeId,
@@ -4399,7 +4468,7 @@ if (visualQaEnabled) {
         if (hydrated && canContinueDomainRun(hydrated.state)) {
           applyDungeonDomainParams(hydrated.state);
           elements.seed.value = hydrated.seed;
-          setContinueCandidate(hydrated.state, "Saved descent ready.", {
+          setContinueCandidate(hydrated.state, "", {
             biomeId: forcedPlayMoodId ?? undefined,
           });
           setStatus(`Saved run ready · seed ${hydrated.seed}`);

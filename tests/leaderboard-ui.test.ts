@@ -169,7 +169,8 @@ describe("persistent leaderboard UI", () => {
     expect(host).toContain('id="welcome-save-title"');
     expect(host).toContain('id="welcome-save-details"');
     expect(host).toContain('id="welcome-hall-toggle"');
-    expect(host).toContain("VIEW HALL");
+    expect(host).toContain("<span>Hall of Escapes</span>");
+    expect(source).toContain("elements.welcomeHallToggle.hidden = response.entries.length === 0");
     expect(host).not.toContain("THE GATE");
     expect(host).not.toContain("THE LEDGER · TOP THREE");
     expect(host).not.toContain("LAST DESCENT");
@@ -180,7 +181,7 @@ describe("persistent leaderboard UI", () => {
     expect(source).toContain("elements.welcomeNew");
     expect(source).toContain('elements.welcomeHallToggle.setAttribute("aria-expanded"');
     expect(css).toMatch(
-      /\.welcome-leaderboard:not\(\.is-expanded\)\s*:is\([^)]*\.leaderboard-entry:nth-child\(n \+ 4\)[\s\S]*?display: none/,
+      /\.welcome-leaderboard:not\(\.is-expanded\)\s*:is\([^)]*\.leaderboard-list[\s\S]*?display: none/,
     );
     expect(css).toMatch(
       /\.is-expanded \.leaderboard-list\s*\{[^}]*display: grid;[^}]*overflow: auto;/,

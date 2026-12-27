@@ -1,27 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 describe("Play HUD structure (Relicario)", () => {
-  test("keeps health left, timer top-center, and keys bottom-right", async () => {
+  test("keeps health left, clock above, and keys bottom-right", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="play-objective"');
     expect(host).not.toContain('id="play-toast"');
     expect(host).toContain('data-move="fire"');
     expect(host).toContain("interaction-prompt__coarse");
     expect(host).toContain('id="look-sensitivity"');
-    expect(host).toContain('class="health-orb"');
-    expect(host).toContain('id="resolve-fill"');
-    expect(host).toContain('id="dash-meter"');
-    expect(host).toContain('id="dash-fill"');
-    expect(host).toContain("dash-meter__track");
-    expect(host).toContain('aria-label="Dash and slide charge"');
-    expect(host).toContain('id="movement-name"');
-    expect(host).not.toContain(">STAMINA</span>");
-    expect(host).toContain("orb-air");
-    expect(host).toContain("health-orb__splatter");
+    expect(host).toContain('id="heart"');
+    expect(host).toContain('role="meter"');
     expect(host).toContain('class="key-slots"');
     expect(host).toContain('class="play-progress"');
     expect(host).toContain('id="run-timer"');
-    // Timer is a direct play-hud child so absolute top-center is viewport-relative.
+    // Timer is a direct play-hud child so its position is viewport-relative.
     const timerIndex = host.indexOf('id="run-timer"');
     const progressIndex = host.indexOf('class="play-progress"');
     expect(timerIndex).toBeGreaterThanOrEqual(0);
@@ -43,7 +35,6 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host).toContain('id="gloom-curse-status"');
     expect(host).toContain('id="swarm-curse-status"');
     expect(host).toContain('id="hazard-status"');
-    expect(host).toContain('class="health-orb"');
     expect(host).toContain('datetime="PT0S"');
     expect(
       [...host.matchAll(/class="key-slot" data-key="(\w+)"/g)].map((match) => match[1]),
@@ -90,7 +81,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(COPY.pickup.annihilationPulse).toBe("Cracked Bell");
     expect(COPY.status.annihilationPulse).toContain("13 seconds");
     expect(COPY.end.loseTitle).toBe("You Died");
-    expect(COPY.end.loseCopy).toBe("The keys remain unbound.");
+    expect(COPY.end.loseProgress(4, 4, 67)).toBe("4/4 keys · 01:07.00");
     expect(COPY.end.loseProgress(2, 4, 192)).toBe("2/4 keys · 03:12.00");
     expect(COPY.end.winTitle).toBe("You escaped the dungeon");
     expect(COPY.status.won).toBe("You escaped the dungeon");
@@ -115,7 +106,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(source).toMatch(/audio\.play\("lose"\);[\s\S]*hideEndNextBiome\(\)/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s*\{[\s\S]*background:\s*#000;/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s+\.end-card h1/);
-    expect(css).toContain("color: #f04638");
+    expect(css).toMatch(/\.end-overlay\[data-end="dead"\] \.end-card h1\s*\{[^}]*color: #e96554/);
     expect(css).toContain("gargoyle.webp");
   });
 
@@ -170,22 +161,13 @@ describe("Play HUD structure (Relicario)", () => {
     );
   });
 
-  test("styles define layered health orb, socket fill, objective fade, faint reticle", async () => {
+  test("keeps health, keys and notices readable in play", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toContain("life.webp");
-    expect(css).toContain(".orb-air");
-    expect(css).toContain(".health-orb.is-low");
-    expect(css).toContain(".health-orb__splatter");
-    expect(css).toContain('.health-orb[data-damage-kind="fire"]');
+    expect(css).toContain(".play-vitals:is(.recent, .is-low)");
+    expect(css).toContain('.play-vitals[data-damage-kind="fire"]');
     expect(css).toContain(".key-slot.is-held:before");
-    expect(css).toContain(".dash-meter");
-    expect(css).toContain(".dash-meter__fill");
-    expect(css).toContain('.dash-meter[aria-valuenow="100"] #dash-state');
-    expect(css).toContain(".dash-meter__track");
     expect(css).toContain(".play-progress");
-    expect(css).toContain(".run-timer");
-    expect(css).toMatch(/\.run-timer\s*\{[\s\S]*left:\s*50%/);
-    expect(css).toMatch(/\.run-timer\s*\{[\s\S]*translate:\s*-50%/);
+    expect(css).toMatch(/\.run-timer\s*\{[^}]*top:[^}]*right:[^}]*text-shadow:/);
     expect(css).toContain(".status-chip");
     expect(css).toContain(".status-chip__icon");
     expect(css).toContain(".status-chip__value");
@@ -246,7 +228,6 @@ describe("Play HUD structure (Relicario)", () => {
     ]) {
       expect(touchControls).toContain(`data-move="${action}"`);
     }
-    expect(source).toContain("actionNames[movementAction]");
     expect(mapper).toContain('| "dash"');
     expect(source).toContain("button.dataset.move as TouchAction | undefined");
     expect(css).toMatch(

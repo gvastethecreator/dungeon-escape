@@ -12,6 +12,7 @@
     <title>Dungeon Escape</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/styles/threshold.css" />
+    <link rel="preload" as="image" href="/assets/ui/relicario/fracture.webp" />
     <meta property="og:title" content="Dungeon Escape" />
     <meta
       property="og:description"
@@ -109,8 +110,7 @@
           <div class="welcome-layout">
             <div class="welcome-card">
               <div id="welcome-home" class="welcome-home">
-                <i class="relic-wings" aria-hidden="true"></i
-                ><i class="relic-crest" aria-hidden="true"></i>
+                <i class="relic-crest" aria-hidden="true"></i>
                 <button id="welcome-profile-edit" type="button" class="welcome-player">
                   <span class="welcome-player__portrait">
                     <img
@@ -188,8 +188,7 @@
                     <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <div>
-                    <small>PLAYER PROFILE</small>
-                    <h2 id="welcome-profile-title">Choose your name</h2>
+                    <h2 id="welcome-profile-title">Your adventurer</h2>
                   </div>
                 </header>
                 <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
@@ -207,10 +206,10 @@
                       width="96"
                       height="96"
                     />
-                    <span>CHANGE AVATAR</span>
+                    <span>Change avatar</span>
                   </button>
                   <label class="welcome-profile__name">
-                    <span>NAME</span>
+                    <span>Name</span>
                     <input
                       id="welcome-profile-name"
                       name="player-name"
@@ -244,9 +243,7 @@
                     <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <h2 id="biome-picker-title">Choose biome</h2>
-                  <p class="welcome-biome-picker__hint">
-                    Clear a biome to earn a star when you save your score.
-                  </p>
+                  <p class="welcome-biome-picker__hint">Save your score to earn a star.</p>
                 </header>
                 <div
                   id="biome-picker-grid"
@@ -274,8 +271,7 @@
               hidden
             >
               <header>
-                <i class="relic-wings" aria-hidden="true"></i
-                ><i class="relic-crest" aria-hidden="true"></i>
+                <i class="relic-crest" aria-hidden="true"></i>
                 <h2 id="leaderboard-title">Hall of Escapes</h2>
                 <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
               </header>
@@ -287,7 +283,7 @@
                 aria-expanded="false"
                 hidden
               >
-                <span>VIEW HALL</span><span aria-hidden="true">→</span>
+                <span>Hall of Escapes</span><span aria-hidden="true">→</span>
               </button>
               <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
                 Reading local records…
@@ -312,39 +308,17 @@
           Find the four keys
         </p>
 
-        <section class="play-vitals" aria-label="Health and dash or slide charge">
-          <div
-            class="health-orb"
-            role="meter"
-            aria-label="Health"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
-            aria-valuetext="100 health"
-            style="--fill: 100%"
-          >
-            <div id="resolve-fill" class="orb-air" aria-hidden="true"></div>
-            <div class="health-orb__splatter" aria-hidden="true"></div>
-            <output id="resolve-value" class="health-orb__value">100</output>
-          </div>
-          <div
-            id="dash-meter"
-            class="dash-meter"
-            role="meter"
-            aria-label="Dash and slide charge"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
-            aria-valuetext="Dash and slide ready"
-            style="--fill: 100%"
-          >
-            <span id="movement-name" aria-hidden="true"></span
-            ><span id="dash-state" aria-hidden="true">Ready</span>
-            <div class="dash-meter__track" aria-hidden="true">
-              <div id="dash-fill" class="dash-meter__fill"></div>
-            </div>
-          </div>
-        </section>
+        <canvas
+          id="heart"
+          class="play-vitals"
+          width="88"
+          height="124"
+          role="meter"
+          aria-label="Health"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="100"
+        ></canvas>
 
         <time id="run-timer" class="run-timer" datetime="PT0S" aria-label="Run time 00:00"
           >00:00</time
@@ -369,7 +343,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label time-freeze-status__label">TIME FROZEN</span>
-              <time id="time-freeze-value" class="status-chip__value" datetime="PT0S">20.0s</time>
+              <time id="time-freeze-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -389,7 +363,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label luminous-ward-status__label">WARD ACTIVE</span>
-              <time id="luminous-ward-value" class="status-chip__value" datetime="PT0S">30.0s</time>
+              <time id="luminous-ward-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -409,9 +383,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label annihilation-pulse-status__label">PULSE ACTIVE</span>
-              <time id="annihilation-pulse-value" class="status-chip__value" datetime="PT0S"
-                >26.0s</time
-              >
+              <time id="annihilation-pulse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -431,7 +403,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label cull-brand-status__label">CULL BRAND</span>
-              <time id="cull-brand-value" class="status-chip__value" datetime="PT0S">12.0s</time>
+              <time id="cull-brand-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -471,7 +443,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label mobility-status__label">WAYFINDER</span>
-              <time id="mobility-value" class="status-chip__value" datetime="PT0S">14.0s</time>
+              <time id="mobility-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -491,7 +463,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label fog-clear-status__label">CLEAR AIR</span>
-              <time id="fog-clear-value" class="status-chip__value" datetime="PT0S">20.0s</time>
+              <time id="fog-clear-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -511,7 +483,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label hand-torch-status__label">TORCH</span>
-              <time id="hand-torch-value" class="status-chip__value" datetime="PT0S">15.0s</time>
+              <time id="hand-torch-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -531,7 +503,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label">HEAVY LIMBS</span>
-              <time id="slow-curse-value" class="status-chip__value" datetime="PT0S">14.0s</time>
+              <time id="slow-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -551,7 +523,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label">BLOOD FRENZY</span>
-              <time id="frenzy-curse-value" class="status-chip__value" datetime="PT0S">18.0s</time>
+              <time id="frenzy-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -571,7 +543,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label">GLOOM</span>
-              <time id="gloom-curse-value" class="status-chip__value" datetime="PT0S">20.0s</time>
+              <time id="gloom-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -611,7 +583,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label">MIRROR</span>
-              <time id="mirror-curse-value" class="status-chip__value" datetime="PT0S">12.0s</time>
+              <time id="mirror-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <div
@@ -631,7 +603,7 @@
             />
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label">SPIN</span>
-              <time id="spin-curse-value" class="status-chip__value" datetime="PT0S">10.0s</time>
+              <time id="spin-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
           </div>
           <!-- Biome atmosphere pulses (dustfall, whiteout, …) are environment VFX
@@ -641,7 +613,8 @@
             <time id="biome-event-value" datetime="PT0S"></time>
           </div>
         </section>
-        <section class="inventory" aria-label="Keys and ammunition">
+        <section class="inventory" aria-label="Keys and supplies">
+          <span class="oil-reserve">Oil ×1</span>
           <div
             id="shotgun-status"
             class="status-chip shotgun-status"
@@ -718,7 +691,6 @@
 
       <!-- ESC pause overlay / editor chrome -->
       <section id="options-menu" class="options-menu" aria-label="Pause menu" hidden>
-        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="options-backdrop" data-options-dismiss tabindex="-1" aria-hidden="true"></div>
         <div
           id="options-card"
@@ -728,8 +700,7 @@
           data-ui-profile="pause"
         >
           <header class="options-header">
-            <i class="relic-wings" aria-hidden="true"></i
-            ><i class="relic-crest" aria-hidden="true"></i>
+            <i class="relic-crest" aria-hidden="true"></i>
             <p id="options-kicker" class="options-kicker pause-only">The dungeon waits</p>
             <strong id="options-title">Paused</strong>
             <p id="options-ledger" class="options-ledger pause-only"></p>
@@ -815,6 +786,14 @@
               >
                 Controls
               </button>
+              <button
+                type="button"
+                data-settings-page="guide"
+                aria-pressed="false"
+                aria-controls="guide-settings"
+              >
+                How to play
+              </button>
             </div>
             <div id="audio-settings" class="settings-page">
               <button
@@ -858,9 +837,7 @@
                 aria-pressed="false"
                 title="Use smooth texture filtering"
               >
-                <span class="options-toggle__label"
-                  >Texture smoothing<small>Soften pixel edges on walls and floors</small></span
-                >
+                <span class="options-toggle__label">Smooth textures</span>
                 <span class="options-toggle__value" data-toggle-value>OFF</span>
               </button>
               <button
@@ -870,9 +847,7 @@
                 aria-pressed="true"
                 title="Toggle CRT"
               >
-                <span class="options-toggle__label"
-                  >CRT<small>Curved glass, scanlines and glow</small></span
-                >
+                <span class="options-toggle__label">CRT</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <button
@@ -897,23 +872,37 @@
                     max="150"
                     step="5"
                     value="100"
-                  /> </label
-                ><button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
-                  <span class="options-toggle__label">Invert Y</span
-                  ><span class="options-toggle__value" data-toggle-value>OFF</span>
-                </button>
-                <label class="options-volume" for="stick-dead-zone">
-                  <span>Stick dead zone</span
-                  ><output id="dead-zone-value" for="stick-dead-zone"></output>
-                  <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
+                  />
                 </label>
-                <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
-                  <span class="options-toggle__label">Rumble</span
-                  ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                <button
+                  id="control-advanced"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="control-tuning"
+                >
+                  Advanced
                 </button>
+                <div id="control-tuning" hidden>
+                  <button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
+                    <span class="options-toggle__label">Invert Y</span
+                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                  </button>
+                  <label class="options-volume" for="stick-dead-zone">
+                    <span>Stick dead zone</span
+                    ><output id="dead-zone-value" for="stick-dead-zone"></output>
+                    <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
+                  </label>
+                  <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
+                    <span class="options-toggle__label">Rumble</span
+                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
+                  </button>
+                </div>
               </div>
+            </div>
+            <div id="guide-settings" class="settings-page" hidden>
+              <p>Find four keys. Follow the compass to the gate.</p>
               <div class="control-bindings">
-                <h3>In game</h3>
+                <h3 id="guide-profile">In game</h3>
                 <dl id="play-bindings"></dl>
                 <h3>Menus</h3>
                 <dl id="menu-bindings"></dl>
@@ -1438,7 +1427,6 @@
         aria-labelledby="end-title"
         data-end="dead"
       >
-        <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
         <div class="end-stage" aria-hidden="true">
           <img
             class="end-art"
@@ -1466,9 +1454,9 @@
             ><i data-key="crown"></i>
           </div>
           <header class="end-summary">
-            <small id="end-kicker">Run interrupted</small>
+            <small class="visually-hidden" id="end-kicker">Run interrupted</small>
             <h1 id="end-title">The ash claims you</h1>
-            <p id="end-copy">The keys remain unbound.</p>
+            <p id="end-copy"></p>
           </header>
           <dl class="end-scoreboard" aria-label="Final result">
             <div class="end-scoreboard__score">
@@ -1490,7 +1478,16 @@
               <p id="end-leaderboard-delta">Comparing this run with the leaderboard.</p>
             </div>
           </dl>
-          <dl id="end-results" class="end-results" aria-label="Run details">
+          <button
+            id="end-details"
+            type="button"
+            aria-controls="end-results end-leaderboard-delta"
+            aria-expanded="false"
+            hidden
+          >
+            Run details +
+          </button>
+          <dl hidden id="end-results" class="end-results" aria-label="Run details">
             <div>
               <dt>Keys</dt>
               <dd id="end-keys">4 / 4</dd>
@@ -1567,5 +1564,16 @@
     </main>
 
     <script type="module" src="/src/shell.ts"></script>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <filter id="alloy" color-interpolation-filters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="table" />
+            <feFuncG type="table" />
+            <feFuncB type="table" />
+          </feComponentTransfer>
+        </filter>
+      </defs>
+    </svg>
   </body>
 </html>

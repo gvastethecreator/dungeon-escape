@@ -1932,6 +1932,10 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
+  get hasOil() {
+    return this.powers.oil;
+  }
+
   get spareShells() {
     return this.powers.shotgun.spare;
   }

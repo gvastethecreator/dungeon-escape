@@ -1078,14 +1078,10 @@ export function presentMap(
   if (dungeon.floor && dungeon.floor.count > 1)
     note.textContent = `Floor ${dungeon.floor.number} of ${dungeon.floor.count}`;
   const tip = document.createElement("p");
-  tip.textContent = "Find all four keys. The compass will point to the gate.";
-  const sign = document.createElement("div");
-  sign.className = "iron-sign";
-  sign.textContent = "Dungeon Escape";
-
+  tip.textContent = "Four keys reveal the way to the gate.";
   title.append(name, note);
   title.style.setProperty("--paper-ink", LOOKS[biome].ink);
-  el.append(canvas, title, sign, tip);
+  el.append(canvas, title, tip);
   root.append(el);
   const map = new InkMap(canvas),
     W = root.clientWidth,

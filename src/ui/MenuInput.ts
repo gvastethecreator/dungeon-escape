@@ -103,7 +103,7 @@ export function startWelcomeInput(welcome: HTMLElement): () => void {
     }
     const back = Array.from(
       welcome.querySelectorAll<HTMLElement>("#welcome-profile-back, #biome-picker-back"),
-    ).find((node) => node.checkVisibility());
+    ).find((node) => !node.closest("[hidden]") && node.checkVisibility());
     back?.click();
   });
 }

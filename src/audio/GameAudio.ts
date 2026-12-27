@@ -598,6 +598,26 @@ export class GameAudio {
     this.playAsset("shotgun-dry");
   }
 
+  pulse(strength: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime,
+      gain = 0.013 + 0.14 * strength * strength;
+    this.rescueTone(at, 95, 43, gain, 0.16);
+    this.rescueTone(at + 0.17, 117, 55, gain * 0.59, 0.115);
+  }
+
+  charge(ready: boolean) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    if (!ready) this.playHurt("breath", 0.29);
+    this.rescueTone(
+      this.context.currentTime,
+      ready ? 215 : 116,
+      ready ? 295 : 48,
+      ready ? 0.039 : 0.12,
+      ready ? 0.12 : 0.16,
+    );
+  }
+
   private rescueTone(at: number, from: number, to: number, volume: number, duration: number) {
     const ctx = this.context;
     const bus = this.groups.get("sfx");

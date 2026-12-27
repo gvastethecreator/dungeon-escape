@@ -20,7 +20,7 @@ import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 
 import { readUserSettings } from "./game/UserSettings";
-import { lightThreshold, crossThreshold } from "./ui/Threshold";
+import { lightThreshold } from "./ui/Threshold";
 
 function element<T extends HTMLElement>(id: string): T {
   const value = document.getElementById(id);
@@ -114,7 +114,7 @@ async function refreshLeaderboard(): Promise<void> {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
       },
     });
-    hallToggle.hidden = response.entries.length <= 3;
+    hallToggle.hidden = response.entries.length === 0;
     leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -165,6 +165,8 @@ function hydrateWelcome(): void {
   });
   const canContinue = canContinueLocalRun(save);
   continueButton.disabled = !canContinue;
+  continueButton.classList.toggle("is-featured", canContinue);
+  element("welcome-new").classList.toggle("is-featured", !canContinue);
   welcomeSave.hidden = !canContinue;
   if (canContinue && save) {
     const biomeId = save.resume?.campaignBiomeId?.trim().toLowerCase();
@@ -174,9 +176,9 @@ function hydrateWelcome(): void {
         : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).label;
     element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
     element<HTMLElement>("welcome-save-details").textContent =
-      `Floor ${save.state.floor} · Saved descent ready.`;
-    element<HTMLElement>("welcome-save-meta").textContent = "CONTINUE AVAILABLE";
-    status.textContent = "Choose Continue or begin a new descent.";
+      `Floor ${save.state.floor} · ${save.state.foundKeyIds.length}/4 keys`;
+    element<HTMLElement>("welcome-save-meta").textContent = "";
+    status.textContent = "";
   } else {
     element<HTMLElement>("welcome-save-title").textContent = "";
     element<HTMLElement>("welcome-save-details").textContent = "";
@@ -246,7 +248,7 @@ function bindRouteButton(id: string): void {
         if (player) {
           audio.setMusicTrack("biome-select");
           shellSound("metal");
-          crossThreshold(welcome, true);
+
           // Warm the world modules while choosing a biome, without starting the engine.
           void import("./world/DungeonWorld").catch(() => undefined);
           void import("./undercroft/Undercroft").catch(() => undefined);
@@ -276,7 +278,10 @@ leaderboardRetry.addEventListener("click", () => void refreshLeaderboard(), {
 
 element<HTMLButtonElement>("welcome-profile-edit").addEventListener(
   "click",
-  () => showProfile(false),
+  () => {
+    shellSound("metal");
+    showProfile(false);
+  },
   { signal: shellEvents.signal },
 );
 function cancelProfile(): void {
@@ -343,7 +348,7 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
     );
     const label = hallToggle.querySelector<HTMLElement>("span");
     const arrow = hallToggle.lastElementChild;
-    if (label) label.textContent = expanded ? "HIDE HALL" : "VIEW HALL";
+    if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
     if (arrow) arrow.textContent = expanded ? "↑" : "→";
   },
   { signal: shellEvents.signal },

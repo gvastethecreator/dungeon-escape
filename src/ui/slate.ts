@@ -1,3 +1,4 @@
+import { planInk } from "./Patina";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
 
@@ -24,7 +25,7 @@ export function cutWalls(
   if (grid[y]?.[x + 1] !== FLOOR) cut(x + 1, y, x + 1, y + 1);
 }
 export function beginCuts(c: CanvasRenderingContext2D, s: number) {
-  c.strokeStyle = "#ffffff";
+  c.strokeStyle = planInk();
   c.lineCap = "square";
   c.lineWidth = Math.min(2.6, Math.max(0.68, s * 0.24));
   c.beginPath();
