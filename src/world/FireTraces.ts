@@ -229,9 +229,11 @@ export class FireTraces {
 
   draw(motes: RoomMotes, time: number, reduced: boolean) {
     for (const p of this.sources) {
-      if (!p.gain) continue;
+      // Reduced motion builds a single batch for the entire floor.
+      const gain = reduced ? 0.84 : p.gain;
+      if (!gain) continue;
       if (p.kind === "flue") {
-        motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, p.gain);
+        motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, gain);
       } else if (p.kind === "fissure") {
         motes.add(
           "seam",
@@ -243,11 +245,11 @@ export class FireTraces {
           p.yaw + 0.16 * Math.cos(p.x - p.z),
           0,
           0xff8526,
-          p.gain,
+          gain,
         );
       } else if (p.kind === "vault") {
         const span = 1.12 + 0.26 * Math.sin(p.x * 3 + p.z);
-        motes.add("seam", p.x, p.y + 0.515, p.z, span, 0.47, p.yaw, 0, 0xff6326, 0.83 * p.gain);
+        motes.add("seam", p.x, p.y + 0.515, p.z, span, 0.47, p.yaw, 0, 0xff6326, 0.83 * gain);
         motes.add(
           "seam",
           p.x + 0.58 * Math.cos(p.yaw),
@@ -258,15 +260,16 @@ export class FireTraces {
           p.yaw + 0.74,
           0,
           0xff9e44,
-          0.6 * p.gain,
+          0.6 * gain,
         );
       } else if (p.kind === "cinders") {
         motes.add("contact", p.x, 0.01, p.z, 0.79, 0.37, p.yaw, 0, 0x110b0a, 0.86);
-        motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, p.gain);
+        motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, gain);
+        if (reduced) continue;
         for (let i = 0; i < 5; i++) {
           const u = 0.24 * Math.sin(i * 2.4 + p.x),
             v = 0.08 * Math.cos(i * 3 + p.z);
-          const rise = reduced ? 0 : (time * 0.56 + i * 0.32 + Math.abs(p.z)) % 1;
+          const rise = (time * 0.56 + i * 0.32 + Math.abs(p.z)) % 1;
           const lift = i === 0 ? Math.max(0, rise - 0.54) * 0.74 : 0;
           motes.add(
             "ember",
@@ -278,12 +281,12 @@ export class FireTraces {
             i,
             lift * 4.5,
             0xff8b31,
-            p.gain *
+            gain *
               (1 - MathUtils.smoothstep(lift, 0.13, 0.32)) *
               (0.8 + 0.2 * Math.sin(time * 3 + i + p.z)),
           );
         }
-      } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, p.gain);
+      } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, gain);
     }
   }
 }
