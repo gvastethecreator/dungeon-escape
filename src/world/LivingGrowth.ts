@@ -187,6 +187,18 @@ export class LivingGrowth {
 
   plinth({ x, z }: THREE.Vector3) {
     const frame = new THREE.Matrix4();
+    if (this.mood === "verdant") {
+      for (const side of [-1, 1]) {
+        frame
+          .makeRotationY(side < 0 ? Math.PI : 0)
+          .setPosition(x + 0.18 * side, 0.418, z + side * 0.32);
+        this.ivy(frame, 0.384, side * 0.32);
+        frame.setPosition(x + 0.14 * side, 0.006, z + side * 0.26);
+        this.ivy(frame, 0.52, 0.85, -Math.PI / 2);
+        this.ivy(frame, 0.38, -0.25, -Math.PI / 2);
+      }
+      return;
+    }
     // Keep every shelf below the seal and rooted in a carved side panel.
     for (const side of [-1, 1]) {
       frame
