@@ -676,13 +676,7 @@ export class PovPostFx {
       // surface for curses and overlapping rescue effects.
       const a = afflictions.elements;
       const hit = impacts.elements;
-      if (
-        a[3]! >= 0 ||
-        a[7]! >= 0 ||
-        a[11]! >= 0 ||
-        a[15]! >= 0 ||
-        omens.elements[3]! >= 0
-      )
+      if (a[3]! >= 0 || a[7]! >= 0 || a[11]! >= 0 || a[15]! >= 0 || omens.elements[3]! >= 0)
         return this.material!;
       const b = blessings.elements;
       // The rescue itself arms annihilation when its intake ends. Its pulse
