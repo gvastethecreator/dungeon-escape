@@ -1,5 +1,9 @@
 import marks from "./ancient-eyes.json";
-import type { EnemyAnimationDefinition, EnemyAtlasFrame } from "./EnemySpriteAtlas";
+import type {
+  EnemyAnimationDefinition,
+  EnemyAtlasFrame,
+  EnemyRosterKind,
+} from "./EnemySpriteAtlas";
 
 export const ANCIENT_SIZE = [1920, 3232] as const;
 const sector = Math.PI / 4;
@@ -25,21 +29,33 @@ export interface TurnSet {
   stride: number;
 }
 
-export function ancientTurns(kind: "goblin" | "carrion"): TurnSet {
+const stride: Record<EnemyRosterKind, number> = {
+  carrion: 0.775,
+  goblin: 0.975,
+  ghost: 0.46,
+  ratling: 0.89,
+  husk: 0.36,
+  imp: 0.79,
+  "zombie-orc": 0.38,
+  spider: 0.84,
+  "bone-slime": 0.41,
+  "white-eyed-shadow": 0.59,
+  "carrion-stalker": 0.87,
+};
+
+export function ancientTurns(kind: EnemyRosterKind): TurnSet {
   const series = (start: number, count: number) =>
     Array.from({ length: count * 8 }, (_, i) => {
       const view = i % 8;
       const step = Math.floor(i / 8);
       const pose = start + (step > 6 ? 12 - step : step);
-      const index = pose + (kind === "goblin" ? 23 : 0);
-      const side = index * 7 + view - 1;
-      const w = view ? 96 : 160;
-      const pair = marks[kind][pose * 8 + view]!;
+      const record = marks[kind][pose * 8 + view]!;
+      const pair = record.slice(4);
       return {
-        x: view ? (side % 20) * 96 : (index % 12) * 160,
-        y: view ? 1600 + Math.floor(side / 20) * 96 : 960 + Math.floor(index / 12) * 160,
-        w,
-        h: w,
+        x: record[0]!,
+        y: record[1]!,
+        w: record[2]!,
+        h: record[3]!,
         view,
         metric: 1 + pose * 8 + view,
         eyes: pair.length === 0 ? undefined : pair.length === 2 ? [...pair, ...pair] : pair,
@@ -51,7 +67,7 @@ export function ancientTurns(kind: "goblin" | "carrion"): TurnSet {
     hit: series(12, 3),
     death: series(15, 1),
     idle: series(16, 12),
-    stride: kind === "goblin" ? 0.975 : 0.775,
+    stride: stride[kind],
   };
 }
 
@@ -68,4 +84,4 @@ export function frontStrip(src: string, turns: TurnSet, attack: boolean): EnemyA
   };
 }
 
-export const viewWidth = (frame?: TurnFrame) => (frame?.view ? 212 / 160 : 1);
+export const viewWidth = (frame?: TurnFrame) => (frame ? frame.w / frame.h : 1);

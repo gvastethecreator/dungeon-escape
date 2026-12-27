@@ -127,7 +127,7 @@ describe("EnemyPresentation", () => {
     expect(trail.frozen).toBe(true);
     expect(atlasFrames.version).toBeGreaterThan(0);
     expect(atlasFrames.getX(0)).not.toBe(atlasFrames.getX(1));
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (1280 + 160) / 3232, 6);
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3232, 6);
 
     const update = () =>
       presentation.update({
@@ -149,7 +149,7 @@ describe("EnemyPresentation", () => {
     update();
     expect(actor.turnFrame?.view).toBe(4);
     expect(animationBatch.eyeAttribute.getZ(0)).toBe(0);
-    expect(atlasFrames.getZ(0)).toBeCloseTo(96 / 1920, 6);
+    expect(atlasFrames.getZ(0)).toBeCloseTo(actor.turnFrame!.w / 1920, 6);
     actor.hunt = { gather: 0, facingPlayer: true };
     update();
     expect(actor.turnFrame?.view).toBe(0);
@@ -158,7 +158,7 @@ describe("EnemyPresentation", () => {
     actor.attackPulse = 0.5;
     actor.moving = false;
     update();
-    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (1280 + 160) / 3232, 6);
+    expect(atlasFrames.getY(0)).toBeCloseTo(1 - (320 + 160) / 3232, 6);
 
     expect(atlasFrames.getX(0)).toBeCloseTo((8 * 160) / 1920, 6);
     expect(actor.turnFrame?.view).toBe(0);

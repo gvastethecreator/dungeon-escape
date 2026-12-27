@@ -109,12 +109,12 @@ def composite(frame: Image.Image, color: tuple[int, int, int]) -> Image.Image:
     return background.convert("RGB")
 
 
-TURNS = runpy.run_path(str(ROOT / "skill" / "floor.py"))
+TURNS = runpy.run_path(str(ROOT / "skill" / "roster_floor.py"))
 
 
 def frame_groups(atlas, mood, row):
     """Read the shipped rectangles including every physically stored turn."""
-    if mood == "ancient" and row < 2:
+    if mood == "ancient":
         first = row * 23
         for state, count in zip(TURNS["STATES"], (6, 6, 3, 1, 7), strict=True):
             for view in range(8):
@@ -127,8 +127,7 @@ def frame_groups(atlas, mood, row):
                 )
             first += count
         return
-    x = (row - 2) % 3 * 640 if mood == "ancient" else 0
-    y = ((row - 2) // 3 if mood == "ancient" else row) * 320
+    x, y = 0, row * 320
     for index, state in enumerate(ANIMATION_STATES):
         yield (
             state,

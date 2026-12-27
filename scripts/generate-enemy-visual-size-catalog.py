@@ -94,16 +94,7 @@ def source_foreground(image: Image.Image) -> tuple[tuple[int, int, int, int], Im
     return bounds, mask
 
 
-def idle_position(biome: str, index: int, rows_per_enemy: int) -> tuple[int, int]:
-    if biome != "ancient":
-        return 0, index * rows_per_enemy
-    if index < 2:
-        x, y, _, _ = TURNS["slot"](index * 23 + 16, 0)
-        return x // RUNTIME_CELL, y // RUNTIME_CELL
-    return (index - 2) % 3 * 4, (index - 2) // 3 * 2
-
-
-TURNS = runpy.run_path(str(ROOT / "skill" / "floor.py"))
+TURNS = runpy.run_path(str(ROOT / "skill" / "roster_floor.py"))
 
 
 def atlas_idle_bounds(image: Image.Image, column: int, row: int) -> tuple[int, int, int, int]:
@@ -163,8 +154,16 @@ def build_catalog() -> dict[str, Any]:
             source_bounds, _ = source_foreground(source)
             width, height = body_size(enemy, source_bounds, source.size)
 
-            column, idle_row = idle_position(biome, enemy_index, rows_per_enemy)
-            idle_bounds = atlas_idle_bounds(atlas, column, idle_row)
+            idle_row = enemy_index * rows_per_enemy
+            if biome == "ancient":
+                x, y, w, h = TURNS["slot"](enemy_index * 23 + 16, 0)
+                placement = {"rect": [x, y, w, h]}
+                tile = TURNS["region"](atlas, x, y, w, h)
+                bounds = tile.getchannel("A").getbbox()
+                idle_bounds = tuple(round((v-w/2)*160/h+80) if i%2==0 else round(v*160/h) for i,v in enumerate(bounds))
+            else:
+                placement = {"row": idle_row, "column": 0}
+                idle_bounds = atlas_idle_bounds(atlas, 0, idle_row)
             opaque_width = idle_bounds[2] - idle_bounds[0]
             opaque_height = idle_bounds[3] - idle_bounds[1]
             entries.append(
@@ -182,8 +181,7 @@ def build_catalog() -> dict[str, Any]:
                     "runtime_idle": {
                         "atlas": f"public/assets/sprites/enemies-v8/biomes/{biome}-enemies.webp",
                         "atlas_size": list(atlas.size),
-                        "row": idle_row,
-                        "column": column,
+                        **placement,
                         "cell": RUNTIME_CELL,
                         "alpha_bounds": list(idle_bounds),
                         "opaque_width": opaque_width,
@@ -243,21 +241,20 @@ def render_typescript() -> str:
             raise ValueError(f"{biome}: expected four movement and four attack frames")
         for row, enemy in enumerate(ENEMIES):
             heights, bottom = [], []
-            col, start = idle_position(biome, row, 2)
-            if ancient and row < 2:
+            if ancient:
                 # Index zero calibrates world size. The following 23 x 8 entries
                 # follow AncientTurns, including the smaller side-view cells.
                 poses = [(16, 0)] + [(pose, view) for pose in range(23) for view in range(8)]
                 cells = [TURNS["slot"](row * 23 + pose, view) for pose, view in poses]
             else:
-                cells = [((col + i % 4) * RUNTIME_CELL, (start + i // 4) * RUNTIME_CELL,
+                cells = [((i % 4) * RUNTIME_CELL, (row * 2 + i // 4) * RUNTIME_CELL,
                           RUNTIME_CELL, RUNTIME_CELL) for i in range(8)]
             for index, (x, y, w, h) in enumerate(cells):
                 bounds = alpha.crop((x, y, x + w, y + h)).getbbox()
                 if not bounds:
                     raise ValueError(f"{biome}/{enemy}: empty frame {index}")
                 if index == 0:
-                    width = bounds[2] - bounds[0]
+                    width = round((bounds[2] - bounds[0]) * RUNTIME_CELL / h)
                 heights.append(round((bounds[3] - bounds[1]) * RUNTIME_CELL / h))
                 bottom.append(round((h - bounds[3]) * RUNTIME_CELL / h))
             key = f'"{enemy}"' if "-" in enemy else enemy

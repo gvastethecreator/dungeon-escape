@@ -1,4 +1,4 @@
-import { ANCIENT_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
+import { ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { listDungeonMoodIds, parseDungeonMoodId } from "../systems/DungeonMood";
 
@@ -161,7 +161,7 @@ function buildEnemyAnimationSets(
   }
   return Object.fromEntries(
     ENEMY_ROSTER.map((kind, index) => {
-      if (id === "ancient" && (kind === "goblin" || kind === "carrion")) {
+      if (id === "ancient") {
         const turns = ancientTurns(kind);
         return [
           kind,
@@ -172,15 +172,13 @@ function buildEnemyAnimationSets(
         ];
       }
       const row = (strike: boolean) => {
-        const ancient = id === "ancient";
         const sheet = atlasRowAnimation(
-          (ancient ? Math.floor((index - 2) / 3) : index) * 2 + Number(strike),
+          index * 2 + Number(strike),
           src,
-          ancient ? ANCIENT_SIZE : ANIMATED_ATLAS_SIZE,
+          ANIMATED_ATLAS_SIZE,
           (strike ? ANIMATED_ATTACK_FPS : ANIMATED_MOVEMENT_FPS)[kind],
           !strike,
         );
-        if (ancient) for (const cell of sheet.frames) cell.x += ((index - 2) % 3) * 640;
         sheet.kind = kind;
         return sheet;
       };
