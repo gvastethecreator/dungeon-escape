@@ -1,3 +1,4 @@
+import { ANCIENT_SIZE, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { ShotgunRoom } from "./ShotgunSurface";
@@ -157,9 +158,17 @@ export class ShotgunFragments {
         p.room = null;
         continue;
       }
-      p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
+      const death = actor.deathFrame;
+      if (death)
+        p.uv.set(
+          death.x / ANCIENT_SIZE[0],
+          1 - (death.y + death.h) / ANCIENT_SIZE[1],
+          death.w / ANCIENT_SIZE[0],
+          death.h / ANCIENT_SIZE[1],
+        );
+      else p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
       p.part = i;
-      p.width = actor.baseScale.x;
+      p.width = actor.baseScale.x * viewWidth(actor.deathFrame);
       p.height = actor.baseScale.y;
       p.center.copy(center);
       p.velocity.copy(start.velocity);

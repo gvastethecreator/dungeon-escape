@@ -43,6 +43,8 @@ export {
 export interface EnemySimBody extends EnemyContactBody {
   kind: EnemyKind;
   hunt?: Hunt;
+  /** Directional sheets carry their own weight transfer and breathing. */
+  authoredPose?: boolean;
   hitCooldown: number;
   attackPulse: number;
   baseY: number;
@@ -588,6 +590,7 @@ class Hunt {
   detour = 0;
   sightIn = 0;
   visible = false;
+  facingPlayer = false;
   clock = 0;
   locked = false;
   x = 0;
@@ -797,6 +800,7 @@ export function tickEnemySim(
     const active = elite || seen || hears || h.memory > 0;
     const returning =
       home && Math.hypot(h.homeX - enemy.position.x, h.homeZ - enemy.position.z) > 0.15;
+    h.facingPlayer = !repelActive && !returning && (seen || elite);
     const clock = charger ? h.clock : elapsed;
 
     if (charger && (!active || repelActive)) h.resetCharge();
@@ -987,6 +991,12 @@ export function tickEnemySim(
       Math.sin(elapsed * 2.2 + enemy.phase) * sway +
       gait * (lowCrawl ? 0.028 : 0.012) +
       shadowTwitch;
+    if (enemy.authoredPose) {
+      enemy.position.y = enemy.baseY;
+      enemy.scaleX = enemy.baseScale.x;
+      enemy.scaleY = enemy.baseScale.y;
+      enemy.roll = 0;
+    }
 
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =

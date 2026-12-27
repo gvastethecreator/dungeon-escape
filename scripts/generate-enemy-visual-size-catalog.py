@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import json
+import runpy
 import statistics
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = ROOT / "assets-source" / "enemies" / "biomes-v2"
@@ -93,8 +94,20 @@ def source_foreground(image: Image.Image) -> tuple[tuple[int, int, int, int], Im
     return bounds, mask
 
 
-def atlas_idle_bounds(image: Image.Image, row: int) -> tuple[int, int, int, int]:
-    frame = image.crop((0, row * RUNTIME_CELL, RUNTIME_CELL, (row + 1) * RUNTIME_CELL))
+def idle_position(biome: str, index: int, rows_per_enemy: int) -> tuple[int, int]:
+    if biome != "ancient":
+        return 0, index * rows_per_enemy
+    if index < 2:
+        x, y, _, _ = TURNS["slot"](index * 23 + 16, 0)
+        return x // RUNTIME_CELL, y // RUNTIME_CELL
+    return (index - 2) % 3 * 4, (index - 2) // 3 * 2
+
+
+TURNS = runpy.run_path(str(ROOT / "skill" / "floor.py"))
+
+
+def atlas_idle_bounds(image: Image.Image, column: int, row: int) -> tuple[int, int, int, int]:
+    frame = TURNS["region"](image, column * RUNTIME_CELL, row * RUNTIME_CELL, RUNTIME_CELL, RUNTIME_CELL)
     alpha = frame.getchannel("A")
     bounds = alpha.point(
         lambda value: 255 if value >= ATLAS_ALPHA_THRESHOLD else 0,
@@ -130,11 +143,16 @@ def build_catalog() -> dict[str, Any]:
         atlas_path = ATLAS_ROOT / f"{biome}-enemies.webp"
         with Image.open(atlas_path) as opened_atlas:
             atlas = opened_atlas.convert("RGBA")
-        if atlas.width != len(range(4)) * RUNTIME_CELL:
-            raise ValueError(f"{biome}: unexpected atlas width {atlas.width}")
-        rows_per_enemy = atlas.height // (len(ENEMIES) * RUNTIME_CELL)
-        if rows_per_enemy not in (1, 2) or atlas.height != len(ENEMIES) * rows_per_enemy * RUNTIME_CELL:
-            raise ValueError(f"{biome}: unexpected atlas height {atlas.height}")
+        if biome == "ancient":
+            if atlas.size != TURNS["SIZE"]:
+                raise ValueError(f"Ancient: unexpected atlas size {atlas.size}")
+            rows_per_enemy = 0
+        else:
+            if atlas.width != len(range(4)) * RUNTIME_CELL:
+                raise ValueError(f"{biome}: unexpected atlas width {atlas.width}")
+            rows_per_enemy = atlas.height // (len(ENEMIES) * RUNTIME_CELL)
+            if rows_per_enemy not in (1, 2) or atlas.height != len(ENEMIES) * rows_per_enemy * RUNTIME_CELL:
+                raise ValueError(f"{biome}: unexpected atlas height {atlas.height}")
 
         for enemy_index, enemy in enumerate(ENEMIES):
             key = f"{biome}/{enemy}"
@@ -145,8 +163,8 @@ def build_catalog() -> dict[str, Any]:
             source_bounds, _ = source_foreground(source)
             width, height = body_size(enemy, source_bounds, source.size)
 
-            idle_row = enemy_index * rows_per_enemy
-            idle_bounds = atlas_idle_bounds(atlas, idle_row)
+            column, idle_row = idle_position(biome, enemy_index, rows_per_enemy)
+            idle_bounds = atlas_idle_bounds(atlas, column, idle_row)
             opaque_width = idle_bounds[2] - idle_bounds[0]
             opaque_height = idle_bounds[3] - idle_bounds[1]
             entries.append(
@@ -165,6 +183,7 @@ def build_catalog() -> dict[str, Any]:
                         "atlas": f"public/assets/sprites/enemies-v8/biomes/{biome}-enemies.webp",
                         "atlas_size": list(atlas.size),
                         "row": idle_row,
+                        "column": column,
                         "cell": RUNTIME_CELL,
                         "alpha_bounds": list(idle_bounds),
                         "opaque_width": opaque_width,
@@ -218,20 +237,29 @@ def render_typescript() -> str:
         lines.append(f"  {biome}: {{")
         with Image.open(ATLAS_ROOT / f"{biome}-enemies.webp") as source:
             alpha = source.convert("RGBA").getchannel("A").point(lambda a: 255 if a >= 36 else 0)
-        if alpha.size != (4 * RUNTIME_CELL, len(ENEMIES) * 2 * RUNTIME_CELL):
+        ancient = biome == "ancient"
+        expected = TURNS["SIZE"] if ancient else (4 * RUNTIME_CELL, len(ENEMIES) * 2 * RUNTIME_CELL)
+        if alpha.size != expected:
             raise ValueError(f"{biome}: expected four movement and four attack frames")
         for row, enemy in enumerate(ENEMIES):
             heights, bottom = [], []
-            for index in range(8):
-                x = (index % 4) * RUNTIME_CELL
-                y = (row * 2 + index // 4) * RUNTIME_CELL
-                bounds = alpha.crop((x, y, x + RUNTIME_CELL, y + RUNTIME_CELL)).getbbox()
+            col, start = idle_position(biome, row, 2)
+            if ancient and row < 2:
+                # Index zero calibrates world size. The following 23 x 8 entries
+                # follow AncientTurns, including the smaller side-view cells.
+                poses = [(16, 0)] + [(pose, view) for pose in range(23) for view in range(8)]
+                cells = [TURNS["slot"](row * 23 + pose, view) for pose, view in poses]
+            else:
+                cells = [((col + i % 4) * RUNTIME_CELL, (start + i // 4) * RUNTIME_CELL,
+                          RUNTIME_CELL, RUNTIME_CELL) for i in range(8)]
+            for index, (x, y, w, h) in enumerate(cells):
+                bounds = alpha.crop((x, y, x + w, y + h)).getbbox()
                 if not bounds:
                     raise ValueError(f"{biome}/{enemy}: empty frame {index}")
                 if index == 0:
                     width = bounds[2] - bounds[0]
-                heights.append(bounds[3] - bounds[1])
-                bottom.append(RUNTIME_CELL - bounds[3])
+                heights.append(round((bounds[3] - bounds[1]) * RUNTIME_CELL / h))
+                bottom.append(round((h - bounds[3]) * RUNTIME_CELL / h))
             key = f'"{enemy}"' if "-" in enemy else enemy
             lines.extend([
                 f"    {key}: {{",
@@ -242,7 +270,10 @@ def render_typescript() -> str:
             ])
         lines.append("  },")
     lines.extend(["};", ""])
-    return "\n".join(lines)
+    return subprocess.run(
+        ["bun", "x", "--no-install", "oxfmt", "--stdin-filepath", str(GENERATED_TS_PATH)],
+        cwd=ROOT, input="\n".join(lines), text=True, capture_output=True, check=True,
+    ).stdout
 
 
 def font(size: int) -> ImageFont.ImageFont:

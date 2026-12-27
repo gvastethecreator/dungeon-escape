@@ -38,7 +38,8 @@ export function createEnemyTrailMaterialTsl(map: THREE.Texture): EnemyBillboardA
   material.userData.enemyAtlasFrame = atlasFrame;
   material.userData.enemyMotionTrailShaderMode = "tsl";
 
-  const uEnemyAtlasFrame = uniform(atlasFrame);
+  const cell = attribute<"vec4">("aTrailFrame", "vec4");
+  const uEnemyAtlasFrame = cell.z.greaterThan(0).select(cell, uniform(atlasFrame));
   const trailAlpha = attribute<"float">("aTrailAlpha", "float");
 
   material.contextNode = replaceDefaultUV(() =>
