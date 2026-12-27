@@ -4,12 +4,14 @@
  * WebGPU point primitives are capped at 1px (gl_PointSize > 1 is unsupported).
  */
 
+import { torchWGSL } from "./TorchFire";
 import * as THREE from "three";
 import { registerTslBuilder } from "../systems/TslMaterialModules";
 import { NOISE_FLAME_SHADER_FACTORY_ID } from "./ProceduralFlameVfx";
 import { MeshBasicNodeMaterial, PointsNodeMaterial } from "three/webgpu";
 import {
   Fn,
+  wgslFn,
   abs,
   cos,
   dot,
@@ -268,7 +270,23 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
     return vec4(color, alpha);
   });
 
-  const sample = flameSample();
+  const sample = (
+    options.torch
+      ? wgslFn(torchWGSL)(
+          uv(),
+          uTime,
+          uPhase,
+          uOpacity,
+          uTurbulence,
+          uLean,
+          uIntensity,
+          uOuterColor,
+          uMidColor,
+          uCoreColor,
+          uGlowColor,
+        )
+      : flameSample()
+  ) as ReturnType<typeof flameSample>;
 
   const material = new MeshBasicNodeMaterial();
   material.name = "Procedural layered noise flame material (TSL)";
@@ -281,7 +299,7 @@ export function createNoiseFlameTsl(input: CreateNoiseFlameTslInput): NoiseFlame
   material.colorNode = sample.rgb;
   material.opacityNode = sample.a;
   // Mirrors GLSL `if (alpha < 0.008) discard`.
-  material.alphaTest = 0.008;
+  if (!options.torch) material.alphaTest = 0.008;
 
   const handles: NoiseFlameUniformHandles = {
     uTime,

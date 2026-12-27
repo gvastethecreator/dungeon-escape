@@ -1,3 +1,4 @@
+import { torchModel } from "./TorchModel";
 import * as THREE from "three";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -24,7 +25,7 @@ const SOURCE_IMAGES: Readonly<Record<LightingPropFamily, string>> = {
 
 const TRIANGLE_BUDGETS: Readonly<Record<LightingPropFamily, { target: number; maximum: number }>> =
   {
-    "wall-torch": { target: 520, maximum: 700 },
+    "wall-torch": { target: 3100, maximum: 3200 },
     "wall-lantern": { target: 1_100, maximum: 1_800 },
     "floor-campfire": { target: 900, maximum: 1_500 },
     brazier: { target: 220, maximum: 400 },
@@ -118,7 +119,10 @@ function finish(root: THREE.Group, family: LightingPropFamily): THREE.Group {
   root.userData.sculptRuntime = {
     sourceImage: SOURCE_IMAGES[family],
     specification: `.scratch/img2threejs/model-references-v2/lighting/${family}/spec.json`,
-    approximation: "procedural low-poly reconstruction from admitted three-view crops",
+    approximation:
+      family === "wall-torch"
+        ? "Imported torch on the forged wall bracket"
+        : "procedural low-poly reconstruction from admitted three-view crops",
     family,
     units: "meters",
     origin: family.startsWith("wall-") ? "wall-contact" : "floor-contact",
@@ -329,98 +333,20 @@ function wallTorch(materials: DungeonMaterials): THREE.Group {
   );
   root.add(bracket);
 
-  const handlePivot = pivot("Torch tapered handle pivot", "handle-pivot");
-  const handle = part(
-    new THREE.CylinderGeometry(0.076, 0.046, 0.76, 7),
-    materials.wood,
-    "Torch tapered handle",
-    "tapered-handle",
-    "aged-wood",
-  );
-  handle.position.set(0, 0.25, 0.61);
-  handlePivot.add(handle);
-
-  const cup = new THREE.LatheGeometry(
-    [
-      [0.02, 0],
-      [0.092, 0.012],
-      [0.165, 0.12],
-      [0.19, 0.2],
-      [0.162, 0.2],
-      [0.14, 0.12],
-      [0.02, 0.09],
-      [0.02, 0],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
-    8,
-  );
-  const prongs: PlacedGeometry[] = [0, 1, 2, 3].map((index) => {
-    const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
-    return {
-      geometry: new THREE.ConeGeometry(0.026, 0.24, 4),
-      position: [Math.sin(angle) * 0.2, 0.82, 0.61 + Math.cos(angle) * 0.2],
-      rotation: [Math.cos(angle) * 0.24, 0, -Math.sin(angle) * 0.24],
-    };
-  });
-  const basket = pivot("Torch basket pivot", "basket-pivot");
-  basket.add(
+  root.add(
     part(
-      mergePlaced([
-        { geometry: cup, position: [0, 0.55, 0.61] },
-        ...prongs,
-        // Bands and pommel hold the shaft and break its outline.
-        {
-          geometry: new THREE.CylinderGeometry(0.085, 0.081, 0.05, 7),
-          position: [0, 0.47, 0.61],
-        },
-        {
-          geometry: new THREE.CylinderGeometry(0.064, 0.061, 0.045, 7),
-          position: [0, 0, 0.61],
-        },
-        {
-          geometry: new THREE.ConeGeometry(0.062, 0.13, 6),
-          position: [0, -0.17, 0.61],
-          rotation: [Math.PI, 0, 0],
-        },
-      ]),
-      iron,
-      "Torch iron fire cup",
-      "fire-cup",
-      "blackened-iron",
+      torchModel.geometry.clone(),
+      torchModel.material,
+      "Torch body",
+      "torch-body",
+      "leather-and-iron",
     ),
+    socket("Torch flame socket", "flame", [0, 0.86, 0.61]),
   );
-  const lumps: PlacedGeometry[] = [0, 1, 2, 3, 4].map((index) => {
-    const angle = (index / 5) * Math.PI * 2;
-    return {
-      geometry: new THREE.TetrahedronGeometry(0.06, 0),
-      position: [
-        Math.sin(angle) * 0.085,
-        0.735 + (index % 2) * 0.014,
-        0.61 + Math.cos(angle) * 0.085,
-      ],
-      rotation: [angle * 0.4, angle, angle * 0.25],
-    };
-  });
-  basket.add(
-    part(
-      mergePlaced([
-        {
-          geometry: new THREE.CylinderGeometry(0.15, 0.14, 0.05, 8),
-          position: [0, 0.7, 0.61],
-        },
-        ...lumps,
-      ]),
-      hotCoalMaterial(materials),
-      "Torch charcoal bed",
-      "basket-charcoal-bed",
-      "black-coal",
-    ),
-  );
-  root.add(handlePivot, basket, socket("Torch flame socket", "flame", [0, 0.86, 0.61]));
   root.userData.detailInventory = [
     "small forged plate with a clipped outline",
     "curved strap and straight arm that clasp the shaft",
-    "wooden shaft with iron bands and pommel",
-    "octagonal fire cup with four prongs and a hot coal bed",
+    "leather grip and four-petal iron crown",
   ];
   return finish(root, "wall-torch");
 }

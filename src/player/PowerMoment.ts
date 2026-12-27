@@ -15,12 +15,12 @@ import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import * as THREE from "three";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 import { traceInk } from "../systems/MapInk";
+import type { ControllerUpdate } from "./FirstPersonController";
 import type { PovPostFx } from "../systems/PovPostFx";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import { KEY_ORDER } from "../ui/copy";
 
 export class PowerMoment {
-  private readonly inverseLook = new THREE.Quaternion();
   private readonly anchor = new THREE.Vector3();
   private elapsed = 0;
   constructor(private readonly power: PovPostFx["power"]) {
@@ -31,6 +31,7 @@ export class PowerMoment {
     p.clock.z = 0;
     for (const block of [p.blessings, p.afflictions, p.omens, p.objects, p.impacts])
       block.elements.fill(-1);
+    p.omens.elements.fill(0, 4, 8);
     this.power.clock.x = this.power.clock.y = -1;
     this.power.relic.w = 0;
   }
@@ -64,6 +65,7 @@ export class PowerMoment {
     delta: number,
     reduced: boolean,
     inWorld: boolean,
+    movement: ControllerUpdate,
   ) {
     const { relic, clock } = this.power;
     this.elapsed += delta;
@@ -109,25 +111,34 @@ export class PowerMoment {
     }
     const previous = this.power.afflictions.elements[11]!;
     this.updateStone(world, update, camera.position, delta);
-    const ink = this.power.omens.elements;
-    if (ink[3]! >= 0 && ink[3]! % 4.1 < 0.77) {
-      // Latch the direction just before the blink. Turning to face the
-      // eye leaves it in the room instead of dragging it with the view.
-      const side = Math.floor(ink[3]! / 4.1) % 2 ? -0.66 : 0.66;
-      this.anchor.set(side, 0.22, -1).normalize().applyQuaternion(camera.quaternion);
-      this.anchor.toArray(ink, 0);
+    const omen = this.power.omens.elements;
+    // Integrate advection so a change in speed never rewinds the dust.
+    // Alternate the foot that sheds a wisp and carry the launch puff separately.
+    if (!world.mobilityBoostRemaining || reduced) {
+      omen.fill(0, 4, 8);
+    } else if (delta > 0) {
+      const speed = Math.min(1, world.windSpeed / 10);
+      const launch = movement.jumped || movement.dashStarted || (speed > 0.2 && omen[5]! < 0.06);
+      omen[4] = omen[4]! + delta * (0.14 + 3.2 * speed);
+      omen[5] = THREE.MathUtils.lerp(omen[5]!, speed, 1 - Math.exp(-delta * 13));
+      omen[6] = movement.footstep ? (omen[6]! > 0 ? -1 : 1) : omen[6]! * Math.exp(-delta * 6);
+      omen[7] = launch ? 1 : omen[7]! * Math.exp(-delta * 4.4);
     }
-    if (ink[3]! >= 0) {
-      const gaze = this.anchor
-        .fromArray(ink)
-        .applyQuaternion(this.inverseLook.copy(camera.quaternion).invert());
-      const limit = Math.tan((camera.fov * Math.PI) / 360);
-      if (
-        gaze.z >= 0 ||
-        Math.abs(gaze.x) > 0.73 * -gaze.z * limit * camera.aspect ||
-        Math.abs(gaze.y) > 0.71 * -gaze.z * limit
-      )
-        ink[0] = ink[1] = ink[2] = 0;
+    const age = omen[3]!;
+    if (age >= 0) {
+      // Choose a place in the dark before the eyelids open. A turn or a step
+      // now changes the angle to the watcher, the same as any other creature.
+      const cycle = Math.floor(age / 4.1);
+      if (age - cycle * 4.1 < 0.77) {
+        const side = (cycle % 2 ? -1 : 1) * (0.59 + 0.1 * Math.sin(cycle * 4.3));
+        this.anchor
+          .set(side, 0.22 + 0.08 * Math.sin(cycle * 2.4), -1)
+          .normalize()
+          .applyQuaternion(camera.quaternion)
+          .multiplyScalar(5.2 + Math.sin(cycle * 1.7))
+          .add(camera.position)
+          .toArray(omen, 0);
+      }
     }
     // Only natural expiry breaks the glass. Pause, death, floor changes and
     // replacement by spin must never leave a fragment in the following view.

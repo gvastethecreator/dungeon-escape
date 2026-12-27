@@ -1,3 +1,5 @@
+import { moveWithCollision } from "../dungeon/gridCollision";
+import { WORLD_TILE_SIZE } from "./WorldMetrics";
 import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { DungeonWorld } from "./DungeonWorld";
@@ -163,6 +165,8 @@ export class CreatureReaction {
         break;
       }
       case "fire":
+        // Positive values above the frost pulse range carry the local burn age.
+        this.coat.y = 2 + t * motion;
         push = (this.distance < 2 ? 2.9 : 1.75) * ease(t, 0, 0.31) * (1 - ease(t, 0.53, 1.85));
         this.offset.y = Math.sin(Math.PI * ease(t, 0, 0.78)) * 0.71 * weight;
         this.roll = this.sign * 0.57 * hit;
@@ -206,6 +210,21 @@ export class CreatureReaction {
     }
     this.offset.x += (this.dx * push + this.dz * side) * weight;
     this.offset.z += (this.dz * push - this.dx * side) * weight;
+    if (this.event === "wind") {
+      const dungeon = world.getActiveEnemyRuntime()?.dungeon;
+      if (dungeon) {
+        // The seat is already collision constrained. Bound the lateral gust too.
+        const hit = moveWithCollision(
+          dungeon,
+          p,
+          this.offset,
+          WORLD_TILE_SIZE,
+          Math.min(0.72, a.baseScale.x * 0.43),
+        );
+        this.offset.x = hit.position.x - p.x;
+        this.offset.z = hit.position.z - p.z;
+      }
+    }
     this.roll *= weight;
     this.yaw *= weight;
   }

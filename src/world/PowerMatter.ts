@@ -1,8 +1,8 @@
-import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
+import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { gateLift } from "./GateKit";
 import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
-import { Footprints, GUST_COUNT } from "./Footprints";
+import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import { response } from "./PowerReactions";
@@ -331,8 +331,8 @@ export class PowerMatter {
           : 0.06 + (0.8 + noise(i) * 3.92) * t - 8.7 * t * t;
         if (y < 0 || r < 0.42) continue;
         const size = inward
-          ? 0.014 + 0.019 * q
-          : (0.027 + 0.109 * q) * (1 - smoothstep(0.24, 0.54, t));
+          ? 0.002 + 0.004 * q
+          : (0.005 + 0.012 * q) * (1 - smoothstep(0.24, 0.54, t));
         const p = inward ? viewer : this.pyre;
         this.piece(
           p.x + r * Math.sin(angle),
@@ -340,16 +340,16 @@ export class PowerMatter {
           p.z + r * Math.cos(angle),
           size,
           0.58 * size,
-          size * (inward ? 3.68 : 1.5),
+          size * (inward ? 5 : 2.9),
           angle,
           inward ? 0xff6619 : i % 3 ? 0x453232 : 0xf48028,
           inward ? 0 : t * 17,
           1,
-          inward,
+          true,
         );
       }
     }
-    if (this.shock < 1 && this.ash > 1.35) {
+    if (this.shock < 1 && this.ash > 4.8) {
       for (let i = -6; i <= 6; i++)
         for (let j = -6; j <= 6; j++) {
           const x = Math.round(this.fault.x / 0.6) * 0.6 + 0.6 * i,
@@ -400,13 +400,13 @@ export class PowerMatter {
           this.pyre.x + Math.cos(a) * r + 0.19 * Math.cos(t * 3 + i),
           h,
           this.pyre.z + Math.sin(a) * r,
-          0.021,
-          0.043,
-          0.012,
+          0.002 + 0.002 * noise(i),
+          (0.009 + 0.022 * noise(i + 6)) * (1 - smoothstep(0.4, 1.55, t) * 0.83),
+          0.003,
           a,
-          t < 1.15 ? 0xffb731 : 0x977e72,
-          t * 4 + i,
-          t < 1 ? 2.4 : 0.61,
+          t < 1.15 ? (noise(i) < FIRE_GRAIN ? 0xff8124 : 0xffb731) : 0x977e72,
+          0.42 * Math.sin(t * 4 + i),
+          t < 1 ? 2.4 - FIRE_GRAIN * 0.6 : 0.61,
           true,
         );
       }
@@ -970,7 +970,7 @@ export class PowerMatter {
         if (fx.event === "fire" && fx.age < 1.6) burning++;
       }
     }
-    const tongues = Math.max(1, Math.min(12, Math.floor(96 / Math.max(1, burning))));
+    const emberPairs = Math.max(1, Math.min(12, Math.floor(96 / Math.max(1, burning))));
 
     const motion = reduced ? 0.12 : 1;
 
@@ -1067,56 +1067,33 @@ export class PowerMatter {
         fire = fx.event === "fire",
         blast = fx.event === "blast";
       if (fx.event === "wind") {
+        if (reduced) continue;
         for (let j = 0; j < 32; j++) {
           const q = noise(j + Math.floor(a.phase * 41));
           const f = t - 0.16 * q;
           if (f < 0 || f > 0.52) continue;
           const distance = (f * 5 - 0.64) * motion;
           const side = (0.23 + 0.49 * q) * (j % 2 ? 1 : -1);
-          const height = 0.03 + Math.sin(f * 6) * (0.28 + 0.99 * noise(j + 19)) * motion;
-          const size = (0.011 + 0.027 * noise(j + 6)) * Math.sin(f * 6);
+          const height = 0.03 + Math.sin(f * 6) * (0.11 + 0.61 * noise(j + 19)) * motion;
+          const size = (0.003 + 0.012 * noise(j + 6)) * Math.sin(f * 6);
           const dir = world.windDirection;
-          this.piece(
+          this.shell(
             x + dir.x * distance + dir.y * side,
             height,
             z + dir.y * distance - dir.x * side,
-            size,
-            size * 0.7,
-            size,
             yaw,
-            0xc7a171,
+            size,
+            size * 0.58,
+            size * 0.82,
+            0x8d684b,
             j + f * 9,
           );
         }
         continue;
       }
       if (fire && t > 1.61) continue;
-      if (fire && !a.defeated && t < 1.37) {
-        for (let j = 0; j < tongues; j++) {
-          const q = noise(j + Math.floor(a.phase * 16));
-          const rise = (t * (reduced ? 0.7 : 2.12) + q) % 1;
-          const hot = (1 - smoothstep(0.56, 1.37, t)) * (1 - rise * 0.76);
-          const width = (0.069 + 0.074 * q) * hot;
-          const h = a.baseScale.y * (0.24 + 0.41 * noise(j + 8) + 0.68 * rise);
-          const spread = (tongues === 1 ? q - 0.5 : j / (tongues - 1) - 0.5) * a.baseScale.x * 0.76;
-          const drift = rise * rise * 0.51 - 0.27;
-          this.piece(
-            x + fx.dz * spread + fx.dx * drift,
-            h + fx.offset.y,
-            z - fx.dx * spread + fx.dz * drift,
-            width,
-            width * (1.82 + 0.58 * rise),
-            width,
-            yaw,
-            rise < 0.26 ? 0xffdf6d : rise < 0.61 ? 0xff6716 : 0xb42309,
-            0.64 * Math.sin(q * 13 + rise * 4),
-            2.22 * hot,
-            true,
-          );
-        }
-      }
       const sand = !ice && !fire && !blast;
-      const debris = sand ? 9 : fire ? 2 * tongues - 2 : 22;
+      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
           q = noise(seed),
@@ -1125,12 +1102,14 @@ export class PowerMatter {
         if (age < 0 || (fire && age >= 1.04)) continue;
         const r = 0.14 + 0.29 * q + age * motion * (sand ? 1.73 : 0.85);
         const y = fire
-          ? 0.21 + age * (0.54 + q)
+          ? 0.21 + age * (1.31 + q) - 2.35 * Math.max(0, age - 0.25) ** 2
           : ice
             ? 0.24 + q * 1.1 - 5.4 * age * age
             : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
-        const size = (0.025 + 0.054 * q) * (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
+        const size =
+          (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
+          (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
         const tint = ice
           ? i % 3
             ? 0x94daf5
@@ -1149,7 +1128,7 @@ export class PowerMatter {
           y,
           z + r * Math.sin(angle),
           size,
-          size * (ice ? 2.1 : 0.83),
+          size * (fire ? 4.7 - age * 3.6 : ice ? 2.1 : 0.83),
           size,
           yaw,
           tint,
@@ -1165,7 +1144,7 @@ export class PowerMatter {
       const t = (mark.time += dt);
       if (mark.paw) {
         const a = mark.paw;
-        if (!slow || t > 0.49 || a.defeated) mark.paw = null;
+        if (!slow || t > 0.62 || a.defeated) mark.paw = null;
         else {
           const fx = response(a);
           const dx = a.position.x + fx.offset.x + Math.cos(a.yaw) * mark.side - mark.x;
@@ -1175,9 +1154,9 @@ export class PowerMatter {
             mark.z,
             dx,
             dz,
-            (0.37 + fx.offset.y) * Math.sin((t * Math.PI) / 0.49) * motion,
+            (0.48 + fx.offset.y) * Math.sin((t * Math.PI) / 0.62) * motion,
             a.yaw,
-            t / 0.49,
+            t / 0.62,
           );
         }
       }
@@ -1204,9 +1183,9 @@ export class PowerMatter {
       const { x: dx, y: dz } = world.windDirection;
       const speed = Math.min(1, world.windSpeed / 13);
       const dungeon = world.getActiveEnemyRuntime()?.dungeon;
-      this.sandTravel += dt * (0.83 + speed * 3.4);
+      this.sandTravel += dt * (0.37 + speed * 1.98);
       if (speed > 0.04)
-        for (let i = 0; i < GUST_COUNT; i++) {
+        for (let i = 0; i < 29; i++) {
           const side = i % 2 ? 1 : -1;
           const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
           const ahead = 4.82 - 5.39 * phase;
@@ -1227,88 +1206,41 @@ export class PowerMatter {
             (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
           )
             continue;
-          this.ground.gust(x, z, dx, dz, side, i, size, 0.48 + 0.49 * speed);
           for (let j = 0; j < 2; j++) {
             const q = noise(i * 7 + j),
-              w = (0.021 + 0.046 * q) * size;
-            this.piece(
+              w = (0.007 + 0.026 * q) * size,
+              hop = Math.abs(Math.sin(phase * (6.4 + 3.7 * q)));
+            this.shell(
               x + dz * side * q * 0.31 + dx * q,
-              size * (0.055 + q * 0.34) * Math.sin(phase * Math.PI),
+              w + size * (0.083 + q * 0.36) * hop * (1 - phase),
               z - dx * side * q * 0.31 + dz * q,
-              w,
-              w * 0.77,
-              w * 0.9,
               i,
-              0xa37a4e,
+              w,
+              w * 0.53,
+              w * 0.86,
+              i % 3 ? 0x735342 : 0x39261d,
               phase * 14,
             );
           }
         }
     }
     if (slow) {
-      const elapsed = SLOW_CURSE_DURATION_SECONDS - world.slowCurseRemaining;
-      const life = smoothstep(0.11, 0.4, elapsed) * smoothstep(0, 0.77, world.slowCurseRemaining);
-      const radiusAt = (a: number) =>
-        2.46 +
-        0.23 * Math.sin(a * 7 + elapsed * 0.6 * motion) +
-        0.16 * Math.cos(a * 13) +
-        0.075 * Math.sin(a * 27);
-      const delta = tau / 148;
-      let radius = radiusAt(0);
-      for (let j = 0; j < 148; j++) {
-        const next = radiusAt((j + 1) * delta);
-        this.ground.lip(viewer.x, viewer.z, j * delta, radius, next, delta, life);
-        radius = next;
-      }
-      for (let i = 0; i < 49; i++) {
-        const bx = Math.floor(viewer.x) + (i % 7) - 3,
-          bz = Math.floor(viewer.z) + Math.floor(i / 7) - 3,
-          seed = bx * 17 + bz * 61;
-        const x = bx + noise(seed) * 0.87,
-          z = bz + noise(seed + 18) * 0.87;
-        const r = Math.hypot(x - viewer.x, z - viewer.z);
-        if (r > 2.21) continue;
-        const t = (elapsed * 0.61 * motion + noise(seed + 25)) % 1;
-        const radius =
-          (0.057 + 0.131 * noise(bx * 7 + bz)) *
-          (1 - smoothstep(1.78, 2.21, r)) *
-          smoothstep(0, 0.46, t) *
-          life;
-        if (radius < 0.005) continue;
-        const blow = smoothstep(0.64, 0.72, t);
-        const y = radius * (0.33 + 0.52 * t) * (1 - blow);
-        if (blow < 1) {
-          this.shell(x, 0.012, z, seed, radius, y, radius, 0x241829);
-          this.shell(
-            x - 0.23 * radius,
-            y + 0.009,
-            z + 0.16 * radius,
-            seed,
-            0.29 * radius,
-            0.003,
-            0.083 * radius,
-            0xa07858,
-            0,
-            0.68,
-          );
-        } else this.shell(x, 0.031, z, seed, radius, 0.013, radius, 0x060309);
-        this.ground.crater(x, z, radius * (1 + 0.47 * blow), smoothstep(0.69, 1, t));
-      }
       const pace = Math.min(1, world.windSpeed / 2.6) * motion;
-      this.pull += pace * dt * 2.1;
-      for (let i = 0; i < 5; i++) {
-        const u = (this.pull + i * 0.384) % 1,
-          angle = i * 2.4;
-        const dx = Math.sin(angle),
-          dz = Math.cos(angle);
+      this.pull += world.windSpeed * dt * 0.76;
+      const { x: dx, y: dz } = world.windDirection;
+      const yaw = Math.atan2(dx, dz);
+      // Alternate the two soles. Each strand stays planted as the foot lifts.
+      for (const side of [-1, 1]) {
+        const u = (this.pull + (side > 0 ? 0.5 : 0)) % 1;
+        const reach = 1.44 - u * 1.31;
         if (pace > 0.06)
           this.ground.tar(
-            viewer.x + dx * 1.17,
-            viewer.z + dz * 1.17,
-            -dx * u * 0.65,
-            -dz * u * 0.65,
-            0.22 * pace * Math.sin(Math.PI * u),
-            angle,
+            viewer.x + dx * reach + dz * side * 0.21,
+            viewer.z + dz * reach - dx * side * 0.21,
+            dx * (0.44 - reach),
+            dz * (0.44 - reach),
+            0.43 * Math.sqrt(pace) * Math.sin(Math.PI * u),
+            yaw,
             u,
           );
       }

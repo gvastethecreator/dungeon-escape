@@ -1,3 +1,4 @@
+import { fireGLSL, fireWGSL } from "../systems/OrganicFire";
 // Work in atlas pixels. Alpha stays on the original sprite, including the
 // holes between legs. A negative heat value is the charred stage of a pulse.
 const body = `
@@ -26,11 +27,18 @@ const body = `
       shell*=1.0-step(abs(fault+2.1),1.32)*.99*coat.y;
       light = mix(light,shell+0.075*emission,cover);
     }
-    if(coat.z>0.0){
+    if(coat.y>=2.0){
+      float t=coat.y-2.0;
+      vec2 at=vec2(pixel.x,160.0-pixel.y);
+      vec4 burn=organicFire(at,at,vec2(1.0),vec2(45.0,172.0),vec3(1.48,.21,.017),vec2(.42,.0),1.02+.19*luma,t,1.0);
+      light*=1.0-.66*burn.w;
+      light+=burn.rgb*max(.0,coat.z)*(1.32+.91*luma);
+      light+=vec3(.72,.116,.014)*max(.0,coat.z)*luma;
+    }else if(coat.z>0.0){
       float rim = smoothstep(0.11,0.58,luma)+.4*vein+.54*grit;
       light += vec3(1.24,0.235,0.018)*coat.z*rim*(0.12+1.65*pow(p.y/160.0,2.0));
     }
-    if(coat.z<0.0){
+    if(coat.z<0.0 && coat.y<2.0){
       light = mix(light,vec3(1.0,0.12,0.009)*vein*step(0.63,grit)*0.56,-coat.z);
     }
   }
@@ -40,7 +48,9 @@ const body = `
   }
   return light;
 `;
-export const coatGLSL = `vec3 crust(vec2 pixel,vec4 coat,vec3 rgb,vec3 emission){${body}}`;
+export const coatGLSL = `${fireGLSL}
+vec3 crust(vec2 pixel,vec4 coat,vec3 rgb,vec3 emission){${body}}`;
 export const coatWGSL = `fn crust(pixel:vec2f,coat:vec4f,rgb:vec3f,emission:vec3f)->vec3f{
-${body.replace(/\b(?:float|vec[23]) (\w+)\s*=/g, "var $1 =").replace(/\b(vec[23])\(/g, "$1f(")}
-}`;
+${body.replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =").replace(/\b(vec[234])\(/g, "$1f(")}
+}
+${fireWGSL}`;

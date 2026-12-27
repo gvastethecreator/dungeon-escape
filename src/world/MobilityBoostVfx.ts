@@ -13,8 +13,8 @@ export interface MobilityBoostViewer {
 /** Two low, broken plumes of sand along the direction of travel. */
 export const MOBILITY_DUST_COUNT = 56;
 
-const DUST_COLOR = 0xc49864;
-const DUST_COLOR_HOT = 0xffdba3;
+const DUST_COLOR = 0x987762;
+const DUST_COLOR_HOT = 0xc1a182;
 
 export function createMobilityDustTexture(size = 40): THREE.Texture {
   const resolution = Math.max(8, Math.trunc(size));
@@ -25,8 +25,9 @@ export function createMobilityDustTexture(size = 40): THREE.Texture {
     for (let x = 0; x < resolution; x += 1) {
       const dx = (x - half) / half;
       const dy = (y - half) / half;
-      const core = Math.max(0, 1 - Math.abs(dx) - Math.abs(dy));
-      const alpha = core > 0.36 ? 1 : core > 0.14 ? 0.36 : 0;
+      const core = Math.max(0, 1 - dx * dx - dy * dy);
+      const fold = Math.sin(11 * dx + 2.8 * Math.sin(5 * dy)) * Math.cos(8 * dy + dx);
+      const alpha = core * core * (0.68 + 0.27 * fold);
       const i = (y * resolution + x) * 4;
       const glow = 0.7 + core * 0.3;
       data[i] = Math.round(255 * glow);
@@ -62,6 +63,7 @@ export class MobilityBoostVfx {
   private buffersActive = false;
   private wasActive = false;
   private activationAge = 0;
+  private distance = 0;
   private readonly hotColor = new THREE.Color(DUST_COLOR_HOT);
   private disposed = false;
 
@@ -157,12 +159,13 @@ export class MobilityBoostVfx {
     const dx = direction?.x ?? 0,
       dz = direction?.y ?? 1,
       wind = Math.min(1, speed / 9);
+    this.distance += safeDelta * (0.12 + wind * 1.93);
     const pulse = 0.94 + Math.sin(elapsed * 5.2) * 0.06;
 
     for (let index = 0; index < count; index += 1) {
       const seed = this.seeds[index]!;
       const cycle = 0.78 + seed.phase * 0.14;
-      const local = (elapsed * seed.fall + seed.phase * 3.1) % cycle;
+      const local = (this.distance * seed.fall + seed.phase * 3.1) % cycle;
       const t = local / cycle;
       const i3 = index * 3;
       if (!active || intensity < 0.001) {
@@ -189,11 +192,11 @@ export class MobilityBoostVfx {
     if (positionAttr) positionAttr.needsUpdate = true;
 
     this.dust.material.opacity = THREE.MathUtils.clamp(
-      (0.169 + 0.16 * wind) * intensity * pulse,
+      (0.169 + 0.053 * wind) * intensity * pulse,
       0,
       0.72,
     );
-    this.dust.material.size = 0.024 + 0.075 * intensity * wind;
+    this.dust.material.size = 0.073 + 0.37 * intensity * wind;
     this.dust.material.color.setHex(DUST_COLOR).lerp(this.hotColor, 0.28 * intensity);
     this.dust.visible = true;
   }

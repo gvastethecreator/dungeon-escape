@@ -501,6 +501,8 @@ export class LocalLightGrid {
       const distance = Math.hypot(fire.root.position.x - viewer.x, fire.root.position.z - viewer.z);
       if (distance > 21) continue;
       const p = fire.flame.getWorldPosition(this.position);
+      // Keep the pool centred in the fire, above the coal bed.
+      if (fire.flame.userData.torch) p.y += 0.15;
       const power =
         flameStrength(time, fire.phase, reduced) *
         (1 - THREE.MathUtils.smoothstep(distance, 15, 21));

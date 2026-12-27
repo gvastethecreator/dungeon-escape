@@ -1,7 +1,5 @@
 import * as THREE from "three";
 
-export const GUST_COUNT = 29;
-
 // Strip colours come from a fixed palette. Linearize each swatch once.
 const palette = new Map<number, THREE.Color>();
 function pigment(hex: number) {
@@ -76,90 +74,6 @@ export class Footprints {
     this.point(x + c * a, y, z - s * a, energy);
     this.point(xx + c * b, yy, zz - s * b, energy * 0.91);
   }
-  gust(
-    x: number,
-    z: number,
-    dx: number,
-    dz: number,
-    side: number,
-    phase: number,
-    size: number,
-    heat: number,
-  ) {
-    const across = side * (0.12 + 0.14 * Math.sin(phase * 4));
-    const tint = phase % 3 === 1 ? 0xc3864e : 0xf4cea0;
-    for (let i = 0; i < 6; i++) {
-      if ((i + phase) % 4 === 0) continue;
-      const u = i / 6,
-        reach = (u - 0.5) * size * 1.86;
-      const px = x + dx * reach + dz * across * u,
-        pz = z + dz * reach - dx * across * u;
-      const y = 0.047 + size * (0.169 + 0.136 * Math.sin(phase * 4)) * (1 - u * u);
-      const w = 0.024 * size * (1 - u * 0.74);
-      this.strip(
-        px,
-        Math.abs(y),
-        pz,
-        px + dx * size * 0.26 + (dz * across) / 6,
-        Math.abs(y + 0.016 * Math.cos(phase + i)),
-        pz + dz * size * 0.26 - (dx * across) / 6,
-        dz,
-        dx,
-        w,
-        w * 0.55,
-        tint,
-        heat,
-      );
-    }
-  }
-  crater(x: number, z: number, r: number, t: number) {
-    for (let i = 0; i < 14; i++) {
-      const a = (i * Math.PI) / 7,
-        b = ((i + 1) * Math.PI) / 7,
-        c = Math.cos(a),
-        s = Math.sin(a);
-      const h = 0.026 + 0.034 * Math.sin(t * Math.PI);
-      this.strip(
-        x + r * c,
-        h,
-        z + r * s,
-        x + r * Math.cos(b),
-        h,
-        z + r * Math.sin(b),
-        c,
-        -s,
-        0.008,
-        0.005,
-        i < 4 ? 0x9c8173 : 0x312231,
-        0.63 * (1 - t),
-      );
-    }
-  }
-  lip(x: number, z: number, theta: number, r: number, next: number, delta: number, power: number) {
-    const c = Math.cos(theta),
-      s = Math.sin(theta);
-    const a = x + c * r,
-      b = z + s * r,
-      aa = x + Math.cos(theta + delta) * next,
-      bb = z + Math.sin(theta + delta) * next;
-    const height = power * (0.076 + 0.038 * Math.sin(18 * theta));
-    this.strip(a, 0.01, b, aa, 0.01, bb, c, -s, 0.09, 0.09, 0x070511, power);
-    this.strip(a, height, b, aa, height, bb, c, -s, 0.067, 0.067, 0x201823, power);
-    this.strip(
-      a,
-      height + 0.004,
-      b,
-      aa,
-      height + 0.004,
-      bb,
-      c,
-      -s,
-      0.014,
-      0.007,
-      0xffecc5,
-      power * Math.max(0.04, 0.21 + 0.41 * Math.sin(theta * 13) + 0.32 * Math.cos(theta * 33)),
-    );
-  }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw),
@@ -215,21 +129,6 @@ export class Footprints {
           this.point(mx, 0.013, mz, 1);
           this.point(px, 0.013, pz, 1);
           this.point(qx, 0.013, qz, 1);
-          if (i === 2 || i === 3 || i === 7)
-            this.strip(
-              px,
-              0.015,
-              pz,
-              qx,
-              0.015,
-              qz,
-              s,
-              -c,
-              0.014 * w,
-              0.007 * w,
-              0xc6bbaf,
-              (i === 2 ? 0.78 : 0.34) * w,
-            );
         }
         px = qx;
         pz = qz;
@@ -240,41 +139,50 @@ export class Footprints {
     if (f >= 1 || dx * dx + dz * dz > 1.2) return;
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
-    let px = x,
-      pz = z,
-      py = 0.014,
-      last = 0.076;
-    for (let i = 1; i <= 9; i++) {
-      const u = i / 9;
-      const tear = THREE.MathUtils.smoothstep(f, 0.69, 1);
-      const curve = 0.089 * Math.sin(u * Math.PI) * Math.sin(11 * x + 5 * z);
-      const qx = x + u * dx + c * curve,
-        qz = z + u * dz - s * curve;
-      const neck = 1 - Math.sin(u * Math.PI);
-      const y = 0.016 + top * (u * u * u * (1 - tear) + tear * u * 0.36);
-      const width = 0.012 + 0.085 * neck * neck * (1 - 0.5 * u) + 0.011 * (1 - f);
-      if (Math.abs(u - 0.52) > tear * 0.5) {
-        this.strip(px, py, pz, qx, y, qz, c, s, last, width, 0x130e12, 1);
-        if (i !== 5 && i !== 6)
-          this.strip(
-            px + c * last * 0.72,
-            py + 0.003,
-            pz - s * last * 0.72,
-            qx + c * width * 0.72,
-            y + 0.003,
-            qz - s * width * 0.72,
-            c,
-            s,
-            0.011,
-            0.006,
-            0xd6cac0,
-            i === 2 || i === 8 ? 0.91 : 0.21,
-          );
+    const tear = THREE.MathUtils.smoothstep(f, 0.53, 0.94);
+    const bow = 0.065 * Math.sin(11 * x + 5 * z);
+    // The lower bead slumps back onto the print. The upper end recoils with the paw.
+    for (let strand = -1; strand <= 1; strand++) {
+      let px = x,
+        pz = z,
+        py = 0.014,
+        last = 0.1;
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
+        const sag = Math.sin(u * Math.PI);
+        const spread =
+          bow * sag + strand * (0.132 - 0.109 * u + 0.023 * sag + 0.029 * Math.sin(sag * 4.1 + x));
+        const qx = x + u * dx + c * spread,
+          qz = z + u * dz - s * spread;
+        const curve = u * (0.33 + 0.67 * u) - 0.087 * sag;
+        const y = 0.014 - 0.031 * (1 - u) ** 7 + top * (curve + tear * ((u > 0.5 ? 1 : 0) - curve));
+        const width =
+          (0.034 + 0.151 * (1 - sag) ** 2 * (1 - 0.5 * u)) *
+          (1 - 0.72 * Math.abs(strand)) *
+          (1 - tear * u);
+        if (i && Math.abs(u - 0.525) > tear * 0.41 && (u <= 0.5 || tear < 0.94)) {
+          this.strip(px, py, pz, qx, y, qz, c, s, last, width, strand ? 0x392c27 : 0x100c0a, 1);
+          if (!strand)
+            this.strip(
+              px + c * last * 0.36,
+              py + 0.002,
+              pz - s * last * 0.36,
+              qx + c * width * 0.36,
+              y + 0.002,
+              qz - s * width * 0.36,
+              c,
+              s,
+              last * 0.46,
+              width * 0.46,
+              0x5c493e,
+              0.78,
+            );
+        }
+        px = qx;
+        py = y;
+        pz = qz;
+        last = width;
       }
-      px = qx;
-      py = y;
-      pz = qz;
-      last = width;
     }
   }
   dispose() {

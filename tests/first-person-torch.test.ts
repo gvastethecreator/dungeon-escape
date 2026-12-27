@@ -23,8 +23,12 @@ describe("first-person hand torch", () => {
     expect(torch.root.scale.x).toBeCloseTo(FIRST_PERSON_TORCH_SCALE, 5);
     expect(torch.root.position.x).toBeCloseTo(FIRST_PERSON_TORCH_POSE.position.x, 5);
     expect(FIRST_PERSON_TORCH_POSE.position.x).toBeGreaterThan(0.35);
-    expect(torch.root.getObjectByName("Torch tapered handle")).toBeDefined();
-    expect(torch.root.getObjectByName("Torch basket pivot")).toBeDefined();
+    const body = torch.root.getObjectByName("Torch body") as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshBasicMaterial
+    >;
+    expect(body.material.map).toBeInstanceOf(THREE.Texture);
+    expect(body.geometry.index?.count).toBe(2750 * 3);
     expect(torch.root.getObjectByName("Torch wall plate")).toBeUndefined();
     expect(torch.root.getObjectByName("Torch scroll bracket")).toBeUndefined();
     expect(torch.root.getObjectByName("Wall contact socket")).toBeUndefined();
@@ -58,13 +62,18 @@ describe("first-person hand torch", () => {
     // held torch moves from a warm map to an icy one.
     for (const mood of ["ancient", "frost"] as const) {
       torch.setMood(getDungeonMood(mood));
-      for (const name of ["Torch tapered handle", "Torch iron fire cup", "Torch charcoal bed"]) {
-        const mesh = torch.root.getObjectByName(name) as THREE.Mesh;
-        const tones = mesh.geometry.getAttribute("color");
-        let warmth = 0;
-        for (let i = 0; i < tones.count; i++) warmth += tones.getX(i) - tones.getZ(i);
-        if (mood === "frost") expect(warmth).toBeLessThan(0);
-        else expect(warmth).toBeGreaterThan(0);
+      const mesh = torch.root.getObjectByName("Torch body") as THREE.Mesh;
+      const tones = mesh.geometry.getAttribute("color");
+      const position = mesh.geometry.getAttribute("position");
+      const warmth = [0, 0, 0];
+      for (let i = 0; i < tones.count; i++) {
+        const y = position.getY(i);
+        const zone = y < 0.47 ? 0 : y < 0.74 ? 1 : 2;
+        warmth[zone] = warmth[zone]! + tones.getX(i) - tones.getZ(i);
+      }
+      for (const value of warmth) {
+        if (mood === "frost") expect(value).toBeLessThan(0);
+        else expect(value).toBeGreaterThan(0);
       }
     }
     torch.setMood(getDungeonMood("molten"));

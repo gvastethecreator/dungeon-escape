@@ -1,3 +1,4 @@
+import { torchGLSL } from "./TorchFire";
 import * as THREE from "three";
 import {
   getShaderProgramModeRegistry,
@@ -63,7 +64,7 @@ const FLAME_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-const FLAME_FRAGMENT_SHADER = /* glsl */ `
+const FLAME_UNIFORMS = /* glsl */ `
   uniform float uTime;
   uniform float uPhase;
   uniform float uOpacity;
@@ -78,6 +79,21 @@ const FLAME_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vFlameUv;
   #include <fog_pars_fragment>
 
+`;
+const TORCH_FRAGMENT_SHADER = /* glsl */ `
+  ${FLAME_UNIFORMS}
+  ${torchGLSL}
+  void main() {
+    gl_FragColor = torchFire(vFlameUv, uTime, uPhase, uOpacity, uTurbulence, uLean, uIntensity,
+      uOuterColor, uMidColor, uCoreColor, uGlowColor);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+    #include <premultiplied_alpha_fragment>
+  }
+`;
+const FLAME_FRAGMENT_SHADER = /* glsl */ `
+  ${FLAME_UNIFORMS}
   float flameHash(vec2 point) {
     point = fract(point * vec2(123.34, 345.45));
     point += dot(point, point + 34.345);
@@ -303,7 +319,7 @@ function createNoiseFlameGlsl(options: NoiseFlameOptions): NoiseFlameAssembly {
       },
     ]),
     vertexShader: FLAME_VERTEX_SHADER,
-    fragmentShader: FLAME_FRAGMENT_SHADER,
+    fragmentShader: options.torch ? TORCH_FRAGMENT_SHADER : FLAME_FRAGMENT_SHADER,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,

@@ -106,6 +106,15 @@ export class PlayView {
     this.shotgun.kick();
   }
 
+  placeTorchLight(target: THREE.Vector3): void {
+    if (this.torch.root.visible) {
+      target
+        .copy(this.torch.lightOffset)
+        .applyQuaternion(this.ports.camera.quaternion)
+        .add(this.ports.camera.position);
+    }
+  }
+
   setMood(mood: DungeonMood): void {
     this.torch.setMood(mood);
   }
@@ -273,7 +282,9 @@ export class PlayView {
     }
     povPost.setParams(
       feel.curvature,
-      feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
+      povPost.power.clock.y >= 0
+        ? 0
+        : feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
       active ? frame.redTint : 0,
       // Reduced motion: drop animated grain entirely so frozen hash noise does
       // not sit as static dirt. Normal path stays a light living film grade.

@@ -5,8 +5,9 @@ import { createLightingPropBase } from "./LightingPropFactory";
 import { createDungeonMaterials, type DungeonMaterials } from "./MaterialLibrary";
 import { createNoiseFlame } from "./ProceduralFlameVfx";
 
-/** Keep the mount readable at corridor range without pushing it above player-scale furniture. */
-export const WALL_TORCH_MESH_SCALE = 0.78;
+import { WALL_TORCH_MESH_SCALE } from "./TorchModel";
+
+export { WALL_TORCH_MESH_SCALE };
 export const WALL_LANTERN_MESH_SCALE = 0.76;
 export const WALL_LANTERN_LIGHT_INTENSITY = 25.2;
 
@@ -136,8 +137,9 @@ export function createWallTorch(
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Torch procedural noise flame",
-    width: 0.5,
-    height: 0.74,
+    torch: true,
+    width: 0.71,
+    height: 0.77,
     phase: position.x * 0.31 + position.z * 0.23,
     opacity: 0.98,
     turbulence: 1.15,
@@ -148,6 +150,7 @@ export function createWallTorch(
   flame.visible = lit;
   flame.position.copy(socketPosition);
 
+  flame.userData.torch = true;
   const glow = createWallGlow("Torch wall glow card", 1.45, 0xb87943, 0.2);
   glow.visible = lit;
   glow.position.set(0, baseY - 0.1, 0.03);
@@ -166,7 +169,8 @@ export function createWallTorch(
   if (light) {
     halos.push(glow);
     light.name = "Wall torch radial point light";
-    light.position.set(0, baseY + 0.05, 0.92);
+    light.position.copy(socketPosition);
+    light.position.y += 0.19;
     markVfx(light);
     root.add(light);
   }
