@@ -11,7 +11,6 @@ export const salvageMaterial = (
 ).material;
 salvageMaterial.vertexColors = true;
 salvageMaterial.userData.sharedDungeonMaterial = true;
-salvageMaterial.userData.roomFinish = true;
 salvageMaterial.color.setRGB(0.6, 0.74, 0.86);
 salvageMaterial.normalScale.setScalar(0.82);
 
@@ -105,16 +104,45 @@ export function abandonedPlace(
   variant: number,
   anchor: THREE.Matrix4,
   rng: SeededRandom,
+  againstWall: boolean,
 ) {
   const { kind } = place;
-  const [main, second, third, small] =
-    kind === "arrival" || kind === "camp" ? entries[mood] : rooms[kind][variant]!;
+  const entry = kind === "arrival" || kind === "camp";
+  const [primary, second, third, small] = entry ? entries[mood] : rooms[kind][variant % 3]!;
+  const overgrown = mood === "fungal" || mood === "verdant";
+  const salvage: Record<DungeonMoodId, Piece> = {
+    ancient: "shards",
+    iron: "planks",
+    fungal: "roots",
+    sunken: "roots",
+    molten: "rocks",
+    ash: "planks",
+    frost: "rocks",
+    grim: "bones",
+    verdant: "roots",
+    obsidian: "shards",
+    backrooms: "bag",
+  };
+  const cover = salvage[mood];
+  const collapsed = !againstWall && (kind === "nest" || kind === "workshop" || kind === "store");
+  const main: Piece = collapsed
+    ? variant % 2
+      ? "column"
+      : "lintel"
+    : kind === "altar" && ["iron", "obsidian", "backrooms", "sunken"].includes(mood)
+      ? "column"
+      : kind === "remains" && ["molten", "grim", "obsidian"].includes(mood)
+        ? "bones"
+        : primary;
+  const companions: Piece[] = ["rocks", "sacks", "bag", "planks", "bones", "roots", "shards"];
+  const contacts: { x: number; z: number; w: number; d: number; yaw: number }[] = [];
   const wicks: THREE.Vector3[] = [],
     bounds: THREE.Box3[] = [];
-  const sign = variant === 1 ? -1 : 1;
+  const sign = variant % 2 ? -1 : 1;
   const pose = new THREE.Object3D(),
     matrix = new THREE.Matrix4();
   function put(name: Piece, x: number, z: number, size: number, yaw: number, y = 0) {
+    if (name === "ladder" && !againstWall) name = "planks";
     const g = salvagePart(name);
     pose.position.set(sign * x, y, z);
     pose.scale.setScalar(size);
@@ -126,8 +154,8 @@ export function abandonedPlace(
       pose.rotation.y += 0.17;
     } else if (name === "ladder") {
       pose.rotation.order = "YXZ";
-      pose.rotation.x = 0.57;
-      pose.rotation.y += 0.31;
+      pose.rotation.x = 0.42 + rng.next() * 0.1;
+      pose.rotation.y = 0.31;
     } else pose.rotation.x = 0;
     pose.updateMatrix();
     const box = g.boundingBox!;
@@ -142,12 +170,42 @@ export function abandonedPlace(
       for (let i = 0; i < p.count; i++)
         sloped.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(pose.matrix));
       const lift = y - sloped.min.y;
+      const back = name === "ladder" ? -(entry ? 1.54 : 0.98) - sloped.min.z : 0;
       pose.position.y += lift;
-      sloped.translate(v.set(0, lift, 0));
+      pose.position.z += back;
+      sloped.translate(v.set(0, lift, back));
     }
     pose.updateMatrix();
     matrix.multiplyMatrices(anchor, pose.matrix);
-    batch.append(g, matrix, mood === "frost" ? 0xb6d6ed : mood === "fungal" ? 0xd3e2c0 : 0xffffff);
+    const tint =
+      mood === "frost"
+        ? 0xc9e7ff
+        : overgrown
+          ? 0xb3dc8e
+          : mood === "iron"
+            ? 0xe5ab81
+            : mood === "ash" || mood === "molten"
+              ? 0xb6a29b
+              : mood === "sunken"
+                ? 0x90cabe
+                : mood === "obsidian"
+                  ? 0xd1b9e5
+                  : 0xffffff;
+    batch.append(g, matrix, tint);
+    if (y === 0) {
+      const foot = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
+      if (name === "ladder") {
+        foot.x += 0.38 * size * Math.sin(place.yaw);
+        foot.z += 0.38 * size * Math.cos(place.yaw);
+      }
+      contacts.push({
+        x: foot.x,
+        z: foot.z,
+        w: box.max.x * size * 2.8,
+        d: name === "ladder" ? 0.84 : box.max.z * size * 2.8,
+        yaw: pose.rotation.y + place.yaw,
+      });
+    }
     if (sloped) {
       if (sloped.max.y - sloped.min.y > 0.43) bounds.push(sloped.applyMatrix4(anchor));
     } else if (box.max.y * size > 0.43) bounds.push(box.clone().applyMatrix4(matrix));
@@ -159,7 +217,7 @@ export function abandonedPlace(
   // The back of the largest piece sits inside the masonry. Keep low
   // companions to one side or on the shelf instead of forming a row.
   const wide = main === "bed" || main === "lintel";
-  const x = wide ? 0 : variant === 2 ? 0.17 : -0.17;
+  const x = wide ? 0 : rng.next() * 0.28 - 0.14;
   const z =
     kind === "camp"
       ? -0.78
@@ -175,14 +233,42 @@ export function abandonedPlace(
     x,
     z,
     main === "watch" ? 0.94 : wide ? 1 : 0.95,
-    wide ? Math.PI / 2 : variant === 2 ? -0.22 : 0.12,
+    wide ? Math.PI / 2 : rng.next() * 0.66 - 0.33,
   );
   if (second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
   else if (second === "hearth") put(second, 0, 0, 1, 0.35);
-  else put(second, variant === 2 ? -0.7 : 0.66, variant === 0 ? 0.22 : -0.06, 0.78, -0.49);
-  put(third, variant === 2 ? 0.81 : -0.75, wide ? 0.23 : 0.45, 0.69, 0.57);
-  put(small, variant === 0 ? 0.34 : -0.31, variant === 2 ? 1.04 : 0.84, 0.95, -0.52);
-  return { bounds, wicks };
+  else
+    put(
+      second,
+      0.61 + rng.next() * 0.15,
+      rng.next() * 0.35 - 0.06,
+      0.74 + rng.next() * 0.11,
+      -0.52,
+    );
+  const side = entry
+    ? third
+    : variant < 3
+      ? third
+      : companions[Math.floor(variant / 3) % companions.length]!;
+  put(side, -0.69 - rng.next() * 0.18, wide ? 0.23 : 0.36, 0.62 + rng.next() * 0.19, 0.57);
+  put(small, variant % 3 === 0 ? 0.34 : -0.31, 0.72 + rng.next() * 0.26, 0.92, rng.next() * 4);
+  // A single dense foot rather than an isolated trail across the lane.
+  const rubble = entry
+    ? cover
+    : companions[(variant + Math.floor(variant / 3)) % companions.length]!;
+  put(
+    overgrown ? "roots" : rubble,
+    -0.48,
+    entry ? 0.65 : 0.12,
+    0.48 + rng.next() * 0.18,
+    rng.next() * 5,
+  );
+  put(cover, 0.54, entry ? 0.61 : 0.48, 0.5 + rng.next() * 0.2, rng.next() * 4);
+  if (overgrown) put("roots", 0.1, 0.03, 0.87, 2.1);
+  if (collapsed || main === "bones" || main === "planks" || main === "roots") {
+    put("column", -0.68, -0.49, 0.87, 1.7);
+  }
+  return { bounds, wicks, contacts };
 }
 
 // Local peaks of the wax stubs in the final, simplified model.

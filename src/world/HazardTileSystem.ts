@@ -912,7 +912,23 @@ export class HazardTileSystem {
     this.textureLifecycle = { active: true, textureSink, ownedTextures: new Set() };
     this.root.name = `${mood.label} hazard tiles`;
     this.placements = planHazardTiles(dungeon, mood.id, excludedCells);
-    const tileGeometry = new THREE.PlaneGeometry(tileSize * 0.78, tileSize * 0.78);
+    // Bury the lip unevenly outside the damage radius. The animated warning
+    // stays unobscured inside it, including when seen at a grazing angle.
+    const tileGeometry = new THREE.PlaneGeometry(tileSize * 0.8, tileSize * 0.8, 16, 16);
+    const p = tileGeometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i);
+      const r = Math.hypot(x, y);
+      const fraction = Math.max(Math.abs(x), Math.abs(y)) / (tileSize * 0.4);
+      if (!r) continue;
+      // Pull the corners into a broken pool. Leave a complete ring at
+      // contact radius even in the deepest notches of the outer bank.
+      const grain = 0.5 + 0.5 * Math.sin(i * 23.67);
+      const radius = fraction * (HAZARD_CONTACT_RADIUS + 0.15 + fraction ** 4 * 0.15 * grain);
+      p.setXYZ(i, (x * radius) / r, (y * radius) / r, fraction > 0.99 ? -0.016 - 0.036 * grain : 0);
+    }
+    tileGeometry.computeVertexNormals();
     const placementsByKind = new Map<HazardTileKind, HazardTilePlacement[]>();
     for (const placement of this.placements) {
       const list = placementsByKind.get(placement.kind) ?? [];
@@ -964,7 +980,7 @@ export class HazardTileSystem {
       batch.receiveShadow = false;
       placements.forEach((placement, index) => {
         const worldPosition = gridToWorld(dungeon, placement.cell, tileSize);
-        tilePosition.set(worldPosition.x, SPIKE_PLATE_WORLD_Y, worldPosition.z);
+        tilePosition.set(worldPosition.x, 0.008, worldPosition.z);
         tileMatrix.compose(tilePosition, tileRotation, tileScale);
         batch.setMatrixAt(index, tileMatrix);
         this.visuals.push({

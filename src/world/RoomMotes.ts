@@ -4,7 +4,20 @@ import type { LocalLightGrid } from "./LocalLightGrid";
 
 const { sin, cos, abs, hypot } = Math;
 const smooth = THREE.MathUtils.smoothstep;
-const tile = { drop: 0, ripple: 1, leaf: 2, paper: 3, ash: 4, ice: 5, ember: 6, contact: 7 };
+const tile = {
+  drop: 0,
+  ripple: 1,
+  leaf: 2,
+  paper: 3,
+  ash: 4,
+  ice: 5,
+  ember: 6,
+  contact: 7,
+  vent: 8,
+  lichen: 9,
+  seam: 10,
+  skylight: 11,
+};
 type Kind = keyof typeof tile;
 const size = 96;
 const capacity = 256;
@@ -12,7 +25,7 @@ const capacity = 256;
 // Linear masks with a clear gutter. The two lobes of the ripple only pick up
 // the reflected light, leaving the floor visible through the centre.
 function maskPixels() {
-  const pixels = new Uint8ClampedArray(size * size * 8 * 4);
+  const pixels = new Uint8ClampedArray(size * size * 12 * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) * 2) / size - 1,
@@ -67,12 +80,34 @@ function maskPixels() {
       paint(tile.ice, (1 - smooth(r, 0, 0.94)) * (0.56 + 0.44 * cos(Math.atan2(y, x) * 3) ** 4));
       paint(tile.ember, (1 - smooth(r, 0.11, 0.97)) ** 1.6);
       paint(tile.contact, (1 - smooth(r, 0.05, 0.99)) ** 2);
+
+      // Light leaking through a recessed grille. Keep the bars dark and
+      // the core behind them mottled so the vent reads as part of the floor.
+      const lip = Math.max(abs(x), abs(y));
+      const bars = (1 - smooth(abs(cos(12 * x)), 0.37, 0.77)) * smooth(abs(y), 0.027, 0.11);
+      const hole = bars * (1 - smooth(lip, 0.69, 0.78));
+      const rust = 0.021 + 0.013 * noise + 0.043 * (1 - smooth(abs(lip - 0.81), 0.01, 0.043));
+      paint(
+        tile.vent,
+        1 - smooth(lip, 0.83, 0.96),
+        rust + hole * (0.29 + 0.48 * noise) * (1 - 0.67 * r * r),
+      );
+      paint(tile.skylight, 1 - smooth(lip, 0.81, 0.91), 0.012 + 0.6 * hole);
+      const bed = 1 - smooth(r + 0.15 * sin(17 * x + 4 * y) + 0.13 * sin(12 * y), 0.27, 0.9);
+      const flecks = 0.5 + 0.5 * cos(x * 61 + sin(y * 18) * 3) * sin(y * 35 + sin(x * 18) * 2);
+      paint(tile.lichen, bed * (0.21 + 0.77 * flecks), 0.09 + noise * 0.14 + 0.76 * flecks ** 4);
+      const line = abs(y - 0.21 * sin(x * 6) - 0.09 * sin(x * 19) - 0.09 * noise);
+      paint(
+        tile.seam,
+        (1 - smooth(line, 0.025, 0.31)) * (1 - smooth(abs(x), 0.48, 0.92)),
+        0.07 + (0.54 + 0.41 * noise) * (1 - smooth(line, 0, 0.17)),
+      );
     }
   return new Uint8Array(pixels.buffer);
 }
 let atlas: Uint8Array | undefined;
 function masks() {
-  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 2);
+  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 3);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
@@ -169,13 +204,13 @@ export class RoomMotes {
     fold = 0,
   ) {
     if (this.count === capacity) return;
-    if (kind !== "contact") alpha *= this.visibility(x, y, z);
+    if (tile[kind] < tile.contact) alpha *= this.visibility(x, y, z);
     if (alpha <= 0.001) return;
     const id = tile[kind],
       u = id % 4,
       v = id >> 2;
     const color = this.tint.setHex(tint);
-    if (kind !== "ember" && kind !== "contact") this.illuminate(x, z, color);
+    if (id < tile.ember) this.illuminate(x, z, color);
     if (kind === "drop" || kind === "ripple") {
       // Sky and torch highlights retain the hue of the incident light.
       const peak = Math.max(this.light.r, this.light.g, this.light.b);
@@ -196,7 +231,7 @@ export class RoomMotes {
       const shade =
         fold === 0 ? 1 : (0.65 + 0.25 * cp + 0.1 * a * sin(pitch + 0.8)) * (a === 0 ? 1 : 0.74);
       this.position.setXYZ(start + k, x + ca * w * a + sa * run, y + h, z - sa * w * a + ca * run);
-      this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 2);
+      this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 3);
       this.color.setXYZW(start + k, color.r * shade, color.g * shade, color.b * shade, alpha);
     }
   }

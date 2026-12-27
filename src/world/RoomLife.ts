@@ -1,3 +1,4 @@
+import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -87,6 +88,12 @@ export class RoomLife {
     glow: number;
     tint: number;
   })[] = [];
+  readonly corners: {
+    site: ScenePlace;
+    position: THREE.Vector3;
+    gain: number;
+    overhead: boolean;
+  }[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private coals?: ReturnType<typeof coalBed>;
@@ -118,6 +125,7 @@ export class RoomLife {
   constructor(
     private readonly mood: DungeonMoodId,
     private readonly beams: readonly THREE.Object3D[],
+    private readonly ceiling: number,
   ) {
     this.mesh.add(this.motes.mesh);
     this.mesh.name = "Hearth and room life";
@@ -145,6 +153,31 @@ export class RoomLife {
     for (const [index, tip] of tips.entries()) {
       if (index % 3 === 1) continue;
       wicks.push(tip.clone().applyMatrix4(object.matrix));
+    }
+    const { kind, x, z, yaw } = place;
+    // Only the final prop seat owns a pool. Skip existing fires, wicks and
+    // openings, including the luminous nest in the fungal rooms.
+    if (
+      !wicks.length &&
+      kind !== "camp" &&
+      kind !== "arrival" &&
+      !(this.mood === "iron" && kind === "workshop") &&
+      !(this.mood === "ancient" && kind === "cell") &&
+      !(this.mood === "fungal" && (kind === "nest" || kind === "remains"))
+    ) {
+      const forward = kind === "cell" ? 1.05 : kind === "store" ? 0.74 : 0.89;
+      const side = kind === "nest" ? -0.48 : kind === "workshop" ? 0.58 : 0.36;
+      const overhead = roomLight[this.mood].height >= 3.5;
+      this.corners.push({
+        position: new THREE.Vector3(
+          x + forward * sin(yaw) + side * cos(yaw),
+          overhead ? 1.78 : 0.63,
+          z + forward * cos(yaw) - side * sin(yaw),
+        ),
+        site: place,
+        overhead,
+        gain: 0,
+      });
     }
     this.sites.push({
       ...place,
@@ -296,6 +329,47 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
+    this.moving = false;
+    for (const source of this.corners) {
+      if (!reduced && source.gain <= 0) continue;
+      const {
+        position: { x, z },
+        site: { yaw },
+        overhead,
+      } = source;
+      const gain = reduced ? 0.76 : source.gain;
+      const color = roomLight[this.mood].shaft;
+      const slot = overhead ? "skylight" : this.mood === "iron" ? "vent" : null;
+      const growth = this.mood === "fungal" || this.mood === "grim";
+      this.motes.add(
+        slot ?? (growth ? "lichen" : "seam"),
+        x,
+        overhead ? this.ceiling - 0.018 : 0.012,
+        z,
+        slot ? 0.29 : 0.49,
+        slot ? 0.33 : 0.26,
+        yaw,
+        0,
+        color,
+        gain,
+      );
+      if (growth)
+        for (let i = 0; i < 5; i++) {
+          const a = i * 2.4;
+          this.motes.add(
+            "lichen",
+            x + 0.23 * cos(a),
+            0.026,
+            z + 0.087 * sin(a),
+            0.062,
+            0.016 + 0.03 * cos(a) ** 2,
+            a,
+            1.32,
+            color,
+            gain * 0.78,
+          );
+        }
+    }
     if (this.chips) {
       const poses = this.chips.instanceMatrix.array;
       for (let i = 0; i < this.chips.count; i++) {

@@ -105,6 +105,16 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
       uv().add(attribute("aTileUvOffset", "vec2")).mul(DUNGEON_SURFACE_WORLD_UV_SCALE),
     ).r;
     bfVar.mulAssign(smoothstep(0.19, 0.72, relief).mul(0.56).add(0.46));
+    const nearWall = bfAn.y
+      .oneMinus()
+      .mul(smoothstep(0.45, 2.35, positionView.z.negate()).oneMinus());
+    const pit = texture(
+      material.aoMap,
+      uv()
+        .add(attribute("aTileUvOffset", "vec2"))
+        .mul(DUNGEON_SURFACE_WORLD_UV_SCALE * 5),
+    ).r;
+    bfVar.mulAssign(nearWall.mul(pit.sub(0.52)).mul(0.52).add(1));
     const skirting = smoothstep(0.1, 0.13, positionWorld.y).oneMinus();
     bfVar.mulAssign(skirting.mul(bfAn.y.oneMinus()).mul(0.62).oneMinus());
   }

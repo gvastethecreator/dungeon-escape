@@ -558,6 +558,10 @@ float bfFbm( vec2 p ) {
     float bfMacro = bfValueNoise(bfQ * 0.33) * 0.875;
     float relief = texture2D(aoMap, vAoMapUv).r;
     diffuseColor.rgb *= 0.46 + 0.56 * smoothstep(0.19,0.72,relief);
+    // Recover the short grain that the broad wall projection loses at arm's length.
+    float nearWall = (1.0-bfAn.y)*(1.0-smoothstep(.45,2.35,vViewPosition.z));
+    float pit=texture2D(aoMap,vAoMapUv*5.0).r;
+    diffuseColor.rgb *= 1.0 + nearWall * (pit-.52)*.52;
     float skirting = 1.0 - smoothstep(0.1,0.13,vBfWorldPos.y);
     diffuseColor.rgb *= 1.0 - skirting * (1.0 - bfAn.y) * 0.62;
     #else

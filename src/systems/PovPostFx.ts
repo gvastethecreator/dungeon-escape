@@ -399,7 +399,7 @@ export class PovPostFx {
                                texture2D(uDepth, uvG + vec2(0., stepUV.y)).x,
                                texture2D(uDepth, uvG + stepUV).x);
           vec3 jump = abs(adjacent - z);
-          if (gradeWeight > 0. && max(jump.x,max(jump.y,jump.z)) > uClip.x * 0.16) {
+          if (gradeWeight > 0. && max(jump.x,max(jump.y,jump.z)) > uClip.x * 0.035) {
             uvG = center / size;
             uvR = uvB = uvG;
           }

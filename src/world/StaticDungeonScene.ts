@@ -805,7 +805,7 @@ export class StaticDungeonScene {
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       if (this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
-        floor.life = new RoomLife(mood.id, floor.ambientBeams);
+        floor.life = new RoomLife(mood.id, floor.ambientBeams, this.wallHeight);
         this.add(floor.life.mesh);
       }
       yield;
@@ -845,6 +845,9 @@ export class StaticDungeonScene {
         floorBuild.runtime.fixedSceneEffects.eyePositions = this.watchers.positions;
       }
       if (this.decorDensity > 0) {
+        const litter = this.litProp(litterMaterial);
+        litter.aoMap = this.surfaceMaterials.corridor.floor.aoMap;
+        litter.aoMapIntensity = 0.94;
         floorBuild.runtime.fixedSceneEffects.floorScenes = dressFloor({
           dungeon,
           mood: mood.id,
@@ -854,7 +857,7 @@ export class StaticDungeonScene {
           pickups: floorBuild.runtime.pickups,
           fires: floorBuild.runtime.fires,
           salvage: this.litProp(salvageMaterial),
-          litter: this.litProp(litterMaterial),
+          litter,
           site: (site, object) => {
             floorBuild.runtime.life?.registerPlace(site, object);
             this.addSceneOpening(site, floorBuild.runtime);
@@ -1380,8 +1383,13 @@ export class StaticDungeonScene {
     const key = chest ? "chest:" + source.uuid : source.uuid;
     let lit = this.litProps.get(key);
     if (!lit) {
-      const finish = lightRoomProp(source, this.lightGrid, true);
-      if (chest || source.userData.roomFinish) softenCloseLight(finish);
+      const finish = lightRoomProp(source, this.lightGrid, true, chest);
+      softenCloseLight(finish);
+      finish.fog = true;
+      if (chest) {
+        finish.roughness = Math.max(0.66, finish.roughness);
+        finish.metalness = Math.min(0.48, finish.metalness);
+      }
       lit = finish;
       // Local model previews bake in white fill to show the grain. In play
       // the room grid supplies it, including on suspended roots and cloth.
@@ -1726,12 +1734,81 @@ export class StaticDungeonScene {
             yaw = (-side * Math.PI) / 2;
           }
         }
+        let seatCell: GridCell = cell;
+        let fallen = false;
+        if (
+          dungeon.options.circuit === "campaign" &&
+          (kind === "bookshelf" || kind === "ossuary-cabinet")
+        ) {
+          // Keep the planned quadrant, but put the back against masonry.
+          let best = Infinity;
+          for (const seat of wallSeats) {
+            const c = seat.cell;
+            const own = cell.x === c.x && cell.y === c.y;
+            if (
+              isProtectedTraversalCell(dungeon, c) ||
+              occupancy.hasAny(
+                c.x,
+                c.y,
+                FloorOccupancyBit.Objective |
+                  FloorOccupancyBit.Hazard |
+                  FloorOccupancyBit.Solid |
+                  FloorOccupancyBit.WallDecoration |
+                  (own ? 0 : FloorOccupancyBit.Object),
+              )
+            )
+              continue;
+            const cost = (cell.x - c.x) ** 2 + (cell.y - c.y) ** 2;
+            if (cost >= best) continue;
+            best = cost;
+            seatCell = c;
+            const world = gridToWorld(dungeon, c, this.tileSize);
+            const delta = wallHugWorldOffset(
+              seat.intoDx,
+              seat.intoDy,
+              this.tileSize,
+              -prop.bounds.min.z * scale + 0.016,
+            );
+            position.x = world.x + delta.x;
+            position.z = world.z + delta.z;
+            yaw = facingRotation(seat.intoDx, seat.intoDy);
+          }
+          fallen = !Number.isFinite(best);
+          if (!fallen) {
+            // Free the original reservation for loot and enemy spawns.
+            if (
+              (cell.x !== seatCell.x || cell.y !== seatCell.y) &&
+              occupancy.getMask(cell.x, cell.y) === FloorOccupancyBit.Object &&
+              !dungeon.decoration?.some(
+                (other) => other !== cell && other.x === cell.x && other.y === cell.y,
+              )
+            ) {
+              this.handles.objectOccupiedCells.delete(`${cell.x},${cell.y}`);
+              occupancy.unmark(cell.x, cell.y, FloorOccupancyBit.Object);
+            }
+            this.reserveWallObjectCell(seatCell);
+          }
+        }
         const matrix = new THREE.Matrix4()
           .makeRotationY(yaw)
           .scale(new THREE.Vector3(scale, scale, scale))
           .setPosition(position);
+        if (fallen) {
+          // A full wall leaves only floor space. Rest the cabinet on its
+          // back, centred in its planned cell with the doors facing up.
+          matrix
+            .makeRotationY((Math.round(yaw / (Math.PI / 2)) * Math.PI) / 2)
+            .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
+            .scale(new THREE.Vector3(scale, scale, scale));
+          const box = prop.bounds.clone().applyMatrix4(matrix);
+          matrix.setPosition(
+            p.x - (box.max.x + box.min.x) / 2,
+            -box.min.y,
+            p.z - (box.max.z + box.min.z) / 2,
+          );
+        }
         const entries = placements.get(kind) ?? [];
-        entries.push({ cell, matrix });
+        entries.push({ cell: seatCell, matrix });
         placements.set(kind, entries);
         if (
           kind === "pillar" ||
@@ -1741,8 +1818,8 @@ export class StaticDungeonScene {
             ["bench", "bookshelf", "ossuary-cabinet"].includes(kind))
         ) {
           this.registerSolidBounds(prop.bounds.clone().applyMatrix4(matrix), {
-            x: cell.x,
-            y: cell.y,
+            x: seatCell.x,
+            y: seatCell.y,
           });
         } else if (prop.bounds.max.y > 0.14 && prop.bounds.min.y < 0.15) {
           const size = prop.bounds.clone().applyMatrix4(matrix).getSize(new THREE.Vector3());
@@ -3296,6 +3373,9 @@ export class StaticDungeonScene {
       sprite.rotation.order = "YXZ";
       sprite.rotation.y = baseYaw;
       sprite.name = `${this.activeMood.label} ${definition.label} ceiling hanging`;
+      // The entire ceiling set can be outside the initial visibility window.
+      // Include one representative per material in the WebGPU compile pass.
+      sprite.userData.warmupVariant = material.uuid;
       sprite.castShadow = false;
       sprite.receiveShadow = true;
       sprite.renderOrder = 0;
