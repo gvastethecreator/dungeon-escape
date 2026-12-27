@@ -196,7 +196,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   const syncWorldPose = (): void => {
     const aside = swing * motionScale;
     localPos.set(
-      restPosition.x + bob.x * motionScale - 0.20 * tuck + aside * (0.394 - 0.18 * tuck),
+      restPosition.x + bob.x * motionScale - 0.2 * tuck + aside * (0.394 - 0.18 * tuck),
       restPosition.y +
         bob.y * motionScale -
         inertia.landing +
