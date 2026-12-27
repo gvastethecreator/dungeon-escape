@@ -210,6 +210,7 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { movementHint } from "./input/actionNames";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -222,7 +223,7 @@ import {
   showObjectiveBanner,
   showPickupFeedback,
 } from "./ui/PlayBanners";
-import { resetVitalsHud, showResolve, spawnOrbBloodSplash, updateDashHud } from "./ui/VitalsHud";
+import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
 const launchConfig = parseLaunchConfiguration(window.location.search);
@@ -499,8 +500,7 @@ window.addEventListener(
   },
   true,
 );
-const bodySound = (id: "air" | "breath" | "heart" | "frost") =>
-  audio.playHurt(id, id === "frost" ? 0.55 : 1);
+const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
 const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
@@ -534,6 +534,11 @@ const runIntroLoadTraces = new WeakMap<RunIntroRequest, DungeonLoadTrace>();
 let activeRunIntroTrace: DungeonLoadTrace | undefined;
 let regenerateTimer = 0;
 let currentThreatDistance: number | null = null;
+let chargeSpent = false;
+function heartbeat(strength: number) {
+  audio.pulse(strength);
+  if (mapper.usingPad && strength < 1) mapper.rumble(strength * 0.15, strength * 0.09, 62);
+}
 type EditorSurface = "runtime" | "undercroft";
 /** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
 let undercroftMap: MapDocument | null = null;
@@ -1611,6 +1616,23 @@ function startRendererWarmup(
   window.requestAnimationFrame(runWarmup);
 }
 
+function showRunHint() {
+  let first = false;
+  if (playerProfile && !playerProfile.hasCompletedRun) {
+    try {
+      const key = "dungeon-escape:movement-hint";
+      first = !localStorage.getItem(key);
+      if (first) localStorage.setItem(key, "seen");
+    } catch {
+      /* Private storage may be disabled. The guide stays available. */
+    }
+  }
+  const text = first
+    ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
+    : COPY.objective.intro;
+  showObjectiveBanner(text, "hunt", first ? 5400 : 3400, 1500);
+}
+
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
 // without this guard it rebuilds the full QuestSnapshot + toggles DOM classes even
 // when no key/gate state changed. We compare the cheap quest getters instead.
@@ -2014,8 +2036,8 @@ function triggerDamageFeedback(
     else if (washKind === "spikes") mapper.rumble(0.72, 0.91, 98);
     else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
   }
-  elements.healthOrb.dataset.damageKind = washKind;
-  spawnOrbBloodSplash();
+  elements.playVitals.dataset.damageKind = washKind;
+  heart.hit();
 }
 
 function applyCameraSettings(): void {
@@ -2326,7 +2348,7 @@ async function activateDungeon(
   controller.setSurfaceMovement(1, 1);
   controller.setControlMods({});
   runHud.clearHazard();
-  elements.healthOrb.dataset.damageKind = "enemy";
+  elements.playVitals.dataset.damageKind = "enemy";
   runHud.resetTimer();
   runHud.syncTimer();
   trace?.begin("atmosphere");
@@ -2375,7 +2397,7 @@ async function activateDungeon(
   hurt = new HurtState();
   deathBlood.clear();
   resetVitalsHud();
-  updateDashHud(1);
+  chargeSpent = false;
   playView.reset();
   powerMoment.reset();
   runHud.resetQuest(state.quest.gateOpen);
@@ -2390,7 +2412,7 @@ async function activateDungeon(
   updateObjective();
   // Intro objective: appears at run start, then fades so the scene stays clean.
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -2706,7 +2728,7 @@ function setEngineMode(
     runtimeState.quest.isRunning &&
     !runtimeState.quest.gateOpen
   ) {
-    showObjectiveBanner(COPY.objective.intro, "hunt", 3400, 1500);
+    showRunHint();
   } else if (nextMode !== "play") {
     clearObjectiveBannerTimers();
     elements.playObjective.hidden = true;
@@ -3612,18 +3634,6 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
-    if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
-      elements.healthOrb.animate(
-        [
-          { filter: "brightness(1)" },
-          { filter: "brightness(1.7) drop-shadow(0 0 9px #c42513)", offset: 0.16 },
-          { filter: "brightness(1.06)", offset: 0.37 },
-          { filter: "brightness(1.41)", offset: 0.5 },
-          { filter: "brightness(1)" },
-        ],
-        800,
-      );
-    }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
@@ -3904,7 +3914,25 @@ function frame(now: number): void {
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  updateDashHud(result.stamina);
+  if ((simulationActive || deathBlood.running) && !pause.open)
+    heart.step(Math.min(frameDelta, 0.1), currentThreatDistance, reducedMotion, heartbeat);
+  if (simulationActive && inputFrame) {
+    const spent = result.stamina < 1;
+    if (
+      spent &&
+      !result.slideStarted &&
+      !result.dashStarted &&
+      // The initial press is a valid crouch, including on an empty charge.
+      // Wait for the tap that asks to dash. A slide also releases the same key.
+      !player.sliding &&
+      inputFrame.actions.dash.pressed
+    ) {
+      audio.charge(false);
+      if (!reducedMotion) playView.shake(0.12);
+    }
+    if (chargeSpent && !spent) audio.charge(true);
+    chargeSpent = spent;
+  }
   if (simulationActive) {
     if (result.slideStarted || result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)

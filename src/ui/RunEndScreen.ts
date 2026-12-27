@@ -254,6 +254,16 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     campaignClearRecordedForRun = false;
   }
 
+  function revealDetails(open: boolean) {
+    elements.endResults.hidden = !open;
+    elements.endDetails.setAttribute("aria-expanded", String(open));
+    elements.endDetails.textContent = open ? "Run details −" : "Run details +";
+  }
+  elements.endDetails.addEventListener("click", () => {
+    ports.playCue("mode");
+    revealDetails(elements.endResults.hasAttribute("hidden"));
+  });
+
   function closeEndOverlay(): void {
     endScreenParticles.setActive(false);
     elements.endOverlay.hidden = true;
@@ -285,6 +295,8 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.endArt.src = biomeScreenArtSrc(endingBiomeId, "ending");
     elements.endArt.dataset.biomeId = endingBiomeId;
     elements.endOverlay.dataset.end = mode;
+    elements.endDetails.hidden = mode !== "won";
+    revealDetails(false);
     elements.endOverlay.hidden = false;
     endScreenParticles.setBiome(endingBiomeId);
     endScreenParticles.setActive(mode === "won");
@@ -297,7 +309,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       const result = playRuntime.snapshot();
       const quest = playRuntime.state().quest;
       const player = controller.getState();
-      elements.endResults.hidden = false;
       elements.endTime.textContent = formatTime(result.runSeconds);
       elements.endKeys.textContent = `${quest.keysFound} / ${quest.keysTotal}`;
       elements.endDistance.textContent = `${Math.round(player.distanceTravelled)} m`;
@@ -333,7 +344,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         deathQuest.keysTotal,
         playRuntime.snapshot().runSeconds,
       );
-      elements.endResults.hidden = true;
       elements.endLeaderboardForm.hidden = true;
       elements.endLeaderboardNote.hidden = true;
       elements.endLeaderboardNote.textContent = "";
@@ -400,10 +410,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.leaderboardName.disabled = true;
       elements.leaderboardSubmit.textContent = "Saved";
       updateLeaderboardPortraitPreview(entry.playerName);
-      elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saved(
-        entry.rank,
-        entry.score,
-      );
+      elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saved;
       roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
       // Keep progression UI in sync when an older restored win is submitted.
       revealEndNextBiomeAfterSave();

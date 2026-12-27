@@ -8,24 +8,10 @@
   white-space: nowrap;
   text-align: center;
   text-shadow: none;
-  background:
-    linear-gradient(106deg, transparent 36%, #fffac9 46%, transparent 50%) 120% 0/420% 100%
-      no-repeat,
-    repeating-linear-gradient(151deg, transparent 0 6px, #380e0063 6px 7px, transparent 7px 11px),
-    linear-gradient(
-      #ffe7be 14%,
-      #955332 26%,
-      #ffda93 40%,
-      #ffe9ba 49%,
-      #bb7643 50%,
-      #f7c580 78%,
-      #9b5326 81%
-    );
+  background: #bd9d7e url("/assets/ui/relicario/patina.webp") repeat;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(1px -1px #fff2c8) drop-shadow(0 2px #6a3217) drop-shadow(0 3px #1c0e08)
-    drop-shadow(0 4px 5px #000);
-  animation: glint 7s ease-out infinite;
+  filter: drop-shadow(0 2px #452c22) drop-shadow(0 4px 5px #000);
 }
 .iron-sign:after {
   content: "";
@@ -36,22 +22,7 @@
   background: url("/assets/ui/relicario/ward.webp") center/contain no-repeat;
   image-rendering: pixelated;
 }
-@keyframes glint {
-  0%,
-  6% {
-    background-position:
-      116% 0,
-      0 0,
-      0 0;
-  }
-  32%,
-  100% {
-    background-position:
-      -10% 0,
-      0 0,
-      0 0;
-  }
-}
+
 .welcome-brand .welcome-title {
   font-size: 72px;
   margin-inline: -80px;
@@ -109,6 +80,7 @@
 .hall-lamp {
   background: radial-gradient(ellipse 43% 60% at 6% 54%, #ff812e60, transparent 76%);
   mix-blend-mode: screen;
+  filter: saturate(0.48) brightness(0.64);
   z-index: 3;
 }
 .hall-light {
@@ -149,7 +121,7 @@
 }
 .welcome-biome-picker:before {
   filter: drop-shadow(0 5px 16px #000)
-    drop-shadow(0 0 16px color-mix(in srgb, var(--cast, #ffb754) 30%, transparent));
+    drop-shadow(0 0 16px color-mix(in srgb, var(--cast, #b08167) 30%, transparent));
   transition: filter 0.2s;
 }
 .welcome-screen .welcome-menu__item:active,
@@ -170,9 +142,9 @@
   background: linear-gradient(
     90deg,
     transparent,
-    #ffc160 20%,
-    #fff2bf 50%,
-    #ffc160 80%,
+    #995340 20%,
+    #dca88c 50%,
+    #995340 80%,
     transparent
   );
 }
@@ -231,20 +203,13 @@
   background: #050405;
 }
 .options-menu .options-backdrop {
-  background: #09081156;
-  backdrop-filter: grayscale(0.84) brightness(0.86);
+  background: #090809a8;
   animation: arrive 0.19s ease-out;
 }
 @keyframes arrive {
   from {
     opacity: 0;
   }
-}
-[data-engine-mode="play"] .options-card:before {
-  filter: grayscale(0.87) drop-shadow(0 10px 20px #000a);
-}
-[data-engine-mode="play"] .options-card .pause-command:not(:is(:focus, :hover)) {
-  filter: grayscale(0.8);
 }
 [data-engine-mode="play"][data-pause-pane="settings"] #options-title {
   color: #eee2ce;
@@ -262,7 +227,7 @@
   animation: suspend 0.24s ease-out both;
 }
 .end-overlay[data-end="won"] {
-  background: #fff0c4;
+  background: #100c0a;
   animation: arrive 0.18s ease-out;
 }
 [data-end="won"] .end-stage {
@@ -275,14 +240,14 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 40% 68% at 15% 42%, #ffe9a242, transparent),
+    radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
 }
 [data-end="won"] .end-card {
   animation: settle 0.22s ease-out both;
 }
 [data-end="won"] .relic-crest {
-  filter: drop-shadow(0 3px #281208) drop-shadow(0 0 18px #ffc2508f);
+  filter: var(--old-metal) drop-shadow(0 3px #281208);
   animation: lift-cup 0.24s ease-out both;
 }
 @keyframes lift-cup {
@@ -334,15 +299,6 @@
   filter: drop-shadow(0 5px 14px #000) drop-shadow(0 0 20px var(--cast));
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-engine-mode="play"] .options-menu {
-    transition:
-      opacity 130ms,
-      display 130ms allow-discrete;
-  }
-  [data-engine-mode="play"] .options-menu[hidden] {
-    opacity: 0;
-    pointer-events: none;
-  }
   .scene-fade:not(.is-opaque):not([hidden]) {
     animation: unbar 0.275s ease-in both;
   }
@@ -397,12 +353,138 @@ body[data-biome-id] .scene-loader {
   }
   .scene-fade:not(:has(.scene-loader:not([hidden]))) {
     background:
-      linear-gradient(90deg, #100a05ca 49.8%, #ffbd62 50%, #100a05ca 50.2%),
+      linear-gradient(90deg, #100a05ca 49.8%, #a8775a 50%, #100a05ca 50.2%),
       url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
       #090604;
   }
   .app-shell[data-run-intro="true"]:not([data-intro-reveal]) .uc-intro {
     transition: transform 0.23s ease-in;
     transform: perspective(700px) rotateX(36deg) translateY(14%) scale(0.75);
+  }
+}
+
+/* One sheet of chipped cells cuts the real, outgoing surface. Display
+   stays discrete until the last frame. Hidden controls never catch clicks. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .end-overlay,
+    .pickup-feedback,
+    .status-chip,
+    .biome-event-status,
+    .interaction-prompt,
+    .uc-slip,
+    .uc-help,
+    .settings-page
+  ),
+  [data-engine-mode="play"] .options-menu {
+    transition: display var(--ash-time, 280ms) allow-discrete;
+  }
+  :is(.play-objective, .pickup-feedback, .status-chip, .interaction-prompt, .biome-event-status) {
+    --ash-time: 200ms;
+    --pull: 9px;
+  }
+  .welcome-biome-picker,
+  .welcome-profile,
+  .settings-page {
+    --pull: -19px;
+  }
+  .welcome-home {
+    --pull: 21px;
+  }
+  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .settings-page,
+    .options-menu,
+    .end-overlay,
+    .interaction-prompt
+  )[hidden] {
+    interactivity: inert;
+  }
+  .end-overlay[data-end][hidden],
+  [data-engine-mode="play"] .options-menu[hidden] {
+    pointer-events: none;
+    background: transparent;
+    & * {
+      pointer-events: none !important;
+    }
+    & :is(.options-backdrop, .end-stage) {
+      opacity: 0;
+    }
+  }
+  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
+  :is(
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .status-chip,
+    .biome-event-status,
+    .interaction-prompt,
+    .uc-slip,
+    .uc-help,
+    .settings-page
+  )[hidden],
+  .play-objective.is-fading,
+  .pickup-feedback:not(.is-active),
+  [data-engine-mode="play"] .options-menu[hidden] .options-card,
+  .end-overlay[hidden] .end-card,
+  .folding-plan {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
+    animation: fracture var(--ash-time, 280ms) steps(15, end) both;
+    pointer-events: none !important;
+    & * {
+      pointer-events: none !important;
+    }
+  }
+  .settings-page[hidden] {
+    position: absolute;
+    inset: 115px 50px auto;
+  }
+  .play-objective.is-fading {
+    opacity: 1;
+    transform: translateX(-50%);
+    transition: none;
+  }
+  .pickup-feedback:not(.is-active) {
+    transform: translateX(-50%);
+  }
+  .folding-plan {
+    --ash-time: 230ms;
+    --pull: -12px;
+  }
+  @keyframes fracture {
+    0% {
+      mask-position: 0 0;
+      translate: 0 0;
+    }
+    100% {
+      mask-position: 0 100%;
+      translate: 0 var(--pull, 26px);
+      filter: sepia(0.87) brightness(0.54);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .options-menu,
+    .welcome-home,
+    .welcome-profile,
+    .welcome-biome-picker,
+    .end-overlay,
+    .status-chip,
+    .interaction-prompt
+  ) {
+    transition:
+      opacity 100ms,
+      display 100ms allow-discrete !important;
+    &[hidden] {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 }

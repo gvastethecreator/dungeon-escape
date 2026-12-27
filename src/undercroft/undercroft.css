@@ -1,10 +1,10 @@
 /* The Undercroft: a sheet of paper on a dark desk. */
 .uc {
-  --desk: #14110e;
+  --desk: #0c0b0b;
   --desk-line: #2b241c;
   --chalk: #d9d3c5;
   --chalk-dim: #a39c8d;
-  --wax: #ffbd58;
+  --wax: #c7a482;
   position: absolute;
   inset: 0;
   display: grid;
@@ -44,7 +44,7 @@
   border-image-width: 11px 16px;
 }
 .uc button:disabled {
-  opacity: 0.55;
+  opacity: 0.91;
 }
 .uc button:focus:after {
   top: 100%;
@@ -99,7 +99,7 @@
 }
 
 .uc-say.is-refused {
-  color: #ffb38a;
+  color: #dfa78a;
 }
 
 .uc-say.is-refused::before {
@@ -166,7 +166,7 @@
 .uc-slip {
   isolation: isolate;
   font-size: 15px;
-  color: #fff2d9;
+  color: var(--lite);
   filter: drop-shadow(4px 5px 4px #000b);
 }
 .uc-slip button {
@@ -523,7 +523,7 @@
   text-align: center;
   margin: 0;
   font: clamp(14px, 2vh, 21px) var(--font-pixel);
-  color: #f5debb;
+  color: #ddc9b4;
 }
 .uc-intro .uc-title:before {
   display: none;

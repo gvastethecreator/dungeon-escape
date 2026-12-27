@@ -139,9 +139,9 @@ export class PauseSession {
     elements.optionsMenu.hidden = !open;
     elements.optionsCard.setAttribute("role", "dialog");
     elements.optionsCard.setAttribute("aria-modal", "true");
-    this.setPane("menu", false);
-    elements.optionsTitle.textContent = open ? COPY.pause.title : "Play";
+    // Keep the outgoing buttons and title intact while the panel breaks up.
     if (open) {
+      this.setPane("menu", false);
       elements.optionsLedger.textContent = this.ports.ledger();
       elements.optionsKicker.textContent = run.kicker;
       controller.setEnabled(false);

@@ -73,7 +73,7 @@ export class HurtState {
     kind: DamageWashKind | null,
     critical: boolean,
     reduced: boolean,
-    cue: (id: "air" | "breath" | "heart" | "frost") => void,
+    cue: (id: "air" | "breath" | "frost") => void,
     residue = false,
   ) {
     this.reduced = reduced;
@@ -94,10 +94,7 @@ export class HurtState {
     if (critical || this.muted) {
       this.phase -= dt;
       this.breath -= dt;
-      if (this.phase <= 0) {
-        this.phase = 1;
-        if (critical) cue("heart");
-      }
+      if (this.phase <= 0) this.phase = 1;
       if (this.breath <= 0) {
         this.breath = critical ? 3.3 : 2.65;
         cue("breath");

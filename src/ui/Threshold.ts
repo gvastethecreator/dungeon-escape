@@ -63,7 +63,7 @@ export function lightThreshold(welcome: HTMLElement) {
           a + size * (Math.cos(i * 43) * 24 + Math.sin(i + t * 4) * 5 + 16 * s * s),
         );
         const py = Math.round(b - size * (103 * s + 8 * Math.cos(i)));
-        c.fillStyle = s < 0.48 ? "#ffb943bd" : "#ff630e80";
+        c.fillStyle = s < 0.48 ? "#de9367ba" : "#ff630e80";
         c.fillRect(px, py, s < 0.2 ? 2 : 1, s < 0.62 ? 2 : 1);
       }
     }
@@ -86,15 +86,15 @@ export function lightThreshold(welcome: HTMLElement) {
       c.fillRect(a - r, b - 1, 2 * r + 1, 3);
       if (blink) continue;
       glow(a, b, 10, "#ff7a186e");
-      c.fillStyle = "#ff9e32";
+      c.fillStyle = "#d97b53";
       c.fillRect(a - r + 1, b, 2 * r - 1, 1);
       c.fillRect(a - 1, b - 1, 3, 3);
-      c.fillStyle = "#fff8b0";
+      c.fillStyle = "#efb192";
       c.fillRect(a + Math.round(x * r * 0.65) - 1, b - 1 + dy, 2, 2);
     }
     const fall = (now - struck) / 640;
     if (fall < 1) {
-      c.fillStyle = `rgba(223,180,117,${1 - fall})`;
+      c.fillStyle = `rgba(193,120,86,${1 - fall})`;
       for (let i = 0; i < 20; i++)
         c.fillRect(
           91 + ((i * 41) % 262) + Math.sin(i) * fall * 22,
@@ -280,15 +280,17 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
 export function turnPanel(target: HTMLElement, back = false) {
   const side = back ? -1 : 1;
   const from = origin;
+  // Step the mask in whole atlas cells. Interpolation scrolls across cuts.
   travel(
     target,
-    [
-      {
-        translate: side * 34 + "px 0",
-        opacity: 0.55,
-      },
-      { translate: "0 0", opacity: 1 },
-    ],
+    Array.from({ length: 7 }, (_, i) => ({
+      maskImage: 'url("/assets/ui/relicario/fracture.webp")',
+      maskSize: "100% 1600%",
+      maskPosition: "0 " + ((6 - i) * 100) / 15 + "%",
+      translate: side * (6 - i) * 4 + "px 0",
+      easing: "steps(1, end)",
+      opacity: 0.55 + 0.075 * i,
+    })),
     210,
   );
   if (!from || !from.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

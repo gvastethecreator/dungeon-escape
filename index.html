@@ -12,6 +12,7 @@
     <title>Dungeon Escape</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/styles/threshold.css" />
+    <link rel="preload" as="image" href="/assets/ui/relicario/fracture.webp" />
     <meta property="og:title" content="Dungeon Escape" />
     <meta
       property="og:description"
@@ -305,39 +306,17 @@
           Find the four keys
         </p>
 
-        <section class="play-vitals" aria-label="Health and dash or slide charge">
-          <div
-            class="health-orb"
-            role="meter"
-            aria-label="Health"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
-            aria-valuetext="100 health"
-            style="--fill: 100%"
-          >
-            <div id="resolve-fill" class="orb-air" aria-hidden="true"></div>
-            <div class="health-orb__splatter" aria-hidden="true"></div>
-            <output id="resolve-value" class="health-orb__value">100</output>
-          </div>
-          <div
-            id="dash-meter"
-            class="dash-meter"
-            role="meter"
-            aria-label="Dash and slide charge"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
-            aria-valuetext="Dash and slide ready"
-            style="--fill: 100%"
-          >
-            <span id="movement-name" aria-hidden="true"></span
-            ><span id="dash-state" aria-hidden="true">Ready</span>
-            <div class="dash-meter__track" aria-hidden="true">
-              <div id="dash-fill" class="dash-meter__fill"></div>
-            </div>
-          </div>
-        </section>
+        <canvas
+          id="heart"
+          class="play-vitals"
+          width="88"
+          height="124"
+          role="meter"
+          aria-label="Health"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="100"
+        ></canvas>
 
         <time id="run-timer" class="run-timer" datetime="PT0S" aria-label="Run time 00:00"
           >00:00</time
@@ -1498,7 +1477,16 @@
               <p id="end-leaderboard-delta">Comparing this run with the leaderboard.</p>
             </div>
           </dl>
-          <dl id="end-results" class="end-results" aria-label="Run details">
+          <button
+            id="end-details"
+            type="button"
+            aria-controls="end-results end-leaderboard-delta"
+            aria-expanded="false"
+            hidden
+          >
+            Run details +
+          </button>
+          <dl hidden id="end-results" class="end-results" aria-label="Run details">
             <div>
               <dt>Keys</dt>
               <dd id="end-keys">4 / 4</dd>
