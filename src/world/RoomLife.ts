@@ -1,6 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
-import type { FireTraces } from "./FireTraces";
+import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -369,6 +369,10 @@ export class RoomLife {
           ? 1
           : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), deep ? 14 : 12, deep ? 18.5 : 16);
         if (!fade) continue;
+        if (this.mood === "molten") {
+          moltenSeam(this.motes, x, z, yaw, reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain);
+          continue;
+        }
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(
           "seam",
@@ -379,7 +383,7 @@ export class RoomLife {
           0.32,
           yaw + 0.36 * sin(x + z * 3.7),
           0,
-          this.mood === "molten" ? 0xffab42 : 0xd59aff,
+          0xd59aff,
           reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain,
         );
         continue;

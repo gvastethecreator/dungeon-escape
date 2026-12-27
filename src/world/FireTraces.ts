@@ -7,6 +7,24 @@ import { isProtectedTraversalCell } from "./PropPlacement";
 import type { RoomMotes } from "./RoomMotes";
 import type { ScenePlace } from "./ScenePlaces";
 
+// Keep the ends thin and the central opening close to the light sample.
+export function moltenSeam(motes: RoomMotes, x: number, z: number, yaw: number, alpha: number) {
+  const bend = Math.sin(x + z * 3.7);
+  const span = 0.79 + 0.25 * Math.sin(x * 2.71 + z);
+  motes.add(
+    "seam",
+    x,
+    0.007,
+    z,
+    Math.sin(x * 3.7 + z) > 0 ? span : -span,
+    0.29 + 0.12 * bend,
+    yaw + 0.44 * bend,
+    0,
+    bend > 0 ? 0xffab42 : 0xff762f,
+    alpha,
+  );
+}
+
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
