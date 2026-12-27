@@ -1529,6 +1529,13 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
     }
   });
   if (gateTransitionPending) {
+    // TextureLoader reports the image before the browser necessarily decodes
+    // it. Do that off the draw path instead of blocking texSubImage2D.
+    const images = new Set<HTMLImageElement>();
+    for (const { image } of maps) {
+      if (image instanceof HTMLImageElement && image.complete) images.add(image);
+    }
+    await Promise.allSettled(Array.from(images, (image) => image.decode()));
     await waitAnimationFrames(1);
     if (!current()) return;
   }
@@ -1611,7 +1618,16 @@ function startRendererWarmup(
         // Frames during async compilation hide unequipped hands. Restore them
         // for the real depth pass before the first torch pickup.
         playView.setWarmupVisible(true);
-        povPost.warmup(renderer, scene, camera);
+        if (gateTransitionPending && webGlRenderer) {
+          // Both composite targets were primed at entry. Only scene data is new.
+          await povPost.primeNextFloor(
+            webGlRenderer,
+            scene,
+            camera,
+            () => waitAnimationFrames(1),
+            () => isCurrentRendererWarmup(sequence, trace),
+          );
+        } else povPost.warmup(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
         warmupError = error;
@@ -2509,6 +2525,7 @@ async function activateDungeon(
     programs: renderer.info.memory.programs ?? renderer.info.programs?.length ?? 0,
     residentFloorCount: 1,
   });
+  if (gateTransitionPending) await waitAnimationFrames(1);
   startRendererWarmup(warmupSequence, message, trace);
   if (persistBuild) {
     runHasStarted = true;

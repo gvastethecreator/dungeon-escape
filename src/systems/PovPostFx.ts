@@ -45,6 +45,15 @@ const FULLSCREEN_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
+function isDrawable(node: THREE.Object3D): boolean {
+  return (
+    node instanceof THREE.Mesh ||
+    node instanceof THREE.Sprite ||
+    node instanceof THREE.Line ||
+    node instanceof THREE.Points
+  );
+}
+
 function createPostTarget(depthBuffer: boolean): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
@@ -820,13 +829,7 @@ export class PovPostFx {
   ): Promise<void> {
     const draws: THREE.Object3D[] = [];
     scene.traverse((node) => {
-      if (
-        node instanceof THREE.Mesh ||
-        node instanceof THREE.Sprite ||
-        node instanceof THREE.Line ||
-        node instanceof THREE.Points
-      )
-        draws.push(node);
+      if (isDrawable(node)) draws.push(node);
     });
     // A traversal view avoids moving any nodes or gathering their lights twice.
     const batch = new THREE.Group();
@@ -854,6 +857,42 @@ export class PovPostFx {
       await nextFrame();
     }
     await Promise.all(pending);
+  }
+
+  // The stair worker covers the canvas. Programs are linked, but Three still
+  // creates buffers, bounds and uniform bindings on the first draw. Interleave
+  // the visible meshes so no single pass pays for a whole floor. Keep lights
+  // and parent visibility intact, and never leave modified layers across a yield.
+  async primeNextFloor(
+    gl: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    nextFrame: () => Promise<void>,
+    current: () => boolean,
+  ): Promise<void> {
+    const draws: THREE.Object3D[] = [];
+    scene.traverseVisible((node) => {
+      if (isDrawable(node)) draws.push(node);
+    });
+    const masks = new Int32Array(draws.length);
+    const slices = 4;
+    for (let pass = 0; pass < slices; pass++) {
+      await nextFrame();
+      if (!current()) return;
+      const previous = gl.getRenderTarget();
+      try {
+        for (let i = 0; i < draws.length; i++) {
+          masks[i] = draws[i]!.layers.mask;
+          if (i % slices !== pass) draws[i]!.layers.disableAll();
+        }
+        gl.setRenderTarget(this.enabled ? this.sceneTarget : null);
+        gl.render(scene, camera);
+      } finally {
+        for (let i = 0; i < draws.length; i++) draws[i]!.layers.mask = masks[i]!;
+        gl.setRenderTarget(previous);
+      }
+    }
+    this.resetCrtHistory();
   }
 
   /** Compile the scene for the same output target used by the live post pass. */
