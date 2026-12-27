@@ -33,3 +33,19 @@ export function hangingIce(piece: THREE.Object3D, beam: THREE.Object3D, i: numbe
   piece.rotation.set(Math.cos(a) * 0.08, a, Math.sin(a) * 0.135);
   return 0.13 + length * 0.46;
 }
+
+// Small splits use the parent shelf's facets, UVs and draw call.
+export function iceChips(variant: number) {
+  return Array.from({ length: 3 }, (_, i) => {
+    const a = variant * 1.63 + i * 0.42;
+    const radius = 0.72 + 0.12 * i;
+    return [
+      Math.sin(a) * radius,
+      Math.cos(a) * radius,
+      0.13 - i * 0.015,
+      0.095,
+      0.17 - i * 0.027,
+      0.027,
+    ] as const;
+  });
+}
