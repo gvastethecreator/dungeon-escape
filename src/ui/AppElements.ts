@@ -175,6 +175,7 @@ export const elements = {
   musicToggle: requireElement<HTMLButtonElement>("#music-toggle"),
   musicVolume: requireElement<HTMLInputElement>("#music-volume"),
   musicVolumeValue: requireElement<HTMLOutputElement>("#music-volume-value"),
+  playerLinesToggle: requireElement<HTMLButtonElement>("#player-lines-toggle"),
   effectsVolume: requireElement<HTMLInputElement>("#effects-volume"),
   effectsVolumeValue: requireElement<HTMLOutputElement>("#effects-volume-value"),
   lookSensitivity: requireElement<HTMLInputElement>("#look-sensitivity"),

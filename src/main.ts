@@ -1263,6 +1263,7 @@ function startPlayWithSeed(
   seed: string,
   options: { runSource?: RunSource } = {},
 ): Promise<RunIntroResult> {
+  audio.startPlayerRun();
   const normalizedSeed = seed.trim() || makeSeed();
   // Both New Game and Hall replays use the biome's campaign layout.
   if (options.runSource === "campaign" && forcedPlayMoodId)
@@ -1697,6 +1698,7 @@ function rebuildCurrentMap(): Promise<DungeonRuntimeState> {
 
 /** Rebuild the current seed from the pause menu (same as R while options open). */
 function restartCurrentMap(): void {
+  audio.startPlayerRun();
   void audio.unlock();
   pause.endTouch();
   resetCampaignClear();
@@ -2350,6 +2352,7 @@ async function activateDungeon(
         : undefined,
     );
   }
+  audio.preparePlayerLines(world.isShotgunEquipped, world.isPhoenixArmed);
   if (options.restore?.playerPose) syncDomainExplore();
   controller.setEnabled(canEnablePlayController());
   setEditorStatus(
@@ -3275,6 +3278,14 @@ function onMusicToggleClick(): void {
 }
 elements.musicToggle.addEventListener("click", onMusicToggleClick);
 elements.welcomeMusicToggle.addEventListener("click", onMusicToggleClick);
+function syncPlayerLinesToggle() {
+  setToggleValue(elements.playerLinesToggle, userSettings.playerLines, "ON", "OFF");
+}
+elements.playerLinesToggle.addEventListener("click", () => {
+  updateUserSettings({ playerLines: !userSettings.playerLines });
+  syncPlayerLinesToggle();
+});
+syncPlayerLinesToggle();
 elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
@@ -3608,6 +3619,8 @@ function stepRun(
       );
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    const shot = worldUpdate.shotgunFire;
+    if (shot?.hits) audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0);
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
@@ -3944,6 +3957,14 @@ function frame(now: number): void {
   }
   world.setMirrorReflection(reflected);
   syncSoundscape(now, delta, simulationActive, reflected);
+  audio.syncPlayerLines(
+    inWorld &&
+      userSettings.playerLines &&
+      !result.atExit &&
+      !powerMoment.inhaling &&
+      !(hurt.age < 1 && hurt.strength >= 0.7) &&
+      document.visibilityState === "visible",
+  );
   const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
   powerMoment.step(

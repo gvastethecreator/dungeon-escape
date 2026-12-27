@@ -267,7 +267,7 @@ function canBodyOccupy(
 }
 
 // Use the canonical body footprint, never the atlas padding or animated scale.
-function bodySize(kind: EnemyKind) {
+export function bodySize(kind: EnemyKind) {
   const { width, height } = ENEMY_ARCHETYPES[kind];
   const area = width * height;
   return area <= 1.26 ? "small" : area < 1.7 ? "medium" : "large";

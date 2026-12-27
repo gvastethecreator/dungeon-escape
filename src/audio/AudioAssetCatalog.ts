@@ -1,3 +1,4 @@
+import { shotgunLines, phoenixLines } from "./PlayerLines";
 import { MUSIC_ASSET_IDS, type MusicTrack } from "./AudioMusicPolicy";
 
 export type AudioCue =
@@ -268,6 +269,12 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
 const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "ambience-cave": { file: "ambience-cave.opus", group: "ambience", gain: 0.7 },
   ...buildBiomeSoundscapeAssets(),
+  ...Object.fromEntries(
+    [...shotgunLines, ...phoenixLines].map((id) => [
+      id,
+      { file: id + ".opus", group: "sfx" as const, gain: 0.52 },
+    ]),
+  ),
   "torch-crackle": {
     file: "torch-crackle.opus",
     group: "ambience",

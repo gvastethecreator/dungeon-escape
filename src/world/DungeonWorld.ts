@@ -130,7 +130,7 @@ import {
   type ResidentEnemyActor,
   type ResidentEnemyRuntime,
 } from "./ResidentEnemyRuntime";
-import { IDLE_ENEMY_SIM_RESULT, type EnemySimResult } from "./EnemySim";
+import { bodySize, IDLE_ENEMY_SIM_RESULT, type EnemySimResult } from "./EnemySim";
 
 import {
   clearStaticPropTemplateBatchCache,
@@ -199,6 +199,7 @@ export interface WorldUpdate {
   shotgunFire: {
     position: { x: number; y: number; z: number };
     hits: number;
+    bigKill: boolean;
     shells: number;
     pump: boolean;
   } | null;
@@ -388,6 +389,7 @@ export class DungeonWorld {
   private readonly shotgunFireScratch: NonNullable<WorldUpdate["shotgunFire"]> = {
     position: { x: 0, y: 0, z: 0 },
     hits: 0,
+    bigKill: false,
     shells: 0,
     pump: false,
   };
@@ -1502,6 +1504,7 @@ export class DungeonWorld {
     const runtime = this.activeEnemyRuntime;
     const impacts = this.shotgunImpactsScratch;
     this.closeShot = false;
+    this.shotgunFireScratch.bigKill = false;
     if (!runtime) {
       impacts.length = 0;
       return 0;
@@ -1518,6 +1521,7 @@ export class DungeonWorld {
       pose.phaseVisibility = enemy.phaseVisibility;
       pose.position.copy(enemy.position);
       if (!shotgunHitsEnemy(localOrigin, direction, pose)) continue;
+      if (enemy.pursuer || bodySize(enemy.kind) === "large") this.shotgunFireScratch.bigKill = true;
       if (localOrigin.distanceToSquared(enemy.position) < 16) this.closeShot = true;
       const impact = this.impactPool[hits];
       if (impact) {
