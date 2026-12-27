@@ -34,6 +34,37 @@ export function gateCollapse(dungeon: DungeonData, tile: number, batch: SceneGeo
   return { x, z, yaw };
 }
 
+// Leave the thick end of each broken lintel buried in the ceiling. A
+// splintered course shows through between the uneven ends of the break.
+export function brokenBeam(
+  batch: SceneGeometry,
+  x: number,
+  z: number,
+  yaw: number,
+  height: number,
+  id: number,
+) {
+  const frame = new Object3D(),
+    pose = new Object3D();
+  frame.position.set(x, height, z);
+  frame.rotation.y = yaw;
+  frame.updateMatrix();
+  const sign = id % 2 ? 1 : -1;
+  for (const side of [-1, 1]) {
+    pose.position.set(side * 0.94, -0.23, 0);
+    pose.rotation.set(0, Math.PI / 2, side === sign ? side * 0.19 : side * 0.06, "ZXY");
+    pose.scale.set(0.74, 0.8, side === sign ? 1.08 : 0.85);
+    pose.updateMatrix();
+    batch.append(salvagePart("lintel"), pose.matrix.premultiply(frame.matrix), 0xb5a59b);
+  }
+  pose.position.set(0.31 * sign, 0.026, 0.1);
+  pose.rotation.set(Math.PI, 0.31 * id, 0.18 * sign, "ZXY");
+  pose.scale.setScalar(0.71);
+  pose.updateMatrix();
+  batch.append(salvagePart("planks"), pose.matrix.premultiply(frame.matrix), 0x897466);
+  batch.endCell(x, z);
+}
+
 // Reuse the chipped contact mask. Successive stains spread and curl up the wall.
 export function smokeStain(
   marks: InstancedMesh,

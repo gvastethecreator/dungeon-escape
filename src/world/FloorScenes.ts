@@ -11,7 +11,7 @@ import { FloorLitter } from "./FloorLitter";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
-import { gateCollapse, smokeStain } from "./AshDamage";
+import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
@@ -442,7 +442,10 @@ export function dressFloor(floor: Floor) {
         debris.endCell(p.x, p.z);
         break;
       }
-      if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
+      if (room.width * room.height >= 30 || mood === "backrooms") {
+        if (mood === "ash") brokenBeam(props, x, z, yaw, floor.height, room.id);
+        else groups.hang(x, z, yaw, room.id);
+      }
       let fallenChair = mood === "backrooms" && kind !== "store" && kind !== "cell";
       for (const door of doors) {
         // Stagger the two low groups on opposite shoulders of the route.
