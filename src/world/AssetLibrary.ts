@@ -298,10 +298,20 @@ export class AssetLibrary {
     return this.biomeDoorSurface(mood).albedo;
   }
   /**
-   * One shared 7x4 v2 atlas per biome. Individual prop geometries remap their
+   * One shared atlas per biome (3x3 for Ancient models). Geometries remap their
    * UVs to a slot, avoiding 28 full-atlas texture uploads for one mood.
    */
   biomeSpriteDecorAtlas(mood: DungeonMoodId): THREE.Texture {
+    if (mood === "ancient") {
+      const map = this.atlasFrame("/assets/textures/ancient-masonry.webp", [880, 784], {
+        x: 0,
+        y: 0,
+        w: 880,
+        h: 784,
+      });
+      if (!sheets.has(map)) this.attachRelief(map, "ancient-finish.webp");
+      return map;
+    }
     const map = this.atlasFrame(biomeSpriteDecorTextureUrl(mood), BIOME_SPRITE_DECOR_ATLAS_SIZE, {
       x: 0,
       y: 0,

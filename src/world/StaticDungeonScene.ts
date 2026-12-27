@@ -50,7 +50,7 @@ import type {
   GridCell,
 } from "../dungeon/types";
 import type { LocalLightGrid } from "./LocalLightGrid";
-import { AssetLibrary } from "./AssetLibrary";
+import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
   lightRoomProp,
   createBiomeFloorSpriteMaterial,
@@ -124,7 +124,12 @@ import {
 } from "./ShotgunFactory";
 import { spreadDepthFractions, type FloorFreePowerKind } from "../game/BiomeLootPlan";
 import { addBoltedCeilingMount } from "./ImageSculptedHangingKit";
-import { createCobwebGeometry, createCobwebMaterial, createHanging } from "./AtmospherePropsKit";
+import {
+  createBonePile,
+  createCobwebGeometry,
+  createCobwebMaterial,
+  createHanging,
+} from "./AtmospherePropsKit";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { FIRE_LIGHT_TUNING, MAX_DYNAMIC_FIRE_LIGHTS } from "../systems/LightTuning";
@@ -157,6 +162,7 @@ import {
 } from "./KeyPlacement";
 import { createLiquidSectionKit, type LiquidSectionKit } from "./LiquidSectionKit";
 import { getBiomeDecorationProfile } from "./BiomeDecorationProfile";
+import { AncientProps, ancientRoomLimit, ancientRooms } from "./AncientProps";
 import { biomeSpriteDecorCatalog } from "./BiomeSpriteDecorCatalogs.generated";
 import {
   type BiomeSpriteDecorDefinition,
@@ -782,7 +788,7 @@ export class StaticDungeonScene {
       yield;
       yield* prepareKeyAtlas(inlay[mood.id]);
       const placeSupplies = yield* this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
-      this.commitStaticContactShadows();
+      if (mood.id !== "ancient") this.commitStaticContactShadows();
       yield;
       yield* this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
@@ -802,6 +808,7 @@ export class StaticDungeonScene {
         );
         if (this.watchers) this.add(this.watchers.group);
       }
+      if (mood.id === "ancient") this.commitStaticContactShadows();
       yield;
       tintResidentLights(
         mood,
@@ -2588,15 +2595,11 @@ export class StaticDungeonScene {
 
   private chainIron(): THREE.MeshStandardMaterial {
     return getDungeonMaterialVariant(this.materials.iron, "ancient-chain", (iron) => {
-      // The dark iron map catches grazing light through the links' actual
-      // normals. Only the faint oxide remains on the unlit side.
-      iron.color.setHex(0xc1e2ff).multiplyScalar(4.2);
-      iron.emissive.setHex(0x818795);
-      iron.emissiveMap = iron.map;
-      iron.emissiveIntensity = 0.17;
-      iron.metalness = 0.24;
-      iron.roughness = 0.38;
-      iron.envMapIntensity = 0.84;
+      iron.color.setHex(0x83a5c2);
+      iron.emissiveIntensity = 0;
+      iron.metalness = 0.48;
+      iron.roughness = 0.69;
+      iron.envMapIntensity = 0.46;
     });
   }
 
@@ -2973,6 +2976,72 @@ export class StaticDungeonScene {
     selectedCeilings.forEach(({ cell }) =>
       placementOverlay.mark(cell.x, cell.y, FloorOccupancyBit.CeilingDecoration),
     );
+
+    if (this.activeMood.id === "ancient") {
+      const runtime = this.requireCurrentResidentFloor("Ancient props");
+      const material = new THREE.MeshStandardMaterial({
+        map: atlas,
+        // G and B hold roughness and exposed metal. Both are linear data.
+        roughness: 1,
+        metalness: 1,
+        roughnessMap: spriteRelief(atlas),
+        metalnessMap: spriteRelief(atlas),
+      });
+      const lit = this.litProp(material);
+      const set = new AncientProps(lit, (mesh) => this.add(mesh));
+      runtime.fixedSceneEffects.ancient = set;
+      // One wall bay per scene. Keep furniture out of protected routes and
+      // keep the near edge of every solid inside its reserved tile.
+      let furnished = 0;
+      let count = 0;
+      for (const room of rooms) {
+        if (furnished >= ancientRoomLimit) break;
+        const candidate = wallCandidates.find(
+          ({ seat, roomId, corridor }) =>
+            !corridor &&
+            roomId === room.id &&
+            !occupancy.hasAny(seat.cell.x, seat.cell.y, occupiedBits),
+        );
+        if (!candidate) continue;
+        const { seat } = candidate;
+        const theme = ancientRooms[((dungeon.seedHash >>> 0) + furnished++) % ancientRooms.length]!;
+        const p = gridToWorld(dungeon, seat.cell, this.tileSize);
+        const yaw = facingRotation(seat.intoDx, seat.intoDy);
+        const offset = wallHugWorldOffset(seat.intoDx, seat.intoDy, this.tileSize, 0);
+        const x = p.x + offset.x,
+          z = p.z + offset.z;
+        count += set.furnish(theme, x, z, yaw, this.wallHeight, (bounds) =>
+          this.registerSolidBounds(bounds, seat.cell),
+        );
+        this.reserveWallObjectCell(seat.cell);
+        if (theme.pieces.some((piece) => piece.mount === "ceiling"))
+          this.reserveCeilingObjectCell(seat.cell);
+        if (theme.bones) {
+          const bones = createBonePile(this.materials, room.id);
+          bones.scale.setScalar(theme.bones.scale);
+          bones.rotation.y = yaw + theme.bones.yaw;
+          bones.position.set(
+            x + seat.intoDx * theme.bones.z + seat.intoDy * theme.bones.x,
+            0,
+            z + seat.intoDy * theme.bones.z - seat.intoDx * theme.bones.x,
+          );
+          this.add(bones);
+          count++;
+        }
+      }
+      set.addWebs(
+        createCobwebGeometry(1),
+        createCobwebMaterial(this.activeMood.dustColor, 0.41, 1),
+        this.wallHeight,
+      );
+
+      set.addContact(this.getStaticContactShadowTexture());
+      set.addCeilingHaze(runtime.ambientBeams, this.wallHeight);
+      selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
+      selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
+      this.stats.props += count;
+      return;
+    }
 
     const wallPlacements = selectedWalls.slice(0, wallBudget).map((candidate, index) => ({
       ...candidate,

@@ -1,3 +1,4 @@
+import type { AncientProps } from "./AncientProps";
 import { flameStrength, tubeStrength } from "../systems/LivingLight";
 import * as THREE from "three";
 
@@ -20,6 +21,7 @@ export interface FixedSceneEffectsFrame {
   reducedMotion?: boolean;
   vortex?: number;
   gateDraft?: number;
+  shot?: number;
   phoenixAge?: number;
   moodId?: string;
   delta: number;
@@ -55,6 +57,7 @@ const BIOME_SPRITE_FULL_UPDATE_DISTANCE = 14;
 const BIOME_SPRITE_STAGGER = 3;
 
 export class FixedSceneEffects {
+  ancient?: AncientProps;
   private readonly previousViewer = new THREE.Vector3();
   private readonly airflow = new THREE.Vector3();
   private readonly draft = new THREE.Vector3();
@@ -102,6 +105,13 @@ export class FixedSceneEffects {
       this.diagnostics.lastUncannyWallInstances = frame.uncannyWallRuntime.mesh.count;
     }
     if (frame.viewerPosition) {
+      this.ancient?.update(
+        frame.viewerPosition,
+        frame.delta,
+        frame.elapsed,
+        frame.shot ?? 0,
+        !!frame.reducedMotion,
+      );
       this.ceilingSpritePhase = (this.ceilingSpritePhase + 1) % BIOME_SPRITE_STAGGER;
       this.updateCeilingSprites(frame.ceilingSprites, frame.viewerPosition, frame.elapsed);
     }
@@ -148,6 +158,7 @@ export class FixedSceneEffects {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.ancient = undefined;
     this.fireDistances = new Float32Array(0);
     this.ceilingSpritePhase = 0;
   }

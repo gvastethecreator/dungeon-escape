@@ -1730,6 +1730,7 @@ export class DungeonWorld {
       updatePropGaze(runtime.root, viewer, ambientDelta);
       runtime.hazardTileSystem?.update(delta, viewer);
       runtime.fixedSceneEffects.update({
+        shot: this.shotgunFlash,
         reducedMotion: this.reducedMotion,
         moodId: this.activeMood.id,
         delta: ambientDelta,
