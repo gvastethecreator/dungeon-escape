@@ -8,7 +8,7 @@ import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
-import { gateVotives, LivingGrowth } from "./LivingGrowth";
+import { LivingGrowth } from "./LivingGrowth";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -350,7 +350,11 @@ export function dressFloor(floor: Floor) {
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
     const scene = abandonedPlace(props, place, mood, variant, anchor.matrix, layout, againstWall);
     if (mood === "fungal" && !entry)
-      effects.growth?.furnishings(anchor.matrix, variant, kind === "altar" ? scene.bounds[0] : undefined);
+      effects.growth?.furnishings(
+        anchor.matrix,
+        variant,
+        kind === "altar" ? scene.bounds[0] : undefined,
+      );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     anchor.userData.wicks = scene.wicks;
@@ -498,9 +502,10 @@ export function dressFloor(floor: Floor) {
         }
       }
   }
-  if (mood === "fungal") effects.growth?.gate(dungeon, tile);
-  if (effects.growth) floor.add(effects.growth.build());
-  if (mood === "verdant") gateVotives(dungeon, tile, props, floor.site);
+  if (effects.growth) {
+    effects.growth.gate(dungeon, tile, props, floor.site);
+    floor.add(effects.growth.build());
+  }
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

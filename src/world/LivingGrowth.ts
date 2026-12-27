@@ -52,15 +52,12 @@ function bracket() {
 }
 
 // Leave the smaller stubs cold. Read the tallest wick from the scanned wax.
-export function gateVotives(
-  dungeon: DungeonData,
-  tile: number,
+function gateVotives(
+  gate: THREE.Matrix4,
+  yaw: number,
   props: SceneGeometry,
   site: (place: ScenePlace, object: THREE.Object3D) => void,
 ) {
-  const { yaw } = gateApproach(dungeon);
-  const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
-  const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
   const wax = salvagePart("candles"),
     p = wax.getAttribute("position");
   const tip = new THREE.Vector3();
@@ -75,7 +72,7 @@ export function gateVotives(
     anchor.userData.wicks = [tip];
     site({ kind: "table", x: anchor.position.x, z: anchor.position.z, yaw }, anchor);
   }
-  props.endCell(x, z);
+  props.endCell(gate.elements[12], gate.elements[14]);
 }
 
 export class LivingGrowth {
@@ -262,10 +259,27 @@ export class LivingGrowth {
     this.shelves(wall(0.36, 0.12), 0.14, 2);
   }
 
-  gate(dungeon: DungeonData, tile: number) {
+  gate(
+    dungeon: DungeonData,
+    tile: number,
+    props: SceneGeometry,
+    site: (place: ScenePlace, object: THREE.Object3D) => void,
+  ) {
     const { yaw } = gateApproach(dungeon);
     const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
     const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    if (this.mood === "verdant") {
+      gateVotives(gate, yaw, props, site);
+      for (const side of [-1, 1]) {
+        const ledge = (u: number, y: number) =>
+          new THREE.Matrix4().makeTranslation(side * u, y, 0.64).premultiply(gate);
+        this.ivy(ledge(1.73, 1.97), side < 0 ? 1.1 : 1.61, -0.1 * side);
+        this.ivy(ledge(1.68, 1.97), 0.77, side * 0.18);
+        this.ivy(ledge(1.43, 0.35), 0.32, side * 0.51);
+        this.ivy(ledge(1.51, 0.006), 0.69, side * 0.8, -Math.PI / 2);
+      }
+      return;
+    }
     for (const side of [-1, 1]) {
       const base = new THREE.Matrix4().makeTranslation(side * 1.61, 0.013, 0.69).premultiply(gate);
       this.rosette(base, side < 0 ? 0.19 : 0.26);
