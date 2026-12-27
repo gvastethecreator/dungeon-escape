@@ -1,5 +1,6 @@
 import { dressFloor } from "./FloorScenes";
 import { coldOpenings } from "./ColdOpenings";
+import { hangingIce } from "./FrostDetail";
 import { reclaimed } from "./RoomGroups";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
@@ -2797,12 +2798,7 @@ export class StaticDungeonScene {
         piece.rotation.y = a;
         piece.scale.set(0.026 + size, 0.012 + size * 0.33, 0.009 + size * 0.45);
       } else if (id === "frost") {
-        const length = 0.08 + size * 6;
-        piece.position.set(t * 0.089, -length * 0.42, Math.cos(a) * 0.085);
-        piece.scale.set(0.035 + size, length, 0.034 + size);
-        piece.rotation.z = Math.sin(a) * 0.095;
-        piece.rotation.y = a;
-        source.setColorAt(i, new THREE.Color().setScalar(0.043 + size * 4.8));
+        source.setColorAt(i, new THREE.Color().setScalar(hangingIce(piece, beam, i, t)));
       } else {
         const spike = id === "obsidian";
         const radius = id === "grim" ? 0.32 : id === "fungal" ? r * 1.6 : r;

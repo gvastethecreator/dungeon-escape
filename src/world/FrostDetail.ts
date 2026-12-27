@@ -14,3 +14,22 @@ export function frostRime(g: THREE.BufferGeometry) {
     c.setXYZ(i, c.getX(i) + 0.51 * rim, c.getY(i) + 1.04 * rim, c.getZ(i) + 1.52 * rim);
   }
 }
+
+// Long ice at one end of the fracture, then a shorter branching row.
+// Bury each root in the ceiling even on the shortest tilted needles.
+export function hangingIce(piece: THREE.Object3D, beam: THREE.Object3D, i: number, t: number) {
+  const phase = beam.position.x * 3.17 + beam.position.z * 7.29;
+  const a = phase + i * 2.4;
+  const fork = i % 4 === 1;
+  const taper = 1 - Math.abs(t - 2.6 * Math.sin(phase)) * 0.079;
+  const length = 0.14 + taper * (0.27 + 0.21 * Math.cos(a)) * (fork ? 0.66 : 1.12);
+  const w = 0.027 + length * 0.135;
+  const x = t * 0.089;
+  const z = (fork ? 0.13 : -0.02) + 0.047 * Math.cos(2 * a) + 0.19 * x * x;
+  const c = Math.cos(beam.rotation.y),
+    s = Math.sin(beam.rotation.y);
+  piece.position.set(x * c + z * s, 0.05 - length * 0.5, z * c - x * s);
+  piece.scale.set(w, length, w * (0.82 + 0.17 * Math.sin(a)));
+  piece.rotation.set(Math.cos(a) * 0.08, a, Math.sin(a) * 0.135);
+  return 0.13 + length * 0.46;
+}
