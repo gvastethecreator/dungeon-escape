@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createPassage } from "./GateTunnel";
-import type { BiomeSurfaceTextures } from "./AssetLibrary";
+
 import type { BiomeId } from "../systems/BiomeIdentity";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { inlay } from "./KeyKit";
@@ -24,11 +24,10 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   root.name = "Descent gate";
   root.add(tunnel.root);
   root.userData.tunnel = tunnel;
-  root.userData.destination = (final: boolean, surfaces: BiomeSurfaceTextures, tint: number) =>
-    tunnel.configure(final, surfaces, tint);
   stone.push(box(3.84, 4.4, 0.08, 0, 2.2, -1.13), box(2.32, 0.91, 1.4, 0, 3.94, -0.4));
   const eye = new THREE.MeshStandardMaterial({
     color: 0xc78649,
+    map: m.iron.map,
     emissive: lightColor,
     emissiveIntensity: 1.7,
     roughness: 0.77,
@@ -70,18 +69,33 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
       arch.push(box(0.9, y === 0.19 ? 0.38 : 0.138, 1.81, side * 1.53, y, -0.24));
     for (let j = 0; j < 3; j++)
       stone.push(box(0.83, 0.21, 1.72, side * (1.62 + 0.17 * j), 3.75 + j * 0.2, -0.29));
-    for (let j = 0; j < 3; j++)
-      for (let row = 0; row < 8; row++)
-        stone.push(box(0.615, 0.539, 0.07, side * (0.32 + j * 0.63), 0.275 + row * 0.55, -1.15));
   }
-  root.add(batch(stone, wall ?? m.stone), batch(arch, m.stone));
+  // Map each voussoir to a different patch of the wall. A worn corner and
+  // slightly different courses keep the radial joints visible in torchlight.
+  for (const [index, block] of arch.entries()) {
+    const uv = block.getAttribute("uv");
+    const pos = block.getAttribute("position");
+    for (let j = 0; j < pos.count; j++) {
+      const x = pos.getX(j),
+        y = pos.getY(j);
+      pos.setZ(j, pos.getZ(j) + 0.027 * Math.sin(x * 19 + y * 8));
+      uv.setXY(
+        j,
+        0.36 * uv.getX(j) + ((index * 0.21) % 0.63),
+        0.32 * uv.getY(j) + ((index * 0.31) % 0.67),
+      );
+    }
+  }
+  const frame = batch([...stone, ...arch], wall ?? m.stone);
+  frame.name = "Vaulted masonry";
+  root.add(frame);
   const leaf = new THREE.Group();
   leaf.name = "Portcullis";
   root.add(leaf);
   for (let i = -3; i <= 3; i++) {
     const x = i * 0.323;
     iron.push(
-      box(0.088, 3.22, 0.115, x, 1.93, 0.01),
+      box(0.102, 3.22, 0.115, x, 1.93, 0.01),
       new THREE.ConeGeometry(0.118, 0.38, 4).rotateX(Math.PI).translate(x, 0.2, 0.01),
     );
     for (const y of [0.67, 2.44]) trim.push(box(0.064, 0.064, 0.056, x, y, 0.169));
@@ -116,9 +130,20 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
         .translate(0.345 * Math.sin(a), 1.56 + 0.345 * Math.cos(a), 0.27),
     );
   }
-  seal.push(new THREE.SphereGeometry(0.22, 14, 6).scale(1, 0.58, 0.29).translate(0, 1.56, 0.234));
+  seal.push(new THREE.SphereGeometry(0.196, 12, 5).scale(1, 0.48, 0.29).translate(0, 1.56, 0.234));
   iron.push(new THREE.SphereGeometry(0.068, 8, 5).scale(0.74, 1.6, 0.47).translate(0, 1.56, 0.294));
-  const panel = batch(iron, m.iron);
+  const rust = m.iron.clone();
+  rust.userData.sharedDungeonMaterial = false;
+  rust.vertexColors = true;
+  rust.metalness = 0.43;
+  const panel = batch(iron, rust);
+  const pos = panel.geometry.getAttribute("position");
+  const patina = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  for (let j = 0; j < pos.count; j++) {
+    const ox = 0.5 + 0.5 * Math.sin(41 * pos.getX(j) + 7 * pos.getY(j));
+    patina.setXYZ(j, 1.3 + 1.8 * ox, 1.48 - 0.41 * ox, 1.4 - ox);
+  }
+  panel.geometry.setAttribute("color", patina);
   panel.name = "Forged bars";
   leaf.add(panel, batch(trim, m.brass), batch(seal, eye));
   // Each bow turns about its own shaft. Bake the six local movements into
@@ -141,8 +166,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   const metal = m.brass.clone();
   metal.userData.sharedDungeonMaterial = false;
   metal.vertexColors = true;
-  metal.emissive.set(0x372010);
-  metal.emissiveIntensity = 0.42;
+  metal.emissive.set(0);
   const mechanism = batch(parts, metal);
   const geo = mechanism.geometry;
   const positions = geo.getAttribute("position"),
@@ -152,15 +176,7 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
   const colors = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
   geo.setAttribute("color", colors);
   const offsets = [0];
-  for (const [i, g] of parts.entries()) {
-    const start = offsets[i]!,
-      end = start + g.getAttribute("position").count;
-    const color = new THREE.Color(
-      [0xfff5cd, 0xaccfff, 0xff5945, 0xffcc45][i] ?? 0xffdf98,
-    ).multiplyScalar(2.5);
-    for (let j = start; j < end; j++) colors.setXYZ(j, color.r, color.g, color.b);
-    offsets.push(end);
-  }
+  for (const g of parts) offsets.push(offsets.at(-1)! + g.getAttribute("position").count);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.56, 0.4), 2);
   leaf.add(mechanism);
   const v = new THREE.Vector3();
@@ -180,8 +196,8 @@ export function createGate(biome: BiomeId, m: DungeonMaterials, wall?: THREE.Mes
         : side * (0.51 * ease(t, 1.28 + (i - 4) * 0.12, 1.48 + (i - 4) * 0.12));
       const y = key ? (i < 2 ? 2.02 : 1.1) : i === 4 ? 2.44 : 0.67;
       const z = key ? 0.49 + (calm ? 0 : 0.58) * (1 - ease(age, 0, 0.23)) : 0.265;
+      const pulse = key ? Math.max(0, 1 - Math.abs(age - 0.31) * 6) : 0;
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
-        const pulse = key ? Math.max(0, 1 - Math.abs(age - 0.31) * 6) : 0;
         colors.setXYZ(j, 1.8 + pulse * 46, 1.2 + pulse * 21, 0.8 + pulse * 6);
         v.fromBufferAttribute(original, j);
         positions.setXYZ(

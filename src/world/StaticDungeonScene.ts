@@ -3511,6 +3511,12 @@ export class StaticDungeonScene {
     this.handles.entryHatch = hatch;
     const entranceLight = new THREE.PointLight(0x777b7c, 7, 9, 2.4);
     entranceLight.position.set(entrance.x, 1.7, entrance.z);
+    if (mood.id === "molten") {
+      entranceLight.userData.hatch = true;
+      entranceLight.color.setHex(0xffb576);
+      entranceLight.intensity = 17;
+      entranceLight.position.y = 2.85;
+    }
 
     const gateVisual = createGate(mood.id, this.materials, this.surfaceMaterials.corridor.wall);
     const gate = gateVisual.root;

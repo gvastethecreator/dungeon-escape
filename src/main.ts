@@ -1,3 +1,5 @@
+import { prepareKeyAtlas } from "./world/KeyForge";
+import { inlay } from "./world/KeyKit";
 import { GateWalk } from "./player/GateWalk";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
@@ -590,7 +592,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       toggleMap(false);
       pause.suppressOnUnlock = true;
     }
-    if (mapRebuildPending) return;
+    if (mapRebuildPending && !walk.active) return;
     pause.onLockChange(locked, locked ? COPY.status.exploring(controls.actionLabel) : message);
   },
 });
@@ -603,7 +605,7 @@ const pause = new PauseSession({
       return engineMode;
     },
     get playing() {
-      return !mapRebuildPending && (walk.active || playRuntime.state().runMode === "playing");
+      return walk.active || (!mapRebuildPending && playRuntime.state().runMode === "playing");
     },
     get kicker() {
       return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;
@@ -1101,6 +1103,7 @@ function setRunIntroStatus(statusText: string): void {
 /** True when a load cover is up so yielding cannot flash the unfinished scene. */
 function isMapLoadCovered(): boolean {
   return (
+    gateTransitionPending ||
     isSceneFadeCovering() ||
     isRunIntroActive() ||
     elements.welcomeScreen.getAttribute("aria-busy") === "true"
@@ -1566,6 +1569,7 @@ function startRendererWarmup(
         // for the real depth pass before the first torch pickup.
         playView.setWarmupVisible(true);
         povPost.warmup(renderer, scene, camera);
+        if (passage) povPost.render(renderer, passage.scene, walk.camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
         warmupError = error;
@@ -1581,6 +1585,7 @@ function startRendererWarmup(
           if (!isCurrentRendererWarmup(sequence, trace)) return;
           const frameStart = performance.now();
           povPost.render(renderer, scene, camera);
+          if (passage) povPost.render(renderer, passage.scene, walk.camera);
           await renderer.backend?.device?.queue.onSubmittedWorkDone();
           warmupWorkMs += performance.now() - frameStart;
           if (isCurrentRendererWarmup(sequence, trace)) trace?.markFirstUsableFrame();
@@ -1620,6 +1625,7 @@ function startRendererWarmup(
 
 function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
+  prepareDescent();
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   showObjectiveBanner(
@@ -1667,16 +1673,11 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
-  walk.active = false;
-  if (!gateTransitionPending) delete elements.shell.dataset.crossing;
-  if (engineMode === "play" && !welcomeOpen && !gateTransitionPending) setMusicBed("descent");
+  cancelWalk();
+  if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    const cover = gateTransitionPending
-      ? { durationMs: 290, showLoader: false }
-      : deathBlood.running
-        ? { instant: true, showLoader: false }
-        : { durationMs: 180 };
+    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
     await setSceneFadeOpaque(true, cover);
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
@@ -1719,8 +1720,7 @@ function restartCurrentMap(): void {
 
 /** Leave play and open the welcome screen without wiping the continue save. */
 function returnToMainScreen(): void {
-  walk.active = false;
-  delete elements.shell.dataset.crossing;
+  cancelWalk();
   runIntroDirector.cancel();
   void audio.unlock();
   pause.endTouch();
@@ -2287,10 +2287,12 @@ async function activateDungeon(
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
   const yieldIfCovered = async (): Promise<void> => {
-    if (isMapLoadCovered()) await yieldMapLoadFrame();
+    if (gateTransitionPending) await waitAnimationFrames(1);
+    else if (isMapLoadCovered()) await yieldMapLoadFrame();
   };
 
   clearThreat();
+  preparedDescent = undefined;
   dungeon = nextDungeon;
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -2433,6 +2435,7 @@ async function buildDungeon(
     restore?: RunResumeActivationPlan;
     params?: Readonly<DungeonParams>;
     activeFloor?: number;
+    prepared?: Promise<DungeonData>;
   } = {},
   trace?: DungeonLoadTrace,
 ): Promise<DungeonRuntimeState> {
@@ -2462,7 +2465,9 @@ async function buildDungeon(
         0,
         options.restore?.generation.activeFloor ?? options.activeFloor ?? 0,
       );
-      if (undercroftMap) {
+      if (options.prepared) {
+        generated = await options.prepared;
+      } else if (undercroftMap) {
         generated = importMap(exportMap(undercroftMap)).present.dungeon;
       } else {
         const moodId =
@@ -3343,10 +3348,10 @@ const playInput = bindPlayInput({
       return engineMode;
     },
     get rebuilding() {
-      return mapRebuildPending;
+      return mapRebuildPending && !walk.active;
     },
     get playable() {
-      return canEnablePlayController();
+      return walk.active ? !pause.open : canEnablePlayController();
     },
     get mapExpanded() {
       return mapExpanded;
@@ -3378,69 +3383,97 @@ function destinationMood() {
   return floor && floor.index + 1 < floor.count ? mood : (nextBiomeId(mood) ?? mood);
 }
 
-function crossed(final: boolean) {
-  mapper.releaseAll();
-  if (final) {
-    delete elements.shell.dataset.crossing;
-    showEndOverlay("won");
-  } else {
-    // Keep the last rendered view of the passage during the map swap. Read
-    // this frame before the renderer can discard its drawing buffer.
-    const passage = document.createElement("canvas");
-    passage.className = "gate-passage";
-    passage.width = elements.scene.width;
-    passage.height = elements.scene.height;
-    passage.getContext("2d")!.drawImage(elements.scene, 0, 0);
-    elements.sceneFade.prepend(passage);
-    void descendFloor().finally(() => {
-      delete elements.shell.dataset.crossing;
-      passage.remove();
-    });
+let preparedDescent: ReturnType<typeof planDescent> | undefined;
+let passage: ReturnType<DungeonWorld["enterPassage"]> | undefined;
+let nextFloorReady = false;
+
+function planDescent(source: DungeonData) {
+  const current = resolveActiveMood(source).id;
+  const mood = destinationMood();
+  const changingBiome = mood !== current;
+  const rootSeed = changingBiome ? makeSeed() : (source.floor?.rootSeed ?? source.seed);
+  const activeFloor = changingBiome ? 0 : (source.floor?.index ?? 0) + 1;
+  const params = changingBiome ? biomeCampaignParams(mood) : generationParams;
+  const prepared = generateDungeonBuildWithYield(
+    { seed: rootSeed, params, activeFloor, floorCount: biomeCampaignFloorCount(mood) },
+    yieldMapLoadFrame,
+  ).then(async (build) => {
+    // Paint the next key textures in slices without installing its map.
+    const atlas = prepareKeyAtlas(inlay[mood]);
+    while (source === dungeon && !atlas.next().done) await yieldToEventLoop();
+    return build.dungeon;
+  });
+  return { source, current, mood, rootSeed, activeFloor, params, prepared };
+}
+
+function prepareDescent() {
+  if (!dungeon || openGateLeadsToEscape() || preparedDescent?.source === dungeon) return;
+  const plan = planDescent(dungeon);
+  preparedDescent = plan;
+  void plan.prepared.catch((error) => {
+    if (preparedDescent === plan) preparedDescent = undefined;
+    console.error("Gate preparation failed", error);
+  });
+}
+
+// The player has cleared the grille. Only now may the old world be released.
+// Keep the stair and its camera independent until the first usable frame.
+async function descendFloor() {
+  prepareDescent();
+  const plan = preparedDescent;
+  const resume = captureLocalRunResume();
+  if (!plan || !resume) throw new Error("Missing gate descent state");
+  const { current, mood, rootSeed, activeFloor, params, prepared } = plan;
+  const restore = planGateDescentRestore(currentDomainSave(), resume, {
+    rootSeed,
+    activeFloor,
+    campaignBiomeId: mood,
+  });
+  gateTransitionPending = true;
+  mapRebuildPending = true;
+  controller.setEnabled(false);
+  if (current !== mood) {
+    recordCampaignBiomeClear(current);
+    forcedPlayMoodId = mood;
+  }
+  await buildDungeon(rootSeed, { restore, params, prepared });
+  await waitForRendererWarmup(10_000);
+}
+
+function releasePassage() {
+  passage?.dispose();
+  passage = undefined;
+  nextFloorReady = false;
+  delete elements.shell.dataset.crossing;
+}
+
+function cancelWalk() {
+  walk.active = false;
+  if (passage) {
+    if (gateTransitionPending) mapRebuildPending = gateTransitionPending = false;
+    releasePassage();
+    elements.sceneFade.style.opacity = "";
+    elements.sceneFade.style.background = "";
+    void setSceneFadeOpaque(false, { instant: true });
   }
 }
 
-async function descendFloor(): Promise<DungeonRuntimeState> {
-  if (gateTransitionPending || mapRebuildPending || !dungeon) return getRuntimeState();
-  const currentDungeon = dungeon;
-  const currentMoodId = resolveActiveMood(currentDungeon).id;
-  const floorIndex = currentDungeon.floor?.index ?? 0;
-  const floorCount = currentDungeon.floor?.count ?? biomeCampaignFloorCount(currentMoodId);
-  const nextFloorIndex =
-    runSource === "campaign" && floorIndex + 1 < floorCount ? floorIndex + 1 : null;
-  const nextBiome =
-    runSource === "campaign" && nextFloorIndex === null ? nextBiomeId(currentMoodId) : null;
-  if (nextFloorIndex === null && !nextBiome) return getRuntimeState();
-  const resume = captureLocalRunResume();
-  if (!resume) return getRuntimeState();
-  const domain = currentDomainSave();
-  gateTransitionPending = true;
-  try {
-    await rebuildDungeonCovered(async () => {
-      if (nextFloorIndex !== null) {
-        const rootSeed = currentDungeon.floor?.rootSeed ?? currentDungeon.seed;
-        const restore = planGateDescentRestore(domain, resume, {
-          rootSeed,
-          activeFloor: nextFloorIndex,
-          campaignBiomeId: currentMoodId,
-        });
-        await buildDungeon(rootSeed, { restore });
-      } else if (nextBiome) {
-        recordCampaignBiomeClear(currentMoodId);
-        forcedPlayMoodId = nextBiome;
-        setGenerationParams(biomeCampaignParams(nextBiome));
-        const rootSeed = makeSeed();
-        const restore = planGateDescentRestore(domain, resume, {
-          rootSeed,
-          activeFloor: 0,
-          campaignBiomeId: nextBiome,
-        });
-        await buildDungeon(rootSeed, { restore });
-      }
-    });
-  } finally {
-    gateTransitionPending = false;
-  }
-  return getRuntimeState();
+function crossed(final: boolean) {
+  mapper.releaseAll();
+  releasePassage();
+  const fade = elements.sceneFade;
+  void setSceneFadeOpaque(true, { instant: true, showLoader: false });
+  fade.style.opacity = "";
+  if (final) showEndOverlay("won");
+  void setSceneFadeOpaque(false, { durationMs: final ? 410 : 200 }).finally(() => {
+    fade.style.background = "";
+    if (!final) {
+      gateTransitionPending = false;
+      mapRebuildPending = false;
+      playInput.finishRebuild();
+      controller.setEnabled(canEnablePlayController());
+    }
+  });
 }
 
 const api: DungeonEngineApi = {
@@ -3725,6 +3758,7 @@ function stepRun(
       setMusicBed("lose");
       deathBlood.start(hurt.source.x);
     } else if (worldUpdate.gateDescent) {
+      if (state.runMode !== "won") prepareDescent();
       walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
       elements.shell.dataset.crossing = "true";
       elements.interactionPrompt.hidden = true;
@@ -3853,6 +3887,51 @@ function frame(now: number): void {
     ),
   );
   const inputFrame = playInput.update(delta);
+  if (walk.active) {
+    const running = !pause.open && !document.hidden && !!inputFrame;
+    const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
+    const { t, clock, cover, step, shut } = walk.step(
+      walk.camera,
+      running ? THREE.MathUtils.clamp(rawFrameGapMs / 1000, 0, 0.22) : 0,
+      reducedMotion,
+      running && skip,
+      walk.final || nextFloorReady,
+    );
+    if (!passage && t >= 0.29) {
+      passage = world.enterPassage();
+      if (!walk.final) {
+        const current = passage;
+        setMusicBed(musicTrackForBiome(destinationMood(), { gateOpen: false }));
+        void descendFloor()
+          .then(() => {
+            if (current === passage) nextFloorReady = true;
+          })
+          .catch((error) => {
+            console.error("Dungeon descent failed", error);
+            cancelWalk();
+            mapRebuildPending = gateTransitionPending = false;
+            returnToMainScreen();
+          });
+      }
+    }
+    if (step && !shut) audio.playFootstep(slideFloor, 0.81);
+    if (shut) audio.playDoor("close", walk.gate);
+    if (passage) {
+      passage.closeBehind(t);
+      passage.advance(clock, reducedMotion);
+      const fade = elements.sceneFade;
+      if (cover > 0) {
+        fade.hidden = false;
+        fade.style.transitionDuration = "0ms";
+        fade.style.background = walk.final ? "#f5fbff" : "#050405";
+        fade.style.opacity = String(cover);
+      }
+    } else world.updateSight(walk.camera);
+    povPost.render(renderer, passage?.scene ?? scene, walk.camera);
+    threeRenderCount += 1;
+    if (!walk.active) crossed(walk.final);
+    return;
+  }
   const simulationActive =
     !walk.active &&
     !mapRebuildPending &&
@@ -3970,22 +4049,6 @@ function frame(now: number): void {
     handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
   }
   const crossing = walk.active;
-  if (crossing) {
-    const running = !pause.open && !document.hidden && !!inputFrame;
-    const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
-    const { t, step, shut } = walk.step(
-      camera,
-      running ? delta : 0,
-      reducedMotion,
-      running && skip,
-    );
-    world.closeBehind(t);
-    if (step && !shut) audio.playFootstep(slideFloor, 0.81);
-    if (shut) {
-      audio.playDoor("close", world.gatePosition);
-      if (!walk.final) setMusicBed(musicTrackForBiome(destinationMood(), { gateOpen: false }));
-    }
-  }
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)
     hurt.step(
@@ -4070,7 +4133,7 @@ function frame(now: number): void {
   if (!renderWarmupReady) return;
   world.updateSight(simulationActive || crossing ? camera : null);
   povPost.render(renderer, scene, camera);
-  if (crossing && !walk.active) crossed(walk.final);
+
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
   lastRenderSnapshot.triangles = renderer.info.render.triangles;

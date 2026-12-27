@@ -480,6 +480,10 @@ export class LocalLightGrid {
       if (gate) {
         // Keep the source in front of the now solid rear wall.
         this.spill(dungeon, tile, p, 7.5, intensity * 2.1, 11);
+      } else if (source.userData.hatch) {
+        // The lava bed is self-lit. Give the surrounding stone a readable
+        // gradient from the entry shaft, using the existing light pool.
+        this.spill(dungeon, tile, p, 10, intensity * 5, 16);
       } else {
         const key = source.userData.keyLight;
         this.spill(dungeon, tile, p, key ? 4.8 : 3.5, intensity * (key ? 3.6 : 0.51));

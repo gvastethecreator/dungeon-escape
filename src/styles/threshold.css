@@ -448,23 +448,3 @@ body[data-biome-id] .scene-loader {
   opacity: 0;
   transition: opacity 210ms;
 }
-
-.gate-passage {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  animation: gate-distance 4s ease-out forwards;
-}
-@keyframes gate-distance {
-  to {
-    transform: scale(1.12);
-    filter: brightness(0.53);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gate-passage {
-    animation: none;
-  }
-}

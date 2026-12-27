@@ -405,6 +405,7 @@ export class DungeonWorld {
   private dashGuard = 0;
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
+    gateOpen: false,
     reduced: false,
     targets: [] as readonly EnemyActor[],
     player: new THREE.Vector3(),
@@ -431,12 +432,18 @@ export class DungeonWorld {
   get gateTime(): number {
     return this.gateRoot?.userData.travel ?? 0;
   }
-  closeBehind(t: number) {
-    if (this.gateRoot) closeGate(this.gateRoot, t);
+  enterPassage() {
+    const gate = this.gateRoot!;
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
   setDestination(final: boolean, id: DungeonMood["id"]) {
     if (this.gateRoot)
-      this.gateRoot.userData.destination(final, this.assets.getBiomeSurfaces(id), inlay[id]);
+      this.gateRoot.userData.tunnel.configure(
+        final,
+        this.assets.getBiomeSurfaces(final ? "ancient" : id),
+        inlay[id],
+      );
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
@@ -1313,6 +1320,7 @@ export class DungeonWorld {
       }
     }
 
+    this.pickupMotionFrame.gateOpen = this.gateOpen;
     this.pickupMotionFrame.player = player;
     this.pickupMotionFrame.reduced = this.reducedMotion;
     this.pickupMotionFrame.targets = this.enemies;
@@ -1396,12 +1404,10 @@ export class DungeonWorld {
     if (this.gateRoot) {
       if (this.gateLight) {
         this.gateLight.intensity = this.gateOpen
-          ? 7.5 +
+          ? 14 +
             THREE.MathUtils.smoothstep(this.gateTime, 1.5, 2.35) *
-              (9 + Math.sin(this.elapsed * 4.2) * 2)
-          : this.dungeon?.options.circuit
-            ? 10
-            : 2.5;
+              (3 + Math.sin(this.elapsed * 4.2) * 2)
+          : 13;
       }
       if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
       updateGate(this.gateRoot, delta, this.reducedMotion);

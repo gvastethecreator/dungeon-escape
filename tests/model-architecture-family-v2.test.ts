@@ -306,21 +306,26 @@ describe("image-sculpted architecture family v2", () => {
     });
   });
 
-  test("ancient gate keeps a masonry frame, twin iron doors and luminous insets", () => {
+  test("ancient gate keeps a masonry frame, a forged portcullis and one luminous seal", () => {
     const materials = createDungeonMaterials({ compact: true });
     const { root, profile } = createGate("ancient", materials);
     const meshes = collectMeshes(root);
-    const size = boundsSize(root);
+    const size = boundsSize(root.getObjectByName("Vaulted masonry")!);
     expect(size.x / size.y).toBeGreaterThan(0.85);
     expect(meshes.filter((mesh) => mesh.material === materials.stone)).toHaveLength(1);
-    expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(2);
-    expect((root.getObjectByName("West leaf") as THREE.Mesh).material).toBe(materials.iron);
+    expect(meshes.filter((mesh) => mesh.material === materials.brass)).toHaveLength(1);
+    const bars = root.getObjectByName("Forged bars") as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+    expect(bars.material.map).toBe(materials.iron.map);
+    expect(bars.material.vertexColors).toBe(true);
     const insets = meshes.filter(
       (mesh) =>
         mesh.material instanceof THREE.MeshStandardMaterial &&
         mesh.material.emissive.getHex() === profile.lightColor,
     );
-    expect(insets).toHaveLength(2);
+    expect(insets).toHaveLength(1);
     for (const inset of insets)
       expect((inset.material as THREE.MeshStandardMaterial).map).toBe(materials.iron.map);
   });

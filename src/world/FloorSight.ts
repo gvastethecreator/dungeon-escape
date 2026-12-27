@@ -25,8 +25,11 @@ export class FloorSight {
     this.batches.length = 0;
     this.fixtures.length = 0;
     this.gate = gate;
-    // The gate light is a sibling. The leaves retract inside the masonry.
-    if (gate) this.gateBox.setFromObject(gate);
+    // The projected stair and haze stay inside the visible masonry.
+    if (gate) {
+      gate.updateWorldMatrix(true, false);
+      this.gateBox.setFromObject(gate.getObjectByName("Vaulted masonry")!);
+    }
     root?.traverse((item) => {
       if (!(item instanceof THREE.InstancedMesh)) return;
       const owner = item.parent?.userData.runtimeBatchOwner;
