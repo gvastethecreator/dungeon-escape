@@ -472,11 +472,14 @@ export function dressFloor(floor: Floor) {
           );
           floor.rim(p.x - dx * inset, p.z - dz * inset, Math.atan2(-dx, -dz));
           if (mood === "frost" || mood === "obsidian") {
+            // Stagger the two ice openings. Keep one at the room end so its
+            // light reaches the wall beyond the pool on the approach.
+            const outer = mood === "frost" ? Math.min(0.45, inset) : inset;
             const cross = side * 2;
             if (dungeon.grid[cell.y + dx * cross]?.[cell.x - dz * cross])
               floor.rim(
-                p.x - dz * cross * tile - dx * inset,
-                p.z + dx * cross * tile - dz * inset,
+                p.x - dz * cross * tile - dx * outer,
+                p.z + dx * cross * tile - dz * outer,
                 Math.atan2(-dx, -dz),
               );
           }
