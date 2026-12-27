@@ -8,7 +8,7 @@ import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
-import { LivingGrowth } from "./LivingGrowth";
+import { gateVotives, LivingGrowth } from "./LivingGrowth";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -491,6 +491,7 @@ export function dressFloor(floor: Floor) {
     effects.growth.gate(dungeon, tile);
     floor.add(effects.growth.build());
   }
+  if (mood === "verdant") gateVotives(dungeon, tile, props, floor.site);
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);

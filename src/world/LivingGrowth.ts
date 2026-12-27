@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { gateApproach } from "./GatePassage";
+import { salvagePart } from "./AbandonedPlaces";
+import type { SceneGeometry } from "./SceneGeometry";
+import type { ScenePlace } from "./ScenePlaces";
 
 const { sin, cos } = Math;
 
@@ -45,6 +48,33 @@ function bracket() {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   return geometry;
+}
+
+// Leave the smaller stubs cold. Read the tallest wick from the scanned wax.
+export function gateVotives(
+  dungeon: DungeonData,
+  tile: number,
+  props: SceneGeometry,
+  site: (place: ScenePlace, object: THREE.Object3D) => void,
+) {
+  const { yaw } = gateApproach(dungeon);
+  const { x, z } = gridToWorld(dungeon, dungeon.exit, tile);
+  const gate = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  const wax = salvagePart("candles"),
+    p = wax.getAttribute("position");
+  const tip = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > tip.y) tip.fromBufferAttribute(p, i);
+  for (const side of [-1, 1]) {
+    const anchor = new THREE.Object3D();
+    anchor.position.set(side * 1.44, side < 0 ? 2.02 : 0.532, 0.575).applyMatrix4(gate);
+    anchor.rotation.y = yaw + side * 0.24;
+    anchor.scale.setScalar(side < 0 ? 0.75 : 0.64);
+    anchor.updateMatrix();
+    props.append(wax, anchor.matrix, 0xffefce);
+    anchor.userData.wicks = [tip];
+    site({ kind: "table", x: anchor.position.x, z: anchor.position.z, yaw }, anchor);
+  }
+  props.endCell(x, z);
 }
 
 export class LivingGrowth {
