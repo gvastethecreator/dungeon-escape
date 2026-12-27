@@ -1,3 +1,4 @@
+import { FOOT_CLEARANCE } from "../player/VerticalMotion";
 import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
@@ -49,6 +50,7 @@ import {
 } from "./EnemySpawnPlan";
 import {
   Neighbours,
+  PLAYER_COMBAT_EYE_HEIGHT,
   tickEnemySim,
   type EnemySimBody,
   type EnemySimContext,
@@ -487,6 +489,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         batch.name = `Enemy billboard batch ${kind} floor ${this.floorIndex + 1}`;
         batch.renderOrder = 2;
         batch.frustumCulled = true;
+        const padding = getEnemySpriteRenderMetrics(kind, mood.id);
         specs.forEach((spec, instanceIndex) => {
           setEnemyBillboardInstanceFrame(atlasFrameAttribute, instanceIndex, animation, 0);
           if (!sharedShadowBatch) return;
@@ -499,6 +502,8 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             shadowInstanceIndex: spec.shadowInstanceIndex,
             hitCooldown: 0,
             baseY: spec.position.y,
+            topPaddingRatio: padding.topPaddingRatio,
+            bottomPaddingRatio: padding.bottomPaddingRatio,
             baseScale: new THREE.Vector2(spec.width, spec.height),
             phase: spec.phase,
             attackPulse: 0,
@@ -764,6 +769,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       this.mutableActors,
       {
         ...input,
+        playerEyeHeight: input.playerEyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT - FOOT_CLEARANCE,
         archetypes: input.archetypes ?? this.archetypes,
         path: this.path,
         announcePursuer: this.announcePursuer,

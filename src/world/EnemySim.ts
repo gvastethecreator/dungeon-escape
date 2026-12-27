@@ -11,7 +11,12 @@ import {
   type EnemyKind,
 } from "./EnemyArchetypes";
 import { applyBiomeEnemyMods } from "./EnemyBiomeMods";
-import { enemyStrikesPlayerVertically, PLAYER_COMBAT_EYE_HEIGHT } from "./EnemyContact";
+import {
+  clearsEnemy,
+  type EnemyContactBody,
+  enemyStrikesPlayerVertically,
+  PLAYER_COMBAT_EYE_HEIGHT,
+} from "./EnemyContact";
 import { knockbackAwayFrom } from "./knockback";
 import { DEFAULT_DIFFICULTY, ENEMY_DANGER_TIER, ENEMY_HARD_CAP } from "../game/DifficultyDirector";
 import {
@@ -34,17 +39,15 @@ export {
 } from "./EnemyContact";
 
 /** Simulation-only enemy body (no Three mesh references). */
-export interface EnemySimBody {
+export interface EnemySimBody extends EnemyContactBody {
   kind: EnemyKind;
   hunt?: Hunt;
-  position: { x: number; y: number; z: number };
   hitCooldown: number;
   attackPulse: number;
   baseY: number;
   baseScale: { x: number; y: number };
   phase: number;
   scaleX: number;
-  scaleY: number;
   roll: number;
   /** Last hidden-cycle relocation applied to this body. */
   phaseEpoch: number;
@@ -198,7 +201,10 @@ function resolveSimArchetype(kind: EnemyKind, ctx: EnemySimContext): EnemyArchet
 export function impFlightOffset(distance: number, elapsed: number, phase: number): number {
   const proximity = 0.58 + clampScalar((12 - distance) / 12, 0, 1) * 0.42;
   const descent = (Math.sin(elapsed * 1.18 + phase) + 1) * 0.5;
-  return -(0.12 + descent * 0.86 * proximity);
+  // From its orbit the imp must visibly dive into reach. At ceiling height
+  // even the lowest bob leaves a standing player entirely below its claws.
+  const dive = clampScalar((3.45 - distance) / (3.45 - ENEMY_ARCHETYPES.imp.attackRange), 0, 1);
+  return -(0.12 + descent * 0.86 * proximity + 1.62 * dive * dive);
 }
 
 function clampScalar(value: number, min: number, max: number): number {
@@ -387,6 +393,12 @@ type Point = { x: number; z: number };
 
 /** Fixed spatial grid of active bodies. Each body occurs once. */
 export class Neighbours {
+  // Keep a crossing until the two footprints separate, even on the way down.
+  private readonly crossed = new Set<EnemySimBody>();
+  private exitX = 1;
+  private exitZ = 0;
+  private lastSlideX = NaN;
+  private lastSlideZ = NaN;
   private readonly heads = new Int32Array(4096);
   private readonly next = new Int32Array(ENEMY_HARD_CAP);
   private readonly nearby: EnemySimBody[] = [];
@@ -415,9 +427,63 @@ export class Neighbours {
    * Shorten player movement around bodies. A dash instead transfers its force
    * to the first body in the way, without damage, and keeps moving.
    */
-  constrain(start: Point, end: Point, push: false | "run" | "slide" | "dash"): void {
+  constrain(
+    start: Point & { y: number },
+    end: Point,
+    push: false | "run" | "slide" | "dash",
+    delta: number,
+    eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
+  ): boolean {
+    const radius = PACE.body.playerDistance;
+    const travel = Math.hypot(end.x - start.x, end.z - start.z);
+    if (travel > 0) {
+      this.exitX = (end.x - start.x) / travel;
+      this.exitZ = (end.z - start.z) / travel;
+    }
+    for (const body of this.crossed) {
+      if (
+        body.defeated ||
+        body.phaseVisibility <= 0 ||
+        isEnemyStaggered(body) ||
+        (body.position.x - start.x) ** 2 + (body.position.z - start.z) ** 2 >= radius ** 2
+      ) {
+        this.crossed.delete(body);
+      }
+    }
+    // Even a vertical drop with no input must leave the footprint. The
+    // controller validates this small displacement against walls and props.
+    let landing = false;
+    if (start.y > eyeHeight || this.crossed.size)
+      for (const body of this.around(start)) {
+        if (body.defeated || body.phaseVisibility <= 0 || isEnemyStaggered(body)) continue;
+        const dx = body.position.x - start.x,
+          dz = body.position.z - start.z;
+        if (dx * dx + dz * dz >= radius ** 2) continue;
+        if (clearsEnemy(start.y, body, eyeHeight)) {
+          this.crossed.add(body);
+        } else if (this.crossed.has(body)) {
+          if (bodySize(body.kind) === "small") {
+            pushEnemy(body, 13, 3.2, -this.exitZ, this.exitX, "run");
+            this.crossed.delete(body);
+          } else {
+            landing = true;
+          }
+        }
+      }
+    if (landing && !travel && start.x === this.lastSlideX && start.z === this.lastSlideZ) {
+      // A wall rejected the previous exit. Try the next tangent.
+      const x = this.exitX;
+      this.exitX = -this.exitZ;
+      this.exitZ = x;
+    }
+    this.lastSlideX = landing ? start.x : NaN;
+    this.lastSlideZ = landing ? start.z : NaN;
+    if (landing && travel < delta * 2.6) {
+      end.x = start.x + this.exitX * delta * 2.6;
+      end.z = start.z + this.exitZ * delta * 2.6;
+    }
     const steps = Math.ceil(Math.hypot(end.x - start.x, end.z - start.z) / PACE.body.step);
-    if (!steps) return;
+    if (!steps) return this.crossed.size > 0;
     const sx = (end.x - start.x) / steps;
     const sz = (end.z - start.z) / steps;
     end.x = start.x;
@@ -430,8 +496,9 @@ export class Neighbours {
         if (body.defeated || isEnemyStaggered(body) || body.phaseVisibility <= 0) continue;
         const dx = body.position.x - end.x;
         const dz = body.position.z - end.z;
-        const radius = PACE.body.playerDistance;
         if ((dx - x) ** 2 + (dz - z) ** 2 >= radius * radius) continue;
+        if (this.crossed.has(body) || !enemyStrikesPlayerVertically(start.y, body, eyeHeight))
+          continue;
         const distance = Math.hypot(dx, dz);
         if (!distance) continue;
         const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
@@ -463,15 +530,28 @@ export class Neighbours {
         const dx = body.position.x - end.x;
         const dz = body.position.z - end.z;
         if (
-          (dx - x) ** 2 + (dz - z) ** 2 + 1e-8 <
-          Math.min(PACE.body.playerDistance ** 2, dx * dx + dz * dz)
+          (dx - x) ** 2 + (dz - z) ** 2 + 1e-8 < Math.min(radius ** 2, dx * dx + dz * dz) &&
+          !this.crossed.has(body) &&
+          enemyStrikesPlayerVertically(start.y, body, eyeHeight)
         ) {
-          return;
+          return this.crossed.size > 0;
         }
       }
       end.x += x;
       end.z += z;
+      if (start.y > eyeHeight)
+        for (const body of bodies) {
+          if (
+            !body.defeated &&
+            body.phaseVisibility > 0 &&
+            !isEnemyStaggered(body) &&
+            (body.position.x - end.x) ** 2 + (body.position.z - end.z) ** 2 < radius ** 2 &&
+            clearsEnemy(start.y, body, eyeHeight)
+          )
+            this.crossed.add(body);
+        }
     }
+    return this.crossed.size > 0;
   }
 
   around(position: Point, radius: number = PACE.body.cell): readonly EnemySimBody[] {
@@ -914,7 +994,7 @@ export function tickEnemySim(
       !repelActive &&
       distance < archetype.attackRange &&
       enemy.phaseVisibility >= 0.82 &&
-      enemyStrikesPlayerVertically(player.y, enemy, archetype, eyeHeight) &&
+      enemyStrikesPlayerVertically(player.y, enemy, eyeHeight) &&
       (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize));
     // The first half of the attack is a committed windup; the second is recovery.
     if (

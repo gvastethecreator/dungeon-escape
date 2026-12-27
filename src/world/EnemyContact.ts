@@ -3,14 +3,15 @@
  * Horizontal range stays on the archetype; this module owns vertical vault rules.
  */
 
-import type { EnemyArchetype } from "./EnemyArchetypes";
 import { PLAYER_COMBAT_EYE_HEIGHT, playerFeetY } from "../player/CombatPose";
 
 export { PLAYER_COMBAT_EYE_HEIGHT };
 
 export interface EnemyContactBody {
   position: { x: number; y: number; z: number };
-  baseY: number;
+  scaleY: number;
+  topPaddingRatio?: number;
+  bottomPaddingRatio?: number;
 }
 
 /**
@@ -18,18 +19,6 @@ export interface EnemyContactBody {
  * A few centimeters of forgiveness keeps jump-overs readable.
  */
 const VAULT_CLEARANCE_METERS = 0.05;
-
-/**
- * Solid body height for contact. Low-profile crawlers use a hard top cap so a
- * mid jump (well below double-jump apex) reliably vaults them; tall humanoids
- * keep nearly full authored height.
- */
-function enemySolidBodyHeight(archetype: Pick<EnemyArchetype, "height" | "lowProfile">): number {
-  const ratio = archetype.lowProfile ? 0.8 : 0.92;
-  const body = archetype.height * ratio;
-  // ~0.7 m top: single-jump apex is ~0.99 m of feet clearance in play stats.
-  return archetype.lowProfile ? Math.min(body, 0.7) : body;
-}
 
 export interface VerticalRange {
   minY: number;
@@ -48,40 +37,28 @@ export function playerHurtVerticalRange(
   };
 }
 
-/**
- * Enemy contact volume in world Y. Includes hover seat and the current bob /
- * pounce / flight offset from the authored base center.
- */
-export function enemyContactVerticalRange(
-  enemy: EnemyContactBody,
-  archetype: Pick<EnemyArchetype, "height" | "hoverOffset" | "lowProfile">,
-): VerticalRange {
-  const bob = enemy.position.y - enemy.baseY;
-  const seat = archetype.hoverOffset + bob;
-  const minY = Math.max(0, seat - 0.08);
-  const maxY = enemySolidBodyHeight(archetype) + seat;
+/** The billboard origin is its centre, including transparent padding. */
+export function enemyContactVerticalRange(enemy: EnemyContactBody): VerticalRange {
   return {
-    minY,
-    maxY: Math.max(minY + 0.1, maxY),
+    minY: enemy.position.y - enemy.scaleY * (0.5 - (enemy.bottomPaddingRatio ?? 0)),
+    maxY: enemy.position.y + enemy.scaleY * (0.5 - (enemy.topPaddingRatio ?? 0)),
   };
 }
 
-/**
- * True when the player body still intersects the enemy strike volume on Y.
- * Jumping so soles clear the enemy top is a successful vault (no contact).
- */
+export function clearsEnemy(playerY: number, enemy: EnemyContactBody, eyeHeight: number): boolean {
+  return (
+    playerFeetY(playerY, eyeHeight) >=
+    enemyContactVerticalRange(enemy).maxY - VAULT_CLEARANCE_METERS
+  );
+}
+
 export function enemyStrikesPlayerVertically(
   playerY: number,
   enemy: EnemyContactBody,
-  archetype: Pick<EnemyArchetype, "height" | "hoverOffset" | "lowProfile">,
   eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
 ): boolean {
-  const seat = archetype.hoverOffset + (enemy.position.y - enemy.baseY);
-  const minY = Math.max(0, seat - 0.08);
-  const maxY = Math.max(minY + 0.1, enemySolidBodyHeight(archetype) + seat);
-  // Vault: feet at or above the solid top (with a small clearance).
-  if (playerFeetY(playerY, eyeHeight) >= maxY - VAULT_CLEARANCE_METERS) return false;
-  // Entirely under the strike volume (rare; floating hazards).
-  if (playerY + 0.18 <= minY) return false;
-  return true;
+  return (
+    !clearsEnemy(playerY, enemy, eyeHeight) &&
+    playerY + 0.18 > enemyContactVerticalRange(enemy).minY
+  );
 }

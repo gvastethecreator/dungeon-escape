@@ -1,3 +1,12 @@
+import {
+  createVerticalMotionState,
+  stepVerticalMotion,
+  FOOT_CLEARANCE,
+} from "../src/player/VerticalMotion";
+import { DEFAULT_WALL_JUMP_CONFIG } from "../src/player/WallJump";
+import { ENEMY_ROSTER } from "../src/world/EnemySpriteAtlas";
+import { ENEMY_VISUAL_METRICS } from "../src/world/EnemyVisualSizes.generated";
+import { enemyGroundY, enemyCeilingY } from "../src/world/EnemyArchetypes";
 import { describe, expect, test } from "bun:test";
 import { FLOOR, WALL, generateDungeon } from "../src/dungeon/generateDungeon";
 import { canOccupy, gridToWorld } from "../src/dungeon/gridCollision";
@@ -119,7 +128,7 @@ describe("EnemySim", () => {
     const jump = tickEnemySim([jumping], {
       ...context,
       delta: 0.2,
-      player: { ...context.player, y: PLAYER_COMBAT_EYE_HEIGHT + 0.72 },
+      player: { ...context.player, y: PLAYER_COMBAT_EYE_HEIGHT + 0.9 },
     });
     expect(step.damage).toBe(0);
     expect(step.knockHits).toBe(0);
@@ -196,8 +205,8 @@ describe("EnemySim", () => {
 
   test("jumping clears low-profile contact while tall enemies still hit", () => {
     const dungeon = generateDungeon("SIM-HIT-VAULT", { roomTarget: 10 });
-    // Mid single-jump height (apex ~0.99 m with play jump stats).
-    const jumpHeight = 0.72;
+    // Double-jump clearance over the tallest of these three bodies.
+    const jumpHeight = 1.3;
     const playerY = PLAYER_COMBAT_EYE_HEIGHT + jumpHeight;
     const spider = body("spider", 0.15, 0);
     const carrion = body("carrion", 0.15, 0);
@@ -232,24 +241,97 @@ describe("EnemySim", () => {
     expect(tallHit.attacker).toBe(orc);
   });
 
-  test("enemy contact height tracks low-profile bodies below a mid jump", () => {
+  test("animated contact follows the visible top, including upward attacks and ceiling flight", () => {
     const spider = body("spider", 0, 0);
-    const ratling = body("ratling", 0, 0);
-    const orc = body("zombie-orc", 0, 0);
-    const spiderBand = enemyContactVerticalRange(spider, ENEMY_ARCHETYPES.spider);
-    const ratlingBand = enemyContactVerticalRange(ratling, ENEMY_ARCHETYPES.ratling);
-    const orcBand = enemyContactVerticalRange(orc, ENEMY_ARCHETYPES["zombie-orc"]);
-    const midJumpFeet = 0.7;
-    const playerY = PLAYER_COMBAT_EYE_HEIGHT + midJumpFeet;
-    const playerBand = playerHurtVerticalRange(playerY);
+    const feet = enemyContactVerticalRange(spider).maxY;
+    const playerY = PLAYER_COMBAT_EYE_HEIGHT + feet;
+    expect(playerHurtVerticalRange(playerY).minY).toBeCloseTo(feet);
+    expect(enemyStrikesPlayerVertically(playerY, spider)).toBe(false);
+    spider.position.y += 0.1;
+    expect(enemyStrikesPlayerVertically(playerY, spider)).toBe(true);
+    const imp = body("imp", 0, 0);
+    imp.position.y = 3.4;
+    expect(enemyStrikesPlayerVertically(PLAYER_COMBAT_EYE_HEIGHT, imp)).toBe(false);
+    imp.position.y += impFlightOffset(0.8, 0, 0);
+    expect(enemyStrikesPlayerVertically(PLAYER_COMBAT_EYE_HEIGHT, imp)).toBe(true);
+  });
 
-    expect(spiderBand.maxY).toBeLessThanOrEqual(0.7);
-    expect(ratlingBand.maxY).toBeLessThanOrEqual(0.7);
-    expect(playerBand.minY).toBeCloseTo(midJumpFeet, 5);
-    expect(enemyStrikesPlayerVertically(playerY, spider, ENEMY_ARCHETYPES.spider)).toBe(false);
-    expect(enemyStrikesPlayerVertically(playerY, ratling, ENEMY_ARCHETYPES.ratling)).toBe(false);
-    expect(enemyStrikesPlayerVertically(playerY, orc, ENEMY_ARCHETYPES["zombie-orc"])).toBe(true);
-    expect(orcBand.maxY).toBeGreaterThan(1.8);
+  test("vault or stop at every biome silhouette, alone and in pairs, from each side", () => {
+    const grid = new Neighbours();
+    const eyeHeight = PLAYER_COMBAT_EYE_HEIGHT - FOOT_CLEARANCE;
+    const config = {
+      eyeHeight,
+      gravity: 17,
+      jumpSpeed: 5.8,
+      ceilingHeight: 4.4,
+      headClearance: 0.18,
+      maxAirJumps: 1,
+    };
+    for (const fps of [30, 60, 144]) {
+      const dt = 1 / fps;
+      for (const jump of ["single", "double", "wall"]) {
+        const state = createVerticalMotionState(eyeHeight);
+        let apex = 0;
+        for (let i = 0; i < fps; i++) {
+          const boost = i === Math.round(fps * 0.33);
+          if (boost && jump === "wall") state.velocity = DEFAULT_WALL_JUMP_CONFIG.upSpeed;
+          stepVerticalMotion(state, dt, i === 0 || (boost && jump === "double"), config);
+          apex = Math.max(apex, state.y);
+        }
+        for (const mood of Object.keys(ENEMY_VISUAL_METRICS))
+          for (const kind of ENEMY_ROSTER) {
+            const sprite = getEnemySpriteRenderMetrics(kind, mood);
+            const y =
+              kind === "imp" ? enemyCeilingY(kind, 4.4, 0.38, mood) : enemyGroundY(kind, mood);
+            const top = y + sprite.planeHeight * (0.5 - sprite.topPaddingRatio);
+            const bottom = y - sprite.planeHeight * (0.5 - sprite.bottomPaddingRatio);
+            const clear = apex - eyeHeight >= top - 0.05 || apex + 0.18 <= bottom;
+            for (const [x, z] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ] as const)
+              for (const group of [false, true]) {
+                const bodies = (group ? [-0.25, 0.25] : [0]).map((offset) => {
+                  const b = body(kind, -z * offset, x * offset);
+                  b.position.y = b.baseY = y;
+                  b.scaleY = sprite.planeHeight;
+                  b.topPaddingRatio = sprite.topPaddingRatio;
+                  b.bottomPaddingRatio = sprite.bottomPaddingRatio;
+                  return b;
+                });
+                grid.build(bodies);
+                const p = { x: -x, y: apex, z: -z };
+                const end = { x: x * 0.25, z: z * 0.25 };
+                grid.constrain(p, end, false, dt, eyeHeight);
+                expect(end.x * x + end.z * z > 0).toBe(clear);
+                if (!clear) continue;
+                for (const b of bodies)
+                  expect(enemyStrikesPlayerVertically(apex, b, eyeHeight)).toBe(false);
+                for (const push of ["dash", "slide"] as const) {
+                  const start = { ...end, y: apex };
+                  end.x += x * 0.1;
+                  end.z += z * 0.1;
+                  grid.constrain(start, end, push, dt, eyeHeight);
+                  for (const b of bodies) expect(b.stagger).toBeUndefined();
+                }
+                if (kind === "imp") continue;
+                for (let frame = 0; frame < fps; frame++) {
+                  const start = { ...end, y: eyeHeight };
+                  if (!grid.constrain(start, end, false, dt, eyeHeight)) break;
+                }
+                expect(
+                  bodies.every(
+                    (b) =>
+                      b.pushSource === "run" ||
+                      Math.hypot(b.position.x - end.x, b.position.z - end.z) >= 0.96,
+                  ),
+                ).toBe(true);
+              }
+          }
+      }
+    }
   });
 
   test("slide push throws an enemy without damage or contact while it flies", () => {
@@ -262,12 +344,12 @@ describe("EnemySim", () => {
       const nearby = new Neighbours();
       nearby.build([target]);
       const end = { x: player.x + direction, z: player.z };
-      nearby.constrain(player, end, "run");
+      nearby.constrain(player, end, "run", 1 / 60);
       expect(!!target.flingX).toBe(kind === "ratling");
       if (kind !== "ratling") {
         expect(end.x).toBeCloseTo(player.x);
         end.x += direction;
-        nearby.constrain(player, end, "slide");
+        nearby.constrain(player, end, "slide", 1 / 60);
         expect(!!target.flingX).toBe(kind === "goblin");
         expect(target.stagger).toBeGreaterThan(0);
       }
@@ -276,11 +358,7 @@ describe("EnemySim", () => {
     enemy.attackPulse = 0.6;
     const grid = new Neighbours();
     grid.build([enemy]);
-    grid.constrain(
-      { x: player.x, z: player.z },
-      { x: player.x + 1.2 * direction, z: player.z },
-      "slide",
-    );
+    grid.constrain(player, { x: player.x + 1.2 * direction, z: player.z }, "slide", 1 / 60);
 
     expect(enemy.stagger).toBeGreaterThan(0);
     expect((enemy.flingX ?? 0) * direction).toBeGreaterThan(0);
@@ -315,11 +393,7 @@ describe("EnemySim", () => {
     const second = body("goblin", lane.origin.x + 1.25 * direction, lane.origin.z);
     const grid = new Neighbours();
     grid.build([first, second]);
-    grid.constrain(
-      { x: player.x, z: player.z },
-      { x: player.x + 1.2 * direction, z: player.z },
-      "slide",
-    );
+    grid.constrain(player, { x: player.x + 1.2 * direction, z: player.z }, "slide", 1 / 60);
 
     const result = tickEnemySim(
       [first, second],
@@ -359,11 +433,7 @@ describe("EnemySim", () => {
     };
     const grid = new Neighbours();
     grid.build([enemy]);
-    grid.constrain(
-      { x: player.x, z: player.z },
-      { x: player.x + 1.2 * direction, z: player.z },
-      "slide",
-    );
+    grid.constrain(player, { x: player.x + 1.2 * direction, z: player.z }, "slide", 1 / 60);
 
     let farthest = (enemy.position.x - wall.x) * direction;
     for (let frame = 0; frame < 20; frame += 1) {
