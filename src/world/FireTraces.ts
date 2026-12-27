@@ -135,9 +135,19 @@ export class FireTraces {
       const x = dungeon.spawn.x + 3 * dx,
         y = dungeon.spawn.y + 3 * dz;
       if (dungeon.decoration?.some((d) => d.kind === "pool" && d.x === x && d.y === y)) {
-        const p = gridToWorld(dungeon, { x, y }, tile);
         for (const side of [-1, 1]) {
-          if (dungeon.grid[y - side * dx]?.[x + side * dz]) continue;
+          // The crossing can widen by a tile on either side of the lava.
+          // Use the narrow jamb before the pool or the wall beside its dry bank.
+          const right = side * dz,
+            down = -side * dx;
+          const seat = !dungeon.grid[y - dz + down]?.[x - dx + right]
+            ? { x: x - dx, y: y - dz }
+            : dungeon.grid[y + down]?.[x + right]
+              ? { x: x + right, y: y + down }
+              : { x, y };
+          if (!dungeon.grid[seat.y]?.[seat.x] || dungeon.grid[seat.y + down]?.[seat.x + right])
+            continue;
+          const p = gridToWorld(dungeon, seat, tile);
           const inset = side * (tile * 0.5 - 0.025);
           this.sources.push({
             kind: "flue",
