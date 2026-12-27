@@ -1621,22 +1621,15 @@ function startRendererWarmup(
         // Frames during async compilation hide unequipped hands. Restore them
         // for the real depth pass before the first torch pickup.
         playView.setWarmupVisible(true);
-        if (gateTransitionPending && webGlRenderer) {
+        if (gateTransitionPending) {
           // Both composite targets were primed at entry. Only scene data is new.
           await povPost.primeNextFloor(
-            webGlRenderer,
+            renderer,
             scene,
             camera,
             () => waitAnimationFrames(1),
             () => isCurrentRendererWarmup(sequence, trace),
           );
-        } else if (gateTransitionPending) {
-          // The WebGPU composite survives the stair. Toggling CRT here would
-          // rebuild both graphs synchronously on top of the last scene compile.
-          await waitAnimationFrames(1);
-          if (!isCurrentRendererWarmup(sequence, trace)) return;
-          povPost.render(renderer, scene, camera);
-          povPost.resetCrtHistory();
         } else povPost.warmup(renderer, scene, camera);
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
