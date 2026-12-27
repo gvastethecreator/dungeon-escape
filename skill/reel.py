@@ -7,7 +7,7 @@ from pathlib import Path
 
 from floor import COLOR
 from PIL import Image, ImageDraw, ImageFont
-from roster_floor import ROSTER, region, slot
+from roster_floor import RESOLUTION, ROSTER, region, slot
 
 
 def encode(path, size, frames, fps=60):
@@ -71,8 +71,13 @@ def review(folder, atlas):
 
     def pose(index, view):
         sprite = region(atlas, *slot(base + index, view))
-        sprite = sprite.resize((round(160 * sprite.width / sprite.height), 160), 0)
-        return sprite
+        scale = RESOLUTION if view else sprite.height
+        sprite = sprite.resize(
+            (round(160 * sprite.width / scale), round(160 * sprite.height / scale)), 0
+        )
+        plane = Image.new("RGBA", (sprite.width, 160))
+        plane.paste(sprite, (0, 148 - sprite.getbbox()[3]))
+        return plane
 
     def put(bg, im, x, y, scale):
         frame = im.resize((im.width * scale, 160 * scale), 0)

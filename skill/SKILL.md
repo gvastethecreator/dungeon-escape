@@ -9,7 +9,7 @@ This draft runs in the Dungeon Escape clone. Use Blender in background mode. See
 
 ## Bake the eleven-creature Ancient atlas
 
-Start from two immutable sources. The 640 × 3520 drawing supplies the palette and the contact target. The two approved directional characters supply their decoded colours, relief and eye landmarks. Use the same Blender and Python environment described below and a fresh output folder. Set `$models` to the local folder containing `<kind>/model.glb` in Y-up, +Z-forward coordinates. Check for an indexed primitive with packed position and UV accessors before reusing this reader.
+Start from the 640 × 3520 drawing for colours and poses, the approved eleven-creature floor for the protected fronts, and both pilot masters for the seven other directions. Run the pilot bake below first when their cropped WebPs and manifests are missing. Use the same Blender and Python environment described below and a fresh output folder. Set `$models` to the local folder containing `<kind>/model.glb` in Y-up, +Z-forward coordinates. Check for an indexed primitive with packed position and UV accessors before reusing this reader.
 
 ```powershell
 $root = 'B:/sprites8/review'
@@ -20,7 +20,8 @@ $colour = 'public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp'
 $relief = 'public/assets/textures/relief/ancient-enemies.webp'
 git archive -o "$root/source.tar" fc3b262 $colour
 tar -xf "$root/source.tar" -C $root
-git archive -o "$root/pilots.tar" fd46f0e $colour $relief src/world/ancient-eyes.json
+$pilots = '.scratch/creature-review'
+git archive -o "$root/pilots.tar" 14de764 $colour $relief src/world/ancient-eyes.json
 tar -xf "$root/pilots.tar" -C "$root/approved"
 & 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' -b --factory-startup -t 3 --python-exit-code 1 -P skill/roster_pose.py -- $models $root @nine
 python skill/roster.py $root $models grey @nine
@@ -32,14 +33,17 @@ Stop here and inspect each `outlines.png`. The drawing and new front share the f
 python skill/roster.py $root $models preview @nine
 # Review the front attack before the longer eight-view bake.
 python skill/roster.py $root $models full @nine
-python skill/roster_floor.py $root
+python skill/roster_floor.py $root $pilots $root
 # Check budget.json, then install all three files together.
 Copy-Item "$root/assets/sprites/enemies-v8/biomes/ancient-enemies.webp" $colour
 Copy-Item "$root/assets/textures/relief/ancient-enemies.webp" $relief
 Copy-Item "$root/ancient-eyes.json" src/world/ancient-eyes.json
-bun x --no-install oxfmt src/world/ancient-eyes.json
 python scripts/generate-enemy-visual-size-catalog.py --runtime-only
-python skill/reel.py $root @nine
+foreach ($name in 'carrion','goblin') {
+    New-Item -ItemType Directory -Path "$root/$name" -Force
+    Copy-Item "$pilots/$name/reference.png" "$root/$name/"
+}
+python skill/reel.py $root @nine carrion goblin
 ```
 
 Inspect `attack.png` and `turn.webm` for every new creature. They read the packed WebP and use the installed rectangles. The proof includes the four-pose reference, heading, 12 Hz movement, six poses at 16 Hz, flinch and death. The reference has no side or death images.
@@ -94,9 +98,11 @@ The combined treatment won on these rigs. Rasterize at 3×. Derive normals, rim,
 
 ## Integrate and verify
 
-Each species has 23 poses in pose-major order with eight headings per pose. Movement occupies poses 0 to 5, attack 6 to 11, hit 12 to 14, death 15 and idle 16 to 22. Reverse the interior idle samples to complete the twelve-frame breath. The first four numbers in each `ancient-eyes.json` record are x, y, width and height in colour pixels. The rest are visible eye pairs in the local 160 × 160 UV space. Use the alpha outline inside that rectangle. Centre horizontally, apply width / height once to the plane and use `bottom[1 + pose * 8 + view]` from the generated catalogue to preserve the foot anchor. Index zero calibrates the idle pose. Keep body metres unchanged. Relief is half size in each dimension. No mipmaps.
+Each species has 23 poses in pose-major order with eight headings per pose. Movement occupies poses 0 to 5, attack 6 to 11, hit 12 to 14, death 15 and idle 16 to 22. Reverse the interior idle samples to complete the twelve-frame breath. The first four numbers in each `ancient-eyes.json` record are x, y, width and height in colour pixels. The rest are visible eye pairs in the local 160 × 160 UV space. Use the alpha outline inside that rectangle. Centre horizontally. Scale each side by its stored width and height divided by 112. For a front, divide by its own height. Use `bottom[1 + pose * 8 + view]` from the generated catalogue to preserve the foot anchor. Index zero calibrates the idle pose. Keep body metres unchanged. Relief is half size in each dimension. No mipmaps.
 
-Enforce 4,000,000 download bytes including the frame table and 32,000,000 bytes for resident colour plus relief. The 1920 × 3232 texture and its half-size relief use 31,027,200 bytes. Preserve the two approved 160 px fronts. Symmetrically crop the new 112 px fronts and find the largest even height that fits for all remaining turns. Compare the opaque width / height of the master and the installed cell. Use half the requested source width on either side of the centre when cropping. Check the decoded alpha border, eye centres, normal rectangles and front pixel preservation.
+Enforce 8,000,000 download bytes including the formatted frame table and 96,000,000 resident bytes. A single 4096 × 4096 colour atlas and half-size relief occupy 83,886,080 bytes. Keep Goblin and Carrion fronts at 160 pixels and every other view at 112 before trimming. Preserve every approved front exactly, except the material corrections to Husk and White-Eyed Shadow. Derive all turns from the full masters. Keep the same pixel scale even when removing transparent rows. Retain the full height for shotgun fragments. Sort by height and use even shelf coordinates for the half-size relief.
+
+Verify all 2,024 cells for overlap and transparent borders and compare every pupil to the projected head in the source pose. Check the sides of Ratling’s tail, the incisors, the Imp’s face, Ghost’s wrists, the Orc’s knuckles and the far Stalker claw. Review the Orc and Shadow first at 1.5, 2.5 and 4 m, both front diagonals and both profiles with the torch on and off. For Shadow, check the inner thigh bevel in the attack. A shaft reflection can look like a duplicate eye even with correct pupil coordinates. Keep its relief matte and its light response on the shared material. Check the dull violet hood, leather and dark cloth of Husk separately from the shared bone palette.
 
 Run the affected presentation, roster and world tests and the project gate. In Ancient inspect walking past, retreat, pursuit, attack, freeze, the light on the coat, shadows, trails and the shotgun cut. Confirm no eye glow behind the head. Check the front attack at 1.5, 2.5 and 4 m with the torch on and off. Review at 4 and 8 m under torchlight, shadow and cold light. Compare short alternating 60-actor batches against the reference on both renderers. Record adapter, lights, program count and frame-time distributions. Distinguish a staged diagnostic run from free play.
 
