@@ -366,6 +366,11 @@ export class RoomLife {
           ? 1
           : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), deep ? 14 : 12, deep ? 18.5 : 16);
         if (!fade) continue;
+        if (source.passage && !reduced && this.mood === "obsidian" && fade === 1) {
+          this.moving = true;
+          this.glints(x, z, t + x * 0.73 - z, 0, 5);
+          this.moving = false;
+        }
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(
           "seam",
@@ -880,9 +885,9 @@ export class RoomLife {
     }
   }
 
-  private glints(x: number, z: number, t: number, alarm: number) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 17) {
     // Spinning dust catches the purple reflection only at grazing angles.
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;
       const r = 0.24 + (0.67 * (i % 5)) / 4 + alarm * 0.44;
       const shine = Math.pow(Math.abs(cos(i * 7 + t * 1.62)), 8);
