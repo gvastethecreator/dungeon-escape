@@ -79,6 +79,7 @@ export class PovPostFx {
   private readonly material: THREE.ShaderMaterial | null;
   private entryPass?: THREE.RawShaderMaterial;
   private pickupPass?: THREE.RawShaderMaterial;
+  private primePickup = false;
   private wavePass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
@@ -794,9 +795,10 @@ export class PovPostFx {
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
     ]);
     void Promise.all(
-      [this.wavePass, this.pickupPass, active].map((material) =>
-        renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
-      ),
+      [this.wavePass, this.pickupPass, active].map(async (material) => {
+        await renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!);
+        if (material === this.pickupPass) this.primePickup = true;
+      }),
     ).catch((error: unknown) => {
       console.warn("Power shader warmup failed", error);
     });
@@ -873,8 +875,15 @@ export class PovPostFx {
       } else {
         this.crtEnabled = false;
         // The driver may defer work until the first actual draw.
-        this.mesh!.material = this.entryPass!;
+        this.mesh!.material = this.entryPass ?? this.material!;
         this.renderGlsl(renderer, scene, camera);
+        // Prime the linked heal variant on the same framebuffer. Reuse the
+        // scene and depth textures, before the covered frame is replaced.
+        if (this.primePickup) {
+          this.mesh!.material = this.pickupPass!;
+          renderer.render(this.fsScene!, this.fsCamera!);
+          this.primePickup = false;
+        }
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
       }
