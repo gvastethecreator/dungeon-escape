@@ -295,9 +295,6 @@ export class DungeonWorld {
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
   private readonly localLight = new LocalLightGrid();
-  get nearbyLights() {
-    return this.localLight.pool;
-  }
   get airLight(): Pick<LocalLightGrid, "sampleAir" | "volume"> {
     return this.localLight;
   }

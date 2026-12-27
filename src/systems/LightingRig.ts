@@ -185,10 +185,6 @@ export class LightingRig {
     return this.mood;
   }
 
-  get lanternLight() {
-    return this.playerFill;
-  }
-
   getLanternColorHex(): number {
     return this.playerFill.color.getHex();
   }

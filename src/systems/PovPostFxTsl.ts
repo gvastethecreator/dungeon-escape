@@ -29,6 +29,7 @@ import {
   fract,
   length,
   max,
+  min,
   mix,
   mod,
   passTexture,
@@ -49,6 +50,7 @@ import {
 import type { DungeonRenderer } from "./DungeonRenderer";
 import { DEFAULT_DISPLAY_POST_FX_TUNING, type DisplayPostFxTuning } from "./DisplayPostFxTuning";
 import {
+  PERIPHERAL_SHADE,
   POV_CRT_RENDER_SCALE,
   POV_VIGNETTE_INNER_RADIUS,
   POV_VIGNETTE_STRENGTH,
@@ -163,7 +165,7 @@ const random21 = /*@__PURE__*/ Fn(([seed]: [any]) => {
  */
 const pincushion = /*@__PURE__*/ Fn(([uvCoord, k, resolution]: [any, any, any]) => {
   const c = uvCoord.mul(2).sub(1).toVar();
-  const aspect = resolution.x.div(max(resolution.y, float(1)));
+  const aspect = min(float(16 / 9), resolution.x.div(max(resolution.y, float(1))));
   c.x.mulAssign(aspect);
   const r2 = dot(c, c);
   c.mulAssign(float(1).sub(k.mul(r2)));
@@ -319,14 +321,28 @@ function buildCompositeNode(
 
     const baseColor = vec3(r, g, b).toVar();
 
-    // Halation (CRT): 4-tap glow around the green sample.
-    const glowStep = vec2(1.8, 1.5).div(max(u.uResolution, vec2(1, 1)));
-    const glow = fallback
+    const aspect = u.uResolution.x.div(u.uResolution.y);
+    const wing = smoothstep(
+      0,
+      max(float(0.002), aspect.sub(16 / 9)),
+      centered.x
+        .abs()
+        .mul(aspect)
+        .sub(16 / 9),
+    ).toVar();
+
+    // Same four samples for halation and peripheral diffusion as in GLSL.
+    const stepUV = vec2(1.8, 1.5).div(u.uResolution);
+    const pixel = vec2(float(1).div(aspect), 1).div(1080);
+    const axisX = mix(vec2(stepUV.x, 0), pixel.mul(vec2(6, 3)), wing);
+    const axisY = mix(vec2(0, stepUV.y), pixel.mul(vec2(-2, 4)), wing);
+    const disc = fallback
       .mul(0.32)
-      .add(inputTexture.sample(uvG.add(vec2(glowStep.x, 0))).rgb.mul(0.17))
-      .add(inputTexture.sample(uvG.sub(vec2(glowStep.x, 0))).rgb.mul(0.17))
-      .add(inputTexture.sample(uvG.add(vec2(0, glowStep.y))).rgb.mul(0.17))
-      .add(inputTexture.sample(uvG.sub(vec2(0, glowStep.y))).rgb.mul(0.17));
+      .add(inputTexture.sample(uvG.add(axisX)).rgb.mul(0.17))
+      .add(inputTexture.sample(uvG.sub(axisX)).rgb.mul(0.17))
+      .add(inputTexture.sample(uvG.add(axisY)).rgb.mul(0.17))
+      .add(inputTexture.sample(uvG.sub(axisY)).rgb.mul(0.17));
+    const glow: any = mix(disc, min(disc, fallback.add(0.08)), wing);
     const highlight = smoothstep(0.34, 0.92, rec601Luma(fallback));
     const crtGlow = glow
       .mul(vec3(1.08, 0.91, 0.76))
@@ -338,6 +354,8 @@ function buildCompositeNode(
       glow.mul(bright).mul(u.uCrtEnabled.mul(u.uCrtHalation).add(0.055)),
     );
     baseColor.assign(mix(baseColor.add(crtGlow), diffuse, gradeWeight));
+
+    baseColor.assign(mix(baseColor, glow, wing));
 
     const gradedColor = baseColor.toVar();
     hurtGrade(gradedColor, vUv, uvG, inputTexture, u);
@@ -468,6 +486,8 @@ function buildCompositeNode(
     vignetteUv.x.mulAssign(0.82);
     const vignette = smoothstep(float(POV_VIGNETTE_INNER_RADIUS), float(1.18), length(vignetteUv));
     gradedColor.mulAssign(float(1).sub(vignette.mul(u.uVignette)));
+
+    gradedColor.mulAssign(wing.mul(grain.mul(0.012).add(PERIPHERAL_SHADE)).oneMinus());
 
     coat(gradedColor, vUv, u);
     return vec4(max(gradedColor, vec3(0)), 1);

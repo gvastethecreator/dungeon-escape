@@ -138,7 +138,7 @@ export class PlayView {
     this.feel.reset();
   }
 
-  get hoodMotion() {
+  get handMotion() {
     return this.motion;
   }
 

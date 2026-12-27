@@ -14,6 +14,7 @@ import {
   type DisplayPostFxTuning,
 } from "./DisplayPostFxTuning";
 import {
+  PERIPHERAL_SHADE,
   POV_CRT_RENDER_SCALE,
   POV_VIGNETTE_INNER_RADIUS,
   POV_VIGNETTE_STRENGTH,
@@ -293,17 +294,19 @@ export class PovPostFx {
           return mask * grille;
         }
 
-        vec3 crtHalation(vec2 uv, vec3 center) {
-          vec2 glowStep = vec2(1.8, 1.5) / max(uResolution, vec2(1.0));
+        // Spread the existing four samples beyond 16:9. Scale offsets
+        // in screen space and limit light leaking from hot neighbours.
+        vec3 crtHalation(vec2 uv, vec3 center, float aspect, float wing) {
+          vec2 stepUV = vec2(1.8, 1.5) / uResolution;
+          vec2 pixel = vec2(1./aspect, 1.) / 1080.;
+          vec2 a = mix(vec2(stepUV.x, 0.), pixel * vec2(6., 3.), wing);
+          vec2 b = mix(vec2(0., stepUV.y), pixel * vec2(-2., 4.), wing);
           vec3 glow = center * 0.32;
-          glow += texture2D(tDiffuse, uv + vec2(glowStep.x, 0.0)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv - vec2(glowStep.x, 0.0)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv + vec2(0.0, glowStep.y)).rgb * 0.17;
-          glow += texture2D(tDiffuse, uv - vec2(0.0, glowStep.y)).rgb * 0.17;
-
-          float highlight = smoothstep(0.34, 0.92, luma(center));
-          if(uAir.x>0.0) return glow;
-          return glow * vec3(1.08, 0.91, 0.76) * highlight;
+          glow += texture2D(tDiffuse, uv + a).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv - a).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv + b).rgb * 0.17;
+          glow += texture2D(tDiffuse, uv - b).rgb * 0.17;
+          return mix(glow, min(glow, center + .08), wing);
         }
 
         // Pincushion warp (edges pull outward): opposite of inward barrel.
@@ -312,7 +315,7 @@ export class PovPostFx {
         vec2 pincushion(vec2 uv, float k) {
           vec2 c = uv * 2.0 - 1.0;
           // Mild aspect correction so wide screens don't stretch the warp.
-          float aspect = uResolution.x / max(uResolution.y, 1.0);
+          float aspect = min(16.0 / 9.0, uResolution.x / max(uResolution.y, 1.0));
           c.x *= aspect;
           float r2 = dot(c, c);
           c *= 1.0 - k * r2;
@@ -397,7 +400,9 @@ export class PovPostFx {
           if (maskB < 0.5) b = fallback.b;
 
           vec3 baseColor = vec3(r, g, b);
-          vec3 surround = crtHalation(uvG, fallback);
+          float aspect = uResolution.x / uResolution.y;
+          float wing = smoothstep(0., max(.002, aspect - 16./9.), margin.x * aspect - 16./9.);
+          vec3 surround = crtHalation(uvG, fallback, aspect, wing);
           vec3 crtGlow = surround * uCrtEnabled * uCrtHalation;
           if(gradeWeight>0.0) {
             // Share the four CRT taps between edge diffusion and hot highlights.
@@ -405,7 +410,11 @@ export class PovPostFx {
             crtGlow *= bright;
             baseColor = mix(mix(baseColor,surround,0.12),fallback,bright) + surround*bright*0.055;
           }
+          else {
+            crtGlow *= vec3(1.08, .91, .76) * smoothstep(.34, .92, luma(fallback));
+          }
           baseColor += crtGlow;
+          baseColor = mix(baseColor, surround, wing);
           vec3 gradedColor=baseColor;
           if(uHurt.z>0.0){
             vec3 ghost=texture2D(tDiffuse,clamp(uvG+vec2(.029,.009)*swim,0.,1.)).rgb;
@@ -486,6 +495,7 @@ export class PovPostFx {
           vignetteUv.x *= 0.82;
           float vignette = smoothstep(${POV_VIGNETTE_INNER_RADIUS.toFixed(2)}, 1.18, length(vignetteUv));
           gradedColor *= 1.0 - vignette * uVignette;
+          gradedColor *= 1. - wing * (${PERIPHERAL_SHADE} + grain * .012);
           if(uHurt.x>0.){
             vec4 paint=texture2D(uFilm,vec2(vUv.x,1.-vUv.y));
             gradedColor=mix(gradedColor,paint.rgb*paint.rgb,paint.a);

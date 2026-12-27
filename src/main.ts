@@ -294,12 +294,7 @@ applyLocalDevToolsChrome();
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(
-  70,
-  elements.shell.clientWidth / window.innerHeight,
-  0.08,
-  120,
-);
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 120);
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
@@ -2910,8 +2905,7 @@ function scheduleMinimapLayout(): void {
   minimapLayout.schedule();
 }
 
-let hoodVisible = false;
-const headMotion = new HeadMotion(elements.hood);
+const headMotion = new HeadMotion();
 const movingHud = [
   elements.playVitals,
   elements.runTimer,
@@ -2923,10 +2917,8 @@ let viewHeight = window.innerHeight;
 function resize(): void {
   const height = window.innerHeight;
   viewHeight = height;
-  hoodVisible = window.innerWidth * 9 > height * 16;
-  // Match the shell, including the lens pass. Never allocate the covered columns.
-  const width = hoodVisible ? Math.round((height * 16) / 9) : window.innerWidth;
-  camera.aspect = hoodVisible ? 16 / 9 : width / height;
+  const width = window.innerWidth;
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
   // so a first run does not silently retain the editor's higher DPR.
@@ -4441,25 +4433,8 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
-  headMotion.update(
-    delta,
-    playView.hoodMotion,
-    player,
-    hurt,
-    world.shotgunFlash,
-    currentThreatDistance,
-    handsActive,
-    hoodVisible,
-  );
+  headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
-  if (hoodVisible || headMotion.browVisible)
-    headMotion.illuminate(
-      playerPosition,
-      player.lookYaw,
-      lighting.lanternLight,
-      world.nearbyLights,
-      delta,
-    );
   playView.runner.update(
     player,
     camera,
@@ -4477,7 +4452,8 @@ function frame(now: number): void {
   }
   povPost.setEnabled(
     engineMode === "play" &&
-      (!playRendererHandle.isWebGpuRenderer ||
+      (camera.aspect > 16 / 9 ||
+        !playRendererHandle.isWebGpuRenderer ||
         povPost.isCrtEnabled() ||
         povPost.hasGameplayGrade()),
   );
