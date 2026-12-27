@@ -6,6 +6,9 @@ import type { LocalLightGrid } from "./LocalLightGrid";
  */
 import {
   Fn,
+  If,
+  positionLocal,
+  vec3,
   Loop,
   abs,
   attribute,
@@ -101,7 +104,47 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
     const skirting = smoothstep(0.1, 0.13, positionWorld.y).oneMinus();
     bfVar.mulAssign(skirting.mul(bfAn.y.oneMinus()).mul(0.62).oneMinus());
   }
-  return bfVar;
+  // Door frames share the material. Their geometry has no masonry weathering.
+  const wear = Fn((builder) =>
+    builder.geometry.hasAttribute("aWallWear") ? attribute("aWallWear", "vec2") : vec2(0),
+  )();
+  const tint = vec3(bfVar).toVar();
+  If(wear.x.notEqual(0), () => {
+    const y = positionWorld.y;
+    const streak = bfValueNoise(
+      vec2(bfQ.x.mul(5.7).add(dot(bfAn.xz, positionWorld.xz)), y.mul(0.54)),
+    ).toVar();
+    const pool = smoothstep(0.2, 0.76, bfMacro.add(streak.mul(0.32))).toVar();
+    const damp = smoothstep(
+      0.12,
+      abs(wear.x).mul(0.43).add(0.92),
+      y.add(0.65).sub(pool.mul(0.97)),
+    ).oneMinus();
+    const patina = select(
+      wear.x.lessThan(0),
+      vec3(0.61, 0.48, 0.42),
+      select(wear.x.greaterThan(1), vec3(0.27, 0.79, 0.44), vec3(0.56, 0.72, 0.33)),
+    );
+    const salt = smoothstep(2, 4.3, y.add(streak))
+      .mul(smoothstep(0.45, 0.91, streak))
+      .mul(pool.mul(0.82).oneMinus());
+    const soot = wear.y
+      .mul(smoothstep(1.54, 2.03, y))
+      .mul(smoothstep(2.46, 4.21, y).oneMinus())
+      .mul(
+        smoothstep(
+          0.03,
+          y.mul(0.12).add(0.17),
+          abs(positionLocal.x.add(streak.mul(0.13)).sub(0.065)),
+        ).oneMinus(),
+      );
+    tint.mulAssign(
+      mix(vec3(1), patina, damp.mul(pool))
+        .mul(vec3(0.39, 0.31, 0.18).mul(salt).add(1))
+        .mul(soot.mul(streak.mul(0.36).add(0.52)).oneMinus()),
+    );
+  });
+  return vec4(tint, bfVar);
 }
 
 /**

@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 
+export function hasStoneRelief(mood: DungeonMoodId): boolean {
+  return mood === "ancient" || mood === "sunken" || mood === "molten";
+}
+
 // One related wall slot for each hanging atlas slot (20–27). Pulleys over
 // hoists, a vent below its duct, a leak above a collapsed hull patch, etc.
 export const wallBelow: Record<DungeonMoodId, readonly number[]> = {

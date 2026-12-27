@@ -1,3 +1,4 @@
+import { hasStoneRelief } from "./SurfaceWear";
 import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
@@ -7,7 +8,29 @@ import { roomTheme } from "./RoomArtDirection";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
 import type { DungeonMaterials } from "./MaterialLibrary";
 
+/** Only kept between building the shell and placing the wall fixtures on one floor. */
+export class WallSoot {
+  private readonly panels = new Map<string, { wear: Float32Array; index: number }>();
+
+  private key(wall: GridCell, dx: number, dy: number): string {
+    return `${wall.x},${wall.y},${dx},${dy}`;
+  }
+
+  register(face: WallFaceSeat, wear: Float32Array, instance: number): void {
+    this.panels.set(this.key(face.cell, face.intoDx, face.intoDy), {
+      wear,
+      index: instance * 2 + 1,
+    });
+  }
+
+  mark(wall: GridCell, floor: GridCell): void {
+    const panel = this.panels.get(this.key(wall, floor.x - wall.x, floor.y - wall.y));
+    if (panel) panel.wear[panel.index] = 1;
+  }
+}
+
 interface ShellOptions {
+  soot: WallSoot;
   mood: DungeonMoodId;
   tileSize: number;
   wallHeight: number;
@@ -61,17 +84,14 @@ export function buildResidentShell(
     options.tileSize,
   );
 
-  // The 320px walls are baked on a slant. Advance three of seven courses per
-  // wrap so adjacent spans show different stones while the joints stay level.
-  // Apply the same linear transform to local UVs and cell offsets on both renderers.
-  const coursed =
-    options.mood === "ancient" || options.mood === "sunken" || options.mood === "molten";
-  const scale = coursed ? 256 / 320 : 1;
-  const rise = coursed ? (scale * 3) / 7 : 0;
-  if (coursed) {
+  // About 6.24 m of continuous masonry by 5.23 m. The full wall height
+  // stays within one tile so runoff always follows the courses downward.
+  const weathered = hasStoneRelief(options.mood);
+  const scale = weathered ? 0.62 : 1;
+  if (weathered) {
     const uv = wallFaceTemplate.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale + uv.getX(i) * rise);
+      uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);
     }
   }
 
@@ -158,12 +178,17 @@ export function buildResidentShell(
     for (const [chunkKey, chunkFaces] of groupBySpatialChunk(themeFaces, (face) => face.cell)) {
       const wallOffsets = new Float32Array(chunkFaces.length * 2);
       const wallGeometry = wallFaceTemplate.clone();
+      const wear = new Float32Array(chunkFaces.length * 2);
       chunkFaces.forEach((face, instance) => {
         const uv = dungeonWallUvOffset(face.cell, face.intoDx, face.intoDy);
         wallOffsets[instance * 2] = uv[0] * scale;
-        wallOffsets[instance * 2 + 1] = uv[1] * scale + uv[0] * rise;
+        if (weathered) {
+          // Signed wetness selects moss, submerged algae or dry volcanic ash.
+          wear[instance * 2] = options.mood === "molten" ? -1 : options.mood === "sunken" ? 2 : 1;
+          options.soot.register(face, wear, instance);
+        }
       });
-      setTileUvOffsets(wallGeometry, wallOffsets);
+      setTileUvOffsets(wallGeometry, wallOffsets, wear);
 
       const walls = new THREE.InstancedMesh(
         wallGeometry,
@@ -283,7 +308,12 @@ function createFloorTileGeometry(footprint: number): THREE.BoxGeometry {
 }
 
 /** Attach per-instance UV offsets (geometry must not be shared across meshes). */
-function setTileUvOffsets(geometry: THREE.BufferGeometry, offsets: Float32Array): void {
+function setTileUvOffsets(
+  geometry: THREE.BufferGeometry,
+  offsets: Float32Array,
+  wear = new Float32Array(offsets.length),
+): void {
+  geometry.setAttribute("aWallWear", new THREE.InstancedBufferAttribute(wear, 2));
   geometry.setAttribute("aTileUvOffset", new THREE.InstancedBufferAttribute(offsets, 2));
 }
 
