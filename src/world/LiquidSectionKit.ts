@@ -283,6 +283,7 @@ export function createLiquidSectionKit(
   materials: DungeonMaterials,
   tileSize: number,
   textureSink?: SceneTextureSink,
+  ancient = false,
 ): LiquidSectionKit | null {
   const root = new THREE.Group();
   root.name = "Connected liquid sections";
@@ -319,6 +320,20 @@ export function createLiquidSectionKit(
     material.opacity = lava ? 0.98 : 0.88;
     material.userData.glow = material.emissiveIntensity = lava ? 2.6 : ice ? 0.85 : 0.74;
     material.name = `${biome} ${kind}`;
+    // Ancient can use a molten layout. Keep its pools legible under torchlight.
+    if (ancient && lava) {
+      material.color.setHex(0x553739);
+      // Mottle the existing ripple map with cooled crust before its first upload.
+      const data = (material.map as THREE.DataTexture).image.data!;
+      for (let i = 0; i < data.length; i += 4) {
+        const grit = Math.abs(Math.sin(i * 13.71) * 43758.54) % 1;
+        const heat = THREE.MathUtils.smoothstep(data[i]! + 44 * grit, 143, 213);
+        data[i] = data[i + 1] = data[i + 2] = 54 + 107 * heat + 41 * grit;
+      }
+      material.emissive.setHex(0x932b12);
+      material.roughness = 0.8;
+      material.userData.glow = material.emissiveIntensity = 0.32;
+    }
     // All islands of one material share one draw. The rim follows the mask,
     // so adjacent tiles have no internal ledge.
     const geometry = new THREE.PlaneGeometry(tileSize, tileSize).rotateX(-Math.PI / 2);
