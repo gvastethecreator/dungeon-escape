@@ -4073,6 +4073,9 @@ function frame(now: number): void {
     }
     if (cover > 0) {
       const fade = elements.sceneFade;
+      // The reveal animation clips a transparent hole through an opening veil.
+      // During the exit it must remain a solid layer as opacity increases.
+      if (!walk.final && fade.hidden) fade.classList.add("is-opaque");
       fade.hidden = false;
       fade.style.transitionDuration = "0ms";
       fade.style.background = walk.final ? "#f5fbff" : "#050404";

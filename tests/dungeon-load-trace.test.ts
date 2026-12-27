@@ -455,7 +455,9 @@ describe("DungeonLoadTrace", () => {
       startPlay.indexOf("return runIntroDirector.start(request)"),
     );
     expect(intro).toContain("const trace = activeRunIntroTrace;");
-    expect(intro).toContain("await buildDungeon(seed, {}, trace);");
+    expect(intro).toContain(
+      "await buildDungeon(seed, { restore: introRestores.get(trace) }, trace);",
+    );
     expect(spawn.indexOf("supersedeActiveDungeonLoadTrace(")).toBeLessThan(
       spawn.indexOf("const warmupSequence = beginRendererWarmup();"),
     );
