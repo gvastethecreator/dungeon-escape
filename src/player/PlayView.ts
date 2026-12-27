@@ -4,7 +4,7 @@ import type { HurtState } from "../systems/HurtState";
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
-import { createSlideBoots } from "./SlideBoots";
+import { Runner } from "./Runner";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -67,7 +67,7 @@ function recoil(age: number) {
 
 export class PlayView {
   private flameTime = 0;
-  private readonly boots = createSlideBoots();
+  readonly runner: Runner;
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
@@ -81,7 +81,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    ports.scene.add(this.boots);
+    this.runner = new Runner(ports.scene);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
       hand.setVisible(false);
@@ -123,7 +123,7 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
-    this.boots.visible = visible;
+    this.runner.warm(visible);
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
   }
@@ -133,6 +133,7 @@ export class PlayView {
     this.hitTrauma = 0;
     this.exhaustionTrauma = 0;
     this.shotgun.reset();
+    this.runner.reset();
     this.feel.reset();
   }
 
@@ -187,21 +188,6 @@ export class PlayView {
     const jump = omens.elements[15]!;
     const depth = frame.player.slideDepth ?? 0;
     this.motion.landingDip += depth * 0.047;
-    this.boots.visible = handsActive && !!frame.player.sliding && depth > 0.08;
-    if (this.boots.visible) {
-      const { camera } = this.ports;
-      this.boots.material.color.setRGB(
-        0.88 + frame.lantern * 0.6,
-        0.86 + frame.lantern * 0.22,
-        0.87,
-      );
-      this.boots.position
-        .set(0, -0.014 - 0.17 * (1 - depth), 0.054 * (1 - depth))
-        .applyQuaternion(camera.quaternion)
-        .add(camera.position);
-      this.boots.quaternion.copy(camera.quaternion);
-      this.boots.rotateZ(-0.08 * depth * this.motion.motionScale);
-    }
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {

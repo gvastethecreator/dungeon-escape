@@ -41,6 +41,9 @@ export class DeathBlood extends Film {
   get running() {
     return this.time >= 0;
   }
+  get elapsed() {
+    return this.time;
+  }
   get falling() {
     return this.running && this.time < FULL;
   }

@@ -1,0 +1,224 @@
+import * as THREE from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { loadModel } from "../world/LoadModel";
+import { softenCloseLight } from "../world/CloseLight";
+import type { ControllerState } from "./FirstPersonController";
+
+const runner = await loadModel("/assets/models/runner.glb");
+const cycle = 2 * Math.PI;
+
+// One skin, with the triangle split made along the belt and cape at export.
+// Keep the player's existing gloves and weapon on the hands pass.
+export class Runner {
+  private readonly root = clone(runner.scene);
+  private readonly coat = this.root.getObjectByName("Mantle") as THREE.SkinnedMesh;
+  private readonly hood = this.root.getObjectByName("Void") as THREE.SkinnedMesh;
+  private readonly legs = this.root.getObjectByName("BootsAndBelt") as THREE.SkinnedMesh;
+  private readonly mixer = new THREE.AnimationMixer(this.root);
+  private readonly actions = new Map(
+    runner.animations.map((clip) => [clip.name, this.mixer.clipAction(clip)]),
+  );
+  private readonly material = (this.legs.material as THREE.MeshStandardMaterial).clone();
+  private readonly hips = this.root.getObjectByName("Hips")!;
+  private readonly knees = ["R", "L"].map((side) => ({
+    rest: new THREE.Quaternion(),
+    thigh: this.root.getObjectByName("Thigh" + side)!,
+    knee: this.root.getObjectByName("Knee" + side)!,
+    foot: this.root.getObjectByName("Foot" + side)!,
+  }));
+  private tilted = false;
+  private readonly legRotation = new THREE.Quaternion();
+
+  // Project the short stride along the view, keeping footwear level while
+  // the hips stay behind the lens. Restore the authored offsets in wide shots.
+  private reach(distance: number, tilt = 0) {
+    this.tilted = tilt !== 0;
+    if (tilt) this.hips.rotation.x = -tilt;
+    for (const { thigh, knee, foot, rest } of this.knees) {
+      thigh.position.y = 0;
+      thigh.position.z = distance * 0.28;
+      const shift = this.direction
+        .set(0, 0, distance * 0.4)
+        .applyQuaternion(this.legRotation.copy(thigh.quaternion).invert());
+      knee.position.setY(-0.258 + shift.y).setZ(shift.z);
+      shift
+        .set(0, 0, distance * 0.32)
+        .applyQuaternion(
+          this.legRotation.multiplyQuaternions(thigh.quaternion, knee.quaternion).invert(),
+        );
+      foot.position.setY(-0.281 + shift.y).setZ(shift.z);
+      if (tilt) {
+        rest.copy(thigh.quaternion);
+        thigh.quaternion.premultiply(this.legRotation.copy(this.hips.quaternion).invert());
+        thigh.position.applyQuaternion(this.legRotation);
+      }
+    }
+  }
+  private current?: THREE.AnimationAction;
+  private age = 0;
+  private wall = false;
+  private landing = 0;
+  private readonly direction = new THREE.Vector3();
+
+  constructor(private readonly scene: THREE.Object3D) {
+    this.root.name = "Dungeon runner";
+    this.root.visible = false;
+    // Reflected diffuse light below the cone follows the lantern's falloff.
+    const bounce = new THREE.DataTexture(new Uint8Array([255, 183, 127, 255]), 1, 1);
+    bounce.needsUpdate = true;
+    this.material.lightMap = bounce;
+    this.material.side = THREE.FrontSide;
+    softenCloseLight(this.material);
+    this.coat.material = this.legs.material = this.material;
+    (this.hood.material as THREE.MeshBasicMaterial).fog = false;
+    for (const mesh of [this.legs, this.coat, this.hood]) mesh.frustumCulled = false;
+    this.scene.add(this.root);
+  }
+
+  private show(parent: THREE.Object3D, whole: boolean) {
+    if (this.root.parent !== parent) parent.add(this.root);
+    this.root.visible = true;
+    if (this.tilted) {
+      this.hips.rotation.x = 0;
+      for (const { thigh, rest } of this.knees) thigh.quaternion.copy(rest);
+      this.tilted = false;
+    }
+    if (whole) this.reach(0);
+    this.coat.visible = this.hood.visible = whole;
+    this.material.lightMapIntensity = parent === this.scene ? 1.35 : 3.4;
+  }
+  // The last stair is a separate, baked scene without the dungeon's light array.
+  preview(stair: THREE.Scene) {
+    const figure = this.root.clone();
+    figure.visible = true;
+    stair.add(figure);
+  }
+  warm(visible: boolean) {
+    if (visible) this.show(this.scene, true);
+    this.root.visible = visible;
+  }
+
+  private sample(name: string, time: number, dt: number, phase?: number) {
+    const action = this.actions.get(name)!;
+    if (this.current !== action) {
+      this.current?.fadeOut(0.08);
+      action.reset().fadeIn(0.08).play();
+      this.current = action;
+      this.age = 0;
+    }
+    this.age += dt;
+    const duration = action.getClip().duration;
+    action.paused = true;
+    action.time =
+      phase !== undefined
+        ? Math.floor(phase * duration * 16) / 16
+        : Math.min(duration - 0.0001, Math.floor(time * 16) / 16);
+    this.mixer.update(dt);
+  }
+  update(
+    p: ControllerState,
+    camera: THREE.PerspectiveCamera,
+    visible: boolean,
+    dt: number,
+    reduced: boolean,
+    lantern: number,
+    wallJump: boolean,
+    landed: boolean,
+  ) {
+    if (wallJump) this.wall = true;
+    if (p.grounded) this.wall = false;
+    this.landing = landed ? 0.26 : Math.max(0, this.landing - dt);
+    if (!visible || (!p.sliding && p.lookPitch > -0.32)) {
+      this.root.visible = false;
+      return;
+    }
+    const low = p.slideDepth > 0.38;
+    let name = low ? "crouch" : "stand";
+    if (p.sliding) name = "slide";
+    else if (p.dashing) name = "dash";
+    else if (!p.grounded) name = this.wall ? "wallJump" : "jump";
+    else if (this.landing > 0) name = "land";
+    else if (p.moving) name = low ? "crouchWalk" : p.sprinting ? "run" : "walk";
+    const phase =
+      p.moving && p.grounded && !p.sliding && !p.dashing && !this.landing
+        ? (p.stridePhase / cycle) % 1
+        : undefined;
+    this.show(this.scene, false);
+    const action = this.actions.get(name)!;
+    let time = this.current === action ? this.age : 0;
+    if (name === "land") time = (0.26 - this.landing) * 1.9;
+    else if (reduced && !p.moving) time = 0;
+    else if (name === "stand" || name === "crouch") time %= action.getClip().duration;
+    this.sample(name, time, dt, phase);
+    this.root.rotation.y = Math.PI + p.lookYaw;
+    const scale = THREE.MathUtils.clamp((camera.position.y - p.jumpHeight) / 1.52, 0.44, 1);
+    const ahead = -(p.sliding ? 0.315 : 0.179) * scale;
+    this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4);
+    this.reach(p.sliding ? 0.26 : low ? 0.42 : 0.53, p.sliding ? 0.46 : 0.69);
+    this.root.scale.set(scale * 1.12, scale, scale);
+    this.root.position.set(
+      p.position.x - Math.sin(p.lookYaw) * ahead,
+      0.951 * this.root.scale.y + p.jumpHeight,
+      p.position.z - Math.cos(p.lookYaw) * ahead,
+    );
+  }
+
+  exit(passage: THREE.Scene, t: number, reduced: boolean) {
+    this.show(passage, true);
+    this.root.scale.setScalar(0.83);
+    this.root.position.set(0, 1.28 + 0.951 * 0.83, -7.24);
+    this.root.rotation.y = Math.PI + 0.32;
+    this.sample("victory", reduced ? 1.3 : Math.max(0, t - 0.42), 1 / 16);
+  }
+
+  fall(
+    p: ControllerState,
+    camera: THREE.PerspectiveCamera,
+    time: number,
+    reduced: boolean,
+    clearance: (ray: THREE.Vector3) => number,
+  ) {
+    this.show(this.scene, true);
+    this.root.scale.setScalar(1);
+    this.root.position.set(p.position.x, 0.951, p.position.z);
+    this.sample("death", reduced ? 1.47 : time * 1.52, 1 / 16);
+    // Choose the clearest nearby angle once. Never travel through a closed door.
+    if (!this.hasAngle) {
+      let best = 0;
+      for (let i = 0; i < 8; i++) {
+        const a = p.lookYaw + Math.PI + (i * Math.PI) / 4;
+        const ray = this.direction.set(Math.sin(a), 0, Math.cos(a));
+        const room = clearance(ray);
+        if (room > best) {
+          best = room;
+          this.angle = a;
+        }
+      }
+      this.distance = Math.max(0.16, best - 0.19);
+      this.hasAngle = true;
+    }
+    this.root.rotation.y = this.angle;
+    camera.position.set(
+      p.position.x + this.distance * Math.sin(this.angle),
+      1.69 + Math.max(0, 1.9 - this.distance) * 0.6,
+      p.position.z + this.distance * Math.cos(this.angle),
+    );
+    camera.lookAt(
+      p.position.x,
+      reduced ? 0.39 : 0.86 - 0.53 * THREE.MathUtils.smoothstep(time, 0, 0.8),
+      p.position.z,
+    );
+  }
+  private angle = 0;
+  private distance = 0;
+  private hasAngle = false;
+  reset() {
+    this.show(this.scene, false);
+    this.hasAngle = false;
+    this.wall = false;
+    this.landing = 0;
+    this.root.visible = false;
+    this.mixer.stopAllAction();
+    this.current = undefined;
+  }
+}

@@ -1634,6 +1634,13 @@ function startRendererWarmup(
             webGlRenderer && uploadVisibleMaps(webGlRenderer, current, uploaded),
           ]);
           if (composite) throw composite.error;
+          // WebGPU shares compile state. Warm the unlit stair separately, using
+          // the same offscreen target we will draw into after the final gate.
+          if (!gateTransitionPending && current()) {
+            const stair = world.previewPassage();
+            playView.runner.preview(stair);
+            await povPost.compileAsync(renderer, stair, camera);
+          }
           // Prop and creature atlases can finish loading while shaders link.
           // Catch them before they all upload in the first scene draw.
           if (uploaded && webGlRenderer && current())
@@ -4155,6 +4162,7 @@ function frame(now: number): void {
     if (step && !shut) audio.playFootstep(slideFloor, 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (passage) {
+      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion);
       passage.closeBehind(t);
       passage.advance(clock, reducedMotion);
       const fade = elements.sceneFade;
@@ -4235,6 +4243,8 @@ function frame(now: number): void {
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
+    const projections = world.getActiveFloorRuntime()?.enemyRuntime?.projections;
+    if (projections) projections.player = deathBlood.running ? undefined : player;
     world.updateEffects(
       delta,
       playerPosition,
@@ -4383,7 +4393,7 @@ function frame(now: number): void {
     delta,
     seconds: now * 0.001,
     active: simulationActive || deathBlood.falling || jam,
-    handsActive: handsActive || deathBlood.falling || jam,
+    handsActive: handsActive || jam,
     drop: deathBlood.torchDrop,
     torchLanding: handLight,
     reducedMotion,
@@ -4411,6 +4421,21 @@ function frame(now: number): void {
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
   });
+  if (deathBlood.falling)
+    playView.runner.fall(player, camera, deathBlood.elapsed, reducedMotion, (ray) =>
+      world.fallClearance(playerPosition, ray),
+    );
+  else
+    playView.runner.update(
+      player,
+      camera,
+      handsActive,
+      delta,
+      reducedMotion,
+      lanternMul,
+      result.wallJumped,
+      result.landed,
+    );
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {

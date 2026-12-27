@@ -445,6 +445,13 @@ export class DungeonWorld {
   get gateTime(): number {
     return this.gateRoot?.userData.travel ?? 0;
   }
+  previewPassage() {
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
+      this.gateRoot!.userData.tunnel;
+    const stair = tunnel.root.clone();
+    stair.visible = true;
+    return new THREE.Scene().add(stair);
+  }
   enterPassage() {
     const gate = this.gateRoot!;
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
@@ -1989,6 +1996,15 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.4, 1.18);
   }
   private readonly shotNormal = new THREE.Vector3();
+  fallClearance(player: THREE.Vector3, ray: THREE.Vector3) {
+    if (!this.shotRoom) return 0;
+    return Math.min(
+      2.45,
+      shotSurface(this.shotRoom, player, ray, 2.45, this.shotNormal),
+      shotScenery(this.shotRoom, player, ray, 2.45, this.shotNormal),
+    );
+  }
+
   shotgunWall(player: THREE.Vector3, direction: THREE.Vector3) {
     if (!this.shotRoom) return 0;
     let distance = shotSurface(this.shotRoom, player, direction, 1.22, this.shotNormal);
