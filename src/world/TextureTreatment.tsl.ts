@@ -1,4 +1,5 @@
 import type { LocalLightGrid } from "./LocalLightGrid";
+import { floodLevel } from "./SunkenDetail";
 /**
  * TSL / WebGPU half of the dungeon surface treatment (WGP-09).
  * Loaded lazily by TslMaterialModules so the WebGL boot never pulls
@@ -144,9 +145,21 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
     const pool = smoothstep(0.2, 0.76, bfMacro.add(streak.mul(0.32))).toVar();
     const damp = smoothstep(
       0.12,
-      abs(wear.x).mul(0.43).add(0.92),
+      min(2, abs(wear.x)).mul(0.43).add(0.92),
       y.add(0.65).sub(pool.mul(0.97)),
     ).oneMinus();
+    If(wear.x.greaterThan(2.5), () => {
+      const dy = y.sub(floodLevel).add(streak.sub(0.5).mul(0.09)).add(bfMacro.sub(0.5).mul(0.065));
+      const crust = smoothstep(0.012, 0.056, abs(dy))
+        .oneMinus()
+        .mul(smoothstep(0.16, 0.68, streak));
+      const wet = smoothstep(-0.13, 0.014, dy).oneMinus();
+      tint.mulAssign(
+        vec3(1)
+          .sub(vec3(0.58, 0.33, 0.45).mul(wet))
+          .add(vec3(1.54, 0.95, 0.53).mul(crust)),
+      );
+    });
     const patina = select(
       wear.x.lessThan(0),
       vec3(0.61, 0.48, 0.42),

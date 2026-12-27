@@ -114,11 +114,13 @@ export function buildResidentShell(
   const wallPatina =
     options.mood === "backrooms"
       ? -2
-      : options.mood === "sunken" || options.mood === "fungal"
-        ? 2
-        : options.mood === "ancient" || options.mood === "verdant"
-          ? 1
-          : -1;
+      : options.mood === "sunken"
+        ? 3
+        : options.mood === "fungal"
+          ? 2
+          : options.mood === "ancient" || options.mood === "verdant"
+            ? 1
+            : -1;
   const uv = wallFaceTemplate.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);

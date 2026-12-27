@@ -1,4 +1,5 @@
 import type { LocalLightGrid } from "./LocalLightGrid";
+import { floodMarkGlsl } from "./SunkenDetail";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
 import {
@@ -586,7 +587,8 @@ float bfFbm( vec2 p ) {
         diffuseColor.rgb *= (.42+.23*printWear+.28*stain)*(.58+.42*smoothstep(.003,.021,seam));
       }
       float pool = smoothstep(.2,.76,bfMacro+.32*streak);
-      float damp = 1.0-smoothstep(.12,.92+.43*abs(vWallWear.x),y+.65-.97*pool);
+      float damp = 1.0-smoothstep(.12,.92+.43*min(2.,abs(vWallWear.x)),y+.65-.97*pool);
+      ${floodMarkGlsl}
       vec3 patina = vWallWear.x < 0.0 ? vec3(.61,.48,.42)
         : (vWallWear.x > 1.0 ? vec3(.27,.79,.44) : vec3(.56,.72,.33));
       float salt = smoothstep(2.0,4.3,y+streak) * smoothstep(.45,.91,streak) * (1.0-.82*pool);
