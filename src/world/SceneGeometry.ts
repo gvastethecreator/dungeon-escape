@@ -80,8 +80,9 @@ export class SceneGeometry {
         );
       }
     }
-    const index = g.index!;
-    for (let i = 0; i < index.count; i++) this.indices.push(offset + index.getX(i));
+    const index = g.index;
+    for (let i = 0; i < (index?.count ?? p.count); i++)
+      this.indices.push(offset + (index ? index.getX(i) : i));
   }
 
   protected floorUVs(width: number, height: number, tile: number, scale: number) {

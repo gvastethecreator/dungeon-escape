@@ -12,7 +12,13 @@ import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
 
+import type { DungeonMaterials } from "./MaterialLibrary";
+import { RoomGroups } from "./RoomGroups";
+
 interface Floor {
+  materials: DungeonMaterials;
+  height: number;
+  furnishing: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -136,6 +142,8 @@ export function dressFloor(floor: Floor) {
   const effects = new FloorScenes(dungeon, tile, floor.salvage, cells.length);
   const debris = new FloorLitter(mood, rng);
   const props = new SceneGeometry();
+  const groups = new RoomGroups(floor.materials, mood, floor.height);
+  const staged = dungeon.options.circuit === "campaign";
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -147,7 +155,10 @@ export function dressFloor(floor: Floor) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    cells.length * 5 + places.length * 14 + floor.fires.length,
+    cells.length * 5 +
+      places.length * 16 +
+      (dungeon.topology?.doorways.length ?? 0) * 2 +
+      floor.fires.length,
   );
   marks.name = "Soot, drag marks and deposits";
   marks.renderOrder = -1;
@@ -240,7 +251,8 @@ export function dressFloor(floor: Floor) {
       (r) => from.x >= r.x && from.y >= r.y && from.x < r.x + r.width && from.y < r.y + r.height,
     );
     if (!room) continue;
-    const trade = kind === "nest" || kind === "workshop" || kind === "store";
+    const trade = ["nest", "archive", "workbench", "vigil", "store"].includes(kind);
+    const doors = dungeon.topology?.doorways.filter((d) => d.roomId === room.id) ?? [];
     // Leave the axes between doors alone. Alternate open galleries with
     // collapses in one of their quadrants.
     const collapse =
@@ -302,7 +314,13 @@ export function dressFloor(floor: Floor) {
               Math.abs(y - room.center.y) +
               score * 0.02;
           else if (!wall) score += 3;
-          if (occupancy.hasAny(x, y, Bit.Object)) score += 1.5;
+          if (staged && !entry && doors.length) {
+            const door = doors[0]!;
+            const ahead = (door.cell.x - x) * door.outDx + (door.cell.y - y) * door.outDy;
+            const side = Math.abs((door.cell.x - x) * door.outDy - (door.cell.y - y) * door.outDx);
+            score = score * 0.12 + (ahead - 2.6) ** 2 + (side - 1.25) ** 2;
+          }
+          if (occupancy.hasAny(x, y, Bit.Object)) score += staged ? 12 : 1.5;
           if (score >= best || !keepsNeighboursJoined(room, cell, clear)) continue;
           best = score;
           seat = { cell, place: { kind, x: px, z: pz, yaw } };
@@ -331,6 +349,62 @@ export function dressFloor(floor: Floor) {
     debris.trail(x, z, yaw, kind);
     props.endCell(x, z);
     debris.endCell(x, z);
+    if (staged && room.role === "room") {
+      const free = (c: GridCell) =>
+        c.x >= room.x &&
+        c.y >= room.y &&
+        c.x < room.x + room.width &&
+        c.y < room.y + room.height &&
+        clear(c) &&
+        !reserved.has(c.y * dungeon.width + c.x) &&
+        !occupancy.hasAny(c.x, c.y, Bit.Objective | Bit.Object) &&
+        !isProtectedTraversalCell(dungeon, c);
+      reserved.add(cell.y * dungeon.width + cell.x);
+      const forwardX = Math.round(Math.sin(yaw)),
+        forwardY = Math.round(Math.cos(yaw));
+      // The large piece and the small remains share a bay, leaving the axes
+      // between entrances and the key open.
+      for (const side of [1, -1]) {
+        const next = { x: cell.x + side * forwardY, y: cell.y - side * forwardX };
+        if (!free(next) || !keepsNeighboursJoined(room, next, clear)) continue;
+        const p = gridToWorld(dungeon, next, tile);
+        const backing = againstWall ? 0.28 : 0;
+        const box = groups.fixture(
+          {
+            kind,
+            x: p.x - forwardX * backing,
+            z: p.z - forwardY * backing,
+            yaw: yaw + side * 0.11,
+          },
+          variant,
+        );
+        floor.solid(box, next);
+        debris.trail(p.x, p.z, yaw, kind);
+        debris.endCell(p.x, p.z);
+        break;
+      }
+      if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
+      for (const door of doors) {
+        // Stagger the two low groups on opposite shoulders of the route.
+        for (const side of [-1, 1]) {
+          const { cell: mouth, outDx: dx, outDy: dy } = door;
+          for (const step of side === 1 ? [1, 2, 0, 3] : [2, 1, 3, 0]) {
+            const next = { x: mouth.x - step * dx + side * dy, y: mouth.y - step * dy - side * dx };
+            if (!free(next)) continue;
+            reserved.add(next.y * dungeon.width + next.x);
+            const p = gridToWorld(dungeon, next, tile);
+            const angle = Math.atan2(dx, dy) + side * 0.51;
+            const u = p.x - side * dy * 0.38,
+              v = p.z + side * dx * 0.38;
+            groups.remnants(props, u, v, angle, room.id + step);
+            mark(u, v, 1.96, 1.48, angle, 0x140f0d);
+            debris.trail(u, v, angle, "store");
+            debris.endCell(u, v);
+            break;
+          }
+        }
+      }
+    }
     const drag = place.kind === "barricade" || place.kind === "store" || place.kind === "remains";
     if (!drag) {
       mark(place.x, place.z, 1.56, 1.44, yaw, 0x100b06);
@@ -347,6 +421,7 @@ export function dressFloor(floor: Floor) {
       );
     }
   }
+  effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   debris.finish(dungeon.width, dungeon.height, tile);
   effects.batch(debris, floor.litter, "Floor drifts", floor);

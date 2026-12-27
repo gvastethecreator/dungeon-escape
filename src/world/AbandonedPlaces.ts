@@ -14,7 +14,7 @@ salvageMaterial.userData.sharedDungeonMaterial = true;
 salvageMaterial.color.setRGB(0.6, 0.74, 0.86);
 salvageMaterial.normalScale.setScalar(0.82);
 
-type Piece =
+export type Piece =
   | "watch"
   | "bed"
   | "bag"
@@ -44,13 +44,13 @@ type Arrangement = readonly [Piece, Piece, Piece, Piece];
 const entries: Record<DungeonMoodId, Arrangement> = {
   ancient: ["bed", "hearth", "bag", "bowl"],
   ash: ["lintel", "hearth", "sacks", "boot"],
-  molten: ["rocks", "hearth", "column", "shards"],
+  molten: ["rocks", "hearth", "sacks", "shards"],
   fungal: ["roots", "bones", "rocks", "bowl"],
   iron: ["ladder", "candles", "sacks", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
   grim: ["bones", "candles", "lintel", "shards"],
   sunken: ["planks", "roots", "bag", "shards"],
-  verdant: ["column", "roots", "candles", "bowl"],
+  verdant: ["altar", "roots", "candles", "bowl"],
   backrooms: ["sacks", "planks", "bag", "spoon"],
   obsidian: ["altar", "candles", "bones", "spoon"],
 };
@@ -90,6 +90,21 @@ const rooms: Record<Exclude<ScenePlace["kind"], "camp" | "arrival">, readonly Ar
     ["planks", "bag", "sacks", "shards"],
     ["column", "ladder", "rocks", "spoon"],
   ],
+  archive: [
+    ["sacks", "planks", "shards", "bag"],
+    ["planks", "sacks", "boot", "spoon"],
+    ["bag", "planks", "sacks", "bowl"],
+  ],
+  workbench: [
+    ["planks", "bag", "bowl", "spoon"],
+    ["sacks", "shards", "bag", "boot"],
+    ["planks", "candles", "rocks", "spoon"],
+  ],
+  vigil: [
+    ["watch", "bones", "candles", "boot"],
+    ["watch", "rocks", "bag", "shards"],
+    ["watch", "bones", "roots", "bowl"],
+  ],
   nest: [
     ["roots", "bones", "bag", "shards"],
     ["bones", "roots", "rocks", "boot"],
@@ -124,16 +139,8 @@ export function abandonedPlace(
     backrooms: "bag",
   };
   const cover = salvage[mood];
-  const collapsed = !againstWall && (kind === "nest" || kind === "workshop" || kind === "store");
-  const main: Piece = collapsed
-    ? variant % 2
-      ? "column"
-      : "lintel"
-    : kind === "altar" && ["iron", "obsidian", "backrooms", "sunken"].includes(mood)
-      ? "column"
-      : kind === "remains" && ["molten", "grim", "obsidian"].includes(mood)
-        ? "bones"
-        : primary;
+  const office = mood === "backrooms";
+  const main: Piece = primary === "column" ? (kind === "workshop" ? "ladder" : "lintel") : primary;
   const companions: Piece[] = ["rocks", "sacks", "bag", "planks", "bones", "roots", "shards"];
   const contacts: { x: number; z: number; w: number; d: number; yaw: number }[] = [];
   const wicks: THREE.Vector3[] = [],
@@ -142,6 +149,12 @@ export function abandonedPlace(
   const pose = new THREE.Object3D(),
     matrix = new THREE.Matrix4();
   function put(name: Piece, x: number, z: number, size: number, yaw: number, y = 0) {
+    if (name === "column") name = "rocks";
+    if (
+      office &&
+      !["bag", "sacks", "planks", "boot", "bowl", "shards", "spoon", "ladder"].includes(name)
+    )
+      name = y > 0 ? "bowl" : x < 0 ? "sacks" : "bag";
     if (name === "ladder" && !againstWall) name = "planks";
     const g = salvagePart(name);
     pose.position.set(sign * x, y, z);
@@ -235,7 +248,7 @@ export function abandonedPlace(
     main === "watch" ? 0.94 : wide ? 1 : 0.95,
     wide ? Math.PI / 2 : rng.next() * 0.66 - 0.33,
   );
-  if (second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
+  if (!office && second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
   else if (second === "hearth") put(second, 0, 0, 1, 0.35);
   else
     put(
@@ -265,9 +278,6 @@ export function abandonedPlace(
   );
   put(cover, 0.54, entry ? 0.61 : 0.48, 0.5 + rng.next() * 0.2, rng.next() * 4);
   if (overgrown) put("roots", 0.1, 0.03, 0.87, 2.1);
-  if (collapsed || main === "bones" || main === "planks" || main === "roots") {
-    put("column", -0.68, -0.49, 0.87, 1.7);
-  }
   return { bounds, wicks, contacts };
 }
 

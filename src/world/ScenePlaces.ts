@@ -3,7 +3,7 @@ import type { DungeonData, GridCell } from "../dungeon/types";
 import { selectKeyPlacements } from "./KeyPlacement";
 
 const shrines = ["altar", "cell", "remains", "table"] as const;
-const trades = ["workshop", "store", "nest"] as const;
+const trades = ["workshop", "store", "nest", "archive", "workbench", "vigil"] as const;
 export interface ScenePlace {
   readonly kind:
     | (typeof shrines)[number]
@@ -27,6 +27,7 @@ export function scenePlaces(dungeon: DungeonData, tileSize: number): readonly Sc
   const fx = Math.sin(direction),
     fy = Math.cos(direction);
   const side = seedHash & 1 ? 1 : -1;
+  const assigned = new Map<number, ScenePlace["kind"]>();
   let trade = 0;
   for (const room of [...rooms].sort(
     (a, b) => Number(b.role === "entrance") - Number(a.role === "entrance"),
@@ -63,13 +64,23 @@ export function scenePlaces(dungeon: DungeonData, tileSize: number): readonly Sc
       }
     }
     if (!seat) continue;
-    const kind = entry
+    let kind: ScenePlace["kind"] = entry
       ? "camp"
       : gate
         ? "barricade"
         : key >= 0
           ? shrines[key]!
           : trades[(trade++ + (seedHash >>> 0)) % trades.length]!;
+    if (!entry && !gate && key < 0) {
+      const neighbours = new Set(
+        dungeon.topology?.doorways
+          .filter((d) => d.roomId === room.id)
+          .map((d) => assigned.get(d.connectedRoomId)),
+      );
+      for (let i = 0; i < trades.length && neighbours.has(kind); i++)
+        kind = trades[(trade++ + (seedHash >>> 0)) % trades.length]!;
+    }
+    assigned.set(room.id, kind);
     const p = gridToWorld(dungeon, seat, tileSize);
     const yaw = Math.atan2(center.x - seat.x, center.y - seat.y);
     if (entry) {

@@ -856,6 +856,13 @@ export class StaticDungeonScene {
           occupancy: floorBuild.occupancy,
           pickups: floorBuild.runtime.pickups,
           fires: floorBuild.runtime.fires,
+          materials: this.materials,
+          height: this.wallHeight,
+          furnishing: this.litProp(
+            mood.id === "iron" ? this.materials.paintedSteel : this.materials.wood,
+            false,
+            true,
+          ),
           salvage: this.litProp(salvageMaterial),
           litter,
           site: (site, object) => {
@@ -1367,7 +1374,7 @@ export class StaticDungeonScene {
 
   // These roles are also used by pickups and the gate. Keep their shared
   // finishes intact and bind room bounce only to the architectural batches.
-  private litProp<T extends THREE.Material>(source: T, chest = false): T {
+  private litProp<T extends THREE.Material>(source: T, chest = false, fittings = false): T {
     if (
       !this.lightGrid ||
       !(source instanceof THREE.MeshStandardMaterial) ||
@@ -1376,7 +1383,7 @@ export class StaticDungeonScene {
       return source;
     // Apply the same near-torch response to stone, furniture and loose pieces
     // after the grid material has copied the maps.
-    const key = chest ? "chest:" + source.uuid : source.uuid;
+    const key = (chest ? "chest:" : fittings ? "fittings:" : "") + source.uuid;
     let lit = this.litProps.get(key);
     if (!lit) {
       const finish = lightRoomProp(source, this.lightGrid, true, chest);
@@ -1391,6 +1398,12 @@ export class StaticDungeonScene {
       // the room grid supplies it, including on suspended roots and cloth.
       if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
         lit.emissiveIntensity = 0;
+      if (fittings) {
+        finish.vertexColors = true;
+        finish.emissiveMap = finish.map;
+        finish.emissive.setRGB(0.063, 0.054, 0.042);
+        finish.emissiveIntensity = 1;
+      }
       lit.userData.sharedDungeonMaterial = true;
       this.litProps.set(key, lit);
     }
