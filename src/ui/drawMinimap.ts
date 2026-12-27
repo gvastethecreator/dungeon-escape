@@ -1,5 +1,5 @@
 import { activePlan as COLORS } from "./Patina";
-import { beginCuts, cutWalls, doorway, drawFloor, sign } from "./slate";
+import { beginCuts, cutWalls, doorway, drawFloor, objectiveSize, sign } from "./slate";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import { worldToGridInto } from "../dungeon/gridCollision";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -216,7 +216,11 @@ export function drawMinimap(
   view.layer = staticLayer;
   view.explored = explored;
   const { center: cellCenter, visible: isExplored } = view;
-  if (features && isExplored(features.spawn.x, features.spawn.y)) {
+  if (
+    features &&
+    (playerCell?.x !== features.spawn.x || playerCell.y !== features.spawn.y) &&
+    isExplored(features.spawn.x, features.spawn.y)
+  ) {
     const [sx, sy] = cellCenter(features.spawn);
     sign(context, "entrance", sx, sy, cellSize * 1.6, COLORS.spawn);
   }
@@ -243,7 +247,7 @@ export function drawMinimap(
   }
   if (isExplored(dungeon.exit.x, dungeon.exit.y)) {
     const [x, y] = cellCenter(dungeon.exit);
-    sign(context, "exit", x, y, cellSize * 2.2, COLORS.exit);
+    sign(context, "exit", x, y, objectiveSize(cellSize), COLORS.exit);
   }
   if (playerCell) {
     const cx = originX + playerCell.x * cellSize + cellSize / 2;
@@ -611,5 +615,12 @@ function drawKey(
   cellSize: number,
 ): void {
   const [cx, cy] = cellCenter(key.cell);
-  sign(context, key.id, cx, cy, cellSize * 1.9, key.collected ? COLORS.keyCollected : COLORS.key);
+  sign(
+    context,
+    key.id,
+    cx,
+    cy,
+    objectiveSize(cellSize),
+    key.collected ? COLORS.keyCollected : COLORS.key,
+  );
 }

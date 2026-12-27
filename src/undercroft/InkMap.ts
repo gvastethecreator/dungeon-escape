@@ -1,4 +1,4 @@
-import { beginCuts, cutWalls, doorway, drawFloor, sign } from "../ui/slate";
+import { beginCuts, cutWalls, doorway, drawFloor, objectiveSize, sign } from "../ui/slate";
 import type { DungeonData, DungeonRoom, RoomBeatKind } from "../dungeon/types";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { stamp, type Mark } from "./icons";
@@ -334,7 +334,14 @@ export class InkMap {
         s * 1.6,
         look.spawn,
       );
-      sign(ink, "exit", X(dungeon.exit.x + 0.5), Y(dungeon.exit.y + 0.5), s * 2.2, look.exit);
+      sign(
+        ink,
+        "exit",
+        X(dungeon.exit.x + 0.5),
+        Y(dungeon.exit.y + 0.5),
+        objectiveSize(s),
+        look.exit,
+      );
       return;
     }
     for (const c of [ink, wash]) {

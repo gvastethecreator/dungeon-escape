@@ -44,16 +44,17 @@ export function doorway(
   size: number,
   color: string,
 ) {
-  const u = Math.max(1, Math.round(size / 6));
-  const l = Math.round(x - 2.5 * u);
-  const t = Math.round(y - 2.5 * u);
+  const span = Math.max(5, Math.round(size));
+  const u = Math.max(1, Math.round(span * 0.22));
+  const l = Math.round(x - span / 2);
+  const t = Math.round(y - span / 2);
   c.fillStyle = activePlan.field;
-  c.fillRect(l, t, 5 * u, 5 * u);
+  c.fillRect(l, t, span, span);
   c.fillStyle = color;
   c.beginPath();
-  c.rect(l + u, t, 3 * u, u);
-  c.rect(l, t + u, u, 4 * u);
-  c.rect(l + 4 * u, t + u, u, 4 * u);
+  c.rect(l + u, t, span - 2 * u, u);
+  c.rect(l, t + u, u, span - u);
+  c.rect(l + span - u, t + u, u, span - u);
   c.fill();
 }
 
@@ -73,6 +74,11 @@ export function drawFloor(
     }
   }
   c.stroke();
+}
+
+/** At seven pixels per cell the gate and keys fit two pixels per glyph dot. */
+export function objectiveSize(cellSize: number) {
+  return Math.min(22, cellSize * 2.5);
 }
 
 // Compact silhouettes of the inventory's four keys and portcullis.
