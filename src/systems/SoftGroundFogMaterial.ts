@@ -182,7 +182,9 @@ const SOFT_FOG_FRAGMENT = /* glsl */ `
       maskAcc += floorMaskAt(p.xz);
       winAcc += localWindow(p.xz);
       float hd = heightDensity(p.y);
-      float dn = fbm(p.xz * 0.07 + vec2(p.y * 0.2, uTime * 0.02));
+      // Keep both wisps at full detail. Along the ray, replace the three
+      // finer octaves with their mean: 0.5 * (0.25 + 0.125 + 0.0625).
+      float dn = 0.5 * valueNoise(p.xz * 0.07 + vec2(p.y * 0.2, uTime * 0.02)) + 0.21875;
       detailAcc += (0.88 + 0.22 * dn) * mix(1.0, 0.55, clamp(p.y / max(uHeight, 0.001), 0.0, 1.0)) * hd;
     }
     float mask = maskAcc / float(SAMPLES);

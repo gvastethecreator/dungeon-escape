@@ -196,7 +196,10 @@ export function createSoftGroundFogMaterialTsl(
       const layers = exp(uBetaGround.mul(height).negate())
         .mul(0.52)
         .add(exp(uBetaAir.mul(height).negate()).mul(0.48));
-      const noise = fbm(p.xz.mul(0.07).add(vec2(p.y.mul(0.2), uTime.mul(0.02))));
+      // Match the GLSL ray samples, including the mean of the finer octaves.
+      const noise = valueNoise(p.xz.mul(0.07).add(vec2(p.y.mul(0.2), uTime.mul(0.02))))
+        .mul(0.5)
+        .add(0.21875);
       detail.addAssign(
         noise
           .mul(0.22)
