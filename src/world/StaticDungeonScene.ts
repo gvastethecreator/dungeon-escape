@@ -905,8 +905,8 @@ export class StaticDungeonScene {
         });
       }
       const life = floorBuild.runtime.life;
-      if (life && mood.id === "obsidian")
-        addPassageLights(life, dungeon, this.tileSize, floorBuild.occupancy);
+      if (life && (mood.id === "obsidian" || mood.id === "iron"))
+        addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(

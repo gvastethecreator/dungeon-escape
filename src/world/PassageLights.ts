@@ -8,18 +8,20 @@ import type { RoomLife } from "./RoomLife";
 // Floor-bound sources share the room mote atlas and the six pooled prop lights.
 // Unlike distant room bounce, these remain visible when stepped over.
 export function addPassageLights(
+  mood: "obsidian" | "iron",
   life: RoomLife,
   dungeon: DungeonData,
   tile: number,
   occupancy: FloorOccupancyGrid,
 ) {
-  function seam(x: number, z: number, yaw: number, power: number) {
+  const iron = mood === "iron";
+  function source(x: number, z: number, yaw: number, power: number) {
     life.corners.push({
       site: { x, z, yaw },
       position: new THREE.Vector3(x, 0.54, z),
       passage: power,
       overhead: false,
-      fracture: true,
+      fracture: !iron,
       gain: 0,
     });
   }
@@ -31,9 +33,15 @@ export function addPassageLights(
   const s = Math.sin(yaw),
     c = Math.cos(yaw);
   for (const side of [-1, 1]) {
-    seam(gate.x + s * 0.96 + c * side, gate.z + c * 0.96 - s * side, yaw + side * 0.28, 12);
+    source(
+      gate.x + s * 0.96 + c * side,
+      gate.z + c * 0.96 - s * side,
+      iron ? yaw : yaw + side * 0.28,
+      iron ? 14 : 12,
+    );
   }
 
+  if (iron) return;
   const topology = dungeon.topology;
   if (!topology?.routes) return;
   for (const [index, route] of topology.routes.entries()) {
@@ -46,7 +54,7 @@ export function addPassageLights(
     const prev = run[Math.floor(run.length / 2) - 1]!;
     const yaw = Math.atan2(cell.x - prev.x, cell.y - prev.y);
     const side = (index + dungeon.seedHash) % 2 ? 1 : -1;
-    seam(
+    source(
       p.x + side * 0.68 * Math.cos(yaw),
       p.z - side * 0.68 * Math.sin(yaw),
       yaw + Math.PI / 2,
