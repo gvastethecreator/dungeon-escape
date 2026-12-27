@@ -112,16 +112,15 @@ describe("lighting model family v2", () => {
     const root = createLightingPropBase("wall-torch", createDungeonMaterials());
     const plate = worldBounds(root.getObjectByName("Torch forged shield plate")!);
     const bracket = worldBounds(root.getObjectByName("Torch forged bracket")!);
-    const handle = worldBounds(root.getObjectByName("Torch tapered handle")!);
-    const cup = worldBounds(root.getObjectByName("Torch iron fire cup")!);
-    const coal = root.getObjectByName("Torch charcoal bed") as THREE.Mesh;
+    const mesh = root.getObjectByName("Torch body") as THREE.Mesh;
+    const body = worldBounds(mesh);
     expect(plate.intersectsBox(bracket)).toBe(true);
-    expect(bracket.intersectsBox(handle)).toBe(true);
-    expect(handle.intersectsBox(cup)).toBe(true);
-    expect(handle.min.z).toBeGreaterThan(plate.max.z + 0.2);
-    expect(cup.containsPoint(worldBounds(coal).getCenter(new THREE.Vector3()))).toBe(true);
+    expect(bracket.intersectsBox(body)).toBe(true);
+    expect(body.min.z).toBeGreaterThan(plate.max.z + 0.2);
+    expect((body.max.y - body.min.y) * 0.78).toBeCloseTo(0.91, 3);
     const flameSocket = root.getObjectByName("Torch flame socket")!;
     expect(flameSocket.userData.socket.type).toBe("flame");
+    expect(body.containsPoint(flameSocket.position)).toBe(true);
     expect(flameSocket.position.y).toBeLessThanOrEqual(0.86);
   });
 

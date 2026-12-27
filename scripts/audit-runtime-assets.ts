@@ -16,7 +16,7 @@ const SOURCE_ONLY_PUBLIC_PATHS = [
 ] as const;
 
 const TEXT_EXTENSIONS = new Set([".css", ".html", ".js", ".ts"]);
-const ASSET_URL = /\/assets\/[A-Za-z0-9_./-]+\.(?:jpe?g|json|ogg|opus|png|svg|webp)/g;
+const ASSET_URL = /\/assets\/[A-Za-z0-9_./-]+\.(?:glb|jpe?g|json|ogg|opus|png|svg|webp)/g;
 
 async function walkFiles(root: string): Promise<string[]> {
   const entries = await readdir(root, { withFileTypes: true });

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { tintAuthoredLightVfxColor } from "./AuthoredLightVfxTint";
 import { isNoiseFlameMaterial, setNoiseFlameMoodPalette } from "./ProceduralFlameVfx";
+import { createTorchMaterial, shadeTorch } from "./TorchModel";
 import type { DungeonMood } from "../systems/DungeonMood";
 import type { StaticFireEffect } from "./StaticDungeonScene";
 
@@ -35,7 +36,14 @@ export function tintResidentLights(
     if (object instanceof THREE.PointLight) {
       object.color.setHex(biomeTintedLightColor(object.color.getHex(), mood));
     }
-    if (!(object instanceof THREE.Mesh) || !signalName.test(object.name)) return;
+    if (!(object instanceof THREE.Mesh)) return;
+    if (object instanceof THREE.InstancedMesh && object.material.userData?.detachableTorch) {
+      // One atlas and one shaded template per floor, shared by all the mounts.
+      shadeTorch(object.geometry, lantern);
+      object.material = createTorchMaterial();
+      return;
+    }
+    if (!signalName.test(object.name)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) tintMaterial(material, lantern, 0.48);
   });

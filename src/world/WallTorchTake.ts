@@ -29,6 +29,7 @@ export function canTakeWallTorch(
 /** Kill flame, glow, and point light; leave the empty sconce mesh in place. */
 export function extinguishTakenWallTorch(effect: StaticFireEffect): void {
   effect.taken = true;
+  effect.runtimeFixture?.setVisible(effect.root.visible, true);
   effect.flame.visible = false;
   for (const detail of effect.flameDetails) detail.visible = false;
   for (const halo of effect.halos) halo.visible = false;

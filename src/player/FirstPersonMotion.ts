@@ -2,6 +2,8 @@ export interface FirstPersonMotionInput {
   readonly moving: boolean;
   readonly sprinting: boolean;
   readonly slideDepth?: number;
+  readonly sliding?: boolean;
+  readonly dashing?: boolean;
   readonly stridePhase: number;
   readonly grounded: boolean;
   readonly velocityX: number;
@@ -16,6 +18,8 @@ export interface ViewmodelMotion {
   readonly moving: boolean;
   readonly sprinting: boolean;
   readonly slideDepth?: number;
+  readonly sliding?: boolean;
+  readonly dashing?: boolean;
   readonly stridePhase: number;
   readonly grounded: boolean;
   readonly velocityX: number;
@@ -31,6 +35,8 @@ export class FirstPersonMotion implements ViewmodelMotion {
   moving = false;
   sprinting = false;
   slideDepth = 0;
+  sliding = false;
+  dashing = false;
   stridePhase = 0;
   grounded = true;
   velocityX = 0;
@@ -53,6 +59,8 @@ export class FirstPersonMotion implements ViewmodelMotion {
     this.moving = input.moving;
     this.sprinting = input.sprinting;
     this.slideDepth = input.slideDepth ?? 0;
+    this.sliding = !!input.sliding;
+    this.dashing = !!input.dashing;
     this.stridePhase = input.stridePhase;
     this.grounded = input.grounded;
     this.velocityX = input.velocityX;

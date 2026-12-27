@@ -3834,8 +3834,7 @@ function frame(now: number): void {
   atmosphere.update(delta, playerPosition, simulationActive && !world.timeFreezeRemaining);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
-    // The light follows the right hand. Keep its centre inside the player
-    // collision radius even when walking flush against a wall.
+    // Follow the flame in open space and pull the light in before a wall.
     const yaw = player.lookYaw;
     torchWall =
       world.handTorchRemaining > 0 && !world.isShotgunEquipped
@@ -3846,6 +3845,8 @@ function frame(now: number): void {
       playerPosition.y + 0.08,
       playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
+    if (world.handTorchRemaining > 0 && !world.isShotgunEquipped)
+      playView.placeTorchLight(handLight);
     if (torchWall) {
       handLight.lerp(playerPosition, torchWall);
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
@@ -3932,7 +3933,15 @@ function frame(now: number): void {
   syncSoundscape(now, delta, simulationActive, reflected);
   const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
+  powerMoment.step(
+    camera,
+    world,
+    steppedUpdate,
+    handsActive ? delta : 0,
+    reducedMotion,
+    inWorld,
+    result,
+  );
   playView.update({
     delta,
     seconds: now * 0.001,

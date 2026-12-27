@@ -16,7 +16,11 @@ describe("wall torch assembly", () => {
     // Compact sconce: flame still sits above the mount and projects into the room.
     expect(flameWorld.y).toBeGreaterThan(1.95);
     expect(flameWorld.z).toBeGreaterThan(position.z + 0.35);
-    expect(torch.light?.position.z).toBeGreaterThan(0.8);
+    // The radial light belongs inside the flame, directly above the coals.
+    const lightWorld = torch.light!.getWorldPosition(new THREE.Vector3());
+    expect(lightWorld.x).toBeCloseTo(flameWorld.x);
+    expect(lightWorld.z).toBeCloseTo(flameWorld.z);
+    expect(lightWorld.y - flameWorld.y).toBeCloseTo(0.15, 2);
     expect(torch.root.getObjectByName("Torch wall plate")).toBeDefined();
     expect(torch.light?.isPointLight).toBe(true);
     // One soft wall card: no spheres with a visible edge and no forward light cone.
