@@ -391,16 +391,11 @@ const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
-  test("keeps all four Sunken resident layers equivalent to isolated floor builds", () => {
+  test("keeps all four Sunken isolated floor builds equal to the reference", () => {
     const restoreDocument = installCanvasDocument();
     const floors = sunkenMaps();
     const mood = getDungeonMood("sunken");
-    const campaignWorld = new DungeonWorld(new THREE.Scene());
     try {
-      const rebuilt = floors.map((floor) => {
-        campaignWorld.setDungeon(floor, mood);
-        return residentFloorContract(activeRuntime(campaignWorld));
-      });
       const isolated = floors.map((floor) => {
         const isolatedWorld = new DungeonWorld(new THREE.Scene());
         try {
@@ -410,19 +405,16 @@ describe("resident floor effects, hazards, and minimap projections", () => {
           isolatedWorld.dispose();
         }
       });
-      // These are independently frozen values for the deterministic fixture;
-      // a rebuild-versus-isolated equality alone would miss a shared regression.
+      // Both runs must match the same frozen reference. Check the sequential
+      // rebuilds during the texture lifecycle test to avoid four duplicate builds.
       expect(isolated.map(residentContractCounts)).toEqual([...SUNKEN_ISOLATED_COUNTS]);
       expect(isolated.map(fingerprint)).toEqual([...SUNKEN_ISOLATED_FINGERPRINTS]);
-      expect(rebuilt.map(fingerprint)).toEqual(isolated.map(fingerprint));
-      expect(rebuilt.map(residentContractCounts)).toEqual(isolated.map(residentContractCounts));
     } finally {
-      campaignWorld.dispose();
       restoreDocument();
     }
   });
 
-  test("releases each resident Sunken texture once across clear and double dispose", () => {
+  test("matches all four Sunken layers on rebuild and releases textures once across clear and double dispose", () => {
     const restoreDocument = installCanvasDocument();
     const textureSink = new TrackingTextureSink();
     const world = new DungeonWorld(new THREE.Scene(), { textureRegistry: textureSink });
@@ -433,14 +425,18 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       const sharedTextures = [surfaces.wall.albedo, surfaces.floor.albedo, surfaces.ceiling.albedo];
 
       const residentTextures = new Set<THREE.Texture>();
+      const rebuilt = [];
       for (const floor of floors) {
         world.setDungeon(floor, getDungeonMood("sunken"));
         const runtime = activeRuntime(world);
         expect(runtime.hazardTileSystem).not.toBeNull();
+        rebuilt.push(residentFloorContract(runtime));
         const textures = residentRuntimeTextures(runtime);
         expect(textures.size).toBe(2);
         for (const texture of textures) residentTextures.add(texture);
       }
+      expect(rebuilt.map(fingerprint)).toEqual([...SUNKEN_ISOLATED_FINGERPRINTS]);
+      expect(rebuilt.map(residentContractCounts)).toEqual([...SUNKEN_ISOLATED_COUNTS]);
       expect(residentTextures.size).toBe(8);
       const sharedLifecyclesAfterBuild = sharedTextures.map((texture) => ({
         ...textureSink.lifecycle(texture),
