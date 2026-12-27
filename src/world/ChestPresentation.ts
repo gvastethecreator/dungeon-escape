@@ -150,7 +150,8 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
   if (hit) eye.bitten = true;
   eye.eye.visible = !eye.bitten;
-  eye.lower.visible = eye.fangs.visible = t > 0.108 && !eye.bitten;
+  eye.reveal(t > 0.108 && !eye.bitten);
+  if (hit) eye.shut();
   const ease = THREE.MathUtils.smoothstep;
   chest.openness =
     (reduced ? 0.35 : 0.94) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
@@ -170,6 +171,7 @@ export function revealReward(chest: StaticChestActor) {
 export function openChest(chest: StaticChestActor) {
   chest.opened = true;
   if (chest.eye?.eye.visible) {
+    chest.eye.snapOpen();
     chest.eye.age = 0;
     chest.reward.autoCollect = true;
   } else revealReward(chest);

@@ -1,4 +1,4 @@
-import { attachEye } from "../src/world/ItemModels";
+import { attachEye } from "../src/world/AncientScenery";
 import { eyeSeats, planSupplies } from "../src/game/ItemRules";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";

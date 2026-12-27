@@ -1,5 +1,5 @@
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
-import { attachEye } from "./ItemModels";
+import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -762,7 +762,8 @@ export class DungeonWorld {
       this.firstChest = undefined;
       const chests = this.activeFloorRuntime?.chests ?? [];
       const eyes = eyeSeats(dungeon.seed, chests);
-      for (const chest of chests) if (eyes.includes(chest.id)) chest.eye = attachEye(chest);
+      for (const chest of chests)
+        if (eyes.includes(chest.id)) chest.eye = attachEye(chest, eyes.indexOf(chest.id));
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
       // static transaction and preserve the construction error for the caller.
@@ -1260,7 +1261,8 @@ export class DungeonWorld {
           }
           if (!chest.opened) {
             chest.eye.eye.visible = !!this.firstChest && chest.id !== this.firstChest;
-            if (chest.eye.eye.visible && distance < 9) chest.eye.watch(player);
+            if (chest.eye.eye.visible && distance < 9)
+              chest.eye.watch(player, delta, handTorchActive, this.reducedMotion);
           }
         }
         if (canInteractWithChest(distance, chest.opened, verticalDelta)) {
@@ -1814,7 +1816,7 @@ export class DungeonWorld {
       if (!chest.eye) continue;
       chest.eye.eye.visible =
         visible || (!chest.opened && !!this.firstChest && chest.id !== this.firstChest);
-      chest.eye.lower.visible = chest.eye.fangs.visible = visible;
+      chest.eye.reveal(visible);
     }
     const warmupRepresentatives = new Set<string>();
     for (const pickup of this.pickups) {
