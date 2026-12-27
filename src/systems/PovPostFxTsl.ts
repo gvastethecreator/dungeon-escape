@@ -19,6 +19,8 @@ import {
 } from "three/webgpu";
 import {
   Fn,
+  abs,
+  sign,
   If,
   wgslFn,
   clamp,
@@ -303,8 +305,17 @@ function buildCompositeNode(
     const maskG = step(0, uvG.x).mul(step(uvG.x, 1)).mul(step(0, uvG.y)).mul(step(uvG.y, 1));
     const maskB = step(0, uvB.x).mul(step(uvB.x, 1)).mul(step(0, uvB.y)).mul(step(uvB.y, 1));
 
+    // Match the depth texel at silhouettes, as in the WebGL composite.
+    const z = u.depth.sample(uvG).x.toVar();
+    const size = vec2(u.depth.size()).toVar();
+    const center = floor(uvG.mul(size)).add(0.5);
+    const stepUV = sign(uvG.mul(size).sub(center)).div(size);
+    const jump = (offset: any) => abs(u.depth.sample(uvG.add(offset)).x.sub(z));
+    const delta = max(jump(stepUV), max(jump(vec2(stepUV.x, 0)), jump(vec2(0, stepUV.y))));
+    const edge = delta.greaterThan(u.uClip.x.mul(0.16)).and(gradeWeight.greaterThan(0)).toVar();
+    uvG.assign(select(edge, center.div(size), uvG));
     const r = inputTexture
-      .sample(clamp(uvR, 0, 1))
+      .sample(clamp(select(edge, uvG, uvR), 0, 1))
       .r.mul(maskR)
       .toVar();
     const g = inputTexture
@@ -312,7 +323,7 @@ function buildCompositeNode(
       .g.mul(maskG)
       .toVar();
     const b = inputTexture
-      .sample(clamp(uvB, 0, 1))
+      .sample(clamp(select(edge, uvG, uvB), 0, 1))
       .b.mul(maskB)
       .toVar();
     const sceneSample = inputTexture.sample(clamp(uvG, 0, 1)).toVar();
@@ -346,7 +357,6 @@ function buildCompositeNode(
     const gradedColor = baseColor.toVar();
     hurtGrade(gradedColor, vUv, uvG, inputTexture, u);
     gradedColor.assign(shadePower(gradedColor, uvG, inputTexture, u.depth, ...u.power));
-    const z = u.depth.sample(uvG).x;
     const distanceZ = u.uClip.x.mul(u.uClip.y).div(mix(u.uClip.y, u.uClip.x, z));
     const optical = distanceZ.mul(u.uAir.w);
     const veil = smoothstep(0.12, 1.35, optical);

@@ -5,7 +5,70 @@ import type { ScenePlace } from "./ScenePlaces";
 const { sin, cos } = Math;
 const smooth = THREE.MathUtils.smoothstep;
 
-// One batch per resident floor. The hearth has first claim on the pool.
+// Each lump has a hot core behind broken plates of carbon. Leave narrow
+// gaps of varying width between plates and pick out a few plates with ash.
+function coalBed() {
+  const shell = new THREE.IcosahedronGeometry(1, 0);
+  const faces = shell.getAttribute("position");
+  const points: number[] = [],
+    colors: number[] = [];
+  const color = new THREE.Color();
+  const a = new THREE.Vector3(),
+    b = a.clone(),
+    c = a.clone(),
+    center = a.clone();
+  function face(inset: number, radius: number, tint: number, heat = 1) {
+    color.setHex(tint).multiplyScalar(heat);
+    for (const v of [a, b, c]) {
+      const point = v.clone().lerp(center, inset).multiplyScalar(radius);
+      points.push(point.x, point.y, point.z);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  for (let i = 0; i < faces.count; i += 3) {
+    a.fromBufferAttribute(faces, i);
+    b.fromBufferAttribute(faces, i + 1);
+    c.fromBufferAttribute(faces, i + 2);
+    for (const v of [a, b, c]) v.multiplyScalar(1 + 0.16 * sin(15 * v.x + 9 * v.y + 5 * v.z));
+    center
+      .copy(a)
+      .add(b)
+      .add(c)
+      .multiplyScalar(1 / 3);
+    face(0, 1, i % 4 === 0 ? 0xffa43a : 0xff510a, 2.6);
+    face(0.127 + 0.07 * sin(i), 1.025, 0x8c300f);
+    face(0.21 + 0.09 * sin(i), 1.065, i % 5 === 0 ? 0x897366 : i % 2 ? 0x412619 : 0x211714);
+  }
+  shell.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const mesh = new THREE.InstancedMesh(
+    geo,
+    new THREE.MeshBasicMaterial({ vertexColors: true }),
+    13,
+  );
+  mesh.name = "Hearth coals";
+  const pose = new THREE.Object3D();
+  for (let i = 0; i < mesh.count; i++) {
+    const angle = i * 2.4,
+      radius = 0.036 * Math.sqrt(i);
+    pose.position.set(
+      radius * cos(angle),
+      0.125 - radius * 0.19 + 0.009 * sin(7 * i),
+      radius * sin(angle),
+    );
+    pose.rotation.set(i * 0.46, angle, 0.37 * cos(i));
+    pose.scale.set(0.042 + 0.009 * sin(i), 0.035, 0.036 + 0.007 * cos(i));
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+    mesh.setColorAt(i, color.setHex(0xffffff));
+  }
+  mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+  return mesh;
+}
+
+// One batch per resident floor for transient sparks, insects and drips.
 // Life is purely visual: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
   readonly mesh = new THREE.InstancedMesh(
@@ -24,6 +87,7 @@ export class RoomLife {
   })[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
+  private coals?: ReturnType<typeof coalBed>;
   private last = -1;
   private readonly detailed: boolean;
 
@@ -46,6 +110,11 @@ export class RoomLife {
   // or removed any colliding scene. Never light an abandoned candidate.
   registerPlace(place: ScenePlace, object: THREE.Object3D) {
     const wicks: THREE.Vector3[] = [];
+    if (place.kind === "camp") {
+      this.coals = coalBed();
+      this.coals.position.set(place.x, 0, place.z);
+      this.mesh.add(this.coals);
+    }
     const tips: readonly THREE.Vector3[] = object.userData.wicks ?? [];
     if (tips.length) object.updateMatrix();
     for (const [index, tip] of tips.entries()) {
@@ -135,37 +204,29 @@ export class RoomLife {
         s.near = false;
         continue;
       }
-      if (kind === "camp") {
-        for (let i = 0; i < 21; i++) {
-          const a = i * 2.4,
-            r = 0.043 * Math.sqrt(i);
-          this.fleck(
-            x + r * cos(a),
-            0.159 + 0.021 * cos(i * 7),
-            z + r * sin(a),
-            0.044,
-            0.024,
-            0.021,
-            i % 4 ? 0xe64811 : 0xffaf45,
-            a,
-            0,
-            0.75 + 0.48 * sin(i + u * 2),
-          );
+      if (kind === "camp" && this.coals) {
+        const bed = this.coals;
+        for (let i = 0; i < bed.count; i++) {
+          const pulse = 0.82 + 0.29 * sin(u * 1.37 + i * 3.8) + 0.18 * sin(u * 2.1 + i * 0.7);
+          bed.setColorAt(i, this.color.setRGB(pulse, pulse * pulse, pulse * pulse));
         }
+        bed.instanceColor!.needsUpdate = true;
         if (!reduced)
-          for (let i = 0; i < 7; i++) {
-            const v = (u * 0.54 + i * 0.397) % 1;
-            const r = 0.013 * (1 - v);
+          for (let i = 0; i < 3; i++) {
+            const v = (u * 0.43 + i * 0.37) % 1;
+            if (v > 0.62) continue;
+            const r = 0.005 * (1 - v);
             this.fleck(
-              x + 0.13 * sin(i * 17 + v * 4) + v * 0.23,
-              0.18 + v * v * (0.55 + 0.11 * i),
-              z + 0.14 * cos(i + v * 2),
+              x + 0.061 * sin(i * 17 + v * 5),
+              0.15 + v * (0.42 + 0.11 * i),
+              z + 0.07 * cos(i + v * 3),
               r,
-              2 * r,
+              1.84 * r,
               r,
-              0xffb457,
+              0xff9236,
               i,
               v,
+              1.2 - v,
             );
           }
       }

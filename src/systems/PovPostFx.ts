@@ -388,6 +388,21 @@ export class PovPostFx {
           float maskG = step(0.0, uvG.x) * step(uvG.x, 1.0) * step(0.0, uvG.y) * step(uvG.y, 1.0);
           float maskB = step(0.0, uvB.x) * step(uvB.x, 1.0) * step(0.0, uvB.y) * step(uvB.y, 1.0);
 
+          // Bilinear colour must not borrow a bright foreground wall and
+          // expose it at the depth of the room behind it. At a depth step,
+          // use the same texel as the depth buffer for all three channels.
+          float z = texture2D(uDepth,uvG).x;
+          vec2 size = vec2(textureSize(uDepth, 0));
+          vec2 center = floor(uvG * size) + 0.5;
+          vec2 stepUV = sign(uvG * size - center) / size;
+          vec3 adjacent = vec3(texture2D(uDepth, uvG + vec2(stepUV.x, 0.)).x,
+                               texture2D(uDepth, uvG + vec2(0., stepUV.y)).x,
+                               texture2D(uDepth, uvG + stepUV).x);
+          vec3 jump = abs(adjacent - z);
+          if (gradeWeight > 0. && max(jump.x,max(jump.y,jump.z)) > uClip.x * 0.16) {
+            uvG = center / size;
+            uvR = uvB = uvG;
+          }
           float r = texture2D(tDiffuse, clamp(uvR, 0.0, 1.0)).r * maskR;
           vec4 sceneSample = texture2D(tDiffuse, clamp(uvG, 0.0, 1.0));
           vec3 fallback = sceneSample.rgb;
@@ -417,7 +432,6 @@ export class PovPostFx {
           gradedColor*=1.-edge*(uCriticalRed+uIceBlue*.26+uSpikeEdge*margin.y*.28);
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
           if(gradeWeight>0.0) {
-            float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
             float optical = distanceZ*uAir.w;
             float veil = smoothstep(0.12,1.35,optical);

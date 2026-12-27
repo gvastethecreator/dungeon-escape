@@ -1706,8 +1706,24 @@ export class StaticDungeonScene {
         // Snap feet to the floor, preserving intentional offsets on decals,
         // banners and ceiling mounts.
         if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
+        let yaw = rot;
+        // Campaign banners have a matching pillar one cell farther out.
+        // Hang the rail on its inward face, clear of the walking lane.
+        if (kind === "banner" && dungeon.options.circuit === "campaign") {
+          const side = Math.sign(cell.x - room.center.x);
+          const support = byRoom
+            .get(room.id)
+            ?.find(
+              (other) => other.kind === "pillar" && other.x === cell.x + side && other.y === cell.y,
+            );
+          if (support) {
+            position.x += side * (this.tileSize - 0.37 * getRoomPropScale(support));
+            position.y = 0.41;
+            yaw = (-side * Math.PI) / 2;
+          }
+        }
         const matrix = new THREE.Matrix4()
-          .makeRotationY(rot)
+          .makeRotationY(yaw)
           .scale(new THREE.Vector3(scale, scale, scale))
           .setPosition(position);
         const entries = placements.get(kind) ?? [];
