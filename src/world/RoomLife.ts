@@ -301,7 +301,7 @@ export class RoomLife {
         : kind === "arrival" && (this.mood === "sunken" || this.mood === "frost")
           ? 0x8accff
           : kind === "arrival" && this.mood === "obsidian"
-            ? 0xb2a0ff
+            ? 0xffbe88
             : 0xff813a;
       s.glow =
         kind === "arrival"

@@ -202,7 +202,7 @@ export function abandonedPlace(
               : mood === "sunken"
                 ? 0x90cabe
                 : mood === "obsidian"
-                  ? 0xd1b9e5
+                  ? 0xb697d9
                   : 0xffffff;
     batch.append(g, matrix, tint);
     if (y === 0) {

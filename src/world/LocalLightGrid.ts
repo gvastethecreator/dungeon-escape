@@ -534,7 +534,8 @@ export class LocalLightGrid {
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
         if (distance >= 17) continue;
         const gain = site.glow * (1 - THREE.MathUtils.smoothstep(distance, 12, 17));
-        const p = this.position.set(site.x, site.y, site.z);
+        const wick = this.mood === "obsidian" ? site.wicks[0] : undefined;
+        const p = this.position.set(wick?.x ?? site.x, site.y, wick?.z ?? site.z);
         this.color.setHex(site.tint);
         this.spill(dungeon, tile, p, 4.6, gain * 3, 4);
         if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
