@@ -2655,6 +2655,13 @@ button.interaction-prompt {
   height: 60px;
   background: var(--token, url("/assets/ui/relicario/gate.webp")) center/contain no-repeat;
 }
+.pickup-feedback.model-label:after {
+  content: none;
+}
+.pickup-feedback.model-label :is(strong, small) {
+  grid-column: 1 / -1;
+  text-align: center;
+}
 .pickup-feedback[data-kind="oil"],
 .pickup-feedback[data-kind="hand-torch"] {
   --token: url("/assets/ui/relicario/torch.webp");

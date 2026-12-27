@@ -1,7 +1,8 @@
+import { ancientItemModel, isAncientItem } from "./AncientItems";
+import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
 import { supplyModel } from "./ItemModels";
-import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
@@ -247,6 +248,8 @@ export interface StaticFireEffect {
   losOpen: boolean;
   losAge: number;
   /** Wall torch/lantern sconces the player can F-take into hand. */
+  itemPose?: number;
+  itemLift?: number;
   takeable?: boolean;
   /** True after the sconce flame was grabbed; stays extinguished. */
   taken?: boolean;
@@ -406,6 +409,7 @@ export class StaticDungeonScene {
       z: number;
       width: number;
       depth: number;
+      shadowOnly?: boolean;
     }>
   >();
   /** Seat topology is immutable for a generated dungeon; reuse it across
@@ -460,7 +464,7 @@ export class StaticDungeonScene {
     string,
     { bounds: THREE.Box3; batches: readonly StaticPropTemplateBatch[] }
   >();
-  private readonly runtimeRewardTemplates = new Map<ChestRewardKind, THREE.Object3D>();
+  private readonly runtimeRewardTemplates = new Map<string, THREE.Object3D>();
   /** Atmosphere templates/batches are world-owned, so later resident floors
    * skip repeated merge and normalization work for identical prop families. */
   private readonly runtimeAtmosphereTemplates = new Map<string, THREE.Group>();
@@ -682,6 +686,9 @@ export class StaticDungeonScene {
   }
 
   private applyMoodMaterials(mood: DungeonMood, decorDensity: number): void {
+    // The same world can cross from one chest topology to the other.
+    if ((this.activeMood.id === "ancient") !== (mood.id === "ancient"))
+      this.runtimeChestTemplate = null;
     this.activeMood = mood;
     this.decorDensity = decorDensity;
     const biomeSurfaces = this.assets.getBiomeSurfaces(mood.id);
@@ -1785,6 +1792,7 @@ export class StaticDungeonScene {
     this.registerSolidBounds(
       this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
       { x: cell.x, y: cell.y },
+      this.activeMood.id === "ancient",
     );
 
     const anchor = new THREE.Vector3(0, 0.91, 0.02);
@@ -1794,11 +1802,8 @@ export class StaticDungeonScene {
     if (rewardKind === "shotgun") {
       // This chest is its own stand. Keep the glow in the bowl, clear of the hinge.
       item.getObjectByName("Shotgun floor stand")?.removeFromParent();
-      const gun = item.getObjectByName("Pump-action shotgun")!;
+      const gun = item.getObjectByName("Shotgun")!;
       gun.position.set(0.28, 0.86, 0.34);
-      const spill = item.getObjectByName("Shotgun amber spill")!;
-      spill.position.set(0, -0.69, 0.28);
-      spill.scale.set(1.25, 1.8, 1);
     }
     preparePickupOpacity(item);
     item.name = `${rewardKind} reward from chest`;
@@ -1828,59 +1833,7 @@ export class StaticDungeonScene {
       baseScale,
       autoCollect: chestRewardAutoActivates(rewardKind),
     };
-    if (rewardKind === "time-freeze") {
-      const light = item.getObjectByName("Time freeze pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.timeFreezeSignal = {
-        light,
-        baseIntensity: TIME_FREEZE_PICKUP_LIGHT_INTENSITY,
-      };
-    } else if (rewardKind === "luminous-ward") {
-      const light = item.getObjectByName("Luminous ward pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.luminousWardSignal = {
-        light,
-        glow: item.getObjectByName("Luminous ward pickup halo") as THREE.Mesh,
-        baseIntensity: LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
-        baseGlowOpacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
-      };
-    } else if (rewardKind === "annihilation-pulse") {
-      const light = item.getObjectByName("Annihilation pulse pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.annihilationPulseSignal = {
-        light,
-        glow: item.getObjectByName("Annihilation pulse pickup halo") as THREE.Mesh,
-        baseIntensity: ANNIHILATION_PULSE_PICKUP_LIGHT_INTENSITY,
-        baseGlowOpacity: ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY,
-      };
-    } else if (rewardKind === "cull-brand") {
-      const light = item.getObjectByName("Cull brand pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.cullBrandSignal = {
-        light,
-        glow: item.getObjectByName("Cull brand halo") as THREE.Mesh,
-        baseIntensity: CULL_BRAND_PICKUP_LIGHT_INTENSITY,
-        baseGlowOpacity: CULL_BRAND_PICKUP_GLOW_OPACITY,
-      };
-    } else if (rewardKind === "shotgun") {
-      const light = item.getObjectByName("Shotgun pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.shotgunSignal = {
-        light,
-        glow: item.getObjectByName("Shotgun pickup halo") as THREE.Mesh,
-        baseIntensity: SHOTGUN_PICKUP_LIGHT_INTENSITY,
-        baseGlowOpacity: SHOTGUN_PICKUP_GLOW_OPACITY,
-      };
-    } else if (rewardKind === "phoenix-egg") {
-      const light = item.getObjectByName("Phoenix egg pickup light") as THREE.PointLight;
-      light.intensity = 0;
-      reward.phoenixEggSignal = {
-        light,
-        glow: item.getObjectByName("Phoenix egg halo") as THREE.Mesh,
-        baseIntensity: PHOENIX_EGG_PICKUP_LIGHT_INTENSITY,
-        baseGlowOpacity: PHOENIX_EGG_PICKUP_GLOW_OPACITY,
-      };
-    }
+    this.attachRewardSignals(reward, rewardKind, item);
     runtime.registerPickup(reward);
     this.pickups.push(reward);
     const chest: StaticChestActor = {
@@ -2006,7 +1959,7 @@ export class StaticDungeonScene {
     }
   }
 
-  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell): void {
+  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell, shadowOnly = false): void {
     if (bounds.isEmpty()) return;
     // Inset the solid slightly so decorative edges and fat AABBs do not glue the
     // player to a prop after a jump. Keep a usable core for low crates/benches.
@@ -2045,6 +1998,7 @@ export class StaticDungeonScene {
         z: (minZ + maxZ) * 0.5,
         width: maxX - minX,
         depth: maxZ - minZ,
+        shadowOnly,
       });
     }
   }
@@ -2054,6 +2008,7 @@ export class StaticDungeonScene {
     z: number;
     width: number;
     depth: number;
+    shadowOnly?: boolean;
   }): void {
     const runtime = this.currentResidentFloor;
     if (!runtime) return;
@@ -2094,6 +2049,8 @@ export class StaticDungeonScene {
       -Math.PI / 2,
     );
     placements.forEach((placement, index) => {
+      // Keep the contact gradient under Ancient chests without the gold grit.
+      if (placement.shadowOnly) batch.setColorAt(index, new THREE.Color(0));
       this.tempMatrix.compose(
         new THREE.Vector3(placement.x, 0.009, placement.z),
         rotation,
@@ -3989,7 +3946,13 @@ export class StaticDungeonScene {
   private sanitizeRuntimeRewardTemplate(template: THREE.Object3D): void {
     template.traverse((object) => {
       const runtimeUserData: Record<string, unknown> = {};
-      for (const key of ["pickupKind", "vfxOnly", "componentId", "closedProfile"] as const) {
+      for (const key of [
+        "pickupKind",
+        "flatPickup",
+        "vfxOnly",
+        "componentId",
+        "closedProfile",
+      ] as const) {
         const value = object.userData[key];
         if (typeof value === "string" || typeof value === "boolean") runtimeUserData[key] = value;
       }
@@ -4006,9 +3969,12 @@ export class StaticDungeonScene {
   }
 
   private createRewardObject(rewardKind: ChestRewardKind): THREE.Object3D {
-    let template = this.runtimeRewardTemplates.get(rewardKind);
+    const ancient = this.activeMood.id === "ancient" && isAncientItem(rewardKind);
+    const key = ancient ? "ancient:" + rewardKind : rewardKind;
+    let template = this.runtimeRewardTemplates.get(key);
     if (!template) {
-      if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
+      if (ancient) template = ancientItemModel(rewardKind);
+      else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
       else if (rewardKind === "luminous-ward") {
         template = createLuminousWardStone(this.materials, this.textureSink);
       } else if (rewardKind === "annihilation-pulse") {
@@ -4022,12 +3988,12 @@ export class StaticDungeonScene {
       else if (isCurseRewardKind(rewardKind)) {
         template = createCurseVessel(this.materials, rewardKind);
       } else template = createResolveFlask(this.materials);
-      this.detachRewardTemplateMaterials(template);
+      if (!ancient) this.detachRewardTemplateMaterials(template);
       preparePickupOpacity(template);
       this.catalogRewardTemplateGeometries(rewardKind, template);
       this.sanitizeRuntimeRewardTemplate(template);
       markPickupMaterialsShared(template);
-      this.runtimeRewardTemplates.set(rewardKind, template);
+      this.runtimeRewardTemplates.set(key, template);
     }
     return this.cloneRuntimeRewardTemplate(template);
   }
@@ -4092,6 +4058,7 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
+    if (this.activeMood.id === "ancient" && isAncientItem(rewardKind)) return 1;
     // Longest visible edge, excluding lights and reveal halos. A power
     // reads as half a ceremonial key, on its own or above an open chest.
     if (rewardKind === "shotgun") return 1.08 / 2.6904;
@@ -4110,16 +4077,22 @@ export class StaticDungeonScene {
     rewardKind: ChestRewardKind,
     item: THREE.Object3D,
   ): void {
+    const pickupLight = (name: string) => {
+      const light = item.getObjectByName(name);
+      if (!(light instanceof THREE.PointLight)) return;
+      if (!reward.available) light.intensity = 0;
+      return light;
+    };
     if (rewardKind === "time-freeze") {
-      const light = item.getObjectByName("Time freeze pickup light") as THREE.PointLight | null;
+      const light = pickupLight("Time freeze pickup light");
       if (!light) return;
-      light.intensity = light.intensity || TIME_FREEZE_PICKUP_LIGHT_INTENSITY;
+      if (reward.available) light.intensity = light.intensity || TIME_FREEZE_PICKUP_LIGHT_INTENSITY;
       reward.timeFreezeSignal = {
         light,
         baseIntensity: TIME_FREEZE_PICKUP_LIGHT_INTENSITY,
       };
     } else if (rewardKind === "luminous-ward") {
-      const light = item.getObjectByName("Luminous ward pickup light") as THREE.PointLight | null;
+      const light = pickupLight("Luminous ward pickup light");
       if (!light) return;
       reward.luminousWardSignal = {
         light,
@@ -4128,9 +4101,7 @@ export class StaticDungeonScene {
         baseGlowOpacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
       };
     } else if (rewardKind === "annihilation-pulse") {
-      const light = item.getObjectByName(
-        "Annihilation pulse pickup light",
-      ) as THREE.PointLight | null;
+      const light = pickupLight("Annihilation pulse pickup light");
       if (!light) return;
       reward.annihilationPulseSignal = {
         light,
@@ -4139,7 +4110,7 @@ export class StaticDungeonScene {
         baseGlowOpacity: ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY,
       };
     } else if (rewardKind === "cull-brand") {
-      const light = item.getObjectByName("Cull brand pickup light") as THREE.PointLight | null;
+      const light = pickupLight("Cull brand pickup light");
       if (!light) return;
       reward.cullBrandSignal = {
         light,
@@ -4148,7 +4119,7 @@ export class StaticDungeonScene {
         baseGlowOpacity: CULL_BRAND_PICKUP_GLOW_OPACITY,
       };
     } else if (rewardKind === "shotgun") {
-      const light = item.getObjectByName("Shotgun pickup light") as THREE.PointLight | null;
+      const light = pickupLight("Shotgun pickup light");
       if (!light) return;
       reward.shotgunSignal = {
         light,
@@ -4157,7 +4128,7 @@ export class StaticDungeonScene {
         baseGlowOpacity: SHOTGUN_PICKUP_GLOW_OPACITY,
       };
     } else if (rewardKind === "phoenix-egg") {
-      const light = item.getObjectByName("Phoenix egg pickup light") as THREE.PointLight | null;
+      const light = pickupLight("Phoenix egg pickup light");
       if (!light) return;
       reward.phoenixEggSignal = {
         light,
@@ -4178,7 +4149,9 @@ export class StaticDungeonScene {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
     const item = isSupply(rewardKind)
-      ? supplyModel(rewardKind)
+      ? this.activeMood.id === "ancient"
+        ? ancientItemModel(rewardKind)
+        : supplyModel(rewardKind)
       : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;

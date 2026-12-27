@@ -1,3 +1,5 @@
+import { CHEST_REVEAL_SECONDS } from "./ChestPresentation";
+import { lightForPickup } from "./PickupLight";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
@@ -286,6 +288,7 @@ export class LocalLightGrid {
     }
   }
 
+  private readonly itemPoint = new THREE.Vector3();
   private local(p: THREE.Vector3Like, power: number, distance: number): void {
     const score = power / (1 + distance * distance);
     let weakest = 0;
@@ -443,17 +446,30 @@ export class LocalLightGrid {
           continue;
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
-        const fade = item.collected
-          ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
-          : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
+        const fade =
+          this.mood === "ancient"
+            ? THREE.MathUtils.smoothstep(item.revealTime, 0, 0.09) *
+              (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.22, CHEST_REVEAL_SECONDS))
+            : item.collected
+              ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
+              : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
+        if (!fade) continue;
         const egg = item.kind === "phoenix-egg";
         const bad = item.kind.endsWith("-curse");
-        this.color.setHex(egg ? 0xff6426 : bad ? 0xf63796 : 0xffbb58);
+        this.color.setHex(
+          this.mood === "ancient"
+            ? lightForPickup(item.kind)[0]
+            : egg
+              ? 0xff6426
+              : bad
+                ? 0xf63796
+                : 0xffbb58,
+        );
         this.spill(dungeon, tile, p, egg ? 3.8 : 2.8, fade * (egg ? 7 : 16));
         const pos = this.position.copy(item.object.position);
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
-        pos.y = 0.68 + 0.31 * chest.openness;
+        pos.y = this.mood === "ancient" ? 0.55 : 0.68 + 0.31 * chest.openness;
         this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
         continue;
       }
@@ -467,6 +483,38 @@ export class LocalLightGrid {
         this.position.copy(p);
         this.position.y += 1.35;
         this.local(this.position, 0.32 * reach, distance);
+      }
+    }
+    // Short, occluded pools reuse the surface grid and the existing light budget.
+    for (const pickup of runtime.pickups) {
+      if (!pickup.available || pickup.collected) continue;
+      const body = pickup.body;
+      const p =
+        pickup.reserved && body && body !== pickup.object
+          ? this.itemPoint.copy(body.position).applyMatrix4(pickup.object.matrix)
+          : pickup.object.position;
+      const dx = p.x - viewer.x,
+        dz = p.z - viewer.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 100) continue;
+      const [tint, strength] = lightForPickup(pickup.kind);
+      this.color.setHex(tint);
+      if (pickup.reserved && (this.mood === "ancient" || pickup.shotgunSignal)) {
+        this.spill(dungeon, tile, p, 1.12, strength * 0.23);
+        continue;
+      }
+      if (this.mood === "ancient" && !pickup.keySignal)
+        this.spill(dungeon, tile, p, 1.32, 0.69 + strength * 1.7, 0.65);
+      else this.spill(dungeon, tile, p, 1.65, strength);
+      if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.21, 0.08);
+      if (d2 < 12 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        this.position.copy(p);
+        if (pickup.reserved) {
+          this.position.lerp(viewer, 0.38);
+          this.position.y += 0.16;
+        } else this.position.y += pickup.keySignal ? 1.55 : 0.42;
+        this.position.x -= dx * 0.12;
+        this.local(this.position, pickup.reserved ? 1.28 : strength * 0.52, Math.sqrt(d2));
       }
     }
     for (const source of this.sources) {

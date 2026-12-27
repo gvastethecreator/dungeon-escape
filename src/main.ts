@@ -1,3 +1,5 @@
+import { pickupSessionEffects } from "./game/PickupSessionEffects";
+import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { createTransit } from "./player/GateTransit";
 import { inlay } from "./world/KeyKit";
@@ -146,7 +148,7 @@ type PlayHostRenderer = DungeonRenderer & {
   dispose(): void;
 };
 import { drawMinimap } from "./ui/drawMinimap";
-import { COPY } from "./ui/copy";
+import { COPY, keyLabel } from "./ui/copy";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui/minimapLayout";
 import { PlayRuntime } from "./game/PlayRuntime";
@@ -1901,6 +1903,8 @@ function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDu
     document.body.dataset.biomeId = mood.id;
     runMetal(mood.id);
   }
+  itemBreaks.ancient = mood.id === "ancient";
+  elements.pickupFeedback.classList.toggle("model-label", itemBreaks.ancient);
   lighting.applyMood(mood);
   povPost.setMood(mood.id);
   playView.setMood(mood);
@@ -3681,7 +3685,9 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
   playGate: () => audio.playGate(world.getAudioFrame().gate),
-  showPickupFeedback,
+  showPickupFeedback: (label, flags) => {
+    if (!world.itemMotion.contact?.shown) showPickupFeedback(label, flags);
+  },
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
   playShotgunFire: (position, pump) =>
@@ -3803,7 +3809,10 @@ function stepRun(
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
+  world.itemMotion.fov = camera.fov;
+  world.itemMotion.aspect = camera.aspect;
   world.setCombatInput(result);
+  const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
     player: playerPosition,
@@ -3815,9 +3824,37 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    const held = world.itemMotion.hold;
+    if (held) {
+      const kind = held.pickup?.kind ?? "hand-torch";
+      const key = held.pickup?.keyId;
+      if (key) showPickupFeedback(keyLabel(key), { keyId: key });
+      else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
+      else if (kind !== "key") {
+        const row = pickupSessionEffects(kind)?.pickup;
+        if (row) showPickupFeedback(row.label, row);
+      }
+      audio.playFootstep(
+        kind === "time-freeze" || kind === "oil"
+          ? "ice"
+          : kind === "key" || kind === "shotgun" || kind === "shell"
+            ? "metal"
+            : kind === "resolve"
+              ? "moss"
+              : "stone",
+        0.36,
+      );
+    }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
     if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if (itemBreaks.ancient) {
+      // The box empties into the reserve. A saved jug lasts until the next torch.
+      if (spent === "shell-box") itemBreaks.queue(spent);
+      if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
+      if (worldUpdate.shotgunFire?.shells === 0 && world.spareShells === 0)
+        itemBreaks.queue("shell");
+    }
     if (worldUpdate.chestBite) {
       audio.play("enemyAttack", worldUpdate.chestSound?.position);
       if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
@@ -4084,6 +4121,8 @@ function frame(now: number): void {
         fade.style.opacity = String(cover);
       }
     } else world.updateSight(walk.camera);
+    itemBreaks.frame(running ? delta : 0, world, false, true);
+    itemBreaks.present(passage?.scene ?? scene, walk.camera);
     if (gateTransitionPending && transit) {
       transit.present(t, reducedMotion, running, nextFloorReady, cover);
       if (nextFloorReady) {
@@ -4286,6 +4325,7 @@ function frame(now: number): void {
     result,
   );
   itemBreaks.frame(frameDelta, world, handsActive, crossing);
+  itemBreaks.present(scene, camera);
   const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({
     delta,
@@ -4298,6 +4338,8 @@ function frame(now: number): void {
     player,
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
+    itemReach: world.itemMotion.hands,
+    itemImpulse: world.itemMotion.impulse,
     torchFuel: world.handTorchRemaining,
     torchWall,
     lantern: lanternMul,

@@ -1,3 +1,4 @@
+import { PickupMaterial, preserveItemExposure } from "./PickupMaterial";
 import * as THREE from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import { unzlibSync } from "three/addons/libs/fflate.module.js";
@@ -35,7 +36,7 @@ function heldGunMaterial(params: THREE.MeshStandardMaterialParameters) {
   return material;
 }
 
-export function forgedMaterial(texture: string, heldGun = false) {
+export function forgedMaterial(texture: string, role: "hands" | "held" | "pickup") {
   // Three RGBA sheets sharing UVs. The third packs occlusion, roughness and metalness.
   const pixels = unzlibSync(bytes(texture));
   const length = pixels.length / 3;
@@ -55,14 +56,19 @@ export function forgedMaterial(texture: string, heldGun = false) {
   const params = {
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.64, 0.64),
+    normalScale: role === "pickup" ? new THREE.Vector2(1, 1) : new THREE.Vector2(0.64, 0.64),
     roughnessMap: surface,
     metalnessMap: surface,
     aoMap: surface,
     metalness: 0.82,
     roughness: 1.2,
   };
-  const material = heldGun ? heldGunMaterial(params) : new THREE.MeshStandardMaterial(params);
+  const material =
+    role === "pickup"
+      ? new PickupMaterial({ ...params, emissive: 0x607585 })
+      : role === "held"
+        ? heldGunMaterial(params)
+        : new THREE.MeshStandardMaterial(params);
   tagOwnedMaterialTextures(material, [map, normalMap, surface]);
   return material;
 }
@@ -92,17 +98,8 @@ export function forgedPiece(
   return mesh;
 }
 
-// Prevent the wall exposure correction from being applied to camera-local geometry.
-export function shadeHeldMetal(material: THREE.MeshStandardMaterial) {
-  material.blending = THREE.CustomBlending;
-  material.blendSrc = THREE.OneFactor;
-  material.blendDst = THREE.ZeroFactor;
-  material.blendSrcAlpha = THREE.ZeroFactor;
-  material.blendDstAlpha = THREE.ZeroFactor;
-}
-
 export function gauntlet(name: string) {
-  const material = forgedMaterial(glove.texture);
-  shadeHeldMetal(material);
+  const material = forgedMaterial(glove.texture, "hands");
+  preserveItemExposure(material);
   return forgedPiece(name, glove.hand, material);
 }

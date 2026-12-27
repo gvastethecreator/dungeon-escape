@@ -61,6 +61,7 @@ export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends Pl
     interactPressed?: boolean,
     firePressed?: boolean,
     aim?: { x: number; y: number; z: number },
+    resolve?: number,
   ): TWorldUpdate;
   restoreSession(foundKeyIds: readonly KeyId[]): void;
   restoreRuntimeProgress(
@@ -254,6 +255,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
       input.interactPressed,
       input.firePressed,
       input.aim,
+      this.session.resolve,
     );
     // Resolve ambient damage first. The bite cannot spend the Phoenix charge.
     if (worldUpdate.chestBite) {

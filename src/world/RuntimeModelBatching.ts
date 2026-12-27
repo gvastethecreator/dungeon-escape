@@ -39,6 +39,7 @@ export interface RuntimeWallFireFixture {
 
 export interface RuntimeWallFireFixtureHandle {
   setVisible(visible: boolean, taken?: boolean): void;
+  poseTorch?(yaw: number, lift: number, carry?: THREE.Matrix4): void;
 }
 
 export interface RuntimeWallFireBatchResult {
@@ -433,11 +434,15 @@ export function batchWallFireFixturesForRuntime(
     if (entries.length === 0) continue;
     for (const entry of entries) entry.fixture.root.updateWorldMatrix(true, true);
     const templateMeshes = collectFixtureMeshes(entries[0]!.fixture.root);
-    const templates = mergeAtAnchor(
-      entries[0]!.fixture.root,
-      templateMeshes,
-      `Runtime wall-fire ${kind}`,
-    );
+    // The cage and its reservoir leave together. Keep the iron arm on the wall.
+    const movable = (mesh: THREE.Mesh) =>
+      kind === "lantern"
+        ? mesh.parent?.name === "Lantern cage pivot"
+        : !Array.isArray(mesh.material) && mesh.material.userData.detachableTorch;
+    const merge = (parts: THREE.Mesh[]) =>
+      mergeAtAnchor(entries[0]!.fixture.root, parts, "Runtime wall-fire " + kind);
+    const mount = merge(templateMeshes.filter((m) => !movable(m)));
+    const templates = mount.concat(merge(templateMeshes.filter(movable)));
     const matrices = entries.map((entry) =>
       relativeMatrix(entry.fixture.root, parent, new THREE.Matrix4()),
     );
@@ -455,19 +460,37 @@ export function batchWallFireFixturesForRuntime(
       return batch;
     });
 
+    const bodies = batches.slice(mount.length);
+    const z = kind === "torch" ? 0.61 : 0.42;
+    const pivot = new THREE.Matrix4().makeTranslation(0, 0, -z);
     entries.forEach((entry, instance) => {
-      let visible = true;
-      let taken = false;
+      let visible = true,
+        taken = false;
+      const pose = matrices[instance]!.clone();
       handles[entry.sourceIndex] = {
+        poseTorch(yaw, lift, carry) {
+          if (!carry && taken) return;
+          if (carry) pose.copy(carry).multiply(pivot);
+          else
+            pose
+              .makeRotationY(yaw)
+              .setPosition(0, lift, z)
+              .multiply(pivot)
+              .premultiply(matrices[instance]!);
+          if (visible || carry)
+            for (const body of bodies) {
+              body.setMatrixAt(instance, pose);
+              body.instanceMatrix.needsUpdate = true;
+            }
+        },
         setVisible(nextVisible: boolean, nextTaken = false): void {
           if (nextVisible === visible && nextTaken === taken) return;
           taken = nextTaken;
           visible = nextVisible;
           for (const batch of batches) {
-            const show =
-              visible &&
-              !(taken && !Array.isArray(batch.material) && batch.material.userData.detachableTorch);
-            batch.setMatrixAt(instance, show ? matrices[instance]! : zeroMatrix);
+            const moves = bodies.includes(batch);
+            const show = visible && !(taken && moves);
+            batch.setMatrixAt(instance, show ? (moves ? pose : matrices[instance]!) : zeroMatrix);
             batch.instanceMatrix.needsUpdate = true;
           }
         },

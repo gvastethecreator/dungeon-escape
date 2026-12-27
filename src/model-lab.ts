@@ -431,7 +431,7 @@ export const MODEL_QA_CATALOG = [
   },
   {
     id: "shotgun",
-    label: "Pump shotgun",
+    label: "Shotgun",
     factory: (materials) => createShotgunPickup(materials),
   },
   {

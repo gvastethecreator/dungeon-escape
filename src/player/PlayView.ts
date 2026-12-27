@@ -40,6 +40,8 @@ export interface PlayViewFrame {
   player: FirstPersonMotionInput & { readonly speed: number; readonly sliding?: boolean };
   justExhausted: boolean;
   threatDistance: number | null;
+  itemReach: number;
+  itemImpulse: number;
   torchFuel: number;
   torchWall?: number;
   /** Brightness of the lantern in this frame. */
@@ -236,6 +238,12 @@ export class PlayView {
         frame.shotgunBreakAge,
         torchFuel,
       );
+    }
+    if (!frame.reducedMotion && (showTorch || showShotgun)) {
+      const root = showTorch ? this.torch.root : this.shotgun.root;
+      root.translateX(frame.itemReach * 0.125);
+      root.translateY(-0.086 * frame.itemReach + 0.035 * frame.itemImpulse);
+      root.rotateZ(-0.14 * frame.itemReach);
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;

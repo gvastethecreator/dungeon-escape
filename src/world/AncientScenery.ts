@@ -131,6 +131,12 @@ export function attachEye(chest: ChestKit, seed = 0) {
   fangs.add(upper, lining);
   chest.lid.add(eye, fangs);
   const lower = part("jaw", 0.215, 0.9, 0.055);
+  // Keep both rows readable after the chest light dies away.
+  const enamel = upper.material.clone();
+  enamel.userData.sharedDungeonMaterial = false;
+  enamel.emissiveMap = enamel.map;
+  enamel.emissive.setScalar(0.78);
+  upper.material = lower.material = enamel;
   lower.position.set(0.012, rim - 0.036, 0.33);
   chest.root.add(lower);
   fangs.visible = lower.visible = false;
@@ -143,6 +149,12 @@ export function attachEye(chest: ChestKit, seed = 0) {
     bitten: false,
     watch(player: THREE.Vector3Like, dt: number, torch: boolean, calm: boolean) {
       watcher.look(dt, player, torch, calm);
+    },
+    // Counter the hinge so the watcher keeps sight of the player over the lid.
+    followLid(openness: number) {
+      eye.rotation.x = -0.49 + 1.43 * openness;
+      eye.position.y = 0.095 - 0.14 * openness;
+      eye.position.z = front + 0.033 + 0.105 * openness;
     },
     reveal(show: boolean) {
       fangs.visible = lower.visible = show;
