@@ -1,3 +1,5 @@
+import * as THREE from "three";
+
 // The masonry and carved timber record the same old flood. Keep the salt
 // deposit above the darker film and let the existing stone grain break it up.
 export const floodLevel = 0.46;
@@ -9,3 +11,23 @@ export const floodMarkGlsl = /* glsl */ `
     diffuseColor.rgb *= vec3(1.) - vec3(.58,.33,.45)*wet + vec3(1.54,.95,.53)*crust;
   }
 `;
+
+export function stainTimber(g: THREE.BufferGeometry) {
+  const p = g.getAttribute("position"),
+    n = g.getAttribute("normal"),
+    c = g.getAttribute("color");
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > floodLevel + 0.13) continue;
+    const grain = Math.sin(p.getX(i) * 15 + p.getZ(i) * 8);
+    const dy = p.getY(i) - floodLevel + 0.023 * grain;
+    const edge =
+      (1 - THREE.MathUtils.smoothstep(Math.abs(dy), 0.012, 0.082)) * (1 - Math.abs(n.getY(i)));
+    const wet = 1 - THREE.MathUtils.smoothstep(dy, -0.15, 0.016);
+    c.setXYZ(
+      i,
+      c.getX(i) * (1 - 0.55 * wet) + 1.37 * edge,
+      c.getY(i) * (1 - 0.18 * wet) + 1.14 * edge,
+      c.getZ(i) * (1 - 0.28 * wet) + 0.67 * edge,
+    );
+  }
+}

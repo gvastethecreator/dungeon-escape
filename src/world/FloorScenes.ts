@@ -16,6 +16,7 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
+import { stainTimber } from "./SunkenDetail";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -46,8 +47,10 @@ export class FloorScenes {
   batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
     const batch = source.build(material, name);
     if (!batch) return;
-    if (floor.mood === "frost" && (material === floor.furnishing || material === floor.salvage))
-      frostRime(batch.mesh.geometry);
+    if (material === floor.furnishing || material === floor.salvage) {
+      if (floor.mood === "frost") frostRime(batch.mesh.geometry);
+      if (floor.mood === "sunken") stainTimber(batch.mesh.geometry);
+    }
     floor.add(batch.mesh);
     this.batches.push(batch);
   }
