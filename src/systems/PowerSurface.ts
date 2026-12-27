@@ -3,7 +3,9 @@ import { FIRE_GRAIN, fireGLSL, fireWGSL } from "./OrganicFire";
 import { mirrorSurface } from "./MirrorSurface";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
-const worldSurface = /* glsl */ `
+// The entry shader only needs ice. Ordinary pickups also share a compact
+// shader so they can be ready before the much larger rescue and curse effects.
+const worldSurface = (glsl: boolean) => /* glsl */ `
   float depth = readDepth(zMap, coord);
   vec4 projected = inverseVP * vec4(p * vec2(2.0,Y_SIGN), depth * Z_SCALE + Z_BIAS, 1.0);
   vec3 world = projected.xyz / max(projected.w,0.0001);
@@ -55,6 +57,7 @@ const worldSurface = /* glsl */ `
     c += vec3(0.25,0.8,1.0)*(front*0.52+impulse*0.1)*relief;
 
   }
+  ${glsl ? "#ifndef PICKUPS" : ""}
   if(clock.y >= 0.0){
     vec3 offset=world-pyre;
     float reach=length(offset.xz);
@@ -157,6 +160,8 @@ const worldSurface = /* glsl */ `
       }
     }
   }
+  ${glsl ? "#endif" : ""}
+  ${glsl ? "#ifndef ICE_ONLY" : ""}
   if(clock.z > 0.0){
     float h = world.y;
     float low = 1.0-smoothstep(0.12,1.55,abs(h));
@@ -260,6 +265,7 @@ const worldSurface = /* glsl */ `
       vec3 sand=vec3(.21,.116,.066)*(.22+.56*fluff+.54*grit+.84*relief);
       lit=mix(lit,sand,fog*(1.0-.87*glare));
     }
+    ${glsl ? "#ifndef PICKUPS" : ""}
     if(afflictions[1].w>=0.0 && dist>1.0){
       vec2 toward=ray.xz/max(.001,length(ray.xz));
       float t=afflictions[1].w;
@@ -425,6 +431,7 @@ const worldSurface = /* glsl */ `
         lit=mix(lit,irisColor,reveal*openEye);
       }
     }
+    ${glsl ? "#endif" : ""}
     if(omens[2].w>=0.0){
       float t = omens[2].w;
       float local=t-0.039*distance(world,omens[2].xyz);
@@ -516,6 +523,7 @@ const worldSurface = /* glsl */ `
       vec3 dye=mix(gold,vec3(1.0,.038,.29),step(objects[3].y,0.0));
       lit+=dye*leak*(.18+flash*.39)*rock*exp(-length(a.xz)*1.18)*(paving+wall);
     }
+    ${glsl ? "#ifndef PICKUPS" : ""}
     if(impacts[0].w>=0.0){
       float t = impacts[0].w;
       vec2 a = world.xz-impacts[0].xz;
@@ -590,15 +598,17 @@ const worldSurface = /* glsl */ `
       float grit = readTile(grain,vec2(a.x+a.z,a.y+t*t*3.4*drift)*0.32).x;
       lit += masonry*rock*spill*exp(-reach*0.25)*(gold*(0.12+bars*paving)*smoothstep(0.92,1.32,reach)+white*smoothstep(0.54,0.71,grit)*chips);
     }
+    ${glsl ? "#endif" : ""}
     // Compress only the new light. Keep the approved ice and fire curves intact.
     vec3 gain = max(vec3(0.0),lit-c);
     c = min(c,lit)+gain/(vec3(1.0)+gain*1.43);
   }
+  ${glsl ? "#endif" : ""}
 `;
 
 // Both backends shade the same visible surface, including the view model.
 // Use explicit texel reads so branches can skip all work between events.
-const surface = /* glsl */ `
+const surface = (glsl: boolean) => /* glsl */ `
   float ice = clock.x;
   float fire = clock.y-1.0;
   float motion = clock.w;
@@ -607,9 +617,11 @@ const surface = /* glsl */ `
   vec2 p = coord - vec2(0.5);
   // Mode 2 is the mirror alone. Only other powers need a surface in world space.
   if(clock.z != 2.0){
-    ${worldSurface}
+    ${worldSurface(glsl)}
   }
+  ${glsl ? "#ifndef PICKUPS" : ""}
   ${mirrorSurface}
+  ${glsl ? "#endif" : ""}
   return c;
 `;
 
@@ -634,7 +646,7 @@ ${fireGLSL}
   vec3 readScene(sampler2D tex,vec2 p){return texture2D(tex,p).rgb;}
   vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain, sampler2D inkTrail,
     vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts,mat4 paws,mat4 glassVP) {
-    ${surface.replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replaceAll("Z_SCALE", "2.0").replaceAll("Z_BIAS", "-1.0")}
+    ${surface(true).replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replaceAll("Z_SCALE", "2.0").replaceAll("Z_BIAS", "-1.0")}
   }
 `;
 
@@ -643,7 +655,7 @@ ${fireGLSL}
 export const powerWGSL = /* wgsl */ `
   fn powers(source: vec3f, coord: vec2f, beauty: texture_2d<f32>, zMap: texture_depth_2d,
     grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f,paws: mat4x4f,glassVP:mat4x4f) -> vec3f {
-    ${surface
+    ${surface(false)
       .replaceAll("ANGLE", "atan2")
       .replaceAll("float(idx)", "f32(idx)")
       .replaceAll("int idx=0", "var idx=0")

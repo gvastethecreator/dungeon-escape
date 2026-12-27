@@ -77,7 +77,8 @@ export class PovPostFx {
   private readonly copyScene: THREE.Scene | null;
   private readonly fsCamera: THREE.OrthographicCamera | null;
   private readonly material: THREE.ShaderMaterial | null;
-  private resting?: THREE.RawShaderMaterial;
+  private icePass?: THREE.RawShaderMaterial;
+  private pickupPass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
   private readonly mesh: THREE.Mesh | null;
@@ -222,11 +223,7 @@ export class PovPostFx {
         #include <colorspace_pars_fragment>
         out vec4 pixel;
         uniform bool uScreen;
-        #ifdef RESTING
-          uniform sampler2D uDepth;
-        #else
-          ${powerGLSL}
-        #endif
+        ${powerGLSL}
         uniform sampler2D tDiffuse;
         uniform sampler2D tHistory;
         uniform float uHistoryReady;
@@ -392,9 +389,7 @@ export class PovPostFx {
             gradedColor*=1.+vec3(-.35,.09,-.45)*max(uToxinGreen,uHurt.z*.42)*(.28+edge);
           }
           gradedColor*=1.-edge*(uCriticalRed+uIceBlue*.26+uSpikeEdge*margin.y*.28);
-          #ifndef RESTING
           gradedColor = powers(gradedColor,uvG,tDiffuse,uDepth,uTile,uInk,uClock,uRelic,uEye,uPyre,uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP);
-          #endif
           if(gradeWeight>0.0) {
             float z = texture2D(uDepth,uvG).x;
             float distanceZ = uClip.x*uClip.y/mix(uClip.y,uClip.x,z);
@@ -656,10 +651,22 @@ export class PovPostFx {
       this.renderTsl(renderer, scene, camera);
       return;
     }
-    if (this.resting) {
-      // Same condition as the identity return at the top of powers().
-      this.mesh!.material =
-        clock.x < 0 && clock.y < 0 && clock.z === 0 && relic.w <= 0 ? this.resting : this.material!;
+    if (this.icePass) {
+      // Each column's fourth component is the age (-1 when inactive).
+      // Keep combinations with curses, keys, the gate or revival on the full pass.
+      const { afflictions, omens, impacts } = this.power;
+      const curses = afflictions.elements;
+      const full =
+        clock.y >= 0 ||
+        (clock.z !== 0 &&
+          (curses[3]! >= 0 ||
+            curses[7]! >= 0 ||
+            curses[11]! >= 0 ||
+            curses[15]! >= 0 ||
+            omens.elements[3]! >= 0 ||
+            impacts.elements[3]! >= 0 ||
+            impacts.elements[7]! >= 0));
+      this.mesh!.material = full ? this.material! : clock.z === 0 ? this.icePass : this.pickupPass!;
     }
     this.renderGlsl(renderer, scene, camera);
   }
@@ -738,27 +745,31 @@ export class PovPostFx {
   /** Scene compilation does not visit the two full-screen scenes. */
   async compileComposite(renderer: DungeonRenderer): Promise<void> {
     if (!renderer.compileAsync || this.programMode !== "glsl") return;
-    // Draw normal frames without the power code. Share the live uniforms
+    // Warm ice with the first frame. All passes share the live uniforms
     // (including CRT history) so switching passes never resets an effect.
     const active = this.material!;
-    this.resting = new THREE.RawShaderMaterial({
+    const shared = {
       glslVersion: THREE.GLSL3,
-      defines: { RESTING: 1 },
       uniforms: active.uniforms,
       vertexShader: active.vertexShader,
       fragmentShader: active.fragmentShader,
       depthTest: false,
       depthWrite: false,
-    });
-    this.mesh!.material = this.resting;
+    };
+    this.icePass = new THREE.RawShaderMaterial({ ...shared, defines: { PICKUPS: 1, ICE_ONLY: 1 } });
+    this.pickupPass = new THREE.RawShaderMaterial({ ...shared, defines: { PICKUPS: 1 } });
+    this.mesh!.material = this.icePass;
     await Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
     ]);
-    // The driver can link the full variant in parallel. The first powered
-    // frame always selects the real program even on a very early pickup.
+    // Queue pickups ahead of the expensive full shader, without blocking entry.
+    const pickups = new THREE.Mesh(this.geometry!, this.pickupPass);
     const effects = new THREE.Mesh(this.geometry!, active);
-    void renderer.compileAsync(effects, this.fsCamera!).catch((error: unknown) => {
+    void Promise.all([
+      renderer.compileAsync(pickups, this.fsCamera!),
+      renderer.compileAsync(effects, this.fsCamera!),
+    ]).catch((error: unknown) => {
       console.warn("Power shader warmup failed", error);
     });
   }
@@ -853,7 +864,8 @@ export class PovPostFx {
     }
     this.sceneTarget!.dispose();
     this.historyTargets!.forEach((target) => target.dispose());
-    this.resting?.dispose();
+    this.icePass?.dispose();
+    this.pickupPass?.dispose();
     this.material!.dispose();
     this.copyMaterial!.dispose();
     this.geometry!.dispose();
