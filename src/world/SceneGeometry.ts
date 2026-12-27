@@ -113,6 +113,16 @@ export class SceneGeometry {
     const all = index.array.slice(),
       ranges = this.ranges;
     const mesh = new THREE.Mesh(g, material);
+    const active: THREE.Box3[] = [];
+    const bounds = ranges.map(({ start, end }) => {
+      const box = new THREE.Box3();
+      const positions = g.getAttribute("position");
+      const point = new THREE.Vector3();
+      for (let i = start; i < end; i++)
+        box.expandByPoint(point.fromBufferAttribute(positions, all[i]!));
+      return box;
+    });
+    mesh.userData.roomBounds = active;
     mesh.name = name;
     mesh.receiveShadow = true;
     mesh.userData.warmupVariant = name;
@@ -120,8 +130,11 @@ export class SceneGeometry {
       mesh,
       around(x: number, z: number) {
         let count = 0;
-        for (const r of ranges) {
+        active.length = 0;
+        for (let i = 0; i < ranges.length; i++) {
+          const r = ranges[i]!;
           if ((r.x - x) ** 2 + (r.z - z) ** 2 > 17 ** 2) continue;
+          active.push(bounds[i]!);
           index.array.set(all.subarray(r.start, r.end), count);
           count += r.end - r.start;
         }

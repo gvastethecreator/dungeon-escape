@@ -403,6 +403,7 @@ export function dressFloor(floor: Floor) {
         break;
       }
       if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
+      let fallenChair = mood === "backrooms" && kind !== "store" && kind !== "cell";
       for (const door of doors) {
         // Stagger the two low groups on opposite shoulders of the route.
         for (const side of [-1, 1]) {
@@ -416,7 +417,10 @@ export function dressFloor(floor: Floor) {
             const stagger = side === 1 ? 0.14 : 0.74;
             const u = p.x - side * dy * 0.48 - dx * stagger,
               v = p.z + side * dx * 0.48 - dy * stagger;
-            groups.remnants(props, u, v, angle, room.id + step + (side + 1));
+            if (fallenChair && step > 0) {
+              groups.overturnedChair(u, v, angle, variant);
+              fallenChair = false;
+            } else groups.remnants(props, u, v, angle, room.id + step + (side + 1));
             mark(u, v, 1.96, 1.48, angle, 0x140f0d);
             debris.trail(u, v, angle, "store");
             debris.endCell(u, v);

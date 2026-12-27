@@ -40,6 +40,7 @@ export class LocalLightGrid {
   // One visibility ray per source and destination tile, shared by all
   // texels in that tile. Values are reset at each new tile row.
   private readonly visibility = new Int8Array(SIZE);
+  private readonly shaftColumns = new Float64Array(SIZE);
   private readonly columns = new Int32Array(SIZE);
   private readonly mask = new Uint8Array(SIZE * SIZE * 4);
   private readonly ranks = new Float32Array(this.pool.length);
@@ -208,6 +209,14 @@ export class LocalLightGrid {
     const firstColumn = this.columns[startX]!;
     const { r: red, g: green, b: blue } = this.color;
     const hand = p === this.hand;
+    // Fungal shafts separate into a moving column wave and a fixed row
+    // envelope. Evaluate each once per axis, not once per lit texel.
+    const wave = shaftTime !== undefined && this.mood === "fungal";
+    if (wave) {
+      const end = Math.min(SIZE - 2, cx + r);
+      for (let i = startX; i <= end; i++)
+        this.shaftColumns[i] = Math.sin(3 * ((i - cx) * STEP) + shaftTime * 0.4);
+    }
     const limitY = Math.min(SIZE - 2, cy + r);
     for (let j = Math.max(1, Math.ceil(cy - r)); j <= limitY; j++) {
       const dz = (j - cy) * STEP;
@@ -219,6 +228,7 @@ export class LocalLightGrid {
       }
       let column = -Infinity,
         visible = false;
+      const rowWave = wave ? Math.cos(3 * dz) : 0;
       const dzSq = dz * dz;
       const halfWidth = Math.sqrt(Math.max(0, extentSq - dzSq)) / STEP;
       const limitX = Math.min(SIZE - 2, cx + halfWidth);
@@ -246,7 +256,10 @@ export class LocalLightGrid {
           }
         }
         if (!visible) continue;
-        if (shaftTime !== undefined) energy *= this.pattern(dx, dz, shaftTime);
+        if (shaftTime !== undefined)
+          energy *= wave
+            ? 0.35 + 0.65 * Math.max(0, this.shaftColumns[i]! * rowWave)
+            : this.pattern(dx, dz, shaftTime);
         // Reserve headroom in the dominant channel, including blue and teal flames.
         if (hand) {
           const peak = Math.max(this.data[index]!, this.data[index + 1]!, this.data[index + 2]!);
@@ -286,12 +299,12 @@ export class LocalLightGrid {
         return Math.max(0.1, 1 - Math.abs(Math.abs(x) - Math.abs(z)) * 1.5);
       case "sunken":
         return 0.22 + 0.78 * Math.pow(Math.cos(2 * z + Math.sin(x * 2 + t * 0.7) + t * 0.45), 6);
-      case "fungal":
-        return 0.35 + 0.65 * Math.max(0, Math.sin(3 * x + t * 0.4) * Math.cos(3 * z));
+
       case "backrooms":
         return Math.max(0, 1 - Math.abs(z) * 0.32);
       case "ash":
         return 0.35 + 0.65 * Math.max(0, 1 - Math.abs(x - z) * 0.76);
+      case "fungal": // Sampled per axis in spill.
       case "ancient":
         return 1;
     }

@@ -66,27 +66,50 @@ export class RoomGroups extends SceneGeometry {
             remains: "chair",
             cell: "bench",
             altar: "table",
-            workshop: "crates",
+            workshop: "table",
             nest: "chair",
             vigil: "bench",
           } as Partial<Record<ScenePlace["kind"], Fixture>>
         )[kind] ?? key;
     else if (this.mood === "iron" && kind === "vigil") key = "barrels";
+    return this.furniture(key, variant, x, z, yaw, false);
+  }
+
+  private furniture(
+    key: Fixture,
+    variant: number,
+    x: number,
+    z: number,
+    yaw: number,
+    fallen: boolean,
+  ) {
     let template = this.models.get(key);
     if (!template) {
       template = createDungeonProp(key, this.materials, variant % 3);
+      if (key === "table" && this.mood === "backrooms") {
+        const chair = createDungeonProp("chair", this.materials, variant % 3);
+        chair.position.set(-0.48, 0, 0.79);
+        chair.rotation.y = Math.PI + 0.24;
+        template.add(chair);
+      }
       template.updateMatrixWorld(true);
       this.models.set(key, template);
     }
     const box = new THREE.Box3().setFromObject(template, true);
+    const roll = new THREE.Matrix4().makeRotationZ(fallen ? Math.PI / 2 : 0);
+    if (fallen) box.applyMatrix4(roll);
     const size = box.getSize(new THREE.Vector3());
-    const scale = Math.min(1.3, 1.88 / size.x, 1.38 / size.z, 2.12 / size.y);
+    const scale = fallen
+      ? Math.min(0.43 / size.y, 1.28 / size.x)
+      : Math.min(1.3, 1.88 / size.x, 1.38 / size.z, 2.12 / size.y);
     const center = box.getCenter(new THREE.Vector3());
     const matrix = new THREE.Matrix4()
       .makeRotationY(yaw)
       .scale(new THREE.Vector3(scale, scale, scale))
       .setPosition(x, 0.005, z)
       .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
+    const bounds = box.applyMatrix4(matrix);
+    if (fallen) matrix.multiply(roll);
     template.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const g = o.geometry;
@@ -107,7 +130,7 @@ export class RoomGroups extends SceneGeometry {
       } else this.append(g, base, tint);
     });
     this.endCell(x, z);
-    return box.applyMatrix4(matrix);
+    return bounds;
   }
   // A pair of slack service lines or exposed roots joins two ceiling anchors.
   hang(x: number, z: number, yaw: number, seed: number) {
@@ -131,10 +154,15 @@ export class RoomGroups extends SceneGeometry {
     }
     this.endCell(x, z);
   }
+  // The overturned seat rests on its side below the step-over height.
+  overturnedChair(x: number, z: number, yaw: number, variant: number) {
+    this.furniture("chair", variant, x, z, yaw + variant * 0.67, true);
+  }
   remnants(batch: SceneGeometry, x: number, z: number, yaw: number, index: number) {
     const parts = leavings[this.mood];
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
-    for (let j = 0; j < 3; j++) {
+    const count = this.mood === "backrooms" ? 1 + (index % 2) : 3;
+    for (let j = 0; j < count; j++) {
       const g = salvagePart(parts[(index + j) % parts.length]!);
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());

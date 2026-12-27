@@ -127,6 +127,7 @@ export class FloorLitter extends SceneGeometry {
             ? 0.74
             : -0.62
           : -0.15;
+    if (base === paper) size *= 1.58;
     // Dark oxide tends to disappear into the iron floor at a grazing angle.
     if (this.mood === "iron" && base === rust) size *= 1.32;
     if (this.mood === "fungal" && base === leaf) size *= 1.24;
@@ -181,15 +182,17 @@ export class FloorLitter extends SceneGeometry {
   }
   trail(x: number, z: number, yaw: number, kind: string) {
     const family =
-      kind === "remains"
-        ? bone
-        : kind === "cell"
-          ? stone
-          : kind === "workshop"
-            ? rust
-            : kind === "camp" && this.mood === "ancient"
-              ? straw
-              : undefined;
+      this.mood === "backrooms"
+        ? paper
+        : kind === "remains"
+          ? bone
+          : kind === "cell"
+            ? stone
+            : kind === "workshop"
+              ? rust
+              : kind === "camp" && this.mood === "ancient"
+                ? straw
+                : undefined;
     for (let i = 0; i < 5; i++) {
       const d = -0.22 + i * 0.36,
         s = (this.rng.next() - 0.5) * 1.45;
