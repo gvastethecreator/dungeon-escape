@@ -90,6 +90,22 @@ export function addPassageLights(
       const { outDx, outDy } = mouth;
       source(p.x + outDy * 0.72, p.z - outDx * 0.72, Math.atan2(outDx, outDy) + Math.PI / 2, 7);
     }
+  } else {
+    // Keep the first grate opposite the maintenance ladder, off the travel line.
+    const entry = gridToWorld(dungeon, dungeon.spawn, tile);
+    const ladder = life.sites.find((site) => site.kind === "arrival");
+    const yaw = Math.atan2(gate.x - entry.x, gate.z - entry.z);
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw);
+    const side = ladder && (ladder.x - entry.x) * dz > (ladder.z - entry.z) * dx ? -1 : 1;
+    const cell = {
+      x: dungeon.spawn.x + Math.round(dx + side * dz),
+      y: dungeon.spawn.y + Math.round(dz - side * dx),
+    };
+    if (dungeon.grid[cell.y]?.[cell.x] && clear(cell.x, cell.y)) {
+      const p = gridToWorld(dungeon, cell, tile);
+      source(p.x, p.z, yaw, 6);
+    }
   }
 
   for (const [index, route] of topology.routes.entries()) {
