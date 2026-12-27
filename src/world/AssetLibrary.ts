@@ -1,4 +1,3 @@
-import { hasStoneRelief } from "./SurfaceWear";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -150,7 +149,7 @@ const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "cei
   obsidian: { floor: 0.28, wall: 0.3, ceiling: 0.26 },
   sunken: { floor: 0.36, wall: 0.38, ceiling: 0.34 },
   fungal: { floor: 0.36, wall: 0.36, ceiling: 0.32 },
-  backrooms: { floor: 0.44, wall: 0.48, ceiling: 0.46 },
+  backrooms: { floor: 0.44, wall: 0.52, ceiling: 0.46 },
 };
 
 /**
@@ -182,52 +181,46 @@ function loadBiomeLayer(
 ): BiomeLayerTextures {
   const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
   const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
-  const remastered = hasStoneRelief(mood);
-  const seam = remastered
-    ? "none"
-    : pooled || (surface === "floor" && mood === "obsidian")
-      ? "floor-overlap"
-      : "edge-blend";
-  const albedo = pixelTexture(biomePath(mood, surface, "albedo"), true, seam, lifecycle, (loaded) =>
-    liftTextureLuminanceSource(
-      loaded,
-      {
-        targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-        contrast: pooled
-          ? 0.79
-          : mood === "backrooms" && surface === "floor"
-            ? 0.78
-            : mood === "obsidian" || mood === "fungal"
-              ? 1.5
-              : 1.35,
-        gamma: 0.82,
-      },
-      remastered ? 1024 : undefined,
-    ),
+  const albedo = pixelTexture(
+    biomePath(mood, surface, "albedo"),
+    true,
+    "none",
+    lifecycle,
+    (loaded) =>
+      liftTextureLuminanceSource(
+        loaded,
+        {
+          targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
+          contrast: pooled
+            ? 0.79
+            : mood === "backrooms" && surface === "floor"
+              ? 0.78
+              : mood === "obsidian" || mood === "fungal"
+                ? 1.5
+                : 1.35,
+          gamma: 0.82,
+        },
+        1024,
+      ),
   );
   const normal = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "normal"), false, seam, lifecycle);
+    : pixelTexture(biomePath(mood, surface, "normal"), false, "none", lifecycle);
   const rough = compact
     ? null
-    : pixelTexture(biomePath(mood, surface, "rough"), false, seam, lifecycle, (loaded) =>
+    : pixelTexture(biomePath(mood, surface, "rough"), false, "none", lifecycle, (loaded) =>
         liftTextureRoughnessSource(
           loaded,
           {
             floor: BIOME_ROUGHNESS_FLOORS[mood][surface],
             gamma: 1,
           },
-          remastered ? 1024 : undefined,
+          1024,
         ),
       );
   const depth = compact
     ? null
-    : pixelTexture(
-        biomePath(mood, surface, "depth"),
-        false,
-        seam === "floor-overlap" ? seam : "none",
-        lifecycle,
-      );
+    : pixelTexture(biomePath(mood, surface, "depth"), false, "none", lifecycle);
   // Shared sampling: linear mips for all layers reduce light shimmer at tile boundaries.
   for (const tex of [albedo, normal, rough, depth].filter(
     (candidate): candidate is THREE.Texture => candidate !== null,
@@ -239,8 +232,8 @@ function loadBiomeLayer(
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     // Let the trilinear mip chain integrate small ripples at grazing angles.
-    tex.anisotropy = pooled && !remastered ? 1 : 4;
-    if (remastered) tex.userData.stoneRelief = true;
+    tex.anisotropy = 4;
+    tex.userData.stoneRelief = true;
   }
   if (normal) normal.colorSpace = THREE.NoColorSpace;
   if (rough) rough.colorSpace = THREE.NoColorSpace;

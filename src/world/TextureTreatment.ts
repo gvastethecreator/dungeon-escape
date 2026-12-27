@@ -8,7 +8,7 @@ import {
 } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 
-export type SeamMode = "none" | "mirror" | "edge-blend" | "floor-overlap";
+export type SeamMode = "none" | "mirror" | "edge-blend";
 
 /** One texture repeat spans about 1.6 world cells, avoiding a stamped tile grid. */
 export const DUNGEON_SURFACE_WORLD_UV_SCALE = 0.62;
@@ -143,38 +143,8 @@ export function edgeBlendSeamlessCanvas(
   return canvas;
 }
 
-// The wet floors have 32 mirrored texels on both sides of the 256px tile.
-// Discard one copy and crossfade the overlap in the direction of travel,
-// identically for colour, normals, roughness and occlusion. No extra samples.
-function overlapFloor(image: CanvasImageSource): HTMLCanvasElement {
-  const { width } = imageSize(image);
-  const overlap = Math.round(width / 16);
-  const span = width - 3 * overlap;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = width;
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(image, 0, 0);
-  const pixels = ctx.getImageData(0, 0, width, width);
-  const data = pixels.data;
-  for (const stride of [1, width]) {
-    for (let k = 0; k < overlap; k++) {
-      const weight = THREE.MathUtils.smoothstep(k, 0, overlap - 1);
-      for (let i = 0; i < width; i++) {
-        const start = 4 * (i * (width / stride) + k * stride);
-        for (let c = start; c < start + 3; c++) {
-          data[c] = THREE.MathUtils.lerp(data[c + 4 * span * stride]!, data[c]!, weight);
-        }
-      }
-    }
-  }
-  canvas.width = canvas.height = span;
-  ctx.putImageData(pixels, 0, 0);
-  return canvas;
-}
-
 function applySeamTreatment(image: CanvasImageSource, mode: SeamMode): CanvasImageSource {
   if (typeof document === "undefined") return image;
-  if (mode === "floor-overlap") return overlapFloor(image);
   if (mode === "mirror") return mirroredCanvas(image);
   if (mode === "edge-blend") return edgeBlendSeamlessCanvas(image);
   return image;
@@ -296,7 +266,6 @@ export function liftTextureRoughnessSource(
 }
 
 function seamLabel(mode: SeamMode): string {
-  if (mode === "floor-overlap") return mode;
   if (mode === "mirror") return "mirrored-2x2";
   if (mode === "edge-blend") return "edge-blend-wrap";
   return "source-image";
@@ -617,7 +586,9 @@ float bfFbm( vec2 p ) {
       // centre clear and let world-space variation break up the margin.
       vec2 side = step(vec2(.5),vWallWear.zw);
       vec2 d = .5 - abs(vWallWear.zw-.5);
-      float mask = -vWallWear.y;
+      // Perspective interpolation can turn e.g. 180 into 179.99998,
+      // inventing a wall along the edge of the adjacent floor tile.
+      float mask = floor(-vWallWear.y + 0.5);
       vec2 edges = mod(floor(mask / vec2(1.0+side.x,4.0+4.0*side.y)),2.0);
       float corner = mod(floor(mask / ((16.0+16.0*side.x)*(1.0+3.0*side.y))),2.0);
       vec2 gap = mix(vec2(1.0),d,edges);

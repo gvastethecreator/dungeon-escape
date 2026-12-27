@@ -154,7 +154,8 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
     const d = vec2(0.5)
       .sub(abs(cell.sub(0.5)))
       .toVar();
-    const mask = wear.y.negate();
+    // Recover the integer after interpolation before extracting any bits.
+    const mask = floor(wear.y.negate().add(0.5));
     const edges = mod(floor(vec2(mask).div(vec2(side.x.add(1), side.y.mul(4).add(4)))), 2);
     const corner = mod(floor(mask.div(side.x.mul(16).add(16).mul(side.y.mul(3).add(1)))), 2);
     const gap = mix(vec2(1), d, edges).toVar();
