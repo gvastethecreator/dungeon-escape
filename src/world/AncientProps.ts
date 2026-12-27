@@ -19,7 +19,7 @@ interface Batch {
 // Each vertex stores normalized XYZ, signed normal and normalized UV (13 bytes).
 // The indices following the vertices are little-endian uint16s.
 function decode(id: AncientProp, mount: Mount, level: number) {
-  const { size, slot, levels } = source[id];
+  const { size, levels } = source[id];
   const { count, data } = levels[level]!;
   const raw = atob(data);
   const bytes = new Uint8Array(raw.length);
@@ -36,12 +36,9 @@ function decode(id: AncientProp, mount: Mount, level: number) {
     positions[3 * i + 2] =
       (view.getUint16(offset + 4, true) / 65535 - (mount === "wall" ? 0 : 0.5)) * size[2]!;
     for (let j = 0; j < 3; j++) normals[3 * i + j] = view.getInt8(offset + 6 + j) / 127;
-    // Three 340px cells per row, with a two-texel bleed around each tile.
-    uv[2 * i] = ((slot % 3) * 340 + 2 + (336 * view.getUint16(offset + 9, true)) / 65535) / 1020;
-    uv[2 * i + 1] =
-      1 -
-      (Math.floor(slot / 3) * 340 + 2 + 336 * (1 - view.getUint16(offset + 11, true) / 65535)) /
-        1020;
+    // UVs include the atlas offset and four pixels of edge padding.
+    uv[2 * i] = view.getUint16(offset + 9, true) / 65535;
+    uv[2 * i + 1] = view.getUint16(offset + 11, true) / 65535;
   }
   const index = new Uint16Array((bytes.length - count * 13) / 2);
   for (let i = 0; i < index.length; i++) index[i] = view.getUint16(count * 13 + i * 2, true);
@@ -65,6 +62,7 @@ export class AncientProps {
   private readonly previous = new THREE.Vector3();
   private readonly temp = new THREE.Matrix4();
   private initialized = false;
+  private moving = false;
   private readonly stamp = new THREE.Object3D();
   constructor(
     private readonly material: THREE.MeshStandardMaterial,
@@ -113,7 +111,88 @@ export class AncientProps {
     return geometry.boundingBox!.clone().applyMatrix4(matrix);
   }
 
+  addCeilingHaze(beams: readonly THREE.Mesh[], height: number) {
+    // A soft layer under the vault sits behind the opaque bars in depth.
+    // Both the chain and the cage can occlude it without emitting light.
+    const centers = new Array<THREE.Vector3>();
+    for (const batch of this.batches.values()) {
+      if (batch.mount !== "ceiling") continue;
+      for (const p of batch.placements)
+        centers.push(new THREE.Vector3().setFromMatrixPosition(p.matrix));
+    }
+    for (const beam of beams) {
+      const hook = beam.getObjectByName("Shaft chain");
+      if (hook)
+        centers.push(hook.position.clone().applyQuaternion(beam.quaternion).add(beam.position));
+    }
+    if (!centers.length) return;
+    const layer = new THREE.CircleGeometry(2.75, 20);
+    layer.rotateX(Math.PI / 2);
+    const rgba = new Float32Array(layer.getAttribute("position").count * 4).fill(1);
+    for (let i = 7; i < rgba.length; i += 4) rgba[i] = 0;
+    layer.setAttribute("color", new THREE.BufferAttribute(rgba, 4));
+    const mist = new THREE.InstancedMesh(
+      layer,
+      new THREE.MeshBasicMaterial({
+        color: 0x8294a1,
+        transparent: true,
+        vertexColors: true,
+        depthWrite: false,
+        opacity: 0.086,
+        blending: THREE.AdditiveBlending,
+      }),
+      centers.length,
+    );
+    mist.name = "Dust under the vault";
+    centers.forEach((v, i) =>
+      mist.setMatrixAt(i, this.temp.makeTranslation(v.x, height - 0.08, v.z)),
+    );
+    this.attach(mist);
+  }
+
+  addContact(texture: THREE.Texture) {
+    // Floor solids already receive a contact shadow from the collider.
+    const grime = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(),
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.74,
+      }),
+      ancientRoomLimit * 5,
+    );
+    grime.name = "Ancient shadows and rust trails";
+    grime.count = 0;
+    const local = new THREE.Matrix4();
+    const color = new THREE.Color();
+    for (const [id, batch] of this.batches) {
+      if (batch.mount !== "wall") continue;
+      const [width, height] = source[id].size;
+      for (const { matrix } of batch.placements) {
+        const dab = (x: number, y: number, w: number, h: number, tint: number) => {
+          local.makeScale(w, h, 1).setPosition(x, y, 0.044).premultiply(matrix);
+          grime.setMatrixAt(grime.count, local);
+          grime.setColorAt(grime.count++, color.setHex(tint));
+        };
+        dab(0, -0.04, width! * 1.62, height! * 1.52, 0x251e19);
+        if (id !== "skull") {
+          for (const side of [-1, 1]) {
+            const offset = side * width! * 0.33;
+            dab(offset, -0.12, 0.18, 1.14, 0x983814);
+            dab(offset + 0.025, -0.36, 0.048, side < 0 ? 1.4 : 1.03, 0xbf5026);
+          }
+        }
+      }
+    }
+    if (grime.count) this.attach(grime);
+  }
+
   update(viewer: THREE.Vector3Like, dt: number, elapsed: number, shot: number, reduced: boolean) {
+    const stationary =
+      this.initialized && viewer.x === this.previous.x && viewer.z === this.previous.z;
+    if (stationary && !this.moving && !shot) return;
+    this.moving = false;
     const speed =
       this.initialized && dt > 0
         ? Math.hypot(viewer.x - this.previous.x, viewer.z - this.previous.z) / dt
@@ -124,12 +203,13 @@ export class AncientProps {
     for (const { near, far, placements, mount } of this.batches.values()) {
       // Keep static buffers resident until a placement crosses a distance band.
       let dirty = false;
+      let changedLevel = false;
       for (const p of placements) {
         const e = p.matrix.elements;
         const d2 = (viewer.x - e[12]!) ** 2 + (viewer.z - e[14]!) ** 2;
         const level =
           d2 > 28 * 28 ? "hidden" : d2 > (p.level === "far" ? 7 * 7 : 8 * 8) ? "far" : "near";
-        if (p.level !== level) dirty = true;
+        if (p.level !== level) changedLevel = true;
         p.level = level;
         if (mount === "ceiling") {
           const swing =
@@ -138,9 +218,10 @@ export class AncientProps {
               : Math.max(p.swing * Math.exp(-dt * 2.4), impulse * Math.max(0, 1 - d2 / 100));
           if (p.swing || swing > 0.002) dirty = true;
           p.swing = swing > 0.002 ? swing : 0;
+          if (p.swing) this.moving = true;
         }
       }
-      if (!dirty) continue;
+      if (!changedLevel && !dirty) continue;
       near.count = far.count = 0;
       for (const p of placements) {
         if (p.level === "hidden") continue;
@@ -156,7 +237,12 @@ export class AncientProps {
         mesh.visible = mesh.count > 0;
         if (!mesh.visible) continue;
         mesh.instanceMatrix.needsUpdate = true;
-        mesh.computeBoundingSphere();
+        // The swing stays within 0.12 m of vertical. Allow both extremes
+        // so animation never has to rebuild a batch bound on its own.
+        if (changedLevel || !mesh.boundingSphere) {
+          mesh.computeBoundingSphere();
+          if (mount === "ceiling") mesh.boundingSphere!.radius += 0.26;
+        }
       }
     }
   }

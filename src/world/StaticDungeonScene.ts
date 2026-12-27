@@ -48,7 +48,7 @@ import type {
   GridCell,
 } from "../dungeon/types";
 import type { LocalLightGrid } from "./LocalLightGrid";
-import { AssetLibrary } from "./AssetLibrary";
+import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
   lightRoomProp,
   createBiomeFloorSpriteMaterial,
@@ -2541,15 +2541,11 @@ export class StaticDungeonScene {
 
   private chainIron(): THREE.MeshStandardMaterial {
     return getDungeonMaterialVariant(this.materials.iron, "ancient-chain", (iron) => {
-      // The dark iron map catches grazing light through the links' actual
-      // normals. Only the faint oxide remains on the unlit side.
-      iron.color.setHex(0xc1e2ff).multiplyScalar(4.2);
-      iron.emissive.setHex(0x818795);
-      iron.emissiveMap = iron.map;
-      iron.emissiveIntensity = 0.17;
-      iron.metalness = 0.24;
-      iron.roughness = 0.38;
-      iron.envMapIntensity = 0.84;
+      iron.color.setHex(0x83a5c2);
+      iron.emissiveIntensity = 0;
+      iron.metalness = 0.48;
+      iron.roughness = 0.69;
+      iron.envMapIntensity = 0.46;
     });
   }
 
@@ -2931,13 +2927,11 @@ export class StaticDungeonScene {
       const runtime = this.requireCurrentResidentFloor("Ancient props");
       const material = new THREE.MeshStandardMaterial({
         map: atlas,
-        // Reuse the pigment for the dim, cool bounce visible between fires.
-        color: 0xe6ebec,
-        emissiveMap: atlas,
-        emissive: 0xbacfe3,
-        emissiveIntensity: 0.145,
-        roughness: 0.86,
-        metalness: 0.13,
+        // G and B hold roughness and exposed metal. Both are linear data.
+        roughness: 1,
+        metalness: 1,
+        roughnessMap: spriteRelief(atlas),
+        metalnessMap: spriteRelief(atlas),
       });
       const lit = this.litProp(material);
       const set = new AncientProps(lit, (mesh) => this.add(mesh));
@@ -3010,6 +3004,8 @@ export class StaticDungeonScene {
         this.reserveCeilingObjectCell(hook.cell);
         count++;
       }
+      set.addContact(this.getStaticContactShadowTexture());
+      set.addCeilingHaze(runtime.ambientBeams, this.wallHeight);
       selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
       selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
       this.stats.props += count;

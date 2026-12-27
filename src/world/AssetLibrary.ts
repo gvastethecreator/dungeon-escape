@@ -302,13 +302,16 @@ export class AssetLibrary {
    * UVs to a slot, avoiding 28 full-atlas texture uploads for one mood.
    */
   biomeSpriteDecorAtlas(mood: DungeonMoodId): THREE.Texture {
-    if (mood === "ancient")
-      return this.atlasFrame("/assets/textures/ancient-masonry.webp", [1020, 1020], {
+    if (mood === "ancient") {
+      const map = this.atlasFrame("/assets/textures/ancient-masonry.webp", [880, 784], {
         x: 0,
         y: 0,
-        w: 1020,
-        h: 1020,
+        w: 880,
+        h: 784,
       });
+      if (!sheets.has(map)) this.attachRelief(map, "ancient-finish.webp");
+      return map;
+    }
     const map = this.atlasFrame(biomeSpriteDecorTextureUrl(mood), BIOME_SPRITE_DECOR_ATLAS_SIZE, {
       x: 0,
       y: 0,
