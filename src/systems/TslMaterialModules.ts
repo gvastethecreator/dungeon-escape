@@ -42,7 +42,6 @@ export async function loadTslMaterialModules(): Promise<void> {
     await Promise.all([
       import("./BiomeParticleMaterial.tsl"),
       import("./PovPostFxTsl"),
-      import("./SoftGroundFogMaterial.tsl"),
       import("../world/AnnihilationPulseVfx.tsl"),
       import("../world/AtmospherePropsKit.tsl"),
       import("../world/BiomeDecorMaterial.tsl"),

@@ -790,20 +790,23 @@ export class RoomLife {
   }
 
   private dust(x: number, z: number, t: number, alarm: number) {
-    for (let i = 0; i < 19; i++) {
-      const f = (t * (0.07 + 0.003 * i) + i * 0.381) % 1;
-      const size = 0.012 * sin(Math.PI * f);
+    for (let i = 0; i < 13; i++) {
+      const seed = i * 7.37 + x * 0.31 - z * 0.53;
+      const clock = t * (0.55 + 0.31 * cos(seed));
+      const f = (clock * 0.064 + i * 0.381) % 1;
+      const size = (0.007 + 0.004 * sin(seed)) * sin(Math.PI * f);
+      const sway = 0.44 + 0.15 * sin(clock * 0.31 + i) + alarm * 0.23;
       this.fleck(
-        x + 0.29 + (0.61 + alarm * 0.36 * f) * sin(i * 7 + t * 0.57),
-        3.87 - 3.7 * f,
-        z + 0.49 * cos(i * 11 + t * 0.83),
+        x + 0.29 + sway * sin(seed + clock * 0.49),
+        3.87 - 3.7 * f + 0.06 * sin(clock + i),
+        z + 0.49 * cos(i * 11 + clock * 0.72),
         size,
         size * 0.55,
         size * 0.56,
         0xd2c5aa,
         i,
-        t + i,
-        0.34 + 0.42 * cos(i + t) ** 2,
+        clock + i,
+        0.34 + 0.42 * cos(i + clock) ** 2,
       );
     }
   }

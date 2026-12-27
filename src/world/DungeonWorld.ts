@@ -296,7 +296,7 @@ export class DungeonWorld {
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
   private readonly localLight = new LocalLightGrid();
-  get airLight(): Pick<LocalLightGrid, "sampleAir" | "volume"> {
+  get airLight(): Pick<LocalLightGrid, "map" | "transform" | "sampleAir" | "volume"> {
     return this.localLight;
   }
   private readonly handLight = new THREE.Vector3();

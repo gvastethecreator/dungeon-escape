@@ -81,6 +81,8 @@ export interface PovPostFxTslUniformState {
   rays: any;
   ports: any;
   volume: any;
+  fog: any;
+  fogFlow: any;
   shaft: any;
   mount: any;
   uCrtEnabled: any;
@@ -133,6 +135,8 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     rays: uniform(p.volume.rays),
     ports: uniform(p.volume.ports),
     volume: texture(p.volume.texture),
+    fog: uniform(p.volume.fog),
+    fogFlow: uniform(p.volume.fogFlow),
     shaft: uniform(p.volume.source),
     mount: uniform(p.volume.mount),
     uCrtEnabled: uniform(1),
@@ -431,10 +435,11 @@ function buildCompositeNode(
       value,
       u.threshold,
       u.gateTint,
+      u.fog,
+      u.fogFlow,
+      u.power[0],
     );
-    const scatterLight = integratedAir
-      .mul(smoothstep(0.42, 1.1, distanceZ))
-      .mul(smoothstep(0.38, 1.34, peak).oneMinus());
+    const visible = smoothstep(0.42, 1.1, distanceZ).mul(smoothstep(0.38, 1.34, peak).oneMinus());
     const toned = mix(
       limited,
       vec3(value),
@@ -443,11 +448,11 @@ function buildCompositeNode(
       .mul(mix(vec3(1), u.uAir.rgb, dark.mul(0.32)))
       .mul(dark.mul(mix(float(-0.12), float(-0.05), smoothstep(2.3, 5.5, distanceZ))).add(1))
       .mul(smoothstep(0.56, 1.32, optical).mul(dark).mul(0.24).oneMinus())
-      .add(scatterLight)
       .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0016))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
-    const bands = floor(max(toned, vec3(0)).sqrt().mul(68).add(dither)).div(68);
-    gradedColor.assign(mix(gradedColor, mix(toned, bands.mul(bands), 0.44), gradeWeight));
+    const fogged = toned.add(integratedAir.rgb.sub(toned.mul(integratedAir.a)).mul(visible));
+    const bands = floor(max(fogged, vec3(0)).sqrt().mul(68).add(dither)).div(68);
+    gradedColor.assign(mix(gradedColor, mix(fogged, bands.mul(bands), 0.44), gradeWeight));
     if (historyTexture) {
       const historyColor = historyTexture.sample(clamp(uvG, 0, 1)).rgb;
       const decayedHistory = historyColor.mul(vec3(0.93, 0.95, 0.92));

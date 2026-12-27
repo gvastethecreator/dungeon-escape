@@ -25,6 +25,9 @@ const width = 64,
 export class LightVolume {
   readonly data = new Uint8Array(plane * layers);
   readonly texture = new THREE.DataTexture(this.data, width, height * layers);
+  // Linear in-scattering colour and extinction per metre. Updated by AtmosphereSystem.
+  readonly fog = new THREE.Vector4(0, 0, 0, 0);
+  readonly fogFlow = new THREE.Vector2();
   readonly hand = new THREE.Vector3();
   readonly threshold = new THREE.Vector4();
   readonly gateTint = new THREE.Color();

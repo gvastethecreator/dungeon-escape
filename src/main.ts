@@ -393,8 +393,14 @@ const world = new DungeonWorld(scene, {
 });
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
-// Fog column shares WorldMetrics with the architecture stack.
-const atmosphere = new AtmosphereSystem(scene, TILE_SIZE, WORLD_WALL_HEIGHT, textureRegistry);
+// Ceiling debris shares WorldMetrics with the architecture stack.
+const atmosphere = new AtmosphereSystem(
+  scene,
+  TILE_SIZE,
+  world.airLight,
+  WORLD_WALL_HEIGHT,
+  textureRegistry,
+);
 const povPost =
   welcomeGraphics?.post ??
   new PovPostFx({
@@ -4147,13 +4153,11 @@ function frame(now: number): void {
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
-  // Local fog volume follows the player (smooth height gradient around the view).
+  // Drive the world-space drift and wake before the depth composite.
   atmosphere.update(
     delta,
     playerPosition,
     simulationActive && !world.timeFreezeRemaining,
-    world.airLight,
-    world.handTorchRemaining > 0 && !world.isShotgunEquipped,
     reducedMotion,
   );
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
