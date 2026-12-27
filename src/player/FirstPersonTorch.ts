@@ -124,9 +124,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
   const hand = gauntlet("Torch hand");
-  hand.scale.setScalar(1.36);
+  hand.scale.setScalar(1.11);
   hand.rotation.set(-Math.PI / 2, 0.83, 0, "YXZ");
-  hand.position.y = 0.265;
+  hand.position.y = 0.126;
   hand.material.color.setRGB(1.18, 0.78, 0.51);
   grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
