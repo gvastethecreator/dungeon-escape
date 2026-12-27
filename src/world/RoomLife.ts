@@ -528,6 +528,7 @@ export class RoomLife {
         entry ||
         kind === "workshop" ||
         kind === "barricade" ||
+        (this.mood === "grim" && kind === "vigil" && s.wicks.length > 0) ||
         kind === "altar" ||
         kind === "nest"
       ) {
