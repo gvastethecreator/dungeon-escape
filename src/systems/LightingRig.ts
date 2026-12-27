@@ -276,9 +276,12 @@ export class LightingRig {
     rest.reach = beam.distance;
     rest.angle = beam.angle;
     // As the pulse fades, carry the existing fill up the corridor.
-    const travel = THREE.MathUtils.smoothstep(power, 0.12, 0.98);
-    fill.position.copy(eye).addScaledVector(direction, 1.48 + (1 - travel) * 1.38);
-    fill.position.y += 0.48 - travel * 0.4;
+    const travel = 1 - THREE.MathUtils.smoothstep(power, 0.12, 0.98);
+    // Start off-axis so the barrel catches the flash without putting the light inside the hands.
+    fill.position.copy(eye).addScaledVector(direction, 0.39 + travel * 2.28);
+    fill.position.x += direction.z * 0.61;
+    fill.position.z -= direction.x * 0.61;
+    fill.position.y += 0.35 + travel * 0.13;
     beam.position.copy(eye).addScaledVector(direction, 0.69);
     this.playerBeamTarget.position.copy(eye).addScaledVector(direction, 6);
     this.playerBeamTarget.position.y -= 0.85;
