@@ -2457,7 +2457,12 @@ export class StaticDungeonScene {
           root.position.z += dz * this.tileSize;
         }
       }
-      root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
+      if (cell.x === dungeon.exit.x && cell.y === dungeon.exit.y) {
+        const { yaw } = gateApproach(dungeon);
+        root.position.x += Math.sin(yaw) * 1.63;
+        root.position.z += Math.cos(yaw) * 1.63;
+        root.rotation.y = yaw;
+      } else root.rotation.y = index % 2 === 0 ? 0 : Math.PI / 2;
 
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 0.48), this.materials.iron);
       frame.name = "Fluorescent fixture frame";
