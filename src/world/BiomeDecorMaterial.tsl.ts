@@ -2,6 +2,7 @@
  * TSL / WebGPU half of the biome decor treatments (WGP-16).
  * Loaded lazily by TslMaterialModules; the WebGL boot never imports it.
  */
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
@@ -9,6 +10,14 @@ import {
   dot,
   float,
   materialColor,
+  materialEmissive,
+  diffuseColor,
+  output,
+  densityFogFactor,
+  normalWorld,
+  positionWorld,
+  positionView,
+  sqrt,
   max,
   mix,
   smoothstep,
@@ -25,6 +34,8 @@ import { registerTslBuilder } from "../systems/TslMaterialModules";
 import { spriteRelief } from "./AssetLibrary";
 import type { WallSpriteTextures } from "./AssetLibrary";
 import {
+  PROP_BOUNCE_ID,
+  type BiomeDecorMaterial,
   BIOME_CEILING_DECOR_BLEND,
   BIOME_DECOR_BLEND,
   biomeCeilingDecorTint,
@@ -40,6 +51,16 @@ import {
   type BiomeSurfacePaletteRole,
 } from "./BiomeSurfacePalettes.generated";
 
+// Apply coverage to the fogged output, after the cut-out has passed alphaTest.
+function fadeDecorCoverage(material: MeshStandardNodeMaterial): void {
+  const density = uniform(0).onRenderUpdate(({ scene }) =>
+    scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0,
+  );
+  const visibility = smoothstep(0.24, 0.62, densityFogFactor(density)).oneMinus();
+  const coverage = smoothstep(4.5, 11, positionView.z.negate()).oneMinus();
+  material.outputNode = vec4(output.rgb, output.a.mul(visibility).mul(coverage));
+}
+
 /** Rec.601 — mute path matches the historical GLSL wall-sprite treatment. */
 const REC601_LUMA = vec3(0.299, 0.587, 0.114);
 /** Rec.709 — integrate path matches the authored-tone GLSL remap. */
@@ -51,6 +72,7 @@ const REC709_LUMA = vec3(0.2126, 0.7152, 0.0722);
  * decal renders as an opaque quad.
  */
 function applyMutedPropTslColor(material: MeshStandardNodeMaterial, map: THREE.Texture): void {
+  fadeDecorCoverage(material);
   const baseRgb = vec3(materialColor);
   const luma = dot(baseRgb, REC601_LUMA);
   const muted = mix(vec3(luma), baseRgb, float(0.38)).mul(0.78);
@@ -64,6 +86,7 @@ function applyIntegratedDecorTslColor(
   wall: boolean,
   blend: { weight: number; value: number; saturation: number } = BIOME_DECOR_BLEND,
 ): void {
+  fadeDecorCoverage(material);
   // materialColor already includes map × material.color (palette tint = GLSL `diffuse`).
   const sampled = vec3(materialColor);
   const tint = uniform(material.color) as any;
@@ -80,14 +103,16 @@ function applyIntegratedDecorTslColor(
   const integrated = mix(surfaceTone, authored, float(blend.weight)).mul(blend.value);
   if (material.normalMap) {
     const height = texture(material.normalMap).a;
-    material.emissiveIntensity *= 0.18;
     if (wall) {
+      material.emissive.setHex(0xe4e7ef);
+      material.emissiveIntensity = 0.29;
       material.normalScale.setScalar(1.95);
-      material.color.multiplyScalar(0.58);
-    }
-    material.roughness = mood.id === "frost" ? 0.54 : wall ? 0.55 : 0.76;
+      material.color.multiplyScalar(0.92);
+    } else material.emissiveIntensity *= 0.18;
+    const finish = surfaceResponse[mood.id].roughness;
+    material.roughness = wall || mood.id === "frost" ? finish : Math.min(0.82, finish + 0.21);
     const alpha = texture(map).a;
-    const painted = vec4(integrated.mul(height.mul(0.54).add(0.36)), alpha);
+    const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);
     const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
     material.colorNode = wall
       ? select(
@@ -199,7 +224,7 @@ export function createBiomeFloorSpriteMaterialTsl(
         : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -233,3 +258,31 @@ export function createBiomeFloorSpriteMaterialTsl(
 registerTslBuilder(BIOME_MUTED_PROP_SHADER_FACTORY_ID, createWallSpriteMaterialTsl);
 registerTslBuilder(BIOME_INTEGRATED_DECOR_SHADER_FACTORY_ID, createBiomeWallDecalMaterialTsl);
 registerTslBuilder(BIOME_INTEGRATED_DECOR_FLOOR_TSL_BUILDER_ID, createBiomeFloorSpriteMaterialTsl);
+
+export function lightRoomPropTsl(
+  source: BiomeDecorMaterial,
+  grid: import("./LocalLightGrid").LocalLightGrid,
+  copy: boolean,
+) {
+  const material = copy ? new MeshStandardNodeMaterial() : (source as MeshStandardNodeMaterial);
+  if (copy)
+    THREE.MeshStandardMaterial.prototype.copy.call(material, source as THREE.MeshStandardMaterial);
+  const window = uniform(grid.transform);
+  const at = positionWorld.xz.add(normalWorld.xz.mul(0.23)).sub(window.xy).mul(window.z);
+  const incident = texture(grid.map, at).rgb;
+  const lift = smoothstep(1.2, 4.4, positionWorld.y).mul(0.64).oneMinus();
+  const pigment = sqrt(max(diffuseColor.rgb, vec3(0)));
+  const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
+  const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
+  const sky = vec3(0.017, 0.021, 0.025).mul(
+    hanging ? 0 : material.userData.biomeSpriteWallDecal ? 5.4 : 1,
+  );
+  const reach = smoothstep(4.5, 10.5, positionView.length()).oneMinus();
+  material.emissiveNode = materialEmissive
+    .add(
+      pigment.mul(sky.add(incident.mul(lift).mul(copy ? 0.37 : hanging ? 0.26 : 0.92))).mul(facing),
+    )
+    .mul(reach);
+  return material;
+}
+registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);

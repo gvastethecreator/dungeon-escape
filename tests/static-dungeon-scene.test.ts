@@ -293,11 +293,10 @@ describe("StaticDungeonScene", () => {
           nearWall?: boolean;
         }>;
       };
-      const fewer = ["ancient", "frost", "backrooms"].includes(moodId);
-      const copies = fewer ? { wall: 3, ceiling: 2 } : { wall: 5, ceiling: 4 };
+      const copies = { wall: 3, ceiling: 2 };
       expect(distribution.copiesPerDefinition).toEqual(copies);
-      expect(distribution.requestedTotal).toBe(fewer ? 46 : 82);
-      expect(distribution.placements).toHaveLength(fewer ? 46 : 82);
+      expect(distribution.requestedTotal).toBe(46);
+      expect(distribution.placements).toHaveLength(46);
       const propUsage = new Map<string, number>();
       for (const placement of distribution.placements) {
         propUsage.set(placement.id, (propUsage.get(placement.id) ?? 0) + 1);
@@ -544,7 +543,7 @@ describe("StaticDungeonScene", () => {
         pickups: 26,
         beams: 7,
         lights: 12,
-        props: 232,
+        props: 162,
       });
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
@@ -681,7 +680,7 @@ describe("StaticDungeonScene", () => {
         pickups: 26,
         beams: 7,
         lights: 12,
-        props: 232,
+        props: 162,
         reserveEnemies: 35,
       });
       expect(world.getSolidCells()).toHaveLength(15);

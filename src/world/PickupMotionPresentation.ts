@@ -227,7 +227,12 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     );
     // Keep the bow readable in fog without increasing the pool of light.
     const shine = 0.46 * motion * Math.max(0, Math.cos(phase * 0.61)) ** 8;
-    finish.emissiveIntensity = 1 + shine + far * far * (pickup.keyId === "iron" ? 18 : 8);
+    // Blue iron needs its reflected edge sooner than the warm metals in fog.
+    const relief =
+      pickup.keyId === "iron"
+        ? 18 * THREE.MathUtils.smoothstep(distance, 4.5, 11.5)
+        : 8 * far * far;
+    finish.emissiveIntensity = 1 + shine + relief;
     if (lens || pickup.keyId === "bone") {
       // Bounded lag on the short arc, even across the +/- pi seam or on
       // the first visible frame. The iris takes up the remaining angle.

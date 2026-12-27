@@ -3878,7 +3878,14 @@ function frame(now: number): void {
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Local fog volume follows the player (smooth height gradient around the view).
-  atmosphere.update(delta, playerPosition, simulationActive && !world.timeFreezeRemaining);
+  atmosphere.update(
+    delta,
+    playerPosition,
+    simulationActive && !world.timeFreezeRemaining,
+    world.airLight,
+    world.handTorchRemaining > 0 && !world.isShotgunEquipped,
+    reducedMotion,
+  );
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
     // Follow the flame in open space and pull the light in before a wall.

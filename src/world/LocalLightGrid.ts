@@ -1,3 +1,4 @@
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
 import { response } from "./PowerReactions";
@@ -74,6 +75,18 @@ export class LocalLightGrid {
       this.sources.push(o);
     });
     runtime.root.add(...this.pool);
+  }
+
+  /** Reuse the occluded spill map for mist. The grid is in linear RGB. */
+  sampleAir(x: number, z: number, target: THREE.Color): void {
+    const i = Math.floor((x - this.transform.x) / STEP);
+    const j = Math.floor((z - this.transform.y) / STEP);
+    if (!this.enabled || i < 1 || j < 1 || i >= SIZE - 1 || j >= SIZE - 1) {
+      target.setRGB(0, 0, 0);
+      return;
+    }
+    const k = (j * SIZE + i) * 4;
+    target.setRGB(this.data[k]! / 255, this.data[k + 1]! / 255, this.data[k + 2]! / 255);
   }
 
   private rebuildMask(dungeon: DungeonData, tile: number): void {
@@ -298,12 +311,10 @@ export class LocalLightGrid {
     shift = 0,
   ): void {
     const ice = this.mood === "frost";
-    if (ice) {
-      // Polished ice stretches the source along the sightline. Keep the
-      // brightest band narrow across it and soften the edges of the pool.
-      width *= 0.82;
-      length *= 1.32;
-    }
+    const finish = surfaceResponse[this.mood];
+    width *= finish.width;
+    length *= finish.length;
+    gain *= finish.gain;
     const dx = p.x - view.x,
       dz = p.z - view.z;
     const distance = Math.hypot(dx, dz);
@@ -326,7 +337,7 @@ export class LocalLightGrid {
         const k = (j * SIZE + i) * 4;
         if (this.mask[k + 3] === 255) continue;
         const energy = gain * 255 * f * f * (ice ? f : 1);
-        if (ice) this.sheen[k + 3] = 255;
+        this.sheen[k + 3] = 255 * finish.clarity;
         this.sheen[k] += energy * tint.r;
         this.sheen[k + 1] += energy * tint.g;
         this.sheen[k + 2] += energy * tint.b;
@@ -357,7 +368,7 @@ export class LocalLightGrid {
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
-    const reflective = this.mood === "ancient" || this.mood === "frost";
+    const reflective = surfaceResponse[this.mood].gain > 0;
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     if (mirrorRemaining > 0) {
@@ -382,17 +393,25 @@ export class LocalLightGrid {
       const d = Math.hypot(p.x - viewer.x, p.z - viewer.z);
       if (beam.visible && d <= 16 + reach) this.nearbyBeams.push(beam);
       if (reflective && beam.visible && d < 16 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        this.reflect(
-          viewer,
-          p,
-          this.color,
-          this.mood === "frost" ? 0.48 : 1.46,
-          0.93,
-          4.25,
-          d * (this.mood === "frost" ? 0.58 : 0.46),
-        );
+        if (this.mood === "obsidian") {
+          // The luminous facets rise from the floor. Project the broad
+          // shoulder of the plume and the tight core separately.
+          this.position.set(p.x, profile.height * 0.52, p.z);
+          this.reflect(viewer, this.position, this.color, 0.52, 2.35, 2.2);
+          this.reflect(viewer, p, this.color, 0.95, 1.22, 1.83, -0.09 * d);
+        } else {
+          this.reflect(
+            viewer,
+            p,
+            this.color,
+            this.mood === "frost" ? 0.48 : 1.46,
+            0.93,
+            4.25,
+            d * (this.mood === "frost" ? 0.58 : 0.46),
+          );
+        }
         // Side light at shoulder height catches the silhouette of passers-by.
-        this.position.set(p.x, 2.24, p.z);
+        this.position.set(p.x, Math.min(profile.height * 0.8, 2.24), p.z);
         this.local(this.position, 4.1, d);
       }
       if (d < 21)
@@ -436,17 +455,18 @@ export class LocalLightGrid {
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
         pos.y = 0.68 + 0.31 * chest.openness;
         this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
-        this.color.setHex(0xff9749);
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      if (distance > 17) continue;
-      this.spill(dungeon, tile, p, 2.65, 2.7);
+      if (distance > 11) continue;
+      const reach = 1 - THREE.MathUtils.smoothstep(distance, 3, 11);
+      this.color.setHex(profile.shaft);
+      this.spill(dungeon, tile, p, 2.65, 1.9 * reach);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Pick out the curve of the lid even from the unmarked back.
         this.position.copy(p);
         this.position.y += 1.35;
-        this.local(this.position, 0.32, distance);
+        this.local(this.position, 0.32 * reach, distance);
       }
     }
     for (const source of this.sources) {
@@ -503,7 +523,10 @@ export class LocalLightGrid {
       if (actor.defeated || actor.scaleY <= 0) continue;
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      const rim = this.mood === "ancient" ? actor.batch.geometry.getAttribute("aShaft") : undefined;
+      const rim =
+        this.mood === "frost" || this.mood === "backrooms"
+          ? undefined
+          : actor.batch.geometry.getAttribute("aShaft");
       if (distance > 16) {
         if (rim && (rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex))) {
           rim.setXY(actor.instanceIndex, 0, 0);
@@ -537,7 +560,7 @@ export class LocalLightGrid {
           const behind = 1 - THREE.MathUtils.smoothstep((x * vx + z * vz) / denom, -0.4, 0.6);
           const strength = behind * (1 - THREE.MathUtils.smoothstep(span, 2.5, reach));
           side = ((x * vz - z * vx) / denom) * strength;
-          top = 0.5 * strength;
+          top = (profile.height < 3.5 ? -0.42 : 0.5) * strength;
         }
         if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
           rim.setXY(actor.instanceIndex, side, top);

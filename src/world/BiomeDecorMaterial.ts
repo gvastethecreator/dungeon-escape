@@ -3,10 +3,11 @@
  *
  * GLSL keeps the historical onBeforeCompile map+fog hooks. TSL rebuilds the
  * authored-tone remap on MeshStandardNodeMaterial for the WebGPU path.
- * Fog alpha soft-kill remains GLSL-only for now (stock FogExp2 already fades
- * lit sprites on both backends).
+ * Both paths fade coverage after alpha testing, before the mist banks.
  */
+import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
+import type { LocalLightGrid } from "./LocalLightGrid";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
 import type { DungeonMood } from "../systems/DungeonMood";
 import {
@@ -67,6 +68,12 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
       diffuseColor.rgb *= 0.78;`,
     );
   }
+  fadeDecorCoverage(shader);
+}
+
+// Colour fog alone leaves a solid silhouette when the local fill dies.
+// Reveal the real masonry behind the cut-out without moving its alpha-test edge.
+function fadeDecorCoverage(shader: { fragmentShader: string }): void {
   const fogChunk = "#include <fog_fragment>";
   if (!shader.fragmentShader.includes(fogChunk)) return;
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -74,7 +81,8 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
     `${fogChunk}
   #ifdef USE_FOG
     float biomePropFogVisibility = 1.0 - smoothstep(0.24, 0.62, fogFactor);
-    gl_FragColor.a *= biomePropFogVisibility;
+    float coverage = 1.0 - smoothstep(4.5, 11.0, vFogDepth);
+    gl_FragColor.a *= biomePropFogVisibility * coverage;
   #endif`,
   );
 }
@@ -82,13 +90,13 @@ export function muteBiomePropShader(shader: { fragmentShader: string }): void {
 /** How much of the drawn color survives, its value, and how much of its hue. */
 export const BIOME_DECOR_BLEND = { weight: 0.6, value: 0.96, saturation: 1 } as const;
 /** Ceiling cards hang flat against the dark. At the floor value they looked self-lit. */
-export const BIOME_CEILING_DECOR_BLEND = { weight: 0.36, value: 0.5, saturation: 0.3 } as const;
+export const BIOME_CEILING_DECOR_BLEND = { weight: 0.78, value: 0.88, saturation: 0.76 } as const;
 
 /** Ceiling tint without most of its hue: the ochre of Ancient read as a lamp in the dark. */
 export function biomeCeilingDecorTint(mood: DungeonMood): THREE.Color {
   const tint = biomeDecorTint(mood, "ceiling");
   const luma = tint.r * 0.2126 + tint.g * 0.7152 + tint.b * 0.0722;
-  return tint.lerp(new THREE.Color().setScalar(luma), 0.72);
+  return tint.lerp(new THREE.Color().setScalar(luma), 0.42);
 }
 
 /** Pull authored sprite color and value toward the extracted surface palette. */
@@ -111,7 +119,7 @@ export function integrateBiomeDecorShader(
       diffuseColor.rgb *= ${blend.value};
       #ifdef USE_NORMALMAP
         float height = texture2D(normalMap,vNormalMapUv).a;
-        diffuseColor.rgb *= 0.36 + 0.54 * height;
+        diffuseColor.rgb *= 0.55 + 0.61 * height;
         #ifdef USE_INSTANCING
           // Wall cards cast a tight offset silhouette onto the stone.
           float contact = texture2D(map, vMapUv + vec2(-0.0023,0.006)).a;
@@ -120,17 +128,7 @@ export function integrateBiomeDecorShader(
       #endif`,
     );
   }
-  const fogChunk = "#include <fog_fragment>";
-  if (shader.fragmentShader.includes(fogChunk)) {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      fogChunk,
-      `${fogChunk}
-  #ifdef USE_FOG
-    float biomeDecorFogVisibility = 1.0 - smoothstep(0.24, 0.62, fogFactor);
-    gl_FragColor.a *= biomeDecorFogVisibility;
-  #endif`,
-    );
-  }
+  fadeDecorCoverage(shader);
 }
 
 function createWallSpriteMaterialGlsl(
@@ -198,8 +196,7 @@ function createBiomeWallDecalMaterialGlsl(
     map: texture,
     normalMap: spriteRelief(texture),
     color: biomeDecorTint(mood, "wall"),
-    // The authored atlas is intentionally dark; white self-light preserves its
-    // own hue instead of multiplying it by another low-value biome swatch.
+    // A trace of local colour survives outside the spill grid.
     emissive: new THREE.Color(mood.surfaceTint).multiplyScalar(0.09),
     emissiveMap: texture,
     emissiveIntensity: BIOME_WALL_DECOR_EMISSIVE_INTENSITY,
@@ -220,10 +217,11 @@ function createBiomeWallDecalMaterialGlsl(
   });
   material.toneMapped = true;
   if (material.normalMap) {
-    material.emissiveIntensity *= 0.18;
+    material.emissive.setHex(0xe4e7ef);
+    material.emissiveIntensity = 0.29;
     material.normalScale.setScalar(1.95);
-    material.color.multiplyScalar(0.58);
-    material.roughness = mood.id === "frost" ? 0.54 : 0.55;
+    material.color.multiplyScalar(0.92);
+    material.roughness = surfaceResponse[mood.id].roughness;
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader);
   material.customProgramCacheKey = () => "biome-prop-v2-wall-integrated-v7";
@@ -278,7 +276,7 @@ function createBiomeFloorSpriteMaterialGlsl(
         : biomeDecorTint(mood, paletteRole),
     emissive: new THREE.Color(placement === "ceiling-hanging" ? 0xffffff : palette.base),
     emissiveMap: texture,
-    emissiveIntensity: placement === "ceiling-hanging" ? 0.06 : 0.045,
+    emissiveIntensity: placement === "ceiling-hanging" ? 0 : 0.045,
     transparent: true,
     opacity: 1,
     alphaTest,
@@ -294,7 +292,10 @@ function createBiomeFloorSpriteMaterialGlsl(
   material.toneMapped = true;
   if (material.normalMap) {
     material.emissiveIntensity *= 0.18;
-    material.roughness = mood.id === "frost" ? 0.54 : 0.76;
+    material.roughness = Math.min(
+      0.82,
+      surfaceResponse[mood.id].roughness + (mood.id === "frost" ? 0 : 0.21),
+    );
   }
   material.onBeforeCompile = (shader) => integrateBiomeDecorShader(shader, blend);
   material.customProgramCacheKey = () => `biome-prop-v2-${placement}-integrated-v7`;
@@ -330,4 +331,58 @@ export function createBiomeFloorSpriteMaterial(
     return build(texture, mood, placement, alphaTest);
   }
   return createBiomeFloorSpriteMaterialGlsl(texture, mood, placement, alphaTest);
+}
+
+export const PROP_BOUNCE_ID = "room-prop-bounce";
+
+// The spill grid stores incident light in floor coordinates. Sample on
+// the exposed side of masonry so a flush mount never samples a solid tile.
+export function lightRoomProp(
+  source: BiomeDecorMaterial,
+  grid: LocalLightGrid,
+  copy: boolean,
+): BiomeDecorMaterial {
+  if (getShaderProgramModeRegistry().mode === "tsl") {
+    return requireTslBuilder<typeof import("./BiomeDecorMaterial.tsl").lightRoomPropTsl>(
+      PROP_BOUNCE_ID,
+    )(source, grid, copy);
+  }
+  const material = copy ? source.clone() : source;
+  const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
+  const prepare = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    prepare.call(material, shader, renderer);
+    shader.uniforms.uSpill = { value: grid.map };
+    shader.uniforms.uWindow = { value: grid.transform };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vProp;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvProp = cameraPosition + mvPosition.xyz * mat3(viewMatrix);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vProp; uniform sampler2D uSpill; uniform vec3 uWindow;",
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        vec3 face = normal * mat3(viewMatrix);
+        vec2 at = (vProp.xz + face.xz * 0.23 - uWindow.xy) * uWindow.z;
+        vec3 incident = texture2D(uSpill,at).rgb;
+        float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
+        vec3 pigment = sqrt(max(diffuseColor.rgb,vec3(0.0)));
+        float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
+        vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
+        // Lose the local fill before scene fog. Direct light still reaches
+        // both faces, including backlit vines and the curve of the lid.
+        float reach = 1.0 - smoothstep(4.5, 10.5, length(vViewPosition));
+        totalEmissiveRadiance *= reach;
+        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} + incident * (${copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift)) * facing * reach;`,
+      );
+  };
+  material.customProgramCacheKey = () => key + "-bounce";
+  return material;
 }
