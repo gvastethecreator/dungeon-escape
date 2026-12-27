@@ -103,15 +103,7 @@ const trace = /* glsl */ `
           haze += edge*(0.09+0.91*bars)*(1.0+0.12*drift)*smoothstep(0.0,0.14,drop)*(1.0-smoothstep(4.3,4.5,drop))/(1.0+0.33*max(drop,0.0));
         }
       }
-      // Dust drifts in the shaft's own coordinates. In hot rooms the
-      // convection current carries small embers upwards through smoke.
-      vec3 mote = (eyePos+ray*mid)*6.0+vec3(0.11,mix(0.21,-1.05,glow.w),0.07)*sky.w;
-      vec3 cell = fract(floor(mote)*vec3(0.1031,0.11369,0.13787));
-      cell += vec3(dot(cell,cell.yzx+vec3(19.19)));
-      vec3 grain = fract((cell.xxy+cell.yzz)*cell.zyx);
-      vec3 delta = fract(mote)-vec3(0.2)-0.6*grain;
-      float dust = (1.0-smoothstep(0.015,0.085,length(delta)))*smoothstep(0.0,0.4,min(mid,depth-mid));
-      light+=mix(sky.rgb,vec3(1.0,0.26,0.02),glow.w)*dust*visibility*min(haze,1.0);
+
       light += sky.rgb*(0.197*stone*patchLight+0.095*haze*stepT*length(ray))*visibility;
     }
   }

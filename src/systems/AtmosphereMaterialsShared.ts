@@ -45,15 +45,15 @@ export interface BiomeParticleUniformHandles {
   uMotion: { value: number };
   uShape: { value: number };
   uFlow: { value: THREE.Vector3 };
+  uTravel: { value: number };
   uSpeed: { value: number };
   uTurbulence: { value: number };
   uWallHeight: { value: number };
   uViewer: { value: THREE.Vector3 };
   uWake: { value: number };
   uDraft: { value: number };
-  uPool: { value: THREE.Vector4 };
-  uPoolB: { value: THREE.Vector4 };
-  uLamp: { value: THREE.Color };
+  uSpill: { value: THREE.Texture };
+  uGrid: { value: THREE.Vector3 };
 }
 
 export type BiomeParticleMaterial = THREE.ShaderMaterial | PointsNodeMaterial;
@@ -61,6 +61,8 @@ export type BiomeParticleMaterial = THREE.ShaderMaterial | PointsNodeMaterial;
 export interface BiomeParticleMaterialInput {
   readonly map: THREE.Texture;
   readonly layer: BiomeParticleLayerProfile;
+  readonly spill: THREE.Texture;
+  readonly grid: THREE.Vector3;
   readonly wallHeight: number;
 }
 

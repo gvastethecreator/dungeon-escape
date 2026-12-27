@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
+import { LocalLightGrid } from "../src/world/LocalLightGrid";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import { AtmosphereSystem } from "../src/systems/AtmosphereSystem";
@@ -174,7 +175,7 @@ describe("runtime texture owners", () => {
   test("keeps persistent atmosphere maps registered across rebuilds and replaces only the mask", () => {
     const registry = new SceneTextureRegistry(true);
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4, 4.4, registry);
+    const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid(), 4.4, registry);
     expect(registry.diagnostics().registered).toBe(2);
 
     atmosphere.setDungeon(generateDungeon("ATMOSPHERE-REGISTRY-A", { roomTarget: 10 }));

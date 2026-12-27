@@ -1,10 +1,6 @@
 import * as THREE from "three";
 
-import {
-  BIOME_PARTICLE_MOTION_ID,
-  BIOME_PARTICLE_SHAPE_ID,
-  type BiomeParticleLayerProfile,
-} from "./BiomeParticleProfile";
+import { BIOME_PARTICLE_MOTION_ID, BIOME_PARTICLE_SHAPE_ID } from "./BiomeParticleProfile";
 import {
   getShaderProgramModeRegistry,
   onShaderProgramModeRegistryChange,
@@ -59,10 +55,13 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
   uniform float uTurbulence;
   uniform float uWallHeight;
   uniform vec3 uViewer;
-  uniform vec4 uPool,uPoolB;uniform vec3 uLamp;
+  uniform sampler2D uSpill;
+  uniform vec3 uGrid;
+  uniform float uTravel;
   uniform float uWake;
   uniform float uDraft;
-  varying float vLamp;
+  varying vec3 vLight;
+  varying float vBlur;
   varying float vAlpha;
   varying float vTint;
   varying float vPhase;
@@ -75,83 +74,80 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
   void main() {
     vec3 pos = position;
     float phase = aPhase * 6.2831853;
-    float t = fract(aPhase + uTime * max(uSpeed, 0.01) * 0.16);
-    float wave = sin(uTime * (0.55 + uSpeed) + phase);
-    float alphaPulse = 0.72 + 0.28 * sin(uTime * (0.8 + uSpeed) + phase * 1.7);
-    float sizePulse = 1.0;
-
+    float clock = uTime * (0.58 + aTint * 0.75 + aPhase * 0.18);
+    float t = aPhase + uTravel * (0.13 + 0.065 * aTint);
+    float wave = sin(clock * (0.55 + uSpeed) + phase);
+    float life = 1.0;
     if (uMotion < 0.5) {
-      pos += uFlow * sin(uTime * 0.18 + phase) * 2.4;
-      pos.x += sin(uTime * 0.42 + phase) * uTurbulence * 0.42;
-      pos.z += cos(uTime * 0.36 + phase * 1.3) * uTurbulence * 0.36;
+      pos += uFlow * sin(clock * 0.18 + phase) * 2.4;
+      pos.x += sin(clock * 0.42 + phase) * uTurbulence * 0.42;
+      pos.z += cos(clock * 0.36 + phase * 1.3) * uTurbulence * 0.36;
       pos.y += wave * uTurbulence * 0.24;
     } else if (uMotion < 1.5) {
       pos.y = -0.22 + fract((position.y + 0.22) / (uWallHeight + 0.44) + t) * (uWallHeight + 0.44);
-      pos.x += sin(uTime * 0.8 + phase) * uTurbulence * 0.38 + uFlow.x * t;
-      pos.z += cos(uTime * 0.64 + phase) * uTurbulence * 0.3 + uFlow.z * t;
+      pos.x += sin(clock * 0.8 + phase) * uTurbulence * 0.38 + uFlow.x * sin(t * 6.2831853);
+      pos.z += cos(clock * 0.64 + phase) * uTurbulence * 0.3 + uFlow.z * sin(t * 6.2831853);
     } else if (uMotion < 2.5) {
       pos.y = -0.22 + (1.0 - fract((position.y + 0.22) / (uWallHeight + 0.44) + t)) * (uWallHeight + 0.44);
-      pos.x += sin(uTime * 0.5 + phase) * uTurbulence * 0.6 + uFlow.x * t;
-      pos.z += cos(uTime * 0.44 + phase * 1.2) * uTurbulence * 0.48 + uFlow.z * t;
+      pos.x += sin(clock * 0.5 + phase) * uTurbulence * 0.6 + uFlow.x * sin(t * 6.2831853);
+      pos.z += cos(clock * 0.44 + phase * 1.2) * uTurbulence * 0.48 + uFlow.z * sin(t * 6.2831853);
     } else if (uMotion < 3.5) {
       float radius = 0.18 + hash11(aPhase + 3.7) * (0.38 + uTurbulence * 0.45);
-      pos.x += cos(uTime * uSpeed + phase) * radius;
-      pos.z += sin(uTime * uSpeed * 0.83 + phase) * radius;
-      pos.y += sin(uTime * 0.7 + phase * 1.4) * 0.22;
+      pos.x += cos(clock * uSpeed + phase) * radius;
+      pos.z += sin(clock * uSpeed * 0.83 + phase) * radius;
+      pos.y += sin(clock * 0.7 + phase * 1.4) * 0.22;
     } else if (uMotion < 4.5) {
       pos.y = 0.12 + (1.0 - fract(position.y / uWallHeight + t * 0.58)) * (uWallHeight * 0.88);
-      pos.x += sin(uTime * 1.1 + phase) * uTurbulence * 0.72;
-      pos.z += cos(uTime * 0.76 + phase * 1.5) * uTurbulence * 0.52;
-      sizePulse = 0.8 + abs(wave) * 0.36;
+      pos.x += sin(clock * 1.1 + phase) * uTurbulence * 0.72;
+      pos.z += cos(clock * 0.76 + phase * 1.5) * uTurbulence * 0.52;
+      life = smoothstep(0.13,0.48,pos.y) * (1.0-smoothstep(uWallHeight*0.78,uWallHeight*0.9,pos.y));
     } else if (uMotion < 5.5) {
       float burst = fract(t * 2.0 + hash11(aPhase + 4.0));
       vec3 direction = normalize(uFlow + vec3(sin(phase), 0.22, cos(phase)) * 0.28);
       pos += direction * burst * (0.8 + uTurbulence * 1.7);
       pos.y += sin(burst * 3.1415926) * 0.24;
-      alphaPulse = 0.7 + 0.3 * sin(burst * 6.2831853 + phase);
-      sizePulse = 0.82 + (1.0 - burst) * 0.28;
+      life = smoothstep(0.0,0.14,burst)*(1.0-smoothstep(0.7,1.0,burst));
     } else if (uMotion < 6.5) {
-      pos.x += sin(uTime * 0.4 + phase) * uTurbulence * 0.42;
-      pos.z += cos(uTime * 0.37 + phase) * uTurbulence * 0.38;
-      pos.y += sin(uTime * 0.5 + phase * 1.2) * 0.24 + uFlow.y * uTime * 0.08;
-      alphaPulse = 0.38 + 0.62 * pow(0.5 + 0.5 * wave, 2.0);
-      sizePulse = 0.78 + 0.42 * (0.5 + 0.5 * wave);
+      pos.x += sin(clock * 0.4 + phase) * uTurbulence * 0.42;
+      pos.z += cos(clock * 0.37 + phase) * uTurbulence * 0.38;
+      pos.y += sin(clock * 0.5 + phase * 1.2) * 0.24 + uFlow.y * sin(clock * 0.17) * 0.24;
+      life = 0.38 + 0.62 * pow(0.5 + 0.5 * wave, 2.0);
     } else if (uMotion < 7.5) {
-      float gate = step(0.48, hash11(floor(uTime * (3.0 + uSpeed * 5.0)) + aPhase * 31.0));
-      pos.x += floor(sin(uTime * 0.34 + phase) * 2.0) * uTurbulence * 0.12;
-      alphaPulse = mix(0.56, 1.0, gate);
-      sizePulse = mix(0.82, 1.18, gate);
+      pos.x += sin(clock * 0.34 + phase) * uTurbulence * 0.12;
+      life = 0.7 + 0.3 * sin(clock * 3.0 + phase);
     } else {
-      float fall = fract(t * (1.15 + uSpeed * 0.55) + hash11(aPhase + 8.1));
+      float fall = fract(t * 1.42 + hash11(aPhase + 8.1));
       float span = uWallHeight * 0.98;
       pos.y = uWallHeight * 0.97 - fall * span;
       pos.x += sin(phase) * 0.035 + uFlow.x * fall * 0.2;
       pos.z += cos(phase * 1.3) * 0.035 + uFlow.z * fall * 0.2;
-      alphaPulse = 0.62 + 0.38 * (1.0 - smoothstep(0.82, 1.0, fall));
-      sizePulse = 0.78 + fall * 0.42;
+
     }
 
     vec2 particleWorldXZ = (modelMatrix * vec4(pos, 1.0)).xz;
     vec2 delta = particleWorldXZ - uViewer.xz;
     float distanceToViewer = length(delta);
-    float wake = (1.0 - smoothstep(1.1, 4.8, distanceToViewer)) * (uWake * 0.42 + 1.75 * uDraft);
-    vec2 tangent = distanceToViewer > 0.001 ? vec2(-delta.y, delta.x) / distanceToViewer : vec2(0.0);
-    pos.xz += tangent * wake * sin(phase + uTime * 1.3) * 0.32;
-    pos.y += wake * 0.1 * sin(phase * 1.9 + uTime);
+    float wake = (1.0 - smoothstep(0.3, 2.35, distanceToViewer)) * uWake * uDraft;
+    // A passing body pushes the air outwards. Limit the tangent at the axis.
+    vec2 flow = delta + vec2(-delta.y, delta.x) * sin(phase + clock * 0.82);
+    pos.xz += flow * wake * 0.27 / max(0.6, distanceToViewer);
+    pos.y += wake * 0.12 * sin(phase * 1.9 + clock);
 
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
     vec4 mvPosition = viewMatrix * worldPosition;
     float depth = max(0.35, -mvPosition.z);
-    gl_PointSize = clamp(aSize * sizePulse * uAtten * uPixelRatio / depth, 1.0, 10.0);
+    vBlur = 1.0 - smoothstep(0.32, 1.46, depth);
+    gl_PointSize = (clamp(aSize * uAtten / depth, 1.45, 3.8) + 2.8 * vBlur) * uPixelRatio;
     gl_Position = projectionMatrix * mvPosition;
-    vAlpha = uOpacity * max(0.56, alphaPulse) * (0.78 + aPhase * 0.22);
-    // Only motes close to the flame catch the warm or icy side light.
-    vLamp = 1.0 - smoothstep(0.55,3.85,length(mvPosition.xyz - vec3(0.42,-0.24,-0.98)));
-    float lit=max(vLamp*length(uLamp),max(step(.001,uPool.w)*(1.-smoothstep(.18,1.,distance(worldPosition.xyz,uPool.xyz)*uPool.w)),step(.001,uPoolB.w)*(1.-smoothstep(.18,1.,distance(worldPosition.xyz,uPoolB.xyz)*uPoolB.w))));
-    vAlpha*=smoothstep(.025,.59,lit);
+    // The same occluded, bilinear field as the masonry, including the hand torch.
+    vLight = texture2D(uSpill, (worldPosition.xz - uGrid.xy) * uGrid.z).rgb;
+    float lit = max(vLight.r, max(vLight.g, vLight.b));
+    float glint = 0.76 + 0.24 * sin(clock * 0.81 + phase * 1.7);
+    vAlpha = uOpacity * life * glint * (0.36 + 0.64 * aTint) * smoothstep(0.012, 0.34, lit);
+    vAlpha *= smoothstep(0.02,0.28,pos.y) * smoothstep(0.02,0.28,uWallHeight-pos.y);
     vTint = aTint;
     vPhase = phase;
-    vDepthFade = smoothstep(0.35, 0.9, depth) * (1.0 - smoothstep(13.0, 24.0, depth));
+    vDepthFade = smoothstep(0.28, 0.78, depth) * (1.0 - smoothstep(8.0, 16.0, depth));
   }
 `;
 
@@ -159,8 +155,8 @@ const BIOME_PARTICLE_FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 uColor;
   uniform vec3 uColorAlt;
-  uniform vec3 uLamp;
-  varying float vLamp;
+  varying vec3 vLight;
+  varying float vBlur;
   uniform float uShape;
   varying float vAlpha;
   varying float vTint;
@@ -176,7 +172,7 @@ const BIOME_PARTICLE_FRAGMENT = /* glsl */ `
     float mask = 0.0;
 
     if (uShape < 0.5) {
-      mask = smoothstep(0.5, 0.08, d);
+      mask = 1.0 - smoothstep(0.02, 0.5, length(uv * vec2(1.28, 0.96)));
     } else if (uShape < 1.5) {
       mask = smoothstep(0.48, 0.08, length(vec2(uv.x * 3.4, uv.y)));
     } else if (uShape < 2.5) {
@@ -214,18 +210,21 @@ const BIOME_PARTICLE_FRAGMENT = /* glsl */ `
     }
 
     vec4 tex = texture2D(map, gl_PointCoord);
+    mask = mix(mask, 0.16 * exp(-21.0 * d * d), vBlur);
     float a = mask * mix(0.78, 1.0, tex.a) * vAlpha * vDepthFade;
-    if (a < 0.025) discard;
-    vec3 color = mix(uColor, uColorAlt, vTint) + uLamp * (vLamp * 1.75);
+    if (a < 0.002) discard;
+    vec3 color = mix(uColor, uColorAlt, vTint) + vLight * 0.68;
     gl_FragColor = vec4(color, a);
   }
 `;
 
-function makeBiomeParticleUniforms(
-  map: THREE.Texture,
-  layer: BiomeParticleLayerProfile,
-  wallHeight: number,
-): BiomeParticleUniformHandles {
+function makeBiomeParticleUniforms({
+  map,
+  layer,
+  wallHeight,
+  grid,
+  spill,
+}: BiomeParticleMaterialInput): BiomeParticleUniformHandles {
   return {
     map: { value: map },
     uColor: { value: new THREE.Color(layer.color) },
@@ -235,7 +234,7 @@ function makeBiomeParticleUniforms(
     uPixelRatio: {
       value: typeof window !== "undefined" ? Math.min(window.devicePixelRatio, 1.5) : 1,
     },
-    uAtten: { value: 350 },
+    uAtten: { value: 128 },
     uMotion: { value: BIOME_PARTICLE_MOTION_ID[layer.motion] },
     uShape: { value: BIOME_PARTICLE_SHAPE_ID[layer.shape] },
     uFlow: { value: new THREE.Vector3(layer.flowX, layer.flowY, layer.flowZ) },
@@ -245,15 +244,15 @@ function makeBiomeParticleUniforms(
     uViewer: { value: new THREE.Vector3() },
     uWake: { value: layer.wake },
     uDraft: { value: 0 },
-    uPool: { value: new THREE.Vector4() },
-    uPoolB: { value: new THREE.Vector4() },
-    uLamp: { value: new THREE.Color(0) },
+    uSpill: { value: spill },
+    uGrid: { value: grid },
+    uTravel: { value: 0 },
   };
 }
 
 function createBiomeParticleMaterialGlsl(input: BiomeParticleMaterialInput): THREE.ShaderMaterial {
-  const { map, layer } = input;
-  const uniforms = makeBiomeParticleUniforms(map, layer, input.wallHeight);
+  const { layer } = input;
+  const uniforms = makeBiomeParticleUniforms(input);
   const material = new THREE.ShaderMaterial({
     uniforms: uniforms as unknown as THREE.ShaderMaterial["uniforms"],
     vertexShader: BIOME_PARTICLE_VERTEX,

@@ -15,7 +15,6 @@ import {
   atan,
   cos,
   float,
-  floor,
   fract,
   instancedBufferAttribute,
   length,
@@ -23,7 +22,7 @@ import {
   mix,
   normalize,
   positionView,
-  positionWorld,
+  varying,
   min,
   select,
   sin,
@@ -60,7 +59,7 @@ function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMateria
   const uPixelRatio = uniform(
     typeof window !== "undefined" ? Math.min(window.devicePixelRatio, 1.5) : 1,
   );
-  const uAtten = uniform(350);
+  const uAtten = uniform(128);
   const uMotion = uniform(BIOME_PARTICLE_MOTION_ID[layer.motion]);
   const uShape = uniform(BIOME_PARTICLE_SHAPE_ID[layer.shape]);
   const uFlow = uniform(new THREE.Vector3(layer.flowX, layer.flowY, layer.flowZ));
@@ -87,9 +86,9 @@ function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMateria
     uViewer,
     uWake,
     uDraft: uniform(0),
-    uPool: uniform(new THREE.Vector4()),
-    uPoolB: uniform(new THREE.Vector4()),
-    uLamp: uniform(new THREE.Color(0)),
+    uSpill: texture(input.spill),
+    uGrid: uniform(input.grid),
+    uTravel: uniform(0),
   } as BiomeParticleUniformHandles;
 
   const material = new PointsNodeMaterial();
@@ -100,7 +99,8 @@ function createMaterialTsl(input: BiomeParticleMaterialInput): PointsNodeMateria
   material.blending = layer.glow ? THREE.AdditiveBlending : THREE.NormalBlending;
   material.fog = false;
   material.toneMapped = false;
-  material.sizeAttenuation = true;
+  // sizeNode supplies the final logical pixel diameter, including defocus.
+  material.sizeAttenuation = false;
   material.userData.biomeParticle = true;
   material.userData.shaderProgramMode = "tsl";
   material.userData.biomeParticleHandles = handles;
@@ -134,7 +134,8 @@ export function createBiomeParticleAssemblyTslWithData(
   const aPhase = instancedBufferAttribute(phaseAttr, "float");
   const aTint = instancedBufferAttribute(tintAttr, "float");
   const handles = material.userData.biomeParticleHandles as BiomeParticleUniformHandles;
-  const uTime = handles.uTime;
+  const uTime = handles.uTime.mul(aTint.mul(0.75).add(aPhase.mul(0.18)).add(0.58));
+  const t = aPhase.add(handles.uTravel.mul(aTint.mul(0.065).add(0.13)));
   const uMotion = handles.uMotion;
   const uWallHeight = handles.uWallHeight;
   const uSpeed = handles.uSpeed;
@@ -147,7 +148,6 @@ export function createBiomeParticleAssemblyTslWithData(
   const uColor = handles.uColor;
   const uColorAlt = handles.uColorAlt;
   const uMap = handles.map;
-  const uPixelRatio = handles.uPixelRatio;
   const uAtten = handles.uAtten;
 
   const hash11 = Fn(([pIn]: [any]) => {
@@ -159,7 +159,6 @@ export function createBiomeParticleAssemblyTslWithData(
   const movedPosition = Fn(([posIn, phaseIn, uMotionIn]: [any, any, any]) => {
     const pos = vec3(posIn).toVar();
     const phase = float(phaseIn).mul(6.2831853);
-    const t = fract(float(phaseIn).add(uTime.mul(max(uSpeed, float(0.01))).mul(0.16)));
     const wave = sin(uTime.mul(float(0.55).add(uSpeed)).add(phase));
 
     const drift = pos.add(uFlow.mul(sin(uTime.mul(0.18).add(phase))).mul(2.4)).add(
@@ -172,14 +171,20 @@ export function createBiomeParticleAssemblyTslWithData(
       ),
     );
     const rise = vec3(
-      pos.x.add(sin(uTime.mul(0.8).add(phase)).mul(uTurbulence).mul(0.38)).add(uFlow.x.mul(t)),
+      pos.x
+        .add(sin(uTime.mul(0.8).add(phase)).mul(uTurbulence).mul(0.38))
+        .add(uFlow.x.mul(sin(t.mul(6.2831853)))),
       float(-0.22).add(
         fract(pos.y.add(0.22).div(uWallHeight.add(0.44)).add(t)).mul(uWallHeight.add(0.44)),
       ),
-      pos.z.add(cos(uTime.mul(0.64).add(phase)).mul(uTurbulence).mul(0.3)).add(uFlow.z.mul(t)),
+      pos.z
+        .add(cos(uTime.mul(0.64).add(phase)).mul(uTurbulence).mul(0.3))
+        .add(uFlow.z.mul(sin(t.mul(6.2831853)))),
     );
     const fall = vec3(
-      pos.x.add(sin(uTime.mul(0.5).add(phase)).mul(uTurbulence).mul(0.6)).add(uFlow.x.mul(t)),
+      pos.x
+        .add(sin(uTime.mul(0.5).add(phase)).mul(uTurbulence).mul(0.6))
+        .add(uFlow.x.mul(sin(t.mul(6.2831853)))),
       float(-0.22).add(
         float(1)
           .sub(fract(pos.y.add(0.22).div(uWallHeight.add(0.44)).add(t)))
@@ -191,7 +196,7 @@ export function createBiomeParticleAssemblyTslWithData(
             .mul(uTurbulence)
             .mul(0.48),
         )
-        .add(uFlow.z.mul(t)),
+        .add(uFlow.z.mul(sin(t.mul(6.2831853)))),
     );
     const orbitRadius = float(0.18).add(
       hash11(float(phaseIn).add(3.7)).mul(float(0.38).add(uTurbulence.mul(0.45))),
@@ -226,22 +231,16 @@ export function createBiomeParticleAssemblyTslWithData(
         sin(uTime.mul(0.4).add(phase)).mul(uTurbulence).mul(0.42),
         sin(uTime.mul(0.5).add(phase.mul(1.2)))
           .mul(0.24)
-          .add(uFlow.y.mul(uTime).mul(0.08)),
+          .add(uFlow.y.mul(sin(uTime.mul(0.17))).mul(0.24)),
         cos(uTime.mul(0.37).add(phase)).mul(uTurbulence).mul(0.38),
       ),
     );
     const flicker = vec3(
-      pos.x.add(
-        floor(sin(uTime.mul(0.34).add(phase)).mul(2.0))
-          .mul(uTurbulence)
-          .mul(0.12),
-      ),
+      pos.x.add(sin(uTime.mul(0.34).add(phase)).mul(uTurbulence).mul(0.12)),
       pos.y,
       pos.z,
     );
-    const dripFall = fract(
-      t.mul(float(1.15).add(uSpeed.mul(0.55))).add(hash11(float(phaseIn).add(8.1))),
-    );
+    const dripFall = fract(t.mul(1.42).add(hash11(float(phaseIn).add(8.1))));
     const dripSpan = uWallHeight.mul(0.98);
     const drip = vec3(
       pos.x.add(sin(phase).mul(0.035)).add(uFlow.x.mul(dripFall).mul(0.2)),
@@ -282,55 +281,22 @@ export function createBiomeParticleAssemblyTslWithData(
     const worldXZ = pos.xz;
     const delta = worldXZ.sub(uViewer.xz);
     const dist = length(delta).max(0.001);
-    const wakeStrength = float(1)
-      .sub(smoothstep(1.1, 4.8, dist))
-      .mul(uWake.mul(0.42).add(handles.uDraft.mul(1.75)));
-    const tangent = vec2(delta.y.negate(), delta.x).div(dist);
-    const wob = sin(aPhase.mul(6.2831853).add(uTime.mul(1.3)));
+    const wakeStrength = smoothstep(0.3, 2.35, dist).oneMinus().mul(uWake).mul(handles.uDraft);
+    const wob = sin(aPhase.mul(6.2831853).add(uTime.mul(0.82)));
+    const flow = delta
+      .add(vec2(delta.y.negate(), delta.x).mul(wob))
+      .mul(wakeStrength)
+      .mul(0.27)
+      .div(dist.max(0.6));
     return pos.add(
-      vec3(
-        tangent.x.mul(wakeStrength).mul(wob).mul(0.32),
-        wakeStrength.mul(0.1).mul(sin(aPhase.mul(6.2831853).mul(1.9).add(uTime))),
-        tangent.y.mul(wakeStrength).mul(wob).mul(0.32),
-      ),
+      vec3(flow.x, wakeStrength.mul(0.12).mul(sin(aPhase.mul(6.2831853 * 1.9).add(uTime))), flow.y),
     );
   })();
 
-  material.sizeNode = Fn(() => {
-    const alphaPulse = float(0.72).add(
-      sin(uTime.mul(float(0.8).add(uSpeed)).add(aPhase.mul(6.2831853).mul(1.7))).mul(0.28),
-    );
-    const sizePulse = select(
-      uMotion.greaterThan(4.5).and(uMotion.lessThan(5.5)),
-      float(0.82).add(
-        float(1)
-          .sub(
-            fract(
-              aPhase
-                .add(uTime.mul(max(uSpeed, float(0.01))).mul(0.16))
-                .mul(2.0)
-                .add(hash11(aPhase.add(4.0))),
-            ),
-          )
-          .mul(0.28),
-      ),
-      select(
-        uMotion.lessThan(0.5).or(uMotion.lessThan(1.5)).or(uMotion.lessThan(2.5)),
-        float(1.0),
-        float(0.78).add(
-          abs(sin(uTime.mul(float(0.55).add(uSpeed)).add(aPhase.mul(6.2831853)))).mul(0.42),
-        ),
-      ),
-    );
-    return float(0.014).add(
-      aSize
-        .mul(sizePulse)
-        .mul(0.04)
-        .mul(uPixelRatio)
-        .mul(float(120).div(uAtten.add(40)))
-        .mul(alphaPulse.max(0.56)),
-    );
-  })();
+  const center = varying(material.positionNode);
+  const depth = positionView.z.negate().max(0.35);
+  const blur = smoothstep(0.32, 1.46, depth).oneMinus();
+  material.sizeNode = aSize.mul(uAtten).div(depth).clamp(1.45, 3.8).add(blur.mul(2.8));
 
   material.colorNode = Fn(() => {
     const coord = uv().sub(vec2(0.5, 0.5));
@@ -342,7 +308,7 @@ export function createBiomeParticleAssemblyTslWithData(
     const angle = atan(local.y, local.x);
     const d = length(local);
     const s = uShape;
-    const shapeMote = float(1).sub(smoothstep(0.08, 0.5, d));
+    const shapeMote = smoothstep(0.02, 0.5, length(local.mul(vec2(1.28, 0.96)))).oneMinus();
     const shapeStreak = float(1).sub(
       smoothstep(0.08, 0.48, length(vec2(local.x.mul(3.4), local.y))),
     );
@@ -418,29 +384,47 @@ export function createBiomeParticleAssemblyTslWithData(
       ),
     );
     const tex = uMap.sample(uv());
-    const depth = positionView.z.negate();
-    const fade = smoothstep(0.35, 0.9, depth).mul(float(1).sub(smoothstep(13, 24, depth)));
-    const lamp = smoothstep(
-      0.55,
-      3.85,
-      length(positionView.sub(vec3(0.42, -0.24, -0.98))),
-    ).oneMinus();
-    const pool = (source: typeof handles.uPool) =>
-      smoothstep(0, 0.001, source.w).mul(
-        smoothstep(0.18, 1, length(positionWorld.sub(source.xyz)).mul(source.w)).oneMinus(),
-      );
-    const lit = max(
-      lamp.mul(length(handles.uLamp)),
-      max(pool(handles.uPool), pool(handles.uPoolB)),
+    const fade = smoothstep(0.28, 0.78, depth).mul(smoothstep(8, 16, depth).oneMinus());
+    const spill = handles.uSpill.sample(center.xz.sub(handles.uGrid.xy).mul(handles.uGrid.z)).rgb;
+    const lit = max(spill.r, max(spill.g, spill.b));
+    const glint = sin(uTime.mul(0.81).add(phase.mul(1.7)))
+      .mul(0.24)
+      .add(0.76);
+    const wave = sin(uTime.mul(uSpeed.add(0.55)).add(phase))
+      .mul(0.5)
+      .add(0.5);
+    const burst = fract(t.mul(2).add(hash11(aPhase.add(4))));
+    const life = select(
+      uMotion.lessThan(3.5).or(uMotion.greaterThan(7.5)),
+      float(1),
+      select(
+        uMotion.lessThan(4.5),
+        smoothstep(0.13, 0.48, center.y).mul(
+          smoothstep(uWallHeight.mul(0.78), uWallHeight.mul(0.9), center.y).oneMinus(),
+        ),
+        select(
+          uMotion.lessThan(5.5),
+          smoothstep(0, 0.14, burst).mul(smoothstep(0.7, 1, burst).oneMinus()),
+          select(
+            uMotion.lessThan(6.5),
+            wave.mul(wave).mul(0.62).add(0.38),
+            sin(uTime.mul(3).add(phase)).mul(0.3).add(0.7),
+          ),
+        ),
+      ),
     );
-    const alpha = mask
-      .mul(smoothstep(0.025, 0.59, lit))
+    const alpha = mix(mask, d.mul(d).mul(-21).exp().mul(0.16), blur)
+      .mul(smoothstep(0.012, 0.34, lit))
+      .mul(smoothstep(0.02, 0.28, center.y))
+      .mul(smoothstep(0.02, 0.28, uWallHeight.sub(center.y)))
       .mul(mix(0.78, 1, tex.a))
       .mul(uOpacity)
       .mul(fade)
-      .mul(aPhase.mul(0.22).add(0.78));
-    alpha.lessThan(0.025).discard();
-    const color = mix(uColor, uColorAlt, aTint).add(handles.uLamp.mul(lamp).mul(1.75));
+      .mul(life)
+      .mul(glint)
+      .mul(aTint.mul(0.64).add(0.36));
+    alpha.lessThan(0.002).discard();
+    const color = mix(uColor, uColorAlt, aTint).add(spill.mul(0.68));
     return vec4(color, alpha);
   })();
 

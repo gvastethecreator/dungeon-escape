@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import * as THREE from "three";
+import { LocalLightGrid } from "../src/world/LocalLightGrid";
 import { MeshBasicNodeMaterial, PointsNodeMaterial } from "three/webgpu";
 
 import { generateDungeon } from "../src/dungeon/generateDungeon";
@@ -56,7 +57,12 @@ beforeAll(async () => {
 describe("soft ground fog", () => {
   test("local dual-layer volume follows the viewer with continuous height fade", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4, SOFT_FOG_DEFAULT_WALL_HEIGHT);
+    const atmosphere = new AtmosphereSystem(
+      scene,
+      2.4,
+      new LocalLightGrid(),
+      SOFT_FOG_DEFAULT_WALL_HEIGHT,
+    );
     const dungeon = generateDungeon("FOG-SOFT", { roomTarget: 10 });
     atmosphere.setDungeon(dungeon, getDungeonMood("ash"));
 
@@ -108,7 +114,7 @@ describe("soft ground fog", () => {
     expect(lum).toBeLessThan(0.35);
 
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4);
+    const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid());
     atmosphere.setDungeon(generateDungeon("FOG-TINT", { roomTarget: 8 }), frost);
     const mesh = scene.getObjectByName("Soft volumetric ground fog") as THREE.Mesh;
     const mat = mesh.material as THREE.ShaderMaterial;
@@ -120,7 +126,7 @@ describe("soft ground fog", () => {
 
   test("each dungeon binds the named particle signature for its biome", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4);
+    const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid());
     const dungeon = generateDungeon("DUST-MOOD", { roomTarget: 10 });
     atmosphere.setDungeon(dungeon, getDungeonMood("frost"));
     const frostProfile = getBiomeParticleProfile("frost");
@@ -144,7 +150,12 @@ describe("soft ground fog", () => {
 
   test("ceiling precipitation spawns near the slab and uses drip motion", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4, SOFT_FOG_DEFAULT_WALL_HEIGHT);
+    const atmosphere = new AtmosphereSystem(
+      scene,
+      2.4,
+      new LocalLightGrid(),
+      SOFT_FOG_DEFAULT_WALL_HEIGHT,
+    );
     atmosphere.setDungeon(generateDungeon("CEIL-DRIP", { roomTarget: 10 }), getDungeonMood("grim"));
     const profile = getBiomeParticleProfile("grim");
     const ceiling = scene.getObjectByName(
@@ -165,7 +176,12 @@ describe("soft ground fog", () => {
 
   test("biome event pulse intensifies ceiling fallers without screen overlays", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4, SOFT_FOG_DEFAULT_WALL_HEIGHT);
+    const atmosphere = new AtmosphereSystem(
+      scene,
+      2.4,
+      new LocalLightGrid(),
+      SOFT_FOG_DEFAULT_WALL_HEIGHT,
+    );
     atmosphere.setDungeon(
       generateDungeon("CEIL-PULSE", { roomTarget: 10 }),
       getDungeonMood("ancient"),
@@ -191,7 +207,7 @@ describe("soft ground fog", () => {
 
   test("particle layers vary size and carry phase, tint, time, and viewer wake", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4);
+    const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid());
     atmosphere.setDungeon(generateDungeon("DUST-VIS", { roomTarget: 12 }), getDungeonMood("ash"));
     const profile = getBiomeParticleProfile("ash");
 
@@ -267,7 +283,7 @@ describe("soft ground fog", () => {
 
   test("short player movement never reseeds or teleports the world particle field", () => {
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4);
+    const atmosphere = new AtmosphereSystem(scene, 2.4, new LocalLightGrid());
     atmosphere.setDungeon(
       generateDungeon("DUST-STABLE", { roomTarget: 14 }),
       getDungeonMood("sunken"),
@@ -311,7 +327,12 @@ describe("soft ground fog", () => {
     registerBiomeParticleShaderFactory();
 
     const scene = new THREE.Scene();
-    const atmosphere = new AtmosphereSystem(scene, 2.4, SOFT_FOG_DEFAULT_WALL_HEIGHT);
+    const atmosphere = new AtmosphereSystem(
+      scene,
+      2.4,
+      new LocalLightGrid(),
+      SOFT_FOG_DEFAULT_WALL_HEIGHT,
+    );
     atmosphere.setDungeon(generateDungeon("FOG-TSL", { roomTarget: 10 }), getDungeonMood("ash"));
 
     const mesh = scene.getObjectByName("Soft volumetric ground fog") as THREE.Mesh;
