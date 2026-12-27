@@ -176,17 +176,17 @@ describe("minimap marker layer", () => {
       },
     );
 
-    // One explored floor + field + walls + player underlay/tip.
+    // Only the explored floor dot is filled. No opaque field behind the pocket map.
     // Distant enemy/key/exit/spawn must not paint their hues.
     const enemyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.enemy);
     const keyFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.key);
-    const exitRects = calls.filter((c) => c.op === "fillRect").length;
+    const floorRects = calls.filter((c) => c.op === "fillRect").length;
     expect(enemyFills.length).toBe(0);
     expect(keyFills.length).toBe(0);
     // Local fire on the explored cell still shows.
     const fireFills = calls.filter((c) => c.op === "fill" && c.fill === MINIMAP_COLORS.fire);
     expect(fireFills.length).toBe(1);
-    expect(exitRects).toBe(3);
+    expect(floorRects).toBe(1);
     expect(calls.some((c) => c.fill === MINIMAP_COLORS.exit)).toBe(false);
   });
 

@@ -231,16 +231,12 @@ export class PlayStatusHud {
     if (this.lastShotgunShells === remaining && this.lastShotgunEquipped === equipped) return;
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
-    this.ports.shotgun.root.hidden = !equipped;
+    this.ports.shotgun.root.hidden = remaining === 0;
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
-      equipped
-        ? remaining > 0
-          ? `${remaining} shotgun shells remaining`
-          : "0 shotgun shells remaining"
-        : "shotgun unequipped",
+      equipped ? `${remaining} shotgun shells remaining` : "shotgun unequipped",
     );
   }
 

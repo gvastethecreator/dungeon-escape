@@ -9,13 +9,13 @@ describe("TimedStatusChip", () => {
   test("formats active remaining seconds with urgent threshold", () => {
     const active = formatTimedStatusSeconds(12.34);
     expect(active.active).toBe(true);
-    expect(active.label).toBe("12.3s");
-    expect(active.dateTime).toBe("PT12.3S");
+    expect(active.label).toBe("");
+    expect(active.dateTime).toBe("PT13S");
     expect(active.urgent).toBe(false);
 
     const urgent = formatTimedStatusSeconds(TIMED_STATUS_URGENT_SECONDS);
     expect(urgent.urgent).toBe(true);
-    expect(urgent.label).toBe("3.0s");
+    expect(urgent.label).toBe("3s");
   });
 
   test("treats near-zero as inactive", () => {
@@ -25,7 +25,7 @@ describe("TimedStatusChip", () => {
   });
 });
 
-test("urgency crosses five seconds even when the rounded label stays unchanged", () => {
+test("the icon drains before the countdown, which resets between pickups", () => {
   const attributes = new Set<string>();
   const root = {
     hidden: true,
@@ -50,14 +50,23 @@ test("urgency crosses five seconds even when the rounded label stays unchanged",
     shellDatasetKey: "freeze",
     ariaRemaining: "Time remaining",
   });
+  chip.sync(15);
+  chip.sync(11);
+  expect(root.dataset.spent).not.toBe("0%");
+  expect(value.textContent).toBe("");
+  chip.sync(10);
+  expect(value.textContent).toBe("10s");
   chip.sync(3.04);
   expect(attributes.has("data-urgent")).toBe(false);
   chip.sync(2.99);
-  expect(value.textContent).toBe("3.0s");
+  expect(value.textContent).toBe("3s");
   expect(attributes.has("data-urgent")).toBe(true);
+  chip.sync(0.01);
+  expect(value.textContent).toBe("1s");
   chip.reset();
   expect(root.hidden).toBe(true);
   chip.sync(2.99);
   expect(root.hidden).toBe(false);
+  expect(root.dataset.spent).toBe("0%");
   expect(attributes.has("data-urgent")).toBe(true);
 });
