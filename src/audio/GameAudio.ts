@@ -1092,7 +1092,7 @@ export class GameAudio {
     const biome = layeredBiome(this.frame.moodId);
     if (biome) ids.push(...SPOT_ANCHORS.map((_, i) => `${biome}-spot${i}`));
     if (biome === "ancient") {
-      ids.unshift(...voices.map((voice) => `ancient-${voice}`));
+      ids.unshift(...voices.map((voice) => `ancient-${voice}`), "pursuer-chain");
     } else
       for (const voice of voices) {
         ids.push(...creatureBaseTakes(voice, "voice"), ...creatureBaseTakes(voice, "attack"));
