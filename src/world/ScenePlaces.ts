@@ -69,8 +69,8 @@ export function scenePlaces(dungeon: DungeonData, tileSize: number): readonly Sc
     const yaw = Math.atan2(center.x - seat.x, center.y - seat.y);
     if (entry) {
       // Pull the bedroll inside the initial field of view, beside the lane.
-      p.x -= fy * side * tileSize * 0.24;
-      p.z += fx * side * tileSize * 0.24;
+      p.x += (fx * 0.23 - fy * side * 0.28) * tileSize;
+      p.z += (fy * 0.23 + fx * side * 0.28) * tileSize;
     }
     places.push({ kind, ...p, yaw });
   }
