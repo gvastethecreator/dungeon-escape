@@ -469,7 +469,8 @@ export class LocalLightGrid {
         );
     }
     const masks = runtime.liquidKit?.masks;
-    if (air && masks && (this.mood === "molten" || this.mood === "obsidian")) {
+    const crust = runtime.liquidKit?.surfaces[0]?.cooling;
+    if (air && masks && (crust || this.mood === "molten" || this.mood === "obsidian")) {
       const { width, height } = dungeon;
       const x0 = Math.floor(viewer.x / tile + width * 0.5),
         z0 = Math.floor(viewer.z / tile + height * 0.5);
@@ -486,6 +487,12 @@ export class LocalLightGrid {
           const d = Math.hypot(viewer.x - p.x, viewer.z - p.z);
           if (d >= 12 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
           const strength = 1 - THREE.MathUtils.smoothstep(d, 8, 12);
+          // Only the fissures emit through cooling basalt. Keep that glow
+          // low and leave the room lights and projected shadows alone.
+          if (crust) {
+            air.add(p, this.color, 0.14 * strength, 1.72, 0, 0.76);
+            continue;
+          }
           // The lava sits below the silhouette. Scatter in the
           // rising air and bounce the same hue onto nearby stone and feet.
           air.add(p, this.color, 0.22 * strength, 2.26, 0.4 * strength, 1.85);
