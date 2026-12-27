@@ -279,6 +279,19 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
 }
 export function turnPanel(target: HTMLElement, back = false) {
   const side = back ? -1 : 1;
+  // Under attack keep the opening on the compositor. The real panel
+  // still breaks up on dismissal, once the player has regained control.
+  if (target.id === "options-card" && target.closest(".in-danger")) {
+    travel(
+      target,
+      [
+        { opacity: 0.55, translate: side * 18 + "px 0" },
+        { opacity: 1, translate: "0 0" },
+      ],
+      200,
+    );
+    return;
+  }
   const from = origin;
   // Step the mask in whole atlas cells. Interpolation scrolls across cuts.
   travel(
