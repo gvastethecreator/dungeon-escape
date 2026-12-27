@@ -53,6 +53,7 @@ export class FloorScenes {
     if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 9) return;
     this.lastX = x;
     this.lastZ = z;
+    this.growth?.around(x, z);
     for (const batch of this.batches) batch.around(x, z);
   }
   private readonly moving = new Set<Stone>();
@@ -200,7 +201,7 @@ export function dressFloor(floor: Floor) {
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
     if (effects.growth && walls.length && !mouth && !mask)
-      effects.growth.passage(dungeon, tile, cell, walls, floor.rim);
+      effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
     if (!hazard && (walls.length || pile)) {
       const sides = walls.length ? walls : directions;
       for (const [dx, dz] of sides) {

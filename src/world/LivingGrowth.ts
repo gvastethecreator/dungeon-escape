@@ -94,7 +94,7 @@ export class LivingGrowth {
     }
   }
 
-  passage(
+  wall(
     dungeon: DungeonData,
     tile: number,
     cell: GridCell,
@@ -102,18 +102,30 @@ export class LivingGrowth {
     rim: (x: number, z: number, yaw: number) => void,
   ) {
     const { x: i, y: j } = cell;
-    if (!dungeon.topology?.corridors[j * dungeon.width + i]) return;
+    const index = j * dungeon.width + i;
+    const corridor = dungeon.topology?.corridors[index];
     const seed = i * 73 + j * 107;
-    if (seed % 5) return;
+    if (corridor ? seed % 5 : seed % 3) return;
     const [dx, dz] = walls[seed % walls.length]!;
     const yaw = Math.atan2(-dx, -dz),
       p = gridToWorld(dungeon, cell, tile);
-    if (this.mood === "verdant") {
-      rim(p.x + dx * tile * 0.29, p.z + dz * tile * 0.29, yaw);
-      return;
-    }
     const x = p.x + (dx * tile) / 2,
       z = p.z + (dz * tile) / 2;
+    if (this.mood === "verdant") {
+      if (corridor) rim(p.x + dx * tile * 0.29, p.z + dz * tile * 0.29, yaw);
+      return;
+    }
+    if (!corridor) {
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.09, z);
+      this.shelves(frame, 0.21 + 0.06 * sin(seed), 2 + (seed % 4));
+      this.shelves(new THREE.Matrix4().makeTranslation(0.31, 0.04, 0).premultiply(frame), 0.124, 2);
+      this.lights.push({
+        position: new THREE.Vector3(0.11, 0.21, 0.32).applyMatrix4(frame),
+        tint: 0xbdde73,
+        power: 1.22,
+      });
+      return;
+    }
     const h = 0.87 + 0.56 * sin(seed);
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, h, z);
     this.shelves(frame, 0.16 + 0.04 * cos(seed * 7), 3 + (seed % 3));
@@ -224,6 +236,24 @@ export class LivingGrowth {
     }
   }
 
+  private mesh?: THREE.InstancedMesh;
+  // The floor refreshes its nearby sets every three metres. Keep the full
+  // floor sphere for frustum tests, and send only nearby transforms.
+  around(x: number, z: number) {
+    const mesh = this.mesh;
+    if (!mesh) return;
+    mesh.count = 0;
+    for (const pose of this.poses) {
+      const e = pose.elements;
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
+    }
+    mesh.instanceMatrix.clearUpdateRanges();
+    if (mesh.count) {
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   build() {
     const vine = this.mood === "verdant";
     const mesh = new THREE.InstancedMesh(
@@ -239,6 +269,9 @@ export class LivingGrowth {
     );
     mesh.name = vine ? "Trailing ivy" : "Luminous bracket fungi";
     for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
+    mesh.computeBoundingSphere();
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh = mesh;
     return mesh;
   }
 }
