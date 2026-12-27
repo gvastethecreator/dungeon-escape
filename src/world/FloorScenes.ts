@@ -11,6 +11,7 @@ import { FloorLitter } from "./FloorLitter";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
+import { smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
@@ -159,7 +160,7 @@ export function dressFloor(floor: Floor) {
     cells.length * 5 +
       places.length * 16 +
       (dungeon.topology?.doorways.length ?? 0) * 2 +
-      floor.fires.length,
+      floor.fires.length * (mood === "ash" ? 6 : 1),
   );
   marks.name = "Soot, drag marks and deposits";
   marks.renderOrder = -1;
@@ -177,6 +178,8 @@ export function dressFloor(floor: Floor) {
   for (const fire of floor.fires) {
     const { x, z } = fire.root.position;
     mark(x, z, 1.93, 1.6, rng.next(), 0x0e0905);
+    if (mood === "ash" && fire.root.userData.wallTorchTakeable)
+      smokeStain(marks, x, fire.root.position.y + 1.02, z, fire.root.rotation.y, 1);
   }
   const directions = [
     [1, 0],
