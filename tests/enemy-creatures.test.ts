@@ -15,6 +15,7 @@ import {
   ENEMY_ROSTER,
   enemyAnimationFrameIndex,
 } from "../src/world/EnemySpriteAtlas";
+import { ENEMY_VISUAL_METRICS } from "../src/world/EnemyVisualSizes.generated";
 import { hasLocalSourceAssets } from "./local-source-assets";
 
 describe("enemy roster v8", () => {
@@ -133,7 +134,7 @@ describe("enemy roster v8", () => {
   });
 
   test.skipIf(!hasLocalSourceAssets("enemies", "biomes-v2", "runtime-size-catalog.json"))(
-    "locks all 121 biome bodies to their approved base sprites and idle frames",
+    "keeps all 121 source aspects and measures game silhouettes from shipped idle frames",
     async () => {
       const catalog = (await Bun.file(
         new URL("../assets-source/enemies/biomes-v2/runtime-size-catalog.json", import.meta.url),
@@ -157,12 +158,17 @@ describe("enemy roster v8", () => {
         const render = getEnemySpriteRenderMetrics(entry.enemy, entry.biome);
         const [left, top, right, bottom] = entry.base_source.foreground_bounds;
         const sourceAspect = (right - left) / (bottom - top);
-        expect(body).toEqual(entry.body_size_meters);
-        expect(body.width).toBeCloseTo(body.height * sourceAspect, 3);
+        const source = entry.body_size_meters;
+        expect(source.width).toBeCloseTo(source.height * sourceAspect, 3);
+        const idle =
+          ENEMY_VISUAL_METRICS[entry.biome as keyof typeof ENEMY_VISUAL_METRICS][entry.enemy];
+        expect(body.height).toBe(ENEMY_ARCHETYPES[entry.enemy].height);
+        expect(body.width).toBeCloseTo((body.height * idle.width) / idle.height[0]!, 5);
         expect(render.planeWidth).toBeCloseTo(render.planeHeight, 5);
-        expect(
-          render.planeHeight * (entry.runtime_idle.opaque_height / entry.runtime_idle.cell),
-        ).toBeCloseTo(body.height, 5);
+        expect(render.planeHeight * (idle.height[0]! / entry.runtime_idle.cell)).toBeCloseTo(
+          body.height,
+          5,
+        );
       }
     },
   );

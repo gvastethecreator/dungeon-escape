@@ -1,3 +1,4 @@
+import { MAX_ENEMY_FOOT_RADIUS } from "./EnemyArchetypes";
 import { isFloorCell } from "../dungeon/generateDungeon";
 import {
   gridToWorld,
@@ -47,22 +48,24 @@ export class EnemyPathField {
       }
     }
     const point = { x: 0, z: 0 };
+    // All hunters share one field. A routed lane must admit the largest torso.
+    const radius = MAX_ENEMY_FOOT_RADIUS;
     for (const box of colliders) {
-      const right = Math.min(this.width - 1, this.col(box.maxX + 0.2));
-      const bottom = Math.min(this.height - 1, this.row(box.maxZ + 0.2));
-      for (let row = Math.max(0, this.row(box.minZ - 0.2) - 1); row <= bottom; row++) {
-        for (let col = Math.max(0, this.col(box.minX - 0.2) - 1); col <= right; col++) {
+      const right = Math.min(this.width - 1, this.col(box.maxX + radius));
+      const bottom = Math.min(this.height - 1, this.row(box.maxZ + radius));
+      for (let row = Math.max(0, this.row(box.minZ - radius) - 1); row <= bottom; row++) {
+        for (let col = Math.max(0, this.col(box.minX - radius) - 1); col <= right; col++) {
           const i = row * this.width + col;
           this.center(i, point);
-          if (overlapsWorldCollider(point, 0.2, box)) this.open[i] = 0;
+          if (overlapsWorldCollider(point, radius, box)) this.open[i] = 0;
           // A thin prop can cross a link even if both endpoints are clear.
           const x = point.x;
           point.x = Math.max(x, Math.min(x + this.stride, box.minX));
-          if (overlapsWorldCollider(point, 0.2, box))
+          if (overlapsWorldCollider(point, radius, box))
             this.blockedEdges[i] = this.blockedEdges[i]! | 1;
           point.x = x;
           point.z = Math.max(point.z, Math.min(point.z + this.stride, box.minZ));
-          if (overlapsWorldCollider(point, 0.2, box))
+          if (overlapsWorldCollider(point, radius, box))
             this.blockedEdges[i] = this.blockedEdges[i]! | 2;
         }
       }

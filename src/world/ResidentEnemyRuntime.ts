@@ -3,6 +3,7 @@ import * as THREE from "three";
 
 import { createSeededRandom } from "../core/random";
 import {
+  canOccupy,
   gridToWorld,
   worldToGrid,
   WorldColliderSpatialIndex,
@@ -34,6 +35,7 @@ import {
 import {
   enemyCeilingY,
   enemyGroundY,
+  enemyFootRadius,
   getEnemySpriteRenderMetrics,
   type EnemyKind,
 } from "./EnemyArchetypes";
@@ -377,10 +379,29 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         dungeon.seed,
         plannedSpawns.map((spawn) => ({ tier: spawn.tier, roomId: spawn.roomId })),
       );
+      const spawnColliders: WorldCollider[] = [];
       const actorSpecs = plannedSpawns.map((spawn, index) => {
         const kind = selectedKinds[index] ?? kinds[index % kinds.length] ?? "goblin";
         const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
         const p = gridToWorld(dungeon, spawn.cell, tileSize);
+        const position = new THREE.Vector3(
+          p.x + (random.next() - 0.5) * 0.56,
+          0,
+          p.z + (random.next() - 0.5) * 0.56,
+        );
+        const radius = enemyFootRadius(kind);
+        if (
+          !canOccupy(
+            dungeon,
+            position,
+            tileSize,
+            radius,
+            undefined,
+            this.colliderIndex.queryAroundInto(position, radius, spawnColliders),
+          )
+        ) {
+          position.set(p.x, 0, p.z);
+        }
         const spawnY =
           kind === "imp"
             ? enemyCeilingY(kind, wallHeight, 0.38, mood.id)
@@ -391,11 +412,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           height: sprite.planeHeight,
           tier: spawn.tier,
           startsActive: spawn.startsActive,
-          position: new THREE.Vector3(
-            p.x + (random.next() - 0.5) * 0.56,
-            spawnY,
-            p.z + (random.next() - 0.5) * 0.56,
-          ),
+          position: position.setY(spawnY),
           phase: index * 1.37 + 1.1,
           shadowInstanceIndex: index,
         };

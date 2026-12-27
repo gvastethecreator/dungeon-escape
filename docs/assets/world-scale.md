@@ -42,3 +42,24 @@ The reference is the first movement frame at the material cutoff of 0.14 alpha. 
 | carrion-stalker   | 1.05 × 1.04            | 0.02 | 0.52 | 0.54–1.34                | 1.10          | Below a lectern                  |
 
 Use the current pose when judging jumps. The visible top can rise during a pounce or attack. A grounded spider and one in the air have different clearance. Keep a five-centimetre margin in the player’s favour.
+
+## Crossing a stationary creature
+
+With the default controller, time the approach so the feet clear the near edge of the body. These are the least demanding successful approaches in the reference run. A later arrival, a moving target or a raised attack can require a higher jump or a detour. The wall plus air technique uses the remaining air jump after the wall kick.
+
+| Kind                                 | 30 fps        | 60 fps        | 144 fps       |
+| ------------------------------------ | ------------- | ------------- | ------------- |
+| Spider, bone slime, carrion, ratling | Single        | Single        | Single        |
+| Carrion stalker, goblin, husk        | Double        | Double        | Double        |
+| White-eyed shadow                    | Wall          | Double        | Double        |
+| Ghost                                | Wall plus air | Wall          | Wall          |
+| Zombie orc                           | Wall plus air | Wall plus air | Wall plus air |
+| Imp on the ceiling                   | Walk under    | Walk under    | Walk under    |
+
+Once above a body, the player can cross its footprint without catching on the way down. Landing moves the player off a heavier body or pushes a light one aside. Attacks still require vertical overlap. The imp dives to attack. Horizontal strike ranges, run speeds and push resistance are unchanged. Feet reserve a radius of 0.20–0.32 m against scenery. Shared routes allow 0.32 m so a large creature can follow them. The shotgun targets the visible centre and uses the body height without transparent padding. Phoenix vulnerability stays tied to the roster of each biome.
+
+## Updating the measurements
+
+Set the visible height in `EnemyArchetypes.ts`. After replacing a shipped atlas, run `python scripts/generate-enemy-visual-size-catalog.py --runtime-only` and review the generated measurements for all four movement and four attack poses. Add `--check` to compare the catalogue with the shipping WebP files. Keep the feet of each pose on the idle anchor.
+
+Measure furniture after baking every local instance into the room batches. The Ancient pillar measures 0.96 × 2.73 × 0.96 m. A unit cylinder at the origin instead of the two decorative collars produces a 2 m wide column that extends below the floor.

@@ -3,6 +3,7 @@ import type { DungeonData } from "../dungeon/types";
 import {
   ENEMY_ARCHETYPES,
   getEnemyMotion,
+  enemyFootRadius,
   chargePeriod,
   spiderBeat,
   isHoverEnemy,
@@ -246,10 +247,11 @@ function relocatePhasedEnemy(
     tempPos.x = enemy.position.x + towardX * attemptAdvance + sideX * attemptLateral;
     tempPos.y = enemy.position.y;
     tempPos.z = enemy.position.z + towardZ * attemptAdvance + sideZ * attemptLateral;
+    const radius = enemyFootRadius(enemy.kind);
     const nearbyColliders = solidColliderIndex
-      ? solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
+      ? solidColliderIndex.queryAroundInto(tempPos, radius, tempSolidColliders)
       : solidColliders;
-    if (!canOccupy(dungeon, tempPos, tileSize, 0.2, undefined, nearbyColliders)) continue;
+    if (!canOccupy(dungeon, tempPos, tileSize, radius, undefined, nearbyColliders)) continue;
     enemy.position.x = tempPos.x;
     enemy.position.z = tempPos.z;
     return;
@@ -257,26 +259,29 @@ function relocatePhasedEnemy(
 }
 
 function canBodyOccupy(
+  kind: EnemyKind,
   x: number,
   y: number,
   z: number,
   dungeon: DungeonData,
   ctx: EnemySimContext,
 ): boolean {
+  const radius = enemyFootRadius(kind);
   tempPos.x = x;
   tempPos.y = y;
   tempPos.z = z;
   const nearbyColliders = ctx.solidColliderIndex
-    ? ctx.solidColliderIndex.queryAroundInto(tempPos, 0.2, tempSolidColliders)
+    ? ctx.solidColliderIndex.queryAroundInto(tempPos, radius, tempSolidColliders)
     : ctx.solidColliders;
-  return canOccupy(dungeon, tempPos, ctx.tileSize, 0.2, undefined, nearbyColliders);
+  return canOccupy(dungeon, tempPos, ctx.tileSize, radius, undefined, nearbyColliders);
 }
 
-// Use the canonical body footprint, never the atlas padding or animated scale.
+// Push resistance is gameplay mass. Redrawing a silhouette must not change it.
 function bodySize(kind: EnemyKind) {
-  const { width, height } = ENEMY_ARCHETYPES[kind];
-  const area = width * height;
-  return area <= 1.26 ? "small" : area < 1.7 ? "medium" : "large";
+  if (kind === "zombie-orc" || kind === "ghost") return "large";
+  if (kind === "spider" || kind === "ratling" || kind === "bone-slime" || kind === "imp")
+    return "small";
+  return "medium";
 }
 function enemyPushScale(kind: EnemyKind): number {
   return 1 / (1 + (ENEMY_DANGER_TIER[kind] ?? 0) * PACE.push.weightPerTier);
@@ -342,18 +347,18 @@ export function stepEnemyFling(
       const sx = (vx * delta) / steps;
       const sz = (vz * delta) / steps;
       const { x, y, z } = enemy.position;
-      if (!dungeon || canBodyOccupy(x + sx, y, z + sz, dungeon, ctx)) {
+      if (!dungeon || canBodyOccupy(enemy.kind, x + sx, y, z + sz, dungeon, ctx)) {
         enemy.position.x = x + sx;
         enemy.position.z = z + sz;
         continue;
       }
-      if (canBodyOccupy(x + sx, y, z, dungeon, ctx)) {
+      if (canBodyOccupy(enemy.kind, x + sx, y, z, dungeon, ctx)) {
         enemy.position.x = x + sx;
       } else {
         hitWall = true;
         vx *= -PACE.body.rebound;
       }
-      if (canBodyOccupy(enemy.position.x, y, z + sz, dungeon, ctx)) {
+      if (canBodyOccupy(enemy.kind, enemy.position.x, y, z + sz, dungeon, ctx)) {
         enemy.position.z = z + sz;
       } else {
         hitWall = true;
@@ -904,7 +909,7 @@ export function tickEnemySim(
             sz *= limit;
           }
         }
-        if (canBodyOccupy(pos.x + sx, pos.y, pos.z + sz, dungeon, ctx)) {
+        if (canBodyOccupy(enemy.kind, pos.x + sx, pos.y, pos.z + sz, dungeon, ctx)) {
           pos.x += sx;
           pos.z += sz;
           travelled = step;
@@ -913,10 +918,10 @@ export function tickEnemySim(
           h.clock = Math.max(h.clock, enemy.kind === "goblin" ? 1.72 : 2.48);
           h.detour = 1.25;
         } else {
-          if (sx && canBodyOccupy(pos.x + sx, pos.y, pos.z, dungeon, ctx)) {
+          if (sx && canBodyOccupy(enemy.kind, pos.x + sx, pos.y, pos.z, dungeon, ctx)) {
             pos.x += sx;
             travelled = Math.abs(sx);
-          } else if (sz && canBodyOccupy(pos.x, pos.y, pos.z + sz, dungeon, ctx)) {
+          } else if (sz && canBodyOccupy(enemy.kind, pos.x, pos.y, pos.z + sz, dungeon, ctx)) {
             pos.z += sz;
             travelled = Math.abs(sz);
           }

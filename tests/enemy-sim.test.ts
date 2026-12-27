@@ -285,6 +285,7 @@ describe("EnemySim", () => {
               kind === "imp" ? enemyCeilingY(kind, 4.4, 0.38, mood) : enemyGroundY(kind, mood);
             const top = y + sprite.planeHeight * (0.5 - sprite.topPaddingRatio);
             const bottom = y - sprite.planeHeight * (0.5 - sprite.bottomPaddingRatio);
+            expect(top - bottom).toBeCloseTo(ENEMY_ARCHETYPES[kind].height, 5);
             const clear = apex - eyeHeight >= top - 0.05 || apex + 0.18 <= bottom;
             for (const [x, z] of [
               [1, 0],
@@ -608,8 +609,8 @@ describe("EnemySim", () => {
     const frostGhost = getEnemySpriteRenderMetrics("ghost", "frost");
     const ashGoblin = getEnemySpriteRenderMetrics("goblin", "ash");
     const verdantGoblin = getEnemySpriteRenderMetrics("goblin", "verdant");
-    expect(frostGhost.planeHeight).toBeLessThan(ashGhost.planeHeight);
-    expect(verdantGoblin.planeWidth).toBeLessThan(ashGoblin.planeWidth);
+    expect(frostGhost.planeHeight).toBeCloseTo(ashGhost.planeHeight);
+    expect(verdantGoblin.planeWidth).toBeCloseTo(ashGoblin.planeWidth);
     expect(getEnemyVisualBodySize("goblin", "verdant").width).toBeLessThan(
       getEnemyVisualBodySize("goblin", "ash").width,
     );

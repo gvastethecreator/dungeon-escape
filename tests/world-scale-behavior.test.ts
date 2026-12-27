@@ -13,7 +13,8 @@ describe("world scale and behavior contracts", () => {
   test("enemy silhouettes stay grounded and within the room scale", () => {
     const hoverKinds = new Set(["ghost", "imp"]);
     for (const [kind, archetype] of Object.entries(ENEMY_ARCHETYPES)) {
-      expect(archetype.height).toBeGreaterThanOrEqual(0.7);
+      if (kind === "spider") expect(archetype.height).toBe(0.68);
+      else expect(archetype.height).toBeGreaterThanOrEqual(0.7);
       expect(archetype.height).toBeLessThan(2.8);
       expect(archetype.width).toBeLessThan(1.9);
       const enemyKind = kind as keyof typeof ENEMY_ARCHETYPES;
@@ -30,7 +31,7 @@ describe("world scale and behavior contracts", () => {
   });
 
   test("humanoids read at adult scale while carrion stays low and broad", () => {
-    expect(ENEMY_ARCHETYPES.husk.height).toBeGreaterThanOrEqual(1.9);
+    expect(ENEMY_ARCHETYPES.husk.height).toBe(1.78);
     expect(ENEMY_ARCHETYPES["zombie-orc"].height).toBeGreaterThan(ENEMY_ARCHETYPES.husk.height);
     expect(ENEMY_ARCHETYPES.carrion.height).toBeLessThan(1.1);
     expect(ENEMY_ARCHETYPES.carrion.width).toBeGreaterThan(ENEMY_ARCHETYPES.carrion.height);

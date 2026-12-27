@@ -629,7 +629,8 @@ function drawEnemy(
   const [cx, cy] = cellCenter(enemy.cell);
   // Tier 0 → 0.32, tier 3 → 0.5; bigger threat, bigger dot.
   const tierScale = 0.32 + Math.max(0, Math.min(3, enemy.tier)) * 0.06;
-  const r = Math.max(1.4, cellSize * tierScale);
+  const bodyScale = Math.max(0.78, Math.min(1.16, 1 + ((enemy.height ?? 1.75) - 1.75) * 0.28));
+  const r = Math.max(1.4, cellSize * tierScale * bodyScale);
   context.fillStyle = COLORS.enemy;
   context.beginPath();
   context.arc(cx, cy, r, 0, Math.PI * 2);

@@ -48,7 +48,7 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
     reserve: 112,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "556021c0",
+    hash: "53aabfd4",
   },
   {
     floorIndex: 1,
@@ -57,7 +57,7 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
     reserve: 84,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "9f34b087",
+    hash: "42e1f510",
   },
   {
     floorIndex: 2,
@@ -66,7 +66,7 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
     reserve: 108,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "c6a840cd",
+    hash: "61d78cf6",
   },
   {
     floorIndex: 3,
@@ -75,7 +75,7 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
     reserve: 105,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "d90738ce",
+    hash: "8d3395ce",
   },
 ]);
 
