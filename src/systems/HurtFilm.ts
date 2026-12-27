@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, Vector4 } from "three";
-import { type HurtState, sat, smooth } from "./HurtState";
+import { type HurtState, type Contact, type HitMark, MARK_LIFE, sat, smooth } from "./HurtState";
 
 export const W = 384,
   H = 224;
@@ -46,167 +46,441 @@ export class Film {
   }
 }
 
+const blood = { body: 0x720616, lip: 0xf42f1e };
+const pigments: Record<Contact, typeof blood> = {
+  claw: blood,
+  bite: blood,
+  spikes: blood,
+  bruise: { body: 0x51152b, lip: 0xdb7554 },
+  fire: { body: 0x92330c, lip: 0xffb32d },
+  slime: { body: 0x505811, lip: 0xbdd354 },
+  toxin: { body: 0x392239, lip: 0xb5d547 },
+  ghost: { body: 0x423862, lip: 0xb8e9d8 },
+  frost: { body: 0x4b5e85, lip: 0xdaf7ff },
+};
+
 /** A single reusable linear texture. Only repaint while a wound is visible. */
 export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
   readonly params = new Vector4(0, 0, 0, 0);
   private next = 0;
+  private readonly trace = new Uint8Array(this.data.length);
+  private traceSeed = -1;
+  private traceScale = 0;
   constructor() {
     super();
     this.texture.magFilter = this.texture.minFilter = LinearFilter;
     this.texture.needsUpdate = true;
   }
-  update(s: HurtState, active: boolean) {
+  update(s: HurtState, active: boolean, aspect = W / H) {
     const enabled = active && s.visible;
     this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
     if (!enabled) {
       this.next = 0;
+      this.traceSeed = -1;
       return;
     }
     if (s.clock < this.next && s.age > 0.06) return;
     this.next = s.clock + 1 / 35;
-    this.data.fill(0);
+    this.scaleX = min(1, W / (H * aspect));
+    if (s.previous.age < MARK_LIFE && s.age < 0.42) this.afterimage(s);
+    else {
+      this.traceSeed = -1;
+      this.data.fill(0);
+    }
     if (s.vital > 0) this.critical(s);
     if (s.ice > 0) this.crystals(s.ice);
     if (s.toxin > 0) this.veins(s);
     if (s.fire > 0) this.burn(s);
-    if (s.age < 2.5) this.wound(s);
+    if (s.age < MARK_LIFE) this.wound(s, s.reduced, 1);
     this.texture.needsUpdate = true;
   }
-  private wound(s: HurtState) {
-    const { age: t, strength: k, contact } = s;
-    const spike = contact === "spikes",
-      rear = !spike && s.source.y < -0.56,
-      side = abs(s.source.x) > 0.56 && !rear && !spike;
-    const reach = (0.62 + 0.38 * k) * (0.23 + 0.77 * smooth(t, 0, 0.09));
-    this.opacity = (1 - smooth(t, 0.55, 2.5)) * (0.65 + 0.35 * k);
-    const anchor = W / 2 + s.source.x * 86;
-    const px = (u: number, v: number) => (side ? (s.source.x < 0 ? u : W - 1 - u) : anchor + v);
-    const py = (u: number, v: number) =>
-      side ? 94 + v - s.source.y * 54 : rear || spike ? H - 1 - u : u;
-    if (spike) {
-      for (let j = 0; j < 7; j++) {
-        const x = 29 + j * 54 + noise(j) * 17;
-        const height = (21 + 35 * noise(j + 341)) * reach * (1 - smooth(t, 0.1, 0.42));
-        for (let i = 0; i < height; i++) {
-          const w = (height - i) * 0.23;
-          for (let a = -w; a < w; a++)
-            this.pixel(
-              x + a + i * (W / 2 - x) * 0.0018,
-              H - 1 - i,
-              a < -w * 0.55 ? 0xffc6a1 : a < 0 ? 0x968688 : a > w * 0.54 ? 0x3d0909 : 0x5b3740,
+
+  // Only the newest impact keeps moving. Freeze the old mark without the
+  // hazard and critical-health layers so those can recover independently.
+  private afterimage(s: HurtState) {
+    const last = s.previous;
+    if (last.seed !== this.traceSeed || this.traceScale !== this.scaleX) {
+      this.traceSeed = last.seed;
+      this.traceScale = this.scaleX;
+      this.data.fill(0);
+      this.wound(last, s.reduced, 0.52);
+      this.trace.set(this.data);
+    } else this.data.set(this.trace);
+    const fade = 1 - smooth(s.age, 0, min(0.42, MARK_LIFE - last.age + s.age));
+    for (let i = 3; i < this.data.length; i += 4) this.data[i] = this.data[i]! * fade;
+  }
+  // The two local axes measure penetration from the rim and distance along it.
+  // Keep the middle clear even with a second impact or an ultrawide viewport.
+  private side = false;
+  private origin = 0;
+  private center = 0;
+  private sign = 1;
+  private scaleX = 1;
+  private depth = 1;
+  private seed = 0;
+
+  private x(u: number, v: number) {
+    return this.side ? this.origin + this.sign * u * this.depth : this.center + v * this.scaleX;
+  }
+  private y(u: number, v: number) {
+    return this.side ? this.center + v : this.origin + this.sign * u * this.depth;
+  }
+  private ink(u: number, v: number, color: number, alpha = 1) {
+    this.pixel(this.x(u, v), this.y(u, v), color, alpha);
+  }
+
+  private wound(hit: HitMark, reduced: boolean, opacity: number) {
+    const { contact, strength: k, source, age } = hit;
+    this.side = abs(source.x) > 0.72;
+    const side = this.side;
+    this.seed = hit.seed;
+    this.sign = side ? (source.x < 0 ? 1 : -1) : source.y < 0 ? -1 : 1;
+    this.origin = this.sign === 1 ? 0 : (side ? W : H) - 1;
+    this.center = side ? H * 0.5 - 83 * source.y : W * (0.5 + 0.44 * source.x);
+    const force = 0.61 + k * 0.39;
+    this.depth = (side ? this.scaleX : 0.64) * force;
+    const t = reduced ? 0.16 : age;
+    const reach = 0.32 + 0.68 * smooth(t, 0, contact === "frost" ? 0.21 : 0.085);
+    this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.24 + 0.17 * k, MARK_LIFE));
+
+    this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
+    switch (contact) {
+      case "claw":
+        for (let j = -1; j <= 1; j++) {
+          const len = (94 - 16 * abs(j) + 7 * j) * reach;
+          for (let i = 0; i < len; i++) {
+            const f = i / len,
+              n = noise(this.seed + i + 137 * j);
+            const v = j * 27 - 42 + 71 * f - 13 * sin(f * 3.6) + 1.7 * sin(f * 9 + j);
+            const r =
+              (2 + 7 * k) * (0.42 + 0.8 * sin(1.1 + f * 2.04)) * (1 - f * f) * (0.82 + 0.35 * n);
+            this.cut(i, v, r, n);
+          }
+        }
+        break;
+      case "bite":
+        for (let j = 0; j < 14; j++) {
+          const a = ((j % 7) - 3) * 0.42,
+            jaw = j < 7 ? -1 : 1;
+          const big = j % 7 === 1 || j % 7 === 5;
+          const u = 43 + 39 * sin(a),
+            v = jaw * (53 * cos(a * 0.78) + 16 * (1 - reach));
+          const length = (big ? 27 : 11) * reach;
+          for (let i = 0; i < length; i++) {
+            const r = (big ? 7 : 3.3) * (1 - i / length) ** 0.64;
+            const n = noise(this.seed + i + 35 * j);
+            for (let b = -floor(r) - 1; b <= r + 1; b++) {
+              this.ink(
+                u + b - i * 0.26,
+                v - i * jaw,
+                b < -r ? 0xfe9870 : b < -0.58 * r ? 0xc22413 : b < r - 1 ? 0x27000b : 0x850816,
+                0.74 + n * 0.26,
+              );
+            }
+          }
+        }
+        break;
+      case "bruise":
+        this.bruise(reach, t);
+        break;
+      case "spikes":
+        this.spikes(reach, t);
+        break;
+      case "frost":
+        for (let i = 0; i < 19; i++) {
+          const v = 8 * i - 72,
+            len = (31 + 61 * noise(i + this.seed)) * reach;
+          const tilt = (noise(i + 824) - 0.5) * 0.66 + v * 0.004;
+          this.shard(
+            this.x(0, v),
+            this.y(0, v),
+            this.x(len, v + tilt * len),
+            this.y(len, v + tilt * len),
+            3 + noise(i) * 6,
+          );
+          for (let j = 1; j < 6; j++) {
+            const u = len * j * 0.13,
+              a = v + u * tilt;
+            this.shard(
+              this.x(u, a),
+              this.y(u, a),
+              this.x(u + len * 0.19, a + (j % 2 ? 1 : -1) * len * 0.16),
+              this.y(u + len * 0.19, a + (j % 2 ? 1 : -1) * len * 0.16),
+              1.8,
             );
+          }
+        }
+        break;
+      case "ghost":
+      case "fire":
+      case "slime":
+        this.flow(contact, reach, t);
+        break;
+      case "toxin":
+        this.venom(reach);
+        break;
+    }
+    this.flecks(contact, t, reach, k, reduced);
+  }
+
+  // Fill one scanline per tangent coordinate. The short normal span always
+  // fits the film, so only the outer coordinate needs clipping.
+  private pressure(contact: Contact, reach: number, heat: number) {
+    const tint = pigments[contact];
+    const { side, depth, sign, center, origin, opacity, data } = this;
+    const step = 4 * (side ? sign : sign * W);
+    for (let v = -104; v <= 104; v++) {
+      const along = Math.round(center + (side ? v : v * this.scaleX));
+      if (along < 0 || along >= (side ? H : W)) continue;
+      const span = 1 - (v / 104) ** 2;
+      const len = (58 + 9 * sin(v * 0.09) + 5 * sin(v * 0.29)) * span * reach * depth;
+      let k = 4 * (side ? along * W + origin : origin * W + along);
+      for (let u = 0; u < len; u++, k += step) {
+        const grit = noise(this.seed + u + v * 211);
+        const f = (1 - u / len) * span;
+        const color = grit + heat * f > 1 ? tint.lip : tint.body;
+        data[k] = color >> 16;
+        data[k + 1] = color >> 8;
+        data[k + 2] = color;
+        data[k + 3] = 255 * opacity * f * f * (0.26 + grit * 0.19 + 0.38 * heat);
+      }
+    }
+  }
+
+  private bruise(reach: number, t: number) {
+    // Swelling moves out from a dark, crushed centre. Only the leading rim
+    // catches light. Short splits in the skin follow the pressure arc.
+    const swell = reach * (0.8 + 0.2 * smooth(t, 0, 0.22));
+    for (let v = -72; v <= 72; v++) {
+      const w = v * 0.016;
+      const fold = 0.057 * sin(v * 0.35) + 0.041 * sin(v * 0.14);
+      for (let u = 0; u < 88; u++) {
+        const n = noise(this.seed + u + 191 * v);
+        const d = sqrt(((u - 11) / 69) ** 2 + w * w) / swell;
+        if (d > 1.12) continue;
+        const tissue = sin(v * 0.15 + u * 0.25) + sin(v * 0.37 - u * 0.17);
+        const contour = d + fold + 0.042 * tissue + 0.1 * n;
+        const pressure = 1 - smooth(d, 0.34, 1.12);
+        const split = abs(contour - 0.63);
+        const shade =
+          contour < 0.32
+            ? 0x200d1a
+            : contour < 0.49
+              ? 0x53102c
+              : split < 0.044
+                ? 0x9b2934
+                : contour < 0.78
+                  ? 0x6f2028
+                  : 0x673b26;
+        this.ink(u, v, shade, pressure * (0.68 + 0.3 * n));
+      }
+    }
+    for (let j = 0; j < 13; j++) {
+      const a = (noise(this.seed + j) - 0.5) * 2.82;
+      const r = (28 + noise(j + 144) * 33) * swell;
+      const len = 7 + 19 * noise(j + 91);
+      const x = 10 + cos(a) * r,
+        y = sin(a) * r;
+      for (let i = 0; i < len; i++) {
+        const f = i / len;
+        const n = noise(this.seed + 47 * j + i);
+        const u = x - sin(a) * i * 0.54 + f * f * 8 + n * 1.4,
+          v = y + cos(a) * i;
+        const width = sin(Math.PI * f) * (1 + n * 2.4);
+        this.spot(this.x(u, v), this.y(u, v), width, 0x310918, 0.82);
+        this.ink(u + width, v, n > 0.87 ? 0xffa177 : 0xd43124, 0.45 + 0.48 * n);
+      }
+    }
+  }
+
+  private spikes(reach: number, t: number) {
+    const retract = smooth(t, 0.105, 0.32);
+    for (let j = -2; j <= 2; j++) {
+      const len = (86 - 10 * abs(j) + 8 * sin(j * 13)) * reach;
+      for (let u = 0; u < len; u++) {
+        const v = 51 * j * (1 - u * 0.002);
+        const n = noise(this.seed + u + j * 175);
+        const taper = 1 - u / len;
+        const metal = (len * (1 - retract) - u) * 0.16;
+        const cut = 0.8 + taper * (2 + 4 * n);
+        const r = max(cut, metal);
+        for (let b = -floor(r) - 1; b <= r + 1; b++) {
+          const grit = noise(531 * u + j * 87 + b);
+          const wet = b < -cut + 1 ? (n > 0.8 ? 0xff926d : 0xbf1b19) : b < 0 ? 0x29040c : 0x740b14;
+          const glint = n + grit * 0.47;
+          const steel =
+            b < -metal + 1
+              ? 0xffd7a4
+              : b < -0.34 * metal
+                ? glint > 0.99
+                  ? 0xd0b398
+                  : 0x857267
+                : b < metal - 1
+                  ? glint > 0.86
+                    ? 0x513a38
+                    : 0x312427
+                  : 0x170f14;
+          if (abs(b) < metal && u < len - 2 - grit * 8)
+            this.ink(u, v + b, steel, 0.89 + grit * 0.11);
+          else if (abs(b) < cut + n)
+            this.ink(u, v + b + sin(u * 0.23 + j) * 1.6, wet, 0.72 + grit * 0.28);
         }
       }
     }
-    if (contact === "claw") {
-      for (let j = -1; j <= 1; j++) {
-        const len = (side ? 119 : 53) * reach * (1 + j * 0.09);
-        // Cut across the slash so the last stamp cannot bury its wet lip.
+  }
+
+  private cut(u: number, v: number, r: number, n: number) {
+    const lip = -r * (0.26 + 0.18 * sin(u * 0.28));
+    for (let b = -floor(r) - 1; b <= r; b++) {
+      const edge = b - lip;
+      const c =
+        b < -r
+          ? 0x480313
+          : edge < -1.3
+            ? 0x8d0919
+            : edge < 0
+              ? 0xcf201d
+              : edge < 1 && n > 0.22
+                ? n > 0.85
+                  ? 0xffc4a0
+                  : 0xff5832
+                : b > r - 1
+                  ? 0x710714
+                  : 0x200209;
+      this.ink(u, v + b, c, b < -r ? 0.58 : 0.99);
+    }
+  }
+  private flow(contact: "ghost" | "fire" | "slime", reach: number, t: number) {
+    // Ghost fingers curl around a hollow palm. Tar burns away from its bright
+    // front. Slime forms a continuous sheet with a raised meniscus and bubbles.
+    for (let v = -77; v <= 77; v++) {
+      const wave = 0.54 * sin(v * 0.18) + 0.28 * cos(v * 0.31) + 0.18 * sin(v * 0.74);
+      const taper = 1 - (v / 78) ** 2;
+      const digit = cos(v * 0.22 + sin(v * 0.079) * 0.75);
+      const length =
+        (contact === "ghost"
+          ? 25 + 6 * wave + (61 + 7 * sin(v * 0.11)) * max(0, digit) ** 0.58
+          : contact === "fire"
+            ? 46 + 30 * wave + 12 * sin(v * 0.22 + t * 13)
+            : 39 + 21 * sin(v * 0.165) + 9 * cos(v * 0.24) + 4 * wave) *
+        reach *
+        sqrt(taper);
+      for (let u = 0; u < length; u++) {
+        const n = noise(this.seed + u + v * 211),
+          d = length - u + n * 2,
+          f = u / length;
+        if (contact === "ghost") {
+          const curl = sin(u * 0.068 + t * 4 + 0.026 * v) * 7 + u * 0.13;
+          const wisp = sin(u * 0.16 + v * 0.4 - t * 7);
+          const bone = digit > 0.9 && u > 18 && wisp + n * 0.31 > -0.63;
+          this.ink(
+            u,
+            v + curl,
+            bone ? 0xc5e2d4 : d < 6 || wisp > 0.6 ? 0x659692 : 0x382f4e,
+            (0.21 + n * 0.24 + 0.25 * f + 0.14 * wisp) * (1 - smooth(t, 0.45, 1.27) * n),
+          );
+        } else if (contact === "fire") {
+          const char = d + n * 6 + 7 * sin(0.39 * v + u * 0.17 - t * 11) - 19 * t;
+          const c =
+            d < 2
+              ? 0xffe29b
+              : char < 1
+                ? 0xff6814
+                : char < 7
+                  ? 0xc0320a
+                  : char < 14
+                    ? 0x701b10
+                    : n > 0.8
+                      ? 0x452220
+                      : 0x170e12;
+          this.ink(u, v, c, 0.64 + 0.33 * n);
+        } else {
+          const c =
+            d < 2
+              ? 0x1a260d
+              : d < 4 && n > 0.23
+                ? 0xd3d869
+                : d < 10
+                  ? 0x88932d
+                  : wave + n * 0.33 > 0.35
+                    ? 0x576620
+                    : 0x354211;
+          this.ink(u, v, c, 0.77 + n * 0.19);
+        }
+      }
+    }
+    if (contact === "slime")
+      for (let j = 0; j < 23; j++) {
+        const x = this.x(noise(j + 85) * 26 * reach, 120 * noise(j + this.seed) - 60);
+        const y = this.y(noise(j + 85) * 26 * reach, 120 * noise(j + this.seed) - 60);
+        const r = 1 + noise(j + 425) * 3;
+        this.spot(x, y, r + 0.8, 0x9ba738, 0.82);
+        this.spot(x, y - 0.5, r, 0x2b380c, 0.83);
+        this.pixel(x - r * 0.5, y - r * 0.5, 0xffffac);
+      }
+  }
+
+  private venom(reach: number) {
+    for (let j = 0; j < 2; j++) {
+      const v = j ? 21 : -21;
+      for (let k = 0; k < 10; k++) {
+        const a = k * 2.4 + j;
+        const len = (28 + noise(this.seed + k) * 32) * reach;
+        const dx = cos(a),
+          dy = sin(a);
         for (let i = 0; i < len; i++) {
-          const f = i / len,
-            n = noise(i + j * 137);
-          const v = (j * 33 + (side ? 68 : 41) * (f - 0.55) + sin(f * 5 + j) * 4) * reach;
-          const r = 0.6 + (1 - f) * (5 + 6 * k) * (0.68 + n * 0.54);
-          const lip = -r * (0.25 + 0.18 * sin(i * 0.28));
-          for (let b = -floor(r) - 1; b < r; b++) {
-            const edge = b - lip;
-            const col =
-              edge < -2
-                ? 0x5d0718
-                : edge < 0
-                  ? 0xa6141e
-                  : edge < 1 && n > 0.32
-                    ? n > 0.84
-                      ? 0xffdbc1
-                      : 0xff6248
-                    : edge < 2
-                      ? 0xce161a
-                      : 0x23010a;
-            this.pixel(px(i, v + b), py(i, v + b), col);
-          }
-          if (side && n > 0.938 && f < 0.74) {
-            const trail = (s.reduced ? 0 : smooth(t, 0.1, 0.92)) * (6 + noise(i + 15) * 29);
-            this.drop(px(i, v), py(i, v) + trail, 1.2 + noise(i + 14) * 2.5, trail);
-          }
+          const r = 1 - i / len,
+            drift = sin(i * 0.32 + k) * 2.4 + sin(i * 0.71) * 0.9;
+          const u = 30 + i * dx - drift * dy,
+            w = v + i * dy + drift * dx;
+          this.spot(this.x(u, w), this.y(u, w), r * 2.8, 0x261227, 0.8);
+          this.ink(u, w, 0xb4c437, 0.32 + r * 0.56);
         }
       }
-    } else if (contact === "bite") {
-      for (let j = 0; j < 12; j++) {
-        const a = (j % 6) * 0.46 - 1.15,
-          big = j % 6 === 1 || j % 6 === 4;
-        const u = (35 + 34 * sin(a)) * reach,
-          v = (j < 6 ? 1 : -1) * 51 * cos(a * 0.74) * reach;
-        const length = (big ? 23 : 10) * reach;
-        for (let i = 0; i < length; i++) {
-          const r = (big ? 6 : 3) * (1 - i / length);
-          for (let b = -floor(r) - 1; b <= r + 1; b++) {
-            const x = u + b - i * 0.27,
-              y = v - Math.sign(v) * i;
-            this.pixel(
-              px(x, y),
-              py(x, y),
-              b < -r ? 0xff9274 : b < -r * 0.45 ? 0xbe1a19 : b < r ? 0x30000a : 0x930b1a,
-            );
-          }
+      for (let i = -10; i < 19; i++) {
+        const n = noise(this.seed + 71 * j + i);
+        const w = v + (j ? 1 : -1) * (i * 0.31 - 0.013 * i * i);
+        const r = (4 + n * 2.6) * sqrt(1 - ((i - 4) / 15) ** 2);
+        for (let b = -floor(r) - 2; b < r + 2; b++) {
+          const c =
+            b < -r
+              ? 0x59631c
+              : b < 1 - r && n > 0.66
+                ? 0xd6ea76
+                : b < -r * 0.45
+                  ? 0x788435
+                  : b < r * 0.77
+                    ? 0x150919
+                    : 0x481729;
+          this.ink(i + 30, w + b, c, 0.78 + n * 0.22);
         }
       }
-    } else if (contact === "bruise") {
-      for (let j = 0; j < 94; j++) {
-        const a = j * 2.4,
-          r = sqrt(j) * 6 * reach;
-        this.spot(
-          px(4 + cos(a) * r, sin(a) * r),
-          py(4 + cos(a) * r, sin(a) * r),
-          4 + noise(j) * 12,
-          j % 4 ? 0x230916 : 0x6c1827,
-          0.86 - r * 0.008,
-        );
-      }
-    } else if (contact === "frost") {
-      for (let j = 0; j < 24; j++)
-        this.shard(
-          px(0, j * 6 - 72),
-          py(0, j * 6 - 72),
-          px(22 + noise(j) * 49 * reach, j * 8 - 96),
-          py(22 + noise(j) * 49 * reach, j * 8 - 96),
-          6,
-        );
-      return;
     }
-    for (let j = 0; j < (spike ? 74 : contact === "claw" ? 35 : 46) * k; j++) {
-      const a = noise(j + 70),
-        b = noise(j + 84),
+  }
+
+  private flecks(contact: Contact, t: number, reach: number, k: number, reduced: boolean) {
+    const pigment = pigments[contact];
+    const wet = pigment === blood || contact === "slime";
+    for (let j = 0; j < 56 * k; j++) {
+      const a = noise(j + this.seed),
+        b = noise(j + 84 + this.seed),
         c = noise(j + 900);
-      const u = reach * (6 + (spike ? 40 : 75) * a * a),
-        v = (b - 0.5) * (spike ? W : 158) * reach;
-      const r = (0.28 + 3.3 * c ** 4) * (contact === "slime" ? 2 : 1);
-      const dy =
-        (s.reduced ? 0 : 1) *
-        (spike ? min(150, 185 * t * t - 144 * t) * a : (0.25 + a) * min(t * t * 27, 61));
-      const x = px(u, v),
-        y = py(u, v) + dy;
-      if (!side && !spike && y > 69 && y < 155) continue;
-      if (spike && a > 0.61 && t < 0.4) {
-        const len = (y - H) * -(0.49 + 0.47 * c) * (1 - smooth(t, 0.13, 0.39)),
-          lean = noise(j + 62) - 0.5;
-        for (let i = 0; i < len; i++) {
-          const u = x + lean * i + sin(i * 0.19);
-          this.spot(u, y + i, 0.55 + i * 0.056, 0x810512);
-          this.pixel(u - 1, y + i, noise(j + i) > 0.77 ? 0xff8e6a : 0xce0e19);
-        }
-      }
-      if (r < 0.9) this.pixel(x, y, 0xec3732);
-      else this.drop(x, y, r, max(0, dy) * 0.8, contact === "slime");
-    }
-    if (rear) {
-      for (let j = 0; j < 2; j++)
-        for (let i = -23; i <= 23; i++) {
-          const y = H - 13 - j * 9 - abs(i) * 0.55;
-          for (let b = -3; b <= 3; b++) {
-            this.pixel(anchor + i, y + b, abs(b) > 1 ? 0x340207 : b === -1 ? 0xffb394 : 0xf32b18);
-          }
-        }
+      const u = (19 + 78 * a) * reach,
+        v = (b - 0.5) * 184;
+      const r = 0.4 + (contact === "slime" ? 5 : 2.4) * c ** 4;
+      const drift = reduced
+        ? 0
+        : contact === "spikes"
+          ? a * min(58, 160 * t * t - 125 * t)
+          : wet
+            ? (0.2 + a) * min(t * t * 21, 26)
+            : -min(31, t * 38) * a;
+      const x = this.x(u, v),
+        y = this.y(u, v) + drift;
+      if (abs(y - H * 0.5) < H * 0.21 && abs(x - W * 0.5) < W * 0.22) continue;
+      if (wet && r > 1.3) this.drop(x, y, r, min(max(0, drift), 13), contact === "slime");
+      else this.spot(x, y, r, j % 4 === 0 ? pigment.body : pigment.lip, 0.54 + c * 0.44);
     }
   }
   private critical(s: HurtState) {
