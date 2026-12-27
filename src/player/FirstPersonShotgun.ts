@@ -6,7 +6,7 @@ import type { ViewmodelMotion } from "./FirstPersonMotion";
 import type { DungeonMaterials } from "../world/MaterialLibrary";
 import { createPumpShotgun, batchPumpShotgunForRuntime } from "../world/ShotgunFactory";
 import { tagOwnedMaterialTextures, ThreeResourceDisposer } from "../world/ThreeResourceDisposer";
-import { shotgunRackPose } from "../game/Shotgun";
+import { shotgunRackPose, SHOTGUN_ZERO_DISTANCE } from "../game/Shotgun";
 
 const ease = THREE.MathUtils.smoothstep;
 export function createFirstPersonShotgun(materials?: DungeonMaterials) {
@@ -37,6 +37,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const lowerFlash = flash.clone();
   lowerFlash.name = "Lower muzzle flash";
   gun.lowerMuzzle.add(lowerFlash);
+  const muzzleOffset = new THREE.Vector3();
   const rack = shotgunRackPose(0);
   let camera: THREE.Camera | undefined;
   let shot = 0,
@@ -52,9 +53,19 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const pose = new THREE.Euler(0, 0, 0, "YXZ"),
     offset = new THREE.Quaternion();
   const resources = new ThreeResourceDisposer();
-  function poseGun(x: number, y: number, z: number, pitch: number, yaw: number, roll: number) {
+  function poseGun(x: number, y: number, z: number, pitch: number, yaw: number) {
+    // Zero the upper bore at 4.5 m, even when the viewmodel compresses near stone.
+    const range = SHOTGUN_ZERO_DISTANCE / root.scale.x + z;
+    const horizontal = Math.hypot(x, range);
+    const elevation =
+      Math.atan2(-y, horizontal) - Math.asin(gun.muzzle.position.y / Math.hypot(horizontal, y));
     root.position.set(x, y, z).multiplyScalar(root.scale.x);
-    root.quaternion.setFromEuler(pose.set(pitch, yaw, roll));
+    root.quaternion.setFromEuler(pose.set(elevation + pitch, Math.atan2(x, range) + yaw, 0));
+    muzzleOffset
+      .copy(gun.muzzle.position)
+      .applyQuaternion(root.quaternion)
+      .multiplyScalar(root.scale.x)
+      .add(root.position);
     if (camera) {
       root.position.applyQuaternion(camera.quaternion).add(camera.position);
       root.quaternion.premultiply(camera.quaternion);
@@ -67,6 +78,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   return {
     root,
     shellPort: gun.shellPort,
+    muzzleOffset,
     attach(view: THREE.Camera, scene: THREE.Object3D) {
       camera = view;
       scene.add(root);
@@ -78,7 +90,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       root.visible = show;
       detach(show);
       ignite(show);
-      if (show) poseGun(0.144, -0.142, -0.415, 0.048, 0.147, -0.1);
+      if (show) poseGun(0.134, -0.233, -0.59, 0, 0);
     },
     reset() {
       age = 2;
@@ -155,7 +167,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       gun.material.color.setScalar(gain);
       gun.support!.material.color.setScalar(gain);
       // Strike on the firing frame, then settle the shoulder before the muzzle.
-      const impact = 0.58 + 0.42 * ease(t, 0, 0.039);
+      const impact = ease(t, 0, 0.035);
       const kick =
         impact * (1 - ease(t, 0.075, 0.39)) - 0.106 * Math.sin(Math.PI * ease(t, 0.334, 0.5));
       const shoulder = impact * (1 - ease(t, 0.053, 0.535));
@@ -178,9 +190,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const down = m.lookDown ?? 0;
       const bend = rack.pumpSlide * (reduced ? 0 : 1);
       gun.support!.rotation.set(
-        -0.78 + 0.14 * bend + 0.13 * down,
-        0.12 - 0.06 * bend,
-        0.25 + 0.11 * bend + 0.05 * down,
+        -1.07 + 0.11 * bend,
+        -0.16 - 0.05 * bend,
+        0.095 + 0.08 * bend,
         "YXZ",
       );
       gun.bolt.position.z = 0.073 * rack.pumpSlide;
@@ -197,10 +209,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const fall = reduced ? 0 : Math.pow(ease(breakAge, 0.104, 0.208), 2);
       detach(split > 0);
       if (split > 0) gun.material.color.multiplyScalar(1 + 3 * split * (1 - fall));
-      gun.barrel.position.set(-0.023 * split, 0.11 * split - 0.48 * fall, -0.068 * split);
-      gun.barrel.rotation.set(0.084 * split - 0.69 * fall, 0.31 * split, 0);
-      gun.pump.position.set(0.12 * split, 0.09 * split - 0.49 * fall, gun.pump.position.z);
-      gun.pump.rotation.z = split * 1.74;
+      gun.barrel.position.set(-0.023 * split, 0.066 * split - 0.48 * fall, -0.068 * split);
+      gun.barrel.rotation.set(0.046 * split - 0.69 * fall, 0.31 * split, 0);
+      // Only the wood spins free. The left wrist lets go to its own side.
+      gun.slide.position.set(0.12 * split, 0.09 * split - 0.49 * fall, 0);
+      gun.slide.rotation.z = split * 1.74;
+      gun.support!.position.set(-0.12 * split, -0.11 * split, 0);
       gun.bolt.position.z += 0.042 * (split - fall);
       const spent = last || breakAge > 0 ? fall : 0;
       const reach = reduced ? 0 : draw;
@@ -215,45 +229,28 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
       poseGun(
-        0.27 +
-          0.091 * down +
-          0.028 * Math.sin(step) * slide +
-          m.swayYaw * 0.3 -
-          0.04 * inspect * rackWeight,
-        -0.196 +
+        0.134 -
+          0.089 * down +
+          0.024 * Math.sin(step) * slide +
+          m.swayYaw * 0.38 -
+          0.025 * inspect * rackWeight,
+        -0.233 -
+          0.042 * down +
           bob -
           0.38 * lower -
           dip +
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
-          0.014 * inspect * rackWeight,
-        -0.574 -
-          0.18 * reach +
-          0.17 * recoil +
+          0.006 * inspect * rackWeight +
+          m.swayPitch * 0.4,
+        -0.59 -
+          0.065 * reach +
+          0.126 * recoil +
           0.063 * lean -
-          0.041 * inspect * rackWeight +
+          0.018 * inspect * rackWeight +
           0.006 * tap,
-        -0.032 +
-          0.432 * recoil -
-          0.31 * lower -
-          0.22 * lean +
-          m.swayPitch -
-          0.018 * tap +
-          rack.pitch * rackWeight,
-        0.209 -
-          0.094 * down +
-          0.53 * reach +
-          0.23 * lean +
-          m.swayYaw +
-          0.1 * inspect * rackWeight +
-          0.036 * recoil,
-        -0.045 -
-          0.14 * down +
-          2 * m.swayYaw -
-          0.41 * lean -
-          0.38 * (m.slideDepth ?? 0) * motion +
-          0.05 * Math.sin(step) * slide +
-          (0.18 * inspect + rack.roll - 0.139 * recoil) * rackWeight,
+        0.169 * recoil - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
+        0.09 * reach + 0.021 * inspect * rackWeight + 0.012 * side * recoil,
       );
       age += dt;
       dry += dt;

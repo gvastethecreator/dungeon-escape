@@ -5,6 +5,8 @@ import { ITEM_RULES } from "./ItemRules";
  */
 
 export const SHOTGUN_SHELLS = 6;
+/** Distance where the upper barrel and visual trails meet the eye ray. */
+export const SHOTGUN_ZERO_DISTANCE = 4.5;
 /** Horizontal + vertical reach of one blast (meters). */
 export const SHOTGUN_RANGE = 9.2;
 /** Half-angle of the pellet cone (radians). ~18°. */
@@ -124,7 +126,6 @@ export interface ShotgunRackPose {
   dip: number;
   /** Extra pitch down (radians). */
   pitch: number;
-  roll: number;
   /** 0 rest, 1 pump fully back. */
   pumpSlide: number;
 }
@@ -134,12 +135,11 @@ export interface ShotgunRackPose {
  */
 export function shotgunRackPose(
   pumpSeconds: number,
-  out: ShotgunRackPose = { dip: 0, pitch: 0, roll: 0, pumpSlide: 0 },
+  out: ShotgunRackPose = { dip: 0, pitch: 0, pumpSlide: 0 },
 ): ShotgunRackPose {
   if (!Number.isFinite(pumpSeconds) || pumpSeconds <= 0.0001) {
     out.dip = 0;
     out.pitch = 0;
-    out.roll = 0;
     out.pumpSlide = 0;
     return out;
   }
@@ -149,10 +149,9 @@ export function shotgunRackPose(
   out.pumpSlide = pull - push;
   out.dip = smooth01((t - 0.15) / 0.17) - smooth01((t - 0.47) / 0.27);
   out.pitch = -0.058 * out.dip + 0.047 * push * (1 - smooth01((t - 0.58) / 0.19));
-  // Lift the port toward the eye and let each end of travel land.
+  // Let each end of travel land without rolling the receiver.
   const stop = Math.sin(Math.PI * smooth01((t - 0.319) / 0.092));
   out.pitch += 0.037 * stop;
-  out.roll = -0.43 * out.dip - 0.049 * stop;
   return out;
 }
 
@@ -266,6 +265,7 @@ export function shotgunAimRight(
 export function shotgunMuzzleWorldOrigin(
   eye: ShotgunVec3,
   aim: ShotgunVec3,
+  local: ShotgunVec3,
   out: ShotgunVec3 = { x: 0, y: 0, z: 0 },
 ): ShotgunVec3 {
   const length = Math.hypot(aim.x, aim.y, aim.z);
@@ -274,9 +274,13 @@ export function shotgunMuzzleWorldOrigin(
   const fz = length > 1e-6 ? aim.z / length : -1;
   const { x, y, z } = eye;
   const right = shotgunAimRight(aim, out);
-  out.x = x + fx * 0.48 + right.x * 0.043;
-  out.y = y + fy * 0.48 - 0.052;
-  out.z = z + fz * 0.48 + right.z * 0.043;
+  // Rebuild camera up from right x forward. The visual muzzle descends with
+  // the view, but combat always uses the eye ray through the reticle.
+  const rx = right.x,
+    rz = right.z;
+  out.x = x - fx * local.z + rx * local.x - rz * fy * local.y;
+  out.y = y - fy * local.z + (rz * fx - rx * fz) * local.y;
+  out.z = z - fz * local.z + rz * local.x + rx * fy * local.y;
   return out;
 }
 

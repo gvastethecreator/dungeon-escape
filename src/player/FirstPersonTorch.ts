@@ -202,20 +202,17 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   let speed = 0;
   let tuck = 0;
   let crouch = 0;
-  let down = 0;
+  let lowered = false;
+  let lowering = 0;
+  let equipped = false;
+  const lowerAxis = new THREE.Vector3(0.68, -0.69, 0.2);
+  const lowLight = new THREE.Vector3(0.42, -0.24, -0.54);
   const syncWorldPose = (): void => {
-    const aside = swing * motionScale;
-    // Turn around the shaft, keeping the thumb and fingers on their grip.
-    // Looking down brings the wrist back under the near shoulder.
-    hand.rotation.y = 0.19 - 1.18 * down;
+    // Blend out of the current dash or jump instead of adding a second swing.
+    const aside = THREE.MathUtils.lerp(swing * motionScale, 1, lowering);
     localPos.set(
-      restPosition.x -
-        0.073 * down +
-        bob.x * motionScale -
-        0.2 * tuck +
-        aside * (0.394 - 0.18 * tuck),
+      restPosition.x + bob.x * motionScale - 0.2 * tuck + aside * (0.394 - 0.18 * tuck),
       restPosition.y +
-        0.005 * down +
         bob.y * motionScale -
         inertia.landing +
         0.125 * tuck -
@@ -224,9 +221,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       restPosition.z + 0.31 * tuck + 0.043 * aside,
     );
     localEuler.set(
-      restEuler.x + 0.62 * down + inertia.pitch + 0.11 * aside,
+      restEuler.x + inertia.pitch + 0.11 * aside,
       restEuler.y + inertia.yaw - 0.24 * aside,
-      restEuler.z - 0.42 * down + bob.roll * motionScale - 0.49 * aside,
+      restEuler.z + bob.roll * motionScale - 0.49 * aside,
       "YXZ",
     );
     localQuat.setFromEuler(localEuler);
@@ -254,6 +251,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       syncWorldPose();
     },
     setVisible(visible: boolean): void {
+      if (!visible) equipped = false;
       grip.visible = visible;
       assembly.flame.visible = visible;
       for (const detail of assembly.flameDetails) detail.visible = visible;
@@ -295,10 +293,18 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       // Cancel only the inverse-square gain from that change in scale.
       hand.material.blendColor.setScalar(0.012 * compression * compression);
       motionScale = motion.motionScale;
-      down = motion.lookDown ?? 0;
+      // Different thresholds keep small pitch changes from reversing the gesture.
+      const down = motion.lookDown ?? 0;
+      if (down > 0.24) lowered = true;
+      else if (down < 0.12) lowered = false;
+      const dt = THREE.MathUtils.clamp(delta, 0, 0.05);
+      const target = lowered ? 1 : 0;
+      const step = equipped ? dt * 4.8 : 1;
+      lowering += THREE.MathUtils.clamp(target - lowering, -step, step);
+      equipped = true;
+      hand.visible = assembly.root.visible = lowering < 1;
       const rush = motion.dashing || motion.sliding;
       const goal = rush ? 1 : motion.grounded ? 0 : 0.21;
-      const dt = THREE.MathUtils.clamp(delta, 0, 0.05);
       const rate = rush ? 36 : 19;
       const damping = rush ? 0.9 : 0.7;
       // Exact damped oscillator step, including at low frame rates.
@@ -408,7 +414,12 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         .add(assembly.root.position)
         .multiply(grip.scale)
         .applyQuaternion(localQuat)
-        .add(localPos);
+        .add(localPos)
+        .lerp(lowLight, lowering);
+      // Only the visible mesh leaves the frustum. Keep the light at the hip.
+      if (lowering > 0) {
+        grip.translateOnAxis(lowerAxis, lowering * lowering);
+      }
     },
     dispose(): void {
       if (disposed) return;

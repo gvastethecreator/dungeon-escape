@@ -103,7 +103,12 @@ import {
 } from "../game/FrenzyCurse";
 import { CULL_BRAND_MIN_PHASE_VISIBILITY, tryConsumeCullBrand } from "../game/CullBrand";
 import { clampPhoenixCharges, hasPhoenixCharge } from "../game/PhoenixEgg";
-import { shotgunHitsEnemy, shotgunMuzzleWorldOrigin, tryFireShotgun } from "../game/Shotgun";
+import {
+  shotgunHitsEnemy,
+  shotgunMuzzleWorldOrigin,
+  tryFireShotgun,
+  SHOTGUN_ZERO_DISTANCE,
+} from "../game/Shotgun";
 import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
@@ -364,6 +369,7 @@ export class DungeonWorld {
     traction: 1,
   };
   private readonly shotDirection = new THREE.Vector3();
+  private readonly muzzleOffset = new THREE.Vector3();
   private readonly muzzle = new THREE.Vector3();
   private readonly impactPool: ShotgunImpact[] = Array.from({ length: 10 }, () => ({
     x: 0,
@@ -920,8 +926,12 @@ export class DungeonWorld {
     this.playerAirborne = isPlayerAirborneFromJumpHeight(state.jumpHeight);
   }
 
-  /** Latch this frame's movement input; `update` consumes the dash edge. */
-  setCombatInput(input: { dashStarted?: boolean; slideStarted?: boolean }): void {
+  /** Latch the dash edge and camera-local muzzle before firing. */
+  setCombatInput(
+    input: { dashStarted?: boolean; slideStarted?: boolean },
+    muzzleOffset: THREE.Vector3,
+  ): void {
+    this.muzzleOffset.copy(muzzleOffset);
     this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
 
@@ -1351,7 +1361,7 @@ export class DungeonWorld {
         if (aim && aimLength > 1e-6) direction.copy(aim).multiplyScalar(1 / aimLength);
         else direction.set(0, 0, -1);
         const hits = this.applyShotgunBlast(player, direction);
-        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzle);
+        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzleOffset, this.muzzle);
         // Keep the effect on the viewer's side of a wall at point blank range.
         if (this.shotRoom) {
           const distance = shotSurface(this.shotRoom, player, direction, 0.56, this.shotNormal);
@@ -1362,6 +1372,8 @@ export class DungeonWorld {
             muzzle.z = player.z + (muzzle.z - player.z) * scale;
           }
         }
+        // Hitscan already used the aim ray. Converge only the visible trails.
+        direction.multiplyScalar(SHOTGUN_ZERO_DISTANCE).add(player).sub(muzzle).normalize();
         this.blast.eye = player;
         this.blast.reduced = this.reducedMotion;
         this.blast.room = this.shotRoom;

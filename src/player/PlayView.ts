@@ -94,6 +94,9 @@ export class PlayView {
     this.hazardHitBoost = 1;
   }
 
+  get muzzleOffset() {
+    return this.shotgun.muzzleOffset;
+  }
   get shellPort() {
     return this.shotgun.shellPort;
   }
@@ -222,7 +225,7 @@ export class PlayView {
       const root = showTorch ? this.torch.root : this.shotgun.root;
       root.translateX(frame.itemReach * 0.125);
       root.translateY(-0.086 * frame.itemReach + 0.035 * frame.itemImpulse);
-      root.rotateZ(-0.14 * frame.itemReach);
+      if (showTorch) root.rotateZ(-0.14 * frame.itemReach);
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;

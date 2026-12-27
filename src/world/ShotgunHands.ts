@@ -98,7 +98,7 @@ export function forgedPiece(
   return mesh;
 }
 
-export function gauntlet(name: string) {
+export function gauntlet(name: string, sleeveLength = 0.17) {
   const material = forgedMaterial(glove.texture, "hands");
   preserveItemExposure(material);
   const hand = forgedPiece(name, glove.hand, material);
@@ -109,7 +109,7 @@ export function gauntlet(name: string) {
     const x = points.getX(i),
       y = points.getY(i);
     const tail = THREE.MathUtils.smoothstep(x - y, 0.5, 0.61);
-    points.setXY(i, x + tail * 0.115, y - tail * 0.17);
+    points.setXY(i, x + tail * 0.115, y - tail * sleeveLength);
   }
   hand.geometry.computeVertexNormals();
   return hand;

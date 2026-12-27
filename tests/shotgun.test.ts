@@ -196,7 +196,11 @@ describe("shotgun", () => {
       const dot = pellet.x * aim.x + pellet.y * aim.y + pellet.z * aim.z;
       expect(dot).toBeGreaterThanOrEqual(SHOTGUN_CONE_COS - 0.002);
     }
-    const muzzle = shotgunMuzzleWorldOrigin({ x: 2, y: 1.62, z: -3 }, aim);
+    const muzzle = shotgunMuzzleWorldOrigin({ x: 2, y: 1.62, z: -3 }, aim, {
+      x: 0.043,
+      y: -0.052,
+      z: -0.48,
+    });
     expect(muzzle.z).toBeLessThan(-3);
     expect(muzzle.x).toBeCloseTo(2.043, 5);
   });
@@ -280,6 +284,15 @@ describe("shotgun", () => {
       };
       shotgun.setVisible(true);
       shotgun.update(1 / 60, 0, motion, 0);
+      for (const lookDown of [1, 0]) {
+        shotgun.update(1 / 60, 0, { ...motion, lookDown }, 0);
+        const muzzle = shotgun.root.getObjectByName("Shotgun muzzle socket")!;
+        const origin = muzzle.getWorldPosition(new THREE.Vector3());
+        expect(origin.distanceTo(shotgun.muzzleOffset)).toBeLessThan(1e-6);
+        const bore = muzzle.getWorldDirection(new THREE.Vector3()).negate();
+        origin.addScaledVector(bore, (-4.5 - origin.z) / bore.z);
+        expect(Math.hypot(origin.x, origin.y)).toBeLessThan(1e-6);
+      }
       const rest = hand.getWorldPosition(new THREE.Vector3());
       shotgun.kick();
       shotgun.update(1 / 60, 0, motion, SHOTGUN_PUMP_SECONDS);

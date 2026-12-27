@@ -301,13 +301,14 @@ export class CastShadows {
   private projectRunner(target: Receiver, p: ControllerState, light: Emitter, strength: number) {
     const { x, z } = p.position;
     const cycle = (p.stridePhase / (2 * Math.PI)) % 1;
-    // The atlas has one eight-row bank per item, two poses on each row.
+    // The atlas has eight-row banks for empty, torch, level gun and lowered gun.
     let pose = 0;
     if (p.sliding) pose = 3;
     else if (!p.grounded) pose = 2;
     else if (p.slideDepth > 0.38) pose = 1;
     else if (p.moving) pose = p.sprinting ? 8 + Math.floor(cycle * 8) : 4 + Math.floor(cycle * 4);
-    const bank = this.held === "torch" ? 1 : this.held === "shotgun" ? 2 : 0;
+    const bank =
+      this.held === "shotgun" ? (p.lookPitch < -0.64 ? 3 : 2) : this.held === "torch" ? 1 : 0;
     const row = bank * 8 + (pose >> 1);
     const angle = p.lookYaw + Math.PI - Math.atan2(light.x - x, light.z - z);
     const col = ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8;
@@ -319,9 +320,9 @@ export class CastShadows {
       2.26,
       2.26,
       (col + (pose % 2) * 8) / 16,
-      (23 - row) / 24,
+      (31 - row) / 32,
       1 / 16,
-      1 / 24,
+      1 / 32,
       1,
       0,
       light,
