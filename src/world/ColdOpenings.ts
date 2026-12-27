@@ -24,6 +24,18 @@ export function coldOpenings(
     add(beam);
   }
 
+  // The main shaft faces the exit. Trace the two side galleries from
+  // the other side of the entry hall with smaller cracks over the jambs.
+  for (const door of dungeon.topology?.doorways ?? []) {
+    if (door.roomId !== dungeon.entranceRoomId) continue;
+    const { outDx: dx, outDy: dz } = door;
+    const forward =
+      dx * (dungeon.exit.x - dungeon.spawn.x) + dz * (dungeon.exit.y - dungeon.spawn.y);
+    if (forward !== 0) continue;
+    const p = gridToWorld(dungeon, door.cell, tile);
+    slit(p.x + 0.83 * dz, p.z - 0.83 * dx, Math.atan2(dx, dz) + 0.25);
+  }
+
   // Light opposite corners of the masonry, including the back a player
   // can reach by circling the gate without the keys.
   const exit = gridToWorld(dungeon, dungeon.exit, tile);
