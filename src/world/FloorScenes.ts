@@ -341,7 +341,7 @@ export function dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     const scene =
-      mood === "backrooms" && entry
+      mood === "backrooms"
         ? {
             bounds: [
               groups.fixture(place, variant, props, undefined, gridToWorld(dungeon, cell, tile)),

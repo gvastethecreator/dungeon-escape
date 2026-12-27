@@ -41,7 +41,8 @@ export function salvagePart(name: Piece): THREE.BufferGeometry {
 }
 
 type Arrangement = readonly [Piece, Piece, Piece, Piece];
-const entries: Record<DungeonMoodId, Arrangement> = {
+type SalvageMood = Exclude<DungeonMoodId, "backrooms">;
+const entries: Record<SalvageMood, Arrangement> = {
   ancient: ["bed", "hearth", "bag", "bowl"],
   ash: ["lintel", "hearth", "sacks", "boot"],
   molten: ["rocks", "hearth", "sacks", "shards"],
@@ -51,7 +52,6 @@ const entries: Record<DungeonMoodId, Arrangement> = {
   grim: ["altar", "candles", "bones", "shards"],
   sunken: ["planks", "roots", "bag", "shards"],
   verdant: ["altar", "roots", "candles", "bowl"],
-  backrooms: ["sacks", "planks", "bag", "spoon"],
   obsidian: ["altar", "candles", "bones", "spoon"],
 };
 const rooms: Record<Exclude<ScenePlace["kind"], "camp" | "arrival">, readonly Arrangement[]> = {
@@ -115,7 +115,7 @@ const rooms: Record<Exclude<ScenePlace["kind"], "camp" | "arrival">, readonly Ar
 export function abandonedPlace(
   batch: SceneGeometry,
   place: ScenePlace,
-  mood: DungeonMoodId,
+  mood: SalvageMood,
   variant: number,
   anchor: THREE.Matrix4,
   rng: SeededRandom,
@@ -125,7 +125,7 @@ export function abandonedPlace(
   const entry = kind === "arrival" || kind === "camp";
   const [primary, second, third, small] = entry ? entries[mood] : rooms[kind][variant % 3]!;
   const overgrown = mood === "fungal" || mood === "verdant";
-  const salvage: Record<DungeonMoodId, Piece> = {
+  const salvage: Record<SalvageMood, Piece> = {
     ancient: "shards",
     iron: "planks",
     fungal: "roots",
@@ -136,10 +136,8 @@ export function abandonedPlace(
     grim: "shards",
     verdant: "roots",
     obsidian: "shards",
-    backrooms: "bag",
   };
   const cover = salvage[mood];
-  const office = mood === "backrooms";
   const main: Piece = primary === "column" ? (kind === "workshop" ? "ladder" : "lintel") : primary;
   const companions: Piece[] = ["rocks", "sacks", "bag", "planks", "bones", "roots", "shards"];
   const contacts: { x: number; z: number; w: number; d: number; yaw: number }[] = [];
@@ -150,11 +148,6 @@ export function abandonedPlace(
     matrix = new THREE.Matrix4();
   function put(name: Piece, x: number, z: number, size: number, yaw: number, y = 0) {
     if (name === "column") name = "rocks";
-    if (
-      office &&
-      !["bag", "sacks", "planks", "boot", "bowl", "shards", "spoon", "ladder"].includes(name)
-    )
-      name = y > 0 ? "bowl" : x < 0 ? "sacks" : "bag";
     if (name === "ladder" && !againstWall) name = "planks";
     const g = salvagePart(name);
     pose.position.set(sign * x, y, z);
@@ -248,7 +241,7 @@ export function abandonedPlace(
     main === "watch" ? 0.94 : wide ? 1 : 0.95,
     wide ? Math.PI / 2 : rng.next() * 0.66 - 0.33,
   );
-  if (!office && second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
+  if (second === "candles" && main === "altar") put(second, x, z, 0.81, 0, h - 0.04);
   else if (second === "hearth") put(second, 0, 0, 1, 0.35);
   else
     put(

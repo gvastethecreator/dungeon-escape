@@ -121,14 +121,14 @@ const desks: Record<ScenePlace["kind"], Fixture> = {
   camp: "bench",
   barricade: "crates",
 };
-const leavings: Record<DungeonMoodId, readonly Piece[]> = {
+const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = {
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
   ash: ["rocks", "planks", "bones"],
   fungal: ["roots", "bones", "shards"],
   frost: ["sacks", "rocks", "bag"],
   verdant: ["roots", "shards", "planks"],
-  backrooms: ["bag", "planks", "sacks"],
+
   sunken: ["planks", "roots", "bowl"],
   obsidian: ["shards", "rocks", "bones"],
   molten: ["rocks", "shards", "sacks"],
@@ -158,7 +158,7 @@ export class RoomGroups extends SceneGeometry {
       const key =
         kind === "arrival" || kind === "vigil" || kind === "cell"
           ? "files"
-          : kind === "remains" || kind === "nest" || kind === "barricade"
+          : kind === "remains" || kind === "nest"
             ? "chair"
             : "desk";
       return this.furniture(key, variant, x, z, yaw, false);
@@ -284,10 +284,13 @@ export class RoomGroups extends SceneGeometry {
     this.furniture("chair", variant, x, z, yaw + variant * 0.67, true);
   }
   remnants(batch: SceneGeometry, x: number, z: number, yaw: number, index: number) {
+    if (this.mood === "backrooms") {
+      this.furniture("tray", index, x, z, yaw + index * 0.59, false);
+      return;
+    }
     const parts = leavings[this.mood];
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
-    const count = this.mood === "backrooms" ? 1 + (index % 2) : 3;
-    for (let j = 0; j < count; j++) {
+    for (let j = 0; j < 3; j++) {
       const g = salvagePart(parts[(index + j) % parts.length]!);
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());

@@ -24,7 +24,7 @@ export function officeDuct(parts: PlacedGeometry[], height: number) {
 
 // All dimensions are in metres. The same pieces go through the floor batch
 // and the map's static prop baker, so the drawers count towards the footprint.
-export type OfficePiece = "files" | "desk" | "chair" | "archive";
+export type OfficePiece = "files" | "desk" | "chair" | "archive" | "tray";
 export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePiece) {
   const root = new THREE.Group();
   const enamel = variant % 2 ? 0x9da993 : 0xd3c69f;
@@ -78,6 +78,25 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
       for (const sign of [-1, 1])
         panel(m.iron, dark, x + sign * 0.087, y - 0.036, front + 0.038, 0.022, 0.026, 0.053);
       panel(m.iron, 0xa7a18e, x, y - 0.036, front + 0.066, 0.196, 0.025, 0.021);
+    }
+  }
+  if (kind === "tray") {
+    // The missing in-tray, still full of unsorted mail.
+    panel(m.iron, dark, 0, 0.018, 0, 0.37, 0.036, 0.441);
+    for (const sign of [-1, 1])
+      panel(m.paintedSteel, enamel, sign * 0.18, 0.069, 0, 0.018, 0.132, 0.44);
+    panel(m.paintedSteel, enamel, 0, 0.074, -0.211, 0.367, 0.143, 0.021);
+    for (let i = 0; i < 4 + variant * 3; i++) {
+      panel(
+        m.ceramic,
+        i % 4 ? 0xe8dfc7 : 0xba8f46,
+        0,
+        0.043 + i * 0.014,
+        0.026 + i * 0.004,
+        0.249,
+        0.014,
+        0.344,
+      ).rotation.y = 0.12 * Math.sin(i * 3.54 + variant);
     }
   }
   if (kind === "files") files(4, 0, 0);
