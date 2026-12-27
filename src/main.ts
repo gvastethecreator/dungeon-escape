@@ -3889,8 +3889,6 @@ function stepRun(
       // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
       if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
-      if (worldUpdate.shotgunFire?.shells === 0 && world.spareShells === 0)
-        itemBreaks.queue("shell");
     }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
