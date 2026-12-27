@@ -77,8 +77,9 @@ export class PovPostFx {
   private readonly copyScene: THREE.Scene | null;
   private readonly fsCamera: THREE.OrthographicCamera | null;
   private readonly material: THREE.ShaderMaterial | null;
-  private icePass?: THREE.RawShaderMaterial;
+  private entryPass?: THREE.RawShaderMaterial;
   private pickupPass?: THREE.RawShaderMaterial;
+  private wavePass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
   private readonly mesh: THREE.Mesh | null;
@@ -651,24 +652,47 @@ export class PovPostFx {
       this.renderTsl(renderer, scene, camera);
       return;
     }
-    if (this.icePass) {
-      // Each column's fourth component is the age (-1 when inactive).
-      // Keep combinations with curses, keys, the gate or revival on the full pass.
-      const { afflictions, omens, impacts } = this.power;
-      const curses = afflictions.elements;
-      const full =
-        clock.y >= 0 ||
-        (clock.z !== 0 &&
-          (curses[3]! >= 0 ||
-            curses[7]! >= 0 ||
-            curses[11]! >= 0 ||
-            curses[15]! >= 0 ||
-            omens.elements[3]! >= 0 ||
-            impacts.elements[3]! >= 0 ||
-            impacts.elements[7]! >= 0));
-      this.mesh!.material = full ? this.material! : clock.z === 0 ? this.icePass : this.pickupPass!;
+    if (this.entryPass) {
+      this.mesh!.material = this.compositeMaterial();
     }
     this.renderGlsl(renderer, scene, camera);
+  }
+
+  private compositeMaterial(): THREE.ShaderMaterial {
+    const { clock, afflictions, omens, impacts, blessings, objects } = this.power;
+    const wave = clock.y >= 0;
+    if (clock.z !== 0) {
+      // Column w is the age, negative when inactive. Curses and key effects
+      // require the complete surface, including combinations with a rescue.
+      const a = afflictions.elements;
+      const hit = impacts.elements;
+      if (
+        a[3]! >= 0 ||
+        a[7]! >= 0 ||
+        a[11]! >= 0 ||
+        a[15]! >= 0 ||
+        omens.elements[3]! >= 0 ||
+        hit[3]! >= 0 ||
+        hit[7]! >= 0
+      )
+        return this.material!;
+      const b = blessings.elements;
+      // The rescue itself arms annihilation when its intake ends. Its pulse
+      // is already shaded by the wave; only a pre-existing charge needs both.
+      if (
+        b[3]! >= 0 ||
+        (b[7]! >= 0 && clock.y < 1) ||
+        b[11]! >= 0 ||
+        b[15]! >= 0 ||
+        hit[15]! >= 0 ||
+        (!wave && hit[11]! >= 0) ||
+        omens.elements[11]! >= 0 ||
+        objects.elements[3]! >= 0 ||
+        objects.elements[7]! >= 0
+      )
+        return wave ? this.material! : this.pickupPass!;
+    }
+    return wave ? this.wavePass! : this.entryPass!;
   }
 
   private renderTsl(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
@@ -745,7 +769,7 @@ export class PovPostFx {
   /** Scene compilation does not visit the two full-screen scenes. */
   async compileComposite(renderer: DungeonRenderer): Promise<void> {
     if (!renderer.compileAsync || this.programMode !== "glsl") return;
-    // Warm ice with the first frame. All passes share the live uniforms
+    // Warm the torch, ice and egg with the first frame. All passes share the live uniforms
     // (including CRT history) so switching passes never resets an effect.
     const active = this.material!;
     const shared = {
@@ -756,22 +780,27 @@ export class PovPostFx {
       depthTest: false,
       depthWrite: false,
     };
-    this.icePass = new THREE.RawShaderMaterial({ ...shared, defines: { PICKUPS: 1, ICE_ONLY: 1 } });
+    this.entryPass = new THREE.RawShaderMaterial({ ...shared, defines: { PICKUPS: 1, ENTRY: 1 } });
     this.pickupPass = new THREE.RawShaderMaterial({ ...shared, defines: { PICKUPS: 1 } });
-    this.mesh!.material = this.icePass;
-    await Promise.all([
+    this.wavePass = new THREE.RawShaderMaterial({
+      ...shared,
+      defines: { PICKUPS: 1, ENTRY: 1, WAVE: 1 },
+    });
+    this.mesh!.material = this.entryPass;
+    // Submit every independent link now. Waiting for the first two links
+    // before submitting the rest wastes the entire scene construction window.
+    const ready = Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
     ]);
-    // Queue pickups ahead of the expensive full shader, without blocking entry.
-    const pickups = new THREE.Mesh(this.geometry!, this.pickupPass);
-    const effects = new THREE.Mesh(this.geometry!, active);
-    void Promise.all([
-      renderer.compileAsync(pickups, this.fsCamera!),
-      renderer.compileAsync(effects, this.fsCamera!),
-    ]).catch((error: unknown) => {
+    void Promise.all(
+      [this.wavePass, this.pickupPass, active].map((material) =>
+        renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
+      ),
+    ).catch((error: unknown) => {
       console.warn("Power shader warmup failed", error);
     });
+    await ready;
   }
 
   /** Compile the scene for the same output target used by the live post pass. */
@@ -864,7 +893,8 @@ export class PovPostFx {
     }
     this.sceneTarget!.dispose();
     this.historyTargets!.forEach((target) => target.dispose());
-    this.icePass?.dispose();
+    this.entryPass?.dispose();
+    this.wavePass?.dispose();
     this.pickupPass?.dispose();
     this.material!.dispose();
     this.copyMaterial!.dispose();

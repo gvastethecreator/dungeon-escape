@@ -3,8 +3,8 @@ import { FIRE_GRAIN, fireGLSL, fireWGSL } from "./OrganicFire";
 import { mirrorSurface } from "./MirrorSurface";
 import { GRAIN_SCALE, INK_SIZE } from "./MapInk";
 
-// The entry shader only needs ice. Ordinary pickups also share a compact
-// shader so they can be ready before the much larger rescue and curse effects.
+// The entry shader covers ice, the torch, chest flashes and the egg.
+// Specialize WebGL only. WGSL uses the same unabridged surface.
 const worldSurface = (glsl: boolean) => /* glsl */ `
   float depth = readDepth(zMap, coord);
   vec4 projected = inverseVP * vec4(p * vec2(2.0,Y_SIGN), depth * Z_SCALE + Z_BIAS, 1.0);
@@ -57,7 +57,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     c += vec3(0.25,0.8,1.0)*(front*0.52+impulse*0.1)*relief;
 
   }
-  ${glsl ? "#ifndef PICKUPS" : ""}
+  ${glsl ? "#if !defined(PICKUPS) || defined(WAVE)" : ""}
   if(clock.y >= 0.0){
     vec3 offset=world-pyre;
     float reach=length(offset.xz);
@@ -161,7 +161,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     }
   }
   ${glsl ? "#endif" : ""}
-  ${glsl ? "#ifndef ICE_ONLY" : ""}
   if(clock.z > 0.0){
     float h = world.y;
     float low = 1.0-smoothstep(0.12,1.55,abs(h));
@@ -180,6 +179,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     vec2 joint = abs(fract(world.xz/2.4)-vec2(0.5))*2.4;
     float wall = (1.0-smoothstep(0.006,0.022,min(joint.x,joint.y)))*smoothstep(0.08,0.2,h);
     float masonry = max(paving,wall);
+    ${glsl ? "#ifndef ENTRY" : ""}
     if(blessings[0].w>=0.0){
       float age=blessings[0].w;
       vec3 delta=world-blessings[0].xyz;
@@ -447,6 +447,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       lit += frost*rock*rinse*(0.053+caustic*0.26)*(0.51+0.63*low);
       lit = mix(lit,readScene(beauty,coord+(water.zw-vec2(0.5))*0.009*motion),0.23*rinse);
     }
+    ${glsl ? "#endif" : ""}
     if(omens[3].w>=0.0 && ice<0.0 && fire<0.0){
       float t = omens[3].w;
       vec3 a = world-omens[3].xyz;
@@ -480,6 +481,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       lit *= 1.0-emberHold*spot*(0.34+0.62*flake)*(1.0-heat);
       lit += emberHold*spot*heat*(ember+gold*flake)*rock*0.86;
     }
+    ${glsl ? "#ifndef ENTRY" : ""}
     if(objects[0].w>=0.0){
       float t = objects[0].w;
       vec3 a = world-objects[0].xyz;
@@ -512,6 +514,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
         }
       }
     }
+    ${glsl ? "#endif" : ""}
     if(objects[2].w>=0.0){
       float t = objects[2].w;
       vec3 a = world-objects[2].xyz;
@@ -609,7 +612,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     vec3 gain = max(vec3(0.0),lit-c);
     c = min(c,lit)+gain/(vec3(1.0)+gain*1.43);
   }
-  ${glsl ? "#endif" : ""}
 `;
 
 // Both backends shade the same visible surface, including the view model.
@@ -638,7 +640,7 @@ ${fireGLSL}
   uniform vec4 uClock, uRelic, uEye;
   uniform vec3 uPyre;
   uniform mat4 uInverseVP,ublessings,uafflictions,uomens,uobjects,uimpacts,upaws,uGlassVP;
-  vec4 readTile(sampler2D tex,vec2 p){return texture2D(tex,fract(p));}
+  vec4 readTile(sampler2D tex,vec2 p){return textureLod(tex,fract(p),0.0);}
   float mist(sampler2D tex,vec2 p){
     vec2 u=p*256.0;
     vec2 a=(floor(u)+.5)/256.0;
@@ -649,7 +651,7 @@ ${fireGLSL}
   }
   float readInk(sampler2D tex,vec2 p){return texelFetch(tex,ivec2(p),0).r;}
   float readDepth(sampler2D tex,vec2 p){return texture2D(tex,p).r;}
-  vec3 readScene(sampler2D tex,vec2 p){return texture2D(tex,p).rgb;}
+  vec3 readScene(sampler2D tex,vec2 p){return textureLod(tex,p,0.0).rgb;}
   vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain, sampler2D inkTrail,
     vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts,mat4 paws,mat4 glassVP) {
     ${surface(true).replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replaceAll("Z_SCALE", "2.0").replaceAll("Z_BIAS", "-1.0")}
