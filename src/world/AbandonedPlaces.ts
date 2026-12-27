@@ -48,7 +48,7 @@ const entries: Record<DungeonMoodId, Arrangement> = {
   fungal: ["roots", "bones", "rocks", "bowl"],
   iron: ["ladder", "candles", "sacks", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
-  grim: ["bones", "candles", "lintel", "shards"],
+  grim: ["altar", "candles", "bones", "shards"],
   sunken: ["planks", "roots", "bag", "shards"],
   verdant: ["altar", "roots", "candles", "bowl"],
   backrooms: ["sacks", "planks", "bag", "spoon"],
