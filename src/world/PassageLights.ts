@@ -41,24 +41,28 @@ export function addPassageLights(
     );
   }
 
-  if (iron) return;
   const topology = dungeon.topology;
   if (!topology?.routes) return;
   for (const [index, route] of topology.routes.entries()) {
     const run = route.filter(({ x, y }) => topology.corridors[y * dungeon.width + x]);
     if (run.length < 2) continue;
-    const cell = run[Math.floor(run.length / 2)]!;
-    if (occupancy.hasAny(cell.x, cell.y, Bit.Hazard | Bit.Objective | Bit.Object | Bit.Solid))
-      continue;
-    const p = gridToWorld(dungeon, cell, tile);
-    const prev = run[Math.floor(run.length / 2) - 1]!;
-    const yaw = Math.atan2(cell.x - prev.x, cell.y - prev.y);
-    const side = (index + dungeon.seedHash) % 2 ? 1 : -1;
-    source(
-      p.x + side * 0.68 * Math.cos(yaw),
-      p.z - side * 0.68 * Math.sin(yaw),
-      yaw + Math.PI / 2,
-      8,
-    );
+    const middle = Math.floor(run.length / 2);
+    const seats = iron && run.length >= 5 ? [1, run.length - 2] : [middle];
+    let side = (index + dungeon.seedHash) % 2 ? 1 : -1;
+    for (const i of seats) {
+      const cell = run[i]!;
+      if (occupancy.hasAny(cell.x, cell.y, Bit.Hazard | Bit.Objective | Bit.Object | Bit.Solid))
+        continue;
+      const p = gridToWorld(dungeon, cell, tile);
+      const prev = run[i - 1]!;
+      const angle = Math.atan2(cell.x - prev.x, cell.y - prev.y);
+      source(
+        p.x + side * 0.68 * Math.cos(angle),
+        p.z - side * 0.68 * Math.sin(angle),
+        angle + Math.PI / 2,
+        iron ? 6.5 : 8,
+      );
+      side *= -1;
+    }
   }
 }
