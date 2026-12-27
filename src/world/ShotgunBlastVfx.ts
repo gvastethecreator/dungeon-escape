@@ -389,10 +389,17 @@ export class ShotgunBlastVfx {
       );
     }
   }
-  private scatter(p: Point, axis: Point, count: number, force: number, delay: number) {
+  private scatter(
+    p: Point,
+    axis: Point,
+    count: number,
+    force: number,
+    delay: number,
+    stone = true,
+  ) {
     const v = this.velocity;
     for (let i = 0; i < (this.reduced ? count * 0.4 : count); i++) {
-      const chip = i % 3 === 0;
+      const chip = stone && i % 3 === 0;
       v.set(this.random() - 0.5, this.random() - 0.28, this.random() - 0.5)
         .addScaledVector(axis, 0.57)
         .multiplyScalar(force * (0.6 + this.random()));
@@ -455,15 +462,8 @@ export class ShotgunBlastVfx {
         0.005 * i,
       );
     }
-    this.scatter(mouth, forward, 28, 8.2, 0);
-    this.emit(
-      "debris",
-      mouth,
-      v.copy(forward).multiplyScalar(16).addScaledVector(right, 1.7),
-      0.055,
-      0xcdb692,
-      0.46,
-    );
+    // Only hot sparks leave the muzzle. Stone chips belong at the impact.
+    this.scatter(mouth, forward, 18, 8.2, 0, false);
     for (const bit of this.pieces) {
       if ((bit.kind !== "smoke" && bit.kind !== "dust") || bit.age <= 0 || bit.age >= bit.life)
         continue;

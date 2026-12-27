@@ -23,7 +23,7 @@ const group = (name: string) => {
 // The hand sockets follow the axes of the grip openings in the posed gauntlets.
 export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
   const root = group("Pump-action shotgun");
-  const material = forgedMaterial(rustic.texture);
+  const material = forgedMaterial(rustic.texture, held);
   if (held) shadeHeldMetal(material);
   const stock = forgedPiece("Shotgun stock", rustic.stock, material);
   const barrel = forgedPiece("Receiver and barrel", rustic.barrel, material);

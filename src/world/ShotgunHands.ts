@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import { unzlibSync } from "three/addons/libs/fflate.module.js";
+import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
+import { requireTslBuilder } from "../systems/TslMaterialModules";
 import glove from "./gauntlet.json";
 
 // Meshy 7.5 and Tripo H3.5 meshes reduced in Blender. The packed buffers keep the synchronous
@@ -12,7 +14,28 @@ function bytes(encoded: string) {
   return view;
 }
 
-export function forgedMaterial(texture: string) {
+// A grazing reflection on the held steel only, independent of room exposure.
+export const STEEL_RIM = [0.055, 0.087, 0.14] as const;
+
+function heldGunMaterial(params: THREE.MeshStandardMaterialParameters) {
+  if (getShaderProgramModeRegistry().mode === "tsl") {
+    return requireTslBuilder<typeof import("./ShotgunHands.tsl").heldGunMaterialTsl>(
+      "shotgun-steel",
+    )(params);
+  }
+  const material = new THREE.MeshStandardMaterial(params);
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+       float grazing = 1.0 - saturate(dot(nonPerturbedNormal, normalize(vViewPosition)));
+       totalEmissiveRadiance += vec3(${STEEL_RIM.join(",")}) * metalnessFactor * grazing * grazing * grazing;`,
+    );
+  };
+  return material;
+}
+
+export function forgedMaterial(texture: string, heldGun = false) {
   // Three RGBA sheets sharing UVs. The third packs occlusion, roughness and metalness.
   const pixels = unzlibSync(bytes(texture));
   const length = pixels.length / 3;
@@ -29,7 +52,7 @@ export function forgedMaterial(texture: string) {
   map.colorSpace = THREE.SRGBColorSpace;
   const normalMap = sheet(length);
   const surface = sheet(2 * length);
-  const material = new THREE.MeshStandardMaterial({
+  const params = {
     map,
     normalMap,
     normalScale: new THREE.Vector2(0.64, 0.64),
@@ -38,7 +61,8 @@ export function forgedMaterial(texture: string) {
     aoMap: surface,
     metalness: 0.82,
     roughness: 1.2,
-  });
+  };
+  const material = heldGun ? heldGunMaterial(params) : new THREE.MeshStandardMaterial(params);
   tagOwnedMaterialTextures(material, [map, normalMap, surface]);
   return material;
 }

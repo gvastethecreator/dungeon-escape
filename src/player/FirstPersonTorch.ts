@@ -130,7 +130,6 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   // The palm sits directly under the point light inside the basket.
   // Attenuate both diffuse and specular light without recoloring the steel.
   hand.material.blendSrc = THREE.ConstantColorFactor;
-  hand.material.blendColor.setScalar(0.012);
   grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   const flameSize = assembly.flame.scale.clone();
@@ -281,7 +280,11 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     ): void {
       if (!grip.visible) return;
       tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
-      grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * (1 - 0.49 * tuck));
+      const compression = 1 - 0.49 * tuck;
+      grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * compression);
+      // The basket moves closer to the palm as the grip tucks against a wall.
+      // Cancel only the inverse-square gain from that change in scale.
+      hand.material.blendColor.setScalar(0.012 * compression * compression);
       motionScale = motion.motionScale;
       const rush = motion.dashing || motion.sliding;
       const goal = rush ? 1 : motion.grounded ? 0 : 0.21;
