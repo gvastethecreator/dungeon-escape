@@ -1,3 +1,4 @@
+import { ITEM_RULES } from "./ItemRules";
 /** Equipped wall-torch fuel clock. Pure for save/resume and gameplay tests. */
 
 import { isTimedSecondsActive, replaceTimedSeconds, tickTimedSeconds } from "./TimedSeconds";
@@ -26,7 +27,7 @@ export function activateHandTorch(durationSeconds = HAND_TORCH_DURATION_SECONDS)
 
 export function tickHandTorch(remainingSeconds: number, deltaSeconds: number): number {
   return tickTimedSeconds(remainingSeconds, deltaSeconds, {
-    maxSeconds: HAND_TORCH_DURATION_SECONDS,
+    maxSeconds: ITEM_RULES.fuelLimit,
   });
 }
 

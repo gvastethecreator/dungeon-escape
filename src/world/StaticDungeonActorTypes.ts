@@ -1,4 +1,5 @@
-import type { attachEye } from "./AncientScenery";
+import type { Supply } from "../game/ItemRules";
+import type { ChestEye } from "./ItemModels";
 import * as THREE from "three";
 
 import type { KeyId } from "../ui/copy";
@@ -25,7 +26,7 @@ export type ChestRewardKind =
   | "mirror-curse"
   | "spin-curse";
 
-export type StaticPickupKind = ChestRewardKind | "key";
+export type StaticPickupKind = ChestRewardKind | "key" | Supply;
 
 export interface StaticDoorActor {
   root: THREE.Group;
@@ -46,6 +47,9 @@ export interface StaticPickupActor {
   keyId?: KeyId;
   object: THREE.Object3D;
   collected: boolean;
+  reserved?: boolean;
+  pose?: number;
+  body?: THREE.Object3D;
   collectTime: number;
   /** Parent-local origin captured when the collect flourish starts. */
   collectOriginX: number;
@@ -94,7 +98,7 @@ export interface StaticPickupActor {
 }
 
 export interface StaticChestActor {
-  eye?: ReturnType<typeof attachEye>;
+  eye?: ChestEye;
   id: string;
   root: THREE.Group;
   lid: THREE.Group;

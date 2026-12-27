@@ -103,6 +103,8 @@ export class RunHud {
       annihilationPulse: from.annihilationPulseRemaining,
       cullBrand: from.cullBrandRemaining,
       shotgunShells: from.shotgunShells,
+      spareShells: world.spareShells,
+      shotgunEquipped: world.isShotgunEquipped,
       shotgunPumpRemaining: update?.shotgunPumpRemaining ?? this.shotgunPumpRemaining,
       fogClear: from.fogClearRemaining,
       mobility: from.mobilityBoostRemaining,

@@ -34,7 +34,15 @@ const PICKUP_SESSION_EFFECTS: Readonly<Partial<Record<SessionPickupKind, PickupS
     pickup: { label: COPY.pickup.cullBrand, cullBrand: true },
     flash: "event",
   },
+  shell: { pickup: { label: "Shell", supply: "shell" }, flash: "event", sessionChanged: true },
+  "shell-box": {
+    pickup: { label: "Shell Box", supply: "shell-box" },
+    flash: "event",
+    sessionChanged: true,
+  },
+  oil: { pickup: { label: "Oil", supply: "oil" }, flash: "event", sessionChanged: true },
   shotgun: {
+    sessionChanged: true,
     pickup: { label: COPY.pickup.shotgun, shotgun: true },
     flash: "event",
   },

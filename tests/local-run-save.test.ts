@@ -104,7 +104,17 @@ describe("local dungeon continue save", () => {
 
   test("round-trips resume clock, pose, and power timers", () => {
     const storage = memoryStorage();
-    const payload = resume();
+    const payload = resume({
+      handTorchRemaining: 28,
+      items: {
+        spare: 7,
+        load: 0.2,
+        oil: false,
+        firstChest: "first",
+        bitten: ["chest"],
+        collected: ["shell"],
+      },
+    });
     expect(writeLocalRunSave(state(), storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
     expect(loaded?.version).toBe(LOCAL_RUN_SAVE_VERSION);
@@ -238,6 +248,8 @@ describe("local dungeon continue save", () => {
       { annihilationPulseRemaining: 13.01 },
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
+      { handTorchRemaining: 30.1 },
+      { items: { spare: 13, load: 0, oil: true, bitten: [], collected: [] } },
     ]) {
       storage.setItem(
         LOCAL_RUN_SAVE_KEY,

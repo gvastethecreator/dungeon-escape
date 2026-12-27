@@ -1,5 +1,7 @@
 import { ancientItemModel, isAncientItem } from "./AncientItems";
 import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
+import { isSupply, type Supply } from "../game/ItemRules";
+import { supplyModel } from "./ItemModels";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
@@ -232,6 +234,8 @@ export interface StaticFireEffect {
   losOpen: boolean;
   losAge: number;
   /** Wall torch/lantern sconces the player can F-take into hand. */
+  itemPose?: number;
+  itemLift?: number;
   takeable?: boolean;
   /** True after the sconce flame was grabbed; stays extinguished. */
   taken?: boolean;
@@ -771,7 +775,7 @@ export class StaticDungeonScene {
       this.addMarkers(dungeon, mood, floorBuild.plan);
       yield;
       yield* prepareKeyAtlas(inlay[mood.id]);
-      this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
+      const placeSupplies = this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
       this.commitStaticContactShadows();
       yield;
       this.addAtmosphereProps(dungeon, floorBuild.plan);
@@ -780,6 +784,7 @@ export class StaticDungeonScene {
       // claimed its cell. The enlarged candidate pools still complete all 84
       // placements without trading away doors, objectives, or furniture.
       this.scatterBiomeSpriteProps(dungeon);
+      placeSupplies();
       yield;
       tintResidentLights(
         mood,
@@ -3512,7 +3517,7 @@ export class StaticDungeonScene {
     dungeon: DungeonData,
     keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
-  ): void {
+  ): () => void {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
     const rankedRooms = dungeon.rooms
       .filter((room) => room.role === "room")
@@ -3736,6 +3741,21 @@ export class StaticDungeonScene {
       )[0];
       placeFloor(kind, seat, freePowerPickups[index]);
     });
+    // Loose supplies float above otherwise empty cells. Reserving clearance here
+    // would change seeded dressing and subsequent enemy positions.
+    return () => {
+      const supplies = loot.freePickups.filter((p) => p.source === "supply");
+      if (!supplies.length) return;
+      const seats = pickSpreadSeats(
+        [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),
+        supplies.length,
+        dungeon.seedHash + 817,
+      );
+      supplies.forEach((s, i) => {
+        const cell = seats[i];
+        if (cell) this.addFloorPickup(dungeon, cell, s.kind, s.id);
+      });
+    };
   }
 
   private pendingPhoenixArmed = false;
@@ -3937,17 +3957,19 @@ export class StaticDungeonScene {
   private addFloorPickup(
     dungeon: DungeonData,
     cell: GridCell,
-    rewardKind: ChestRewardKind,
+    rewardKind: ChestRewardKind | Supply,
     stableId?: string,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
-    const item = this.createRewardObject(rewardKind);
+    const item = isSupply(rewardKind)
+      ? this.activeMood.id === "ancient" ? ancientItemModel(rewardKind) : supplyModel(rewardKind)
+      : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;
     if (stableId) item.userData.catalogKey = stableId;
-    const rewardScale = this.rewardScaleForKind(rewardKind, true);
+    const rewardScale = isSupply(rewardKind) ? 1 : this.rewardScaleForKind(rewardKind, true);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
     const baseY = rewardKind === "resolve" ? 0.42 : 0.48;
     item.position.set(world.x, baseY, world.z);
@@ -3973,7 +3995,7 @@ export class StaticDungeonScene {
       // pulls every free pickup to the player on the first frame.
       autoCollect: false,
     };
-    this.attachRewardSignals(reward, rewardKind, item);
+    if (!isSupply(rewardKind)) this.attachRewardSignals(reward, rewardKind, item);
     // Floor free powers keep lights live; flasks stay unlit for budget.
     if (reward.timeFreezeSignal) {
       reward.timeFreezeSignal.light.intensity = reward.timeFreezeSignal.baseIntensity * 0.85;

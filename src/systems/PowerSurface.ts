@@ -450,11 +450,14 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     if(omens[3].w>=0.0 && ice<0.0 && fire<0.0){
       float t = omens[3].w;
       vec3 a = world-omens[3].xyz;
-      // Intersect a vertical slice through the wick. Depth clips the plume
-      // at the lantern roof and at anything crossing in front of it.
-      if(t<2.64 && distance(eye.xz,omens[3].xz)<6.0){
-        vec2 axis=normalize(omens[3].xz-eye.xz+vec2(.0001));
-        float fraction=dot(omens[3].xz-eye.xz,axis)/max(.001,dot(ray.xz,axis));
+      // Restoring a lit torch can put the wick at the eye. Fade the smoke
+      // before its vertical slice fills the view or loses its facing axis.
+      vec2 toWick=omens[3].xz-eye.xz;
+      float rangeToWick=length(toWick);
+      if(t<2.64 && rangeToWick>.22 && rangeToWick<6.0){
+        vec2 axis=toWick/rangeToWick;
+        float forward=dot(ray.xz,axis);
+        float fraction=rangeToWick/max(rangeToWick,forward);
         vec3 wick=eye.xyz+fraction*ray-omens[3].xyz;
         float height=floor(wick.y*90.0)/90.0;
         float local=t-height*.89;
@@ -463,7 +466,10 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
         float plumeWidth=.018+.097*max(.0,height);
         float cloud=readTile(grain,vec2(x*1.8,height*.57-t*.54)).x;
         float smoke=(1.0-smoothstep(.11,.84,abs(x)/plumeWidth+.64*(cloud-.47)))*smoothstep(.01,.12,local);
-        smoke*=step(.0,height)*(1.0-smoothstep(1.0,1.56,height))*(1.0-smoothstep(.7,1.27,local))*step(fraction,1.015);
+        smoke*=smoothstep(.0,.055,wick.y)*(1.0-smoothstep(1.0,1.56,height))*(1.0-smoothstep(.7,1.27,local));
+        // Fade at the scene intersection in metres, including backward rays.
+        smoke*=smoothstep(.0,.12,forward-rangeToWick);
+        smoke*=smoothstep(.22,.76,rangeToWick)*(1.0-smoothstep(5.4,6.0,rangeToWick));
         lit=mix(lit,vec3(.081,.063,.051)+vec3(.24,.19,.16)*step(.54,cloud),smoke*.57);
         lit+=vec3(1.62,.43,.014)*smoke*.87*(1.0-smoothstep(.0,.32,t));
       }

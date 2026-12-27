@@ -359,6 +359,22 @@ describe("PlayRuntime", () => {
     });
   });
 
+  test("a bite costs twelve, stopping at one without spending the egg", () => {
+    const { runtime, world } = createRuntime();
+    runtime.load({ dungeon, mood, resolve: 18 });
+    for (const hp of [6, 1, 1]) {
+      world.updates.push(worldUpdate({ chestBite: true, phoenixCharges: 1 }));
+      const step = runtime.step({
+        delta: 0.016,
+        player,
+        atExit: false,
+        openGateLeadsToEscape: false,
+      });
+      expect(step.state.resolve).toBe(hp);
+      expect(step.effects.phoenixRevive).toBeUndefined();
+      expect(step.state.runMode).toBe("playing");
+    }
+  });
   test("keeps fatal damage ahead of an open exit in the same frame", () => {
     const { runtime, world } = createRuntime();
     runtime.load({ dungeon, mood });

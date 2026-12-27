@@ -1,3 +1,6 @@
+import { pickupSessionEffects } from "./game/PickupSessionEffects";
+import { RELICS } from "./game/ItemRules";
+import { ItemBreaks } from "./ui/ItemBreaks";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
@@ -141,7 +144,7 @@ type PlayHostRenderer = DungeonRenderer & {
   dispose(): void;
 };
 import { drawMinimap } from "./ui/drawMinimap";
-import { COPY } from "./ui/copy";
+import { COPY, keyLabel } from "./ui/copy";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui/minimapLayout";
 import { PlayRuntime } from "./game/PlayRuntime";
@@ -405,6 +408,7 @@ const compositeReady =
         (error: unknown) => ({ error }),
       ))
     : null;
+const itemBreaks = new ItemBreaks(audio);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -708,6 +712,7 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       gloomCurseRemaining: world.gloomCurseRemaining,
       swarmCurseActive: world.isSwarmCurseActive,
       cullBrandRemaining: world.cullBrandRemaining,
+      items: world.itemProgress,
       shotgunShells: world.shotgunShells,
       shotgunPumpRemaining: world.shotgunPumpRemaining,
       handTorchRemaining: world.handTorchRemaining,
@@ -2368,6 +2373,7 @@ async function activateDungeon(
   updateDashHud(1);
   playView.reset();
   powerMoment.reset();
+  if (!gateTransitionPending) itemBreaks.reset(world);
   runHud.resetQuest(state.quest.gateOpen);
   if (persistBuild) {
     domainBridge.setEngineMode(engineMode);
@@ -3373,6 +3379,8 @@ async function descendFloor(): Promise<DungeonRuntimeState> {
   const resume = captureLocalRunResume();
   if (!resume) return getRuntimeState();
   const domain = currentDomainSave();
+  itemBreaks.cross(world);
+  if (world.isShotgunEquipped) elements.sceneFade.classList.add("is-jammed");
   gateTransitionPending = true;
   try {
     await rebuildDungeonCovered(async () => {
@@ -3398,6 +3406,7 @@ async function descendFloor(): Promise<DungeonRuntimeState> {
       }
     });
   } finally {
+    elements.sceneFade.classList.remove("is-jammed");
     gateTransitionPending = false;
   }
   return getRuntimeState();
@@ -3471,13 +3480,23 @@ const locomotionModsScratch = {
 const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
-  playPickup: (pickup) => audio.playPickup(pickup),
+  playPickup: (pickup) => {
+    // Placeholder cues from the installed sound library.
+    if (pickup.kind === "oil") audio.play("torch");
+    else if (pickup.kind === "shell" || pickup.kind === "shell-box") audio.play("metal");
+    else audio.playPickup({ ...pickup, kind: pickup.kind });
+  },
   playGate: () => audio.playGate(world.getAudioFrame().gate),
-  showPickupFeedback,
+  showPickupFeedback: (label, flags) => {
+    if (!world.itemMotion.contact?.shown) showPickupFeedback(label, flags);
+  },
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
   playShotgunFire: (position, pump) =>
-    audio.playShotgunFire(position, { pump, last: world.shotgunShells === 0 }),
+    audio.playShotgunFire(position, {
+      pump,
+      last: world.shotgunShells === 0 && world.spareShells === 0,
+    }),
   playShotgunDry: (position) => {
     playView.dryShotgun();
     audio.playShotgunDry(position);
@@ -3583,6 +3602,7 @@ function stepRun(
   aimScratch.x = audioForward.x;
   aimScratch.y = audioForward.y;
   aimScratch.z = audioForward.z;
+  world.itemMotion.fov = camera.fov;
   world.setCombatInput(result);
   const step = playRuntime.step({
     delta,
@@ -3595,6 +3615,28 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    const held = world.itemMotion.hold;
+    if (held) {
+      const kind = held.pickup?.kind ?? "hand-torch";
+      const key = held.pickup?.keyId;
+      if (key) showPickupFeedback(keyLabel(key), { keyId: key });
+      else if (kind === "resolve")
+        showPickupFeedback(RELICS.resolve[0], { restoreResolve: true }, true);
+      else if (kind !== "key") {
+        const row = pickupSessionEffects(kind)?.pickup;
+        if (row) showPickupFeedback(row.label, row);
+      }
+      audio.playFootstep(
+        kind === "time-freeze" || kind === "oil"
+          ? "ice"
+          : kind === "key" || kind === "shotgun" || kind === "shell"
+            ? "metal"
+            : kind === "resolve"
+              ? "moss"
+              : "stone",
+        0.36,
+      );
+    }
     if (worldUpdate.collectedPickup?.kind === "resolve" && !REDUCED_MOTION_QUERY.matches) {
       elements.healthOrb.animate(
         [
@@ -3606,6 +3648,13 @@ function stepRun(
         ],
         800,
       );
+    }
+    // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
+    const spent = worldUpdate.collectedPickup?.kind;
+    if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if (worldUpdate.chestBite) {
+      audio.play("enemyAttack");
+      if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
     for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
@@ -3819,6 +3868,7 @@ function frame(now: number): void {
     if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
     else {
       world.applyPhoenixRevive(povPost.power.pyre);
+      itemBreaks.queue("phoenix-egg");
       audio.playPhoenixRevive(playerPosition);
       if (!reducedMotion) {
         playView.shake(0.64);
@@ -3955,21 +4005,30 @@ function frame(now: number): void {
     inWorld,
     result,
   );
+  itemBreaks.frame(frameDelta, world, handsActive, gateTransitionPending);
+  const jam = gateTransitionPending && itemBreaks.breakAge > 0;
   playView.update({
     delta,
     seconds: now * 0.001,
     active: simulationActive || deathBlood.falling,
-    handsActive: handsActive || deathBlood.falling,
+    handsActive: handsActive || deathBlood.falling || jam,
     drop: deathBlood.torchDrop,
     torchLanding: handLight,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
+    itemReach: world.itemMotion.hands,
+    itemImpulse: world.itemMotion.impulse,
     torchFuel: world.handTorchRemaining,
     torchWall,
     lantern: lanternMul,
-    shotgunEquipped: world.isShotgunEquipped,
+    shotgunEquipped: world.isShotgunEquipped || jam,
+    shotgunBreakAge: jam
+      ? itemBreaks.breakAge
+      : world.isShotgunEquipped && !world.shotgunShells && !world.spareShells
+        ? Math.max(0, 0.21 - world.shotgunPumpRemaining)
+        : 0,
     shotgunShells: world.shotgunShells,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,

@@ -1,3 +1,6 @@
+import { ITEM_RULES } from "../game/ItemRules";
+import { isFlatPickup } from "./ItemShape";
+import { setPickupDormant } from "./ItemFactory";
 /**
  * Chest lid damp and reward reveal animation.
  * Open intent and nearest selection stay in the Play facade.
@@ -9,8 +12,7 @@ import type { StaticChestActor } from "./StaticDungeonScene";
 
 export const CHEST_OPEN_DAMP = 7.5;
 export const CHEST_CLOSE_DAMP = 5;
-const SHOTGUN_REVEAL_SECONDS = 1.42;
-export const CHEST_REVEAL_SECONDS = 0.52;
+export const CHEST_REVEAL_SECONDS = 0.45;
 export const CHEST_LID_OPEN_RADIANS = -1.18;
 /** The reward starts on the bed of the chest, below the lid, and rises this far. */
 export const CHEST_REWARD_RISE = 0.8;
@@ -28,6 +30,7 @@ export function updateChestPresentation(
   chest: StaticChestActor,
   delta: number,
   viewer?: THREE.Vector3Like,
+  reduced = false,
 ): void {
   const elapsed = chest.reward.revealTime + delta;
   // Hold the latch under tension, then let the hinge catch and rebound.
@@ -50,24 +53,19 @@ export function updateChestPresentation(
   if (!chest.opened || chest.reward.available || chest.reward.collected) return;
   chest.reward.revealTime += delta;
   const signal = chest.reward.shotgunSignal;
-  const reveal = THREE.MathUtils.clamp(
-    chest.reward.revealTime / (signal ? SHOTGUN_REVEAL_SECONDS : CHEST_REVEAL_SECONDS),
-    0,
-    1,
-  );
+  const reveal = THREE.MathUtils.clamp(chest.reward.revealTime / CHEST_REVEAL_SECONDS, 0, 1);
   const eased = 1 - Math.pow(1 - reveal, 3);
   // Keep visible so PointLights on power rewards stay in the fixed light count.
   chest.reward.object.visible = true;
   // Slow start: the lid must be out of the way first.
-  const rise = signal
-    ? THREE.MathUtils.smoothstep(reveal, 0.105, 0.56)
-    : THREE.MathUtils.smoothstep(reveal, 0.32, 0.85);
+  const rise = reduced ? 1 : THREE.MathUtils.smoothstep(reveal, 0.17, 1);
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
   if (signal) {
     const item = chest.reward.object;
     if (viewer)
       item.rotation.y =
-        Math.atan2(viewer.x - item.position.x, viewer.z - item.position.z) + 0.37 * (1 - rise);
+        Math.atan2(viewer.x - item.position.x, viewer.z - item.position.z) +
+        (reduced ? 0 : 0.37 * (1 - rise));
     signal.light.position.set(0, 0.8 - 1.31 * rise, 0.32);
     signal.light.intensity =
       THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
@@ -76,11 +74,9 @@ export function updateChestPresentation(
     const p = chest.reward.object.position;
     chest.reward.object.rotation.y =
       Math.atan2(viewer.x - p.x, viewer.z - p.z) +
-      (chest.reward.kind === "clarity" || chest.reward.kind === "phoenix-egg"
-        ? 0
-        : -2.12 + 2.01 * rise);
-    swayLiquid(chest.reward.object, elapsed);
-    if (chest.reward.kind === "phoenix-egg") {
+      (reduced || isFlatPickup(chest.reward.object) ? 0 : -2.12 + 2.01 * rise);
+    if (!reduced) swayLiquid(chest.reward.object, elapsed);
+    if (!reduced && chest.reward.kind === "phoenix-egg") {
       const core = chest.reward.object.getObjectByName("Phoenix egg core");
       if (core) {
         core.position.y = 0.47 + 0.044 * Math.sin(elapsed * 16);
@@ -96,7 +92,7 @@ export function updateChestPresentation(
     .multiplyScalar(
       CHEST_REWARD_START_SCALE +
         rise * (1 - CHEST_REWARD_START_SCALE) +
-        Math.sin(reveal * Math.PI) * 0.08 * rise,
+        (reduced ? 0 : Math.sin(reveal * Math.PI) * 0.08 * rise),
     );
   if (chest.reward.timeFreezeSignal) {
     chest.reward.timeFreezeSignal.light.intensity =
@@ -113,6 +109,12 @@ export function updateChestPresentation(
   if (chest.reward.cullBrandSignal) {
     chest.reward.cullBrandSignal.light.intensity =
       chest.reward.cullBrandSignal.baseIntensity * eased;
+  }
+  if (chest.eye?.bitten) {
+    const drop = chest.eye.drop;
+    drop.visible = rise > 0.36;
+    drop.position.set(0, chest.reward.object.position.y + 0.08, 0.27);
+    drop.scale.setScalar(0.52 * rise);
   }
   if (reveal >= 1) {
     chest.reward.available = true;
@@ -137,4 +139,38 @@ export function swayLiquid(vessel: THREE.Object3D, time: number) {
   if (liquid)
     liquid.rotation.z =
       0.24 * Math.sin(15 * (time - 0.18)) * Math.exp(-2.8 * Math.max(0, time - 0.36));
+}
+
+/** Return a hit only on the closing edge, before starting ordinary reward motion. */
+export function advanceBite(chest: StaticChestActor, delta: number, reduced: boolean) {
+  const eye = chest.eye;
+  if (!eye || eye.age < 0) return false;
+  eye.age += delta;
+  const t = eye.age;
+  const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
+  if (hit) eye.bitten = true;
+  eye.eye.visible = !eye.bitten;
+  eye.lower.visible = eye.fangs.visible = t > 0.108 && !eye.bitten;
+  const ease = THREE.MathUtils.smoothstep;
+  chest.openness =
+    (reduced ? 0.35 : 0.94) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
+  chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chest.openness;
+  chest.runtimeBatch?.updateLidMatrix();
+  if (t >= ITEM_RULES.rewardAt) {
+    eye.age = -1;
+    revealReward(chest);
+  }
+  return hit;
+}
+
+export function revealReward(chest: StaticChestActor) {
+  setPickupDormant(chest.reward.object, false);
+  beginChestRewardReveal(chest);
+}
+export function openChest(chest: StaticChestActor) {
+  chest.opened = true;
+  chest.reward.autoCollect = true;
+  if (chest.eye?.eye.visible) {
+    chest.eye.age = 0;
+  } else revealReward(chest);
 }

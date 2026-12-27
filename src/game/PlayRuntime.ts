@@ -1,3 +1,4 @@
+import { ITEM_RULES, type ItemProgress } from "./ItemRules";
 import {
   applyWorldUpdate,
   createRunSession,
@@ -34,6 +35,7 @@ export interface PlayWorldUpdate extends Omit<
   collectedPickup: { kind: PlayPickupKind; position?: unknown } | null;
   /** Player entered the open gate. The host decides whether this map is the final escape. */
   gateDescent: boolean;
+  chestBite?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends Pl
     interactPressed?: boolean,
     firePressed?: boolean,
     aim?: { x: number; y: number; z: number },
+    resolve?: number,
   ): TWorldUpdate;
   restoreSession(foundKeyIds: readonly KeyId[]): void;
   restoreRuntimeProgress(
@@ -82,6 +85,7 @@ export interface PlayRuntimeProgress {
     gloomCurseRemaining?: number;
     swarmCurseActive?: boolean;
     cullBrandRemaining?: number;
+    items?: ItemProgress;
     shotgunShells?: number;
     shotgunPumpRemaining?: number;
     handTorchRemaining?: number;
@@ -251,7 +255,15 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
       input.interactPressed,
       input.firePressed,
       input.aim,
+      this.session.resolve,
     );
+    // Resolve ambient damage first. The bite cannot spend the Phoenix charge.
+    if (worldUpdate.chestBite) {
+      worldUpdate.damage += Math.max(
+        0,
+        Math.min(ITEM_RULES.biteDamage, this.session.resolve - worldUpdate.damage - 1),
+      );
+    }
     this.gameplayClockMs += delta * 1_000;
     const effects = applyWorldUpdate(
       this.session,

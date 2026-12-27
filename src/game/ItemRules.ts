@@ -20,7 +20,7 @@ export const ITEM_RULES = {
 export const SUPPLIES = ["shell", "shell-box", "oil"] as const;
 export type Supply = (typeof SUPPLIES)[number];
 export function isSupply(kind: string): kind is Supply {
-  return SUPPLIES.some((s) => s === kind);
+  return kind === "shell" || kind === "shell-box" || kind === "oil";
 }
 
 // Independent stream: adding supplies never changes an existing roll.
@@ -34,10 +34,16 @@ export function planSupplies(seed: string, first: boolean): Supply[] {
   return kinds;
 }
 
-export function eyeSeats(seed: string, seats: readonly { id: string; reward: { kind: string } }[]) {
+export function eyeSeats(
+  seed: string,
+  seats: readonly { id: string; reward: { kind: string } }[],
+  mapIndex: number,
+) {
   const rng = createSeededRandom(seed + ":eyes");
   const pool = seats.filter((s) => !s.reward.kind.endsWith("-curse"));
-  const count = Math.min(pool.length, Math.round(seats.length * ITEM_RULES.eyes));
+  // Campaign index is zero-based. After Frost, add one possible eye per map.
+  const cap = mapIndex === 0 ? 0 : Math.max(1, mapIndex - 1);
+  const count = Math.min(cap, pool.length, Math.round(seats.length * ITEM_RULES.eyes));
   const ids: string[] = [];
   for (let i = 0; i < count; i++) ids.push(pool.splice(rng.integer(0, pool.length - 1), 1)[0]!.id);
   return ids;
@@ -47,8 +53,9 @@ export interface ItemProgress {
   spare: number;
   load: number;
   oil: boolean;
-  phoenixPulse?: boolean;
   firstChest?: string;
+  seen?: string[];
+  reserved?: string[];
   bitten: string[];
   collected: string[];
 }
@@ -65,8 +72,9 @@ export function validItems(value: unknown): value is ItemProgress {
     item.load >= 0 &&
     item.load <= ITEM_RULES.loadSeconds &&
     typeof item.oil === "boolean" &&
-    (item.phoenixPulse === undefined || typeof item.phoenixPulse === "boolean") &&
     (item.firstChest === undefined || typeof item.firstChest === "string") &&
+    (item.seen === undefined || ids(item.seen)) &&
+    (item.reserved === undefined || ids(item.reserved)) &&
     ids(item.bitten) &&
     ids(item.collected)
   );

@@ -540,10 +540,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 575,
         ceilingTiles: 721,
         hazardTiles: 4,
-        pickups: 26,
+        pickups: 29,
         beams: 7,
         lights: 12,
-        props: 162,
+        props: 165,
       });
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
@@ -595,10 +595,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 520,
         ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 39,
+        pickups: 42,
         beams: 5,
         lights: 12,
-        props: 168,
+        props: 171,
       });
       expect(backrooms.solidCells.size).toBe(24);
       expect(backrooms.solidColliders).toHaveLength(24);
@@ -677,12 +677,29 @@ describe("StaticDungeonScene", () => {
         enemies: 6,
         difficultyLevel: 1,
         hazardTiles: 4,
-        pickups: 26,
+        pickups: 29,
         beams: 7,
         lights: 12,
-        props: 162,
+        props: 165,
         reserveEnemies: 35,
       });
+      const floor = world.getActiveFloorRuntime()!;
+      expect(
+        floor.pickups
+          .filter((p) => p.kind === "shell" || p.kind === "shell-box")
+          .map((p) => p.kind),
+      ).toEqual(["shell", "shell", "shell-box"]);
+      const [safe, trap] = floor.chests.filter((c) => c.eye);
+      const at = (chest: typeof safe) => chest!.root.position.clone().setY(1.54);
+      world.update(0.016, at(safe), false, true);
+      expect(safe!.opened).toBe(true);
+      expect(safe!.eye!.eye.visible).toBe(false);
+      world.update(0.016, at(trap), false);
+      expect(trap!.eye!.eye.visible).toBe(true);
+      world.update(0.016, at(trap), false, true);
+      expect(world.update(0.34, at(trap), false).chestBite).toBe(true);
+      const items = world.itemProgress;
+      expect(items.bitten).toEqual([trap!.id]);
       expect(world.getSolidCells()).toHaveLength(19);
       expect(world.getSolidColliders()).toHaveLength(19);
     } finally {

@@ -9,7 +9,7 @@ import { shotgunRackPose } from "../game/Shotgun";
 const ease = THREE.MathUtils.smoothstep;
 export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const gun = createPumpShotgun(materials, true);
-  batchPumpShotgunForRuntime(gun);
+  const detach = batchPumpShotgunForRuntime(gun)!;
   const root = new THREE.Group();
   root.name = "First-person shotgun";
   root.add(gun.root);
@@ -68,6 +68,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     },
     setWarmupVisible(show: boolean) {
       root.visible = show;
+      detach(show);
       ignite(show);
       if (show) poseGun(0.144, -0.142, -0.415, 0.048, 0.147, -0.1);
     },
@@ -104,6 +105,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       reduced = false,
       warmth = 0,
       exposure = 1,
+      breakAge = 0,
     ) {
       const motion = reduced ? 0 : m.motionScale;
       const t = age;
@@ -165,7 +167,17 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       slide += (pace - slide) * smooth;
       const draw = 1 - ease(raise, 0, 0.46);
       const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
-      const spent = last && pumpSeconds > 0 ? 1 - ease(pumpSeconds, 0, 0.205) : 0;
+      // The breech catches before the keepers release. The gate fade is only 180 ms.
+      const split = reduced ? 0 : ease(breakAge, 0.006, 0.069);
+      const fall = reduced ? 0 : Math.pow(ease(breakAge, 0.104, 0.208), 2);
+      detach(split > 0);
+      if (split > 0) gun.material.color.multiplyScalar(1 + 3 * split * (1 - fall));
+      gun.barrel!.position.set(-0.023 * split, 0.11 * split - 0.48 * fall, -0.068 * split);
+      gun.barrel!.rotation.set(0.084 * split - 0.69 * fall, 0.31 * split, 0);
+      gun.bands!.position.set(0.12 * split, 0.09 * split - 0.49 * fall, 0);
+      gun.bands!.rotation.z = split * 1.74;
+      gun.bolt.position.z += 0.042 * (split - fall);
+      const spent = last || breakAge > 0 ? fall : 0;
       const reach = reduced ? 0 : draw;
       const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241) + spent;
       const bob = 0.006 * Math.sin(seconds * 2.5) * motion + 0.013 * Math.cos(step * 2) * slide;

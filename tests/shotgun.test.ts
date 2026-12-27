@@ -302,6 +302,32 @@ describe("shotgun", () => {
     restoreRunPowerRuntime(powers, { shotgunShells: 2, shotgunPumpRemaining: 0.4 });
     expect(powers.shotgun.shells).toBe(2);
     expect(powers.shotgun.pumpSeconds).toBe(0.4);
+    const gun = powers.shotgun;
+    restoreShotgun(gun, 0);
+    applyPickupToRunPowers(powers, "shell");
+    applyPickupToRunPowers(powers, "shell-box");
+    tickShotgun(gun, 5);
+    expect(gun.spare).toBe(5);
+    expect(isShotgunOn(powers)).toBe(false);
+    activateShotgun(gun);
+    expect(tryFireShotgun(gun)).toBe(true);
+    tickShotgun(gun, SHOTGUN_PUMP_SECONDS + 0.34);
+    expect(gun.shells).toBe(5);
+    expect(tryFireShotgun(gun)).toBe(true);
+    tickShotgun(gun, SHOTGUN_PUMP_SECONDS + 0.35);
+    expect(gun.shells).toBe(4);
+    tickShotgun(gun, 0.12);
+    expect([gun.shells, gun.spare]).toEqual([5, 4]);
+    tickShotgun(gun, 3);
+    expect([gun.shells, gun.spare]).toEqual([6, 3]);
+    restoreShotgun(gun, 1, 0, 1);
+    tryFireShotgun(gun);
+    tickShotgun(gun, SHOTGUN_PUMP_SECONDS);
+    expect(isShotgunEquipped(gun)).toBe(true);
+    tickShotgun(gun, 0.47);
+    expect([gun.shells, gun.spare]).toEqual([1, 0]);
+    for (let i = 0; i < 4; i++) applyPickupToRunPowers(powers, "shell-box");
+    expect(gun.spare).toBe(12);
   });
 
   test("offense pool includes the shotgun without adding a chest slot", () => {

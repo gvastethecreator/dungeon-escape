@@ -54,6 +54,7 @@ let pickupFeedbackAnimation: Animation | null = null;
 export function showPickupFeedback(
   label: string,
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
+  preview = false,
 ): void {
   const feedback = projectPickupFeedback(flags);
   elements.pickupFeedbackText.textContent = label;
@@ -81,8 +82,6 @@ export function showPickupFeedback(
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
     REDUCED_MOTION.matches ? reducedFrames : slideFrames,
     {
-      // Let the slowest key (iron, 1144 ms) clear the view before its name appears.
-      delay: feedback.kind === "key" ? 1200 : 0,
       duration: 1200,
       easing: "steps(10, end)",
       fill: "both",
@@ -93,7 +92,7 @@ export function showPickupFeedback(
     () => elements.pickupFeedback.classList.remove("is-active"),
     { once: true },
   );
-  if (feedback.restoreResolve) {
+  if (feedback.restoreResolve && !preview) {
     elements.playVitals.classList.remove("is-restored");
     void elements.playVitals.offsetWidth;
     elements.playVitals.classList.add("is-restored");

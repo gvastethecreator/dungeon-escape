@@ -1,3 +1,4 @@
+import { ITEM_RULES, type ItemProgress } from "./ItemRules";
 import type { KeyId } from "../ui/copy";
 import type { FloorExplorationRestore, FloorExplorationSnapshot } from "./FloorExploration";
 import type { LocalRunResumeState } from "./LocalRunSave";
@@ -35,6 +36,7 @@ export interface RunResumeCaptureInput {
     readonly gloomCurseRemaining: number;
     readonly swarmCurseActive: boolean;
     readonly cullBrandRemaining: number;
+    readonly items?: ItemProgress;
     readonly shotgunShells: number;
     readonly shotgunPumpRemaining: number;
     readonly handTorchRemaining: number;
@@ -105,6 +107,7 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     gloomCurseRemaining: input.world.gloomCurseRemaining,
     swarmCurseActive: input.world.swarmCurseActive,
     cullBrandRemaining: input.world.cullBrandRemaining,
+    items: input.world.items,
     shotgunShells: input.world.shotgunShells,
     shotgunPumpRemaining: input.world.shotgunPumpRemaining,
     handTorchRemaining: input.world.handTorchRemaining,
@@ -156,6 +159,7 @@ export function planRunResumeRestore(
         gloomCurseRemaining: resume.gloomCurseRemaining,
         swarmCurseActive: resume.swarmCurseActive,
         cullBrandRemaining: resume.cullBrandRemaining,
+        items: resume.items,
         shotgunShells: resume.shotgunShells,
         shotgunPumpRemaining: resume.shotgunPumpRemaining,
         handTorchRemaining: resume.handTorchRemaining,
@@ -174,7 +178,7 @@ export function planRunResumeRestore(
 
 /**
  * Restore plan for crossing a gate into the next map. The run clock, resolve,
- * difficulty clock, equipment and timed powers continue; the objective starts
+ * difficulty clock, reserves and timed powers continue; the objective starts
  * again at the next spawn with no keys and no per-floor reveal state.
  */
 export function planGateDescentRestore(
@@ -188,6 +192,19 @@ export function planGateDescentRestore(
 ): RunResumeActivationPlan {
   const resetResume: LocalRunResumeState = {
     ...resume,
+    shotgunShells: 0,
+    shotgunPumpRemaining: 0,
+    items: {
+      spare: Math.min(
+        ITEM_RULES.spareLimit,
+        (resume.items?.spare ?? 0) + (resume.shotgunShells ?? 0),
+      ),
+      load: 0,
+      oil: resume.items?.oil ?? false,
+      seen: resume.items?.seen,
+      bitten: [],
+      collected: [],
+    },
     activeFloor: target.activeFloor,
     campaignRootSeed: target.rootSeed,
     visitedCells: [],

@@ -1,3 +1,4 @@
+import type { StaticPickupKind } from "./StaticDungeonActorTypes";
 import { surfaceResponse } from "../systems/SurfaceResponse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import * as THREE from "three";
@@ -14,6 +15,24 @@ import {
 } from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
+
+const curseGlow = [0xde447e, 0.64] as const;
+const pickupLight: Partial<Record<StaticPickupKind, readonly [number, number]>> = {
+  "phoenix-egg": [0xff5722, 1.24],
+  resolve: [0xb73328, 0.72],
+  "time-freeze": [0x70cbff, 1.04],
+  clarity: [0xffbd65, 0.85],
+  oil: [0xff942d, 0.48],
+  shell: [0xffae5a, 0.23],
+  "shell-box": [0x96bb63, 0.32],
+  map: [0xffce86, 0.24],
+  mobility: [0xe6b974, 0.27],
+  key: [0xffd486, 0.43],
+  shotgun: [0xff9b43, 0.67],
+  "luminous-ward": [0x8ad3c2, 0.92],
+  "cull-brand": [0xd38fff, 0.78],
+  "annihilation-pulse": [0xe26d42, 0.8],
+};
 
 const SIZE = 128;
 const STEP = 0.3;
@@ -286,6 +305,7 @@ export class LocalLightGrid {
     }
   }
 
+  private readonly itemPoint = new THREE.Vector3();
   private local(p: THREE.Vector3Like, power: number, distance: number): void {
     const score = power / (1 + distance * distance);
     let weakest = 0;
@@ -467,6 +487,32 @@ export class LocalLightGrid {
         this.position.copy(p);
         this.position.y += 1.35;
         this.local(this.position, 0.32 * reach, distance);
+      }
+    }
+    // Short, occluded pools reuse the surface grid and the existing light budget.
+    for (const pickup of runtime.pickups) {
+      if (!pickup.available || pickup.collected) continue;
+      const body = pickup.body;
+      const p =
+        pickup.reserved && body && body !== pickup.object
+          ? this.itemPoint.copy(body.position).applyMatrix4(pickup.object.matrix)
+          : pickup.object.position;
+      const dx = p.x - viewer.x,
+        dz = p.z - viewer.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 100) continue;
+      const [tint, strength] = pickupLight[pickup.kind] ?? curseGlow;
+      this.color.setHex(tint);
+      this.spill(dungeon, tile, p, 1.65, strength);
+      if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.21, 0.08);
+      if (d2 < 12 && hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        this.position.copy(p);
+        if (pickup.reserved) {
+          this.position.lerp(viewer, 0.38);
+          this.position.y += 0.16;
+        } else this.position.y += pickup.keySignal ? 1.55 : 0.42;
+        this.position.x -= dx * 0.12;
+        this.local(this.position, pickup.reserved ? 1.28 : strength * 0.52, Math.sqrt(d2));
       }
     }
     for (const source of this.sources) {
