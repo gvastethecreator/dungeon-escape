@@ -19,12 +19,13 @@ function part(name: string) {
 
 // Every instance borrows the atlas. The pickup owner can change opacity
 // without changing another item's material.
-function instance(name: string) {
+function instance(kind: AncientItem, name: string) {
   const source = part(name);
   const mesh = source.clone();
   mesh.material = source.material.clone();
   mesh.material.emissiveMap = mesh.material.map;
-  mesh.material.emissive.setScalar(0.12);
+  // Keep the painted hues visible in unlit halls without adding scene lights.
+  mesh.material.emissive.setScalar(isSupply(kind) ? 0.65 : 0.95);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
@@ -32,7 +33,7 @@ function instance(name: string) {
 // Centered, Y up. The longest dimension is 0.32 m at unit scale.
 export function ancientItemModel(kind: AncientItem) {
   const root = new THREE.Group();
-  const item = instance(kind);
+  const item = instance(kind, kind);
   item.geometry = item.geometry.clone();
   root.userData.pickupKind = kind;
   root.add(item);
@@ -42,5 +43,5 @@ export function ancientItemModel(kind: AncientItem) {
 // Local positions reassemble the intact mesh. Each origin is the center
 // of its fragment. The atlas and fragment geometry stay shared.
 export function ancientItemPieces(kind: AncientItem) {
-  return Array.from({ length: 6 }, (_, i) => instance(`${kind}-piece-${i + 1}`));
+  return Array.from({ length: 6 }, (_, i) => instance(kind, `${kind}-piece-${i + 1}`));
 }
