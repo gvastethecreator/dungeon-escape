@@ -174,7 +174,7 @@ export class ShotgunBlastVfx {
     112,
     0.32,
     new THREE.PlaneGeometry(),
-    plumeMap("smoke"),
+    plumeMap("smoke", true),
   );
   private readonly shards = pool("Shotgun debris", 256, 1, new THREE.IcosahedronGeometry(0.59, 0));
   private readonly viewer = new THREE.Vector3();
@@ -811,7 +811,12 @@ export class ShotgunBlastVfx {
             box.rotateZ(Math.sin(phase) * 0.34);
             const spread = r * (0.49 + 0.51 * THREE.MathUtils.smoothstep(t, 0.12, 0.44));
             box.scale.set(spread * 1.4, spread * 0.82, 1);
-          } else box.scale.set(r, r * 0.89, 1);
+          } else {
+            // Dust kicked up by the slide can cross the eye on the following dash.
+            const radius =
+              r * THREE.MathUtils.smoothstep(box.position.distanceTo(this.viewer), 0.46, 1.31);
+            box.scale.set(radius, radius * 0.89, 1);
+          }
           break;
         }
         case "trace":
