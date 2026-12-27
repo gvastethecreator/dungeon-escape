@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { softenCloseLight } from "../world/CloseLight";
+import { handTorchBurnFactor } from "../game/HandTorch";
 import { createMuzzlePlume, plumeMap } from "../world/ShotgunPlume";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 import type { DungeonMaterials } from "../world/MaterialLibrary";
@@ -9,6 +11,9 @@ import { shotgunRackPose } from "../game/Shotgun";
 const ease = THREE.MathUtils.smoothstep;
 export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const gun = createPumpShotgun(materials, true);
+  const torchSoftness = new THREE.Uniform(0);
+  softenCloseLight(gun.material, torchSoftness);
+  softenCloseLight(gun.support!.material, torchSoftness);
   const detach = batchPumpShotgunForRuntime(gun)!;
   const root = new THREE.Group();
   root.name = "First-person shotgun";
@@ -109,6 +114,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       warmth = 0,
       exposure = 1,
       breakAge = 0,
+      torchFuel = 0,
     ) {
       const motion = reduced ? 0 : m.motionScale;
       // End the whole return with the rack, including a restored or cancelled pump.
@@ -140,6 +146,10 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       lowerFlash.rotation.z = flash.rotation.z + 1.91;
       lowerFlash.scale.copy(flash.scale);
       flash.material.opacity = power;
+      // Tucking against a wall turns the gun away from the fire. Leave room
+      // for that grazing light and for the brief pulse of the muzzle flash.
+      const peak = 11 + 5 * wall + 48 * power;
+      torchSoftness.value = handTorchBurnFactor(torchFuel) / peak;
       // The muzzle light is very close to the camera. Limit its peak without tinting the albedo.
       const gain = 1.12 / (1 + 0.58 * warmth + 0.35 * exposure + power * 3.5);
       gun.material.color.setScalar(gain);

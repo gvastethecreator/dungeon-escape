@@ -234,6 +234,7 @@ export class PlayView {
         frame.shotgunWarmth,
         frame.lantern,
         frame.shotgunBreakAge,
+        torchFuel,
       );
     }
     this.motion.landingDip = landing;
