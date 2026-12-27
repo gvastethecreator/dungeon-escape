@@ -1,0 +1,322 @@
+import * as THREE from "three";
+import type { DungeonData } from "../dungeon/types";
+import { FLOOR } from "../dungeon/generateDungeon";
+import { viewFromBearing, viewHeight, viewWidth } from "./AncientTurns";
+import type { EnemyAnimationBatch, EnemyPresentationActor } from "./EnemyPresentation";
+import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
+import { ENEMY_VISUAL_METRICS, ENEMY_VISUAL_METRIC_FRAME_SIZE } from "./EnemyVisualSizes.generated";
+import { response } from "./PowerReactions";
+import type { Emitter } from "../systems/LightVolume";
+
+const columns = 12;
+const rows = 8;
+const stride = (columns + 1) * (rows + 1);
+
+// One transient receiver mesh per atlas. The columns follow rays from the
+// light through the sprite. Insert a vertex row at the floor/wall crease.
+class Receiver {
+  private readonly vertices: THREE.BufferAttribute;
+  private readonly uv: THREE.BufferAttribute;
+  private readonly tint: THREE.BufferAttribute;
+  private readonly geometry = new THREE.BufferGeometry();
+  count = 0;
+  constructor(root: THREE.Group, map: THREE.Texture, capacity: number) {
+    // Reserve two lights with two penumbra samples per actor. All seats
+    // sharing this atlas fit, including reinforcements spawned mid-fight.
+    const maxSheets = capacity * 4;
+    const attribute = (size: number) =>
+      new THREE.BufferAttribute(new Float32Array(stride * maxSheets * size), size);
+    this.vertices = attribute(3);
+    this.uv = attribute(2);
+    this.tint = attribute(4);
+    const index = new Uint16Array(maxSheets * columns * rows * 6);
+    let head = 0;
+    for (let i = 0; i < maxSheets; i++)
+      for (let x = 0; x < columns; x++)
+        for (let y = 0; y < rows; y++) {
+          const a = i * stride + x * (rows + 1) + y,
+            b = a + rows + 1;
+          index[head++] = a;
+          index[head++] = b;
+          index[head++] = a + 1;
+          index[head++] = b;
+          index[head++] = b + 1;
+          index[head++] = a + 1;
+        }
+    this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    this.geometry.setAttribute("position", this.vertices.setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute("uv", this.uv.setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute("color", this.tint.setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      map,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+    });
+    mat.forceSinglePass = true;
+    const mesh = new THREE.Mesh(this.geometry, mat);
+    mesh.name = "Projected creature silhouettes";
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    root.add(mesh);
+  }
+  finish() {
+    this.geometry.setDrawRange(0, this.count * columns * rows * 6);
+    if (this.count)
+      for (const a of [this.vertices, this.uv, this.tint]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, this.count * stride * a.itemSize);
+        a.needsUpdate = true;
+      }
+  }
+  draw(
+    actor: EnemyPresentationActor,
+    batch: EnemyAnimationBatch,
+    light: Emitter,
+    alpha: number,
+    clip: CastShadows,
+  ) {
+    const matrix = actor.batch.instanceMatrix.array,
+      i = actor.instanceIndex,
+      k = i * 16;
+    const x = matrix[k + 12]!,
+      z = matrix[k + 14]!;
+    let y = matrix[k + 13]!;
+    const d = Math.hypot(x - light.x, z - light.z);
+    if (d < 0.12 || alpha < 0.012) return;
+    const dx = (x - light.x) / d,
+      dz = (z - light.z) / d;
+    const rect = batch.atlasFrameAttribute;
+    let u = rect.getX(i),
+      v = rect.getY(i),
+      du = rect.getZ(i),
+      dv = rect.getW(i);
+    const turns = batch.animation.turns;
+    const fx = response(actor);
+    const turn = actor.castStrip;
+    let width = Math.hypot(matrix[k]!, matrix[k + 1]!, matrix[k + 2]!);
+    let height = Math.hypot(matrix[k + 4]!, matrix[k + 5]!, matrix[k + 6]!);
+    if (height < 0.01 || width < 0.01) return;
+    if (turns && turn && actor.turnFrame) {
+      const bearing = actor.castBearing ?? actor.yaw;
+      const view = viewFromBearing(Math.atan2(-dx, -dz) - bearing);
+      const frame =
+        fx.event === "blast" ? turns.death[view] : turn[(actor.castPose ?? 0) * 8 + view];
+      if (frame) {
+        const [w, h] = batch.animation.size;
+        u = frame.x / w;
+        v = 1 - (frame.y + frame.h) / h;
+        du = frame.w / w;
+        dv = frame.h / h;
+        width *= viewWidth(frame) / viewWidth(actor.turnFrame);
+        // The light sees a different crop. Keep its opaque feet on the same plane.
+        const bottom = ENEMY_VISUAL_METRICS.ancient[actor.kind].bottom;
+        const fullHeight = height / viewHeight(actor.turnFrame);
+        const projectedHeight = fullHeight * viewHeight(frame);
+        y +=
+          (projectedHeight - height) * 0.5 +
+          ((bottom[actor.turnFrame.metric]! - bottom[frame.metric]!) * fullHeight) /
+            ENEMY_VISUAL_METRIC_FRAME_SIZE;
+        height = projectedHeight;
+      }
+    }
+    const angle = actor.roll + fx.roll;
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle);
+    const atlasWidth = width,
+      atlasHeight = height;
+    width = Math.abs(cos) * atlasWidth + Math.abs(sin) * atlasHeight;
+    height = Math.abs(cos) * atlasHeight + Math.abs(sin) * atlasWidth;
+    // Limit grazing projections. The footprint still lengthens with
+    // distance, and the vertical component continues up the first wall.
+    const slope = Math.min(4.2, d / Math.max(0.46, light.y - 0.46 * height));
+    const top = y + height * 0.5,
+      extent = Math.min(6, Math.max(0, top) * slope);
+    const sheets = clip.fine && alpha > 0.12 ? 2 : 1;
+    const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
+    for (let layer = 0; layer < sheets; layer++) {
+      let offset = this.count++ * stride;
+      for (let col = 0; col <= columns; col++) {
+        const f = col / columns;
+        const across = (f - 0.5) * width;
+        const sx = x - dz * across,
+          sz = z + dx * across;
+        const spread = (across * 0.8) / Math.max(1, d) + (sheets === 1 ? 0 : (layer - 0.5) * 0.045);
+        const vx = dx - dz * spread,
+          vz = dz + dx * spread;
+        const hit = clip.distance(sx, sz, vx, vz, extent);
+        // At distance t behind the feet, the ray reaching the ground
+        // crossed the billboard at light.y * t / (d+t). Above that cut
+        // the receiver is vertical and magnifies by (d+t)/d.
+        const wall = hit < extent;
+        const magnification = 1 + hit / Math.max(d, 0.6);
+        const bend = THREE.MathUtils.smoothstep(extent - hit, 0, 0.86);
+        const cut = THREE.MathUtils.lerp(
+          extent / slope,
+          Math.min(top, (Math.max(0.18, light.y) * hit) / (d + hit)),
+          bend,
+        );
+        for (let row = 0; row <= rows; row++) {
+          const floor = row <= 5;
+          const ground =
+            wall && cut === top
+              ? Math.min(hit, (top * d) / Math.max(0.01, light.y - top)) * Math.min(1, row / 5)
+              : hit * Math.min(1, row / 5);
+          const altitude = floor
+            ? THREE.MathUtils.lerp(
+                ground / slope,
+                (Math.max(0.18, light.y) * ground) / (d + ground),
+                bend,
+              )
+            : cut + ((top - cut) * (row - 5)) / 3;
+          const rise = wall ? Math.max(0, altitude - cut) * magnification * bend : 0;
+          const h = 0.5 + ((altitude - y) * cos - across * sin) / atlasHeight;
+          const horizontal = 0.5 + (across * cos + (altitude - y) * sin) / atlasWidth;
+          const travel = ground + rise * 0.32;
+          const fade =
+            (1 - 0.58 * THREE.MathUtils.smoothstep(travel, 1.2, 5.8)) *
+            (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
+          const valid =
+            horizontal >= -0.001 && horizontal <= 1.001 && h >= -0.001 && h <= 1.001 && hit > 0;
+          this.vertices.setXYZ(offset, sx + vx * ground, 0.024 + rise, sz + vz * ground);
+          this.uv.setXY(
+            offset,
+            u + du * THREE.MathUtils.clamp(horizontal, 0.006, 0.994),
+            v + dv * THREE.MathUtils.clamp(h, 0.006, 0.994),
+          );
+          this.tint.setXYZW(offset, 0, 0, 0, valid ? weight * fade : 0);
+          offset++;
+        }
+      }
+    }
+  }
+}
+
+export class CastShadows {
+  private readonly batches = new Map<THREE.Texture, Receiver>();
+  private readonly blockers = new Set<number>();
+  private dungeon!: DungeonData;
+  private tile = 1;
+  fine = true;
+
+  register(root: THREE.Group, batches: Iterable<EnemyAnimationBatch>) {
+    const counts = new Map<THREE.Texture, number>();
+    for (const batch of batches) {
+      const map = batch.material.map;
+      if (map) counts.set(map, (counts.get(map) ?? 0) + batch.atlasFrameAttribute.count);
+    }
+    for (const [map, count] of counts) this.batches.set(map, new Receiver(root, map, count));
+  }
+
+  // Exact first grid boundary. Never march through a thin corner or a
+  // closed door to find a brighter receiver in the room behind it.
+  distance(x: number, z: number, vx: number, vz: number, limit: number) {
+    const { width, height, grid } = this.dungeon;
+    const gx = x / this.tile + width * 0.5,
+      gz = z / this.tile + height * 0.5;
+    let a = Math.floor(gx),
+      b = Math.floor(gz);
+    const sx = vx < 0 ? -1 : 1,
+      sz = vz < 0 ? -1 : 1;
+    const dx = this.tile / Math.max(1e-7, Math.abs(vx)),
+      dz = this.tile / Math.max(1e-7, Math.abs(vz));
+    let tx = (vx < 0 ? gx - a : 1 + a - gx) * dx,
+      tz = (vz < 0 ? gz - b : 1 + b - gz) * dz;
+    let d = 0;
+    while (d < limit) {
+      if (grid[b]?.[a] !== FLOOR || this.blockers.has(b * width + a)) return Math.max(0, d - 0.024);
+      if (tx < tz) {
+        a += sx;
+        d = tx;
+        tx += dx;
+      } else {
+        b += sz;
+        d = tz;
+        tz += dz;
+      }
+    }
+    return limit;
+  }
+  update(
+    floor: ResidentFloorRuntime,
+    dungeon: DungeonData,
+    tile: number,
+    view: THREE.Vector3Like,
+    lights: readonly Emitter[],
+    fine: boolean,
+    gate: THREE.Vector3Like | null,
+  ) {
+    const runtime = floor.enemyRuntime;
+    if (!runtime) return;
+    this.dungeon = dungeon;
+    this.tile = tile;
+    this.fine = fine;
+    this.blockers.clear();
+    const block = (p: THREE.Vector3Like) =>
+      this.blockers.add(
+        Math.floor(p.x / tile + dungeon.width * 0.5) +
+          Math.floor(p.z / tile + dungeon.height * 0.5) * dungeon.width,
+      );
+    for (const door of floor.doors) if (door.openness < 0.75) block(door.root.position);
+    if (gate) block(gate);
+    for (const batch of this.batches.values()) batch.count = 0;
+    for (const actor of runtime.actors) {
+      const batch = runtime.animationBatches.get(actor.kind);
+      const receiver = batch?.material.map && this.batches.get(batch.material.map);
+      if (!batch || !receiver || (actor.defeated && response(actor).event !== "blast")) continue;
+      const p = actor.position;
+      const visible =
+        actor.visibilityAttribute.getX(actor.instanceIndex) *
+        (1 - THREE.MathUtils.smoothstep(Math.hypot(view.x - p.x, view.z - p.z), 10, 15));
+      if (visible < 0.01) continue;
+      let first = 0,
+        second = 0,
+        third = 0,
+        a: Emitter | undefined,
+        b: Emitter | undefined;
+      for (const light of lights) {
+        if (!light.cast) continue;
+        const dx = light.x - p.x,
+          dz = light.z - p.z,
+          d = Math.hypot(dx, dz);
+        if (d < 0.12 || d > 10) continue;
+        const score =
+          (light.cast * (1 - THREE.MathUtils.smoothstep(d, 3, 10))) / (1 + 0.022 * d * d);
+        if (score <= third || this.distance(p.x, p.z, dx / d, dz / d, d - 0.13) < d - 0.14)
+          continue;
+        if (score > first) {
+          third = second;
+          second = first;
+          b = a;
+          first = score;
+          a = light;
+        } else if (score > second) {
+          third = second;
+          second = score;
+          b = light;
+        } else third = score;
+      }
+      const scale = (visible * 0.91) / Math.max(1, first + second * 0.45);
+      if (a)
+        receiver.draw(
+          actor,
+          batch,
+          a,
+          scale * first * THREE.MathUtils.smoothstep(first - third, 0, 0.15),
+          this,
+        );
+      if (b)
+        receiver.draw(
+          actor,
+          batch,
+          b,
+          scale * second * THREE.MathUtils.smoothstep(second - third, 0, 0.15),
+          this,
+        );
+    }
+    for (const batch of this.batches.values()) batch.finish();
+  }
+}

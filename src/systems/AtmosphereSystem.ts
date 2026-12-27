@@ -371,7 +371,7 @@ export class AtmosphereSystem {
     delta: number,
     viewerPosition?: THREE.Vector3Like,
     animate = true,
-    grid?: Pick<LocalLightGrid, "sampleAir">,
+    grid?: Pick<LocalLightGrid, "sampleAir" | "volume">,
     torch = false,
     reduced = false,
   ): void {
@@ -442,6 +442,26 @@ export class AtmosphereSystem {
       handles.uViewer.value.copy(this.viewer);
       handles.uDraft.value = this.wake;
       handles.uLamp.value.copy(this.flame).multiplyScalar(this.lamp);
+      const one = handles.uPool.value,
+        two = handles.uPoolB.value;
+      one.set(0, 0, 0, 0);
+      two.copy(one);
+      let first = 0,
+        second = 0;
+      for (const light of grid?.volume?.lights ?? []) {
+        if (!light.cast || light.radius < 1.6) continue;
+        const score = light.cast / (1 + this.viewer.distanceToSquared(light));
+        if (score <= second) continue;
+        if (score > first) {
+          two.copy(one);
+          second = first;
+          first = score;
+          one.set(light.x, light.y, light.z, 1 / (light.radius + 1.9));
+        } else {
+          second = score;
+          two.set(light.x, light.y, light.z, 1 / (light.radius + 1.9));
+        }
+      }
     }
   }
 

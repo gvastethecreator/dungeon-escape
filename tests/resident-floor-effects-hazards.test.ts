@@ -233,7 +233,10 @@ function residentFloorContract(runtime: ResidentFloorRuntime): object {
           audio: Boolean(fire.audio),
         },
       })),
-      ambientBeams: runtime.ambientBeams.map((beam) => meshSignature(beam, slabY)),
+      ambientBeams: runtime.ambientBeams.map((beam) => ({
+        transform: objectTransformSignature(beam, slabY),
+        radius: beam.userData.sourceRadius,
+      })),
       keyBeams: runtime.keyBeams.map((beam) => meshSignature(beam, slabY)),
     },
     minimap: staticMinimapSignature(runtime.minimapProjection.features),
@@ -384,10 +387,10 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
   },
 ];
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "e63984cd",
-  "c284e8c6",
-  "99d0b69c",
-  "8a62a33a",
+  "09fd1ea4",
+  "1a064243",
+  "77f17343",
+  "8f32df07",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {

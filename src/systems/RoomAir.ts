@@ -1,0 +1,124 @@
+// Integrate the projected aperture along each camera ray, clipped at the
+// opaque receiver. The same coordinates give a sharper pool on the floor.
+const trace = /* glsl */ `
+  vec3 eyePos = rays[3].xyz;
+  vec3 ray = (rays * vec4(uv*2.0-1.0,1.0,0.0)).xyz;
+  vec3 endPoint = eyePos + depth * ray;
+  vec4 grate = ports[0];
+  vec4 sky = ports[1];
+  vec4 door = ports[2];
+  vec4 glow = ports[3];
+  float heat = smoothstep(0.018,0.42,air.r-air.b);
+  vec3 light = air*(0.115+0.121*heat)*visibility;
+  if(heat>0.0 && lamp.w>0.0){
+    // Narrow slots between the ribs of a lamp split its forward scatter.
+    // The depth samples towards the flame also mask the forward lobe.
+    vec2 d = (uv-lamp.xy)*vec2(length(rays[0].xyz),length(rays[1].xyz))*2.0*lamp.z;
+    float radius = length(d);
+    vec2 bearing = d/max(0.001,radius);
+    float fan = smoothstep(0.16,0.87,abs(sin(8.0*bearing.x+3.3*bearing.y+1.6*bearing.x*bearing.y)));
+    float reach = smoothstep(0.09,0.41,radius)*(1.0-smoothstep(0.58,1.42,radius));
+    light+=air*(heat*lamp.w*reach*visibility*visibility*(0.015+0.158*fan));
+  }
+  if(glow.w>0.0 && heat>0.0 && lamp.z>0.0){
+    // Low openings in Molten have no ceiling grate. Anchor the updraft
+    // to the illuminated air above the lava instead.
+    vec3 hot = eyePos + ray*lamp.z;
+    float plume = sin(6.1*hot.x+4.5*hot.z+sin(hot.y*5.0-sky.w));
+    float smoke = sin(9.0*hot.y-1.72*sky.w+plume*2.4);
+    vec2 ash = vec2((hot.x+hot.z)*6.4,hot.y*4.0-sky.w*1.26);
+    vec2 seed = fract(floor(ash)*vec2(0.123,0.193));
+    seed+=vec2(dot(seed,seed.yx+vec2(27.1)));
+    vec2 spark = fract(ash)-vec2(0.2)-0.6*fract(seed*seed.yx);
+    float ember = 1.0-smoothstep(0.014,0.068,length(spark));
+    light+=heat*(air*(0.022+0.02*smoke)+vec3(1.0,0.24,0.019)*ember*smoothstep(-0.2,0.5,depth-lamp.z));
+  }
+  if(flame.w>0.0){
+    vec2 d=vec2(length(rays[0].xyz),length(rays[1].xyz))*(uv*2.0-1.0)-flame.xy/flame.z;
+    float r=dot(d,d);
+    light+=tint*(0.092*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
+  }
+  float stone = 0.16+0.84*smoothstep(0.0,0.045,value);
+  float floorMask = 1.0-smoothstep(0.025,0.085,abs(endPoint.y));
+  if(grate.z>0.0){
+    vec2 incline = vec2(0.166,0.048);
+    vec2 root = eyePos.xz-grate.xy-incline*(4.4-eyePos.y);
+    vec2 travel = ray.xz+incline*ray.y;
+    float speed = max(dot(travel,travel),0.001);
+    float mid = -dot(root,travel)/speed;
+    float width = grate.z*2.15;
+    float farT = min(depth,mid+width*inversesqrt(speed));
+    float nearT = max(0.0,mid-width*inversesqrt(speed));
+    vec2 center = root+mid*travel;
+    if(farT>nearT && dot(center,center)<width*width){
+      vec2 axis = vec2(cos(grate.w),-sin(grate.w));
+      float stepT = (farT-nearT)/7.0;
+      float haze = 0.0;
+      float patchLight = 0.0;
+      for(int i=0;i<8;i++){
+        float k = float(i);
+        float t = mix(nearT+(k+0.5)*stepT,depth,step(6.5,k));
+        float drop = 4.4-eyePos.y-ray.y*t;
+        vec2 point = (root+t*travel)/(grate.z*(1.0+0.183*drop));
+        vec2 plane = vec2(dot(point,axis),dot(point,vec2(-axis.y,axis.x)));
+        float edge = 1.0-smoothstep(0.54,0.99,max(abs(plane.x),abs(plane.y)));
+        float bars = smoothstep(0.11,0.29,abs(fract(plane.x*2.18+0.5)-0.5))*smoothstep(0.035,0.16,abs(plane.y));
+        if(i==7){
+          patchLight = edge*(0.07+bars)*floorMask;
+        }else{
+          float drift = sin(5.7*plane.x+3.4*plane.y+sky.w*0.44+drop*2.3);
+          haze += edge*(0.09+0.91*bars)*(1.0+0.12*drift)*smoothstep(0.0,0.14,drop)*(1.0-smoothstep(4.3,4.5,drop))/(1.0+0.33*max(drop,0.0));
+        }
+      }
+      // Dust drifts in the shaft's own coordinates. In hot rooms the
+      // convection current carries small embers upwards through smoke.
+      vec3 mote = (eyePos+ray*mid)*6.0+vec3(0.11,mix(0.21,-1.05,glow.w),0.07)*sky.w;
+      vec3 cell = fract(floor(mote)*vec3(0.1031,0.11369,0.13787));
+      cell += vec3(dot(cell,cell.yzx+vec3(19.19)));
+      vec3 grain = fract((cell.xxy+cell.yzz)*cell.zyx);
+      vec3 delta = fract(mote)-vec3(0.2)-0.6*grain;
+      float dust = (1.0-smoothstep(0.015,0.085,length(delta)))*smoothstep(0.0,0.4,min(mid,depth-mid));
+      light+=mix(sky.rgb,vec3(1.0,0.26,0.02),glow.w)*dust*visibility*min(haze,1.0);
+      light += sky.rgb*(0.197*stone*patchLight+0.095*haze*stepT*length(ray))*visibility;
+    }
+  }
+  if(glow.x>0.0){
+    vec2 side = vec2(-door.w,door.z);
+    vec2 rel = eyePos.xz-door.xy;
+    float along = dot(rel,door.zw);
+    float slope = dot(ray.xz,door.zw);
+    float middle = dot(door.zw*1.4-rel,ray.xz)/max(dot(ray.xz,ray.xz),0.001);
+    float span = 2.4/max(length(ray),0.1);
+    float startT = max(0.0,middle-span);
+    float stride = (min(depth,middle+span)-startT)/6.0;
+    if(stride>0.0){
+      float beam = 0.0;
+      for(int i=0;i<7;i++){
+        float k = float(i);
+        float t = mix(startT+(k+0.5)*stride,depth,step(5.5,k));
+        float z = along+t*slope;
+        float x = abs(dot(rel+t*ray.xz,side));
+        float h = eyePos.y+ray.y*t;
+        float aperture = smoothstep(-0.34,0.22,z)*(1.0-smoothstep(0.24,3.6,z))*(1.0-smoothstep(0.49+0.09*z,0.84+0.25*z,x));
+        if(i==6){light+=glow.rgb*(0.135*stone*floorMask*aperture);}
+        else{beam+=aperture*(1.0-smoothstep(0.15,2.5,h+z*0.45));}
+      }
+      light+=glow.rgb*(0.015*beam*stride*length(ray));
+    }
+  }
+  return light;
+`;
+
+export const roomAirGLSL = `
+vec3 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,float value){
+  ${trace}
+}`;
+export const roomAirWGSL = `
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,value:f32)->vec3f{
+  ${trace
+    .replaceAll("int i=0", "var i=0")
+    .replaceAll("float(i)", "f32(i)")
+    .replaceAll("inversesqrt", "inverseSqrt")
+    .replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =")
+    .replace(/\b(vec[234])\(/g, "$1f(")}
+}`;

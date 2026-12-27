@@ -194,45 +194,6 @@ export class AncientProps {
     return geometry.boundingBox!.clone().applyMatrix4(matrix);
   }
 
-  addCeilingHaze(beams: readonly THREE.Mesh[], height: number) {
-    // A soft layer under the vault sits behind the opaque bars in depth.
-    // Both the chain and the cage can occlude it without emitting light.
-    const centers = new Array<THREE.Vector3>();
-    for (const batch of this.batches.values()) {
-      if (batch.mount !== "ceiling") continue;
-      for (const p of batch.placements)
-        centers.push(new THREE.Vector3().setFromMatrixPosition(p.matrix));
-    }
-    for (const beam of beams) {
-      const hook = beam.getObjectByName("Shaft chain");
-      if (hook)
-        centers.push(hook.position.clone().applyQuaternion(beam.quaternion).add(beam.position));
-    }
-    if (!centers.length) return;
-    const layer = new THREE.CircleGeometry(2.75, 20);
-    layer.rotateX(Math.PI / 2);
-    const rgba = new Float32Array(layer.getAttribute("position").count * 4).fill(1);
-    for (let i = 7; i < rgba.length; i += 4) rgba[i] = 0;
-    layer.setAttribute("color", new THREE.BufferAttribute(rgba, 4));
-    const mist = new THREE.InstancedMesh(
-      layer,
-      new THREE.MeshBasicMaterial({
-        color: 0x8294a1,
-        transparent: true,
-        vertexColors: true,
-        depthWrite: false,
-        opacity: 0.086,
-        blending: THREE.AdditiveBlending,
-      }),
-      centers.length,
-    );
-    mist.name = "Dust under the vault";
-    centers.forEach((v, i) =>
-      mist.setMatrixAt(i, this.temp.makeTranslation(v.x, height - 0.08, v.z)),
-    );
-    this.attach(mist);
-  }
-
   addWebs(geometry: THREE.BufferGeometry, material: THREE.Material, height: number) {
     const webs = new THREE.InstancedMesh(geometry, material, this.anchors.length);
     webs.name = "Ancient snagged webs";

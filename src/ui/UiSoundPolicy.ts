@@ -16,7 +16,7 @@ const PRIMARY_SELECTOR =
 const SECONDARY_SELECTOR =
   "#welcome-profile-back, #options-settings-back, #biome-picker-back, .welcome-menu__item--secondary, #welcome-custom, summary, #retry, #new-dungeon";
 const TOGGLE_SELECTOR =
-  "#music-toggle, #welcome-music-toggle, #audio-toggle, #crt-toggle, #texture-smoothing-toggle, input[type='checkbox']";
+  "#music-toggle, #welcome-music-toggle, #audio-toggle, #crt-toggle, #detailed-light-toggle, #texture-smoothing-toggle, input[type='checkbox']";
 const TICK_SELECTOR = "select, .leaderboard-seed";
 const HOVER_SELECTOR =
   ".welcome-menu__item, .biome-picker-option, .leaderboard-seed, .welcome-music-toggle, #options-resume, button.mode-button, [data-engine-mode]";

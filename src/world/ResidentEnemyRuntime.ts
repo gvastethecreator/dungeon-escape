@@ -1,3 +1,4 @@
+import { CastShadows } from "./CastShadows";
 import { FOOT_CLEARANCE } from "../player/VerticalMotion";
 import * as THREE from "three";
 
@@ -87,6 +88,7 @@ import { ThreeResourceDisposer } from "./ThreeResourceDisposer";
 export type ResidentEnemyActor = EnemySimBody & EnemyPresentationActor;
 
 export interface ResidentEnemyRuntime {
+  readonly projections: CastShadows;
   readonly floorIndex: number;
   readonly dungeon: DungeonData;
   readonly root: THREE.Group;
@@ -200,6 +202,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   readonly colliders: readonly WorldCollider[];
   readonly colliderIndex: WorldColliderSpatialIndex;
   readonly roomCount: number;
+  readonly projections = new CastShadows();
   readonly presentation = new EnemyPresentation();
   private readonly localPlayer = new THREE.Vector3();
   private activationRandom: ReturnType<typeof createSeededRandom>;
@@ -573,6 +576,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         this.mutableBillboardBatches.add(batch);
         this.root.add(batch);
       }
+      this.projections.register(this.root, this.mutableAnimationBatches.values());
       if (sharedShadowBatch) {
         sharedShadowBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         sharedShadowBatch.instanceMatrix.needsUpdate = true;

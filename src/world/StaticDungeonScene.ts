@@ -3,7 +3,6 @@ import { ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientSc
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
 import { supplyModel } from "./ItemModels";
-import { surfaceResponse } from "../systems/SurfaceResponse";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
@@ -295,7 +294,7 @@ export interface StaticDungeonSceneHandles {
   gateBeam: THREE.Mesh | null;
   gateLight: THREE.PointLight | null;
   keyBeams: THREE.Mesh[];
-  ambientBeams: THREE.Mesh[];
+  ambientBeams: THREE.Object3D[];
   liquidKit: LiquidSectionKit | null;
   hazardTiles: HazardTileSystem | null;
   keyPlacements: KeyPlacement[];
@@ -1192,11 +1191,11 @@ export class StaticDungeonScene {
     this.keyBeams.push(beam);
   }
 
-  private get ambientBeams(): THREE.Mesh[] {
+  private get ambientBeams(): THREE.Object3D[] {
     return this.handles.ambientBeams;
   }
 
-  private registerAmbientBeam(beam: THREE.Mesh): void {
+  private registerAmbientBeam(beam: THREE.Object3D): void {
     this.requireCurrentResidentFloor("Ambient beam registration").registerAmbientBeam(beam);
     this.ambientBeams.push(beam);
   }
@@ -2227,29 +2226,14 @@ export class StaticDungeonScene {
       // ceiling fixture transform and terminates at the carpet.
       const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.042, 0.036), this.materials.iron);
       rail.position.y = -0.072;
-      const haze = createVolumetricBeam(
-        roomLight.backrooms.shaft,
-        this.wallHeight - 0.14,
-        1.48,
-        0.046,
-        {
-          role: "ambient",
-          topRadius: 0.42,
-          blending: THREE.NormalBlending,
-          fog: true,
-          toneMapped: true,
-        },
-      );
-      haze.position.y = -0.1;
-      haze.scale.set(2.18, 1, 1.4);
-      root.add(frame, panel, rail, haze);
+      root.add(frame, panel, rail);
 
       this.add(root);
       this.registerFireEffect({
         root,
         flame: panel,
         flameDetails: [],
-        halos: [haze],
+        halos: [],
         light: null,
         baseIntensity: 0,
         baseY: panel.position.y,
@@ -2455,7 +2439,7 @@ export class StaticDungeonScene {
 
   /** A flush mask on the underside of the ceiling. At a grazing angle
    * the deep slots occlude the light behind the bars. */
-  private addShaftOpening(beam: THREE.Mesh, color: number, radius: number): void {
+  private addShaftOpening(beam: THREE.Object3D, color: number, radius: number): void {
     const size = radius * 2.4;
     const plane = new THREE.PlaneGeometry(size, size, 13, 13);
     const mask = plane.toNonIndexed();
@@ -2489,7 +2473,7 @@ export class StaticDungeonScene {
   }
 
   /** Small luminous details sit flush with the opening that casts each pool. */
-  private addLightSource(beam: THREE.Mesh, mood: DungeonMood, ground: boolean): void {
+  private addLightSource(beam: THREE.Object3D, mood: DungeonMood, ground: boolean): void {
     const id = mood.id;
     if (!ground && id !== "frost") {
       this.addShaftOpening(beam, roomLight[id].shaft, beam.userData.sourceRadius);
@@ -2601,7 +2585,7 @@ export class StaticDungeonScene {
   }
 
   /** The moving iron pivots at the eye. The plate stays fixed to the stone. */
-  private hangShaftChain(beam: THREE.Mesh, index: number): void {
+  private hangShaftChain(beam: THREE.Object3D, index: number): void {
     const template = this.getAtmosphereTemplate("shaft-iron", () => {
       const root = createHanging(this.materials, "chain", 2.25);
       const mount = addBoltedCeilingMount(new THREE.Group(), this.materials, "ceiling-mount", 0.22);
@@ -2690,20 +2674,10 @@ export class StaticDungeonScene {
       // Bury the soft start above the ceiling so the beam fills the opening.
       const overhead = shaft.height >= 3.5 && mood.id !== "frost";
       const height = overhead ? this.wallHeight * 1.05 : shaft.height;
-      const beam = createVolumetricBeam(
-        shaft.shaft,
-        height,
-        aperture,
-        surfaceResponse[mood.id].dust,
-        {
-          softDust: true,
-          topRadius: overhead ? aperture * 0.43 : undefined,
-          role: "ambient",
-          blending: THREE.NormalBlending,
-          fog: true,
-          toneMapped: true,
-        },
-      );
+      // Only the aperture, its chain and an emitter anchor. The post pass
+      // integrates scatter up to the first visible surface.
+      const beam = new THREE.Group();
+      beam.userData.sourceRadius = overhead ? aperture * 0.43 : Math.min(aperture * 0.24, 0.28);
       beam.name = `Ambient godray ${index + 1}`;
       beam.position.set(
         center.x + (random.next() - 0.5) * this.tileSize * 0.7,
@@ -3033,7 +3007,7 @@ export class StaticDungeonScene {
       );
 
       set.addContact(this.getStaticContactShadowTexture());
-      set.addCeilingHaze(runtime.ambientBeams, this.wallHeight);
+
       selectedWalls.forEach(({ seat }) => this.reserveWallObjectCell(seat.cell));
       selectedCeilings.forEach(({ cell }) => this.reserveCeilingObjectCell(cell));
       this.stats.props += count;
