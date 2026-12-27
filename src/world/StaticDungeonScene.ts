@@ -1,5 +1,6 @@
 import { dressFloor } from "./FloorScenes";
 import { reclaimed } from "./RoomGroups";
+import { grimPillar } from "./GrimPillar";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -1742,25 +1743,28 @@ export class StaticDungeonScene {
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
+        const memorial = kind === "pillar" && this.activeMood.id === "grim";
         const shape = ice ? kind + variant : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
-          const template = service
-            ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
-            : furniture
-              ? ancientFurniture(kind)
-              : (reclaimed(kind) ??
-                createRoomProp(
-                  ice ? { ...cell, v: variant } : cell,
-                  this.materials,
-                  this.textureSink,
-                ));
+          const template = memorial
+            ? grimPillar()
+            : service
+              ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+              : furniture
+                ? ancientFurniture(kind)
+                : (reclaimed(kind) ??
+                  createRoomProp(
+                    ice ? { ...cell, v: variant } : cell,
+                    this.materials,
+                    this.textureSink,
+                  ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture || service ? key : `map-prop/v1:${shape}`,
+              catalogKey: furniture || service || memorial ? key : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
