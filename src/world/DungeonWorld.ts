@@ -346,6 +346,7 @@ export class DungeonWorld {
 
   private readonly collectedKeyIdsScratch: KeyId[] = [];
   private readonly worldUpdateScratch = {} as WorldUpdate;
+  private readonly interactionFoot = new THREE.Vector3();
   private readonly biomeEventScratch = {} as BiomeEventSnapshot;
   private readonly idleEnemySim: EnemySimResult = {
     damage: 0,
@@ -1264,7 +1265,6 @@ export class DungeonWorld {
     }
 
     // Choose once so the prompt and the action always refer to the same object.
-    let interactionAnchor: THREE.Vector3Like | null = null;
     let targetChest: StaticChestActor | null = null;
     let chestBite = false;
     let targetTorch: StaticFireEffect | null = null;
@@ -1283,10 +1283,7 @@ export class DungeonWorld {
         1.55,
         horizontalDistance(player, this.exitPosition),
       );
-      if (bestScore > -Infinity) {
-        interactionPrompt = "locked-gate";
-        interactionAnchor = this.exitPosition;
-      }
+      if (bestScore > -Infinity) interactionPrompt = "locked-gate";
     }
     if (activeFloorRuntime) {
       for (const chest of activeFloorRuntime.chests) {
@@ -1318,7 +1315,6 @@ export class DungeonWorld {
           if (score > bestScore) {
             bestScore = score;
             targetChest = chest;
-            interactionAnchor = chestPosition;
             interactionPrompt = "open-chest";
           }
         }
@@ -1335,7 +1331,6 @@ export class DungeonWorld {
           if (score > bestScore) {
             bestScore = score;
             targetTorch = fire;
-            interactionAnchor = torchPosition;
             interactionPrompt = "take-torch";
           }
         }
@@ -1622,7 +1617,20 @@ export class DungeonWorld {
     out.chestBite = chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
-    out.interactionAnchor = interactionPrompt ? interactionAnchor : null;
+    out.interactionAnchor = interactionPrompt === "locked-gate" ? this.exitPosition : null;
+    if (interactionPrompt === "open-chest" && targetChest) {
+      // Intersect the player's sight line with the near edge of the chest footprint.
+      const foot = targetChest.root.worldToLocal(this.interactionFoot.copy(player));
+      foot.y = 0;
+      const depth = Math.abs(targetChest.lid.position.z);
+      foot.multiplyScalar(Math.min(1, 0.62 / Math.abs(foot.x), depth / Math.abs(foot.z)));
+      out.interactionAnchor = targetChest.root.localToWorld(foot);
+    } else if (interactionPrompt === "take-torch" && targetTorch) {
+      // The cage and handle hang out from the wall. Ignore their small idle lift.
+      const z = targetTorch.flame.position.z;
+      const foot = this.interactionFoot.set(0, z < 0.5 ? -0.44 : -0.25, z);
+      out.interactionAnchor = targetTorch.root.localToWorld(foot);
+    }
     out.biomeEvent = biomeEvent;
     out.knockback = gateDescent ? null : knockback;
     out.reachedLockedExit = reachedLockedExit;

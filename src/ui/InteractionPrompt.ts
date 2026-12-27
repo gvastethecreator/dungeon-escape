@@ -28,17 +28,7 @@ export class InteractionPrompt {
       this.button.setAttribute("aria-label", text.toLowerCase());
     }
 
-    const point = this.point.copy(anchor);
-    if (action === "take-torch") point.y -= 0.22;
-    if (action === "open-chest") {
-      // The chest origin is on the floor at its centre. Aim at the nearer lip.
-      const dx = camera.position.x - point.x;
-      const dz = camera.position.z - point.z;
-      const fraction = 0.36 / Math.max(0.36, Math.hypot(dx, dz));
-      point.x += dx * fraction;
-      point.z += dz * fraction;
-    }
-    point.applyMatrix4(camera.matrixWorldInverse);
+    const point = this.point.copy(anchor).applyMatrix4(camera.matrixWorldInverse);
     // Looking up at a nearby gate can put its foot behind the eye.
     point.z = Math.min(point.z, -camera.near);
     point.applyMatrix4(camera.projectionMatrix);
