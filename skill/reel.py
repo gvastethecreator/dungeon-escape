@@ -2,10 +2,12 @@
 
 import subprocess
 import sys
+from functools import cache
 from pathlib import Path
 
-from floor import COLOR, region, slot
+from floor import COLOR
 from PIL import Image, ImageDraw, ImageFont
+from roster_floor import ROSTER, region, slot
 
 
 def encode(path, size, frames, fps=60):
@@ -51,20 +53,25 @@ def encode(path, size, frames, fps=60):
             raise RuntimeError(path)
 
 
+@cache
+def title_font(sz):
+    return ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", sz)
+
+
 def label(im, x, y, title, sz=22):
-    font = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", sz)
-    ImageDraw.Draw(im).text((x, y), title, font=font, anchor="mm", fill="#eee9e6")
+    ImageDraw.Draw(im).text(
+        (x, y), title, font=title_font(sz), anchor="mm", fill="#eee9e6"
+    )
 
 
-def pilot(folder, atlas):
+def review(folder, atlas):
     name = folder.name
-    base = 23 if name == "goblin" else 0
+    base = 23 * ROSTER.index(name)
     old = Image.open(folder / "reference.png").convert("RGBA")
 
     def pose(index, view):
         sprite = region(atlas, *slot(base + index, view))
-        if view:
-            sprite = sprite.resize((212, 160), 0)
+        sprite = sprite.resize((round(160 * sprite.width / sprite.height), 160), 0)
         return sprite
 
     def put(bg, im, x, y, scale):
@@ -93,7 +100,12 @@ def pilot(folder, atlas):
                     else 0
                 )
                 label(board, 240, 45, "Dibujo original")
-                label(board, 720, 45, f"{name.title()}   /   {view * 45}°")
+                label(
+                    board,
+                    720,
+                    45,
+                    name.replace("-", " ").title() + f"   /   {view * 45}°",
+                )
                 put(
                     board,
                     region(old, old_index * 160, 160 if strike else 0, 160, 160),
@@ -109,24 +121,51 @@ def pilot(folder, atlas):
                     "Ataque" if strike else "Marcha" if t < 36 else "Reposo",
                 )
             else:
-                new = (tick // 18) % 2
-                strike = tick >= 648
-                label(board, 480, 45, "Nuevo" if new else "Dibujo original")
-                ref = region(old, 160 if strike else 0, 160 if strike else 0, 160, 160)
-                put(board, pose(9 if strike else 16, 0) if new else ref, 480, 232, 2)
-                label(board, 480, 432, "Máximo alcance" if strike else "Reposo")
+                offset = tick - 576
+                index = (
+                    16 + min(offset // 5, 6)
+                    if offset < 48
+                    else 12 + (offset - 48) // 5
+                    if offset < 63
+                    else 16
+                    if offset < 78
+                    else 15
+                )
+                label(board, 240, 45, "Dibujo original")
+                label(board, 720, 45, name.title().replace("-", " "))
+                put(board, region(old, 0, 0, 160, 160), 240, 232, 2)
+                put(board, pose(index, 0), 720, 232, 2)
+                label(
+                    board,
+                    480,
+                    432,
+                    "Reposo" if index >= 16 else "Impacto" if index < 15 else "Muerte",
+                )
             yield board
 
-    board = Image.new("RGB", (8 * 212, 23 * 160), "#151413")
-    for i in range(23):
-        for j in range(8):
-            put(board, pose(i, j), 106 + j * 212, 80 + i * 160, 1)
-    board.save(folder / "packed.png")
+    board = Image.new("RGB", (1440, 852), "#111")
+    label(board, 720, 30, name.replace("-", " ").title() + "    /    Ataque", 26)
+    for i, tag in enumerate(
+        ["Preparación", "Carga", "Impulso", "Contacto · 200 ms", "Barrido", "Vuelta"]
+    ):
+        x = 120 + i * 240
+        label(board, x, 74, tag, 19)
+        put(board, region(old, [0, 0, 1, 1, 2, 3][i] * 160, 160, 160, 160), x, 172, 1)
+        for y, j in enumerate([0, 7, 1]):
+            put(board, pose(i + 6, j), x, 388 + y * 166, 1)
+    label(
+        board,
+        720,
+        274,
+        "Dibujo original arriba    /    Frente y diagonales del juego abajo",
+        17,
+    )
+    board.save(folder / "attack.png")
     encode(folder / "turn.webm", (960, 480), draw())
 
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     atlas = Image.open(root / "assets" / COLOR).convert("RGBA")
-    for name in ["carrion", "goblin"]:
-        pilot(root / name, atlas)
+    for name in sys.argv[2:]:
+        review(root / name, atlas)

@@ -25,8 +25,8 @@ MATERIALS = [
 ]
 
 
-def accessories(quad, mat, base, head, jaw, reach, delay, claw=None):
-    from mathutils import Matrix, Vector
+def mesh_tools():
+    from mathutils import Vector
 
     vertices, indices, parts = [], [], []
 
@@ -58,6 +58,78 @@ def accessories(quad, mat, base, head, jaw, reach, delay, claw=None):
                     )
                     parts.extend((color, color))
             prev = idx
+
+    return vertices, indices, parts, tube
+
+
+def strike(tube, quad, wrist, spread):
+    from mathutils import Matrix
+
+    # A separate striking hand avoids the welded webs between the original digits.
+    flesh = 14 if quad else 13
+    w = 1.02 if quad else 1.0
+    if quad:
+        wrist = wrist @ Matrix.Scale(0.87, 4)
+    tube(
+        wrist,
+        [
+            (0, 0, -0.075, 0.025, 0.028),
+            (0, 0, -0.024, 0.082 if quad else 0.055, 0.062),
+            (0, -0.004, 0.04, 0.092, 0.064),
+            (0, -0.007, 0.119, 0.122 * w, 0.049),
+            (0, -0.01, 0.16, 0.113 * w, 0.04),
+            (0, -0.024, 0.182, 0.015, 0.016),
+        ],
+        flesh,
+        12,
+    )
+    # Flex each phalanx about its own pivot, including the opposed inner hook.
+    for i in range(4):
+        lateral = i - 1.5
+        scale = (0.94, 1.01, 0.97, 0.87)[i]
+        pad = 0.035 if quad else 0.028
+        joint = wrist @ Matrix.Translation(
+            (lateral * 0.064 * w, -0.018 * abs(lateral), 0.115)
+        )
+        yaw = lateral * (0.16 + 0.293 * spread)
+        bend = [0.09, 0.02, 0.23, 0.52][i] + 0.55 * (1 - spread)
+        root = joint @ Matrix.Rotation(yaw, 4, "Y")
+        tube(
+            root,
+            [
+                (0, -0.01, -0.082, 0.022, 0.014),
+                (0, 0.032, 0, pad, pad * 0.77),
+                (0, 0.03, 0.033, pad * 0.65, pad * 0.4),
+            ],
+            flesh,
+        )
+        for m, flex in enumerate((bend, 0.53 + 0.19 * (i % 2), 0.59, 0.58)):
+            joint = (root if m == 0 else joint) @ Matrix.Rotation(flex, 4, "X")
+            length = (0.091, 0.064, 0.044, 0.089)[m] * scale
+            r = pad * (1.09, 0.93, 0.78, 0.64)[m]
+            tube(
+                joint,
+                [
+                    (0, 0, -r, r * 0.48, r * 0.5),
+                    (0, 0, 0.004, r, r),
+                    (0, 0, length * 0.52, r * (0.48 if m == 3 else 0.83), r * 0.84),
+                    (
+                        0,
+                        -0.013 if m == 3 else 0,
+                        length,
+                        0.0006 if m == 3 else r * 0.94,
+                        0.0008 if m == 3 else r * 0.86,
+                    ),
+                ],
+                15 if m == 3 else flesh,
+                9,
+            )
+            joint = joint @ Matrix.Translation((0, 0, length))
+
+
+def accessories(quad, mat, base, head, jaw, reach, delay, claw=None):
+
+    vertices, indices, parts, tube = mesh_tools()
 
     def tooth(transform, x, y, z, r, length, col=1):
         tube(
@@ -274,67 +346,7 @@ def accessories(quad, mat, base, head, jaw, reach, delay, claw=None):
                 6,
             )
     if claw:
-        wrist, spread = claw
-        # A separate striking hand avoids the welded webs between the original digits.
-        flesh = 14 if quad else 13
-        w = 1.02 if quad else 1.0
-        if quad:
-            wrist = wrist @ Matrix.Scale(0.87, 4)
-        tube(
-            wrist,
-            [
-                (0, 0, -0.075, 0.025, 0.028),
-                (0, 0, -0.024, 0.082 if quad else 0.055, 0.062),
-                (0, -0.004, 0.04, 0.092, 0.064),
-                (0, -0.007, 0.119, 0.122 * w, 0.049),
-                (0, -0.01, 0.16, 0.113 * w, 0.04),
-                (0, -0.024, 0.182, 0.015, 0.016),
-            ],
-            flesh,
-            12,
-        )
-        # Flex each phalanx about its own pivot, including the opposed inner hook.
-        for i in range(4):
-            lateral = i - 1.5
-            scale = (0.94, 1.01, 0.97, 0.87)[i]
-            pad = 0.035 if quad else 0.028
-            joint = wrist @ Matrix.Translation(
-                (lateral * 0.064 * w, -0.018 * abs(lateral), 0.115)
-            )
-            yaw = lateral * (0.16 + 0.293 * spread)
-            bend = [0.09, 0.02, 0.23, 0.52][i] + 0.55 * (1 - spread)
-            root = joint @ Matrix.Rotation(yaw, 4, "Y")
-            tube(
-                root,
-                [
-                    (0, -0.01, -0.082, 0.022, 0.014),
-                    (0, 0.032, 0, pad, pad * 0.77),
-                    (0, 0.03, 0.033, pad * 0.65, pad * 0.4),
-                ],
-                flesh,
-            )
-            for m, flex in enumerate((bend, 0.53 + 0.19 * (i % 2), 0.59, 0.58)):
-                joint = (root if m == 0 else joint) @ Matrix.Rotation(flex, 4, "X")
-                length = (0.091, 0.064, 0.044, 0.089)[m] * scale
-                r = pad * (1.09, 0.93, 0.78, 0.64)[m]
-                tube(
-                    joint,
-                    [
-                        (0, 0, -r, r * 0.48, r * 0.5),
-                        (0, 0, 0.004, r, r),
-                        (0, 0, length * 0.52, r * (0.48 if m == 3 else 0.83), r * 0.84),
-                        (
-                            0,
-                            -0.013 if m == 3 else 0,
-                            length,
-                            0.0006 if m == 3 else r * 0.94,
-                            0.0008 if m == 3 else r * 0.86,
-                        ),
-                    ],
-                    15 if m == 3 else flesh,
-                    9,
-                )
-                joint = joint @ Matrix.Translation((0, 0, length))
+        strike(tube, quad, *claw)
     return (
         np.array(vertices, dtype="f"),
         np.array(indices, dtype="i"),

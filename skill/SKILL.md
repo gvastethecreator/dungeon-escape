@@ -1,13 +1,50 @@
 ---
 name: creature-sprites-eight
-description: Bake eight animated views from a rigged GLB for Dungeon Escape, compare the pixel treatments, pack an Ancient floor and check eyes, foot plants, memory and timing in the game.
+description: Bake eight animated views from a rig or a textured GLB for Dungeon Escape, compare the pixel treatments, pack an Ancient floor and check eyes, foot plants, memory and timing in the game.
 ---
 
-# Eight views from a rigged creature
+# Eight views from a creature model
 
 This draft runs in the Dungeon Escape clone. Use Blender in background mode. See the renderer comparison below before considering a viewer that imports only static meshes. Keep the originals and the large masters outside the runtime package.
 
-## Reproduce the pilots
+## Bake the eleven-creature Ancient atlas
+
+Start from two immutable sources. The 640 × 3520 drawing supplies the palette and the contact target. The two approved directional characters supply their decoded colours, relief and eye landmarks. Use the same Blender and Python environment described below and a fresh output folder. Set `$models` to the local folder containing `<kind>/model.glb` in Y-up, +Z-forward coordinates. Check for an indexed primitive with packed position and UV accessors before reusing this reader.
+
+```powershell
+$root = 'B:/sprites8/review'
+$models = '../creatures3d'
+$nine = 'spider bone-slime ghost ratling husk imp zombie-orc white-eyed-shadow carrion-stalker'.Split(' ')
+New-Item -ItemType Directory -Path "$root/approved" -Force
+$colour = 'public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp'
+$relief = 'public/assets/textures/relief/ancient-enemies.webp'
+git archive -o "$root/source.tar" fc3b262 $colour
+tar -xf "$root/source.tar" -C $root
+git archive -o "$root/pilots.tar" fd46f0e $colour $relief src/world/ancient-eyes.json
+tar -xf "$root/pilots.tar" -C "$root/approved"
+& 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' -b --factory-startup -t 3 --python-exit-code 1 -P skill/roster_pose.py -- $models $root @nine
+python skill/roster.py $root $models grey @nine
+```
+
+Stop here and inspect each `outlines.png`. The drawing and new front share the first two rows. Both diagonals follow. Correct any clipping, joined fingers or weak anticipation in 3D. Inspect the wrist and thigh separately. When they overlap in projection, separate them by mesh connectivity below the elbow. A detached claw, moving eye on the back of a head or planted foot stretched into a wrist fails review. Use the species-specific pivots, contact pose, jaw and socket landmarks in `roster_pose.py`. The grey and colour passes use the same triangle positions and camera. Check the first three species in Ancient before extending a new method to the rest.
+
+```powershell
+python skill/roster.py $root $models preview @nine
+# Review the front attack before the longer eight-view bake.
+python skill/roster.py $root $models full @nine
+python skill/roster_floor.py $root
+# Check budget.json, then install all three files together.
+Copy-Item "$root/assets/sprites/enemies-v8/biomes/ancient-enemies.webp" $colour
+Copy-Item "$root/assets/textures/relief/ancient-enemies.webp" $relief
+Copy-Item "$root/ancient-eyes.json" src/world/ancient-eyes.json
+bun x --no-install oxfmt src/world/ancient-eyes.json
+python scripts/generate-enemy-visual-size-catalog.py --runtime-only
+python skill/reel.py $root @nine
+```
+
+Inspect `attack.png` and `turn.webm` for every new creature. They read the packed WebP and use the installed rectangles. The proof includes the four-pose reference, heading, 12 Hz movement, six poses at 16 Hz, flinch and death. The reference has no side or death images.
+
+## Reproduce the two pilot inputs
 
 Use the two original rigs and their sibling four-view `sheet.png` files. The front, like the seven other views, comes from the rig. The drawing supplies the colour ramp, landmarks and pose targets. Use a new output directory. The input to `--reference` is the **drawn** Ancient sheet, 640 × 3520. The packed texture in the working tree has a different layout.
 
@@ -26,16 +63,15 @@ python skill/study.py $root
 $approved = "$root/approved"
 New-Item -ItemType Directory -Path $approved
 # Use the checkout with the approved eight-view movement, including after a rebase.
-git archive -o "$root/approved.tar" HEAD public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
+git archive -o "$root/approved.tar" fd46f0e public/assets/sprites/enemies-v8/biomes/ancient-enemies.webp public/assets/textures/relief/ancient-enemies.webp
 tar -xf "$root/approved.tar" -C $approved
 python skill/floor.py $root "$src/public/assets" "$root/assets" --attack-only "$approved/public/assets"
 python skill/capacity.py $root
-python skill/reel.py $root
 ```
 
 Use `--attack-only` to preserve approved artwork when revising the attack and hit reaction. The whole palette would otherwise change when the histogram shifts. Omit the switch when packing a new roster. Keep the normal pose presets and eye markers fixed for a partial update. Compare both decoded atlases and eye lists outside the two clips with the previous revision.
 
-Stop on an error. Use `--blender` to locate a different Blender executable. Each bake emits a grey contact sheet before inking, a 2K painted texture, five state sheets, onion skins, two cropped WebP masters, a manifest, a local viewer, a technique study and a JSON audit. The viewer compares the front with a rotating copy. The reel decodes the final floor atlas, pairs it with the drawing, then alternates them at the same pivot.
+Stop on an error. Use `--blender` to locate a different Blender executable. Each bake emits a grey contact sheet before inking, a 2K painted texture, five state sheets, onion skins, two cropped WebP masters, a manifest, a local viewer, a technique study and a JSON audit. The viewer compares the front with a rotating copy. Keep these intermediate pilot sheets separate from the packed eleven-character output.
 
 ## Tune a species
 
@@ -58,9 +94,9 @@ The combined treatment won on these rigs. Rasterize at 3×. Derive normals, rim,
 
 ## Integrate and verify
 
-Keep `skill/floor.py`, `src/world/AncientTurns.ts` and the matching eye data in sync. Only copy the two checked WebPs under `assets` to matching paths under `public/assets` and `ancient-eyes.json` to `src/world`. Format the JSON. All nine unmodified species occupy the first 960 rows in a 3 × 3 array of strips. Next come 160 px fronts and 96 px turns. The latter cover a 212 × 160 window. Use Lanczos, a radius of 0.85 at 49% and an alpha cutoff of 105. Discard eye landmarks whose final texel is transparent. Restore horizontal scale by 212/160 around the original pivot. Reverse the seven idle samples to complete the twelve-frame breath. After repacking, regenerate the idle sizes with `scripts/generate-enemy-visual-size-catalog.py` using the local approved source catalog. Keep body metres unchanged. The pilot idle cells have 13 px of bottom padding for Goblin and 16 px for Carrion. No mipmaps. Relief is half size in each dimension.
+Each species has 23 poses in pose-major order with eight headings per pose. Movement occupies poses 0 to 5, attack 6 to 11, hit 12 to 14, death 15 and idle 16 to 22. Reverse the interior idle samples to complete the twelve-frame breath. The first four numbers in each `ancient-eyes.json` record are x, y, width and height in colour pixels. The rest are visible eye pairs in the local 160 × 160 UV space. Use the alpha outline inside that rectangle. Centre horizontally, apply width / height once to the plane and use `bottom[1 + pose * 8 + view]` from the generated catalogue to preserve the foot anchor. Index zero calibrates the idle pose. Keep body metres unchanged. Relief is half size in each dimension. No mipmaps.
 
-Measure the packed floor with `budget.json`. Enforce 4,000,000 download bytes including eye data and 32,000,000 bytes for resident colour plus relief. `projection.json` estimates eleven directional species from the larger of the two independent trial encodes. At eleven directional species use a 1920 × 3272 layout with 96 px fronts and 46 px turns. The test sheets show the cost in claw and mane definition. Do not apply this reduction while the two full-size pilots and nine strips fit. Inspect the downsampled proofs. Repack and measure with real art as the roster expands. Keep all eight views on asymmetric attacks.
+Enforce 4,000,000 download bytes including the frame table and 32,000,000 bytes for resident colour plus relief. The 1920 × 3232 texture and its half-size relief use 31,027,200 bytes. Preserve the two approved 160 px fronts. Symmetrically crop the new 112 px fronts and find the largest even height that fits for all remaining turns. Compare the opaque width / height of the master and the installed cell. Use half the requested source width on either side of the centre when cropping. Check the decoded alpha border, eye centres, normal rectangles and front pixel preservation.
 
 Run the affected presentation, roster and world tests and the project gate. In Ancient inspect walking past, retreat, pursuit, attack, freeze, the light on the coat, shadows, trails and the shotgun cut. Confirm no eye glow behind the head. Check the front attack at 1.5, 2.5 and 4 m with the torch on and off. Review at 4 and 8 m under torchlight, shadow and cold light. Compare short alternating 60-actor batches against the reference on both renderers. Record adapter, lights, program count and frame-time distributions. Distinguish a staged diagnostic run from free play.
 
