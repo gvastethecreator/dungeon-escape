@@ -10,7 +10,7 @@ import type { ScenePlace } from "./ScenePlaces";
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
-    kind: "grate" | "cinders";
+    kind: "grate" | "cinders" | "vault";
     x: number;
     y: number;
     z: number;
@@ -28,6 +28,7 @@ export class FireTraces {
     cells: readonly { x: number; y: number }[],
     occupancy: FloorOccupancyGrid,
     sites: readonly ScenePlace[],
+    ceiling: number,
   ) {
     if (mood === "ash") {
       for (const cell of cells) {
@@ -82,6 +83,36 @@ export class FireTraces {
       }
       return;
     }
+    // Give each vault one fault off the key axis. Keep its light up at the stone.
+    for (const room of dungeon.rooms) {
+      if (room.role !== "room") continue;
+      const turn = (room.id + dungeon.seedHash) & 3;
+      for (let i = 0; i < 8; i++) {
+        const yaw = ((i + turn) * Math.PI) / 2,
+          offset = i < 4 ? 2 : 1;
+        const x = room.center.x + Math.round(Math.sin(yaw)) * offset,
+          y = room.center.y + Math.round(Math.cos(yaw)) * offset;
+        if (
+          !dungeon.grid[y]?.[x] ||
+          occupancy.hasAny(x, y, Bit.CeilingDecoration | Bit.Solid) ||
+          isProtectedTraversalCell(dungeon, { x, y })
+        )
+          continue;
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        this.sources.push({
+          kind: "vault",
+          x: p.x,
+          y: ceiling - 0.54,
+          z: p.z,
+          yaw: yaw + 0.39 * Math.sin(p.x + p.z),
+          power: 3.6,
+          radius: 0,
+          tint: 0xff702e,
+          gain: 0,
+        });
+        break;
+      }
+    }
     // Hot slots on opposite flanks of the shrine, just behind the low scrap.
     for (const seat of dungeon.decoration ?? []) {
       if (seat.kind !== "weapon-rack" || Math.sin(seat.rot) * Math.cos(seat.rot) < 0) continue;
@@ -129,7 +160,22 @@ export class FireTraces {
   draw(motes: RoomMotes, time: number, reduced: boolean) {
     for (const p of this.sources) {
       if (!p.gain) continue;
-      if (p.kind === "cinders") {
+      if (p.kind === "vault") {
+        const span = 1.12 + 0.26 * Math.sin(p.x * 3 + p.z);
+        motes.add("seam", p.x, p.y + 0.515, p.z, span, 0.47, p.yaw, 0, 0xff6326, 0.83 * p.gain);
+        motes.add(
+          "seam",
+          p.x + 0.58 * Math.cos(p.yaw),
+          p.y + 0.513,
+          p.z - 0.58 * Math.sin(p.yaw),
+          -0.49,
+          0.25,
+          p.yaw + 0.74,
+          0,
+          0xff9e44,
+          0.6 * p.gain,
+        );
+      } else if (p.kind === "cinders") {
         motes.add("contact", p.x, 0.01, p.z, 0.79, 0.37, p.yaw, 0, 0x110b0a, 0.86);
         motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, p.gain);
         for (let i = 0; i < 5; i++) {

@@ -534,7 +534,7 @@ export class LocalLightGrid {
         for (const p of life.fire.sources) {
           if (!p.gain) continue;
           this.color.setHex(p.tint);
-          this.spill(dungeon, tile, p, p.radius, p.power * p.gain * 2.6, 2);
+          if (p.radius) this.spill(dungeon, tile, p, p.radius, p.power * p.gain * 2.6, 2);
           if (hasGridLineOfSight(dungeon, viewer, p, tile))
             this.local(p, p.power * p.gain, Math.hypot(p.x - viewer.x, p.z - viewer.z));
         }
