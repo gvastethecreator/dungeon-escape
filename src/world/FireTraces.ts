@@ -8,7 +8,14 @@ import type { RoomMotes } from "./RoomMotes";
 import type { ScenePlace } from "./ScenePlaces";
 
 // Keep the ends thin and the central opening close to the light sample.
-export function moltenSeam(motes: RoomMotes, x: number, z: number, yaw: number, alpha: number) {
+export function moltenSeam(
+  motes: RoomMotes,
+  x: number,
+  z: number,
+  yaw: number,
+  alpha: number,
+  time: number,
+) {
   const bend = Math.sin(x + z * 3.7);
   const span = 0.79 + 0.25 * Math.sin(x * 2.71 + z);
   motes.add(
@@ -21,6 +28,25 @@ export function moltenSeam(motes: RoomMotes, x: number, z: number, yaw: number, 
     yaw + 0.44 * bend,
     0,
     bend > 0 ? 0xffab42 : 0xff762f,
+    alpha,
+  );
+  if (!time) return;
+  // Separate brief spits of slag from the slow airborne ash.
+  const phase = (time * 0.61 + Math.abs(x * 0.31 + z * 0.73)) % 1;
+  if (phase > 0.38) return;
+  const t = phase / 0.38,
+    spread = 0.13 * t;
+  const size = 0.017 * (1 - t * t);
+  motes.add(
+    "ember",
+    x + spread * bend,
+    0.027 + 0.61 * t - 0.26 * t * t,
+    z - spread * Math.cos(yaw),
+    size,
+    size * 1.85,
+    yaw,
+    1.42,
+    0xffaa41,
     alpha,
   );
 }

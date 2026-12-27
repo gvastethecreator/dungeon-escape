@@ -370,7 +370,7 @@ export class RoomLife {
           : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), deep ? 14 : 12, deep ? 18.5 : 16);
         if (!fade) continue;
         if (this.mood === "molten") {
-          moltenSeam(this.motes, x, z, yaw, reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain);
+          moltenSeam(this.motes, x, z, yaw, reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain, t);
           continue;
         }
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
