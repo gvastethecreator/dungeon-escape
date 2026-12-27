@@ -44,7 +44,7 @@ type Arrangement = readonly [Piece, Piece, Piece, Piece];
 const entries: Record<DungeonMoodId, Arrangement> = {
   ancient: ["bed", "hearth", "bag", "bowl"],
   ash: ["lintel", "hearth", "column", "boot"],
-  molten: ["rocks", "hearth", "sacks", "shards"],
+  molten: ["altar", "hearth", "rocks", "bowl"],
   fungal: ["roots", "bones", "rocks", "bowl"],
   iron: ["ladder", "candles", "sacks", "boot"],
   frost: ["watch", "bag", "rocks", "boot"],
@@ -130,7 +130,7 @@ export function abandonedPlace(
     iron: "planks",
     fungal: "roots",
     sunken: "roots",
-    molten: "rocks",
+    molten: "shards",
     ash: "planks",
     frost: "rocks",
     grim: "bones",
@@ -233,7 +233,9 @@ export function abandonedPlace(
   const x = wide ? 0 : rng.next() * 0.28 - 0.14;
   const z =
     kind === "camp"
-      ? -0.78
+      ? mood === "molten"
+        ? -0.9
+        : -0.78
       : kind === "arrival"
         ? -0.57
         : main === "watch"
