@@ -243,6 +243,8 @@ export function dressFloor(floor: Floor) {
   }
   for (const pickup of floor.pickups) {
     if (!pickup.available) continue;
+    if (mood === "fungal" && "kind" in pickup && pickup.kind === "key")
+      effects.growth?.plinth(pickup.object.position);
     const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
     reserved.add(y * dungeon.width + x);
   }

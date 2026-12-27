@@ -160,6 +160,18 @@ export class LivingGrowth {
     );
   }
 
+  plinth({ x, z }: THREE.Vector3) {
+    const frame = new THREE.Matrix4();
+    // Keep every shelf below the seal and rooted in a carved side panel.
+    for (const side of [-1, 1]) {
+      frame
+        .makeRotationY(side < 0 ? Math.PI : 0)
+        .setPosition(x + side * 0.09, 0.14, z + side * 0.276);
+      this.shelves(frame, side < 0 ? 0.127 : 0.092, 3);
+    }
+    this.rosette(frame.makeRotationY(-2.18).setPosition(x - 0.29, 0.012, z - 0.32), 0.15);
+  }
+
   arrival(frame: THREE.Matrix4) {
     // The arrival seat is pulled 34 cm away from its wall cell.
     const wall = (x: number, y: number) =>
