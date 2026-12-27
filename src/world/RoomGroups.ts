@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createDungeonProp } from "./DungeonPropKit";
+import { officeModel } from "./OfficeFittings";
 import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -159,6 +160,7 @@ export class RoomGroups extends SceneGeometry {
       key =
         (
           {
+            arrival: "lectern",
             remains: "chair",
             cell: "bench",
             altar: "table",
@@ -235,7 +237,10 @@ export class RoomGroups extends SceneGeometry {
   ) {
     let template = this.models.get(key);
     if (!template) {
-      template = createDungeonProp(key, this.materials, variant % 3);
+      template =
+        key === "lectern"
+          ? officeModel(this.materials, variant)
+          : createDungeonProp(key, this.materials, variant % 3);
       if (key === "table" && this.mood === "backrooms") {
         const chair = createDungeonProp("chair", this.materials, variant % 3);
         chair.position.set(-0.48, 0, 0.79);
@@ -266,11 +271,12 @@ export class RoomGroups extends SceneGeometry {
       if (!g.boundingBox) g.computeBoundingBox();
       const base = new THREE.Matrix4().multiplyMatrices(matrix, o.matrixWorld);
       const tint =
-        o.material === this.materials.iron
+        o.userData.tint ??
+        (o.material === this.materials.iron
           ? 0x777979
           : this.mood === "backrooms"
             ? 0xe5d6a4
-            : 0xf3eeee;
+            : 0xf3eeee);
       if (o instanceof THREE.InstancedMesh) {
         const m = new THREE.Matrix4();
         for (let i = 0; i < o.count; i++) {
