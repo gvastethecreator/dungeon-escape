@@ -63,6 +63,7 @@ import type {
 import { hasGridLineOfSight } from "./LightOcclusion";
 import type { ScenePlace } from "./ScenePlaces";
 import { RoomLife } from "./RoomLife";
+import { FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
@@ -903,6 +904,8 @@ export class StaticDungeonScene {
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }
+      if (mood.id === "molten" && floorBuild.runtime.life)
+        floorBuild.runtime.life.fire = new FireTraces(dungeon, this.tileSize);
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(

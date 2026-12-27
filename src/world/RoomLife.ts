@@ -1,5 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
+import type { FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -74,6 +75,7 @@ function coalBed() {
 // One batch per resident floor for transient sparks, insects and drips.
 // Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
+  fire?: FireTraces;
   readonly mesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshBasicMaterial(),
@@ -350,6 +352,7 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
+    this.fire?.draw(this.motes);
     this.moving = false;
     for (const source of this.corners) {
       if (!source.fracture && !reduced && source.gain <= 0) continue;

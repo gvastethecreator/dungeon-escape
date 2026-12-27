@@ -529,6 +529,16 @@ export class LocalLightGrid {
     const life = runtime.life;
     if (life) {
       life.light(time, reduced, frozen);
+      if (life.fire) {
+        life.fire.light(viewer, reduced ? 0 : time);
+        for (const p of life.fire.sources) {
+          if (!p.gain) continue;
+          this.color.setHex(p.tint);
+          this.spill(dungeon, tile, p, p.radius, p.power * p.gain * 2.6, 2);
+          if (hasGridLineOfSight(dungeon, viewer, p, tile))
+            this.local(p, p.power * p.gain, Math.hypot(p.x - viewer.x, p.z - viewer.z));
+        }
+      }
       for (const site of life.sites) {
         if (!site.glow) continue;
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
