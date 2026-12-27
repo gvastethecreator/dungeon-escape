@@ -1,35 +1,63 @@
 import { MathUtils, Vector2 } from "three";
 import type { DamageWashKind } from "./HazardFeel";
+import type { EnemyKind } from "../world/EnemyArchetypes";
 
-export type Contact = "claw" | "bite" | "bruise" | "slime" | "frost" | "spikes";
-export function contactFor(voice: unknown): Contact {
-  switch (voice) {
-    case "ratling":
-    case "spider":
-    case "carrion":
-      return "bite";
-    case "ghost":
-    case "white-eyed-shadow":
-      return "frost";
-    case "bone-slime":
-      return "slime";
-    case "husk":
-    case "zombie-orc":
-      return "bruise";
-    default:
-      return "claw";
-  }
+export type Contact =
+  | "claw"
+  | "bite"
+  | "bruise"
+  | "slime"
+  | "frost"
+  | "spikes"
+  | "fire"
+  | "toxin"
+  | "ghost";
+const wounds: Record<EnemyKind, Contact> = {
+  carrion: "bite",
+  ratling: "bite",
+  goblin: "claw",
+  "carrion-stalker": "claw",
+  husk: "bruise",
+  "zombie-orc": "bruise",
+  "bone-slime": "slime",
+  spider: "toxin",
+  imp: "fire",
+  ghost: "ghost",
+  "white-eyed-shadow": "frost",
+};
+
+function woundFor(voice: unknown): Contact {
+  return typeof voice === "string" && Object.hasOwn(wounds, voice)
+    ? wounds[voice as EnemyKind]
+    : "claw";
+}
+
+// The two spectral contacts share the cold sting in the audio bank.
+export function contactFor(voice: unknown) {
+  const wound = woundFor(voice);
+  return wound === "ghost" ? "frost" : wound;
 }
 
 export const sat = (v: number) => MathUtils.clamp(v, 0, 1);
 export const smooth = (x: number, a: number, b: number) => MathUtils.smoothstep(x, a, b);
 
+export const MARK_LIFE = 1.32;
+
 /** Screen right and forward. Keep the bearing fixed on the glass as the player turns. */
-export class HurtState {
+export class HitMark {
   readonly source = new Vector2();
   contact: Contact = "claw";
   age = 10;
   strength = 0;
+  seed = 0;
+}
+
+function approach(level: number, match: boolean, rise: number, tail: number, dt: number) {
+  return sat(level + dt * (match ? 1 / rise : -1 / tail));
+}
+
+export class HurtState extends HitMark {
+  readonly previous = new HitMark();
   fire = 0;
   toxin = 0;
   ice = 0;
@@ -45,27 +73,41 @@ export class HurtState {
 
   hit(kind: DamageWashKind, amount: number, voice: unknown, x: number, z: number, yaw: number) {
     if (kind !== "enemy" && kind !== "spikes") {
-      this.tick = 1;
-      return;
+      this.tick = 0.42 + 0.58 * sat(amount / 8);
+      if (voice == null) return;
     }
-    this.contact = kind === "spikes" ? "spikes" : contactFor(voice);
+    const last = this.previous;
+    last.source.copy(this.source);
+    last.age = this.age;
+    last.strength = this.strength;
+    last.contact = this.contact;
+    last.seed = this.seed;
+    this.seed = (this.seed + 131) & 4095;
+    this.contact = kind === "spikes" && voice == null ? "spikes" : woundFor(voice);
     this.age = 0;
-    this.strength = 0.47 + 0.53 * sat((amount - 6) / 12);
-    this.source
-      .set(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))
-      .normalize();
+    this.strength = 0.27 + 0.73 * sat(amount / 22);
+    if (this.contact === "spikes") this.source.set(0, -1);
+    else if (x === 0 && z === 0) this.source.set(0, 1);
+    else
+      this.source
+        .set(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))
+        .normalize();
+    if (last.source.dot(this.source) > 0.8) last.age = MARK_LIFE;
   }
 
   get kick() {
-    return this.reduced || this.age > 0.46
-      ? 0
-      : this.strength *
-          Math.sin(Math.min(1, this.age / 0.072) * 1.57) *
-          Math.exp(-this.age * 7) *
-          1.65;
+    if (this.reduced || this.age >= 0.38) return 0;
+    const heavy = this.contact === "bruise" || this.contact === "spikes";
+    const t = this.age / (heavy ? 0.38 : 0.29);
+    if (t >= 1) return 0;
+    // Snap away, counter-rotate a fraction, then return to the exact aim.
+    const pulse = smooth(t, 0, 0.14) - 1.13 * smooth(t, 0.14, 0.63) + 0.13 * smooth(t, 0.63, 1);
+    return pulse * this.strength * (heavy ? 1.08 : this.contact === "ghost" ? 0.74 : 1);
   }
   get visible() {
-    return this.age < 2.5 || this.fire > 0 || this.toxin > 0 || this.ice > 0 || this.vital > 0;
+    return (
+      this.age < MARK_LIFE || this.fire > 0 || this.toxin > 0 || this.ice > 0 || this.vital > 0
+    );
   }
 
   step(
@@ -79,17 +121,16 @@ export class HurtState {
     this.reduced = reduced;
     this.clock += dt;
     this.age += dt;
+    this.previous.age += dt;
     this.tick = sat(this.tick - dt * 2.6);
-    const approach = (level: number, match: boolean, rise: number, tail: number) =>
-      sat(level + dt * (match ? 1 / rise : -1 / tail));
-    this.fire = approach(this.fire, kind === "fire", 0.32, 1.42);
+    this.fire = approach(this.fire, kind === "fire", 0.32, 1.42, dt);
     const poisoned = residue || kind === "toxin";
     if (!poisoned && this.muted) cue("air");
     this.muted = poisoned;
-    this.toxin = approach(this.toxin, this.muted, 0.78, 0.85);
+    this.toxin = approach(this.toxin, this.muted, 0.78, 0.85, dt);
     if (kind === "ice" && !this.ice) cue("frost");
-    this.ice = approach(this.ice, kind === "ice", 0.56, 0.61);
-    this.vital = approach(this.vital, critical, 0.34, 0.67);
+    this.ice = approach(this.ice, kind === "ice", 0.56, 0.61, dt);
+    this.vital = approach(this.vital, critical, 0.34, 0.67, dt);
     this.cleanse = critical ? 0 : sat(this.cleanse + dt * 1.5);
     if (critical || this.muted) {
       this.phase -= dt;

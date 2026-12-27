@@ -267,15 +267,15 @@ export class PlayView {
       camera.quaternion.setFromEuler(this.shakeEuler);
     }
     const hurt = frame.hurt;
-    povPost.power.hurt.update(hurt, active);
+    povPost.power.hurt.update(hurt, active, camera.aspect);
     if (active && !reducedMotion && hurt.visible) {
       const spike = hurt.contact === "spikes";
       const kick = hurt.kick * frame.player.cameraMotion;
       const side = spike ? 0 : hurt.source.x;
       camera.position.y += kick * (spike ? 0.119 : 0.029);
-      camera.rotateY(side * 0.112 * kick);
+      camera.rotateY(side * 0.087 * kick);
       camera.rotateX((spike ? 0.089 : hurt.source.y * 0.073) * kick - hurt.tick * 0.018);
-      camera.rotateZ(-side * 0.091 * kick + hurt.toxin * 0.009 * Math.sin(hurt.clock * 2.4));
+      camera.rotateZ(-side * 0.065 * kick + hurt.toxin * 0.009 * Math.sin(hurt.clock * 2.4));
     }
     povPost.setParams(
       feel.curvature,

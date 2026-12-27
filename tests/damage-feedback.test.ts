@@ -84,6 +84,27 @@ describe("damage feedback — HUD markup and styles", () => {
     }
     expect(left).toBeGreaterThan(0);
     expect(rest).toBe(0);
+    // A second attacker across the corridor must not erase the first bearing.
+    state.hit("enemy", 9, "imp", 1, 0, 0);
+    state.step(0.08, null, false, false, () => {});
+    film.update(state, true, 21 / 9);
+    let oldSide = 0,
+      newSide = 0,
+      center = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (!film.data[i * 4 + 3]) continue;
+      if (i % width < width * 0.4) oldSide++;
+      else if (i % width > width * 0.6) newSide++;
+      else center++;
+    }
+    expect(oldSide).toBeGreaterThan(0);
+    expect(newSide).toBeGreaterThan(0);
+    expect(center).toBe(0);
+    expect(state.kick).toBeGreaterThan(0);
+    state.step(1.5, null, false, false, () => {});
+    film.update(state, true);
+    expect(state.kick).toBe(0);
+    expect(state.visible).toBe(false);
     film.texture.dispose();
 
     const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
