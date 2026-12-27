@@ -729,8 +729,8 @@ export class LocalLightGrid {
       if (this.mood === "backrooms") {
         const tube = tubeStrength(time, i, reduced);
         if (tube > 0) {
-          this.spill(dungeon, tile, p, profile.radius, tube * 27, 7, 0);
-          if (fire.losOpen) this.local(p, tube * 5, distance);
+          this.spill(dungeon, tile, p, profile.radius, tube * 17, 7, 0);
+          if (fire.losOpen) this.local(p, tube * 3.8, distance);
           if (exposed) air?.add(p, this.color, 0.24 * tube, 2.58, 0.84 * tube, 3.2);
         }
         continue;
@@ -884,14 +884,19 @@ export class LocalLightGrid {
     // The complete grid includes the hand, ceiling lights and local
     // emitters. Fill only missing light at the prop, never the whole room.
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const dense = this.mood === "obsidian" || this.mood === "frost";
     if (life)
       for (const corner of life.corners) {
         const p = corner.position;
         corner.gain = 0;
         const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
-        if (d2 >= 256) continue;
+        const rimInFog = dense && corner.rim;
+        if (d2 >= (rimInFog ? 18.5 ** 2 : 256)) continue;
         // The whole pool is behind the camera, even allowing a texel at the edge.
-        if (camera && (p.x - viewer.x) * this.gaze.x + (p.z - viewer.z) * this.gaze.z < -6.6)
+        if (
+          camera &&
+          (p.x - viewer.x) * this.gaze.x + (p.z - viewer.z) * this.gaze.z < (rimInFog ? -8 : -6.6)
+        )
           continue;
         const distance = Math.sqrt(d2);
         if (corner.rim && distance <= 4) continue;
@@ -905,30 +910,34 @@ export class LocalLightGrid {
         const far = THREE.MathUtils.smoothstep(distance, 4, 7);
         const gain =
           (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18 + 0.82 * far)) *
-          (1 - THREE.MathUtils.smoothstep(distance, 12, 16)) *
+          (1 - THREE.MathUtils.smoothstep(distance, rimInFog ? 14 : 12, rimInFog ? 18.5 : 16)) *
           (corner.rim ? far : 1);
         if (gain <= 0) continue;
         corner.gain = gain;
         this.color.setHex(this.mood === "molten" ? 0xff803b : profile.shaft);
         const fill =
           this.mood === "backrooms"
-            ? 0.55
+            ? 0.32
             : this.mood === "molten"
               ? 1.34
               : corner.overhead
                 ? 1
                 : 1.22;
+        // A second cold skylight or lava seam grazes the far shoulder.
+        // Allow for the denser fog only outside the torch pool.
+        const deep = rimInFog ? THREE.MathUtils.smoothstep(distance, 6, 11) : 0;
         // Concentrate the glow on the stone. The buried source lights nearby
         // faces from below and has no separate image on the floor.
         this.spill(
           dungeon,
           tile,
           p,
-          3.65 + far * 2.3,
-          (7.2 + far * 29) * gain * fill,
+          3.65 + far * 2.3 + deep * 1.35,
+          (7.2 + far * 29 + deep * 69) * gain * fill,
           corner.fracture ? 2.55 : 4,
         );
-        if (far > 0 && visible) air?.add(p, this.color, 0.14 * far * gain, 2.38, 0, 2.45, 1.61);
+        if (far > 0 && visible)
+          air?.add(p, this.color, (0.14 + deep * 0.58) * far * gain, 2.38, 0, 2.45, 1.61);
         if (!visible) continue;
         this.local(
           p,

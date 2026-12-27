@@ -576,6 +576,15 @@ float bfFbm( vec2 p ) {
       // World metres. Runoff crosses joints and changes from one wall to the next.
       float y = vBfWorldPos.y;
       float streak = bfValueNoise(vec2(bfQ.x*5.7 + dot(bfAn.xz,vBfWorldPos.xz),y*.54));
+      // Faded paper in vertical strips. The chipped seams, fine woven
+      // diamonds and water stains stay anchored through torch movement.
+      if (vWallWear.x < -1.5) {
+        float seam = abs(fract(bfQ.x*1.72+.012*streak)-.5);
+        vec2 weave = abs(fract(vec2(bfQ.x*8.,y*6.))-.5);
+        float printWear = smoothstep(.04,.14,abs(weave.x+weave.y-.5));
+        float stain = bfValueNoise(bfQ*vec2(13.,2.7));
+        diffuseColor.rgb *= (.42+.23*printWear+.28*stain)*(.58+.42*smoothstep(.003,.021,seam));
+      }
       float pool = smoothstep(.2,.76,bfMacro+.32*streak);
       float damp = 1.0-smoothstep(.12,.92+.43*abs(vWallWear.x),y+.65-.97*pool);
       vec3 patina = vWallWear.x < 0.0 ? vec3(.61,.48,.42)

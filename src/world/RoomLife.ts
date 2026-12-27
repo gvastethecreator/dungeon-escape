@@ -360,7 +360,10 @@ export class RoomLife {
       } = source;
       // The opening stays cut into the stone even in torchlight.
       if (source.fracture) {
-        const fade = reduced ? 1 : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), 12, 16);
+        const deep = source.rim && this.mood === "obsidian";
+        const fade = reduced
+          ? 1
+          : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), deep ? 14 : 12, deep ? 18.5 : 16);
         if (!fade) continue;
         const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
         this.motes.add(

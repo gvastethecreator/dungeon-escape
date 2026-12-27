@@ -398,7 +398,7 @@ function createRubbleContactGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-export function createCrystalShardGeometry(
+function createCrystalShardGeometry(
   height: number,
   radius: number,
   leanX = 0,

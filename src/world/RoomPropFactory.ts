@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import type { RoomProp } from "../dungeon/types";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
-import { createCrystalShardGeometry, createImageSculptedAmbient } from "./AtmospherePropsKit";
+import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
@@ -1700,6 +1700,120 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
   return root;
 }
 
+// Broken, partially embedded floes. The thin outer bevel is opaque rime,
+// the face is translucent and the fissures sit just inside the surface.
+function brokenIce(variant: number) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [];
+  const vertex = (p: THREE.Vector3, shade: number) => {
+    positions.push(p.x, p.y, p.z);
+    uv.push(p.x * 0.82 + p.z * 0.48 + variant * 0.17, p.y * 0.84 + p.z * 0.4);
+    const dirt =
+      1 - THREE.MathUtils.smoothstep(p.y + 0.038 * Math.sin(21 * p.x + 13 * p.z), 0.018, 0.23);
+    colors.push(
+      shade * (0.84 - 0.5 * dirt),
+      shade * (0.87 - 0.68 * dirt),
+      shade * (0.79 - 0.7 * dirt),
+      Math.min(1, 0.48 + shade * 0.14 + 0.39 * dirt),
+    );
+  };
+  const layouts = [
+    [
+      [0, 0, 0.46, 0.32, 0.62, 0.22],
+      [-0.39, 0.14, 0.25, 0.19, 0.27, -0.15],
+      [0.27, 0.28, 0.24, 0.18, 0.19, 0.11],
+    ],
+    [
+      [-0.18, 0, 0.27, 0.31, 0.74, -0.24],
+      [0.24, -0.1, 0.32, 0.25, 0.44, 0.09],
+      [0.04, 0.28, 0.31, 0.16, 0.22, 0.12],
+    ],
+    [
+      [-0.23, 0.12, 0.45, 0.26, 0.29, 0.06],
+      [0.15, -0.14, 0.52, 0.28, 0.39, 0.16],
+      [0.45, 0.24, 0.2, 0.16, 0.13, -0.12],
+    ],
+  ] as const;
+  for (const [index, [x, z, w, d, h, lean]] of layouts[variant % 3]!.entries()) {
+    const top: THREE.Vector3[] = [],
+      foot: THREE.Vector3[] = [],
+      lip: THREE.Vector3[] = [];
+    const count = 9;
+    for (let j = 0; j < count; j++) {
+      const t = (j * 2 * Math.PI) / count + index * 1.4 + variant;
+      const u = Math.cos(t),
+        v = Math.sin(t),
+        r = 0.85 + 0.15 * Math.sin(13 * t + index);
+      const y = h * (0.78 + 0.21 * u - 0.15 * v + 0.17 * Math.sin(7 * t));
+      top.push(new THREE.Vector3(x + lean + w * u * r, y, z + d * v * r));
+      lip.push(new THREE.Vector3(x + lean + w * u * (r + 0.07), y - 0.029, z + d * v * (r + 0.07)));
+      foot.push(new THREE.Vector3(x + w * u * 1.21, 0, z + d * v * 1.24));
+    }
+    const crown = new THREE.Vector3(x + lean, 0.84 * h, z);
+    for (let j = 0; j < count; j++) {
+      const next = (j + 1) % count;
+      const a = top[j]!,
+        b = top[next]!,
+        c = lip[j]!,
+        e = lip[next]!,
+        f = foot[j]!,
+        g = foot[next]!;
+      const shade = 0.41 + 0.24 * Math.sin(j * 5 + variant);
+      vertex(crown, 0.48);
+      vertex(b, 1.25);
+      vertex(a, 0.9);
+      vertex(a, 2.9 + 0.8 * Math.sin(j + variant));
+      vertex(b, 2.7 + 0.8 * Math.sin(j + variant + 1));
+      vertex(c, 2.1);
+      vertex(b, 2.7 + 0.8 * Math.sin(j + variant + 1));
+      vertex(e, 1.9);
+      vertex(c, 2.1);
+      vertex(c, shade);
+      vertex(e, shade);
+      vertex(f, 0.41);
+      vertex(e, shade);
+      vertex(g, 0.37);
+      vertex(f, 0.41);
+      if ((j + index) % 3 === 0) continue;
+      const edge = (u: number, v: number) => c.clone().lerp(e, u).lerp(f.clone().lerp(g, u), v);
+      const bend = 0.22 * Math.sin(17 * j + index + variant);
+      const line = [
+        edge(0.31 + bend, 0.01),
+        edge(0.59 - bend, 0.22),
+        edge(0.38 + bend, 0.32),
+        edge(0.65 - bend, 0.68),
+      ];
+      // A hairline fracture continues under the top crust.
+      const split = a.clone().lerp(b, 0.31 + bend);
+      vertex(split, 3.6);
+      vertex(crown.clone().lerp(a, 0.21 + 0.12 * bend), 2.4);
+      vertex(split.clone().lerp(b, 0.055), 3.6);
+      for (let k = 0; k < 3; k++) {
+        const p = line[k]!,
+          q = line[k + 1]!,
+          offset = e
+            .clone()
+            .sub(c)
+            .normalize()
+            .multiplyScalar(0.014 - 0.003 * k);
+        vertex(p, 4);
+        vertex(q, 3);
+        vertex(p.clone().add(offset), 3);
+        vertex(q, 3);
+        vertex(q.clone().addScaledVector(offset, 0.6), 3);
+        vertex(p.clone().add(offset), 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
 export function createRoomProp(
   prop: RoomProp,
   materials: DungeonMaterials,
@@ -1756,28 +1870,8 @@ export function createRoomProp(
     return ice;
   }
   if (prop.kind === "shardIce") {
-    // Split the crown on an oblique fracture and splay the splinters out
-    // from the base. The cut face catches the moving flame.
     const root = new THREE.Group();
-    for (let i = 0; i < 7; i++) {
-      const angle = 2.4 * i;
-      const height = i === 0 ? 0.93 : 0.24 + 0.41 * (1 - i / 7);
-      const width = i === 0 ? 0.247 : 0.095 + 0.06 * Math.sin(i) ** 2;
-      const g = createCrystalShardGeometry(height, width, i === 0 ? 0.13 : 0.16, 0.04, {
-        flatFacets: true,
-        uvScale: 0.8,
-      });
-      const pos = g.getAttribute("position");
-      for (let j = 0; j < pos.count; j++) {
-        const cut = height * (i % 2 ? 0.86 : 0.79) + 0.48 * pos.getX(j) - 0.34 * pos.getZ(j);
-        pos.setY(j, Math.min(cut, pos.getY(j)));
-      }
-      g.computeVertexNormals();
-      const splinter = mesh(g, materials.ice, "Broken glacial spall");
-      splinter.rotation.y = angle;
-      if (i) splinter.position.set(0.245 * Math.cos(angle), 0, -0.245 * Math.sin(angle));
-      root.add(splinter);
-    }
+    root.add(mesh(brokenIce(prop.v ?? 0), materials.ice, "Fractured ice shelf"));
     return root;
   }
   if (["bones", "roots", "moss", "crack", "debris"].includes(prop.kind))

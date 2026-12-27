@@ -218,11 +218,11 @@ const SPIKE_PLATE_WORLD_Y = 0.025;
  * instead of the tall smooth silhouette of ConeGeometry.
  */
 export function createForgedSpikeGeometry(): THREE.BufferGeometry {
-  const sides = 4;
+  const sides = 8;
   const rings = [
-    { y: 0, radius: 0.112, x: 0, z: 0 },
-    { y: 0.045, radius: 0.12, x: -0.004, z: 0.004 },
-    { y: 0.13, radius: 0.073, x: 0.004, z: -0.004 },
+    { y: 0, radius: 0.102, x: 0, z: 0 },
+    { y: 0.045, radius: 0.103, x: -0.008, z: 0.004 },
+    { y: 0.13, radius: 0.069, x: 0.004, z: -0.004 },
     { y: 0.205, radius: 0.029, x: 0.011, z: 0.004 },
   ] as const;
   const positions: number[] = [];
@@ -237,11 +237,22 @@ export function createForgedSpikeGeometry(): THREE.BufferGeometry {
         ring.y,
         ring.z + Math.sin(angle) * ring.radius,
       );
-      uvs.push(side / sides, ring.y / SPIKE_NOMINAL_HEIGHT);
-      const upperWear = THREE.MathUtils.smoothstep(ring.y, 0.055, SPIKE_NOMINAL_HEIGHT);
-      const facetVariation = [0.035, -0.025, 0.055, -0.01][side]!;
-      const gain = 0.78 + upperWear * 0.64 + facetVariation;
-      colors.push(gain * 1.03, gain, gain * 0.92);
+      // Project across the forged surface without a seam at the last facet.
+      uvs.push(0.51 + Math.cos(angle) * 0.14, 0.31 + ring.y + Math.sin(angle) * 0.09);
+      const wear = THREE.MathUtils.smoothstep(ring.y, 0.045, 0.21);
+      const gain = (0.24 + 1.18 * wear) * (0.91 + 0.09 * Math.cos(angle * 3));
+      // Oxidised streaks reach different heights on each bevel.
+      const stain =
+        ringIndex === 2
+          ? [1, 0.76, 0, 0, 0.94, 1, 0.37, 0][side]!
+          : ringIndex === 3 && (side === 0 || side === 5)
+            ? 0.54
+            : 0;
+      colors.push(
+        gain * (1.03 - 0.28 * stain),
+        gain * (1 - 0.96 * stain),
+        gain * (0.94 - 0.92 * stain),
+      );
     }
   }
   for (let ring = 0; ring < rings.length - 1; ring += 1) {
@@ -503,9 +514,9 @@ function createForgedSpikeMaterial(textures: ForgedIronTextureSet): THREE.MeshSt
   material.roughness = FORGED_SPIKE_ROUGHNESS;
   material.envMapIntensity = FORGED_SPIKE_ENV_INTENSITY;
   material.emissiveIntensity = FORGED_SPIKE_INDIRECT_FILL;
-  material.normalScale.setScalar(0.16);
+  material.normalScale.setScalar(0.45);
   material.vertexColors = true;
-  material.flatShading = true;
+  material.flatShading = false;
   material.needsUpdate = true;
   material.userData.indirectFill = FORGED_SPIKE_INDIRECT_FILL;
   return material;
@@ -528,7 +539,7 @@ function createSpikeSocketCollarGeometry(): THREE.BufferGeometry {
   const pieces = [
     transformedGeometry(new THREE.CylinderGeometry(0.132, 0.156, 0.07, 8, 1, true), [0, 0, 0]),
     transformedGeometry(
-      new THREE.TorusGeometry(0.123, 0.022, 4, 8),
+      new THREE.TorusGeometry(0.123, 0.022, 3, 8),
       [0, 0.041, 0],
       [-Math.PI / 2, 0, 0],
     ),
@@ -547,10 +558,10 @@ export function createSpikePlateRivetGeometry(tileSize = 2): THREE.BufferGeometr
   const radius = tileSize * 0.031;
   const pieces = [
     transformedGeometry(
-      new THREE.CylinderGeometry(radius * 0.62, radius * 0.72, 0.06, 8),
+      new THREE.CylinderGeometry(radius * 0.62, radius * 0.72, 0.06, 5),
       [0, 0, 0],
     ),
-    transformedGeometry(new THREE.CylinderGeometry(radius, radius * 0.82, 0.038, 8), [0, 0.043, 0]),
+    transformedGeometry(new THREE.CylinderGeometry(radius, radius * 0.82, 0.038, 6), [0, 0.043, 0]),
   ];
   const geometry = mergeGeometries(pieces, false);
   pieces.forEach((piece) => piece.dispose());

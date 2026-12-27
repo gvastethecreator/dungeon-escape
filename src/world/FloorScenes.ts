@@ -389,6 +389,7 @@ export function dressFloor(floor: Floor) {
       for (const { next, facing, backing } of bays) {
         if (!free(next) || !keepsNeighboursJoined(room, next, clear)) continue;
         const p = gridToWorld(dungeon, next, tile);
+        const wall = directions.find(([dx, dz]) => !dungeon.grid[next.y + dz]?.[next.x + dx]);
         const box = groups.fixture(
           {
             kind,
@@ -398,8 +399,17 @@ export function dressFloor(floor: Floor) {
           },
           variant,
           props,
+          wall ? Math.atan2(-wall[0], -wall[1]) : undefined,
+          p,
         );
-        mark(p.x - forwardX * backing, p.z - forwardY * backing, 2.24, 1.66, facing, 0x110c09);
+        mark(
+          (box.min.x + box.max.x) / 2,
+          (box.min.z + box.max.z) / 2,
+          2.24,
+          1.66,
+          facing,
+          0x110c09,
+        );
         floor.rim(p.x - 0.62 * Math.sin(facing), p.z - 0.62 * Math.cos(facing), facing);
         floor.solid(box, next);
         debris.trail(p.x, p.z, facing, kind);
@@ -456,8 +466,20 @@ export function dressFloor(floor: Floor) {
           };
           if (!dungeon.grid[cell.y]?.[cell.x]) continue;
           const p = gridToWorld(dungeon, cell, tile);
-          const inset = Math.min(2.6, Math.max(0, step - 2) * 1.9);
+          const inset = Math.min(
+            mood === "frost" || mood === "obsidian" ? 4.6 : 2.6,
+            Math.max(0, step - 2) * 1.9,
+          );
           floor.rim(p.x - dx * inset, p.z - dz * inset, Math.atan2(-dx, -dz));
+          if (mood === "frost" || mood === "obsidian") {
+            const cross = side * 2;
+            if (dungeon.grid[cell.y + dx * cross]?.[cell.x - dz * cross])
+              floor.rim(
+                p.x - dz * cross * tile - dx * inset,
+                p.z + dx * cross * tile - dz * inset,
+                Math.atan2(-dx, -dz),
+              );
+          }
           break;
         }
       }

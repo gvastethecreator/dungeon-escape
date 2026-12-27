@@ -128,6 +128,19 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
     const streak = bfValueNoise(
       vec2(bfQ.x.mul(5.7).add(dot(bfAn.xz, positionWorld.xz)), y.mul(0.54)),
     ).toVar();
+    If(wear.x.lessThan(-1.5), () => {
+      const seam = abs(fract(bfQ.x.mul(1.72).add(streak.mul(0.012))).sub(0.5));
+      const weave = abs(fract(bfQ.mul(vec2(8, 6))).sub(0.5));
+      const printWear = smoothstep(0.04, 0.14, abs(weave.x.add(weave.y).sub(0.5)));
+      const stain = bfValueNoise(bfQ.mul(vec2(13, 2.7)));
+      tint.mulAssign(
+        printWear
+          .mul(0.23)
+          .add(0.42)
+          .add(stain.mul(0.28))
+          .mul(smoothstep(0.003, 0.021, seam).mul(0.42).add(0.58)),
+      );
+    });
     const pool = smoothstep(0.2, 0.76, bfMacro.add(streak.mul(0.32))).toVar();
     const damp = smoothstep(
       0.12,

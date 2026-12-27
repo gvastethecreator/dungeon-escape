@@ -77,6 +77,10 @@ export function reclaimed(kind: string) {
         1.89,
         -Math.PI / 2,
       );
+      // Close both under-modelled ends with weathered boards from the
+      // salvage atlas. Their relief picks up the hand light from either side.
+      for (const end of [-1, 1])
+        set(salvage("planks"), 0, 0.035, end * 0.911, 1.04, 0.675, 0.096, (-end * Math.PI) / 2);
       set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
       break;
     case "table":
@@ -138,7 +142,13 @@ export class RoomGroups extends SceneGeometry {
   ) {
     super();
   }
-  fixture(place: ScenePlace, variant: number, props: SceneGeometry) {
+  fixture(
+    place: ScenePlace,
+    variant: number,
+    props: SceneGeometry,
+    wallYaw: number | undefined,
+    cell: { x: number; z: number },
+  ) {
     const { kind, x, z, yaw } = place;
     const office = this.mood === "backrooms";
     let key = desks[kind];
@@ -164,7 +174,18 @@ export class RoomGroups extends SceneGeometry {
         source = reclaimed(key)!;
         this.models.set(key, source);
       }
-      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.004, z);
+      const shelf = key === "table" || key === "lectern";
+      const frame = new THREE.Matrix4()
+        .makeRotationY(shelf ? (wallYaw ?? yaw) : yaw)
+        .setPosition(x, 0.004, z);
+      if (shelf && wallYaw !== undefined) {
+        const shift = key === "table" ? 0.84 : 0.79;
+        frame.setPosition(
+          cell.x - Math.sin(wallYaw) * shift,
+          0.004,
+          cell.z - Math.cos(wallYaw) * shift,
+        );
+      }
       const bounds = new THREE.Box3();
       const tint =
         this.mood === "fungal" || this.mood === "verdant"
@@ -177,13 +198,26 @@ export class RoomGroups extends SceneGeometry {
       for (const child of source.children) {
         if (!(child instanceof THREE.Mesh)) continue;
         const g = child.geometry;
-        bounds.union(g.boundingBox!);
+        let placement = frame;
+        if (shelf && wallYaw === undefined) {
+          // Rest on the back, keeping the spine centred in its cell.
+          if (child.material === salvageMaterial)
+            placement = frame.clone().multiply(new THREE.Matrix4().makeTranslation(0.48, 0, -0.34));
+          else {
+            const box = g.boundingBox!;
+            placement = frame
+              .clone()
+              .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
+              .multiply(new THREE.Matrix4().makeTranslation(0, -box.max.y / 2, -box.min.z));
+          }
+        }
+        bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
         const batch = child.material === salvageMaterial ? props : this;
-        batch.append(g, frame, tint);
+        batch.append(g, placement, tint);
       }
       this.endCell(x, z);
       props.endCell(x, z);
-      return bounds.applyMatrix4(frame);
+      return bounds;
     }
     return this.furniture(key, variant, x, z, yaw, false);
   }

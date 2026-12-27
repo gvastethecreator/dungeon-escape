@@ -320,7 +320,7 @@ describe("biome hazard tiles", () => {
     expect(spikeMaterial.envMapIntensity).toBeCloseTo(1.95);
     expect(spikeMaterial.roughness).toBeCloseTo(0.34);
     expect(spikeMaterial.vertexColors).toBe(true);
-    expect(spikeMaterial.flatShading).toBe(true);
+    expect(spikeMaterial.flatShading).toBe(false);
     expect(spikeMaterial.emissive.getHex()).toBe(0xffffff);
     expect(spikeMaterial.emissiveMap).toBe(spikeMaterial.map);
     expect(spikeMaterial.emissiveIntensity).toBeCloseTo(0.14);
@@ -394,7 +394,7 @@ describe("biome hazard tiles", () => {
       expect(runtimeSpikes.envMapIntensity).toBeCloseTo(1.95);
       expect(runtimeSpikes.roughness).toBeCloseTo(0.34);
       expect(runtimeSpikes.vertexColors).toBe(true);
-      expect(runtimeSpikes.flatShading).toBe(true);
+      expect(runtimeSpikes.flatShading).toBe(false);
       expect(runtimeSpikes.emissive.getHex()).toBe(0xffffff);
       expect(runtimeSpikes.emissiveMap).toBe(runtimeSpikes.map);
       expect(runtimeSpikes.emissiveIntensity).toBeCloseTo(0.14);

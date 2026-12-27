@@ -803,7 +803,12 @@ export class StaticDungeonScene {
           !litMetal.has(metal)
         ) {
           litMetal.add(metal);
-          metal.color.multiplyScalar(0.36);
+          if (part.userData.nominalHeight) {
+            metal.roughness = 0.59;
+            metal.metalness = 0.56;
+            metal.envMapIntensity = 0.58;
+            metal.color.setRGB(0.43, 0.48, 0.57);
+          } else metal.color.multiplyScalar(0.36);
           metal.emissiveIntensity *= 0.48;
           lightRoomProp(metal, this.lightGrid, false);
         }
@@ -882,7 +887,7 @@ export class StaticDungeonScene {
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,
-            true,
+            "fittings",
           ),
           salvage: this.litProp(salvageMaterial),
           litter,
@@ -1400,7 +1405,11 @@ export class StaticDungeonScene {
 
   // These roles are also used by pickups and the gate. Keep their shared
   // finishes intact and bind room bounce only to the architectural batches.
-  private litProp<T extends THREE.Material>(source: T, chest = false, fittings = false): T {
+  private litProp<T extends THREE.Material>(
+    source: T,
+    chest = false,
+    surface: "fittings" | "ice" | undefined = undefined,
+  ): T {
     if (
       !this.lightGrid ||
       !(source instanceof THREE.MeshStandardMaterial) ||
@@ -1409,7 +1418,7 @@ export class StaticDungeonScene {
       return source;
     // Apply the same near-torch response to stone, furniture and loose pieces
     // after the grid material has copied the maps.
-    const key = (chest ? "chest:" : fittings ? "fittings:" : "") + source.uuid;
+    const key = (chest ? "chest" : (surface ?? "")) + source.uuid;
     let lit = this.litProps.get(key);
     if (!lit) {
       const finish = lightRoomProp(source, this.lightGrid, true, chest);
@@ -1436,7 +1445,16 @@ export class StaticDungeonScene {
           new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
         );
       }
-      if (fittings) {
+      if (surface === "ice") {
+        finish.vertexColors = true;
+        finish.transparent = true;
+        finish.side = THREE.DoubleSide;
+        finish.emissiveIntensity = 0;
+        finish.color.setRGB(0.56, 0.54, 0.48);
+        finish.roughness = 0.36;
+        finish.normalScale.setScalar(0.4);
+      }
+      if (surface === "fittings") {
         finish.vertexColors = true;
         finish.emissiveMap = finish.map;
         finish.emissive.setRGB(0.063, 0.054, 0.042);
@@ -1614,6 +1632,7 @@ export class StaticDungeonScene {
       doorwaysByRoom.set(doorway.roomId, roomDoorways);
     }
     const placements = new Map<string, Array<{ cell: GridCell; matrix: THREE.Matrix4 }>>();
+    let iceIndex = 0;
     const classicWallArtPlacements = new Map<
       number,
       Array<{ cell: GridCell; matrix: THREE.Matrix4 }>
@@ -1731,19 +1750,28 @@ export class StaticDungeonScene {
         const service =
           kind === "pillar" &&
           (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
-        const key = `${this.activeMood.id}:${kind}`;
+        const ice = kind === "shardIce";
+        const variant = iceIndex % 3;
+        if (ice) iceIndex++;
+        const shape = ice ? kind + variant : kind;
+        const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
           const template = service
             ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
             : furniture
               ? ancientFurniture(kind)
-              : (reclaimed(kind) ?? createRoomProp(cell, this.materials, this.textureSink));
+              : (reclaimed(kind) ??
+                createRoomProp(
+                  ice ? { ...cell, v: variant } : cell,
+                  this.materials,
+                  this.textureSink,
+                ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture || service ? key : `map-prop/v1:${kind}`,
+              catalogKey: furniture || service ? key : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
@@ -1780,7 +1808,8 @@ export class StaticDungeonScene {
               : getRoomPropScale(cell);
         // Snap feet to the floor, preserving intentional offsets on decals,
         // banners and ceiling mounts.
-        if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
+        if (ice) position.y = -0.048;
+        else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         let yaw = rot;
         // Campaign banners have a matching pillar one cell farther out.
         // Hang the rail on its inward face, clear of the walking lane.
@@ -1870,9 +1899,9 @@ export class StaticDungeonScene {
             p.z - (box.max.z + box.min.z) / 2,
           );
         }
-        const entries = placements.get(kind) ?? [];
+        const entries = placements.get(shape) ?? [];
         entries.push({ cell: seatCell, matrix });
-        placements.set(kind, entries);
+        placements.set(shape, entries);
         if (
           kind === "pillar" ||
           kind === "grave" ||
@@ -1952,7 +1981,11 @@ export class StaticDungeonScene {
               part.geometry,
               Array.isArray(part.material)
                 ? part.material.map((m) => this.litProp(m))
-                : this.litProp(part.material),
+                : this.litProp(
+                    part.material,
+                    false,
+                    kind.startsWith("shardIce") ? "ice" : undefined,
+                  ),
               chunkEntries.length,
             );
             batch.name = `Map ${kind} chunk ${chunkKey} batch ${partIndex + 1}`;
