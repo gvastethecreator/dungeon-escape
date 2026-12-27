@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { DungeonMaterials } from "./MaterialLibrary";
+import type { ScenePlace } from "./ScenePlaces";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 
 export function ballast(index: number) {
@@ -43,6 +44,11 @@ export function officeDuct(parts: PlacedGeometry[], height: number) {
 // All dimensions are in metres. The same pieces go through the floor batch
 // and the map's static prop baker, so the drawers count towards the footprint.
 export type OfficePiece = "files" | "desk" | "chair" | "archive" | "tray";
+export function officePiece(kind: ScenePlace["kind"]): OfficePiece {
+  if (kind === "arrival" || kind === "cell" || kind === "vigil") return "files";
+  return kind === "remains" || kind === "nest" ? "chair" : "desk";
+}
+
 export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePiece) {
   const root = new THREE.Group();
   const enamel = variant % 2 ? 0x9da993 : 0xd3c69f;

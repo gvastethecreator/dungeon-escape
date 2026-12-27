@@ -349,9 +349,7 @@ export function dressFloor(floor: Floor) {
     const scene =
       mood === "backrooms"
         ? {
-            bounds: [
-              groups.fixture(place, variant, props, undefined, gridToWorld(dungeon, cell, tile)),
-            ],
+            bounds: groups.officeSite(place, variant),
             contacts: [],
             wicks: [],
           }
@@ -447,7 +445,8 @@ export function dressFloor(floor: Floor) {
         break;
       }
       if (room.width * room.height >= 30 || mood === "backrooms") groups.hang(x, z, yaw, room.id);
-      let fallenChair = mood === "backrooms" && kind !== "store" && kind !== "cell";
+      let fallenChair =
+        mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
       for (const door of doors) {
         // Stagger the two low groups on opposite shoulders of the route.
         for (const side of [-1, 1]) {

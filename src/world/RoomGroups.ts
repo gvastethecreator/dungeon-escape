@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { officeModel, type OfficePiece } from "./OfficeFittings";
+import { officeModel, officePiece, type OfficePiece } from "./OfficeFittings";
 import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -155,13 +155,7 @@ export class RoomGroups extends SceneGeometry {
   ) {
     const { kind, x, z, yaw } = place;
     if (this.mood === "backrooms") {
-      const key =
-        kind === "arrival" || kind === "vigil" || kind === "cell"
-          ? "files"
-          : kind === "remains" || kind === "nest"
-            ? "chair"
-            : "desk";
-      return this.furniture(key, variant, x, z, yaw, false);
+      return this.furniture(officePiece(kind), variant, x, z, yaw, false);
     } else {
       let key = desks[kind];
       if (this.mood === "iron" && kind === "vigil") key = "crates";
@@ -215,6 +209,21 @@ export class RoomGroups extends SceneGeometry {
       props.endCell(x, z);
       return bounds;
     }
+  }
+
+  // Keep the first file spill and the abandoned seat low. Campaign rooms
+  // already get a standing workstation in the adjacent, checked bay.
+  officeSite(place: ScenePlace, variant: number) {
+    const { kind, x, z, yaw } = place;
+    if (kind === "remains") {
+      this.overturnedChair(x, z, yaw, variant);
+      return [];
+    }
+    if (kind === "altar" || kind === "table" || kind === "archive") {
+      this.furniture("tray", variant, x, z, yaw, false);
+      return [];
+    }
+    return [this.furniture(officePiece(kind), variant, x, z, yaw, false)];
   }
 
   private furniture(
