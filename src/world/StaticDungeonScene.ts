@@ -1747,7 +1747,7 @@ export class StaticDungeonScene {
         const ice = kind === "shardIce";
         const variant = iceIndex % 3;
         if (ice) iceIndex++;
-        const shape = ice ? kind + variant : fluted ? "obsidian-pillar" : kind;
+        const shape = ice ? kind + variant : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1755,7 +1755,7 @@ export class StaticDungeonScene {
             ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
             : furniture
               ? ancientFurniture(kind)
-              : (reclaimed(fluted ? shape : kind) ??
+              : (reclaimed(fluted ? "obsidian-pillar" : kind) ??
                 createRoomProp(
                   ice ? { ...cell, v: variant } : cell,
                   this.materials,
@@ -1765,7 +1765,7 @@ export class StaticDungeonScene {
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture || service ? key : `map-prop/v1:${shape}`,
+              catalogKey: furniture || service || fluted ? key : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
@@ -1805,9 +1805,6 @@ export class StaticDungeonScene {
         if (ice) position.y = -0.048;
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         let yaw = rot;
-        if (fluted && cell.x < room.center.x) yaw += Math.PI / 2;
-        if (service && this.activeMood.id === "iron" && room.role === "exit")
-          yaw = (cell.x < room.center.x) !== (cell.y < room.center.y) ? 0 : Math.PI / 2;
         // Campaign banners have a matching pillar one cell farther out.
         // Hang the rail on its inward face, clear of the walking lane.
         if (kind === "banner" && dungeon.options.circuit === "campaign") {
@@ -1882,8 +1879,14 @@ export class StaticDungeonScene {
           .makeRotationY(yaw)
           .scale(new THREE.Vector3(scale, scale, scale))
           .setPosition(position);
-        if (fluted && room.role === "exit" && (cell.x < room.center.x) !== (cell.y < room.center.y))
-          matrix.scale(new THREE.Vector3(1, 0.84, 1));
+        // Preserve the authored socket and yaw. The final scaled matrix
+        // also sets the solid bounds used by the player.
+        if (kind === "pillar" && room.role === "exit") {
+          const diagonal = (cell.x - room.center.x) * (cell.y - room.center.y);
+          if (fluted && diagonal < 0) matrix.scale(new THREE.Vector3(0.95, 0.84, 1));
+          if (this.activeMood.id === "iron" && diagonal > 0)
+            matrix.scale(new THREE.Vector3(0.77, 1, 1));
+        }
         if (fallen) {
           // A full wall leaves only floor space. Rest the cabinet on its
           // back, centred in its planned cell with the doors facing up.
