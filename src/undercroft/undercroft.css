@@ -319,22 +319,6 @@
 .uc-title b {
   color: var(--lite);
 }
-.uc-intro .uc-title {
-  max-width: none;
-  isolation: isolate;
-  padding: 24px 38px;
-  left: 3%;
-  top: 5%;
-}
-.uc-intro .uc-title:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  image-rendering: pixelated;
-  filter: var(--old-metal);
-  border-image: url("/assets/ui/relicario/rail.webp") 12 fill/20px repeat;
-}
 @media (max-width: 1300px) {
   .uc-wells i {
     display: none;
@@ -381,7 +365,7 @@
 .uc-intro {
   position: absolute;
   inset: 0;
-  background: #0d0c0b;
+  background: var(--plan-black);
 }
 
 @media (max-width: 1240px) {
@@ -510,27 +494,35 @@
   }
 }
 
-.uc-intro {
-  background: #000;
+.uc-intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-image: var(--panel-frame) / clamp(22px, 4vh, 46px) repeat;
+  filter: var(--old-metal);
+  image-rendering: pixelated;
+  pointer-events: none;
 }
-.uc-intro canvas {
-  background: black;
-  filter: contrast(1.16);
+.uc-intro .uc-title {
+  inset: clamp(22px, 5vh, 58px) 5% auto;
+  max-width: none;
+  gap: 2px;
+  text-align: center;
+  color: var(--quiet);
+  text-shadow: 0 2px 1px var(--ground);
+}
+.uc-intro .uc-title b {
+  font: 400 clamp(22px, 4.2vh, 46px) / 1.12 var(--font-gothic);
+  color: var(--ink);
 }
 .uc-intro p {
   position: absolute;
-  bottom: 4%;
+  bottom: 6%;
   inset-inline: 5%;
   text-align: center;
   margin: 0;
   font: clamp(14px, 2vh, 21px) var(--font-pixel);
-  color: #ddc9b4;
-}
-.uc-intro .uc-title:before {
-  display: none;
-}
-.uc-intro .uc-title {
-  padding: 0;
+  color: var(--quiet);
 }
 @media (prefers-reduced-motion: no-preference) {
   .uc-intro {
@@ -550,10 +542,10 @@
   top: -4px;
   width: 8px;
   height: 8px;
-  background: #fffac4;
+  background: var(--ink);
   box-shadow:
-    0 0 0 2px #ff9e21,
-    0 0 16px 6px #ff5500;
+    0 0 0 2px var(--accent),
+    0 0 12px 4px var(--ember);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -561,7 +553,7 @@
     content: "";
     position: absolute;
     inset: -15px;
-    background: radial-gradient(#ffc66a, transparent 68%);
+    background: radial-gradient(var(--accent), transparent 68%);
     animation: coal 0.48s alternate ease-in-out infinite;
   }
   @keyframes coal {

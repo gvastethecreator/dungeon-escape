@@ -26,7 +26,7 @@ export interface MinimapKey {
  * Reused by `DungeonWorld.getMinimapFeatures()` until visible world state changes.
  */
 export interface MinimapFeatures {
-  /** Closed/open doorways — drawn as crossed bars. */
+  /** Door locations. The arch indicates a passage, independent of its open state. */
   doors: MinimapCell[];
   /** Wall torches, campfires, braziers — any active fire source. */
   fires: MinimapCell[];

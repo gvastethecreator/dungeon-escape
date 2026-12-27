@@ -1099,21 +1099,20 @@ export function presentMap(
   const duration = 1850;
   const route = map.plan?.route ?? [];
   let travel: Animation | undefined;
-  if (route.length > 1) {
-    const lamp = document.createElement("i");
+  let lamp: HTMLElement | undefined;
+  if (animate && route.length > 1) {
+    lamp = document.createElement("i");
     lamp.className = "uc-ember";
     el.append(lamp);
     const steps = route.map(([x, y]) => {
       const [left, top] = map.toPixel(x, y);
       return { transform: `translate(${left}px,${top}px)` };
     });
-    if (animate)
-      travel = lamp.animate(steps, {
-        delay: duration * 0.13,
-        duration: duration * 0.87,
-        fill: "both",
-      });
-    else lamp.style.transform = steps[steps.length - 1]!.transform;
+    travel = lamp.animate(steps, {
+      delay: duration * 0.13,
+      duration: duration * 0.87,
+      fill: "both",
+    });
   }
   let frame = 0,
     settle: (result: "completed" | "cancelled") => void = () => {};
@@ -1125,6 +1124,7 @@ export function presentMap(
       cancelAnimationFrame(frame);
       input.abort();
       travel?.finish();
+      lamp?.remove(); // Leave the gate bars visible at the end of the route.
       map.finish();
       map.paint();
       settle("completed");
