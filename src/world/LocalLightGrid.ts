@@ -22,6 +22,22 @@ const SIZE = 128;
 const STEP = 0.3;
 const EXTENT = SIZE * STEP;
 
+// Relative strength of the distant bounce from room fittings and edges.
+// A bright paper wall needs less light than soot or wet metal.
+const distantBounce: Record<DungeonMoodId, number> = {
+  ancient: 0.18,
+  ash: 0.76,
+  backrooms: 0.14,
+  frost: 0.52,
+  fungal: 0.68,
+  grim: 0.52,
+  iron: 0.87,
+  molten: 0.87,
+  obsidian: 1,
+  sunken: 0.67,
+  verdant: 0.13,
+};
+
 // The texture travels in whole texels. RGB carries incident colour, alpha
 // darkens contact edges. The empty border clamps samples outside the window.
 export class LocalLightGrid {
@@ -182,11 +198,15 @@ export class LocalLightGrid {
     power: number,
     spread = 1,
     shaftTime?: number,
+    roomViewer?: THREE.Vector3Like,
   ): void {
     const cx = (p.x - this.transform.x) / STEP - 0.5;
     const cy = (p.z - this.transform.y) / STEP - 0.5;
     this.origin.x = p.x;
     this.origin.z = p.z;
+    const trim = roomViewer ? 1 - distantBounce[this.mood] : 0;
+    const originX = roomViewer ? p.x - roomViewer.x : 0;
+    const originZ = roomViewer ? p.z - roomViewer.z : 0;
     // Non-hand contributions smaller than half a byte cannot change
     // any clamped channel. Shaft patterns and hand highlights are separate.
     const skipDim = p !== this.hand && shaftTime === undefined;
@@ -232,6 +252,7 @@ export class LocalLightGrid {
         visible = false;
       const rowWave = wave ? Math.cos(3 * dz) : 0;
       const dzSq = dz * dz;
+      const rowRangeSq = (dz + originZ) ** 2;
       const halfWidth = Math.sqrt(Math.max(0, extentSq - dzSq)) / STEP;
       const limitX = Math.min(SIZE - 2, cx + halfWidth);
       for (let i = Math.max(startX, Math.ceil(cx - halfWidth)); i <= limitX; i++) {
@@ -262,6 +283,12 @@ export class LocalLightGrid {
           energy *= wave
             ? 0.35 + 0.65 * Math.max(0, this.shaftColumns[i]! * rowWave)
             : this.pattern(dx, dz, shaftTime);
+        // Fade only this pool, per receiving texel. A distant source may
+        // overlap the torch pool, which must retain its full contribution.
+        if (trim) {
+          const rangeSq = (dx + originX) ** 2 + rowRangeSq;
+          energy *= 1 - trim * THREE.MathUtils.smoothstep(rangeSq, 4 ** 2, 7 ** 2);
+        }
         // Reserve headroom in the dominant channel, including blue and teal flames.
         if (hand) {
           const peak = Math.max(this.data[index]!, this.data[index + 1]!, this.data[index + 2]!);
@@ -908,11 +935,12 @@ export class LocalLightGrid {
         // Fade the distant bounce out at the edge of the hand torch. Keep
         // direct illumination and specular reflections local to the source.
         const far = THREE.MathUtils.smoothstep(distance, 4, 7);
-        const gain =
+        const bounce =
           (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18 + 0.82 * far)) *
           (1 - THREE.MathUtils.smoothstep(distance, rimInFog ? 14 : 12, rimInFog ? 18.5 : 16)) *
           (corner.rim ? far : 1);
-        if (gain <= 0) continue;
+        if (bounce <= 0) continue;
+        const gain = bounce * THREE.MathUtils.lerp(1, distantBounce[this.mood], far);
         corner.gain = gain;
         this.color.setHex(this.mood === "molten" ? 0xff803b : profile.shaft);
         const fill =
@@ -933,11 +961,17 @@ export class LocalLightGrid {
           tile,
           p,
           3.65 + far * 2.3 + deep * 1.35,
-          (7.2 + far * 29 + deep * 69) * gain * fill,
+          (7.2 + far * 29 + deep * 69) * bounce * fill,
           corner.fracture ? 2.55 : 4,
+          undefined,
+          viewer,
         );
-        if (far > 0 && visible)
-          air?.add(p, this.color, (0.14 + deep * 0.58) * far * gain, 2.38, 0, 2.45, 1.61);
+        if (far > 0 && visible) {
+          // Scatter the two distant pools across the back wall, leaving
+          // a silhouette around the exit even in the deepest rooms.
+          const spread = rimInFog ? THREE.MathUtils.smoothstep(distance, 10, 14) : 0;
+          air?.add(p, this.color, (0.14 + deep * 0.58) * far * gain, 2.38 + spread, 0, 2.45, 1.61);
+        }
         if (!visible) continue;
         this.local(
           p,
