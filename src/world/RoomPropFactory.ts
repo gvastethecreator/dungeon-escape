@@ -1470,23 +1470,24 @@ export function serviceColumn(materials: DungeonMaterials, office: boolean, heig
   const shell = office ? materials.ceramic : materials.paintedSteel;
   const trim = office ? materials.wood : materials.iron;
   const pieces: PlacedGeometry[] = [];
-  for (const end of [0, height])
-    for (const [width, offset] of [
-      [0.87, 0.095],
-      [0.78, 0.24],
-    ] as const) {
-      pieces.push({
-        geometry: bevelBoxGeometry([width, 0.15, width], 0.025),
-        position: [0, end === 0 ? offset : height - offset, 0],
-      });
-    }
+  if (!office) ironBands(pieces, height);
+  else
+    for (const end of [0, height])
+      for (const [width, offset] of [
+        [0.87, 0.095],
+        [0.78, 0.24],
+      ] as const) {
+        pieces.push({
+          geometry: bevelBoxGeometry([width, 0.15, width], 0.025),
+          position: [0, end === 0 ? offset : height - offset, 0],
+        });
+      }
   for (const side of [-1, 1]) {
     pieces.push({
       geometry: bevelBoxGeometry([0.075, height - 0.5, 0.12], 0.012),
       position: [side * 0.32, height / 2, 0.26],
     });
   }
-  if (!office) ironBands(pieces, height);
   root.add(mesh(mergePlaced(pieces), trim, "Post fittings"));
   const core = mesh(
     office ? bevelBoxGeometry([0.64, height, 0.63], 0.035) : ironCladding(height),

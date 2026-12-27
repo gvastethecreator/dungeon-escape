@@ -21,6 +21,23 @@ export function ironCladding(height: number) {
 }
 
 export function ironBands(parts: PlacedGeometry[], height: number) {
+  for (const end of [0, height]) {
+    const foot = end === 0;
+    parts.push({
+      geometry: bevelBoxGeometry([0.87, 0.18, 0.87], 0.022),
+      position: [0, foot ? 0.09 : height - 0.09, 0],
+    });
+    for (const x of [-0.32, 0.32])
+      for (const z of [-0.32, 0.32])
+        parts.push({
+          geometry: bevelBoxGeometry(
+            [0.11, 0.23, 0.11],
+            0.019,
+            foot ? { topScale: 0.66 } : { bottomScale: 0.66 },
+          ),
+          position: [x, foot ? 0.285 : height - 0.285, z],
+        });
+  }
   for (const y of [0.6, height * 0.41, height * 0.41 + 0.21, height - 0.65]) {
     parts.push({
       geometry: bevelBoxGeometry([0.704, 0.124, 0.704], 0.016),
