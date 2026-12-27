@@ -52,7 +52,7 @@ const entries: Record<DungeonMoodId, Arrangement> = {
   sunken: ["planks", "roots", "bag", "shards"],
   verdant: ["altar", "roots", "candles", "bowl"],
   backrooms: ["sacks", "planks", "bag", "spoon"],
-  obsidian: ["altar", "candles", "bones", "spoon"],
+  obsidian: ["altar", "candles", "bones", "shards"],
 };
 const rooms: Record<Exclude<ScenePlace["kind"], "camp" | "arrival">, readonly Arrangement[]> = {
   remains: [
@@ -135,7 +135,7 @@ export function abandonedPlace(
     frost: "rocks",
     grim: "bones",
     verdant: "roots",
-    obsidian: "shards",
+    obsidian: entry ? "rocks" : "shards",
     backrooms: "bag",
   };
   const cover = salvage[mood];
