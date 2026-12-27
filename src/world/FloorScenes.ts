@@ -405,21 +405,9 @@ export function dressFloor(floor: Floor) {
         }
       }
     }
-    const drag = place.kind === "barricade" || place.kind === "store" || place.kind === "remains";
-    if (!drag) {
-      mark(place.x, place.z, 1.56, 1.44, yaw, 0x100b06);
-      continue;
-    }
-    for (const offset of [-0.2, 0.16]) {
-      mark(
-        place.x + Math.sin(yaw) * 0.92 + offset * Math.cos(yaw),
-        place.z + Math.cos(yaw) * 0.92 - offset * Math.sin(yaw),
-        0.14 + rng.next() * 0.052,
-        1.48 + rng.next() * 0.9,
-        yaw + 0.067,
-        0x251d16,
-      );
-    }
+    // Contact shadows are already attached to the actual feet. Loose
+    // fragments trace movement without the old straight twin brush marks.
+    mark(x, z, 1.56, 1.44, yaw, 0x100b06);
   }
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);

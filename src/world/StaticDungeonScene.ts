@@ -2658,7 +2658,7 @@ export class StaticDungeonScene {
       return;
     }
     const facets = id === "obsidian" || id === "fungal" || id === "grim" || id === "frost";
-    const count = id === "iron" ? 5 : id === "molten" ? 37 : 13;
+    const count = id === "iron" ? 17 : id === "molten" ? 37 : 13;
     const source = new THREE.InstancedMesh<THREE.BufferGeometry>(
       id === "frost"
         ? new THREE.CylinderGeometry(1, 0.04, 1, 5)
@@ -2677,7 +2677,8 @@ export class StaticDungeonScene {
           : new THREE.MeshStandardMaterial({
               color: 0x161413,
               emissive: roomLight[id].shaft,
-              emissiveIntensity: id === "fungal" || id === "grim" ? 0.16 : 0.63,
+              emissiveIntensity:
+                id === "iron" ? 0.085 : id === "fungal" || id === "grim" ? 0.16 : 0.63,
               roughness: 0.94,
             }),
       count,
@@ -2721,8 +2722,11 @@ export class StaticDungeonScene {
         r = 0.13 * Math.sqrt(i);
       const size = 0.04 + 0.035 * Math.cos(a);
       if (id === "iron") {
-        piece.position.set(t * 0.51, 0, 0);
-        piece.scale.set(0.055, 0.016, 1.25);
+        // Broken oxide flakes around the vent catch the same light as the floor.
+        piece.position.set(Math.cos(a) * r, 0, Math.sin(a) * r * 0.7);
+        piece.rotation.y = a;
+        piece.scale.set(size * 0.84, 0.014, size * 1.65);
+        source.setColorAt(i, new THREE.Color().setRGB(0.86, 0.48, 0.26));
       } else if (id === "molten") {
         // A broken bed of embers follows the hot seam in the stone.
         const x = t * 0.078;

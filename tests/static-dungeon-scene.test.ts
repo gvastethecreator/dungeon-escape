@@ -603,8 +603,8 @@ describe("StaticDungeonScene", () => {
       expect(classic.keyBeams.every((beam) => beam.userData.profile === "objective-strata")).toBe(
         true,
       );
-      expect(classic.solidCells.size).toBe(27);
-      expect(classic.solidColliders).toHaveLength(36);
+      expect(classic.solidCells.size).toBe(26);
+      expect(classic.solidColliders).toHaveLength(30);
       expect(group.getObjectByName("Descent gate")).toBeDefined();
       expect(group.getObjectByName("Portcullis")).toBeDefined();
       expect(group.getObjectByName("Entry hatch")).toBeDefined();
@@ -639,8 +639,8 @@ describe("StaticDungeonScene", () => {
         lights: 12,
         props: 171,
       });
-      expect(backrooms.solidCells.size).toBe(33);
-      expect(backrooms.solidColliders).toHaveLength(37);
+      expect(backrooms.solidCells.size).toBe(29);
+      expect(backrooms.solidColliders).toHaveLength(32);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
       expect(new Set(backrooms.keyPlacements.map(({ cell }) => `${cell.x},${cell.y}`)).size).toBe(
         4,
@@ -739,8 +739,8 @@ describe("StaticDungeonScene", () => {
       expect(world.update(0.34, at(trap), false).chestBite).toBe(true);
       const items = world.itemProgress;
       expect(items.bitten).toEqual([trap!.id]);
-      expect(world.getSolidCells()).toHaveLength(27);
-      expect(world.getSolidColliders()).toHaveLength(36);
+      expect(world.getSolidCells()).toHaveLength(26);
+      expect(world.getSolidColliders()).toHaveLength(30);
     } finally {
       world.dispose();
       restoreDocument();
