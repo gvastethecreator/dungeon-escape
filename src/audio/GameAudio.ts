@@ -329,10 +329,22 @@ export class GameAudio {
 
   private stopLine() {
     this.playerLines.cancel();
+    this.interruptLine();
+  }
+
+  private interruptLine() {
     if (!this.speaking) return;
-    for (const voice of this.voices) if (voice.source === this.speaking) this.fade(voice);
+    this.playerLines.interrupted();
+    this.speaking.stop();
     this.speaking = undefined;
   }
+
+  private readonly startLine = (id: string) => {
+    if (this.assetLoads.has(id)) return undefined;
+    if (!this.buffers.has(id)) return false;
+    this.speaking = this.playAsset(id);
+    return !!this.speaking;
+  };
 
   shotgunKill(hits: number, big: boolean, last: boolean) {
     if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
@@ -349,42 +361,48 @@ export class GameAudio {
     if (kind === "key" || kind === "shotgun") delay = 1.17;
     else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
       const sound = this.buffers.get(audioAssetForPickup(kind));
-      if (!sound) return;
-      delay = Math.max(delay, sound.duration / 0.955 + 0.05);
+      if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
     }
-    this.playerLines.pickup(this.context.currentTime, kind, keys, delay);
+    const line = this.playerLines.pickup(this.context.currentTime, kind, keys, delay);
+    if (line && !this.buffers.has(line)) void this.ensureAsset(line);
   }
 
   syncPlayerLines(allowed: boolean, atExit = false, heavyHit = false) {
     if (!this.speaking && !this.playerLines.pendingLine) return;
     const ctx = this.context;
-    if (
-      !ctx ||
-      !allowed ||
-      (heavyHit && !this.playerLines.waitingForBite) ||
-      this.muted ||
-      this.paused ||
-      !this.effectsVolume
-    ) {
+    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
       this.stopLine();
       return;
     }
-    const safe =
-      (this.playerLines.atGate ||
-        (!atExit && (!this.frame.gate || this.distance(this.frame.gate) > 3.5))) &&
-      !this.frame.enemies.some((enemy) => this.distance(enemy) < (enemy.pursuing ? 10 : 7));
+    const hit = heavyHit && !this.playerLines.waitingForBite;
+    if (hit && !this.playerLines.pendingPickup) return this.stopLine();
     let warning = false;
     for (const voice of this.voices)
       if (voice.warning) {
         warning = true;
         break;
       }
-    if ((!safe || warning) && this.speaking) this.stopLine();
-    this.playerLines.tick(ctx.currentTime, safe, warning, (id) => {
-      if (!this.buffers.has(id)) return false;
-      this.speaking = this.playAsset(id);
-      return !!this.speaking;
-    });
+    // Nearby idle creatures can be behind a wall. Hold new pickup lines for
+    // close fights, but only a real warning or hit cuts a reaction in progress.
+    if (this.speaking && (hit || warning)) this.interruptLine();
+    if (this.speaking && this.playerLines.speakingPickup) return;
+    const pickup = !this.speaking && this.playerLines.pendingPickup;
+    let safe =
+      !hit &&
+      (this.playerLines.atGate ||
+        (!atExit && (!this.frame.gate || this.distance(this.frame.gate) > 3.5)));
+    for (const enemy of this.frame.enemies) {
+      const distance = pickup ? (enemy.pursuing || enemy.hunting ? 5 : 3) : enemy.pursuing ? 10 : 7;
+      if (this.distance(enemy) < distance) {
+        safe = false;
+        break;
+      }
+    }
+    if (this.speaking) {
+      if (!safe) this.interruptLine();
+      return;
+    }
+    this.playerLines.tick(ctx.currentTime, safe, warning, this.startLine);
   }
 
   private readonly spatialOutputs = new Map<
@@ -1740,7 +1758,7 @@ export class GameAudio {
     let candidate: Voice | undefined;
     let farthest = priority || !point ? -1 : this.distance(point);
     for (const voice of this.voices) {
-      if (voice.id === "pursuer") continue;
+      if (voice.id === "pursuer" || voice.source === this.speaking) continue;
       const distance = voice.point ? this.distance(voice.point) : 0;
       if (distance > farthest) {
         candidate = voice;
@@ -1851,6 +1869,7 @@ export class GameAudio {
       gain,
       warning: call || take?.action === "attack" || id === "pursuer" || id.startsWith("enemy-"),
     };
+    if (voice.warning) this.interruptLine();
     const room = this.worldActive && this.frame.space ? this.room : undefined;
     const field = this.frame.space?.field;
     const gun = id === "shotgun-fire";
