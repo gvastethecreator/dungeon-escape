@@ -44,8 +44,46 @@ export function addPassageLights(
   const topology = dungeon.topology;
   if (!topology?.routes) return;
   const clear = (x: number, y: number) =>
-    !occupancy.hasAny(x, y, Bit.Hazard | Bit.Objective | Bit.Object | Bit.Solid);
+    !occupancy.hasAny(x, y, Bit.Hazard | Bit.Objective | Bit.Object | Bit.Solid) &&
+    !dungeon.decoration?.some(
+      (d) => d.x === x && d.y === y && (d.kind === "pool" || d.kind === "lake"),
+    );
   if (!iron) {
+    // Prefer a single unlit return over a second row of parallel seams.
+    // Only larger chambers and the gate hall need this extra grazing light.
+    for (const room of dungeon.rooms) {
+      if (room.role !== "exit" && (room.role !== "room" || Math.max(room.width, room.height) < 7))
+        continue;
+      let best = 3.4 ** 2;
+      let seat;
+      for (let y = room.y; y < room.y + room.height; y++) {
+        for (let x = room.x; x < room.x + room.width; x++) {
+          if (
+            !dungeon.grid[y]?.[x] ||
+            topology.roomIds[y * dungeon.width + x] !== room.id ||
+            !clear(x, y)
+          )
+            continue;
+          if (room.role === "exit" && (x - dungeon.exit.x) * s + (y - dungeon.exit.y) * c < -0.5)
+            continue;
+          const dx = !dungeon.grid[y]?.[x - 1] ? -1 : !dungeon.grid[y]?.[x + 1] ? 1 : 0;
+          const dz = !dungeon.grid[y - 1]?.[x] ? -1 : !dungeon.grid[y + 1]?.[x] ? 1 : 0;
+          if (!dx && !dz) continue;
+          const p = gridToWorld(dungeon, { x, y }, tile);
+          p.x += 0.43 * dx;
+          p.z += 0.43 * dz;
+          let gap = Infinity;
+          for (const { site } of life.corners)
+            gap = Math.min(gap, (site.x - p.x) ** 2 + (site.z - p.z) ** 2);
+          for (const site of life.sites)
+            gap = Math.min(gap, (site.x - p.x) ** 2 + (site.z - p.z) ** 2);
+          if (gap <= best) continue;
+          best = gap;
+          seat = { ...p, yaw: Math.atan2(dx, dz) };
+        }
+      }
+      if (seat) source(seat.x, seat.z, seat.yaw, 5.2);
+    }
     const mouth = topology.doorways.find((door) => door.roomId === dungeon.entranceRoomId);
     if (mouth && clear(mouth.cell.x, mouth.cell.y)) {
       const p = gridToWorld(dungeon, mouth.cell, tile);
