@@ -45,30 +45,30 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 152,
+    count: 154,
     active: 43,
-    reserve: 109,
+    reserve: 111,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "a0f98848",
+    hash: "364dc4a3",
   },
   {
     floorIndex: 1,
-    count: 132,
+    count: 133,
     active: 44,
-    reserve: 88,
+    reserve: 89,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "b9b5ec14",
+    hash: "bd8523db",
   },
   {
     floorIndex: 2,
-    count: 153,
+    count: 155,
     active: 44,
-    reserve: 109,
+    reserve: 111,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "8a9cc6f0",
+    hash: "c03c186b",
   },
   {
     floorIndex: 3,
@@ -77,7 +77,7 @@ const ENEMY_FLOOR_FIXTURE = Object.freeze([
     reserve: 99,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "16c74b3d",
+    hash: "3decf98d",
   },
 ]);
 
