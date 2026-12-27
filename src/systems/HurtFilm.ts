@@ -64,6 +64,9 @@ export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
   readonly params = new Vector4(0, 0, 0, 0);
   private next = 0;
+  private readonly trace = new Uint8Array(this.data.length);
+  private traceSeed = -1;
+  private traceScale = 0;
   constructor() {
     super();
     this.texture.magFilter = this.texture.minFilter = LinearFilter;
@@ -74,22 +77,38 @@ export class HurtFilm extends Film {
     this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
     if (!enabled) {
       this.next = 0;
+      this.traceSeed = -1;
       return;
     }
     if (s.clock < this.next && s.age > 0.06) return;
     this.next = s.clock + 1 / 35;
-    this.data.fill(0);
+    this.scaleX = min(1, W / (H * aspect));
+    if (s.previous.age < MARK_LIFE && s.age < 0.42) this.afterimage(s);
+    else {
+      this.traceSeed = -1;
+      this.data.fill(0);
+    }
     if (s.vital > 0) this.critical(s);
     if (s.ice > 0) this.crystals(s.ice);
     if (s.toxin > 0) this.veins(s);
     if (s.fire > 0) this.burn(s);
-    if (s.age < MARK_LIFE) {
-      this.scaleX = min(1, W / (H * aspect));
-      if (s.previous.age < MARK_LIFE && s.age < 0.42)
-        this.wound(s.previous, s.reduced, 0.52 * (1 - smooth(s.age, 0, 0.42)));
-      this.wound(s, s.reduced, 1);
-    }
+    if (s.age < MARK_LIFE) this.wound(s, s.reduced, 1);
     this.texture.needsUpdate = true;
+  }
+
+  // Only the newest impact keeps moving. Freeze the old mark without the
+  // hazard and critical-health layers so those can recover independently.
+  private afterimage(s: HurtState) {
+    const last = s.previous;
+    if (last.seed !== this.traceSeed || this.traceScale !== this.scaleX) {
+      this.traceSeed = last.seed;
+      this.traceScale = this.scaleX;
+      this.data.fill(0);
+      this.wound(last, s.reduced, 0.52);
+      this.trace.set(this.data);
+    } else this.data.set(this.trace);
+    const fade = 1 - smooth(s.age, 0, min(0.42, MARK_LIFE - last.age + s.age));
+    for (let i = 3; i < this.data.length; i += 4) this.data[i] = this.data[i]! * fade;
   }
   // The two local axes measure penetration from the rim and distance along it.
   // Keep the middle clear even with a second impact or an ultrawide viewport.
@@ -125,24 +144,7 @@ export class HurtFilm extends Film {
     const reach = 0.32 + 0.68 * smooth(t, 0, contact === "frost" ? 0.21 : 0.085);
     this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.24 + 0.17 * k, MARK_LIFE));
 
-    const tint = pigments[contact];
-    // Mottled pressure bloom. A short hot rim gives way to the darker imprint.
-    const heat = reduced ? 0 : 1 - smooth(t, 0.016, 0.19);
-    for (let v = -104; v <= 104; v++) {
-      const span = 1 - (v / 104) ** 2;
-      const len = (58 + 9 * sin(v * 0.09) + 5 * sin(v * 0.29)) * span * reach;
-      for (let u = 0; u < len; u++) {
-        const grit = noise(this.seed + u + v * 211);
-        const f = (1 - u / len) * span;
-        this.ink(
-          u,
-          v,
-          grit + heat * f > 1 ? tint.lip : tint.body,
-          f * f * (0.26 + grit * 0.19 + 0.38 * heat),
-        );
-      }
-    }
-
+    this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
     switch (contact) {
       case "claw":
         for (let j = -1; j <= 1; j++) {
@@ -220,6 +222,30 @@ export class HurtFilm extends Film {
         break;
     }
     this.flecks(contact, t, reach, k, reduced);
+  }
+
+  // Fill one scanline per tangent coordinate. The short normal span always
+  // fits the film, so only the outer coordinate needs clipping.
+  private pressure(contact: Contact, reach: number, heat: number) {
+    const tint = pigments[contact];
+    const { side, depth, sign, center, origin, opacity, data } = this;
+    const step = 4 * (side ? sign : sign * W);
+    for (let v = -104; v <= 104; v++) {
+      const along = Math.round(center + (side ? v : v * this.scaleX));
+      if (along < 0 || along >= (side ? H : W)) continue;
+      const span = 1 - (v / 104) ** 2;
+      const len = (58 + 9 * sin(v * 0.09) + 5 * sin(v * 0.29)) * span * reach * depth;
+      let k = 4 * (side ? along * W + origin : origin * W + along);
+      for (let u = 0; u < len; u++, k += step) {
+        const grit = noise(this.seed + u + v * 211);
+        const f = (1 - u / len) * span;
+        const color = grit + heat * f > 1 ? tint.lip : tint.body;
+        data[k] = color >> 16;
+        data[k + 1] = color >> 8;
+        data[k + 2] = color;
+        data[k + 3] = 255 * opacity * f * f * (0.26 + grit * 0.19 + 0.38 * heat);
+      }
+    }
   }
 
   private bruise(reach: number, t: number) {
