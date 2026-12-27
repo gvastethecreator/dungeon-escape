@@ -3970,7 +3970,7 @@ export class StaticDungeonScene {
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
     // Longest visible edge, excluding lights and reveal halos. A power
     // reads as half a ceremonial key, on its own or above an open chest.
-    if (rewardKind === "shotgun") return 1.08 / 2.458;
+    if (rewardKind === "shotgun") return 1.08 / 2.6904;
     if (rewardKind === "map") return 0.32 / 1.063;
     if (rewardKind === "time-freeze") return 0.32 / 1.576;
     if (rewardKind === "phoenix-egg") return 0.32 / 0.88;

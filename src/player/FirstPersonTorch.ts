@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gauntlet } from "../world/ShotgunHands";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 
 import type { DungeonMood } from "../systems/DungeonMood";
@@ -122,6 +123,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);
   assembly.root.name = "First-person torch sculpt";
   grip.add(assembly.root);
+  const hand = gauntlet("Torch hand");
+  hand.scale.set(1.67, 1.67, 1.12);
+  hand.rotation.set(-Math.PI / 2, 0.19, 0, "YXZ");
+  hand.position.y = 0.126;
+  // The palm sits directly under the point light inside the basket.
+  // Attenuate both diffuse and specular light without recoloring the steel.
+  hand.material.blendSrc = THREE.ConstantColorFactor;
+  hand.material.blendColor.setScalar(0.012);
+  grip.add(hand);
   grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE);
   const flameSize = assembly.flame.scale.clone();
   const firelight = shadeHeldTorch(
@@ -392,6 +402,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       disposed = true;
       grip.removeFromParent();
       attachedCamera = null;
+      hand.material.map?.dispose();
+      hand.material.normalMap?.dispose();
+      hand.material.aoMap?.dispose();
       disposeObject(grip);
       if (!materials) disposeDungeonMaterials(resolved);
     },

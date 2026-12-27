@@ -3592,11 +3592,14 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => playView.kickShotgun(),
+  kickShotgun: () => {
+    playView.kickShotgun();
+    if (mapper.usingPad && !REDUCED_MOTION_QUERY.matches) mapper.rumble(0.98, 0.83, 147);
+  },
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
     if (!REDUCED_MOTION_QUERY.matches)
-      shotStop = world.closeShot ? 0.056 : hits > 1 ? 0.044 : 0.032;
+      shotStop = world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037;
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();
