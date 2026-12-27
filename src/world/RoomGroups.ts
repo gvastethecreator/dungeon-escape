@@ -127,7 +127,7 @@ const leavings: Record<DungeonMoodId, readonly Piece[]> = {
   backrooms: ["bag", "planks", "sacks"],
   sunken: ["planks", "roots", "bowl"],
   obsidian: ["shards", "rocks", "bones"],
-  molten: ["rocks", "shards", "sacks"],
+  molten: ["rocks", "bowl", "shards", "lintel", "rocks", "planks", "bowl"],
   grim: ["bones", "planks", "boot"],
 };
 
@@ -313,12 +313,14 @@ export class RoomGroups extends SceneGeometry {
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.008, z);
     const count = this.mood === "backrooms" ? 1 + (index % 2) : 3;
     for (let j = 0; j < count; j++) {
-      const g = salvagePart(parts[(index + j) % parts.length]!);
+      const part = parts[(index + j) % parts.length]!;
+      const g = salvagePart(part);
       const box = g.boundingBox!,
         span = box.getSize(new THREE.Vector3());
       const s = Math.min(
         (j === 0 ? 0.43 : 0.31) / span.y,
         (j === 0 ? 1.38 : 0.82) / Math.max(span.x, span.z),
+        this.mood === "molten" && part === "bowl" ? 1.54 : Infinity,
       );
       const m = new THREE.Matrix4()
         .makeRotationY(index + j * 1.65)
