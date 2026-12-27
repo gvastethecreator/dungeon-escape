@@ -4,7 +4,8 @@ import { bevelBoxGeometry } from "./ObjectGeometryKit";
 
 // All dimensions are in metres. The same pieces go through the floor batch
 // and the map's static prop baker, so the drawers count towards the footprint.
-export function officeModel(m: DungeonMaterials, variant: number) {
+export type OfficePiece = "files" | "desk" | "chair" | "archive";
+export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePiece) {
   const root = new THREE.Group();
   const enamel = variant % 2 ? 0x9da993 : 0xd3c69f;
   const dark = 0x514c42;
@@ -59,6 +60,55 @@ export function officeModel(m: DungeonMaterials, variant: number) {
       panel(m.iron, 0xa7a18e, x, y - 0.036, front + 0.066, 0.196, 0.025, 0.021);
     }
   }
-  files(4, 0, 0);
+  if (kind === "files") files(4, 0, 0);
+  if (kind === "archive") {
+    files(5, -0.28, 0);
+    files(variant % 2 ? 3 : 4, 0.28, 0);
+  }
+  if (kind === "desk") {
+    files(2, 0.51, 0);
+    panel(m.wood, 0xa47751, 0, 0.74, 0, 1.64, 0.067, 0.76, 0.019);
+    panel(m.iron, dark, 0, 0.69, -0.29, 1.51, 0.05, 0.048);
+    panel(m.paintedSteel, enamel, -0.23, 0.5, -0.29, 0.99, 0.33, 0.033);
+    for (const z of [-0.29, 0.29]) panel(m.iron, dark, -0.73, 0.36, z, 0.061, 0.72, 0.062);
+    // A shell and inset screen, with an unpowered keyboard left askew.
+    if (variant % 3 !== 2) {
+      panel(m.paintedSteel, dark, -0.24, 0.817, -0.12, 0.41, 0.089, 0.35, 0.025);
+      panel(m.ceramic, enamel, -0.24, 1.04, -0.13, 0.48, 0.39, 0.38, 0.036);
+      panel(m.iron, 0x30342c, -0.24, 1.05, 0.06, 0.397, 0.296, 0.035, 0.017);
+      panel(m.ceramic, 0xf1dfad, -0.082, 0.877, 0.062, 0.042, 0.019, 0.013);
+      panel(m.ceramic, enamel, -0.31, 0.795, 0.244, 0.49, 0.04, 0.172).rotation.y = -0.12;
+      for (let row = 0; row < 4; row++)
+        panel(m.iron, dark, -0.31, 0.818, 0.19 + row * 0.033, 0.44, 0.012, 0.023).rotation.y =
+          -0.12;
+    }
+    for (let j = 0; j < 4; j++)
+      panel(
+        m.ceramic,
+        j ? 0xfdeabd : 0xb57942,
+        0.39,
+        0.779 + j * 0.009,
+        0.07,
+        0.24,
+        0.009,
+        0.316,
+      ).rotation.y = 0.34 - j * 0.16;
+    const chair = officeModel(m, variant, "chair");
+    chair.position.set(-0.24, 0, 0.62);
+    chair.rotation.y = Math.PI + (variant % 2 ? 0.39 : -0.08);
+    root.add(chair);
+  }
+  if (kind === "chair") {
+    const vinyl = variant % 2 ? 0x7c4935 : 0x596754;
+    panel(m.cloth, vinyl, 0, 0.451, 0, 0.49, 0.098, 0.43, 0.043);
+    panel(m.cloth, vinyl, 0, 0.777, -0.216, 0.46, 0.313, 0.088, 0.041).rotation.x = -0.13;
+    for (const side of [-1, 1]) {
+      const x = side * 0.184;
+      panel(m.iron, dark, x, 0.025, 0, 0.045, 0.05, 0.48);
+      panel(m.iron, 0x928e7c, x, 0.223, 0.19, 0.036, 0.445, 0.04);
+      panel(m.iron, dark, x, 0.406, 0, 0.042, 0.047, 0.45);
+      panel(m.iron, 0x928e7c, x, 0.611, -0.23, 0.04, 0.425, 0.041).rotation.x = -0.13;
+    }
+  }
   return root;
 }

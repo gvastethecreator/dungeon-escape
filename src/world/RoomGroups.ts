@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { createDungeonProp } from "./DungeonPropKit";
-import { officeModel } from "./OfficeFittings";
+
+import { officeModel, type OfficePiece } from "./OfficeFittings";
 import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -138,7 +138,7 @@ const leavings: Record<DungeonMoodId, readonly Piece[]> = {
 // Bake existing carpentry into a single spatially culled material batch.
 // Cache only within a floor build: the source meshes never go into the scene.
 export class RoomGroups extends SceneGeometry {
-  private readonly models = new Map<Fixture, THREE.Group>();
+  private readonly models = new Map<string, THREE.Group>();
   constructor(
     private readonly materials: DungeonMaterials,
     private readonly mood: DungeonMoodId,
@@ -154,25 +154,16 @@ export class RoomGroups extends SceneGeometry {
     cell: { x: number; z: number },
   ) {
     const { kind, x, z, yaw } = place;
-    const office = this.mood === "backrooms";
-    let key = desks[kind];
-    if (office)
-      key =
-        (
-          {
-            arrival: "lectern",
-            remains: "chair",
-            cell: "bench",
-            altar: "table",
-            workshop: "table",
-            nest: "chair",
-            vigil: "bench",
-            store: "table",
-            barricade: "chair",
-            archive: "table",
-          } as Partial<Record<ScenePlace["kind"], Fixture>>
-        )[kind] ?? key;
-    else {
+    if (this.mood === "backrooms") {
+      const key =
+        kind === "arrival" || kind === "vigil" || kind === "cell"
+          ? "files"
+          : kind === "remains" || kind === "nest" || kind === "barricade"
+            ? "chair"
+            : "desk";
+      return this.furniture(key, variant, x, z, yaw, false);
+    } else {
+      let key = desks[kind];
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       let source = this.models.get(key);
       if (!source) {
@@ -224,31 +215,22 @@ export class RoomGroups extends SceneGeometry {
       props.endCell(x, z);
       return bounds;
     }
-    return this.furniture(key, variant, x, z, yaw, false);
   }
 
   private furniture(
-    key: Fixture,
+    key: OfficePiece,
     variant: number,
     x: number,
     z: number,
     yaw: number,
     fallen: boolean,
   ) {
-    let template = this.models.get(key);
+    const id = key + (variant % 3);
+    let template = this.models.get(id);
     if (!template) {
-      template =
-        key === "lectern"
-          ? officeModel(this.materials, variant)
-          : createDungeonProp(key, this.materials, variant % 3);
-      if (key === "table" && this.mood === "backrooms") {
-        const chair = createDungeonProp("chair", this.materials, variant % 3);
-        chair.position.set(-0.48, 0, 0.79);
-        chair.rotation.y = Math.PI + 0.24;
-        template.add(chair);
-      }
+      template = officeModel(this.materials, variant % 3, key);
       template.updateMatrixWorld(true);
-      this.models.set(key, template);
+      this.models.set(id, template);
     }
     const box = new THREE.Box3().setFromObject(template, true);
     const roll = new THREE.Matrix4().makeRotationZ(fallen ? Math.PI / 2 : 0);
@@ -270,20 +252,7 @@ export class RoomGroups extends SceneGeometry {
       const g = o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const base = new THREE.Matrix4().multiplyMatrices(matrix, o.matrixWorld);
-      const tint =
-        o.userData.tint ??
-        (o.material === this.materials.iron
-          ? 0x777979
-          : this.mood === "backrooms"
-            ? 0xe5d6a4
-            : 0xf3eeee);
-      if (o instanceof THREE.InstancedMesh) {
-        const m = new THREE.Matrix4();
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, m);
-          this.append(g, m.premultiply(base), tint);
-        }
-      } else this.append(g, base, tint);
+      this.append(g, base, o.userData.tint);
     });
     this.endCell(x, z);
     return bounds;
