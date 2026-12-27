@@ -56,6 +56,7 @@ export function showMapResults(result: MapResult, next: () => void) {
     </div>`;
   const button = mapResults.querySelector("button")!;
   button.onclick = () => {
+    if (!mapResults.open) return;
     button.disabled = true;
     mapResults.close();
     next();

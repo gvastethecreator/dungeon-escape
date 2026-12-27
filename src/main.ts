@@ -3510,7 +3510,9 @@ let mapProgress: LocalRunResumeState["mapProgress"];
 function currentMapProgress() {
   let defeated = mapProgress?.defeated ?? 0;
   const runtime = world.getActiveEnemyRuntime();
-  if (runtime) for (const actor of runtime.actors) if (actor.defeated) defeated++;
+  if (runtime) {
+    for (const actor of runtime.actors) if (actor.defeated) defeated++;
+  }
   return {
     startSeconds: mapProgress?.startSeconds ?? 0,
     startDistance: mapProgress?.startDistance ?? 0,
@@ -3548,6 +3550,7 @@ function crossed(final: boolean) {
     return;
   }
 
+  fade.style.background = "";
   const source = dungeon!;
   const current = resolveActiveMood(source).id;
   const mood = destinationMood();
@@ -4047,7 +4050,7 @@ function frame(now: number): void {
   );
   const inputFrame = playInput.update(delta);
   if (mapResults.open) return;
-  // Finish the visible barrel split on the player camera before the stair takes over.
+  // Finish the barrel split on the player camera before the exit shot.
   if (walk.active && !itemBreaks.breakAge) {
     const running = !pause.open && !document.hidden && !!inputFrame;
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
@@ -4072,7 +4075,7 @@ function frame(now: number): void {
       const fade = elements.sceneFade;
       fade.hidden = false;
       fade.style.transitionDuration = "0ms";
-      if (walk.final) fade.style.background = "#f5fbff";
+      fade.style.background = walk.final ? "#f5fbff" : "#050404";
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
