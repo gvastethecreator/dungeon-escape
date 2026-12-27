@@ -5,6 +5,7 @@ import { gateApproach } from "./GatePassage";
 import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
+import { trailingIvy } from "./TrailingIvy";
 
 const { sin, cos } = Math;
 
@@ -125,10 +126,26 @@ export class LivingGrowth {
 
   constructor(private readonly mood: "verdant" | "fungal") {}
 
+  private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
+    const pose = new THREE.Object3D();
+    pose.scale.set(Math.min(1, length), length, Math.min(1, length));
+    pose.rotation.set(pitch, 0, lean);
+    pose.updateMatrix();
+    this.poses.push(pose.matrix.premultiply(frame));
+  }
+
   arrival(frame: THREE.Matrix4) {
     // The arrival seat is pulled 34 cm away from its wall cell.
     const wall = (x: number, y: number) =>
       new THREE.Matrix4().makeTranslation(x, y, -1.54).premultiply(frame);
+    if (this.mood === "verdant") {
+      this.ivy(wall(-0.78, 3.38), 1.65, 0.28);
+      this.ivy(wall(-0.8, 3.38), 1.18, -0.36);
+      this.ivy(wall(-0.56, 2.61), 1.26, -0.06);
+      this.ivy(wall(0.72, 2.56), 1.47, 0.22);
+      this.ivy(wall(0.76, 2.56), 0.73, -0.32);
+      return;
+    }
     this.shelves(wall(-0.38, 0.59), 0.32, 5);
     this.shelves(wall(0.08, 0.35), 0.26, 4);
     this.shelves(wall(-0.84, 1.31), 0.18, 3);
@@ -152,12 +169,19 @@ export class LivingGrowth {
   }
 
   build() {
+    const vine = this.mood === "verdant";
     const mesh = new THREE.InstancedMesh(
-      bracket(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      vine ? trailingIvy() : bracket(),
+      vine
+        ? new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.87,
+            side: THREE.DoubleSide,
+          })
+        : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       this.poses.length,
     );
-    mesh.name = "Luminous bracket fungi";
+    mesh.name = vine ? "Trailing ivy" : "Luminous bracket fungi";
     for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
     return mesh;
   }
