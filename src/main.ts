@@ -3671,6 +3671,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
 // Three r185+ Timer API is absent from the pinned renderer; use a local delta clock.
 let lastFrameMs = performance.now();
 let lastPaused = "";
+let announcedGate = false;
 let lastAudioFrameSync = Number.NEGATIVE_INFINITY;
 let appDisposed = false;
 let animationFrameId = 0;
@@ -3863,10 +3864,20 @@ function stepRun(
         itemBreaks.queue("shell");
     }
     if (worldUpdate.chestBite) {
+      audio.playerMoment("bite");
       audio.play("enemyAttack", worldUpdate.chestSound?.position);
       if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
     }
     if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    if (!world.isGateOpen) announcedGate = false;
+    else if (
+      !announcedGate &&
+      world.gateTime >= 2.58 &&
+      camera.position.distanceTo(world.gatePosition) < 10
+    ) {
+      announcedGate = true;
+      audio.playerMoment("gate");
+    }
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
@@ -3932,6 +3943,9 @@ function stepRun(
       collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
       playStepPresentationHost,
     );
+    if (world.itemMotion.contact && spent && !worldUpdate.gateDescent) {
+      audio.pickupLine(spent, state.quest.keysFound);
+    }
     if (
       effects.damageHit ||
       effects.pickup?.restoreResolve ||
@@ -3944,6 +3958,7 @@ function stepRun(
       deathBlood.start(hurt.source.x);
     } else if (worldUpdate.gateDescent) {
       if (state.runMode !== "won") prepareDescent();
+      audio.playerMoment(world.isShotgunEquipped ? "jam" : "exit");
       itemBreaks.cross(world);
       walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
       elements.shell.dataset.crossing = "true";
@@ -4313,12 +4328,12 @@ function frame(now: number): void {
   world.setMirrorReflection(reflected);
   syncSoundscape(now, delta, simulationActive, reflected);
   audio.syncPlayerLines(
-    inWorld &&
+    (inWorld || (crossing && !pause.open)) &&
       userSettings.playerLines &&
-      !result.atExit &&
       !powerMoment.inhaling &&
-      !(hurt.age < 1 && hurt.strength >= 0.7) &&
       document.visibilityState === "visible",
+    result.atExit || crossing,
+    hurt.age < 1 && hurt.strength >= 0.7,
   );
   const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);

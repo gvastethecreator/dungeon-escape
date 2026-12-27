@@ -111,7 +111,8 @@ export function projectDungeonAudioFrame(
   let keyCount = 0;
   let pickupKindCount = 0;
   for (const pickup of sources.pickups) {
-    if (!pickup.collected && pickup.available !== false && !isSupply(pickup.kind)) {
+    // Closed chests already know their reward. Preload it before the handoff.
+    if (!pickup.collected && !isSupply(pickup.kind)) {
       let duplicate = false;
       for (let index = 0; index < pickupKindCount; index += 1) {
         if (frame.pickupKinds[index] !== pickup.kind) continue;

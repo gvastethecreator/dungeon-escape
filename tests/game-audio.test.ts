@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { PlayerLines } from "../src/audio/PlayerLines";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   CREATURE_TONES,
   CREATURE_VOICES,
@@ -396,6 +397,55 @@ describe("GameAudio dungeon soundscape", () => {
     );
     expect(prefetch).not.toContain("shotgun");
     expect(audio).not.toContain("listAudioAssets()");
+  });
+
+  test("player lines share one clock and a creature warning can expire a pending cue", () => {
+    const lines = new PlayerLines();
+    const played: string[] = [];
+    const play = (id: string) => !!played.push(id);
+    const random = spyOn(Math, "random").mockReturnValue(0.32);
+    try {
+      random
+        .mockReturnValueOnce(1 / 3)
+        .mockReturnValueOnce(0.9)
+        .mockReturnValueOnce(0.9);
+      lines.pickup(-60, "shotgun", 0, 1);
+      lines.pickup(-40, "key", 4, 1);
+      lines.pickup(-20, "mobility", 0, 1);
+      expect(lines.pendingLine).toBe(false);
+      lines.pickup(0, "shotgun", 0, 1);
+      lines.tick(1, true, false, play);
+      lines.phoenix(6.9);
+      expect(lines.pendingLine).toBe(false);
+      lines.shotgun(7, 2, false, false);
+      lines.tick(7.55, true, true, play);
+      expect(played).toHaveLength(1);
+      lines.tick(8.9, true, false, play);
+      lines.pickup(19, "shotgun", 0, 1);
+      expect(lines.pendingLine).toBe(false);
+      lines.shotgun(22, 2, false, false);
+      expect(lines.pendingLine).toBe(false);
+      lines.moment(23, "bite");
+      lines.tick(24.2, true, true, play);
+      lines.tick(25.7, true, false, play);
+      expect(lines.pendingLine).toBe(false);
+      expect(played).toEqual([
+        expect.stringMatching(/player-line-4[234]$/),
+        expect.stringMatching(/player-line-1[1-5]$/),
+      ]);
+      lines.pickup(40, "mobility", 0, 1);
+      lines.tick(41, true, false, play);
+      lines.pickup(80, "key", 4, 1);
+      expect(lines.pendingLine).toBe(false);
+      lines.pickup(90, "key", 4, 1);
+      lines.tick(91, true, false, play);
+      expect(played.slice(2)).toEqual([
+        expect.stringMatching(/player-line-5[89]$/),
+        expect.stringMatching(/player-line-3[78]$/),
+      ]);
+    } finally {
+      random.mockRestore();
+    }
   });
 
   test("startup loads only critical assets and retries a partial failure", async () => {

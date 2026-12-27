@@ -238,6 +238,14 @@ export class ItemBreaks {
       this.draw();
       return;
     }
+    // Immediate breaks share the pickup roll, including oil spent on a torch.
+    if (
+      kind !== "resolve" &&
+      kind !== "annihilation-pulse" &&
+      kind !== "shell-box" &&
+      kind !== "oil"
+    )
+      this.audio.playerMoment("break");
     this.draw(kind, ancient);
     const sound = sounds[material];
     if (sound === "land") this.audio.play(sound);

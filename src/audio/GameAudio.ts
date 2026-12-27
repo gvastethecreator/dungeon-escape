@@ -1,6 +1,6 @@
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
-import { PlayerLines, shotgunLines, phoenixLines } from "./PlayerLines";
+import { PlayerLines, shotgunLines, phoenixLines, mapLines, type Moment } from "./PlayerLines";
 import { RoomReverb } from "./RoomReverb";
 import type { AcousticMap } from "./AcousticMap";
 import type { RoomSize } from "./RoomField";
@@ -75,6 +75,7 @@ interface Take {
 }
 
 interface Voice {
+  warning?: boolean;
   id: AudioAssetId;
   source: AudioBufferSourceNode;
   gain: GainNode;
@@ -336,18 +337,49 @@ export class GameAudio {
     if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
   }
 
-  syncPlayerLines(allowed: boolean) {
+  playerMoment(kind: Moment) {
+    if (this.context) this.playerLines.moment(this.context.currentTime, kind);
+  }
+
+  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box" | "oil", keys: number) {
+    if (!this.context) return;
+    // Leave room for the material layer on keys and the first shotgun pump.
+    let delay = 0.55;
+    if (kind === "key" || kind === "shotgun") delay = 1.17;
+    else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
+      const sound = this.buffers.get(audioAssetForPickup(kind));
+      if (!sound) return;
+      delay = Math.max(delay, sound.duration / 0.955 + 0.05);
+    }
+    this.playerLines.pickup(this.context.currentTime, kind, keys, delay);
+  }
+
+  syncPlayerLines(allowed: boolean, atExit = false, heavyHit = false) {
     if (!this.speaking && !this.playerLines.pendingLine) return;
     const ctx = this.context;
-    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
+    if (
+      !ctx ||
+      !allowed ||
+      (heavyHit && !this.playerLines.waitingForBite) ||
+      this.muted ||
+      this.paused ||
+      !this.effectsVolume
+    ) {
       this.stopLine();
       return;
     }
     const safe =
-      (!this.frame.gate || this.distance(this.frame.gate) > 3.5) &&
+      (this.playerLines.atGate ||
+        (!atExit && (!this.frame.gate || this.distance(this.frame.gate) > 3.5))) &&
       !this.frame.enemies.some((enemy) => this.distance(enemy) < (enemy.pursuing ? 10 : 7));
-    if (!safe && this.speaking) this.stopLine();
-    this.playerLines.tick(ctx.currentTime, safe, (id) => {
+    let warning = false;
+    for (const voice of this.voices)
+      if (voice.warning) {
+        warning = true;
+        break;
+      }
+    if ((!safe || warning) && this.speaking) this.stopLine();
+    this.playerLines.tick(ctx.currentTime, safe, warning, (id) => {
       if (!this.buffers.has(id)) return false;
       this.speaking = this.playAsset(id);
       return !!this.speaking;
@@ -1120,6 +1152,8 @@ export class GameAudio {
       `step-${biomeFloor(this.frame.moodId)}-b`,
       ...PLAY_AUDIO_PREFETCH_ASSETS,
       ...this.frame.pickupKinds.map(audioAssetForPickup),
+      audioAssetForPickup("hand-torch"),
+      ...this.frame.keys.map((key) => key.id),
     ];
     const biome = resolveBiomeAudioKey(this.frame.moodId);
     ids.push(...SPOT_ANCHORS.map((_, i) => `${biome}-spot${i}`));
@@ -1129,6 +1163,7 @@ export class GameAudio {
     if (this.frame.pickupKinds.includes("shotgun"))
       ids.push("shotgun-pump", "shotgun-fire", ...shotgunLines);
     if (this.frame.pickupKinds.includes("phoenix-egg")) ids.push(...phoenixLines);
+    ids.push(...mapLines);
     this.replaceBackgroundPrefetch(ids);
   }
 
@@ -1802,7 +1837,12 @@ export class GameAudio {
     if (take) source.playbackRate.value = (take.heavy ? 0.88 : 1) * (0.98 + Math.random() * 0.04);
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
-    const voice: Voice = { id, source, gain };
+    const voice: Voice = {
+      id,
+      source,
+      gain,
+      warning: call || take?.action === "attack" || id === "pursuer" || id.startsWith("enemy-"),
+    };
     const room = this.worldActive && this.frame.space ? this.room : undefined;
     const field = this.frame.space?.field;
     const gun = id === "shotgun-fire";

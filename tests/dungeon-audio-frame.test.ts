@@ -67,6 +67,7 @@ describe("DungeonAudioFrame", () => {
         },
         {
           kind: "resolve",
+          available: false,
           collected: false,
           object: { position: { x: 9, y: 1, z: 9 } },
         },
