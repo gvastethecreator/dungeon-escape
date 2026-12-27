@@ -1,4 +1,34 @@
+import * as THREE from "three";
+import type { SceneGeometry } from "./SceneGeometry";
+
 type Mark = (x: number, z: number, w: number, d: number, yaw: number, color: number) => void;
+
+export function looseForms(
+  batch: SceneGeometry,
+  x: number,
+  z: number,
+  yaw: number,
+  variant: number,
+) {
+  const page = new THREE.PlaneGeometry(0.23, 0.318, 4, 5).rotateX(-Math.PI / 2);
+  const p = page.getAttribute("position");
+  const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.014, z);
+  for (let i = 0; i < 3 + (variant % 3); i++) {
+    const a = variant * 4.1 + i * 2.19;
+    for (let j = 0; j < p.count; j++) {
+      const lift = Math.max(0, p.getX(j) * Math.sign(Math.sin(a)) + p.getZ(j) - 0.14);
+      p.setY(j, lift * lift * 3 + 0.003 * (1 + Math.sin(42 * p.getZ(j) + a)));
+    }
+    page.computeVertexNormals();
+    page.computeBoundingBox();
+    const sheet = new THREE.Matrix4()
+      .makeRotationY(a)
+      .setPosition(0.68 * Math.sin(a), 0.001 * i, 0.93 + 0.44 * Math.cos(i * 2.45 + variant));
+    batch.append(page, sheet.premultiply(frame), i % 3 === 1 ? 0xc8a574 : 0xfff4d8);
+  }
+  batch.endCell(x, z);
+  page.dispose();
+}
 
 // Worn paths drift towards corners. Leave gaps between successive marks
 // and use the floor's broken contact edge to avoid a straight seam.

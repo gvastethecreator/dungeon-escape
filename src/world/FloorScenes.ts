@@ -15,7 +15,7 @@ import { deposit } from "./SurfaceWear";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { carpetWear } from "./OfficeWear";
+import { carpetWear, looseForms } from "./OfficeWear";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -363,6 +363,7 @@ export function dressFloor(floor: Floor) {
     if (kind === "cell") debris.wall(x - 0.954 * Math.sin(yaw), z - 0.954 * Math.cos(yaw), yaw);
     mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
     debris.trail(x, z, yaw, kind);
+    if (mood === "backrooms") looseForms(groups, x, z, yaw, variant);
     props.endCell(x, z);
     debris.endCell(x, z);
     if (staged && room.role === "room") {
