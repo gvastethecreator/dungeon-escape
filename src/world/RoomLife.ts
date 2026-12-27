@@ -1,3 +1,6 @@
+import { roomLight } from "../systems/LivingLight";
+import { RoomMotes } from "./RoomMotes";
+import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import type { ScenePlace } from "./ScenePlaces";
@@ -69,7 +72,7 @@ function coalBed() {
 }
 
 // One batch per resident floor for transient sparks, insects and drips.
-// Life is purely visual: no occupancy, target, minimap or shadow caster.
+// Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
   readonly mesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
@@ -85,17 +88,47 @@ export class RoomLife {
     glow: number;
     tint: number;
   })[] = [];
+  readonly corners: {
+    site: ScenePlace;
+    position: THREE.Vector3;
+    gain: number;
+    overhead: boolean;
+    fracture: boolean;
+  }[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private coals?: ReturnType<typeof coalBed>;
   private last = -1;
-  private readonly detailed: boolean;
+  private impulse = 0;
+  private readonly beamReactions = new Map<THREE.Object3D, { near: boolean; startled: number }>();
+  private lastDrop = -1;
+  private lit = false;
+  private impact?: THREE.Vector3Like;
+  private readonly gaze = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
+  private readonly motes = new RoomMotes(this.eye, this.gaze);
+  private chips?: THREE.InstancedMesh;
+  private moving = false;
+  private lastX = 0;
+  private lastZ = 0;
+
+  // Latch one-frame events until the next 12 Hz animation tick.
+  disturb(radius: number) {
+    this.impulse = Math.max(this.impulse, radius);
+  }
+
+  takeDrip() {
+    const impact = this.impact;
+    this.impact = undefined;
+    return impact;
+  }
 
   constructor(
     private readonly mood: DungeonMoodId,
     private readonly beams: readonly THREE.Object3D[],
+    private readonly ceiling: number,
   ) {
-    this.detailed = mood === "ancient" || mood === "iron" || mood === "fungal";
+    this.mesh.add(this.motes.mesh);
     this.mesh.name = "Hearth and room life";
     this.mesh.userData.warmupVariant = "room-life";
     this.mesh.frustumCulled = false;
@@ -115,11 +148,39 @@ export class RoomLife {
       this.coals.position.set(place.x, 0, place.z);
       this.mesh.add(this.coals);
     }
-    const tips: readonly THREE.Vector3[] = object.userData.wicks ?? [];
+    const tips: readonly THREE.Vector3[] =
+      this.mood === "backrooms" ? [] : (object.userData.wicks ?? []);
     if (tips.length) object.updateMatrix();
     for (const [index, tip] of tips.entries()) {
       if (index % 3 === 1) continue;
       wicks.push(tip.clone().applyMatrix4(object.matrix));
+    }
+    const { kind, x, z, yaw } = place;
+    // Only the final prop seat owns a pool. Skip existing fires, wicks and
+    // openings, including the luminous nest in the fungal rooms.
+    if (
+      !wicks.length &&
+      kind !== "camp" &&
+      kind !== "arrival" &&
+      !(this.mood === "iron" && kind === "workshop") &&
+      !(this.mood === "ancient" && kind === "cell") &&
+      !(this.mood === "fungal" && (kind === "nest" || kind === "remains"))
+    ) {
+      const forward = kind === "cell" ? 1.05 : kind === "store" ? 0.74 : 0.89;
+      const side = kind === "nest" ? -0.48 : kind === "workshop" ? 0.58 : 0.36;
+      const overhead = roomLight[this.mood].height >= 3.5;
+      const fracture = this.mood === "obsidian" || this.mood === "molten";
+      this.corners.push({
+        position: new THREE.Vector3(
+          x + forward * sin(yaw) + side * cos(yaw),
+          overhead ? 1.78 : fracture ? -0.18 : 0.63,
+          z + forward * cos(yaw) - side * sin(yaw),
+        ),
+        site: place,
+        overhead,
+        fracture,
+        gain: 0,
+      });
     }
     this.sites.push({
       ...place,
@@ -149,35 +210,70 @@ export class RoomLife {
     yaw = 0,
     roll = 0,
     gain = 1,
+    luminous = false,
   ) {
     const mesh = this.mesh;
     if (mesh.count >= mesh.instanceMatrix.count) return;
+    if (this.moving) {
+      const fade = this.motes.visibility(x, y, z);
+      if (!fade) return;
+      w *= fade;
+      h *= fade;
+      d *= fade;
+    }
     const pose = this.pose;
     pose.position.set(x, y, z);
     pose.scale.set(w, h, d);
     pose.rotation.set(0, yaw, roll, "YXZ");
     pose.updateMatrix();
     mesh.setMatrixAt(mesh.count, pose.matrix);
-    mesh.setColorAt(mesh.count++, this.color.setHex(tint).multiplyScalar(gain));
+    this.color.setHex(tint).multiplyScalar(gain);
+    if (this.moving && !luminous) this.motes.illuminate(x, z, this.color);
+    mesh.setColorAt(mesh.count++, this.color);
   }
 
-  update(
-    viewer: THREE.Vector3Like,
-    time: number,
-    reduced: boolean,
-    frozen: boolean,
+  private reaction(
+    state: { near: boolean; startled: number },
+    t: number,
+    dist: number,
     torch: number,
+    impulse: number,
+    step: boolean,
   ) {
+    const near = dist < 1.95 + torch * 1.9;
+    if (
+      (near && !state.near) ||
+      dist < impulse ||
+      (step && dist < 2.65 && t - state.startled > 3.2)
+    )
+      state.startled = t;
+    state.near = near;
+    const age = t - state.startled;
+    return smooth(age, 0, 0.58) * (1 - smooth(age, 2.8, 6.4));
+  }
+
+  // The free stones use the coloured salvage material but are instanced
+  // directly, bypassing the vertex tint and contact of the static batch.
+  registerChips(mesh: THREE.InstancedMesh) {
+    const g = mesh.geometry,
+      p = g.getAttribute("position");
+    const attr = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const v = 0.21 + 0.77 * smooth(p.getY(i), 0, 0.035);
+      attr.setXYZ(i, v, v * 0.91, v * 0.84);
+    }
+    g.setAttribute("color", attr);
+    this.chips = mesh;
+  }
+
+  // Publish emitters before the spill grid is drawn. Animate only after the
+  // completed grid contains both the room lights and the player's torch.
+  light(time: number, reduced: boolean, frozen: boolean) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
-    this.last = tick;
-    const t = reduced ? 0 : tick / 12;
-    const mesh = this.mesh;
-    mesh.count = 0;
     for (const s of this.sites) {
-      const { x, z, yaw, kind } = s;
-      const dist = Math.hypot(x - viewer.x, z - viewer.z);
-      const u = t + s.phase;
+      const { kind } = s;
+      const u = (reduced ? 0 : tick / 12) + s.phase;
       const heat = 0.85 + 0.1 * sin(u * 2.2) + 0.05 * sin(u * 5);
       const fungus =
         this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
@@ -200,6 +296,119 @@ export class RoomLife {
               : fungus
                 ? 4
                 : 0;
+      if (this.mood === "backrooms") s.glow = 0;
+    }
+  }
+  update(
+    viewer: THREE.Vector3Like,
+    time: number,
+    reduced: boolean,
+    frozen: boolean,
+    torch: number,
+    camera?: THREE.PerspectiveCamera,
+    floorY = 0,
+    grid?: LocalLightGrid,
+  ) {
+    const tick = reduced ? -2 : Math.floor(time * 12);
+    if (reduced || frozen) {
+      this.impulse = 0;
+      this.impact = undefined;
+    }
+    if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
+    const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
+    const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
+    this.lastX = viewer.x;
+    this.lastZ = viewer.z;
+    this.eye.copy(viewer);
+    this.eye.y -= floorY;
+    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    else this.gaze.set(0, 0, 0);
+    const previous = this.last / 12;
+    this.last = tick;
+    const impulse = Math.max(this.impulse, !this.lit && torch > 0.1 ? 3.85 : 0);
+    this.lit = torch > 0.1;
+    this.impulse = 0;
+    const t = reduced ? 0 : tick / 12;
+    const mesh = this.mesh;
+    mesh.count = 0;
+    this.motes.begin(grid);
+    this.moving = false;
+    for (const source of this.corners) {
+      if (!source.fracture && !reduced && source.gain <= 0) continue;
+      const {
+        position: { x, z },
+        site: { yaw },
+        overhead,
+      } = source;
+      // The opening stays cut into the stone even in torchlight.
+      if (source.fracture) {
+        const fade = reduced ? 1 : 1 - smooth(Math.hypot(x - viewer.x, z - viewer.z), 8, 12);
+        if (!fade) continue;
+        const direction = sin(x * 3.7 + z) > 0 ? 1 : -1;
+        this.motes.add(
+          "seam",
+          x,
+          0.003,
+          z,
+          direction * 0.64,
+          0.32,
+          yaw + 0.36 * sin(x + z * 3.7),
+          0,
+          this.mood === "molten" ? 0xffab42 : 0xd59aff,
+          reduced ? 0.84 : 0.65 * fade + 0.35 * source.gain,
+        );
+        continue;
+      }
+      const gain = reduced ? 0.76 : source.gain;
+      const color = roomLight[this.mood].shaft;
+      const slot = overhead ? "skylight" : this.mood === "iron" ? "vent" : null;
+      const growth = this.mood === "fungal" || this.mood === "grim";
+      this.motes.add(
+        slot ?? "lichen",
+        x,
+        overhead ? this.ceiling - 0.018 : 0.012,
+        z,
+        slot ? 0.29 : 0.49,
+        slot ? 0.33 : 0.26,
+        yaw,
+        0,
+        color,
+        gain,
+      );
+      if (growth)
+        for (let i = 0; i < 5; i++) {
+          const a = i * 2.4;
+          this.motes.add(
+            "lichen",
+            x + 0.23 * cos(a),
+            0.026,
+            z + 0.087 * sin(a),
+            0.062,
+            0.016 + 0.03 * cos(a) ** 2,
+            a,
+            1.32,
+            color,
+            gain * 0.78,
+          );
+        }
+    }
+    if (this.chips) {
+      const poses = this.chips.instanceMatrix.array;
+      for (let i = 0; i < this.chips.count; i++) {
+        const x = poses[16 * i + 12]!,
+          z = poses[16 * i + 14]!,
+          h = poses[16 * i + 13]!;
+        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 > 49) continue;
+        this.motes.add("contact", x, 0.008, z, 0.137, 0.108, 0, 0, 0x100c07, 0.8 - 5 * h);
+      }
+    }
+    for (const s of this.sites) {
+      this.moving = false;
+      const { x, z, yaw, kind } = s;
+      const dist = Math.hypot(x - viewer.x, z - viewer.z);
+      const u = t + s.phase;
+      const fungus =
+        this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
       if (!reduced && dist > 12) {
         s.near = false;
         continue;
@@ -211,6 +420,7 @@ export class RoomLife {
           bed.setColorAt(i, this.color.setRGB(pulse, pulse * pulse, pulse * pulse));
         }
         bed.instanceColor!.needsUpdate = true;
+        this.moving = true;
         if (!reduced)
           for (let i = 0; i < 3; i++) {
             const v = (u * 0.43 + i * 0.37) % 1;
@@ -227,9 +437,11 @@ export class RoomLife {
               i,
               v,
               1.2 - v,
+              true,
             );
           }
       }
+      this.moving = false;
       for (const wick of s.wicks) {
         const phase = u * 6 + wick.z * 21;
         const h = 0.041 + 0.009 * sin(phase);
@@ -247,36 +459,26 @@ export class RoomLife {
         );
         this.fleck(wick.x, wick.y + 0.021, wick.z, 0.022, 0.024, 0.022, 0xffed94);
       }
-      if (!this.detailed || reduced) continue;
-      const near = dist < 2 + torch * 1.3;
-      if (near && !s.near) s.startled = t;
-      s.near = near;
-      const alarm = smooth(t - s.startled, 0, 0.58) * (1 - smooth(t - s.startled, 2.8, 6.4));
-      if (kind === "camp" || kind === "store" || kind === "barricade") {
-        // Beetles scatter sideways into debris. Heads point along the escape.
-        for (let i = 0; i < 4; i++) {
-          const side = i % 2 ? 1 : -1,
-            a = yaw + side * 1.28 + 0.18 * sin(u * 5 + i);
-          const run =
-            side * (0.21 + 0.109 * i + (0.57 + 0.08 * i) * alarm + 0.08 * sin(u * 1.8 + i));
-          const depth = 0.72 + 0.13 * sin(i + u * 0.94) - 0.24 * alarm;
-          const bx = x + run * cos(yaw) + depth * sin(yaw),
-            bz = z - run * sin(yaw) + depth * cos(yaw);
-          this.fleck(bx, 0.024, bz, 0.027, 0.021, 0.053, 0x261811, a);
-          this.fleck(
-            bx + 0.043 * sin(a),
-            0.025,
-            bz + 0.043 * cos(a),
-            0.021,
-            0.018,
-            0.017,
-            0x0c0806,
-            a,
-          );
-          this.fleck(bx, 0.043, bz, 0.009, 0.004, 0.026, 0x966340, a);
-        }
+      if (reduced) continue;
+      this.moving = true;
+      const entry = kind === "arrival" || kind === "camp";
+      const alarm = this.reaction(s, t, dist, torch, impulse, step);
+      const age = t - s.startled;
+      const damp = this.mood === "sunken" || this.mood === "verdant" || this.mood === "backrooms";
+      const hot = this.mood === "molten" || this.mood === "ash";
+      if (
+        (entry || kind === "store" || kind === "barricade") &&
+        !hot &&
+        this.mood !== "frost" &&
+        this.mood !== "obsidian"
+      ) {
+        this.beetles(x, z, yaw, u, age, damp, dist);
       }
-      if (kind === "remains" || kind === "nest") {
+      if (
+        (kind === "remains" || kind === "nest" || (entry && this.mood === "grim")) &&
+        !hot &&
+        this.mood !== "frost"
+      ) {
         for (let i = 0; i < 8; i++) {
           const a = u * (3 + i * 0.18) + i * 13;
           this.fleck(
@@ -291,30 +493,145 @@ export class RoomLife {
           );
         }
       }
-      if (fungus) this.spores(x, z, u);
-      if ((kind === "cell" || kind === "workshop") && this.mood !== "fungal")
-        this.drip(x + sin(yaw) * 0.88, z + cos(yaw) * 0.88, u);
+      if (fungus) this.spores(x, z, u, alarm);
+      const px = x + sin(yaw) * 1.03,
+        pz = z + cos(yaw) * 1.03;
+      if (
+        (damp && (entry || kind === "store" || kind === "nest")) ||
+        ((this.mood === "ancient" || this.mood === "iron") &&
+          (kind === "cell" || kind === "workshop"))
+      ) {
+        this.drip(px, pz, u, t, previous, dist, floorY);
+      }
+      if (
+        entry ||
+        kind === "workshop" ||
+        kind === "barricade" ||
+        kind === "altar" ||
+        kind === "nest"
+      ) {
+        if (this.mood === "obsidian" || this.mood === "grim") this.moths(x, z, u, alarm);
+        if (this.mood === "backrooms" || this.mood === "verdant") this.litter(px, pz, u, age, yaw);
+        if (hot || this.mood === "frost") this.drift(px, pz, u, age);
+        if (this.mood === "frost") this.rime(px, pz, u);
+        if (this.mood === "obsidian") this.glints(px, pz, u, alarm);
+      }
+      // Short bursts of disturbed grit settle before the next step.
+      if (age < 1.1) this.grit(px, pz, age);
     }
-    if (this.detailed && !reduced)
+    this.moving = true;
+    if (!reduced)
       for (const beam of this.beams) {
         const { x, z } = beam.position;
-        if (beam.userData.leak || Math.hypot(x - viewer.x, z - viewer.z) > 12) continue;
-        if (this.mood === "fungal") this.spores(x, z, t + Math.abs(x));
-        else this.moths(x, z, t + Math.abs(z));
+        const dist = Math.hypot(x - viewer.x, z - viewer.z);
+        if (dist > 12) {
+          this.beamReactions.delete(beam);
+          continue;
+        }
+        let state = this.beamReactions.get(beam);
+        if (!state) {
+          state = { near: false, startled: -100 };
+          this.beamReactions.set(beam, state);
+        }
+        const alarm = this.reaction(state, t, dist, torch, impulse, step);
+        const u = t + Math.abs(x + z);
+        if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
+        if (beam.userData.leak) continue;
+        if (this.mood === "fungal") this.spores(x, z, u, alarm);
+        else if (this.mood === "ancient" || this.mood === "iron" || this.mood === "verdant")
+          this.moths(x, z, u, alarm);
+        else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
+          this.drift(x, z, u, t - state.startled);
       }
+    this.motes.end();
     if (mesh.count) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }
   }
 
-  private moths(x: number, z: number, t: number) {
+  private beetles(
+    x: number,
+    z: number,
+    yaw: number,
+    t: number,
+    age: number,
+    damp: boolean,
+    dist: number,
+  ) {
+    const facing = sin(yaw),
+      side = cos(yaw);
+    for (let i = 0; i < 4; i++) {
+      const sign = i % 2 ? 1 : -1;
+      const flight =
+        smooth(age, 0.054 * i, 0.46 + 0.067 * i) * (1 - smooth(age, 3 + 0.29 * i, 6.2));
+      const run =
+        sign * (0.14 + 0.119 * i + (0.51 + 0.083 * i) * flight + 0.09 * sin(t * 1.84 + i));
+      const depth = 1.03 + 0.17 * sin(i * 5.4 + t * 0.84) - 0.46 * flight;
+      const bx = x + run * side + depth * facing,
+        bz = z - run * facing + depth * side;
+      const a = yaw + sign * (1.64 + 0.48 * flight + 0.31 * sin(t * 4 + i));
+      const dx = sin(a),
+        dz = cos(a),
+        s = 0.85 + 0.115 * (i % 3);
+      this.motes.add("contact", bx, 0.008, bz, 0.088 * s, 0.108 * s, a, 0, 0x120c09, 0.8);
+      this.fleck(bx, 0.031, bz, 0.036 * s, 0.03, 0.055 * s, damp ? 0x536862 : 0x5e5047, a);
+      this.fleck(bx, 0.036, bz, 0.003, 0.029, 0.05 * s, 0x1b1211, a);
+      this.fleck(bx + 0.055 * s * dx, 0.028, bz + 0.055 * s * dz, 0.027, 0.024, 0.027, 0x463126, a);
+      this.fleck(
+        bx - 0.008 * dz,
+        0.058,
+        bz + 0.008 * dx,
+        0.012,
+        0.005,
+        0.03 * s,
+        damp ? 0xbad6b5 : 0xd2b998,
+        a,
+        0,
+        0.56 + 0.33 * cos(a + t),
+      );
+      if (dist > 5) continue;
+      // Three opposing pairs of legs swing in alternating tripods.
+      for (let leg = -1; leg <= 1; leg++) {
+        const swing = 0.014 * sin(t * 11 + i + leg * Math.PI);
+        for (let side = -1; side <= 1; side += 2) {
+          const d = leg * 0.031 * s + side * swing,
+            offset = side * 0.04 * s;
+          this.fleck(
+            bx + d * dx + offset * dz,
+            0.014,
+            bz + d * dz - offset * dx,
+            0.026 * s,
+            0.005,
+            0.005,
+            0x493421,
+            a - side * leg * 0.49,
+            -side * 0.46,
+          );
+        }
+      }
+    }
+  }
+
+  private moths(x: number, z: number, t: number, alarm: number) {
     const iron = this.mood === "iron";
+    const nocturnal = this.mood === "grim" || this.mood === "obsidian";
+    const wing =
+      this.mood === "obsidian"
+        ? 0xb79fdb
+        : this.mood === "grim"
+          ? 0xaba774
+          : iron
+            ? 0xf8aa67
+            : 0xdad5bc;
     for (let i = 0; i < 4; i++) {
       const a = t * (1.57 + i * 0.27) + i * 3.1;
-      const px = x + (0.38 + i * 0.14) * sin(a),
-        pz = z + 0.51 * cos(a * 1.2);
-      const py = (iron ? 0.85 : 2.23) + 0.46 * sin(a * 0.71) + 0.12 * cos(a * 3);
+      const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
+        pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
+      const py =
+        (nocturnal ? 0.79 + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
+        0.46 * sin(a * 0.71) +
+        0.12 * cos(a * 3);
       const flap = 0.47 + sin(t * 24 + i) * 0.91;
       this.fleck(px, py, pz, 0.012, 0.012, 0.046, 0x4d3728, -a);
       for (const side of [-1, 1]) {
@@ -326,7 +643,7 @@ export class RoomLife {
           0.05,
           0.006,
           0.033,
-          iron ? 0xf8aa67 : 0xdad5bc,
+          wing,
           -a,
           side * flap,
           0.66 + 0.31 * cos(a),
@@ -335,12 +652,12 @@ export class RoomLife {
     }
   }
 
-  private spores(x: number, z: number, t: number) {
+  private spores(x: number, z: number, t: number, alarm: number) {
     for (let i = 0; i < 28; i++) {
       const age = (t + 0.016 * i) % 5.3;
       if (age >= 3.6) continue;
       const a = i * 2.4 + age * 0.63;
-      const reach = 0.1 + (0.15 + i * 0.024) * smooth(age, 0, 2.5);
+      const reach = 0.1 + alarm * 0.5 + (0.15 + i * 0.024) * smooth(age, 0, 2.5);
       const r = (0.011 + 0.002 * (i % 5)) * sin(age * 0.87);
       this.fleck(
         x + sin(a) * reach,
@@ -350,25 +667,235 @@ export class RoomLife {
         r,
         r,
         0xcbe973,
+        0,
+        0,
+        1,
+        true,
       );
     }
   }
 
-  private drip(x: number, z: number, t: number) {
-    const age = t % 3.72;
-    if (age < 0.9) this.fleck(x, 4 - age * age * 4.9, z, 0.012, 0.056, 0.012, 0xa5c2ce);
-    else if (age < 1.28) {
-      const f = (age - 0.9) / 0.38;
-      for (let i = 0; i < 7; i++)
-        this.fleck(
-          x + 0.25 * f * cos(i * 2.4),
-          0.012 + f * (1 - f) * 0.38,
-          z + 0.25 * f * sin(i * 2.4),
+  private drip(
+    x: number,
+    z: number,
+    u: number,
+    t: number,
+    previous: number,
+    dist: number,
+    floorY: number,
+  ) {
+    const period = (this.mood === "sunken" ? 2.32 : 3.87) + 0.29 * sin(x + z);
+    const age = u % period;
+    if (age < 0.9) {
+      this.motes.add(
+        "drop",
+        x,
+        4 - age * age * 4.9,
+        z,
+        0.01,
+        0.022 + age * 0.063,
+        Math.atan2(this.eye.x - x, this.eye.z - z),
+        Math.PI / 2,
+        0xe1f7ff,
+        0.75,
+      );
+      return;
+    }
+    if (
+      age - 0.9 < t - previous &&
+      previous >= 0 &&
+      t - previous < 0.3 &&
+      t - this.lastDrop > 1.3 &&
+      dist < 6.5
+    ) {
+      this.lastDrop = t;
+      this.impact = { x, y: floorY + 0.025, z };
+    }
+    const f = (age - 0.9) / 0.86;
+    if (f > 1) return;
+    const carpet = this.mood === "backrooms";
+    const radius = 0.04 + (carpet ? 0.21 : 0.42) * Math.sqrt(f);
+    const a = Math.atan2(this.eye.x - x, this.eye.z - z);
+    this.motes.add(
+      "ripple",
+      x,
+      0.014,
+      z,
+      radius,
+      radius,
+      a,
+      0,
+      0xd8f5ff,
+      (carpet ? 0.36 : 0.75) * (1 - f) ** 1.45,
+    );
+    for (let i = 0; i < 3; i++) {
+      const v = f / (0.29 + i * 0.043);
+      if (v > 1) continue;
+      this.motes.add(
+        "drop",
+        x + 0.14 * v * sin(i * 2.4),
+        0.016 + v * (1 - v) * (0.31 + i * 0.049),
+        z + 0.14 * v * cos(i * 2.4),
+        0.009,
+        0.013,
+        a,
+        Math.PI / 2,
+        0xe3f8ff,
+        0.79 * (1 - v ** 4),
+      );
+    }
+  }
+
+  private grit(x: number, z: number, age: number) {
+    for (let i = 0; i < 13; i++) {
+      const f = age / (0.61 + 0.04 * i);
+      if (f > 1) continue;
+      const a = i * 2.4,
+        r = 0.14 + f * 0.56,
+        s = 0.017 * (1 - f);
+      this.motes.add(
+        "ash",
+        x + r * sin(a),
+        0.019 + f * (1 - f) * (0.91 + 0.72 * sin(i)),
+        z + r * cos(a),
+        s,
+        s * 0.7,
+        a,
+        a + f * 4,
+        0xad8864,
+        0.7,
+      );
+    }
+  }
+
+  private dust(x: number, z: number, t: number, alarm: number) {
+    for (let i = 0; i < 19; i++) {
+      const f = (t * (0.07 + 0.003 * i) + i * 0.381) % 1;
+      const size = 0.012 * sin(Math.PI * f);
+      this.fleck(
+        x + 0.29 + (0.61 + alarm * 0.36 * f) * sin(i * 7 + t * 0.57),
+        3.87 - 3.7 * f,
+        z + 0.49 * cos(i * 11 + t * 0.83),
+        size,
+        size * 0.55,
+        size * 0.56,
+        0xd2c5aa,
+        i,
+        t + i,
+        0.34 + 0.42 * cos(i + t) ** 2,
+      );
+    }
+  }
+
+  private litter(x: number, z: number, t: number, age: number, yaw: number) {
+    const paper = this.mood === "backrooms";
+    for (let i = 0; i < 6; i++) {
+      const s = i % 2 ? 1 : -1;
+      const f = Math.max(0, Math.min(1, (age - i * 0.045) / 1.36));
+      const lift = Math.sin(Math.PI * f) ** 2;
+      const flutter = 0.5 + 0.5 * sin(t * 2.3 + i * 11);
+      const h = 0.018 + lift * (0.31 + 0.08 * i) + 0.047 * flutter ** 4;
+      const u = (0.14 + 0.116 * i + 0.34 * lift) * s,
+        v = 0.23 * cos(i * 7) + 0.29 * lift;
+      const px = x + u * cos(yaw) + v * sin(yaw),
+        pz = z - u * sin(yaw) + v * cos(yaw);
+      const angle = yaw + i + lift * 3;
+      if (h < 0.16)
+        this.motes.add(
+          "contact",
+          px,
           0.009,
-          0.017,
-          0.009,
-          0x809ba9,
+          pz,
+          0.091,
+          0.065,
+          angle,
+          0,
+          0x211708,
+          0.42 * (1 - h / 0.16),
         );
+      this.motes.add(
+        paper ? "paper" : "leaf",
+        px,
+        h,
+        pz,
+        paper ? 0.064 : 0.056,
+        paper ? 0.042 : 0.03,
+        angle,
+        flutter * 0.38 + lift * 6.28,
+        paper ? (i % 2 ? 0xb59166 : 0xe3d2af) : i % 2 ? 0xc0a14d : 0x91ae4f,
+        0.91,
+        0.014 * (1 + 0.4 * sin(t * 3 + i)),
+      );
+    }
+  }
+
+  private drift(x: number, z: number, t: number, age: number) {
+    const cold = this.mood === "frost",
+      hot = this.mood === "molten";
+    const kick = age < 1.4 ? sin(age * 2.24) : 0;
+    for (let i = 0; i < (cold ? 13 : 22); i++) {
+      const spark = !cold && (hot ? i % 3 !== 0 : i % 7 === 0);
+      const f = (t * (spark ? 0.41 : cold ? 0.17 : 0.13) + i * 0.38197) % 1,
+        a = i * 2.4;
+      const s = (0.011 + 0.008 * cos(i) ** 2) * sin(f * Math.PI);
+      const sway = 0.26 * sin(t * 1.3 + a) + 0.46 * kick;
+      this.motes.add(
+        spark ? "ember" : cold ? "ice" : "ash",
+        x + sin(a) * (0.38 + f) + sway,
+        0.12 + (spark ? f : 1 - f) * (2.4 + 0.78 * sin(a)) + 0.36 * kick,
+        z + 0.76 * cos(a + f),
+        spark ? s * 1.23 : s,
+        s * (spark ? 2.45 : 1),
+        a,
+        spark ? 1.57 + 0.25 * cos(t * 5 + i) : t * 3 + i,
+        cold ? 0xcde7fa : spark ? (i % 2 ? 0xff7c27 : 0xff4714) : 0xb5a799,
+        0.71 + 0.25 * sin(t * 3 + i),
+        spark ? 0 : s * 0.36,
+      );
+    }
+  }
+
+  private glints(x: number, z: number, t: number, alarm: number) {
+    // Spinning dust catches the purple reflection only at grazing angles.
+    for (let i = 0; i < 17; i++) {
+      const a = i * 2.4 + t * 0.47;
+      const r = 0.24 + (0.67 * (i % 5)) / 4 + alarm * 0.44;
+      const shine = Math.pow(Math.abs(cos(i * 7 + t * 1.62)), 8);
+      this.fleck(
+        x + sin(a) * r,
+        0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
+        z + cos(a) * r,
+        0.027,
+        0.005,
+        0.011,
+        0xbfa0eb,
+        a,
+        t * 1.6 + i,
+        0.06 + 0.83 * shine,
+      );
+    }
+  }
+
+  private rime(x: number, z: number, t: number) {
+    // A short draft carries ice needles out of the crack before they settle.
+    for (let i = 0; i < 14; i++) {
+      const f = ((t + 0.016 * i) % 4.3) / 2.1;
+      if (f > 1) continue;
+      const a = i * 2.4,
+        r = f * (0.16 + i * 0.01),
+        s = 0.016 * sin(Math.PI * f);
+      this.motes.add(
+        "ice",
+        x + 0.78 * f + r * sin(a),
+        0.23 + 0.45 * f + r * cos(a),
+        z + r * cos(2 * a),
+        1.57 * s,
+        0.62 * s,
+        a,
+        a + t,
+        0xc0e0f4,
+        0.68,
+      );
     }
   }
 }

@@ -499,7 +499,7 @@ export class LocalLightGrid {
     }
     const life = runtime.life;
     if (life) {
-      life.update(viewer, time, reduced, frozen, torch);
+      life.light(time, reduced, frozen);
       for (const site of life.sites) {
         if (!site.glow) continue;
         const distance = Math.hypot(site.x - viewer.x, site.z - viewer.z);
@@ -878,6 +878,48 @@ export class LocalLightGrid {
         1.03,
       );
     }
+    // The complete grid includes the hand, ceiling lights and local
+    // emitters. Fill only missing light at the prop, never the whole room.
+    if (life)
+      for (const corner of life.corners) {
+        const p = corner.position;
+        const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+        corner.gain = 0;
+        if (distance >= 12) continue;
+        // A door jamb can hide the source while the bench or cot behind
+        // it is still visible. Trace back from the prop too, since a ray
+        // on a tile edge can visit different cells in each direction.
+        const visible = hasGridLineOfSight(dungeon, viewer, p, tile);
+        if (!visible && !hasGridLineOfSight(dungeon, corner.site, viewer, tile)) continue;
+        this.sampleAir(p.x, p.z, this.color);
+        const incident = Math.max(this.color.r, this.color.g, this.color.b);
+        const gain =
+          (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18)) *
+          (1 - THREE.MathUtils.smoothstep(distance, 8, 12));
+        if (gain <= 0) continue;
+        corner.gain = gain;
+        this.color.setHex(this.mood === "molten" ? 0xff803b : profile.shaft);
+        const fill =
+          this.mood === "backrooms"
+            ? 0.55
+            : this.mood === "molten"
+              ? 1.34
+              : corner.overhead
+                ? 1
+                : 1.22;
+        // Concentrate the glow on the stone. The buried source lights nearby
+        // faces from below and has no separate image on the floor.
+        this.spill(dungeon, tile, p, 3.65, 7.2 * gain * fill, corner.fracture ? 2.55 : 4);
+        if (!visible) continue;
+        this.local(
+          p,
+          (corner.overhead ? 4.6 : corner.fracture ? 3.35 : 2.35) * gain * fill,
+          distance,
+        );
+        if (reflective && !corner.fracture)
+          this.reflect(viewer, p, this.color, 0.31 * gain, 0.52, 1.95);
+        if (corner.overhead) air?.add(p, this.color, 0.034 * gain * fill, 0.72, 0, 2.3, 2.45, 0.33);
+      }
     if (reflective) {
       if (power > 0) {
         // The bulb is at the grip. Its elongated footprint follows the forward
@@ -922,6 +964,7 @@ export class LocalLightGrid {
         gatePosition,
         camera,
       );
+    life?.update(viewer, time, reduced, frozen, torch, camera, runtime.root.position.y, this);
     this.map.needsUpdate = true;
   }
 }

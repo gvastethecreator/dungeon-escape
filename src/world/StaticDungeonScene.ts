@@ -809,9 +809,9 @@ export class StaticDungeonScene {
       this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
-      if (mood.id !== "backrooms" && this.decorDensity >= 0.18) {
+      if (this.decorDensity >= 0.18) {
         const floor = this.requireCurrentResidentFloor("Room life");
-        floor.life = new RoomLife(mood.id, floor.ambientBeams);
+        floor.life = new RoomLife(mood.id, floor.ambientBeams, this.wallHeight);
         this.add(floor.life.mesh);
       }
       yield;
@@ -876,7 +876,11 @@ export class StaticDungeonScene {
             this.addSceneOpening(site, floorBuild.runtime);
           },
           contact: this.getStaticContactShadowTexture(),
-          add: (mesh) => this.add(mesh),
+          add: (mesh) => {
+            if (mesh instanceof THREE.InstancedMesh && mesh.name === "Loose chips")
+              floorBuild.runtime.life?.registerChips(mesh);
+            this.add(mesh);
+          },
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
       }
