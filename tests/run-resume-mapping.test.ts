@@ -242,7 +242,7 @@ describe("run resume mapping", () => {
   test("gate descent starts the next floor with no keys while run and power clocks continue", () => {
     const local: LocalRunResumeState = {
       ...resume(),
-      mapProgress: { startSeconds: 3, startDistance: 1, defeated: 2 },
+      mapProgress: { startSeconds: 3, startDistance: 1, defeated: 2, biomeCleared: true },
       shotgunShells: 4,
       shotgunPumpRemaining: 0.3,
       items: {

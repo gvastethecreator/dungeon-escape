@@ -23,7 +23,13 @@ export type CustomMapKind = "procedural" | "undercroft";
 /** Player + clock fields that domain session sync does not carry. */
 export interface LocalRunResumeState {
   /** Campaign totals at entry and creatures defeated on this map before a reload. */
-  mapProgress?: { startSeconds: number; startDistance: number; defeated: number };
+  mapProgress?: {
+    startSeconds: number;
+    startDistance: number;
+    defeated: number;
+    /** A reload from the results screen must not award this biome again. */
+    biomeCleared?: boolean;
+  };
   /** Quest stopwatch when the save was written. */
   runSeconds: number;
   /** Difficulty director clock (HUD run timer / enemy pressure). */
@@ -322,7 +328,8 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if (distanceTravelled < 0 || distanceTravelled > MAX_RESUME_DISTANCE_M) return false;
   if (value.mapProgress !== undefined) {
     if (!isRecord(value.mapProgress)) return false;
-    const { startSeconds, startDistance, defeated } = value.mapProgress;
+    const { startSeconds, startDistance, defeated, biomeCleared } = value.mapProgress;
+    if (biomeCleared !== undefined && typeof biomeCleared !== "boolean") return false;
     if (!isFiniteNumber(startSeconds) || startSeconds < 0 || startSeconds > value.runSeconds)
       return false;
     if (!isFiniteNumber(startDistance) || startDistance < 0 || startDistance > distanceTravelled)

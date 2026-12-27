@@ -787,11 +787,18 @@ function setRunSource(next: RunSource): void {
 
 function persistCurrentRun(): boolean {
   if (!dungeon) return false;
+  const resume = captureLocalRunResume();
+  // Continue restores the pose before the grille opens. Save the approach
+  // instead of a point that would overlap the closed gate and lose distance.
+  if (resume && (walk.active || mapResults.open)) {
+    resume.player.x = walk.gate.x - walk.forward.x;
+    resume.player.z = walk.gate.z - walk.forward.z;
+  }
   return writeLocalRunSave(
     currentDomainSave(),
     localStorage,
     Date.now(),
-    captureLocalRunResume(),
+    resume,
     runSource,
     runSource === "custom" ? (undercroftMap ? "undercroft" : "procedural") : undefined,
     undercroftMap ? exportMap(undercroftMap) : undefined,
@@ -2383,7 +2390,7 @@ async function activateDungeon(
 
   clearThreat();
   releasePassage();
-  mapProgress = options.restore?.mapProgress;
+  mapProgress = options.restore?.mapProgress ?? { startSeconds: 0, startDistance: 0, defeated: 0 };
   dungeon = nextDungeon;
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -3505,19 +3512,15 @@ function destinationMood() {
 }
 
 let passage: ReturnType<DungeonWorld["enterPassage"]> | undefined;
-let mapProgress: LocalRunResumeState["mapProgress"];
+let mapProgress: NonNullable<LocalRunResumeState["mapProgress"]>;
 
 function currentMapProgress() {
-  let defeated = mapProgress?.defeated ?? 0;
+  let defeated = mapProgress.defeated;
   const runtime = world.getActiveEnemyRuntime();
   if (runtime) {
     for (const actor of runtime.actors) if (actor.defeated) defeated++;
   }
-  return {
-    startSeconds: mapProgress?.startSeconds ?? 0,
-    startDistance: mapProgress?.startDistance ?? 0,
-    defeated,
-  };
+  return { ...mapProgress, defeated };
 }
 
 function releasePassage() {
@@ -3557,10 +3560,12 @@ function crossed(final: boolean) {
   const changingBiome = mood !== current;
   const floor = source.floor?.index ?? 0;
   const activeFloor = changingBiome ? 0 : floor + 1;
+  if (changingBiome && !mapProgress.biomeCleared) {
+    recordCampaignBiomeClear(current);
+    mapProgress = { ...mapProgress, biomeCleared: true };
+  }
   const resume = captureLocalRunResume()!;
   const session = currentDomainSave();
-  localRunSave.flush();
-  if (changingBiome) recordCampaignBiomeClear(current);
   showMapResults(
     { current, floor, mood, activeFloor, resume, quest: playRuntime.state().quest },
     () => {
@@ -3570,11 +3575,14 @@ function crossed(final: boolean) {
         activeFloor,
         campaignBiomeId: mood,
       });
+      // Keep the gate checkpoint until activation can save a complete new map.
+      runHasStarted = false;
       forcedPlayMoodId = mood;
       document.body.dataset.biomeId = mood;
       void startPlayWithSeed(rootSeed, { runSource, restore });
     },
   );
+  localRunSave.flush();
   controller.setEnabled(false);
   controller.releasePointerLock();
   audio.setPaused(true);
