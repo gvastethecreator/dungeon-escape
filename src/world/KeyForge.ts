@@ -73,7 +73,7 @@ function* paint(accent: number) {
   const relief = new Float32Array(width * height);
   let slice = performance.now();
   for (let y = 0; y < height; y++) {
-    if (y % 8 === 0 && performance.now() - slice >= 24) {
+    if (performance.now() - slice >= 5) {
       yield;
       slice = performance.now();
     }
@@ -173,6 +173,10 @@ function* paint(accent: number) {
     }
   }
   for (let i = 0; i < relief.length; i++) {
+    if (i % 512 === 0 && performance.now() - slice >= 5) {
+      yield;
+      slice = performance.now();
+    }
     normal[4 * i] = 128 + 112 * (relief[i] - (relief[i + 1] ?? 0));
     normal[4 * i + 1] = 128 + 112 * (relief[i] - (relief[i + width] ?? 0));
   }
@@ -182,6 +186,10 @@ function* paint(accent: number) {
 // Keys on the same floor share immutable pixels. Each still owns its GPU
 // texture handles so disposing one floor never invalidates another.
 let atlas: { accent: number; pixels: Uint8Array[] } | undefined;
+
+export function installKeyAtlas(accent: number, pixels: Uint8Array[]) {
+  atlas = { accent, pixels };
+}
 
 export function* prepareKeyAtlas(accent: number) {
   if (atlas?.accent !== accent) atlas = { accent, pixels: yield* paint(accent) };

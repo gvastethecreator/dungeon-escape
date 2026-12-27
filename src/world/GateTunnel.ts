@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { BiomeSurfaceTextures } from "./AssetLibrary";
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
 // Both renderers sample the map's ordinary wall and floor albedos.
@@ -51,6 +50,24 @@ export function createPassage() {
         box(0.42, 0.44, 0.49, side * (1.04 + 0.036 * Math.cos(i * 3)), 1.51 + i * 0.41, -7.33),
       );
     }
+  // Beyond the last rise, a staggered pair of piers catches the light
+  // through the smoke. Daylight in the final passage obscures this landing.
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 8; j++) {
+      walls.push(
+        box(
+          0.65,
+          0.48,
+          0.77,
+          side * (1.01 + 0.04 * Math.sin(j * 3)),
+          1.6 + j * 0.48,
+          -9.65 - side * 0.56,
+        ),
+      );
+    }
+    walls.push(box(0.32, 5.6, 4, side * 1.38, 3, -10));
+  }
+  steps.push(box(2.8, 0.25, 4, 0, 1.262, -10));
   for (let i = 0; i < 16; i++) {
     const h = Math.max(0, i - 3) * 0.115;
     const offset = 0.29 * Math.sin(4 * i);
@@ -83,10 +100,14 @@ export function createPassage() {
       const x = pos.getX(i),
         y = pos.getY(i),
         z = pos.getZ(i);
+      // A 45-degree voussoir must use depth for just one UV axis.
+      const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
       uv.setXY(
         i,
-        (Math.abs(normal.getX(i)) > 0.6 ? z : x) * 0.48,
-        (Math.abs(normal.getY(i)) > 0.6 ? z : y) * 0.48,
+        (side ? z : x) * 0.48,
+        (!side && Math.abs(normal.getY(i)) > 0.5 ? z : y) * 0.48 +
+          0.16 * Math.sin(z * 1.23) +
+          x * 0.035,
       );
     }
     const mesh = new THREE.Mesh(geometry, mat);
@@ -102,7 +123,7 @@ export function createPassage() {
         const glow =
           0.16 +
           Math.exp(-Math.pow(depth - 3.1, 2) * 0.81) * 0.94 +
-          Math.pow(depth / 8, 4) * (final ? 6.8 : 2.6);
+          Math.pow(Math.min(1, depth / 8), 4) * (final ? 6.8 : 7.1);
         col
           .copy(light)
           .multiplyScalar(direct * glow * (1 - 0.24 * Math.abs(x)))
@@ -114,11 +135,17 @@ export function createPassage() {
   }
   const shade = surface(walls, stone),
     shadeFloor = surface(steps, paving);
-  const mist = new THREE.MeshBasicMaterial({ fog: false });
-  const sky = new THREE.Mesh(box(2.6, 4.7, 0.1, 0, 2.4, -7.96), mist);
+  // The last arch opens onto a luminous volume. Offset the centre of the
+  // spill above the stairs so the corners still have depth as we approach.
+  const mist = new THREE.MeshBasicMaterial({ fog: false, vertexColors: true });
+  const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
+  const endPos = end.getAttribute("position");
+  const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
+  end.setAttribute("color", radiance);
+  const sky = new THREE.Mesh(end, mist);
+  sky.position.set(0, 2.76, -8.14);
   sky.frustumCulled = false;
   root.add(sky);
-  // One translucent batch for layered haze, hanging roots and drifting grit.
   const air = new THREE.BufferGeometry();
   const veil = new THREE.MeshBasicMaterial({
     transparent: true,
@@ -140,47 +167,43 @@ export function createPassage() {
       colors.push(light.r * value, light.g * value, light.b * value, alpha);
     }
     for (let layer = 0; layer < 7; layer++) {
-      const depth = 7.8 - layer * 0.91;
-      const opacity = (final ? 0.24 : 0.044) * (depth / 8) ** 2;
-      for (const x of [-3, 3, 0]) vertex(x, x === 0 ? 10 : -2, -depth, opacity);
-    }
-    if (final) {
-      for (let i = 0; i < 19; i++) {
-        const side = i % 2 ? 1 : -1;
-        let x = side * (0.78 + 0.42 * Math.sin(i * 31)),
-          y = 4.46 + 0.27 * Math.sin(i * 16);
-        const z = -5.3 - 2.35 * (0.5 + 0.5 * Math.cos(i * 53));
-        for (let j = 0; j < 6; j++) {
-          const nx = x + 0.065 * Math.sin(i * 17 + j * 2.3),
-            ny = y - 0.24 - 0.14 * Math.cos(i * 4 + j);
-          const r = 0.049 - 0.008 * j;
-          for (const [u, v] of [
-            [x - r, y],
-            [x + r, y],
-            [nx - r + 0.008, ny],
-            [nx - r + 0.008, ny],
-            [nx + r - 0.008, ny],
-            [x + r, y],
-          ] as const)
-            vertex(u, v, z, 0.94, 0.014);
-          x = nx;
-          y = ny;
-        }
-      }
+      const depth = final ? 7.8 - layer * 0.91 : 11.4 - layer * 1.45;
+      const opacity = (final ? 0.24 : 0.137) * (depth / 8) ** 2;
+      for (const x of [-3, 3, 0]) vertex(x, x === 0 ? 10 : -2, -depth, opacity, final ? 1 : 1.4);
     }
     for (let i = 0; i < 108; i++) {
       const x = 1.06 * Math.sin(34 * i),
         y = 2 + 1.51 * Math.cos(21 * i),
-        z = -0.48 - 7.27 * ((i * 0.618) % 1);
-      const r = 0.0016 + 0.0019 * (i % 4);
+        z = -0.48 - 7.4 * ((i * 0.618) % 1);
+      const r = (final ? 1 : 1.48) * (0.0016 + 0.0019 * (i % 4));
       vertex(x - r, y, z, 0.27, 3);
       vertex(x + r, y, z, 0.52, 3);
-      vertex(x, y + r * 1.65, z, 0.85, 3);
+      vertex(x, y + r * 1.65, z, 0.85, 5);
     }
     air.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     air.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
   }
   atmosphere(new THREE.Color(0xffffff), false);
+  function advance(clock: number, reduced: boolean) {
+    if (reduced) return;
+    const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
+    mist.color.setScalar(1 + 0.085 * pulse);
+    paving.color.setScalar(1 + 0.05 * pulse);
+    dust.position.set(
+      0.066 * Math.sin(clock * 1.8),
+      0.16 * Math.sin(clock),
+      0.035 * Math.cos(clock),
+    );
+    const pos = air.getAttribute("position");
+    for (let j = 21; j < pos.count; j += 3) {
+      const y = 0.52 + ((j * 0.33 + clock * (0.23 + (j % 7) * 0.034)) % 3.32);
+      const height = pos.getY(j + 2) - pos.getY(j);
+      pos.setY(j, y);
+      pos.setY(j + 1, y);
+      pos.setY(j + 2, y + height);
+    }
+    pos.needsUpdate = true;
+  }
   // The stair travels with the player while the old floor releases its resources.
   function enter(gate: THREE.Group) {
     const scene = new THREE.Scene();
@@ -192,14 +215,7 @@ export function createPassage() {
     root.visible = true;
     return {
       scene,
-      advance(clock: number, reduced: boolean) {
-        if (!reduced)
-          dust.position.set(
-            0.06 * Math.sin(clock * 1.8),
-            0.13 * Math.sin(clock),
-            0.035 * Math.cos(clock),
-          );
-      },
+      advance,
       dispose() {
         for (const mesh of root.children as THREE.Mesh[]) {
           mesh.geometry.dispose();
@@ -212,15 +228,32 @@ export function createPassage() {
   return {
     root,
     enter,
-    configure(final: boolean, surfaces: BiomeSurfaceTextures, tint: number) {
-      stone.map = surfaces.wall.albedo;
-      paving.map = surfaces.floor.albedo;
+    advance,
+    configure(final: boolean, wall: THREE.Texture, floor: THREE.Texture, tint: number) {
+      sky.position.z = final ? -8.14 : -11.86;
+      sky.scale.setScalar(final ? 1 : 1.55);
+      stone.map = wall;
+      paving.map = floor;
+      wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
       const light = new THREE.Color(final ? 0xc3e2ff : tint);
       if (!final) light.lerp(new THREE.Color(0xa79985), 0.28);
       atmosphere(light, final);
       shade(light, final);
       shadeFloor(light, final);
-      mist.color.copy(light).multiplyScalar(final ? 3.8 : 0.027);
+      for (let i = 0; i < endPos.count; i++) {
+        const x = endPos.getX(i),
+          y = endPos.getY(i);
+        const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
+        const glow = final ? 3.8 : 0.28 + 2.4 * Math.exp(-1.8 * d);
+        const core = final ? 0 : 1.12 * Math.exp(-7 * d);
+        radiance.setXYZ(
+          i,
+          light.r * glow + core,
+          light.g * glow + core * 0.72,
+          light.b * glow + core * 0.42,
+        );
+      }
+      radiance.needsUpdate = true;
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;

@@ -751,16 +751,14 @@ export class PovPostFx {
       depthWrite: false,
     });
     this.mesh!.material = this.resting;
+    // Link in parallel but finish both variants before handing over control.
+    // The fourth key can be the very first use of the full-screen power pass.
+    const effects = new THREE.Mesh(this.geometry!, active);
     await Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
+      renderer.compileAsync(effects, this.fsCamera!),
     ]);
-    // The driver can link the full variant in parallel. The first powered
-    // frame always selects the real program even on a very early pickup.
-    const effects = new THREE.Mesh(this.geometry!, active);
-    void renderer.compileAsync(effects, this.fsCamera!).catch((error: unknown) => {
-      console.warn("Power shader warmup failed", error);
-    });
   }
 
   /** Compile the scene for the same output target used by the live post pass. */
@@ -832,7 +830,9 @@ export class PovPostFx {
         this.render(renderer, scene, camera);
       } else {
         this.crtEnabled = false;
-        this.render(renderer, scene, camera);
+        // The driver may defer work until the first actual draw.
+        this.mesh!.material = this.material!;
+        this.renderGlsl(renderer, scene, camera);
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
       }

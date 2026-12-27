@@ -600,9 +600,15 @@ export class StaticDungeonScene {
   ): Promise<StaticDungeonSceneHandles> {
     const steps = this.buildSteps(dungeon, mood, decorDensity, preparedPlan);
     try {
+      // Test the budget between individual props. A floor can contain hundreds
+      // of them, so avoid both a single long task and a whole frame per prop.
+      let deadline = performance.now() + 5;
       let result = steps.next();
       while (!result.done) {
-        await yieldToMain();
+        if (performance.now() >= deadline) {
+          await yieldToMain();
+          deadline = performance.now() + 5;
+        }
         result = steps.next();
       }
       return result.value;
@@ -732,6 +738,7 @@ export class StaticDungeonScene {
       this.addArchitecture(dungeon, floorCells, wallCells);
       yield;
       this.addMapSurfaces(dungeon, floorBuild.runtime);
+      yield;
       const hazardExclusions = this.createHazardExclusionQuery(dungeon, floorBuild.occupancy);
       const hazardTiles = new HazardTileSystem(
         dungeon,
@@ -756,9 +763,10 @@ export class StaticDungeonScene {
       // Practical lights own their planned wall anchors. Claim them before
       // decorative atlas props so prioritising generated assets never
       // silently lowers the fire/light budget.
-      this.addLightProps(dungeon, floorBuild.plan);
       yield;
-      this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
+      yield* this.addLightProps(dungeon, floorBuild.plan);
+      yield;
+      yield* this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
       yield;
       // Gameplay, doors, practical lights, and authored furniture keep first
       // claim on their seats. The biome pass then fills every remaining room
@@ -770,10 +778,10 @@ export class StaticDungeonScene {
       this.addMarkers(dungeon, mood, floorBuild.plan);
       yield;
       yield* prepareKeyAtlas(inlay[mood.id]);
-      this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
+      yield* this.addStaticObjectives(dungeon, keyPlacements, floorBuild.plan);
       this.commitStaticContactShadows();
       yield;
-      this.addAtmosphereProps(dungeon, floorBuild.plan);
+      yield* this.addAtmosphereProps(dungeon, floorBuild.plan);
       yield;
       // Decorative density is resolved only after every playable object has
       // claimed its cell. The enlarged candidate pools still complete all 84
@@ -1414,13 +1422,16 @@ export class StaticDungeonScene {
     return template.clone(true);
   }
 
-  private addDoorsAndRoomProps(
+  private *addDoorsAndRoomProps(
     dungeon: DungeonData,
     floorBuild?: FloorBuildContext,
     floorPlan?: ResidentDungeonFloorPlan,
-  ): void {
+  ): Generator<void> {
     const session = this.createRoomBuildSession(dungeon, floorBuild, floorPlan);
-    for (const room of dungeon.rooms) session.dressRoom(room);
+    for (const room of dungeon.rooms) {
+      session.dressRoom(room);
+      yield;
+    }
     session.commit();
   }
 
@@ -2036,13 +2047,17 @@ export class StaticDungeonScene {
     this.add(batch);
   }
 
-  private addLightProps(dungeon: DungeonData, floorPlan?: ResidentDungeonFloorPlan): void {
+  private *addLightProps(
+    dungeon: DungeonData,
+    floorPlan?: ResidentDungeonFloorPlan,
+  ): Generator<void> {
     if (this.activeMood.id === "backrooms") {
       this.addBackroomsLightProps(dungeon, floorPlan);
       return;
     }
     for (const fixture of floorPlan?.light.fixtures ?? []) {
       if (fixture.kind !== "classic-brazier") continue;
+      yield;
       const cell = fixture.cell;
       if (
         this.isObjectiveClearanceCell(cell) ||
@@ -2105,7 +2120,7 @@ export class StaticDungeonScene {
       if (torches.length >= target) break;
     }
 
-    torches.forEach((candidate, index) => {
+    for (const [index, candidate] of torches.entries()) {
       const wall = gridToWorld(dungeon, candidate.wall, this.tileSize);
       const floor = gridToWorld(dungeon, candidate.floor, this.tileSize);
       const direction = new THREE.Vector3(floor.x - wall.x, 0, floor.z - wall.z).normalize();
@@ -2115,7 +2130,8 @@ export class StaticDungeonScene {
       );
       this.reserveWallObjectCell(candidate.floor);
       this.addTorch(position, index * 1.73, direction);
-    });
+      yield;
+    }
 
     this.stats.props += torches.length;
     this.stats.lights = MAX_DYNAMIC_FIRE_LIGHTS;
@@ -2387,10 +2403,14 @@ export class StaticDungeonScene {
     return null;
   }
 
-  private addAtmosphereProps(dungeon: DungeonData, floorPlan?: ResidentDungeonFloorPlan): void {
+  private *addAtmosphereProps(
+    dungeon: DungeonData,
+    floorPlan?: ResidentDungeonFloorPlan,
+  ): Generator<void> {
     const random = createSeededRandom(floorPlan?.atmosphere.seed ?? `${dungeon.seed}:atmosphere`);
     this.scatterCobwebs(dungeon, random);
-    this.scatterRoomAtmosphereProps(dungeon, random);
+    yield;
+    yield* this.scatterRoomAtmosphereProps(dungeon, random);
   }
 
   private getAtmosphereTemplate(key: string, factory: () => THREE.Group): THREE.Group {
@@ -3214,10 +3234,10 @@ export class StaticDungeonScene {
   }
 
   /** Hang chains and vines from the ceiling in rooms and corridors. */
-  private scatterRoomAtmosphereProps(
+  private *scatterRoomAtmosphereProps(
     dungeon: DungeonData,
     random: ReturnType<typeof createSeededRandom>,
-  ): void {
+  ): Generator<void> {
     type Placement = {
       template: THREE.Group;
       cells: Array<{ cell: GridCell; rot: number; y: number; scaleY?: number }>;
@@ -3246,6 +3266,7 @@ export class StaticDungeonScene {
     const profile = getBiomeDecorationProfile(this.activeMood.id);
 
     for (const room of dungeon.rooms) {
+      yield;
       if (room.role !== "room") continue;
       const wallSeats = this.getRoomWallSeats(dungeon, room);
       const interior = this.getRoomInteriorSeats(dungeon, room);
@@ -3355,6 +3376,7 @@ export class StaticDungeonScene {
       });
     }
 
+    yield;
     this.commitAtmosphereBatch(dungeon, hangingPlacements);
   }
 
@@ -3556,18 +3578,18 @@ export class StaticDungeonScene {
     this.stats.beams += 1;
   }
 
-  private addStaticObjectives(
+  private *addStaticObjectives(
     dungeon: DungeonData,
     keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
-  ): void {
+  ): Generator<void> {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
     const rankedRooms = dungeon.rooms
       .filter((room) => room.role === "room")
       .sort((left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right));
     // Shared editor/runtime placement keeps objective diamonds tied to the real rooms.
     const keyRooms = keyPlacements.map((placement) => placement.room);
-    keyPlacements.forEach((placement) => {
+    for (const placement of keyPlacements) {
       const { keyId } = placement;
       const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
       keyVisual.root.userData.floorIndex = runtime.floorIndex;
@@ -3616,7 +3638,8 @@ export class StaticDungeonScene {
       // PointLight stays parented to the pickup so its world position follows the key.
       this.add(keyVisual.root, beam);
       this.stats.beams += 1;
-    });
+      yield;
+    }
 
     const keyRoomSet = new Set(keyRooms);
     const occupancy = this.requireActiveFloorOccupancy("Static objectives");
@@ -3675,6 +3698,7 @@ export class StaticDungeonScene {
     }
     for (const slot of rewardSlots) {
       placeChest(slot.kind, slot.depthFraction, slot.salt, slot.id);
+      yield;
     }
 
     // Rank-scaled free loot + health: harder biomes get more recoverability
