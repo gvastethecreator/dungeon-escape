@@ -90,8 +90,8 @@ describe("EnemyActivation", () => {
       isObjectOccupied: () => false,
       hasLineOfSight: () => false,
     });
-    // opening requires startsActive; husk is cold-reserve only
-    expect(opening).toEqual([0, 1]);
+    // Even a preselected seat must respect the entrance radius.
+    expect(opening).toEqual([0]);
 
     const resume = filterEnemyActivationCandidates(reserve, {
       mode: "resume",
@@ -103,7 +103,7 @@ describe("EnemyActivation", () => {
       isObjectOccupied: () => false,
       hasLineOfSight: () => true,
     });
-    expect(resume).toEqual([0, 2]);
+    expect(resume).toEqual([]);
   });
 
   test("prefers newest tier with spread", () => {

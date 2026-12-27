@@ -3,6 +3,12 @@
  * times are seconds, speeds are m/s.
  */
 export const PACE = {
+  moveSpeed: 5.1,
+  sprintMultiplier: 1.46,
+  pickupHold: 1.22,
+  pickupFinish: 0.3,
+  gateOpen: 2.58,
+  entranceGrace: 3,
   slide: { speed: 15.7, drag: 17, crouch: 0.86 },
   /** Dash and slide consume the same charge. */
   dash: { guard: 0.18, cooldown: 0.72, duration: 0.145, speed: 18 },

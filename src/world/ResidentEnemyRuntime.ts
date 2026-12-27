@@ -11,6 +11,8 @@ import {
   type WorldCollider,
 } from "../dungeon/gridCollision";
 import { isFloorCell } from "../dungeon/generateDungeon";
+import { PACE } from "../game/PaceTuning";
+import { fastEscapeSeconds } from "./FastEscape";
 import type { DungeonData, DungeonRoom } from "../dungeon/types";
 import {
   DEFAULT_DIFFICULTY,
@@ -212,10 +214,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private difficultySecond = -1;
   private biomeEventCycleValue = -1;
   private kindRotation = 0;
+  private readonly fastSeconds: number;
   private difficultyStateValue: DifficultySnapshot = resolveDifficultySnapshot(
     DEFAULT_DIFFICULTY,
     0,
     1,
+    0,
     0,
     0,
   );
@@ -226,6 +230,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   constructor(private readonly input: ResidentEnemyRuntimeBuildInput) {
     this.floorIndex = input.floorRuntime.floorIndex;
     this.dungeon = input.dungeon;
+    const keys = input.floorRuntime.pickups
+      .filter((pickup) => pickup.kind === "key")
+      .map((pickup) => worldToGrid(this.dungeon, pickup.object.position, input.tileSize));
+    this.fastSeconds = fastEscapeSeconds(this.dungeon, keys, input.tileSize);
     this.floorSlabY = input.floorRuntime.root.position.y;
     this.colliders = input.floorRuntime.colliders;
     this.colliderIndex = new WorldColliderSpatialIndex(this.colliders, input.tileSize * 2);
@@ -323,10 +331,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       const kinds: readonly EnemyKind[] = ENEMY_ROSTER;
       const seatBudget = Math.max(enemyRooms.length * 2, totalEnemySeatBudget(enemyRooms));
       const distributedTarget = Math.min(
-        ENEMY_HARD_CAP,
+        ENEMY_HARD_CAP - PURSUER_CAP,
         Math.max(seatBudget, Math.round(seatBudget * (0.9 + difficulty * 0.35))),
       );
-      const maxPool = distributedTarget;
       const explicitExclusions = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
       explicitExclusions.mark(dungeon.spawn.x, dungeon.spawn.y, FloorOccupancyBit.Object);
       explicitExclusions.mark(dungeon.exit.x, dungeon.exit.y, FloorOccupancyBit.Object);
@@ -343,13 +350,26 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           this.input.floorRuntime.occupancy.hasAny(x, y, excludedBits) ||
           explicitExclusions.isOccupied(x, y),
       };
-      const distributedSpawns = buildDistributedEnemySpawns(
+      const entrance = gridToWorld(dungeon, dungeon.spawn, tileSize);
+      this.path.aimAt(entrance);
+      const approaches = [];
+      for (const point of this.path.candidates) {
+        const cell = worldToGrid(dungeon, point, tileSize);
+        if (excludedSpawnCells.isOccupied(cell.x, cell.y) || !this.path.reachable(point)) continue;
+        approaches.push(cell);
+      }
+      approaches.sort(
+        (a, b) =>
+          dungeon.distances[a.y * dungeon.width + a.x]! -
+          dungeon.distances[b.y * dungeon.width + b.x]!,
+      );
+      const spawnRecords = buildDistributedEnemySpawns(
         dungeon.seed,
         enemyRooms,
         distributedTarget,
         excludedSpawnCells,
+        approaches,
       );
-      const spawnRecords = distributedSpawns.slice(0, maxPool);
       const entranceRoom = enemyRooms.find(
         (room) =>
           dungeon.spawn.x >= room.x &&
@@ -361,21 +381,37 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         difficulty,
         enemyRooms.length,
         spawnRecords.length,
+        this.fastSeconds,
       );
+      const available = new Map<number, number>();
+      const hidden = new Set<(typeof spawnRecords)[number]>();
+      for (const spawn of spawnRecords) {
+        const point = gridToWorld(dungeon, spawn.cell, tileSize);
+        if (
+          Math.hypot(point.x - entrance.x, point.z - entrance.z) <
+            openingTuning.safeSpawnDistance + 0.4 ||
+          hasGridLineOfSight(dungeon, entrance, point, tileSize)
+        )
+          continue;
+        hidden.add(spawn);
+        available.set(spawn.roomId, (available.get(spawn.roomId) ?? 0) + 1);
+      }
       const openingQuotas = buildInitialRoomEnemyQuotas(
-        dungeon.seed,
         enemyRooms,
         openingTuning.initialEnemies,
+        available,
         entranceRoom?.id,
       );
       const usedOpeningSlots = new Map<number, number>();
-      const plannedSpawns = spawnRecords.map((spawn) => {
-        const used = usedOpeningSlots.get(spawn.roomId) ?? 0;
-        const quota = openingQuotas.get(spawn.roomId) ?? 0;
-        const startsActive = used < quota;
-        if (startsActive) usedOpeningSlots.set(spawn.roomId, used + 1);
-        return { ...spawn, tier: startsActive ? 0 : spawn.tier, startsActive };
-      });
+      const plannedSpawns = spawnRecords
+        .map((spawn) => {
+          const used = usedOpeningSlots.get(spawn.roomId) ?? 0;
+          const quota = openingQuotas.get(spawn.roomId) ?? 0;
+          const startsActive = hidden.has(spawn) && used < quota;
+          if (startsActive) usedOpeningSlots.set(spawn.roomId, used + 1);
+          return { ...spawn, tier: startsActive ? 0 : spawn.tier, startsActive };
+        })
+        .sort((a, b) => Number(b.startsActive) - Number(a.startsActive));
       this.activationRandom = createSeededRandom(`${dungeon.seed}:difficulty-activation`);
       this.kindRotation = 0;
       const selectedKinds = selectEnemyKindsForSpawns(
@@ -592,7 +628,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         this.mutableShadowBatches.add(sharedShadowBatch);
         this.root.add(sharedShadowBatch);
       }
-      const entrance = gridToWorld(dungeon, dungeon.spawn, tileSize);
       this.activateEnemiesToTarget(entrance, {
         mode: "opening",
         difficulty,
@@ -640,10 +675,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       difficulty,
       this.difficultyElapsedValue,
       this.roomCount,
-      this.mutableActors.length,
+      this.mutableActors.length - this.spawnedPursuers,
       this.mutableReserveActors.length,
+      this.fastSeconds,
       keysFound,
     );
+    this.difficultyStateValue.activeEnemies = this.mutableActors.length;
     return this.difficultyStateValue;
   }
 
@@ -768,10 +805,11 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       const [enemy] = this.mutableReserveActors.splice(selectedIndex, 1);
       if (!enemy) break;
       enemy.spawnReveal = input.mode === "play" ? 0 : 1;
-      enemy.hitCooldown =
-        input.mode === "play"
-          ? Math.max(enemy.hitCooldown, difficultyState.revealSeconds)
-          : enemy.hitCooldown;
+      enemy.hitCooldown = Math.max(
+        enemy.hitCooldown,
+        PACE.entranceGrace - this.difficultyElapsedValue,
+        input.mode === "play" ? difficultyState.revealSeconds : 0,
+      );
       this.kindRotation += 1;
       this.mutableActors.push(enemy);
       activatedThisPulse.push(enemy.position);

@@ -17,8 +17,6 @@ export interface EnemyActivationFilterInput {
   player: { x: number; z: number };
   unlockedMaxTier: number;
   safeSpawnDistance: number;
-  /** Resume mode soft exclusion radius. */
-  resumeMinDistance?: number;
   /** Minimum separation from already-active seats and this-pulse picks. */
   minSpread: number;
   isKindUnlocked: (kind: string) => boolean;
@@ -74,7 +72,6 @@ export function filterEnemyActivationCandidates(
   reserve: readonly EnemyActivationSeat[],
   input: EnemyActivationFilterInput,
 ): number[] {
-  const resumeMin = input.resumeMinDistance ?? 2.4;
   const candidates: number[] = [];
   for (let index = 0; index < reserve.length; index += 1) {
     const enemy = reserve[index]!;
@@ -83,9 +80,7 @@ export function filterEnemyActivationCandidates(
     if (!input.isKindUnlocked(enemy.kind)) continue;
     if (input.isObjectOccupied(enemy.position)) continue;
     const distance = enemyActivationDistance(enemy.position, input.player);
-    if (input.mode === "play" && distance < input.safeSpawnDistance) continue;
-    if (input.mode === "resume" && distance < resumeMin) continue;
-    if (input.mode === "play" && input.hasLineOfSight(enemy.position)) continue;
+    if (distance < input.safeSpawnDistance || input.hasLineOfSight(enemy.position)) continue;
     candidates.push(index);
   }
   return candidates;
