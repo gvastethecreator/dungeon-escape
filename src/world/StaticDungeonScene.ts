@@ -96,7 +96,13 @@ import {
   type SceneTextureCloneSink,
   type SurfaceTheme,
 } from "./RoomSurfaceMaterials";
-import { createRoomProp, getRoomPropScale, createChest, type ChestKit } from "./RoomPropFactory";
+import {
+  serviceColumn,
+  createRoomProp,
+  getRoomPropScale,
+  createChest,
+  type ChestKit,
+} from "./RoomPropFactory";
 import {
   batchDoorFramesForRuntime,
   batchChestForRuntime,
@@ -1398,6 +1404,18 @@ export class StaticDungeonScene {
       // the room grid supplies it, including on suspended roots and cloth.
       if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
         lit.emissiveIntensity = 0;
+      // The biome tint and the baked oak colour otherwise multiply down
+      // to a nearly solid silhouette. Retain the grain through the bounce.
+      if (source.map && source.userData.baseDungeonColor !== undefined) {
+        finish.color.lerp(new THREE.Color(0xffffff), 0.26);
+        finish.normalScale.multiplyScalar(1.24);
+        finish.roughness = Math.max(0.68, finish.roughness);
+      }
+      if (source.userData.excavated) {
+        finish.color.multiply(
+          new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
+        );
+      }
       if (fittings) {
         finish.vertexColors = true;
         finish.emissiveMap = finish.map;
@@ -1689,19 +1707,23 @@ export class StaticDungeonScene {
           this.queueStaticContactShadowPlacement({ ...p, width: 1.4, depth: 1.4 });
           continue;
         }
-        const furniture =
-          this.activeMood.id === "ancient" && (kind === "bookshelf" || kind === "ossuary-cabinet");
+        const furniture = kind === "bookshelf" || kind === "ossuary-cabinet";
+        const service =
+          kind === "pillar" &&
+          (this.activeMood.id === "iron" || this.activeMood.id === "backrooms");
         const key = `${this.activeMood.id}:${kind}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
-          const template = furniture
-            ? ancientFurniture(kind)
-            : createRoomProp(cell, this.materials, this.textureSink);
+          const template = service
+            ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+            : furniture
+              ? ancientFurniture(kind)
+              : createRoomProp(cell, this.materials, this.textureSink);
           if (!template) throw new Error(`Missing map prop ${kind}`);
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
-              catalogKey: furniture ? key : `map-prop/v1:${kind}`,
+              catalogKey: furniture || service ? key : `map-prop/v1:${kind}`,
               materialKey: (material) => this.staticMaterialKey(material),
               resourceType: "map-prop-batch-geometry/v1",
             });
@@ -1719,11 +1741,12 @@ export class StaticDungeonScene {
             disposeTemplateGeometries(template);
           }
         }
-        const scale = furniture
-          ? 1
-          : dungeon.options.circuit === "campaign" && kind === "banner"
-            ? 1.12
-            : getRoomPropScale(cell);
+        const scale =
+          furniture || service
+            ? 1
+            : dungeon.options.circuit === "campaign" && kind === "banner"
+              ? 1.12
+              : getRoomPropScale(cell);
         // Snap feet to the floor, preserving intentional offsets on decals,
         // banners and ceiling mounts.
         if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
@@ -1839,8 +1862,17 @@ export class StaticDungeonScene {
 
     const commit = (): void => {
       const artGeometry = this.resourceCatalog.borrowGeometry(
-        "rigid-prop/v2:family:classic-wall-art:topology:plane:width:2.3000:height:2.3000",
-        () => new THREE.PlaneGeometry(2.3, 2.3),
+        "rigid-prop/v2:family:classic-wall-art:topology:relief:width:2.3000:height:2.3000",
+        () => {
+          const g = new THREE.PlaneGeometry(2.3, 2.3, 24, 24);
+          const p = g.getAttribute("position");
+          for (let i = 0; i < p.count; i++) {
+            const edge = Math.max(Math.abs(p.getX(i)), Math.abs(p.getY(i)));
+            p.setZ(i, edge > 1.1 ? 0 : edge > 0.95 ? 0.085 : 0.018);
+          }
+          g.computeVertexNormals();
+          return g;
+        },
         "classic-wall-art-geometry/v2",
       );
       const wallSpriteRoughness =
@@ -1851,6 +1883,8 @@ export class StaticDungeonScene {
           this.activeMood,
           wallSpriteRoughness,
         );
+        material.normalScale.setScalar(0.72);
+        material.color.multiplyScalar(0.74);
         if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
@@ -3856,8 +3890,7 @@ export class StaticDungeonScene {
     for (const placement of keyPlacements) {
       const { keyId } = placement;
       const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
-      if (this.activeMood.id === "ancient")
-        keyVisual.plinth.material = this.litProp(keyVisual.plinth.material);
+      keyVisual.plinth.material = this.litProp(keyVisual.plinth.material);
       keyVisual.root.userData.floorIndex = runtime.floorIndex;
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);

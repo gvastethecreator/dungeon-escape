@@ -51,6 +51,8 @@ function part(name: string, height: number, width?: number, depth?: number) {
   const size = geometry.boundingBox!.getSize(new THREE.Vector3());
   const scale = height / size.y;
   geometry.scale(width ? width / size.x : scale, scale, depth ? depth / size.z : scale);
+  if (name === "bones" || name === "shelf" || name === "pedestal")
+    material.userData.excavated = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "Ancient " + name;
   mesh.castShadow = mesh.receiveShadow = true;
