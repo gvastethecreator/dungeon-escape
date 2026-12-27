@@ -1,15 +1,42 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
+import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { WORLD_TILE_SIZE } from "./WorldMetrics";
 
-function passageMaterial(params: THREE.MeshBasicMaterialParameters) {
+function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: THREE.Vector4) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
       params,
+      aperture,
     );
   }
-  return new THREE.MeshBasicMaterial(params);
+  const material = new THREE.MeshBasicMaterial(params);
+  // Intersect the ray to each fragment with the gate plane, before compressing
+  // depth. Homogeneous coordinates also work at the instant the eye crosses it.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.aperture = { value: aperture };
+    const header = "uniform vec4 aperture; varying vec3 vGate;\n";
+    shader.vertexShader =
+      header +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        `vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
+      #include <project_vertex>`,
+      );
+    shader.fragmentShader =
+      header +
+      shader.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+      vec2 arch = vec2(vGate.x, max(0.0, vGate.y - 2.0 * vGate.z));
+      if(aperture.w <= 0.0 || vGate.y < 0.0 || vGate.y > aperture.w * vGate.z ||
+         dot(arch, arch) > 1.14 * 1.14 * vGate.z * vGate.z) discard;`,
+      );
+  };
+  return material;
 }
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
@@ -18,90 +45,118 @@ export function createPassage() {
   const root = new THREE.Group();
   root.name = "Gate stair";
   root.matrixAutoUpdate = false;
-  const stone = passageMaterial({
+  const light = new THREE.Color();
+  const aperture = new THREE.Vector4(0, 0, 0, 0);
+  // The composite uses alpha to correct nearby walls for torch falloff.
+  // These surfaces have their own lighting and their depth is compressed
+  // until entry. Write solid RGB and depth, with zero exposure weight.
+  const surfaceParams: THREE.MeshBasicMaterialParameters = {
     vertexColors: true,
     fog: false,
-  });
-  const paving = stone.clone();
-  const walls: THREE.BufferGeometry[] = [],
-    steps: THREE.BufferGeometry[] = [];
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.ZeroFactor,
+  };
+  const stone = passageMaterial(surfaceParams, aperture);
+  const paving = passageMaterial(surfaceParams, aperture);
+  const walls: THREE.BufferGeometry[] = [];
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
     new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  // A continuous shell. The old metre-long boxes overlapped by 1 cm on the
+  // same plane, with different light and UV interpolation on either side.
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 8; i++) {
-      walls.push(box(0.25, 4.8, 1.01, 1.31 * side, 2.4, -i - 0.53));
-      if (i % 2 === 0) {
-        for (let j = 0; j < 6; j++)
-          walls.push(box(0.35, 0.406, 0.4, side * 1.14, 0.21 + 0.41 * j + 0.13 * i, -i - 0.41));
-        for (let j = 0; j < 5; j++) {
-          const a = (side * (j + 0.5) * Math.PI) / 10;
-          walls.push(
-            new THREE.BoxGeometry(0.376, 0.31, 0.42)
-              .rotateZ(-a)
-              .translate(1.11 * Math.sin(a), 2.44 + 0.13 * i + 1.11 * Math.cos(a), -i - 0.41),
-          );
-        }
-      }
-    }
-  }
-  walls.push(box(2.5, 0.27, 8, 0, 4.06, -4));
-  // Broken outer lip of the vault. The last arch frames the daylight.
-  for (let i = -5; i <= 5; i++) {
-    const a = (i * Math.PI) / 11;
-    const r = 1.07 + 0.04 * Math.sin(i * 3.7);
     walls.push(
-      new THREE.BoxGeometry(0.363, 0.54, 0.53)
-        .rotateZ(-a)
-        .translate(r * Math.sin(a), 2.65 + r * Math.cos(a), -7.37 + 0.083 * Math.sin(7 * i)),
+      new THREE.PlaneGeometry(12, 4.2, 24, 4)
+        .rotateY((-side * Math.PI) / 2)
+        .translate(side * 1.18, 1.59, -6),
     );
   }
-  for (const side of [-1, 1])
-    for (let i = 0; i < 4; i++) {
+  walls.push(new THREE.PlaneGeometry(2.4, 12, 4, 24).rotateX(Math.PI / 2).translate(0, 3.65, -6));
+  for (const part of walls) {
+    const pos = part.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, pos.getY(i) + stairElevation(-pos.getZ(i)));
+    }
+  }
+  // Radial joints, with a narrow reveal between neighbouring stones.
+  const angle = Math.PI / 11;
+  const lastArch = 7.36;
+  for (const depth of [0.54, 2.65, 4.76, lastArch]) {
+    const spring = stairElevation(depth) + 2.2;
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 6; j++) {
+        walls.push(box(0.32, 0.393, 0.42, side * 1.13, spring - 0.2 - 0.4 * j, -depth));
+      }
+    }
+    for (let j = -5; j <= 5; j++) {
+      const a = j * angle;
+      const brick = new THREE.BoxGeometry(1, 0.32, 0.42);
+      const pos = brick.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const halfWidth = (1.13 + pos.getY(i)) * Math.tan(angle / 2) - 0.004;
+        pos.setX(i, Math.sign(pos.getX(i)) * halfWidth);
+      }
       walls.push(
-        box(0.42, 0.44, 0.49, side * (1.04 + 0.036 * Math.cos(i * 3)), 1.51 + i * 0.41, -7.33),
+        brick
+          .rotateZ(-a)
+          .translate(
+            1.13 * Math.sin(a),
+            spring + 1.13 * Math.cos(a),
+            -depth + 0.019 * Math.sin(j * 5),
+          ),
       );
     }
-  // Beyond the last rise, a staggered pair of piers catches the light
-  // through the smoke. Daylight in the final passage obscures this landing.
+  }
+  // Close the two spandrels above the last arch. Otherwise the rectangular
+  // daylight plane shows through between the crown and the sloping ceiling.
+  const infill = new THREE.PlaneGeometry(2.4, 1, 32);
+  const vertices = infill.getAttribute("position");
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i);
+    const y = vertices.getY(i) > 0 ? 3.7 : 2.2 + Math.sqrt(Math.max(0, 1.1 ** 2 - x * x));
+    vertices.setXYZ(i, x, stairElevation(lastArch) + y, -lastArch);
+  }
+  walls.push(infill);
   for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
       walls.push(
         box(
           0.65,
-          0.48,
+          0.472,
           0.77,
           side * (1.01 + 0.04 * Math.sin(j * 3)),
-          1.6 + j * 0.48,
+          stairElevation(10) + 0.24 + j * 0.48,
           -9.65 - side * 0.56,
         ),
       );
     }
-    walls.push(box(0.32, 5.6, 4, side * 1.38, 3, -10));
   }
-  steps.push(box(2.8, 0.25, 4, 0, 1.262, -10));
-  for (let i = 0; i < 16; i++) {
-    const h = Math.max(0, i - 3) * 0.115;
-    const offset = 0.29 * Math.sin(4 * i);
-    steps.push(
-      box(1.21 + offset, 0.22, 0.499, -0.605 + offset / 2, h - 0.103, -0.25 - i * 0.5),
-      box(1.21 - offset, 0.22, 0.499, 0.605 + offset / 2, h - 0.103, -0.25 - i * 0.5),
+  // Unwrap the paving along the entire stair, including each vertical drop.
+  // Shared edges and continuous V replace split boxes and open back faces.
+  const profile: [number, number, number][] = [[0, 0, 1]];
+  for (let i = 2; i < 16; i++) {
+    const depth = i * 0.5;
+    const top = stairElevation(depth - 0.25);
+    profile.push(
+      [depth - 0.035, top, 1],
+      [depth, top, 1.22],
+      [depth, stairElevation(depth + 0.25), 0.54],
     );
   }
-  // The underside and back of the steps and exterior of the vault are sealed.
-  for (const part of [...walls, ...steps]) {
-    const indices = part.index!;
-    const normals = part.getAttribute("normal");
-    const keep: number[] = [];
-    for (let i = 0; i < indices.count; i += 3) {
-      const j = indices.getX(i);
-      if (normals.getZ(j) < -0.9 || (steps.includes(part) && normals.getY(j) < 0)) continue;
-      keep.push(j, indices.getX(i + 1), indices.getX(i + 2));
-    }
-    part.setIndex(keep);
+  profile.push([8, stairElevation(8), 1], [12, stairElevation(12), 1]);
+  const columns = 7;
+  const stair = new THREE.PlaneGeometry(2.4, 1, columns - 1, profile.length - 1);
+  const coords = stair.getAttribute("position");
+  for (let i = 0; i < coords.count; i++) {
+    const [depth, height] = profile[Math.floor(i / columns)]!;
+    coords.setXYZ(i, -coords.getX(i), height, -depth);
   }
-  function surface(parts: THREE.BufferGeometry[], mat: THREE.MeshBasicMaterial) {
-    const geometry = mergeGeometries(parts);
-    for (const part of parts) part.dispose();
+  stair.computeVertexNormals();
+  // Match the room shader and the narrower horizontal courses in ResidentShell.
+  const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
+  function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
       normal = geometry.getAttribute("normal");
@@ -111,60 +166,56 @@ export function createPassage() {
       const x = pos.getX(i),
         y = pos.getY(i),
         z = pos.getZ(i);
-      // A 45-degree voussoir must use depth for just one UV axis.
-      const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
-      uv.setXY(
-        i,
-        (side ? z : x) * 0.48,
-        (!side && Math.abs(normal.getY(i)) > 0.5 ? z : y) * 0.48 +
-          0.16 * Math.sin(z * 1.23) +
-          x * 0.035,
-      );
+      if (mat === paving) {
+        uv.setXY(i, x * repeats + 0.5, (-z - y) * repeats);
+      } else {
+        const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
+        const cap = !side && Math.abs(normal.getY(i)) > 0.5;
+        uv.setXY(i, (side ? z : x) * repeats * 0.62, (cap ? z : y) * repeats * 0.74);
+      }
     }
     const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = mat === paving ? "Stair treads" : "Passage masonry";
     mesh.frustumCulled = false;
     root.add(mesh);
-    return (light: THREE.Color, final: boolean) => {
-      const col = new THREE.Color();
-      for (let i = 0; i < pos.count; i++) {
-        const depth = -pos.getZ(i),
-          x = pos.getX(i);
-        const direct =
-          0.36 + 0.53 * Math.max(0, normal.getY(i)) + 0.27 * Math.max(0, -normal.getZ(i));
-        const glow =
-          0.16 +
-          Math.exp(-Math.pow(depth - 3.1, 2) * 0.81) * 0.94 +
-          Math.pow(Math.min(1, depth / 8), 4) * (final ? 6.8 : 7.1);
-        col
-          .copy(light)
-          .multiplyScalar(direct * glow * (1 - 0.24 * Math.abs(x)))
-          .addScalar(0.052 + 0.05 * direct);
-        colors.setXYZ(i, col.r, col.g, col.b);
-      }
-      colors.needsUpdate = true;
-    };
+    // Keep the destination albedo readable. Only the ambient wash carries
+    // colour. Relief and edge shadows are neutral and bounded.
+    for (let i = 0; i < pos.count; i++) {
+      const depth = -pos.getZ(i);
+      const edge = mat === paving ? profile[Math.floor(i / columns)]![2] : 1;
+      const direct = mat === paving ? 0.85 : 0.52 + 0.16 * Math.max(0, normal.getZ(i));
+      const glow =
+        0.27 +
+        0.42 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
+        0.78 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
+      const value = edge * direct * glow * (1 - 0.23 * Math.abs(pos.getX(i)));
+      colors.setXYZ(i, value, value, value);
+    }
   }
-  const shade = surface(walls, stone),
-    shadeFloor = surface(steps, paving);
-  // The last arch opens onto a luminous volume. Offset the centre of the
-  // spill above the stairs so the corners still have depth as we approach.
-  const mist = passageMaterial({ fog: false, vertexColors: true });
+  surface(mergeGeometries(walls), stone);
+  for (const part of walls) part.dispose();
+  surface(stair, paving);
+  // Keep the glow behind the landing, off the textured surfaces.
+  const mist = passageMaterial(surfaceParams, aperture);
   const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
   const endPos = end.getAttribute("position");
   const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
   end.setAttribute("color", radiance);
   const sky = new THREE.Mesh(end, mist);
-  sky.position.set(0, 2.76, -8.14);
+  const skyGrid = end.getAttribute("uv");
   sky.frustumCulled = false;
   root.add(sky);
   const air = new THREE.BufferGeometry();
-  const veil = passageMaterial({
-    transparent: true,
-    vertexColors: true,
-    fog: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const veil = passageMaterial(
+    {
+      transparent: true,
+      vertexColors: true,
+      fog: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    },
+    aperture,
+  );
   veil.forceSinglePass = true;
   const dust = new THREE.Mesh(air, veil);
   dust.frustumCulled = false;
@@ -177,15 +228,10 @@ export function createPassage() {
       points.push(x, y, z);
       colors.push(light.r * value, light.g * value, light.b * value, alpha);
     }
-    for (let layer = 0; layer < 7; layer++) {
-      const depth = final ? 7.8 - layer * 0.91 : 11.4 - layer * 1.45;
-      const opacity = (final ? 0.24 : 0.137) * (depth / 8) ** 2;
-      for (const x of [-3, 3, 0]) vertex(x, x === 0 ? 10 : -2, -depth, opacity, final ? 1 : 1.4);
-    }
     for (let i = 0; i < 108; i++) {
       const x = 1.06 * Math.sin(34 * i),
-        y = 2 + 1.51 * Math.cos(21 * i),
-        z = -0.48 - 7.4 * ((i * 0.618) % 1);
+        z = -0.48 - 7.4 * ((i * 0.618) % 1),
+        y = stairElevation(-z) + 1.7 + 1.41 * Math.cos(21 * i);
       const r = (final ? 1 : 1.48) * (0.0016 + 0.0019 * (i % 4));
       vertex(x - r, y, z, 0.27, 3);
       vertex(x + r, y, z, 0.52, 3);
@@ -194,20 +240,17 @@ export function createPassage() {
     air.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     air.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
   }
-  atmosphere(new THREE.Color(0xffffff), false);
+  atmosphere(light, false);
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
     mist.color.setScalar(1 + 0.085 * pulse);
-    paving.color.setScalar(1 + 0.05 * pulse);
-    dust.position.set(
-      0.066 * Math.sin(clock * 1.8),
-      0.16 * Math.sin(clock),
-      0.035 * Math.cos(clock),
-    );
     const pos = air.getAttribute("position");
-    for (let j = 21; j < pos.count; j += 3) {
-      const y = 0.52 + ((j * 0.33 + clock * (0.23 + (j % 7) * 0.034)) % 3.32);
+    for (let j = 0; j < pos.count; j += 3) {
+      const y =
+        stairElevation(-pos.getZ(j)) +
+        0.32 +
+        ((j * 0.33 + clock * (0.23 + (j % 7) * 0.034)) % 2.86);
       const height = pos.getY(j + 2) - pos.getY(j);
       pos.setY(j, y);
       pos.setY(j + 1, y);
@@ -224,6 +267,7 @@ export function createPassage() {
     root.matrix.identity();
     root.matrixWorldNeedsUpdate = true;
     root.visible = true;
+    aperture.set(0, 0, 0, 3.19);
     return {
       scene,
       advance,
@@ -238,25 +282,24 @@ export function createPassage() {
   }
   return {
     root,
+    light,
     enter,
     advance,
     configure(final: boolean, wall: THREE.Texture, floor: THREE.Texture, tint: number) {
-      sky.position.z = final ? -8.14 : -11.86;
-      sky.scale.setScalar(final ? 1 : 1.55);
       stone.map = wall;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
-      const light = new THREE.Color(final ? 0xc3e2ff : tint);
-      if (!final) light.lerp(new THREE.Color(0xa79985), 0.28);
+      light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
-      shade(light, final);
-      shadeFloor(light, final);
+      stone.color.copy(light).multiplyScalar(0.68).addScalar(0.32);
+      paving.color.copy(stone.color);
       for (let i = 0; i < endPos.count; i++) {
-        const x = endPos.getX(i),
-          y = endPos.getY(i);
+        const x = (skyGrid.getX(i) - 0.5) * 4.2,
+          y = (skyGrid.getY(i) - 0.5) * 4.8;
+        endPos.setXYZ(i, x, stairElevation(8) + 1.77 + y, final ? -8.14 : -11.86);
         const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
-        const glow = final ? 3.8 : 0.28 + 2.4 * Math.exp(-1.8 * d);
-        const core = final ? 0 : 1.12 * Math.exp(-7 * d);
+        const glow = final ? 3.8 : 0.12 + 1.46 * Math.exp(-1.25 * d);
+        const core = final ? 0 : 0.38 * Math.exp(-7 * d);
         radiance.setXYZ(
           i,
           light.r * glow + core,
@@ -264,16 +307,17 @@ export function createPassage() {
           light.b * glow + core * 0.42,
         );
       }
-      radiance.needsUpdate = true;
+      endPos.needsUpdate = radiance.needsUpdate = true;
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
       gate.worldToLocal(eye.copy(position));
-      root.visible = eye.z > -0.14 && Math.abs(eye.x) < 1.3 + eye.z * 1.2;
+      aperture.set(eye.x, eye.y, eye.z, gate.userData.opening);
+      root.visible = aperture.w > 0 && eye.z > -0.14;
       if (!root.visible) return;
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
-      const k = 0.89 / (eye.z + 0.94);
+      const k = 1 / (eye.z + 0.94);
       root.matrix.set(
         1,
         0,

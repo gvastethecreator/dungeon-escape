@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { stairElevation } from "./GateWalk";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
@@ -246,7 +247,7 @@ export class Runner {
     this.show(this.scene, true);
     const depth = 1.21 * walk.t - 0.74;
     const position = this.root.position;
-    position.set(0, 0.951 + 0.23 * Math.max(0, depth - 1.58), -depth);
+    position.set(0, 0.951 + stairElevation(depth), -depth);
     // The tunnel is projected into a shallow recess. Match its scale and
     // perspective once the runner's feet cross the threshold.
     const scale = depth > 0 ? 1 / (1 - projection.elements[11]! * depth) : 1;
@@ -266,7 +267,7 @@ export class Runner {
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {
     this.show(passage, true);
     this.root.scale.setScalar(0.83);
-    this.root.position.set(0, 1.28 + 0.951 * 0.83, -7.24);
+    this.root.position.set(0, stairElevation(7.25) + 0.951 * 0.83, -7.24);
     this.root.rotation.y = Math.PI + (held === "empty" ? 0.32 : -0.49);
     this.sample("victory", reduced ? 1.3 : Math.max(0, t - 0.42), 1 / 16);
     this.torch.visible = held === "torch";

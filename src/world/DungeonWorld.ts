@@ -67,7 +67,8 @@ import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
 import { updatePropGaze } from "./PropGaze";
 import { facesGate, entersGate } from "./GatePassage";
-import { inlay } from "./KeyKit";
+import { roomLight } from "../systems/LivingLight";
+import { tintVolumetricBeamColor } from "./VolumetricBeam";
 import { closeGate, setGateOpen, updateGate } from "./GateKit";
 import type { KeyId } from "../ui/copy";
 import { KEY_ORDER } from "../ui/copy";
@@ -461,16 +462,17 @@ export class DungeonWorld {
   enterPassage() {
     const gate = this.gateRoot!;
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    if (this.localLight.volume) this.localLight.volume.threshold.w = 0;
     return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
   setDestination(final: boolean, id: DungeonMood["id"]) {
-    const surfaces = this.assets.getBiomeSurfaces(final ? "ancient" : id);
-    this.gateRoot?.userData.tunnel.configure(
-      final,
-      surfaces.wall.albedo,
-      surfaces.floor.albedo,
-      inlay[id],
-    );
+    if (!this.gateRoot) return;
+    const surfaces = this.assets.getBiomeSurfaces(id);
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
+      this.gateRoot.userData.tunnel;
+    tunnel.configure(final, surfaces.wall.albedo, surfaces.floor.albedo, roomLight[id].shaft);
+    if (this.gateBeam)
+      tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
   // Keep the gate in the lit room for the rear view of a map exit.
   closePassage(t: number, reduced: boolean) {
@@ -636,14 +638,6 @@ export class DungeonWorld {
 
   private set gateBeam(value: THREE.Mesh | null) {
     this.staticHandles.gateBeam = value;
-  }
-
-  private get gateLight(): THREE.PointLight | null {
-    return this.staticHandles.gateLight;
-  }
-
-  private set gateLight(value: THREE.PointLight | null) {
-    this.staticHandles.gateLight = value;
   }
 
   private worldPositionOf(object: THREE.Object3D): THREE.Vector3 {
@@ -1526,14 +1520,6 @@ export class DungeonWorld {
 
     this.staticHandles.entryHatch?.close(this.elapsed);
     if (this.gateRoot) {
-      if (this.gateLight) {
-        this.gateLight.intensity = this.gateOpen
-          ? 14 +
-            THREE.MathUtils.smoothstep(this.gateTime, 1.5, 2.35) *
-              (3 + Math.sin(this.elapsed * 4.2) * 2)
-          : 13;
-      }
-      if (this.gateBeam) this.gateBeam.visible = this.gateTime > 1.62;
       updateGate(
         this.gateRoot,
         this.gateDelta ?? delta,
@@ -1541,6 +1527,12 @@ export class DungeonWorld {
         player,
         handTorchActive,
       );
+      if (this.gateBeam) {
+        const height = Math.min(this.gateRoot.userData.opening, 2.88);
+        this.gateBeam.visible = height > 0;
+        this.gateBeam.position.y = height;
+        this.gateBeam.scale.y = height;
+      }
       this.staticScene.updateEyes(
         delta,
         player,
@@ -1861,6 +1853,17 @@ export class DungeonWorld {
       this.gateOpen ? null : this.exitPosition,
       camera,
     );
+    const volume = this.localLight.volume;
+    const gate = this.gateRoot;
+    if (volume && gate && gate.userData.opening > 0) {
+      volume.threshold.set(
+        gate.position.x,
+        gate.position.z,
+        gate.rotation.y,
+        Math.min(1, gate.userData.opening / 3.19),
+      );
+      volume.gateTint.copy(gate.userData.tunnel.light);
+    }
   }
 
   /** Apply distance/billboard visibility before shader warmup sees the scene. */
@@ -1925,7 +1928,11 @@ export class DungeonWorld {
       setPickupDormant(pickup.object, !representative);
     }
     // Gate-open materials are usually hidden until the fourth key.
-    if (this.gateBeam) this.gateBeam.visible = visible || this.gateOpen;
+    if (this.gateRoot) {
+      const show = visible || this.gateRoot.userData.opening > 0;
+      this.gateRoot.userData.tunnel.root.visible = show;
+      if (this.gateBeam) this.gateBeam.visible = show;
+    }
   }
 
   get keysFound(): number {
@@ -2427,7 +2434,6 @@ export class DungeonWorld {
   private setGateState(open: boolean): void {
     this.gateOpen = open;
     if (this.gateBeam) this.gateBeam.visible = false;
-    if (this.gateLight) this.gateLight.intensity = open ? 18 : 3;
     if (this.gateRoot) setGateOpen(this.gateRoot, open);
   }
 

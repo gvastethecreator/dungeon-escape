@@ -1,5 +1,10 @@
 import * as THREE from "three";
 
+// Keep the masonry, runner and final camera on the same descent.
+export function stairElevation(depth: number) {
+  return -THREE.MathUtils.clamp(depth - 0.75, 0, 7) * 0.23;
+}
+
 export class GateWalk {
   private readonly start = new THREE.Vector3();
   readonly camera = new THREE.PerspectiveCamera();
@@ -34,7 +39,7 @@ export class GateWalk {
     }
     this.start.copy(camera.position);
     this.initial.copy(camera.quaternion);
-    this.target.setFromEuler(new THREE.Euler(0.098, yaw, 0, "YXZ"));
+    this.target.setFromEuler(new THREE.Euler(-0.21, yaw, 0, "YXZ"));
     try {
       this.seen = localStorage.getItem("dungeon.escape.seen") === "1";
     } catch {
@@ -64,7 +69,7 @@ export class GateWalk {
       .addScaledVector(this.forward, depth);
     this.camera.position.y +=
       1.59 * enter +
-      Math.max(0, depth - 1.58) * 0.23 -
+      stairElevation(depth) -
       (reduced
         ? 0
         : 0.026 * Math.sin(7.1 * t) ** 2 + 0.024 * Math.max(0, 1 - 12 * Math.abs(t - 1.86)));

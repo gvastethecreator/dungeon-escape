@@ -139,13 +139,16 @@ const trace = /* glsl */ `
       light+=glow.rgb*(0.015*beam*stride*length(ray));
     }
   }
-  // Transmitted gate light on its own reveal and sill. Only opaque
-  // receivers near the gate can catch this distant return.
-  if(gate.w>0.0){
+  // Only the exposed strip of floor in front of the raised grille catches
+  // the return. The approach tile is clear in every gate orientation.
+  if(gate.w>0.0 && floorMask>0.0){
     vec2 deltaGate = endPoint.xz-gate.xy;
-    float falloff = 1.0-smoothstep(0.15,4.45,length(deltaGate));
-    float low = 1.0-smoothstep(0.18,3.4,endPoint.y);
-    light+=gateTint*(gate.w*falloff*falloff*(0.005+0.019*low+0.019*floorMask));
+    vec2 forwardGate = vec2(sin(gate.z),cos(gate.z));
+    float run = dot(deltaGate,forwardGate);
+    float across = abs(dot(deltaGate,vec2(forwardGate.y,-forwardGate.x)));
+    float width = 1.0-smoothstep(0.64,1.04,across);
+    float reach = smoothstep(0.0,0.12,run)*(1.0-smoothstep(0.12,0.2+2.65*gate.w,run));
+    light+=gateTint*(0.098*gate.w*stone*floorMask*width*reach);
   }
   return light;
 `;
