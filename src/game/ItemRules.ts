@@ -82,7 +82,7 @@ export function validItems(value: unknown): value is ItemProgress {
 
 // Names and materials are shared by the pickup label, warning and final line.
 export const RELICS = {
-  resolve: ["Blood Flask", "flesh", "flask"],
+  resolve: ["Blood Flask", "glass", "flask"],
   "time-freeze": ["Frozen Hourglass", "glass", "time-freeze"],
   "luminous-ward": ["Sun's Blessing", "bronze", "luminous-ward"],
   "cull-brand": ["Cracked Mirror", "glass", "cull-brand"],

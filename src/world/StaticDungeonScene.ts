@@ -11,7 +11,7 @@ import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
-import { ancientItemModel, isAncientItem } from "./AncientItems";
+import { abandonedHeartModel, ancientItemModel, isAncientItem } from "./AncientItems";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
@@ -763,8 +763,6 @@ export class StaticDungeonScene {
       for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
       if (dungeon.shotgunSeat) this.reserveObjectiveClearanceCell(dungeon.shotgunSeat);
-      const heart = heartSeat(dungeon, keyPlacements);
-      this.reserveObjectiveClearanceCell(heart);
       // Keep both axes of the circuit clear of chests, hazards and props.
       if (dungeon.options.circuit) {
         for (const room of dungeon.rooms) {
@@ -833,6 +831,8 @@ export class StaticDungeonScene {
       // silently lowers the fire/light budget.
       yield;
       yield* this.addLightProps(dungeon, soot, floorBuild.plan);
+      const heart = heartSeat(dungeon, keyPlacements, floorBuild.occupancy);
+      this.reserveObjectiveClearanceCell(heart);
       yield;
       yield* this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
       yield;
@@ -4363,7 +4363,8 @@ export class StaticDungeonScene {
   }
 
   private createRewardObject(rewardKind: ChestRewardKind): THREE.Object3D {
-    const ancient = this.activeMood.id === "ancient" && isAncientItem(rewardKind);
+    const ancient =
+      rewardKind !== "resolve" && this.activeMood.id === "ancient" && isAncientItem(rewardKind);
     const key = ancient ? "ancient:" + rewardKind : rewardKind;
     let template = this.runtimeRewardTemplates.get(key);
     if (!template) {
@@ -4450,7 +4451,8 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    if (this.activeMood.id === "ancient" && isAncientItem(rewardKind)) return 1;
+    if (rewardKind !== "resolve" && this.activeMood.id === "ancient" && isAncientItem(rewardKind))
+      return 1;
     // Longest visible edge, excluding lights and reveal halos. A power
     // reads as half a ceremonial key, on its own or above an open chest.
     if (rewardKind === "shotgun") return 1.08 / 2.6904;
@@ -4542,7 +4544,7 @@ export class StaticDungeonScene {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
     const item = abandonedHeart
-      ? ancientItemModel("resolve")
+      ? abandonedHeartModel()
       : isSupply(rewardKind)
         ? this.activeMood.id === "ancient"
           ? ancientItemModel(rewardKind)

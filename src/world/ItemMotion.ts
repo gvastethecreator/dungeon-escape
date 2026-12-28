@@ -234,14 +234,17 @@ export class ItemMotion {
     const pull = reduced ? 0 : finish;
     const weapon = !!p?.shotgunSignal;
     const toHand = weapon || p?.kind === "shell" || p?.kind === "shell-box" || !!take.fire;
+    const heart = p?.abandonedHeart && !reduced;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.046 + 1.48 * pull * pull))
+      .addScaledVector(this.up, -distance * half * (0.046 + (heart ? 0.78 : 1.48) * pull * pull))
       .addScaledVector(
         this.side,
-        distance * half * (toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)),
+        distance *
+          half *
+          (heart ? -1.04 * pull : toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)),
       );
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
@@ -263,9 +266,10 @@ export class ItemMotion {
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
     if (!reduced && (!p || !isFlatPickup(body)))
       body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
+    const beat = heart ? 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) : 0;
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * 0.4 * (1 + 0.22 * pull)) / this.height,
+      (distance * half * 0.4 * (heart ? 1 + beat - 0.84 * pull : 1 + 0.22 * pull)) / this.height,
       arrival,
     );
     const parent = body.parent;

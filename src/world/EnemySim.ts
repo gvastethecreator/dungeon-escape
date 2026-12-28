@@ -1,4 +1,4 @@
-import { heartSteps } from "../game/Hearts";
+import { HALF_HEART, HEART } from "../game/Hearts";
 import {
   canOccupy,
   overlapsWorldCollider,
@@ -204,6 +204,11 @@ export function spiderPounceHeight(
   if (distance <= attackRange * 0.9 || distance > 12) return 0;
   const t = (spiderBeat(elapsed, phase, behavior, elite) - 0.38) / 0.56;
   return t > 0 && t < 1 ? 1.2 * t * (1 - t) : 0;
+}
+
+// Keep heavy rushes (24+ resolve) distinct from slower one-heart strikes.
+function strikeDamage(power: number) {
+  return power >= 24 ? HEART + HALF_HEART : power >= 15 ? HEART : HALF_HEART;
 }
 
 function resolveSimArchetype(kind: EnemyKind, ctx: EnemySimContext): EnemyArchetype {
@@ -1113,7 +1118,7 @@ export function tickEnemySim(
       enemy.attackPulse <= ATTACK_STRIKE_PULSE &&
       canStrike
     ) {
-      damage += heartSteps(archetype.damage);
+      damage += strikeDamage(archetype.damage);
       const push = knockbackAwayFrom(player.x, player.z, enemy.position.x, enemy.position.z);
       knockX += push.x;
       knockZ += push.z;
@@ -1124,9 +1129,10 @@ export function tickEnemySim(
       }
     }
     if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
-      // Preserve sustained pressure after rounding each individual strike.
+      // Compensate sustained damage without turning a heavy rush into a slow attack.
+      const ratio = strikeDamage(archetype.damage) / archetype.damage;
       enemy.hitCooldown =
-        archetype.attackCooldown * (heartSteps(archetype.damage) / archetype.damage);
+        archetype.attackCooldown * Math.min(archetype.damage >= 24 ? 1.12 : 1.5, ratio);
       enemy.attackPulse = 1;
       ctx.onTell?.(enemy);
       if (charger) h.resetCharge();

@@ -15,7 +15,6 @@ type Breakable = Relic | Exclude<Supply, "shell">;
 
 // Provisional material Foley from the local library. No additional audio graph.
 const sounds = {
-  flesh: "moss",
   glass: "ice",
   stone: "stone",
   bone: "land",
@@ -88,7 +87,7 @@ export class ItemBreaks {
     this.line.setAttribute("role", "status");
     this.pieces.setAttribute("aria-hidden", "true");
     for (const kind of Object.keys(breakables)) {
-      if (isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
+      if (kind !== "resolve" && isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
     }
   }
   reset(world: DungeonWorld) {
@@ -155,7 +154,6 @@ export class ItemBreaks {
     if (!kind) return;
     const [, material, icon] = breakables[kind];
     const spread = {
-      flesh: 0.62,
       glass: 1.32,
       stone: 0.53,
       bone: 0.9,
@@ -165,7 +163,6 @@ export class ItemBreaks {
       steel: 1,
     }[material];
     const fall = {
-      flesh: 530,
       glass: 620,
       stone: 425,
       bone: 545,
@@ -174,7 +171,7 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
-    const model = ancient && this.models.get(kind);
+    const model = ancient && kind !== "resolve" && this.models.get(kind);
     if (model) {
       this.spread = spread;
       this.duration = fall / 1000;
