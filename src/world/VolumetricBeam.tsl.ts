@@ -153,6 +153,7 @@ function beamVisibilityNodes(uHeight: typeof floatUniform) {
     vBeamAxis,
     vBeamUv,
     height01,
+    cameraRange,
     facing,
     beamVisibility,
   };
@@ -270,7 +271,8 @@ export function createAmbientBeamMaterialTsl(
   const aBeamLayer = attribute<"float">("aBeamLayer", "float");
   const material = new MeshBasicNodeMaterial();
   const sample = Fn(() => {
-    const { vWorldPos, vBeamUv, height01, facing, beamVisibility } = beamVisibilityNodes(uHeight);
+    const { vWorldPos, vBeamUv, height01, cameraRange, facing, beamVisibility } =
+      beamVisibilityNodes(uHeight);
     beamVisibility.lessThan(0.01).discard();
     const drift = vWorldPos.add(vec3(uTime.mul(0.026), uTime.mul(-0.082), 0));
     const dust = valueNoise3(drift.mul(3.6));
@@ -281,11 +283,13 @@ export function createAmbientBeamMaterialTsl(
     const ends = smoothstep(0, 0.045, height01).mul(smoothstep(0.44, 1, height01).oneMinus());
     const alpha = uStrength
       .mul(radial)
+      .mul(radial)
+      .mul(smoothstep(8, 18, cameraRange).oneMinus())
       .mul(ends)
       .mul(facing)
       .mul(facing)
       .mul(beamVisibility)
-      .mul(dust.mul(0.42).add(0.53).add(motes.mul(1.55)))
+      .mul(dust.mul(0.34).add(0.35).add(motes.mul(0.87)))
       .mul(mix(float(1), float(0.48), aBeamLayer));
     alpha.lessThan(0.002).discard();
     return vec4(uColor, clamp(alpha, 0, 0.24));
@@ -356,7 +360,7 @@ export function createObjectiveBeamMaterialTsl(
         .mul(steppedGap)
         .mul(sourceFade)
         .mul(pickupFade)
-        .mul(edgeMask)
+        .mul(mix(edgeCoverage, edgeMask, 0.28))
         .mul(beamVisibility),
       0.0,
       0.32,

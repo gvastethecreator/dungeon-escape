@@ -480,9 +480,15 @@ export class LocalLightGrid {
   ): void {
     if (!this.enabled) return;
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    // In a straight office corridor the backing behind the bars can sit just
-    // outside the grid. Keep the fluorescent spill one tile farther in view.
-    const lead = camera && this.mood === "backrooms" ? tile : 0;
+    // Keep the office gate and the far lip of the ice passage inside
+    // the moving grid without enlarging either texture.
+    const lead = camera
+      ? this.mood === "backrooms"
+        ? tile
+        : this.mood === "frost"
+          ? 2 * tile
+          : 0
+      : 0;
     const left = Math.floor((viewer.x + lead * this.gaze.x) / STEP) * STEP - EXTENT / 2;
     const top = Math.floor((viewer.z + lead * this.gaze.z) / STEP) * STEP - EXTENT / 2;
     const moved = this.transform.x !== left || this.transform.y !== top;
@@ -566,7 +572,7 @@ export class LocalLightGrid {
         air.add(
           p,
           this.color,
-          (aperture ? 0.105 : high ? 0.21 : 0.18) * (1 - THREE.MathUtils.smoothstep(d, 12, 16)),
+          (aperture ? 0.064 : high ? 0.21 : 0.18) * (1 - THREE.MathUtils.smoothstep(d, 12, 16)),
           aperture ? aperture + 0.8 : high ? Math.max(0.83, profile.width) : 1.95,
           high ? 0.42 : 0.78,
           high ? 3.4 : profile.height + 0.46,
@@ -597,7 +603,7 @@ export class LocalLightGrid {
             viewer,
             p,
             this.color,
-            this.mood === "frost" ? 0.48 : 1.46,
+            this.mood === "frost" ? 0.48 : this.mood === "sunken" ? 0.64 : 1.46,
             0.93,
             4.25,
             d * (this.mood === "frost" ? 0.58 : 0.46),
@@ -953,6 +959,22 @@ export class LocalLightGrid {
           side = ((x * vz - z * vx) / denom) * strength;
           top = (profile.height < 3.5 ? -0.42 : 0.5) * strength;
         }
+        // In the flooded and fungal rooms the reflected light comes
+        // from below. Sample either side of the feet in the occluded grid
+        // before adding this creature's eyes. Only relief edges use aShaft.
+        if ((this.mood === "sunken" || this.mood === "fungal") && distance > 0.01) {
+          const dx = ((viewer.z - p.z) * 0.65) / distance;
+          const dz = ((p.x - viewer.x) * 0.65) / distance;
+          this.sampleAir(p.x - dx, p.z - dz, this.color);
+          const left = Math.max(this.color.r, this.color.g, this.color.b);
+          this.sampleAir(p.x + dx, p.z + dz, this.color);
+          const right = Math.max(this.color.r, this.color.g, this.color.b);
+          const bounce =
+            (1 - THREE.MathUtils.smoothstep(distance, 8, 15)) *
+            (1 - Math.min(1, Math.abs(side) + Math.abs(top)));
+          side += (right - left) * 0.44 * bounce;
+          top -= (0.14 + 0.23 * Math.sqrt(Math.max(left, right))) * bounce;
+        }
         if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
           rim.setXY(actor.instanceIndex, side, top);
           rim.needsUpdate = true;
@@ -1018,14 +1040,19 @@ export class LocalLightGrid {
     }
     // The complete grid includes the hand, ceiling lights and local
     // emitters. Fill only missing light at the prop, never the whole room.
-    const dense = this.mood === "obsidian" || this.mood === "frost";
+    const rimReach = this.mood === "frost" ? 23 : 18.5;
+    const dense =
+      this.mood === "obsidian" ||
+      this.mood === "frost" ||
+      this.mood === "sunken" ||
+      this.mood === "ancient";
     if (life)
       for (const corner of life.corners) {
         const p = corner.position;
         corner.gain = 0;
         const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
         const rimInFog = dense && corner.rim;
-        if (d2 >= (rimInFog ? 18.5 ** 2 : 256)) continue;
+        if (d2 >= (rimInFog ? rimReach ** 2 : 256)) continue;
         // The whole pool is behind the camera, even allowing a texel at the edge.
         if (
           camera &&
@@ -1035,16 +1062,35 @@ export class LocalLightGrid {
         const distance = Math.sqrt(d2);
         if (corner.passage) {
           const cold = this.mood === "frost" || this.mood === "sunken";
-          if (cold && distance >= 11) continue;
           const exposed = hasGridLineOfSight(dungeon, viewer, p, tile);
           // Keep a short return around a bend, without rasterizing pools
           // hidden behind the walls of adjacent rooms.
           if (cold && !exposed && distance > 5.5) continue;
-          const gain = 1 - THREE.MathUtils.smoothstep(distance, cold ? 7 : 11, cold ? 11 : 16);
+          // Keep a narrow return on the jamb past the pool of direct light.
+          const gain = 1 - THREE.MathUtils.smoothstep(distance, cold ? 7 : 11, 16);
+          const far = THREE.MathUtils.smoothstep(distance, 8, 14);
           corner.gain = gain;
           this.color.setHex(profile.shaft);
           const power = corner.passage * gain;
-          this.spill(dungeon, tile, p, cold ? 5.5 : 4.9, power * (cold ? 4 : 3), cold ? 6 : 4);
+          this.spill(
+            dungeon,
+            tile,
+            p,
+            (cold ? 5.5 : 4.9) - far * 1.45,
+            power * (cold ? 4 : 3),
+            cold ? 6 : 4,
+          );
+          if (exposed && far > 0 && corner.overhead) {
+            // Cold steam at the foot of the foundry vents catches the
+            // light behind the posts. The fire above stays orange.
+            if (this.mood === "iron") {
+              this.color.setHex(0x82b7da);
+              air?.add(p, this.color, 0.72 * far * gain, 3.6, 0, 1.52, 0.48);
+              this.color.setHex(profile.shaft);
+            } else {
+              air?.add(p, this.color, 0.19 * far * gain, 2.2, 0, 2.5, 1.25);
+            }
+          }
           // A 2.12 m skylight needs enough reach to light a full tile below it.
           if (exposed)
             this.local(p, cold ? power * 0.64 : power, distance, corner.overhead ? 3.75 : 2.35);
@@ -1070,7 +1116,12 @@ export class LocalLightGrid {
         const far = THREE.MathUtils.smoothstep(distance, 4, 7);
         const bounce =
           (1 - THREE.MathUtils.smoothstep(incident, 0.018, 0.18 + 0.82 * far)) *
-          (1 - THREE.MathUtils.smoothstep(distance, rimInFog ? 14 : 12, rimInFog ? 18.5 : 16)) *
+          (1 -
+            THREE.MathUtils.smoothstep(
+              distance,
+              rimInFog ? rimReach - 4.5 : 12,
+              rimInFog ? rimReach : 16,
+            )) *
           (corner.rim ? far : 1);
         if (bounce <= 0) continue;
         const gain = bounce * THREE.MathUtils.lerp(1, distantBounce[this.mood], far);
@@ -1086,14 +1137,14 @@ export class LocalLightGrid {
                 : 1.22;
         // A second cold skylight or lava seam grazes the far shoulder.
         // Allow for the denser fog only outside the torch pool.
-        const deep = rimInFog ? THREE.MathUtils.smoothstep(distance, 6, 11) : 0;
+        const deep = rimInFog ? THREE.MathUtils.smoothstep(distance, 7, 12) : 0;
         // Concentrate the glow on the stone. The buried source lights nearby
         // faces from below and has no separate image on the floor.
         this.spill(
           dungeon,
           tile,
           p,
-          3.65 + far * 2.3 + deep * 1.35,
+          3.65 + far * 2.3 - deep * 1.2,
           (7.2 + far * 29 + deep * 69) * bounce * fill,
           corner.fracture ? 2.55 : 4,
           undefined,
@@ -1103,7 +1154,17 @@ export class LocalLightGrid {
           // Scatter the two distant pools across the back wall, leaving
           // a silhouette around the exit even in the deepest rooms.
           const spread = rimInFog ? THREE.MathUtils.smoothstep(distance, 10, 14) : 0;
-          air?.add(p, this.color, (0.14 + deep * 0.58) * far * gain, 2.38 + spread, 0, 2.45, 1.61);
+          const ice = this.mood === "frost";
+          const scatter = ice ? 1.34 : this.mood === "sunken" ? 0.12 : 0.65;
+          air?.add(
+            p,
+            this.color,
+            (0.14 + deep * scatter) * far * gain,
+            2.38 + spread,
+            0,
+            ice ? 1.75 : 2.45,
+            ice ? 0.58 : 1.61,
+          );
         }
         if (!visible) continue;
         this.local(

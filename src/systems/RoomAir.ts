@@ -92,16 +92,26 @@ const trace = /* glsl */ `
         float drop = 4.4-eyePos.y-ray.y*t;
         vec2 point = (root+t*travel)/(grate.z*(1.0+0.183*drop));
         vec2 plane = vec2(dot(point,axis),dot(point,vec2(-axis.y,axis.x)));
-        float edge = 1.0-smoothstep(0.54,0.99,max(abs(plane.x),abs(plane.y)));
+        // Keep the shadow sharp on the receiver. Scattering widens the
+        // penumbra between adjacent slats as light leaves the opening.
+        float edge = 1.0-smoothstep(0.42,1.0,max(abs(plane.x),abs(plane.y)));
         float bars = smoothstep(0.11,0.29,abs(fract(plane.x*2.18+0.5)-0.5))*smoothstep(0.035,0.16,abs(plane.y));
         if(i==7){
           patchLight = edge*(0.07+bars)*floorMask;
         }else{
           float drift = sin(5.7*plane.x+3.4*plane.y+sky.w*0.44+drop*2.3);
-          haze += edge*(0.09+0.91*bars)*(1.0+0.12*drift)*smoothstep(0.0,0.14,drop)*(1.0-smoothstep(4.3,4.5,drop))/(1.0+0.33*max(drop,0.0));
+          float scatter = mix(bars,0.38,smoothstep(0.1,5.2,drop)*0.78);
+          float feather = smoothstep(0.0,0.34,depth-t)*smoothstep(0.56,1.8,t);
+          haze += edge*scatter*feather*(1.0+0.19*drift)*smoothstep(0.0,0.18,drop)
+            *(1.0-smoothstep(3.2,4.48,drop))/(1.0+0.42*max(drop,0.0));
         }
       }
-      light += sky.rgb*(0.197*stone*patchLight+0.095*haze*stepT*length(ray))*visibility;
+      float view = smoothstep(0.12,0.82,sqrt(speed)/length(ray));
+      float range = 1.0-smoothstep(6.0,16.0,mid*length(ray));
+      // A wide opening admits more rays, but should still reveal
+      // objects inside it. Limit the integrated thickness smoothly.
+      float thickness = haze*stepT*length(ray);
+      light += sky.rgb*(0.197*stone*patchLight+0.115*view*range*thickness/(1.0+0.82*thickness))*visibility;
     }
   }
   if(glow.x>0.0){
@@ -176,16 +186,23 @@ const trace = /* glsl */ `
     // heights. Leave clear pockets between banks even on long sight lines.
     float cloud = mist(grain,(p.xz+wind*(0.74+0.39*p.y)+curl+vec2(0.6,-0.8)*p.y)*0.079);
     float strand = smoothstep(0.34,0.69,cloud);
-    float bank = 1.0-smoothstep(0.12,1.36,p.y+1.43*(0.5-cloud));
-    float airDensity = (0.11+0.59*strand)*exp(-0.62*max(p.y,0.0));
-    float lowDensity = bank*(0.16+3.6*strand);
+    float bank = 1.0-smoothstep(0.05,1.07,p.y+1.65*(0.5-cloud));
+    float airDensity = (0.045+0.46*strand)*exp(-0.62*max(p.y,0.0));
+    float lowDensity = bank*(0.08+2.95*strand);
     column += (airDensity+lowDensity)*(1.6-1.2*f);
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
-  float opacity = 0.35*extinction;
-  // Keep distant unlit corridors black. Scattered lamp colour already stops
-  // at this receiver in the light volume, including at creature silhouettes.
-  float ambient = (0.34+0.44*stone)*(1.0-smoothstep(12.0,24.0,depth*reach));
+  float opacity = 0.28*extinction;
+  // The ceiling stays dark. Beyond the first opening a thin bank of
+  // scattered skylight separates the jambs from the next room. Use the
+  // receiver distance, not the clamped march length, for the far falloff.
+  float distanceInRoom = depth*reach;
+  float opening = smoothstep(6.5,14.0,distanceInRoom)*(1.0-smoothstep(16.0,27.0,distanceInRoom));
+  float ambient = (0.23+0.49*stone)*(1.0-smoothstep(10.0,22.0,distanceInRoom));
+  float low = 1.0-smoothstep(0.25,3.65,endPoint.y);
+  float bankLight = opening*low*(0.47+0.53*extinction)*smoothstep(0.0,0.095,fog.w);
+  vec3 skyTint = fog.rgb/max(0.09,max(fog.r,max(fog.g,fog.b)));
+  light += skyTint*(0.033*bankLight);
   light += (fog.rgb*ambient + air*(0.34*visibility))*opacity;
   return vec4(light,opacity);
 `;

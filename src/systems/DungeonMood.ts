@@ -77,7 +77,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
       return getBiomeIdentity("ancient").label;
     },
     fog: 0x274766,
-    fogDensity: 0.039,
+    fogDensity: 0.031,
     background: ancientPalette.soot,
     hemiSky: ancientPalette.iron,
     hemiGround: ancientPalette.soot,
@@ -112,8 +112,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("molten").label;
     },
-    fog: 0x9c4427,
-    fogDensity: 0.046,
+    fog: 0x6b2716,
+    fogDensity: 0.034,
     background: 0x0a0504,
     hemiSky: 0x975b3c,
     hemiGround: 0x120402,
@@ -152,8 +152,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("frost").label;
     },
-    fog: 0x518fb4,
-    fogDensity: 0.042,
+    fog: 0x305977,
+    fogDensity: 0.029,
     background: 0x03070e,
     hemiSky: 0x3a5470,
     hemiGround: 0x060a12,
@@ -164,7 +164,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     rimIntensity: 0.16,
     surfaceTint: 0x6a849c,
     surfaceStrength: 0.62,
-    mistColor: 0x5eacca,
+    mistColor: 0x478cac,
     dustColor: 0x88a0b8,
     dustFineColor: 0x6888a4,
     lanternColor: 0x88b0d0,
@@ -189,7 +189,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
       return getBiomeIdentity("grim").label;
     },
     fog: 0x081008,
-    fogDensity: 0.048,
+    fogDensity: 0.038,
     background: 0x050805,
     hemiSky: 0x3a5038,
     hemiGround: 0x060805,
@@ -225,7 +225,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
       return getBiomeIdentity("verdant").label;
     },
     fog: 0x091d14,
-    fogDensity: 0.052,
+    fogDensity: 0.044,
     background: 0x050a07,
     hemiSky: 0x869964,
     hemiGround: 0x304222,
@@ -260,8 +260,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("ash").label;
     },
-    fog: 0xd97835,
-    fogDensity: 0.028,
+    fog: 0x934421,
+    fogDensity: 0.026,
     background: 0x070605,
     hemiSky: 0x6a6058,
     hemiGround: 0x0a0806,
@@ -296,8 +296,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("iron").label;
     },
-    fog: 0x6c889b,
-    fogDensity: 0.056,
+    fog: 0x3a5064,
+    fogDensity: 0.038,
     background: 0x040505,
     hemiSky: 0x5a6264,
     hemiGround: 0x070809,
@@ -332,8 +332,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("obsidian").label;
     },
-    fog: 0x562f60,
-    fogDensity: 0.059,
+    fog: 0x43254f,
+    fogDensity: 0.041,
     background: 0x040306,
     hemiSky: 0x4c2858,
     hemiGround: 0x080309,
@@ -369,7 +369,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
       return getBiomeIdentity("sunken").label;
     },
     fog: 0x063031,
-    fogDensity: 0.056,
+    fogDensity: 0.041,
     background: 0x03090a,
     hemiSky: 0x315f60,
     hemiGround: 0x041010,
@@ -404,8 +404,8 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("fungal").label;
     },
-    fog: 0x532641,
-    fogDensity: 0.058,
+    fog: 0x3c1b34,
+    fogDensity: 0.047,
     background: 0x08050c,
     hemiSky: 0x5f3f70,
     hemiGround: 0x0f0714,
