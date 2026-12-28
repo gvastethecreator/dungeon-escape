@@ -364,8 +364,24 @@ export class LocalLightGrid {
   ) {
     const { x, z } = gate.position;
     const distance = Math.hypot(viewer.x - x, viewer.z - z);
-    if (distance > 19) return;
     const yaw = gate.rotation.y;
+    // Beyond the local volume, pick out the air between the far jambs.
+    // Fade it as the gate's own pool takes over on approach.
+    if (
+      this.volume &&
+      (this.mood === "frost" || this.mood === "ash") &&
+      distance > 9 &&
+      distance < 39 &&
+      !gate.userData.opening &&
+      hasGridLineOfSight(dungeon, viewer, gate.position, tile)
+    ) {
+      const far =
+        THREE.MathUtils.smoothstep(distance, 9, 18) *
+        (1 - THREE.MathUtils.smoothstep(distance, 31, 39));
+      this.volume.threshold.set(x, z, yaw, -far);
+      this.volume.gateTint.setHex(this.mood === "frost" ? 0x4cc3ff : 0xff9043);
+    }
+    if (distance > 19) return;
     const s = Math.sin(yaw),
       c = Math.cos(yaw);
     const opening = Math.min(1, gate.userData.opening / 3.19);

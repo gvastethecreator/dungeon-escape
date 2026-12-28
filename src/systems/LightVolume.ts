@@ -29,7 +29,8 @@ export class LightVolume {
   readonly fog = new THREE.Vector4(0, 0, 0, 0);
   readonly fogFlow = new THREE.Vector2();
   readonly hand = new THREE.Vector3();
-  readonly threshold = new THREE.Vector4();
+  // Gate x, z, yaw and signed strength. Positive opens the fan, negative lights distant fog.
+  readonly threshold = new THREE.Vector4(0, 0, 0, 0);
   readonly gateTint = new THREE.Color();
   readonly flame = new THREE.Vector4();
   readonly tint = new THREE.Color();

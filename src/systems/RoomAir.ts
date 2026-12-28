@@ -168,6 +168,14 @@ const trace = /* glsl */ `
       }
       light+=gateTint*(0.048*gate.w*beam*stride*length(ray));
     }
+  } else if(gate.w<0.0){
+    // Stop at the receiver. Nearby posts and creatures cut into the bank.
+    vec3 delta = vec3(gate.x,1.1,gate.y)-eyePos;
+    float along = dot(delta,ray)/dot(ray,ray);
+    vec3 offset = delta - ray*clamp(along,0.0,depth);
+    float radius = dot(offset.xz,offset.xz)*0.13 + offset.y*offset.y*0.31;
+    float behind = smoothstep(-1.3,0.7,(depth-along)*length(ray));
+    light += gateTint*(-gate.w*(0.018+0.11*behind)*exp(-radius)*smoothstep(0.0,0.08,fog.w));
   }
   // Integrate only the air between the eye and the nearest opaque surface.
   // Depth is axial, so take the ray length into account at wide fields of view.
