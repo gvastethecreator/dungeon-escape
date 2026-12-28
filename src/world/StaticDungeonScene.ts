@@ -1302,10 +1302,10 @@ export class StaticDungeonScene {
     this.markActiveFloorOccupancy(cell, FloorOccupancyBit.Object);
   }
 
-  private reserveWallObjectCell(cell: GridCell): void {
+  private reserveWallObjectCell(cell: GridCell, occupiesFloor = true): void {
     this.handles.wallSpriteOccupiedCells.add(`${cell.x},${cell.y}`);
     this.markActiveFloorOccupancy(cell, FloorOccupancyBit.WallDecoration);
-    this.reserveObjectCell(cell);
+    if (occupiesFloor) this.reserveObjectCell(cell);
   }
 
   private reserveCeilingObjectCell(cell: GridCell): void {
@@ -2544,7 +2544,8 @@ export class StaticDungeonScene {
         direction,
         this.tileSize * 0.505,
       );
-      this.reserveWallObjectCell(candidate.floor);
+      // The office bracket occupies the wall, leaving the aisle below it walkable.
+      this.reserveWallObjectCell(candidate.floor, !office);
       soot.mark(candidate.wall, candidate.floor);
       this.addTorch(position, index * 1.73, direction, index < takeable);
       yield;

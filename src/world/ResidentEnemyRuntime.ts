@@ -349,7 +349,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       const excludedBits =
         FloorOccupancyBit.Object |
         FloorOccupancyBit.Solid |
-        FloorOccupancyBit.WallDecoration |
         FloorOccupancyBit.Hazard |
         FloorOccupancyBit.Objective;
       const excludedSpawnCells: CellOccupancyQuery = {
@@ -813,7 +812,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           return this.input.floorRuntime.occupancy.hasAny(
             cell.x,
             cell.y,
-            FloorOccupancyBit.Object | FloorOccupancyBit.Solid | FloorOccupancyBit.WallDecoration,
+            FloorOccupancyBit.Object | FloorOccupancyBit.Solid,
           );
         },
         hasLineOfSight: (position) =>

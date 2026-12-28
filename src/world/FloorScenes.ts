@@ -274,7 +274,7 @@ export function* dressFloor(floor: Floor) {
     const { x, y } = cell;
     const p = gridToWorld(dungeon, cell, tile);
     const mask = occupancy.getMask(x, y);
-    const prop = mask & (Bit.Solid | Bit.Object);
+    const prop = mask & (Bit.Solid | Bit.Object | Bit.WallDecoration);
     const hazard = mask & Bit.Hazard;
     if (hazard) debris.rim(p.x, p.z, tile);
     const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
@@ -464,7 +464,7 @@ export function* dressFloor(floor: Floor) {
             const side = Math.abs((door.cell.x - x) * door.outDy - (door.cell.y - y) * door.outDx);
             score = score * 0.12 + (ahead - 2.6) ** 2 + (side - 1.25) ** 2;
           }
-          if (occupancy.hasAny(x, y, Bit.Object)) score += staged ? 12 : 1.5;
+          if (occupancy.hasAny(x, y, Bit.Object | Bit.WallDecoration)) score += staged ? 12 : 1.5;
           if (score >= best || !keepsNeighboursJoined(room, cell, clear)) continue;
           best = score;
           seat = { cell, place: { kind, x: px, z: pz, yaw } };
@@ -549,7 +549,11 @@ export function* dressFloor(floor: Floor) {
           dy = -Math.round(Math.sin(yaw));
         for (const side of [-1, 1]) {
           const bay = { x: cell.x + side * dx, y: cell.y + side * dy };
-          if (!clear(bay) || occupancy.hasAny(bay.x, bay.y, Bit.Objective | Bit.Object)) continue;
+          if (
+            !clear(bay) ||
+            occupancy.hasAny(bay.x, bay.y, Bit.Objective | Bit.Object | Bit.WallDecoration)
+          )
+            continue;
           const p = gridToWorld(dungeon, bay, tile);
           floor.rim(p.x, p.z, yaw);
           break;
@@ -570,7 +574,7 @@ export function* dressFloor(floor: Floor) {
         // sit on its diagonals, clear of the pickups and both through lanes.
         (low
           ? c.x !== room.center.x && c.y !== room.center.y
-          : !occupancy.hasAny(c.x, c.y, Bit.Objective | Bit.Object)) &&
+          : !occupancy.hasAny(c.x, c.y, Bit.Objective | Bit.Object | Bit.WallDecoration)) &&
         !isProtectedTraversalCell(dungeon, c);
       reserved.add(cell.y * dungeon.width + cell.x);
       const forwardX = Math.round(Math.sin(yaw)),
