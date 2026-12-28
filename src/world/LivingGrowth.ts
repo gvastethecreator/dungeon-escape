@@ -381,7 +381,7 @@ export class LivingGrowth {
     for (let i = 0; i < 5; i++) {
       const angle = (i * Math.PI * 2) / 5 + sin(x - z);
       frame.makeRotationY(angle).setPosition(x, height, z);
-      const drop = 1.34 + 0.37 * sin(i * 3.81);
+      const drop = 1.16 + 0.33 * sin(i * 3.81);
       this.cap(frame, 1.56, 0, drop, 0.73 + 0.14 * cos(i * 2.35), 0.19);
       this.cap(frame, 1.43, 0.78, drop * 0.76, 0.32, -0.18);
       if (i % 2 === 0) this.cap(frame, 2.04, 0.61, drop + 0.13, 0.26, 0.06);
