@@ -749,7 +749,8 @@ export class RoomLife {
           : iron
             ? 0xf8aa67
             : 0xdad5bc;
-    for (let i = 0; i < 4; i++) {
+    const small = this.mood === "ancient" || this.mood === "grim";
+    for (let i = 0; i < (small ? 2 : 4); i++) {
       const a = t * (1.57 + i * 0.27) + i * 3.1;
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
@@ -757,17 +758,18 @@ export class RoomLife {
         (nocturnal ? flight + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
         0.46 * sin(a * 0.71) +
         0.12 * cos(a * 3);
-      const flap = 0.47 + sin(t * 24 + i) * 0.91;
-      this.fleck(px, py, pz, 0.012, 0.012, 0.046, 0x4d3728, -a);
+      const scale = small ? 0.46 + i * 0.12 : 1;
+      const flap = 0.47 + sin(t * (small ? 29 + i * 5 : 24) + i) * 0.91;
+      this.fleck(px, py, pz, 0.012 * scale, 0.012 * scale, 0.046 * scale, 0x4d3728, -a);
       for (const side of [-1, 1]) {
-        const span = side * 0.041 * cos(flap);
+        const span = side * 0.041 * scale * cos(flap);
         this.fleck(
           px + span * cos(a),
-          py + 0.041 * sin(flap),
+          py + 0.041 * scale * sin(flap),
           pz + span * sin(a),
-          0.05,
-          0.006,
-          0.033,
+          0.05 * scale,
+          0.006 * scale,
+          0.033 * scale,
           wing,
           -a,
           side * flap,

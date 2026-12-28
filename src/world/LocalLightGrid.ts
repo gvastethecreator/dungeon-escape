@@ -560,7 +560,7 @@ export class LocalLightGrid {
             aperture * 0.75,
             beam.rotation.y,
             this.color,
-            1 - THREE.MathUtils.smoothstep(d, 10, 16),
+            (this.mood === "ancient" ? 1.65 : 1) * (1 - THREE.MathUtils.smoothstep(d, 10, 16)),
           );
         }
         air.add(
@@ -652,11 +652,24 @@ export class LocalLightGrid {
           this.mood === "obsidian" || this.mood === "iron" || this.mood === "grim"
             ? site.wicks[0]
             : undefined;
-        const p = this.position.set(wick?.x ?? site.x, site.y, wick?.z ?? site.z);
+        const crown =
+          this.mood === "grim" && site.kind === "vigil" && site.y > 2 && site.wicks.length > 6;
+        const p = this.position.set(
+          crown ? site.x : (wick?.x ?? site.x),
+          site.y,
+          crown ? site.z : (wick?.z ?? site.z),
+        );
         this.color.setHex(site.tint);
         this.spill(dungeon, tile, p, this.mood === "grim" ? 5.8 : 4.6, gain * 3, 4);
         if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
-          this.local(p, site.kind === "camp" ? gain * 0.35 : gain, distance);
+          // The hanging ring spans many candles. Seat its light at the centre
+          // and let it reach the boards below the raised ironwork.
+          if (crown) {
+            this.local(p, gain, distance, 5.3);
+            this.reflect(viewer, p, this.color, gain * 0.052, 1.92, 5.3, 1.28);
+          } else if (this.mood === "ancient" && site.kind === "vigil" && site.y > 2) {
+            this.local(p, gain, distance, 5.1);
+          } else this.local(p, site.kind === "camp" ? gain * 0.35 : gain, distance);
           air?.add(p, this.color, 0.012 * gain, 1.14, 0.12, 0.83);
         }
       }

@@ -234,7 +234,11 @@ export function assignLayerMaps(
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
   if (material.aoMap) {
     if (surface === "floor") material.normalScale.setScalar(FLOOR_NORMAL_SCALE[moodId]);
-    else if (moodId === "molten" && surface === "wall") material.normalScale.multiplyScalar(3.38);
+    else if (
+      (moodId === "molten" || moodId === "grim" || moodId === "ancient") &&
+      surface === "wall"
+    )
+      material.normalScale.multiplyScalar(3.38);
     else
       material.normalScale.multiplyScalar(
         moodId === "backrooms"
