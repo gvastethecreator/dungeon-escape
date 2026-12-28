@@ -48,11 +48,7 @@ import { shouldRunGameRenderLoop } from "./editor/EditorRuntimePolicy";
 import { type EngineMode, isEngineMode } from "./game/EngineMode";
 import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
-import {
-  handTorchBurnFactor,
-  handTorchFogMultiplier,
-  handTorchLanternMultiplier,
-} from "./game/HandTorch";
+import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
 import {
   difficultyLabel,
@@ -1625,7 +1621,7 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
   await yieldMapLoadFrame();
   if (!current()) return;
   // Frames during async compilation hide unequipped hands. Restore them
-  // for the real depth pass before the first torch pickup.
+  // for the real depth pass before the first torch appears.
   playView.setWarmupVisible(true);
   povPost.warmup(renderer, scene, camera);
 }
@@ -3855,8 +3851,8 @@ function stepRun(
   if (worldUpdate) {
     const held = world.itemMotion.hold;
     if (held) {
-      const kind = held.pickup?.kind ?? "hand-torch";
-      const key = held.pickup?.keyId;
+      const kind = held.pickup.kind;
+      const key = held.pickup.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
       else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
       else if (kind !== "key") {
@@ -4020,7 +4016,7 @@ function syncSoundscape(
     audio.syncPower("cull-brand", world.cullBrandRemaining);
     audio.syncPower("mobility", world.mobilityBoostRemaining);
     audio.syncPower("clarity", world.fogClearRemaining);
-    audio.syncPower("hand-torch", world.handTorchRemaining);
+    audio.syncPower("hand-torch", world.handTorchRemaining, world.handTorchDuration);
     audio.syncPower("slow-curse", world.slowCurseRemaining);
     audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
     audio.syncPower("gloom-curse", world.gloomCurseRemaining);
@@ -4050,9 +4046,9 @@ function lightView(delta: number): number {
   });
   const gloom = world.isGloomCurseActive && !world.isFogClearActive;
   let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
-  const handTorchFuel = world.handTorchRemaining;
-  lanternMul *= handTorchLanternMultiplier(handTorchFuel) * (1 - 0.74 * torchWall);
-  explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
+  const burn = world.handTorchBurn;
+  lanternMul *= handTorchLanternMultiplier(burn) * (1 - 0.74 * torchWall);
+  explorationFogMul *= handTorchFogMultiplier(burn);
   lighting.update(
     delta,
     arrival.active ? camera.position : playerPosition,
@@ -4060,7 +4056,7 @@ function lightView(delta: number): number {
     lanternForward,
     explorationFogMul,
     lanternMul,
-    handTorchBurnFactor(handTorchFuel),
+    burn,
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
@@ -4225,7 +4221,7 @@ function frame(now: number): void {
       player,
     );
     world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
-    const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
+    const fire = world.isShotgunEquipped ? 0 : world.handTorchBurn;
     const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
     warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
     const step = Math.round(warmth * 16);
@@ -4356,7 +4352,7 @@ function frame(now: number): void {
     threatDistance: currentThreatDistance,
     itemReach: world.itemMotion.hands,
     itemImpulse: world.itemMotion.impulse,
-    torchFuel: world.handTorchRemaining,
+    torchBurn: world.handTorchBurn,
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,

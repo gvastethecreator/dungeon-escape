@@ -7,7 +7,7 @@ export const ITEM_RULES = {
   shell: 1,
   box: 4,
   loadSeconds: 0.46,
-  fuelLimit: 30,
+  fuelLimit: 240,
   biteDamage: 12,
   biteAt: 0.32,
   rewardAt: 0.42,

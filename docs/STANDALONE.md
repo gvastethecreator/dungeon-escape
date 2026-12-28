@@ -39,7 +39,7 @@ The runner supplies the final ankle poses. `HeroAura` shares one depth-tested me
 | Time freeze        | Eyes and room       | Frost closes in from the periphery. Ice coats stone and creatures, then thaws.                       |
 | Mirror curse       | Eyes                | Silver pools at the rim of the reflected view and cracks before release.                             |
 | Clarity            | Eyes and room       | Water refracts at the edges as distant detail comes into focus.                                      |
-| Torch              | Hand and room       | Start each map with 30 seconds of light. Take a wall torch to refresh it.                            |
+| Torch              | Hand and room       | The route sets 2–4 minutes of light per map. Enemies flee for the first 30 seconds.                  |
 | Shotgun and shells | Hands and impact    | Reload with R or Y. Fire to interrupt or start loading an empty tube.                                |
 | Resolve and map    | Floor               | Healing lights the stone. Ink traces the revealed route.                                             |
 

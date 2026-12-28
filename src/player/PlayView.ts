@@ -19,7 +19,6 @@ import {
 } from "../systems/povFeel";
 import { FirstPersonMotion, type FirstPersonMotionInput } from "./FirstPersonMotion";
 import { createFirstPersonShotgun } from "./FirstPersonShotgun";
-import { handTorchBurnFactor } from "../game/HandTorch";
 import { createFirstPersonTorch } from "./FirstPersonTorch";
 
 export interface PlayViewPorts {
@@ -44,7 +43,7 @@ export interface PlayViewFrame {
   threatDistance: number | null;
   itemReach: number;
   itemImpulse: number;
-  torchFuel: number;
+  torchBurn: number;
   torchWall?: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
@@ -173,7 +172,7 @@ export class PlayView {
   }
 
   private updateHands(frame: PlayViewFrame): void {
-    const { delta, seconds, handsActive, torchFuel } = frame;
+    const { delta, seconds, handsActive, torchBurn } = frame;
     const lift = frame.entranceHands ?? 0;
     const hands = this.arrivalHands;
     hands.visible = lift > 0;
@@ -220,16 +219,15 @@ export class PlayView {
     const jump = omens.elements[15]!;
     const depth = frame.player.slideDepth ?? 0;
     this.motion.landingDip += depth * 0.047;
-    const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
+    const showTorch = handsActive && torchBurn > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
-      const fuelFade = handTorchBurnFactor(torchFuel);
       this.torch.update(
         delta,
         this.flameTime,
         this.motion,
-        frame.lantern * fuelFade * (1 - 0.43 * dim),
-        (0.18 + 0.82 * fuelFade) *
+        frame.lantern * torchBurn * (1 - 0.43 * dim),
+        (0.18 + 0.82 * torchBurn) *
           (freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0)),
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
         frame.torchWall,
@@ -250,7 +248,7 @@ export class PlayView {
         frame.shotgunWarmth,
         frame.lantern,
         frame.shotgunBreakAge,
-        torchFuel,
+        torchBurn,
       );
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {

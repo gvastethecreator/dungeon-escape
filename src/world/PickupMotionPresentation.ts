@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ensurePickupMaterialOwnership } from "./ItemFactory";
 import { isFlatPickup } from "./ItemShape";
-import type { StaticPickupActor, StaticFireEffect } from "./StaticDungeonScene";
+import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const POSES = 12;
 export const TURN = Math.PI / 24;
@@ -115,15 +115,4 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       glowMaterial.opacity = pickup.keySignal.baseGlowOpacity * (0.82 + pulse * 0.18);
     }
   }
-}
-
-export function idleTorch(fire: StaticFireEffect, time: number, reduced: boolean) {
-  const pose = reduced ? -1 : Math.floor(time * POSES);
-  if (pose === fire.itemPose) return;
-  fire.itemPose = pose;
-  const angle = reduced ? 0 : (pose + Math.floor(fire.phase * 19)) * TURN;
-  const lift = (0.04 * Math.sin(angle * 2)) / fire.root.scale.y;
-  fire.runtimeFixture?.poseTorch?.(angle, lift);
-  fire.baseY += lift - (fire.itemLift ?? 0);
-  fire.itemLift = lift;
 }

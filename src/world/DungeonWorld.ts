@@ -28,11 +28,11 @@ import {
   interactionScore,
   inInteractionRange3d,
 } from "./InteractionReach";
-import { canTakeWallTorch } from "./WallTorchTake";
+import { torchDurationForMap } from "./TorchRoute";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
-import { idleTorch, updateIdlePickupMotion } from "./PickupMotionPresentation";
+import { updateIdlePickupMotion } from "./PickupMotionPresentation";
 import {
   composeDifficultyWithBiomeEvent,
   composeHazardWithBiomeEvent,
@@ -111,7 +111,7 @@ import {
 import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
-  equipHandTorchFromWall,
+  torchRepels,
   isAnnihilationPulseOn,
   isCullBrandOn,
   isFogClearOn,
@@ -183,7 +183,7 @@ export interface WorldUpdate {
   mobilityBoostRemaining: number;
   /** Temporary fog-clear / clarity window (seconds). */
   fogClearRemaining: number;
-  /** Equipped wall-torch fuel remaining (seconds). */
+  /** Map torch time remaining (seconds). */
   handTorchRemaining: number;
   /** Timed player slowdown curse. */
   slowCurseRemaining: number;
@@ -245,7 +245,7 @@ export interface WorldUpdate {
     rewardKind?: StaticPickupKind;
     position: { x: number; y: number; z: number };
   } | null;
-  interactionPrompt: "open-chest" | "take-torch" | "locked-gate" | null;
+  interactionPrompt: "open-chest" | "locked-gate" | null;
   interactionAnchor: THREE.Vector3Like | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
@@ -792,17 +792,20 @@ export class DungeonWorld {
     this.windSpeed = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
-    // Preserve phoenix when setDungeon restored a carried charge after clear().
-    resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
     try {
-      return createResidentDungeonPlan([dungeon], undefined, {
+      const plan = createResidentDungeonPlan([dungeon], undefined, {
         moodId: mood.id,
         decorDensity: this.decorDensity,
         phoenixArmed,
       });
+      resetRunPowerRuntime(this.powers, {
+        carryPhoenix: true,
+        torchDuration: torchDurationForMap(dungeon, plan.floors[0]!.objectives),
+      });
+      return plan;
     } finally {
       loadTrace?.end("plan");
     }
@@ -1022,7 +1025,7 @@ export class DungeonWorld {
       keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
       pulseActive: isAnnihilationPulseOn(this.powers),
-      torchActive: isHandTorchOn(this.powers),
+      torchActive: torchRepels(this.powers),
       pulseRadius: ANNIHILATION_PULSE_REPEL_RADIUS,
       torchRadius: HAND_TORCH_SLOW_RADIUS,
     };
@@ -1052,6 +1055,7 @@ export class DungeonWorld {
     const enemiesFrozen = isTimeFreezeOn(this.powers);
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
+    const repel = torchRepels(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
@@ -1120,13 +1124,13 @@ export class DungeonWorld {
           annihilationPulseActive
             ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
             : 0,
-          handTorchActive ? HAND_TORCH_REPEL_RADIUS : 0,
+          repel ? HAND_TORCH_REPEL_RADIUS : 0,
         ),
         repelSpeedMultiplier: annihilationPulseActive
           ? ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER
           : 1,
-        slowRadius: handTorchActive ? HAND_TORCH_SLOW_RADIUS : 0,
-        slowSpeedMultiplier: handTorchActive ? HAND_TORCH_SLOW_MULTIPLIER : 1,
+        slowRadius: repel ? HAND_TORCH_SLOW_RADIUS : 0,
+        slowSpeedMultiplier: repel ? HAND_TORCH_SLOW_MULTIPLIER : 1,
         moodId: this.activeMood.id,
         difficulty: composeDifficultyWithBiomeEvent(this.difficulty, biomeEvent.enemyPressureScale),
         pursuitSpeedMultiplier: frenzyActive ? FRENZY_CURSE_SPEED_MULTIPLIER : 1,
@@ -1328,7 +1332,6 @@ export class DungeonWorld {
     // Choose once so the prompt and the action always refer to the same object.
     let targetChest: StaticChestActor | null = null;
     let chestBite = false;
-    let targetTorch: StaticFireEffect | null = null;
     let bestScore = -Infinity;
     if (
       this.gateRoot &&
@@ -1381,21 +1384,6 @@ export class DungeonWorld {
         }
         updateChestPresentation(chest, delta, player, this.reducedMotion);
       }
-      for (const fire of activeFloorRuntime.fires) {
-        if (!fire.takeable || fire.taken) continue;
-        idleTorch(fire, this.elapsed, this.reducedMotion);
-        const torchPosition = this.cachedInteractPosition(fire.root);
-        const distance = horizontalDistance(torchPosition, player);
-        const verticalDelta = player.y - torchPosition.y;
-        if (canTakeWallTorch(distance, fire, verticalDelta)) {
-          const score = interactionScore(player, aim, torchPosition, 0, distance);
-          if (score > bestScore) {
-            bestScore = score;
-            targetTorch = fire;
-            interactionPrompt = "take-torch";
-          }
-        }
-      }
     }
     if (targetChest && !this.firstChest) this.firstChest = targetChest.id;
     if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
@@ -1413,10 +1401,6 @@ export class DungeonWorld {
           },
         };
       }
-      interactionPrompt = null;
-    } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
-      this.itemMotion.takeTorch(targetTorch, activeFloorRuntime!.fires.indexOf(targetTorch));
-      this.invalidateInteractAnchor(targetTorch.root);
       interactionPrompt = null;
     }
 
@@ -1517,15 +1501,7 @@ export class DungeonWorld {
           settle,
         );
         if (!take) break;
-        if (take.fire) {
-          equipHandTorchFromWall(this.powers);
-          collectedPickup = {
-            kind: "hand-torch",
-            position: { x: player.x, y: player.y, z: player.z },
-          };
-          continue;
-        }
-        const pickup = take.pickup!;
+        const pickup = take.pickup;
         if (pickup.keyId) continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
         pickup.collected = true;
@@ -1679,11 +1655,6 @@ export class DungeonWorld {
       foot.multiplyScalar(Math.min(1, 0.62 / Math.abs(foot.x), depth / Math.abs(foot.z)));
       foot.y = 0.24;
       out.interactionAnchor = targetChest.root.localToWorld(foot);
-    } else if (interactionPrompt === "take-torch" && targetTorch) {
-      // The cage and handle hang out from the wall. Ignore their small idle lift.
-      const z = targetTorch.flame.position.z;
-      const foot = this.interactionFoot.set(0, z < 0.5 ? -0.44 : -0.25, z);
-      out.interactionAnchor = targetTorch.root.localToWorld(foot);
     }
     out.biomeEvent = biomeEvent;
     out.knockback = gateDescent ? null : knockback;
@@ -1913,7 +1884,7 @@ export class DungeonWorld {
       this.elapsed,
       this.reducedMotion,
       this.timeFreezeRemaining > 0,
-      handTorchBurnFactor(this.handTorchRemaining),
+      this.handTorchBurn,
       this.handLight,
       this.shotgunFlash,
       this.mirrorLight,
@@ -2044,7 +2015,7 @@ export class DungeonWorld {
     return this.shotgunBlastVfx?.illumination ?? 0;
   }
   shotgunWarmth(player: THREE.Vector3) {
-    let warmth = this.handTorchRemaining > 0 ? 0.82 : 0;
+    let warmth = 0.82 * this.handTorchBurn;
     const runtime = this.activeFloorRuntime;
     if (!runtime) return warmth;
     const local = this.activeEnemyRuntime?.localPlayerPosition(player) ?? player;
@@ -2169,6 +2140,14 @@ export class DungeonWorld {
 
   get isFogClearActive(): boolean {
     return isFogClearOn(this.powers);
+  }
+
+  get handTorchDuration(): number {
+    return this.powers.handTorchDuration;
+  }
+
+  get handTorchBurn(): number {
+    return handTorchBurnFactor(this.handTorchRemaining, this.handTorchDuration);
   }
 
   get handTorchRemaining(): number {
@@ -2313,12 +2292,6 @@ export class DungeonWorld {
         updateChestPresentation(chest, 2);
       }
       for (const id of items.reserved ?? []) {
-        if (id.startsWith("torch:")) {
-          const index = Number(id.slice(6));
-          const fire = floor.fires[index];
-          if (fire?.takeable && !fire.taken) this.itemMotion.takeTorch(fire, index);
-          continue;
-        }
         const pickup = floor.pickups.find((p) => p.id === id);
         if (!pickup || pickup.collected) continue;
         const chest = floor.chests.find((c) => c.reward === pickup);

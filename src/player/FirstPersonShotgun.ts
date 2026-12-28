@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { createReload } from "./ShotgunReload";
 import { softenCloseLight } from "../world/CloseLight";
-import { handTorchBurnFactor } from "../game/HandTorch";
 import { createMuzzlePlume, plumeMap } from "../world/ShotgunPlume";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 import type { DungeonMaterials } from "../world/MaterialLibrary";
@@ -138,7 +137,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       warmth = 0,
       exposure = 1,
       breakAge = 0,
-      torchFuel = 0,
+      torchBurn = 0,
       view = camera,
     ) {
       const motion = reduced ? 0 : m.motionScale;
@@ -195,7 +194,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // for that grazing light and for the brief pulse of the muzzle flash.
       const peak = 11 + 5 * wall + 48 * power;
       // The exit camera passes through the lantern while the pieces separate.
-      torchSoftness.value = breakAge > 0 ? 1 / 6 : handTorchBurnFactor(torchFuel) / peak;
+      torchSoftness.value = breakAge > 0 ? 1 / 6 : torchBurn / peak;
       // The muzzle light is very close to the camera. Limit its peak without tinting the albedo.
       const gain = breakAge > 0 ? 0.52 : 1.12 / (1 + 0.58 * warmth + 0.35 * exposure + power * 3.5);
       gun.material.color.setScalar(gain);

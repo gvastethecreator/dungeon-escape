@@ -11,7 +11,6 @@ import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
 import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
 import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
-import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { PHOENIX_REVIVE_RESOLVE } from "../game/PhoenixEgg";
@@ -96,7 +95,7 @@ export const COPY = {
     map: "Dungeon Map",
     mobility: RELICS["mobility"][0],
     clarity: RELICS["clarity"][0],
-    handTorch: "Wall Torch",
+    handTorch: "Torch",
     swarmCurse: "Swarm Curse",
     slowCurse: "Heavy Limbs",
     frenzyCurse: "Blood Frenzy",
@@ -112,9 +111,6 @@ export const COPY = {
       return mapLanguage === "es"
         ? "PORTÓN CERRADO · NECESITÁS 4 LLAVES"
         : "GATE LOCKED · 4 KEYS REQUIRED";
-    },
-    get "take-torch"() {
-      return mapLanguage === "es" ? "TOMAR ANTORCHA" : "TAKE TORCH";
     },
     tap: "TAP",
   },
@@ -173,7 +169,11 @@ export const COPY = {
     map: "Dungeon map found. Every room and route is now visible.",
     mobility: "Speed boosted. Floor traps cannot harm you for 14 seconds.",
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
-    handTorch: `Torch lit for ${HAND_TORCH_DURATION_SECONDS} seconds. Nearby enemies flee or slow.`,
+    get handTorch() {
+      return mapLanguage === "es"
+        ? "La antorcha se debilita. Tendrás una nueva en el próximo mapa."
+        : "The torch fades as you explore. A new one lights on the next map.";
+    },
     swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",
     slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,
     frenzyCurse: `Enemies hunt harder for ${FRENZY_CURSE_DURATION_SECONDS} seconds.`,

@@ -1,17 +1,15 @@
 import * as THREE from "three";
 import { holdKey, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
-import type { StaticChestActor, StaticFireEffect, StaticPickupActor } from "./StaticDungeonScene";
+import type { StaticChestActor, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { pickupBody } from "./PickupMotionPresentation";
 import { isFlatPickup } from "./ItemShape";
 import { setPickupDormant } from "./ItemFactory";
-import { extinguishTakenWallTorch } from "./WallTorchTake";
 
 type Take = {
   id: string;
-  pickup?: StaticPickupActor;
-  fire?: StaticFireEffect;
+  pickup: StaticPickupActor;
   chest?: StaticChestActor;
   brief: boolean;
   shown?: boolean;
@@ -96,45 +94,29 @@ export class ItemMotion {
     pickup.reserved = true;
     this.pending.push({ id: pickup.id!, pickup, chest, brief: false, rank });
   }
-  takeTorch(fire: StaticFireEffect, index: number) {
-    extinguishTakenWallTorch(fire);
-    this.pending.push({ id: "torch:" + index, fire, brief: false });
-  }
   get waiting() {
     return this.pending.length > 0;
   }
   private begin(take: Take, look: Point) {
-    const { pickup: p, fire } = take;
-    const body = (this.body = p ? pickupBody(p) : new THREE.Object3D());
-    if (fire) {
-      body.position.set(0, fire.itemLift ?? 0, fire.flame.position.z);
-      fire.root.localToWorld(body.position);
-      body.scale.copy(fire.root.scale);
-    }
+    const p = take.pickup;
+    const body = (this.body = pickupBody(p));
     this.age = 0;
     this.announced = false;
-    const kind = p?.kind ?? "hand-torch";
+    const kind = p.kind;
     this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
     this.seen.add(kind);
-    if (p?.keySignal) {
+    if (p.keySignal) {
       this.urgency = take.brief ? 1 : 0;
       return;
     }
-    const lantern = fire && fire.flame.position.z < 0.5;
-    const size = p
-      ? shape(body)
-      : {
-          width: 0,
-          height: lantern ? 0.86 : 1.2,
-          center: new THREE.Vector3(0, lantern ? 0 : 0.32, 0),
-        };
+    const size = shape(body);
     this.center.copy(size.center);
     this.origin.copy(this.center);
     body.localToWorld(this.origin);
     this.startScale = body.getWorldScale(this.offset).x;
-    this.height = p?.shotgunSignal ? size.width / (2 * this.aspect) : size.height;
-    if (p?.shotgunSignal) {
+    this.height = p.shotgunSignal ? size.width / (2 * this.aspect) : size.height;
+    if (p.shotgunSignal) {
       // Only the handoff group travels. Extinguish the stationary shrine at take-off.
       p.shotgunSignal.light.intensity = 0;
       p.shotgunSignal.glow.visible = false;
@@ -158,7 +140,7 @@ export class ItemMotion {
     const take = this.pending[0];
     if (!take) return;
     if (urgent) take.brief = true;
-    if (!settle && take.pickup && !take.pickup.available) return;
+    if (!settle && !take.pickup.available) return;
     const forward = aim ?? defaultForward;
     if (!this.body) {
       this.begin(take, forward);
@@ -167,7 +149,7 @@ export class ItemMotion {
     }
     const body = this.body!;
     const p = take.pickup;
-    const key = p?.keySignal;
+    const key = p.keySignal;
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = this.full ? 0.22 : 0;
     if (!key && take.brief) this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
@@ -204,11 +186,8 @@ export class ItemMotion {
       this.body = undefined;
       this.contact = take;
       this.impulse = 1;
-      if (p) {
-        p.reserved = false;
-        if (!key) setPickupDormant(p.object, true);
-      }
-      if (take.fire) take.fire.runtimeFixture?.poseTorch?.(0, 0, hidden);
+      p.reserved = false;
+      if (!key) setPickupDormant(p.object, true);
       return take;
     }
     const reach = this.full ? ease(t, 0, approach) : ease(t, 0, 0.26);
@@ -227,8 +206,8 @@ export class ItemMotion {
     const depth = Math.max(0.16, hit >= 1.2 ? 0.8 : Math.min(0.8, hit * 0.68));
     const half = Math.tan((this.fov * Math.PI) / 360);
     const pull = reduced ? 0 : finish;
-    const weapon = !!p?.shotgunSignal;
-    const toHand = weapon || p?.kind === "shell" || p?.kind === "shell-box" || !!take.fire;
+    const weapon = !!p.shotgunSignal;
+    const toHand = weapon || p.kind === "shell" || p.kind === "shell-box";
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     const target = this.target
       .copy(player)
@@ -256,7 +235,7 @@ export class ItemMotion {
     if (!reduced) point.addScaledVector(this.up, 0.085 * Math.sin(arrival * Math.PI));
     const angle = Math.atan2(-look.x, -look.z);
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
-    if (!reduced && (!p || !isFlatPickup(body)))
+    if (!reduced && !isFlatPickup(body))
       body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
@@ -273,13 +252,6 @@ export class ItemMotion {
     body.position
       .copy(point)
       .sub(this.offset.copy(this.center).multiply(body.scale).applyQuaternion(body.quaternion));
-    if (take.fire) {
-      // Instance matrices are relative to the resident floor.
-      take.fire.root.parent?.worldToLocal(body.position);
-      body.updateMatrix();
-      take.fire.runtimeFixture?.poseTorch?.(0, 0, body.matrix);
-    }
   }
 }
 const defaultForward = new THREE.Vector3(0, 0, -1);
-const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
