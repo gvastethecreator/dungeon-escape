@@ -645,6 +645,9 @@ export function tickEnemySim(
   const eyeHeight = ctx.playerEyeHeight ?? PLAYER_COMBAT_EYE_HEIGHT;
   ctx.path?.setGate(ctx.lockedGate ?? null);
   grid.build(enemies);
+  // A packed doorway can stall the whole group on the same tick. Keep walking
+  // the current routes while the remaining searches wait for the next tick.
+  let flankSearchesLeft = 3;
   let contacts = 0;
   for (const enemy of enemies) {
     if (enemy.defeated || enemy.scaleX <= 0.001 || enemy.scaleY <= 0.001) {
@@ -830,9 +833,11 @@ export function tickEnemySim(
         h.flank = 0;
         h.routeIn = 0;
       } else if (
-        h.routeIn <= 0 ||
-        (h.routing && Math.hypot(pos.x - h.waypoint.x, pos.z - h.waypoint.z) < 0.001)
+        (!h.flank || flankSearchesLeft > 0) &&
+        (h.routeIn <= 0 ||
+          (h.routing && Math.hypot(pos.x - h.waypoint.x, pos.z - h.waypoint.z) < 0.001))
       ) {
+        if (h.flank) flankSearchesLeft--;
         if (
           h.flank &&
           ctx.path.clearance.detourInto(pos, destination, radius, h.waypoint, grid.around(pos, 2))
