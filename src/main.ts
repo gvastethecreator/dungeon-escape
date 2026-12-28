@@ -5,6 +5,8 @@ import { mapResults, showMapResults } from "./ui/MapResults";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
+import { MenuArrival } from "./game/MenuArrival";
+import { menuCorridor } from "./world/MenuCorridor";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
 import { GateNeedle } from "./ui/GateNeedle";
@@ -970,9 +972,6 @@ function showBiomePicker(): void {
   elements.welcomeBiomePicker.hidden = false;
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
-  // Fetch the map drawing while the player picks a biome. A failure here is
-  // harmless: the intro asks again and falls back to a plain cover.
-  if (!launchConfig.skipRunIntro) void loadUndercroft().catch(() => undefined);
   elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
 }
 
@@ -1055,10 +1054,10 @@ function setMusicMutedPreference(muted: boolean, options: { playClick?: boolean 
 
 function setRunIntroActive(active: boolean, statusText = ""): void {
   if (active) {
-    elements.shell.dataset.runIntro = "true";
+    elements.shell.dataset.runIntro = arrival.active ? "corridor" : "true";
     elements.editorWorkspace.hidden = false;
     elements.editorWorkspace.setAttribute("aria-busy", "true");
-    // Status is screen-reader only — the generation view is map-only, no chrome.
+    // Announce the stage without covering the corridor.
     elements.runIntroStatus.hidden = false;
     elements.runIntroStatus.textContent = statusText || COPY.status.drawingMap;
   } else {
@@ -1070,7 +1069,7 @@ function setRunIntroActive(active: boolean, statusText = ""): void {
 }
 
 function isRunIntroActive(): boolean {
-  return elements.shell.dataset.runIntro === "true";
+  return elements.shell.dataset.runIntro !== undefined;
 }
 
 function setRunIntroStatus(statusText: string): void {
@@ -1102,15 +1101,21 @@ function resolveIntroThemeKey(): string {
   return launchConfig.mood || "ancient";
 }
 
+const arrival = new MenuArrival(elements.shell, camera, audio, REDUCED_MOTION_QUERY);
 const runIntroDirector = new RunIntroDirector({
   prepare(request) {
     const trace = runIntroLoadTraces.get(request);
     activeRunIntroTrace = trace && dungeonLoadTraces.isActive(trace) ? trace : undefined;
     resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
-    if (request.skip) closeThreshold();
-    else {
-      holdThreshold(resolveSceneLoaderMoodId());
+    if (request.skip) {
+      closeThreshold();
+      menuCorridor.dispose();
+    } else {
+      const mood = resolveSceneLoaderMoodId();
+      const restore = trace && introRestores.get(trace);
+      if (!restore || !request.runSource) arrival.begin(mood, !!restore);
+      holdThreshold(mood);
       // The vista now covers the world. Retire the exit veil left under the results.
       if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
     }
@@ -1139,7 +1144,8 @@ const runIntroDirector = new RunIntroDirector({
       });
     }
     setIntroTheaterRevealed(false);
-    setRunIntroActive(true, COPY.status.drawingMap);
+    setRunIntroActive(true, arrival.active ? COPY.status.preparingDungeon : COPY.status.drawingMap);
+    if (arrival.active) return;
     setEditorSurface("undercroft");
     setMapToolsOpen(false);
   },
@@ -1185,6 +1191,7 @@ const runIntroDirector = new RunIntroDirector({
   },
   async startPresentation({ dungeon: map, animate }, signal) {
     const mood = resolveActiveMood(map).id;
+    if (arrival.active) return arrival.present(mood, signal);
     const crossing = holdThreshold(mood);
     try {
       const [{ presentMap }] = await Promise.all([loadUndercroft(), crossing.ready]);
@@ -1210,7 +1217,8 @@ const runIntroDirector = new RunIntroDirector({
     if (!dungeon) throw new Error("Could not enter the dungeon.");
     const mood = resolveActiveMood(dungeon).id;
     setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
-    await holdThreshold(mood).reveal();
+    if (arrival.active) await arrival.reveal(mood, signal);
+    else await holdThreshold(mood).reveal();
     if (!signal.aborted) closeThreshold();
   },
   async restorePlayInputAndFocus(signal) {
@@ -1239,6 +1247,7 @@ const runIntroDirector = new RunIntroDirector({
     }
   },
   recoverToWelcome(message) {
+    arrival.reset();
     closeThreshold();
     finishDungeonLoadTrace(activeRunIntroTrace, "error", message ?? "Run intro recovery");
     delete elements.shell.dataset.runIntroInputGate;
@@ -1249,6 +1258,7 @@ const runIntroDirector = new RunIntroDirector({
     if (message) setStatus(message);
   },
   resetIntro(destination) {
+    arrival.reset();
     closeThreshold();
     finishDungeonLoadTrace(
       activeRunIntroTrace,
@@ -1266,8 +1276,8 @@ const runIntroDirector = new RunIntroDirector({
 });
 
 /**
- * Campaign New Game / Hall seed: build the real play map, draw its layout on
- * paper, then fade into first-person Play.
+ * New Game, Hall and Continue approach through the menu. Gate descents
+ * retain their separate results presentation.
  */
 function startPlayWithSeed(
   seed: string,
@@ -1523,7 +1533,7 @@ async function uploadVisibleMaps(current: () => boolean) {
   let start = performance.now();
   for (const map of maps) {
     renderer.initTexture(map);
-    if (performance.now() - start > 8) {
+    if (performance.now() - start > (arrival.active ? 4 : 8)) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -2366,7 +2376,7 @@ async function activateDungeon(
   const yieldIfCovered = async (): Promise<void> => {
     // Several small scene steps fit between paints. Yield once per time
     // budget instead of spending a frame on every generator boundary.
-    if (!isMapLoadCovered() || performance.now() - sliceStarted < 12) return;
+    if (!isMapLoadCovered() || performance.now() - sliceStarted < (arrival.active ? 6 : 12)) return;
     await yieldMapLoadFrame();
     sliceStarted = performance.now();
   };
@@ -2426,7 +2436,7 @@ async function activateDungeon(
   const atmosphereMs = performance.now() - atmosphereStartedAt;
   await yieldIfCovered();
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
-  controller.setDungeon(dungeon);
+  controller.setDungeon(dungeon, arrival.approach(dungeon, world));
   world.setDestination(openGateLeadsToEscape(), destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
@@ -3216,40 +3226,26 @@ elements.welcomeContinue.addEventListener("click", () => {
     const save = readLocalRunSave();
     const validSave = canContinueLocalRun(save) ? save : null;
     const state = validSave?.state ?? continueDomainState;
-    if (!state) return;
+    if (!state) return setWelcomeOpen(true);
 
     void audio.unlock();
     setMusicBed("descent");
     setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
-    await setSceneFadeOpaque(true, { instant: true, showLoader: true });
-    // Two frames guarantee the busy cover is painted before generation work.
-    await waitAnimationFrames(2);
     try {
       setRunSource(runSourceFromLocalSave(validSave));
       undercroftMap = validSave?.customMap ? importMap(validSave.customMap).present.document : null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
-      elements.seed.value = restore.generation.seed;
-      await buildDungeon(restore.generation.seed, {
-        persistBuild: true,
-        restore,
-      });
-      await waitForRendererWarmup(10_000);
-      runHasStarted = true;
-      setWelcomeTransitionBusy(false);
-      setWelcomeOpen(false);
-      setEngineMode("play", { hydrate: false });
-      await setSceneFadeOpaque(false, { durationMs: 240 });
-      localRunSave.schedule(0);
+      const result = await startPlayWithSeed(restore.generation.seed, { restore });
+      if (result.kind !== "entered-play") return;
       setStatus(
         `Continued run · seed ${state.seed}. ${COPY.status.enterPlay(controls.actionLabel)}`,
       );
     } catch (error) {
-      syncWelcomeMusic();
+      setWelcomeOpen(true);
       console.warn("Could not restore saved dungeon", error);
       setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
-      await setSceneFadeOpaque(false, { instant: true });
     }
   })();
 });
@@ -3259,6 +3255,7 @@ elements.welcomeCustom.addEventListener("click", () => {
     setWelcomeTransitionBusy(true, COPY.status.openingUndercroft);
     try {
       await loadUndercroft();
+      menuCorridor.dispose();
       setWelcomeTransitionBusy(false);
       setWelcomeOpen(false);
       setEngineMode("editor", { hydrate: false, loadEditor: false });
@@ -3972,7 +3969,7 @@ function lightView(delta: number): number {
   explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
   lighting.update(
     delta,
-    playerPosition,
+    arrival.active ? camera.position : playerPosition,
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
@@ -4091,6 +4088,7 @@ function frame(now: number): void {
       }
     }
   }
+  arrival.step(frameDelta);
   movementOrigin.copy(controller.position);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
@@ -4285,6 +4283,7 @@ function frame(now: number): void {
     seconds: now * 0.001,
     active: simulationActive || deathBlood.falling || jam,
     handsActive: handsActive || (jam && !deathBlood.running),
+    entranceHands: arrival.hands,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
@@ -4385,6 +4384,7 @@ window.addEventListener("pagehide", (event) => {
   animationFrameId = 0;
   localRunSave.dispose();
   runIntroDirector.dispose();
+  menuCorridor.dispose();
   undercroftEditor?.close();
   debugTelemetry.dispose();
   longTaskObserver?.disconnect();
@@ -4558,7 +4558,7 @@ if (visualQaEnabled) {
     ]);
     setBootProgress(0.96, "Opening the hall…");
     await waitAnimationFrames(2);
-    if (window.__DUNGEON_SHELL_INTENT__?.type !== "descent") setWelcomeOpen(true);
+    if (!shellDescent()) setWelcomeOpen(true);
     await dismissBootScreen();
     consumeShellIntent();
   })();

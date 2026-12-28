@@ -1,0 +1,189 @@
+import { MathUtils, type PerspectiveCamera } from "three";
+import type { GameAudio } from "../audio/GameAudio";
+import type { DungeonData } from "../dungeon/types";
+import { parseBiomeId } from "../systems/BiomeIdentity";
+import { holdThreshold } from "../ui/Threshold";
+import { menuCorridor, type CorridorFrame } from "../world/MenuCorridor";
+import { findRoomEntrance } from "../world/RoomEntrance";
+import type { DungeonWorld } from "../world/DungeonWorld";
+import type { MapPresentationStart } from "./RunIntroDirector";
+
+// The two cameras share their optical axis. Cut the opening out of the live
+// corridor at its physical dimensions. The play near plane follows that same
+// plane, so even rooms on the opposite side of a thin wall stay out of sight.
+function opening(frame: CorridorFrame, scale: number) {
+  const w = (frame.width / 2) * scale;
+  const bottom = (frame.position.y - frame.floor) * scale;
+  const top = bottom - frame.height * scale;
+  const point = (x: number, y: number) => `calc(50% + ${x}vh) calc(50% + ${y}vh)`;
+  const rim = [
+    point(-w, bottom),
+    point(-w, top + w),
+    point(-0.84 * w, top + 0.52 * w),
+    point(-0.49 * w, top + 0.19 * w),
+    point(0, top),
+    point(0.49 * w, top + 0.19 * w),
+    point(0.84 * w, top + 0.52 * w),
+    point(w, top + w),
+    point(w, bottom),
+    point(-w, bottom),
+  ];
+  return { clipPath: `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${rim.join(",")})` };
+}
+
+export class MenuArrival {
+  private readonly near: number;
+  private readonly eye;
+  private readonly back;
+  private crossing?: Promise<boolean>;
+  private portal?: Animation;
+  private finish?: () => void;
+  private depth = 0;
+  private distance = 0;
+  private stride = 0;
+  private speed = 0;
+  private focal = 0;
+  private resumed = false;
+  private fov = 0;
+  hands = 0;
+
+  constructor(
+    private shell: HTMLElement,
+    private camera: PerspectiveCamera,
+    private audio: GameAudio,
+    private motion: MediaQueryList,
+  ) {
+    this.near = camera.near;
+    this.eye = camera.position.clone();
+    this.back = camera.position.clone();
+  }
+
+  get active() {
+    return !!this.crossing;
+  }
+
+  begin(mood: string, resume: boolean) {
+    menuCorridor.mount();
+    menuCorridor.setPace("loading");
+    this.shell.dataset.arrival = "loading";
+    this.resumed = resume;
+    const line = document.createElement("div");
+    line.className = "arrival-progress";
+    holdThreshold(mood).surface.append(line);
+    this.crossing = menuCorridor.setBiome(parseBiomeId(mood) ?? menuCorridor.lastPlayed);
+  }
+
+  approach(map: DungeonData, world: DungeonWorld) {
+    if (!this.active || this.resumed) return;
+    const route = findRoomEntrance(
+      map,
+      world.getSolidColliders(),
+      world.getActiveEnemyRuntime()?.actors ?? [],
+    );
+    this.depth = route.depth;
+    return route.yaw;
+  }
+
+  present(mood: string, signal: AbortSignal): MapPresentationStart {
+    const caption = holdThreshold(mood);
+    const completion = Promise.all([this.crossing, caption.ready]).then(([ready]) => {
+      if (signal.aborted) return "cancelled" as const;
+      if (!ready) throw new Error("The corridor could not reach the dungeon.");
+      return "completed" as const;
+    });
+    return { ok: true, session: { completion, stop: () => this.reset() } };
+  }
+
+  async reveal(mood: string, signal: AbortSignal) {
+    const canvas = document.getElementById("menu-corridor");
+    if (!canvas) throw new Error("The corridor closed before arrival.");
+    const caption = holdThreshold(mood);
+    menuCorridor.setPace("arrival");
+    this.audio.setPaused(false);
+    const title = caption.reveal();
+    // A save can be against a wall, airborne or looking down. Never move it
+    // to an invented approach, even for a frame.
+    if (this.resumed || this.motion.matches || !this.depth) {
+      const fade = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: this.motion.matches ? 180 : 420,
+        fill: "forwards",
+      });
+      await Promise.all([title, fade.finished.catch(() => undefined)]);
+      return;
+    }
+
+    const frame = menuCorridor.exitFrame();
+    this.eye.copy(this.camera.position);
+    this.camera.getWorldDirection(this.back).negate();
+    this.fov = this.camera.fov;
+    this.focal = 50 / Math.tan(MathUtils.degToRad(frame.fov / 2));
+    this.portal = canvas.animate([opening(frame, 0), opening(frame, 300)], {
+      duration: 300,
+      fill: "both",
+    });
+    this.portal.pause();
+    this.portal.currentTime = 0;
+    this.distance = this.depth + (caption.shorten.aborted ? 3.6 : 5.6);
+    this.speed = frame.speed;
+    this.stride = 0;
+    this.shell.dataset.arrival = "walk";
+    const walk = new Promise<void>((resolve) => {
+      this.finish = resolve;
+    });
+    signal.addEventListener("abort", this.reset, { once: true });
+    await Promise.all([title, walk]);
+    signal.removeEventListener("abort", this.reset);
+  }
+
+  step(dt: number) {
+    if (!this.finish) return;
+    const frame = menuCorridor.exitFrame();
+    this.speed = MathUtils.damp(this.speed, Math.max(3.5, frame.speed), 6, dt);
+    const move = Math.min(
+      this.distance,
+      this.speed * dt * Math.min(1, Math.sqrt(this.distance / 0.9)),
+    );
+    this.distance = this.motion.matches ? 0 : this.distance - move;
+    this.stride += move;
+    if (this.stride > 1.48) {
+      this.stride -= 1.48;
+      this.audio.playFootstep("stone", 0.62);
+    }
+    const gap = this.distance - this.depth;
+    const camera = this.camera;
+    camera.position.copy(this.eye).addScaledVector(this.back, this.distance);
+    camera.near = Math.max(this.near, gap + 0.035);
+    camera.fov = MathUtils.lerp(
+      this.fov,
+      frame.fov,
+      MathUtils.smoothstep(this.distance, 0, this.depth),
+    );
+    camera.updateProjectionMatrix();
+    this.portal!.currentTime =
+      Math.min(300, this.focal / Math.max(gap, 0.1)) *
+      MathUtils.smoothstep(this.depth + 5.6 - this.distance, 0, 1);
+    this.hands = MathUtils.smoothstep(-gap, 0, 0.65) * MathUtils.smoothstep(this.distance, 0, 0.92);
+    if (!this.distance) {
+      this.finish();
+      this.finish = undefined;
+    }
+  }
+
+  reset = () => {
+    if (!this.active) return;
+    if (this.portal) {
+      this.camera.position.copy(this.eye);
+      this.camera.near = this.near;
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+      this.portal.cancel();
+      this.portal = undefined;
+    }
+    this.finish?.();
+    this.finish = undefined;
+    this.crossing = undefined;
+    this.hands = this.depth = 0;
+    delete this.shell.dataset.arrival;
+    menuCorridor.dispose();
+  };
+}
