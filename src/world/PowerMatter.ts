@@ -1,7 +1,7 @@
 import { FIRE_GRAIN } from "../systems/OrganicFire";
-import { hasGridLineOfSight } from "./LightOcclusion";
-
-import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
+import { HeroAura } from "./HeroAura";
+import type { ControllerState } from "../player/FirstPersonController";
+import { WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
@@ -396,7 +396,7 @@ export class PowerMatter {
         );
       }
   }
-  private sandTravel = 0;
+  readonly aura = new HeroAura();
   private pull = 0;
   private angle = 0;
   private ironTime = 2;
@@ -450,7 +450,7 @@ export class PowerMatter {
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    this.mesh.add(this.ground.mesh, this.fragments.mesh, this.shells, ...this.jaws);
+    this.mesh.add(this.aura.mesh, this.ground.mesh, this.fragments.mesh, this.shells, ...this.jaws);
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -460,6 +460,7 @@ export class PowerMatter {
   }
   warmup(visible: boolean) {
     this.warming = visible;
+    this.aura.warmup(visible);
     this.fragments.warmup(visible);
     this.ground.mesh.visible = visible;
     if (visible) this.ground.mesh.geometry.setDrawRange(0, 3);
@@ -471,7 +472,8 @@ export class PowerMatter {
   }
   reset() {
     this.haul = this.ash = this.shock = 6;
-    this.sandTravel = this.pull = 0;
+    this.aura.reset();
+    this.pull = 0;
     this.ironTime = 2;
     this.swarmTime = 0;
     this.flight = 1;
@@ -945,7 +947,6 @@ export class PowerMatter {
     if (
       !world.slowCurseRemaining &&
       !world.frenzyCurseRemaining &&
-      !world.mobilityBoostRemaining &&
       !actors.some((a) => response(a).event) &&
       this.prints.every((p) => p.time >= 1.04)
     ) {
@@ -1173,51 +1174,6 @@ export class PowerMatter {
           }
       } else this.ground.paw(mark.x, mark.z, mark.yaw, t);
     }
-    if (world.mobilityBoostRemaining && !reduced) {
-      const { x: dx, y: dz } = world.windDirection;
-      const speed = Math.min(1, world.windSpeed / 13);
-      const dungeon = world.getActiveEnemyRuntime()?.dungeon;
-      this.sandTravel += dt * (0.37 + speed * 1.98);
-      if (speed > 0.04)
-        for (let i = 0; i < 29; i++) {
-          const side = i % 2 ? 1 : -1;
-          const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
-          const ahead = 4.82 - 5.39 * phase;
-          const width = side * (0.29 + noise(i + 2) * 0.74 + 0.28 * phase);
-          const x = viewer.x + dx * ahead + dz * width,
-            z = viewer.z + dz * ahead - dx * width;
-          let size = (0.47 + 0.57 * noise(i)) * Math.sin(phase * Math.PI) * (0.46 + speed);
-          for (const a of actors) {
-            const dx = a.position.x - x;
-            if (Math.abs(dx) >= 1.12 || a.defeated) continue;
-            const dz = a.position.z - z;
-            if (Math.abs(dz) >= 1.12) continue;
-            size *= smoothstep(0.36, 1.12, Math.sqrt(dx * dx + dz * dz));
-            if (size < 0.03) break;
-          }
-          if (
-            size < 0.03 ||
-            (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
-          )
-            continue;
-          for (let j = 0; j < 2; j++) {
-            const q = noise(i * 7 + j),
-              w = (0.007 + 0.026 * q) * size,
-              hop = Math.abs(Math.sin(phase * (6.4 + 3.7 * q)));
-            this.shell(
-              x + dz * side * q * 0.31 + dx * q,
-              w + size * (0.083 + q * 0.36) * hop * (1 - phase),
-              z - dx * side * q * 0.31 + dz * q,
-              i,
-              w,
-              w * 0.53,
-              w * 0.86,
-              i % 3 ? 0x735342 : 0x39261d,
-              phase * 14,
-            );
-          }
-        }
-    }
     if (slow) {
       const pace = Math.min(1, world.windSpeed / 2.6) * motion;
       this.pull += world.windSpeed * dt * 0.76;
@@ -1247,6 +1203,7 @@ export class PowerMatter {
     reduced: boolean,
     actors: readonly Actor[],
     world: DungeonWorld,
+    player?: ControllerState,
   ) {
     // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
@@ -1270,6 +1227,7 @@ export class PowerMatter {
       this.flight = !reduced && world.windSpeed > 8 && this.flight > 0.9 ? 0 : this.flight + dt;
       this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors, world, reduced);
     }
+    this.aura.update(world, player, dt, reduced);
     this.ground.begin();
     this.airborne(dt, world, viewer, reduced);
     this.eruption(dt, reduced, world.phoenixAge, viewer);
@@ -1292,6 +1250,7 @@ export class PowerMatter {
       this.sparks.instanceColor!.needsUpdate = true;
     }
     this.mesh.visible =
+      this.aura.mesh.visible ||
       this.sparks.visible ||
       this.count > 0 ||
       this.carapaces > 0 ||
@@ -1307,6 +1266,7 @@ export class PowerMatter {
     this.mesh.instanceColor!.needsUpdate = true;
   }
   dispose() {
+    this.aura.dispose();
     this.fragments.dispose();
     this.ground.dispose();
     this.ironMap.dispose();

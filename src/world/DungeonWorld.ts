@@ -1,3 +1,4 @@
+import type { ControllerState } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
@@ -1799,6 +1800,7 @@ export class DungeonWorld {
     viewYaw = 0,
     shellPort?: THREE.Object3D,
     camera?: THREE.PerspectiveCamera,
+    player?: ControllerState,
   ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
@@ -1806,7 +1808,7 @@ export class DungeonWorld {
     const viewer = viewerPosition ?? this.idleViewer;
     this.timeFreezeVfx?.update(
       this.powers.timeFreezeSeconds,
-      this.elapsed,
+      this.reducedMotion ? 0 : this.elapsed,
       this.activeEnemyRuntime?.actors ?? [],
     );
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
@@ -1816,18 +1818,19 @@ export class DungeonWorld {
       dustTime,
       viewer,
       delta,
-      this.windDirection,
       this.windSpeed,
+      player?.jumpHeight,
     );
     // Keep the enemy death debris. The field itself is depth shaded.
     this.annihilationPulseVfx?.update(delta, this.activeMood.id);
     this.cullBrandVfx?.update(
-      this.reducedMotion ? 0 : this.powers.cullBrand.remaining,
+      this.powers.cullBrand.remaining,
       dustTime,
       viewer,
+      player?.jumpHeight,
     );
     this.controlCurseVfx?.update(
-      this.reducedMotion ? 0 : this.powers.spinCurseSeconds,
+      this.powers.spinCurseSeconds,
       dustTime,
       viewer,
       this.enemies,
@@ -1840,6 +1843,7 @@ export class DungeonWorld {
       this.reducedMotion,
       this.enemies,
       this,
+      player,
     );
     this.shotgunBlastVfx?.update(
       delta,
@@ -1904,6 +1908,7 @@ export class DungeonWorld {
       this.gateRoot,
       camera,
       this.sunBlessing,
+      this.matter?.aura,
     );
   }
 
@@ -2135,6 +2140,10 @@ export class DungeonWorld {
 
   get isMapRevealed(): boolean {
     return this.powers.mapRevealed;
+  }
+
+  get heroAura() {
+    return this.matter?.aura;
   }
 
   get mobilityBoostRemaining(): number {

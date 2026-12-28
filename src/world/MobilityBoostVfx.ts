@@ -10,7 +10,7 @@ export interface MobilityBoostViewer {
   z: number;
 }
 
-/** Two low, broken plumes of sand along the direction of travel. */
+/** Low sand lifted by the ankle vortices. */
 export const MOBILITY_DUST_COUNT = 56;
 
 const DUST_COLOR = 0x987762;
@@ -50,7 +50,6 @@ interface DustSeed {
   height: number;
   fall: number;
   swirl: number;
-
   lateral: number;
 }
 
@@ -72,7 +71,7 @@ export class MobilityBoostVfx {
     private readonly textureSink?: SceneTextureSink,
   ) {
     const particleCount = Math.max(16, Math.trunc(count));
-    this.root.name = "Mobility boost draught field";
+    this.root.name = "Sandal dust";
     this.texture = createMobilityDustTexture();
     this.textureSink?.register(this.texture);
     this.positions = new Float32Array(particleCount * 3);
@@ -84,7 +83,6 @@ export class MobilityBoostVfx {
         height: 0.35 + ((index * 0.37) % 1) * 1.85,
         fall: 0.55 + seed * 0.95,
         swirl: 0.35 + ((index * 0.19) % 1) * 1.1,
-
         lateral: 0.12 + seed * 0.28,
       };
     });
@@ -115,7 +113,7 @@ export class MobilityBoostVfx {
         toneMapped: false,
       }),
     );
-    this.dust.name = "Mobility draught motes";
+    this.dust.name = "Ankle motes";
     // Player-relative dust; cull would drop the active draught cue.
     this.dust.frustumCulled = false;
     this.dust.renderOrder = 4;
@@ -128,8 +126,8 @@ export class MobilityBoostVfx {
     elapsed: number,
     viewer: MobilityBoostViewer,
     delta: number,
-    direction?: THREE.Vector2,
     speed = 0,
+    jump = 0,
   ): void {
     const active = remaining > 0.0001;
     const safeDelta = Math.max(0, Number.isFinite(delta) ? delta : 0);
@@ -156,9 +154,7 @@ export class MobilityBoostVfx {
 
     this.buffersActive = active || intensity > 0.001;
     const count = this.seeds.length;
-    const dx = direction?.x ?? 0,
-      dz = direction?.y ?? 1,
-      wind = Math.min(1, speed / 9);
+    const wind = Math.min(1, speed / 9);
     this.distance += safeDelta * (0.12 + wind * 1.93);
     const pulse = 0.94 + Math.sin(elapsed * 5.2) * 0.06;
 
@@ -174,18 +170,12 @@ export class MobilityBoostVfx {
         this.positions[i3 + 2] = 0;
         continue;
       }
-      const side = index % 2 === 0 ? 1 : -1;
       const lift = Math.sin(Math.PI * t);
-      const offset =
-        side *
-        (0.43 +
-          seed.radius * 0.53 +
-          t * seed.lateral +
-          0.16 * Math.sin(seed.phase + elapsed * seed.swirl));
-      const reach = 3.06 - 3.78 * t;
-      this.positions[i3] = viewer.x + offset * dz + reach * dx;
-      this.positions[i3 + 1] = viewer.y - 1.73 + lift * seed.height * (0.14 + 0.29 * wind);
-      this.positions[i3 + 2] = viewer.z - offset * dx + reach * dz;
+      const angle = seed.phase + elapsed * seed.swirl + t * 1.8;
+      const radius = 0.48 + seed.radius * 0.32 + t * seed.lateral;
+      this.positions[i3] = viewer.x + radius * Math.cos(angle);
+      this.positions[i3 + 1] = Math.max(0, jump) + 0.04 + lift * seed.height * (0.11 + 0.2 * wind);
+      this.positions[i3 + 2] = viewer.z + radius * Math.sin(angle);
     }
 
     const positionAttr = this.dust.geometry.getAttribute("position");
@@ -196,7 +186,7 @@ export class MobilityBoostVfx {
       0,
       0.72,
     );
-    this.dust.material.size = 0.073 + 0.37 * intensity * wind;
+    this.dust.material.size = 0.073 + 0.12 * intensity * wind;
     this.dust.material.color.setHex(DUST_COLOR).lerp(this.hotColor, 0.28 * intensity);
     this.dust.visible = true;
   }

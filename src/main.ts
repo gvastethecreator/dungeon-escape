@@ -4137,6 +4137,7 @@ function frame(now: number): void {
       yaw,
       playView.shellPort,
       deathBlood.running ? undefined : camera,
+      player,
     );
     world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
     const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
@@ -4275,7 +4276,6 @@ function frame(now: number): void {
     handsActive ? delta : 0,
     reducedMotion,
     inWorld,
-    result,
   );
   itemBreaks.frame(frameDelta, world, handsActive, crossing);
   itemBreaks.present(scene, camera);
@@ -4331,6 +4331,7 @@ function frame(now: number): void {
     lanternMul,
     result.wallJumped,
     result.landed,
+    world.heroAura,
   );
   if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);

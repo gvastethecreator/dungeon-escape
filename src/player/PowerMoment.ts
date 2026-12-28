@@ -15,7 +15,6 @@ import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import * as THREE from "three";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 import { traceInk } from "../systems/MapInk";
-import type { ControllerUpdate } from "./FirstPersonController";
 import type { PovPostFx } from "../systems/PovPostFx";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import { KEY_ORDER } from "../ui/copy";
@@ -31,7 +30,6 @@ export class PowerMoment {
     p.clock.z = 0;
     for (const block of [p.blessings, p.afflictions, p.omens, p.objects, p.impacts])
       block.elements.fill(-1);
-    p.omens.elements.fill(0, 4, 8);
     this.power.clock.x = this.power.clock.y = -1;
     this.power.relic.w = 0;
   }
@@ -65,7 +63,6 @@ export class PowerMoment {
     delta: number,
     reduced: boolean,
     inWorld: boolean,
-    movement: ControllerUpdate,
   ) {
     const { relic, clock } = this.power;
     this.elapsed += delta;
@@ -112,18 +109,6 @@ export class PowerMoment {
     const previous = this.power.afflictions.elements[11]!;
     this.updateStone(world, update, camera.position, delta);
     const omen = this.power.omens.elements;
-    // Integrate advection so a change in speed never rewinds the dust.
-    // Alternate the foot that sheds a wisp and carry the launch puff separately.
-    if (!world.mobilityBoostRemaining || reduced) {
-      omen.fill(0, 4, 8);
-    } else if (delta > 0) {
-      const speed = Math.min(1, world.windSpeed / 10);
-      const launch = movement.jumped || movement.dashStarted || (speed > 0.2 && omen[5]! < 0.06);
-      omen[4] = omen[4]! + delta * (0.14 + 3.2 * speed);
-      omen[5] = THREE.MathUtils.lerp(omen[5]!, speed, 1 - Math.exp(-delta * 13));
-      omen[6] = movement.footstep ? (omen[6]! > 0 ? -1 : 1) : omen[6]! * Math.exp(-delta * 6);
-      omen[7] = launch ? 1 : omen[7]! * Math.exp(-delta * 4.4);
-    }
     const age = omen[3]!;
     if (age >= 0) {
       // Choose a place in the dark before the eyelids open. A turn or a step
@@ -223,13 +208,10 @@ export class PowerMoment {
       FRENZY_CURSE_DURATION_SECONDS,
       w.frenzyCurseRemaining,
     );
-    blessings.elements[12] = w.windDirection.x;
     blessings.elements[13] = w.windSpeed;
-    blessings.elements[14] = w.windDirection.y;
     const tracks = this.power.paws.elements;
     tracks.fill(999);
     if (
-      w.mobilityBoostRemaining ||
       w.frenzyCurseRemaining ||
       w.slowCurseRemaining ||
       w.spinCurseRemaining ||
