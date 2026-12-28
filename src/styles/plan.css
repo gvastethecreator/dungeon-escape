@@ -28,7 +28,7 @@
 }
 
 .map-panel.is-expanded .map-toggle {
-  top: 62px;
+  top: calc(46px + 0.95em);
   right: 34px;
   bottom: auto;
   z-index: 1;
@@ -62,8 +62,9 @@
     grid-template-columns: repeat(2, auto);
   }
   & .run-timer {
-    top: 31px;
+    top: calc(46px - 0.625em);
     right: 34px;
+    line-height: 1.25;
   }
   & .play-progress {
     top: 83px;
@@ -89,6 +90,38 @@
     & .inventory,
     & .play-vitals {
       bottom: calc(min(108px, 15vw) / var(--relic-scale));
+    }
+  }
+}
+
+/* The needle lifts into view when the gate opens. As the sheet unfolds,
+   reveal the instruments in their new seats without sweeping across the ink. */
+@media (prefers-reduced-motion: no-preference) {
+  #gate-compass {
+    transition:
+      opacity 150ms ease-out,
+      translate 180ms cubic-bezier(0.18, 0.72, 0.24, 1),
+      display 180ms allow-discrete;
+    &[hidden] {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+    @starting-style {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+
+  .play-hud:has(.map-panel.is-expanded) :is(#gate-compass, .run-timer, .inventory, .play-progress) {
+    animation: plan-arrive 150ms 80ms ease-out backwards;
+  }
+  .play-hud:has(.folding-plan) :is(#gate-compass, .run-timer, .inventory, .play-progress) {
+    animation: plan-arrive 130ms 50ms ease-out backwards;
+  }
+  @keyframes plan-arrive {
+    from {
+      opacity: 0;
+      translate: 0 -5px;
     }
   }
 }
