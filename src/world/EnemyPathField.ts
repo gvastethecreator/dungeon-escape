@@ -1,3 +1,5 @@
+import { EnemyClearance } from "./EnemyClearance";
+import type { StaticDoorActor } from "./StaticDungeonActorTypes";
 import { MAX_ENEMY_FOOT_RADIUS } from "./EnemyArchetypes";
 import { isFloorCell } from "../dungeon/generateDungeon";
 import {
@@ -12,6 +14,9 @@ import type { DungeonData } from "../dungeon/types";
 // Sample three lanes per tile, including the centre, for all pursuers on this map.
 const LANES = 3;
 export class EnemyPathField {
+  readonly clearance: EnemyClearance;
+  private readonly sample = { x: 0, z: 0 };
+  private readonly gateCells: Uint8Array;
   private readonly width: number;
   private readonly height: number;
   private readonly stride: number;
@@ -27,13 +32,20 @@ export class EnemyPathField {
   private end = 0;
   readonly candidates: WorldPoint[] = [];
 
-  constructor(dungeon: DungeonData, tileSize: number, colliders: readonly WorldCollider[]) {
+  constructor(
+    dungeon: DungeonData,
+    tileSize: number,
+    colliders: readonly WorldCollider[],
+    doors: readonly StaticDoorActor[] = [],
+  ) {
+    this.clearance = new EnemyClearance(dungeon, tileSize, colliders, doors);
     this.width = dungeon.width * LANES;
     this.height = dungeon.height * LANES;
     this.stride = tileSize / LANES;
     this.offsets = [1, -1, this.width, -this.width];
     const size = this.width * this.height;
     this.open = new Uint8Array(size);
+    this.gateCells = new Uint8Array(size);
     this.blockedEdges = new Uint8Array(size);
     this.distances = new Int32Array(size).fill(-1);
     this.queue = new Int32Array(size);
@@ -68,6 +80,22 @@ export class EnemyPathField {
           if (overlapsWorldCollider(point, radius, box))
             this.blockedEdges[i] = this.blockedEdges[i]! | 2;
         }
+      }
+    }
+  }
+
+  setGate(gate: WorldCollider | null): void {
+    if (gate === this.clearance.gate) return;
+    this.clearance.gate = gate;
+    this.goal = -1;
+    this.gateCells.fill(0);
+    if (!gate) return;
+    const r = MAX_ENEMY_FOOT_RADIUS;
+    for (let y = this.row(gate.minZ - r); y <= this.row(gate.maxZ + r); y++) {
+      for (let x = this.col(gate.minX - r); x <= this.col(gate.maxX + r); x++) {
+        const i = y * this.width + x;
+        this.center(i, this.sample);
+        if (overlapsWorldCollider(this.sample, r, gate)) this.gateCells[i] = 1;
       }
     }
   }
@@ -112,7 +140,13 @@ export class EnemyPathField {
       const cell = this.queue[this.head++]!;
       for (const offset of this.offsets) {
         const next = cell + offset;
-        if (!this.open[next] || this.distances[next] !== -1 || this.blocked(cell, next)) continue;
+        if (
+          !this.open[next] ||
+          this.gateCells[next] ||
+          this.distances[next] !== -1 ||
+          this.blocked(cell, next)
+        )
+          continue;
         this.distances[next] = this.distances[cell]! + 1;
         this.queue[this.end++] = next;
       }
@@ -123,6 +157,61 @@ export class EnemyPathField {
     const cell = this.index(point);
     this.expandTo(cell);
     return this.distances[cell]! > 0;
+  }
+
+  // The closest lane may lie inside furniture, even though the feet are
+  // clear. Pick a reachable point from the actual position, not from that
+  // lane's centre. Looking ahead across several links cuts open corners.
+  steerInto(position: WorldPoint, target: WorldPoint, radius: number, out: WorldPoint): boolean {
+    this.aimAt(target);
+    if (!this.open[this.pending] || this.gateCells[this.pending]) {
+      let nearest = Infinity;
+      const origin = this.pending;
+      for (let row = -2; row <= 2; row++)
+        for (let col = -2; col <= 2; col++) {
+          const i = origin + row * this.width + col;
+          if (!this.open[i] || this.gateCells[i]) continue;
+          this.center(i, this.sample);
+          const distance = Math.hypot(this.sample.x - target.x, this.sample.z - target.z);
+          if (
+            distance < nearest &&
+            this.clearance.clear(target, this.sample.x, this.sample.z, 0, true)
+          ) {
+            nearest = distance;
+            this.pending = i;
+          }
+        }
+    }
+    const cell = this.index(position);
+    this.expandTo(cell);
+    const stepsToGoal = this.distances[cell]!;
+    const direct = Math.hypot(target.x - position.x, target.z - position.z);
+    if (
+      direct < 12 &&
+      (stepsToGoal < 0 || stepsToGoal * this.stride > direct * 1.6 + 1) &&
+      this.clearance.detourInto(position, target, radius, out)
+    )
+      return true;
+    let best = Infinity;
+    for (let row = -3; row <= 3; row++)
+      for (let col = -3; col <= 3; col++) {
+        const i = cell + row * this.width + col;
+        const steps = this.distances[i];
+        if (steps === undefined || steps < 0 || steps >= best) continue;
+        this.center(i, this.sample);
+        const travel = Math.hypot(position.x - this.sample.x, position.z - this.sample.z);
+        if (travel < 0.06) continue;
+        const score = steps + (travel * 0.8) / this.stride;
+        if (
+          score >= best ||
+          !this.clearance.clear(position, this.sample.x, this.sample.z, radius, true)
+        )
+          continue;
+        best = score;
+        out.x = this.sample.x;
+        out.z = this.sample.z;
+      }
+    return best < Infinity;
   }
 
   nextStepInto(position: WorldPoint, out: WorldPoint): boolean {

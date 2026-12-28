@@ -1065,6 +1065,7 @@ export class DungeonWorld {
         aim,
         delta,
         player: enemyPlayer,
+        lockedGate: this.getLockedGateCollider(),
         tileSize: this.tileSize,
         repelRadius: Math.max(
           luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
@@ -1246,11 +1247,14 @@ export class DungeonWorld {
         const verticalDelta = Math.abs(player.y - doorPosition.y);
         const openDistance =
           (door.root.userData.openDistance as number) ?? DOOR_DEFAULT_OPEN_DISTANCE;
-        const targetOpen = resolveDoorTargetOpen(
-          door.targetOpen,
-          verticalDelta <= 2.2 ? distance : Number.POSITIVE_INFINITY,
-          openDistance,
-        );
+        let approach = verticalDelta <= 2.2 ? distance : Number.POSITIVE_INFINITY;
+        if (!door.targetOpen && approach >= openDistance) {
+          for (const actor of this.enemies) {
+            if (actor.defeated || !actor.moving || actor.phaseVisibility < 0.2) continue;
+            approach = Math.min(approach, horizontalDistance(door.root.position, actor.position));
+          }
+        }
+        const targetOpen = resolveDoorTargetOpen(door.targetOpen, approach, openDistance);
         if (targetOpen !== door.targetOpen) {
           door.targetOpen = targetOpen;
           if (!doorSound && verticalDelta <= 2.2) {

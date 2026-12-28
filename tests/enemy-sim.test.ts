@@ -4,6 +4,7 @@ import {
   FOOT_CLEARANCE,
 } from "../src/player/VerticalMotion";
 import { DEFAULT_WALL_JUMP_CONFIG } from "../src/player/WallJump";
+import { EnemyPathField } from "../src/world/EnemyPathField";
 import { ENEMY_ROSTER } from "../src/world/EnemySpriteAtlas";
 import { ENEMY_VISUAL_METRICS } from "../src/world/EnemyVisualSizes.generated";
 import { enemyGroundY, enemyCeilingY } from "../src/world/EnemyArchetypes";
@@ -24,6 +25,7 @@ import {
 } from "../src/world/EnemySim";
 import {
   ENEMY_ARCHETYPES,
+  enemyFootRadius,
   getEnemySpriteRenderMetrics,
   getEnemyVisualBodySize,
 } from "../src/world/EnemyArchetypes";
@@ -164,6 +166,56 @@ describe("EnemySim", () => {
     expect(enemy.moving).toBe(false);
     dungeon.grid[cell.y]![cell.x + 1] = FLOOR;
     expect(tickEnemySim([enemy], { ...context, delta: 0.1 }).damage).toBe(0);
+  });
+
+  test("a mixed pair rounds a pillar in a doorway without clipping or stalling", () => {
+    const dungeon = generateDungeon("SIM-BLOCKED-LANE", { roomTarget: 10 });
+    const { origin, direction } = openLane(dungeon, 4);
+    const x = origin.x + direction * 4.8;
+    // The shorter side leaves 50 cm, too little for the orc.
+    const pillar = { minX: x - 0.45, maxX: x + 0.45, minZ: origin.z - 0.28, maxZ: origin.z + 0.7 };
+    for (const side of [-1, 1]) {
+      dungeon.grid[dungeon.spawn.y + side]![dungeon.spawn.x + 2 * direction] = WALL;
+    }
+    const enemies = [
+      body("ratling", origin.x + direction, origin.z),
+      body("zombie-orc", origin.x, origin.z),
+    ];
+    const player = { ...origin, x: origin.x + direction * 9.6, y: PLAYER_COMBAT_EYE_HEIGHT };
+    const path = new EnemyPathField(dungeon, 2.4, [pillar]);
+    const context = {
+      dungeon,
+      player,
+      path,
+      solidColliders: [pillar],
+      tileSize: 2.4,
+      elapsed: 0,
+      delta: 1 / 30,
+    };
+    const arrived = new Set<EnemySimBody>();
+    for (let frame = 0; frame < 600 && arrived.size < enemies.length; frame++) {
+      context.elapsed += context.delta;
+      tickEnemySim(enemies, context);
+      for (const enemy of enemies) {
+        expect(
+          canOccupy(
+            dungeon,
+            enemy.position,
+            2.4,
+            enemyFootRadius(enemy.kind),
+            undefined,
+            context.solidColliders,
+          ),
+        ).toBe(true);
+        if (enemy.attackPulse) arrived.add(enemy);
+      }
+      const a = enemies[0]!.position,
+        b = enemies[1]!.position;
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(
+        enemyFootRadius("ratling") + enemyFootRadius("zombie-orc") - 1e-6,
+      );
+    }
+    expect(arrived.size).toBe(2);
   });
 
   test("contact cadence remains bounded by cooldown at different fixed steps", () => {
