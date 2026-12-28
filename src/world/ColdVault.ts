@@ -8,6 +8,7 @@ import { salvagePart, type Piece } from "./AbandonedPlaces";
 // All distances in a bay are relative to its wall, with +Z facing the room.
 // Each bay gets one index range for the existing room visibility pass.
 export class ColdVault extends SceneGeometry {
+  readonly hardware = new SceneGeometry();
   private readonly base = new THREE.Matrix4();
   private readonly pose = new THREE.Object3D();
   private readonly placement = new THREE.Matrix4();
@@ -41,6 +42,7 @@ export class ColdVault extends SceneGeometry {
     roll = 0,
     yaw = 0,
     pitch = 0,
+    batch: SceneGeometry = this,
   ) {
     const p = this.pose;
     p.position.set(x, y, z);
@@ -49,7 +51,7 @@ export class ColdVault extends SceneGeometry {
     p.updateMatrix();
     this.placement.multiplyMatrices(this.base, p.matrix);
     if (typeof part === "string") this.props.append(salvagePart(part), this.placement, color);
-    else this.append(part, this.placement, color);
+    else batch.append(part, this.placement, color);
   }
 
   hasWall(x: number) {
@@ -63,6 +65,7 @@ export class ColdVault extends SceneGeometry {
     const x = this.base.elements[12];
     const z = this.base.elements[14];
     this.endCell(x, z);
+    this.hardware.endCell(x, z);
     this.props.endCell(x, z);
   }
 

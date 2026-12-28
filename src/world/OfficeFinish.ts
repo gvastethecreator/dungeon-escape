@@ -1,49 +1,99 @@
 import * as THREE from "three";
 import type { Floor } from "./FloorScenes";
 import type { BlindLight } from "./OfficeLight";
-import { officeTubes } from "./OfficeFittings";
+import { ballast, officeTubes } from "./OfficeFittings";
 import { HallBay } from "./HallBay";
 import type { SceneGeometry } from "./SceneGeometry";
 
-// The paper has pulled away along a vertical seam. A narrow strip of
-// exposed paste sits behind the curling lip, just proud of the wallpaper.
-export function tornSeam(bay: HallBay, center: number, low: number, high: number, seed: number) {
-  const rows = 30;
+// A damaged seam opens onto grey plaster. The return under the window
+// has lost a whole sheet. Its paper folds back on itself, exposing the
+// gummed side and a ragged edge instead of a single bright stripe.
+export function tornSeam(
+  bay: HallBay,
+  center: number,
+  low: number,
+  high: number,
+  seed: number,
+  loose = false,
+) {
+  const rows = loose ? 32 : 15;
   const h = high - low;
-  const peeled = h > 2 && Math.abs(center) < 0.89 && Math.cos(seed) > -0.35;
-  for (let layer = 0; layer < 3; layer++) {
-    const g = new THREE.PlaneGeometry(1, h, 1, rows);
-    const p = g.getAttribute("position");
-    for (let i = 0; i <= rows; i++) {
-      const t = i / rows;
-      const spread = Math.sin(Math.PI * t);
-      const noise = Math.sin(i * 45.3 + seed);
-      const bend = Math.sin(7 * t + seed) * 0.13 + Math.sin(t * 26) * 0.033;
-      const seam = (bend + noise * 0.026) * spread;
-      const curl = peeled ? Math.sin(Math.PI * t * t) ** 3 : 0;
-      const gap = (0.16 + 0.086 * Math.sin(12 * t) + noise * 0.038) * spread + curl * 0.51;
-      const roll = (0.052 + 0.019 * Math.cos(24 * t) + 0.008 * noise) * spread + curl * 0.114;
-      const y = h * (0.5 - t);
-      if (layer === 0) {
-        p.setXYZ(2 * i, seam - gap, y, 0.006);
-        p.setXYZ(2 * i + 1, seam + 0.01, y, 0.006);
-      } else if (layer === 1) {
-        p.setXYZ(2 * i, seam - gap * 1.07, y, 0.009);
-        p.setXYZ(2 * i + 1, seam - gap * 0.69, y, 0.01 + roll);
-      } else {
-        p.setXYZ(2 * i, seam - gap * 0.69, y, 0.01 + roll);
-        p.setXYZ(2 * i + 1, seam - gap * 0.56, y, 0.009 + roll * 0.73);
-      }
+  const plaster = new THREE.PlaneGeometry(1, h, 3, rows);
+  const p = plaster.getAttribute("position");
+  const paper = new THREE.PlaneGeometry(1, h, 6, rows);
+  const flap = paper.getAttribute("position");
+  const back = paper.clone();
+  const inside = back.getAttribute("position");
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows,
+      y = h * (0.5 - t),
+      spread = Math.sin(Math.PI * t);
+    const tooth = Math.sin(17.36 * i + seed);
+    const seam = spread * (0.081 * Math.sin(12 * t + seed) + 0.033 * tooth);
+    const pull = loose ? Math.sin(Math.PI * t * t) ** 2 : 0;
+    const gap = spread * (0.091 + tooth * 0.027) + pull * (0.54 + 0.084 * tooth);
+    const glued = seam - gap * 0.43;
+    for (let j = 0; j <= 3; j++)
+      p.setXYZ(i * 4 + j, glued + (gap * j) / 3, y, 0.009 + 0.004 * Math.sin(i * 6.62 + j));
+    // Sample the roll through more than half a turn so the back is visible.
+    const bend = 1.6 * spread + 2.41 * pull;
+    const r = (0.046 + 0.124 * pull) * (1 + 0.11 * tooth);
+    for (let j = 0; j <= 6; j++) {
+      const u = j / 6,
+        a = bend * u;
+      const x = glued + r * Math.sin(a);
+      const z = 0.016 + r * (1 - Math.cos(a));
+      const drop = pull * u * u * (0.142 + 0.075 * tooth);
+      flap.setXYZ(i * 7 + j, x, y - drop, z);
+      inside.setXYZ(i * 7 + 6 - j, x + 0.006 * Math.sin(a), y - drop, z - 0.006 * Math.cos(a));
     }
-    g.computeVertexNormals();
+  }
+  for (const [piece, color] of [
+    [plaster, 0x756e68],
+    [paper, 0xb8aa7f],
+    [back, 0xffebbc],
+  ] as const) {
+    piece.computeVertexNormals();
+    bay.geometry(piece, color, center, low + h / 2, 0);
+  }
+}
+
+// A short fluorescent fitting above the service return. Use the same
+// ballast and light pool as the ceiling. The lower rail has pulled free.
+export function damagedReturn(
+  bay: HallBay,
+  floor: Floor,
+  glass: SceneGeometry,
+  side: number,
+  seed: number,
+) {
+  const x = 0.26 * side;
+  tornSeam(bay, x, 0.18, 2.47, seed, true);
+  serviceLight(bay, floor, glass, seed);
+  bay.rail(0x987d54, x, 0.134, 0.083, 1.34, 0.124, 0.045, side * 0.071, -0.19);
+  for (let i = 0; i < 8; i++) {
+    const a = seed + i * 2.49;
+    const length = 0.18 + 0.155 * Math.sin(a) ** 2;
+    const scrap = new THREE.PlaneGeometry(0.146, length, 2, 6).rotateX(-Math.PI / 2);
+    const p = scrap.getAttribute("position");
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getZ(k) / length + 0.5;
+      p.setY(k, 0.004 + 0.036 * (1 + Math.cos(a)) * t ** 3 + 0.005 * Math.sin(k + a));
+      p.setX(k, p.getX(k) + 0.02 * Math.sin(k * 1.8 + a));
+    }
+    scrap.computeVertexNormals();
     bay.geometry(
-      g,
-      layer === 0 ? 0x382518 : layer === 1 ? 0xf0bb6e : 0xffdc8a,
-      center,
-      low + h / 2,
+      scrap,
+      i % 2 ? 0xffeed1 : 0xd5ba80,
+      x + 0.63 * Math.sin(a),
+      0.003,
+      0.21 + i * 0.054,
       0,
+      0,
+      a,
     );
   }
+  bay.carved("shards", 0xd0bca4, x, 0.004, 0.31, 0.77, 0.074, 0.42, seed);
 }
 
 // Extrude one short profile per wall face. The top edge catches the
@@ -131,4 +181,36 @@ export function officeBounce(g: THREE.BufferGeometry, start: number, end: number
     const gain = 2.85 + bevel * 1.85 + grain * 0.56;
     color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain * 0.92, color.getZ(i) * gain * 0.72);
   }
+}
+
+export function serviceLight(bay: HallBay, floor: Floor, glass: SceneGeometry, seed: number) {
+  bay.geometry(ballast(seed), 0xb9ad92, 0, 2.62, 0.066, 0, Math.PI / 2);
+  bay.rail(0x77664c, 0, 2.72, 0.116, 1.63, 0.047, 0.235);
+  for (const h of [2.59, 2.676])
+    bay.geometry(
+      new THREE.CylinderGeometry(0.027, 0.027, 1.41, 10).rotateZ(Math.PI / 2),
+      h > 2.62 ? 0xffdf85 : 0xceac66,
+      0,
+      h,
+      0.151,
+      0,
+      0,
+      0,
+      glass,
+    );
+  glass.endCell(bay.x, bay.z);
+  const position = new THREE.Vector3(0, 2.42, 0.58).applyAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    bay.yaw,
+  );
+  position.x += bay.x;
+  position.z += bay.z;
+  floor.office?.corners.push({
+    position,
+    site: { x: bay.x, z: bay.z, yaw: bay.yaw },
+    passage: 14,
+    overhead: true,
+    fracture: false,
+    gain: 0,
+  });
 }

@@ -162,7 +162,7 @@ function carpet(grit: Uint8Array, n: number) {
   const data = new Uint8ClampedArray(grit.length);
   const tau = (2 * Math.PI) / n;
   for (let y = 0; y < n; y++) {
-    const weft = Math.cos(32 * y * tau);
+    const weft = Math.cos(14 * y * tau);
     for (let x = 0; x < n; x++) {
       const i = 4 * (y * n + x);
       // Quarter-turn carpet tiles. Keep alpha almost constant: it also
@@ -172,16 +172,18 @@ function carpet(grit: Uint8Array, n: number) {
       const v = ((y + n / 8) % pitch) - pitch / 2 + 0.5;
       const cross = (Math.floor(x / pitch) + Math.floor(y / pitch)) % 2;
       const stain = grit[i + 3]! - 128;
-      const loop = 64 * (cross ? y : x) * tau + stain / 54 + 0.52 * weft;
+      const loop = 54 * (cross ? y : x) * tau + stain / 14 + 1.65 * weft;
       const joint = Math.max(0, 1 - Math.min(Math.abs(u), Math.abs(v)) / 2.8);
-      const fold = 69 * joint;
-      const curl = 44 * Math.sin(loop);
+      const drag = Math.sin(tau * (2 * x - y) + stain * 0.004);
+      const bruise = Math.max(0, drag - 0.92) * Math.max(0, stain + 17);
+      const fold = (33 + 0.22 * stain) * joint;
+      const curl = 12 * Math.sin(loop);
       data[i] =
         grit[i]! + (cross ? 0 : curl) - Math.sign(u) * (Math.abs(u) < Math.abs(v) ? fold : 0);
       data[i + 1] =
         grit[i + 1]! + (cross ? curl : 0) - Math.sign(v) * (Math.abs(v) <= Math.abs(u) ? fold : 0);
       data[i + 3] = 128 + stain * 0.08;
-      data[i + 2] = 133 + cross * 19 - fold + Math.cos(loop) * 24 + weft * 11 + stain * 0.52;
+      data[i + 2] = 134 + cross * 8 - fold + Math.cos(loop) * 5 - bruise * 3.1 + stain * 0.47;
     }
   }
   return new Uint8Array(data.buffer);

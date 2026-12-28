@@ -2,32 +2,43 @@ import * as THREE from "three";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
-import { splitOak } from "./SunkenDetail";
+import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
+import { floodLevel, splitOak } from "./SunkenDetail";
 
-const oak = 0xd79567,
-  wet = 0xb6794d,
-  band = 0x686c74,
-  bolt = 0xffe8c8;
+const oak = 0xc6ac88,
+  wet = 0x796d51,
+  band = 0x718490,
+  bolt = 0xc3b79e;
 
 export function* sluices(
   v: ColdVault,
   pickups: readonly { available: boolean; object: THREE.Object3D }[],
+  occupancy: Pick<FloorOccupancyGrid, "hasAny">,
 ) {
-  // The underside sees reflected water light. Catch it on the worn
-  // bevels and bolt heads, leaving the iron straps dark against the oak.
+  // Only the edges of the blackened hoops catch the wet highlights.
+  v.hardware.finishSurface = (g, start, end) => {
+    const c = g.getAttribute("color"),
+      n = g.getAttribute("normal");
+    for (let i = start; i < end; i++) {
+      const ny = n.getY(i);
+      const gain = 1.72 + 19 * ny * ny * (1 - ny * ny);
+      c.setXYZ(i, c.getX(i) * gain * 0.72, c.getY(i) * gain, c.getZ(i) * gain * 1.25);
+    }
+  };
   v.finishSurface = (g, start, end) => {
     const color = g.getAttribute("color"),
+      pos = g.getAttribute("position"),
       normal = g.getAttribute("normal");
     for (let i = start; i < end; i++) {
       const ny = normal.getY(i);
       const edge = 4 * ny * ny * (1 - ny * ny);
-      const cool = color.getZ(i) > color.getX(i) * 1.18;
-      const bounce = (3.45 - ny * 0.93 + edge * 6.6) * (cool ? 3.5 : 1);
+      const dry = THREE.MathUtils.smoothstep(pos.getY(i), floodLevel - 0.26, floodLevel + 0.12);
+      const bounce = 2.56 - ny * 0.55 + edge * 4.6;
       color.setXYZ(
         i,
-        color.getX(i) * bounce * 1.09,
-        color.getY(i) * bounce * 1.15,
-        color.getZ(i) * bounce * 1.37,
+        color.getX(i) * bounce * (0.16 + 0.68 * dry),
+        color.getY(i) * bounce * (0.78 + 0.52 * dry),
+        color.getZ(i) * bounce * (0.68 + 0.83 * dry),
       );
     }
   };
@@ -54,21 +65,21 @@ export function* sluices(
     }
     const px = x + Math.sin(angle) * h * 0.5,
       py = y - Math.cos(angle) * h * 0.5;
-    if ((tint === oak || tint === wet) && Math.max(w, h) > 1.2 && d < 0.6) {
+    if ((tint === oak || tint === wet) && Math.max(w, h) > 0.47 && d < 0.6) {
       const id = "grain" + key;
       let lines = stock.get(id);
       if (!lines) {
         lines = splitOak(w, h, d);
         stock.set(id, lines);
       }
-      v.piece(lines, 0xc78c60, px, py, z, 1, 1, 1, angle);
+      v.piece(lines, 0x443838, px, py, z, 1, 1, 1, angle);
     }
-    v.piece(g, tint, px, py, z, 1, 1, 1, angle);
+    v.piece(g, tint, px, py, z, 1, 1, 1, angle, 0, 0, tint === band ? v.hardware : v);
   }
   const stud = new THREE.CylinderGeometry(0.79, 1, 1, 8).rotateX(Math.PI / 2).translate(0, 1, 0);
   stud.computeBoundingBox();
   function pin(x: number, y: number, z: number, r = 0.058, d = 0.052, tint = bolt) {
-    v.piece(stud, tint, x, y - r, z, r, r, d);
+    v.piece(stud, tint, x, y - r, z, r, r, d, 0, 0, 0, v.hardware);
   }
   const frond = new THREE.ConeGeometry(1, 1, 4).rotateZ(Math.PI).translate(0, 0.5, 0);
   frond.computeBoundingBox();
@@ -114,6 +125,18 @@ export function* sluices(
     }
     weed(x, y, z + 0.024, length, 0.29, seed);
   }
+  function axleStand() {
+    // Two splayed shores transfer the bearing load to the channel sill.
+    timber(0, 0.11, 0.092, 2.15, 0.24, 0.21, wet);
+    for (const s of [-1, 1]) {
+      timber(s * 0.48, 0.58, 0.06, 0.19, 1.32, 0.13, wet, s * 0.74);
+      timber(s * 0.96, 0.74, 0.078, 0.177, 1.55, 0.139, oak);
+      timber(s * 0.96, 0.41, 0.09, 0.221, 0.152, 0.176, band);
+      pin(s * 0.96, 0.41, 0.184);
+    }
+    timber(0, 1.01, 0.044, 2.13, 0.265, 0.156, wet);
+    pin(0, 1.011, 0.089, 0.181, 0.26, band);
+  }
   function waterWheel() {
     const y = 2.03;
     for (let i = 0; i < 16; i++) {
@@ -122,22 +145,29 @@ export function* sluices(
         s = Math.sin(a),
         t = a + Math.PI / 2;
       if (i % 2 === 0) {
-        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.154, 0.135, oak, a);
-        pin(c * 1.33, y + s * 1.33, 0.189, 0.073);
+        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.154, 0.135, i % 6 ? oak : wet, a);
+        pin(c * 1.33, y + s * 1.33, 0.234, 0.073);
       }
       // Broken buckets expose the second hoop and the drowned axle.
       timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.222, 0.115, oak, t);
-      timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
+      timber(c * 1.37, y + s * 1.37, 0.193, 0.554, 0.113, 0.053, band, t);
       if (i === 9 || i === 10 || i === 15) continue;
       timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
       pin(c * 1.54, y + s * 1.54, 0.164, 0.045);
     }
-    pin(0, y, 0.082, 0.41, 0.157, wet);
-    pin(0, y, 0.17, 0.32, 0.096, band);
-    pin(0, y, 0.222, 0.225, 0.11, oak);
-    pin(0, y, 0.302, 0.119, 0.085, 0xa3bbad);
+    pin(0, y, 0.028, 0.41, 0.245, band);
+    pin(0, y, 0.17, 0.32, 0.096, bolt);
+    pin(0, y, 0.235, 0.211, 0.16, band);
+    pin(0, y, 0.35, 0.119, 0.11, band);
     for (let i = 0; i < 8; i++)
-      pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
+      pin(
+        0.28 * Math.sin((i * Math.PI) / 4),
+        y + 0.28 * Math.cos((i * Math.PI) / 4),
+        0.226,
+        0.038,
+        0.048,
+        band,
+      );
     weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
   }
   const { dungeon, tile } = v;
@@ -154,21 +184,22 @@ export function* sluices(
       const p = gridToWorld(dungeon, { x: cell.x + ux * n, y: cell.y + uz * n }, tile);
       v.at(p.x + (ux * tile) / 2, p.z + (uz * tile) / 2, Math.atan2(-ux, -uz));
       const seed = p.x + p.z;
-      moss(0, 0.67, 0.003, 2.25, seed);
-      if (entry) {
-        moss(s * 0.37, 1.72, 0.013, 0.9, seed + 1);
-        moss(-s * 0.16, 2.61, 0.009, 0.94, seed - 1);
+      const leak = Math.sin(seed * 4.17);
+      moss(0.47 * leak, 0.51 + 0.13 * leak, 0.012, 1.13 + leak * 0.38, seed);
+      if (entry && s < 0) {
+        moss(-0.76 * leak, 2.28 + leak * 0.62, 0.006, 0.62, seed + 1);
+        weed(-0.65 * leak, 2.28 + leak * 0.62, 0.033, 0.29, 0.77, seed);
       }
       if (s < 0) {
         timber(0.12, 1.02, 0.077, 0.136, 0.25, 0.13, wet);
         pin(0.12, 1, 0.168, 0.043, 0.128);
-        v.piece(link, 0xaf8768, 0.12, 0.715, 0.193, 2.61, 2.61, 2.61);
+        v.piece(link, band, 0.12, 0.715, 0.193, 2.61, 2.61, 2.61, 0, 0, 0, v.hardware);
       }
       // The lower wheel draws from the channel. Reuse the drive with
       // its buckets below the waterline and its axle against solid stone.
       if (entry && s > 0 && v.hasWall(0)) {
-        timber(0, 1.04, 0.056, 0.18, 2.08, 0.13, wet);
-        pin(0, 1.011, 0.128, 0.13, 0.23, band);
+        axleStand();
+        v.light(-0.59, 1.22, 1.12, 27);
         v.finish();
         yield;
         v.at(
@@ -181,6 +212,64 @@ export function* sluices(
         waterWheel();
       }
       v.finish();
+    }
+  }
+  // In the wide settling rooms the water enters through a barred head
+  // gate. Follow the long wall through any recesses, clear of the loot.
+  for (const room of dungeon.rooms) {
+    if (room.role !== "room" || Math.max(room.width, room.height) < 7) continue;
+    yield;
+    const across = room.width >= room.height;
+    const dx = across ? 0 : 1,
+      dz = across ? 1 : 0;
+    for (const offset of [0, -1, 1, -2, 2]) {
+      let x = room.center.x + dz * offset,
+        y = room.center.y - dx * offset;
+      while (
+        dungeon.topology?.roomIds[(y - dz) * dungeon.width + x - dx] === room.id &&
+        dungeon.grid[y - dz]?.[x - dx]
+      ) {
+        x -= dx;
+        y -= dz;
+      }
+      if (
+        !dungeon.grid[y]?.[x] ||
+        dungeon.grid[y - dz]?.[x - dx] ||
+        occupancy.hasAny(x, y, Bit.Solid | Bit.WallDecoration | Bit.Objective | Bit.Hazard) ||
+        (occupancy.hasAny(x, y, Bit.Object) && !occupancy.hasAny(x, y, Bit.CeilingDecoration))
+      )
+        continue;
+      const p = gridToWorld(dungeon, { x, y }, tile);
+      v.at(p.x - (dx * tile) / 2, p.z - (dz * tile) / 2, Math.atan2(dx, dz));
+      for (const s of [-1, 1]) {
+        timber(s * 0.89, 1.59, 0.057, 0.26, 3.22, 0.16, wet);
+        timber(s * 0.89, 1.73, 0.09, 0.29, 0.22, 0.16, band);
+        pin(s * 0.89, 1.73, 0.18, 0.065);
+        timber(s * 0.57, 2.37, 0.13, 0.16, 1.14, 0.16, oak, -s * 0.76);
+      }
+      timber(0, 2.91, 0.06, 2.24, 0.32, 0.31, oak);
+      timber(0, 1.9, 0.08, 2.05, 0.21, 0.18, wet);
+      for (let i = -3; i <= 3; i++) {
+        const lift = i === -2 ? 0.57 : 0.08 * Math.cos(i * 3.4);
+        timber(
+          i * 0.216,
+          0.92 + lift * 0.5,
+          0.048,
+          0.111,
+          1.86 - lift,
+          0.112,
+          band,
+          i === -2 ? -0.094 : 0,
+        );
+      }
+      timber(0, 0.62, 0.111, 1.96, 0.123, 0.13, wet, 0.058);
+      pin(0, 2.41, 0.159, 0.16, 0.22, band);
+      v.piece(link, bolt, 0, 1.98, 0.182, 4, 4, 4, 0, 0, 0, v.hardware);
+      v.piece("roots", 0x98ad75, -0.62, 0.56, 0.21, 1.04, 0.39, 0.88, 0, 0, Math.PI / 2);
+      moss(0.47, 2.78, 0.208, 0.91, room.id);
+      v.light(0.28, 1.25, 1.03, 40);
+      v.finish();
+      break;
     }
   }
   yield* v.mouths((entry, phase, half) => {

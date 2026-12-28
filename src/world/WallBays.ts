@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
+import type { RoomLife } from "./RoomLife";
 import type { Floor, FloorScenes } from "./FloorScenes";
 import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
@@ -245,6 +246,21 @@ export function* dressBays(
   if (iron) {
     material.emissiveIntensity = 0.68;
     material.roughness = 0.55;
+    if (bays.shell instanceof RolledIron) {
+      bays.shell.hot = bays.glow;
+      // The hottest refractory shows through on the underside. Break up
+      // the regular red panels with the same depth of fire as the grate.
+      bays.glow.finishSurface = (g, start, end) => {
+        const p = g.getAttribute("position"),
+          c = g.getAttribute("color");
+        for (let i = start; i < end; i++) {
+          if (p.getY(i) < 2.1) continue;
+          const heat = 1.5 + 0.59 * Math.sin(p.getX(i) * 13.7 + p.getZ(i) * 7.5);
+          c.setXYZ(i, c.getX(i) * heat, c.getY(i) * heat * 1.61, c.getZ(i) * heat);
+        }
+      };
+      yield* castingLadles(bays.shell, floor, life, spans);
+    }
     yield* lineFoundry(bays, floor);
     addPassageLights("iron", life, dungeon, tile, occupancy);
     ventFrames(bays, life);
@@ -260,4 +276,69 @@ export function* dressBays(
     iron ? "Kiln coals" : "Amethyst veins",
     floor,
   );
+}
+
+// Hang the casting load just beyond a traverse. A hot lining and its
+// reflection on the plates share the existing iron and local light pools.
+function* castingLadles(iron: RolledIron, floor: Floor, life: RoomLife, spans: Set<number>) {
+  const { dungeon: g, tile, height, occupancy } = floor;
+  const frame = new THREE.Matrix4();
+  const hang = (x: number, y: number, size: number) => {
+    if (
+      !g.grid[y]?.[x] ||
+      spans.has(y * g.width + x) ||
+      occupancy.hasAny(x, y, Bit.CeilingDecoration | Bit.Objective | Bit.Solid)
+    )
+      return false;
+    const p = gridToWorld(g, { x, y }, tile);
+    if (life.corners.some((c) => c.wall && Math.hypot(c.site.x - p.x, c.site.z - p.z) < 2.1))
+      return false;
+    const bottom = 2.18 + 0.06 * Math.cos(x + y);
+    frame
+      .makeRotationY(x * 3.23 + y)
+      .scale(new THREE.Vector3(size, size, size))
+      .setPosition(p.x, bottom, p.z);
+    iron.crucible(frame, 0.66, (height - bottom) / size);
+    iron.endCell(p.x, p.z);
+    life.corners.push({
+      position: new THREE.Vector3(p.x, bottom - 0.36, p.z),
+      site: { x: p.x, z: p.z, yaw: 0 },
+      overhead: true,
+      wall: true,
+      fracture: false,
+      gain: 0,
+      passage: 72,
+    });
+    return true;
+  };
+  const { spawn, exit } = g;
+  const ax = exit.x - spawn.x,
+    az = exit.y - spawn.y;
+  const dx = Math.abs(ax) > Math.abs(az) ? Math.sign(ax) : 0;
+  const dz = dx ? 0 : Math.sign(az);
+  for (const d of [5, 4, 3, 6]) {
+    yield;
+    if (hang(spawn.x + dx * d, spawn.y + dz * d, 1.49)) break;
+  }
+  for (const room of g.rooms) {
+    if (room.role !== "room") continue;
+    yield;
+    const { x, y } = room.center;
+    const side = room.id % 2 ? -1 : 1;
+    // Keep the suspension away from the central route and its objectives.
+    const offset = Math.min(room.id % 3 === 1 ? 3 : 2, Math.floor(room.height / 2));
+    for (const [a, b] of [
+      [side, -offset],
+      [-side, -offset],
+      [0, -offset],
+      [side, -1],
+      [-side, -1],
+      [side, 1],
+    ] as const)
+      if (
+        g.topology?.roomIds[(y + b) * g.width + x + a] === room.id &&
+        hang(x + a, y + b, room.width > 5 ? 1.34 : 1.14)
+      )
+        break;
+  }
 }

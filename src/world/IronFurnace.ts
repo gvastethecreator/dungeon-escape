@@ -1,27 +1,9 @@
 import * as THREE from "three";
 import type { RoomMotes } from "./RoomMotes";
-import { coal, coalBasket, spillCoals, gantry, hoist } from "./IronFoundry";
+import { fireBed, coalBasket, spillCoals, gantry, hoist } from "./IronFoundry";
 import type { WallBays } from "./WallBays";
 
 const rivet = new THREE.CylinderGeometry(0.04, 0.057, 0.045, 8).rotateX(Math.PI / 2);
-
-// Heat tapers toward the throat. The centre of each tongue rises above
-// the clinker, rolling back into the hood behind the grille.
-const bed = new THREE.PlaneGeometry(1.24, 1.14).translate(0, 0.108, 0);
-const tongues = new THREE.PlaneGeometry(1.22, 0.7, 20, 1);
-const face = tongues.getAttribute("position");
-for (let i = 0; i < face.count; i++) {
-  const x = face.getX(i);
-  if (face.getY(i) < 0) {
-    face.setY(
-      i,
-      -0.21 - 0.13 * Math.cos(x * 35) - 0.09 * Math.sin(x * 51) - 0.09 * Math.cos(x * 5),
-    );
-    face.setZ(i, -0.052 * Math.abs(Math.sin(x * 22)));
-  }
-}
-tongues.translate(0, 0.16, 0);
-tongues.computeVertexNormals();
 
 // A splayed smoke hood over a hot throat. The ribs bear on the plinth,
 // the grille disappears behind the lip, and the flue meets the ceiling.
@@ -48,37 +30,7 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       b.block(0xff8a22, x + dx, 0.65, 0.39, 0.035, dx === 0 ? 0.183 : 0.127, 0.016, 0, 1, true);
     }
   }
-  // The hottest bed lies behind the bars. Dark scale breaks the lip.
-  // Turn the gradient over so the bed glows strongest at the bottom.
-  b.part(bed, 0xff6b15, 0, 1.634, 0.178, Math.PI, 0, 0, true);
-  b.part(tongues, 0xffd351, 0, 1.447, 0.251, Math.PI, 0, 0, true);
-  for (let i = -5; i <= 5; i++) {
-    b.part(
-      coal,
-      i % 3 ? 0xff7b12 : 0xffcc44,
-      i * 0.094,
-      1.154 + 0.065 * Math.cos(i * 3.8),
-      0.241,
-      i * 0.9,
-      i,
-      0,
-      true,
-    );
-  }
-  for (let i = -5; i <= 5; i++) {
-    const burnt = i % 3 === 0;
-    b.part(
-      coal,
-      burnt ? 0x542318 : i % 2 ? 0xd53606 : 0xff9d2a,
-      i * 0.097,
-      1.018 + Math.cos(i * 8) * 0.064,
-      0.32,
-      i,
-      i * 0.97,
-      0,
-      !burnt,
-    );
-  }
+  fireBed(b, 1.02, 0.982, 0.205, 6);
   spillCoals(b, shutter ? 1 : -1, 0.46);
   if (shutter) {
     for (let i = 0; i < 5; i++) b.block(scale, 0, 1.17 + i * 0.199, 0.324, 1.28, 0.093, 0.1);

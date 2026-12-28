@@ -42,12 +42,17 @@ import { torchlitRooms } from "./TorchlitRooms";
 import { BurntHalls } from "./BurntHalls";
 
 export interface Floor {
+  office?: RoomLife;
   bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
   joinery?: THREE.Material;
-  vault?: { material: THREE.Material; masonry?: THREE.Material; life: RoomLife };
+  vault?: {
+    material: THREE.Material;
+    sluice?: { stone: THREE.Material; iron: THREE.Material };
+    life: RoomLife;
+  };
   cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
@@ -303,6 +308,10 @@ export function* dressFloor(floor: Floor) {
           !mouth && !(mask & Bit.CeilingDecoration) && walls[0]![0] === dx && walls[0]![1] === dz
             ? floor.height
             : 0,
+          corner &&
+            dungeon.topology?.roomIds[y * dungeon.width + x] === dungeon.entranceRoomId &&
+            walls[0]![0] === dx &&
+            walls[0]![1] === dz,
         );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
@@ -769,13 +778,12 @@ export function* dressFloor(floor: Floor) {
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
     if (mood === "frost") yield* glacier(vault, floor.pickups, threshold);
-    else {
-      if (floor.vault.masonry) {
-        const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-        yield* sunkenArches(arches);
-        yield* effects.batch(arches, floor.vault.masonry, "Tide marks", floor);
-      }
-      yield* sluices(vault, floor.pickups);
+    else if (floor.vault.sluice) {
+      const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+      yield* sunkenArches(arches);
+      yield* effects.batch(arches, floor.vault.sluice.stone, "Tide marks", floor);
+      yield* sluices(vault, floor.pickups, floor.occupancy);
+      yield* effects.batch(vault.hardware, floor.vault.sluice.iron, "Sluice iron", floor);
     }
     yield* effects.batch(
       vault,

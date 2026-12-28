@@ -6,7 +6,7 @@ import type { ScenePlace } from "./ScenePlaces";
 import { isProtectedTraversalCell } from "./PropPlacement";
 import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { looseForms } from "./OfficeWear";
-import { tornSeam } from "./OfficeFinish";
+import { damagedReturn, serviceLight, tornSeam } from "./OfficeFinish";
 import type { BlindLight } from "./OfficeLight";
 import { SceneGeometry } from "./SceneGeometry";
 
@@ -299,7 +299,7 @@ export function officeWindows(
           Math.atan2(-dx, -dz),
         );
         spill.wash(edge, tile, floor.height, 2.12, 0.12);
-        tornSeam(edge, side * 0.29, 0.19, floor.height, step);
+        damagedReturn(edge, floor, glass, side, step);
         edge.finish(floor.site);
       }
       blind(bay, glass, spill, floor, count++);
@@ -321,6 +321,54 @@ export function* officeReturns(
   spill: BlindLight,
 ) {
   const { dungeon, occupancy, tile } = floor;
+  // Pick out the threshold of a dark office. The light is carried by
+  // the suspended casing, above the head, never by the loot or floor.
+  for (const room of dungeon.rooms) {
+    if (room.role !== "room") continue;
+    yield;
+    const mouths = dungeon.topology?.doorways.filter(
+      (m) => m.roomId === room.id && !occupancy.hasAny(m.cell.x, m.cell.y, Bit.CeilingDecoration),
+    );
+    // A blank wall at the end of a long office gets a single borrowed
+    // window instead of a pendant facing a different corridor.
+    if (room.height > room.width && mouths?.every((m) => m.outDy === 0)) {
+      const y = room.center.y - Math.floor(room.height / 2);
+      const x = [room.center.x - 1, room.center.x + 1].find(
+        (i) =>
+          dungeon.grid[y]?.[i] &&
+          !dungeon.grid[y - 1]?.[i] &&
+          !occupancy.hasAny(i, y, Bit.Solid | Bit.WallDecoration | Bit.Object | Bit.Objective),
+      );
+      if (x !== undefined) {
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        const bay = new HallBay(groups, props, p.x, p.z - tile / 2, 0);
+        blind(bay, glass, spill, floor, room.id);
+        bay.finish(floor.site);
+        continue;
+      }
+    }
+    const exit = mouths?.find((m) => m.outDy < 0) ?? mouths?.[0];
+    if (!exit) continue;
+    const p = gridToWorld(dungeon, exit.cell, tile);
+    const yaw = Math.atan2(-exit.outDx, -exit.outDy);
+    if (
+      floor.fires.some(({ root }) => Math.hypot(p.x - root.position.x, p.z - root.position.z) < 3.4)
+    )
+      continue;
+    const shift = Math.sin(room.id * 3.62) * 0.58;
+    const beam = new HallBay(
+      groups,
+      props,
+      p.x + shift * Math.cos(yaw),
+      p.z - shift * Math.sin(yaw),
+      yaw + 0.28 * Math.sin(room.id * 4.78),
+    );
+    for (const s of [-1, 1])
+      beam.rail(trim, s * 0.61, (floor.height + 2.69) / 2, 0, 0.032, floor.height - 2.69, 0.045);
+    beam.rail(trim, 0, 2.64, -0.009, 1.71, 0.212, 0.137);
+    serviceLight(beam, floor, glass, room.id);
+    beam.finish(floor.site);
+  }
   const blocked = Bit.Solid | Bit.Objective | Bit.Hazard | Bit.WallDecoration | Bit.Object;
   const candidates = [];
   const directions = [
