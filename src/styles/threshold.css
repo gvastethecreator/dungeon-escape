@@ -441,6 +441,16 @@ body[data-biome-id] .scene-loader {
     --ash-time: 230ms;
     --pull: -12px;
   }
+  @keyframes gather {
+    from {
+      mask-position: 0 46.66667%;
+      opacity: 0.45;
+    }
+    to {
+      mask-position: 0 0;
+      opacity: 1;
+    }
+  }
   @keyframes fracture {
     0% {
       mask-position: 0 0;
