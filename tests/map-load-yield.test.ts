@@ -20,7 +20,7 @@ describe("map load cover and yields", () => {
     expect(world).toMatch(
       /this\.finishDungeonPopulation\(dungeon, loadTrace\);\s*await yieldToMain\(\);/,
     );
-    expect(scene).toMatch(/yield;\s*this\.addArchitecture/);
+    expect(scene).toMatch(/yield;\s*yield\* this\.addArchitecture\(/);
   });
 
   test("the cover announces progress with a visible dungeon phase", async () => {
