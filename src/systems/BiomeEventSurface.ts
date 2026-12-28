@@ -33,10 +33,10 @@ export function composeHazardWithBiomeEvent<T extends ComposableHazardSurface>(
   event: BiomeEventSurfaceScales,
   out?: T,
 ): T {
-  const damageScale = Number.isFinite(event.hazardDamageScale) ? event.hazardDamageScale : 1;
+  // Damage scale drives the hazard clock before sampling, never the size of a hit.
   const movementScale = Number.isFinite(event.movementScale) ? event.movementScale : 1;
   if (out && out !== surface) out.poison = surface.poison;
-  if (damageScale === 1 && movementScale === 1) {
+  if (movementScale === 1) {
     if (!out || out === surface) return surface;
     out.kind = surface.kind;
     out.label = surface.label;
@@ -51,7 +51,7 @@ export function composeHazardWithBiomeEvent<T extends ComposableHazardSurface>(
     target.label = surface.label;
     target.traction = surface.traction;
   }
-  target.damage = surface.damage * damageScale;
+  target.damage = surface.damage;
   target.movementScale = clamp(
     surface.movementScale * movementScale,
     BIOME_EVENT_MOVEMENT_MIN,

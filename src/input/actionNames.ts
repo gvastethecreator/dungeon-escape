@@ -8,6 +8,7 @@ export const actionNames = {
   slide: "Crouch",
   interact: "Interact",
   fire: "Fire shotgun",
+  reload: "Reload shotgun",
   snapTurnLeft: "Turn left 90°",
   snapTurnRight: "Turn right 90°",
   map: "Map",

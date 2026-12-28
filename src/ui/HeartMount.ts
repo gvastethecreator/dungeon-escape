@@ -1,9 +1,9 @@
+import { ROW_HEIGHT, ROW_WIDTH } from "./HeartArt";
 import * as THREE from "three";
 import type { FirstPersonMotion } from "../player/FirstPersonMotion";
 import type { HurtState } from "../systems/HurtState";
 
-// The arteries extend below the screen. The folded map uses the same canvas
-// cropped to the clasp, above the opaque paper.
+// The map overlay and the lit in-world row share one pixel canvas.
 export class HeartMount {
   readonly mesh;
   readonly texture;
@@ -30,8 +30,8 @@ export class HeartMount {
       fog: false,
       depthFunc: THREE.AlwaysDepth,
     });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 4, 6), material);
-    this.mesh.name = "Heart clasp";
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 32, 4), material);
+    this.mesh.name = "Heart row";
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1000;
     this.mesh.visible = false;
@@ -72,7 +72,7 @@ export class HeartMount {
       flash * 4 -
       hit * 3;
     const width = Math.round(height * camera.aspect);
-    const pixel = Math.max(1, Math.round(height / 360));
+    const pixel = Math.min(Math.max(1, Math.round(height / 360)), (width * 0.55) / ROW_WIDTH);
     const left =
       Math.round(
         Math.max(width * 0.045, width / 2 - height * 0.86) / pixel + dx * motion.motionScale,
@@ -80,7 +80,7 @@ export class HeartMount {
     const bottom = Math.round((height * 0.06) / pixel + dy * motion.motionScale) * pixel;
 
     // Mirror the texture, keeping the same winding and render pipeline.
-    const origin = reflected ? width - left - 40 * pixel : left;
+    const origin = reflected ? width - left - ROW_WIDTH * pixel : left;
     this.texture.repeat.x = reflected ? -1 : 1;
     this.texture.offset.x = reflected ? 1 : 0;
     const depth = 0.18;
@@ -90,7 +90,7 @@ export class HeartMount {
     mesh.position.set(0, 0, -depth).applyQuaternion(camera.quaternion).add(camera.position);
 
     // Place the vertices where the POV pass samples the snapped output grid.
-    // Otherwise the lens pushes the clasp off the edge when sprinting.
+    // Otherwise the lens pushes the row off the edge when sprinting.
     const grid = this.grid;
     if (
       grid.x === origin &&
@@ -106,8 +106,8 @@ export class HeartMount {
     const position = mesh.geometry.getAttribute("position");
     const uv = mesh.geometry.getAttribute("uv");
     for (let i = 0; i < position.count; i++) {
-      const x = (origin + uv.getX(i) * 40 * pixel) * (2 / width) - 1;
-      const y = (bottom + (uv.getY(i) * 76 - 32) * pixel) * (2 / height) - 1;
+      const x = (origin + uv.getX(i) * ROW_WIDTH * pixel) * (2 / width) - 1;
+      const y = (bottom + (uv.getY(i) * ROW_HEIGHT - 20) * pixel) * (2 / height) - 1;
       const lens = 1 - curvature * (x * x * aspect * aspect + y * y);
       position.setXY(i, x * lens, y * lens);
     }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { advanceStride, footPlanted, sampleWalk } from "./WalkCycle";
 
-// Keep the masonry, runner and final camera on the same descent.
+// The stone treads and the eye follow the same descent.
 export function stairElevation(depth: number) {
   return -THREE.MathUtils.clamp(depth - 0.75, 0, 7) * 0.23;
 }
@@ -13,8 +14,15 @@ export class GateWalk {
   private readonly initial = new THREE.Quaternion();
   private readonly target = new THREE.Quaternion();
   private readonly angle = new THREE.Euler();
-  private initialFov = 0;
-  private framed = false;
+  private readonly pose = { rightOffset: 0, verticalOffset: 0, roll: 0 };
+  private phase = 0;
+  private motion = 0;
+  private offset = 0;
+  private approach = 0;
+  depth = 0;
+  private departure?: () => void;
+  private resting = 0;
+  private leaveAt = 0;
   private skipAt = Infinity;
   yaw = 0;
   private seen = false;
@@ -25,20 +33,34 @@ export class GateWalk {
   stepSound = false;
   shut = false;
 
-  begin(camera: THREE.PerspectiveCamera, gate: THREE.Vector3Like, yaw: number, final: boolean) {
+  begin(
+    camera: THREE.PerspectiveCamera,
+    gate: THREE.Vector3Like,
+    yaw: number,
+    final: boolean,
+    phase: number,
+    motion: number,
+  ) {
     this.active = true;
     this.final = final;
-    this.framed = false;
+    this.departure = undefined;
+    this.resting = 0;
+    this.phase = phase;
+    this.motion = motion;
     this.skipAt = Infinity;
-    this.t = 0;
+    this.cover = this.t = 0;
     this.gate.copy(gate);
     this.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     this.camera.copy(camera, false);
     this.start.copy(camera.position);
     this.initial.copy(camera.quaternion);
-    this.initialFov = camera.fov;
+    const dx = this.start.x - gate.x,
+      dz = this.start.z - gate.z;
+    this.offset = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    this.approach = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    this.depth = -this.approach;
     this.yaw = yaw;
-    this.target.setFromEuler(this.angle.set(final ? -0.21 : -0.22, yaw, 0, "YXZ"));
+    this.target.setFromEuler(this.angle.set(-0.21, yaw, 0, "YXZ"));
     if (!final) return;
     try {
       this.seen = localStorage.getItem("dungeon.escape.seen") === "1";
@@ -47,43 +69,99 @@ export class GateWalk {
     }
   }
 
-  get runnerVisible() {
-    return this.framed || this.t >= 0.13;
+  private descend(dt: number, reduced: boolean) {
+    const { t, camera, pose, yaw } = this;
+    const smooth = THREE.MathUtils.smoothstep;
+    // Carry the approach through the sill. Let the eyes find the first drop
+    // before the shoulders line up with the stair, then look up at the landing.
+    const speed = 1.53 + 1.04 * smooth(t, 0, 0.44);
+    const travel =
+      speed * dt * (1 - smooth(t, 1.96, 2.62)) * (1 - 0.058 * Math.cos(this.phase * 2));
+    const prev = this.phase;
+    this.phase = advanceStride(prev, travel, dt);
+    this.stepSound = footPlanted(prev, this.phase);
+    this.depth += travel;
+    const amount = reduced ? 0 : this.motion * smooth(t, 0, 0.27) * (1 - smooth(t, 2.04, 2.62));
+    sampleWalk(pose, this.phase, amount);
+    const centre = smooth(t, 0, 0.85);
+    const side = this.offset * (1 - centre) + pose.rightOffset;
+    const eye = THREE.MathUtils.lerp(this.start.y, this.gate.y + 1.59, smooth(t, 0, 0.51));
+    camera.position.copy(this.gate).addScaledVector(this.forward, this.depth);
+    camera.position.x += Math.cos(yaw) * side;
+    camera.position.z -= Math.sin(yaw) * side;
+    camera.position.y = eye + stairElevation(this.depth) + pose.verticalOffset;
+    const glance =
+      this.offset * 0.26 * (1 - centre) +
+      amount * (0.032 * Math.sin(t * 3.1) + 0.008 * Math.sin(this.phase));
+    const pitch =
+      -0.11 - amount * (0.205 * (1 - smooth(t, 0.86, 2.18)) + 0.009 * Math.cos(this.phase * 2));
+    this.target.setFromEuler(this.angle.set(pitch, yaw + glance, pose.roll, "YXZ"));
+    camera.quaternion.slerpQuaternions(this.initial, this.target, smooth(t, 0, 0.54));
+  }
+
+  rest(dt: number, reduced: boolean) {
+    this.t += dt;
+    const rise = reduced ? 0 : 0.011 * Math.sin((this.t - 2.62) * 1.85) * this.motion;
+    this.camera.position.y += rise - this.resting;
+    this.resting = rise;
+  }
+
+  leaveLanding(next: () => void) {
+    this.departure = next;
+    this.active = true;
+    this.leaveAt = this.t;
+    this.initial.copy(this.camera.quaternion);
+  }
+
+  continueRun() {
+    if (!this.departure) return false;
+    const next = this.departure;
+    this.departure = undefined;
+    next();
+    return true;
   }
 
   step(dt: number, reduced: boolean, skip: boolean) {
     const before = this.t;
-    const duration = this.final ? 2.92 : 3.55;
+    if (this.departure) {
+      this.t = Math.min(this.leaveAt + 0.94, before + dt);
+      const t = this.t - this.leaveAt;
+      const amount = THREE.MathUtils.smoothstep(t, 0, 0.35);
+      const distance = amount * 2.72 * (this.t - before);
+      const phase = advanceStride(this.phase, distance, this.t - before);
+      this.stepSound = footPlanted(this.phase, phase);
+      this.phase = phase;
+      this.shut = false;
+      this.depth += distance;
+      sampleWalk(this.pose, phase, reduced ? 0 : amount * this.motion);
+      this.camera.position.copy(this.gate).addScaledVector(this.forward, this.depth);
+      this.camera.position.y +=
+        1.59 + stairElevation(this.depth) + this.pose.verticalOffset + this.resting;
+      this.camera.quaternion.copy(this.initial);
+      this.camera.translateX(this.pose.rightOffset);
+      this.camera.rotateZ(this.pose.roll);
+      this.cover = THREE.MathUtils.smoothstep(t, 0.13, 0.91);
+      this.active = this.t < this.leaveAt + 0.94;
+      return;
+    }
+    const duration = this.final ? 2.92 : 2.62;
     // An early exit finishes in the light without fast-forwarding the camera.
     if (this.final && skip && this.seen && this.skipAt === Infinity) this.skipAt = before;
     const t = (this.t = Math.min(duration, before + dt));
     const smooth = THREE.MathUtils.smoothstep;
     const end = Math.min(duration, this.skipAt + 0.2);
     this.active = t < end;
-    this.cover = smooth(t, this.final ? 2 : 2.05, duration);
-    if (this.skipAt < duration) this.cover = Math.max(this.cover, smooth(t, this.skipAt, end));
-    this.stepSound =
-      t < (this.final ? duration : 2.5) &&
-      Math.floor((before + 0.08) / 0.44) !== Math.floor((t + 0.08) / 0.44);
-    const close = this.final ? Math.min(1.67, end) : 2.21;
-    this.shut = before < close && t >= close;
     if (!this.final) {
-      if (this.framed) return;
-      // Lift clear of the hood before pulling back to the approach tile.
-      const camera = this.camera;
-      const pull = reduced ? 1 : smooth(t, 0.09, 0.62);
-      const rise = reduced ? 1 : smooth(t, 0, 0.19);
-      camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
-      camera.position.lerp(this.start, 1 - pull);
-      camera.position.y =
-        THREE.MathUtils.lerp(this.start.y, this.gate.y + 2.28, rise) - 0.36 * pull;
-      camera.quaternion.slerpQuaternions(this.initial, this.target, pull);
-      camera.fov = THREE.MathUtils.lerp(this.initialFov, 62, pull);
-      camera.updateProjectionMatrix();
-      this.framed = pull === 1;
+      this.shut = before < 1.42 && t >= 1.42;
+      this.descend(t - before, reduced);
       return;
     }
-
+    this.cover = smooth(t, 2, duration);
+    if (this.skipAt < duration) this.cover = Math.max(this.cover, smooth(t, this.skipAt, end));
+    this.stepSound =
+      t < duration && Math.floor((before + 0.08) / 0.44) !== Math.floor((t + 0.08) / 0.44);
+    const close = Math.min(1.67, end);
+    this.shut = before < close && t >= close;
     const enter = smooth(t, 0, 0.36);
     const depth = (6.8 * Math.max(0, t - 0.16)) / (duration - 0.16);
     this.camera.position

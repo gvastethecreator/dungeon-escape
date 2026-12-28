@@ -68,13 +68,20 @@ describe("ThreeResourceDisposer", () => {
     const geometry = catalog.borrowGeometry("borrowed", () => new THREE.BoxGeometry());
     const material = new THREE.MeshBasicMaterial();
     const root = new THREE.Group();
-    root.add(new THREE.Mesh(geometry, material));
+    const batch = new THREE.InstancedMesh(geometry, material, 2);
+    root.add(batch);
+    let batchDisposals = 0;
+    batch.addEventListener("dispose", () => (batchDisposals += 1));
     let geometryDisposals = 0;
     let materialDisposals = 0;
     geometry.addEventListener("dispose", () => (geometryDisposals += 1));
     material.addEventListener("dispose", () => (materialDisposals += 1));
 
-    new ThreeResourceDisposer((candidate) => catalog.ownsGeometry(candidate)).dispose(root);
+    const disposer = new ThreeResourceDisposer((candidate) => catalog.ownsGeometry(candidate));
+    disposer.dispose(root);
+    disposer.dispose(batch);
+
+    expect(batchDisposals).toBe(1);
 
     expect(geometryDisposals).toBe(0);
     expect(materialDisposals).toBe(1);

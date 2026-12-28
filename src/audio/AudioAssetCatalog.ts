@@ -28,7 +28,7 @@ export type AudioCue =
   | "torch"
   | "gate";
 
-export type AudioGroup = "sfx" | "ui" | "ambience" | "threat" | "music";
+export type AudioGroup = "sfx" | "voice" | "ui" | "ambience" | "threat" | "music";
 
 export const BIOME_AUDIO_KEYS = [
   "ancient",
@@ -277,7 +277,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   ...Object.fromEntries(
     [...shotgunLines, ...phoenixLines, ...mapLines].map((id) => [
       id,
-      { file: id + ".opus", group: "sfx" as const, gain: 0.52 },
+      { file: id + ".opus", group: "voice" as const, gain: 0.52 },
     ]),
   ),
   "torch-crackle": {
@@ -514,6 +514,7 @@ const CUE_ASSETS: Readonly<Record<Exclude<AudioCue, "step" | "pickup">, AudioAss
 const GROUP_LEVELS: Readonly<Record<AudioGroup, number>> = {
   ambience: 0.52,
   sfx: 0.84,
+  voice: 0.84,
   threat: 0.66,
   ui: 0.28,
   music: 0.288,

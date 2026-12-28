@@ -1,3 +1,5 @@
+import { oakGrain } from "./OakFurniture";
+import { carvedOak } from "./AncientScenery";
 import * as THREE from "three";
 import type { BiomeDecorMaterial } from "./BiomeDecorMaterial";
 import type { DungeonMood } from "../systems/DungeonMood";
@@ -19,8 +21,12 @@ export function weatherChest(
   mood: DungeonMood,
 ) {
   if (source === materials.wood) {
-    finish.color.multiply(new THREE.Color(0xb48767));
-    finish.normalScale.multiplyScalar(1.55);
+    finish.map = finish.emissiveMap = carvedOak.map;
+    finish.normalMap = carvedOak.normalMap;
+    finish.metalnessMap = carvedOak.metalnessMap;
+    finish.roughnessMap = carvedOak.roughnessMap;
+    finish.color.setRGB(0.79, 0.85, 0.94);
+    finish.normalScale.setScalar(1.45);
   } else if (source === materials.iron && mood.id !== "ancient") {
     const dust = new THREE.Color(mood.dustColor);
     finish.color.lerp(dust, 0.32).multiplyScalar(0.52);
@@ -38,6 +44,10 @@ const pinY = 0.087;
 
 export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
   const oak = kit.root.userData.ancientChest;
+  if (!oak)
+    kit.root.traverse((part) => {
+      if (part instanceof THREE.Mesh && part.material === materials.wood) oakGrain(part.geometry);
+    });
   const z = pinZ(kit);
   const straps: PlacedGeometry[] = [];
   const hinge: PlacedGeometry[] = [];
@@ -71,6 +81,18 @@ export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
         position: [0.112 * sign, pinY, z - 0.048],
       },
     );
+    // Drop rings at both carrying ends and a raised, riveted escutcheon.
+    for (const y of [0.22, 0.495]) {
+      const front = oak ? 0.412 : 0.331 + (y - 0.22) * 0.11;
+      straps.push(
+        {
+          geometry: bevelBoxGeometry([0.14, 0.14, 0.048], 0.018),
+          position: [sign * 0.475, y, front],
+          rotation: [0, 0, Math.PI / 4],
+        },
+        { geometry: studGeometry(0.032), position: [sign * 0.475, y, front + 0.024] },
+      );
+    }
     if (oak) {
       straps.push(
         {
@@ -84,6 +106,17 @@ export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
         },
       );
     } else {
+      straps.push(
+        {
+          geometry: new THREE.TorusGeometry(0.109, 0.018, 6, 14),
+          position: [sign * 0.604, 0.318, 0],
+          rotation: [0, Math.PI / 2, 0],
+        },
+        {
+          geometry: bevelBoxGeometry([0.097, 0.093, 0.152], 0.017),
+          position: [sign * 0.582, 0.429, 0],
+        },
+      );
       straps.push({
         geometry: bevelBoxGeometry([0.084, 0.393, 0.047], 0.012),
         position: [x, 0.34, 0.338],

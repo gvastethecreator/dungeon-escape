@@ -74,8 +74,12 @@ export function showPickupFeedback(
 ): void {
   const feedback = projectPickupFeedback(flags);
   if (!feedback.keyId) revealHud(elements.playProgress);
-  elements.pickupFeedbackText.textContent = lootName(feedback.kind, label);
-  elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
+  elements.pickupFeedbackText.textContent = flags.heartFound
+    ? COPY.pickup.abandonedHeart
+    : lootName(feedback.kind, label);
+  elements.pickupFeedbackKicker.textContent = flags.heartFound
+    ? COPY.pickup.permanentHeart
+    : COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
   else delete elements.pickupFeedback.dataset.key;

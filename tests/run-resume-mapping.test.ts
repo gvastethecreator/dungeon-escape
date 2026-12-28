@@ -248,7 +248,7 @@ describe("run resume mapping", () => {
       items: {
         spare: 5,
         load: 0,
-        oil: true,
+        armed: true,
         firstChest: "one",
         bitten: ["two"],
         collected: ["shotgun"],
@@ -262,6 +262,8 @@ describe("run resume mapping", () => {
     const plan = planGateDescentRestore(
       {
         ...domain(),
+        maxHearts: 7,
+        resolve: 120,
         foundKeyIds: ["bone", "iron", "eye", "crown"],
         gateOpen: true,
       },
@@ -270,7 +272,8 @@ describe("run resume mapping", () => {
     );
 
     expect(plan.persistedSession).toEqual({
-      resolve: 63,
+      maxHearts: 7,
+      resolve: 120,
       foundKeyIds: [],
       gateOpen: false,
       runMode: "playing",
@@ -291,7 +294,8 @@ describe("run resume mapping", () => {
     expect(plan.runtimeProgress?.progress).toMatchObject({
       shotgunShells: 0,
       shotgunPumpRemaining: 0,
-      items: { spare: 9, load: 0, oil: true, bitten: [], collected: [] },
+      handTorchRemaining: undefined,
+      items: { spare: 9, load: 0, bitten: [], collected: [] },
     });
     expect(planRunResumeRestore(domain(), local).mapProgress).toEqual(local.mapProgress);
     expect(plan.mapProgress).toEqual({

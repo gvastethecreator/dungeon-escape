@@ -168,6 +168,19 @@ export class KeyFlights {
     point: new T.Vector3(),
   }));
 
+  private following?: (typeof this.flights)[number];
+
+  follow() {
+    // Keep the oldest airborne key through seating, even on rapid pickups.
+    if (this.following?.pickup && this.following.distance > 0.65) return this.following;
+    let current;
+    for (const f of this.flights) {
+      if (f.pickup && f.distance > 0.65 && (!current || f.distance > current.distance)) current = f;
+    }
+    this.following = current;
+    return current;
+  }
+
   clear() {
     this.field = undefined;
     this.reset();
@@ -175,6 +188,7 @@ export class KeyFlights {
 
   reset() {
     for (const f of this.flights) f.pickup = undefined;
+    this.following = undefined;
     this.arrived.clear();
   }
 

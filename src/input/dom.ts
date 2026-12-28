@@ -61,7 +61,7 @@ export function bindDomInput(
     const control = playing() && event.ctrlKey;
     if (control) event.preventDefault();
     if (shouldIgnoreKeyboardEvent(event, playing())) return;
-    if (control && /^(Key[RL]|Digit[123])$/.test(event.code)) return;
+    if (control && /^(KeyL|Digit[123])$/.test(event.code)) return;
     if (mapper.keyDown(event.code, onShortcut)) event.preventDefault();
   };
   const keyUp = (event: KeyboardEvent): void => {

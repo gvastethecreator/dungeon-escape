@@ -29,6 +29,13 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     { tokens: ReturnType<typeof expandBiomeStars>; counts: string }
   >();
 
+  if (!entries.length) {
+    const empty = document.createElement("li");
+    empty.textContent = es
+      ? "Todavía no hay puntajes. Escapá de un mapa para registrar el primero."
+      : "No scores yet. Escape a map to post the first one.";
+    fragment.append(empty);
+  }
   for (const entry of entries) {
     let summary = starSummaries.get(entry.playerName);
     if (!summary) {

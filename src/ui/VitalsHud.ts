@@ -1,3 +1,4 @@
+import { HEART, heartLabel } from "../game/Hearts";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
 import { Heart } from "./Heart";
@@ -16,22 +17,24 @@ export function revealHud(item: HTMLElement): void {
 }
 
 let previous = -1;
+let capacity = 0;
 export function resetVitalsHud(): void {
   previous = -1;
 }
 
-export function showResolve(resolve: number): void {
-  const health = Math.max(0, Math.min(100, resolve));
-  if (health === previous) return;
+export function showResolve(health: number, count: number): void {
+  if (health === previous && capacity === count) return;
+  capacity = count;
   const display = elements.playVitals;
   if (previous >= 0 && health > previous) delete display.dataset.damageKind;
-  heart.setHealth(health, previous < 0);
+  heart.setHealth(health, count, previous < 0);
   if (previous >= 0) revealHud(display);
   previous = health;
   display.classList.toggle("is-low", health <= 30);
-  const value = Math.ceil(health);
+  const value = health / HEART;
+  display.setAttribute("aria-valuemax", String(count));
   display.setAttribute("aria-valuenow", String(value));
   const es = mapLanguage === "es";
   display.setAttribute("aria-label", es ? "Salud" : "Health");
-  display.setAttribute("aria-valuetext", value + (es ? " de salud" : " health"));
+  display.setAttribute("aria-valuetext", heartLabel(health, count, es));
 }

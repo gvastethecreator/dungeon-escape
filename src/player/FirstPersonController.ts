@@ -1,3 +1,4 @@
+import { motionPreference } from "../game/MotionPreference";
 import * as THREE from "three";
 
 import {
@@ -20,7 +21,8 @@ import {
 } from "./CameraMotionProjection";
 import { DISCRETE_ACTIONS, type InputFrame, type DiscreteAction } from "../input";
 import { PACE } from "../game/PaceTuning";
-import { MOBILITY_BOOST_SPEED_MULTIPLIER, MOBILITY_BOOST_STRIDE_RATE } from "../game/MobilityBoost";
+import { advanceStride, footPlanted } from "./WalkCycle";
+import { MOBILITY_BOOST_SPEED_MULTIPLIER } from "../game/MobilityBoost";
 import { SLOW_CURSE_SPEED_MULTIPLIER } from "../game/SlowCurse";
 import {
   createVerticalMotionState,
@@ -162,6 +164,7 @@ export interface ControllerUpdate {
   interactPressed: boolean;
   /** One trigger press, consumed only by an equipped shotgun. */
   firePressed: boolean;
+  reloadPressed: boolean;
   footstep: boolean;
   jumped: boolean;
   wallJumped: boolean;
@@ -210,7 +213,7 @@ export class FirstPersonController {
   readonly domElement: HTMLElement;
   readonly position = new THREE.Vector3();
 
-  private readonly baseFov: number;
+  private baseFov: number;
   private readonly tileSize: number;
   private readonly eyeHeight: number;
   private readonly radius: number;
@@ -218,6 +221,7 @@ export class FirstPersonController {
   private crossingEnemy = false;
   private readonly constrainMovement: ControllerOptions["constrainMovement"];
   private readonly moveSpeed: number;
+  speedScale = 1;
   private readonly sprintMultiplier: number;
   private readonly acceleration: number;
   private readonly deceleration: number;
@@ -297,6 +301,8 @@ export class FirstPersonController {
   /** When > 0, yaw uses this damp response instead of mouse look response. */
   private snapTurnLookResponse = 0;
   private stridePhase = 0;
+  private stepWeight = 0;
+  private limp = 0;
   private elapsed = 0;
   private landingDip = 0;
   /** Smoothed camera roll while strafing (radians, Z in YXZ euler). */
@@ -369,9 +375,7 @@ export class FirstPersonController {
     intents: [],
   };
   /** Cached reduced-motion query (matchMedia per frame is wasteful). */
-  private readonly reducedMotionQuery: MediaQueryList = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  );
+  private readonly reducedMotionQuery = motionPreference;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -444,6 +448,7 @@ export class FirstPersonController {
     this.targetPitch = this.lookPitch;
     this.targetYaw = this.lookYaw;
     this.stridePhase = 0;
+    this.stepWeight = 0;
     this.elapsed = 0;
     this.strafeLean = 0;
     this.euler.set(this.lookPitch, this.lookYaw, 0, "YXZ");
@@ -486,6 +491,7 @@ export class FirstPersonController {
     this.targetYaw = restored.yaw;
     this.targetPitch = restored.pitch;
     this.stridePhase = 0;
+    this.stepWeight = 0;
     this.strafeLean = 0;
     worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
     this.lastCell.x = this.currentCell.x;
@@ -507,6 +513,10 @@ export class FirstPersonController {
     this.solidColliderIndex = new WorldColliderSpatialIndex(this.solidColliders, this.tileSize * 2);
     this.vaultedColliderIds.clear();
     this.activeColliders = [];
+  }
+
+  continueStride(phase: number) {
+    this.stridePhase = phase;
   }
 
   setEnabled(enabled: boolean): void {
@@ -548,11 +558,18 @@ export class FirstPersonController {
     if (knockLen > 14) this.knockVel.multiplyScalar(14 / knockLen);
   }
 
+  setFieldOfView(degrees: number) {
+    this.baseFov = degrees;
+    this.camera.fov = degrees;
+    this.camera.updateProjectionMatrix();
+  }
+
   setCameraMotion(value: number): void {
     this.cameraMotion = THREE.MathUtils.clamp(value, 0, 1);
   }
 
-  setCriticalMovementDrift(value: number): void {
+  setCriticalMovementDrift(value: number, limp = 0): void {
+    this.limp = limp;
     this.criticalMovementDrift = THREE.MathUtils.clamp(value, -0.1, 0.1);
   }
 
@@ -623,6 +640,7 @@ export class FirstPersonController {
         atExit: false,
         interactPressed: false,
         firePressed: false,
+        reloadPressed: false,
         footstep: false,
         jumped: false,
         wallJumped: false,
@@ -638,6 +656,7 @@ export class FirstPersonController {
     if (moveY) intents.push(moveY > 0 ? "forward" : "backward");
     if (moveX) intents.push(moveX > 0 ? "right" : "left");
     for (const action of DISCRETE_ACTIONS) if (actions[action].held) intents.push(action);
+    const previousYaw = this.lookYaw;
     this.targetYaw -= input.lookYaw * this.sensitivityScale;
     this.targetPitch = clampLookPitch(this.targetPitch + input.lookPitch * this.sensitivityScale);
     const snapTurnDirection =
@@ -674,6 +693,7 @@ export class FirstPersonController {
       }
     }
     this.lookPitch = this.targetPitch;
+    this.cameraMotionInput.turnRate = (this.lookYaw - previousYaw) / Math.max(0.001, delta);
 
     const hasIntent = moveY !== 0 || moveX !== 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
@@ -715,7 +735,14 @@ export class FirstPersonController {
     const landed = (verticalEvents & VERTICAL_EVENT.landed) !== 0;
     const hitCeiling = (verticalEvents & VERTICAL_EVENT.hitCeiling) !== 0;
     if (landed) {
-      this.landingDip = -Math.min(0.085, this.verticalState.landingSpeed * 0.009);
+      this.landingDip = -Math.min(0.125, this.verticalState.landingSpeed * 0.018);
+    } else if (jumped) {
+      this.landingDip = wallJump.jumped ? -0.094 : -0.051;
+      if (wallJump.jumped) {
+        const { usedNormalX, usedNormalZ } = this.wallJumpState;
+        const side = usedNormalX * Math.cos(this.lookYaw) - usedNormalZ * Math.sin(this.lookYaw);
+        this.strafeLean = side * 0.062 * this.cameraMotion;
+      }
     }
     this.position.y = this.verticalState.y;
     // Foot skin: slightly above true sole so floor-flush collider tops clear mid-jump.
@@ -752,6 +779,7 @@ export class FirstPersonController {
     }
     const walkSpeed =
       this.moveSpeed *
+      this.speedScale *
       this.surfaceSpeedScale *
       (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
       (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1);
@@ -943,14 +971,24 @@ export class FirstPersonController {
         launch.exitRemaining = 0;
     }
 
-    const strideLength =
-      (this.running ? 2.08 : 1.76) * (this.mobilityBoostActive ? MOBILITY_BOOST_STRIDE_RATE : 1);
     const groundedTravel =
       this.verticalState.grounded && !landed && !this.slideSpeed && !dashing ? movedDistance : 0;
-    const previousStep = Math.floor(this.stridePhase / Math.PI);
-    const steps = Math.min(groundedTravel / strideLength, delta * 4.8);
-    this.stridePhase += steps * Math.PI;
-    const footstep = Math.floor(this.stridePhase / Math.PI) > previousStep;
+    const previous = this.stridePhase;
+    this.stridePhase = advanceStride(
+      previous,
+      groundedTravel,
+      delta,
+      this.running,
+      this.mobilityBoostActive,
+      this.limp,
+    );
+    const footstep = footPlanted(previous, this.stridePhase);
+    // Only the body settles after braking. Never ease the controls or the aim.
+    const effort = Math.min(1, groundedTravel / Math.max(0.001, delta * this.moveSpeed));
+    const weight = effort * (this.running ? 1.25 : 1) * (1 - this.slideDepth * 0.48);
+    this.stepWeight = THREE.MathUtils.damp(this.stepWeight, weight, weight ? 14 : 11, delta);
+    this.cameraMotionInput.stepWeight = this.stepWeight;
+    this.cameraMotionInput.limp = this.limp;
     this.syncCameraTransform(delta, movedDistance > 0.0001, sprinting);
 
     const cell = worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
@@ -970,6 +1008,7 @@ export class FirstPersonController {
       atExit: cell.x === this.dungeon.exit.x && cell.y === this.dungeon.exit.y,
       interactPressed,
       firePressed,
+      reloadPressed: actions.reload.pressed,
       footstep,
       jumped,
       wallJumped: wallJump.jumped,

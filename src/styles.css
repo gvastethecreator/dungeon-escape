@@ -1420,16 +1420,7 @@ body {
   padding: 46px 52px;
   text-align: center;
 }
-:is(
-  .welcome-home,
-  .welcome-profile,
-  .welcome-biome-picker,
-  .welcome-leaderboard.is-expanded,
-  [data-engine-mode="play"] .options-card,
-  .end-card,
-  .map-panel.is-expanded,
-  .folding-plan
-)::before {
+:is(.map-panel.is-expanded, .folding-plan)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -1440,8 +1431,6 @@ body {
   filter: var(--old-metal) drop-shadow(0 8px 8px #000a);
   pointer-events: none;
 }
-.relic-wings:before,
-.relic-wings:after,
 .relic-crest {
   position: absolute;
   pointer-events: none;
@@ -1449,19 +1438,6 @@ body {
   filter: drop-shadow(0 4px 1px #000);
   z-index: 2;
   content: "";
-}
-.relic-wings:before,
-.relic-wings:after {
-  background: url("/assets/ui/relicario/wing.webp") center/contain no-repeat;
-  width: 95px;
-  height: 84px;
-  top: -23px;
-  left: -39px;
-}
-.relic-wings:after {
-  left: auto;
-  right: -39px;
-  scale: -1 1;
 }
 .relic-crest {
   background: url("/assets/ui/relicario/crest.webp") center/contain no-repeat;
@@ -1893,7 +1869,7 @@ body {
   background: url("/assets/ui/relicario/lock.webp") center/contain no-repeat;
   filter: drop-shadow(0 2px 3px black);
 }
-/* Hall of escapes */
+/* Leaderboard */
 .welcome-leaderboard {
   position: absolute;
   bottom: 36px;
@@ -2125,10 +2101,10 @@ body {
   position: absolute;
   bottom: 0;
   left: 0;
-  width: 80px;
-  height: 88px;
-  object-fit: cover;
-  object-position: top;
+  width: min(728px, 56%);
+  height: auto;
+  pointer-events: none;
+  translate: 0 24%;
   image-rendering: pixelated;
   opacity: 0.93;
 }
@@ -2363,21 +2339,16 @@ body {
   gap: 4px;
   align-items: center;
 }
-.oil-reserve {
-  display: none;
-  font: 22px var(--font-gothic);
-  color: var(--gold);
-}
-.inventory.has-oil .oil-reserve {
-  display: block;
+[data-shotgun="true"] #shotgun-value[data-rounds="0"]:before {
+  color: #ff8660;
 }
 #shotgun-value[data-rounds="0"] i {
   display: none;
 }
-#shotgun-value:not([data-spare="0"]):after {
-  content: "+" attr(data-spare);
+#shotgun-value:after {
+  content: "/ " attr(data-spare);
   color: #dfc697;
-  font-size: 0.72em;
+  font-size: 0.89em;
   margin-left: 4px;
 }
 [data-shotgun="false"] #shotgun-value:before {
@@ -2559,7 +2530,6 @@ kbd {
   grid-column: 1 / -1;
   text-align: center;
 }
-.pickup-feedback[data-kind="oil"],
 .pickup-feedback[data-kind="hand-torch"] {
   --token: url("/assets/ui/relicario/torch.webp");
 }
@@ -2578,8 +2548,7 @@ kbd {
   :is(.mode-switcher, .record-panel, .options-status, .display-post-fx-launch),
 [data-local-dev-tools="false"] .record-panel,
 [data-local-dev-tools="false"] .mode-switcher,
-.app-shell:not([data-engine-mode="play"])
-  :is(.pause-only, .relic-wings, .relic-crest):is(.options-menu *) {
+.app-shell:not([data-engine-mode="play"]) :is(.pause-only, .relic-crest):is(.options-menu *) {
   display: none;
 }
 [data-engine-mode="play"] .options-menu {
@@ -2877,10 +2846,6 @@ kbd {
 .end-overlay[data-end="dead"] .end-card {
   width: 808px;
 }
-.end-overlay[data-end="dead"] .end-card:before {
-  border-image: none;
-  background: none;
-}
 .end-overlay[data-end="dead"] .end-card:after {
   display: none;
 }
@@ -2888,18 +2853,6 @@ kbd {
   font-size: 88px;
   color: #e96554;
   text-shadow: 0 3px #240d0b;
-}
-[data-end="dead"] .relic-wings:before,
-[data-end="dead"] .relic-wings:after {
-  width: 122px;
-  height: 160px;
-  top: 21%;
-  left: -107px;
-  background-image: url("/assets/ui/relicario/gargoyle.webp");
-}
-[data-end="dead"] .relic-wings:after {
-  left: auto;
-  right: -107px;
 }
 [data-end="dead"] .end-summary:before {
   content: "";
@@ -3262,8 +3215,6 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 }
 .iron-sign:after,
 .relic-crest,
-.relic-wings:before,
-.relic-wings:after,
 .end-card:after,
 .welcome-player__edit,
 .welcome-music-toggle__label,
@@ -3304,7 +3255,6 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 :is(.welcome-screen, .options-menu, .end-overlay, .uc, .play-hud) button:enabled {
   cursor: var(--ash-cursor);
 }
-[data-end="won"] .relic-wings,
 .end-card:not(:has(#end-details[aria-expanded="true"])) :is(.end-treasure, #end-leaderboard-delta) {
   display: none;
 }
@@ -3355,4 +3305,29 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
   background: #503828;
   border: 1px solid #bd996d;
   cursor: pointer;
+}
+
+.key-camera {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-image: url("/assets/ui/relicario/rail.webp") 12 / 10px repeat;
+  box-shadow:
+    inset 0 0 12px #130c06,
+    0 3px 9px #0009;
+}
+
+.loading-delay {
+  position: fixed;
+  inset: auto auto 5vh 50%;
+  transform: translateX(-50%);
+  z-index: 2147483646;
+  pointer-events: none;
+  padding: 0.45em 0.9em;
+  max-width: 90vw;
+  background: #100d09ed;
+  color: #f3ddb6;
+  border: 1px solid #856a45;
+  font: 16px/1.4 system-ui;
+  overflow-wrap: anywhere;
 }

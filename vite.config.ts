@@ -46,6 +46,13 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
+    define: {
+      "import.meta.env.DUNGEON_DEBUG": JSON.stringify(
+        process.env.DUNGEON_DEBUG === undefined
+          ? mode === "development" || codeVerification
+          : process.env.DUNGEON_DEBUG === "1",
+      ),
+    },
     plugins: [localLeaderboardApi(), runtimeAssets],
     worker: {
       format: "es",

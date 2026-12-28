@@ -43,7 +43,7 @@ export class CloseLightMaterial extends THREE.MeshStandardMaterial {
   constructor(params?: THREE.MeshStandardMaterialParameters) {
     super(params);
     // Allow small painted details to catch more firelight than the broad
-    // planes of a chest, particularly on dark oil jars and shell cases.
+    // planes of a chest, particularly on dark shell cases.
     softenCloseLight(this, new THREE.Uniform(1 / 10));
   }
 }

@@ -278,14 +278,14 @@ describe("model QA lab", () => {
       expect(metrics.geometries).toBeGreaterThan(0);
       expect(metrics.materials).toBeGreaterThan(0);
       if (id === "luminous-ward") {
-        // Both faces of the sun are forged in one mesh with baked facet colours.
+        // Both faces of the reduced Meshy sculpt share one baked atlas.
         const sun = root.getObjectByName("Sun medallion") as THREE.Mesh<
           THREE.BufferGeometry,
           THREE.MeshBasicMaterial
         >;
         const colors = sun.geometry.getAttribute("color");
-        expect(metrics.textures).toBe(0);
-        expect(metrics.triangles).toBe(2288);
+        expect(metrics.textures).toBe(1);
+        expect(metrics.triangles).toBe(2548);
         expect(sun.material.vertexColors).toBe(true);
         expect(colors.count).toBe(sun.geometry.getAttribute("position").count);
         expect(colors.itemSize).toBe(3);

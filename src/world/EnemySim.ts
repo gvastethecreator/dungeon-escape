@@ -1,3 +1,4 @@
+import { HALF_HEART, HEART } from "../game/Hearts";
 import {
   canOccupy,
   overlapsWorldCollider,
@@ -90,6 +91,7 @@ export interface EnemySimResult {
   knockZ: number;
   knockHits: number;
   attacker: EnemySimBody | null;
+  nearMiss?: EnemySimBody;
 }
 
 /** Idle combat receipt. Callers may mutate `nearestThreat` on a private copy. */
@@ -103,6 +105,7 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
 };
 
 export interface EnemySimContext {
+  ignorePlayer?: boolean;
   aim?: Point;
   onTell?: (enemy: EnemySimBody) => void;
   path?: EnemyPathField;
@@ -203,6 +206,11 @@ export function spiderPounceHeight(
   if (distance <= attackRange * 0.9 || distance > 12) return 0;
   const t = (spiderBeat(elapsed, phase, behavior, elite) - 0.38) / 0.56;
   return t > 0 && t < 1 ? 1.2 * t * (1 - t) : 0;
+}
+
+// Keep heavy rushes (24+ resolve) distinct from slower one-heart strikes.
+function strikeDamage(power: number) {
+  return power >= 24 ? HEART + HALF_HEART : power >= 15 ? HEART : HALF_HEART;
 }
 
 function resolveSimArchetype(kind: EnemyKind, ctx: EnemySimContext): EnemyArchetype {
@@ -433,7 +441,7 @@ type Point = { x: number; z: number };
 
 /** Fixed spatial grid of active bodies. Each body occurs once. */
 export class Neighbours {
-  sandalImpact = 0;
+  pushImpact = 0;
   // Keep a crossing until the two footprints separate, even on the way down.
   private readonly crossed = new Set<EnemySimBody>();
   private exitX = 1;
@@ -476,7 +484,7 @@ export class Neighbours {
     eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
     sandals = false,
   ): boolean {
-    this.sandalImpact = 0;
+    this.pushImpact = 0;
     const radius = PACE.body.playerDistance;
     const travel = Math.hypot(end.x - start.x, end.z - start.z);
     if (travel > 0) {
@@ -566,10 +574,11 @@ export class Neighbours {
               this.exitZ * 1.35 + this.exitX * sign,
               "sandals",
             );
-            this.sandalImpact = Math.max(this.sandalImpact, small ? 0.14 : 0.21);
+            this.pushImpact = Math.max(this.pushImpact, small ? 0.14 : 0.21);
             continue;
           }
         } else if (push && (push !== "run" || bodySize(body.kind) === "small")) {
+          this.pushImpact = Math.max(this.pushImpact, push === "run" ? 0.15 : 0.32);
           if (push === "slide" && bodySize(body.kind) === "large") {
             pushEnemy(body, 0, 0, 0, 0, push);
             body.air = 0;
@@ -703,6 +712,7 @@ export function tickEnemySim(
   let knockZ = 0;
   let knockHits = 0;
   let attacker: EnemySimBody | null = null;
+  let nearMiss: EnemySimBody | undefined;
   let attackerDistance = Number.POSITIVE_INFINITY;
   const { delta, elapsed, player, dungeon, solidColliders, tileSize } = ctx;
   const repelRadius = Math.max(0, ctx.repelRadius ?? 0);
@@ -734,7 +744,7 @@ export function tickEnemySim(
       )
         enemy.sandalAge = undefined;
     }
-    const pursuing = enemy.pursuer?.active;
+    const pursuing = !ctx.ignorePlayer && enemy.pursuer?.active;
     if (isEnemyStaggered(enemy)) {
       const startX = enemy.position.x;
       const startZ = enemy.position.z;
@@ -839,7 +849,7 @@ export function tickEnemySim(
     let travelled = 0;
     const elite = !!pursuing;
     const perceived = distance / detectionRangeMultiplier;
-    const inRange = perceived <= archetype.detectionRange;
+    const inRange = !ctx.ignorePlayer && perceived <= archetype.detectionRange;
     const hunter = enemy.kind === "ratling" || enemy.kind === "carrion-stalker";
     const h = (enemy.hunt ??= new Hunt(enemy.position, player));
     h.gather = 0;
@@ -878,7 +888,7 @@ export function tickEnemySim(
       h.lastZ = player.z;
       h.memory = hunter ? 3.2 : 1.1;
     } else h.memory = Math.max(0, h.memory - delta);
-    const active = elite || seen || hears || h.memory > 0;
+    const active = !ctx.ignorePlayer && (elite || seen || hears || h.memory > 0);
     const returning =
       home && Math.hypot(h.homeX - enemy.position.x, h.homeZ - enemy.position.z) > 0.15;
     h.notice = repelActive || returning ? 0 : Math.max(0, h.notice - delta);
@@ -1094,6 +1104,7 @@ export function tickEnemySim(
 
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =
+      !ctx.ignorePlayer &&
       (!pursuing || pursuitMove.canStrike) &&
       (!charger ||
         !h.locked ||
@@ -1107,12 +1118,10 @@ export function tickEnemySim(
       (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize)) &&
       (!ctx.path || ctx.path.clearance.clear(enemy.position, player.x, player.z, 0));
     // The first half of the attack is a committed windup; the second is recovery.
-    if (
-      previousAttackPulse > ATTACK_STRIKE_PULSE &&
-      enemy.attackPulse <= ATTACK_STRIKE_PULSE &&
-      canStrike
-    ) {
-      damage += archetype.damage;
+    const strike =
+      previousAttackPulse > ATTACK_STRIKE_PULSE && enemy.attackPulse <= ATTACK_STRIKE_PULSE;
+    if (strike && canStrike) {
+      damage += strikeDamage(archetype.damage);
       const push = knockbackAwayFrom(player.x, player.z, enemy.position.x, enemy.position.z);
       knockX += push.x;
       knockZ += push.z;
@@ -1121,14 +1130,28 @@ export function tickEnemySim(
         attacker = enemy;
         attackerDistance = distance;
       }
+    } else if (
+      strike &&
+      !repelActive &&
+      enemy.phaseVisibility >= 0.82 &&
+      distance < archetype.attackRange + 0.88 &&
+      (distance >= archetype.attackRange ||
+        !enemyStrikesPlayerVertically(player.y, enemy, eyeHeight)) &&
+      (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize)) &&
+      (!ctx.path || ctx.path.clearance.clear(enemy.position, player.x, player.z, 0))
+    ) {
+      nearMiss = enemy;
     }
     if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
-      enemy.hitCooldown = archetype.attackCooldown;
+      // Compensate sustained damage without turning a heavy rush into a slow attack.
+      const ratio = strikeDamage(archetype.damage) / archetype.damage;
+      enemy.hitCooldown =
+        archetype.attackCooldown * Math.min(archetype.damage >= 24 ? 1.12 : 1.5, ratio);
       enemy.attackPulse = 1;
       ctx.onTell?.(enemy);
       if (charger) h.resetCharge();
     }
   }
 
-  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker };
+  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker, nearMiss };
 }

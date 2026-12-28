@@ -1,5 +1,4 @@
 import { response } from "../world/PowerReactions";
-import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
 import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
 import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
@@ -246,7 +245,7 @@ export class PowerMoment {
     track(omens, 0, at("gloom-curse"), GLOOM_CURSE_DURATION_SECONDS, w.gloomCurseRemaining);
 
     track(omens, 2, at("clarity"), FOG_CLEAR_DURATION_SECONDS, w.fogClearRemaining);
-    track(omens, 3, at("hand-torch"), HAND_TORCH_DURATION_SECONDS, w.handTorchRemaining);
+    track(omens, 3, at("hand-torch"), w.handTorchDuration, w.handTorchRemaining);
     track(objects, 0, at("resolve"), 0.92);
     track(objects, 1, at("map"), 5);
     if (pickup?.kind === "map") {

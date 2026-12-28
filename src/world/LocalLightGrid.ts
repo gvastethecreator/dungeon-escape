@@ -51,12 +51,12 @@ const distantBounce: Record<DungeonMoodId, number> = {
 export class LocalLightGrid {
   volume?: LightVolume;
   private readonly data = new Uint8ClampedArray(SIZE * SIZE * 4);
+  private readonly prior = new Uint8ClampedArray(this.data.length);
   readonly map = new THREE.DataTexture(new Uint8Array(this.data.buffer), SIZE, SIZE);
   private readonly sheen = new Uint8ClampedArray(SIZE * SIZE * 4);
   readonly reflection = new THREE.DataTexture(new Uint8Array(this.sheen.buffer), SIZE, SIZE);
   readonly transform = new THREE.Vector3(0, 0, 1 / EXTENT);
   private readonly color = new THREE.Color();
-  private readonly gaze = new THREE.Vector3();
   private readonly grip = new THREE.Color();
   private readonly muzzle = new THREE.Color(0xffa34e);
   private readonly position = new THREE.Vector3();
@@ -69,6 +69,15 @@ export class LocalLightGrid {
   private readonly shaftColumns = new Float64Array(SIZE);
   private readonly columns = new Int32Array(SIZE);
   private readonly mask = new Uint8Array(SIZE * SIZE * 4);
+  private readonly candidates = this.pool.map(() => ({
+    position: new THREE.Vector3(),
+    color: new THREE.Color(),
+    intensity: 0,
+    distance: 0,
+  }));
+  private readonly fade = new Float32Array(this.pool.length);
+  private readonly claimed = new Uint8Array(this.pool.length);
+  private previousTime = -1;
   private readonly ranks = new Float32Array(this.pool.length);
   private readonly sample = { x: 0, z: 0 };
   private hand?: THREE.Vector3Like;
@@ -88,6 +97,9 @@ export class LocalLightGrid {
     this.escape = undefined;
     if (this.volume) this.volume.lights.length = 0;
     this.enabled = false;
+    this.previousTime = -1;
+    this.fade.fill(0);
+    for (const light of this.pool) light.intensity = 0;
     this.transform.x = Number.MAX_SAFE_INTEGER;
     this.sources.length = 0;
     this.nearbyBeams.length = 0;
@@ -431,11 +443,90 @@ export class LocalLightGrid {
       if (this.ranks[i]! < this.ranks[weakest]!) weakest = i;
     if (score <= this.ranks[weakest]!) return;
     this.ranks[weakest] = score;
-    const light = this.pool[weakest]!;
+    const light = this.candidates[weakest]!;
     light.distance = radius;
     light.position.copy(p);
     light.color.copy(this.color);
     light.intensity = power;
+  }
+
+  // Keep a pool slot on the same emitter while rankings change. Release its
+  // light at the old position before admitting a replacement at zero energy.
+  private settleLights(time: number) {
+    const initial = this.previousTime < 0;
+    const step = initial ? 1 : THREE.MathUtils.clamp((time - this.previousTime) * 5, 0, 0.16);
+    this.previousTime = time;
+    this.claimed.fill(0);
+    for (let i = 0; i < this.pool.length; i++) {
+      if (!this.fade[i]) continue;
+      const lamp = this.pool[i]!;
+      let best = -1,
+        error = 0.45 ** 2;
+      for (let j = 0; j < this.pool.length; j++) {
+        const next = this.candidates[j]!;
+        if (!this.ranks[j] || this.claimed[j] || next.distance !== lamp.distance) continue;
+        const d = next.position.distanceToSquared(lamp.position);
+        if (d < error) {
+          error = d;
+          best = j;
+        }
+      }
+      if (best >= 0) {
+        this.claimed[best] = 1;
+        this.placeLight(i, best, step);
+      } else {
+        const old = this.fade[i]!;
+        const fade = Math.max(0, old - step);
+        lamp.intensity *=
+          THREE.MathUtils.smootherstep(fade, 0, 1) / THREE.MathUtils.smootherstep(old, 0, 1);
+        this.fade[i] = fade;
+      }
+    }
+    for (let i = 0; i < this.pool.length; i++) {
+      if (this.fade[i]) continue;
+      let best = -1;
+      for (let j = 0; j < this.pool.length; j++)
+        if (!this.claimed[j] && this.ranks[j] && (best < 0 || this.ranks[j]! > this.ranks[best]!))
+          best = j;
+      if (best < 0) break;
+      this.claimed[best] = 1;
+      this.placeLight(i, best, initial ? 1 : Math.min(step, 0.02));
+    }
+  }
+
+  private placeLight(slot: number, index: number, step: number) {
+    const lamp = this.pool[slot]!;
+    const next = this.candidates[index]!;
+    const fade = Math.min(1, this.fade[slot]! + step);
+    this.fade[slot] = fade;
+    lamp.position.copy(next.position);
+    lamp.color.copy(next.color);
+    lamp.distance = next.distance;
+    lamp.intensity = next.intensity * THREE.MathUtils.smootherstep(fade, 0, 1);
+  }
+
+  // The hand crossing a jamb can uncover an entire tile of receivers.
+  // Limit that change in approximate display space, matching texels by
+  // world position as the grid scrolls. Never filter the wall mask.
+  private settleSpill(dx: number, dz: number, time: number) {
+    const step = THREE.MathUtils.clamp((time - this.previousTime) * 65, 0.8, 1.5);
+    const shift = (dx + dz * SIZE) * 4;
+    const end = Math.min(SIZE - 1, SIZE - 1 - dx);
+    const bottom = Math.min(SIZE - 1, SIZE - 1 - dz);
+    for (let z = Math.max(1, 1 - dz); z < bottom; z++) {
+      const limit = (z * SIZE + end) * 4;
+      for (let i = (z * SIZE + Math.max(1, 1 - dx)) * 4; i < limit; i += 4) {
+        if (this.data[i + 3] === 255) continue;
+        for (let channel = i; channel < i + 3; channel++) {
+          const old = this.prior[channel + shift]!;
+          const next = this.data[channel]!;
+          if (Math.abs(next - old) <= 1) continue;
+          const change = 2 * step * Math.sqrt(old);
+          this.data[channel] =
+            next > old ? Math.min(next, old + change + 1) : Math.max(next, old - change);
+        }
+      }
+    }
   }
 
   // Project the virtual source below the floor onto the viewing ray. Ripple
@@ -498,29 +589,21 @@ export class LocalLightGrid {
     mirrorRemaining = 0,
     gate: THREE.Group | null = null,
     camera?: THREE.PerspectiveCamera,
-    sun?: { position: THREE.Vector3; radiance: number } | null,
+    sun?: { light: THREE.Vector3; radiance: number } | null,
     aura?: HeroAura,
   ): void {
     if (!this.enabled) return;
-    if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    // Keep the office gate and the far lip of the ice passage inside
-    // the moving grid without enlarging either texture.
-    const lead = camera
-      ? this.mood === "backrooms"
-        ? tile
-        : this.mood === "frost"
-          ? 2 * tile
-          : 0
-      : 0;
-    const left = Math.floor((viewer.x + lead * this.gaze.x) / STEP) * STEP - EXTENT / 2;
-    const top = Math.floor((viewer.z + lead * this.gaze.z) / STEP) * STEP - EXTENT / 2;
+    // Keep the same lit cells resident for every yaw, even on a half-turn.
+    const left = Math.floor(viewer.x / STEP) * STEP - EXTENT / 2;
+    const top = Math.floor(viewer.z / STEP) * STEP - EXTENT / 2;
+    const dx = Math.round((left - this.transform.x) / STEP);
+    const dz = Math.round((top - this.transform.y) / STEP);
     const moved = this.transform.x !== left || this.transform.y !== top;
     if (moved) {
       this.transform.set(left, top, 1 / EXTENT);
       this.rebuildMask(dungeon, tile);
     }
     this.ranks.fill(0);
-    for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
     this.escape?.update(gate, viewer, time, reduced, moved, this.transform, this.data);
     const reflective = surfaceResponse[this.mood].gain > 0;
@@ -545,12 +628,11 @@ export class LocalLightGrid {
       this.spill(dungeon, tile, aura.origin, 2.8, 3.6 * aura.light);
     }
     if (sun && sun.radiance > 0) {
-      const p = this.position.copy(sun.position);
-      p.y += 0.76;
-      this.color.setHex(0xffcd60);
-      this.spill(dungeon, tile, p, 3.8, 16 * sun.radiance);
-      this.local(p, 9 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z));
-      air?.add(p, this.color, 0.46 * sun.radiance, 1.7, 0);
+      const p = sun.light;
+      this.color.setHex(0xffc778);
+      this.spill(dungeon, tile, p, 5.3, 32 * sun.radiance);
+      this.local(p, 28 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z), 5.6);
+      air?.add(p, this.color, 0.72 * sun.radiance, 1.48, 2.4 * sun.radiance, 3.4);
     }
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
@@ -795,7 +877,7 @@ export class LocalLightGrid {
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
         const fade =
-          this.mood === "ancient"
+          this.mood === "ancient" && !item.luminousWardSignal
             ? THREE.MathUtils.smoothstep(item.revealTime, 0.06, 0.24) *
               (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.34, CHEST_REVEAL_SECONDS + 0.18))
             : item.collected
@@ -852,6 +934,14 @@ export class LocalLightGrid {
       if (d2 > 100) continue;
       const [tint, strength] = lightForPickup(pickup.kind);
       this.color.setHex(tint);
+      if (pickup.luminousWardSignal && hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        this.spill(dungeon, tile, p, 2.1, pickup.reserved ? 4 : 6.5);
+        this.position.copy(p);
+        this.position.y += 0.31;
+        this.local(this.position, pickup.reserved ? 1.9 : 2.35, Math.sqrt(d2));
+        if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.24, 0.09);
+        continue;
+      }
       if (pickup.reserved && (this.mood === "ancient" || pickup.shotgunSignal)) {
         this.spill(dungeon, tile, p, 1.12, strength * 0.23);
         continue;
@@ -1043,7 +1133,6 @@ export class LocalLightGrid {
     const power = Math.max(torch, muzzleFlash);
     if (power > 0) {
       this.color.setHex(torchTint(this.mood, 0xff7725));
-      // Match the warm flash on props even when carrying a blue flame.
       if (muzzleFlash > 0)
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
       this.grip.copy(this.color);
@@ -1082,19 +1171,10 @@ export class LocalLightGrid {
         const d2 = (p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2;
         const rimInFog = dense && corner.rim;
         if (d2 >= (rimInFog ? rimReach ** 2 : 256)) continue;
-        // The whole pool is behind the camera, even allowing a texel at the edge.
-        if (
-          camera &&
-          (p.x - viewer.x) * this.gaze.x + (p.z - viewer.z) * this.gaze.z < (rimInFog ? -8 : -6.6)
-        )
-          continue;
         const distance = Math.sqrt(d2);
         if (corner.passage) {
           const cold = this.mood === "frost" || this.mood === "sunken";
           const exposed = hasGridLineOfSight(dungeon, viewer, p, tile);
-          // Keep a short return around a bend, without rasterizing pools
-          // hidden behind the walls of adjacent rooms.
-          if (cold && !exposed && distance > 5.5) continue;
           // Keep a narrow return on the jamb past the pool of direct light.
           const gain = 1 - THREE.MathUtils.smoothstep(distance, cold ? 7 : 11, 16);
           const far = THREE.MathUtils.smoothstep(distance, 8, 14);
@@ -1179,7 +1259,7 @@ export class LocalLightGrid {
           tile,
           p,
           3.65 + far * 2.3 - deep * 1.2,
-          (7.2 + far * 29 + deep * 69) * bounce * fill,
+          (4.1 + far * 12 + deep * 22) * bounce * fill,
           corner.fracture ? 2.55 : 4,
           undefined,
           viewer,
@@ -1210,6 +1290,10 @@ export class LocalLightGrid {
           this.reflect(viewer, p, this.color, 0.31 * gain, 0.52, 1.95);
         if (corner.overhead) air?.add(p, this.color, 0.034 * gain * fill, 0.72, 0, 2.3, 2.45, 0.33);
       }
+    if (this.previousTime >= 0 && time > this.previousTime && !muzzleFlash)
+      this.settleSpill(dx, dz, time);
+    this.prior.set(this.data);
+    this.settleLights(time);
     if (reflective) {
       if (power > 0) {
         // The bulb is at the grip. Its elongated footprint follows the forward
@@ -1232,7 +1316,7 @@ export class LocalLightGrid {
         );
       }
       for (const lamp of this.pool)
-        if (lamp.intensity > 0.65)
+        if (lamp.intensity > 0.01)
           this.reflect(
             viewer,
             lamp.position,
