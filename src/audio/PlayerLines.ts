@@ -30,7 +30,6 @@ const pickups = {
   "annihilation-pulse": lines(60, 2),
   "phoenix-egg": lines(62, 2),
   "hand-torch": lines(64, 2),
-  oil: lines(66, 1),
   map: lines(67, 1),
 };
 const moments = {

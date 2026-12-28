@@ -2363,14 +2363,6 @@ body {
   gap: 4px;
   align-items: center;
 }
-.oil-reserve {
-  display: none;
-  font: 22px var(--font-gothic);
-  color: var(--gold);
-}
-.inventory.has-oil .oil-reserve {
-  display: block;
-}
 [data-shotgun="true"] #shotgun-value[data-rounds="0"]:before {
   color: #ff8660;
 }
@@ -2562,7 +2554,6 @@ kbd {
   grid-column: 1 / -1;
   text-align: center;
 }
-.pickup-feedback[data-kind="oil"],
 .pickup-feedback[data-kind="hand-torch"] {
   --token: url("/assets/ui/relicario/torch.webp");
 }

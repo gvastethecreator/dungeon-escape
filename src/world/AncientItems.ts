@@ -35,7 +35,7 @@ function instance(kind: AncientItem, name: string) {
   } else {
     mesh.material = source.material.clone();
     mesh.material.emissiveMap = mesh.material.map;
-    mesh.material.emissive.setScalar(kind === "oil" || kind === "shell-box" ? 4.2 : 0.95);
+    mesh.material.emissive.setScalar(kind === "shell-box" ? 4.2 : 0.95);
   }
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;

@@ -374,7 +374,7 @@ describe("shotgun", () => {
     expect(tryFireShotgun(gun)).toBe(false);
     tickShotgun(gun, 0.47);
     expect([gun.shells, gun.spare]).toEqual([1, 0]);
-    for (let i = 0; i < 4; i++) applyPickupToRunPowers(powers, "shell-box");
+    for (let i = 0; i < 5; i++) applyPickupToRunPowers(powers, "shell-box");
     expect(gun.spare).toBe(17);
   });
 

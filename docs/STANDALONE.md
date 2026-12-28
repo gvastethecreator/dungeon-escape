@@ -39,8 +39,8 @@ The runner supplies the final ankle poses. `HeroAura` shares one depth-tested me
 | Time freeze        | Eyes and room       | Frost closes in from the periphery. Ice coats stone and creatures, then thaws.                       |
 | Mirror curse       | Eyes                | Silver pools at the rim of the reflected view and cracks before release.                             |
 | Clarity            | Eyes and room       | Water refracts at the edges as distant detail comes into focus.                                      |
-| Torch and oil      | Hand and room       | The flame and its light follow the grip until the fuel runs out.                                     |
-| Shotgun and shells | Hands and impact    | Recoil, flash, ejection and debris follow the weapon and its hit.                                    |
+| Torch              | Hand and room       | Start each map with 30 seconds of light. Take a wall torch to refresh it.                            |
+| Shotgun and shells | Hands and impact    | Reload with R or Y. Fire to interrupt or start loading an empty tube.                                |
 | Resolve and map    | Floor               | Healing lights the stone. Ink traces the revealed route.                                             |
 
 ## Generated and local directories

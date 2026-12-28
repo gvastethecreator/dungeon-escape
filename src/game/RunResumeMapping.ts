@@ -196,6 +196,7 @@ export function planGateDescentRestore(
 ): RunResumeActivationPlan {
   const resetResume: LocalRunResumeState = {
     ...resume,
+    handTorchRemaining: ITEM_RULES.fuelLimit,
     shotgunShells: 0,
     shotgunPumpRemaining: 0,
     items: {
@@ -204,7 +205,6 @@ export function planGateDescentRestore(
         (resume.items?.spare ?? 0) + (resume.shotgunShells ?? 0),
       ),
       load: 0,
-      oil: resume.items?.oil ?? false,
       seen: resume.items?.seen,
       bitten: [],
       collected: [],

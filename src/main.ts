@@ -3709,8 +3709,7 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    if (pickup.kind === "oil") audio.play("torch", pickup.position);
-    else if (pickup.kind === "shell" || pickup.kind === "shell-box")
+    if (pickup.kind === "shell" || pickup.kind === "shell-box")
       audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
@@ -3843,7 +3842,6 @@ function stepRun(
   world.itemMotion.fov = camera.fov;
   world.itemMotion.aspect = camera.aspect;
   world.setCombatInput(result, playView.muzzleOffset);
-  const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
     player: playerPosition,
@@ -3866,7 +3864,7 @@ function stepRun(
         if (row) showPickupFeedback(row.label, row);
       }
       audio.playFootstep(
-        kind === "time-freeze" || kind === "oil"
+        kind === "time-freeze"
           ? "ice"
           : kind === "key" || kind === "shotgun" || kind === "shell"
             ? "metal"
@@ -3880,9 +3878,7 @@ function stepRun(
     const spent = worldUpdate.collectedPickup?.kind;
     if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
     if (itemBreaks.ancient) {
-      // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
-      if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
     }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");

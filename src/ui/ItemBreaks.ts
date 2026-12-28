@@ -8,7 +8,6 @@ import type { GameAudio } from "../audio/GameAudio";
 
 const breakables = {
   ...RELICS,
-  oil: ["Oil Jug", "stone", null],
   "shell-box": ["Shell Box", "paper", null],
 } as const;
 type Breakable = Relic | Exclude<Supply, "shell">;
@@ -254,13 +253,7 @@ export class ItemBreaks {
       this.draw();
       return;
     }
-    // Immediate breaks share the pickup roll, including oil spent on a torch.
-    if (
-      kind !== "resolve" &&
-      kind !== "annihilation-pulse" &&
-      kind !== "shell-box" &&
-      kind !== "oil"
-    )
+    if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
       this.audio.playerMoment("break");
     this.draw(kind, ancient);
     const sound = sounds[material];

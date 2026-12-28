@@ -5,7 +5,6 @@ const pickupLight: Partial<Record<StaticPickupKind, readonly [number, number]>> 
   resolve: [0xb73328, 0.72],
   "time-freeze": [0x70cbff, 1.04],
   clarity: [0xffbd65, 0.85],
-  oil: [0xff942d, 0.48],
   shell: [0xffae5a, 0.23],
   "shell-box": [0x96bb63, 0.32],
   map: [0xffce86, 0.24],

@@ -4,7 +4,7 @@ import { ITEM_RULES } from "./ItemRules";
 import { isTimedSecondsActive, replaceTimedSeconds, tickTimedSeconds } from "./TimedSeconds";
 
 /** Held torch burns out after this many gameplay seconds. */
-export const HAND_TORCH_DURATION_SECONDS = 15;
+export const HAND_TORCH_DURATION_SECONDS = ITEM_RULES.fuelLimit;
 /** Close flame: enemies reverse pursuit and cannot strike. */
 export const HAND_TORCH_REPEL_RADIUS = 4.8;
 /** Wider ring where enemies still approach, but much slower. */
@@ -16,7 +16,7 @@ export const HAND_TORCH_UNLIT_LANTERN_MUL = 0.28;
 /** Player lantern + forward beam while the held torch is burning. */
 export const HAND_TORCH_LIT_LANTERN_MUL = 1.38;
 /** Fade the last seconds of fuel into the unlit floor. */
-export const HAND_TORCH_LIGHT_FADE_SECONDS = 1.2;
+export const HAND_TORCH_LIGHT_FADE_SECONDS = 6;
 /** Held torch also thins fog so the corridor ahead reads. */
 export const HAND_TORCH_LIT_FOG_MUL = 0.72;
 

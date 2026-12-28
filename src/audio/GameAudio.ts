@@ -353,13 +353,13 @@ export class GameAudio {
     if (this.context) this.playerLines.moment(this.context.currentTime, kind);
   }
 
-  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box" | "oil", keys: number) {
+  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box", keys: number) {
     if (!this.context) return;
     // Leave room for the material layer on keys and the first shotgun pump.
     let delay = 0.55;
     if (kind === "key") delay = 0.78;
     else if (kind === "shotgun") delay = 1.17;
-    else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
+    else if (kind !== "shell" && kind !== "shell-box") {
       const sound = this.buffers.get(audioAssetForPickup(kind));
       if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
     }
@@ -662,7 +662,15 @@ export class GameAudio {
 
   // Cross the two-second warning once. A renewal rearms it and an early
   // cancellation (such as a brand spent on contact) has its own impact.
+  private torchSeconds = 0;
+
   syncPower(kind: TimedPower, seconds: number): void {
+    if (kind === "hand-torch") {
+      const last = this.torchSeconds;
+      this.torchSeconds = seconds;
+      if (last > 6 && seconds <= 6) this.playAsset("torch-crackle", undefined, 0.84);
+      if (last > 3 && seconds <= 3) this.playAsset("torch-crackle", undefined, 0.37);
+    }
     if (seconds > (kind === "annihilation-pulse" ? 1.8 : 2)) {
       if (!this.sustained.has(kind)) {
         this.sustained.add(kind);

@@ -477,6 +477,9 @@ describe("StaticDungeonScene", () => {
       const resolveRewards = handles.pickups.filter((pickup) => pickup.kind === "resolve");
       expect(resolveRewards.length).toBeGreaterThan(1);
       const chestRewards = new Set(handles.chests.map((chest) => chest.reward));
+      for (const chest of handles.chests) {
+        if (chest.ammunition) chestRewards.add(chest.ammunition);
+      }
       const loosePickups = handles.pickups.filter((pickup) => !chestRewards.has(pickup));
       expect(loosePickups.length).toBeGreaterThan(0);
       expect(loosePickups.every((pickup) => pickup.autoCollect === false)).toBe(true);
@@ -583,10 +586,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 575,
         ceilingTiles: 721,
         hazardTiles: 4,
-        pickups: 29,
+        pickups: 31,
         beams: 8,
         lights: 12,
-        props: 165,
+        props: 167,
       });
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
@@ -634,10 +637,10 @@ describe("StaticDungeonScene", () => {
         wallTiles: 520,
         ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 42,
+        pickups: 43,
         beams: 5,
         lights: 12,
-        props: 171,
+        props: 172,
       });
       expect(backrooms.solidCells.size).toBe(29);
       expect(backrooms.solidColliders).toHaveLength(32);
@@ -716,10 +719,10 @@ describe("StaticDungeonScene", () => {
         enemies: 9,
         difficultyLevel: 1,
         hazardTiles: 4,
-        pickups: 29,
+        pickups: 31,
         beams: 8,
         lights: 12,
-        props: 165,
+        props: 167,
         reserveEnemies: 30,
       });
       const floor = world.getActiveFloorRuntime()!;
@@ -727,7 +730,8 @@ describe("StaticDungeonScene", () => {
         floor.pickups
           .filter((p) => p.kind === "shell" || p.kind === "shell-box")
           .map((p) => p.kind),
-      ).toEqual(["shell", "shell", "shell-box"]);
+      ).toEqual(["shell-box", "shell-box", "shell-box", "shell", "shell"]);
+      expect(floor.chests.filter((c) => c.ammunition)).toHaveLength(3);
       const [safe, trap] = floor.chests.filter((c) => c.eye);
       const at = (chest: typeof safe) => chest!.root.position.clone().setY(1.54);
       world.update(0.016, at(safe), false, true);

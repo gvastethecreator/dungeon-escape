@@ -73,7 +73,6 @@ export interface RunPowerRuntimeState {
   mirrorCurseSeconds: number;
   spinCurseSeconds: number;
   cullBrand: CullBrandState;
-  oil: boolean;
   shotgun: ShotgunState;
   annihilationPulse: AnnihilationPulseClock;
   phoenixCharges: number;
@@ -112,7 +111,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     luminousWardSeconds: 0,
     mobilityBoostSeconds: 0,
     fogClearSeconds: 0,
-    handTorchSeconds: 0,
+    handTorchSeconds: activateHandTorch(),
     slowCurseSeconds: 0,
     frenzyCurseSeconds: 0,
     gloomCurseSeconds: 0,
@@ -120,7 +119,6 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     mirrorCurseSeconds: 0,
     spinCurseSeconds: 0,
     cullBrand: createCullBrandState(),
-    oil: false,
     shotgun: createShotgunState(),
     annihilationPulse: createAnnihilationPulseClock(),
     phoenixCharges: 0,
@@ -137,8 +135,7 @@ export function resetRunPowerRuntime(
   state.luminousWardSeconds = 0;
   state.mobilityBoostSeconds = 0;
   state.fogClearSeconds = 0;
-  state.oil = false;
-  state.handTorchSeconds = 0;
+  state.handTorchSeconds = activateHandTorch();
   state.slowCurseSeconds = 0;
   state.frenzyCurseSeconds = 0;
   state.gloomCurseSeconds = 0;
@@ -201,7 +198,6 @@ export function restoreRunPowerRuntime(
     progress.items?.load,
     progress.items?.armed,
   );
-  state.oil = progress.items?.oil ?? false;
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
 }
 
@@ -227,14 +223,6 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
         reserveCapacity(state.shotgun),
         state.shotgun.spare + (kind === "shell" ? ITEM_RULES.shell : ITEM_RULES.box),
       );
-      return true;
-    case "oil":
-      if (isHandTorchOn(state))
-        state.handTorchSeconds = Math.min(
-          ITEM_RULES.fuelLimit,
-          state.handTorchSeconds + ITEM_RULES.oilSeconds,
-        );
-      else state.oil = true;
       return true;
     case "shotgun":
       activateShotgun(state.shotgun);
@@ -299,13 +287,8 @@ export function isHandTorchOn(state: RunPowerRuntimeState): boolean {
   return isHandTorchActive(state.handTorchSeconds);
 }
 
-/** Keep an existing longer burn and use a stored jug on the next grab. */
 export function equipHandTorchFromWall(state: RunPowerRuntimeState): void {
-  state.handTorchSeconds = Math.max(
-    state.handTorchSeconds,
-    activateHandTorch(state.oil ? ITEM_RULES.fuelLimit : undefined),
-  );
-  state.oil = false;
+  state.handTorchSeconds = activateHandTorch();
 }
 
 export function isSlowCurseOn(state: RunPowerRuntimeState): boolean {

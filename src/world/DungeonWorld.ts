@@ -3,7 +3,7 @@ import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
-import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
+import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
 import { FloorWear } from "./FloorWear";
@@ -1477,11 +1477,6 @@ export class DungeonWorld {
           this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
         )
           continue;
-        if (
-          pickup.kind === "oil" &&
-          (this.powers.oil || this.handTorchRemaining >= ITEM_RULES.fuelLimit)
-        )
-          continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
         if (
           !canCollectPickup(
@@ -2097,10 +2092,6 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
-  get hasOil() {
-    return this.powers.oil;
-  }
-
   get spareShells() {
     return this.powers.shotgun.spare;
   }
@@ -2110,7 +2101,6 @@ export class DungeonWorld {
       spare: this.spareShells,
       armed: this.isShotgunEquipped,
       load: this.powers.shotgun.load,
-      oil: this.powers.oil,
       firstChest: this.firstChest,
       ...this.itemMotion.snapshot(),
       bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],

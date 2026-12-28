@@ -374,10 +374,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
+      // Keep the flame alive even when the room's fire animation is culled.
+      const flutter =
+        motionScale * (0.065 * Math.sin(elapsed * 9) + 0.041 * Math.sin(elapsed * 17));
       assembly.flame.rotation.set(
         lean.pitch + gust * 0.23,
         -localEuler.y,
-        lean.roll + gust * 0.46 - localEuler.z * 0.65,
+        lean.roll + gust * 0.46 - localEuler.z * 0.65 + flutter,
       );
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.012,
@@ -398,7 +401,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       });
       assembly.flame.scale.set(
         flameSize.x * (0.84 + 0.16 * flameScale),
-        flameSize.y * flameScale * (0.45 + visibility * 0.55),
+        flameSize.y * flameScale * (0.45 + visibility * 0.55 + flutter),
         flameSize.z,
       );
       // The lighting pass precedes the hands. Cache only the camera-local
