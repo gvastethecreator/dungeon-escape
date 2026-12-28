@@ -45,10 +45,27 @@ const trace = /* glsl */ `
     float haze = smoothstep(-0.2,0.5,depth-lamp.z);
     light+=heat*air*(0.022+0.02*smoke)*haze;
   }
+  float contact = 0.0;
+  vec3 handGlow = vec3(0.0);
   if(flame.w>0.0){
     vec2 d=vec2(length(rays[0].xyz),length(rays[1].xyz))*(uv*2.0-1.0)-flame.xy/flame.z;
+    // Trace the short segment from the receiver towards the actual hand
+    // light. Reject the viewmodel and soften both ends of a depth crossing.
+    if(depth>0.65 && depth<7.0){
+      vec2 toLight = -0.5*d/vec2(length(rays[0].xyz),length(rays[1].xyz));
+      for(int i=0;i<6;i++){
+        float t = (float(i)+0.5)*0.105/max(1.0,depth-flame.z);
+        float sampleZ = mix(depth,flame.z,t);
+        vec2 tap = uv+toLight*(t*flame.z/sampleZ);
+        float hit = textureLod(zMap,tap,0.0).x;
+        float gap = sampleZ-clip.x*clip.y/mix(clip.y,clip.x,hit);
+        float block = smoothstep(0.022,0.10,gap)*(1.0-smoothstep(0.38,0.85,gap));
+        contact += block*(0.42-0.05*float(i));
+      }
+      contact = smoothstep(0.0,1.0,contact)*smoothstep(0.65,1.1,depth)*(1.0-smoothstep(4.0,7.0,depth));
+    }
     float r=dot(d,d);
-    light+=tint*(0.092*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
+    handGlow=tint*(0.058*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
   }
   float stone = 0.16+0.84*smoothstep(0.0,0.045,value);
   float floorMask = 1.0-smoothstep(0.025,0.085,abs(endPoint.y));
@@ -190,9 +207,10 @@ const trace = /* glsl */ `
   // The last samples lie closer together to resolve the shallow layer at the feet.
   float reach = max(length(ray),0.001);
   float clearRadius = 0.78 + 0.68 * flow.y;
-  float path = max(0.0,min(depth * reach,18.0) - clearRadius);
+  float path = max(0.0,min(depth * reach,16.5) - clearRadius);
   vec2 wind = vec2(0.043,-0.028)*flow.x;
   float column = 0.0;
+  float wisps = 0.0;
   for(int i=0;i<4;i++){
     float f = (float(i)+0.5)*0.25;
     float along = clearRadius + path*f*(1.6-0.6*f);
@@ -205,33 +223,86 @@ const trace = /* glsl */ `
     float bank = 1.0-smoothstep(0.05,1.07,p.y+1.65*(0.5-cloud));
     float airDensity = (0.045+0.46*strand)*exp(-0.62*max(p.y,0.0));
     float lowDensity = bank*(0.08+2.95*strand);
+    // Only low banks in the gap between the near and far jambs can
+    // catch the local light. The integral stops at the opaque receiver.
+    float layer = 1.0-smoothstep(0.1,3.45,p.y);
+    wisps += layer*(0.25+strand)*smoothstep(3.5,8.0,along)*(1.0-smoothstep(10.0,15.0,along));
     column += (airDensity+lowDensity)*(1.6-1.2*f);
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
   float opacity = 0.28*extinction;
-  // The ceiling stays dark. Beyond the first opening a thin bank of
-  // scattered skylight separates the jambs from the next room. Use the
-  // receiver distance, not the clamped march length, for the far falloff.
-  float distanceInRoom = depth*reach;
-  float opening = smoothstep(6.5,14.0,distanceInRoom)*(1.0-smoothstep(16.0,27.0,distanceInRoom));
-  float ambient = (0.23+0.49*stone)*(1.0-smoothstep(10.0,22.0,distanceInRoom));
-  float low = 1.0-smoothstep(0.25,3.65,endPoint.y);
-  float bankLight = opening*low*(0.47+0.53*extinction)*smoothstep(0.0,0.095,fog.w);
-  vec3 skyTint = fog.rgb/max(0.09,max(fog.r,max(fog.g,fog.b)));
-  light += skyTint*(0.033*bankLight);
-  light += (fog.rgb*ambient + air*(0.34*visibility))*opacity;
-  return vec4(light,opacity);
+  // Fade the room by radial distance, including the corners of wide views.
+  // Each flame marks its coverage in target alpha. Its background depth
+  // belongs to the wall, so keep the hand glow outside the extinction term.
+  float range = depth*reach;
+  // Attenuate from the first metre. Mist hugging the floor takes out
+  // contrast sooner than air at eye height, where the next arch remains.
+  float travel = max(0.0,range-0.75);
+  float haze = 0.032+0.012*column;
+  float horizon = exp(-travel*haze)*(1.0-smoothstep(5.0,16.5,range));
+  float flameMask = smoothstep(0.0,0.52,-coverage);
+  float visible = smoothstep(.42,1.1,depth)*(1.0-smoothstep(.38,1.34,peak));
+  float fire = clamp(flame.w,0.0,1.0)*(1.0-smoothstep(3.5,8.9,range));
+  // Reserve the full response for the burning torch and small emitters.
+  float source = smoothstep(0.16,0.82,value);
+  float sight = mix(0.36,1.0,max(fire,source));
+  sight = mix(1.0,sight,smoothstep(0.32,0.82,range));
+  // Catch only the near side of a depth break. A flat wall, regardless of
+  // its distance, receives no extra light. The footprint shrinks with depth.
+  float rim = 0.0;
+  if(range>0.55 && range<13.0 && fire<1.0){
+    vec2 span = vec2(0.013)/vec2(length(rays[0].xyz),length(rays[1].xyz))/max(1.0,depth);
+    for(int i=0;i<4;i++){
+      float side = float(i)-2.0*step(1.5,float(i));
+      vec2 axis = vec2(1.0-side,side);
+      vec2 tap = clamp(uv+span*axis*(1.0-2.0*step(1.5,float(i))),vec2(0.0),vec2(0.99999));
+      float hit = textureLod(zMap,tap,0.0).x;
+      float gap = clip.x*clip.y/mix(clip.y,clip.x,hit)-depth;
+      rim = max(rim,smoothstep(0.12,0.66,gap));
+    }
+    rim *= smoothstep(0.55,1.1,range)*(1.0-smoothstep(6.0,13.0,range));
+  }
+  // Compress the falloff of weak pools in the middle distance. Scale
+  // existing radiance so unlit surfaces still converge to true black.
+  float middle = smoothstep(3.8,8.8,range);
+  sight += middle*0.013/(0.006+value);
+  float occlusion = 1.0-0.79*contact*fire;
+  // Roll off the combined key light and torch before the display curve.
+  // Keep one gain across RGB so the metal retains its colour.
+  float shoulder = fire*smoothstep(0.12,0.52,range)*smoothstep(0.0,0.9,coverage);
+  float gain = 1.0/(1.0+1.48*shoulder*max(0.0,value-0.09));
+  float transmission = mix(horizon*sight*occlusion*gain,1.0,flameMask);
+  light += air*(0.34*visibility)*opacity;
+  light *= mix(0.39,1.0,max(fire,middle));
+  // A pool can catch the mist at ankle height, even when the far wall is
+  // dark. Keep it on the lit patch and let it die with the floor beneath.
+  float low = 1.0-smoothstep(0.08,1.65,endPoint.y);
+  float incident = smoothstep(0.0,0.0025,value+dot(air,vec3(0.16)));
+  float bankLight = low*middle*incident*(0.34+0.66*extinction);
+  vec3 bounce = fog.rgb/max(0.09,max(fog.r,max(fog.g,fog.b)));
+  light += mix(vec3(1.0),bounce,0.48)*(0.026*bankLight);
+  light += vec3(0.82,0.9,1.0)*(0.009*rim*(1.0-fire));
+  // The integrated light in front of an opening belongs to the air.
+  // A wall behind the black horizon must neither erase nor brighten it.
+  float energy = max(air.r,max(air.g,air.b));
+  vec3 scattered = mix(air,vec3(energy),0.32)/(0.08+energy);
+  scattered *= 0.03*min(wisps,1.0)*smoothstep(0.0,0.09,fog.w);
+  return vec4((light*horizon*occlusion+handGlow)*visible+scattered,1.0-transmission*(1.0-opacity*visible));
 `;
 
 export const roomAirGLSL = `
-vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain){
+vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,float peak,float coverage,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain,sampler2D zMap,vec2 clip){
   ${trace}
 }`;
 export const roomAirWGSL = `
-fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>)->vec4f{
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,peak:f32,coverage:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>,zMap:texture_depth_2d,clip:vec2f)->vec4f{
   ${trace
     .replaceAll("int i=0", "var i=0")
     .replaceAll("float(i)", "f32(i)")
+    .replaceAll(
+      "textureLod(zMap,tap,0.0).x",
+      "textureLoad(zMap,vec2i(vec2f(tap.x,1.0-tap.y)*vec2f(textureDimensions(zMap))),0)",
+    )
     .replaceAll("inversesqrt", "inverseSqrt")
     .replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =")
     .replace(/\b(vec[234])\(/g, "$1f(")}

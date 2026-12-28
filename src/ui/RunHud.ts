@@ -45,7 +45,6 @@ export class RunHud {
   private keysFound = -1;
   private shells = 0;
   private spare = 0;
-  private oil = false;
   private danger = false;
   private gateOpen = false;
   private gateAnnounced = false;
@@ -120,14 +119,8 @@ export class RunHud {
   syncStatus(update?: WorldUpdate): void {
     const { world } = this.ports;
     const from = update ?? world;
-    if (
-      this.shells !== from.shotgunShells ||
-      this.spare !== world.spareShells ||
-      this.oil !== world.hasOil
-    ) {
+    if (this.shells !== from.shotgunShells || this.spare !== world.spareShells) {
       this.spare = world.spareShells;
-      this.oil = world.hasOil;
-      elements.inventory.classList.toggle("has-oil", this.oil);
       this.shells = from.shotgunShells;
       revealHud(elements.inventory);
     }
@@ -143,6 +136,7 @@ export class RunHud {
       fogClear: from.fogClearRemaining,
       mobility: from.mobilityBoostRemaining,
       handTorch: from.handTorchRemaining,
+      handTorchDuration: world.handTorchDuration,
       phoenixCharges: update?.phoenixCharges ?? world.phoenixChargeCount,
       slow: from.slowCurseRemaining,
       frenzy: from.frenzyCurseRemaining,

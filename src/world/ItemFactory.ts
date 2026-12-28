@@ -1,20 +1,14 @@
+import { preserveItemExposure } from "./PickupMaterial";
 import { sunMedallion } from "./SunMedallion";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
-import {
-  bevelBoxGeometry,
-  mergePlaced,
-  profilePrism,
-  strapGeometry,
-  studGeometry,
-  type PlacedGeometry,
-} from "./ObjectGeometryKit";
+import { mergePlaced, strapGeometry, type PlacedGeometry } from "./ObjectGeometryKit";
 
 export const TIME_FREEZE_PICKUP_LIGHT_INTENSITY = 0.52;
 export const LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY = 1.08;
-export const LUMINOUS_WARD_PICKUP_GLOW_OPACITY = 0.12;
+export const LUMINOUS_WARD_PICKUP_GLOW_OPACITY = 0.49;
 export const ANNIHILATION_PULSE_PICKUP_LIGHT_INTENSITY = 1.32;
 export const ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY = 0.16;
 
@@ -659,12 +653,13 @@ export function createTimeFreezeRelic(materials: DungeonMaterials): THREE.Group 
 export function createSunMedallion(): THREE.Group {
   const root = new THREE.Group();
   root.name = "Sun's Blessing";
-  // Present the broad face of the medallion to the player as the lid rises.
-  root.userData.flatPickup = true;
+  root.userData.flatPickup = false;
   root.userData.pickupKind = "luminous-ward";
   const disk = sunMedallion();
+  preserveItemExposure(disk.material);
+  disk.position.y = 0.74;
   const halo = mesh(
-    new THREE.TorusGeometry(0.18, 0.025, 5, 24),
+    new THREE.IcosahedronGeometry(0.146, 1),
     new THREE.MeshBasicMaterial({
       color: 0xffda71,
       transparent: true,
@@ -674,7 +669,8 @@ export function createSunMedallion(): THREE.Group {
     }),
     "Sun glint",
   );
-  halo.position.set(0, 0.73, 0.145);
+  halo.scale.z = 0.5;
+  halo.position.set(0, 0.74, 0.124);
   halo.userData.vfxOnly = true;
   const light = createPickupPointLight(
     "Sun pickup light",
@@ -818,87 +814,6 @@ export function createAnnihilationPulseRelic(materials: DungeonMaterials): THREE
   return root;
 }
 
-/** Open scroll that faces the player: two rods, a curled sheet and a red route. */
-export function createDungeonMapPickup(materials: DungeonMaterials): THREE.Group {
-  const root = new THREE.Group();
-  root.name = "Open dungeon map pickup";
-  const parchment = materials.bone.clone();
-  parchment.color.setHex(0xc8b27c);
-  parchment.emissive.setHex(0x6b5a35);
-  parchment.emissiveIntensity = 0.32;
-  parchment.roughness = 0.92;
-  parchment.metalness = 0;
-  const wood = materials.wood.clone();
-  wood.color.setHex(0x6a4024);
-  wood.roughness = 0.8;
-  const ink = new THREE.MeshBasicMaterial({ color: 0x7a1c14, toneMapped: true });
-
-  const board = new THREE.Group();
-  board.name = "Dungeon map scroll";
-  board.position.y = 0.56;
-  board.rotation.x = -0.42;
-  // The paper bows toward the reader and curls into both rods.
-  const bow = (y: number): number => 0.05 * Math.cos((y / 0.3) * (Math.PI / 2));
-  const levels = [-0.3, -0.2, -0.07, 0.07, 0.2, 0.3];
-  const sheet = mesh(
-    profilePrism(
-      [
-        ...levels.map((y): [number, number] => [bow(y) + 0.008, y]),
-        ...[...levels].reverse().map((y): [number, number] => [bow(y) - 0.008, y]),
-      ],
-      0.78,
-    ),
-    parchment,
-    "Dungeon map parchment",
-  );
-  const rods = mesh(
-    mergePlaced(
-      [-0.31, 0.31].flatMap((y): PlacedGeometry[] => [
-        {
-          geometry: new THREE.CylinderGeometry(0.045, 0.045, 0.86, 7),
-          position: [0, y, 0],
-          rotation: [0, 0, Math.PI / 2],
-        },
-        ...[-0.46, 0.46].map((x): PlacedGeometry => ({
-          geometry: studGeometry(0.066),
-          position: [x, y, 0],
-        })),
-      ]),
-    ),
-    wood,
-    "Dungeon map scroll rods",
-  );
-  const route: readonly (readonly [number, number])[] = [
-    [-0.27, -0.16],
-    [-0.12, -0.03],
-    [-0.16, 0.12],
-    [0.06, 0.15],
-    [0.11, 0],
-    [0.25, 0.06],
-  ];
-  const strokes: PlacedGeometry[] = [];
-  for (let index = 1; index < route.length; index += 1) {
-    const [x0, y0] = route[index - 1]!;
-    const [x1, y1] = route[index]!;
-    const y = (y0 + y1) / 2;
-    strokes.push({
-      geometry: new THREE.PlaneGeometry(Math.hypot(x1 - x0, y1 - y0) * 0.74, 0.024),
-      position: [(x0 + x1) / 2, y, bow(y) + 0.015],
-      rotation: [0, 0, Math.atan2(y1 - y0, x1 - x0)],
-    });
-  }
-  for (const turn of [-1, 1])
-    strokes.push({
-      geometry: new THREE.PlaneGeometry(0.13, 0.03),
-      position: [0.27, 0.07, bow(0.07) + 0.017],
-      rotation: [0, 0, (turn * Math.PI) / 4],
-    });
-  board.add(sheet, rods, mesh(mergePlaced(strokes), ink, "Dungeon map marked route"));
-  root.add(board);
-  root.userData.pickupKind = "map";
-  return root;
-}
-
 interface VesselOptions {
   label: string;
   /** Outer glass profile from the base to the lip: [radius, height]. */
@@ -958,7 +873,7 @@ function createVessel({
     ...profile.map(([radius, height]) => new THREE.Vector2(radius, height)),
   ];
   const liquid = mesh(
-    new THREE.LatheGeometry(inner, 8).translate(0, -fill, 0),
+    new THREE.LatheGeometry(inner, 16).translate(0, -fill, 0),
     chargeMaterial,
     "Suspended liquid",
   );
@@ -967,7 +882,7 @@ function createVessel({
     color: new THREE.Color(charge).multiplyScalar(2.2).addScalar(0.24),
   });
   const radius = inner.at(-2)!.x;
-  liquid.add(mesh(new THREE.CylinderGeometry(radius, radius, 0.019, 8), line, "Meniscus"));
+  liquid.add(mesh(new THREE.CylinderGeometry(radius, radius, 0.019, 16), line, "Meniscus"));
   const accents: PlacedGeometry[] = [];
   // Short broken bevels catch the rim light even in the dark.
   for (const side of [-1, 1]) {
@@ -996,117 +911,9 @@ function createVessel({
   root.add(
     mesh(mergePlaced(accents), rim, "Glass bevels"),
     liquid,
-    mesh(new THREE.LatheGeometry(outer, 8), glassMaterial, `${label} glass`),
+    mesh(new THREE.LatheGeometry(outer, 16), glassMaterial, `${label} glass`),
     mesh(mergePlaced(trimParts), trim, `${label} trim`),
   );
-  return root;
-}
-
-/** Clarity phial: a faceted flask with a gilded eye. */
-export function createClarityPhial(materials: DungeonMaterials): THREE.Group {
-  const gilt = materials.brass.clone();
-  gilt.color.setHex(0xffbe5b);
-  gilt.emissive.setHex(0xe88b16);
-  gilt.emissiveIntensity = 0.67;
-  gilt.metalness = 0.7;
-  gilt.roughness = 0.36;
-  const eye: readonly (readonly [number, number])[] = [
-    [-0.17, 0],
-    [-0.09, 0.075],
-    [0, 0.1],
-    [0.09, 0.075],
-    [0.17, 0],
-  ];
-  const lids = [-1, 1].flatMap((side) =>
-    eye.slice(1).map(([x1, y1], index): PlacedGeometry => {
-      const [x0, y0] = eye[index]!;
-      return {
-        geometry: new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0) + 0.015, 0.032, 0.03),
-        position: [(x0 + x1) / 2, 0.54 + (side * (y0 + y1)) / 2, 0.27],
-        rotation: [0, 0, side * Math.atan2(y1 - y0, x1 - x0)],
-      };
-    }),
-  );
-  const root = createVessel({
-    label: "Clarity phial",
-    profile: [
-      [0.13, 0.06],
-      [0.254, 0.2],
-      [0.272, 0.5],
-      [0.155, 0.67],
-      [0.075, 0.78],
-      [0.075, 0.92],
-    ],
-    fill: 0.391,
-    glass: 0x96ffeb,
-    charge: 0x14eec5,
-    emissive: 0x009689,
-    emissiveIntensity: 0.55,
-    trim: gilt,
-    trimParts: [
-      { geometry: new THREE.CylinderGeometry(0.15, 0.2, 0.07, 8), position: [0, 0.035, 0] },
-      { geometry: new THREE.CylinderGeometry(0.095, 0.115, 0.07, 8), position: [0, 0.79, 0] },
-
-      { geometry: new THREE.CylinderGeometry(0.104, 0.1, 0.034, 8), position: [0, 0.915, 0] },
-      ...lids,
-      { geometry: studGeometry(0.05), position: [0, 0.54, 0.285] },
-    ],
-  });
-  root.add(
-    mesh(
-      new THREE.CylinderGeometry(0.082, 0.07, 0.144, 8).translate(0, 1.005, 0),
-      new THREE.MeshStandardMaterial({ color: 0x8e5729, emissive: 0x692f10, flatShading: true }),
-      "Cork",
-    ),
-  );
-  root.add(
-    mesh(
-      studGeometry(0.036).translate(0, 0.54, 0.322),
-      new THREE.MeshBasicMaterial({ color: 0x251216 }),
-      "Obsidian pupil",
-    ),
-  );
-  root.name = "Clarity phial pickup";
-  root.userData.pickupKind = "clarity";
-  return root;
-}
-
-/** Green wayfinder draught: restores sprint while granting a short speed window. */
-export function createMobilityDraught(materials: DungeonMaterials): THREE.Group {
-  const brass = materials.brass.clone();
-  brass.color.setHex(0xb9a565);
-  // Three feathers on each side: the outline says "speed" without the color.
-  const feathers = [-1, 1].flatMap((side) =>
-    [0, 1, 2].map((index): PlacedGeometry => ({
-      geometry: bevelBoxGeometry([0.3 - index * 0.055, 0.062, 0.03], 0.012, { grain: "x" }),
-      position: [side * (0.29 - index * 0.03), 0.72 - index * 0.085, -0.02],
-      rotation: [0, 0, side * (0.62 - index * 0.2)],
-    })),
-  );
-  const root = createVessel({
-    label: "Mobility draught",
-    profile: [
-      [0.25, 0.05],
-      [0.27, 0.11],
-      [0.17, 0.42],
-      [0.1, 0.62],
-      [0.1, 0.8],
-    ],
-    fill: 0.44,
-    glass: 0xb9c9a4,
-    charge: 0x5f8a2c,
-    emissive: 0x4d7418,
-    emissiveIntensity: 0.9,
-    trim: brass,
-    trimParts: [
-      { geometry: new THREE.CylinderGeometry(0.265, 0.29, 0.07, 8), position: [0, 0.035, 0] },
-      { geometry: new THREE.CylinderGeometry(0.125, 0.145, 0.09, 8), position: [0, 0.62, 0] },
-      { geometry: new THREE.CylinderGeometry(0.13, 0.1, 0.12, 8), position: [0, 0.85, 0] },
-      ...feathers,
-    ],
-  });
-  root.name = "Wayfinder mobility draught pickup";
-  root.userData.pickupKind = "mobility";
   return root;
 }
 
@@ -1415,7 +1222,7 @@ export function createPhoenixEggRelic(materials: DungeonMaterials): THREE.Group 
 export function createCurseVessel(materials: DungeonMaterials, kind: CursePickupKind): THREE.Group {
   const palette = CURSE_PICKUP_COLORS[kind];
   const iron = materials.iron.clone();
-  iron.color.setHex(0x4a423c);
+  iron.color.setHex(0xa4855f);
   iron.roughness = 0.62;
   const claws = [0, 1, 2, 3].map((index): PlacedGeometry => ({
     geometry: strapGeometry(
@@ -1431,6 +1238,24 @@ export function createCurseVessel(materials: DungeonMaterials, kind: CursePickup
     ),
     rotation: [0, (index / 4) * Math.PI * 2 + Math.PI / 4, 0],
   }));
+  // Double wire collar and twin iron seals, visible through the glass from either side.
+  for (const side of [-1, 1]) {
+    claws.push(
+      {
+        geometry: new THREE.TorusGeometry(0.095, 0.019, 5, 16),
+        position: [0, 0.371, side * 0.292],
+      },
+      {
+        geometry: new THREE.OctahedronGeometry(0.064).scale(0.8, 1.25, 0.5),
+        position: [0, 0.371, side * 0.308],
+      },
+      {
+        geometry: new THREE.TorusGeometry(0.129, 0.022, 5, 16),
+        rotation: [Math.PI / 2, 0, 0],
+        position: [0, 0.756 + side * 0.042, 0],
+      },
+    );
+  }
   const horns = [-1, 1].map((side): PlacedGeometry => ({
     geometry: new THREE.ConeGeometry(0.042, 0.24, 5),
     position: [side * 0.13, 0.96, 0],

@@ -1,8 +1,11 @@
+import { confirmLeave, leavePrompt } from "./ui/LeaveRun";
+import { motionPreference } from "./game/MotionPreference";
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
+import { GATE_STRIKE } from "./world/GateKit";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { MenuArrival } from "./game/MenuArrival";
@@ -48,11 +51,7 @@ import { shouldRunGameRenderLoop } from "./editor/EditorRuntimePolicy";
 import { type EngineMode, isEngineMode } from "./game/EngineMode";
 import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
-import {
-  handTorchBurnFactor,
-  handTorchFogMultiplier,
-  handTorchLanternMultiplier,
-} from "./game/HandTorch";
+import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
 import {
   difficultyLabel,
@@ -79,10 +78,13 @@ import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { prepareLiquidBed } from "./world/LiquidBed";
 import { prepareLava } from "./world/AncientLava";
+import { KeyCamera } from "./world/KeyCamera";
+import { noteLoadBatch, offerReload, recordLoad, watchLoading } from "./ui/LoadRecovery";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
+  DUNGEON_LOAD_TIMED_PHASES,
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
@@ -122,10 +124,15 @@ import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { setShellInteraction } from "./ui/ShellInteraction";
 
 /** Play renderer surface used by the host after backend selection. */
-type PlayHostRenderer = DungeonRenderer & {
+export type PlayHostRenderer = DungeonRenderer & {
   initTexture(texture: THREE.Texture): void;
   copyTextureToTexture: THREE.WebGLRenderer["copyTextureToTexture"];
-  backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
+  backend?: {
+    device?: {
+      lost?: Promise<{ reason: string }>;
+      queue: { onSubmittedWorkDone(): Promise<void> };
+    };
+  };
   outputColorSpace: string;
   toneMappingExposure: number;
   getSize(target: THREE.Vector2): THREE.Vector2;
@@ -160,7 +167,7 @@ import { PlayRuntime } from "./game/PlayRuntime";
 import { shouldAdoptHydratedSeed } from "./game/hydratePolicy";
 import { mintCampaignSeed, nextCampaignSeed } from "./game/CampaignSeed";
 import { FloorExploration } from "./game/FloorExploration";
-import { readUserSettings, writeUserSettings, type UserSettings } from "./game/UserSettings";
+import { readUserSettings, type UserSettings } from "./game/UserSettings";
 import { LocalRunSaveCoordinator } from "./game/LocalRunSaveCoordinator";
 import {
   RunIntroDirector,
@@ -176,9 +183,8 @@ import {
 } from "./game/RunResumeMapping";
 import {
   canContinueDomainRun,
-  canContinueLocalRun,
+  canContinueCampaign,
   readLocalRunSave,
-  runSourceFromLocalSave,
   writeLocalRunSave,
   type LocalRunResumeState,
 } from "./game/LocalRunSave";
@@ -214,21 +220,19 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
-import { bindSettingsPages } from "./ui/SettingsPages";
+import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
-import {
-  clearObjectiveBannerTimers,
-  showObjectiveBanner,
-  showPickupFeedback,
-} from "./ui/PlayBanners";
+import { hideObjectiveBanner, showObjectiveBanner, showPickupFeedback } from "./ui/PlayBanners";
 import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
+let tools: import("./debug/PlayTools").PlayTools | undefined;
 const launchConfig = parseLaunchConfiguration(window.location.search);
 const launchHistory = createLaunchHistory({
   currentHref: () => window.location.href,
@@ -284,7 +288,13 @@ applyLocalDevToolsChrome();
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 120);
+let userSettings: UserSettings = readUserSettings();
+const camera = new THREE.PerspectiveCamera(
+  userSettings.fov,
+  window.innerWidth / window.innerHeight,
+  0.08,
+  120,
+);
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
@@ -305,6 +315,10 @@ try {
   throw error;
 }
 const renderer = playRendererHandle.renderer as PlayHostRenderer;
+elements.scene.addEventListener("webglcontextlost", () => offerReload("graphics"));
+void renderer.backend?.device?.lost?.then(({ reason }) => {
+  if (reason !== "destroyed") offerReload("graphics");
+});
 const webGlRenderer =
   playRendererHandle.backend === "webgl" ? (playRendererHandle.raw as THREE.WebGLRenderer) : null;
 const rendererInitDurationMs = playRendererHandle.initDurationMs;
@@ -372,7 +386,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const renderSize = new THREE.Vector2();
 function sizeRenderer(width: number, height: number, play: boolean) {
   const cap = play ? (width <= 760 ? 0.85 : 1) : width <= 760 ? 0.92 : 1.25;
-  const ratio = resolveRenderPixelRatio(window.devicePixelRatio, cap);
+  const ratio =
+    resolveRenderPixelRatio(window.devicePixelRatio, cap) * (play ? userSettings.scale / 100 : 1);
   renderer.getSize(renderSize);
   if (renderSize.x !== width || renderSize.y !== height || renderer.getPixelRatio() !== ratio)
     renderer.setDrawingBufferSize(width, height, ratio);
@@ -387,7 +402,7 @@ const initialDpr = sizeRenderer(
 // reset once per animation frame so diagnostics describe the real scene cost.
 renderer.info.autoReset = false;
 
-let userSettings: UserSettings = readUserSettings();
+const keyCamera = new KeyCamera(elements.shell, shaderProgramMode === "tsl");
 const textureRegistry = new SceneTextureRegistry(userSettings.textureSmoothing);
 const lighting = new LightingRig(scene, camera);
 const world = new DungeonWorld(scene, {
@@ -398,6 +413,26 @@ const world = new DungeonWorld(scene, {
 if (shellDescent()) await yieldMapLoadFrame();
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
+const loadLabels = {
+  generation: ["generación del mapa", "map generation"],
+  plan: ["plano", "layout"],
+  sceneCommit: ["escenario", "scene"],
+  actors: ["criaturas", "creatures"],
+  colliderIndex: ["colisiones", "collision bounds"],
+  texturePolicy: ["texturas", "textures"],
+  atmosphere: ["ambiente", "atmosphere"],
+  editorProjection: ["editor", "editor"],
+  warmup: ["preparación gráfica", "graphics warmup"],
+};
+function loadStage() {
+  const active = dungeonLoadTraces.active();
+  const phase = DUNGEON_LOAD_TIMED_PHASES.find((key) => active?.isPhaseOpen(key));
+  const es = mapLanguage === "es";
+  if (phase) return loadLabels[phase][es ? 0 : 1]!;
+  if (elements.shell.dataset.arrival === "walk") return es ? "entrada" : "entrance";
+  if (!renderWarmupReady) return es ? "primer cuadro" : "first frame";
+  return es ? "pasillo" : "corridor";
+}
 // Ceiling debris shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(
   scene,
@@ -426,7 +461,8 @@ const compositeReady =
 // applies the biome intensity when the mood arrives, regardless of order.
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
-const itemBreaks = new ItemBreaks(audio);
+const itemBreaks = new ItemBreaks(audio, () => playView.feedback.impact(0.32, 0.018, -0.65));
+const reloadHint = createReloadHint(elements.shotgunStatus);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -434,6 +470,7 @@ const displayLab = createDisplayPostFxLab({
   devTools: localDevTools,
   crtEnabled: userSettings.crtEnabled ?? renderCaps.enableCrtByDefault,
   crtDefault: renderCaps.enableCrtByDefault,
+  manualOverride: userSettings.crtEnabled !== null,
   crtDisableMs: renderCaps.adaptiveCrtDisableMs,
   setOpen: (open) => pause.setDisplayLabOpen(open),
   saveCrtEnabled: (crtEnabled) => updateUserSettings({ crtEnabled }),
@@ -454,7 +491,7 @@ let warmth = 0,
   displayedWarmth = -1;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
-const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
+const REDUCED_MOTION_QUERY = motionPreference;
 const { isSceneFadeCovering, setSceneLoaderVisible, setSceneFadeOpaque } = createSceneFade({
   moodId: resolveSceneLoaderMoodId,
   reducedMotion: REDUCED_MOTION_QUERY,
@@ -516,7 +553,7 @@ let playerProfile = loadCampaignPlayer();
 let leaderboardLoadSequence = 0;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
- * Custom (Custom Run, Undercroft, Map Tools) never ranks.
+ * Custom (Undercroft, Map Tools) never ranks.
  */
 let runSource: RunSource = "campaign";
 /** When set, NEW GAME forces this biome instead of seed-random mood. */
@@ -539,7 +576,7 @@ function heartbeat(strength: number) {
   if (mapper.usingPad && strength < 1) mapper.rumble(strength * 0.15, strength * 0.09, 62);
 }
 type EditorSurface = "runtime" | "undercroft";
-/** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
+/** The Undercroft map of the current custom run. Try again rebuilds from it. */
 let undercroftMap: MapDocument | null = null;
 type EditorSurfaceState = "idle" | "updating" | "ready" | "error";
 
@@ -584,8 +621,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       eyeHeight,
       world.mobilityBoostRemaining > 0 && world.timeFreezeRemaining <= 0,
     );
-    if (runtime.neighbours.sandalImpact && !world.reducedMotion)
-      playView.shake(runtime.neighbours.sandalImpact);
+    if (runtime.neighbours.pushImpact) playView.feedback.shove(runtime.neighbours.pushImpact);
     return crossing;
   },
   tileSize: TILE_SIZE,
@@ -600,6 +636,10 @@ const controller = new FirstPersonController(camera, elements.scene, {
   gravity: 17,
   onLockChange: (locked, message) => {
     mapper.releaseAll();
+    if (tools?.open) {
+      if (locked) controller.releasePointerLock();
+      return;
+    }
     if (!locked && mapExpanded && !pause.open) {
       toggleMap(false);
       pause.suppressOnUnlock = true;
@@ -636,8 +676,8 @@ const pause = new PauseSession({
   setStatus: (text) => setStatus(text),
 });
 elements.scene.addEventListener("click", () => {
-  if (arrival.entering && !pause.open) controller.setEnabled(true);
-  if (controls.read().profile !== "keyboard-only") controller.requestPointerLock();
+  if (!tools?.open && arrival.entering && !pause.open) controller.setEnabled(true);
+  if (!tools?.open && controls.read().profile !== "keyboard-only") controller.requestPointerLock();
 });
 
 scene.add(heart.mount.mesh);
@@ -647,6 +687,9 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
+// The shell starts accepting preferences before it releases the prepared renderer.
+connectSettings(applyPreferences);
+applyPreferences(userSettings);
 // Hold just one unplayed campaign floor. Saves and leaderboard replays
 // always go through their own generation and restore path.
 let prepared: { id: BiomeId; seed: string; map: DungeonData } | undefined;
@@ -844,6 +887,7 @@ function setRunSource(next: RunSource): void {
 }
 
 function persistCurrentRun(): boolean {
+  if (tools?.used) return false;
   if (!dungeon) return false;
   const resume = captureLocalRunResume();
   // Continue restores the pose before the grille opens. Save the approach
@@ -864,7 +908,7 @@ function persistCurrentRun(): boolean {
 }
 
 const localRunSave = new LocalRunSaveCoordinator({
-  isActive: () => runHasStarted && !launchConfig.visualQa.enabled,
+  isActive: () => runHasStarted && !launchConfig.visualQa.enabled && !tools?.used,
   persist: persistCurrentRun,
   onFailure: () => setStatus("Could not save this run locally. Continue may not be available."),
 });
@@ -890,7 +934,6 @@ function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
   if (busy) elements.welcomeScreen.setAttribute("aria-busy", "true");
   else elements.welcomeScreen.removeAttribute("aria-busy");
   elements.welcomeNew.disabled = busy;
-  elements.welcomeCustom.disabled = busy;
   elements.welcomeContinue.disabled = busy || continueDomainState === null;
   elements.biomePickerBack.disabled = busy;
   if (message) elements.welcomeStatus.textContent = message;
@@ -934,6 +977,7 @@ function recordPlayerRunCompleted(): void {
 
 /** Unlock and count a biome as soon as its last gate is crossed. */
 function recordCampaignBiomeClear(biomeId: BiomeId): void {
+  if (tools?.used) return;
   const nextProfile = completeCampaignBiome(playerProfile, biomeId);
   if (nextProfile === playerProfile) return;
   playerProfile = nextProfile;
@@ -950,7 +994,7 @@ function showPlayerProfileEditor(): void {
   elements.welcomeProfileName.removeAttribute("aria-invalid");
   elements.welcomeProfileStatus.textContent = "";
   syncWelcomeLeaderboardVisibility();
-  window.requestAnimationFrame(() => elements.welcomeMusicToggle.focus());
+  mountSettings(true);
 }
 
 function focusWelcomeEntry(): void {
@@ -970,8 +1014,11 @@ function clearThreat(): void {
 }
 
 function setWelcomeOpen(open: boolean): void {
-  if (open) menuCorridor.mount();
-  if (open) clearThreat();
+  if (open) {
+    menuCorridor.mount();
+    menuCorridor.showLanding();
+    clearThreat();
+  }
   stopWelcomeInput?.();
   stopWelcomeInput = open ? startWelcomeInput(elements.welcomeScreen) : undefined;
   welcomeOpen = open;
@@ -999,6 +1046,7 @@ function setWelcomeOpen(open: boolean): void {
 }
 
 function showWelcomeHome(): void {
+  mountSettings(false);
   syncPlayerProfileUi();
   elements.welcomeHome.hidden = false;
   elements.welcomeProfile.hidden = true;
@@ -1329,25 +1377,37 @@ function startPlayWithSeed(
   const trace = openDungeonLoadTrace();
   runIntroLoadTraces.set(request, trace);
   if (options.restore) introRestores.set(trace, options.restore);
-  return runIntroDirector.start(request).then((result) => {
-    if (result.kind === "failed") {
-      finishDungeonLoadTrace(trace, "error", result.message);
-    } else if (result.kind === "cancelled") {
-      finishDungeonLoadTrace(
-        trace,
-        result.reason === "superseded" ? "superseded" : "error",
-        `Run intro ${result.reason}`,
-      );
-    }
-    return result;
-  });
+  const loading = watchLoading(
+    loadStage,
+    [playRendererHandle.backend, forcedPlayMoodId, normalizedSeed].join(" "),
+  );
+  return runIntroDirector
+    .start(request)
+    .finally(loading.finish)
+    .then((result) => {
+      if (result.kind === "failed") {
+        finishDungeonLoadTrace(trace, "error", result.message);
+      } else if (result.kind === "cancelled") {
+        finishDungeonLoadTrace(
+          trace,
+          result.reason === "superseded" ? "superseded" : "error",
+          `Run intro ${result.reason}`,
+        );
+      }
+      return result;
+    });
 }
 
 const endings = createRunEndScreen({
   audio,
   controller,
   playRuntime,
-  visualQa: launchConfig.visualQa.enabled,
+  get visualQa() {
+    return launchConfig.visualQa.enabled || !!tools?.used;
+  },
+  get practice() {
+    return tools?.used;
+  },
   run: {
     get dungeon() {
       return dungeon;
@@ -1423,7 +1483,7 @@ async function refreshLeaderboard(): Promise<void> {
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = response.playerBiomeStars ?? {};
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = response.entries.length === 0;
+    elements.welcomeHallToggle.hidden = false;
     elements.leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -1623,7 +1683,14 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
     if (current()) {
       const stair = world.previewPassage();
       playView.runner.preview(stair);
-      await povPost.compileAsync(renderer, stair, camera);
+      // The gun can still be breaking when the camera enters the unlit stair.
+      // Compile its actual materials there before handing control to the player.
+      playView.mountShotgun(stair);
+      try {
+        await povPost.compileAsync(renderer, stair, camera);
+      } finally {
+        playView.mountShotgun();
+      }
     }
   }
   onLinked?.();
@@ -1634,8 +1701,9 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
   await yieldMapLoadFrame();
   if (!current()) return;
   // Frames during async compilation hide unequipped hands. Restore them
-  // for the real depth pass before the first torch pickup.
+  // for the real depth pass before the first torch appears.
   playView.setWarmupVisible(true);
+  keyCamera.warm(renderer, scene, world, camera);
   povPost.warmup(renderer, scene, camera);
 }
 
@@ -1802,6 +1870,10 @@ async function rebuildDungeonCovered(
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  const loading = watchLoading(
+    loadStage,
+    [playRendererHandle.backend, forcedPlayMoodId, dungeon?.seed].join(" "),
+  );
   cancelWalk();
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
@@ -1830,6 +1902,7 @@ async function rebuildDungeonCovered(
       if (retry) arrival.reset();
       if (isSceneFadeCovering()) await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
+      loading.finish();
       mapRebuildPending = false;
       if (audio.currentMusic === "descent") {
         if (welcomeOpen) syncWelcomeMusic();
@@ -1871,7 +1944,7 @@ function returnToMainScreen(): void {
   pause.setOpen(false);
   localRunSave.flush();
   const save = readLocalRunSave();
-  if (canContinueLocalRun(save)) {
+  if (canContinueCampaign(save)) {
     setContinueCandidate(save.state, "", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
@@ -2162,7 +2235,7 @@ function triggerDamageFeedback(
   const direct = washKind === "enemy" || washKind === "spikes";
   if (direct && !REDUCED_MOTION_QUERY.matches) {
     playView.shake(FEEL.trauma.hurt * 0.46 * hurt.strength);
-    if (washKind === "spikes") shotStop = 0.043;
+    if (washKind === "spikes") playView.feedback.stop(0.043);
   }
   if (washKind !== "enemy") {
     playView.hazardHit();
@@ -2185,7 +2258,8 @@ function applyCameraSettings(): void {
 }
 
 function updateResolve(): void {
-  showResolve(playRuntime.state().resolve);
+  const { resolve, maxHearts } = playRuntime.state();
+  showResolve(resolve, maxHearts);
 }
 
 function updateObjective(): void {
@@ -2286,6 +2360,7 @@ function bindAuthorityRunTransition(runId: string): void {
 
 /** Yield to the event loop, then paint one frame so the load cover stays alive. */
 function yieldMapLoadFrame(): Promise<void> {
+  noteLoadBatch();
   return yieldToEventLoop().then(() => waitAnimationFrames(1));
 }
 
@@ -2381,8 +2456,13 @@ function finishDungeonLoadTrace(
   detail?: string,
 ): void {
   if (!trace) return;
+  const stage = terminal === "error" || terminal === "timeout" ? loadStage() : undefined;
   const snapshot = dungeonLoadTraces.finish(trace, terminal, detail);
   if (!snapshot) return;
+  if (stage) {
+    const context = [playRendererHandle.backend, forcedPlayMoodId, elements.seed.value].join(" ");
+    recordLoad(context + " " + Math.round(snapshot.totalMs) + " ms · error · " + stage);
+  }
   clearRendererWarmupTrace(trace);
   clearActiveRunIntroTrace(trace);
   publishDungeonLoadTrace(snapshot);
@@ -2565,9 +2645,7 @@ async function activateDungeon(
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
     showRunHint();
   } else {
-    clearObjectiveBannerTimers();
-    elements.playObjective.hidden = true;
-    elements.playObjective.classList.remove("is-visible", "is-fading");
+    hideObjectiveBanner();
   }
   updateReadout();
   toggleMap(mapExpanded);
@@ -2610,6 +2688,9 @@ async function buildDungeon(
   trace?: DungeonLoadTrace,
 ): Promise<DungeonRuntimeState> {
   if (cancelRunIntroBeforeDirectDungeonBuild(trace)) return getRuntimeState();
+  if (trace && tools?.floor !== undefined) {
+    options = { ...options, activeFloor: tools.floor, params: tools.layout };
+  }
   const loadTrace = trace ?? openDungeonLoadTrace();
   if (!dungeonLoadTraces.isActive(loadTrace)) return getRuntimeState();
   povPost.resetCrtHistory();
@@ -2898,9 +2979,7 @@ function setEngineMode(
   ) {
     showRunHint();
   } else if (nextMode !== "play") {
-    clearObjectiveBannerTimers();
-    elements.playObjective.hidden = true;
-    elements.playObjective.classList.remove("is-visible", "is-fading");
+    hideObjectiveBanner();
   }
   if (elements.shell.dataset.runIntroInputGate !== "true") {
     if (initialized) playCue("mode");
@@ -2964,6 +3043,7 @@ function resize(): void {
   // so a first run does not silently retain the editor's higher DPR.
   const dpr = sizeRenderer(width, height, engineMode === "play" || shellDescent());
   povPost.setSize(width, height, dpr);
+  keyCamera.resize();
   scheduleMinimapLayout();
   if (engineMode !== "play") editorView.redraw();
 }
@@ -3173,9 +3253,11 @@ elements.presetButtons.forEach((button) => {
 elements.cameraSensitivity.addEventListener("input", () => {
   if (!controls.write({ mouseSensitivity: Number(elements.cameraSensitivity.value) / 100 }))
     setStatus("Could not save settings.");
-  syncLookSensitivityUi();
+  elements.cameraSensitivityLabel.value = elements.cameraSensitivity.value + "%";
 });
-elements.cameraMotion.addEventListener("input", applyCameraSettings);
+elements.cameraMotion.addEventListener("input", () =>
+  updateUserSettings({ cameraMotion: Number(elements.cameraMotion.value) / 100 }),
+);
 elements.reroll.addEventListener("click", () => {
   if (!localDevTools) return;
   elements.seed.value = makeSeed();
@@ -3314,7 +3396,7 @@ elements.biomePickerBack.addEventListener("click", () => {
 elements.welcomeContinue.addEventListener("click", () => {
   void (async () => {
     const save = readLocalRunSave();
-    const validSave = canContinueLocalRun(save) ? save : null;
+    const validSave = canContinueCampaign(save) ? save : null;
     const state = validSave?.state ?? continueDomainState;
     if (!state) return setWelcomeOpen(true);
 
@@ -3322,8 +3404,8 @@ elements.welcomeContinue.addEventListener("click", () => {
     setMusicBed("descent");
     setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
     try {
-      setRunSource(runSourceFromLocalSave(validSave));
-      undercroftMap = validSave?.customMap ? importMap(validSave.customMap).present.document : null;
+      setRunSource("campaign");
+      undercroftMap = null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
@@ -3339,23 +3421,6 @@ elements.welcomeContinue.addEventListener("click", () => {
     }
   })();
 });
-elements.welcomeCustom.addEventListener("click", () => {
-  void (async () => {
-    void audio.unlock();
-    setWelcomeTransitionBusy(true, COPY.status.openingUndercroft);
-    try {
-      await loadUndercroft();
-      menuCorridor.dispose();
-      setWelcomeTransitionBusy(false);
-      setWelcomeOpen(false);
-      setEngineMode("editor", { hydrate: false, loadEditor: false });
-      setEditorSurface("undercroft");
-    } catch (error) {
-      console.warn("Could not open the Undercroft", error);
-      setWelcomeTransitionBusy(false, "Could not open the Undercroft. Try again.");
-    }
-  })();
-});
 elements.optionsResume.addEventListener("click", () => pause.resume());
 elements.optionsSettings.addEventListener("click", () => {
   pause.setPane("settings");
@@ -3364,10 +3429,21 @@ elements.optionsSettingsBack.addEventListener("click", () => {
   pause.setPane("menu");
 });
 elements.optionsRestart.addEventListener("click", () => {
-  restartCurrentMap();
+  confirmLeave(true, restartCurrentMap);
 });
 elements.optionsHome.addEventListener("click", () => {
-  returnToMainScreen();
+  if (leavePrompt.open) return;
+  confirmLeave(false, returnToMainScreen);
+  // Start the worker behind the confirmation, as on a floor crossing.
+  // Cancel (including Escape) must release the unused canvas.
+  menuCorridor.prepareLanding(menuCorridor.lastPlayed);
+  leavePrompt.addEventListener(
+    "close",
+    () => {
+      if (!welcomeOpen) menuCorridor.dispose();
+    },
+    { once: true },
+  );
 });
 elements.optionsMenu.querySelectorAll("[data-options-dismiss]").forEach((node) => {
   node.addEventListener("click", () => {
@@ -3381,139 +3457,42 @@ elements.modeButtons.forEach((button) =>
     if (isEngineMode(nextMode)) setEngineMode(nextMode);
   }),
 );
-function updateUserSettings(patch: Partial<UserSettings>): void {
-  userSettings = { ...userSettings, ...patch };
-  if (!writeUserSettings(userSettings)) {
-    setStatus("Could not save settings.");
-  }
-}
-
-function syncVolumeControl(
-  input: HTMLInputElement,
-  output: HTMLOutputElement,
-  value: number,
-): void {
-  const percent = Math.round(value * 100);
-  input.value = String(percent);
-  output.value = `${percent}%`;
-}
-
-function syncGraphicsOptions(): void {
-  povPost.power.volume.fine = userSettings.detailedLight;
-  setToggleValue(elements.detailedLightToggle, userSettings.detailedLight, "HIGH", "LOW");
-  setToggleValue(elements.textureSmoothingToggle, userSettings.textureSmoothing, "ON", "OFF");
-  elements.textureSmoothingToggle.title =
-    mapLanguage === "es"
-      ? userSettings.textureSmoothing
-        ? "Usar texturas nítidas"
-        : "Suavizar texturas"
-      : userSettings.textureSmoothing
-        ? "Use crisp texture filtering"
-        : "Use smooth texture filtering";
-}
-
-function sensitivityKey() {
-  switch (controls.read().profile) {
-    case "trackpad":
-      return "trackpadSensitivity";
-    case "keyboard-only":
-      return "keyboardSensitivity";
-    case "gamepad":
-      return "gamepadSensitivity";
-    default:
-      return "mouseSensitivity";
-  }
-}
-
-function syncLookSensitivityUi(): void {
-  const settings = controls.read();
-  const percent = Math.round(settings[sensitivityKey()] * 100);
-  elements.lookSensitivity.value = String(percent);
-  elements.lookSensitivityValue.value = String(percent) + "%";
-  elements.cameraSensitivity.value = String(Math.round(settings.mouseSensitivity * 100));
-  elements.cameraSensitivityLabel.value = elements.cameraSensitivity.value + "%";
-}
-
-function applyLookSensitivityInput(): void {
-  if (!controls.write({ [sensitivityKey()]: Number(elements.lookSensitivity.value) / 100 }))
-    setStatus("Could not save settings.");
-  syncLookSensitivityUi();
-}
-
-function applyVolumeInputs(): void {
-  const musicVolume = Number(elements.musicVolume.value) / 100;
-  const effectsVolume = Number(elements.effectsVolume.value) / 100;
-  audio.setMusicVolume(musicVolume);
-  audio.setEffectsVolume(effectsVolume);
-  updateUserSettings({ musicVolume, effectsVolume });
-  syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, musicVolume);
-  syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, effectsVolume);
-}
-
-function syncAudioToggleUi(): void {
-  const muted = audio.isMuted;
-  setToggleValue(elements.audioToggle, !muted, COPY.hud.audioOn, COPY.hud.mute);
-  elements.audioToggle.title =
-    mapLanguage === "es"
-      ? muted
-        ? "Activar sonido"
-        : "Silenciar todo"
-      : muted
-        ? "Unmute all audio"
-        : "Mute all audio";
-}
-
-elements.audioToggle.addEventListener("click", () => {
-  void audio.unlock().then(() => {
-    const muted = audio.toggleMuted();
-    updateUserSettings({ audioMuted: muted });
-    syncAudioToggleUi();
-    setStatus(muted ? "Audio off." : "Audio on.");
-  });
-});
 function onMusicToggleClick(): void {
-  void audio.unlock().then(() => {
-    // Skip the extra click — pointerdown handler already fired uiToggle.
-    setMusicMutedPreference(!audio.isMusicMuted, { playClick: false });
-  });
+  void audio.unlock();
+  setMusicMutedPreference(!audio.isMusicMuted, { playClick: false });
 }
-elements.musicToggle.addEventListener("click", onMusicToggleClick);
 elements.welcomeMusicToggle.addEventListener("click", onMusicToggleClick);
-function syncPlayerLinesToggle() {
-  setToggleValue(elements.playerLinesToggle, userSettings.playerLines, "ON", "OFF");
+function applyPreferences(next: UserSettings, old?: UserSettings) {
+  userSettings = next;
+  if (next.detailedLight !== old?.detailedLight) povPost.power.volume.fine = next.detailedLight;
+  if (next.textureSmoothing !== old?.textureSmoothing && old) {
+    const { textureSmoothing } = next;
+    textureRegistry.setSmoothing(textureSmoothing);
+    setStatus("Textures · " + textureRegistry.diagnostics().registered);
+  }
+  if (old && next.scale !== old.scale) {
+    const { innerWidth: width, innerHeight: height } = window;
+    povPost.setSize(width, height, sizeRenderer(width, height, true));
+  }
+  if (old && next.fov !== old.fov) controller.setFieldOfView(next.fov);
+  if (next.cameraMotion !== old?.cameraMotion) {
+    elements.cameraMotion.value = String(Math.round(next.cameraMotion * 100));
+    applyCameraSettings();
+  }
+  if (next.crtEnabled === null && old?.crtEnabled != null) displayLab.restoreCrt();
+  playView.shakeAmount = next.shake;
 }
-elements.playerLinesToggle.addEventListener("click", () => {
-  updateUserSettings({ playerLines: !userSettings.playerLines });
-  syncPlayerLinesToggle();
-});
-syncPlayerLinesToggle();
-elements.musicVolume.addEventListener("input", applyVolumeInputs);
-elements.effectsVolume.addEventListener("input", applyVolumeInputs);
-elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
-elements.detailedLightToggle.addEventListener("click", () => {
-  updateUserSettings({ detailedLight: !userSettings.detailedLight });
-  syncGraphicsOptions();
-});
-elements.textureSmoothingToggle.addEventListener("click", () => {
-  const textureSmoothing = !userSettings.textureSmoothing;
-  updateUserSettings({ textureSmoothing });
-  textureRegistry.setSmoothing(textureSmoothing);
-  const textureCount = textureRegistry.diagnostics().registered;
-  syncGraphicsOptions();
-  setStatus(`Texture smoothing ${textureSmoothing ? "on" : "off"} · ${textureCount} textures.`);
-});
-syncAudioToggleUi();
-syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
-syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
-bindSettingsPages(syncLookSensitivityUi, setStatus);
-elements.welcomeScreen.addEventListener("menulanguage", () => {
-  syncAudioToggleUi();
-  syncMusicToggleUi();
-  syncPlayerLinesToggle();
-  syncGraphicsOptions();
+function syncPreferences() {
+  const sensitivity = Math.round(controls.read().mouseSensitivity * 100);
+  elements.cameraSensitivity.value = String(sensitivity);
+  elements.cameraSensitivityLabel.value = sensitivity + "%";
   syncControlLabels(mapExpanded);
-});
-syncGraphicsOptions();
+  syncMusicToggleUi();
+  if (pause.open && elements.shell.dataset.pausePane === "settings")
+    elements.optionsTitle.textContent = COPY.pause.settings;
+}
+elements.welcomeScreen.addEventListener("menulanguage", syncPreferences);
+elements.welcomeScreen.addEventListener("inputsettings", syncPreferences);
 
 elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(rebuildCurrentMap, true);
@@ -3566,7 +3545,6 @@ const playInput = bindPlayInput({
   devTools: localDevTools,
   closeEditorToolDrawers,
   toggleMap,
-  restartCurrentMap,
   rebuild: () => void rebuildDungeonCovered(rebuildCurrentMap),
   setEngineMode: (mode) => setEngineMode(mode),
 });
@@ -3602,6 +3580,7 @@ function currentMapProgress() {
 }
 
 function releasePassage() {
+  if (passage) playView.mountShotgun();
   passage?.dispose();
   passage = undefined;
   delete elements.shell.dataset.crossing;
@@ -3625,7 +3604,7 @@ function crossed(final: boolean) {
     const fade = elements.sceneFade;
     void setSceneFadeOpaque(true, { instant: true, showLoader: false });
     fade.style.opacity = "";
-    if (runSource === "campaign" && !visualQaEnabled && dungeon) {
+    if (runSource === "campaign" && !visualQaEnabled && !tools?.used && dungeon) {
       recordMapBest(
         resolveActiveMood(dungeon).id,
         playRuntime.snapshot().runSeconds - mapProgress.startSeconds,
@@ -3747,8 +3726,7 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    if (pickup.kind === "oil") audio.play("torch", pickup.position);
-    else if (pickup.kind === "shell" || pickup.kind === "shell-box")
+    if (pickup.kind === "shell" || pickup.kind === "shell-box")
       audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
@@ -3767,14 +3745,10 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => {
-    playView.kickShotgun();
-    if (mapper.usingPad && !REDUCED_MOTION_QUERY.matches) mapper.rumble(0.98, 0.83, 147);
-  },
+  kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
-    if (!REDUCED_MOTION_QUERY.matches)
-      shotStop = world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037;
+    playView.feedback.stop(world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037);
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();
@@ -3881,7 +3855,6 @@ function stepRun(
   world.itemMotion.fov = camera.fov;
   world.itemMotion.aspect = camera.aspect;
   world.setCombatInput(result, playView.muzzleOffset);
-  const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
     player: playerPosition,
@@ -3893,18 +3866,28 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    playView.feedback.resolve(worldUpdate, result, audio, world);
+    // A nearby chest can open while the introductory hint still occupies
+    // the reward's landing position. Keep the gate announcement independent.
+    if (worldUpdate.chestSound && elements.playObjective.dataset.state === "hunt")
+      hideObjectiveBanner();
     const held = world.itemMotion.hold;
     if (held) {
-      const kind = held.pickup?.kind ?? "hand-torch";
-      const key = held.pickup?.keyId;
+      playView.feedback.impact(0.23, 0.015, 0.52);
+      const kind = held.pickup.kind;
+      const key = held.pickup.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
-      else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
+      else if (kind === "resolve")
+        showPickupFeedback(RELICS.resolve[0], {
+          restoreResolve: true,
+          heartFound: held.pickup?.abandonedHeart,
+        });
       else if (kind !== "key") {
         const row = pickupSessionEffects(kind)?.pickup;
         if (row) showPickupFeedback(row.label, row);
       }
       audio.playFootstep(
-        kind === "time-freeze" || kind === "oil"
+        kind === "time-freeze"
           ? "ice"
           : kind === "key" || kind === "shotgun" || kind === "shell"
             ? "metal"
@@ -3916,11 +3899,10 @@ function stepRun(
     }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
-    if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if ((spent === "resolve" && !worldUpdate.heartFound) || spent === "annihilation-pulse")
+      itemBreaks.queue(spent);
     if (itemBreaks.ancient) {
-      // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
-      if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
     }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
@@ -3938,19 +3920,32 @@ function stepRun(
       audio.playerMoment("gate");
     }
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
+      if (gateTime < GATE_STRIKE && world.gateTime >= GATE_STRIKE) {
+        world.gateBeat(false);
+        audio.gateStop(world.gatePosition);
+        playView.feedback.impact(0.92, 0.061);
+      }
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
+    const contact = world.takeFluidContact();
+    if (contact) audio.fluidContact(contact);
     const shot = worldUpdate.shotgunFire;
+    if (shot?.hits && world.shotSpray) hurt.splash(world.shotSpray);
     if (shot?.hits)
       audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
-    for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
+    audio.hushForSun(world.sunCharging);
+    for (const sound of worldUpdate.enemySounds) {
+      audio.playEnemySound(sound);
+      if (sound.kind === "sunlight") playView.feedback.impact(0.82, 0.04);
+    }
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     if (
       result.changedCell ||
       result.slideStarted ||
       result.footstep ||
+      result.landed ||
       worldUpdate.surfaceEffect.kind === "ice"
     ) {
       const kit = world.getActiveFloorRuntime()?.liquidKit;
@@ -3975,7 +3970,7 @@ function stepRun(
       interactionInReach:
         interactionPrompt !== null &&
         interactionPrompt !== "locked-gate" &&
-        worldUpdate.shotgunShells === 0,
+        !world.isShotgunEquipped,
     });
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
@@ -3995,7 +3990,7 @@ function stepRun(
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
-    if (effects.playEnemyHit || effects.phoenixRevive) {
+    if (effects.playEnemyHit || effects.phoenixRevive || effects.pickup?.restoreResolve) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
     }
     applyPlayStepPresentation(
@@ -4025,7 +4020,6 @@ function stepRun(
       endings.showDeath();
     } else if (worldUpdate.gateDescent) {
       audio.playerMoment(world.isShotgunEquipped ? "jam" : "exit");
-      itemBreaks.cross(world);
       walk.begin(
         camera,
         world.gatePosition,
@@ -4070,7 +4064,7 @@ function syncSoundscape(
     audio.syncPower("cull-brand", world.cullBrandRemaining);
     audio.syncPower("mobility", world.mobilityBoostRemaining);
     audio.syncPower("clarity", world.fogClearRemaining);
-    audio.syncPower("hand-torch", world.handTorchRemaining);
+    audio.syncPower("hand-torch", world.handTorchRemaining, world.handTorchDuration);
     audio.syncPower("slow-curse", world.slowCurseRemaining);
     audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
     audio.syncPower("gloom-curse", world.gloomCurseRemaining);
@@ -4082,7 +4076,6 @@ function syncSoundscape(
   }
 }
 
-let shotStop = 0;
 let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
@@ -4100,17 +4093,17 @@ function lightView(delta: number): number {
   });
   const gloom = world.isGloomCurseActive && !world.isFogClearActive;
   let lanternMul = gloom ? GLOOM_CURSE_LANTERN_MULTIPLIER : 1;
-  const handTorchFuel = world.handTorchRemaining;
-  lanternMul *= handTorchLanternMultiplier(handTorchFuel) * (1 - 0.74 * torchWall);
-  explorationFogMul *= handTorchFogMultiplier(handTorchFuel);
+  const burn = world.handTorchBurn;
+  lanternMul *= handTorchLanternMultiplier(burn) * (1 - 0.74 * torchWall);
+  explorationFogMul *= handTorchFogMultiplier(burn);
   lighting.update(
     delta,
-    arrival.active ? camera.position : playerPosition,
+    arrival.active || tools?.sandbox.view ? camera.position : playerPosition,
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
     lanternMul,
-    handTorchBurnFactor(handTorchFuel),
+    burn,
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
@@ -4122,36 +4115,48 @@ function lightView(delta: number): number {
         (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
       playerPosition,
     );
-  if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
+  const bounce = world.shotBounce;
+  if (world.shotgunFlash || bounce)
+    lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward, bounce);
+  else if (playView.feedback.light > 0.02 && !hurt.fire)
+    lighting.rewardLight(playView.feedback.light, playView.feedback.heal);
   return lanternMul;
 }
 
+let nextFrame = 0;
 function frame(now: number): void {
   if (!shouldRunThreeRenderLoop()) {
     renderer.setAnimationLoop(null);
     animationFrameId = 0;
     return;
   }
+  if (userSettings.fps && engineMode === "play" && !pause.open && !isRunIntroActive()) {
+    if (now + 0.4 < nextFrame) return;
+    const interval = 1000 / userSettings.fps;
+    nextFrame = Math.max(now - interval + 1, nextFrame || now) + interval;
+  } else nextFrame = 0;
   threeFrameCount += 1;
-  if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
-  const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
-  if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
-  const pauseTime = Math.min(frameDelta, shotStop);
-  shotStop -= pauseTime;
+  const seconds = tools?.used ? tools.tick(rawFrameGapMs) : rawFrameGapMs / 1000;
+  if (launchConfig.performanceAudit || engineMode === "debug" || tools?.used) renderer.info.reset();
+  const frameDelta = Math.min(Math.max(0, seconds), 0.05);
+  const pauseTime = playView.feedback.consumeStop(frameDelta, motionPreference.matches);
   let delta = frameDelta - pauseTime;
   lastFrameMs = now;
   // Leave the last submitted view on the compositor until results cover it.
   if (endings.death.running) return endings.death.step(delta);
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
-  const reducedMotion = REDUCED_MOTION_QUERY.matches;
+  const reducedMotion = motionPreference.matches;
   world.reducedMotion = reducedMotion;
   const criticalHealth = computeCriticalHealthFeel(
     playRuntime.state().resolve,
     now * 0.001,
     reducedMotion,
   );
-  controller.setCriticalMovementDrift(criticalHealth.movementDrift);
+  controller.setCriticalMovementDrift(
+    criticalHealth.movementDrift,
+    criticalHealth.active ? 0.55 + criticalHealth.severity * 0.45 : 0,
+  );
   controller.setLocomotionMods(
     projectLocomotionMods(
       {
@@ -4165,7 +4170,8 @@ function frame(now: number): void {
   // Accept can close the dialog and change renderer mode inside update().
   // This frame belongs to the results, even after the next intro has started.
   const showingResults = mapResults.open;
-  const inputFrame = playInput.update(delta);
+  const inputFrame = tools?.open ? null : playInput.update(delta);
+  if (showingResults || walk.active || !renderWarmupReady) keyCamera.hide();
   if (showingResults) {
     if (passage) {
       walk.rest(frameDelta, reducedMotion);
@@ -4174,19 +4180,25 @@ function frame(now: number): void {
     }
     return;
   }
-  // Finish the barrel split on the player camera before the exit shot.
-  if (walk.active && !itemBreaks.breakAge) {
-    const running = !pause.open && !document.hidden && !!inputFrame;
+  // Only the completion beat holds the player camera. The barrel splits
+  // in the moving shot, without adding a second wait for the shotgun.
+  if (walk.active && !playView.feedback.completing) {
+    const running =
+      !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
-    const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
+    const dt = running ? Math.min(Math.max(0, seconds), 0.22) : 0;
     heart.mount.mesh.visible = false;
+    if (walk.t === 0 && dt > 0) itemBreaks.cross(world);
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
+    if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
+    const held = world.isShotgunEquipped ? "empty" : world.heldItem;
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
       passage = world.enterPassage();
+      if (itemBreaks.breakAge) playView.mountShotgun(passage.worldSpace);
       if (!walk.final) {
         // The old room no longer contributes shafts or fog past the sill.
         const mood = getDungeonMood(destinationMood());
@@ -4198,7 +4210,7 @@ function frame(now: number): void {
       }
     }
     if (passage) {
-      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
+      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, held);
       if (walk.final) passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
@@ -4214,7 +4226,8 @@ function frame(now: number): void {
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
-    itemBreaks.present(passage?.scene ?? scene, walk.camera);
+    playView.breakShotgun(walk.camera, itemBreaks.breakAge, running ? delta : 0, reducedMotion);
+    itemBreaks.present(passage?.worldSpace ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
     if (!walk.active && !walk.continueRun()) crossed(walk.final);
@@ -4232,8 +4245,10 @@ function frame(now: number): void {
     !mapRebuildPending &&
     !pause.open &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
-    inputFrame !== null &&
-    (continuing || locked || pause.pointerFree);
+    !tools?.stopped &&
+    (tools?.open || tools?.stepping
+      ? canEnablePlayController()
+      : inputFrame !== null && (continuing || locked || pause.pointerFree));
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
     delta = powerMoment.rescueDelta(delta);
     if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
@@ -4241,42 +4256,38 @@ function frame(now: number): void {
       world.applyPhoenixRevive(povPost.power.pyre);
       itemBreaks.queue("phoenix-egg");
       audio.playPhoenixRevive(playerPosition);
-      if (!reducedMotion) {
-        playView.shake(0.64);
-        if (mapper.usingPad) mapper.rumble(0.92, 0.68, 230);
-      }
+      playView.feedback.impact(0.95, 0.055, 0, true);
     }
   }
   if (arrival.active) arrival.step(frameDelta, controller.getState().cameraMotion);
   movementOrigin.copy(controller.position);
-  const result = controller.update(delta, simulationActive ? inputFrame : null);
-  if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
+  const motion = simulationActive ? inputFrame : null;
+  const result = controller.update(delta, tools?.sandbox.view ? null : motion);
+  const flightView = tools?.sandbox.view;
+  if (flightView && tools) {
+    tools.sandbox.move(motion, delta);
+    tools.sandbox.camera();
+  }
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
+  const viewer = flightView ? camera.position : playerPosition;
   // Drive the world-space drift and wake before the depth composite.
-  atmosphere.update(
-    delta,
-    playerPosition,
-    simulationActive && !world.timeFreezeRemaining,
-    reducedMotion,
-  );
+  atmosphere.update(delta, viewer, simulationActive && !world.timeFreezeRemaining, reducedMotion);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
     // Follow the flame in open space and pull the light in before a wall.
-    const yaw = player.lookYaw;
+    const yaw = flightView?.yaw ?? player.lookYaw;
     torchWall =
-      world.handTorchRemaining > 0 && !world.isShotgunEquipped
-        ? world.torchWall(playerPosition, yaw)
-        : 0;
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped ? world.torchWall(viewer, yaw) : 0;
     handLight.set(
-      playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
-      playerPosition.y + 0.08 - PACE.slide.crouch * player.slideDepth,
-      playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
+      viewer.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
+      viewer.y + 0.08 - PACE.slide.crouch * player.slideDepth,
+      viewer.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    if (world.handTorchRemaining > 0 && !world.isShotgunEquipped)
+    if (!flightView && world.handTorchRemaining > 0 && !world.isShotgunEquipped)
       playView.placeTorchLight(handLight);
     if (torchWall) {
-      handLight.lerp(playerPosition, torchWall);
+      handLight.lerp(viewer, torchWall);
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
@@ -4287,7 +4298,7 @@ function frame(now: number): void {
     }
     world.updateEffects(
       delta,
-      playerPosition,
+      viewer,
       handLight,
       frameDelta,
       yaw,
@@ -4295,8 +4306,8 @@ function frame(now: number): void {
       camera,
       player,
     );
-    world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
-    const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
+    world.airLight.sampleAir(viewer.x, viewer.z, spill);
+    const fire = world.isShotgunEquipped ? 0 : world.handTorchBurn;
     const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
     warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
     const step = Math.round(warmth * 16);
@@ -4326,8 +4337,13 @@ function frame(now: number): void {
     elements.shell.dataset.paused = pausedFlag;
   }
   if (simulationActive && document.visibilityState === "visible") {
-    steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
-    if (endings.death.running) return;
+    steppedUpdate = stepRun(delta, Math.max(0, seconds), player, result);
+    if (endings.death.running) {
+      // Freeze the world without the old live row behind the final break.
+      heart.mount.mesh.visible = false;
+      povPost.render(renderer, scene, camera);
+      return;
+    }
   }
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
@@ -4364,18 +4380,36 @@ function frame(now: number): void {
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
-    if (result.landed && player.landingSpeed > 2) audio.play("land");
+    if (result.landed && player.landingSpeed > 2) {
+      audio.play("land");
+      world.footfall(
+        playerPosition,
+        player.lookYaw,
+        slideFloor,
+        player.stridePhase,
+        1.55,
+        movementOrigin,
+      );
+    }
   }
   if (simulationActive && result.footstep && !result.landed) {
-    audio.playFootstep(
-      slideFloor,
+    const weight =
       player.slideDepth > 0.25
         ? 0.43
         : world.mobilityBoostRemaining > 0
           ? MOBILITY_BOOST_FOOTSTEP_GAIN
           : player.sprinting
             ? 1.22
-            : 1,
+            : 1;
+    playView.feedback.footstep(weight);
+    audio.playFootstep(slideFloor, weight);
+    world.footfall(
+      playerPosition,
+      player.lookYaw,
+      slideFloor,
+      player.stridePhase,
+      weight,
+      movementOrigin,
     );
   }
   const crossing = walk.active;
@@ -4390,7 +4424,11 @@ function frame(now: number): void {
       runHud.poisoned,
     );
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
-  const handsActive = !crossing && simulationActive && alive;
+  const handsActive =
+    !crossing &&
+    (simulationActive || (!!tools?.stopped && canEnablePlayController())) &&
+    alive &&
+    tools?.sandbox.flight !== "free";
   const inWorld = handsActive && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -4409,17 +4447,29 @@ function frame(now: number): void {
     result.atExit || crossing,
     hurt.age < 1 && hurt.strength >= 0.7,
   );
-  const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
-  itemBreaks.frame(frameDelta, world, handsActive, crossing);
+  if (crossing) powerMoment.reset();
+  else
+    powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
+  if (!crossing) itemBreaks.frame(frameDelta, world, handsActive, false);
+  reloadHint(frameDelta, world, handsActive && !crossing);
   itemBreaks.present(scene, camera);
-  const jam = crossing && itemBreaks.breakAge > 0;
+  if (crossing) {
+    if (!pause.open && !document.hidden) {
+      playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
+      world.completionLight = playView.feedback.completing ? playView.feedback.light : 0;
+      world.finishGateSparks(frameDelta, camera.position);
+    }
+  } else if (simulationActive)
+    playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
+  else playView.feedback.reset();
+  const lanternMul = lightView(delta);
+  const holdingGun = crossing && world.isShotgunEquipped;
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive || jam,
-    handsActive: handsActive || jam || arrival.entering,
+    active: simulationActive || crossing,
+    handsActive: handsActive || holdingGun || arrival.entering,
     equipmentDrop: arrival.entering ? 1 - arrival.equipment : 0,
     reducedMotion,
     player,
@@ -4427,16 +4477,11 @@ function frame(now: number): void {
     threatDistance: currentThreatDistance,
     itemReach: world.itemMotion.hands,
     itemImpulse: world.itemMotion.impulse,
-    torchFuel: world.handTorchRemaining,
+    torchBurn: world.handTorchBurn,
     torchWall,
     lantern: lanternMul,
-    shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunBreakAge: jam
-      ? itemBreaks.breakAge
-      : world.isShotgunEquipped && !world.shotgunShells && !world.spareShells
-        ? Math.max(0, 0.21 - world.shotgunPumpRemaining)
-        : 0,
-    shotgunShells: world.shotgunShells,
+    shotgunEquipped: world.isShotgunEquipped,
+    shotgunLoadRemaining: holdingGun ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,
@@ -4469,13 +4514,14 @@ function frame(now: number): void {
     result.landed,
     world.heroAura,
   );
-  if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
+  if (engineMode === "play" && !userSettings.fps) displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {
     elements.shell.dataset.criticalHealth = criticalHealthState;
   }
   povPost.setEnabled(
-    engineMode === "play" &&
+    tools?.scope.look.post !== false &&
+      engineMode === "play" &&
       (camera.aspect > 16 / 9 ||
         !playRendererHandle.isWebGpuRenderer ||
         povPost.isCrtEnabled() ||
@@ -4495,7 +4541,7 @@ function frame(now: number): void {
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
   heart.mount.present(
-    inWorld && !mapExpanded,
+    inWorld && !mapExpanded && tools?.scope.look.hud !== false,
     camera,
     viewHeight,
     povPost.curvature,
@@ -4506,9 +4552,16 @@ function frame(now: number): void {
     spill,
     world.shotgunFlash,
   );
-  world.updateSight(simulationActive || crossing ? camera : null);
+  if (tools?.sandbox.view) tools.sandbox.camera();
+  if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
+    keyCamera.capture(renderer, scene, world, camera, now);
+  else keyCamera.hide();
+  world.updateSight(simulationActive || crossing || flightView ? camera : null);
 
+  if (tools?.used) tools.scope.before();
   povPost.render(renderer, scene, camera);
+  keyCamera.present(renderer);
+  if (tools?.used) tools.scope.after();
 
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
@@ -4549,6 +4602,7 @@ window.addEventListener("pagehide", (event) => {
   playRuntime.dispose();
   textureRegistry.clear();
   heart.mount.dispose();
+  keyCamera.dispose();
   povPost.dispose();
   lighting.dispose();
   playRendererHandle.dispose();
@@ -4576,12 +4630,13 @@ async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): P
 }
 
 async function dismissBootScreen(): Promise<void> {
-  setBootProgress(1, "Ready.");
+  setBootProgress(1, mapLanguage === "es" ? "Listo." : "Ready.");
   await waitAnimationFrames(1);
   document.body.classList.remove("is-booting");
   elements.bootScreen.classList.add("is-done");
   elements.bootScreen.setAttribute("aria-busy", "false");
   window.setTimeout(() => {
+    initialLoad.finish();
     elements.bootScreen.hidden = true;
     setShellInteraction(elements.shell, welcomeOpen ? "welcome" : "runtime");
     // Some browsers return focus to body when the covering boot region becomes
@@ -4592,6 +4647,73 @@ async function dismissBootScreen(): Promise<void> {
 }
 
 function consumeShellIntent(): void {
+  if (import.meta.env.DUNGEON_DEBUG) {
+    void import("./debug/PlayTools").then(({ PlayTools }) => {
+      tools = new PlayTools({
+        renderer,
+        scene,
+        camera,
+        backend: playRendererHandle.backend,
+        hud: elements.playHud,
+        controller,
+        world,
+        pause,
+        audio,
+        mapper,
+        playRuntime,
+        ready: () => canEnablePlayController() && !walk.active && !!elements.endOverlay.hidden,
+        effect(kind) {
+          switch (kind) {
+            case "shake":
+              return playView.shake(0.7);
+            case "event":
+            case "damage":
+              return flash(kind);
+            case "death":
+              playRuntime.loadFixture("dead");
+              setMusicBed("lose");
+              return endings.showDeath();
+            case "results":
+              playRuntime.loadFixture("won");
+              return showEndOverlay("won");
+            case "transition":
+              const player = controller.getState();
+              walk.begin(
+                camera,
+                world.gatePosition,
+                world.gateYaw,
+                openGateLeadsToEscape(),
+                player.stridePhase,
+                player.cameraMotion,
+              );
+              if (!walk.final) menuCorridor.prepareLanding(destinationMood());
+              elements.shell.dataset.crossing = "true";
+              return;
+            default:
+              triggerDamageFeedback(null, kind, 24, null);
+          }
+        },
+        params: () => generationParams,
+        dungeon: () => dungeon,
+        biome: () => (dungeon ? resolveActiveMood(dungeon).id : forcedPlayMoodId),
+        async start(id, seed) {
+          forcedPlayMoodId = id;
+          document.body.dataset.biomeId = id;
+          const result = await startPlayWithSeed(seed, { runSource: "campaign" });
+          if (result.kind !== "entered-play") throw Error(result.kind);
+        },
+        sync() {
+          const { resolve, quest } = playRuntime.state();
+          elements.shell.dataset.resolve = String(resolve);
+          elements.shell.dataset.gateOpen = String(quest.gateOpen);
+          elements.shell.dataset.keys = String(quest.keysFound);
+          updateResolve();
+          syncQuestHud();
+        },
+      });
+      tools.boot();
+    });
+  }
   const intent = window.__DUNGEON_SHELL_INTENT__;
   delete window.__DUNGEON_SHELL_INTENT__;
   if (!intent) return;
@@ -4608,15 +4730,23 @@ function consumeShellIntent(): void {
 }
 
 resize();
-applyCameraSettings();
 setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
-// Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
+// The welcome screen owns the first map choice.
+// The corridor can hide the boot panel before save hydration or fonts resolve.
+const initialLoad = watchLoading(() => elements.bootStatus.textContent || loadStage());
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
-setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");
+setBootProgress(
+  0.28,
+  visualQaEnabled
+    ? "Drawing the QA map…"
+    : mapLanguage === "es"
+      ? "Abriendo la sala…"
+      : "Opening the hall…",
+);
 // The welcome screen does not need either WebGL world. Keep the runtime canvas
 // empty and the Undercroft unloaded until the player chooses a real route.
 setEditorSurface("runtime");
@@ -4627,7 +4757,7 @@ let savedMapNotice = "";
 const localContinue = readLocalRunSave(undefined, (notice) => {
   savedMapNotice = notice;
 });
-if (canContinueLocalRun(localContinue)) {
+if (canContinueCampaign(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
   setContinueCandidate(localContinue.state, "", {
@@ -4640,7 +4770,10 @@ if (canContinueLocalRun(localContinue)) {
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
-  setBootProgress(0.55, "Lighting the torches");
+  setBootProgress(
+    0.55,
+    mapLanguage === "es" ? "Encendiendo las antorchas" : "Lighting the torches",
+  );
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
     setRunSource("campaign");
@@ -4666,7 +4799,10 @@ if (visualQaEnabled) {
         ? `Visual parity scene · ${launchConfig.visualQa.parityScene}`
         : `Visual QA state · ${visualQaState}`,
     );
-    setBootProgress(0.8, "Marking the walls");
+    setBootProgress(
+      0.8,
+      mapLanguage === "es" ? "Preparando imágenes y gráficos" : "Preparing images and graphics",
+    );
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage(elements.endArt.src),
@@ -4678,7 +4814,10 @@ if (visualQaEnabled) {
   })();
 } else {
   void (async () => {
-    setBootProgress(0.62, "Checking saved runs");
+    setBootProgress(
+      0.62,
+      mapLanguage === "es" ? "Leyendo partidas guardadas" : "Checking saved runs",
+    );
     try {
       if (localDevTools) {
         const hydrated = await domainBridge.hydrateFromAuthority();
@@ -4699,9 +4838,9 @@ if (visualQaEnabled) {
     } catch (error) {
       console.warn("Boot hydrate failed", error);
     }
-    setBootProgress(0.8, "Hanging the banners");
+    setBootProgress(0.8, mapLanguage === "es" ? "Cargando tipografías" : "Loading fonts");
     await document.fonts.ready.catch(() => undefined);
-    setBootProgress(0.96, "Opening the hall…");
+    setBootProgress(0.96, mapLanguage === "es" ? "Abriendo la sala…" : "Opening the hall…");
     await waitAnimationFrames(2);
     if (!shellDescent()) setWelcomeOpen(true);
     await dismissBootScreen();

@@ -28,7 +28,7 @@ describe("BiomeEventSurface", () => {
       { kind: "fire", label: "x", damage: 10, movementScale: 1, traction: 1 },
       { hazardDamageScale: 1.25, movementScale: 0.5 },
     );
-    expect(hot.damage).toBe(12.5);
+    expect(hot.damage).toBe(10);
     expect(hot.movementScale).toBe(BIOME_EVENT_MOVEMENT_MIN);
 
     const rush = composeHazardWithBiomeEvent(

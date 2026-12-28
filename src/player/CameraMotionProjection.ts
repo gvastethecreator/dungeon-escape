@@ -1,11 +1,16 @@
 import { MOBILITY_BOOST_CAMERA_BOB_SCALE, MOBILITY_BOOST_FOV_KICK } from "../game/MobilityBoost";
 
+import { sampleWalk } from "./WalkCycle";
+
 /** Peak camera bank while fully strafing (radians). */
 export const STRAFE_LEAN_MAX = 0.032;
 /** How quickly lean eases toward the current strafe. */
 export const STRAFE_LEAN_RESPONSE = 8.2;
 
 export interface CameraMotionInput {
+  stepWeight?: number;
+  turnRate?: number;
+  limp?: number;
   delta: number;
   moved: boolean;
   sprinting: boolean;
@@ -68,7 +73,7 @@ export function stepCameraMotion(
     fov: input.baseFov,
   },
 ): CameraMotionProjection {
-  if (input.reducedMotion) {
+  if (input.reducedMotion || input.motionScale <= 0) {
     output.rightOffset = 0;
     output.verticalOffset = 0;
     output.landingDip = 0;
@@ -85,12 +90,11 @@ export function stepCameraMotion(
   );
   const stride = input.moved ? speedRatio : 0;
   const bobScale = input.mobilityBoost ? MOBILITY_BOOST_CAMERA_BOB_SCALE : 1;
-  output.rightOffset = Math.sin(input.stridePhase) * 0.016 * stride * motionScale * bobScale;
-  const bobY =
-    (Math.abs(Math.sin(input.stridePhase)) * 0.032 - 0.006) * stride * motionScale * bobScale;
+  const amplitude = Math.min(1.38, (input.stepWeight ?? stride) * bobScale);
+  sampleWalk(output, input.stridePhase, amplitude * motionScale, input.limp);
   const breath = Math.sin(input.elapsed * 1.65) * 0.0035 * (1 - stride) * motionScale;
   output.landingDip = damp(input.landingDip, 0, 13, input.delta);
-  output.verticalOffset = bobY + breath + output.landingDip * motionScale;
+  output.verticalOffset += breath + output.landingDip * motionScale;
 
   const leanTarget = computeStrafeLeanTarget(
     input.velocityX,
@@ -100,7 +104,13 @@ export function stepCameraMotion(
     input.maxSpeed,
     STRAFE_LEAN_MAX * motionScale,
   );
-  output.roll = damp(input.strafeLean, leanTarget, STRAFE_LEAN_RESPONSE, input.delta);
+  const turn = clamp((input.turnRate ?? 0) * 0.006, -0.022, 0.022) * motionScale;
+  output.roll = damp(
+    input.strafeLean,
+    leanTarget + turn + output.roll,
+    STRAFE_LEAN_RESPONSE,
+    input.delta,
+  );
 
   const boostFovKick = input.mobilityBoost
     ? (MOBILITY_BOOST_FOV_KICK + (input.sprinting ? 6 : 0)) * stride

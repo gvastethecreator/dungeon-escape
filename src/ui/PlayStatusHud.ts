@@ -3,6 +3,7 @@
  * Shell keeps DOM element refs; this module owns chip latch and dataset writes.
  */
 
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { TimedStatusChip } from "./TimedStatusChip";
 
 export interface PlayStatusChipElements {
@@ -43,6 +44,7 @@ export interface PlayStatusSnapshot {
   fogClear?: number;
   mobility?: number;
   handTorch?: number;
+  handTorchDuration?: number;
   phoenixCharges?: number;
   slow?: number;
   frenzy?: number;
@@ -70,6 +72,7 @@ export class PlayStatusHud {
   private lastSpare = -1;
   private lastSwarm: boolean | null = null;
   private lastPhoenix: boolean | null = null;
+  private lastAmmoLanguage = mapLanguage;
   private lastShotgunShells: number | null = null;
   private lastShotgunEquipped: boolean | null = null;
 
@@ -194,7 +197,8 @@ export class PlayStatusHud {
       this.applyFogClearSideEffect(snapshot.fogClear > 0);
     }
     if (snapshot.mobility !== undefined) this.mobility.sync(snapshot.mobility);
-    if (snapshot.handTorch !== undefined) this.handTorch.sync(snapshot.handTorch);
+    if (snapshot.handTorch !== undefined)
+      this.handTorch.sync(snapshot.handTorch, snapshot.handTorchDuration);
     if (snapshot.phoenixCharges !== undefined) this.syncPhoenix(snapshot.phoenixCharges);
     if (snapshot.slow !== undefined) this.slowCurse.sync(snapshot.slow);
     if (snapshot.frenzy !== undefined) this.frenzyCurse.sync(snapshot.frenzy);
@@ -235,22 +239,29 @@ export class PlayStatusHud {
     const remaining = Math.max(0, Math.floor(shells));
     const equipped = held ?? (remaining > 0 || pumpSeconds > 0.0001);
     if (
+      this.lastAmmoLanguage === mapLanguage &&
       this.lastSpare === spare &&
       this.lastShotgunShells === remaining &&
       this.lastShotgunEquipped === equipped
     )
       return;
+    this.lastAmmoLanguage = mapLanguage;
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
     this.lastSpare = spare;
-    this.ports.shotgun.root.hidden = !remaining && !spare;
+    this.ports.shotgun.root.hidden = !equipped && !spare;
     this.ports.shotgun.value.setAttribute("data-spare", String(spare));
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
-      (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
-        (spare ? ", " + spare + " spare" : ""),
+      mapLanguage === "es"
+        ? (equipped ? remaining + " cartuchos cargados" : "Sin escopeta") +
+            ", " +
+            spare +
+            " de reserva"
+        : (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
+            (spare ? ", " + spare + " spare" : ""),
     );
   }
 

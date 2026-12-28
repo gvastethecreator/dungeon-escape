@@ -55,6 +55,7 @@ export class TimedStatusChip {
   private peak = 0;
   private lastSecond = 0;
   private lastSpent = -1;
+  private lastBarSpent = -1;
   private lastActive: boolean | null = null;
   private lastUrgent: boolean | null = null;
 
@@ -66,7 +67,7 @@ export class TimedStatusChip {
     this.sync(0);
   }
 
-  sync(remaining: number): void {
+  sync(remaining: number, duration?: number): void {
     const display = formatTimedStatusSeconds(remaining);
     const { elements, shell, shellDatasetKey, ariaRemaining } = this.ports;
     if (this.lastActive !== display.active) {
@@ -77,6 +78,15 @@ export class TimedStatusChip {
     if (this.lastUrgent !== display.urgent) {
       this.lastUrgent = display.urgent;
       elements.root.toggleAttribute("data-urgent", display.urgent);
+    }
+    // The torch has a known map duration, even when resuming mid-burn.
+    // Keep the icon mask at 78% and drain its separate bar all the way to zero.
+    if (duration && duration > 0) {
+      const barSpent = Math.max(0, Math.round(1000 * (1 - display.seconds / duration)));
+      if (barSpent !== this.lastBarSpent) {
+        elements.root.dataset.barSpent = barSpent / 10 + "%";
+        this.lastBarSpent = barSpent;
+      }
     }
     if (!display.active) {
       this.peak = 0;

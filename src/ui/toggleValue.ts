@@ -1,6 +1,6 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
 
-const spanish: Record<string, string> = { HIGH: "ALTO", LOW: "BAJO", ON: "SÍ", OFF: "NO" };
+const spanish: Record<string, string> = { HIGH: "ALTA", LOW: "BAJA", ON: "SÍ", OFF: "NO" };
 
 /** Writes the state of an on/off button for the eye and for a screen reader. */
 export function setToggleValue(

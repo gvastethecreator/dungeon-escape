@@ -401,7 +401,9 @@ function buildCompositeNode(
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
     const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));
-    const slice = clamp(distanceZ.div(0.7), 0, 22.999).toVar();
+    const roomUV = vec2(uvG.x, uvG.y.oneMinus());
+    const reach = length(u.rays.mul(vec4(roomUV.mul(2).sub(1), 1, 0)).xyz);
+    const slice = clamp(min(distanceZ, float(16.5).div(reach)).div(0.7), 0, 22.999).toVar();
     const q = vec2(uvG.x, clamp(uvG.y.oneMinus(), 0.014, 0.986).add(floor(slice)).div(24));
     const air: any = mix(
       u.volume.sample(q).rgb,
@@ -422,7 +424,7 @@ function buildCompositeNode(
       }
     });
     const integratedAir: any = scatterRoom(
-      vec2(uvG.x, uvG.y.oneMinus()),
+      roomUV,
       distanceZ,
       openAir,
       u.rays,
@@ -433,13 +435,16 @@ function buildCompositeNode(
       u.shaft,
       u.mount,
       value,
+      peak,
+      sceneSample.a,
       u.threshold,
       u.gateTint,
       u.fog,
       u.fogFlow,
       u.power[0],
+      u.depth,
+      u.uClip,
     );
-    const visible = smoothstep(0.42, 1.1, distanceZ).mul(smoothstep(0.38, 1.34, peak).oneMinus());
     const toned = mix(
       limited,
       vec3(value),
@@ -450,7 +455,7 @@ function buildCompositeNode(
       .mul(smoothstep(0.56, 1.32, optical).mul(dark).mul(0.24).oneMinus())
       .add(u.uAir.rgb.mul(scatter).mul(middle.mul(0.004).add(deep.mul(0.0016))));
     const dither = fract(dot(cell, vec2(0.75487766, 0.56984029)));
-    const fogged = toned.add(integratedAir.rgb.sub(toned.mul(integratedAir.a)).mul(visible));
+    const fogged = toned.add(integratedAir.rgb.sub(toned.mul(integratedAir.a)));
     const bands = floor(max(fogged, vec3(0)).sqrt().mul(68).add(dither)).div(68);
     gradedColor.assign(mix(gradedColor, mix(fogged, bands.mul(bands), 0.44), gradeWeight));
     if (historyTexture) {

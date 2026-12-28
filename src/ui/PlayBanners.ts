@@ -1,4 +1,4 @@
-import { revealHud } from "./VitalsHud";
+import { heart, revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY, lootName } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
@@ -9,8 +9,13 @@ let arrival: Animation | undefined;
 let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
 let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Cancel the running hold and fade. */
-export function clearObjectiveBannerTimers(): void {
+export function hideObjectiveBanner(): void {
+  clearObjectiveBannerTimers();
+  elements.playObjective.hidden = true;
+  elements.playObjective.classList.remove("is-visible", "is-fading");
+}
+
+function clearObjectiveBannerTimers(): void {
   arrival?.cancel();
   clearHold();
 }
@@ -65,6 +70,7 @@ export function showObjectiveBanner(
   }, holdMs);
 }
 
+elements.pickupFeedback.prepend(heart.makePickupIcon());
 let pickupFeedbackAnimation: Animation | null = null;
 
 /** Short line for loot and keys. */

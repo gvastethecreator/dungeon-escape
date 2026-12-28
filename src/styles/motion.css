@@ -195,6 +195,12 @@ dialog.map-results {
   mix-blend-mode: hard-light;
   background: radial-gradient(ellipse at center, #eb1009 0%, #de0808 37%, #ad0408 74%, #850208);
   animation: death-red 220ms ease-out;
+  & .play-vitals {
+    left: var(--hud-inset);
+    bottom: 6dvh;
+    width: min(101dvh, 55%);
+    animation: death-words 250ms 520ms reverse forwards;
+  }
   & span {
     color: #000;
     font: max(var(--display-step), round(down, min(13vw, 22vh), var(--display-step))) / 1

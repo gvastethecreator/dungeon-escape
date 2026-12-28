@@ -35,6 +35,7 @@ export type DungeonDomainState = {
   exploredCells: number;
   exitReached: boolean;
   resolve: number;
+  maxHearts?: number;
   foundKeyIds: PersistedRunSession["foundKeyIds"];
   gateOpen: boolean;
   runMode: PersistedRunSession["runMode"];

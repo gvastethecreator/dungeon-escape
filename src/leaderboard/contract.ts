@@ -16,7 +16,7 @@ const PLAYER_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u;
 const BIOME_PATTERN = /^[A-Za-z][A-Za-z -]{1,31}$/;
 const SEED_PATTERN = /^[\p{L}\p{N}._:-]{1,80}$/u;
 
-/** Only campaign escapes may enter the Hall. Custom runs are client-play only. */
+/** Only campaign escapes may enter the leaderboard. Custom runs are client-play only. */
 export type LeaderboardRunSource = "campaign" | "custom";
 
 export interface LeaderboardSubmissionInput {
@@ -143,12 +143,12 @@ export function parseLeaderboardSubmission(input: unknown): LeaderboardSubmissio
   if (data.stonesFound !== 4) {
     return { ok: false, code: "INCOMPLETE_RUN", message: "Only completed escapes can rank." };
   }
-  // Custom runs stay playable in the shell but never enter the Hall.
+  // Maps started in the editor cannot enter the leaderboard.
   if (data.runSource === "custom") {
     return {
       ok: false,
       code: "CUSTOM_RUN",
-      message: "Custom runs do not enter the Hall of Escapes.",
+      message: "Only campaign runs enter the leaderboard.",
     };
   }
   if (data.runSource !== undefined && data.runSource !== "campaign") {

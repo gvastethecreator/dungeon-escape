@@ -13,6 +13,7 @@ import {
   chestLidSwing,
   updateChestPresentation,
 } from "../src/world/ChestPresentation";
+import { stockChests } from "../src/world/ChestAmmunition";
 import { ItemMotion } from "../src/world/ItemMotion";
 import { updateIdlePickupMotion } from "../src/world/PickupMotionPresentation";
 import type { StaticChestActor, StaticPickupActor } from "../src/world/StaticDungeonScene";
@@ -58,6 +59,13 @@ describe("ChestPresentation", () => {
     expect(seats.length).toBe(2);
     expect(seats.every((id) => Number(id) >= 2)).toBe(true);
     const chest = fakeChest(false);
+    stockChests(
+      "tomb",
+      [chest],
+      ["box"],
+      () => new THREE.Group(),
+      (box) => expect(box.id).toBe("box"),
+    );
     chest.eye = attachEye(chest);
     openChest(chest);
     expect(advanceBite(chest, 0.23, false)).toBe(false);
@@ -72,15 +80,24 @@ describe("ChestPresentation", () => {
     expect(chest.reward.autoCollect).toBe(true);
     updateChestPresentation(chest, 0.016);
     expect(chest.openness).toBeCloseTo(1);
+    expect(chest.ammunition?.available).toBe(false);
+    chest.reward.collected = true;
+    updateChestPresentation(chest, 0.3);
+    expect(chest.ammunition?.available).toBe(true);
     for (let i = 0; i < 32; i++) {
       const first = planSupplies(String(i), true);
-      expect(first.includes("shell-box")).toBe(false);
+      expect(first.filter((k) => k === "shell-box")).toHaveLength(2);
+      expect(
+        planSupplies(String(i), false).filter((k) => k === "shell-box").length,
+      ).toBeGreaterThanOrEqual(2);
       expect(first.filter((k) => k === "shell").length).toBeLessThanOrEqual(1);
     }
   });
   test("damps lid open rotation when opened", () => {
     const chest = fakeChest(true);
-    updateChestPresentation(chest, 0.5);
+    updateChestPresentation(chest, 0.5, { x: 0, y: 1.54, z: -1.7 });
+    // The raised reward clears the hinge but stays below eye level on approach.
+    expect(chest.reward.object.position.y).toBeCloseTo(1.46, 5);
     expect(chest.openness).toBeGreaterThan(0.1);
     expect(chest.lid.rotation.x).toBeCloseTo(
       CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness),

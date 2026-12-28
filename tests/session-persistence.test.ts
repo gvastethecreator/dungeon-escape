@@ -6,7 +6,8 @@ describe("dungeon session persistence", () => {
   test("pushes one atomic session command and hydrates it into a fresh bridge", async () => {
     const commands: Array<{ type: string; payload?: unknown }> = [];
     const session = {
-      resolve: 43,
+      resolve: 130,
+      maxHearts: 7,
       foundKeyIds: ["bone", "iron"] as const,
       gateOpen: false,
       runMode: "playing" as const,

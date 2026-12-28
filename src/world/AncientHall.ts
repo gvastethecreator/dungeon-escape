@@ -164,6 +164,66 @@ function lantern(bay: HallBay, h: number) {
   bay.geometry(new THREE.CylinderGeometry(0.069, 0.355, 0.22, 8), oak, 0, y + 0.749, 0);
   bay.geometry(new THREE.TorusGeometry(0.099, 0.021, 6, 14), brass, 0, y + 0.923, 0);
   bay.geometry(new THREE.CylinderGeometry(0.188, 0.175, 0.422, 8), glass, 0, y + 0.3, 0);
+  // Three suspension chains carry a crown of six candle cups.
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3,
+      x = Math.sin(a),
+      z = Math.cos(a);
+    const arm = (radius: number, dy: number) => new THREE.Vector3(x * radius, dy, z * radius);
+    bay.geometry(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3([
+          arm(0.22, 0.08),
+          arm(0.48, -0.025),
+          arm(0.68, 0.075),
+          arm(0.71, 0.19),
+        ]),
+        10,
+        0.033,
+        6,
+      ),
+      brass,
+      0,
+      y,
+      0,
+    );
+    bay.geometry(
+      new THREE.CylinderGeometry(0.131, 0.066, 0.112, 10),
+      brass,
+      x * 0.71,
+      y + 0.225,
+      z * 0.71,
+    );
+    bay.geometry(
+      new THREE.CylinderGeometry(0.053, 0.061, 0.157, 8),
+      0xffe5bd,
+      x * 0.71,
+      y + 0.35,
+      z * 0.71,
+    );
+    bay.geometry(
+      new THREE.ConeGeometry(0.047, 0.145, 7),
+      glass,
+      x * 0.71,
+      y + 0.496,
+      z * 0.71,
+      -x * 0.17,
+    );
+    if (i % 2 === 0)
+      for (let j = 0; j < 14; j++) {
+        const t = j / 13;
+        bay.geometry(
+          new THREE.TorusGeometry(0.041, 0.012, 4, 8).scale(1, 1.57, 1),
+          strap,
+          x * (0.61 - 0.45 * t),
+          y + 0.09 + 1.64 * t,
+          z * (0.61 - 0.45 * t),
+          x * 0.26,
+          -z * 0.26,
+          a + (j % 2) * 1.4,
+        );
+      }
+  }
   bay.carved("candles", 0xffedc3, 0, y + 0.022, 0, 0.39, 0.45, 0.28, 0.4);
 }
 

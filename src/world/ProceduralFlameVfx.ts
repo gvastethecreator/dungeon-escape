@@ -393,6 +393,20 @@ export function isNoiseFlameMaterial(material: THREE.Material): material is Nois
   return material.userData.noiseFlame === true && noiseFlameHandles(material) !== null;
 }
 
+// Fire cards do not write depth. Keep normal RGB blending. Negative alpha
+// identifies fire coverage in the floating-point scene target. Items and
+// stairs write zero to skip near exposure but must still disappear in fog.
+export function preserveFlameCoverage(layer: THREE.Material): void {
+  layer.blending = THREE.CustomBlending;
+  layer.blendSrc = THREE.SrcAlphaFactor;
+  layer.blendDst = THREE.OneMinusSrcAlphaFactor;
+  layer.blendEquationAlpha = THREE.ReverseSubtractEquation;
+  layer.blendSrcAlpha = THREE.OneFactor;
+  // Keep the receiver intact where the card is transparent. Over a wall
+  // the result is (1 - opacity) - opacity, continuous from +1 to -1.
+  layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+}
+
 export function setNoiseFlameMoodPalette(
   material: THREE.Material,
   outer: THREE.Color,

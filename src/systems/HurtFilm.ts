@@ -30,19 +30,52 @@ export class Film {
       for (let dx = -w; dx <= w; dx++) this.pixel(x + dx, y + dy, c, a);
     }
   }
-  drop(x: number, y: number, r: number, trail: number, slime = false) {
-    const rim = slime ? 0x182009 : 0x240309,
-      mid = slime ? 0x89932b : 0x990712;
+  drop(
+    x: number,
+    y: number,
+    r: number,
+    trail: number,
+    slime = false,
+    variation = 0.5,
+    pigment?: HurtState["spray"],
+  ) {
+    const rim = pigment?.dark ?? (slime ? 0x182009 : 0x240309),
+      mid = pigment?.bright ?? (slime ? 0x89932b : 0x990712);
+    // A narrow track widens at the hanging bead. Paint one continuous
+    // highlight, with transmitted light collecting along its lower lip.
+    const bend = (variation - 0.5) * 3.5;
     for (let j = 0; j < trail; j++) {
-      const dx = x + sin(j * 0.15) * 0.55;
-      this.spot(dx, y - j, r * 0.48, rim, 0.91);
-      this.spot(dx, y - j, r * 0.24, mid, 0.8);
+      const w = r * (0.41 - (0.23 * j) / trail);
+      const dx = x + bend * sin(j * 0.17);
+      this.spot(dx, y - j, w + 0.4, rim, 0.78);
+      this.spot(dx, y - j, w, mid, 0.64);
     }
-    this.spot(x, y, r + 1, rim, 1, 1.19);
-    this.spot(x, y, r, mid, 0.98, 1.18);
-    this.spot(x, y - r * 0.23, r * 0.77, slime ? 0x435016 : 0x570510);
-    this.spot(x - r * 0.39, y - r * 0.5, r * 0.22, slime ? 0xf3ffa5 : 0xffbaa1);
-    this.spot(x + r * 0.23, y + r * 0.73, r * 0.24, slime ? 0xc9db32 : 0xf32715);
+    const stretch = 0.94 + 0.38 * variation + min(0.89, trail * 0.044);
+    for (let j = -Math.ceil(r * stretch) - 1; j <= r + 1; j++) {
+      const v = j / (j < 0 ? r * stretch : r);
+      const width =
+        r * (1 + (0.08 + 0.27 * variation) * v) * (1 + 0.09 * sin(v * 6 + variation * 10));
+      for (let i = -Math.ceil(width) - 1; i <= width + 1; i++) {
+        const u = (i + bend * v * 0.54) / width;
+        const d = u * u + v * v;
+        if (d >= 1.33) continue;
+        const highlight =
+          (u + 0.14 + 0.39 * variation) ** 2 + (v + 0.32 + 0.27 * variation) ** 2 * 2;
+        const color =
+          highlight < 0.045 * variation ** 2
+            ? slime
+              ? 0xf2ffb4
+              : 0xffd1af
+            : d > 0.9
+              ? rim
+              : v > 0.54 + variation * 0.15 && d > 0.52 && u < 0.13
+                ? (pigment?.mist ?? (slime ? 0xb8d839 : 0xe72414))
+                : d < 0.61
+                  ? (pigment?.dark ?? (slime ? 0x344115 : 0x500511))
+                  : mid;
+        this.pixel(x + i, y + j, color, 0.97 * (1 - smooth(d, 0.91, 1.33)));
+      }
+    }
   }
 }
 
@@ -87,6 +120,24 @@ export class HurtFilm extends Film {
     else {
       this.traceSeed = -1;
       this.data.fill(0);
+    }
+    // The recoil spray hits the outer glass independently of damage.
+    // Keep the reticle and the enemy in the centre completely clear.
+    if (s.spray && !s.reduced && s.sprayAge < 0.91) {
+      const t = s.sprayAge;
+      for (let i = 0; i < 31; i++) {
+        const j = s.spraySeed + i * 7;
+        const age = t - 0.043 - 0.079 * noise(j);
+        if (age <= 0) continue;
+        const side = noise(j + 1) > 0.5 ? 1 : -1;
+        const x = W / 2 + side * W * (0.286 + 0.21 * noise(j + 2));
+        const fall = age ** 1.57 * (15 + 80 * noise(j + 4));
+        const y = H * (0.14 + 0.68 * noise(j + 3)) + fall;
+        const r = (0.7 + 4.25 * noise(j + 5) ** 4) * smooth(age, 0, 0.042);
+        this.opacity = (0.49 + 0.41 * noise(j + 3)) * (1 - smooth(age, 0.37, 0.77));
+        if (r > 0.45) this.drop(x, y, r, r > 2 ? fall : 0, false, noise(j + 6), s.spray);
+      }
+      this.opacity = 1;
     }
     if (s.vital > 0) this.critical(s);
     if (s.ice > 0) this.crystals(s.ice);
@@ -147,42 +198,43 @@ export class HurtFilm extends Film {
     this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
     switch (contact) {
       case "claw":
-        for (let j = -1; j <= 1; j++) {
-          const len = (94 - 16 * abs(j) + 7 * j) * reach;
-          for (let i = 0; i < len; i++) {
-            const f = i / len,
-              n = noise(this.seed + i + 137 * j);
-            const v = j * 27 - 42 + 71 * f - 13 * sin(f * 3.6) + 1.7 * sin(f * 9 + j);
-            const r =
-              (2 + 7 * k) * (0.42 + 0.8 * sin(1.1 + f * 2.04)) * (1 - f * f) * (0.82 + 0.35 * n);
-            this.cut(i, v, r, n);
+        // One torn swipe with shorter branching cuts. Coherent breaks
+        // stay in the wound while the running beads move under gravity.
+        for (let j = 0; j < 5; j++) {
+          const hash = this.seed + j * 61;
+          const a = noise(hash + 36),
+            b = noise(hash + 107);
+          const start = j === 0 ? 0 : 5 + 34 * b;
+          const length = (j === 0 ? 76 + a * 14 : 15 + 49 * a) * reach;
+          const sweep = (noise(this.seed + 62) - 0.5) * 106;
+          for (let i = 0; i < length; i++) {
+            const u = i + start,
+              f = i / length;
+            const n = noise(hash + i);
+            const v =
+              (u / 85 - 0.4) * sweep +
+              (j === 0 ? 0 : (j % 2 ? 1 : -1) * (6 + 27 * b + f * 23 * a)) +
+              sin(f * 5 + b * 7) * (3 + 6 * a);
+            const tear = sin(i * 0.36 + hash) + sin(i * 0.71 + hash);
+            if (tear < -1.36 && j > 0) continue;
+            const radius =
+              (j === 0 ? 10 + 6 * k : 1.7 + 5 * a) *
+              (0.52 + sin(f * 3)) *
+              (1 - f) *
+              (0.9 + 0.19 * tear);
+            this.cut(u, v, radius, n);
+            if (!reduced && i % 11 === 0 && n > 0.35) {
+              const fall = min(24, max(0, t - 0.06 - b * 0.11) ** 2 * 54 * n);
+              const x = this.x(u, v + radius),
+                y = this.y(u, v + radius);
+              if (abs(x - W / 2) > 68 || abs(y + fall - H / 2) > 35)
+                this.drop(x, y + fall, 1.5 + 3 * n, fall, false, n);
+            }
           }
         }
         break;
       case "bite":
-        for (let j = 0; j < 14; j++) {
-          const a = ((j % 7) - 3) * 0.42,
-            jaw = j < 7 ? -1 : 1;
-          const big = j % 7 === 1 || j % 7 === 5;
-          // Close both jaws across the incoming direction. The punctures
-          // converge toward the centre, with deeper tears at the canines.
-          const u = 49 + jaw * (39 * cos(a * 0.8) + 17 * (1 - reach)),
-            v = 63 * sin(a);
-          const length = (big ? 32 : 15) * reach * (0.87 + 0.26 * noise(this.seed + j));
-          this.spot(this.x(u, v), this.y(u, v), big ? 10 : 6, 0x5e0a18, 0.41);
-          for (let i = 0; i < length; i++) {
-            const n = noise(this.seed + i + 35 * j);
-            const r = (big ? 8 : 4.3) * (1 - i / length) ** 0.64 * (0.8 + 0.36 * n);
-            for (let b = -floor(r) - 1; b <= r + 1; b++) {
-              this.ink(
-                u - i * jaw,
-                v + b - i * 0.32 * sin(a) + n * 1.43,
-                b < -r ? 0xfe9870 : b < -0.58 * r ? 0xc22413 : b < r - 1 ? 0x27000b : 0x850816,
-                0.74 + n * 0.26,
-              );
-            }
-          }
-        }
+        this.bite(side ? -source.y : source.x, reach, k, reduced ? 0 : t);
         break;
       case "bruise":
         this.bruise(reach, t);
@@ -333,6 +385,43 @@ export class HurtFilm extends Film {
     }
   }
 
+  private bite(angle: number, reach: number, force: number, t: number) {
+    // Rock the jaw into the glass. A glancing bite catches only one
+    // side. Hold each puncture in place while its bead slips down.
+    const tilt = angle * 0.46 + (noise(this.seed + 52) - 0.5) * 0.56;
+    const gape = 12 + force * 14 + noise(this.seed + 27) * 9 + 13 * (1 - reach);
+    const span = 35 + 24 * force + noise(this.seed + 34) * 13;
+    const shift = (noise(this.seed + 13) - 0.5) * 46;
+    for (let j = 0; j < 12; j++) {
+      const hash = this.seed + j * 73;
+      const jaw = j < 6 ? 1 : -1;
+      const tooth = j % 6;
+      const fang = tooth === 1 || tooth === 4;
+      const a = (tooth - 2.5 + 0.48 * (noise(hash) - 0.5)) * 0.39;
+      const pressure = noise(hash + 11) + force * 0.37 - a * tilt;
+      if (pressure < (fang ? 0.16 : 0.58)) continue;
+      const v = span * a + jaw * tilt * 17 + shift;
+      const u = min(87, 42 + tilt * a * 36 + jaw * gape * (1 - 0.58 * a * a));
+      const d = noise(hash + 35);
+      const length = (fang ? 12 + 13 * d : 4 + 8 * d) * reach * force;
+      const radius = (fang ? 4.6 : 2.4) * (0.82 + d * 0.7);
+      const drag = 0.78 * tilt + 0.74 * (noise(hash + 80) - 0.5);
+      for (let i = -2; i < length; i++) {
+        const f = (i + 2) / (length + 2);
+        const n = noise(hash + i);
+        const r = radius * sqrt(1 - (2 * f - 1) ** 2) * (1.32 - f) * (0.9 + n * 0.27);
+        this.cut(u - jaw * i, v + drag * i + sin(f * 4) * 1.6 * d, r, n);
+      }
+      if (fang || pressure > 1) {
+        const fall = min(32, max(0, t - d * 0.28) ** 2 * (34 + 47 * force));
+        const x = this.x(u, v),
+          y = this.y(u, v) + fall;
+        if (abs(x - W / 2) > 76 || abs(y - H / 2) > 42)
+          this.drop(x, y, radius * 0.76, fall, false, d);
+      }
+    }
+  }
+
   private cut(u: number, v: number, r: number, n: number) {
     const lip = -r * (0.26 + 0.18 * sin(u * 0.28));
     for (let b = -floor(r) - 1; b <= r; b++) {
@@ -343,8 +432,8 @@ export class HurtFilm extends Film {
           : edge < -1.3
             ? 0x8d0919
             : edge < 0
-              ? 0xcf201d
-              : edge < 1 && n > 0.22
+              ? 0x8f1014
+              : edge < 1 && n > 0.72
                 ? n > 0.85
                   ? 0xffc4a0
                   : 0xff5832
@@ -468,21 +557,29 @@ export class HurtFilm extends Film {
     for (let j = 0; j < 56 * k; j++) {
       const a = noise(j + this.seed),
         b = noise(j + 84 + this.seed),
-        c = noise(j + 900);
-      const u = (19 + 78 * a) * reach,
-        v = (b - 0.5) * 184;
-      const r = 0.4 + (contact === "slime" ? 5 : 2.4) * c ** 4;
+        c = noise(j + 900 + this.seed);
+      const u = (5 + 94 * a) * reach,
+        v = (b - 0.5) * (106 + 98 * a) + (noise(this.seed + 25) - 0.5) * 49 * a;
+      const r = 0.55 + (contact === "slime" ? 5.8 : wet ? 5.9 : 2.4) * c ** 4;
       const drift = reduced
         ? 0
         : contact === "spikes"
           ? a * min(58, 160 * t * t - 125 * t)
           : wet
-            ? (0.2 + a) * min(t * t * 21, 26)
+            ? (0.09 + c * c) * min(74 * max(0, t - 0.03 - 0.24 * b) ** 2, 46)
             : -min(31, t * 38) * a;
       const x = this.x(u, v),
         y = this.y(u, v) + drift;
       if (abs(y - H * 0.5) < H * 0.21 && abs(x - W * 0.5) < W * 0.22) continue;
-      if (wet && r > 1.3) this.drop(x, y, r, min(max(0, drift), 13), contact === "slime");
+      if (wet && r > 1.3)
+        this.drop(
+          x,
+          y,
+          r,
+          min(max(0, drift), 28),
+          contact === "slime",
+          noise(this.seed + 1204 + j),
+        );
       else this.spot(x, y, r, j % 4 === 0 ? pigment.body : pigment.lip, 0.54 + c * 0.44);
     }
   }

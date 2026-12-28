@@ -443,7 +443,7 @@ describe("GameAudio dungeon soundscape", () => {
       played.length = 0;
       for (let i = 0; i < 100; i++) {
         const at = 100 + i * 3;
-        lines.pickup(at, i % 5 < 2 ? "oil" : "shell", 0, 0.55);
+        lines.pickup(at, i % 5 < 2 ? "shell-box" : "shell", 0, 0.55);
         lines.tick(at + 0.6, true, i % 6 === 0, play);
         lines.tick(at + 1.2, true, false, play);
         if (i === 0) {

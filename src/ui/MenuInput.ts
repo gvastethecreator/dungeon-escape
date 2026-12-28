@@ -113,6 +113,7 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
 }
 
 export function startWelcomeInput(welcome: HTMLElement): () => void {
+  welcome.toggleAttribute("data-navigating", true);
   const hallToggle = welcome.querySelector<HTMLButtonElement>("#welcome-hall-toggle")!;
   welcome.querySelector<HTMLButtonElement>("#hall-back")!.onclick = () => hallToggle.click();
   return startMenuInput(welcome, () => {

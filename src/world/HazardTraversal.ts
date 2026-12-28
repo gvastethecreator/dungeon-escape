@@ -3,6 +3,7 @@
  * HazardTileSystem owns placement presentation and feeds active kind + phase.
  */
 
+import { HALF_HEART } from "../game/Hearts";
 import type { HazardSurfaceEffect, HazardTileKind } from "./HazardTileSystem";
 
 export const HAZARD_LABELS: Readonly<Record<HazardTileKind, string>> = {
@@ -14,13 +15,13 @@ export const HAZARD_LABELS: Readonly<Record<HazardTileKind, string>> = {
 
 export const HAZARD_CONTACT_RADIUS = 0.82;
 
-export const HAZARD_FIRE_DAMAGE = 5;
-export const HAZARD_FIRE_COOLDOWN = 0.58;
-export const HAZARD_TOXIN_DAMAGE = 3;
+export const HAZARD_FIRE_DAMAGE = HALF_HEART;
+export const HAZARD_FIRE_COOLDOWN = 1.16;
+export const HAZARD_TOXIN_DAMAGE = HALF_HEART;
 export const HAZARD_TOXIN_DURATION = 3.2;
-export const HAZARD_TOXIN_TICK = 0.8;
-export const HAZARD_SPIKE_DAMAGE = 14;
-export const HAZARD_SPIKE_COOLDOWN = 1.4;
+export const HAZARD_TOXIN_TICK = 8 / 3;
+export const HAZARD_SPIKE_DAMAGE = HALF_HEART;
+export const HAZARD_SPIKE_COOLDOWN = 1;
 export const HAZARD_SPIKE_EXPOSURE_THRESHOLD = 0.62;
 export const HAZARD_SPIKE_EXPOSURE_RATE = 2.3;
 export const HAZARD_SPIKE_EXPOSURE_EDGE0 = -0.25;
@@ -113,7 +114,11 @@ export function tickHazardTraversal(
     damage += HAZARD_FIRE_DAMAGE;
     fireCooldown = HAZARD_FIRE_COOLDOWN;
   }
-  if (contact === "toxin") toxinRemaining = HAZARD_TOXIN_DURATION;
+  if (contact === "toxin") {
+    // A brief exposure costs one delayed half. Lingering keeps the poison ticking.
+    if (!toxinRemaining && !toxinTickCooldown) toxinTickCooldown = 0.8;
+    toxinRemaining = HAZARD_TOXIN_DURATION;
+  }
   if (toxinRemaining > 0 && toxinTickCooldown === 0) {
     toxinOnly = damage === 0;
     damage += HAZARD_TOXIN_DAMAGE;

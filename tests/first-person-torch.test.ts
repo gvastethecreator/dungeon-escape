@@ -103,8 +103,7 @@ describe("first-person hand torch", () => {
         warmth[zone] = warmth[zone]! + tones.getX(i) - tones.getZ(i);
       }
       for (const value of warmth) {
-        if (mood === "frost") expect(value).toBeLessThan(0);
-        else expect(value).toBeGreaterThan(0);
+        expect(value).toBeGreaterThan(0);
       }
     }
     torch.setMood(getDungeonMood("molten"));
@@ -135,7 +134,19 @@ describe("first-person hand torch", () => {
       velocityX: 0,
       velocityZ: 0,
     };
-    for (let i = 0; i < 8; i += 1) torch.update(1 / 30, i * 0.033, idle);
+    torch.setMood(getDungeonMood("frost"));
+    torch.update(1 / 30, 0, idle);
+    // Compare the range over a full second. Two endpoints can be at
+    // the same height while the tip has moved several times in between.
+    const heights: number[] = [];
+    const offsets: number[] = [];
+    for (let i = 1; i <= 30; i += 1) {
+      torch.update(1 / 30, i / 30, idle);
+      heights.push(torch.flame.scale.y);
+      offsets.push(torch.lightOffset.y);
+    }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.08);
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeGreaterThan(0.004);
     const restPitch = torch.flame.rotation.x;
     const restRoll = torch.flame.rotation.z;
     const restFlameX = torch.flame.position.x;

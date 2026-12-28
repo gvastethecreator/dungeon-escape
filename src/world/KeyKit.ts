@@ -35,7 +35,7 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
   keyAssembly.position.y = 1.39;
   const plinth = ancientPlinth();
   const { crown, glow } = socket(finish, effectColor);
-  const light = new THREE.PointLight(effectColor, 1.52, 4.6, 1.25);
+  const light = new THREE.PointLight(effectColor, 0.91, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(biome, glow.material);
   root.add(plinth, crown, glow, keyAssembly, light, burst.root);
@@ -69,7 +69,9 @@ function socket(m: THREE.MeshStandardMaterial, color: number) {
   f.band("bronze", 16, 13, 6, 19, 8);
   f.band("gold", 19, 20, 1.6, 20, 8);
   f.band("leaf", 22, 20, 4, 15, 8);
-  f.band("black", 24, 15, 1, 15, 8);
+  f.band("bronze", 24, 15, 2, 12, 8);
+  f.band("leaf", 25.5, 12, 1.5, 9, 12);
+  f.band("black", 26, 8, 1, 7, 12);
   const vents = new THREE.LatheGeometry(
     [
       new THREE.Vector2(9, -12),
@@ -82,7 +84,7 @@ function socket(m: THREE.MeshStandardMaterial, color: number) {
   const glass = vents.getAttribute("position");
   const colors = new Float32Array(glass.count * 4);
   for (let i = 0; i < glass.count; i++) {
-    const energy = glass.getY(i) === 0 ? 3.1 : 0.24;
+    const energy = glass.getY(i) === 0 ? 1.55 : 0.12;
     colors.set([energy, energy, energy, 0.9], 4 * i);
   }
   vents.setAttribute("color", new THREE.BufferAttribute(colors, 4));
@@ -93,7 +95,7 @@ function socket(m: THREE.MeshStandardMaterial, color: number) {
       side: THREE.DoubleSide,
       vertexColors: true,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.72,
       depthWrite: false,
     }),
   );

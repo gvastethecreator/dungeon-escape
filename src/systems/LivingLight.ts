@@ -21,10 +21,10 @@ export const roomLight = {
   { fire: number; shaft: number; radius: number; height: number; width: number }
 >;
 
-// The cold flames tint both direct light and reflected light. Warm flames
-// keep the more amber bounce of the stone.
+// Reflected skylight cools the edges of held fire without turning it into
+// another blue or green room light.
 export function torchTint(mood: DungeonMoodId, warm: number): number {
-  return mood === "frost" || mood === "sunken" || mood === "fungal" ? roomLight[mood].fire : warm;
+  return mood === "frost" || mood === "sunken" || mood === "fungal" ? 0xff9c4a : warm;
 }
 
 // Every third ballast is dead. The intermittent one dips slowly rather than

@@ -10,11 +10,70 @@ import { SceneGeometry } from "./SceneGeometry";
 const enamel = 0xe2d2a7,
   trim = 0x736048;
 
+// An idle extractor on the inside of the partition. The backlight
+// catches the bent blades through a wire guard, even without a torch.
+function extractor(bay: HallBay, side: number) {
+  const x = side * 0.462,
+    y = 1.85;
+  const dark = 0x503c2c;
+  for (const r of [0.197, 0.346, 0.415])
+    bay.geometry(
+      new THREE.TorusGeometry(r, r > 0.4 ? 0.033 : 0.008, 5, 24),
+      r > 0.4 ? enamel : trim,
+      x,
+      y,
+      0.262,
+    );
+  bay.geometry(
+    new THREE.CylinderGeometry(0.091, 0.086, 0.118, 12),
+    trim,
+    x,
+    y,
+    0.226,
+    0,
+    Math.PI / 2,
+  );
+  for (let j = 0; j < 8; j++) {
+    const angle = (j * Math.PI) / 4;
+    bay.geometry(
+      new THREE.BoxGeometry(0.014, 0.347, 0.016),
+      dark,
+      x - Math.sin(angle) * 0.245,
+      y + Math.cos(angle) * 0.245,
+      0.274,
+      angle,
+    );
+    if (j % 2) {
+      bay.rail(
+        trim,
+        x - Math.sin(angle) * 0.51,
+        y + Math.cos(angle) * 0.51,
+        0.198,
+        0.05,
+        0.242,
+        0.066,
+        angle,
+      );
+      const blade = new THREE.SphereGeometry(1, 10, 5).scale(0.093, 0.173, 0.017);
+      blade.rotateY(0.28);
+      bay.geometry(
+        blade,
+        enamel,
+        x - Math.sin(angle) * 0.207,
+        y + Math.cos(angle) * 0.207,
+        0.198,
+        angle - 0.41,
+      );
+    }
+  }
+}
+
 // Shallow borrowed-light windows. The opaque backing stays just forward of
 // the wallpaper. Missing and bent blinds expose the light from the next office.
 function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Floor, index: number) {
   spill.project(bay, floor);
   const split = index % 3;
+  if (split !== 2) extractor(bay, split ? 1 : -1);
   for (const side of [-1, 1]) {
     bay.rail(trim, side * 0.994, 1.83, 0.025, 0.092, 1.71, 0.074);
     bay.rail(enamel, 0, 1.83 + side * 0.814, 0.031, 1.98, 0.106, 0.099);

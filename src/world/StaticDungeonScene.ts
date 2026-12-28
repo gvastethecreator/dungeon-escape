@@ -1,7 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { pressedPanel } from "./IronPanels";
+import { fittingGeometry, temperFitting } from "./FittingGeometry";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -11,11 +11,17 @@ import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
-import { ancientItemModel, isAncientItem } from "./AncientItems";
+import {
+  abandonedHeartModel,
+  addRelicSignal,
+  ancientItemModel,
+  isAncientItem,
+} from "./AncientItems";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
+import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
-import { supplyModel } from "./ItemModels";
+import { stockChests } from "./ChestAmmunition";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
@@ -127,15 +133,8 @@ import {
 } from "./RuntimeModelBatching";
 import {
   createResolveFlask,
-  createAnnihilationPulseRelic,
-  createCullBrandRelic,
-  createDungeonMapPickup,
   createSunMedallion,
-  createClarityPhial,
-  createMobilityDraught,
   createCurseVessel,
-  createPhoenixEggRelic,
-  createTimeFreezeRelic,
   ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY,
   ANNIHILATION_PULSE_PICKUP_LIGHT_INTENSITY,
   CULL_BRAND_PICKUP_GLOW_OPACITY,
@@ -830,6 +829,8 @@ export class StaticDungeonScene {
       // silently lowers the fire/light budget.
       yield;
       yield* this.addLightProps(dungeon, soot, floorBuild.plan);
+      const heart = heartSeat(dungeon, keyPlacements, floorBuild.occupancy);
+      this.reserveObjectiveClearanceCell(heart);
       yield;
       yield* this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
       yield;
@@ -863,6 +864,7 @@ export class StaticDungeonScene {
         dungeon,
         keyPlacements,
         floorBuild.plan,
+        heart,
       );
       yield;
       yield* this.addAtmosphereProps(dungeon, floorBuild.plan);
@@ -1632,8 +1634,8 @@ export class StaticDungeonScene {
 
   private runtimeChestCatalogKey(): string {
     if (this.activeMood.id === "ancient")
-      return "rigid-prop/v2:family:chest:topology:ancient-oak-v2:bake:normalized";
-    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v4:bake:normalized";
+      return "rigid-prop/v2:family:chest:topology:ancient-oak-v3:bake:normalized";
+    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v5:bake:normalized";
   }
 
   private registerRuntimeDoorTemplateGeometry(template: THREE.Object3D): void {
@@ -2179,8 +2181,8 @@ export class StaticDungeonScene {
     if (stableId) item.userData.catalogKey = stableId;
     const rewardScale = this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
-    // Raise the reward above the rim while keeping it in sight from a crouch.
-    const baseY = anchor.y + 0.14;
+    // Clear the far edge of the open lid even from the hinge side.
+    const baseY = anchor.y + 0.82;
     item.position.set(anchor.x, baseY - 0.34, anchor.z);
     // Keep the root and PointLights in the graph while dormant meshes stay out
     // of the render list until reveal.
@@ -3496,8 +3498,7 @@ export class StaticDungeonScene {
       this.tempQuaternion.setFromEuler(this.tempEuler);
       this.tempScale.set(scale, scale, scale);
       this.tempMatrix.compose(this.tempPosition, this.tempQuaternion, this.tempScale);
-      // Five quads per definition are cheaper as one instanced draw than as
-      // sparse spatial chunks. Their combined geometry is negligible.
+      // All placements of a fitting share the same shell and draw.
       const key = `${definition.slot}`;
       const batch = wallBatches.get(key) ?? { definition, matrices: [] };
       batch.matrices.push(this.tempMatrix.clone());
@@ -3525,9 +3526,7 @@ export class StaticDungeonScene {
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : this.activeMood.id === "iron"
-            ? pressedPanel(definition.id, size)
-            : new THREE.PlaneGeometry(size, size);
+          : fittingGeometry(this.activeMood.id, definition.slot, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3582,7 +3581,7 @@ export class StaticDungeonScene {
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       const height = Math.max(width, rawHeight);
-      const geometry = new THREE.PlaneGeometry(height, height);
+      const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
         (definition.anchor.y - 0.5) * height,
@@ -3693,6 +3692,7 @@ export class StaticDungeonScene {
       material.metalness = 0.27;
     }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
   }
@@ -3708,6 +3708,7 @@ export class StaticDungeonScene {
     const material = createBiomeFloorSpriteMaterial(texture, this.activeMood, placement, alphaTest);
     material.name = `${this.activeMood.label} v2 ${placement} biome props`;
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeFloorSpriteMaterials.set(key, material);
     return material;
   }
@@ -4077,6 +4078,7 @@ export class StaticDungeonScene {
     dungeon: DungeonData,
     keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
+    heart: GridCell,
   ): Generator<void, () => void> {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
     const rankedRooms = dungeon.rooms
@@ -4202,6 +4204,8 @@ export class StaticDungeonScene {
     // Rank-scaled free loot + health: harder biomes get more recoverability
     // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
+    const reward = loot.freePickups.find((pickup) => pickup.source === "abandoned-heart")!;
+    this.addFloorPickup(dungeon, heart, "resolve", reward.id, true);
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     for (const [index, depth] of loot.healthDepths.entries()) {
       placeChest("resolve", depth, 29, loot.healthChestIds[index]);
@@ -4309,7 +4313,19 @@ export class StaticDungeonScene {
     // Loose supplies float above otherwise empty cells. Reserving clearance here
     // would change seeded dressing and subsequent enemy positions.
     return () => {
-      const supplies = loot.freePickups.filter((p) => p.source === "supply");
+      stockChests(
+        dungeon.seed,
+        runtime.chests,
+        loot.freePickups.filter((p) => p.kind === "shell-box").map((p) => p.id),
+        () => ancientItemModel("shell-box"),
+        (box) => {
+          runtime.registerPickup(box);
+          this.pickups.push(box);
+          this.add(box.object);
+          this.stats.props++;
+        },
+      );
+      const supplies = loot.freePickups.filter((p) => p.kind === "shell");
       if (!supplies.length) return;
       const seats = pickSpreadSeats(
         [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),
@@ -4356,26 +4372,21 @@ export class StaticDungeonScene {
   }
 
   private createRewardObject(rewardKind: ChestRewardKind): THREE.Object3D {
-    const ancient = this.activeMood.id === "ancient" && isAncientItem(rewardKind);
-    const key = ancient ? "ancient:" + rewardKind : rewardKind;
+    const sculpted =
+      isAncientItem(rewardKind) && (rewardKind !== "resolve" || this.activeMood.id === "ancient");
+    const key = this.activeMood.id === "ancient" ? "ancient:" + rewardKind : rewardKind;
     let template = this.runtimeRewardTemplates.get(key);
     if (!template) {
-      if (ancient) template = ancientItemModel(rewardKind);
-      else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
-      else if (rewardKind === "luminous-ward") {
-        template = createSunMedallion();
-      } else if (rewardKind === "annihilation-pulse") {
-        template = createAnnihilationPulseRelic(this.materials);
-      } else if (rewardKind === "cull-brand") template = createCullBrandRelic(this.materials);
+      if (sculpted) {
+        const model = ancientItemModel(rewardKind);
+        if (this.activeMood.id !== "ancient") addRelicSignal(model, rewardKind);
+        template = model;
+      } else if (rewardKind === "luminous-ward") template = createSunMedallion();
       else if (rewardKind === "shotgun") template = createShotgunPickup(this.materials);
-      else if (rewardKind === "phoenix-egg") template = createPhoenixEggRelic(this.materials);
-      else if (rewardKind === "map") template = createDungeonMapPickup(this.materials);
-      else if (rewardKind === "mobility") template = createMobilityDraught(this.materials);
-      else if (rewardKind === "clarity") template = createClarityPhial(this.materials);
-      else if (isCurseRewardKind(rewardKind)) {
+      else if (isCurseRewardKind(rewardKind))
         template = createCurseVessel(this.materials, rewardKind);
-      } else template = createResolveFlask(this.materials);
-      if (!ancient) this.detachRewardTemplateMaterials(template);
+      else template = createResolveFlask(this.materials);
+      if (!sculpted) this.detachRewardTemplateMaterials(template);
       preparePickupOpacity(template);
       this.catalogRewardTemplateGeometries(rewardKind, template);
       this.sanitizeRuntimeRewardTemplate(template);
@@ -4443,17 +4454,10 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    if (this.activeMood.id === "ancient" && isAncientItem(rewardKind)) return 1;
-    // Longest visible edge, excluding lights and reveal halos. A power
-    // reads as half a ceremonial key, on its own or above an open chest.
     if (rewardKind === "shotgun") return 1.08 / 2.6904;
-    if (rewardKind === "map") return 0.32 / 1.063;
-    if (rewardKind === "time-freeze") return 0.32 / 1.576;
-    if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
-    if (rewardKind === "cull-brand") return 0.32 / 0.92;
     if (rewardKind === "luminous-ward") return 0.48 / 1.48;
-    if (rewardKind === "mobility") return 0.32 / 0.91;
-    if (rewardKind === "resolve") return 0.32 / 0.994;
+    if (rewardKind === "resolve" && this.activeMood.id !== "ancient") return 0.32 / 0.994;
+    if (isAncientItem(rewardKind)) return 1;
     return 0.32 / 1.071;
   }
 
@@ -4530,28 +4534,39 @@ export class StaticDungeonScene {
     cell: GridCell,
     rewardKind: ChestRewardKind | Supply,
     stableId?: string,
+    abandonedHeart = false,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
-    const item = isSupply(rewardKind)
-      ? this.activeMood.id === "ancient"
+    const item = abandonedHeart
+      ? abandonedHeartModel()
+      : isSupply(rewardKind)
         ? ancientItemModel(rewardKind)
-        : supplyModel(rewardKind)
-      : this.createRewardObject(rewardKind);
+        : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;
     if (stableId) item.userData.catalogKey = stableId;
-    const rewardScale = isSupply(rewardKind) ? 1 : this.rewardScaleForKind(rewardKind);
+    const rewardScale = abandonedHeart
+      ? 1.65
+      : isSupply(rewardKind)
+        ? 1
+        : this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
     // The shotgun stand extends down from the pickup origin.
-    const baseY =
-      rewardKind === "shotgun" ? 0.955 * rewardScale : rewardKind === "resolve" ? 0.42 : 0.48;
+    const baseY = abandonedHeart
+      ? 0.86
+      : rewardKind === "shotgun"
+        ? 0.955 * rewardScale
+        : rewardKind === "resolve"
+          ? 0.42
+          : 0.48;
     item.position.set(world.x, baseY, world.z);
     item.scale.copy(baseScale);
     setPickupDormant(item, false);
     const reward: StaticPickupActor = {
       floorIndex: runtime.floorIndex,
+      abandonedHeart,
       id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:pickup:${cell.x},${cell.y}`,
       kind: rewardKind,
       object: item,

@@ -1,3 +1,4 @@
+import { softenCloseLight } from "./CloseLight";
 import * as T from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 
@@ -61,10 +62,10 @@ function* paint(accent: number) {
   const base = [
     0x130e11,
     0x723419,
-    0xf6ce91,
+    0xc7b497,
     0x596072,
     0x754b34,
-    0xe89934,
+    0xbb853e,
     0x58312a,
     jewel,
     0xffedc8,
@@ -96,7 +97,10 @@ function* paint(accent: number) {
       switch (tiles[tile]) {
         case "bone": {
           const grain = vein + 0.21 * Math.sin(v * 0.56);
-          shade = grain < -1.34 ? 0.8 : grain < -0.82 ? 0.93 : grain > 1.16 ? 1.05 : 1;
+          shade = grain < -1.34 ? 0.52 : grain < -0.82 ? 0.73 : grain > 1.16 ? 1.12 : 0.96;
+          // Dirt gathers in the neck, teeth and temples. Leave one polished edge.
+          shade *= 0.93 - 0.28 * Math.tanh(u / 7) - 0.21 * Math.cos(v * 0.17);
+          if (v > 0) shade *= 1 - Math.min(0.38, (a * a) / 980);
           if (v > 15 && v < 34 && a > 1.9 && a < 14) shade *= 0.72;
           if (v < -22 && v > -46 && a < 4) shade *= u < -2 ? 1.11 : u > 1 ? 0.78 : 1;
           relief[idx] = (shade - 1) * 0.65;
@@ -166,7 +170,7 @@ function* paint(accent: number) {
         const value = Math.min(255, ((rgb >> (16 - 8 * c)) & 255) * shade);
         color[i + c] = value;
         glow[i + c] =
-          value * (tile === 7 || tile === 9 ? 0.98 : tile === 8 ? 0.84 : tile === 3 ? 0.55 : 0.34);
+          value * (tile === 7 || tile === 9 ? 0.98 : tile === 8 ? 0.54 : tile === 3 ? 0.35 : 0.16);
       }
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
@@ -212,7 +216,8 @@ export function forgeMaterial(accent: number) {
     emissive: 0xffffff,
     vertexColors: true,
   });
-  m.normalScale.setScalar(0.49);
+  softenCloseLight(m, new T.Uniform(0.76));
+  m.normalScale.setScalar(0.75);
   tagOwnedMaterialTextures(m, [map, normalMap, roughnessMap, emissiveMap]);
   return m;
 }
@@ -262,7 +267,8 @@ export class Forge {
             : tile;
       for (const q of v) {
         this.positions.push(q.x, q.y, q.z);
-        const s = shade * (finish === "iris" || finish === "fire" ? 0.68 : 1);
+        const s =
+          shade * (finish === "iris" || finish === "fire" ? 0.68 : finish === "bone" ? 0.55 : 0.63);
         const left = Math.max(0, -n.x);
         if (finish === "iron") this.tint.push(s, s, s);
         else this.tint.push(s * (1 + 0.52 * left), s * (1 + 0.16 * left), s * (1 - 0.13 * left));

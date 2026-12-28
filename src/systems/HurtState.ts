@@ -58,6 +58,14 @@ function approach(level: number, match: boolean, rise: number, tail: number, dt:
 
 export class HurtState extends HitMark {
   readonly previous = new HitMark();
+  sprayAge = 2;
+  spraySeed = 0;
+  spray?: { dark: number; bright: number; mist: number };
+  splash(matter: NonNullable<HurtState["spray"]>) {
+    this.spray = matter;
+    this.sprayAge = 0;
+    this.spraySeed = (this.spraySeed + 149) & 4095;
+  }
   fire = 0;
   toxin = 0;
   ice = 0;
@@ -92,6 +100,9 @@ export class HurtState extends HitMark {
       this.source
         .set(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))
         .normalize();
+    if (this.contact === "bite")
+      this.seed =
+        (this.seed + Math.round(73 * this.clock + 311 * this.source.x + 19 * amount)) & 4095;
     if (last.source.dot(this.source) > 0.8) last.age = MARK_LIFE;
   }
 
@@ -106,7 +117,12 @@ export class HurtState extends HitMark {
   }
   get visible() {
     return (
-      this.age < MARK_LIFE || this.fire > 0 || this.toxin > 0 || this.ice > 0 || this.vital > 0
+      (this.sprayAge < 0.91 && !this.reduced) ||
+      this.age < MARK_LIFE ||
+      this.fire > 0 ||
+      this.toxin > 0 ||
+      this.ice > 0 ||
+      this.vital > 0
     );
   }
 
@@ -121,6 +137,7 @@ export class HurtState extends HitMark {
     this.reduced = reduced;
     this.clock += dt;
     this.age += dt;
+    this.sprayAge += dt;
     this.previous.age += dt;
     this.tick = sat(this.tick - dt * 2.6);
     this.fire = approach(this.fire, kind === "fire", 0.32, 1.42, dt);

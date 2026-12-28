@@ -331,7 +331,7 @@ export class AncientProps {
         const e = p.matrix.elements;
         const d2 = (viewer.x - e[12]!) ** 2 + (viewer.z - e[14]!) ** 2;
         const level =
-          d2 > 28 * 28 ? "hidden" : d2 > (p.level === "far" ? 7 * 7 : 8 * 8) ? "far" : "near";
+          d2 > 28 * 28 ? "hidden" : d2 > (p.level === "far" ? 19 * 19 : 20 * 20) ? "far" : "near";
         if (p.level !== level) changedLevel = true;
         p.level = level;
         if (mount === "ceiling") {

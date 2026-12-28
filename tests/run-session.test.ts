@@ -108,7 +108,7 @@ describe("RunSession applyWorldUpdate", () => {
     const quest = new QuestState();
     quest.start(0);
     const fx = applyWorldUpdate(session, quest, emptyUpdate({ damage: 9 }));
-    expect(session.resolve).toBe(31);
+    expect(session.resolve).toBe(30);
     expect(fx.damageHit).toBe(true);
     expect(fx.flash).toBe("damage");
     expect(fx.status).toBeUndefined();
@@ -133,12 +133,15 @@ describe("RunSession applyWorldUpdate", () => {
     expect(fx.endOverlay).toBe("dead");
   });
 
-  test("resolve gain clamps at 100", () => {
+  test("a flask heals up to capacity and the abandoned heart extends it", () => {
     const session = createRunSession(90);
     const quest = new QuestState();
     quest.start(0);
     applyWorldUpdate(session, quest, emptyUpdate({ resolveGain: 28 }));
     expect(session.resolve).toBe(100);
+    applyWorldUpdate(session, quest, emptyUpdate({ resolveGain: 30, heartFound: true }));
+    expect(session.maxHearts).toBe(6);
+    expect(session.resolve).toBe(120);
   });
 
   test("emits the time-freeze pickup feedback without changing health", () => {
@@ -151,7 +154,7 @@ describe("RunSession applyWorldUpdate", () => {
       emptyUpdate({ collectedPickupKind: "time-freeze" }),
     );
 
-    expect(session.resolve).toBe(64);
+    expect(session.resolve).toBe(60);
     expect(fx.pickup).toEqual({ label: COPY.pickup.timeFreeze, timeFreeze: true });
     expect(fx.status).toBeUndefined();
     expect(fx.playPickup).toBe(true);
@@ -168,7 +171,7 @@ describe("RunSession applyWorldUpdate", () => {
       emptyUpdate({ collectedPickupKind: "luminous-ward" }),
     );
 
-    expect(session.resolve).toBe(64);
+    expect(session.resolve).toBe(60);
     expect(fx.pickup).toEqual({ label: COPY.pickup.luminousWard, luminousWard: true });
     expect(fx.status).toBeUndefined();
     expect(fx.playPickup).toBe(true);
@@ -185,7 +188,7 @@ describe("RunSession applyWorldUpdate", () => {
       emptyUpdate({ collectedPickupKind: "annihilation-pulse" }),
     );
 
-    expect(session.resolve).toBe(64);
+    expect(session.resolve).toBe(60);
     expect(fx.pickup).toEqual({
       label: COPY.pickup.annihilationPulse,
       annihilationPulse: true,
@@ -266,7 +269,7 @@ describe("RunSession applyWorldUpdate", () => {
       playPickup: true,
       sessionChanged: true,
     });
-    expect(session.resolve).toBe(64);
+    expect(session.resolve).toBe(60);
   });
 
   test("keeps a quest-sealed exit active", () => {
@@ -317,7 +320,7 @@ describe("RunSession applyWorldUpdate", () => {
     session.runMode = "dead";
     session.exitReached = true;
     resetRunSession(session, 100);
-    expect(session).toEqual({ resolve: 100, runMode: "playing", exitReached: false });
+    expect(session).toEqual({ resolve: 100, maxHearts: 5, runMode: "playing", exitReached: false });
   });
 
   test("restores resolve, keys, gate and result from one persisted snapshot", () => {

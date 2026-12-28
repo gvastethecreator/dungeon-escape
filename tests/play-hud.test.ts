@@ -112,7 +112,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s*\{[\s\S]*background:\s*#000;/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s+\.end-card h1/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\] \.end-card h1\s*\{[^}]*color: #e96554/);
-    expect(css).toContain("gargoyle.webp");
+    expect(css).not.toContain("gargoyle.webp");
   });
 
   test("uses local Hierro typefaces for project chrome and titles", async () => {

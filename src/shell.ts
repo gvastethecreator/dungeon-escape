@@ -1,11 +1,13 @@
 import "./ui/TypeScale";
+import { offerReload, watchLoading } from "./ui/LoadRecovery";
+import { bindSettingsPages, mountSettings } from "./ui/SettingsPages";
 import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
-import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
+import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
@@ -21,30 +23,12 @@ import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 
-import { readUserSettings } from "./game/UserSettings";
 import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
   const root = new URL("/assets/", location.origin).href;
-  let requested = false;
   function requestReload() {
-    if (requested || document.getElementById("boot-screen")?.dataset.loadingMaps) return;
-    requested = true;
-    document.exitPointerLock();
-    const spanish = navigator.language.startsWith("es");
-    const prompt = document.createElement("dialog");
-    const message = document.createElement("p");
-    message.textContent = spanish
-      ? "Faltan archivos de esta versión. Recarga la página para seguir jugando."
-      : "Some files for this version are missing. Reload the page to keep playing.";
-    const reload = document.createElement("button");
-    reload.textContent = spanish ? "Recargar" : "Reload";
-    reload.onclick = () => location.reload();
-    prompt.className = "reload-game";
-    prompt.append(message, reload);
-    prompt.addEventListener("cancel", (event) => event.preventDefault());
-    document.body.append(prompt);
-    prompt.showModal();
+    if (!document.getElementById("boot-screen")?.dataset.loadingMaps) offerReload("files");
   }
   window.addEventListener("vite:preloadError", requestReload);
   // Covers CSS, detached images, model loaders and audio fetches. Some hosts
@@ -90,7 +74,9 @@ bindMenuLanguage(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
+bindSettingsPages();
 function showHome(): void {
+  mountSettings(false);
   welcomeHome.hidden = false;
   welcomeProfile.hidden = true;
   welcomeLeaderboard.hidden = false;
@@ -105,7 +91,7 @@ function showProfile(): void {
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
-  window.requestAnimationFrame(() => element("welcome-music-toggle").focus());
+  mountSettings(true);
 }
 
 async function refreshLeaderboard(): Promise<void> {
@@ -126,7 +112,7 @@ async function refreshLeaderboard(): Promise<void> {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
       },
     });
-    hallToggle.hidden = response.entries.length === 0;
+    hallToggle.hidden = false;
     leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -165,7 +151,7 @@ function hydrateWelcome(): void {
   const save = readLocalRunSave(undefined, (notice) => {
     savedMapNotice = notice;
   });
-  const canContinue = canContinueLocalRun(save);
+  const canContinue = canContinueCampaign(save);
   continueButton.disabled = !canContinue;
   continueButton.classList.toggle("is-featured", canContinue);
   element("welcome-new").classList.toggle("is-featured", !canContinue);
@@ -201,22 +187,27 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   if (runtimeStarted) return;
   runtimeStarted = true;
   const entering = shellDescent(intent);
+  // F1 transfers the already visible menu to the runtime. Keep its worker
+  // and canvas alive instead of showing a second boot and an empty backdrop.
+  const keepMenu =
+    import.meta.env.DUNGEON_DEBUG && window.__openDungeonTools && !welcome.hidden && boot.hidden;
   if (entering) {
     audio.setMusicTrack("descent");
     menuCorridor.setPace("loading");
-  } else menuCorridor.dispose();
+  } else if (!keepMenu) menuCorridor.dispose();
   shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
-  welcome.hidden = true;
-  boot.hidden = !!intent;
+  if (!keepMenu) welcome.hidden = true;
+  boot.hidden = !!intent || !!keepMenu;
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
-  if (!intent) document.body.classList.add("is-booting");
+  if (!intent && !keepMenu) document.body.classList.add("is-booting");
+  const loading = watchLoading(() => (mapLanguage === "es" ? "motor de juego" : "game engine"));
   try {
     await import("./main");
   } catch (error) {
@@ -233,16 +224,16 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
     boot.setAttribute("aria-busy", "false");
     bootRetry.hidden = false;
     bootRetry.focus();
+  } finally {
+    loading.finish();
   }
 }
 
 const picker = element("welcome-biome-picker");
 const back = element("biome-picker-back");
 function shellSound(cue: "metal" | "toggle" | "select" | "back") {
-  const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
-  const mix = readUserSettings();
-  sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
-  void sound.play().catch(() => undefined);
+  const cues = { metal: "metal", toggle: "uiToggle", select: "uiSelect", back: "uiBack" } as const;
+  audio.play(cues[cue]);
 }
 back.addEventListener(
   "click",
@@ -284,8 +275,10 @@ function bindRouteButton(id: string): void {
   );
 }
 
-for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
-bootRetry.addEventListener("click", () => window.location.reload());
+for (const id of ["welcome-new", "welcome-continue"]) bindRouteButton(id);
+bootRetry.dataset.ready = "true";
+bootRetry.hidden = true;
+bootRetry.onclick = () => window.location.reload();
 welcome.addEventListener("menulanguage", () => void refreshLeaderboard(), {
   signal: shellEvents.signal,
 });
@@ -366,7 +359,25 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   { signal: shellEvents.signal },
 );
 
-if (shouldLoadDungeonRuntime(window.location.search)) {
+let waitingForSheets = () => "";
+if (import.meta.env.DUNGEON_DEBUG) {
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code !== "F1") return;
+      e.preventDefault();
+      window.__openDungeonTools = true;
+      // A key press during the boot fade must not interrupt openHall before
+      // the shell registers its cleanup listeners and releases the worker.
+      if (boot.hidden) void loadRuntime();
+    },
+    { signal: shellEvents.signal },
+  );
+}
+if (
+  shouldLoadDungeonRuntime(window.location.search) ||
+  (import.meta.env.DUNGEON_DEBUG && new URLSearchParams(location.search).has("tools"))
+) {
   void loadRuntime();
 } else {
   audio.setPaused(true);
@@ -379,18 +390,23 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   }
   hydrateWelcome();
   bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
-  void openHall().catch((error) => {
-    console.error("Map preparation failed", error);
-    bootStatus.textContent =
-      mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
-    bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
-    bootRetry.hidden = false;
-    boot.setAttribute("aria-busy", "false");
-    bootRetry.focus();
-  });
+  const loading = watchLoading(
+    () => waitingForSheets() || bootStatus.textContent || "Dungeon Escape",
+  );
+  void openHall(loading.progress)
+    .finally(loading.finish)
+    .catch((error) => {
+      console.error("Map preparation failed", error);
+      bootStatus.textContent =
+        mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
+      bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
+      bootRetry.hidden = false;
+      boot.setAttribute("aria-busy", "false");
+      bootRetry.focus();
+    });
 }
 
-async function openHall() {
+async function openHall(progress: () => void) {
   const spanish = mapLanguage === "es";
   if (shell) setShellInteraction(shell, "boot");
   boot.dataset.loadingMaps = "true";
@@ -399,9 +415,12 @@ async function openHall() {
   bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
   let passage: Promise<boolean> | undefined;
+  let fontsReady = false;
   await Promise.all([
-    import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
-      prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+    import("./systems/WelcomeGraphics").then((graphics) => {
+      waitingForSheets = graphics.waitingForSheets;
+      return graphics.prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+        progress();
         // Start the corridor worker once the map files are cached. Its
         // first frame and the play renderer can warm up in parallel.
         if (id === "lights") {
@@ -417,12 +436,18 @@ async function openHall() {
               surfaces: spanish ? "Puliendo el hierro" : "Polishing the iron",
               passage: spanish ? "Abriendo el pasillo" : "Opening the passage",
             }[id];
+        if (id === "passage" && !fontsReady) {
+          waitingForSheets = () => (fontsReady ? "" : spanish ? "tipografías" : "fonts");
+        }
         bootStatus.textContent = n + 1 + " / " + total + "  ·  " + step;
-      }),
-    ),
-    document.fonts.ready,
+      });
+    }),
+    document.fonts.ready.then(() => {
+      fontsReady = true;
+    }),
   ]);
   if (!(await passage)) throw new Error("Corridor unavailable");
+  audio.prepareOutput();
   bootFill.style.width = "100%";
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");
@@ -438,6 +463,7 @@ async function openHall() {
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
   if (shell) setShellInteraction(shell, "welcome");
+  if (import.meta.env.DUNGEON_DEBUG && window.__openDungeonTools) return loadRuntime();
   window.requestAnimationFrame(() =>
     (continueButton.disabled ? element<HTMLButtonElement>("welcome-new") : continueButton).focus(),
   );

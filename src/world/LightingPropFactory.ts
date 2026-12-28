@@ -1,3 +1,4 @@
+import { softenCloseLight } from "./CloseLight";
 import { torchModel } from "./TorchModel";
 import * as THREE from "three";
 
@@ -221,13 +222,15 @@ function hotCoalMaterial(materials: DungeonMaterials): THREE.MeshStandardMateria
 function fixtureIronMaterial(materials: DungeonMaterials): THREE.MeshStandardMaterial {
   return objectMaterialVariant(materials.iron, "fixture-iron", (material) => {
     material.name = "Shared fixture iron";
-    material.color.offsetHSL(0, -0.015, 0.075);
+    softenCloseLight(material);
+    material.color.setRGB(0.85, 0.74, 0.63);
+    material.normalScale.multiplyScalar(1.6);
     material.roughness = 0.66;
     material.metalness = 0.5;
     material.envMapIntensity = Math.max(material.envMapIntensity, 1.2);
-    material.emissive.copy(material.color);
-    material.emissiveMap = material.map;
-    material.emissiveIntensity = 0.06;
+    material.emissive.setRGB(0.13, 0.076, 0.043);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0.48;
   });
 }
 
@@ -290,6 +293,20 @@ function wallTorch(materials: DungeonMaterials): THREE.Group {
     part(
       mergePlaced([
         { geometry: forgedPlateGeometry(0.27, 0.66, 0.12) },
+        // Rolled iron edging and a drop pull below the scroll.
+        { geometry: new THREE.TorusGeometry(0.086, 0.015, 5, 12), position: [0, -0.275, 0.063] },
+        ...[-1, 1].flatMap((side): PlacedGeometry[] => [
+          {
+            geometry: new THREE.BoxGeometry(0.024, 0.425, 0.042),
+            position: [side * 0.127, 0.02, 0.022],
+          },
+          { geometry: new THREE.OctahedronGeometry(0.034), position: [side * 0.127, 0.232, 0.022] },
+          {
+            geometry: new THREE.OctahedronGeometry(0.034),
+            position: [side * 0.127, -0.192, 0.022],
+          },
+        ]),
+
         { geometry: studGeometry(0.036), position: [0, 0.23, 0.04] },
         { geometry: studGeometry(0.036), position: [0, -0.19, 0.04] },
       ]),
@@ -402,6 +419,29 @@ function wallLantern(materials: DungeonMaterials): THREE.Group {
         geometry: new THREE.BoxGeometry(0.03, 0.47, 0.03),
         position: [x * 0.137, -0.04, LANTERN_CAGE_Z + z * 0.137],
       });
+  // A pointed arch on each face with a pendant below the oil bowl.
+  for (let side = 0; side < 4; side++) {
+    const angle = (side * Math.PI) / 2;
+    const bar = (x: number, y: number, w: number, h: number, roll: number) => {
+      const g = new THREE.BoxGeometry(w, h, 0.022);
+      g.rotateZ(roll).translate(x, y, 0.14).rotateY(angle);
+      posts.push({ geometry: g, position: [0, 0, LANTERN_CAGE_Z] });
+    };
+    for (const sign of [-1, 1]) {
+      bar(sign * 0.067, 0.133, 0.017, 0.18, sign * 0.86);
+      bar(sign * 0.068, -0.19, 0.017, 0.185, -sign * 0.83);
+      bar(sign * 0.094, -0.09, 0.015, 0.268, 0);
+    }
+    bar(0, -0.14, 0.282, 0.022, 0);
+    bar(0, 0.061, 0.282, 0.016, 0);
+    const peak = new THREE.OctahedronGeometry(0.034).scale(0.75, 2.1, 0.75);
+    peak.translate(0.139, 0.243, 0.139).rotateY(angle);
+    posts.push({ geometry: peak, position: [0, 0, LANTERN_CAGE_Z] });
+  }
+  posts.push({
+    geometry: new THREE.TorusGeometry(0.052, 0.012, 5, 10),
+    position: [0, -0.443, LANTERN_CAGE_Z],
+  });
   cage.add(
     part(
       mergePlaced([

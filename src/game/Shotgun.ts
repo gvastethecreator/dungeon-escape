@@ -25,6 +25,7 @@ export const SHOTGUN_ENEMY_REACH_MIN = 0.28;
 export const SHOTGUN_ENEMY_REACH_SCALE = 0.2;
 
 export interface ShotgunState {
+  armed: boolean;
   spare: number;
   load: number;
   shells: number;
@@ -42,30 +43,38 @@ export interface ShotgunEnemyPose {
 }
 
 export function createShotgunState(): ShotgunState {
-  return { spare: 0, load: 0, shells: 0, pumpSeconds: 0 };
+  return { armed: false, spare: 0, load: 0, shells: 0, pumpSeconds: 0 };
 }
 
 /** Picking up a shotgun always restores a full tube. */
 export function activateShotgun(state: ShotgunState): void {
+  state.armed = true;
+  state.spare = Math.min(reserveCapacity(state), state.spare + ITEM_RULES.starterShells);
   state.load = 0;
   state.shells = SHOTGUN_SHELLS;
   state.pumpSeconds = 0;
 }
 
+/** A request during the pump waits for the action to close. */
+export function reloadShotgun(state: ShotgunState): void {
+  if (state.armed && state.spare > 0 && state.shells < SHOTGUN_SHELLS && !state.load) {
+    state.load = ITEM_RULES.loadSeconds;
+  }
+}
+
 export function tickShotgun(state: ShotgunState, delta: number): void {
   if (!Number.isFinite(state.shells) || state.shells < 0) state.shells = 0;
   const safeDelta = Number.isFinite(delta) ? Math.max(0, delta) : 0;
-  const equipped = isShotgunEquipped(state);
   const elapsed = Math.max(0, safeDelta - state.pumpSeconds);
   state.pumpSeconds = Math.max(
     0,
     (Number.isFinite(state.pumpSeconds) ? state.pumpSeconds : 0) - safeDelta,
   );
-  if (!equipped || state.spare === 0 || state.shells === SHOTGUN_SHELLS) {
+  if (!state.load || !state.armed || state.spare === 0 || state.shells === SHOTGUN_SHELLS) {
     state.load = 0;
     return;
   }
-  state.load = (state.load || ITEM_RULES.loadSeconds) - elapsed;
+  state.load -= elapsed;
   while (state.load <= 0) {
     state.shells++;
     state.spare--;
@@ -78,7 +87,7 @@ export function tickShotgun(state: ShotgunState, delta: number): void {
 }
 
 export function isShotgunEquipped(state: ShotgunState): boolean {
-  return state.load > 0 || state.shells > 0 || state.pumpSeconds > 0.0001;
+  return state.armed;
 }
 
 /**
@@ -86,7 +95,11 @@ export function isShotgunEquipped(state: ShotgunState): boolean {
  * Returns false when empty or still pumping.
  */
 export function tryFireShotgun(state: ShotgunState): boolean {
-  if (state.shells <= 0 || state.pumpSeconds > 0.0001) return false;
+  if (state.shells <= 0) {
+    reloadShotgun(state);
+    return false;
+  }
+  if (state.pumpSeconds > 0.0001) return false;
   state.load = 0;
   state.shells -= 1;
   state.pumpSeconds = SHOTGUN_PUMP_SECONDS;
@@ -99,17 +112,19 @@ export function restoreShotgun(
   pumpSeconds = 0,
   spare = 0,
   load = 0,
+  armed = false,
 ): void {
-  state.spare = Math.min(ITEM_RULES.spareLimit, Math.max(0, Math.floor(spare)));
-  state.load = state.spare ? load : 0;
   const safeShells = Math.max(0, Math.floor(Number.isFinite(shells) ? shells : 0));
   const safePump = Math.max(0, Number.isFinite(pumpSeconds) ? pumpSeconds : 0);
   state.shells = Math.min(SHOTGUN_SHELLS, safeShells);
   state.pumpSeconds = Math.min(SHOTGUN_PUMP_SECONDS, safePump);
-  if (state.shells <= 0 && state.pumpSeconds <= 0.0001) {
-    state.shells = 0;
-    state.pumpSeconds = 0;
-  }
+  state.armed = armed || state.shells > 0 || state.pumpSeconds > 0.0001 || load > 0;
+  state.spare = Math.min(reserveCapacity(state), Math.max(0, Math.floor(spare)));
+  state.load = state.spare ? load : 0;
+}
+
+export function reserveCapacity(state: ShotgunState) {
+  return ITEM_RULES.spareLimit + (state.armed ? ITEM_RULES.starterShells : 0);
 }
 
 function clamp01(value: number): number {

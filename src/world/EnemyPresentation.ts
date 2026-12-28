@@ -45,7 +45,8 @@ export interface EnemyPresentationActor {
   castStrip?: TurnFrame[];
   castPose?: number;
   castBearing?: number;
-  deathFrame?: TurnFrame;
+  castLightX?: number;
+  castLightZ?: number;
   bearing?: number;
   targetBearing?: number;
   projectedWidth?: number;
@@ -159,18 +160,14 @@ export class EnemyPresentation {
       }
 
       const fx = response(actor);
-      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
+      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll, "XYZ");
       this.quaternion.setFromEuler(this.euler);
       const width = viewWidth(actor.turnFrame);
       const height = viewHeight(actor.turnFrame);
       this.scale.set(actor.scaleX * width, actor.scaleY * height, 1);
-      let visibility = actor.phaseVisibility * actor.spawnReveal;
+      const visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       this.position.y += (actor.frameLift ?? 0) * actor.scaleY;
-      if (fx.event === "blast") {
-        this.scale.set(actor.baseScale.x * width, actor.baseScale.y * height, 1);
-        visibility = 1 - THREE.MathUtils.smoothstep(fx.age, 0.64, 0.89);
-      }
       if (!actor.turnFrame) {
         this.position.y -= this.scale.y * 0.42 * fx.squat;
         this.scale.y *= 1 - fx.squat;
@@ -279,7 +276,8 @@ export class EnemyPresentation {
       };
       this.shadowMetrics.set(actor.kind, metrics);
     }
-    const feetY = enemyOpaqueFeetY(actor.position.y, actor.scaleY, metrics.padding);
+    const { offset } = response(actor);
+    const feetY = enemyOpaqueFeetY(actor.position.y + offset.y, actor.scaleY, metrics.padding);
     const layout = resolveEnemyContactShadowLayout({
       bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
@@ -287,10 +285,9 @@ export class EnemyPresentation {
       visibility,
       spectral: archetype.silhouette === "spectral",
     });
-    const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
-    this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.bearing ?? actor.yaw, 0));
-    this.scale.set(layout.width * 0.78, layout.depth * 0.66, 1);
+    this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.yaw, 0, "YXZ"));
+    this.scale.set(layout.width * 1.73, layout.depth * 1.05, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
       this.matrix.compose(this.position, this.shadowRotation, this.scale),
@@ -405,7 +402,6 @@ export class EnemyPresentation {
         actor.castPose = pose;
         actor.castBearing = actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
-        actor.deathFrame = turns.death[view];
         actor.projectedWidth = viewWidth(strip[pose * 8]);
       } else {
         // Single-angle sheets keep their own skin. Bank the plane into the

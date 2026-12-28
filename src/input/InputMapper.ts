@@ -17,6 +17,7 @@ import {
   type InputGamepad,
   type StickVector,
 } from "./gamepad";
+import { defaultCode, keyboardSlots, mappedLabel, padSlots } from "./Remap";
 import { menuActionLabel, playerActionLabel } from "./labels";
 import { DEFAULT_INPUT_SETTINGS, sanitizeInputSettings, type InputSettings } from "./settings";
 
@@ -82,6 +83,7 @@ const PAD_GAME_ACTIONS: Readonly<Record<number, readonly DiscreteAction[]>> = {
   0: ["jump"],
   1: ["slide"],
   2: ["interact"],
+  3: ["reload"],
   4: ["run"],
   10: ["run"],
   7: ["fire"],
@@ -137,6 +139,26 @@ export class InputMapper {
   private suspended = false;
   private readonly touches = new Set<TouchAction>();
   private readonly taps = new Set<TouchAction>();
+  private readonly physicalKeys = new Map<string, string>();
+  private readonly padSlots = new Map<number, number>();
+  private running = false;
+  private crouching = false;
+
+  private rebind() {
+    const { bindings, profile } = this.settings;
+    this.physicalKeys.clear();
+    this.padSlots.clear();
+    const keys = Object.values(keyboardSlots(profile));
+    for (const slot of keys) if (bindings[slot]) this.physicalKeys.set(defaultCode(slot), "");
+    for (const slot of keys)
+      if (bindings[slot]) this.physicalKeys.set(bindings[slot], defaultCode(slot));
+    for (const slot of Object.values(padSlots))
+      if (bindings["Pad" + slot]) this.padSlots.set(slot, -1);
+    for (const slot of Object.values(padSlots)) {
+      const code = bindings["Pad" + slot];
+      if (code) this.padSlots.set(Number(code.slice(3)), slot);
+    }
+  }
   private crouchTime = Infinity;
 
   private readonly heldKeys = new Set<string>();
@@ -158,6 +180,7 @@ export class InputMapper {
     dash: false,
     interact: false,
     fire: false,
+    reload: false,
     snapTurnLeft: false,
     snapTurnRight: false,
     map: false,
@@ -204,6 +227,7 @@ export class InputMapper {
 
   constructor(options: InputMapperOptions = {}) {
     this.settings = sanitizeInputSettings(options.settings ?? DEFAULT_INPUT_SETTINGS);
+    this.rebind();
     this.gamepadProvider = options.gamepad ?? null;
   }
 
@@ -223,6 +247,7 @@ export class InputMapper {
     const next = sanitizeInputSettings(settings);
     const profileChanged = next.profile !== this.settings.profile;
     this.settings = next;
+    this.rebind();
     if (profileChanged) {
       this.lastInputDevice = null;
       this.releaseAll();
@@ -251,9 +276,10 @@ export class InputMapper {
   keyDown(code: string, onShortcut?: (shortcut: Shortcut) => boolean): boolean {
     if (this.suspended) return false;
     this.lastInputDevice = "keyboard";
+    if (!this.context.menuOpen) code = this.physicalKeys.get(code) ?? code;
     if (code === "Escape" && onShortcut?.("escape")) return true;
     const shortcut = SHORTCUTS[code as keyof typeof SHORTCUTS];
-    if (shortcut) return onShortcut?.(shortcut) ?? false;
+    if (shortcut && onShortcut?.(shortcut)) return true;
     if (this.context.menuOpen) {
       const menuAction = MENU_KEY_ACTIONS[code];
       if (!menuAction) return false;
@@ -273,6 +299,8 @@ export class InputMapper {
       if (!alreadyHeld && !this.keyboardActionHeld("slide")) {
         this.pressedActions.add("slide");
       }
+    } else if (code === "KeyR") {
+      if (!alreadyHeld) this.pressedActions.add("reload");
     } else if (code === "KeyM") {
       if (!alreadyHeld) this.pressedActions.add("map");
     } else if (code === "Escape") {
@@ -308,7 +336,9 @@ export class InputMapper {
   }
 
   keyUp(code: string): boolean {
-    return this.heldKeys.delete(code);
+    return this.heldKeys.delete(
+      this.context.menuOpen ? code : (this.physicalKeys.get(code) ?? code),
+    );
   }
 
   notePointerInput(): void {
@@ -386,6 +416,7 @@ export class InputMapper {
   }
 
   releaseAll(): void {
+    this.running = this.crouching = false;
     this.heldKeys.clear();
     this.crouchTime = Infinity;
     this.touches.clear();
@@ -425,8 +456,16 @@ export class InputMapper {
       this.writeMovement(frame);
       this.writeLook(frame, delta);
       this.writeActions(frame);
-      const crouch = frame.actions.slide;
-      if (crouch.pressed) this.crouchTime = 0;
+      const { run, slide: crouch } = frame.actions;
+      if (this.settings.toggleRun) {
+        if (run.pressed) this.running = !this.running;
+        run.held = this.running;
+      }
+      if (this.settings.toggleCrouch) {
+        if (crouch.pressed) this.crouching = !this.crouching;
+        crouch.held = this.crouching;
+      }
+      if (crouch.pressed && (!this.settings.toggleCrouch || crouch.held)) this.crouchTime = 0;
       if (crouch.held) this.crouchTime += delta;
       else {
         if (this.crouchTime <= DASH_TAP_SECONDS && (frame.moveX || frame.moveY))
@@ -459,11 +498,19 @@ export class InputMapper {
   }
 
   getActionLabel(action: PlayerAction): string | null {
-    return playerActionLabel(
+    const label = playerActionLabel(
       action,
       this.settings.profile,
       this.lastInputDevice,
       this.padConnected ? this.padId : "",
+    );
+    return mappedLabel(
+      action,
+      label,
+      this.settings.profile,
+      this.settings.bindings,
+      this.usingPad,
+      this.padId,
     );
   }
 
@@ -619,6 +666,8 @@ export class InputMapper {
               this.heldKeys.has("Enter") ||
               this.heldKeys.has("NumpadEnter")
           : this.heldKeys.has("KeyE");
+      case "reload":
+        return this.heldKeys.has("KeyR");
       case "fire":
         return (
           (this.settings.profile === "trackpad" || this.settings.profile === "keyboard-only") &&
@@ -740,7 +789,10 @@ export class InputMapper {
           }
           const menuAction = PAD_MENU_ACTIONS[index];
           if (menuAction) this.padMenuHeld[menuAction] = true;
-          const gameActions = PAD_GAME_ACTIONS[this.context.mapExpanded && index === 1 ? 8 : index];
+          const gameActions =
+            PAD_GAME_ACTIONS[
+              this.context.mapExpanded && index === 1 ? 8 : (this.padSlots.get(index) ?? index)
+            ];
           if (acceptInput && !this.context.menuOpen && gameActions) {
             for (let actionIndex = 0; actionIndex < gameActions.length; actionIndex += 1) {
               const action = gameActions[actionIndex];

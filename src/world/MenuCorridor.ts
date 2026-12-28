@@ -1,3 +1,4 @@
+import { motionPreference } from "../game/MotionPreference";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
@@ -37,7 +38,7 @@ export class MenuCorridor {
   lastPlayed = savedBiome();
   private frame = initialFrame(this.lastPlayed);
   private worker?: Worker;
-  private motion?: MediaQueryList;
+  private motion?: typeof motionPreference;
   private clear = true;
   private staging = false;
   private revision = 0;
@@ -77,7 +78,7 @@ export class MenuCorridor {
       type: "module",
     });
     this.worker = worker;
-    this.motion = matchMedia("(prefers-reduced-motion: reduce)");
+    this.motion = motionPreference;
     // Keep the previous scene underneath the menu until the worker paints.
     canvas.style.visibility = "hidden";
     this.motion.addEventListener("change", this.resize);
@@ -178,7 +179,34 @@ export class MenuCorridor {
     const result = new Promise<boolean>((resolve) => {
       done = resolve;
     });
-    this.pending = { done, result };
+    // A lost worker can stop sending frames without firing onerror. Rebuild
+    // only that canvas once, preserving the original promise and selection.
+    const restart = () => {
+      const pending = this.pending;
+      if (!pending || document.hidden) return;
+      document.removeEventListener("visibilitychange", visibility);
+      const pace = this.pace;
+      this.pending = undefined;
+      this.dispose();
+      this.target = id;
+      this.pace = pace;
+      this.pending = pending;
+      this.mount();
+    };
+    let timer = window.setTimeout(restart, 12_000);
+    const visibility = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(restart, 12_000);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    this.pending = {
+      result,
+      done: (passed) => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", visibility);
+        done(passed);
+      },
+    };
     return result;
   }
 

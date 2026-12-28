@@ -11,6 +11,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // In metres. The clear aperture is 67.7% of the outer lid width.
 const sealSize = { center: 1.56, diameter: 0.9, lensWidth: 0.42, lensHeight: 0.26 };
 const ease = THREE.MathUtils.smoothstep;
+export const GATE_STRIKE = 2.35;
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
   new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
@@ -18,6 +19,79 @@ function batch(parts: THREE.BufferGeometry[], material: THREE.Material) {
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);
   for (const g of parts) g.dispose();
   return mesh;
+}
+
+// Keep the painted registration of the lock atlas but machine the
+// silhouette of the boss and the slot. Four ten-sided strips and four
+// peened heads replace the irregular scan inside the gate triangle budget.
+function lockFace() {
+  const positions: number[] = [],
+    uvs: number[] = [];
+  type Point = [number, number, number];
+  function triangle(a: Point, b: Point, c: Point) {
+    for (const [x, y, z] of [a, b, c]) {
+      positions.push(x, y, z);
+      // A small offset across thickness gives even the returns real UV area.
+      uvs.push(0.42 + x * 1.81 + 0.17 * (z - 0.055), 0.5 - y * 1.9 + 0.21 * (z - 0.055));
+    }
+  }
+  const slot: [number, number][] = [
+    [-0.011, -0.049],
+    [0.011, -0.049],
+    [0.011, 0.018],
+    [0.021, 0.029],
+    [0.019, 0.045],
+    [0.009, 0.055],
+    [-0.009, 0.055],
+    [-0.019, 0.045],
+    [-0.021, 0.029],
+    [-0.011, 0.018],
+  ];
+  function section(i: number): Point[] {
+    const angle = ((i - 0.5) * Math.PI) / 5;
+    const ring = (r: number, z: number): Point => [r * Math.sin(angle), -r * Math.cos(angle), z];
+    const [x, y] = slot[i]!;
+    return [
+      ring(0.094, 0.027),
+      ring(0.09, 0.064),
+      ring(0.079, 0.079),
+      [x, y, 0.079],
+      [x * 0.84, y * 0.88, 0.026],
+    ];
+  }
+  const loops = slot.map((_, i) => section(i));
+  for (let i = 0; i < loops.length; i++) {
+    const a = loops[i]!,
+      b = loops[(i + 1) % loops.length]!;
+    for (let j = 1; j < a.length; j++) {
+      triangle(a[j - 1]!, b[j - 1]!, b[j]!);
+      triangle(a[j - 1]!, b[j]!, a[j]!);
+    }
+  }
+  for (const x of [-0.139, 0.139])
+    for (const y of [-0.154, 0.154]) {
+      const edge = (j: number): Point => [
+        x + 0.021 * Math.cos((j * Math.PI) / 3),
+        y + 0.021 * Math.sin((j * Math.PI) / 3),
+        0.026,
+      ];
+      for (let j = 0; j < 6; j++) triangle(edge(j), edge(j + 1), [x, y, 0.053]);
+    }
+  const face = new THREE.BufferGeometry();
+  face.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  face.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  face.computeVertexNormals();
+  const base = box(0.373, 0.394, 0.098, 0, 0, -0.022);
+  const uv = base.getAttribute("uv");
+  // The flat plate carries the dark bottom of the recessed keyway.
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, 0.081 + 0.678 * uv.getX(i), 0.88 - 0.76 * uv.getY(i));
+  const flat = base.toNonIndexed();
+  const g = mergeGeometries([flat, face]);
+  base.dispose();
+  flat.dispose();
+  face.dispose();
+  return g;
 }
 
 export function createGate(
@@ -126,17 +200,18 @@ export function createGate(
 
   const bars = part("Bars"),
     ring = part("Ring"),
-    lock = part("Lock"),
     bolt = part("Bolt");
   const grid = new THREE.Mesh(bars.geometry, bars.material);
   grid.name = "Forged bars";
   grid.position.y = 1.77;
-  const seal = new THREE.Mesh(ring.geometry, ring.material);
+  const seal = new THREE.Mesh(ring.geometry, ring.material.clone());
+  delete seal.material.userData.sharedDungeonMaterial;
+  seal.material.emissive.setHex(0xff8529);
   seal.name = "Iron seal";
   seal.scale.setScalar(sealSize.diameter / 0.86);
   seal.position.set(0, sealSize.center, 0.232);
-  const locks = new THREE.InstancedMesh(lock.geometry, lock.material, 4);
-  const bolts = new THREE.InstancedMesh(bolt.geometry, lock.material, 4);
+  const locks = new THREE.InstancedMesh(lockFace(), bolt.material, 4);
+  const bolts = new THREE.InstancedMesh(bolt.geometry, bolt.material, 4);
   locks.name = "Locks";
   bolts.name = "Sliding bolts";
   const mount = new THREE.Matrix4();
@@ -237,7 +312,17 @@ export function createGate(
   root.userData.seated = seated;
   root.userData.keyCharge = 0;
   function pose(t: number, travel: number, calm: boolean) {
-    leaf.position.y = 3.19 * travel;
+    // Pull against the bolts twice before the counterweight releases.
+    const tension = ease(t, 0.26, 1.48) * (1 - ease(t, 1.55, 1.93));
+    const kick = calm
+      ? 0
+      : Math.sin(Math.PI * ease(t, 0.86, 1.18)) * 0.115 +
+        Math.sin(Math.PI * ease(t, 1.24, 1.58)) * 0.19;
+    seal.material.emissiveIntensity = tension * (calm ? 0.05 : 0.13) + kick * 0.87;
+    root.userData.stopFlash = calm ? 0 : Math.max(0, 1 - Math.abs(t - GATE_STRIKE) * 5);
+    seal.rotation.z = calm ? 0 : tension * 0.62 - kick * 2.1;
+    seal.position.z = 0.232 + tension * 0.035;
+    leaf.position.y = 3.19 * travel + kick;
     root.userData.opening = leaf.position.y;
     for (let i = 0; i < 4; i++) {
       const side = i % 2 ? 1 : -1;
@@ -329,13 +414,15 @@ export function updateGate(
   if (t === data.travel && !changed) return;
   data.keyCharge = charge;
   data.travel = t;
-  const gap = ease(t, 1.56, 2.77);
+  // Accelerate into the iron stops, drop back, then settle under tension.
+  const lift = THREE.MathUtils.clamp((t - 1.56) / (GATE_STRIKE - 1.56), 0, 1);
+  const recoil = Math.max(0, t - GATE_STRIKE);
   data.pose(
     t,
-    gap +
-      (calm
-        ? 0
-        : 0.027 * Math.sin(21 * (t - 2.59)) * ease(t, 2.58, 2.68) * (1 - ease(t, 2.68, 2.85))),
+    calm
+      ? ease(t, 1.56, GATE_STRIKE)
+      : lift * lift * (1.72 - 0.72 * lift) -
+          0.145 * Math.sin(21 * recoil) * Math.exp(-7 * recoil) * (1 - ease(t, 2.7, 2.85)),
     calm,
   );
 }

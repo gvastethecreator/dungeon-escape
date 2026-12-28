@@ -106,20 +106,21 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     const payload = resume({
       mapProgress: { startSeconds: 0, startDistance: 0, defeated: 0, hallRunId: "run_12345678" },
-      handTorchRemaining: 28,
+      handTorchRemaining: 240,
       luminousWardRemaining: 15,
       items: {
         spare: 7,
         load: 0.2,
-        oil: false,
         firstChest: "first",
         bitten: ["chest"],
-        collected: ["shell"],
+        collected: ["shell", "floor:0:pickup:abandoned-heart:0"],
       },
     });
-    expect(writeLocalRunSave(state(), storage, 5678, payload)).toBe(true);
+    const run = state({ resolve: 110, maxHearts: 6 });
+    expect(writeLocalRunSave(run, storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
     expect(loaded?.version).toBe(LOCAL_RUN_SAVE_VERSION);
+    expect(loaded?.state).toEqual(run);
     expect(loaded?.resume).toEqual(payload);
     expect(canContinueLocalRun(loaded)).toBe(true);
   });
@@ -250,8 +251,8 @@ describe("local dungeon continue save", () => {
       { annihilationPulseRemaining: 13.01 },
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
-      { handTorchRemaining: 30.1 },
-      { items: { spare: 13, load: 0, oil: true, bitten: [], collected: [] } },
+      { handTorchRemaining: 240.1 },
+      { items: { spare: 13, load: 0, armed: false, bitten: [], collected: [] } },
     ]) {
       storage.setItem(
         LOCAL_RUN_SAVE_KEY,
@@ -318,7 +319,7 @@ describe("local dungeon continue save", () => {
     expect(coordinatorEnd).toBeGreaterThan(coordinatorStart);
     expect(source).toContain("return writeLocalRunSave(");
     expect(source).toContain('undercroftMap ? "undercroft" : "procedural"');
-    expect(source).toContain("const validSave = canContinueLocalRun(save) ? save : null;");
+    expect(source).toContain("const validSave = canContinueCampaign(save) ? save : null;");
     expect(coordinatorSource).toContain("isActive: () => runHasStarted");
     expect(coordinatorSource).toContain("persist: persistCurrentRun");
     expect(coordinatorSource).toContain(

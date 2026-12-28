@@ -33,8 +33,7 @@ export class SceneGeometry {
   private vertexCount = 0;
   private indexCount = 0;
   private readonly surfaceUVs: number[] = [];
-  private readonly ranges: { x: number; z: number; start: number; end: number; box: THREE.Box3 }[] =
-    [];
+  private readonly ranges: { start: number; end: number; box: THREE.Box3 }[] = [];
   private bounds = new THREE.Box3();
   readonly extent = new THREE.Box3();
   private readonly normalMatrix = new THREE.Matrix3();
@@ -42,10 +41,10 @@ export class SceneGeometry {
   private readonly point = new THREE.Vector3();
   private readonly tint = new THREE.Color();
 
-  endCell(x: number, z: number) {
+  endCell(_x: number, _z: number) {
     const start = this.ranges.at(-1)?.end ?? 0;
     if (start === this.indexCount) return;
-    this.ranges.push({ x, z, start, end: this.indexCount, box: this.bounds });
+    this.ranges.push({ start, end: this.indexCount, box: this.bounds });
     this.bounds = new THREE.Box3();
   }
 
@@ -72,7 +71,7 @@ export class SceneGeometry {
     let xyz = page.used * 3,
       st = page.used * 2,
       rgb = page.used * channels;
-    const tint = this.tint.setHex(color);
+    const tint = this.tint.setHex(color).multiplyScalar(g.userData.bounce ?? 1);
     const normal = this.normalMatrix.getNormalMatrix(matrix);
     const box = g.boundingBox!;
     for (let i = 0; i < p.count; i++) {
@@ -216,7 +215,11 @@ export class SceneGeometry {
         active.length = 0;
         for (let i = 0; i < ranges.length; i++) {
           const r = ranges[i]!;
-          if ((r.x - x) ** 2 + (r.z - z) ** 2 > 17 ** 2) continue;
+          // A long arch can reach well past its cell. Keep the nearest edge
+          // resident through the next 3 m of movement beyond the 16.5 m veil.
+          const dx = Math.max(r.box.min.x - x, 0, x - r.box.max.x);
+          const dz = Math.max(r.box.min.z - z, 0, z - r.box.max.z);
+          if (dx * dx + dz * dz > 20 ** 2) continue;
           active.push(r.box);
           index.array.set(all.subarray(r.start, r.end), count);
           count += r.end - r.start;

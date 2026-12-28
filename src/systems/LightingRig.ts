@@ -13,7 +13,7 @@ import {
   resolvePlayerLanternColor,
 } from "./LightTuning";
 import type { DungeonMood } from "./DungeonMood";
-import { getDungeonMood, moodColorLuminance } from "./DungeonMood";
+import { getDungeonMood } from "./DungeonMood";
 
 const DEFAULT_MOOD = getDungeonMood("ash");
 
@@ -77,8 +77,6 @@ export class LightingRig {
   private readonly cool = new THREE.Color(0xb4cdf0);
   private elapsed = 0;
   private envBound = false;
-  private readonly fogScratch = new THREE.Color();
-  private readonly mistScratch = new THREE.Color();
 
   private readonly maxDepth: number;
 
@@ -138,21 +136,14 @@ export class LightingRig {
 
   /**
    * Apply dungeon-wide palette + response scales when a layout is activated.
-   * Fog air tint is luminance-capped so bright mist hexes never bleach FogExp2.
+   * Only local lights and illuminated air carry the biome tint.
    */
   applyMood(mood: DungeonMood): void {
     this.mood = mood;
     this.baseFogDensity = mood.fogDensity * mood.fogMul * INTERIOR_LIGHT_TUNING.fogScale;
 
-    this.fogScratch.setHex(mood.fog);
-    this.mistScratch.setHex(mood.mistColor);
-    // Bright mist → pull fog color less; dark mist → allow a little air color.
-    const mistLum = moodColorLuminance(mood.mistColor);
-    const airBlend = THREE.MathUtils.clamp(0.054 - mistLum * 0.05, 0.015, 0.048);
-    this.fog.color.copy(this.fogScratch).lerp(this.mistScratch, airBlend);
+    this.fog.color.setHex(0);
     this.fog.density = this.baseFogDensity;
-
-    this.fog.color.multiplyScalar(0.056);
     // Match the far plane to fully obscured surfaces at the end of long halls.
     this.scene.background = this.fog.color;
     this.hemisphere.color.setHex(mood.hemiSky);
@@ -165,7 +156,7 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
-    this.flame.setHex(torchTint(mood.id, 0xff882e));
+    this.flame.setHex(torchTint(mood.id, 0xffc684));
     this.cool
       .setHex(0xadc0da)
       .lerp(new THREE.Color(resolvePlayerLanternColor(mood.lanternColor)), 0.16);
@@ -255,7 +246,7 @@ export class LightingRig {
   }
   // Reuse the two real receiving lights. Keep the normal damped pose independent
   // so the flash never trails behind a moving player or changes light counts.
-  flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {
+  private saveLantern() {
     const rest = this.lanternRest,
       fill = this.playerFill,
       beam = this.playerBeam;
@@ -270,6 +261,27 @@ export class LightingRig {
     rest.range = fill.distance;
     rest.reach = beam.distance;
     rest.angle = beam.angle;
+  }
+
+  rewardLight(power: number, heal: boolean) {
+    this.saveLantern();
+    const fill = this.playerFill;
+    fill.intensity += power * 13;
+    fill.color.lerp(heal ? this.healTint : this.rewardTint, power * 0.85);
+    fill.position.y -= power * 0.36;
+  }
+  private readonly rewardTint = new THREE.Color(0xffc161);
+  private readonly healTint = new THREE.Color(0xff6954);
+
+  flashShotgun(
+    power: number,
+    eye: THREE.Vector3,
+    direction: THREE.Vector3,
+    bounce?: { point: THREE.Vector3; gain: number },
+  ) {
+    this.saveLantern();
+    const fill = this.playerFill,
+      beam = this.playerBeam;
     // As the pulse fades, carry the existing fill up the corridor.
     const travel = 1 - THREE.MathUtils.smoothstep(power, 0.12, 0.98);
     // Start off-axis so the barrel catches the flash without putting the light inside the hands.
@@ -287,8 +299,18 @@ export class LightingRig {
     beam.distance = 12;
     beam.angle = 1.06;
     fill.intensity += 56 * power;
+    // Hand the existing fill to the struck body as the muzzle falls away.
+    // It never follows the camera around a corner or adds a second pulse.
+    if (bounce) {
+      const carry = 1 - THREE.MathUtils.smoothstep(power, 0.17, 0.93);
+      fill.position.lerp(bounce.point, carry);
+      fill.distance = THREE.MathUtils.lerp(fill.distance, 3.55, carry);
+      fill.color.lerp(this.reboundTint, carry);
+      fill.intensity = Math.max(fill.intensity, 14.5 * bounce.gain);
+    }
     beam.intensity += 210 * power;
   }
+  private readonly reboundTint = new THREE.Color(0xffddb7);
   private readonly shotTint = new THREE.Color(0xffa34e);
 
   update(
@@ -382,16 +404,16 @@ export class LightingRig {
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
     const boost = (clarity ? 4.6 : 1) * (1 + flutter);
     // Preserve the hand's throw and the illuminated side of nearby props.
-    // When empty, only the stones directly around the feet catch the fill.
+    // The fuel multiplier already cuts most of the light when empty.
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      this.basePlayerLightIntensity * (0.155 + burn * 0.222) * lanternMul * boost,
+      this.basePlayerLightIntensity * (0.21 + burn * 0.035) * lanternMul * boost,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
       this.playerBeam.intensity,
-      this.basePlayerBeamIntensity * (0.115 + burn * 0.344) * lanternMul * boost,
+      this.basePlayerBeamIntensity * (0.32 + burn * 0.046) * lanternMul * boost,
       3.2,
       delta,
     );

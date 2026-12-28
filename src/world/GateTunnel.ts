@@ -362,11 +362,15 @@ export function createPassage(materials: DungeonMaterials) {
     scene.position.copy(gate.position);
     scene.rotation.copy(gate.rotation);
     scene.add(root);
+    // The stair is gate-local. Equipment poses still use world coordinates.
+    const worldSpace = new THREE.Group();
+    scene.attach(worldSpace);
     projection.identity();
     root.visible = true;
     aperture.set(0, 0, 0, 3.19);
     return {
       scene,
+      worldSpace,
       advance,
       dispose() {
         for (const mesh of root.children as THREE.Mesh[]) {
@@ -466,7 +470,10 @@ export function createPassage(materials: DungeonMaterials) {
       root.visible = aperture.w > 0 && eye.z > 0;
       if (!root.visible) return;
       const dim = charge * (0.018 + 0.013 * charge);
-      illuminate(THREE.MathUtils.lerp(dim, 1, THREE.MathUtils.smoothstep(gap, 0, 2.7)));
+      const arrival = gate.userData.completionLight ?? 0;
+      illuminate(
+        THREE.MathUtils.lerp(dim, 1 + 2.4 * arrival, THREE.MathUtils.smoothstep(gap, 0, 2.7)),
+      );
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
       const k = 1 / (eye.z + 0.94);

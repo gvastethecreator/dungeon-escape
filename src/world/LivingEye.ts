@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { loadModel } from "./LoadModel";
 
 const model = await loadModel("/assets/models/watcher.glb");
-export function part(name: string) {
+function watcherMesh(name: string) {
   const original = model.scene.getObjectByName(name);
   if (
     !(original instanceof THREE.Mesh) ||
@@ -12,7 +12,14 @@ export function part(name: string) {
   }
   const material: THREE.MeshStandardMaterial = original.material;
   material.userData.sharedDungeonMaterial = true;
-  return { geometry: original.geometry.clone() as THREE.BufferGeometry, material };
+  return { geometry: original.geometry as THREE.BufferGeometry, material };
+}
+
+export const forgedPlate = watcherMesh("Bolt").material;
+
+export function part(name: string) {
+  const source = watcherMesh(name);
+  return { geometry: source.geometry.clone(), material: source.material };
 }
 
 export interface Socket {
@@ -61,6 +68,12 @@ export function livingEyes(sockets: Socket[], gate = false) {
   const eyes = sockets.map(rhythm);
   const ball = new THREE.InstancedMesh(globe.geometry, globe.material, eyes.length);
   const folds = new THREE.InstancedMesh(lids.geometry, lids.material, eyes.length);
+  if (gate) {
+    ball.material = globe.material.clone();
+    delete ball.material.userData.sharedDungeonMaterial;
+    ball.material.emissive.setHex(0xffbf48);
+    ball.material.emissiveIntensity = 0;
+  }
   ball.name = "Eyeball";
   folds.name = "Eyelids";
   root.add(ball, folds);
@@ -109,7 +122,7 @@ export function livingEyes(sockets: Socket[], gate = false) {
       const clock = (e.clock += dt);
       toward.applyQuaternion(e.inverse);
       const distance = toward.length();
-      if (gate && travel > 0 && travel < 1.56) {
+      if (gate && travel > 0 && travel < 1.18) {
         const key = Math.min(3, Math.floor(travel / 0.31));
         toward.set(key % 2 ? 0.54 : -0.54, key < 2 ? 0.46 : -0.46, 0.35);
       }
@@ -137,9 +150,14 @@ export function livingEyes(sockets: Socket[], gate = false) {
       e.pitch += (toward.y * a * 0.64 - e.pitch) * follow;
       const dark = torch ? smooth(distance, 0.75, 5) : 1;
       e.pupil += (dark - e.pupil) * (1 - Math.exp(-dt * (dark > e.pupil ? 1.35 : 3.8)));
-      const closing = gate
-        ? 0.38 * smooth(travel, 1.14, 1.4) + 0.62 * smooth(travel, 1.48, 1.8)
-        : 0;
+      if (gate) {
+        ball.material.emissiveIntensity =
+          smooth(travel, 0.16, 1.46) * (1 - smooth(travel, 1.51, 1.7)) * (calm ? 0.16 : 0.51);
+        ball.material.color
+          .copy(globe.material.color)
+          .multiplyScalar(1 + ball.material.emissiveIntensity * 18);
+      }
+      const closing = gate ? smooth(travel, 1.47, 1.66) : 0;
       pose(ball, i, e.yaw + jitter, e.pitch + 0.36 * jitter, e.pupil);
       pose(
         folds,

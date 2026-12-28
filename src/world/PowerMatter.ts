@@ -753,24 +753,26 @@ export class PowerMatter {
             );
         }
       if (!reduced)
-        for (let i = 0; i < 58; i++) {
-          const f = t - 0.17 - 0.24 * noise(i + 21);
+        for (let i = 0; i < 38; i++) {
+          const f = t - 0.23 - 0.13 * noise(i + 21);
           if (f <= 0 || f > 0.62) continue;
           const fall = i % 3 === 0;
           const y = fall
             ? 0.63 + f * (0.52 - 4 * f)
             : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
-          const w = (0.006 + 0.012 * noise(i + 5)) * (1 - smoothstep(0.28, 0.62, f));
+          // Two short fans clear the latch and leave the reward in the middle.
+          const w = (0.009 + 0.018 * noise(i + 5)) * (1 - smoothstep(0.23, 0.52, f));
+          const spread = 0.18 + 0.27 * noise(i + 2) + f * (0.4 + 1.6 * noise(i + 13));
           if (y > 0)
             this.hoardPart(
-              (noise(i + 2) - 0.5) * (1.05 + f),
+              i % 2 ? spread : -spread,
               y,
               fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
               w,
-              w,
+              w * (fall ? 1 : 1.9),
               w,
               fall ? 0xc58e62 : light,
-              fall ? 0.83 : 2.2,
+              fall ? 0.83 : 3.1,
               12 * f,
             );
         }
@@ -839,38 +841,17 @@ export class PowerMatter {
           mark.z = z - sn * side + c * 0.13;
         }
       }
-      if (fx.event === "brand") {
-        this.fragments.cut(fx, reduced);
-        const bright = 1 - smoothstep(0.16, 0.44, t);
-        const w = a.baseScale.x;
-        for (let j = 0; j < 22; j++) {
-          const u = (j / 21 - 0.5) * 0.85;
-          const age = t - 0.11 * (u + 0.5);
-          if (age < 0 || age > 0.3) continue;
-          const fall = (age * age * 6 - age * 2.21 * noise(j + 2)) * motion;
-          this.piece(
-            x + c * u * w + fx.dx * 0.18,
-            p.y + fx.sign * u * w * 0.56 - fall,
-            z - sn * u * w + fx.dz * 0.18,
-            0.042 * (1 - age * 2),
-            0.022 + 0.016 * noise(j),
-            0.009,
-            yaw,
-            j % 3 ? 0xffaa36 : 0xfff2bd,
-            fx.sign * 0.51,
-            bright * 3,
-          );
-        }
-      }
+      if (fx.death.cause) this.fragments.breakPose(fx, reduced, gap);
       if (fx.event === "blast" && t > -0.46 && t < 0.43) {
         // Join the bends of the fissure from the original blast to the footprint.
         const reach = Math.max(0, fx.distance + Math.min(0, t) * 18);
         const fade = 1 - smoothstep(0.04, 0.43, t);
         let px = fx.contact.x - fx.dx * fx.distance;
         let pz = fx.contact.z - fx.dz * fx.distance;
-        const step = fx.distance / 18;
-        for (let j = 1; j <= 18 && (j - 1) * step < reach; j++) {
-          const left = (18 - j) * step;
+        const bends = fx.death.crowd ? 5 : 18;
+        const step = fx.distance / bends;
+        for (let j = 1; j <= bends && (j - 1) * step < reach; j++) {
+          const left = (bends - j) * step;
           const off = (noise(j + a.phase) - 0.5) * Math.min(0.16, left);
           const fraction = Math.min(1, (reach - (j - 1) * step) / step);
           const x = px + (fx.contact.x - fx.dx * left + fx.dz * off - px) * fraction;
@@ -908,7 +889,7 @@ export class PowerMatter {
         }
       }
       if (!fx.event || t < 0 || fx.event === "brand") continue;
-      const ice = fx.event === "thaw",
+      const ice = fx.event === "thaw" || (fx.event === "blast" && fx.death.ice),
         fire = fx.event === "fire",
         blast = fx.event === "blast";
       if (fx.event === "wind") {
@@ -976,7 +957,7 @@ export class PowerMatter {
       }
       if (fire && t > 1.61) continue;
       const sand = !fire && !blast;
-      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
+      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : fx.death.crowd ? 5 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
           q = noise(seed),
@@ -989,7 +970,7 @@ export class PowerMatter {
           : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
         const size =
-          (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
+          (fire ? 0.008 + 0.011 * q : 0.025 + 0.054 * q) *
           (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
         const tint = blast
           ? i % 3
@@ -1011,7 +992,7 @@ export class PowerMatter {
           tint,
           angle + age * 9 * motion,
           blast && i % 3 === 0 ? 3 : 1,
-          fire,
+          fire || blast,
         );
       }
     }

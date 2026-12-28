@@ -1,0 +1,27 @@
+.shotgun-status {
+  position: relative;
+}
+.reload-hint:not([hidden]) {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: calc(100% + 16px);
+  right: 0;
+  width: max-content;
+  gap: 10px;
+  padding: 6px 13px 6px 7px;
+  background: #130f09ed;
+  color: #fff1d5;
+  font-size: 21px;
+  border-bottom: 2px solid #c39050;
+  text-shadow: none;
+}
+.reload-hint kbd {
+  padding: 3px 8px;
+  color: #211307;
+  background: #f1ce8d;
+  font: inherit;
+  line-height: 1;
+  border-radius: 3px;
+  box-shadow: 0 2px #925b27;
+}

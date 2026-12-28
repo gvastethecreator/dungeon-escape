@@ -64,6 +64,11 @@ describe("gamepad input", () => {
     frame = mapper.update(1 / 60);
     expect(frame.actions.jump.held).toBe(false);
 
+    press(pad, 3);
+    expect(mapper.update(1 / 60).actions.reload.pressed).toBe(true);
+    expect(mapper.update(1 / 60).actions.reload.pressed).toBe(false);
+    press(pad, 3, 0);
+
     // Even a button without a menu action can dismiss the death screen once.
     mapper.setContext({ menuOpen: true });
     press(pad, 5);
@@ -131,6 +136,39 @@ describe("gamepad input", () => {
       press(pad, 1, 0);
       mapper.update(1 / 60);
     }
+  });
+
+  test("remaps reload on both devices and releases toggled actions on pause", () => {
+    const pad = createPad();
+    const mapper = new InputMapper({
+      settings: settings({
+        bindings: { KeyR: "KeyT", Pad3: "Pad5" },
+        toggleRun: true,
+        toggleCrouch: true,
+      }),
+      gamepad: () => pad,
+    });
+    mapper.keyDown("KeyR");
+    press(pad, 3);
+    expect(mapper.update(0).actions.reload.pressed).toBe(false);
+    press(pad, 5);
+    expect(mapper.update(0).actions.reload.pressed).toBe(true);
+    expect(mapper.getActionLabel("reload")).toBe("RB");
+    mapper.keyDown("KeyT");
+    expect(mapper.update(0).actions.reload.pressed).toBe(true);
+    expect(mapper.getActionLabel("reload")).toBe("T");
+    mapper.keyDown("ShiftLeft");
+    mapper.keyDown("KeyC");
+    mapper.update(0.05);
+    mapper.keyUp("ShiftLeft");
+    mapper.keyUp("KeyC");
+    const { actions } = mapper.update(0.05);
+    expect(actions.slide.held).toBe(true);
+    expect(actions.run.held).toBe(true);
+    mapper.setContext({ menuOpen: true });
+    mapper.setContext({ menuOpen: false });
+    expect(mapper.update(0).actions.run.held).toBe(false);
+    expect(actions.slide.held).toBe(false);
   });
 
   test("pauses and releases every gamepad action when the pad disconnects", () => {

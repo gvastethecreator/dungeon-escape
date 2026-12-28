@@ -1,3 +1,4 @@
+import { raiseBox } from "./ChestAmmunition";
 import { ITEM_RULES } from "../game/ItemRules";
 import { isFlatPickup } from "./ItemShape";
 import { setPickupDormant } from "./ItemFactory";
@@ -14,7 +15,7 @@ export const CHEST_CLOSE_DAMP = 5;
 export const CHEST_REVEAL_SECONDS = 0.45;
 export const CHEST_LID_OPEN_RADIANS = -1.62;
 /** The reward starts on the bed of the chest, below the lid, and rises this far. */
-export const CHEST_REWARD_RISE = 0.8;
+export const CHEST_REWARD_RISE = 1.48;
 /** Small enough for the tallest reward to stay under the closed lid. It grows as it rises. */
 export const CHEST_REWARD_START_SCALE = 0.2;
 
@@ -41,6 +42,7 @@ export function updateChestPresentation(
   reduced = false,
 ): void {
   const reward = chest.reward;
+  if (chest.ammunition && reward.collected) raiseBox(chest.ammunition, delta);
   // The dust continues during the handoff. A restored empty chest settles immediately.
   if (chest.opened && !reward.collected && reward.revealTime < 0.9) reward.revealTime += delta;
   const elapsed = reward.revealTime;
@@ -67,13 +69,32 @@ export function updateChestPresentation(
   chest.reward.object.visible = true;
   // Slow start: the lid must be out of the way first.
   const rise = THREE.MathUtils.smoothstep(reveal, reduced ? 0.22 : 0.39, 1);
-  chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
+  // From the hinge side the raised lid hides the entire reward. Lift the
+  // take-off point above the rim before handing the same pose to ItemMotion.
+  let clearance = 0;
+  if (viewer) {
+    const { position, matrix } = chest.root;
+    const dx = viewer.x - position.x;
+    const dz = viewer.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    const behind = -(dx * matrix.elements[8] + dz * matrix.elements[10]) / Math.max(0.01, distance);
+    // Close to the latch the player looks down into the bowl. Leave room
+    // above the item in the frame, keeping the high arc behind the hinge.
+    const hinge = THREE.MathUtils.smoothstep(behind, 0.22, 0.76);
+    const close = 1 - THREE.MathUtils.smoothstep(distance, 1.45, 2.4);
+    clearance =
+      hinge * 0.46 * (1 - THREE.MathUtils.smoothstep(distance, 2.4, 3.4)) -
+      (1 - hinge) * 0.31 * close;
+  }
+  const toss = reduced ? 0 : 0.19 * Math.sin(Math.PI * rise);
+  chest.reward.object.position.y =
+    chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise) + clearance * rise + toss;
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
     .multiplyScalar(
       CHEST_REWARD_START_SCALE +
         rise * (1 - CHEST_REWARD_START_SCALE) +
-        (reduced ? 0 : Math.sin(reveal * Math.PI) * 0.08 * rise),
+        (reduced ? 0 : Math.sin(rise * Math.PI) * 0.21 * rise),
     );
   if (signal) {
     const item = chest.reward.object;

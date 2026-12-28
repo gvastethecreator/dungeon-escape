@@ -39,6 +39,7 @@ export interface StaticDoorActor {
 }
 
 export interface StaticPickupActor {
+  abandonedHeart?: boolean;
   /** Resident floor that owns this pickup; never infer it from world Y. */
   floorIndex: number;
   /** Stable plan/catalog identity. Present for all runtime-generated pickups. */
@@ -98,6 +99,7 @@ export interface StaticPickupActor {
 }
 
 export interface StaticChestActor {
+  ammunition?: StaticPickupActor;
   eye?: ReturnType<typeof attachEye>;
   id: string;
   root: THREE.Group;

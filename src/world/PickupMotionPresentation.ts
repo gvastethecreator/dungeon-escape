@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ensurePickupMaterialOwnership } from "./ItemFactory";
 import { isFlatPickup } from "./ItemShape";
-import type { StaticPickupActor, StaticFireEffect } from "./StaticDungeonScene";
+import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const POSES = 12;
 export const TURN = Math.PI / 24;
@@ -39,7 +39,8 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       ? Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z)
       : angle;
   if (pickup.keySignal) {
-    const turn = yaw + 0.16 - body.rotation.y;
+    const turn =
+      yaw + 0.32 + (frame.reduced ? 0 : 0.2 * Math.sin(frame.elapsed * 1.7)) - body.rotation.y;
     const follow = first || frame.reduced ? 1 : 1 - Math.exp(-frame.delta * 12);
     body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * follow;
   } else body.rotation.y = flat || frame.reduced ? yaw : angle;
@@ -69,12 +70,11 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     pickup.timeFreezeSignal.light.intensity = pickup.timeFreezeSignal.baseIntensity * pulse;
   }
   if (pickup.luminousWardSignal) {
-    const pulse =
-      0.95 + Math.sin((frame.reduced ? 0 : pose / POSES) * 2.15 + pickup.object.id) * 0.05;
+    const pulse = 1 + Math.sin((frame.reduced ? 0 : pose / POSES) * 3.2) * 0.23;
     pickup.luminousWardSignal.light.intensity = pickup.luminousWardSignal.baseIntensity * pulse;
     const glowMaterial = pickup.luminousWardSignal.glow.material;
     if (glowMaterial instanceof THREE.MeshBasicMaterial) {
-      glowMaterial.opacity = pickup.luminousWardSignal.baseGlowOpacity * (0.95 + pulse * 0.05);
+      glowMaterial.opacity = pickup.luminousWardSignal.baseGlowOpacity * pulse;
     }
   }
   if (pickup.annihilationPulseSignal) {
@@ -115,15 +115,4 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       glowMaterial.opacity = pickup.keySignal.baseGlowOpacity * (0.82 + pulse * 0.18);
     }
   }
-}
-
-export function idleTorch(fire: StaticFireEffect, time: number, reduced: boolean) {
-  const pose = reduced ? -1 : Math.floor(time * POSES);
-  if (pose === fire.itemPose) return;
-  fire.itemPose = pose;
-  const angle = reduced ? 0 : (pose + Math.floor(fire.phase * 19)) * TURN;
-  const lift = (0.04 * Math.sin(angle * 2)) / fire.root.scale.y;
-  fire.runtimeFixture?.poseTorch?.(angle, lift);
-  fire.baseY += lift - (fire.itemLift ?? 0);
-  fire.itemLift = lift;
 }

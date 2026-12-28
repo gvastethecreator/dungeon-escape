@@ -1,3 +1,4 @@
+import { oakGrain } from "./OakFurniture";
 import * as THREE from "three";
 
 import type { RoomProp } from "../dungeon/types";
@@ -213,14 +214,27 @@ function chestLidPoint(turn: number, offset = 0): [number, number] {
 
 /** Hollow plank arch with a groove at each joint. */
 function chestLidShellGeometry(width: number): THREE.BufferGeometry {
-  const planks = 6;
-  const outline: [number, number][] = [];
-  for (let index = 0; index < planks; index += 1) {
-    if (index > 0) outline.push(chestLidPoint(index / planks, -0.022));
-    outline.push(chestLidPoint((index + 0.05) / planks), chestLidPoint((index + 0.95) / planks));
+  // Individual staves give the concave lining its own grain and seams.
+  const staves: PlacedGeometry[] = [];
+  for (let j = 0; j < 6; j++) {
+    const outline: [number, number][] = [
+      chestLidPoint(j / 6, -0.012),
+      chestLidPoint((j + 0.05) / 6),
+      chestLidPoint((j + 0.95) / 6),
+      chestLidPoint((j + 1) / 6, -0.012),
+      chestLidPoint((j + 1) / 6, -0.057),
+      chestLidPoint((j + 0.94) / 6, -0.07),
+      chestLidPoint((j + 0.06) / 6, -0.07),
+      chestLidPoint(j / 6, -0.057),
+    ];
+    const turn = ((j + 0.5) / 6 - 0.5) * Math.PI;
+    const stave = profilePrism(outline, width);
+    // Rotate each stave to put the tangent along Z for UV projection.
+    stave.rotateX(-turn);
+    oakGrain(stave, false, j);
+    staves.push({ geometry: stave.rotateX(turn) });
   }
-  for (let index = 0; index <= 4; index += 1) outline.push(chestLidPoint(1 - index / 4, -0.07));
-  return projectBoxUvs(profilePrism(outline, width), "x", [0.31, 0.17]);
+  return mergePlaced(staves);
 }
 
 /** Solid iron end of the lid. It stands above the planks and closes the arch. */
@@ -265,28 +279,25 @@ export function createChest(materials: DungeonMaterials): ChestKit {
   const signs = [-1, 1] as const;
 
   const body = createCarpentryPart("chest-body", "Chest framed plank body", "chest-body");
-  const planks: PlacedGeometry[] = [
-    // The hoard bed closes the box below the rim.
-    { geometry: new THREE.BoxGeometry(1.12, 0.06, 0.62), position: [0, 0.4, 0] },
-  ];
-  for (const y of [0.18, 0.34, 0.5]) {
+  const planks: PlacedGeometry[] = [];
+  // Lay out each board before batching. In particular the short ends run
+  // front to back, and cannot share the projection of the front panels.
+  for (let j = 0; j < 4; j++) {
     planks.push({
-      geometry: flareChestBody(
-        bevelBoxGeometry([1.2, 0.156, 0.05], 0.014, { grain: "x" }).translate(0, y, 0.33),
-      ),
+      geometry: oakGrain(bevelBoxGeometry([1.12, 0.06, 0.156], 0.007), false, j),
+      position: [0, 0.4, (j - 1.5) * 0.154],
     });
-    for (const side of signs)
-      planks.push({
-        geometry: flareChestBody(
-          bevelBoxGeometry([0.05, 0.156, 0.62], 0.014, { grain: "z" }).translate(side * 0.59, y, 0),
-        ),
-      });
   }
-  planks.push({
-    geometry: flareChestBody(
-      projectBoxUvs(new THREE.BoxGeometry(1.2, 0.48, 0.05).translate(0, 0.34, -0.33), "x"),
-    ),
-  });
+  for (const y of [0.18, 0.34, 0.5]) {
+    for (const side of signs) {
+      const board = (w: number, d: number) =>
+        oakGrain(bevelBoxGeometry([w, 0.158, d], 0.01), false, planks.length);
+      planks.push(
+        { geometry: flareChestBody(board(1.2, 0.05).translate(0, y, side * 0.33)) },
+        { geometry: flareChestBody(board(0.05, 0.62).translate(side * 0.59, y, 0)) },
+      );
+    }
+  }
   addCarpentryMesh(body, mergePlaced(planks), materials.wood, "Chest body planks");
 
   const frame: PlacedGeometry[] = [];
@@ -339,6 +350,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
       },
     );
   }
+  for (const part of frame) oakGrain(part.geometry, "band");
   addCarpentryMesh(body, mergePlaced(frame), materials.iron, "Chest iron frame and claw feet");
   root.add(body);
 
@@ -410,6 +422,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
       crest.push({ geometry: studGeometry(0.036), position: [x * 0.3, y + 0.01, center + z] });
     }
   }
+  for (const part of crest) oakGrain(part.geometry, "band");
   addCarpentryMesh(lid, mergePlaced(crest), materials.iron, "Chest lid iron crest");
 
   const lock = addCarpentryMesh(
@@ -1681,9 +1694,36 @@ function banner(materials: DungeonMaterials): THREE.Group {
     p.setY(i, y + drop ** 7 * (0.052 * fold + (i % 7 === 0 ? 0.14 : 0)));
   }
   fabric.computeVertexNormals();
+  // Carry the stitching over the same folds and tears as the fabric.
+  const stitching = fabric.clone();
+  const threads = stitching.getAttribute("position");
+  const triangles: number[] = [];
+  for (let row = 0; row < 12; row++)
+    for (let col = 0; col < 24; col++) {
+      const dx = Math.abs(col - 11.5),
+        dy = Math.abs(row - 4);
+      const edge = dx === 10.5 || row === 1;
+      const crest = (dx < 1 && row < 9 && row > 1) || (row === 4 && dx < 4) || dx + dy * 2 === 5.5;
+      if (!edge && !crest) continue;
+      const i = row * 25 + col;
+      triangles.push(i, i + 25, i + 1, i + 25, i + 26, i + 1);
+    }
+  for (let i = 0; i < threads.count; i++) threads.setZ(i, threads.getZ(i) + 0.004);
+  stitching.setIndex(triangles);
   const cloth = mesh(fabric, materials.cloth, "Torn heraldic banner");
+  cloth.add(mesh(stitching, materials.brass, "Worn brocade border and cross"));
   cloth.position.set(0, 1, 0.04);
-  root.add(rail, cloth);
+  const tabs: PlacedGeometry[] = [];
+  for (const side of [-1, 1]) {
+    tabs.push({ geometry: new THREE.OctahedronGeometry(0.072), position: [side * 0.611, 1.82, 0] });
+    for (const u of [0.155, 0.457])
+      tabs.push({
+        geometry: new THREE.TorusGeometry(0.051, 0.014, 5, 12),
+        rotation: [0, Math.PI / 2, 0],
+        position: [side * u, 1.819, 0],
+      });
+  }
+  root.add(rail, cloth, mesh(mergePlaced(tabs), materials.iron, "Banner rings and finials"));
   return root;
 }
 
@@ -1693,21 +1733,37 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
   if (kind === "debris") return createImageSculptedAmbient("ground-debris", materials, variant);
   const root = new THREE.Group();
   root.name = `Ground detail ${kind}`;
-  const color = kind === "moss" ? 0x485343 : 0x202222;
-  const detail = mesh(
-    new THREE.CircleGeometry(0.65, 8),
-    new THREE.MeshLambertMaterial({
-      map: materials.darkStone.map,
-      color,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    }),
-    `${kind} textured floor decal`,
-  );
-  detail.rotation.x = -Math.PI / 2;
-  detail.position.y = 0.012;
-  root.add(detail);
+  const moss = kind === "moss";
+  const parts: PlacedGeometry[] = [];
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.4 + variant;
+    if (moss) {
+      const r = 0.115 * Math.sqrt(i);
+      const tuft = new THREE.IcosahedronGeometry(0.113 + 0.036 * Math.sin(i * 3.2), 0);
+      tuft.scale(1.24, 0.41, 1);
+      parts.push({
+        geometry: tuft,
+        position: [Math.cos(a) * r, 0.016, Math.sin(a) * r],
+        rotation: [0, a, 0],
+      });
+    } else {
+      // Two splintered lips along a winding split. Keep the fragments
+      // below boot height and the centre open to the paving.
+      const x = (i - 8) * 0.064,
+        z = 0.048 * Math.sin(i * 1.13) + x * 0.41;
+      for (const side of [-1, 1])
+        parts.push({
+          geometry: new THREE.TetrahedronGeometry(0.065).scale(1.45, 0.41, 0.77),
+          position: [x, 0.009, z + side * 0.052],
+          rotation: [0, a, side * 0.1],
+        });
+    }
+  }
+  const surface = objectMaterialVariant(materials.darkStone, kind, (mat) => {
+    mat.color.setHex(moss ? 0x647531 : 0x302922);
+    mat.roughness = 0.97;
+  });
+  root.add(mesh(mergePlaced(parts), surface, moss ? "Moss cushions" : "Fractured stone lips"));
   return root;
 }
 

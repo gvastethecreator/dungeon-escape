@@ -24,6 +24,7 @@ export type PickupFeedbackKind =
   | "gloom-curse"
   | "mirror-curse"
   | "spin-curse"
+  | "abandoned-heart"
   | "flask"
   | "key"
   | "notice";
@@ -49,13 +50,14 @@ export interface PickupFeedbackFlags {
   mirrorCurse?: boolean;
   spinCurse?: boolean;
   restoreResolve?: boolean;
+  heartFound?: boolean;
   keyId?: string;
 }
 
 export interface PickupFeedbackProjection {
   kind: PickupFeedbackKind;
   /** Key under COPY.pickup for the small action line. */
-  kickerKey: "itemFound" | "curseFound" | "notice";
+  kickerKey: "itemFound" | "curseFound" | "permanentHeart" | "notice";
   keyId?: string;
   /** True when the host should flash the vitals restore treatment. */
   restoreResolve: boolean;
@@ -64,7 +66,6 @@ export interface PickupFeedbackProjection {
 /**
  * Resolve feedback kind and kicker from the same priority order as the Play host.
  * Map and clarity win over combat relics; curses outrank generic notice; key wins next.
- * Kicker is only ITEM FOUND / CURSE FOUND (plus notice for non-loot lines).
  */
 export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFeedbackProjection {
   const restoreResolve = Boolean(flags.restoreResolve);
@@ -118,7 +119,11 @@ export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFe
     return { kind: "spin-curse", kickerKey: "curseFound", restoreResolve };
   }
   if (restoreResolve) {
-    return { kind: "flask", kickerKey: "itemFound", restoreResolve: true };
+    return {
+      kind: flags.heartFound ? "abandoned-heart" : "flask",
+      kickerKey: flags.heartFound ? "permanentHeart" : "itemFound",
+      restoreResolve: true,
+    };
   }
   if (flags.keyId) {
     return {

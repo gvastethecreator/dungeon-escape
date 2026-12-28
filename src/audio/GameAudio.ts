@@ -39,6 +39,9 @@ export type { AudioCue, AudioGroup, CreatureTone, CreatureVoice } from "./AudioA
 export { creatureToneForMood } from "./CreatureTakeSelector";
 export { threatIntensityFromDistance } from "./AudioThreatPolicy";
 
+// Seconds from the start of the fade. Leave a quiet gap before the last snap.
+const TORCH_CRACKLES = [0, 3, 7, 12, 18, 25, 33, 42, 52];
+
 export interface AudioPosition {
   x: number;
   y: number;
@@ -51,6 +54,7 @@ export interface AudioAnchor extends AudioPosition {
 
 export interface EnemySound extends AudioAnchor {
   kind: "impact" | "warning" | "pain" | "death" | "sunlight";
+  power?: "brand" | "ice" | "fire" | "blast";
   pursuing?: boolean;
   voice: CreatureVoice;
 }
@@ -345,21 +349,90 @@ export class GameAudio {
     return !!this.speaking;
   };
 
+  finishKill(streak: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    // Cut through the pump with a dry crack, then a heavy, descending body sound.
+    const at = this.context.currentTime + 0.29;
+    const crack = this.playAsset("land", undefined, 1.42, 0.25);
+    if (crack) crack.playbackRate.value = 1.56;
+    this.rescueTone(at, 276, 52, 0.61, 0.24);
+    this.rescueTone(at, 1040, 296, 0.18, 0.095);
+    if (streak > 1) {
+      this.rescueTone(at + 0.16, 361, 87, 0.56, 0.37);
+      this.rescueTone(at + 0.16, 1620, 1040, 0.13, 0.25);
+    }
+  }
+
+  gateStop(position: AudioPosition) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    const slam = this.playAsset("land", position, 2.1);
+    if (slam) slam.playbackRate.value = 0.73;
+    this.rescueTone(at, 162, 34, 0.87, 0.63);
+    this.rescueTone(at, 814, 590, 0.23, 0.33);
+    this.rescueTone(at + 0.127, 204, 50, 0.41, 0.27);
+  }
+
+  lastKey() {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    this.rescueTone(at, 58, 244, 0.44, 0.51);
+    this.rescueTone(at + 0.28, 428, 137, 0.49, 0.46);
+    this.rescueTone(at + 0.28, 1368, 1244, 0.12, 0.65);
+  }
+
+  completeMap() {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    this.rescueTone(at, 102, 47, 0.79, 0.42);
+    this.rescueTone(at, 527, 502, 0.34, 0.61);
+    this.rescueTone(at + 0.025, 1261, 1255, 0.16, 0.57);
+  }
+
+  fluidContact({
+    position,
+    wall,
+    wood,
+    hard,
+  }: {
+    position: AudioPosition;
+    wall: boolean;
+    wood: boolean;
+    hard: boolean;
+  }) {
+    if (!this.context || this.muted || this.paused) return;
+    const id = hard ? "ice-tick" : "hurt-slime";
+    if (this.buffers.has(id)) {
+      const impact = this.playAsset(id, position, wall ? 0.71 : 0.44);
+      if (impact) impact.playbackRate.value = hard ? 0.81 : 0.72;
+    }
+    if (wall && this.buffers.has("land")) {
+      const thud = this.playAsset("land", position, 0.62, 0.012);
+      if (thud) thud.playbackRate.value = wood ? 0.93 : 0.62;
+    }
+    if (!hard && this.buffers.has("step-water-b")) {
+      const drip = this.playAsset("step-water-b", position, 0.44, wall ? 0.43 : 0.19);
+      if (drip) drip.playbackRate.value = wall ? 1.23 : 0.79;
+    }
+  }
+
   shotgunKill(hits: number, big: boolean, last: boolean) {
-    if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
+    if (!this.context || this.muted || this.paused) return;
+    if (hits) this.rescueTone(this.context.currentTime + 0.073, big ? 154 : 195, 54, 0.17, 0.105);
+    this.playerLines.shotgun(this.context.currentTime, hits, big, last);
   }
 
   playerMoment(kind: Moment) {
     if (this.context) this.playerLines.moment(this.context.currentTime, kind);
   }
 
-  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box" | "oil", keys: number) {
+  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box", keys: number) {
     if (!this.context) return;
     // Leave room for the material layer on keys and the first shotgun pump.
     let delay = 0.55;
     if (kind === "key") delay = 0.78;
     else if (kind === "shotgun") delay = 1.17;
-    else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
+    else if (kind !== "shell" && kind !== "shell-box") {
       const sound = this.buffers.get(audioAssetForPickup(kind));
       if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
     }
@@ -370,7 +443,7 @@ export class GameAudio {
   syncPlayerLines(allowed: boolean, atExit = false, heavyHit = false) {
     if (!this.speaking && !this.playerLines.pendingLine) return;
     const ctx = this.context;
-    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
+    if (!ctx || !allowed || this.muted || this.paused || !this.mix.voiceVolume) {
       this.stopLine();
       return;
     }
@@ -451,6 +524,7 @@ export class GameAudio {
   private voiceRoom?: GainNode;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
+  private sunHush = false;
   private blastUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
 
@@ -466,6 +540,9 @@ export class GameAudio {
   private limiter: DynamicsCompressorNode | null = null;
   private rescueMix?: { filter: BiquadFilterNode; level: GainNode };
   private readonly groups = new Map<AudioGroup, GainNode>();
+  private readonly channelOutputs = new Map<AudioGroup, GainNode>();
+  private previewSource?: AudioBufferSourceNode;
+  private previewRequest = 0;
   private readonly groupLevels = createAudioGroupLevels();
   private readonly buffers = new Map<AudioAssetId, AudioBuffer>();
   private readonly assetLoads = new Map<AudioAssetId, Promise<boolean>>();
@@ -509,6 +586,13 @@ export class GameAudio {
   private muted = false;
   private musicMuted = false;
   private musicVolume = 1;
+  private mix = { masterVolume: 1, interfaceVolume: 1, voiceVolume: 1, ambienceVolume: 1 };
+  private away = false;
+  setMix(mix: typeof this.mix, away: boolean) {
+    this.mix = mix;
+    this.away = away;
+    this.applyMix();
+  }
   private effectsVolume = 1;
   private paused = true;
   private disposed = false;
@@ -571,6 +655,19 @@ export class GameAudio {
     };
   }
 
+  /** Open the device while the load cover is still up. Playback and asset
+   * decoding still require the player's gesture. */
+  prepareOutput(): void {
+    if (this.disposed || this.context || typeof AudioContext === "undefined") return;
+    try {
+      void this.createGraph()
+        .suspend()
+        .catch(() => {});
+    } catch {
+      // Some browsers require a gesture even for construction. Unlock owns that case.
+    }
+  }
+
   async unlock(): Promise<boolean> {
     if (this.disposed) return false;
     if (!this.context) this.createGraph();
@@ -599,6 +696,47 @@ export class GameAudio {
     }
     this.syncBiomeSoundscape();
     return true;
+  }
+
+  // Route real samples through the channel faders after the gameplay pause gates.
+  async preview(group: "master" | Exclude<AudioGroup, "threat">) {
+    const request = ++this.previewRequest;
+    this.previewSource?.stop();
+    if (!(await this.unlock()) || request !== this.previewRequest) return;
+    if (group === "music" && (!this.musicTrack || this.musicMuted)) return;
+    const id =
+      group === "music"
+        ? musicBed(this.musicTrack!)
+        : {
+            master: "key-bone",
+            sfx: "dash",
+            ambience: "torch-crackle",
+            voice: "player-line-33",
+            ui: "ui-toggle",
+          }[group];
+    if (!(await this.ensureAsset(id)) || request !== this.previewRequest) return;
+    const buffer = this.buffers.get(id);
+    const destination = group === "master" ? this.master : this.channelOutputs.get(group);
+    if (!buffer || !this.context || !destination) return;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    this.previewSource = source;
+    source.buffer = buffer;
+    const offset = group === "music" ? buffer.duration * 0.25 : 0;
+    const duration = Math.min(2.5, buffer.duration - offset);
+    const now = this.context.currentTime;
+    const level = getAudioAsset(id).gain;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(level, now + Math.min(0.01, duration * 0.1));
+    gain.gain.setValueAtTime(level, now + duration * 0.92);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    source.connect(gain).connect(destination);
+    source.onended = () => {
+      if (this.previewSource === source) this.previewSource = undefined;
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(now, offset, duration);
   }
 
   play(cue: AudioCue, position?: AudioPosition): void {
@@ -656,15 +794,44 @@ export class GameAudio {
             pump.at - context.currentTime,
           );
       });
-      void this.ensureAssets(["shotgun-fire", "shotgun-last", "shotgun-shell", "shotgun-dry"]);
+      void this.ensureAssets([
+        "shotgun-fire",
+        "shotgun-last",
+        "shotgun-shell",
+        "shotgun-dry",
+        "step-carpet-a",
+        "step-carpet-b",
+      ]);
     }
   }
 
   private readonly sustained = new Set<TimedPower>();
 
-  // Cross the two-second warning once. A renewal rearms it and an early
-  // cancellation (such as a brand spent on contact) has its own impact.
-  syncPower(kind: TimedPower, seconds: number): void {
+  private torchSeconds = 0;
+
+  // A renewal rearms the warning. An early cancellation has its own impact.
+  syncPower(kind: TimedPower, seconds: number, duration = 0): void {
+    if (kind === "hand-torch") {
+      const last = this.torchSeconds;
+      this.torchSeconds = seconds;
+      // Each interval in the last quarter is longer and quieter than the last.
+      const quarter = duration / 4;
+      // The sconces use the same recording. Avoid a second crackle masking
+      // the fading hand sound or its warning. Keep the room ambience playing.
+      if (seconds > 0 && seconds <= quarter + 3) this.torchTimer = 3;
+      if (seconds > 0 && seconds <= quarter && last > seconds) {
+        if (last > 6 && seconds <= 6) this.playAsset("torch-crackle", undefined, 0.84);
+        else if (seconds > 9) {
+          for (const elapsed of TORCH_CRACKLES) {
+            const cue = quarter - elapsed;
+            if (last > cue && seconds <= cue) {
+              this.playAsset("torch-crackle", undefined, 0.16 + (0.56 * seconds) / quarter);
+              break;
+            }
+          }
+        }
+      }
+    }
     if (seconds > (kind === "annihilation-pulse" ? 1.8 : 2)) {
       if (!this.sustained.has(kind)) {
         this.sustained.add(kind);
@@ -700,6 +867,8 @@ export class GameAudio {
   playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
     this.cancelFirstPump();
     this.playAsset("shotgun-fire");
+    if (this.context && !this.muted && !this.paused)
+      this.rescueTone(this.context.currentTime, 112, 37, 0.27, 0.18);
     if (!options.pump) return;
     this.playAsset(
       options.last ? "shotgun-last" : "shotgun-pump",
@@ -720,6 +889,27 @@ export class GameAudio {
     );
   }
 
+  playReloadBeat(beat: "draw" | "align" | "seat") {
+    if (beat === "draw") this.playFootstep("carpet", 1.1);
+    else if (beat === "align") this.playAsset("shotgun-shell", undefined, 0.44);
+    else this.playAsset("shotgun-dry", undefined, 0.82);
+  }
+
+  playShotgunBreak(): void {
+    if (!this.context || this.muted || this.paused) return;
+    const snap = this.playAsset("ice-break", undefined, 1.1);
+    if (snap) snap.playbackRate.value = 0.76;
+    this.rescueTone(this.context.currentTime + 0.017, 225, 57, 0.5, 0.132);
+    const clatter = this.playAsset("shotgun-shell", undefined, 0.84, 0.07);
+    // Leave the gate reward at 300 ms clear of both recorded tails.
+    const at = this.context.currentTime;
+    for (const voice of this.voices) {
+      if (voice.source !== snap && voice.source !== clatter) continue;
+      voice.gain.gain.setTargetAtTime(0, at + 0.139, 0.016);
+      voice.source.stop(at + 0.219);
+    }
+  }
+
   playShotgunDry(_position: AudioPosition): void {
     this.playAsset("shotgun-dry");
   }
@@ -730,6 +920,18 @@ export class GameAudio {
       gain = 0.013 + 0.14 * strength * strength;
     this.rescueTone(at, 95, 43, gain, 0.16);
     this.rescueTone(at + 0.17, 117, 55, gain * 0.59, 0.115);
+  }
+
+  // A short low thud leaves the identifying sound (lock, glass, shell) in front.
+  impactAccent(power: number, streak: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const lift = Math.min(3, Math.max(0, streak - 1));
+    this.rescueTone(this.context.currentTime, 125 + 24 * lift, 46 + 6 * lift, 0.23 * power, 0.14);
+  }
+
+  dodge() {
+    const air = this.playAsset("dash", undefined, 0.47);
+    if (air) air.playbackRate.value = 1.52;
   }
 
   charge(ready: boolean) {
@@ -978,6 +1180,10 @@ export class GameAudio {
     if (paused) {
       this.stopLine();
       this.endPhoenixMix();
+      this.sunHush = false;
+    } else if (this.paused) {
+      this.previewRequest++;
+      this.previewSource?.stop();
     }
     this.paused = paused;
     this.room?.audible(!paused && !this.muted);
@@ -1061,6 +1267,7 @@ export class GameAudio {
     this.pendingPlayback.clear();
     this.duckUntil = 0;
     this.blastUntil = 0;
+    this.sunHush = false;
     this.applyMix();
     if (this.ambienceSource) {
       try {
@@ -1142,6 +1349,7 @@ export class GameAudio {
     this.bankDecoder = undefined;
     this.voices.clear();
     this.groups.clear();
+    this.channelOutputs.clear();
     this.buffers.clear();
     this.assetLoads.clear();
     this.pendingPlayback.clear();
@@ -1159,7 +1367,7 @@ export class GameAudio {
     this.rescueMix = undefined;
   }
 
-  private createGraph(): void {
+  private createGraph() {
     const context = new AudioContext();
     const master = context.createGain();
     const limiter = context.createDynamicsCompressor();
@@ -1177,10 +1385,16 @@ export class GameAudio {
     limiter.release.value = 0.18;
     for (const group of Object.keys(this.groupLevels) as AudioGroup[]) {
       const gain = context.createGain();
-      // UI and music remain live on paused screens (welcome / end).
-      gain.gain.value = group === "ui" || group === "music" ? this.outputLevel(group) : SILENT_GAIN;
+      gain.gain.value = this.outputLevel(group);
       gain.connect(group === "ambience" || group === "threat" ? hearing : master);
-      this.groups.set(group, gain);
+      this.channelOutputs.set(group, gain);
+      if (group === "music" || group === "ui") this.groups.set(group, gain);
+      else {
+        const gate = context.createGain();
+        gate.gain.value = 0;
+        gate.connect(gain);
+        this.groups.set(group, gate);
+      }
     }
     // The compressor lets short, coincident wall and muzzle peaks through.
     // Keep unity gain below -8.4 dBFS and leave room for intersample peaks.
@@ -1196,6 +1410,7 @@ export class GameAudio {
     this.context = context;
     this.master = master;
     this.limiter = limiter;
+    return context;
   }
 
   private startupAssetIds(): readonly AudioAssetId[] {
@@ -1651,7 +1866,45 @@ export class GameAudio {
     this.musicTrack = null;
   }
 
+  hushForSun(charging: boolean): void {
+    if (this.sunHush === charging) return;
+    this.sunHush = charging;
+    if (this.context && this.master && !this.muted && !this.paused)
+      this.master.gain.setTargetAtTime(
+        charging ? SILENT_GAIN : 0.76,
+        this.context.currentTime,
+        charging ? 0.016 : 0.004,
+      );
+  }
+
+  private lastRupture = -Infinity;
   playEnemySound(sound: EnemySound): void {
+    if ((sound.power || sound.kind === "sunlight") && this.context) {
+      const now = this.context.currentTime;
+      // Limit overlapping cries in a cascade. Leave room for the bell.
+      if (now - this.lastRupture < 0.058 && sound.power && sound.power !== "brand") return;
+      this.lastRupture = now;
+      const dry = sound.voice === "husk" || sound.voice === "imp";
+      const spectral = sound.voice === "ghost" || sound.voice === "white-eyed-shadow";
+      const ice = sound.power === "ice";
+      const hot = sound.power === "fire" || sound.kind === "sunlight";
+      const tear = this.playAsset(
+        ice
+          ? "ice-break"
+          : hot
+            ? "torch-crackle"
+            : spectral
+              ? "dash"
+              : dry
+                ? "hurt-spikes"
+                : "hurt-claw",
+        sound,
+        ice ? 0.91 : 0.55,
+      );
+      if (tear) tear.playbackRate.value = hot ? 1.61 : sound.power === "brand" ? 1.21 : 0.78;
+      // The fluid system owns the later wall impact and drip.
+      if (!spectral) this.playAsset("land", sound, 0.65, 0.027);
+    }
     if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
     if (sound.kind === "warning") {
       this.playAsset("pursuer", sound);
@@ -1778,7 +2031,7 @@ export class GameAudio {
     if (!this.voiceRoom) {
       this.voiceRoom = this.context.createGain();
       this.voiceRoom.gain.value = 0.075;
-      this.voiceRoom.connect(this.room.send("sfx", this.outputLevel("sfx")));
+      this.voiceRoom.connect(this.room.send("voice", this.outputLevel("voice")));
     }
     return this.voiceRoom;
   }
@@ -1835,7 +2088,7 @@ export class GameAudio {
     return true;
   }
 
-  private playAsset(
+  playAsset(
     id: AudioAssetId,
     position?: AudioPosition,
     gainScale = 1,
@@ -2087,11 +2340,16 @@ export class GameAudio {
     const master = this.master;
     if (!context || !master) return;
     const now = context.currentTime;
-    master.gain.setTargetAtTime(this.muted ? SILENT_GAIN : 0.76, now, 0.03);
-    for (const [group, gain] of this.groups) {
-      let active = group === "ui" || group === "music" || !this.paused;
-      if (group === "music" && this.musicMuted) active = false;
-      const level = active ? this.outputLevel(group) : SILENT_GAIN;
+    master.gain.setTargetAtTime(
+      this.muted || this.away ? 0 : this.sunHush ? SILENT_GAIN : 0.76 * this.mix.masterVolume,
+      now,
+      this.sunHush ? 0.016 : 0.03,
+    );
+    for (const [group, gain] of this.channelOutputs) {
+      const gate = this.groups.get(group)!;
+      if (gate !== gain) gate.gain.setTargetAtTime(this.paused ? 0 : 1, now, 0.12);
+      const active = gate === gain || !this.paused;
+      const level = group === "music" && this.musicMuted ? 0 : this.outputLevel(group);
       const bed = group === "music" || group === "ambience";
       const attack = this.blastUntil && (bed || group === "threat");
       gain.gain.setTargetAtTime(
@@ -2099,12 +2357,21 @@ export class GameAudio {
         now,
         attack ? 0.009 : bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12,
       );
-      this.room?.level(group, level);
+      this.room?.level(group, active ? level : 0);
     }
   }
 
   private outputLevel(group: AudioGroup): number {
-    const preference = group === "music" ? this.musicVolume : this.effectsVolume;
+    const preference =
+      group === "music"
+        ? this.musicVolume
+        : group === "ui"
+          ? this.mix.interfaceVolume
+          : group === "ambience"
+            ? this.mix.ambienceVolume
+            : group === "voice"
+              ? this.mix.voiceVolume
+              : this.effectsVolume;
     const bed = group === "music" || group === "ambience";
     const duck =
       this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;

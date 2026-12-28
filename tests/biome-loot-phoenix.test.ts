@@ -130,7 +130,7 @@ describe("phoenix egg rules", () => {
       restoreResolve: false,
     });
     expect(COPY.pickup.phoenixEgg).toContain("Phoenix");
-    expect(COPY.status.phoenixRevive).toContain(String(PHOENIX_REVIVE_RESOLVE));
+    expect(COPY.status.phoenixRevive).toContain("2.5 hearts");
   });
 });
 

@@ -213,16 +213,13 @@ describe("integrated dungeon lighting", () => {
     expect(resolvedHsl.l).toBeGreaterThan(authoredHsl.l);
 
     const rig = new LightingRig(new THREE.Scene());
-    for (const id of ["frost", "sunken", "fungal", "ancient"] as const) {
+    for (const id of ids) {
       rig.applyMood(getDungeonMood(id));
       rig.update(1 / 60, new THREE.Vector3(), null, undefined, 1, 1, 1);
       const flame = new THREE.Color(rig.getLanternColorHex());
-      if (id === "ancient") expect(flame.r).toBeGreaterThan(flame.g);
-      else {
-        expect(flame.b).toBeGreaterThan(flame.r);
-        if (id === "frost") expect(flame.b).toBeGreaterThan(flame.g);
-        else expect(flame.g).toBeGreaterThan(flame.b);
-      }
+      expect(flame.r).toBeGreaterThan(flame.g);
+      expect(flame.g).toBeGreaterThan(flame.b);
+      expect(rig.fog.color.getHex()).toBe(0);
     }
   });
 

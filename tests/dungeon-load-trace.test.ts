@@ -452,7 +452,7 @@ describe("DungeonLoadTrace", () => {
     expect(waiter).not.toContain("dungeonLoadTraces.active()");
     expect(startPlay.indexOf("const trace = openDungeonLoadTrace();")).toBeGreaterThan(-1);
     expect(startPlay.indexOf("const trace = openDungeonLoadTrace();")).toBeLessThan(
-      startPlay.indexOf("return runIntroDirector.start(request)"),
+      startPlay.search(/return runIntroDirector\s*\.start\(request\)/),
     );
     expect(intro).toContain("const trace = activeRunIntroTrace;");
     expect(intro).toContain(

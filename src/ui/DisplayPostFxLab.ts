@@ -50,6 +50,7 @@ export interface DisplayPostFxLabPorts {
   devTools: boolean;
   crtEnabled: boolean;
   crtDefault: boolean;
+  manualOverride: boolean;
   crtDisableMs: number;
   setOpen: (open: boolean) => void;
   saveCrtEnabled: (enabled: boolean) => void;
@@ -65,7 +66,7 @@ export function createDisplayPostFxLab(ports: DisplayPostFxLabPorts) {
   let crtEnabled = ports.crtEnabled;
   /** When frame time stays above budget, drop CRT without fighting a manual toggle. */
   let autoDisabled = false;
-  let manualOverride = false;
+  let manualOverride = ports.manualOverride;
   let lastReadoutAt = 0;
 
   function syncCrtToggleUi(): void {
@@ -233,6 +234,13 @@ export function createDisplayPostFxLab(ports: DisplayPostFxLabPorts) {
   });
 
   return {
+    restoreCrt() {
+      manualOverride = false;
+      autoDisabled = false;
+      crtEnabled = ports.crtDefault;
+      povPost.setCrtEnabled(crtEnabled);
+      syncCrtToggleUi();
+    },
     get crtEnabled(): boolean {
       return crtEnabled;
     },

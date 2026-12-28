@@ -585,12 +585,13 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|39",
   ],
   doors: 22,
-  objectOccupied: 195,
+  // Includes the permanent heart and the updated ammunition placements.
+  objectOccupied: 198,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-6abb4e1b",
-  fingerprint: "fnv1a-6c2bd06e",
+  reservationsFingerprint: "fnv1a-db9276f4",
+  fingerprint: "fnv1a-9df7f83f",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -884,8 +885,8 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        // Carved leaf hardware and the batched stone courses share their finishes.
-        catalogGeometries: 92,
+        // One mesh per sculpted relic replaces the separate glass, trim and liquid.
+        catalogGeometries: 56,
         doorGeometries: 4,
         materials: 42,
       });

@@ -729,23 +729,17 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
-    for (const { bed, poses } of this.web) this.nearby(bed, poses, x, z, 14);
-    if (this.ferns) this.nearby(this.ferns, this.beds, x, z, 12);
+    for (const { bed, poses } of this.web) this.nearby(bed, poses, x, z);
+    if (this.ferns) this.nearby(this.ferns, this.beds, x, z);
     if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
     if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
   }
 
-  private nearby(
-    mesh: THREE.InstancedMesh,
-    poses: THREE.Matrix4[],
-    x: number,
-    z: number,
-    radius = 17,
-  ) {
+  private nearby(mesh: THREE.InstancedMesh, poses: THREE.Matrix4[], x: number, z: number) {
     mesh.count = 0;
     for (const pose of poses) {
       const e = pose.elements;
-      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < radius ** 2) mesh.setMatrixAt(mesh.count++, pose);
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 22 ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
     mesh.instanceMatrix.clearUpdateRanges();
     if (mesh.count) {

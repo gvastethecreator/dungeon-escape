@@ -38,7 +38,7 @@ export class MenuArrival {
     private shell: HTMLElement,
     private camera: PerspectiveCamera,
     private audio: GameAudio,
-    private motion: MediaQueryList,
+    private motion: Pick<MediaQueryList, "matches">,
   ) {
     this.orientation = camera.quaternion.clone();
     this.eye = camera.position.clone();
@@ -153,7 +153,11 @@ export class MenuArrival {
   }
 
   async reveal(caption: ReturnType<typeof holdThreshold>, signal: AbortSignal, motion: number) {
-    while (!menuCorridor.centreClear && !signal.aborted) await waitForFrame(32, signal);
+    // A worker can stop after passing the arch, leaving the last frame
+    // permanently occupied. The dark crossing already masks this interval.
+    const started = performance.now();
+    while (!menuCorridor.centreClear && !signal.aborted && performance.now() - started < 1500)
+      await waitForFrame(32, signal);
     if (signal.aborted) return;
     menuCorridor.setPace("arrival", motion);
     signal.addEventListener("abort", this.reset, { once: true });

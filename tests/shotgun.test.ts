@@ -14,6 +14,7 @@ import {
   fillShotgunPelletDirections,
   isShotgunEquipped,
   restoreShotgun,
+  reloadShotgun,
   SHOTGUN_CONE_COS,
   SHOTGUN_CONE_HALF_ANGLE,
   SHOTGUN_PELLET_COUNT,
@@ -92,13 +93,18 @@ describe("shotgun", () => {
       tickShotgun(state, SHOTGUN_PUMP_SECONDS);
     }
     expect(tryFireShotgun(state)).toBe(false);
-    expect(isShotgunEquipped(state)).toBe(false);
+    expect(isShotgunEquipped(state)).toBe(true);
+    expect(state.spare).toBe(5);
+    tickShotgun(state, 0.47);
+    expect([state.shells, state.spare]).toEqual([1, 4]);
+    expect(tryFireShotgun(state)).toBe(true);
+    expect(state.load).toBe(0);
     restoreShotgun(state, 99, 12);
     expect(state.shells).toBe(SHOTGUN_SHELLS);
     expect(state.pumpSeconds).toBe(SHOTGUN_PUMP_SECONDS);
   });
 
-  test("last shot still pumps then unequips", () => {
+  test("empty shotgun survives its pump, a save and a later box", () => {
     const state = createShotgunState();
     activateShotgun(state);
     for (let shot = 0; shot < SHOTGUN_SHELLS - 1; shot += 1) {
@@ -111,7 +117,17 @@ describe("shotgun", () => {
     expect(isShotgunEquipped(state)).toBe(true);
     expect(tryFireShotgun(state)).toBe(false);
     tickShotgun(state, SHOTGUN_PUMP_SECONDS);
-    expect(isShotgunEquipped(state)).toBe(false);
+    expect(isShotgunEquipped(state)).toBe(true);
+    const bag = createRunPowerRuntime();
+    restoreRunPowerRuntime(bag, {
+      items: { armed: true, spare: 0, load: 0, bitten: [], collected: [] },
+    });
+    expect(isShotgunOn(bag)).toBe(true);
+    expect(tryFireShotgun(bag.shotgun)).toBe(false);
+    applyPickupToRunPowers(bag, "shell-box");
+    reloadShotgun(bag.shotgun);
+    tickShotgun(bag.shotgun, 0.46);
+    expect([bag.shotgun.shells, bag.shotgun.spare]).toEqual([1, 3]);
   });
 
   test("cone hitscan kills in front and misses behind or out of range", () => {
@@ -272,6 +288,21 @@ describe("shotgun", () => {
       expect(batch("Shotgun stone scars").count).toBe(2 * SHOTGUN_PELLET_COUNT);
       vfx.update(9);
       expect(vfx.root.visible).toBe(false);
+
+      // A power strike must wake the same batches without firing the gun.
+      const stains = vfx.root.getObjectByName("Running stains")!;
+      vfx.strike("carrion", origin, 1, 0, room, false);
+      vfx.update(0.001);
+      expect(vfx.flash).toBe(false);
+      expect(batch("Thrown droplets").count).toBeGreaterThan(0);
+      expect(stains.visible).toBe(false);
+      vfx.update(1);
+      expect(batch("Thrown droplets").count).toBe(0);
+      expect(stains.visible).toBe(true);
+      vfx.update(13);
+      // Dried fluid stays for this map, even after the transients have gone.
+      expect(vfx.root.visible).toBe(true);
+      expect(stains.visible).toBe(true);
     } finally {
       vfx.dispose();
     }
@@ -344,20 +375,22 @@ describe("shotgun", () => {
     tickShotgun(gun, SHOTGUN_PUMP_SECONDS + 0.34);
     expect(gun.shells).toBe(5);
     expect(tryFireShotgun(gun)).toBe(true);
+    reloadShotgun(gun);
     tickShotgun(gun, SHOTGUN_PUMP_SECONDS + 0.35);
     expect(gun.shells).toBe(4);
     tickShotgun(gun, 0.12);
-    expect([gun.shells, gun.spare]).toEqual([5, 4]);
+    expect([gun.shells, gun.spare]).toEqual([5, 9]);
     tickShotgun(gun, 3);
-    expect([gun.shells, gun.spare]).toEqual([6, 3]);
+    expect([gun.shells, gun.spare]).toEqual([6, 8]);
     restoreShotgun(gun, 1, 0, 1);
     tryFireShotgun(gun);
     tickShotgun(gun, SHOTGUN_PUMP_SECONDS);
     expect(isShotgunEquipped(gun)).toBe(true);
+    expect(tryFireShotgun(gun)).toBe(false);
     tickShotgun(gun, 0.47);
     expect([gun.shells, gun.spare]).toEqual([1, 0]);
-    for (let i = 0; i < 4; i++) applyPickupToRunPowers(powers, "shell-box");
-    expect(gun.spare).toBe(12);
+    for (let i = 0; i < 5; i++) applyPickupToRunPowers(powers, "shell-box");
+    expect(gun.spare).toBe(17);
   });
 
   test("offense pool includes the shotgun without adding a chest slot", () => {

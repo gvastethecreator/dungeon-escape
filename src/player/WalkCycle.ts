@@ -1,7 +1,7 @@
 import { MOBILITY_BOOST_STRIDE_RATE } from "../game/MobilityBoost";
 
 // One pi per footfall. Use actual travel (including scripted walks through a gate).
-// Even contacts plant the right foot. Keep phase continuous when speed changes.
+// Odd contacts plant the right foot. Keep phase continuous when speed changes.
 export function advanceStride(
   phase: number,
   distance: number,
@@ -11,7 +11,8 @@ export function advanceStride(
   limp = 0,
 ): number {
   const length = (running ? 2.08 : 1.76) * (boosted ? MOBILITY_BOOST_STRIDE_RATE : 1);
-  const support = Math.cos(phase) * limp;
+  // Peak midway through support so the two feet take unequal time to plant.
+  const support = Math.sin(phase) * limp;
   return phase + Math.PI * Math.min(distance / (length * (1 - support * 0.19)), dt * 4.8);
 }
 

@@ -8,14 +8,12 @@ import type { GameAudio } from "../audio/GameAudio";
 
 const breakables = {
   ...RELICS,
-  oil: ["Oil Jug", "stone", null],
   "shell-box": ["Shell Box", "paper", null],
 } as const;
 type Breakable = Relic | Exclude<Supply, "shell">;
 
 // Provisional material Foley from the local library. No additional audio graph.
 const sounds = {
-  flesh: "moss",
   glass: "ice",
   stone: "stone",
   bone: "land",
@@ -81,19 +79,24 @@ export class ItemBreaks {
   private left = 0;
   private wasArmed = false;
   private lastShells = 0;
+  private load = 0;
 
   private jam = 0;
   private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  constructor(private readonly audio: GameAudio) {
+  constructor(
+    private readonly audio: GameAudio,
+    private readonly onBreak: () => void,
+  ) {
     this.line.setAttribute("role", "status");
     this.pieces.setAttribute("aria-hidden", "true");
     for (const kind of Object.keys(breakables)) {
-      if (isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
+      if (kind !== "resolve" && isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
     }
   }
   reset(world: DungeonWorld) {
     this.previous.fill(0);
     this.wasArmed = world.isShotgunEquipped;
+    this.load = 0;
     this.lastShells = world.shotgunShells;
     this.left = this.jam = 0;
     this.pending.length = 0;
@@ -102,7 +105,7 @@ export class ItemBreaks {
     this.draw();
   }
   // Keep real cut surfaces in the scene, below the reticle and above the caption.
-  present(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  present(scene: THREE.Object3D, camera: THREE.PerspectiveCamera) {
     if (!this.parts || this.root.hidden) {
       this.fragments.removeFromParent();
       return;
@@ -155,7 +158,6 @@ export class ItemBreaks {
     if (!kind) return;
     const [, material, icon] = breakables[kind];
     const spread = {
-      flesh: 0.62,
       glass: 1.32,
       stone: 0.53,
       bone: 0.9,
@@ -165,7 +167,6 @@ export class ItemBreaks {
       steel: 1,
     }[material];
     const fall = {
-      flesh: 530,
       glass: 620,
       stone: 425,
       bone: 545,
@@ -174,7 +175,7 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
-    const model = ancient && this.models.get(kind);
+    const model = ancient && kind !== "resolve" && this.models.get(kind);
     if (model) {
       this.spread = spread;
       this.duration = fall / 1000;
@@ -254,23 +255,17 @@ export class ItemBreaks {
       this.draw();
       return;
     }
-    // Immediate breaks share the pickup roll, including oil spent on a torch.
-    if (
-      kind !== "resolve" &&
-      kind !== "annihilation-pulse" &&
-      kind !== "shell-box" &&
-      kind !== "oil"
-    )
+    if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
       this.audio.playerMoment("break");
     this.draw(kind, ancient);
+    this.onBreak();
     const sound = sounds[material];
     if (sound === "land") this.audio.play(sound);
     else this.audio.playFootstep(sound, 1.35);
   }
   cross(world: DungeonWorld) {
     if (world.isShotgunEquipped) {
-      this.jam = 0.018;
-      this.audio.playShotgunDry(world.gatePosition);
+      this.jam = 0.001;
       this.queue("shotgun");
     }
     if (world.isMapRevealed) this.queue("map");
@@ -287,10 +282,10 @@ export class ItemBreaks {
     this.age += delta;
     this.advance(delta);
     if (this.jam > 0) {
-      if (this.jam < 0.063 && this.jam + delta >= 0.063)
-        this.audio.play("metal", world.gatePosition);
+      // Follow the visible fracture even if the first gate frame takes a while.
+      if (this.jam < 0.056 && this.jam + delta >= 0.056) this.audio.playShotgunBreak();
       this.jam += delta;
-      if (this.jam > 0.22) this.jam = 0;
+      if (this.jam > 0.45) this.jam = 0;
     }
     if (crossing) {
       this.wasArmed = false;
@@ -298,9 +293,12 @@ export class ItemBreaks {
       return;
     }
     const equipped = world.isShotgunEquipped;
-    if (this.wasArmed && !equipped) this.queue("shotgun");
-    if (this.wasArmed && world.shotgunShells > this.lastShells)
-      this.audio.playFootstep("metal", 0.75);
+    const load = world.shotgunLoadRemaining;
+    if (this.wasArmed && world.shotgunShells > this.lastShells) this.audio.playReloadBeat("seat");
+    if (load > 0 && load > this.load) this.audio.playReloadBeat("draw");
+    const align = ITEM_RULES.loadSeconds * 0.37;
+    if (load > 0 && load <= align && this.load > align) this.audio.playReloadBeat("align");
+    this.load = load;
     this.wasArmed = equipped;
     this.lastShells = world.shotgunShells;
     let warning: Relic | undefined;

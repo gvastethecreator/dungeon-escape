@@ -129,6 +129,7 @@ export interface ResidentDungeonFreePickupPlan {
   readonly source:
     | "supply"
     | "phoenix"
+    | "abandoned-heart"
     | "corridor-flask"
     | "room-flask"
     | "free-power"
@@ -422,7 +423,8 @@ function planRewards(
   for (let index = 0; index < loot.shotguns; index += 1) {
     addFreePickup("shotgun", "shotgun", index);
   }
-  for (let index = 0; index < loot.corridorFlasks; index += 1) {
+  addFreePickup("resolve", "abandoned-heart", 0);
+  for (let index = 1; index < loot.corridorFlasks; index += 1) {
     addFreePickup("resolve", "corridor-flask", index);
   }
   const roomFlasks = Math.max(0, loot.freeFlasks - loot.corridorFlasks);
@@ -442,8 +444,8 @@ function planRewards(
       healthDepths.map((_, index) => `floor:${floorIndex}:health-chest:${index}`),
     ),
     freePickups: Object.freeze(freePickups),
-    freeFlasks: loot.freeFlasks,
-    corridorFlasks: loot.corridorFlasks,
+    freeFlasks: loot.freeFlasks - 1,
+    corridorFlasks: loot.corridorFlasks - 1,
     freePowers: Object.freeze([...loot.freePowers]),
     shotguns: loot.shotguns,
     placePhoenix: loot.placePhoenix,
@@ -896,6 +898,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       const allowedSources: readonly ResidentDungeonFreePickupPlan["source"][] = [
         "phoenix",
         "supply",
+        "abandoned-heart",
         "corridor-flask",
         "room-flask",
         "free-power",

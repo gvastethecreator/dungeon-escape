@@ -1,3 +1,4 @@
+import { PowerDeath } from "./PowerDeath";
 import { moveWithCollision } from "../dungeon/gridCollision";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
 import * as THREE from "three";
@@ -12,6 +13,7 @@ const ease = THREE.MathUtils.smoothstep;
 type Reaction = "brand" | "blast" | "flinch" | "thaw" | "fire" | "wind";
 // All movement here is relative to the simulated seat. Never write back to it.
 export class CreatureReaction {
+  readonly death = new PowerDeath();
   event: Reaction | null = null;
   age = 0;
   duration = 0;
@@ -28,6 +30,7 @@ export class CreatureReaction {
   heading = 0;
   previous = new THREE.Vector3();
   upwind = true;
+  pushed = false;
   frozen = false;
   glint = 0;
   readonly eyeLight = new THREE.Vector3();
@@ -151,15 +154,7 @@ export class CreatureReaction {
           0.8 * ease(t, 0.64, 1.2) * (1 - ease(f, 0.78, 1));
         this.squat = 0.28 * stagger * motion;
         break;
-      case "blast": {
-        const air = ease(t, 0.08, 0.69);
-        push = air * 2.05;
-        this.offset.y = (4.7 * air * (1 - air) - 0.28 * air) * weight;
-        this.roll = air * this.sign * 1.96;
-        this.squat = 0.63 * air * air * motion;
-        this.coat.z = ease(t, 0, 0.1) * (1 - ease(t, 0.34, 0.6)) - ease(t, 0.36, 0.8);
-        break;
-      }
+      case "blast":
       case "brand":
         break;
       case "thaw":
@@ -186,10 +181,10 @@ export class CreatureReaction {
     }
     this.offset.x += (this.dx * push + this.dz * side) * weight;
     this.offset.z += (this.dz * push - this.dx * side) * weight;
-    if (this.event === "wind") {
+    if (this.event === "wind" || this.event === "fire") {
       const dungeon = world.getActiveEnemyRuntime()?.dungeon;
       if (dungeon) {
-        // The seat is already collision constrained. Bound the lateral gust too.
+        // The seat is already collision constrained. Bound the airborne pose too.
         const hit = moveWithCollision(
           dungeon,
           p,
