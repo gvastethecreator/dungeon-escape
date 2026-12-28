@@ -20,7 +20,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   backrooms: 0.46,
   frost: 0.68,
   fungal: 0.95,
-  grim: 0.91,
+  grim: 1.23,
   iron: 1.09,
   molten: 1.54,
   obsidian: 0.84,
@@ -36,8 +36,8 @@ interface SurfaceFinish {
 
 /**
  * Room layers share a shader, but they do not share a finish. Wet, polished,
- * and obsidian biomes keep a controlled sheen; ash, grim, and backrooms stay
- * diffuse so a torch cannot paint every tile with the same reflection.
+ * and obsidian biomes keep a controlled sheen; ash and backrooms stay diffuse
+ * so a torch cannot paint every tile with the same reflection.
  */
 const BIOME_SURFACE_FINISH: Record<
   DungeonMoodId,
@@ -59,7 +59,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.98, envMapIntensity: 0.12 },
   },
   grim: {
-    floor: { roughness: 0.98, envMapIntensity: 0.14 },
+    floor: { roughness: 0.63, envMapIntensity: 0.2 },
     wall: { roughness: 0.99, envMapIntensity: 0.11 },
     ceiling: { roughness: 1, envMapIntensity: 0.08 },
   },

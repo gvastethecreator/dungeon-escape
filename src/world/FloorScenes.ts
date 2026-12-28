@@ -17,7 +17,6 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
-import { grimVigils } from "./GrimVigils";
 import { ancientHall, campWall } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
@@ -632,8 +631,13 @@ export function* dressFloor(floor: Floor) {
         }
       }
   }
-  if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
-  if (mood === "grim" && staged) grimChapel(floor, groups, props);
+  if (mood === "grim" && staged)
+    effects.batch(
+      yield* grimChapel(floor, groups, props, debris),
+      new THREE.MeshBasicMaterial({ vertexColors: true }),
+      "Grim candlelight",
+      floor,
+    );
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass)
