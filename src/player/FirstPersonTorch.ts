@@ -113,6 +113,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   assembly.flame.frustumCulled = false;
   const flameMaterial = assembly.flame.material;
   for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
+    // The gate eye and bars can reach past the tucked grip. Only the
+    // handheld flame belongs in front of them, never a wall sconce.
+    layer.depthTest = false;
     preserveFlameCoverage(layer);
   }
   // The viewmodel origin is the palm centre on the bound shaft, +Y toward the fire.
