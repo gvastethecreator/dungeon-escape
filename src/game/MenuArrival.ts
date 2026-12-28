@@ -18,6 +18,7 @@ export class MenuArrival {
   private crossing?: Promise<boolean>;
   private finish?: () => void;
   private depth = 0;
+  private turn = 0;
   private elapsed = 0;
   private darkAt = 0;
   private duration = 0;
@@ -74,7 +75,10 @@ export class MenuArrival {
       world.getActiveEnemyRuntime()?.actors ?? [],
     );
     this.depth = route.depth;
-    return route.yaw;
+    this.back.set(Math.sin(route.yaw), 0, Math.cos(route.yaw));
+    const difference = route.yaw - route.lookYaw;
+    this.turn = Math.atan2(Math.sin(difference), Math.cos(difference));
+    return route.lookYaw;
   }
 
   present(mood: string, signal: AbortSignal): MapPresentationStart {
@@ -123,7 +127,6 @@ export class MenuArrival {
     this.shell.dataset.arrival = "walk";
     this.eye.copy(this.camera.position);
     this.orientation.copy(this.camera.quaternion);
-    this.camera.getWorldDirection(this.back).negate();
     this.walking = false;
     this.pending = false;
     this.elapsed = 0;
@@ -183,6 +186,10 @@ export class MenuArrival {
       const amplitude = motion * (1 - smooth(progress, 0.78, 1));
       sampleWalk(this.pose, this.phase, amplitude);
       camera.position.addScaledVector(this.back, this.depth * (1 - progress));
+      camera.rotateOnWorldAxis(
+        camera.up,
+        this.turn * 0.68 * amplitude * (1 - smooth(progress, 0.05, 0.93)),
+      );
       camera.translateX(this.pose.rightOffset);
       camera.position.y += this.pose.verticalOffset;
       camera.rotateX(-0.137 * amplitude * (1 - smooth(progress, 0.18, 0.84)));

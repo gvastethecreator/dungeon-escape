@@ -30,14 +30,15 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
     power = 1,
   ) {
     const base = xyz.length / 3;
-    const index = shape.index!,
+    const index = shape.index,
       pos = shape.getAttribute("position"),
       normal = shape.getAttribute("normal");
     const c = Math.cos(tilt),
       s = Math.sin(tilt);
     const floor = stairElevation(d);
     paint.setHex(color);
-    for (let i = 0; i < index.count; i++) faces.push(base + index.getX(i));
+    const count = index?.count ?? pos.count;
+    for (let i = 0; i < count; i++) faces.push(base + (index ? index.getX(i) : i));
     for (let i = 0; i < pos.count; i++) {
       const u = pos.getX(i) * width,
         v = pos.getY(i) * height;

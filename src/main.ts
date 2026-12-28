@@ -3651,10 +3651,10 @@ function crossed(final: boolean) {
       });
       // Keep the gate checkpoint until activation can save a complete new map.
       runHasStarted = false;
-      forcedPlayMoodId = mood;
-      document.body.dataset.biomeId = mood;
       walk.leaveLanding(() => {
         releasePassage();
+        forcedPlayMoodId = mood;
+        document.body.dataset.biomeId = mood;
         void startPlayWithSeed(rootSeed, { runSource, restore });
       });
     },
