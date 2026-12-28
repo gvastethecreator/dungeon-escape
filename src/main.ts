@@ -229,6 +229,7 @@ import {
 import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
+let tools: import("./debug/PlayTools").PlayTools | undefined;
 const launchConfig = parseLaunchConfiguration(window.location.search);
 const launchHistory = createLaunchHistory({
   currentHref: () => window.location.href,
@@ -600,6 +601,10 @@ const controller = new FirstPersonController(camera, elements.scene, {
   gravity: 17,
   onLockChange: (locked, message) => {
     mapper.releaseAll();
+    if (tools?.open) {
+      if (locked) controller.releasePointerLock();
+      return;
+    }
     if (!locked && mapExpanded && !pause.open) {
       toggleMap(false);
       pause.suppressOnUnlock = true;
@@ -636,7 +641,7 @@ const pause = new PauseSession({
   setStatus: (text) => setStatus(text),
 });
 elements.scene.addEventListener("click", () => {
-  if (controls.read().profile !== "keyboard-only") controller.requestPointerLock();
+  if (!tools?.open && controls.read().profile !== "keyboard-only") controller.requestPointerLock();
 });
 
 scene.add(heart.mount.mesh);
@@ -840,6 +845,7 @@ function setRunSource(next: RunSource): void {
 }
 
 function persistCurrentRun(): boolean {
+  if (tools?.used) return false;
   if (!dungeon) return false;
   const resume = captureLocalRunResume();
   // Continue restores the pose before the grille opens. Save the approach
@@ -1202,7 +1208,11 @@ const runIntroDirector = new RunIntroDirector({
       return { ok: false, message: "cancelled" };
     }
     try {
-      await buildDungeon(seed, { restore: introRestores.get(trace) }, trace);
+      await buildDungeon(
+        seed,
+        { restore: introRestores.get(trace), activeFloor: tools?.floor },
+        trace,
+      );
       if (signal.aborted || !dungeonLoadTraces.isActive(trace)) {
         return { ok: false, message: "cancelled" };
       }
@@ -1339,6 +1349,9 @@ const endings = createRunEndScreen({
   controller,
   playRuntime,
   visualQa: launchConfig.visualQa.enabled,
+  get practice() {
+    return tools?.used;
+  },
   run: {
     get dungeon() {
       return dungeon;
@@ -4094,6 +4107,7 @@ function frame(now: number): void {
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
   let delta = frameDelta - pauseTime;
+  if (tools?.paused) delta = 0;
   lastFrameMs = now;
   // Leave the last submitted view on the compositor until results cover it.
   if (endings.death.running) return endings.death.step(delta);
@@ -4119,7 +4133,7 @@ function frame(now: number): void {
   // Accept can close the dialog and change renderer mode inside update().
   // This frame belongs to the results, even after the next intro has started.
   const showingResults = mapResults.open;
-  const inputFrame = playInput.update(delta);
+  const inputFrame = tools?.open ? null : playInput.update(delta);
   if (showingResults) return;
   // Finish the barrel split on the player camera before the exit shot.
   if (walk.active && !itemBreaks.breakAge) {
@@ -4164,8 +4178,10 @@ function frame(now: number): void {
     !mapRebuildPending &&
     !pause.open &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
-    inputFrame !== null &&
-    (controller.getState().locked || pause.pointerFree);
+    !tools?.paused &&
+    (tools?.open
+      ? canEnablePlayController()
+      : inputFrame !== null && (controller.getState().locked || pause.pointerFree));
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
     delta = powerMoment.rescueDelta(delta);
     if (powerMoment.inhaling) world.phoenixAge = povPost.power.clock.y - 1;
@@ -4524,6 +4540,32 @@ async function dismissBootScreen(): Promise<void> {
 }
 
 function consumeShellIntent(): void {
+  if (import.meta.env.DUNGEON_DEBUG) {
+    void import("./debug/PlayTools").then(({ PlayTools }) => {
+      tools = new PlayTools({
+        controller,
+        world,
+        pause,
+        audio,
+        mapper,
+        playRuntime,
+        ready: canEnablePlayController,
+        dungeon: () => dungeon,
+        biome: () => (dungeon ? resolveActiveMood(dungeon).id : forcedPlayMoodId),
+        async start(id, seed) {
+          forcedPlayMoodId = id;
+          document.body.dataset.biomeId = id;
+          const result = await startPlayWithSeed(seed, { runSource: "campaign" });
+          if (result.kind !== "entered-play") throw Error(result.kind);
+        },
+        sync() {
+          updateResolve();
+          syncQuestHud();
+        },
+      });
+      tools.boot();
+    });
+  }
   const intent = window.__DUNGEON_SHELL_INTENT__;
   delete window.__DUNGEON_SHELL_INTENT__;
   if (!intent) return;
