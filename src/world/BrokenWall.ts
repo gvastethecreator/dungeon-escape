@@ -352,8 +352,10 @@ export function brokenWall(
         }
         for (const y of [0.18, 2.28]) block("stone", sign * 1.55, y, back, 0.68, 0.22, 0.64);
         for (let k = 0; k < 4; k++) {
-          const x = sign * (0.32 + k * 0.22),
-            y = 1.08 + rand() * 0.3;
+          const x = sign * (0.32 + k * 0.22);
+          // Leave room for the 15 cm flames below the brass ring on every seed.
+          const height = 1.08 + rand() * 0.3;
+          const y = tomb ? height : Math.min(height, 1.2 + k * 0.11);
           rod("bone", [x, 0.76, back + 0.18], [x, y, back + 0.18], 0.063);
           rod("glow", [x, y, back + 0.18], [x + 0.012, y + 0.15, back + 0.18], 0.039, 0.002);
         }
