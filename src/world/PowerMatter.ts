@@ -786,85 +786,72 @@ export class PowerMatter {
       }
     }
   }
+  private readonly hoardPose = new THREE.Matrix4();
+  private readonly hoardPoint = new THREE.Vector3();
+  private hoardScale = 1;
+  private hoardYaw = 0;
+  private hoardGlow = 0;
+
+  private hoardPart(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: number,
+    shine: number,
+    tilt = 0,
+  ) {
+    const p = this.hoardPoint.set(x, y, z).applyMatrix4(this.hoardPose);
+    const scale = this.hoardScale;
+    this.piece(
+      p.x,
+      p.y,
+      p.z,
+      w * scale,
+      h * scale,
+      d * scale,
+      this.hoardYaw,
+      color,
+      tilt,
+      shine * this.hoardGlow,
+    );
+  }
+
   private hoard(world: DungeonWorld, reduced: boolean) {
     for (const { root, lid, opened, eye, reward: r } of world.getActiveFloorRuntime()?.chests ??
       []) {
-      if (
-        root.userData.ancientChest ||
-        !opened ||
-        r.shotgunSignal ||
-        r.object.userData.pickupDormant ||
-        r.collectTime >= 0.48
-      )
+      if (!opened || r.object.userData.pickupDormant || r.revealTime >= 0.87 || r.revealTime < 0.06)
         continue;
-      const bad = r.kind.endsWith("-curse"),
-        t = r.revealTime + r.collectTime;
+      const bad = !!eye?.bitten || r.kind.endsWith("-curse"),
+        t = r.revealTime;
       const scale = root.scale.x;
       const a = 2 * Math.atan2(root.quaternion.y, root.quaternion.w),
         c = Math.cos(a),
         s = Math.sin(a);
-      const fade = (1 - smoothstep(0.27, 0.48, r.collectTime)) * smoothstep(0, 0.075, t);
-      const burst = fade * (1 + (reduced ? 0 : 1.45) * Math.exp(-Math.abs(t - 0.163) * 39));
-      const gold = bad ? 0xd32376 : 0xf59424,
-        light = bad ? 0xff67af : 0xffdf71;
-      const part = (
-        x: number,
-        y: number,
-        z: number,
-        w: number,
-        h: number,
-        b: number,
-        col: number,
-        e: number,
-        tilt = 0,
-      ) => {
-        this.piece(
-          root.position.x + scale * (x * c + z * s),
-          y * scale,
-          root.position.z + scale * (z * c - x * s),
-          w * scale,
-          h * scale,
-          b * scale,
-          a,
-          col,
-          tilt,
-          e * burst,
-        );
-      };
+      const fade = (1 - smoothstep(0.42, 0.87, t)) * smoothstep(0.06, 0.19, t);
+      const burst = fade * (1 + (reduced ? 0 : 0.75) * Math.exp(-Math.abs(t - 0.28) * 25));
+      const light = bad ? 0xff67af : 0xffdf91;
+      this.hoardPose.copy(root.matrix);
+      this.hoardYaw = a;
+      this.hoardGlow = burst;
+      this.hoardScale = scale;
       const angle = -lid.rotation.x;
-      const top = 0.6 + 0.73 * Math.sin(angle),
-        front = -0.37 + 0.73 * Math.cos(angle);
-      part(0, 0.595, 0.375, 1.24, 0.024, 0.03, light, 2.1);
-      if (t < 0.12) continue;
+      const depth = -lid.position.z;
+      const top = lid.position.y + 2 * depth * Math.sin(angle),
+        front = depth * (2 * Math.cos(angle) - 1);
+      if (t < 0.24) this.hoardPart(0, lid.position.y, depth, 1.04, 0.012, 0.014, light, 1.9);
+      if (t < 0.16) continue;
 
-      if (angle > 1) part(0, top + 0.03, front, 1.27, 0.026, 0.03, gold, 0.75);
-      part(0, 0.574, 0, 1.14, 0.024, 0.62, bad ? 0x640739 : 0x951625, 0.87);
-      for (let j = -9; j <= 9; j++) {
-        const x = j * 0.057;
-        const arc = Math.cos(j * 1.33) * 0.026;
-        part(
-          x,
-          0.577 + arc,
-          0.021,
-          0.072,
-          0.05,
-          0.56,
-          bad ? 0x470323 : 0x850d1b,
-          0.58 + 0.26 * noise(j),
-        );
-      }
-      for (const sign of [-1, 1]) {
-        part(0.61 * sign, 0.603, 0, 0.04, 0.042, 0.76, gold, 1.42);
-        part(0.4 * sign, 0.338, 0.382, 0.068, 0.475, 0.045, gold, 0.47);
-        for (let i = 0; i < 4; i++)
-          part(0.4 * sign, 0.17 + 0.12 * i, 0.412, 0.025, 0.025, 0.02, light, 1.08);
-        if (bad)
+      for (let sign = -1; sign <= 1; sign += 2) {
+        if (bad && !eye?.bitten)
           for (let i = 0; i < 4; i++) {
             const x = sign * (0.525 - 0.098 * i),
               size = 0.15 - 0.028 * i;
             for (let j = 0; j < 5; j++) {
               const w = 0.078 * (1 - j * 0.19);
-              part(
+              this.hoardPart(
                 x - sign * j * j * 0.002,
                 0.597 + j * size * 0.23,
                 0.288,
@@ -874,7 +861,7 @@ export class PowerMatter {
                 0xffccaf,
                 0.84 + j * 0.13,
               );
-              part(
+              this.hoardPart(
                 x - sign * j * j * 0.002,
                 top - j * size * 0.25,
                 front + 0.034,
@@ -887,41 +874,54 @@ export class PowerMatter {
             }
           }
       }
-      if (!bad && !eye)
-        for (let i = 0; i < 51; i++) {
-          const x = (noise(i) - 0.5) * 0.87,
-            z = (noise(i + 31) - 0.5) * 0.43;
-          const y = 0.611 + 0.104 * (1 - Math.abs(x * 1.85)) + 0.046 * noise(i + 12);
+      if (!bad && !r.shotgunSignal)
+        for (let i = 0; i < 76; i++) {
+          const x = (noise(i) - 0.5) * 0.86,
+            z = (noise(i + 31) - 0.5) * 0.42;
+          const lift = 1 - smoothstep(0.43 + noise(i + 5) * 0.16, 0.8, t);
+          if (lift <= 0) continue;
+          const y = 0.505 + 0.069 * (1 - Math.abs(x * 1.85)) + 0.037 * noise(i + 12);
           const tilt = 0.34 * Math.sin(i);
-          const coin = (h: number, r: number, col: number, e: number) =>
-            this.shell(
-              root.position.x + scale * (x * c + z * s),
-              scale * y + h,
-              root.position.z + scale * (z * c - x * s),
-              a,
-              r,
-              0.012,
-              r,
-              col,
-              tilt,
-              burst * e,
+          const cx = root.position.x + scale * (x * c + z * s);
+          const cz = root.position.z + scale * (z * c - x * s);
+          const size = 0.041 * scale * lift;
+          const shine = burst * (0.36 + 0.57 * noise(i + 12));
+          this.shell(cx, scale * y, cz, a, size, size * 0.21, size, 0x975116, tilt, shine);
+          this.shell(
+            cx,
+            scale * y + size * 0.18,
+            cz,
+            a,
+            size,
+            size * 0.17,
+            size,
+            0xf0ab42,
+            tilt,
+            shine,
+          );
+          if (i % 3 === 0)
+            this.hoardPart(
+              x - 0.026 * lift,
+              y + 0.013,
+              z,
+              0.015 * lift,
+              0.009 * lift,
+              0.009 * lift,
+              light,
+              1.65,
             );
-          coin(0, 0.068, 0xc7650a, 1.12);
-          coin(0.013, 0.069, light, 0.56 + 0.52 * noise(i + 12));
-          coin(0.019, 0.049, 0xc86c0e, 0.85);
-          part(x - 0.031, y + 0.03, z, 0.019, 0.013, 0.019, 0xfff09a, 1.54);
         }
       if (!reduced)
         for (let i = 0; i < 58; i++) {
-          const f = t - 0.108 - 0.32 * noise(i + 21);
+          const f = t - 0.17 - 0.24 * noise(i + 21);
           if (f <= 0 || f > 0.62) continue;
           const fall = i % 3 === 0;
           const y = fall
             ? 0.63 + f * (0.52 - 4 * f)
             : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
-          const w = (0.009 + 0.021 * noise(i + 5)) * (1 - smoothstep(0.28, 0.62, f));
+          const w = (0.006 + 0.012 * noise(i + 5)) * (1 - smoothstep(0.28, 0.62, f));
           if (y > 0)
-            part(
+            this.hoardPart(
               (noise(i + 2) - 0.5) * (1.05 + f),
               y,
               fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
@@ -929,7 +929,7 @@ export class PowerMatter {
               w,
               w,
               fall ? 0xc58e62 : light,
-              fall ? 0.59 : 2.48,
+              fall ? 0.83 : 2.2,
               12 * f,
             );
         }

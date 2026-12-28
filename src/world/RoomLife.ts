@@ -659,9 +659,9 @@ export class RoomLife {
         const glint = Math.max(0, sin(phase + age * 10)) ** 6;
         const r = scale * (0.009 + 0.009 * glint) * sin(age * Math.PI);
         this.fleck(
-          x + 0.37 * cos(phase + age * 0.65),
-          0.46 + age * (0.55 + 0.16 * cos(phase)),
-          z + 0.29 * sin(phase + age),
+          x + 0.58 * cos(phase + age * 0.65),
+          0.82 + age * (0.65 + 0.16 * cos(phase)),
+          z + 0.51 * sin(phase + age),
           r,
           r * (1.2 + glint),
           r,

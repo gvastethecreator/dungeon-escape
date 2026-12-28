@@ -142,7 +142,7 @@ export class LocalLightGrid {
   private shadows(runtime: ResidentFloorRuntime, light: THREE.Vector3Like, torch: number): void {
     for (const chest of runtime.chests) {
       const p = chest.root.position;
-      this.shadow(light, torch, p.x, p.z, 0.41, 0.64);
+      this.shadow(light, torch, p.x, p.z, 0.59, chest.opened ? 0.7 : 1);
     }
     for (const item of runtime.pickups) {
       if (!item.keyId || item.collected) continue;
@@ -747,8 +747,8 @@ export class LocalLightGrid {
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
         const fade =
           this.mood === "ancient"
-            ? THREE.MathUtils.smoothstep(item.revealTime, 0, 0.09) *
-              (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.22, CHEST_REVEAL_SECONDS))
+            ? THREE.MathUtils.smoothstep(item.revealTime, 0.06, 0.24) *
+              (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.34, CHEST_REVEAL_SECONDS + 0.18))
             : item.collected
               ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
               : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
@@ -768,7 +768,7 @@ export class LocalLightGrid {
         const pos = this.position.copy(item.object.position);
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
-        pos.y = this.mood === "ancient" ? 0.55 : 0.68 + 0.31 * chest.openness;
+        pos.y = 0.69 + 0.28 * chest.openness;
         this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
         continue;
       }
@@ -782,10 +782,10 @@ export class LocalLightGrid {
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Rake the facing side as well as the curve of the lid.
         this.position.copy(p);
-        const offset = 0.53 / Math.max(1, distance);
+        const offset = 0.87 / Math.max(0.9, distance);
         this.position.x += (viewer.x - p.x) * offset;
         this.position.z += (viewer.z - p.z) * offset;
-        this.position.y += 0.95;
+        this.position.y += THREE.MathUtils.clamp(viewer.y - 0.26, 0.74, 1.18);
         this.local(this.position, (oak ? 3.2 : 2.15) * reach, distance);
       }
     }

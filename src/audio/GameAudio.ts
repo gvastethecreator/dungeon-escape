@@ -625,7 +625,7 @@ export class GameAudio {
 
   playChest(position: AudioPosition): void {
     this.playAsset("chest-open", position);
-    this.playAsset("chest-reward", position);
+    this.playAsset("chest-reward", position, 1, 0.21);
   }
 
   playPickup(pickup: CollectedPickupAudio | null): void {
