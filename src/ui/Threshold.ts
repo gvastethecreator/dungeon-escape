@@ -6,7 +6,15 @@ import { menuCorridor } from "../world/MenuCorridor";
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
 export function lightThreshold(welcome: HTMLElement) {
   restoreMetal();
-  welcome.addEventListener("pointermove", () => welcome.removeAttribute("data-navigating"));
+  welcome.addEventListener("pointermove", (event) => {
+    if (!event.movementX && !event.movementY) return;
+    welcome.removeAttribute("data-navigating");
+    const target =
+      event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("#welcome-home button:enabled")
+        : null;
+    if (target && target !== document.activeElement) target.focus({ preventScroll: true });
+  });
   document.addEventListener("animationstart", (event) => {
     if (
       event.animationName !== "fracture" ||
