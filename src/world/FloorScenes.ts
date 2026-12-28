@@ -41,6 +41,7 @@ import { strandDebris } from "./SunkenBanks";
 import { BurntHalls } from "./BurntHalls";
 
 export interface Floor {
+  office?: RoomLife;
   bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
