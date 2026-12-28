@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
-import { HallBay } from "./HallBay";
+import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
 import type { ScenePlace } from "./ScenePlaces";
 import { SceneGeometry } from "./SceneGeometry";
@@ -19,6 +19,9 @@ function blind(bay: HallBay, glass: SceneGeometry, index: number) {
   }
   bay.rail(trim, 0, 1.83, 0.008, 0.045, 1.58, 0.024);
   bay.rail(trim, 0, 1.024, 0.06, 2.14, 0.044, 0.154);
+  bay.rail(0x46352b, 0, 0.135, 0.018, 2.39, 0.27, 0.069);
+  bay.rail(enamel, 0, 0.276, 0.033, 2.39, 0.033, 0.054);
+  for (const side of [-1, 1]) bay.rail(0x9f8767, side * 0.969, 0.627, 0.022, 0.067, 0.726, 0.06);
   bay.rail(0xbba681, 0, 2.545, 0.07, 1.95, 0.116, 0.077);
   for (let i = 0; i < 16; i++) {
     if (i === 4 + split * 3) continue;
@@ -90,8 +93,7 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
 
 // A wall clock remains visible through the service posts even from the
 // back of the desk. Static hands stop short of the next hour.
-function timeClock(bay: HallBay, glass: SceneGeometry) {
-  const y = 2.06;
+function timeClock(bay: HallBay, glass: SceneGeometry, y = 2.06) {
   bay.geometry(
     new THREE.CylinderGeometry(0.409, 0.398, 0.078, 32),
     trim,
@@ -166,6 +168,20 @@ export function officeWindows(
   const dx = Math.sign(d.exit.x - d.spawn.x),
     dz = Math.sign(d.exit.y - d.spawn.y);
   let count = 0;
+  const hall = crossing(floor, groups, props, 5);
+  if (hall) {
+    const { bay, span } = hall;
+    const h = floor.height;
+    bay.rail(trim, 0, h - 0.22, 0, span + 0.08, 0.45, 0.58);
+    bay.rail(enamel, 0, h - 0.44, 0, span, 0.062, 0.65);
+    bay.rail(trim, 0, h - 0.915, -0.03, 0.154, 0.955, 0.093);
+    timeClock(bay, glass, h - 1.24);
+    for (const s of [-1, 1]) {
+      bay.rail(enamel, s * (span * 0.5 - 0.046), h - 0.64, 0, 0.107, 0.39, 0.51);
+      bay.rail(trim, s * (span * 0.5 - 0.047), h - 0.81, 0, 0.14, 0.07, 0.561);
+    }
+    bay.finish(floor.site);
+  }
   for (const step of [4, 3, 5]) {
     for (const side of [-1, 1]) {
       const sx = side * dz,
