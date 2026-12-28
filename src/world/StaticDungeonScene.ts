@@ -99,7 +99,7 @@ import {
 } from "./MaterialLibrary";
 import { createDungeonDoor, doorwayPlacement } from "./DoorFactory";
 import { addChestHardware } from "./ChestHardware";
-import { ChestSeatPlanner } from "./ChestPlacement";
+import { ChestSeatPlanner, clearChestLanes } from "./ChestPlacement";
 import { rotationToNearestDoor } from "./PropPlacement";
 import {
   applyBiomeMaps,
@@ -2149,7 +2149,11 @@ export class StaticDungeonScene {
     this.add(kit.root);
     kit.root.updateMatrix();
     this.registerSolidBounds(
-      this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
+      clearChestLanes(
+        dungeon,
+        cell,
+        this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
+      ),
       { x: cell.x, y: cell.y },
       this.activeMood.id === "ancient",
     );

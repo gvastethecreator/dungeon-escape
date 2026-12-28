@@ -1,8 +1,23 @@
+import type { Box3 } from "three";
 import type { ControllerPose, FirstPersonController } from "../player/FirstPersonController";
 import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { keepsNeighboursJoined, isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
+
+/** Keep an outer enemy lane beside masonry. Feet pass under the iron overhang. */
+export function clearChestLanes(dungeon: DungeonData, cell: GridCell, bounds: Box3): Box3 {
+  const { x, y } = cell;
+  const cx = (bounds.min.x + bounds.max.x) / 2;
+  const cz = (bounds.min.z + bounds.max.z) / 2;
+  // 0.8 m lane spacing, 0.32 m foot radius, 0.05 m inset in registerSolidBounds.
+  const edge = 0.52;
+  if (dungeon.grid[y]?.[x - 1] !== FLOOR) bounds.min.x = Math.max(bounds.min.x, cx - edge);
+  if (dungeon.grid[y]?.[x + 1] !== FLOOR) bounds.max.x = Math.min(bounds.max.x, cx + edge);
+  if (dungeon.grid[y - 1]?.[x] !== FLOOR) bounds.min.z = Math.max(bounds.min.z, cz - edge);
+  if (dungeon.grid[y + 1]?.[x] !== FLOOR) bounds.max.z = Math.min(bounds.max.z, cz + edge);
+  return bounds;
+}
 
 /** A saved position beside the old case may now be inside the wood. Keep the same side and view. */
 export function restoreBesideChest(
