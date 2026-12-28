@@ -3,7 +3,7 @@ import { RELICS } from "../game/ItemRules";
 import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
 type Label = (action: PlayerAction) => string | null;
-/** English UI copy for dungeon runtime and editor shell. */
+/** UI copy for dungeon runtime and editor shell. */
 
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "../game/AnnihilationPulse";
 import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
@@ -23,12 +23,24 @@ export const COPY = {
     label: "OBJECTIVE",
     findKeys: (found: number, total: number) => {
       const left = total - found;
+      if (mapLanguage === "es") {
+        if (!found) return total === 1 ? "Buscá la llave" : `Buscá las ${total} llaves`;
+        return left === 1 ? "Falta 1 llave" : `Faltan ${left} llaves`;
+      }
       if (!found) return total === 1 ? "Find the key" : `Find the ${total} keys`;
       return left === 1 ? "1 key left" : `${left} keys left`;
     },
-    openGate: "Escape through the open gate",
-    nextGate: "Walk through the open gate",
-    escape: "Escape through the iron gate",
+    get openGate() {
+      return mapLanguage === "es" ? "Escapá por el portón abierto" : "Escape through the open gate";
+    },
+    get nextGate() {
+      return mapLanguage === "es" ? "Cruzá el portón abierto" : "Walk through the open gate";
+    },
+    get escape() {
+      return mapLanguage === "es"
+        ? "Escapá por el portón de hierro"
+        : "Escape through the iron gate";
+    },
   },
   threat: {
     clear: "NO PRESENCE NEARBY",
@@ -60,16 +72,32 @@ export const COPY = {
     spinCurse: "Spin Curse",
   },
   interaction: {
-    "open-chest": "OPEN CHEST",
-    "locked-gate": "GATE LOCKED · 4 KEYS REQUIRED",
-    "take-torch": "TAKE TORCH",
+    get "open-chest"() {
+      return mapLanguage === "es" ? "ABRIR COFRE" : "OPEN CHEST";
+    },
+    get "locked-gate"() {
+      return mapLanguage === "es"
+        ? "PORTÓN CERRADO · NECESITÁS 4 LLAVES"
+        : "GATE LOCKED · 4 KEYS REQUIRED";
+    },
+    get "take-torch"() {
+      return mapLanguage === "es" ? "TOMAR ANTORCHA" : "TAKE TORCH";
+    },
     tap: "TAP",
   },
   keys: {
-    bone: "Bone key",
-    iron: "Iron key",
-    eye: "Eye key",
-    crown: "Crown key",
+    get bone() {
+      return mapLanguage === "es" ? "Llave de hueso" : "Bone key";
+    },
+    get iron() {
+      return mapLanguage === "es" ? "Llave de hierro" : "Iron key";
+    },
+    get eye() {
+      return mapLanguage === "es" ? "Llave del ojo" : "Eye key";
+    },
+    get crown() {
+      return mapLanguage === "es" ? "Llave de la corona" : "Crown key";
+    },
   } as const,
   status: {
     enter: "Click the scene to lock the pointer.",
@@ -165,11 +193,35 @@ export const COPY = {
     /** Victory note after Hall save on the final campaign biome. */
     finalBiomeSaved: "Final biome cleared.",
   },
+  profile: {
+    get invalid() {
+      return mapLanguage === "es"
+        ? "Usá de 1 a 20 letras, números, espacios o . _ ' -"
+        : "Use 1–20 letters, numbers, spaces, or . _ ' -";
+    },
+    get blocked() {
+      return mapLanguage === "es"
+        ? "El navegador impidió guardar. Revisá el acceso al almacenamiento."
+        : "This browser blocked saving. Check storage access and try again.";
+    },
+  },
   leaderboard: {
+    records: (count: number) =>
+      mapLanguage === "es"
+        ? `${count} ${count === 1 ? "fuga registrada" : "fugas registradas"}.`
+        : `${count} record${count === 1 ? "" : "s"} in the hall.`,
     title: "Hall of Escapes",
-    loading: "Reading local records…",
-    empty: "No escapes recorded yet.",
-    unavailable: "Local records are unavailable.",
+    get loading() {
+      return mapLanguage === "es" ? "Leyendo la clasificación…" : "Reading local records…";
+    },
+    get empty() {
+      return mapLanguage === "es" ? "Todavía no hay fugas." : "No escapes recorded yet.";
+    },
+    get unavailable() {
+      return mapLanguage === "es"
+        ? "La clasificación no está disponible."
+        : "Local records are unavailable.";
+    },
     submit: "Save score",
     saving: "Saving…",
     comparisonLoadingTitle: "CHECKING THE HALL",

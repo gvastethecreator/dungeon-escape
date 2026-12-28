@@ -12,7 +12,8 @@ import { normalizePlayerName } from "./leaderboard/contract";
 import { bindMenuLanguage, showSaveDetails } from "./ui/MenuLanguage";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
-import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
+import { COPY } from "./ui/copy";
+import { getBiomeIdentity, isBiomeId, mapLanguage } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
 import { setShellInteraction } from "./ui/ShellInteraction";
 import { bindDomInput } from "./input";
@@ -112,7 +113,7 @@ async function refreshLeaderboard(): Promise<void> {
   const retryHadFocus = document.activeElement === leaderboardRetry;
   leaderboardRetry.disabled = true;
   leaderboardList.setAttribute("aria-busy", "true");
-  leaderboardStatus.textContent = "Reading records…";
+  leaderboardStatus.textContent = COPY.leaderboard.loading;
   try {
     const response = await loadLeaderboard();
     if (runtimeStarted) return;
@@ -133,8 +134,8 @@ async function refreshLeaderboard(): Promise<void> {
     )
       (hallToggle.hidden ? leaderboardStatus : hallToggle).focus();
     leaderboardStatus.textContent = response.entries.length
-      ? `${response.entries.length} record${response.entries.length === 1 ? "" : "s"} in the hall.`
-      : "No escapes recorded yet.";
+      ? COPY.leaderboard.records(response.entries.length)
+      : COPY.leaderboard.empty;
   } catch (error) {
     if (runtimeStarted) return;
     renderWelcomeLeaderboard({
@@ -144,7 +145,7 @@ async function refreshLeaderboard(): Promise<void> {
       onPlaySeed: () => undefined,
     });
     hallToggle.hidden = true;
-    leaderboardStatus.textContent = "Leaderboard unavailable.";
+    leaderboardStatus.textContent = COPY.leaderboard.unavailable;
     leaderboardRetry.hidden = false;
     console.warn("Leaderboard could not be loaded", error);
   } finally {
@@ -322,7 +323,7 @@ welcomeProfileForm.addEventListener(
     if (runtimeStarted) return;
     event.preventDefault();
     if (!normalizePlayerName(profileName.value)) {
-      profileStatus.textContent = "Use 1–20 letters, numbers, spaces, or . _ ' -";
+      profileStatus.textContent = COPY.profile.invalid;
       profileName.setAttribute("aria-invalid", "true");
       shellSound("back");
       profileName.focus();
@@ -331,14 +332,13 @@ welcomeProfileForm.addEventListener(
     profileName.removeAttribute("aria-invalid");
     const result = savePlayerIdentity(loadCampaignPlayer(), profileName.value);
     if (!result.ok) {
-      profileStatus.textContent =
-        "This browser blocked saving. Check storage access and try again.";
+      profileStatus.textContent = COPY.profile.blocked;
       return;
     }
     shellSound("select");
     hydrateWelcome();
     void refreshLeaderboard();
-    status.textContent = "Name saved.";
+    status.textContent = mapLanguage === "es" ? "Nombre guardado." : "Name saved.";
     element<HTMLButtonElement>("welcome-profile-edit").focus();
   },
   { signal: shellEvents.signal },

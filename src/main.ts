@@ -827,8 +827,8 @@ function persistPlayerIdentity(nameInput: unknown): boolean {
     const invalid = result.reason === "invalid-identity";
     if (invalid) elements.welcomeProfileName.setAttribute("aria-invalid", "true");
     elements.welcomeProfileStatus.textContent = invalid
-      ? "Use 1–20 letters, numbers, spaces, or . _ ' -"
-      : "This browser blocked saving. Check storage access and try again.";
+      ? COPY.profile.invalid
+      : COPY.profile.blocked;
     return false;
   }
   playerProfile = result.profile;
@@ -1346,7 +1346,7 @@ async function refreshLeaderboard(): Promise<void> {
       ).focus();
     }
     elements.leaderboardStatus.textContent = response.entries.length
-      ? `${response.entries.length} record${response.entries.length === 1 ? "" : "s"} in the hall.`
+      ? COPY.leaderboard.records(response.entries.length)
       : COPY.leaderboard.empty;
   } catch (error) {
     if (sequence !== leaderboardLoadSequence) return;

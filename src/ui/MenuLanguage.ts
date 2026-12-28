@@ -34,6 +34,9 @@ export function bindMenuLanguage(welcome: HTMLElement) {
   };
   function sync() {
     welcome.lang = mapLanguage;
+    welcome.ownerDocument.documentElement.lang = mapLanguage;
+    welcome.ownerDocument.querySelector(".interaction-prompt__coarse")!.textContent =
+      mapLanguage === "es" ? "TOCÁ" : "TAP";
     const es = mapLanguage === "es";
     language.textContent = es ? "English" : "Español";
     applyWelcomeMusicToggle(music, music.getAttribute("aria-pressed") === "false");

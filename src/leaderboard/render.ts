@@ -1,6 +1,6 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
-import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
 import { expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
 
@@ -20,6 +20,7 @@ export interface WelcomeLeaderboardRenderOptions {
 /** Render the Hall identically in the deferred welcome shell and full runtime. */
 export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOptions): void {
   const { list, entries, playerBiomeStars, onPlaySeed } = options;
+  const es = mapLanguage === "es";
   const document = list.ownerDocument;
   const fragment = document.createDocumentFragment();
 
@@ -65,12 +66,12 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     seed.type = "button";
 
     rank.textContent = String(entry.rank);
-    rank.setAttribute("aria-label", `Rank ${entry.rank}`);
+    rank.setAttribute("aria-label", `${es ? "Puesto" : "Rank"} ${entry.rank}`);
     name.textContent = entry.playerName;
     name.title = `${entry.playerName} · ${mapName(entry.biome)} · ${entry.difficulty}`;
     if (starTokens.length > 0) {
       stars.title = counts;
-      stars.setAttribute("aria-label", `Biome stars: ${counts}`);
+      stars.setAttribute("aria-label", `${es ? "Estrellas por mapa" : "Biome stars"}: ${counts}`);
       for (const token of starTokens) {
         const star = document.createElement("span");
         star.className = "leaderboard-star";
@@ -84,14 +85,14 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
       stars.hidden = true;
     }
     score.textContent = entry.score.toLocaleString("en-US");
-    score.title = "Score";
+    score.title = es ? "Puntos" : "Score";
     time.textContent = formatTime(entry.durationMs / 1000);
-    time.title = "Escape time";
+    time.title = es ? "Tiempo de fuga" : "Escape time";
     biome.textContent = mapName(entry.biome);
-    biome.title = "Biome";
+    biome.title = es ? "Mapa" : "Biome";
     seed.textContent = entry.seed;
-    seed.title = `Play seed ${entry.seed}`;
-    seed.setAttribute("aria-label", `Play seed ${entry.seed}`);
+    seed.title = `${es ? "Jugar semilla" : "Play seed"} ${entry.seed}`;
+    seed.setAttribute("aria-label", seed.title);
     seed.addEventListener("click", (event) => {
       event.preventDefault();
       onPlaySeed(entry);

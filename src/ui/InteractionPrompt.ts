@@ -18,6 +18,7 @@ export class InteractionPrompt {
     const action = update?.interactionPrompt;
     const anchor = update?.interactionAnchor;
     if (!action || !anchor) {
+      this.action = null;
       if (!this.button.hidden) this.button.hidden = true;
       return;
     }
