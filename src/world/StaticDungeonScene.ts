@@ -1487,8 +1487,10 @@ export class StaticDungeonScene {
       if (surface === "fittings") {
         finish.vertexColors = true;
         finish.emissiveMap = finish.map;
-        if (source === this.materials.ice) finish.emissive.setRGB(0.054, 0.18, 0.29);
-        else finish.emissive.setRGB(0.063, 0.054, 0.042);
+        if (source === this.materials.ice) {
+          finish.emissive.setRGB(0.012, 0.025, 0.035);
+          finish.roughness = 0.31;
+        } else finish.emissive.setRGB(0.063, 0.054, 0.042);
         finish.emissiveIntensity = 1;
       }
       lit.userData.sharedDungeonMaterial = true;

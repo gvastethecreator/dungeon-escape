@@ -52,6 +52,21 @@ export class ColdVault extends SceneGeometry {
     else this.append(part, this.placement, color);
   }
 
+  override build(material: THREE.Material, name: string) {
+    const batch = super.build(material, name);
+    if (batch) this.finishSurface?.(batch.mesh.geometry);
+    return batch;
+  }
+
+  finishSurface?: (geometry: THREE.BufferGeometry) => void;
+
+  hasWall(x: number) {
+    const { dungeon: g, tile } = this;
+    const c = worldToGrid(g, new THREE.Vector3(x, 0, -0.18).applyMatrix4(this.base), tile);
+    const inner = worldToGrid(g, new THREE.Vector3(x, 0, 0.18).applyMatrix4(this.base), tile);
+    return !g.grid[c.y]?.[c.x] && !!g.grid[inner.y]?.[inner.x];
+  }
+
   finish() {
     const x = this.base.elements[12];
     const z = this.base.elements[14];

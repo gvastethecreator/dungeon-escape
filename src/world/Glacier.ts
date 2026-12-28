@@ -53,6 +53,20 @@ function splinter(seed: number) {
 type Pickup = { available: boolean; object: THREE.Object3D };
 
 export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
+  // Keep a dark core behind a silver edge. Shade the facets in world
+  // space once so a turn of the wrist still reveals the normal map.
+  v.finishSurface = (g) => {
+    const color = g.getAttribute("color"),
+      n = g.getAttribute("normal"),
+      uv = g.getAttribute("uv");
+    for (let i = 0; i < color.count; i++) {
+      const edge = Math.max(0, n.getX(i) * 0.81 + n.getZ(i) * 0.56);
+      const depth = uv.getY(i) / 1.3;
+      const rim = (0.16 + 8 * edge ** 4 + 2.8 * depth ** 3) * (i % 3 === 0 ? 0.82 : 1);
+      const shear = 0.22 + Math.abs(n.getZ(i) - 0.42 * n.getX(i));
+      color.setXYZ(i, rim * 0.98, rim * 1.43 + shear * 0.72, rim * 1.69 + shear * 1.33);
+    }
+  };
   const ice = Array.from({ length: 5 }, (_, i) => splinter(i * 1.26));
   const tooth = (i: number, x: number, z: number, r: number, h: number, lean: number) => {
     v.piece(
@@ -68,9 +82,9 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       i * 0.42,
     );
   };
-  v.mouths((entry, phase) => {
+  v.mouths((entry, phase, half) => {
     const side = Math.sin(phase) > 0 ? 1 : -1;
-    const count = entry ? 21 : 12;
+    const count = (entry ? 12 : 6) + Math.ceil(half * 4);
     for (let i = 0; i < count; i++) {
       const u = (2 * i) / (count - 1) - 1,
         a = phase + i * 2.4;
@@ -78,10 +92,31 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       const length =
         0.33 + 0.47 * u * u + (0.5 + 0.5 * Math.sin(a)) * (big ? 0.82 : 0.38) + 0.22 * side * u;
       const w = (big ? 0.2 : 0.092) + 0.07 * Math.cos(a) ** 2;
-      tooth(i, u * 1.54, 0.07 + 0.13 * Math.sin(a * 3), w, length, -0.17 * u);
+      const x = u * (half + 0.14);
+      tooth(i, x, 0.07 + 0.18 * Math.sin(a * 3), w, length, -0.17 * u);
+      if (big) tooth(i + 2, x + 0.17, 0.13, w * 0.36, length * 0.81, 0.07);
+    }
+    for (const sign of [-1, 1]) {
+      if (!v.hasWall(sign * (half + 0.62))) continue;
+      for (let i = 0; i < 6; i++) {
+        const h = 0.39 + Math.sin(i * 2.19 + phase) ** 2 * 1.95;
+        const x = sign * (half + 0.31 + i * 0.19);
+        v.piece(ice[i % 5]!, 0xcdedff, x, -0.017, 0.024, 0.19, h, 0.126, 0.14 * sign);
+        v.piece(
+          ice[(i + 2) % 5]!,
+          0xcdedff,
+          x,
+          v.height + 0.03,
+          0.014,
+          0.27,
+          3.06 - h * 0.37,
+          0.147,
+          Math.PI + 0.12 * sign,
+        );
+      }
     }
     // Offset the pool to one spring point, away from the travel line.
-    v.light(-side * 0.82, 2.78, 0.52, entry ? 13 : 7.5);
+    v.light(-side * (half - 0.29), 2.42, 0.52, entry ? 16 : 10);
   });
   // The first four-way crossing sits under a single shattered dome.
   // The tall outer breaks are visible from spawn, the inner teeth on return.
@@ -100,11 +135,14 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
         i + j,
         x,
         extent * (0.49 + 0.51 * u),
-        0.28 + 0.23 * u,
+        0.15 + 0.13 * u,
         h,
         (0.18 - u * 0.32) * Math.sin(j + i),
       );
-      if (j > 4) tooth(2 * i + j, x + 0.6, extent * u, 0.14, h * 0.76, 0.16);
+      if (j > 4) {
+        tooth(2 * i + j, x + 0.32, extent * u, 0.104, h * 0.76, 0.16);
+        tooth(i + j, x - 0.27, extent * u + 0.14, 0.075, h * 0.83, -0.06);
+      }
     }
   }
   v.finish();
@@ -166,7 +204,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
         Math.PI + 0.05,
       );
     }
-    if (entry) v.light(0.66, 1.83, 0.45, 9.5);
+    if (entry) v.light(0.66, 2.86, 0.65, 9.5);
   });
   for (const g of ice) g.dispose();
 }
