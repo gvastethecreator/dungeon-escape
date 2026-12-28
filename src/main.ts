@@ -126,8 +126,8 @@ type PlayHostRenderer = DungeonRenderer & {
   backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
   outputColorSpace: string;
   toneMappingExposure: number;
-  setPixelRatio(value: number): void;
-  setSize(width: number, height: number, updateStyle?: boolean): void;
+  getSize(target: THREE.Vector2): THREE.Vector2;
+  setDrawingBufferSize(width: number, height: number, ratio: number): void;
   getPixelRatio(): number;
   shadowMap: { enabled: boolean; type: THREE.ShadowMapType };
   debug?: { checkShaderErrors: boolean };
@@ -365,7 +365,22 @@ renderer.toneMappingExposure = 1.18;
 // Soft shadows + many torch lights stutter on mid GPUs; keep maps off for play smoothness.
 renderer.shadowMap.enabled = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.setPixelRatio(resolveRenderPixelRatio(window.devicePixelRatio, renderCaps.pixelRatioCap));
+// Allocate the play buffer under the boot screen. Setting the same canvas
+// dimensions again clears it and can stall the corridor on the GPU.
+const renderSize = new THREE.Vector2();
+function sizeRenderer(width: number, height: number, play: boolean) {
+  const cap = play ? (width <= 760 ? 0.85 : 1) : width <= 760 ? 0.92 : 1.25;
+  const ratio = resolveRenderPixelRatio(window.devicePixelRatio, cap);
+  renderer.getSize(renderSize);
+  if (renderSize.x !== width || renderSize.y !== height || renderer.getPixelRatio() !== ratio)
+    renderer.setDrawingBufferSize(width, height, ratio);
+  return ratio;
+}
+const initialDpr = sizeRenderer(
+  window.innerWidth,
+  window.innerHeight,
+  !!welcomeGraphics || shellDescent(),
+);
 // The CRT path draws the scene plus two full-screen passes. Keep renderer.info across all draws, then
 // reset once per animation frame so diagnostics describe the real scene cost.
 renderer.info.autoReset = false;
@@ -631,6 +646,7 @@ const playView = new PlayView({
 });
 if (welcomeGraphics) {
   const { first, progress, ready, signal } = welcomeGraphics;
+  povPost.setSize(window.innerWidth, window.innerHeight, initialDpr);
   const [composite] = await Promise.all([
     compositeReady,
     initialEnvironment,
@@ -2816,10 +2832,7 @@ function resize(): void {
   camera.updateProjectionMatrix();
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
   // so a first run does not silently retain the editor's higher DPR.
-  const dprCap = engineMode === "play" ? (width <= 760 ? 0.85 : 1) : width <= 760 ? 0.92 : 1.25;
-  const dpr = resolveRenderPixelRatio(window.devicePixelRatio, dprCap);
-  renderer.setPixelRatio(dpr);
-  renderer.setSize(width, height, false);
+  const dpr = sizeRenderer(width, height, engineMode === "play" || shellDescent());
   povPost.setSize(width, height, dpr);
   scheduleMinimapLayout();
   if (engineMode !== "play") editorView.redraw();

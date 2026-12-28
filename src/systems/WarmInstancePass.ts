@@ -78,21 +78,32 @@ export async function warmWebGlMaterials(
   // compileAsync submits synchronously, then polls KHR_parallel_shader_compile.
   // Overlap a bounded number of polls without sending the whole room at once.
   const pending: Promise<unknown>[] = [];
+  let failure: { error: unknown } | undefined;
   let slice = performance.now();
-  while (end < objects.length && load.current()) {
+  while (end < objects.length && load.current() && !failure) {
     while (end < objects.length && materials.size < 8) {
       const { material } = objects[end++]!;
       if (Array.isArray(material)) for (const m of material) materials.add(m);
       else materials.add(material);
     }
-    pending.push(compile(group, camera, scene));
+    pending.push(
+      compile(group, camera, scene).catch((error) => {
+        failure ??= { error };
+      }),
+    );
     start = end;
     materials.clear();
-    if (pending.length === 4 || performance.now() - slice >= 5 || end === objects.length) {
+    // Yield the CPU after a short submission, but keep linking the previous
+    // batches while the next frame is drawn. Drain even if the load is cancelled.
+    if (pending.length === 4) {
       await Promise.all(pending);
       pending.length = 0;
-      if (performance.now() - slice >= 5 && end < objects.length) await load.nextFrame();
+    }
+    if (performance.now() - slice >= 5 && end < objects.length) {
+      await load.nextFrame();
       slice = performance.now();
     }
   }
+  await Promise.all(pending);
+  if (failure) throw failure.error;
 }

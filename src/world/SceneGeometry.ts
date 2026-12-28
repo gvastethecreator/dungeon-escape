@@ -94,13 +94,13 @@ export class SceneGeometry {
     scale: number,
     mood: DungeonMoodId,
   ) {
+    // Adjacent stamps share course endpoints. Evaluate the two sine waves
+    // once per row instead of four times per vertex during scene commit.
+    const courses: number[] = [];
+    const sample = (row: number) => (courses[row + height] ??= floorDrift(mood, row));
     const drift = (value: number) => {
       const start = Math.floor(value);
-      return THREE.MathUtils.lerp(
-        floorDrift(mood, start),
-        floorDrift(mood, start + 1),
-        value - start,
-      );
+      return THREE.MathUtils.lerp(sample(start), sample(start + 1), value - start);
     };
     for (let i = 0; i < this.surfaceUVs.length; i += 2) {
       const u = this.surfaceUVs[i]! / tile + width / 2;
