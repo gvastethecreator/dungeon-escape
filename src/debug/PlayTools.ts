@@ -39,6 +39,11 @@ export interface Ports {
   start(map: BiomeId, seed: string): Promise<void>;
   sync(): void;
 }
+// Health pickups share one kind. Prefer the permanent heart, then loose heals.
+function heartPriority(p: { available: boolean; abandonedHeart?: boolean }) {
+  return p.abandonedHeart ? 2 : Number(p.available);
+}
+
 type Target = "gate" | "room" | "chest" | "key" | "heart";
 interface Bookmark {
   map: BiomeId;
@@ -283,16 +288,16 @@ export class PlayTools {
     this.used = true;
     this.sandbox.mode("walk");
     const room = d.rooms[index];
+    const pickups = f.pickups.filter((p) => p.kind === (target === "heart" ? "resolve" : "key"));
+    if (target === "heart") pickups.sort((a, b) => heartPriority(b) - heartPriority(a));
     const point =
       target === "gate"
         ? world.gatePosition
         : target === "room"
           ? room && gridToWorld(d, room.center, WORLD_TILE_SIZE)
-          : (target === "chest"
-              ? f.chests[index]?.root
-              : f.pickups.filter((p) => p.kind === (target === "heart" ? "resolve" : "key"))[index]
-                  ?.object
-            )?.getWorldPosition(new Vector3());
+          : (target === "chest" ? f.chests[index]?.root : pickups[index]?.object)?.getWorldPosition(
+              new Vector3(),
+            );
     if (!point) throw Error("× " + target + " " + index);
     for (const r of target === "room" ? [0, 1, 2, 3] : [1.7, 2.4, 1.1, 3.2]) {
       for (let i = 0; i < 16; i++) {
@@ -336,7 +341,10 @@ export class PlayTools {
     const sounds = listAudioAssets().map(([id]) => id);
     const health = (value: number) => {
       this.used = true;
-      p.playRuntime.restore({ ...p.playRuntime.snapshot(), resolve: limit(value, 1, 100) });
+      p.playRuntime.restore({
+        ...p.playRuntime.snapshot(),
+        resolve: limit(value, 1, Number.MAX_SAFE_INTEGER),
+      });
       p.sync();
     };
     return {
@@ -427,7 +435,7 @@ export class PlayTools {
       },
       shells: (n: number) => {
         this.used = true;
-        p.world.powers.shotgun.shells = Math.floor(limit(n, 0, 999));
+        sandbox.shells(n);
       },
       give: (kind: (typeof items)[number]) => {
         this.used = true;

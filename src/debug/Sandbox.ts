@@ -1,3 +1,10 @@
+import { SUPPLIES, ITEM_RULES } from "../game/ItemRules";
+import {
+  activateShotgun,
+  createShotgunState,
+  isShotgunEquipped,
+  SHOTGUN_SHELLS,
+} from "../game/Shotgun";
 import { canOccupy } from "../dungeon/gridCollision";
 import {
   applyPickupToRunPowers,
@@ -27,10 +34,9 @@ export const items = [
   "gloom-curse",
   "mirror-curse",
   "spin-curse",
-  "shell",
-  "shell-box",
-  "oil",
-] as const satisfies readonly RunPowerPickupKind[];
+  "resolve",
+  ...SUPPLIES,
+] as const satisfies readonly (RunPowerPickupKind | "resolve")[];
 export { ENEMY_ROSTER };
 export const effects = [
   "enemy",
@@ -106,12 +112,20 @@ export class Sandbox {
       bag.handTorchSeconds = 0;
       return;
     }
-    bag.shotgun.shells = bag.shotgun.pumpSeconds = bag.shotgun.load = 0;
+    Object.assign(bag.shotgun, createShotgunState(), { spare: bag.shotgun.spare });
     if (mode === "fresh") bag.handTorchSeconds = 0;
     if (!bag.handTorchSeconds) equipHandTorchFromWall(bag);
   }
-  give(kind: RunPowerPickupKind) {
-    if (!applyPickupToRunPowers(this.p.world.powers, kind)) throw Error(kind);
+  shells(n: number) {
+    const gun = this.p.world.powers.shotgun;
+    const total = Math.floor(limit(n, 0, SHOTGUN_SHELLS + ITEM_RULES.spareLimit));
+    if (total && !isShotgunEquipped(gun)) activateShotgun(gun);
+    gun.shells = Math.min(SHOTGUN_SHELLS, total);
+    gun.spare = total - gun.shells;
+    gun.load = gun.pumpSeconds = 0;
+  }
+  give(kind: (typeof items)[number]) {
+    if (kind !== "resolve" && !applyPickupToRunPowers(this.p.world.powers, kind)) throw Error(kind);
     const { x, y, z } = this.p.controller.position;
     this.p.world.practicePickup = { kind, position: { x, y, z } };
   }

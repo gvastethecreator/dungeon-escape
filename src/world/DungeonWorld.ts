@@ -159,6 +159,8 @@ export { knockbackAwayFrom } from "./knockback";
 
 type EnemyActor = ResidentEnemyActor;
 
+const RESOLVE_PICKUP_GAIN = 28;
+
 export interface WorldUpdate {
   collectedKeyId: KeyId | null;
   /** Every key bound in this simulation update; prevents world/quest count drift. */
@@ -1565,7 +1567,7 @@ export class DungeonWorld {
           collectedPickup.route = route;
         }
         if (pickup.kind === "resolve") {
-          resolveGain += 28;
+          resolveGain += RESOLVE_PICKUP_GAIN;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
           if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
           if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
@@ -1637,6 +1639,7 @@ export class DungeonWorld {
     out.gateCharged = gateCharged;
     if (!collectedPickup && this.practicePickup) {
       collectedPickup = this.practicePickup;
+      if (collectedPickup.kind === "resolve") resolveGain += RESOLVE_PICKUP_GAIN;
       this.practicePickup = undefined;
     }
     out.collectedPickup = collectedPickup;

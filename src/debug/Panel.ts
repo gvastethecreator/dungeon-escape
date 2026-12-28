@@ -1,3 +1,5 @@
+import { ITEM_RULES } from "../game/ItemRules";
+import { SHOTGUN_SHELLS } from "../game/Shotgun";
 import type { PlayTools } from "./PlayTools";
 import css from "./panel.css?inline";
 type Api = ReturnType<PlayTools["commands"]>;
@@ -157,9 +159,12 @@ export class Panel {
       button(t("Set health", "Fijar vida"), () => a.health(+health.value)),
       button(t("All keys", "Todas las llaves"), a.keys),
     );
-    const hearts = number(5, 1, 5),
+    const hearts = number(5, 0.5),
       speed = number(1, 0.1, 10),
-      shells = number(6, 0, 999);
+      shells = number(SHOTGUN_SHELLS, 0, SHOTGUN_SHELLS + ITEM_RULES.spareLimit);
+    hearts.step = "0.5";
+    health.removeAttribute("max");
+    hearts.removeAttribute("max");
     speed.step = "0.25";
     row(
       flag("invincible", t("Invincible", "Invencible")),
@@ -195,6 +200,7 @@ export class Panel {
             "Oscuridad",
             "Espejo",
             "Giro",
+            "Curación",
             "Cartucho",
             "Caja",
             "Aceite",
