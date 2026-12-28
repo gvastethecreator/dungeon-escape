@@ -183,7 +183,7 @@ export function sluices(
     if (form === 1 || form === 3) {
       for (const side of [-1, 1]) {
         const x = side * (form === 1 ? 1.87 : 3.7);
-        timber(x, 3.38, 0, 0.24, 0.31, 4.25, wet);
+        timber(x, 3.4, 0, 0.24, 0.43, 4.25, wet);
         for (let i = -4; i <= 4; i++) {
           if (form === 3 && i % 3) continue;
           timber(x, 3.1, i * 0.414, 1.12, 0.196, 0.138, oak, 0.21 * Math.sin(i));
@@ -193,6 +193,25 @@ export function sluices(
     v.light(form % 2 ? 1.87 : -1.68, 2.97, form === 0 ? 2.87 : 1.74, 10);
     v.finish();
   }
+  // Flood-borne roots catch at the old water line behind the salvage.
+  // The piles and cleats sit in the masonry, outside the walking envelope.
+  v.walls((entry, phase) => {
+    if (entry) return;
+    const side = Math.cos(phase) < 0 ? -1 : 1;
+    for (const s of [-1, 1]) {
+      const h = s === side ? 4.45 : 1.87;
+      timber(s * 0.88, h / 2, 0.05, 0.237, h, 0.18, wet);
+      for (const y of [0.38, 1.58]) {
+        timber(s * 0.88, y, 0.061, 0.27, 0.137, 0.207, band);
+        pin(s * 0.88, y, 0.179, 0.043);
+      }
+    }
+    timber(0, 0.52, 0.098, 2.1, 0.186, 0.146, oak, 0.042 * side);
+    v.piece("roots", 0x94ad75, side * 0.45, 0.45, 0.13, 0.95, 0.28, 0.93, 0, 0, Math.PI / 2);
+    v.piece("roots", 0x9bb97c, side * 0.83, 3.82, 0.07, 1.25, 0.6, 1.28, 0.23 * side, 0, Math.PI);
+    timber(side * 0.81, 3.79, 0.088, 0.54, 0.19, 0.238, wet);
+    pin(side * 0.81, 3.79, 0.212, 0.06);
+  });
   for (const g of stock.values()) g.dispose();
   stud.dispose();
 }
