@@ -1,4 +1,4 @@
-import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { FLOOR_UV_SCALE } from "./TextureTreatment";
 
 // Each connected pool has a box projection of the surrounding masonry.
 // Project bright sources separately to keep the reflected flame narrow.
@@ -31,7 +31,7 @@ float streak(vec4 source,vec2 p,vec2 slope,float spread){
 
 export function waterReflection(ice: boolean) {
   return /* glsl */ `
-vec2 address=(vTile+vLiquidUv)*${DUNGEON_SURFACE_WORLD_UV_SCALE};
+vec2 address=(vTile+vLiquidUv)*${FLOOR_UV_SCALE};
 vec2 gaze=p-cameraPosition.xz;
 float range=length(gaze);
 vec2 dir=gaze/max(.001,range);

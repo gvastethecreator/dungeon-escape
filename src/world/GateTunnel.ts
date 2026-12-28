@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
-import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { DUNGEON_SURFACE_WORLD_UV_SCALE, FLOOR_UV_SCALE } from "./TextureTreatment";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
 
 function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: THREE.Vector4) {
@@ -135,7 +135,12 @@ export function createPassage() {
   }
   // Unwrap the paving along the entire stair, including each vertical drop.
   // Shared edges and continuous V replace split boxes and open back faces.
-  const profile: [number, number, number][] = [[0, 0, 1]];
+  const profile: [number, number, number][] = [
+    [0, 0, 0.47],
+    [0.09, 0, 0.61],
+    [0.16, 0, 1.11],
+    [0.38, 0, 1],
+  ];
   for (let i = 2; i < 16; i++) {
     const depth = i * 0.5;
     const top = stairElevation(depth - 0.25);
@@ -146,7 +151,7 @@ export function createPassage() {
     );
   }
   profile.push([8, stairElevation(8), 1], [12, stairElevation(12), 1]);
-  const columns = 7;
+  const columns = 13;
   const stair = new THREE.PlaneGeometry(2.4, 1, columns - 1, profile.length - 1);
   const coords = stair.getAttribute("position");
   for (let i = 0; i < coords.count; i++) {
@@ -156,6 +161,7 @@ export function createPassage() {
   stair.computeVertexNormals();
   // Match the room shader and the narrower horizontal courses in ResidentShell.
   const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
+  const pavingRepeats = FLOOR_UV_SCALE / WORLD_TILE_SIZE;
   function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
@@ -167,7 +173,7 @@ export function createPassage() {
         y = pos.getY(i),
         z = pos.getZ(i);
       if (mat === paving) {
-        uv.setXY(i, x * repeats + 0.5, (-z - y) * repeats);
+        uv.setXY(i, x * pavingRepeats + 0.5, (-z - y) * pavingRepeats);
       } else {
         const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
         const cap = !side && Math.abs(normal.getY(i)) > 0.5;
@@ -188,7 +194,15 @@ export function createPassage() {
         0.27 +
         0.42 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
         0.78 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
-      const value = edge * direct * glow * (1 - 0.23 * Math.abs(pos.getX(i)));
+      // Boots polish the centre of each tread. Leave debris against the jambs.
+      const x = pos.getX(i);
+      const wear =
+        mat === paving
+          ? 1.26 -
+            0.84 *
+              THREE.MathUtils.smoothstep(Math.abs(x + 0.095 * Math.sin(depth * 3.1)), 0.29, 1.17)
+          : 1;
+      const value = edge * direct * glow * wear * (1 - 0.23 * Math.abs(x));
       colors.setXYZ(i, value, value, value);
     }
   }

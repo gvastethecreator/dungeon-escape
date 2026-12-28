@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
+import type { DungeonMoodId } from "../systems/DungeonMood";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { createSeededRandom } from "../core/random";
 
@@ -58,18 +59,58 @@ function gritTexture() {
   return texture;
 }
 
+// Linear pigment multiplier, micro-relief, moisture retention, foot polish,
+// grain length along the boards or the flow of the sediment.
+const finishes: Record<
+  DungeonMoodId,
+  {
+    stain: [number, number, number];
+    relief: number;
+    moisture: number;
+    polish: number;
+    stretch: number;
+  }
+> = {
+  ancient: { stain: [0.79, 0.59, 0.32], relief: 1.16, moisture: 0.29, polish: 0.14, stretch: 1 },
+  ash: { stain: [1.12, 1.01, 0.91], relief: 0.92, moisture: 0, polish: 0.055, stretch: 1.54 },
+  backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
+  frost: { stain: [1.09, 1.28, 1.44], relief: 0.78, moisture: 0.8, polish: 0.09, stretch: 1.35 },
+  fungal: { stain: [0.68, 1.02, 0.23], relief: 1.14, moisture: 0.87, polish: 0.1, stretch: 0.93 },
+  grim: { stain: [0.43, 0.36, 0.29], relief: 0.7, moisture: 0.16, polish: 0.08, stretch: 2.65 },
+  iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
+  molten: { stain: [0.41, 0.29, 0.24], relief: 1.22, moisture: 0, polish: 0.09, stretch: 1 },
+  obsidian: {
+    stain: [0.68, 0.49, 0.83],
+    relief: 0.52,
+    moisture: 0.37,
+    polish: 0.055,
+    stretch: 1.21,
+  },
+  sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
+  verdant: {
+    stain: [0.53, 0.97, 0.24],
+    relief: 1.22,
+    moisture: 0.67,
+    polish: 0.085,
+    stretch: 0.89,
+  },
+};
+
 export class FloorWear {
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   readonly mask = filtered(this.pixels, SIZE);
   readonly grain = gritTexture();
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
-  readonly deposit = new THREE.Vector3(0.46, 0.36, 0.22);
-  readonly finish = new THREE.Vector3(0.77, 0.5, 0.13);
+  readonly deposit = new THREE.Vector3();
+  readonly finish = new THREE.Vector4();
 
   /** Bake once after furniture and traps settle. R holds occlusion, G traffic,
    * B water margins, A the transition to the shared corridor palette. */
-  bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number) {
+  bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
+    const f = finishes[mood];
+    this.finish.set(f.relief, f.moisture, f.polish, f.stretch);
+    this.deposit.fromArray(f.stain);
     const pixels = this.pixels;
     pixels.fill(0);
     const sx = SIZE / (d.width * tile),
@@ -166,31 +207,32 @@ export class FloorWear {
 export const floorUniforms = /* glsl */ `
 uniform sampler2D uFootprint, uGrain;
 uniform vec2 uFloorScale;
-uniform vec3 uDeposit, uFinish, uThreshold;
+uniform vec3 uDeposit, uThreshold;
+uniform vec4 uFinish;
 `;
 
 export const floorFragment = /* glsl */ `
 #include <map_fragment>
 vec2 p = vBfWorldPos.xz;
 vec4 field = texture2D(uFootprint, p * uFloorScale + .5);
-vec4 grain = texture2D(uGrain, vec2(p.x,-p.y)*.47);
-float stone = texture2D(uGrain, mat2(.11,.074,-.074,.11)*p).a;
+vec4 rock = texture2D(uGrain, mat2(.11,.074,-.074,.11)*p);
+vec4 grain = texture2D(uGrain, vec2(p.x,-p.y/uFinish.w)*.51 + rock.aa*.15);
 float closeUp = 1.0 - smoothstep(2.6,9.5,vViewPosition.z);
 float relief = .52;
 #ifdef USE_AOMAP
   relief = texture2D(aoMap,vAoMapUv).r;
 #endif
-float grit = grain.b-.5;
-float mottling = (stone-.5)*.71 + (grain.a-.5)*.48 + grit*.42;
-float edge = smoothstep(.02,.89,field.r + mottling*.49);
+float grit = grain.b - grain.a*.83 - .085;
+float mottling = (rock.a-.5)*.86 + (grain.a-.5)*.55 + grit*.67;
+float edge = smoothstep(.02,.89,field.r + mottling*.69);
 float contact = smoothstep(.68,1.,field.r);
 float worn = smoothstep(.03,.87,field.g + mottling*.62)*(1.-edge);
-float crust = smoothstep(.23,.6,field.r*.46 + mottling + (.52-relief)*.51)*(1.-worn*.78);
-float water = smoothstep(.37,.56,field.b*.66 - mottling + (.52-relief)*.41) * uFinish.y;
+float crust = smoothstep(.23,.6,field.r*.46 + mottling + (.52-relief)*.68)*(1.-worn*.78);
+float water = smoothstep(.37,.56,field.b*.66 - mottling*1.21 + (.52-relief)*.41) * uFinish.y;
 float pores = uFinish.x * (1.+crust*.44-worn*.36-water*.78) * closeUp;
 vec3 tone = mix(vec3(1.),uThreshold/max(diffuse,vec3(.001)),smoothstep(.0,.78,field.a));
 tone *= mix(vec3(1.),uDeposit,min(1.,crust*.88+edge*.47));
-tone *= (.92 + .28*worn + .43*mottling + grit*pores*.92)
+tone *= (.92 + .37*worn + .38*mottling + grit*pores*1.14)
       * (1.-.47*edge) * (1.-.69*contact) * (1.-.26*water);
 diffuseColor.rgb *= tone * (.38+.7*smoothstep(.17,.73,relief));
 `;

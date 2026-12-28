@@ -14,6 +14,9 @@ export type SeamMode = "none" | "mirror" | "edge-blend";
 
 /** One texture repeat spans about 1.6 world cells, avoiding a stamped tile grid. */
 export const DUNGEON_SURFACE_WORLD_UV_SCALE = 0.62;
+// The 512px floor needs twice the repeats of the 1024px masonry. Match
+// the horizontal course scale (0.62 × 0.62) at about 165 texels per metre.
+export const FLOOR_UV_SCALE = 0.77;
 
 /** ShaderProgramMode factory id for the dungeon surface treatment. */
 export const DUNGEON_SURFACE_SHADER_FACTORY_ID = "dungeon-surface";
@@ -466,6 +469,7 @@ export function enableDungeonSurfaceShaderGlsl(
   if (material.userData.dungeonSurfaceShader) return;
   material.userData.dungeonSurfaceShader = true;
   material.userData.dungeonSurfaceShaderMode = "glsl";
+  const uvScale = (floorWear ? FLOOR_UV_SCALE : DUNGEON_SURFACE_WORLD_UV_SCALE).toFixed(2);
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -508,19 +512,19 @@ varying vec3 vBfWorldNormal;
         "#include <uv_vertex>",
         /* glsl */ `#include <uv_vertex>
 #ifdef USE_MAP
-	vMapUv = ( vMapUv + aTileUvOffset ) * ${DUNGEON_SURFACE_WORLD_UV_SCALE.toFixed(2)};
+	vMapUv = ( vMapUv + aTileUvOffset ) * ${uvScale};
 #endif
 #ifdef USE_NORMALMAP
-	vNormalMapUv = ( vNormalMapUv + aTileUvOffset ) * ${DUNGEON_SURFACE_WORLD_UV_SCALE.toFixed(2)};
+	vNormalMapUv = ( vNormalMapUv + aTileUvOffset ) * ${uvScale};
 #endif
 #ifdef USE_ROUGHNESSMAP
-	vRoughnessMapUv = ( vRoughnessMapUv + aTileUvOffset ) * ${DUNGEON_SURFACE_WORLD_UV_SCALE.toFixed(2)};
+	vRoughnessMapUv = ( vRoughnessMapUv + aTileUvOffset ) * ${uvScale};
 #endif
 #ifdef USE_METALNESSMAP
-	vMetalnessMapUv = ( vMetalnessMapUv + aTileUvOffset ) * ${DUNGEON_SURFACE_WORLD_UV_SCALE.toFixed(2)};
+	vMetalnessMapUv = ( vMetalnessMapUv + aTileUvOffset ) * ${uvScale};
 #endif
 #ifdef USE_AOMAP
-	vAoMapUv = ( vAoMapUv + aTileUvOffset ) * ${DUNGEON_SURFACE_WORLD_UV_SCALE.toFixed(2)};
+	vAoMapUv = ( vAoMapUv + aTileUvOffset ) * ${uvScale};
 #endif
 `,
       );

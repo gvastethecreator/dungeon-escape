@@ -788,7 +788,7 @@ export class DungeonWorld {
     try {
       if (this.activeFloorRuntime) {
         this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
-        this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize);
+        this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
       }
       this.buildResidentEnemyRuntime(dungeon);
       this.itemMotion.clear();

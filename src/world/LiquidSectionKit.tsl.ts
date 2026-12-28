@@ -1,4 +1,4 @@
-import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { FLOOR_UV_SCALE } from "./TextureTreatment";
 import type * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
@@ -68,7 +68,7 @@ export function createLiquidMaterialTsl(
     const hand = uniform(motion.hand),
       lamp = uniform(motion.lamp);
     const room = attribute("liquidRoom", "vec4");
-    const address = attribute("liquidTile", "vec2").add(cell).mul(DUNGEON_SURFACE_WORLD_UV_SCALE);
+    const address = attribute("liquidTile", "vec2").add(cell).mul(FLOOR_UV_SCALE);
     const gaze = p.sub(cameraPosition.xz),
       range = gaze.length(),
       dir = gaze.div(range.max(0.001));

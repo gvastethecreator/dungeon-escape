@@ -47,6 +47,7 @@ import { registerTslBuilder } from "../systems/TslMaterialModules";
 import {
   DUNGEON_SURFACE_SHADER_FACTORY_ID,
   DUNGEON_SURFACE_WORLD_UV_SCALE,
+  FLOOR_UV_SCALE,
 } from "./TextureTreatment";
 
 const DUNGEON_SURFACE_TSL_CACHE_KEY = "dungeon-surface-tsl-v2";
@@ -198,26 +199,29 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
 function floorResponse(material: MeshStandardNodeMaterial, wear: FloorWear) {
   const p = positionWorld.xz;
   const field = texture(wear.mask, p.mul(uniform(wear.scale)).add(0.5));
-  const grain = texture(wear.grain, p.mul(vec2(0.47, -0.47)));
-  const stone = texture(wear.grain, vec2(dot(p, vec2(0.11, -0.074)), dot(p, vec2(0.074, 0.11)))).a;
+  const rock = texture(wear.grain, vec2(dot(p, vec2(0.11, -0.074)), dot(p, vec2(0.074, 0.11)))).a;
   const finish = uniform(wear.finish);
+  const grain = texture(
+    wear.grain,
+    vec2(p.x, p.y.negate().div(finish.w)).mul(0.51).add(rock.mul(0.15)),
+  );
   const closeUp = smoothstep(2.6, 9.5, positionView.z.negate()).oneMinus();
-  const address = uv().add(attribute("aTileUvOffset", "vec2")).mul(DUNGEON_SURFACE_WORLD_UV_SCALE);
+  const address = uv().add(attribute("aTileUvOffset", "vec2")).mul(FLOOR_UV_SCALE);
   const relief = Fn(() => (material.aoMap ? texture(material.aoMap, address).r : float(0.52)))();
-  const grit = grain.b.sub(0.5);
-  const mottling = stone.sub(0.5).mul(0.71).add(grain.a.sub(0.5).mul(0.48)).add(grit.mul(0.42));
-  const edge = smoothstep(0.02, 0.89, field.r.add(mottling.mul(0.49)));
+  const grit = grain.b.sub(grain.a.mul(0.83)).sub(0.085);
+  const mottling = rock.sub(0.5).mul(0.86).add(grain.a.sub(0.5).mul(0.55)).add(grit.mul(0.67));
+  const edge = smoothstep(0.02, 0.89, field.r.add(mottling.mul(0.69)));
   const contact = smoothstep(0.68, 1, field.r);
   const worn = smoothstep(0.03, 0.87, field.g.add(mottling.mul(0.62))).mul(edge.oneMinus());
   const crust = smoothstep(
     0.23,
     0.6,
-    field.r.mul(0.46).add(mottling).add(float(0.52).sub(relief).mul(0.51)),
+    field.r.mul(0.46).add(mottling).add(float(0.52).sub(relief).mul(0.68)),
   ).mul(worn.mul(0.78).oneMinus());
   const water = smoothstep(
     0.37,
     0.56,
-    field.b.mul(0.66).sub(mottling).add(float(0.52).sub(relief).mul(0.41)),
+    field.b.mul(0.66).sub(mottling.mul(1.21)).add(float(0.52).sub(relief).mul(0.41)),
   ).mul(finish.y);
   const pores = finish.x
     .mul(crust.mul(0.44).add(1).sub(worn.mul(0.36)).sub(water.mul(0.78)))
@@ -228,7 +232,7 @@ function floorResponse(material: MeshStandardNodeMaterial, wear: FloorWear) {
     smoothstep(0, 0.78, field.a),
   )
     .mul(mix(vec3(1), uniform(wear.deposit), min(1, crust.mul(0.88).add(edge.mul(0.47)))))
-    .mul(worn.mul(0.28).add(0.92).add(mottling.mul(0.43)).add(grit.mul(pores).mul(0.92)))
+    .mul(worn.mul(0.37).add(0.92).add(mottling.mul(0.38)).add(grit.mul(pores).mul(1.14)))
     .mul(edge.mul(0.47).oneMinus())
     .mul(contact.mul(0.69).oneMinus())
     .mul(water.mul(0.26).oneMinus())
@@ -277,7 +281,7 @@ export function enableDungeonSurfaceShaderTsl(
   material.userData.dungeonSurfaceShaderMode = "tsl";
 
   const tileUvOffset = attribute("aTileUvOffset", "vec2" as const);
-  const uvScale = float(DUNGEON_SURFACE_WORLD_UV_SCALE);
+  const uvScale = float(floorWear ? FLOOR_UV_SCALE : DUNGEON_SURFACE_WORLD_UV_SCALE);
 
   // Match GLSL: (mapUv + aTileUvOffset) * world scale on map/normal/rough/metal/ao.
   // Missing `aTileUvOffset` generates a vec2(0) constant in r185 AttributeNode.
