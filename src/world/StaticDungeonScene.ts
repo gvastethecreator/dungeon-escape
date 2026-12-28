@@ -2536,9 +2536,16 @@ export class StaticDungeonScene {
       : floorPlan?.light.mode === "classic"
         ? floorPlan.light.torchTarget
         : Math.max(10, Math.round((12 + dungeon.rooms.length * 0.7) * this.decorDensity));
+    // A sconce can share the wall beside a doorway, never the floor
+    // reserved for its frame. Keep the seeded order of the other seats.
+    const frames = new Set(
+      (floorPlan?.doorways ?? dungeon.topology?.doorways ?? []).map(
+        ({ cell }) => cell.y * dungeon.width + cell.x,
+      ),
+    );
     const torches = selectTorchSeats(
       dungeon,
-      candidates,
+      candidates.filter(({ floor }) => !frames.has(floor.y * dungeon.width + floor.x)),
       floorPlan?.objectives ?? [],
       target,
       takeable,

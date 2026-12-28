@@ -386,11 +386,13 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
     minimap: { doors: 18, fires: 13, hazards: 4, keys: 4, pickups: 15 },
   },
 ];
+// The routed sconces leave every door frame free. The signatures also
+// include the lantern flames and their detail transforms on each floor.
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
-  "4a93a432",
-  "341b6ac4",
-  "aa604677",
-  "3b7683cd",
+  "68c34359",
+  "d58d565b",
+  "42ddf5b1",
+  "4f03b8a4",
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
