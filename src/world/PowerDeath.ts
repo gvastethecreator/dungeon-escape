@@ -1,3 +1,4 @@
+import { ThrownPose } from "./BodyTurn";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { CreatureReaction } from "./PowerReactions";
@@ -16,6 +17,9 @@ export const FOREGROUND_RADIUS = 4.6;
 // the airborne pose, not the position at which the phoenix wave found it.
 export class PowerDeath {
   readonly pose = new THREE.Matrix4();
+  private readonly turn = new ThrownPose();
+  width = 1;
+  height = 1;
   readonly frame = new THREE.Vector4();
   readonly center = new THREE.Vector3();
   cause?: Cause;
@@ -36,6 +40,15 @@ export class PowerDeath {
     const cell = a.batch.geometry.getAttribute("aEnemyAtlasFrame");
     this.frame.set(cell.getX(i), cell.getY(i), cell.getZ(i), cell.getW(i));
     this.cause = cause;
+    this.width = this.height = 1;
+    const cross = fx.dx * Math.cos(a.yaw) - fx.dz * Math.sin(a.yaw);
+    const side = Math.abs(cross) > 0.08 ? Math.sign(cross) : fx.sign;
+    this.turn.capture(
+      a,
+      cause === "fire" || fx.frozen
+        ? 0
+        : (side * fx.weight * (cause === "brand" ? 8 : 16)) / Math.max(1, a.baseScale.y * 0.62),
+    );
     this.ice = fx.frozen;
     this.ceiling = room.height;
     this.age = -1;
@@ -80,6 +93,8 @@ export class PowerDeath {
     }
     const cut = cause === "brand",
       fire = cause === "fire";
+    if (!world.reducedMotion && !fire)
+      this.turn.advance(Math.min(t, cut ? 0.217 : 0.105), this.frame, this);
     const hit = fire ? 0 : cut ? 0.097 : 0.124;
     this.light = ease(t, hit - 0.105, hit + 0.01) * (1 - ease(t, hit + 0.17, fire ? 1.28 : 1.13));
     const a = fx.actor;

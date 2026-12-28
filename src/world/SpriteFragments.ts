@@ -101,7 +101,7 @@ export class SpriteFragments {
     const heat = motion * clearance;
     const height = Math.hypot(m[4], m[5], m[6]),
       width = Math.hypot(m[0], m[1], m[2]);
-    const radius = Math.min(1.65, Math.max(0.65, height));
+    const radius = Math.min(1.65, Math.max(0.65, height * d.height));
     const faceX = m[8],
       faceZ = m[10];
     const roll = Math.atan2(m[1] * height, m[5] * width);
@@ -128,8 +128,8 @@ export class SpriteFragments {
           ? (u - 0.5) * 0.82
           : (u - 0.5) * (1.47 + q * 1.61) + 0.32 * (q - 0.5);
       const side = radius * spread * speed * (1 - Math.exp(-6 * age));
-      const dx = u - 0.5,
-        dy = v - 0.5;
+      const dx = (u - 0.5) * d.width,
+        dy = (v - 0.5) * d.height;
       const cx = d.center.x + dx * m[0] + dy * m[4] + fx.dx * throwDistance + fx.dz * side;
       const cz = d.center.z + dx * m[2] + dy * m[6] + fx.dz * throwDistance - fx.dx * side;
       const lift = fire ? 1.7 + q * 3.3 : cut ? 0.98 * band + 1.18 : 1.76 + 3.11 * v + 2.3 * q;
@@ -155,8 +155,8 @@ export class SpriteFragments {
       const base = (1 - collapse) * (fire ? 0.048 : 1.05 + 0.45 * open);
       for (let k = 0; k < perPiece; k++) {
         const p = k < 4 ? rim[k]! : tile;
-        const x = (p.u - u) * width * scale,
-          h = (p.v - v) * height * scale;
+        const x = (p.u - u) * width * d.width * scale,
+          h = (p.v - v) * height * d.height * scale;
         const across = x * ca - h * sa,
           vertical = x * sa + h * ca;
         const bulge = k < 4 ? 0 : k === 4 ? depth : -depth;

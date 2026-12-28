@@ -932,6 +932,7 @@ export class ShotgunBlastVfx {
         this.puff(impact, 5, close ? 0.24 : 0.38, 0, stuff.bright);
       if (impact.actor && room) {
         const kind = media.indexOf(stuff);
+        const lever = d * (forward.z * outward.x - forward.x * outward.z);
         const launch = this.impactAxis
           .copy(outward)
           .lerp(forward, 0.45)
@@ -943,7 +944,7 @@ export class ShotgunBlastVfx {
           room,
           d,
           bodies - 1,
-          Math.sign(side),
+          Math.sign(Math.abs(lever) > 0.03 ? lever : side),
           !!reduced,
           kind,
           stuff.bright,
