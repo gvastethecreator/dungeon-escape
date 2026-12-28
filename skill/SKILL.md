@@ -7,6 +7,21 @@ description: Bake eight animated views from a rig or a textured GLB for Dungeon 
 
 This draft runs in the Dungeon Escape clone. Use Blender in background mode. See the renderer comparison below before considering a viewer that imports only static meshes. Keep the originals and the large masters outside the runtime package.
 
+## Build the ten painted biome atlases
+
+These are hybrid sprites. The baker uses the local painted parts and the poses already rendered for Ancient. It does not produce a 3D model for each variant. Use the original front sheets as input and the current Ancient atlas and landmarks as pose masters. Start with Molten, then run the same command for the other names. Append `--preview` for a contact sheet without the pack.
+
+```powershell
+$root = '.scratch/painted-enemies'
+New-Item -ItemType Directory -Path $root -Force
+git archive -o "$root/fronts.tar" 1ab20a09 public/assets/sprites/enemies-v8/biomes 'public/assets/textures/relief/*-enemies.webp'
+tar -xf "$root/fronts.tar" -C $root
+python -B skill/biome_turns.py "$root/public/assets" "$root/out" molten
+python -B skill/biome_turns.py "$root/public/assets" "$root/out" ash backrooms frost fungal grim iron obsidian sunken verdant
+```
+
+Compare `<biome>-check.png` with the original front. Check a turn in motion before accepting the result. Install the two WebPs under the matching paths in `public/assets` and the matching `<biome>-eyes.json` in `src/world` together. Format the eye files with the project formatter. Keep the 640 × 3520 front strip and its relief pixel-exact. The other columns contain 144 px cells in pose order, seven angles each for six steps, windup and contact. The relief uses half resolution. The game takes the movement and attack timing from `BiomeTurns.ts`.
+
 ## Bake the eleven-creature Ancient atlas
 
 Start from the 640 × 3520 drawing for colours and poses, the approved eleven-creature floor for the protected fronts, and both pilot masters for the seven other directions. Run the pilot bake below first when their cropped WebPs and manifests are missing. Use the same Blender and Python environment described below and a fresh output folder. Set `$models` to the local folder containing `<kind>/model.glb` in Y-up, +Z-forward coordinates. Check for an indexed primitive with packed position and UV accessors before reusing this reader.

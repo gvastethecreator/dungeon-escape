@@ -2,21 +2,37 @@ import { stride, type TurnFrame, type TurnSet } from "./AncientTurns";
 import { eyeLayout } from "./EnemyEyes";
 import type { EnemyRosterKind } from "./EnemySpriteAtlas";
 import type { DungeonMoodId } from "../systems/DungeonMood";
+import ash from "./ash-eyes.json";
+import backrooms from "./backrooms-eyes.json";
+import frost from "./frost-eyes.json";
+import fungal from "./fungal-eyes.json";
+import grim from "./grim-eyes.json";
+import iron from "./iron-eyes.json";
 import molten from "./molten-eyes.json";
+import obsidian from "./obsidian-eyes.json";
+import sunken from "./sunken-eyes.json";
+import verdant from "./verdant-eyes.json";
 
-const landmarks: Partial<Record<DungeonMoodId, number[][][]>> = { molten };
+type PaintedMood = Exclude<DungeonMoodId, "ancient">;
+const landmarks: Record<PaintedMood, number[][][]> = {
+  ash,
+  backrooms,
+  frost,
+  fungal,
+  grim,
+  iron,
+  molten,
+  obsidian,
+  sunken,
+  verdant,
+};
 const cell = 144;
 const columns = 24;
 
 // The first 640 columns retain the exact four drawn steps and strikes, including
 // their original eye positions. Seven full-height projections follow each pose.
-export function biomeTurns(
-  mood: DungeonMoodId,
-  kind: EnemyRosterKind,
-  row: number,
-): TurnSet | undefined {
-  const marks = landmarks[mood]?.[row];
-  if (!marks) return;
+export function biomeTurns(mood: PaintedMood, kind: EnemyRosterKind, row: number): TurnSet {
+  const marks = landmarks[mood][row]!;
   const eyes = eyeLayout(mood, kind);
   function strip(front: number[], poses: number[]): TurnFrame[] {
     return Array.from({ length: 8 * front.length }, (_, i) => {
@@ -38,7 +54,7 @@ export function biomeTurns(
       const pose = poses[i >> 3]!;
       const slot = (row * 8 + pose) * 7 + view - 1;
       const index = view <= 2 ? view - 1 : view - 4;
-      const pair = view >= 3 && view <= 5 ? undefined : marks![pose * 4 + index];
+      const pair = view >= 3 && view <= 5 ? undefined : marks[pose * 4 + index];
       return {
         view,
         x: 640 + (slot % columns) * cell,

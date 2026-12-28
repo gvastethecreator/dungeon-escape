@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
 import json
 import runpy
 import statistics
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -134,16 +134,8 @@ def build_catalog() -> dict[str, Any]:
         atlas_path = ATLAS_ROOT / f"{biome}-enemies.webp"
         with Image.open(atlas_path) as opened_atlas:
             atlas = opened_atlas.convert("RGBA")
-        if biome == "ancient":
-            if atlas.size != TURNS["SIZE"]:
-                raise ValueError(f"Ancient: unexpected atlas size {atlas.size}")
-            rows_per_enemy = 0
-        else:
-            if atlas.width != len(range(4)) * RUNTIME_CELL:
-                raise ValueError(f"{biome}: unexpected atlas width {atlas.width}")
-            rows_per_enemy = atlas.height // (len(ENEMIES) * RUNTIME_CELL)
-            if rows_per_enemy not in (1, 2) or atlas.height != len(ENEMIES) * rows_per_enemy * RUNTIME_CELL:
-                raise ValueError(f"{biome}: unexpected atlas height {atlas.height}")
+        if atlas.size != TURNS["SIZE"]:
+            raise ValueError(f"{biome}: unexpected atlas size {atlas.size}")
 
         for enemy_index, enemy in enumerate(ENEMIES):
             key = f"{biome}/{enemy}"
@@ -154,7 +146,7 @@ def build_catalog() -> dict[str, Any]:
             source_bounds, _ = source_foreground(source)
             width, height = body_size(enemy, source_bounds, source.size)
 
-            idle_row = enemy_index * rows_per_enemy
+            idle_row = enemy_index * 2
             if biome == "ancient":
                 x, y, w, h = TURNS["slot"](enemy_index * 23 + 16, 0)
                 placement = {"rect": [x, y, w, h]}
@@ -236,9 +228,9 @@ def render_typescript() -> str:
         with Image.open(ATLAS_ROOT / f"{biome}-enemies.webp") as source:
             alpha = source.convert("RGBA").getchannel("A").point(lambda a: 255 if a >= 36 else 0)
         ancient = biome == "ancient"
-        expected = TURNS["SIZE"] if ancient else (4 * RUNTIME_CELL, len(ENEMIES) * 2 * RUNTIME_CELL)
+        expected = TURNS["SIZE"]
         if alpha.size != expected:
-            raise ValueError(f"{biome}: expected four movement and four attack frames")
+            raise ValueError(f"{biome}: unexpected directional atlas size")
         for row, enemy in enumerate(ENEMIES):
             heights, bottom = [], []
             if ancient:

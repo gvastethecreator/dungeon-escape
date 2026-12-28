@@ -1,4 +1,4 @@
-import { ANCIENT_SIZE, viewWidth } from "./AncientTurns";
+import { TURN_ATLAS_SIZE, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { ShotgunRoom } from "./ShotgunSurface";
@@ -161,10 +161,10 @@ export class ShotgunFragments {
       const death = actor.deathFrame;
       if (death)
         p.uv.set(
-          death.x / ANCIENT_SIZE[0],
-          1 - (death.y + death.h) / ANCIENT_SIZE[1],
-          death.w / ANCIENT_SIZE[0],
-          death.h / ANCIENT_SIZE[1],
+          death.x / TURN_ATLAS_SIZE[0],
+          1 - (death.y + death.h) / TURN_ATLAS_SIZE[1],
+          death.w / TURN_ATLAS_SIZE[0],
+          death.h / TURN_ATLAS_SIZE[1],
         );
       else p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
       p.part = i;

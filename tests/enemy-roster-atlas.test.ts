@@ -76,13 +76,7 @@ describe("enemy atlas runtime contract", () => {
       for (const kind of ENEMY_ROSTER) {
         expect(animations[kind].src).toBe(src);
         expect(animations[kind].frames).toHaveLength(moodId === "ancient" ? 6 : 4);
-        expect(animations[kind].size).toEqual(
-          moodId === "ancient"
-            ? [4096, 4096]
-            : enemyAtlasUsesAttackRows(moodId)
-              ? [640, 3520]
-              : [640, 1760],
-        );
+        expect(animations[kind].size).toEqual([4096, 4096]);
       }
       const file = Bun.file(new URL(`../public${src}`, import.meta.url));
       expect(await file.exists()).toBe(true);
@@ -95,33 +89,33 @@ describe("enemy atlas runtime contract", () => {
       expect(enemyAtlasUsesAttackRows(moodId)).toBe(true);
       const sets = enemyAnimationSetsForMood(moodId);
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
+        const { movement, attack } = sets[kind];
+        expect(movement.size).toEqual([4096, 4096]);
+        expect(attack?.loop).toBe(false);
+        expect(attack?.fps).toBe(16);
+        const turns = movement.turns!;
+        expect(turns.attack).toHaveLength(48);
+        expect(turns.idle).toHaveLength(96);
+        expect(turns.death).toHaveLength(8);
+        expect(turns.hit).toHaveLength(24);
+        expect(turns.move).toHaveLength(48);
+        for (const cell of [
+          ...turns.attack,
+          ...turns.move,
+          ...turns.idle,
+          ...turns.hit,
+          ...turns.death,
+        ]) {
+          expect(cell.x + cell.w).toBeLessThanOrEqual(4096);
+          expect(cell.y + cell.h).toBeLessThanOrEqual(4096);
+          if (moodId === "ancient" && cell.view === 0 && (!turns.death.includes(cell) || index < 2))
+            expect(cell.eyes).toHaveLength(kind === "spider" ? 8 : 4);
+          if (cell.eyes) for (const pos of cell.eyes) expect(pos >= 0 && pos < 160).toBe(true);
+          if (cell.view >= 3 && cell.view <= 5) expect(cell.eyes).toBeUndefined();
+        }
         if (moodId === "ancient") {
-          const { movement, attack } = sets[kind];
-          expect(movement.size).toEqual([4096, 4096]);
           expect(attack?.frames).toHaveLength(6);
-          expect(attack?.loop).toBe(false);
           expect(movement.fps).toBe(12);
-          expect(attack?.fps).toBe(16);
-          const turns = movement.turns!;
-          expect(turns.attack).toHaveLength(48);
-          expect(turns.idle).toHaveLength(96);
-          expect(turns.death).toHaveLength(8);
-          expect(turns.hit).toHaveLength(24);
-          expect(turns.move).toHaveLength(48);
-          for (const cell of [
-            ...turns.attack,
-            ...turns.move,
-            ...turns.idle,
-            ...turns.hit,
-            ...turns.death,
-          ]) {
-            expect(cell.x + cell.w).toBeLessThanOrEqual(4096);
-            expect(cell.y + cell.h).toBeLessThanOrEqual(4096);
-            if (cell.view === 0 && (!turns.death.includes(cell) || index < 2))
-              expect(cell.eyes).toHaveLength(kind === "spider" ? 8 : 4);
-            if (cell.eyes) for (const pos of cell.eyes) expect(pos >= 0 && pos < 160).toBe(true);
-            if (cell.view >= 3 && cell.view <= 5) expect(cell.eyes).toBeUndefined();
-          }
           for (const [strip, frames] of [
             [turns.move, movement.frames],
             [turns.attack, attack!.frames],
@@ -132,11 +126,16 @@ describe("enemy atlas runtime contract", () => {
           }
           continue;
         }
-        expect(sets[kind].movement.size).toEqual([640, 3520]);
+        for (const strip of [turns.move, turns.attack]) {
+          for (let view = 0; view < 8; view++) {
+            const frames = strip.filter((cell) => cell.view === view);
+            expect(frames).toHaveLength(6);
+            expect(new Set(frames.map(({ x, y }) => x + y * 4096)).size).toBeGreaterThan(1);
+          }
+        }
         expect(sets[kind].movement.frames[0]?.y).toBe(index * 320);
         expect(sets[kind].attack?.frames).toHaveLength(4);
         expect(sets[kind].attack?.frames[0]?.y).toBe(index * 320 + 160);
-        expect(sets[kind].attack?.loop).toBe(false);
       }
     }
   });

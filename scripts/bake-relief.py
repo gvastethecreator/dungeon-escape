@@ -190,18 +190,12 @@ def atlas(src, size, family):
     image = Image.open(src).convert("RGBA")
     image.thumbnail(size, Image.Resampling.BOX)
     a = np.asarray(image) / 255
-    step = {"enemies": 80, "props": 128, "items": 222}[family]
+    step = {"props": 128, "items": 222}[family]
     packed = np.empty_like(a)
     for y in range(0, len(a), step if family != "items" else len(a)):
         for x in range(0, a.shape[1], step):
             region = np.s_[y:y+step, x:x+step]
-            # Slime, spiders and spectral shrouds have distinct cross sections.
-            if family == "enemies":
-                kind = y // (step * 2)
-                radius = {2: 13, 7: 6, 8: 14, 9: 15}.get(kind, 10)
-                strength = 2.3 if kind in (2, 9) else 4.1
-            else:
-                radius, strength = (11, 2.4) if family == "props" else (22, 4)
+            radius, strength = (11, 2.4) if family == "props" else (22, 4)
             packed[region] = relief(a[region], radius, strength)
     save(ASSETS / "textures/relief" / src.name, packed)
 
@@ -213,9 +207,7 @@ if __name__ == "__main__":
             raise ValueError(biome)
         for name in ("floor", "wall", "ceiling", "door"):
             surface(ASSETS / "textures/biomes" / biome, name)
-        # Ancient mixes two sprite sizes. skill/floor.py writes relief alongside colour.
-        if biome != "ancient":
-            atlas(ASSETS / f"sprites/enemies-v8/biomes/{biome}-enemies.webp", (320, 1760), "enemies")
+        # Enemy bakers write relief alongside colour using their packed rectangles.
         atlas(ASSETS / f"sprites/biome-props-v2/{biome}-props.webp", (896, 512), "props")
     if not sys.argv[1:]:
         atlas(ASSETS / "sprites/iron-ash-items.webp", (887, 443), "items")

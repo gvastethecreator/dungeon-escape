@@ -5,7 +5,7 @@ import type {
   EnemyRosterKind,
 } from "./EnemySpriteAtlas";
 
-export const ANCIENT_SIZE = [4096, 4096] as const;
+export const TURN_ATLAS_SIZE = [4096, 4096] as const;
 const sector = Math.PI / 4;
 const deadZone = sector / 2 + Math.PI / 24;
 export function viewFromBearing(bearing: number, prev = Math.round(bearing / sector) & 7): number {
@@ -77,7 +77,7 @@ export function frontStrip(src: string, turns: TurnSet, attack: boolean): EnemyA
   return {
     src,
     turns,
-    size: ANCIENT_SIZE,
+    size: TURN_ATLAS_SIZE,
     frames: (attack ? turns.attack : turns.move)
       .filter((f) => f.view === 0)
       .map(({ x, y, w, h }) => ({ x, y, w, h })),

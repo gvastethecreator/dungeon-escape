@@ -31,7 +31,6 @@ CELL = 160
 COLS = 4
 ROWS = 11
 BASE_SHEET_SIZE = (COLS * CELL, ROWS * CELL)
-ANIMATED_SHEET_SIZE = (COLS * CELL, ROWS * CELL * 2)
 ANIMATION_STATES = ("movement", "attack")
 
 
@@ -137,6 +136,15 @@ def frame_groups(atlas, mood, row):
             ],
         )
 
+        first, count = (0, 6) if index == 0 else (6, 2)
+        for side in range(7):
+            frames = []
+            for pose in range(first, first + count):
+                slot = (row * 8 + pose) * 7 + side
+                left, top = 640 + slot % 24 * 144, slot // 24 * 144
+                frames.append(TURNS["region"](atlas, left, top, 144, 144))
+            yield f"{state} {45 * (side + 1)}°", frames
+
 
 def write_background_review(
     atlas: Image.Image, mood: str, roster: list[str], destination: Path
@@ -233,7 +241,7 @@ def main() -> int:
             atlas = loaded.convert("RGBA")
         if loaded.mode != "RGBA":
             issues.append(f"{mood}: expected RGBA, got {loaded.mode}")
-        expected = TURNS["SIZE"] if mood == "ancient" else ANIMATED_SHEET_SIZE
+        expected = TURNS["SIZE"]
         if atlas.size != expected:
             issues.append(f"{mood}: expected {expected}, got {atlas.size}")
             continue

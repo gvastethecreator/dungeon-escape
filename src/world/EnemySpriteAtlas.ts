@@ -1,5 +1,5 @@
 import { biomeTurns } from "./BiomeTurns";
-import { ANCIENT_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
+import { TURN_ATLAS_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { listDungeonMoodIds, parseDungeonMoodId } from "../systems/DungeonMood";
 
@@ -53,9 +53,6 @@ export const ENEMY_ATLAS_SRC = "/assets/sprites/enemies-v8/iron-ash-enemies-v8.w
 export const ENEMY_ATLAS_SIZE = [640, 1760] as const;
 export const ENEMY_CELL_SIZE = 160;
 const ENEMY_ANIMATION_FPS = 8;
-/** Biomes with interleaved movement+attack rows (11 enemies × 2 rows × 160). */
-const ANIMATED_ATLAS_SIZE = [640, 3520] as const;
-const ANIMATED_BIOMES = new Set<DungeonMoodId>(listDungeonMoodIds());
 const ANIMATED_MOVEMENT_FPS: Record<EnemyRosterKind, number> = {
   carrion: 8,
   goblin: 8,
@@ -69,23 +66,8 @@ const ANIMATED_MOVEMENT_FPS: Record<EnemyRosterKind, number> = {
   "white-eyed-shadow": 8,
   "carrion-stalker": 8,
 };
-const ANIMATED_ATTACK_FPS: Record<EnemyRosterKind, number> = {
-  carrion: 10,
-  goblin: 10,
-  ghost: 10,
-  ratling: 10,
-  husk: 10,
-  imp: 10,
-  "zombie-orc": 9,
-  spider: 10,
-  "bone-slime": 10,
-  "white-eyed-shadow": 10,
-  "carrion-stalker": 10,
-};
-
 export function enemyAtlasUsesAttackRows(moodId: DungeonMoodId | string): boolean {
-  const id = parseDungeonMoodId(moodId);
-  return id !== null && ANIMATED_BIOMES.has(id);
+  return parseDungeonMoodId(moodId) !== null;
 }
 
 export function enemyAtlasSrcForMood(moodId: DungeonMoodId | string): string {
@@ -128,38 +110,11 @@ function buildEnemyAnimations(src: string): Record<EnemyRosterKind, EnemyAnimati
   };
 }
 
-function atlasRowAnimation(
-  row: number,
-  src: string,
-  size: readonly [number, number],
-  fps: number,
-  loop: boolean,
-): EnemyAnimationDefinition {
-  return {
-    src,
-    size,
-    frames: [0, 1, 2, 3].map((column) => ({
-      x: column * ENEMY_CELL_SIZE,
-      y: row * ENEMY_CELL_SIZE,
-      w: ENEMY_CELL_SIZE,
-      h: ENEMY_CELL_SIZE,
-    })),
-    fps,
-    loop,
-  };
-}
-
 function buildEnemyAnimationSets(
   moodId: DungeonMoodId | string,
 ): Record<EnemyRosterKind, EnemyAnimationSet> {
   const id = parseDungeonMoodId(moodId) ?? "ash";
   const src = enemyAtlasSrcForMood(id);
-  if (!enemyAtlasUsesAttackRows(id)) {
-    const movement = buildEnemyAnimations(src);
-    return Object.fromEntries(
-      ENEMY_ROSTER.map((kind) => [kind, { movement: movement[kind] }]),
-    ) as Record<EnemyRosterKind, EnemyAnimationSet>;
-  }
   return Object.fromEntries(
     ENEMY_ROSTER.map((kind, index) => {
       if (id === "ancient") {
@@ -172,25 +127,17 @@ function buildEnemyAnimationSets(
           },
         ];
       }
-      const row = (strike: boolean) => {
-        const sheet = atlasRowAnimation(
-          index * 2 + Number(strike),
-          src,
-          ANIMATED_ATLAS_SIZE,
-          (strike ? ANIMATED_ATTACK_FPS : ANIMATED_MOVEMENT_FPS)[kind],
-          !strike,
-        );
-        sheet.kind = kind;
-        return sheet;
-      };
+      const turns = biomeTurns(id, kind, index);
+      const row = (strike: boolean) => ({
+        ...rowAnimation(index * 2 + Number(strike), src),
+        kind,
+        turns,
+        size: TURN_ATLAS_SIZE,
+        fps: strike ? 16 : ANIMATED_MOVEMENT_FPS[kind],
+        loop: !strike,
+      });
       const movement = row(false);
       const attack = row(true);
-      const turns = biomeTurns(id, kind, index);
-      if (turns) {
-        movement.size = attack.size = ANCIENT_SIZE;
-        movement.turns = attack.turns = turns;
-        attack.fps = 16;
-      }
       return [kind, { movement, attack }];
     }),
   ) as Record<EnemyRosterKind, EnemyAnimationSet>;

@@ -118,11 +118,7 @@ describe("professional world kit", () => {
         expect(frames.map(({ y }) => y)).toEqual(
           Array.from({ length: 4 }, () => expectedRow * 160),
         );
-        // Completed animation packages own movement + attack rows. Pending
-        // biomes keep the canonical movement-only sheet dimensions.
-        expect(animations[kind].size).toEqual(
-          enemyAtlasUsesAttackRows(moodId) ? [640, 3520] : ENEMY_ANIMATIONS[kind].size,
-        );
+        expect(animations[kind].size).toEqual([4096, 4096]);
       }
     }
   });
