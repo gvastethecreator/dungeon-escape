@@ -1902,6 +1902,7 @@ export class DungeonWorld {
       this.enemies,
       this,
       player,
+      this.shotRoom,
     );
   }
 

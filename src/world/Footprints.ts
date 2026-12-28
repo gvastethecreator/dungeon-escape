@@ -1,3 +1,4 @@
+import { shotSurface, type ShotgunRoom } from "./ShotgunSurface";
 import * as THREE from "three";
 
 // Strip colours come from a fixed palette. Linearize each swatch once.
@@ -249,55 +250,78 @@ export class Footprints {
     }
   }
 
-  // The attack itself hides the middle of the floor under a low monster.
-  // Draw short, lifted tips on both flanks. Only the leading foot scuffs.
-  strike(x: number, z: number, yaw: number, scale: number, side: number, t: number) {
+  private readonly toe = new THREE.Vector3();
+  private readonly ray = new THREE.Vector3();
+  private readonly normal = new THREE.Vector3();
+
+  // At eye level the bottom of the frame cuts off the attacker's feet.
+  // Let the reflection rake back over the visible paving, closing the
+  // fan as the player looks down. Clip the cuts at the first wall.
+  strike(
+    x: number,
+    z: number,
+    yaw: number,
+    scale: number,
+    side: number,
+    t: number,
+    pitch: number,
+    room?: ShotgunRoom,
+  ) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
-    const span = THREE.MathUtils.clamp(scale * 0.4, 0.43, 0.61);
-    const lift =
-      THREE.MathUtils.smoothstep(t, 0, 0.11) * (1 - THREE.MathUtils.smoothstep(t, 0.13, 0.72));
-    const edge = side * span;
-    this.scratch(x + c * edge - s * 0.44, z - s * edge - c * 0.44, yaw, t, side);
-    if (!lift) return;
-    for (let f = -1; f <= 1; f += 2) {
-      for (let j = 0; j < 3; j++) {
-        const off = f * (span + 0.095 * j);
-        const reach = -0.31 + j * 0.072;
-        const px = x + c * off + s * reach,
-          pz = z - s * off + c * reach;
-        const h = lift * (0.24 - 0.052 * j) * (side === f ? 1 : 0.78);
-        const dx = c * f * h * 0.64 - s * h * 0.19,
-          dz = -s * f * h * 0.64 - c * h * 0.19;
-        const w = h * 0.19;
-        this.strip(
-          px,
-          0.024,
-          pz,
-          px + dx * 0.37,
-          0.024 + h * 0.4,
-          pz + dz * 0.37,
-          c,
-          s,
-          w * 0.42,
-          w,
-          0xffb45e,
-          3.8 * lift,
-        );
-        this.strip(
-          px + dx * 0.37,
-          0.024 + h * 0.4,
-          pz + dz * 0.37,
-          px + dx,
-          0.024 + h,
-          pz + dz,
-          c,
-          s,
-          w,
-          0,
-          0xff5719,
-          2.6 * lift,
-        );
+    const span = THREE.MathUtils.clamp(scale * 0.38, 0.37, 0.56);
+    const shallow = 1 - THREE.MathUtils.smoothstep(-pitch, 0.06, 0.53);
+    const draw = THREE.MathUtils.smoothstep(t, 0, 0.115);
+    const heat = draw * (1 - THREE.MathUtils.smoothstep(t, 0.13, 0.91));
+    if (!heat) return;
+    this.toe.set(x, (room?.floor ?? 0) + 0.03, z);
+    for (let j = -1; j <= 1; j++) {
+      const length =
+        (1.38 + 1.48 * shallow) * (1 - 0.095 * Math.abs(j) + 0.058 * j) * (0.78 + 0.22 * draw);
+      let px = x,
+        pz = z,
+        last = 0;
+      for (let i = 1; i <= 9; i++) {
+        const u = i / 9;
+        const across =
+          side *
+          (span +
+            j * (0.09 + u * 0.105) +
+            u * (1.22 + 0.44 * shallow - 0.86 * u) +
+            0.019 * Math.sin(7.8 * i + 3 * j));
+        const qx = x + across * c - length * u * s,
+          qz = z - across * s - length * u * c;
+        if (room) {
+          this.ray.set(qx - x, 0, qz - z);
+          const distance = this.ray.length() + 0.09;
+          if (shotSurface(room, this.toe, this.ray.normalize(), distance, this.normal) <= distance)
+            break;
+        }
+        const width = Math.sin(Math.PI * u) * (0.038 + 0.011 * Math.sin(2.4 * i + j)) * heat;
+        const flare = heat * (0.8 + 2.5 * u) * (1 + 0.25 * Math.cos(18 * u + 7 * j));
+        this.strip(px, 0.018, pz, qx, 0.018, qz, c, s, last * 1.85, width * 1.85, 0x9e220b, flare);
+        this.strip(px, 0.021, pz, qx, 0.021, qz, c, s, last, width, 0xff601b, flare);
+        this.strip(px, 0.024, pz, qx, 0.024, qz, c, s, last * 0.48, width * 0.48, 0xffcf74, flare);
+        if (i === 6 + j) {
+          const h = heat * (0.17 - j * 0.048);
+          this.strip(
+            qx,
+            0.028,
+            qz,
+            qx + side * c * h * 0.59,
+            h,
+            qz - side * s * h * 0.59,
+            c,
+            s,
+            h * 0.17,
+            0,
+            0xff8a28,
+            flare,
+          );
+        }
+        last = width;
+        px = qx;
+        pz = qz;
       }
     }
   }

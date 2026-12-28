@@ -1,3 +1,4 @@
+import type { ShotgunRoom } from "./ShotgunSurface";
 import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { HeroAura } from "./HeroAura";
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
@@ -825,6 +826,8 @@ export class PowerMatter {
     actors: readonly Actor[],
     world: DungeonWorld,
     reduced: boolean,
+    pitch: number,
+    room?: ShotgunRoom,
   ) {
     if (
       !world.slowCurseRemaining &&
@@ -873,14 +876,38 @@ export class PowerMatter {
         const wind = a.attackPulse
           ? 0.065 + 0.12 * (1 - a.attackPulse) + 0.84 * (1 - smoothstep(0.04, 0.51, a.attackPulse))
           : (a.hunt?.gather ?? 0) * 0.11;
-        const direction = Math.atan2(viewer.x - x, viewer.z - z);
+        // Separate overlapping silhouettes even when the second creature
+        // has not started its wind-up yet. Both cuts fan away from the pair.
+        let dx = viewer.x - x,
+          dz = viewer.z - z;
+        let side = a.phase % 2 < 1 ? -1 : 1;
+        let nearest = 1.65 ** 2;
+        for (const other of actors) {
+          if (
+            other === a ||
+            other.defeated ||
+            other.phaseVisibility <= 0.3 ||
+            other.spawnReveal <= 0.5
+          )
+            continue;
+          const ox = other.position.x - x,
+            oz = other.position.z - z;
+          const d2 = ox * ox + oz * oz;
+          if (d2 >= nearest) continue;
+          nearest = d2;
+          dx = viewer.x - x - ox * 0.5;
+          dz = viewer.z - z - oz * 0.5;
+          side = Math.sign(oz * dx - ox * dz) || (a.phase < other.phase ? -1 : 1);
+        }
         this.ground.strike(
           x,
           z,
-          direction,
+          Math.atan2(dx, dz),
           a.baseScale.x,
-          a.phase % 2 < 1 ? -1 : 1,
+          side,
           reduced ? 0.2 : wind,
+          pitch,
+          room,
         );
       }
       const yaw = a.yaw,
@@ -1149,6 +1176,7 @@ export class PowerMatter {
     actors: readonly Actor[],
     world: DungeonWorld,
     player?: ControllerState,
+    room?: ShotgunRoom,
   ) {
     // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
@@ -1179,7 +1207,7 @@ export class PowerMatter {
     if (player && world.slowCurseRemaining) this.tether(player, world.slowCurseRemaining, reduced);
     else if (this.soles[0]!.step !== -1 || this.soles[1]!.step !== -1)
       for (const sole of this.soles) sole.step = -1;
-    this.traces(dt, viewer, actors, world, reduced);
+    this.traces(dt, viewer, actors, world, reduced, player?.lookPitch ?? 0, room);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;
     if (this.carapaces) {
