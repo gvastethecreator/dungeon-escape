@@ -234,29 +234,7 @@ export class HurtFilm extends Film {
         }
         break;
       case "bite":
-        for (let j = 0; j < 14; j++) {
-          const a = ((j % 7) - 3) * 0.42,
-            jaw = j < 7 ? -1 : 1;
-          const big = j % 7 === 1 || j % 7 === 5;
-          // Close both jaws across the incoming direction. The punctures
-          // converge toward the centre, with deeper tears at the canines.
-          const u = 49 + jaw * (39 * cos(a * 0.8) + 17 * (1 - reach)),
-            v = 63 * sin(a);
-          const length = (big ? 32 : 15) * reach * (0.87 + 0.26 * noise(this.seed + j));
-          this.spot(this.x(u, v), this.y(u, v), big ? 10 : 6, 0x5e0a18, 0.41);
-          for (let i = 0; i < length; i++) {
-            const n = noise(this.seed + i + 35 * j);
-            const r = (big ? 8 : 4.3) * (1 - i / length) ** 0.64 * (0.8 + 0.36 * n);
-            for (let b = -floor(r) - 1; b <= r + 1; b++) {
-              this.ink(
-                u - i * jaw,
-                v + b - i * 0.32 * sin(a) + n * 1.43,
-                b < -r ? 0xfe9870 : b < -0.58 * r ? 0xc22413 : b < r - 1 ? 0x27000b : 0x850816,
-                0.74 + n * 0.26,
-              );
-            }
-          }
-        }
+        this.bite(side ? -source.y : source.x, reach, k, reduced ? 0 : t);
         break;
       case "bruise":
         this.bruise(reach, t);
@@ -403,6 +381,43 @@ export class HurtFilm extends Film {
           else if (abs(b) < cut + n)
             this.ink(u, v + b + sin(u * 0.23 + j) * 1.6, wet, 0.72 + grit * 0.28);
         }
+      }
+    }
+  }
+
+  private bite(angle: number, reach: number, force: number, t: number) {
+    // Rock the jaw into the glass. A glancing bite catches only one
+    // side. Hold each puncture in place while its bead slips down.
+    const tilt = angle * 0.46 + (noise(this.seed + 52) - 0.5) * 0.56;
+    const gape = 12 + force * 14 + noise(this.seed + 27) * 9 + 13 * (1 - reach);
+    const span = 35 + 24 * force + noise(this.seed + 34) * 13;
+    const shift = (noise(this.seed + 13) - 0.5) * 46;
+    for (let j = 0; j < 12; j++) {
+      const hash = this.seed + j * 73;
+      const jaw = j < 6 ? 1 : -1;
+      const tooth = j % 6;
+      const fang = tooth === 1 || tooth === 4;
+      const a = (tooth - 2.5 + 0.48 * (noise(hash) - 0.5)) * 0.39;
+      const pressure = noise(hash + 11) + force * 0.37 - a * tilt;
+      if (pressure < (fang ? 0.16 : 0.58)) continue;
+      const v = span * a + jaw * tilt * 17 + shift;
+      const u = min(87, 42 + tilt * a * 36 + jaw * gape * (1 - 0.58 * a * a));
+      const d = noise(hash + 35);
+      const length = (fang ? 12 + 13 * d : 4 + 8 * d) * reach * force;
+      const radius = (fang ? 4.6 : 2.4) * (0.82 + d * 0.7);
+      const drag = 0.78 * tilt + 0.74 * (noise(hash + 80) - 0.5);
+      for (let i = -2; i < length; i++) {
+        const f = (i + 2) / (length + 2);
+        const n = noise(hash + i);
+        const r = radius * sqrt(1 - (2 * f - 1) ** 2) * (1.32 - f) * (0.9 + n * 0.27);
+        this.cut(u - jaw * i, v + drag * i + sin(f * 4) * 1.6 * d, r, n);
+      }
+      if (fang || pressure > 1) {
+        const fall = min(32, max(0, t - d * 0.28) ** 2 * (34 + 47 * force));
+        const x = this.x(u, v),
+          y = this.y(u, v) + fall;
+        if (abs(x - W / 2) > 76 || abs(y - H / 2) > 42)
+          this.drop(x, y, radius * 0.76, fall, false, d);
       }
     }
   }

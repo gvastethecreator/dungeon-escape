@@ -100,6 +100,9 @@ export class HurtState extends HitMark {
       this.source
         .set(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))
         .normalize();
+    if (this.contact === "bite")
+      this.seed =
+        (this.seed + Math.round(73 * this.clock + 311 * this.source.x + 19 * amount)) & 4095;
     if (last.source.dot(this.source) > 0.8) last.age = MARK_LIFE;
   }
 
