@@ -638,6 +638,12 @@ if (welcomeGraphics) {
     prepareWelcomeAssets(world.assets, first, progress),
   ]);
   if (composite) throw composite.error;
+  if (playRendererHandle.isWebGpuRenderer) {
+    // WebGPU defers work on both full-screen pipelines until their first draw.
+    // Submit them under the boot screen before the corridor starts moving.
+    povPost.warmup(renderer, new THREE.Scene(), camera);
+    await renderer.backend?.device?.queue.onSubmittedWorkDone();
+  }
   ready();
   if (!signal.aborted)
     await new Promise<void>((resolve) =>
