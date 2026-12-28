@@ -1,3 +1,5 @@
+import type { WorldPoint } from "../dungeon/gridCollision";
+import type { Footprints } from "./Footprints";
 import * as THREE from "three";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -1132,6 +1134,37 @@ export class HazardTileSystem {
       drawStrategy:
         "inset charcoal plate, raised perimeter frame and animated spikes use three forged finishes",
     };
+  }
+
+  // Use the same clock and positions as collision. The light grid only needs
+  // the nearest source, while every nearby socket can show its warning.
+  warning: HazardVisual | undefined;
+  warningHeat = 0;
+  warnings(ground: Footprints, viewer: WorldPoint, reduced: boolean) {
+    let nearest = 5.3;
+    this.warning = undefined;
+    for (const v of this.visuals) {
+      const { x, z } = v.position;
+      const d = Math.hypot(viewer.x - x, viewer.z - z);
+      if (d >= 5.3) continue;
+      const fade = 1 - THREE.MathUtils.smoothstep(d, 3.2, 5.3);
+      const { kind, phase } = v.placement;
+      const time = reduced ? 0 : this.elapsed;
+      let heat = fade;
+      if (kind === "spikes") {
+        heat *= Math.max(
+          computeSpikeExposure(this.elapsed + 0.24, phase),
+          computeSpikeExposure(this.elapsed, phase),
+        );
+        for (const pin of SPIKE_LAYOUT)
+          ground.socket(x + pin.x, z + pin.z, heat, pin.yaw * 12, fade);
+      } else ground.vent(x, z, kind, time + phase, fade);
+      if (d < nearest) {
+        nearest = d;
+        this.warning = v;
+        this.warningHeat = 0.28 * fade + 0.72 * heat;
+      }
+    }
   }
 
   update(delta: number, player?: THREE.Vector3Like): void {

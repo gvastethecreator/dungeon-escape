@@ -4384,6 +4384,7 @@ function frame(now: number): void {
     chargeSpent = spent;
   }
   if (simulationActive) {
+    world.contactEffects(player, result, delta, slideFloor);
     if (result.slideStarted || result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);

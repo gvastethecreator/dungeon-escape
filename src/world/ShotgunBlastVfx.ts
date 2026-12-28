@@ -1,3 +1,4 @@
+import { ContactDust } from "./ContactDust";
 import { markDrawnRange } from "./DrawRange";
 import { Flight, type Support } from "./ImpactReceivers";
 import * as THREE from "three";
@@ -146,7 +147,7 @@ function particle() {
 // The six pooled cases share a scuffed paper wrap and tarnished brass fittings.
 export class ShotgunBlastVfx {
   readonly root = new THREE.Group();
-  private readonly grit = pool("Shotgun fragments", 256);
+  private readonly grit = pool("Shotgun fragments", 256, 0.96, new THREE.OctahedronGeometry(0.68));
   private readonly haze = pool(
     "Shotgun smoke",
     112,
@@ -494,6 +495,8 @@ export class ShotgunBlastVfx {
     atlas?: THREE.Texture,
     private readonly grid?: Pick<LocalLightGrid, "sampleAir">,
   ) {
+    this.grit.material.toneMapped = false;
+    this.grit.material.blending = THREE.AdditiveBlending;
     // The wall itself has a -1.5 / -2 bias. Keep the same plane at every angle.
     const material = this.stains.material;
     material.polygonOffset = true;
@@ -554,6 +557,8 @@ export class ShotgunBlastVfx {
     bit.life = life;
     return bit;
   }
+
+  readonly contacts = new ContactDust(this.emit.bind(this));
 
   private stoneChip(
     p: Point,
@@ -773,10 +778,17 @@ export class ShotgunBlastVfx {
         position.set(eye.x + side * x + d * z, slab + 0.08, eye.z + side * z - d * x);
         normal.set(x * side * 4 + z * 4, 1 + Math.random() * (water ? 3 : 2), z * side * 4 - x * 4);
         if (!water && i < 2) {
-          normal.y *= 0.57;
-          this.emit("dust", position, normal, 0.27 + Math.random() * 0.15, 0xc7a681, 0.36);
+          normal.y *= 0.85;
+          this.emit(
+            "dust",
+            position,
+            normal,
+            0.45 + Math.random() * 0.24,
+            floor === "moss" ? 0x919863 : 0xe1c094,
+            0.32 + Math.random() * 0.15,
+          );
         } else if (!water && (metal || i === 3))
-          this.emit("ember", position, normal, 0.006, 0xffbd66, 0.16);
+          this.emit("ember", position, normal, 0.009, 0xffbd66, 0.22);
         else
           this.emit(
             "chip",
@@ -837,21 +849,27 @@ export class ShotgunBlastVfx {
     count: number,
     force: number,
     delay: number,
-    stone = true,
+    metal = true,
   ) {
     const v = this.velocity;
     for (let i = 0; i < (this.reduced ? count * 0.4 : count); i++) {
-      const chip = stone && i % 3 === 0;
+      const chip = metal && i % 5 === 0;
       v.set(this.random() - 0.5, this.random() - 0.28, this.random() - 0.5)
         .addScaledVector(axis, 0.57)
         .multiplyScalar(force * (0.6 + this.random()));
+      // Hot filings skate across the struck face before falling away.
+      if (metal) v.addScaledVector(axis, 0.44 + 1.65 * this.random() - v.dot(axis));
       this.emit(
         chip ? "chip" : "ember",
-        this.seedPoint.copy(p).addScaledVector(v, 0.008 + this.random() * 0.051),
+        this.seedPoint.copy(p).addScaledVector(v, metal ? 0 : 0.008 + this.random() * 0.051),
         v,
-        chip ? 0.007 + this.random() * 0.009 : 0.002 + 0.003 * this.random(),
+        chip
+          ? 0.007 + this.random() * 0.009
+          : metal
+            ? 0.006 + this.random() * 0.009
+            : 0.002 + 0.003 * this.random(),
         chip ? (i % 2 ? 0xb3a596 : 0x756359) : 0xffebae,
-        chip ? 0.53 : 0.105 + this.random() * 0.22,
+        chip ? 0.53 : (metal ? 0.24 : 0.105) + this.random() * 0.22,
         delay,
       );
     }
@@ -1075,7 +1093,7 @@ export class ShotgunBlastVfx {
           position,
           normal,
           0.059 + this.random() * 0.057,
-          0x231b19,
+          metal ? 0x211b1a : 0x231b19,
           6 + this.random() * 2,
           delay,
         );
@@ -1089,7 +1107,7 @@ export class ShotgunBlastVfx {
               position,
               v,
               0.065 + this.random() * 0.065,
-              j % 2 ? 0x864720 : 0xe4a762,
+              j % 3 ? 0xc68750 : 0xffcf89,
               0.36 + this.random() * 0.4,
               delay,
             );
@@ -1353,9 +1371,11 @@ export class ShotgunBlastVfx {
             position.copy(box.position).add(speed);
             position.y -= 9.81 * t;
             box.lookAt(position);
-            box.scale.z = Math.min(0.115, speed.length() * 0.011) * (1 - f);
+            box.scale.z =
+              Math.min(0.15, speed.length() * (size > 0.005 ? 0.021 : 0.011)) * (1 - f * f);
           } else if (kind === "debris") {
             box.lookAt(position.copy(box.position).add(speed));
+            box.rotateX(t * (9 + 4 * Math.sin(bit.angle)));
             box.scale.x *= 0.5;
             box.scale.y *= 0.38;
             box.scale.z *= 1.7;
@@ -1374,7 +1394,10 @@ export class ShotgunBlastVfx {
         tint
           .setRGB(1, 0.76, 0.32)
           .lerp(hot, Math.min(1, 3 * f))
-          .multiplyScalar(1 - f * f);
+          .multiplyScalar((size > 0.005 ? 3.6 : 1) * (1 - f * f));
+      if (kind === "mark" && bit.color === 0x211b1a && t < 0.48)
+        tint.lerp(hot, (1 - THREE.MathUtils.smoothstep(t, 0.025, 0.48)) ** 2);
+      if (kind === "debris") tint.multiplyScalar(1 + 2.6 * Math.exp(-t * 6));
       if (kind === "mist") tint.multiplyScalar(1.26 * (1 - f));
       if (kind === "drop") tint.multiplyScalar(1.4 + 0.7 * (1 - f));
       if (kind === "smoke")

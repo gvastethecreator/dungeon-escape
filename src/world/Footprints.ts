@@ -1,3 +1,4 @@
+import { shotSurface, type ShotgunRoom } from "./ShotgunSurface";
 import * as THREE from "three";
 
 // Strip colours come from a fixed palette. Linearize each swatch once.
@@ -25,12 +26,20 @@ export class Footprints {
   private readonly tint = new THREE.Color();
   readonly mesh = new THREE.Mesh(
     new THREE.BufferGeometry(),
-    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true }),
+    new THREE.MeshBasicMaterial({
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      toneMapped: false,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    }),
   );
   constructor() {
     this.mesh.geometry.setAttribute("position", this.pos);
     this.mesh.geometry.setAttribute("color", this.rgb);
     this.mesh.name = "Claw cuts and wet prints";
+    this.mesh.material.forceSinglePass = true;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
@@ -73,6 +82,248 @@ export class Footprints {
     this.point(xx - c * b, yy, zz + s * b, energy * 0.64);
     this.point(x + c * a, y, z - s * a, energy);
     this.point(xx + c * b, yy, zz - s * b, energy * 0.91);
+  }
+  // Five bright lips give a fraction of a beat before the needles break through.
+  socket(x: number, z: number, heat: number, angle: number, fade: number) {
+    for (let j = 0; j < 3; j++) {
+      const a = angle + j * 2.19,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const y = 0.192;
+      const r = 0.055 + heat * 0.034;
+      this.strip(
+        x + c * r,
+        y,
+        z - s * r,
+        x + c * (r + 0.028) + s * 0.064,
+        y + heat * 0.034,
+        z - s * (r + 0.028) + c * 0.064,
+        c,
+        s,
+        0.024,
+        0.004,
+        0xff4814,
+        0.36 * fade + heat * 2.5,
+      );
+      this.strip(
+        x + c * r,
+        y + 0.001,
+        z - s * r,
+        x + c * r - s * 0.046,
+        y + heat * 0.114,
+        z - s * r - c * 0.046,
+        c,
+        s,
+        0.012,
+        0.001,
+        0xffca73,
+        0.16 * fade + heat * heat * 2.25,
+      );
+    }
+  }
+
+  vent(x: number, z: number, kind: "fire" | "ice" | "toxin", time: number, visibility: number) {
+    const ice = kind === "ice",
+      fire = kind === "fire";
+    const color = ice ? 0x98e2ff : fire ? 0xff5914 : 0xa5cf42;
+    const core = ice ? 0xcefaff : fire ? 0xffcf68 : 0xe6ff9f;
+    for (let j = 0; j < 9; j++) {
+      const a = j * 2.4 + x * 1.49 + z,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const seed = 0.5 + 0.5 * Math.sin(32.4 * j + x);
+      const t = time * (0.81 + seed * 0.42) + j * 2.71;
+      const pulse = 0.5 + 0.5 * Math.sin(t * (fire ? 7 : ice ? 2 : 4));
+      const glow = (0.37 + 0.36 * pulse) * visibility;
+      // Branching fissures are static even when the vent sputters.
+      let px = x,
+        pz = z,
+        w = 0;
+      for (let k = 1; k <= 5; k++) {
+        const r = k * (0.094 + 0.057 * seed),
+          lateral = Math.sin(j * 18 + k * 3.8) * 0.084;
+        const qx = x + s * r + c * lateral,
+          qz = z + c * r - s * lateral;
+        const edge = k === 5 ? 0 : 0.009 + 0.019 * seed;
+        this.strip(
+          px,
+          0.021,
+          pz,
+          qx,
+          0.021,
+          qz,
+          c,
+          s,
+          w,
+          edge,
+          color,
+          glow * (k % 2 ? 0.54 : 0.96),
+        );
+        px = qx;
+        pz = qz;
+        w = edge;
+        if (k !== 3) continue;
+        const foot = 0.031 + 0.036 * seed;
+        if (ice) {
+          this.strip(
+            px,
+            0.022,
+            pz,
+            px + s * 0.115,
+            0.063 + 0.13 * seed,
+            pz + c * 0.115,
+            c,
+            s,
+            foot,
+            0,
+            core,
+            glow,
+          );
+          this.strip(
+            px,
+            0.023,
+            pz,
+            px + s * 0.062 - c * 0.09,
+            0.05 + 0.052 * seed,
+            pz + c * 0.062 + s * 0.09,
+            c,
+            s,
+            foot * 0.69,
+            0,
+            color,
+            glow * 2,
+          );
+        } else if (fire) {
+          const h = 0.061 + (0.12 + 0.14 * seed) * pulse;
+          const turn = 0.067 * Math.cos(t * 5);
+          this.strip(
+            px,
+            0.022,
+            pz,
+            px + c * turn,
+            h * 0.62,
+            pz - s * turn,
+            c,
+            s,
+            foot,
+            foot * 0.6,
+            color,
+            glow * 3,
+          );
+          this.strip(
+            px + c * turn,
+            h * 0.62,
+            pz - s * turn,
+            px - c * turn * 0.54,
+            h,
+            pz + s * turn * 0.54,
+            c,
+            s,
+            foot * 0.6,
+            0,
+            color,
+            glow * 2,
+          );
+          this.strip(
+            px,
+            0.022,
+            pz,
+            px + c * turn * 0.8,
+            h * 0.52,
+            pz - s * turn * 0.8,
+            c,
+            s,
+            foot * 0.46,
+            0,
+            core,
+            glow * 2.5,
+          );
+        } else {
+          const phase = t - Math.floor(t),
+            froth = Math.sin(phase * Math.PI);
+          const h = 0.025 + phase * phase * 0.31;
+          const b = foot * froth;
+          this.strip(px, h - b, pz, px, h, pz, c, s, 0, b, color, glow);
+          this.strip(px, h, pz, px, h + b, pz, c, s, b, 0, core, glow * 1.56);
+        }
+      }
+    }
+  }
+
+  private readonly toe = new THREE.Vector3();
+  private readonly ray = new THREE.Vector3();
+  private readonly normal = new THREE.Vector3();
+
+  // At eye level the bottom of the frame cuts off the attacker's feet.
+  // Let the reflection rake back over the visible paving, closing the
+  // fan as the player looks down. Clip the cuts at the first wall.
+  strike(
+    x: number,
+    z: number,
+    yaw: number,
+    scale: number,
+    side: number,
+    t: number,
+    pitch: number,
+    room?: ShotgunRoom,
+  ) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    const span = THREE.MathUtils.clamp(scale * 0.38, 0.37, 0.56);
+    const shallow = 1 - THREE.MathUtils.smoothstep(-pitch, 0.06, 0.53);
+    const draw = THREE.MathUtils.smoothstep(t, 0, 0.115);
+    const heat = draw * (1 - THREE.MathUtils.smoothstep(t, 0.13, 0.91));
+    if (!heat) return;
+    this.toe.set(x, (room?.floor ?? 0) + 0.03, z);
+    for (let j = -1; j <= 1; j++) {
+      const length =
+        (1.38 + 1.48 * shallow) * (1 - 0.095 * Math.abs(j) + 0.058 * j) * (0.78 + 0.22 * draw);
+      let px = x,
+        pz = z,
+        last = 0;
+      for (let i = 1; i <= 9; i++) {
+        const u = i / 9;
+        const across =
+          side *
+          (span +
+            j * (0.09 + u * 0.105) +
+            u * (1.22 + 0.44 * shallow - 0.86 * u) +
+            0.019 * Math.sin(7.8 * i + 3 * j));
+        const qx = x + across * c - length * u * s,
+          qz = z - across * s - length * u * c;
+        if (room) {
+          this.ray.set(qx - x, 0, qz - z);
+          const distance = this.ray.length() + 0.09;
+          if (shotSurface(room, this.toe, this.ray.normalize(), distance, this.normal) <= distance)
+            break;
+        }
+        const width = Math.sin(Math.PI * u) * (0.038 + 0.011 * Math.sin(2.4 * i + j)) * heat;
+        const flare = heat * (0.8 + 2.5 * u) * (1 + 0.25 * Math.cos(18 * u + 7 * j));
+        this.strip(px, 0.018, pz, qx, 0.018, qz, c, s, last * 1.85, width * 1.85, 0x9e220b, flare);
+        this.strip(px, 0.021, pz, qx, 0.021, qz, c, s, last, width, 0xff601b, flare);
+        this.strip(px, 0.024, pz, qx, 0.024, qz, c, s, last * 0.48, width * 0.48, 0xffcf74, flare);
+        if (i === 6 + j) {
+          const h = heat * (0.17 - j * 0.048);
+          this.strip(
+            qx,
+            0.028,
+            qz,
+            qx + side * c * h * 0.59,
+            h,
+            qz - side * s * h * 0.59,
+            c,
+            s,
+            h * 0.17,
+            0,
+            0xff8a28,
+            flare,
+          );
+        }
+        last = width;
+        px = qx;
+        pz = qz;
+      }
+    }
   }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),

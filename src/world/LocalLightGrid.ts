@@ -646,6 +646,25 @@ export class LocalLightGrid {
     }
     let nearestGrate = 16,
       nearestDoor = 12;
+    const traps = runtime.hazardTileSystem;
+    if (traps?.warning) {
+      const { position, placement } = traps.warning;
+      const kind = placement.kind;
+      const d = Math.hypot(viewer.x - position.x, viewer.z - position.z);
+      this.color.setHex(
+        kind === "ice"
+          ? 0x68b8ff
+          : kind === "toxin"
+            ? 0xafdc4a
+            : kind === "fire"
+              ? 0xff5d19
+              : 0xff5121,
+      );
+      const glow = (kind === "fire" ? 3.8 : kind === "spikes" ? 2.8 : 1.8) * traps.warningHeat;
+      this.position.set(position.x, 0.48, position.z);
+      this.local(this.position, glow, d, 1.5);
+      this.spill(dungeon, tile, this.position, 1.64, glow * 1.64);
+    }
     if (aura && aura.light > 0) {
       this.color.copy(aura.tint);
       this.local(aura.origin, 1.22 * aura.light, 0, 3.1);
@@ -928,7 +947,12 @@ export class LocalLightGrid {
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
         pos.y = 0.69 + 0.28 * chest.openness;
-        this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
+        // A short flare above the lock lights the lid from either side.
+        const spark = reduced ? 0 : Math.exp(-Math.abs(item.revealTime - 0.26) * 13);
+        pos.x += spark * (viewer.x - p.x) * 0.34;
+        pos.z += spark * (viewer.z - p.z) * 0.34;
+        pos.y += spark * 0.53;
+        this.local(pos, (egg ? 1.35 : 3.25) * fade * (1 + 3.2 * spark), near);
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
@@ -1069,7 +1093,8 @@ export class LocalLightGrid {
       if (response(actor).event === "fire") fires++;
     }
     const fireRadius = 2.65 / Math.sqrt(Math.max(1, fires / 10));
-    let flares = 0;
+    let flares = 0,
+      warnings = 0;
     for (const actor of actors) {
       if (actor.defeated || actor.scaleY <= 0) {
         const death = response(actor).death;
@@ -1162,6 +1187,34 @@ export class LocalLightGrid {
         }
       }
       const fx = response(actor);
+      // The groove can be below the frame when a low attacker lunges.
+      // Spill a short reflection across the paving behind its feet.
+      if (
+        !frozen &&
+        distance < 4 &&
+        warnings < 2 &&
+        (actor.attackPulse || actor.hunt?.gather) &&
+        actor.phaseVisibility > 0.3 &&
+        actor.spawnReveal > 0.5 &&
+        hasGridLineOfSight(dungeon, viewer, p, tile)
+      ) {
+        const pulse = actor.attackPulse;
+        const charge = pulse
+          ? THREE.MathUtils.smoothstep(pulse, 0.025, 0.48) *
+            (1 - THREE.MathUtils.smoothstep(pulse, 0.61, 1))
+          : actor.hunt!.gather;
+        const strength = (reduced ? 0.86 : 3.7) * charge;
+        const back = 0.4 / Math.max(0.1, distance);
+        const claw = this.position.set(
+          p.x + (p.x - viewer.x) * back,
+          0.31,
+          p.z + (p.z - viewer.z) * back,
+        );
+        this.color.setHex(0xff561a);
+        this.spill(dungeon, tile, claw, 1.48, strength * 2);
+        this.local(claw, strength, distance, 1.44);
+        warnings++;
+      }
       const hunt = actor.pursuer?.active;
       const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;

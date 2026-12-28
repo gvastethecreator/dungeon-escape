@@ -155,10 +155,13 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
       const wake = i >= 52;
       const age = wake ? (t - 0.37 - 0.2 * b) / 0.41 : (t - 0.055 - 0.21 * b) / (0.47 + c * 0.18);
       if (age <= 0 || age >= 1) continue;
-      const drift = age * (1.6 - age * 0.65);
+      // Pull fragments into the teeth, then release them with the turn.
+      const snap = smooth(age, 0.09, 0.17);
+      const drift = snap * (1 - Math.pow(1 - age, 3));
       const wind = i % 3 === 0;
       const a = i * 2.4 + drift * (spores ? 1.7 : 0.56);
-      const radius = 0.11 + drift * (0.3 + 0.34 * c + 0.065 * power);
+      const radius =
+        0.11 + (1 - snap) * (0.14 + b * 0.17) + drift * (0.3 + 0.34 * c + 0.065 * power);
       const y = 0.95 + age * (1.4 + 0.48 * c - age * (ice ? 1.78 : spores ? 0.64 : 1.18));
       tip.set(Math.sin(a) * radius, y, Math.cos(a) * radius);
       if (wake)
@@ -168,7 +171,8 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
           .addScaledVector(normal, Math.sin(a) * age * 0.35)
           .addScaledVector(binormal, Math.cos(a) * age * 0.32);
       else if (wind) tip.lerp(position, drift * 0.8 * release);
-      const scale = (0.003 + c * 0.007) * (1 + power * 0.085) * Math.sin(Math.PI * age);
+      const glint = 1 + 0.88 * Math.exp(-Math.abs(age - 0.21 - 0.12 * b) * 17);
+      const scale = (0.006 + c * 0.009) * (1 + power * 0.085) * Math.sin(Math.PI * age) * glint;
       grain(
         tip.x,
         tip.y,
@@ -176,7 +180,7 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
         scale * (coal ? 0.54 : 1),
         scale * (ice ? 3.7 : coal ? 2.7 : spores ? 1.18 : 1.5),
         ice ? a + age * 5 : coal ? 0.34 * Math.sin(a) : a,
-        coal ? 5 : dust ? 1.65 : 2.8,
+        (coal ? 5 : dust ? 2.7 : 2.8) * glint,
         1 - age * age,
       );
     }

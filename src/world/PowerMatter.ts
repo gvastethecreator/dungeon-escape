@@ -1,3 +1,4 @@
+import type { ShotgunRoom } from "./ShotgunSurface";
 import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { HeroAura } from "./HeroAura";
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
@@ -682,7 +683,19 @@ export class PowerMatter {
       const depth = -lid.position.z;
       const top = lid.position.y + 2 * depth * Math.sin(angle),
         front = depth * (2 * Math.cos(angle) - 1);
-      if (t < 0.24) this.hoardPart(0, lid.position.y, depth, 1.04, 0.012, 0.014, light, 1.9);
+      // Light escapes first at the latch and runs along the seam. The
+      // hinge can be between the player and the reward, so let the two
+      // shoulders vent independently as the lid breaks free.
+      if (t < 0.34) {
+        const spread = smoothstep(0.06, 0.21, t);
+        for (let i = -9; i <= 9; i++) {
+          const x = i * 0.058;
+          const opening = smoothstep(Math.abs(x), Math.abs(x) + 0.12, spread * 0.72);
+          const h = (0.008 + 0.03 * noise(i + 6)) * opening * (1 - smoothstep(0.19, 0.34, t));
+          if (h > 0)
+            this.hoardPart(x, lid.position.y + h, depth + 0.016, 0.061, h, 0.025, light, 3.6);
+        }
+      }
       if (t < 0.16) continue;
 
       for (let sign = -1; sign <= 1; sign += 2) {
@@ -752,28 +765,57 @@ export class PowerMatter {
               1.65,
             );
         }
+      // Backlight the far rim as well. The lid can eclipse the lock
+      // completely, especially on chests approached from the hinge.
+      const hue = this.tone.setHex(bad ? 0xff579b : 0xffb342);
+      for (let j = 0; j < (reduced ? 8 : 28); j++) {
+        const side = j % 2 ? 1 : -1;
+        const n = noise(j * 4.7);
+        const f = t - 0.09 - 0.13 * noise(j + 7);
+        if (f <= 0 || f >= 0.61) continue;
+        const k = f / 0.61,
+          strength = Math.sin(Math.PI * k) ** 2;
+        const dx = side * (0.32 + 0.24 * n + f * (1.15 - 0.8 * n));
+        const y = 0.56 + f * ((reduced ? 1.64 : 2.6) + noise(j + 3) * 2.7 - 5 * f);
+        const p = this.hoardPoint.set(dx, y, j % 4 < 2 ? -0.52 : 0.51).applyMatrix4(this.hoardPose);
+        const h = (0.065 + n * 0.22) * strength;
+        const w = (0.023 + 0.036 * noise(j + 5)) * strength;
+        this.aura.blade(
+          p.x,
+          p.y,
+          p.z,
+          c * side * h * 0.3,
+          h * (1.4 - 2 * k),
+          -s * side * h * 0.3,
+          c * w,
+          -w * 0.53,
+          -s * w,
+          hue,
+          6.1 * burst,
+        );
+      }
       if (!reduced)
         for (let i = 0; i < 38; i++) {
-          const f = t - 0.23 - 0.13 * noise(i + 21);
+          const f = t - 0.16 - 0.17 * noise(i + 21);
           if (f <= 0 || f > 0.62) continue;
           const fall = i % 3 === 0;
           const y = fall
             ? 0.63 + f * (0.52 - 4 * f)
-            : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
+            : 0.61 + f * (2.05 + noise(i) * 2.85 - 5.4 * f);
           // Two short fans clear the latch and leave the reward in the middle.
-          const w = (0.009 + 0.018 * noise(i + 5)) * (1 - smoothstep(0.23, 0.52, f));
-          const spread = 0.18 + 0.27 * noise(i + 2) + f * (0.4 + 1.6 * noise(i + 13));
+          const w = (0.014 + 0.024 * noise(i + 5)) * (1 - smoothstep(0.17, 0.54, f));
+          const spread = 0.36 + 0.17 * noise(i + 2) + f * (0.48 + 1.15 * noise(i + 13));
           if (y > 0)
             this.hoardPart(
               i % 2 ? spread : -spread,
               y,
-              fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
+              fall ? 0.42 + f * 0.31 : (noise(i + 9) - 0.5) * (0.73 + f),
               w,
               w * (fall ? 1 : 1.9),
               w,
               fall ? 0xc58e62 : light,
-              fall ? 0.83 : 3.1,
-              12 * f,
+              fall ? 0.83 : 2.7 + 3.1 * noise(i + 2),
+              (i % 2 ? -1 : 1) * (0.24 + f * (3 + 11 * noise(i + 5))),
             );
         }
     }
@@ -784,11 +826,13 @@ export class PowerMatter {
     actors: readonly Actor[],
     world: DungeonWorld,
     reduced: boolean,
+    pitch: number,
+    room?: ShotgunRoom,
   ) {
     if (
       !world.slowCurseRemaining &&
       !world.frenzyCurseRemaining &&
-      !actors.some((a) => response(a).event) &&
+      !actors.some((a) => a.attackPulse || a.hunt?.gather || response(a).event) &&
       this.prints.every((p) => p.time >= 1.04)
     ) {
       this.fragments.begin();
@@ -819,6 +863,53 @@ export class PowerMatter {
       if (gap > 16 || (a.defeated && !fx.event)) continue;
       const x = p.x + fx.offset.x,
         z = p.z + fx.offset.z;
+      if (
+        !a.defeated &&
+        !world.timeFreezeRemaining &&
+        gap < 4 &&
+        a.phaseVisibility > 0.3 &&
+        a.spawnReveal > 0.5 &&
+        (a.attackPulse || a.hunt?.gather)
+      ) {
+        // Strike happens when the pulse crosses half. Heat the groove
+        // through that instant, then let the trailing edge cool.
+        const wind = a.attackPulse
+          ? 0.065 + 0.12 * (1 - a.attackPulse) + 0.84 * (1 - smoothstep(0.04, 0.51, a.attackPulse))
+          : (a.hunt?.gather ?? 0) * 0.11;
+        // Separate overlapping silhouettes even when the second creature
+        // has not started its wind-up yet. Both cuts fan away from the pair.
+        let dx = viewer.x - x,
+          dz = viewer.z - z;
+        let side = a.phase % 2 < 1 ? -1 : 1;
+        let nearest = 1.65 ** 2;
+        for (const other of actors) {
+          if (
+            other === a ||
+            other.defeated ||
+            other.phaseVisibility <= 0.3 ||
+            other.spawnReveal <= 0.5
+          )
+            continue;
+          const ox = other.position.x - x,
+            oz = other.position.z - z;
+          const d2 = ox * ox + oz * oz;
+          if (d2 >= nearest) continue;
+          nearest = d2;
+          dx = viewer.x - x - ox * 0.5;
+          dz = viewer.z - z - oz * 0.5;
+          side = Math.sign(oz * dx - ox * dz) || (a.phase < other.phase ? -1 : 1);
+        }
+        this.ground.strike(
+          x,
+          z,
+          Math.atan2(dx, dz),
+          a.baseScale.x,
+          side,
+          reduced ? 0.2 : wind,
+          pitch,
+          room,
+        );
+      }
       const yaw = a.yaw,
         c = Math.cos(yaw),
         sn = Math.sin(yaw);
@@ -1085,6 +1176,7 @@ export class PowerMatter {
     actors: readonly Actor[],
     world: DungeonWorld,
     player?: ControllerState,
+    room?: ShotgunRoom,
   ) {
     // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
@@ -1107,13 +1199,15 @@ export class PowerMatter {
     }
     this.aura.update(world, player, dt, reduced);
     this.ground.begin();
+    world.getActiveFloorRuntime()?.hazardTileSystem?.warnings(this.ground, viewer, reduced);
     this.airborne(dt, world, viewer, reduced);
     this.eruption(dt, reduced, world.phoenixAge, viewer);
     this.hoard(world, reduced);
+    this.aura.end();
     if (player && world.slowCurseRemaining) this.tether(player, world.slowCurseRemaining, reduced);
     else if (this.soles[0]!.step !== -1 || this.soles[1]!.step !== -1)
       for (const sole of this.soles) sole.step = -1;
-    this.traces(dt, viewer, actors, world, reduced);
+    this.traces(dt, viewer, actors, world, reduced, player?.lookPitch ?? 0, room);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;
     if (this.carapaces) {
