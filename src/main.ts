@@ -1586,7 +1586,10 @@ function startRendererWarmup(
           }
           const [composite] = await Promise.all([
             compositeReady,
-            povPost.compileAsync(renderer, scene, camera, { current, nextFrame: yieldMapLoadFrame }),
+            povPost.compileAsync(renderer, scene, camera, {
+              current,
+              nextFrame: yieldMapLoadFrame,
+            }),
           ]);
           if (composite) throw composite.error;
           if (webGlRenderer && current()) await uploadVisibleMaps(current);
