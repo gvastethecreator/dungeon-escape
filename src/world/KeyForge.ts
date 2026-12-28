@@ -56,16 +56,16 @@ function* paint(accent: number) {
   const buffers = Array.from({ length: 4 }, () => new Uint8Array(width * height * 4).fill(255));
   const [color, normal, alloy, glow] = buffers;
   const tone = new T.Color(accent).getHSL({ h: 0, s: 0, l: 0 });
-  const jewel = new T.Color().setHSL(tone.h < 0.15 ? tone.h * 0.51 : tone.h, 1, 0.32).getHex();
+  const jewel = new T.Color().setHSL(tone.h, 0.94, 0.51).getHex();
   const metal = [0.1, 0.58, 0, 0.99, 0.6, 0.69, 0.68, 0.18, 0.2, 0.24];
   const base = [
     0x130e11,
     0x723419,
     0xf6ce91,
-    0x233758,
-    0x663a23,
+    0x596072,
+    0x754b34,
     0xe89934,
-    0x32252a,
+    0x58312a,
     jewel,
     0xffedc8,
     jewel,
@@ -128,7 +128,7 @@ function* paint(accent: number) {
             rgb = patch > 1.15 ? 0x427463 : 0x294b41;
             rough = 230;
             relief[idx] = -0.16;
-          } else shade = vein > 1.1 ? 1.17 : 1;
+          } else shade = vein > 1.1 ? 1.29 : 0.88 + 0.15 * patch;
           break;
         }
         case "leaf":
@@ -166,7 +166,7 @@ function* paint(accent: number) {
         const value = Math.min(255, ((rgb >> (16 - 8 * c)) & 255) * shade);
         color[i + c] = value;
         glow[i + c] =
-          value * (tile === 7 || tile === 9 ? 0.65 : tile === 8 ? 0.92 : tile === 3 ? 0.62 : 0.29);
+          value * (tile === 7 || tile === 9 ? 0.98 : tile === 8 ? 0.84 : tile === 3 ? 0.55 : 0.34);
       }
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
@@ -244,7 +244,7 @@ export class Forge {
       const rim = Math.abs(n.z) > 0.25 && Math.abs(n.z) < 0.93;
       const wear = rim
         ? finish === "iron"
-          ? 4.2
+          ? 2.65
           : finish === "bronze" || finish === "leaf"
             ? 2.35
             : 1
@@ -252,6 +252,14 @@ export class Forge {
       // Lay a warm rake along one side of the facets. The darker
       // return plane leaves room for the moving point light to catch up.
       const shade = wear * (0.81 + 0.31 * n.y - 0.39 * n.x + 0.22 * n.z);
+      const rake = n.y * 0.7 - n.x * 0.63 + n.z * 0.25;
+      const metal = finish === "iron" || finish === "gold" || finish === "bronze";
+      const face =
+        metal && rim && rake > 0.95
+          ? tiles.indexOf(finish === "bronze" ? "gold" : "edge")
+          : metal && rake < -0.54
+            ? tiles.indexOf("leaf")
+            : tile;
       for (const q of v) {
         this.positions.push(q.x, q.y, q.z);
         const s = shade * (finish === "iris" || finish === "fire" ? 0.68 : 1);
@@ -259,8 +267,8 @@ export class Forge {
         if (finish === "iron") this.tint.push(s, s, s);
         else this.tint.push(s * (1 + 0.52 * left), s * (1 + 0.16 * left), s * (1 - 0.13 * left));
         this.uv.push(
-          ((tile % 2) * span + 42 + 0.9 * q[u]) / width,
-          (Math.floor(tile / 2) * rows + 56 + q[w]) / height,
+          ((face % 2) * span + 42 + 0.9 * q[u]) / width,
+          (Math.floor(face / 2) * rows + 56 + q[w]) / height,
         );
       }
     }

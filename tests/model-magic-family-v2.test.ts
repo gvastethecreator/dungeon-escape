@@ -313,7 +313,8 @@ describe("image-sculpted magic family v2", () => {
       }
       expect(light.intensity).toBeLessThanOrEqual(10);
       expect(light.distance).toBeLessThanOrEqual(7);
-      expect(glow.geometry).toBeInstanceOf(THREE.RingGeometry);
+      expect(glow.geometry).toBeInstanceOf(THREE.LatheGeometry);
+      expect(boundsSize(glow).y).toBeGreaterThan(0.2);
       expect(glow.material.depthWrite).toBe(false);
       expect(crown.material.blending).toBe(THREE.NormalBlending);
       expect(crown.material.toneMapped).toBe(true);

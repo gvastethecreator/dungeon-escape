@@ -16,102 +16,6 @@ const smoothstep = (start: number, end: number, t: number) =>
 const tau = Math.PI * 2;
 const noise = (i: number) => 0.5 + 0.5 * Math.sin(17.81 * i + 3.7 * Math.cos(5.41 * i));
 
-// The hooked cheek and shorter sliding bolt fit around the key shaft.
-// Bevels expose clean steel beneath the dark scale.
-function jaw(left: boolean, map: THREE.DataTexture) {
-  const outline = left
-    ? [
-        [-0.76, -0.24],
-        [-0.76, 0.67],
-        [-0.89, 0.83],
-        [-0.89, 1.16],
-        [-0.65, 1.42],
-        [-0.43, 1.5],
-        [-0.12, 1.5],
-        [-0.06, 1.42],
-        [-0.06, 1.29],
-        [-0.34, 1.29],
-        [-0.49, 1.08],
-        [-0.49, 0.95],
-        [-0.19, 0.95],
-        [-0.19, 0.79],
-        [-0.48, 0.73],
-        [-0.48, -0.24],
-      ]
-    : [
-        [0.42, -0.24],
-        [0.42, 0.74],
-        [0.26, 0.85],
-        [0.26, 1.02],
-        [0.055, 1.02],
-        [0.055, 1.21],
-        [0.65, 1.21],
-        [0.84, 1.05],
-        [0.84, 0.78],
-        [0.69, 0.65],
-        [0.69, -0.24],
-      ];
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  const bore = new THREE.Path();
-  bore.absarc(left ? -0.686 : 0.595, left ? 1.087 : 0.95, left ? 0.091 : 0.112, 0, tau, true);
-  shape.holes.push(bore);
-  const depth = left ? 0.28 : 0.34;
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelSegments: 1,
-    bevelSize: 0.022,
-    bevelThickness: 0.03,
-    curveSegments: 6,
-  }).translate(0, 0, -depth / 2);
-  const n = geo.getAttribute("normal"),
-    pos = geo.getAttribute("position");
-  const colors = new THREE.BufferAttribute(new Float32Array(n.count * 3), 3);
-  for (let i = 0; i < n.count; i++) {
-    const up = n.getY(i),
-      front = n.getZ(i);
-    const edge = front > 0.01 && front < 0.99;
-    const k = edge ? 3.75 + 2.35 * up : 0.26 + 0.16 * front + 0.19 * up;
-    colors.setXYZ(i, k, k, k);
-    geo
-      .getAttribute("uv")
-      .setXY(i, pos.getX(i) + pos.getZ(i) * 0.64, pos.getY(i) + pos.getZ(i) * 0.56);
-  }
-  geo.setAttribute("color", colors);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, vertexColors: true }));
-  mesh.name = left ? "Iron lock hook" : "Iron lock bolt";
-  mesh.frustumCulled = false;
-  return mesh;
-}
-function scaledIron() {
-  const size = 96,
-    data = new Uint8Array(size * size * 4);
-  let seed = 35417;
-  for (let i = 0; i < size * size; i++) {
-    const x = i % size,
-      y = Math.floor(i / size),
-      grain = (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const oxide =
-      Math.sin(x * 0.22 + Math.sin(y * 0.56)) + Math.sin(y * 0.21 + x * 0.07) + grain * 1.63;
-    const scale = grain < 0.07 ? 0.27 : grain * 0.53 + 0.53;
-    const rust = oxide > 2.44;
-    const shade = 53;
-    data.set(
-      [
-        (rust ? 105 : shade) * scale,
-        (rust ? 53 : shade + 4) * scale,
-        (rust ? 27 : shade + 9) * scale,
-        255,
-      ],
-      i * 4,
-    );
-  }
-  const tex = new THREE.DataTexture(data, size, size);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 /** Depth-tested details. Warm the same vertex
  * colours and instance attributes used during play, even in an empty room. */
 export class PowerMatter {
@@ -159,9 +63,6 @@ export class PowerMatter {
     );
   }
   private readonly tone = new THREE.Color();
-  private readonly ironMap = scaledIron();
-  private readonly jaws = [jaw(true, this.ironMap), jaw(false, this.ironMap)];
-  private readonly anvil = new THREE.Vector3();
   private readonly fragments: SpriteFragments;
   private readonly ground = new Footprints();
   private readonly prints = Array.from({ length: 40 }, () => ({
@@ -398,8 +299,6 @@ export class PowerMatter {
   }
   private sandTravel = 0;
   private pull = 0;
-  private angle = 0;
-  private ironTime = 2;
   private swarmTime = 0;
   private nest = { x: 0, z: 0 };
   private count = 0;
@@ -450,7 +349,7 @@ export class PowerMatter {
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    this.mesh.add(this.ground.mesh, this.fragments.mesh, this.shells, ...this.jaws);
+    this.mesh.add(this.ground.mesh, this.fragments.mesh, this.shells);
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -467,12 +366,10 @@ export class PowerMatter {
     if (visible) this.mesh.count = this.shells.count = this.sparks.count = 1;
     this.mesh.visible = visible;
     this.shells.visible = visible;
-    for (const part of this.jaws) part.visible = visible;
   }
   reset() {
     this.haul = this.ash = this.shock = 6;
     this.sandTravel = this.pull = 0;
-    this.ironTime = 2;
     this.swarmTime = 0;
     this.flight = 1;
     for (const p of this.prints) {
@@ -505,82 +402,6 @@ export class PowerMatter {
     const i = this.count++;
     this.mesh.setMatrixAt(i, this.pose(x, y, z, sx, sy, sz, yaw, tilt));
     this.mesh.setColorAt(i, this.tone.setHex(color).multiplyScalar(shine));
-  }
-  takeIron(origin: THREE.Vector3Like, player: WorldPoint) {
-    this.anvil.copy(origin);
-    this.angle = Math.atan2(player.x - origin.x, player.z - origin.z);
-    this.ironTime = 0;
-  }
-  private teeth(t: number, reduce: boolean) {
-    const { x, z } = this.anvil,
-      c = Math.cos(this.angle),
-      s = Math.sin(this.angle);
-    for (const [i, part] of this.jaws.entries()) {
-      const side = i === 0 ? -1 : 1;
-      const rise =
-        smoothstep(0.018 + i * 0.084, 0.26 + i * 0.088, t) *
-        (1 - smoothstep(0.59 + i * 0.084, 1.08, t));
-      const slam = smoothstep(0.34 + 0.034 * i, 0.454, t);
-      const bounce = reduce ? 0 : 0.046 * Math.sin(smoothstep(0.454, 0.58, t) * Math.PI);
-      const shift = side * ((1 - slam) * (i ? 0.53 : 0.32) + bounce);
-      part.rotation.set(0, this.angle, -side * 0.17 * (1 - slam), "YXZ");
-      part.position.set(x + c * shift, -1.6 * (1 - rise), z - s * shift);
-      // Dark transverse collars bed both feet in the slab.
-      const r = shift + side * (i ? 0.555 : 0.62);
-      this.piece(x + c * r, 0.6 * rise - 0.19, z - s * r, 0.4, 0.32, 0.47, this.angle, 0x1a1819);
-      this.piece(
-        x + c * r,
-        0.6 * rise - 0.037,
-        z - s * r,
-        0.411,
-        0.035,
-        0.48,
-        this.angle,
-        0x30241b,
-      );
-    }
-    if (reduce) return;
-    for (let i = 0; i < 32; i++) {
-      const dt = t - 0.427 - 0.036 * noise(i + 71);
-      const lifetime = 0.074 + 0.194 * noise(i + 6);
-      if (dt < 0 || dt > lifetime) continue;
-      const dir = i % 3 === 0 ? i * 2.399 : 1.42 * noise(i + 207) - 0.67;
-      const speed = 1.2 + noise(i + 31) * 3.8;
-      const vx = Math.cos(dir) * speed + 0.78,
-        vy = Math.sin(dir) * speed * 0.71;
-      const across = 0.031 + vx * dt,
-        depth = 0.21 + dt * noise(i + 14);
-      this.piece(
-        x + c * across + s * depth,
-        1.26 + dt * (vy - 6 * dt),
-        z - s * across + c * depth,
-        0.019 + 0.093 * noise(i + 23),
-        0.01,
-        0.012,
-        this.angle,
-        i % 3 ? 0xff8824 : 0xffdf8c,
-        Math.atan2(vy - 12 * dt, vx),
-        4.8 * (1 - dt / lifetime),
-      );
-    }
-    for (let i = 0; i < 53; i++) {
-      const dt = t - 0.44 - noise(i) * 0.12;
-      if (dt < 0 || dt > 0.39) continue;
-      const dir = i * 2.4,
-        r = 0.42 + dt * (0.73 + noise(i + 7) * 1.86);
-      const size = (0.012 + 0.056 * noise(i + 11)) * (1 - dt / 0.39);
-      this.piece(
-        x + r * Math.cos(dir),
-        0.04 + dt * (0.38 + noise(i + 19) * 1.43),
-        z + r * Math.sin(dir),
-        size,
-        size * 0.61,
-        size,
-        this.angle,
-        0xba8c66,
-        dir + dt * 9,
-      );
-    }
   }
   private shell(
     x: number,
@@ -1253,9 +1074,6 @@ export class PowerMatter {
     if (this.warming) return;
     this.count = this.sparks.count = 0;
     this.carapaces = 0;
-    if (this.ironTime < 1.08) this.ironTime += dt;
-    for (const part of this.jaws) part.visible = this.ironTime < 1.08;
-    if (this.ironTime < 1.08) this.teeth(this.ironTime, reduced);
     if (swarm) {
       if (!this.swarmTime) {
         this.nest.x = viewer.x;
@@ -1309,11 +1127,6 @@ export class PowerMatter {
   dispose() {
     this.fragments.dispose();
     this.ground.dispose();
-    this.ironMap.dispose();
-    for (const part of this.jaws) {
-      part.geometry.dispose();
-      part.material.dispose();
-    }
     this.sparks.dispose();
     this.sparks.geometry.dispose();
     this.shells.dispose();

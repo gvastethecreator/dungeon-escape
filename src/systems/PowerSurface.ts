@@ -533,62 +533,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       lit+=dye*leak*(.18+flash*.39)*rock*exp(-length(a.xz)*1.18)*(paving+wall);
     }
     ${glsl ? "#ifndef ENTRY" : ""}
-    if(impacts[0].w>=0.0){
-      float t = impacts[0].w;
-      vec2 a = world.xz-impacts[0].xz;
-      float k = impacts[0].y;
-      // The key and its moving parts supply the silhouette. Catch their light
-      // on the nearest visible surfaces, including the torch and creatures.
-      float beat = 0.24;
-      vec3 tint = gold;
-      float radius = 0.64;
-      if(k<0.5){
-        beat = 0.36;
-        tint = vec3(0.94,0.78,0.56);
-      }else if(k<1.5){
-        beat = 0.454;
-        tint = vec3(1.0,0.32,0.08);
-      }else if(k<2.5){
-        float hush=smoothstep(0.0,0.062,t)*(1.0-smoothstep(0.16,0.24,t));
-        lit *= 1.0-(0.09+0.32*motion)*hush;
-        tint = vec3(0.98,0.31,0.04);
-      }else{
-        radius = 0.31;
-      }
-      float kick = motion*smoothstep(beat-0.045,beat,t)*(1.0-smoothstep(beat,beat+0.096,t));
-      if(kick>0.0){
-        vec2 shift = vec2(0.0,Y_SIGN*0.0024*kick);
-        lit += readScene(beauty,coord+shift)-source;
-      }
-      float touch = length(vec3(a.x,h-1.33,a.y));
-      float strike = smoothstep(beat-0.09,beat,t)*(1.0-smoothstep(beat+0.06,beat+0.59,t));
-      float falloff = exp(-radius*touch)*smoothstep(0.32,1.4,touch);
-      float light = (0.23+motion*0.77)*strike*falloff;
-      if(k>2.5){
-        // The five shafts per side stand between the low point light and
-        // the receiver. Project their angular widths onto the depth buffer.
-        vec2 front=normalize(eye.xz-impacts[0].xz+vec2(0.0001));
-        vec2 local=vec2(abs(dot(a,vec2(front.y,-front.x))),dot(a,front));
-        float reach=length(local);
-        vec2 dir=local/max(0.001,reach);
-        float shadow=0.0;
-        for(float j=0.0;j<5.0;j+=1.0){
-          vec2 post=vec2(0.205+j*0.1,-0.456+j*0.114);
-          float along=dot(post,dir);
-          float crossing=abs(post.x*dir.y-post.y*dir.x);
-          float plane=0.84+(h-0.84)*along/max(0.01,reach);
-          float tip=1.52+0.038*j;
-          float head=smoothstep(tip-0.12,tip,plane);
-          float occlusion=1.0-smoothstep(0.032+0.019*head,0.055+0.028*head,crossing);
-          shadow=max(shadow,occlusion*step(0.0,along)*smoothstep(along,along+0.24,reach)*(1.0-smoothstep(tip,tip+0.04,plane)));
-        }
-        float rake=0.22+0.78*max(0.0,-dir.y+0.46*dir.x);
-        lit*=1.0-0.51*shadow*strike*motion;
-        light*=rake*(1.0-shadow)*smoothstep(0.55,1.32,reach);
-        tint=vec3(1.0,0.48,0.12);
-      }
-      lit += tint*light*(0.015+0.38*relief+0.04*floor(fiber*4.0));
-    }
     if(impacts[1].w>=0.0){
       float t = impacts[1].w;
       vec3 a = world-vec3(impacts[1].x,0.0,impacts[1].z);

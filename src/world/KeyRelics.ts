@@ -1,5 +1,6 @@
 import * as T from "three";
 import { Forge, type Outline, type Point } from "./KeyForge";
+import type { BiomeId } from "../systems/BiomeIdentity";
 import type { KeyId } from "../ui/copy";
 
 function skull(f: Forge) {
@@ -173,7 +174,21 @@ function skull(f: Forge) {
     );
     recess([head[5][0], head[7][0], head[7][1], head[6][1], head[5][1], head[5][0]], 0, 19, 14);
     f.rod("bone", [s * 3, 31.8, 15], [s * 11, 35.6, 12], 1.02, 0.85, 6);
-    f.oval("fire", s * 8, 26, 7.8, 1.04, 0.54, 0.64, 8);
+    f.add(new T.OctahedronGeometry(1).scale(3.1, 2.9, 2.5).translate(s * 8, 26, 10.8), "fire");
+    // Gilt horns curve up from the cheek guards.
+    f.curve(
+      "gold",
+      [
+        [s * 10, 14, 4],
+        [s * 18, 20, 2],
+        [s * 23, 31, -1],
+        [s * 23, 39, -4],
+      ],
+      2.4,
+      9,
+    );
+    f.rod("gold", [s * 23, 39, -4], [s * 18, 49, -6], 2.6, 0, 6);
+    f.rod("leaf", [s * 13, 29, 10], [s * 21, 36, 0], 2.2, 1.6, 5);
     // Mandible hinges under the zygomatic arch.
     f.rod("bone", [s * 10, 19, 1], [s * 7, 10, 5], 3.1, 2.4, 7);
     f.rod("bone", [s * 7, 10, 5], [0, 10, 10], 2.4, 2.65, 7);
@@ -328,6 +343,14 @@ function jailer(f: Forge) {
     f.rod("iron", [0, 49, 3.85], [s * 22, 27, 3.85], 0.88, 0.6);
     f.rod("iron", [0, 5, 3.85], [s * 22, 27, 3.85], 0.77, 0.55);
   }
+  // A hot pin suspended between the two halves of the shackle.
+  f.rod("gold", [0, 10, 0], [0, 40, 0], 1.5, 1.5, 6);
+  f.add(new T.OctahedronGeometry(1).scale(7, 11, 5).translate(0, 27, 0), "fire");
+  for (const s of [-1, 1]) {
+    f.rod("gold", [0, 49, 4], [s * 22, 27, 4], 1.1, 1, 5);
+    f.rod("gold", [0, 5, 4], [s * 22, 27, 4], 1.1, 1, 5);
+    f.rod("edge", [s * 18, 27, 7], [s * 18, 27, 8], 1.8, 1, 5);
+  }
   // Alternating chain planes; the last link is sheared through.
   for (let i = 0; i < 3; i++) {
     const x = -20.5 - 3 * i,
@@ -423,6 +446,7 @@ function watcher(f: Forge) {
         y = 21 + s * (12 - 0.014 * x * x);
       f.rod("gold", [x, y, 0], [x * 1.29, y + s * (s > 0 ? (j === 0 ? 13 : 8) : 5), 0], 2.54, 0, 5);
     }
+    f.add(new T.OctahedronGeometry(1).scale(2.7, 6, 2.7).translate(s * 21, 34, 0), "fire");
     f.rod("bronze", [s * 26, 21, 0], [s * 37, 21, 0], 4, 0);
     f.oval("gold", s * 27, 21, 5, 2.1, 2.1, 1.5);
     f.oval("fire", s * 27, 21, 6.18, 1.1, 1.1, 1, 8);
@@ -498,7 +522,7 @@ function watcher(f: Forge) {
   );
 }
 
-export function iris(f: Forge) {
+function iris(f: Forge) {
   for (const s of [-1, 1]) {
     f.oval("iris", 0, 0, s * 2, 10.6, 8.8, 6, 18);
     f.oval("black", 0, 0, s * 7.7, 1.85, 8, 1.5, 10);
@@ -553,6 +577,7 @@ function diadem(f: Forge) {
       y = 16;
     f.bar("gold", x, y, 10.6, 10.6, 5, z, 0.785);
     f.bar("black", x, y, 8.6, 8.6, 5, z + 1, 0.785);
+    if (x) f.add(new T.OctahedronGeometry(1).scale(5, 5, 3).translate(x, y, z + 3), "iris");
     if (!x) {
       f.add(new T.OctahedronGeometry(1).scale(6, 7, 4).translate(0, y, z + 3.5), "fire");
 
@@ -610,11 +635,124 @@ function diadem(f: Forge) {
   f.bar("gold", 6, -39, 6, 8, 6);
   for (const y of [-45, -33]) f.rod("gold", [8, y, 4], [8, y, 4.9], 1.85, 0.65, 6);
 }
-export function relic(id: KeyId, m: T.MeshStandardMaterial) {
+// Each biome has a lapidary cut shared by all four keys.
+const cuts: Record<BiomeId, Outline> = {
+  ancient: [
+    [0, 9],
+    [6, 1],
+    [0, -9],
+    [-6, 1],
+  ],
+  molten: [
+    [2, 11],
+    [1, 4],
+    [5, 6],
+    [7, -2],
+    [0, -9],
+    [-6, -3],
+    [-5, 4],
+  ],
+  frost: [
+    [0, 11],
+    [5, 5],
+    [4, -4],
+    [0, -11],
+    [-4, -4],
+    [-5, 5],
+  ],
+  grim: [
+    [0, 8],
+    [7, 2],
+    [5, -6],
+    [0, -9],
+    [-5, -6],
+    [-7, 2],
+  ],
+  verdant: [
+    [6, 9],
+    [6, 0],
+    [2, -6],
+    [-5, -8],
+    [-6, 0],
+    [-3, 6],
+  ],
+  ash: [
+    [-5, 9],
+    [2, 5],
+    [6, -3],
+    [3, -8],
+    [-4, -7],
+    [-6, -2],
+    [-2, 0],
+  ],
+  iron: [
+    [-5, 7],
+    [5, 7],
+    [7, 5],
+    [7, -5],
+    [5, -7],
+    [-5, -7],
+    [-7, -5],
+    [-7, 5],
+  ],
+  obsidian: [
+    [-3, 10],
+    [7, 2],
+    [3, -10],
+    [-7, -2],
+  ],
+  sunken: [
+    [0, 10],
+    [6, -1],
+    [5, -6],
+    [0, -9],
+    [-5, -6],
+    [-6, -1],
+  ],
+  fungal: [
+    [0, 7],
+    [5, 5],
+    [8, 0],
+    [3, -2],
+    [2, -8],
+    [-2, -8],
+    [-3, -2],
+    [-8, 0],
+    [-5, 5],
+  ],
+  backrooms: [
+    [-4, 10],
+    [5, 10],
+    [5, -10],
+    [-4, -10],
+  ],
+};
+
+function setting(f: Forge, biome: BiomeId) {
+  const cut = cuts[biome];
+  const contour = (s: number): Outline => cut.map(([x, y]) => [s * x, -13 + s * y]);
+  f.band("black", -13, 6.5, 11, 6, 8);
+  for (const y of [-20, -6]) f.band("gold", y, 7, 2, 6, 8);
+  f.plate("gold", contour(1.27), 3, 6, 0.8);
+  f.plate("black", contour(1.09), 1, 8, 0.38);
+  const points = contour(0.92);
+  for (let i = 0; i < points.length; i++) {
+    const [x, y] = points[i],
+      [u, v] = points[(i + 1) % points.length];
+    const a: Point = [x, y, 8.5],
+      b: Point = [u, v, 8.5],
+      top: Point = [-1, -11, 13];
+    // Split the polished stone at its offset apex. The edge catches the light first.
+    f.surface(i === points.length - 1 ? "edge" : i % 2 ? "fire" : "iris", [a, top, b]);
+  }
+}
+
+export function relic(id: KeyId, m: T.MeshStandardMaterial, biome: BiomeId) {
   const f = new Forge();
   ({ bone: skull, iron: jailer, eye: watcher, crown: diadem })[id](f);
+  setting(f, biome);
   const body = f.mesh(m);
-  body.scale.setScalar(0.0124);
+  body.scale.setScalar(0.0084);
   if (id === "eye") {
     const eye = new Forge();
     iris(eye);
