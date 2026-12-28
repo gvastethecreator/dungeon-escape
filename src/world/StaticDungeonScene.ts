@@ -1,7 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { pressedPanel } from "./IronPanels";
+import { fittingGeometry, temperFitting } from "./FittingGeometry";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -3488,8 +3488,7 @@ export class StaticDungeonScene {
       this.tempQuaternion.setFromEuler(this.tempEuler);
       this.tempScale.set(scale, scale, scale);
       this.tempMatrix.compose(this.tempPosition, this.tempQuaternion, this.tempScale);
-      // Five quads per definition are cheaper as one instanced draw than as
-      // sparse spatial chunks. Their combined geometry is negligible.
+      // All placements of a fitting share the same shell and draw.
       const key = `${definition.slot}`;
       const batch = wallBatches.get(key) ?? { definition, matrices: [] };
       batch.matrices.push(this.tempMatrix.clone());
@@ -3517,9 +3516,7 @@ export class StaticDungeonScene {
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : this.activeMood.id === "iron"
-            ? pressedPanel(definition.id, size)
-            : new THREE.PlaneGeometry(size, size);
+          : fittingGeometry(this.activeMood.id, definition.slot, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3574,7 +3571,7 @@ export class StaticDungeonScene {
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       const height = Math.max(width, rawHeight);
-      const geometry = new THREE.PlaneGeometry(height, height);
+      const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
         (definition.anchor.y - 0.5) * height,
@@ -3685,6 +3682,7 @@ export class StaticDungeonScene {
       material.metalness = 0.27;
     }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
   }
@@ -3700,6 +3698,7 @@ export class StaticDungeonScene {
     const material = createBiomeFloorSpriteMaterial(texture, this.activeMood, placement, alphaTest);
     material.name = `${this.activeMood.label} v2 ${placement} biome props`;
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeFloorSpriteMaterials.set(key, material);
     return material;
   }
