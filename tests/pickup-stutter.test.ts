@@ -211,6 +211,7 @@ describe("pickup frame stability", () => {
       if (child instanceof THREE.Mesh) wardMeshes.push(child);
     });
 
+    ward.scale.set(0.32, 0.31, 0.3);
     setPickupDormant(freeze, true);
     setPickupDormant(ward, true);
     freezeLight.intensity = 0;
@@ -237,6 +238,7 @@ describe("pickup frame stability", () => {
 
     setPickupDormant(freeze, false);
     setPickupDormant(ward, false);
+    expect(ward.scale.toArray()).toEqual([0.32, 0.31, 0.3]);
     expect(freezeMeshes.every((mesh) => mesh.visible)).toBe(true);
     expect(wardMeshes.every((mesh) => mesh.visible)).toBe(true);
     expect(freezeLight.parent).toBe(freeze);

@@ -1553,5 +1553,13 @@ export function setPickupDormant(object: THREE.Object3D, dormant: boolean): void
     child.visible = typeof previous === "boolean" ? previous : true;
     delete child.userData.pickupVisibleBeforeDormant;
   });
-  if (dormant) object.scale.setScalar(PICKUP_DORMANT_SCALE);
+  // A warmup pass can hide the same loose pickup more than once.
+  // Restore its authored scale together with its children on wake.
+  if (dormant) {
+    object.userData.pickupScaleBeforeDormant ??= object.scale.toArray();
+    object.scale.setScalar(PICKUP_DORMANT_SCALE);
+  } else if (object.userData.pickupScaleBeforeDormant) {
+    object.scale.fromArray(object.userData.pickupScaleBeforeDormant);
+    delete object.userData.pickupScaleBeforeDormant;
+  }
 }
