@@ -23,6 +23,7 @@ import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { ColdVault } from "./ColdVault";
 import { glacier } from "./Glacier";
+import { sluices } from "./Sluices";
 import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
@@ -596,10 +597,11 @@ export function* dressFloor(floor: Floor) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
   }
-  if (floor.vault && staged && mood === "frost") {
+  if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-    glacier(vault, floor.pickups);
-    effects.batch(vault, floor.vault.material, "Frozen vault", floor);
+    if (mood === "frost") glacier(vault, floor.pickups);
+    else sluices(vault);
+    effects.batch(vault, floor.vault.material, mood === "frost" ? "Frozen vault" : "Sluices", floor);
     yield;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);

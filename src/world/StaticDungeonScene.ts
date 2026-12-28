@@ -905,10 +905,14 @@ export class StaticDungeonScene {
             "fittings",
           ),
           vault:
-            floorBuild.runtime.life && mood.id === "frost"
+            floorBuild.runtime.life && (mood.id === "frost" || mood.id === "sunken")
               ? {
                   life: floorBuild.runtime.life,
-                  material: this.litProp(this.materials.ice, false, "fittings"),
+                  material: this.litProp(
+                    mood.id === "frost" ? this.materials.ice : this.materials.wood,
+                    false,
+                    "fittings",
+                  ),
                 }
               : undefined,
           salvage: this.litProp(salvageMaterial),
