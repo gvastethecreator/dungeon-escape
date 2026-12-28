@@ -234,7 +234,15 @@ export function ancientHall(
     else {
       // The camp takes one wall. The opposite end of the beam carries the
       // company colours across the cold shaft seen from the starting tile.
-      const side = span * 0.5 - 0.965;
+      // Leave the takeable torch and the flame visible below the beam.
+      const wallX = bay.x + dz * span * 0.5;
+      const wallZ = bay.z - dx * span * 0.5;
+      const torch = floor.fires.some(
+        ({ root }) =>
+          root.userData.wallTorchTakeable &&
+          Math.hypot(root.position.x - wallX, root.position.z - wallZ) < 1,
+      );
+      const side = span * 0.5 - (torch ? 1.67 : 0.965);
       const flag = new HallBay(
         groups,
         props,
