@@ -40,12 +40,10 @@ const trace = /* glsl */ `
     vec3 hot = eyePos + ray*lamp.z;
     float plume = sin(6.1*hot.x+4.5*hot.z+sin(hot.y*5.0-sky.w));
     float smoke = sin(9.0*hot.y-1.72*sky.w+plume*2.4);
-    vec2 ash = vec2((hot.x+hot.z)*6.4,hot.y*4.0-sky.w*1.26);
-    vec2 seed = fract(floor(ash)*vec2(0.123,0.193));
-    seed+=vec2(dot(seed,seed.yx+vec2(27.1)));
-    vec2 spark = fract(ash)-vec2(0.2)-0.6*fract(seed*seed.yx);
-    float ember = 1.0-smoothstep(0.014,0.068,length(spark));
-    light+=heat*(air*(0.022+0.02*smoke)+vec3(1.0,0.24,0.019)*ember*smoothstep(-0.2,0.5,depth-lamp.z));
+    // RoomLife emits the individual cinders in world space. Projecting a
+    // second layer at lamp depth made them line up and slide with the camera.
+    float haze = smoothstep(-0.2,0.5,depth-lamp.z);
+    light+=heat*air*(0.022+0.02*smoke)*haze;
   }
   if(flame.w>0.0){
     vec2 d=vec2(length(rays[0].xyz),length(rays[1].xyz))*(uv*2.0-1.0)-flame.xy/flame.z;
