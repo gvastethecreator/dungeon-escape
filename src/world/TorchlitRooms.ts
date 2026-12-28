@@ -308,8 +308,10 @@ export function* torchlitRooms(
       b.carved("rocks", 0xb15d39, 0.76, -0.064, 0.32, 0.89, 0.36, 0.72, -0.23);
       b.carved("shards", 0xffb264, 1.13, -0.023, 0.66, 0.72, 0.17, 0.63, 0.65);
     } else if (mood === "ash") {
-      if (heat) charredBeam(heat, frame, -0.54 * side, 0.05, 0.19 * side, 1.57, 0.36, 0.39, true);
-      if (heat) charredBeam(heat, frame, -0.91 * side, 1.15, 0.77 * side, 0.29, 0.62, 0.24, true);
+      if (heat)
+        charredBeam(heat, frame, -0.54 * side, 0.05, 0.19 * side, 1.57, 0.36, 0.39, true, true);
+      if (heat)
+        charredBeam(heat, frame, -0.91 * side, 1.15, 0.77 * side, 0.29, 0.62, 0.24, true, true);
       ember(0.19 * side, 1.5, 0.51, yaw, 9);
       for (let i = 0; i < 7; i++) {
         const a = i * 2.39;
