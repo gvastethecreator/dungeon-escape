@@ -120,6 +120,7 @@ import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
+  initTexture(texture: THREE.Texture): void;
   backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
   outputColorSpace: string;
   toneMappingExposure: number;
@@ -1559,7 +1560,7 @@ function markRendererWarmupReady(
 }
 
 // Submit decoded material maps in small batches while shaders link.
-async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
+async function uploadVisibleMaps(current: () => boolean) {
   const maps = new Set<THREE.Texture>();
   const seen = new Set<THREE.Material>();
   scene.traverseVisible((object) => {
@@ -1586,7 +1587,7 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
   if (!current()) return;
   let start = performance.now();
   for (const map of maps) {
-    gl.initTexture(map);
+    renderer.initTexture(map);
     if (performance.now() - start > 8) {
       await yieldMapLoadFrame();
       if (!current()) return;
@@ -1644,10 +1645,16 @@ function startRendererWarmup(
           typeof renderer.compileAsync === "function"
         ) {
           const current = () => isCurrentRendererWarmup(sequence, trace);
+          // WebGPU shares the command encoder. Finish staged transfers before
+          // compiling the scene pass so its first draw cannot bulk-upload them.
+          if (!webGlRenderer) {
+            await uploadVisibleMaps(current);
+            if (!current()) return;
+          }
           const [composite] = await Promise.all([
             compositeReady,
             povPost.compileAsync(renderer, scene, camera),
-            webGlRenderer && uploadVisibleMaps(webGlRenderer, current),
+            webGlRenderer && uploadVisibleMaps(current),
           ]);
           if (composite) throw composite.error;
           // WebGPU shares compile state. Warm the unlit stair separately, using
@@ -2426,6 +2433,7 @@ async function activateDungeon(
   releasePassage();
   mapProgress = options.restore?.mapProgress ?? { startSeconds: 0, startDistance: 0, defeated: 0 };
   dungeon = nextDungeon;
+  world.prepareDestination(destinationMood());
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
   elements.seed.value = nextDungeon.seed;

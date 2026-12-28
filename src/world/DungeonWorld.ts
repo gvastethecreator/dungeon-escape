@@ -470,6 +470,10 @@ export class DungeonWorld {
     if (this.localLight.volume) this.localLight.volume.threshold.w = 0;
     return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
+  prepareDestination(id: DungeonMood["id"]) {
+    // Let the two albedos finish their CPU colour pass during scene assembly.
+    this.assets.getPassageMaps(id);
+  }
   setDestination(final: boolean, id: DungeonMood["id"]) {
     if (!this.gateRoot) return;
     const surfaces = this.assets.getPassageMaps(id);
