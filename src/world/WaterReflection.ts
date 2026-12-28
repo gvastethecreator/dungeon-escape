@@ -1,4 +1,4 @@
-import { FLOOR_UV_SCALE } from "./TextureTreatment";
+import { FLOOR_UV_SCALE } from "./FloorWear";
 
 // Each connected pool has a box projection of the surrounding masonry.
 // Project bright sources separately to keep the reflected flame narrow.
@@ -80,3 +80,34 @@ vec3 waterColor=bottom+surface*mix(.19,1.,line);
 diffuseColor.a=wet*mix(.63,1.,line);
 `;
 }
+
+// Reflect the visible shaft through the floor. Find the closest point
+// between the reflected sightline and the inclined shaft, then resolve
+// the same slots as RoomAir at that height. Ripples break up each slot.
+const mirror = /* glsl */ `
+  float peak = max(max(light.r,light.g),light.b);
+  float glint = smoothstep(0.035,0.32,peak)*facet;
+  vec3 base = light*mix(1.0,0.39+glint*1.37,polish);
+  vec4 grate = ports[0];
+  if(grate.z<=0.0 || polish<=0.0){return base;}
+  vec2 incline = vec2(0.166,0.048);
+  vec2 path = (p-eye.xz)/max(0.1,eye.y)+incline;
+  vec2 offset = p-grate.xy-incline*4.4;
+  float h = clamp(-dot(offset,path)/max(0.001,dot(path,path)),0.0,4.4);
+  vec2 point = (offset+path*h)/(grate.z*(1.0+0.183*(4.4-h)))+ripple*0.73;
+  vec2 axis = vec2(cos(grate.w),-sin(grate.w));
+  float across = dot(point,axis);
+  float envelope = 1.0-smoothstep(0.56,0.98,length(point));
+  float bars = smoothstep(0.16,0.36,abs(fract(across*2.18+0.5)-0.5));
+  float sheen = polish*polish*envelope*(0.11+0.89*facet)*smoothstep(0.0,0.45,h);
+  return base*(1.0-0.71*sheen)+ports[1].rgb*(0.23*bars*sheen);
+`;
+
+export const shaftGLSL = `
+vec3 shaftReflection(vec3 light,vec2 p,vec3 eye,mat4 ports,vec2 ripple,float polish,float facet){
+  ${mirror}
+}`;
+export const shaftWGSL = `
+fn shaftReflection(light:vec3f,p:vec2f,eye:vec3f,ports:mat4x4f,ripple:vec2f,polish:f32,facet:f32)->vec3f{
+  ${mirror.replace(/\b(?:float|vec[234]) (\w+) =/g, "let $1 =").replaceAll("vec2(", "vec2f(")}
+}`;

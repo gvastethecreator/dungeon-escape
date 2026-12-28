@@ -11,17 +11,24 @@ import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
+import { roomLight } from "../systems/LivingLight";
 import { createSeededRandom } from "../core/random";
+
+// A 512px repeat at 0.77 per 2.4 m tile gives about 165 texels per metre.
+// The paving below shallow water must use the same projection.
+export const FLOOR_UV_SCALE = 0.77;
 
 // The macro mask follows the active slab. The much finer pore pattern repeats
 // independently of its albedo. Both are filtered in the distance.
 const SIZE = 768;
 
-function filtered(data: Uint8Array, size: number) {
+function filtered(data: Uint8Array, size: number, repeat = false) {
   const texture = new THREE.DataTexture(data, size, size);
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
+  if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -62,10 +69,7 @@ function gritTexture() {
     data[i * 4 + 2] = 128 + heights[i]! * 380;
   }
   const pixels = new Uint8Array(data.buffer);
-  const texture = filtered(pixels, n);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.needsUpdate = true;
-  return { texture, pixels };
+  return filtered(pixels, n, true);
 }
 
 // Linear pigment multiplier, micro-relief, moisture retention, foot polish,
@@ -111,20 +115,54 @@ const finishes: Record<
   },
 };
 
+// Height of the shoulder above a recessed joint (floor, wall), slope of
+// the fine grain and how strongly the exposed face takes a polish. The
+// authored depth maps use different ranges, especially ash and black ice.
+const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
+  ancient: [0.752, 0.425, 1.14, 0.38],
+  ash: [0.88, 0.41, 1.23, 0.12],
+  backrooms: [0.6, 0.805, 0.68, 0],
+  frost: [0.563, 0.438, 0.58, 0.83],
+  fungal: [0.59, 0.835, 0.98, 0.56],
+  grim: [0.704, 0.51, 0.96, 0.72],
+  iron: [0.912, 0.47, 0.88, 0.62],
+  molten: [0.785, 0.49, 1.23, 0.23],
+  obsidian: [0.873, 0.665, 0.72, 0.91],
+  sunken: [0.65, 0.49, 0.66, 0.96],
+  verdant: [0.746, 0.49, 1.05, 0.47],
+};
+
 // Interpolate a small displacement across each course of natural stone.
 // Adjacent cells use the very same endpoints. Keep machined seams straight.
 export function floorDrift(mood: DungeonMoodId, row: number): number {
-  if (mood === "iron" || mood === "grim" || mood === "obsidian" || mood === "ash") return 0;
+  if (mood === "iron" || mood === "grim" || mood === "obsidian") return 0;
+  if (mood === "ash") return 0.052 * Math.sin(row * 1.71) + 0.028 * Math.sin(row * 0.9);
   return 0.185 * Math.sin(row * 1.31) + 0.109 * Math.sin(row * 1.97);
 }
 
+// Keep each map's cut stones, but let a second, much longer course
+// displace their outlines. Both grain lookups use alpha. Compensate
+// the height channel so the extra offset does not darken the mortar.
+function brokenCourses(make: typeof kilnPaving, amount: number) {
+  return (grit: Uint8Array, size: number) => {
+    const data = make(grit, size);
+    const pixels = new Uint8ClampedArray(data.buffer);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const shift = (grit[i + 3]! - 128) * amount;
+      pixels[i + 3] = pixels[i + 3]! + shift;
+      pixels[i + 2] = pixels[i + 2]! + 0.83 * shift;
+    }
+    return data;
+  };
+}
+
 const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
-  molten: kilnPaving,
+  molten: brokenCourses(kilnPaving, 0.46),
   grim: grimBoards,
   sunken: waterGrain,
   obsidian: obsidianPaving,
   iron: ironPaving,
-  ash: ashPaving,
+  ash: brokenCourses(ashPaving, 0.85),
   frost: blackIce,
   verdant: verdantPaving,
 };
@@ -132,9 +170,13 @@ const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
 export class FloorWear {
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   readonly mask = filtered(this.pixels, SIZE);
-  private readonly baked = gritTexture();
-  readonly grain = this.baked.texture;
-  private readonly grit = this.baked.pixels;
+  // Keep the uncut height field available at a different scale on walls
+  // and floors. The paving recipes can replace grain without changing it.
+  readonly detail = gritTexture();
+  private readonly grit = this.detail.image.data as Uint8Array;
+  readonly grain = filtered(this.grit, this.detail.image.width, true);
+  readonly profile = new THREE.Vector4();
+  readonly geode = new THREE.Vector4(0, 0, 0, 0);
   private readonly grains: Partial<Record<DungeonMoodId, Uint8Array>> = {};
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
@@ -145,6 +187,7 @@ export class FloorWear {
    * B water margins, A the transition to the shared corridor palette. */
   bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
     const f = finishes[mood];
+    this.profile.fromArray(profiles[mood]);
     const makeGrain = grainFor[mood];
     const surface = makeGrain
       ? (this.grains[mood] ??= makeGrain(this.grit, this.grain.image.width))
@@ -243,11 +286,34 @@ export class FloorWear {
       if (lava) stamp(0, X(cell), Z(cell), half * 0.87, half * 0.87, 0.88);
       else stamp(2, X(cell), Z(cell), half, half, 1.16);
     }
+    // In the lava rooms blue carries no water. Mark the bright spines
+    // inside each solid bay for the reflected ray on the black paving.
+    this.geode.setScalar(0);
+    if (mood === "obsidian") {
+      const tint = new THREE.Color(roomLight.obsidian.shaft);
+      for (const { wall, overhead, site, position } of runtime.life?.corners ?? []) {
+        if (!wall || overhead) continue;
+        this.geode.set(tint.r, tint.g, tint.b, position.y);
+        const dx = Math.sin(site.yaw);
+        const dz = Math.cos(site.yaw);
+        for (const side of [-0.39, 0, 0.39]) {
+          stamp(
+            2,
+            site.x + 0.21 * dx + side * dz,
+            site.z + 0.21 * dz - side * dx,
+            0.04 + 0.31 * Math.abs(dx),
+            0.04 + 0.31 * Math.abs(dz),
+            0.25,
+          );
+        }
+      }
+    }
     if (mood === "sunken") floodPaving(pixels, runtime.ambientBeams, stamp);
     this.mask.needsUpdate = true;
   }
 
   dispose() {
+    this.detail.dispose();
     this.mask.dispose();
     this.grain.dispose();
   }
@@ -258,7 +324,7 @@ export const floorUniforms = /* glsl */ `
 uniform sampler2D uFootprint, uGrain;
 uniform vec2 uFloorScale;
 uniform vec3 uDeposit, uThreshold;
-uniform vec4 uFinish;
+uniform vec4 uFinish, uGeode;
 `;
 
 export const floorFragment = /* glsl */ `
