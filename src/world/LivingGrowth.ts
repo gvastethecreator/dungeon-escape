@@ -333,7 +333,13 @@ export class LivingGrowth {
             .premultiply(wall);
           this.shelves(bed, size, count);
         };
-        if (shrine) {
+        if (kind === "vigil") {
+          // The fan spreads behind the watchman's shoulders. Keep the
+          // space above his head open, unlike the hood of an altar.
+          fans(-0.37, 1.24, 0.47, 4, 0.64);
+          fans(0.44, 1.11, 0.4, 3, 0.7);
+          fans(-0.61, 0.45, 0.28, 4, 0.9);
+        } else if (shrine) {
           fans(0, 2.5, 0.86, 3, 1.21);
           fans(-0.56, 1.49, 0.39, 4, 0.77);
           fans(0.6, 0.77, 0.31, 5, 0.83);
@@ -353,7 +359,7 @@ export class LivingGrowth {
           0.78,
         ).applyMatrix4(wall),
         power: shrine ? 5.4 : 7.4,
-        tint: tangle ? 0xa2d580 : 0xe0df83,
+        tint: kind === "vigil" ? 0x9be6ba : tangle ? 0xa2d580 : 0xe0df83,
       });
       return;
     }
