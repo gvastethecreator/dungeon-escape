@@ -69,12 +69,11 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     pickup.timeFreezeSignal.light.intensity = pickup.timeFreezeSignal.baseIntensity * pulse;
   }
   if (pickup.luminousWardSignal) {
-    const pulse =
-      0.95 + Math.sin((frame.reduced ? 0 : pose / POSES) * 2.15 + pickup.object.id) * 0.05;
+    const pulse = 1 + Math.sin((frame.reduced ? 0 : pose / POSES) * 3.2) * 0.23;
     pickup.luminousWardSignal.light.intensity = pickup.luminousWardSignal.baseIntensity * pulse;
     const glowMaterial = pickup.luminousWardSignal.glow.material;
     if (glowMaterial instanceof THREE.MeshBasicMaterial) {
-      glowMaterial.opacity = pickup.luminousWardSignal.baseGlowOpacity * (0.95 + pulse * 0.05);
+      glowMaterial.opacity = pickup.luminousWardSignal.baseGlowOpacity * pulse;
     }
   }
   if (pickup.annihilationPulseSignal) {

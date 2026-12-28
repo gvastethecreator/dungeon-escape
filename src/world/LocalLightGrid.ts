@@ -589,7 +589,7 @@ export class LocalLightGrid {
     mirrorRemaining = 0,
     gate: THREE.Group | null = null,
     camera?: THREE.PerspectiveCamera,
-    sun?: { position: THREE.Vector3; radiance: number } | null,
+    sun?: { light: THREE.Vector3; radiance: number } | null,
     aura?: HeroAura,
   ): void {
     if (!this.enabled) return;
@@ -628,12 +628,11 @@ export class LocalLightGrid {
       this.spill(dungeon, tile, aura.origin, 2.8, 3.6 * aura.light);
     }
     if (sun && sun.radiance > 0) {
-      const p = this.position.copy(sun.position);
-      p.y += 0.76;
-      this.color.setHex(0xffcd60);
-      this.spill(dungeon, tile, p, 3.8, 16 * sun.radiance);
-      this.local(p, 9 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z));
-      air?.add(p, this.color, 0.46 * sun.radiance, 1.7, 0);
+      const p = sun.light;
+      this.color.setHex(0xffc778);
+      this.spill(dungeon, tile, p, 5.3, 32 * sun.radiance);
+      this.local(p, 28 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z), 5.6);
+      air?.add(p, this.color, 0.72 * sun.radiance, 1.48, 2.4 * sun.radiance, 3.4);
     }
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
@@ -878,7 +877,7 @@ export class LocalLightGrid {
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
         if (near > 6 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
         const fade =
-          this.mood === "ancient"
+          this.mood === "ancient" && !item.luminousWardSignal
             ? THREE.MathUtils.smoothstep(item.revealTime, 0.06, 0.24) *
               (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.34, CHEST_REVEAL_SECONDS + 0.18))
             : item.collected
@@ -935,6 +934,14 @@ export class LocalLightGrid {
       if (d2 > 100) continue;
       const [tint, strength] = lightForPickup(pickup.kind);
       this.color.setHex(tint);
+      if (pickup.luminousWardSignal && hasGridLineOfSight(dungeon, viewer, p, tile)) {
+        this.spill(dungeon, tile, p, 2.1, pickup.reserved ? 4 : 6.5);
+        this.position.copy(p);
+        this.position.y += 0.31;
+        this.local(this.position, pickup.reserved ? 1.9 : 2.35, Math.sqrt(d2));
+        if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.24, 0.09);
+        continue;
+      }
       if (pickup.reserved && (this.mood === "ancient" || pickup.shotgunSignal)) {
         this.spill(dungeon, tile, p, 1.12, strength * 0.23);
         continue;

@@ -1,3 +1,4 @@
+import { preserveItemExposure } from "./PickupMaterial";
 import { sunMedallion } from "./SunMedallion";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -7,7 +8,7 @@ import { mergePlaced, strapGeometry, type PlacedGeometry } from "./ObjectGeometr
 
 export const TIME_FREEZE_PICKUP_LIGHT_INTENSITY = 0.52;
 export const LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY = 1.08;
-export const LUMINOUS_WARD_PICKUP_GLOW_OPACITY = 0.12;
+export const LUMINOUS_WARD_PICKUP_GLOW_OPACITY = 0.49;
 export const ANNIHILATION_PULSE_PICKUP_LIGHT_INTENSITY = 1.32;
 export const ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY = 0.16;
 
@@ -652,12 +653,13 @@ export function createTimeFreezeRelic(materials: DungeonMaterials): THREE.Group 
 export function createSunMedallion(): THREE.Group {
   const root = new THREE.Group();
   root.name = "Sun's Blessing";
-  // Present the broad face of the medallion to the player as the lid rises.
-  root.userData.flatPickup = true;
+  root.userData.flatPickup = false;
   root.userData.pickupKind = "luminous-ward";
   const disk = sunMedallion();
+  preserveItemExposure(disk.material);
+  disk.position.y = 0.74;
   const halo = mesh(
-    new THREE.TorusGeometry(0.18, 0.025, 5, 24),
+    new THREE.IcosahedronGeometry(0.146, 1),
     new THREE.MeshBasicMaterial({
       color: 0xffda71,
       transparent: true,
@@ -667,7 +669,8 @@ export function createSunMedallion(): THREE.Group {
     }),
     "Sun glint",
   );
-  halo.position.set(0, 0.73, 0.145);
+  halo.scale.z = 0.5;
+  halo.position.set(0, 0.74, 0.124);
   halo.userData.vfxOnly = true;
   const light = createPickupPointLight(
     "Sun pickup light",

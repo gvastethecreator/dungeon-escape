@@ -3,7 +3,7 @@ import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
 
 // Prevent the wall exposure correction from being applied to camera-local geometry.
-export function preserveItemExposure(material: THREE.MeshStandardMaterial) {
+export function preserveItemExposure(material: THREE.Material) {
   material.blending = THREE.CustomBlending;
   material.blendSrc = THREE.OneFactor;
   material.blendDst = THREE.ZeroFactor;

@@ -227,17 +227,22 @@ export class ItemMotion {
     const depth = Math.max(0.16, hit >= 1.2 ? 0.8 : Math.min(0.8, hit * 0.68));
     const half = Math.tan((this.fov * Math.PI) / 360);
     const pull = reduced ? 0 : finish;
+    const sun = !!p?.luminousWardSignal;
     const weapon = !!p?.shotgunSignal;
     const toHand = weapon || p?.kind === "shell" || p?.kind === "shell-box" || !!take.fire;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
+    // The sun finishes where the active blessing begins, above the left hand.
+    const across = sun
+      ? -this.aspect * 0.24 * pull
+      : toHand
+        ? 0.65 * pull
+        : 0.16 * Math.sin(Math.PI * pull);
+    const drop = sun ? 0.164 * pull : 1.48 * pull * pull;
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.046 + 1.48 * pull * pull))
-      .addScaledVector(
-        this.side,
-        distance * half * (toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)),
-      );
+      .addScaledVector(this.up, -distance * half * (0.046 + drop))
+      .addScaledVector(this.side, distance * half * across);
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
     if (arrival < 1) {
@@ -260,7 +265,7 @@ export class ItemMotion {
       body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * 0.4 * (1 + 0.22 * pull)) / this.height,
+      (distance * half * (sun ? 0.54 - 0.25 * pull : 0.4 * (1 + 0.22 * pull))) / this.height,
       arrival,
     );
     const parent = body.parent;

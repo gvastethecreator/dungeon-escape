@@ -333,69 +333,6 @@ export class HeroAura {
     }
     if (ward) {
       const light = strength(ward, LUMINOUS_WARD_DURATION_SECONDS, reduced);
-      const t = LUMINOUS_WARD_DURATION_SECONDS - ward;
-      const r = 1.38 * (reduced ? 1 : ease(t, 0, 0.48)) * (0.81 + 0.19 * ease(ward, 0, 1.6));
-      for (let j = 0; j < 24; j++) {
-        const a = (tau * j) / 24,
-          dx = Math.sin(a),
-          dz = Math.cos(a);
-        const length = j % 3 ? 0.28 : 0.63;
-        this.blade(
-          x + r * dx,
-          0.031,
-          z + r * dz,
-          dx * length,
-          0.015,
-          dz * length,
-          dz * 0.048,
-          0,
-          -dx * 0.048,
-          sun,
-          light * 1.28,
-        );
-        this.blade(
-          x + r * dx,
-          0.031,
-          z + r * dz,
-          -dx * 0.28,
-          0.015,
-          -dz * 0.28,
-          dz * 0.037,
-          0,
-          -dx * 0.037,
-          sun,
-          light,
-        );
-        this.blade(
-          x + r * dx,
-          0.034,
-          z + r * dz,
-          dz * 0.36 - dx * 0.047,
-          0.0,
-          -dx * 0.36 - dz * 0.047,
-          dx * 0.043,
-          0,
-          dz * 0.043,
-          sun,
-          light * 0.88,
-        );
-        if (j % 3 === 0) {
-          const height = (0.74 + 0.24 * Math.cos(t * 3 * motion + a)) * low;
-          this.blade(
-            x + r * dx,
-            0.042,
-            z + r * dz,
-            0,
-            height,
-            0,
-            dz * 0.036,
-            0,
-            -dx * 0.036,
-            sun,
-            light * 0.43,
-          );
-        }
-      }
       this.addLight(sun, light * 1.18);
     }
     if (rage) {

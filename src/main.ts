@@ -3930,7 +3930,14 @@ function stepRun(
     const shot = worldUpdate.shotgunFire;
     if (shot?.hits)
       audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
-    for (const sound of worldUpdate.enemySounds) audio.playEnemySound(sound);
+    audio.hushForSun(world.sunCharging);
+    for (const sound of worldUpdate.enemySounds) {
+      audio.playEnemySound(sound);
+      if (sound.kind === "sunlight" && !REDUCED_MOTION_QUERY.matches) {
+        playView.shake(0.48);
+        if (mapper.usingPad) mapper.rumble(0.89, 0.58, 158);
+      }
+    }
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
     if (

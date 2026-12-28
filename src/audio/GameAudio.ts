@@ -451,6 +451,7 @@ export class GameAudio {
   private voiceRoom?: GainNode;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
+  private sunHush = false;
   private blastUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
 
@@ -990,6 +991,7 @@ export class GameAudio {
       this.stopLine();
       this.endPhoenixMix();
     }
+    if (paused) this.sunHush = false;
     this.paused = paused;
     this.room?.audible(!paused && !this.muted);
     this.applyMix();
@@ -1024,6 +1026,7 @@ export class GameAudio {
     this.pendingPlayback.clear();
     this.duckUntil = 0;
     this.blastUntil = 0;
+    this.sunHush = false;
     this.applyMix();
     if (this.ambienceSource) {
       try {
@@ -1606,6 +1609,17 @@ export class GameAudio {
     this.musicTrack = null;
   }
 
+  hushForSun(charging: boolean): void {
+    if (this.sunHush === charging) return;
+    this.sunHush = charging;
+    if (this.context && this.master && !this.muted && !this.paused)
+      this.master.gain.setTargetAtTime(
+        charging ? SILENT_GAIN : 0.76,
+        this.context.currentTime,
+        charging ? 0.016 : 0.004,
+      );
+  }
+
   playEnemySound(sound: EnemySound): void {
     if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
     if (sound.kind === "warning") {
@@ -2042,7 +2056,11 @@ export class GameAudio {
     const master = this.master;
     if (!context || !master) return;
     const now = context.currentTime;
-    master.gain.setTargetAtTime(this.muted ? SILENT_GAIN : 0.76, now, 0.03);
+    master.gain.setTargetAtTime(
+      this.muted || this.sunHush ? SILENT_GAIN : 0.76,
+      now,
+      this.sunHush ? 0.016 : 0.03,
+    );
     for (const [group, gain] of this.groups) {
       let active = group === "ui" || group === "music" || !this.paused;
       if (group === "music" && this.musicMuted) active = false;
