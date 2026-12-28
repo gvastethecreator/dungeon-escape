@@ -9,12 +9,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
   node.textContent = text;
   return node;
 }
+function normalize(text: string) {
+  return text.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 export class Panel {
   private host = el("aside");
   private root = this.host.attachShadow({ mode: "open" });
   private search = el("input");
   private list = el("section");
   private status = el("footer");
+  private pause: HTMLButtonElement;
   private tabs = el("nav");
   private page = 0;
   private graph = el("canvas");
@@ -328,15 +333,22 @@ export class Panel {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       }),
     );
-    const pause = button("", () => {
+    this.pause = button("", () => {
       a.pause(!a.state().paused);
     });
     const sync = (s: ReturnType<Api["state"]>) =>
-      (pause.textContent = s.paused ? t("Resume", "Continuar") : t("Pause", "Pausar"));
+      (this.pause.textContent = s.paused ? t("Resume", "Continuar") : t("Pause", "Pausar"));
     this.reflect.push(sync);
     const foot = el("div");
-    foot.append(this.status, pause);
-    this.root.append(el("style", css), title, this.search, this.tabs, this.list, foot);
+    foot.append(this.status, this.pause);
+    const notice = el(
+      "p",
+      t(
+        "Saving and leaderboards are off until you reload.",
+        "Sin guardado ni clasificación hasta recargar la página.",
+      ),
+    );
+    this.root.append(el("style", css), title, notice, this.search, this.tabs, this.list, foot);
     this.host.setAttribute("aria-label", t("Play tools", "Pruebas"));
     this.host.hidden = true;
     document.body.append(this.host);
@@ -426,13 +438,13 @@ export class Panel {
     this.search.select();
   }
   private filter() {
-    const q = this.search.value.trim().toLowerCase();
+    const q = normalize(this.search.value);
     for (const [i, btn] of [...this.tabs.children].entries())
       btn.setAttribute("aria-pressed", String(!q && this.page === i));
     for (const row of this.list.querySelectorAll("div")) {
       row.hidden = q
-        ? !row.textContent.toLowerCase().includes(q) &&
-          ![...row.querySelectorAll("option")].some((o) => o.value.includes(q))
+        ? !normalize(row.textContent).includes(q) &&
+          ![...row.querySelectorAll("option")].some((o) => normalize(o.value).includes(q))
         : Number(row.dataset.page) !== this.page;
     }
   }
@@ -443,25 +455,28 @@ export class Panel {
       this.search.focus();
     }
     if (e.key === "Enter" && active === this.search) {
-      const q = this.search.value.trim().toLowerCase();
+      e.preventDefault();
+      const q = normalize(this.search.value);
+      if (!q || e.repeat || e.isComposing) return;
       const buttons = [
         ...this.list.querySelectorAll<HTMLButtonElement>("div:not([hidden]) button"),
+        this.pause,
       ];
-      const match = buttons.find((b) => b.textContent.toLowerCase().includes(q));
-      if (match) match.click();
-      else
-        for (const select of this.list.querySelectorAll<HTMLSelectElement>(
-          "div:not([hidden]) select",
-        )) {
-          const option = [...select.options].find(
-            (o) => o.text.toLowerCase().includes(q) || o.value.includes(q),
-          );
-          if (option) {
-            select.value = option.value;
-            select.focus();
-            break;
-          }
+      const options = [...this.list.querySelectorAll("div:not([hidden]) select option")];
+      for (const exact of [true, false]) {
+        const matches = (label: string) =>
+          exact ? normalize(label) === q : normalize(label).includes(q);
+        const button = buttons.find((b) => matches(b.textContent));
+        if (button) return button.click();
+        const option = options.find(
+          (o) => matches(o.textContent) || matches(o.getAttribute("value") ?? ""),
+        );
+        if (option instanceof HTMLOptionElement) {
+          option.selected = true;
+          option.closest("select")?.focus();
+          return;
         }
+      }
     }
     if (e.key === "Tab") {
       e.preventDefault();

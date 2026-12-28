@@ -78,7 +78,7 @@ export class Sandbox {
     }
     const { position, lookYaw: yaw, lookPitch: pitch, distanceTravelled } = controller.getState();
     this.origin = { ...position, yaw, pitch, distanceTravelled };
-    this.view = { ...this.origin };
+    this.view = { ...position, yaw, pitch };
     camera.position.copy(position);
   }
   move(input: InputFrame | null, dt: number) {

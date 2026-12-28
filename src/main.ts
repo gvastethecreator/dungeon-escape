@@ -4068,7 +4068,7 @@ function lightView(delta: number): number {
   explorationFogMul *= handTorchFogMultiplier(burn);
   lighting.update(
     delta,
-    arrival.active ? camera.position : playerPosition,
+    arrival.active || tools?.sandbox.view ? camera.position : playerPosition,
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
@@ -4218,34 +4218,31 @@ function frame(now: number): void {
   movementOrigin.copy(controller.position);
   const motion = simulationActive ? inputFrame : null;
   const result = controller.update(delta, tools?.sandbox.view ? null : motion);
-  if (tools?.sandbox.view) tools.sandbox.move(motion, delta);
-
+  const flightView = tools?.sandbox.view;
+  if (flightView && tools) {
+    tools.sandbox.move(motion, delta);
+    tools.sandbox.camera();
+  }
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
+  const viewer = flightView ? camera.position : playerPosition;
   // Drive the world-space drift and wake before the depth composite.
-  atmosphere.update(
-    delta,
-    playerPosition,
-    simulationActive && !world.timeFreezeRemaining,
-    reducedMotion,
-  );
+  atmosphere.update(delta, viewer, simulationActive && !world.timeFreezeRemaining, reducedMotion);
   // Fire LOD + LOS is play-path cost; skip full torch budget work in editor/debug chrome.
   if (engineMode === "play") {
     // Follow the flame in open space and pull the light in before a wall.
-    const yaw = player.lookYaw;
+    const yaw = flightView?.yaw ?? player.lookYaw;
     torchWall =
-      world.handTorchRemaining > 0 && !world.isShotgunEquipped
-        ? world.torchWall(playerPosition, yaw)
-        : 0;
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped ? world.torchWall(viewer, yaw) : 0;
     handLight.set(
-      playerPosition.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
-      playerPosition.y + 0.08 - PACE.slide.crouch * player.slideDepth,
-      playerPosition.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
+      viewer.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
+      viewer.y + 0.08 - PACE.slide.crouch * player.slideDepth,
+      viewer.z - 0.26 * Math.sin(yaw) - 0.12 * Math.cos(yaw),
     );
-    if (world.handTorchRemaining > 0 && !world.isShotgunEquipped)
+    if (!flightView && world.handTorchRemaining > 0 && !world.isShotgunEquipped)
       playView.placeTorchLight(handLight);
     if (torchWall) {
-      handLight.lerp(playerPosition, torchWall);
+      handLight.lerp(viewer, torchWall);
       handLight.x -= torchWall * (0.24 * Math.cos(yaw) - 0.13 * Math.sin(yaw));
       handLight.z += torchWall * (0.24 * Math.sin(yaw) + 0.13 * Math.cos(yaw));
     }
@@ -4256,7 +4253,7 @@ function frame(now: number): void {
     }
     world.updateEffects(
       delta,
-      playerPosition,
+      viewer,
       handLight,
       frameDelta,
       yaw,
@@ -4264,7 +4261,7 @@ function frame(now: number): void {
       camera,
       player,
     );
-    world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
+    world.airLight.sampleAir(viewer.x, viewer.z, spill);
     const fire = world.isShotgunEquipped ? 0 : world.handTorchBurn;
     const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
     warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
@@ -4490,7 +4487,7 @@ function frame(now: number): void {
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
   heart.mount.present(
-    inWorld && !mapExpanded,
+    inWorld && !mapExpanded && tools?.scope.look.hud !== false,
     camera,
     viewHeight,
     povPost.curvature,
@@ -4505,7 +4502,7 @@ function frame(now: number): void {
   if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
     keyCamera.capture(renderer, scene, world, camera, now);
   else keyCamera.hide();
-  world.updateSight(simulationActive || crossing ? camera : null);
+  world.updateSight(simulationActive || crossing || flightView ? camera : null);
 
   if (tools?.used) tools.scope.before();
   povPost.render(renderer, scene, camera);
