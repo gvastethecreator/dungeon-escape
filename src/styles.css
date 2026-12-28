@@ -886,16 +886,6 @@ kbd {
   margin: 0 0 3px;
 }
 
-#death-blood {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 100;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-
 .event-flash {
   position: absolute;
   z-index: 11;

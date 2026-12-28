@@ -291,16 +291,6 @@ export class CastShadows {
     for (const [map, count] of counts) this.batches.set(map, new Receiver(root, map, count));
   }
 
-  // A lethal hit can arrive after projection but before this frame is drawn.
-  hidePlayer() {
-    this.player = undefined;
-    const receiver = this.batches.get(runnerMap);
-    if (receiver) {
-      receiver.count = 0;
-      receiver.finish();
-    }
-  }
-
   private projectRunner(target: Receiver, p: ControllerState, light: Emitter, strength: number) {
     const scale = runnerScale(p);
     const behind = runnerSetback(p, scale);

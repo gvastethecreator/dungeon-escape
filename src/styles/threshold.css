@@ -291,8 +291,6 @@
   button[aria-pressed="false"]:not(:hover, :focus):before {
   filter: var(--old-metal) brightness(0.9);
 }
-/* DeathBlood uncovers the card. A second fade on the backdrop exposes
-   the fallen camera between the last beat and the score. */
 .end-overlay[data-end="won"] {
   background: var(--ground);
   animation: arrive 0.18s ease-out;

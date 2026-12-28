@@ -182,7 +182,6 @@ const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
   "door-close",
   "damage",
   "hurt-heart",
-  "hurt-flood",
   "hurt-air",
   "hurt-breath",
   "hurt-fire",
@@ -920,10 +919,7 @@ export class GameAudio {
     );
   }
 
-  playHurt(
-    kind: "frost" | "heart" | "air" | "breath" | "fire" | "toxin" | "spikes" | "flood",
-    gain = 1,
-  ) {
+  playHurt(kind: "frost" | "heart" | "air" | "breath" | "fire" | "toxin" | "spikes", gain = 1) {
     this.playAsset("hurt-" + kind, undefined, gain);
   }
 
@@ -1559,10 +1555,10 @@ export class GameAudio {
       this.updateScore();
     }
     source.connect(this.score?.exploration ?? gain);
-    // Count loading time toward full red. Only the quiet panel tail repeats.
+    // Align the score impact at 2.71s with the end of the 2.5s dissolve.
     if (track === "lose") {
       source.loopStart = 8;
-      const elapsed = now - this.deathStarted;
+      const elapsed = now - this.deathStarted + 0.21;
       source.start(now, elapsed < 8 ? elapsed : 8 + ((elapsed - 8) % (buffer.duration - 8)));
     } else {
       source.start(now, now - this.musicStart);

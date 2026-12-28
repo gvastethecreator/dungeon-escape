@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shouldStartDeathBlood } from "../src/game/PlayStepPresentation";
+import { shouldStartDeathScreen } from "../src/game/PlayStepPresentation";
 
 import {
   planBiomeLootBudget,
@@ -93,7 +93,7 @@ describe("phoenix egg rules", () => {
     expect(session.runMode).toBe("playing");
     expect(session.resolve).toBe(PHOENIX_REVIVE_RESOLVE);
     expect(effects.phoenixRevive).toBe(true);
-    expect(shouldStartDeathBlood(effects)).toBe(false);
+    expect(shouldStartDeathScreen(effects)).toBe(false);
     expect(effects.endOverlay).toBeUndefined();
     expect(effects.phoenixCharges).toBe(0);
   });
@@ -120,7 +120,7 @@ describe("phoenix egg rules", () => {
     );
     expect(session.runMode).toBe("dead");
     expect(effects.endOverlay).toBe("dead");
-    expect(shouldStartDeathBlood(effects)).toBe(true);
+    expect(shouldStartDeathScreen(effects)).toBe(true);
   });
 
   test("pickup feedback and copy exist", () => {
