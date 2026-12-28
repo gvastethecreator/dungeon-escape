@@ -16,7 +16,7 @@ const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 /** Keep the grazing highlights broad on ice and the low pile of carpet. */
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   ancient: 1.75,
-  ash: 0.93,
+  ash: 1.12,
   backrooms: 0.46,
   frost: 0.56,
   fungal: 0.95,
@@ -69,7 +69,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.99, envMapIntensity: 0.09 },
   },
   ash: {
-    floor: { roughness: 0.98, envMapIntensity: 0.13 },
+    floor: { roughness: 0.87, envMapIntensity: 0.22 },
     wall: { roughness: 0.99, envMapIntensity: 0.1 },
     ceiling: { roughness: 1, envMapIntensity: 0.08 },
   },

@@ -3,6 +3,7 @@ import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
 import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
+import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
 import { reclaimed } from "./RoomGroups";
@@ -3076,6 +3077,8 @@ export class StaticDungeonScene {
         overhead ? height : shaft.height + 0.14,
         center.z + (entry ? 0 : (random.next() - 0.5) * this.tileSize * 0.7),
       );
+      if (mood.id === "ash" && index === 0 && dungeon.options.circuit === "campaign")
+        ashOpening(dungeon, this.tileSize, beam);
       beam.userData.entry = entry;
       beam.rotation.y = entry ? angle + 0.24 : random.next() * Math.PI;
       if (shaft.height < 3.5) {

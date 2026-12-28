@@ -3,6 +3,7 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { salvagePart, type Piece } from "./AbandonedPlaces";
 import type { FireTraces } from "./FireTraces";
+import { charredBeam } from "./AshTimber";
 import { kilnIronwork } from "./KilnIronwork";
 import { FireJoinery } from "./FireJoinery";
 import { selectKeyPlacements } from "./KeyPlacement";
@@ -177,12 +178,12 @@ export class BurntHalls {
     const top = this.height - 0.33;
     const end = -wall * 0.32;
     oak.beam(this.frame, -half - 0.1, top + 0.14, half + 0.1, top - 0.08, -0.42, 0.45, 0xb9a791);
-    oak.beam(this.frame, wall + side * 0.04, top, end, 2.68, 0.11, 0.32, 0x9c8674, true);
+    charredBeam(oak, this.frame, wall + side * 0.04, top, end, 2.68, 0.11, 0.32, true);
     oak.beam(this.frame, -wall, 2.18, -wall * 0.4, top, -0.39, 0.27, 0x9b8066);
     oak.beam(this.frame, wall + side * 0.04, 0.02, wall + side * 0.04, top, 0.11, 0.3, 0x846d5b);
     this.piece("rocks", wall, 0.13, 0.06, 0.68, 0.32, 0.96, 0x76675f, 0.21);
     this.piece("planks", wall - side * 0.25, 0.065, -0.18, 0.46, 0.16, 1.22, 0x584642, side * 0.24);
-    this.source("coal", end + 0.12 * side, 2.7, 0.255, 7.4);
+    this.source("coal", end + 0.12 * side, 2.7, 0.21, 9.8);
     this.source("cinders", wall - side * 0.41, 0.15, 0.28, 3);
   }
 
@@ -336,13 +337,13 @@ export class BurntHalls {
   private collapse(half: number) {
     const oak = this.fittings;
     const top = this.height - 0.22;
-    oak.beam(this.frame, -half - 0.15, top, half + 0.15, top, -0.82, 0.57, 0xc8a488);
+    charredBeam(oak, this.frame, -half - 0.15, top, half + 0.15, top, -0.82, 0.57);
     for (const side of [-1, 1]) {
       const start = side * (half + 0.12);
       const end = side === 1 ? half * 0.34 : -half * 0.05;
       const low = side === 1 ? 3.22 : 2.63;
-      oak.beam(this.frame, start, top - 0.17, end, low, 0.18, 0.48, 0x97765b, true);
-      oak.beam(this.frame, start, 2.28, side * half * 0.69, top - 0.43, 0.2, 0.29, 0xc59971);
+      charredBeam(oak, this.frame, start, top - 0.17, end, low, 0.18, 0.48, true);
+      charredBeam(oak, this.frame, start, 2.28, side * half * 0.69, top - 0.43, 0.2, 0.29);
       this.piece(
         "planks",
         side * half * 0.53,
@@ -356,21 +357,10 @@ export class BurntHalls {
         side * 0.19,
       );
       this.piece("lintel", side * (half + 0.07), 2.22, 0.17, 0.85, 0.42, 0.83, 0x968678);
-      for (let i = 0; i < 3; i++) {
-        const h = low + 0.17 * i - 0.16;
-        oak.beam(
-          this.frame,
-          end + side * 0.74,
-          h + 0.21,
-          end - side * (0.13 + 0.31 * Math.sin(i + side)),
-          h,
-          0.23 + i * 0.041,
-          0.095,
-          0x926043,
-          true,
-        );
-      }
-      this.source("coal", end + side * 0.16, low - 0.1, 0.43, side === 1 ? 5 : 10);
+      this.source("coal", end + side * 0.16, low - 0.05, 0.365, side === 1 ? 11 : 16);
+      const foot = side * (half - 0.09);
+      this.piece("rocks", foot, 0.105, 0.28, 0.72, 0.28, 1.44, 0xaaa198, side * 0.13);
+      this.piece("shards", foot - side * 0.23, 0.034, 0.48, 0.53, 0.085, 1.58, 0xc3b4ac);
     }
   }
 
