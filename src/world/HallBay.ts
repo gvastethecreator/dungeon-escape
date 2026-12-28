@@ -51,10 +51,14 @@ export class HallBay {
     turn = 0,
     batch = this.fittings,
   ) {
+    // SceneGeometry shades the foot using local Y. Give suspended pieces
+    // their height above the floor so the lower half is not tinted black.
+    g.translate(0, y, 0);
     g.computeBoundingBox();
     const m = new THREE.Matrix4()
       .makeRotationFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ"))
-      .setPosition(x, y, z);
+      .setPosition(x, y, z)
+      .multiply(new THREE.Matrix4().makeTranslation(0, -y, 0));
     batch.append(g, m.premultiply(this.frame), color);
     g.dispose();
   }
