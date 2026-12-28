@@ -111,7 +111,14 @@ export function livingEyes(sockets: Socket[], gate = false) {
     if (eyes.length === 1) (mesh.morphTargetInfluences ??= [0])[0] = weight;
   }
   let shut = false;
-  function update(dt: number, head: THREE.Vector3Like, torch: boolean, calm: boolean, travel = 0) {
+  function update(
+    dt: number,
+    head: THREE.Vector3Like,
+    torch: boolean,
+    calm: boolean,
+    travel = 0,
+    whisper = 0,
+  ) {
     let changed = false;
     for (let i = 0; i < eyes.length; i++) {
       const e = eyes[i];
@@ -152,19 +159,26 @@ export function livingEyes(sockets: Socket[], gate = false) {
       e.pupil += (dark - e.pupil) * (1 - Math.exp(-dt * (dark > e.pupil ? 1.35 : 3.8)));
       if (gate) {
         ball.material.emissiveIntensity =
+          0.065 * whisper +
           smooth(travel, 0.16, 1.46) * (1 - smooth(travel, 1.51, 1.7)) * (calm ? 0.16 : 0.51);
         ball.material.color
           .copy(globe.material.color)
           .multiplyScalar(1 + ball.material.emissiveIntensity * 18);
       }
       const closing = gate ? smooth(travel, 1.47, 1.66) : 0;
-      pose(ball, i, e.yaw + jitter, e.pitch + 0.36 * jitter, e.pupil);
+      pose(
+        ball,
+        i,
+        e.yaw + jitter,
+        e.pitch + 0.36 * jitter,
+        e.pupil * (1 - (calm ? 0 : 0.32 * whisper)),
+      );
       pose(
         folds,
         i,
         0.078 * e.yaw,
         0.095 * e.pitch,
-        shut ? 1 : Math.max(close, closing, 0.022 + breath),
+        shut ? 1 : Math.max(close, closing, 0.022 + breath + (calm ? 0 : 0.17 * whisper)),
       );
     }
     if (!changed) return;

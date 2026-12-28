@@ -1,19 +1,24 @@
 import * as THREE from "three";
 import type { DungeonData } from "../dungeon/types";
+import { gateCurrent, spacing } from "./GateCurrent";
+import type { GateRhythm } from "./GateRhythm";
 import { gateRoute } from "./GatePassage";
 
 // Carry light along the same connected floor as the compass. A wall between
 // two nearby rooms can put their wave fronts several seconds apart.
 const smooth = THREE.MathUtils.smoothstep;
 const reach = 10;
-const cuts = 9;
-const spans = reach * (cuts + 6);
-const profile = [-1, -0.14, 0, 0.14, 1];
-const energy = [0, 0.065, 1, 0.065, 0];
+const cuts = 18;
+const sparks = 6;
+const spans = reach * (cuts * 2 + 12 + sparks);
+const profile = [-1, -0.17, 0, 0.17, 1];
 
 export class EscapeLight {
   private readonly distance: Int32Array;
   private readonly exit: number;
+  private readonly surface: number;
+  private readonly front: number;
+  private originDistance = 0;
   readonly tint = new THREE.Color();
   readonly crest = new THREE.Vector3();
   flash = 0;
@@ -22,6 +27,9 @@ export class EscapeLight {
   private readonly position = new THREE.BufferAttribute(new Float32Array(spans * 30), 3);
   private readonly color = new THREE.BufferAttribute(new Float32Array(spans * 30), 3);
   private readonly along = new Float32Array(spans);
+  private readonly thread = new Float32Array(spans);
+  private readonly spine = new Uint16Array(reach * cuts);
+  private length = 0;
   private readonly mesh = new THREE.Mesh(
     new THREE.BufferGeometry(),
     new THREE.MeshBasicMaterial({
@@ -44,7 +52,11 @@ export class EscapeLight {
     private readonly step: number,
     root: THREE.Group,
   ) {
-    this.distance = gateRoute(dungeon).distances;
+    const { front, distances } = gateRoute(dungeon);
+    // The iron bars across the kiln stand 82 mm above the stone.
+    this.surface = dungeon.options.biome === "molten" ? 0.09 : 0.042;
+    this.distance = distances;
+    this.front = front.y * dungeon.width + front.x;
     this.exit = dungeon.exit.y * dungeon.width + dungeon.exit.x;
     this.arrival = new Float32Array(size * size);
     this.bounce = new Float32Array(size * size);
@@ -104,7 +116,7 @@ export class EscapeLight {
           (b >= 0 ? (b - here) * Math.abs(dy) : 0);
         const edge = Math.max(a < 0 ? Math.abs(dx) : 0, b < 0 ? Math.abs(dy) : 0);
         const k = j * this.size + i;
-        this.arrival[k] = depth * this.pace;
+        this.arrival[k] = depth;
         this.bounce[k] = (39 + 76 * edge + 13 * Math.sin(x * 2.9 + y * 1.8)) * smooth(depth, 0, 3);
       }
     }
@@ -129,12 +141,14 @@ export class EscapeLight {
       return;
     }
     const { width, height } = this.dungeon;
-    const cell =
+    const tileIndex =
       Math.floor(viewer.z / this.tile + height / 2) * width +
       Math.floor(viewer.x / this.tile + width / 2);
+    const cell = tileIndex === this.exit ? this.front : tileIndex;
     if (this.start < 0) {
       this.start = time;
       // The last key can be on the other side of a very long floor.
+      this.originDistance = this.distance[cell]! + 1;
       this.pace = Math.min(0.22, 2.25 / Math.max(1, this.distance[cell]!));
       this.tint.copy(gate.userData.tunnel.light);
       this.tint.multiplyScalar(0.8 / Math.max(0.35, this.tint.r, this.tint.g, this.tint.b));
@@ -142,95 +156,210 @@ export class EscapeLight {
       moved = true;
     }
     if (moved) this.window(origin.x, origin.y);
-    const t = calm ? Infinity : time - this.start - 1.48;
+    const rhythm: GateRhythm = gate.userData.rhythm;
+    const flow = calm ? 0 : rhythm.flow;
+    const pulse = calm ? 0 : rhythm.strength;
+    const t = calm ? Infinity : time - this.start;
     const { r, g, b } = this.tint;
     for (let k = 0; k < this.bounce.length; k++) {
       const base = this.bounce[k]!;
       if (!base) continue;
-      const age = t - this.arrival[k]!;
+      const depth = this.arrival[k]!;
+      const age = t - Math.max(0, this.originDistance - depth) * this.pace;
       if (age <= 0) continue;
+      const returnLight =
+        base * (0.45 + 0.39 * pulse + 0.59 * gateCurrent(depth * this.tile, flow));
       const gain =
-        age >= 0.87 ? base : smooth(age, 0, 0.09) * (base + 184 * (1 - smooth(age, 0.12, 0.87)));
+        age >= 0.87
+          ? returnLight
+          : smooth(age, 0, 0.09) * (returnLight + 72 * (1 - smooth(age, 0.12, 0.87)));
       data[k * 4] = gain * r;
       data[k * 4 + 1] = gain * g;
       data[k * 4 + 2] = gain * b;
     }
 
     if (cell !== this.cell) this.trace(cell);
+    const fade = smooth(time - this.start, 0, calm ? 0.01 : 0.38);
+    // A single travelling air light accompanies the first surge only.
+    // Subsequent pulses use the continuous floor grid, never a nearest-wave switch.
+    let nearest = 16;
     for (let i = 0; i < this.count; i++) {
       const dist = this.along[i]!;
-      const age = t - dist * this.pace;
-      const inward = calm ? 0 : Math.max(0, Math.cos(dist * 1.84 + t * 4.2)) ** 5;
-      const echo = calm ? 0 : Math.max(0, Math.cos(dist * 1.84 - t * 3.8)) ** 6;
+      const age = t - Math.max(0, this.originDistance - dist) * this.pace;
       const front = smooth(age, 0, 0.14) * (1 - smooth(age, 0.14, 0.62));
-      if (front > this.flash) {
-        this.flash = front;
-        this.crest.fromBufferAttribute(this.position, i * 10 + 2);
-        this.crest.y = 0.56;
-      }
-      const strength = smooth(age, 0, 0.23) * (0.55 + 1.82 * inward + 0.57 * echo) + front * 1.4;
-      for (let j = 0; j < 10; j++) {
-        const value = strength * energy[j % 5]!;
-        this.color.setXYZ(i * 10 + j, value * (r + 0.35), value * (g + 0.2), value * (b + 0.08));
+      const near = 1 - smooth(dist, 0, 5);
+      const width = this.thread[i]!;
+      const first = i * 10;
+      for (let end = 0; end < 2; end++) {
+        const wave = gateCurrent((dist - end / cuts) * this.tile, flow);
+        const strength =
+          fade * width * (1 + 0.57 * near) * (0.32 + 0.43 * pulse + 2.85 * wave + front);
+        const j = first + 5 * end;
+        const halo = strength * (0.16 + 0.22 * wave);
+        this.color.setXYZ(j + 1, halo * r, halo * g, halo * b);
+        this.color.setXYZ(j + 3, halo * r, halo * g, halo * b);
+        const core = strength * (0.91 + 0.37 * wave);
+        this.color.setXYZ(j + 2, core * (r + 0.28), core * (g + 0.17), core * (b + 0.07));
+        if (end || !front || width < 0.9) continue;
+        const distance = Math.hypot(
+          viewer.x - this.position.getX(j + 2),
+          viewer.z - this.position.getZ(j + 2),
+        );
+        const flash = front * fade;
+        const cost = distance + 4 * (1 - flash);
+        if (cost < nearest && flash > 0) {
+          nearest = cost;
+          this.flash = flash;
+          this.crest.fromBufferAttribute(this.position, j + 2);
+          this.crest.y = 0.38;
+        }
       }
     }
+    const tails = calm ? 0 : this.motes(flow, fade, pulse, viewer);
+    this.mesh.geometry.setDrawRange(0, (this.count + tails) * 24);
     this.color.needsUpdate = true;
+  }
+
+  // Each ember follows the actual fracture through corners. Use the same
+  // prewarmed draw as the floor, with a raised centre and transparent wings.
+  private motes(flow: number, fade: number, pulse: number, viewer: THREE.Vector3Like) {
+    if (!this.length) return 0;
+    const { position: p, color: c, tint } = this;
+    const start = this.along[this.spine[0]!]! * this.tile;
+    const end = start - (this.length * this.tile) / cuts;
+    let count = 0;
+    for (let i = 0; i < reach * sparks; i++) {
+      const lane = i % sparks;
+      const seed = lane * 37.73;
+      const d = (Math.floor(i / sparks) + 0.09 * lane - (flow % 1)) * spacing;
+      // Offset the train to the first complete pulse on this stretch.
+      const at = d + Math.floor(end / spacing) * spacing;
+      const index = ((start - at) * cuts) / this.tile;
+      if (index < 0 || index >= this.length) continue;
+      const part = this.spine[Math.floor(index)]! * 10 + 2;
+      const u = index % 1;
+      const lift = 0.5 + 0.5 * Math.sin(at * 3.24 + seed);
+      const x =
+        THREE.MathUtils.lerp(p.getX(part), p.getX(part + 5), u) + 0.12 * Math.sin(at * 2.41 + seed);
+      const z =
+        THREE.MathUtils.lerp(p.getZ(part), p.getZ(part + 5), u) + 0.12 * Math.cos(at * 1.95 + seed);
+      const y = this.surface + 0.036 + lift * (0.055 + lane * 0.046);
+      const radius = (0.032 + 0.016 * lift) * (lane === 0 ? 1.6 : 1);
+      const power =
+        fade *
+        (1.1 + 1.6 * pulse + lift) *
+        (1.7 - lane * 0.25) *
+        smooth(at - end, 0, 0.45) *
+        smooth(start - at, 0, 0.42);
+      // Fold the strip into a small diamond fan facing the player.
+      const size = radius / Math.max(0.01, Math.hypot(viewer.x - x, viewer.z - z));
+      const dx = size * (viewer.z - z),
+        dz = size * (x - viewer.x);
+      const j = (this.count + count++) * 10;
+      for (let k = 0; k < 5; k++) {
+        const side = k === 1 ? 1 : k === 3 ? -1 : 0;
+        const up = k === 2 ? -1 : side ? 0 : 1;
+        p.setXYZ(j + k, x + dx * side, y + up * radius * 1.4, z + dz * side);
+        p.setXYZ(j + 5 + k, x, y, z);
+        c.setXYZ(j + k, 0, 0, 0);
+        c.setXYZ(
+          j + 5 + k,
+          power * (tint.r + 0.32),
+          power * (tint.g + 0.21),
+          power * (tint.b + 0.12),
+        );
+      }
+    }
+    p.needsUpdate = true;
+    return count;
   }
 
   // Deterministic fractures remain rooted in the same stones as the camera moves.
   private trace(cell: number) {
+    const last = this.cell;
     this.cell = cell;
+    if (
+      last >= 0 &&
+      this.distance[last] === this.distance[cell]! + 1 &&
+      (Math.abs(cell - last) === 1 || Math.abs(cell - last) === this.dungeon.width)
+    )
+      cell = last;
+    this.length = 0;
     this.count = 0;
     const d = this.distance;
     const { width, height } = this.dungeon;
-    let previous = -1;
+    let previous = -1,
+      vein = -1;
     for (let n = 0; n < reach && cell !== this.exit && d[cell]! >= 0; n++) {
       const left = d[cell]! - 1;
       const next =
-        left < 0
-          ? this.exit
-          : d[cell - 1] === left
-            ? cell - 1
-            : d[cell + 1] === left
-              ? cell + 1
-              : d[cell - width] === left
-                ? cell - width
-                : cell + width;
+        n === 0 && cell !== this.cell
+          ? this.cell
+          : left < 0
+            ? this.exit
+            : d[cell - 1] === left
+              ? cell - 1
+              : d[cell + 1] === left
+                ? cell + 1
+                : d[cell - width] === left
+                  ? cell - width
+                  : cell + width;
       const x = ((cell % width) + 0.5 - width / 2) * this.tile;
       const z = (Math.floor(cell / width) + 0.5 - height / 2) * this.tile;
       const dx = (next % width) - (cell % width);
       const dz = Math.floor(next / width) - Math.floor(cell / width);
+      let vx = x,
+        vz = z;
       let px = x,
         pz = z;
       for (let j = 1; j <= cuts; j++) {
         const u = j / cuts;
         const phase = cell * 11.73 + j * 47.89;
         const offset =
-          (0.17 * Math.sin(phase) + 0.25 * Math.sin(phase * 0.15)) * Math.sin(u * Math.PI);
+          (0.039 * Math.sin(phase) +
+            0.21 * Math.sin(cell * 5.7 + u * 7.4) +
+            0.07 * Math.sin(u * 14.8)) *
+          Math.sin(u * Math.PI);
         const run = u * this.tile;
         const qx = x + dx * run - dz * offset;
         const qz = z + dz * run + dx * offset;
-        const distance = d[cell]! + 1 - u;
+        const distance = d[cell]! + 1 - u + 1 / cuts;
+        this.spine[this.length++] = this.count;
         previous = this.cut(
           px,
           pz,
           qx,
           qz,
           distance,
-          0.106 + 0.058 * Math.sin(phase * 0.41),
+          0.205 + 0.065 * Math.sin(phase * 0.41),
           previous,
         );
-        if (j === 2 || j === 6) {
+        const veinOffset = Math.sin(u * Math.PI) * (0.11 + 0.14 * Math.cos(cell + u * 10));
+        const wx = qx - dz * veinOffset,
+          wz = qz + dx * veinOffset;
+        vein = this.cut(vx, vz, wx, wz, distance, 0.077, vein, 0.43);
+        vx = wx;
+        vz = wz;
+        if (j === 3 || j === 9 || j === 15) {
           const sign = Math.sin(phase) > 0 ? 1 : -1;
           let bx = qx,
             bz = qz;
           let fork = -1;
-          for (let f = 0; f < 3; f++) {
-            const step = 0.11 + 0.18 * Math.sin(phase + f * 8);
+          for (let f = 0; f < 4; f++) {
+            const step = 0.12 + 0.12 * Math.sin(phase + f * 8);
             const side = sign * (0.22 - f * 0.04);
             const tx = bx + dx * step - dz * side;
             const tz = bz + dz * step + dx * side;
-            fork = this.cut(bx, bz, tx, tz, distance - 0.05 * f, 0.067 - 0.03 * f, fork);
+            fork = this.cut(
+              bx,
+              bz,
+              tx,
+              tz,
+              distance - (f + 1) / cuts,
+              0.086 - 0.022 * f,
+              fork,
+              0.6 - f * 0.14,
+            );
             bx = tx;
             bz = tz;
           }
@@ -252,12 +381,16 @@ export class EscapeLight {
     distance: number,
     width: number,
     previous: number,
+    strength = 1,
   ) {
     const dx = tx - x,
       dz = tz - z;
     const scale = width / Math.hypot(dx, dz);
     const start = this.count * 10;
+    this.thread[this.count] = strength;
     this.along[this.count++] = distance;
+    // A previously moving ember may now be part of the static vein.
+    for (const i of [0, 4, 5, 9]) this.color.setXYZ(start + i, 0, 0, 0);
     for (let j = 0; j < 5; j++) {
       const side = scale * profile[j]!;
       let ax = x - dz * side,
@@ -266,10 +399,10 @@ export class EscapeLight {
       if (previous >= 0) {
         ax = (ax + this.position.getX(previous + j)) * 0.5;
         az = (az + this.position.getZ(previous + j)) * 0.5;
-        this.position.setXYZ(previous + j, ax, 0.024, az);
+        this.position.setXYZ(previous + j, ax, this.surface, az);
       }
-      this.position.setXYZ(start + j, ax, 0.024, az);
-      this.position.setXYZ(start + j + 5, tx - dz * side, 0.024, tz + dx * side);
+      this.position.setXYZ(start + j, ax, this.surface, az);
+      this.position.setXYZ(start + j + 5, tx - dz * side, this.surface, tz + dx * side);
     }
     return start + 5;
   }

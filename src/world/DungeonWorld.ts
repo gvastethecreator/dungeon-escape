@@ -1,3 +1,4 @@
+import type { GateRhythm } from "./GateRhythm";
 import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
 import type { ControllerState } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
@@ -2062,6 +2063,9 @@ export class DungeonWorld {
   }
   get keysTotal(): number {
     return KEY_ORDER.length;
+  }
+  get gateRhythm(): GateRhythm | undefined {
+    return this.gateRoot?.userData.rhythm;
   }
   get gateYaw(): number {
     return this.gateRoot?.rotation.y ?? 0;
