@@ -95,7 +95,7 @@ export const BURST_COLORS: Readonly<Record<PickupBurstKind, number>> = {
   "hand-torch": 0xffb558,
   resolve: 0xed4562,
   "time-freeze": 0x72e7ef,
-  "luminous-ward": 0xb9e879,
+  "luminous-ward": 0xff9c56,
   "annihilation-pulse": 0xff5d86,
   "cull-brand": 0xff7a3a,
   shotgun: 0x8aa0b4,

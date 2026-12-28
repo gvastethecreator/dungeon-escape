@@ -12,7 +12,7 @@ const pickupLight: Partial<Record<StaticPickupKind, readonly [number, number]>> 
   mobility: [0xe6b974, 0.27],
   key: [0xffd486, 0.43],
   shotgun: [0xff9b43, 0.67],
-  "luminous-ward": [0x8ad3c2, 0.92],
+  "luminous-ward": [0xff9c56, 0.92],
   "cull-brand": [0xd38fff, 0.78],
   "annihilation-pulse": [0xe26d42, 0.8],
 };

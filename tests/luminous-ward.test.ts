@@ -8,8 +8,7 @@ import {
   LUMINOUS_WARD_REPEL_RADIUS,
   tickLuminousWard,
 } from "../src/game/LuminousWard";
-import { createDungeonMaterials } from "../src/world/MaterialLibrary";
-import { createLuminousWardStone } from "../src/world/ItemFactory";
+import { createSicklePickup } from "../src/world/ItemFactory";
 import { LuminousWardVfx } from "../src/world/LuminousWardVfx";
 
 describe("luminous ward power", () => {
@@ -23,21 +22,12 @@ describe("luminous ward power", () => {
     expect(isLuminousWardActive(0.001)).toBe(true);
   });
 
-  test("builds a faceted 3D stone with a trigger and broad pickup light", () => {
-    const stone = createLuminousWardStone(createDungeonMaterials());
-    const bounds = new THREE.Box3().setFromObject(stone).getSize(new THREE.Vector3());
-    const runtime = stone.userData.sculptRuntime as {
-      sockets: { pickup: THREE.Object3D; glow: THREE.Object3D };
-      colliders: Array<{ type: string; isTrigger: boolean }>;
-    };
-
-    expect(bounds.x).toBeGreaterThan(0.8);
-    expect(bounds.y).toBeGreaterThan(0.7);
-    expect(stone.getObjectByName("Luminous ward faceted crystal")).toBeDefined();
-    expect(stone.getObjectByName("Luminous ward iron foot ring")).toBeDefined();
-    expect(stone.getObjectByName("Luminous ward bolted neck collar")?.userData.boltCount).toBe(6);
-    expect(stone.getObjectByName("Luminous ward pickup light")).toBeInstanceOf(THREE.PointLight);
-    expect(runtime.sockets.pickup.name).toBe("Luminous ward pickup anchor");
+  test("builds the sickle with its trigger, glint and pickup light", () => {
+    const sickle = createSicklePickup();
+    const runtime = sickle.userData.sculptRuntime;
+    expect(sickle.getObjectByName("Sickle pickup light")).toBeInstanceOf(THREE.PointLight);
+    expect(runtime.sockets.glow).toBe(sickle.getObjectByName("Sickle glint"));
+    expect(runtime.sockets.pickup.name).toBe("Sickle pickup anchor");
     expect(runtime.colliders[0]).toMatchObject({ type: "sphere", isTrigger: true });
   });
 

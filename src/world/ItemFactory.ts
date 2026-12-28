@@ -1,9 +1,8 @@
+import { reaperSickle } from "./ReaperSickle";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { createLuminousWardGoldMaterial } from "./LuminousWardMaterial";
 import {
   bevelBoxGeometry,
   mergePlaced,
@@ -61,183 +60,6 @@ function transformedGeometry(
       new THREE.Vector3(...scale),
     ),
   );
-}
-
-const WARD_CORE_SEGMENTS = 8;
-const WARD_CORE_RADIAL_NOISE = [1, 0.91, 1.07, 0.96, 1.03, 0.89, 1.08, 0.94] as const;
-const WARD_CORE_RINGS = [
-  { y: 0, radius: 0.19, twist: 0.04, shift: 0 },
-  { y: 0.07, radius: 0.31, twist: -0.035, shift: 2 },
-  { y: 0.2, radius: 0.4, twist: 0.02, shift: 5 },
-  { y: 0.39, radius: 0.38, twist: -0.055, shift: 1 },
-  { y: 0.53, radius: 0.28, twist: 0.045, shift: 4 },
-  { y: 0.63, radius: 0.16, twist: -0.02, shift: 6 },
-  { y: 0.68, radius: 0.12, twist: 0.025, shift: 3 },
-] as const;
-
-function wardCorePoint(ringIndex: number, segment: number): THREE.Vector3 {
-  const ring = WARD_CORE_RINGS[ringIndex]!;
-  const wrapped = ((segment % WARD_CORE_SEGMENTS) + WARD_CORE_SEGMENTS) % WARD_CORE_SEGMENTS;
-  const angle = (wrapped / WARD_CORE_SEGMENTS) * Math.PI * 2 + ring.twist;
-  const radius = ring.radius * WARD_CORE_RADIAL_NOISE[(wrapped + ring.shift) % WARD_CORE_SEGMENTS]!;
-  return new THREE.Vector3(Math.sin(angle) * radius, ring.y, Math.cos(angle) * radius);
-}
-
-function wardRingRadiusAtAngle(ringIndex: number, angle: number): number {
-  const direction = new THREE.Vector2(Math.sin(angle), Math.cos(angle));
-  let radius = 0;
-  for (let segment = 0; segment < WARD_CORE_SEGMENTS; segment += 1) {
-    const first3d = wardCorePoint(ringIndex, segment);
-    const second3d = wardCorePoint(ringIndex, segment + 1);
-    const first = new THREE.Vector2(first3d.x, first3d.z);
-    const edge = new THREE.Vector2(second3d.x - first3d.x, second3d.z - first3d.z);
-    const denominator = direction.x * edge.y - direction.y * edge.x;
-    if (Math.abs(denominator) < 1e-6) continue;
-    const distance = (first.x * edge.y - first.y * edge.x) / denominator;
-    const edgeFraction = (first.x * direction.y - first.y * direction.x) / denominator;
-    if (distance > 0 && edgeFraction >= -1e-5 && edgeFraction <= 1 + 1e-5) {
-      radius = Math.max(radius, distance);
-    }
-  }
-  return radius;
-}
-
-function wardCoreSurfaceRadius(angle: number, worldY: number): number {
-  const localY = THREE.MathUtils.clamp(
-    worldY - 0.4,
-    WARD_CORE_RINGS[0].y,
-    WARD_CORE_RINGS.at(-1)!.y,
-  );
-  for (let index = 0; index < WARD_CORE_RINGS.length - 1; index += 1) {
-    const lower = WARD_CORE_RINGS[index]!;
-    const upper = WARD_CORE_RINGS[index + 1]!;
-    if (localY > upper.y) continue;
-    const mix = THREE.MathUtils.inverseLerp(lower.y, upper.y, localY);
-    return THREE.MathUtils.lerp(
-      wardRingRadiusAtAngle(index, angle),
-      wardRingRadiusAtAngle(index + 1, angle),
-      mix,
-    );
-  }
-  return wardRingRadiusAtAngle(WARD_CORE_RINGS.length - 1, angle);
-}
-
-function createFacetedWardCoreGeometry(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const vertex = (position: THREE.Vector3, u: number, v: number): void => {
-    positions.push(position.x, position.y, position.z);
-    uvs.push(u, v);
-  };
-
-  for (let ringIndex = 0; ringIndex < WARD_CORE_RINGS.length - 1; ringIndex += 1) {
-    const v0 = WARD_CORE_RINGS[ringIndex]!.y / WARD_CORE_RINGS.at(-1)!.y;
-    const v1 = WARD_CORE_RINGS[ringIndex + 1]!.y / WARD_CORE_RINGS.at(-1)!.y;
-    for (let segment = 0; segment < WARD_CORE_SEGMENTS; segment += 1) {
-      const u0 = segment / WARD_CORE_SEGMENTS;
-      const u1 = (segment + 1) / WARD_CORE_SEGMENTS;
-      const lower = wardCorePoint(ringIndex, segment);
-      const lowerNext = wardCorePoint(ringIndex, segment + 1);
-      const upper = wardCorePoint(ringIndex + 1, segment);
-      const upperNext = wardCorePoint(ringIndex + 1, segment + 1);
-      vertex(lower, u0, v0);
-      vertex(lowerNext, u1, v0);
-      vertex(upperNext, u1, v1);
-      vertex(lower, u0, v0);
-      vertex(upperNext, u1, v1);
-      vertex(upper, u0, v1);
-    }
-  }
-
-  const capVertex = (position: THREE.Vector3, radius: number): void => {
-    vertex(position, 0.5 + position.x / (radius * 2.4), 0.5 + position.z / (radius * 2.4));
-  };
-  const bottomCenter = new THREE.Vector3(0, WARD_CORE_RINGS[0]!.y, 0);
-  const topCenter = new THREE.Vector3(0, WARD_CORE_RINGS.at(-1)!.y, 0);
-  for (let segment = 0; segment < WARD_CORE_SEGMENTS; segment += 1) {
-    capVertex(bottomCenter, WARD_CORE_RINGS[0]!.radius);
-    capVertex(wardCorePoint(0, segment + 1), WARD_CORE_RINGS[0]!.radius);
-    capVertex(wardCorePoint(0, segment), WARD_CORE_RINGS[0]!.radius);
-    capVertex(topCenter, WARD_CORE_RINGS.at(-1)!.radius);
-    capVertex(wardCorePoint(WARD_CORE_RINGS.length - 1, segment), WARD_CORE_RINGS.at(-1)!.radius);
-    capVertex(
-      wardCorePoint(WARD_CORE_RINGS.length - 1, segment + 1),
-      WARD_CORE_RINGS.at(-1)!.radius,
-    );
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
-  geometry.name = "Luminous ward irregular faceted mineral geometry";
-  geometry.userData.wardCore = {
-    ringCount: WARD_CORE_RINGS.length,
-    segmentCount: WARD_CORE_SEGMENTS,
-    profile: "asymmetric mineral loft",
-  };
-  return geometry;
-}
-
-function createFacetedWardStopperGeometry(): THREE.BufferGeometry {
-  const segments = 7;
-  const rings = [
-    { y: -0.09, radius: 0.13, twist: 0 },
-    { y: 0.005, radius: 0.105, twist: 0.11 },
-    { y: 0.09, radius: 0.057, twist: 0.04 },
-  ] as const;
-  const noise = [1, 0.92, 1.05, 0.95, 1.03, 0.9, 1.02] as const;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const point = (ringIndex: number, segment: number): THREE.Vector3 => {
-    const ring = rings[ringIndex]!;
-    const wrapped = ((segment % segments) + segments) % segments;
-    const angle = (wrapped / segments) * Math.PI * 2 + ring.twist;
-    const radius = ring.radius * noise[(wrapped + ringIndex * 2) % segments]!;
-    return new THREE.Vector3(Math.sin(angle) * radius, ring.y, Math.cos(angle) * radius);
-  };
-  const vertex = (value: THREE.Vector3, u: number, v: number): void => {
-    positions.push(value.x, value.y, value.z);
-    uvs.push(u, v);
-  };
-  for (let ringIndex = 0; ringIndex < rings.length - 1; ringIndex += 1) {
-    for (let segment = 0; segment < segments; segment += 1) {
-      const u0 = segment / segments;
-      const u1 = (segment + 1) / segments;
-      const lower = point(ringIndex, segment);
-      const lowerNext = point(ringIndex, segment + 1);
-      const upper = point(ringIndex + 1, segment);
-      const upperNext = point(ringIndex + 1, segment + 1);
-      vertex(lower, u0, ringIndex / 2);
-      vertex(lowerNext, u1, ringIndex / 2);
-      vertex(upperNext, u1, (ringIndex + 1) / 2);
-      vertex(lower, u0, ringIndex / 2);
-      vertex(upperNext, u1, (ringIndex + 1) / 2);
-      vertex(upper, u0, (ringIndex + 1) / 2);
-    }
-  }
-  for (let segment = 0; segment < segments; segment += 1) {
-    const u0 = segment / segments;
-    const u1 = (segment + 1) / segments;
-    vertex(new THREE.Vector3(0, rings[0].y, 0), 0.5, 0.5);
-    vertex(point(0, segment + 1), u1, 0);
-    vertex(point(0, segment), u0, 0);
-    vertex(new THREE.Vector3(0, rings[2].y, 0), 0.5, 0.5);
-    vertex(point(2, segment), u0, 1);
-    vertex(point(2, segment + 1), u1, 1);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
-  geometry.name = "Luminous ward asymmetric faceted stopper geometry";
-  geometry.userData.wardStopper = {
-    ringCount: rings.length,
-    segmentCount: segments,
-    profile: "short asymmetric mineral cap",
-    closedProfile: true,
-  };
-  return geometry;
 }
 
 export function createResolveFlask(materials: DungeonMaterials): THREE.Group {
@@ -834,309 +656,43 @@ export function createTimeFreezeRelic(materials: DungeonMaterials): THREE.Group 
   return root;
 }
 
-/**
- * A faceted ward stone with a rough pedestal, iron cage and a lifted crystal
- * core. The stone uses the biome-treated material palette supplied by the
- * dungeon, so its accent shifts with the room mood while its matte base keeps
- * the pickup from looking like a glossy stone.
- */
-export function createLuminousWardStone(
-  materials: DungeonMaterials,
-  textureSink?: SceneTextureSink,
-): THREE.Group {
+export function createSicklePickup(): THREE.Group {
   const root = new THREE.Group();
-  root.name = "Three-dimensional luminous ward stone";
-
-  const base = materials.darkStone.clone();
-  base.color.multiplyScalar(0.78);
-  base.roughness = Math.max(base.roughness, 0.9);
-  const iron = materials.iron.clone();
-  iron.color.multiplyScalar(0.72);
-  iron.roughness = 0.82;
-  iron.metalness = Math.min(0.62, Math.max(iron.metalness, 0.34));
-  const compactWardMaterial =
-    materials.crystal.normalMap === null &&
-    materials.crystal.roughnessMap === null &&
-    materials.crystal.bumpMap === null;
-  const crystal = createLuminousWardGoldMaterial({
-    compact: compactWardMaterial,
-    biomeTint: materials.ice.color,
-    textureSink,
-  });
-  crystal.color.setHex(0xd1c18f);
-  crystal.emissive.setHex(0x4d3b13);
-  crystal.emissiveIntensity = 0.44;
-  crystal.roughness = crystal.roughnessMap ? 0.52 : 0.46;
-  crystal.metalness = 0;
-  crystal.envMapIntensity = 0.72;
-  crystal.transmission = 0;
-  crystal.thickness = 0;
-  crystal.ior = 1.43;
-  crystal.normalScale.set(0.28, 0.28);
-  const core = materials.ice.clone();
-  core.color.setHex(0xf0dc90);
-  core.emissive.setHex(0xa77c22);
-  core.emissiveIntensity = 1.05;
-  core.roughness = 0.32;
-  core.metalness = Math.min(core.metalness, 0.08);
-  core.envMapIntensity = 0.72;
-  const glow = new THREE.MeshBasicMaterial({
-    color: 0xf2d87d,
-    transparent: true,
-    opacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
-    side: THREE.DoubleSide,
-  });
-
-  const pedestal = mesh(
-    new THREE.CylinderGeometry(0.63, 0.69, 0.28, 8),
-    base,
-    "Luminous ward stone pedestal",
+  root.name = "Reaper's Sickle";
+  // Present the broad face of the thin blade to the player as the lid rises.
+  root.userData.flatPickup = true;
+  root.userData.pickupKind = "luminous-ward";
+  const blade = reaperSickle();
+  const halo = mesh(
+    new THREE.TorusGeometry(0.049, 0.009, 5, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0xff9e49,
+      transparent: true,
+      opacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+    "Sickle glint",
   );
-  pedestal.position.y = 0.14;
-  const pedestalStep = mesh(
-    new THREE.CylinderGeometry(0.56, 0.62, 0.1, 8),
-    base,
-    "Luminous ward raised octagonal pedestal step",
-  );
-  pedestalStep.position.y = 0.33;
-  const footRing = mesh(
-    new THREE.TorusGeometry(0.53, 0.035, 5, 16),
-    iron,
-    "Luminous ward iron foot ring",
-  );
-  footRing.rotation.x = Math.PI / 2;
-  footRing.position.y = 0.4;
-  footRing.castShadow = false;
-  const crystalCore = mesh(
-    createFacetedWardCoreGeometry(),
-    crystal,
-    "Luminous ward faceted crystal",
-  );
-  crystalCore.position.y = 0.4;
-  crystalCore.rotation.y = Math.PI / 16;
-  crystalCore.userData.surfaceTreatment =
-    "dedicated warm-gold albedo with restrained transmission, low normal strength and faceted reflection";
-  const crystalShard = mesh(
-    createFacetedWardStopperGeometry(),
-    crystal,
-    "Luminous ward faceted stopper",
-  );
-  crystalShard.position.set(0.005, 1.19, -0.005);
-  crystalShard.rotation.y = 0.16;
-  crystalShard.castShadow = false;
-
-  const neckCollarParts: THREE.BufferGeometry[] = [
-    transformedGeometry(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 12), [0, 1.075, 0]),
-  ];
-  for (let index = 0; index < 6; index += 1) {
-    const angle = (index / 6) * Math.PI * 2;
-    neckCollarParts.push(
-      transformedGeometry(new THREE.SphereGeometry(0.018, 5, 3), [
-        Math.sin(angle) * 0.176,
-        1.075,
-        Math.cos(angle) * 0.176,
-      ]),
-    );
-  }
-  const neckCollar = mesh(
-    mergeGeometryParts(neckCollarParts, "Luminous ward bolted neck collar geometry"),
-    iron,
-    "Luminous ward bolted neck collar",
-  );
-  neckCollar.userData.boltCount = 6;
-  neckCollar.userData.attachment = {
-    coreOverlap: 0.04,
-    stopperOverlap: 0.01,
-    wrapsNeck: true,
-  };
-  const veinParts: THREE.BufferGeometry[] = [];
-  // Keep one inlay near the canonical front so the ward reads as enchanted in
-  // gameplay, then offset the other two to avoid a machine-perfect radial cage.
-  const veinAngles = [0.04, 2.24, 4.45] as const;
-  for (const [veinIndex, angle] of veinAngles.entries()) {
-    const point = (y: number, angleOffset = 0): THREE.Vector3 => {
-      const pointAngle = angle + angleOffset;
-      const radius = wardCoreSurfaceRadius(pointAngle, y) + 0.002;
-      return new THREE.Vector3(Math.sin(pointAngle) * radius, y, Math.cos(pointAngle) * radius);
-    };
-    if (veinIndex === 0) {
-      const joint = point(0.78);
-      veinParts.push(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([point(0.55), point(0.67), joint]),
-          4,
-          0.014,
-          4,
-          false,
-        ),
-      );
-      for (const branchOffset of [-0.34, 0.34]) {
-        veinParts.push(
-          new THREE.TubeGeometry(
-            new THREE.CatmullRomCurve3([
-              joint,
-              point(0.87, branchOffset * 0.48),
-              point(0.97, branchOffset),
-            ]),
-            4,
-            0.014,
-            4,
-            false,
-          ),
-        );
-      }
-      continue;
-    }
-    veinParts.push(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3([point(0.55), point(0.67), point(0.82), point(0.97)]),
-        5,
-        0.014,
-        4,
-        false,
-      ),
-    );
-  }
-  const goldVeins = mesh(
-    mergeGeometryParts(veinParts, "Luminous ward irregular gold facet veins geometry"),
-    core,
-    "Luminous ward three irregular gold facet inlays",
-  );
-  goldVeins.userData.instanceCount = veinAngles.length;
-  goldVeins.userData.layout = "asymmetric";
-  goldVeins.userData.frontAnchorAngle = veinAngles[0];
-  goldVeins.userData.frontBranchCount = 2;
-  goldVeins.userData.surfaceAttachment = {
-    target: "Luminous ward faceted crystal",
-    centerOffset: 0.002,
-    tubeRadius: 0.014,
-    embeddedDepth: 0.012,
-  };
-  goldVeins.castShadow = false;
-
-  const cageRing = mesh(
-    new THREE.TorusGeometry(0.49, 0.035, 5, 18),
-    iron,
-    "Luminous ward upper cage ring",
-  );
-  cageRing.rotation.x = Math.PI / 2;
-  cageRing.position.y = 0.53;
-  const cageRingVertical = cageRing.clone();
-  cageRingVertical.name = "Luminous ward lower guard ring";
-  cageRingVertical.rotation.x = Math.PI / 2;
-  cageRingVertical.position.y = 0.43;
-  const guardPostParts: THREE.BufferGeometry[] = [];
-  for (let index = 0; index < 6; index += 1) {
-    const angle = (index / 6) * Math.PI * 2;
-    guardPostParts.push(
-      transformedGeometry(
-        new THREE.BoxGeometry(0.08, 0.27, 0.09),
-        [Math.sin(angle) * 0.5, 0.45, Math.cos(angle) * 0.5],
-        [0, angle, 0],
-      ),
-    );
-  }
-  const guardPosts = mesh(
-    mergeGeometryParts(guardPostParts, "Luminous ward guard posts geometry"),
-    iron,
-    "Luminous ward six guard posts",
-  );
-  const halo = mesh(new THREE.TorusGeometry(0.59, 0.012, 5, 22), glow, "Luminous ward pickup halo");
-  halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.56;
-  halo.castShadow = false;
-
-  const runePlaqueParts: THREE.BufferGeometry[] = [];
-  const runeStrokeParts: THREE.BufferGeometry[] = [];
-  for (let index = 0; index < 8; index += 1) {
-    const angle = (index / 8) * Math.PI * 2;
-    runePlaqueParts.push(
-      transformedGeometry(
-        new THREE.BoxGeometry(0.13, 0.19, 0.035),
-        [Math.sin(angle) * 0.645, 0.15, Math.cos(angle) * 0.645],
-        [0, angle, 0],
-      ),
-    );
-    runeStrokeParts.push(
-      transformedGeometry(
-        new THREE.BoxGeometry(0.025, 0.11, 0.012),
-        [Math.sin(angle) * 0.665, 0.15, Math.cos(angle) * 0.665],
-        [0, angle, index % 2 === 0 ? 0.4 : -0.4],
-      ),
-    );
-  }
-  const runePlaques = mesh(
-    mergeGeometryParts(runePlaqueParts, "Luminous ward rune plaques geometry"),
-    materials.brass,
-    "Luminous ward eight rune plaques",
-  );
-  runePlaques.userData.instanceCount = 8;
-  runePlaques.castShadow = false;
-  const runeStrokes = mesh(
-    mergeGeometryParts(runeStrokeParts, "Luminous ward rune strokes geometry"),
-    core,
-    "Luminous ward eight rune strokes",
-  );
-  runeStrokes.userData.instanceCount = 8;
-  runeStrokes.castShadow = false;
-
-  const pickupLight = createPickupPointLight(
-    "Luminous ward pickup light",
-    0xe6c66f,
+  halo.position.set(0.235, 0.589, 0.145);
+  halo.userData.vfxOnly = true;
+  const light = createPickupPointLight(
+    "Sickle pickup light",
+    0xff9c56,
     LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
     6.4,
     2,
     0.78,
   );
-  const pickupAnchor = new THREE.Object3D();
-  pickupAnchor.name = "Luminous ward pickup anchor";
-  pickupAnchor.position.y = 0.7;
-  const glowAnchor = new THREE.Object3D();
-  glowAnchor.name = "Luminous ward glow anchor";
-  glowAnchor.position.set(0, 0.75, 0.28);
-
-  root.add(
-    pedestal,
-    pedestalStep,
-    footRing,
-    crystalCore,
-    crystalShard,
-    neckCollar,
-    goldVeins,
-    cageRing,
-    cageRingVertical,
-    guardPosts,
-    runePlaques,
-    runeStrokes,
-    halo,
-    pickupLight,
-    pickupAnchor,
-    glowAnchor,
-  );
-  root.userData.pickupKind = "luminous-ward";
-  root.userData.reference =
-    "assets-source/imagegen/model-references-v2/magic/luminous-ward-three-view.png";
-  root.userData.detailInventory = [
-    "warm gold asymmetric mineral core and faceted stopper",
-    "three surface-embedded irregular gold facet inlays",
-    "bolted iron collar overlapping core and stopper",
-    "broad octagonal plinth with eight rune plaques",
-    "six-post outer guard ring",
-  ];
+  const pickup = new THREE.Object3D();
+  pickup.name = "Sickle pickup anchor";
+  pickup.position.y = 0.67;
+  root.add(blade, halo, light, pickup);
   root.userData.sculptRuntime = {
     rootMotionNode: root,
-    pivots: { pedestal, vessel: crystalCore, collar: neckCollar, guard: cageRing },
-    sockets: { pickup: pickupAnchor, glow: glowAnchor },
-    colliders: [{ type: "sphere", radius: 0.69, offset: [0, 0.64, 0], isTrigger: true }],
-    destructionGroups: {
-      base: pedestal,
-      vessel: crystalCore,
-      collar: neckCollar,
-      guard: cageRing,
-    },
+    sockets: { pickup, glow: halo },
+    colliders: [{ type: "sphere", radius: 0.74, offset: [0, 0.67, 0], isTrigger: true }],
+    destructionGroups: { blade },
   };
   return root;
 }
