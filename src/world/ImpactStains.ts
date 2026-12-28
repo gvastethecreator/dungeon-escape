@@ -427,7 +427,9 @@ export class ImpactStains {
         : (m.primary ? (oil ? 0.88 : 0.64) : 0.47) * (m.support ? 0.7 : 1) * m.transmission;
       const edgeScale = (0.36 * wet) / Math.max(0.015, m.radius);
       const fresh = 1 - smooth(age, 0.6, 1.55);
-      const shineGain = oil ? 1.18 + 0.54 * fresh : 0.13 + 0.39 * fresh;
+      // Only the exposed lip of a pool reflects light. Stacked oil
+      // prints otherwise add up to a silver patch under the torch.
+      const shineGain = oil ? 0.26 + 0.32 * fresh : 0.13 + 0.39 * fresh;
       const shape = m.shape;
       for (let i = 0; i < stride; i++) {
         const k = i * 4;
@@ -450,7 +452,7 @@ export class ImpactStains {
           n.y + m.u.y * du + m.v.y * dv,
           n.z + m.u.z * du + m.v.z * dv,
         );
-        const edge = wet * lip;
+        const edge = wet * lip * (oil ? m.transmission : 1);
         const value = (n.y > 0.7 ? 0.038 : 0.062) + wet * (oil ? 0.105 : 0.167) + edge * 0.21;
         const shine = edge * shineGain;
         this.colors.setXYZW(
