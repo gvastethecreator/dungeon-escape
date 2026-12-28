@@ -7,7 +7,6 @@ from pathlib import Path
 from fontTools.fontBuilder import FontBuilder
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib.tables.ttProgram import Program
 
 HERE = Path(__file__).parent
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / ".scratch/build/typeface"
@@ -88,7 +87,7 @@ def latin(drawings, display):
         base, accent = unicodedata.normalize("NFD", char)
         cells = drawings["ı" if base == "i" else base]
         if base == "j":
-            cells = {(x, y) for x, y in cells if y < (12 if display else 5)}
+            cells = {(x, y) for x, y in cells if y < (14 if display else 6)}
         mark = marks[accent]
         width = max(x for x, y in cells) + 1
         height = max(y for x, y in cells) + 1
@@ -107,23 +106,6 @@ def latin(drawings, display):
         drawings[char] = cells | {(x + dx, y + dy) for x, y in mark}
 
 
-def fit_display(font, glyphs):
-    # At 36 and 60 ppem the carved half-cells span 1.5 and 2.5 pixels.
-    # Snap both axes only at those sizes on renderers that honor TT hints.
-    limits = font["maxp"]
-    limits.maxStackElements = 3
-    for glyph in glyphs.values():
-        if not glyph.numberOfContours:
-            continue
-        points = " ".join(f"PUSH[] {i} MDAP[1]" for i in range(len(glyph.coordinates)))
-        glyph.program = Program()
-        glyph.program.fromAssembly(
-            "MPPEM[] PUSH[] 36 EQ[] MPPEM[] PUSH[] 60 EQ[] OR[] IF[] "
-            f"SVTCA[0] {points} SVTCA[1] {points} EIF[]"
-        )
-        limits.maxSizeOfInstructions = max(limits.maxSizeOfInstructions, len(glyph.program.getBytecode()))
-
-
 def build(cut):
     display = cut == "display"
     family = "Hierro " + cut.title()
@@ -135,17 +117,19 @@ def build(cut):
     glyphs = {".notdef": outline({(x, y) for x in range(5) for y in range(7)
                                   if x in (0, 4) or y in (0, 6)}, unit)}
     metrics = {".notdef": (600, 0)}
-    for code, name in cmap.items():
-        c = chr(code)
-        cells = drawings[c]
+    alternates = read("alternates") if display else {}
+    for c in [*sorted(drawings), *alternates]:
+        alternate = cmap[ord(c)] in glyphs
+        name = cmap[ord(c)] + (".ss01" if alternate else "")
+        cells = (alternates if alternate else drawings)[c]
         origin = min((x for x, y in cells), default=0)
         cells = {(x-origin, y) for x, y in cells}
         width = max((x for x, y in cells), default=-1) + 1
-        advance = width + (2 + width % 2 if display else 1)
+        advance = width + (2 if display else 1)
         if c.isdecimal():
-            advance = 14 if display else 6
+            advance = 11 if display else 5
         elif not width:
-            advance = 6 if display else 4
+            advance = 6 if display else 3
         left = (advance - width) // 2
         glyphs[name] = outline({(x + left, y) for x, y in cells}, unit)
         metrics[name] = (advance * unit, min((x+left for x, y in cells), default=0) * unit)
@@ -156,19 +140,28 @@ def build(cut):
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=1000, descent=-200)
     fb.setupNameTable(dict(familyName=family, styleName="Regular", fullName=family,
-                           uniqueFontIdentifier=family + " Regular 1.000",
-                           psName=family.replace(" ", "") + "-Regular", version="Version 1.000"))
-    fb.setupOS2(sTypoAscender=1000, sTypoDescender=-200, usWinAscent=1200, usWinDescent=200,
-                fsSelection=0xC0, version=4, sxHeight=600 if display else 500,
-                sCapHeight=900 if display else 700)
+                           uniqueFontIdentifier=family + " Regular 2.000",
+                           psName=family.replace(" ", "") + "-Regular", version="Version 2.000"))
+    fb.setupOS2(sTypoAscender=1000, sTypoDescender=-200, usWinAscent=1300, usWinDescent=200,
+                fsSelection=0xC0, version=4, sxHeight=700 if display else 600,
+                sCapHeight=1000 if display else 900)
     fb.setupPost()
+    pairs = ["To", "Ta", "Te", "Tr", "Tu", "Ty", "Yo", "Ya", "Ye", "LT", "VA", "AV"]
     if display:
-        fit_display(fb.font, glyphs)
-    pairs = ["To", "Ta", "Te", "Yo", "Ya", "Ye", "LT"]
-    if display:
-        pairs.extend(["AV", "VA", "Vo", "Ve"])
-    rules = [f"pos {cmap[ord(a)]} {cmap[ord(b)]} -100;" for a, b in pairs]
-    addOpenTypeFeaturesFromString(fb.font, "feature kern { " + " ".join(rules) + " } kern;")
+        pairs.extend(["Vo", "Ve", "Va", "Wa", "AT", "TA", "AW", "AY", "Fo", "Pa", "Th",
+                      "De", "Du", "Es", "Ha", "Re", "Sc", "Ch", "Le", "Lo", "Ma", "Ne", "Pl"])
+    rules = []
+    for a, b in pairs:
+        first = cmap[ord(a)]
+        if a in alternates:
+            first = f"[{first} {first}.ss01]"
+        rules.append(f"pos {first} {cmap[ord(b)]} -{unit};")
+    features = "feature kern { " + " ".join(rules) + " } kern;"
+    if alternates:
+        names = [cmap[ord(c)] for c in alternates]
+        substitutions = " ".join(f"sub {n} by {n}.ss01;" for n in names)
+        features += f" feature ss01 {{ {substitutions} }} ss01;"
+    addOpenTypeFeaturesFromString(fb.font, features)
     fb.font.recalcTimestamp = False
     fb.font["head"].created = fb.font["head"].modified = 3880915200
     for fmt in ("ttf", "woff2"):
