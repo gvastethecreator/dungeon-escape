@@ -192,7 +192,9 @@ export function createTaperedTubeGeometry(
       const b = (ring + 1) * radialSegments + side;
       const c = ring * radialSegments + next;
       const d = (ring + 1) * radialSegments + next;
-      indices.push(a, b, c, c, b, d);
+      // The next side follows the binormal. Wind around the ring first
+      // so the outer bark and the hook meet the caps facing outward.
+      indices.push(a, c, b, c, d, b);
     }
   }
   for (const [ring, reverse] of [
@@ -1269,102 +1271,162 @@ function rootCluster(materials: DungeonMaterials, length: number): THREE.Group {
   const network = pivot("Crossing bifurcated root network pivot", "root-network");
   const primaryRoots = pivot("Five unequal primary roots pivot", "primary-roots");
   const drop = THREE.MathUtils.clamp(length * 0.7, 1.15, 1.65);
-  const primaryPaths = [
+  // Trace the main roots down from the knot. Each turns one last time
+  // below its fork, where the bark draws to a splinter instead of a cut.
+  const paths = [
     [
-      [-0.08, -0.18, 0.02],
-      [-0.21, -0.39, 0.12],
-      [0.055, -drop * 0.58, 0.18],
-      [0.31, -drop * 0.86, 0.1],
+      [-0.08, 0.12, 0.02],
+      [-0.21, 0.25, 0.12],
+      [0.03, 0.47, 0.22],
+      [0.27, 0.6, 0.17],
+      [0.33, 0.72, 0.05],
+      [0.24, 0.84, 0.02],
+      [0.29, 0.93, 0.065],
     ],
     [
-      [0.07, -0.18, -0.04],
-      [0.2, -0.41, -0.13],
-      [-0.08, -drop * 0.55, -0.2],
-      [-0.26, -drop * 0.98, -0.06],
+      [0.07, 0.13, -0.04],
+      [0.2, 0.25, -0.13],
+      [-0.08, 0.47, -0.2],
+      [-0.31, 0.62, -0.18],
+      [-0.34, 0.77, -0.055],
+      [-0.19, 0.9, 0.015],
+      [-0.2, 1, 0.09],
     ],
     [
-      [0.02, -0.18, 0.08],
-      [0.15, -0.34, 0.25],
-      [0.3, -drop * 0.49, 0.12],
-      [0.17, -drop * 0.74, -0.22],
+      [0.02, 0.1, 0.08],
+      [0.17, 0.24, 0.25],
+      [0.35, 0.34, 0.13],
+      [0.43, 0.46, -0.035],
+      [0.33, 0.55, -0.16],
+      [0.35, 0.63, -0.22],
     ],
     [
-      [-0.03, -0.19, -0.1],
-      [-0.16, -0.43, -0.25],
-      [0.08, -drop * 0.62, -0.26],
-      [0.31, -drop * 0.92, -0.35],
+      [-0.03, 0.12, -0.1],
+      [-0.16, 0.28, -0.25],
+      [0.08, 0.42, -0.26],
+      [0.16, 0.55, -0.36],
+      [0.09, 0.68, -0.31],
+      [0.17, 0.78, -0.23],
     ],
     [
-      [0.1, -0.2, 0.03],
-      [0.04, -0.49, 0.04],
-      [-0.24, -drop * 0.59, 0.06],
-      [-0.14, -drop * 0.79, 0.28],
+      [0.1, 0.13, 0.03],
+      [0.04, 0.27, 0.04],
+      [-0.24, 0.44, 0.06],
+      [-0.25, 0.52, 0.24],
+      [-0.095, 0.61, 0.34],
+      [-0.045, 0.72, 0.29],
+      [-0.1, 0.84, 0.26],
     ],
   ] as const;
-  const resolvedPaths = primaryPaths.map((path) =>
-    path.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+  const resolvedPaths = paths.map((path) =>
+    path.map(([x, fraction, z]) => new THREE.Vector3(x, -fraction * drop, z)),
   );
+  const widths = [0.138, 0.105, 0.072, 0.056, 0.089];
+  function fibre(
+    points: THREE.Vector3[],
+    width: number,
+    seed: number,
+    rings: number,
+    sides: number,
+  ) {
+    const g = createTaperedTubeGeometry(points, width, 0.002, rings, sides);
+    const p = g.getAttribute("position"),
+      uv = g.getAttribute("uv");
+    const center = new THREE.Vector3(),
+      offset = new THREE.Vector3();
+    for (let r = 0; r <= rings; r++) {
+      center.set(0, 0, 0);
+      for (let j = 0; j < sides; j++) center.add(offset.fromBufferAttribute(p, r * sides + j));
+      center.divideScalar(sides);
+      const t = r / rings;
+      for (let j = 0; j < sides; j++) {
+        const i = r * sides + j;
+        const ridge = 0.16 * Math.sin(j * 4.3 + seed + t * 3) + 0.12 * Math.sin(t * 19 + seed);
+        offset
+          .fromBufferAttribute(p, i)
+          .sub(center)
+          .multiplyScalar(1 + ridge)
+          .add(center);
+        p.setXYZ(i, offset.x, offset.y, offset.z);
+        uv.setXY(
+          i,
+          seed * 0.31 + uv.getX(i) * (width * 5.6 + 0.13),
+          t * (0.35 + width * 6) + seed * 0.43,
+        );
+      }
+    }
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
   resolvedPaths.forEach((points, index) => {
     primaryRoots.add(
       mesh(
-        createTaperedTubeGeometry(points, 0.115 - index * 0.006, 0.026, 8, 6),
+        fibre(points, widths[index]!, index, 12, 5),
         rootMaterial,
         "Angular crossing crown root",
         `primary-root-${index + 1}`,
       ),
     );
+    const fork = points[points.length - 3]!;
+    const reach = 0.14 + 0.034 * index;
+    const side = index % 2 ? -1 : 1;
+    network.add(
+      mesh(
+        fibre(
+          [
+            fork,
+            fork.clone().add(new THREE.Vector3(0.033 * side, -0.064, 0.055)),
+            fork.clone().add(new THREE.Vector3(0.13 * side, -reach * 0.71, 0.09)),
+            fork.clone().add(new THREE.Vector3(0.116 * side, -reach, 0.123)),
+          ],
+          widths[index]! * 0.28,
+          index + 8,
+          5,
+          4,
+        ),
+        rootMaterial,
+        "Torn root fibre",
+        "fine-fork",
+      ),
+    );
   });
   network.add(primaryRoots);
-  const branchDefinitions = [
-    [
-      resolvedPaths[0]![2]!,
-      new THREE.Vector3(-0.13, -drop * 0.72, 0.29),
-      new THREE.Vector3(-0.3, -drop * 0.91, 0.22),
-    ],
-    [
-      resolvedPaths[1]![2]!,
-      new THREE.Vector3(0.12, -drop * 0.69, -0.08),
-      new THREE.Vector3(0.29, -drop * 0.84, 0.03),
-    ],
-    [
-      resolvedPaths[4]![2]!,
-      new THREE.Vector3(-0.02, -drop * 0.72, -0.04),
-      new THREE.Vector3(0.14, -drop * 0.88, -0.17),
-    ],
+  const branches = [
+    [0, -0.27, 0.79, 0.41],
+    [1, 0.22, 0.69, -0.25],
+    [4, 0.11, 0.9, 0.13],
   ] as const;
-  branchDefinitions.forEach((points, index) => {
+  branches.forEach(([parent, x, depth, z], index) => {
+    const start = resolvedPaths[parent]![2]!;
+    const end = new THREE.Vector3(x, -drop * depth, z);
+    const bend = index === 1 ? -1 : 1;
     const branch = mesh(
-      createTaperedTubeGeometry(points, 0.05, 0.018, 6, 5),
+      fibre(
+        [
+          start,
+          start
+            .clone()
+            .lerp(end, 0.34)
+            .add(new THREE.Vector3(-0.07, 0, 0.105 * bend)),
+          start
+            .clone()
+            .lerp(end, 0.72)
+            .add(new THREE.Vector3(0.056, 0, 0.06 * bend)),
+          end,
+        ],
+        0.053 - index * 0.009,
+        5 + index,
+        8,
+        5,
+      ),
       rootMaterial,
       "Joined bifurcated hanging root",
       `root-branch-${index + 1}`,
     );
-    branch.userData.attachedTo = [`primary-root-${[1, 2, 5][index]}`];
+    branch.userData.attachedTo = [`primary-root-${parent + 1}`];
     network.add(branch);
-    // A thinner split just above each torn end breaks up the straight tips.
-    const fork = points[1];
-    for (const sign of [-1, 1]) {
-      const dx = sign * (0.113 + index * 0.031);
-      network.add(
-        mesh(
-          createTaperedTubeGeometry(
-            [
-              fork,
-              fork.clone().add(new THREE.Vector3(dx, -0.061, sign * 0.045)),
-              fork.clone().add(new THREE.Vector3(dx * 1.37, -0.169, -sign * 0.07)),
-              fork.clone().add(new THREE.Vector3(dx * 1.26, -0.28 + index * 0.044, -sign * 0.086)),
-            ],
-            0.032,
-            0.007,
-            5,
-            4,
-          ),
-          rootMaterial,
-          "Torn root fibre",
-          "fine-fork",
-        ),
-      );
-    }
   });
   const knotPoints = [resolvedPaths[0]![1]!, resolvedPaths[1]![1]!, resolvedPaths[4]![2]!] as const;
   knotPoints.forEach((position, index) => {

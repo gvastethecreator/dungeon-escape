@@ -1580,6 +1580,11 @@ export class StaticDungeonScene {
           finish.normalScale.setScalar(1.28);
           finish.emissiveIntensity = 0.18;
         }
+        if (surface === "pendant" && source.userData.materialRole === "readable-root-bark") {
+          finish.emissive.setRGB(0.32, 0.39, 0.34);
+          finish.emissiveIntensity = 2.1;
+          finish.normalScale.setScalar(1.2);
+        }
         if (surface === "enamel") {
           finish.vertexColors = true;
           finish.color.setRGB(1, 1, 1);
@@ -4111,11 +4116,14 @@ export class StaticDungeonScene {
             euler.set(0, cell.rot, 0, "YXZ");
             quaternion.setFromEuler(euler);
             const length = cell.scaleY ?? 1;
-            scale.set(
-              width,
-              Math.min(family === "oil-lantern" ? 0.56 + 0.72 * length : length, maxScaleY),
-              width,
-            );
+            // Preserve the arch of a fork even at the shortest seat.
+            const fall =
+              family === "root-cluster"
+                ? length + 0.62 * Math.max(0, 1 - length)
+                : family === "oil-lantern"
+                  ? 0.56 + 0.72 * length
+                  : length;
+            scale.set(width, Math.min(fall, maxScaleY), width);
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
