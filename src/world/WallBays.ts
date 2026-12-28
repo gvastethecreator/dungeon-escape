@@ -202,7 +202,11 @@ export function dressBays(
   effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
   effects.batch(
     bays.glow,
-    new THREE.MeshBasicMaterial({ vertexColors: true, map: material.roughnessMap }),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      map: iron ? floor.materials.iron.roughnessMap : material.roughnessMap,
+      color: iron ? new THREE.Color(1.74, 1.25, 1) : 0xffffff,
+    }),
     iron ? "Kiln coals" : "Amethyst veins",
     floor,
   );

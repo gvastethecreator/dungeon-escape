@@ -1,8 +1,10 @@
-import { studGeometry } from "./ObjectGeometryKit";
+import * as THREE from "three";
+import { projectBoxUvs, studGeometry } from "./ObjectGeometryKit";
 import type { RoomMotes } from "./RoomMotes";
 import type { WallBays } from "./WallBays";
 
 const rivet = studGeometry(0.054);
+const coal = projectBoxUvs(new THREE.IcosahedronGeometry(0.105).scale(1.3, 1, 0.84), "x");
 
 // A splayed smoke hood over a hot throat. The ribs bear on the plinth,
 // the grille disappears behind the lip, and the flue meets the ceiling.
@@ -29,7 +31,7 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       ]!,
       0,
       1.032 + i * 0.121,
-      0.158,
+      0.245,
       1.25,
       0.134,
       0.054,
@@ -38,12 +40,26 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       true,
     );
   }
+  for (let i = -5; i <= 5; i++) {
+    const burnt = i % 3 === 0;
+    b.part(
+      coal,
+      burnt ? 0x542318 : i % 2 ? 0xd53606 : 0xff9d2a,
+      i * 0.097,
+      1.018 + Math.cos(i * 8) * 0.064,
+      0.32,
+      i,
+      i * 0.97,
+      0,
+      !burnt,
+    );
+  }
   if (shutter) {
-    for (let i = 0; i < 5; i++) b.block(scale, 0, 1.17 + i * 0.199, 0.259, 1.28, 0.113, 0.209);
+    for (let i = 0; i < 5; i++) b.block(scale, 0, 1.17 + i * 0.199, 0.324, 1.28, 0.093, 0.1);
     for (const x of [-0.34, 0.34]) b.block(steel, x, 1.54, 0.366, 0.076, 1.12, 0.091);
   } else
     for (let i = -3; i <= 3; i++) {
-      b.block(soot, i * 0.171, 1.53, 0.293, 0.072, 1.21, 0.122, i * 0.023);
+      b.block(soot, i * 0.171, 1.53, 0.321, 0.055, 1.21, 0.086, i * 0.023);
       b.block(steel, i * 0.171, 1.039, 0.311, 0.124, 0.136, 0.15);
     }
   if (!shutter) b.block(scale, 0, 1.82, 0.321, 1.286, 0.083, 0.113);
@@ -69,11 +85,38 @@ export function ironTruss(b: WallBays, h: number, width: number) {
     for (const z of [-0.185, 0.185])
       for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
   }
-  const panel = Math.min(width - 1.3, 2.4);
-  b.block(0x39272a, 0, h - 0.66, 0, panel + 0.15, 0.36, 0.29);
-  b.block(0xff8834, 0, h - 0.682, 0, panel, 0.165, 0.393, 0, 1, true);
-  b.block(plate, 0, h - 0.828, 0, panel + 0.14, 0.134, 0.48);
-  for (let i = -3; i <= 3; i++) b.block(lip, (i * panel) / 6, h - 0.674, 0, 0.059, 0.351, 0.446);
+  const panel = Math.min(width - 1.3, 1.54);
+  b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
+  b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
+  for (const side of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      const x = (i * panel) / 9;
+      b.part(
+        coal,
+        i % 3 ? 0xe6530e : 0xffac36,
+        x,
+        h - 0.833 + 0.024 * Math.cos(i * 3),
+        side * 0.14,
+        i,
+        0.635 * i,
+        0,
+        true,
+      );
+      b.part(
+        coal,
+        i % 2 ? 0x942913 : 0x471d0a,
+        x,
+        h - 0.765,
+        side * 0.155,
+        i * 0.62,
+        0.567 * i,
+        0,
+        true,
+      );
+    }
+    for (let i = -3; i <= 3; i++)
+      b.block(lip, (i * panel) / 6, h - 0.801, side * 0.24, 0.066, 0.397, 0.083, 0, 0.74);
+  }
 }
 
 // Draughts pull sparks out of the mouth and back up under the hood.
