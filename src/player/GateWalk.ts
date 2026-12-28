@@ -12,6 +12,7 @@ export class GateWalk {
   readonly forward = new THREE.Vector3();
   private readonly initial = new THREE.Quaternion();
   private readonly target = new THREE.Quaternion();
+  private readonly angle = new THREE.Euler();
   private initialFov = 0;
   private framed = false;
   private skipAt = Infinity;
@@ -37,7 +38,7 @@ export class GateWalk {
     this.initial.copy(camera.quaternion);
     this.initialFov = camera.fov;
     this.yaw = yaw;
-    this.target.setFromEuler(new THREE.Euler(final ? -0.21 : -0.22, yaw, 0, "YXZ"));
+    this.target.setFromEuler(this.angle.set(final ? -0.21 : -0.22, yaw, 0, "YXZ"));
     if (!final) return;
     try {
       this.seen = localStorage.getItem("dungeon.escape.seen") === "1";
@@ -74,7 +75,8 @@ export class GateWalk {
       const rise = reduced ? 1 : smooth(t, 0, 0.19);
       camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
       camera.position.lerp(this.start, 1 - pull);
-      camera.position.y = THREE.MathUtils.lerp(this.start.y, this.gate.y + 2.28, rise) - 0.36 * pull;
+      camera.position.y =
+        THREE.MathUtils.lerp(this.start.y, this.gate.y + 2.28, rise) - 0.36 * pull;
       camera.quaternion.slerpQuaternions(this.initial, this.target, pull);
       camera.fov = THREE.MathUtils.lerp(this.initialFov, 62, pull);
       camera.updateProjectionMatrix();

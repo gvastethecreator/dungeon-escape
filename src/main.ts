@@ -1740,7 +1740,9 @@ function syncQuestHud(): void {
   if (!runHud.syncQuest(state.quest) || state.runMode === "dead") return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
-  const gate = openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate;
+  const final = openGateLeadsToEscape();
+  if (final) endings.prepareVictory();
+  const gate = final ? COPY.objective.openGate : COPY.objective.nextGate;
   showObjectiveBanner(gate, "gate");
 }
 
@@ -1758,6 +1760,7 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   runHud.resetQuest(state.quest.gateOpen);
+  if (state.quest.gateOpen && openGateLeadsToEscape()) endings.prepareVictory();
   updateResolve();
   updateObjective();
   if (state.runMode === "playing") closeEndOverlay();

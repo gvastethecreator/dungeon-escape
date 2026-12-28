@@ -217,6 +217,17 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     if (!run.welcomeOpen && run.engineMode === "play") ports.setActiveBiomeMusic();
   }
 
+  function prepareVictory() {
+    const art = elements.endArt;
+    const id = run.mood?.id ?? "ancient";
+    if (art.dataset.biomeId !== id) {
+      art.dataset.biomeId = id;
+      art.src = biomeScreenArtSrc(id, "ending");
+    }
+    art.loading = "eager";
+    void art.decode().catch(() => undefined);
+  }
+
   function showEndOverlay(mode: "dead" | "won", freshDeath = false): void {
     elements.shell.dataset.mode = mode;
     elements.endHome.textContent = mapLanguage === "es" ? "Menú principal" : "Main menu";
@@ -233,8 +244,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     if (!ports.visualQa) ports.recordPlayerRunCompleted();
     const activeMood = run.mood;
     const endingBiomeId = activeMood?.id ?? "ancient";
-    elements.endArt.src = biomeScreenArtSrc(endingBiomeId, "ending");
-    elements.endArt.dataset.biomeId = endingBiomeId;
+    if (mode === "won" && elements.endArt.dataset.biomeId !== endingBiomeId) prepareVictory();
     elements.endOverlay.dataset.end = mode;
     elements.endDetails.hidden = mode !== "won";
     revealDetails(false);
@@ -305,6 +315,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   return {
     death,
+    prepareVictory,
     showDeath: () => showEndOverlay("dead", true),
     closeEndOverlay,
     showEndOverlay,
