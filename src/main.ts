@@ -62,7 +62,7 @@ import {
 import { isLocalDevToolsEnabled, readLocalDevToolsEnv } from "./game/LocalDevTools";
 import { createLaunchHistory, parseLaunchConfiguration } from "./launch/LaunchConfiguration";
 import { FirstPersonController } from "./player/FirstPersonController";
-import { AtmosphereSystem } from "./systems/AtmosphereSystem";
+import { AtmosphereSystem, fogVolumeColor, SOFT_FOG_DENSITY } from "./systems/AtmosphereSystem";
 import {
   getDungeonMood,
   parseDungeonMoodId,
@@ -2510,6 +2510,7 @@ async function activateDungeon(
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon, arrival.approach(dungeon, world));
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
   audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
@@ -2759,6 +2760,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
   audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
@@ -3617,9 +3619,6 @@ function cancelWalk() {
 }
 
 function crossed(final: boolean) {
-  // A second graphics context can stall the active camera on cold drivers.
-  // Start it behind the scorecard, once the last stair frame has landed.
-  if (!walk.final) menuCorridor.prepareLanding(destinationMood());
   mapper.releaseAll();
   if (final) {
     releasePassage();
@@ -4035,6 +4034,7 @@ function stepRun(
         player.stridePhase,
         player.cameraMotion,
       );
+      if (!walk.final) menuCorridor.prepareLanding(destinationMood());
       elements.shell.dataset.crossing = "true";
       toggleMap(false);
     }
@@ -4185,7 +4185,18 @@ function frame(now: number): void {
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
-    if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) passage = world.enterPassage();
+    if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
+      passage = world.enterPassage();
+      if (!walk.final) {
+        // The old room no longer contributes shafts or fog past the sill.
+        const mood = getDungeonMood(destinationMood());
+        const tint = fogVolumeColor(mood);
+        povPost.setMood(mood.id);
+        const volume = povPost.power.volume;
+        volume.begin(mood.id);
+        volume.fog.set(tint.r, tint.g, tint.b, SOFT_FOG_DENSITY * mood.volumeFogMul);
+      }
+    }
     if (passage) {
       if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
       if (walk.final) passage.closeBehind(t);

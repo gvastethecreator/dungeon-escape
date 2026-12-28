@@ -83,7 +83,7 @@ export class MenuArrival {
 
   begin(mood: string, resume: boolean) {
     this.listenForMovement();
-    menuCorridor.mount();
+    if (!this.veil) menuCorridor.mount();
     const crossing = menuCorridor.setBiome(parseBiomeId(mood) ?? menuCorridor.lastPlayed);
     this.crossing = crossing;
     if (this.veil) {
@@ -214,7 +214,7 @@ export class MenuArrival {
     }
     if (!this.exposed) {
       this.exposed = true;
-      menuCorridor.dispose();
+      menuCorridor.park();
     }
     this.darken(1 - smooth(progress, 0, 0.84));
     this.equipment = smooth(progress, 0.23, 0.9);
@@ -262,6 +262,6 @@ export class MenuArrival {
     this.exposed = this.pending;
     this.depth = 0;
     delete this.shell.dataset.arrival;
-    menuCorridor.dispose();
+    if (!this.pending) menuCorridor.dispose();
   };
 }

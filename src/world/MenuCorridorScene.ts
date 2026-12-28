@@ -126,7 +126,7 @@ export async function createCorridorScene(
   let edge = 45;
   let time = 0;
 
-  function prepare(id: BiomeId) {
+  function prepare(id: BiomeId, hidden = false) {
     const controller = new AbortController();
     loading = controller;
     void corridorSkin(id, controller.signal)
@@ -138,6 +138,9 @@ export async function createCorridorScene(
           if (i % 2 === 0) await new Promise<number>(requestAnimationFrame);
         }
         if (controller.signal.aborted) return skin.dispose();
+        // With both the gate and scorecard in front, cross the boundary
+        // offscreen. The first visible frame belongs entirely to the destination.
+        if (hidden) edge = -3;
         incoming = skin;
         loading = undefined;
         scene.add(skin.root);
@@ -159,13 +162,13 @@ export async function createCorridorScene(
       const scale = Math.min(1, 1080 / height);
       renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);
     },
-    select(id: BiomeId) {
+    select(id: BiomeId, hidden = false) {
       if (id === target && !api.failed) return;
       api.failed = undefined;
       target = id;
       loading?.abort();
       loading = undefined;
-      if (!incoming && id !== current.id) prepare(id);
+      if (!incoming && id !== current.id) prepare(id, hidden);
     },
     settled(id: BiomeId) {
       return id === current.id && !incoming;

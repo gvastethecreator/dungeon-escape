@@ -39,6 +39,7 @@ export class MenuCorridor {
   private worker?: Worker;
   private motion?: MediaQueryList;
   private clear = true;
+  private staging = false;
   private revision = 0;
   private canvas?: HTMLCanvasElement;
   private target = this.lastPlayed;
@@ -56,7 +57,14 @@ export class MenuCorridor {
   }
 
   mount() {
-    if (this.canvas) return;
+    if (this.canvas) {
+      if (this.canvas.style.opacity === "0") {
+        this.setPace("menu");
+        void this.setBiome(this.lastPlayed);
+      }
+      this.showLanding();
+      return;
+    }
     const canvas = document.createElement("canvas");
     canvas.id = "menu-corridor";
     canvas.setAttribute("aria-hidden", "true");
@@ -91,6 +99,7 @@ export class MenuCorridor {
       }
       this.frame = data.frame;
       this.clear = data.clear;
+      if (this.staging && data.passed && data.revision === this.revision) this.park();
       if (data.passed && data.revision === this.revision && this.pending) {
         this.pending.done(!data.failed);
         this.pending = undefined;
@@ -114,12 +123,31 @@ export class MenuCorridor {
     this.choose();
   }
 
-  // Build the destination behind the scorecard. The landing
-  // stays visible until Continue, even if the worker paints early.
-  prepareLanding(id: BiomeId) {
+  // Keep the compiled renderer through play. A cold context here blocks
+  // presentation on both canvases, even if created on another thread.
+  park() {
+    this.staging = false;
+    if (this.canvas) this.canvas.style.opacity = "0";
+    this.worker?.postMessage({ parked: true });
+  }
+
+  // Direct starts have no title corridor. Pay for its context under the
+  // same loading cover as the dungeon, never at the gate or scorecard.
+  stage(id: BiomeId) {
+    if (this.worker) return;
     this.target = id;
     this.mount();
     if (this.canvas) this.canvas.style.opacity = "0";
+    this.staging = true;
+  }
+
+  prepareLanding(id: BiomeId) {
+    this.stage(id);
+    this.staging = true;
+    this.setPace("loading");
+    this.target = id;
+    this.choose(true);
+    this.worker?.postMessage({ parked: false });
   }
 
   showLanding() {
@@ -134,13 +162,15 @@ export class MenuCorridor {
     });
   };
 
-  private choose() {
-    this.worker?.postMessage({ id: this.target, revision: ++this.revision });
+  private choose(hidden = false) {
+    this.worker?.postMessage({ id: this.target, revision: ++this.revision, hidden });
   }
 
   /** True on crossing, false if superseded or disposed. */
   setBiome(id: BiomeId): Promise<boolean> {
     if (id === this.target && this.pending) return this.pending.result;
+    this.staging = false;
+    this.worker?.postMessage({ parked: false });
     this.pending?.done(false);
     this.target = id;
     this.choose();
@@ -180,6 +210,7 @@ export class MenuCorridor {
     this.worker?.terminate();
     this.worker = undefined;
     this.clear = true;
+    this.staging = false;
     this.pending?.done(false);
     this.pending = undefined;
     this.canvas?.remove();
