@@ -131,7 +131,9 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   }
   document.body.append(surface);
   const opening = caption.animate([{ opacity: from ? 1 : 0 }, { opacity: 1 }], {
-    duration: motion.matches ? 0 : 160,
+    duration: motion.matches ? 100 : 160,
+    delay: !from && document.querySelector(".map-results")?.checkVisibility() ? 100 : 0,
+    fill: "backwards",
   });
   const hurry = () => {
     if (opening.playState === "finished") shorten.abort();
@@ -166,7 +168,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     ready,
     shorten: shorten.signal,
     async reveal() {
-      const duration = motion.matches ? 0 : shorten.signal.aborted ? 100 : 260;
+      const duration = motion.matches ? 180 : shorten.signal.aborted ? 100 : 260;
       const fade = surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.14 }, { opacity: 0 }], {
         duration,
         easing: "ease-in-out",
@@ -214,7 +216,7 @@ export function turnPanel(target: HTMLElement, back = false) {
   travel(
     target,
     [
-      { opacity: 0, translate: (back ? -6 : 6) + "px 0" },
+      { opacity: 0.55, translate: (back ? -6 : 6) + "px 0" },
       { opacity: 1, translate: "0 0" },
     ],
     180,

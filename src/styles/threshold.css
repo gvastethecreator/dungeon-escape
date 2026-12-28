@@ -154,7 +154,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
 }
 .options-menu .options-backdrop {
   background: #090809a8;
-  animation: arrive 0.19s ease-out;
 }
 @keyframes arrive {
   from {

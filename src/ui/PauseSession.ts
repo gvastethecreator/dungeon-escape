@@ -151,7 +151,6 @@ export class PauseSession {
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
-      turnPanel(elements.optionsCard);
       elements.optionsResume.focus();
     } else {
       // Pause and the CRT Lab can both leave the controller disabled. Re-arm it
