@@ -9,14 +9,14 @@ function blade(radius: number, length: number) {
   const heel = [],
     shoulder = [],
     positions: number[] = [];
-  const tip = [radius * 0.36, length, radius * 0.18];
+  const tip = [radius * 0.44, length, radius * 0.31];
   const facets = 7;
   for (let i = 0; i < facets; i++) {
     const angle = (2 * Math.PI * i) / facets;
     const x = Math.cos(angle) * radius,
       z = Math.sin(angle) * radius;
     heel.push([x, 0, z]);
-    shoulder.push([x * 0.79, length - (1.14 + Math.sin(angle + 0.7) * 0.51) * radius, z * 0.77]);
+    shoulder.push([x * 0.79, length - (1.55 + Math.sin(angle + 0.7) * 0.42) * radius, z * 0.77]);
   }
   for (let i = 0; i < facets; i++) {
     const next = (i + 1) % facets;
@@ -42,18 +42,35 @@ const black = 0x625672,
 
 // A seam runs through the rock instead of sitting on top of the wall.
 // Most of the fan is opaque even looking straight into the light.
+const chip = blade(0.095, 0.238);
 const spine = blade(0.342, 2.39);
 export function geode(b: WallBays, flip: number, tall: boolean) {
   if (tall) {
     b.part(spine, black, -0.47 * flip, 0.82, -0.018, -0.042 * flip, 0.035, 1.4);
     b.part(tooth, ash, 0.414 * flip, 0.82, -0.055, 0.118 * flip, 0.045, 0.54);
-    b.part(tooth, 0x6e3ca3, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
+    b.part(tooth, 0x9041c4, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
     b.part(lance, iris, -0.39 * flip, 1.76, 0.203, -0.22 * flip, 0.069, 1.3, true);
     b.part(lance, 0xd298ff, 0.126 * flip, 1.29, 0.183, -0.29 * flip, 0.082, 1.84, true);
   }
   for (let i = -2; i <= 2; i++) {
     b.part(basalt, i % 2 ? black : ash, i * 0.317, -0.14, 0.043, -i * 0.106, 0.061, i);
     b.part(talus, black, i * 0.329, -0.062, 0.246, -i * 0.13, 0.054, 2 * i);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = side * (0.48 + i * 0.144);
+      b.part(
+        chip,
+        i % 2 ? black : ash,
+        x,
+        -0.057,
+        0.36 + 0.07 * Math.sin(i * 4),
+        side * (i * 0.42 - 0.82),
+        0.21,
+        i,
+      );
+    }
+    b.part(chip, 0x8445ac, side * 0.93, -0.03, 0.19, side * 0.17, 0.21, 0.33, true);
   }
   b.part(basalt, black, -0.16, 1.1, 0, 0.34, 0.022, 0.38);
   b.part(basalt, black, 0.17, 1.11, 0, -0.39, 0.056, 1.37);
@@ -68,7 +85,7 @@ export function geode(b: WallBays, flip: number, tall: boolean) {
 
 // The crossing follows the break in the rock. Leave a high saddle over
 // the middle of the path, with a longer tooth at one end of the fault.
-const tooth = blade(0.32, 1.88);
+const tooth = blade(0.29, 2.04);
 export function fault(b: WallBays, h: number, width: number, phase: number) {
   const steps = Math.ceil(width / 0.36);
   for (let i = 0; i <= steps; i++) {
@@ -118,14 +135,14 @@ function facetLight(g: THREE.BufferGeometry) {
       nz = n.getZ(i),
       ny = n.getY(i);
     const edge = Math.pow(Math.abs(0.84 * nx + 0.54 * nz), 12);
-    const face = 0.12 + 0.78 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
+    const face = 0.065 + 0.61 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
     const cap = Math.min(1, Math.abs(ny) * 1.6);
     // The facets fan out from an inclusion at the root to cold white edges.
     const cut = i % 12;
     const base = cut === 0 || cut === 3 || cut === 5 || cut >= 9;
     const tip = cut === 7;
-    const gain = (base ? 0.13 : tip ? 2.2 : 1.07) * (face + edge * 2.8 + cap * 0.65);
-    const white = (base ? 0 : tip ? 0.39 : 0.069) * (edge + cap);
+    const gain = (base ? 0.11 : tip ? 4 : 1.02) * (face + edge * 3 + cap * 1.75);
+    const white = (base ? 0 : tip ? 0.55 : 0.13) * (edge + cap);
     colors.setXYZ(
       i,
       colors.getX(i) * gain + white * 0.83,

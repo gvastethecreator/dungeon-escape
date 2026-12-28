@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { obsidianPaving } from "./ObsidianPaving";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
@@ -83,10 +84,10 @@ const finishes: Record<
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
     stain: [0.68, 0.49, 0.83],
-    relief: 0.52,
-    moisture: 0.37,
-    polish: 0.055,
-    stretch: 1.21,
+    relief: 1.32,
+    moisture: 0.18,
+    polish: 0.14,
+    stretch: 1.12,
   },
   sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
   verdant: {
@@ -111,6 +112,7 @@ export class FloorWear {
   private readonly baked = gritTexture();
   readonly grain = this.baked.texture;
   private readonly grit = this.baked.pixels;
+  private obsidian?: Uint8Array;
   private paving?: Uint8Array;
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
@@ -124,7 +126,9 @@ export class FloorWear {
     const surface =
       mood === "molten"
         ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
-        : this.grit;
+        : mood === "obsidian"
+          ? (this.obsidian ??= obsidianPaving(this.grit, this.grain.image.width))
+          : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
       this.grain.needsUpdate = true;
