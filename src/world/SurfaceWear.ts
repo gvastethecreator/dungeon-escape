@@ -58,3 +58,31 @@ export function weatherContact(texture: THREE.Texture): void {
   }
   ctx.globalAlpha = 1;
 }
+
+// The two samples run out of phase with the authored repeat. Cut into
+// the edge with the same height that supplies the fine tangent slope.
+// Return pigment, slope gain, roughness delta and exposed facets.
+const relief = /* glsl */ `
+  float tooth = fleck.b-fleck.a*0.8-0.1;
+  float cut = height-mix(profile.y,profile.x,paving)+0.12*tooth+0.063*patchHeight;
+  float joint = 1.0-smoothstep(-0.075,0.052,cut);
+  float lip = 4.0*joint*(1.0-joint);
+  float closeRange = 1.0-smoothstep(3.4,8.0,distanceZ);
+  float foot = (1.0-paving)*(1.0-smoothstep(0.02,0.47,y+0.22*patchHeight+0.16*tooth));
+  float grainGain = closeRange*profile.z*(1.12+1.42*lip+0.52*foot);
+  float face = clamp(1.0+0.54*patchHeight+tooth*grainGain+0.27*lip
+    -mix(0.34,0.68,paving)*joint-0.33*foot,0.18,1.65);
+  float rough = 0.25*joint+0.09*foot+closeRange*(0.11*tooth-0.078*paving*profile.w*(1.0-joint));
+  float facet = smoothstep(-0.18,0.16,tooth+patchHeight*0.44);
+  return vec4(face,grainGain,rough,facet);
+`;
+
+export const reliefGLSL = `
+vec4 surfaceRelief(vec4 profile,vec4 fleck,float patchHeight,float height,float y,float distanceZ,float paving){
+  ${relief}
+}`;
+
+export const reliefWGSL = `
+fn surfaceRelief(profile:vec4f,fleck:vec4f,patchHeight:f32,height:f32,y:f32,distanceZ:f32,paving:f32)->vec4f{
+  ${relief.replaceAll("float ", "let ").replace("vec4(", "vec4f(")}
+}`;

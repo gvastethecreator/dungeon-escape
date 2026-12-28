@@ -1,4 +1,6 @@
-import { floorFragment, floorUniforms, type FloorWear } from "./FloorWear";
+import { reliefGLSL } from "./SurfaceWear";
+import { shaftGLSL } from "./WaterReflection";
+import { FLOOR_UV_SCALE, floorFragment, floorUniforms, type FloorWear } from "./FloorWear";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { floodMarkGlsl } from "./SunkenDetail";
 import * as THREE from "three";
@@ -14,11 +16,10 @@ export type SeamMode = "none" | "mirror" | "edge-blend";
 
 /** One texture repeat spans about 1.6 world cells, avoiding a stamped tile grid. */
 export const DUNGEON_SURFACE_WORLD_UV_SCALE = 0.62;
-// The 512px floor needs twice the repeats of the 1024px masonry. Match
-// the horizontal course scale (0.62 × 0.62) at about 165 texels per metre.
-export const FLOOR_UV_SCALE = 0.77;
+export { FLOOR_UV_SCALE };
 
 /** ShaderProgramMode factory id for the dungeon surface treatment. */
+export const ROOM_RELIEF_FACTORY_ID = "room-surface:relief";
 export const DUNGEON_SURFACE_SHADER_FACTORY_ID = "dungeon-surface";
 
 const DUNGEON_SURFACE_GLSL_CACHE_KEY = "dungeon-surface-v4";
@@ -464,11 +465,13 @@ export function enableInstanceTileUvOffset(
 export function enableDungeonSurfaceShaderGlsl(
   material: THREE.MeshStandardMaterial,
   grid?: LocalLightGrid,
-  floorWear?: FloorWear,
+  wear?: FloorWear,
+  layer: "floor" | "wall" = "floor",
 ): void {
   if (material.userData.dungeonSurfaceShader) return;
   material.userData.dungeonSurfaceShader = true;
   material.userData.dungeonSurfaceShaderMode = "glsl";
+  const floorWear = layer === "floor" ? wear : undefined;
   const uvScale = (floorWear ? FLOOR_UV_SCALE : DUNGEON_SURFACE_WORLD_UV_SCALE).toFixed(2);
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -624,6 +627,7 @@ float bfFbm( vec2 p ) {
       );
     if (floorWear) {
       shader.uniforms.uFootprint = { value: floorWear.mask };
+      shader.uniforms.uGeode = { value: floorWear.geode };
       shader.uniforms.uGrain = { value: floorWear.grain };
       shader.uniforms.uFloorScale = { value: floorWear.scale };
       shader.uniforms.uDeposit = { value: floorWear.deposit };
@@ -686,9 +690,64 @@ float bfFbm( vec2 p ) {
         `,
         );
     }
+    if (wear) {
+      const ports = floorWear && grid?.volume?.ports;
+      if (ports) shader.uniforms.uPorts = { value: ports };
+      shader.uniforms.uDetail = { value: wear.detail };
+      shader.uniforms.uProfile = { value: wear.profile };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          uniform sampler2D uDetail;
+          uniform vec4 uProfile;
+          ${reliefGLSL}
+          ${ports ? "uniform mat4 uPorts;" + shaftGLSL : ""}
+        `,
+        )
+        .replace(
+          "#include <lights_physical_fragment>",
+          `
+          #if defined(USE_AOMAP) && defined(USE_NORMALMAP_TANGENTSPACE)
+            vec2 course = vAoMapUv * ${floorWear ? "vec2(1.79,1.79/uFinish.w)" : "2.23"};
+            vec4 fleck = texture2D(uDetail,course);
+            vec4 wear = surfaceRelief(uProfile,fleck,texture2D(uDetail,course*.273).a-.5,
+              texture2D(aoMap,vAoMapUv).r,vBfWorldPos.y,vViewPosition.z,${floorWear ? "1." : "0."});
+            vec2 bumps = (fleck.rg-.5)*wear.y;
+            normal = normalize(normal + normalize(tbn*vec3(bumps,1.))-nonPerturbedNormal);
+            roughnessFactor = clamp(roughnessFactor+wear.z,.245,1.);
+            diffuseColor.rgb *= wear.x;
+            ${
+              ports
+                ? `totalEmissiveRadiance = shaftReflection(totalEmissiveRadiance,
+              vBfWorldPos.xz,cameraPosition,uPorts,fleck.rg-.5,uProfile.w,wear.w);`
+                : ""
+            }
+            ${
+              floorWear
+                ? `
+              if (uGeode.w > 0.) {
+                vec2 reach = (p-cameraPosition.xz)*(uGeode.w/max(.1,cameraPosition.y));
+                vec2 at = p+(fleck.rg-.5)*.62;
+                float core = textureLod(uFootprint,(at+reach)*uFloorScale+.5,0.).b;
+                float tip = textureLod(uFootprint,(at+reach*1.37)*uFloorScale+.5,0.).b;
+                float fade = 1.-smoothstep(2.,5.,length(reach));
+                totalEmissiveRadiance += uGeode.rgb*(max(core,.72*tip)*fade*(.08+.57*wear.w));
+              }
+            `
+                : ""
+            }
+            totalEmissiveRadiance *= wear.x;
+          #endif
+          #include <lights_physical_fragment>
+        `,
+        );
+    }
   };
   material.customProgramCacheKey = () =>
-    DUNGEON_SURFACE_GLSL_CACHE_KEY + (grid ? "-spill" : "") + (floorWear ? "-floor" : "");
+    DUNGEON_SURFACE_GLSL_CACHE_KEY +
+    (grid ? "-spill" : "") +
+    (floorWear ? "-floor" : wear ? "-wall" : "");
   material.needsUpdate = true;
 }
 
@@ -706,7 +765,8 @@ export function enableDungeonSurfaceShader(
   material: DungeonSurfaceMaterial,
   mode?: ShaderProgramMode,
   grid?: LocalLightGrid,
-  floorWear?: FloorWear,
+  wear?: FloorWear,
+  layer: "floor" | "wall" = "floor",
 ): void {
   registerDungeonSurfaceShaderFactory();
   const registry = getShaderProgramModeRegistry();
@@ -721,11 +781,19 @@ export function enableDungeonSurfaceShader(
     const enableTsl = requireTslBuilder<
       typeof import("./TextureTreatment.tsl").enableDungeonSurfaceShaderTsl
     >(DUNGEON_SURFACE_SHADER_FACTORY_ID);
-    enableTsl(nodeMaterial, grid, floorWear);
+    if (nodeMaterial.userData.dungeonSurfaceShader) return;
+    enableTsl(nodeMaterial, grid, layer === "floor" ? wear : undefined);
+    if (wear) {
+      const relief =
+        requireTslBuilder<typeof import("./RoomSurfaceMaterials.tsl").applyRoomRelief>(
+          ROOM_RELIEF_FACTORY_ID,
+        );
+      relief(nodeMaterial, wear, layer === "floor", grid);
+    }
     return;
   }
 
-  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid, floorWear);
+  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid, wear, layer);
 }
 
 /** @deprecated */

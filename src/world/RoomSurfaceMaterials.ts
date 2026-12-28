@@ -15,17 +15,17 @@ export const ROOM_SURFACE_NODE_MATERIAL_TSL_BUILDER_ID = "room-surface:node-mate
 const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 /** Keep the grazing highlights broad on ice and the low pile of carpet. */
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
-  ancient: 1.75,
-  ash: 1.12,
-  backrooms: 0.87,
-  frost: 0.56,
-  fungal: 0.95,
-  grim: 1.23,
-  iron: 1.36,
-  molten: 1.54,
-  obsidian: 1.22,
-  sunken: 0.72,
-  verdant: 1.12,
+  ancient: 2.34,
+  ash: 1.84,
+  backrooms: 1.27,
+  frost: 0.82,
+  fungal: 1.38,
+  grim: 1.73,
+  iron: 1.78,
+  molten: 1.91,
+  obsidian: 1.94,
+  sunken: 0.92,
+  verdant: 1.52,
 };
 const WALL_NORMAL_SCALE = new THREE.Vector2(0.55, 0.55);
 
@@ -210,7 +210,7 @@ export function createRoomSurfaceMaterials(
       applySurfaceStability(set.ceiling, "ceiling");
       // Translate UV per cell (aTileUvOffset) + world-space macro variation/grime.
       enableDungeonSurfaceShader(set.floor, undefined, grid, floorWear);
-      enableDungeonSurfaceShader(set.wall, undefined, grid);
+      enableDungeonSurfaceShader(set.wall, undefined, grid, floorWear, "wall");
       enableDungeonSurfaceShader(set.ceiling, undefined, grid);
       return [theme, set];
     }),
