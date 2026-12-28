@@ -128,6 +128,52 @@ export class LivingGrowth {
       }
       this.skylight(new THREE.Vector3(-0.24, -1.66, side * 0.66).applyMatrix4(frame), yaw, 8);
     });
+    // A fruiting cluster marks the opening at a junction even when
+    // no torch is held. Do not double up with a lit crossing.
+    if (this.mood === "fungal")
+      for (const room of dungeon.rooms) {
+        if (
+          room.role !== "room" ||
+          (dungeon.topology?.doorways.filter((d) => d.roomId === room.id).length ?? 0) < 3
+        )
+          continue;
+        const mouth = dungeon.topology?.doorways.find((d) => d.roomId === room.id && d.outDy < 0);
+        if (!mouth) continue;
+        const p = gridToWorld(dungeon, mouth.cell, tile);
+        if (this.lights.some((l) => Math.hypot(p.x - l.position.x, p.z - l.position.z) < 3.2))
+          continue;
+        const roof = new THREE.Matrix4().makeTranslation(p.x, height, p.z);
+        const side = room.id % 2 ? 1 : -1;
+        this.cap(roof, side * 0.54, 0.05, 1.72, 0.73, 0.12);
+        this.cap(roof, -side * 0.31, 0.18, 1.46, 0.39, -0.21);
+        this.cap(roof, -side * 0.15, 0.67, 1.22, 0.26, 0.23);
+        // Follow the colony down the jamb to the roots. A doorway cell
+        // may be off-centre in the opening, so find the actual stone.
+        for (const s of [side, -side]) {
+          const { x, y } = mouth.cell;
+          let i = 1;
+          while (i <= 3 && dungeon.grid[y - 1]?.[x + s * i]) i++;
+          if (i > 3 || !dungeon.grid[y]?.[x + s * i]) continue;
+          const wx = p.x + tile * s * i,
+            wz = p.z - tile / 2;
+          this.shelves(
+            new THREE.Matrix4().makeTranslation(wx - s * 0.54, 0.23, wz + 0.02),
+            0.35,
+            5,
+          );
+          this.lights.push({
+            position: new THREE.Vector3(wx - s * 0.55, 0.65, wz + 0.56),
+            power: 14,
+            tint: 0xb3d979,
+          });
+          break;
+        }
+        this.lights.push({
+          position: new THREE.Vector3(p.x + side * 0.41, height - 2.06, p.z + 0.31),
+          power: 18,
+          tint: 0xbad86f,
+        });
+      }
   }
 
   readonly roots = new VerdantRoots();
@@ -164,7 +210,15 @@ export class LivingGrowth {
     }
   }
 
-  colony(x: number, z: number, yaw: number, seed: number, clear: boolean, ceiling: number) {
+  colony(
+    x: number,
+    z: number,
+    yaw: number,
+    seed: number,
+    clear: boolean,
+    ceiling: number,
+    entranceCorner: boolean,
+  ) {
     const bed = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
     const skew = 0.92 + 0.07 * sin(seed);
     // Lean the upper forks along the wall, never out into the aisle.
@@ -172,6 +226,27 @@ export class LivingGrowth {
     bed.multiply(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
     bed.scale(new THREE.Vector3(skew, 1, 0.84 + 0.16 * cos(seed)));
     this.cords.push(bed);
+    // A young fan above the web lights the forks below it while the
+    // player is still looking for a torch. Keep the floor socket free.
+    if (entranceCorner) {
+      const crown = new THREE.Matrix4().makeTranslation(0.24, 2.28, 0.011).premultiply(bed);
+      this.shelves(crown, 0.54, 4);
+      this.shelves(
+        new THREE.Matrix4().makeTranslation(-0.53, 0.163, 0.026).premultiply(bed),
+        0.256,
+        4,
+      );
+      this.lights.push({
+        position: new THREE.Vector3(-0.41, 0.39, 0.52).applyMatrix4(bed),
+        power: 5,
+        tint: 0xbfdc6c,
+      });
+      this.lights.push({
+        position: new THREE.Vector3(0.22, 2.03, 0.49).applyMatrix4(bed),
+        power: 13,
+        tint: 0xd2df76,
+      });
+    }
     if (!clear) return;
     // Follow the fork where the trunk emerges from the masonry.
     const shoot = new THREE.Matrix4().makeTranslation(0.44, 1.38, 0.041).premultiply(bed);

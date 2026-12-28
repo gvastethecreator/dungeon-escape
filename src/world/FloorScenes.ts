@@ -306,6 +306,10 @@ export function* dressFloor(floor: Floor) {
           !mouth && !(mask & Bit.CeilingDecoration) && walls[0]![0] === dx && walls[0]![1] === dz
             ? floor.height
             : 0,
+          corner &&
+            dungeon.topology?.roomIds[y * dungeon.width + x] === dungeon.entranceRoomId &&
+            walls[0]![0] === dx &&
+            walls[0]![1] === dz,
         );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
