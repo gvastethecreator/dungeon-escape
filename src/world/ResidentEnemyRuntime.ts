@@ -1,3 +1,4 @@
+import { inHiddenRoom } from "../dungeon/HiddenRoom";
 import { CastShadows } from "./CastShadows";
 import { FOOT_CLEARANCE } from "../player/VerticalMotion";
 import * as THREE from "three";
@@ -256,6 +257,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       candidates: this.path.candidates,
       canOccupy: (point) => {
         if (!this.path.reachable(point)) return false;
+        if (this.dungeon.hiddenRoom) {
+          const cell = worldToGrid(this.dungeon, point, input.tileSize);
+          if (inHiddenRoom(this.dungeon.hiddenRoom, cell.x, cell.y, true)) return false;
+        }
         for (const actor of this.mutableActors) {
           if (
             !actor.defeated &&
@@ -351,6 +356,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         // Rooms can hold pillars and inner walls.
         isOccupied: (x, y) =>
           !isFloorCell(dungeon, x, y) ||
+          (!!dungeon.hiddenRoom && inHiddenRoom(dungeon.hiddenRoom, x, y, true)) ||
           this.input.floorRuntime.occupancy.hasAny(x, y, excludedBits) ||
           explicitExclusions.isOccupied(x, y),
       };
