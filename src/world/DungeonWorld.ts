@@ -31,12 +31,7 @@ import { canTakeWallTorch } from "./WallTorchTake";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
-import {
-  KEY_COLLECT_DURATION,
-  updateKeyBurst,
-  idleTorch,
-  updateIdlePickupMotion,
-} from "./PickupMotionPresentation";
+import { idleTorch, updateIdlePickupMotion } from "./PickupMotionPresentation";
 import {
   composeDifficultyWithBiomeEvent,
   composeHazardWithBiomeEvent,
@@ -430,12 +425,9 @@ export class DungeonWorld {
   private dashGuard = 0;
   private readonly idleViewer = { x: 0, y: 1.5, z: 0 };
   private readonly pickupMotionFrame = {
-    gateOpen: false,
     reduced: false,
-    targets: [] as readonly EnemyActor[],
     player: new THREE.Vector3(),
     elapsed: 0,
-    delta: 0,
   };
   private dungeon: DungeonData | null = null;
   private readonly emptyMinimapFeatures: MinimapFeatures = {
@@ -1444,20 +1436,13 @@ export class DungeonWorld {
       }
     }
 
-    this.pickupMotionFrame.gateOpen = this.gateOpen;
     this.pickupMotionFrame.player = player;
     this.pickupMotionFrame.reduced = this.reducedMotion;
-    this.pickupMotionFrame.targets = this.enemies;
     this.pickupMotionFrame.elapsed = this.elapsed;
-    this.pickupMotionFrame.delta = delta;
     const pickupMotionFrame = this.pickupMotionFrame;
     if (activeFloorRuntime) {
       for (const pickup of activeFloorRuntime.pickups) {
-        if (pickup.collected) {
-          updateKeyBurst(pickup, pickupMotionFrame);
-          continue;
-        }
-        if (!pickup.available || pickup.reserved) continue;
+        if (pickup.collected || !pickup.available || pickup.reserved) continue;
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
@@ -1492,6 +1477,8 @@ export class DungeonWorld {
           this.reducedMotion,
           urgent,
           settle,
+          this.exitPosition,
+          this.collectedKeys.size + 1,
         );
         if (!take) break;
         if (take.fire) {
@@ -1509,7 +1496,6 @@ export class DungeonWorld {
         pickup.collectOriginX = pickup.object.position.x;
         pickup.collectOriginY = pickup.object.position.y;
         pickup.collectOriginZ = pickup.object.position.z;
-        if (pickup.keyId === "iron") this.matter?.takeIron(pickupPosition, player);
         if (
           aim &&
           !this.reducedMotion &&
@@ -1955,6 +1941,7 @@ export class DungeonWorld {
     }
     const warmupRepresentatives = new Set<string>();
     for (const pickup of this.pickups) {
+      if (pickup.keySignal) pickup.keySignal.burst.root.visible = visible;
       if (!visible) {
         setPickupDormant(
           pickup.object,
@@ -2215,7 +2202,7 @@ export class DungeonWorld {
       if (pickup.kind !== "key" || !pickup.keyId) continue;
       const collected = restored.has(pickup.keyId);
       pickup.collected = collected;
-      pickup.collectTime = collected ? KEY_COLLECT_DURATION : 0;
+      pickup.collectTime = 0;
       pickup.object.position.y = pickup.baseY;
       if (pickup.keySignal) {
         const {
@@ -2229,9 +2216,12 @@ export class DungeonWorld {
           finish,
         } = pickup.keySignal;
         keyAssembly.visible = !collected;
-        burst.play(pickup.collectTime, 0, false, [], pickup.object.position);
-        finish.emissiveIntensity = 1;
-        glow.material.opacity = collected ? 0.24 : baseGlowOpacity;
+        burst.root.visible = false;
+        keyAssembly.scale.setScalar(1);
+        glow.visible = !collected;
+        glow.scale.y = 0.01;
+        finish.emissiveIntensity = collected ? 0.42 : 1.85;
+        glow.material.opacity = collected ? 0 : baseGlowOpacity;
         if (beam) beam.visible = !collected;
         light.intensity = collected ? 0 : baseLightIntensity;
       }

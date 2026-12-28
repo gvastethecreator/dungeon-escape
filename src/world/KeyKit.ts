@@ -37,7 +37,7 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
   const { crown, glow } = socket(finish, effectColor);
   const light = new THREE.PointLight(effectColor, 1.52, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
-  const burst = keyBurst(id, finish);
+  const burst = keyBurst(biome, glow.material);
   root.add(plinth, crown, glow, keyAssembly, light, burst.root);
   return {
     root,
@@ -78,14 +78,37 @@ function socket(m: THREE.MeshStandardMaterial, color: number) {
     ],
     8,
   );
+  const glass = vents.getAttribute("position");
+  const colors = new Float32Array(glass.count * 4);
+  for (let i = 0; i < glass.count; i++) {
+    const energy = glass.getY(i) === 0 ? 3.1 : 0.24;
+    colors.set([energy, energy, energy, 0.9], 4 * i);
+  }
+  vents.setAttribute("color", new THREE.BufferAttribute(colors, 4));
   const glow = new THREE.Mesh(
     vents,
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    }),
   );
+  glow.material.forceSinglePass = true;
   for (let i = 0; i < 8; i++) {
     const a = (Math.PI * i) / 4,
       x = Math.sin(a),
       z = Math.cos(a);
+    const nx = Math.sin(a + Math.PI / 4),
+      nz = Math.cos(a + Math.PI / 4);
+    // Pierced lancets, with a riveted strap over the foot of each rib.
+    f.rod("gold", [x * 27, -19, z * 27], [x * 17, -11, z * 17], 1.25, 1, 5);
+    f.rod("wire", [x * 22, -17, z * 22], [x * 26, -14, z * 26], 2.4, 1.55, 5);
+    f.rod("leaf", [x * 18, 4, z * 18], [(x + nx) * 8.7, 13, (z + nz) * 8.7], 1.4, 1, 5);
+    f.rod("leaf", [nx * 18, 4, nz * 18], [(x + nx) * 8.7, 13, (z + nz) * 8.7], 1.4, 1, 5);
+    f.rod("gold", [x * 15, 19, z * 15], [x * 21, 19, z * 21], 2.1, 1.25, 5);
     f.rod("bronze", [x * 17, -12, z * 17], [x * 19, 1, z * 19], 3.4, 2.3, 5);
     f.rod("bronze", [x * 19, 1, z * 19], [x * 15, 18, z * 15], 2.3, 3, 5);
     f.rod("gold", [x * 19, -11, z * 19], [x * 21, 0, z * 21], 1.1, 0.6, 4);

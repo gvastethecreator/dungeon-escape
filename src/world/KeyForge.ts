@@ -63,7 +63,7 @@ function* paint(accent: number) {
     0x723419,
     0xf6ce91,
     0x596072,
-    0x965330,
+    0x754b34,
     0xe89934,
     0x58312a,
     jewel,
@@ -128,7 +128,7 @@ function* paint(accent: number) {
             rgb = patch > 1.15 ? 0x427463 : 0x294b41;
             rough = 230;
             relief[idx] = -0.16;
-          } else shade = vein > 1.1 ? 1.17 : 1;
+          } else shade = vein > 1.1 ? 1.29 : 0.88 + 0.15 * patch;
           break;
         }
         case "leaf":
@@ -252,6 +252,14 @@ export class Forge {
       // Lay a warm rake along one side of the facets. The darker
       // return plane leaves room for the moving point light to catch up.
       const shade = wear * (0.81 + 0.31 * n.y - 0.39 * n.x + 0.22 * n.z);
+      const rake = n.y * 0.7 - n.x * 0.63 + n.z * 0.25;
+      const metal = finish === "iron" || finish === "gold" || finish === "bronze";
+      const face =
+        metal && rim && rake > 0.95
+          ? tiles.indexOf(finish === "bronze" ? "gold" : "edge")
+          : metal && rake < -0.54
+            ? tiles.indexOf("leaf")
+            : tile;
       for (const q of v) {
         this.positions.push(q.x, q.y, q.z);
         const s = shade * (finish === "iris" || finish === "fire" ? 0.68 : 1);
@@ -259,8 +267,8 @@ export class Forge {
         if (finish === "iron") this.tint.push(s, s, s);
         else this.tint.push(s * (1 + 0.52 * left), s * (1 + 0.16 * left), s * (1 - 0.13 * left));
         this.uv.push(
-          ((tile % 2) * span + 42 + 0.9 * q[u]) / width,
-          (Math.floor(tile / 2) * rows + 56 + q[w]) / height,
+          ((face % 2) * span + 42 + 0.9 * q[u]) / width,
+          (Math.floor(face / 2) * rows + 56 + q[w]) / height,
         );
       }
     }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { flyKey } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
 import type { StaticChestActor, StaticFireEffect, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
@@ -106,6 +107,13 @@ export class ItemMotion {
       fire.root.localToWorld(body.position);
       body.scale.copy(fire.root.scale);
     }
+    if (p?.keySignal) {
+      this.age = 0;
+      this.full = true;
+      this.announced = false;
+      this.seen.add(p.kind);
+      return;
+    }
     const lantern = fire && fire.flame.position.z < 0.5;
     const size = p
       ? shape(body)
@@ -130,7 +138,7 @@ export class ItemMotion {
     this.look.copy(look);
     this.announced = false;
     const kind = p?.kind ?? "hand-torch";
-    this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
+    this.full = !!take.chest || kind === "shotgun" || !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
     this.seen.add(kind);
   }
@@ -142,6 +150,8 @@ export class ItemMotion {
     reduced: boolean,
     urgent: boolean,
     settle = false,
+    gate: Point = defaultForward,
+    rank = 1,
   ) {
     this.hold = this.contact = undefined;
     this.impulse = Math.max(0, this.impulse - delta * 6);
@@ -157,16 +167,36 @@ export class ItemMotion {
       if (take.chest && !settle) return;
     }
     const body = this.body!;
-    const t = (this.age += delta);
+    const p = take.pickup;
+    const key = p?.keySignal;
+    const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = this.full ? 0.22 : 0;
-    if (take.brief) this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
+    if (!key && take.brief) this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
     if (this.full && !this.announced && t >= approach && !settle) {
       this.hold = take;
       take.shown = true;
       this.announced = true;
     }
-    const finish = ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
-    const p = take.pickup;
+    const finish = key
+      ? settle
+        ? 1
+        : t / PACE.keyFlight
+      : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
+    if (key) {
+      this.hands = flyKey(
+        p,
+        finish,
+        player,
+        forward,
+        room,
+        this.fov,
+        gate,
+        rank,
+        take.brief,
+        reduced,
+      );
+      if (finish < 1) return;
+    }
     if (settle || finish >= 1) {
       this.pending.shift();
       this.body = undefined;
@@ -174,8 +204,7 @@ export class ItemMotion {
       this.impulse = 1;
       if (p) {
         p.reserved = false;
-        if (p.keySignal) p.keySignal.keyAssembly.visible = false;
-        else setPickupDormant(p.object, true);
+        if (!key) setPickupDormant(p.object, true);
       }
       if (take.fire) take.fire.runtimeFixture?.poseTorch?.(0, 0, hidden);
       return take;
