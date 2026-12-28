@@ -1,6 +1,7 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
 import { grateSparks } from "./PassageLights";
+import { flurry } from "./ColdDrafts";
 import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -367,6 +368,11 @@ export class RoomLife {
         site: { yaw },
         overhead,
       } = source;
+      if (source.passage && this.mood === "frost") {
+        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 81)
+          flurry(this.motes, x, z, yaw, t);
+        continue;
+      }
       // The opening stays cut into the stone even in torchlight.
       if (source.fracture) {
         const deep = source.rim && this.mood === "obsidian";
