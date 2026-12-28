@@ -5,7 +5,7 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import { officeDuct } from "./OfficeFittings";
-import { ironBands, ironCladding, ironPostFinish } from "./IronPost";
+import { forgePlate, ironBands, ironCladding, ironPostFinish } from "./IronPost";
 import { iceChips } from "./FrostDetail";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
@@ -1467,9 +1467,14 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
 
 // Service columns in the industrial hall and the office use their own
 // cladding, with a recessed channel and collars at the slab joints.
-export function serviceColumn(materials: DungeonMaterials, office: boolean, height: number) {
+export function serviceColumn(
+  materials: DungeonMaterials,
+  office: boolean,
+  height: number,
+  wall: THREE.MeshStandardMaterial,
+) {
   const root = new THREE.Group();
-  const shell = office ? materials.ceramic : ironPostFinish(materials.iron);
+  const shell = office ? materials.ceramic : ironPostFinish(forgePlate(materials.iron, wall));
   const trim = office ? materials.wood : materials.paintedSteel;
   const pieces: PlacedGeometry[] = [];
   if (!office) ironBands(pieces, height);

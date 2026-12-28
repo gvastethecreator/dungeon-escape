@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { getDungeonMaterialVariant, type DungeonMaterials } from "./MaterialLibrary";
 import {
   bevelBoxGeometry,
@@ -6,9 +7,24 @@ import {
   type PlacedGeometry,
 } from "./ObjectGeometryKit";
 
+// Reuse the existing panel texture at a finer scale on the riveted frames.
+export function forgePlate(base: DungeonMaterials["iron"], wall: THREE.MeshStandardMaterial) {
+  return getDungeonMaterialVariant(base, "riveted-forge-plate", (plate) => {
+    plate.map = wall.map;
+    plate.normalMap = wall.normalMap;
+    plate.normalScale.setScalar(1.6);
+    plate.roughnessMap = wall.roughnessMap;
+    plate.aoMap = wall.aoMap;
+    plate.color.setHex(0xede2d6);
+    plate.metalness = 0.28;
+    plate.roughness = 0.73;
+  });
+}
+
 export function ironPostFinish(base: DungeonMaterials["iron"]) {
   return getDungeonMaterialVariant(base, "forge-post", (web) => {
-    web.color.setHex(0x767982);
+    web.color.setHex(0xadafb7);
+    web.vertexColors = true;
     web.roughness = 0.52;
     web.emissiveIntensity = 0.016;
   });
@@ -40,7 +56,18 @@ export function ironCladding(height: number) {
       },
     );
   }
-  return mergePlaced(parts);
+  const g = mergePlaced(parts);
+  const p = g.getAttribute("position"),
+    n = g.getAttribute("normal");
+  const colors = new THREE.BufferAttribute(new Float32Array(p.count * 4), 4);
+  for (let i = 0; i < p.count; i++) {
+    const side = Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i)));
+    const cut = 1 - Math.max(Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i)));
+    const wear = side < 0.27 ? 0.27 : 0.97 + cut * 6;
+    colors.setXYZW(i, wear, wear * 0.99, wear * 0.96, 1);
+  }
+  g.setAttribute("color", colors);
+  return g;
 }
 
 export function ironBands(parts: PlacedGeometry[], height: number) {
@@ -61,8 +88,21 @@ export function ironBands(parts: PlacedGeometry[], height: number) {
       [0.54, middle - 0.18],
       [middle + 0.18, height - 0.54],
     ] as const) {
-      const count = Math.max(1, Math.round((top - bottom) / 0.37));
+      const count = Math.max(1, Math.round((top - bottom) / 0.58));
       const rise = (top - bottom) / count;
+      for (let i = 1; i < count; i++) {
+        const x = i % 2 ? 0.211 : -0.211,
+          y = bottom + i * rise;
+        parts.push(
+          {
+            geometry: collar,
+            position: at(x, y, 0.333),
+            rotation: [0, yaw, 0],
+            scale: [0.22, 1.23, 0.071],
+          },
+          { geometry: bolt, position: at(x, y, 0.365), rotation: [0, yaw, 0] },
+        );
+      }
       for (let i = 0; i < count; i++) {
         parts.push({
           geometry: tie,

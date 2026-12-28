@@ -1,5 +1,6 @@
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
+import { forgePlate } from "./IronPost";
 import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
 import { coldOpenings } from "./ColdOpenings";
@@ -911,7 +912,9 @@ export class StaticDungeonScene {
               ? {
                   life: floorBuild.runtime.life,
                   material: this.litProp(
-                    mood.id === "iron" ? this.materials.iron : this.materials.stone,
+                    mood.id === "iron"
+                      ? forgePlate(this.materials.iron, this.surfaceMaterials.corridor.wall)
+                      : this.materials.stone,
                     false,
                     "fittings",
                   ),
@@ -1805,7 +1808,12 @@ export class StaticDungeonScene {
             : memorial
               ? grimPillar(broken)
               : service
-                ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+                ? serviceColumn(
+                    this.materials,
+                    this.activeMood.id === "backrooms",
+                    this.wallHeight,
+                    this.surfaceMaterials.corridor.wall,
+                  )
                 : furniture
                   ? ancientFurniture(kind)
                   : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin) ??
