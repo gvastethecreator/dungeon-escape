@@ -13,10 +13,16 @@ const cuts = [
   [0, 0.5, 0, 0.315],
   [0.5, 1, 0, 0.315],
 ] as const;
-const indices = [
-  0, 1, 4, 4, 1, 5, 1, 2, 5, 5, 2, 6, 2, 3, 6, 6, 3, 7, 4, 5, 8, 8, 5, 9, 5, 6, 9, 9, 6, 10, 6, 7,
-  10, 10, 7, 11,
-];
+// Ten rim samples and one apex on either side. Until the break the two
+// faces coincide and show the whole frame. After it, they share a torn rim.
+const rimX = [-1, -1 / 3, 1 / 3, 1, 1, 1, 1 / 3, -1 / 3, -1, -1, 0, 0];
+const rimY = [-1, -1, -1, -1, 0, 1, 1, 1, 1, 0, 0, 0];
+const indices: number[] = [];
+for (let i = 0; i < 10; i++) {
+  const next = (i + 1) % 10;
+  indices.push(i, next, 10, i, 11, next);
+}
+const depthAxis = new THREE.Vector3();
 const limit = 120;
 const tangent = new THREE.Vector3(),
   projected = new THREE.Vector3(),
@@ -37,6 +43,7 @@ function fragment() {
     age: 0,
     life: 0,
     spin: 0,
+    tear: 0,
     turn: 0,
     split: 0,
     floor: 0,
@@ -90,7 +97,6 @@ export class ShotgunFragments {
     private readonly splatter: Splatter,
   ) {
     const geometry = new THREE.BufferGeometry();
-    // Each patch has twelve unique samples, shared by its twelve triangles.
     const faces = new Uint16Array(limit * indices.length);
     for (let i = 0; i < faces.length; i++)
       faces[i] = Math.floor(i / indices.length) * 12 + indices[i % indices.length]!;
@@ -183,6 +189,7 @@ export class ShotgunFragments {
       p.bounced = p.settled = p.released = false;
       p.reduced = reduced;
       p.turn = yaw + Math.PI;
+      p.tear = yaw * 9 + i * 5.2 + this.cursor * 0.17;
       p.spin = reduced ? 0 : side * (distant ? 1.5 : 3.4 + (order % 3) * 0.55);
       p.roll = p.tilt = 0;
       p.room = room;
@@ -290,7 +297,7 @@ export class ShotgunFragments {
     const [left, right, base, top] = cuts[p.part]!;
     const scale =
       (1 - smooth(p.age / p.life, 0.66, 1)) *
-      (split ? 1 + 0.27 * smooth(p.age - p.split, 0, 0.074) : 1);
+      (split ? 1 - 0.2 * smooth(p.age - p.split, 0, 0.088) : 1);
     const kick = p.reduced ? 0 : smooth(p.age, -0.026, 0) * (1 - smooth(p.age, 0, 0.1));
     if (split && p.settled) p.tilt = -Math.PI / 2;
     this.orient(p);
@@ -300,24 +307,33 @@ export class ShotgunFragments {
     const warmth = Math.min(1, 0.48 + torch * 0.52 + glow);
     const edge = split ? 0.86 * smooth(p.age - p.split, 0, 0.046) : 0;
     const bend = kick * 0.19 * p.height;
+    const halfWidth = (split ? right - left : 1) * 0.5;
+    const halfHeight = (split ? top - base : 1) * 0.5;
+    const thickness = Math.min(halfWidth * p.width, halfHeight * p.height) * edge * scale * 0.68;
+    depthAxis.crossVectors(face, up);
     for (let j = 0; j < 12; j++) {
-      const s = (j % 4) / 3,
-        t = Math.floor(j / 4) * 0.5;
-      const u0 = split ? left + (right - left) * s : s;
-      const v0 = split ? base + (top - base) * t : t;
-      const u = u0 + (u0 > 0 && u0 < 1 ? edge * 0.037 * Math.sin(v0 * 32 + u0 * 12) : 0);
-      const v = v0 + (v0 > 0 && v0 < 1 ? edge * 0.05 * Math.cos(u0 * 36 + v0 * 17) : 0);
-      const x = (u - (split ? (left + right) / 2 : 0.5)) * p.width * scale;
-      const y = (v - (split ? (top + base) / 2 : 0.5)) * p.height * scale * (1 - kick * 0.1);
-      projected.copy(p.center).addScaledVector(face, x).addScaledVector(up, y);
-      if (!split && t === 0.5) projected.addScaledVector(p.velocity, bend * 0.057);
+      const apex = j >= 10;
+      // Preserve the full rectangle before separation. Pull the corners
+      // inward more than the middles and stagger the torn edges in depth.
+      const a = rimX[j]!,
+        b = rimY[j]!;
+      const roughness = Math.sin(p.tear + j * 13.97);
+      const pinch = 1 - edge * Math.max(0, 0.105 + 0.29 * Math.abs(a * b) + 0.19 * roughness);
+      const du = a * pinch * halfWidth,
+        dv = b * pinch * halfHeight;
+      const u = (split ? (left + right) * 0.5 : 0.5) + du;
+      const v = (split ? (base + top) * 0.5 : 0.5) + dv;
+      const lift = apex ? (j === 10 ? 1 : -0.84) : roughness * 0.31;
+      projected
+        .copy(p.center)
+        .addScaledVector(face, du * p.width * scale)
+        .addScaledVector(up, dv * p.height * scale * (1 - kick * 0.1))
+        .addScaledVector(depthAxis, lift * thickness);
+      if (!split && b === 0) projected.addScaledVector(p.velocity, bend * 0.057);
       const id = this.count++;
       this.positions.setXYZ(id, projected.x, Math.max(p.floor, projected.y), projected.z);
       this.uvs.setXY(id, p.uv.x + u * p.uv.z, p.uv.y + v * p.uv.w);
-      const rim =
-        (s === 0 && left) || (s === 1 && right < 1) || (t === 0 && base) || (t === 1 && top < 1)
-          ? edge
-          : 0;
+      const rim = apex ? (j === 10 ? 0 : edge * 0.48) : edge * (0.76 + 0.19 * roughness);
       const wet = glow * rim * (j % 3 === 1 ? 1 : 0.09);
       this.colors.setXYZ(
         id,
