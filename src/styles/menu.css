@@ -89,9 +89,9 @@
   color: var(--accent);
 }
 #welcome-screen:is([data-navigating], :not(:has(button:hover)))
-  button:not(.map-arrow, .biome-picker-option, .leaderboard-seed):focus,
+  button:not(.map-trail button, .map-arrow, .biome-picker-option, .leaderboard-seed):focus,
 #welcome-screen:not([data-navigating])
-  button:not(.map-arrow, .biome-picker-option, .leaderboard-seed):enabled:hover {
+  button:not(.map-trail button, .map-arrow, .biome-picker-option, .leaderboard-seed):enabled:hover {
   &:before,
   &:after {
     content: "";
@@ -296,14 +296,69 @@
   & #biome-picker-title,
   & h2 {
     position: absolute;
-    inset: 24% 0 auto;
+    inset: 10% 0 auto;
     margin: 0;
     color: var(--quiet);
     font: var(--type-body) var(--font-pixel);
   }
+  & .map-crest {
+    position: absolute;
+    left: 50%;
+    bottom: 61%;
+    translate: -50%;
+    width: min(45vh, 70vw);
+    aspect-ratio: 120/48;
+    background: url("../ui/map-crests.png") 50% 0/100% auto no-repeat;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 4px 5px #000);
+  }
+  & .map-trail {
+    position: absolute;
+    inset: 61% auto auto 50%;
+    translate: -50%;
+    display: flex;
+    align-items: center;
+    background: linear-gradient(90deg, transparent, #140e0be0 10% 90%, transparent);
+    & button {
+      padding: 0;
+      width: min(7.8vw, 5vh);
+      height: 6vh;
+      color: #fff2d3;
+      filter: drop-shadow(0 2px 2px #000);
+      &:before {
+        content: "";
+        width: min(3.4vw, 1.9vh);
+        aspect-ratio: 1;
+        background: currentColor;
+        rotate: 45deg;
+      }
+      &[data-state="locked"]:before {
+        background: #ab9c87;
+        rotate: none;
+        clip-path: polygon(0 40%, 15% 40%, 15% 12%, 30% 12%, 30% 0, 70% 0, 70% 12%, 85% 12%, 85% 40%, 66% 40%, 66% 18%, 34% 18%, 34% 40%, 100% 40%, 100% 100%, 0 100%);
+      }
+      &[data-state="cleared"]:before {
+        background: #ffce65;
+        rotate: none;
+        clip-path: polygon(0 40%, 18% 40%, 37% 62%, 84% 6%, 100% 19%, 37% 96%, 0 58%);
+      }
+      &[aria-current="true"]:after {
+        content: "";
+        position: absolute;
+        width: min(5vw, 2.8vh);
+        aspect-ratio: 1;
+        border: 3px solid #ffcf79;
+        rotate: 45deg;
+      }
+      &:is(:focus-visible, :hover) {
+        scale: 1.2;
+        outline: 2px solid #ffcf79;
+      }
+    }
+  }
   & .map-rank {
     position: absolute;
-    inset: 30% 0 auto;
+    inset: 15% 0 auto;
     font: var(--type-body) var(--font-pixel);
     color: var(--accent);
   }
@@ -340,7 +395,7 @@
   }
   & .map-enter {
     color: inherit;
-    top: calc(50% + 18vh);
+    top: calc(50% + 25vh);
     font-size: var(--action);
   }
   & .map-arrow {
@@ -376,7 +431,7 @@
   }
   & .welcome-biome-picker__back {
     position: absolute;
-    top: 74%;
+    top: 81%;
     left: 50%;
     translate: -50% 0;
     font-size: var(--type-body);
