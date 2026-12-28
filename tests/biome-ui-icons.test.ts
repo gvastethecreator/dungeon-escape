@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { listBiomeIds } from "../src/systems/BiomeIdentity";
+import { getBiomeIdentity, listBiomeIds, type BiomeId } from "../src/systems/BiomeIdentity";
 import { biomeHoverColor, biomeIconSrc, expandBiomeStars } from "../src/systems/BiomeUi";
 import { hasLocalSourceAssets } from "./local-source-assets";
 
@@ -44,7 +44,9 @@ describe("biome picker icons", () => {
   test("expands biome star counts into a colored row", () => {
     const stars = expandBiomeStars({ Molten: 2, Frost: 1, Ancient: 1 });
     expect(stars).toHaveLength(4);
-    expect(stars.map((star) => star.label)).toEqual(["Ancient", "Molten", "Molten", "Frost"]);
+    expect(stars.map((star) => star.label)).toEqual(
+      ["ancient", "molten", "molten", "frost"].map((id) => getBiomeIdentity(id as BiomeId).label),
+    );
     expect(new Set(stars.map((star) => star.color)).size).toBe(3);
     expect(stars[1]?.color).toBe(biomeHoverColor("molten"));
     expect(stars[2]?.color).toBe(biomeHoverColor("molten"));

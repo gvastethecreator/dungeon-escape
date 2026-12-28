@@ -1,7 +1,13 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
+import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
 import { expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
+
+function mapName(key: string) {
+  const id = parseBiomeId(key);
+  return id ? getBiomeIdentity(id).label : key;
+}
 
 export interface WelcomeLeaderboardRenderOptions {
   readonly list: HTMLOListElement;
@@ -30,7 +36,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
         tokens: expandBiomeStars(playerStars),
         counts: Object.entries(playerStars)
           .filter(([, count]) => count > 0)
-          .map(([biomeLabel, count]) => `${biomeLabel}: ${count}`)
+          .map(([biomeLabel, count]) => `${mapName(biomeLabel)}: ${count}`)
           .join(" · "),
       };
       starSummaries.set(entry.playerName, summary);
@@ -61,7 +67,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     rank.textContent = String(entry.rank);
     rank.setAttribute("aria-label", `Rank ${entry.rank}`);
     name.textContent = entry.playerName;
-    name.title = `${entry.playerName} · ${entry.biome} · ${entry.difficulty}`;
+    name.title = `${entry.playerName} · ${mapName(entry.biome)} · ${entry.difficulty}`;
     if (starTokens.length > 0) {
       stars.title = counts;
       stars.setAttribute("aria-label", `Biome stars: ${counts}`);
@@ -71,7 +77,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
         if (token.id) star.dataset.biome = token.id;
         star.textContent = "★";
         star.style.color = token.color;
-        star.title = token.label;
+        star.title = mapName(token.label);
         stars.append(star);
       }
     } else {
@@ -81,7 +87,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     score.title = "Score";
     time.textContent = formatTime(entry.durationMs / 1000);
     time.title = "Escape time";
-    biome.textContent = entry.biome;
+    biome.textContent = mapName(entry.biome);
     biome.title = "Biome";
     seed.textContent = entry.seed;
     seed.title = `Play seed ${entry.seed}`;

@@ -17,7 +17,7 @@ import { computeLeaderboardScore } from "../leaderboard/contract";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
-import type { BiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, type BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -71,7 +71,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       durationMs: Math.max(1_000, Math.round(seconds * 1000)),
       distanceM: Math.max(0, Math.round(distance)),
       stonesFound: playRuntime.state().quest.keysFound,
-      biome: run.mood?.label ?? "Unknown",
+      biome: run.mood ? getBiomeIdentity(run.mood.id).scoreKey : "Unknown",
       seed: run.dungeon?.seed ?? "Unknown",
       difficultyValue: run.difficulty,
       roomCount: run.dungeon?.stats.roomCount ?? 28,

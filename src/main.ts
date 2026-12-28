@@ -199,7 +199,7 @@ import {
   biomeDifficultyRank,
   nextBiomeId,
 } from "./systems/BiomeCampaign";
-import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
+import { parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
@@ -1363,9 +1363,7 @@ function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
     entries,
     playerBiomeStars,
     onPlaySeed: (entry) => {
-      forcedPlayMoodId =
-        listBiomeIdentities().find((biomeIdentity) => biomeIdentity.label === entry.biome)?.id ??
-        null;
+      forcedPlayMoodId = parseBiomeId(entry.biome);
       // Hall seeds are campaign attempts — still rank on escape.
       void startPlayWithSeed(entry.seed, { runSource: "campaign" });
     },
@@ -4449,9 +4447,7 @@ function consumeShellIntent(): void {
     return;
   }
   if (intent.type === "leaderboard-seed") {
-    forcedPlayMoodId =
-      listBiomeIdentities().find((biomeIdentity) => biomeIdentity.label === intent.biome)?.id ??
-      null;
+    forcedPlayMoodId = parseBiomeId(intent.biome);
     void startPlayWithSeed(intent.seed, { runSource: "campaign" });
     return;
   }
