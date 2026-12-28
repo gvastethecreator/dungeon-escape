@@ -210,6 +210,7 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -423,6 +424,7 @@ const compositeReady =
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
 const itemBreaks = new ItemBreaks(audio);
+const reloadHint = createReloadHint(elements.shotgunStatus);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -4338,6 +4340,7 @@ function frame(now: number): void {
   runHud.status.updateShotFeedback(delta, handsActive);
   powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
   itemBreaks.frame(frameDelta, world, handsActive, crossing);
+  reloadHint(frameDelta, world, handsActive && !crossing);
   itemBreaks.present(scene, camera);
   const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({

@@ -1,3 +1,4 @@
+import { createShotgunFracture } from "./ShotgunFracture";
 import * as THREE from "three";
 import { createReload } from "./ShotgunReload";
 import { softenCloseLight } from "../world/CloseLight";
@@ -16,6 +17,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   softenCloseLight(gun.material, torchSoftness);
   softenCloseLight(gun.support!.material, torchSoftness);
   const detach = batchPumpShotgunForRuntime(gun)!;
+  const fracture = createShotgunFracture(gun, detach);
   const root = new THREE.Group();
   root.name = "First-person shotgun";
   root.add(gun.root);
@@ -98,12 +100,13 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     setWarmupVisible(show: boolean) {
       root.visible = show;
       detach(show);
-      reload.round.visible = show;
+      reload.round.visible = reload.gate.visible = show;
       ignite(show);
       if (show) poseGun(0.176, -0.227, -0.591, 0, 0);
     },
     reset() {
       reload.reset();
+      fracture(0, false);
       age = 2;
       frames = 3;
       raise = 1;
@@ -149,18 +152,18 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // Reuse the warm smoke batch for a brief fan of hot filings at the breech.
       if (breakAge > 0 && !reduced) {
         thread.visible = true;
-        threadMaterial.opacity = 1 - ease(breakAge, 0.089, 0.21);
-        threadMaterial.color.setHex(0xffb749);
+        threadMaterial.opacity = ease(breakAge, 0.025, 0.05) * (1 - ease(breakAge, 0.16, 0.36));
+        threadMaterial.color.setHex(0xffbc52);
         for (let i = 0; i < thread.count; i++) {
           const angle = i * 2.4;
-          const reach = (0.8 + 0.4 * Math.sin(i * 17)) * breakAge;
+          const reach = (1.05 + 0.48 * Math.sin(i * 17)) * Math.max(0, breakAge - 0.035);
           puff.position.set(
             -0.035 + Math.cos(angle) * reach,
             (1.13 + Math.sin(angle)) * reach - 5 * breakAge * breakAge,
-            0.65 - reach * 0.54,
+            0.79 - reach * 0.34,
           );
           puff.rotation.z = angle - 1.57;
-          puff.scale.set(0.016, 0.053 + 0.021 * Math.sin(i), 1);
+          puff.scale.set(0.022, 0.072 + 0.021 * Math.sin(i), 1);
           puff.updateMatrix();
           thread.setMatrixAt(i, puff.matrix);
         }
@@ -237,20 +240,11 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       slide += (pace - slide) * smooth;
       const draw = 1 - ease(raise, 0, 0.46);
       const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
-      // The breech catches before the keepers release as the camera moves through the gate.
-      const split = reduced ? 0 : ease(breakAge, 0.006, 0.087);
-      const fall = reduced ? 0 : Math.pow(ease(breakAge, 0.104, 0.208), 2);
-      detach(split > 0);
-      gun.barrel.position.set(-0.023 * split, 0.066 * split - 0.48 * fall, -0.068 * split);
-      gun.barrel.rotation.set(0.046 * split - 0.69 * fall, 0.31 * split, 0);
-      // Only the wood spins free. The left wrist lets go to its own side.
-      gun.slide.position.set(0.12 * split, 0.09 * split - 0.49 * fall, 0);
-      gun.slide.rotation.z = split * 1.74;
-      gun.support!.position.set(-0.12 * split, -0.11 * split, 0);
-      gun.bolt.position.z += 0.042 * (split - fall);
+      gun.support!.position.set(0, 0, 0);
+      const split = fracture(breakAge, reduced);
       const cant = reload.pose(dt, load, reduced, fired || breakAge > 0);
       const reach = reduced ? 0 : draw;
-      const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241) + fall;
+      const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241);
       const bob = 0.006 * Math.sin(seconds * 2.5) * motion + 0.013 * Math.cos(step * 2) * slide;
       const recoil = kick * (reduced ? 0.13 : 1),
         rackWeight = reduced ? 0 : 1;
@@ -260,35 +254,48 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // Compress about the eye as stone approaches. This preserves the screen
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
-      poseGun(
-        0.176 -
-          0.104 * down +
-          0.024 * Math.sin(step) * slide +
-          m.swayYaw * 0.38 -
-          0.025 * inspect * rackWeight +
-          0.038 * cant,
-        -0.227 -
-          0.042 * down +
-          bob -
-          0.38 * lower -
-          dip +
-          0.018 * recoil -
-          0.022 * rack.dip * rackWeight +
-          0.006 * inspect * rackWeight +
-          m.swayPitch * 0.4 +
-          0.063 * cant,
-        -0.591 -
-          0.065 * reach +
-          0.153 * recoil +
-          0.063 * lean -
-          0.018 * inspect * rackWeight +
-          0.006 * tap -
-          0.047 * cant,
-        0.204 * recoil + 0.105 * cant - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
-        0.09 * reach + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
-        -0.67 * cant - 0.063 * recoil * motion,
-        view,
-      );
+      if (split) {
+        const { turn, angle } = split;
+        root.scale.setScalar(0.34);
+        poseGun(
+          0.176 - 0.2 * turn,
+          -0.227 + 0.12 * turn,
+          -0.591 - 0.3 * turn,
+          angle.x,
+          angle.y,
+          angle.z,
+          view,
+        );
+      } else
+        poseGun(
+          0.176 -
+            0.104 * down +
+            0.024 * Math.sin(step) * slide +
+            m.swayYaw * 0.38 -
+            0.025 * inspect * rackWeight +
+            0.038 * cant,
+          -0.227 -
+            0.042 * down +
+            bob -
+            0.38 * lower -
+            dip +
+            0.018 * recoil -
+            0.022 * rack.dip * rackWeight +
+            0.006 * inspect * rackWeight +
+            m.swayPitch * 0.4 +
+            0.063 * cant,
+          -0.591 -
+            0.065 * reach +
+            0.153 * recoil +
+            0.063 * lean -
+            0.018 * inspect * rackWeight +
+            0.006 * tap -
+            0.047 * cant,
+          0.204 * recoil + 0.105 * cant - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
+          0.09 * reach + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
+          -0.67 * cant - 0.063 * recoil * motion,
+          view,
+        );
       age += dt;
       dry += dt;
       raise += dt;

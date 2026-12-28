@@ -760,6 +760,21 @@ export class GameAudio {
     else this.playAsset("shotgun-dry", undefined, 0.82);
   }
 
+  playShotgunBreak(): void {
+    if (!this.context || this.muted || this.paused) return;
+    const snap = this.playAsset("ice-break", undefined, 1.1);
+    if (snap) snap.playbackRate.value = 0.76;
+    this.rescueTone(this.context.currentTime + 0.017, 225, 57, 0.5, 0.132);
+    const clatter = this.playAsset("shotgun-shell", undefined, 0.84, 0.07);
+    // Leave the gate reward at 300 ms clear of both recorded tails.
+    const at = this.context.currentTime;
+    for (const voice of this.voices) {
+      if (voice.source !== snap && voice.source !== clatter) continue;
+      voice.gain.gain.setTargetAtTime(0, at + 0.139, 0.016);
+      voice.source.stop(at + 0.219);
+    }
+  }
+
   playShotgunDry(_position: AudioPosition): void {
     this.playAsset("shotgun-dry");
   }

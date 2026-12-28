@@ -2370,7 +2370,7 @@ body {
   display: none;
 }
 #shotgun-value:after {
-  content: "/ " attr(data-spare);
+  content: "+ " attr(data-spare);
   color: #dfc697;
   font-size: 0.89em;
   margin-left: 4px;

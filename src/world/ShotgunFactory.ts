@@ -68,6 +68,7 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
     pump,
     slide,
     bolt,
+    port,
     trigger,
     muzzle,
     lowerMuzzle,

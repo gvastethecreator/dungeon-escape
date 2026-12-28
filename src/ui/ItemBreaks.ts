@@ -264,8 +264,7 @@ export class ItemBreaks {
   }
   cross(world: DungeonWorld) {
     if (world.isShotgunEquipped) {
-      this.jam = 0.018;
-      this.audio.playShotgunDry(world.gatePosition);
+      this.jam = 0.001;
       this.queue("shotgun");
     }
     if (world.isMapRevealed) this.queue("map");
@@ -282,10 +281,10 @@ export class ItemBreaks {
     this.age += delta;
     this.advance(delta);
     if (this.jam > 0) {
-      if (this.jam < 0.063 && this.jam + delta >= 0.063)
-        this.audio.play("metal", world.gatePosition);
+      // Follow the visible fracture even if the first gate frame takes a while.
+      if (this.jam < 0.056 && this.jam + delta >= 0.056) this.audio.playShotgunBreak();
       this.jam += delta;
-      if (this.jam > 0.22) this.jam = 0;
+      if (this.jam > 0.45) this.jam = 0;
     }
     if (crossing) {
       this.wasArmed = false;
