@@ -1241,7 +1241,14 @@ export class DungeonWorld {
         }
       }
       const age = fx.age;
-      fx.update(enemyPlayer, this, delta, speed, this.reducedMotion);
+      // The wind accent belongs to actual contact. Flight already moves the body.
+      const shoving = actor.sandalAge !== undefined && actor.stagger;
+      if (shoving && this.reducedMotion) actor.roll = 0;
+      fx.update(enemyPlayer, this, delta, shoving ? speed : 0, this.reducedMotion);
+      if (fx.event === "wind") {
+        fx.offset.setScalar(0);
+        fx.yaw = fx.roll = fx.bite = 0;
+      }
       if (
         fx.event === "fire" &&
         !actor.defeated &&

@@ -32,7 +32,15 @@ type EnemyAttribute = THREE.InstancedBufferAttribute | THREE.InterleavedBufferAt
 
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
-  hunt?: { gather: number; notice?: number };
+  hunt?: {
+    gather: number;
+    notice?: number;
+    routing?: boolean;
+    locked?: boolean;
+    visible?: boolean;
+    memory?: number;
+  };
+  sandalAge?: number;
   turnFrame?: TurnFrame;
   castStrip?: TurnFrame[];
   castPose?: number;
@@ -306,7 +314,6 @@ export class EnemyPresentation {
     for (const actor of frame.actors) {
       const dx = frame.player.x - actor.position.x;
       const dz = frame.player.z - actor.position.z;
-      const previousYaw = actor.yaw;
       actor.yaw = Math.atan2(dx, dz);
       const batch = frame.animationBatches.get(actor.kind);
       if (!batch) continue;
@@ -334,26 +341,51 @@ export class EnemyPresentation {
       const z = previous ? actor.position.z - previous.z : 0;
       const travel = Math.hypot(x, z);
       const turns = batch.animation.turns;
-      // Keep heading in the world, including while paused between strides.
-      // A charge can miss. Only its tell tracks the player.
-      const tell = attacking || actor.hunt?.gather || actor.hunt?.notice;
-      if (tell) actor.targetBearing = actor.yaw;
-      else if (actor.moving && travel > 1e-5) actor.targetBearing = Math.atan2(x, z);
-      const target = actor.targetBearing ?? actor.bearing ?? actor.yaw;
-      const current = actor.bearing ?? target;
-      const gap = target - current;
-      const limit = Math.min(Math.PI / 4, frame.delta * (tell ? 22 : 10));
-      actor.bearing =
-        current + THREE.MathUtils.clamp(Math.atan2(Math.sin(gap), Math.cos(gap)), -limit, limit);
+      // The billboard faces the lens. Only the illustrated body turns in world space.
+      const hunt = actor.hunt;
+      const aim = actor.attackPulse >= 0.5 || !!hunt?.gather;
+      const tracking = hunt?.visible && hunt.memory && !hunt.notice;
+      const moving = actor.moving && travel > 1e-5;
+      const initial = hunt || !actor.moving ? actor.phase : actor.yaw;
+      const current = actor.bearing ?? initial;
+      // Hunters lead a runner with their feet. Looking at the interception
+      // point as well would cancel the lag when the player circles them.
+      const leading =
+        tracking &&
+        !hunt.routing &&
+        !hunt.locked &&
+        (actor.kind === "ratling" || actor.kind === "carrion-stalker") &&
+        x * dx + z * dz > 0;
+      if (aim || (tracking && !attacking && (!moving || leading))) actor.targetBearing = actor.yaw;
+      else if (moving && !hunt?.notice) actor.targetBearing = Math.atan2(x, z);
+      else if (!hunt?.memory && !actor.moving && !attacking) {
+        // Scan around a fixed heading. Losing sight must not reveal the player through walls.
+        actor.targetBearing =
+          actor.phase + 1.1 * Math.sin(frame.animationElapsed * 0.91 + actor.phase);
+      }
+      const gap = (actor.targetBearing ?? current) - current;
+      const angle = Math.atan2(Math.sin(gap), Math.cos(gap));
+      const quick = actor.kind === "ratling" || actor.kind === "imp";
+      const heavy = actor.kind === "zombie-orc" || actor.kind === "ghost" || actor.kind === "husk";
+      const tempo = 0.86 + fx.variation * 0.28;
+      // Ease small corrections and cap big reversals. The tell has its own faster
+      // turn so even a rear approach reads before the existing strike tick.
+      const rate = aim ? 26 : (quick ? 12 : heavy ? 2.45 : 10) * tempo;
+      const lag = quick ? 0.205 : heavy ? 0.4 : 0.285;
+      const follow =
+        aim || (actor.moving && !tracking) ? 1 : 1 - Math.exp((-frame.delta * tempo) / lag);
+      const limit = Math.min(Math.PI / 4, frame.delta * rate);
+      actor.bearing = current + THREE.MathUtils.clamp(angle * follow, -limit, limit);
       const relative = actor.yaw - actor.bearing;
       if (turns) {
         actor.stepPhase ??=
           (frame.animationElapsed + fx.gait + batch.phaseOffset + actor.phase) * 12;
-        if (actor.moving && travel > 1e-5) {
+        if (moving) {
           actor.stepPhase = (actor.stepPhase + (travel * 6) / turns.stride) % 6;
         }
-        const view = viewFromBearing(relative, actor.turnFrame?.view ?? 0);
-        const hit = fx.event === "flinch" && fx.age >= 0 && fx.age < 0.25;
+        const view = viewFromBearing(relative, actor.turnFrame?.view);
+        const hitAge = fx.event === "flinch" ? fx.age : actor.sandalAge;
+        const hit = hitAge !== undefined && hitAge >= 0 && hitAge < 0.25;
         const strip = attacking
           ? turns.attack
           : hit
@@ -365,7 +397,7 @@ export class EnemyPresentation {
         const pose = attacking
           ? THREE.MathUtils.clamp(3 + Math.floor((0.5 - attack) * 0.4 * animation.fps), 0, 5)
           : hit
-            ? Math.floor(fx.age * 12)
+            ? Math.floor(hitAge * 12)
             : actor.moving
               ? Math.floor(actor.stepPhase) % 6
               : Math.floor((frame.animationElapsed + actor.phase) * 12) % 12;
@@ -374,7 +406,7 @@ export class EnemyPresentation {
         actor.castBearing = actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
         actor.deathFrame = turns.death[view];
-        actor.projectedWidth = viewWidth(actor.turnFrame);
+        actor.projectedWidth = viewWidth(strip[pose * 8]);
       } else {
         // Single-angle sheets keep their own skin. Bank the plane into the
         // stride and move the gaze with it, without ever reversing the UVs.
@@ -389,8 +421,10 @@ export class EnemyPresentation {
         actor.frameLift =
           (shape.bottom[0]! - shape.bottom[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE +
           (viewHeight(actor.turnFrame) - 1) * 0.5;
+        // Turning the illustration must not change vault clearance mid-strike.
+        const front = actor.castStrip?.[(actor.castPose ?? 0) * 8]?.metric ?? pose;
         actor.topPaddingRatio =
-          1 - (shape.bottom[0]! + shape.height[pose]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
+          1 - (shape.bottom[0]! + shape.height[front]!) / ENEMY_VISUAL_METRIC_FRAME_SIZE;
       }
       const eyes = turns
         ? actor.turnFrame?.eyes
@@ -408,9 +442,7 @@ export class EnemyPresentation {
           ? -Math.sin(relative)
           : actor.turnFrame?.view
             ? -Math.sin((actor.turnFrame.view * Math.PI) / 4)
-            : this.actorState.has(actor)
-              ? Math.sin(actor.yaw - previousYaw - fx.yaw)
-              : 0;
+            : Math.sin(relative - fx.yaw);
         const dy =
           actor.position.y +
           ((actor.frameLift ?? 0) + (0.5 - eyes[1]! / 160) * viewHeight(actor.turnFrame)) *
