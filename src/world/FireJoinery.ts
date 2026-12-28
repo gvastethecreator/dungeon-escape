@@ -43,6 +43,38 @@ export class FireJoinery extends SceneGeometry {
     this.fit(frame, g, pose, tint);
   }
 
+  // Turn the same rolled collar at each socket. World-space length controls
+  // the repeat along the pipe so narrow passages do not squash the grain.
+  pipe(frame: Matrix4, half: number, y: number, z: number, radius: number) {
+    const socket = half - 0.24;
+    const rings = [
+      [-half - 0.1, 1.08],
+      [-socket - 0.09, 1.08],
+      [-socket - 0.072, 1.42],
+      [-socket + 0.04, 1.42],
+      [-socket + 0.07, 1],
+      [-0.36, 1],
+      [-0.33, 1.22],
+      [-0.23, 1.22],
+      [-0.2, 1],
+    ];
+    const profile = rings.concat(
+      rings
+        .slice()
+        .reverse()
+        .map(([u, r]) => [-u!, r!]),
+    );
+    const g = new LatheGeometry(
+      profile.map(([u, r]) => new Vector2(radius * r!, u)),
+      16,
+    );
+    const uv = g.getAttribute("uv"),
+      p = g.getAttribute("position");
+    for (let i = 0; i < uv.count; i++) uv.setY(i, p.getY(i) * 0.54);
+    const pose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, y, z);
+    this.fit(frame, g, pose, 0xe4b690);
+  }
+
   // A rolled lip, stepped iron belly and three alternating runs of chain.
   crucible(frame: Matrix4, y: number, ceiling: number) {
     const profile = [

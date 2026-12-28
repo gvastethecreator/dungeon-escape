@@ -100,6 +100,63 @@ export class BurntHalls {
     this.fittings.endCell(p.x, p.z);
   }
 
+  passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
+    const topology = dungeon.topology;
+    if (!topology?.routes) return;
+    // Pick an actual straight section of each connecting route. Leave room
+    // sockets and the approach to the gate entirely to their own fittings.
+    for (const route of topology.routes) {
+      const middle = Math.floor(route.length / 2);
+      for (let n = 0; n < route.length; n++) {
+        const i = middle + (n % 2 ? -(n + 1) / 2 : n / 2);
+        const cell = route[i],
+          a = route[i - 1],
+          b = route[i + 1];
+        if (!cell || !a || !b || topology.roomIds[cell.y * dungeon.width + cell.x]! >= 0) continue;
+        const dx = cell.x - a.x,
+          dz = cell.y - a.y;
+        if (dx !== b.x - cell.x || dz !== b.y - cell.y) continue;
+        if (
+          occupancy.hasAny(
+            cell.x,
+            cell.y,
+            Bit.CeilingDecoration | Bit.Objective | Bit.Hazard | Bit.Object,
+          )
+        )
+          continue;
+        if (Math.hypot(cell.x - dungeon.exit.x, cell.y - dungeon.exit.y) < 4) continue;
+        const { x, z } = gridToWorld(dungeon, cell, tile);
+        if (this.heat.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 25)) continue;
+        let left = 0,
+          right = 0;
+        while (left < 3 && dungeon.grid[cell.y + (left + 1) * dx]?.[cell.x - (left + 1) * dz])
+          left++;
+        while (right < 3 && dungeon.grid[cell.y - (right + 1) * dx]?.[cell.x + (right + 1) * dz])
+          right++;
+        if (left + right > 2) continue;
+        const half = (tile * (1 + left + right)) / 2,
+          shift = (tile * (right - left)) / 2;
+        this.face(x + dz * shift, z - dx * shift, Math.atan2(dx, dz));
+        this.conduit(half, (cell.x + cell.y) % 2 === 0);
+        this.fittings.endCell(x, z);
+        this.stone.endCell(x, z);
+        break;
+      }
+    }
+  }
+
+  private conduit(half: number, paired: boolean) {
+    const y = paired ? 2.98 : 3.27;
+    this.fittings.pipe(this.frame, half, y, 0, 0.275);
+    if (paired) this.fittings.pipe(this.frame, half, y + 0.56, -0.42, 0.155);
+    for (const sign of [-1, 1]) {
+      const end = sign * half;
+      this.piece("lintel", end, y - 0.44, 0, 0.77, 0.37, 0.93, 0xb79881);
+      this.piece("lintel", end + sign * 0.16, 0.19, 0, 0.61, 0.4, 0.87, 0x86624c);
+    }
+    this.source("duct", 0, y - 0.29, 0, 10);
+  }
+
   keyRooms(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
     for (const { cell, keyId, room } of selectKeyPlacements(dungeon)) {
       // Offset the heat from the vertical key signal and the player's sight line.
