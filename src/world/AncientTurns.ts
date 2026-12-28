@@ -7,7 +7,7 @@ import type {
 
 export const ANCIENT_SIZE = [4096, 4096] as const;
 const sector = Math.PI / 4;
-const deadZone = sector / 2 + Math.PI / 60;
+const deadZone = sector / 2 + Math.PI / 24;
 export function viewFromBearing(bearing: number, prev = Math.round(bearing / sector) & 7): number {
   const angle = bearing - prev * sector;
   if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) <= deadZone) return prev;

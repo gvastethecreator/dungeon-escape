@@ -1716,7 +1716,7 @@ export class DungeonWorld {
       pose.scaleY = enemy.scaleY;
       const top = 0.5 - (enemy.topPaddingRatio ?? 0);
       const bottom = 0.5 - (enemy.bottomPaddingRatio ?? 0);
-      pose.baseScaleX = enemy.baseScale.x;
+      pose.baseScaleX = enemy.baseScale.x * (enemy.projectedWidth ?? 1);
       pose.baseScaleY = enemy.baseScale.y * (top + bottom);
       pose.phaseVisibility = enemy.phaseVisibility;
       pose.position.copy(enemy.position);

@@ -593,7 +593,7 @@ class Hunt {
   detour = 0;
   sightIn = 0;
   visible = false;
-  facingPlayer = false;
+  notice = 0;
   clock = 0;
   locked = false;
   x = 0;
@@ -795,6 +795,7 @@ export function tickEnemySim(
       h.sightIn = 0.11 + 0.05 * Math.abs(Math.sin(enemy.phase));
     }
     const seen = inRange && h.visible;
+    if ((seen || hears) && h.memory <= 0) h.notice = 0.16;
     if (seen || hears) {
       h.lastX = player.x;
       h.lastZ = player.z;
@@ -803,7 +804,7 @@ export function tickEnemySim(
     const active = elite || seen || hears || h.memory > 0;
     const returning =
       home && Math.hypot(h.homeX - enemy.position.x, h.homeZ - enemy.position.z) > 0.15;
-    h.facingPlayer = !repelActive && !returning && (seen || elite);
+    h.notice = repelActive || returning ? 0 : Math.max(0, h.notice - delta);
     const clock = charger ? h.clock : elapsed;
 
     if (charger && (!active || repelActive)) h.resetCharge();
