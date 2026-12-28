@@ -1,3 +1,4 @@
+import { preserveItemExposure } from "./PickupMaterial";
 import { sunMedallion } from "./SunMedallion";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -662,6 +663,7 @@ export function createSunMedallion(): THREE.Group {
   root.userData.flatPickup = false;
   root.userData.pickupKind = "luminous-ward";
   const disk = sunMedallion();
+  preserveItemExposure(disk.material);
   disk.position.y = 0.74;
   const halo = mesh(
     new THREE.IcosahedronGeometry(0.146, 1),
