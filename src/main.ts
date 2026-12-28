@@ -4488,6 +4488,8 @@ function frame(now: number): void {
     threatDistance: currentThreatDistance,
     itemReach: world.itemMotion.hands,
     itemImpulse: world.itemMotion.impulse,
+    firePressed: result.firePressed,
+    torchSeconds: world.handTorchRemaining,
     torchBurn: world.handTorchBurn,
     torchWall,
     lantern: lanternMul,

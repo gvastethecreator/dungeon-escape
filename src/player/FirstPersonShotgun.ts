@@ -88,6 +88,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   }
   return {
     root,
+    glove: gun.support!,
     shellPort: gun.shellPort,
     muzzleOffset,
     attach(view: THREE.Camera, scene: THREE.Object3D) {

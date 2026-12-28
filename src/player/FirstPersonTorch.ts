@@ -85,6 +85,8 @@ export interface FirstPersonTorchHandle {
     flameScale?: number,
     gust?: number,
     wall?: number,
+    secondsLeft?: number,
+    releaseAge?: number,
   ): void;
   dispose(): void;
 }
@@ -281,6 +283,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       flameScale = 1,
       gust = 0,
       wall = 0,
+      secondsLeft = 5,
+      releaseAge = -1,
     ): void {
       if (!grip.visible) return;
       tuck = Math.max(wall, tuck * Math.exp(-delta * 13));
@@ -288,7 +292,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       grip.scale.setScalar(FIRST_PERSON_TORCH_SCALE * compression);
       // The basket moves closer to the palm as the grip tucks against a wall.
       // Cancel only the inverse-square gain from that change in scale.
-      hand.material.blendColor.setScalar(0.012 * compression * compression);
+      const fill = 1 - THREE.MathUtils.smoothstep(flameVisibility, 0, 0.44);
+      hand.material.blendColor.setScalar((0.012 + 0.24 * fill * fill) * compression * compression);
       motionScale = motion.motionScale;
       // Different thresholds keep small pitch changes from reversing the gesture.
       const down = motion.lookDown ?? 0;
@@ -336,7 +341,24 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       bob.x += (targetBobX - bob.x) * follow;
       bob.y += (targetBobY - bob.y) * follow;
       bob.roll += (targetRoll - bob.roll) * follow;
+      // Bring the sputtering wick closer for a look, then tip it away.
+      const ease = THREE.MathUtils.smoothstep;
+      const dying = (1 - ease(secondsLeft, 2.8, 5)) * motionScale;
+      const check = dying * ease(secondsLeft, 0, 1.3);
+      const shake = check * Math.sin(12 * secondsLeft) * (1 - ease(secondsLeft, 1.1, 2.3));
+      const tip = dying * (1 - ease(secondsLeft, 0, 0.92));
+      const fall = Math.max(0, releaseAge) / 0.36;
+      const lift = 0.13 * check + shake * 0.024 - tip * 0.037;
+      const across = -0.17 * check + tip * 0.046;
+      inertia.yaw -= 0.23 * check;
+      inertia.pitch += 0.21 * check - 0.33 * tip;
       syncWorldPose();
+      // The shaft slips through the grip before the wrist follows it down.
+      hand.position.y = 0.126 + 0.39 * fall;
+      if (releaseAge >= 0) {
+        assembly.flame.visible = false;
+        for (const detail of assembly.flameDetails) detail.visible = false;
+      }
 
       const velocityX = Number.isFinite(motion.velocityX) ? motion.velocityX : 0;
       const velocityZ = Number.isFinite(motion.velocityZ) ? motion.velocityZ : 0;
@@ -436,10 +458,14 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       lightOffset.x += 0.39 + bob.x * motionScale - 0.2 * tuck;
       lightOffset.y += -0.302 + bob.y * motionScale - inertia.landing + 0.125 * tuck - crouch;
       lightOffset.z += -0.62 + 0.31 * tuck + bob.z * motionScale;
+      lightOffset.x += across;
+      lightOffset.y += lift;
       lightOffset.lerp(lowLight, drop);
       // Lower vertically in view space. Dash, jump and looking down share one stroke.
-      if (drop !== 0) {
-        localPos.y -= 0.76 * compression * drop;
+      if (drop !== 0 || dying || fall) {
+        localPos.x += (across + 0.21 * fall) * compression;
+        localPos.y += (lift - 0.76 * drop - 1.23 * fall * fall) * compression;
+        grip.rotateZ(0.24 * check - 0.19 * tip - 0.86 * fall);
         grip.position.copy(localPos).applyQuaternion(cameraQuat).add(cameraPos);
       }
     },
