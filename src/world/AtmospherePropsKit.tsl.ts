@@ -4,7 +4,22 @@
  */
 import * as THREE from "three";
 import { MeshBasicNodeMaterial } from "three/webgpu";
-import { Fn, abs, float, fract, length, max, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
+import {
+  Fn,
+  abs,
+  float,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  sin,
+  smoothstep,
+  uniform,
+  uv,
+  vec3,
+  vec4,
+} from "three/tsl";
 import { registerTslBuilder } from "../systems/TslMaterialModules";
 import {
   applyCobwebMaterialMetadata,
@@ -21,33 +36,27 @@ export function makeCobwebMaterialTsl(
   const uStrength = uniform(strength);
   const uVariant = uniform(variant);
 
-  const lineMask = Fn(([pointIn, slopeIn, widthIn]: [any, any, any]) => {
-    const point = uv().toVar();
-    point.assign(pointIn);
-    const slope = float(slopeIn);
-    const width = float(widthIn);
-    const radial = max(length(point), float(0.001));
-    const distanceToRay = abs(point.y.sub(point.x.mul(slope))).div(radial);
-    return smoothstep(width, 0.0, distanceToRay).mul(smoothstep(1.05, 0.15, radial));
-  });
-
+  // Same corner coordinates and pixel coverage as COBWEB_FRAGMENT.
   const sample = Fn(() => {
     const p = uv();
-    const radial = length(p);
-    const axisX = smoothstep(0.018, 0.0, abs(p.y)).mul(smoothstep(1.05, 0.15, radial));
-    const axisY = smoothstep(0.018, 0.0, abs(p.x)).mul(smoothstep(1.05, 0.15, radial));
-    const spokes = max(
-      max(max(axisX, axisY), max(lineMask(p, 0.24, 0.018), lineMask(p, 0.5, 0.018))),
-      max(lineMask(p, 1.0, 0.018), max(lineMask(p, 2.0, 0.018), lineMask(p, 4.16, 0.018))),
-    );
-    const arcs = smoothstep(0.012, 0.0, abs(fract(radial.div(0.14)).sub(0.5)).mul(0.14))
-      .mul(smoothstep(0.05, 0.18, radial))
-      .mul(smoothstep(1.02, 0.4, radial))
-      .mul(float(0.55).add(spokes.mul(0.6)));
-    const silk = max(spokes, arcs);
-    const variantBoost = float(1).add(uVariant.mul(0.04));
-    const alpha = silk.mul(uStrength).mul(variantBoost);
-    return vec4(vec3(uColor as any), alpha);
+    const r = length(p);
+    const u = p.x.div(max(0.001, p.x.add(p.y)));
+    const rib = u.mul(u.oneMinus().mul(1.3).add(7)).add(sin(u.mul(12.56)).mul(0.12));
+    const t = fract(rib);
+    const sag = t.mul(t.oneMinus()).mul(sin(rib.mul(3)).mul(0.065).add(0.19));
+    const ring = r
+      .mul(float(9).sub(r.mul(2.1)))
+      .add(sag)
+      .add(sin(u.mul(8).add(r.mul(3))).mul(0.23));
+    const footprint = max(fwidth(p.x), fwidth(p.y));
+    const width = max(uVariant.mul(0.0015).add(0.0027), footprint.mul(0.82));
+    const strand = smoothstep(0, width, min(t, t.oneMinus()).mul(r).mul(0.21)).oneMinus();
+    const crossThread = smoothstep(0, width, abs(fract(ring).sub(0.5)).mul(0.15)).oneMinus();
+    const silk = max(strand, crossThread.mul(0.72).mul(smoothstep(0.06, 0.2, r)));
+    const fade = smoothstep(0.47, 1, r)
+      .oneMinus()
+      .mul(smoothstep(0.011, 0.038, footprint).oneMinus());
+    return vec4(vec3(uColor as any), silk.mul(uStrength).mul(fade));
   })();
 
   const material = new MeshBasicNodeMaterial();

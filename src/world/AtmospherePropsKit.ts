@@ -72,50 +72,27 @@ const COBWEB_VERTEX = /* glsl */ `
 `;
 
 const COBWEB_FRAGMENT = /* glsl */ `
-  // Procedural cobweb mask: radial spokes from the corner anchor + concentric
-  // arcs. Cheap (no noise), reads as silk at low opacity once dithered.
   uniform vec3 uColor;
   uniform float uStrength;
-  uniform float uVariant; // 0 = quarter (corner), 1 = half (wall-ceiling)
+  uniform float uVariant;
   varying vec2 vUv;
 
-  float bayer(vec2 p) {
-    vec2 f = mod(floor(p), 4.0);
-    return mod(f.x * 2.0 + f.y * 3.0, 4.0) / 4.0;
-  }
-
-  float spokeMask(vec2 uv, float angle, float halfWidth) {
-    // Distance from the sample to a ray at the given angle from the anchor.
-    float a = atan(uv.y, uv.x);
-    float d = abs(mod(a - angle + 3.14159265, 6.2831853) - 3.14159265);
-    float radial = length(uv);
-    // Spokes fade slightly toward the far edge.
-    return smoothstep(halfWidth, 0.0, d) * smoothstep(1.05, 0.15, radial);
-  }
-
+  // Match AtmospherePropsKit.tsl. Let the threads sag between uneven
+  // radial supports. Filter in UV space so silk stays still on a slow pan.
   void main() {
-    // Anchor in the plane corner; uv 0..1 fans into the room from that point.
-    vec2 p = vUv;
-
-    float silk = 0.0;
-    // 8 radial spokes fan out from the corner anchor.
-    const float SPOKES = 8.0;
-    for (float i = 0.0; i < SPOKES; i += 1.0) {
-      float a = (i / SPOKES) * 1.5707; // 0..PI/2 — corner quadrant
-      silk = max(silk, spokeMask(p, a, 0.018));
-    }
-    // Concentric sticky arcs, spaced by ~0.14 of the radius.
-    float r = length(p);
-    float arcs = smoothstep(0.012, 0.0, abs(fract(r / 0.14) - 0.5) * 0.14);
-    // Arcs only render between the innermost and outermost spoke reach.
-    arcs *= smoothstep(0.05, 0.18, r) * smoothstep(1.02, 0.4, r);
-    // Arcs are strongest where they cross a spoke (intersection dusting).
-    arcs *= 0.55 + silk * 0.6;
-    silk = max(silk, arcs);
-
-    float alpha = silk * uStrength;
-    // 8-band dither keeps faint silk crisp instead of milky.
-    alpha = floor((alpha + bayer(gl_FragCoord.xy) * 0.06) * 8.0) / 8.0;
+    float r = length(vUv);
+    float u = vUv.x / max(0.001, vUv.x + vUv.y);
+    float rib = u * (7.0 + 1.3 * (1.0 - u)) + 0.12 * sin(u * 12.56);
+    float t = fract(rib);
+    float sag = t * (1.0 - t) * (0.19 + 0.065 * sin(rib * 3.0));
+    float ring = r * (9.0 - r * 2.1) + sag + 0.23 * sin(8.0 * u + r * 3.0);
+    float footprint = max(fwidth(vUv.x), fwidth(vUv.y));
+    float width = max(0.0027 + uVariant * 0.0015, footprint * 0.82);
+    float strand = 1.0 - smoothstep(0.0, width, min(t, 1.0 - t) * r * 0.21);
+    float crossThread = 1.0 - smoothstep(0.0, width, abs(fract(ring) - 0.5) * 0.15);
+    float silk = max(strand, crossThread * 0.72 * smoothstep(0.06, 0.2, r));
+    float fade = (1.0 - smoothstep(0.47, 1.0, r)) * (1.0 - smoothstep(0.011, 0.038, footprint));
+    float alpha = silk * uStrength * fade;
     if (alpha < 0.02) discard;
     gl_FragColor = vec4(uColor, alpha);
   }
@@ -140,7 +117,7 @@ export function applyCobwebMaterialMetadata(
   material.userData.shaderProgramMode = mode;
   material.userData.cobwebVariant = variant;
   material.userData.sourceTechnique =
-    "procedural corner spokes + concentric sticky arcs + dithered low-opacity silk";
+    "procedural corner spokes and suspended strands with pixel coverage";
   return material;
 }
 
@@ -201,7 +178,7 @@ export function createCobwebMaterial(
 }
 
 /**
- * Corner webs use two perpendicular sheets joined at one ceiling anchor. This
+ * Corner webs use two sheets joined at a shared ridge just off the masonry. This
  * keeps the silk readable from either corridor approach without another draw
  * call. The half variant stays flat for wall/ceiling junction use.
  */
@@ -209,31 +186,36 @@ export function createCobwebGeometry(variant: CobwebVariant = 0): THREE.BufferGe
   if (variant === 1) {
     const plane = new THREE.PlaneGeometry(COBWEB_SIZE, COBWEB_SIZE);
     plane.translate(COBWEB_SIZE * 0.5, -COBWEB_SIZE * 0.5, 0);
+    // Match the corner mesh: UV zero is the upper attachment point.
+    const uv = plane.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
     return plane;
   }
+  // The old sheets coincided with the walls. Pull the shared seam
+  // forward at the beam and let it return to the joint as it descends.
   const positions = new Float32Array([
+    0.29,
     0,
-    0,
-    0,
+    0.29,
     COBWEB_SIZE,
     0,
-    0,
-    0,
+    0.018,
+    0.045,
     -COBWEB_SIZE,
-    0,
+    0.045,
     COBWEB_SIZE,
     -COBWEB_SIZE,
+    0.018,
+    0.29,
     0,
-    0,
-    0,
-    0,
-    0,
+    0.29,
+    0.018,
     0,
     COBWEB_SIZE,
-    0,
+    0.045,
     -COBWEB_SIZE,
-    0,
-    0,
+    0.045,
+    0.018,
     -COBWEB_SIZE,
     COBWEB_SIZE,
   ]);
