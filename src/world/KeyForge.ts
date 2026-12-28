@@ -1,3 +1,4 @@
+import { softenCloseLight } from "./CloseLight";
 import * as T from "three";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 
@@ -212,7 +213,8 @@ export function forgeMaterial(accent: number) {
     emissive: 0xffffff,
     vertexColors: true,
   });
-  m.normalScale.setScalar(0.49);
+  softenCloseLight(m);
+  m.normalScale.setScalar(0.75);
   tagOwnedMaterialTextures(m, [map, normalMap, roughnessMap, emissiveMap]);
   return m;
 }

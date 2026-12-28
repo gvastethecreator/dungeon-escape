@@ -1,7 +1,7 @@
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { pressedPanel } from "./IronPanels";
+import { fittingGeometry, temperFitting } from "./FittingGeometry";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -11,11 +11,10 @@ import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
-import { ancientItemModel, isAncientItem } from "./AncientItems";
+import { addRelicSignal, ancientItemModel, isAncientItem } from "./AncientItems";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
-import { supplyModel } from "./ItemModels";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
@@ -127,15 +126,8 @@ import {
 } from "./RuntimeModelBatching";
 import {
   createResolveFlask,
-  createAnnihilationPulseRelic,
-  createCullBrandRelic,
-  createDungeonMapPickup,
   createSunMedallion,
-  createClarityPhial,
-  createMobilityDraught,
   createCurseVessel,
-  createPhoenixEggRelic,
-  createTimeFreezeRelic,
   ANNIHILATION_PULSE_PICKUP_GLOW_OPACITY,
   ANNIHILATION_PULSE_PICKUP_LIGHT_INTENSITY,
   CULL_BRAND_PICKUP_GLOW_OPACITY,
@@ -1632,8 +1624,8 @@ export class StaticDungeonScene {
 
   private runtimeChestCatalogKey(): string {
     if (this.activeMood.id === "ancient")
-      return "rigid-prop/v2:family:chest:topology:ancient-oak-v2:bake:normalized";
-    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v4:bake:normalized";
+      return "rigid-prop/v2:family:chest:topology:ancient-oak-v3:bake:normalized";
+    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v5:bake:normalized";
   }
 
   private registerRuntimeDoorTemplateGeometry(template: THREE.Object3D): void {
@@ -3496,8 +3488,7 @@ export class StaticDungeonScene {
       this.tempQuaternion.setFromEuler(this.tempEuler);
       this.tempScale.set(scale, scale, scale);
       this.tempMatrix.compose(this.tempPosition, this.tempQuaternion, this.tempScale);
-      // Five quads per definition are cheaper as one instanced draw than as
-      // sparse spatial chunks. Their combined geometry is negligible.
+      // All placements of a fitting share the same shell and draw.
       const key = `${definition.slot}`;
       const batch = wallBatches.get(key) ?? { definition, matrices: [] };
       batch.matrices.push(this.tempMatrix.clone());
@@ -3525,9 +3516,7 @@ export class StaticDungeonScene {
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : this.activeMood.id === "iron"
-            ? pressedPanel(definition.id, size)
-            : new THREE.PlaneGeometry(size, size);
+          : fittingGeometry(this.activeMood.id, definition.slot, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3582,7 +3571,7 @@ export class StaticDungeonScene {
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       const height = Math.max(width, rawHeight);
-      const geometry = new THREE.PlaneGeometry(height, height);
+      const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
         (definition.anchor.y - 0.5) * height,
@@ -3693,6 +3682,7 @@ export class StaticDungeonScene {
       material.metalness = 0.27;
     }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
   }
@@ -3708,6 +3698,7 @@ export class StaticDungeonScene {
     const material = createBiomeFloorSpriteMaterial(texture, this.activeMood, placement, alphaTest);
     material.name = `${this.activeMood.label} v2 ${placement} biome props`;
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+    temperFitting(material);
     this.biomeFloorSpriteMaterials.set(key, material);
     return material;
   }
@@ -4356,26 +4347,21 @@ export class StaticDungeonScene {
   }
 
   private createRewardObject(rewardKind: ChestRewardKind): THREE.Object3D {
-    const ancient = this.activeMood.id === "ancient" && isAncientItem(rewardKind);
-    const key = ancient ? "ancient:" + rewardKind : rewardKind;
+    const sculpted =
+      isAncientItem(rewardKind) && (rewardKind !== "resolve" || this.activeMood.id === "ancient");
+    const key = this.activeMood.id === "ancient" ? "ancient:" + rewardKind : rewardKind;
     let template = this.runtimeRewardTemplates.get(key);
     if (!template) {
-      if (ancient) template = ancientItemModel(rewardKind);
-      else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
-      else if (rewardKind === "luminous-ward") {
-        template = createSunMedallion();
-      } else if (rewardKind === "annihilation-pulse") {
-        template = createAnnihilationPulseRelic(this.materials);
-      } else if (rewardKind === "cull-brand") template = createCullBrandRelic(this.materials);
+      if (sculpted) {
+        const model = ancientItemModel(rewardKind);
+        if (this.activeMood.id !== "ancient") addRelicSignal(model, rewardKind);
+        template = model;
+      } else if (rewardKind === "luminous-ward") template = createSunMedallion();
       else if (rewardKind === "shotgun") template = createShotgunPickup(this.materials);
-      else if (rewardKind === "phoenix-egg") template = createPhoenixEggRelic(this.materials);
-      else if (rewardKind === "map") template = createDungeonMapPickup(this.materials);
-      else if (rewardKind === "mobility") template = createMobilityDraught(this.materials);
-      else if (rewardKind === "clarity") template = createClarityPhial(this.materials);
-      else if (isCurseRewardKind(rewardKind)) {
+      else if (isCurseRewardKind(rewardKind))
         template = createCurseVessel(this.materials, rewardKind);
-      } else template = createResolveFlask(this.materials);
-      if (!ancient) this.detachRewardTemplateMaterials(template);
+      else template = createResolveFlask(this.materials);
+      if (!sculpted) this.detachRewardTemplateMaterials(template);
       preparePickupOpacity(template);
       this.catalogRewardTemplateGeometries(rewardKind, template);
       this.sanitizeRuntimeRewardTemplate(template);
@@ -4443,17 +4429,10 @@ export class StaticDungeonScene {
   }
 
   private rewardScaleForKind(rewardKind: ChestRewardKind): number {
-    if (this.activeMood.id === "ancient" && isAncientItem(rewardKind)) return 1;
-    // Longest visible edge, excluding lights and reveal halos. A power
-    // reads as half a ceremonial key, on its own or above an open chest.
     if (rewardKind === "shotgun") return 1.08 / 2.6904;
-    if (rewardKind === "map") return 0.32 / 1.063;
-    if (rewardKind === "time-freeze") return 0.32 / 1.576;
-    if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
-    if (rewardKind === "cull-brand") return 0.32 / 0.92;
     if (rewardKind === "luminous-ward") return 0.48 / 1.48;
-    if (rewardKind === "mobility") return 0.32 / 0.91;
-    if (rewardKind === "resolve") return 0.32 / 0.994;
+    if (rewardKind === "resolve" && this.activeMood.id !== "ancient") return 0.32 / 0.994;
+    if (isAncientItem(rewardKind)) return 1;
     return 0.32 / 1.071;
   }
 
@@ -4534,9 +4513,7 @@ export class StaticDungeonScene {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
     const item = isSupply(rewardKind)
-      ? this.activeMood.id === "ancient"
-        ? ancientItemModel(rewardKind)
-        : supplyModel(rewardKind)
+      ? ancientItemModel(rewardKind)
       : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;

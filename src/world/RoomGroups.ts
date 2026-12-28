@@ -1,3 +1,4 @@
+import { oakFurniture } from "./OakFurniture";
 import * as THREE from "three";
 
 import { officeModel, officePiece, type OfficePiece } from "./OfficeFittings";
@@ -49,25 +50,6 @@ export function reclaimed(kind: string, grim = false) {
       set(salvage("column"), 0, 1.29, 0, 0.72, 1.22, 0.72, Math.PI, 0.64);
       set(salvage("lintel"), 0, 2.37, 0, 1.02, 0.36, 1.02, 0, Math.PI / 2);
       break;
-    case "bench":
-      set(salvage("lintel"), 0, 0, 0, 1.76, 0.6, 0.65, 0, Math.PI / 2);
-      set(salvage("bag"), -0.51, 0.45, 0, 0.5, 0.32, 0.45);
-      break;
-    case "crates":
-      set(salvage("sacks"), -0.24, 0, -0.04, 1.02, 1.15, 0.95);
-      set(salvage("bag"), 0.42, 0, 0.2, 0.68, 0.49, 0.68, 0, 0.34);
-      break;
-    case "barrels":
-      set(salvage("roots"), 0, 0, 0, 1.44, 0.64, 1.17);
-      set(salvage("rocks"), -0.12, 0.14, -0.09, 0.98, 0.86, 0.82);
-      break;
-    case "weapon-rack":
-      set(salvage("ladder"), 0, 0, -0.24, 1.18, 1.86, 0.72, 0.46, 0.31);
-      set(salvage("planks"), -0.08, 0, 0.24, 1.45, 0.44, 0.72, 0, 0.14);
-      break;
-    case "chair":
-      set(salvage("watch"), 0, 0, 0, 1.53, 1.12, 1.31);
-      break;
     case "lectern":
       set(ancientFurniture("ossuary-cabinet").children[0] as THREE.Mesh, 0, 0, 0, 1.07, 1.78, 0.73);
       break;
@@ -92,12 +74,8 @@ export function reclaimed(kind: string, grim = false) {
         set(salvage("bones"), -0.1, 0.75, -0.49, 0.62, 0.23, 0.54, 0, -0.47);
       } else set(salvage("bones"), 0, 0.65, 0.16, 0.81, 0.28, 0.73);
       break;
-    case "table":
-      set(ancientFurniture("bookshelf").children[0] as THREE.Mesh, 0, 0, 0, 1.73, 1.22, 0.64);
-      set(salvage("boot"), 0.49, 0, 0.48, 0.29, 0.34, 0.43, 0, -0.45);
-      break;
     default:
-      return;
+      return oakFurniture(kind);
   }
   return group;
 }
@@ -170,12 +148,12 @@ export class RoomGroups extends SceneGeometry {
         source = reclaimed(key, this.mood === "grim")!;
         this.models.set(key, source);
       }
-      const shelf = key === "table" || key === "lectern";
+      const shelf = key === "lectern";
       const frame = new THREE.Matrix4()
         .makeRotationY(shelf ? (wallYaw ?? yaw) : yaw)
         .setPosition(x, 0.004, z);
       if (shelf && wallYaw !== undefined) {
-        const shift = key === "table" ? 0.84 : 0.79;
+        const shift = 0.79;
         frame.setPosition(
           cell.x - Math.sin(wallYaw) * shift,
           0.004,
@@ -198,16 +176,12 @@ export class RoomGroups extends SceneGeometry {
         const g = child.geometry;
         let placement = frame;
         if (shelf && wallYaw === undefined) {
-          // Rest on the back, keeping the spine centred in its cell.
-          if (child.material === salvageMaterial)
-            placement = frame.clone().multiply(new THREE.Matrix4().makeTranslation(0.48, 0, -0.34));
-          else {
-            const box = g.boundingBox!;
-            placement = frame
-              .clone()
-              .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
-              .multiply(new THREE.Matrix4().makeTranslation(0, -box.max.y / 2, -box.min.z));
-          }
+          // Rest the cabinet on its back in an open bay.
+          const box = g.boundingBox!;
+          placement = frame
+            .clone()
+            .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
+            .multiply(new THREE.Matrix4().makeTranslation(0, -box.max.y / 2, -box.min.z));
         }
         bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
         const batch = child.material === salvageMaterial ? props : this;

@@ -845,7 +845,7 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
       material.roughness = THREE.MathUtils.clamp(material.roughness, 0.58, 0.72);
       material.metalness = Math.min(material.metalness, 0.04);
       material.envMapIntensity = Math.max(material.envMapIntensity, 0.6);
-      if (material.normalMap) material.normalScale.multiplyScalar(0.72);
+      if (material.normalMap) material.normalScale.multiplyScalar(1.35);
       material.userData.finish = "black fired ceramic with restrained glaze";
       material.userData.biomeSafe = true;
     },
@@ -896,9 +896,25 @@ function createUrn(materials: DungeonMaterials, variant: number): THREE.Group {
     new THREE.Vector2(0.24, 1.2),
     new THREE.Vector2(0.24, 1.31),
   ];
+  const bowl = new THREE.LatheGeometry(profile, 24);
+  // Wheel marks follow the pot's height rather than stretching the glaze
+  // between profile steps at the shoulder. Keep the seam at the back.
+  const uv = bowl.getAttribute("uv"),
+    points = bowl.getAttribute("position");
+  for (let i = 0; i < points.count; i++) {
+    const y = points.getY(i),
+      angle = uv.getX(i) * Math.PI * 2;
+    const ridge =
+      1 +
+      0.009 * Math.cos(46 * y + 0.32 * Math.sin(5 * angle)) +
+      0.006 * Math.sin(9 * angle + variant);
+    points.setXYZ(i, points.getX(i) * ridge, y, points.getZ(i) * ridge);
+    uv.setXY(i, uv.getX(i) * 2, y + 0.2 * variant);
+  }
+  bowl.computeVertexNormals();
   const body = addCarpentryMesh(
     vessel,
-    new THREE.LatheGeometry(profile, 12),
+    bowl,
     ceramic,
     `Urn ${suffix} faceted black ceramic lathed body`,
   );

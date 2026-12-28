@@ -314,10 +314,13 @@ export class FixedSceneEffects {
         Math.sin(elapsed * prop.animationSpeed + prop.animationPhase) * prop.swayAmplitude;
       if (Math.abs(deltaX) + Math.abs(deltaZ) >= 0.0001) {
         const targetYaw = Math.atan2(deltaX, deltaZ);
-        prop.mesh.rotation.y =
+        // Let the draught twist a hanging fitting a few degrees on its
+        // chain. Walking behind it should reveal its back.
+        const turn =
           prop.maxWallTurn !== undefined
-            ? clampBiomeSpriteYaw(prop.baseYaw, targetYaw, prop.maxWallTurn)
-            : targetYaw;
+            ? clampBiomeSpriteYaw(prop.baseYaw, targetYaw, prop.maxWallTurn) - prop.baseYaw
+            : Math.sin(targetYaw - prop.baseYaw);
+        prop.mesh.rotation.y = prop.baseYaw + turn * prop.swayAmplitude;
       }
     }
   }
