@@ -120,7 +120,7 @@ export class EscapeLight {
     data: Uint8ClampedArray,
   ) {
     this.flash = 0;
-    if (!gate?.userData.open) {
+    if (!gate?.userData.charged) {
       if (this.start >= 0) {
         this.start = -1;
         this.cell = -1;

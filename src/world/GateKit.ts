@@ -249,11 +249,11 @@ export function createGate(
         s = Math.sin(turn);
       // Each bow stays in its own lock, regardless of pickup order. The
       // staggered turns still follow the bolt sounds when the set is complete.
-      const scale = ease(seat, 0, 0.32);
+      const scale = seat ? 0.62 + 0.38 * ease(seat, 0, 0.32) : 0;
       const x = side * 0.54,
         y = i < 2 ? 2.02 : 1.1;
       const z =
-        0.54 + 0.91 * (1 - ease(seat, 0, 0.7)) + 0.036 * Math.sin(Math.PI * ease(seat, 0.7, 1));
+        0.54 + 0.34 * (1 - ease(seat, 0, 0.7)) + 0.036 * Math.sin(Math.PI * ease(seat, 0.7, 1));
       const pulse = calm
         ? 0
         : Math.max(0, 1 - Math.abs(age - 0.31) * 6, 1 - Math.abs(seat - 0.72) * 4);
@@ -287,6 +287,7 @@ export function createGate(
   pose(0, 0, false);
   root.userData.pose = pose;
   root.userData.travel = 0;
+  root.userData.access = 0;
   return { root, profile: { lightColor, beamColor: lightColor } };
 }
 
@@ -302,13 +303,24 @@ export function updateGate(
   keys?: ReadonlySet<KeyId>,
 ) {
   const data = root.userData;
-  const t = THREE.MathUtils.clamp(data.travel + (data.open ? dt : -dt), 0, 2.85);
+  // Passage and collision keep their gameplay clock even if a distant key
+  // is still flying. Near the threshold the bars must be out of the way.
+  data.access = THREE.MathUtils.clamp(data.access + (data.open ? dt : -dt), 0, 2.85);
+  data.charged = data.open && (!keys || keys.size === KEY_ORDER.length);
+  const distance = head ? Math.hypot(head.x - root.position.x, head.z - root.position.z) : Infinity;
+  const advance = data.charged || data.travel > 0 || distance < 12;
+  const t = data.open
+    ? Math.min(
+        data.access,
+        Math.max(data.travel + (advance ? dt : 0), data.access * (1 - ease(distance, 3, 12))),
+      )
+    : data.access;
   if (dt > 0 && head) data.look(dt, head, torch, calm, t);
   const seated: Float32Array = data.seated;
   let charge = 0;
   let changed = false;
   for (let i = 0; i < seated.length; i++) {
-    const found = data.open || keys?.has(KEY_ORDER[i]!);
+    const found = keys ? keys.has(KEY_ORDER[i]!) : data.open;
     const last = seated[i]!;
     seated[i] = found ? (calm ? 1 : Math.min(1, last + dt * 4)) : 0;
     if (last !== seated[i]) changed = true;
