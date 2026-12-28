@@ -3,6 +3,7 @@
  * Shell keeps DOM element refs; this module owns chip latch and dataset writes.
  */
 
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { TimedStatusChip } from "./TimedStatusChip";
 
 export interface PlayStatusChipElements {
@@ -70,6 +71,7 @@ export class PlayStatusHud {
   private lastSpare = -1;
   private lastSwarm: boolean | null = null;
   private lastPhoenix: boolean | null = null;
+  private lastAmmoLanguage = mapLanguage;
   private lastShotgunShells: number | null = null;
   private lastShotgunEquipped: boolean | null = null;
 
@@ -235,11 +237,13 @@ export class PlayStatusHud {
     const remaining = Math.max(0, Math.floor(shells));
     const equipped = held ?? (remaining > 0 || pumpSeconds > 0.0001);
     if (
+      this.lastAmmoLanguage === mapLanguage &&
       this.lastSpare === spare &&
       this.lastShotgunShells === remaining &&
       this.lastShotgunEquipped === equipped
     )
       return;
+    this.lastAmmoLanguage = mapLanguage;
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
     this.lastSpare = spare;
@@ -249,8 +253,13 @@ export class PlayStatusHud {
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
-      (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
-        (spare ? ", " + spare + " spare" : ""),
+      mapLanguage === "es"
+        ? (equipped ? remaining + " cartuchos cargados" : "Sin escopeta") +
+            ", " +
+            spare +
+            " de reserva"
+        : (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
+            (spare ? ", " + spare + " spare" : ""),
     );
   }
 

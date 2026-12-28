@@ -2114,6 +2114,10 @@ export class DungeonWorld {
     return this.powers.shotgun.shells;
   }
 
+  get shotgunLoadRemaining(): number {
+    return this.powers.shotgun.pumpSeconds > 0 ? 0 : this.powers.shotgun.load;
+  }
+
   get shotgunPumpRemaining(): number {
     return this.powers.shotgun.pumpSeconds;
   }

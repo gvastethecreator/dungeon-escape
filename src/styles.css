@@ -2372,7 +2372,7 @@ body {
 #shotgun-value:after {
   content: "/ " attr(data-spare);
   color: #dfc697;
-  font-size: 0.72em;
+  font-size: 0.89em;
   margin-left: 4px;
 }
 [data-shotgun="false"] #shotgun-value:before {

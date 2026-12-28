@@ -346,7 +346,9 @@ export class GameAudio {
   };
 
   shotgunKill(hits: number, big: boolean, last: boolean) {
-    if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
+    if (!this.context || this.muted || this.paused) return;
+    if (hits) this.rescueTone(this.context.currentTime + 0.073, big ? 154 : 195, 54, 0.17, 0.105);
+    this.playerLines.shotgun(this.context.currentTime, hits, big, last);
   }
 
   playerMoment(kind: Moment) {
@@ -654,16 +656,22 @@ export class GameAudio {
             pump.at - context.currentTime,
           );
       });
-      void this.ensureAssets(["shotgun-fire", "shotgun-last", "shotgun-shell", "shotgun-dry"]);
+      void this.ensureAssets([
+        "shotgun-fire",
+        "shotgun-last",
+        "shotgun-shell",
+        "shotgun-dry",
+        "step-carpet-a",
+        "step-carpet-b",
+      ]);
     }
   }
 
   private readonly sustained = new Set<TimedPower>();
 
-  // Cross the two-second warning once. A renewal rearms it and an early
-  // cancellation (such as a brand spent on contact) has its own impact.
   private torchSeconds = 0;
 
+  // A renewal rearms the warning. An early cancellation has its own impact.
   syncPower(kind: TimedPower, seconds: number): void {
     if (kind === "hand-torch") {
       const last = this.torchSeconds;
@@ -706,6 +714,8 @@ export class GameAudio {
   playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
     this.cancelFirstPump();
     this.playAsset("shotgun-fire");
+    if (this.context && !this.muted && !this.paused)
+      this.rescueTone(this.context.currentTime, 112, 37, 0.27, 0.18);
     if (!options.pump) return;
     this.playAsset(
       options.last ? "shotgun-last" : "shotgun-pump",
@@ -724,6 +734,12 @@ export class GameAudio {
       1,
       1.13,
     );
+  }
+
+  playReloadBeat(beat: "draw" | "align" | "seat") {
+    if (beat === "draw") this.playFootstep("carpet", 1.1);
+    else if (beat === "align") this.playAsset("shotgun-shell", undefined, 0.44);
+    else this.playAsset("shotgun-dry", undefined, 0.82);
   }
 
   playShotgunDry(_position: AudioPosition): void {

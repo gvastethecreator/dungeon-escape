@@ -4117,26 +4117,26 @@ function frame(now: number): void {
   const showingResults = mapResults.open;
   const inputFrame = playInput.update(delta);
   if (showingResults) return;
-  // Finish the barrel split on the player camera before the exit shot.
-  if (walk.active && !itemBreaks.breakAge) {
+  if (walk.active) {
     const running = !pause.open && !document.hidden && !!inputFrame;
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
+    const held = world.isShotgunEquipped ? "empty" : world.heldItem;
     if (stepSound && !shut) audio.playFootstep(slideFloor, 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (walk.final && !passage && t >= 0.2) passage = world.enterPassage();
     if (passage) {
-      playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
+      playView.runner.exit(passage.scene, t, reducedMotion, held);
       passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
       if (walk.final) world.updateSight(walk.camera);
       else {
         const projection = world.closePassage(t, reducedMotion, walk.camera);
-        playView.runner.enterGate(walk, projection, dt, world.heldItem);
+        playView.runner.enterGate(walk, projection, dt, held);
       }
     }
     if (!walk.final) {
@@ -4148,7 +4148,8 @@ function frame(now: number): void {
       fade.style.background = "#f5fbff";
       fade.style.opacity = String(cover);
     }
-    itemBreaks.frame(running ? delta : 0, world, false, true);
+    itemBreaks.frame(dt, world, false, true);
+    playView.breakShotgun(walk.camera, itemBreaks.breakAge, dt, reducedMotion);
     itemBreaks.present(passage?.scene ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
@@ -4360,7 +4361,7 @@ function frame(now: number): void {
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,
     shotgunBreakAge: jam ? itemBreaks.breakAge : 0,
-    shotgunShells: world.shotgunShells,
+    shotgunLoadRemaining: jam ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,

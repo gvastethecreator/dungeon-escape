@@ -49,7 +49,7 @@ export interface PlayViewFrame {
   /** Brightness of the lantern in this frame. */
   lantern: number;
   shotgunEquipped: boolean;
-  shotgunShells: number;
+  shotgunLoadRemaining: number;
   shotgunBreakAge: number;
   shotgunWarmth: number;
   shotgunWall: number;
@@ -115,6 +115,11 @@ export class PlayView {
   get shellPort() {
     return this.shotgun.shellPort;
   }
+  breakShotgun(camera: THREE.Camera, age: number, dt: number, reduced: boolean) {
+    this.shotgun.setVisible(age > 0);
+    if (age > 0) this.shotgun.update(dt, age, this.motion, 0, 0, 0, reduced, 0, 1, age, 0, camera);
+  }
+
   drawShotgun() {
     this.shotgun.draw();
   }
@@ -239,7 +244,7 @@ export class PlayView {
         seconds,
         this.motion,
         frame.shotgunPumpRemaining,
-        frame.shotgunShells === 0,
+        frame.shotgunLoadRemaining,
         frame.shotgunWall,
         frame.reducedMotion,
         frame.shotgunWarmth,

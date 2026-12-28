@@ -101,8 +101,7 @@ button.pause-settings-back,
 .break-line {
   font-size: var(--type-label);
 }
-#shotgun-value:not([data-spare="0"]):after,
-[data-shotgun="false"] #shotgun-value:not([data-spare="0"]):after {
+#shotgun-value:after {
   font-size: var(--type-small);
 }
 .end-overlay[data-end="dead"] .end-card h1 {

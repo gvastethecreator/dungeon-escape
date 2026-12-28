@@ -236,6 +236,11 @@ describe("StaticDungeonScene", () => {
         biome: moodId,
       });
       const handles = staticScene.build(dungeon, getDungeonMood(moodId), 0.6);
+      const boxes = handles.pickups.filter((p) => p.kind === "shell-box");
+      expect(boxes.length).toBeGreaterThanOrEqual(2);
+      expect(
+        boxes.every((box) => !box.available && handles.chests.some((c) => c.ammunition === box)),
+      ).toBe(true);
       const biomeSpriteNodes: THREE.Object3D[] = [];
       group.traverse((object) => {
         if (object.userData.biomeSpriteDecor) biomeSpriteNodes.push(object);
