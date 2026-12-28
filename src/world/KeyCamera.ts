@@ -12,6 +12,9 @@ export class KeyCamera {
   private readonly trim = document.createElement("div");
   private readonly aim = new T.Vector3();
   private readonly threat = new T.Vector3();
+  private readonly lampPosition = new T.Vector3();
+  private readonly lampColor = new T.Color();
+  private lamp?: T.PointLight;
   private next = 0;
   private live = false;
   private obscuredUntil = 0;
@@ -78,6 +81,9 @@ export class KeyCamera {
       if (o.userData.tunnel) o.traverse(include);
     });
     const floor = world.getActiveFloorRuntime();
+    this.lamp = floor?.root.children.find(
+      (o): o is T.PointLight => o instanceof T.PointLight && o.layers.isEnabled(0),
+    );
     if (floor) {
       for (const door of floor.doors) door.root.traverse(include);
       for (const frame of floor.doorBatchRoots) frame.traverse(include);
@@ -152,12 +158,33 @@ export class KeyCamera {
     // view updates the entire scene once immediately afterwards.
     const update = scene.matrixWorldAutoUpdate;
     flight.pickup!.object.updateWorldMatrix(true, true);
+    // The real light pool follows the player. Borrow one slot just for the
+    // inset so the moving key still lights the walls far from the player.
+    const lamp = this.lamp,
+      intensity = lamp?.intensity,
+      range = lamp?.distance;
+    if (lamp) {
+      this.lampPosition.copy(lamp.position);
+      this.lampColor.copy(lamp.color);
+      lamp.position.copy(point).lerp(eye, 0.28);
+      lamp.color.copy(flight.pickup!.keySignal!.light.color);
+      lamp.intensity = 3.4;
+      lamp.distance = 5.6;
+      lamp.updateMatrixWorld();
+    }
     try {
       scene.matrixWorldAutoUpdate = false;
       world.updateSight(this.lens);
       renderer.setRenderTarget(this.target);
       renderer.render(scene, this.lens);
     } finally {
+      if (lamp) {
+        lamp.position.copy(this.lampPosition);
+        lamp.color.copy(this.lampColor);
+        lamp.intensity = intensity!;
+        lamp.distance = range!;
+        lamp.updateMatrixWorld();
+      }
       scene.matrixWorldAutoUpdate = update;
       renderer.setRenderTarget(previous);
     }
