@@ -15,7 +15,7 @@ export function prepareFluidMaterial(material: THREE.MeshStandardMaterial, energ
   tagOwnedMaterialTextures(material, [ambient]);
 }
 
-export const machineOil = { dark: 0x110e16, bright: 0x657598, bone: 0x9e7a44, mist: 0x535c84 };
+export const machineOil = { dark: 0x110e16, bright: 0x283656, bone: 0x9e7a44, mist: 0x27314d };
 const capacity = 576;
 const rim = 24;
 const fans = [rim, 10, 8, 10, 8];
@@ -41,6 +41,7 @@ function mark() {
     radius: 0,
     pigment: 0,
     primary: false,
+    transmission: 1,
     nextUpdate: 0,
     priority: 0,
     angle: NaN,
@@ -193,31 +194,40 @@ export class ImpactStains {
     // Consolidate coalescing drops only on the same rigid face. Do not
     // reset their spread or lift a dry stain off the surface.
     const packed = this.cursor >= capacity;
-    if (!primary || packed) {
-      const start = primary ? 0 : Math.max(0, this.cursor - 36);
-      for (let k = this.cursor - 1; k >= start; k--) {
-        const old = this.marks[k]!;
-        if (
-          old.age >= old.life ||
-          old.water ||
-          old.support !== support ||
-          old.normal.dot(n) < 0.999
-        )
-          continue;
-        if (!primary && (old.pigment !== color || old.radius < r * 0.86)) continue;
-        if (old.center.distanceToSquared(p) > (old.radius * (primary ? 0.98 : 0.52)) ** 2) continue;
-        if (primary) {
-          old.color.lerp(this.ink.setHex(color), 0.9);
-          old.pigment = color;
-        }
-        if (old.age > 2.9) old.age = 2.9;
-        old.nextUpdate = 0;
-        return;
+    // Keep the receiver visible through successive layers. Estimate the
+    // fraction already wet using only coplanar prints on this rigid face.
+    let coverage = 0;
+    const start = support || (packed && primary) ? 0 : Math.max(0, this.cursor - 48);
+    for (let k = this.cursor - 1; k >= start; k--) {
+      const old = this.marks[k]!;
+      if (old.age >= old.life || old.water || old.support !== support || old.normal.dot(n) < 0.999)
+        continue;
+      const distance = old.center.distanceToSquared(p);
+      if (distance > (old.radius + r) ** 2) continue;
+      const gap =
+        (old.center.x - p.x) * n.x + (old.center.y - p.y) * n.y + (old.center.z - p.z) * n.z;
+      if (Math.abs(gap) > 0.014) continue;
+      if (old.pigment === color)
+        coverage +=
+          Math.min(1, (old.radius * old.radius) / (r * r)) * (1 - distance / (old.radius + r) ** 2);
+      if (primary && !packed) continue;
+      if (!primary && (old.pigment !== color || old.radius < r * 0.86)) continue;
+      if (distance > (old.radius * (primary ? 0.98 : 0.52)) ** 2) continue;
+      if (primary) {
+        old.transmission = 1;
+        old.color.lerp(this.ink.setHex(color), 0.9);
+        old.pigment = color;
       }
+      if (old.age > 2.9) old.age = 2.9;
+      old.nextUpdate = 0;
+      return;
     }
     const m = this.reserve(primary);
     if (!m) return;
     m.radius = r;
+    m.transmission = 1 / (1 + 1.45 * coverage * (1 + coverage));
+    // The fresh wet edge stays distinct even on a dry print.
+    if (primary) m.transmission = Math.max(m.transmission, support ? 0.24 : 0.53);
     m.primary = primary;
     m.pigment = color;
     m.nextUpdate = 0;
@@ -239,7 +249,7 @@ export class ImpactStains {
     m.color.setHex(color);
     // Keep the transmitted red at the rim. Deeper pools absorb it.
     if (m.color.r > m.color.g * 5 && m.color.r > m.color.b * 4)
-      m.color.multiply(this.ink.setRGB(0.56, 1.8, 1.35));
+      m.color.multiply(this.ink.setRGB(0.47, 2.1, 1.8));
     // u cross v = receiver normal. On a wall, v is always up.
     const a = v.dot(m.u),
       b = v.dot(m.v);
@@ -350,15 +360,18 @@ export class ImpactStains {
           m.shape[outer] = clamp(r * u, left, right);
           m.shape[outer + 1] = clamp(r * h, low, high);
           m.shape[outer + 2] = 0;
-          m.shape[outer + 3] = Math.max(0, 0.71 * dy - 0.7 * dx) ** 5;
-          u *= 0.915;
-          h *= 0.915;
+          const ridge = 0.5 + 0.5 * Math.sin(t * 5 + seed * 41);
+          const width = 0.068 + 0.18 * ridge;
+          const slope = 0.77 * (s * dx + c * dy) - 0.64 * (c * dx - s * dy);
+          m.shape[outer + 3] = (0.24 + 0.76 * ridge) * (slope > 0 ? slope ** 2 : 0.38 * slope ** 4);
+          u *= 1 - width;
+          h *= 1 - width;
         }
         const y = clamp(r * h, low, high);
         m.shape[k++] = clamp(r * u, left, right);
         m.shape[k++] = y;
         m.shape[k++] = Math.max(low - y, fall);
-        m.shape[k++] = q < 0 || f === 0 ? 0 : 0.38 * Math.max(0, dy * 0.71 - dx * 0.7) ** 8;
+        m.shape[k++] = q < 0 || f === 0 ? 0 : 0.69 * Math.max(0, dy * 0.71 - dx * 0.7) ** 5;
       }
       if (!f) k += rim * 4;
     }
@@ -408,9 +421,13 @@ export class ImpactStains {
         : 0.38 + 0.45 * smooth(age, 0, 0.09) + 0.17 * smooth(age, 0.09, 1.35);
       const run = smooth(age, 0.04, 2.9);
       const wet = 1 - smooth(age, 0.45, 6);
-      const alpha = water ? 0.68 * (1 - f) ** 2 : m.primary ? 0.68 : 0.48;
-      const edgeScale = (0.36 * wet) / Math.max(0.015, m.radius);
       const oil = m.pigment === machineOil.bright || m.pigment === machineOil.dark;
+      const alpha = water
+        ? 0.68 * (1 - f) ** 2
+        : (m.primary ? (oil ? 0.88 : 0.64) : 0.47) * (m.support ? 0.7 : 1) * m.transmission;
+      const edgeScale = (0.36 * wet) / Math.max(0.015, m.radius);
+      const fresh = 1 - smooth(age, 0.6, 1.55);
+      const shineGain = oil ? 1.18 + 0.54 * fresh : 0.13 + 0.39 * fresh;
       const shape = m.shape;
       for (let i = 0; i < stride; i++) {
         const k = i * 4;
@@ -435,7 +452,7 @@ export class ImpactStains {
         );
         const edge = wet * lip;
         const value = (n.y > 0.7 ? 0.038 : 0.062) + wet * (oil ? 0.105 : 0.167) + edge * 0.21;
-        const shine = edge * (oil ? 0.16 : 0.034);
+        const shine = edge * shineGain;
         this.colors.setXYZW(
           count++,
           color.r * value + shine * 0.78,
@@ -445,7 +462,11 @@ export class ImpactStains {
             ? alpha
             : water
               ? alpha * 0.23
-              : alpha * ((i <= rim ? 0.67 : i <= 2 * rim ? 0.36 : 0.68) + 0.24 * lip),
+              : Math.min(
+                  0.9,
+                  alpha * (i <= rim ? 0.72 : i <= 2 * rim ? 0.39 : 0.79) +
+                    (m.primary ? 0.62 : 0.29) * edge,
+                ),
         );
       }
     }

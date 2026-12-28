@@ -284,7 +284,7 @@ export class ShotgunBlastVfx {
       z = axis.x || axis.z ? axis.z / length : 1;
 
     const burst = count >= 18;
-    if (burst && first === 0) {
+    if (burst && first === 0 && stuff !== oil) {
       for (let i = 0; i < Math.min(14, count / 5); i++) {
         const fan = (this.random() - 0.5) * 7;
         dir.set(2 * x - fan * z, (this.random() - 0.32) * 5, 2 * z + fan * x);
@@ -302,7 +302,7 @@ export class ShotgunBlastVfx {
     for (let i = first; i < until; i++) {
       const jet = burst && i % 6 === 0;
       const rope = !impact && i % 4 === 0;
-      const viscous = stuff === slime || stuff === sap;
+      const viscous = stuff === slime || stuff === sap || stuff === oil;
       const heavy = !impact && i % 5 === 1;
       const fan = jet
         ? (this.random() - 0.5) * (i === 0 ? 0.96 : 5.4)
@@ -324,10 +324,6 @@ export class ShotgunBlastVfx {
         (rope || heavy ? 0.112 : 0.047) * (0.68 + this.random() * 0.72) * (viscous ? 1.42 : 1);
       const color =
         i === 0 || (i % 3 === 0 && i % 4 !== 2) || i % 5 === 1 ? stuff.bright : stuff.dark;
-      if (stuff === oil && i % 3 === 2) {
-        this.emit("ember", at, dir, 0.025, stuff.mist, 0.23 + this.random() * 0.25);
-        continue;
-      }
       if ((stuff === dust && i % 3 === 1) || (stuff === sap && i % 4 === 3)) {
         this.stoneChip(at, dir, thick, i % 2 ? stuff.bone : color, 0, room);
         continue;
@@ -837,7 +833,8 @@ export class ShotgunBlastVfx {
       }
       const side = impacts.length === 1 ? 0.16 : bodies % 3 === 1 ? -1 : bodies % 3 === 2 ? 1 : 0.1;
       // The short radial burst comes from the impact itself, even on a far hit.
-      if (!reduced && bodies <= 3) this.puff(impact, 5, close ? 0.24 : 0.38, 0, stuff.bright);
+      if (!reduced && bodies <= 3 && stuff !== oil)
+        this.puff(impact, 5, close ? 0.24 : 0.38, 0, stuff.bright);
       if (impact.actor && room) {
         const kind = media.indexOf(stuff);
         const launch = this.impactAxis
