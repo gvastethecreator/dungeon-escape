@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { projectBoxUvs, studGeometry } from "./ObjectGeometryKit";
 import type { RoomMotes } from "./RoomMotes";
+import { hoist } from "./IronFoundry";
 import type { WallBays } from "./WallBays";
 
 const rivet = studGeometry(0.054);
@@ -85,6 +86,7 @@ export function ironTruss(b: WallBays, h: number, width: number) {
     for (const z of [-0.185, 0.185])
       for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
   }
+  if (width > 4) hoist(b, h, 1.32 - half);
   coalBasket(b, h, Math.min(width - 1.3, 1.54));
 }
 
@@ -150,20 +152,20 @@ export function furnaceSparks(
   const phase = (t + Math.abs(x * 0.71 + z * 0.29)) % (high ? 3.4 : 2.6);
   const s = Math.sin(yaw),
     c = Math.cos(yaw);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 4; i++) {
     const age = phase - i * 0.071;
     if (age <= 0 || age >= 1.03) continue;
     const across = 0.49 * Math.sin(x + i * 8.1) + age * 0.12 * Math.sin(i + age * 5);
     const reach = high ? 0.15 * Math.sin(4 * age + i) : 0.32 + 0.47 * Math.sin(2.62 * age);
     const h = high ? y - 0.012 - 1.66 * age * age : 1.08 + age * (0.96 + 0.071 * i);
-    const width = (0.009 + 0.005 * Math.cos(i)) * Math.sin(age * 3);
+    const width = (0.006 + 0.003 * Math.cos(i)) * Math.sin(age * 3);
     motes.add(
       "ember",
       x + c * across + s * reach,
       h,
       z - s * across + c * reach,
       width,
-      width * (high ? 4 : 2.1),
+      width * (high ? 2.65 : 1.62),
       yaw,
       1.49,
       i % 3 ? 0xff9238 : 0xffde84,

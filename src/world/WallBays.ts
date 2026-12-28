@@ -6,14 +6,16 @@ import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import { CrystalFaces, fault, geode } from "./ObsidianVeins";
+import { lineFoundry, RolledIron } from "./IronFoundry";
 import { furnace, ironTruss, suspendedBasket } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
 // the hot surfaces in one draw separate from the torch-lit structure.
 export class WallBays {
-  readonly shell = new SceneGeometry();
+  readonly shell: SceneGeometry;
   readonly glow: SceneGeometry;
   constructor(iron: boolean) {
+    this.shell = iron ? new RolledIron() : new SceneGeometry();
     this.glow = iron ? new SceneGeometry() : new CrystalFaces();
   }
   readonly frame = new THREE.Matrix4();
@@ -230,6 +232,7 @@ export function dressBays(
       roof(x, z, Math.atan2(outDx, outDy), tile, dungeon.seedHash);
     }
   }
+  if (iron) lineFoundry(bays, floor);
   effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
   effects.batch(
     bays.glow,
