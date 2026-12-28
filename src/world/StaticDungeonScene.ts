@@ -11,8 +11,9 @@ import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
-import { addRelicSignal, ancientItemModel, isAncientItem } from "./AncientItems";
+import { abandonedHeartModel, addRelicSignal, ancientItemModel, isAncientItem } from "./AncientItems";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
+import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
 import { roomLight } from "../systems/LivingLight";
@@ -822,6 +823,8 @@ export class StaticDungeonScene {
       // silently lowers the fire/light budget.
       yield;
       yield* this.addLightProps(dungeon, soot, floorBuild.plan);
+      const heart = heartSeat(dungeon, keyPlacements, floorBuild.occupancy);
+      this.reserveObjectiveClearanceCell(heart);
       yield;
       yield* this.addDoorsAndRoomProps(dungeon, floorBuild, floorBuild.plan);
       yield;
@@ -855,6 +858,7 @@ export class StaticDungeonScene {
         dungeon,
         keyPlacements,
         floorBuild.plan,
+        heart,
       );
       yield;
       yield* this.addAtmosphereProps(dungeon, floorBuild.plan);
@@ -4068,6 +4072,7 @@ export class StaticDungeonScene {
     dungeon: DungeonData,
     keyPlacements: readonly KeyPlacement[],
     floorPlan: ResidentDungeonFloorPlan,
+    heart: GridCell,
   ): Generator<void, () => void> {
     const runtime = this.requireCurrentResidentFloor("Static objective registration");
     const rankedRooms = dungeon.rooms
@@ -4193,6 +4198,8 @@ export class StaticDungeonScene {
     // Rank-scaled free loot + health: harder biomes get more recoverability
     // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
+    const reward = loot.freePickups.find((pickup) => pickup.source === "abandoned-heart")!;
+    this.addFloorPickup(dungeon, heart, "resolve", reward.id, true);
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     for (const [index, depth] of loot.healthDepths.entries()) {
       placeChest("resolve", depth, 29, loot.healthChestIds[index]);
@@ -4509,26 +4516,37 @@ export class StaticDungeonScene {
     cell: GridCell,
     rewardKind: ChestRewardKind | Supply,
     stableId?: string,
+    abandonedHeart = false,
   ): void {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
-    const item = isSupply(rewardKind)
+    const item = abandonedHeart ? abandonedHeartModel() : isSupply(rewardKind)
       ? ancientItemModel(rewardKind)
       : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;
     if (stableId) item.userData.catalogKey = stableId;
-    const rewardScale = isSupply(rewardKind) ? 1 : this.rewardScaleForKind(rewardKind);
+    const rewardScale = abandonedHeart
+      ? 1.65
+      : isSupply(rewardKind)
+        ? 1
+        : this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
     // The shotgun stand extends down from the pickup origin.
-    const baseY =
-      rewardKind === "shotgun" ? 0.955 * rewardScale : rewardKind === "resolve" ? 0.42 : 0.48;
+    const baseY = abandonedHeart
+      ? 0.86
+      : rewardKind === "shotgun"
+        ? 0.955 * rewardScale
+        : rewardKind === "resolve"
+          ? 0.42
+          : 0.48;
     item.position.set(world.x, baseY, world.z);
     item.scale.copy(baseScale);
     setPickupDormant(item, false);
     const reward: StaticPickupActor = {
       floorIndex: runtime.floorIndex,
+      abandonedHeart,
       id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:pickup:${cell.x},${cell.y}`,
       kind: rewardKind,
       object: item,

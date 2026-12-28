@@ -52,6 +52,15 @@ export function ancientItemModel(kind: AncientItem) {
   return root;
 }
 
+// One living heart per map. Reuse the prepared anatomy and its atlas.
+export function abandonedHeartModel() {
+  const root = ancientItemModel("resolve");
+  const heart = root.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  heart.material.color.setHex(0xff6456);
+  heart.material.emissive.setHex(0xa91418);
+  return root;
+}
+
 // Keep one real shard resident so WebGPU retains the pipeline between breaks.
 export function ancientBreakSample() {
   const shard = instance("resolve", "resolve-piece-1");

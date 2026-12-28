@@ -79,7 +79,7 @@ describe("HazardTraversal", () => {
       airborne: false,
       immune: false,
     });
-    expect(contact.effect.damage).toBe(HAZARD_TOXIN_DAMAGE);
+    expect(contact.effect.damage).toBe(0);
     expect(contact.clocks.toxinRemaining).toBeGreaterThan(0);
 
     const residue = tickHazardTraversal(contact.clocks, {

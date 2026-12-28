@@ -114,12 +114,14 @@ describe("local dungeon continue save", () => {
         oil: false,
         firstChest: "first",
         bitten: ["chest"],
-        collected: ["shell"],
+        collected: ["shell", "floor:0:pickup:abandoned-heart:0"],
       },
     });
-    expect(writeLocalRunSave(state(), storage, 5678, payload)).toBe(true);
+    const run = state({ resolve: 110, maxHearts: 6 });
+    expect(writeLocalRunSave(run, storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
     expect(loaded?.version).toBe(LOCAL_RUN_SAVE_VERSION);
+    expect(loaded?.state).toEqual(run);
     expect(loaded?.resume).toEqual(payload);
     expect(canContinueLocalRun(loaded)).toBe(true);
   });

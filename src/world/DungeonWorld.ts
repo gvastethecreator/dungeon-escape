@@ -3,6 +3,7 @@ import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
+import { FLASK_HEAL } from "../game/Hearts";
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
@@ -229,6 +230,7 @@ export interface WorldUpdate {
   gateOpen: boolean;
   gateCharged: boolean;
   resolveGain: number;
+  heartFound?: boolean;
   damage: number;
   enemySounds: readonly EnemySound[];
   damageSource: {
@@ -1069,6 +1071,7 @@ export class DungeonWorld {
     }
     this.dashStartedInput = false;
     let resolveGain = 0;
+    let heartFound = false;
     let collectedKeyId: KeyId | null = null;
     this.enemySounds.length = 0;
     this.collectedKeyIdsScratch.length = 0;
@@ -1140,10 +1143,14 @@ export class DungeonWorld {
       });
     }
     const sampledSurfaceEffect =
-      this.activeFloorRuntime?.hazardTileSystem?.sample(delta, player, {
-        airborne: this.playerAirborne,
-        immune: isMobilityBoostOn(this.powers),
-      }) ?? this.idleHazardSurface;
+      this.activeFloorRuntime?.hazardTileSystem?.sample(
+        delta * biomeEvent.hazardDamageScale,
+        player,
+        {
+          airborne: this.playerAirborne,
+          immune: isMobilityBoostOn(this.powers),
+        },
+      ) ?? this.idleHazardSurface;
     const surfaceEffect: HazardSurfaceEffect = composeHazardWithBiomeEvent(
       sampledSurfaceEffect,
       biomeEvent,
@@ -1579,7 +1586,8 @@ export class DungeonWorld {
           collectedPickup.route = route;
         }
         if (pickup.kind === "resolve") {
-          resolveGain += 28;
+          heartFound ||= !!pickup.abandonedHeart;
+          resolveGain += FLASK_HEAL;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
           if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
           if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
@@ -1687,6 +1695,7 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
+    out.heartFound = heartFound;
     out.damage = damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;

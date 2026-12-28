@@ -330,7 +330,7 @@ describe("PlayRuntime", () => {
       "restoreRuntimeProgress:38:8:4:4:7",
     ]);
     expect(state).toMatchObject({
-      resolve: 62,
+      resolve: 60,
       runMode: "playing",
       quest: { foundKeyIds: ["bone", "eye"], isRunning: true },
     });
@@ -354,15 +354,15 @@ describe("PlayRuntime", () => {
 
     expect(world.calls).toEqual(["restoreSession:crown", "restoreRuntimeProgress:27:0:0:4:7"]);
     expect(state).toMatchObject({
-      resolve: 38,
+      resolve: 40,
       quest: { foundKeyIds: ["crown"], isRunning: true },
     });
   });
 
-  test("a bite costs twelve, stopping at one without spending the egg", () => {
+  test("a bite costs half a heart, sparing the last half without spending the egg", () => {
     const { runtime, world } = createRuntime();
-    runtime.load({ dungeon, mood, resolve: 18 });
-    for (const hp of [6, 1, 1]) {
+    runtime.load({ dungeon, mood, resolve: 30 });
+    for (const hp of [20, 10, 10]) {
       world.updates.push(worldUpdate({ chestBite: true, phoenixCharges: 1 }));
       const step = runtime.step({
         delta: 0.016,

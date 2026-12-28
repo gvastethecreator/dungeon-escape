@@ -1,3 +1,4 @@
+import { HEART, HALF_HEART, START_HEARTS, validHeartCount, heartLabel } from "../game/Hearts";
 import {
   CONTENT_VERSION,
   createInitialRun,
@@ -25,6 +26,7 @@ export type DungeonDomainState = DungeonParams & {
   exploredCells: number;
   exitReached: boolean;
   resolve: number;
+  maxHearts: number;
   foundKeyIds: string[];
   gateOpen: boolean;
   runMode: DungeonRunMode;
@@ -52,7 +54,7 @@ export type FullSurfaceProjection = SurfaceProjection & {
 
 type DungeonSessionFields = Pick<
   DungeonDomainState,
-  "resolve" | "foundKeyIds" | "gateOpen" | "runMode" | "exitReached"
+  "resolve" | "maxHearts" | "foundKeyIds" | "gateOpen" | "runMode" | "exitReached"
 >;
 
 function asObject(payload: unknown): Record<string, unknown> | null {
@@ -87,6 +89,7 @@ function createDungeonState(seed: string): DungeonDomainState {
     exploredCells: 0,
     exitReached: false,
     resolve: 100,
+    maxHearts: START_HEARTS,
     foundKeyIds: [],
     gateOpen: false,
     runMode: "playing",
@@ -100,8 +103,16 @@ function readDungeonSession(
   fallback?: DungeonSessionFields,
 ): { ok: true; value: DungeonSessionFields } | { ok: false; message: string } {
   const resolve = body.resolve ?? fallback?.resolve;
-  if (typeof resolve !== "number" || !Number.isInteger(resolve) || resolve < 0 || resolve > 100) {
-    return { ok: false, message: "resolve must be an integer from 0 to 100" };
+  const maxHearts = body.maxHearts === undefined ? START_HEARTS : body.maxHearts;
+  if (
+    !validHeartCount(maxHearts) ||
+    typeof resolve !== "number" ||
+    !Number.isInteger(resolve) ||
+    resolve < 0 ||
+    resolve > maxHearts * HEART ||
+    (body.maxHearts !== undefined && resolve % HALF_HEART !== 0)
+  ) {
+    return { ok: false, message: "Invalid heart count or health" };
   }
   const rawFoundKeyIds = body.foundKeyIds ?? fallback?.foundKeyIds;
   if (!Array.isArray(rawFoundKeyIds)) return { ok: false, message: "foundKeyIds must be an array" };
@@ -130,7 +141,7 @@ function readDungeonSession(
   if (exitReached !== (runMode === "won") || (runMode === "won" && !gateOpen)) {
     return { ok: false, message: "exitReached and runMode are inconsistent" };
   }
-  return { ok: true, value: { resolve, foundKeyIds, gateOpen, runMode, exitReached } };
+  return { ok: true, value: { resolve, maxHearts, foundKeyIds, gateOpen, runMode, exitReached } };
 }
 
 function fail(run: FullRunSnapshot, message: string): ExecuteResult {
@@ -209,6 +220,7 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
           exploredCells: 0,
           exitReached: false,
           resolve: 100,
+          maxHearts: START_HEARTS,
           foundKeyIds: [],
           gateOpen: false,
           runMode: "playing",
@@ -309,6 +321,7 @@ export function executeSim(run: FullRunSnapshot, command: GameCommand): ExecuteR
       const session = readDungeonSession(
         {
           resolve: body.resolve ?? 100,
+          maxHearts: body.maxHearts,
           foundKeyIds: body.foundKeyIds ?? [],
           gateOpen: body.gateOpen ?? false,
           runMode: body.runMode ?? (body.exitReached ? "won" : "playing"),
@@ -364,6 +377,7 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       exploredCells: state.exploredCells,
       exitReached: state.exitReached,
       resolve: state.resolve,
+      maxHearts: state.maxHearts,
       foundKeyIds: state.foundKeyIds.join(","),
       gateOpen: state.gateOpen,
       runMode: state.runMode,
@@ -376,7 +390,7 @@ export function projectSurfaceFull(run: FullRunSnapshot): FullSurfaceProjection 
       `Room ${state.minRoomSize}–${state.maxRoomSize} · corridor r${state.corridorRadius} · pad ${state.roomPadding}`,
       `Decor ${state.decorDensity}% · enemies ${state.enemyDensity}% · light ${state.lightLevel}%`,
       `Explored ${state.exploredCells} · threat ${state.threat} · ${state.engineMode}`,
-      `Health ${state.resolve} · keys ${state.foundKeyIds.length}/${DUNGEON_KEY_IDS.length} · ${state.runMode}`,
+      `${heartLabel(state.resolve, state.maxHearts, false)} · keys ${state.foundKeyIds.length}/${DUNGEON_KEY_IDS.length} · ${state.runMode}`,
       state.gateOpen ? "Gate keys bound" : "Gate keys pending",
     ],
   };

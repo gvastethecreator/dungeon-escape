@@ -115,7 +115,12 @@ export class ItemMotion {
     this.announced = false;
     this.urgency = 0;
     const kind = p?.kind ?? "hand-torch";
-    this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
+    this.full =
+      !!p?.abandonedHeart ||
+      !!take.chest ||
+      kind === "key" ||
+      kind === "shotgun" ||
+      !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
     this.seen.add(kind);
     if (p?.keySignal) {
@@ -234,14 +239,15 @@ export class ItemMotion {
     // With a live aim, clear the firing lane as a threat closes. Keep the
     // same pickup timing and let a real shot interrupt the inspection.
     if (aim && take.brief) this.urgency = reduced ? 1 : Math.min(1, this.urgency + delta * 9);
+    const heart = p?.abandonedHeart && !reduced;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     // The sun finishes where the active blessing begins, above the left hand.
-    const across = sun
+    const across = heart ? -1.04 * pull : sun
       ? -this.aspect * 0.24 * pull
       : toHand
         ? 0.65 * pull
         : 0.16 * Math.sin(Math.PI * pull);
-    const drop = sun ? 0.164 * pull : 1.48 * pull * pull;
+    const drop = sun ? 0.164 * pull : (heart ? 0.78 : 1.48) * pull * pull;
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
@@ -276,7 +282,7 @@ export class ItemMotion {
     body.rotateZ(catchBeat * 0.26);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * (sun ? 0.54 - 0.25 * pull : (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat))) / this.height,
+      (distance * half * (heart ? 0.4*(1+0.12*Math.pow(Math.max(0,Math.sin(t*12)),3)-0.84*pull) : sun ? 0.54 - 0.25 * pull : (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat))) / this.height,
       arrival,
     );
     const parent = body.parent;

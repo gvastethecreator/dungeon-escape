@@ -9,6 +9,7 @@ export interface RunSessionSource {
   readonly seed: string;
   readonly floor?: number;
   readonly resolve: number;
+  readonly maxHearts?: number;
   readonly foundKeyIds: readonly KeyId[];
   readonly gateOpen: boolean;
   readonly runMode: RunMode;
@@ -130,6 +131,7 @@ export function planRunResumeRestore(
 ): RunResumeActivationPlan {
   const persistedSession: PersistedRunSession = {
     resolve: domain.resolve,
+    maxHearts: domain.maxHearts,
     foundKeyIds: [...domain.foundKeyIds],
     gateOpen: domain.gateOpen,
     runMode: domain.runMode,

@@ -2196,7 +2196,8 @@ function applyCameraSettings(): void {
 }
 
 function updateResolve(): void {
-  showResolve(playRuntime.state().resolve);
+  const { resolve, maxHearts } = playRuntime.state();
+  showResolve(resolve, maxHearts);
 }
 
 function updateObjective(): void {
@@ -3908,7 +3909,11 @@ function stepRun(
       const kind = held.pickup?.kind ?? "hand-torch";
       const key = held.pickup?.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
-      else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
+      else if (kind === "resolve")
+        showPickupFeedback(RELICS.resolve[0], {
+          restoreResolve: true,
+          heartFound: held.pickup?.abandonedHeart,
+        });
       else if (kind !== "key") {
         const row = pickupSessionEffects(kind)?.pickup;
         if (row) showPickupFeedback(row.label, row);
@@ -3926,7 +3931,8 @@ function stepRun(
     }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
-    if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if ((spent === "resolve" && !worldUpdate.heartFound) || spent === "annihilation-pulse")
+      itemBreaks.queue(spent);
     if (itemBreaks.ancient) {
       // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
@@ -4011,7 +4017,7 @@ function stepRun(
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
-    if (effects.playEnemyHit || effects.phoenixRevive) {
+    if (effects.playEnemyHit || effects.phoenixRevive || effects.pickup?.restoreResolve) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
     }
     applyPlayStepPresentation(
@@ -4334,7 +4340,12 @@ function frame(now: number): void {
   }
   if (simulationActive && document.visibilityState === "visible") {
     steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
-    if (endings.death.running) return;
+    if (endings.death.running) {
+      // Freeze the world without the old live row behind the final break.
+      heart.mount.mesh.visible = false;
+      povPost.render(renderer, scene, camera);
+      return;
+    }
   }
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);

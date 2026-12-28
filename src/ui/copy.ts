@@ -14,13 +14,14 @@ import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
 import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
+import { HEART } from "../game/Hearts";
 import { PHOENIX_REVIVE_RESOLVE } from "../game/PhoenixEgg";
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
 const spanishLoot = {
-  flask: "Corazón abandonado",
+  flask: "Frasco de sangre",
   "time-freeze": "Reloj de hielo",
   "luminous-ward": "Bendición del sol",
   "cull-brand": "Espejo agrietado",
@@ -88,6 +89,14 @@ export const COPY = {
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
+    get abandonedHeart() {
+      return mapLanguage === "es" ? "Corazón abandonado" : "Abandoned Heart";
+    },
+    get permanentHeart() {
+      return mapLanguage === "es"
+        ? "+1 corazón permanente · Te cura"
+        : "+1 permanent heart · Heals you";
+    },
     timeFreeze: RELICS["time-freeze"][0],
     luminousWard: RELICS["luminous-ward"][0],
     annihilationPulse: RELICS["annihilation-pulse"][0],
@@ -170,7 +179,12 @@ export const COPY = {
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
     shotgun: "Shotgun equipped.",
     phoenixEgg: "Phoenix egg equipped. Survives one death.",
-    phoenixRevive: `Reborn at ${PHOENIX_REVIVE_RESOLVE} health. Annihilation pulse ignited.`,
+    get phoenixRevive() {
+      const hearts = PHOENIX_REVIVE_RESOLVE / HEART;
+      return mapLanguage === "es"
+        ? `Renacés con ${String(hearts).replace(".", ",")} corazones. Pulso de aniquilación activado.`
+        : `Reborn with ${hearts} hearts. Annihilation pulse ignited.`;
+    },
     map: "Dungeon map found. Every room and route is now visible.",
     mobility: "Speed boosted. Floor traps cannot harm you for 14 seconds.",
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,

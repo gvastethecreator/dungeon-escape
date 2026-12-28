@@ -1,3 +1,4 @@
+import { HALF_HEART } from "./Hearts";
 import { ITEM_RULES, type ItemProgress } from "./ItemRules";
 import {
   applyWorldUpdate,
@@ -129,6 +130,7 @@ export interface PlayRuntimeQuestState {
 }
 
 export interface PlayRuntimeState {
+  readonly maxHearts: number;
   readonly resolve: number;
   readonly runMode: RunMode;
   readonly exitReached: boolean;
@@ -261,7 +263,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     if (worldUpdate.chestBite) {
       worldUpdate.damage += Math.max(
         0,
-        Math.min(ITEM_RULES.biteDamage, this.session.resolve - worldUpdate.damage - 1),
+        Math.min(ITEM_RULES.biteDamage, this.session.resolve - worldUpdate.damage - HALF_HEART),
       );
     }
     this.gameplayClockMs += delta * 1_000;
@@ -276,6 +278,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
         keysTotal: worldUpdate.keysTotal,
         gateOpen: worldUpdate.gateOpen,
         resolveGain: worldUpdate.resolveGain,
+        heartFound: worldUpdate.heartFound,
         damage: worldUpdate.gateDescent ? 0 : worldUpdate.damage,
         reachedLockedExit: worldUpdate.reachedLockedExit,
         reachedOpenExit: input.openGateLeadsToEscape && worldUpdate.gateDescent,
@@ -317,6 +320,7 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     });
     this.cachedState = Object.freeze({
       resolve: this.session.resolve,
+      maxHearts: this.session.maxHearts,
       runMode: this.session.runMode,
       exitReached: this.session.exitReached,
       quest,
