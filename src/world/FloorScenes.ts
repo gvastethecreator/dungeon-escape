@@ -598,6 +598,7 @@ export function* dressFloor(floor: Floor) {
   if (floor.joinery && staged) {
     const halls = new BurntHalls(props, floor.height);
     halls.entrance(dungeon, tile, mood === "molten");
+    if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
     effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
     effects.heat = halls.heat;
   }

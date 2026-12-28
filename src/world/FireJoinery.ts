@@ -1,4 +1,11 @@
-import { Matrix4, type BufferGeometry } from "three";
+import {
+  LatheGeometry,
+  Matrix4,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
+} from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { SceneGeometry } from "./SceneGeometry";
 
@@ -34,6 +41,43 @@ export class FireJoinery extends SceneGeometry {
     const pose = new Matrix4().makeRotationZ(Math.atan2(by - ay, bx - ax));
     pose.setPosition((ax + bx) / 2, (ay + by) / 2, z);
     this.fit(frame, g, pose, tint);
+  }
+
+  // A rolled lip, stepped iron belly and three alternating runs of chain.
+  crucible(frame: Matrix4, y: number, ceiling: number) {
+    const profile = [
+      [0, -0.66],
+      [0.26, -0.66],
+      [0.32, -0.61],
+      [0.33, -0.55],
+      [0.48, -0.44],
+      [0.61, -0.15],
+      [0.67, -0.12],
+      [0.69, -0.06],
+      [0.67, 0],
+      [0.56, 0],
+      [0.53, -0.08],
+      [0, -0.1],
+    ];
+    const cup = new LatheGeometry(
+      profile.map(([r, h]) => new Vector2(r, h)),
+      24,
+    );
+    this.fit(frame, cup, new Matrix4().makeTranslation(0, y, 0), 0xcca481);
+    const link = new TorusGeometry(0.086, 0.025, 5, 10);
+    link.computeBoundingBox();
+    const anchor = new Matrix4();
+    const count = Math.ceil((ceiling - y + 0.19) / 0.195);
+    for (let k = 0; k < 3; k++) {
+      const rail = frame.clone().multiply(new Matrix4().makeRotationY((k * Math.PI * 2) / 3));
+      for (let i = 0; i < count; i++) {
+        const u = i / (count - 1);
+        anchor.makeRotationY(i % 2 ? 0 : Math.PI / 2).scale(new Vector3(0.86, 1.54, 1));
+        anchor.setPosition(0, y - 0.07 + (ceiling - y + 0.05) * u, 0.61 + 0.19 * u);
+        this.append(link, anchor.premultiply(rail), 0xe5c39e);
+      }
+    }
+    link.dispose();
   }
 
   private fit(frame: Matrix4, g: BufferGeometry, pose: Matrix4, tint: number) {

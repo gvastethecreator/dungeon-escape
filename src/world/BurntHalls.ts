@@ -4,6 +4,8 @@ import type { DungeonData } from "../dungeon/types";
 import { salvagePart, type Piece } from "./AbandonedPlaces";
 import type { FireTraces } from "./FireTraces";
 import { FireJoinery } from "./FireJoinery";
+import { selectKeyPlacements } from "./KeyPlacement";
+import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import type { SceneGeometry } from "./SceneGeometry";
 
 // Work in the plane of the opening. Positive Z faces the approaching player.
@@ -96,6 +98,38 @@ export class BurntHalls {
     const p = new Vector3().setFromMatrixPosition(this.frame);
     this.stone.endCell(p.x, p.z);
     this.fittings.endCell(p.x, p.z);
+  }
+
+  keyRooms(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
+    for (const { cell, keyId, room } of selectKeyPlacements(dungeon)) {
+      // Offset the heat from the vertical key signal and the player's sight line.
+      const positions =
+        keyId === "bone"
+          ? [0, 1, 2, 3]
+          : keyId === "eye"
+            ? [0, 2]
+            : keyId === "iron"
+              ? [1, 3]
+              : [1, 2, 3];
+      for (const i of positions) {
+        const angle = Math.PI / 4 + (i * Math.PI) / 2;
+        const seat = {
+          x: cell.x + Math.sign(Math.sin(angle)),
+          y: cell.y + Math.sign(Math.cos(angle)),
+        };
+        if (
+          !dungeon.grid[seat.y]?.[seat.x] ||
+          occupancy.hasAny(seat.x, seat.y, Bit.CeilingDecoration | Bit.Hazard)
+        )
+          continue;
+        const { x, z } = gridToWorld(dungeon, seat, tile);
+        const rim = 3.01 + 0.28 * ((i + room.id) % 3);
+        this.face(x, z, angle);
+        this.fittings.crucible(this.frame, rim, this.height);
+        this.fittings.endCell(x, z);
+        this.source("pot", 0, rim + 0.08, 0, 12.5);
+      }
+    }
   }
 
   private collapse(half: number) {
