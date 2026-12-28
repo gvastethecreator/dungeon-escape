@@ -103,6 +103,9 @@ export class PlayView {
   get shellPort() {
     return this.shotgun.shellPort;
   }
+  mountShotgun(parent = this.ports.scene) {
+    if (this.shotgun.root.parent !== parent) parent.add(this.shotgun.root);
+  }
   breakShotgun(camera: THREE.Camera, age: number, dt: number, reduced: boolean) {
     this.shotgun.setVisible(age > 0);
     if (age > 0) this.shotgun.update(dt, age, this.motion, 0, 0, 0, reduced, 0, 1, age, 0, camera);

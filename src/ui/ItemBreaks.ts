@@ -105,7 +105,7 @@ export class ItemBreaks {
     this.draw();
   }
   // Keep real cut surfaces in the scene, below the reticle and above the caption.
-  present(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  present(scene: THREE.Object3D, camera: THREE.PerspectiveCamera) {
     if (!this.parts || this.root.hidden) {
       this.fragments.removeFromParent();
       return;

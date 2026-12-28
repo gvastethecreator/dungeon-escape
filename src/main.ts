@@ -3563,6 +3563,7 @@ function currentMapProgress() {
 }
 
 function releasePassage() {
+  if (passage) playView.mountShotgun();
   passage?.dispose();
   passage = undefined;
   delete elements.shell.dataset.crossing;
@@ -4172,7 +4173,10 @@ function frame(now: number): void {
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
-    if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) passage = world.enterPassage();
+    if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
+      passage = world.enterPassage();
+      if (itemBreaks.breakAge) playView.mountShotgun(passage.worldSpace);
+    }
     if (passage) {
       if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, held);
       if (walk.final) passage.closeBehind(t);
@@ -4191,7 +4195,7 @@ function frame(now: number): void {
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
     playView.breakShotgun(walk.camera, itemBreaks.breakAge, running ? delta : 0, reducedMotion);
-    itemBreaks.present(passage?.scene ?? scene, walk.camera);
+    itemBreaks.present(passage?.worldSpace ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
     if (!walk.active && !walk.continueRun()) crossed(walk.final);

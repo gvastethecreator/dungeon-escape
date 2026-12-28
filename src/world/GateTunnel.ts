@@ -329,11 +329,15 @@ export function createPassage() {
     scene.position.copy(gate.position);
     scene.rotation.copy(gate.rotation);
     scene.add(root);
+    // The stair is gate-local. Equipment poses still use world coordinates.
+    const worldSpace = new THREE.Group();
+    scene.attach(worldSpace);
     projection.identity();
     root.visible = true;
     aperture.set(0, 0, 0, 3.19);
     return {
       scene,
+      worldSpace,
       advance,
       dispose() {
         for (const mesh of root.children as THREE.Mesh[]) {
