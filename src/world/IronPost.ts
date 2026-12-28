@@ -1,3 +1,4 @@
+import { getDungeonMaterialVariant, type DungeonMaterials } from "./MaterialLibrary";
 import {
   bevelBoxGeometry,
   mergePlaced,
@@ -5,51 +6,79 @@ import {
   type PlacedGeometry,
 } from "./ObjectGeometryKit";
 
-// Folded cheeks around a recessed web. Stay inside the original shoe and
-// reuse the post's two material batches for all the joints.
+export function ironPostFinish(base: DungeonMaterials["iron"]) {
+  return getDungeonMaterialVariant(base, "forge-post", (web) => {
+    web.color.setHex(0x767982);
+    web.roughness = 0.52;
+    web.emissiveIntensity = 0.016;
+  });
+}
+
+// Four angle irons frame a dark recessed web. The braces lap over the web
+// and fit between the flanges, including on the two narrow gate posts.
 export function ironCladding(height: number) {
   const parts: PlacedGeometry[] = [
-    { geometry: bevelBoxGeometry([0.45, height, 0.43], 0.04), position: [0, height / 2, 0] },
+    { geometry: bevelBoxGeometry([0.52, height, 0.52], 0.035), position: [0, height / 2, 0] },
   ];
-  for (const side of [-1, 1]) {
-    parts.push({
-      geometry: bevelBoxGeometry([0.64, height - 0.48, 0.105], 0.018),
-      position: [0, height / 2, side * 0.267],
-    });
+  const rail = bevelBoxGeometry([0.146, height - 0.36, 0.146], 0.02);
+  for (const x of [-0.266, 0.266])
+    for (const z of [-0.266, 0.266]) parts.push({ geometry: rail, position: [x, height / 2, z] });
+  for (const end of [0, height]) {
+    const sign = end ? -1 : 1;
+    parts.push(
+      {
+        geometry: bevelBoxGeometry([0.87, 0.18, 0.87], 0.028),
+        position: [0, end + sign * 0.09, 0],
+      },
+      {
+        geometry: bevelBoxGeometry(
+          [0.79, 0.3, 0.79],
+          0.021,
+          end ? { bottomScale: 0.8 } : { topScale: 0.8 },
+        ),
+        position: [0, end + sign * 0.32, 0],
+      },
+    );
   }
   return mergePlaced(parts);
 }
 
 export function ironBands(parts: PlacedGeometry[], height: number) {
-  for (const end of [0, height]) {
-    const foot = end === 0;
-    parts.push({
-      geometry: bevelBoxGeometry([0.87, 0.18, 0.87], 0.022),
-      position: [0, foot ? 0.09 : height - 0.09, 0],
-    });
-    for (const x of [-0.32, 0.32])
-      for (const z of [-0.32, 0.32])
+  const collar = bevelBoxGeometry([0.739, 0.123, 0.739], 0.017);
+  const tie = bevelBoxGeometry([0.524, 0.088, 0.064], 0.015);
+  const bolt = studGeometry(0.052);
+  const middle = height * 0.42;
+  for (const y of [0.48, middle - 0.126, middle + 0.126, height - 0.48])
+    parts.push({ geometry: collar, position: [0, y, 0] });
+  for (let face = 0; face < 4; face++) {
+    const yaw = (face * Math.PI) / 2;
+    const at = (x: number, y: number, z: number): [number, number, number] => [
+      x * Math.cos(yaw) + z * Math.sin(yaw),
+      y,
+      z * Math.cos(yaw) - x * Math.sin(yaw),
+    ];
+    for (const [bottom, top] of [
+      [0.54, middle - 0.18],
+      [middle + 0.18, height - 0.54],
+    ] as const) {
+      const count = Math.max(1, Math.round((top - bottom) / 0.37));
+      const rise = (top - bottom) / count;
+      for (let i = 0; i < count; i++) {
         parts.push({
-          geometry: bevelBoxGeometry(
-            [0.11, 0.23, 0.11],
-            0.019,
-            foot ? { topScale: 0.66 } : { bottomScale: 0.66 },
-          ),
-          position: [x, foot ? 0.285 : height - 0.285, z],
+          geometry: tie,
+          position: at(0, bottom + (i + 0.5) * rise, 0.29),
+          rotation: [0, yaw, (i % 2 ? -1 : 1) * Math.atan2(rise, 0.42)],
+          scale: [Math.hypot(rise, 0.45) / 0.524, 1, 1],
         });
-  }
-  for (const y of [0.6, height * 0.41, height * 0.41 + 0.21, height - 0.65]) {
-    parts.push({
-      geometry: bevelBoxGeometry([0.704, 0.124, 0.704], 0.016),
-      position: [0, y, 0],
-    });
-    for (const side of [-1, 1]) {
-      for (const bolt of [-0.234, 0.234])
-        parts.push({
-          geometry: studGeometry(0.042),
-          position: [bolt, y, side * 0.352],
-          scale: [1, 1, 0.62],
-        });
+      }
     }
+    for (const y of [0.48, middle - 0.126, middle + 0.126, height - 0.48])
+      for (const x of [-0.266, 0.266])
+        parts.push({
+          geometry: bolt,
+          position: at(x, y, 0.37),
+          rotation: [0, yaw, 0],
+          scale: [1, 1, 0.69],
+        });
   }
 }
