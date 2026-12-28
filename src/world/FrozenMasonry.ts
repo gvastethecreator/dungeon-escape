@@ -150,7 +150,34 @@ export function* frozenMasonry(v: ColdVault) {
           left = d.grid[by + dx]?.[bx - dz];
         // Only the clockwise face owns a shared corner. Keep opposite
         // ranks aligned on shorter runs between the openings as well.
-        if (right && d.grid[y - dx]?.[x + dz]) pier(tile * 0.5 - 0.24);
+        if (right && d.grid[y - dx]?.[x + dz]) {
+          const foot = tile * 0.5 - 0.24;
+          pier(foot);
+          if (dx !== 0) {
+            if (!v.life.corners.some(({ position: q }) => Math.hypot(p.x - q.x, p.z - q.z) < 2.1))
+              v.light(foot - 0.27, 1.74, 1.52, 12);
+            // A broken ledge driven up the jamb. The slumped end turns
+            // into a low tongue of ice outside the run through the doorway.
+            v.piece(stone, 0x7daaca, foot - 0.36, 0.13, 0.119, 1.31, 0.37, 0.41, 0.39);
+            v.piece(stone, 0x6a87a6, foot - 0.39, 0.58, 0.104, 0.87, 0.46, 0.5, -0.33);
+            v.piece(drift[0]!, 0xbbe2ff, foot - 0.28, 0.92, 0.145, 1.13, 0.41, 0.52, -0.27);
+            for (let i = 0; i < 6; i++) {
+              const t = i / 5;
+              v.piece(
+                drift[i % 3]!,
+                0xa2cce4,
+                foot - 0.9 * t,
+                0.014,
+                0.27,
+                1.01,
+                0.22 + (1 - t) * (2.29 + 0.31 * Math.sin(phase)),
+                1.06 - 0.55 * t,
+                -0.67 * t,
+                0.24 * t,
+              );
+            }
+          }
+        }
         if (
           !left &&
           !right &&

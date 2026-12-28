@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 // Local -Y follows the runner. A creased blade twists away from each node,
 // with a narrow midrib and two shorter lobes either side of the tip.
-export function trailingIvy() {
+export function trailingIvy(detailed = false) {
   const { cos, sin } = Math;
   const nodes = Array.from(
     { length: 11 },
@@ -18,7 +18,9 @@ export function trailingIvy() {
   const indices = [...stem.index!.array];
   const tint = new THREE.Color();
   const colors: number[] = [];
+  const uv: number[] = [];
   for (let i = 0; i < stem.attributes.position.count; i++) {
+    uv.push(0.5, 0.24);
     tint.setHex(0x716432).multiplyScalar(0.64 + 0.22 * cos(i * 1.57));
     colors.push(tint.r, tint.g, tint.b);
   }
@@ -33,14 +35,15 @@ export function trailingIvy() {
     for (const [j, w] of widths.entries()) {
       const t = j / 7;
       for (const [k, v] of [-1, -0.055, 0, 0.055, 1].entries()) {
-        const u = v * w;
+        const u = v * w * (detailed ? 1 + 0.13 * sin(i * 7 + j * 3 + v) : 1);
+        uv.push(0.5 + v * 0.49, t);
         const along = t + (j === 1 ? -0.11 : 0) * Math.abs(v);
         const bend =
           0.21 * sin(t * 2.6) + 0.19 * t + u * (0.22 * sin(i) - 0.4 * t) - Math.abs(u) * 0.26;
         positions.push(
           node.x + size * (sin(a) * along + cos(a) * u),
           node.y + size * (-cos(a) * along + sin(a) * u - 0.26 * t * t),
-          node.z + size * bend,
+          node.z + size * (bend + (detailed ? u * 0.58 * cos(i * 6.9) : 0)),
         );
         tint
           .setHex(k === 2 ? 0xb8c451 : k === 0 || k === 4 ? 0x719833 : 0x3c742c)
@@ -56,6 +59,7 @@ export function trailingIvy() {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  if (detailed) geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;

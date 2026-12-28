@@ -931,6 +931,8 @@ export class StaticDungeonScene {
           occupancy: floorBuild.occupancy,
           pickups: floorBuild.runtime.pickups,
           chests: floorBuild.runtime.chests,
+          colliders: floorBuild.runtime.colliders,
+          life: floorBuild.runtime.life,
           fires: floorBuild.runtime.fires,
           officeTorches: furnishFirst ? torches : undefined,
           materials: this.materials,

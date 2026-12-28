@@ -17,6 +17,7 @@ export function charredBeam(
   z: number,
   thickness: number,
   snapped = false,
+  exposedEdges = false,
 ) {
   oak.beam(frame, ax, ay, bx, by, z, thickness, 0x987263, snapped);
   const length = Math.hypot(bx - ax, by - ay);
@@ -26,6 +27,27 @@ export function charredBeam(
     .premultiply(frame);
   const pose = new Matrix4(),
     scale = new Matrix4();
+  // A fallen brace is seen end-on and from above. Carry the split grain
+  // around the two narrow faces, stopping short of the broken end.
+  if (exposedEdges) {
+    const edge = base.clone().multiply(new Matrix4().makeRotationX(Math.PI / 2));
+    for (const face of [-1, 1])
+      for (let i = 0; i < 12; i++) {
+        const grain = Math.sin(i * 11.7 + face + ay);
+        const width = thickness * (0.092 + 0.021 * grain);
+        const run = length * (0.76 + 0.14 * grain);
+        pose
+          .makeRotationZ(0.008 * grain)
+          .setPosition(
+            run / 2 + (length - run) * (0.42 + 0.39 * Math.cos(i * 5 + face)),
+            (i - 5.5) * thickness * 0.065 - width / 2,
+            face * thickness * 0.5,
+          )
+          .multiply(scale.makeScale(run, width, thickness * 0.064))
+          .premultiply(edge);
+        oak.append(fibre, pose, i % 4 === 1 ? 0x281a16 : grain > 0 ? 0xeab883 : 0x735344);
+      }
+  }
   for (const face of [-1, 1]) {
     for (let i = 0; i < 11; i++) {
       const grain = Math.sin(i * 17 + ax + face);

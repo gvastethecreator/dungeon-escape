@@ -1,5 +1,8 @@
 import { Box3, Matrix4, Vector3 } from "three";
-import { gridToWorld } from "../dungeon/gridCollision";
+import { charredBeam } from "./AshTimber";
+import { GroundContact } from "./GroundContact";
+import { findRoomEntrance } from "./RoomEntrance";
+import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { HallBay, crossing } from "./HallBay";
 import type { Floor, FloorScenes } from "./FloorScenes";
 import type { SceneGeometry } from "./SceneGeometry";
@@ -31,13 +34,53 @@ export function* torchlitRooms(
   };
   if (!(mood in heights)) return;
   const heat = halls?.fittings;
+  const contact =
+    floor.life && (mood === "verdant" || mood === "ash")
+      ? (floor.life.groundContact = new GroundContact())
+      : undefined;
+  const bayAt = (x: number, z: number, yaw: number) =>
+    new HallBay(groups, props, x, z, yaw, contact);
+  // Reuse the room's bounded pool and its shaft colour. The point is at
+  // the open side of the source so its own masonry doesn't occlude it.
+  function pool(x: number, z: number, yaw: number, power: number, offset: number) {
+    const position = new Vector3(
+      x + offset * Math.sin(yaw),
+      mood === "molten" ? 1.19 : 1.84,
+      z + offset * Math.cos(yaw),
+    );
+    floor.life?.corners.push({
+      site: { x, z, yaw },
+      position,
+      overhead: true,
+      fracture: mood === "molten",
+      gain: 0,
+      passage: power,
+    });
+  }
   const frame = new Matrix4();
+  // Use the existing ember pass. Keep the light just outside the burnt
+  // surface and the particles attached to the exposed end.
+  function ember(u: number, y: number, w: number, yaw: number, power: number) {
+    const socket = new Vector3(u, y, w).applyMatrix4(frame);
+    halls?.heat.push({
+      kind: "coal",
+      socket,
+      x: socket.x + 0.83 * Math.sin(yaw),
+      y: y + 0.29,
+      z: socket.z + 0.83 * Math.cos(yaw),
+      power,
+      radius: 3.5,
+      tint: 0xff8a43,
+      gain: 0,
+      yaw,
+    });
+  }
   function dress(b: HallBay, variant: number, entrance: boolean) {
     const { x, z, yaw } = b;
     const side = variant % 2 ? -1 : 1;
     const h = 0.68 + 0.25 * (variant % 3);
     frame.makeRotationY(yaw).setPosition(x, 0, z);
-    mark(x, z, 2.2, 1.41, yaw, 0x100a06);
+    if (!contact) mark(x, z, 2.2, 1.41, yaw, 0x100a06);
     switch (mood) {
       case "ancient": {
         // A guard kept watch at one end. The other has been stripped to a stump.
@@ -186,13 +229,22 @@ export function* torchlitRooms(
   // In the torch cone the floor carries the foreground. A single spill
   // trails from the nearest wall, below eye level and out of the centre.
   const start = gridToWorld(d, d.spawn, tile);
-  const yaw = Math.atan2(-dx, -dz);
+  // Ash often starts at the elbow of the circuit. Stage the collapse
+  // against the same clear ray as MenuArrival, before adding its collider.
+  const yaw =
+    mood === "ash" ? findRoomEntrance(d, floor.colliders, []).lookYaw : Math.atan2(-dx, -dz);
+  const forwardX = -Math.sin(yaw),
+    forwardZ = -Math.cos(yaw);
   let threshold;
   const room = d.rooms.find((r) => r.id === d.entranceRoomId)!;
   const clear = (c: { x: number; y: number }) =>
     !!d.grid[c.y]?.[c.x] && !floor.occupancy.hasAny(c.x, c.y, Bit.Solid | Bit.Hazard);
   for (const side of [1, -1]) {
-    const cell = { x: d.spawn.x + dx * 2 + dz * side, y: d.spawn.y + dz * 2 - dx * side };
+    const along = mood === "ash" ? 4.92 : 5.27;
+    const shoulder = side * (mood === "frost" || mood === "molten" ? 2.25 : 1.96);
+    const x = start.x + forwardX * along + forwardZ * shoulder;
+    const z = start.z + forwardZ * along - forwardX * shoulder;
+    const cell = worldToGrid(d, { x, z }, tile);
     if (
       !clear(cell) ||
       reserved.has(cell.y * d.width + cell.x) ||
@@ -201,26 +253,23 @@ export function* torchlitRooms(
       !keepsNeighboursJoined(room, cell, clear)
     )
       continue;
-    const along = 5.27;
-    const shoulder = side * (mood === "frost" ? 2.25 : 1.96);
-    const x = start.x + dx * along + dz * shoulder;
-    const z = start.z + dz * along - dx * shoulder;
     if (floor.fires.some(({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 1))
       continue;
     threshold = { x, z, yaw };
+    if (mood !== "frost") pool(x, z, yaw, mood === "ash" || mood === "molten" ? 13 : 9, 0.94);
     const top = heights[mood as keyof typeof heights];
     floor.solid(
       new Box3(new Vector3(x - 0.51, 0, z - 0.51), new Vector3(x + 0.51, top, z + 0.51)),
       cell,
     );
-    const b = new HallBay(groups, props, x, z, yaw);
+    const b = bayAt(x, z, yaw);
     frame.makeRotationY(yaw).setPosition(x, 0, z);
-    mark(x, z, 3.31, 2.34, yaw, 0x080607);
+    if (!contact) mark(x, z, 3.31, 2.34, yaw, 0x080607);
     if (mood === "ancient") {
       // The last sentry, slumped against a fallen section of the lintel.
-      b.carved("lintel", 0xc5ad93, -0.37, -0.08, -0.36, 2.13, 0.68, 0.84, -0.46);
-      b.carved("watch", 0xffd9a4, -0.08, -0.024, 0.21, 1.02, 1.24, 0.84, 0.51);
-      b.carved("bag", 0xe8b07d, 0.68, -0.02, 0.28, 0.56, 0.39, 0.51, -0.53);
+      b.carved("lintel", 0x80695a, -0.37, -0.08, -0.49, 2.13, 0.68, 0.84, -0.46);
+      b.carved("watch", 0xfff2db, -0.03, -0.024, 0.32, 1.02, 1.24, 0.84, 0.51);
+      b.carved("bag", 0x926b46, 0.89, -0.02, 0.08, 0.56, 0.39, 0.51, -0.53);
       b.carved("bones", 0xffeabd, 1.06, -0.012, -0.27, 0.84, 0.27, 0.67, 0.46);
       b.carved("candles", 0xffce82, 0.48, -0.008, 0.75, 0.32, 0.39, 0.32);
       b.carved("shards", 0xc59a65, 1.12, -0.016, 0.54, 0.73, 0.12, 0.52, -0.81);
@@ -236,29 +285,70 @@ export function* torchlitRooms(
         b.carved("candles", 0xffd195, u, y, w, s * 0.85, s, s * 0.72, u);
       b.carved("bones", 0xc0a488, 0.97, -0.03, -0.59, 0.77, 0.28, 0.68, -1.3);
     } else if (mood === "molten") {
-      heat?.crucible(frame, 0.92, height);
-      b.carved("hearth", 0xc06f45, 0, -0.1, 0, 1.87, 0.42, 1.82);
+      heat?.lowCrucible(frame, 1.02, height);
+      ember(0, 0.815, 0.18, yaw, 5);
+      // Scanned pieces break through the hot pool at different depths.
+      for (let i = 0; i < 14; i++) {
+        const a = i * 2.4,
+          r = 0.39 * Math.sqrt(i / 14);
+        const width = 0.17 + 0.11 * Math.cos(a) ** 2;
+        b.carved(
+          i % 3 === 1 ? "chip" : "rocks",
+          i % 3 === 0 ? 0xcb4b1a : 0x57271a,
+          Math.cos(a) * r,
+          0.74 + 0.012 * Math.sin(a),
+          Math.sin(a) * r,
+          width,
+          0.097 + 0.068 * Math.sin(i) ** 2,
+          width * 0.77,
+          a,
+        );
+      }
+      b.carved("hearth", 0x976046, 0, -0.09, 0, 1.63, 0.32, 1.63);
       b.carved("rocks", 0xb15d39, 0.76, -0.064, 0.32, 0.89, 0.36, 0.72, -0.23);
       b.carved("shards", 0xffb264, 1.13, -0.023, 0.66, 0.72, 0.17, 0.63, 0.65);
     } else if (mood === "ash") {
-      // Broken rafters: matching grain at the torn ends and on the floor.
-      heat?.beam(frame, -0.91, height + 0.16, 1.06, 2.58, 0, 0.36, 0x9d6243, true);
-      b.carved("planks", 0xbf8e62, -0.1, 0.46, -0.1, 2.24, 0.44, 0.92, 0.08, -0.49);
+      // Keep the high break inside the solid core. Only the low chips
+      // extend towards the viewer's hand as they round the corner.
+      if (heat) {
+        charredBeam(heat, frame, -0.31 * side, 0.05, -0.02 * side, 1.33, 0, 0.32, true, true);
+        charredBeam(heat, frame, -0.48 * side, 0.98, 0.64 * side, 0.23, 0.23, 0.21, true, true);
+      }
+      ember(-0.02 * side, 1.29, 0.14, yaw, 9);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.39;
+        b.carved(
+          "chip",
+          i % 3 === 0 ? 0x463631 : 0xffda98,
+          side * (0.55 + 0.61 * Math.sin(a)),
+          -0.014,
+          0.38 + 0.19 * i,
+          0.11 + 0.025 * i,
+          0.085,
+          0.38 + 0.39 * Math.cos(a) ** 2,
+          0.56 * Math.sin(a),
+        );
+      }
+      b.carved("planks", 0xffe1a5, 0.44 * side, -0.02, 0.72, 0.65, 0.24, 1.61, -0.51 * side);
+      b.carved("planks", 0xf0ab75, -0.26 * side, 0.24, -0.09, 0.51, 0.86, 0.46, 0.24, 0.13 * side);
+      if (heat) charredBeam(heat, frame, -0.91, height + 0.16, 1.06, 2.58, 0, 0.36, true);
+      b.carved("planks", 0xffcd94, -0.1, 0.36, -0.1, 1.67, 0.34, 0.71, 0.08, -0.33);
       b.carved("planks", 0x977359, -0.52, 0.18, 0.16, 1.49, 0.51, 1.16, -0.38, -0.26);
-      b.carved("ladder", 0xf2b174, -0.04, -0.12, -0.18, 0.76, 1.74, 0.32, -0.24, 0.44);
-      b.carved("rocks", 0xe1b693, -0.57, -0.05, -0.14, 1.42, 1.01, 1.13);
+      b.carved("rocks", 0x9b8d82, -0.57, -0.05, -0.14, 1.42, 0.65, 1.13);
       b.carved("planks", 0xffc095, 0.27, -0.06, 0.25, 1.87, 0.38, 1.16, -0.83);
       b.carved("shards", 0xbc8955, 1.33, -0.015, 0.63, 0.85, 0.14, 0.77, 0.35);
     } else if (mood === "verdant") {
-      effects.growth?.buttress(frame, 1, height);
+      // Fork towards the wall. The old inward fork crossed the eye line.
+      frame.multiply(new Matrix4().makeTranslation(-0.37 * side, 0, -0.12));
+      effects.growth?.buttress(frame, -side, height);
       effects.growth?.roots.endCell(x, z);
-      effects.growth?.fern(x + 0.45 * dx, z + 0.45 * dz, yaw, 23, false);
+      effects.growth?.fern(x + 0.64 * dz * side, z - 0.64 * dx * side, yaw, 24, false);
       b.carved("roots", 0xceae78, -0.14, -0.056, 0, 1.73, 0.94, 1.74, 0.21);
-      b.carved("roots", 0xbed58a, 0.88, -0.042, 0.29, 1.59, 0.41, 0.88, -0.73);
+      b.carved("roots", 0xbed58a, 0.88, -0.079, 0.29, 1.59, 0.41, 0.88, -0.73);
       b.carved("bones", 0xffda90, 0.87, 0.026, 0.79, 0.73, 0.31, 0.74, -0.56);
     } else {
-      b.carved("rocks", 0xcadfff, -0.16, -0.13, 0, 1.95, 0.94, 1.65, 0.36);
-      b.carved("rocks", 0x84ceec, 0.83, -0.09, 0.26, 1.36, 0.46, 0.87, -0.47);
+      b.carved("rocks", 0x598bbc, -0.16, -0.13, 0, 1.95, 0.68, 1.65, 0.36);
+      b.carved("rocks", 0x457cac, 0.83, -0.09, 0.26, 1.36, 0.46, 0.87, -0.47);
     }
     heat?.endCell(x, z);
     b.finish(floor.site);
@@ -282,8 +372,9 @@ export function* torchlitRooms(
       z = hall.bay.z - dx * offset;
     if (floor.fires.some(({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 1.04))
       continue;
-    const b = new HallBay(groups, props, x, z, Math.atan2(-side * dz, side * dx));
+    const b = bayAt(x, z, Math.atan2(-side * dz, side * dx));
     dress(b, step, step < 4);
+    if (step === 3 && mood !== "frost") pool(x, z, b.yaw, 7, 1.19);
   }
 
   // Use actual pickup poses, including the small offsets on saved floors.
@@ -293,7 +384,7 @@ export function* torchlitRooms(
     if (!pickup.available || !("kind" in pickup) || pickup.kind !== "key") continue;
     yield;
     const { x, z } = pickup.object.position;
-    const b = new HallBay(groups, props, x, z, variant * 1.83);
+    const b = bayAt(x, z, variant * 1.83);
     const tint =
       mood === "frost"
         ? 0xbbecff
@@ -318,14 +409,14 @@ export function* torchlitRooms(
       b.carved("shards", tint, sign * 0.81, -0.01, -sign * 0.61, 0.69, 0.09, 0.59, -sign);
     }
     b.finish(floor.site);
-    mark(x, z, 2.72, 2.13, b.yaw, 0x0c0705);
+    if (!contact) mark(x, z, 2.72, 2.13, b.yaw, 0x0c0705);
     variant++;
   }
   // Keep the lid, hinges and pickup clear. Only low pieces touch the chest.
   for (const { root } of floor.chests) {
     yield;
     const { x, z } = root.position;
-    const c = new HallBay(groups, props, x, z, root.rotation.y);
+    const c = bayAt(x, z, root.rotation.y);
     const side = Math.sin(x + z) > 0 ? 1 : -1;
     const tint = mood === "frost" ? 0xa7dbff : mood === "ash" ? 0xb5744c : 0xe7caa3;
     if (mood === "verdant")
@@ -347,27 +438,29 @@ export function* torchlitRooms(
       );
       c.carved("shards", tint, -side * 0.8, -0.01, 0.26, 0.79, 0.17, 0.64, -0.4);
     }
-    mark(x, z, 2.81, 1.84, c.yaw, 0x090503);
+    if (mood === "ash" || mood === "verdant" || mood === "ancient") pool(x, z, c.yaw, 6, 0.59);
+    if (!contact) mark(x, z, 2.81, 1.84, c.yaw, 0x090503);
     c.finish(floor.site);
   }
-  // A single occupied recess in each large room, away from pickups, torch
-  // sockets and door mouths. Relief stays on the margin of the outer tile.
+  // Pick the inward-facing shoulder of each arm of the large rooms.
+  // Keep the centreline, doors and the areas in front of fires clear.
   for (const room of d.rooms) {
     if (room.role !== "room" || room.width * room.height < 24) continue;
     yield;
-    let best = Infinity,
-      seat: HallBay | undefined;
+    const faces = mood === "ash" || mood === "verdant";
+    const seats = new Map<number, { score: number; bay: HallBay }>();
     for (let y = room.y; y < room.y + room.height; y++)
       for (let x = room.x; x < room.x + room.width; x++) {
         if (
           !d.grid[y]?.[x] ||
-          reserved.has(y * d.width + x) ||
-          floor.occupancy.hasAny(
-            x,
-            y,
-            Bit.Object | Bit.Hazard | Bit.Solid | Bit.WallDecoration | Bit.Objective,
-          ) ||
-          isProtectedTraversalCell(d, { x, y })
+          (!faces &&
+            (reserved.has(y * d.width + x) ||
+              floor.occupancy.hasAny(
+                x,
+                y,
+                Bit.Object | Bit.Hazard | Bit.Solid | Bit.WallDecoration | Bit.Objective,
+              ) ||
+              isProtectedTraversalCell(d, { x, y })))
         )
           continue;
         for (const [u, v] of [
@@ -378,10 +471,12 @@ export function* torchlitRooms(
         ] as const) {
           if (d.grid[y - v]?.[x - u]) continue;
           const across = (x - room.center.x) * v - (y - room.center.y) * u;
-          const score =
-            Math.abs(across - (room.id % 2 ? 1 : -1)) +
-            0.21 * Math.hypot(x - room.center.x, y - room.center.y);
-          if (score >= best) continue;
+          const distance = Math.hypot(x - room.center.x, y - room.center.y);
+          const score = faces
+            ? distance + 0.64 * Math.abs(Math.abs(across) - 1)
+            : Math.abs(across - (room.id % 2 ? 1 : -1)) + 0.21 * distance;
+          const face = faces ? u + 2 * v : 0;
+          if (score >= (seats.get(face)?.score ?? Infinity)) continue;
           const p = gridToWorld(d, { x, y }, tile),
             px = p.x - u * (tile * 0.5 - 0.09),
             pz = p.z - v * (tile * 0.5 - 0.09);
@@ -391,11 +486,55 @@ export function* torchlitRooms(
             )
           )
             continue;
-          best = score;
-          seat = new HallBay(groups, props, px, pz, Math.atan2(u, v));
+          if (
+            faces &&
+            (floor.chests.some(
+              ({ root }) => Math.hypot(root.position.x - px, root.position.z - pz) < 1.35,
+            ) ||
+              floor.pickups.some(
+                ({ object }) => Math.hypot(object.position.x - px, object.position.z - pz) < 1.24,
+              ) ||
+              floor.colliders.some(
+                (box) =>
+                  box.minX < px + 0.54 &&
+                  box.maxX > px - 0.54 &&
+                  box.minZ < pz + 0.54 &&
+                  box.maxZ > pz - 0.54,
+              ))
+          )
+            continue;
+          seats.set(face, { score, bay: bayAt(px, pz, Math.atan2(u, v)) });
         }
       }
-    if (seat) dress(seat, room.id, false);
+    for (const [face, { bay }] of seats) {
+      yield;
+      const s = face < 0 ? -1 : 1;
+      const { x, z, yaw } = bay;
+      const index = room.id + face + 2;
+      if (!faces) dress(bay, room.id, false);
+      else if (mood === "ash") {
+        frame.makeRotationY(yaw).setPosition(x, 0, z);
+        if (heat) charredBeam(heat, frame, -0.63 * s, -0.09, 0.22 * s, height + 0.18, 0, 0.33);
+        if (heat) charredBeam(heat, frame, -1.03 * s, 2.61, 0.97 * s, 1.05, 0.04, 0.27, true);
+        ember(0.91 * s, 1.11, 0.2, yaw, 6);
+        heat?.endCell(x, z);
+        bay.carved("planks", 0xf0b480, 0.13, -0.07, 0.14, 1.99, 0.55, 0.87, 0.14, 0.17 * s);
+        bay.carved("rocks", 0x908176, -0.49 * s, -0.09, 0.11, 1.15, 0.81, 0.81, 0.16);
+        bay.carved("shards", 0xcd9c75, 0.67 * s, -0.03, 0.45, 1.17, 0.13, 0.69, 0.16);
+        if (!contact) mark(x, z, 3.2, 2.14, yaw, 0x040302);
+      } else if (mood === "verdant") {
+        frame.makeRotationY(yaw).setPosition(x, 0, z);
+        effects.growth?.buttress(frame, s, height);
+        effects.growth?.roots.endCell(x, z);
+        effects.growth?.fern(x, z, yaw, index + 3, false);
+        bay.carved("roots", 0xc8b58a, 0, -0.12, 0.19, 1.84, 0.97, 0.81);
+        bay.carved("lintel", 0xb7c993, 0, 0.54, 0.12, 1.57, 0.41, 0.56, 0.08, 0.39 * s);
+        bay.carved("roots", 0xbebb7e, s * 0.37, 0.57, 0.15, 0.89, 1.26, 0.43);
+        if (!contact) mark(x, z, 2.9, 1.73, yaw, 0x141207);
+      }
+      if (faces) bay.finish(floor.site);
+      pool(x, z, yaw, faces ? 15 : 7, 1.24);
+    }
   }
   return threshold;
 }
