@@ -58,6 +58,39 @@ export function ceramicFlues(size: number) {
 
 // One culled batch of dressed oak in Ash, wrought iron in Molten.
 export class FireJoinery extends SceneGeometry {
+  readonly hot = new SceneGeometry();
+
+  // Narrow gaps between the dark iron ribs expose the orange refractory
+  // lining. Build it on the same radii as the outer shell, visible from below.
+  private lining(
+    frame: Matrix4,
+    pose: Matrix4,
+    lower: number,
+    upper: number,
+    from: number,
+    to: number,
+    tint: number,
+    ribs: number,
+  ) {
+    const step = (2 * Math.PI) / ribs;
+    const matrix = frame.clone().multiply(pose);
+    for (let i = 0; i < ribs; i++) {
+      const arc = new LatheGeometry(
+        [new Vector2(lower, from), new Vector2(upper, to)],
+        4,
+        step * i,
+        step * (0.63 + 0.09 * Math.sin(i * 3.7)),
+      );
+      arc.computeBoundingBox();
+      this.hot.append(arc, matrix, i % 3 === 2 ? 0xb9370c : tint);
+      arc.dispose();
+    }
+  }
+
+  override endCell(x: number, z: number) {
+    super.endCell(x, z);
+    this.hot.endCell(x, z);
+  }
   beam(
     frame: Matrix4,
     ax: number,
@@ -119,6 +152,8 @@ export class FireJoinery extends SceneGeometry {
       p = g.getAttribute("position");
     for (let i = 0; i < uv.count; i++) uv.setY(i, p.getY(i) * 0.54);
     const pose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, y, z);
+    if (radius > 0.2)
+      this.lining(frame, pose, radius + 0.006, radius + 0.006, -0.19, 0.19, 0xff6f1a, 11);
     this.fit(frame, g, pose, 0xe4b690);
   }
 
@@ -163,7 +198,10 @@ export class FireJoinery extends SceneGeometry {
       profile.map(([r, h]) => new Vector2(r, h)),
       24,
     );
-    this.fit(frame, cup, new Matrix4().makeTranslation(0, y, 0), 0xcca481);
+    const base = new Matrix4().makeTranslation(0, y, 0);
+    this.lining(frame, base, 0.494, 0.602, -0.425, -0.185, 0xf86112, 19);
+    this.lining(frame, base, 0.28, 0.35, -0.654, -0.54, 0xffac32, 12);
+    this.fit(frame, cup, base, 0xcca481);
     const link = new TorusGeometry(0.086, 0.025, 5, 10);
     link.computeBoundingBox();
     const anchor = new Matrix4();

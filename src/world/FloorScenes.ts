@@ -606,6 +606,13 @@ export function* dressFloor(floor: Floor) {
     else halls.gallery(dungeon, tile);
     halls.passages(dungeon, tile, occupancy, mood === "molten");
     effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
+    if (mood === "molten")
+      effects.batch(
+        halls.fittings.hot,
+        new THREE.MeshBasicMaterial({ vertexColors: true }),
+        "Exposed furnace lining",
+        floor,
+      );
     effects.heat = halls.heat;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);

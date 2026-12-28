@@ -62,7 +62,7 @@ export class BurntHalls {
     this.heat.push({
       kind,
       x: p.x,
-      y,
+      y: kind === "pot" ? y - 1.02 : y,
       z: p.z,
       yaw: this.yaw,
       power,
@@ -204,7 +204,7 @@ export class BurntHalls {
         this.face(x, z, angle);
         this.fittings.crucible(this.frame, rim, this.height);
         this.fittings.endCell(x, z);
-        this.source("pot", 0, rim + 0.08, 0, 12.5);
+        this.source("pot", 0, rim + 0.08, 0, 9.5);
       }
     }
   }
