@@ -26,6 +26,7 @@ const reflectance = new Map([
 // Retain the normal room batch and its visibility ranges. Bake reflected light
 // only into the new joinery, leaving the atlas colours on furniture intact.
 export class AncientFittings extends RoomGroups {
+  camp?: { x: number; z: number };
   private vertices = 0;
   private readonly finishes: { start: number; end: number; gain: number }[] = [];
   override append(g: THREE.BufferGeometry, m: THREE.Matrix4, color: number) {
@@ -86,6 +87,7 @@ function truss(bay: HallBay, span: number, h: number) {
 }
 // The shelter pitches down from the wall to a pair of ceiling ropes.
 function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
+  if (bay.fittings instanceof AncientFittings) bay.fittings.camp = { x: bay.x, z: bay.z };
   const red = 0xdd4429;
   bay.rail(oak, 0, 2.83, 0.04, 2.08, 0.121, 0.132);
   bay.rail(oak, 0, 2.39, 1.25, 2.13, 0.09, 0.094);
@@ -365,8 +367,11 @@ export function ancientHall(
     floor.rim(p.x + dx * 1.4, p.z + dz * 1.4, bay.yaw);
   }
   passages(floor, groups, props);
-  // The gallery looks back towards spawn. Its local right is opposite the camp.
-  const openingSide = d.seedHash & 1 ? 1 : -1;
+  // Late pickup placement can displace the camp from its planned side.
+  // Choose the free wall using the actual shelter, even in mirrored halls.
+  const camp = groups instanceof AncientFittings ? groups.camp : undefined;
+  const spawn = gridToWorld(d, d.spawn, tile);
+  const openingSide = camp && (camp.x - spawn.x) * dz - (camp.z - spawn.z) * dx > 0 ? -1 : 1;
   for (const step of [2, 3, 4, 5, 6]) {
     if (step >= Math.hypot(d.exit.x - d.spawn.x, d.exit.y - d.spawn.y) - 1) break;
     const hall = crossing(floor, groups, props, step);
