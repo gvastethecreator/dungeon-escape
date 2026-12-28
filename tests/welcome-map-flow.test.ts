@@ -83,7 +83,8 @@ describe("welcome and map flow", () => {
     );
     expect(continueHandler).not.toContain("setSceneFadeOpaque(");
     expect(main).toContain("await waitForRendererWarmup(timeoutMs, signal)");
-    expect(main).toContain("arrival.begin(mood, !!restore)");
+    expect(main).toContain("arrival.begin(mood, !!restore?.playerPose)");
+    expect(main).toContain("if (!walk.final) menuCorridor.revealAtGate(0)");
     expect(customHandler).toContain(
       "setWelcomeTransitionBusy(true, COPY.status.openingUndercroft)",
     );
