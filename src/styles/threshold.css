@@ -69,8 +69,67 @@ body.is-booting #menu-corridor {
 .boot-screen[data-loading-maps] .boot-screen__track {
   display: block;
   width: min(330px, 70vw);
-  height: 5px;
+  height: 6px;
   margin: 0;
+  background: #100b08;
+  border-color: #775234;
+}
+.boot-screen[data-loading-maps] .boot-screen__fill {
+  width: 0;
+  background: linear-gradient(90deg, #9d421c, #e3913d 80%, #ffdfa1);
+  transition-duration: 120ms;
+}
+.boot-screen[data-loading-maps] {
+  background:
+    radial-gradient(ellipse 27% 54% at center, #29160ae8, #090605eb 65%, #050403),
+    url("/assets/ui/relicario/grille.webp") center / auto 100%;
+}
+.boot-screen[data-loading-maps] .boot-screen__inner {
+  gap: clamp(12px, 2.4vh, 28px);
+}
+.boot-screen[data-loading-maps] .iron-sign {
+  font-size: min(
+    10vw,
+    max(var(--display-step), round(clamp(34px, 7.8vh, 96px), var(--display-step)))
+  );
+}
+.boot-screen[data-loading-maps] #boot-status {
+  color: #d6bc93;
+  text-wrap: balance;
+}
+/* Keep the first HUD paint out of the input handoff. Chromium can cull
+   layers under a fully opaque cover. The shell is inert during boot. */
+.boot-screen[data-loading-maps]:not(.is-done) {
+  opacity: 0.995;
+}
+/* Only the iron backdrop dissolves over the corridor's own title. */
+.boot-screen[data-loading-maps].is-done .boot-screen__inner {
+  opacity: 0;
+}
+body.is-booting:has(#boot-screen[data-loading-maps])
+  .app-shell
+  > :is(.play-hud, .reticle, #interaction-prompt, #pickup-feedback) {
+  display: block;
+  visibility: visible;
+  opacity: 0.01;
+  will-change: opacity;
+  /* Keep the real prompt and reward typography in the first paint. */
+  &#interaction-prompt {
+    display: flex !important;
+  }
+  &#pickup-feedback {
+    display: grid;
+  }
+  & #play-objective {
+    display: block !important;
+    opacity: 1;
+  }
+}
+/* Rasterize the key images and count separately from their fading rail.
+   Combining them stalls Chromium's first raster flush on control handoff. */
+.play-hud .key-slot:before,
+.inventory #key-count {
+  will-change: transform;
 }
 .boot-screen .boot-screen__track,
 .scene-loader .scene-loader__track,

@@ -644,22 +644,49 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
+// Hold just one unplayed campaign floor. Saves and leaderboard replays
+// always go through their own generation and restore path.
+let prepared: { id: BiomeId; seed: string; map: DungeonData } | undefined;
 if (welcomeGraphics) {
   const { first, progress, ready, signal } = welcomeGraphics;
   povPost.setSize(window.innerWidth, window.innerHeight, initialDpr);
-  const [composite] = await Promise.all([
-    compositeReady,
+  await Promise.all([
     initialEnvironment,
     povPost.grainReady,
     prepareWelcomeAssets(world.assets, first, progress),
   ]);
-  if (composite) throw composite.error;
-  if (playRendererHandle.isWebGpuRenderer) {
-    // WebGPU defers work on both full-screen pipelines until their first draw.
-    // Submit them under the boot screen before the corridor starts moving.
-    povPost.warmup(renderer, new THREE.Scene(), camera);
-    await renderer.backend?.device?.queue.onSubmittedWorkDone();
-  }
+  progress("scene");
+  const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
+  const params = biomeCampaignParams(first);
+  const mood = getDungeonMood(first);
+  const { dungeon: map } = await generateDungeonBuildWithYield(
+    { seed, params, floorCount: biomeCampaignFloorCount(first), activeFloor: 0 },
+    yieldMapLoadFrame,
+  );
+  world.setDecorDensity(params.decorDensity / 100);
+  world.setEnemyDensity(params.enemyDensity / 100);
+  lighting.applyMood(mood);
+  povPost.setMood(first);
+  playView.setMood(mood);
+  let slice = performance.now();
+  await playRuntime.loadWithYield({ dungeon: map, mood }, async () => {
+    if (performance.now() - slice < 8) return;
+    await yieldMapLoadFrame();
+    slice = performance.now();
+  });
+  atmosphere.setDungeon(map, mood);
+  controller.setDungeon(map);
+  progress("lights");
+  await preparePlayDraw(
+    () => true,
+    () => progress("surfaces"),
+  );
+  await renderer.backend?.device?.queue.onSubmittedWorkDone();
+  world.setPickupEffectsWarmupVisible(false);
+  playView.setWarmupVisible(false);
+  heart.mount.mesh.visible = false;
+  prepared = { id: first, seed, map };
+  progress("passage");
   ready();
   if (!signal.aborted)
     await new Promise<void>((resolve) =>
@@ -980,7 +1007,8 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
   document.body.dataset.biomeId = biomeId;
   forcedPlayMoodId = biomeId;
-  const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
+  const seed =
+    prepared?.id === biomeId ? prepared.seed : nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
   setWelcomeTransitionBusy(true, COPY.status.preparingDungeon);
   void startPlayWithSeed(seed, {
@@ -1491,9 +1519,19 @@ async function uploadVisibleMaps(current: () => boolean) {
   await yieldMapLoadFrame();
   if (!current()) return;
   let start = performance.now();
+  let pixels = 0;
   for (const map of maps) {
+    const image = map.image as { width: number; height: number };
+    // TextureLoader's load event doesn't mean that a WebP has decoded.
+    // Don't let the first texture copy force a synchronous decoder flush.
+    if (image instanceof HTMLImageElement && image.width * image.height >= 512 * 512) {
+      await image.decode();
+      if (!current()) return;
+    }
     renderer.initTexture(map);
-    if (performance.now() - start > (arrival.active ? 4 : 8)) {
+    pixels += image.width * image.height;
+    if (pixels >= 1024 * 1024 || performance.now() - start > 4) {
+      pixels = 0;
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1501,10 +1539,63 @@ async function uploadVisibleMaps(current: () => boolean) {
   }
 }
 
+// The boot and subsequent descents must submit exactly the same passes.
+async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
+  world.prepareVisibleZone(camera.position);
+  world.setPickupEffectsWarmupVisible(true);
+  playView.setWarmupVisible(true);
+  heart.mount.mesh.visible = true;
+  await Promise.all([initialEnvironment ?? lighting.bindEnvironment(renderer), povPost.grainReady]);
+  await yieldMapLoadFrame();
+  if (!current()) return;
+  await uploadEnemyAtlas(renderer, world.getActiveEnemyRuntime(), current, yieldMapLoadFrame);
+  if (!current()) return;
+  if (
+    (playRendererHandle.isWebGpuRenderer ||
+      (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
+    typeof renderer.compileAsync === "function"
+  ) {
+    if (!webGlRenderer) {
+      // WebGPU shares the command encoder. Finish staged transfers before
+      // compiling the scene pass so its first draw cannot bulk-upload them.
+      await uploadVisibleMaps(current);
+    }
+    if (!current()) return;
+    const [composite] = await Promise.all([
+      compositeReady,
+      povPost.compileAsync(renderer, scene, camera, {
+        current,
+        nextFrame: yieldMapLoadFrame,
+      }),
+    ]);
+    if (composite) throw composite.error;
+    if (webGlRenderer && current()) await uploadVisibleMaps(current);
+    // WebGPU shares compile state. Warm the unlit stair separately, using
+    // the same offscreen target we will draw into after the final gate.
+    if (current()) {
+      const stair = world.previewPassage();
+      playView.runner.preview(stair);
+      await povPost.compileAsync(renderer, stair, camera);
+    }
+  }
+  onLinked?.();
+  if (current()) {
+    await povPost.primeGeometry(renderer, scene, camera, current, yieldMapLoadFrame);
+  }
+  if (!current()) return;
+  await yieldMapLoadFrame();
+  if (!current()) return;
+  // Frames during async compilation hide unequipped hands. Restore them
+  // for the real depth pass before the first torch pickup.
+  playView.setWarmupVisible(true);
+  povPost.warmup(renderer, scene, camera);
+}
+
 function startRendererWarmup(
   sequence: number,
   readyMessage: string,
   trace?: DungeonLoadTrace,
+  reuse = false,
 ): void {
   if (sequence !== renderWarmupSequence) {
     finishDungeonLoadTrace(trace, "superseded");
@@ -1534,62 +1625,9 @@ function startRendererWarmup(
       let warmupError: unknown = null;
       let warmupWorkMs = 0;
       try {
-        world.prepareVisibleZone(camera.position);
-        world.setPickupEffectsWarmupVisible(true);
-        playView.setWarmupVisible(true);
-        heart.mount.mesh.visible = true;
         const drawStartedAt = performance.now();
-        await Promise.all([
-          initialEnvironment ?? lighting.bindEnvironment(renderer),
-          povPost.grainReady,
-        ]);
-        await yieldMapLoadFrame();
-        if (!isCurrentRendererWarmup(sequence, trace)) return;
-        if (
-          (playRendererHandle.isWebGpuRenderer ||
-            (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
-          typeof renderer.compileAsync === "function"
-        ) {
-          const current = () => isCurrentRendererWarmup(sequence, trace);
-          await uploadEnemyAtlas(
-            renderer,
-            world.getActiveEnemyRuntime(),
-            current,
-            yieldMapLoadFrame,
-          );
-          if (!current()) return;
-          if (!webGlRenderer) {
-            // WebGPU shares the command encoder. Finish staged transfers before
-            // compiling the scene pass so its first draw cannot bulk-upload them.
-            await uploadVisibleMaps(current);
-          }
-          if (!current()) return;
-          const [composite] = await Promise.all([
-            compositeReady,
-            povPost.compileAsync(renderer, scene, camera, {
-              current,
-              nextFrame: yieldMapLoadFrame,
-            }),
-          ]);
-          if (composite) throw composite.error;
-          if (webGlRenderer && current()) await uploadVisibleMaps(current);
-          // WebGPU shares compile state. Warm the unlit stair separately, using
-          // the same offscreen target we will draw into after the final gate.
-          if (current()) {
-            const stair = world.previewPassage();
-            playView.runner.preview(stair);
-            await povPost.compileAsync(renderer, stair, camera);
-            if (playRendererHandle.isWebGpuRenderer && current())
-              await povPost.primeInstances(renderer, scene, camera, current, yieldMapLoadFrame);
-          }
-        }
-        if (!isCurrentRendererWarmup(sequence, trace)) return;
-        await yieldMapLoadFrame();
-        if (!isCurrentRendererWarmup(sequence, trace)) return;
-        // Frames during async compilation hide unequipped hands. Restore them
-        // for the real depth pass before the first torch pickup.
-        playView.setWarmupVisible(true);
-        povPost.warmup(renderer, scene, camera);
+        if (reuse) world.prepareVisibleZone(camera.position);
+        else await preparePlayDraw(() => isCurrentRendererWarmup(sequence, trace));
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
         warmupError = error;
@@ -2360,15 +2398,19 @@ async function activateDungeon(
   // reclaim, then build the next floor. No yield without a cover — that flashed
   // empty frames and could stall the first New Game path.
   const worldStartedAt = performance.now();
-  let state = await playRuntime.loadWithYield(
-    {
-      dungeon,
-      mood,
-      loadTrace: trace,
-      carryPhoenix: (options.restore?.runtimeProgress?.progress.phoenixCharges ?? 0) > 0,
-    },
-    yieldIfCovered,
-  );
+  const reuse = nextDungeon === prepared?.map;
+  prepared = undefined;
+  let state = reuse
+    ? playRuntime.state()
+    : await playRuntime.loadWithYield(
+        {
+          dungeon,
+          mood,
+          loadTrace: trace,
+          carryPhoenix: (options.restore?.runtimeProgress?.progress.phoenixCharges ?? 0) > 0,
+        },
+        yieldIfCovered,
+      );
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   const worldBuildMs = performance.now() - worldStartedAt;
   // Only re-upload textures whose sampling filters actually changed.
@@ -2390,7 +2432,7 @@ async function activateDungeon(
   trace?.begin("atmosphere");
   const atmosphereStartedAt = performance.now();
   try {
-    atmosphere.setDungeon(dungeon, mood);
+    if (!reuse) atmosphere.setDungeon(dungeon, mood);
   } finally {
     trace?.end("atmosphere");
   }
@@ -2475,7 +2517,7 @@ async function activateDungeon(
     programs: renderer.info.memory.programs ?? renderer.info.programs?.length ?? 0,
     residentFloorCount: 1,
   });
-  startRendererWarmup(warmupSequence, message, trace);
+  startRendererWarmup(warmupSequence, message, trace, reuse);
   if (persistBuild) {
     domainBridge.syncSession(playRuntime.snapshot());
     if (!arrival.active) {
@@ -2522,7 +2564,16 @@ async function buildDungeon(
         0,
         options.restore?.generation.activeFloor ?? options.activeFloor ?? 0,
       );
-      if (undercroftMap) {
+      if (
+        prepared &&
+        prepared.id === requestedCampaignMood &&
+        prepared.seed === normalizedSeed &&
+        !options.restore &&
+        !options.params &&
+        !activeFloor
+      ) {
+        generated = prepared.map;
+      } else if (undercroftMap) {
         generated = importMap(exportMap(undercroftMap)).present.dungeon;
       } else {
         const moodId =

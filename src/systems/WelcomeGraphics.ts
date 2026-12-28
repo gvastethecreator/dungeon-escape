@@ -4,10 +4,12 @@ import { enemyAnimationSetsForMood, enemyAtlasSrcForMood } from "../world/EnemyS
 import { biomeSpriteDecorTextureUrl } from "../world/BiomeSpriteDecorCatalogs.generated";
 import { uncannyWallAtlasUrl } from "../world/UncannyWallCatalog.generated";
 
-type Progress = (id: BiomeId, n: number, total: number) => void;
+type Stage = BiomeId | "scene" | "lights" | "surfaces" | "passage";
+const maps = listBiomeIds();
+type Progress = (stage: Stage, completed: number, total: number) => void;
 interface Welcome {
   first: BiomeId;
-  progress: Progress;
+  progress: (stage: Stage) => void;
   ready: () => void;
   signal: AbortSignal;
 }
@@ -17,7 +19,13 @@ let welcome: Welcome | undefined;
 // it binds play controls. The shell releases it on the first player choice.
 export function prepareWelcomeGraphics(first: BiomeId, signal: AbortSignal, progress: Progress) {
   return new Promise<void>((ready, reject) => {
-    welcome = { first, signal, progress, ready };
+    let completed = 0;
+    welcome = {
+      first,
+      signal,
+      ready,
+      progress: (stage) => progress(stage, completed++, maps.length + 4),
+    };
     void import("../main").catch(reject);
   });
 }
@@ -33,17 +41,17 @@ export function takeWelcomeGraphics() {
 async function prime(url: string) {
   const response = await fetch(url, { cache: import.meta.env.PROD ? "force-cache" : "default" });
   if (!response.ok) throw new Error(url + " " + response.status);
-  await response.blob();
+  const file = await response.blob();
+  if (!file.size || file.type.startsWith("text/html")) throw new Error("Missing map file " + url);
 }
 
 export async function prepareWelcomeAssets(
   assets: AssetLibrary,
   first: BiomeId,
-  progress: Progress,
+  progress: Welcome["progress"],
 ) {
-  const maps = listBiomeIds();
-  for (const [i, id] of maps.entries()) {
-    progress(id, i, maps.length);
+  for (const id of maps) {
+    progress(id);
     await Promise.all([
       assets.prepareArchitecture(id),
       prime(biomeSpriteDecorTextureUrl(id)),
