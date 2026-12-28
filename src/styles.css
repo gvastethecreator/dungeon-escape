@@ -2767,10 +2767,6 @@ kbd {
   cursor: pointer;
   filter: var(--old-metal);
 }
-[data-engine-mode="play"][data-pause-pane="settings"]
-  .options-card:has(#guide-settings:not([hidden])) {
-  width: 1260px;
-}
 #guide-settings {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   font-size: 18px;

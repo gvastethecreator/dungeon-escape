@@ -393,10 +393,8 @@ body,
 }
 
 [data-pause-pane="settings"][data-engine-mode="play"] #options-card {
-  width: 896px;
-  &:has(#guide-settings:not([hidden])) {
-    width: 1024px;
-  }
+  /* Reserve the guide's footprint so tab changes never move the target. */
+  width: 1024px;
   padding: 32px 44px 40px;
   & #options-settings-back {
     left: 44px;
@@ -425,7 +423,6 @@ body,
     }
   }
   & .control-profiles button {
-    font-size: var(--caption);
     height: 40px;
     &[aria-pressed="true"] {
       box-shadow: inset 0 0 0 var(--frame) var(--accent);
@@ -433,7 +430,7 @@ body,
   }
   & .settings-page {
     align-content: start;
-    min-height: 340px;
+    min-height: 416px;
     gap: 20px;
     margin-top: 24px;
   }
@@ -471,6 +468,10 @@ body,
       filter: var(--gilding);
     }
   }
+  & #audio-settings,
+  & #display-settings {
+    align-content: space-evenly;
+  }
   & #audio-settings {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     row-gap: 30px;
@@ -501,7 +502,7 @@ body,
   }
   & #guide-settings {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-    gap: 16px 36px;
+    gap: 12px 28px;
     font-size: var(--caption);
     & dl {
       margin: 0;
@@ -514,6 +515,9 @@ body,
     & dl > div {
       border-bottom: var(--hairline);
       min-height: 34px;
+    }
+    & #play-bindings:has(> :nth-child(11)) > div {
+      min-height: 28px;
     }
     & kbd {
       padding: 2px 5px;
