@@ -18,10 +18,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
   const paint = new THREE.Color();
   const cube = new THREE.BoxGeometry();
   const cone = new THREE.CylinderGeometry(0.035, 0.5, 1, 6);
-  const brim = new THREE.CylinderGeometry(0.26, 0.5, 1, 9);
-  const column = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
-
-  const ring = new THREE.TorusGeometry(0.5, 0.052, 5, 18);
 
   function place(
     shape: THREE.BufferGeometry,
@@ -59,7 +55,7 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
       const px = x + lateral * cy + z * sy;
       const pz = -d + z * cy - lateral * sy;
       xyz.push(px, floor + h, pz);
-      if (pigment && native) uv.push(native.getX(i), native.getY(i));
+      if (native && (pigment || shape !== cube)) uv.push(native.getX(i), native.getY(i));
       else uv.push((px + pz * 0.77) * 0.62, (floor + h + pz * 0.16) * 0.54);
       if (pigment) paint.fromBufferAttribute(pigment, i);
       const nx = normal.getX(i),
@@ -82,8 +78,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
     }
   }
 
-  const iron = 0x362c2c,
-    oak = 0x70422a;
   if (final) {
     place(cube, 0, 1.77, 8.15, 4.2, 4.8, 0.02, 0xc3e2ff, 0, 3.8);
   } else {
@@ -92,18 +86,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
     const vine = id === "verdant" ? trailingIvy() : undefined;
     const beam = new THREE.Object3D(),
       tip = new THREE.Object3D();
-    // Burners flank the opening. A clear aisle runs between them.
-    if (id === "molten" || id === "iron") {
-      for (const side of [-1, 1]) {
-        for (const depth of [12.4, 16.1]) {
-          const x = 0.88 * side;
-          place(cube, x, 0.81, depth, 0.56, 1.62, 0.69, iron);
-          place(cube, x, 0.73, depth - 0.35, 0.44, 1.16, 0.026, 0xe3420e, 0, 1.35);
-          for (let i = -2; i <= 2; i++)
-            place(cube, x + i * 0.095, 0.73, depth - 0.38, 0.05, 1.23, 0.08, iron);
-        }
-      }
-    }
     for (const side of [-1, 1]) {
       for (const depth of [1.48, 3.73, 6.14, 8.45, 10.68]) {
         const d = depth + side * 0.21;
@@ -119,82 +101,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
         const far = d > 7;
         const offset = Math.sin(d * 14);
         switch (id) {
-          case "molten":
-          case "iron": {
-            const hot = id === "molten";
-            const fire = hot ? 0xff5920 : 0xf67a32;
-            // Riveted flue, recessed grate and a basin of banked coals.
-            const basin = hot && (depth === 1.48 ? side === -1 : depth !== 8.45);
-            const height = basin ? 0.83 + 0.09 * offset : 1.51 + 0.27 * offset;
-            place(cube, x, height * 0.5, d, 0.41, height, 0.64, iron);
-            place(
-              cube,
-              x,
-              height * 0.47,
-              d - 0.326,
-              0.3,
-              height * 0.54,
-              0.016,
-              fire,
-              0,
-              hot ? 1.75 : 1.1,
-            );
-            for (let j = -2; j <= 2; j++)
-              place(
-                cube,
-                x + 0.071 * j,
-                height * 0.47,
-                d - 0.35,
-                0.042,
-                height * 0.59,
-                0.051,
-                0x42231d,
-              );
-            for (const h of [0.11, height * 0.47, height - 0.1]) {
-              place(cube, x, h, d, 0.46, 0.074, 0.74, 0x83442d);
-              for (const sign of [-1, 1])
-                place(cube, x + sign * 0.15, h, d - 0.38, 0.045, 0.045, 0.048, 0xc07642, 0.67);
-            }
-            if (basin) {
-              place(column, x, height, d, 0.42, 0.14, 0.42, 0x4c3027);
-              place(brim, x, height + 0.18, d, 0.62, 0.28, 0.62, 0x8a4731, Math.PI);
-              place(column, x, height + 0.32, d, 0.654, 0.066, 0.654, 0x4d3429);
-              place(column, x, height + 0.36, d, 0.57, 0.023, 0.57, 0xfe4b16, 0, 2.3);
-              for (let j = 0; j < 21; j++) {
-                const radius = 0.043 * Math.sqrt(j);
-                place(
-                  cube,
-                  x + radius * Math.sin(2.4 * j),
-                  height + 0.419 - radius * 0.29,
-                  d + radius * Math.cos(2.4 * j),
-                  0.092,
-                  0.079,
-                  0.11,
-                  j % 3 ? 0x4f2419 : 0xff741b,
-                  j,
-                  j % 3 ? 1 : 2.45,
-                );
-              }
-            } else {
-              const pipe = 3.54 - height;
-              place(column, x, height + pipe / 2, d, 0.31, pipe, 0.31, 0x873a25);
-              for (let j = 0; j < 4; j++)
-                place(column, x, height + j * pipe * 0.31, d, 0.39, 0.093, 0.39, iron);
-            }
-            for (let i = 0; i < 6; i++)
-              place(
-                ring,
-                x * 0.72,
-                3.51 - i * 0.157,
-                d,
-                i % 2 ? 0.059 : 0.123,
-                0.198,
-                0.14,
-                0x876557,
-              );
-            place(cube, x * 0.8, 3.41, d, 0.79, 0.18, 0.22, iron);
-            break;
-          }
           case "frost":
           case "obsidian": {
             // A broken cornice follows the bed joint on one side. Only the
@@ -308,54 +214,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
             }
             break;
           }
-          case "sunken": {
-            // A half-submerged sluice wheel and its iron-bound post.
-            place(cube, x, 1.54, d, 0.27, 3.5, 0.32, oak);
-            for (const h of [0.44, 1.69, 2.73]) place(cube, x, h, d, 0.31, 0.104, 0.39, iron);
-            if (
-              (depth === 1.48 && side === -1) ||
-              depth === 6.14 ||
-              (depth === 8.45 && side === -1)
-            ) {
-              place(ring, x, 0.78, d - 0.26, 1.36, 1.36, 1.75, 0x9c5c34);
-              place(ring, x, 0.78, d - 0.29, 1.25, 1.25, 1.28, iron);
-              for (let j = 0; j < 6; j++)
-                place(cube, x, 0.78, d - 0.26, 0.052, 1.33, 0.12, oak, (j * Math.PI) / 6);
-              place(cube, x, 0.78, d - 0.39, 0.21, 0.21, 0.17, iron);
-            }
-            place(cube, x * 0.87, 0.03, d, 0.62, 0.074, 0.99, 0x197072);
-            for (let i = 0; i < 8; i++)
-              place(
-                cube,
-                x * 0.67,
-                0.08,
-                d + i * 0.12 - 0.41,
-                0.33 + 0.27 * Math.sin(i + d),
-                0.022,
-                0.072,
-                0x65eade,
-              );
-            break;
-          }
-          case "ash": {
-            place(cube, x, 1.6, d, 0.26, 3.72, 0.29, 0x362526, offset * 0.09);
-            place(cube, x * 0.75, 2.94, d, 0.16, 1.43, 0.24, oak, side * -0.82);
-            for (let i = 0; i < 8; i++) {
-              place(
-                cube,
-                x * 0.86,
-                0.07,
-                d + 0.13 * i,
-                0.56,
-                0.22,
-                0.24,
-                0x6b6664,
-                Math.sin(i) * 0.29,
-              );
-              place(cube, x * 0.57, 0.16, d + 0.126 * i, 0.071, 0.027, 0.091, 0xff5919, i, 1.3);
-            }
-            break;
-          }
           case "backrooms": {
             place(cube, x, 1.47, d, 0.3, 3.12, 0.73, 0xe9d791);
             place(cube, x, 0.109, d, 0.35, 0.21, 0.79, 0x766243);
@@ -373,7 +231,7 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
     fern?.dispose();
     vine?.dispose();
   }
-  for (const primitive of [cube, cone, brim, column, ring]) primitive.dispose();
+  for (const primitive of [cube, cone]) primitive.dispose();
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));

@@ -103,7 +103,7 @@ export function createGate(
   const root = new THREE.Group(),
     stone: THREE.BufferGeometry[] = [];
   const lightColor = inlay[biome];
-  const tunnel = createPassage();
+  const tunnel = createPassage(m);
   root.name = "Descent gate";
   root.add(tunnel.root);
   root.userData.tunnel = tunnel;
