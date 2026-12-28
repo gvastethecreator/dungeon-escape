@@ -22,7 +22,7 @@ import {
 import { activateFogClear } from "./FogClear";
 import { activateFrenzyCurse } from "./FrenzyCurse";
 import { activateGloomCurse } from "./GloomCurse";
-import { activateHandTorch, isHandTorchActive, tickHandTorch } from "./HandTorch";
+import { HAND_TORCH_REPEL_SECONDS, isHandTorchActive, tickHandTorch } from "./HandTorch";
 import { activateLuminousWard, tickLuminousWard } from "./LuminousWard";
 import { activateMirrorCurse } from "./MirrorCurse";
 import { activateMobilityBoost } from "./MobilityBoost";
@@ -65,6 +65,7 @@ export interface RunPowerRuntimeState {
   luminousWardSeconds: number;
   mobilityBoostSeconds: number;
   fogClearSeconds: number;
+  handTorchDuration: number;
   handTorchSeconds: number;
   slowCurseSeconds: number;
   frenzyCurseSeconds: number;
@@ -111,7 +112,8 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     luminousWardSeconds: 0,
     mobilityBoostSeconds: 0,
     fogClearSeconds: 0,
-    handTorchSeconds: activateHandTorch(),
+    handTorchDuration: 0,
+    handTorchSeconds: 0,
     slowCurseSeconds: 0,
     frenzyCurseSeconds: 0,
     gloomCurseSeconds: 0,
@@ -128,14 +130,15 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
 
 export function resetRunPowerRuntime(
   state: RunPowerRuntimeState,
-  options: { carryPhoenix?: boolean } = {},
+  options: { carryPhoenix?: boolean; torchDuration?: number } = {},
 ): void {
   const carryPhoenix = options.carryPhoenix ? state.phoenixCharges : 0;
   state.timeFreezeSeconds = 0;
   state.luminousWardSeconds = 0;
   state.mobilityBoostSeconds = 0;
   state.fogClearSeconds = 0;
-  state.handTorchSeconds = activateHandTorch();
+  state.handTorchDuration = options.torchDuration ?? 0;
+  state.handTorchSeconds = state.handTorchDuration;
   state.slowCurseSeconds = 0;
   state.frenzyCurseSeconds = 0;
   state.gloomCurseSeconds = 0;
@@ -181,7 +184,10 @@ export function restoreRunPowerRuntime(
   state.mapRevealed = progress.mapRevealed === true;
   state.mobilityBoostSeconds = Math.max(0, progress.mobilityBoostRemaining ?? 0);
   state.fogClearSeconds = Math.max(0, progress.fogClearRemaining ?? 0);
-  state.handTorchSeconds = Math.max(0, progress.handTorchRemaining ?? 0);
+  state.handTorchSeconds = Math.min(
+    state.handTorchDuration,
+    Math.max(0, progress.handTorchRemaining ?? state.handTorchDuration),
+  );
   state.slowCurseSeconds = Math.max(0, progress.slowCurseRemaining ?? 0);
   state.frenzyCurseSeconds = Math.max(0, progress.frenzyCurseRemaining ?? 0);
   state.gloomCurseSeconds = Math.max(0, progress.gloomCurseRemaining ?? 0);
@@ -287,8 +293,11 @@ export function isHandTorchOn(state: RunPowerRuntimeState): boolean {
   return isHandTorchActive(state.handTorchSeconds);
 }
 
-export function equipHandTorchFromWall(state: RunPowerRuntimeState): void {
-  state.handTorchSeconds = activateHandTorch();
+export function torchRepels(state: RunPowerRuntimeState): boolean {
+  return (
+    isHandTorchOn(state) &&
+    state.handTorchDuration - state.handTorchSeconds < HAND_TORCH_REPEL_SECONDS
+  );
 }
 
 export function isSlowCurseOn(state: RunPowerRuntimeState): boolean {

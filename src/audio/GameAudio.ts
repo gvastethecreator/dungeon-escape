@@ -39,6 +39,9 @@ export type { AudioCue, AudioGroup, CreatureTone, CreatureVoice } from "./AudioA
 export { creatureToneForMood } from "./CreatureTakeSelector";
 export { threatIntensityFromDistance } from "./AudioThreatPolicy";
 
+// Seconds from the start of the fade. Leave a quiet gap before the last snap.
+const TORCH_CRACKLES = [0, 3, 7, 12, 18, 25, 33, 42, 52];
+
 export interface AudioPosition {
   x: number;
   y: number;
@@ -739,12 +742,27 @@ export class GameAudio {
   private torchSeconds = 0;
 
   // A renewal rearms the warning. An early cancellation has its own impact.
-  syncPower(kind: TimedPower, seconds: number): void {
+  syncPower(kind: TimedPower, seconds: number, duration = 0): void {
     if (kind === "hand-torch") {
       const last = this.torchSeconds;
       this.torchSeconds = seconds;
-      if (last > 6 && seconds <= 6) this.playAsset("torch-crackle", undefined, 0.84);
-      if (last > 3 && seconds <= 3) this.playAsset("torch-crackle", undefined, 0.37);
+      // Each interval in the last quarter is longer and quieter than the last.
+      const quarter = duration / 4;
+      // The sconces use the same recording. Avoid a second crackle masking
+      // the fading hand sound or its warning. Keep the room ambience playing.
+      if (seconds > 0 && seconds <= quarter + 3) this.torchTimer = 3;
+      if (seconds > 0 && seconds <= quarter && last > seconds) {
+        if (last > 6 && seconds <= 6) this.playAsset("torch-crackle", undefined, 0.84);
+        else if (seconds > 9) {
+          for (const elapsed of TORCH_CRACKLES) {
+            const cue = quarter - elapsed;
+            if (last > cue && seconds <= cue) {
+              this.playAsset("torch-crackle", undefined, 0.16 + (0.56 * seconds) / quarter);
+              break;
+            }
+          }
+        }
+      }
     }
     if (seconds > (kind === "annihilation-pulse" ? 1.8 : 2)) {
       if (!this.sustained.has(kind)) {
