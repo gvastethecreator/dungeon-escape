@@ -696,12 +696,20 @@ kbd {
   transform: translateX(-50%);
 }
 
-.reticle i::before {
-  left: 0;
+.reticle i::before,
+.reticle i::after {
   top: 50%;
   width: 6px;
   height: 1px;
   transform: translateY(-50%);
+}
+
+.reticle i::before {
+  left: 0;
+}
+
+.reticle i::after {
+  right: 0;
 }
 
 .hazard-status {
