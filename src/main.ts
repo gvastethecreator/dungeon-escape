@@ -1679,7 +1679,14 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
     if (current()) {
       const stair = world.previewPassage();
       playView.runner.preview(stair);
-      await povPost.compileAsync(renderer, stair, camera);
+      // The gun can still be breaking when the camera enters the unlit stair.
+      // Compile its actual materials there before handing control to the player.
+      playView.mountShotgun(stair);
+      try {
+        await povPost.compileAsync(renderer, stair, camera);
+      } finally {
+        playView.mountShotgun();
+      }
     }
   }
   onLinked?.();
