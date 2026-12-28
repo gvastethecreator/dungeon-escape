@@ -211,6 +211,7 @@ import { listBiomeIdentities, type BiomeId } from "./systems/BiomeIdentity";
 import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
+import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL, PACE } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
@@ -1640,6 +1641,15 @@ function startRendererWarmup(
           typeof renderer.compileAsync === "function"
         ) {
           const current = () => isCurrentRendererWarmup(sequence, trace);
+          if (webGlRenderer) {
+            await uploadEnemyAtlas(
+              webGlRenderer,
+              world.getActiveEnemyRuntime(),
+              current,
+              yieldMapLoadFrame,
+            );
+            if (!current()) return;
+          }
           const [composite] = await Promise.all([
             compositeReady,
             povPost.compileAsync(renderer, scene, camera),

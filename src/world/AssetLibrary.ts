@@ -282,6 +282,7 @@ export class AssetLibrary {
   private readonly biomeDoors = new Map<DungeonMoodId, BiomeDoorTextures>();
   private readonly ownedTextures = new Set<THREE.Texture>();
   private enemySheet?: THREE.Texture;
+  private enemyReady = Promise.resolve();
   private readonly atlasCache = new Map<string, THREE.Texture>();
   private readonly atlasSources = new Map<string, THREE.Texture[]>();
   private readonly loadLifecycle: TextureLoadLifecycle;
@@ -398,8 +399,18 @@ export class AssetLibrary {
     return this.atlasFrame(frame.src ?? ENEMY_ATLAS_SRC, frame.size ?? ENEMY_ATLAS_SIZE, frame);
   }
 
+  /** Build the active map while the two WebPs decode off the render thread. */
+  prepareEnemyAtlas(animation: EnemyAnimationDefinition): Promise<void> {
+    this.enemyAtlas(animation, true);
+    return this.enemyReady;
+  }
+
   /** All batches on the active floor share one colour and relief pair. */
   enemyAnimation(animation: EnemyAnimationDefinition): THREE.Texture {
+    return this.enemyAtlas(animation, false);
+  }
+
+  private enemyAtlas(animation: EnemyAnimationDefinition, prepare: boolean): THREE.Texture {
     const name = `${animation.src}#shared-animation-atlas`;
     const previous = this.enemySheet;
     if (previous?.name === name) return previous;
@@ -412,10 +423,21 @@ export class AssetLibrary {
       }
       sheets.delete(previous);
     }
-    const lifecycle = this.loadLifecycle;
-    const texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
     const mood = animation.src.split("/").pop()!.split("-")[0]!;
-    if (Object.hasOwn(surfaceResponse, mood)) this.attachRelief(texture, mood + "-enemies.webp");
+    const relief = mood + "-enemies.webp";
+    let texture: THREE.Texture;
+    if (prepare) {
+      texture = new THREE.DataTexture(null, 0, 0);
+      const normal = this.ownTexture(new THREE.DataTexture(null, 0, 0));
+      normal.name = "/assets/textures/relief/" + relief;
+      sheets.set(texture, normal);
+      this.enemyReady = this.decodeEnemyAtlas(animation.src, texture, normal);
+    } else {
+      const lifecycle = this.loadLifecycle;
+      texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
+      if (Object.hasOwn(surfaceResponse, mood)) this.attachRelief(texture, relief);
+      this.enemyReady = Promise.resolve();
+    }
     this.enemySheet = texture;
     texture.name = name;
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -426,6 +448,32 @@ export class AssetLibrary {
     texture.wrapT = THREE.ClampToEdgeWrapping;
     this.ownTexture(texture);
     return texture;
+  }
+
+  private async decodeEnemyAtlas(src: string, color: THREE.Texture, normal: THREE.Texture) {
+    const worker = new Worker(new URL("./EnemyAtlasPixels.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        worker.onerror = (event) => reject(new Error(event.message));
+        worker.onmessage = ({ data }) => {
+          if (data.error) return reject(new Error(data.error));
+          if (this.ownedTextures.has(color)) {
+            for (const [i, map] of [color, normal].entries()) {
+              map.image = data[i];
+              map.userData.pendingEnemyUpload = true;
+              map.needsUpdate = true;
+              completeTextureLoad(this.loadLifecycle, map);
+            }
+          }
+          resolve();
+        };
+        worker.postMessage([src, normal.name]);
+      });
+    } finally {
+      worker.terminate();
+    }
   }
 
   item(frame: AtlasFrame): THREE.Texture {

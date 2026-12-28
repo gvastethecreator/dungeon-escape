@@ -694,7 +694,10 @@ export class DungeonWorld {
     this.clear();
     this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
     await yieldToMain();
-    await this.populateDungeonWithYield(dungeon, mood, yieldToMain, options.loadTrace);
+    await Promise.all([
+      this.assets.prepareEnemyAtlas(enemyAnimationSetsForMood(mood.id).carrion.movement),
+      this.populateDungeonWithYield(dungeon, mood, yieldToMain, options.loadTrace),
+    ]);
   }
 
   private populateDungeon(
