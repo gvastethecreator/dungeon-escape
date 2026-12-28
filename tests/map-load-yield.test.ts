@@ -13,7 +13,7 @@ describe("map load cover and yields", () => {
     expect(main).toContain("generateDungeonBuildWithYield");
     expect(main).toMatch(/await yieldMapLoadFrame\(\);\s*loadTrace\.begin\("generation"\);/);
     expect(main).toMatch(
-      /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < 12\) return;\s*await yieldMapLoadFrame\(\);/,
+      /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < \(arrival\.active \? 6 : 12\)\) return;\s*await yieldMapLoadFrame\(\);/,
     );
     expect(main).toContain("COPY.status.preparingDungeon");
     expect(world).toContain("this.buildResidentEnemyRuntime(dungeon)");
