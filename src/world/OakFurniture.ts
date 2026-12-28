@@ -160,18 +160,30 @@ export function oakFurniture(kind: string) {
         }
       }
       for (const y of [0.245, 1.201]) plank(0, y, -0.097, 1.01, 0.177, 0.099);
+      plank(0, 0.093, 0.056, 1.05, 0.067, 0.205);
       for (let j = -1; j <= 1; j++) {
         const x = 0.319 * j;
-        plank(x, 0.848, 0.056, 0.073, 1.46, 0.069, false, j * 0.047);
-        plank(x, 1.438, 0.062, 0.075, 0.21, 0.075, true);
-        plank(x, 0.385, 0.063, 0.263, 0.058, 0.08, true);
-        plank(x, 0.731, 0.06, 0.092, 0.63, 0.084, true);
-        if (j !== 0) plank(x + 0.046, 1.62, 0.06, 0.236, 0.22, 0.057, true, 0.19 * j);
-        else
-          parts.push({
-            geometry: oakGrain(new THREE.ConeGeometry(0.076, 0.29, 5), true),
-            position: [0, 1.705, 0.06],
-          });
+        plank(x, 0.848, 0.056, 0.057, 1.46, 0.059);
+        // An iron saddle fixes each haft against the upper rail.
+        for (const sign of sides) plank(x + sign * 0.043, 1.205, 0.022, 0.024, 0.069, 0.163, true);
+        plank(x, 1.205, 0.103, 0.108, 0.07, 0.027, true);
+        pin(x, 1.205, 0.122);
+        for (const y of [0.235, 0.399, 1.423, 1.494]) plank(x, y, 0.056, 0.074, 0.029, 0.074, true);
+        const blade =
+          j === 0
+            ? new THREE.OctahedronGeometry(1).scale(0.087, 0.193, 0.032)
+            : bevelBoxGeometry([0.23, 0.168, 0.054], 0.011);
+        const p = blade.getAttribute("position"),
+          uv = blade.getAttribute("uv");
+        // Flare the bit away from the eye. The cutting edge samples
+        // exposed steel on the worn trim of the same atlas.
+        for (let i = 0; i < p.count; i++) {
+          const edge = j === 0 ? Math.abs(p.getX(i)) > 0.06 : p.getX(i) * j > 0.085;
+          if (j !== 0 && edge) p.setY(i, p.getY(i) * 1.59);
+          uv.setXY(i, (edge ? 483 : 447) / 2048, (1527 + 36 * p.getY(i)) / 1536);
+        }
+        blade.computeVertexNormals();
+        parts.push({ geometry: blade, position: [x + j * 0.052, 1.64, 0.056] });
       }
       break;
     case "bench":
@@ -195,6 +207,7 @@ export function oakFurniture(kind: string) {
           pin(x, h - 0.14, z + t * 0.057);
         }
         plank(x, h - 0.143, 0, 0.115, 0.124, d - 0.045);
+        plank(x, 0.204, 0, 0.077, 0.069, d - 0.182);
       }
       plank(0, 0.204, 0, w - 0.224, 0.088, 0.074);
       for (const s of sides) plank(0, h - 0.144, (d / 2 - 0.099) * s, w - 0.23, 0.094, 0.066);
