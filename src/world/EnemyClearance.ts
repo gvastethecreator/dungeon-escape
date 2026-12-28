@@ -49,7 +49,7 @@ function intersects(
 
 export class EnemyClearance {
   private readonly index: WorldColliderSpatialIndex;
-  private readonly nearby: Obstacle[] = [];
+  private readonly nearby: number[] = [];
   gate: WorldCollider | null = null;
 
   constructor(
@@ -197,7 +197,9 @@ export class EnemyClearance {
       for (let i = 1; i < count; i++) {
         const to = nodes[i]!;
         if (to.estimate === Infinity || to.cost <= from.cost) continue;
-        const cost = from.cost + Math.hypot(from.x - to.x, from.z - to.z);
+        const dx = from.x - to.x,
+          dz = from.z - to.z;
+        const cost = from.cost + Math.sqrt(dx * dx + dz * dz);
         if (cost >= to.cost || !this.visible(from, to, r)) continue;
         to.cost = cost;
         to.first = from.first || i;
@@ -207,14 +209,15 @@ export class EnemyClearance {
 
   clear(p: WorldPoint, x: number, z: number, radius: number, planning = false): boolean {
     if (this.gate && intersects(this.gate, p.x, p.z, x, z, radius)) return false;
-    this.index.queryAabbInto(
+    this.index.queryAabbIndicesInto(
       Math.min(p.x, x) - radius,
       Math.max(p.x, x) + radius,
       Math.min(p.z, z) - radius,
       Math.max(p.z, z) + radius,
       this.nearby,
     );
-    for (const box of this.nearby) {
+    for (const index of this.nearby) {
+      const box = this.index.colliders[index] as Obstacle;
       // Automatic doors admit routes. Wait for the leaves before crossing.
       if (box.door && (planning || isDoorPassable(box.door.openness))) continue;
       if (intersects(box, p.x, p.z, x, z, radius)) return false;
