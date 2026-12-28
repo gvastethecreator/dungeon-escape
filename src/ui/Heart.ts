@@ -88,6 +88,7 @@ export class Heart {
   hit(kind: Contact | "ice") {
     this.wound = mark[kind];
     this.next = this.hitAge = this.healing = 0;
+    this.painted = -1;
   }
 
   step(
@@ -123,15 +124,15 @@ export class Heart {
     this.draw(reduce, this.health ? bindings(world) : 0);
   }
 
-  // Rows 0–3 have seven degrees of contraction and two of recoil. The fourth
-  // transition between successive rows lands on the next resting pose.
+  // Four injury rows, each with rest, seven contractions and two recoil poses.
+  // Row 4 holds three in-betweens per wound and the still, bloodless heart.
   private draw(reduce: boolean, effects: number) {
     if (!this.sheet.naturalWidth) return;
     const stage = injury(this.health);
     const dead = this.health === 0;
     const t = this.age;
-    const heal = reduce ? 0 : this.healing;
-    const closing = Math.round((this.healFrom - stage) * 4 * heal);
+    const heal = this.healing;
+    const closing = reduce ? 0 : Math.round((this.healFrom - stage) * 4 * heal);
     const collapse = dead ? (reduce ? 1 : Math.min(1, Math.max(0, (t - 0.22) / 0.48))) : 0;
     const kick = spike(t, 0.078, 0.085) + (dead ? 0 : 0.61 * spike(t, 0.254, 0.096));
     let pose = Math.round(7 * this.strength * kick);
@@ -164,14 +165,33 @@ export class Heart {
     if (marked && collapse < 1) {
       c.globalAlpha = reduce ? 1 : Math.min(1, (1.25 - markAge) * 1.8, 1 - collapse);
       this.layer(this.wound);
+      if (
+        !reduce &&
+        (this.wound === mark.claw || this.wound === mark.bite || this.wound === mark.spikes)
+      )
+        this.spatter(markAge);
       c.globalAlpha = 1;
     }
     if (heal) {
-      c.globalAlpha = Math.min(1, heal * 2.5);
-      this.layer(8);
+      // The seams close one stitch at a time, starting at the torn edge.
+      const width = reduce ? 88 : Math.min(88, Math.round(19 + (1 - heal) * 104));
+      const top = this.healFrom === 3 ? 30 : 41;
+      const bottom = this.healFrom >= 2 ? 88 : 72;
+      c.globalAlpha = Math.min(1, heal * 3);
+      c.drawImage(this.sheet, 8 * 88, 500 + top, width, bottom - top, 0, top, width, bottom - top);
       c.globalAlpha = 1;
     }
     this.digits();
+  }
+
+  private spatter(age: number) {
+    for (let i = 0; i < 4; i++) {
+      const t = (age - 0.035 * i) * 2;
+      if (t < 0 || t >= 1) continue;
+      const x = i % 2 ? 50 + t * (28 + i) : 27 - t * (25 - i);
+      const y = 55 + 51 * t * t - (i * 7 + 7) * t;
+      this.ctx.drawImage(this.sheet, 188, 700, 7, 10, Math.round(x), Math.round(y), 7 - i, 10 - i);
+    }
   }
 
   private tile(column: number, row: number) {

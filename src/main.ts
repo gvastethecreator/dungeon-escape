@@ -3930,6 +3930,7 @@ function stepRun(
       collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
       playStepPresentationHost,
     );
+    if (worldUpdate.chestBite) heart.hit("bite");
     if (world.itemMotion.contact && spent && !worldUpdate.gateDescent) {
       audio.pickupLine(spent, state.quest.keysFound);
     }
