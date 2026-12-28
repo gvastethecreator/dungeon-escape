@@ -32,7 +32,9 @@ export class GateNeedle {
   private readonly light: CanvasGradient;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    const c = canvas.getContext("2d")!;
+    // Keep this tiny dial on the CPU. Compiling its gradient and stroke paths
+    // on the GPU can stall the first open gate while the dungeon is drawing.
+    const c = canvas.getContext("2d", { willReadFrequently: true })!;
     this.c = c;
     const unit = canvas.width / 44;
     c.setTransform(unit, 0, 0, unit, canvas.width / 2, canvas.height / 2);
