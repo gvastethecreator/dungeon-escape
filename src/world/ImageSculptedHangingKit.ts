@@ -1341,6 +1341,30 @@ function rootCluster(materials: DungeonMaterials, length: number): THREE.Group {
     );
     branch.userData.attachedTo = [`primary-root-${[1, 2, 5][index]}`];
     network.add(branch);
+    // A thinner split just above each torn end breaks up the straight tips.
+    const fork = points[1];
+    for (const sign of [-1, 1]) {
+      const dx = sign * (0.113 + index * 0.031);
+      network.add(
+        mesh(
+          createTaperedTubeGeometry(
+            [
+              fork,
+              fork.clone().add(new THREE.Vector3(dx, -0.061, sign * 0.045)),
+              fork.clone().add(new THREE.Vector3(dx * 1.37, -0.169, -sign * 0.07)),
+              fork.clone().add(new THREE.Vector3(dx * 1.26, -0.28 + index * 0.044, -sign * 0.086)),
+            ],
+            0.032,
+            0.007,
+            5,
+            4,
+          ),
+          rootMaterial,
+          "Torn root fibre",
+          "fine-fork",
+        ),
+      );
+    }
   });
   const knotPoints = [resolvedPaths[0]![1]!, resolvedPaths[1]![1]!, resolvedPaths[4]![2]!] as const;
   knotPoints.forEach((position, index) => {

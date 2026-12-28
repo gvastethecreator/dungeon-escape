@@ -1527,7 +1527,12 @@ export class StaticDungeonScene {
     let lit = this.litProps.get(key);
     if (!lit) {
       const finish = lightRoomProp(source, this.lightGrid, true, chest);
-      softenCloseLight(finish);
+      // The varnished oak is much paler than the structural wood. Keep
+      // the iron cool and the grain visible in the warm core of the beam.
+      if (source === livery) {
+        finish.color.setRGB(0.47, 0.61, 0.75);
+        softenCloseLight(finish, new THREE.Uniform(0.38));
+      } else softenCloseLight(finish);
       finish.fog = true;
       if (chest) {
         finish.roughness = Math.max(0.66, finish.roughness);
