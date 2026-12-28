@@ -20,7 +20,8 @@ const columns = 12;
 const rows = 8;
 const floatsPerVertex = 9;
 const stride = (columns + 1) * (rows + 1);
-const pairedStride = 2 * columns * (rows + 1);
+const spans = 8;
+const pairedStride = 2 * spans * (rows + 1);
 
 // One transient receiver mesh per atlas. The columns follow rays from the
 // light through the sprite. Insert a vertex row at the floor/wall crease.
@@ -38,7 +39,8 @@ class Receiver {
     capacity: number,
     private readonly soft = false,
   ) {
-    const maxSheets = capacity * 2;
+    const maxSheets = capacity * (soft ? 2 : 3);
+    const width = soft ? columns : spans;
     const vertices = soft ? stride : pairedStride;
     // Position, UV and opacity always move together. Keep black RGB at
     // zero and upload only the used prefix in one contiguous write.
@@ -46,11 +48,11 @@ class Receiver {
     this.buffer = new THREE.InterleavedBuffer(this.data, floatsPerVertex);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     const index = new (vertices * maxSheets > 65535 ? Uint32Array : Uint16Array)(
-      maxSheets * columns * rows * 6,
+      maxSheets * width * rows * 6,
     );
     let head = 0;
     for (let i = 0; i < maxSheets; i++)
-      for (let x = 0; x < columns; x++)
+      for (let x = 0; x < width; x++)
         for (let y = 0; y < rows; y++) {
           const a = i * vertices + (soft ? x : 2 * x) * (rows + 1) + y,
             b = a + rows + 1;
@@ -82,7 +84,7 @@ class Receiver {
     root.add(mesh);
   }
   finish() {
-    this.geometry.setDrawRange(0, this.count * columns * rows * 6);
+    this.geometry.setDrawRange(0, this.count * (this.soft ? columns : spans) * rows * 6);
     if (!this.count) return;
     this.buffer.clearUpdateRanges();
     this.buffer.addUpdateRange(
@@ -181,9 +183,9 @@ class Receiver {
     const maxGround = (top * d) / Math.max(0.01, sourceY - top);
     const extent = this.soft ? Math.min(6, top * slope) : Math.min(7, maxGround);
     const depth = Math.max(1, d);
-    const blur = this.soft ? 0 : 0.018 + 0.027 * THREE.MathUtils.smoothstep(d, 1, 7);
+    const blur = this.soft ? 0 : 0.028 + 0.031 * THREE.MathUtils.smoothstep(d, 1, 7);
     // The runner atlas already includes a soft penumbra.
-    const sheets = !this.soft && clip.fine && alpha > 0.12 ? 2 : 1;
+    const sheets = !this.soft && clip.fine && alpha > 0.12 ? 3 : 1;
     // The two outer rays bound every column. Only skip a whole projection
     // when both ends of that expanding strip, including its maximum wall
     // height, lie outside the same plane. An offscreen caster can still
@@ -209,16 +211,15 @@ class Receiver {
     }
     const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
     // All unobstructed rays have the same depths and fade for this light.
-    // Compute them once across the columns and both penumbra samples.
-
+    // Compute them once across all columns and penumbra samples.
     const data = this.data;
     let openReady = false;
     for (let layer = 0; layer < sheets; layer++) {
       const sway = !this.soft && light.lamp ? (0.18 * (light.cast - 0.96)) / depth : 0;
-      const bias = sway + (sheets === 1 ? 0 : (2 * layer - 1) * blur);
+      const bias = sway + (sheets === 1 ? 0 : (layer - 1) * blur);
       if (!this.soft) clip.divide(x, z, dx, dz, width * 0.5, depth, extent, bias);
       let offset = this.count++ * (this.soft ? stride : pairedStride) * floatsPerVertex;
-      for (let col = 0; col < (this.soft ? columns + 1 : 2 * columns); col++) {
+      for (let col = 0; col < (this.soft ? columns + 1 : 2 * spans); col++) {
         const edge = (col + 1) >> 1;
         const across = this.soft ? (col / columns - 0.5) * width : clip.cuts[edge]!;
         const sx = x - dz * across,
@@ -274,7 +275,7 @@ class Receiver {
                 ? 0
                 : weight * fade
               : weight *
-                (1 - 0.32 * THREE.MathUtils.smoothstep(ground + rise * 0.36, 0.55, 5)) *
+                (1 - 0.52 * THREE.MathUtils.smoothstep(ground + rise * 0.5, 0.18, 4.6)) *
                 (1 - THREE.MathUtils.smoothstep(ground, 4.8, 7)) *
                 (1 - THREE.MathUtils.smoothstep(rise, 3.75, 4.35));
             if (!wall) {
@@ -283,7 +284,10 @@ class Receiver {
               this.openAlpha[row] = opacity;
             }
           }
-          const h = 0.5 + ((altitude - y) * cos - across * sin) / atlasHeight;
+          // Separate the three samples vertically too, anchored at the feet.
+          const penumbra =
+            sheets > 1 ? (layer === 1 ? -0.52 : 0.26) * blur * (ground + rise * 0.5) : 0;
+          const h = 0.5 + ((altitude - y + penumbra) * cos - across * sin) / atlasHeight;
           const horizontal = 0.5 + (across * cos + (altitude - y) * sin) / atlasWidth;
           const valid =
             horizontal >= -0.001 && horizontal <= 1.001 && h >= -0.001 && h <= 1.001 && hit > 0;
@@ -365,11 +369,11 @@ export class CastShadows {
 
   // A projected grid corner separates two receiver faces. Duplicate the
   // edge there so no triangle spans the air across a doorway.
-  readonly cuts = new Float64Array(columns + 1);
+  readonly cuts = new Float64Array(spans + 1);
   private cutCount = 0;
   private cut(at: number) {
     const a = this.cuts;
-    if (this.cutCount > columns || !(at > a[0]! && at < a[this.cutCount - 1]!)) return;
+    if (this.cutCount > spans || !(at > a[0]! && at < a[this.cutCount - 1]!)) return;
     let k = this.cutCount - 1;
     while (k && a[k - 1]! > at) k--;
     if (at - a[k - 1]! < 1e-5 || a[k]! - at < 1e-5) return;
@@ -426,11 +430,16 @@ export class CastShadows {
     if (Math.abs(dx) > 1e-5)
       for (let j = back; j <= front; j++) this.cut(((j - height / 2) * size - z) / dx);
     // Distribute spare samples over long spans for grazing angles.
-    while (this.cutCount <= columns) {
+    while (this.cutCount <= spans) {
       let at = 0;
       for (let j = 1; j < this.cutCount - 1; j++)
         if (this.cuts[j + 1]! - this.cuts[j]! > this.cuts[at + 1]! - this.cuts[at]!) at = j;
+      const before = this.cutCount;
       this.cut((this.cuts[at]! + this.cuts[at + 1]!) * 0.5);
+      if (before === this.cutCount) {
+        this.cuts.fill(half, before);
+        break;
+      }
     }
   }
 
@@ -563,7 +572,7 @@ export class CastShadows {
       const dist = Math.hypot(source.x - p.x, source.z - p.z);
       const alpha =
         visible *
-        Math.min(0.93, 1.14 * source.cast) *
+        Math.min(0.76, 0.94 * source.cast) *
         (1 - THREE.MathUtils.smoothstep(dist, 4, 10));
       receiver.draw(actor, batch, source, alpha, this);
     }

@@ -455,9 +455,9 @@ export function createEnemyContactShadowMaterial(
       const nx = ((x + 0.5) / size) * 2 - 1;
       const ny = ((y + 0.5) / size) * 2 - 1;
       // Two pressure points merge under the belly, with a narrow toe edge.
-      const toe = Math.hypot((Math.abs(nx) - 0.49) * 2, ny * 1.25);
+      const toe = Math.hypot((Math.abs(nx) - 0.54) * 1.7, ny * 1.06);
       const belly = Math.hypot(nx, ny * 1.45);
-      const alpha = Math.max(0, 1 - toe, 0.76 - belly * 0.85);
+      const alpha = Math.max(0, 1 - toe, 0.92 - belly * 0.92);
       const offset = (y * size + x) * 4;
       data[offset] = 8;
       data[offset + 1] = 7;
