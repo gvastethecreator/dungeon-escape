@@ -51,7 +51,10 @@ export const blendAt = (distance: number, edge: number) =>
   THREE.MathUtils.smoothstep(distance - edge, -2.6, 2.6);
 
 async function bitmap(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, {
+    signal,
+    cache: import.meta.env.PROD ? "force-cache" : "default",
+  });
   if (!response.ok) throw new Error(url + " " + response.status);
   return createImageBitmap(await response.blob(), {
     imageOrientation: "flipY",

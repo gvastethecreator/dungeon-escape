@@ -66,6 +66,12 @@ body.is-booting #menu-corridor {
     transform: translateY(-3px);
   }
 }
+.boot-screen[data-loading-maps] .boot-screen__track {
+  display: block;
+  width: min(330px, 70vw);
+  height: 5px;
+  margin: 0;
+}
 .boot-screen .boot-screen__track,
 .scene-loader .scene-loader__track,
 .scene-loader .scene-loader__kicker {

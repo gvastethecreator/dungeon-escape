@@ -1,67 +1,65 @@
-import { ACESFilmicToneMapping } from "three";
+import { listBiomeIds, type BiomeId } from "./BiomeIdentity";
+import type { AssetLibrary } from "../world/AssetLibrary";
+import { enemyAnimationSetsForMood, enemyAtlasSrcForMood } from "../world/EnemySpriteAtlas";
+import { biomeSpriteDecorTextureUrl } from "../world/BiomeSpriteDecorCatalogs.generated";
+import { uncannyWallAtlasUrl } from "../world/UncannyWallCatalog.generated";
 
-import { parseLaunchConfiguration } from "../launch/LaunchConfiguration";
-import { createPlayRendererHandle, type PlayRendererHandle } from "./PlayRendererFactory";
-import { PovPostFx } from "./PovPostFx";
-import { detectRenderCapabilities, detectRendererCompileCapabilities } from "./RenderCapabilities";
-import { resolvePreferWebGpuWhenAuto, WEBGPU_FLIP_POLICY } from "./WebGpuFlipPolicy";
+type Progress = (id: BiomeId, n: number, total: number) => void;
+interface Welcome {
+  first: BiomeId;
+  progress: Progress;
+  ready: () => void;
+  signal: AbortSignal;
+}
+let welcome: Welcome | undefined;
 
-interface WelcomeGraphics {
-  handle: PlayRendererHandle;
-  post?: PovPostFx;
-  composite?: Promise<null | { error: unknown }>;
+// Initialise the real renderer under the boot screen. Hold the module before
+// it binds play controls. The shell releases it on the first player choice.
+export function prepareWelcomeGraphics(first: BiomeId, signal: AbortSignal, progress: Progress) {
+  return new Promise<void>((ready, reject) => {
+    welcome = { first, signal, progress, ready };
+    void import("../main").catch(reject);
+  });
 }
 
-let prepared: WelcomeGraphics | undefined;
-
-// The shell hands ownership of its canvas and resources to main exactly once.
 export function takeWelcomeGraphics() {
-  const graphics = prepared;
-  prepared = undefined;
-  return graphics;
+  const request = welcome;
+  welcome = undefined;
+  return request;
 }
 
-function idle(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      if (typeof window.requestIdleCallback === "function")
-        window.requestIdleCallback(() => resolve());
-      else resolve();
-    });
-  });
+// Keep the large sprite sheets compressed in the HTTP cache until selected.
+// Decoding all eleven colour and relief pairs would cost over a gigabyte.
+async function prime(url: string) {
+  const response = await fetch(url, { cache: import.meta.env.PROD ? "force-cache" : "default" });
+  if (!response.ok) throw new Error(url + " " + response.status);
+  await response.blob();
 }
 
-// The corridor already fetches the selected biome's complete surface stack.
-export async function prepareWelcomeGraphics(canvas: HTMLCanvasElement, signal: AbortSignal) {
-  if (signal.aborted) return;
-  const caps = detectRenderCapabilities({
-    overrides: parseLaunchConfiguration(location.search).render,
-  });
-  if (
-    !caps.allowAsyncShaderWarmup ||
-    caps.requestedRenderer === "webgpu" ||
-    (caps.requestedRenderer === "auto" && resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY))
-  )
-    return;
-  await idle();
-  if (signal.aborted) return;
-  const handle = await createPlayRendererHandle({
-    canvas,
-    preference: caps.requestedRenderer,
-    preferDefaultGpu: caps.preferDefaultGpu,
-  });
-  prepared = { handle };
-  const renderer = handle.raw;
-  if (!("extensions" in renderer) || !detectRendererCompileCapabilities(renderer).canCompileAsync)
-    return;
-  await idle();
-  if (signal.aborted) return;
-  // Use the same program cache and output transform as the first game frame.
-  renderer.toneMapping = ACESFilmicToneMapping;
-  const post = new PovPostFx();
-  prepared.post = post;
-  prepared.composite = post.compileComposite(renderer).then(
-    () => null,
-    (error: unknown) => ({ error }),
-  );
+export async function prepareWelcomeAssets(
+  assets: AssetLibrary,
+  first: BiomeId,
+  progress: Progress,
+) {
+  const maps = listBiomeIds();
+  for (const [i, id] of maps.entries()) {
+    progress(id, i, maps.length);
+    await Promise.all([
+      assets.prepareArchitecture(id),
+      prime(biomeSpriteDecorTextureUrl(id)),
+      prime(uncannyWallAtlasUrl(id)),
+      prime(
+        "/assets/textures/relief/" +
+          (id === "ancient" ? "ancient-finish" : id + "-props") +
+          ".webp",
+      ),
+      id === "ancient" ? prime("/assets/textures/ancient-masonry.webp") : undefined,
+      id === first
+        ? assets.prepareEnemyAtlas(enemyAnimationSetsForMood(id).carrion.movement)
+        : Promise.all([
+            prime(enemyAtlasSrcForMood(id)),
+            prime("/assets/textures/relief/" + id + "-enemies.webp"),
+          ]),
+    ]);
+  }
 }

@@ -289,7 +289,7 @@ export class DungeonWorld {
   private readonly tileSize: number;
   private readonly wallHeight: number;
   private readonly group = new THREE.Group();
-  private readonly assets: AssetLibrary;
+  readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
   private readonly floorWear = new FloorWear();
   private readonly localLight = new LocalLightGrid();

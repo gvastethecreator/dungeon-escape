@@ -78,6 +78,7 @@ const loader = new THREE.TextureLoader();
 interface TextureLoadLifecycle {
   active: boolean;
   textureSink?: SceneTextureSink;
+  preparing?: Promise<void>[];
 }
 
 function completeTextureLoad(
@@ -90,6 +91,36 @@ function completeTextureLoad(
   lifecycle.textureSink?.markRenderable(texture);
 }
 
+// Capture only loads started synchronously by prepareArchitecture. Wait until
+// CPU pixel processing has finished as well as the image download.
+function loadMap(
+  source: string,
+  lifecycle: TextureLoadLifecycle,
+  apply: (map: THREE.Texture) => void | Promise<void>,
+) {
+  const batch = lifecycle.preparing;
+  if (!batch) return loader.load(source, apply);
+  let texture!: THREE.Texture;
+  batch.push(
+    new Promise<void>((resolve, reject) => {
+      texture = loader.load(
+        source,
+        async (map) => {
+          try {
+            await apply(map);
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        },
+        undefined,
+        reject,
+      );
+    }),
+  );
+  return texture;
+}
+
 function pixelTexture(
   source: string,
   colorSpace = true,
@@ -97,7 +128,7 @@ function pixelTexture(
   lifecycle: TextureLoadLifecycle,
   onLoad?: (texture: THREE.Texture) => void,
 ): THREE.Texture {
-  const texture = loader.load(source, async (loaded) => {
+  const texture = loadMap(source, lifecycle, async (loaded) => {
     // Reading an encoded WebP into a canvas forces a synchronous decode.
     // Hand it to the browser before running the level and seam passes.
     const image = loaded.image;
@@ -123,7 +154,7 @@ function pixelTexture(
 
 /** Data maps (normal/rough/depth) — linear color space, no seam re-bake (already seamless). */
 function dataTexture(source: string, lifecycle: TextureLoadLifecycle): THREE.Texture {
-  const texture = loader.load(source, (loaded) => completeTextureLoad(lifecycle, loaded));
+  const texture = loadMap(source, lifecycle, (loaded) => completeTextureLoad(lifecycle, loaded));
   texture.name = source;
   texture.colorSpace = THREE.NoColorSpace;
   texture.magFilter = THREE.LinearFilter;
@@ -303,7 +334,18 @@ function loadBiomeLayer(
 }
 
 export class AssetLibrary {
-  /** Lazy biome packs — only the active mood loads PBR stacks (big boot win). */
+  async prepareArchitecture(mood: DungeonMoodId) {
+    const maps: Promise<void>[] = [];
+    this.loadLifecycle.preparing = maps;
+    try {
+      this.getBiomeSurfaces(mood);
+      this.biomeDoorSurface(mood);
+    } finally {
+      this.loadLifecycle.preparing = undefined;
+    }
+    await Promise.all(maps);
+  }
+
   private readonly biomeSurfaces = new Map<DungeonMoodId, BiomeSurfaceTextures>();
   private readonly passageMaps = new Map<
     DungeonMoodId,

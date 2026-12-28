@@ -25,7 +25,10 @@ export interface CorridorPixels {
 async function decode(id: BiomeId, signal: AbortSignal) {
   async function read(surface: Surface, channel: Channel): Promise<Pixels> {
     const url = biomeTextureUrl(id, surface, channel);
-    const response = await fetch(url, { signal });
+    const response = await fetch(url, {
+      signal,
+      cache: import.meta.env.PROD ? "force-cache" : "default",
+    });
     if (!response.ok) throw new Error(url + " " + response.status);
     const image = await createImageBitmap(await response.blob(), {
       imageOrientation: "flipY",

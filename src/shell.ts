@@ -266,8 +266,6 @@ function bindRouteButton(id: string): void {
         audio.setMusicTrack("biome-select");
         shellSound("select");
 
-        // Warm the world modules while choosing a biome, without starting the engine.
-        void import("./world/DungeonWorld").catch(() => undefined);
         const grid = element("biome-picker-grid");
         renderBiomePicker(grid, player, (biome) => {
           shellSound("select");
@@ -380,23 +378,45 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   }
   hydrateWelcome();
   bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
+  void openHall().catch((error) => {
+    console.error("Map preparation failed", error);
+    bootStatus.textContent =
+      mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
+    bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
+    bootRetry.hidden = false;
+    boot.setAttribute("aria-busy", "false");
+    bootRetry.focus();
+  });
+}
+
+async function openHall() {
+  const spanish = mapLanguage === "es";
+  boot.dataset.loadingMaps = "true";
+  boot.setAttribute("aria-label", spanish ? "Cargando Dungeon Escape" : "Loading Dungeon Escape");
+  bootStatus.textContent = spanish ? "Encendiendo las antorchas…" : "Lighting the torches…";
+  bootFill.style.width = "2%";
+  const first = menuCorridor.lastPlayed;
+  await Promise.all([
+    import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
+      prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+        bootFill.style.width = 5 + (90 * n) / total + "%";
+        bootStatus.textContent = n + 1 + " / " + total + "  ·  " + getBiomeIdentity(id).label;
+      }),
+    ),
+    document.fonts.ready,
+  ]);
+  bootFill.style.width = "100%";
+  bootStatus.textContent = spanish ? "Abriendo el pasillo…" : "Opening the passage…";
+  menuCorridor.mount();
+  if (!(await menuCorridor.setBiome(first))) throw new Error("Corridor unavailable");
+  delete boot.dataset.loadingMaps;
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");
   shell?.setAttribute("data-runtime-state", "deferred");
   welcome.hidden = false;
-  menuCorridor.mount();
   if (shell) setShellInteraction(shell, "welcome");
-  // Warm the play composite at idle, after the first menu paint.
-  window.requestAnimationFrame(() => {
-    if (runtimeStarted || document.hidden) return;
-    void import("./systems/WelcomeGraphics")
-      .then(({ prepareWelcomeGraphics }) =>
-        prepareWelcomeGraphics(element<HTMLCanvasElement>("scene"), shellEvents.signal),
-      )
-      .catch(() => undefined);
-  });
   document.body.classList.remove("is-booting");
   boot.hidden = true;
   boot.setAttribute("aria-busy", "false");

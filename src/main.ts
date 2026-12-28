@@ -77,7 +77,7 @@ import { HeadMotion } from "./player/HeadMotion";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
-import { takeWelcomeGraphics } from "./systems/WelcomeGraphics";
+import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
@@ -289,14 +289,12 @@ const renderPathCaps = detectRenderCapabilities({
 const welcomeGraphics = takeWelcomeGraphics();
 let playRendererHandle: PlayRendererHandle;
 try {
-  playRendererHandle =
-    welcomeGraphics?.handle ??
-    (await createPlayRendererHandle({
-      canvas: elements.scene,
-      preference: renderPathCaps.requestedRenderer,
-      preferDefaultGpu: renderPathCaps.preferDefaultGpu,
-      preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
-    }));
+  playRendererHandle = await createPlayRendererHandle({
+    canvas: elements.scene,
+    preference: renderPathCaps.requestedRenderer,
+    preferDefaultGpu: renderPathCaps.preferDefaultGpu,
+    preferWebGpuWhenAuto: resolvePreferWebGpuWhenAuto(WEBGPU_FLIP_POLICY),
+  });
 } catch (error) {
   const message =
     error instanceof Error ? error.message : "Failed to create the requested renderer.";
@@ -391,11 +389,9 @@ const atmosphere = new AtmosphereSystem(
   WORLD_WALL_HEIGHT,
   textureRegistry,
 );
-const povPost =
-  welcomeGraphics?.post ??
-  new PovPostFx({
-    programMode: playRendererHandle.shaderProgramMode,
-  });
+const povPost = new PovPostFx({
+  programMode: playRendererHandle.shaderProgramMode,
+});
 if (playRendererHandle.isWebGpuRenderer) {
   console.info("[renderer] WebGPU path: PovPostFx TSL RenderPipeline enabled.");
 }
@@ -404,11 +400,10 @@ if (playRendererHandle.isWebGpuRenderer) {
 world.airLight.volume = povPost.power.volume;
 const compositeReady =
   webGlRenderer && renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup
-    ? (welcomeGraphics?.composite ??
-      povPost.compileComposite(renderer).then(
+    ? povPost.compileComposite(renderer).then(
         () => null,
         (error: unknown) => ({ error }),
-      ))
+      )
     : null;
 // Queue the neutral environment before constructing the map. LightingRig
 // applies the biome intensity when the mood arrives, regardless of order.
@@ -634,6 +629,21 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
+if (welcomeGraphics) {
+  const { first, progress, ready, signal } = welcomeGraphics;
+  const [composite] = await Promise.all([
+    compositeReady,
+    initialEnvironment,
+    povPost.grainReady,
+    prepareWelcomeAssets(world.assets, first, progress),
+  ]);
+  if (composite) throw composite.error;
+  ready();
+  if (!signal.aborted)
+    await new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve(), { once: true }),
+    );
+}
 if (shellDescent()) await yieldMapLoadFrame();
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
   onSelectSpawn: selectEditorSpawn,
