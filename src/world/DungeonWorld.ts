@@ -556,7 +556,12 @@ export class DungeonWorld {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
     if (this.activeFloorRuntime && this.dungeon)
-      this.localLight.bind(this.activeFloorRuntime, this.activeMood.id, this.dungeon, this.tileSize);
+      this.localLight.bind(
+        this.activeFloorRuntime,
+        this.activeMood.id,
+        this.dungeon,
+        this.tileSize,
+      );
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 

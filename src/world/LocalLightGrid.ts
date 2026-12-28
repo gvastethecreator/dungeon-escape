@@ -91,7 +91,12 @@ export class LocalLightGrid {
     this.map.needsUpdate = true;
   }
 
-  bind(runtime: ResidentFloorRuntime, mood: DungeonMoodId, dungeon: DungeonData, tile: number): void {
+  bind(
+    runtime: ResidentFloorRuntime,
+    mood: DungeonMoodId,
+    dungeon: DungeonData,
+    tile: number,
+  ): void {
     this.clear();
     this.enabled = true;
     this.mood = mood;
