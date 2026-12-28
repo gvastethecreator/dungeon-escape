@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { Floor } from "./FloorScenes";
 import type { SceneGeometry } from "./SceneGeometry";
-import { HallBay } from "./HallBay";
+import { crossing, HallBay } from "./HallBay";
 
 const bronze = 0xf5b773,
   iron = 0x8b8074;
@@ -89,6 +89,35 @@ export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeom
   const dx = Math.sign(d.exit.x - d.spawn.x),
     dz = Math.sign(d.exit.y - d.spawn.y);
   const p = gridToWorld(d, d.spawn, tile);
+  const vault = crossing(floor, groups, props, 5);
+  if (vault) {
+    const { span, bay } = vault;
+    const h = floor.height;
+    for (const side of [-1, 1]) {
+      bay.carved("lintel", 0xb7b6a4, side * (span * 0.5 - 0.22), h - 1.87, 0, 0.65, 0.34, 0.69);
+      const run = span * 0.5 - 0.15;
+      const angle = Math.atan2(1.17, run);
+      const count = Math.ceil(run / 0.78);
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        bay.carved(
+          "lintel",
+          i % 2 ? 0xd3c6b4 : 0xc4ae98,
+          side * run * (1 - t),
+          h - 1.62 + t * 1.17,
+          0,
+          Math.hypot(run, 1.17) / count + 0.066,
+          0.39,
+          0.54,
+          0,
+          -side * angle,
+        );
+      }
+    }
+    bay.carved("altar", 0xe4cbab, 0, h - 0.65, 0, 0.59, 0.71, 0.72);
+    bay.carved("bones", 0xf5dab6, 0, h - 0.57, 0.33, 0.46, 0.31, 0.34);
+    bay.finish(floor.site);
+  }
   if (d.grid[d.spawn.y + 4 * dz]?.[d.spawn.x + 4 * dx])
     crown(
       new HallBay(groups, props, p.x + dx * tile * 4, p.z + dz * tile * 4, Math.atan2(-dx, -dz)),

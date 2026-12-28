@@ -1,8 +1,29 @@
 import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
 import { salvagePart, wickTips, type Piece } from "./AbandonedPlaces";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { Floor } from "./FloorScenes";
+
+// Trace a cross section between real wall faces. Skip open junctions.
+export function crossing(floor: Floor, groups: SceneGeometry, props: SceneGeometry, step: number) {
+  const { dungeon: d, tile } = floor;
+  const dx = Math.sign(d.exit.x - d.spawn.x),
+    dz = Math.sign(d.exit.y - d.spawn.y);
+  const cell = { x: d.spawn.x + dx * step, y: d.spawn.y + dz * step };
+  if (Math.abs(dx) + Math.abs(dz) !== 1 || !d.grid[cell.y]?.[cell.x]) return;
+  let left = 0,
+    right = 0;
+  while (d.grid[cell.y - (left + 1) * dx]?.[cell.x + (left + 1) * dz]) left++;
+  while (d.grid[cell.y + (right + 1) * dx]?.[cell.x - (right + 1) * dz]) right++;
+  if (left + right > 3) return;
+  const shift = (right - left) * 0.5 * tile;
+  const p = gridToWorld(d, cell, tile);
+  return {
+    bay: new HallBay(groups, props, p.x - dz * shift, p.z + dx * shift, Math.atan2(-dx, -dz)),
+    span: (1 + left + right) * tile,
+  };
+}
 
 // Build in metres, with +Z facing the viewer. Reuse the two spatial batches
 // so a whole assembly leaves the draw list together.
