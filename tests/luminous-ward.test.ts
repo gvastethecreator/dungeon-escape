@@ -62,6 +62,9 @@ describe("sun blessing", () => {
     expect(sun.root.getObjectByName("Sun seal")?.visible).toBe(true);
     expect(sun.radiance).toBeGreaterThan(0);
     expect(tick(0.1)).toBeUndefined();
+    sun.update(0.02, false, camera);
+    expect(sun.radiance).toBeGreaterThan(0);
+    expect(sun.radiance).toBeLessThan(0.04);
     sun.update(0, false, camera);
     expect(sun.root.visible).toBe(false);
     expect(sun.radiance).toBe(0);

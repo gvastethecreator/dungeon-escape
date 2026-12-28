@@ -7,6 +7,7 @@ import { shotScenery, shotSurface, type ShotgunRoom } from "./ShotgunSurface";
 const radius = 6.4;
 const interval = 2.5;
 const contact = 0.33;
+const retry = 0.12;
 const fade = THREE.MathUtils.smoothstep;
 
 function luminous(geometry: THREE.BufferGeometry) {
@@ -112,6 +113,8 @@ export class SunBlessing {
   private readonly parts = [this.column, this.seal, this.ash, this.crown, this.corona];
   private victim?: ResidentEnemyActor;
   private age = interval;
+  private interruptedAt = -1;
+  private releaseTime = 0;
   private height = 0;
   private body = 0;
   private warm = false;
@@ -166,10 +169,13 @@ export class SunBlessing {
     if (!isLuminousWardActive(left)) {
       this.victim = undefined;
       this.age = interval;
+      this.interruptedAt = -1;
       return;
     }
     this.age += dt;
+    if (this.interruptedAt >= 0) this.releaseTime += dt;
     if (this.age >= interval && left > contact) {
+      this.interruptedAt = -1;
       // Prefer a target the player can see. The blessing also protects the
       // flanks when the view ahead is clear.
       let best = Infinity;
@@ -185,34 +191,53 @@ export class SunBlessing {
         this.victim = a;
       }
       // Stay ready when the room is empty, without raycasting every frame.
-      this.age = this.victim ? 0 : interval - 0.12;
+      this.age = this.victim ? 0 : interval - retry;
     }
     const a = this.victim;
     if (!a) return;
+    // Fade from the last pose without advancing the strike or the next target.
+    if (
+      this.interruptedAt >= 0 ||
+      a.defeated ||
+      (this.age >= contact && !this.clear(a, eye, room))
+    ) {
+      if (this.interruptedAt < 0) {
+        this.interruptedAt = Math.max(0, this.age - dt);
+        this.releaseTime = dt;
+      }
+      if (this.age >= contact) {
+        this.victim = undefined;
+        this.age = interval - retry;
+      }
+      return;
+    }
     this.position.set(a.position.x, room.floor ?? 0, a.position.z);
     this.height = room.height;
     this.body = a.baseScale.y;
     if (this.age < contact) return;
     this.victim = undefined;
-    // Another power can steal the kill, or a door can close as the beam falls.
-    if (this.clear(a, eye, room)) return a;
-    this.age = interval - 0.12;
+    return a;
   }
 
   update(left: number, reduced: boolean, camera?: THREE.PerspectiveCamera) {
     if (this.warm) return;
-    const t = this.age - contact;
+    const age = this.interruptedAt < 0 ? this.age : this.interruptedAt;
+    const t = age - contact;
+    const cancel = this.interruptedAt < 0 ? 1 : 1 - fade(this.releaseTime, 0, retry);
     this.radiance = 0;
-    this.root.visible = left > 0 && t < 1.12 && !!camera;
+    this.root.visible = left > 0 && cancel > 0 && t < 1.12 && !!camera;
     if (!this.root.visible || !camera) return;
     const dx = camera.position.x - this.position.x,
       dz = camera.position.z - this.position.z;
     const near = fade(dx * dx + dz * dz, 0.05, 3);
-    const charge = fade(this.age, 0, 0.17);
+    // The last strike can land just before the ward expires. Release the
+    // seal, shaft and reflected light together within the remaining time.
+    const ending = fade(left, 0, 0.24) * cancel;
+    const charge = fade(age, 0, 0.17) * ending;
     const strike = fade(t, -0.05, 0.04) * (1 - fade(t, 0.055, 0.41));
     this.radiance = reduced
       ? 0.25 * charge * (1 - fade(t, 0, 0.7))
-      : (0.19 * charge + strike * 0.93) * (1 - fade(t, 0.23, 0.9)) * (0.45 + 0.55 * near);
+      : (0.19 * charge + strike * 0.93 * ending) * (1 - fade(t, 0.23, 0.9)) * (0.45 + 0.55 * near);
 
     // The eye opens over the marked creature, then the rays separate
     // from the metal on contact. A blocked hit cancels the whole cue in tick.
@@ -222,13 +247,14 @@ export class SunBlessing {
     const distance = Math.sqrt(dx * dx + dz * dz);
     // Bound angular coverage even when a creature rushes into the camera.
     const size = Math.min(0.61, distance * 0.16);
-    const open = fade(this.age, 0, 0.19);
+    const open = fade(age, 0, 0.19);
     const release = fade(t, 0, 0.52);
     crown.visible = t < 0.48 && distance > 0.5;
     crown.position.set(0, height + (reduced ? 0 : 0.18 * (1 - open) + 0.18 * release), 0);
     crown.quaternion.copy(camera.quaternion);
     crown.scale.setScalar(size * (reduced ? 1 : 0.38 + 0.62 * open + 0.14 * strike));
-    crown.material.opacity = charge * (1 - fade(t, 0.04, 0.48));
+    const face = charge * fade(distance, 0.5, 0.95);
+    crown.material.opacity = face * (1 - fade(t, 0.04, 0.48));
     crown.material.color.setScalar(0.78 + 0.55 * charge + (reduced ? 0 : strike * 0.76));
     corona.visible = crown.visible || (t >= 0 && t < 0.73 && distance > 0.5);
     corona.position.copy(crown.position);
@@ -237,12 +263,12 @@ export class SunBlessing {
     if (!reduced) corona.rotateY(0.34 * open + 0.52 * release);
     corona.scale.setScalar(size * (reduced ? 1.18 : 1.18 - 0.21 * open + 0.57 * release));
     corona.material.opacity =
-      charge * (reduced ? 0.19 : 0.18 + 0.25 * strike) * (1 - fade(t, 0.08, 0.73));
+      face * (reduced ? 0.19 : 0.18 + 0.25 * strike) * (1 - fade(t, 0.08, 0.73));
     const seal = this.seal;
     seal.material.opacity =
       charge * (reduced ? 0.46 : 0.55 + strike * 0.46) * (1 - fade(t, 0.31, 1.03));
     seal.scale.setScalar(
-      reduced ? 0.85 : 1 - 0.37 * fade(this.age, 0, contact) + 0.74 * fade(t, 0, 0.31),
+      reduced ? 0.85 : 1 - 0.37 * fade(age, 0, contact) + 0.74 * fade(t, 0, 0.31),
     );
 
     const shaft = this.column;
@@ -259,14 +285,14 @@ export class SunBlessing {
       1,
     );
     shaft.material.opacity =
-      (reduced ? 0.21 * charge : 0.44 + 0.32 * strike) *
+      (reduced ? 0.21 * charge : (0.44 + 0.32 * strike) * ending) *
       (0.21 + 0.79 * near) *
       (1 - fade(t, 0.09, 0.61));
 
     this.ash.visible = !reduced && t >= 0;
     if (!this.ash.visible) return;
     this.ash.rotation.y = shaft.rotation.y;
-    this.ash.material.opacity = (0.37 + 0.63 * near) * (1 - fade(t, 0.45, 1.12));
+    this.ash.material.opacity = ending * (0.37 + 0.63 * near) * (1 - fade(t, 0.45, 1.12));
     const buffer = this.ash.geometry.getAttribute("position");
     const spread = 1 - Math.exp(-4 * t);
     for (let i = 0; i < count; i++) {
