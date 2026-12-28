@@ -11,7 +11,8 @@ export function advanceStride(
   limp = 0,
 ): number {
   const length = (running ? 2.08 : 1.76) * (boosted ? MOBILITY_BOOST_STRIDE_RATE : 1);
-  const support = Math.cos(phase) * limp;
+  // Peak midway through support so the two feet take unequal time to plant.
+  const support = Math.sin(phase) * limp;
   return phase + Math.PI * Math.min(distance / (length * (1 - support * 0.19)), dt * 4.8);
 }
 
