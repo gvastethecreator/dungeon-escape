@@ -42,8 +42,8 @@ export function bindMenuLanguage(welcome: HTMLElement) {
   setMapLanguage(initialLanguage());
   const language = welcome.querySelector<HTMLButtonElement>("#menu-language")!;
   const music = welcome.querySelector<HTMLButtonElement>("#welcome-music-toggle")!;
-  const effects = Array.from(
-    welcome.ownerDocument.querySelectorAll<HTMLElement>(".play-progress [data-es]"),
+  const labels = Array.from(
+    welcome.ownerDocument.querySelectorAll<HTMLElement>("[data-es]"),
     (node) => ({ node, en: node.textContent, es: node.dataset.es! }),
   );
   const label = (selector: string, text: string) => {
@@ -55,7 +55,13 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     welcome.ownerDocument.querySelector(".interaction-prompt__coarse")!.textContent =
       mapLanguage === "es" ? "TOCÁ" : "TAP";
     const es = mapLanguage === "es";
-    for (const effect of effects) effect.node.textContent = es ? effect.es : effect.en;
+    for (const { node, en, es: spanish } of labels) node.textContent = es ? spanish : en;
+    welcome.ownerDocument.getElementById("options-home")!.title = es
+      ? "Volver al menú principal"
+      : "Return to the main menu";
+    welcome.ownerDocument.getElementById("options-restart")!.title = es
+      ? "Reiniciar este mapa · tecla R"
+      : "Restart this map · key R";
     language.textContent = es ? "English" : "Español";
     applyWelcomeMusicToggle(music, music.getAttribute("aria-pressed") === "false");
     label("#welcome-continue strong", es ? "Continuar" : "Continue");

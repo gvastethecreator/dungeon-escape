@@ -1,3 +1,7 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
+
+const spanish: Record<string, string> = { HIGH: "ALTO", LOW: "BAJO", ON: "SÍ", OFF: "NO" };
+
 /** Writes the state of an on/off button for the eye and for a screen reader. */
 export function setToggleValue(
   button: HTMLButtonElement,
@@ -6,7 +10,8 @@ export function setToggleValue(
   offLabel: string,
 ): void {
   const value = button.querySelector<HTMLElement>("[data-toggle-value]");
-  const label = on ? onLabel : offLabel;
+  const state = on ? onLabel : offLabel;
+  const label = mapLanguage === "es" ? (spanish[state] ?? state) : state;
   if (value) value.textContent = label;
   else button.textContent = label;
   button.classList.toggle("is-active", on);

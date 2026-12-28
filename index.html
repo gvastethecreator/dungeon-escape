@@ -612,7 +612,7 @@
           </div>
         </section>
         <section class="inventory" aria-label="Keys and supplies">
-          <span class="oil-reserve">Oil ×1</span>
+          <span class="oil-reserve" data-es="Aceite ×1">Oil ×1</span>
           <div
             id="shotgun-status"
             class="status-chip shotgun-status"
@@ -712,8 +712,8 @@
               type="button"
             >
               <span class="pause-command__copy">
-                <strong>Resume</strong>
-                <small>Return to the dungeon</small>
+                <strong data-es="Continuar">Resume</strong>
+                <small data-es="Volver a la mazmorra">Return to the dungeon</small>
               </span>
               <kbd>ESC</kbd>
             </button>
@@ -725,8 +725,8 @@
               aria-controls="pause-settings"
             >
               <span class="pause-command__copy">
-                <strong>Settings</strong>
-                <small>Audio, display, and controls</small>
+                <strong data-es="Ajustes">Settings</strong>
+                <small data-es="Sonido, pantalla y controles">Audio, display, and controls</small>
               </span>
             </button>
             <div class="options-session" role="group" aria-label="Run actions">
@@ -737,7 +737,7 @@
                 title="Return to the main menu"
               >
                 <span class="pause-command__copy">
-                  <strong>Main menu</strong>
+                  <strong data-es="Menú principal">Main menu</strong>
                 </span>
               </button>
               <button
@@ -747,7 +747,7 @@
                 title="Restart this map · key R"
               >
                 <span class="pause-command__copy">
-                  <strong>Restart map</strong>
+                  <strong data-es="Reiniciar mapa">Restart map</strong>
                 </span>
                 <kbd>R</kbd>
               </button>
@@ -755,7 +755,8 @@
           </nav>
 
           <button id="options-settings-back" class="pause-settings-back pause-only" type="button">
-            <i class="back-icon" aria-hidden="true"></i>Back <kbd>ESC</kbd>
+            <i class="back-icon" aria-hidden="true"></i><span data-es="Volver">Back</span>
+            <kbd>ESC</kbd>
           </button>
 
           <fieldset id="pause-settings" class="options-fx">
@@ -774,6 +775,7 @@
                 data-settings-page="display"
                 aria-pressed="false"
                 aria-controls="display-settings"
+                data-es="Pantalla"
               >
                 Display
               </button>
@@ -782,6 +784,7 @@
                 data-settings-page="controls"
                 aria-pressed="false"
                 aria-controls="control-settings"
+                data-es="Controles"
               >
                 Controls
               </button>
@@ -790,6 +793,7 @@
                 data-settings-page="guide"
                 aria-pressed="false"
                 aria-controls="guide-settings"
+                data-es="Cómo jugar"
               >
                 How to play
               </button>
@@ -812,7 +816,7 @@
                 aria-pressed="false"
                 title="Mute music beds"
               >
-                <span class="options-toggle__label">Music</span>
+                <span class="options-toggle__label" data-es="Música">Music</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <div class="options-volume-grid">
@@ -822,16 +826,18 @@
                   type="button"
                   aria-pressed="true"
                 >
-                  <span class="options-toggle__label">Player lines</span>
+                  <span class="options-toggle__label" data-es="Voz del personaje"
+                    >Player lines</span
+                  >
                   <span class="options-toggle__value" data-toggle-value>ON</span>
                 </button>
                 <label class="options-volume" for="music-volume">
-                  <span>Music volume</span>
+                  <span data-es="Volumen de la música">Music volume</span>
                   <output id="music-volume-value" for="music-volume">100%</output>
                   <input id="music-volume" type="range" min="0" max="100" step="5" value="100" />
                 </label>
                 <label class="options-volume" for="effects-volume">
-                  <span>Effects volume</span>
+                  <span data-es="Volumen de efectos">Effects volume</span>
                   <output id="effects-volume-value" for="effects-volume">100%</output>
                   <input id="effects-volume" type="range" min="0" max="100" step="5" value="100" />
                 </label>
@@ -845,7 +851,9 @@
                 aria-pressed="false"
                 title="Use smooth texture filtering"
               >
-                <span class="options-toggle__label">Smooth textures</span>
+                <span class="options-toggle__label" data-es="Suavizar texturas"
+                  >Smooth textures</span
+                >
                 <span class="options-toggle__value" data-toggle-value>OFF</span>
               </button>
               <button
@@ -854,7 +862,7 @@
                 type="button"
                 aria-pressed="true"
               >
-                <span class="options-toggle__label">Light detail</span>
+                <span class="options-toggle__label" data-es="Detalle de luz">Light detail</span>
                 <span class="options-toggle__value" data-toggle-value>HIGH</span>
               </button>
               <button
@@ -880,7 +888,7 @@
               <div class="control-profiles" role="group" aria-label="Control profile"></div>
               <div class="control-options">
                 <label class="options-volume" for="look-sensitivity">
-                  <span>Look sensitivity</span>
+                  <span data-es="Sensibilidad de la cámara">Look sensitivity</span>
                   <output id="look-sensitivity-value" for="look-sensitivity">100%</output>
                   <input
                     id="look-sensitivity"
@@ -896,32 +904,35 @@
                   type="button"
                   aria-expanded="false"
                   aria-controls="control-tuning"
+                  data-es="Avanzado"
                 >
                   Advanced
                 </button>
                 <div id="control-tuning" hidden>
                   <button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
-                    <span class="options-toggle__label">Invert Y</span
+                    <span class="options-toggle__label" data-es="Invertir eje Y">Invert Y</span
                     ><span class="options-toggle__value" data-toggle-value>OFF</span>
                   </button>
                   <label class="options-volume" for="stick-dead-zone">
-                    <span>Stick dead zone</span
+                    <span data-es="Zona muerta">Stick dead zone</span
                     ><output id="dead-zone-value" for="stick-dead-zone"></output>
                     <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
                   </label>
                   <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
-                    <span class="options-toggle__label">Rumble</span
+                    <span class="options-toggle__label" data-es="Vibración">Rumble</span
                     ><span class="options-toggle__value" data-toggle-value>OFF</span>
                   </button>
                 </div>
               </div>
             </div>
             <div id="guide-settings" class="settings-page" hidden>
-              <p>Find four keys. Follow the compass to the gate.</p>
+              <p data-es="Encontrá las cuatro llaves y seguí la brújula hasta el portón.">
+                Find four keys. Follow the compass to the gate.
+              </p>
               <div class="control-bindings">
                 <h3 id="guide-profile">In game</h3>
                 <dl id="play-bindings"></dl>
-                <h3>Menus</h3>
+                <h3 data-es="Menús">Menus</h3>
                 <dl id="menu-bindings"></dl>
               </div>
             </div>
@@ -1477,11 +1488,11 @@
           </header>
           <dl class="end-scoreboard" aria-label="Final result">
             <div class="end-scoreboard__score">
-              <dt>Final score</dt>
+              <dt data-es="Puntaje final">Final score</dt>
               <dd id="end-score">0</dd>
             </div>
             <div class="end-scoreboard__time">
-              <dt>Escape time</dt>
+              <dt data-es="Tiempo">Escape time</dt>
               <dd id="end-time">00:00</dd>
             </div>
             <div
@@ -1490,7 +1501,7 @@
               data-state="loading"
               aria-live="polite"
             >
-              <dt>Hall standing</dt>
+              <dt data-es="Clasificación">Hall standing</dt>
               <dd id="end-leaderboard-rank">Checking…</dd>
               <p id="end-leaderboard-delta">Comparing this run with the leaderboard.</p>
             </div>
@@ -1506,19 +1517,19 @@
           </button>
           <dl hidden id="end-results" class="end-results" aria-label="Run details">
             <div>
-              <dt>Keys</dt>
+              <dt data-es="Llaves">Keys</dt>
               <dd id="end-keys">4 / 4</dd>
             </div>
             <div>
-              <dt>Distance</dt>
+              <dt data-es="Distancia">Distance</dt>
               <dd id="end-distance">0 m</dd>
             </div>
             <div>
-              <dt>Biome</dt>
+              <dt data-es="Mapa">Biome</dt>
               <dd id="end-biome"></dd>
             </div>
             <div class="end-results__seed">
-              <dt>Seed</dt>
+              <dt data-es="Semilla">Seed</dt>
               <dd id="end-seed">DUNGEON</dd>
             </div>
           </dl>

@@ -1,3 +1,4 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { bindingName } from "../input/actionNames";
 import {
   INPUT_PROFILES,
@@ -21,6 +22,57 @@ const profiles: Record<InputProfile, string> = {
   "keyboard-only": "Keyboard only",
   gamepad: "Gamepad",
 };
+
+const spanishProfiles: Record<InputProfile, string> = {
+  "keyboard-mouse": "Teclado y mouse",
+  trackpad: "Panel táctil",
+  "keyboard-only": "Solo teclado",
+  gamepad: "Mando",
+};
+const spanishActions: Record<PlayerAction | MenuAction, string> = {
+  move: "Moverse",
+  look: "Mirar",
+  jump: "Saltar / salto en pared",
+  run: "Correr (mantener)",
+  slide: "Agacharse (mantener) / deslizarse al correr",
+  dash: "Impulso (tocar en movimiento)",
+  interact: "Interactuar",
+  fire: "Disparar",
+  snapTurnLeft: "Girar 90° a la izquierda",
+  snapTurnRight: "Girar 90° a la derecha",
+  map: "Mapa",
+  pause: "Pausa",
+  up: "Arriba",
+  down: "Abajo",
+  left: "Izquierda",
+  right: "Derecha",
+  accept: "Elegir",
+  back: "Volver",
+};
+const spanishKeys: Record<string, string> = {
+  Space: "Espacio",
+  "Right click": "Clic derecho",
+  "Left click": "Clic izquierdo",
+  Trackpad: "Panel táctil",
+  "Left and right arrows": "Flechas laterales",
+  "Arrow keys": "Flechas",
+  "Up arrow": "Flecha arriba",
+  "Down arrow": "Flecha abajo",
+  "Left arrow": "Flecha izquierda",
+  "Right arrow": "Flecha derecha",
+  Tap: "Toque",
+  Click: "Clic",
+  "Left stick": "Palanca izq.",
+  "Right stick": "Palanca der.",
+  "D-pad up": "Cruceta arriba",
+  "D-pad down": "Cruceta abajo",
+  "D-pad left": "Cruceta izq.",
+  "D-pad right": "Cruceta der.",
+  "Left stick up": "Palanca izq. arriba",
+  "Left stick down": "Palanca izq. abajo",
+  "Left stick left": "Palanca izq. a izq.",
+  "Left stick right": "Palanca izq. a der.",
+};
 function showBindings<T extends PlayerAction | MenuAction>(
   list: HTMLElement,
   keys: readonly T[],
@@ -32,11 +84,11 @@ function showBindings<T extends PlayerAction | MenuAction>(
     if (!label) continue;
     const action = document.createElement("dt");
     const value = document.createElement("dd");
-    action.textContent = bindingName(key);
+    action.textContent = mapLanguage === "es" ? spanishActions[key] : bindingName(key);
     for (const part of label.split(" / ")) {
       if (value.childNodes.length) value.append(" / ");
       const cap = document.createElement("kbd");
-      cap.textContent = part;
+      cap.textContent = mapLanguage === "es" ? (spanishKeys[part] ?? part) : part;
       cap.classList.toggle("mouse", /mouse|click/i.test(part));
       value.append(cap);
     }
@@ -69,7 +121,6 @@ export function bindSettingsPages(
   const buttons = INPUT_PROFILES.map((profile) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = profiles[profile];
     button.addEventListener("click", () => {
       save({ profile });
       syncProfile();
@@ -104,12 +155,15 @@ export function bindSettingsPages(
   }
   function syncProfile() {
     const { profile } = controls.read();
-    guideTitle.textContent = profiles[profile];
+    const names = mapLanguage === "es" ? spanishProfiles : profiles;
+    guideTitle.textContent = names[profile];
     playList.classList.toggle("pad", profile === "gamepad");
     menuList.classList.toggle("pad", profile === "gamepad");
-    buttons.forEach((button, i) =>
-      button.setAttribute("aria-pressed", String(INPUT_PROFILES[i] === profile)),
-    );
+    buttons.forEach((button, i) => {
+      const name = names[INPUT_PROFILES[i]!];
+      if (button.textContent !== name) button.textContent = name;
+      button.setAttribute("aria-pressed", String(INPUT_PROFILES[i] === profile));
+    });
     syncSensitivity();
     syncLevels();
     deadZone.closest("label")!.hidden = rumble.hidden = profile !== "gamepad";
@@ -135,6 +189,10 @@ export function bindSettingsPages(
         syncProfile();
       turnPanel(document.getElementById(tab.getAttribute("aria-controls")!)!, next < active);
     });
+  document.getElementById("welcome-screen")!.addEventListener("menulanguage", () => {
+    syncValues();
+    syncProfile();
+  });
   window.addEventListener("gamepadconnected", syncProfile);
   window.addEventListener("gamepaddisconnected", syncProfile);
   syncValues();

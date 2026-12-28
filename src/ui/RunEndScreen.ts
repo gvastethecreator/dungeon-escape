@@ -97,7 +97,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function prepareLeaderboardSubmission(seconds: number, distance: number): void {
     const result = escape(seconds, distance);
     const score = computeLeaderboardScore(result);
-    elements.endScore.textContent = score.toLocaleString("en-US");
+    elements.endScore.textContent = score.toLocaleString(mapLanguage === "es" ? "es-AR" : "en-US");
     if (!isLeaderboardEligible(run.source)) {
       roundResults.showCustom(renderEndLeaderboardComparison);
       scoreForm.close();
@@ -192,7 +192,8 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function revealDetails(open: boolean) {
     elements.endResults.hidden = !open;
     elements.endDetails.setAttribute("aria-expanded", String(open));
-    elements.endDetails.textContent = open ? "Run details −" : "Run details +";
+    elements.endDetails.textContent =
+      (mapLanguage === "es" ? "Detalles" : "Run details") + (open ? " −" : " +");
   }
   elements.endDetails.addEventListener("click", () => {
     revealDetails(elements.endResults.hasAttribute("hidden"));

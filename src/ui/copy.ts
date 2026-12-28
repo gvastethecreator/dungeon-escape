@@ -197,9 +197,17 @@ export const COPY = {
     serverProbe: (detail: string) => `Server: online · ${detail}`,
   },
   end: {
-    winKicker: "Round complete",
-    winTitle: "You escaped the dungeon",
-    winLead: "All four keys are bound. The exit is open.",
+    get winKicker() {
+      return mapLanguage === "es" ? "Partida completa" : "Round complete";
+    },
+    get winTitle() {
+      return mapLanguage === "es" ? "Escapaste de la mazmorra" : "You escaped the dungeon";
+    },
+    get winLead() {
+      return mapLanguage === "es"
+        ? "Ya tenés las cuatro llaves. El portón está abierto."
+        : "All four keys are bound. The exit is open.";
+    },
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
     get loseKicker() {
       return mapLanguage === "es"
@@ -214,18 +222,28 @@ export const COPY = {
     get retry() {
       return mapLanguage === "es" ? "Reintentar" : "Try again";
     },
-    replay: "Play again",
-    editor: "Back to editor",
+    get replay() {
+      return mapLanguage === "es" ? "Volver a jugar" : "Play again";
+    },
+    get editor() {
+      return mapLanguage === "es" ? "Volver al editor" : "Back to editor";
+    },
     get newDungeon() {
       return mapLanguage === "es" ? "Nueva mazmorra" : "New dungeon";
     },
-    next: "Another run",
+    get next() {
+      return mapLanguage === "es" ? "Otra partida" : "Another run";
+    },
     /** Disabled Next run CTA (final biome, death, or not yet unlocked). */
-    nextRun: "Next run",
+    get nextRun() {
+      return mapLanguage === "es" ? "Siguiente partida" : "Next run";
+    },
     /** Victory CTA after Hall save when a harder biome remains. */
     nextBiome: (label: string) => `${mapLanguage === "es" ? "Siguiente" : "Next"} · ${label}`,
     /** Victory note after Hall save on the final campaign biome. */
-    finalBiomeSaved: "Final biome cleared.",
+    get finalBiomeSaved() {
+      return mapLanguage === "es" ? "Completaste el último mapa." : "Final biome cleared.";
+    },
   },
   profile: {
     get invalid() {
@@ -258,27 +276,66 @@ export const COPY = {
     },
     submit: "Save score",
     saving: "Saving…",
-    comparisonLoadingTitle: "CHECKING THE HALL",
-    comparisonLoading: "Comparing this run with the leaderboard.",
-    comparisonEmptyTitle: "FIRST ESCAPE",
-    comparisonEmpty: "No Hall scores yet. Save this run to set the pace.",
-    comparisonUnavailableTitle: "HALL UNAVAILABLE",
-    comparisonUnavailable: "The run result stays visible. You can still retry the save.",
-    comparisonProjected: (rank: number) => `#${rank} PROJECTED`,
-    comparisonSavedRank: (rank: number) => `#${rank} IN THE HALL`,
-    comparisonOutside: (limit: number) => `OUTSIDE TOP ${limit}`,
+    get comparisonLoadingTitle() {
+      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE HALL";
+    },
+    get comparisonLoading() {
+      return mapLanguage === "es"
+        ? "Comparando con la clasificación."
+        : "Comparing this run with the leaderboard.";
+    },
+    get comparisonEmptyTitle() {
+      return mapLanguage === "es" ? "PRIMERA FUGA" : "FIRST ESCAPE";
+    },
+    get comparisonEmpty() {
+      return mapLanguage === "es"
+        ? "Guardá tu puntaje para abrir la clasificación."
+        : "No Hall scores yet. Save this run to set the pace.";
+    },
+    get comparisonUnavailableTitle() {
+      return mapLanguage === "es" ? "SIN CONEXIÓN" : "HALL UNAVAILABLE";
+    },
+    get comparisonUnavailable() {
+      return mapLanguage === "es"
+        ? "Podés volver a intentar guardar el resultado."
+        : "The run result stays visible. You can still retry the save.";
+    },
+    comparisonProjected: (rank: number) =>
+      mapLanguage === "es" ? `PUESTO EST. ${rank}` : `#${rank} PROJECTED`,
+    comparisonSavedRank: (rank: number) =>
+      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} IN THE HALL`,
+    comparisonOutside: (limit: number) =>
+      mapLanguage === "es" ? `FUERA DEL TOP ${limit}` : `OUTSIDE TOP ${limit}`,
     comparisonAhead: (points: number) =>
-      `${points.toLocaleString("en-US")} pts above the current #1.`,
+      mapLanguage === "es"
+        ? `${points.toLocaleString("es-AR")} pts por encima del primer puesto.`
+        : `${points.toLocaleString("en-US")} pts above the current #1.`,
     comparisonBehind: (points: number, leaderScore: number) =>
-      `${points.toLocaleString("en-US")} pts behind #1 · ${leaderScore.toLocaleString("en-US")} pts`,
-    comparisonTied: "Tied with the current #1 score.",
-    comparisonLeader: "New Hall leader.",
-    comparisonSavedDetail: "The Hall accepted this run.",
-    comparisonCustomTitle: "PRACTICE RUN",
+      mapLanguage === "es"
+        ? `A ${points.toLocaleString("es-AR")} pts del primer puesto · ${leaderScore.toLocaleString("es-AR")} pts`
+        : `${points.toLocaleString("en-US")} pts behind #1 · ${leaderScore.toLocaleString("en-US")} pts`,
+    get comparisonTied() {
+      return mapLanguage === "es"
+        ? "Empate con el primer puesto."
+        : "Tied with the current #1 score.";
+    },
+    get comparisonLeader() {
+      return mapLanguage === "es" ? "Nuevo primer puesto." : "New Hall leader.";
+    },
+    get comparisonSavedDetail() {
+      return mapLanguage === "es" ? "Puntaje guardado." : "The Hall accepted this run.";
+    },
+    get comparisonCustomTitle() {
+      return mapLanguage === "es" ? "PRÁCTICA" : "PRACTICE RUN";
+    },
     playSeed: (seed: string) => `Play seed ${seed}`,
     rankLabel: (rank: number) => `Rank ${rank}`,
     /** End-screen note when the escape used Custom Run / Undercroft / Map Tools. */
-    customExcluded: "Custom run · practice only. New Game scores enter the Hall.",
+    get customExcluded() {
+      return mapLanguage === "es"
+        ? "Partida de práctica. Solo se puntúan los descensos de campaña."
+        : "Custom run · practice only. New Game scores enter the Hall.";
+    },
   },
   hud: {
     map: "MAP",
@@ -299,14 +356,21 @@ export const COPY = {
     backToMain: "MAIN MENU",
   },
   pause: {
-    title: "Paused",
-    settings: "Settings",
+    get title() {
+      return mapLanguage === "es" ? "Pausa" : "Paused";
+    },
+    get settings() {
+      return mapLanguage === "es" ? "Ajustes" : "Settings";
+    },
     settingsAction: "SETTINGS",
     back: "BACK",
-    kicker: "The dungeon waits",
+    get kicker() {
+      return mapLanguage === "es" ? "La mazmorra espera" : "The dungeon waits";
+    },
     resumeHint: "Return to the dungeon",
     settingsHint: "Audio, display, and controls",
-    ledger: (clock: string, found: number, total: number) => `${clock} · ${found}/${total} keys`,
+    ledger: (clock: string, found: number, total: number) =>
+      `${clock} · ${found}/${total} ${mapLanguage === "es" ? "llaves" : "keys"}`,
     restarted: "Map restarted. Click the scene to explore.",
     returnedHome: "Returned to the main screen.",
   },
