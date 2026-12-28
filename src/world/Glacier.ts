@@ -50,7 +50,9 @@ function splinter(seed: number) {
   return g;
 }
 
-export function glacier(v: ColdVault) {
+type Pickup = { available: boolean; object: THREE.Object3D };
+
+export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
   const ice = Array.from({ length: 5 }, (_, i) => splinter(i * 1.26));
   const tooth = (i: number, x: number, z: number, r: number, h: number, lean: number) => {
     v.piece(
@@ -106,5 +108,41 @@ export function glacier(v: ColdVault) {
     }
   }
   v.finish();
+  // The four keys hang under different breaks. Keep a clear central shaft
+  // all the way down to the pedestal, including from side approaches.
+  let bay = 0;
+  for (const item of pickups) {
+    if (!item.available || !("kind" in item) || item.kind !== "key") continue;
+    const { x, z } = item.object.position;
+    const form = bay++ % 4;
+    v.at(x, z, form * 0.73);
+    for (let i = 0; i < 40; i++) {
+      const t = i * 2.4,
+        f = i / 39;
+      let u: number, w: number;
+      switch (form) {
+        case 0: // A split ridge, deeper on one side.
+          u = (i % 2 ? 1 : -1) * (1.27 + 0.41 * Math.sin(t));
+          w = (f - 0.5) * 6.4;
+          break;
+        case 1: // A loose spiral, the tail breaking towards a column.
+          u = (1.1 + f * 2.25) * Math.sin(f * 7);
+          w = (1.1 + f * 2.25) * Math.cos(f * 7);
+          break;
+        case 2: // A crown around a round skylight.
+          u = 2.66 * Math.sin(f * Math.PI * 2);
+          w = 2.66 * Math.cos(f * Math.PI * 2);
+          break;
+        default: // Three separate fans.
+          u = 2.28 * Math.cos((i * 2 * Math.PI) / 3) + 0.76 * Math.sin(t);
+          w = 2.28 * Math.sin((i * 2 * Math.PI) / 3) + 0.68 * Math.cos(t);
+      }
+      const h = 0.45 + (i % 4 === 0 ? 1.19 : 0.56) + 0.25 * Math.sin(t);
+      tooth(i, u, w, 0.21 + 0.22 * Math.cos(t) ** 2, h, -0.1 * u);
+      tooth(i + 2, u + 0.27, w + 0.13, 0.095, h * 0.73, 0.13);
+    }
+    v.light(form === 0 ? -1.32 : 2, 2.62, form === 1 ? 1.15 : 0, 10);
+    v.finish();
+  }
   for (const g of ice) g.dispose();
 }
