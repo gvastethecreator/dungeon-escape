@@ -1,5 +1,4 @@
 import { normalizePlayerName } from "../leaderboard/contract";
-import { LEADERBOARD_PORTRAIT_COUNT, portraitIndexForName } from "../leaderboard/portraits";
 import { listBiomeIds, type BiomeId } from "../systems/BiomeIdentity";
 
 export const PLAYER_PROFILE_KEY = "blackflag.dungeon.player.v1";
@@ -9,9 +8,8 @@ export const UNLOCK_ALL_BIOMES_PROFILE_NAME = "unlock";
 
 export interface PlayerProfile {
   version: typeof PLAYER_PROFILE_VERSION;
+  /** Empty until the first campaign escape is signed. */
   name: string;
-  avatarIndex: number;
-  /** The Hall stays out of the first-run flow until one game reaches an ending. */
   hasCompletedRun: boolean;
   /** Highest campaign rank available to start; Ancient is rank zero. */
   highestUnlockedRank: number;
@@ -32,15 +30,6 @@ export function isUnlockAllBiomesProfileName(name: string): boolean {
 
 function startingUnlockedRank(name: string): number {
   return isUnlockAllBiomesProfileName(name) ? maxCampaignRank() : 0;
-}
-
-function validAvatarIndex(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value < LEADERBOARD_PORTRAIT_COUNT
-  );
 }
 
 function validRank(value: unknown): value is number {
@@ -74,12 +63,11 @@ function parseClears(value: unknown): Partial<Record<BiomeId, number>> | null {
 function parseProfile(value: unknown): PlayerProfile | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const name = normalizePlayerName(raw.name);
+  const name = raw.name === "" ? "" : normalizePlayerName(raw.name);
   const clears = parseClears(raw.clears);
   if (
     raw.version !== PLAYER_PROFILE_VERSION ||
-    !name ||
-    !validAvatarIndex(raw.avatarIndex) ||
+    name === null ||
     !validRank(raw.highestUnlockedRank) ||
     (raw.hasCompletedRun !== undefined && typeof raw.hasCompletedRun !== "boolean") ||
     !clears ||
@@ -94,7 +82,6 @@ function parseProfile(value: unknown): PlayerProfile | null {
   return {
     version: PLAYER_PROFILE_VERSION,
     name,
-    avatarIndex: raw.avatarIndex,
     hasCompletedRun,
     highestUnlockedRank: raw.highestUnlockedRank,
     clears,
@@ -104,16 +91,16 @@ function parseProfile(value: unknown): PlayerProfile | null {
 
 export function createPlayerProfile(
   inputName: unknown,
-  avatarIndex?: number,
   updatedAt = Date.now(),
 ): PlayerProfile | null {
   const name = normalizePlayerName(inputName);
-  const resolvedAvatar = avatarIndex ?? (name ? portraitIndexForName(name) : -1);
-  if (!name || !validAvatarIndex(resolvedAvatar)) return null;
+  return name ? initialProfile(name, updatedAt) : null;
+}
+
+function initialProfile(name: string, updatedAt: number): PlayerProfile {
   return {
     version: PLAYER_PROFILE_VERSION,
     name,
-    avatarIndex: resolvedAvatar,
     hasCompletedRun: false,
     highestUnlockedRank: startingUnlockedRank(name),
     clears: {},
@@ -124,15 +111,14 @@ export function createPlayerProfile(
 export function updatePlayerIdentity(
   profile: PlayerProfile,
   inputName: unknown,
-  avatarIndex: number,
   updatedAt = Date.now(),
 ): PlayerProfile | null {
   const name = normalizePlayerName(inputName);
-  if (!name || !validAvatarIndex(avatarIndex)) return null;
+  if (!name) return null;
   const highestUnlockedRank = isUnlockAllBiomesProfileName(name)
     ? maxCampaignRank()
     : profile.highestUnlockedRank;
-  return { ...profile, name, avatarIndex, highestUnlockedRank, updatedAt };
+  return { ...profile, name, highestUnlockedRank, updatedAt };
 }
 
 export function isBiomeUnlocked(profile: PlayerProfile, biomeId: BiomeId): boolean {
@@ -178,6 +164,19 @@ export function readPlayerProfile(storage?: StoragePort): PlayerProfile | null {
   }
 }
 
+/** Old Hall-only players already chose a name. Everyone else can play unsigned. */
+export function loadCampaignPlayer(storage?: StoragePort): PlayerProfile {
+  const saved = readPlayerProfile(storage);
+  if (saved) return saved;
+  try {
+    const legacy = (storage ?? localStorage).getItem("dungeon-escape:leaderboard-name");
+    if (legacy) return initialProfile(normalizePlayerName(legacy) ?? "", Date.now());
+  } catch {
+    // Storage can be disabled even for reads.
+  }
+  return initialProfile("", Date.now());
+}
+
 export function writePlayerProfile(profile: PlayerProfile, storage?: StoragePort): boolean {
   try {
     const parsed = parseProfile(profile);
@@ -197,12 +196,9 @@ export type SavePlayerIdentityResult =
 export function savePlayerIdentity(
   current: PlayerProfile | null,
   name: unknown,
-  avatarIndex: number,
   storage?: StoragePort,
 ): SavePlayerIdentityResult {
-  const profile = current
-    ? updatePlayerIdentity(current, name, avatarIndex)
-    : createPlayerProfile(name, avatarIndex);
+  const profile = current ? updatePlayerIdentity(current, name) : createPlayerProfile(name);
   if (!profile) return { ok: false, reason: "invalid-identity" };
   if (writePlayerProfile(profile, storage)) return { ok: true, profile };
   return { ok: false, reason: "storage-blocked" };

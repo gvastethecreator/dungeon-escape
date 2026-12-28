@@ -1,5 +1,7 @@
 import { difficultyLabel, type DifficultyLabel } from "../game/DifficultyDirector.ts";
-import { LEADERBOARD_PORTRAIT_COUNT } from "./portraits.ts";
+
+// Accept entries from older clients without loading the retired portrait catalog.
+const LEGACY_PORTRAIT_COUNT = 72;
 
 export const LEADERBOARD_SCORE_VERSION = 1;
 export const PLAYER_NAME_MAX_LENGTH = 20;
@@ -172,7 +174,7 @@ export function parseLeaderboardSubmission(input: unknown): LeaderboardSubmissio
   }
   let portraitIndex: number | undefined = undefined;
   if (data.portraitIndex !== undefined && data.portraitIndex !== null) {
-    const index = boundedInteger(data.portraitIndex, 0, LEADERBOARD_PORTRAIT_COUNT - 1);
+    const index = boundedInteger(data.portraitIndex, 0, LEGACY_PORTRAIT_COUNT - 1);
     if (index === null) {
       return { ok: false, code: "INVALID_PORTRAIT", message: "Portrait index is invalid." };
     }

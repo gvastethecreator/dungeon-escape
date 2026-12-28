@@ -105,6 +105,7 @@ describe("local dungeon continue save", () => {
   test("round-trips resume clock, pose, and power timers", () => {
     const storage = memoryStorage();
     const payload = resume({
+      mapProgress: { startSeconds: 0, startDistance: 0, defeated: 0, hallRunId: "run_12345678" },
       handTorchRemaining: 28,
       items: {
         spare: 7,

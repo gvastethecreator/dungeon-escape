@@ -1,0 +1,116 @@
+.map-results .end-leaderboard-form {
+  width: min(30em, 90vw);
+  min-height: 7.8em;
+  margin-bottom: 1.2em;
+  align-content: center;
+  justify-content: stretch;
+  gap: 0.56em;
+  font: inherit;
+  text-align: center;
+}
+
+.map-results .end-leaderboard-form label {
+  font-size: 1.12em;
+}
+
+.map-results .end-leaderboard-form__row {
+  gap: 1em;
+}
+
+.map-results #leaderboard-name {
+  width: min(100%, 16em);
+  min-width: 0;
+  padding: 0.45em 0.65em;
+  background: var(--ground);
+  border: 2px solid var(--metal-light);
+  color: var(--ink);
+  font: inherit;
+  caret-color: var(--gold);
+}
+
+.map-results #leaderboard-name:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.map-results #leaderboard-name[aria-invalid="true"] {
+  outline-color: #e87753;
+}
+
+.map-results #leaderboard-submit {
+  font: inherit;
+  height: 2.4em;
+  min-width: 6.4em;
+}
+
+.end-leaderboard-form #leaderboard-submit-status {
+  min-height: 1.3em;
+  margin: 0;
+  text-align: center;
+  font-size: 0.86em;
+  color: var(--quiet);
+}
+
+.end-leaderboard-form:has([aria-invalid="true"], input:disabled + button:enabled)
+  #leaderboard-submit-status {
+  color: #ffaf86;
+}
+
+.escape-ranks:empty,
+.end-leaderboard-form__row:has(button:disabled) {
+  display: none;
+}
+
+.escape-ranks {
+  list-style: none;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.escape-ranks li {
+  display: grid;
+  grid-template-columns: 14% 1fr auto;
+  padding: 0.23em 4%;
+  color: var(--quiet);
+  text-align: left;
+  font-size: 0.88em;
+}
+
+.escape-ranks li[aria-current] {
+  font-size: 1.1em;
+  color: var(--accent);
+  border-block: 1px solid var(--metal-mid);
+  background: linear-gradient(90deg, #5e391844, #271b13e0 40%, #5e391844);
+}
+
+.escape-ranks li[aria-current] span:nth-child(2) {
+  color: var(--ink);
+}
+
+.escape-ranks li span:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .map-results .end-leaderboard-form__row {
+    flex-wrap: wrap;
+  }
+
+  .escape-ranks li {
+    grid-template-columns: 3em 1fr auto;
+    padding-inline: 0.25em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-results[open] .end-leaderboard-form,
+  .escape-ranks:not(:empty) {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
+    animation: gather 240ms steps(7, end) backwards;
+  }
+
+  .map-results[open] .end-leaderboard-form {
+    animation-delay: 180ms;
+  }
+}

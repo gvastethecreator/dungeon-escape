@@ -117,10 +117,9 @@ describe("pause options behavior", () => {
   });
 
   test("auto-saves a completed campaign with the persisted player identity", async () => {
-    const main = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
-    expect(main).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
-    expect(main).toContain("const hasSavedIdentity = profile.current !== null");
-    expect(main).toContain("elements.leaderboardName.disabled = hasSavedIdentity");
-    expect(main).toContain('elements.leaderboardSubmit.textContent = "Retry save"');
+    const score = await Bun.file(new URL("../src/ui/EscapeScore.ts", import.meta.url)).text();
+    expect(score).toContain("if (profile.current.name) send()");
+    expect(score).toContain("name.disabled = true");
+    expect(score).toContain("Retry save");
   });
 });
