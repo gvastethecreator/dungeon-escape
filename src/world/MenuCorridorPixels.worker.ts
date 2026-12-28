@@ -1,3 +1,4 @@
+import type { TurnFrame } from "./AncientTurns";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import {
   biomeTextureUrl,
@@ -63,8 +64,56 @@ async function decode(id: BiomeId, signal: AbortSignal) {
   );
 }
 
+// Each pack needs only six steps and eight bearings per actor. Leave the
+// decoded 4096px sheet here. The render worker receives at most three strips.
+function runners(port: MessagePort, url: string) {
+  const controller = new AbortController();
+  const source = fetch(url, { signal: controller.signal })
+    .then((response) => response.blob())
+    .then((blob) => createImageBitmap(blob, { imageOrientation: "flipY" }))
+    .catch((error) => {
+      if (!controller.signal.aborted) console.warn("Corridor runners", error);
+    });
+  port.onmessage = async ({ data }: MessageEvent<TurnFrame[][] | null>) => {
+    if (!data) {
+      controller.abort();
+      port.close();
+      (await source)?.close();
+      return;
+    }
+    const sheet = await source;
+    if (!sheet || controller.signal.aborted) return;
+    const frames = data.map((strip) => {
+      const size = 160;
+      const ctx = new OffscreenCanvas(size * 8, size * 6).getContext("2d", {
+        willReadFrequently: true,
+      })!;
+      for (let i = 0; i < strip.length; i++) {
+        const f = strip[i];
+        ctx.drawImage(
+          sheet,
+          f.x,
+          sheet.height - f.y - f.h,
+          f.w,
+          f.h,
+          (i % 8) * size,
+          (i >> 3) * size,
+          size,
+          size,
+        );
+      }
+      return ctx.getImageData(0, 0, size * 8, size * 6);
+    });
+    port.postMessage(
+      frames,
+      frames.map((image) => image.data.buffer),
+    );
+  };
+}
+
 let job: AbortController | undefined;
-self.onmessage = ({ data }: MessageEvent<BiomeId | null>) => {
+self.onmessage = ({ data, ports }: MessageEvent<BiomeId | null | { url: string }>) => {
+  if (data && typeof data === "object") return runners(ports[0], data.url);
   job?.abort();
   if (!data) return;
   job = new AbortController();

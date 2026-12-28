@@ -47,6 +47,7 @@ export class MenuCorridor {
 
   remember(id: BiomeId) {
     this.lastPlayed = id;
+    if (!this.canvas) this.target = id;
     try {
       localStorage.setItem(storageKey, id);
     } catch {
@@ -69,6 +70,17 @@ export class MenuCorridor {
     });
     this.worker = worker;
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
+    // Moving torch spill under the type until the first real frame is drawn.
+    // Keep the shell responsive without a cover still or a second scene.
+    canvas.style.background =
+      "radial-gradient(ellipse at 12% 48%,#522610,transparent 48%),radial-gradient(ellipse at 90% 56%,#321909,transparent 48%),#0d0908";
+    const glow = this.motion.matches
+      ? null
+      : canvas.animate([{ opacity: 0.5 }, { opacity: 0.85 }, { opacity: 0.65 }, { opacity: 1 }], {
+          duration: 910,
+          iterations: Infinity,
+          direction: "alternate",
+        });
     this.motion.addEventListener("change", this.resize);
     window.addEventListener("resize", this.resize);
     worker.onmessage = ({ data }: MessageEvent<CorridorReport | number>) => {
@@ -76,6 +88,10 @@ export class MenuCorridor {
       if (typeof data === "number") {
         this.frame.position.z = data;
         return;
+      }
+      if (this.frame.light.intensity === 0) {
+        glow?.cancel();
+        canvas.style.background = "";
       }
       this.frame = data.frame;
       this.clear = data.clear;

@@ -1,7 +1,6 @@
 import { ACESFilmicToneMapping } from "three";
 
 import { parseLaunchConfiguration } from "../launch/LaunchConfiguration";
-import { biomeDoorTextureUrl, biomeTextureUrl } from "../world/AssetLibrary";
 import { createPlayRendererHandle, type PlayRendererHandle } from "./PlayRendererFactory";
 import { PovPostFx } from "./PovPostFx";
 import { detectRenderCapabilities, detectRendererCompileCapabilities } from "./RenderCapabilities";
@@ -32,7 +31,9 @@ function idle(): Promise<void> {
   });
 }
 
-async function prepareComposite(canvas: HTMLCanvasElement, signal: AbortSignal) {
+// The corridor already fetches the selected biome's complete surface stack.
+export async function prepareWelcomeGraphics(canvas: HTMLCanvasElement, signal: AbortSignal) {
+  if (signal.aborted) return;
   const caps = detectRenderCapabilities({
     overrides: parseLaunchConfiguration(location.search).render,
   });
@@ -63,30 +64,4 @@ async function prepareComposite(canvas: HTMLCanvasElement, signal: AbortSignal) 
     () => null,
     (error: unknown) => ({ error }),
   );
-}
-
-async function prepareImages(signal: AbortSignal) {
-  const compact = window.matchMedia("(max-width: 760px)").matches;
-  for (const kind of ["albedo", "normal", "rough", "depth"] as const) {
-    if (compact && kind !== "albedo") break;
-    for (const surface of ["wall", "floor", "ceiling"] as const) {
-      await idle();
-      if (signal.aborted) return;
-      preload(biomeTextureUrl("ancient", surface, kind));
-    }
-  }
-  if (!signal.aborted) preload(biomeDoorTextureUrl("ancient"));
-}
-
-function preload(url: string) {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.fetchPriority = "low";
-  image.decoding = "async";
-  image.src = url;
-}
-
-export async function prepareWelcomeGraphics(canvas: HTMLCanvasElement, signal: AbortSignal) {
-  if (signal.aborted) return;
-  await Promise.all([prepareComposite(canvas, signal), prepareImages(signal)]);
 }

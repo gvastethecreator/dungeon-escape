@@ -83,7 +83,7 @@ export async function createCorridorScene(
   const bounce = new THREE.HemisphereLight(0xffffff, 0x191411, 0.19);
   scene.add(fill, beam, beam.target, bounce, first.root);
   const bays = makeBays(scene, webgpu, first);
-  const runners = makeRunners(scene);
+  const runners = makeRunners(scene, renderer);
   const dust = makeDust(scene);
   dust(first, undefined, 0, 45, 0);
   await renderer.compileAsync(scene, camera);
@@ -103,7 +103,7 @@ export async function createCorridorScene(
         for (let i = 0; i < skin.textures.length; i++) {
           if (controller.signal.aborted) return skin.dispose();
           renderer.initTexture(skin.textures[i]);
-          if (i % 2 === 0) await new Promise(requestAnimationFrame);
+          if (i % 2 === 0) await new Promise<number>(requestAnimationFrame);
         }
         if (controller.signal.aborted) return skin.dispose();
         incoming = skin;

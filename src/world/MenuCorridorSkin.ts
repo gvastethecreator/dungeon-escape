@@ -12,9 +12,15 @@ import {
 import { assignLayerMaps, PALETTES } from "./RoomSurfaceMaterials";
 import { DUNGEON_SURFACE_WORLD_UV_SCALE, FLOOR_UV_SCALE } from "./TextureTreatment";
 import { WORLD_TILE_SIZE as width, WORLD_WALL_HEIGHT as height } from "./WorldMetrics";
+
 const decoder = new Worker(new URL("./MenuCorridorPixels.worker.ts", import.meta.url), {
   type: "module",
 });
+export function runnerChannel(url: string) {
+  const channel = new MessageChannel();
+  decoder.postMessage({ url }, [channel.port2]);
+  return channel.port1;
+}
 function pixels(id: BiomeId, signal: AbortSignal) {
   return new Promise<CorridorPixels>((resolve, reject) => {
     const cancel = () => {
@@ -35,13 +41,16 @@ function pixels(id: BiomeId, signal: AbortSignal) {
   });
 }
 
+// The liquid program would otherwise be released on a dry biome and
+// compiled again on the next wet one. Keep the two materials, never their maps.
+const channels: THREE.MeshStandardMaterial[] = [];
 const depth = 45;
 const wallScale = DUNGEON_SURFACE_WORLD_UV_SCALE / width;
 const floorScale = FLOOR_UV_SCALE / width;
 export const blendAt = (distance: number, edge: number) =>
   THREE.MathUtils.smoothstep(distance - edge, -2.6, 2.6);
 
-export async function bitmap(url: string, signal: AbortSignal) {
+async function bitmap(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(url + " " + response.status);
   return createImageBitmap(await response.blob(), {
@@ -115,6 +124,7 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     bitmap(biomeSpriteDecorTextureUrl(id), signal),
   ]);
   const props = new THREE.Texture(atlas);
+  props.flipY = false;
   props.needsUpdate = true;
   props.colorSpace = THREE.SRGBColorSpace;
   textures.push(props);
@@ -153,7 +163,8 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   const catalog = biomeSpriteDecorCatalog(id).props;
   const lava = id === "molten" || id === "obsidian";
   const bed = { map: map(data.bed, lava), emissiveMap: data.heat ? map(data.heat, true) : null };
-  const channel = new THREE.MeshStandardMaterial({
+  const channel = channels.pop() ?? new THREE.MeshStandardMaterial();
+  channel.setValues({
     color: lava ? 0x33251e : id === "fungal" ? 0x506719 : id === "frost" ? 0xb8e4ff : 0x326368,
     map: lava ? bed.map : floor.maps[0],
     normalMap: lava ? floor.maps[1] : bed.map,
@@ -164,7 +175,6 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     transparent: true,
     vertexColors: true,
   });
-  materials.push(channel);
   const water = new THREE.PlaneGeometry(width, depth, 32, 180)
     .rotateX(-Math.PI / 2)
     .translate(0, 0, -depth / 2);
@@ -232,6 +242,8 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
       colors.needsUpdate = true;
     },
     dispose() {
+      channel.map = channel.normalMap = channel.emissiveMap = null;
+      channels.push(channel);
       for (const m of materials) m.dispose();
       for (const t of textures) {
         t.dispose();

@@ -374,8 +374,7 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   menuCorridor.mount();
   if (shell) setShellInteraction(shell, "welcome");
   particles.setActive(true);
-  // Fetch after the first paint. The renderer and image loaders each wait
-  // for idle time and stop when the shell hands off to the game.
+  // Warm the play composite at idle, after the first menu paint.
   window.requestAnimationFrame(() => {
     if (runtimeStarted || document.hidden) return;
     void import("./systems/WelcomeGraphics")

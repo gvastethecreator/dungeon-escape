@@ -92,15 +92,20 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
   const arch = archGeometry();
   const shaft = new THREE.BoxGeometry(0.84, 0.095, 1.7);
   const bracket = mergeGeometries([
-    new THREE.BoxGeometry(0.49, 0.055, 0.055).translate(0.24, 0, 0),
-    new THREE.BoxGeometry(0.036, 0.35, 0.16),
-    new THREE.BoxGeometry(0.38, 0.044, 0.046).rotateZ(0.44).translate(0.18, -0.08, 0),
-    new THREE.CylinderGeometry(0.085, 0.075, 0.1, 8).translate(0.48, 0, 0),
+    new THREE.BoxGeometry(0.49, 0.036, 0.055).translate(0.24, 0, 0),
+    new THREE.CylinderGeometry(0.105, 0.145, 0.037, 8).rotateZ(-Math.PI / 2),
+    new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6)
+      .rotateZ(-Math.PI / 2)
+      .translate(0.03, 0.065, 0),
+    new THREE.BoxGeometry(0.34, 0.028, 0.046).rotateZ(0.32).translate(0.16, -0.052, 0),
+    new THREE.CylinderGeometry(0.082, 0.074, 0.062, 10).translate(0.46, 0, 0),
   ]);
   const iron = new THREE.MeshStandardMaterial({
-    color: 0x352f2b,
-    metalness: 0.65,
-    roughness: 0.65,
+    color: 0x776255,
+    emissive: 0x1c120e,
+    metalness: 0.42,
+    roughness: 0.76,
+    map: torchModel.material.map,
   });
   const count = 8;
   const bays = Array.from({ length: count }, (_, index) => {
@@ -129,11 +134,15 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
     );
     const props = Array.from({ length: 6 }, prop);
     ring.material.map = first.stone;
+    const overlay = new THREE.Mesh(arch, ring.material.clone());
+    ring.renderOrder = 2;
+    overlay.renderOrder = 3;
     for (const mesh of props) mesh.material.map = first.props;
-    scene.add(light, flame.flame, torch, arm, ring, bulb, ...props);
+    scene.add(light, flame.flame, torch, arm, ring, overlay, bulb, ...props);
     torch.scale.setScalar(WALL_TORCH_MESH_SCALE);
     return {
       index,
+      overlay,
       torch,
       arm,
       ring,
@@ -171,8 +180,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
       }
       const { ring, bulb, torch, arm, light, handles, flame, props, side } = bay;
       const d = z - bay.z;
-      const mix = b ? blendAt(d, edge) : 0;
-      const skin = b && mix > 0.5 ? b : a;
+      const mix = b ? blendAt(Math.max(0, d), edge) : 0;
       const back = THREE.MathUtils.lerp(
         Number(a.id === "backrooms"),
         Number(b?.id === "backrooms"),
@@ -206,11 +214,19 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
       bulb.material.color.copy(tint).multiplyScalar(0.03 + 2 * tube);
       bulb.material.opacity = back * gain;
       bulb.position.set(0, 4.32, bay.z);
-      ring.visible = Math.cos(serial * 2.34) > -0.52 && back < 1;
+      const archMix = b ? blendAt(d + 1.55, edge) : 0;
+      const vaulted = Math.cos(serial * 2.34) > -0.52;
+      const overlay = bay.overlay;
+      ring.visible = vaulted && a.id !== "backrooms" && archMix < 1;
+      overlay.visible = vaulted && !!b && b.id !== "backrooms" && archMix > 0;
+      overlay.position.z = bay.z - 1.55;
       ring.position.z = bay.z - 1.55;
-      if (ring.visible && z - ring.position.z >= 3.3) archZ = Math.max(archZ, ring.position.z);
-      ring.material.map = skin.stone;
-      ring.material.opacity = (1 - back) * gain * (1 - 0.36 * Math.sin(Math.PI * mix));
+      if ((ring.visible || overlay.visible) && z - ring.position.z >= 3.3)
+        archZ = Math.max(archZ, ring.position.z);
+      ring.material.map = a.stone;
+      ring.material.opacity = b?.id === "backrooms" ? gain * (1 - archMix) : gain;
+      overlay.material.map = b?.stone ?? a.stone;
+      overlay.material.opacity = gain * archMix;
       const variant = Math.abs(Math.imul(serial, 137) + 13);
       for (let j = 0; j < props.length; j++) {
         const mesh = props[j],
