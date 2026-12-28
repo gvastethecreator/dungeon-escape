@@ -1014,12 +1014,20 @@ export class LocalLightGrid {
           continue;
         const distance = Math.sqrt(d2);
         if (corner.passage) {
-          const gain = 1 - THREE.MathUtils.smoothstep(distance, 11, 16);
+          const cold = this.mood === "frost" || this.mood === "sunken";
+          if (cold && distance >= 11) continue;
+          const exposed = hasGridLineOfSight(dungeon, viewer, p, tile);
+          // Keep a short return around a bend, without rasterizing pools
+          // hidden behind the walls of adjacent rooms.
+          if (cold && !exposed && distance > 5.5) continue;
+          const gain = 1 - THREE.MathUtils.smoothstep(distance, cold ? 7 : 11, cold ? 11 : 16);
           corner.gain = gain;
           this.color.setHex(profile.shaft);
-          this.spill(dungeon, tile, p, 4.9, corner.passage * gain * 3, 4);
-          if (hasGridLineOfSight(dungeon, viewer, p, tile))
-            this.local(p, corner.passage * gain, distance);
+          const power = corner.passage * gain;
+          this.spill(dungeon, tile, p, cold ? 5.5 : 4.9, power * (cold ? 4 : 3), cold ? 6 : 4);
+          // A 2.12 m skylight needs enough reach to light a full tile below it.
+          if (exposed)
+            this.local(p, cold ? power * 0.64 : power, distance, corner.overhead ? 3.75 : 2.35);
           continue;
         }
         if (this.mood === "molten" && corner.fracture && distance < 6) {

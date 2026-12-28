@@ -253,6 +253,8 @@ export function createFloorCampfire(
     }),
   );
   groundGlow.name = "Campfire ground glow";
+  // A wall torch can cover the flame variant, but not the additive ground disc.
+  groundGlow.userData.warmupVariant = "campfire-ground-glow";
   groundGlow.visible = lit;
   groundGlow.rotation.x = -Math.PI / 2;
   groundGlow.position.y = 0.04;

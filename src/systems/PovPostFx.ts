@@ -1,3 +1,4 @@
+import { warmInstancePass } from "./WarmInstancePass";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -918,6 +919,27 @@ export class PovPostFx {
     }
   }
 
+  private compositePrimed = false;
+
+  async primeInstances(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    current: () => boolean,
+    nextFrame: () => Promise<void>,
+  ) {
+    const pipeline = this.tslPipeline;
+    if (!pipeline || !this.compositePrimed) return;
+    await warmInstancePass(
+      scene,
+      camera,
+      () => pipeline.render(renderer, scene, camera),
+      current,
+      nextFrame,
+    );
+    pipeline.resetHistory();
+  }
+
   /**
    * Exercises both the regular composite and CRT history/copy passes while the
    * load cover is still present. Restore the player's configured effect state
@@ -928,6 +950,12 @@ export class PovPostFx {
     const wasCrtEnabled = this.crtEnabled;
     try {
       this.enabled = true;
+      // The composite, framebuffers and history belong to the renderer, not
+      // the map. Rebuilding both TSL graphs on each descent stalls the cover.
+      if (this.compositePrimed) {
+        this.render(renderer, scene, camera);
+        return;
+      }
       if (this.programMode === "tsl") {
         // Finish on the live graph. Switching back afterwards creates a cold composite.
         this.setCrtEnabled(!wasCrtEnabled);
@@ -949,6 +977,7 @@ export class PovPostFx {
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
       }
+      this.compositePrimed = true;
     } finally {
       this.enabled = wasEnabled;
       this.setCrtEnabled(wasCrtEnabled);

@@ -12,7 +12,7 @@ export function runnerScale(p: ControllerState) {
 
 export function runnerSetback(p: ControllerState, scale: number) {
   // The low slide drops the waist into the wider bottom of the frustum.
-  return scale * (0.235 + 0.16 * THREE.MathUtils.smoothstep(p.slideDepth, 0.38, 0.86));
+  return scale * (0.316 + 0.079 * THREE.MathUtils.smoothstep(p.slideDepth, 0.38, 0.86));
 }
 
 // The rig faces +Z. Bone translations stay fixed, including the slight
@@ -227,15 +227,15 @@ export class RunnerLegs {
     const step = Math.floor(phase / 2);
     const t = phase - step * 2;
     const { x: lateral, z: forward } = this.direction;
-    const reach = (p.sprinting ? 0.255 : 0.215) - 0.055 * Math.abs(lateral);
+    const reach = (p.sprinting ? 0.36 : 0.32) - 0.055 * Math.abs(lateral);
     const contact = stride > 0 ? Math.min(0.85, (2 * reach * root.scale.y) / stride) : 0.25;
     const u = THREE.MathUtils.clamp((t - contact) / (2 - contact), 0, 1);
     const travel = t < contact ? reach * (1 - (2 * t) / contact) : -reach * Math.cos(Math.PI * u);
     const lift = Math.sin(Math.PI * u);
     target.x += lateral * travel + side * 0.095 * Math.abs(lateral);
     target.z = forward * travel;
-    target.y += (p.sprinting ? 0.16 : 0.095) * lift;
-    leg.roll = 0.085 * forward * Math.sin(2 * Math.PI * u);
+    target.y += (p.sprinting ? 0.116 : 0.064) * lift;
+    leg.roll = 0.176 * forward * Math.sin(2 * Math.PI * u);
     if (t < contact) {
       if (leg.step !== step) {
         leg.step = step;

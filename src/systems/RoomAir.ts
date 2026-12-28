@@ -174,19 +174,21 @@ const trace = /* glsl */ `
     float along = clearRadius + path*f*(1.6-0.6*f);
     vec3 p = eyePos + ray*(along/reach);
     vec2 curl = vec2(0.47,-0.31)*sin(dot(p.xz,vec2(0.82,1.13))+p.y*2.1+flow.x*0.16);
-    float cloud = mist(grain,(p.xz+wind+curl)*0.052);
-    float strand = smoothstep(0.27,0.72,cloud);
-    float bank = 1.0-smoothstep(0.05,1.24,p.y+0.93*(0.5-cloud));
-    float airDensity = (0.21+0.38*strand)*exp(-0.52*max(p.y,0.0));
-    float lowDensity = bank*(0.32+2.4*strand);
+    // Tilt each layer through the noise field so wisps shear at different
+    // heights. Leave clear pockets between banks even on long sight lines.
+    float cloud = mist(grain,(p.xz+wind*(0.74+0.39*p.y)+curl+vec2(0.6,-0.8)*p.y)*0.079);
+    float strand = smoothstep(0.34,0.69,cloud);
+    float bank = 1.0-smoothstep(0.12,1.36,p.y+1.43*(0.5-cloud));
+    float airDensity = (0.11+0.59*strand)*exp(-0.62*max(p.y,0.0));
+    float lowDensity = bank*(0.16+3.6*strand);
     column += (airDensity+lowDensity)*(1.6-1.2*f);
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
-  float opacity = 0.28*extinction;
+  float opacity = 0.35*extinction;
   // Keep distant unlit corridors black. Scattered lamp colour already stops
   // at this receiver in the light volume, including at creature silhouettes.
   float ambient = (0.34+0.44*stone)*(1.0-smoothstep(12.0,24.0,depth*reach));
-  light += (fog.rgb*ambient + air*(0.16*visibility))*opacity;
+  light += (fog.rgb*ambient + air*(0.34*visibility))*opacity;
   return vec4(light,opacity);
 `;
 

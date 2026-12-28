@@ -13,7 +13,7 @@ import {
 import { isFloorCell } from "../dungeon/generateDungeon";
 import { PACE } from "../game/PaceTuning";
 import { fastEscapeSeconds } from "./FastEscape";
-import type { DungeonData, DungeonRoom } from "../dungeon/types";
+import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import {
   DEFAULT_DIFFICULTY,
   ENEMY_ACTIVATION_SPREAD,
@@ -385,7 +385,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         enemyRooms.length,
         spawnRecords.length,
         this.fastSeconds,
+        !!this.firstAmbush,
       );
+      if (this.firstAmbush) {
+        // Assign a room's opening quota to the nearest concealed approach.
+        // Keep its other seats for reinforcements deeper in the map.
+        const distance = (cell: GridCell) =>
+          (cell.x - dungeon.spawn.x) ** 2 + (cell.y - dungeon.spawn.y) ** 2;
+        spawnRecords.sort((a, b) => distance(a.cell) - distance(b.cell));
+      }
       const available = new Map<number, number>();
       const hidden = new Set<(typeof spawnRecords)[number]>();
       for (const spawn of spawnRecords) {
@@ -692,6 +700,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       this.mutableReserveActors.length,
       this.fastSeconds,
       keysFound,
+      !!this.firstAmbush,
     );
     this.difficultyStateValue.activeEnemies = this.mutableActors.length;
     return this.difficultyStateValue;

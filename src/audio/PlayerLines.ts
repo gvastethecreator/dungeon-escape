@@ -125,7 +125,7 @@ export class PlayerLines {
     const urgent = kind === "bite" || kind === "phoenix" || kind in kills;
     if (now - this.last < (urgent ? 6 : 12) || now - (this.played.get(kind) ?? -Infinity) < 30)
       return;
-    if (this.pending && !urgent && !passage(kind)) return;
+    if (this.pending && !urgent && (this.pending.pickup || !passage(kind))) return;
     const at = now + delay;
     this.pending = { kind, at, deadline: at + 0.16 };
   }

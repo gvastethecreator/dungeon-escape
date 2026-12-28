@@ -119,6 +119,7 @@ import { setShellInteraction } from "./ui/ShellInteraction";
 
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
+  initTexture(texture: THREE.Texture): void;
   backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
   outputColorSpace: string;
   toneMappingExposure: number;
@@ -1493,7 +1494,7 @@ function markRendererWarmupReady(
 }
 
 // Submit decoded material maps in small batches while shaders link.
-async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean) {
+async function uploadVisibleMaps(current: () => boolean) {
   const maps = new Set<THREE.Texture>();
   const seen = new Set<THREE.Material>();
   scene.traverseVisible((object) => {
@@ -1514,10 +1515,14 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
     }
   });
   if (!maps.size) return;
+  // compileAsync submits all links synchronously. Give that submission its
+  // own frame before the first potentially expensive atlas transfer.
+  await yieldMapLoadFrame();
+  if (!current()) return;
   let start = performance.now();
   for (const map of maps) {
-    gl.initTexture(map);
-    if (performance.now() - start > 18) {
+    renderer.initTexture(map);
+    if (performance.now() - start > 8) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1574,10 +1579,16 @@ function startRendererWarmup(
           typeof renderer.compileAsync === "function"
         ) {
           const current = () => isCurrentRendererWarmup(sequence, trace);
+          // WebGPU shares the command encoder. Finish staged transfers before
+          // compiling the scene pass so its first draw cannot bulk-upload them.
+          if (!webGlRenderer) {
+            await uploadVisibleMaps(current);
+            if (!current()) return;
+          }
           const [composite] = await Promise.all([
             compositeReady,
             povPost.compileAsync(renderer, scene, camera),
-            webGlRenderer && uploadVisibleMaps(webGlRenderer, current),
+            webGlRenderer && uploadVisibleMaps(current),
           ]);
           if (composite) throw composite.error;
           // WebGPU shares compile state. Warm the unlit stair separately, using
@@ -1586,8 +1597,12 @@ function startRendererWarmup(
             const stair = world.previewPassage();
             playView.runner.preview(stair);
             await povPost.compileAsync(renderer, stair, camera);
+            if (playRendererHandle.isWebGpuRenderer && current())
+              await povPost.primeInstances(renderer, scene, camera, current, yieldMapLoadFrame);
           }
         }
+        if (!isCurrentRendererWarmup(sequence, trace)) return;
+        await yieldMapLoadFrame();
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         // Frames during async compilation hide unequipped hands. Restore them
         // for the real depth pass before the first torch pickup.
@@ -2351,6 +2366,7 @@ async function activateDungeon(
   mapProgress.hallRunId ??=
     crypto.randomUUID?.() ?? `run_${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
   dungeon = nextDungeon;
+  world.prepareDestination(destinationMood());
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
   elements.seed.value = nextDungeon.seed;
@@ -3858,7 +3874,7 @@ function stepRun(
       playStepPresentationHost,
     );
     if (worldUpdate.chestBite) heart.hit("bite");
-    if (world.itemMotion.contact && spent && !worldUpdate.gateDescent) {
+    if (spent && !worldUpdate.gateDescent) {
       audio.pickupLine(spent, state.quest.keysFound);
     }
     if (
@@ -4021,9 +4037,9 @@ function frame(now: number): void {
       passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
-      world.updateSight(walk.camera);
-      if (!walk.final) {
-        const projection = world.closePassage(t, reducedMotion);
+      if (walk.final) world.updateSight(walk.camera);
+      else {
+        const projection = world.closePassage(t, reducedMotion, walk.camera);
         playView.runner.enterGate(walk, projection, dt, world.heldItem);
       }
     }
