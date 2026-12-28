@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { SceneGeometry } from "./SceneGeometry";
 import { mergePlaced, projectBoxUvs } from "./ObjectGeometryKit";
+import type { Floor } from "./FloorScenes";
+import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
+import { gridToWorld } from "../dungeon/gridCollision";
 import type { WallBays } from "./WallBays";
 
 // Broken basalt has broad cleavage faces, a narrow glancing edge and
@@ -9,14 +12,18 @@ function blade(radius: number, length: number) {
   const heel = [],
     shoulder = [],
     positions: number[] = [];
-  const tip = [radius * 0.36, length, radius * 0.18];
-  const facets = 7;
+  const tip = [radius * 0.44, length, radius * 0.31];
+  // A pair of close cuts leaves a thin polished arris along larger blades.
+  const bevel = radius >= 0.12 && length >= 0.7;
+  const facets = bevel ? 14 : 7;
   for (let i = 0; i < facets; i++) {
-    const angle = (2 * Math.PI * i) / facets;
+    const angle = bevel
+      ? (2 * Math.PI * Math.floor(i / 2)) / 7 + (i % 2) * 0.088
+      : (2 * Math.PI * i) / 7;
     const x = Math.cos(angle) * radius,
       z = Math.sin(angle) * radius;
     heel.push([x, 0, z]);
-    shoulder.push([x * 0.79, length - (1.14 + Math.sin(angle + 0.7) * 0.51) * radius, z * 0.77]);
+    shoulder.push([x * 0.79, length - (1.55 + Math.sin(angle + 0.7) * 0.42) * radius, z * 0.77]);
   }
   for (let i = 0; i < facets; i++) {
     const next = (i + 1) % facets;
@@ -29,6 +36,7 @@ function blade(radius: number, length: number) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   g.computeVertexNormals();
+  g.computeBoundingBox();
   return projectBoxUvs(g, "y");
 }
 
@@ -40,20 +48,76 @@ const black = 0x625672,
   ash = 0xa199b8,
   iris = 0x9d57f2;
 
-// A seam runs through the rock instead of sitting on top of the wall.
+const chip = blade(0.091, 0.223);
+// Broken wall arrises. The shallow roots stay inside the player's clearance
+// and follow the same seam at the crown and foot of the masonry.
+function wallFracture(batch: SceneGeometry, x: number, z: number, yaw: number, h: number) {
+  const phase = x * 3.7 + z * 7.1 + yaw;
+  if (Math.cos(phase) < -0.77) return;
+  const offset = 0.87 * Math.sin(phase);
+  const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  const part = new THREE.Object3D();
+  for (let i = -2; i <= 2; i++) {
+    const u = Math.sin(i * 2.34 + phase);
+    const scale = (1.34 - Math.abs(i) * 0.39) * (0.91 + u * 0.31);
+    part.position.set(offset + i * 0.126, -0.038, 0.075 + u * 0.052);
+    part.rotation.set(0.18, i, u * 0.55);
+    part.scale.set(scale, scale, scale);
+    part.updateMatrix();
+    batch.append(chip, part.matrix.premultiply(frame), i === 0 ? 0x3b214b : 0x331e42);
+  }
+  if (Math.cos(phase) > 0) {
+    part.position.set(offset, h + 0.095, -0.024);
+    part.rotation.set(0, 0, Math.PI + 0.12 * Math.sin(phase));
+    part.scale.set(0.73, 0.44 + 0.33 * Math.cos(phase), 0.44);
+    part.updateMatrix();
+    batch.append(basalt, part.matrix.premultiply(frame), 0x331e46);
+  }
+  batch.endCell(x, z);
+}
+
 // Most of the fan is opaque even looking straight into the light.
 const spine = blade(0.342, 2.39);
 export function geode(b: WallBays, flip: number, tall: boolean) {
   if (tall) {
     b.part(spine, black, -0.47 * flip, 0.82, -0.018, -0.042 * flip, 0.035, 1.4);
     b.part(tooth, ash, 0.414 * flip, 0.82, -0.055, 0.118 * flip, 0.045, 0.54);
-    b.part(tooth, 0x6e3ca3, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
+    b.part(tooth, 0x9041c4, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
     b.part(lance, iris, -0.39 * flip, 1.76, 0.203, -0.22 * flip, 0.069, 1.3, true);
     b.part(lance, 0xd298ff, 0.126 * flip, 1.29, 0.183, -0.29 * flip, 0.082, 1.84, true);
   }
   for (let i = -2; i <= 2; i++) {
     b.part(basalt, i % 2 ? black : ash, i * 0.317, -0.14, 0.043, -i * 0.106, 0.061, i);
-    b.part(talus, black, i * 0.329, -0.062, 0.246, -i * 0.13, 0.054, 2 * i);
+    if (i) {
+      const split = Math.sin(i * 2.39 + flip);
+      b.part(
+        talus,
+        0x301c3b,
+        i * 0.329,
+        -0.17 + split * 0.14,
+        0.214,
+        split * 0.46,
+        0.054,
+        2 * i,
+        true,
+      );
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = side * (0.48 + i * 0.144);
+      b.part(
+        chip,
+        i % 2 ? black : ash,
+        x,
+        -0.057,
+        0.36 + 0.07 * Math.sin(i * 4),
+        side * (i * 0.42 - 0.82),
+        0.21,
+        i,
+      );
+    }
+    b.part(chip, 0x572d72, side * 0.93, -0.03, 0.19, side * 0.17, 0.21, 0.33, true);
   }
   b.part(basalt, black, -0.16, 1.1, 0, 0.34, 0.022, 0.38);
   b.part(basalt, black, 0.17, 1.11, 0, -0.39, 0.056, 1.37);
@@ -68,7 +132,7 @@ export function geode(b: WallBays, flip: number, tall: boolean) {
 
 // The crossing follows the break in the rock. Leave a high saddle over
 // the middle of the path, with a longer tooth at one end of the fault.
-const tooth = blade(0.32, 1.88);
+const tooth = blade(0.29, 2.04);
 export function fault(b: WallBays, h: number, width: number, phase: number) {
   const steps = Math.ceil(width / 0.36);
   for (let i = 0; i <= steps; i++) {
@@ -79,7 +143,8 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
     const tilt = Math.sin(i * 9 + phase) * 0.135;
     const inset = 0.49 * (1 - edge) + 0.19 * Math.cos(i * 7.1 + phase);
     b.part(basalt, i % 2 ? black : ash, x, h + 0.19 + inset, 0, Math.PI - lean, tilt, i);
-    if (i % 2 === 0) b.part(talus, black, x, h + 0.03, -0.268, Math.PI + lean, 0.18, phase + i);
+    if (i % 2 === 0)
+      b.part(talus, 0x412956, x, h + 0.03, -0.268, Math.PI + lean, 0.18, phase + i, true);
     if (i % 3 === 1 || edge < 0.17) {
       b.part(
         lance,
@@ -112,20 +177,34 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
 // individual triangles. Each blade has separate vertices at every cut.
 function facetLight(g: THREE.BufferGeometry) {
   const n = g.getAttribute("normal");
+  const p = g.getAttribute("position");
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3();
+  let bevel = false;
   const colors = g.getAttribute("color");
   for (let i = 0; i < n.count; i++) {
     const nx = n.getX(i),
       nz = n.getZ(i),
       ny = n.getY(i);
     const edge = Math.pow(Math.abs(0.84 * nx + 0.54 * nz), 12);
-    const face = 0.12 + 0.78 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
+    const face = 0.061 + 0.51 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
     const cap = Math.min(1, Math.abs(ny) * 1.6);
     // The facets fan out from an inclusion at the root to cold white edges.
     const cut = i % 12;
+    if (!cut) {
+      // The two heel vertices span less than 3 cm only on polished cuts.
+      a.fromBufferAttribute(p, i);
+      b.fromBufferAttribute(p, i + 5);
+      bevel = a.distanceToSquared(b) < 0.03 ** 2;
+    }
     const base = cut === 0 || cut === 3 || cut === 5 || cut >= 9;
     const tip = cut === 7;
-    const gain = (base ? 0.13 : tip ? 2.2 : 1.07) * (face + edge * 2.8 + cap * 0.65);
-    const white = (base ? 0 : tip ? 0.39 : 0.069) * (edge + cap);
+    const gain =
+      (base ? 0.12 : tip ? 4.6 : 1.28) * (face + edge * 2.8 + cap * 1.75 + (bevel ? 2.65 : 0));
+    const ridge = cut === 1 || cut === 6;
+    const sparkle = Math.min(1, colors.getZ(i) * 1.8);
+    const white =
+      sparkle * (base ? 0 : tip ? 0.74 : ridge ? 0.32 : 0.09) * (edge + cap + (bevel ? 1.05 : 0));
     colors.setXYZ(
       i,
       colors.getX(i) * gain + white * 0.83,
@@ -135,6 +214,23 @@ function facetLight(g: THREE.BufferGeometry) {
   }
 }
 export class CrystalFaces extends SceneGeometry {
+  wallFractures({ dungeon, tile, cells, occupancy, height }: Floor) {
+    const sides = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ] as const;
+    for (const cell of cells) {
+      if (occupancy.hasAny(cell.x, cell.y, Bit.Objective | Bit.Hazard | Bit.Solid)) continue;
+      for (const [dx, dz] of sides) {
+        if (dungeon.grid[cell.y + dz]?.[cell.x + dx]) continue;
+        const { x, z } = gridToWorld(dungeon, cell, tile);
+        wallFracture(this, x + (dx * tile) / 2, z + (dz * tile) / 2, Math.atan2(-dx, -dz), height);
+      }
+    }
+  }
+
   override build(material: THREE.Material, name: string) {
     const batch = super.build(material, name);
     if (batch) facetLight(batch.mesh.geometry);

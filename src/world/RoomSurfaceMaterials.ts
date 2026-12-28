@@ -23,7 +23,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   grim: 1.23,
   iron: 1.36,
   molten: 1.54,
-  obsidian: 0.84,
+  obsidian: 1.22,
   sunken: 1.05,
   verdant: 1.12,
 };
@@ -80,8 +80,8 @@ const BIOME_SURFACE_FINISH: Record<
   },
   obsidian: {
     floor: { roughness: 0.82, envMapIntensity: 0.3 },
-    wall: { roughness: 0.88, envMapIntensity: 0.24 },
-    ceiling: { roughness: 0.96, envMapIntensity: 0.14 },
+    wall: { roughness: 0.775, envMapIntensity: 0.24 },
+    ceiling: { roughness: 0.82, envMapIntensity: 0.14 },
   },
   sunken: {
     floor: { roughness: 0.94, envMapIntensity: 0.22 },
@@ -234,6 +234,8 @@ export function assignLayerMaps(
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
   if (material.aoMap) {
     if (surface === "floor") material.normalScale.setScalar(FLOOR_NORMAL_SCALE[moodId]);
+    else if (moodId === "obsidian")
+      material.normalScale.setScalar(surface === "wall" ? 2.28 : 1.24);
     else if (
       (moodId === "molten" || moodId === "grim" || moodId === "ancient") &&
       surface === "wall"

@@ -24,7 +24,8 @@ import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { dressBays } from "./WallBays";
-import { chippedFeet } from "./ObsidianShards";
+import { CrystalFaces } from "./ObsidianVeins";
+import { chippedFeet, ObsidianRelics } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { ColdVault } from "./ColdVault";
@@ -68,6 +69,7 @@ export class FloorScenes {
   private lastX = Infinity;
   private lastZ = Infinity;
   batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
+    if (source instanceof CrystalFaces) source.wallFractures(floor);
     const batch = source.build(material, name);
     if (!batch) return;
     if (material === floor.furnishing || material === floor.salvage) {
@@ -174,9 +176,9 @@ export function* dressFloor(floor: Floor) {
   const effects = new FloorScenes(dungeon, tile, floor.salvage, cells.length);
   const debris = new FloorLitter(mood, rng);
   if (mood === "fungal" || mood === "verdant") effects.growth = new LivingGrowth(mood);
-  const props = new SceneGeometry();
   const Groups = mood === "ancient" ? AncientFittings : RoomGroups;
   const groups = new Groups(floor.materials, mood, floor.height);
+  const props = mood === "obsidian" ? new ObsidianRelics(groups) : new SceneGeometry();
   const staged = dungeon.options.circuit === "campaign";
   const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
