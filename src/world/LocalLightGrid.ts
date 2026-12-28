@@ -646,6 +646,25 @@ export class LocalLightGrid {
     }
     let nearestGrate = 16,
       nearestDoor = 12;
+    const traps = runtime.hazardTileSystem;
+    if (traps?.warning) {
+      const { position, placement } = traps.warning;
+      const kind = placement.kind;
+      const d = Math.hypot(viewer.x - position.x, viewer.z - position.z);
+      this.color.setHex(
+        kind === "ice"
+          ? 0x68b8ff
+          : kind === "toxin"
+            ? 0xafdc4a
+            : kind === "fire"
+              ? 0xff5d19
+              : 0xff5121,
+      );
+      const glow = (kind === "fire" ? 3.8 : kind === "spikes" ? 2.8 : 1.8) * traps.warningHeat;
+      this.position.set(position.x, 0.48, position.z);
+      this.local(this.position, glow, d, 1.5);
+      this.spill(dungeon, tile, this.position, 1.64, glow * 1.64);
+    }
     if (aura && aura.light > 0) {
       this.color.copy(aura.tint);
       this.local(aura.origin, 1.22 * aura.light, 0, 3.1);
