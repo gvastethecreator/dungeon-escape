@@ -197,6 +197,14 @@ describe("AssetLibrary texture registration", () => {
           disposalCounts.set(texture, (disposalCounts.get(texture) ?? 0) + 1);
         });
       }
+      const normal = spriteRelief(animation)!;
+      expect(assets.enemyAnimation(ENEMY_ANIMATIONS.ratling)).toBe(animation);
+      assets.enemyAnimation({ ...ENEMY_ANIMATIONS.goblin, src: "/assets/molten-enemies.webp" });
+      for (const old of [animation, normal]) {
+        expect(disposalCounts.get(old)).toBe(1);
+        expect(registry.has(old)).toBe(false);
+      }
+      expect(registry.diagnostics().registered).toBe(uniqueTextures.size);
       assets.dispose();
       assets.dispose();
 

@@ -281,6 +281,7 @@ export class AssetLibrary {
   private readonly biomeSurfaces = new Map<DungeonMoodId, BiomeSurfaceTextures>();
   private readonly biomeDoors = new Map<DungeonMoodId, BiomeDoorTextures>();
   private readonly ownedTextures = new Set<THREE.Texture>();
+  private enemySheet?: THREE.Texture;
   private readonly atlasCache = new Map<string, THREE.Texture>();
   private readonly atlasSources = new Map<string, THREE.Texture[]>();
   private readonly loadLifecycle: TextureLoadLifecycle;
@@ -397,19 +398,26 @@ export class AssetLibrary {
     return this.atlasFrame(frame.src ?? ENEMY_ATLAS_SRC, frame.size ?? ENEMY_ATLAS_SIZE, frame);
   }
 
-  /**
-   * A texture is unique per enemy kind so its atlas crop can advance without
-   * changing the other instanced material batches.
-   */
+  /** All batches on the active floor share one colour and relief pair. */
   enemyAnimation(animation: EnemyAnimationDefinition): THREE.Texture {
-    const key = `${animation.src}:${animation.size[0]}x${animation.size[1]}:animation-atlas`;
-    const cached = this.atlasCache.get(key);
-    if (cached) return cached;
+    const name = `${animation.src}#shared-animation-atlas`;
+    const previous = this.enemySheet;
+    if (previous?.name === name) return previous;
+    if (previous) {
+      for (const map of [previous, spriteRelief(previous)]) {
+        if (!map) continue;
+        this.loadLifecycle.textureSink?.unregister(map);
+        this.ownedTextures.delete(map);
+        map.dispose();
+      }
+      sheets.delete(previous);
+    }
     const lifecycle = this.loadLifecycle;
     const texture = loader.load(animation.src, (loaded) => completeTextureLoad(lifecycle, loaded));
     const mood = animation.src.split("/").pop()!.split("-")[0]!;
     if (Object.hasOwn(surfaceResponse, mood)) this.attachRelief(texture, mood + "-enemies.webp");
-    texture.name = `${animation.src}#shared-animation-atlas`;
+    this.enemySheet = texture;
+    texture.name = name;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
     texture.minFilter = THREE.NearestFilter;
@@ -417,7 +425,6 @@ export class AssetLibrary {
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
     this.ownTexture(texture);
-    this.atlasCache.set(key, texture);
     return texture;
   }
 
@@ -462,6 +469,7 @@ export class AssetLibrary {
       texture.dispose();
     }
     this.loadLifecycle.textureSink = undefined;
+    this.enemySheet = undefined;
     this.ownedTextures.clear();
     this.atlasSources.clear();
   }
