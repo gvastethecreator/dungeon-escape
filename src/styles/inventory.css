@@ -1,0 +1,58 @@
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce]) {
+    #shotgun-value i {
+      animation: chamber 310ms ease-out;
+      animation-delay: calc(var(--seat, 0) * 24ms);
+      animation-fill-mode: backwards;
+    }
+    #shotgun-value i:nth-child(2) {
+      --seat: 1;
+    }
+    #shotgun-value i:nth-child(3) {
+      --seat: 2;
+    }
+    #shotgun-value i:nth-child(4) {
+      --seat: 3;
+    }
+    #shotgun-value i:nth-child(5) {
+      --seat: 4;
+    }
+    #shotgun-value i:nth-child(6) {
+      --seat: 5;
+    }
+    .key-slot.is-held:before {
+      animation: key-catch 410ms ease-out;
+    }
+  }
+}
+@keyframes chamber {
+  from {
+    translate: 16px -30px;
+    rotate: 46deg;
+    opacity: 0;
+  }
+  52% {
+    translate: -2px 5px;
+    rotate: -9deg;
+    filter: var(--old-metal) brightness(2.4);
+  }
+  76% {
+    translate: 0 -3px;
+  }
+}
+@keyframes key-catch {
+  from {
+    opacity: 0;
+    translate: -20px -64px;
+    rotate: -48deg;
+  }
+  48% {
+    translate: 0 7px;
+    rotate: 11deg;
+    filter: var(--old-metal) brightness(2.6);
+  }
+  73% {
+    translate: 0 -4px;
+    rotate: -5deg;
+  }
+}

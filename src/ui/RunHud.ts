@@ -11,6 +11,7 @@ import { elements } from "./AppElements";
 import { keyLabel, type KeyId } from "./copy";
 import { formatRunClock } from "../game/DifficultyDirector";
 import { PlayStatusHud } from "./PlayStatusHud";
+import "../styles/inventory.css";
 
 export interface RunHudPorts {
   world: DungeonWorld;
@@ -120,6 +121,20 @@ export class RunHud {
     const { world } = this.ports;
     const from = update ?? world;
     if (this.shells !== from.shotgunShells || this.spare !== world.spareShells) {
+      if (!world.reducedMotion) {
+        const spent = from.shotgunShells < this.shells;
+        const gained = world.spareShells > this.spare;
+        // Keep the number current. Only the painted counter recoils.
+        elements.shotgunValue.animate(
+          [
+            { translate: "none" },
+            { translate: spent ? "-5px -5px" : "0 -7px", color: "#fff3b5", offset: 0.22 },
+            { translate: "0 2px", offset: 0.64 },
+            { translate: "none" },
+          ],
+          { duration: gained ? 360 : 240, easing: "ease-out" },
+        );
+      }
       this.spare = world.spareShells;
       this.shells = from.shotgunShells;
       revealHud(elements.inventory);

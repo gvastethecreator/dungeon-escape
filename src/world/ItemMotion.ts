@@ -215,21 +215,31 @@ export class ItemMotion {
     const pull = reduced ? 0 : finish;
     const sun = !!p.luminousWardSignal;
     const weapon = !!p.shotgunSignal;
-    const toHand = weapon || p.kind === "shell" || p.kind === "shell-box";
+    const chart = p.kind === "map";
+    const ammo = p.kind === "shell" || p.kind === "shell-box";
+    const toHud = chart || ammo;
     // With a live aim, clear the firing lane as a threat closes. Keep the
     // same pickup timing and let a real shot interrupt the inspection.
     if (aim && take.brief) this.urgency = reduced ? 1 : Math.min(1, this.urgency + delta * 9);
     const heart = p.abandonedHeart && !reduced;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     // The sun finishes where the active blessing begins, above the left hand.
-    const across = heart
-      ? -1.04 * pull
+    // Sweep toward the matching HUD corner and shrink into the icon.
+    // The weapon still lands in the hands and the heart keeps its own pulse.
+    const across = toHud
+      ? Math.min(this.aspect * (chart ? 0.78 : 0.62), chart ? 1.55 : 1.2) * pull
+      : heart
+        ? -1.04 * pull
+        : sun
+          ? -this.aspect * 0.24 * pull
+          : weapon
+            ? 0.65 * pull
+            : 0.16 * Math.sin(Math.PI * pull);
+    const drop = chart
+      ? -0.81 * pull
       : sun
-        ? -this.aspect * 0.24 * pull
-        : toHand
-          ? 0.65 * pull
-          : 0.16 * Math.sin(Math.PI * pull);
-    const drop = sun ? 0.164 * pull : (heart ? 0.78 : 1.48) * pull * pull;
+        ? 0.164 * pull
+        : (heart || ammo ? 0.78 : 1.48) * pull * pull;
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
@@ -275,20 +285,22 @@ export class ItemMotion {
       reduced || !this.full || catchAge <= 0
         ? 0
         : Math.sin(catchAge * 23) * Math.exp(-9 * catchAge);
-    body.rotateZ(catchBeat * 0.26);
-    const scale = THREE.MathUtils.lerp(
-      this.startScale,
-      (distance *
-        half *
-        (heart
-          ? 0.4 * (1 + 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) - 0.84 * pull)
-          : sun
-            ? THREE.MathUtils.lerp(take.chest ? 0.315 : 0.63, 0.29, pull)
-            : ((take.chest ? 0.315 : 0.45) - this.urgency * 0.18) *
-              (1 + 0.22 * pull + 0.35 * catchBeat))) /
-        this.height,
-      arrival,
-    );
+    body.rotateZ(catchBeat * 0.26 + (toHud ? 0.41 * Math.sin(Math.PI * pull) : 0));
+    const scale =
+      (toHud ? 1 - 0.95 * pull : 1) *
+      THREE.MathUtils.lerp(
+        this.startScale,
+        (distance *
+          half *
+          (heart
+            ? 0.4 * (1 + 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) - 0.84 * pull)
+            : sun
+              ? THREE.MathUtils.lerp(take.chest ? 0.315 : 0.63, 0.29, pull)
+              : ((take.chest ? 0.315 : 0.45) - this.urgency * 0.18) *
+                (1 + 0.22 * pull + 0.35 * catchBeat))) /
+          this.height,
+        arrival,
+      );
     const parent = body.parent;
 
     if (parent) {
