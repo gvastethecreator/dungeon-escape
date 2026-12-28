@@ -52,6 +52,41 @@ function blind(bay: HallBay, glass: SceneGeometry, index: number) {
   glass.endCell(bay.x, bay.z);
 }
 
+export function noticeboard(bay: HallBay, floor: Floor, variant: number) {
+  const y = 2.25;
+  bay.rail(0xb67d4e, 0, y, 0, 1.93, 1.19, 0.076);
+  for (const side of [-1, 1]) {
+    bay.rail(enamel, side * 0.95, y, 0.038, 0.046, 1.22, 0.045);
+    bay.rail(enamel, 0, y + 0.59 * side, 0.038, 1.95, 0.044, 0.043);
+  }
+  for (let i = 0; i < 7; i++) {
+    const roll = 0.16 * Math.sin(4 * i + variant);
+    const x = -0.714 + (i % 4) * 0.47 + (i > 3 ? 0.09 : 0),
+      h = y + (i > 3 ? -0.23 : 0.26) + 0.063 * Math.sin(i * 7.2);
+    bay.rail(i % 3 === 0 ? 0xe8ad69 : 0xfff2d8, x, h, 0.042, 0.313, 0.37, 0.006, roll);
+    for (let j = 0; j < 4; j++) {
+      const offset = 0.101 - j * 0.041;
+      bay.geometry(
+        new THREE.BoxGeometry(j === 3 ? 0.139 : 0.231, j ? 0.009 : 0.027, 0.002),
+        j ? 0x947961 : 0x602614,
+        x - offset * Math.sin(roll),
+        h + offset * Math.cos(roll),
+        0.046,
+        roll,
+      );
+    }
+    bay.geometry(
+      new THREE.SphereGeometry(0.018, 6, 4),
+      i % 2 ? 0x983728 : 0xf3d681,
+      x - 0.15 * Math.sin(roll),
+      h + 0.15 * Math.cos(roll),
+      0.05,
+    );
+  }
+  bay.finish(floor.site);
+  floor.rim(bay.x + 0.98 * Math.sin(bay.yaw), bay.z + 0.98 * Math.cos(bay.yaw), bay.yaw);
+}
+
 export function officeWindows(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
   const glass = new SceneGeometry();
   const { dungeon: d, tile } = floor;
