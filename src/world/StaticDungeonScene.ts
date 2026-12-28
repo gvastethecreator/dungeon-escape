@@ -4,7 +4,7 @@ import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { fittingGeometry, temperFitting } from "./FittingGeometry";
+import { fittingGeometry, temperFitting, cleatGeometry, cleatMaterial } from "./FittingGeometry";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -298,6 +298,8 @@ export interface StaticCeilingBiomeSprite {
   animationPhase: number;
   animationSpeed: number;
   swayAmplitude: number;
+  swing?: number;
+  speed?: number;
 }
 
 export interface StaticDungeonSceneHandles {
@@ -1042,7 +1044,6 @@ export class StaticDungeonScene {
 
   clear(): void {
     this.watchers = undefined;
-    this.chains.length = 0;
     this.sight.bind(null);
     const expired = this.handles;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
@@ -2166,6 +2167,12 @@ export class StaticDungeonScene {
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+            if (kind.startsWith("banner"))
+              this.currentResidentFloor!.fixedSceneEffects.hangings.register(
+                batch,
+                1.82,
+                kind === "banner2" ? 8 : 5,
+              );
             if (this.activeMood.id === "grim" && kind === "ossuary-cabinet") stainOssuaries(batch);
             registerSkulls(this.currentResidentFloor!.root, batch);
             batch.instanceMatrix.needsUpdate = true;
@@ -3627,7 +3634,8 @@ export class StaticDungeonScene {
       const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
-      const height = Math.max(width, rawHeight);
+      // Hang beneath the ceiling ribs without lowering a piece into the walking lane.
+      const height = Math.min(this.wallHeight - 2.36, Math.max(width, rawHeight) * 1.54);
       const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
@@ -3653,7 +3661,7 @@ export class StaticDungeonScene {
       stains.push(mount.matrix.clone());
       mount.rotation.set(0, baseYaw, 0);
       mount.position.y -= 0.066;
-      mount.scale.set(width * 0.74, 0.185, width * 0.62);
+      mount.scale.set(width * 0.6, 0.22, width * 0.41);
       mount.updateMatrix();
       sockets.push(mount.matrix.clone());
       sprite.rotation.order = "YXZ";
@@ -3714,8 +3722,8 @@ export class StaticDungeonScene {
       contact.name = "Damp around fixings";
       contact.renderOrder = -1;
       const iron = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(),
-        this.litProp(this.materials.iron),
+        cleatGeometry(),
+        this.litProp(cleatMaterial),
         sockets.length,
       );
       iron.name = "Wall clamps and ceiling sockets";
@@ -3733,8 +3741,6 @@ export class StaticDungeonScene {
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
     if (this.activeMood.id === "iron") {
-      material.emissive.setHex(0xb86636);
-      material.emissiveIntensity = 0.075;
       material.roughness = 0.74;
       material.metalness = 0.27;
     }
@@ -3952,21 +3958,6 @@ export class StaticDungeonScene {
     this.watchers.group.visible = this.activeMood.id !== "ancient" || keys > 0;
     if (this.watchers.group.visible) this.watchers.update(delta, player, torch, calm);
   }
-  private readonly chains: THREE.InstancedMesh[] = [];
-  swingChains(seconds: number) {
-    for (const mesh of this.chains) {
-      const tilt =
-        seconds > 0
-          ? 0.24 * Math.sin(seconds * 4.7) * Math.min(1, seconds, Math.max(0, (10 - seconds) * 2))
-          : 0;
-      // Shear the hanging links about their own ceiling anchor.
-      const matrix = mesh.instanceMatrix;
-      if (matrix.array[4] === 0 && tilt === 0) continue;
-      for (let i = 0; i < mesh.count; i++)
-        matrix.array[i * 16 + 4] = matrix.array[i * 16 + 5]! * tilt;
-      matrix.needsUpdate = true;
-    }
-  }
   /**
    * Fan a list of {template, cells} placements out into InstancedMesh batches —
    * one batch per template mesh-part across all instances. Takes pre-built
@@ -4038,7 +4029,6 @@ export class StaticDungeonScene {
             ? part.material.map((partMaterial) => this.litProp(partMaterial))
             : this.litProp(part.material);
           const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
-          if (templateName === "Hanging chain") this.chains.push(batch);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
           batch.castShadow = part.castShadow;
           batch.receiveShadow = part.receiveShadow;
@@ -4051,6 +4041,7 @@ export class StaticDungeonScene {
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
+          this.currentResidentFloor!.fixedSceneEffects.hangings.register(batch);
           registerSkulls(this.currentResidentFloor!.root, batch);
           batch.instanceMatrix.needsUpdate = true;
           this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");

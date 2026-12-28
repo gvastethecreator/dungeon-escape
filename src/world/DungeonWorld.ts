@@ -1952,7 +1952,6 @@ export class DungeonWorld {
       player?.jumpHeight,
     );
     this.controlCurseVfx?.update(this.powers.spinCurseSeconds, dustTime, viewer, this.enemies);
-    this.staticScene.swingChains(this.reducedMotion ? 0 : this.powers.spinCurseSeconds);
     this.shotgunBlastVfx?.update(
       delta,
       viewer,

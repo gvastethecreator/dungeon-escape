@@ -1,3 +1,4 @@
+import { HangingMotion } from "./HangingMotion";
 import type { FloorScenes } from "./FloorScenes";
 import type { AncientProps } from "./AncientProps";
 import { flameStrength, tubeStrength } from "../systems/LivingLight";
@@ -66,6 +67,7 @@ const BIOME_SPRITE_STAGGER = 3;
 export class FixedSceneEffects {
   ancient?: AncientProps;
   floorScenes?: FloorScenes;
+  readonly hangings = new HangingMotion();
   eyePositions?: THREE.Vector3[];
   private readonly previousViewer = new THREE.Vector3();
   private readonly airflow = new THREE.Vector3();
@@ -128,7 +130,8 @@ export class FixedSceneEffects {
         !!frame.reducedMotion,
       );
       this.ceilingSpritePhase = (this.ceilingSpritePhase + 1) % BIOME_SPRITE_STAGGER;
-      this.updateCeilingSprites(frame.ceilingSprites, frame.viewerPosition, frame.elapsed);
+      this.hangings.update(frame, this.draft);
+      this.updateCeilingSprites(frame.ceilingSprites, frame.viewerPosition, frame.elapsed, frame);
     }
     this.updateFireLineOfSight(frame);
     for (let index = 0; index < frame.fires.length; index += 1) {
@@ -289,6 +292,7 @@ export class FixedSceneEffects {
     ceilingSprites: readonly StaticCeilingBiomeSprite[],
     player: THREE.Vector3Like,
     elapsed: number,
+    frame: FixedSceneEffectsFrame,
   ): void {
     for (let index = 0; index < ceilingSprites.length; index += 1) {
       this.diagnostics.lastCeilingSpriteIterations += 1;
@@ -310,8 +314,24 @@ export class FixedSceneEffects {
       if (!prop.sharedMaterial) prop.material.opacity = prop.baseOpacity * fade;
       prop.mesh.visible = fade > 0.001;
       prop.mesh.userData.distanceFade = fade;
+      if (frame.reducedMotion) {
+        prop.mesh.rotation.set(0, prop.baseYaw, 0, "YXZ");
+        prop.swing = prop.speed = 0;
+        continue;
+      }
+      const dt = Math.min(0.05, frame.delta);
+      const phase = elapsed * prop.animationSpeed + prop.animationPhase;
+      const impulse = this.hangings.kick * Math.max(0, 1 - distance / 8);
+      const draft =
+        (this.draft.x * Math.cos(prop.baseYaw) - this.draft.z * Math.sin(prop.baseYaw)) *
+        Math.max(0, 1 - distance / 3);
+      const angle = prop.swing ?? 0;
+      const speed = (prop.speed ?? 0) + impulse * (0.54 + 0.19 * Math.cos(prop.animationPhase));
+      prop.speed =
+        speed + dt * (draft * 0.69 - angle * (18 + prop.animationSpeed * 6) - speed * 2.3);
+      prop.swing = THREE.MathUtils.clamp(angle + dt * prop.speed, -0.145, 0.145);
       prop.mesh.rotation.z =
-        Math.sin(elapsed * prop.animationSpeed + prop.animationPhase) * prop.swayAmplitude;
+        prop.swing + (Math.sin(phase) * 2.5 + Math.sin(phase * 2.39) * 0.85) * prop.swayAmplitude;
       if (Math.abs(deltaX) + Math.abs(deltaZ) >= 0.0001) {
         const targetYaw = Math.atan2(deltaX, deltaZ);
         // Let the draught twist a hanging fitting a few degrees on its
