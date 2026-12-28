@@ -478,18 +478,6 @@ export class DungeonWorld {
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
-  // Keep the gate in the lit room for the rear view of a map exit.
-  closePassage(t: number, reduced: boolean, camera: THREE.PerspectiveCamera) {
-    const gate = this.gateRoot!;
-    closeGate(gate, t - 0.54);
-    this.updateSight(camera);
-    this.updateGateBeam(gate.userData.opening);
-    if (this.localLight.volume) this.localLight.volume.threshold.w = gate.userData.opening / 3.19;
-    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
-    tunnel.advance(this.elapsed + t, reduced);
-    return tunnel.projection;
-  }
-
   private updateGateBeam(opening: number) {
     if (!this.gateBeam) return;
     const height = Math.min(opening, 2.88);

@@ -36,7 +36,7 @@ export interface PlayViewFrame {
   active: boolean;
   /** `active`, and the run has not ended. */
   handsActive: boolean;
-  entranceHands?: number;
+  equipmentDrop: number;
   reducedMotion: boolean;
   player: FirstPersonMotionInput & { readonly speed: number; readonly sliding?: boolean };
   justExhausted: boolean;
@@ -69,9 +69,6 @@ export class PlayView {
   readonly runner: Runner;
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
-  // Borrow the existing meshes, material and warmup from the shotgun. The
-  // gauntlets briefly brace the final steps, then lower out of the view.
-  private readonly arrivalHands = new THREE.Group();
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
   private readonly shakeEuler = new THREE.Euler(0, 0, 0, "YXZ");
@@ -83,16 +80,6 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    const glove = this.shotgun.root.getObjectByName("Support hand")!;
-    for (const side of [-1, 1]) {
-      const hand = glove.clone();
-      hand.scale.set(side * 0.54, 0.54, 0.42);
-      hand.rotation.set(-0.98, -side * 0.74, side * 0.12, "YXZ");
-      hand.position.set(side * 0.235, 0, -0.61);
-      this.arrivalHands.add(hand);
-    }
-    this.arrivalHands.visible = false;
-    ports.scene.add(this.arrivalHands);
     this.runner = new Runner(ports.scene, this.torch.root, this.shotgun.root);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
@@ -168,16 +155,6 @@ export class PlayView {
 
   private updateHands(frame: PlayViewFrame): void {
     const { delta, seconds, handsActive, torchFuel } = frame;
-    const lift = frame.entranceHands ?? 0;
-    const hands = this.arrivalHands;
-    hands.visible = lift > 0;
-    if (hands.visible) {
-      const camera = this.ports.camera;
-      hands.position.copy(camera.position);
-      hands.quaternion.copy(camera.quaternion);
-      hands.translateY(-0.62 + lift * 0.315);
-      hands.rotateZ(0.08 * Math.sin(seconds * 7) * lift);
-    }
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
@@ -249,7 +226,9 @@ export class PlayView {
     if (!frame.reducedMotion && (showTorch || showShotgun)) {
       const root = showTorch ? this.torch.root : this.shotgun.root;
       if (showShotgun) root.translateX(frame.itemReach * 0.125);
-      root.translateY(-0.086 * frame.itemReach + 0.035 * frame.itemImpulse);
+      root.translateY(
+        -0.086 * frame.itemReach + 0.035 * frame.itemImpulse - 0.49 * frame.equipmentDrop,
+      );
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;

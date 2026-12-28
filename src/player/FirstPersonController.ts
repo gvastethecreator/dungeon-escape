@@ -509,6 +509,10 @@ export class FirstPersonController {
     this.activeColliders = [];
   }
 
+  continueStride(phase: number) {
+    this.stridePhase = phase;
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {

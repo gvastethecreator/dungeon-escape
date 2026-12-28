@@ -175,6 +175,8 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
         fill: "forwards",
       });
       await fade.finished.catch(() => undefined);
+      events.abort();
+      surface.style.pointerEvents = "none";
     },
     dispose() {
       events.abort();
