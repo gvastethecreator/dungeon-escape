@@ -42,7 +42,15 @@ const black = 0x625672,
 
 // A seam runs through the rock instead of sitting on top of the wall.
 // Most of the fan is opaque even looking straight into the light.
-export function geode(b: WallBays, flip: number) {
+const spine = blade(0.342, 2.39);
+export function geode(b: WallBays, flip: number, tall: boolean) {
+  if (tall) {
+    b.part(spine, black, -0.47 * flip, 0.82, -0.018, -0.042 * flip, 0.035, 1.4);
+    b.part(tooth, ash, 0.414 * flip, 0.82, -0.055, 0.118 * flip, 0.045, 0.54);
+    b.part(tooth, 0x6e3ca3, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
+    b.part(lance, iris, -0.39 * flip, 1.76, 0.203, -0.22 * flip, 0.069, 1.3, true);
+    b.part(lance, 0xd298ff, 0.126 * flip, 1.29, 0.183, -0.29 * flip, 0.082, 1.84, true);
+  }
   for (let i = -2; i <= 2; i++) {
     b.part(basalt, i % 2 ? black : ash, i * 0.317, -0.14, 0.043, -i * 0.106, 0.061, i);
     b.part(talus, black, i * 0.329, -0.062, 0.246, -i * 0.13, 0.054, 2 * i);
