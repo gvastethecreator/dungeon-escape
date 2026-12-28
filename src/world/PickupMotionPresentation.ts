@@ -39,7 +39,8 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       ? Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z)
       : angle;
   if (pickup.keySignal) {
-    const turn = yaw + 0.16 - body.rotation.y;
+    const turn =
+      yaw + 0.32 + (frame.reduced ? 0 : 0.2 * Math.sin(frame.elapsed * 1.7)) - body.rotation.y;
     const follow = first || frame.reduced ? 1 : 1 - Math.exp(-frame.delta * 12);
     body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * follow;
   } else body.rotation.y = flat || frame.reduced ? yaw : angle;
