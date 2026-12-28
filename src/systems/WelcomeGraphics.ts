@@ -1,4 +1,5 @@
-import { listBiomeIds, type BiomeId } from "./BiomeIdentity";
+import { recordLoad } from "../ui/LoadRecovery";
+import { mapLanguage, listBiomeIds, type BiomeId } from "./BiomeIdentity";
 import type { AssetLibrary } from "../world/AssetLibrary";
 import { enemyAnimationSetsForMood, enemyAtlasSrcForMood } from "../world/EnemySpriteAtlas";
 import { biomeSpriteDecorTextureUrl } from "../world/BiomeSpriteDecorCatalogs.generated";
@@ -38,8 +39,34 @@ export function takeWelcomeGraphics() {
 
 // Keep the large sprite sheets compressed in the HTTP cache until selected.
 // Decoding all eleven colour and relief pairs would cost over a gigabyte.
+const pendingSheets = new Set<string>();
+export function waitingForSheets() {
+  return [...pendingSheets].slice(0, 3).join(", ");
+}
+
 async function prime(url: string) {
-  const response = await fetch(url, { cache: import.meta.env.PROD ? "force-cache" : "default" });
+  const label = url.split("/").slice(-2).join("/");
+  pendingSheets.add(label);
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const timeout = AbortSignal.timeout(8500);
+      try {
+        await readSheet(url, timeout);
+        return;
+      } catch (error) {
+        if (!timeout.aborted || attempt) throw error;
+        recordLoad(label + " · 8500 ms · " + (mapLanguage === "es" ? "reintento" : "retry"));
+      }
+    }
+  } finally {
+    pendingSheets.delete(label);
+  }
+}
+async function readSheet(url: string, signal: AbortSignal) {
+  const response = await fetch(url, {
+    signal,
+    cache: import.meta.env.PROD ? "force-cache" : "default",
+  });
   if (!response.ok) throw new Error(url + " " + response.status);
   const file = await response.blob();
   if (!file.size || file.type.startsWith("text/html")) throw new Error("Missing map file " + url);

@@ -35,21 +35,112 @@ export function offerReload(problem: Problem) {
   }
 }
 
-// Never start a second scene build against a half-initialized GPU. Offer a
-// clean reload and let a slow, healthy load finish if the player waits.
-export function watchLoading() {
-  let timer = 0;
-  function progress() {
-    clearTimeout(timer);
-    if (!document.hidden) timer = window.setTimeout(() => offerReload("stalled"), 30_000);
+const reportKey = "dungeon.load-log";
+const recoveryKey = "dungeon.load-retry";
+const watches = new Set<HTMLElement>();
+let history = "";
+try {
+  history = sessionStorage.getItem(reportKey) ?? "";
+} catch {
+  /* Storage is optional. */
+}
+
+export function loadReport() {
+  return history || (mapLanguage === "es" ? "Sin cargas lentas" : "No slow loads");
+}
+
+export function recordLoad(detail: string) {
+  history = [...history.split("\n").filter(Boolean), new Date().toISOString() + " " + detail]
+    .slice(-24)
+    .join("\n");
+  try {
+    sessionStorage.setItem(reportKey, history);
+  } catch {
+    /* Still available in F1. */
   }
-  document.addEventListener("visibilitychange", progress);
-  progress();
+}
+
+// Give a slow load time to advance. Never issue a second scene build on a
+// partially populated world. Limit automatic recovery to one reload per stall.
+export function watchLoading(stage: () => string, context = "") {
+  let previous = "",
+    visible = 0,
+    unchanged = 0,
+    last = performance.now(),
+    announced = false;
+  const status = document.createElement("div");
+  watches.add(status);
+  status.className = "loading-delay";
+  status.setAttribute("role", "status");
+  const visibility = () => {
+    last = performance.now();
+    unchanged = 0;
+  };
+  document.addEventListener("visibilitychange", visibility);
+  const timer = window.setInterval(() => {
+    if (document.hidden) return;
+    const now = performance.now(),
+      elapsed = now - last;
+    last = now;
+    // A nested scene load owns the message and recovery while the engine imports.
+    if (Array.from(watches).at(-1) !== status) {
+      status.remove();
+      unchanged = 0;
+      previous = "";
+      return;
+    }
+    visible += elapsed;
+    const current = stage();
+    if (current !== previous) unchanged = 0;
+    else unchanged += elapsed;
+    if (visible >= 8000 && (!announced || current !== previous)) {
+      announced = true;
+      status.textContent = (mapLanguage === "es" ? "Esperando · " : "Waiting · ") + current;
+      if (!status.isConnected) document.body.append(status);
+      recordLoad(context + " " + Math.round(visible) + " ms · " + current);
+    }
+    previous = current;
+    if (!announced || unchanged < 16000) return;
+    clearInterval(timer);
+    recordLoad(
+      context +
+        " " +
+        Math.round(visible) +
+        " ms · " +
+        current +
+        " · " +
+        (mapLanguage === "es" ? "sin avance" : "stalled"),
+    );
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(recoveryKey)) > 90000) {
+        sessionStorage.setItem(recoveryKey, String(Date.now()));
+        window.stop();
+        location.reload();
+        return;
+      }
+    } catch {
+      /* Without a persistent loop guard, offer a manual retry. */
+    }
+    offerReload("stalled");
+  }, 250);
   return {
-    progress,
+    progress: () => {
+      unchanged = 0;
+    },
     finish() {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", progress);
+      clearInterval(timer);
+      watches.delete(status);
+      document.removeEventListener("visibilitychange", visibility);
+      status.remove();
+      if (announced)
+        recordLoad(
+          context +
+            " " +
+            Math.round(visible) +
+            " ms · " +
+            (mapLanguage === "es" ? "fin" : "finished"),
+        );
+
       if (notice?.dataset.issue === "stalled") {
         notice.close();
         notice.remove();

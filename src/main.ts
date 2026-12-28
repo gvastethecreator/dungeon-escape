@@ -87,6 +87,7 @@ import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGrap
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
+  DUNGEON_LOAD_TIMED_PHASES,
   DungeonLoadTraceController,
   type DungeonLoadTerminal,
   type DungeonLoadTrace,
@@ -418,6 +419,26 @@ const world = new DungeonWorld(scene, {
 if (shellDescent()) await yieldMapLoadFrame();
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
+const loadLabels = {
+  generation: ["generación del mapa", "map generation"],
+  plan: ["plano", "layout"],
+  sceneCommit: ["escenario", "scene"],
+  actors: ["criaturas", "creatures"],
+  colliderIndex: ["colisiones", "collision bounds"],
+  texturePolicy: ["texturas", "textures"],
+  atmosphere: ["ambiente", "atmosphere"],
+  editorProjection: ["editor", "editor"],
+  warmup: ["preparación gráfica", "graphics warmup"],
+};
+function loadStage() {
+  const active = dungeonLoadTraces.active();
+  const phase = DUNGEON_LOAD_TIMED_PHASES.find((key) => active?.isPhaseOpen(key));
+  const es = mapLanguage === "es";
+  if (phase) return loadLabels[phase][es ? 0 : 1]!;
+  if (elements.shell.dataset.arrival === "walk") return es ? "entrada" : "entrance";
+  if (!renderWarmupReady) return es ? "primer cuadro" : "first frame";
+  return es ? "pasillo" : "corridor";
+}
 // Ceiling debris shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(
   scene,
@@ -1354,20 +1375,25 @@ function startPlayWithSeed(
   const trace = openDungeonLoadTrace();
   runIntroLoadTraces.set(request, trace);
   if (options.restore) introRestores.set(trace, options.restore);
-  const loading = watchLoading();
-  return runIntroDirector.start(request).then((result) => {
-    loading.finish();
-    if (result.kind === "failed") {
-      finishDungeonLoadTrace(trace, "error", result.message);
-    } else if (result.kind === "cancelled") {
-      finishDungeonLoadTrace(
-        trace,
-        result.reason === "superseded" ? "superseded" : "error",
-        `Run intro ${result.reason}`,
-      );
-    }
-    return result;
-  });
+  const loading = watchLoading(
+    loadStage,
+    [playRendererHandle.backend, forcedPlayMoodId, normalizedSeed].join(" "),
+  );
+  return runIntroDirector
+    .start(request)
+    .finally(loading.finish)
+    .then((result) => {
+      if (result.kind === "failed") {
+        finishDungeonLoadTrace(trace, "error", result.message);
+      } else if (result.kind === "cancelled") {
+        finishDungeonLoadTrace(
+          trace,
+          result.reason === "superseded" ? "superseded" : "error",
+          `Run intro ${result.reason}`,
+        );
+      }
+      return result;
+    });
 }
 
 const endings = createRunEndScreen({
@@ -1835,7 +1861,10 @@ async function rebuildDungeonCovered(
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
-  const loading = watchLoading();
+  const loading = watchLoading(
+    loadStage,
+    [playRendererHandle.backend, forcedPlayMoodId, dungeon?.seed].join(" "),
+  );
   cancelWalk();
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
@@ -4646,7 +4675,9 @@ setBootProgress(0.12, "Waking the hall");
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
 // Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
-const initialLoad = elements.bootScreen.hidden ? undefined : watchLoading();
+const initialLoad = elements.bootScreen.hidden
+  ? undefined
+  : watchLoading(() => elements.bootStatus.textContent || loadStage());
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
 setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");

@@ -203,7 +203,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
   if (!intent) document.body.classList.add("is-booting");
-  const loading = watchLoading();
+  const loading = watchLoading(() => (mapLanguage === "es" ? "motor de juego" : "game engine"));
   try {
     await import("./main");
   } catch (error) {
@@ -355,6 +355,7 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   { signal: shellEvents.signal },
 );
 
+let waitingForSheets = () => "";
 if (import.meta.env.DUNGEON_DEBUG) {
   window.addEventListener(
     "keydown",
@@ -383,7 +384,9 @@ if (
   }
   hydrateWelcome();
   bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
-  const loading = watchLoading();
+  const loading = watchLoading(
+    () => waitingForSheets() || bootStatus.textContent || "Dungeon Escape",
+  );
   void openHall(loading.progress)
     .finally(loading.finish)
     .catch((error) => {
@@ -407,8 +410,9 @@ async function openHall(progress: () => void) {
   const first = menuCorridor.lastPlayed;
   let passage: Promise<boolean> | undefined;
   await Promise.all([
-    import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
-      prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+    import("./systems/WelcomeGraphics").then((graphics) => {
+      waitingForSheets = graphics.waitingForSheets;
+      return graphics.prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
         progress();
         // Start the corridor worker once the map files are cached. Its
         // first frame and the play renderer can warm up in parallel.
@@ -426,8 +430,8 @@ async function openHall(progress: () => void) {
               passage: spanish ? "Abriendo el pasillo" : "Opening the passage",
             }[id];
         bootStatus.textContent = n + 1 + " / " + total + "  ·  " + step;
-      }),
-    ),
+      });
+    }),
     document.fonts.ready,
   ]);
   if (!(await passage)) throw new Error("Corridor unavailable");

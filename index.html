@@ -1635,14 +1635,43 @@
 
     <script>
       // Keep reload reachable even when the first module never arrives.
-      setTimeout(() => {
+      setTimeout(function startup() {
         const retry = document.getElementById("boot-retry");
-        if (!retry.dataset.ready) {
-          retry.textContent = navigator.language.startsWith("es") ? "Recargar" : "Reload";
-          retry.onclick = () => location.reload();
-          retry.hidden = false;
+        if (retry.dataset.ready) return;
+        if (document.hidden) {
+          document.addEventListener("visibilitychange", () => setTimeout(startup, 8000), {
+            once: true,
+          });
+          return;
         }
-      }, 30000);
+        let es = navigator.language.startsWith("es");
+        try {
+          const lang = localStorage.getItem("dungeon-escape:language");
+          if (lang) es = lang === "es";
+        } catch {}
+        const msg = es ? "Esperando los archivos de inicio" : "Waiting for startup files";
+        document.getElementById("boot-status").textContent = msg;
+        retry.textContent = es ? "Recargar" : "Reload";
+        retry.onclick = () => location.reload();
+        retry.hidden = false;
+        try {
+          const log = sessionStorage.getItem("dungeon.load-log") || "";
+          sessionStorage.setItem(
+            "dungeon.load-log",
+            log.slice(-3000) + "\n" + new Date().toISOString() + " · " + msg,
+          );
+        } catch {}
+        setTimeout(() => {
+          if (retry.dataset.ready) return;
+          if (document.hidden) return startup();
+          try {
+            if (Date.now() - Number(sessionStorage.getItem("dungeon.load-retry")) > 90000) {
+              sessionStorage.setItem("dungeon.load-retry", String(Date.now()));
+              location.reload();
+            }
+          } catch {}
+        }, 8000);
+      }, 8000);
     </script>
     <script type="module" src="/src/shell.ts"></script>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">

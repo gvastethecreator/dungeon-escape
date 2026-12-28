@@ -1,3 +1,4 @@
+import { loadReport } from "../ui/LoadRecovery";
 import { ITEM_RULES } from "../game/ItemRules";
 import { SHOTGUN_SHELLS } from "../game/Shotgun";
 import type { PlayTools } from "./PlayTools";
@@ -293,6 +294,24 @@ export class Panel {
       button(t("Play", "Reproducir"), () => a.sound(sound.value)),
     );
     group(t("Measure", "Medir"));
+    const showReport = el("textarea");
+    showReport.readOnly = true;
+    showReport.hidden = true;
+    showReport.setAttribute("aria-label", t("Load history", "Registro de cargas"));
+    row(
+      button(t("Copy load log", "Copiar registro de cargas"), async () => {
+        showReport.value = loadReport();
+        showReport.hidden = false;
+        showReport.select();
+        try {
+          await navigator.clipboard.writeText(showReport.value);
+        } catch {
+          showReport.focus();
+          showReport.select();
+        }
+      }),
+    );
+    row(showReport);
     this.graph.width = 372;
     this.graph.height = 100;
     row(this.graph);
