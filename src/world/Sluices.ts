@@ -12,6 +12,23 @@ export function sluices(
   v: ColdVault,
   pickups: readonly { available: boolean; object: THREE.Object3D }[],
 ) {
+  // The underside sees reflected water light. Catch it on the worn
+  // bevels and bolt heads, leaving the iron straps dark against the oak.
+  v.finishSurface = (g) => {
+    const color = g.getAttribute("color"),
+      normal = g.getAttribute("normal");
+    for (let i = 0; i < color.count; i++) {
+      const ny = normal.getY(i);
+      const edge = 4 * ny * ny * (1 - ny * ny);
+      const bounce = (2.85 - ny * 0.93 + edge * 3.25) * (color.getZ(i) > 0.41 ? 2 : 1);
+      color.setXYZ(
+        i,
+        color.getX(i) * bounce * 1.22,
+        color.getY(i) * bounce,
+        color.getZ(i) * bounce,
+      );
+    }
+  };
   // Beam sections are built once per floor. Rest each one on its local
   // bottom edge so the batch contact gradient follows the grain.
   const stock = new Map<string, THREE.BufferGeometry>();
@@ -123,7 +140,7 @@ export function sluices(
       timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.169, 0.101, oak, t);
       timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
       if (i === 9 || i === 10 || i === 15) continue;
-      timber(c * 1.59, y + s * 1.59, 0.07, 0.186, 0.414, 0.164, i % 3 ? oak : wet, a + 0.31);
+      timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
       pin(c * 1.54, y + s * 1.54, 0.164, 0.045);
     }
     pin(0, y, 0.082, 0.41, 0.157, wet);
@@ -132,7 +149,7 @@ export function sluices(
     pin(0, y, 0.272, 0.119, 0.062);
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
-    v.light(-0.72, 1.34, 1.12, 14);
+    v.light(-0.72, 1.34, 1.12, 19);
     v.finish();
   }
   // Set the lifting gear on the short span. Keep the key's shaft free
@@ -176,7 +193,18 @@ export function sluices(
         timber(x, 3.44, 0, 0.24, 0.51, 4.25, wet);
         for (let i = -4; i <= 4; i++) {
           if (form === 3 && i % 3) continue;
-          timber(x, 3.1, i * 0.414, 1.12, 0.196, 0.138, oak, 0.21 * Math.sin(i));
+          const angle = 0.21 * Math.sin(i);
+          timber(x, 3.115, i * 0.414, 1.12, 0.196, 0.138, oak, angle);
+          timber(
+            x + side * 0.354,
+            3.115 + side * 0.354 * Math.sin(angle),
+            i * 0.414,
+            0.112,
+            0.229,
+            0.186,
+            band,
+            angle,
+          );
         }
       }
     }
