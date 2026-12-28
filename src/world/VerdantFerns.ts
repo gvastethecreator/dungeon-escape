@@ -9,10 +9,10 @@ export function fernBed() {
     colors: number[] = [],
     indices: number[] = [];
   const tint = new THREE.Color();
-  for (let frond = 0; frond < 11; frond++) {
+  for (let frond = 0; frond < 9; frond++) {
     const a = frond * 2.4;
-    const reach = 0.73 - 0.031 * frond + 0.09 * sin(a);
-    const arch = 0.22 + frond * 0.062;
+    const reach = 0.73 - 0.038 * frond + 0.09 * sin(a);
+    const arch = 0.22 + frond * 0.076;
     function vertex(t: number, width: number, lift: number, light: number) {
       const d = reach * (0.36 * t + 0.64 * t * t);
       const h = arch * t * (2.7 - 1.92 * t);
@@ -22,19 +22,19 @@ export function fernBed() {
         .multiplyScalar(light * (0.46 + 2.13 * t) * (0.72 + 0.28 * sin(frond * 7)));
       colors.push(tint.r, tint.g, tint.b);
     }
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
+    for (let i = 0; i <= 9; i++) {
+      const t = i / 9;
       const b = points.length / 3;
       const r = 0.009 - 0.006 * t;
       vertex(t, -r, -0.012, 0.61);
       vertex(t, r, -0.012, 1.16);
       if (i) indices.push(b - 2, b - 1, b, b, b - 1, b + 1);
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       for (const side of [-1, 1]) {
-        const t = 0.17 + i * 0.078 + side * 0.012;
+        const t = 0.17 + i * 0.1 + side * 0.012;
         const w = side * (0.05 + 0.115 * sin(t * 3.38)) * (1 - 0.025 * frond);
-        const tip = 0.095 + 0.029 * cos(i + a);
+        const tip = 0.114 + 0.029 * cos(i + a);
         const b = points.length / 3;
         vertex(t, 0, -0.009, 0.44);
         vertex(t + 0.007, w * 0.51, 0.009, 0.65);
@@ -46,7 +46,7 @@ export function fernBed() {
     }
   }
   // Shorter, spreading leaves cover the soil beneath the open crowns.
-  for (let i = 0; i < 56; i++) {
+  for (let i = 0; i < 27; i++) {
     const angle = i * 2.4,
       r = 0.11 + (0.38 * ((i * 17) % 53)) / 53;
     const x = r * sin(angle),

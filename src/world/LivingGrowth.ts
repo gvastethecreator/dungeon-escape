@@ -369,7 +369,6 @@ export class LivingGrowth {
     }
     this.roots.endCell(frame.elements[12], frame.elements[14]);
     this.skylight(new THREE.Vector3(-1.37, -1.92, 0.41).applyMatrix4(frame), yaw, 13);
-    this.skylight(new THREE.Vector3(0.22, -2.68, -2.65).applyMatrix4(frame), yaw, 9);
   }
 
   private buttress(wall: THREE.Matrix4, side: number, height: number) {
@@ -747,16 +746,22 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
-    if (this.ferns) this.nearby(this.ferns, this.beds, x, z);
+    if (this.ferns) this.nearby(this.ferns, this.beds, x, z, 12);
     if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
     if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
   }
 
-  private nearby(mesh: THREE.InstancedMesh, poses: THREE.Matrix4[], x: number, z: number) {
+  private nearby(
+    mesh: THREE.InstancedMesh,
+    poses: THREE.Matrix4[],
+    x: number,
+    z: number,
+    radius = 17,
+  ) {
     mesh.count = 0;
     for (const pose of poses) {
       const e = pose.elements;
-      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < radius ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
     mesh.instanceMatrix.clearUpdateRanges();
     if (mesh.count) {
