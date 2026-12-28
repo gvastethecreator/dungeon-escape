@@ -147,7 +147,7 @@ function particle() {
 // The six pooled cases share a scuffed paper wrap and tarnished brass fittings.
 export class ShotgunBlastVfx {
   readonly root = new THREE.Group();
-  private readonly grit = pool("Shotgun fragments", 256);
+  private readonly grit = pool("Shotgun fragments", 256, 0.96);
   private readonly haze = pool(
     "Shotgun smoke",
     112,
@@ -495,6 +495,8 @@ export class ShotgunBlastVfx {
     atlas?: THREE.Texture,
     private readonly grid?: Pick<LocalLightGrid, "sampleAir">,
   ) {
+    this.grit.material.toneMapped = false;
+    this.grit.material.blending = THREE.AdditiveBlending;
     // The wall itself has a -1.5 / -2 bias. Keep the same plane at every angle.
     const material = this.stains.material;
     material.polygonOffset = true;
@@ -1391,7 +1393,7 @@ export class ShotgunBlastVfx {
         tint
           .setRGB(1, 0.76, 0.32)
           .lerp(hot, Math.min(1, 3 * f))
-          .multiplyScalar(1 - f * f);
+          .multiplyScalar((size > 0.005 ? 3.6 : 1) * (1 - f * f));
       if (kind === "mark" && bit.color === 0x211b1a && t < 0.48)
         tint.lerp(hot, (1 - THREE.MathUtils.smoothstep(t, 0.025, 0.48)) ** 2);
       if (kind === "mist") tint.multiplyScalar(1.26 * (1 - f));

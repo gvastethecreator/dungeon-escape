@@ -64,12 +64,12 @@ export class ContactDust {
     const wall = shotSurface(room, origin, this.ray, 2.5, this.normal);
     const reach = shotScenery(room, origin, this.ray, wall, this.normal) - 0.08;
     if (reach < 0.14) return false;
-    for (let i = 0; i < (land ? 20 : 14); i++) {
+    for (let i = 0; i < (land ? 20 : 22); i++) {
       const side = i % 2 ? 1 : -1;
       const d = Math.min(reach, land ? 0.51 + Math.random() * 0.41 : 1.15 + Math.random() * 1.25);
       const w = side * (0.18 + Math.random() * (land ? 0.24 : 0.61));
-      this.at.set(origin.x + x * w + z * d, slab + 0.04, origin.z + z * w - x * d);
-      const speed = (land ? 3.8 : 2.4) + Math.random() * 3;
+      this.at.set(origin.x + x * w + z * d, slab + (land ? 0.04 : 0.11), origin.z + z * w - x * d);
+      const speed = (land ? 3.8 : 5.5) + Math.random() * 3;
       const out = side * (0.5 + Math.random() * 2.4);
       this.velocity.set(
         x * out + z * speed,
@@ -78,7 +78,7 @@ export class ContactDust {
       );
       const lag = Math.random() * 0.055;
       if (i < 6 && !wet) {
-        this.velocity.y *= 1.27;
+        this.velocity.y *= land ? 1.27 : 1.73;
         this.emit(
           "powder",
           this.at,
