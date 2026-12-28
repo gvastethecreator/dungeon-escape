@@ -121,12 +121,33 @@ export function ancientChest(): ChestKit {
 export function attachEye(chest: ChestKit, seed = 0) {
   const watcher = chestEye(0.34, seed);
   const eye = watcher.root;
-  const front = -2 * chest.lid.position.z;
-  // Seat the eye above the raised lock collar, following the curve of the lid.
-  const eyeY = 0.275;
-  const eyeZ = front - 0.044;
-  eye.position.set(0, eyeY, eyeZ);
-  eye.rotation.x = -0.49;
+  const rest = chest.lid.position.clone();
+  const depth = -rest.z;
+  const local = new THREE.Vector3();
+  const axis = new THREE.Vector3(1, 0, 0);
+  const arm = new THREE.Vector3();
+  let yaw = 0;
+  let face = 0;
+  let reach = depth;
+
+  // The eye rolls over the curved lid as the player circles the case.
+  // Only the jaw chooses a discrete edge, and only once the player opens it.
+  function lookOverRim(open: number, angle: number) {
+    const x = Math.sin(yaw);
+    // Clear the raised bands between the lock and the end cap, then dip
+    // under the horn in profile.
+    const band = 0.054 * Math.sin(Math.PI * x) ** 2;
+    const cap = THREE.MathUtils.smoothstep(Math.abs(x), 0.9, 1);
+    const lerp = THREE.MathUtils.lerp;
+    eye.rotation.set(-0.49 - angle + 0.25 * open, lerp(yaw, face, open), 0, "YXZ");
+    eye.position.set(
+      lerp(0.7 * x, Math.sin(face) * (reach + 0.138), open),
+      lerp(0.275 + 0.19 * x * x + 0.74 * band - 0.26 * cap, -0.045, open),
+      depth +
+        lerp((depth - 0.044 + 0.72 * band) * Math.cos(yaw), Math.cos(face) * (reach + 0.138), open),
+    );
+  }
+  lookOverRim(0, 0);
   // The hand torch can reach the cornea at arm's length. Keep the gate's
   // materials intact while exposing the iris for that much shorter distance.
   eye.traverse((mesh) => {
@@ -142,9 +163,10 @@ export function attachEye(chest: ChestKit, seed = 0) {
   const fangs = new THREE.Group();
   const upper = part("jaw", 0.312, 0.98, 0.075);
   upper.rotation.z = Math.PI;
-  upper.position.set(0, 0.036, front - 0.102);
+  fangs.position.z = depth;
+  upper.position.set(0, 0.036, depth - 0.102);
   const lining = part("lining", 0.53, 0.28, 0.17);
-  lining.position.set(-0.08, -0.41, 0.59);
+  lining.position.set(-0.08, -0.41, 0.59 - depth);
   fangs.add(upper, lining);
   chest.lid.add(eye, fangs);
   const lower = part("jaw", 0.268, 0.9, 0.068);
@@ -165,13 +187,44 @@ export function attachEye(chest: ChestKit, seed = 0) {
     age: -1,
     bitten: false,
     watch(player: THREE.Vector3Like, dt: number, torch: boolean, calm: boolean) {
+      if (!this.bitten && this.age < 0) {
+        chest.root.worldToLocal(local.copy(player));
+        yaw = Math.atan2(local.x, local.z);
+        lookOverRim(0, 0);
+      }
       watcher.look(dt, player, torch, calm);
     },
-    // Counter the hinge so the watcher keeps sight of the player over the lid.
-    followLid(openness: number) {
-      eye.rotation.x = -0.49 + 1.87 * openness;
-      eye.position.y = THREE.MathUtils.lerp(eyeY, -0.045, openness);
-      eye.position.z = THREE.MathUtils.lerp(eyeZ, front + 0.138, openness);
+    beginBite() {
+      this.age = 0;
+      const quarter = Math.round(yaw / (Math.PI / 2));
+      const side = Math.abs(quarter) === 1;
+      face = quarter * (Math.PI / 2);
+      reach = side ? 0.61 : depth;
+      const x = Math.sin(face),
+        z = Math.cos(face);
+      axis.set(z, 0, -x);
+      arm.set(x * reach, 0, z * reach - depth);
+      fangs.rotation.y = lower.rotation.y = face;
+      upper.position.z = reach - 0.102;
+      lining.position.z = reach - 0.15;
+      fangs.scale.x = lower.scale.x = side ? 0.65 : 1;
+      lower.position.x = x * (reach - 0.04) + z * 0.012;
+      lower.position.z = z * (reach - 0.04) - x * 0.012;
+      watcher.snapOpen();
+    },
+    // Rock the lid about the opposite rim. The planks, collision and
+    // reward socket all stay put. A longer side stroke needs less angle.
+    swingLid(openness: number, swing: number) {
+      const angle =
+        reach === depth
+          ? swing
+          : swing *
+            THREE.MathUtils.lerp(depth / reach, 1, THREE.MathUtils.smoothstep(openness, 0.68, 1));
+      // Keep a gap between the teeth even on the shallow reduced-motion bite.
+      fangs.scale.y = lower.scale.y = Math.min(1, openness / 0.56);
+      chest.lid.quaternion.setFromAxisAngle(axis, angle);
+      chest.lid.position.copy(arm).applyQuaternion(chest.lid.quaternion).sub(arm).add(rest);
+      lookOverRim(openness, angle);
     },
     reveal(show: boolean) {
       fangs.visible = lower.visible = show;

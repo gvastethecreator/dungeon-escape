@@ -388,9 +388,12 @@ export function batchChestsForRuntime(
           batch.instanceMatrix.needsUpdate = true;
           continue;
         }
-        // The luminous keyhole faces upward as the lid swings. Extinguish
-        // only this insert, leaving the iron collar and other chests intact.
-        batch.setMatrixAt(instance, batch === seam && kit.lid.rotation.x < -0.1 ? hidden : matrix);
+        // Hide the luminous keyhole once the lid has swung 0.1 radians
+        // around any edge. The quaternion stores the cosine of half the angle.
+        batch.setMatrixAt(
+          instance,
+          batch === seam && kit.lid.quaternion.w < Math.cos(0.05) ? hidden : matrix,
+        );
         batch.instanceMatrix.needsUpdate = true;
       }
     },
