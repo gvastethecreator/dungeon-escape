@@ -19,7 +19,7 @@ import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
-import { noticeboard, officeWindows } from "./OfficeInterior";
+import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
@@ -164,6 +164,7 @@ export function* dressFloor(floor: Floor) {
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
+  const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -399,19 +400,7 @@ export function* dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
-    if (
-      staged &&
-      mood === "backrooms" &&
-      againstWall &&
-      (entry || kind === "archive" || kind === "vigil")
-    ) {
-      const offset = entry ? 1.54 : 0.98;
-      noticeboard(
-        new HallBay(groups, props, x - offset * Math.sin(yaw), z - offset * Math.cos(yaw), yaw),
-        floor,
-        room.id,
-      );
-    }
+    if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
     if (staged && mood === "grim" && entry && againstWall)
       ossuary(
         new HallBay(groups, props, x - 1.12 * Math.sin(yaw), z - 1.12 * Math.cos(yaw), yaw),
@@ -615,9 +604,9 @@ export function* dressFloor(floor: Floor) {
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
-  if (mood === "backrooms" && staged)
+  if (glass)
     effects.batch(
-      officeWindows(floor, groups, props),
+      officeWindows(floor, groups, props, glass),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,

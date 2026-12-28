@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import { HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
+import type { ScenePlace } from "./ScenePlaces";
 import { SceneGeometry } from "./SceneGeometry";
 
 const enamel = 0xe2d2a7,
@@ -52,7 +53,7 @@ function blind(bay: HallBay, glass: SceneGeometry, index: number) {
   glass.endCell(bay.x, bay.z);
 }
 
-export function noticeboard(bay: HallBay, floor: Floor, variant: number) {
+function noticeboard(bay: HallBay, floor: Floor, variant: number) {
   const y = 2.25;
   bay.rail(0xb67d4e, 0, y, 0, 1.93, 1.19, 0.076);
   for (const side of [-1, 1]) {
@@ -87,8 +88,80 @@ export function noticeboard(bay: HallBay, floor: Floor, variant: number) {
   floor.rim(bay.x + 0.98 * Math.sin(bay.yaw), bay.z + 0.98 * Math.cos(bay.yaw), bay.yaw);
 }
 
-export function officeWindows(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
-  const glass = new SceneGeometry();
+// A wall clock remains visible through the service posts even from the
+// back of the desk. Static hands stop short of the next hour.
+function timeClock(bay: HallBay, glass: SceneGeometry) {
+  const y = 2.06;
+  bay.geometry(
+    new THREE.CylinderGeometry(0.409, 0.398, 0.078, 32),
+    trim,
+    0,
+    y,
+    0.032,
+    0,
+    Math.PI / 2,
+  );
+  bay.geometry(new THREE.TorusGeometry(0.382, 0.035, 6, 32), enamel, 0, y, 0.074);
+  bay.geometry(new THREE.CircleGeometry(0.365, 32), 0xddd2a2, 0, y, 0.076, 0, 0, 0, glass);
+  for (let j = 0; j < 12; j++) {
+    const a = (j * Math.PI) / 6;
+    bay.rail(
+      0x34231e,
+      0.3 * Math.sin(a),
+      y + 0.3 * Math.cos(a),
+      0.081,
+      j % 3 ? 0.013 : 0.031,
+      j % 3 ? 0.048 : 0.083,
+      0.009,
+      -a,
+    );
+  }
+  bay.rail(0x33241d, 0.091, y - 0.048, 0.093, 0.23, 0.028, 0.014, -0.49);
+  bay.rail(0x292521, -0.064, y + 0.116, 0.102, 0.016, 0.296, 0.013, 0.51);
+  bay.geometry(
+    new THREE.CylinderGeometry(0.028, 0.028, 0.056, 12),
+    0x993b2e,
+    0,
+    y,
+    0.097,
+    0,
+    Math.PI / 2,
+  );
+  glass.endCell(bay.x, bay.z);
+}
+
+export function officeWall(
+  floor: Floor,
+  groups: SceneGeometry,
+  props: SceneGeometry,
+  glass: SceneGeometry,
+  place: ScenePlace,
+  id: number,
+) {
+  const { x, z, yaw, kind } = place;
+  const offset = kind === "arrival" ? 1.54 : 0.98;
+  const bay = new HallBay(
+    groups,
+    props,
+    x - offset * Math.sin(yaw),
+    z - offset * Math.cos(yaw),
+    yaw,
+  );
+  if (kind === "arrival" || kind === "archive" || kind === "vigil") noticeboard(bay, floor, id);
+  else if (kind === "barricade" || kind === "store" || kind === "workshop") {
+    if (kind === "barricade" || id % 2 === 0) blind(bay, glass, id);
+    else timeClock(bay, glass);
+    bay.finish(floor.site);
+    floor.rim(x, z, yaw);
+  }
+}
+
+export function officeWindows(
+  floor: Floor,
+  groups: SceneGeometry,
+  props: SceneGeometry,
+  glass: SceneGeometry,
+) {
   const { dungeon: d, tile } = floor;
   const dx = Math.sign(d.exit.x - d.spawn.x),
     dz = Math.sign(d.exit.y - d.spawn.y);
