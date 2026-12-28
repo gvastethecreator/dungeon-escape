@@ -466,6 +466,9 @@ export class GameAudio {
   private limiter: DynamicsCompressorNode | null = null;
   private rescueMix?: { filter: BiquadFilterNode; level: GainNode };
   private readonly groups = new Map<AudioGroup, GainNode>();
+  private readonly channelOutputs = new Map<AudioGroup, GainNode>();
+  private previewSource?: AudioBufferSourceNode;
+  private previewRequest = 0;
   private readonly groupLevels = createAudioGroupLevels();
   private readonly buffers = new Map<AudioAssetId, AudioBuffer>();
   private readonly assetLoads = new Map<AudioAssetId, Promise<boolean>>();
@@ -606,21 +609,45 @@ export class GameAudio {
     return true;
   }
 
-  // Audition the last adjusted channel even while world sounds are paused.
-  async preview(group: AudioGroup) {
-    if (!(await this.unlock()) || !this.context || !this.master) return;
-    const buffer = this.buffers.get("ui-toggle");
-    if (!buffer || (group === "music" && this.musicMuted)) return;
+  // Route real samples through the channel faders after the gameplay pause gates.
+  async preview(group: "master" | Exclude<AudioGroup, "threat">) {
+    const request = ++this.previewRequest;
+    this.previewSource?.stop();
+    if (!(await this.unlock()) || request !== this.previewRequest) return;
+    if (group === "music" && (!this.musicTrack || this.musicMuted)) return;
+    const id =
+      group === "music"
+        ? musicBed(this.musicTrack!)
+        : {
+            master: "key-bone",
+            sfx: "dash",
+            ambience: "torch-crackle",
+            voice: "player-line-33",
+            ui: "ui-toggle",
+          }[group];
+    if (!(await this.ensureAsset(id)) || request !== this.previewRequest) return;
+    const buffer = this.buffers.get(id);
+    const destination = group === "master" ? this.master : this.channelOutputs.get(group);
+    if (!buffer || !this.context || !destination) return;
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
+    this.previewSource = source;
     source.buffer = buffer;
-    gain.gain.value = this.outputLevel(group) * getAudioAsset("ui-toggle").gain;
-    source.connect(gain).connect(this.master);
+    const offset = group === "music" ? buffer.duration * 0.25 : 0;
+    const duration = Math.min(2.5, buffer.duration - offset);
+    const now = this.context.currentTime;
+    const level = getAudioAsset(id).gain;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(level, now + Math.min(0.01, duration * 0.1));
+    gain.gain.setValueAtTime(level, now + duration * 0.92);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    source.connect(gain).connect(destination);
     source.onended = () => {
+      if (this.previewSource === source) this.previewSource = undefined;
       source.disconnect();
       gain.disconnect();
     };
-    source.start();
+    source.start(now, offset, duration);
   }
 
   play(cue: AudioCue, position?: AudioPosition): void {
@@ -1001,6 +1028,10 @@ export class GameAudio {
       this.stopLine();
       this.endPhoenixMix();
     }
+    if (!paused && this.paused) {
+      this.previewRequest++;
+      this.previewSource?.stop();
+    }
     this.paused = paused;
     this.room?.audible(!paused && !this.muted);
     this.applyMix();
@@ -1108,6 +1139,7 @@ export class GameAudio {
     this.bankDecoder = undefined;
     this.voices.clear();
     this.groups.clear();
+    this.channelOutputs.clear();
     this.buffers.clear();
     this.assetLoads.clear();
     this.pendingPlayback.clear();
@@ -1143,10 +1175,16 @@ export class GameAudio {
     limiter.release.value = 0.18;
     for (const group of Object.keys(this.groupLevels) as AudioGroup[]) {
       const gain = context.createGain();
-      // UI and music remain live on paused screens (welcome / end).
-      gain.gain.value = group === "ui" || group === "music" ? this.outputLevel(group) : SILENT_GAIN;
+      gain.gain.value = this.outputLevel(group);
       gain.connect(group === "ambience" || group === "threat" ? hearing : master);
-      this.groups.set(group, gain);
+      this.channelOutputs.set(group, gain);
+      if (group === "music" || group === "ui") this.groups.set(group, gain);
+      else {
+        const gate = context.createGain();
+        gate.gain.value = 0;
+        gate.connect(gain);
+        this.groups.set(group, gate);
+      }
     }
     // The compressor lets short, coincident wall and muzzle peaks through.
     // Keep unity gain below -8.4 dBFS and leave room for intersample peaks.
@@ -2057,10 +2095,11 @@ export class GameAudio {
       now,
       0.03,
     );
-    for (const [group, gain] of this.groups) {
-      let active = group === "ui" || group === "music" || !this.paused;
-      if (group === "music" && this.musicMuted) active = false;
-      const level = active ? this.outputLevel(group) : SILENT_GAIN;
+    for (const [group, gain] of this.channelOutputs) {
+      const gate = this.groups.get(group)!;
+      if (gate !== gain) gate.gain.setTargetAtTime(this.paused ? 0 : 1, now, 0.12);
+      const active = gate === gain || !this.paused;
+      const level = group === "music" && this.musicMuted ? 0 : this.outputLevel(group);
       const bed = group === "music" || group === "ambience";
       const attack = this.blastUntil && (bed || group === "threat");
       gain.gain.setTargetAtTime(
@@ -2068,7 +2107,7 @@ export class GameAudio {
         now,
         attack ? 0.009 : bed && active ? (this.duckUntil ? 0.045 : 0.31) : 0.12,
       );
-      this.room?.level(group, level);
+      this.room?.level(group, active ? level : 0);
     }
   }
 

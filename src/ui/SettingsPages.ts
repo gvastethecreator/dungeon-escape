@@ -1,6 +1,5 @@
 import "../styles/settings.css";
 import { audio, applyAudioSettings } from "../audio/sessionAudio";
-import type { AudioGroup } from "../audio/GameAudio";
 import {
   DEFAULT_USER_SETTINGS,
   readUserSettings,
@@ -64,7 +63,6 @@ export function bindSettingsPages() {
   const panel = el("pause-settings");
   const tabs = Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-settings-page]"));
   const group = panel.querySelector(".control-profiles")!;
-  let sample: AudioGroup = "ui";
   function save(change: Partial<InputSettings>) {
     const ok = controls.write(change);
     if (!ok) failed();
@@ -84,13 +82,26 @@ export function bindSettingsPages() {
     return b;
   });
   const audioLevels = [
-    ["master", "masterVolume", "ui"],
+    ["master", "masterVolume", "master"],
     ["music", "musicVolume", "music"],
     ["effects", "effectsVolume", "sfx"],
     ["voice", "voiceVolume", "voice"],
     ["ambience", "ambienceVolume", "ambience"],
     ["interface", "interfaceVolume", "ui"],
   ] as const;
+  let sample: (typeof audioLevels)[number] = audioLevels[0];
+  function syncSample() {
+    const [id, key] = sample;
+    const label = document.querySelector('label[for="' + id + '-volume"] span')!.textContent;
+    const muted = settings.audioMuted || (id === "music" && audio.isMusicMuted);
+    const value = muted
+      ? mapLanguage === "es"
+        ? "Silenciado"
+        : "Muted"
+      : Math.round(settings[key] * 100) + "%";
+    button("test-audio").textContent =
+      (mapLanguage === "es" ? "Probar sonido" : "Test sound") + " · " + label + " · " + value;
+  }
   const scales = [
     ["brightness", "brightness", 1],
     ["scale", "scale", 1],
@@ -134,6 +145,7 @@ export function bindSettingsPages() {
   function sync() {
     const es = mapLanguage === "es";
     const input = controls.read();
+    syncSample();
     for (const [id, key] of audioLevels) paint(id + "-volume", settings[key] * 100);
     for (const [id, key, factor] of scales)
       paint(id, settings[key] * factor, id === "fov" ? "°" : "%");
@@ -194,13 +206,15 @@ export function bindSettingsPages() {
   function mix() {
     applyAudioSettings(settings);
   }
-  for (const [id, key, bus] of audioLevels) {
+  for (const level of audioLevels) {
+    const [id, key] = level;
     const s = slider(id + "-volume");
     s.onfocus = () => {
-      sample = bus;
+      sample = level;
+      syncSample();
     };
     s.oninput = () => {
-      sample = bus;
+      sample = level;
       change({
         [key]: s.valueAsNumber / 100,
         ...(key === "voiceVolume" ? { playerLines: s.valueAsNumber > 0 } : {}),
@@ -236,7 +250,7 @@ export function bindSettingsPages() {
   button("welcome-music-toggle").addEventListener("click", () => queueMicrotask(sync));
 
   button("language").onclick = () => button("menu-language").click();
-  button("test-audio").onclick = () => void audio.preview(sample);
+  button("test-audio").onclick = () => void audio.preview(sample[2]);
   button("fps").onclick = () => {
     const limits = [0, 30, 60, 90, 120];
     change({ fps: limits[(limits.indexOf(settings.fps) + 1) % limits.length] });
@@ -271,11 +285,12 @@ export function bindSettingsPages() {
       );
   }
   button("reset-settings").onclick = () => {
-    note("Defaults restored.", "Ajustes originales restablecidos.");
     if (audio.isMusicMuted) button("welcome-music-toggle").click();
     if (document.fullscreenElement) void fullscreen(false);
     const language = navigator.language.startsWith("es") ? "es" : "en";
     if (language !== mapLanguage) button("menu-language").click();
+    note("Defaults restored.", "Ajustes originales restablecidos.");
+    sample = audioLevels[0];
     save(DEFAULT_INPUT_SETTINGS);
     change(DEFAULT_USER_SETTINGS);
     mix();
