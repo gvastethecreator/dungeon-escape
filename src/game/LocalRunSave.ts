@@ -5,7 +5,8 @@ import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
 import { FOG_CLEAR_DURATION_SECONDS } from "./FogClear";
-import { ITEM_RULES, validItems, type ItemProgress } from "./ItemRules";
+import { TORCH_SECONDS } from "./HandTorch";
+import { validItems, type ItemProgress } from "./ItemRules";
 import { FRENZY_CURSE_DURATION_SECONDS } from "./FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "./GloomCurse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "./MirrorCurse";
@@ -280,7 +281,7 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     value.handTorchRemaining !== undefined &&
     (!isFiniteNumber(value.handTorchRemaining) ||
       value.handTorchRemaining < 0 ||
-      value.handTorchRemaining > ITEM_RULES.fuelLimit)
+      value.handTorchRemaining > TORCH_SECONDS)
   )
     return false;
   if (

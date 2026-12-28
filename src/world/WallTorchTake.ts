@@ -1,6 +1,9 @@
 import type { DungeonData, GridCell } from "../dungeon/types";
+import { gridToWorld } from "../dungeon/gridCollision";
+import { inHiddenRoom } from "../dungeon/HiddenRoom";
 import { floodFill } from "../dungeon/generateDungeon";
-import { wallTorchDuration, type RunPowerRuntimeState } from "../game/RunPowerRuntime";
+import { TORCH_SECONDS } from "../game/HandTorch";
+import type { RunPowerRuntimeState } from "../game/RunPowerRuntime";
 import type { Vector3 } from "three";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
@@ -60,13 +63,7 @@ export function takeNearbyTorch(
   player: Vector3,
 ) {
   const gun = powers.shotgun;
-  if (
-    !powers.handTorchDuration ||
-    powers.handTorchSeconds > powers.handTorchDuration / 4 ||
-    gun.load ||
-    gun.pumpSeconds
-  )
-    return;
+  if (powers.handTorchSeconds > 0 || gun.load || gun.pumpSeconds) return;
   let best: StaticFireEffect | undefined;
   let reach = WALL_TORCH_INTERACTION_DISTANCE;
   for (const fire of fires) {
@@ -87,8 +84,7 @@ export function takeNearbyTorch(
   }
   if (!best) return;
   extinguishTakenWallTorch(best);
-  powers.handTorchDuration = wallTorchDuration(powers);
-  powers.handTorchSeconds = powers.handTorchDuration;
+  powers.handTorchSeconds = TORCH_SECONDS;
   return best;
 }
 
@@ -112,19 +108,44 @@ export function selectTorchSeats(
     return true;
   };
   const index = (cell: GridCell) => cell.y * dungeon.width + cell.x;
-  const gate = floodFill(dungeon.grid, dungeon.exit).distances;
-  const approaches = keys.map(({ cell }) => cell);
-  if (takeable < keys.length + 1) {
-    // Backrooms has only two key approaches. Space them out along the return route.
-    approaches.sort((a, b) => gate[index(b)]! - gate[index(a)]!);
-    approaches.splice(1, 1);
+  const spawn = dungeon.spawn;
+  const entry = gridToWorld(dungeon, spawn, WORLD_TILE_SIZE);
+  const usable = candidates.filter(
+    ({ floor, wall }) =>
+      dungeon.distances[index(floor)]! >= 0 &&
+      Math.hypot(wall.x - spawn.x, wall.y - spawn.y) >= 2.5 &&
+      !(dungeon.hiddenRoom && inHiddenRoom(dungeon.hiddenRoom, floor.x, floor.y, true)),
+  );
+  // A beacon across the entry room, never within reach on arrival.
+  let first: WallSeat | undefined;
+  let score = Infinity;
+  for (const seat of usable) {
+    const { floor, wall } = seat;
+    const steps = dungeon.distances[index(floor)]!;
+    const facing =
+      (spawn.x - wall.x) * (floor.x - wall.x) + (spawn.y - wall.y) * (floor.y - wall.y) > 0;
+    const visible =
+      steps <= 7 &&
+      facing &&
+      hasGridLineOfSight(
+        dungeon,
+        entry,
+        gridToWorld(dungeon, floor, WORLD_TILE_SIZE),
+        WORLD_TILE_SIZE,
+      );
+    const cost = (visible ? 0 : 12) + Math.abs(steps - 3);
+    if (cost < score) {
+      score = cost;
+      first = seat;
+    }
   }
-  for (const cell of [dungeon.exit, ...approaches]) {
-    if (seats.length >= takeable) break;
-    const distances = cell === dungeon.exit ? gate : floodFill(dungeon.grid, cell).distances;
+  if (first) seats.push(first);
+  // Cover each objective approach, then the longest unlit walks between them.
+  for (const { cell } of [...keys, { cell: dungeon.exit }]) {
+    const distances = floodFill(dungeon.grid, cell).distances;
     let best = Infinity;
     let seat;
-    for (const candidate of candidates) {
+    for (const candidate of usable) {
       const d = distances[index(candidate.floor)]!;
       if (d >= 0 && d < best && clear(candidate.wall, 5)) {
         best = d;
@@ -133,7 +154,29 @@ export function selectTorchSeats(
     }
     if (seat) seats.push(seat);
   }
-  for (const candidate of candidates) {
+  const nearest = new Int32Array(dungeon.width * dungeon.height).fill(0x7fffffff);
+  let covered = 0;
+  while (seats.length < takeable) {
+    while (covered < seats.length) {
+      const distances = floodFill(dungeon.grid, seats[covered++]!.floor).distances;
+      for (const { floor } of usable) {
+        const i = index(floor);
+        nearest[i] = Math.min(nearest[i]!, distances[i]!);
+      }
+    }
+    let longest = 0;
+    let next;
+    for (const seat of usable) {
+      const d = nearest[index(seat.floor)]!;
+      if (d > longest && clear(seat.wall, 4)) {
+        longest = d;
+        next = seat;
+      }
+    }
+    if (!next) break;
+    seats.push(next);
+  }
+  for (const candidate of usable) {
     if (seats.length >= target) break;
     if (clear(candidate.wall, 3)) seats.push(candidate);
   }

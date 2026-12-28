@@ -106,7 +106,7 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     const payload = resume({
       mapProgress: { startSeconds: 0, startDistance: 0, defeated: 0, hallRunId: "run_12345678" },
-      handTorchRemaining: 240,
+      handTorchRemaining: 30,
       luminousWardRemaining: 15,
       items: {
         spare: 7,
@@ -251,7 +251,7 @@ describe("local dungeon continue save", () => {
       { annihilationPulseRemaining: 13.01 },
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
-      { handTorchRemaining: 240.1 },
+      { handTorchRemaining: 30.1 },
       { items: { spare: 13, load: 0, armed: false, bitten: [], collected: [] } },
     ]) {
       storage.setItem(

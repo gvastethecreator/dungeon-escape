@@ -2518,12 +2518,12 @@ export class StaticDungeonScene {
     }
     // Even coverage across the map — no preferential ring around the player spawn.
     const office = this.activeMood.id === "backrooms";
+    const takeable = Math.max(7, Math.min(11, 5 + Math.round(dungeon.rooms.length / 4)));
     const target = office
-      ? 4
+      ? takeable
       : floorPlan?.light.mode === "classic"
         ? floorPlan.light.torchTarget
         : Math.max(10, Math.round((12 + dungeon.rooms.length * 0.7) * this.decorDensity));
-    const takeable = office ? 3 : 5;
     const torches = selectTorchSeats(
       dungeon,
       candidates,

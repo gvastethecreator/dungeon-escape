@@ -37,7 +37,6 @@ describe("PlayStatusHud", () => {
     const phoenixRoot = fakeElement();
     let fogPulse = 0;
     const shotgun = fakeChip();
-    const torch = fakeChip();
     const hud = new PlayStatusHud({
       shell,
       timeFreeze: fakeChip(),
@@ -47,7 +46,6 @@ describe("PlayStatusHud", () => {
       shotgun,
       fogClear: fakeChip(),
       mobility: fakeChip(),
-      handTorch: torch,
       slowCurse: fakeChip(),
       frenzyCurse: fakeChip(),
       gloomCurse: fakeChip(),
@@ -59,19 +57,6 @@ describe("PlayStatusHud", () => {
         fogPulse = active ? 1 : 0;
       },
     });
-
-    hud.sync({ handTorch: 146, handTorchDuration: 146 });
-    hud.sync({ handTorch: 2, handTorchDuration: 146 });
-    expect(torch.root.dataset.spent).toBe("77%");
-    expect(torch.root.dataset.barSpent).toBe("98.6%");
-    hud.sync({ handTorch: 49, handTorchDuration: 49 });
-    expect(torch.root.dataset.spent).toBe("0%");
-    expect(torch.root.dataset.barSpent).toBe("0%");
-    hud.sync({ handTorch: 12.25, handTorchDuration: 49 });
-    expect(torch.root.dataset.barSpent).toBe("75%");
-    hud.sync({ handTorch: 0, handTorchDuration: 49 });
-    expect(torch.root.dataset.barSpent).toBe("100%");
-    expect(torch.root.hidden).toBe(true);
 
     hud.confirmShotHit();
     hud.updateShotFeedback(0.05, true);

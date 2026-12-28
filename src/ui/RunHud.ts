@@ -68,7 +68,6 @@ export class RunHud {
       shotgun: { root: elements.shotgunStatus, value: elements.shotgunValue },
       fogClear: { root: elements.fogClearStatus, value: elements.fogClearValue },
       mobility: { root: elements.mobilityStatus, value: elements.mobilityValue },
-      handTorch: { root: elements.handTorchStatus, value: elements.handTorchValue },
       slowCurse: { root: elements.slowCurseStatus, value: elements.slowCurseValue },
       frenzyCurse: {
         root: elements.frenzyCurseStatus,
@@ -135,8 +134,6 @@ export class RunHud {
       shotgunPumpRemaining: update?.shotgunPumpRemaining ?? this.shotgunPumpRemaining,
       fogClear: from.fogClearRemaining,
       mobility: from.mobilityBoostRemaining,
-      handTorch: from.handTorchRemaining,
-      handTorchDuration: world.handTorchDuration,
       phoenixCharges: update?.phoenixCharges ?? world.phoenixChargeCount,
       slow: from.slowCurseRemaining,
       frenzy: from.frenzyCurseRemaining,

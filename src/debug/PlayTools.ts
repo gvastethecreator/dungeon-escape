@@ -45,7 +45,7 @@ function heartPriority(p: { available: boolean; abandonedHeart?: boolean }) {
   return p.abandonedHeart ? 2 : Number(p.available);
 }
 
-type Target = "hole" | "cache" | "gate" | "room" | "chest" | "key" | "heart";
+type Target = "hole" | "cache" | "gate" | "room" | "chest" | "key" | "heart" | "torch";
 interface Bookmark {
   map: BiomeId;
   seed: string;
@@ -188,7 +188,10 @@ export class PlayTools {
           if (params.get("keys") === "1") api.keys();
           if (params.get("pause") === "1") api.pause();
           const target = params.get("jump");
-          if (target && ["gate", "heart", "room", "key", "chest", "hole", "cache"].includes(target))
+          if (
+            target &&
+            ["gate", "heart", "room", "key", "chest", "hole", "cache", "torch"].includes(target)
+          )
             api.jump(target as Target, Number(params.get("index") ?? 0));
           if (mode === "fly" || mode === "free") api.flight(mode);
           const spawn = params.get("spawn");
@@ -199,8 +202,6 @@ export class PlayTools {
               Number(params.get("distance") ?? 4),
             );
           for (const item of items) if (params.getAll("give").includes(item)) api.give(item);
-          const torch = params.get("torch");
-          if (torch === "on" || torch === "off" || torch === "fresh") api.torch(torch);
           if (params.has("shells")) api.shells(Number(params.get("shells")));
           const effect = effects.find((id) => id === params.get("effect"));
           if (effect) api.effect(effect);
@@ -328,18 +329,28 @@ export class PlayTools {
     const room = d.rooms[index];
     const pickups = f.pickups.filter((p) => p.kind === (target === "heart" ? "resolve" : "key"));
     if (target === "heart") pickups.sort((a, b) => heartPriority(b) - heartPriority(a));
+    const torch =
+      target === "torch" ? f.fires.filter((v) => v.takeable && !v.taken)[index]?.root : undefined;
     const point =
-      target === "gate"
-        ? world.gatePosition
-        : target === "room"
-          ? room && gridToWorld(d, room.center, WORLD_TILE_SIZE)
-          : (target === "chest" ? f.chests[index]?.root : pickups[index]?.object)?.getWorldPosition(
-              new Vector3(),
-            );
+      target === "torch"
+        ? torch?.getWorldPosition(new Vector3())
+        : target === "gate"
+          ? world.gatePosition
+          : target === "room"
+            ? room && gridToWorld(d, room.center, WORLD_TILE_SIZE)
+            : (target === "chest"
+                ? f.chests[index]?.root
+                : pickups[index]?.object
+              )?.getWorldPosition(new Vector3());
     if (!point) throw Error("× " + target + " " + index);
-    for (const r of target === "room" ? [0, 1, 2, 3] : [1.7, 2.4, 1.1, 3.2]) {
+    for (const r of torch
+      ? [2.8, 2.4, 2]
+      : target === "room"
+        ? [0, 1, 2, 3]
+        : [1.7, 2.4, 1.1, 3.2]) {
       for (let i = 0; i < 16; i++) {
-        const yaw = (target === "gate" ? world.gateYaw : 0) + (Math.PI * i) / 8;
+        const yaw =
+          (target === "gate" ? world.gateYaw : (torch?.rotation.y ?? 0)) + (Math.PI * i) / 8;
         if (
           controller.restorePose({
             x: point.x + Math.sin(yaw) * r,
@@ -461,10 +472,6 @@ export class PlayTools {
         this.used = true;
         sandbox.flags[name] = on;
         p.world.practice = sandbox.flags;
-      },
-      torch: (mode: "on" | "off" | "fresh") => {
-        this.used = true;
-        sandbox.torch(mode);
       },
       shells: (n: number) => {
         this.used = true;

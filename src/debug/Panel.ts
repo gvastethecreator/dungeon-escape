@@ -146,11 +146,11 @@ export class Panel {
     const index = number(0, 0, 999);
     row(field(t("Jump to · index from 0", "Saltar a · índice desde 0"), index));
     row(
-      ...(["gate", "chest", "key", "heart", "room"] as const).map((key, i) =>
+      ...(["gate", "chest", "key", "heart", "room", "torch"] as const).map((key, i) =>
         button(
           t(
-            ["Gate", "Chest", "Key", "Heart", "Room"][i],
-            ["Puerta", "Cofre", "Llave", "Corazón", "Sala"][i],
+            ["Gate", "Chest", "Key", "Heart", "Room", "Torch"][i],
+            ["Puerta", "Cofre", "Llave", "Corazón", "Sala", "Antorcha"][i],
           ),
           () => a.jump(key, +index.value),
         ),
@@ -182,16 +182,11 @@ export class Panel {
       button(t("Hearts", "Corazones"), () => a.hearts(+hearts.value)),
     );
     row(
-      button(t("Torch on", "Encender"), () => a.torch("on")),
-      button(t("Off", "Apagar"), () => a.torch("off")),
-      button(t("Fresh torch", "Antorcha nueva"), () => a.torch("fresh")),
-    );
-    row(
       el(
         "span",
         t(
-          "At 25% or less, pass a wall torch to take it. One third of the starting time, no protection. Caged lamps stay fixed.",
-          "Con un 25 % o menos, recogés antorchas al pasar. Duran un tercio de la inicial, sin protección. Los faroles con rejas son fijos.",
+          "Walk up to a wall torch to take it. It burns for 30 seconds. You can only carry one.",
+          "Acercate a una antorcha de pared para tomarla. Dura 30 segundos. Solo podés llevar una.",
         ),
       ),
     );

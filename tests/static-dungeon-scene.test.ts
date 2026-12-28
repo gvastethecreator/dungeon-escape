@@ -648,9 +648,9 @@ describe("StaticDungeonScene", () => {
         pickups: 43,
         beams: 5,
         lights: 12,
-        props: 176,
+        props: 179,
       });
-      expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(3);
+      expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(7);
       expect(backrooms.solidCells.size).toBe(29);
       expect(backrooms.solidColliders).toHaveLength(32);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
@@ -769,21 +769,19 @@ describe("StaticDungeonScene", () => {
     try {
       world.setDungeon(dungeon, getDungeonMood("ash"));
       const torches = world.getActiveFloorRuntime()!.fires.filter((fire) => fire.takeable);
-      expect(torches).toHaveLength(5);
+      expect(torches).toHaveLength(8);
       const torch = torches[0]!;
-      const replacement = Math.round(world.handTorchDuration / 3);
+      expect(world.handTorchRemaining).toBe(0);
       const player = torch.root.position
         .clone()
         .add(new THREE.Vector3(0, 0, 1.2).applyQuaternion(torch.root.quaternion));
-      world.update(0.016, player, false);
+      world.restoreRuntimeProgress({ difficultyElapsed: 0, handTorchRemaining: 0.025 }, player);
+      expect(world.update(0.016, player, false).collectedPickup).toBeNull();
       expect(torch.taken).toBe(false);
-      world.restoreRuntimeProgress(
-        { difficultyElapsed: 0, handTorchRemaining: world.handTorchDuration / 4 },
-        player,
-      );
+      expect(torch.flame.visible).toBe(true);
       expect(world.update(0.016, player, false).collectedPickup?.kind).toBe("hand-torch");
-      expect(world.handTorchRemaining).toBe(replacement);
-      expect(world.handTorchDuration).toBe(replacement);
+      expect(world.handTorchRemaining).toBe(30);
+      expect(world.handTorchDuration).toBe(30);
       expect(torch.taken).toBe(true);
       const items = world.itemProgress;
       const first = collectMapBatches(scene);
@@ -819,7 +817,7 @@ describe("StaticDungeonScene", () => {
       const restored = world.getActiveFloorRuntime()!.fires.find((fire) => fire.takeable)!;
       expect(restored.taken).toBe(false);
       world.restoreRuntimeProgress({ difficultyElapsed: 0, items, handTorchRemaining: 0 }, player);
-      expect(world.handTorchDuration).toBe(replacement);
+      expect(world.handTorchDuration).toBe(30);
       expect(restored.flame.visible).toBe(false);
       expect(restored.audio).toBe(false);
       world.update(0.016, player, false);

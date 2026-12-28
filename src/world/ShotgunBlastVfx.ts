@@ -798,6 +798,24 @@ export class ShotgunBlastVfx {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
     return this.seed / 4294967296;
   }
+  // Reuse the warm smoke pool. The wick stays in world space as the hand falls.
+  extinguish(wick: Point, reduced: boolean) {
+    this.root.visible = true;
+    for (let i = 0; i < (reduced ? 2 : 6); i++) {
+      const phase = i * 1.7;
+      this.velocity.set(0.14 * Math.sin(phase), 0.07 + 0.036 * i, 0.12 * Math.cos(phase));
+      this.emit(
+        "smoke",
+        wick,
+        this.velocity,
+        0.13 + i * 0.016,
+        0xf1e7d5,
+        0.58 + i * 0.066,
+        i * 0.059,
+      );
+    }
+  }
+
   private puff(p: Point, count: number, radius: number, delay: number, color: number) {
     const v = this.velocity;
     for (let i = 0; i < count; i++) {

@@ -198,8 +198,6 @@ export function planGateDescentRestore(
 ): RunResumeActivationPlan {
   const resetResume: LocalRunResumeState = {
     ...resume,
-    // The destination plan supplies its own clock after key placement.
-    handTorchRemaining: undefined,
     shotgunShells: 0,
     shotgunPumpRemaining: 0,
     items: {
