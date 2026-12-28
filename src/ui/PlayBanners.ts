@@ -12,6 +12,10 @@ let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
 /** Cancel the running hold and fade. */
 export function clearObjectiveBannerTimers(): void {
   arrival?.cancel();
+  clearHold();
+}
+
+function clearHold(): void {
   if (objectiveBannerTimer !== null) {
     clearTimeout(objectiveBannerTimer);
     objectiveBannerTimer = null;
@@ -32,20 +36,23 @@ export function showObjectiveBanner(
   holdMs = 3200,
   fadeMs = 220,
 ): void {
-  clearObjectiveBannerTimers();
+  const visible = elements.playObjective.classList.contains("is-visible");
+  if (visible) clearHold();
+  else clearObjectiveBannerTimers();
   const el = elements.playObjective;
   el.hidden = false;
   el.textContent = text;
   el.dataset.state = state;
   el.classList.remove("is-fading");
   el.classList.add("is-visible");
-  arrival = el.animate(
-    [
-      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 -6px" },
-      { opacity: 1, translate: "none" },
-    ],
-    { duration: 180, easing: "ease-out" },
-  );
+  if (!visible)
+    arrival = el.animate(
+      [
+        { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 -6px" },
+        { opacity: 1, translate: "none" },
+      ],
+      { duration: 180, easing: "ease-out" },
+    );
   objectiveBannerTimer = setTimeout(() => {
     el.classList.add("is-fading");
     el.classList.remove("is-visible");
@@ -60,7 +67,7 @@ export function showObjectiveBanner(
 
 let pickupFeedbackAnimation: Animation | null = null;
 
-/** Short line under the crosshair for loot and keys. */
+/** Short line for loot and keys. */
 export function showPickupFeedback(
   label: string,
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
@@ -72,12 +79,21 @@ export function showPickupFeedback(
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
   else delete elements.pickupFeedback.dataset.key;
+  // Extend a running hold. Reverse a departing fade from its current opacity.
+  const progress = pickupFeedbackAnimation?.effect?.getComputedTiming().progress ?? 1;
+  if (pickupFeedbackAnimation && progress <= 0.8) {
+    if (progress > 0.1) pickupFeedbackAnimation.currentTime = 150;
+    return;
+  }
   elements.pickupFeedback.classList.add("is-active");
   pickupFeedbackAnimation?.cancel();
   // Reduced motion keeps the text on screen for the same time, without the slide.
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
     [
-      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 6px" },
+      {
+        opacity: (1 - progress) / 0.2,
+        translate: REDUCED_MOTION.matches || progress < 1 ? "none" : "0 6px",
+      },
       { opacity: 1, translate: "none", offset: 0.1 },
       { opacity: 1, offset: 0.8 },
       { opacity: 0 },
@@ -86,7 +102,10 @@ export function showPickupFeedback(
   );
   pickupFeedbackAnimation.addEventListener(
     "finish",
-    () => elements.pickupFeedback.classList.remove("is-active"),
+    (event) => {
+      if (event.target === pickupFeedbackAnimation)
+        elements.pickupFeedback.classList.remove("is-active");
+    },
     { once: true },
   );
 }

@@ -696,12 +696,20 @@ kbd {
   transform: translateX(-50%);
 }
 
-.reticle i::before {
-  left: 0;
+.reticle i::before,
+.reticle i::after {
   top: 50%;
   width: 6px;
   height: 1px;
   transform: translateY(-50%);
+}
+
+.reticle i::before {
+  left: 0;
+}
+
+.reticle i::after {
+  right: 0;
 }
 
 .hazard-status {
@@ -2758,10 +2766,6 @@ kbd {
   image-rendering: pixelated;
   cursor: pointer;
   filter: var(--old-metal);
-}
-[data-engine-mode="play"][data-pause-pane="settings"]
-  .options-card:has(#guide-settings:not([hidden])) {
-  width: 1260px;
 }
 #guide-settings {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);

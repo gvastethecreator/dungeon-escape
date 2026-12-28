@@ -65,7 +65,8 @@ describe("persistent leaderboard UI", () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
-    const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
+    const { COPY } = await import("../src/ui/copy");
+    const { mapLanguage, setMapLanguage } = await import("../src/systems/BiomeIdentity");
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(host).toContain('id="end-next-biome"');
     expect(host).toContain('id="end-next-biome" type="button" disabled');
@@ -76,9 +77,19 @@ describe("persistent leaderboard UI", () => {
     expect(source).toContain("startNewGameWithBiome(biomeId)");
     expect(endScreen).toContain("hideEndNextBiome()");
     expect(css).toContain("#end-next-biome:disabled");
-    expect(copy).toContain("nextRun:");
-    expect(copy).toContain("nextBiome:");
-    expect(copy).toContain("finalBiomeSaved:");
+    const initial = mapLanguage;
+    try {
+      setMapLanguage("es");
+      expect(COPY.end.nextRun).toBe("Siguiente partida");
+      expect(COPY.end.nextBiome("Vigilia de hielo")).toBe("Siguiente · Vigilia de hielo");
+      expect(COPY.end.finalBiomeSaved).toBe("Completaste el último mapa.");
+      setMapLanguage("en");
+      expect(COPY.end.nextRun).toBe("Next run");
+      expect(COPY.end.nextBiome("Vault of Bones")).toBe("Next · Vault of Bones");
+      expect(COPY.end.finalBiomeSaved).toBe("Final biome cleared.");
+    } finally {
+      setMapLanguage(initial);
+    }
   });
 
   test("ranking rows expose escape time and a clickable seed replay", async () => {

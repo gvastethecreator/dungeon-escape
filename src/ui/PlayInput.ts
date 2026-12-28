@@ -1,3 +1,4 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
@@ -198,7 +199,16 @@ export function syncControlLabels(mapExpanded: boolean): void {
     actionNames.dash;
   const map = controls.actionLabel("map")!;
   elements.mapToggle.textContent = map;
-  elements.mapToggle.title = (mapExpanded ? "Shrink map (" : "Expand map (") + map + ")";
+  const es = mapLanguage === "es";
+  const action = mapExpanded
+    ? es
+      ? "Reducir mapa"
+      : "Shrink map"
+    : es
+      ? "Ampliar mapa"
+      : "Expand map";
+  elements.mapToggle.title = action + " (" + map + ")";
+  elements.mapToggle.setAttribute("aria-label", action);
   elements.interactionKey.textContent = controls.actionLabel("interact")!.split(" / ")[0];
   elements.interactionPrompt.toggleAttribute("data-pad", input.usingPad);
   for (const button of [elements.optionsResume, elements.optionsSettingsBack]) {

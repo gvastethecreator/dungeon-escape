@@ -202,7 +202,7 @@ import {
   biomeDifficultyRank,
   nextBiomeId,
 } from "./systems/BiomeCampaign";
-import { parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
+import { mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
@@ -1082,7 +1082,14 @@ function writeStoredMusicMuted(muted: boolean): void {
 
 function syncMusicToggleUi(): void {
   const muted = audio.isMusicMuted;
-  const title = muted ? "Enable music" : "Disable music";
+  const title =
+    mapLanguage === "es"
+      ? muted
+        ? "Activar música"
+        : "Desactivar música"
+      : muted
+        ? "Enable music"
+        : "Disable music";
   setToggleValue(elements.musicToggle, !muted, COPY.hud.musicOn, COPY.hud.musicOff);
   elements.musicToggle.title = title;
 
@@ -2881,7 +2888,6 @@ function toggleMap(forceExpanded = !mapExpanded): void {
   elements.mapToggle.setAttribute("aria-expanded", String(mapExpanded));
   mapper.setContext({ mapExpanded });
   syncControlLabels(mapExpanded);
-  elements.mapToggle.setAttribute("aria-label", mapExpanded ? "Shrink map" : "Expand map");
   scheduleMinimapLayout();
 }
 
@@ -3355,9 +3361,14 @@ function syncGraphicsOptions(): void {
   povPost.power.volume.fine = userSettings.detailedLight;
   setToggleValue(elements.detailedLightToggle, userSettings.detailedLight, "HIGH", "LOW");
   setToggleValue(elements.textureSmoothingToggle, userSettings.textureSmoothing, "ON", "OFF");
-  elements.textureSmoothingToggle.title = userSettings.textureSmoothing
-    ? "Use crisp texture filtering"
-    : "Use smooth texture filtering";
+  elements.textureSmoothingToggle.title =
+    mapLanguage === "es"
+      ? userSettings.textureSmoothing
+        ? "Usar texturas nítidas"
+        : "Suavizar texturas"
+      : userSettings.textureSmoothing
+        ? "Use crisp texture filtering"
+        : "Use smooth texture filtering";
 }
 
 function sensitivityKey() {
@@ -3401,7 +3412,14 @@ function applyVolumeInputs(): void {
 function syncAudioToggleUi(): void {
   const muted = audio.isMuted;
   setToggleValue(elements.audioToggle, !muted, COPY.hud.audioOn, COPY.hud.mute);
-  elements.audioToggle.title = muted ? "Unmute all audio" : "Mute all audio";
+  elements.audioToggle.title =
+    mapLanguage === "es"
+      ? muted
+        ? "Activar sonido"
+        : "Silenciar todo"
+      : muted
+        ? "Unmute all audio"
+        : "Mute all audio";
 }
 
 elements.audioToggle.addEventListener("click", () => {
@@ -3447,6 +3465,13 @@ syncAudioToggleUi();
 syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
 syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
 bindSettingsPages(syncLookSensitivityUi, setStatus);
+elements.welcomeScreen.addEventListener("menulanguage", () => {
+  syncAudioToggleUi();
+  syncMusicToggleUi();
+  syncPlayerLinesToggle();
+  syncGraphicsOptions();
+  syncControlLabels(mapExpanded);
+});
 syncGraphicsOptions();
 
 elements.retry.addEventListener("click", () => {

@@ -96,23 +96,6 @@ dialog.map-results {
   }
 }
 
-/* Keep closed pages out of layout while a new tab becomes interactive. */
-#pause-settings {
-  position: relative;
-  & .settings-page {
-    transition:
-      opacity 80ms,
-      display 80ms allow-discrete;
-    &[hidden] {
-      position: absolute;
-      inset: 50px 0 auto;
-      opacity: 0;
-      interactivity: inert;
-      pointer-events: none;
-    }
-  }
-}
-
 .app-shell[data-engine-mode="play"] .play-hud {
   transition: var(--surface-transition);
   @starting-style {

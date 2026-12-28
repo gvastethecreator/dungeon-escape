@@ -5,6 +5,7 @@
 import type { PlayRuntimeState } from "../game/PlayRuntime";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { keyLabel, type KeyId } from "./copy";
@@ -16,6 +17,13 @@ export interface RunHudPorts {
   runSeconds: () => number;
   onFogClearActive: (active: boolean) => void;
 }
+
+const spanishHazards = {
+  fire: "Suelo en llamas",
+  ice: "Hielo resbaladizo",
+  toxin: "Suelo tóxico",
+  spikes: "Trampa de pinchos",
+};
 
 const NO_HAZARD: HazardSurfaceEffect = {
   kind: null,
@@ -156,7 +164,11 @@ export class RunHud {
     this.shownHazard = effect.kind;
     const hazardKey = effect.kind ?? "none";
     elements.hazardStatus.hidden = effect.kind === null;
-    elements.hazardStatus.textContent = effect.label;
+    // Keep the outgoing label intact while display fades to none.
+    if (effect.kind) {
+      elements.hazardStatus.textContent =
+        mapLanguage === "es" ? spanishHazards[effect.kind] : effect.label;
+    }
     elements.hazardStatus.dataset.hazard = hazardKey;
     elements.shell.dataset.hazard = hazardKey;
   }
