@@ -148,7 +148,7 @@ export function parseLeaderboardSubmission(input: unknown): LeaderboardSubmissio
     return {
       ok: false,
       code: "CUSTOM_RUN",
-      message: "Custom runs do not enter the Hall of Escapes.",
+      message: "Only campaign runs enter the leaderboard.",
     };
   }
   if (data.runSource !== undefined && data.runSource !== "campaign") {

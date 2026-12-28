@@ -5,7 +5,7 @@ import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
-import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
+import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
@@ -126,7 +126,7 @@ async function refreshLeaderboard(): Promise<void> {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
       },
     });
-    hallToggle.hidden = response.entries.length === 0;
+    hallToggle.hidden = false;
     leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -165,7 +165,7 @@ function hydrateWelcome(): void {
   const save = readLocalRunSave(undefined, (notice) => {
     savedMapNotice = notice;
   });
-  const canContinue = canContinueLocalRun(save);
+  const canContinue = canContinueCampaign(save);
   continueButton.disabled = !canContinue;
   continueButton.classList.toggle("is-featured", canContinue);
   element("welcome-new").classList.toggle("is-featured", !canContinue);
@@ -284,7 +284,7 @@ function bindRouteButton(id: string): void {
   );
 }
 
-for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
+for (const id of ["welcome-new", "welcome-continue"]) bindRouteButton(id);
 bootRetry.addEventListener("click", () => window.location.reload());
 welcome.addEventListener("menulanguage", () => void refreshLeaderboard(), {
   signal: shellEvents.signal,

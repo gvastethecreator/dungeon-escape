@@ -24,7 +24,6 @@ export const elements = {
   scoreRetry: requireElement<HTMLButtonElement>("#score-retry"),
   welcomeNew: requireElement<HTMLButtonElement>("#welcome-new"),
   welcomeContinue: requireElement<HTMLButtonElement>("#welcome-continue"),
-  welcomeCustom: requireElement<HTMLButtonElement>("#welcome-custom"),
   welcomeStatus: requireElement<HTMLElement>("#welcome-status"),
   welcomeBiomePicker: requireElement<HTMLElement>("#welcome-biome-picker"),
   biomePickerGrid: requireElement<HTMLElement>("#biome-picker-grid"),

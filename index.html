@@ -127,18 +127,8 @@
                     class="welcome-menu__item welcome-menu__item--primary is-featured"
                   >
                     <span class="welcome-menu__copy">
-                      <strong>New descent</strong>
+                      <strong>Start game</strong>
                       <small>Choose a gate and enter the dark</small>
-                    </span>
-                  </button>
-                  <button
-                    id="welcome-custom"
-                    type="button"
-                    class="welcome-menu__item welcome-menu__item--secondary"
-                  >
-                    <span class="welcome-menu__copy">
-                      <strong>Custom run</strong>
-                      <small>Draw your own map in the Undercroft</small>
                     </span>
                   </button>
                   <button id="welcome-profile-edit" type="button" class="welcome-menu__item">
@@ -152,7 +142,7 @@
                     aria-controls="welcome-leaderboard"
                     hidden
                   >
-                    <span>Hall of Escapes</span>
+                    <span>Leaderboard</span>
                   </button>
                   <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
                     Reading local records…
@@ -164,7 +154,7 @@
                     aria-controls="leaderboard-list"
                     hidden
                   >
-                    RETRY HALL
+                    Retry
                   </button>
                   <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
@@ -253,7 +243,7 @@
             >
               <header>
                 <i class="relic-crest" aria-hidden="true"></i>
-                <h2 id="leaderboard-title">Hall of Escapes</h2>
+                <h2 id="leaderboard-title">Leaderboard</h2>
                 <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
               </header>
               <div class="hall-columns" aria-hidden="true">
@@ -744,12 +734,11 @@
                 id="options-restart"
                 class="pause-command pause-command--danger"
                 type="button"
-                title="Restart this map · key R"
+                title="Restart this map"
               >
                 <span class="pause-command__copy">
                   <strong data-es="Reiniciar mapa">Restart map</strong>
                 </span>
-                <kbd>R</kbd>
               </button>
             </div>
           </nav>
@@ -1475,8 +1464,7 @@
           ></canvas>
         </div>
         <div class="end-card">
-          <i class="relic-wings" aria-hidden="true"></i
-          ><i class="relic-crest" aria-hidden="true"></i>
+          <i class="relic-crest" aria-hidden="true"></i>
           <div class="end-treasure" aria-hidden="true">
             <i data-key="bone"></i><i data-key="iron"></i><i data-key="eye"></i
             ><i data-key="crown"></i>
@@ -1501,7 +1489,7 @@
               data-state="loading"
               aria-live="polite"
             >
-              <dt data-es="Clasificación">Hall standing</dt>
+              <dt data-es="Clasificación">Leaderboard</dt>
               <dd id="end-leaderboard-rank">Checking…</dd>
               <p id="end-leaderboard-delta">Comparing this run with the leaderboard.</p>
             </div>
@@ -1535,7 +1523,7 @@
           </dl>
           <p id="end-leaderboard-note" class="end-leaderboard-note" hidden role="status"></p>
           <form id="end-leaderboard-form" class="end-leaderboard-form" hidden novalidate>
-            <label for="leaderboard-name">Name for the hall</label>
+            <label for="leaderboard-name">Leaderboard name</label>
             <div class="end-leaderboard-form__row">
               <input
                 id="leaderboard-name"

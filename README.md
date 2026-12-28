@@ -20,9 +20,9 @@
 
 ## Tour
 
-| Welcome and Hall of Escapes                                                                       | The Undercroft map editor                                                                                        |
+| Welcome and Leaderboard                                                                       | The Undercroft map editor                                                                                        |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| ![Player profile and Hall of Escapes on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Ink map of a Frost dungeon with its danger profile in the Undercroft](docs/assets/screenshots/undercroft.webp) |
+| ![Player profile and Leaderboard on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Ink map of a Frost dungeon with its danger profile in the Undercroft](docs/assets/screenshots/undercroft.webp) |
 | **Frost run · WebGL2**                                                                            | **Pause and run ledger**                                                                                         |
 | ![First-person Frost dungeon run with the run timer](docs/assets/screenshots/gameplay.webp)       | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
 
@@ -30,13 +30,13 @@ The screenshots were captured from isolated local QA profiles with WebGL2 explic
 
 ## Play
 
-Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key opens the gate. Face it and walk straight through to enter the next map with a fresh set of keys to find. Each gate is one-way. After seeing a crossing once, press Jump or Interact to skip it. Your first escape lets you sign the Hall of Escapes. Leave the name blank to play on under a guest name. Change it from the main menu at any time after that.
+Choose a biome and find the **bone, iron, eye and crown keys**. The fourth key opens the gate. Face it and walk straight through to enter the next map with a fresh set of keys to find. Each gate is one-way. After seeing a crossing once, press Jump or Interact to skip it. Your first escape lets you sign the Leaderboard. Leave the name blank to play on under a guest name. Change it from the main menu at any time after that.
 
 Dash to dodge a creature or push it into another one. A dash deals no damage and needs a short cooldown. Jump between different walls to gain height.
 
 The four control profiles are **keyboard and mouse**, **trackpad**, **keyboard only** and **gamepad**. Hold C to crouch at walking speed, tap C while moving to dash, or press C while running (Shift) to slide. Keep holding to stay low. Both bursts use the same charge. Use B on a gamepad. Press E to interact.
 
-Use **Custom Run** to open the Undercroft. Draw a map, move and link its rooms, save it to a file, and play it.
+The Undercroft map editor is a development tool. The play menu only offers campaign maps.
 
 ## Quick start
 
@@ -47,7 +47,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom Run** for the Undercroft.
+Open `http://127.0.0.1:24211/`. Choose **Start game** to pick a campaign map.
 
 ## What is included
 
@@ -56,7 +56,7 @@ Open `http://127.0.0.1:24211/`. Use **New Game** for a campaign run or **Custom 
 - Four control profiles and touch controls
 - The Undercroft map editor and an in-game minimap
 - Local-first player state plus an optional authority-service boundary
-- A Cloudflare Worker and D1 path for the Hall of Escapes
+- A Cloudflare Worker and D1 path for the Leaderboard
 
 ## Renderer boundary
 
@@ -68,7 +68,7 @@ WebGL2 is the default renderer. To try the experimental WebGPU renderer, add `?r
 - [Standalone architecture](docs/STANDALONE.md)
 - [Audio runtime](docs/AUDIO.md)
 - [Game music](docs/BIOME-MUSIC.md)
-- [Hall of Escapes](docs/LEADERBOARD.md)
+- [Leaderboard](docs/LEADERBOARD.md)
 - [Dependencies](docs/DEPENDENCIES.md)
 - [Security policy](SECURITY.md)
 

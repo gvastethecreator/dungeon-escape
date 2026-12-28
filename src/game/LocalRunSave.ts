@@ -455,6 +455,10 @@ export function canContinueLocalRun(save: LocalRunSave | null): save is LocalRun
   return true;
 }
 
+export function canContinueCampaign(save: LocalRunSave | null): save is LocalRunSave {
+  return canContinueLocalRun(save) && save.runSource !== "custom";
+}
+
 export function canContinueDomainRun(
   state: DungeonDomainState | null,
 ): state is DungeonDomainState {

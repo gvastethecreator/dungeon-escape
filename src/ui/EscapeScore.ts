@@ -78,7 +78,7 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
     list.replaceChildren();
     list.setAttribute("aria-label", hall);
     label.textContent =
-      (es ? "Tu nombre en la clasificación" : "Name for the Hall") + " · " + score;
+      (es ? "Tu nombre en la clasificación" : "Leaderboard name") + " · " + score;
     name.value = profile.current.name;
     name.disabled = false;
     name.removeAttribute("aria-invalid");
@@ -162,7 +162,7 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
       } else {
         status.textContent = es
           ? "Clasificación · Puntaje guardado"
-          : "Hall of Escapes · Score saved";
+          : "Leaderboard · Score saved";
       }
     }
 

@@ -176,9 +176,8 @@ import {
 } from "./game/RunResumeMapping";
 import {
   canContinueDomainRun,
-  canContinueLocalRun,
+  canContinueCampaign,
   readLocalRunSave,
-  runSourceFromLocalSave,
   writeLocalRunSave,
   type LocalRunResumeState,
 } from "./game/LocalRunSave";
@@ -516,7 +515,7 @@ let playerProfile = loadCampaignPlayer();
 let leaderboardLoadSequence = 0;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
- * Custom (Custom Run, Undercroft, Map Tools) never ranks.
+ * Custom (Undercroft, Map Tools) never ranks.
  */
 let runSource: RunSource = "campaign";
 /** When set, NEW GAME forces this biome instead of seed-random mood. */
@@ -886,7 +885,6 @@ function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
   if (busy) elements.welcomeScreen.setAttribute("aria-busy", "true");
   else elements.welcomeScreen.removeAttribute("aria-busy");
   elements.welcomeNew.disabled = busy;
-  elements.welcomeCustom.disabled = busy;
   elements.welcomeContinue.disabled = busy || continueDomainState === null;
   elements.biomePickerBack.disabled = busy;
   if (message) elements.welcomeStatus.textContent = message;
@@ -1414,7 +1412,7 @@ async function refreshLeaderboard(): Promise<void> {
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = response.playerBiomeStars ?? {};
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = response.entries.length === 0;
+    elements.welcomeHallToggle.hidden = false;
     elements.leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -1845,7 +1843,7 @@ function returnToMainScreen(): void {
   pause.setOpen(false);
   localRunSave.flush();
   const save = readLocalRunSave();
-  if (canContinueLocalRun(save)) {
+  if (canContinueCampaign(save)) {
     setContinueCandidate(save.state, "", {
       runSeconds: save.resume?.runSeconds,
       savedAt: save.savedAt,
@@ -3280,7 +3278,7 @@ elements.biomePickerBack.addEventListener("click", () => {
 elements.welcomeContinue.addEventListener("click", () => {
   void (async () => {
     const save = readLocalRunSave();
-    const validSave = canContinueLocalRun(save) ? save : null;
+    const validSave = canContinueCampaign(save) ? save : null;
     const state = validSave?.state ?? continueDomainState;
     if (!state) return setWelcomeOpen(true);
 
@@ -3288,8 +3286,8 @@ elements.welcomeContinue.addEventListener("click", () => {
     setMusicBed("descent");
     setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
     try {
-      setRunSource(runSourceFromLocalSave(validSave));
-      undercroftMap = validSave?.customMap ? importMap(validSave.customMap).present.document : null;
+      setRunSource("campaign");
+      undercroftMap = null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
@@ -3302,23 +3300,6 @@ elements.welcomeContinue.addEventListener("click", () => {
       setWelcomeOpen(true);
       console.warn("Could not restore saved dungeon", error);
       setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
-    }
-  })();
-});
-elements.welcomeCustom.addEventListener("click", () => {
-  void (async () => {
-    void audio.unlock();
-    setWelcomeTransitionBusy(true, COPY.status.openingUndercroft);
-    try {
-      await loadUndercroft();
-      menuCorridor.dispose();
-      setWelcomeTransitionBusy(false);
-      setWelcomeOpen(false);
-      setEngineMode("editor", { hydrate: false, loadEditor: false });
-      setEditorSurface("undercroft");
-    } catch (error) {
-      console.warn("Could not open the Undercroft", error);
-      setWelcomeTransitionBusy(false, "Could not open the Undercroft. Try again.");
     }
   })();
 });
@@ -4545,7 +4526,7 @@ setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
-// Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
+// Welcome owns the first choice. Start game opens the map picker.
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
 setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");
@@ -4559,7 +4540,7 @@ let savedMapNotice = "";
 const localContinue = readLocalRunSave(undefined, (notice) => {
   savedMapNotice = notice;
 });
-if (canContinueLocalRun(localContinue)) {
+if (canContinueCampaign(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
   setContinueCandidate(localContinue.state, "", {

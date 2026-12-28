@@ -60,13 +60,12 @@ export function bindMenuLanguage(welcome: HTMLElement) {
       ? "Volver al menú principal"
       : "Return to the main menu";
     welcome.ownerDocument.getElementById("options-restart")!.title = es
-      ? "Reiniciar este mapa · tecla R"
-      : "Restart this map · key R";
+      ? "Reiniciar este mapa"
+      : "Restart this map";
     language.textContent = es ? "English" : "Español";
     applyWelcomeMusicToggle(music, music.getAttribute("aria-pressed") === "false");
     label("#welcome-continue strong", es ? "Continuar" : "Continue");
-    label("#welcome-new strong", es ? "Nuevo descenso" : "New descent");
-    label("#welcome-custom strong", es ? "Partida personalizada" : "Custom run");
+    label("#welcome-new strong", es ? "Empezar partida" : "Start game");
     label("#welcome-profile-edit", es ? "Ajustes" : "Settings");
     label("#welcome-profile-title", es ? "Ajustes" : "Settings");
     label(".welcome-profile__name span", es ? "Nombre" : "Name");
@@ -75,8 +74,8 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     label("#hall-back", es ? "Volver" : "Back");
     label("#biome-picker-back", es ? "Volver" : "Back");
     label("#biome-picker-title", es ? "Elegí un mapa" : "Choose a map");
-    label("#leaderboard-title", es ? "Salón de fugas" : "Hall of Escapes");
-    label("#welcome-hall-toggle span", es ? "Salón de fugas" : "Hall of Escapes");
+    label("#leaderboard-title", es ? "Clasificación" : "Leaderboard");
+    label("#welcome-hall-toggle span", es ? "Clasificación" : "Leaderboard");
     label("#leaderboard-retry", es ? "Reintentar" : "Retry");
     const columns = es
       ? ["#", "Nombre", "Mapa", "Tiempo", "Semilla", "Puntos"]
