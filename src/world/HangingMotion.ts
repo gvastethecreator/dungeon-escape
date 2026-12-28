@@ -7,6 +7,7 @@ interface Pendants {
   angles: Float32Array;
   anchor: number;
   rate: number;
+  paper: boolean;
 }
 
 // The transform is shared by every material of an assembled lantern or cage.
@@ -18,13 +19,14 @@ export class HangingMotion {
   private lastFlash = 0;
   private moving = false;
   kick = 0;
-  register(mesh: T.InstancedMesh, anchor = 0, rate = 3.5) {
+  register(mesh: T.InstancedMesh, anchor = 0, rate = 3.5, paper = false) {
     this.batches.push({
       mesh,
       rest: new Float32Array(mesh.instanceMatrix.array),
       angles: new Float32Array(mesh.count * 2),
       anchor,
       rate,
+      paper,
     });
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   }
@@ -43,7 +45,7 @@ export class HangingMotion {
         ? 0.24 * Math.sin(curse * 4.7) * Math.min(1, curse, Math.max(0, (10 - curse) * 2))
         : 0;
     for (const batch of this.batches) {
-      const { mesh, rest, angles, anchor, rate } = batch;
+      const { mesh, rest, angles, anchor, rate, paper } = batch;
       let dirty = false;
       for (let i = 0; i < mesh.count; i++) {
         const index = i * 16,
@@ -65,14 +67,20 @@ export class HangingMotion {
           const breeze =
             (anchor ? 0.018 : 0.009) *
             (Math.sin(t * 1.63 + phase) + 0.48 * Math.sin(t * 2.79 - phase));
-          const goal = (breeze + passing + spin) * Math.min(1, (144 - dist2) / 63);
+          const goal =
+            (paper ? -Math.abs(passing * 3 + spin) : breeze + passing + spin) *
+            Math.min(1, (144 - dist2) / 63);
           angle = angles[k]!;
-          speed = angles[k + 1]! + this.kick * Math.max(0, 1 - dist2 / 65) * (anchor ? -1.4 : 0.87);
-          speed += dt * ((goal - angle) * frequency * frequency - speed * (anchor ? 4.3 : 1.64));
+          speed =
+            angles[k + 1]! +
+            this.kick * Math.max(0, 1 - dist2 / 65) * (paper ? -5.2 : anchor ? -1.4 : 0.87);
+          speed +=
+            dt *
+            ((goal - angle) * frequency * frequency - speed * (paper ? 6 : anchor ? 4.3 : 1.64));
           angle = T.MathUtils.clamp(
             angle + speed * dt,
-            anchor ? -0.24 : -0.19,
-            anchor ? 0.038 : 0.19,
+            paper ? -0.68 : anchor ? -0.24 : -0.19,
+            paper ? 0 : anchor ? 0.038 : 0.19,
           );
         }
         angles[k] = angle;

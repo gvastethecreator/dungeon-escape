@@ -937,6 +937,8 @@ export class StaticDungeonScene {
             mood.id === "ancient"
               ? this.litProp(this.materials.cloth, false, "fittings")
               : undefined,
+          hangings: floorBuild.runtime.fixedSceneEffects.hangings,
+          carpentry: this.litProp(cleatMaterial, false, "fittings"),
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,

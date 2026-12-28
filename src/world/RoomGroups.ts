@@ -1,6 +1,7 @@
 import { oakFurniture } from "./OakFurniture";
 import * as THREE from "three";
 
+import { livery, swatch } from "./Livery";
 import { officeModel, officePiece, type OfficePiece } from "./OfficeFittings";
 import { SceneGeometry } from "./SceneGeometry";
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -151,6 +152,24 @@ const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = 
 // Bake existing carpentry into a single spatially culled material batch.
 // Cache only within a floor build: the source meshes never go into the scene.
 export class RoomGroups extends SceneGeometry {
+  readonly joinery = new SceneGeometry();
+  private readonly loosePages: THREE.Matrix4[] = [];
+  paper() {
+    if (!this.loosePages.length) return;
+    const g = new THREE.PlaneGeometry(0.239, 0.299, 5, 7)
+      .rotateX(-Math.PI / 2)
+      .translate(0, 0, 0.15);
+    const p = g.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const corner = Math.max(0, p.getX(i) + p.getZ(i) - 0.325);
+      p.setY(i, corner * corner * 4 + 0.008 * p.getZ(i));
+    }
+    g.computeVertexNormals();
+    const sheets = new THREE.InstancedMesh(swatch(g, 2), livery, this.loosePages.length);
+    sheets.name = "Loose office forms";
+    this.loosePages.forEach((m, i) => sheets.setMatrixAt(i, m));
+    return sheets;
+  }
   private readonly models = new Map<string, THREE.Group>();
   private readonly officeModels = new Map<string, { root: THREE.Group; bounds: THREE.Box3 }>();
   constructor(
@@ -216,11 +235,17 @@ export class RoomGroups extends SceneGeometry {
             .multiply(new THREE.Matrix4().makeTranslation(0, -box.max.y / 2, -box.min.z));
         }
         bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
-        const batch = child.material === salvageMaterial ? props : this;
+        const batch =
+          child.material === salvageMaterial
+            ? props
+            : child.material === livery
+              ? this.joinery
+              : this;
         const burned = this.mood === "ash" && (key === "crates" || key === "coffin" || shelf);
         batch.append(g, placement, burned ? 0x978377 : tint);
       }
       this.endCell(x, z);
+      this.joinery.endCell(x, z);
       props.endCell(x, z);
       return bounds;
     }
@@ -272,6 +297,28 @@ export class RoomGroups extends SceneGeometry {
       .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
     const bounds = box.applyMatrix4(matrix);
     if (fallen) matrix.multiply(roll);
+    if (key === "desk" || key === "tray") {
+      // Pivot on the bound edge of the last folio, clear of the drawer.
+      const desk = key === "desk",
+        n = 3 + 3 * (variant % 3);
+      this.loosePages.push(
+        matrix
+          .clone()
+          .multiply(
+            new THREE.Matrix4().makeTranslation(
+              desk ? 0.39 : 0,
+              desk ? 0.813 : 0.055 + n * 0.014,
+              desk ? 0.07 : 0.026 + n * 0.004,
+            ),
+          )
+          .multiply(
+            new THREE.Matrix4().makeRotationY(
+              desk ? -0.14 : 0.12 * Math.sin(n * 3.54 + (variant % 3)),
+            ),
+          )
+          .multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.15)),
+      );
+    }
     template.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const g = o.geometry;
