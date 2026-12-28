@@ -36,19 +36,27 @@ function heldGunMaterial(params: THREE.MeshStandardMaterialParameters) {
   return material;
 }
 
-export function forgedMaterial(texture: string, role: "hands" | "held" | "pickup") {
+// The gun and glove use immutable sheets. Reuse only the decoded bytes,
+// so each material still owns its GPU textures for the life of its scene.
+const decodedSheets = new WeakMap<{ texture: string }, Uint8Array>();
+
+export function forgedMaterial(asset: { texture: string }, role: "hands" | "held" | "pickup") {
   // Three RGBA sheets sharing UVs. The third packs occlusion, roughness and metalness.
-  const pixels = unzlibSync(bytes(texture));
+  let pixels = decodedSheets.get(asset);
+  if (!pixels) {
+    pixels = unzlibSync(bytes(asset.texture));
+    decodedSheets.set(asset, pixels);
+  }
   const length = pixels.length / 3;
   const side = Math.sqrt(length / 4);
-  function sheet(offset: number) {
+  const sheet = (offset: number) => {
     const map = new THREE.DataTexture(pixels.subarray(offset, offset + length), side, side);
     map.magFilter = THREE.LinearFilter;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.generateMipmaps = true;
     map.needsUpdate = true;
     return map;
-  }
+  };
   const map = sheet(0);
   map.colorSpace = THREE.SRGBColorSpace;
   const normalMap = sheet(length);
@@ -99,7 +107,7 @@ export function forgedPiece(
 }
 
 export function gauntlet(name: string, sleeveLength = 0.17) {
-  const material = forgedMaterial(glove.texture, "hands");
+  const material = forgedMaterial(glove, "hands");
   preserveItemExposure(material);
   const hand = forgedPiece(name, glove.hand, material);
   // Continue only the hidden sleeve past the lower frustum, including when

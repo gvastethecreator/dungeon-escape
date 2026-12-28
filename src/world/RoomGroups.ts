@@ -121,6 +121,7 @@ const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = 
 // Cache only within a floor build: the source meshes never go into the scene.
 export class RoomGroups extends SceneGeometry {
   private readonly models = new Map<string, THREE.Group>();
+  private readonly officeModels = new Map<string, { root: THREE.Group; bounds: THREE.Box3 }>();
   constructor(
     private readonly materials: DungeonMaterials,
     private readonly mood: DungeonMoodId,
@@ -218,13 +219,14 @@ export class RoomGroups extends SceneGeometry {
     fallen: boolean,
   ) {
     const id = key + (variant % 3);
-    let template = this.models.get(id);
+    let template = this.officeModels.get(id);
     if (!template) {
-      template = officeModel(this.materials, variant % 3, key);
-      template.updateMatrixWorld(true);
-      this.models.set(id, template);
+      const root = officeModel(this.materials, variant % 3, key);
+      root.updateMatrixWorld(true);
+      template = { root, bounds: new THREE.Box3().setFromObject(root, true) };
+      this.officeModels.set(id, template);
     }
-    const box = new THREE.Box3().setFromObject(template, true);
+    const box = template.bounds.clone();
     const roll = new THREE.Matrix4().makeRotationZ(fallen ? Math.PI / 2 : 0);
     if (fallen) box.applyMatrix4(roll);
     const size = box.getSize(new THREE.Vector3());
@@ -239,7 +241,7 @@ export class RoomGroups extends SceneGeometry {
       .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
     const bounds = box.applyMatrix4(matrix);
     if (fallen) matrix.multiply(roll);
-    template.traverse((o) => {
+    template.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const g = o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
