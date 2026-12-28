@@ -78,7 +78,7 @@ export function updateChestPresentation(
     const behind = -(dx * matrix.elements[8] + dz * matrix.elements[10]) / Math.max(0.01, distance);
     clearance =
       THREE.MathUtils.smoothstep(behind, 0.22, 0.76) *
-      0.69 *
+      0.46 *
       (1 - THREE.MathUtils.smoothstep(distance, 2.4, 3.4));
   }
   const toss = reduced ? 0 : 0.19 * Math.sin(Math.PI * rise);
