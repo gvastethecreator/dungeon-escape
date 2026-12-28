@@ -258,10 +258,32 @@ export class FireTraces {
         motes.add("vent", p.x, p.y, p.z, 0.61, 0.52, p.yaw, Math.PI / 2, 0xffc451, gain);
       } else if (p.kind === "duct") {
         motes.add("vent", p.x, p.y, p.z, 0.23, 0.14, p.yaw, 0, 0xffbb45, gain);
+        const age = (time + Math.abs(p.x + p.z)) % 3.9;
+        if (!reduced && age < 0.74) {
+          const y = p.y - 4.9 * age * age;
+          const fade = gain * MathUtils.smoothstep(y, 0.15, 1);
+          motes.add("ember", p.x, y, p.z, 0.036, 0.055 + age * 0.13, p.yaw, 1.57, 0xffb336, fade);
+        }
       } else if (p.kind === "pot") {
         motes.add("lichen", p.x, p.y - 0.12, p.z, 0.68, 0.68, p.yaw, 0, 0xffba40, gain);
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3;
+          const lift = (time * 0.82 + i * 0.34 + Math.abs(p.x)) % 1;
+          if (!reduced && i < 3 && lift < 0.87) {
+            const size = 0.038 * (1 - lift);
+            motes.add(
+              "ember",
+              p.x + 0.51 * Math.sin(a + lift),
+              p.y + lift * 0.79,
+              p.z + 0.51 * Math.cos(a + lift),
+              size,
+              size * 2.4,
+              a + time,
+              1.38,
+              0xffb93a,
+              gain,
+            );
+          }
           motes.add(
             "seam",
             p.x + 0.68 * Math.sin(a),

@@ -69,6 +69,7 @@ import { hasGridLineOfSight } from "./LightOcclusion";
 import type { ScenePlace } from "./ScenePlaces";
 import { RoomLife } from "./RoomLife";
 import { FireTraces } from "./FireTraces";
+import { ceramicFlues } from "./FireJoinery";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
@@ -3457,19 +3458,10 @@ export class StaticDungeonScene {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
-      // The four ceramic flues sit side by side in the centre of their
-      // square atlas cell. Round the faces without changing their footprint.
-      const flues = definition.id === "ceramic-flue-cluster";
-      const geometry = new THREE.PlaneGeometry(size, size, flues ? 48 : 1);
-      if (flues) {
-        const p = geometry.getAttribute("position");
-        const span = definition.worldSize.width / 4;
-        for (let i = 0; i < p.count; i++) {
-          const x = Math.abs(p.getX(i));
-          if (x < 2 * span) p.setZ(i, Math.sin((Math.PI * (x % span)) / span) * span * 0.44);
-        }
-        geometry.computeVertexNormals();
-      }
+      const geometry =
+        definition.id === "ceramic-flue-cluster"
+          ? ceramicFlues(size)
+          : new THREE.PlaneGeometry(size, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,

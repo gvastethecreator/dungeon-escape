@@ -7,7 +7,54 @@ import {
   type BufferGeometry,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { SceneGeometry } from "./SceneGeometry";
+
+// Pixel centres on the original 256 px flue plate. Wrap each body around
+// its own bore, sampling the dark interior of that pipe inside the rolled lip.
+export function ceramicFlues(size: number) {
+  const scale = size / 256;
+  const parts = [];
+  for (const [cx, top, r] of [
+    [66, 37, 22],
+    [114, 57, 21],
+    [154, 81, 18],
+    [195, 120, 18],
+  ] as const) {
+    const profile = [
+      [0, 226, 222],
+      [r - 2, 226, 222],
+      [r, 222, 220],
+      [r, 213, 210],
+      [r + 2, 211, 207],
+      [r + 2, 195, 197],
+      [r, 193, 193],
+      [r, top + 9, top + 13],
+      [r + 1, top + 6, top + 11],
+      [r, top, top + 8],
+      [r - 3, top - 2, top + 6],
+      [r - 5, top, top],
+      [r - 5, top + 17, top],
+      [0, top + 23, top],
+    ] as const;
+    const g = new LatheGeometry(
+      profile.map(([a, b]) => new Vector2(a * scale, (128 - b) * scale)),
+      16,
+    );
+    const p = g.getAttribute("position"),
+      uv = g.getAttribute("uv");
+    for (let i = 0; i < p.count; i++) {
+      const [, , row] = profile[i % profile.length]!;
+      const width = row === top ? 0.24 : 0.78;
+      uv.setXY(i, (cx + (p.getX(i) / scale) * width) / 256, 1 - row / 256);
+    }
+    g.translate((cx - 128) * scale, 0, (r - 5) * scale);
+    parts.push(g);
+  }
+  const result = mergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  return result;
+}
 
 // One culled batch of dressed oak in Ash, wrought iron in Molten.
 export class FireJoinery extends SceneGeometry {
