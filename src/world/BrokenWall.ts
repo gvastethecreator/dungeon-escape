@@ -1,13 +1,21 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { fitFractureUvs } from "./BreachFinish";
+import { fernBed } from "./VerdantFerns";
 import { BREACH_DEPTH } from "../dungeon/Breach";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { bevelBoxGeometry, projectBoxUvs, createBoneGeometry } from "./ObjectGeometryKit";
+import {
+  OBJECT_TEXTURE_METERS,
+  bevelBoxGeometry,
+  projectBoxUvs,
+  createBoneGeometry,
+} from "./ObjectGeometryKit";
 import { dungeonWallUvOffset, setTileUvOffsets, wallWeathering } from "./ResidentShell";
 
-type Finish = keyof DungeonMaterials | "glow";
+type Surface = keyof DungeonMaterials | "break";
+type Finish = Surface | "glow" | "foliage";
 type Point = [number, number, number];
 const white = 0xffffff;
 const pi = Math.PI;
@@ -19,7 +27,7 @@ export function brokenWall(
   tile: number,
   height: number,
   wall: T.MeshStandardMaterial,
-  finish: (key: keyof DungeonMaterials) => T.MeshStandardMaterial,
+  finish: (key: Surface) => T.MeshStandardMaterial,
 ) {
   const h = d.hiddenRoom!;
   const mood = d.options.biome!;
@@ -46,6 +54,8 @@ export function brokenWall(
   const base = h.sill,
     back = -tile * 3 + 0.12,
     lip = -BREACH_DEPTH;
+  const exposed = mood === "backrooms" ? "ceramic" : mood === "iron" ? "iron" : "stone";
+  let piece = 0;
   let serial = d.seedHash;
   const rand = () => {
     serial = (Math.imul(serial, 1664525) + 1013904223) | 0;
@@ -63,18 +73,32 @@ export function brokenWall(
     rx = 0,
   ) {
     const geo = g.index ? g.toNonIndexed() : g;
+    const baked = key === "stone" || key === "iron" || key === "wood" || key === "ceramic";
+    if (baked) fitFractureUvs(geo, key, ++piece);
     geo.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
     geo.clearGroups();
     const attr = geo.getAttribute("position");
     const rgb = new T.Color(tint);
+    // The chamfer is exposed to wear. Recess the lower corners, where
+    // ash and damp settle, without flattening the baked highlights.
+    if (key === "iron") rgb.multiplyScalar(0.17);
+    if (key === "stone") rgb.multiplyScalar(mood === "ancient" ? 0.26 : 0.22);
+    if (key === "wood") rgb.multiplyScalar(mood === "ash" ? 0.13 : 0.19);
+    if (key === "ceramic") rgb.multiplyScalar(0.31);
+    const normals = geo.getAttribute("normal");
+    const pigment = geo.getAttribute("color");
     const colors = new Float32Array(attr.count * 3);
     for (let i = 0; i < attr.count; i++) {
-      const v = key === "glow" ? 1 : 0.59 + 0.41 * Math.min(1, Math.max(0, attr.getY(i) * 3.2));
-      colors[3 * i] = rgb.r * v;
-      colors[3 * i + 1] = rgb.g * v;
-      colors[3 * i + 2] = rgb.b * v;
+      const ny = normals.getY(i);
+      const wear = baked ? 1 + (ny > 0.23 && ny < 0.97 ? 0.42 : Math.min(0, ny) * 0.42) : 1;
+      const v =
+        key === "glow" ? 1 : wear * (0.48 + 0.52 * Math.min(1, Math.max(0, attr.getY(i) * 3.2)));
+      colors[3 * i] = rgb.r * v * (pigment ? pigment.getX(i) : 1);
+      colors[3 * i + 1] = rgb.g * v * (pigment ? pigment.getY(i) : 1);
+      colors[3 * i + 2] = rgb.b * v * (pigment ? pigment.getZ(i) : 1);
     }
     geo.setAttribute("color", new T.BufferAttribute(colors, 3));
+    if (baked) key = "break";
     if (!parts.has(key)) parts.set(key, []);
     parts.get(key)!.push(geo);
   }
@@ -103,18 +127,30 @@ export function brokenWall(
       rx,
     );
   }
+  function wrap(g: T.BufferGeometry, width: number, height: number) {
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(
+        i,
+        (uv.getX(i) * width) / OBJECT_TEXTURE_METERS,
+        (uv.getY(i) * height) / OBJECT_TEXTURE_METERS,
+      );
+  }
   function rod(key: Finish, a: Point, b: Point, r: number, tip = r, col = white) {
     const v = new T.Vector3(...a),
       dir = new T.Vector3(...b).sub(v);
     v.addScaledVector(dir, 0.5);
     const g = new T.CylinderGeometry(tip, r, dir.length(), key === "glow" ? 6 : 9);
+    if (key === "iron" || key === "stone") wrap(g, 2 * pi * r, dir.length());
     g.applyQuaternion(
       new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()),
     );
     put(key, g, v.x, v.y, v.z, col);
   }
   function ring(key: Finish, x: number, y: number, z: number, r: number, t: number, color = white) {
-    put(key, new T.TorusGeometry(r, t, 6, 24), x, y, z, color);
+    const geo = new T.TorusGeometry(r, t, 6, 24);
+    if (key === "iron") wrap(geo, 2 * pi * r, 2 * pi * t);
+    put(key, geo, x, y, z, color);
   }
   function lamp(x: number, y: number, z: number, power: number) {
     const l = new T.PointLight(glow, power, 5, 2);
@@ -152,8 +188,37 @@ export function brokenWall(
     new Float32Array([offset * 0.62, mood === "molten" ? 0.083 * Math.sin(2.91 * run) : 0]),
     new Float32Array([wallWeathering(mood), 0]),
   );
-  // The same instanced surface shader applies torch falloff and patina
-  // across the join, even where a flat panel becomes a broken return.
+  // Keep the continuous wall courses on both faces. Cut the extrusion's
+  // sides out of that draw and bake them into the debris batch. A tear
+  // through the wallpaper exposes plaster, never more wallpaper.
+  const sides = slab.groups[1]!;
+  const section = new T.BufferGeometry();
+  for (const key of ["position", "normal"]) {
+    const data = slab.getAttribute(key).array.slice(sides.start * 3);
+    section.setAttribute(key, new T.BufferAttribute(data, 3));
+  }
+  slab.setDrawRange(0, sides.start);
+  // Measure each shard along its fracture and down the depth of the
+  // opening. The outer (buried) faces must not stretch the visible cut.
+  const pos = section.getAttribute("position");
+  const uvCut = new T.BufferAttribute(new Float32Array(pos.count * 2), 2);
+  for (let i = 0; i < pos.count; i += 6) {
+    const x = pos.getX(i),
+      y = pos.getY(i);
+    const span = Math.hypot(pos.getX(i + 1) - x, pos.getY(i + 1) - y);
+    const start = Math.max(0, 1.62 - span) * (0.5 + 0.48 * Math.cos(i * 1.63));
+    for (let j = i; j < i + 6; j++) {
+      const length = Math.hypot(pos.getX(j) - x, pos.getY(j) - y);
+      uvCut.setXY(
+        j,
+        Math.min(1.62, length + start) / OBJECT_TEXTURE_METERS,
+        (-pos.getZ(j) + 0.32 * (1 + Math.sin(i * 0.75))) / OBJECT_TEXTURE_METERS,
+      );
+    }
+  }
+  section.setAttribute("uv", uvCut);
+  put(exposed, section, 0, 0, 0, 0xcabdb0);
+  // The same instanced surface shader applies the patina across the join.
   const panel = new T.InstancedMesh(slab, wall, 1);
   panel.setMatrixAt(0, new T.Matrix4());
   panel.name = "Masonry with broken return";
@@ -183,12 +248,12 @@ export function brokenWall(
       g.setAttribute("position", new T.Float32BufferAttribute(faces.flat(), 3));
       g.computeVertexNormals();
       put(
-        mood === "backrooms" ? "ceramic" : mood === "iron" ? "iron" : mineral,
+        mineral === "stone" ? exposed : mineral,
         projectBoxUvs(g, "y"),
         0,
         0,
         0,
-        i % 3 === 2 ? 0xc3b4a1 : white,
+        i % 3 === 2 ? 0xc3b4a1 : 0xe4dcd2,
       );
     }
   }
@@ -223,7 +288,7 @@ export function brokenWall(
     const z = i % 5 < 3 ? 0.04 + rand() ** 2 * 1.22 : lip - rand() ** 2 * 1.34;
     const chip = new T.DodecahedronGeometry(r).scale(1.32, 0.45, 0.86);
     put(
-      mood === "backrooms" ? "ceramic" : mineral,
+      mineral === "stone" ? exposed : mineral,
       projectBoxUvs(chip, "y"),
       x,
       0.018,
@@ -376,7 +441,7 @@ export function brokenWall(
     case "backrooms": {
       const office = mood === "backrooms";
       for (const sign of [-1, 1]) {
-        const wood = office ? 0xffd5ac : 0x825444;
+        const wood = office ? 0xffd5ac : 0xc5a18c;
         block("wood", sign * 1.13, base + 1.04, 0.025, 0.103, 2.19, 0.17, wood, 0.028 * sign);
         for (let i = 0; i < 5; i++) {
           const y = base + 1.29 + i * 0.185;
@@ -410,38 +475,54 @@ export function brokenWall(
           for (let i = 0; i < 4; i++) {
             const x = sign * (0.48 + 0.18 * (i % 2)),
               y = 0.18 + i * 0.35;
-            block("wood", x, y, back + 0.25, 0.75, 0.346, 0.64, 0xffdb9a, 0, 0.07 * (i % 3));
+            block("wood", x, y, back + 0.25, 0.75, 0.346, 0.64, 0xdac096, 0, 0.07 * (i % 3));
             block("ceramic", x, y, back + 0.589, 0.27, 0.105, 0.014);
             block("iron", x, y + 0.036, back + 0.611, 0.18, 0.043, 0.012);
           }
         } else {
-          for (let i = 0; i < 5; i++)
+          // The last timber brace didn't hold. Char collects at the
+          // base; short slits reveal the banked coals behind the boards.
+          for (let i = 0; i < 5; i++) {
+            const x = sign * (i * 0.332 + 0.19),
+              len = 1.26 + rand() * 1.32;
             block(
               "wood",
-              sign * (i * 0.34 + 0.19),
-              1.33,
+              x,
+              len / 2,
               back,
-              0.32,
-              2.82,
+              0.302,
+              len,
               0.15,
-              wood,
-              0.13 * sign,
+              i % 3 ? wood : white,
+              sign * (0.09 - i * 0.023),
             );
-          block("wood", sign * 0.73, 1.82, back + 0.18, 0.19, 3.94, 0.22, wood, sign * 0.58);
-          for (let i = 0; i < 15; i++)
-            block(
+            block("wood", x, 0.19, back + 0.06, 0.3, 0.38, 0.075, 0x554944);
+            if (i < 4)
+              block("glow", x + sign * 0.169, 0.48, back - 0.05, 0.022, 0.54 + rand() * 0.4, 0.013);
+            for (const y of [0.69, 1.19])
+              rod("iron", [x, y, back + 0.12], [x, y, back + 0.33], 0.039, 0.033);
+          }
+          block("wood", sign * 0.79, 1.06, back + 0.165, 0.21, 2.58, 0.17, white, sign * 0.67);
+          for (let i = 0; i < 18; i++) {
+            const x = sign * rand() * 1.44,
+              z = back + 0.23 + rand() * 0.46;
+            const chip = new T.DodecahedronGeometry(0.058 + rand() * 0.083).scale(1.48, 0.72, 1);
+            put("stone", projectBoxUvs(chip, "y"), x, 0.042, z, 0x483631, rand(), i);
+            put(
               "glow",
-              sign * rand() * 1.44,
-              0.055,
-              back + rand() * 0.85,
-              0.035 + rand() * 0.13,
-              0.032,
-              0.07,
-              white,
-              0,
+              new T.OctahedronGeometry(0.05).scale(1.38, 0.22, 0.72),
+              x,
+              0.082,
+              z,
+              0xf48146,
+              rand() * 0.26,
               i,
             );
+          }
         }
+      }
+      if (!office) {
+        for (const y of [0.69, 1.19]) block("iron", 0, y, back + 0.265, 3.28, 0.112, 0.076);
       }
       if (office) {
         const line = new T.CatmullRomCurve3([
@@ -459,6 +540,24 @@ export function brokenWall(
     }
     case "verdant":
     case "fungal": {
+      if (mood === "verdant") {
+        const fern = projectBoxUvs(fernBed(), "y");
+        for (const s of [-1, 1]) {
+          put("foliage", fern.clone().scale(0.73, 0.86, 0.76), s * 1.15, 0, 0.29, white, 0, s);
+          put("foliage", fern.clone(), s * 0.89, 0.024, back + 0.38, white, 0, s * 3);
+          put(
+            "foliage",
+            fern.clone().scale(0.64, 0.82, 0.55),
+            s * 0.92,
+            base + 1.61,
+            0.076,
+            white,
+            -s * 0.67,
+            0,
+            0.69,
+          );
+        }
+      }
       for (const sign of [-1, 1]) {
         for (let i = 0; i < 7; i++) {
           const mouth = i < 3,
@@ -469,7 +568,10 @@ export function brokenWall(
               { length: 7 },
               (_, k) =>
                 new T.Vector3(
-                  sign * (x + 0.107 * Math.sin(k * 2 + i) + (mouth && k > 2 ? -0.2 * (k - 2) : 0)),
+                  sign *
+                    (x +
+                      (mouth ? 0.107 : 0.42) * Math.sin(k * 2 + i) +
+                      (mouth && k > 2 ? -0.2 * (k - 2) : 0)),
                   k * 0.72,
                   z + 0.052 * Math.sin(i + k),
                 ),
@@ -491,13 +593,13 @@ export function brokenWall(
                 r,
               );
             } else {
-              const leaf = new T.OctahedronGeometry(r).scale(0.36, 1, 0.16);
+              const leaf = new T.OctahedronGeometry(r).scale(0.6, 1.33, 0.24);
               put(
-                "cloth",
+                "foliage",
                 leaf,
                 q.x,
                 q.y,
-                q.z + 0.079,
+                q.z + 0.14,
                 k % 2 ? 0x94e259 : 0xc7e578,
                 rand() * 2.6 - 1.3,
                 rand(),
@@ -517,20 +619,53 @@ export function brokenWall(
         forge = mood === "molten";
       for (const sign of [-1, 1]) {
         if (wet) {
-          if (sign === 1) ring("iron", 0, base + 0.75, 0.026, 1.29, 0.089);
-          for (let k = 0; k < 7; k++)
-            block(
-              "ice",
-              sign * (0.78 + 0.47 * rand()),
-              0.018,
-              1.46 * rand(),
-              0.52,
-              0.021,
-              0.43,
-              0x8dece8,
-              0,
+          const y = base + 0.75;
+          if (sign === 1) ring("iron", 0, y, 0.026, 1.25, 0.082);
+          // Corroded drain flange, snapped bars, mineral runs and wet
+          // gravel at the sides. The middle is dry collision-free paving.
+          for (let k = 0; k < 8; k++) {
+            const a = ((k + 0.5) * pi) / 8;
+            const x = 1.25 * sign * Math.sin(a),
+              v = y + 1.25 * Math.cos(a);
+            rod("brass", [x, v, 0.08], [x, v, 0.139], 0.052, 0.045);
+            if (k < 4) {
+              const x = sign * (k + 0.5) * 0.31,
+                top = y + Math.sqrt(1.25 ** 2 - x * x);
+              rod(
+                "iron",
+                [x, top, 0],
+                [x, Math.max(base + 1.55, top - rand() * 0.43 - 0.08), 0.108],
+                0.034,
+                0.022,
+              );
+            }
+          }
+          for (let k = 0; k < 17; k++) {
+            const x = sign * (0.83 + 0.34 * rand()),
+              z = rand() * 1.1;
+            put(
+              "stone",
+              projectBoxUvs(
+                new T.DodecahedronGeometry(0.048 + rand() * 0.128).scale(1.2, 0.66, 1),
+                "y",
+              ),
+              x,
+              0.036,
+              z,
+              0x85c3b0,
               rand(),
+              k,
             );
+            if (k % 3 === 0)
+              rod(
+                "root",
+                [x, base + 1.37 + rand() * 0.36, 0.05],
+                [x + sign * 0.036, base + 0.52 + rand() * 0.52, 0.134],
+                0.037,
+                0.004,
+                0x76b489,
+              );
+          }
         } else {
           for (let k = 0; k < 4; k++) {
             const x = sign * 1.12,
@@ -611,12 +746,27 @@ export function brokenWall(
             color: new T.Color(glow).multiplyScalar(2.6),
             vertexColors: true,
           })
-        : finish(key);
+        : key === "foliage"
+          ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.87, side: T.DoubleSide })
+          : finish(key);
     const mesh = new T.Mesh(g, m);
     mesh.name = "Hidden room · " + key;
     mesh.receiveShadow = true;
     mesh.castShadow = key !== "glow";
     room.add(mesh);
   }
-  return room;
+  // Keep the player's eye out of the back wall fittings, even when
+  // sliding for the centre shell. The floor remains free for the pickup.
+  const depth = mood === "obsidian" ? 0.94 : mood === "backrooms" ? 0.74 : 0.57;
+  const top = mood === "backrooms" ? 1.39 : height;
+  room.updateMatrix();
+  const bounds = new T.Box3(
+    new T.Vector3(-1.56, 0, -tile * 3),
+    new T.Vector3(1.56, top, -tile * 3 + depth),
+  ).applyMatrix4(room.matrix);
+  const { min, max } = bounds;
+  return {
+    room,
+    backing: { minX: min.x, minZ: min.z, maxX: max.x, maxZ: max.z, minY: min.y, maxY: max.y },
+  };
 }

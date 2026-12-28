@@ -1,3 +1,4 @@
+import { breachFinish } from "./BreachFinish";
 import { brokenWall } from "./BrokenWall";
 import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
@@ -791,15 +792,18 @@ export class StaticDungeonScene {
       yield* this.addArchitecture(dungeon, floorCells, wallCells, soot);
       yield;
       if (hole) {
-        this.add(
-          brokenWall(
-            dungeon,
-            this.tileSize,
-            this.wallHeight,
-            this.surfaceMaterials[surfaceThemeForCell(dungeon, hole.approach)].wall,
-            (k) => this.litProp(this.materials[k], false, "fittings"),
-          ),
+        const { room, backing } = brokenWall(
+          dungeon,
+          this.tileSize,
+          this.wallHeight,
+          this.surfaceMaterials[surfaceThemeForCell(dungeon, hole.approach)].wall,
+          (k) =>
+            k === "break"
+              ? this.litProp(breachFinish)
+              : this.litProp(this.materials[k], false, "fittings"),
         );
+        this.add(room);
+        this.addSolidColliders(backing);
         yield;
       }
       this.addMapSurfaces(dungeon, floorBuild.runtime);
