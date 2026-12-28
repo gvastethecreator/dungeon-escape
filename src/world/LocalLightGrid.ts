@@ -1043,8 +1043,29 @@ export class LocalLightGrid {
       if (response(actor).event === "fire") fires++;
     }
     const fireRadius = 2.65 / Math.sqrt(Math.max(1, fires / 10));
+    let flares = 0;
     for (const actor of actors) {
-      if (actor.defeated || actor.scaleY <= 0) continue;
+      if (actor.defeated || actor.scaleY <= 0) {
+        const death = response(actor).death;
+        if (!death.light || flares >= 6) continue;
+        const p = death.center;
+        const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
+        if (distance > 12 || !hasGridLineOfSight(dungeon, viewer, p, tile)) continue;
+        const key = (death.light * death.force * (reduced ? 0.21 : 1)) / (1 + flares * 0.47);
+        this.color.setHex(
+          death.ice
+            ? 0x8cdcff
+            : death.cause === "brand"
+              ? 0xffc35f
+              : death.cause === "fire"
+                ? 0xff500d
+                : 0xff812f,
+        );
+        this.spill(dungeon, tile, p, 4.6, 33 * key);
+        this.local(p, 14 * key, distance, 4.25);
+        flares++;
+        continue;
+      }
       const p = actor.position;
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
       const rim =
@@ -1118,7 +1139,7 @@ export class LocalLightGrid {
           (frozen ? 0.33 : hunt ? 1.22 : 0.8) *
           Math.max(1, fx.eyePower) +
         fever ** 4 * 0.61 +
-        ember * 1.57;
+        ember * (reduced ? 1.57 : 12 / Math.sqrt(Math.max(1, fires)));
       this.color.setHex(
         frozen ? 0x90caff : hunt || fever > 0.5 ? 0xff2111 : creatureTint[actor.kind],
       );

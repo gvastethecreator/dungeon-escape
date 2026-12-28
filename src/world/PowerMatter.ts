@@ -841,8 +841,8 @@ export class PowerMatter {
           mark.z = z - sn * side + c * 0.13;
         }
       }
+      if (fx.death.cause) this.fragments.breakPose(fx, reduced, gap);
       if (fx.event === "brand") {
-        this.fragments.cut(fx, reduced);
         const bright = 1 - smoothstep(0.16, 0.44, t);
         const w = a.baseScale.x;
         for (let j = 0; j < 22; j++) {
@@ -910,7 +910,7 @@ export class PowerMatter {
         }
       }
       if (!fx.event || t < 0 || fx.event === "brand") continue;
-      const ice = fx.event === "thaw",
+      const ice = fx.event === "thaw" || (fx.event === "blast" && fx.death.ice),
         fire = fx.event === "fire",
         blast = fx.event === "blast";
       if (fx.event === "wind") {
@@ -991,7 +991,7 @@ export class PowerMatter {
           : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
         const size =
-          (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
+          (fire ? 0.008 + 0.011 * q : 0.025 + 0.054 * q) *
           (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
         const tint = blast
           ? i % 3
@@ -1013,7 +1013,7 @@ export class PowerMatter {
           tint,
           angle + age * 9 * motion,
           blast && i % 3 === 0 ? 3 : 1,
-          fire,
+          fire || blast,
         );
       }
     }

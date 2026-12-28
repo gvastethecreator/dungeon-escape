@@ -1,3 +1,4 @@
+import { solarSpray } from "./PowerDeath";
 import type { ControllerState } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
@@ -349,8 +350,10 @@ export class DungeonWorld {
 
   private enemySound(enemy: EnemyActor, kind: EnemySound["kind"]): void {
     const { x, y, z } = enemy.position;
+    const death = kind === "death" ? response(enemy).death : undefined;
     this.enemySounds.push({
       kind,
+      power: death?.cause && death.ice ? "ice" : death?.cause,
       voice: enemy.kind,
       pursuing: enemy.pursuer?.active,
       id: enemyAudioId(enemy),
@@ -1109,7 +1112,7 @@ export class DungeonWorld {
       );
       if (victim) {
         this.enemySound(victim, "sunlight");
-        this.powerStrike(victim, enemyPlayer);
+        solarSpray(this, victim, enemyPlayer);
         activeEnemyRuntime.defeat(victim);
       }
     }
@@ -1208,14 +1211,15 @@ export class DungeonWorld {
       tryConsumeCullBrand(this.powers.cullBrand)
     ) {
       const victim = sim.attacker as EnemyActor;
-      response(victim).start("brand", enemyPlayer, 0, 0.72);
+      response(victim).start("brand", enemyPlayer, 0, 1.38);
       for (const a of this.enemies) {
         const gap = a.position.distanceTo(victim.position);
         if (a !== victim && gap < 5.2)
           response(a).start("flinch", victim.position, 0.04 * gap, 0.66);
       }
-      this.powerStrike(victim, enemyPlayer);
-      this.defeatEnemySeat(victim);
+      if (this.shotRoom)
+        response(victim).death.capture(response(victim), "brand", this.shotRoom, 0);
+      activeEnemyRuntime!.defeat(victim);
       damage = surfaceEffect.damage;
       knockX = 0;
       knockZ = 0;
@@ -1281,11 +1285,10 @@ export class DungeonWorld {
       // Sandals already report the first touch through onBodyImpact. Other
       // launches report only the eventual landing or a collision with stone.
       const pushed = !!actor.stagger && !!actor.pushSource;
-      if (pushed && !fx.pushed && !shoving && !actor.defeated)
-        this.powerStrike(actor, enemyPlayer, true);
+      if (pushed && !fx.pushed && !shoving && !actor.defeated) this.pushSpray(actor, enemyPlayer);
       fx.pushed = pushed;
       fx.update(enemyPlayer, this, delta, shoving ? speed : 0, this.reducedMotion);
-      if (fx.event === "blast" && age < 0.09 && fx.age >= 0.09) this.powerStrike(actor);
+
       if (fx.event === "wind") {
         fx.offset.setScalar(0);
         fx.yaw = fx.roll = fx.bite = 0;
@@ -1299,21 +1302,20 @@ export class DungeonWorld {
         vulnerableToPhoenix(actor.kind, this.activeMood.id) &&
         fx.distance <= ANNIHILATION_PULSE_RADIUS
       ) {
-        const hit = activeEnemyRuntime!
-          .worldPositionInto(actor.position, this.residentWorldPosition)
-          .add(fx.offset);
-        if (!this.reducedMotion)
-          this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
-        this.powerStrike(actor);
-        if (this.activeMood.id === "ancient") this.enemySound(actor, "death");
+        if (this.shotRoom) fx.death.capture(fx, "fire", this.shotRoom, this.fireCount++);
         activeEnemyRuntime!.defeat(actor);
       }
-      if (fx.event === "blast" && age < 0.65 && fx.age >= 0.65 && !this.reducedMotion) {
-        const hit = activeEnemyRuntime!
-          .worldPositionInto(actor.position, this.residentWorldPosition)
-          .add(fx.offset);
-        // A pulse leaves hot slag regardless of the native biome.
-        this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+      if (fx.death.cause && fx.death.update(fx, this)) {
+        if (!this.reducedMotion && (fx.death.ice || fx.death.cause === "fire")) {
+          const wound = this.residentWorldPosition.copy(fx.death.center);
+          wound.y += activeEnemyRuntime!.floorSlabY;
+          this.annihilationPulseVfx?.triggerEnemyBurst(
+            wound,
+            fx.death.ice ? "frost" : "molten",
+            actor.phase,
+          );
+        }
+        this.enemySound(actor, "death");
       }
     }
     activeEnemyRuntime?.present({
@@ -1713,6 +1715,7 @@ export class DungeonWorld {
   }
 
   private previousEye?: THREE.Vector3;
+  private fireCount = 0;
   phoenixAge = Infinity;
   private readonly phoenixOrigin = new THREE.Vector3();
   windSpeed = 0;
@@ -1738,19 +1741,19 @@ export class DungeonWorld {
       );
   }
 
-  private powerStrike(actor: EnemyActor, origin?: THREE.Vector3Like, pushed = false) {
+  private pushSpray(actor: EnemyActor, origin: THREE.Vector3Like) {
     if (!this.shotRoom) return;
     const fx = response(actor);
     const point = this.residentWorldPosition.copy(actor.position).add(fx.offset);
-    const fling = pushed && (actor.flingX || actor.flingZ);
+    const fling = actor.flingX || actor.flingZ;
     this.shotgunBlastVfx?.strike(
       actor.kind,
       point,
-      fling ? (actor.flingX ?? 0) : origin ? point.x - origin.x : fx.dx,
-      fling ? (actor.flingZ ?? 0) : origin ? point.z - origin.z : fx.dz,
+      fling ? (actor.flingX ?? 0) : point.x - origin.x,
+      fling ? (actor.flingZ ?? 0) : point.z - origin.z,
       this.shotRoom,
       this.reducedMotion,
-      pushed,
+      true,
     );
   }
 
@@ -1781,13 +1784,17 @@ export class DungeonWorld {
         continue;
       }
 
-      response(enemy).start(
+      const fx = response(enemy);
+      fx.start(
         "blast",
         localOrigin,
-        0.054 * enemy.position.distanceTo(localOrigin) + 0.025 * response(enemy).variation,
-        0.98,
+        0.054 * enemy.position.distanceTo(localOrigin) +
+          0.066 * fx.variation +
+          Math.min(0.37, hits * 0.017),
+        1.38,
       );
-      this.defeatEnemySeat(enemy);
+      if (this.shotRoom) fx.death.capture(fx, "blast", this.shotRoom, hits);
+      runtime.defeat(enemy);
       hits += 1;
     }
     for (const a of runtime.actors) {
@@ -2213,6 +2220,7 @@ export class DungeonWorld {
 
   /** Release the wave once the real-time intake has finished. */
   applyPhoenixRevive(viewer: THREE.Vector3): void {
+    this.fireCount = 0;
     this.phoenixAge = 0;
     this.phoenixOrigin.copy(viewer);
     this.matter?.strike(viewer, true);
