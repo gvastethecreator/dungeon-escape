@@ -174,6 +174,7 @@ export const elements = {
   effectsVolumeValue: requireElement<HTMLOutputElement>("#effects-volume-value"),
   lookSensitivity: requireElement<HTMLInputElement>("#look-sensitivity"),
   lookSensitivityValue: requireElement<HTMLOutputElement>("#look-sensitivity-value"),
+  keyCameraToggle: requireElement<HTMLButtonElement>("#key-camera-toggle"),
   detailedLightToggle: requireElement<HTMLButtonElement>("#detailed-light-toggle"),
   textureSmoothingToggle: requireElement<HTMLButtonElement>("#texture-smoothing-toggle"),
   displayPostFxLayer: requireElement<HTMLElement>("#display-post-fx-layer"),

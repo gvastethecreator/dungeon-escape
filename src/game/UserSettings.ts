@@ -4,6 +4,7 @@ export interface UserSettings {
   readonly musicVolume: number;
   readonly playerLines: boolean;
   readonly effectsVolume: number;
+  readonly keyCamera: boolean;
   readonly detailedLight: boolean;
   readonly textureSmoothing: boolean;
   readonly audioMuted: boolean;
@@ -14,6 +15,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = Object.freeze({
   musicVolume: 1,
   playerLines: true,
   effectsVolume: 1,
+  keyCamera: true,
   detailedLight: true,
   textureSmoothing: false,
   audioMuted: false,
@@ -37,6 +39,7 @@ export function readUserSettings(storage?: SettingsStorage): UserSettings {
       musicVolume: volume(value.musicVolume, DEFAULT_USER_SETTINGS.musicVolume),
       playerLines: value.playerLines !== false,
       effectsVolume: volume(value.effectsVolume, DEFAULT_USER_SETTINGS.effectsVolume),
+      keyCamera: value.keyCamera !== false,
       detailedLight: value.detailedLight !== false,
       textureSmoothing:
         typeof value.textureSmoothing === "boolean"

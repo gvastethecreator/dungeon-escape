@@ -1,0 +1,200 @@
+import * as T from "three";
+import { requireTslBuilder } from "../systems/TslMaterialModules";
+import type { DungeonRenderer } from "../systems/DungeonRenderer";
+import type { DungeonWorld } from "./DungeonWorld";
+
+// The inset reads the same flight as the sockets. Only its camera is delayed.
+export class KeyCamera {
+  private readonly lens = new T.PerspectiveCamera(51, 16 / 9, 0.055, 11);
+  private readonly target = new T.WebGLRenderTarget(256, 144, { type: T.HalfFloatType });
+  private readonly screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  private readonly image: T.Mesh<T.PlaneGeometry, T.Material>;
+  private readonly trim = document.createElement("div");
+  private readonly aim = new T.Vector3();
+  private readonly threat = new T.Vector3();
+  private next = 0;
+  private live = false;
+  private obscuredUntil = 0;
+  private warmed = false;
+
+  constructor(
+    shell: HTMLElement,
+    private readonly tsl: boolean,
+  ) {
+    const material = tsl
+      ? requireTslBuilder<typeof import("./KeyCamera.tsl").insetMaterial>("key-camera")(
+          this.target.texture,
+        )
+      : new T.MeshBasicMaterial({
+          map: this.target.texture,
+          color: new T.Color(1.55, 1.55, 1.55),
+          fog: false,
+        });
+    material.depthTest = material.depthWrite = false;
+    this.image = new T.Mesh(new T.PlaneGeometry(2, 2), material);
+    this.trim.className = "key-camera";
+    this.trim.hidden = true;
+    this.trim.setAttribute("aria-hidden", "true");
+    shell.append(this.trim);
+    this.image.frustumCulled = false;
+    this.lens.layers.set(30);
+    this.resize();
+  }
+
+  resize() {
+    const w = innerWidth,
+      h = innerHeight;
+    const width = Math.round(Math.min(w * 0.192, h * 0.288)),
+      height = Math.round((width * 9) / 16);
+    const right = Math.round(Math.max(0.045 * w, 0.5 * w - 0.86 * h)),
+      top = Math.round(0.27 * h);
+    Object.assign(this.trim.style, {
+      right: right + "px",
+      top: top + "px",
+      width: width + "px",
+      height: height + "px",
+    });
+    this.image.scale.set(width / w, height / h, 1);
+    this.image.position.set(1 - (2 * right + width) / w, 1 - (2 * top + height) / h, -1);
+    this.next = 0;
+  }
+
+  // Share the actual stonework, door leaves, lock and key. The hero, enemy
+  // rigs and room effects belong only to the main view. Keep its light set
+  // so both views use the same shader variants.
+  warm(
+    renderer: DungeonRenderer & { outputColorSpace: string },
+    scene: T.Scene,
+    world: DungeonWorld,
+    viewer: T.PerspectiveCamera,
+  ) {
+    const include = (o: T.Object3D) => {
+      // LocalLightGrid replaces the individual pickup lights with a fixed
+      // pool. Re-enabling those sources creates new pipelines during flight.
+      if (o.layers.isEnabled(0)) o.layers.enable(30);
+    };
+    scene.traverse((o) => {
+      if (o.userData.spatialChunkRole === "structure" || o instanceof T.Light) include(o);
+      if (o.userData.tunnel) o.traverse(include);
+    });
+    const floor = world.getActiveFloorRuntime();
+    if (floor) {
+      for (const door of floor.doors) door.root.traverse(include);
+      for (const frame of floor.doorBatchRoots) frame.traverse(include);
+      for (const p of floor.pickups) if (p.keySignal) p.object.traverse(include);
+    }
+    if (this.warmed) return;
+    this.warmed = true;
+    const previous = renderer.getRenderTarget();
+    this.lens.position.copy(viewer.position);
+    this.lens.quaternion.copy(viewer.quaternion);
+    try {
+      renderer.setRenderTarget(this.target);
+      renderer.render(scene, this.lens);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    this.draw(renderer);
+  }
+
+  hide() {
+    if (this.live) this.trim.hidden = true;
+    this.live = false;
+    this.next = 0;
+  }
+
+  capture(
+    renderer: DungeonRenderer,
+    scene: T.Scene,
+    world: DungeonWorld,
+    viewer: T.PerspectiveCamera,
+    now: number,
+  ) {
+    const keys = world.itemMotion.keys;
+    const flight = keys.follow();
+    if (!flight || !keys.field || now < this.obscuredUntil) return this.hide();
+    if (now < this.next) return;
+    // Yield the corner to approaching enemies instead of hiding a threat.
+    viewer.updateMatrixWorld();
+    for (const actor of world.getActiveEnemyRuntime()?.actors ?? []) {
+      if (actor.defeated || viewer.position.distanceToSquared(actor.position) > 49) continue;
+      const v = this.threat.copy(actor.position);
+      v.y += 0.85;
+      v.project(viewer);
+      if (
+        v.z < 1 &&
+        v.z > 0 &&
+        Math.abs(v.x - this.image.position.x) < this.image.scale.x + 0.18 &&
+        Math.abs(v.y - this.image.position.y) < this.image.scale.y + 0.42
+      ) {
+        this.obscuredUntil = now + 350;
+        return this.hide();
+      }
+    }
+    this.next = now + 64;
+    const { route, point, distance } = flight,
+      eye = this.lens.position;
+    let back = Math.min(distance, 1.08);
+    // Shorten the boom around corners so the key never disappears behind stone.
+    for (;;) {
+      route.at(distance - back, eye);
+      if (back < 0.3 || keys.field.clearance.clear(point, eye.x, eye.z, 0.1)) break;
+      back *= 0.75;
+    }
+    const x = eye.x + 0.42 * (eye.z - point.z),
+      z = eye.z - 0.42 * (eye.x - point.x);
+    if (keys.field.clearance.clear(point, x, z, 0.12)) eye.set(x, 0, z);
+    eye.y = Math.min(2.54, point.y + 0.84);
+    route.at(distance + 0.13, this.aim);
+    this.lens.lookAt(this.aim);
+    const previous = renderer.getRenderTarget();
+    // Only the flying key needs a new transform in this pass. The main
+    // view updates the entire scene once immediately afterwards.
+    const update = scene.matrixWorldAutoUpdate;
+    flight.pickup!.object.updateWorldMatrix(true, true);
+    try {
+      scene.matrixWorldAutoUpdate = false;
+      world.updateSight(this.lens);
+      renderer.setRenderTarget(this.target);
+      renderer.render(scene, this.lens);
+    } finally {
+      scene.matrixWorldAutoUpdate = update;
+      renderer.setRenderTarget(previous);
+    }
+    if (!this.live) this.trim.hidden = false;
+    this.live = true;
+  }
+
+  present(renderer: DungeonRenderer & { outputColorSpace: string }) {
+    if (this.live) this.draw(renderer);
+  }
+
+  private draw(renderer: DungeonRenderer & { outputColorSpace: string }) {
+    const clear = renderer.autoClear;
+    const tone = renderer.toneMapping,
+      space = renderer.outputColorSpace;
+    // RenderPipeline already wrote the canvas. A second WebGPU color pass
+    // would blit an empty background over it, so convert on this quad alone.
+    if (this.tsl) {
+      renderer.toneMapping = T.NoToneMapping;
+      renderer.outputColorSpace = T.LinearSRGBColorSpace;
+    }
+    renderer.autoClear = false;
+    try {
+      renderer.render(this.image, this.screen);
+    } finally {
+      renderer.autoClear = clear;
+      if (this.tsl) {
+        renderer.toneMapping = tone;
+        renderer.outputColorSpace = space;
+      }
+    }
+  }
+
+  dispose() {
+    this.trim.remove();
+    this.target.dispose();
+    this.image.geometry.dispose();
+    this.image.material.dispose();
+  }
+}

@@ -79,6 +79,7 @@ import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { prepareLiquidBed } from "./world/LiquidBed";
 import { prepareLava } from "./world/AncientLava";
+import { KeyCamera } from "./world/KeyCamera";
 import { offerReload, watchLoading } from "./ui/LoadRecovery";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
@@ -397,6 +398,7 @@ const initialDpr = sizeRenderer(
 // reset once per animation frame so diagnostics describe the real scene cost.
 renderer.info.autoReset = false;
 
+const keyCamera = new KeyCamera(elements.shell, shaderProgramMode === "tsl");
 let userSettings: UserSettings = readUserSettings();
 const textureRegistry = new SceneTextureRegistry(userSettings.textureSmoothing);
 const lighting = new LightingRig(scene, camera);
@@ -1639,6 +1641,7 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
   // Frames during async compilation hide unequipped hands. Restore them
   // for the real depth pass before the first torch pickup.
   playView.setWarmupVisible(true);
+  keyCamera.warm(renderer, scene, world, camera);
   povPost.warmup(renderer, scene, camera);
 }
 
@@ -2944,6 +2947,7 @@ function resize(): void {
   // so a first run does not silently retain the editor's higher DPR.
   const dpr = sizeRenderer(width, height, engineMode === "play" || shellDescent());
   povPost.setSize(width, height, dpr);
+  keyCamera.resize();
   scheduleMinimapLayout();
   if (engineMode !== "play") editorView.redraw();
 }
@@ -3380,6 +3384,7 @@ function syncVolumeControl(
 
 function syncGraphicsOptions(): void {
   povPost.power.volume.fine = userSettings.detailedLight;
+  setToggleValue(elements.keyCameraToggle, userSettings.keyCamera, "ON", "OFF");
   setToggleValue(elements.detailedLightToggle, userSettings.detailedLight, "HIGH", "LOW");
   setToggleValue(elements.textureSmoothingToggle, userSettings.textureSmoothing, "ON", "OFF");
   elements.textureSmoothingToggle.title =
@@ -3470,6 +3475,11 @@ syncPlayerLinesToggle();
 elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
+elements.keyCameraToggle.addEventListener("click", () => {
+  updateUserSettings({ keyCamera: !userSettings.keyCamera });
+  syncGraphicsOptions();
+});
+
 elements.detailedLightToggle.addEventListener("click", () => {
   updateUserSettings({ detailedLight: !userSettings.detailedLight });
   syncGraphicsOptions();
@@ -4134,6 +4144,7 @@ function frame(now: number): void {
   // This frame belongs to the results, even after the next intro has started.
   const showingResults = mapResults.open;
   const inputFrame = playInput.update(delta);
+  if (showingResults || walk.active || !renderWarmupReady) keyCamera.hide();
   if (showingResults) return;
   // Finish the barrel split on the player camera before the exit shot.
   if (walk.active && !itemBreaks.breakAge) {
@@ -4452,9 +4463,13 @@ function frame(now: number): void {
     spill,
     world.shotgunFlash,
   );
+  if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
+    keyCamera.capture(renderer, scene, world, camera, now);
+  else keyCamera.hide();
   world.updateSight(simulationActive || crossing ? camera : null);
 
   povPost.render(renderer, scene, camera);
+  keyCamera.present(renderer);
 
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
@@ -4495,6 +4510,7 @@ window.addEventListener("pagehide", (event) => {
   playRuntime.dispose();
   textureRegistry.clear();
   heart.mount.dispose();
+  keyCamera.dispose();
   povPost.dispose();
   lighting.dispose();
   playRendererHandle.dispose();
