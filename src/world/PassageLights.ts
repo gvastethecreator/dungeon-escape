@@ -56,27 +56,27 @@ export function addPassageLights(
     if (!topology) return;
     // Pick out alternating shoulders of the walkable route. The local pools
     // catch the jambs and the edges of the ice or water between ceiling shafts.
-    const add = (x: number, z: number, yaw: number, high = mood === "frost") => {
+    const add = (x: number, z: number, yaw: number, high = true) => {
       for (const corner of life.corners) {
         if (corner.passage && (corner.site.x - x) ** 2 + (corner.site.z - z) ** 2 < 4.5 ** 2)
           return;
       }
-      source(x, z, yaw, high ? 11 : 9, high);
+      source(x, z, yaw, high ? (mood === "frost" ? 11 : 18) : 9, high);
     };
-    for (const { cell, outDx, outDy } of topology.doorways) {
-      const p = gridToWorld(dungeon, cell, tile);
+    for (const { cell, outside, outDx, outDy } of topology.doorways) {
+      // In flooded halls the elevated path starts one tile past the jamb.
+      const p = gridToWorld(dungeon, mood === "sunken" ? outside : cell, tile);
       const side = (cell.x + cell.y) % 2 ? 0.84 : -0.84;
       add(p.x + side * outDy, p.z - side * outDx, Math.atan2(outDx, outDy));
     }
-    // Low algae can light a wall while the raised path above the water
-    // stays black. Cross-light the approach from the room side of the arch.
+    // Keep the low algae glow on the room side of the arch.
     if (mood === "sunken") {
       for (const { cell, outDx, outDy } of topology.doorways) {
         const x = cell.x - 2 * outDx;
         const y = cell.y - 2 * outDy;
         if (!dungeon.grid[y]?.[x]) continue;
         const p = gridToWorld(dungeon, { x, y }, tile);
-        add(p.x - outDy, p.z + outDx, Math.atan2(outDx, outDy), true);
+        add(p.x - outDy, p.z + outDx, Math.atan2(outDx, outDy), false);
       }
     }
     if (!topology.routes) return;

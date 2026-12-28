@@ -340,7 +340,7 @@ export class LocalLightGrid {
   }
 
   private readonly itemPoint = new THREE.Vector3();
-  private local(p: THREE.Vector3Like, power: number, distance: number): void {
+  private local(p: THREE.Vector3Like, power: number, distance: number, overhead = false): void {
     const score = power / (1 + distance * distance);
     let weakest = 0;
     for (let i = 1; i < this.pool.length; i++)
@@ -350,6 +350,7 @@ export class LocalLightGrid {
     const light = this.pool[weakest]!;
     light.position.copy(p);
     light.color.copy(this.color);
+    light.distance = overhead ? 3.75 : 2.35;
     light.intensity = power;
   }
 
@@ -964,7 +965,8 @@ export class LocalLightGrid {
           this.color.setHex(profile.shaft);
           const power = corner.passage * gain;
           this.spill(dungeon, tile, p, cold ? 5.5 : 4.9, power * (cold ? 4 : 3), cold ? 6 : 4);
-          if (exposed) this.local(p, cold ? power * 0.64 : power, distance);
+          // A 2.12 m skylight needs enough reach to light a full tile below it.
+          if (exposed) this.local(p, cold ? power * 0.64 : power, distance, corner.overhead);
           continue;
         }
         if (this.mood === "molten" && corner.fracture && distance < 6) {
