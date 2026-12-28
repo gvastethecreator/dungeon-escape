@@ -17,6 +17,7 @@ import {
 } from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
+import { EscapeLight } from "./EscapeLight";
 
 const SIZE = 128;
 const STEP = 0.3;
@@ -66,6 +67,7 @@ export class LocalLightGrid {
   private hand?: THREE.Vector3Like;
   private readonly origin = { x: 0, z: 0 };
   private enabled = false;
+  private escape?: EscapeLight;
   private mood: DungeonMoodId = "ancient";
 
   constructor() {
@@ -75,6 +77,8 @@ export class LocalLightGrid {
   }
 
   clear(): void {
+    this.escape?.dispose();
+    this.escape = undefined;
     if (this.volume) this.volume.lights.length = 0;
     this.enabled = false;
     this.transform.x = Number.MAX_SAFE_INTEGER;
@@ -87,7 +91,7 @@ export class LocalLightGrid {
     this.map.needsUpdate = true;
   }
 
-  bind(runtime: ResidentFloorRuntime, mood: DungeonMoodId): void {
+  bind(runtime: ResidentFloorRuntime, mood: DungeonMoodId, dungeon: DungeonData, tile: number): void {
     this.clear();
     this.enabled = true;
     this.mood = mood;
@@ -99,6 +103,7 @@ export class LocalLightGrid {
       this.sources.push(o);
     });
     runtime.root.add(...this.pool);
+    this.escape = new EscapeLight(dungeon, tile, SIZE, STEP, runtime.root);
   }
 
   /** Reuse the occluded spill map for mist. The grid is in linear RGB. */
@@ -472,18 +477,29 @@ export class LocalLightGrid {
     const lead = camera && this.mood === "backrooms" ? tile : 0;
     const left = Math.floor((viewer.x + lead * this.gaze.x) / STEP) * STEP - EXTENT / 2;
     const top = Math.floor((viewer.z + lead * this.gaze.z) / STEP) * STEP - EXTENT / 2;
-    if (this.transform.x !== left || this.transform.y !== top) {
+    const moved = this.transform.x !== left || this.transform.y !== top;
+    if (moved) {
       this.transform.set(left, top, 1 / EXTENT);
       this.rebuildMask(dungeon, tile);
     }
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
+    this.escape?.update(gate, viewer, time, reduced, moved, this.transform, this.data);
     const reflective = surfaceResponse[this.mood].gain > 0;
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     const air = this.volume;
     air?.begin(this.mood, reduced ? 0 : time);
+    if (this.escape?.flash) {
+      const { crest, tint, flash } = this.escape;
+      const distance = Math.hypot(crest.x - viewer.x, crest.z - viewer.z);
+      if (distance < 16 && hasGridLineOfSight(dungeon, viewer, crest, tile)) {
+        this.color.copy(tint);
+        air?.add(crest, tint, 0.42 * flash, 1.24, 0, 1.52);
+        this.local(crest, 8 * flash, distance, 1.95);
+      }
+    }
     let nearestGrate = 16,
       nearestDoor = 12;
     if (mirrorRemaining > 0) {
