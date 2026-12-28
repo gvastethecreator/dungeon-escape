@@ -1,3 +1,4 @@
+import { ContactDust } from "./ContactDust";
 import { markDrawnRange } from "./DrawRange";
 import { Flight, type Support } from "./ImpactReceivers";
 import * as THREE from "three";
@@ -555,6 +556,8 @@ export class ShotgunBlastVfx {
     return bit;
   }
 
+  readonly contacts = new ContactDust(this.emit.bind(this));
+
   private stoneChip(
     p: Point,
     speed: Point,
@@ -773,10 +776,17 @@ export class ShotgunBlastVfx {
         position.set(eye.x + side * x + d * z, slab + 0.08, eye.z + side * z - d * x);
         normal.set(x * side * 4 + z * 4, 1 + Math.random() * (water ? 3 : 2), z * side * 4 - x * 4);
         if (!water && i < 2) {
-          normal.y *= 0.57;
-          this.emit("dust", position, normal, 0.27 + Math.random() * 0.15, 0xc7a681, 0.36);
+          normal.y *= 0.85;
+          this.emit(
+            "dust",
+            position,
+            normal,
+            0.45 + Math.random() * 0.24,
+            floor === "moss" ? 0x919863 : 0xe1c094,
+            0.32 + Math.random() * 0.15,
+          );
         } else if (!water && (metal || i === 3))
-          this.emit("ember", position, normal, 0.006, 0xffbd66, 0.16);
+          this.emit("ember", position, normal, 0.009, 0xffbd66, 0.22);
         else
           this.emit(
             "chip",

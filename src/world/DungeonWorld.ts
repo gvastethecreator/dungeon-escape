@@ -1,7 +1,7 @@
 import type { GateRhythm } from "./GateRhythm";
 import { blockedAtHole } from "./LightOcclusion";
 import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
-import type { ControllerState } from "../player/FirstPersonController";
+import type { ControllerState, ControllerUpdate } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
@@ -2168,6 +2168,25 @@ export class DungeonWorld {
         force,
         from,
       );
+  }
+
+  contactEffects(player: ControllerState, result: ControllerUpdate, dt: number, floor: string) {
+    const fx = this.shotgunBlastVfx;
+    if (
+      fx &&
+      this.shotRoom &&
+      fx.contacts.update(
+        player,
+        result,
+        dt,
+        this.shotRoom,
+        this.isShotgunEquipped,
+        this.reducedMotion,
+        floor,
+        this.crouchOffset,
+      )
+    )
+      fx.root.visible = true;
   }
 
   slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {
