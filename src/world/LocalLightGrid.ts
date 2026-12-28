@@ -1,4 +1,4 @@
-import { CHEST_REVEAL_SECONDS } from "./ChestPresentation";
+import { chestLight, CHEST_REVEAL_SECONDS } from "./ChestPresentation";
 import { lightForPickup } from "./PickupLight";
 import type { LightVolume } from "../systems/LightVolume";
 import { surfaceResponse } from "../systems/SurfaceResponse";
@@ -691,15 +691,19 @@ export class LocalLightGrid {
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      if (distance > 11) continue;
-      const reach = 1 - THREE.MathUtils.smoothstep(distance, 3, 11);
-      this.color.setHex(profile.shaft);
-      this.spill(dungeon, tile, p, 2.65, 1.9 * reach);
+      if (distance >= 17) continue;
+      const reach = 1 - THREE.MathUtils.smoothstep(distance, 12, 17);
+      this.color.setHex(chestLight(chest));
+      // The compact pool stays on the wood even if a nearer fire wins the slot.
+      this.spill(dungeon, tile, p, 2.15, 6.8 * reach, 1.65);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        // Pick out the curve of the lid even from the unmarked back.
+        // Rake the facing side as well as the curve of the lid.
         this.position.copy(p);
-        this.position.y += 1.35;
-        this.local(this.position, 0.32 * reach, distance);
+        const offset = 0.53 / Math.max(1, distance);
+        this.position.x += (viewer.x - p.x) * offset;
+        this.position.z += (viewer.z - p.z) * offset;
+        this.position.y += 0.95;
+        this.local(this.position, 2.15 * reach, distance);
       }
     }
     // Short, occluded pools reuse the surface grid and the existing light budget.
@@ -1070,7 +1074,17 @@ export class LocalLightGrid {
         gatePosition,
         camera,
       );
-    life?.update(viewer, time, reduced, frozen, torch, camera, runtime.root.position.y, this);
+    life?.update(
+      viewer,
+      time,
+      reduced,
+      frozen,
+      torch,
+      camera,
+      runtime.root.position.y,
+      this,
+      runtime.chests,
+    );
     this.map.needsUpdate = true;
   }
 }

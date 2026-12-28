@@ -1,5 +1,7 @@
 import { roomLight } from "../systems/LivingLight";
 import { RoomMotes } from "./RoomMotes";
+import { chestLight } from "./ChestPresentation";
+import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { grateSparks } from "./PassageLights";
 import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
@@ -104,6 +106,7 @@ export class RoomLife {
   private readonly color = new THREE.Color();
   private coals?: ReturnType<typeof coalBed>;
   private last = -1;
+  private ambientCount = 0;
   private impulse = 0;
   private readonly beamReactions = new Map<THREE.Object3D, { near: boolean; startled: number }>();
   private lastDrop = -1;
@@ -334,13 +337,19 @@ export class RoomLife {
     camera?: THREE.PerspectiveCamera,
     floorY = 0,
     grid?: LocalLightGrid,
+    chests?: readonly StaticChestActor[],
   ) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if (reduced || frozen) {
       this.impulse = 0;
       this.impact = undefined;
     }
-    if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
+    if (frozen && this.last >= 0 && !reduced) {
+      // A time-freeze reward can be collected while the other flecks are paused.
+      this.mesh.count = this.ambientCount;
+      return;
+    }
+    if (tick === this.last) return;
     const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
     const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
     this.lastX = viewer.x;
@@ -588,9 +597,42 @@ export class RoomLife {
           this.drift(x, z, u, t - state.startled);
       }
     this.motes.end();
+    this.ambientCount = mesh.count;
+    this.moving = false;
+    if (!reduced && !frozen && chests) this.chestSparks(chests, t);
     if (mesh.count) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
+    }
+  }
+
+  private chestSparks(chests: readonly StaticChestActor[], time: number) {
+    for (const chest of chests) {
+      if (chest.opened) continue;
+      const { x, z } = chest.root.position;
+      const distance = Math.hypot(this.eye.x - x, this.eye.z - z);
+      if (distance >= 14) continue;
+      const tint = chestLight(chest);
+      const scale = (1 + 0.8 * smooth(distance, 3, 10)) * (1 - smooth(distance, 11, 14));
+      for (let i = 0; i < 7; i++) {
+        const phase = i * 2.4 + x + z;
+        const age = (time * (0.32 + 0.055 * (i % 3)) + i * 0.618 + Math.abs(x * 0.17)) % 1;
+        const glint = Math.max(0, sin(phase + age * 10)) ** 6;
+        const r = scale * (0.009 + 0.009 * glint) * sin(age * Math.PI);
+        this.fleck(
+          x + 0.37 * cos(phase + age * 0.65),
+          0.46 + age * (0.55 + 0.16 * cos(phase)),
+          z + 0.29 * sin(phase + age),
+          r,
+          r * (1.2 + glint),
+          r,
+          tint,
+          phase,
+          0.22,
+          1.9 + 4 * glint,
+          true,
+        );
+      }
     }
   }
 
