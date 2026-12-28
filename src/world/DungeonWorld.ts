@@ -1798,8 +1798,12 @@ export class DungeonWorld {
       hits += 1;
     }
     for (const a of runtime.actors) {
+      if (a.defeated) {
+        response(a).death.sharePulse(hits);
+        continue;
+      }
       const d = a.position.distanceTo(localOrigin);
-      if (!a.defeated && d < 12) response(a).start("flinch", localOrigin, 0.045 * d, 0.76);
+      if (d < 12) response(a).start("flinch", localOrigin, 0.045 * d, 0.76);
     }
     return hits;
   }

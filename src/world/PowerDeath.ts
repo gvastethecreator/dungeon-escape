@@ -9,6 +9,7 @@ const axis = new THREE.Vector3(),
   normal = new THREE.Vector3(),
   point = new THREE.Vector3();
 const ease = THREE.MathUtils.smoothstep;
+const crowdSize = 12;
 
 // Capture the rendered instance before defeat zeroes its scale. A pyre takes
 // the airborne pose, not the position at which the phoenix wave found it.
@@ -21,7 +22,8 @@ export class PowerDeath {
   ceiling = 0;
   reach = 0;
   force = 1;
-  volume = 1;
+  private volume = 1;
+  crowd = false;
   age = -1;
   light = 0;
 
@@ -37,6 +39,7 @@ export class PowerDeath {
     this.age = -1;
     this.force = Math.min(1.65, 1 + rank * 0.09 + (a.pursuer || a.baseScale.y > 2 ? 0.24 : 0));
     // Keep a single victim drenched, but share the droplet pool in a chain reaction.
+    this.crowd = rank >= crowdSize;
     this.volume = 1 / (1 + Math.max(0, rank - 2) * 0.32);
     this.center.setFromMatrixPosition(this.pose);
     axis.set(fx.dx, 0, fx.dz);
@@ -44,6 +47,14 @@ export class PowerDeath {
     point.y += room.floor ?? 0;
     const limit = Math.min(3.6, shotSurface(room, point, axis, 3.6, normal));
     this.reach = Math.max(0, shotScenery(room, point, axis, limit, normal) - 0.16);
+  }
+
+  sharePulse(hits: number) {
+    if (hits < crowdSize || this.cause !== "blast" || this.age !== -1) return;
+    // A large pulse shares the same spray pool as the shotgun. Give every
+    // victim a jet, including the last one to break in a packed room.
+    this.crowd = true;
+    this.volume = Math.min(this.volume, 4 / hits);
   }
 
   update(fx: CreatureReaction, world: DungeonWorld) {
@@ -74,7 +85,7 @@ export class PowerDeath {
       );
     }
     const second = hit + (cut ? 0.11 : 0.18) + 0.055 * fx.variation;
-    if (last < second && t >= second) {
+    if (!this.crowd && last < second && t >= second) {
       const side = cut ? -fx.sign * 1.72 : fx.sign * 0.62;
       axis.set(fx.dx + side * fx.dz, fire ? 1.1 : -0.55, fx.dz - side * fx.dx);
       point

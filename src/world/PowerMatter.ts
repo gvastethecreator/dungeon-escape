@@ -870,9 +870,10 @@ export class PowerMatter {
         const fade = 1 - smoothstep(0.04, 0.43, t);
         let px = fx.contact.x - fx.dx * fx.distance;
         let pz = fx.contact.z - fx.dz * fx.distance;
-        const step = fx.distance / 18;
-        for (let j = 1; j <= 18 && (j - 1) * step < reach; j++) {
-          const left = (18 - j) * step;
+        const bends = fx.death.crowd ? 5 : 18;
+        const step = fx.distance / bends;
+        for (let j = 1; j <= bends && (j - 1) * step < reach; j++) {
+          const left = (bends - j) * step;
           const off = (noise(j + a.phase) - 0.5) * Math.min(0.16, left);
           const fraction = Math.min(1, (reach - (j - 1) * step) / step);
           const x = px + (fx.contact.x - fx.dx * left + fx.dz * off - px) * fraction;
@@ -978,7 +979,7 @@ export class PowerMatter {
       }
       if (fire && t > 1.61) continue;
       const sand = !fire && !blast;
-      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
+      const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : fx.death.crowd ? 5 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
           q = noise(seed),

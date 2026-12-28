@@ -29,7 +29,9 @@ function fracture(cols: number, rows: number, slash = 0) {
   });
 }
 const cuts = [fracture(1, 3, -1), fracture(1, 3, 1)] as const;
-const shock = fracture(5, 4),
+const hold = fracture(1, 1),
+  cluster = fracture(3, 3),
+  shock = fracture(5, 4),
   pyre = fracture(8, 3),
   ice = fracture(6, 4);
 const perPiece = 6;
@@ -82,7 +84,11 @@ export class SpriteFragments {
     if (!d.cause || t > 1.32) return;
     const fire = d.cause === "fire",
       cut = d.cause === "brand";
-    const tiles = cut ? cuts[fx.sign > 0 ? 1 : 0] : d.ice ? ice : fire ? pyre : shock;
+    let tiles = shock;
+    if (d.crowd) tiles = t < -0.03 ? hold : cluster;
+    else if (cut) tiles = cuts[fx.sign > 0 ? 1 : 0];
+    else if (d.ice) tiles = ice;
+    else if (fire) tiles = pyre;
     const m = d.pose.elements,
       frame = d.frame;
     const motion = reduced ? 0.24 : 1;
