@@ -24,7 +24,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   iron: 1.09,
   molten: 1.23,
   obsidian: 0.84,
-  sunken: 1.05,
+  sunken: 0.72,
   verdant: 1.12,
 };
 const WALL_NORMAL_SCALE = new THREE.Vector2(0.55, 0.55);

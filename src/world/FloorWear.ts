@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { floodPaving, waterGrain } from "./SunkenDetail";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
@@ -88,7 +89,7 @@ const finishes: Record<
     polish: 0.055,
     stretch: 1.21,
   },
-  sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
+  sunken: { stain: [0.52, 0.68, 0.31], relief: 1.6, moisture: 1, polish: 0.19, stretch: 2.4 },
   verdant: {
     stain: [0.53, 0.97, 0.24],
     relief: 1.22,
@@ -111,6 +112,7 @@ export class FloorWear {
   private readonly baked = gritTexture();
   readonly grain = this.baked.texture;
   private readonly grit = this.baked.pixels;
+  private water?: Uint8Array;
   private paving?: Uint8Array;
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
@@ -124,7 +126,9 @@ export class FloorWear {
     const surface =
       mood === "molten"
         ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
-        : this.grit;
+        : mood === "sunken"
+          ? (this.water ??= waterGrain(this.grit, this.grain.image.width))
+          : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
       this.grain.needsUpdate = true;
@@ -218,6 +222,7 @@ export class FloorWear {
       if (lava) stamp(0, X(cell), Z(cell), half * 0.87, half * 0.87, 0.88);
       else stamp(2, X(cell), Z(cell), half, half, 1.16);
     }
+    if (mood === "sunken") floodPaving(pixels, runtime.ambientBeams, stamp);
     this.mask.needsUpdate = true;
   }
 

@@ -5,13 +5,13 @@ import { bevelBoxGeometry } from "./ObjectGeometryKit";
 
 // Cut the blocks along the radii of a segmental arch. The neck stays
 // above the tallest walking sprite even in the single-cell channels.
-function voussoir(radius: number, count: number) {
+function voussoir(radius: number, rise: number, count: number, index: number) {
   const block = bevelBoxGeometry([1, 0.36, 0.5], 0.026);
   const p = block.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
-    const a = ((p.getX(i) * Math.PI) / count) * 0.982;
-    const r = radius + p.getY(i);
-    p.setXYZ(i, Math.sin(a) * r, Math.cos(a) * r - radius + 0.26, p.getZ(i));
+    const a = Math.PI * ((index + 0.5 + p.getX(i) * 0.982) / count - 0.5);
+    const h = p.getY(i);
+    p.setXYZ(i, Math.sin(a) * (radius + h), Math.cos(a) * (rise + h), p.getZ(i));
   }
   block.computeVertexNormals();
   block.computeBoundingBox();
@@ -46,40 +46,41 @@ export function sunkenArches(v: ColdVault) {
     const rise = Math.min(1.86, radius);
     const spring = 3.98 - rise;
     const count = 7 + 4 * (a + b);
-    let block = pieces.get(count);
-    if (!block) {
-      block = voussoir(radius, count);
-      pieces.set(count, block);
-    }
     placed.add(y * g.width + x);
     // Scale the upper curve about the spring line on broad openings.
     v.at(p.x + shift * dz, p.z - shift * dx, Math.atan2(-dx, -dz));
     for (const s of [-1, 1]) {
       const side = radius * s;
-      v.piece(stone, 0x749e78, side, 0, 0, 0.54, 0.58, 0.76);
+      v.piece(stone, 0x789a83, side, 0, 0, 0.54, 0.58, 0.76);
       for (let i = 0; i < 3; i++) {
         const h = (spring - 0.72) / 3;
-        v.piece(stone, i === 1 ? 0x87b5bc : 0x96c4c8, side, 0.58 + i * h, 0, 0.38, h, 0.51);
+        v.piece(stone, i === 1 ? 0x739fac : 0x8bc1d1, side, 0.58 + i * h, 0, 0.38, h, 0.51);
       }
       v.piece(stone, 0xacd7d4, side, spring - 0.14, 0, 0.52, 0.22, 0.69);
     }
     for (let i = 0; i < count; i++) {
-      const angle = Math.PI * ((i + 0.5) / count - 0.5);
-      const x = radius * Math.sin(angle),
-        y = rise * Math.cos(angle);
-      const roll = -Math.atan2(rise * Math.sin(angle), radius * Math.cos(angle));
+      const key = count * 16 + i;
+      let block = pieces.get(key);
+      if (!block) {
+        block = voussoir(radius, rise, count, i);
+        pieces.set(key, block);
+      }
       v.piece(
         block,
-        i % 3 === 0 ? 0x91b9bc : 0xafdada,
-        x + 0.26 * Math.sin(roll),
-        spring + y - 0.26 * Math.cos(roll),
+        i % 3 === 0 ? 0x8ddce6 : 0x99e5fc,
         0,
-        Math.hypot(Math.cos(angle), (rise / radius) * Math.sin(angle)),
+        spring,
+        0,
+        1,
         1,
         i === (count - 1) / 2 ? 1.18 : 1,
-        roll,
       );
     }
+    if (end) {
+      // The open side of the gate throws light back through the throat.
+      // Rim sources stay visible beyond the range of the near drips.
+      v.life.rim(p.x + dx * tile, p.z + dz * tile, Math.atan2(dx, dz));
+    } else if (roomId === g.entranceRoomId) v.light(0, spring + 0.28, 1.61, 13);
     v.finish();
   }
   for (const block of pieces.values()) block.dispose();

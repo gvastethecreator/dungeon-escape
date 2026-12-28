@@ -2,13 +2,13 @@ import * as THREE from "three";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
-
+import { splitOak } from "./SunkenDetail";
 import { sunkenArches } from "./SunkenArches";
 
 const oak = 0xd79567,
-  wet = 0x945f42,
-  band = 0x758490,
-  bolt = 0xffd5a9;
+  wet = 0xb6794d,
+  band = 0x686c74,
+  bolt = 0xffe8c8;
 
 export function sluices(
   v: ColdVault,
@@ -22,7 +22,8 @@ export function sluices(
     for (let i = 0; i < color.count; i++) {
       const ny = normal.getY(i);
       const edge = 4 * ny * ny * (1 - ny * ny);
-      const bounce = (3.25 - ny * 0.93 + edge * 8.6) * (color.getZ(i) > 0.41 ? 2 : 1);
+      const cool = color.getZ(i) > color.getX(i) * 1.18;
+      const bounce = (3.45 - ny * 0.93 + edge * 6.6) * (cool ? 3.5 : 1);
       color.setXYZ(
         i,
         color.getX(i) * bounce * 2.15,
@@ -52,17 +53,18 @@ export function sluices(
       g.computeBoundingBox();
       stock.set(key, g);
     }
-    v.piece(
-      g,
-      tint,
-      x + Math.sin(angle) * h * 0.5,
-      y - Math.cos(angle) * h * 0.5,
-      z,
-      1,
-      1,
-      1,
-      angle,
-    );
+    const px = x + Math.sin(angle) * h * 0.5,
+      py = y - Math.cos(angle) * h * 0.5;
+    if ((tint === oak || tint === wet) && Math.max(w, h) > 1.2 && d < 0.6) {
+      const id = "grain" + key;
+      let lines = stock.get(id);
+      if (!lines) {
+        lines = splitOak(w, h, d);
+        stock.set(id, lines);
+      }
+      v.piece(lines, 0xc78c60, px, py, z, 1, 1, 1, angle);
+    }
+    v.piece(g, tint, px, py, z, 1, 1, 1, angle);
   }
   const stud = new THREE.CylinderGeometry(0.79, 1, 1, 8).rotateX(Math.PI / 2).translate(0, 1, 0);
   stud.computeBoundingBox();
@@ -72,17 +74,17 @@ export function sluices(
   const frond = new THREE.ConeGeometry(1, 1, 4).rotateZ(Math.PI).translate(0, 0.5, 0);
   frond.computeBoundingBox();
   function weed(x: number, y: number, z: number, width: number, height: number, seed: number) {
-    const count = Math.ceil(width * 25);
+    const count = Math.ceil(width * 24);
     for (let i = 0; i < count; i++) {
       const f = i / count;
-      const h = height * (0.2 + 0.8 * Math.sin(i * 5.9 + seed) ** 4);
-      const r = 0.021 + 0.016 * Math.sin(i * 3.7 + seed);
+      const h = height * (0.12 + 0.88 * Math.sin(i * 4.26 + seed) ** 4);
+      const r = 0.016 + 0.013 * Math.sin(i * 3.7 + seed);
       v.piece(
         frond,
-        i % 3 ? 0xc6bd38 : 0x748634,
+        i % 3 ? 0xb5b041 : 0x596022,
         x + width * (f - 0.5),
         y - h,
-        z,
+        z + 0.011 * Math.sin(seed + i),
         r,
         h,
         r,
@@ -90,9 +92,56 @@ export function sluices(
       );
     }
   }
-  sunkenArches(v);
-  const link = new THREE.TorusGeometry(0.052, 0.012, 5, 10).translate(0, 0.07, 0);
+  const link = new THREE.TorusGeometry(0.041, 0.012, 5, 10).translate(0, 0.07, 0);
   link.computeBoundingBox();
+  // Tide wrack hangs from the horizontal mortar beds. Run it around
+  // the returns of the sluice, stopping at the next open tile.
+  const mat = new THREE.IcosahedronGeometry(1, 0).translate(0, 1, 0);
+  mat.computeBoundingBox();
+  function moss(x: number, y: number, z: number, length: number, seed: number) {
+    for (let i = 0; i < length * 11; i++) {
+      const wave = Math.sin(seed + i * 1.37);
+      const h = 0.014 + 0.027 * (wave + 1);
+      v.piece(
+        mat,
+        i % 2 ? 0x7e791c : 0x92952a,
+        x - length / 2 + i * 0.09,
+        y - h + 0.026 * wave,
+        z + 0.037 * wave,
+        0.093,
+        h,
+        0.037,
+      );
+    }
+    weed(x, y, z + 0.024, length, 0.29, seed);
+  }
+  const { dungeon, tile } = v;
+  for (const { cell, outDx: dx, outDy: dz, roomId } of dungeon.topology?.doorways ?? []) {
+    const entry = roomId === dungeon.entranceRoomId;
+    if (!entry && roomId !== dungeon.exitRoomId && (cell.x + cell.y) % 3) continue;
+    for (const s of [-1, 1]) {
+      const ux = s * dz,
+        uz = -s * dx;
+      let n = 0;
+      while (n < 3 && dungeon.grid[cell.y + uz * (n + 1)]?.[cell.x + ux * (n + 1)]) n++;
+      if (n === 3) continue;
+      const p = gridToWorld(dungeon, { x: cell.x + ux * n, y: cell.y + uz * n }, tile);
+      v.at(p.x + (ux * tile) / 2, p.z + (uz * tile) / 2, Math.atan2(-ux, -uz));
+      const seed = p.x + p.z;
+      moss(0, 0.67, 0.003, 2.25, seed);
+      if (entry) {
+        moss(s * 0.37, 1.72, 0.013, 0.9, seed + 1);
+        moss(-s * 0.16, 2.61, 0.009, 0.94, seed - 1);
+      }
+      if (s < 0) {
+        timber(0.12, 1.02, 0.077, 0.136, 0.25, 0.13, wet);
+        pin(0.12, 1, 0.168, 0.043, 0.128);
+        v.piece(link, 0xaf8768, 0.12, 0.715, 0.193, 2.61, 2.61, 2.61);
+      }
+      v.finish();
+    }
+  }
+  sunkenArches(v);
   v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
@@ -115,16 +164,38 @@ export function sluices(
       }
     }
     for (const s of [-1, 1]) {
-      const x = s * (half - 0.036);
+      const x = s * (half - 0.095);
       timber(x, 2.47, 0.036, 0.36, 3.89, 0.38, wet);
-      timber(x, 0.34, 0.04, 0.54, 0.68, 0.63, 0x7e965c);
-      timber(x, 0.78, 0.04, 0.45, 0.23, 0.5, 0xadc37e);
-      weed(x, 0.69, 0.35, 0.53, 0.28, phase + s);
+      timber(x, 0.34, 0.04, 0.4, 0.68, 0.63, 0x5d6a49);
+      timber(x, 0.78, 0.04, 0.39, 0.23, 0.5, 0x74834a);
+      moss(x, 0.66, 0.35, 0.4, phase + s);
+      moss(x, 0.88, 0.28, 0.39, phase - s);
+      if (entry && s > 0 && half > 2.5) {
+        // Split boards caught on the pier. Their submerged ends and
+        // stones stay below a step on the open side of the foundation.
+        for (let i = 0; i < 6; i++) {
+          const t = i * 2.37;
+          v.piece(
+            mat,
+            i % 2 ? 0x728275 : 0x8e8548,
+            x - 0.39 + 0.29 * Math.sin(t),
+            -0.045,
+            0.48 + 0.24 * Math.cos(t),
+            0.26,
+            0.104,
+            0.21,
+            0,
+            t,
+          );
+        }
+        timber(x - 0.62, 0.17, 0.36, 1.32, 0.09, 0.15, oak, 0.26);
+        timber(x - 0.35, 0.34, 0.31, 0.84, 0.117, 0.13, wet, 0.96);
+      }
       for (const y of [1.89, top, 4.26]) {
-        timber(x, y, 0.09, 0.46, y === 1.89 ? 0.19 : 0.37, 0.54, band);
-        for (const offset of [-0.109, 0.109]) {
-          pin(x + offset, y, 0.375, 0.049);
-          pin(x + offset, y, -0.19, 0.049);
+        timber(x, y, 0.09, 0.4, y === 1.89 ? 0.19 : 0.37, 0.54, band);
+        for (const offset of [-0.13, 0.052]) {
+          pin(x + offset * s, y, 0.375, 0.052);
+          pin(x + offset * s, y, -0.19, 0.052);
         }
       }
       if (half > 1.5) {
@@ -151,31 +222,33 @@ export function sluices(
       }
     }
     if (entry && half > 2.6) {
-      weed(-1.43, top - 0.11, 0.302, 0.93, 0.27, phase);
+      moss(-1.43, top - 0.135, 0.299, 0.93, phase);
       for (const x of [1.27, 2.89]) {
         timber(x, top, 0.312, 0.19, 0.21, 0.086, band);
         pin(x, top, 0.39, 0.053, 0.11);
       }
       // Alternate the planes of consecutive links along the slack chain.
-      for (let i = 0; i <= 24; i++) {
-        const t = i / 12 - 1,
-          a = Math.atan(1.78 * t);
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 10 - 1,
+          t = u * (1.32 - 0.32 * u * u),
+          a = Math.atan(1.78 * t),
+          pitch = i % 2 ? 1.15 : 0.17;
         v.piece(
           link,
           0xf6b58a,
           2.08 + 0.81 * t + 0.07 * Math.sin(a),
-          top - 0.72 * (1 - t * t) - 0.07 * Math.cos(a),
-          0.441,
-          1.4,
+          top - 0.72 * (1 - t * t) - 0.07 * Math.cos(a) * Math.cos(pitch),
+          0.441 - 0.07 * Math.cos(a) * Math.sin(pitch),
+          1.68,
           1,
           1,
           a,
           0,
-          i % 2 ? 1.14 : 0.17,
+          pitch,
         );
       }
     }
-    v.light(0.49 * side, top - 0.24, 0.28, entry ? 14 : 9);
+    v.light(0.49 * side, top - 0.24, 0.44, entry ? 14 : 9);
   });
   // Recessed raceways may have no landing wall wide enough for a wheel.
   // Carry its axle directly on the forward sluice, clear of the passage.
@@ -193,7 +266,7 @@ export function sluices(
       z = p.z + dz * v.tile * 0.5;
     v.at(x, z, yaw);
     timber(0, 3.78, 0.25, 0.33, 1.31, 0.39, wet);
-    pin(0, 3.38, 0.48, 0.238, 0.36, band);
+    pin(0, 3.38, 0.48, 0.18, 0.22, wet);
     v.finish();
     v.at(x - dx * 0.56, z - dz * 0.56, yaw, 2.23, 0.585);
     const y = 2.03;
@@ -207,7 +280,7 @@ export function sluices(
         pin(c * 1.33, y + s * 1.33, 0.189, 0.073);
       }
       // Broken buckets expose the second hoop and the drowned axle.
-      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.193, 0.115, oak, t);
+      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.222, 0.115, oak, t);
       timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
       if (i === 9 || i === 10 || i === 15) continue;
       timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
@@ -216,11 +289,11 @@ export function sluices(
     pin(0, y, 0.082, 0.41, 0.157, wet);
     pin(0, y, 0.17, 0.32, 0.096, band);
     pin(0, y, 0.222, 0.225, 0.11, oak);
-    pin(0, y, 0.302, 0.119, 0.085);
+    pin(0, y, 0.302, 0.119, 0.085, 0xa3bbad);
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
     weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
-    v.light(-0.72, 1.34, 1.12, 19);
+    v.light(-0.72, 1.34, 0.34, 17);
     v.finish();
   }
   // Set the lifting gear on the short span. Keep the key's shaft free
@@ -308,6 +381,7 @@ export function sluices(
   });
   for (const g of stock.values()) g.dispose();
   frond.dispose();
+  mat.dispose();
   stud.dispose();
   link.dispose();
 }
