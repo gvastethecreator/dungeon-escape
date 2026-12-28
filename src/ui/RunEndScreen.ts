@@ -19,7 +19,7 @@ import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
-import { getBiomeIdentity, type BiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -219,6 +219,9 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function showEndOverlay(mode: "dead" | "won", freshDeath = false): void {
     elements.shell.dataset.mode = mode;
+    elements.endHome.textContent = mapLanguage === "es" ? "Menú principal" : "Main menu";
+    elements.endHome.title =
+      mapLanguage === "es" ? "Volver al menú principal" : "Return to the main menu";
     controller.setEnabled(false);
     if (!freshDeath) controller.releasePointerLock();
     // A restored finished run remains useful context in editor/debug, but its

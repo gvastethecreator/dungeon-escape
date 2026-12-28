@@ -1,3 +1,4 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
 import { Heart } from "./Heart";
 
@@ -30,5 +31,7 @@ export function showResolve(resolve: number): void {
   display.classList.toggle("is-low", health <= 30);
   const value = Math.ceil(health);
   display.setAttribute("aria-valuenow", String(value));
-  display.setAttribute("aria-valuetext", value + " health");
+  const es = mapLanguage === "es";
+  display.setAttribute("aria-label", es ? "Salud" : "Health");
+  display.setAttribute("aria-valuetext", value + (es ? " de salud" : " health"));
 }

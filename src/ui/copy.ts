@@ -139,14 +139,24 @@ export const COPY = {
     winTitle: "You escaped the dungeon",
     winLead: "All four keys are bound. The exit is open.",
     winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
-    loseKicker: "The dungeon keeps its dead",
-    loseTitle: "You Died",
+    get loseKicker() {
+      return mapLanguage === "es"
+        ? "La mazmorra se queda con sus muertos"
+        : "The dungeon keeps its dead";
+    },
+    get loseTitle() {
+      return mapLanguage === "es" ? "Moriste" : "You Died";
+    },
     loseProgress: (keys: number, total: number, totalSec: number) =>
-      `${keys}/${total} keys · ${formatTime(totalSec)}`,
-    retry: "Try again",
+      `${keys}/${total} ${mapLanguage === "es" ? "llaves" : "keys"} · ${formatTime(totalSec)}`,
+    get retry() {
+      return mapLanguage === "es" ? "Reintentar" : "Try again";
+    },
     replay: "Play again",
     editor: "Back to editor",
-    newDungeon: "New dungeon",
+    get newDungeon() {
+      return mapLanguage === "es" ? "Nueva mazmorra" : "New dungeon";
+    },
     next: "Another run",
     /** Disabled Next run CTA (final biome, death, or not yet unlocked). */
     nextRun: "Next run",

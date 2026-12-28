@@ -1,3 +1,4 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
 import { input } from "./Controls";
 import { COPY } from "./copy";
@@ -6,9 +7,7 @@ import { COPY } from "./copy";
 export class DeathScreen {
   private reveal: Animation | null = null;
 
-  constructor(private readonly onFinish: () => void) {
-    elements.deathScreen.querySelector("span")!.textContent = COPY.end.loseTitle.toUpperCase();
-  }
+  constructor(private readonly onFinish: () => void) {}
 
   get running(): boolean {
     return this.reveal !== null;
@@ -16,6 +15,8 @@ export class DeathScreen {
 
   start(): void {
     input.setContext({ menuOpen: true, interactionInReach: false });
+    elements.deathScreen.lang = mapLanguage;
+    elements.deathScreen.querySelector("span")!.textContent = COPY.end.loseTitle.toUpperCase();
     elements.deathScreen.hidden = false;
     elements.endOverlay.inert = true;
     this.reveal = elements.endOverlay.animate([{ opacity: 0 }, { opacity: 1 }], {
