@@ -1,4 +1,4 @@
-import { revealHud } from "./VitalsHud";
+import { heart, revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY, lootName } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
@@ -65,6 +65,7 @@ export function showObjectiveBanner(
   }, holdMs);
 }
 
+elements.pickupFeedback.prepend(heart.makePickupIcon());
 let pickupFeedbackAnimation: Animation | null = null;
 
 /** Short line for loot and keys. */
@@ -74,12 +75,8 @@ export function showPickupFeedback(
 ): void {
   const feedback = projectPickupFeedback(flags);
   if (!feedback.keyId) revealHud(elements.playProgress);
-  elements.pickupFeedbackText.textContent = flags.heartFound
-    ? COPY.pickup.abandonedHeart
-    : lootName(feedback.kind, label);
-  elements.pickupFeedbackKicker.textContent = flags.heartFound
-    ? COPY.pickup.permanentHeart
-    : COPY.pickup[feedback.kickerKey];
+  elements.pickupFeedbackText.textContent = lootName(feedback.kind, label);
+  elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
   else delete elements.pickupFeedback.dataset.key;

@@ -22,6 +22,7 @@ import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
 const spanishLoot = {
   flask: "Frasco de sangre",
+  "abandoned-heart": "Corazón abandonado",
   "time-freeze": "Reloj de hielo",
   "luminous-ward": "Bendición del sol",
   "cull-brand": "Espejo agrietado",
@@ -44,6 +45,8 @@ const spanishLoot = {
 } satisfies Record<Exclude<PickupFeedbackKind, "notice" | "key">, string>;
 
 export function lootName(kind: PickupFeedbackKind, label: string) {
+  if (kind === "abandoned-heart")
+    return mapLanguage === "es" ? spanishLoot[kind] : "Abandoned Heart";
   return mapLanguage === "es" && kind !== "notice" && kind !== "key" ? spanishLoot[kind] : label;
 }
 
@@ -89,9 +92,6 @@ export const COPY = {
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
-    get abandonedHeart() {
-      return mapLanguage === "es" ? "Corazón abandonado" : "Abandoned Heart";
-    },
     get permanentHeart() {
       return mapLanguage === "es"
         ? "+1 corazón permanente · Te cura"

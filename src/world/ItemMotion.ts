@@ -121,7 +121,8 @@ export class ItemMotion {
       kind === "shotgun" ||
       !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
-    this.seen.add(kind);
+    // The permanent heart shares the heal effect, but isn't the first blood flask.
+    if (!p?.abandonedHeart) this.seen.add(kind);
     if (p?.keySignal) {
       this.urgency = take.brief ? 1 : 0;
       return;
