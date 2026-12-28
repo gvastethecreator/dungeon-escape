@@ -8,7 +8,7 @@ export function splash(motes: RoomMotes, x: number, z: number, age: number, scal
   for (let i = 0; i < 2; i++) {
     const f = (age - 0.124 * i) / 0.81;
     if (f <= 0 || f >= 1) continue;
-    const r = 0.026 + scale * 0.62 * Math.sqrt(f);
+    const r = 0.026 + scale * 0.47 * Math.sqrt(f);
     motes.add(
       "ripple",
       x,
@@ -66,7 +66,7 @@ export function spillway(
     const a = x + u * Math.cos(yaw),
       b = z - u * Math.sin(yaw);
     if (age < fall) {
-      const width = 0.016 + 0.012 * Math.sin(i * 2.42) ** 2;
+      const width = 0.013 + 0.01 * Math.sin(i * 2.42) ** 2;
       motes.add(
         "drop",
         a,

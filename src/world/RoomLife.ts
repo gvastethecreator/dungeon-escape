@@ -648,7 +648,10 @@ export class RoomLife {
         if (beam.position.y > 3.5) this.dust(x, z, u, alarm, beam.position.y);
         if (this.mood === "obsidian") this.glints(x, z, u, alarm, 7, 1.35);
         if (this.mood === "verdant") fallingLeaves(this.motes, x, z, u, 1);
-        if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
+        if (this.mood === "frost" && dist < 13) {
+          this.rime(x, z, u);
+          if (!beam.userData.leak) flurry(this.motes, x, z, beam.rotation.y, t);
+        }
         if (beam.userData.leak) continue;
         if (this.mood === "sunken") {
           this.drip(x, z, u, t, previous, dist, floorY);
@@ -879,7 +882,7 @@ export class RoomLife {
       // through the same beam before it settles. Fade at both ends.
       const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
       const gain = power * beam * sin(Math.PI * f) * (0.68 + 0.32 * cos(i + clock) ** 2);
-      const size = (this.mood === "frost" ? 0.034 : 0.022) + 0.011 * sin(seed);
+      const size = (this.mood === "frost" ? 0.048 : 0.028) + 0.014 * sin(seed);
       this.motes.add(
         "ember",
         x + 0.29 + dx,

@@ -39,7 +39,7 @@ export function vent(
       facing,
       1.57 + 0.32 * sin(turn),
       steam ? 0xb2cad8 : heat ? 0xff7735 : 0xc58d6b,
-      gain * (steam ? 0.58 : heat ? 0.49 : 0.36),
+      gain * (steam ? 0.72 : heat ? 1 : 0.51),
       0.11 * width,
     );
   }
@@ -50,7 +50,7 @@ export function vent(
     if (age >= 1) continue;
     const drift = angle + age * 2.1 + sin(phase * 2 + angle) * age;
     const reach = scale * ((heat ? 0.37 : 0.081) + age * 0.23);
-    const size = scale * (0.014 + 0.012 * cos(angle) ** 2) * (1 - 0.54 * age);
+    const size = scale * (0.022 + 0.017 * cos(angle) ** 2) * (1 - 0.54 * age);
     motes.add(
       "ember",
       x + reach * cos(drift),
@@ -98,22 +98,22 @@ export function gateDraft(motes: RoomMotes, gate: Group) {
     }
     if (opening < 0.01) continue;
     for (let i = 0; i < 5; i++) {
-      const age = (t - 1.56 - i * 0.066) / (0.86 + 0.05 * sin(i));
+      const age = (t - 1.586 - side * 0.026 - i * 0.066) / (0.86 + 0.07 * sin(i + side));
       if (age <= 0 || age >= 1) continue;
       const r = 0.13 + 0.44 * age;
-      const u = side * (0.28 + i * 0.115 + age * (0.56 + 0.29 * cos(i * 13)));
+      const u = side * (0.11 + i * 0.164 + age * (0.56 + 0.29 * cos(i * 13)));
       const v = 0.13 + age * (2.4 - 0.2 * i - 0.91 * age);
       motes.add(
         "plume",
         x + u * dz + v * dx,
-        0.07 + r * (0.44 + 0.11 * i),
+        0.07 + r * (0.31 + 0.09 * i + 0.14 * sin(i * 2 + side)),
         z - u * dx + v * dz,
         side * r * 1.49,
-        r,
+        r * (0.67 + 0.19 * cos(i + side)),
         yaw,
         1.46 + 0.42 * sin(i + age * 4),
         light,
-        0.63 * smooth(age, 0, 0.2) * (1 - smooth(age, 0.34, 1)),
+        0.22 * smooth(age, 0, 0.2) * (1 - smooth(age, 0.34, 1)),
       );
     }
   }

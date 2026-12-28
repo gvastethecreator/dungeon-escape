@@ -281,7 +281,7 @@ export class LivingGrowth {
     pose.position.set(x, -drop, z);
     pose.updateMatrix();
     this.caps.push(pose.matrix.premultiply(frame));
-    if (radius >= 0.85) this.mature.push(pose.matrix);
+    if (radius >= 0.65) this.mature.push(pose.matrix);
   }
 
   // The entrance opens towards the exit. The crossing roots hang entirely

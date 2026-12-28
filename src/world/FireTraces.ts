@@ -392,6 +392,21 @@ export class FireTraces {
         }
       } else if (p.socket) {
         // The forged grate already has bars. The other outlets need a plate.
+        const wave = Math.sin(time * 2.4 + p.z + Math.sin(time * 3.5 + p.x) * 0.53);
+        motes.add("clinker", p.x, 0.044, p.z, 1.12, 0.79, p.yaw, 0, 0xff6414, 0.88);
+        const pulse = 0.28 * wave;
+        motes.add(
+          "plume",
+          p.x + pulse * Math.cos(p.yaw),
+          0.048,
+          p.z - pulse * Math.sin(p.yaw),
+          0.63,
+          0.73,
+          p.yaw,
+          0,
+          0xff971c,
+          0.74 + 0.17 * wave,
+        );
         if (!reduced) vent(motes, p.x, 0.057, p.z, time, 1.17, "heat");
       } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, gain);
     }

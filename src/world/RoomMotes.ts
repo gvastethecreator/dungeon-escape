@@ -18,9 +18,11 @@ const tile = {
   skylight: 10,
   plume: 11,
   seam: 12,
+  clinker: 20,
 };
 type Kind = keyof typeof tile;
 const size = 96;
+const rows = 6;
 const capacity = 256;
 
 // A floor fracture needs finer detail than airborne motes. Bake the last
@@ -144,7 +146,7 @@ function paintFracture(pixels: Uint8ClampedArray) {
 // Linear masks with a clear gutter. The two lobes of the ripple only pick up
 // the reflected light, leaving the floor visible through the centre.
 function maskPixels() {
-  const pixels = new Uint8ClampedArray(size * size * 20 * 4);
+  const pixels = new Uint8ClampedArray(size * size * 4 * rows * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) * 2) / size - 1,
@@ -174,9 +176,9 @@ function maskPixels() {
       const crest = r + 0.018 * sin(13 * x + 6 * y) + 0.009 * sin(24 * y - 7 * x);
       paint(
         tile.ripple,
-        (1 - smooth(abs(crest - 0.83), 0.011, 0.123)) *
-          (0.18 + 0.82 * (abs(y) / 0.83) ** 2) *
-          (0.63 + 0.37 * sin(19 * x + 7 * y)),
+        (1 - smooth(abs(crest - 0.83), 0.011, 0.104)) *
+          (0.05 + 0.95 * (abs(y) / 0.83) ** 2) *
+          (0.48 + 0.51 * sin(15 * x + 7 * y + sin(11 * y))),
       );
       const vein = abs(y - 0.08 * sin(4 * x));
       const profile = 0.73 * (1 - x * x) + 0.055 * (noise - 0.5);
@@ -234,6 +236,12 @@ function maskPixels() {
       paint(tile.skylight, 1 - smooth(lip, 0.81, 0.91), 0.012 + 0.6 * hole);
       const bed = 1 - smooth(r + 0.15 * sin(17 * x + 4 * y) + 0.13 * sin(12 * y), 0.27, 0.9);
       const flecks = 0.5 + 0.5 * cos(x * 61 + sin(y * 18) * 3) * sin(y * 35 + sin(x * 18) * 2);
+      // Crackled carbon over a hot bed. The iron bars depth-test against
+      // the bed, so light shows only through the gaps in the real grille.
+      const lump =
+        sin(16 * x + 2 * sin(y * 12)) * cos(14 * y + sin(x * 21)) + 0.32 * sin(29 * x + 18 * y);
+      const crack = 1 - smooth(abs(lump) + 0.14 * noise, 0.09, 0.27);
+      paint(tile.clinker, 1, 0.019 + 0.086 * noise + 0.56 * crack + 0.26 * flecks);
       paint(tile.lichen, bed * (0.21 + 0.77 * flecks), 0.09 + noise * 0.14 + 0.76 * flecks ** 4);
     }
   paintFracture(pixels);
@@ -241,7 +249,7 @@ function maskPixels() {
 }
 let atlas: Uint8Array | undefined;
 function masks() {
-  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 5);
+  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * rows);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
@@ -372,6 +380,10 @@ export class RoomMotes {
       // Specular glints follow the source even on a dark, matte floor.
       color.multiplyScalar(1 + 2.7 * smooth(peak, 0, 0.24));
     }
+    if (kind === "plume") color.multiplyScalar(5.6);
+    if (kind === "ice" || kind === "ash" || kind === "leaf") color.multiplyScalar(3.8);
+    if (kind === "ember") color.multiplyScalar(1.85);
+    if (kind === "clinker") color.multiplyScalar(2.5);
     const ca = cos(yaw),
       sa = sin(yaw),
       cp = cos(pitch),
@@ -386,8 +398,8 @@ export class RoomMotes {
       const shade =
         fold === 0 ? 1 : (0.65 + 0.25 * cp + 0.1 * a * sin(pitch + 0.8)) * (a === 0 ? 1 : 0.74);
       this.position.setXYZ(start + k, x + ca * w * a + sa * run, y + h, z - sa * w * a + ca * run);
-      if (kind === "seam") this.uv.setXY(start + k, 0.5 + 0.49 * a, (4 + 0.98 * b) / 5);
-      else this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 5);
+      if (kind === "seam") this.uv.setXY(start + k, 0.5 + 0.49 * a, (4 + 0.98 * b) / rows);
+      else this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / rows);
       this.color.setXYZW(start + k, color.r * shade, color.g * shade, color.b * shade, alpha);
     }
   }

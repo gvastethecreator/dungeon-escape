@@ -20,13 +20,28 @@ export function shedSpores(
     const d2 = (x - viewer.x) ** 2 + (z - viewer.z) ** 2;
     if (d2 > 100) continue;
     const phase = time * (1 + 0.12 * sin(x - z)) + Math.abs(x * 0.63 + z * 0.32);
+    const turn = motes.facing(x, z);
+    const cloud = (phase % 3.82) / 3.82;
+    const r = 0.13 + 0.44 * cloud;
+    motes.add(
+      "plume",
+      x + cloud * 0.3 * sin(phase),
+      y - 0.18 - cloud * 1.43,
+      z + 0.31 * cloud * cos(phase),
+      r,
+      r * 1.36,
+      turn,
+      1.57 + 0.18 * cos(phase),
+      0xc1d93f,
+      0.19 * sin(cloud * Math.PI) ** 2 * Math.min(1, (100 - d2) / 36),
+    );
     for (let j = 0; j < 7; j++) {
       const age = (phase + 0.27 * j) % 3.82;
       if (age > 3.1) continue;
       const a = age * 1.2 + j * 2.4 + 0.43 * sin(age * 3 + j);
       const radius = 0.19 + age * (0.11 + 0.016 * j);
       // Keep the soft core readable under the gills as the cap recedes.
-      const size = (0.036 + 0.012 * cos(j * 3.45)) * (1 + 0.008 * d2);
+      const size = (0.046 + 0.018 * cos(j * 3.45)) * (1 + 0.008 * d2);
       motes.add(
         "ember",
         x + radius * cos(a),
@@ -34,7 +49,7 @@ export function shedSpores(
         z + radius * sin(a),
         size,
         size * 1.27,
-        Math.atan2(viewer.x - x, viewer.z - z),
+        turn,
         Math.PI / 2,
         j % 3 ? 0xd4ed83 : 0xffca73,
         sin((age * Math.PI) / 3.1) * Math.min(1, (100 - d2) / 36),
