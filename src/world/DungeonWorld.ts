@@ -2056,7 +2056,13 @@ export class DungeonWorld {
         continue;
       }
       const floorVisible = this.activeFloorRuntime?.root.visible === true;
-      const key = pickup.kind === "key" ? `key:${pickup.keyId ?? pickup.id}` : pickup.kind;
+      // The loose heart and the glass flask both heal, but they do not
+      // share geometry or shaders. The flask may first appear through the gap.
+      const key = pickup.abandonedHeart
+        ? "abandoned-heart"
+        : pickup.kind === "key"
+          ? `key:${pickup.keyId ?? pickup.id}`
+          : pickup.kind;
       const representative = floorVisible && !warmupRepresentatives.has(key);
       if (representative) warmupRepresentatives.add(key);
       setPickupDormant(pickup.object, !representative);

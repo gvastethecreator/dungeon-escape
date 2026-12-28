@@ -385,7 +385,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
     }
   });
 
-  test("warms one visible pickup representative per shared reward kind", () => {
+  test("warms one representative per pickup model, including both healing models", () => {
     const restoreDocument = installCanvasDocument();
     const world = createWorld();
     try {
@@ -406,8 +406,15 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
 
       world.setPickupEffectsWarmupVisible(true);
       const representatives = handles.pickups.filter((pickup) => hasVisibleMesh(pickup.object));
+      const healing = representatives.filter((p) => p.kind === "resolve");
+      expect(healing.filter((p) => p.abandonedHeart)).toHaveLength(1);
+      expect(healing.filter((p) => !p.abandonedHeart)).toHaveLength(1);
       const keys = representatives.map((pickup) =>
-        pickup.kind === "key" ? `key:${pickup.keyId ?? pickup.id}` : pickup.kind,
+        pickup.abandonedHeart
+          ? "abandoned-heart"
+          : pickup.kind === "key"
+            ? `key:${pickup.keyId ?? pickup.id}`
+            : pickup.kind,
       );
       expect(representatives.length).toBeGreaterThan(0);
       expect(new Set(keys).size).toBe(keys.length);
