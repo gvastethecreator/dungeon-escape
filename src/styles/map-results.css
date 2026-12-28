@@ -12,7 +12,10 @@
     radial-gradient(ellipse at center, #080808de 8%, #080808bf 42%, #07070754 78%, #050505d9),
     var(--art) center / cover,
     #080706;
-  font: clamp(var(--caption), 2.4vh, 28px) / 1.2 var(--font-pixel);
+  --result-step: var(--type-step, 1px);
+  --title-step: var(--display-step, 1px);
+  font: max(var(--result-step), round(clamp(var(--caption), 2.4vh, 28px), var(--result-step))) / 1.2
+    var(--font-pixel);
   text-shadow: 0 3px 5px #000;
 }
 
@@ -28,7 +31,7 @@
   padding: 1em;
 }
 
-.map-results p {
+.map-results > div > p {
   margin: 0;
   color: var(--accent);
   text-transform: uppercase;
@@ -36,7 +39,8 @@
 
 .map-results h1 {
   margin: 0.08em 0 0;
-  font: min(3em, 11vw) / 1.2 var(--font-gothic);
+  font: max(var(--title-step), round(down, min(3em, 11vw), var(--title-step))) / 1.2
+    var(--font-gothic);
 }
 
 .map-results h1::after {
@@ -54,7 +58,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   width: min(34em, 90vw);
-  margin: 1.25em 0 1.5em;
+  margin: 1em 0 1.05em;
   padding-block: 1.15em;
   border-block: var(--hairline);
   background: linear-gradient(90deg, transparent, #060504ab 25% 75%, transparent);
@@ -66,20 +70,32 @@
 
 .map-results dt {
   color: var(--quiet);
-  font-size: 0.89em;
+  font-size: var(--type-body, 0.89em);
 }
 
 .map-results dd {
   margin: 0.16em 0 0;
-  font-size: 1.4em;
+  font-size: round(1.4em, var(--result-step));
 }
 
-.map-results button {
+dialog.map-results:has(.name-pad) {
+  font-size: max(var(--result-step), round(clamp(15px, 2.3vh, 27px), var(--result-step)));
+}
+
+dialog.map-results .end-leaderboard-form label {
+  font-size: inherit;
+}
+
+.map-results > div > button {
   font: inherit;
-  font-size: 1.12em;
+  font-size: var(--type-action, 1.12em);
   min-width: 10em;
   min-height: 2.5em;
   margin-top: 0.55em;
+  &:enabled {
+    --ink: var(--accent);
+    --old-metal: var(--gilding);
+  }
 }
 
 @media (max-width: 640px) {
