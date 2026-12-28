@@ -1281,7 +1281,9 @@ def inputs(src, mood):
     return sheet, relief, marks
 
 
-def build(src, out, mood, preview):
+def build(src, out, mood, preview, models):
+    from biome_models import RIGS, render_mesh
+
     sheet, normal, eyes = inputs(src, mood)
     out.mkdir(exist_ok=True, parents=True)
     review = Image.new("RGB", (8 * 160, 11 * 160), "#383533")
@@ -1297,9 +1299,12 @@ def build(src, out, mood, preview):
         for v, f in (
             poses if preview else [(v, f) for f in range(8) for v in range(1, 8)]
         ):
-            cell, pts = render(
-                mood, i, np.array(tile), next(iter(eyes[name]), None), v, f
-            )
+            if (mood, name) in RIGS:
+                cell, pts = render_mesh(models, mood, name, np.array(tile), v, f)
+            else:
+                cell, pts = render(
+                    mood, i, np.array(tile), next(iter(eyes[name]), None), v, f
+                )
             if (v, f) in poses:
                 review.paste(
                     cell, (160 * (poses.index((v, f)) + 1) + 8, 160 * i + 8), cell
@@ -1360,6 +1365,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("moods", nargs="+")
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--models", type=Path, required=True)
     args = parser.parse_args()
     for mood in args.moods:
-        build(args.source, args.output, mood, args.preview)
+        build(args.source, args.output, mood, args.preview, args.models)
