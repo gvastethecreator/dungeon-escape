@@ -261,11 +261,16 @@ export class ItemMotion {
     if (!reduced) point.addScaledVector(this.up, 0.085 * Math.sin(arrival * Math.PI));
     const angle = Math.atan2(-look.x, -look.z);
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
-    if (!reduced && (!p || !isFlatPickup(body)))
+    if (sun && !reduced) {
+      const turn = ease(t, 0, 0.54);
+      const present = ease(t, 0.54, 1.17);
+      body.rotateY(THREE.MathUtils.lerp(-0.11 + 1.16 * turn - 1.22 * present, 0.22, pull));
+      body.rotateX(-0.39 * turn * (1 - present) * (1 - pull));
+    } else if (!reduced && (!p || !isFlatPickup(body)))
       body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * (sun ? 0.54 - 0.25 * pull : 0.4 * (1 + 0.22 * pull))) / this.height,
+      (distance * half * (sun ? 0.63 - 0.34 * pull : 0.4 * (1 + 0.22 * pull))) / this.height,
       arrival,
     );
     const parent = body.parent;

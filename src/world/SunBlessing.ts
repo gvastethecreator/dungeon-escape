@@ -28,6 +28,7 @@ export class SunBlessing {
   private age = interval;
   private interruptedAt = -1;
   private releaseTime = 0;
+  private azimuth = 0;
   private height = 0;
   private body = 0;
   private warm = false;
@@ -129,6 +130,7 @@ export class SunBlessing {
       return;
     }
     this.position.set(a.position.x, room.floor ?? 0, a.position.z);
+    this.azimuth = Math.atan2(eye.x - this.position.x, eye.z - this.position.z);
     this.height = room.height;
     this.body = a.baseScale.y;
     if (this.age < contact) return;
@@ -160,18 +162,20 @@ export class SunBlessing {
       camera.position.z - this.position.z,
     );
     const strength = end * cancel * (0.3 + 0.7 * fade(distance, 0.35, 2));
-    const drift = reduced ? 0 : t * 4.7;
+    // Fixed at contact so turning the camera cannot drag the shadow.
+    const drift = this.azimuth + (reduced ? 0.83 : 1.28 - 0.56 * fade(t, -0.29, 0.69));
     const after = fade(t, 0.06, 0.85);
     this.light.copy(this.position);
-    this.light.x += 0.88 * Math.cos(drift);
-    this.light.z += 0.88 * Math.sin(drift);
-    this.light.y += Math.min(this.height - 0.12, 2.65) * (1 - 0.8 * after);
+    this.light.x += (1.55 - after * 1.32) * Math.sin(drift);
+    this.light.z += (1.55 - after * 1.32) * Math.cos(drift);
+    this.light.y += Math.min(this.height - 0.12, 2.48) * (1 - 0.76 * after);
     this.radiance =
       strength * charge * (reduced ? 0.38 : 0.38 + flash * 1.37) * (1 - fade(t, 0.19, 1.42));
     this.fire.update(
       t,
       this.height,
       this.body,
+      camera.position,
       flash,
       this.light,
       this.position,
