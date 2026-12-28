@@ -569,6 +569,19 @@ export class GameAudio {
     };
   }
 
+  /** Open the device while the load cover is still up. Playback and asset
+   * decoding still require the player's gesture. */
+  prepareOutput(): void {
+    if (this.disposed || this.context || typeof AudioContext === "undefined") return;
+    try {
+      void this.createGraph()
+        .suspend()
+        .catch(() => {});
+    } catch {
+      // Some browsers require a gesture even for construction. Unlock owns that case.
+    }
+  }
+
   async unlock(): Promise<boolean> {
     if (this.disposed) return false;
     if (!this.context) this.createGraph();
@@ -1101,7 +1114,7 @@ export class GameAudio {
     this.rescueMix = undefined;
   }
 
-  private createGraph(): void {
+  private createGraph() {
     const context = new AudioContext();
     const master = context.createGain();
     const limiter = context.createDynamicsCompressor();
@@ -1138,6 +1151,7 @@ export class GameAudio {
     this.context = context;
     this.master = master;
     this.limiter = limiter;
+    return context;
   }
 
   private startupAssetIds(): readonly AudioAssetId[] {

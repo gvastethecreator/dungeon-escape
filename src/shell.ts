@@ -416,6 +416,7 @@ async function openHall(progress: () => void) {
     document.fonts.ready,
   ]);
   if (!(await passage)) throw new Error("Corridor unavailable");
+  audio.prepareOutput();
   bootFill.style.width = "100%";
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");
