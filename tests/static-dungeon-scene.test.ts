@@ -513,7 +513,7 @@ describe("StaticDungeonScene", () => {
       const luminousRewards = handles.pickups.filter((pickup) => pickup.kind === "luminous-ward");
       expect(luminousRewards.length).toBeGreaterThan(1);
       const luminousGlow = (pickup: (typeof luminousRewards)[number]) =>
-        pickup.object.getObjectByName("Luminous ward pickup halo") as THREE.Mesh;
+        pickup.object.getObjectByName("Sun glint") as THREE.Mesh;
       const firstGlow = luminousGlow(luminousRewards[0]!);
       const secondGlow = luminousGlow(luminousRewards[1]!);
       expect(firstGlow.material).toBe(secondGlow.material);

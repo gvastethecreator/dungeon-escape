@@ -24,7 +24,6 @@ const pickups = {
   "shell-box": lines(47, 1),
   resolve: lines(48, 2),
   "time-freeze": lines(50, 2),
-  "luminous-ward": lines(52, 2),
   "cull-brand": lines(54, 2),
   clarity: lines(56, 2),
   mobility: lines(58, 2),

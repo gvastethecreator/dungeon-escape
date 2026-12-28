@@ -82,7 +82,7 @@ export function planBiomeLootBudget(
   else if (rank <= 2) freePowerCount = 1;
   else freePowerCount = clamp(Math.floor((rank - 1) / 2), 1, 4);
 
-  // Ward from rank 3; clarity from rank 5 — filter after rotation picks.
+  // Sun from rank 3, clarity from rank 5. Filter after rotation picks.
   const rawPowers = pickSupportPowers(freePowerCount, seed, "free-powers");
   const freePowers: FloorFreePowerKind[] = rawPowers.filter((kind) => {
     if (kind === "luminous-ward") return rank >= 3;

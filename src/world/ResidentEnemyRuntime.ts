@@ -127,9 +127,7 @@ export interface ResidentEnemyActivationInput {
   readonly difficulty: number;
   readonly keysFound: number;
   readonly swarmCurseActive: boolean;
-  readonly wardActive: boolean;
   readonly pulseActive: boolean;
-  readonly wardRadius: number;
   readonly pulseRadius: number;
   readonly torchActive: boolean;
   readonly torchRadius: number;
@@ -650,9 +648,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         difficulty,
         keysFound: 0,
         swarmCurseActive: false,
-        wardActive: false,
         pulseActive: false,
-        wardRadius: 0,
         pulseRadius: 0,
         torchActive: false,
         torchRadius: 0,
@@ -754,9 +750,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     );
     const safeSpawnDistance = resolveSafeSpawnDistance({
       base: difficultyState.safeSpawnDistance,
-      wardActive: input.wardActive,
       pulseActive: input.pulseActive,
-      wardRadius: input.wardRadius,
       pulseRadius: input.pulseRadius,
       torchActive: input.torchActive,
       torchRadius: input.torchRadius,

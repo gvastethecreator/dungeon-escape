@@ -50,7 +50,7 @@ export interface AudioAnchor extends AudioPosition {
 }
 
 export interface EnemySound extends AudioAnchor {
-  kind: "impact" | "warning" | "pain" | "death";
+  kind: "impact" | "warning" | "pain" | "death" | "sunlight";
   pursuing?: boolean;
   voice: CreatureVoice;
 }
@@ -626,6 +626,7 @@ export class GameAudio {
       this.play("pickup");
       return;
     }
+    if (pickup.kind === "luminous-ward") void this.ensureAsset("sun-strike");
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
     this.preparePlayerLines(pickup.kind === "shotgun", pickup.kind === "phoenix-egg");
     if (pickup.kind === "key" && pickup.keyId)
@@ -1588,6 +1589,7 @@ export class GameAudio {
   }
 
   playEnemySound(sound: EnemySound): void {
+    if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
     if (sound.kind === "warning") {
       this.playAsset("pursuer", sound);
       return;
@@ -1598,7 +1600,7 @@ export class GameAudio {
     }
     this.playTake(
       sound.voice,
-      sound.kind === "death" ? "death" : "hurt",
+      sound.kind === "death" || sound.kind === "sunlight" ? "death" : "hurt",
       sound,
       sound.pursuing,
       0.52,

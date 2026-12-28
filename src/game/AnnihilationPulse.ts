@@ -5,7 +5,7 @@ export const ANNIHILATION_PULSE_INTERVAL_SECONDS = 2.8;
 export const ANNIHILATION_PULSE_RADIUS = 7.2;
 /** Enemies keep distance from the bearer between pulses. */
 export const ANNIHILATION_PULSE_REPEL_RADIUS = 11.5;
-/** The escape motion is deliberately stronger than the luminous ward. */
+/** Speed multiplier while fleeing the bell. */
 export const ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER = 1.85;
 
 export interface AnnihilationPulseClock {

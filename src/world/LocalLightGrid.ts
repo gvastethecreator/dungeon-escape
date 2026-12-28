@@ -413,6 +413,7 @@ export class LocalLightGrid {
     mirrorRemaining = 0,
     gatePosition: THREE.Vector3Like | null = null,
     camera?: THREE.PerspectiveCamera,
+    sun?: { position: THREE.Vector3; radiance: number } | null,
   ): void {
     if (!this.enabled) return;
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -435,6 +436,14 @@ export class LocalLightGrid {
     air?.begin(this.mood, reduced ? 0 : time);
     let nearestGrate = 16,
       nearestDoor = 12;
+    if (sun && sun.radiance > 0) {
+      const p = this.position.copy(sun.position);
+      p.y += 0.76;
+      this.color.setHex(0xffcd60);
+      this.spill(dungeon, tile, p, 3.8, 16 * sun.radiance);
+      this.local(p, 9 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z));
+      air?.add(p, this.color, 0.46 * sun.radiance, 1.7, 0);
+    }
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
       const age = MIRROR_CURSE_DURATION_SECONDS - mirrorRemaining;
@@ -798,7 +807,6 @@ export class LocalLightGrid {
     const actors = runtime.enemyRuntime?.actors ?? [];
     // Keep pools of fire local in a crowd so dozens of overlapping
     // emitters do not flatten all the shadows into solid orange.
-    let wardLights = 0;
     let fires = 0;
     for (const actor of actors) {
       if (response(actor).event === "fire") fires++;
@@ -852,32 +860,7 @@ export class LocalLightGrid {
           rim.needsUpdate = true;
         }
       }
-      // The impact lights the underside of the creature through
-      // the same six slots as the surrounding room.
       const fx = response(actor);
-      if (
-        fx.event === "ward" &&
-        wardLights < 2 &&
-        !frozen &&
-        fx.age > 0 &&
-        fx.age < 0.92 &&
-        hasGridLineOfSight(dungeon, viewer, p, tile)
-      ) {
-        const light =
-          THREE.MathUtils.smoothstep(fx.age, 0, 0.12) *
-          (1 - THREE.MathUtils.smoothstep(fx.age, 0.36, 0.92)) *
-          (reduced ? 10 : 59);
-        const stone = this.position.set(
-          fx.contact.x - fx.dx * 0.77 - fx.dz * fx.sign * 1.46,
-          1.18,
-          fx.contact.z - fx.dz * 0.77 + fx.dx * fx.sign * 1.46,
-        );
-        this.color.setHex(0xff9c38);
-        this.spill(dungeon, tile, stone, 8.4, light * 1.8);
-        this.local(stone, light, distance);
-        air?.add(stone, this.color, light * 0.018, 1.56, 0, 1.28);
-        wardLights++;
-      }
       const hunt = actor.pursuer?.active;
       const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;

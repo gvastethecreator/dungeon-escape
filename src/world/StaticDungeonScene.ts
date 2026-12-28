@@ -125,7 +125,7 @@ import {
   createAnnihilationPulseRelic,
   createCullBrandRelic,
   createDungeonMapPickup,
-  createLuminousWardStone,
+  createSunMedallion,
   createClarityPhial,
   createMobilityDraught,
   createCurseVessel,
@@ -4308,7 +4308,7 @@ export class StaticDungeonScene {
       if (ancient) template = ancientItemModel(rewardKind);
       else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
       else if (rewardKind === "luminous-ward") {
-        template = createLuminousWardStone(this.materials, this.textureSink);
+        template = createSunMedallion();
       } else if (rewardKind === "annihilation-pulse") {
         template = createAnnihilationPulseRelic(this.materials);
       } else if (rewardKind === "cull-brand") template = createCullBrandRelic(this.materials);
@@ -4337,9 +4337,7 @@ export class StaticDungeonScene {
       const clone = (material: THREE.Material): THREE.Material => {
         // Tagged materials own runtime textures through a non-enumerable
         // lifecycle seam. Three.js material.clone() does not copy that tag,
-        // so cloning here would orphan those textures from the disposer. The
-        // luminous-ward material is created per template and is already
-        // detached from the shared palette; retain it as the explicit owner.
+        // so cloning here would orphan those textures from the disposer. Retain the explicit owner.
         if (hasTaggedOwnedMaterialTextures(material)) return material;
         const owned =
           material instanceof THREE.MeshStandardMaterial && material.type === "MeshStandardMaterial"
@@ -4398,7 +4396,7 @@ export class StaticDungeonScene {
     if (rewardKind === "time-freeze") return 0.32 / 1.576;
     if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
     if (rewardKind === "cull-brand") return 0.32 / 0.92;
-    if (rewardKind === "luminous-ward") return 0.32 / 1.38;
+    if (rewardKind === "luminous-ward") return 0.36 / 1.48;
     if (rewardKind === "mobility") return 0.32 / 0.91;
     if (rewardKind === "resolve") return 0.32 / 0.994;
     return 0.32 / 1.071;
@@ -4424,11 +4422,11 @@ export class StaticDungeonScene {
         baseIntensity: TIME_FREEZE_PICKUP_LIGHT_INTENSITY,
       };
     } else if (rewardKind === "luminous-ward") {
-      const light = pickupLight("Luminous ward pickup light");
+      const light = pickupLight("Sun pickup light");
       if (!light) return;
       reward.luminousWardSignal = {
         light,
-        glow: item.getObjectByName("Luminous ward pickup halo") as THREE.Mesh,
+        glow: item.getObjectByName("Sun glint") as THREE.Mesh,
         baseIntensity: LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
         baseGlowOpacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
       };

@@ -81,7 +81,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(COPY.pickup.flask).toBe("Health Restored");
     expect(COPY.pickup.timeFreeze).toBe("Frozen Hourglass");
     expect(COPY.status.timeFreeze).toContain("10 seconds");
-    expect(COPY.pickup.luminousWard).toBe("Stone Fist");
+    expect(COPY.pickup.luminousWard).toBe("Sun's Blessing");
     expect(COPY.status.luminousWard).toContain("15 seconds");
     expect(COPY.pickup.annihilationPulse).toBe("Cracked Bell");
     expect(COPY.status.annihilationPulse).toContain("13 seconds");

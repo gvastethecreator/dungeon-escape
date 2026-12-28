@@ -4,13 +4,12 @@ import * as THREE from "three";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import type { DungeonWorld } from "./DungeonWorld";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
-import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
 import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
 
 const ease = THREE.MathUtils.smoothstep;
-type Reaction = "ward" | "brand" | "blast" | "flinch" | "thaw" | "fire" | "wind";
+type Reaction = "brand" | "blast" | "flinch" | "thaw" | "fire" | "wind";
 // All movement here is relative to the simulated seat. Never write back to it.
 export class CreatureReaction {
   event: Reaction | null = null;
@@ -28,7 +27,6 @@ export class CreatureReaction {
   speed = 0;
   heading = 0;
   previous = new THREE.Vector3();
-  ready = true;
   upwind = true;
   frozen = false;
   glint = 0;
@@ -98,13 +96,9 @@ export class CreatureReaction {
       this.frozen = false;
       this.start("thaw", player, 0.008 * dist + 0.02 * this.variation, 0.61);
     }
-    if (dist > LUMINOUS_WARD_REPEL_RADIUS + 0.18 || !world.luminousWardRemaining) this.ready = true;
     if (dist > 3.7 || !world.mobilityBoostRemaining) this.upwind = true;
     if (!a.defeated && !this.event) {
-      if (world.luminousWardRemaining && this.ready && dist <= LUMINOUS_WARD_REPEL_RADIUS + 0.04) {
-        this.ready = false;
-        this.start("ward", player, 0.007 * dist + 0.046 * this.variation, 1.64);
-      } else if (this.upwind && world.mobilityBoostRemaining && wind > 2.6 && dist < 3.25) {
+      if (this.upwind && world.mobilityBoostRemaining && wind > 2.6 && dist < 3.25) {
         this.upwind = false;
         this.start("wind", player, dist * 0.022, 0.79);
       }
@@ -146,24 +140,6 @@ export class CreatureReaction {
     let push = 0,
       side = 0;
     switch (this.event) {
-      case "ward": {
-        const press = ease(t, 0.095, 0.166) * (1 - ease(t, 0.275, 0.355));
-        const launch = ease(t, 0.28, 0.56) * (1 - ease(t, 1.04, 1.64));
-        const bounce = Math.sin(Math.PI * ease(t, 0.278, 0.81));
-        // Pin the artwork to the contact point for three frames before release.
-        // Pursuit and the collision seat continue independently underneath it.
-        const hold = ease(t, 0.02, 0.125) * (1 - ease(t, 0.32, 0.62));
-        this.offset.x = (this.contact.x - p.x) * hold * motion;
-        this.offset.z = (this.contact.z - p.z) * hold * motion;
-        push = 1.33 * launch - Math.min(2.08, this.distance * 0.26) * press;
-        side = this.sign * (0.46 * press + 2.74 * launch);
-        this.offset.y = (0.72 * press + 1.15 * bounce) * weight;
-        this.roll = this.sign * (0.16 * press + 0.51 * bounce);
-        this.yaw = this.sign * 0.47 * launch;
-        this.coat.z = (0.042 * press + 0.21 * launch) * motion;
-        this.squat = (0.245 * press + 0.08 * bounce) * motion;
-        break;
-      }
       case "fire":
         // Positive values above the frost pulse range carry the local burn age.
         this.coat.y = 2 + t * motion;
