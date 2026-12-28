@@ -258,6 +258,14 @@ export function* dressFloor(floor: Floor) {
           x * 53 + y * 97 + dx * 7 + dz * 3,
           !!dungeon.topology?.corridors[y * dungeon.width + x],
         );
+    if (mood === "fungal" && !hazard && !(mask & Bit.Objective))
+      for (const [dx, dz] of walls)
+        effects.growth?.colony(
+          p.x + (dx * tile) / 2,
+          p.z + (dz * tile) / 2,
+          Math.atan2(-dx, -dz),
+          x * 31 + y * 47 + dx + dz,
+        );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
     if (!hazard && (walls.length || pile)) {

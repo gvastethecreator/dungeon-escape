@@ -78,7 +78,7 @@ const finishes: Record<
   ash: { stain: [1.12, 1.01, 0.91], relief: 0.92, moisture: 0, polish: 0.055, stretch: 1.54 },
   backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
   frost: { stain: [1.09, 1.28, 1.44], relief: 0.78, moisture: 0.8, polish: 0.09, stretch: 1.35 },
-  fungal: { stain: [0.68, 1.02, 0.23], relief: 1.14, moisture: 0.87, polish: 0.1, stretch: 0.93 },
+  fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.43, 0.36, 0.29], relief: 0.7, moisture: 0.16, polish: 0.08, stretch: 2.65 },
   iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },

@@ -8,53 +8,11 @@ import type { ScenePlace } from "./ScenePlaces";
 import { fernBed } from "./VerdantFerns";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
-import { pendantFungus } from "./PendantFungus";
+import { bracket, fruitingBell, mycelium } from "./FungalColony";
 import { livingPassages } from "./LivingPassages";
 import type { RoomLife } from "./RoomLife";
 
 const { sin, cos } = Math;
-
-// A bracket grows out of the wall along +Z. Its rippled lip rolls back
-// underneath into radial gills. Only the thin growing edge is luminous.
-function bracket() {
-  const positions: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
-  const bands = [
-    [0, 0.28, 0x281621],
-    [0.29, 0.26, 0x63303a],
-    [0.54, 0.18, 0x532339],
-    [0.61, 0.15, 0x91454b],
-    [0.8, 0.09, 0x572037],
-    [0.9, 0.03, 0xa58141],
-    [0.99, 0, 0xdbff87],
-    [1, -0.047, 0xabdf52],
-    [0.94, -0.08, 0x7fab34],
-    [0.44, -0.27, 0x56752f],
-    [0, -0.47, 0x241525],
-  ];
-  const tint = new THREE.Color();
-  for (let i = 0; i <= 32; i++) {
-    const a = (i / 32 - 0.5) * 3.42;
-    const reach = 1 + 0.075 * sin(a * 7) + 0.047 * cos(13 * a);
-    for (const [j, [r, h, color]] of bands.entries()) {
-      const y = h + r * (0.12 * cos(4 * a) + 0.062 * sin(11 * a));
-      positions.push(sin(a) * reach * r, y, cos(a) * r * reach * 0.69);
-      tint.setHex(color).multiplyScalar(j >= 8 && i % 2 ? 0.24 : 0.83 + 0.17 * cos(i * 2.4 + j));
-      colors.push(tint.r, tint.g, tint.b);
-      if (i && j) {
-        const p = i * bands.length + j,
-          q = p - bands.length;
-        indices.push(q - 1, q, p, p, p - 1, q - 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  return geometry;
-}
 
 // Leave the smaller stubs cold. Read the tallest wick from the scanned wax.
 function gateVotives(
@@ -122,7 +80,7 @@ export class LivingGrowth {
 
   mount(life: RoomLife) {
     life.corners.push(...this.openings);
-    if (this.mood === "fungal") life.fungalCaps = this.caps;
+    if (this.mood === "fungal") life.fungalCaps = this.mature;
   }
 
   private skylight(position: THREE.Vector3, yaw: number, power: number) {
@@ -176,6 +134,9 @@ export class LivingGrowth {
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
   private readonly caps: THREE.Matrix4[] = [];
+  private readonly mature: THREE.Matrix4[] = [];
+  private readonly cords: THREE.Matrix4[] = [];
+  private readonly web: { bed: THREE.InstancedMesh; poses: THREE.Matrix4[] }[] = [];
   private pendant?: THREE.InstancedMesh;
 
   private readonly beds: THREE.Matrix4[] = [];
@@ -203,12 +164,22 @@ export class LivingGrowth {
     }
   }
 
+  colony(x: number, z: number, yaw: number, seed: number) {
+    const bed = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const skew = 0.92 + 0.07 * sin(seed);
+    // Lean the upper forks along the wall, never out into the aisle.
+    const lean = 0.071 * sin(seed * 3.2);
+    bed.multiply(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
+    bed.scale(new THREE.Vector3(skew, 1, 0.84 + 0.16 * cos(seed)));
+    this.cords.push(bed);
+  }
+
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
     const pose = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const r = size * (1 - 0.13 * i);
       pose.position.set(size * 0.84 * sin(i * 4), i * size * 0.58, -0.025);
-      pose.rotation.set(0.12 * cos(i * 5), 0.08 * sin(i), 0.19 * sin(i * 11));
+      pose.rotation.set(0.13 * cos(i * 5 + size * 12), 0.14 * sin(i), 0.13 * sin(i * 11));
       pose.scale.setScalar(r);
       pose.updateMatrix();
       this.poses.push(pose.matrix.clone().premultiply(frame));
@@ -286,6 +257,7 @@ export class LivingGrowth {
     pose.position.set(x, -drop, z);
     pose.updateMatrix();
     this.caps.push(pose.matrix.premultiply(frame));
+    if (radius >= 0.85) this.mature.push(pose.matrix);
   }
 
   // The entrance opens towards the exit. The crossing roots hang entirely
@@ -308,8 +280,15 @@ export class LivingGrowth {
       this.cap(frame, 2.54, 0.54, 1.59, 0.43, -0.15);
       this.lights.push({
         position: new THREE.Vector3(-0.86, -1.76, 0.26).applyMatrix4(frame),
-        tint: 0xd5ed72,
-        power: 11,
+        tint: 0xe1d451,
+        power: 12.5,
+      });
+      // The smaller bells cast a much weaker plum reflection along the
+      // opposite shoulder. Use the same distance-limited light pool.
+      this.lights.push({
+        position: new THREE.Vector3(2.54, -2.28, 0.54).applyMatrix4(frame),
+        tint: 0xb85e91,
+        power: 6.9,
       });
       return;
     }
@@ -470,7 +449,7 @@ export class LivingGrowth {
           0.78,
         ).applyMatrix4(wall),
         power: shrine ? 5.4 : 7.4,
-        tint: kind === "vigil" ? 0x9be6ba : tangle ? 0xa2d580 : 0xe0df83,
+        tint: kind === "vigil" ? 0xa0ca97 : tangle ? 0xb5bf67 : 0xeacf64,
       });
       return;
     }
@@ -692,9 +671,11 @@ export class LivingGrowth {
       this.ivy(foot, 0.85, -1.38, -Math.PI / 2);
       return;
     }
-    this.shelves(wall(-0.38, 0.59), 0.32, 5);
+    this.shelves(wall(0.59, 1.24), 0.59, 4);
+    this.shelves(wall(0.43, 2.24), 0.44, 3);
+    this.shelves(wall(0.55, 0.89), 0.39, 2);
     this.shelves(wall(0.08, 0.35), 0.26, 4);
-    this.shelves(wall(-0.84, 1.31), 0.18, 3);
+    this.shelves(wall(0.72, 1.32), 0.19, 2);
     this.shelves(wall(0.36, 0.12), 0.14, 2);
   }
 
@@ -724,6 +705,8 @@ export class LivingGrowth {
       return;
     }
     for (const side of [-1, 1]) {
+      const veil = new THREE.Matrix4().makeTranslation(side * 1.52, 0, 0.46).premultiply(gate);
+      this.cords.push(veil.scale(new THREE.Vector3(0.38, 0.42, 0.47)));
       const base = new THREE.Matrix4().makeTranslation(side * 1.61, 0.013, 0.69).premultiply(gate);
       this.rosette(base, side < 0 ? 0.19 : 0.26);
       this.shelves(
@@ -746,6 +729,7 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
+    for (const { bed, poses } of this.web) this.nearby(bed, poses, x, z, 14);
     if (this.ferns) this.nearby(this.ferns, this.beds, x, z, 12);
     if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
     if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
@@ -797,8 +781,35 @@ export class LivingGrowth {
       this.ferns.name = "Wall ferns";
       register(this.ferns, this.beds);
     }
+    if (this.cords.length) {
+      // Use the caps' shader for both exposures. Classify the wall once,
+      // so unlit strands recede instead of drawing bright lines in fog.
+      const lit: THREE.Matrix4[] = [],
+        dim: THREE.Matrix4[] = [];
+      for (const bed of this.cords) {
+        const e = bed.elements;
+        const near = this.lights.some(
+          ({ position, power }) =>
+            power > 2 && (position.x - e[12]) ** 2 + (position.z - e[14]) ** 2 < 1.92 ** 2,
+        );
+        (near ? lit : dim).push(bed);
+      }
+      const tissue = mycelium();
+      for (const poses of [lit, dim]) {
+        if (!poses.length) continue;
+        const material = new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          side: THREE.DoubleSide,
+          color: poses === lit ? 0xe4e4ad : 0x61505a,
+        });
+        const bed = new THREE.InstancedMesh(tissue, material, poses.length);
+        bed.name = "Mycelium";
+        this.web.push({ bed, poses });
+        register(bed, poses);
+      }
+    }
     if (this.caps.length) {
-      this.pendant = new THREE.InstancedMesh(pendantFungus(), mesh.material, this.caps.length);
+      this.pendant = new THREE.InstancedMesh(fruitingBell(), mesh.material, this.caps.length);
       this.pendant.name = "Hanging fruiting bodies";
       register(this.pendant, this.caps);
     }
