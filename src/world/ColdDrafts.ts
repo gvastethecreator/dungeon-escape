@@ -1,5 +1,66 @@
 import type { RoomMotes } from "./RoomMotes";
 
+// Break a leak into heavy leading drops and a thinner tail. Impact timing
+// follows the same gravity as the other room drips without extra audio events.
+export function spillway(
+  motes: RoomMotes,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  t: number,
+  eyeX: number,
+  eyeZ: number,
+) {
+  const turn = Math.atan2(eyeX - x, eyeZ - z);
+  const fall = Math.sqrt(y / 4.9);
+  const phase = (t + Math.abs(x + z)) % 2.77;
+  for (let i = 0; i < 10; i++) {
+    const age = phase - i * 0.097;
+    if (age < 0) continue;
+    const u = 0.062 * Math.sin(i * 4.6) + 0.08 * Math.min(age, fall);
+    const a = x + u * Math.cos(yaw),
+      b = z - u * Math.sin(yaw);
+    if (age < fall) {
+      const width = 0.011 + 0.009 * Math.sin(i * 2.42) ** 2;
+      motes.add(
+        "drop",
+        a,
+        y - 4.9 * age * age,
+        b,
+        width,
+        0.026 + 0.123 * age,
+        turn,
+        Math.PI / 2,
+        0xbdeaff,
+        0.95,
+      );
+    } else if (i % 3 === 0) {
+      const f = (age - fall) / 0.83;
+      if (f >= 1) continue;
+      const r = 0.064 + 0.5 * Math.sqrt(f);
+      motes.add("ripple", a, 0.023, b, r, r, turn, 0, 0xadf7ef, (1 - f) ** 2);
+      if (f < 0.32)
+        for (let j = 0; j < 3; j++) {
+          const angle = j * 2.4 + i;
+          const h = 0.016 * (1 - f * 3);
+          motes.add(
+            "drop",
+            a + f * Math.sin(angle),
+            0.03 + f * (1.6 - 5 * f),
+            b + f * Math.cos(angle),
+            h,
+            h * 2,
+            angle,
+            1.53,
+            0xdbffff,
+            0.85,
+          );
+        }
+    }
+  }
+}
+
 // The first flakes leave the lip together. A cross-draft fans them apart
 // before they settle. Share the 12 Hz room clock and the existing ice atlas.
 export function flurry(motes: RoomMotes, x: number, z: number, yaw: number, t: number) {
