@@ -223,8 +223,7 @@ function maskPixels() {
         (1 - smooth(billow, 0.24, 0.96)) * (0.29 + 0.62 * fold),
         0.69 + 0.31 * noise,
       );
-      // Break the repeated S contour in rising columns. Give the lower
-      // tongue a broad foot, and let the upper folds thin into wisps.
+      // Let the upper folds thin into wisps.
       const eddy =
         x + 0.16 * sin(7 * y + 2 * x) + 0.09 * sin(17 * y - 4 * x) + 0.06 * (noise - 0.5);
       const split = 0.6 + 0.4 * cos(12 * x + 1.8 * sin(8 * y) + 0.72 * sin(14 * y + 5 * x));
@@ -238,10 +237,24 @@ function maskPixels() {
         (1 - smooth(billow + 0.13 * sin(9 * x - 11 * y), 0.12, 0.91)) * (0.3 + 0.43 * split),
         0.64 + 0.34 * noise,
       );
-      const tongue = abs(eddy + 0.11 * sin(7 * x + 10 * y)) + 0.29 * (y + 0.52);
+      // Two 48×96 silhouettes in one tile. The right half splits into
+      // unequal tips. Keep a transparent gutter along the shared edge.
+      const u = x * 2 + (x < 0 ? 1 : -1);
+      const rise = (y + 1) * 0.5;
+      const axis = u + (x < 0 ? 0.73 : 0.39) * (eddy - x);
+      const tongue =
+        x < 0
+          ? abs(axis + 0.08 * sin(7 * x + 10 * y)) + 0.47 * rise
+          : Math.min(
+              abs(axis + 0.09 + 0.56 * rise) + 0.56 * rise,
+              abs(axis - 0.1 - 0.22 * rise) + 0.46 * rise,
+            );
       paint(
         tile.lick,
-        (1 - smooth(tongue, 0.18, 0.57)) * smooth(y, -0.93, -0.41) * (0.42 + 0.58 * split),
+        (1 - smooth(tongue, 0.17, 0.59)) *
+          (1 - smooth(abs(u), 0.8, 0.95)) *
+          smooth(rise, 0.03, 0.17) *
+          (0.32 + 0.68 * split),
         0.74 + 0.26 * noise,
       );
       paint(tile.contact, (1 - smooth(r, 0.05, 0.99)) ** 2);
@@ -374,6 +387,45 @@ export class RoomMotes {
     color.g *= 0.029 + bounce + 0.79 * g;
     color.b *= 0.034 + bounce + 0.79 * b;
     return color;
+  }
+  // Stack the same six vertices vertically so the foot stays on the vent
+  // while the waist and tip move independently.
+  flame(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    fork: boolean,
+    width: number,
+    height: number,
+    bend: number,
+    lean: number,
+    gain: number,
+  ) {
+    if (this.count === capacity) return;
+    const alpha = gain * this.visibility(x, y + height * 0.5, z);
+    if (alpha <= 0.001) return;
+    const start = this.count++ * 6;
+    const ca = cos(yaw),
+      sa = sin(yaw);
+    const u = (tile.lick % 4) + (fork ? 0.75 : 0.25);
+    for (let k = 0; k < 6; k++) {
+      const row = k >> 1;
+      const side = (k % 2) * 2 - 1;
+      const offset = side * width + (row === 0 ? 0 : row === 1 ? bend : lean);
+      this.position.setXYZ(
+        start + k,
+        x + ca * offset,
+        y + height * (0.5 * row - 0.11),
+        z - sa * offset,
+      );
+      this.uv.setXY(
+        start + k,
+        (u + 0.24 * side) / 4,
+        ((tile.lick >> 2) + 0.01 + 0.49 * row) / rows,
+      );
+      this.color.setXYZW(start + k, 4.1, 1.42 - 0.58 * row, 0.29 - 0.14 * row, alpha);
+    }
   }
   add(
     kind: Kind,

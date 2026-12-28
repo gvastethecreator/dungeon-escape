@@ -23,6 +23,29 @@ export function vent(
   const facing = motes.facing(x, z);
   const burst = 0.5 + 0.5 * sin(phase * 2.9 + 0.7 * sin(phase * 4.4));
   for (let i = 0; i < 4; i++) {
+    // Keep two pockets of hot gas on the metal. The wider fork flares
+    // briefly between the slower surges of the taller tongue.
+    if (heat && i % 2 === 0) {
+      const fork = i === 2;
+      const clock = phase * (fork ? 7.47 : 5.31) + i;
+      const gust = sin(phase * (fork ? 3.86 : 2.64) + seed);
+      const pulse = 0.5 + 0.5 * sin(clock + 1.24 * gust);
+      const reach = scale * (fork ? 0.19 + 0.48 * pulse : 0.43 + 0.65 * pulse);
+      const offset = scale * (fork ? 0.26 : -0.29);
+      motes.flame(
+        x + offset * cos(seed),
+        y,
+        z + offset * sin(seed),
+        facing,
+        fork,
+        scale * ((fork ? 0.29 : 0.21) + 0.06 * pulse),
+        reach,
+        reach * 0.12 * sin(1.93 * clock - gust),
+        reach * (0.27 * gust + 0.09 * cos(clock)),
+        fork ? 0.89 * smooth(pulse, 0.03, 0.67) : 0.47 + 0.47 * pulse,
+      );
+      continue;
+    }
     const f = (phase * (0.49 + i * 0.044) + i * 0.613) % 1;
     const turn = seed + i * 2.4 + f * 3.3;
     const lift = scale * f * (heat ? 1.55 - 0.48 * f : 1.98 - 0.49 * f);
@@ -30,7 +53,7 @@ export function vent(
     const gain = smooth(f, 0, 0.14) * (1 - smooth(f, 0.26, 1)) * (0.52 + 0.48 * burst);
     const spread = (heat ? 0.38 : 0.042) * scale + 0.19 * lift;
     motes.add(
-      heat && i % 2 === 0 ? "lick" : i === 1 ? "puff" : "wisp",
+      i === 1 ? "puff" : "wisp",
       x + spread * cos(turn),
       y + lift,
       z + spread * sin(turn),
@@ -38,8 +61,8 @@ export function vent(
       width * (2.05 + 0.32 * cos(turn) - 0.62 * f),
       facing,
       1.57 + 0.32 * sin(turn),
-      steam ? 0xb2cad8 : heat ? 0xff7735 : 0xc58d6b,
-      gain * (steam ? 0.72 : heat ? 1 : 0.51),
+      steam ? 0xb2cad8 : heat ? 0xe88954 : 0xc58d6b,
+      gain * (steam ? 0.72 : heat ? 0.42 : 0.51),
       0.11 * width,
     );
   }
