@@ -154,7 +154,7 @@ export function sluices(
       const top = 3.41 + form * 0.115;
       timber(0, top, z, half * 2 + 0.08, 0.34, 0.31, oak);
       for (const end of [-1, 1]) {
-        timber(end * (half - 0.82), top - 0.37, z, 0.221, 1.68, 0.24, wet, -end * 1.06);
+        timber(end * (half - 0.71), top - 0.37, z, 0.221, 1.68, 0.24, wet, end * 1.06);
         for (let i = 0; i < 3; i++) {
           const x = end * (half - 0.39 - i * 1.98);
           if (Math.abs(x) < 0.7) continue;
@@ -173,14 +173,19 @@ export function sluices(
     if (form === 1 || form === 3) {
       for (const side of [-1, 1]) {
         const x = side * (form === 1 ? 1.87 : 3.7);
-        timber(x, 3.4, 0, 0.24, 0.43, 4.25, wet);
+        timber(x, 3.44, 0, 0.24, 0.51, 4.25, wet);
         for (let i = -4; i <= 4; i++) {
           if (form === 3 && i % 3) continue;
           timber(x, 3.1, i * 0.414, 1.12, 0.196, 0.138, oak, 0.21 * Math.sin(i));
         }
       }
     }
-    v.light(form % 2 ? 1.87 : -1.68, 2.97, form === 0 ? 2.87 : 1.74, 10);
+    v.light(
+      form === 3 ? 3.7 : form === 1 ? 1.87 : -1.68,
+      form % 2 ? 3 : 3.23 + form * 0.115,
+      form === 0 ? 2.87 : 1.74,
+      10,
+    );
     v.finish();
   }
   // Flood-borne roots catch at the old water line behind the salvage.
