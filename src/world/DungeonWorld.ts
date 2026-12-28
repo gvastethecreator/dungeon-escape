@@ -474,7 +474,13 @@ export class DungeonWorld {
     const surfaces = this.assets.getPassageMaps(id);
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
       this.gateRoot.userData.tunnel;
-    tunnel.configure(final, surfaces.wall, surfaces.floor, roomLight[id].shaft);
+    // In the living halls and ironworks the small shaft is an accent.
+    // The colour of the air outside the arch belongs to the larger room.
+    const tint =
+      id === "fungal" || id === "verdant" || id === "iron"
+        ? getDungeonMood(id).mistColor
+        : roomLight[id].shaft;
+    tunnel.configure(id, final, surfaces.wall, surfaces.floor, tint);
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }

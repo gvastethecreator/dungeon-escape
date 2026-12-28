@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { BiomeId } from "../systems/BiomeIdentity";
+import { gateLanding } from "./GateLanding";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
@@ -53,7 +55,7 @@ export function createPassage() {
   root.name = "Gate stair";
   // Object matrices must stay affine. When a translated gate contains a
   // projective matrix, the renderer can reverse winding and cull the entire
-  // landing. Apply the compression only in the vertex shader and to the hero.
+  // landing. Apply the compression only in the vertex shader.
   const projection = new THREE.Matrix4();
   const light = new THREE.Color();
   const aperture = new THREE.Vector4(0, 0, 0, 0);
@@ -129,6 +131,20 @@ export function createPassage() {
     vertices.setXYZ(i, x, stairElevation(lastArch) + y, -lastArch);
   }
   walls.push(infill);
+  for (let row = 0; row < 8; row++) {
+    for (let col = -1; col <= 1; col++) {
+      walls.push(
+        box(
+          1.07,
+          0.49,
+          0.46,
+          col * 1.08 + (row % 2 ? 0.25 : -0.22),
+          stairElevation(12) + 0.25 + row * 0.5,
+          -11.93,
+        ),
+      );
+    }
+  }
   for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
       walls.push(
@@ -224,16 +240,13 @@ export function createPassage() {
   surface(mergeGeometries(walls), stone);
   for (const part of walls) part.dispose();
   surface(stair, paving);
-  // Keep the glow behind the landing, off the textured surfaces.
-  const mist = passageMaterial(surfaceParams, aperture, projection);
-  const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
-  const endPos = end.getAttribute("position");
-  const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
-  end.setAttribute("color", radiance);
-  const sky = new THREE.Mesh(end, mist);
-  const skyGrid = end.getAttribute("uv");
-  sky.frustumCulled = false;
-  root.add(sky);
+  const detail = passageMaterial(surfaceParams, aperture, projection);
+  const landing = new THREE.Mesh(gateLanding("ancient", light, true), detail);
+  landing.name = "Destination";
+  landing.frustumCulled = false;
+  root.add(landing);
+  let falling = false;
+  let heat = false;
   const air = new THREE.BufferGeometry();
   const veil = passageMaterial(
     {
@@ -281,19 +294,23 @@ export function createPassage() {
     stone.color.copy(finish).multiplyScalar(value);
     paving.color.copy(stone.color);
     veil.color.setScalar(value);
-    mist.color.setScalar(value);
+    detail.color.setScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
-    mist.color.setScalar(strength * (1 + 0.085 * pulse));
+    if (heat) detail.color.setScalar(strength * (1 + 0.061 * pulse));
     const pos = air.getAttribute("position");
     const color = air.getAttribute("color");
     for (let j = 0; j < pos.count; j += 3) {
       const phase = j * 2.399 + clock * (0.43 + (j % 7) * 0.095);
       const drift = (j * 0.381966 + clock * (0.025 + (j % 11) * 0.005)) % 1;
       const x = centers[j / 3]! + 0.08 * Math.sin(phase) + 0.03 * Math.cos(phase * 1.7);
-      const y = stairElevation(-pos.getZ(j)) + 0.18 + drift * 2.87 + 0.08 * Math.cos(phase);
+      const y =
+        stairElevation(-pos.getZ(j)) +
+        0.18 +
+        (falling ? 1 - drift : drift) * 2.87 +
+        0.08 * Math.cos(phase);
       const fade = Math.sin(drift * Math.PI) * (0.64 + 0.29 * Math.sin(phase * 1.31));
       const r = (pos.getX(j + 1) - pos.getX(j)) * 0.5;
       pos.setXY(j, x - r, y);
@@ -329,11 +346,16 @@ export function createPassage() {
   }
   return {
     root,
-    projection,
     light,
     enter,
     advance,
-    configure(final: boolean, wall: THREE.Texture, floor: THREE.Texture, tint: number) {
+    configure(
+      id: BiomeId,
+      final: boolean,
+      wall: THREE.Texture,
+      floor: THREE.Texture,
+      tint: number,
+    ) {
       stone.map = wall;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
@@ -342,21 +364,10 @@ export function createPassage() {
       finish.copy(light).multiplyScalar(0.82).addScalar(0.28);
       strength = -1;
       illuminate(1);
-      for (let i = 0; i < endPos.count; i++) {
-        const x = (skyGrid.getX(i) - 0.5) * 4.2,
-          y = (skyGrid.getY(i) - 0.5) * 4.8;
-        endPos.setXYZ(i, x, stairElevation(8) + 1.77 + y, final ? -8.14 : -11.86);
-        const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
-        const glow = final ? 3.8 : 0.36 + 2.55 * Math.exp(-0.83 * d);
-        const core = final ? 0 : 0.62 * Math.exp(-4 * d);
-        radiance.setXYZ(
-          i,
-          light.r * glow + core,
-          light.g * glow + core * 0.72,
-          light.b * glow + core * 0.42,
-        );
-      }
-      endPos.needsUpdate = radiance.needsUpdate = true;
+      heat = final || id === "molten" || id === "grim" || id === "iron";
+      falling = !final && (id === "frost" || id === "ash" || id === "sunken");
+      landing.geometry.dispose();
+      landing.geometry = gateLanding(id, light, final);
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
