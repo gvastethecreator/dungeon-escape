@@ -842,28 +842,6 @@ export class PowerMatter {
         }
       }
       if (fx.death.cause) this.fragments.breakPose(fx, reduced, gap);
-      if (fx.event === "brand") {
-        const bright = 1 - smoothstep(0.16, 0.44, t);
-        const w = a.baseScale.x;
-        for (let j = 0; j < 22; j++) {
-          const u = (j / 21 - 0.5) * 0.85;
-          const age = t - 0.11 * (u + 0.5);
-          if (age < 0 || age > 0.3) continue;
-          const fall = (age * age * 6 - age * 2.21 * noise(j + 2)) * motion;
-          this.piece(
-            x + c * u * w + fx.dx * 0.18,
-            p.y + fx.sign * u * w * 0.56 - fall,
-            z - sn * u * w + fx.dz * 0.18,
-            0.042 * (1 - age * 2),
-            0.022 + 0.016 * noise(j),
-            0.009,
-            yaw,
-            j % 3 ? 0xffaa36 : 0xfff2bd,
-            fx.sign * 0.51,
-            bright * 3,
-          );
-        }
-      }
       if (fx.event === "blast" && t > -0.46 && t < 0.43) {
         // Join the bends of the fissure from the original blast to the footprint.
         const reach = Math.max(0, fx.distance + Math.min(0, t) * 18);

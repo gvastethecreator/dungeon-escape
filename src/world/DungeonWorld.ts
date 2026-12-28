@@ -1,4 +1,4 @@
-import { solarSpray } from "./PowerDeath";
+import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
 import type { ControllerState } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
@@ -1769,6 +1769,7 @@ export class DungeonWorld {
     if (!runtime) return 0;
     const localOrigin = runtime.localPlayerPosition(origin);
     let hits = 0;
+    let closeHits = 0;
     for (const enemy of runtime.actors) {
       if (
         !annihilationPulseHitsEnemy(localOrigin, {
@@ -1793,13 +1794,15 @@ export class DungeonWorld {
           Math.min(0.37, hits * 0.017),
         1.38,
       );
+      if (fx.distance < FOREGROUND_RADIUS) closeHits++;
       if (this.shotRoom) fx.death.capture(fx, "blast", this.shotRoom, hits);
       runtime.defeat(enemy);
       hits += 1;
     }
     for (const a of runtime.actors) {
       if (a.defeated) {
-        response(a).death.sharePulse(hits);
+        const fx = response(a);
+        fx.death.sharePulse(fx, hits, closeHits);
         continue;
       }
       const d = a.position.distanceTo(localOrigin);

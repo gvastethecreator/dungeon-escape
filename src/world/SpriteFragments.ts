@@ -5,18 +5,19 @@ import type { CreatureReaction } from "./PowerReactions";
 const ease = THREE.MathUtils.smoothstep;
 const grain = (n: number) => 0.5 + 0.5 * Math.sin(n * 43.51 + Math.cos(n * 25.2) * 5);
 
+const seam = (u: number, slash: number) => 0.5 + slash * (u - 0.5) * 0.55;
+const bevel = 0.043;
+
 // Shared edges tessellate the pose exactly during the hold. On release each
 // cell splits into a tented front and back around the same ragged perimeter.
 function fracture(cols: number, rows: number, slash = 0) {
   const points = Array.from({ length: (cols + 1) * (rows + 1) }, (_, i) => {
     const x = i % (cols + 1),
       y = Math.floor(i / (cols + 1));
-    const u = (x + (x > 0 && x < cols ? (grain(i) - 0.5) * 0.65 : 0)) / cols;
+    const u = (x + (!slash && x > 0 && x < cols ? (grain(i) - 0.5) * 0.65 : 0)) / cols;
     let v = y / rows;
     if (y > 0 && y < rows)
-      v = slash
-        ? (y === 1 ? 0.37 : 0.63) + slash * (u - 0.5) * 0.56
-        : (y + (grain(i + 19) - 0.5) * 0.71) / rows;
+      v = slash ? seam(u, slash) + (y - 2) * bevel : (y + (grain(i + 19) - 0.5) * 0.71) / rows;
     return { u, v };
   });
   return Array.from({ length: cols * rows }, (_, i) => {
@@ -28,7 +29,9 @@ function fracture(cols: number, rows: number, slash = 0) {
     return { rim, u, v, row, seed: grain(i + 12) };
   });
 }
-const cuts = [fracture(1, 3, -1), fracture(1, 3, 1)] as const;
+// The two narrow rows meet along the blade. All cells on one side
+// share a pivot so that the head and legs separate as two intact pieces.
+const cuts = [fracture(6, 4, -1), fracture(6, 4, 1)] as const;
 const hold = fracture(1, 1),
   cluster = fracture(3, 3),
   shock = fracture(5, 4),
@@ -81,7 +84,7 @@ export class SpriteFragments {
   breakPose(fx: CreatureReaction, reduced: boolean, distance: number) {
     const d = fx.death,
       t = d.age;
-    if (!d.cause || t > 1.32) return;
+    if (!d.cause) return;
     const fire = d.cause === "fire",
       cut = d.cause === "brand";
     let tiles = shock;
@@ -92,9 +95,9 @@ export class SpriteFragments {
     const m = d.pose.elements,
       frame = d.frame;
     const motion = reduced ? 0.24 : 1;
-    const speed = motion * d.force;
+    const speed = motion * d.force * (d.foreground ? 0.68 : 1);
     // Keep a point-blank burst out of the eye, even if the player dashes through it.
-    const clearance = ease(distance, 0.22, 0.96);
+    const clearance = cut ? ease(distance, 0.18, 0.55) : ease(distance, 0.22, 0.96);
     const heat = motion * clearance;
     const height = Math.hypot(m[4], m[5], m[6]),
       width = Math.hypot(m[0], m[1], m[2]);
@@ -103,21 +106,24 @@ export class SpriteFragments {
       faceZ = m[10];
     const roll = Math.atan2(m[1] * height, m[5] * width);
     for (const tile of tiles) {
-      const { u, v, row, seed, rim } = tile;
+      const { row, seed, rim } = tile;
+      const band = row < 2 ? -1 : 1;
+      const u = cut ? 0.5 : tile.u;
+      const v = cut ? 0.5 + 0.22 * band : tile.v;
       const q = (seed + fx.variation) % 1;
-      const age = Math.max(
-        0,
-        t - (cut ? 0.094 + 0.03 * row : fire ? 0.17 * (1 - v) : 0.105 + 0.075 * q),
-      );
+      const age = Math.max(0, t - (cut ? 0.217 : fire ? 0.17 * (1 - v) : 0.105 + 0.075 * q));
       const open = ease(age, 0, 0.14);
-      const collapse = ease(age, 0.59 + q * 0.18, 1.02 + 0.12 * q);
-      const scale = (1 - collapse) * (1 - (cut ? 0.13 : 0.17) * open) * clearance;
+      const collapse = d.foreground
+        ? ease(age, 2.27 + q * 0.74, 2.97 + q * 0.54)
+        : cut
+          ? ease(age, 0.72, 1.125)
+          : ease(age, 0.59 + q * 0.18, 1.02 + 0.12 * q);
+      const scale = (1 - collapse) * (cut ? 1 : 1 - 0.17 * open) * clearance;
       if (scale < 0.004) continue;
-      const band = row - 1;
-      const away = cut ? 0.66 + 0.35 * row : fire ? 0.22 + q * 0.42 : 0.53 + 1.43 * q;
+      const away = cut ? 0.27 + 0.14 * band : fire ? 0.22 + q * 0.42 : 0.53 + 1.43 * q;
       const throwDistance = Math.min(d.reach, away * speed * (1 - Math.exp(-4 * age)));
       const spread = cut
-        ? -band * fx.sign * 0.58
+        ? band * fx.sign * 0.38
         : fire
           ? (u - 0.5) * 0.82
           : (u - 0.5) * (1.47 + q * 1.61) + 0.32 * (q - 0.5);
@@ -126,19 +132,24 @@ export class SpriteFragments {
         dy = v - 0.5;
       const cx = d.center.x + dx * m[0] + dy * m[4] + fx.dx * throwDistance + fx.dz * side;
       const cz = d.center.z + dx * m[2] + dy * m[6] + fx.dz * throwDistance - fx.dx * side;
-      const lift = fire ? 1.7 + q * 3.3 : cut ? 1.45 * band + 1.34 : 1.76 + 3.11 * v + 2.3 * q;
-      const rise = motion * age * lift - age * age * (fire ? 4.9 : 8.7);
+      const lift = fire ? 1.7 + q * 3.3 : cut ? 0.98 * band + 1.18 : 1.76 + 3.11 * v + 2.3 * q;
+      const rise = motion * age * lift - age * age * (fire ? 4.9 : cut ? 6.7 : 8.7);
       const startY = d.center.y + dx * m[1] + dy * m[5];
-      const floor = 0.017 + open * scale * radius * (cut ? 0.091 : 0.046);
+      const floor = 0.017 + open * scale * radius * (cut ? 0.14 : 0.046);
       const y = Math.min(d.ceiling - 0.07, Math.max(floor, startY + rise));
       const spin =
-        roll + motion * Math.min(age, 0.57) * (cut ? band * fx.sign * 1.93 : (q - 0.5) * 16);
+        roll + motion * Math.min(age, 0.57) * (cut ? band * fx.sign * 0.97 : (q - 0.5) * 16);
       const ca = Math.cos(spin),
         sa = Math.sin(spin);
-      const turn = motion * Math.min(age, 0.55) * (cut ? 2.1 + 0.52 * row : 4.3 + q * 6);
+      const tumble = motion * Math.min(age, 0.55) * (4.3 + q * 6);
+      const turn = cut
+        ? -(1.47 + 0.055 * band) * ease(age, 0, reduced ? 0.68 : 0.52)
+        : d.foreground
+          ? THREE.MathUtils.lerp(tumble, Math.PI * (q < 0.48 ? 0.5 : 1.5), ease(age, 0.48, 0.79))
+          : tumble;
       const ct = Math.cos(turn),
         st = Math.sin(turn);
-      const depth = open * scale * radius * (cut ? 0.083 : 0.055);
+      const depth = open * scale * radius * (cut ? 0.026 : 0.055);
       const incandescent =
         heat * ease(t, -0.03, 0.07) * (1 - ease(age, 0.09, fire ? 0.88 : d.ice ? 0.71 : 0.53));
       const base = (1 - collapse) * (fire ? 0.048 : 1.05 + 0.45 * open);
@@ -158,8 +169,23 @@ export class SpriteFragments {
           cz - faceX * across + faceZ * along,
         );
         this.uv.setXY(idx, frame.x + p.u * frame.z, frame.y + p.v * frame.w);
+        if (cut) {
+          const edge = 1 - ease(Math.abs(p.v - seam(p.u, fx.sign)), 0, bevel);
+          const sweep = t - 0.125 * p.u;
+          const line = edge * ease(sweep, 0, 0.031) * (1 - collapse);
+          const white = line * heat * (1 - ease(sweep, 0.13, 0.235));
+          const shade = (1 - collapse) * (2.19 - 1.4 * ease(age, 0.42, 0.97));
+          this.color.setXYZ(
+            idx,
+            shade + 29 * line + 620 * white,
+            shade + 350 * white,
+            shade + 180 * white,
+          );
+          continue;
+        }
         const rimLight = k < 4 ? 1 : 0.055;
-        const glow = incandescent * (fire ? 5 + q * 12 : cut ? 7 : 3 + q * 4) * rimLight;
+        const ember = d.foreground ? open * (1 - collapse) * (0.42 + 0.25 * q) : 0;
+        const glow = (incandescent * (fire ? 5 + q * 12 : 3 + q * 4) + ember) * rimLight;
         const shade = base * (k === 5 ? 0.54 : 1);
         if (d.ice)
           this.color.setXYZ(
@@ -168,13 +194,7 @@ export class SpriteFragments {
             shade + glow * 1.7,
             shade * 2.7 + glow * 4,
           );
-        else
-          this.color.setXYZ(
-            idx,
-            shade + glow * 4,
-            shade + glow * (cut ? 1.8 : 0.73),
-            shade + glow * 0.08,
-          );
+        else this.color.setXYZ(idx, shade + glow * 4, shade + glow * 0.73, shade + glow * 0.08);
       }
     }
   }
