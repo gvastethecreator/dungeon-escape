@@ -131,7 +131,3 @@ export function showMetal(id: BiomeId = last) {
           : "20px",
   );
 }
-export function mounting() {
-  const colors = palettes[last].split(" ");
-  return ["#" + colors[1], "#" + colors[4]];
-}

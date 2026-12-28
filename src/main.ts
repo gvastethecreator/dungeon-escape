@@ -2143,7 +2143,7 @@ function triggerDamageFeedback(
     else mapper.rumble(hurt.strength * 0.84, hurt.strength * 0.45, 125);
   }
   elements.playVitals.dataset.damageKind = washKind;
-  heart.hit();
+  heart.hit(washKind === "enemy" ? hurt.contact : washKind);
 }
 
 function applyCameraSettings(): void {
@@ -4220,7 +4220,14 @@ function frame(now: number): void {
   runHud.syncTimer();
 
   if ((simulationActive || deathBlood.running) && !pause.open)
-    heart.step(Math.min(frameDelta, 0.1), currentThreatDistance, reducedMotion, heartbeat);
+    heart.step(
+      Math.min(frameDelta, 0.1),
+      currentThreatDistance,
+      reducedMotion,
+      heartbeat,
+      player.sprinting,
+      world,
+    );
   if (simulationActive && inputFrame) {
     const spent = result.stamina < 1;
     if (
