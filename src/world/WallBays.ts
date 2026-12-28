@@ -5,7 +5,7 @@ import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
-import { geode } from "./ObsidianVeins";
+import { fault, geode } from "./ObsidianVeins";
 import { furnace, ironTruss } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
@@ -166,21 +166,20 @@ export function dressBays(
       const width = (b - a + 1) * tile;
       const yaw = Math.atan2(dx, dz);
       bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-      if (iron) {
-        ironTruss(bays, height, width);
-        bays.finish(x, z);
-        const position = new THREE.Vector3(x, height - 1.1, z);
-        life.corners.push({
-          site: { x, z, yaw },
-          position,
-          wall: true,
-          passage: 24,
-          overhead: true,
-          fracture: false,
-          gain: 0,
-        });
-      }
-      // A side stokehole stays outside the walking line even where the
+      if (iron) ironTruss(bays, height, width);
+      else fault(bays, height, width, mouth.edgeIndex + dungeon.seedHash);
+      bays.finish(x, z);
+      const position = new THREE.Vector3(x, height - (iron ? 1.1 : 1.48), z);
+      life.corners.push({
+        site: { x, z, yaw },
+        position,
+        wall: true,
+        passage: 24,
+        overhead: true,
+        fracture: false,
+        gain: 0,
+      });
+      // Wall details stay outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
         if (side === 0 || !clear(cell(side))) continue;

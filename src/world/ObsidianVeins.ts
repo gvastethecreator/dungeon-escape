@@ -56,3 +56,45 @@ export function geode(b: WallBays, flip: number) {
     b.part(sliver, light ? 0xf7baff : ash, i * 0.111, 0.89, 0.31, -i * 0.189, 0.19, i, light);
   }
 }
+
+// The crossing follows the break in the rock. Leave a high saddle over
+// the middle of the path, with a longer tooth at one end of the fault.
+const tooth = blade(0.32, 1.88);
+export function fault(b: WallBays, h: number, width: number, phase: number) {
+  const steps = Math.ceil(width / 0.36);
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps,
+      x = width * (u - 0.5),
+      edge = Math.abs(2 * u - 1);
+    const lean = 0.18 * Math.sin(i * 3.83 + phase) + 0.28 * (2 * u - 1);
+    const tilt = Math.sin(i * 9 + phase) * 0.135;
+    const inset = 0.49 * (1 - edge) + 0.19 * Math.cos(i * 7.1 + phase);
+    b.part(basalt, i % 2 ? black : ash, x, h + 0.19 + inset, 0, Math.PI - lean, tilt, i);
+    if (i % 2 === 0) b.part(talus, black, x, h + 0.03, -0.268, Math.PI + lean, 0.18, phase + i);
+    if (i % 3 === 1 || edge < 0.17) {
+      b.part(
+        lance,
+        i % 2 ? 0xc877ff : 0x8653e3,
+        x,
+        h + 0.25 * inset,
+        0.21,
+        Math.PI + lean,
+        -0.11,
+        i,
+        true,
+      );
+      b.part(sliver, 0xf5bbff, x - 0.065, h + 0.01, 0.316, Math.PI - 0.23, -0.16, i, true);
+    }
+  }
+  const side = phase % 2 ? 1 : -1;
+  b.part(
+    tooth,
+    black,
+    side * (width / 2 - 0.123),
+    h + 0.17,
+    -0.115,
+    Math.PI - side * 0.33,
+    0.063,
+    phase,
+  );
+}
