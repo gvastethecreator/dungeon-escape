@@ -648,8 +648,9 @@ describe("StaticDungeonScene", () => {
         pickups: 43,
         beams: 5,
         lights: 12,
-        props: 172,
+        props: 176,
       });
+      expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(4);
       expect(backrooms.solidCells.size).toBe(29);
       expect(backrooms.solidColliders).toHaveLength(32);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
@@ -767,6 +768,20 @@ describe("StaticDungeonScene", () => {
     world.setDecorDensity(0.72);
     try {
       world.setDungeon(dungeon, getDungeonMood("ash"));
+      const torch = world.getActiveFloorRuntime()!.fires.find((fire) => fire.takeable)!;
+      const player = torch.root.position
+        .clone()
+        .add(new THREE.Vector3(0, 0, 1.2).applyQuaternion(torch.root.quaternion));
+      world.update(0.016, player, false);
+      expect(torch.taken).toBe(false);
+      world.restoreRuntimeProgress(
+        { difficultyElapsed: 0, handTorchRemaining: world.handTorchDuration / 4 },
+        player,
+      );
+      expect(world.update(0.016, player, false).collectedPickup?.kind).toBe("hand-torch");
+      expect(world.handTorchRemaining).toBe(world.handTorchDuration);
+      expect(torch.taken).toBe(true);
+      const items = world.itemProgress;
       const first = collectMapBatches(scene);
       expect(first.length).toBeGreaterThan(0);
       const firstColliders = world.getSolidColliders();
@@ -797,6 +812,13 @@ describe("StaticDungeonScene", () => {
       expect(disposalCounts()).toEqual(first.map(() => 0));
 
       world.setDungeon(dungeon, getDungeonMood("ash"));
+      const restored = world.getActiveFloorRuntime()!.fires.find((fire) => fire.takeable)!;
+      expect(restored.taken).toBe(false);
+      world.restoreRuntimeProgress({ difficultyElapsed: 0, items, handTorchRemaining: 0 }, player);
+      expect(restored.flame.visible).toBe(false);
+      expect(restored.audio).toBe(false);
+      world.update(0.016, player, false);
+      expect(world.handTorchRemaining).toBe(0);
       const second = collectMapBatches(scene);
       expect(second.map((batch) => batch.name)).toEqual(firstSnapshots.map(({ name }) => name));
       expect(world.getSolidColliders()).toEqual(firstColliders);

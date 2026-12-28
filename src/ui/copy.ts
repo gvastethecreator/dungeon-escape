@@ -184,8 +184,8 @@ export const COPY = {
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
     get handTorch() {
       return mapLanguage === "es"
-        ? "La antorcha se debilita. Tendrás una nueva en el próximo mapa."
-        : "The torch fades as you explore. A new one lights on the next map.";
+        ? "Cuando quede un cuarto de luz o se apague, pasá junto a una antorcha de pared para tomarla."
+        : "When a quarter of the light remains or the flame goes out, walk past a wall torch to take it.";
     },
     swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",
     slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,

@@ -3909,7 +3909,8 @@ function stepRun(
       audio.play("enemyAttack", worldUpdate.chestSound?.position);
       if (!effects.playEnemyHit) triggerDamageFeedback(worldUpdate.knockback, "enemy", 0, null);
     }
-    if (worldUpdate.collectedPickup?.kind === "shotgun") playView.drawShotgun();
+    if (spent === "hand-torch") playView.takeTorch();
+    if (spent === "shotgun") playView.drawShotgun();
     if (!world.isGateOpen) announcedGate = false;
     else if (
       !announcedGate &&

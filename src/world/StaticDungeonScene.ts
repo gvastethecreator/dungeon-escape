@@ -97,6 +97,7 @@ import {
   WARM_NOISE_FLAME_PALETTE,
 } from "./ProceduralFlameVfx";
 import { createFloorCampfire } from "./FloorCampfireFactory";
+import { selectTorchSeats } from "./WallTorchTake";
 import { createWallLantern, createWallTorch } from "./WallTorchFactory";
 import {
   applyBiomeMapsToDungeonMaterials,
@@ -270,9 +271,7 @@ export interface StaticFireEffect {
   phase: number;
   losOpen: boolean;
   losAge: number;
-  /** Wall torch/lantern sconces the player can F-take into hand. */
-  itemPose?: number;
-  itemLift?: number;
+  /** Removable torches leave their iron bracket behind. */
   takeable?: boolean;
   /** True after the sconce flame was grabbed; stays extinguished. */
   taken?: boolean;
@@ -2436,7 +2435,6 @@ export class StaticDungeonScene {
   ): Generator<void> {
     if (this.activeMood.id === "backrooms") {
       this.addBackroomsLightProps(dungeon, floorPlan);
-      return;
     }
     for (const fixture of floorPlan?.light.fixtures ?? []) {
       if (fixture.kind !== "classic-brazier") continue;
@@ -2476,32 +2474,13 @@ export class StaticDungeonScene {
       [candidates[index], candidates[swap]] = [candidates[swap]!, candidates[index]!];
     }
     // Even coverage across the map — no preferential ring around the player spawn.
-    const target =
-      floorPlan?.light.mode === "classic"
+    const office = this.activeMood.id === "backrooms";
+    const target = office
+      ? 4
+      : floorPlan?.light.mode === "classic"
         ? floorPlan.light.torchTarget
         : Math.max(10, Math.round((12 + dungeon.rooms.length * 0.7) * this.decorDensity));
-    const torches: typeof candidates = [];
-    for (const candidate of candidates) {
-      if (
-        dungeon.grid[candidate.floor.y]?.[candidate.floor.x] !== FLOOR ||
-        this.isObjectiveClearanceCell(candidate.floor) ||
-        this.isObjectOccupiedCell(candidate.floor)
-      ) {
-        continue;
-      }
-      if (
-        torches.some(
-          (placed) =>
-            Math.max(
-              Math.abs(placed.wall.x - candidate.wall.x),
-              Math.abs(placed.wall.y - candidate.wall.y),
-            ) < 3,
-        )
-      )
-        continue;
-      torches.push(candidate);
-      if (torches.length >= target) break;
-    }
+    const torches = selectTorchSeats(candidates, floorPlan?.objectives ?? [], target);
 
     for (const [index, candidate] of torches.entries()) {
       const wall = gridToWorld(dungeon, candidate.wall, this.tileSize);
@@ -2513,7 +2492,7 @@ export class StaticDungeonScene {
       );
       this.reserveWallObjectCell(candidate.floor);
       soot.mark(candidate.wall, candidate.floor);
-      this.addTorch(position, index * 1.73, direction);
+      this.addTorch(position, index * 1.73, direction, index < 4);
       yield;
     }
 
@@ -2621,8 +2600,13 @@ export class StaticDungeonScene {
     this.stats.lights = MAX_DYNAMIC_FIRE_LIGHTS;
   }
 
-  private addTorch(position: THREE.Vector3, phase: number, facing: THREE.Vector3): void {
-    const fixtureKind = Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
+  private addTorch(
+    position: THREE.Vector3,
+    phase: number,
+    facing: THREE.Vector3,
+    route: boolean,
+  ): void {
+    const fixtureKind = !route && Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
     const torch =
       fixtureKind === "lantern"
         ? createWallLantern(position, facing, true, this.materials)
@@ -2644,7 +2628,7 @@ export class StaticDungeonScene {
       losOpen: true,
       losAge: deterministicLosAge(phase),
       // Lit wall sconces are grab targets; empty mounts stay decor-only.
-      takeable: true,
+      takeable: fixtureKind === "torch",
       taken: false,
     };
     torch.root.userData.wallTorchTakeable = true;

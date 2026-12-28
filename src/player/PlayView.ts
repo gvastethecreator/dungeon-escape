@@ -69,6 +69,7 @@ export class PlayView {
   readonly runner: Runner;
   readonly feedback = new ActionFeedback();
   private readonly torch = createFirstPersonTorch();
+  private torchGrab = 1;
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
@@ -111,13 +112,19 @@ export class PlayView {
     if (age > 0) this.shotgun.update(dt, age, this.motion, 0, 0, 0, reduced, 0, 1, age, 0, camera);
   }
 
+  takeTorch() {
+    this.torchGrab = 0;
+  }
+
   drawShotgun() {
+    this.torchGrab = 1;
     this.shotgun.draw();
   }
   dryShotgun() {
     this.shotgun.click();
   }
   kickShotgun(): void {
+    this.torchGrab = 1;
     this.shotgun.kick();
   }
 
@@ -144,6 +151,7 @@ export class PlayView {
     this.hazardHitBoost = 0;
     this.hitTrauma = 0;
     this.exhaustionTrauma = 0;
+    this.torchGrab = 1;
     this.shotgun.reset();
     this.runner.reset();
     this.feedback.reset();
@@ -203,7 +211,19 @@ export class PlayView {
     const jump = omens.elements[15]!;
     const depth = frame.player.slideDepth ?? 0;
     this.motion.landingDip += depth * 0.047;
-    const showTorch = handsActive && torchBurn > 0 && !frame.shotgunEquipped;
+    // A brief handoff, never a weapon switch. Live shooting and reloading
+    // always own the next frame even if the gesture has just started.
+    if (
+      !handsActive ||
+      frame.reducedMotion ||
+      frame.shotgunLoadRemaining ||
+      frame.shotgunPumpRemaining
+    )
+      this.torchGrab = 1;
+    const grab = this.torchGrab;
+    if (grab < 1) this.torchGrab += delta / 0.62;
+    const armed = frame.shotgunEquipped;
+    const showTorch = handsActive && torchBurn > 0 && (!armed || (grab >= 0.16 && grab < 0.84));
     this.torch.setVisible(showTorch);
     if (showTorch) {
       this.torch.update(
@@ -218,7 +238,7 @@ export class PlayView {
       );
     }
 
-    const showShotgun = handsActive && frame.shotgunEquipped;
+    const showShotgun = handsActive && armed && !showTorch;
     this.shotgun.setVisible(showShotgun);
     if (showShotgun) {
       this.shotgun.update(
@@ -237,6 +257,17 @@ export class PlayView {
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {
       const root = showTorch ? this.torch.root : this.shotgun.root;
+      if (grab < 1) {
+        const ease = THREE.MathUtils.smoothstep;
+        if (showTorch) {
+          const lift = ease(grab, armed ? 0.16 : 0, 0.46);
+          const release = armed ? ease(grab, 0.63, 0.84) : 0;
+          const arc = lift * (1 - ease(grab, 0.47, armed ? 0.84 : 0.95));
+          root.translateY(-0.81 * (1 - lift + release) + 0.09 * arc);
+          root.translateX(-0.18 * arc);
+          root.rotateZ(0.24 * arc);
+        } else root.translateY(-0.68 * (ease(grab, 0, 0.16) - ease(grab, 0.84, 1)));
+      }
       if (showShotgun) root.translateX(frame.itemReach * 0.125);
       root.translateY(
         -0.086 * frame.itemReach + 0.035 * frame.itemImpulse - 0.49 * frame.equipmentDrop,
