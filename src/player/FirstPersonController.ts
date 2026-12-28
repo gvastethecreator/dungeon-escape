@@ -1,3 +1,4 @@
+import { inBreach, wallSide, wallDepth, BREACH_DEPTH } from "../dungeon/Breach";
 import { motionPreference } from "../game/MotionPreference";
 import * as THREE from "three";
 
@@ -120,12 +121,18 @@ export function resolveRestorableControllerPose(
   }
   if (Math.abs(pose.y) > 1_000_000) return null;
   // Preserve the saved eye height during a jump.
-  const restoredY =
-    Number.isFinite(pose.y) && pose.y >= options.eyeHeight * 0.5 ? pose.y : options.eyeHeight;
+  const tucked =
+    dungeon.hiddenRoom &&
+    inBreach(dungeon, dungeon.hiddenRoom, pose, options.tileSize, options.radius);
+  const restoredY = tucked
+    ? options.eyeHeight - FOOT_CLEARANCE + dungeon.hiddenRoom!.sill
+    : Number.isFinite(pose.y) && pose.y >= options.eyeHeight * 0.5
+      ? pose.y
+      : options.eyeHeight;
   const feetY = restoredY - options.eyeHeight + FOOT_CLEARANCE;
   const verticalRange = {
     minY: feetY,
-    maxY: restoredY + options.headClearance,
+    maxY: restoredY + options.headClearance - (tucked ? PACE.slide.crouch : 0),
   };
   const blockingColliders = (options.colliders ?? []).filter((collider) => {
     if (collider.maxY === undefined || !Number.isFinite(collider.maxY)) return true;
@@ -476,6 +483,12 @@ export class FirstPersonController {
       colliders: restoreColliders,
     });
     if (!restored) return false;
+    this.slideDepth =
+      this.dungeon.hiddenRoom &&
+      inBreach(this.dungeon, this.dungeon.hiddenRoom, restored, this.tileSize, this.radius)
+        ? 1
+        : 0;
+    this.slideSpeed = 0;
     this.position.set(restored.x, restored.y, restored.z);
     this.velocity.set(0, 0);
     this.knockVel.set(0, 0);
@@ -698,7 +711,18 @@ export class FirstPersonController {
     const hasIntent = moveY !== 0 || moveX !== 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
     const crouch = actions.slide;
-    const underCover = this.underLowCover();
+    const hole = this.dungeon.hiddenRoom;
+    const tucked = hole && inBreach(this.dungeon, hole, this.position, this.tileSize, this.radius);
+    const underCover = tucked || this.underLowCover();
+    this.verticalConfig.floorEyeY = this.eyeHeight - FOOT_CLEARANCE + (tucked ? hole!.sill : 0);
+    if (tucked) {
+      // Carry the sole over the sill; upward momentum must not push
+      // the camera through the return after a running jump.
+      this.verticalState.velocity = Math.min(0, this.verticalState.velocity);
+      this.verticalState.jumpBufferRemaining = 0;
+      this.wallJumpState.jumpBufferRemaining = 0;
+      this.verticalState.y = Math.max(this.verticalState.y, this.verticalConfig.floorEyeY);
+    }
     const slidingPress = crouch.pressed && this.running && this.verticalState.grounded;
     if (crouch.pressed) this.tapReady = !slidingPress && !this.dashCooldown && !this.slideSpeed;
     const dashStarted =
@@ -869,7 +893,20 @@ export class FirstPersonController {
     this.knockVel.y = THREE.MathUtils.damp(this.knockVel.y, 0, 7.5, delta);
     if (this.knockVel.lengthSq() < 0.0004) this.knockVel.set(0, 0);
 
-    const low = this.slideSpeed > 0 || crouch.held || crouch.pressed || dashing || underCover;
+    // The raised lip invites a normal jump. Tuck on approach from
+    // either side; passing along the wall must not change the stance.
+    let vault = false;
+    if (
+      airborne &&
+      hole?.sill &&
+      Math.abs(wallSide(this.dungeon, hole, this.position.x, this.position.z, this.tileSize)) < 0.65
+    ) {
+      const t = wallDepth(this.dungeon, hole, this.position.x, this.position.z, this.tileSize);
+      const toward = this.desired.x * hole.dx + this.desired.z * hole.dy;
+      vault = t > -1.8 && t < BREACH_DEPTH + 1.8 && (BREACH_DEPTH / 2 - t) * toward > 0;
+    }
+    const low =
+      vault || this.slideSpeed > 0 || crouch.held || crouch.pressed || dashing || underCover;
     this.slideDepth = THREE.MathUtils.damp(this.slideDepth, low ? 1 : 0, low ? 23 : 15, delta);
     const totalVx = this.velocity.x + this.knockVel.x;
     const totalVz = this.velocity.y + this.knockVel.y;
@@ -1148,6 +1185,7 @@ export class FirstPersonController {
     this.onLockChange(false, "The browser blocked the pointer. Click the scene to retry.");
   private syncCameraPosition(): void {
     this.camera.position.copy(this.position);
+    this.camera.position.y -= PACE.slide.crouch * this.slideDepth;
   }
 
   private syncCameraTransform(delta: number, moved: boolean, sprinting: boolean): void {

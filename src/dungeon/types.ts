@@ -118,6 +118,7 @@ export interface Decoration extends GridCell {
 export interface DungeonData {
   decoration?: Decoration[];
   shotgunSeat?: GridCell;
+  hiddenRoom?: import("./HiddenRoom").HiddenRoom;
   beats: RoomBeat[];
   seed: string;
   seedHash: number;
