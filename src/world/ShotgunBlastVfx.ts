@@ -508,6 +508,52 @@ export class ShotgunBlastVfx {
     this.root.visible = true;
   }
 
+  /** Throw grit out from the planted toe. Reuse the prepared dust and chip batches. */
+  footfall(
+    eye: Point,
+    yaw: number,
+    floor: string,
+    side: number,
+    slab: number,
+    force: number,
+    from: Point,
+  ) {
+    const x = Math.cos(yaw),
+      z = -Math.sin(yaw);
+    const wet = floor === "water";
+    const color =
+      wet || floor === "ice"
+        ? 0xaed6e1
+        : floor === "moss"
+          ? 0x85815c
+          : floor === "metal"
+            ? 0xbda490
+            : 0xc7a681;
+    const dx = eye.x - from.x;
+    const dz = eye.z - from.z;
+    const step = 0.29 / Math.max(0.001, Math.hypot(dx, dz));
+    position.set(
+      eye.x + side * x * 0.18 + dx * step,
+      slab + 0.06,
+      eye.z + side * z * 0.18 + dz * step,
+    );
+    if (!wet) {
+      normal.set(x * side * 0.9 + z * 0.7, 0.5, z * side * 0.9 - x * 0.7);
+      this.emit("dust", position, normal, (floor === "sand" ? 0.44 : 0.31) * force, color, 0.32);
+    }
+    for (let i = 0; i < (wet ? 8 : 3); i++) {
+      const lateral = side * (0.35 + Math.random() * 1.9);
+      const forward = Math.random() * 3.4;
+      normal.set(
+        x * lateral + z * forward,
+        (wet ? 1.7 : 0.5) + Math.random(),
+        z * lateral - x * forward,
+      );
+      this.emit("chip", position, normal, (wet ? 0.033 : 0.016) * force, color, wet ? 0.34 : 0.18);
+    }
+    this.root.visible = true;
+  }
+
   private trailTime = 0;
   slideTrail(eye: Point, yaw: number, floor: string, dt: number, slab: number) {
     this.trailTime += dt;

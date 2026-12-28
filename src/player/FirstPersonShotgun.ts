@@ -197,7 +197,10 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       );
       gun.bolt.position.z = 0.073 * rack.pumpSlide;
       const step = m.stridePhase;
-      const pace = (m.moving ? 1 : 0) * motion;
+      const pace =
+        m.moving && m.grounded && !m.sliding && !m.dashing
+          ? (m.sprinting ? 1.24 : 1) * (1 - (m.slideDepth ?? 0) * 0.48) * motion
+          : 0;
       const smooth = 1 - Math.exp(-dt * 15);
       tuck += (Math.max(wall, m.sprinting ? 1 : 0) - tuck) * smooth;
       drop += ((m.grounded ? 0 : 1) - drop) * smooth;
@@ -218,7 +221,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const spent = last || breakAge > 0 ? fall : 0;
       const reach = reduced ? 0 : draw;
       const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241) + spent;
-      const bob = 0.006 * Math.sin(seconds * 2.5) * motion + 0.013 * Math.cos(step * 2) * slide;
+      const bob =
+        0.007 * Math.sin(seconds * 1.65) * motion -
+        (0.021 * Math.cos(step * 2 - 1.03) - 0.009 * Math.cos(step)) * slide;
       const recoil = kick * (reduced ? 0.13 : 1),
         rackWeight = reduced ? 0 : 1;
       const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
@@ -230,8 +235,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       poseGun(
         0.176 -
           0.104 * down +
-          0.024 * Math.sin(step) * slide +
-          m.swayYaw * 0.38 -
+          0.039 * Math.sin(step - 0.49) * slide +
+          m.swayYaw * 0.38 * motion -
           0.025 * inspect * rackWeight,
         -0.227 -
           0.042 * down +
@@ -241,7 +246,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
           0.006 * inspect * rackWeight +
-          m.swayPitch * 0.4,
+          m.swayPitch * 0.4 * motion,
         -0.591 -
           0.065 * reach +
           0.126 * recoil +

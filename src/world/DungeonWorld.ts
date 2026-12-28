@@ -160,6 +160,7 @@ export { knockbackAwayFrom } from "./knockback";
 type EnemyActor = ResidentEnemyActor;
 
 export interface WorldUpdate {
+  nearMissSide?: number;
   collectedKeyId: KeyId | null;
   /** Every key bound in this simulation update; prevents world/quest count drift. */
   collectedKeyIds: readonly KeyId[];
@@ -1654,6 +1655,11 @@ export class DungeonWorld {
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
     out.gateCharged = gateCharged;
+    const dodge = this.dashGuard && sim.damage ? sim.attacker : sim.nearMiss;
+    out.nearMissSide =
+      dodge && aim && !damage && !gateDescent
+        ? Math.sign((dodge.position.z - player.z) * aim.x - (dodge.position.x - player.x) * aim.z)
+        : undefined;
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -2074,6 +2080,27 @@ export class DungeonWorld {
 
   get isCullBrandActive(): boolean {
     return isCullBrandOn(this.powers);
+  }
+
+  footfall(
+    eye: THREE.Vector3,
+    yaw: number,
+    floor: string,
+    phase: number,
+    force: number,
+    from: THREE.Vector3,
+  ) {
+    if (!this.reducedMotion)
+      this.shotgunBlastVfx?.footfall(
+        eye,
+        yaw,
+        floor,
+        // RunnerLegs uses local X with its root turned half a turn from the camera.
+        Math.floor(phase / Math.PI) % 2 ? 1 : -1,
+        this.activeEnemyRuntime?.floorSlabY ?? 0,
+        force,
+        from,
+      );
   }
 
   slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {

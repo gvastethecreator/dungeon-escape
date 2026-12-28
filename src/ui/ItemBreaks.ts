@@ -84,7 +84,10 @@ export class ItemBreaks {
 
   private jam = 0;
   private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  constructor(private readonly audio: GameAudio) {
+  constructor(
+    private readonly audio: GameAudio,
+    private readonly onBreak: () => void,
+  ) {
     this.line.setAttribute("role", "status");
     this.pieces.setAttribute("aria-hidden", "true");
     for (const kind of Object.keys(breakables)) {
@@ -263,6 +266,7 @@ export class ItemBreaks {
     )
       this.audio.playerMoment("break");
     this.draw(kind, ancient);
+    this.onBreak();
     const sound = sounds[material];
     if (sound === "land") this.audio.play(sound);
     else this.audio.playFootstep(sound, 1.35);

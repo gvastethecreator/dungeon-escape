@@ -438,7 +438,7 @@ const compositeReady =
 // applies the biome intensity when the mood arrives, regardless of order.
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
-const itemBreaks = new ItemBreaks(audio);
+const itemBreaks = new ItemBreaks(audio, () => playView.feedback.impact(0.32, 0.018, -0.65));
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
   povPost,
@@ -596,8 +596,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       eyeHeight,
       world.mobilityBoostRemaining > 0 && world.timeFreezeRemaining <= 0,
     );
-    if (runtime.neighbours.sandalImpact && !world.reducedMotion)
-      playView.shake(runtime.neighbours.sandalImpact);
+    if (runtime.neighbours.pushImpact) playView.feedback.shove(runtime.neighbours.pushImpact);
     return crossing;
   },
   tileSize: TILE_SIZE,
@@ -2153,7 +2152,7 @@ function triggerDamageFeedback(
   const direct = washKind === "enemy" || washKind === "spikes";
   if (direct && !REDUCED_MOTION_QUERY.matches) {
     playView.shake(FEEL.trauma.hurt * 0.46 * hurt.strength);
-    if (washKind === "spikes") shotStop = 0.043;
+    if (washKind === "spikes") playView.feedback.stop(0.043);
   }
   if (washKind !== "enemy") {
     playView.hazardHit();
@@ -3753,14 +3752,10 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => {
-    playView.kickShotgun();
-    if (mapper.usingPad && !REDUCED_MOTION_QUERY.matches) mapper.rumble(0.98, 0.83, 147);
-  },
+  kickShotgun: () => playView.kickShotgun(),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
-    if (!REDUCED_MOTION_QUERY.matches)
-      shotStop = world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037;
+    playView.feedback.stop(world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037);
   },
   applyPhoenixRevive: () => {
     hurt = new HurtState();
@@ -3879,8 +3874,10 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
+    playView.feedback.resolve(worldUpdate, result, audio, world.closeShot);
     const held = world.itemMotion.hold;
     if (held) {
+      playView.feedback.impact(0.23, 0.015, 0.52);
       const kind = held.pickup?.kind ?? "hand-torch";
       const key = held.pickup?.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
@@ -3921,6 +3918,7 @@ function stepRun(
       camera.position.distanceTo(world.gatePosition) < 10
     ) {
       announcedGate = true;
+      if (gateTime < PACE.gateOpen) playView.feedback.impact(0.92, 0.061);
       audio.playerMoment("gate");
     }
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
@@ -3933,10 +3931,7 @@ function stepRun(
     audio.hushForSun(world.sunCharging);
     for (const sound of worldUpdate.enemySounds) {
       audio.playEnemySound(sound);
-      if (sound.kind === "sunlight" && !REDUCED_MOTION_QUERY.matches) {
-        playView.shake(0.48);
-        if (mapper.usingPad) mapper.rumble(0.89, 0.58, 158);
-      }
+      if (sound.kind === "sunlight") playView.feedback.impact(0.82, 0.04);
     }
     syncBiomeEvent(worldUpdate.biomeEvent);
     floorExploration.setMapRevealed(worldUpdate.mapRevealed);
@@ -3944,6 +3939,7 @@ function stepRun(
       result.changedCell ||
       result.slideStarted ||
       result.footstep ||
+      result.landed ||
       worldUpdate.surfaceEffect.kind === "ice"
     ) {
       const kit = world.getActiveFloorRuntime()?.liquidKit;
@@ -4067,7 +4063,6 @@ function syncSoundscape(
   }
 }
 
-let shotStop = 0;
 let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
@@ -4108,6 +4103,8 @@ function lightView(delta: number): number {
       playerPosition,
     );
   if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
+  else if (playView.feedback.light > 0.02 && !hurt.fire)
+    lighting.rewardLight(playView.feedback.light, playView.feedback.heal);
   return lanternMul;
 }
 
@@ -4121,9 +4118,7 @@ function frame(now: number): void {
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
   const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
-  if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
-  const pauseTime = Math.min(frameDelta, shotStop);
-  shotStop -= pauseTime;
+  const pauseTime = playView.feedback.consumeStop(frameDelta, REDUCED_MOTION_QUERY.matches);
   let delta = frameDelta - pauseTime;
   lastFrameMs = now;
   // Leave the last submitted view on the compositor until results cover it.
@@ -4136,7 +4131,10 @@ function frame(now: number): void {
     now * 0.001,
     reducedMotion,
   );
-  controller.setCriticalMovementDrift(criticalHealth.movementDrift);
+  controller.setCriticalMovementDrift(
+    criticalHealth.movementDrift,
+    criticalHealth.active ? 0.55 + criticalHealth.severity * 0.45 : 0,
+  );
   controller.setLocomotionMods(
     projectLocomotionMods(
       {
@@ -4214,7 +4212,6 @@ function frame(now: number): void {
   arrival.step(frameDelta);
   movementOrigin.copy(controller.position);
   const result = controller.update(delta, simulationActive ? inputFrame : null);
-  if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Drive the world-space drift and wake before the depth composite.
@@ -4328,18 +4325,36 @@ function frame(now: number): void {
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
-    if (result.landed && player.landingSpeed > 2) audio.play("land");
+    if (result.landed && player.landingSpeed > 2) {
+      audio.play("land");
+      world.footfall(
+        playerPosition,
+        player.lookYaw,
+        slideFloor,
+        player.stridePhase,
+        1.55,
+        movementOrigin,
+      );
+    }
   }
   if (simulationActive && result.footstep && !result.landed) {
-    audio.playFootstep(
-      slideFloor,
+    const weight =
       player.slideDepth > 0.25
         ? 0.43
         : world.mobilityBoostRemaining > 0
           ? MOBILITY_BOOST_FOOTSTEP_GAIN
           : player.sprinting
             ? 1.22
-            : 1,
+            : 1;
+    playView.feedback.footstep(weight);
+    audio.playFootstep(slideFloor, weight);
+    world.footfall(
+      playerPosition,
+      player.lookYaw,
+      slideFloor,
+      player.stridePhase,
+      weight,
+      movementOrigin,
     );
   }
   const crossing = walk.active;
@@ -4373,11 +4388,13 @@ function frame(now: number): void {
     result.atExit || crossing,
     hurt.age < 1 && hurt.strength >= 0.7,
   );
-  const lanternMul = lightView(delta);
   runHud.status.updateShotFeedback(delta, handsActive);
   powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
   itemBreaks.frame(frameDelta, world, handsActive, crossing);
   itemBreaks.present(scene, camera);
+  if (simulationActive) playView.feedback.advance(frameDelta, reducedMotion, mapper, audio);
+  else playView.feedback.reset();
+  const lanternMul = lightView(delta);
   const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({
     delta,

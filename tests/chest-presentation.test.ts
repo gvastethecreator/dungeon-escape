@@ -80,7 +80,9 @@ describe("ChestPresentation", () => {
   });
   test("damps lid open rotation when opened", () => {
     const chest = fakeChest(true);
-    updateChestPresentation(chest, 0.5);
+    updateChestPresentation(chest, 0.5, { x: 0, y: 1.54, z: -1.7 });
+    // The raised reward clears the hinge but stays below eye level on approach.
+    expect(chest.reward.object.position.y).toBeCloseTo(1.46, 5);
     expect(chest.openness).toBeGreaterThan(0.1);
     expect(chest.lid.rotation.x).toBeCloseTo(
       CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness),
