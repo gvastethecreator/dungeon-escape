@@ -152,7 +152,7 @@ export class Runner {
     // Below the knee the torch cone clears the shrunken first-person mesh.
     // Return more of its diffuse bounce as the eye approaches the lit floor.
     const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
-    this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4) * bounce;
+    this.material.lightMapIntensity = 1.42 + Math.min(14, lantern * 10.4) * bounce;
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(
       p.position.x + Math.sin(p.lookYaw) * behind,
