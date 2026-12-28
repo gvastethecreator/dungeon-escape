@@ -6,7 +6,7 @@ import { furnaceSparks } from "./IronFurnace";
 import { chestLight } from "./ChestPresentation";
 import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { grateSparks } from "./PassageLights";
-import { flurry, spillway } from "./ColdDrafts";
+import { flurry, splash, spillway } from "./ColdDrafts";
 import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -646,7 +646,10 @@ export class RoomLife {
         if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
         if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
         if (beam.userData.leak) continue;
-        if (this.mood === "sunken") this.drip(x, z, u, t, previous, dist, floorY);
+        if (this.mood === "sunken") {
+          this.drip(x, z, u, t, previous, dist, floorY);
+          spillway(this.motes, x, beam.position.y, z, beam.rotation.y, t, viewer.x, viewer.z);
+        }
         if (this.mood === "verdant" || this.mood === "ancient") this.moths(x, z, u, alarm, 2.23);
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
@@ -796,19 +799,19 @@ export class RoomLife {
   ) {
     const period = (this.mood === "sunken" ? 2.32 : 3.87) + 0.29 * sin(x + z);
     const age = u % period;
-    const fall = Math.sqrt(4 / 4.9);
+    const fall = Math.sqrt(this.ceiling / 4.9);
     if (age < fall) {
       this.motes.add(
         "drop",
         x,
-        4 - age * age * 4.9,
+        this.ceiling - age * age * 4.9,
         z,
-        0.01,
-        0.012 + age * 0.043,
+        0.022,
+        0.018 + age * 0.106,
         Math.atan2(this.eye.x - x, this.eye.z - z),
         Math.PI / 2,
         0xe1f7ff,
-        0.72 * smooth(age, 0, 0.1),
+        0.96 * smooth(age, 0, 0.1),
       );
       return;
     }
@@ -822,39 +825,7 @@ export class RoomLife {
       this.lastDrop = t;
       this.impact = { x, y: floorY + 0.025, z };
     }
-    const f = (age - fall) / 0.86;
-    if (f > 1) return;
-    const carpet = this.mood === "backrooms";
-    const radius = 0.04 + (carpet ? 0.21 : 0.42) * Math.sqrt(f);
-    const a = Math.atan2(this.eye.x - x, this.eye.z - z);
-    this.motes.add(
-      "ripple",
-      x,
-      0.014,
-      z,
-      radius,
-      radius,
-      a,
-      0,
-      0xd8f5ff,
-      (carpet ? 0.36 : 0.75) * (1 - f) ** 1.45,
-    );
-    for (let i = 0; i < 3; i++) {
-      const v = f / (0.29 + i * 0.043);
-      if (v > 1) continue;
-      this.motes.add(
-        "drop",
-        x + 0.14 * v * sin(i * 2.4),
-        0.016 + v * (1 - v) * (0.31 + i * 0.049),
-        z + 0.14 * v * cos(i * 2.4),
-        0.009,
-        0.013,
-        a,
-        Math.PI / 2,
-        0xe3f8ff,
-        0.79 * (1 - v ** 4),
-      );
-    }
+    splash(this.motes, x, z, age - fall, this.mood === "backrooms" ? 0.52 : 1);
   }
 
   private grit(x: number, z: number, age: number) {

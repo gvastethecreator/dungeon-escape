@@ -174,8 +174,8 @@ function maskPixels() {
       const crest = r + 0.018 * sin(13 * x + 6 * y) + 0.009 * sin(24 * y - 7 * x);
       paint(
         tile.ripple,
-        (1 - smooth(abs(crest - 0.83), 0.006, 0.082)) *
-          (0.035 + 0.965 * (abs(y) / 0.83) ** 3) *
+        (1 - smooth(abs(crest - 0.83), 0.011, 0.123)) *
+          (0.18 + 0.82 * (abs(y) / 0.83) ** 2) *
           (0.63 + 0.37 * sin(19 * x + 7 * y)),
       );
       const vein = abs(y - 0.08 * sin(4 * x));
@@ -294,6 +294,9 @@ export class RoomMotes {
     tagOwnedMaterialTextures(material, [map]);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
+    // Water uses the transparent pass at order 2. Its reflections must not
+    // cover a drop or its crest, even if the batch origin is off camera.
+    this.mesh.renderOrder = 3;
     this.mesh.name = "Room motes";
     this.mesh.userData.warmupVariant = "room-motes";
     this.mesh.raycast = () => {};
@@ -366,6 +369,8 @@ export class RoomMotes {
       const peak = Math.max(this.light.r, this.light.g, this.light.b);
       if (kind === "ripple") alpha *= smooth(peak, 0, 0.16);
       color.lerp(this.light, 0.45);
+      // Specular glints follow the source even on a dark, matte floor.
+      color.multiplyScalar(1 + 2.7 * smooth(peak, 0, 0.24));
     }
     const ca = cos(yaw),
       sa = sin(yaw),
