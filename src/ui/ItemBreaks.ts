@@ -59,6 +59,12 @@ export class ItemBreaks {
   private readonly root = element(document.body, "item-break");
   private readonly line = element(this.root, "break-line");
   private readonly pieces = element(this.root, "break-pieces");
+  private readonly chips = shards.map((clip) => {
+    const chip = document.createElement("div");
+    chip.className = "break-fragment";
+    chip.style.clipPath = "polygon(" + clip + ")";
+    return chip;
+  });
   ancient = false;
   private readonly pending: { kind: Breakable; ancient: boolean }[] = [];
   private readonly fragments = new THREE.Group();
@@ -174,14 +180,14 @@ export class ItemBreaks {
       this.duration = fall / 1000;
       this.parts = model;
       for (const { mesh } of model) this.fragments.add(mesh);
-      this.dust();
       return;
     }
     if (!icon) return;
-    for (const [i, clip] of shards.entries()) {
-      const part = element(this.pieces, "break-fragment");
+    this.pieces.append(...this.chips);
+    for (const [i, part] of this.chips.entries()) {
+      for (const animation of part.getAnimations()) animation.cancel();
+      part.style.transform = "";
       part.style.backgroundImage = "url(/assets/ui/pickup-icons/" + icon + ".webp)";
-      part.style.clipPath = "polygon(" + clip + ")";
       const dx = (i % 2 ? 1 : -1) * (i < 2 ? 24 : 38);
       const dy = (Math.floor(i / 2) - 1) * 30;
       const move = (n: number, y: number) =>
@@ -203,31 +209,20 @@ export class ItemBreaks {
           ],
           { duration: fall + i * 27, fill: "forwards" },
         );
-      } else if (this.reduced.matches) part.style.transform = move(this.left ? 0.38 : 0.085, 0);
-      else
+      } else if (this.reduced.matches) {
+        part.style.transform = move(this.left ? 0.38 : 0.085, 0);
+        if (this.left)
+          part.animate([{ opacity: 1 }, { opacity: 0 }], {
+            delay: 920,
+            duration: 550,
+            fill: "forwards",
+          });
+      } else
         part.animate([{ transform: move(0.016, 0) }, { transform: move(0.094, 0) }], {
           duration: ITEM_RULES.warning * 1000,
           fill: "forwards",
           easing: "steps(5)",
         });
-    }
-    this.dust();
-  }
-  private dust() {
-    if (!this.left || this.reduced.matches) return;
-    for (let i = 0; i < 16; i++) {
-      const dust = element(this.pieces, "break-dust");
-      dust.animate(
-        [
-          { transform: "translate(0,0)", opacity: 1 },
-          {
-            transform:
-              "translate(" + Math.round(84 * Math.sin(8 * i)) + "px," + (i * 6 - 67) + "px)",
-            opacity: 0,
-          },
-        ],
-        { duration: 440 + 25 * i, delay: 105, fill: "both" },
-      );
     }
   }
   queue(kind: Breakable) {
