@@ -1,3 +1,4 @@
+import { motionPreference } from "../game/MotionPreference";
 import * as THREE from "three";
 
 import {
@@ -210,7 +211,7 @@ export class FirstPersonController {
   readonly domElement: HTMLElement;
   readonly position = new THREE.Vector3();
 
-  private readonly baseFov: number;
+  private baseFov: number;
   private readonly tileSize: number;
   private readonly eyeHeight: number;
   private readonly radius: number;
@@ -369,9 +370,7 @@ export class FirstPersonController {
     intents: [],
   };
   /** Cached reduced-motion query (matchMedia per frame is wasteful). */
-  private readonly reducedMotionQuery: MediaQueryList = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  );
+  private readonly reducedMotionQuery = motionPreference;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -546,6 +545,12 @@ export class FirstPersonController {
     // Cap so stacked hits stay readable, not teleporty.
     const knockLen = this.knockVel.length();
     if (knockLen > 14) this.knockVel.multiplyScalar(14 / knockLen);
+  }
+
+  setFieldOfView(degrees: number) {
+    this.baseFov = degrees;
+    this.camera.fov = degrees;
+    this.camera.updateProjectionMatrix();
   }
 
   setCameraMotion(value: number): void {

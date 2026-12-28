@@ -52,7 +52,7 @@ export class MenuArrival {
     private shell: HTMLElement,
     private camera: PerspectiveCamera,
     private audio: GameAudio,
-    private motion: MediaQueryList,
+    private motion: Pick<MediaQueryList, "matches">,
   ) {
     this.near = camera.near;
     this.eye = camera.position.clone();

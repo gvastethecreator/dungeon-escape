@@ -6,7 +6,7 @@ import { SceneLoaderEnemy } from "./SceneLoaderEnemy";
 export interface SceneFadePorts {
   /** Biome of the loading teaser. */
   moodId: () => string;
-  reducedMotion: MediaQueryList;
+  reducedMotion: Pick<MediaQueryList, "matches">;
 }
 
 /** Covered rebuilds and exits — keep short so black never feels stuck. */

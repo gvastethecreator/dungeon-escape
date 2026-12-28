@@ -78,6 +78,7 @@ export class PlayView {
   /** Brief boost for the hazard lens right after a surface damage tick (0..1). */
   private hazardHitBoost = 0;
   /** Residual camera trauma after a hit (0..1); keeps shaking for a few seconds. */
+  shakeAmount = 1;
   private hitTrauma = 0;
   /** Residual camera wobble after sprint stamina empties (0..1). */
   private exhaustionTrauma = 0;
@@ -274,13 +275,14 @@ export class PlayView {
     const feel = this.feel.apply(target, frame.delta);
     const shock = povPost.power.impacts.elements[11]!;
     if (active && !reducedMotion && shock >= 0)
-      camera.position.y += 0.113 * Math.sin(38 * shock) * Math.exp(-shock * 8);
+      camera.position.y += this.shakeAmount * 0.113 * Math.sin(38 * shock) * Math.exp(-shock * 8);
     const opening = povPost.power.objects.elements[15]!;
     if (active && !reducedMotion && opening > 0) {
-      camera.position.y -= 0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81);
+      camera.position.y -=
+        this.shakeAmount * (0.049 * recoil(opening - 0.13) + 0.032 * recoil(opening - 0.81));
     }
     if (!reducedMotion && feel.shake > 0.002) {
-      const shake = samplePovShake(frame.seconds, feel.shake);
+      const shake = samplePovShake(frame.seconds, feel.shake * this.shakeAmount);
       camera.position.x += shake.x;
       camera.position.y += shake.y;
       this.shakeEuler.setFromQuaternion(camera.quaternion);
@@ -291,12 +293,16 @@ export class PlayView {
     povPost.power.hurt.update(hurt, active, camera.aspect);
     if (active && !reducedMotion && hurt.visible) {
       const spike = hurt.contact === "spikes";
-      const kick = hurt.kick * frame.player.cameraMotion;
+      const kick = hurt.kick * frame.player.cameraMotion * this.shakeAmount;
       const side = spike ? 0 : hurt.source.x;
       camera.position.y += kick * (spike ? 0.119 : 0.029);
       camera.rotateY(side * 0.087 * kick);
-      camera.rotateX((spike ? 0.089 : hurt.source.y * 0.073) * kick - hurt.tick * 0.018);
-      camera.rotateZ(-side * 0.065 * kick + hurt.toxin * 0.009 * Math.sin(hurt.clock * 2.4));
+      camera.rotateX(
+        (spike ? 0.089 : hurt.source.y * 0.073) * kick - hurt.tick * 0.018 * this.shakeAmount,
+      );
+      camera.rotateZ(
+        -side * 0.065 * kick + hurt.toxin * 0.009 * this.shakeAmount * Math.sin(hurt.clock * 2.4),
+      );
     }
     povPost.setParams(
       feel.curvature,
