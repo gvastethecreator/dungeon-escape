@@ -242,17 +242,22 @@ export class ItemMotion {
     const heart = p?.abandonedHeart && !reduced;
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     // The sun finishes where the active blessing begins, above the left hand.
-    const across = heart ? -1.04 * pull : sun
-      ? -this.aspect * 0.24 * pull
-      : toHand
-        ? 0.65 * pull
-        : 0.16 * Math.sin(Math.PI * pull);
+    const across = heart
+      ? -1.04 * pull
+      : sun
+        ? -this.aspect * 0.24 * pull
+        : toHand
+          ? 0.65 * pull
+          : 0.16 * Math.sin(Math.PI * pull);
     const drop = sun ? 0.164 * pull : (heart ? 0.78 : 1.48) * pull * pull;
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
       .addScaledVector(this.up, -distance * half * (0.046 + drop + 0.22 * this.urgency))
-      .addScaledVector(this.side, distance * half * (across + Math.min(0.76, this.aspect * 0.58) * this.urgency * (1 - pull)));
+      .addScaledVector(
+        this.side,
+        distance * half * (across + Math.min(0.76, this.aspect * 0.58) * this.urgency * (1 - pull)),
+      );
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
     if (arrival < 1) {
@@ -282,7 +287,14 @@ export class ItemMotion {
     body.rotateZ(catchBeat * 0.26);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * (heart ? 0.4*(1+0.12*Math.pow(Math.max(0,Math.sin(t*12)),3)-0.84*pull) : sun ? 0.54 - 0.25 * pull : (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat))) / this.height,
+      (distance *
+        half *
+        (heart
+          ? 0.4 * (1 + 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) - 0.84 * pull)
+          : sun
+            ? 0.54 - 0.25 * pull
+            : (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat))) /
+        this.height,
       arrival,
     );
     const parent = body.parent;

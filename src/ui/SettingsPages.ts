@@ -102,7 +102,7 @@ export function bindSettingsPages() {
     ["mute-away", "muteAway"],
     ["texture-smoothing-toggle", "textureSmoothing"],
     ["detailed-light-toggle", "detailedLight"],
-    ["key-camera-toggle","keyCamera"],
+    ["key-camera-toggle", "keyCamera"],
     ["large", "largeText"],
     ["contrast", "highContrast"],
     ["reduce", "reducedMotion"],

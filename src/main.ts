@@ -4110,7 +4110,8 @@ function frame(now: number): void {
     return;
   }
   if (walk.active) {
-    const running = !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
+    const running =
+      !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, seconds), 0.22) : 0;
     heart.mount.mesh.visible = false;
@@ -4179,7 +4180,7 @@ function frame(now: number): void {
   const motion = simulationActive ? inputFrame : null;
   const result = controller.update(delta, tools?.sandbox.view ? null : motion);
   if (tools?.sandbox.view) tools.sandbox.move(motion, delta);
-  
+
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
   // Drive the world-space drift and wake before the depth composite.
@@ -4587,8 +4588,16 @@ function consumeShellIntent(): void {
               return showEndOverlay("won");
             case "transition":
               itemBreaks.cross(world);
-              walk.begin(camera, world.gatePosition, world.gateYaw, openGateLeadsToEscape());
-              if (!walk.final) menuCorridor.revealAtGate(0);
+              const player = controller.getState();
+              walk.begin(
+                camera,
+                world.gatePosition,
+                world.gateYaw,
+                openGateLeadsToEscape(),
+                player.stridePhase,
+                player.cameraMotion,
+              );
+              if (!walk.final) menuCorridor.prepareLanding(destinationMood());
               elements.shell.dataset.crossing = "true";
               return;
             default:

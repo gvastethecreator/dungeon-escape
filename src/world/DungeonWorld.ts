@@ -162,8 +162,6 @@ export { knockbackAwayFrom } from "./knockback";
 
 type EnemyActor = ResidentEnemyActor;
 
-
-
 export interface WorldUpdate {
   nearMissSide?: number;
   collectedKeyId: KeyId | null;

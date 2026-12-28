@@ -271,7 +271,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.104 * down +
           0.039 * Math.sin(step - 0.49) * slide +
           m.swayYaw * 0.38 * motion -
-          0.025 * inspect * rackWeight + 0.038 * cant,
+          0.025 * inspect * rackWeight +
+          0.038 * cant,
         -0.227 -
           0.042 * down +
           bob -
@@ -280,7 +281,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
           0.018 * recoil -
           0.022 * rack.dip * rackWeight +
           0.006 * inspect * rackWeight +
-          m.swayPitch * 0.4 * motion + 0.063 * cant,
+          m.swayPitch * 0.4 * motion +
+          0.063 * cant,
         -0.591 -
           0.065 * reach +
           0.153 * recoil +

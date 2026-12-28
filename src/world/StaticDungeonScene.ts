@@ -11,7 +11,12 @@ import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
-import { abandonedHeartModel, addRelicSignal, ancientItemModel, isAncientItem } from "./AncientItems";
+import {
+  abandonedHeartModel,
+  addRelicSignal,
+  ancientItemModel,
+  isAncientItem,
+} from "./AncientItems";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
@@ -4312,8 +4317,7 @@ export class StaticDungeonScene {
         dungeon.seed,
         runtime.chests,
         loot.freePickups.filter((p) => p.kind === "shell-box").map((p) => p.id),
-        () =>
-          ancientItemModel("shell-box"),
+        () => ancientItemModel("shell-box"),
         (box) => {
           runtime.registerPickup(box);
           this.pickups.push(box);
@@ -4534,9 +4538,11 @@ export class StaticDungeonScene {
   ): void {
     const runtime = this.requireCurrentResidentFloor("Floor pickup registration");
     const world = gridToWorld(dungeon, cell, this.tileSize);
-    const item = abandonedHeart ? abandonedHeartModel() : isSupply(rewardKind)
-      ? ancientItemModel(rewardKind)
-      : this.createRewardObject(rewardKind);
+    const item = abandonedHeart
+      ? abandonedHeartModel()
+      : isSupply(rewardKind)
+        ? ancientItemModel(rewardKind)
+        : this.createRewardObject(rewardKind);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;

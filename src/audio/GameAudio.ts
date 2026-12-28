@@ -2166,7 +2166,7 @@ export class GameAudio {
     if (!context || !master) return;
     const now = context.currentTime;
     master.gain.setTargetAtTime(
-      this.muted || this.away ? 0 : this.sunHush ? SILENT_GAIN : 0.76*this.mix.masterVolume,
+      this.muted || this.away ? 0 : this.sunHush ? SILENT_GAIN : 0.76 * this.mix.masterVolume,
       now,
       this.sunHush ? 0.016 : 0.03,
     );
