@@ -1142,6 +1142,13 @@ export class LocalLightGrid {
           side += (right - left) * 0.44 * bounce;
           top -= (0.14 + 0.23 * Math.sqrt(Math.max(left, right))) * bounce;
         }
+        // Grazing light on the raised edge of close attackers, especially low
+        // spiders against a black recess. Keep distant shapes in shadow.
+        if (distance < 4 && torch < 1) {
+          const near = (1 - torch) * (1 - THREE.MathUtils.smoothstep(distance, 1.7, 4));
+          const lift = 0.48 * near * Math.max(0, 1 - Math.abs(side) - Math.abs(top));
+          top += top < 0 ? -lift : lift;
+        }
         if (side || top || rim.getX(actor.instanceIndex) || rim.getY(actor.instanceIndex)) {
           rim.setXY(actor.instanceIndex, side, top);
           rim.needsUpdate = true;
