@@ -9,10 +9,10 @@ export function ashPaving(grit: Uint8Array, size: number) {
       const p = 4 * i;
       const stone = (grit[p + 3]! - 128) / 128;
       const chip = (grit[p + 2]! - 128) / 128;
-      const u = (y + size + stone * 7 + chip * 3.1) % size;
+      const u = (y + size + stone * 9 + chip * 2.6) % size;
       const v = (x + size - stone * 7 + chip * 2.7) % size;
-      const first = size * 0.37,
-        last = size * 0.68;
+      const first = size * 0.404,
+        last = size * 0.694;
       const row = v < first ? 0 : v < last ? 1 : 2;
       const seam = Math.min(v, Math.abs(v - first), Math.abs(v - last), size - v);
       const offset = row === 0 ? 0 : row === 1 ? 0.28 : 0.09;
@@ -20,7 +20,7 @@ export function ashPaving(grit: Uint8Array, size: number) {
       const s = (u + offset * size) % size;
       const end = Math.min(s, Math.abs(s - span), size - s);
       const edge = Math.min(end, seam) - Math.max(0, 13 - seam - end) * 0.64;
-      const joint = Math.max(0, 1 - Math.max(0, edge - 1.2) / (6 + stone * 3));
+      const joint = Math.max(0, 1 - Math.max(0, edge - 0.45) / (6 + stone * 3));
       // A diagonal fracture branches from one corner into a single flag.
       const split =
         row === 1 && s < span
@@ -29,8 +29,8 @@ export function ashPaving(grit: Uint8Array, size: number) {
       const lip = Math.max(joint * joint, split * 0.85);
       depth[i] = lip;
       const tone = (s < span ? 1 : -1) * (row === 1 ? -17 : 13);
-      pixels[p + 2] = 132 + tone + 82 * chip - 215 * lip;
-      pixels[p + 3] = 128 + 28 * stone;
+      pixels[p + 2] = 139 + tone + 78 * chip - 148 * lip + 170 * joint * (1 - joint);
+      pixels[p + 3] = 128 + 32 * stone;
     }
   // Tangent slopes share the same height field in both renderers.
   for (let i = 0; i < depth.length; i++) {

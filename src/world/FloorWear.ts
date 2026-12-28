@@ -131,6 +131,7 @@ export class FloorWear {
           : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
+      this.grain.anisotropy = mood === "ash" ? 8 : 1;
       this.grain.needsUpdate = true;
     }
     this.finish.set(f.relief, f.moisture, f.polish, f.stretch);
