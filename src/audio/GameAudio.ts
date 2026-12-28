@@ -393,7 +393,13 @@ export class GameAudio {
       (this.playerLines.atGate ||
         (!atExit && (!this.frame.gate || this.distance(this.frame.gate) > 3.5)));
     for (const enemy of this.frame.enemies) {
-      const distance = pickup ? (enemy.pursuing || enemy.hunting ? 3.4 : 2) : enemy.pursuing ? 10 : 7;
+      const distance = pickup
+        ? enemy.pursuing || enemy.hunting
+          ? 3.4
+          : 2
+        : enemy.pursuing
+          ? 10
+          : 7;
       if (this.distance(enemy) < distance) {
         safe = false;
         break;

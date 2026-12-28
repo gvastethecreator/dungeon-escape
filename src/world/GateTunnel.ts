@@ -337,24 +337,7 @@ export function createPassage() {
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
       const k = 1 / (eye.z + 0.94);
-      projection.set(
-        1,
-        0,
-        -eye.x * k,
-        0,
-        0,
-        1,
-        -eye.y * k,
-        0,
-        0,
-        0,
-        1 - eye.z * k,
-        0,
-        0,
-        0,
-        -k,
-        1,
-      );
+      projection.set(1, 0, -eye.x * k, 0, 0, 1, -eye.y * k, 0, 0, 0, 1 - eye.z * k, 0, 0, 0, -k, 1);
     },
   };
 }
