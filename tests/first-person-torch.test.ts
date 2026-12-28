@@ -198,6 +198,19 @@ describe("first-person hand torch", () => {
 
     expect(setNoiseFlameLean(flameMaterial, 0.2)).toBe(true);
     expect(setNoiseFlameWind(flameMaterial, 0.1, -0.05)).toBe(true);
+
+    // Face a bare wall at the player's collision radius. The release loses
+    // the wall probe as soon as the wick goes out.
+    const body = torch.root.getObjectByName("Torch body")!;
+    const glove = torch.root.getObjectByName("Torch hand")!;
+    for (const age of [-1, 0.12]) {
+      const lit = age < 0 ? 1 : 0;
+      torch.update(1 / 30, 2, idle, lit, 1, 0, lit, lit * 5, age);
+      torch.root.updateMatrixWorld();
+      for (const mesh of [body, glove]) {
+        expect(new THREE.Box3().setFromObject(mesh, true).min.z).toBeGreaterThan(-0.32);
+      }
+    }
     torch.dispose();
   });
 });
