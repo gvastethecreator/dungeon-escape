@@ -3,13 +3,13 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import type { Floor } from "./FloorScenes";
 import { projectBoxUvs, studGeometry } from "./ObjectGeometryKit";
-import { SceneGeometry } from "./SceneGeometry";
+import { FireJoinery } from "./FireJoinery";
 import type { RoomLife } from "./RoomLife";
 import type { WallBays } from "./WallBays";
 
 // The mill scale survives in the web. Corners worn by the chains and
 // boots catch more of the furnace light. Bake that distinction once.
-export class RolledIron extends SceneGeometry {
+export class RolledIron extends FireJoinery {
   override finishSurface = (g: THREE.BufferGeometry, start: number, end: number) => {
     const color = g.getAttribute("color");
     const normal = g.getAttribute("normal");
@@ -90,14 +90,27 @@ for (let i = 0; i < points.count; i++) {
   }
 }
 hook.computeVertexNormals();
+// Keep the foot of the hook at zero for the same baked contact gradient
+// as the links. Negative local heights used to black out the whole barb.
+hook.translate(0, 0.58, 0);
 
 export function hoist(b: WallBays, h: number, x: number) {
   b.block(plate, x, h - 0.55, 0, 0.29, 0.117, 0.41);
   b.part(eye, lip, x, h - 0.64, 0);
   for (let i = 0; i < 9; i++)
-    b.part(link, i % 2 ? plate : lip, x, h - 0.745 - i * 0.107, 0, 0, 0, i % 2 ? -0.48 : 1.09);
+    b.part(
+      link,
+      i % 2 ? 0xd07d33 : 0xffba69,
+      x,
+      h - 0.745 - i * 0.107,
+      0,
+      0,
+      0,
+      i % 2 ? -0.48 : 1.09,
+      true,
+    );
   b.part(eye, plate, x, h - 1.71, 0, 0, 0, 2.92);
-  b.part(hook, lip, x, h - 1.756, 0, 0, 0, 2.92);
+  b.part(hook, 0xd78342, x, h - 2.336, 0, 0, 0, 2.92, true);
 }
 
 // A slack span hanging off the near rail. Sample at equal arc lengths
@@ -144,46 +157,77 @@ export function gantry(b: WallBays, h: number, side: number, z: number) {
     );
   const end = y - n * 0.107;
   b.part(eye, 0x963c1b, x, end - 0.094, z, 0, 0, side * 0.72, true);
-  b.part(hook, 0xc35d20, x, end - 0.143, z, 0, 0, side * 0.72, true);
+  b.part(hook, 0xc35d20, x, end - 0.723, z, 0, 0, side * 0.72, true);
 }
 
-// The coal baskets under the gallery beams also fit between the
-// pilasters. Recess the back row into the flue when set into a wall.
-export function coalBasket(b: WallBays, h: number, panel: number, recessed = false) {
-  const plate = 0x978d84,
-    lip = 0xdfbc91;
-  b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
-  b.block(0xff751c, 0, h - 0.934, 0, panel, 0.018, 0.565, 0, 1, true);
-  b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
-  for (const side of recessed ? [1] : [-1, 1]) {
-    for (let i = -4; i <= 4; i++) {
-      const x = (i * panel) / 9;
+// Radiant heat lives in the gaps between two layers of clinker. The
+// outer skin is torch-lit and sits back from the front of the grate.
+const ember = coal.clone().scale(0.9, 0.8, 0.62).translate(0, 0.085, 0);
+const crust = coal.clone().scale(0.91, 0.64, 0.51).translate(0, 0.06, 0);
+export function fireBed(b: WallBays, width: number, y: number, z: number, rows: number) {
+  const n = Math.ceil(width / 0.16);
+  const seed = b.frame.elements[12] + b.frame.elements[14] * 2;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = seed + i * 3.73 + j * 2.33;
+      const x = width * ((i + 0.5) / n - 0.5);
+      const base = y + 0.105 * j + 0.032 * Math.cos(a);
       b.part(
-        coal,
-        i % 3 ? 0xff7e16 : 0xffd450,
+        ember,
+        j === 0 ? 0xffdf73 : j === rows - 1 ? 0xa32e0c : 0xff8a18,
         x,
-        h - 0.833 + 0.024 * Math.cos(i * 3),
-        side * 0.14,
-        i,
-        0.635 * i,
+        base,
+        z,
+        0.27 * Math.sin(a),
         0,
+        a,
         true,
       );
-      b.part(
-        coal,
-        i % 2 ? 0xff7e18 : 0xcf3608,
-        x,
-        h - 0.765,
-        side * 0.178,
-        i * 0.62,
-        0.567 * i,
-        0,
-        true,
-      );
+      if (j === rows - 1 || Math.cos(a * 3) > -0.32)
+        b.part(
+          crust,
+          j === rows - 1 ? 0x39201c : 0x713323,
+          x + 0.031 * Math.sin(a),
+          base + 0.062,
+          z + 0.063,
+          0.37 * Math.cos(a),
+          0,
+          a,
+        );
     }
+  }
+}
+
+export function coalBasket(b: WallBays, h: number, panel: number) {
+  b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
+  b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
+  for (const side of [-1, 1]) {
+    for (let i = -4; i <= 4; i++)
+      b.part(
+        ember,
+        i % 3 ? 0xff701a : 0xffc650,
+        (i * panel) / 9,
+        h - 0.933 + 0.025 * Math.cos(i * 3),
+        side * 0.125,
+        0.23 * i,
+        0,
+        i,
+        true,
+      );
     for (let i = -3; i <= 3; i++)
       b.block(lip, (i * panel) / 6, h - 0.801, side * 0.24, 0.066, 0.397, 0.083, 0, 0.74);
   }
+}
+
+function hearth(b: WallBays, width: number) {
+  b.block(0x312125, 0, 0.49, 0.061, width + 0.1, 0.77, 0.141);
+  b.block(0x71402c, 0, 0.22, 0.151, width + 0.13, 0.21, 0.337);
+  fireBed(b, width - 0.13, 0.287, 0.161, 4);
+  for (const sign of [-1, 1]) b.block(rust, (sign * width) / 2, 0.53, 0.14, 0.118, 0.75, 0.331);
+  for (let i = -3; i <= 3; i++)
+    b.block(plate, (i * width) / 8, 0.541, 0.294, 0.044, 0.54, 0.046, i * 0.017);
+  b.block(0x50302a, 0, 0.349, 0.278, width, 0.11, 0.086);
+  b.block(0x463128, 0, 0.834, 0.133, width + 0.13, 0.145, 0.394, 0, 0.95);
 }
 
 function shackles(b: WallBays) {
@@ -383,14 +427,8 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
     const { x, z, yaw, jamb } = vent;
     if (fired.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 4.3 ** 2)) continue;
     yield;
-    // In the wall there is room for a deeper bed under the hood.
-    // Keep the bottom flush to the sill when raising the damper.
-    b.frame
-      .makeRotationY(yaw)
-      .scale(new THREE.Vector3(1, 1.85, 1))
-      .setPosition(x, -0.16, z);
-    coalBasket(b, 1.26, jamb ? 1.14 : 1.68, true);
     b.frame.makeRotationY(yaw).setPosition(x, 0, z);
+    hearth(b, jamb ? 1.14 : 1.68);
     spillCoals(b, fired.length % 2 ? 1 : -1, 0.32);
     b.finish(x, z);
     fired.push(vent);
