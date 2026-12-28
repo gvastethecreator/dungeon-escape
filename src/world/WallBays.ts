@@ -79,6 +79,30 @@ export function dressBays(
     Bit.Objective |
     Bit.WallDecoration |
     Bit.CeilingDecoration;
+  const source = (
+    x: number,
+    z: number,
+    yaw: number,
+    position: THREE.Vector3,
+    overhead: boolean,
+  ) => {
+    life.corners.push({
+      site: { x, z, yaw },
+      position,
+      wall: true,
+      passage: overhead ? 24 : 18,
+      overhead,
+      fracture: false,
+      gain: 0,
+    });
+  };
+  const roof = (x: number, z: number, yaw: number, width: number, phase: number) => {
+    bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
+    if (iron) ironTruss(bays, height, width);
+    else fault(bays, height, width, phase);
+    bays.finish(x, z);
+    source(x, z, yaw, new THREE.Vector3(x, height - (iron ? 1.1 : 1.54), z), true);
+  };
   const place = ({ cell, intoDx: dx, intoDy: dz }: WallSeat, tall = false) => {
     const p = gridToWorld(dungeon, cell, tile);
     const x = p.x - (dx * tile) / 2,
@@ -94,16 +118,7 @@ export function dressBays(
       new THREE.Vector3(0.91, iron ? height : tall ? 3.32 : 2.34, 0.48),
     );
     floor.solid(bounds.applyMatrix4(bays.frame), cell);
-    const position = new THREE.Vector3(x + dx * 1.04, 1.46, z + dz * 1.04);
-    life.corners.push({
-      site: { x, z, yaw },
-      position,
-      wall: true,
-      passage: 18,
-      overhead: false,
-      fracture: false,
-      gain: 0,
-    });
+    source(x, z, yaw, new THREE.Vector3(x + dx * 1.04, 1.46, z + dz * 1.04), false);
   };
   // Face the first bay back towards the arrival. Elsewhere,
   // pick an unoccupied wall away from the room's existing sources.
@@ -136,12 +151,15 @@ export function dressBays(
   // cells. Iron needs both walls. A ceiling fault can end at an existing
   // hanger, leaving that socket and its whole swing clear.
   const topology = dungeon.topology;
-  const used = new Set<number>();
+  const used = new Map<number, { x: number; z: number }>();
   const spans = new Set<number>();
   for (const mouth of topology?.doorways ?? []) {
-    if (!topology || used.has(mouth.edgeIndex)) continue;
+    if (!topology) continue;
+    const previous = used.get(mouth.edgeIndex);
     const { outDx: dx, outDy: dz, outside } = mouth;
-    for (const step of [1, 0, 2]) {
+    // Leave enough space between crossings. On the far side of a long
+    // hall, work back from the next room rather than the middle.
+    for (const step of previous ? [0, 1] : [1, 0, 2]) {
       const cell = (i: number) => ({
         x: outside.x + dx * step + dz * i,
         y: outside.y + dz * step - dx * i,
@@ -168,22 +186,9 @@ export function dressBays(
       const right = wall(b + 1);
       if (b - a > 2 || (iron ? !left || !right : !left && !right)) continue;
       const { x, z } = gridToWorld(dungeon, cell((a + b) / 2), tile);
+      if (previous && Math.hypot(x - previous.x, z - previous.z) < tile * 2.8) continue;
       const width = (b - a + 1) * tile;
-      const yaw = Math.atan2(dx, dz);
-      bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-      if (iron) ironTruss(bays, height, width);
-      else fault(bays, height, width, mouth.edgeIndex + dungeon.seedHash);
-      bays.finish(x, z);
-      const position = new THREE.Vector3(x, height - (iron ? 1.1 : 1.48), z);
-      life.corners.push({
-        site: { x, z, yaw },
-        position,
-        wall: true,
-        passage: 24,
-        overhead: true,
-        fracture: false,
-        gain: 0,
-      });
+      roof(x, z, Math.atan2(dx, dz), width, mouth.edgeIndex + dungeon.seedHash);
       // Wall details stay outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
@@ -195,8 +200,23 @@ export function dressBays(
         const { x, y } = cell(i);
         spans.add(y * dungeon.width + x);
       }
-      used.add(mouth.edgeIndex);
+      used.set(mouth.edgeIndex, { x, z });
       break;
+    }
+  }
+  if (!iron && topology) {
+    // In the narrow return the wall itself hides the next chamber's
+    // light. Follow the break into the stone above the opening.
+    for (const { roomId, cell, outDx, outDy } of topology.doorways) {
+      if (roomId !== dungeon.exitRoomId || occupancy.hasAny(cell.x, cell.y, Bit.CeilingDecoration))
+        continue;
+      if (
+        dungeon.grid[cell.y + outDx]?.[cell.x - outDy] ||
+        dungeon.grid[cell.y - outDx]?.[cell.x + outDy]
+      )
+        continue;
+      const { x, z } = gridToWorld(dungeon, cell, tile);
+      roof(x, z, Math.atan2(outDx, outDy), tile, dungeon.seedHash);
     }
   }
   effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
