@@ -54,7 +54,7 @@ const pigments: Record<Contact, typeof blood> = {
   bruise: { body: 0x51152b, lip: 0xdb7554 },
   fire: { body: 0x92330c, lip: 0xffb32d },
   slime: { body: 0x505811, lip: 0xbdd354 },
-  toxin: { body: 0x392239, lip: 0xb5d547 },
+  toxin: { body: 0x392239, lip: 0xcf89f0 },
   ghost: { body: 0x423862, lip: 0xb8e9d8 },
   frost: { body: 0x4b5e85, lip: 0xdaf7ff },
 };
@@ -138,11 +138,11 @@ export class HurtFilm extends Film {
     this.sign = side ? (source.x < 0 ? 1 : -1) : source.y < 0 ? -1 : 1;
     this.origin = this.sign === 1 ? 0 : (side ? W : H) - 1;
     this.center = side ? H * 0.5 - 83 * source.y : W * (0.5 + 0.44 * source.x);
-    const force = 0.61 + k * 0.39;
-    this.depth = (side ? this.scaleX : 0.64) * force;
+    const force = 0.73 + k * 0.27;
+    this.depth = (side ? this.scaleX : 0.74) * force;
     const t = reduced ? 0.16 : age;
     const reach = 0.32 + 0.68 * smooth(t, 0, contact === "frost" ? 0.21 : 0.085);
-    this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.24 + 0.17 * k, MARK_LIFE));
+    this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.31 + 0.17 * k, MARK_LIFE));
 
     this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
     switch (contact) {
@@ -164,16 +164,18 @@ export class HurtFilm extends Film {
           const a = ((j % 7) - 3) * 0.42,
             jaw = j < 7 ? -1 : 1;
           const big = j % 7 === 1 || j % 7 === 5;
-          const u = 43 + 39 * sin(a),
-            v = jaw * (53 * cos(a * 0.78) + 16 * (1 - reach));
-          const length = (big ? 27 : 11) * reach;
+          // Close both jaws across the incoming direction. The punctures
+          // converge toward the centre, with deeper tears at the canines.
+          const u = 49 + jaw * (39 * cos(a * 0.8) + 17 * (1 - reach)),
+            v = 63 * sin(a);
+          const length = (big ? 32 : 15) * reach;
           for (let i = 0; i < length; i++) {
-            const r = (big ? 7 : 3.3) * (1 - i / length) ** 0.64;
+            const r = (big ? 8 : 4.3) * (1 - i / length) ** 0.64;
             const n = noise(this.seed + i + 35 * j);
             for (let b = -floor(r) - 1; b <= r + 1; b++) {
               this.ink(
-                u + b - i * 0.26,
-                v - i * jaw,
+                u - i * jaw,
+                v + b - i * 0.32 * sin(a),
                 b < -r ? 0xfe9870 : b < -0.58 * r ? 0xc22413 : b < r - 1 ? 0x27000b : 0x850816,
                 0.74 + n * 0.26,
               );
@@ -435,7 +437,7 @@ export class HurtFilm extends Film {
           const u = 30 + i * dx - drift * dy,
             w = v + i * dy + drift * dx;
           this.spot(this.x(u, w), this.y(u, w), r * 2.8, 0x261227, 0.8);
-          this.ink(u, w, 0xb4c437, 0.32 + r * 0.56);
+          this.ink(u, w, 0xd697fc, 0.44 + r * 0.5);
         }
       }
       for (let i = -10; i < 19; i++) {
@@ -445,11 +447,11 @@ export class HurtFilm extends Film {
         for (let b = -floor(r) - 2; b < r + 2; b++) {
           const c =
             b < -r
-              ? 0x59631c
+              ? 0x85418e
               : b < 1 - r && n > 0.66
-                ? 0xd6ea76
+                ? 0xffe4ec
                 : b < -r * 0.45
-                  ? 0x788435
+                  ? 0xae608e
                   : b < r * 0.77
                     ? 0x150919
                     : 0x481729;
