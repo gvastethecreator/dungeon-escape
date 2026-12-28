@@ -874,16 +874,13 @@ export class PowerMatter {
           ? 0.065 + 0.12 * (1 - a.attackPulse) + 0.84 * (1 - smoothstep(0.04, 0.51, a.attackPulse))
           : (a.hunt?.gather ?? 0) * 0.11;
         const direction = Math.atan2(viewer.x - x, viewer.z - z);
-        // The sprite covers the centre at melee distance. Let the outer
-        // claws catch light on the paving beyond the attacking shoulder.
-        const side = a.phase % 2 < 1 ? -1 : 1;
-        const edge = side * Math.min(0.58, a.baseScale.x * 0.36);
-        this.ground.scratch(
-          x + Math.cos(direction) * edge - Math.sin(direction) * 0.44,
-          z - Math.sin(direction) * edge - Math.cos(direction) * 0.44,
+        this.ground.strike(
+          x,
+          z,
           direction,
-          reduced ? 0.21 : wind,
-          side,
+          a.baseScale.x,
+          a.phase % 2 < 1 ? -1 : 1,
+          reduced ? 0.2 : wind,
         );
       }
       const yaw = a.yaw,

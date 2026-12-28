@@ -249,6 +249,58 @@ export class Footprints {
     }
   }
 
+  // The attack itself hides the middle of the floor under a low monster.
+  // Draw short, lifted tips on both flanks. Only the leading foot scuffs.
+  strike(x: number, z: number, yaw: number, scale: number, side: number, t: number) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    const span = THREE.MathUtils.clamp(scale * 0.4, 0.43, 0.61);
+    const lift =
+      THREE.MathUtils.smoothstep(t, 0, 0.11) * (1 - THREE.MathUtils.smoothstep(t, 0.13, 0.72));
+    const edge = side * span;
+    this.scratch(x + c * edge - s * 0.44, z - s * edge - c * 0.44, yaw, t, side);
+    if (!lift) return;
+    for (let f = -1; f <= 1; f += 2) {
+      for (let j = 0; j < 3; j++) {
+        const off = f * (span + 0.095 * j);
+        const reach = -0.31 + j * 0.072;
+        const px = x + c * off + s * reach,
+          pz = z - s * off + c * reach;
+        const h = lift * (0.24 - 0.052 * j) * (side === f ? 1 : 0.78);
+        const dx = c * f * h * 0.64 - s * h * 0.19,
+          dz = -s * f * h * 0.64 - c * h * 0.19;
+        const w = h * 0.19;
+        this.strip(
+          px,
+          0.024,
+          pz,
+          px + dx * 0.37,
+          0.024 + h * 0.4,
+          pz + dz * 0.37,
+          c,
+          s,
+          w * 0.42,
+          w,
+          0xffb45e,
+          3.8 * lift,
+        );
+        this.strip(
+          px + dx * 0.37,
+          0.024 + h * 0.4,
+          pz + dz * 0.37,
+          px + dx,
+          0.024 + h,
+          pz + dz,
+          c,
+          s,
+          w,
+          0,
+          0xff5719,
+          2.6 * lift,
+        );
+      }
+    }
+  }
   scratch(x: number, z: number, yaw: number, t: number, side: number) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw),

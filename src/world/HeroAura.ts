@@ -112,6 +112,8 @@ export class HeroAura {
     tint: THREE.Color,
     power: number,
   ) {
+    // Multiple power endings, the chest and both boots share this buffer.
+    if (this.count + 6 > this.points.count) return;
     this.point(x, y, z, tint, power);
     this.point(x + dx * 0.23 + wx, y + dy * 0.23 + wy, z + dz * 0.23 + wz, tint, power * 0.21);
     this.point(x + dx, y + dy, z + dz, tint, 0);
