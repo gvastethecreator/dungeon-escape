@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { blackIce } from "./BlackIce";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
@@ -76,7 +77,7 @@ const finishes: Record<
   ancient: { stain: [0.79, 0.59, 0.32], relief: 1.16, moisture: 0.29, polish: 0.14, stretch: 1 },
   ash: { stain: [1.12, 1.01, 0.91], relief: 0.92, moisture: 0, polish: 0.055, stretch: 1.54 },
   backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
-  frost: { stain: [1.09, 1.28, 1.44], relief: 0.78, moisture: 0.8, polish: 0.09, stretch: 1.35 },
+  frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.68, 1.02, 0.23], relief: 1.14, moisture: 0.87, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.43, 0.36, 0.29], relief: 0.7, moisture: 0.16, polish: 0.08, stretch: 2.65 },
   iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
@@ -111,6 +112,7 @@ export class FloorWear {
   private readonly baked = gritTexture();
   readonly grain = this.baked.texture;
   private readonly grit = this.baked.pixels;
+  private ice?: Uint8Array;
   private paving?: Uint8Array;
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
@@ -124,7 +126,9 @@ export class FloorWear {
     const surface =
       mood === "molten"
         ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
-        : this.grit;
+        : mood === "frost"
+          ? (this.ice ??= blackIce(this.grit, this.grain.image.width))
+          : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
       this.grain.needsUpdate = true;
