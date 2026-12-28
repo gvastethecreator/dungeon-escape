@@ -34,7 +34,6 @@ function truss(bay: HallBay, span: number, h: number) {
   }
 }
 // The shelter pitches down from the wall to a pair of ceiling ropes.
-// Interrupted bands follow the folds rather than lying on a rigid rectangle.
 export function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
   const red = 0xdd4429;
   bay.rail(oak, 0, 2.83, 0.04, 2.08, 0.121, 0.132);
@@ -84,10 +83,33 @@ export function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
   bay.geometry(canopy, red, 0, 0, 0, 0, 0, 0, cloth);
   cloth.endCell(bay.x, bay.z);
   for (const s of [-1, 1]) {
-    bay.rail(oak, 0.915 * s, 1.49, 0.021, 0.099, 2.69, 0.125);
+    bay.rail(oak, 0.915 * s, 1.42, 0.021, 0.099, 2.84, 0.125);
     bay.rail(strap, 0.915 * s, 0.337, 0.035, 0.128, 0.114, 0.144);
   }
   bay.finish(floor.site);
+}
+
+function lantern(bay: HallBay, h: number) {
+  const y = h - 1.77;
+  for (const dh of [0, 0.605]) {
+    bay.geometry(new THREE.CylinderGeometry(0.307, 0.276, 0.083, 8), brass, 0, y + dh, 0);
+    bay.geometry(
+      new THREE.TorusGeometry(0.273, 0.026, 6, 16),
+      brass,
+      0,
+      y + dh + 0.032,
+      0,
+      0,
+      Math.PI / 2,
+    );
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    bay.rail(strap, 0.25 * Math.sin(a), y + 0.298, 0.25 * Math.cos(a), 0.028, 0.55, 0.028);
+  }
+  bay.geometry(new THREE.CylinderGeometry(0.069, 0.355, 0.22, 8), oak, 0, y + 0.749, 0);
+  bay.geometry(new THREE.TorusGeometry(0.099, 0.021, 6, 14), brass, 0, y + 0.923, 0);
+  bay.carved("candles", 0xffedc3, 0, y + 0.022, 0, 0.39, 0.45, 0.28, 0.4);
 }
 
 export function ancientHall(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
@@ -95,6 +117,7 @@ export function ancientHall(floor: Floor, groups: SceneGeometry, props: SceneGeo
     const bay = crossing(floor, groups, props, step);
     if (!bay || bay.span < 4) continue;
     truss(bay.bay, bay.span, floor.height);
+    if (step === 5) lantern(bay.bay, floor.height);
     bay.bay.finish(floor.site);
   }
 }
