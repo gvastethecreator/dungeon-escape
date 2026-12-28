@@ -33,11 +33,13 @@ function strip(sheet: ImageBitmap, turns: TurnSet) {
   return texture;
 }
 
-function runner(scene: THREE.Scene) {
+function runner(scene: THREE.Scene, placeholder: THREE.Texture) {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshStandardMaterial({
       alphaTest: 0.055,
+      map: placeholder,
+      emissiveMap: placeholder,
       transparent: true,
       roughness: 0.88,
       emissive: 0x252326,
@@ -71,7 +73,8 @@ function runner(scene: THREE.Scene) {
 }
 
 export function makeRunners(scene: THREE.Scene) {
-  const pack = Array.from({ length: 3 }, () => runner(scene));
+  const placeholder = new THREE.Texture();
+  const pack = Array.from({ length: 3 }, () => runner(scene, placeholder));
   let sheet: ImageBitmap | undefined;
   let request: AbortController | undefined;
   let owner: BiomeId | undefined;
@@ -86,7 +89,7 @@ export function makeRunners(scene: THREE.Scene) {
     for (let i = 0; i < pack.length; i++) {
       const r = pack[i];
       r.mesh.visible = r.shadow.visible = false;
-      r.mesh.material.map?.dispose();
+      if (r.mesh.material.map !== placeholder) r.mesh.material.map?.dispose();
       r.mesh.material.map = r.mesh.material.emissiveMap = null;
       r.turns = null;
     }
@@ -110,7 +113,7 @@ export function makeRunners(scene: THREE.Scene) {
       actor.age = -i * 0.37;
       actor.view = direction > 0 ? 0 : 4;
       const material = actor.mesh.material;
-      material.map?.dispose();
+      if (material.map !== placeholder) material.map?.dispose();
       material.map = material.emissiveMap = strip(sheet!, actor.turns);
     }
     active = true;
@@ -155,6 +158,10 @@ export function makeRunners(scene: THREE.Scene) {
       const { turns, mesh, shadow, velocity, side } = actor;
       if (!turns) continue;
       actor.age += dt;
+      if (actor.age < 0) {
+        active = true;
+        continue;
+      }
       const distance = (velocity > 0 ? 18 : -1.2) - velocity * actor.age;
       if (distance < -1.4 || distance > 19) {
         mesh.visible = shadow.visible = false;

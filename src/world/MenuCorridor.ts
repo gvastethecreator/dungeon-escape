@@ -23,6 +23,8 @@ function initialFrame(biome: BiomeId) {
     height: WORLD_WALL_HEIGHT,
     floor: 0,
     fov: 70,
+    /** World Z of the first arch at least 3.3 metres ahead, NaN in unvaulted halls. */
+    archZ: Number.NaN,
     speed: pace.menu,
     light: { color: 0, intensity: 0 },
     fog: { color: 0, density: 0 },
@@ -69,8 +71,12 @@ export class MenuCorridor {
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
     this.motion.addEventListener("change", this.resize);
     window.addEventListener("resize", this.resize);
-    worker.onmessage = ({ data }: MessageEvent<CorridorReport>) => {
+    worker.onmessage = ({ data }: MessageEvent<CorridorReport | number>) => {
       if (this.worker !== worker) return;
+      if (typeof data === "number") {
+        this.frame.position.z = data;
+        return;
+      }
       this.frame = data.frame;
       this.clear = data.clear;
       if (data.passed && data.revision === this.revision && this.pending) {

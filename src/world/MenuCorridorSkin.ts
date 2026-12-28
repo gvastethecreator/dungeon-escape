@@ -4,21 +4,36 @@ import type { BiomeId } from "../systems/BiomeIdentity";
 import { getDungeonMood, moodColorLuminance } from "../systems/DungeonMood";
 import { INTERIOR_LIGHT_TUNING, resolvePlayerLanternColor } from "../systems/LightTuning";
 import { roomLight } from "../systems/LivingLight";
-import { BIOME_ALBEDO_TARGETS, BIOME_ROUGHNESS_FLOORS, biomeTextureUrl } from "./AssetLibrary";
+import type { CorridorPixels } from "./MenuCorridorPixels.worker";
 import {
   biomeSpriteDecorCatalog,
   biomeSpriteDecorTextureUrl,
 } from "./BiomeSpriteDecorCatalogs.generated";
 import { assignLayerMaps, PALETTES } from "./RoomSurfaceMaterials";
-import {
-  DUNGEON_SURFACE_WORLD_UV_SCALE,
-  FLOOR_UV_SCALE,
-  liftTextureLuminanceRgba,
-  liftTextureRoughnessRgba,
-} from "./TextureTreatment";
+import { DUNGEON_SURFACE_WORLD_UV_SCALE, FLOOR_UV_SCALE } from "./TextureTreatment";
 import { WORLD_TILE_SIZE as width, WORLD_WALL_HEIGHT as height } from "./WorldMetrics";
-import { createLavaMaps } from "./AncientLava";
-import { createLiquidBed } from "./LiquidBed";
+const decoder = new Worker(new URL("./MenuCorridorPixels.worker.ts", import.meta.url), {
+  type: "module",
+});
+function pixels(id: BiomeId, signal: AbortSignal) {
+  return new Promise<CorridorPixels>((resolve, reject) => {
+    const cancel = () => {
+      decoder.postMessage(null);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    decoder.onerror = (e) => reject(new Error(e.message));
+    decoder.onmessage = ({
+      data,
+    }: MessageEvent<{ id: BiomeId; result: CorridorPixels | string }>) => {
+      if (data.id !== id) return;
+      signal.removeEventListener("abort", cancel);
+      if (typeof data.result === "string") reject(new Error(data.result));
+      else resolve(data.result);
+    };
+    decoder.postMessage(id);
+  });
+}
 
 const depth = 45;
 const wallScale = DUNGEON_SURFACE_WORLD_UV_SCALE / width;
@@ -95,53 +110,28 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     0.16,
   );
   const fire = new THREE.Color(roomLight[id].fire);
-  async function load(url: string, surface?: Surface, channel?: string) {
-    const image = await bitmap(url, signal);
-    if (signal.aborted) {
-      image.close();
-      signal.throwIfAborted();
-    }
-    let texture: THREE.Texture;
-    if (surface && (channel === "albedo" || channel === "rough")) {
-      const { width: w, height: h } = image;
-      const canvas = new OffscreenCanvas(w, h);
-      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-      ctx.drawImage(image, 0, 0);
-      image.close();
-      const { data } = ctx.getImageData(0, 0, w, h);
-      if (channel === "albedo")
-        liftTextureLuminanceRgba(data, {
-          targetLuma: BIOME_ALBEDO_TARGETS[id][surface],
-          gamma: 0.82,
-          contrast:
-            surface === "floor" && (id === "sunken" || id === "fungal")
-              ? 0.79
-              : id === "backrooms" && surface === "floor"
-                ? 0.78
-                : id === "obsidian" || id === "fungal"
-                  ? 1.5
-                  : 1.35,
-        });
-      else liftTextureRoughnessRgba(data, { floor: BIOME_ROUGHNESS_FLOORS[id][surface], gamma: 1 });
-      texture = new THREE.DataTexture(new Uint8Array(data.buffer), w, h);
-    } else texture = new THREE.Texture(image);
-    if (!channel || channel === "albedo") texture.colorSpace = THREE.SRGBColorSpace;
-    if (surface) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  const [data, atlas] = await Promise.all([
+    pixels(id, signal),
+    bitmap(biomeSpriteDecorTextureUrl(id), signal),
+  ]);
+  const props = new THREE.Texture(atlas);
+  props.needsUpdate = true;
+  props.colorSpace = THREE.SRGBColorSpace;
+  textures.push(props);
+  function map({ data, width, height }: CorridorPixels["bed"], color = false) {
+    const texture = new THREE.DataTexture(data, width, height);
+    if (color) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = channel === "albedo" ? 4 : 1;
+    texture.anisotropy = color ? 4 : 1;
     texture.generateMipmaps = true;
     texture.needsUpdate = true;
     textures.push(texture);
     return texture;
   }
-
-  async function surfaceLayer(surface: Surface) {
-    const [albedo, normal, rough, depth] = await Promise.all(
-      (["albedo", "normal", "rough", "depth"] as const).map((channel) =>
-        load(biomeTextureUrl(id, surface, channel), surface, channel),
-      ),
-    );
+  function surfaceLayer(surface: Surface) {
+    const [albedo, normal, rough, depth] = data[surface].map((pixels, i) => map(pixels, i === 0));
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(PALETTES.corridor[surface]).multiply(tint),
       vertexColors: true,
@@ -155,20 +145,14 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     return { mesh, maps, wall: surface === "wall" };
   }
 
-  const [wall, floor, ceiling, props] = await Promise.all([
-    surfaceLayer("wall"),
-    surfaceLayer("floor"),
-    surfaceLayer("ceiling"),
-    load(biomeSpriteDecorTextureUrl(id)),
-  ]);
-  const layers = [wall, floor, ceiling];
+  const wall = surfaceLayer("wall"),
+    floor = surfaceLayer("floor");
+  const layers = [wall, floor, surfaceLayer("ceiling")];
   const stone = wall.maps[0].clone();
   textures.push(stone);
   const catalog = biomeSpriteDecorCatalog(id).props;
   const lava = id === "molten" || id === "obsidian";
-  const bed = lava ? createLavaMaps() : { map: createLiquidBed(id), emissiveMap: null };
-  textures.push(bed.map);
-  if (bed.emissiveMap) textures.push(bed.emissiveMap);
+  const bed = { map: map(data.bed, lava), emissiveMap: data.heat ? map(data.heat, true) : null };
   const channel = new THREE.MeshStandardMaterial({
     color: lava ? 0x33251e : id === "fungal" ? 0x506719 : id === "frost" ? 0xb8e4ff : 0x326368,
     map: lava ? bed.map : floor.maps[0],

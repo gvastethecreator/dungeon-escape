@@ -19,10 +19,26 @@ let width = 1,
 let target: BiomeId;
 let revision = 0;
 let last = 0;
+let sent = -1;
 
 function draw(dt: number) {
   if (!scene) return;
+  const { frame } = report;
+  const oldSpeed = frame.speed;
+  const oldArch = frame.archZ;
   scene.advance(dt, speed, arrival, reduced);
+  // Only the travelled distance changes on a steady run.
+  if (
+    sent === revision &&
+    report.passed &&
+    report.clear === scene.centreClear &&
+    oldSpeed === frame.speed &&
+    Object.is(oldArch, frame.archZ)
+  ) {
+    self.postMessage(frame.position.z);
+    return;
+  }
+  sent = revision;
   report.revision = revision;
   report.clear = scene.centreClear;
   report.failed = scene.failed === target;

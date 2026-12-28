@@ -143,7 +143,7 @@ function biomePath(
   return `/assets/textures/biomes/${mood}/${surface}-${kind}.webp`;
 }
 
-export const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
+const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
   ancient: { floor: 0.34, wall: 0.42, ceiling: 0.28 },
   molten: { floor: 0.34, wall: 0.36, ceiling: 0.26 },
   frost: { floor: 0.48, wall: 0.42, ceiling: 0.3 },
@@ -189,6 +189,15 @@ function continuousBoards(texture: THREE.Texture) {
   canvas.height = source.height;
   const ctx = canvas.getContext("2d")!;
   ctx.drawImage(source, 0, 0);
+  repairFloorBoards(ctx, source);
+  texture.image = canvas;
+}
+
+export function repairFloorBoards(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  source: HTMLImageElement | ImageBitmap,
+) {
+  const canvas = ctx.canvas;
   const x = (board: number) => Math.round((board * canvas.width) / 28);
   for (const [from, to, n] of [
     [10, 3, 6],
@@ -208,7 +217,21 @@ function continuousBoards(texture: THREE.Texture) {
       canvas.height,
     );
   }
-  texture.image = canvas;
+}
+
+export function biomeAlbedoLevels(mood: DungeonMoodId, surface: "floor" | "wall" | "ceiling") {
+  const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
+  return {
+    targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
+    contrast: pooled
+      ? 0.79
+      : mood === "backrooms" && surface === "floor"
+        ? 0.78
+        : mood === "obsidian" || mood === "fungal"
+          ? 1.5
+          : 1.35,
+    gamma: 0.82,
+  };
 }
 
 function loadAlbedo(
@@ -216,7 +239,6 @@ function loadAlbedo(
   surface: "floor" | "wall" | "ceiling",
   lifecycle: TextureLoadLifecycle,
 ): THREE.Texture {
-  const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
   const boards = mood === "grim" && surface === "floor" ? continuousBoards : undefined;
   const albedo = pixelTexture(
     biomePath(mood, surface, "albedo"),
@@ -225,21 +247,7 @@ function loadAlbedo(
     lifecycle,
     (loaded) => {
       boards?.(loaded);
-      liftTextureLuminanceSource(
-        loaded,
-        {
-          targetLuma: BIOME_ALBEDO_TARGETS[mood][surface],
-          contrast: pooled
-            ? 0.79
-            : mood === "backrooms" && surface === "floor"
-              ? 0.78
-              : mood === "obsidian" || mood === "fungal"
-                ? 1.5
-                : 1.35,
-          gamma: 0.82,
-        },
-        1024,
-      );
+      liftTextureLuminanceSource(loaded, biomeAlbedoLevels(mood, surface), 1024);
     },
   );
   albedo.anisotropy = 4;

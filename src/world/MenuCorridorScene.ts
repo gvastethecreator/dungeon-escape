@@ -82,9 +82,11 @@ export async function createCorridorScene(
   const beam = new THREE.SpotLight(0xffffff, 1, 4.7, lamp.forwardAngle, lamp.forwardPenumbra);
   const bounce = new THREE.HemisphereLight(0xffffff, 0x191411, 0.19);
   scene.add(fill, beam, beam.target, bounce, first.root);
-  const bays = makeBays(scene, webgpu);
+  const bays = makeBays(scene, webgpu, first);
   const runners = makeRunners(scene);
   const dust = makeDust(scene);
+  dust(first, undefined, 0, 45, 0);
+  await renderer.compileAsync(scene, camera);
   let current = first;
   let incoming: CorridorSkin | undefined;
   let target = current.id;
@@ -96,7 +98,13 @@ export async function createCorridorScene(
     const controller = new AbortController();
     loading = controller;
     void corridorSkin(id, controller.signal)
-      .then((skin) => {
+      .then(async (skin) => {
+        // Upload in small batches while the current hall keeps drawing.
+        for (let i = 0; i < skin.textures.length; i++) {
+          if (controller.signal.aborted) return skin.dispose();
+          renderer.initTexture(skin.textures[i]);
+          if (i % 2 === 0) await new Promise(requestAnimationFrame);
+        }
         if (controller.signal.aborted) return skin.dispose();
         incoming = skin;
         loading = undefined;
@@ -132,7 +140,8 @@ export async function createCorridorScene(
     },
     advance(dt: number, speed: number, arrival: boolean, reduced: boolean) {
       time += reduced ? 0 : dt;
-      frame.speed = THREE.MathUtils.damp(frame.speed, reduced ? 0 : speed, 4, dt);
+      frame.speed = reduced ? 0 : THREE.MathUtils.damp(frame.speed, speed, 4, dt);
+      if (Math.abs(frame.speed - speed) < 0.001 && !reduced) frame.speed = speed;
       frame.position.z -= dt * frame.speed;
       const z = frame.position.z;
       camera.position.copy(frame.position);
@@ -179,7 +188,7 @@ export async function createCorridorScene(
       frame.fog.density = fog.density;
       current.paint(z, edge, false, time, !!incoming);
       incoming?.paint(z, edge, true, time);
-      bays(current, incoming, edge, z, time, reduced);
+      frame.archZ = bays(current, incoming, edge, z, time, reduced);
       dust(current, incoming, z, edge, time);
       api.centreClear = runners(current.id, dt, z, edge, !!incoming, arrival, reduced);
       renderer.render(scene, camera);

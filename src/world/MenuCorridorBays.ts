@@ -88,7 +88,7 @@ function dress(
 
 // Ring slots are reassigned only behind the eye. Leave the nearest light
 // alive behind the camera until its pool has faded off the visible stones.
-export function makeBays(scene: THREE.Scene, webgpu: boolean) {
+export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSkin) {
   const arch = archGeometry();
   const shaft = new THREE.BoxGeometry(0.84, 0.095, 1.7);
   const bracket = mergeGeometries([
@@ -128,6 +128,8 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
       new THREE.MeshStandardMaterial({ color: 0x736960, transparent: true }),
     );
     const props = Array.from({ length: 6 }, prop);
+    ring.material.map = first.stone;
+    for (const mesh of props) mesh.material.map = first.props;
     scene.add(light, flame.flame, torch, arm, ring, bulb, ...props);
     torch.scale.setScalar(WALL_TORCH_MESH_SCALE);
     return {
@@ -142,7 +144,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
       props,
       z: 0,
       side: 1,
-      serial: -1,
+      serial: Number.NaN,
     };
   });
   const tint = new THREE.Color(),
@@ -155,6 +157,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
     time: number,
     reduced: boolean,
   ) => {
+    let archZ = -Infinity;
     for (let i = 0; i < count; i++) {
       const bay = bays[i];
       const serial =
@@ -180,7 +183,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
       const flutter = flameStrength(time, serial, reduced);
       const tube = tubeStrength(time, Math.abs(serial), reduced);
       const y = 1.91 + 0.18 * Math.sin(serial * 3.72);
-      const x = side * (half - 0.61 * WALL_TORCH_MESH_SCALE);
+      const x = side * (half - 0.61 * WALL_TORCH_MESH_SCALE * (1 - back));
       torch.visible = arm.visible = flame.flame.visible = flameGain > 0.005;
       torch.position.set(side * half, y - 0.86 * WALL_TORCH_MESH_SCALE, bay.z);
       torch.rotation.y = (-side * Math.PI) / 2;
@@ -205,6 +208,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
       bulb.position.set(0, 4.32, bay.z);
       ring.visible = Math.cos(serial * 2.34) > -0.52 && back < 1;
       ring.position.z = bay.z - 1.55;
+      if (ring.visible && z - ring.position.z >= 3.3) archZ = Math.max(archZ, ring.position.z);
       ring.material.map = skin.stone;
       ring.material.opacity = (1 - back) * gain * (1 - 0.36 * Math.sin(Math.PI * mix));
       const variant = Math.abs(Math.imul(serial, 137) + 13);
@@ -230,5 +234,6 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean) {
         mesh.material.opacity = opacity;
       }
     }
+    return Number.isFinite(archZ) ? archZ : Number.NaN;
   };
 }
