@@ -1377,7 +1377,6 @@ body {
 }
 :is(.welcome-content, .end-card, .options-menu) :is(h1, h2, h3),
 #options-title,
-.map-heading,
 .pickup-feedback strong {
   margin: 0;
   font: 46px/1.12 var(--font-gothic);
@@ -1410,7 +1409,8 @@ body {
   .welcome-leaderboard.is-expanded,
   [data-engine-mode="play"] .options-card,
   .end-card,
-  .map-panel.is-expanded
+  .map-panel.is-expanded,
+  .folding-plan
 )::before {
   content: "";
   position: absolute;
@@ -2100,7 +2100,6 @@ body {
 /* Walking the floor */
 .play-hud {
   /* Keep the HUD near the centre on ultrawide displays, independent of CSS zoom. */
-  --map-footer: 125px;
   inset-block: calc(6dvh / var(--relic-scale));
   inset-inline: calc(var(--hud-inset) / var(--relic-scale));
   --warmth: 0;
@@ -2157,19 +2156,11 @@ body {
 
 #gate-compass {
   position: absolute;
-  top: 12px;
-  left: calc(50% - 16px);
-  width: 32px;
-  height: 32px;
-  filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px #000);
-}
-#gate-compass i {
-  position: absolute;
-  inset: 1px 5px;
-  clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
-  background: linear-gradient(90deg, #e6aa3e, #ffe08a 50%, #c68c29 50%, #efbf52);
-  rotate: var(--bearing);
-  transition: rotate 90ms ease-out;
+  top: 6px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 1px 1px #000b) drop-shadow(0 3px 2px #000a);
 }
 .play-progress {
   top: 0;
@@ -2449,45 +2440,6 @@ kbd {
   bottom: -22px;
   right: 6px;
   min-height: 30px;
-}
-.map-heading {
-  display: none;
-}
-.folding-plan {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: -1;
-  width: 100%;
-  height: calc(100% - var(--map-footer));
-  padding: 80px 44px 42px;
-  background: var(--plan-black);
-  pointer-events: none;
-}
-.play-hud:has(.status-chip:not(.shotgun-status, [hidden]), .biome-event-status:not([hidden]))
-  :is(.map-panel.is-expanded, .folding-plan) {
-  padding-left: 375px;
-}
-.map-panel.is-expanded {
-  inset: 0 0 var(--map-footer) 0;
-  width: auto;
-  height: auto;
-  padding: 80px 44px 42px;
-  z-index: 9;
-  box-shadow: 0 0 0 100vmax #080607ab;
-}
-.is-expanded .map-heading {
-  display: block;
-  position: absolute;
-  left: 50%;
-  translate: -50%;
-  top: 30px;
-  font-size: 32px;
-}
-.map-panel.is-expanded .map-toggle {
-  top: 37px;
-  right: 52px;
-  bottom: auto;
 }
 .play-objective {
   isolation: isolate;
@@ -3166,30 +3118,10 @@ kbd {
   filter: brightness(calc(0.94 + var(--warmth) * 0.12)) sepia(calc(0.16 * var(--warmth)))
     drop-shadow(0 1px 2px black);
 }
-.play-hud:has(.map-panel.is-expanded) {
-  & .play-vitals,
-  & .inventory {
-    z-index: 10;
-  }
-  & .play-progress {
-    top: 85px;
-    left: 40px;
-    z-index: 10;
-  }
-  & #gate-compass {
-    top: 6px;
-    left: 40px;
-  }
-}
-
-.play-hud:has(.map-panel.is-expanded) #gate-compass {
-  scale: 0.72;
-  z-index: 11;
-}
 .app-shell:not([data-engine-mode]) .play-hud {
   display: none;
 }
-.map-panel.is-expanded:after {
+:is(.map-panel.is-expanded, .folding-plan):after {
   content: "";
   position: absolute;
   left: 50%;
@@ -3351,6 +3283,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty))
 .welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle span:first-child:before,
 .back-icon,
 .map-panel.is-expanded:after,
+.folding-plan:after,
 .mouse:before,
 .uc-slip:before,
 .pickup-feedback:after {
