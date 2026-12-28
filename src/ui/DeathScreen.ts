@@ -3,6 +3,8 @@ import { elements } from "./AppElements";
 import { input } from "./Controls";
 import { COPY } from "./copy";
 
+const RESULT_DELAY_MS = 1950;
+
 /** Keep the scene intact until the opaque result panel has faded over it. */
 export class DeathScreen {
   private reveal: Animation | null = null;
@@ -20,7 +22,7 @@ export class DeathScreen {
     elements.deathScreen.hidden = false;
     elements.endOverlay.inert = true;
     this.reveal = elements.endOverlay.animate([{ opacity: 0 }, { opacity: 1 }], {
-      delay: 1950,
+      delay: RESULT_DELAY_MS,
       duration: 550,
       easing: "ease-in-out",
       fill: "backwards",
@@ -42,7 +44,11 @@ export class DeathScreen {
   }
 
   private skip(): void {
-    if (Number(this.reveal?.currentTime) >= 350) this.finish();
+    const reveal = this.reveal;
+    if (!reveal || Number(reveal.currentTime) < 350) return;
+    // Skip the hold, keeping the current blend if the result is already coming in.
+    reveal.currentTime = Math.max(Number(reveal.currentTime), RESULT_DELAY_MS);
+    reveal.playbackRate = 4;
   }
 
   private readonly finish = () => {

@@ -227,20 +227,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
   align-self: center;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .scene-fade:not(.is-opaque):not([hidden]) {
-    animation: unbar 0.275s ease-in both;
-  }
-  @keyframes unbar {
-    from {
-      clip-path: polygon(0 0, 50% 0, 50% 100%, 50% 100%, 50% 0, 100% 0, 100% 100%, 0 100%);
-    }
-    to {
-      clip-path: polygon(0 0, 0 0, 0 100%, 100% 100%, 100% 0, 100% 0, 100% 100%, 0 100%);
-    }
-  }
-}
-
 .boot-screen .boot-screen__inner,
 .scene-loader {
   gap: 20px;
@@ -273,12 +259,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
       transform: scale(1.2);
       opacity: 0.45;
     }
-  }
-  .scene-fade:not(:has(.scene-loader:not([hidden]))) {
-    background:
-      linear-gradient(90deg, #100a05ca 49.8%, #a8775a 50%, #100a05ca 50.2%),
-      url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
-      #090604;
   }
 }
 

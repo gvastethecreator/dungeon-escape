@@ -56,6 +56,8 @@ export function createSceneFade(ports: SceneFadePorts) {
     }
   }
 
+  let revision = 0;
+
   async function setSceneFadeOpaque(
     opaque: boolean,
     options: {
@@ -67,6 +69,7 @@ export function createSceneFade(ports: SceneFadePorts) {
     } = {},
   ): Promise<void> {
     if (options.signal?.aborted) return;
+    const current = ++revision;
     const fade = elements.sceneFade;
     const instant = Boolean(options.instant) || ports.reducedMotion.matches;
     const durationMs = options.durationMs ?? (opaque ? SCENE_FADE_OUT_MS : SCENE_FADE_IN_MS);
@@ -87,8 +90,8 @@ export function createSceneFade(ports: SceneFadePorts) {
       void fade.offsetWidth;
       fade.classList.add("is-opaque");
     } else {
-      setSceneLoaderVisible(false);
       if (instant) {
+        setSceneLoaderVisible(false);
         fade.classList.add("is-instant");
         fade.classList.remove("is-opaque");
         void fade.offsetWidth;
@@ -102,8 +105,10 @@ export function createSceneFade(ports: SceneFadePorts) {
       fade.classList.remove("is-opaque");
     }
     await waitMs(durationMs, options.signal);
-    if (options.signal?.aborted) return;
+    if (current !== revision || options.signal?.aborted) return;
     if (!opaque) {
+      // Let the loader fade with its background, including the last painted frame.
+      setSceneLoaderVisible(false);
       fade.hidden = true;
       fade.setAttribute("aria-hidden", "true");
       fade.style.transitionDuration = "";
