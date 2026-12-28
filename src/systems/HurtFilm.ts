@@ -168,14 +168,15 @@ export class HurtFilm extends Film {
           // converge toward the centre, with deeper tears at the canines.
           const u = 49 + jaw * (39 * cos(a * 0.8) + 17 * (1 - reach)),
             v = 63 * sin(a);
-          const length = (big ? 32 : 15) * reach;
+          const length = (big ? 32 : 15) * reach * (0.87 + 0.26 * noise(this.seed + j));
+          this.spot(this.x(u, v), this.y(u, v), big ? 10 : 6, 0x5e0a18, 0.41);
           for (let i = 0; i < length; i++) {
-            const r = (big ? 8 : 4.3) * (1 - i / length) ** 0.64;
             const n = noise(this.seed + i + 35 * j);
+            const r = (big ? 8 : 4.3) * (1 - i / length) ** 0.64 * (0.8 + 0.36 * n);
             for (let b = -floor(r) - 1; b <= r + 1; b++) {
               this.ink(
                 u - i * jaw,
-                v + b - i * 0.32 * sin(a),
+                v + b - i * 0.32 * sin(a) + n * 1.43,
                 b < -r ? 0xfe9870 : b < -0.58 * r ? 0xc22413 : b < r - 1 ? 0x27000b : 0x850816,
                 0.74 + n * 0.26,
               );
