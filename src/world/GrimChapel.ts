@@ -62,10 +62,10 @@ export function ossuary(bay: HallBay, floor: Floor) {
     bay.carved("column", 0xe2cfb1, side * 0.77, 0, -0.46, 0.42, 2.12, 0.24);
     bay.carved("lintel", 0xd6bc96, side * 0.77, 1.89, -0.46, 0.51, 0.23, 0.31);
     bay.carved("lintel", 0xb5a388, side * 0.77, 0, -0.46, 0.49, 0.31, 0.28);
-    bay.carved("candles", 0xffebcd, side * 0.75, 2.095, -0.4, 0.31, 0.39, 0.2);
+    bay.carved("candles", 0xffebcd, side * 0.75, 2.095, -0.34, 0.31, 0.39, 0.2);
   }
   bay.carved("lintel", 0xebc69b, 0, 1.29, -0.45, 1.31, 0.17, 0.29);
-  bay.carved("watch", 0xe2d7bf, 0, 1.405, -0.48, 1.05, 1.19, 0.32);
+  bay.carved("watch", 0xe2d7bf, 0, 1.405, -0.41, 1.05, 1.19, 0.32);
   for (let i = -3; i <= 3; i++) {
     const a = i * 0.36;
     bay.carved(
@@ -73,8 +73,8 @@ export function ossuary(bay: HallBay, floor: Floor) {
       i === 0 ? 0xffd292 : 0xe0c6a1,
       0.88 * Math.sin(a),
       1.96 + 0.88 * Math.cos(a),
-      -0.49,
-      0.345,
+      -0.42,
+      0.43,
       i === 0 ? 0.43 : 0.27,
       0.37,
       0,
@@ -97,6 +97,27 @@ export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeom
       bay.carved("lintel", 0xb7b6a4, side * (span * 0.5 - 0.22), h - 1.87, 0, 0.65, 0.34, 0.69);
       const run = span * 0.5 - 0.15;
       const angle = Math.atan2(1.17, run);
+      const length = Math.hypot(run, 1.17);
+      bay.rail(
+        iron,
+        side * (run / 2 + 0.053),
+        h - 0.878,
+        0,
+        length + 0.33,
+        0.263,
+        0.37,
+        -side * angle,
+      );
+      const shelf = new HallBay(
+        groups,
+        props,
+        bay.x + side * (run - 0.32) * Math.cos(bay.yaw) + 0.38 * Math.sin(bay.yaw),
+        bay.z - side * (run - 0.32) * Math.sin(bay.yaw) + 0.38 * Math.cos(bay.yaw),
+        bay.yaw,
+      );
+      shelf.carved("lintel", 0xb8a589, 0, 2.45, -0.145, 0.838, 0.27, 0.866);
+      shelf.carved("candles", 0xffebb9, 0, 2.684, 0.051, 0.49, 0.582, 0.376);
+      shelf.finish(floor.site);
       const count = Math.ceil(run / 0.78);
       for (let i = 0; i < count; i++) {
         const t = (i + 0.5) / count;
@@ -106,7 +127,7 @@ export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeom
           side * run * (1 - t),
           h - 1.62 + t * 1.17,
           0,
-          Math.hypot(run, 1.17) / count + 0.066,
+          length / count + 0.158,
           0.39,
           0.54,
           0,

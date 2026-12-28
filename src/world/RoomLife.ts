@@ -323,6 +323,9 @@ export class RoomLife {
                 ? 4
                 : 0;
       if (this.mood === "backrooms") s.glow = 0;
+      // A raised lantern throws its pool much farther down than a floor votive.
+      if ((this.mood === "grim" || this.mood === "ancient") && kind === "vigil" && s.y > 2)
+        s.glow = (s.wicks.length > 6 ? 18 : 10) * heat;
     }
   }
   update(
