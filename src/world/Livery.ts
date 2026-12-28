@@ -1,4 +1,5 @@
 import * as T from "three";
+import { STANDARD_RETURN } from "./HangingMotion";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 
 // the-textures 90b8e91. Top row, worn twill (weave-knit/linen, 225387)
@@ -42,6 +43,35 @@ export function swatch(g: T.BufferGeometry, slot: number) {
   return g;
 }
 
+export const RAIL_HEIGHT = 1.82;
+
+// Campaign rails face along X. Measure the actual turned post, including
+// projecting rivets, bands and the cap, after its exit-room scale is set.
+export function seatStandard(
+  rail: T.Matrix4,
+  pillar: T.Matrix4,
+  post: { bounds: T.Box3; batches: readonly { geometry: T.BufferGeometry }[] },
+) {
+  const side = Math.sign(rail.elements[8]);
+  const m = pillar.elements;
+  let face = 0;
+  for (const { geometry } of post.batches) {
+    const points = geometry.getAttribute("position");
+    for (let i = 0; i < points.count; i++)
+      face = Math.max(face, side * (m[0] * points.getX(i) + m[8] * points.getZ(i)));
+  }
+  const top = m[13] + post.bounds.max.y * m[5];
+  const scale = Math.min(rail.elements[5], (top - 0.14) / RAIL_HEIGHT);
+  if (scale < rail.elements[5]) rail.scale(new T.Vector3().setScalar(scale / rail.elements[5]));
+  // Even the deepest fold at full return and the iron eyelets must clear.
+  const gap = Math.max(0.069, RAIL_HEIGHT * Math.sin(STANDARD_RETURN)) * scale + 0.012;
+  rail.setPosition(
+    m[12] + side * (face + gap),
+    Math.min(0.41, top - 0.14 - RAIL_HEIGHT * scale),
+    m[14],
+  );
+}
+
 export function standard(variant: number) {
   const root = new T.Group();
   const paper = variant === 2;
@@ -63,7 +93,9 @@ export function standard(variant: number) {
     p.setXYZ(
       i,
       x * (1 - drop * (paper ? 0.01 : 0.087)),
-      1.82 - drop * (paper ? 1.21 : 1.62) + hem * (cut + 0.04 * fold + (i % 7 === 0 ? 0.092 : 0)),
+      RAIL_HEIGHT -
+        drop * (paper ? 1.21 : 1.62) +
+        hem * (cut + 0.04 * fold + (i % 7 === 0 ? 0.092 : 0)),
       0.048 +
         drop * ((paper ? 0.024 : 0.093) + (paper ? 0.014 : 0.06) * fold) +
         hem * (paper ? 0.077 : 0.028),
@@ -74,19 +106,19 @@ export function standard(variant: number) {
   if (!paper) {
     parts.push({
       geometry: swatch(new T.CylinderGeometry(0.032, 0.032, 1.25, 8), 4),
-      position: [0, 1.82, 0],
+      position: [0, RAIL_HEIGHT, 0],
       rotation: [0, 0, Math.PI / 2],
     });
     for (const s of [-1, 1]) {
       parts.push({
         geometry: swatch(new T.SphereGeometry(0.065, 8, 5), 4),
-        position: [s * 0.613, 1.82, 0],
+        position: [s * 0.613, RAIL_HEIGHT, 0],
         scale: [1.2, 1, 1],
       });
       for (const x of [0.15, 0.43])
         parts.push({
           geometry: swatch(new T.TorusGeometry(0.054, 0.015, 5, 12), 4),
-          position: [x * s, 1.82, 0],
+          position: [x * s, RAIL_HEIGHT, 0],
           rotation: [0, Math.PI / 2, 0],
         });
     }

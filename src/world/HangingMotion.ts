@@ -1,6 +1,8 @@
 import * as T from "three";
 import type { FixedSceneEffectsFrame } from "./FixedSceneEffects";
 
+export const STANDARD_RETURN = 0.038;
+
 interface Pendants {
   mesh: T.InstancedMesh;
   rest: Float32Array;
@@ -30,6 +32,20 @@ export class HangingMotion {
     });
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   }
+  // Bolt each rail to the post. The clamps share the static wall draw,
+  // never the cloth's moving instance matrix.
+  standardSockets() {
+    const sockets: T.Matrix4[] = [];
+    const clamp = new T.Matrix4().makeScale(0.32, 0.14, 1.32);
+    for (const { anchor, mesh, rest } of this.batches) {
+      if (!anchor) continue;
+      clamp.setPosition(0, anchor, -0.44);
+      for (let i = 0; i < mesh.count; i++)
+        sockets.push(new T.Matrix4().fromArray(rest, i * 16).multiply(clamp));
+    }
+    return sockets;
+  }
+
   update(frame: FixedSceneEffectsFrame, draft: T.Vector3) {
     const viewer = frame.viewerPosition!,
       flash = frame.shot ?? 0;
@@ -80,7 +96,7 @@ export class HangingMotion {
           angle = T.MathUtils.clamp(
             angle + speed * dt,
             paper ? -0.68 : anchor ? -0.24 : -0.19,
-            paper ? 0 : anchor ? 0.038 : 0.19,
+            paper ? 0 : anchor ? STANDARD_RETURN : 0.19,
           );
         }
         angles[k] = angle;

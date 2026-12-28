@@ -5,7 +5,7 @@ import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
 import { fittingGeometry, temperFitting, cleatGeometry, wallArtworkSlot } from "./FittingGeometry";
-import { livery } from "./Livery";
+import { livery, RAIL_HEIGHT, seatStandard } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -1777,6 +1777,7 @@ export class StaticDungeonScene {
       string,
       Array<{ kind: string; cell: GridCell; matrix: THREE.Matrix4 }>
     >();
+    const rails = new Map<GridCell, THREE.Matrix4>();
     let iceIndex = 0,
       bannerIndex = 0;
     const classicWallArtPlacements = new Map<
@@ -2009,17 +2010,17 @@ export class StaticDungeonScene {
         if (ice) position.y = -0.048;
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
         let yaw = rot;
+        let support: GridCell | undefined;
         // Campaign banners have a matching pillar one cell farther out.
         // Hang the rail on its inward face, clear of the walking lane.
         if (kind === "banner" && dungeon.options.circuit === "campaign") {
           const side = Math.sign(cell.x - room.center.x);
-          const support = byRoom
+          support = byRoom
             .get(room.id)
             ?.find(
               (other) => other.kind === "pillar" && other.x === cell.x + side && other.y === cell.y,
             );
           if (support) {
-            position.x += side * (this.tileSize - 0.37 * getRoomPropScale(support));
             position.y = 0.41;
             yaw = (-side * Math.PI) / 2;
           }
@@ -2105,6 +2106,7 @@ export class StaticDungeonScene {
             p.z - (box.max.z + box.min.z) / 2,
           );
         }
+        if (support) rails.set(support, matrix);
         const entries = placements.get(shape) ?? [];
         entries.push({ kind, cell: seatCell, matrix });
         placements.set(shape, entries);
@@ -2181,6 +2183,15 @@ export class StaticDungeonScene {
         }
       }
 
+      // Room decorations can list the cloth before the matching pillar.
+      for (const [shape, entries] of placements) {
+        if (entries[0]!.kind !== "pillar") continue;
+        const post = this.mapProps.get(`${this.activeMood.id}:${shape}`)!;
+        for (const { cell, matrix } of entries) {
+          const rail = rails.get(cell);
+          if (rail) seatStandard(rail, matrix, post);
+        }
+      }
       for (const [kind, entries] of placements) {
         const model = entries[0]!.kind;
         const enamel =
@@ -2220,7 +2231,7 @@ export class StaticDungeonScene {
             if (model === "banner")
               this.currentResidentFloor!.fixedSceneEffects.hangings.register(
                 batch,
-                1.82,
+                RAIL_HEIGHT,
                 kind === "banner2" ? 8 : 5,
               );
             if (this.activeMood.id === "grim" && kind === "ossuary-cabinet") stainOssuaries(batch);
@@ -3576,7 +3587,10 @@ export class StaticDungeonScene {
 
     let added = 0;
     const stains: THREE.Matrix4[] = [];
-    const sockets: THREE.Matrix4[] = [];
+    const sockets =
+      dungeon.options.circuit === "campaign"
+        ? this.currentResidentFloor!.fixedSceneEffects.hangings.standardSockets()
+        : [];
     const mount = new THREE.Object3D();
     const wallBatches = new Map<
       string,
