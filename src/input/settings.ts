@@ -1,8 +1,12 @@
 import { INPUT_PROFILES, type InputProfile } from "./actions";
 
+import { validBindings, type Bindings } from "./Remap";
 export const INPUT_SETTINGS_KEY = "dungeon-escape:input-settings-v1";
 
 export interface InputSettings {
+  readonly bindings: Bindings;
+  readonly toggleRun: boolean;
+  readonly toggleCrouch: boolean;
   readonly profile: InputProfile;
   readonly mouseSensitivity: number;
   readonly trackpadSensitivity: number;
@@ -14,6 +18,9 @@ export interface InputSettings {
 }
 
 export const DEFAULT_INPUT_SETTINGS: InputSettings = Object.freeze({
+  bindings: {},
+  toggleRun: false,
+  toggleCrouch: false,
   profile: "keyboard-mouse",
   mouseSensitivity: 1,
   trackpadSensitivity: 1,
@@ -45,6 +52,9 @@ export function sanitizeInputSettings(value: unknown): InputSettings {
   const source =
     typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
   return {
+    bindings: validBindings(source.bindings),
+    toggleRun: source.toggleRun === true,
+    toggleCrouch: source.toggleCrouch === true,
     profile: profileValue(source.profile),
     mouseSensitivity: finiteNumber(
       source.mouseSensitivity,

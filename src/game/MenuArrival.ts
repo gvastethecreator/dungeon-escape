@@ -35,7 +35,7 @@ export class MenuArrival {
     private shell: HTMLElement,
     private camera: PerspectiveCamera,
     private audio: GameAudio,
-    private motion: MediaQueryList,
+    private motion: Pick<MediaQueryList, "matches">,
   ) {
     this.orientation = camera.quaternion.clone();
     this.eye = camera.position.clone();

@@ -1,3 +1,4 @@
+import { motionPreference } from "../game/MotionPreference";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
@@ -37,7 +38,7 @@ export class MenuCorridor {
   lastPlayed = savedBiome();
   private frame = initialFrame(this.lastPlayed);
   private worker?: Worker;
-  private motion?: MediaQueryList;
+  private motion?: typeof motionPreference;
   private clear = true;
   private revision = 0;
   private canvas?: HTMLCanvasElement;
@@ -69,7 +70,7 @@ export class MenuCorridor {
       type: "module",
     });
     this.worker = worker;
-    this.motion = matchMedia("(prefers-reduced-motion: reduce)");
+    this.motion = motionPreference;
     // Keep the previous scene underneath the menu until the worker paints.
     canvas.style.visibility = "hidden";
     this.motion.addEventListener("change", this.resize);

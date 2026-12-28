@@ -156,7 +156,6 @@ export const COPY = {
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
-    openingUndercroft: "Opening the Undercroft…",
     enteringDungeon: "Entering the depths…",
     exploring: (label: Label) =>
       [
@@ -274,8 +273,8 @@ export const COPY = {
     records: (count: number) =>
       mapLanguage === "es"
         ? `${count} ${count === 1 ? "fuga registrada" : "fugas registradas"}.`
-        : `${count} record${count === 1 ? "" : "s"} in the hall.`,
-    title: "Hall of Escapes",
+        : `${count} record${count === 1 ? "" : "s"} on the leaderboard.`,
+    title: "Leaderboard",
     get loading() {
       return mapLanguage === "es" ? "Leyendo la clasificación…" : "Reading local records…";
     },
@@ -290,7 +289,7 @@ export const COPY = {
     submit: "Save score",
     saving: "Saving…",
     get comparisonLoadingTitle() {
-      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE HALL";
+      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE LEADERBOARD";
     },
     get comparisonLoading() {
       return mapLanguage === "es"
@@ -303,10 +302,10 @@ export const COPY = {
     get comparisonEmpty() {
       return mapLanguage === "es"
         ? "Guardá tu puntaje para abrir la clasificación."
-        : "No Hall scores yet. Save this run to set the pace.";
+        : "No scores yet. Save this run to set the pace.";
     },
     get comparisonUnavailableTitle() {
-      return mapLanguage === "es" ? "SIN CONEXIÓN" : "HALL UNAVAILABLE";
+      return mapLanguage === "es" ? "SIN CONEXIÓN" : "LEADERBOARD UNAVAILABLE";
     },
     get comparisonUnavailable() {
       return mapLanguage === "es"
@@ -316,7 +315,7 @@ export const COPY = {
     comparisonProjected: (rank: number) =>
       mapLanguage === "es" ? `PUESTO EST. ${rank}` : `#${rank} PROJECTED`,
     comparisonSavedRank: (rank: number) =>
-      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} IN THE HALL`,
+      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} ON THE LEADERBOARD`,
     comparisonOutside: (limit: number) =>
       mapLanguage === "es" ? `FUERA DEL TOP ${limit}` : `OUTSIDE TOP ${limit}`,
     comparisonAhead: (points: number) =>
@@ -333,21 +332,21 @@ export const COPY = {
         : "Tied with the current #1 score.";
     },
     get comparisonLeader() {
-      return mapLanguage === "es" ? "Nuevo primer puesto." : "New Hall leader.";
+      return mapLanguage === "es" ? "Nuevo primer puesto." : "New leader.";
     },
     get comparisonSavedDetail() {
-      return mapLanguage === "es" ? "Puntaje guardado." : "The Hall accepted this run.";
+      return mapLanguage === "es" ? "Puntaje guardado." : "Score saved.";
     },
     get comparisonCustomTitle() {
       return mapLanguage === "es" ? "PRÁCTICA" : "PRACTICE RUN";
     },
     playSeed: (seed: string) => `Play seed ${seed}`,
     rankLabel: (rank: number) => `Rank ${rank}`,
-    /** End-screen note when the escape used Custom Run / Undercroft / Map Tools. */
+    /** End-screen note when the escape used Undercroft / Map Tools. */
     get customExcluded() {
       return mapLanguage === "es"
         ? "Partida de práctica. Solo se puntúan los descensos de campaña."
-        : "Custom run · practice only. New Game scores enter the Hall.";
+        : "Practice only. Only campaign runs count.";
     },
   },
   hud: {

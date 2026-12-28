@@ -1,12 +1,13 @@
 import "./ui/TypeScale";
 import { offerReload, watchLoading } from "./ui/LoadRecovery";
+import { bindSettingsPages, mountSettings } from "./ui/SettingsPages";
 import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
-import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
+import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
@@ -22,7 +23,6 @@ import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 
-import { readUserSettings } from "./game/UserSettings";
 import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
@@ -74,7 +74,9 @@ bindMenuLanguage(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
+bindSettingsPages();
 function showHome(): void {
+  mountSettings(false);
   welcomeHome.hidden = false;
   welcomeProfile.hidden = true;
   welcomeLeaderboard.hidden = false;
@@ -89,7 +91,7 @@ function showProfile(): void {
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
-  window.requestAnimationFrame(() => element("welcome-music-toggle").focus());
+  mountSettings(true);
 }
 
 async function refreshLeaderboard(): Promise<void> {
@@ -110,7 +112,7 @@ async function refreshLeaderboard(): Promise<void> {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
       },
     });
-    hallToggle.hidden = response.entries.length === 0;
+    hallToggle.hidden = false;
     leaderboardRetry.hidden = true;
     if (
       retryHadFocus &&
@@ -149,7 +151,7 @@ function hydrateWelcome(): void {
   const save = readLocalRunSave(undefined, (notice) => {
     savedMapNotice = notice;
   });
-  const canContinue = canContinueLocalRun(save);
+  const canContinue = canContinueCampaign(save);
   continueButton.disabled = !canContinue;
   continueButton.classList.toggle("is-featured", canContinue);
   element("welcome-new").classList.toggle("is-featured", !canContinue);
@@ -226,10 +228,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
 const picker = element("welcome-biome-picker");
 const back = element("biome-picker-back");
 function shellSound(cue: "metal" | "toggle" | "select" | "back") {
-  const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
-  const mix = readUserSettings();
-  sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
-  void sound.play().catch(() => undefined);
+  const cues = { metal: "metal", toggle: "uiToggle", select: "uiSelect", back: "uiBack" } as const;
+  audio.play(cues[cue]);
 }
 back.addEventListener(
   "click",
@@ -271,7 +271,7 @@ function bindRouteButton(id: string): void {
   );
 }
 
-for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
+for (const id of ["welcome-new", "welcome-continue"]) bindRouteButton(id);
 bootRetry.dataset.ready = "true";
 bootRetry.hidden = true;
 bootRetry.onclick = () => window.location.reload();

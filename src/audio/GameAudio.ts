@@ -372,7 +372,7 @@ export class GameAudio {
   syncPlayerLines(allowed: boolean, atExit = false, heavyHit = false) {
     if (!this.speaking && !this.playerLines.pendingLine) return;
     const ctx = this.context;
-    if (!ctx || !allowed || this.muted || this.paused || !this.effectsVolume) {
+    if (!ctx || !allowed || this.muted || this.paused || !this.mix.voiceVolume) {
       this.stopLine();
       return;
     }
@@ -512,6 +512,13 @@ export class GameAudio {
   private muted = false;
   private musicMuted = false;
   private musicVolume = 1;
+  private mix = { masterVolume: 1, interfaceVolume: 1, voiceVolume: 1, ambienceVolume: 1 };
+  private away = false;
+  setMix(mix: typeof this.mix, away: boolean) {
+    this.mix = mix;
+    this.away = away;
+    this.applyMix();
+  }
   private effectsVolume = 1;
   private paused = true;
   private disposed = false;
@@ -615,6 +622,23 @@ export class GameAudio {
     }
     this.syncBiomeSoundscape();
     return true;
+  }
+
+  // Audition the last adjusted channel even while world sounds are paused.
+  async preview(group: AudioGroup) {
+    if (!(await this.unlock()) || !this.context || !this.master) return;
+    const buffer = this.buffers.get("ui-toggle");
+    if (!buffer || (group === "music" && this.musicMuted)) return;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = this.outputLevel(group) * getAudioAsset("ui-toggle").gain;
+    source.connect(gain).connect(this.master);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
   }
 
   play(cue: AudioCue, position?: AudioPosition): void {
@@ -1832,7 +1856,7 @@ export class GameAudio {
     if (!this.voiceRoom) {
       this.voiceRoom = this.context.createGain();
       this.voiceRoom.gain.value = 0.075;
-      this.voiceRoom.connect(this.room.send("sfx", this.outputLevel("sfx")));
+      this.voiceRoom.connect(this.room.send("voice", this.outputLevel("voice")));
     }
     return this.voiceRoom;
   }
@@ -2142,7 +2166,7 @@ export class GameAudio {
     if (!context || !master) return;
     const now = context.currentTime;
     master.gain.setTargetAtTime(
-      this.muted || this.sunHush ? SILENT_GAIN : 0.76,
+      this.muted || this.away ? 0 : this.sunHush ? SILENT_GAIN : 0.76*this.mix.masterVolume,
       now,
       this.sunHush ? 0.016 : 0.03,
     );
@@ -2162,7 +2186,16 @@ export class GameAudio {
   }
 
   private outputLevel(group: AudioGroup): number {
-    const preference = group === "music" ? this.musicVolume : this.effectsVolume;
+    const preference =
+      group === "music"
+        ? this.musicVolume
+        : group === "ui"
+          ? this.mix.interfaceVolume
+          : group === "ambience"
+            ? this.mix.ambienceVolume
+            : group === "voice"
+              ? this.mix.voiceVolume
+              : this.effectsVolume;
     const bed = group === "music" || group === "ambience";
     const duck =
       this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;

@@ -319,7 +319,7 @@ describe("local dungeon continue save", () => {
     expect(coordinatorEnd).toBeGreaterThan(coordinatorStart);
     expect(source).toContain("return writeLocalRunSave(");
     expect(source).toContain('undercroftMap ? "undercroft" : "procedural"');
-    expect(source).toContain("const validSave = canContinueLocalRun(save) ? save : null;");
+    expect(source).toContain("const validSave = canContinueCampaign(save) ? save : null;");
     expect(coordinatorSource).toContain("isActive: () => runHasStarted");
     expect(coordinatorSource).toContain("persist: persistCurrentRun");
     expect(coordinatorSource).toContain(

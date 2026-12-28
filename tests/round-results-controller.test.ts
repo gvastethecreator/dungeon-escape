@@ -85,7 +85,7 @@ describe("RoundResultsController", () => {
     controller.save(3, 100, (state) => states.push(state));
     pending.resolve(response(150));
     await comparison;
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 IN THE HALL" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 ON THE LEADERBOARD" });
 
     const stale = deferred<{ entries: LeaderboardEntry[] }>();
     const custom = new RoundResultsController(() => stale.promise);
@@ -109,6 +109,6 @@ describe("RoundResultsController", () => {
     controller.save(3, 100, (state) => states.push(state));
     reject(new Error("offline"));
     await comparison;
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 IN THE HALL" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 ON THE LEADERBOARD" });
   });
 });

@@ -22,6 +22,9 @@ describe("input settings", () => {
     expect(
       writeInputSettings(
         {
+          ...DEFAULT_INPUT_SETTINGS,
+          bindings: { KeyR: "KeyT", Pad3: "Pad5" },
+          toggleRun: true,
           profile: "trackpad",
           mouseSensitivity: 1.2,
           trackpadSensitivity: 1.35,
@@ -35,6 +38,9 @@ describe("input settings", () => {
       ),
     ).toBe(true);
     expect(readInputSettings(storage)).toEqual({
+      ...DEFAULT_INPUT_SETTINGS,
+      bindings: { KeyR: "KeyT", Pad3: "Pad5" },
+      toggleRun: true,
       profile: "trackpad",
       mouseSensitivity: 1.2,
       trackpadSensitivity: 1.35,

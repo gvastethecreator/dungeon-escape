@@ -1420,16 +1420,7 @@ body {
   padding: 46px 52px;
   text-align: center;
 }
-:is(
-  .welcome-home,
-  .welcome-profile,
-  .welcome-biome-picker,
-  .welcome-leaderboard.is-expanded,
-  [data-engine-mode="play"] .options-card,
-  .end-card,
-  .map-panel.is-expanded,
-  .folding-plan
-)::before {
+:is(.map-panel.is-expanded, .folding-plan)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -1440,8 +1431,6 @@ body {
   filter: var(--old-metal) drop-shadow(0 8px 8px #000a);
   pointer-events: none;
 }
-.relic-wings:before,
-.relic-wings:after,
 .relic-crest {
   position: absolute;
   pointer-events: none;
@@ -1449,19 +1438,6 @@ body {
   filter: drop-shadow(0 4px 1px #000);
   z-index: 2;
   content: "";
-}
-.relic-wings:before,
-.relic-wings:after {
-  background: url("/assets/ui/relicario/wing.webp") center/contain no-repeat;
-  width: 95px;
-  height: 84px;
-  top: -23px;
-  left: -39px;
-}
-.relic-wings:after {
-  left: auto;
-  right: -39px;
-  scale: -1 1;
 }
 .relic-crest {
   background: url("/assets/ui/relicario/crest.webp") center/contain no-repeat;
@@ -1893,7 +1869,7 @@ body {
   background: url("/assets/ui/relicario/lock.webp") center/contain no-repeat;
   filter: drop-shadow(0 2px 3px black);
 }
-/* Hall of escapes */
+/* Leaderboard */
 .welcome-leaderboard {
   position: absolute;
   bottom: 36px;
@@ -2572,8 +2548,7 @@ kbd {
   :is(.mode-switcher, .record-panel, .options-status, .display-post-fx-launch),
 [data-local-dev-tools="false"] .record-panel,
 [data-local-dev-tools="false"] .mode-switcher,
-.app-shell:not([data-engine-mode="play"])
-  :is(.pause-only, .relic-wings, .relic-crest):is(.options-menu *) {
+.app-shell:not([data-engine-mode="play"]) :is(.pause-only, .relic-crest):is(.options-menu *) {
   display: none;
 }
 [data-engine-mode="play"] .options-menu {
@@ -2871,10 +2846,6 @@ kbd {
 .end-overlay[data-end="dead"] .end-card {
   width: 808px;
 }
-.end-overlay[data-end="dead"] .end-card:before {
-  border-image: none;
-  background: none;
-}
 .end-overlay[data-end="dead"] .end-card:after {
   display: none;
 }
@@ -2882,18 +2853,6 @@ kbd {
   font-size: 88px;
   color: #e96554;
   text-shadow: 0 3px #240d0b;
-}
-[data-end="dead"] .relic-wings:before,
-[data-end="dead"] .relic-wings:after {
-  width: 122px;
-  height: 160px;
-  top: 21%;
-  left: -107px;
-  background-image: url("/assets/ui/relicario/gargoyle.webp");
-}
-[data-end="dead"] .relic-wings:after {
-  left: auto;
-  right: -107px;
 }
 [data-end="dead"] .end-summary:before {
   content: "";
@@ -3256,8 +3215,6 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 }
 .iron-sign:after,
 .relic-crest,
-.relic-wings:before,
-.relic-wings:after,
 .end-card:after,
 .welcome-player__edit,
 .welcome-music-toggle__label,
@@ -3298,7 +3255,6 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 :is(.welcome-screen, .options-menu, .end-overlay, .uc, .play-hud) button:enabled {
   cursor: var(--ash-cursor);
 }
-[data-end="won"] .relic-wings,
 .end-card:not(:has(#end-details[aria-expanded="true"])) :is(.end-treasure, #end-leaderboard-delta) {
   display: none;
 }
