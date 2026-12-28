@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
+import { frozenMasonry } from "./FrozenMasonry";
 import type { ColdVault } from "./ColdVault";
 
 // Rough facets share a buried root, then split along the line of the ice.
@@ -60,13 +61,20 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       n = g.getAttribute("normal"),
       uv = g.getAttribute("uv");
     for (let i = 0; i < color.count; i++) {
+      if (uv.getY(i) < 0) {
+        const gain = 1.68 + Math.max(0, n.getY(i)) * 2.4;
+        uv.setY(i, uv.getY(i) + 2);
+        color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
+        continue;
+      }
       const edge = Math.max(0, n.getX(i) * 0.81 + n.getZ(i) * 0.56);
       const depth = uv.getY(i) / 1.3;
-      const rim = (0.16 + 8 * edge ** 4 + 2.8 * depth ** 3) * (i % 3 === 0 ? 0.82 : 1);
+      const rim = (0.37 + 19 * edge ** 4 + 10 * depth ** 3) * (i % 3 === 0 ? 0.82 : 1);
       const shear = 0.22 + Math.abs(n.getZ(i) - 0.42 * n.getX(i));
-      color.setXYZ(i, rim * 0.98, rim * 1.43 + shear * 0.72, rim * 1.69 + shear * 1.33);
+      color.setXYZ(i, rim * 0.98, rim * 1.93 + shear, rim * 2.27 + shear * 1.28);
     }
   };
+  frozenMasonry(v);
   const ice = Array.from({ length: 5 }, (_, i) => splinter(i * 1.26));
   const tooth = (i: number, x: number, z: number, r: number, h: number, lean: number) => {
     v.piece(
@@ -82,6 +90,13 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       i * 0.42,
     );
   };
+  // Place the distant bounce just beyond each jamb, ahead of the local
+  // spill. It shares the existing light pool and fades on approach.
+  for (const door of v.dungeon.topology?.doorways ?? []) {
+    const { outside, outDx, outDy } = door;
+    const p = gridToWorld(v.dungeon, outside, v.tile);
+    v.life.rim(p.x, p.z, Math.atan2(outDx, outDy));
+  }
   v.mouths((entry, phase, half) => {
     const side = Math.sin(phase) > 0 ? 1 : -1;
     const count = (entry ? 12 : 6) + Math.ceil(half * 4);
@@ -90,7 +105,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
         a = phase + i * 2.4;
       const big = i % 3 === 0;
       const length =
-        0.33 + 0.47 * u * u + (0.5 + 0.5 * Math.sin(a)) * (big ? 0.82 : 0.38) + 0.22 * side * u;
+        0.1 + 0.52 * u * u + (0.5 + 0.5 * Math.sin(a)) * (big ? 0.82 : 0.38) + 0.22 * side * u;
       const w = (big ? 0.2 : 0.092) + 0.07 * Math.cos(a) ** 2;
       const x = u * (half + 0.14);
       tooth(i, x, 0.07 + 0.18 * Math.sin(a * 3), w, length, -0.17 * u);
@@ -116,7 +131,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       }
     }
     // Offset the pool to one spring point, away from the travel line.
-    v.light(-side * (half - 0.29), 2.42, 0.52, entry ? 16 : 10);
+    v.light(-side * (half - 0.29), 2.66, entry ? 2.77 : 0.52, entry ? 5 : 14);
   });
   // The first four-way crossing sits under a single shattered dome.
   // The tall outer breaks are visible from spawn, the inner teeth on return.
@@ -140,6 +155,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
         (0.18 - u * 0.32) * Math.sin(j + i),
       );
       if (j > 4) {
+        tooth(j, x + 0.19, extent * (0.49 + 0.51 * u), 0.055, h * 0.89, -0.04);
         tooth(2 * i + j, x + 0.32, extent * u, 0.104, h * 0.76, 0.16);
         tooth(i + j, x - 0.27, extent * u + 0.14, 0.075, h * 0.83, -0.06);
       }
@@ -189,7 +205,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       const t = i / 12,
         x = t * 1.96 - 0.98,
         a = phase + i * 2.41;
-      const depth = 0.111 + 0.062 * Math.cos(a);
+      const depth = 0.129 + 0.088 * Math.cos(a);
       const h = 0.55 + 2.72 * (1 - t) ** 2 + 0.44 * Math.cos(3 * a);
       v.piece(ice[i % 5]!, 0x91daff, x, -0.035, 0, 0.18, h, depth, 0.056);
       v.piece(
@@ -197,14 +213,14 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
         0xc8f7ff,
         x,
         v.height + 0.035,
-        -0.014,
-        0.17,
+        0.016,
+        0.156 + 0.046 * Math.sin(2 * a),
         1.12 + t * t * 2.4 + 0.46 * Math.sin(a),
         depth,
         Math.PI + 0.05,
       );
     }
-    if (entry) v.light(0.66, 2.86, 0.65, 9.5);
+    if (entry) v.light(0.55, 0.71, 2.21, 10);
   });
   for (const g of ice) g.dispose();
 }
