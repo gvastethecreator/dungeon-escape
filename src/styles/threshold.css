@@ -493,8 +493,7 @@ body[data-biome-id] .scene-loader {
   .play-objective.is-fading,
   .pickup-feedback:not(.is-active),
   [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
-  .end-overlay[hidden] .end-card,
-  .folding-plan {
+  .end-overlay[hidden] .end-card {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
     animation: fracture var(--ash-time, 280ms) steps(15, end) both;
     pointer-events: none !important;
@@ -513,10 +512,6 @@ body[data-biome-id] .scene-loader {
   }
   .pickup-feedback:not(.is-active) {
     transform: translateX(-50%);
-  }
-  .folding-plan {
-    --ash-time: 230ms;
-    --pull: -12px;
   }
   @keyframes fracture {
     0% {

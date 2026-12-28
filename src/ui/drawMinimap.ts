@@ -1,3 +1,4 @@
+import { PlanFrame } from "./PlanFrame";
 import { activePlan as COLORS } from "./Patina";
 import { beginCuts, cutWalls, doorway, drawFloor, objectiveSize, sign } from "./slate";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
@@ -23,6 +24,7 @@ export interface MinimapViewport {
   height: number;
   /** Pre-clamped device pixel ratio. */
   pixelRatio: number;
+  expanded?: boolean;
 }
 
 export interface DrawMinimapOptions {
@@ -67,6 +69,7 @@ class MarkerView {
   x = 0;
   y = 0;
   size = 0;
+  readonly plan = new PlanFrame();
   readonly chest = { x: 0, y: 0 };
   private readonly point: [number, number] = [0, 0];
   explored?: ReadonlySet<string>;
@@ -132,8 +135,12 @@ export function drawMinimap(
     cssHeight = bounds.height;
     pixelRatio = Math.min((typeof window !== "undefined" ? window.devicePixelRatio : 1) || 1, 2);
   }
-  const width = Math.max(1, Math.floor(cssWidth * pixelRatio));
-  const height = Math.max(1, Math.floor(cssHeight * pixelRatio));
+  const width = Math.max(1, Math.round(cssWidth * pixelRatio));
+  const height = Math.max(1, Math.round(cssHeight * pixelRatio));
+  // Size the plate in whole device pixels. A second fractional scaling of
+  // the cached walls blurs one side and shifts the centre by up to a pixel.
+  cssWidth = width / pixelRatio;
+  cssHeight = height / pixelRatio;
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
@@ -148,16 +155,21 @@ export function drawMinimap(
     (cssHeight - padding * 2) / dungeon.height,
   );
   // The pocket map is a window over the same cached plate. Pan the blit, never repaint walls to scroll.
-  const local = cssWidth < 340 && playerCell;
+  let view = markerViews.get(canvas);
+  if (!view) markerViews.set(canvas, (view = new MarkerView()));
+  const plan = viewport?.expanded ? view.plan : undefined;
+  const local = !plan && cssWidth < 340 && playerCell;
+  const layerKey = explored ? (staticLayerKey ?? explored.size) : -1;
+  plan?.fit(dungeon, explored, layerKey, playerCell, cssWidth, cssHeight);
   if (local) {
     context.clearRect(0, 0, cssWidth, cssHeight);
   } else {
     context.fillStyle = COLORS.field;
     context.fillRect(0, 0, cssWidth, cssHeight);
   }
-  const cellSize = local ? Math.max(Math.round(cssHeight / 15), scale) : scale;
-  const plateW = Math.max(cssWidth, dungeon.width * cellSize + padding * 2);
-  const plateH = Math.max(cssHeight, dungeon.height * cellSize + padding * 2);
+  const cellSize = plan ? plan.size : local ? Math.max(Math.round(cssHeight / 15), scale) : scale;
+  const plateW = plan ? cssWidth : Math.max(cssWidth, dungeon.width * cellSize + padding * 2);
+  const plateH = plan ? cssHeight : Math.max(cssHeight, dungeon.height * cellSize + padding * 2);
   const left = local
     ? Math.round(
         Math.min(
@@ -174,24 +186,24 @@ export function drawMinimap(
         ),
       )
     : 0;
-  const originX = (plateW - dungeon.width * cellSize) / 2 - left;
-  const originY = (plateH - dungeon.height * cellSize) / 2 - top;
+  const originX = plan?.x ?? (plateW - dungeon.width * cellSize) / 2 - left;
+  const originY = plan?.y ?? (plateH - dungeon.height * cellSize) / 2 - top;
   const doors = features?.doors;
-  const layerKey = staticLayerKey ?? explored?.size ?? -1;
   const staticLayer = getStaticLayer(
     canvas,
     dungeon,
     explored,
     layerKey,
     doors,
-    Math.ceil(plateW * pixelRatio),
-    Math.ceil(plateH * pixelRatio),
+    plan ? width : Math.ceil(plateW * pixelRatio),
+    plan ? height : Math.ceil(plateH * pixelRatio),
     plateW,
     plateH,
     pixelRatio,
     originX + left,
     originY + top,
     cellSize,
+    plan,
   );
   if (staticLayer) {
     context.drawImage(
@@ -208,8 +220,6 @@ export function drawMinimap(
   } else {
     drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize);
   }
-  let view = markerViews.get(canvas);
-  if (!view) markerViews.set(canvas, (view = new MarkerView()));
   view.x = originX;
   view.y = originY;
   view.size = cellSize;
@@ -222,11 +232,11 @@ export function drawMinimap(
     isExplored(features.spawn.x, features.spawn.y)
   ) {
     const [sx, sy] = cellCenter(features.spawn);
-    sign(context, "entrance", sx, sy, cellSize * 1.6, COLORS.spawn);
+    sign(context, "entrance", sx, sy, Math.min(18, cellSize * 1.2), COLORS.spawn, plan);
   }
 
   if (features) {
-    drawFeatures(context, features, cellCenter, cellSize, isExplored);
+    drawFeatures(context, features, cellCenter, Math.min(16, cellSize), isExplored);
   }
 
   if (featuresOrOptions && "chests" in featuresOrOptions && featuresOrOptions.chests) {
@@ -236,24 +246,25 @@ export function drawMinimap(
       worldToGridInto(dungeon, chest.root.position, WORLD_TILE_SIZE, cell);
       if (!isExplored(cell.x, cell.y)) continue;
       const [x, y] = cellCenter(cell);
-      sign(context, "treasure", x, y, cellSize * 1.6, COLORS.treasure);
+      sign(context, "treasure", x, y, Math.min(16, cellSize * 0.84), COLORS.treasure, plan);
     }
   }
   // Objectives stay above incidental markers and chest signs.
   if (features) {
     for (const key of features.keys) {
-      if (isExplored(key.cell.x, key.cell.y)) drawKey(context, key, cellCenter, cellSize);
+      if (isExplored(key.cell.x, key.cell.y)) drawKey(context, key, cellCenter, cellSize, plan);
     }
   }
   if (isExplored(dungeon.exit.x, dungeon.exit.y)) {
     const [x, y] = cellCenter(dungeon.exit);
-    sign(context, "exit", x, y, objectiveSize(cellSize), COLORS.exit);
+    sign(context, "exit", x, y, objectiveSize(cellSize), COLORS.exit, plan);
   }
   if (playerCell) {
     const cx = originX + playerCell.x * cellSize + cellSize / 2;
     const cy = originY + playerCell.y * cellSize + cellSize / 2;
-    drawPlayerMarker(context, cx, cy, playerYaw ?? 0);
+    drawPlayerMarker(context, cx, cy, playerYaw ?? 0, plan);
   }
+  view.plan.align(canvas, plan ? pixelRatio : 0);
 }
 
 function getStaticLayer(
@@ -270,6 +281,7 @@ function getStaticLayer(
   originX: number,
   originY: number,
   cellSize: number,
+  plan?: PlanFrame,
 ): MinimapStaticLayer | null {
   if (typeof document === "undefined") return null;
   const cached = staticLayers.get(canvas);
@@ -291,6 +303,7 @@ function getStaticLayer(
   }
   if (
     sameLayout &&
+    !plan &&
     explored &&
     cached.explored === explored &&
     cached.painted.size <= explored.size &&
@@ -303,7 +316,7 @@ function getStaticLayer(
       return cached;
     }
   }
-  const layer = sameLayout ? cached.canvas : document.createElement("canvas");
+  const layer = cached?.canvas ?? document.createElement("canvas");
   layer.width = width;
   layer.height = height;
   const context = layer.getContext("2d");
@@ -327,7 +340,7 @@ function getStaticLayer(
     doors,
     colors: COLORS,
   };
-  drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, result);
+  drawStaticLayer(context, dungeon, explored, doors, originX, originY, cellSize, result, plan);
   staticLayers.set(canvas, result);
   return result;
 }
@@ -341,6 +354,7 @@ function drawStaticLayer(
   originY: number,
   cellSize: number,
   layer?: MinimapStaticLayer,
+  plan?: PlanFrame,
 ): void {
   if (explored) {
     beginCuts(context, cellSize);
@@ -357,6 +371,7 @@ function drawStaticLayer(
       }
     }
     context.stroke();
+    if (layer && plan) plan.drawFrontier(context, layer.revealed, dungeon);
   } else {
     drawFloor(context, dungeon, originX, originY, cellSize);
   }
@@ -394,12 +409,12 @@ function drawPlayerMarker(
   cx: number,
   cy: number,
   yaw: number,
+  plan?: PlanFrame,
 ): void {
+  const len = plan ? Math.min(38, Math.max(11, plan.size * 1.15)) : 19;
   const dx = -Math.sin(yaw);
   const dy = -Math.cos(yaw);
-  // This is a heading indicator, independent of the scale of the floor.
-  const len = 19;
-  const halfW = 7;
+  const halfW = len * 0.38;
   const px = -dy;
   const py = dx;
 
@@ -412,21 +427,35 @@ function drawPlayerMarker(
   const rightX = baseX - px * halfW;
   const rightY = baseY - py * halfW;
 
-  // Black backing cuts across the wall strokes.
-  context.beginPath();
-  context.moveTo(tipX + dx * 1.2, tipY + dy * 1.2);
-  context.lineTo(leftX + px * 1.5 - dx * 0.4, leftY + py * 1.5 - dy * 0.4);
-  context.lineTo(rightX - px * 1.5 - dx * 0.4, rightY - py * 1.5 - dy * 0.4);
-  context.closePath();
-  context.fillStyle = COLORS.playerCore;
-  context.fill();
-
+  // The notch keeps the heading clear even against a bright wall.
   context.beginPath();
   context.moveTo(tipX, tipY);
   context.lineTo(leftX, leftY);
+  context.lineTo(cx - dx * len * 0.2, cy - dy * len * 0.2);
   context.lineTo(rightX, rightY);
   context.closePath();
+  context.lineJoin = "round";
+  context.strokeStyle = COLORS.playerCore;
+  context.lineWidth = Math.max(4, len * 0.21);
+  context.stroke();
   context.fillStyle = COLORS.player;
+  context.fill();
+  context.strokeStyle = "#ffcb89";
+  context.lineWidth = Math.max(1, len * 0.047);
+  const edge = context.lineWidth / 2;
+  plan?.mark(
+    Math.min(tipX, leftX, rightX) - edge,
+    Math.min(tipY, leftY, rightY) - edge,
+    Math.max(tipX, leftX, rightX) + edge,
+    Math.max(tipY, leftY, rightY) + edge,
+  );
+  context.stroke();
+  context.beginPath();
+  context.moveTo(tipX, tipY);
+  context.lineTo(cx - dx * len * 0.2, cy - dy * len * 0.2);
+  context.lineTo(rightX, rightY);
+  context.closePath();
+  context.fillStyle = COLORS.playerLight;
   context.fill();
 }
 
@@ -613,6 +642,7 @@ function drawKey(
   key: MinimapKey,
   cellCenter: (cell: { x: number; y: number }) => [number, number],
   cellSize: number,
+  plan?: PlanFrame,
 ): void {
   const [cx, cy] = cellCenter(key.cell);
   sign(
@@ -622,5 +652,6 @@ function drawKey(
     cy,
     objectiveSize(cellSize),
     key.collected ? COLORS.keyCollected : COLORS.key,
+    plan,
   );
 }

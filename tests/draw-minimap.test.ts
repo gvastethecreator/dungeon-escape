@@ -14,7 +14,7 @@ import type { MinimapFeatures } from "../src/ui/minimapFeatures";
 
 /** Minimal canvas stub: records fillStyle transitions and primitive counts. */
 function makeCanvasStub(width = 200, height = 120) {
-  const calls: { op: string; fill?: string; stroke?: string }[] = [];
+  const calls: { op: string; fill?: string; stroke?: string; x?: number; y?: number }[] = [];
   const ctx = {
     setTransform: () => {},
     clearRect: () => {},
@@ -23,8 +23,8 @@ function makeCanvasStub(width = 200, height = 120) {
     beginPath: () => calls.push({ op: "beginPath" }),
     rect: () => calls.push({ op: "rect" }),
     arc: () => calls.push({ op: "arc" }),
-    moveTo: () => calls.push({ op: "moveTo" }),
-    lineTo: () => calls.push({ op: "lineTo" }),
+    moveTo: (x: number, y: number) => calls.push({ op: "moveTo", x, y }),
+    lineTo: (x: number, y: number) => calls.push({ op: "lineTo", x, y }),
     closePath: () => calls.push({ op: "closePath" }),
     fill: () => calls.push({ op: "fill", fill: String((ctx as { fillStyle: unknown }).fillStyle) }),
     stroke: () =>
@@ -35,6 +35,7 @@ function makeCanvasStub(width = 200, height = 120) {
     lineCap: "butt",
   };
   const canvas = {
+    style: {},
     width: 0,
     height: 0,
     getBoundingClientRect: () => ({
@@ -92,8 +93,27 @@ describe("minimap marker layer", () => {
   test("an open room draws its perimeter without internal seams", () => {
     const { canvas, calls } = makeCanvasStub();
     drawMinimap(canvas, makeDungeon(), { x: 2, y: 2 });
-    expect(calls.filter((c) => c.op === "lineTo")).toHaveLength(16 + 4);
-    expect(calls.some((c) => c.stroke === "#e4d8c6")).toBe(true);
+    const perimeter = calls.findIndex((c) => c.op === "stroke");
+    expect(calls.slice(0, perimeter).filter((c) => c.op === "lineTo")).toHaveLength(16);
+    expect(calls[perimeter]?.stroke).toBe("#f7f6f1");
+  });
+
+  test("the expanded plan centers a corner room even in a pocket-sized viewport", () => {
+    const { canvas, calls } = makeCanvasStub();
+    const dungeon = makeDungeon();
+    drawMinimap(canvas, dungeon, dungeon.spawn, {
+      explored: new Set([cellKey(1, 1)]),
+      viewport: { width: 220, height: 132, pixelRatio: 1, expanded: true },
+    });
+    // The only visible tile has two walls, north and west.
+    const walls = calls.slice(
+      0,
+      calls.findIndex((c) => c.op === "stroke"),
+    );
+    const xs = walls.flatMap((c) => c.x ?? []);
+    const ys = walls.flatMap((c) => c.y ?? []);
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBe(110);
+    expect((Math.min(...ys) + Math.max(...ys)) / 2).toBe(66);
   });
 
   test("enemy marker paints with the enemy hue", () => {
@@ -206,7 +226,7 @@ describe("minimap marker layer", () => {
     const playerFills = calls.filter(
       (c) =>
         c.op === "fill" &&
-        (c.fill === MINIMAP_COLORS.player || c.fill === MINIMAP_COLORS.playerCore),
+        (c.fill === MINIMAP_COLORS.player || c.fill === MINIMAP_COLORS.playerLight),
     );
     // Arrow uses path fills, not arcs.
     expect(playerFills.length).toBeGreaterThanOrEqual(2);

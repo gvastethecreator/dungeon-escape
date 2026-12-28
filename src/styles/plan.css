@@ -1,0 +1,94 @@
+/* The folded sheet and the live plan share the same sight lines. */
+.map-panel.is-expanded,
+.folding-plan {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  padding: 36px 12%;
+  z-index: 9;
+  box-shadow: 0 0 0 100vmax #080607c9;
+  background: black;
+  isolation: isolate;
+}
+
+:is(.map-panel.is-expanded, .folding-plan)::before {
+  background: none;
+  border-image-slice: 23;
+}
+
+.folding-plan {
+  pointer-events: none;
+}
+
+.folding-plan canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-panel.is-expanded .map-toggle {
+  top: 62px;
+  right: 34px;
+  bottom: auto;
+  z-index: 1;
+}
+
+/* Instruments use the corners, outside the drawing. A new effect must
+   never change the scale or position of a room. */
+.play-hud:has(.map-panel.is-expanded, .folding-plan) {
+  bottom: calc(6dvh / var(--relic-scale));
+}
+.play-hud:has(.map-panel.is-expanded) {
+  & .play-vitals,
+  & .inventory,
+  & .play-progress,
+  & #gate-compass {
+    z-index: 10;
+  }
+  & .play-vitals {
+    left: 23px;
+    bottom: 25px;
+    transform: scale(0.8);
+  }
+  & .inventory {
+    right: 27px;
+    bottom: 28px;
+    flex-direction: column;
+    gap: 6px;
+  }
+  & .inventory:has(.is-held) .key-slots {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+  & .run-timer {
+    top: 31px;
+    right: 34px;
+  }
+  & .play-progress {
+    top: 83px;
+    left: 30px;
+    transform: scale(0.82);
+    transform-origin: top left;
+  }
+  & #gate-compass {
+    top: 24px;
+    left: 32px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .map-panel.is-expanded,
+  .folding-plan {
+    padding-inline: min(24%, calc(164px / var(--relic-scale)));
+  }
+  .app-shell:has(.map-panel.is-expanded) .touch-controls {
+    zoom: min(1, tan(atan2(100vw, 770px)));
+  }
+  .play-hud:has(.map-panel.is-expanded) {
+    & .inventory,
+    & .play-vitals {
+      bottom: calc(min(108px, 15vw) / var(--relic-scale));
+    }
+  }
+}

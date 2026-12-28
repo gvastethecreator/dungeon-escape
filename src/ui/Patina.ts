@@ -58,21 +58,30 @@ export function planColors(id: BiomeId) {
     luminousWard: quiet,
   };
 }
-export let activePlan = planColors(last);
+// Chalk and navigation marks stay readable on black under every metal patina.
+export const activePlan = {
+  ...planColors("ancient"),
+  ink: "#f7f6f1",
+  survey: "#454442",
+  player: "#eb5425",
+  playerLight: "#ff9a55",
+  door: "#b6aa95",
+  treasure: "#c2a781",
+  key: "#ffcf76",
+  exit: "#ffffff",
+};
 export function restoreMetal() {
   try {
     last = parseBiomeId(localStorage.getItem(key)) ?? last;
   } catch {
     /* Storage may be blocked. */
   }
-  activePlan = planColors(last);
   showMetal(last);
 }
 export function runMetal(id: BiomeId) {
   showMetal(id);
   if (id === last) return;
   last = id;
-  activePlan = planColors(id);
   try {
     localStorage.setItem(key, id);
   } catch {

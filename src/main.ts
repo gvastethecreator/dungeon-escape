@@ -473,7 +473,7 @@ const runHud = new RunHud({
  * per-frame drawMinimap call never triggers a getBoundingClientRect reflow even
  * when crossing cells rapidly. Initial values are placeholders; refreshed below.
  */
-const minimapViewport = { width: 0, height: 0, pixelRatio: 1 };
+const minimapViewport = { width: 0, height: 0, pixelRatio: 1, expanded: false };
 const minimapDrawInvalidator = createMinimapDrawInvalidator();
 const minimapLayout = createMinimapLayoutScheduler({
   measure: refreshMinimapViewport,
@@ -2882,6 +2882,7 @@ function refreshMinimapViewport(): void {
   // cell change). Called from resize() and at boot.
   if (!elements.playHud.offsetWidth) return;
   const scale = elements.playHud.getBoundingClientRect().width / elements.playHud.offsetWidth;
+  minimapViewport.expanded = mapExpanded;
   minimapViewport.width = elements.minimap.clientWidth * scale;
   minimapViewport.height = elements.minimap.clientHeight * scale;
   minimapViewport.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
