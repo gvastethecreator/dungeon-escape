@@ -182,6 +182,7 @@ export function* grimChapel(
     );
     floor.site(place, anchor);
   });
+  yield;
   const dx = Math.sign(d.exit.x - d.spawn.x),
     dz = Math.sign(d.exit.y - d.spawn.y);
   const p = gridToWorld(d, d.spawn, tile);
@@ -190,6 +191,7 @@ export function* grimChapel(
     const { span, bay } = vault;
     const h = floor.height;
     for (const side of [-1, 1]) {
+      yield;
       bay.carved("lintel", 0xb7b6a4, side * (span * 0.5 - 0.22), h - 1.87, 0, 0.65, 0.34, 0.69);
       const run = span * 0.5 - 0.15;
       const angle = Math.atan2(1.17, run);
@@ -247,6 +249,7 @@ export function* grimChapel(
     bay.carved("bones", 0xf5dab6, 0, h - 0.57, 0.33, 0.46, 0.31, 0.34);
     bay.finish(floor.site);
   }
+  yield;
   if (d.grid[d.spawn.y + 4 * dz]?.[d.spawn.x + 4 * dx])
     crown(
       new HallBay(groups, props, p.x + dx * tile * 4, p.z + dz * tile * 4, Math.atan2(-dx, -dz)),
@@ -256,6 +259,7 @@ export function* grimChapel(
   const gate = gridToWorld(d, d.exit, tile);
   const { yaw } = gateApproach(d);
   for (const side of [-1, 1]) {
+    yield;
     // Seat the shelf on the projecting course at 1.96 m, above the locks.
     const x = gate.x + 0.596 * Math.sin(yaw) + side * 1.53 * Math.cos(yaw);
     const z = gate.z + 0.596 * Math.cos(yaw) - side * 1.53 * Math.sin(yaw);
@@ -277,7 +281,7 @@ export function* grimChapel(
   const matrix = new THREE.Matrix4();
   let count = 0;
   for (const cell of floor.cells) {
-    if (++count % 48 === 0) yield;
+    if (++count % 8 === 0) yield;
     const { x, y } = cell;
     const pos = gridToWorld(d, cell, tile);
     for (const [u, v] of directions) {
