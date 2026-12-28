@@ -3,7 +3,7 @@ import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import type { ShotgunRoom } from "./ShotgunSurface";
 
 const axes = ["x", "y", "z"] as const;
-const scratch = new THREE.Matrix4();
+
 const p = new THREE.Vector3(),
   v = new THREE.Vector3(),
   g = new THREE.Vector3(),
@@ -226,17 +226,27 @@ export class Flight {
       box.sync();
       const e = box.inverse.elements;
       p.copy(origin).applyMatrix4(box.inverse);
-      v.copy(dir).applyMatrix4(scratch.copy(box.inverse).setPosition(0, 0, 0));
+      // Transform velocity without copying the pose or normalizing its speed.
+      v.set(
+        e[0] * dir.x + e[4] * dir.y + e[8] * dir.z,
+        e[1] * dir.x + e[5] * dir.y + e[9] * dir.z,
+        e[2] * dir.x + e[6] * dir.y + e[10] * dir.z,
+      );
       g.set(e[4], e[5], e[6]).multiplyScalar(-gravity);
+      // Straight fragment sweeps and most droplet axes are linear. Reject a
+      // parallel miss once and only visit the incoming face on linear axes.
+      if (g.y === 0 && v.y === 0 && Math.abs(p.y) > box.half.y + 0.0001) continue;
       for (const axis of axes) {
         const speed = v[axis],
           a = g[axis],
           half = box.half[axis];
-        for (let sign = -1; sign <= 1; sign += 2) {
+        const linear = Math.abs(a) < 1e-8;
+        if (linear && speed === 0) continue;
+        const side = speed > 0 ? -1 : 1;
+        for (let sign = linear ? side : -1; sign <= (linear ? side : 1); sign += 2) {
           const c = p[axis] - half * sign;
           let t: number;
-          if (Math.abs(a) < 1e-8) {
-            if (sign * speed >= 0) continue;
+          if (linear) {
             t = -c / speed;
           } else {
             const disc = speed * speed - 4 * a * c;
