@@ -15,7 +15,7 @@ function truss(bay: HallBay, span: number, h: number) {
     const x = side * half;
     bay.rail(oak, x * 0.52, h - 0.28, 0, span * 0.51, 0.17, 0.21, side * 0.111);
     bay.rail(oak, x - side * 0.135, h - 0.91, 0, 0.304, 1.52, 0.351);
-    bay.rail(oak, x - side * 0.678, h - 1.062, 0, 1.524, 0.23, 0.249, side * 0.707);
+    bay.rail(oak, x - side * 0.678, h - 1.062, 0, 1.524, 0.23, 0.249, -side * 0.707);
     bay.carved("lintel", 0xccbb9f, x - side * 0.123, h - 1.849, 0, 0.534, 0.307, 0.504);
     for (const q of [0.3, 1.18]) {
       const bx = side * (half - q);
@@ -33,6 +33,63 @@ function truss(bay: HallBay, span: number, h: number) {
     }
   }
 }
+// The shelter pitches down from the wall to a pair of ceiling ropes.
+// Interrupted bands follow the folds rather than lying on a rigid rectangle.
+export function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
+  const red = 0xdd4429;
+  bay.rail(oak, 0, 2.83, 0.04, 2.08, 0.121, 0.132);
+  bay.rail(oak, 0, 2.39, 1.25, 2.13, 0.09, 0.094);
+  for (const s of [-1, 1]) {
+    bay.rail(
+      strap,
+      s * 0.895,
+      (floor.height + 2.39) * 0.5,
+      1.25,
+      0.038,
+      floor.height - 2.35,
+      0.036,
+    );
+    bay.rail(oak, s * 0.93, 2.609, 0.64, 0.079, 0.084, 1.367, 0, 0.364);
+    bay.geometry(
+      new THREE.TorusGeometry(0.087, 0.019, 6, 12),
+      brass,
+      s * 0.897,
+      2.405,
+      1.25,
+      0,
+      0,
+      Math.PI / 2,
+    );
+  }
+  const canopy = new THREE.PlaneGeometry(2, 1, 24, 12);
+  const p = canopy.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      v = 0.5 - p.getY(i),
+      f = Math.min(1, v * 1.2),
+      fall = Math.max(0, 6 * v - 5);
+    const fold = 0.032 * Math.sin(19 * x + v) + 0.019 * Math.cos(31 * x + v * 2);
+    p.setXYZ(
+      i,
+      x,
+      2.942 -
+        0.462 * f -
+        0.127 * Math.sin(Math.PI * f) +
+        fold -
+        0.28 * fall * (1 + 0.39 * Math.cos(x * 8)),
+      0.06 + 1.29 * f + fall * fold,
+    );
+  }
+  canopy.computeVertexNormals();
+  bay.geometry(canopy, red, 0, 0, 0, 0, 0, 0, cloth);
+  cloth.endCell(bay.x, bay.z);
+  for (const s of [-1, 1]) {
+    bay.rail(oak, 0.915 * s, 1.49, 0.021, 0.099, 2.69, 0.125);
+    bay.rail(strap, 0.915 * s, 0.337, 0.035, 0.128, 0.114, 0.144);
+  }
+  bay.finish(floor.site);
+}
+
 export function ancientHall(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
   for (const step of [2, 5]) {
     const bay = crossing(floor, groups, props, step);

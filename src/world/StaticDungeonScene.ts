@@ -899,6 +899,10 @@ export class StaticDungeonScene {
           fires: floorBuild.runtime.fires,
           materials: this.materials,
           height: this.wallHeight,
+          cloth:
+            mood.id === "ancient"
+              ? this.litProp(this.materials.cloth, false, "fittings")
+              : undefined,
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,

@@ -17,7 +17,7 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { ancientHall } from "./AncientHall";
+import { ancientHall, shelter } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
@@ -32,6 +32,7 @@ export interface Floor {
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -166,6 +167,7 @@ export function* dressFloor(floor: Floor) {
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
+  const cloth = staged && floor.cloth ? new SceneGeometry() : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -401,6 +403,12 @@ export function* dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
+    if (cloth && entry && againstWall)
+      shelter(
+        new HallBay(groups, props, x - 1.54 * Math.sin(yaw), z - 1.54 * Math.cos(yaw), yaw),
+        floor,
+        cloth,
+      );
     if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
     if (staged && mood === "grim" && entry && againstWall)
       ossuary(
@@ -606,6 +614,7 @@ export function* dressFloor(floor: Floor) {
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
   if (mood === "ancient" && staged) ancientHall(floor, groups, props);
+  if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass)
     effects.batch(
       officeWindows(floor, groups, props, glass),
