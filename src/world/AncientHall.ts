@@ -226,10 +226,25 @@ export function ancientHall(
     floor.rim(p.x + dx * 1.4, p.z + dz * 1.4, bay.yaw);
   }
   for (const step of [2, 5]) {
-    const bay = crossing(floor, groups, props, step);
-    if (!bay || bay.span < 4) continue;
-    truss(bay.bay, bay.span, floor.height);
-    if (step === 5) lantern(bay.bay, floor.height);
-    bay.bay.finish(floor.site);
+    const hall = crossing(floor, groups, props, step);
+    if (!hall || hall.span < 4) continue;
+    const { bay, span } = hall;
+    truss(bay, span, floor.height);
+    if (step === 5) lantern(bay, floor.height);
+    else {
+      // The camp takes one wall. The opposite end of the beam carries the
+      // company colours across the cold shaft seen from the starting tile.
+      const side = span * 0.5 - 0.965;
+      const flag = new HallBay(
+        groups,
+        props,
+        bay.x + side * dz + dx * 0.29,
+        bay.z - side * dx + dz * 0.29,
+        bay.yaw,
+      );
+      standard(flag, cloth, floor.height - 0.77, d.seedHash);
+      flag.finish(floor.site);
+    }
+    bay.finish(floor.site);
   }
 }
