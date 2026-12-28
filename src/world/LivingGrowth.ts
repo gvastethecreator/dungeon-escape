@@ -173,6 +173,9 @@ export class LivingGrowth {
     bed.scale(new THREE.Vector3(skew, 1, 0.84 + 0.16 * cos(seed)));
     this.cords.push(bed);
     if (!clear) return;
+    // Follow the fork where the trunk emerges from the masonry.
+    const shoot = new THREE.Matrix4().makeTranslation(0.44, 1.38, 0.041).premultiply(bed);
+    if (cos(seed * 3.96) > 0.06) this.shelves(shoot, 0.19 + 0.068 * sin(seed), 3);
     const side = cos(seed * 1.13) > 0 ? 1 : -1;
     if (ceiling && cos(seed * 3.73) > 0.63) {
       const roof = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, ceiling, z);
@@ -815,7 +818,7 @@ export class LivingGrowth {
         const material = new THREE.MeshBasicMaterial({
           vertexColors: true,
           side: THREE.DoubleSide,
-          color: poses === lit ? 0xe4e4ad : 0x928049,
+          color: poses === lit ? 0xe4e4ad : 0xa8875f,
         });
         const bed = new THREE.InstancedMesh(tissue, material, poses.length);
         bed.name = "Mycelium";
