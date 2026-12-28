@@ -17,6 +17,7 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
+import { ancientHall } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
@@ -604,6 +605,7 @@ export function* dressFloor(floor: Floor) {
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
+  if (mood === "ancient" && staged) ancientHall(floor, groups, props);
   if (glass)
     effects.batch(
       officeWindows(floor, groups, props, glass),
