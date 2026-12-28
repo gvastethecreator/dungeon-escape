@@ -813,23 +813,31 @@ export class RoomLife {
   }
 
   private dust(x: number, z: number, t: number, alarm: number) {
-    for (let i = 0; i < 13; i++) {
+    const yaw = Math.atan2(this.gaze.x, this.gaze.z);
+    for (let i = 0; i < 22; i++) {
       const seed = i * 7.37 + x * 0.31 - z * 0.53;
-      const clock = t * (0.55 + 0.31 * cos(seed));
-      const f = (clock * 0.064 + i * 0.381) % 1;
-      const size = (0.007 + 0.004 * sin(seed)) * sin(Math.PI * f);
-      const sway = 0.44 + 0.15 * sin(clock * 0.31 + i) + alarm * 0.23;
-      this.fleck(
-        x + 0.29 + sway * sin(seed + clock * 0.49),
-        3.87 - 3.7 * f + 0.06 * sin(clock + i),
-        z + 0.49 * cos(i * 11 + clock * 0.72),
+      const clock = t * (0.65 + 0.31 * cos(seed));
+      const f = (clock * 0.048 + i * 0.381) % 1;
+      const sway = 0.52 + 0.21 * sin(clock * 0.45 + i) + alarm * 0.23;
+      const dx = sway * sin(seed + clock * 0.81);
+      const dz = 0.58 * cos(i * 11 + clock * 0.72);
+      const y = 3.87 - 3.7 * f + 0.14 * sin(clock + i) + alarm * 0.16;
+      // Light falls off across the shaft. An eddy can lift a grain back
+      // through the same beam before it settles. Fade at both ends.
+      const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
+      const gain = beam * sin(Math.PI * f) * (0.44 + 0.4 * cos(i + clock) ** 2);
+      const size = 0.013 + 0.007 * sin(seed);
+      this.motes.add(
+        "ember",
+        x + 0.29 + dx,
+        y,
+        z + dz,
         size,
-        size * 0.55,
-        size * 0.56,
-        0xd2c5aa,
-        i,
-        clock + i,
-        0.34 + 0.42 * cos(i + clock) ** 2,
+        size * (0.82 + 0.24 * sin(clock + i)),
+        yaw,
+        Math.PI / 2,
+        i % 3 ? 0xe2d7ba : 0xa8bdd3,
+        gain,
       );
     }
   }
