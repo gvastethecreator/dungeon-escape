@@ -355,7 +355,7 @@ body,
   }
 }
 .hazard-status[data-hazard] {
-  left: calc(var(--hud-inset) + 96px * var(--relic-scale));
+  left: calc(var(--hud-inset) + max(96px * var(--relic-scale), 45 * round(100dvh / 360, 1px)));
   bottom: calc(6dvh + 12px * var(--relic-scale));
   transform: none;
   min-width: 0;

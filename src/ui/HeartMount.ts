@@ -1,0 +1,124 @@
+import * as THREE from "three";
+import type { FirstPersonMotion } from "../player/FirstPersonMotion";
+import type { HurtState } from "../systems/HurtState";
+
+// The arteries extend below the screen. The folded map uses the same canvas
+// cropped to the clasp, above the opaque paper.
+export class HeartMount {
+  readonly mesh;
+  readonly texture;
+  private readonly grid = new THREE.Vector4();
+  private lens = -1;
+  private readonly compact = matchMedia("(max-width: 760px), (pointer: coarse)");
+
+  private onPaper = this.compact.matches;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.compact.onchange = (event) => {
+      this.onPaper = event.matches;
+    };
+    this.texture = new THREE.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
+    const material = new THREE.MeshLambertMaterial({
+      map: this.texture,
+      emissiveMap: this.texture,
+      emissive: 0xffffff,
+      color: 0x393537,
+      alphaTest: 0.5,
+      fog: false,
+      depthFunc: THREE.AlwaysDepth,
+    });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 4, 6), material);
+    this.mesh.name = "Heart clasp";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1000;
+    this.mesh.visible = false;
+  }
+
+  present(
+    visible: boolean,
+    camera: THREE.PerspectiveCamera,
+    height: number,
+    curvature: number,
+    reflected: boolean,
+    motion: FirstPersonMotion,
+    hurt: HurtState,
+    lantern: number,
+    spill: THREE.Color,
+    flash: number,
+  ) {
+    const mesh = this.mesh;
+    mesh.visible = visible && !this.onPaper;
+    if (!mesh.visible) return;
+    // A little transmitted light keeps the blood readable in shadow. Lambert
+    // adds the same local lights that fall on the gloves and shotgun.
+    const fire = Math.min(1, lantern);
+    const hit = hurt.strength * Math.exp(-hurt.age * 7);
+    mesh.material.emissive.setRGB(
+      0.49 + fire * 0.36 + spill.r * 0.36 + flash * 1.8 + hit,
+      0.51 + fire * 0.28 + spill.g * 0.38 + flash * 1.2,
+      0.55 + fire * 0.12 + spill.b * 0.4 + flash * 0.65,
+    );
+
+    const stride = motion.moving && motion.grounded ? (motion.sprinting ? 1.4 : 1) : 0;
+    const dx =
+      Math.sin(motion.stridePhase) * stride * 2 - motion.swayYaw * 30 + hurt.source.x * hit * 3;
+    const dy =
+      Math.cos(2 * motion.stridePhase) * stride * 1.5 -
+      motion.landingDip * 48 +
+      motion.swayPitch * 22 +
+      flash * 4 -
+      hit * 3;
+    const width = Math.round(height * camera.aspect);
+    const pixel = Math.max(1, Math.round(height / 360));
+    const left =
+      Math.round(
+        Math.max(width * 0.045, width / 2 - height * 0.86) / pixel + dx * motion.motionScale,
+      ) * pixel;
+    const bottom = Math.round((height * 0.06) / pixel + dy * motion.motionScale) * pixel;
+
+    // Mirror the texture, keeping the same winding and render pipeline.
+    const origin = reflected ? width - left - 40 * pixel : left;
+    this.texture.repeat.x = reflected ? -1 : 1;
+    this.texture.offset.x = reflected ? 1 : 0;
+    const depth = 0.18;
+    const projection = camera.projectionMatrix.elements;
+    mesh.scale.set(depth / projection[0], depth / projection[5], 1);
+    mesh.quaternion.copy(camera.quaternion);
+    mesh.position.set(0, 0, -depth).applyQuaternion(camera.quaternion).add(camera.position);
+
+    // Place the vertices where the POV pass samples the snapped output grid.
+    // Otherwise the lens pushes the clasp off the edge when sprinting.
+    const grid = this.grid;
+    if (
+      grid.x === origin &&
+      grid.y === bottom &&
+      grid.z === width &&
+      grid.w === height &&
+      this.lens === curvature
+    )
+      return;
+    grid.set(origin, bottom, width, height);
+    this.lens = curvature;
+    const aspect = Math.min(16 / 9, camera.aspect);
+    const position = mesh.geometry.getAttribute("position");
+    const uv = mesh.geometry.getAttribute("uv");
+    for (let i = 0; i < position.count; i++) {
+      const x = (origin + uv.getX(i) * 40 * pixel) * (2 / width) - 1;
+      const y = (bottom + (uv.getY(i) * 76 - 32) * pixel) * (2 / height) - 1;
+      const lens = 1 - curvature * (x * x * aspect * aspect + y * y);
+      position.setXY(i, x * lens, y * lens);
+    }
+    position.needsUpdate = true;
+  }
+
+  dispose() {
+    this.compact.onchange = null;
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.texture.dispose();
+  }
+}

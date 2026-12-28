@@ -1,6 +1,7 @@
 import { CRITICAL_HEALTH_THRESHOLD } from "../systems/CriticalHealthFeel";
 import type { Contact } from "../systems/HurtState";
 import type { DungeonWorld } from "../world/DungeonWorld";
+import { HeartMount } from "./HeartMount";
 
 const failing = [0.46, 1.36, 0.71, 1.64, 0.55, 1.19];
 const mark: Record<Contact | "ice", number> = {
@@ -56,6 +57,7 @@ function bindings(world: DungeonWorld) {
 }
 
 export class Heart {
+  readonly mount: HeartMount;
   private age = 0;
   private next = 0;
   private stress = 0;
@@ -71,7 +73,8 @@ export class Heart {
   private readonly ctx: CanvasRenderingContext2D;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext("2d")!;
+    this.mount = new HeartMount(canvas);
+    this.ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     this.ctx.imageSmoothingEnabled = false;
     this.sheet.onload = () => this.draw(true, 0);
     this.sheet.src = "/assets/ui/relicario/heart.webp";
@@ -132,7 +135,7 @@ export class Heart {
     this.draw(reduce, this.health ? bindings(world) : 0);
   }
 
-  // Each pair of chambers shares a row, with four hand-drawn beat poses.
+  // Each pair of fill levels shares a row, with four hand-drawn beat poses.
   // The last two columns hold armour, thorns, stitches and contact wounds.
   private draw(reduce: boolean, effects: number) {
     if (!this.sheet.naturalWidth) return;
@@ -155,18 +158,29 @@ export class Heart {
     const frame = reduce ? target : target + Math.round((this.healFrom - target) * heal);
     const wound = this.hitAge < 1.05 && !dead ? this.wound + 1 : 0;
     const stitch = heal ? (reduce ? 40 : Math.min(40, Math.round(10 + (1 - heal) * 48))) : 0;
-    const id = pose | (frame << 2) | (effects << 6) | (wound << 9) | (stitch << 13);
+    const blood =
+      this.wound === mark.claw || this.wound === mark.bite || this.wound === mark.spikes;
+    const spray =
+      wound && blood && !reduce && this.hitAge < 0.45 ? 1 + Math.floor(this.hitAge * 20) : 0;
+    const id = pose | (frame << 2) | (effects << 6) | (wound << 9) | (stitch << 13) | (spray << 19);
     if (id === this.painted) return;
     this.painted = id;
+    this.mount.texture.needsUpdate = true;
     const c = this.ctx;
     c.clearRect(0, 0, 40, 76);
-    c.drawImage(this.sheet, 0, 308, 40, 76, 0, 0, 40, 76);
+    c.drawImage(this.sheet, pose * 40, 308, 40, 76, 0, 0, 40, 76);
     c.drawImage(this.sheet, ((frame % 2) * 4 + pose) * 40, (frame >> 1) * 44, 40, 44, 0, 0, 40, 44);
     if (effects & RELIC) this.layer(0);
     if (effects & PHOENIX) this.layer(1);
     if (effects & CURSE) this.layer(3);
     if (wound) this.layer(wound + 3);
     if (stitch) this.layer(2, stitch);
+    if (spray) {
+      c.fillStyle = "#c4453c";
+      c.fillRect(12 - spray, 24 + Math.round((spray * (spray - 4)) / 3), 2, 3);
+      c.fillRect(19 - spray * 2, 21 + Math.round((spray * (spray - 7)) / 3), 1, 2);
+      c.fillRect(26 + spray, 23 + Math.round((spray * (spray - 3)) / 2), 2, 2);
+    }
   }
 
   private layer(index: number, width = 40) {

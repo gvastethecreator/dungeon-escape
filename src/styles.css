@@ -2118,6 +2118,12 @@ body {
   image-rendering: pixelated;
   opacity: 0.93;
 }
+/* The canvas still supplies the meter and the texture while the hero carries it. */
+@media (width > 760px) and (not (pointer: coarse)) {
+  .play-hud:not(:has(.map-panel.is-expanded)) .play-vitals {
+    clip-path: inset(50%);
+  }
+}
 .in-danger .play-vitals,
 .play-vitals:is(.recent, .is-low) {
   opacity: 1;
