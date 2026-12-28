@@ -3,6 +3,7 @@ import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
+import { GATE_STRIKE } from "./world/GateKit";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { MenuArrival } from "./game/MenuArrival";
@@ -3850,7 +3851,7 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
-    playView.feedback.resolve(worldUpdate, result, audio, world.closeShot);
+    playView.feedback.resolve(worldUpdate, result, audio, world);
     const held = world.itemMotion.hold;
     if (held) {
       playView.feedback.impact(0.23, 0.015, 0.52);
@@ -3894,10 +3895,14 @@ function stepRun(
       camera.position.distanceTo(world.gatePosition) < 10
     ) {
       announcedGate = true;
-      if (gateTime < PACE.gateOpen) playView.feedback.impact(0.92, 0.061);
       audio.playerMoment("gate");
     }
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
+      if (gateTime < GATE_STRIKE && world.gateTime >= GATE_STRIKE) {
+        world.gateBeat(false);
+        audio.gateStop(world.gatePosition);
+        playView.feedback.impact(0.92, 0.061);
+      }
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
@@ -4123,13 +4128,14 @@ function frame(now: number): void {
   const inputFrame = playInput.update(delta);
   if (showingResults) return;
   // Finish the barrel split on the player camera before the exit shot.
-  if (walk.active && !itemBreaks.breakAge) {
+  if (walk.active && !playView.feedback.completing && !itemBreaks.breakAge) {
     const running = !pause.open && !document.hidden && !!inputFrame;
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
+    if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
     if (stepSound && !shut) audio.playFootstep(slideFloor, 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (walk.final && !passage && t >= 0.2) passage = world.enterPassage();
@@ -4360,11 +4366,15 @@ function frame(now: number): void {
     hurt.age < 1 && hurt.strength >= 0.7,
   );
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
+  if (crossing) powerMoment.reset();
+  else
+    powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
   itemBreaks.frame(frameDelta, world, handsActive, crossing);
   itemBreaks.present(scene, camera);
-  if (simulationActive) playView.feedback.advance(frameDelta, reducedMotion, mapper, audio);
+  if (simulationActive || crossing)
+    playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
   else playView.feedback.reset();
+  if (crossing) world.completionLight = playView.feedback.completing ? playView.feedback.light : 0;
   const lanternMul = lightView(delta);
   const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({

@@ -1,6 +1,6 @@
 import type { GameAudio } from "../audio/GameAudio";
 import type { InputMapper } from "../input";
-import type { WorldUpdate } from "../world/DungeonWorld";
+import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { ControllerUpdate } from "./FirstPersonController";
 
 /** One response at a time. Keep the strongest contact, never add camera kicks.
@@ -20,6 +20,14 @@ export class ActionFeedback {
   private dodgeCooldown = 0;
   private shoveCooldown = 0;
   private hitStop = 0;
+  private killLeft = 0;
+  private killCount = 0;
+  private finishLeft = 0;
+  private releaseLeft = 0;
+
+  get completing() {
+    return this.finishLeft > 0;
+  }
   dip = 0;
   bank = 0;
   light = 0;
@@ -32,6 +40,7 @@ export class ActionFeedback {
     this.strength = this.dip = this.bank = this.light = this.lid = 0;
     this.shoveCooldown = this.dodgeCooldown = this.hitStop = 0;
     this.motor = this.busy = this.chain = this.chainLeft = 0;
+    this.killLeft = this.killCount = this.finishLeft = this.releaseLeft = 0;
   }
 
   impact(strength: number, stopSeconds = 0, side = 0, lift = false, heal = false) {
@@ -74,7 +83,20 @@ export class ActionFeedback {
     this.impact(peak, 0.054 * peak, 0, lift, heal);
   }
 
-  resolve(event: WorldUpdate, move: ControllerUpdate, audio: GameAudio, closeShot: boolean) {
+  resolve(event: WorldUpdate, move: ControllerUpdate, audio: GameAudio, world: DungeonWorld) {
+    if (event.gateDescent) {
+      this.reset();
+      this.finishLeft = 0.49;
+      this.releaseLeft = 0.29;
+      return;
+    }
+    const shot = event.shotgunFire;
+    if (shot?.hits) {
+      this.killCount = Math.min(3, (this.killLeft ? this.killCount : 0) + shot.hits);
+      this.killLeft = 2.6;
+      world.confirmKill(this.killCount);
+      audio.finishKill(this.killCount);
+    } else if (shot) this.killLeft = 0;
     if (event.damage || event.chestBite) {
       this.chainLeft = this.lid = this.motor = this.strength = 0;
       this.busy = 0.22;
@@ -93,18 +115,32 @@ export class ActionFeedback {
       this.impact(0.46, 0.028, -event.nearMissSide);
       audio.dodge();
     }
-    const shot = event.shotgunFire;
     const kills = shot?.hits || event.annihilationPulse?.hits || (event.cullBrandKill ? 1 : 0);
-    if (kills) this.reward(shot && (closeShot || shot.bigKill) ? 0.94 : 0.78, false, kills);
+    if (kills) this.reward(shot && (world.closeShot || shot.bigKill) ? 0.94 : 0.78, false, kills);
     else if (shot) this.impact(0.66, 0.026);
-    if (event.collectedKeyIds.length) this.reward(0.66 + event.keysFound * 0.035, true);
+    if (event.collectedKeyIds.length && event.gateOpen) {
+      this.reward(1, true);
+      this.releaseLeft = 0.28;
+      audio.lastKey();
+    } else if (event.collectedKeyIds.length) this.reward(0.66 + event.keysFound * 0.035, true);
     else if (event.resolveGain) this.reward(0.61, true, 1, true);
     else if (event.collectedPickup) this.reward(0.37, true);
     if (event.gateCharged) this.impact(0.61, 0.034);
-    if (event.gateDescent) this.impact(1, 0.063, 0, true);
   }
 
-  advance(dt: number, reduced: boolean, pad: InputMapper, audio: GameAudio) {
+  advance(dt: number, reduced: boolean, pad: InputMapper, audio: GameAudio, world: DungeonWorld) {
+    this.killLeft = Math.max(0, this.killLeft - dt);
+    if (this.releaseLeft > 0) {
+      this.releaseLeft = Math.max(0, this.releaseLeft - dt);
+      if (!this.releaseLeft) {
+        if (this.completing) {
+          world.gateBeat(true);
+          audio.completeMap();
+        }
+        this.impact(this.completing ? 1 : 0.8, 0.058, 0, true);
+      }
+    }
+    this.finishLeft = Math.max(0, this.finishLeft - dt);
     this.chainLeft = Math.max(0, this.chainLeft - dt);
     this.shoveCooldown = Math.max(0, this.shoveCooldown - dt);
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);

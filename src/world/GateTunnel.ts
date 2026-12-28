@@ -369,7 +369,10 @@ export function createPassage() {
       root.visible = aperture.w > 0 && eye.z > 0;
       if (!root.visible) return;
       const dim = charge * (0.018 + 0.013 * charge);
-      illuminate(THREE.MathUtils.lerp(dim, 1, THREE.MathUtils.smoothstep(gap, 0, 2.7)));
+      const arrival = gate.userData.completionLight ?? 0;
+      illuminate(
+        THREE.MathUtils.lerp(dim, 1 + 2.4 * arrival, THREE.MathUtils.smoothstep(gap, 0, 2.7)),
+      );
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
       const k = 1 / (eye.z + 0.94);
