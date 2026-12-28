@@ -154,7 +154,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
 }
 .options-menu .options-backdrop {
   background: #090809a8;
-  animation: arrive 0.19s ease-out;
 }
 @keyframes arrive {
   from {
@@ -201,7 +200,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
   .welcome-screen *,
   .options-menu,
   .options-menu *,
-  .scene-fade,
   .scene-fade *,
   .end-overlay,
   .end-overlay *,
@@ -225,20 +223,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
   position: static;
   margin: 0;
   align-self: center;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .scene-fade:not(.is-opaque):not([hidden]) {
-    animation: unbar 0.275s ease-in both;
-  }
-  @keyframes unbar {
-    from {
-      clip-path: polygon(0 0, 50% 0, 50% 100%, 50% 100%, 50% 0, 100% 0, 100% 100%, 0 100%);
-    }
-    to {
-      clip-path: polygon(0 0, 0 0, 0 100%, 100% 100%, 100% 0, 100% 0, 100% 100%, 0 100%);
-    }
-  }
 }
 
 .boot-screen .boot-screen__inner,
@@ -273,12 +257,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
       transform: scale(1.2);
       opacity: 0.45;
     }
-  }
-  .scene-fade:not(:has(.scene-loader:not([hidden]))) {
-    background:
-      linear-gradient(90deg, #100a05ca 49.8%, #a8775a 50%, #100a05ca 50.2%),
-      url("/assets/ui/relicario/grille.webp") center/9% 100% repeat-x,
-      #090604;
   }
 }
 

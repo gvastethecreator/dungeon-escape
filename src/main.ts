@@ -1250,8 +1250,8 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
-    playInput.finishRebuild();
     setActiveBiomeMusic();
+    playInput.finishRebuild();
     const { quest } = playRuntime.state();
     if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
@@ -1264,7 +1264,7 @@ const runIntroDirector = new RunIntroDirector({
     if (inputEnabled && trace && trace === rendererWarmupTrace) {
       markDungeonLoadInputReady(trace);
     }
-    for (let attempt = 0; attempt < 4 && !signal.aborted; attempt += 1) {
+    for (let attempt = 0; attempt < 4 && !signal.aborted && !pause.open; attempt += 1) {
       elements.scene.focus({ preventScroll: true });
       if (document.activeElement === elements.scene) return;
       await waitAnimationFrames(1, signal);
@@ -1747,7 +1747,9 @@ function syncQuestHud(): void {
   if (!runHud.syncQuest(state.quest) || state.runMode === "dead") return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
-  const gate = openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate;
+  const final = openGateLeadsToEscape();
+  if (final) endings.prepareVictory();
+  const gate = final ? COPY.objective.openGate : COPY.objective.nextGate;
   showObjectiveBanner(gate, "gate");
 }
 
@@ -1765,6 +1767,7 @@ function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
   elements.shell.dataset.keys = String(state.quest.keysFound);
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   runHud.resetQuest(state.quest.gateOpen);
+  if (state.quest.gateOpen && openGateLeadsToEscape()) endings.prepareVictory();
   updateResolve();
   updateObjective();
   if (state.runMode === "playing") closeEndOverlay();
@@ -2919,6 +2922,10 @@ function resize(): void {
   const width = window.innerWidth;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (walk.active) {
+    walk.camera.aspect = camera.aspect;
+    walk.camera.updateProjectionMatrix();
+  }
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
   // so a first run does not silently retain the editor's higher DPR.
   const dpr = sizeRenderer(width, height, engineMode === "play" || shellDescent());

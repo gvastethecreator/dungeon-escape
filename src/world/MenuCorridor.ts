@@ -70,17 +70,8 @@ export class MenuCorridor {
     });
     this.worker = worker;
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
-    // Moving torch spill under the type until the first real frame is drawn.
-    // Keep the shell responsive without a cover still or a second scene.
-    canvas.style.background =
-      "radial-gradient(ellipse at 12% 48%,#522610,transparent 48%),radial-gradient(ellipse at 90% 56%,#321909,transparent 48%),#0d0908";
-    const glow = this.motion.matches
-      ? null
-      : canvas.animate([{ opacity: 0.5 }, { opacity: 0.85 }, { opacity: 0.65 }, { opacity: 1 }], {
-          duration: 910,
-          iterations: Infinity,
-          direction: "alternate",
-        });
+    // Keep the previous scene underneath the menu until the worker paints.
+    canvas.style.visibility = "hidden";
     this.motion.addEventListener("change", this.resize);
     window.addEventListener("resize", this.resize);
     worker.onmessage = ({ data }: MessageEvent<CorridorReport | number>) => {
@@ -89,9 +80,14 @@ export class MenuCorridor {
         this.frame.position.z = data;
         return;
       }
-      if (this.frame.light.intensity === 0) {
-        glow?.cancel();
-        canvas.style.background = "";
+      if (canvas.style.visibility) {
+        canvas.style.visibility = "";
+        if (canvas.closest(".is-welcome")) {
+          canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: this.motion?.matches ? 140 : 380,
+            easing: "ease-in-out",
+          });
+        }
       }
       this.frame = data.frame;
       this.clear = data.clear;
@@ -119,7 +115,7 @@ export class MenuCorridor {
   }
 
   // Warm behind the running hero. The gate walk controls the dissolve until
-  // the results dialog takes over, even if the initial torch glow is active.
+  // the results dialog takes over, including the first frame from the worker.
   revealAtGate(amount: number) {
     if (amount === 0) this.mount();
     this.canvas?.style.setProperty("opacity", amount === 1 ? "" : String(amount), "important");

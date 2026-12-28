@@ -8,9 +8,10 @@
   border: 0;
   text-align: center;
   color: var(--ink);
+  /* Starting at 0 avoids an implicit fifth stop and a cold GPU raster on the first result. */
   background: radial-gradient(
     ellipse at center,
-    #080706eb 8%,
+    #080706eb,
     #080706c4 38%,
     #07060642 70%,
     #0504047a

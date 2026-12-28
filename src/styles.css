@@ -186,7 +186,9 @@ body.is-booting .app-shell {
   }
 
   .boot-screen {
-    transition: none;
+    transition:
+      opacity 140ms ease,
+      visibility 140ms ease;
   }
 
   .boot-screen__fill {
@@ -373,10 +375,6 @@ body.is-booting .app-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scene-fade {
-    transition: none;
-  }
-
   .scene-loader__bar {
     width: 100%;
     animation: none;
