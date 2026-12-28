@@ -144,5 +144,29 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
     v.light(form === 0 ? -1.32 : 2, 2.62, form === 1 ? 1.15 : 0, 10);
     v.finish();
   }
+  // Bridge the isolated props to the masonry. Relief stays inside the
+  // player's wall clearance. Leave slivers of dark stone between tongues.
+  v.walls((entry, phase) => {
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12,
+        x = t * 1.96 - 0.98,
+        a = phase + i * 2.41;
+      const depth = 0.111 + 0.062 * Math.cos(a);
+      const h = 0.55 + 2.72 * (1 - t) ** 2 + 0.44 * Math.cos(3 * a);
+      v.piece(ice[i % 5]!, 0x91daff, x, -0.035, 0, 0.18, h, depth, 0.056);
+      v.piece(
+        ice[(i + 3) % 5]!,
+        0xc8f7ff,
+        x,
+        v.height + 0.035,
+        -0.014,
+        0.17,
+        1.12 + t * t * 2.4 + 0.46 * Math.sin(a),
+        depth,
+        Math.PI + 0.05,
+      );
+    }
+    if (entry) v.light(0.66, 1.83, 0.45, 9.5);
+  });
   for (const g of ice) g.dispose();
 }

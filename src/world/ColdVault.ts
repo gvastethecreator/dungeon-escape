@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gridToWorld } from "../dungeon/gridCollision";
+import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import type { RoomLife } from "./RoomLife";
 import { SceneGeometry } from "./SceneGeometry";
@@ -69,6 +69,23 @@ export class ColdVault extends SceneGeometry {
       gain: 0,
       passage: power,
     });
+  }
+
+  // A staged scene may sit against a column instead. Only use masonry
+  // seats, and find the wall plane independently of the prop's offset.
+  walls(draw: (entry: boolean, phase: number) => void) {
+    const { dungeon: g, tile } = this;
+    for (const site of this.life.sites) {
+      const c = worldToGrid(g, site, tile);
+      const dx = Math.round(Math.sin(site.yaw)),
+        dz = Math.round(Math.cos(site.yaw));
+      if (g.grid[c.y - dz]?.[c.x - dx] || g.topology?.roomIds[c.y * g.width + c.x] === g.exitRoomId)
+        continue;
+      const p = gridToWorld(g, c, tile);
+      this.at(p.x - dx * tile * 0.5, p.z - dz * tile * 0.5, site.yaw);
+      draw(site.kind === "arrival", site.phase);
+      this.finish();
+    }
   }
 
   mouths(draw: (entry: boolean, phase: number) => void) {
