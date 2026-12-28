@@ -182,6 +182,14 @@
   translate: -50% -50%;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .threshold-caption:after {
+    animation: key-light 1.4s ease-in-out alternate infinite;
+  }
+  @keyframes key-light {
+    from {
+      opacity: 0.45;
+    }
+  }
   .threshold-vista:after {
     animation: threshold-light 2.4s ease-in-out alternate infinite;
   }
@@ -284,10 +292,8 @@
   button[aria-pressed="false"]:not(:hover, :focus):before {
   filter: var(--old-metal) brightness(0.9);
 }
-.end-overlay[data-end="dead"] {
-  background: color-mix(in srgb, var(--ground), #460606 24%);
-  animation: arrive 0.24s ease-out;
-}
+/* DeathBlood uncovers the card. A second fade on the backdrop exposes
+   the fallen camera between the last beat and the score. */
 .end-overlay[data-end="won"] {
   background: var(--ground);
   animation: arrive 0.18s ease-out;
