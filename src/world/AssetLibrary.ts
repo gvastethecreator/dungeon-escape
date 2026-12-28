@@ -97,7 +97,12 @@ function pixelTexture(
   lifecycle: TextureLoadLifecycle,
   onLoad?: (texture: THREE.Texture) => void,
 ): THREE.Texture {
-  const texture = loader.load(source, (loaded) => {
+  const texture = loader.load(source, async (loaded) => {
+    // Reading an encoded WebP into a canvas forces a synchronous decode.
+    // Hand it to the browser before running the level and seam passes.
+    const image = loaded.image;
+    if (onLoad && typeof HTMLImageElement !== "undefined" && image instanceof HTMLImageElement)
+      await image.decode();
     completeTextureLoad(lifecycle, loaded, (ready) => {
       onLoad?.(ready);
       resolveTextureSource(ready);
