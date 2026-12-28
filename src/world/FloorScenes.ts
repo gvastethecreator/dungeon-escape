@@ -296,6 +296,10 @@ export function* dressFloor(floor: Floor) {
           p.z + (dz * tile) / 2,
           Math.atan2(-dx, -dz),
           x * 31 + y * 47 + dx + dz,
+          !(mask & (Bit.WallDecoration | Bit.Solid | Bit.Object)),
+          !mouth && !(mask & Bit.CeilingDecoration) && walls[0]![0] === dx && walls[0]![1] === dz
+            ? floor.height
+            : 0,
         );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
