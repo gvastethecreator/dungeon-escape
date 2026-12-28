@@ -32,13 +32,15 @@ type EnemyAttribute = THREE.InstancedBufferAttribute | THREE.InterleavedBufferAt
 
 export interface EnemyPresentationActor {
   pursuer?: PursuerState;
-  hunt?: { gather: number; facingPlayer?: boolean };
+  hunt?: { gather: number; notice?: number };
   turnFrame?: TurnFrame;
   castStrip?: TurnFrame[];
   castPose?: number;
   castBearing?: number;
   deathFrame?: TurnFrame;
   bearing?: number;
+  targetBearing?: number;
+  projectedWidth?: number;
   stepPhase?: number;
   kind: EnemyKind;
   position: THREE.Vector3;
@@ -126,10 +128,7 @@ export class EnemyPresentation {
   private readonly quaternion = new THREE.Quaternion();
   private readonly euler = new THREE.Euler(0, 0, 0, "YXZ");
   private readonly matrix = new THREE.Matrix4();
-  private readonly shadowRotation = new THREE.Quaternion().setFromAxisAngle(
-    new THREE.Vector3(1, 0, 0),
-    -Math.PI / 2,
-  );
+  private readonly shadowRotation = new THREE.Quaternion();
   private readonly shadowMetrics = new Map<
     EnemyKind,
     { mood: string; width: number; padding: number }
@@ -282,6 +281,7 @@ export class EnemyPresentation {
     });
     const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
+    this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.bearing ?? actor.yaw, 0));
     this.scale.set(layout.width * 0.78, layout.depth * 0.66, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
@@ -329,22 +329,30 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
+      const previous = this.actorState.get(actor);
+      const x = previous ? actor.position.x - previous.x : 0;
+      const z = previous ? actor.position.z - previous.z : 0;
+      const travel = Math.hypot(x, z);
       const turns = batch.animation.turns;
+      // Keep heading in the world, including while paused between strides.
+      // A charge can miss. Only its tell tracks the player.
+      const tell = attacking || actor.hunt?.gather || actor.hunt?.notice;
+      if (tell) actor.targetBearing = actor.yaw;
+      else if (actor.moving && travel > 1e-5) actor.targetBearing = Math.atan2(x, z);
+      const target = actor.targetBearing ?? actor.bearing ?? actor.yaw;
+      const current = actor.bearing ?? target;
+      const gap = target - current;
+      const limit = Math.min(Math.PI / 4, frame.delta * (tell ? 22 : 10));
+      actor.bearing =
+        current + THREE.MathUtils.clamp(Math.atan2(Math.sin(gap), Math.cos(gap)), -limit, limit);
+      const relative = actor.yaw - actor.bearing;
       if (turns) {
-        const previous = this.actorState.get(actor);
-        const x = previous ? actor.position.x - previous.x : 0,
-          z = previous ? actor.position.z - previous.z : 0;
-        const travel = Math.hypot(x, z);
         actor.stepPhase ??=
           (frame.animationElapsed + fx.gait + batch.phaseOffset + actor.phase) * 12;
         if (actor.moving && travel > 1e-5) {
-          actor.bearing = Math.atan2(x, z);
           actor.stepPhase = (actor.stepPhase + (travel * 6) / turns.stride) % 6;
         }
-        const forced = attacking || actor.hunt?.facingPlayer || actor.bearing === undefined;
-        const view = forced
-          ? 0
-          : viewFromBearing(actor.yaw - actor.bearing!, actor.turnFrame?.view ?? 0);
+        const view = viewFromBearing(relative, actor.turnFrame?.view ?? 0);
         const hit = fx.event === "flinch" && fx.age >= 0 && fx.age < 0.25;
         const strip = attacking
           ? turns.attack
@@ -363,9 +371,16 @@ export class EnemyPresentation {
               : Math.floor((frame.animationElapsed + actor.phase) * 12) % 12;
         actor.castStrip = strip;
         actor.castPose = pose;
-        actor.castBearing = forced ? actor.yaw : actor.bearing;
+        actor.castBearing = actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
         actor.deathFrame = turns.death[view];
+        actor.projectedWidth = viewWidth(actor.turnFrame);
+      } else {
+        // Single-angle sheets keep their own skin. Bank the plane into the
+        // stride and move the gaze with it, without ever reversing the UVs.
+        const bank = 0.85 * Math.sin(relative);
+        actor.yaw -= bank;
+        actor.projectedWidth = Math.cos(bank);
       }
       const pose = actor.turnFrame?.metric ?? frameIndex + (attacking ? 4 : 0);
       const shape = ENEMY_VISUAL_METRICS[frame.moodId as DungeonMoodId]?.[actor.kind];
@@ -383,17 +398,19 @@ export class EnemyPresentation {
       const i = actor.instanceIndex;
       const extra = actor.batch.geometry.getAttribute("aExtraEyes");
       const iris = actor.batch.geometry.getAttribute("aIris");
-      if (eyes) {
+      if (eyes && (turns || Math.cos(relative) > -0.4)) {
         const elite = actor.pursuer?.active;
         const separation = eyes[2]! - eyes[0]!;
         const radius = Math.min(actor.kind === "spider" ? 1.65 : 3.1, 0.96 + separation * 0.082);
         const signal = Math.max(actor.hunt?.gather ?? 0, actor.attackPulse);
         // Behind the head turn by a fraction of a second. Travel stays inside the socket.
-        const lateral = actor.turnFrame?.view
-          ? Math.sin((actor.turnFrame.view * Math.PI) / 4)
-          : this.actorState.has(actor)
-            ? Math.sin(actor.yaw - previousYaw - fx.yaw)
-            : 0;
+        const lateral = !turns
+          ? -Math.sin(relative)
+          : actor.turnFrame?.view
+            ? -Math.sin((actor.turnFrame.view * Math.PI) / 4)
+            : this.actorState.has(actor)
+              ? Math.sin(actor.yaw - previousYaw - fx.yaw)
+              : 0;
         const dy =
           actor.position.y +
           ((actor.frameLift ?? 0) + (0.5 - eyes[1]! / 160) * viewHeight(actor.turnFrame)) *

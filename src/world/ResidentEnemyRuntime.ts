@@ -237,7 +237,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.floorSlabY = input.floorRuntime.root.position.y;
     this.colliders = input.floorRuntime.colliders;
     this.colliderIndex = new WorldColliderSpatialIndex(this.colliders, input.tileSize * 2);
-    this.path = new EnemyPathField(this.dungeon, input.tileSize, this.colliders);
+    this.path = new EnemyPathField(
+      this.dungeon,
+      input.tileSize,
+      this.colliders,
+      input.floorRuntime.doors,
+    );
     if (this.dungeon.options.circuit === "campaign" && this.dungeon.options.biome === "ancient") {
       // Enter from a side passage, out of sight. The gallery itself stays open
       // so the runner can turn into the court instead of meeting the chase.
@@ -833,7 +838,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     input: Omit<EnemySimContext, "elapsed" | "dungeon" | "solidColliders" | "solidColliderIndex">,
   ): EnemySimResult {
     this.assertActive();
-    this.path.aimAt(input.player);
+
     const difficulty = input.difficulty ?? this.input.difficulty;
     if (difficulty !== this.lastDifficulty) {
       this.lastDifficulty = difficulty;

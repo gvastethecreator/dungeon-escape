@@ -140,13 +140,13 @@ describe("EnemyPresentation", () => {
         revealSeconds: 1,
         frozen: false,
         player: new THREE.Vector3(5, 1.62, 6),
-        delta: 0,
+        delta: 1 / 60,
         moodId: "ancient",
         trail: null,
       });
     actor.position.x -= 0.1;
     actor.position.z -= 0.1;
-    update();
+    for (let i = 0; i < 20; i++) update();
     expect(actor.turnFrame?.view).toBe(4);
     expect(animationBatch.eyeAttribute.getZ(0)).toBe(0);
     expect(atlasFrames.getZ(0)).toBeCloseTo(actor.turnFrame!.w / 4096, 6);
@@ -154,11 +154,16 @@ describe("EnemyPresentation", () => {
     matrix.decompose(position, rotation, scale);
     expect(scale.x / actor.scaleX).toBeCloseTo(actor.turnFrame!.w / 112, 5);
     expect(scale.y / actor.scaleY).toBeCloseTo(actor.turnFrame!.h / 112, 5);
-    actor.hunt = { gather: 0, facingPlayer: true };
-    update();
+    actor.hunt = { gather: 1 };
+    const views = new Set<number>();
+    for (let i = 0; i < 10; i++) {
+      update();
+      views.add(actor.turnFrame!.view);
+    }
+    expect(views.size).toBe(5);
     expect(actor.turnFrame?.view).toBe(0);
     expect(animationBatch.eyeAttribute.getZ(0)).toBeGreaterThan(0);
-    actor.hunt.facingPlayer = false;
+    actor.hunt.gather = 0;
     actor.attackPulse = 0.5;
     actor.moving = false;
     update();
