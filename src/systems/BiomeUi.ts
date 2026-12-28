@@ -16,7 +16,9 @@ export const BIOME_HOVER_COLOR: Record<BiomeId, string> = {
 };
 
 const LABEL_TO_ID = new Map(
-  listBiomeIdentities().map((biome) => [biome.label.toLowerCase(), biome.id] as const),
+  listBiomeIdentities().flatMap((biome) =>
+    [biome.en, biome.es].map((name) => [name.toLowerCase(), biome.id] as const),
+  ),
 );
 
 export function biomeIconSrc(id: BiomeId): string {
@@ -50,8 +52,8 @@ export function expandBiomeStars(
   const stars: { label: string; color: string; id: BiomeId | null }[] = [];
 
   for (const biome of listBiomeIdentities()) {
-    const count = Math.max(0, Math.floor(remaining[biome.label] ?? 0));
-    delete remaining[biome.label];
+    const count = Math.max(0, Math.floor(remaining[biome.scoreKey] ?? 0));
+    delete remaining[biome.scoreKey];
     for (let i = 0; i < count; i += 1) {
       stars.push({ label: biome.label, color: BIOME_HOVER_COLOR[biome.id], id: biome.id });
     }

@@ -1,68 +1,93 @@
-import { showMetal } from "./Patina";
+import { mapBest } from "../game/MapBest";
 import { isBiomeUnlocked, type PlayerProfile } from "../game/PlayerProfile";
-import { listBiomeIdentities, type BiomeId } from "../systems/BiomeIdentity";
-import { biomeHoverColor, biomeIconSrc } from "../systems/BiomeUi";
+import { listBiomeIdentities, mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
+import { menuCorridor } from "../world/MenuCorridor";
+import { formatTime } from "./copy";
+import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
-
-function formatStarLabel(count: number): string {
-  if (count <= 0) return "—";
-  if (count <= 5) return "★".repeat(count);
-  return `★ ${count}`;
-}
 
 export function renderBiomePicker(
   grid: HTMLElement,
   playerProfile: PlayerProfile,
   select: (id: BiomeId) => void,
 ): void {
-  const fragment = document.createDocumentFragment();
-  for (const [rank, biome] of listBiomeIdentities().entries()) {
-    const button = document.createElement("button");
-    const unlocked = isBiomeUnlocked(playerProfile, biome.id);
-    button.type = "button";
-    button.className = "biome-picker-option";
-    button.dataset.biomeId = biome.id;
-    button.dataset.campaignRank = String(rank + 1);
-    button.dataset.locked = String(!unlocked);
-    button.disabled = !unlocked;
-    fragment.append(button);
-    if (!unlocked) {
-      button.setAttribute("aria-label", "locked map");
-      continue;
-    }
+  const maps = listBiomeIdentities();
+  const es = mapLanguage === "es";
+  const last = menuCorridor.lastPlayed;
+  let index = isBiomeUnlocked(playerProfile, last) ? maps.findIndex((m) => m.id === last) : 0;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "biome-picker-option";
+  const title = document.createElement("span");
+  title.setAttribute("aria-live", "polite");
+  const best = document.createElement("span");
+  best.className = "map-best";
+  const enter = document.createElement("span");
+  enter.className = "map-enter";
+  enter.textContent = es ? "Entrar" : "Enter";
+  button.append(title, best, enter);
 
-    const icon = document.createElement("img");
-    const label = document.createElement("span");
-    const stars = document.createElement("span");
-    const count = playerProfile.clears[biome.id] ?? 0;
-    button.style.setProperty("--biome-hover", biomeHoverColor(biome.id));
-    icon.className = "biome-picker-option__icon";
-    icon.src = biomeIconSrc(biome.id);
-    icon.alt = "";
-    icon.width = 32;
-    icon.height = 32;
-    icon.decoding = "async";
-    icon.draggable = false;
-    label.className = "biome-picker-option__name";
-    stars.className =
-      count > 0 ? "biome-picker-option__stars" : "biome-picker-option__stars is-empty";
-    label.textContent = biome.label;
-    stars.textContent =
-      count > 0 ? formatStarLabel(count) : `LEVEL ${String(rank + 1).padStart(2, "0")}`;
-    stars.title =
-      count > 0 ? `${count} clear${count === 1 ? "" : "s"}` : `Campaign level ${rank + 1}`;
-    button.setAttribute("aria-label", `${biome.label}, level ${rank + 1}`);
-    button.append(icon, label, stars);
-    button.addEventListener("click", () => {
-      showMetal(biome.id);
-      document.body.dataset.biomeId = biome.id;
-      crossThreshold(button);
-      select(biome.id);
-    });
+  function arrow(step: number, label: string) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "map-arrow";
+    control.dataset.step = String(step);
+    control.setAttribute("aria-label", label);
+    control.onclick = () => {
+      index = (index + step + maps.length) % maps.length;
+      update(step);
+      button.focus({ preventScroll: true });
+    };
+    return control;
   }
-  const focused = grid.contains(document.activeElement)
-    ? (document.activeElement as HTMLElement).dataset.biomeId
-    : undefined;
-  grid.replaceChildren(fragment);
-  if (focused) grid.querySelector<HTMLButtonElement>('[data-biome-id="' + focused + '"]')?.focus();
+
+  const previous = arrow(-1, es ? "Mapa anterior" : "Previous map");
+  const next = arrow(1, es ? "Mapa siguiente" : "Next map");
+  const rank = document.createElement("span");
+  rank.className = "map-rank";
+  grid.replaceChildren(button, previous, next, rank);
+
+  function update(direction: number) {
+    const map = maps[index];
+    const unlocked = isBiomeUnlocked(playerProfile, map.id);
+    const seconds = unlocked ? mapBest(map.id) : null;
+    rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
+    button.setAttribute("aria-disabled", String(!unlocked));
+    enter.hidden = !unlocked;
+    const name = document.createElement("span");
+    name.className = "map-name";
+    const text = document.createElement("span");
+    text.textContent = unlocked ? map.label : es ? "Bloqueado" : "Locked";
+    name.append(text);
+    if (direction) {
+      name.classList.add("is-changing");
+      name.style.setProperty("--shift", direction * 18 + "px");
+      if (unlocked && button.dataset.biomeId) name.dataset.previous = title.textContent ?? "";
+    }
+    title.replaceChildren(name);
+    best.textContent = seconds
+      ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
+      : "";
+    if (unlocked) {
+      button.dataset.biomeId = map.id;
+      showMetal(map.id);
+      const crossing = menuCorridor.setBiome(map.id);
+      if (direction) {
+        name.classList.add("is-crossing");
+        void crossing.then(() => name.classList.remove("is-crossing"));
+      }
+    } else {
+      delete button.dataset.biomeId;
+    }
+  }
+
+  button.onclick = () => {
+    const id = maps[index].id;
+    if (!isBiomeUnlocked(playerProfile, id)) return;
+    document.body.dataset.biomeId = id;
+    for (const animation of title.getAnimations({ subtree: true })) animation.finish();
+    crossThreshold(button);
+    select(id);
+  };
+  update(0);
 }

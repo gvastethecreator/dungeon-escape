@@ -2,7 +2,7 @@ import { formatRunClock } from "../game/DifficultyDirector";
 import type { LocalRunResumeState } from "../game/LocalRunSave";
 import type { PlayRuntimeQuestState } from "../game/PlayRuntime";
 import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
-import type { BiomeId } from "../systems/BiomeIdentity";
+import { mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -36,7 +36,7 @@ export function showMapResults(
   next: () => void,
 ) {
   const { current, floor, mood, activeFloor, resume, quest } = result;
-  const es = navigator.language.startsWith("es");
+  const es = mapLanguage === "es";
   const map = (id: BiomeId, index: number) => {
     const name = getDungeonMood(id).label;
     return biomeCampaignFloorCount(id) > 1

@@ -2,6 +2,7 @@
  * The end of a run: the result screen, the score for the Hall and the next biome. The
  * page owns the run; this module reads it through `run` and writes only the profile.
  */
+import { recordMapBest } from "../game/MapBest";
 import type { GameAudio, MusicTrack } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import {
@@ -18,7 +19,7 @@ import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
-import type { BiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, type BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -72,7 +73,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       durationMs: Math.max(1_000, Math.round(seconds * 1000)),
       distanceM: Math.max(0, Math.round(distance)),
       stonesFound: playRuntime.state().quest.keysFound,
-      biome: run.mood?.label ?? "Unknown",
+      biome: run.mood ? getBiomeIdentity(run.mood.id).scoreKey : "Unknown",
       seed: run.dungeon?.seed ?? "Unknown",
       difficultyValue: run.difficulty,
       roomCount: run.dungeon?.stats.roomCount ?? 28,
@@ -82,6 +83,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
     if (!isLeaderboardEligible(run.source)) return () => true;
+    if (!ports.visualQa && run.mood) recordMapBest(run.mood.id, seconds);
     scoreForm.show(escape(seconds, distance), next);
     return scoreForm.leave;
   }

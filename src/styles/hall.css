@@ -98,16 +98,3 @@
 .hall-columns span:last-child {
   text-align: right;
 }
-
-.welcome-leaderboard:not(.is-expanded) .hall-columns {
-  display: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .welcome-leaderboard.is-expanded:has(#welcome-hall-toggle[aria-expanded="false"]) {
-    --pull: 17px;
-    --drift: 4px;
-    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
-    animation: fracture 220ms steps(15, end) both;
-  }
-}

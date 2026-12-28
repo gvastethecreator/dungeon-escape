@@ -14,6 +14,20 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     navigateNamePad(active, menu)
   )
     return;
+  if (root.id === "welcome-screen") root.toggleAttribute("data-navigating", true);
+  const picker = root.querySelector<HTMLElement>("#welcome-biome-picker:not([hidden])");
+  if (picker && horizontal) {
+    picker.querySelector<HTMLButtonElement>(`[data-step="${horizontal}"]`)?.click();
+    return;
+  }
+  if (picker && vertical) {
+    picker
+      .querySelector<HTMLButtonElement>(
+        active?.id === "biome-picker-back" ? ".biome-picker-option" : "#biome-picker-back",
+      )
+      ?.focus();
+    return;
+  }
   const targets = menuTargets(root);
   const index = targets.findIndex((node) => node === active);
   const current = targets[index];
@@ -48,24 +62,6 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     next.click();
     return;
   }
-  // Follow the visible columns, including a centred, incomplete last row.
-  if (vertical && current?.matches(".biome-picker-option")) {
-    const { offsetTop, offsetLeft } = current;
-    let nearest: HTMLElement | undefined;
-    let best = Infinity;
-    for (const target of targets) {
-      if (!target.matches(".biome-picker-option")) continue;
-      const dy = vertical * (target.offsetTop - offsetTop);
-      if (dy <= 0) continue;
-      const distance = dy * root.clientWidth + Math.abs(target.offsetLeft - offsetLeft);
-      if (distance < best) {
-        nearest = target;
-        best = distance;
-      }
-    }
-    (nearest ?? root.querySelector<HTMLElement>("#biome-picker-back"))?.focus();
-    return;
-  }
   const direction = vertical || horizontal;
   const next = index < 0 ? 0 : (index + direction + targets.length) % targets.length;
   targets[next]?.focus();
@@ -78,7 +74,7 @@ function menuTargets(root: HTMLElement) {
     ),
   ).filter(
     (node) =>
-      !node.closest('[inert], [hidden], [aria-disabled="true"]') &&
+      !node.closest('[inert], [hidden], [aria-disabled="true"]:not(.biome-picker-option)') &&
       node.checkVisibility({ checkVisibilityCSS: true }),
   );
 }
@@ -117,11 +113,11 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
 }
 
 export function startWelcomeInput(welcome: HTMLElement): () => void {
+  const hallToggle = welcome.querySelector<HTMLButtonElement>("#welcome-hall-toggle")!;
+  welcome.querySelector<HTMLButtonElement>("#hall-back")!.onclick = () => hallToggle.click();
   return startMenuInput(welcome, () => {
-    const hall = welcome.querySelector<HTMLElement>('#welcome-hall-toggle[aria-expanded="true"]');
-    if (hall) {
-      hall.click();
-      hall.focus();
+    if (hallToggle.getAttribute("aria-expanded") === "true") {
+      hallToggle.click();
       return;
     }
     const back = Array.from(

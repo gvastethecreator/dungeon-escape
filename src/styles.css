@@ -1536,8 +1536,6 @@ body {
   }
 }
 :is(
-  .welcome-menu__item--primary.is-featured,
-  #welcome-profile-submit,
   #options-resume,
   .end-card:not(:has(.end-leaderboard-form:not([hidden]) #leaderboard-submit:enabled))
     :is(

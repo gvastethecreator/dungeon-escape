@@ -9,11 +9,11 @@ import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
+import { bindMenuLanguage, showSaveDetails } from "./ui/MenuLanguage";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
-import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { setShellInteraction } from "./ui/ShellInteraction";
 import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
@@ -84,9 +84,8 @@ const bootFill = element<HTMLElement>("boot-fill");
 const bootStatus = element<HTMLElement>("boot-status");
 const bootRetry = element<HTMLButtonElement>("boot-retry");
 const status = element<HTMLElement>("welcome-status");
-const particleCanvas = element<HTMLCanvasElement>("welcome-particles");
-const particles = new BiomeScreenParticles(particleCanvas, "ancient", { seedSalt: 71 });
 lightThreshold(welcome);
+bindMenuLanguage(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
@@ -105,7 +104,7 @@ function showProfile(): void {
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
-  window.requestAnimationFrame(() => profileName.focus());
+  window.requestAnimationFrame(() => element("welcome-music-toggle").focus());
 }
 
 async function refreshLeaderboard(): Promise<void> {
@@ -158,8 +157,7 @@ async function refreshLeaderboard(): Promise<void> {
 
 function hydrateWelcome(): void {
   const { name } = loadCampaignPlayer();
-  element<HTMLElement>("welcome-player-name").textContent = name;
-  element<HTMLButtonElement>("welcome-profile-edit").hidden = !name;
+  welcomeProfileForm.hidden = !name;
   showHome();
 
   let savedMapNotice = "";
@@ -173,23 +171,29 @@ function hydrateWelcome(): void {
   welcomeSave.hidden = !canContinue;
   if (canContinue && save) {
     const biomeId = save.resume?.campaignBiomeId?.trim().toLowerCase();
-    const biomeLabel =
+    const id =
       biomeId && isBiomeId(biomeId)
-        ? getBiomeIdentity(biomeId).label
-        : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).label;
+        ? biomeId
+        : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).id;
+    const biomeLabel = getBiomeIdentity(id).label;
+    element("welcome-save-title").dataset.biomeId = id;
     element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
-    element<HTMLElement>("welcome-save-details").textContent =
-      `Floor ${save.state.floor} · ${save.state.foundKeyIds.length}/4 keys`;
+    showSaveDetails(
+      element("welcome-save-details"),
+      save.state.floor,
+      save.state.foundKeyIds.length,
+    );
     element<HTMLElement>("welcome-save-meta").textContent = "";
     status.textContent = "";
   } else {
+    delete element("welcome-save-title").dataset.biomeId;
     element<HTMLElement>("welcome-save-title").textContent = "";
     element<HTMLElement>("welcome-save-details").textContent = "";
     element<HTMLElement>("welcome-save-meta").textContent = "";
     status.textContent = savedMapNotice;
   }
   const musicButton = element<HTMLButtonElement>("welcome-music-toggle");
-  applyWelcomeMusicToggle(musicButton, musicMuted, musicMuted ? "Enable music" : "Disable music");
+  applyWelcomeMusicToggle(musicButton, musicMuted);
 }
 
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
@@ -200,7 +204,6 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
-  particles.destroy();
   welcome.hidden = true;
   boot.hidden = false;
   boot.classList.remove("is-done");
@@ -254,7 +257,6 @@ function bindRouteButton(id: string): void {
 
         // Warm the world modules while choosing a biome, without starting the engine.
         void import("./world/DungeonWorld").catch(() => undefined);
-        void import("./undercroft/Undercroft").catch(() => undefined);
         const grid = element("biome-picker-grid");
         renderBiomePicker(grid, player, (biome) => {
           shellSound("select");
@@ -274,6 +276,9 @@ function bindRouteButton(id: string): void {
 
 for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
 bootRetry.addEventListener("click", () => window.location.reload());
+welcome.addEventListener("menulanguage", () => void refreshLeaderboard(), {
+  signal: shellEvents.signal,
+});
 leaderboardRetry.addEventListener("click", () => void refreshLeaderboard(), {
   signal: shellEvents.signal,
 });
@@ -347,7 +352,7 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
     musicMuted = !musicMuted;
     audio.setMusicMuted(musicMuted);
     writeMusicMuted(musicMuted);
-    applyWelcomeMusicToggle(button, musicMuted, musicMuted ? "Enable music" : "Disable music");
+    applyWelcomeMusicToggle(button, musicMuted);
   },
   { signal: shellEvents.signal },
 );
@@ -373,7 +378,6 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   welcome.hidden = false;
   menuCorridor.mount();
   if (shell) setShellInteraction(shell, "welcome");
-  particles.setActive(true);
   // Warm the play composite at idle, after the first menu paint.
   window.requestAnimationFrame(() => {
     if (runtimeStarted || document.hidden) return;

@@ -630,7 +630,11 @@ try {
           const option = preferred
             ? document.querySelector('.biome-picker-option[data-biome-id="' + preferred + '"]')
             : document.querySelector(".biome-picker-option:not([disabled])");
-          if (!(option instanceof HTMLButtonElement) || option.disabled) return false;
+          if (!option && preferred) {
+            document.querySelector('.map-arrow[data-step="1"]')?.click();
+            return false;
+          }
+          if (!(option instanceof HTMLButtonElement) || option.disabled || option.ariaDisabled === "true") return false;
           option.click();
           return true;
         })()`,

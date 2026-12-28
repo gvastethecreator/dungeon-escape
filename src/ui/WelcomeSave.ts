@@ -1,9 +1,9 @@
 /** The saved run on the welcome screen: biome, floor, time played and age of the save. */
 import { hashSeed } from "../core/random";
 import type { DungeonDomainState } from "../domain/bridge";
-import type { DungeonData } from "../dungeon/types";
 import { getBiomeIdentity, isBiomeId } from "../systems/BiomeIdentity";
 import { resolveDungeonMood } from "../systems/DungeonMood";
+import { showSaveDetails } from "./MenuLanguage";
 import { elements } from "./AppElements";
 
 export type ContinuePresentation = {
@@ -13,34 +13,17 @@ export type ContinuePresentation = {
 };
 
 /** Prefer resume biome; otherwise resolve the same seed/profile look as generation. */
-function continueBiomeLabel(
+function continueDungeonLabel(
   state: DungeonDomainState,
   presentation: ContinuePresentation = {},
 ): string {
   const fromResume = presentation.biomeId?.trim().toLowerCase();
-  if (fromResume && isBiomeId(fromResume)) return getBiomeIdentity(fromResume).label;
-  const stub = {
-    seed: state.seed,
-    seedHash: hashSeed(state.seed),
-  } as DungeonData;
-  return resolveDungeonMood(stub, state.profile).label;
-}
-
-/** Keep the saved-game title focused on the biome, not its technical seed. */
-function continueDungeonLabel(
-  state: DungeonDomainState | null,
-  presentation: ContinuePresentation = {},
-): string {
-  if (!state) return "Unknown biome";
-  return continueBiomeLabel(state, presentation);
-}
-
-function continueDurationLabel(seconds: number): string {
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  if (minutes < 60) return `${minutes} min played`;
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-  return `${hours}h ${String(remaining).padStart(2, "0")}m played`;
+  const id =
+    fromResume && isBiomeId(fromResume)
+      ? fromResume
+      : resolveDungeonMood({ seedHash: hashSeed(state.seed) }, state.profile).id;
+  elements.welcomeSaveTitle.dataset.biomeId = id;
+  return getBiomeIdentity(id).label;
 }
 
 function saveAgeLabel(savedAt: number): string {
@@ -57,6 +40,7 @@ export function syncWelcomeSaveSummary(
 ): void {
   elements.welcomeSave.hidden = state === null;
   if (!state) {
+    delete elements.welcomeSaveTitle.dataset.biomeId;
     elements.welcomeSaveTitle.textContent = "";
     elements.welcomeSaveDetails.textContent = "";
     elements.welcomeSaveMeta.textContent = "";
@@ -64,11 +48,12 @@ export function syncWelcomeSaveSummary(
   }
   elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);
   const progress = `${state.foundKeyIds.length} / 4 keys`;
-  elements.welcomeSaveDetails.textContent = `Floor ${Math.max(1, state.floor)} · ${
-    presentation.runSeconds === undefined
-      ? progress
-      : continueDurationLabel(presentation.runSeconds)
-  }`;
+  showSaveDetails(
+    elements.welcomeSaveDetails,
+    state.floor,
+    state.foundKeyIds.length,
+    presentation.runSeconds,
+  );
   elements.welcomeSaveMeta.textContent = presentation.savedAt
     ? saveAgeLabel(presentation.savedAt)
     : `Campaign descent · ${progress}`;

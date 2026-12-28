@@ -26,7 +26,7 @@ describe("biome screen particles", () => {
     expect(signatures.size).toBe(listBiomeIds().length);
   });
 
-  test("mounts inert particle canvases on welcome and ending screens", async () => {
+  test("mounts inert particle canvases only on the ending screen", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
@@ -35,15 +35,15 @@ describe("biome screen particles", () => {
       new URL("../src/ui/BiomeScreenParticles.ts", import.meta.url),
     ).text();
 
-    expect(host).toContain('id="welcome-particles"');
+    expect(host).not.toContain('id="welcome-particles"');
     expect(host).toContain('id="end-particles"');
     expect(host).toContain('class="end-stage"');
-    expect(host.match(/class="biome-screen-particles"/g)).toHaveLength(2);
+    expect(host.match(/class="biome-screen-particles"/g)).toHaveLength(1);
     expect(host.match(/aria-hidden="true"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(css).toMatch(/\.biome-screen-particles,[^{]*\{[\s\S]*pointer-events:\s*none/);
     expect(css).toContain('.end-overlay[data-end="won"] .biome-screen-particles');
     expect(css).toMatch(/\.end-overlay\[data-end="won"\]\s+\.end-stage\s*\{[\s\S]*display:\s*flex/);
-    expect(main).toContain("welcomeScreenParticles.setBiome(biomeId)");
+    expect(main).not.toContain("welcomeScreenParticles");
     expect(endScreen).toContain("endScreenParticles.setBiome(endingBiomeId)");
     expect(endScreen).toContain('endScreenParticles.setActive(mode === "won")');
     expect(particles).toContain("(prefers-reduced-motion: reduce)");
