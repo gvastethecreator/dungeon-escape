@@ -8,6 +8,8 @@ import type { ScenePlace } from "./ScenePlaces";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
 import { pendantFungus } from "./PendantFungus";
+import { livingPassages } from "./LivingPassages";
+import type { RoomLife } from "./RoomLife";
 
 const { sin, cos } = Math;
 
@@ -78,6 +80,46 @@ function gateVotives(
 }
 
 export class LivingGrowth {
+  private readonly openings: RoomLife["corners"] = [];
+
+  mount(life: RoomLife) {
+    life.corners.push(...this.openings);
+  }
+
+  private skylight(position: THREE.Vector3, yaw: number, power: number) {
+    const { x, z } = position;
+    this.openings.push({
+      site: { x, z, yaw },
+      position,
+      passage: power,
+      overhead: true,
+      fracture: false,
+      gain: 0,
+    });
+  }
+
+  crossings(dungeon: DungeonData, tile: number, height: number) {
+    if (this.mood !== "verdant") return;
+    livingPassages(dungeon, tile, (x, z, yaw, phase) => {
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, height, z);
+      const side = phase % 2 ? -1 : 1;
+      this.roots.branch(frame, [
+        [-2.5, 0.22, 0.66, 0.27],
+        [-1.24, -0.69, 0.35, 0.24],
+        [-0.52, -0.56, 0.22, 0.16],
+        [0.28, -0.73, -0.22, 0.115],
+        [1.27, 0.14, -0.41, 0.078],
+      ]);
+      this.roots.endCell(x, z);
+      for (let i = 0; i < 6; i++) {
+        const u = -1.42 + i * 0.17;
+        const leaf = new THREE.Matrix4().makeTranslation(u, -0.63, 0.31).premultiply(frame);
+        this.ivy(leaf, 0.74 + 0.49 * sin(phase + i * 2.26), 0.41 * cos(i + phase));
+      }
+      this.skylight(new THREE.Vector3(-0.24, -1.66, side * 0.66).applyMatrix4(frame), yaw, 8);
+    });
+  }
+
   readonly roots = new RootVault();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
@@ -232,11 +274,7 @@ export class LivingGrowth {
       }
     }
     this.roots.endCell(frame.elements[12], frame.elements[14]);
-    this.lights.push({
-      position: new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame),
-      power: 12,
-      tint: 0xf1efaa,
-    });
+    this.skylight(new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame), yaw, 12);
   }
 
   private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {

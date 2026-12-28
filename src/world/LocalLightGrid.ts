@@ -530,7 +530,7 @@ export class LocalLightGrid {
           reduced ? 0 : time,
         );
     }
-    if (this.mood === "fungal" || this.mood === "verdant") {
+    if (this.mood === "fungal") {
       const growth = runtime.fixedSceneEffects.floorScenes?.growth;
       if (growth)
         for (const { position, tint, power } of growth.lights) {

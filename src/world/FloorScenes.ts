@@ -591,6 +591,7 @@ export function* dressFloor(floor: Floor) {
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
     effects.growth.entrance(dungeon, tile, floor.height);
+    effects.growth.crossings(dungeon, tile, floor.height);
     if (mood === "verdant")
       effects.batch(
         effects.growth.roots,
