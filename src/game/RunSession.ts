@@ -1,3 +1,4 @@
+import { HEART, MAX_HEARTS, START_HEARTS, heartSteps } from "./Hearts";
 import { RELICS, type Supply } from "./ItemRules";
 import { keyLabel, type KeyId } from "../ui/copy";
 import { hasPhoenixCharge, phoenixReviveResolve, tryConsumePhoenixCharge } from "./PhoenixEgg";
@@ -38,18 +39,21 @@ export interface SessionWorldUpdate {
   keysTotal: number;
   gateOpen: boolean;
   resolveGain: number;
+  heartFound?: boolean;
   damage: number;
   reachedLockedExit: boolean;
   reachedOpenExit: boolean;
 }
 
 export interface RunSessionState {
+  maxHearts: number;
   resolve: number;
   runMode: RunMode;
   exitReached: boolean;
 }
 
 export interface PersistedRunSession {
+  maxHearts?: number;
   resolve: number;
   foundKeyIds: KeyId[];
   gateOpen: boolean;
@@ -66,6 +70,7 @@ export interface RunSessionEffects {
   pickup?: {
     label: string;
     restoreResolve?: boolean;
+    heartFound?: boolean;
     keyId?: KeyId;
     timeFreeze?: boolean;
     luminousWard?: boolean;
@@ -102,11 +107,17 @@ export interface RunSessionEffects {
 }
 
 export function createRunSession(resolve = 100): RunSessionState {
-  return { resolve, runMode: "playing", exitReached: false };
+  return {
+    resolve: heartSteps(resolve),
+    maxHearts: START_HEARTS,
+    runMode: "playing",
+    exitReached: false,
+  };
 }
 
 export function resetRunSession(session: RunSessionState, resolve = 100): void {
-  session.resolve = resolve;
+  session.maxHearts = START_HEARTS;
+  session.resolve = heartSteps(resolve);
   session.runMode = "playing";
   session.exitReached = false;
 }
@@ -119,6 +130,7 @@ export function snapshotRunSession(
   const questSnapshot = quest.snapshot(nowMs);
   return {
     resolve: session.resolve,
+    maxHearts: session.maxHearts,
     foundKeyIds: questSnapshot.foundIds,
     gateOpen: questSnapshot.gateOpen,
     runMode: session.runMode,
@@ -134,7 +146,8 @@ export function restoreRunSession(
   persisted: PersistedRunSession,
   nowMs = performance.now(),
 ): void {
-  session.resolve = Math.max(0, Math.min(100, persisted.resolve));
+  session.maxHearts = persisted.maxHearts ?? START_HEARTS;
+  session.resolve = Math.min(session.maxHearts * HEART, heartSteps(persisted.resolve));
   session.runMode = persisted.runMode;
   session.exitReached = persisted.exitReached;
   quest.restore(
@@ -188,15 +201,23 @@ export function applyWorldUpdate(
   applyPickupSessionEffects(effects, update.collectedPickupKind);
 
   if (update.resolveGain > 0) {
-    session.resolve = Math.min(100, session.resolve + update.resolveGain);
-    effects.pickup = { label: RELICS.resolve[0] + " +" + update.resolveGain, restoreResolve: true };
+    if (update.heartFound) session.maxHearts = Math.min(MAX_HEARTS, session.maxHearts + 1);
+    session.resolve = Math.min(
+      session.maxHearts * HEART,
+      session.resolve + heartSteps(update.resolveGain),
+    );
+    effects.pickup = {
+      label: RELICS.resolve[0],
+      restoreResolve: true,
+      heartFound: update.heartFound,
+    };
     effects.playPickup = true;
     effects.flash = "event";
     effects.sessionChanged = true;
   }
 
   if (update.damage > 0) {
-    session.resolve = Math.max(0, session.resolve - update.damage);
+    session.resolve = Math.max(0, session.resolve - heartSteps(update.damage));
     effects.damageHit = true;
     effects.playEnemyHit = true;
     effects.flash = "damage";

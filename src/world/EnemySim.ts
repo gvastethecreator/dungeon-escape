@@ -1,3 +1,4 @@
+import { heartSteps } from "../game/Hearts";
 import {
   canOccupy,
   overlapsWorldCollider,
@@ -1112,7 +1113,7 @@ export function tickEnemySim(
       enemy.attackPulse <= ATTACK_STRIKE_PULSE &&
       canStrike
     ) {
-      damage += archetype.damage;
+      damage += heartSteps(archetype.damage);
       const push = knockbackAwayFrom(player.x, player.z, enemy.position.x, enemy.position.z);
       knockX += push.x;
       knockZ += push.z;
@@ -1123,7 +1124,9 @@ export function tickEnemySim(
       }
     }
     if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
-      enemy.hitCooldown = archetype.attackCooldown;
+      // Preserve sustained pressure after rounding each individual strike.
+      enemy.hitCooldown =
+        archetype.attackCooldown * (heartSteps(archetype.damage) / archetype.damage);
       enemy.attackPulse = 1;
       ctx.onTell?.(enemy);
       if (charger) h.resetCharge();

@@ -8,7 +8,7 @@ export const ITEM_RULES = {
   loadSeconds: 0.46,
   oilSeconds: 15,
   fuelLimit: 30,
-  biteDamage: 12,
+  biteDamage: 10,
   biteAt: 0.32,
   rewardAt: 0.42,
   eyes: 2 / 7,
@@ -82,7 +82,7 @@ export function validItems(value: unknown): value is ItemProgress {
 
 // Names and materials are shared by the pickup label, warning and final line.
 export const RELICS = {
-  resolve: ["Abandoned Heart", "flesh", "flask"],
+  resolve: ["Blood Flask", "flesh", "flask"],
   "time-freeze": ["Frozen Hourglass", "glass", "time-freeze"],
   "luminous-ward": ["Sun's Blessing", "bronze", "luminous-ward"],
   "cull-brand": ["Cracked Mirror", "glass", "cull-brand"],

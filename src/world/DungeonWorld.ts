@@ -1132,10 +1132,14 @@ export class DungeonWorld {
       });
     }
     const sampledSurfaceEffect =
-      this.activeFloorRuntime?.hazardTileSystem?.sample(delta, player, {
-        airborne: this.playerAirborne,
-        immune: isMobilityBoostOn(this.powers),
-      }) ?? this.idleHazardSurface;
+      this.activeFloorRuntime?.hazardTileSystem?.sample(
+        delta * biomeEvent.hazardDamageScale,
+        player,
+        {
+          airborne: this.playerAirborne,
+          immune: isMobilityBoostOn(this.powers),
+        },
+      ) ?? this.idleHazardSurface;
     const surfaceEffect: HazardSurfaceEffect = composeHazardWithBiomeEvent(
       sampledSurfaceEffect,
       biomeEvent,
