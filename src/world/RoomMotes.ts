@@ -16,6 +16,7 @@ const tile = {
   vent: 8,
   lichen: 9,
   skylight: 10,
+  plume: 11,
   seam: 12,
 };
 type Kind = keyof typeof tile;
@@ -203,7 +204,20 @@ function maskPixels() {
         0.34 + 0.62 * noise,
       );
       paint(tile.ice, (1 - smooth(r, 0, 0.94)) * (0.56 + 0.44 * cos(Math.atan2(y, x) * 3) ** 4));
-      paint(tile.ember, (1 - smooth(r, 0.11, 0.97)) ** 1.6);
+      // A stepped incandescent chip with a short, soft fringe.
+      const chip = Math.max(abs(x + 0.15 * y), abs(y * 0.89 - x * 0.33), 0.66 * abs(x - y));
+      paint(tile.ember, Math.max(1 - smooth(chip, 0.27, 0.49), 0.48 * (1 - smooth(r, 0.26, 0.98))));
+
+      // Folded smoke on the unused square above the fracture. Two broken
+      // ridges pick up the light, leaving holes in the rolling edge.
+      const curl = x + 0.27 * sin(y * 5.1 + x * 2) + 0.11 * cos(11 * y - 4 * x);
+      const billow = hypot(curl * (1 - 0.42 * y), y) + 0.082 * sin(13 * x + 7 * y) + 0.065 * noise;
+      const fold = 0.5 + 0.5 * cos(10 * curl + sin(9 * y) + noise);
+      paint(
+        tile.plume,
+        (1 - smooth(billow, 0.24, 0.96)) * (0.29 + 0.62 * fold),
+        0.69 + 0.31 * noise,
+      );
       paint(tile.contact, (1 - smooth(r, 0.05, 0.99)) ** 2);
 
       // Light leaking through a recessed grille. Keep the bars dark and
@@ -298,6 +312,13 @@ export class RoomMotes {
       attribute.needsUpdate = true;
     }
   }
+  inReach(x: number, z: number) {
+    // Include the full drift outside the visible radius, even at the player's feet.
+    return (this.eye.x - x) ** 2 + (this.eye.z - z) ** 2 < 144;
+  }
+  facing(x: number, z: number) {
+    return Math.atan2(this.eye.x - x, this.eye.z - z);
+  }
   visibility(x: number, y: number, z: number) {
     const dx = x - this.eye.x,
       dy = y - this.eye.y,
@@ -307,7 +328,7 @@ export class RoomMotes {
     return (
       smooth(r2, 1.1, 4) *
       (1 - smooth(r2, 64, 121)) *
-      (0.32 + 0.68 * smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2))
+      (0.72 + 0.28 * smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2))
     );
   }
   illuminate(x: number, z: number, color: THREE.Color) {
@@ -333,7 +354,7 @@ export class RoomMotes {
     fold = 0,
   ) {
     if (this.count === capacity) return;
-    if (tile[kind] < tile.contact) alpha *= this.visibility(x, y, z);
+    if (tile[kind] < tile.contact || kind === "plume") alpha *= this.visibility(x, y, z);
     if (alpha <= 0.001) return;
     const id = tile[kind],
       u = id % 4,

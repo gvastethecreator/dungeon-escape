@@ -1,5 +1,6 @@
 import { roomLight } from "../systems/LivingLight";
 import { fallingLeaves, shedSpores } from "./CanopyLife";
+import { gateDraft, vent } from "./RoomDrafts";
 import { RoomMotes } from "./RoomMotes";
 import { furnaceSparks } from "./IronFurnace";
 import { chestLight } from "./ChestPresentation";
@@ -351,6 +352,7 @@ export class RoomLife {
     floorY = 0,
     grid?: LocalLightGrid,
     chests?: readonly StaticChestActor[],
+    gate?: THREE.Group | null,
   ) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if (reduced || frozen) {
@@ -386,6 +388,7 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
+    if (gate && !reduced) gateDraft(this.motes, gate);
     this.fire?.draw(this.motes, t, reduced);
     this.moving = false;
     for (const source of this.corners) {
@@ -516,28 +519,8 @@ export class RoomLife {
           bed.setColorAt(i, this.color.setRGB(pulse, pulse * pulse, pulse * pulse));
         }
         bed.instanceColor!.needsUpdate = true;
-        this.moving = true;
-        if (!reduced)
-          for (let i = 0; i < 3; i++) {
-            const v = (u * 0.43 + i * 0.37) % 1;
-            if (v > 0.62) continue;
-            const r = 0.006 * (1 - v) * smooth(v, 0, 0.07) * (1 - smooth(v, 0.39, 0.62));
-            this.fleck(
-              x + 0.061 * sin(i * 17 + v * 5),
-              0.15 + v * (0.42 + 0.11 * i),
-              z + 0.07 * cos(i + v * 3),
-              r,
-              1.84 * r,
-              r,
-              0xff9236,
-              i,
-              v,
-              1.2 - v,
-              true,
-            );
-          }
+        if (!reduced) vent(this.motes, x, 0.155, z, t, this.mood === "ash" ? 0.83 : 1, "smoke");
       }
-      this.moving = false;
       for (const wick of s.wicks) {
         // A narrow tip leans away from the steady core at the wick.
         const phase = u * 5.7 + wick.z * 21 + wick.x * 13;
@@ -642,6 +625,8 @@ export class RoomLife {
         }
         const alarm = this.reaction(state, t, dist, torch, impulse, step);
         const u = t + Math.abs(x + z);
+        if (this.mood === "iron" && beam.position.y < 0.2)
+          vent(this.motes, x, 0.06, z, t, 0.95, "steam");
         if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
         if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
         if (beam.userData.leak) continue;
