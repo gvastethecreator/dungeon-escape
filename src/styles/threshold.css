@@ -200,7 +200,6 @@ body.is-booting:has(#boot-screen[data-loading-maps])
   .welcome-screen *,
   .options-menu,
   .options-menu *,
-  .scene-fade,
   .scene-fade *,
   .end-overlay,
   .end-overlay *,

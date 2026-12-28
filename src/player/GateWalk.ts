@@ -14,6 +14,7 @@ export class GateWalk {
   private readonly target = new THREE.Quaternion();
   private initialFov = 0;
   private framed = false;
+  private skipAt = Infinity;
   yaw = 0;
   private seen = false;
   active = false;
@@ -27,6 +28,7 @@ export class GateWalk {
     this.active = true;
     this.final = final;
     this.framed = false;
+    this.skipAt = Infinity;
     this.t = 0;
     this.gate.copy(gate);
     this.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -44,18 +46,25 @@ export class GateWalk {
     }
   }
 
+  get runnerVisible() {
+    return this.framed || this.t >= 0.13;
+  }
+
   step(dt: number, reduced: boolean, skip: boolean) {
     const before = this.t;
     const duration = this.final ? 2.92 : 3.55;
-    const t = (this.t =
-      this.final && skip && this.seen ? duration : Math.min(duration, before + dt));
+    // An early exit finishes in the light without fast-forwarding the camera.
+    if (this.final && skip && this.seen && this.skipAt === Infinity) this.skipAt = before;
+    const t = (this.t = Math.min(duration, before + dt));
     const smooth = THREE.MathUtils.smoothstep;
-    this.active = t < duration;
+    const end = Math.min(duration, this.skipAt + 0.2);
+    this.active = t < end;
     this.cover = smooth(t, this.final ? 2 : 2.05, duration);
+    if (this.skipAt < duration) this.cover = Math.max(this.cover, smooth(t, this.skipAt, end));
     this.stepSound =
       t < (this.final ? duration : 2.5) &&
       Math.floor((before + 0.08) / 0.44) !== Math.floor((t + 0.08) / 0.44);
-    const close = this.final ? 1.67 : 2.21;
+    const close = this.final ? Math.min(1.67, end) : 2.21;
     this.shut = before < close && t >= close;
     if (!this.final) {
       if (this.framed) return;

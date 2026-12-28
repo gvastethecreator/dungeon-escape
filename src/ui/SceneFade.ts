@@ -71,8 +71,10 @@ export function createSceneFade(ports: SceneFadePorts) {
     if (options.signal?.aborted) return;
     const current = ++revision;
     const fade = elements.sceneFade;
-    const instant = Boolean(options.instant) || ports.reducedMotion.matches;
-    const durationMs = options.durationMs ?? (opaque ? SCENE_FADE_OUT_MS : SCENE_FADE_IN_MS);
+    const instant = options.instant;
+    const durationMs = ports.reducedMotion.matches
+      ? 140
+      : (options.durationMs ?? (opaque ? SCENE_FADE_OUT_MS : SCENE_FADE_IN_MS));
     if (opaque) {
       fade.hidden = false;
       // Build swaps may ride the spinner; exits use a clean veil.

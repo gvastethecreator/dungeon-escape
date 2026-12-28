@@ -1243,8 +1243,8 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
-    playInput.finishRebuild();
     setActiveBiomeMusic();
+    playInput.finishRebuild();
     const { quest } = playRuntime.state();
     if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
@@ -1257,7 +1257,7 @@ const runIntroDirector = new RunIntroDirector({
     if (inputEnabled && trace && trace === rendererWarmupTrace) {
       markDungeonLoadInputReady(trace);
     }
-    for (let attempt = 0; attempt < 4 && !signal.aborted; attempt += 1) {
+    for (let attempt = 0; attempt < 4 && !signal.aborted && !pause.open; attempt += 1) {
       elements.scene.focus({ preventScroll: true });
       if (document.activeElement === elements.scene) return;
       await waitAnimationFrames(1, signal);

@@ -170,7 +170,7 @@ export class Runner {
     dt: number,
     held: "torch" | "shotgun" | "empty",
   ) {
-    if (walk.t < 0.13) {
+    if (!walk.runnerVisible) {
       this.root.visible = false;
       return;
     }

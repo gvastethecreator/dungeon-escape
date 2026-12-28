@@ -42,6 +42,13 @@ dialog.map-results {
     transition-duration: 90ms;
   }
 }
+.app-shell.is-welcome {
+  background: var(--ground);
+  & #scene {
+    opacity: 0;
+    transition: opacity var(--depart) ease-out;
+  }
+}
 #welcome-screen {
   transition: opacity var(--arrive) ease-out;
 }
