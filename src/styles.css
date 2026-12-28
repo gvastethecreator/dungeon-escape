@@ -339,17 +339,35 @@ body.is-booting .app-shell {
   display: none;
 }
 
-/* Hide every host chrome while the isometric map theater runs. */
-.app-shell[data-run-intro="true"]
-  > *:not(#editor-workspace):not(#scene-fade):not(#run-intro-status) {
+.app-shell[data-arrival]
+  > :not(#menu-corridor, #scene, #run-intro-status, .view-falloff, .crt-overlay) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
 
-.app-shell[data-run-intro="true"] #scene,
-.app-shell[data-run-intro="true"] .view-falloff,
-.app-shell[data-run-intro="true"] .crt-overlay {
-  opacity: 0 !important;
+.arrival-progress {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  translate: -50%;
+  width: min(24vw, 240px);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #dac293, transparent);
+  opacity: 0;
+  animation: arrival-pulse 1.2s 1s ease-in-out infinite alternate;
+}
+
+@keyframes arrival-pulse {
+  to {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival-progress {
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

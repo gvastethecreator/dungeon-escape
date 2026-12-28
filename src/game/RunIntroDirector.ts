@@ -1,9 +1,6 @@
 import type { DungeonData } from "../dungeon/types";
 import type { RunSource } from "./RunSource";
 
-const FALLBACK_HOLD_MS = 900;
-
-const REDUCED_FALLBACK_HOLD_MS = 320;
 const WORLD_BUILD_WARMUP_MS = 10_000;
 const PLAY_WARMUP_MS = 4_000;
 const FADE_TO_BLACK_MS = 260;
@@ -18,10 +15,10 @@ export interface RunIntroRequest {
 
 export type RunIntroCancellationReason = "cancelled" | "superseded" | "disposed";
 export type RunIntroResetDestination = RunIntroCancellationReason | "failed";
-export type RunIntroPath = "skip" | "map" | "map-fallback";
+export type RunIntroPath = "skip" | "corridor";
 export type MapPresentationResult = "completed" | "cancelled";
 
-/** One drawing of the run's map. `stop` removes it and settles `completion`. */
+/** The arrival owns the live corridor until Play paints the room. */
 export interface MapPresentationSession {
   readonly completion: Promise<MapPresentationResult>;
   stop(): void;
@@ -82,7 +79,6 @@ export interface RunIntroPort {
   setTheaterStatus(status: "entering-play"): void;
   leaveTheater(): void;
   waitFrames(count: number, signal: AbortSignal): Promise<void>;
-  waitDelay(durationMs: number, signal: AbortSignal): Promise<void>;
   buildWorld(seed: string, signal: AbortSignal): Promise<RunIntroBuildResult>;
   waitForWorldReady(timeoutMs: number, signal: AbortSignal): Promise<RunIntroWarmup>;
   startPresentation(
@@ -91,7 +87,7 @@ export interface RunIntroPort {
   ): Promise<MapPresentationStart>;
   /** Switch to Play while keeping controller input gated. */
   activatePlayMode(): void;
-  /** Keep the vista and drawing above Play until its first frame has been painted. */
+  /** Keep the corridor above Play until its first frame has been painted. */
   revealPlay(signal: AbortSignal): Promise<void>;
   /** The only successful path allowed to restore controller input and focus. */
   restorePlayInputAndFocus(signal: AbortSignal): Promise<void>;
@@ -198,7 +194,7 @@ export class RunIntroDirector {
 
     if (request.skip) return this.#runSkipped(operation);
 
-    // The selected vista already covers the shell. Build during its opening beat.
+    // The moving corridor already covers the shell.
     this.#port.enterTheater();
     await this.#port.waitFrames(2, signal);
     if (signal.aborted) return this.#cancelled(operation);
@@ -212,7 +208,7 @@ export class RunIntroDirector {
         build.message ?? "Could not generate the dungeon.",
       );
     }
-    // Draw as soon as topology is real. GPU preparation continues behind the ink.
+    // The selected biome and renderer can finish in either order.
     operation.failureStage = "intro";
     const presentation = await this.#port.startPresentation(
       {
@@ -226,14 +222,10 @@ export class RunIntroDirector {
       return this.#cancelled(operation);
     }
 
-    const path = presentation.ok ? "map" : "map-fallback";
-    if (presentation.ok) operation.session = presentation.session;
+    if (!presentation.ok) throw new Error("Could not enter the corridor.");
+    operation.session = presentation.session;
     const [animation, warmup] = await Promise.all([
-      operation.session?.completion ??
-        this.#port.waitDelay(
-          request.reducedMotion ? REDUCED_FALLBACK_HOLD_MS : FALLBACK_HOLD_MS,
-          signal,
-        ),
+      operation.session.completion,
       this.#port.waitForWorldReady(WORLD_BUILD_WARMUP_MS, signal),
     ]);
     if (signal.aborted) return this.#cancelled(operation);
@@ -251,17 +243,16 @@ export class RunIntroDirector {
     return {
       kind: "entered-play",
       seed: request.seed,
-      path,
+      path: "corridor",
       warmup,
-      animation: animation ?? undefined,
+      animation,
     };
   }
 
   async #runSkipped(operation: RunOperation): Promise<RunIntroResult> {
     const signal = operation.controller.signal;
     operation.failureStage = "build";
-    // The theater covers this swap on the usual path; without it the previous
-    // world stays on screen and the new layout pops in mid-frame.
+    // Gate descents and explicit skips have no corridor over the swap.
     await this.#port.fade(
       "opaque",
       {

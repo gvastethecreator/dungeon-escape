@@ -409,7 +409,7 @@ export class FirstPersonController {
     document.addEventListener("pointerlockerror", this.handlePointerLockError);
   }
 
-  setDungeon(dungeon: DungeonData): void {
+  setDungeon(dungeon: DungeonData, entranceYaw?: number): void {
     this.dungeon = dungeon;
     const spawn = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     const exit = gridToWorld(dungeon, dungeon.exit, this.tileSize);
@@ -440,7 +440,7 @@ export class FirstPersonController {
     this.lastCell.y = dungeon.spawn.y;
     this.hasLastCell = true;
     this.lookPitch = 0;
-    this.lookYaw = Math.atan2(-(exit.x - spawn.x), -(exit.z - spawn.z));
+    this.lookYaw = entranceYaw ?? Math.atan2(-(exit.x - spawn.x), -(exit.z - spawn.z));
     this.targetPitch = this.lookPitch;
     this.targetYaw = this.lookYaw;
     this.stridePhase = 0;

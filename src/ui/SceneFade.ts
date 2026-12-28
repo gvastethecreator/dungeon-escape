@@ -6,12 +6,10 @@ import { SceneLoaderEnemy } from "./SceneLoaderEnemy";
 export interface SceneFadePorts {
   /** Biome of the loading teaser. */
   moodId: () => string;
-  /** The map theater of the run intro is on screen. */
-  introActive: () => boolean;
   reducedMotion: MediaQueryList;
 }
 
-/** Soft crossfade between map theater and Play — keep short so black never feels stuck. */
+/** Covered rebuilds and exits — keep short so black never feels stuck. */
 const SCENE_FADE_OUT_MS = 260;
 const SCENE_FADE_IN_MS = 300;
 
@@ -42,7 +40,7 @@ export function createSceneFade(ports: SceneFadePorts) {
     return !elements.sceneFade.hidden && elements.sceneFade.classList.contains("is-opaque");
   }
 
-  /** Map-build spinner only. Black fades used for theater bookends stay clean. */
+  /** Map-build spinner only. Black fades used for exits stay clean. */
   function setSceneLoaderVisible(visible: boolean): void {
     elements.sceneLoader.hidden = !visible;
     elements.sceneLoader.setAttribute("aria-hidden", visible ? "false" : "true");
@@ -56,16 +54,6 @@ export function createSceneFade(ports: SceneFadePorts) {
     } else {
       enemy.hide();
     }
-  }
-
-  /**
-   * While the map theater is ready to be seen, raise it above the
-   * global scene-fade (z-index 55). Otherwise a stuck or mid-transition fade
-   * permanently hides the map animation and looks like a failed texture load.
-   */
-  function setIntroTheaterRevealed(revealed: boolean): void {
-    if (revealed) elements.shell.dataset.introReveal = "true";
-    else delete elements.shell.dataset.introReveal;
   }
 
   async function setSceneFadeOpaque(
@@ -83,10 +71,8 @@ export function createSceneFade(ports: SceneFadePorts) {
     const instant = Boolean(options.instant) || ports.reducedMotion.matches;
     const durationMs = options.durationMs ?? (opaque ? SCENE_FADE_OUT_MS : SCENE_FADE_IN_MS);
     if (opaque) {
-      // Play bookends must cover the map again; build covers keep theater hidden.
-      if (options.showLoader === false) setIntroTheaterRevealed(false);
       fade.hidden = false;
-      // Build swaps may ride the spinner; isometric/FPS bookends use a clean veil.
+      // Build swaps may ride the spinner; exits use a clean veil.
       setSceneLoaderVisible(options.showLoader !== false);
       fade.setAttribute("aria-hidden", "false");
       if (instant) {
@@ -101,11 +87,7 @@ export function createSceneFade(ports: SceneFadePorts) {
       void fade.offsetWidth;
       fade.classList.add("is-opaque");
     } else {
-      // Always drop the spinner before revealing the world or isometric theater.
       setSceneLoaderVisible(false);
-      // Only raise the map above residual fade once we intentionally reveal the
-      // theater — never while a previous Creation layout might still be on screen.
-      if (ports.introActive()) setIntroTheaterRevealed(true);
       if (instant) {
         fade.classList.add("is-instant");
         fade.classList.remove("is-opaque");
@@ -131,7 +113,6 @@ export function createSceneFade(ports: SceneFadePorts) {
   return {
     isSceneFadeCovering,
     setSceneLoaderVisible,
-    setIntroTheaterRevealed,
     setSceneFadeOpaque,
   };
 }

@@ -199,24 +199,34 @@ function hydrateWelcome(): void {
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
   if (runtimeStarted) return;
   runtimeStarted = true;
-  if (shellDescent(intent)) audio.setMusicTrack("descent");
+  const entering = shellDescent(intent);
+  if (entering) {
+    audio.setMusicTrack("descent");
+    menuCorridor.setPace("loading");
+  } else menuCorridor.dispose();
   shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
   welcome.hidden = true;
-  boot.hidden = false;
+  boot.hidden = entering;
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
-  document.body.classList.add("is-booting");
+  if (!entering) document.body.classList.add("is-booting");
   try {
     await import("./main");
   } catch (error) {
     closeThreshold();
     console.error("Dungeon runtime failed to load", error);
+    if (entering) {
+      // A failed module import stays rejected for this document. Start a
+      // fresh menu with the same persisted save and no pending intent.
+      window.location.reload();
+      return;
+    }
     bootStatus.textContent = "Runtime failed to load. Reload the game to try again.";
     boot.setAttribute("aria-busy", "false");
     bootRetry.hidden = false;
