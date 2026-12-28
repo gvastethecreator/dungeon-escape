@@ -17,7 +17,7 @@ import {
   type InputGamepad,
   type StickVector,
 } from "./gamepad";
-import { keyboardSlots, mappedLabel, padSlots } from "./Remap";
+import { defaultCode, keyboardSlots, mappedLabel, padSlots } from "./Remap";
 import { menuActionLabel, playerActionLabel } from "./labels";
 import { DEFAULT_INPUT_SETTINGS, sanitizeInputSettings, type InputSettings } from "./settings";
 
@@ -149,8 +149,9 @@ export class InputMapper {
     this.physicalKeys.clear();
     this.padSlots.clear();
     const keys = Object.values(keyboardSlots(profile));
-    for (const slot of keys) if (bindings[slot]) this.physicalKeys.set(slot, "");
-    for (const slot of keys) if (bindings[slot]) this.physicalKeys.set(bindings[slot], slot);
+    for (const slot of keys) if (bindings[slot]) this.physicalKeys.set(defaultCode(slot), "");
+    for (const slot of keys)
+      if (bindings[slot]) this.physicalKeys.set(bindings[slot], defaultCode(slot));
     for (const slot of Object.values(padSlots))
       if (bindings["Pad" + slot]) this.padSlots.set(slot, -1);
     for (const slot of Object.values(padSlots)) {

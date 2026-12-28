@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { InputMapper, type InputProfile, type InputSettings } from "../src/input";
+import { bindingConflict, keyboardSlots } from "../src/input/Remap";
 import { DEFAULT_INPUT_SETTINGS } from "../src/input";
 
 function settings(profile: InputProfile): InputSettings {
@@ -50,6 +51,31 @@ const PROFILE_CASES: readonly {
 ];
 
 describe("input profiles", () => {
+  test("E can become a different key for interaction and keyboard-only turning", () => {
+    const pointer = keyboardSlots("keyboard-mouse");
+    const keyboard = keyboardSlots("keyboard-only");
+    const bindings = { [pointer.interact]: "KeyT", KeyR: "KeyY" };
+    const mapper = new InputMapper({ settings: { ...settings("keyboard-only"), bindings } });
+    expect(mapper.keyDown("KeyT")).toBe(false);
+    mapper.keyDown("KeyE");
+    expect(mapper.update(0).actions.snapTurnRight.pressed).toBe(true);
+    mapper.keyUp("KeyE");
+    expect(bindingConflict(keyboard, bindings, keyboard.snapTurnRight, "KeyY")).toBe("reload");
+    expect(bindingConflict(keyboard, bindings, keyboard.snapTurnRight, "KeyT")).toBeUndefined();
+    const separate = { ...bindings, [keyboard.snapTurnRight]: "KeyU" };
+    expect(bindingConflict(pointer, separate, pointer.reload, "KeyU")).toBe("snapTurnRight");
+    mapper.setSettings({ ...settings("keyboard-only"), bindings: separate });
+    mapper.keyDown("KeyU");
+    expect(mapper.update(0).actions.snapTurnRight.pressed).toBe(true);
+    mapper.setSettings({ ...settings("keyboard-mouse"), bindings: separate });
+    expect(mapper.keyDown("KeyU")).toBe(false);
+    mapper.keyDown("KeyT");
+    mapper.keyDown("KeyY");
+    const { actions } = mapper.update(0);
+    expect(actions.interact.pressed).toBe(true);
+    expect(actions.reload.pressed).toBe(true);
+  });
+
   for (const testCase of PROFILE_CASES) {
     test(`maps the ${testCase.profile} profile`, () => {
       const mapper = new InputMapper({ settings: settings(testCase.profile) });

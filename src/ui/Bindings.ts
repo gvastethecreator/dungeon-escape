@@ -4,7 +4,14 @@ import {
   gamepadMenuActionLabel,
   standardButtonPressed,
 } from "../input";
-import { bindingConflict, allowedKey, keyboardSlots, keyName, padSlots } from "../input/Remap";
+import {
+  defaultCode,
+  bindingConflict,
+  allowedKey,
+  keyboardSlots,
+  keyName,
+  padSlots,
+} from "../input/Remap";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { controls, input } from "./Controls";
 
@@ -43,7 +50,7 @@ export function bindControlsTable(save: typeof controls.write) {
     const slots: Record<string, string> = gamepad
       ? Object.fromEntries(Object.entries(padSlots).map(([a, n]) => [a, "Pad" + n]))
       : { ...keyboardSlots(profile) };
-    const chosen = (slot: string) => bindings[slot] ?? slot;
+    const chosen = (slot: string) => bindings[slot] ?? defaultCode(slot);
     const label = (slot: string) => keyName(chosen(slot), es, id);
     keys.setAttribute("aria-pressed", String(!gamepad));
     pad.setAttribute("aria-pressed", String(gamepad));

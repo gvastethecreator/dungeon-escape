@@ -103,7 +103,11 @@ export class PauseSession {
           .focus();
       return;
     }
-    if (this.open) elements.optionsTitle.textContent = COPY.pause.title;
+    if (this.open) {
+      elements.optionsTitle.textContent = COPY.pause.title;
+      elements.optionsLedger.textContent = this.ports.ledger();
+      elements.optionsKicker.textContent = this.ports.run.kicker;
+    }
     if (restoreFocus && this.open) elements.optionsSettings.focus();
   }
 
@@ -146,8 +150,6 @@ export class PauseSession {
     // Keep the outgoing buttons and title intact during the fade.
     if (open) {
       this.setPane("menu", false);
-      elements.optionsLedger.textContent = this.ports.ledger();
-      elements.optionsKicker.textContent = run.kicker;
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
