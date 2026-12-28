@@ -124,7 +124,7 @@ import {
   createAnnihilationPulseRelic,
   createCullBrandRelic,
   createDungeonMapPickup,
-  createSicklePickup,
+  createSunMedallion,
   createClarityPhial,
   createMobilityDraught,
   createCurseVessel,
@@ -4290,7 +4290,7 @@ export class StaticDungeonScene {
       if (ancient) template = ancientItemModel(rewardKind);
       else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
       else if (rewardKind === "luminous-ward") {
-        template = createSicklePickup();
+        template = createSunMedallion();
       } else if (rewardKind === "annihilation-pulse") {
         template = createAnnihilationPulseRelic(this.materials);
       } else if (rewardKind === "cull-brand") template = createCullBrandRelic(this.materials);
@@ -4404,11 +4404,11 @@ export class StaticDungeonScene {
         baseIntensity: TIME_FREEZE_PICKUP_LIGHT_INTENSITY,
       };
     } else if (rewardKind === "luminous-ward") {
-      const light = pickupLight("Sickle pickup light");
+      const light = pickupLight("Sun pickup light");
       if (!light) return;
       reward.luminousWardSignal = {
         light,
-        glow: item.getObjectByName("Sickle glint") as THREE.Mesh,
+        glow: item.getObjectByName("Sun glint") as THREE.Mesh,
         baseIntensity: LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
         baseGlowOpacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
       };

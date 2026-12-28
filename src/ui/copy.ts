@@ -101,7 +101,7 @@ export const COPY = {
     gateOpen: "The gate is open. Walk through.",
     keyFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
     timeFreeze: `Time frozen for ${TIME_FREEZE_DURATION_SECONDS} seconds.`,
-    luminousWard: `Cuts nearby enemies in front of you for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
+    luminousWard: `Sunlight strikes one nearby enemy every 2.5 seconds for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
     annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
     shotgun: "Shotgun equipped.",

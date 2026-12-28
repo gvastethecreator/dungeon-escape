@@ -84,7 +84,7 @@ export function validItems(value: unknown): value is ItemProgress {
 export const RELICS = {
   resolve: ["Abandoned Heart", "flesh", "flask"],
   "time-freeze": ["Frozen Hourglass", "glass", "time-freeze"],
-  "luminous-ward": ["Reaper's Sickle", "steel", "luminous-ward"],
+  "luminous-ward": ["Sun's Blessing", "bronze", "luminous-ward"],
   "cull-brand": ["Cracked Mirror", "glass", "cull-brand"],
   clarity: ["Skull Candle", "bone", "clarity"],
   mobility: ["Worn Sandal", "leather", "mobility"],

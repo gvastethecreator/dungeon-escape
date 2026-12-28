@@ -1,4 +1,4 @@
-import { reaperSickle } from "./ReaperSickle";
+import { sunMedallion } from "./SunMedallion";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -656,43 +656,43 @@ export function createTimeFreezeRelic(materials: DungeonMaterials): THREE.Group 
   return root;
 }
 
-export function createSicklePickup(): THREE.Group {
+export function createSunMedallion(): THREE.Group {
   const root = new THREE.Group();
-  root.name = "Reaper's Sickle";
-  // Present the broad face of the thin blade to the player as the lid rises.
+  root.name = "Sun's Blessing";
+  // Present the broad face of the medallion to the player as the lid rises.
   root.userData.flatPickup = true;
   root.userData.pickupKind = "luminous-ward";
-  const blade = reaperSickle();
+  const disk = sunMedallion();
   const halo = mesh(
-    new THREE.TorusGeometry(0.049, 0.009, 5, 12),
+    new THREE.TorusGeometry(0.18, 0.025, 5, 24),
     new THREE.MeshBasicMaterial({
-      color: 0xff9e49,
+      color: 0xffda71,
       transparent: true,
       opacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
-    "Sickle glint",
+    "Sun glint",
   );
-  halo.position.set(0.235, 0.589, 0.145);
+  halo.position.set(0, 0.73, 0.145);
   halo.userData.vfxOnly = true;
   const light = createPickupPointLight(
-    "Sickle pickup light",
-    0xff9c56,
+    "Sun pickup light",
+    0xffc656,
     LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
     6.4,
     2,
     0.78,
   );
   const pickup = new THREE.Object3D();
-  pickup.name = "Sickle pickup anchor";
+  pickup.name = "Sun pickup anchor";
   pickup.position.y = 0.67;
-  root.add(blade, halo, light, pickup);
+  root.add(disk, halo, light, pickup);
   root.userData.sculptRuntime = {
     rootMotionNode: root,
     sockets: { pickup, glow: halo },
     colliders: [{ type: "sphere", radius: 0.74, offset: [0, 0.67, 0], isTrigger: true }],
-    destructionGroups: { blade },
+    destructionGroups: { disk },
   };
   return root;
 }

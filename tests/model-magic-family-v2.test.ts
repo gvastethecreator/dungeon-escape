@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { createRoomProp } from "../src/world/RoomPropFactory";
 import {
-  createSicklePickup,
+  createSunMedallion,
   createResolveFlask,
   createTimeFreezeRelic,
 } from "../src/world/ItemFactory";
@@ -275,15 +275,15 @@ describe("image-sculpted magic family v2", () => {
     expect(relic.userData.sculptRuntime.destructionGroups.frame).toBeDefined();
   });
 
-  test("sickle presents its hooked edge and stays inside the relic render budget", () => {
-    const pickup = createSicklePickup();
-    const blade = pickup.getObjectByName("Reaper's sickle") as THREE.Mesh;
-    const size = boundsSize(blade);
+  test("sun medallion presents its rays and stays inside the relic render budget", () => {
+    const pickup = createSunMedallion();
+    const disk = pickup.getObjectByName("Sun medallion") as THREE.Mesh;
+    const size = boundsSize(disk);
     expect(size.y).toBeGreaterThan(1.4);
     expect(size.x).toBeGreaterThan(0.9);
     expect(size.z).toBeLessThan(0.3);
-    expect(blade.geometry.getAttribute("color").count).toBe(
-      blade.geometry.getAttribute("position").count,
+    expect(disk.geometry.getAttribute("color").count).toBe(
+      disk.geometry.getAttribute("position").count,
     );
     expect(materialCount(pickup)).toBeLessThanOrEqual(2);
     expect(triangleCount(pickup)).toBeLessThanOrEqual(2_800);

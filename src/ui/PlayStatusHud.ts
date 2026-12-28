@@ -85,7 +85,7 @@ export class PlayStatusHud {
       elements: ports.luminousWard,
       shell,
       shellDatasetKey: "luminousWard",
-      ariaRemaining: "sickle remaining",
+      ariaRemaining: "sun blessing remaining",
     });
     this.annihilationPulse = new TimedStatusChip({
       elements: ports.annihilationPulse,
