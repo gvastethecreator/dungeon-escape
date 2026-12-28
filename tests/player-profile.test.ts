@@ -6,12 +6,12 @@ import {
   createPlayerProfile,
   isBiomeUnlocked,
   markPlayerRunCompleted,
+  loadCampaignPlayer,
   readPlayerProfile,
   savePlayerIdentity,
   updatePlayerIdentity,
   writePlayerProfile,
 } from "../src/game/PlayerProfile";
-import { randomPortraitIndex } from "../src/leaderboard/portraits";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 
 function memoryStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
@@ -34,8 +34,8 @@ describe("persistent player profile and ordered campaign", () => {
     });
     try {
       expect(readPlayerProfile()).toBeNull();
-      expect(writePlayerProfile(createPlayerProfile("Runner", 0)!)).toBe(false);
-      expect(savePlayerIdentity(null, "Runner", 0)).toEqual({
+      expect(writePlayerProfile(createPlayerProfile("Runner")!)).toBe(false);
+      expect(savePlayerIdentity(null, "Runner")).toEqual({
         ok: false,
         reason: "storage-blocked",
       });
@@ -45,15 +45,20 @@ describe("persistent player profile and ordered campaign", () => {
     }
   });
 
-  test("selects a bounded random avatar for a fresh profile draft", () => {
-    expect(randomPortraitIndex(() => 0)).toBe(0);
-    expect(randomPortraitIndex(() => 0.5)).toBe(36);
-    expect(randomPortraitIndex(() => 0.999999)).toBe(71);
-    expect(randomPortraitIndex(() => Number.NaN)).toBe(0);
+  test("preserves unsigned progress and recognizes pre-profile Hall names", () => {
+    const storage = memoryStorage();
+    const player = loadCampaignPlayer(storage);
+    expect(player.name).toBe("");
+    const cleared = completeCampaignBiome(player, "ancient");
+    expect(writePlayerProfile(cleared, storage)).toBe(true);
+    expect(loadCampaignPlayer(storage)).toEqual(cleared);
+    storage.removeItem(PLAYER_PROFILE_KEY);
+    storage.setItem("dungeon-escape:leaderboard-name", "  Inés ");
+    expect(loadCampaignPlayer(storage).name).toBe("Inés");
   });
 
   test("starts at Ancient and unlocks exactly one next biome per clear", () => {
-    const profile = createPlayerProfile("Cristian", 4, 100);
+    const profile = createPlayerProfile("Cristian", 100);
     expect(profile).not.toBeNull();
     expect(profile!.hasCompletedRun).toBe(false);
     expect(isBiomeUnlocked(profile!, "ancient")).toBe(true);
@@ -74,7 +79,7 @@ describe("persistent player profile and ordered campaign", () => {
   });
 
   test("records the first finished game once and keeps older cleared profiles compatible", () => {
-    const profile = createPlayerProfile("Runner", 2, 100)!;
+    const profile = createPlayerProfile("Runner", 100)!;
     const completed = markPlayerRunCompleted(profile, 200);
     expect(completed.hasCompletedRun).toBe(true);
     expect(completed.updatedAt).toBe(200);
@@ -95,23 +100,23 @@ describe("persistent player profile and ordered campaign", () => {
     expect(readPlayerProfile(storage)?.hasCompletedRun).toBe(true);
   });
 
-  test("round-trips profile, avatar, and campaign clears through browser storage", () => {
+  test("round-trips name and campaign clears through browser storage", () => {
     const storage = memoryStorage();
-    const initial = createPlayerProfile("Ada", 7, 100)!;
+    const initial = createPlayerProfile("Ada", 100)!;
     const progressed = completeCampaignBiome(initial, "ancient", 200);
     expect(writePlayerProfile(progressed, storage)).toBe(true);
     expect(readPlayerProfile(storage)).toEqual(progressed);
 
-    const renamed = updatePlayerIdentity(progressed, "Ada Prime", 9, 300);
+    const renamed = updatePlayerIdentity(progressed, "Ada Prime", 300);
     expect(renamed?.clears).toEqual({ ancient: 1 });
     expect(renamed?.highestUnlockedRank).toBe(1);
-    expect(renamed?.avatarIndex).toBe(9);
+    expect(renamed?.name).toBe("Ada Prime");
   });
 
-  test("rejects invalid names, avatars, and corrupt progress without throwing", () => {
+  test("rejects invalid names and corrupt progress without throwing", () => {
     const storage = memoryStorage();
-    expect(createPlayerProfile("", 0)).toBeNull();
-    expect(createPlayerProfile("Valid", 999)).toBeNull();
+    expect(createPlayerProfile("")).toBeNull();
+    expect(createPlayerProfile("!Invalid")).toBeNull();
     storage.setItem(
       PLAYER_PROFILE_KEY,
       JSON.stringify({
@@ -128,47 +133,46 @@ describe("persistent player profile and ordered campaign", () => {
 
   test("welcome shell reads PlayerProfile instead of a private parser", async () => {
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
-    expect(shell).toContain("readPlayerProfile");
+    expect(shell).toContain("loadCampaignPlayer");
     expect(shell).not.toContain("blackflag.dungeon.player.v1");
   });
 
   test("profile name unlock grants every campaign biome on create and rename", () => {
-    const unlocked = createPlayerProfile("Unlock", 1, 100);
+    const unlocked = createPlayerProfile("Unlock", 100);
     expect(unlocked).not.toBeNull();
     expect(unlocked!.highestUnlockedRank).toBe(listBiomeIds().length - 1);
     expect(isBiomeUnlocked(unlocked!, "ancient")).toBe(true);
     expect(isBiomeUnlocked(unlocked!, "backrooms")).toBe(true);
 
-    const locked = createPlayerProfile("Runner", 2, 100)!;
+    const locked = createPlayerProfile("Runner", 100)!;
     expect(isBiomeUnlocked(locked, "molten")).toBe(false);
-    const renamed = updatePlayerIdentity(locked, "unlock", 2, 200);
+    const renamed = updatePlayerIdentity(locked, "unlock", 200);
     expect(renamed?.highestUnlockedRank).toBe(listBiomeIds().length - 1);
     expect(isBiomeUnlocked(renamed!, "backrooms")).toBe(true);
     // Renaming away from the cheat keeps the granted unlocks.
-    const kept = updatePlayerIdentity(renamed!, "Runner", 2, 300);
+    const kept = updatePlayerIdentity(renamed!, "Runner", 300);
     expect(kept?.highestUnlockedRank).toBe(listBiomeIds().length - 1);
   });
 });
 
 test("identity save preserves campaign and leaves stored state intact after rejection", () => {
   const storage = memoryStorage();
-  const original = completeCampaignBiome(createPlayerProfile("Runner", 2, 100)!, "ancient", 200);
-  const saved = savePlayerIdentity(original, "Renamed", 4, storage);
+  const original = completeCampaignBiome(createPlayerProfile("Runner", 100)!, "ancient", 200);
+  const saved = savePlayerIdentity(original, "Renamed", storage);
   expect(saved.ok).toBe(true);
   expect(readPlayerProfile(storage)).toMatchObject({
     name: "Renamed",
-    avatarIndex: 4,
     clears: { ancient: 1 },
     highestUnlockedRank: 1,
   });
   const before = storage.getItem(PLAYER_PROFILE_KEY);
-  expect(savePlayerIdentity(original, "", 4, storage)).toEqual({
+  expect(savePlayerIdentity(original, "", storage)).toEqual({
     ok: false,
     reason: "invalid-identity",
   });
   expect(storage.getItem(PLAYER_PROFILE_KEY)).toBe(before);
   expect(
-    savePlayerIdentity(original, "Valid", 4, {
+    savePlayerIdentity(original, "Valid", {
       ...memoryStorage(),
       setItem() {
         throw new Error("storage denied");

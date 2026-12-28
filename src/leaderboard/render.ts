@@ -1,10 +1,11 @@
+import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
 import { expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
-import { frameForRank, portraitForIndex, portraitForName } from "./portraits";
 
 export interface WelcomeLeaderboardRenderOptions {
   readonly list: HTMLOListElement;
+  readonly playerName?: string;
   readonly entries: readonly LeaderboardEntry[];
   readonly playerBiomeStars: PlayerBiomeStars;
   readonly onPlaySeed: (entry: LeaderboardEntry) => void;
@@ -22,11 +23,6 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
   >();
 
   for (const entry of entries) {
-    const portrait =
-      entry.portraitIndex !== undefined && entry.portraitIndex !== null
-        ? portraitForIndex(entry.portraitIndex)
-        : portraitForName(entry.playerName);
-    const frame = frameForRank(entry.rank);
     let summary = starSummaries.get(entry.playerName);
     if (!summary) {
       const playerStars = playerBiomeStars[entry.playerName] ?? {};
@@ -41,53 +37,31 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     }
     const { tokens: starTokens, counts } = summary;
     const item = document.createElement("li");
-    const face = document.createElement("div");
-    const portraitImg = document.createElement("img");
-    const frameImg = document.createElement("img");
     const rank = document.createElement("span");
-    const body = document.createElement("div");
-    const top = document.createElement("div");
     const nameBlock = document.createElement("div");
     const name = document.createElement("span");
     const stars = document.createElement("div");
     const score = document.createElement("span");
-    const meta = document.createElement("div");
     const time = document.createElement("span");
     const biome = document.createElement("span");
     const seed = document.createElement("button");
 
-    item.className = `leaderboard-entry is-${frame.kind}`;
-    face.className = `leaderboard-face is-${frame.kind}`;
-    portraitImg.className = "leaderboard-portrait";
-    frameImg.className = "leaderboard-frame";
+    item.className = "leaderboard-entry";
+    if (entry.playerName === options.playerName) item.classList.add("is-player");
     rank.className = "leaderboard-rank";
-    body.className = "leaderboard-body";
-    top.className = "leaderboard-top";
     nameBlock.className = "leaderboard-name-block";
     name.className = "leaderboard-name";
     stars.className = "leaderboard-stars";
     score.className = "leaderboard-score";
-    meta.className = "leaderboard-meta";
     time.className = "leaderboard-time";
     biome.className = "leaderboard-biome";
     seed.className = "leaderboard-seed";
     seed.type = "button";
 
-    portraitImg.src = portrait.src;
-    portraitImg.alt = "";
-    portraitImg.decoding = "async";
-    portraitImg.loading = "lazy";
-    portraitImg.draggable = false;
-    frameImg.src = frame.src;
-    frameImg.alt = "";
-    frameImg.decoding = "async";
-    frameImg.loading = "lazy";
-    frameImg.draggable = false;
-    frameImg.setAttribute("aria-hidden", "true");
     rank.textContent = String(entry.rank);
     rank.setAttribute("aria-label", `Rank ${entry.rank}`);
     name.textContent = entry.playerName;
-    name.title = `${entry.biome} · ${entry.difficulty}`;
+    name.title = `${entry.playerName} · ${entry.biome} · ${entry.difficulty}`;
     if (starTokens.length > 0) {
       stars.title = counts;
       stars.setAttribute("aria-label", `Biome stars: ${counts}`);
@@ -117,12 +91,8 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
       onPlaySeed(entry);
     });
 
-    face.append(portraitImg, frameImg, rank);
     nameBlock.append(name, stars);
-    top.append(nameBlock, score);
-    meta.append(time, biome, seed);
-    body.append(top, meta);
-    item.append(face, body);
+    item.append(rank, nameBlock, biome, time, seed, score);
     fragment.append(item);
   }
 

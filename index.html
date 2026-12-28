@@ -116,22 +116,12 @@
             <div class="welcome-card">
               <div id="welcome-home" class="welcome-home">
                 <i class="relic-crest" aria-hidden="true"></i>
-                <button id="welcome-profile-edit" type="button" class="welcome-player">
-                  <span class="welcome-player__portrait">
-                    <img
-                      id="welcome-player-avatar"
-                      src="/assets/ui/portraits/candlebat.webp"
-                      alt=""
-                      width="88"
-                      height="88"
-                    />
-                  </span>
+                <button id="welcome-profile-edit" type="button" class="welcome-player" hidden>
                   <span class="welcome-player__details">
                     <small>PLAYER</small>
-                    <strong id="welcome-player-name">Wanderer</strong>
-                    <span class="welcome-player__class">WANDERER · CAMPAIGN</span>
+                    <strong id="welcome-player-name"></strong>
                   </span>
-                  <span class="welcome-player__edit">EDIT PROFILE</span>
+                  <span class="welcome-player__edit">CHANGE NAME</span>
                 </button>
                 <section id="welcome-save" class="welcome-save" aria-label="Saved descent" hidden>
                   <div class="welcome-save__heading">
@@ -193,26 +183,10 @@
                     <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
                   <div>
-                    <h2 id="welcome-profile-title">Your adventurer</h2>
+                    <h2 id="welcome-profile-title">Change name</h2>
                   </div>
                 </header>
                 <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
-                  <button
-                    id="welcome-profile-avatar"
-                    type="button"
-                    class="welcome-profile__avatar"
-                    aria-label="Change avatar"
-                    title="Change avatar"
-                  >
-                    <img
-                      id="welcome-profile-avatar-image"
-                      src="/assets/ui/portraits/candlebat.webp"
-                      alt=""
-                      width="96"
-                      height="96"
-                    />
-                    <span>Change avatar</span>
-                  </button>
                   <label class="welcome-profile__name">
                     <span>Name</span>
                     <input
@@ -233,7 +207,7 @@
                     type="submit"
                     class="welcome-menu__item welcome-menu__item--primary"
                   >
-                    START NEW GAME
+                    SAVE NAME
                   </button>
                 </form>
               </div>
@@ -1531,34 +1505,6 @@
           </dl>
           <p id="end-leaderboard-note" class="end-leaderboard-note" hidden role="status"></p>
           <form id="end-leaderboard-form" class="end-leaderboard-form" hidden>
-            <div class="end-leaderboard-preview">
-              <div
-                id="leaderboard-portrait-preview-face"
-                class="end-leaderboard-preview__face leaderboard-face is-wood"
-                role="button"
-                tabindex="0"
-                title="Click to change portrait"
-                aria-label="Click to change portrait"
-              >
-                <img
-                  id="leaderboard-portrait-preview"
-                  class="leaderboard-portrait"
-                  src="/assets/ui/portraits/candlebat.webp"
-                  alt=""
-                  width="64"
-                  height="64"
-                  decoding="async"
-                />
-                <img
-                  class="leaderboard-frame"
-                  src="/assets/ui/portraits/frames/frame-wood.webp"
-                  alt=""
-                  width="72"
-                  height="72"
-                  decoding="async"
-                />
-              </div>
-            </div>
             <label for="leaderboard-name">Name for the hall</label>
             <div class="end-leaderboard-form__row">
               <input

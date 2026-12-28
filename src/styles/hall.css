@@ -1,0 +1,80 @@
+.leaderboard-list .leaderboard-entry {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 155px 95px 160px 105px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px 0 4px;
+  min-height: 50px;
+  border-bottom: 1px solid #49382d;
+  text-align: left;
+  font-size: 18px;
+}
+
+.leaderboard-entry.is-player {
+  background: linear-gradient(90deg, #bd794334, #bd794309);
+  box-shadow: inset 3px 0 var(--gold);
+}
+
+.leaderboard-rank {
+  border-right: 1px solid #59402b;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.leaderboard-entry:first-child :is(.leaderboard-name, .leaderboard-rank),
+.leaderboard-score {
+  color: var(--gold);
+}
+
+.leaderboard-entry:nth-child(2) .leaderboard-rank {
+  color: #e0dad3;
+}
+
+.leaderboard-entry:nth-child(3) .leaderboard-rank {
+  color: #d49066;
+}
+
+.leaderboard-name-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.leaderboard-name {
+  flex: none;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 21px;
+}
+
+.leaderboard-name,
+.leaderboard-stars,
+.leaderboard-seed,
+.leaderboard-biome {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.leaderboard-stars {
+  font-size: 15px;
+}
+
+.leaderboard-score {
+  text-align: right;
+  font-size: 20px;
+}
+
+.leaderboard-seed,
+.leaderboard-time,
+.leaderboard-biome {
+  color: var(--quiet);
+  font-size: 16px;
+}
+
+.welcome-leaderboard .leaderboard-seed {
+  min-width: 0;
+  font-size: 15px;
+  text-align: left;
+}

@@ -1,11 +1,10 @@
 import { audio } from "./audio/sessionAudio";
-import { portraitForIndex, randomPortraitIndex } from "./leaderboard/portraits";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
 import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
-import { readPlayerProfile, savePlayerIdentity } from "./game/PlayerProfile";
+import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
@@ -13,7 +12,6 @@ import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
 import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { setShellInteraction } from "./ui/ShellInteraction";
-import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
@@ -76,9 +74,7 @@ const hallToggle = element<HTMLButtonElement>("welcome-hall-toggle");
 const welcomeProfileForm = element<HTMLFormElement>("welcome-profile-form");
 const profileName = element<HTMLInputElement>("welcome-profile-name");
 const profileStatus = element<HTMLElement>("welcome-profile-status");
-const profileAvatar = element<HTMLImageElement>("welcome-profile-avatar-image");
 const profileBack = element<HTMLButtonElement>("welcome-profile-back");
-const profileSubmit = element<HTMLButtonElement>("welcome-profile-submit");
 const continueButton = element<HTMLButtonElement>("welcome-continue");
 const boot = element<HTMLElement>("boot-screen");
 const bootFill = element<HTMLElement>("boot-fill");
@@ -91,21 +87,6 @@ lightThreshold(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
-let avatarDraft = randomPortraitIndex();
-const profileAvatarControl = new ProfileAvatarControl(
-  element<HTMLButtonElement>("welcome-profile-avatar"),
-  profileAvatar,
-  (index) => {
-    avatarDraft = index;
-  },
-  shellEvents.signal,
-);
-
-function readShellProfile(): { name: string; avatarIndex: number } | null {
-  const profile = readPlayerProfile();
-  return profile ? { name: profile.name, avatarIndex: profile.avatarIndex } : null;
-}
-
 function showHome(): void {
   welcomeHome.hidden = false;
   welcomeProfile.hidden = true;
@@ -113,21 +94,14 @@ function showHome(): void {
   welcomeContent.classList.add("is-ranked");
 }
 
-function showProfile(required: boolean): void {
-  const profile = readShellProfile();
-  if (profile) {
-    profileName.value = profile.name;
-    avatarDraft = profile.avatarIndex;
-    profileAvatarControl.setIndex(avatarDraft);
-  }
+function showProfile(): void {
+  profileName.value = loadCampaignPlayer().name;
   profileStatus.textContent = "";
   profileName.removeAttribute("aria-invalid");
   welcomeHome.hidden = true;
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
-  profileBack.hidden = required;
-  profileSubmit.textContent = required ? "START NEW GAME" : "SAVE CHANGES";
   window.requestAnimationFrame(() => profileName.focus());
 }
 
@@ -143,6 +117,7 @@ async function refreshLeaderboard(): Promise<void> {
     renderWelcomeLeaderboard({
       list: leaderboardList,
       entries: response.entries,
+      playerName: loadCampaignPlayer().name,
       playerBiomeStars: response.playerBiomeStars ?? {},
       onPlaySeed: (entry) => {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
@@ -179,19 +154,10 @@ async function refreshLeaderboard(): Promise<void> {
 }
 
 function hydrateWelcome(): void {
-  const profile = readShellProfile();
-  if (profile) {
-    avatarDraft = profile.avatarIndex;
-    profileName.value = profile.name;
-    element<HTMLElement>("welcome-player-name").textContent = profile.name;
-    element<HTMLImageElement>("welcome-player-avatar").src = portraitForIndex(
-      profile.avatarIndex,
-    ).src;
-    showHome();
-  } else {
-    showProfile(true);
-  }
-  profileAvatarControl.setIndex(avatarDraft);
+  const { name } = loadCampaignPlayer();
+  element<HTMLElement>("welcome-player-name").textContent = name;
+  element<HTMLButtonElement>("welcome-profile-edit").hidden = !name;
+  showHome();
 
   let savedMapNotice = "";
   const save = readLocalRunSave(undefined, (notice) => {
@@ -279,25 +245,23 @@ function bindRouteButton(id: string): void {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (id === "welcome-new") {
-        const player = readPlayerProfile();
-        if (player) {
-          audio.setMusicTrack("biome-select");
-          shellSound("metal");
+        const player = loadCampaignPlayer();
+        audio.setMusicTrack("biome-select");
+        shellSound("metal");
 
-          // Warm the world modules while choosing a biome, without starting the engine.
-          void import("./world/DungeonWorld").catch(() => undefined);
-          void import("./undercroft/Undercroft").catch(() => undefined);
-          const grid = element("biome-picker-grid");
-          renderBiomePicker(grid, player, (biome) => {
-            shellSound("select");
-            void loadRuntime({ type: "descent", biome });
-          });
-          welcomeHome.hidden = true;
-          welcomeLeaderboard.hidden = true;
-          picker.hidden = false;
-          grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
-          return;
-        }
+        // Warm the world modules while choosing a biome, without starting the engine.
+        void import("./world/DungeonWorld").catch(() => undefined);
+        void import("./undercroft/Undercroft").catch(() => undefined);
+        const grid = element("biome-picker-grid");
+        renderBiomePicker(grid, player, (biome) => {
+          shellSound("select");
+          void loadRuntime({ type: "descent", biome });
+        });
+        welcomeHome.hidden = true;
+        welcomeLeaderboard.hidden = true;
+        picker.hidden = false;
+        grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+        return;
       }
       void loadRuntime({ type: "click", targetId: id });
     },
@@ -315,12 +279,12 @@ element<HTMLButtonElement>("welcome-profile-edit").addEventListener(
   "click",
   () => {
     shellSound("metal");
-    showProfile(false);
+    showProfile();
   },
   { signal: shellEvents.signal },
 );
 function cancelProfile(): void {
-  if (runtimeStarted || profileBack.hidden) return;
+  if (runtimeStarted) return;
   shellSound("back");
   showHome();
   element<HTMLButtonElement>("welcome-profile-edit").focus();
@@ -347,25 +311,16 @@ welcomeProfileForm.addEventListener(
       return;
     }
     profileName.removeAttribute("aria-invalid");
-    const currentProfile = readPlayerProfile();
-    if (currentProfile) {
-      const result = savePlayerIdentity(currentProfile, profileName.value, avatarDraft);
-      if (!result.ok) {
-        profileStatus.textContent =
-          "This browser blocked saving. Check storage access and try again.";
-        return;
-      }
-      shellSound("select");
-      hydrateWelcome();
-      status.textContent = "Player saved.";
-      element<HTMLButtonElement>("welcome-profile-edit").focus();
+    const result = savePlayerIdentity(loadCampaignPlayer(), profileName.value);
+    if (!result.ok) {
+      profileStatus.textContent =
+        "This browser blocked saving. Check storage access and try again.";
       return;
     }
-    void loadRuntime({
-      type: "profile-submit",
-      profileName: profileName.value,
-      avatarIndex: avatarDraft,
-    });
+    shellSound("select");
+    hydrateWelcome();
+    status.textContent = "Name saved.";
+    element<HTMLButtonElement>("welcome-profile-edit").focus();
   },
   { signal: shellEvents.signal },
 );

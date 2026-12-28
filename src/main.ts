@@ -116,7 +116,6 @@ import {
 } from "./game/PlayStepPresentation";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { setShellInteraction } from "./ui/ShellInteraction";
-import { ProfileAvatarControl } from "./ui/ProfileAvatarControl";
 
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
@@ -184,23 +183,13 @@ import {
   completeCampaignBiome,
   isBiomeUnlocked,
   markPlayerRunCompleted,
-  readPlayerProfile,
+  loadCampaignPlayer,
   writePlayerProfile,
-  type PlayerProfile,
 } from "./game/PlayerProfile";
 import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard } from "./leaderboard/render";
 import { createRunEndScreen } from "./ui/RunEndScreen";
-import {
-  normalizePlayerName,
-  type LeaderboardEntry,
-  type PlayerBiomeStars,
-} from "./leaderboard/contract";
-import {
-  portraitForIndex,
-  portraitIndexForName,
-  randomPortraitIndex,
-} from "./leaderboard/portraits";
+import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
 import {
   biomeCampaignFloorCount,
   biomeCampaignParams,
@@ -527,17 +516,7 @@ window.addEventListener(
 const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
-const LAST_LEADERBOARD_NAME_KEY = "dungeon-escape:leaderboard-name";
-let playerProfile: PlayerProfile | null = readPlayerProfile();
-let profileAvatarDraft = playerProfile?.avatarIndex ?? 0;
-const profileAvatarControl = new ProfileAvatarControl(
-  elements.welcomeProfileAvatar,
-  elements.welcomeProfileAvatarImage,
-  (index) => {
-    profileAvatarDraft = index;
-    playCue("mode");
-  },
-);
+let playerProfile = loadCampaignPlayer();
 let leaderboardLoadSequence = 0;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
@@ -846,16 +825,12 @@ function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
 }
 
 function syncPlayerProfileUi(): void {
-  if (!playerProfile) return;
-  const portrait = portraitForIndex(playerProfile.avatarIndex);
+  elements.welcomeProfileEdit.hidden = !playerProfile.name;
   elements.welcomePlayerName.textContent = playerProfile.name;
-  elements.welcomePlayerAvatar.src = portrait.src;
-  elements.welcomePlayerAvatar.alt = "";
-  profileAvatarControl.setIndex(playerProfile.avatarIndex);
 }
 
-function persistPlayerIdentity(nameInput: unknown, avatarIndex: number): boolean {
-  const result = savePlayerIdentity(playerProfile, nameInput, avatarIndex);
+function persistPlayerIdentity(nameInput: unknown): boolean {
+  const result = savePlayerIdentity(playerProfile, nameInput);
   elements.welcomeProfileName.removeAttribute("aria-invalid");
   if (!result.ok) {
     const invalid = result.reason === "invalid-identity";
@@ -865,14 +840,7 @@ function persistPlayerIdentity(nameInput: unknown, avatarIndex: number): boolean
       : "This browser blocked saving. Check storage access and try again.";
     return false;
   }
-  const nextProfile = result.profile;
-  playerProfile = nextProfile;
-  profileAvatarDraft = nextProfile.avatarIndex;
-  try {
-    localStorage.setItem(LAST_LEADERBOARD_NAME_KEY, nextProfile.name);
-  } catch {
-    // The profile write succeeded; this legacy key is optional.
-  }
+  playerProfile = result.profile;
   syncPlayerProfileUi();
   syncWelcomeArt();
   renderBiomePicker();
@@ -887,7 +855,7 @@ function syncWelcomeLeaderboardVisibility(): boolean {
 }
 
 function recordPlayerRunCompleted(): void {
-  if (!playerProfile || playerProfile.hasCompletedRun) return;
+  if (playerProfile.hasCompletedRun) return;
   const completedProfile = markPlayerRunCompleted(playerProfile);
   playerProfile = completedProfile;
   writePlayerProfile(completedProfile);
@@ -895,7 +863,6 @@ function recordPlayerRunCompleted(): void {
 
 /** Unlock and count a biome as soon as its last gate is crossed. */
 function recordCampaignBiomeClear(biomeId: BiomeId): void {
-  if (!playerProfile) return;
   const nextProfile = completeCampaignBiome(playerProfile, biomeId);
   if (nextProfile === playerProfile) return;
   playerProfile = nextProfile;
@@ -904,27 +871,13 @@ function recordCampaignBiomeClear(biomeId: BiomeId): void {
   renderBiomePicker();
 }
 
-function showPlayerProfileEditor(required = playerProfile === null): void {
-  const legacyName = storedLeaderboardName() ?? "";
-  const draftName = playerProfile?.name ?? legacyName;
-  profileAvatarDraft =
-    playerProfile?.avatarIndex ??
-    (required
-      ? randomPortraitIndex()
-      : draftName
-        ? portraitIndexForName(draftName)
-        : profileAvatarDraft);
+function showPlayerProfileEditor(): void {
   elements.welcomeHome.hidden = true;
   elements.welcomeBiomePicker.hidden = true;
   elements.welcomeProfile.hidden = false;
-  elements.welcomeProfileBack.hidden = required;
-  elements.welcomeProfileSubmit.textContent = required ? "START NEW GAME" : "SAVE CHANGES";
-  elements.welcomeProfileName.value = draftName;
+  elements.welcomeProfileName.value = playerProfile.name;
   elements.welcomeProfileName.removeAttribute("aria-invalid");
-  elements.welcomeProfileStatus.textContent = required
-    ? "Your player and unlocked levels are saved in this browser."
-    : "Name, avatar, and unlocked levels stay together.";
-  profileAvatarControl.setIndex(profileAvatarDraft);
+  elements.welcomeProfileStatus.textContent = "";
   syncWelcomeLeaderboardVisibility();
   window.requestAnimationFrame(() => elements.welcomeProfileName.focus());
 }
@@ -934,12 +887,7 @@ function focusWelcomeEntry(): void {
     elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     return;
   }
-  (playerProfile
-    ? continueDomainState
-      ? elements.welcomeContinue
-      : elements.welcomeNew
-    : elements.welcomeProfileName
-  ).focus({
+  (continueDomainState ? elements.welcomeContinue : elements.welcomeNew).focus({
     preventScroll: true,
   });
 }
@@ -980,10 +928,6 @@ function setWelcomeOpen(open: boolean): void {
 }
 
 function showWelcomeHome(): void {
-  if (!playerProfile) {
-    showPlayerProfileEditor(true);
-    return;
-  }
   syncPlayerProfileUi();
   elements.welcomeHome.hidden = false;
   elements.welcomeProfile.hidden = true;
@@ -992,17 +936,8 @@ function showWelcomeHome(): void {
   syncWelcomeMusic();
 }
 
-function storedLeaderboardName(): string | null {
-  if (playerProfile) return playerProfile.name;
-  try {
-    return normalizePlayerName(localStorage.getItem(LAST_LEADERBOARD_NAME_KEY) ?? "");
-  } catch {
-    return null;
-  }
-}
-
 function syncWelcomeArt(): void {
-  const biomeId = mainScreenBiomeForPlayer(storedLeaderboardName(), playerBiomeStars);
+  const biomeId = mainScreenBiomeForPlayer(playerProfile.name || null, playerBiomeStars);
   const src = biomeScreenArtSrc(biomeId, "main");
   if (
     elements.welcomeArt.dataset.biomeId === biomeId &&
@@ -1021,15 +956,10 @@ function syncWelcomeArt(): void {
 }
 
 function renderBiomePicker(): void {
-  if (playerProfile)
-    fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
+  fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
 }
 
 function showBiomePicker(): void {
-  if (!playerProfile) {
-    showPlayerProfileEditor(true);
-    return;
-  }
   renderBiomePicker();
   elements.welcomeHome.hidden = true;
   elements.welcomeProfile.hidden = true;
@@ -1043,7 +973,7 @@ function showBiomePicker(): void {
 }
 
 function startNewGameWithBiome(biomeId: BiomeId): void {
-  if (!playerProfile || !isBiomeUnlocked(playerProfile, biomeId)) return;
+  if (!isBiomeUnlocked(playerProfile, biomeId)) return;
   if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
   document.body.dataset.biomeId = biomeId;
   forcedPlayMoodId = biomeId;
@@ -1376,7 +1306,6 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = 
   controller,
   playRuntime,
   visualQa: launchConfig.visualQa.enabled,
-  nameStorageKey: LAST_LEADERBOARD_NAME_KEY,
   run: {
     get dungeon() {
       return dungeon;
@@ -1408,7 +1337,6 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = 
       playerProfile = next;
     },
   },
-  storedName: storedLeaderboardName,
   setMusicBed,
   setActiveBiomeMusic,
   canEnablePlayController,
@@ -1423,6 +1351,7 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = 
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({
     list: elements.leaderboardList,
+    playerName: playerProfile.name,
     entries,
     playerBiomeStars,
     onPlaySeed: (entry) => {
@@ -1711,7 +1640,7 @@ function showRunHint() {
   // Start the full reading time once the map has cleared and input is available.
   if (elements.shell.dataset.runIntroInputGate === "true") return;
   let first = false;
-  if (playerProfile && !playerProfile.hasCompletedRun) {
+  if (!playerProfile.hasCompletedRun) {
     try {
       const key = "dungeon-escape:movement-hint";
       first = !localStorage.getItem(key);
@@ -3234,7 +3163,7 @@ elements.welcomeHallToggle.addEventListener("click", () => {
   syncWelcomeMusic();
 });
 elements.welcomeProfileEdit.addEventListener("click", () => {
-  showPlayerProfileEditor(false);
+  showPlayerProfileEditor();
 });
 elements.welcomeProfileBack.addEventListener("click", () => {
   showWelcomeHome();
@@ -3246,19 +3175,12 @@ elements.welcomeProfileName.addEventListener("input", () => {
 });
 elements.welcomeProfileForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const startingNewGame = playerProfile === null;
-  if (!persistPlayerIdentity(elements.welcomeProfileName.value, profileAvatarDraft)) {
+  if (!persistPlayerIdentity(elements.welcomeProfileName.value)) {
     elements.welcomeProfileName.focus();
     return;
   }
-  if (startingNewGame) {
-    void audio.unlock();
-    showBiomePicker();
-  } else {
-    elements.welcomeProfileStatus.textContent = "Player saved.";
-    showWelcomeHome();
-    window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
-  }
+  showWelcomeHome();
+  window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
 });
 elements.biomePickerBack.addEventListener("click", () => {
   showWelcomeHome();
@@ -4476,13 +4398,6 @@ function consumeShellIntent(): void {
   if (!intent) return;
   if (intent.type === "descent") {
     startNewGameWithBiome(intent.biome);
-    return;
-  }
-  if (intent.type === "profile-submit") {
-    profileAvatarDraft = intent.avatarIndex;
-    elements.welcomeProfileName.value = intent.profileName;
-    profileAvatarControl.setIndex(profileAvatarDraft);
-    elements.welcomeProfileForm.requestSubmit();
     return;
   }
   if (intent.type === "leaderboard-seed") {

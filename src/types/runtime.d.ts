@@ -11,8 +11,7 @@ declare global {
     __DUNGEON_SHELL_INTENT__?:
       | { type: "descent"; biome: import("../systems/BiomeIdentity").BiomeId }
       | { type: "click"; targetId: string }
-      | { type: "leaderboard-seed"; seed: string; biome: string }
-      | { type: "profile-submit"; profileName: string; avatarIndex: number };
+      | { type: "leaderboard-seed"; seed: string; biome: string };
     __BLACK_FLAG_DUNGEON_ENGINE__: DungeonEngineApi;
     __BLACK_FLAG_PROTOTYPE__: DungeonEngineApi;
     __THREE_GAME_DIAGNOSTICS__: {

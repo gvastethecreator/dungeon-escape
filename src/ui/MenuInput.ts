@@ -33,10 +33,6 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     current.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
-  if (horizontal && current?.id === "welcome-profile-avatar") {
-    current.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: horizontal < 0 }));
-    return;
-  }
   if (horizontal && current?.hasAttribute("data-settings-page")) {
     const pages = targets.filter((node) => node.hasAttribute("data-settings-page"));
     const next = pages[(pages.indexOf(current) + horizontal + pages.length) % pages.length];

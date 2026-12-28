@@ -19,11 +19,6 @@ import {
   normalizePlayerName,
   type LeaderboardSubmissionInput,
 } from "../leaderboard/contract";
-import {
-  LEADERBOARD_PORTRAIT_COUNT,
-  portraitForIndex,
-  portraitIndexForName,
-} from "../leaderboard/portraits";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -39,8 +34,6 @@ export interface RunEndScreenPorts {
   controller: Pick<FirstPersonController, "setEnabled" | "releasePointerLock" | "getState">;
   playRuntime: { state(): Readonly<PlayRuntimeState>; snapshot(): PlayRuntimeSnapshot };
   visualQa: boolean;
-  /** Local storage key of the last player name. */
-  nameStorageKey: string;
   /** Live view of the run. */
   run: {
     readonly dungeon: DungeonData | null;
@@ -52,8 +45,7 @@ export interface RunEndScreenPorts {
     /** Enemy density 0..1, which the score uses. */
     readonly difficulty: number;
   };
-  profile: { current: PlayerProfile | null };
-  storedName: () => string | null;
+  profile: { current: PlayerProfile };
   setMusicBed: (track: MusicTrack | null) => void;
   setActiveBiomeMusic: () => void;
   canEnablePlayController: () => boolean;
@@ -75,36 +67,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   let campaignClearRecordedForRun = false;
   let pendingLeaderboardSubmission: Omit<LeaderboardSubmissionInput, "playerName"> | null = null;
   let leaderboardSubmissionPending = false;
-
-  let currentSelectedPortraitIndex: number | null = null;
-  let hasCustomPortraitSelection = false;
-
-  function updateLeaderboardPortraitPreview(rawName: string, forceReset = false): void {
-    const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-    if (!hasCustomPortraitSelection || forceReset) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    if (currentSelectedPortraitIndex === null) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    const portrait = portraitForIndex(currentSelectedPortraitIndex);
-    if (elements.leaderboardPortraitPreview.getAttribute("src") !== portrait.src) {
-      elements.leaderboardPortraitPreview.src = portrait.src;
-    }
-  }
-
-  function cycleLeaderboardPortrait(): void {
-    if (elements.leaderboardPortraitPreviewFace.getAttribute("aria-disabled") === "true") return;
-    const rawName = elements.leaderboardName.value || "Wanderer";
-    const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-    if (currentSelectedPortraitIndex === null) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    currentSelectedPortraitIndex = (currentSelectedPortraitIndex + 1) % LEADERBOARD_PORTRAIT_COUNT;
-    hasCustomPortraitSelection = true;
-    const portrait = portraitForIndex(currentSelectedPortraitIndex);
-    elements.leaderboardPortraitPreview.src = portrait.src;
-  }
 
   function createLeaderboardRunId(): string {
     const unique = crypto.randomUUID?.() ?? `${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
@@ -162,16 +124,9 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.leaderboardSubmit.disabled = false;
     elements.leaderboardSubmit.textContent = COPY.leaderboard.submit;
     elements.leaderboardSubmitStatus.textContent = "";
-    elements.leaderboardName.value = profile.current?.name ?? ports.storedName() ?? "";
-    hasCustomPortraitSelection = false;
-    currentSelectedPortraitIndex =
-      profile.current?.avatarIndex ??
-      portraitIndexForName(elements.leaderboardName.value || "Wanderer");
-    updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer", true);
-    const hasSavedIdentity = profile.current !== null;
+    elements.leaderboardName.value = profile.current.name;
+    const hasSavedIdentity = !!profile.current.name;
     elements.leaderboardName.disabled = hasSavedIdentity;
-    elements.leaderboardPortraitPreviewFace.setAttribute("aria-disabled", String(hasSavedIdentity));
-    elements.leaderboardPortraitPreviewFace.tabIndex = hasSavedIdentity ? -1 : 0;
     if (hasSavedIdentity) {
       elements.leaderboardSubmit.disabled = true;
       elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
@@ -226,7 +181,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       }
       return;
     }
-    if (!profile.current || !isBiomeUnlocked(profile.current, nextId)) {
+    if (!isBiomeUnlocked(profile.current, nextId)) {
       setEndNextBiomeDisabled();
       return;
     }
@@ -235,7 +190,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function recordCampaignClear(biomeId: BiomeId): void {
-    if (campaignClearRecordedForRun || run.source !== "campaign" || !profile.current) {
+    if (campaignClearRecordedForRun || run.source !== "campaign") {
       return;
     }
     const nextProfile = completeCampaignBiome(profile.current, biomeId);
@@ -384,32 +339,19 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.leaderboardSubmit.disabled = true;
     elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
     elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saving;
-    const portraitIndex =
-      currentSelectedPortraitIndex !== null
-        ? currentSelectedPortraitIndex
-        : portraitIndexForName(playerName);
     try {
       const { entry } = await submitLeaderboardEntry({
         ...pendingLeaderboardSubmission,
         playerName,
-        portraitIndex,
       });
-      try {
-        localStorage.setItem(ports.nameStorageKey, entry.playerName);
-      } catch {
-        // Score is already stored. Remembering the local name is optional.
-      }
-      elements.leaderboardName.value = entry.playerName;
-      if (profile.current) {
-        const nextProfile = updatePlayerIdentity(profile.current, entry.playerName, portraitIndex);
-        if (nextProfile && writePlayerProfile(nextProfile)) {
-          profile.current = nextProfile;
-          ports.syncPlayerProfileUi();
-        }
+      const next = updatePlayerIdentity(profile.current, entry.playerName);
+      if (next) {
+        profile.current = next;
+        writePlayerProfile(next);
+        ports.syncPlayerProfileUi();
       }
       elements.leaderboardName.disabled = true;
       elements.leaderboardSubmit.textContent = "Saved";
-      updateLeaderboardPortraitPreview(entry.playerName);
       elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saved;
       roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
       // Keep progression UI in sync when an older restored win is submitted.
@@ -435,13 +377,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     }
   }
 
-  elements.leaderboardName.addEventListener("input", () => {
-    updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer");
-  });
-  elements.leaderboardPortraitPreviewFace.addEventListener("click", () => {
-    cycleLeaderboardPortrait();
-    ports.playCue("mode");
-  });
   elements.endLeaderboardForm.addEventListener("submit", (event) => {
     event.preventDefault();
     void submitPreparedLeaderboardEntry();
