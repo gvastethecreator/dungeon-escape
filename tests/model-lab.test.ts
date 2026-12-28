@@ -285,7 +285,7 @@ describe("model QA lab", () => {
         >;
         const colors = sun.geometry.getAttribute("color");
         expect(metrics.textures).toBe(0);
-        expect(metrics.triangles).toBe(2496);
+        expect(metrics.triangles).toBe(2288);
         expect(sun.material.vertexColors).toBe(true);
         expect(colors.count).toBe(sun.geometry.getAttribute("position").count);
         expect(colors.itemSize).toBe(3);

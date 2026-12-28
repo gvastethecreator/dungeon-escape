@@ -4447,7 +4447,7 @@ export class StaticDungeonScene {
     if (rewardKind === "time-freeze") return 0.32 / 1.576;
     if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
     if (rewardKind === "cull-brand") return 0.32 / 0.92;
-    if (rewardKind === "luminous-ward") return 0.36 / 1.48;
+    if (rewardKind === "luminous-ward") return 0.48 / 1.48;
     if (rewardKind === "mobility") return 0.32 / 0.91;
     if (rewardKind === "resolve") return 0.32 / 0.994;
     return 0.32 / 1.071;

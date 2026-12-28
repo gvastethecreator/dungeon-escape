@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sunMedallion } from "./SunMedallion";
 import { isLuminousWardActive } from "../game/LuminousWard";
 import type { ResidentEnemyActor } from "./ResidentEnemyRuntime";
 import { shotScenery, shotSurface, type ShotgunRoom } from "./ShotgunSurface";
@@ -81,7 +82,7 @@ function sunburst() {
   return luminous(g);
 }
 
-const count = 124;
+const count = 68;
 function cinders() {
   const g = new THREE.BufferGeometry();
   const colors = new Float32Array(count * 9);
@@ -101,12 +102,14 @@ export class SunBlessing {
   readonly root = new THREE.Group();
   readonly position = this.root.position;
   radiance = 0;
+  private readonly crown = sunMedallion();
+  private readonly corona = sunburst();
   private readonly column = sunlight();
   private readonly seal = sunburst();
   private readonly ash = cinders();
   private readonly ray = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
-  private readonly parts = [this.column, this.seal, this.ash];
+  private readonly parts = [this.column, this.seal, this.ash, this.crown, this.corona];
   private victim?: ResidentEnemyActor;
   private age = interval;
   private height = 0;
@@ -116,6 +119,11 @@ export class SunBlessing {
   constructor() {
     this.root.add(...this.parts);
     this.root.visible = false;
+    this.crown.geometry.translate(0, -0.73, 0);
+    this.crown.material.transparent = true;
+    this.crown.material.depthWrite = false;
+    this.crown.renderOrder = 5;
+    this.corona.name = "Solar corona";
     this.seal.name = "Sun seal";
     this.seal.position.y = 0.038;
   }
@@ -206,6 +214,30 @@ export class SunBlessing {
       ? 0.25 * charge * (1 - fade(t, 0, 0.7))
       : (0.19 * charge + strike * 0.93) * (1 - fade(t, 0.23, 0.9)) * (0.45 + 0.55 * near);
 
+    // The eye opens over the marked creature, then the rays separate
+    // from the metal on contact. A blocked hit cancels the whole cue in tick.
+    const crown = this.crown,
+      corona = this.corona;
+    const height = Math.min(this.height - 0.48, Math.max(1.6, this.body + 0.49));
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    // Bound angular coverage even when a creature rushes into the camera.
+    const size = Math.min(0.61, distance * 0.16);
+    const open = fade(this.age, 0, 0.19);
+    const release = fade(t, 0, 0.52);
+    crown.visible = t < 0.48 && distance > 0.5;
+    crown.position.set(0, height + (reduced ? 0 : 0.18 * (1 - open) + 0.18 * release), 0);
+    crown.quaternion.copy(camera.quaternion);
+    crown.scale.setScalar(size * (reduced ? 1 : 0.38 + 0.62 * open + 0.14 * strike));
+    crown.material.opacity = charge * (1 - fade(t, 0.04, 0.48));
+    crown.material.color.setScalar(0.78 + 0.55 * charge + (reduced ? 0 : strike * 0.76));
+    corona.visible = crown.visible || (t >= 0 && t < 0.73 && distance > 0.5);
+    corona.position.copy(crown.position);
+    corona.quaternion.copy(camera.quaternion);
+    corona.rotateX(Math.PI / 2);
+    if (!reduced) corona.rotateY(0.34 * open + 0.52 * release);
+    corona.scale.setScalar(size * (reduced ? 1.18 : 1.18 - 0.21 * open + 0.57 * release));
+    corona.material.opacity =
+      charge * (reduced ? 0.19 : 0.18 + 0.25 * strike) * (1 - fade(t, 0.08, 0.73));
     const seal = this.seal;
     seal.material.opacity =
       charge * (reduced ? 0.46 : 0.55 + strike * 0.46) * (1 - fade(t, 0.31, 1.03));
@@ -219,12 +251,15 @@ export class SunBlessing {
     shaft.rotation.y = Math.atan2(dx, dz);
     shaft.position.y = this.height * (1 - drop);
     shaft.scale.set(
-      reduced ? 0.47 : (0.29 + 0.92 * strike + 0.21 * drop) * (0.31 + 0.69 * near),
+      Math.min(
+        distance * 0.27,
+        reduced ? 0.36 : (0.19 + 0.74 * strike + 0.21 * drop) * (0.31 + 0.69 * near),
+      ),
       this.height * drop,
       1,
     );
     shaft.material.opacity =
-      (reduced ? 0.21 * charge : 0.6 + 0.38 * strike) *
+      (reduced ? 0.21 * charge : 0.44 + 0.32 * strike) *
       (0.21 + 0.79 * near) *
       (1 - fade(t, 0.09, 0.61));
 
@@ -242,7 +277,7 @@ export class SunBlessing {
         z = Math.sin(angle) * r;
       const y =
         (0.1 + (0.86 * ((i * 37) % count)) / count) * this.body + t * (1.4 + 2.4 * u) - t * t * 3.8;
-      const w = y < 0 ? 0 : (0.004 + 0.022 * (1 - u)) * (1 - fade(t, 0.25, 1));
+      const w = y < 0 ? 0 : (0.003 + 0.014 * (1 - u)) * (1 - fade(t, 0.25, 1));
       buffer.setXYZ(i * 3, x - w, y, z);
       buffer.setXYZ(i * 3 + 1, x + w, y + 1.8 * w * Math.sin(angle), z);
       buffer.setXYZ(i * 3 + 2, x - (6 - 4 * t) * w * Math.cos(angle), y - (5.1 - 9 * t) * w, z);
