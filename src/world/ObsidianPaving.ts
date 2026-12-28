@@ -3,9 +3,9 @@
 // the wrap. Vary the normal slightly on either side to split reflections.
 const centres = [
   [0.15, 0.16],
-  [0.64, 0.32],
-  [0.38, 0.66],
-  [0.88, 0.81],
+  [0.61, 0.36],
+  [0.29, 0.61],
+  [0.94, 0.83],
 ] as const;
 
 export function obsidianPaving(grain: Uint8Array, size: number) {
@@ -32,12 +32,12 @@ export function obsidianPaving(grain: Uint8Array, size: number) {
           dy = ry;
         } else if (d < next) next = d;
       }
-      const seam = Math.max(0, 1 - (next - near) * 27);
-      const tilt = 16 + 310 * seam * seam;
-      out[i] = 128 + (grain[i]! - 128) * 0.65 + dx * tilt;
-      out[i + 1] = 128 + (grain[i + 1]! - 128) * 0.65 + dy * tilt;
-      out[i + 2] = 95 + pit * 46 - seam * 150 + 80 * seam * (1 - seam);
-      out[i + 3] = 128 + wear * 17;
+      const seam = Math.max(0, 1 - (next - near) * 34);
+      const tilt = 39 + 268 * seam * seam;
+      out[i] = 128 + (grain[i]! - 128) * 0.89 + dx * tilt;
+      out[i + 1] = 128 + (grain[i + 1]! - 128) * 0.89 + dy * tilt;
+      out[i + 2] = 52 + pit * 48 - seam * 150 + 80 * seam * (1 - seam);
+      out[i + 3] = 128 + wear * 26;
     }
   }
   return new Uint8Array(out.buffer);

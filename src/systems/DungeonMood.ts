@@ -332,7 +332,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     get label() {
       return getBiomeIdentity("obsidian").label;
     },
-    fog: 0x25102d,
+    fog: 0x562f60,
     fogDensity: 0.062,
     background: 0x040306,
     hemiSky: 0x4c2858,
@@ -342,9 +342,9 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     keyIntensity: 0.32,
     rimColor: 0x76284e,
     rimIntensity: 0.25,
-    surfaceTint: 0x935dc2,
-    surfaceStrength: 0.71,
-    mistColor: 0x944faf,
+    surfaceTint: 0x5638a8,
+    surfaceStrength: 0.79,
+    mistColor: 0xab6cba,
     dustColor: 0xc17d9c,
     dustFineColor: 0x8f527b,
     lanternColor: 0xd296db,
