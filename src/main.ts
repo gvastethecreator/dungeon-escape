@@ -4148,8 +4148,8 @@ function frame(now: number): void {
       fade.style.background = "#f5fbff";
       fade.style.opacity = String(cover);
     }
-    itemBreaks.frame(dt, world, false, true);
-    playView.breakShotgun(walk.camera, itemBreaks.breakAge, dt, reducedMotion);
+    itemBreaks.frame(running ? delta : 0, world, false, true);
+    playView.breakShotgun(walk.camera, itemBreaks.breakAge, running ? delta : 0, reducedMotion);
     itemBreaks.present(passage?.scene ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
