@@ -101,10 +101,10 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     flat || frame.reduced || pickup.keySignal
       ? Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z)
       : angle;
-  body.rotation.y = flat || frame.reduced ? yaw : angle;
-  body.position.y =
-    (pickup.keySignal ? 1.39 : body === obj ? pickup.baseY : 0) +
-    lift / (body === obj ? 1 : obj.scale.y);
+  body.rotation.y = pickup.keySignal ? yaw + 0.16 : flat || frame.reduced ? yaw : angle;
+  body.position.y = pickup.keySignal
+    ? 1.39
+    : (body === obj ? pickup.baseY : 0) + lift / (body === obj ? 1 : obj.scale.y);
   const key = pickup.keySignal;
   if (key) {
     const glint = frame.reduced ? 0 : Math.sin(angle) * 0.14;
@@ -115,11 +115,11 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     );
     const far = THREE.MathUtils.smoothstep(
       Math.hypot(frame.player.x - obj.position.x, frame.player.z - obj.position.z),
-      5,
-      14,
+      3,
+      9,
     );
-    key.finish.emissiveIntensity = 1 + (pickup.keyId === "iron" ? 18 : 8) * far * far;
-    if (key.lens) key.lens.position.x = 30 * Math.sin(yaw - body.rotation.y);
+    key.finish.emissiveIntensity = 1.85 + 6 * far;
+    if (key.lens) key.lens.position.x = 9 * Math.sin(yaw - body.rotation.y);
   }
   if (pickup.timeFreezeSignal) {
     const pulse =

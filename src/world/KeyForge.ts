@@ -56,16 +56,16 @@ function* paint(accent: number) {
   const buffers = Array.from({ length: 4 }, () => new Uint8Array(width * height * 4).fill(255));
   const [color, normal, alloy, glow] = buffers;
   const tone = new T.Color(accent).getHSL({ h: 0, s: 0, l: 0 });
-  const jewel = new T.Color().setHSL(tone.h < 0.15 ? tone.h * 0.51 : tone.h, 1, 0.32).getHex();
+  const jewel = new T.Color().setHSL(tone.h, 0.94, 0.51).getHex();
   const metal = [0.1, 0.58, 0, 0.99, 0.6, 0.69, 0.68, 0.18, 0.2, 0.24];
   const base = [
     0x130e11,
     0x723419,
     0xf6ce91,
-    0x233758,
-    0x663a23,
+    0x596072,
+    0x965330,
     0xe89934,
-    0x32252a,
+    0x58312a,
     jewel,
     0xffedc8,
     jewel,
@@ -166,7 +166,7 @@ function* paint(accent: number) {
         const value = Math.min(255, ((rgb >> (16 - 8 * c)) & 255) * shade);
         color[i + c] = value;
         glow[i + c] =
-          value * (tile === 7 || tile === 9 ? 0.65 : tile === 8 ? 0.92 : tile === 3 ? 0.62 : 0.29);
+          value * (tile === 7 || tile === 9 ? 0.98 : tile === 8 ? 0.84 : tile === 3 ? 0.55 : 0.34);
       }
       alloy[i + 1] = rough;
       alloy[i + 2] = 255 * metal[tile];
@@ -244,7 +244,7 @@ export class Forge {
       const rim = Math.abs(n.z) > 0.25 && Math.abs(n.z) < 0.93;
       const wear = rim
         ? finish === "iron"
-          ? 4.2
+          ? 2.65
           : finish === "bronze" || finish === "leaf"
             ? 2.35
             : 1

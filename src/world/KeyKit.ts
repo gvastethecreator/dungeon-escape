@@ -1,5 +1,5 @@
 import { ancientPlinth } from "./AncientScenery";
-import { Forge, forgeMaterial, type Point } from "./KeyForge";
+import { Forge, forgeMaterial } from "./KeyForge";
 import { relic } from "./KeyRelics";
 import { keyBurst } from "./KeyBurst";
 import { ancientPalette } from "../systems/AncientPalette";
@@ -30,30 +30,12 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
   root.name = id + " key";
 
   const finish = forgeMaterial(effectColor);
-  const body = relic(id, finish);
-  // Keep the authored proportions and collection transform independent.
-  // A ceremonial key is about 62 cm long at full extension.
-  body.scale.multiplyScalar(0.51);
+  const body = relic(id, finish, biome);
   keyAssembly.add(body);
   keyAssembly.position.y = 1.39;
   const plinth = ancientPlinth();
-  const crown = keySeal(id, finish);
-  const glow = new THREE.Mesh(
-    new THREE.RingGeometry(0.435, 0.452, 16).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      color: effectColor,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-    }),
-  );
-  glow.position.y = 0.519;
-  // Narrow the stand together with its inlay, keeping the altar height.
-  crown.scale.multiplyScalar(0.38);
-  crown.position.y = 0.32;
-  glow.scale.set(0.645, 1, 0.645);
-  glow.position.y = 0.514;
-  const light = new THREE.PointLight(effectColor, 1.23, 4.6, 1.25);
+  const { crown, glow } = socket(finish, effectColor);
+  const light = new THREE.PointLight(effectColor, 1.52, 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(id, finish);
   root.add(plinth, crown, glow, keyAssembly, light, burst.root);
@@ -73,75 +55,50 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
   };
 }
 
-function keySeal(id: KeyId, m: THREE.MeshStandardMaterial) {
+// A cage of fluted bronze around a light well. The teeth sit between the
+// raised talons, with the shaft resting in a split collar at the mouth.
+function socket(m: THREE.MeshStandardMaterial, color: number) {
   const f = new Forge();
-  const trim = id === "iron" ? "iron" : "bronze";
-  for (const [r, y] of [
-    [35, 6.6],
-    [31, 24.7],
-    [25, 26],
-    [13, 26],
-  ]) {
-    f.add(new THREE.TorusGeometry(r, 1, 5, 8).rotateX(-Math.PI / 2).translate(0, y, 0), trim);
+  f.band("black", -23, 29, 5, 30, 8);
+  f.band("gold", -20, 30, 2, 29, 8);
+  f.band("bronze", -16, 28, 6, 18, 8);
+  f.band("leaf", -12, 19, 3, 16, 8);
+  f.band("gold", -10, 17, 1.4, 16, 8);
+  f.band("black", 6, 9, 31, 10, 8);
+  f.band("bronze", 16, 13, 6, 19, 8);
+  f.band("gold", 19, 20, 1.6, 20, 8);
+  f.band("leaf", 22, 20, 4, 15, 8);
+  f.band("black", 24, 15, 1, 15, 8);
+  const vents = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(9, -12),
+      new THREE.Vector2(14, 0),
+      new THREE.Vector2(10, 14),
+      new THREE.Vector2(0, 14),
+    ],
+    8,
+  );
+  const glow = new THREE.Mesh(
+    vents,
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, depthWrite: false }),
+  );
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * i) / 4,
+      x = Math.sin(a),
+      z = Math.cos(a);
+    f.rod("bronze", [x * 17, -12, z * 17], [x * 19, 1, z * 19], 3.4, 2.3, 5);
+    f.rod("bronze", [x * 19, 1, z * 19], [x * 15, 18, z * 15], 2.3, 3, 5);
+    f.rod("gold", [x * 19, -11, z * 19], [x * 21, 0, z * 21], 1.1, 0.6, 4);
+    f.add(new THREE.OctahedronGeometry(1).scale(3.6, 6, 3.6).translate(x * 19, 1, z * 19), "gold");
+    if (i % 2) {
+      f.rod("bronze", [x * 16, 21, z * 16], [x * 23, 29, z * 23], 4, 2.6, 5);
+      f.rod("gold", [x * 23, 29, z * 23], [x * 20, 37, z * 20], 2.8, 0, 5);
+    }
   }
-  for (let j = 0; j < 8; j++) {
-    const x = Math.sin((j * Math.PI) / 4),
-      z = Math.cos((j * Math.PI) / 4);
-    f.rod("black", [x * 30, 7, z * 30], [x * 28, 20, z * 28], 2.6, 1.7, 5);
-    f.rod(trim, [x * 32, 7, z * 32], [x * 29, 20, z * 29], 1.03, 0.71, 5);
-    f.rod("gold", [x * 28, 25, z * 28], [x * 28, 28, z * 28], 2.1, 0, 4);
-    f.rod(trim, [x * 13, 26, z * 13], [x * 22, 26, z * 22], 1, 0.3, 5);
-    f.rod("fire", [x * 16, 26, z * 16], [x * 19, 26, z * 19], 0.78, 0.55, 4);
+  const crown = f.mesh(m);
+  for (const mesh of [crown, glow]) {
+    mesh.position.y = 0.76;
+    mesh.scale.setScalar(0.01);
   }
-  const mark = {
-    bone: [
-      [-5, 1],
-      [-7, -3],
-      [-4, -7],
-      [4, -7],
-      [7, -3],
-      [5, 1],
-      [3, 2],
-      [3, 6],
-      [-3, 6],
-      [-3, 2],
-      [-5, 1],
-    ],
-    iron: [
-      [0, -8],
-      [8, 0],
-      [0, 8],
-      [-8, 0],
-      [0, -8],
-    ],
-    eye: [
-      [-10, 0],
-      [0, -5],
-      [10, 0],
-      [0, 5],
-      [-10, 0],
-    ],
-    crown: [
-      [-6, 5],
-      [-8, -4],
-      [-3, 0],
-      [0, -7],
-      [3, 0],
-      [8, -4],
-      [6, 5],
-      [-6, 5],
-    ],
-  }[id];
-  const path: Point[] = mark.map(([x, z]) => [x, 24.45, z]);
-  for (let i = 1; i < path.length; i++) {
-    f.rod("black", path[i - 1], path[i], 1.52, 1.52, 6);
-    const [x, , z] = path[i - 1],
-      [u, , v] = path[i];
-    f.rod("fire", [x, 25.64, z], [u, 25.64, v], 0.68, 0.68, 5);
-  }
-  if (id === "bone") for (const x of [-2.6, 2.6]) f.rod("fire", [x, 24, -2], [x, 25.55, -2], 1.4);
-  if (id === "eye") f.band("fire", 24.9, 2, 2);
-  const mesh = f.mesh(m);
-  mesh.scale.setScalar(0.02);
-  return mesh;
+  return { crown, glow };
 }
