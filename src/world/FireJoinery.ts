@@ -60,7 +60,7 @@ export function ceramicFlues(size: number) {
 // SceneGeometry shades each model from its foot upwards. Centre-origin
 // metalwork would otherwise bake negative colours into the lower half.
 // Restore the original pivot in the placement so the sockets stay put.
-function footOffset(g: BufferGeometry) {
+export function footOffset(g: BufferGeometry) {
   g.computeBoundingBox();
   const min = g.boundingBox!.min.y;
   g.translate(0, -min, 0);

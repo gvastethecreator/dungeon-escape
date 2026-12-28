@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BiomeId } from "../systems/BiomeIdentity";
-import { salvageMaterial } from "./AbandonedPlaces";
-import { furnishings } from "./GateFurnishings";
+import type { DungeonMaterials } from "./MaterialLibrary";
+import { createLiquidBed } from "./LiquidBed";
+import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
+import { furnishings, runoff } from "./GateFurnishings";
 import { gateLanding } from "./GateLanding";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
@@ -60,7 +62,10 @@ function passageMaterial(
         "#include <opaque_fragment>",
         `float key = max(0.0, dot(normal, vec3(-0.32,0.54,0.78)));
          float sheen = pow(max(0.0,normal.z),12.0) * (1.0-roughnessFactor);
-         outgoingLight = diffuseColor.rgb * ambientOcclusion * (0.48 + 2.4*key + sheen);
+         outgoingLight = diffuseColor.rgb * (0.48 + 2.4*key + sheen);
+         #ifdef USE_AOMAP
+           outgoingLight *= ambientOcclusion;
+         #endif
          #include <opaque_fragment>`,
       );
     }
@@ -70,7 +75,7 @@ function passageMaterial(
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
 // Both renderers sample the map's ordinary wall and floor albedos.
-export function createPassage() {
+export function createPassage(materials: DungeonMaterials) {
   const root = new THREE.Group();
   root.name = "Gate stair";
   // Object matrices must stay affine. When a translated gate contains a
@@ -261,11 +266,16 @@ export function createPassage() {
   landing.name = "Destination";
   landing.frustumCulled = false;
   root.add(landing);
-  let decor: THREE.Mesh<THREE.BufferGeometry, typeof stone> | undefined;
+  const fittings: {
+    mesh: THREE.Mesh<THREE.BufferGeometry, typeof stone>;
+    tint: THREE.Color;
+    hot: boolean;
+  }[] = [];
+  let ripples: THREE.DataTexture | undefined;
+  let detailGain = 1;
   let configured: BiomeId | undefined;
   let escape = false;
   let falling = false;
-  let heat = false;
   const air = new THREE.BufferGeometry();
   const veil = passageMaterial(
     {
@@ -313,13 +323,16 @@ export function createPassage() {
     stone.color.copy(finish).multiplyScalar(value);
     paving.color.copy(stone.color);
     veil.color.setScalar(value);
-    detail.color.setScalar(value);
-    if (decor) decor.material.color.copy(salvageMaterial.color).multiplyScalar(value);
+    detail.color.setScalar(value * detailGain);
+    for (const { mesh, tint } of fittings) mesh.material.color.copy(tint).multiplyScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
-    if (heat) detail.color.setScalar(strength * (1 + 0.061 * pulse));
+    for (const { mesh, tint, hot } of fittings) {
+      if (hot) mesh.material.color.copy(tint).multiplyScalar(strength * (1 + 0.085 * pulse));
+    }
+    if (ripples) ripples.offset.set(clock * 0.034, clock * 0.013);
     const pos = air.getAttribute("position");
     const color = air.getAttribute("color");
     for (let j = 0; j < pos.count; j += 3) {
@@ -360,6 +373,7 @@ export function createPassage() {
           mesh.geometry.dispose();
           (mesh.material as THREE.Material).dispose();
         }
+        ripples?.dispose();
         root.removeFromParent();
       },
     };
@@ -381,20 +395,51 @@ export function createPassage() {
       configured = id;
       escape = final;
       stone.map = wall;
-      detail.map = !final && (id === "frost" || id === "obsidian" || id === "fungal") ? wall : null;
+      detail.map = final ? null : id === "verdant" ? materials.root.map : wall;
+      detailGain = id === "verdant" ? 4.2 : id === "backrooms" ? 1.9 : 1;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
-      if (decor) {
-        decor.removeFromParent();
-        decor.geometry.dispose();
-        decor.material.dispose();
-        decor = undefined;
+      for (const { mesh } of fittings) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
       }
-      if (!final && (id === "grim" || id === "ancient" || id === "fungal")) {
-        const material = passageMaterial(surfaceParams, aperture, projection, salvageMaterial);
-        decor = new THREE.Mesh(furnishings(id, material), material);
-        decor.frustumCulled = false;
-        root.add(decor);
+      fittings.length = 0;
+      ripples?.dispose();
+      ripples = undefined;
+      if (!final) {
+        for (const { geometry, source, gain, hot } of furnishings(id, materials)) {
+          const material = passageMaterial(surfaceParams, aperture, projection, source);
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.frustumCulled = false;
+          const tint = source.color.clone().multiplyScalar(gain);
+          if (source === materials.wood && "normalScale" in material) {
+            material.normalScale = source.normalScale.clone().multiplyScalar(1.9);
+            if (id === "sunken") material.roughness = 0.44;
+          }
+          fittings.push({ mesh, tint, hot });
+          root.add(mesh);
+        }
+        if (id === "sunken") {
+          ripples = createLiquidBed(id);
+          // The liquid shader stores depth in blue. Restore tangent Z for
+          // standard lighting without changing the shared liquid bed.
+          const pixels = ripples.image.data!.slice();
+          for (let i = 2; i < pixels.length; i += 4) pixels[i] = 255;
+          ripples.image = { ...ripples.image, data: pixels };
+          const water = new THREE.MeshStandardMaterial({
+            map: floor,
+            normalMap: ripples,
+            normalScale: new THREE.Vector2(0.62, 0.62),
+            roughness: 0.16,
+          });
+          const material = passageMaterial(surfaceParams, aperture, projection, water);
+          tagOwnedMaterialTextures(material, [ripples]);
+          const mesh = new THREE.Mesh(runoff(), material);
+          mesh.frustumCulled = false;
+          fittings.push({ mesh, tint: new THREE.Color(0.19, 0.92, 1.17), hot: false });
+          root.add(mesh);
+        }
       }
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
@@ -405,10 +450,10 @@ export function createPassage() {
         .addScalar(furnace ? 0.19 : 0.27);
       strength = -1;
       illuminate(1);
-      heat = final || id === "molten" || id === "grim" || id === "iron";
       falling = !final && (id === "frost" || id === "ash" || id === "sunken");
       landing.geometry.dispose();
       landing.geometry = gateLanding(id, light, final);
+      landing.visible = landing.geometry.getAttribute("position").count > 0;
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
