@@ -78,10 +78,13 @@ export function updateChestPresentation(
     const dz = viewer.z - position.z;
     const distance = Math.hypot(dx, dz);
     const behind = -(dx * matrix.elements[8] + dz * matrix.elements[10]) / Math.max(0.01, distance);
+    // Close to the latch the player looks down into the bowl. Leave room
+    // above the item in the frame, keeping the high arc behind the hinge.
+    const hinge = THREE.MathUtils.smoothstep(behind, 0.22, 0.76);
+    const close = 1 - THREE.MathUtils.smoothstep(distance, 1.45, 2.4);
     clearance =
-      THREE.MathUtils.smoothstep(behind, 0.22, 0.76) *
-      0.46 *
-      (1 - THREE.MathUtils.smoothstep(distance, 2.4, 3.4));
+      hinge * 0.46 * (1 - THREE.MathUtils.smoothstep(distance, 2.4, 3.4)) -
+      (1 - hinge) * 0.31 * close;
   }
   const toss = reduced ? 0 : 0.19 * Math.sin(Math.PI * rise);
   chest.reward.object.position.y =

@@ -257,7 +257,9 @@ export class ItemMotion {
       }
     }
     const point = this.position.lerpVectors(this.origin, target, arrival);
-    if (!reduced) point.addScaledVector(this.up, 0.085 * Math.sin(arrival * Math.PI));
+    // Chest items have already arced up out of the bowl.
+    if (!reduced && !take.chest)
+      point.addScaledVector(this.up, 0.085 * Math.sin(arrival * Math.PI));
     const angle = Math.atan2(-look.x, -look.z);
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
     if (sun && !reduced) {
