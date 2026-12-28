@@ -1,6 +1,7 @@
 import { audio } from "./audio/sessionAudio";
+import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
-import { renderWelcomeLeaderboard } from "./leaderboard/render";
+import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
 import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
@@ -319,6 +320,7 @@ welcomeProfileForm.addEventListener(
     }
     shellSound("select");
     hydrateWelcome();
+    void refreshLeaderboard();
     status.textContent = "Name saved.";
     element<HTMLButtonElement>("welcome-profile-edit").focus();
   },
@@ -329,17 +331,9 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
   "click",
   () => {
     const hall = element<HTMLElement>("welcome-leaderboard");
-    const expanded = hall.classList.toggle("is-expanded");
+    const expanded = toggleHall(hall, hallToggle);
     audio.setMusicTrack(expanded ? "hall" : "menu");
     shellSound(expanded ? "metal" : "back");
-    element<HTMLButtonElement>("welcome-hall-toggle").setAttribute(
-      "aria-expanded",
-      String(expanded),
-    );
-    const label = hallToggle.querySelector<HTMLElement>("span");
-    const arrow = hallToggle.lastElementChild;
-    if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
-    if (arrow) arrow.textContent = expanded ? "↑" : "→";
   },
   { signal: shellEvents.signal },
 );
@@ -367,6 +361,7 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
     window.addEventListener(event, unlockMenu, { capture: true, signal: shellEvents.signal });
   }
   hydrateWelcome();
+  bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
   void refreshLeaderboard();

@@ -186,8 +186,9 @@ import {
   loadCampaignPlayer,
   writePlayerProfile,
 } from "./game/PlayerProfile";
+import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
-import { renderWelcomeLeaderboard } from "./leaderboard/render";
+import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
 import {
@@ -842,6 +843,7 @@ function persistPlayerIdentity(nameInput: unknown): boolean {
   }
   playerProfile = result.profile;
   syncPlayerProfileUi();
+  void refreshLeaderboard();
   syncWelcomeArt();
   renderBiomePicker();
   return true;
@@ -1002,7 +1004,7 @@ function syncWelcomeMusic(): void {
     setMusicBed("biome-select");
     return;
   }
-  if (elements.welcomeLeaderboard.classList.contains("is-expanded")) {
+  if (elements.welcomeHallToggle.getAttribute("aria-expanded") === "true") {
     setMusicBed("hall");
     return;
   }
@@ -1301,7 +1303,7 @@ function startPlayWithSeed(
   });
 }
 
-const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = createRunEndScreen({
+const endings = createRunEndScreen({
   audio,
   controller,
   playRuntime,
@@ -1325,6 +1327,9 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = 
     get welcomeOpen() {
       return welcomeOpen;
     },
+    get hallRunId() {
+      return mapProgress.hallRunId!;
+    },
     get difficulty() {
       return getEnemyDensity();
     },
@@ -1343,10 +1348,10 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear } = 
   recordPlayerRunCompleted,
   syncPlayerProfileUi,
   renderBiomePicker,
-  refreshLeaderboard,
-  setStatus,
   playCue,
 });
+
+const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore } = endings;
 
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({
@@ -2348,6 +2353,8 @@ async function activateDungeon(
   clearThreat();
   releasePassage();
   mapProgress = options.restore?.mapProgress ?? { startSeconds: 0, startDistance: 0, defeated: 0 };
+  mapProgress.hallRunId ??=
+    crypto.randomUUID?.() ?? `run_${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
   dungeon = nextDungeon;
   // Scene graph changed — force the next materials inventory to rescan.
   rendererInspector.invalidate();
@@ -3149,17 +3156,12 @@ elements.welcomeNew.addEventListener("click", () => {
   void audio.unlock();
   showBiomePicker();
 });
+bindScoreRetry(elements.scoreRetry, refreshLeaderboard);
 elements.leaderboardRetry.addEventListener("click", () => {
   if (!elements.leaderboardRetry.disabled) void refreshLeaderboard();
 });
 elements.welcomeHallToggle.addEventListener("click", () => {
-  const expanded = !elements.welcomeLeaderboard.classList.contains("is-expanded");
-  elements.welcomeLeaderboard.classList.toggle("is-expanded", expanded);
-  elements.welcomeHallToggle.setAttribute("aria-expanded", String(expanded));
-  const label = elements.welcomeHallToggle.firstElementChild;
-  const arrow = elements.welcomeHallToggle.lastElementChild;
-  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
-  if (arrow) arrow.textContent = expanded ? "↑" : "→";
+  toggleHall(elements.welcomeLeaderboard, elements.welcomeHallToggle);
   syncWelcomeMusic();
 });
 elements.welcomeProfileEdit.addEventListener("click", () => {
@@ -3514,6 +3516,7 @@ function crossed(final: boolean) {
   const session = currentDomainSave();
   showMapResults(
     { current, floor, mood, activeFloor, resume, quest: playRuntime.state().quest },
+    showMapScore,
     () => {
       const rootSeed = changingBiome ? makeSeed() : (source.floor?.rootSeed ?? source.seed);
       const restore = planGateDescentRestore(session, resume, {

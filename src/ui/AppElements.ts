@@ -24,6 +24,7 @@ export const elements = {
   welcomeProfileBack: requireElement<HTMLButtonElement>("#welcome-profile-back"),
   welcomeProfileName: requireElement<HTMLInputElement>("#welcome-profile-name"),
   welcomeProfileStatus: requireElement<HTMLElement>("#welcome-profile-status"),
+  scoreRetry: requireElement<HTMLButtonElement>("#score-retry"),
   welcomeNew: requireElement<HTMLButtonElement>("#welcome-new"),
   welcomeContinue: requireElement<HTMLButtonElement>("#welcome-continue"),
   welcomeCustom: requireElement<HTMLButtonElement>("#welcome-custom"),

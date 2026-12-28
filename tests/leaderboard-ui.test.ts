@@ -49,9 +49,11 @@ describe("persistent leaderboard UI", () => {
     const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
     expect(endScreen).toContain("prepareLeaderboardSubmission(");
-    expect(endScreen).toContain("const { entry } = await submitLeaderboardEntry({");
-    expect(endScreen).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
-    expect(endScreen).toContain("void ports.refreshLeaderboard();");
+    const score = await Bun.file(new URL("../src/ui/EscapeScore.ts", import.meta.url)).text();
+    expect(endScreen).toContain("showMapScore");
+    expect(score).toContain("await saveEscape(submission)");
+    expect(score).toContain("if (profile.current.name) send()");
+    expect(source).toContain("void refreshLeaderboard()");
     expect(endScreen).toContain('runSource: "campaign"');
     expect(endScreen).toContain("isLeaderboardEligible(run.source)");
     expect(source).toContain('setRunSource("custom"');

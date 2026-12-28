@@ -1911,9 +1911,15 @@ body {
   text-shadow: 0 2px 4px black;
 }
 .welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle:before {
-  position: static;
+  display: none;
+}
+.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle span:first-child:before {
   content: "";
-  border-image: none;
   width: 32px;
   height: 36px;
   background: url("/assets/ui/relicario/cup.webp") center/contain no-repeat;
@@ -1947,7 +1953,7 @@ body {
   flex: 1;
   display: flex;
   min-width: 0;
-  gap: 14px;
+  gap: 0;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -3342,7 +3348,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty))
 .welcome-music-toggle__label,
 .welcome-leaderboard header:before,
 [data-end="dead"] .end-summary:before,
-.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle:before,
+.welcome-leaderboard:not(.is-expanded) #welcome-hall-toggle span:first-child:before,
 .back-icon,
 .map-panel.is-expanded:after,
 .mouse:before,

@@ -163,6 +163,7 @@
                       <small>Draw your own map in the Undercroft</small>
                     </span>
                   </button>
+                  <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
                 <p id="welcome-status" class="welcome-status" role="status" aria-live="polite">
                   Checking saved run…
@@ -254,6 +255,14 @@
                 <h2 id="leaderboard-title">Hall of Escapes</h2>
                 <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
               </header>
+              <div class="hall-columns" aria-hidden="true">
+                <span>#</span>
+                <span>Name</span>
+                <span>Biome</span>
+                <span>Time</span>
+                <span>Play seed</span>
+                <span>Score</span>
+              </div>
               <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
               <button
                 id="welcome-hall-toggle"
@@ -1504,21 +1513,20 @@
             </div>
           </dl>
           <p id="end-leaderboard-note" class="end-leaderboard-note" hidden role="status"></p>
-          <form id="end-leaderboard-form" class="end-leaderboard-form" hidden>
+          <form id="end-leaderboard-form" class="end-leaderboard-form" hidden novalidate>
             <label for="leaderboard-name">Name for the hall</label>
             <div class="end-leaderboard-form__row">
               <input
                 id="leaderboard-name"
                 name="playerName"
                 type="text"
-                minlength="1"
                 maxlength="20"
                 autocomplete="off"
-                placeholder="Wanderer"
-                required
+                aria-describedby="leaderboard-submit-status"
               />
               <button id="leaderboard-submit" type="submit">Save score</button>
             </div>
+            <ol class="escape-ranks"></ol>
             <p id="leaderboard-submit-status" role="status" aria-live="polite"></p>
           </form>
           <div class="end-actions">

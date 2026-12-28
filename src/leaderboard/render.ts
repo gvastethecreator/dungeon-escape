@@ -98,3 +98,26 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
 
   list.replaceChildren(fragment);
 }
+
+/** The shared threshold handles entry. Keep the Hall in place until its exit has finished. */
+export function toggleHall(hall: HTMLElement, button: HTMLButtonElement) {
+  const expanded = button.getAttribute("aria-expanded") !== "true";
+  button.setAttribute("aria-expanded", String(expanded));
+  const label = button.firstElementChild;
+  const arrow = button.lastElementChild;
+  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
+  if (arrow) arrow.textContent = expanded ? "↑" : "→";
+  if (expanded) {
+    hall.classList.add("is-expanded");
+  } else {
+    const close = () => {
+      if (button.getAttribute("aria-expanded") === "false") hall.classList.remove("is-expanded");
+    };
+    const exit = hall
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === "fracture");
+    if (exit) void exit.finished.then(close, close);
+    else close();
+  }
+  return expanded;
+}

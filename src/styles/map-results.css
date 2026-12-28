@@ -28,7 +28,7 @@
   padding: 1em;
 }
 
-.map-results p {
+.map-results > div > p {
   margin: 0;
   color: var(--accent);
   letter-spacing: 0.08em;
@@ -54,7 +54,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   width: min(38em, 90vw);
-  margin: 1.5em 0 2.4em;
+  margin: 1em 0 1.05em;
   padding-block: 1.15em;
   border-block: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: linear-gradient(90deg, transparent, #060504ab 25% 75%, transparent);
@@ -74,7 +74,7 @@
   font-size: 1.65em;
 }
 
-.map-results button {
+.map-results > div > button {
   font: inherit;
   font-size: 1.12em;
   min-width: 10em;
@@ -94,8 +94,30 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .map-results {
+    transition:
+      display 240ms allow-discrete,
+      overlay 240ms allow-discrete;
+  }
+
   .map-results[open] {
-    animation: light-results 640ms ease-out both;
+    animation: light-results 440ms ease-out both;
+  }
+
+  .map-results:not([open]) {
+    pointer-events: none;
+    animation: light-results 240ms ease-in reverse both;
+  }
+
+  .map-results:not([open]) > div {
+    --pull: -14px;
+    --drift: 6px;
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
+    animation: fracture 230ms steps(15, end) both;
+  }
+
+  .map-results:not([open])::backdrop {
+    background: transparent;
   }
   @keyframes light-results {
     from {

@@ -1,10 +1,11 @@
+.hall-columns,
 .leaderboard-list .leaderboard-entry {
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr) 155px 95px 160px 105px;
   align-items: center;
   gap: 14px;
   padding: 0 14px 0 4px;
-  min-height: 50px;
+  min-height: 49px;
   border-bottom: 1px solid #49382d;
   text-align: left;
   font-size: 18px;
@@ -23,7 +24,7 @@
 
 .leaderboard-entry:first-child :is(.leaderboard-name, .leaderboard-rank),
 .leaderboard-score {
-  color: var(--gold);
+  color: var(--accent);
 }
 
 .leaderboard-entry:nth-child(2) .leaderboard-rank {
@@ -45,7 +46,8 @@
   flex: none;
   max-width: 100%;
   color: var(--ink);
-  font-size: 21px;
+  font-size: 22px;
+  line-height: 1.35;
 }
 
 .leaderboard-name,
@@ -77,4 +79,35 @@
   min-width: 0;
   font-size: 15px;
   text-align: left;
+}
+
+.hall-columns {
+  width: 100%;
+  min-height: 1.8em;
+  border-color: var(--metal-mid);
+  letter-spacing: 0.07em;
+  font-size: 15px;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.hall-columns span:first-child {
+  text-align: center;
+}
+
+.hall-columns span:last-child {
+  text-align: right;
+}
+
+.welcome-leaderboard:not(.is-expanded) .hall-columns {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-leaderboard.is-expanded:has(#welcome-hall-toggle[aria-expanded="false"]) {
+    --pull: 17px;
+    --drift: 4px;
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
+    animation: fracture 220ms steps(15, end) both;
+  }
 }
