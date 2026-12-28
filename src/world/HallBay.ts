@@ -74,7 +74,7 @@ export class HallBay {
     pitch = 0,
   ) {
     this.geometry(
-      bevelBoxGeometry([w, h, d], Math.min(0.029, h * 0.14, d * 0.14, w * 0.14), { grain: 1.04 }),
+      bevelBoxGeometry([w, h, d], Math.min(0.029, h * 0.14, d * 0.14, w * 0.14)),
       color,
       x,
       y,

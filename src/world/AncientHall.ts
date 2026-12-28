@@ -238,8 +238,8 @@ export function ancientHall(
       const flag = new HallBay(
         groups,
         props,
-        bay.x + side * dz + dx * 0.29,
-        bay.z - side * dx + dz * 0.29,
+        bay.x + side * dz + dx * 0.18,
+        bay.z - side * dx + dz * 0.18,
         bay.yaw,
       );
       standard(flag, cloth, floor.height - 0.77, d.seedHash);
