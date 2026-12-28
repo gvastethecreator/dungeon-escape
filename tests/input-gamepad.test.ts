@@ -133,6 +133,39 @@ describe("gamepad input", () => {
     }
   });
 
+  test("remaps reload on both devices and releases toggled actions on pause", () => {
+    const pad = createPad();
+    const mapper = new InputMapper({
+      settings: settings({
+        bindings: { KeyR: "KeyT", Pad3: "Pad5" },
+        toggleRun: true,
+        toggleCrouch: true,
+      }),
+      gamepad: () => pad,
+    });
+    mapper.keyDown("KeyR");
+    press(pad, 3);
+    expect(mapper.update(0).actions.reload.pressed).toBe(false);
+    press(pad, 5);
+    expect(mapper.update(0).actions.reload.pressed).toBe(true);
+    expect(mapper.getActionLabel("reload")).toBe("RB");
+    mapper.keyDown("KeyT");
+    expect(mapper.update(0).actions.reload.pressed).toBe(true);
+    expect(mapper.getActionLabel("reload")).toBe("T");
+    mapper.keyDown("ShiftLeft");
+    mapper.keyDown("KeyC");
+    mapper.update(0.05);
+    mapper.keyUp("ShiftLeft");
+    mapper.keyUp("KeyC");
+    const { actions } = mapper.update(0.05);
+    expect(actions.slide.held).toBe(true);
+    expect(actions.run.held).toBe(true);
+    mapper.setContext({ menuOpen: true });
+    mapper.setContext({ menuOpen: false });
+    expect(mapper.update(0).actions.run.held).toBe(false);
+    expect(actions.slide.held).toBe(false);
+  });
+
   test("pauses and releases every gamepad action when the pad disconnects", () => {
     const pad = createPad();
     const mapper = new InputMapper({ settings: settings(), gamepad: () => pad });
