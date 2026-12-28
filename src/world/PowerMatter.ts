@@ -1,7 +1,8 @@
 import { FIRE_GRAIN } from "../systems/OrganicFire";
-import { hasGridLineOfSight } from "./LightOcclusion";
-
-import { WORLD_WALL_HEIGHT, WORLD_TILE_SIZE } from "./WorldMetrics";
+import { HeroAura } from "./HeroAura";
+import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
+import type { ControllerState } from "../player/FirstPersonController";
+import { WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
@@ -297,8 +298,8 @@ export class PowerMatter {
         );
       }
   }
-  private sandTravel = 0;
-  private pull = 0;
+  readonly aura = new HeroAura();
+  private readonly soles = Array.from({ length: 2 }, () => ({ x: 0, z: 0, step: -1 }));
   private swarmTime = 0;
   private nest = { x: 0, z: 0 };
   private count = 0;
@@ -349,7 +350,7 @@ export class PowerMatter {
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    this.mesh.add(this.ground.mesh, this.fragments.mesh, this.shells);
+    this.mesh.add(this.aura.mesh, this.ground.mesh, this.fragments.mesh, this.shells);
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -359,6 +360,7 @@ export class PowerMatter {
   }
   warmup(visible: boolean) {
     this.warming = visible;
+    this.aura.warmup(visible);
     this.fragments.warmup(visible);
     this.ground.mesh.visible = visible;
     if (visible) this.ground.mesh.geometry.setDrawRange(0, 3);
@@ -369,7 +371,8 @@ export class PowerMatter {
   }
   reset() {
     this.haul = this.ash = this.shock = 6;
-    this.sandTravel = this.pull = 0;
+    this.aura.reset();
+    for (const sole of this.soles) sole.step = -1;
     this.swarmTime = 0;
     this.flight = 1;
     for (const p of this.prints) {
@@ -766,7 +769,6 @@ export class PowerMatter {
     if (
       !world.slowCurseRemaining &&
       !world.frenzyCurseRemaining &&
-      !world.mobilityBoostRemaining &&
       !actors.some((a) => response(a).event) &&
       this.prints.every((p) => p.time >= 1.04)
     ) {
@@ -994,71 +996,43 @@ export class PowerMatter {
           }
       } else this.ground.paw(mark.x, mark.z, mark.yaw, t);
     }
-    if (world.mobilityBoostRemaining && !reduced) {
-      const { x: dx, y: dz } = world.windDirection;
-      const speed = Math.min(1, world.windSpeed / 13);
-      const dungeon = world.getActiveEnemyRuntime()?.dungeon;
-      this.sandTravel += dt * (0.37 + speed * 1.98);
-      if (speed > 0.04)
-        for (let i = 0; i < 29; i++) {
-          const side = i % 2 ? 1 : -1;
-          const phase = (this.sandTravel * (0.66 + 0.53 * noise(i + 16)) + noise(i + 72)) % 1;
-          const ahead = 4.82 - 5.39 * phase;
-          const width = side * (0.29 + noise(i + 2) * 0.74 + 0.28 * phase);
-          const x = viewer.x + dx * ahead + dz * width,
-            z = viewer.z + dz * ahead - dx * width;
-          let size = (0.47 + 0.57 * noise(i)) * Math.sin(phase * Math.PI) * (0.46 + speed);
-          for (const a of actors) {
-            const dx = a.position.x - x;
-            if (Math.abs(dx) >= 1.12 || a.defeated) continue;
-            const dz = a.position.z - z;
-            if (Math.abs(dz) >= 1.12) continue;
-            size *= smoothstep(0.36, 1.12, Math.sqrt(dx * dx + dz * dz));
-            if (size < 0.03) break;
-          }
-          if (
-            size < 0.03 ||
-            (dungeon && !hasGridLineOfSight(dungeon, viewer, { x, z }, WORLD_TILE_SIZE))
-          )
-            continue;
-          for (let j = 0; j < 2; j++) {
-            const q = noise(i * 7 + j),
-              w = (0.007 + 0.026 * q) * size,
-              hop = Math.abs(Math.sin(phase * (6.4 + 3.7 * q)));
-            this.shell(
-              x + dz * side * q * 0.31 + dx * q,
-              w + size * (0.083 + q * 0.36) * hop * (1 - phase),
-              z - dx * side * q * 0.31 + dz * q,
-              i,
-              w,
-              w * 0.53,
-              w * 0.86,
-              i % 3 ? 0x735342 : 0x39261d,
-              phase * 14,
-            );
-          }
-        }
-    }
-    if (slow) {
-      const pace = Math.min(1, world.windSpeed / 2.6) * motion;
-      this.pull += world.windSpeed * dt * 0.76;
-      const { x: dx, y: dz } = world.windDirection;
-      const yaw = Math.atan2(dx, dz);
-      // Alternate the two soles. Each strand stays planted as the foot lifts.
-      for (const side of [-1, 1]) {
-        const u = (this.pull + (side > 0 ? 0.5 : 0)) % 1;
-        const reach = 1.44 - u * 1.31;
-        if (pace > 0.06)
-          this.ground.tar(
-            viewer.x + dx * reach + dz * side * 0.21,
-            viewer.z + dz * reach - dx * side * 0.21,
-            dx * (0.44 - reach),
-            dz * (0.44 - reach),
-            0.43 * Math.sqrt(pace) * Math.sin(Math.PI * u),
-            yaw,
-            u,
-          );
+  }
+
+  // Plant each lower bead once. Only the upper end follows the boot until
+  // the strand tears, including when the player pivots in place.
+  private tether(player: ControllerState, left: number, reduced: boolean) {
+    const age = SLOW_CURSE_DURATION_SECONDS - left;
+    const life = smoothstep(0, 0.39, age) * smoothstep(0, 0.77, left);
+    const dx = -Math.sin(player.lookYaw),
+      dz = -Math.cos(player.lookYaw);
+    const pace = player.moving ? 1 : 0;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      const sole = this.soles[i]!;
+      const beat = player.stridePhase / tau + i * 0.5;
+      const step = Math.floor(beat);
+      const phase = (beat - step) * pace;
+      const toe = 0.14 + 0.36 * player.slideDepth + 0.16 * Math.cos(tau * phase) * pace;
+      const x = player.position.x + dx * toe + dz * side * 0.2;
+      const z = player.position.z + dz * toe - dx * side * 0.2;
+      const stretched = (sole.x - x) ** 2 + (sole.z - z) ** 2;
+      if (player.grounded && (sole.step !== step || stretched > 1.12)) {
+        sole.x = x + dx * 0.71 + dz * side * 0.28;
+        sole.z = z + dz * 0.71 - dx * side * 0.28;
+        sole.step = step;
       }
+      if (sole.step < 0) continue;
+      const lift = reduced ? 0 : Math.sin(Math.PI * phase) * 0.22;
+      const jump = Math.max(0, player.jumpHeight);
+      this.ground.tar(
+        sole.x,
+        sole.z,
+        x - sole.x,
+        z - sole.z,
+        (0.23 + lift + jump) * life,
+        Math.atan2(x - sole.x, z - sole.z),
+        Math.max(phase, 1 - life, jump),
+      );
     }
   }
   update(
@@ -1068,6 +1042,7 @@ export class PowerMatter {
     reduced: boolean,
     actors: readonly Actor[],
     world: DungeonWorld,
+    player?: ControllerState,
   ) {
     // Keep both batches present for the warmup draw. Frames can run
     // while the renderer is still awaiting its asynchronous compile.
@@ -1088,10 +1063,14 @@ export class PowerMatter {
       this.flight = !reduced && world.windSpeed > 8 && this.flight > 0.9 ? 0 : this.flight + dt;
       this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors, world, reduced);
     }
+    this.aura.update(world, player, dt, reduced);
     this.ground.begin();
     this.airborne(dt, world, viewer, reduced);
     this.eruption(dt, reduced, world.phoenixAge, viewer);
     this.hoard(world, reduced);
+    if (player && world.slowCurseRemaining) this.tether(player, world.slowCurseRemaining, reduced);
+    else if (this.soles[0]!.step !== -1 || this.soles[1]!.step !== -1)
+      for (const sole of this.soles) sole.step = -1;
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;
@@ -1110,6 +1089,7 @@ export class PowerMatter {
       this.sparks.instanceColor!.needsUpdate = true;
     }
     this.mesh.visible =
+      this.aura.mesh.visible ||
       this.sparks.visible ||
       this.count > 0 ||
       this.carapaces > 0 ||
@@ -1125,6 +1105,7 @@ export class PowerMatter {
     this.mesh.instanceColor!.needsUpdate = true;
   }
   dispose() {
+    this.aura.dispose();
     this.fragments.dispose();
     this.ground.dispose();
     this.sparks.dispose();

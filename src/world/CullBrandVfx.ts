@@ -89,7 +89,7 @@ export class CullBrandVfx {
     this.root.add(this.embers);
   }
 
-  update(remaining: number, elapsed: number, viewer: CullBrandViewer): void {
+  update(remaining: number, elapsed: number, viewer: CullBrandViewer, jump = 0): void {
     const on = Number.isFinite(remaining) && remaining > 0.0001;
     if (!on) {
       if (this.active) {
@@ -101,7 +101,9 @@ export class CullBrandVfx {
     this.embers.visible = true;
     this.active = true;
     const urgency = THREE.MathUtils.clamp(remaining / CULL_BRAND_DURATION_SECONDS, 0.25, 1);
-    this.embers.material.opacity = 0.35 + urgency * 0.35;
+    const start = THREE.MathUtils.smoothstep(CULL_BRAND_DURATION_SECONDS - remaining, 0, 0.21);
+    const end = THREE.MathUtils.smoothstep(remaining, 0, 0.53);
+    this.embers.material.opacity = (0.35 + urgency * 0.35) * start * end;
     this.embers.material.color.setHex(urgency > 0.35 ? EMBER_COLOR : EMBER_HOT);
     // Steel shavings leap from a single diagonal score, then fall under gravity.
     for (let i = 0; i < EMBER_COUNT; i++) {
@@ -110,7 +112,7 @@ export class CullBrandVfx {
       const speed = 0.45 + (i % 7) * 0.12;
       const lateral = side * (0.44 + t * speed);
       this.positions[i * 3] = viewer.x + lateral;
-      this.positions[i * 3 + 1] = viewer.y - 1.33 + speed * t * 2.5 - 3.2 * t * t;
+      this.positions[i * 3 + 1] = Math.max(0, jump) + 0.07 + speed * t * (1 - t) * 2.46;
       this.positions[i * 3 + 2] = viewer.z - lateral + (i % 3) * 0.043;
     }
     const attr = this.embers.geometry.getAttribute("position") as THREE.BufferAttribute;

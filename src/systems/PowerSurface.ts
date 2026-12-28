@@ -25,8 +25,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
   }
   if(ice >= 0.0){
     // A second, refracted silhouette behind the rind. Frost grows in from the bevel.
-    vec2 bevel = floor(abs(p)*vec2(416.0,240.0))/vec2(416.0,240.0);
-    float edgeIce = max(bevel.x,bevel.y);
     float wake = smoothstep(0.0,0.12,ice);
     float thaw = smoothstep(10.0,10.48,ice);
     float warning = smoothstep(7.9,9.96,ice);
@@ -42,17 +40,17 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     float vein = n.y*(0.4+small.x)+small.y*0.26;
     float rim = abs(n.y-readTile(grain,stone*0.21+vec2(0.004)).y);
     float dust = smoothstep(0.49,0.71,fiber+small.w*0.07);
-    vec3 bend = readScene(beauty,coord+(n.zw-vec2(0.5))*0.012*motion);
+    vec3 bend = readScene(beauty,coord+(n.zw-vec2(0.5))*0.012*motion*smoothstep(.19,.44,lid));
     vec3 shell = mix(c,bend,0.29)*vec3(0.52,1.38,1.87);
     shell += vec3(0.032,0.115,0.2)*(dust+n.z*0.21+glint*0.68)*relief;
     shell += vec3(0.38,0.83,1.0)*(rim*0.24+vein*(0.065+glint*0.49+beat*0.32+snap*0.47))*relief;
     shell += vec3(0.012,0.043,0.073)*smoothstep(2.5,13.0,dist)*(0.7+glint*0.3);
     coat *= 0.48+0.52*smoothstep(0.04,0.3,abs(world.y));
     c = mix(c,shell,coat*(0.26+0.74*smoothstep(0.32,0.57,drift+0.1*(n.z-0.5))));
-    vec4 fern=readTile(grain,floor(p*vec2(452.0,262.0))/256.0);
-    float rime=smoothstep(.435,.519,edgeIce+.086*(fern.r-.48)+.048*fern.y)*wake*(1.0-thaw);
+    vec4 fern=readTile(grain,floor(glass*pixels.y)/256.0);
+    float rime=smoothstep(.418,.552,lid+.102*(fern.r-.48)+.049*fern.y+.027*beat)*wake*(1.0-thaw);
     float crystal=step(.57,fern.w+.39*fern.y);
-    c+=vec3(.29,.72,.97)*rime*(.033+.25*crystal+.56*fern.y);
+    c+=vec3(.29,.72,.97)*rime*(.041+.24*crystal+.49*fern.y);
     c+=vec3(.27,.71,.9)*coat*(1.0-smoothstep(.39,.93,dist))*(.043+.25*vein+.12*crystal);
     c += vec3(0.25,0.8,1.0)*(front*0.52+impulse*0.1)*relief;
 
@@ -105,11 +103,11 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       float waveDist=sphere-radius;
       float front=exp(-waveDist*waveDist*1.48)*(1.0-smoothstep(.84,1.24,fire));
       float tail=smoothstep(.0,.26,fire)*(1.0-smoothstep(.48,3.38,fire));
-      float edge=smoothstep(.052,.43,length(p));
-      vec2 flow=coord*vec2(1.9,.71)-vec2(.0,Y_SIGN*fire*.31);
+      float edge=smoothstep(.14,.43,lid);
+      vec2 flow=stone*.18-vec2(.0,fire*.31);
       vec2 churn=vec2(mist(grain,flow),mist(grain,flow.yx*1.62)) - vec2(.49);
-      vec2 refractUV=p*front*.13+tail*(vec2(.11,.056)*churn+vec2(.005,.004)*sin(27.0*p.yx+fire*5.1))*(.2+edge);
-      c=mix(c,readScene(beauty,coord+motion*refractUV),motion*max(.91*front,tail*(.18+.57*edge)));
+      vec2 refractUV=p*front*.13+tail*(vec2(.11,.056)*churn+vec2(.005,.004)*sin(27.0*p.yx+fire*5.1))*edge;
+      c=mix(c,readScene(beauty,coord+motion*refractUV),motion*edge*max(.46*front,tail*.39));
       float swept=smoothstep(-.73,.38,-waveDist+.6*churn.x);
       float fuel=tail*swept*(1.0-smoothstep(.39,2.03+1.76*grainHeat,fire));
       float afterglow=smoothstep(.39,.86,fire)*(1.0-smoothstep(1.16,2.94,fire));
@@ -122,17 +120,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       vec2 dir=ray.xz/path;
       vec2 origin=eye.xz-pyre.xz;
       float along=dot(origin,dir);
-      // The initial updraft unfurls into two wings, then tears apart.
-      if(fire<.32){
-        float span=abs(p.x);
-        float up=p.y*Y_SIGN+.45-1.87*fire;
-        float arc=up-.39*sin(7.2*span)-1.92*span*span;
-        float spread=smoothstep(.035,.124,fire)*(1.0-smoothstep(.17,.32,fire));
-        vec2 plumeUV=vec2(3.71*span-.48*arc,.23+arc+.14*churn.y);
-        float feather=1.0-smoothstep(.014,.29,abs(arc+.32*churn.x));
-        vec4 flare=organicFire(plumeUV,vec2(3.71*span,up),vec2(.016,.012),vec2(.96,.53),vec3(1.41,.22,.012),vec2(1.34,.0),.78,fire,motion);
-        c+=(flare.rgb+vec3(.17,.031,.009))*feather*spread*(.31+.69*motion)*(1.0-smoothstep(.24,.49,span));
-      }
       float energy=(.41+.59*motion)*smoothstep(.06,.17,fire)*(1.0-smoothstep(.71,1.62,fire));
       if(energy>.0){
         for(int idx=0;idx<2;idx++){
@@ -151,7 +138,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
             vec2 skin=point;
             point.x+=.22*sin(3.5*q.y-5.6*fire+azimuth*7.0)+.54*churn.x;
             vec4 plume=organicFire(point,skin,vec2(.029,.027),vec2(1.73,2.09),vec3(1.76,.205,.011),vec2(.58,.0),.5+.59*swell,fire,motion);
-            float cover=visible*(.27+.73*smoothstep(.07,.41,length(p)))*smoothstep(.64,2.26,crossing)*smoothstep(.22,.62,gust+.52*(swell-.48));
+            float cover=visible*smoothstep(.12,.41,lid)*smoothstep(.64,2.26,crossing)*smoothstep(.22,.62,gust+.52*(swell-.48));
             c=mix(c,vec3(.046,.026,.018),plume.w*cover);
             c+=plume.rgb*cover*(.63+.61*gust);
             c+=vec3(.66,.138,.022)*exp(-abs(path-crossing)*.92)*energy*floorMask*swell*(.28+.72*relief);
@@ -224,46 +211,20 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     if(blessings[2].w>=0.0){
       float t=blessings[2].w;
       float edge=abs(length(ray.xz)-1.31-0.14*n.r);
-      float heat=(1.0-smoothstep(11.5,12.0,t))*(0.34+exp(-t*4.1)+exp(-abs(t-10.1)*5.0));
+      float heat=smoothstep(.0,.13,t)*(1.0-smoothstep(11.5,12.0,t))*(0.34+exp(-t*4.1)+exp(-abs(t-10.1)*5.0));
       lit+=paving*heat*exp(-edge*54.0)*(ember+white*small.y)*rock;
     }
-    if(blessings[3].w>=0.0 && motion>0.0 && dist>.42){
+    // Light catches grit on the paving under the ankle vortices.
+    if(blessings[3].w>=0.0 && paving>.0){
       float t=blessings[3].w;
-      float travel=omens[1].x;
-      float speed=omens[1].y;
-      float puff=omens[1].w;
-      float strength=smoothstep(.0,.29,t)*smoothstep(.0,1.0,${MOBILITY_BOOST_DURATION_SECONDS.toFixed(1)}-t)*smoothstep(.42,1.04,dist);
-      vec2 dir=blessings[3].xz;
-      float along=dot(ray.xz,dir);
-      float side=dot(ray.xz,vec2(-dir.y,dir.x));
-      float flank=smoothstep(.06,.42,abs(p.x));
-      float kick=max(.0,omens[1].z*sign(side));
-      // Follow a low sheet of lifted dust. The ray bends it upwards at the sides.
-      float down=-p.y*Y_SIGN;
-      float reach=2.88/max(dist,.01);
-      float fan=length(vec2(p.x*1.62,down*.52));
-      vec2 flow=vec2(.36*along*reach+travel*.69-1.73*fan,down*(1.18-.58*flank)+.22*side*reach+.36*abs(p.x));
-      float roll=fireNoise(flow*vec2(1.22,1.71)+vec2(.0,travel*.39));
-      flow.y+=.34*(roll-.5)+.17*sin(flow.x*2.71+side*reach*.61);
-      vec2 billow=vec2(fireNoise(flow*vec2(2.1,4.1)),fireNoise(flow.yx*vec2(5.2,1.34)))-vec2(.5);
-      vec2 curl=flow*vec2(6.43,10.87)+billow*1.71;
-      float fluff=fireNoise(curl);
-      float grit=fireNoise(curl*3.5+vec2(fluff))+ .58*(fireNoise(curl*7.3)-.5);
-      float dust=smoothstep(.1,.87,.42*roll+.43*fluff+.54*billow.x+.19*billow.y+.26*grit);
-      float veil=exp(-2.76*abs(down-.65+.42*flank+.58*billow.y));
-      float rim=flank*veil*smoothstep(-.34,.19,down+.13);
-      float settling=smoothstep(.02,.21,abs(p.x))*(.69+.31*flank);
-      float tread=abs(abs(side)+.42*billow.y-.68-.17*max(.0,along));
-      float lowWake=paving*exp(-tread*2.45)*(1.0-smoothstep(2.3,5.2,dist));
-      float lift=.092+speed*.85+puff*.51+kick*.32;
-      float fog=clamp((rim*1.1+lowWake*.62)*dust*lift*strength*settling,.0,.74);
-      float bend=strength*flank*speed;
-      vec2 uv=coord+bend*(billow*.013-p*(.022+.026*puff));
-      vec3 bent=readScene(beauty,uv);
-      float glare=smoothstep(.16,.64,max(bent.r,source.r));
-      lit=mix(lit,bent,bend*.51*(1.0-glare));
-      vec3 sand=vec3(.21,.116,.066)*(.22+.56*fluff+.54*grit+.84*relief);
-      lit=mix(lit,sand,fog*(1.0-.87*glare));
+      float left=${MOBILITY_BOOST_DURATION_SECONDS.toFixed(1)}-t;
+      float reach=length(ray.xz);
+      float strength=smoothstep(.0,.24,t)*smoothstep(.0,.54,left);
+      float grit=step(.48,fiber)*(.09+.61*chips);
+      float ridge=abs(reach-.84+(n.x-.5)*.21);
+      float dust=exp(-ridge*6.2)*(.19+grit)*smoothstep(.0,1.4,left);
+      float push=exp(-abs(reach-3.7*t)*7.4)*motion;
+      lit+=paving*strength*rock*white*(.26*dust+.43*push*grit);
     }
     ${glsl ? "#ifndef PICKUPS" : ""}
     if(afflictions[1].w>=0.0 && dist>1.0){
@@ -352,7 +313,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       // touch the paving. No projection onto walls or upright billboards.
       vec2 a = world.xz-afflictions[3].xz;
       float r = length(a);
-      float spin = t*(2.45-0.075*t)*drift;
+      float spin = t*(2.45-0.075*t)*motion;
       float phase = ANGLE(a.y,a.x+0.0001)+spin+9.8*log(1.0+r*0.86)+0.54*(fiber-0.5);
       float trail = abs(fract(phase*0.159155+0.5)-0.5)*6.283185;
       float wisp = abs(trail-0.21-0.25*n.r);
@@ -445,7 +406,7 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       vec3 soft=(readScene(beauty,coord+vec2(.002,.003))+readScene(beauty,coord-vec2(.002,.003)))*.5;
       lit+=clarity*(.44*(c-soft)+vec3(.1,.21,.28)*c+frost*(.014+.062*caustic));
       lit += frost*rock*rinse*(0.053+caustic*0.26)*(0.51+0.63*low);
-      lit = mix(lit,readScene(beauty,coord+(water.zw-vec2(0.5))*0.009*motion),0.23*rinse);
+      lit = mix(lit,readScene(beauty,coord+(water.zw-vec2(0.5))*0.009*motion*smoothstep(.19,.45,lid)),0.23*rinse);
     }
     ${glsl ? "#endif" : ""}
     if(omens[3].w>=0.0 && ice<0.0 && fire<0.0){
@@ -566,6 +527,13 @@ const surface = (glsl: boolean) => /* glsl */ `
   if (ice < 0.0 && clock.y < 0.0 && relic.w <= 0.0 && clock.z == 0.0) {return source;}
   vec3 c = source;
   vec2 p = coord - vec2(0.5);
+  // Measure the lid in fractions of the field of view, but sample its
+  // grain in square scene pixels. The corners tuck into a rounded arc.
+  vec2 pixels=SCENE_SIZE;
+  vec2 field=(floor(coord*pixels)+vec2(.5))/pixels-vec2(.5);
+  vec2 square=field*field;
+  float lid=sqrt(max(.0,square.x+square.y-2.48*square.x*square.y));
+  vec2 glass=field*vec2(eye.w,.5*Y_SIGN)*(1.0+.29*lid*lid);
   // Mode 2 is the mirror alone. Only other powers need a surface in world space.
   if(clock.z != 2.0){
     ${worldSurface(glsl)}
@@ -597,7 +565,7 @@ ${fireGLSL}
   vec3 readScene(sampler2D tex,vec2 p){return textureLod(tex,p,0.0).rgb;}
   vec3 powers(vec3 source, vec2 coord, sampler2D beauty, sampler2D zMap, sampler2D grain, sampler2D inkTrail,
     vec4 clock, vec4 relic, vec4 eye, vec3 pyre, mat4 inverseVP,mat4 blessings,mat4 afflictions,mat4 omens,mat4 objects,mat4 impacts,mat4 paws,mat4 glassVP) {
-    ${surface(true).replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replaceAll("Z_SCALE", "2.0").replaceAll("Z_BIAS", "-1.0")}
+    ${surface(true).replaceAll("SCENE_SIZE", "vec2(textureSize(beauty,0))").replaceAll("ANGLE", "atan").replaceAll("Y_SIGN", "2.0").replaceAll("Z_SCALE", "2.0").replaceAll("Z_BIAS", "-1.0")}
   }
 `;
 
@@ -607,6 +575,7 @@ export const powerWGSL = /* wgsl */ `
   fn powers(source: vec3f, coord: vec2f, beauty: texture_2d<f32>, zMap: texture_depth_2d,
     grain: texture_2d<f32>, inkTrail: texture_2d<f32>, clock: vec4f, relic: vec4f, eye: vec4f, pyre: vec3f, inverseVP: mat4x4f,blessings: mat4x4f,afflictions: mat4x4f,omens: mat4x4f,objects: mat4x4f,impacts: mat4x4f,paws: mat4x4f,glassVP:mat4x4f) -> vec3f {
     ${surface(false)
+      .replaceAll("SCENE_SIZE", "vec2f(textureDimensions(beauty))")
       .replaceAll("ANGLE", "atan2")
       .replaceAll("float(idx)", "f32(idx)")
       .replaceAll("int idx=0", "var idx=0")

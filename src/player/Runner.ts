@@ -1,3 +1,4 @@
+import type { HeroAura } from "../world/HeroAura";
 import * as THREE from "three";
 import { stairElevation } from "./GateWalk";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -118,6 +119,7 @@ export class Runner {
     lantern: number,
     wallJump: boolean,
     landed: boolean,
+    aura?: HeroAura,
   ) {
     if (wallJump) this.wall = true;
     if (p.grounded) this.wall = false;
@@ -159,7 +161,7 @@ export class Runner {
       0.951 * scale + p.jumpHeight + FOOT_CLEARANCE,
       p.position.z + Math.cos(p.lookYaw) * behind,
     );
-    this.stride.pose(p, dt);
+    this.stride.pose(p, dt, aura);
   }
 
   enterGate(

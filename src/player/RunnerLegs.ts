@@ -1,3 +1,4 @@
+import type { HeroAura } from "../world/HeroAura";
 import * as THREE from "three";
 import type { ControllerState } from "./FirstPersonController";
 import { FOOT_CLEARANCE } from "./VerticalMotion";
@@ -143,7 +144,7 @@ export class RunnerLegs {
     this.posed = false;
   }
 
-  pose(p: ControllerState, dt: number) {
+  pose(p: ControllerState, dt: number, aura?: HeroAura) {
     const { root, hips } = this;
     this.posed = true;
     this.hipY = hips.position.y;
@@ -188,6 +189,7 @@ export class RunnerLegs {
     for (const leg of this.legs) {
       leg.foot.scale.set(1.14, 1, 1.18);
       leg.foot.rotateY(leg.side * 0.14);
+      aura?.atBoot(leg.foot, leg.side);
     }
   }
 

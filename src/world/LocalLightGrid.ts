@@ -1,3 +1,4 @@
+import type { HeroAura } from "./HeroAura";
 import { chestLight, CHEST_REVEAL_SECONDS } from "./ChestPresentation";
 import { lightForPickup } from "./PickupLight";
 import type { LightVolume } from "../systems/LightVolume";
@@ -475,6 +476,7 @@ export class LocalLightGrid {
     gate: THREE.Group | null = null,
     camera?: THREE.PerspectiveCamera,
     sun?: { position: THREE.Vector3; radiance: number } | null,
+    aura?: HeroAura,
   ): void {
     if (!this.enabled) return;
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -508,6 +510,11 @@ export class LocalLightGrid {
     }
     let nearestGrate = 16,
       nearestDoor = 12;
+    if (aura && aura.light > 0) {
+      this.color.copy(aura.tint);
+      this.local(aura.origin, 1.22 * aura.light, 0, 3.1);
+      this.spill(dungeon, tile, aura.origin, 2.8, 3.6 * aura.light);
+    }
     if (sun && sun.radiance > 0) {
       const p = this.position.copy(sun.position);
       p.y += 0.76;

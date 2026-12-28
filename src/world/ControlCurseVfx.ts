@@ -114,7 +114,13 @@ export class ControlCurseVfx {
     if (spinOn) {
       this.spin.visible = true;
       const urgency = THREE.MathUtils.clamp(spinRemaining / SPIN_CURSE_DURATION_SECONDS, 0.25, 1);
-      this.spin.material.opacity = 0.34 + urgency * 0.32;
+      const start = THREE.MathUtils.smoothstep(
+        SPIN_CURSE_DURATION_SECONDS - spinRemaining,
+        0,
+        0.32,
+      );
+      const end = THREE.MathUtils.smoothstep(spinRemaining, 0, 1.35);
+      this.spin.material.opacity = (0.34 + urgency * 0.32) * start * end;
       for (let i = 0; i < SPIN_COUNT; i++) {
         const u = (i * 0.618034 + elapsed * (0.31 + 0.07 * Math.cos(i))) % 1;
         const angle = i * 2.4 - elapsed * 1.71 + u * 1.22;
