@@ -194,10 +194,14 @@ export class RoomGroups extends SceneGeometry {
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       if (this.mood === "molten" && key === "weapon-rack") key = "bench";
       if (this.mood === "ash" && key === "weapon-rack") key = "crates";
-      let source = this.models.get(key);
+      const model = kind === "workbench" && key === "table" ? "writing-desk" : key;
+      let source = this.models.get(model);
       if (!source) {
-        source = reclaimed(key, this.mood === "grim")!;
-        this.models.set(key, source);
+        source =
+          model === "writing-desk"
+            ? oakFurniture("writing-desk")!
+            : reclaimed(key, this.mood === "grim")!;
+        this.models.set(model, source);
       }
       const shelf = key === "lectern";
       const frame = new THREE.Matrix4()

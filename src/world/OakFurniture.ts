@@ -250,9 +250,10 @@ export function oakFurniture(kind: string) {
       break;
     case "bench":
     case "chair":
+    case "writing-desk":
     case "table": {
       const seat = kind === "chair",
-        table = kind === "table";
+        table = kind === "table" || kind === "writing-desk";
       const w = seat ? 0.68 : 1.71,
         h = table ? 0.89 : 0.517,
         d = table ? 0.68 : 0.612;
@@ -273,9 +274,30 @@ export function oakFurniture(kind: string) {
         for (const v of sides)
           plank(s * (w * 0.5 - 0.11), h - 0.079, v * (d * 0.5 - 0.008), 0.065, 0.17, 0.037, true);
       }
+      if (kind === "table") {
+        // The middle of the runner lies on the boards. Its free end turns
+        // down over the front arris, with the heavier thread in the hem.
+        const runner = new THREE.PlaneGeometry(0.48, 1, 16, 24);
+        const p = runner.getAttribute("position"),
+          uv = runner.getAttribute("uv");
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i),
+            length = (1 - uv.getY(i)) * 1.08;
+          const fall = Math.max(0, length - 0.675);
+          const pleat = fall * (0.05 + 0.036 * Math.sin(x * 44));
+          p.setXYZ(
+            i,
+            0.34 + x,
+            h + 0.013 - fall - 0.047 * fall * Math.cos(x * 25),
+            Math.min(0.352, -0.323 + length) + pleat,
+          );
+        }
+        runner.computeVertexNormals();
+        parts.push({ geometry: swatch(runner, 1) });
+      }
       if (table) {
         // Two bound volumes, with lighter exposed page edges.
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < (kind === "table" ? 1 : 2); k++) {
           const x = -0.35 + k * 0.095,
             z = 0.043 - k * 0.134,
             y = h + 0.056 + k * 0.092;
@@ -284,7 +306,15 @@ export function oakFurniture(kind: string) {
           for (let i = 0; i < uv.count; i++)
             uv.setXY(i, 0.11 + 0.27 * uv.getX(i), 0.18 + 0.125 * uv.getY(i));
           parts.push({ geometry: swatch(leaves, 2), position: [x, y, z] });
-          for (const side of sides) plank(x, y + side * 0.039, z, 0.346, 0.017, 0.232, true);
+          for (const side of sides) {
+            const cover = bevelBoxGeometry([0.346, 0.017, 0.232], 0.006);
+            const pos = cover.getAttribute("position"),
+              coords = cover.getAttribute("uv");
+            for (let i = 0; i < pos.count; i++)
+              coords.setXY(i, 0.5 + pos.getX(i) * 2.64, 0.5 - pos.getZ(i) * 3.85);
+            parts.push({ geometry: swatch(cover, k), position: [x, y + side * 0.039, z] });
+          }
+          plank(x, y, z + 0.106, 0.336, 0.089, 0.019, true);
           for (const u of [-0.113, 0.113]) plank(x + u, y, z + 0.112, 0.026, 0.091, 0.016, true);
         }
       }
