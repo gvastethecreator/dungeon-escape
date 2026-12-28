@@ -99,10 +99,23 @@ export class LivingGrowth {
   }
 
   crossings(dungeon: DungeonData, tile: number, height: number) {
-    if (this.mood !== "verdant") return;
     livingPassages(dungeon, tile, (x, z, yaw, phase) => {
       const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, height, z);
       const side = phase % 2 ? -1 : 1;
+      if (this.mood === "fungal") {
+        // Smaller, staggered families along one side. Leave a clear view
+        // under the gills and across the opposite wall.
+        const drop = 1.41 + 0.24 * sin(phase);
+        this.cap(frame, side * 0.63, 0, drop, 0.59, -side * 0.19);
+        this.cap(frame, side * 0.28, 0.64, drop * 0.63, 0.34, side * 0.16);
+        this.cap(frame, side * 0.72, -0.71, drop * 0.74, 0.27, side * 0.21);
+        this.lights.push({
+          position: new THREE.Vector3(side * 0.55, -drop - 0.27, 0).applyMatrix4(frame),
+          power: 9,
+          tint: 0xbde781,
+        });
+        return;
+      }
       this.roots.branch(frame, [
         [-2.5, 0.22, 0.66, 0.27],
         [-1.24, -0.69, 0.35, 0.24],
