@@ -118,10 +118,10 @@ def build(cut):
                                   if x in (0, 4) or y in (0, 6)}, unit)}
     metrics = {".notdef": (600, 0)}
     alternates = read("alternates") if display else {}
-    for c in [*sorted(drawings), *alternates]:
-        alternate = cmap[ord(c)] in glyphs
-        name = cmap[ord(c)] + (".ss01" if alternate else "")
-        cells = (alternates if alternate else drawings)[c]
+    shapes = [(c, "", drawings[c]) for c in sorted(drawings)]
+    shapes.extend((c, ".ss01", cells) for c, cells in alternates.items())
+    for c, suffix, cells in shapes:
+        name = cmap[ord(c)] + suffix
         origin = min((x for x, y in cells), default=0)
         cells = {(x-origin, y) for x, y in cells}
         width = max((x for x, y in cells), default=-1) + 1
@@ -145,10 +145,11 @@ def build(cut):
     fb.setupOS2(sTypoAscender=1000, sTypoDescender=-200, usWinAscent=1300, usWinDescent=200,
                 fsSelection=0xC0, version=4, sxHeight=700 if display else 600,
                 sCapHeight=1000 if display else 900)
+    fb.font["head"].fontRevision = 2.0
     fb.setupPost()
-    pairs = ["To", "Ta", "Te", "Tr", "Tu", "Ty", "Yo", "Ya", "Ye", "LT", "VA", "AV"]
+    pairs = ["To", "Ta", "Te", "Tr", "Tu", "Ty", "Yo", "Ya", "Ye", "LT"]
     if display:
-        pairs.extend(["Vo", "Ve", "Va", "Wa", "AT", "TA", "AW", "AY", "Fo", "Pa", "Th",
+        pairs.extend(["VA", "AV", "Vo", "Ve", "Va", "Wa", "AT", "TA", "AW", "AY", "Fo", "Pa", "Th",
                       "De", "Du", "Es", "Ha", "Re", "Sc", "Ch", "Le", "Lo", "Ma", "Ne", "Pl"])
     rules = []
     for a, b in pairs:
