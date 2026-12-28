@@ -55,7 +55,7 @@ export function fittingGeometry(mood: DungeonMoodId, slot: number, size: number)
 export function temperFitting(material: BiomeDecorMaterial) {
   // The rear is modelled. Avoid blending its highlights through the front.
   material.side = THREE.FrontSide;
-  material.color.multiplyScalar(0.54);
+  material.color.multiplyScalar(material.userData.biomeSpriteWallDecal ? 0.72 : 1.14);
   material.emissiveIntensity *= 0.36;
-  softenCloseLight(material, new THREE.Uniform(0.42));
+  softenCloseLight(material, new THREE.Uniform(0.3));
 }
