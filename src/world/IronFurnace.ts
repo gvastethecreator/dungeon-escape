@@ -1,11 +1,12 @@
 import { studGeometry } from "./ObjectGeometryKit";
+import type { RoomMotes } from "./RoomMotes";
 import type { WallBays } from "./WallBays";
 
 const rivet = studGeometry(0.054);
 
 // A splayed smoke hood over a hot throat. The ribs bear on the plinth,
 // the grille disappears behind the lip, and the flue meets the ceiling.
-export function furnace(b: WallBays, ceiling: number) {
+export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
   const soot = 0x473539,
     steel = 0x9f9486,
     scale = 0x79635b;
@@ -37,11 +38,15 @@ export function furnace(b: WallBays, ceiling: number) {
       true,
     );
   }
-  for (let i = -3; i <= 3; i++) {
-    b.block(soot, i * 0.171, 1.53, 0.293, 0.072, 1.21, 0.122, i * 0.023);
-    b.block(steel, i * 0.171, 1.039, 0.311, 0.124, 0.136, 0.15);
-  }
-  b.block(scale, 0, 1.82, 0.321, 1.286, 0.083, 0.113);
+  if (shutter) {
+    for (let i = 0; i < 5; i++) b.block(scale, 0, 1.17 + i * 0.199, 0.259, 1.28, 0.113, 0.209);
+    for (const x of [-0.34, 0.34]) b.block(steel, x, 1.54, 0.366, 0.076, 1.12, 0.091);
+  } else
+    for (let i = -3; i <= 3; i++) {
+      b.block(soot, i * 0.171, 1.53, 0.293, 0.072, 1.21, 0.122, i * 0.023);
+      b.block(steel, i * 0.171, 1.039, 0.311, 0.124, 0.136, 0.15);
+    }
+  if (!shutter) b.block(scale, 0, 1.82, 0.321, 1.286, 0.083, 0.113);
   b.block(steel, 0, 2.16, 0.19, 1.82, 0.224, 0.565);
   b.block(scale, 0, 2.612, 0.079, 1.71, 0.73, 0.68, 0, 0.55);
   for (const s of [-1, 1]) b.block(steel, s * 0.56, 2.594, 0.346, 0.095, 0.782, 0.121, s * 0.45);
@@ -69,4 +74,41 @@ export function ironTruss(b: WallBays, h: number, width: number) {
   b.block(0xff8834, 0, h - 0.682, 0, panel, 0.165, 0.393, 0, 1, true);
   b.block(plate, 0, h - 0.828, 0, panel + 0.14, 0.134, 0.48);
   for (let i = -3; i <= 3; i++) b.block(lip, (i * panel) / 6, h - 0.674, 0, 0.059, 0.351, 0.446);
+}
+
+// Draughts pull sparks out of the mouth and back up under the hood.
+// Hot flakes from the overhead grating fall in shorter, staggered showers.
+export function furnaceSparks(
+  motes: RoomMotes,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  high: boolean,
+  t: number,
+  gain: number,
+) {
+  const phase = (t + Math.abs(x * 0.71 + z * 0.29)) % (high ? 3.4 : 2.6);
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw);
+  for (let i = 0; i < 8; i++) {
+    const age = phase - i * 0.071;
+    if (age <= 0 || age >= 1.03) continue;
+    const across = 0.49 * Math.sin(x + i * 8.1) + age * 0.12 * Math.sin(i + age * 5);
+    const reach = high ? 0.15 * Math.sin(4 * age + i) : 0.32 + 0.47 * Math.sin(2.62 * age);
+    const h = high ? y + 0.16 - 1.66 * age * age : 1.08 + age * (0.96 + 0.071 * i);
+    const width = (0.009 + 0.005 * Math.cos(i)) * Math.sin(age * 3);
+    motes.add(
+      "ember",
+      x + c * across + s * reach,
+      h,
+      z - s * across + c * reach,
+      width,
+      width * (high ? 4 : 2.1),
+      yaw,
+      1.49,
+      i % 3 ? 0xff9238 : 0xffde84,
+      gain * (1 - age * 0.72),
+    );
+  }
 }

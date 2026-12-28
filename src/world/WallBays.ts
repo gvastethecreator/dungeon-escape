@@ -80,7 +80,7 @@ export function dressBays(
       z = p.z - (dz * tile) / 2,
       yaw = Math.atan2(dx, dz);
     bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-    furnace(bays, height);
+    furnace(bays, height, (cell.x + cell.y + dungeon.seedHash) % 3 === 0);
     bays.finish(x, z);
     const bounds = new THREE.Box3(
       new THREE.Vector3(-0.91, 0, 0),
