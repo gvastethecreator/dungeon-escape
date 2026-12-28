@@ -79,6 +79,7 @@ import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
 import { prepareLiquidBed } from "./world/LiquidBed";
 import { prepareLava } from "./world/AncientLava";
+import { offerReload, watchLoading } from "./ui/LoadRecovery";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
@@ -125,7 +126,12 @@ import { setShellInteraction } from "./ui/ShellInteraction";
 type PlayHostRenderer = DungeonRenderer & {
   initTexture(texture: THREE.Texture): void;
   copyTextureToTexture: THREE.WebGLRenderer["copyTextureToTexture"];
-  backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
+  backend?: {
+    device?: {
+      lost?: Promise<{ reason: string }>;
+      queue: { onSubmittedWorkDone(): Promise<void> };
+    };
+  };
   outputColorSpace: string;
   toneMappingExposure: number;
   getSize(target: THREE.Vector2): THREE.Vector2;
@@ -305,6 +311,10 @@ try {
   throw error;
 }
 const renderer = playRendererHandle.renderer as PlayHostRenderer;
+elements.scene.addEventListener("webglcontextlost", () => offerReload("graphics"));
+void renderer.backend?.device?.lost?.then(({ reason }) => {
+  if (reason !== "destroyed") offerReload("graphics");
+});
 const webGlRenderer =
   playRendererHandle.backend === "webgl" ? (playRendererHandle.raw as THREE.WebGLRenderer) : null;
 const rendererInitDurationMs = playRendererHandle.initDurationMs;
@@ -1320,7 +1330,9 @@ function startPlayWithSeed(
   const trace = openDungeonLoadTrace();
   runIntroLoadTraces.set(request, trace);
   if (options.restore) introRestores.set(trace, options.restore);
+  const loading = watchLoading();
   return runIntroDirector.start(request).then((result) => {
+    loading.finish();
     if (result.kind === "failed") {
       finishDungeonLoadTrace(trace, "error", result.message);
     } else if (result.kind === "cancelled") {
@@ -1790,6 +1802,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (mapRebuildPending) return;
   if (cancelRunIntroBeforeDirectDungeonBuild()) return;
   mapRebuildPending = true;
+  const loading = watchLoading();
   cancelWalk();
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
@@ -1805,6 +1818,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
     try {
       await setSceneFadeOpaque(false, { durationMs: 240 });
     } finally {
+      loading.finish();
       mapRebuildPending = false;
       if (audio.currentMusic === "descent") {
         if (welcomeOpen) syncWelcomeMusic();
@@ -4514,6 +4528,7 @@ async function dismissBootScreen(): Promise<void> {
   elements.bootScreen.classList.add("is-done");
   elements.bootScreen.setAttribute("aria-busy", "false");
   window.setTimeout(() => {
+    initialLoad?.finish();
     elements.bootScreen.hidden = true;
     setShellInteraction(elements.shell, welcomeOpen ? "welcome" : "runtime");
     // Some browsers return focus to body when the covering boot region becomes
@@ -4546,6 +4561,7 @@ setBootProgress(0.12, "Waking the hall");
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
 // Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
+const initialLoad = elements.bootScreen.hidden ? undefined : watchLoading();
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
 setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");

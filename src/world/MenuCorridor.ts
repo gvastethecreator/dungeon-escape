@@ -143,7 +143,34 @@ export class MenuCorridor {
     const result = new Promise<boolean>((resolve) => {
       done = resolve;
     });
-    this.pending = { done, result };
+    // A lost worker can stop sending frames without firing onerror. Rebuild
+    // only that canvas once, preserving the original promise and selection.
+    const restart = () => {
+      const pending = this.pending;
+      if (!pending || document.hidden) return;
+      document.removeEventListener("visibilitychange", visibility);
+      const pace = this.pace;
+      this.pending = undefined;
+      this.dispose();
+      this.target = id;
+      this.pace = pace;
+      this.pending = pending;
+      this.mount();
+    };
+    let timer = window.setTimeout(restart, 12_000);
+    const visibility = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(restart, 12_000);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    this.pending = {
+      result,
+      done: (passed) => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", visibility);
+        done(passed);
+      },
+    };
     return result;
   }
 

@@ -1562,6 +1562,17 @@
       </section>
     </main>
 
+    <script>
+      // Keep reload reachable even when the first module never arrives.
+      setTimeout(() => {
+        const retry = document.getElementById("boot-retry");
+        if (!retry.dataset.ready) {
+          retry.textContent = navigator.language.startsWith("es") ? "Recargar" : "Reload";
+          retry.onclick = () => location.reload();
+          retry.hidden = false;
+        }
+      }, 30000);
+    </script>
     <script type="module" src="/src/shell.ts"></script>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
       <defs>

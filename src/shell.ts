@@ -1,4 +1,5 @@
 import "./ui/TypeScale";
+import { offerReload, watchLoading } from "./ui/LoadRecovery";
 import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
@@ -26,25 +27,8 @@ import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
   const root = new URL("/assets/", location.origin).href;
-  let requested = false;
   function requestReload() {
-    if (requested || document.getElementById("boot-screen")?.dataset.loadingMaps) return;
-    requested = true;
-    document.exitPointerLock();
-    const spanish = navigator.language.startsWith("es");
-    const prompt = document.createElement("dialog");
-    const message = document.createElement("p");
-    message.textContent = spanish
-      ? "Faltan archivos de esta versión. Recarga la página para seguir jugando."
-      : "Some files for this version are missing. Reload the page to keep playing.";
-    const reload = document.createElement("button");
-    reload.textContent = spanish ? "Recargar" : "Reload";
-    reload.onclick = () => location.reload();
-    prompt.className = "reload-game";
-    prompt.append(message, reload);
-    prompt.addEventListener("cancel", (event) => event.preventDefault());
-    document.body.append(prompt);
-    prompt.showModal();
+    if (!document.getElementById("boot-screen")?.dataset.loadingMaps) offerReload("files");
   }
   window.addEventListener("vite:preloadError", requestReload);
   // Covers CSS, detached images, model loaders and audio fetches. Some hosts
@@ -217,6 +201,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
   if (!intent) document.body.classList.add("is-booting");
+  const loading = watchLoading();
   try {
     await import("./main");
   } catch (error) {
@@ -233,6 +218,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
     boot.setAttribute("aria-busy", "false");
     bootRetry.hidden = false;
     bootRetry.focus();
+  } finally {
+    loading.finish();
   }
 }
 
@@ -285,7 +272,9 @@ function bindRouteButton(id: string): void {
 }
 
 for (const id of ["welcome-new", "welcome-continue", "welcome-custom"]) bindRouteButton(id);
-bootRetry.addEventListener("click", () => window.location.reload());
+bootRetry.dataset.ready = "true";
+bootRetry.hidden = true;
+bootRetry.onclick = () => window.location.reload();
 welcome.addEventListener("menulanguage", () => void refreshLeaderboard(), {
   signal: shellEvents.signal,
 });
@@ -379,18 +368,21 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   }
   hydrateWelcome();
   bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
-  void openHall().catch((error) => {
-    console.error("Map preparation failed", error);
-    bootStatus.textContent =
-      mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
-    bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
-    bootRetry.hidden = false;
-    boot.setAttribute("aria-busy", "false");
-    bootRetry.focus();
-  });
+  const loading = watchLoading();
+  void openHall(loading.progress)
+    .finally(loading.finish)
+    .catch((error) => {
+      console.error("Map preparation failed", error);
+      bootStatus.textContent =
+        mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
+      bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
+      bootRetry.hidden = false;
+      boot.setAttribute("aria-busy", "false");
+      bootRetry.focus();
+    });
 }
 
-async function openHall() {
+async function openHall(progress: () => void) {
   const spanish = mapLanguage === "es";
   if (shell) setShellInteraction(shell, "boot");
   boot.dataset.loadingMaps = "true";
@@ -402,6 +394,7 @@ async function openHall() {
   await Promise.all([
     import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
       prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+        progress();
         // Start the corridor worker once the map files are cached. Its
         // first frame and the play renderer can warm up in parallel.
         if (id === "lights") {
