@@ -272,6 +272,19 @@ describe("shotgun", () => {
       expect(batch("Shotgun stone scars").count).toBe(2 * SHOTGUN_PELLET_COUNT);
       vfx.update(9);
       expect(vfx.root.visible).toBe(false);
+
+      // A power strike must wake the same batches without firing the gun.
+      const stains = vfx.root.getObjectByName("Running stains")!;
+      vfx.strike("carrion", origin, 1, 0, room, false);
+      vfx.update(0.001);
+      expect(vfx.flash).toBe(false);
+      expect(batch("Thrown droplets").count).toBeGreaterThan(0);
+      expect(stains.visible).toBe(false);
+      vfx.update(1);
+      expect(batch("Thrown droplets").count).toBe(0);
+      expect(stains.visible).toBe(true);
+      vfx.update(13);
+      expect(vfx.root.visible).toBe(false);
     } finally {
       vfx.dispose();
     }

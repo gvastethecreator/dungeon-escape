@@ -394,7 +394,7 @@ export function setEnemyBillboardInstanceFrame(
   );
 }
 
-/** Soft floor disc under an enemy billboard. Shared by play + forge previews. */
+/** Soft foot shade under an enemy billboard. Shared by play + forge previews. */
 export const ENEMY_CONTACT_SHADOW_Y = 0.028;
 
 export interface EnemyContactShadowLayout {
@@ -408,7 +408,7 @@ export interface EnemyContactShadowLayout {
 
 /**
  * Size a ground contact shadow from body silhouette and feet elevation.
- * Grounded creatures cast a firm ellipse; hover / ceiling threats shrink as
+ * Grounded creatures leave a firm contact; hover / ceiling threats shrink as
  * their opaque feet rise above the floor. Visibility fades phased-out ghosts.
  */
 export function resolveEnemyContactShadowLayout(input: {
@@ -454,8 +454,10 @@ export function createEnemyContactShadowMaterial(
     for (let x = 0; x < size; x += 1) {
       const nx = ((x + 0.5) / size) * 2 - 1;
       const ny = ((y + 0.5) / size) * 2 - 1;
-      const distance = Math.sqrt(nx * nx + ny * ny);
-      const alpha = Math.max(0, 1 - distance);
+      // Two pressure points merge under the belly, with a narrow toe edge.
+      const toe = Math.hypot((Math.abs(nx) - 0.54) * 1.7, ny * 1.06);
+      const belly = Math.hypot(nx, ny * 1.45);
+      const alpha = Math.max(0, 1 - toe, 0.92 - belly * 0.92);
       const offset = (y * size + x) * 4;
       data[offset] = 8;
       data[offset + 1] = 7;
@@ -464,7 +466,7 @@ export function createEnemyContactShadowMaterial(
     }
   }
   const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  map.name = "Enemy radial contact shadow";
+  map.name = "Enemy foot contact";
   map.needsUpdate = true;
   map.colorSpace = THREE.NoColorSpace;
   map.magFilter = THREE.LinearFilter;

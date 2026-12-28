@@ -328,6 +328,16 @@ export class DungeonWorld {
   private readonly onTell = (body: EnemySimBody) => this.enemySound(body as EnemyActor, "pain");
   private readonly onBodyImpact = (body: EnemySimBody, nx: number, nz: number) => {
     this.enemySound(body as EnemyActor, "impact");
+    if (this.shotRoom)
+      this.shotgunBlastVfx?.strike(
+        body.kind,
+        body.position,
+        nx ? -nx : (body.flingX ?? 0),
+        nz ? -nz : (body.flingZ ?? 0),
+        this.shotRoom,
+        this.reducedMotion,
+        true,
+      );
     if (this.shotRoom && !this.shotRoom.metal)
       this.shotgunBlastVfx?.bodyImpact(body.position, nx, nz, this.shotRoom, this.reducedMotion);
   };
@@ -934,6 +944,7 @@ export class DungeonWorld {
         floor: runtime.floorSlabY,
         props: this.activeFloorRuntime ?? undefined,
         metal: this.activeMood.id === "iron",
+        mood: this.activeMood.id,
       };
     this.shotgunBlastVfx = new ShotgunBlastVfx(
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
@@ -1091,6 +1102,7 @@ export class DungeonWorld {
       );
       if (victim) {
         this.enemySound(victim, "sunlight");
+        this.powerStrike(victim, enemyPlayer);
         activeEnemyRuntime.defeat(victim);
       }
     }
@@ -1190,6 +1202,7 @@ export class DungeonWorld {
         if (a !== victim && gap < 5.2)
           response(a).start("flinch", victim.position, 0.04 * gap, 0.66);
       }
+      this.powerStrike(victim, enemyPlayer);
       this.defeatEnemySeat(victim);
       damage = surfaceEffect.damage;
       knockX = 0;
@@ -1253,7 +1266,14 @@ export class DungeonWorld {
       // The wind accent belongs to actual contact. Flight already moves the body.
       const shoving = actor.sandalAge !== undefined && actor.stagger;
       if (shoving && this.reducedMotion) actor.roll = 0;
+      // Sandals already report the first touch through onBodyImpact. Other
+      // launches report only the eventual landing or a collision with stone.
+      const pushed = !!actor.stagger && !!actor.pushSource;
+      if (pushed && !fx.pushed && !shoving && !actor.defeated)
+        this.powerStrike(actor, enemyPlayer, true);
+      fx.pushed = pushed;
       fx.update(enemyPlayer, this, delta, shoving ? speed : 0, this.reducedMotion);
+      if (fx.event === "blast" && age < 0.09 && fx.age >= 0.09) this.powerStrike(actor);
       if (fx.event === "wind") {
         fx.offset.setScalar(0);
         fx.yaw = fx.roll = fx.bite = 0;
@@ -1272,6 +1292,7 @@ export class DungeonWorld {
           .add(fx.offset);
         if (!this.reducedMotion)
           this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+        this.powerStrike(actor);
         if (this.activeMood.id === "ancient") this.enemySound(actor, "death");
         activeEnemyRuntime!.defeat(actor);
       }
@@ -1710,6 +1731,22 @@ export class DungeonWorld {
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
+  private powerStrike(actor: EnemyActor, origin?: THREE.Vector3Like, pushed = false) {
+    if (!this.shotRoom) return;
+    const fx = response(actor);
+    const point = this.residentWorldPosition.copy(actor.position).add(fx.offset);
+    const fling = pushed && (actor.flingX || actor.flingZ);
+    this.shotgunBlastVfx?.strike(
+      actor.kind,
+      point,
+      fling ? (actor.flingX ?? 0) : origin ? point.x - origin.x : fx.dx,
+      fling ? (actor.flingZ ?? 0) : origin ? point.z - origin.z : fx.dz,
+      this.shotRoom,
+      this.reducedMotion,
+      pushed,
+    );
+  }
+
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;

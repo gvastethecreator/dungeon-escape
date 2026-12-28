@@ -45,6 +45,8 @@ export interface EnemyPresentationActor {
   castStrip?: TurnFrame[];
   castPose?: number;
   castBearing?: number;
+  castLightX?: number;
+  castLightZ?: number;
   deathFrame?: TurnFrame;
   bearing?: number;
   targetBearing?: number;
@@ -159,7 +161,7 @@ export class EnemyPresentation {
       }
 
       const fx = response(actor);
-      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll);
+      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll, "XYZ");
       this.quaternion.setFromEuler(this.euler);
       const width = viewWidth(actor.turnFrame);
       const height = viewHeight(actor.turnFrame);
@@ -279,7 +281,8 @@ export class EnemyPresentation {
       };
       this.shadowMetrics.set(actor.kind, metrics);
     }
-    const feetY = enemyOpaqueFeetY(actor.position.y, actor.scaleY, metrics.padding);
+    const { offset } = response(actor);
+    const feetY = enemyOpaqueFeetY(actor.position.y + offset.y, actor.scaleY, metrics.padding);
     const layout = resolveEnemyContactShadowLayout({
       bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
@@ -287,10 +290,9 @@ export class EnemyPresentation {
       visibility,
       spectral: archetype.silhouette === "spectral",
     });
-    const { offset } = response(actor);
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
-    this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.bearing ?? actor.yaw, 0));
-    this.scale.set(layout.width * 0.78, layout.depth * 0.66, 1);
+    this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.yaw, 0, "YXZ"));
+    this.scale.set(layout.width * 1.52, layout.depth * 0.82, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
       this.matrix.compose(this.position, this.shadowRotation, this.scale),

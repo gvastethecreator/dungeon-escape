@@ -21,16 +21,9 @@ function turbulence(x: number, y: number) {
 }
 
 // Bake at load. Both renderers use the same RGBA pixels.
-export function plumeMap(
-  kind: "fire" | "smoke" | "shadow" | "glow" | "scar" | "streak",
-  smoothAlpha = false,
-) {
+export function plumeMap(kind: "fire" | "smoke" | "shadow" | "glow" | "scar", smoothAlpha = false) {
   const side =
-      kind === "fire"
-        ? 80
-        : kind === "streak" || kind === "scar" || (kind === "smoke" && smoothAlpha)
-          ? 64
-          : 32,
+      kind === "fire" ? 80 : kind === "scar" || (kind === "smoke" && smoothAlpha) ? 64 : 32,
     count = kind === "fire" ? 4 : 1;
   const bytes = new Uint8Array(side * side * count * 4);
   for (let tile = 0; tile < count; tile++) {
@@ -79,12 +72,6 @@ export function plumeMap(
           b = 9 + 246 * smooth(heat, 0.44, 1.22);
         } else if (kind === "smoke") {
           alpha = smooth(n - 0.64 * d, 0.015, 0.64) * (1 - smooth(d, 0.56, 1));
-        } else if (kind === "streak") {
-          // A torn central pool, with smaller beads scattered along the impact vector.
-          const radius = Math.hypot(x * (1 + 0.44 * y), y + 0.08);
-          const pool = 1 - smooth(radius - 0.85 * (n - 0.5), 0.29, 0.61);
-          const drops = smooth(noise(9 * x, 6 * y) + 0.23 * y, 0.83, 1.03);
-          alpha = Math.max(pool * (0.71 + n * 0.29), drops) * (1 - smooth(d, 0.78, 1));
         } else if (kind === "scar") {
           // Concave break: shadow beneath the upper lip, exposed lower facets
           // and a handful of tapering fissures cutting into the intact stone.
@@ -131,7 +118,7 @@ export function plumeMap(
       }
   }
   const map = new THREE.DataTexture(bytes, side * count, side);
-  if (kind === "streak" || smoothAlpha) map.minFilter = map.magFilter = THREE.LinearFilter;
+  if (smoothAlpha) map.minFilter = map.magFilter = THREE.LinearFilter;
   if (kind === "scar") {
     map.generateMipmaps = true;
     map.minFilter = THREE.LinearMipmapLinearFilter;

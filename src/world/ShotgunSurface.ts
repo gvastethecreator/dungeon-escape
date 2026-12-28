@@ -10,6 +10,7 @@ export interface ShotgunRoom {
   floor?: number;
   props?: ResidentFloorRuntime;
   metal?: boolean;
+  mood?: import("../systems/DungeonMood").DungeonMoodId;
 }
 const ray = new THREE.Ray(),
   bounds = new THREE.Box3(),

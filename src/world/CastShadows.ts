@@ -20,6 +20,8 @@ const columns = 12;
 const rows = 8;
 const floatsPerVertex = 9;
 const stride = (columns + 1) * (rows + 1);
+const spans = 8;
+const pairedStride = 2 * spans * (rows + 1);
 
 // One transient receiver mesh per atlas. The columns follow rays from the
 // light through the sprite. Insert a vertex row at the floor/wall crease.
@@ -37,20 +39,22 @@ class Receiver {
     capacity: number,
     private readonly soft = false,
   ) {
-    // Reserve two lights with two penumbra samples per actor. All seats
-    // sharing this atlas fit, including reinforcements spawned mid-fight.
-    const maxSheets = capacity * (soft ? 2 : 4);
+    const maxSheets = capacity * (soft ? 2 : 3);
+    const width = soft ? columns : spans;
+    const vertices = soft ? stride : pairedStride;
     // Position, UV and opacity always move together. Keep black RGB at
     // zero and upload only the used prefix in one contiguous write.
-    this.data = new Float32Array(stride * maxSheets * floatsPerVertex);
+    this.data = new Float32Array(vertices * maxSheets * floatsPerVertex);
     this.buffer = new THREE.InterleavedBuffer(this.data, floatsPerVertex);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
-    const index = new Uint16Array(maxSheets * columns * rows * 6);
+    const index = new (vertices * maxSheets > 65535 ? Uint32Array : Uint16Array)(
+      maxSheets * width * rows * 6,
+    );
     let head = 0;
     for (let i = 0; i < maxSheets; i++)
-      for (let x = 0; x < columns; x++)
+      for (let x = 0; x < width; x++)
         for (let y = 0; y < rows; y++) {
-          const a = i * stride + x * (rows + 1) + y,
+          const a = i * vertices + (soft ? x : 2 * x) * (rows + 1) + y,
             b = a + rows + 1;
           index[head++] = a;
           index[head++] = b;
@@ -80,10 +84,13 @@ class Receiver {
     root.add(mesh);
   }
   finish() {
-    this.geometry.setDrawRange(0, this.count * columns * rows * 6);
+    this.geometry.setDrawRange(0, this.count * (this.soft ? columns : spans) * rows * 6);
     if (!this.count) return;
     this.buffer.clearUpdateRanges();
-    this.buffer.addUpdateRange(0, this.count * stride * floatsPerVertex);
+    this.buffer.addUpdateRange(
+      0,
+      this.count * (this.soft ? stride : pairedStride) * floatsPerVertex,
+    );
     this.buffer.needsUpdate = true;
   }
   draw(
@@ -170,17 +177,25 @@ class Receiver {
     // Limit grazing projections. The footprint still lengthens with
     // distance, and the vertical component continues up the first wall.
     const slope = Math.min(4.2, d / Math.max(0.46, light.y - 0.46 * height));
-    const top = y + height * 0.5,
-      extent = Math.min(6, Math.max(0, top) * slope);
+    const top = y + height * 0.5;
+    if (top <= 0) return;
+    const sourceY = Math.max(0.18, light.y);
+    const maxGround = (top * d) / Math.max(0.01, sourceY - top);
+    const extent = this.soft ? Math.min(6, top * slope) : Math.min(7, maxGround);
+    const depth = Math.max(1, d);
+    const blur = this.soft ? 0 : 0.028 + 0.031 * THREE.MathUtils.smoothstep(d, 1, 7);
     // The runner atlas already includes a soft penumbra.
-    const sheets = !this.soft && clip.fine && alpha > 0.12 ? 2 : 1;
+    const sheets = !this.soft && clip.fine && alpha > 0.12 ? 3 : 1;
     // The two outer rays bound every column. Only skip a whole projection
     // when both ends of that expanding strip, including its maximum wall
     // height, lie outside the same plane. An offscreen caster can still
     // project into the view.
     if (clip.planes) {
       const half = width * 0.5;
-      const far = half + extent * ((half * 0.8) / Math.max(1, d) + (sheets === 1 ? 0 : 0.0225));
+      const far =
+        half +
+        extent *
+          ((half * (this.soft ? 0.8 : 1)) / Math.max(1, d) + (this.soft ? 0 : blur + 0.09 / depth));
       const rise = Math.max(0, top) * (1 + extent / Math.max(0.6, d));
       for (const plane of clip.planes) {
         const n = plane.normal;
@@ -196,28 +211,38 @@ class Receiver {
     }
     const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
     // All unobstructed rays have the same depths and fade for this light.
-    // Compute them once across the columns and both penumbra samples.
-    const maxGround = (top * d) / Math.max(0.01, light.y - top);
-    const sourceY = Math.max(0.18, light.y);
+    // Compute them once across all columns and penumbra samples.
     const data = this.data;
     let openReady = false;
     for (let layer = 0; layer < sheets; layer++) {
-      let offset = this.count++ * stride * floatsPerVertex;
-      for (let col = 0; col <= columns; col++) {
-        const f = col / columns;
-        const across = (f - 0.5) * width;
+      const sway = !this.soft && light.lamp ? (0.18 * (light.cast - 0.96)) / depth : 0;
+      const bias = sway + (sheets === 1 ? 0 : (layer - 1) * blur);
+      if (!this.soft) clip.divide(x, z, dx, dz, width * 0.5, depth, extent, bias);
+      let offset = this.count++ * (this.soft ? stride : pairedStride) * floatsPerVertex;
+      for (let col = 0; col < (this.soft ? columns + 1 : 2 * spans); col++) {
+        const edge = (col + 1) >> 1;
+        const across = this.soft ? (col / columns - 0.5) * width : clip.cuts[edge]!;
         const sx = x - dz * across,
           sz = z + dx * across;
-        const spread = (across * 0.8) / Math.max(1, d) + (sheets === 1 ? 0 : (layer - 0.5) * 0.045);
+        const spread = (across * (this.soft ? 0.8 : 1)) / depth + bias;
         const vx = dx - dz * spread,
           vz = dz + dx * spread;
-        const hit = clip.distance(sx, sz, vx, vz, extent);
+        // Probe just inside this face, but write the shared edge exactly.
+        const eps = this.soft ? 0 : (col % 2 ? -1 : 1) * 0.00001;
+        const hit = clip.distance(
+          sx - dz * eps,
+          sz + dx * eps,
+          vx - (dz * eps) / depth,
+          vz + (dx * eps) / depth,
+          extent,
+          this.soft ? 0.024 : 0.006,
+        );
         // At distance t behind the feet, the ray reaching the ground
         // crossed the billboard at light.y * t / (d+t). Above that cut
         // the receiver is vertical and magnifies by (d+t)/d.
         const wall = hit < extent;
         const magnification = 1 + hit / Math.max(d, 0.6);
-        const bend = THREE.MathUtils.smoothstep(extent - hit, 0, 0.86);
+        const bend = this.soft ? THREE.MathUtils.smoothstep(extent - hit, 0, 0.86) : 1;
         const cut = THREE.MathUtils.lerp(
           extent / slope,
           Math.min(top, (Math.max(0.18, light.y) * hit) / (d + hit)),
@@ -234,24 +259,35 @@ class Receiver {
             altitude = this.openAltitude[row]!;
             opacity = this.openAlpha[row]!;
           } else {
-            ground = end * Math.min(1, row / 5);
+            const fraction = Math.min(1, row / 5);
+            ground = end * (this.soft ? fraction : fraction * (0.42 + 0.58 * fraction));
             altitude =
               row <= 5
                 ? THREE.MathUtils.lerp(ground / slope, (sourceY * ground) / (d + ground), bend)
                 : cut + ((top - cut) * (row - 5)) / 3;
-            if (wall) rise = Math.max(0, altitude - cut) * magnification * bend;
+            if (wall && row > 5) rise = Math.max(0, altitude - cut) * magnification * bend;
             const fade =
               (1 - 0.58 * THREE.MathUtils.smoothstep(ground + rise * 0.32, 1.2, 5.8)) *
               (1 - THREE.MathUtils.smoothstep(rise, 3.7, 4.18));
             // Looking down exposes the near edge of the runner's shadow between the boots.
-            opacity = this.soft && row === 0 ? 0 : weight * fade;
+            opacity = this.soft
+              ? row === 0
+                ? 0
+                : weight * fade
+              : weight *
+                (1 - 0.52 * THREE.MathUtils.smoothstep(ground + rise * 0.5, 0.18, 4.6)) *
+                (1 - THREE.MathUtils.smoothstep(ground, 4.8, 7)) *
+                (1 - THREE.MathUtils.smoothstep(rise, 3.75, 4.35));
             if (!wall) {
               this.openGround[row] = ground;
               this.openAltitude[row] = altitude;
               this.openAlpha[row] = opacity;
             }
           }
-          const h = 0.5 + ((altitude - y) * cos - across * sin) / atlasHeight;
+          // Separate the three samples vertically too, anchored at the feet.
+          const penumbra =
+            sheets > 1 ? (layer === 1 ? -0.52 : 0.26) * blur * (ground + rise * 0.5) : 0;
+          const h = 0.5 + ((altitude - y + penumbra) * cos - across * sin) / atlasHeight;
           const horizontal = 0.5 + (across * cos + (altitude - y) * sin) / atlasWidth;
           const valid =
             horizontal >= -0.001 && horizontal <= 1.001 && h >= -0.001 && h <= 1.001 && hit > 0;
@@ -331,9 +367,85 @@ export class CastShadows {
     );
   }
 
+  // A projected grid corner separates two receiver faces. Duplicate the
+  // edge there so no triangle spans the air across a doorway.
+  readonly cuts = new Float64Array(spans + 1);
+  private cutCount = 0;
+  private cut(at: number) {
+    const a = this.cuts;
+    if (this.cutCount > spans || !(at > a[0]! && at < a[this.cutCount - 1]!)) return;
+    let k = this.cutCount - 1;
+    while (k && a[k - 1]! > at) k--;
+    if (at - a[k - 1]! < 1e-5 || a[k]! - at < 1e-5) return;
+    for (let j = this.cutCount++; j > k; j--) a[j] = a[j - 1]!;
+    a[k] = at;
+  }
+
+  divide(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    half: number,
+    depth: number,
+    reach: number,
+    bias: number,
+  ) {
+    const { width, height, grid } = this.dungeon;
+    const size = this.tile;
+    const end = half * (1 + reach / depth) + Math.abs(bias) * reach;
+    const ex = x + dx * reach,
+      ez = z + dz * reach;
+    this.cuts[0] = -half;
+    this.cuts[1] = half;
+    this.cutCount = 2;
+    const left = Math.ceil((Math.min(x, ex) - Math.abs(dz) * end) / size + width / 2);
+    const right = Math.floor((Math.max(x, ex) + Math.abs(dz) * end) / size + width / 2);
+    const back = Math.ceil((Math.min(z, ez) - Math.abs(dx) * end) / size + height / 2);
+    const front = Math.floor((Math.max(z, ez) + Math.abs(dx) * end) / size + height / 2);
+    for (let i = left; i <= right; i++) {
+      const u = (i - width / 2) * size - x;
+      if (Math.abs(dz) > 1e-5) this.cut(-u / dz);
+      for (let j = back; j <= front; j++) {
+        const v = (j - height / 2) * size - z;
+        const t = u * dx + v * dz;
+        if (t <= 0 || t >= reach) continue;
+        const a = (v * dx - u * dz - t * bias) / (1 + t / depth);
+        if (Math.abs(a) >= half) continue;
+        const k = j * width + i;
+        if (
+          grid[j]?.[i] === FLOOR &&
+          grid[j]?.[i - 1] === FLOOR &&
+          grid[j - 1]?.[i] === FLOOR &&
+          grid[j - 1]?.[i - 1] === FLOOR &&
+          !this.blockers[k] &&
+          !this.blockers[k - 1] &&
+          !this.blockers[k - width] &&
+          !this.blockers[k - width - 1]
+        )
+          continue;
+        this.cut(a);
+      }
+    }
+    if (Math.abs(dx) > 1e-5)
+      for (let j = back; j <= front; j++) this.cut(((j - height / 2) * size - z) / dx);
+    // Distribute spare samples over long spans for grazing angles.
+    while (this.cutCount <= spans) {
+      let at = 0;
+      for (let j = 1; j < this.cutCount - 1; j++)
+        if (this.cuts[j + 1]! - this.cuts[j]! > this.cuts[at + 1]! - this.cuts[at]!) at = j;
+      const before = this.cutCount;
+      this.cut((this.cuts[at]! + this.cuts[at + 1]!) * 0.5);
+      if (before === this.cutCount) {
+        this.cuts.fill(half, before);
+        break;
+      }
+    }
+  }
+
   // Exact first grid boundary. Never march through a thin corner or a
   // closed door to find a brighter receiver in the room behind it.
-  distance(x: number, z: number, vx: number, vz: number, limit: number) {
+  distance(x: number, z: number, vx: number, vz: number, limit: number, inset = 0.024) {
     const { width, height, grid } = this.dungeon;
     const gx = x / this.tile + width * 0.5,
       gz = z / this.tile + height * 0.5;
@@ -347,7 +459,7 @@ export class CastShadows {
       tz = (vz < 0 ? gz - b : 1 + b - gz) * dz;
     let d = 0;
     while (d < limit) {
-      if (grid[b]?.[a] !== FLOOR || this.blockers[b * width + a]) return Math.max(0, d - 0.024);
+      if (grid[b]?.[a] !== FLOOR || this.blockers[b * width + a]) return Math.max(0, d - inset);
       if (tx < tz) {
         a += sx;
         d = tx;
@@ -435,50 +547,34 @@ export class CastShadows {
         actor.visibilityAttribute.getX(actor.instanceIndex) *
         (1 - THREE.MathUtils.smoothstep(Math.hypot(view.x - p.x, view.z - p.z), 10, 15));
       if (visible < 0.01) continue;
-      let first = 0,
-        second = 0,
-        third = 0,
-        a: Emitter | undefined,
-        b: Emitter | undefined;
+      let best = 0;
+      let source: Emitter | undefined;
+      const lx = actor.castLightX ?? Infinity,
+        lz = actor.castLightZ ?? Infinity;
       for (const light of lights) {
         if (!light.cast) continue;
         const dx = light.x - p.x,
-          dz = light.z - p.z,
-          d = Math.hypot(dx, dz);
-        if (d < 0.12 || d > 10) continue;
-        const score =
-          (light.cast * (1 - THREE.MathUtils.smoothstep(d, 3, 10))) / (1 + 0.022 * d * d);
-        if (score <= third || this.distance(p.x, p.z, dx / d, dz / d, d - 0.13) < d - 0.14)
-          continue;
-        if (score > first) {
-          third = second;
-          second = first;
-          b = a;
-          first = score;
-          a = light;
-        } else if (score > second) {
-          third = second;
-          second = score;
-          b = light;
-        } else third = score;
+          dz = light.z - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 0.0144 || d2 >= 100) continue;
+        // A small dead band keeps two flickering flames from swapping directions every frame.
+        const stable = (lx - light.x) ** 2 + (lz - light.z) ** 2 < 0.12;
+        const score = ((stable ? 1.15 : 1) * Math.min(1, light.cast)) / (1 + 0.095 * d2);
+        if (score <= best) continue;
+        const d = Math.sqrt(d2);
+        if (this.distance(p.x, p.z, dx / d, dz / d, d - 0.13) < d - 0.14) continue;
+        best = score;
+        source = light;
       }
-      const scale = (visible * 0.91) / Math.max(1, first + second * 0.45);
-      if (a)
-        receiver.draw(
-          actor,
-          batch,
-          a,
-          scale * first * THREE.MathUtils.smoothstep(first - third, 0, 0.15),
-          this,
-        );
-      if (b)
-        receiver.draw(
-          actor,
-          batch,
-          b,
-          scale * second * THREE.MathUtils.smoothstep(second - third, 0, 0.15),
-          this,
-        );
+      if (!source) continue;
+      actor.castLightX = source.x;
+      actor.castLightZ = source.z;
+      const dist = Math.hypot(source.x - p.x, source.z - p.z);
+      const alpha =
+        visible *
+        Math.min(0.76, 0.94 * source.cast) *
+        (1 - THREE.MathUtils.smoothstep(dist, 4, 10));
+      receiver.draw(actor, batch, source, alpha, this);
     }
     for (const batch of this.batches.values()) batch.finish();
   }
