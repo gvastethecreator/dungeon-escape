@@ -5,6 +5,7 @@ import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
+import { geode } from "./ObsidianVeins";
 import { furnace, ironTruss } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
@@ -67,6 +68,7 @@ export function dressBays(
 ) {
   const { dungeon, tile, occupancy, height } = floor;
   const bays = new WallBays();
+  const iron = floor.mood === "iron";
   const blocked =
     Bit.Solid |
     Bit.Object |
@@ -80,11 +82,13 @@ export function dressBays(
       z = p.z - (dz * tile) / 2,
       yaw = Math.atan2(dx, dz);
     bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-    furnace(bays, height, (cell.x + cell.y + dungeon.seedHash) % 3 === 0);
+    const variation = cell.x + cell.y + dungeon.seedHash;
+    if (iron) furnace(bays, height, variation % 3 === 0);
+    else geode(bays, variation % 2 ? 1 : -1);
     bays.finish(x, z);
     const bounds = new THREE.Box3(
       new THREE.Vector3(-0.91, 0, 0),
-      new THREE.Vector3(0.91, height, 0.48),
+      new THREE.Vector3(0.91, iron ? height : 2.34, 0.48),
     );
     floor.solid(bounds.applyMatrix4(bays.frame), cell);
     const position = new THREE.Vector3(x + dx * 1.04, 1.46, z + dz * 1.04);
@@ -105,26 +109,27 @@ export function dressBays(
     !dungeon.decoration?.some(
       (d) => d.x === x && d.y === y && (d.kind === "lake" || d.kind === "pool"),
     );
-  for (const room of dungeon.rooms) {
-    const arrival = room.role === "entrance";
-    const aim = arrival ? dungeon.exit : room.center;
-    const seats = collectRoomWallSeats(dungeon, room).filter((s) => clear(s.cell));
-    let best = -Infinity,
-      chosen;
-    for (const seat of seats) {
-      const { cell, intoDx, intoDy } = seat;
-      const p = gridToWorld(dungeon, cell, tile);
-      const reach = Math.min(8, ...life.sites.map((s) => Math.hypot(s.x - p.x, s.z - p.z)));
-      const distance = Math.hypot(cell.x - aim.x, cell.y - aim.y);
-      const facing = intoDx * (room.center.x - aim.x) + intoDy * (room.center.y - aim.y);
-      const score = arrival ? facing - 3 * distance : reach - distance * 0.5;
-      if (score > best) {
-        best = score;
-        chosen = seat;
+  if (iron)
+    for (const room of dungeon.rooms) {
+      const arrival = room.role === "entrance";
+      const aim = arrival ? dungeon.exit : room.center;
+      const seats = collectRoomWallSeats(dungeon, room).filter((s) => clear(s.cell));
+      let best = -Infinity,
+        chosen;
+      for (const seat of seats) {
+        const { cell, intoDx, intoDy } = seat;
+        const p = gridToWorld(dungeon, cell, tile);
+        const reach = Math.min(8, ...life.sites.map((s) => Math.hypot(s.x - p.x, s.z - p.z)));
+        const distance = Math.hypot(cell.x - aim.x, cell.y - aim.y);
+        const facing = intoDx * (room.center.x - aim.x) + intoDy * (room.center.y - aim.y);
+        const score = arrival ? facing - 3 * distance : reach - distance * 0.5;
+        if (score > best) {
+          best = score;
+          chosen = seat;
+        }
       }
+      if (chosen) place(chosen);
     }
-    if (chosen) place(chosen);
-  }
   // Work across the carved centreline. Only span contiguous gallery
   // cells, so a junction never receives a beam with a free end.
   const topology = dungeon.topology;
@@ -161,24 +166,26 @@ export function dressBays(
       const width = (b - a + 1) * tile;
       const yaw = Math.atan2(dx, dz);
       bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-      ironTruss(bays, height, width);
-      bays.finish(x, z);
-      const position = new THREE.Vector3(x, height - 1.1, z);
-      life.corners.push({
-        site: { x, z, yaw },
-        position,
-        wall: true,
-        passage: 24,
-        overhead: true,
-        fracture: false,
-        gain: 0,
-      });
+      if (iron) {
+        ironTruss(bays, height, width);
+        bays.finish(x, z);
+        const position = new THREE.Vector3(x, height - 1.1, z);
+        life.corners.push({
+          site: { x, z, yaw },
+          position,
+          wall: true,
+          passage: 24,
+          overhead: true,
+          fracture: false,
+          gain: 0,
+        });
+      }
       // A side stokehole stays outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
         if (side === 0 || !clear(cell(side))) continue;
         place({ cell: cell(side), intoDx: -dz * Math.sign(side), intoDy: dx * Math.sign(side) });
-        break;
+        if (iron) break;
       }
       for (let i = a; i <= b; i++) {
         const { x, y } = cell(i);
@@ -188,11 +195,11 @@ export function dressBays(
       break;
     }
   }
-  effects.batch(bays.shell, material, "Furnace iron", floor);
+  effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
   effects.batch(
     bays.glow,
     new THREE.MeshBasicMaterial({ vertexColors: true, map: material.roughnessMap }),
-    "Kiln coals",
+    iron ? "Kiln coals" : "Amethyst veins",
     floor,
   );
 }
