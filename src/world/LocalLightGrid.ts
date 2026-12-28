@@ -1086,7 +1086,8 @@ export class LocalLightGrid {
       if (response(actor).event === "fire") fires++;
     }
     const fireRadius = 2.65 / Math.sqrt(Math.max(1, fires / 10));
-    let flares = 0;
+    let flares = 0,
+      warnings = 0;
     for (const actor of actors) {
       if (actor.defeated || actor.scaleY <= 0) {
         const death = response(actor).death;
@@ -1179,6 +1180,34 @@ export class LocalLightGrid {
         }
       }
       const fx = response(actor);
+      // The groove can be below the frame when a low attacker lunges.
+      // Spill a short reflection across the paving behind its feet.
+      if (
+        !frozen &&
+        distance < 4 &&
+        warnings < 2 &&
+        (actor.attackPulse || actor.hunt?.gather) &&
+        actor.phaseVisibility > 0.3 &&
+        actor.spawnReveal > 0.5 &&
+        hasGridLineOfSight(dungeon, viewer, p, tile)
+      ) {
+        const pulse = actor.attackPulse;
+        const charge = pulse
+          ? THREE.MathUtils.smoothstep(pulse, 0.025, 0.48) *
+            (1 - THREE.MathUtils.smoothstep(pulse, 0.61, 1))
+          : actor.hunt!.gather;
+        const strength = (reduced ? 0.86 : 3.7) * charge;
+        const back = 0.4 / Math.max(0.1, distance);
+        const claw = this.position.set(
+          p.x + (p.x - viewer.x) * back,
+          0.31,
+          p.z + (p.z - viewer.z) * back,
+        );
+        this.color.setHex(0xff561a);
+        this.spill(dungeon, tile, claw, 1.48, strength * 2);
+        this.local(claw, strength, distance, 1.44);
+        warnings++;
+      }
       const hunt = actor.pursuer?.active;
       const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;

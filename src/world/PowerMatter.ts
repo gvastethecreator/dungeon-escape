@@ -862,24 +862,27 @@ export class PowerMatter {
         z = p.z + fx.offset.z;
       if (
         !a.defeated &&
+        !world.timeFreezeRemaining &&
         gap < 4 &&
         a.phaseVisibility > 0.3 &&
         a.spawnReveal > 0.5 &&
         (a.attackPulse || a.hunt?.gather)
       ) {
+        // Strike happens when the pulse crosses half. Heat the groove
+        // through that instant, then let the trailing edge cool.
         const wind = a.attackPulse
-          ? 0.55 + 0.45 * (1 - a.attackPulse)
-          : (a.hunt?.gather ?? 0) * 0.55;
+          ? 0.065 + 0.12 * (1 - a.attackPulse) + 0.84 * (1 - smoothstep(0.04, 0.51, a.attackPulse))
+          : (a.hunt?.gather ?? 0) * 0.11;
         const direction = Math.atan2(viewer.x - x, viewer.z - z);
         // The sprite covers the centre at melee distance. Let the outer
         // claws catch light on the paving beyond the attacking shoulder.
         const side = a.phase % 2 < 1 ? -1 : 1;
-        const edge = side * Math.min(0.42, a.baseScale.x * 0.23);
+        const edge = side * Math.min(0.58, a.baseScale.x * 0.36);
         this.ground.scratch(
-          x + Math.cos(direction) * edge,
-          z - Math.sin(direction) * edge,
+          x + Math.cos(direction) * edge - Math.sin(direction) * 0.44,
+          z - Math.sin(direction) * edge - Math.cos(direction) * 0.44,
           direction,
-          reduced ? 0.21 : wind * 0.86,
+          reduced ? 0.21 : wind,
           side,
         );
       }
