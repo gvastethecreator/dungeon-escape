@@ -24,11 +24,13 @@ import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
+import { BurntHalls } from "./BurntHalls";
 
 interface Floor {
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  joinery?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -49,6 +51,7 @@ type Stone = { x: number; z: number; index: number; dx: number; dz: number; age:
 
 export class FloorScenes {
   growth?: LivingGrowth;
+  heat?: BurntHalls["heat"];
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -162,6 +165,7 @@ export function* dressFloor(floor: Floor) {
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
+  const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -414,8 +418,12 @@ export function* dressFloor(floor: Floor) {
       );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
-    if (mood === "ash" && entry && againstWall)
-      smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
+    if (mood === "molten" && againstWall) halls?.furnace(place, variant);
+    if (mood === "ash" && againstWall && kind !== "barricade") {
+      halls?.burntBay(place, variant);
+      const back = entry ? 1.52 : 0.96;
+      smokeStain(marks, x - back * Math.sin(yaw), 1.55, z - back * Math.cos(yaw), yaw, 1.52);
+    }
     if (mood === "ash" && againstWall && scene.wicks.length) {
       const tip = scene.wicks[0]!;
       const u = x - 0.96 * Math.sin(yaw) + tip.x * Math.cos(yaw);
@@ -514,7 +522,7 @@ export function* dressFloor(floor: Floor) {
       }
       if (room.width * room.height >= 30 || mood === "backrooms") {
         if (mood === "ash") brokenBeam(props, x, z, yaw, floor.height, room.id);
-        else groups.hang(x, z, yaw, room.id);
+        else if (mood !== "molten") groups.hang(x, z, yaw, room.id);
       }
       let fallenChair =
         mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
@@ -602,6 +610,21 @@ export function* dressFloor(floor: Floor) {
       );
     effects.growth.gate(dungeon, tile, props, floor.site);
     effects.growth.build(floor.add);
+  }
+  if (floor.joinery && halls) {
+    if (staged) halls.entrance(dungeon, tile, mood === "molten");
+    if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
+    else halls.gallery(dungeon, tile);
+    halls.passages(dungeon, tile, occupancy, mood === "molten");
+    effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
+    if (halls.fittings.hot)
+      effects.batch(
+        halls.fittings.hot,
+        new THREE.MeshBasicMaterial({ vertexColors: true }),
+        "Exposed furnace lining",
+        floor,
+      );
+    effects.heat = halls.heat;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
