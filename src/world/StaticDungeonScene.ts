@@ -1878,13 +1878,8 @@ export class StaticDungeonScene {
         const pier =
           kind === "pillar" &&
           ["ancient", "molten", "frost", "ash", "verdant"].includes(this.activeMood.id);
-        const shape = pier
-          ? this.activeMood.id + "-pier"
-          : ice
-            ? kind + variant
-            : broken
-              ? "broken-pier"
-              : kind;
+        // Keep the map family stable. Only the geometry cache needs the biome.
+        const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1917,7 +1912,7 @@ export class StaticDungeonScene {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
               catalogKey:
-                office || furniture || service || fluted || memorial || grimCoffin
+                office || furniture || service || fluted || memorial || grimCoffin || pier
                   ? key
                   : `map-prop/v1:${shape}`,
               materialKey: (material) => this.staticMaterialKey(material),
