@@ -305,7 +305,7 @@ export class LivingGrowth {
     height: number,
     variant: number,
   ) {
-    if (this.mood !== "verdant" || kind === "barricade") return;
+    if (kind === "barricade") return;
     // The anchor has already moved away from the entrance wall, and
     // towards the wall at the other seats. Keep the relief within the
     // shoulder of the masonry, even when the bench sits on a corner.
@@ -315,6 +315,47 @@ export class LivingGrowth {
     const shrine = kind === "altar" || kind === "arrival" || kind === "vigil";
     const tangle = kind === "nest" || kind === "remains";
     const side = variant % 2 ? -1 : 1;
+    if (this.mood === "fungal") {
+      const roof = new THREE.Matrix4().makeTranslation(0, height, 0.91).premultiply(wall);
+      if (!attached || tangle) {
+        this.cap(roof, side * 0.31, 0, 1.84, 0.85, 0.18);
+        this.cap(roof, -side * 0.54, 0.22, 1.31, 0.45, -0.21);
+        this.cap(roof, -side * 0.39, 0.62, 1.69, 0.23, 0.12);
+      }
+      if (attached) {
+        // The fans below head height stay shallow against the masonry.
+        // The broad crown projects over the furniture above the player.
+        const fans = (x: number, y: number, size: number, count: number, depth: number) => {
+          const bed = new THREE.Matrix4()
+            .makeScale(1, 1, depth)
+            .setPosition(x * side, y, 0)
+            .premultiply(wall);
+          this.shelves(bed, size, count);
+        };
+        if (shrine) {
+          fans(0, 2.5, 0.86, 3, 1.21);
+          fans(-0.56, 1.49, 0.39, 4, 0.77);
+          fans(0.6, 0.77, 0.31, 5, 0.83);
+        } else if (tangle) {
+          fans(-0.32, 0.66, 0.51, 4, 0.62);
+          fans(0.43, 1.24, 0.43, 4, 0.65);
+        } else {
+          fans(-0.32, 2.55, 0.74, 2, 1.32);
+          fans(0.48, 1.87, 0.44, 4, 0.66);
+          fans(0.67, 1.48, 0.18, 3, 1);
+        }
+      }
+      this.lights.push({
+        position: new THREE.Vector3(
+          side * (shrine ? -0.48 : 0.26),
+          shrine ? 1.89 : 1.71,
+          0.78,
+        ).applyMatrix4(wall),
+        power: shrine ? 5.4 : 7.4,
+        tint: tangle ? 0xa2d580 : 0xe0df83,
+      });
+      return;
+    }
     const top = tangle ? 1.78 : shrine ? 2.81 : 2.36;
     if (attached) {
       const trunk = (s: number) => {
