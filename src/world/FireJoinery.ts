@@ -75,6 +75,27 @@ export class FireJoinery extends SceneGeometry {
     this.fit(frame, g, pose, 0xe4b690);
   }
 
+  hood(frame: Matrix4, y: number, back: number, height: number) {
+    const h = height - y;
+    const profile = [
+      [0, 0],
+      [0.76, 0],
+      [0.83, 0.06],
+      [0.83, 0.16],
+      [0.76, 0.19],
+      [0.34, 0.74],
+      [0.29, 0.77],
+      [0.29, h - 0.19],
+      [0.37, h - 0.16],
+      [0.37, h + 0.04],
+    ];
+    const g = new LatheGeometry(
+      profile.map(([r, v]) => new Vector2(r, v)),
+      16,
+    );
+    this.fit(frame, g, new Matrix4().makeTranslation(0, y, back + 0.07), 0xd4a374);
+  }
+
   // A rolled lip, stepped iron belly and three alternating runs of chain.
   crucible(frame: Matrix4, y: number, ceiling: number) {
     const profile = [

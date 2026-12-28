@@ -164,6 +164,7 @@ export function* dressFloor(floor: Floor) {
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
+  const halls = staged && floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -415,6 +416,7 @@ export function* dressFloor(floor: Floor) {
       );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
+    if (mood === "molten" && againstWall) halls?.furnace(place, variant);
     if (mood === "ash" && entry && againstWall)
       smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
     if (mood === "ash" && againstWall && scene.wicks.length) {
@@ -515,7 +517,7 @@ export function* dressFloor(floor: Floor) {
       }
       if (room.width * room.height >= 30 || mood === "backrooms") {
         if (mood === "ash") brokenBeam(props, x, z, yaw, floor.height, room.id);
-        else groups.hang(x, z, yaw, room.id);
+        else if (mood !== "molten") groups.hang(x, z, yaw, room.id);
       }
       let fallenChair =
         mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
@@ -595,8 +597,7 @@ export function* dressFloor(floor: Floor) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
   }
-  if (floor.joinery && staged) {
-    const halls = new BurntHalls(props, floor.height);
+  if (floor.joinery && halls) {
     halls.entrance(dungeon, tile, mood === "molten");
     if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
     else halls.gallery(dungeon, tile);

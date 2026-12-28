@@ -7,6 +7,7 @@ import { FireJoinery } from "./FireJoinery";
 import { selectKeyPlacements } from "./KeyPlacement";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
 import type { SceneGeometry } from "./SceneGeometry";
+import type { ScenePlace } from "./ScenePlaces";
 
 // Work in the plane of the opening. Positive Z faces the approaching player.
 export class BurntHalls {
@@ -250,6 +251,39 @@ export class BurntHalls {
         this.stone.endCell(x, z);
       }
     }
+  }
+
+  furnace({ kind, x, z, yaw }: ScenePlace, variant: number) {
+    if (kind === "barricade") return;
+    this.face(x, z, yaw);
+    const back = kind === "camp" ? -1.54 : -0.98;
+    const tall = kind === "camp" || kind === "workshop" || kind === "altar";
+    const y = tall ? 2.12 : 1.76 + 0.15 * (variant % 3);
+    // The masonry around the hot mouth is flush with the wall. Only the
+    // stepped lintel and the broad iron hood come forward above head height.
+    if (tall) {
+      for (const side of [-1, 1]) {
+        this.piece("column", 0.72 * side, 1.37, back - 0.07, 0.48, 2.41, 0.47, 0xb9a391);
+        this.piece("lintel", 0.72 * side, 0.18, back - 0.06, 0.57, 0.38, 0.62, 0x877568);
+      }
+      this.piece("lintel", 0, y + 0.51, back + 0.19, 0.96, 0.41, 2.05, 0xe0c0a2, Math.PI / 2);
+      this.fittings.hood(this.frame, y + 0.63, back, this.height);
+    } else {
+      this.fittings.hood(this.frame, y + 0.42, back, this.height);
+    }
+    this.piece(
+      "lintel",
+      0,
+      y - 0.43,
+      back - 0.035,
+      0.39,
+      0.19,
+      tall ? 1.31 : 1.02,
+      0xa9896e,
+      Math.PI / 2,
+    );
+    this.source(tall ? "hearth" : "flue", 0, y, back + 0.048, tall ? 13 : 8);
+    this.fittings.endCell(x, z);
   }
 
   private collapse(half: number) {
