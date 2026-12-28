@@ -3913,6 +3913,7 @@ function stepRun(
       result.changedCell ||
       result.slideStarted ||
       result.footstep ||
+      result.landed ||
       worldUpdate.surfaceEffect.kind === "ice"
     ) {
       const kit = world.getActiveFloorRuntime()?.liquidKit;
@@ -4105,7 +4106,10 @@ function frame(now: number): void {
     now * 0.001,
     reducedMotion,
   );
-  controller.setCriticalMovementDrift(criticalHealth.movementDrift);
+  controller.setCriticalMovementDrift(
+    criticalHealth.movementDrift,
+    criticalHealth.active ? 0.55 + criticalHealth.severity * 0.45 : 0,
+  );
   controller.setLocomotionMods(
     projectLocomotionMods(
       {
@@ -4296,19 +4300,21 @@ function frame(now: number): void {
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
-    if (result.landed && player.landingSpeed > 2) audio.play("land");
-  }
-  if (simulationActive && result.footstep && !result.landed) {
-    audio.playFootstep(
-      slideFloor,
-      player.slideDepth > 0.25
-        ? 0.43
-        : world.mobilityBoostRemaining > 0
-          ? MOBILITY_BOOST_FOOTSTEP_GAIN
-          : player.sprinting
-            ? 1.22
-            : 1,
-    );
+    const landing = result.landed && player.landingSpeed > 2;
+    if (landing) audio.play("land");
+    if (landing || result.footstep) {
+      const weight = landing
+        ? 1.55
+        : player.slideDepth > 0.25
+          ? 0.43
+          : world.mobilityBoostRemaining > 0
+            ? MOBILITY_BOOST_FOOTSTEP_GAIN
+            : player.sprinting
+              ? 1.22
+              : 1;
+      audio.playFootstep(slideFloor, landing ? 0.72 : weight);
+      world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, weight);
+    }
   }
   const crossing = walk.active;
   const alive = playRuntime.state().runMode === "playing";

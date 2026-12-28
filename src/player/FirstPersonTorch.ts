@@ -153,7 +153,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.position.copy(restPosition);
   grip.rotation.copy(restEuler);
   const flameRestPosition = assembly.flame.position.clone();
-  const bob = { x: 0, y: 0, roll: 0 };
+  const bob = { x: 0, y: 0, z: 0, roll: 0 };
   const inertia = { yaw: 0, pitch: 0, landing: 0 };
   let motionScale = 1;
   const lean = { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 };
@@ -215,7 +215,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       .set(
         restPosition.x + bob.x * motionScale,
         restPosition.y + bob.y * motionScale - inertia.landing - crouch,
-        restPosition.z,
+        restPosition.z + bob.z * motionScale,
       )
       .multiplyScalar(compression);
     localEuler.set(
@@ -302,7 +302,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       equipped = true;
       hand.visible = assembly.root.visible = lowering < 1;
       const rush = motion.dashing || motion.sliding;
-      const goal = rush ? 1 : motion.grounded ? 0 : 1;
+      const goal = rush ? 1 : motion.grounded ? 0 : 0.38;
       const rate = rush ? 36 : 19;
       const damping = rush ? 0.9 : 0.7;
       // Exact damped oscillator step, including at low frame rates.
@@ -319,12 +319,21 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
       const stepping = motion.grounded && motion.moving && !rush;
-      const pace = stepping ? (motion.sprinting ? 1.72 : 1) : 0;
+      const pace = stepping
+        ? (motion.sprinting ? 1.42 : 1) * (1 - (motion.slideDepth ?? 0) * 0.52)
+        : 0;
       const stride = motion.stridePhase;
-      const targetBobX = Math.sin(stride) * 0.012 * pace;
-      const targetBobY = Math.cos(stride * 2) * 0.009 * pace + Math.sin(elapsed * 1.9) * 0.0013;
-      const targetRoll = Math.sin(stride - 0.37) * 0.018 * pace;
-      const follow = 1 - Math.exp(-(stepping ? 14 : 9) * dt);
+      const arm = Math.cos(stride) * pace;
+      const shoulder = Math.sin(stride) * pace;
+      const targetBobX = -shoulder * 0.047 + arm * 0.014 + motion.swayYaw * 0.48;
+      const targetBobY =
+        -Math.cos(stride * 2 - 0.18) * 0.035 * pace +
+        arm * 0.019 +
+        Math.sin(elapsed * 1.65 - 0.4) * 0.007 +
+        motion.swayPitch * 0.49;
+      const targetRoll = 0.088 * shoulder - arm * 0.042;
+      const follow = 1 - Math.exp(-(stepping ? 18 : 10) * dt);
+      bob.z += (arm * 0.041 - bob.z) * follow;
       bob.x += (targetBobX - bob.x) * follow;
       bob.y += (targetBobY - bob.y) * follow;
       bob.roll += (targetRoll - bob.roll) * follow;
@@ -423,7 +432,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         .applyQuaternion(lightPose);
       lightOffset.x += 0.39 + bob.x * motionScale - 0.2 * tuck;
       lightOffset.y += -0.302 + bob.y * motionScale - inertia.landing + 0.125 * tuck - crouch;
-      lightOffset.z += -0.62 + 0.31 * tuck;
+      lightOffset.z += -0.62 + 0.31 * tuck + bob.z * motionScale;
       lightOffset.lerp(lowLight, drop);
       // Lower vertically in view space. Dash, jump and looking down share one stroke.
       if (drop !== 0) {

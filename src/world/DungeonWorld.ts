@@ -2033,6 +2033,18 @@ export class DungeonWorld {
     return isCullBrandOn(this.powers);
   }
 
+  footfall(eye: THREE.Vector3, yaw: number, floor: string, phase: number, force: number) {
+    if (!this.reducedMotion)
+      this.shotgunBlastVfx?.footfall(
+        eye,
+        yaw,
+        floor,
+        Math.floor(phase / Math.PI) % 2 ? -1 : 1,
+        this.activeEnemyRuntime?.floorSlabY ?? 0,
+        force,
+      );
+  }
+
   slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {
     this.shotgunBlastVfx?.slideTrail(
       eye,
