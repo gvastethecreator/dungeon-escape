@@ -28,7 +28,7 @@ if (import.meta.env.PROD) {
   const root = new URL("/assets/", location.origin).href;
   let requested = false;
   function requestReload() {
-    if (requested) return;
+    if (requested || document.getElementById("boot-screen")?.dataset.loadingMaps) return;
     requested = true;
     document.exitPointerLock();
     const spanish = navigator.language.startsWith("es");
@@ -210,13 +210,13 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
   welcome.hidden = true;
-  boot.hidden = entering;
+  boot.hidden = !!intent;
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
-  if (!entering) document.body.classList.add("is-booting");
+  if (!intent) document.body.classList.add("is-booting");
   try {
     await import("./main");
   } catch (error) {
@@ -228,6 +228,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
       window.location.reload();
       return;
     }
+    boot.hidden = false;
     bootStatus.textContent = "Runtime failed to load. Reload the game to try again.";
     boot.setAttribute("aria-busy", "false");
     bootRetry.hidden = false;
@@ -391,35 +392,46 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
 
 async function openHall() {
   const spanish = mapLanguage === "es";
+  if (shell) setShellInteraction(shell, "boot");
   boot.dataset.loadingMaps = "true";
   boot.setAttribute("aria-label", spanish ? "Cargando Dungeon Escape" : "Loading Dungeon Escape");
-  bootStatus.textContent = spanish ? "Encendiendo las antorchas…" : "Lighting the torches…";
-  bootFill.style.width = "2%";
+  bootStatus.textContent = spanish ? "Preparando los mapas…" : "Preparing the maps…";
+  bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
   await Promise.all([
     import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
       prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
-        bootFill.style.width = 5 + (90 * n) / total + "%";
-        bootStatus.textContent = n + 1 + " / " + total + "  ·  " + getBiomeIdentity(id).label;
+        bootFill.style.width = (100 * n) / total + "%";
+        const step = isBiomeId(id)
+          ? getBiomeIdentity(id).label
+          : {
+              scene: spanish ? "Trazando las salas" : "Building the halls",
+              lights: spanish ? "Encendiendo las antorchas" : "Lighting the torches",
+              surfaces: spanish ? "Puliendo el hierro" : "Polishing the iron",
+              passage: spanish ? "Abriendo el pasillo" : "Opening the passage",
+            }[id];
+        bootStatus.textContent = n + 1 + " / " + total + "  ·  " + step;
       }),
     ),
     document.fonts.ready,
   ]);
-  bootFill.style.width = "100%";
-  bootStatus.textContent = spanish ? "Abriendo el pasillo…" : "Opening the passage…";
   menuCorridor.mount();
   if (!(await menuCorridor.setBiome(first))) throw new Error("Corridor unavailable");
-  delete boot.dataset.loadingMaps;
-  shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
-  shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
+  bootFill.style.width = "100%";
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");
   shell?.setAttribute("data-runtime-state", "deferred");
   welcome.hidden = false;
-  if (shell) setShellInteraction(shell, "welcome");
   document.body.classList.remove("is-booting");
-  boot.hidden = true;
   boot.setAttribute("aria-busy", "false");
+  await Promise.allSettled(bootFill.getAnimations().map((effect) => effect.finished));
+  boot.classList.add("is-done");
+  await Promise.allSettled(boot.getAnimations().map((effect) => effect.finished));
+  boot.hidden = true;
+  delete boot.dataset.loadingMaps;
+  shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
+  shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
+  if (shell) setShellInteraction(shell, "welcome");
   window.requestAnimationFrame(() =>
     (continueButton.disabled ? element<HTMLButtonElement>("welcome-new") : continueButton).focus(),
   );

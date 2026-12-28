@@ -1,4 +1,4 @@
-import { warmInstancePass, warmWebGlMaterials } from "./WarmInstancePass";
+import { warmInstancePass, warmWebGlMaterials, warmWebGlGeometry } from "./WarmInstancePass";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -854,21 +854,16 @@ export class PovPostFx {
     this.mesh!.material = this.entryPass;
     // Submit every independent link now. Waiting for the first two links
     // before submitting the rest wastes the entire scene construction window.
-    const ready = Promise.all([
+    await Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
       // A key can be taken immediately. Its draw must never synchronously
       // query uniforms on the still-linking full curse and rescue program.
       renderer.compileAsync(new THREE.Mesh(this.geometry!, this.pickupPass), this.fsCamera!),
-    ]);
-    void Promise.all(
-      [this.wavePass, active].map((material) =>
+      ...[this.wavePass, active].map((material) =>
         renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
       ),
-    ).catch((error: unknown) => {
-      console.warn("Power shader warmup failed", error);
-    });
-    await ready;
+    ]);
     this.primePickup = true;
   }
 
@@ -928,6 +923,30 @@ export class PovPostFx {
 
   private compositePrimed = false;
 
+  async primeGeometry(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    current: () => boolean,
+    nextFrame: () => Promise<void>,
+  ) {
+    await warmWebGlGeometry(
+      scene,
+      camera,
+      () => {
+        const target = renderer.getRenderTarget();
+        try {
+          renderer.setRenderTarget(this.sceneTarget);
+          renderer.render(scene, camera);
+        } finally {
+          renderer.setRenderTarget(target);
+        }
+      },
+      current,
+      nextFrame,
+    );
+  }
+
   async primeInstances(
     renderer: DungeonRenderer,
     scene: THREE.Scene,
@@ -978,8 +997,10 @@ export class PovPostFx {
         // scene and depth textures, before the covered frame is replaced.
         if (this.primePickup) {
           this.primePickup = false;
-          this.mesh!.material = this.pickupPass!;
-          renderer.render(this.fsScene!, this.fsCamera!);
+          for (const pass of [this.pickupPass!, this.wavePass!, this.material!]) {
+            this.mesh!.material = pass;
+            renderer.render(this.fsScene!, this.fsCamera!);
+          }
         }
         this.crtEnabled = true;
         this.render(renderer, scene, camera);

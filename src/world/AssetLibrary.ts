@@ -486,6 +486,33 @@ export class AssetLibrary {
     return this.atlasFrame(frame.src ?? ENEMY_ATLAS_SRC, frame.size ?? ENEMY_ATLAS_SIZE, frame);
   }
 
+  // Release only GPU allocations. The CPU images and linked UV sources stay
+  // valid for a later return. The active and destination rooms may share maps.
+  private activeBiome?: DungeonMoodId;
+
+  private releasePreviousBiome(id: DungeonMoodId) {
+    const previous = this.activeBiome;
+    this.activeBiome = id;
+    if (!previous || previous === id) return;
+    const surfaces = this.biomeSurfaces.get(previous);
+    if (surfaces) {
+      for (const layer of [surfaces.wall, surfaces.floor, surfaces.ceiling]) {
+        for (const map of Object.values(layer)) map?.dispose();
+      }
+    }
+    const door = this.biomeDoors.get(previous);
+    if (door) for (const map of Object.values(door)) map.dispose();
+    const decor =
+      previous === "ancient"
+        ? "/assets/textures/ancient-masonry.webp"
+        : biomeSpriteDecorTextureUrl(previous);
+    for (const map of this.atlasSources.get(decor) ?? []) {
+      map.dispose();
+      spriteRelief(map)?.dispose();
+    }
+    this.atlasCache.get(uncannyWallAtlasUrl(previous) + ":native-animation-atlas")?.dispose();
+  }
+
   /** Build the active map while the two WebPs decode off the render thread. */
   prepareEnemyAtlas(animation: EnemyAnimationDefinition): Promise<void> {
     this.enemyAtlas(animation, true);
@@ -511,6 +538,7 @@ export class AssetLibrary {
       sheets.delete(previous);
     }
     const mood = animation.src.split("/").pop()!.split("-")[0]!;
+    this.releasePreviousBiome(mood as DungeonMoodId);
     const relief = mood + "-enemies.webp";
     let texture: THREE.Texture;
     if (prepare) {

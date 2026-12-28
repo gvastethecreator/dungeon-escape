@@ -107,3 +107,61 @@ export async function warmWebGlMaterials(
   await Promise.all(pending);
   if (failure) throw failure.error;
 }
+
+// compileAsync links programs but leaves vertex/index buffers and VAOs to
+// the first draw. Submit slices of the actual scene to the play target.
+// Keep every light in place and restore masks before yielding to a new load.
+export async function warmWebGlGeometry(
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  draw: () => void,
+  current: () => boolean,
+  nextFrame: () => Promise<void>,
+) {
+  const objects: THREE.Object3D[] = [];
+  const ends: number[] = [];
+  let count = 0;
+  let vertices = 0;
+  scene.traverseVisible((object) => {
+    if (
+      !(
+        object instanceof THREE.Mesh ||
+        object instanceof THREE.Line ||
+        object instanceof THREE.Points ||
+        object instanceof THREE.Sprite
+      ) ||
+      !object.layers.test(camera.layers)
+    )
+      return;
+    objects.push(object);
+    vertices += object.geometry.getAttribute("position")?.count ?? 0;
+    if (++count >= 48 || vertices >= 65000) {
+      ends.push(objects.length);
+      count = vertices = 0;
+    }
+  });
+  if (count) ends.push(objects.length);
+  const masks = new Int32Array(objects.length);
+  const culling = new Uint8Array(objects.length);
+  let start = 0;
+  for (const end of ends) {
+    await nextFrame();
+    if (!current()) return;
+    for (let i = 0; i < objects.length; i++) {
+      const object = objects[i]!;
+      masks[i] = object.layers.mask;
+      culling[i] = Number(object.frustumCulled);
+      if (i < start || i >= end) object.layers.disableAll();
+      else object.frustumCulled = false;
+    }
+    try {
+      draw();
+    } finally {
+      for (let i = 0; i < objects.length; i++) {
+        objects[i]!.layers.mask = masks[i]!;
+        objects[i]!.frustumCulled = !!culling[i];
+      }
+    }
+    start = end;
+  }
+}
