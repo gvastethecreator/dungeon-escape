@@ -599,6 +599,7 @@ export function* dressFloor(floor: Floor) {
     const halls = new BurntHalls(props, floor.height);
     halls.entrance(dungeon, tile, mood === "molten");
     if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
+    else halls.gallery(dungeon, tile);
     effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
     effects.heat = halls.heat;
   }

@@ -132,6 +132,50 @@ export class BurntHalls {
     }
   }
 
+  // The ruined gallery follows the surviving columns, including missing bays.
+  gallery(dungeon: DungeonData, tile: number) {
+    for (const room of dungeon.rooms) {
+      if (room.role !== "room") continue;
+      const pillars = dungeon.decoration?.filter(
+        (o) => o.roomId === room.id && o.kind === "pillar",
+      );
+      if (!pillars?.length) continue;
+      const oak = this.fittings;
+      for (const pier of pillars) {
+        const { x, z } = gridToWorld(dungeon, pier, tile);
+        const dx = Math.sign(room.center.x - pier.x),
+          dz = Math.sign(room.center.y - pier.y);
+        this.face(x, z, Math.atan2(0, dz));
+        const top = this.height - 0.12;
+        // A mortised post ties each surviving capital into the rafters.
+        oak.beam(this.frame, 0, 2.51, 0, top + 0.18, 0, 0.56, 0x9f8678);
+        oak.beam(this.frame, -0.79, 2.86, 0.79, 2.86, 0, 0.32, 0xc3a489);
+        const reach = dx * dz;
+        oak.beam(this.frame, 0, 2.88, reach * 1.43, top, 0, 0.31, 0xb39985);
+        oak.beam(this.frame, 0, top, reach * tile * 1.14, top, -0.11, 0.41, 0xc89e7a, true);
+        this.face(x, z, Math.atan2(dx, 0));
+        const axis = -dz * dx;
+        const low = axis > 0 ? 2.57 : 3.16;
+        oak.beam(
+          this.frame,
+          0,
+          3.72,
+          axis * tile * (axis > 0 ? 0.88 : 0.71),
+          low,
+          0.04,
+          0.41,
+          0x937261,
+          true,
+        );
+        oak.beam(this.frame, 0, 2.81, axis * 0.87, 3.36, 0.04, 0.25, 0x997a63);
+        this.piece("planks", axis * 0.81, 3.79, 0, 1.71, 0.39, 1.57, 0x6b5141, 0.21, -axis * 0.34);
+        this.source("coal", axis * tile * (axis > 0 ? 0.81 : 0.63), low, 0.27, 10);
+        this.fittings.endCell(x, z);
+        this.stone.endCell(x, z);
+      }
+    }
+  }
+
   private collapse(half: number) {
     const oak = this.fittings;
     const top = this.height - 0.22;
