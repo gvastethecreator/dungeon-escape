@@ -777,8 +777,8 @@ export class PowerMatter {
         const dx = side * (0.32 + 0.24 * n + f * (1.15 - 0.8 * n));
         const y = 0.56 + f * ((reduced ? 1.64 : 2.6) + noise(j + 3) * 2.7 - 5 * f);
         const p = this.hoardPoint.set(dx, y, j % 4 < 2 ? -0.52 : 0.51).applyMatrix4(this.hoardPose);
-        const h = (0.058 + n * 0.18) * strength;
-        const w = (0.014 + 0.027 * noise(j + 5)) * strength;
+        const h = (0.065 + n * 0.22) * strength;
+        const w = (0.023 + 0.036 * noise(j + 5)) * strength;
         this.aura.blade(
           p.x,
           p.y,
@@ -790,7 +790,7 @@ export class PowerMatter {
           -w * 0.53,
           -s * w,
           hue,
-          4.7 * burst,
+          6.1 * burst,
         );
       }
       if (!reduced)
@@ -871,12 +871,16 @@ export class PowerMatter {
           ? 0.55 + 0.45 * (1 - a.attackPulse)
           : (a.hunt?.gather ?? 0) * 0.55;
         const direction = Math.atan2(viewer.x - x, viewer.z - z);
+        // The sprite covers the centre at melee distance. Let the outer
+        // claws catch light on the paving beyond the attacking shoulder.
+        const side = a.phase % 2 < 1 ? -1 : 1;
+        const edge = side * Math.min(0.42, a.baseScale.x * 0.23);
         this.ground.scratch(
-          x,
-          z,
+          x + Math.cos(direction) * edge,
+          z - Math.sin(direction) * edge,
           direction,
           reduced ? 0.21 : wind * 0.86,
-          a.phase % 2 < 1 ? -1 : 1,
+          side,
         );
       }
       const yaw = a.yaw,

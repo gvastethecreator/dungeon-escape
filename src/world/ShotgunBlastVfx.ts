@@ -147,7 +147,7 @@ function particle() {
 // The six pooled cases share a scuffed paper wrap and tarnished brass fittings.
 export class ShotgunBlastVfx {
   readonly root = new THREE.Group();
-  private readonly grit = pool("Shotgun fragments", 256, 0.96);
+  private readonly grit = pool("Shotgun fragments", 256, 0.96, new THREE.OctahedronGeometry(0.68));
   private readonly haze = pool(
     "Shotgun smoke",
     112,
@@ -1371,7 +1371,8 @@ export class ShotgunBlastVfx {
             position.copy(box.position).add(speed);
             position.y -= 9.81 * t;
             box.lookAt(position);
-            box.scale.z = Math.min(0.17, speed.length() * (size > 0.005 ? 0.027 : 0.011)) * (1 - f);
+            box.scale.z =
+              Math.min(0.15, speed.length() * (size > 0.005 ? 0.021 : 0.011)) * (1 - f * f);
           } else if (kind === "debris") {
             box.lookAt(position.copy(box.position).add(speed));
             box.rotateX(t * (9 + 4 * Math.sin(bit.angle)));
@@ -1396,6 +1397,7 @@ export class ShotgunBlastVfx {
           .multiplyScalar((size > 0.005 ? 3.6 : 1) * (1 - f * f));
       if (kind === "mark" && bit.color === 0x211b1a && t < 0.48)
         tint.lerp(hot, (1 - THREE.MathUtils.smoothstep(t, 0.025, 0.48)) ** 2);
+      if (kind === "debris") tint.multiplyScalar(1 + 2.6 * Math.exp(-t * 6));
       if (kind === "mist") tint.multiplyScalar(1.26 * (1 - f));
       if (kind === "drop") tint.multiplyScalar(1.4 + 0.7 * (1 - f));
       if (kind === "smoke")

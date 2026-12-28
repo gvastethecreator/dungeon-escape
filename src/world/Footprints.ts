@@ -38,6 +38,7 @@ export class Footprints {
     this.mesh.geometry.setAttribute("position", this.pos);
     this.mesh.geometry.setAttribute("color", this.rgb);
     this.mesh.name = "Claw cuts and wet prints";
+    this.mesh.material.forceSinglePass = true;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
