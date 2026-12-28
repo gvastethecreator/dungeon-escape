@@ -37,6 +37,7 @@ import { sluices } from "./Sluices";
 import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
+import { torchlitRooms } from "./TorchlitRooms";
 import { BurntHalls } from "./BurntHalls";
 
 export interface Floor {
@@ -53,6 +54,7 @@ export interface Floor {
   cells: readonly GridCell[];
   occupancy: FloorOccupancyGrid;
   pickups: readonly { available: boolean; object: THREE.Object3D }[];
+  chests: readonly { root: THREE.Object3D }[];
   fires: readonly { root: THREE.Object3D }[];
   salvage: THREE.Material;
   litter: THREE.Material;
@@ -695,6 +697,9 @@ export function* dressFloor(floor: Floor) {
       "Grim candlelight",
       floor,
     );
+  const threshold = staged
+    ? yield* torchlitRooms(floor, groups, props, effects, halls, reserved, mark)
+    : undefined;
   if (staged) yield* passageObjects(floor, groups, props, mark);
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
@@ -756,7 +761,7 @@ export function* dressFloor(floor: Floor) {
   }
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-    if (mood === "frost") yield* glacier(vault, floor.pickups);
+    if (mood === "frost") yield* glacier(vault, floor.pickups, threshold);
     else yield* sluices(vault, floor.pickups);
     yield* effects.batch(
       vault,

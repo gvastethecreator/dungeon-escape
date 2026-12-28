@@ -6,7 +6,7 @@ import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
-import { reclaimed } from "./RoomGroups";
+import { pierFinish, reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
 import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
@@ -904,6 +904,7 @@ export class StaticDungeonScene {
           tile: this.tileSize,
           occupancy: floorBuild.occupancy,
           pickups: floorBuild.runtime.pickups,
+          chests: floorBuild.runtime.chests,
           fires: floorBuild.runtime.fires,
           materials: this.materials,
           height: this.wallHeight,
@@ -1843,7 +1844,16 @@ export class StaticDungeonScene {
         const grimCoffin = this.activeMood.id === "grim" && (kind === "coffin" || kind === "sarco");
         const memorial = kind === "pillar" && this.activeMood.id === "grim";
         const broken = memorial && room.role === "exit" && cell.y < room.center.y;
-        const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
+        const pier =
+          kind === "pillar" &&
+          ["ancient", "molten", "frost", "ash", "verdant"].includes(this.activeMood.id);
+        const shape = pier
+          ? this.activeMood.id + "-pier"
+          : ice
+            ? kind + variant
+            : broken
+              ? "broken-pier"
+              : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1864,7 +1874,7 @@ export class StaticDungeonScene {
                   )
                 : furniture
                   ? ancientFurniture(kind)
-                  : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin) ??
+                  : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin, this.activeMood.id) ??
                     createRoomProp(
                       ice ? { ...cell, v: variant } : cell,
                       this.materials,
@@ -1891,9 +1901,14 @@ export class StaticDungeonScene {
               if (material === salvageMaterial && !geometry.hasAttribute("color")) {
                 const p = geometry.getAttribute("position");
                 const colors = new Float32Array(p.count * 3);
+                const tint = pier ? pierFinish(this.activeMood.id) : undefined;
                 for (let i = 0; i < p.count; i++) {
                   const gain = 0.48 + 0.74 * THREE.MathUtils.smoothstep(p.getY(i), 0, 0.34);
-                  colors.fill(gain, i * 3, i * 3 + 3);
+                  if (tint) {
+                    colors[i * 3] = tint.r * gain;
+                    colors[i * 3 + 1] = tint.g * gain;
+                    colors[i * 3 + 2] = tint.b * gain;
+                  } else colors.fill(gain, i * 3, i * 3 + 3);
                 }
                 geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
               }

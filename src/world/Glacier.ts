@@ -53,7 +53,11 @@ function splinter(seed: number) {
 
 type Pickup = { available: boolean; object: THREE.Object3D };
 
-export function* glacier(v: ColdVault, pickups: readonly Pickup[]) {
+export function* glacier(
+  v: ColdVault,
+  pickups: readonly Pickup[],
+  threshold?: { x: number; z: number; yaw: number },
+) {
   // Keep a dark core behind a silver edge. Shade the facets in world
   // space once so a turn of the wrist still reveals the normal map.
   v.finishSurface = (g, start, end) => {
@@ -162,6 +166,29 @@ export function* glacier(v: ColdVault, pickups: readonly Pickup[]) {
     }
   }
   v.finish();
+  // A fractured fan grows through the rockfall at the threshold.
+  if (threshold) {
+    v.at(threshold.x, threshold.z, threshold.yaw);
+    for (let i = 0; i < 17; i++) {
+      const a = i * 2.39,
+        t = i / 16,
+        r = 0.068 + 0.14 * t * t;
+      v.piece(
+        ice[i % 5]!,
+        0x8ec7e8,
+        -0.12 + 0.78 * Math.cos(a) * (1 - t),
+        -0.07,
+        -0.09 + 0.69 * Math.sin(a),
+        r,
+        0.39 + 1.38 * t * t,
+        r * 0.78,
+        0.23 + 0.57 * Math.cos(a),
+        a,
+        0.42 * Math.sin(a),
+      );
+    }
+    v.finish();
+  }
   // The four keys hang under different breaks. Keep a clear central shaft
   // all the way down to the pedestal, including from side approaches.
   let bay = 0;
@@ -195,6 +222,23 @@ export function* glacier(v: ColdVault, pickups: readonly Pickup[]) {
       const h = 0.45 + (i % 4 === 0 ? 1.19 : 0.56) + 0.25 * Math.sin(t);
       tooth(i, u, w, 0.21 + 0.22 * Math.cos(t) ** 2, h, -0.1 * u);
       tooth(i + 2, u + 0.27, w + 0.13, 0.095, h * 0.73, 0.13);
+    }
+    // Short shards broken off below each overhang, in a single drift.
+    for (let i = 0; i < 10; i++) {
+      const a = i * 2.39 + form,
+        r = 0.062 + 0.084 * Math.cos(a) ** 2;
+      v.piece(
+        ice[i % 5]!,
+        0x92c6dc,
+        (form % 2 ? 1 : -1) * (1.32 + 0.3 * Math.cos(a)),
+        -0.06,
+        0.69 * Math.sin(a),
+        r,
+        0.15 + 0.22 * Math.sin(a * 2) ** 2,
+        r,
+        0.78 * Math.cos(a),
+        a,
+      );
     }
     v.light(form === 0 ? -1.32 : 2, 2.62, form === 1 ? 1.15 : 0, 10);
     v.finish();

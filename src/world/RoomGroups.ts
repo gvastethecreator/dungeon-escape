@@ -9,9 +9,24 @@ import type { ScenePlace } from "./ScenePlaces";
 import { ancientFurniture } from "./AncientScenery";
 import { salvagePart, salvageMaterial, type Piece } from "./AbandonedPlaces";
 
+export function pierFinish(mood: DungeonMoodId) {
+  switch (mood) {
+    case "frost":
+      return new THREE.Color(0.54, 1.28, 2.05);
+    case "verdant":
+      return new THREE.Color(0.67, 1.15, 0.49);
+    case "molten":
+      return new THREE.Color(0.72, 0.38, 0.26);
+    case "ash":
+      return new THREE.Color(0.47, 0.32, 0.26);
+    case "ancient":
+      return new THREE.Color(1.32, 1.08, 0.89);
+  }
+}
+
 // The floor batch and individual map sockets share these arrangements.
 // Centre each tilted scan on its actual footprint, not the rotated AABB.
-export function reclaimed(kind: string, grim = false) {
+export function reclaimed(kind: string, grim = false, mood?: DungeonMoodId) {
   const group = new THREE.Group();
   function set(
     mesh: THREE.Mesh,
@@ -45,6 +60,22 @@ export function reclaimed(kind: string, grim = false) {
       set(salvage("lintel"), 0, 2.26, 0, 0.97, 0.4, 0.97, 0, Math.PI / 2);
       break;
     case "pillar":
+      // Leave the footprint and cap unchanged. Break up the bare neck
+      // and foot with the same scans used in the nearby bays.
+      if (mood === "verdant") {
+        set(salvage("roots"), 0, 0, 0, 1.01, 0.94, 1.01, 0, 0.86);
+        set(salvage("roots"), 0, 1.83, 0, 0.92, 0.86, 0.97, Math.PI);
+      } else if (mood === "ash") {
+        set(salvage("planks"), 0, 0.04, 0, 0.97, 1.06, 1, 0.42);
+      } else if (mood === "molten") {
+        set(salvage("hearth"), 0, 0.16, 0, 1, 0.64, 1);
+        set(salvage("lintel"), 0, 1.72, 0, 0.93, 0.21, 0.93);
+      } else if (mood === "ancient") {
+        set(salvage("altar"), 0, 0.08, 0, 1, 0.67, 1);
+        set(salvage("bones"), 0, 0.36, 0.34, 0.72, 0.48, 0.32);
+      } else if (mood === "frost") {
+        set(salvage("rocks"), 0, 0, 0, 1, 0.92, 1);
+      }
       set(salvage("lintel"), 0, 0, 0, 1.02, 0.38, 1.02);
       set(salvage("column"), 0, 0.28, 0, 0.74, 1.37, 0.74);
       set(salvage("column"), 0, 1.29, 0, 0.72, 1.22, 0.72, Math.PI, 0.64);
