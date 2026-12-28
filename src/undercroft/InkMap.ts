@@ -714,7 +714,7 @@ export class InkMap {
     const plan = this.#plan!,
       { dungeon } = plan.sheet,
       c = this.#c;
-    c.font = "23px Hierro Display";
+    c.font = "24px Hierro Display";
     c.textBaseline = "top";
     c.textAlign = "left";
     for (const id of [dungeon.entranceRoomId, dungeon.exitRoomId]) {

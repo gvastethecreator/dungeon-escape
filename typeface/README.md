@@ -19,10 +19,10 @@ They round the intended size to whole cells after applying the panel zoom
 and the browser's device pixel ratio. The title uses the `ss01` capitals
 from `alternates.txt`. Regular and alternate capitals share advances.
 
-| Cut | Physical pixels per em | Cap height | x-height | Digit advance |
-| --- | --- | --- | --- | --- |
-| Text | 12, 24, 36, … | 9 cells | 6 cells | 5 cells |
-| Display | 24, 48, 72, 96, 120, … | 20 cells | 14 cells | 11 cells |
+| Cut     | Physical pixels per em | Cap height | x-height | Digit advance |
+| ------- | ---------------------- | ---------- | -------- | ------------- |
+| Text    | 12, 24, 36, …          | 9 cells    | 6 cells  | 5 cells       |
+| Display | 24, 48, 72, 96, 120, … | 20 cells   | 14 cells | 11 cells      |
 
 Use `--type-micro`, `--type-small`, `--type-body` and `--type-action` for
 Text. Use `--type-label`, `--type-heading` and `--type-title` for Display.

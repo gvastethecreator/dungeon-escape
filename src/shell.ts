@@ -1,3 +1,4 @@
+import "./ui/TypeScale";
 import { audio } from "./audio/sessionAudio";
 import { portraitForIndex, randomPortraitIndex } from "./leaderboard/portraits";
 import { loadLeaderboard } from "./leaderboard/client";

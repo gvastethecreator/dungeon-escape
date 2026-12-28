@@ -11,7 +11,7 @@
   grid-template-rows: auto minmax(0, 1fr) min(15vh, 148px) auto;
   background: var(--desk);
   color: var(--chalk);
-  font: 16px/1.35 var(--font-pixel);
+  font: var(--type-small) / 1.35 var(--font-pixel);
   text-align: left;
 }
 
@@ -88,7 +88,7 @@
 
 .uc-bar h2 {
   margin: 0;
-  font: 400 30px/1 var(--font-gothic);
+  font: 400 var(--type-label) / 1.2 var(--font-gothic);
 }
 
 .uc-say {
@@ -148,11 +148,11 @@
 }
 
 .uc-title b {
-  font: 400 34px/0.92 var(--font-gothic);
+  font: 400 var(--type-label) / 1.2 var(--font-gothic);
 }
 
 .uc-title small {
-  font: 12px/1.35 var(--font-pixel);
+  font: var(--type-small) / 1.35 var(--font-pixel);
 }
 
 .uc-tools {
@@ -165,14 +165,14 @@
 
 .uc-slip {
   isolation: isolate;
-  font-size: 15px;
+  font-size: var(--type-small);
   color: var(--lite);
   filter: drop-shadow(4px 5px 4px #000b);
 }
 .uc-slip button {
   padding: 0 10px 3px;
   height: 36px;
-  font-size: 15px;
+  font-size: var(--type-small);
 }
 .uc-slip button:before,
 .uc-dial button:before {
@@ -202,7 +202,7 @@
 }
 
 .uc-room header b {
-  font: 400 22px/1 var(--font-gothic);
+  font: 400 var(--type-label) / 1.2 var(--font-gothic);
 }
 
 .uc-kinds {
@@ -251,7 +251,7 @@
   content: "Room controls";
   grid-row: 1;
   grid-column: 1 / -1;
-  font: 30px var(--font-gothic);
+  font: var(--type-label) var(--font-gothic);
   color: var(--lite);
   margin-bottom: 6px;
 }
@@ -303,7 +303,7 @@
   flex: 1;
   padding: 0 7px 2px;
   height: 55px;
-  font-size: 15px;
+  font-size: var(--type-small);
 }
 .uc-wells i {
   width: 30px;
@@ -324,10 +324,10 @@
     display: none;
   }
   .uc {
-    font-size: 14px;
+    font-size: var(--type-micro);
   }
   .uc-wells button {
-    font-size: 13px;
+    font-size: var(--type-micro);
   }
 }
 .uc-dial,
@@ -411,10 +411,6 @@
     max-width: none;
   }
 
-  .uc-title b {
-    font-size: 28px;
-  }
-
   .uc-tools {
     position: static;
     display: flex;
@@ -453,19 +449,26 @@
 .uc .uc-bar button:not(.uc-play) {
   padding-inline: 21px;
 }
-.uc-title small,
-.uc-say {
-  font-size: 16px;
-}
-.uc-room header b {
-  font-size: 24px;
+@media (min-width: 1600px) {
+  .uc-bar,
+  .uc-desk,
+  .uc-wells button,
+  .uc-tools {
+    font-size: var(--type-body);
+  }
+  .uc-bar h2 {
+    font-size: var(--type-heading);
+  }
+  .uc .uc-tools button {
+    padding-inline: 14px;
+  }
 }
 .uc-keys {
   left: 193px;
 }
 @media (max-width: 1450px) {
   .uc-wells button {
-    font-size: 14px;
+    font-size: var(--type-micro);
     gap: 4px;
   }
   .uc-wells i {
@@ -476,7 +479,7 @@
     padding-inline: 15px;
   }
   .uc-say {
-    font-size: 14px;
+    font-size: var(--type-micro);
   }
   .uc-keys {
     left: 160px;
@@ -490,7 +493,7 @@
     display: block;
   }
   .uc-title small {
-    font-size: 13px;
+    font-size: var(--type-micro);
   }
 }
 
@@ -512,7 +515,8 @@
   text-shadow: 0 2px 1px var(--ground);
 }
 .uc-intro .uc-title b {
-  font: 400 clamp(22px, 4.2vh, 46px) / 1.12 var(--font-gothic);
+  font: 400 max(var(--display-step), round(clamp(22px, 4.2vh, 46px), var(--display-step))) / 1.12
+    var(--font-gothic);
   color: var(--ink);
 }
 .uc-intro p {
@@ -521,7 +525,7 @@
   inset-inline: 5%;
   text-align: center;
   margin: 0;
-  font: clamp(14px, 2vh, 21px) var(--font-pixel);
+  font: var(--type-body) var(--font-pixel);
   color: var(--quiet);
 }
 @media (prefers-reduced-motion: no-preference) {
