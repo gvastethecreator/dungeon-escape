@@ -12,6 +12,7 @@
     <title>Dungeon Escape</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/styles/threshold.css" />
+    <link rel="stylesheet" href="/src/styles/interface.css" />
     <link
       rel="preload"
       as="image"
@@ -247,8 +248,7 @@
                   <button id="biome-picker-back" type="button" class="welcome-biome-picker__back">
                     <i class="back-icon" aria-hidden="true"></i>Back
                   </button>
-                  <h2 id="biome-picker-title">Choose biome</h2>
-                  <p class="welcome-biome-picker__hint">Save your score to earn a star.</p>
+                  <h2 id="biome-picker-title">Choose a map</h2>
                 </header>
                 <div
                   id="biome-picker-grid"
@@ -1592,9 +1592,9 @@
       <defs>
         <filter id="alloy" color-interpolation-filters="sRGB">
           <feComponentTransfer>
-            <feFuncR type="table" />
-            <feFuncG type="table" />
-            <feFuncB type="table" />
+            <feFuncR type="table" tableValues=".035 .085 .16 .245 .37 .53" />
+            <feFuncG type="table" tableValues=".035 .085 .16 .245 .37 .53" />
+            <feFuncB type="table" tableValues=".035 .085 .16 .245 .37 .53" />
           </feComponentTransfer>
         </filter>
       </defs>

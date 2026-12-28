@@ -1841,9 +1841,6 @@ body {
 #biome-picker-title {
   font-size: 40px;
 }
-.welcome-biome-picker__hint {
-  text-align: right;
-}
 .biome-picker-grid {
   margin-top: 18px;
   display: grid;

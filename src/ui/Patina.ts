@@ -15,21 +15,9 @@ const palettes: Record<BiomeId, string> = {
   fungal: "130e18 261e30 3d2f48 594767 756081 88758f e3d9e7 c7b2cf 93d4bd 2a4542",
   backrooms: "17150d 2c2819 433d25 605737 80734b 8d8254 ede7cb cbc39e e4d79f 46412b",
 };
-const names = [
-  "ground",
-  "recess",
-  "metal-dark",
-  "metal-mid",
-  "metal-light",
-  "line",
-  "ink",
-  "quiet",
-  "accent",
-  "choice",
-];
 const key = "dungeon-escape:last-biome";
 let last: BiomeId = "ancient";
-// Canvas and CSS draw from the same ramp. Resolve it on a biome change, never in a frame.
+// The plan keeps its biome colors. Menu text and frames use the same metal in every room.
 const black = "#000000";
 const ember = "#c45a32";
 export function planColors(id: BiomeId) {
@@ -79,46 +67,12 @@ export function runMetal(id: BiomeId) {
     /* Keep the session colour. */
   }
 }
-let blending = 0;
-let current: number[][] = [];
 export function showMetal(id: BiomeId = last) {
   const root = document.body;
   if (root.dataset.metal === id) return;
   root.dataset.metal = id;
   root.style.setProperty("--plan-black", black);
   root.style.setProperty("--ember", ember);
-  const next = palettes[id]
-    .split(" ")
-    .map((color) => [0, 2, 4].map((start) => parseInt(color.slice(start, start + 2), 16)));
-  const channels = document.querySelectorAll("#alloy feComponentTransfer > *");
-  const previous = current;
-  const start = performance.now();
-  const blend = previous.length > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  cancelAnimationFrame(blending);
-  function paint(now: number) {
-    const amount = blend ? Math.min(1, Math.max(0, (now - start) / 190)) : 1;
-    current =
-      amount === 1
-        ? next
-        : next.map((color, i) =>
-            color.map((v, j) => Math.round(previous[i]![j]! * (1 - amount) + v * amount)),
-          );
-    names.forEach((name, i) =>
-      root.style.setProperty("--" + name, "rgb(" + current[i]!.join(" ") + ")"),
-    );
-    // The same indexed transfer recolours only the pixel art, never text or covers.
-    channels.forEach((el, i) =>
-      el.setAttribute(
-        "tableValues",
-        current
-          .slice(0, 6)
-          .map((c) => c[i]! / 255)
-          .join(" "),
-      ),
-    );
-    if (amount < 1) blending = requestAnimationFrame(paint);
-  }
-  paint(start);
   root.style.setProperty("--wear", String(Object.keys(palettes).indexOf(id) * 10) + "%");
   root.style.setProperty(
     "--drift",
@@ -132,6 +86,6 @@ export function showMetal(id: BiomeId = last) {
   );
 }
 export function mounting() {
-  const colors = palettes[last].split(" ");
-  return ["#" + colors[1], "#" + colors[4]];
+  const style = getComputedStyle(document.body);
+  return [style.getPropertyValue("--recess"), style.getPropertyValue("--metal-light")];
 }

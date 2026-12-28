@@ -1,0 +1,180 @@
+/* The plan and illustrations keep their biome pigments. Instruments use one metal. */
+body {
+  --ground: #0a0a0a;
+  --recess: #171717;
+  --metal-dark: #292929;
+  --metal-mid: #404040;
+  --metal-light: #626262;
+  --line: #878787;
+  --ink: #f1f0ed;
+  --quiet: #c0bfbc;
+  --accent: #f2cc7c;
+  --choice: #302819;
+  --gold: var(--quiet);
+  --focus: var(--accent);
+  --warning: #ffa18a;
+  --unit: 4px;
+  --gutter: calc(3 * var(--unit));
+  --frame: 2px;
+  --hairline: 1px solid var(--metal-mid);
+  --caption: 17px;
+  --label: 20px;
+  --command: 23px;
+  --heading: 44px;
+  --gilding: sepia(1) saturate(1.65) brightness(1.12);
+  --engraved: 0 2px 2px #000, 0 0 6px #000;
+  --response: 120ms;
+  --arrive: 180ms;
+}
+
+/* Keep the cut steel edges, reserve the warm metal for the action and its focus. */
+:is(.welcome-content, [data-engine-mode="play"] .options-menu, .end-card, .map-results) {
+  & :is(button, input) {
+    transition:
+      color var(--response),
+      background-color var(--response);
+  }
+  & button:enabled:is(:hover, :focus-visible) {
+    color: var(--accent);
+  }
+  & :is(button, input):focus-visible {
+    outline: var(--frame) solid var(--accent);
+    outline-offset: 2px;
+  }
+  & button:enabled:active {
+    filter: brightness(0.83);
+    translate: 0 1px;
+  }
+  & button:disabled {
+    color: var(--line);
+  }
+}
+
+:is(.welcome-menu, .pause-commands, .options-session) {
+  gap: var(--unit);
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions) button {
+  font-size: var(--command);
+  text-shadow: var(--engraved);
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions, .map-results) button:enabled {
+  &:is(.is-featured, #options-resume, #retry, #end-next-biome, .map-results button),
+  &:is(:hover, :focus-visible) {
+    color: var(--accent);
+    &:before {
+      filter: var(--gilding);
+    }
+  }
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions) button:enabled:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
+}
+:is(.welcome-content, .options-card, .end-card) button:focus:not(:focus-visible):after,
+:is(.welcome-menu, .pause-commands, .end-actions):has(button:enabled:hover)
+  button:not(:hover):after {
+  content: none;
+}
+.welcome-brand .welcome-title {
+  color: var(--ink);
+  background: none;
+  text-shadow:
+    0 3px 0 #171717,
+    0 5px 12px #000;
+}
+.welcome-brand .iron-sign:after {
+  filter: var(--gilding);
+}
+#welcome-music-toggle {
+  background: #0a0a0aeb;
+  box-shadow: inset 0 0 0 var(--frame) var(--metal-mid);
+  width: 48px;
+  height: 48px;
+  & .welcome-music-toggle__label {
+    filter: var(--gilding);
+  }
+  &.is-muted .welcome-music-toggle__label {
+    filter: grayscale(1);
+    opacity: 0.8;
+  }
+}
+.welcome-home .welcome-player {
+  box-shadow: 0 1px var(--metal-mid);
+}
+
+/* Three rows of equal covers. Keep the last row centred and the doorway in view. */
+.welcome-content .welcome-biome-picker {
+  --picker-scale: 1.08;
+  zoom: min(1, var(--picker-scale) / var(--relic-scale));
+  width: 1000px;
+  padding: 28px 36px 36px;
+}
+@media (min-aspect-ratio: 2/1) {
+  .welcome-content .welcome-biome-picker {
+    --picker-scale: 0.94;
+  }
+}
+.welcome-biome-picker__header {
+  padding-bottom: 16px;
+  border-bottom: var(--hairline);
+}
+#biome-picker-title {
+  font-size: var(--heading);
+}
+.biome-picker-grid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+.biome-picker-grid .biome-picker-option {
+  grid-column: span 2;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-rows: 88px 36px;
+  column-gap: var(--unit);
+  box-shadow: 0 0 0 1px var(--metal-mid);
+  transition:
+    box-shadow var(--response),
+    background var(--response);
+  &:nth-last-child(3):nth-child(4n + 1) {
+    grid-column: 2 / span 2;
+  }
+  &:before {
+    transition: filter var(--response);
+  }
+  &:disabled {
+    box-shadow: 0 0 0 1px var(--metal-dark);
+    filter: grayscale(1);
+    &:before {
+      filter: brightness(0.58);
+    }
+    &:after {
+      width: 20px;
+      height: 28px;
+      filter: drop-shadow(0 2px 2px #000);
+    }
+  }
+  &[data-preview] {
+    background: var(--choice);
+    color: var(--accent);
+    box-shadow:
+      0 0 0 var(--frame) var(--accent),
+      0 4px 14px #000;
+  }
+  &:focus-visible {
+    outline-offset: 3px;
+  }
+}
+.biome-picker-option__name {
+  font-size: var(--label);
+}
+.biome-picker-option__icon {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+  filter: grayscale(1) brightness(1.45);
+}
+.biome-picker-option__stars {
+  margin-right: 8px;
+  font-size: 15px;
+}
