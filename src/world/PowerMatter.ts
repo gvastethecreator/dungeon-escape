@@ -764,6 +764,35 @@ export class PowerMatter {
               1.65,
             );
         }
+      // Backlight the far rim as well. The lid can eclipse the lock
+      // completely, especially on chests approached from the hinge.
+      const hue = this.tone.setHex(bad ? 0xff579b : 0xffb342);
+      for (let j = 0; j < (reduced ? 8 : 28); j++) {
+        const side = j % 2 ? 1 : -1;
+        const n = noise(j * 4.7);
+        const f = t - 0.09 - 0.13 * noise(j + 7);
+        if (f <= 0 || f >= 0.61) continue;
+        const k = f / 0.61,
+          strength = Math.sin(Math.PI * k) ** 2;
+        const dx = side * (0.32 + 0.24 * n + f * (1.15 - 0.8 * n));
+        const y = 0.56 + f * ((reduced ? 1.64 : 2.6) + noise(j + 3) * 2.7 - 5 * f);
+        const p = this.hoardPoint.set(dx, y, j % 4 < 2 ? -0.52 : 0.51).applyMatrix4(this.hoardPose);
+        const h = (0.058 + n * 0.18) * strength;
+        const w = (0.014 + 0.027 * noise(j + 5)) * strength;
+        this.aura.blade(
+          p.x,
+          p.y,
+          p.z,
+          c * side * h * 0.3,
+          h * (1.4 - 2 * k),
+          -s * side * h * 0.3,
+          c * w,
+          -w * 0.53,
+          -s * w,
+          hue,
+          4.7 * burst,
+        );
+      }
       if (!reduced)
         for (let i = 0; i < 38; i++) {
           const f = t - 0.16 - 0.17 * noise(i + 21);
@@ -800,7 +829,7 @@ export class PowerMatter {
     if (
       !world.slowCurseRemaining &&
       !world.frenzyCurseRemaining &&
-      !actors.some((a) => response(a).event) &&
+      !actors.some((a) => a.attackPulse || a.hunt?.gather || response(a).event) &&
       this.prints.every((p) => p.time >= 1.04)
     ) {
       this.fragments.begin();
@@ -831,6 +860,25 @@ export class PowerMatter {
       if (gap > 16 || (a.defeated && !fx.event)) continue;
       const x = p.x + fx.offset.x,
         z = p.z + fx.offset.z;
+      if (
+        !a.defeated &&
+        gap < 4 &&
+        a.phaseVisibility > 0.3 &&
+        a.spawnReveal > 0.5 &&
+        (a.attackPulse || a.hunt?.gather)
+      ) {
+        const wind = a.attackPulse
+          ? 0.55 + 0.45 * (1 - a.attackPulse)
+          : (a.hunt?.gather ?? 0) * 0.55;
+        const direction = Math.atan2(viewer.x - x, viewer.z - z);
+        this.ground.scratch(
+          x,
+          z,
+          direction,
+          reduced ? 0.21 : wind * 0.86,
+          a.phase % 2 < 1 ? -1 : 1,
+        );
+      }
       const yaw = a.yaw,
         c = Math.cos(yaw),
         sn = Math.sin(yaw);
@@ -1119,9 +1167,11 @@ export class PowerMatter {
     }
     this.aura.update(world, player, dt, reduced);
     this.ground.begin();
+    world.getActiveFloorRuntime()?.hazardTileSystem?.warnings(this.ground, viewer, reduced);
     this.airborne(dt, world, viewer, reduced);
     this.eruption(dt, reduced, world.phoenixAge, viewer);
     this.hoard(world, reduced);
+    this.aura.end();
     if (player && world.slowCurseRemaining) this.tether(player, world.slowCurseRemaining, reduced);
     else if (this.soles[0]!.step !== -1 || this.soles[1]!.step !== -1)
       for (const sole of this.soles) sole.step = -1;

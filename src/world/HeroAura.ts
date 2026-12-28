@@ -1,3 +1,4 @@
+import { PowerWake } from "./PowerWake";
 import * as THREE from "three";
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
@@ -50,6 +51,7 @@ export class HeroAura {
   readonly tint = new THREE.Color();
   readonly origin = new THREE.Vector3();
   light = 0;
+  readonly wake = new PowerWake();
   private count = 0;
   private readonly trail = Array.from({ length: 32 }, () => ({
     x: 0,
@@ -82,11 +84,12 @@ export class HeroAura {
     this.geometry.setDrawRange(0, 3);
   }
   reset() {
+    this.wake.reset();
     this.light = this.travel = this.eggAge = this.feathers = 0;
     this.mesh.visible = false;
     for (const p of this.trail) p.life = 0;
   }
-  private addLight(tint: THREE.Color, scale: number) {
+  addLight(tint: THREE.Color, scale: number) {
     this.tint.r += tint.r * scale;
     this.tint.g += tint.g * scale;
     this.tint.b += tint.b * scale;
@@ -96,7 +99,7 @@ export class HeroAura {
     this.colors.setXYZ(this.count++, power * tint.r, power * tint.g, power * tint.b);
   }
   // A thin blade with a hot spine and a softer trailing edge.
-  private blade(
+  blade(
     x: number,
     y: number,
     z: number,
@@ -411,10 +414,13 @@ export class HeroAura {
       }
       this.addLight(coal, fire * 0.69);
     }
-    if (!this.count) return;
+    this.wake.update(this, world, p, dt, reduced);
     this.light = Math.max(this.tint.r, this.tint.g, this.tint.b);
     if (this.light > 0) this.tint.multiplyScalar(1 / this.light);
     this.origin.y += 0.43 * low;
+  }
+  end() {
+    if (!this.count) return;
     this.mesh.visible = true;
     this.geometry.setDrawRange(0, this.count);
     this.points.needsUpdate = this.colors.needsUpdate = true;

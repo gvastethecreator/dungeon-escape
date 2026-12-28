@@ -1663,6 +1663,7 @@ export class DungeonWorld {
         collectedPickup = { kind: "hand-torch", position: { x, y, z } };
       }
     }
+    if (collectedPickup) this.matter?.aura.wake.take(collectedPickup.kind);
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
