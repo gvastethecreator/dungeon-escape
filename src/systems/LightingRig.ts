@@ -13,7 +13,7 @@ import {
   resolvePlayerLanternColor,
 } from "./LightTuning";
 import type { DungeonMood } from "./DungeonMood";
-import { getDungeonMood, moodColorLuminance } from "./DungeonMood";
+import { getDungeonMood } from "./DungeonMood";
 
 const DEFAULT_MOOD = getDungeonMood("ash");
 
@@ -77,8 +77,6 @@ export class LightingRig {
   private readonly cool = new THREE.Color(0xb4cdf0);
   private elapsed = 0;
   private envBound = false;
-  private readonly fogScratch = new THREE.Color();
-  private readonly mistScratch = new THREE.Color();
 
   private readonly maxDepth: number;
 
@@ -138,21 +136,14 @@ export class LightingRig {
 
   /**
    * Apply dungeon-wide palette + response scales when a layout is activated.
-   * Fog air tint is luminance-capped so bright mist hexes never bleach FogExp2.
+   * Only local lights and illuminated air carry the biome tint.
    */
   applyMood(mood: DungeonMood): void {
     this.mood = mood;
     this.baseFogDensity = mood.fogDensity * mood.fogMul * INTERIOR_LIGHT_TUNING.fogScale;
 
-    this.fogScratch.setHex(mood.fog);
-    this.mistScratch.setHex(mood.mistColor);
-    // Bright mist → pull fog color less; dark mist → allow a little air color.
-    const mistLum = moodColorLuminance(mood.mistColor);
-    const airBlend = THREE.MathUtils.clamp(0.054 - mistLum * 0.05, 0.015, 0.048);
-    this.fog.color.copy(this.fogScratch).lerp(this.mistScratch, airBlend);
+    this.fog.color.setHex(0);
     this.fog.density = this.baseFogDensity;
-
-    this.fog.color.multiplyScalar(0.056);
     // Match the far plane to fully obscured surfaces at the end of long halls.
     this.scene.background = this.fog.color;
     this.hemisphere.color.setHex(mood.hemiSky);
@@ -385,13 +376,13 @@ export class LightingRig {
     // When empty, only the stones directly around the feet catch the fill.
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      this.basePlayerLightIntensity * (0.155 + burn * 0.222) * lanternMul * boost,
+      this.basePlayerLightIntensity * (0.065 + burn * 0.325) * lanternMul * boost,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
       this.playerBeam.intensity,
-      this.basePlayerBeamIntensity * (0.115 + burn * 0.344) * lanternMul * boost,
+      this.basePlayerBeamIntensity * (0.088 + burn * 0.392) * lanternMul * boost,
       3.2,
       delta,
     );
