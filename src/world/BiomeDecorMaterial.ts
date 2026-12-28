@@ -50,7 +50,10 @@ registerBiomeDecorShaderFactories();
 onShaderProgramModeRegistryChange(registerBiomeDecorShaderFactories);
 
 export function biomeDecorTint(mood: DungeonMood, surface: BiomeSurfacePaletteRole): THREE.Color {
-  return new THREE.Color(biomeSurfacePalette(mood.id, surface).propTint);
+  return new THREE.Color(biomeSurfacePalette(mood.id, surface).propTint).lerp(
+    new THREE.Color(mood.surfaceTint),
+    0.16,
+  );
 }
 
 /**
@@ -88,7 +91,7 @@ function fadeDecorCoverage(shader: { fragmentShader: string }): void {
 }
 
 /** How much of the drawn color survives, its value, and how much of its hue. */
-export const BIOME_DECOR_BLEND = { weight: 0.6, value: 0.96, saturation: 1 } as const;
+export const BIOME_DECOR_BLEND = { weight: 0.72, value: 0.87, saturation: 0.74 } as const;
 /** Ceiling cards hang flat against the dark. At the floor value they looked self-lit. */
 export const BIOME_CEILING_DECOR_BLEND = { weight: 0.78, value: 0.88, saturation: 0.76 } as const;
 

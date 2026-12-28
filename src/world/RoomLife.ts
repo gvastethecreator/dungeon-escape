@@ -969,24 +969,36 @@ export class RoomLife {
     const cold = this.mood === "frost",
       hot = this.mood === "molten";
     const kick = age < 1.4 ? sin(age * 2.24) : 0;
-    for (let i = 0; i < (cold ? 13 : 22); i++) {
+    // Each source sheds a short, irregular plume. Hot cores slow down,
+    // cool and turn to ash instead of looping at one speed across the room.
+    const yaw = Math.atan2(this.gaze.x, this.gaze.z);
+    const heat = 0.5 + 0.5 * sin(2.3 * t + x - z + 0.68 * sin(t * 4.7));
+    for (let i = 0; i < (cold ? 10 : hot ? 14 : 12); i++) {
+      const a = i * 2.39996 + x * 0.7 - z * 0.17;
       const spark = !cold && (hot ? i % 3 !== 0 : i % 7 === 0);
-      const f = (t * (spark ? 0.41 : cold ? 0.17 : 0.13) + i * 0.38197) % 1,
-        a = i * 2.4;
-      const s = (0.011 + 0.008 * cos(i) ** 2) * sin(f * Math.PI);
-      const sway = 0.26 * sin(t * 1.3 + a) + 0.46 * kick;
+      const speed = (spark ? 0.34 : cold ? 0.15 : 0.09) * (1 + 0.39 * sin(17 * a));
+      const f = (t * speed + i * 0.61803) % 1;
+      const rising = 1 - (1 - f) * (1 - f);
+      const life = smooth(f, 0, 0.12) * (1 - smooth(f, 0.52, 1));
+      const gain = life * (spark ? 0.38 + 0.55 * heat : 0.52);
+      const size = (0.006 + 0.009 * cos(i) ** 2) * (spark ? 1.2 - f : 1);
+      const r = spark ? 0.075 + 0.39 * rising : 0.39 + 0.44 * f;
+      const turn = a + f * (2.1 + sin(a)) + 0.36 * sin(t * 1.82 + a);
+      const dx = r * sin(turn) + 0.23 * f * sin(t * 1.1 + f) + kick * sin(a) * 0.32;
+      const dz = r * cos(turn) + 0.18 * f * cos(t * 0.67 + f) + kick * cos(a) * 0.32;
+      const y = 0.08 + (spark ? rising : 1 - f) * (1.84 + 0.86 * sin(a)) + 0.23 * kick;
       this.motes.add(
         spark ? "ember" : cold ? "ice" : "ash",
-        x + sin(a) * (0.38 + f) + sway,
-        0.12 + (spark ? f : 1 - f) * (2.4 + 0.78 * sin(a)) + 0.36 * kick,
-        z + 0.76 * cos(a + f),
-        spark ? s * 1.23 : s,
-        s * (spark ? 2.45 : 1),
-        a,
-        spark ? 1.57 + 0.25 * cos(t * 5 + i) : t * 3 + i,
-        cold ? 0xcde7fa : spark ? (i % 2 ? 0xff7c27 : 0xff4714) : 0xb5a799,
-        0.71 + 0.25 * sin(t * 3 + i),
-        spark ? 0 : s * 0.36,
+        x + dx,
+        y,
+        z + dz,
+        size,
+        size * (spark ? 1.2 + 1.9 * (1 - f) : 1),
+        spark ? yaw : a,
+        spark ? 1.57 + 0.25 * cos(turn) : t * 2 + i,
+        cold ? 0xcde7fa : spark ? (f < 0.28 ? 0xffad55 : f < 0.55 ? 0xf56722 : 0xa43a18) : 0x948676,
+        gain,
+        spark ? 0 : size * 0.36,
       );
     }
   }

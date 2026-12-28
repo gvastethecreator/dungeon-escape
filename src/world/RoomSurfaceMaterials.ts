@@ -291,7 +291,11 @@ export function applyMoodToSurfaceMaterials(
     for (const material of Object.values(set)) {
       const base = material.userData.baseColor as number | undefined;
       if (base === undefined) continue;
-      scratch.setHex(base);
+      // Carry the same masonry through room boundaries. A room can shift
+      // the warmth of the stone without a hard change of pigment at a tile.
+      const corridor = PALETTES.corridor;
+      const layer = material === set.wall ? "wall" : material === set.floor ? "floor" : "ceiling";
+      scratch.setHex(base).lerp(new THREE.Color(corridor[layer]), 0.52);
       if (strength > 0) {
         const filtered = scratch.clone().multiply(tint);
         scratch.lerp(filtered, THREE.MathUtils.clamp(strength, 0, 1));
