@@ -6,6 +6,18 @@ import {
 } from "../systems/BiomeIdentity";
 import { applyWelcomeMusicToggle } from "./WelcomeMusicToggle";
 
+const languageKey = "dungeon-escape:language";
+
+function initialLanguage(): "en" | "es" {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (saved === "en" || saved === "es") return saved;
+  } catch {
+    // Local storage is optional.
+  }
+  return navigator.language.startsWith("es") ? "es" : "en";
+}
+
 export function showSaveDetails(
   details: HTMLElement,
   floor: number,
@@ -27,6 +39,7 @@ export function showSaveDetails(
 }
 
 export function bindMenuLanguage(welcome: HTMLElement) {
+  setMapLanguage(initialLanguage());
   const language = welcome.querySelector<HTMLButtonElement>("#menu-language")!;
   const music = welcome.querySelector<HTMLButtonElement>("#welcome-music-toggle")!;
   const effects = Array.from(
@@ -81,6 +94,11 @@ export function bindMenuLanguage(welcome: HTMLElement) {
   }
   language.addEventListener("click", () => {
     setMapLanguage(mapLanguage === "es" ? "en" : "es");
+    try {
+      localStorage.setItem(languageKey, mapLanguage);
+    } catch {
+      // Keep the choice for this session.
+    }
     sync();
     welcome.dispatchEvent(new Event("menulanguage"));
   });

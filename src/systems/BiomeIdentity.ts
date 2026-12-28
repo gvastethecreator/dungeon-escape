@@ -1,24 +1,7 @@
-const languageKey = "dungeon-escape:language";
-
-function initialLanguage(): "en" | "es" {
-  try {
-    const saved = localStorage.getItem(languageKey);
-    if (saved === "en" || saved === "es") return saved;
-  } catch {
-    // Local storage is optional.
-  }
-  return globalThis.navigator?.language?.startsWith("es") ? "es" : "en";
-}
-
-export let mapLanguage = initialLanguage();
+export let mapLanguage: "en" | "es" = "en";
 
 export function setMapLanguage(language: "en" | "es") {
   mapLanguage = language;
-  try {
-    localStorage.setItem(languageKey, language);
-  } catch {
-    // Keep the choice for this session.
-  }
 }
 
 // The Hall stores the original case-sensitive keys across locales and versions.
