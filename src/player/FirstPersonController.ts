@@ -218,6 +218,7 @@ export class FirstPersonController {
   private crossingEnemy = false;
   private readonly constrainMovement: ControllerOptions["constrainMovement"];
   private readonly moveSpeed: number;
+  speedScale = 1;
   private readonly sprintMultiplier: number;
   private readonly acceleration: number;
   private readonly deceleration: number;
@@ -752,6 +753,7 @@ export class FirstPersonController {
     }
     const walkSpeed =
       this.moveSpeed *
+      this.speedScale *
       this.surfaceSpeedScale *
       (this.mobilityBoostActive ? MOBILITY_BOOST_SPEED_MULTIPLIER : 1) *
       (this.slowCurseActive ? SLOW_CURSE_SPEED_MULTIPLIER : 1);

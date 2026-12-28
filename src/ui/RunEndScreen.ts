@@ -174,7 +174,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function recordCampaignClear(biomeId: BiomeId): void {
-    if (campaignClearRecordedForRun || run.source !== "campaign") {
+    if (ports.practice || campaignClearRecordedForRun || run.source !== "campaign") {
       return;
     }
     const nextProfile = completeCampaignBiome(profile.current, biomeId);

@@ -511,7 +511,9 @@ export class DungeonWorld {
   private nextNearestThreatSampleAt = Number.NEGATIVE_INFINITY;
   readonly itemMotion = new ItemMotion();
   private firstChest?: string;
-  private readonly powers = createRunPowerRuntime();
+  readonly powers = createRunPowerRuntime();
+  practicePickup?: WorldUpdate["collectedPickup"];
+  practice?: { freeze: boolean; ignore: boolean; invincible: boolean };
   private cullBrandVfx: CullBrandVfx | null = null;
   private controlCurseVfx: ControlCurseVfx | null = null;
   private playerAirborne = false;
@@ -1046,7 +1048,7 @@ export class DungeonWorld {
     this.approachFrom = null;
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
-    const enemiesFrozen = isTimeFreezeOn(this.powers);
+    const enemiesFrozen = isTimeFreezeOn(this.powers) || !!this.practice?.freeze;
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
@@ -1106,6 +1108,7 @@ export class DungeonWorld {
       sim = this.idleEnemySim;
     } else {
       sim = activeEnemyRuntime.tick({
+        ignorePlayer: this.practice?.ignore,
         onBodyImpact: this.onBodyImpact,
         onTell: this.onTell,
         aim,
@@ -1632,6 +1635,10 @@ export class DungeonWorld {
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
     out.gateCharged = gateCharged;
+    if (!collectedPickup && this.practicePickup) {
+      collectedPickup = this.practicePickup;
+      this.practicePickup = undefined;
+    }
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1665,11 +1672,11 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
-    out.damage = damage;
+    out.damage = this.practice?.invincible ? 0 : damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
     out.doorSound = doorSound;
-    out.chestBite = chestBite;
+    out.chestBite = !this.practice?.invincible && chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
     out.interactionAnchor = interactionPrompt === "locked-gate" ? this.exitPosition : null;

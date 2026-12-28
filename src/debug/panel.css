@@ -17,6 +17,7 @@
   gap: 12px;
   box-sizing: border-box;
   color-scheme: dark;
+  pointer-events: auto;
   cursor: auto;
   text-align: left;
   letter-spacing: normal;

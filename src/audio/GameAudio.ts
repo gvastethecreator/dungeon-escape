@@ -1776,7 +1776,7 @@ export class GameAudio {
     return true;
   }
 
-  private playAsset(
+  playAsset(
     id: AudioAssetId,
     position?: AudioPosition,
     gainScale = 1,

@@ -122,7 +122,7 @@ import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { setShellInteraction } from "./ui/ShellInteraction";
 
 /** Play renderer surface used by the host after backend selection. */
-type PlayHostRenderer = DungeonRenderer & {
+export type PlayHostRenderer = DungeonRenderer & {
   initTexture(texture: THREE.Texture): void;
   copyTextureToTexture: THREE.WebGLRenderer["copyTextureToTexture"];
   backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
@@ -866,7 +866,7 @@ function persistCurrentRun(): boolean {
 }
 
 const localRunSave = new LocalRunSaveCoordinator({
-  isActive: () => runHasStarted && !launchConfig.visualQa.enabled,
+  isActive: () => runHasStarted && !launchConfig.visualQa.enabled && !tools?.used,
   persist: persistCurrentRun,
   onFailure: () => setStatus("Could not save this run locally. Continue may not be available."),
 });
@@ -936,6 +936,7 @@ function recordPlayerRunCompleted(): void {
 
 /** Unlock and count a biome as soon as its last gate is crossed. */
 function recordCampaignBiomeClear(biomeId: BiomeId): void {
+  if (tools?.used) return;
   const nextProfile = completeCampaignBiome(playerProfile, biomeId);
   if (nextProfile === playerProfile) return;
   playerProfile = nextProfile;
@@ -1208,11 +1209,7 @@ const runIntroDirector = new RunIntroDirector({
       return { ok: false, message: "cancelled" };
     }
     try {
-      await buildDungeon(
-        seed,
-        { restore: introRestores.get(trace), activeFloor: tools?.floor },
-        trace,
-      );
+      await buildDungeon(seed, { restore: introRestores.get(trace) }, trace);
       if (signal.aborted || !dungeonLoadTraces.isActive(trace)) {
         return { ok: false, message: "cancelled" };
       }
@@ -1348,7 +1345,9 @@ const endings = createRunEndScreen({
   audio,
   controller,
   playRuntime,
-  visualQa: launchConfig.visualQa.enabled,
+  get visualQa() {
+    return launchConfig.visualQa.enabled || !!tools?.used;
+  },
   get practice() {
     return tools?.used;
   },
@@ -2594,6 +2593,9 @@ async function buildDungeon(
   trace?: DungeonLoadTrace,
 ): Promise<DungeonRuntimeState> {
   if (cancelRunIntroBeforeDirectDungeonBuild(trace)) return getRuntimeState();
+  if (trace && tools?.floor !== undefined) {
+    options = { ...options, activeFloor: tools.floor, params: tools.layout };
+  }
   const loadTrace = trace ?? openDungeonLoadTrace();
   if (!dungeonLoadTraces.isActive(loadTrace)) return getRuntimeState();
   povPost.resetCrtHistory();
@@ -3604,7 +3606,7 @@ function crossed(final: boolean) {
     const fade = elements.sceneFade;
     void setSceneFadeOpaque(true, { instant: true, showLoader: false });
     fade.style.opacity = "";
-    if (runSource === "campaign" && !visualQaEnabled && dungeon) {
+    if (runSource === "campaign" && !visualQaEnabled && !tools?.used && dungeon) {
       recordMapBest(
         resolveActiveMood(dungeon).id,
         playRuntime.snapshot().runSeconds - mapProgress.startSeconds,
@@ -4100,14 +4102,14 @@ function frame(now: number): void {
     return;
   }
   threeFrameCount += 1;
-  if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
-  const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);
+  const seconds = tools?.used ? tools.tick(rawFrameGapMs) : rawFrameGapMs / 1000;
+  if (launchConfig.performanceAudit || engineMode === "debug" || tools?.used) renderer.info.reset();
+  const frameDelta = Math.min(Math.max(0, seconds), 0.05);
   if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
   let delta = frameDelta - pauseTime;
-  if (tools?.paused) delta = 0;
   lastFrameMs = now;
   // Leave the last submitted view on the compositor until results cover it.
   if (endings.death.running) return endings.death.step(delta);
@@ -4137,9 +4139,10 @@ function frame(now: number): void {
   if (showingResults) return;
   // Finish the barrel split on the player camera before the exit shot.
   if (walk.active && !itemBreaks.breakAge) {
-    const running = !pause.open && !document.hidden && !!inputFrame;
+    const running =
+      !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
-    const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
+    const dt = running ? Math.min(Math.max(0, seconds), 0.22) : 0;
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
@@ -4178,8 +4181,8 @@ function frame(now: number): void {
     !mapRebuildPending &&
     !pause.open &&
     elements.shell.dataset.runIntroInputGate !== "true" &&
-    !tools?.paused &&
-    (tools?.open
+    !tools?.stopped &&
+    (tools?.open || tools?.stepping
       ? canEnablePlayController()
       : inputFrame !== null && (controller.getState().locked || pause.pointerFree));
   if (simulationActive && document.visibilityState === "visible" && powerMoment.inhaling) {
@@ -4197,7 +4200,9 @@ function frame(now: number): void {
   }
   arrival.step(frameDelta);
   movementOrigin.copy(controller.position);
-  const result = controller.update(delta, simulationActive ? inputFrame : null);
+  const motion = simulationActive ? inputFrame : null;
+  const result = controller.update(delta, tools?.sandbox.view ? null : motion);
+  if (tools?.sandbox.view) tools.sandbox.move(motion, delta);
   if ((result.slideStarted || result.dashStarted) && mapper.usingPad) mapper.rumble(0.35, 0.55, 90);
   const player = controller.getState();
   playerPosition.set(player.position.x, player.position.y, player.position.z);
@@ -4274,7 +4279,7 @@ function frame(now: number): void {
     elements.shell.dataset.paused = pausedFlag;
   }
   if (simulationActive && document.visibilityState === "visible") {
-    steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
+    steppedUpdate = stepRun(delta, Math.max(0, seconds), player, result);
     if (endings.death.running) return;
   }
   runHud.syncDanger(currentThreatDistance);
@@ -4338,7 +4343,11 @@ function frame(now: number): void {
       runHud.poisoned,
     );
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
-  const handsActive = !crossing && simulationActive && alive;
+  const handsActive =
+    !crossing &&
+    (simulationActive || (!!tools?.stopped && canEnablePlayController())) &&
+    alive &&
+    tools?.sandbox.flight !== "free";
   const inWorld = handsActive && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -4423,7 +4432,8 @@ function frame(now: number): void {
     elements.shell.dataset.criticalHealth = criticalHealthState;
   }
   povPost.setEnabled(
-    engineMode === "play" &&
+    tools?.scope.look.post !== false &&
+      engineMode === "play" &&
       (camera.aspect > 16 / 9 ||
         !playRendererHandle.isWebGpuRenderer ||
         povPost.isCrtEnabled() ||
@@ -4454,9 +4464,12 @@ function frame(now: number): void {
     spill,
     world.shotgunFlash,
   );
+  if (tools?.sandbox.view) tools.sandbox.camera();
   world.updateSight(simulationActive || crossing ? camera : null);
 
+  if (tools?.used) tools.scope.before();
   povPost.render(renderer, scene, camera);
+  if (tools?.used) tools.scope.after();
 
   threeRenderCount += 1;
   lastRenderSnapshot.calls = renderer.info.render.drawCalls ?? renderer.info.render.calls;
@@ -4543,13 +4556,43 @@ function consumeShellIntent(): void {
   if (import.meta.env.DUNGEON_DEBUG) {
     void import("./debug/PlayTools").then(({ PlayTools }) => {
       tools = new PlayTools({
+        renderer,
+        scene,
+        camera,
+        backend: playRendererHandle.backend,
+        hud: elements.playHud,
         controller,
         world,
         pause,
         audio,
         mapper,
         playRuntime,
-        ready: canEnablePlayController,
+        ready: () => canEnablePlayController() && !walk.active && !!elements.endOverlay.hidden,
+        effect(kind) {
+          switch (kind) {
+            case "shake":
+              return playView.shake(0.7);
+            case "event":
+            case "damage":
+              return flash(kind);
+            case "death":
+              playRuntime.loadFixture("dead");
+              setMusicBed("lose");
+              return endings.showDeath();
+            case "results":
+              playRuntime.loadFixture("won");
+              return showEndOverlay("won");
+            case "transition":
+              itemBreaks.cross(world);
+              walk.begin(camera, world.gatePosition, world.gateYaw, openGateLeadsToEscape());
+              if (!walk.final) menuCorridor.revealAtGate(0);
+              elements.shell.dataset.crossing = "true";
+              return;
+            default:
+              triggerDamageFeedback(null, kind, 24, null);
+          }
+        },
+        params: () => generationParams,
         dungeon: () => dungeon,
         biome: () => (dungeon ? resolveActiveMood(dungeon).id : forcedPlayMoodId),
         async start(id, seed) {
@@ -4559,6 +4602,10 @@ function consumeShellIntent(): void {
           if (result.kind !== "entered-play") throw Error(result.kind);
         },
         sync() {
+          const { resolve, quest } = playRuntime.state();
+          elements.shell.dataset.resolve = String(resolve);
+          elements.shell.dataset.gateOpen = String(quest.gateOpen);
+          elements.shell.dataset.keys = String(quest.keysFound);
           updateResolve();
           syncQuestHud();
         },

@@ -167,11 +167,12 @@ function nowMs(): number {
  * floor-local coordinates and attaches exactly once to the static floor root.
  */
 export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
+  static practiceSeats?: { kind: EnemyKind; count: number };
   readonly floorIndex: number;
   readonly dungeon: DungeonData;
   readonly root = new THREE.Group();
   readonly floorSlabY: number;
-  private readonly path: EnemyPathField;
+  readonly path: EnemyPathField;
   private archetypes?: EnemySimContext["archetypes"];
   private lastDifficulty = -1;
   private readonly pursuerSeats: ResidentEnemyActor[] = [];
@@ -479,6 +480,26 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           shadowInstanceIndex: index,
         };
       });
+      // Extra practice instances stay outside the difficulty tiers.
+      if (import.meta.env.DUNGEON_DEBUG && ResidentEnemyRuntimeOwner.practiceSeats) {
+        const { kind, count } = ResidentEnemyRuntimeOwner.practiceSeats;
+        const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
+        const y =
+          kind === "imp"
+            ? enemyCeilingY(kind, wallHeight, 0.38, mood.id)
+            : enemyGroundY(kind, mood.id);
+        for (let i = 0; i < count; i++)
+          actorSpecs.push({
+            kind,
+            width: sprite.planeWidth,
+            height: sprite.planeHeight,
+            tier: 99,
+            startsActive: false,
+            position: new THREE.Vector3(0, y, 0),
+            phase: i * 1.37,
+            shadowInstanceIndex: actorSpecs.length,
+          });
+      }
       // Keep three dormant instances outside the ordinary pool so even a
       // fully populated map can honour keys collected late or on resume.
       const ordinaryCount = actorSpecs.length;
@@ -745,6 +766,13 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       this.mutableActors.push(actor);
       this.spawnedPursuers++;
     }
+  }
+
+  activateSeat(actor: ResidentEnemyActor) {
+    const index = this.mutableReserveActors.indexOf(actor);
+    if (index < 0) return;
+    this.mutableReserveActors.splice(index, 1);
+    this.mutableActors.push(actor);
   }
 
   activateEnemiesToTarget(

@@ -12,14 +12,28 @@ import { KEY_ORDER } from "../ui/copy";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import { Panel } from "./Panel";
 
-interface Ports {
+import { normalizeDungeonParams, type DungeonParams } from "../domain/core";
+import type { PlayHostRenderer } from "../main";
+import type { Scene, PerspectiveCamera } from "three";
+import type { GameAudio } from "../audio/GameAudio";
+import { listAudioAssets } from "../audio/AudioAssetCatalog";
+import { Sandbox, items, effects, ENEMY_ROSTER, limit, type Flight, type Effect } from "./Sandbox";
+import { Scope, switches, type Switch } from "./Scope";
+export interface Ports {
+  renderer: PlayHostRenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  hud: HTMLElement;
+  backend: string;
+  effect(kind: Effect): void;
   controller: FirstPersonController;
   world: DungeonWorld;
   pause: PauseSession;
-  audio: { setPaused(value: boolean): void };
+  audio: GameAudio;
   mapper: { releaseAll(): void };
   playRuntime: { snapshot(): PlayRuntimeSnapshot; restore(s: PlayRuntimeSnapshot): unknown };
   ready(): boolean;
+  params(): DungeonParams;
   dungeon(): DungeonData | null;
   biome(): BiomeId | null;
   start(map: BiomeId, seed: string): Promise<void>;
@@ -31,6 +45,8 @@ interface Bookmark {
   seed: string;
   floor: number;
   pose: ControllerPose;
+  flight: Flight;
+  params: DungeonParams;
 }
 declare global {
   interface Window {
@@ -40,19 +56,63 @@ declare global {
 }
 
 export class PlayTools {
+  readonly sandbox: Sandbox;
+  readonly scope: Scope;
+  scale = 1;
+  stepping = false;
+  private steps = 0;
+  private nextReadout = 0;
+  get stopped() {
+    return this.paused && !this.stepping;
+  }
+  tick(ms: number) {
+    this.scope.begin(ms, this.floor !== undefined);
+    if (this.open && performance.now() > this.nextReadout) {
+      this.panel.update();
+      this.nextReadout = performance.now() + 200;
+    }
+    this.stepping = this.paused && this.steps > 0;
+    if (this.stepping) this.steps--;
+    if (this.floor !== undefined) return ms / 1000;
+    return this.stepping ? 1 / 60 : this.paused ? 0 : (this.scale * ms) / 1000;
+  }
   open = false;
   paused = false;
   used = false;
   floor?: number;
+  layout?: DungeonParams;
   private locked = false;
   private saved?: Bookmark;
   private panel: Panel;
   private focus?: HTMLElement;
   constructor(private p: Ports) {
+    this.scope = new Scope(p);
+    this.sandbox = new Sandbox(p);
     this.panel = new Panel(this.commands(), mapLanguage === "es");
   }
   boot() {
     window.__dungeon = this.commands();
+    let previous = 0;
+    const poll = () => {
+      let bits = 0;
+      const pad = navigator.getGamepads?.().find((p) => p?.connected);
+      if (pad) for (let i = 0; i < 16; i++) if (pad.buttons[i]?.pressed) bits |= 1 << i;
+      const down = bits & ~previous;
+      if ((bits & 0xc0) === 0xc0 && down & 0xc0) this.toggle(!this.open);
+      else if (this.open && down) {
+        if (down & 2) this.toggle(false);
+        else this.panel.gamepad(down);
+      }
+      previous = bits;
+    };
+    let timer: number | undefined;
+    function syncPads() {
+      window.clearInterval(timer);
+      if (navigator.getGamepads?.().some((p) => p?.connected)) timer = window.setInterval(poll, 60);
+    }
+    window.addEventListener("gamepadconnected", syncPads);
+    window.addEventListener("gamepaddisconnected", syncPads);
+    syncPads();
     window.addEventListener(
       "keydown",
       (e) => {
@@ -78,15 +138,59 @@ export class PlayTools {
     if (window.__openDungeonTools || params.get("tools") === "open") this.toggle(true);
     const map = params.get("tools");
     if (isBiomeId(map)) {
-      void this.go(map, params.get("seed") || "sundial", Number(params.get("floor") || 0))
-        .then(() => {
+      let layout: DungeonParams | undefined;
+      const raw = params.get("layout");
+      if (raw) {
+        try {
+          layout = normalizeDungeonParams(JSON.parse(raw), { profile: "generation-input" });
+        } catch {
+          this.toggle(true);
+          this.panel.error("× layout");
+          return;
+        }
+      }
+      void this.go(map, params.get("seed") || "sundial", Number(params.get("floor") || 0), layout)
+        .then(async () => {
           const pose = params.get("pose")?.split(",").map(Number);
           if (pose?.length === 5 && pose.every(Number.isFinite)) {
             const [x, y, z, yaw, pitch] = pose;
+            const mode = params.get("flight");
+            if (mode === "fly" || mode === "free") this.sandbox.mode(mode);
             this.place({ x, y, z, yaw, pitch });
           }
+          const api = window.__dungeon!;
+          if (params.get("panel") === "1") api.panel();
+          for (const flag of ["invincible", "freeze", "ignore"] as const)
+            if (params.get(flag) === "1") api.flag(flag);
+          for (const key of switches) if (params.has(key)) api.look(key, params.get(key) === "1");
+          if (params.has("hp")) api.health(Number(params.get("hp")));
+          if (params.has("speed")) api.speed(Number(params.get("speed")));
+          if (params.has("slow")) api.slow(Number(params.get("slow")));
+          if (params.get("keys") === "1") api.keys();
+          if (params.get("pause") === "1") api.pause();
+          const target = params.get("jump");
+          if (target && ["gate", "heart", "room", "key", "chest"].includes(target))
+            api.jump(target as Target, Number(params.get("index") ?? 0));
+          const mode = params.get("flight");
+          if (mode === "fly" || mode === "free") api.flight(mode);
+          const spawn = params.get("spawn");
+          if (spawn)
+            await api.spawn(
+              spawn as (typeof ENEMY_ROSTER)[number],
+              Number(params.get("count") ?? 1),
+              Number(params.get("distance") ?? 4),
+            );
+          for (const item of items) if (params.getAll("give").includes(item)) api.give(item);
+          const torch = params.get("torch");
+          if (torch === "on" || torch === "off" || torch === "fresh") api.torch(torch);
+          if (params.has("shells")) api.shells(Number(params.get("shells")));
+          const effect = effects.find((id) => id === params.get("effect"));
+          if (effect) api.effect(effect);
         })
-        .catch((e) => this.panel.error(e));
+        .catch((e) => {
+          this.toggle(true);
+          this.panel.error(e);
+        });
     }
   }
   private toggle(on: boolean, gesture = false) {
@@ -121,10 +225,12 @@ export class PlayTools {
       map: this.p.biome() ?? listBiomeIds()[0],
       seed: d?.floor?.rootSeed ?? d?.seed ?? "sundial",
       floor: d?.floor?.index ?? 0,
-      pose: { ...position, yaw, pitch },
+      flight: this.sandbox.flight,
+      params: { ...this.p.params() },
+      pose: this.sandbox.view ? { ...this.sandbox.view } : { ...position, yaw, pitch },
     };
   }
-  private async go(map: BiomeId, seed: string, floor = 0) {
+  private async go(map: BiomeId, seed: string, floor = 0, params?: DungeonParams) {
     if (
       !isBiomeId(map) ||
       !Number.isInteger(floor) ||
@@ -134,16 +240,32 @@ export class PlayTools {
       throw Error("Map / floor");
     if (this.floor !== undefined) throw Error("…");
     this.used = true;
+    this.sandbox.mode("walk");
+    this.p.world.practicePickup = undefined;
     this.floor = floor;
+    this.layout = params;
     try {
       await this.p.start(map, seed);
     } finally {
       this.floor = undefined;
-      if (this.open) this.panel.show(true);
+      this.layout = undefined;
+      this.scope.refresh();
+      if (this.open) {
+        this.panel.show(true);
+        this.p.audio.setPaused(this.paused);
+      }
     }
   }
   private place(pose: ControllerPose) {
     this.used = true;
+    if (
+      this.sandbox.view &&
+      [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite)
+    ) {
+      Object.assign(this.sandbox.view, pose);
+      this.sandbox.camera();
+      return;
+    }
     if (
       ![pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite) ||
       !this.p.controller.restorePose({
@@ -159,6 +281,7 @@ export class PlayTools {
       f = world.getActiveFloorRuntime();
     if (!d || !f) throw Error("× map");
     this.used = true;
+    this.sandbox.mode("walk");
     const room = d.rooms[index];
     const point =
       target === "gate"
@@ -199,6 +322,8 @@ export class PlayTools {
     const url = new URL(location.pathname, location.origin);
     url.search = new URLSearchParams({
       tools: map,
+      flight: this.sandbox.flight,
+      layout: JSON.stringify(this.p.params()),
       seed,
       floor: String(floor),
       pose: [x, y, z, yaw, pitch].join(","),
@@ -207,7 +332,13 @@ export class PlayTools {
     return url.href;
   }
   commands() {
-    const p = this.p;
+    const { p, sandbox, scope } = this;
+    const sounds = listAudioAssets().map(([id]) => id);
+    const health = (value: number) => {
+      this.used = true;
+      p.playRuntime.restore({ ...p.playRuntime.snapshot(), resolve: limit(value, 1, 100) });
+      p.sync();
+    };
     return {
       state: () => ({
         ...this.current(),
@@ -216,13 +347,25 @@ export class PlayTools {
         open: this.open,
         paused: this.paused,
         maps: listBiomeIds(),
+        flags: { ...sandbox.flags },
+        look: { ...scope.look },
+        speed: p.controller.speedScale,
+        scale: this.scale,
+        powers: structuredClone(p.world.powers),
+        hearts: p.playRuntime.snapshot().resolve / 20,
+        measure: scope.snapshot(),
+        actors:
+          p.world
+            .getActiveEnemyRuntime()
+            ?.actors.filter((x) => !x.defeated)
+            .map((x) => ({ kind: x.kind, x: x.position.x, z: x.position.z })) ?? [],
       }),
       panel: (open = true) => this.toggle(open),
       close: () => this.toggle(false, true),
       go: (map: BiomeId, seed = this.current().seed, floor = 0) => this.go(map, seed, floor),
       restart: () => {
         const b = this.current();
-        return this.go(b.map, b.seed, b.floor);
+        return this.go(b.map, b.seed, b.floor, b.params);
       },
       next: () => {
         const b = this.current();
@@ -237,24 +380,114 @@ export class PlayTools {
         const b = this.saved;
         if (!b) throw Error("×");
         const a = this.current();
-        if (a.map !== b.map || a.floor !== b.floor || a.seed !== b.seed)
-          await this.go(b.map, b.seed, b.floor);
+        if (
+          a.map !== b.map ||
+          a.floor !== b.floor ||
+          a.seed !== b.seed ||
+          JSON.stringify(a.params) !== JSON.stringify(b.params)
+        )
+          await this.go(b.map, b.seed, b.floor, b.params);
+        this.sandbox.mode(b.flight);
         this.place(b.pose);
       },
       link: () => this.link(),
       pause: (on = true) => {
         this.used = true;
         this.paused = on;
+        this.steps = 0;
         p.audio.setPaused(on || p.pause.open);
       },
-      health: (value: number) => {
-        this.used = true;
-        p.playRuntime.restore({
-          ...p.playRuntime.snapshot(),
-          resolve: Math.min(100, Math.max(1, value)),
-        });
-        p.sync();
+      health,
+      hearts: (n: number) => health(n * 20),
+      catalog: { items, effects, sounds, species: ENEMY_ROSTER },
+      step: () => {
+        this.used = this.paused = true;
+        this.steps++;
       },
+      slow: (scale: number) => {
+        this.used = true;
+        this.scale = limit(scale, 0.01, 1);
+      },
+      speed: (n: number) => {
+        this.used = true;
+        p.controller.speedScale = limit(n, 0.1, 10);
+      },
+      flight: (mode: Flight) => {
+        this.used = true;
+        sandbox.mode(mode);
+      },
+      flag: (name: keyof Sandbox["flags"], on = true) => {
+        this.used = true;
+        sandbox.flags[name] = on;
+        p.world.practice = sandbox.flags;
+      },
+      torch: (mode: "on" | "off" | "fresh") => {
+        this.used = true;
+        sandbox.torch(mode);
+      },
+      shells: (n: number) => {
+        this.used = true;
+        p.world.powers.shotgun.shells = Math.floor(limit(n, 0, 999));
+      },
+      give: (kind: (typeof items)[number]) => {
+        this.used = true;
+        sandbox.give(kind);
+      },
+      spawn: (kind: (typeof ENEMY_ROSTER)[number], count = 1, distance = 4) => {
+        this.used = true;
+        const b = this.current();
+        return sandbox.spawn(kind, count, distance, async () => {
+          const run = p.playRuntime.snapshot(),
+            powers = structuredClone(p.world.powers);
+          const empty = scope.snapshot().creatures === 0;
+          await this.go(b.map, b.seed, b.floor, b.params);
+          if (empty) sandbox.kill();
+          p.playRuntime.restore(run);
+          Object.assign(p.world.powers, powers);
+          p.sync();
+          sandbox.mode(b.flight);
+          this.place(b.pose);
+        });
+      },
+      kill: () => {
+        this.used = true;
+        sandbox.kill();
+      },
+      look: (name: Switch, on = true) => {
+        this.used = true;
+        scope.look[name] = on;
+        scope.refresh();
+        if (name === "hud") p.hud.style.visibility = on ? "" : "hidden";
+      },
+      renderer: (backend: "webgl2" | "webgpu") => {
+        const url = new URL(this.link());
+        url.searchParams.set("renderer", backend);
+        location.assign(url);
+      },
+      effect: (kind: Effect) => {
+        this.used = true;
+        if (kind === "transition") {
+          this.jump("gate");
+          window.__dungeon!.keys();
+        }
+        if (kind === "death" || kind === "results" || kind === "transition") {
+          this.paused = false;
+          this.toggle(false);
+        }
+        p.effect(kind);
+      },
+      sound: async (id: string) => {
+        if (!sounds.includes(id)) throw Error(id);
+        this.used = true;
+        await p.audio.unlock();
+        p.audio.setPaused(false);
+        p.audio.playAsset(id);
+      },
+      measure: () => {
+        this.used = true;
+        return scope.snapshot();
+      },
+      reset: () => scope.reset(),
       keys: () => {
         this.used = true;
         p.playRuntime.restore({

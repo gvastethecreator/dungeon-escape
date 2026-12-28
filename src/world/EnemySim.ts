@@ -103,6 +103,7 @@ export const IDLE_ENEMY_SIM_RESULT: Readonly<EnemySimResult> = {
 };
 
 export interface EnemySimContext {
+  ignorePlayer?: boolean;
   aim?: Point;
   onTell?: (enemy: EnemySimBody) => void;
   path?: EnemyPathField;
@@ -734,7 +735,7 @@ export function tickEnemySim(
       )
         enemy.sandalAge = undefined;
     }
-    const pursuing = enemy.pursuer?.active;
+    const pursuing = !ctx.ignorePlayer && enemy.pursuer?.active;
     if (isEnemyStaggered(enemy)) {
       const startX = enemy.position.x;
       const startZ = enemy.position.z;
@@ -839,7 +840,7 @@ export function tickEnemySim(
     let travelled = 0;
     const elite = !!pursuing;
     const perceived = distance / detectionRangeMultiplier;
-    const inRange = perceived <= archetype.detectionRange;
+    const inRange = !ctx.ignorePlayer && perceived <= archetype.detectionRange;
     const hunter = enemy.kind === "ratling" || enemy.kind === "carrion-stalker";
     const h = (enemy.hunt ??= new Hunt(enemy.position, player));
     h.gather = 0;
@@ -878,7 +879,7 @@ export function tickEnemySim(
       h.lastZ = player.z;
       h.memory = hunter ? 3.2 : 1.1;
     } else h.memory = Math.max(0, h.memory - delta);
-    const active = elite || seen || hears || h.memory > 0;
+    const active = !ctx.ignorePlayer && (elite || seen || hears || h.memory > 0);
     const returning =
       home && Math.hypot(h.homeX - enemy.position.x, h.homeZ - enemy.position.z) > 0.15;
     h.notice = repelActive || returning ? 0 : Math.max(0, h.notice - delta);
@@ -1094,6 +1095,7 @@ export function tickEnemySim(
 
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =
+      !ctx.ignorePlayer &&
       (!pursuing || pursuitMove.canStrike) &&
       (!charger ||
         !h.locked ||

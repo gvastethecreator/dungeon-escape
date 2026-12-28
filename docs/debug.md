@@ -1,21 +1,38 @@
-# Play tools
+# F1 play tools
 
-Press F1 in the menu or during play. Tab moves between controls, / searches and Enter runs the first matching action. F1 or Escape closes the panel. Pause is optional. A session that uses tools is unranked until reload and stops writing local run saves.
+Press F1 on the title screen or during a run. Type to filter, press Enter for a match, use Tab or Shift+Tab to move, and press F1 or Escape to close. During play both gamepad triggers together toggle the tools. Use the D-pad, A and B. Opening releases the pointer. Closing by keyboard or mouse requests it back only if it was captured before opening. Click the scene to resume if the browser declines.
 
-Development and code-verification builds include tools. Set DUNGEON_DEBUG=1 for a local production build or DUNGEON_DEBUG=0 to exclude them. Release builds exclude them by default.
+The simulation continues unless you choose Pause. Step advances one 1/60 s tick. Free camera leaves the body in place. Fly moves the body. Use movement and look controls, jump to climb, slide to descend and run to accelerate. Switch off to walk again.
 
-Open `/?tools=open` or `/?tools=ancient&seed=sundial&floor=0&pose=x,y,z,yaw,pitch` (world units and radians, omit pose for spawn). Wait for `window.__dungeon` and, for map URLs, `state().ready`. See the typed commands in [PlayTools](../src/debug/PlayTools.ts).
+Development and code-verification builds include tools. Production excludes them by default. Set `DUNGEON_DEBUG=1` for a local playable production build or `DUNGEON_DEBUG=0` to exclude them. A session using tools remains unranked until reload and stops writing local run saves.
+
+## Automation
+
+Load `/?tools=open` or [a map](#links). Wait for `window.__dungeon`, then for `state().ready` on direct map links. The [TypeScript API](../src/debug/PlayTools.ts) returns JSON-compatible snapshots. Await map changes and spawns. Open the panel to run without pointer capture.
 
 ```js
 const d = window.__dungeon;
 await d.go("frost", "ASH-15VX3LN");
+d.panel(true);
+d.flag("invincible");
 d.jump("chest", 0);
 d.save();
-d.keys();
-d.health(40);
+d.give("shotgun");
+await d.spawn("goblin", 3, 4);
 console.log(d.state(), d.link());
 await d.back();
-d.panel(false);
 ```
 
-Use `state().maps`, `await restart()`, `await next()`, `pause(boolean)`, `pose({x,y,z,yaw,pitch})` and `jump(target, index)`. Targets are gate, chest, key, heart and room. Indices start at zero. Bookmarks and links restore a viewpoint, not inventory or simulation history.
+| Area      | Commands                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Travel    | `go(map, seed?, floor?)`, `restart()`, `next()`, `jump("gate" / "chest" / "key" / "heart" / "room", index?)`, `pose({x,y,z,yaw,pitch})`, `save()`, `back()`, `link()`, `flight("free" / "fly" / "walk")`                                                                                                                                   |
+| Player    | `health(1..100)`, `hearts(1..5)` at 20 HP each, `speed(0.1..10)`, `keys()`, `torch("on" / "off" / "fresh")`, `give(item)`, `shells(count)`, `flag("invincible", on)`                                                                                                                                                                       |
+| Creatures | `spawn(species, count?, distance?)` returns the number placed. Up to 60 per call, spreading to clear ground. If the prepared pool is too small the floor is regenerated with extra seats. This resets encounters and chests. `kill()`, `flag("freeze" / "ignore", on)`, `look("routes" / "view", on)`                                      |
+| View      | `renderer("webgl2" / "webgpu")` reloads the viewpoint. `look(name, on)` accepts the keys of `state().look`. `pause(on)`, `slow(0.01..1)`, `step()`, `effect(id)`, `sound(id)`. Audio needs a user gesture.                                                                                                                                 |
+| Inspect   | `state().maps`, `catalog.items`, `catalog.species`, `catalog.effects`, `catalog.sounds`, `measure()`, `reset()`. Export JSON includes the last 180 frame intervals, worst since reset, up to 80 gaps over 34 ms and renderer counters. Causes are estimates from load state, program count and CPU timings. Unavailable counters are null. |
+
+## Links
+
+`/?tools=ancient&seed=sundial&floor=0&panel=1&invincible=1&jump=chest&index=0&give=shotgun&spawn=imp&count=2&distance=4`
+
+Indices start at zero. Copy link preserves generation parameters, renderer and `pose=x,y,z,yaw,pitch` in world units and radians. Links and bookmarks store the viewpoint, excluding encounter history and inventory. Optional parameters include `flight`, `speed`, `hp`, `keys`, `torch`, `shells`, `freeze`, `ignore`, `pause`, `slow`, `effect` and any view switch. Use 1 or 0 for switches.
