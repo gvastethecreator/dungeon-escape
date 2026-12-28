@@ -230,8 +230,8 @@ export class ShotgunBlastVfx {
   private readonly spillDir = new THREE.Vector3();
   private readonly splashPoint = new THREE.Vector3();
   private torch = 0;
-  // The core leaves on contact. Feed the trailing fan over the next
-  // 90 ms of simulation, including when multiple bodies are hit at once.
+  // The core leaves on contact. Stagger the trailing fans of a crowd
+  // so they do not all trace their paths on the same simulation step.
   private readonly jets = Array.from({ length: 32 }, () => ({
     at: new THREE.Vector3(),
     axis: new THREE.Vector3(),
@@ -240,6 +240,7 @@ export class ShotgunBlastVfx {
     count: 0,
     impulse: 0,
     emitted: 0,
+    duration: 0,
     time: 0,
   }));
   private nextJet = 0;
@@ -250,8 +251,9 @@ export class ShotgunBlastVfx {
     kind: number,
     count: number,
     impulse = 1,
+    crowdIndex = 0,
   ) => {
-    const first = count < 24 ? count : Math.min(17, Math.ceil(count * 0.28));
+    const first = count < 24 ? count : crowdIndex ? 7 : Math.min(17, Math.ceil(count * 0.28));
     if (first < count) {
       const jet = this.jets[this.nextJet++ % this.jets.length]!;
       jet.at.copy(at);
@@ -262,6 +264,7 @@ export class ShotgunBlastVfx {
       jet.impulse = impulse;
       jet.time = 0;
       jet.emitted = first;
+      jet.duration = crowdIndex ? 0.13 + 0.012 * (crowdIndex % 5) : 0.09;
     }
     this.eject(at, axis, room, kind, count, impulse, 0, first);
   };
@@ -285,7 +288,7 @@ export class ShotgunBlastVfx {
 
     const burst = count >= 18;
     if (burst && first === 0 && stuff !== oil) {
-      for (let i = 0; i < Math.min(14, count / 5); i++) {
+      for (let i = 0; i < Math.min(14, until, count / 5); i++) {
         const fan = (this.random() - 0.5) * 7;
         dir.set(2 * x - fan * z, (this.random() - 0.32) * 5, 2 * z + fan * x);
         this.emit(
@@ -860,6 +863,7 @@ export class ShotgunBlastVfx {
           kind,
           reduced ? 6 : bodies > 3 ? 36 : close ? 110 : d < 6 ? 87 : 63,
           close ? 1.17 : 1,
+          impacts.length > 3 ? bodies : 0,
         );
         // The muzzle projects this actor's frame below. Adding a second
         // ground oval would cross the wall even after the body has gone.
@@ -1048,7 +1052,8 @@ export class ShotgunBlastVfx {
     for (const jet of this.jets) {
       if (!jet.room) continue;
       jet.time += dt;
-      const end = jet.time >= 0.09 ? jet.count : Math.floor((jet.time * jet.count) / 0.09);
+      const end =
+        jet.time >= jet.duration ? jet.count : Math.floor((jet.time * jet.count) / jet.duration);
       if (end <= jet.emitted) continue;
       this.eject(jet.at, jet.axis, jet.room, jet.kind, jet.count, jet.impulse, jet.emitted, end);
       jet.emitted = end;
