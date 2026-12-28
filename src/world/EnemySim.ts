@@ -106,7 +106,7 @@ export interface EnemySimContext {
   solidColliders: readonly WorldCollider[];
   solidColliderIndex?: WorldColliderSpatialIndex;
   tileSize: number;
-  /** Horizontal safety radius enforced by a luminous ward. */
+  /** Horizontal safety radius enforced by a pulse or held torch. */
   repelRadius?: number;
   /** Optional flee speed multiplier for stronger fields. */
   repelSpeedMultiplier?: number;

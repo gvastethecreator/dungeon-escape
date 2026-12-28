@@ -92,10 +92,9 @@ import {
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
 } from "../game/HandTorch";
-import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
 import { EnemyPathField } from "./EnemyPathField";
 import { PowerMatter } from "./PowerMatter";
-import { LuminousWardVfx } from "./LuminousWardVfx";
+import { SunBlessing } from "./SunBlessing";
 import { MobilityBoostVfx } from "./MobilityBoostVfx";
 import {
   FRENZY_CURSE_ATTACK_RATE_MULTIPLIER,
@@ -120,7 +119,6 @@ import {
   isFrenzyCurseOn,
   isGloomCurseOn,
   isHandTorchOn,
-  isLuminousWardOn,
   isMirrorCurseOn,
   isMobilityBoostOn,
   isShotgunOn,
@@ -176,7 +174,7 @@ export interface WorldUpdate {
   } | null;
   /** Remaining gameplay seconds in the active time-freeze field. */
   timeFreezeRemaining: number;
-  /** Remaining gameplay seconds in the active luminous ward field. */
+  /** Remaining gameplay seconds in the sun blessing window (saved under the original relic key). */
   luminousWardRemaining: number;
   /** Remaining gameplay seconds in the active annihilation pulse field. */
   annihilationPulseRemaining: number;
@@ -315,7 +313,7 @@ export class DungeonWorld {
   private timeFreezeVfx: TimeFreezeVfx | null = null;
   private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
   private matter: PowerMatter | null = null;
-  private luminousWardVfx: LuminousWardVfx | null = null;
+  private sunBlessing: SunBlessing | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
@@ -878,11 +876,8 @@ export class DungeonWorld {
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
     );
     this.group.add(this.matter.mesh);
-    this.luminousWardVfx = new LuminousWardVfx(
-      this.textureLifecycle.textureSink,
-      this.surfaceMaterials.corridor,
-    );
-    this.group.add(this.luminousWardVfx.root);
+    this.sunBlessing = new SunBlessing();
+    this.group.add(this.sunBlessing.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
     this.group.add(this.cullBrandVfx.root);
     this.controlCurseVfx = new ControlCurseVfx(this.textureLifecycle.textureSink);
@@ -985,10 +980,8 @@ export class DungeonWorld {
       difficulty: this.difficulty,
       keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
-      wardActive: isLuminousWardOn(this.powers),
       pulseActive: isAnnihilationPulseOn(this.powers),
       torchActive: isHandTorchOn(this.powers),
-      wardRadius: LUMINOUS_WARD_REPEL_RADIUS,
       pulseRadius: ANNIHILATION_PULSE_REPEL_RADIUS,
       torchRadius: HAND_TORCH_SLOW_RADIUS,
     };
@@ -1015,7 +1008,6 @@ export class DungeonWorld {
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
     const enemiesFrozen = isTimeFreezeOn(this.powers);
-    const luminousWardActive = isLuminousWardOn(this.powers);
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
@@ -1048,6 +1040,21 @@ export class DungeonWorld {
     );
     if (biomeEvent.started) activeEnemyRuntime?.setBiomeEventCycle(biomeEvent.cycle);
 
+    if (this.shotRoom && activeEnemyRuntime && this.sunBlessing) {
+      const victim = this.sunBlessing.tick(
+        delta,
+        this.powers.luminousWardSeconds,
+        player,
+        this.shotRoom,
+        activeEnemyRuntime.actors,
+        aim,
+      );
+      if (victim) {
+        this.enemySound(victim, "sunlight");
+        activeEnemyRuntime.defeat(victim);
+      }
+    }
+
     // Combat + locomotion (sim) separate from instanced matrix writes (view).
     let sim: EnemySimResult;
     if (enemiesFrozen || !activeEnemyRuntime) {
@@ -1067,7 +1074,6 @@ export class DungeonWorld {
         player: enemyPlayer,
         tileSize: this.tileSize,
         repelRadius: Math.max(
-          luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
           annihilationPulseActive
             ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
             : 0,
@@ -1773,13 +1779,7 @@ export class DungeonWorld {
       this.activeEnemyRuntime?.actors ?? [],
     );
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
-    this.luminousWardVfx?.update(
-      this.powers.luminousWardSeconds,
-      this.enemies,
-      this.reducedMotion,
-      viewer,
-      viewYaw,
-    );
+    this.sunBlessing?.update(this.powers.luminousWardSeconds, this.reducedMotion, camera);
     this.mobilityBoostVfx?.update(
       this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
       dustTime,
@@ -1872,6 +1872,7 @@ export class DungeonWorld {
       this.mirrorLight,
       this.gateOpen ? null : this.exitPosition,
       camera,
+      this.sunBlessing,
     );
     const volume = this.localLight.volume;
     const gate = this.gateRoot;
@@ -1911,7 +1912,7 @@ export class DungeonWorld {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
-    this.luminousWardVfx?.setWarmupVisible(visible);
+    this.sunBlessing?.setWarmupVisible(visible);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
@@ -2492,10 +2493,10 @@ export class DungeonWorld {
       this.matter.dispose();
       this.matter = null;
     }
-    if (this.luminousWardVfx) {
-      this.group.remove(this.luminousWardVfx.root);
-      this.luminousWardVfx.dispose();
-      this.luminousWardVfx = null;
+    if (this.sunBlessing) {
+      this.group.remove(this.sunBlessing.root);
+      this.sunBlessing.dispose();
+      this.sunBlessing = null;
     }
     if (this.mobilityBoostVfx) {
       this.group.remove(this.mobilityBoostVfx.root);

@@ -3,7 +3,7 @@
  * Domain modules keep constants and call these helpers.
  */
 
-/** Default activity floor used by freeze/ward-style clocks. */
+/** Default activity floor for power timers. */
 export const TIMED_SECONDS_ACTIVE_EPSILON = 0.0001;
 
 /**
@@ -18,7 +18,7 @@ export function activateTimedSeconds(currentSeconds = 0, durationSeconds = 0): n
 
 /**
  * Replace the window with a fixed duration (no max-with-current).
- * Used by time freeze and luminous ward.
+ * Used by time freeze and the sun blessing.
  */
 export function replaceTimedSeconds(durationSeconds: number): number {
   if (!Number.isFinite(durationSeconds)) return 0;

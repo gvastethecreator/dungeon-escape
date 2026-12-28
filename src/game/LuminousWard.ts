@@ -1,4 +1,4 @@
-/** Duration of the luminous ward pickup in gameplay seconds. */
+/** The sun blessing keeps the old save key and the full fifteen-second timer. */
 
 import {
   TIMED_SECONDS_ACTIVE_EPSILON,
@@ -8,9 +8,6 @@ import {
 } from "./TimedSeconds";
 
 export const LUMINOUS_WARD_DURATION_SECONDS = 15;
-
-/** Enemies keep this horizontal distance while the ward is active. */
-export const LUMINOUS_WARD_REPEL_RADIUS = 8.25;
 
 export function activateLuminousWard(): number {
   return replaceTimedSeconds(LUMINOUS_WARD_DURATION_SECONDS);

@@ -193,7 +193,7 @@ export class PowerMoment {
     };
     const at = (kind: NonNullable<WorldUpdate["collectedPickup"]>["kind"]) =>
       pickup?.kind === kind ? pickup.position : undefined;
-    // Use the freshest contact for the short flash on the player and props.
+    // The sun blessing glints once as it leaves the pickup.
     const ward = blessings.elements;
     ward[3] = -1;
     if (w.luminousWardRemaining) {
@@ -203,15 +203,6 @@ export class PowerMoment {
         ward[1] = eye.y - 0.8;
         ward[2] = eye.z;
         ward[3] = birth;
-      }
-      for (const a of w.getActiveEnemyRuntime()?.actors ?? []) {
-        const f = response(a);
-        if (f.event !== "ward" || f.age < 0 || f.age > 0.83 || (ward[3]! >= 0 && f.age >= ward[3]!))
-          continue;
-        ward[0] = f.contact.x;
-        ward[1] = 1;
-        ward[2] = f.contact.z;
-        ward[3] = f.age;
       }
       if (ward[3]! >= 0) clock.z = 1;
     }

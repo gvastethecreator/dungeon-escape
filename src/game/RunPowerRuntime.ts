@@ -23,7 +23,7 @@ import { activateFogClear } from "./FogClear";
 import { activateFrenzyCurse } from "./FrenzyCurse";
 import { activateGloomCurse } from "./GloomCurse";
 import { activateHandTorch, isHandTorchActive, tickHandTorch } from "./HandTorch";
-import { activateLuminousWard, isLuminousWardActive, tickLuminousWard } from "./LuminousWard";
+import { activateLuminousWard, tickLuminousWard } from "./LuminousWard";
 import { activateMirrorCurse } from "./MirrorCurse";
 import { activateMobilityBoost } from "./MobilityBoost";
 import { armPhoenixCharge, clampPhoenixCharges } from "./PhoenixEgg";
@@ -279,10 +279,6 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
 
 export function isTimeFreezeOn(state: RunPowerRuntimeState): boolean {
   return isTimeFreezeActive(state.timeFreezeSeconds);
-}
-
-export function isLuminousWardOn(state: RunPowerRuntimeState): boolean {
-  return isLuminousWardActive(state.luminousWardSeconds);
 }
 
 export function isAnnihilationPulseOn(state: RunPowerRuntimeState): boolean {

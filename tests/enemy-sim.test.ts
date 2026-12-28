@@ -27,7 +27,6 @@ import {
   getEnemySpriteRenderMetrics,
   getEnemyVisualBodySize,
 } from "../src/world/EnemyArchetypes";
-import { LUMINOUS_WARD_REPEL_RADIUS } from "../src/game/LuminousWard";
 import {
   HAND_TORCH_REPEL_RADIUS,
   HAND_TORCH_SLOW_MULTIPLIER,
@@ -472,7 +471,7 @@ describe("EnemySim", () => {
     expect(result.nearestThreat).toBeCloseTo(2, 5);
   });
 
-  test("luminous ward makes enemies retreat and blocks contact damage", () => {
+  test("repulsion makes enemies retreat and blocks contact damage", () => {
     const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
     const lane = openLane(dungeon);
     const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
@@ -498,19 +497,19 @@ describe("EnemySim", () => {
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
-      repelRadius: LUMINOUS_WARD_REPEL_RADIUS,
+      repelRadius: 8.25,
     });
     expect(Math.hypot(overlapping.position.x, overlapping.position.z)).toBeGreaterThan(0);
   });
 
-  test("annihilation pulse flee speed exceeds the ward response", () => {
+  test("annihilation pulse flee speed exceeds normal repulsion", () => {
     const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
     const lane = openLane(dungeon);
-    const wardEnemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
+    const normalEnemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
     const pulseEnemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
     const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
 
-    tickEnemySim([wardEnemy], {
+    tickEnemySim([normalEnemy], {
       delta: 0.016,
       elapsed: 1,
       player,
@@ -531,7 +530,7 @@ describe("EnemySim", () => {
     });
 
     expect((pulseEnemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(
-      (wardEnemy.position.x - lane.origin.x) * lane.direction,
+      (normalEnemy.position.x - lane.origin.x) * lane.direction,
     );
   });
 
@@ -548,7 +547,7 @@ describe("EnemySim", () => {
       tileSize: 2.4,
       repelRadius: HAND_TORCH_REPEL_RADIUS,
     });
-    expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(LUMINOUS_WARD_REPEL_RADIUS);
+    expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(HAND_TORCH_SLOW_RADIUS);
     expect(result.damage).toBe(0);
     expect((enemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(0.7);
     expect(enemy.hitCooldown).toBe(0);

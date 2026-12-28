@@ -106,6 +106,7 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     const payload = resume({
       handTorchRemaining: 28,
+      luminousWardRemaining: 15,
       items: {
         spare: 7,
         load: 0.2,
