@@ -102,11 +102,24 @@ body.is-booting #menu-corridor {
 .boot-screen[data-loading-maps]:not(.is-done) {
   opacity: 0.995;
 }
-body.is-booting:has(#boot-screen[data-loading-maps]) .app-shell > :is(.play-hud, .reticle) {
+/* Only the iron backdrop dissolves over the corridor's own title. */
+.boot-screen[data-loading-maps].is-done .boot-screen__inner {
+  opacity: 0;
+}
+body.is-booting:has(#boot-screen[data-loading-maps])
+  .app-shell
+  > :is(.play-hud, .reticle, #interaction-prompt, #pickup-feedback) {
   display: block;
   visibility: visible;
   opacity: 0.01;
   will-change: opacity;
+  /* Keep the real prompt and reward typography in the first paint. */
+  &#interaction-prompt {
+    display: flex !important;
+  }
+  &#pickup-feedback {
+    display: grid;
+  }
   & #play-objective {
     display: block !important;
     opacity: 1;
