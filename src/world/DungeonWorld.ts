@@ -1532,6 +1532,7 @@ export class DungeonWorld {
         this.reducedMotion,
         player,
         handTorchActive,
+        this.collectedKeys,
       );
       if (this.gateBeam) {
         const height = Math.min(this.gateRoot.userData.opening, 2.88);
@@ -1936,11 +1937,11 @@ export class DungeonWorld {
       if (representative) warmupRepresentatives.add(key);
       setPickupDormant(pickup.object, !representative);
     }
-    // Gate-open materials are usually hidden until the fourth key.
+    // The stair appears behind the bars with the first key, the beam at lift.
     if (this.gateRoot) {
-      const show = visible || this.gateRoot.userData.opening > 0;
-      this.gateRoot.userData.tunnel.root.visible = show;
-      if (this.gateBeam) this.gateBeam.visible = show;
+      const data = this.gateRoot.userData;
+      data.tunnel.root.visible = visible || data.keyCharge > 0;
+      if (this.gateBeam) this.gateBeam.visible = visible || data.opening > 0;
     }
   }
 

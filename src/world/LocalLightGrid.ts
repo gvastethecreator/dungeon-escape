@@ -359,6 +359,7 @@ export class LocalLightGrid {
       c = Math.cos(yaw);
     const opening = Math.min(1, gate.userData.opening / 3.19);
     const rise = THREE.MathUtils.smoothstep(opening, 0, 0.78);
+    const charge = gate.userData.keyCharge * (1 - rise);
     const flare = reduced ? 0 : Math.sin(Math.PI * opening);
     const fade = 1 - THREE.MathUtils.smoothstep(distance, 15, 19);
     const tint: THREE.Color = gate.userData.tunnel.light;
@@ -378,15 +379,15 @@ export class LocalLightGrid {
       dungeon,
       tile,
       p,
-      3.65 + 2.05 * rise,
-      (5 + 16 * rise + 10 * flare) * fade * gain,
+      3.65 + 0.74 * charge + 2.9 * rise,
+      (5 + 3.3 * charge + 16 * rise + 10 * flare) * fade * gain,
       4,
       undefined,
       undefined,
       gate,
     );
     if ((viewer.x - x) * s + (viewer.z - z) * c > 0 && hasGridLineOfSight(dungeon, viewer, p, tile))
-      this.local(p, (5 + 9 * rise + 8 * flare) * fade * gain, distance, 2.05);
+      this.local(p, (5 + 1.55 * charge + 9 * rise + 8 * flare) * fade * gain, distance, 2.05);
   }
 
   private local(p: THREE.Vector3Like, power: number, distance: number, radius = 2.35): void {

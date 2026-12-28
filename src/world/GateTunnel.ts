@@ -242,10 +242,20 @@ export function createPassage() {
     air.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
   }
   atmosphere(light, false);
+  const finish = new THREE.Color();
+  let strength = 1;
+  function illuminate(value: number) {
+    if (strength === value) return;
+    strength = value;
+    stone.color.copy(finish).multiplyScalar(value);
+    paving.color.copy(stone.color);
+    veil.color.setScalar(value);
+    mist.color.setScalar(value);
+  }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
-    mist.color.setScalar(1 + 0.085 * pulse);
+    mist.color.setScalar(strength * (1 + 0.085 * pulse));
     const pos = air.getAttribute("position");
     for (let j = 0; j < pos.count; j += 3) {
       const y =
@@ -261,6 +271,7 @@ export function createPassage() {
   }
   // The stair travels with the player while the old floor releases its resources.
   function enter(gate: THREE.Group) {
+    illuminate(1);
     const scene = new THREE.Scene();
     scene.position.copy(gate.position);
     scene.rotation.copy(gate.rotation);
@@ -292,8 +303,9 @@ export function createPassage() {
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
-      stone.color.copy(light).multiplyScalar(0.82).addScalar(0.28);
-      paving.color.copy(stone.color);
+      finish.copy(light).multiplyScalar(0.82).addScalar(0.28);
+      strength = -1;
+      illuminate(1);
       for (let i = 0; i < endPos.count; i++) {
         const x = (skyGrid.getX(i) - 0.5) * 4.2,
           y = (skyGrid.getY(i) - 0.5) * 4.8;
@@ -313,9 +325,15 @@ export function createPassage() {
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
       gate.worldToLocal(eye.copy(position));
-      aperture.set(eye.x, eye.y, eye.z, gate.userData.opening);
+      // The bars occlude the dim stair between pickups. Only the rising
+      // grille exposes the full destination light and its beam on the floor.
+      const charge = gate.userData.keyCharge;
+      const gap = gate.userData.opening;
+      aperture.set(eye.x, eye.y, eye.z, charge > 0 ? 3.19 : gap);
       root.visible = aperture.w > 0 && eye.z > -0.14;
       if (!root.visible) return;
+      const dim = charge * (0.018 + 0.013 * charge);
+      illuminate(THREE.MathUtils.lerp(dim, 1, THREE.MathUtils.smoothstep(gap, 0, 2.7)));
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
       const k = 1 / (eye.z + 0.94);
