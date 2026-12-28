@@ -4,9 +4,10 @@ export const mirrorSurface = /* glsl */ `
   if(afflictions[2].w>=0.0){
     float age=afflictions[2].w;
     vec2 aspect=vec2(eye.w,Y_SIGN*0.5);
-    vec2 q=floor(p*aspect*284.0+vec2(.5))/284.0;
+    vec3 beneath=c;
+    vec2 q=glass;
     vec3 silver=vec3(.71,.83,.96);
-    float rim=max(abs(q.x)/eye.w,abs(q.y));
+    float rim=lid;
     float weight=smoothstep(0.0,.28,age)*(1.0-step(12.0,age));
     vec4 tarnish=vec4(.5);
     vec2 grainUV=vec2(q.x*.43+q.y*.19+.32,q.y*.73-q.x*.08+.59);
@@ -17,7 +18,7 @@ export const mirrorSurface = /* glsl */ `
     vec3 side=mix(c,silver*dot(c,vec3(.37,.87,.18)),.79);
     side+=silver*(.002+.006*smoothstep(.35,.52,rim));
     if(eaten>.44){
-      side=mix(side,vec3(.001,.001,.003),smoothstep(.462,.478,eaten));
+      side=mix(side,vec3(.001,.001,.003),smoothstep(.472,.571,eaten)*.79);
       side+=silver*step(.454,eaten)*(1.0-step(.475,eaten))*(.009+.075*tarnish.w*tarnish.w);
     }
     c=mix(c,side,weight);
@@ -123,5 +124,6 @@ export const mirrorSurface = /* glsl */ `
       float beam=min(star.x*10.0+star.y,star.y*9.0+star.x);
       c+=vec3(1.0,.96,.87)*step(beam,.084)*max(0.0,1.0-beam*9.0)*pulse*2.3;
     }
+    c=mix(beneath,c,smoothstep(.136,.379,rim));
   }
 `;
