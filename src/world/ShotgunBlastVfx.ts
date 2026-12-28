@@ -847,21 +847,27 @@ export class ShotgunBlastVfx {
     count: number,
     force: number,
     delay: number,
-    stone = true,
+    metal = true,
   ) {
     const v = this.velocity;
     for (let i = 0; i < (this.reduced ? count * 0.4 : count); i++) {
-      const chip = stone && i % 3 === 0;
+      const chip = metal && i % 5 === 0;
       v.set(this.random() - 0.5, this.random() - 0.28, this.random() - 0.5)
         .addScaledVector(axis, 0.57)
         .multiplyScalar(force * (0.6 + this.random()));
+      // Hot filings skate across the struck face before falling away.
+      if (metal) v.addScaledVector(axis, 0.44 + 1.65 * this.random() - v.dot(axis));
       this.emit(
         chip ? "chip" : "ember",
-        this.seedPoint.copy(p).addScaledVector(v, 0.008 + this.random() * 0.051),
+        this.seedPoint.copy(p).addScaledVector(v, metal ? 0 : 0.008 + this.random() * 0.051),
         v,
-        chip ? 0.007 + this.random() * 0.009 : 0.002 + 0.003 * this.random(),
+        chip
+          ? 0.007 + this.random() * 0.009
+          : metal
+            ? 0.006 + this.random() * 0.009
+            : 0.002 + 0.003 * this.random(),
         chip ? (i % 2 ? 0xb3a596 : 0x756359) : 0xffebae,
-        chip ? 0.53 : 0.105 + this.random() * 0.22,
+        chip ? 0.53 : (metal ? 0.24 : 0.105) + this.random() * 0.22,
         delay,
       );
     }
@@ -1085,7 +1091,7 @@ export class ShotgunBlastVfx {
           position,
           normal,
           0.059 + this.random() * 0.057,
-          0x231b19,
+          metal ? 0x211b1a : 0x231b19,
           6 + this.random() * 2,
           delay,
         );
@@ -1099,7 +1105,7 @@ export class ShotgunBlastVfx {
               position,
               v,
               0.065 + this.random() * 0.065,
-              j % 2 ? 0x864720 : 0xe4a762,
+              j % 3 ? 0xc68750 : 0xffcf89,
               0.36 + this.random() * 0.4,
               delay,
             );
@@ -1363,9 +1369,10 @@ export class ShotgunBlastVfx {
             position.copy(box.position).add(speed);
             position.y -= 9.81 * t;
             box.lookAt(position);
-            box.scale.z = Math.min(0.115, speed.length() * 0.011) * (1 - f);
+            box.scale.z = Math.min(0.17, speed.length() * (size > 0.005 ? 0.027 : 0.011)) * (1 - f);
           } else if (kind === "debris") {
             box.lookAt(position.copy(box.position).add(speed));
+            box.rotateX(t * (9 + 4 * Math.sin(bit.angle)));
             box.scale.x *= 0.5;
             box.scale.y *= 0.38;
             box.scale.z *= 1.7;
@@ -1385,6 +1392,8 @@ export class ShotgunBlastVfx {
           .setRGB(1, 0.76, 0.32)
           .lerp(hot, Math.min(1, 3 * f))
           .multiplyScalar(1 - f * f);
+      if (kind === "mark" && bit.color === 0x211b1a && t < 0.48)
+        tint.lerp(hot, (1 - THREE.MathUtils.smoothstep(t, 0.025, 0.48)) ** 2);
       if (kind === "mist") tint.multiplyScalar(1.26 * (1 - f));
       if (kind === "drop") tint.multiplyScalar(1.4 + 0.7 * (1 - f));
       if (kind === "smoke")
