@@ -293,7 +293,7 @@ export function* dressFloor(floor: Floor) {
   for (const pickup of floor.pickups) {
     if (!pickup.available) continue;
     if (effects.growth && "kind" in pickup && pickup.kind === "key")
-      effects.growth.plinth(pickup.object.position);
+      effects.growth.plinth(pickup.object.position, floor.height);
     const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
     reserved.add(y * dungeon.width + x);
   }

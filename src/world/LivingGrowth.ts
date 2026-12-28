@@ -335,9 +335,36 @@ export class LivingGrowth {
     );
   }
 
-  plinth({ x, z }: THREE.Vector3) {
+  plinth({ x, z }: THREE.Vector3, height: number) {
     const frame = new THREE.Matrix4();
     if (this.mood === "verdant") {
+      // Three bowed limbs curl around the key beam. Leave the inlay, beam
+      // and the whole player-height circle around the key unobstructed.
+      for (let i = 0; i < 3; i++) {
+        frame.makeRotationY((i * 2 * Math.PI) / 3 + sin(x + z)).setPosition(x, height, z);
+        this.roots.branch(frame, [
+          [-0.36, 0.23, -3.43, 0.38],
+          [-0.72, -0.79, -2.14, 0.28],
+          [0.08, -1.18, -1.52, 0.22],
+          [1.29, -1.04, -0.87, 0.18],
+          [1.54, -0.71, 0.28, 0.12],
+          [2.42, 0.15, 1.25, 0.09],
+        ]);
+        this.roots.branch(frame, [
+          [-0.67, -0.77, -2.12, 0.16],
+          [-1.29, -1.18, -1.11, 0.13],
+          [-1.1, -0.89, -0.15, 0.08],
+          [-0.71, 0.09, 0.55, 0.04],
+        ]);
+        for (let j = 0; j < 6; j++) {
+          const foot = new THREE.Matrix4()
+            .makeTranslation(0.08 + 0.21 * j, -1.17 + 0.017 * j, -1.52 + 0.104 * j)
+            .premultiply(frame);
+          this.ivy(foot, 0.46 + 0.39 * sin(i * 4 + j * 2.24), 0.38 * sin(j * 3.47 + i));
+        }
+      }
+      this.roots.endCell(x, z);
+      this.skylight(new THREE.Vector3(x, height - 1.79, z), 0.52, 10);
       for (const side of [-1, 1]) {
         frame
           .makeRotationY(side < 0 ? Math.PI : 0)
