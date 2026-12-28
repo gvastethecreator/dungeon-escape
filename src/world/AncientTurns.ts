@@ -10,8 +10,10 @@ const sector = Math.PI / 4;
 const deadZone = sector / 2 + Math.PI / 24;
 export function viewFromBearing(bearing: number, prev = Math.round(bearing / sector) & 7): number {
   const angle = bearing - prev * sector;
-  if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) <= deadZone) return prev;
-  return Math.round(bearing / sector) & 7;
+  const gap = Math.atan2(Math.sin(angle), Math.cos(angle));
+  if (Math.abs(gap) <= deadZone) return prev;
+  // The camera can cross several sectors in one tick during a close pass.
+  return (prev + Math.sign(gap)) & 7;
 }
 
 export interface TurnFrame extends EnemyAtlasFrame {
