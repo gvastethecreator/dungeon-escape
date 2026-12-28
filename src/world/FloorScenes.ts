@@ -18,13 +18,16 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
+import { dressBays } from "./WallBays";
+import type { RoomLife } from "./RoomLife";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
 
-interface Floor {
+export interface Floor {
+  bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
@@ -587,6 +590,7 @@ export function* dressFloor(floor: Floor) {
       }
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
+  if (floor.bays) dressBays(floor, effects, floor.bays);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
     effects.growth.gate(dungeon, tile, props, floor.site);

@@ -904,6 +904,13 @@ export class StaticDungeonScene {
             false,
             "fittings",
           ),
+          bays:
+            mood.id === "iron" && floorBuild.runtime.life
+              ? {
+                  life: floorBuild.runtime.life,
+                  material: this.litProp(this.materials.iron, false, "fittings"),
+                }
+              : undefined,
           salvage: this.litProp(salvageMaterial),
           litter,
           rim: (x, z, yaw) => floorBuild.runtime.life?.rim(x, z, yaw),

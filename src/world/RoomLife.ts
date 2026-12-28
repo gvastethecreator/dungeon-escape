@@ -95,6 +95,7 @@ export class RoomLife {
     site: Pick<ScenePlace, "x" | "z" | "yaw">;
     rim?: boolean;
     passage?: number;
+    wall?: boolean;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
@@ -367,6 +368,7 @@ export class RoomLife {
         site: { yaw },
         overhead,
       } = source;
+      if (source.wall) continue;
       // The opening stays cut into the stone even in torchlight.
       if (source.fracture) {
         const deep = source.rim && this.mood === "obsidian";
