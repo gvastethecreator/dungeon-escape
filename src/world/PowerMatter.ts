@@ -246,31 +246,29 @@ export class PowerMatter {
           const u = (this.shock - r / 18 - 0.028 * noise(seed)) / 0.43;
           if (u <= 0 || u >= 1 || r > 3.9) continue;
           const rise = Math.sin(Math.PI * Math.sqrt(u));
-          const height = rise * (0.07 + 0.28 * noise(seed + 6));
-          this.piece(x, 0.005, z, 0.604, 0.008, 0.604, 0, 0x120a0b);
-          this.piece(x, 0.011, z, 0.567, 0.009, 0.567, 0, 0xf33c04, 0, rise * 1.38);
-          const tilt = (noise(seed) - 0.5) * rise * 0.36;
+          // Expose the glowing joints in the actual floor between lifted shards.
+          const mass = noise(seed + 6);
+          const height = rise * (0.06 + 0.23 * mass);
+          const width = (0.11 + 0.34 * mass) * smoothstep(0, 0.54, rise);
+          const depth = width * (0.33 + 0.53 * noise(seed + 8));
+          const yaw = seed * 2.4;
+          const tilt = (noise(seed) - 0.5) * rise * 1.2;
+          const cx = x + 0.29 * (noise(seed + 2) - 0.5);
+          const cz = z + 0.29 * (noise(seed + 3) - 0.5);
+          this.piece(cx, 0.009, cz, width, 0.009, depth, yaw, 0x170e0b);
+          this.piece(cx, height * 0.51, cz, width, height, depth, yaw, 0x392829, tilt);
+          const edge = width * 0.47 * Math.cos(tilt);
           this.piece(
-            x,
-            height - 0.063,
-            z,
-            0.569,
-            0.123,
-            0.558,
-            0.045 * (noise(seed + 8) - 0.5),
-            0x36262b,
+            cx + Math.cos(yaw) * edge,
+            height * 0.51 + width * 0.47 * Math.sin(tilt),
+            cz - Math.sin(yaw) * edge,
+            width * 0.12,
+            height * 0.68,
+            depth * 0.79,
+            yaw,
+            0xff4c0a,
             tilt,
-          );
-          this.piece(
-            x - 0.061 * Math.sin(tilt),
-            height - 0.006,
-            z,
-            0.558,
-            0.031,
-            0.552,
-            0.045 * (noise(seed + 8) - 0.5),
-            noise(seed + 4) > 0.52 ? 0x644e45 : 0x5b4342,
-            tilt,
+            rise * (1.3 - mass),
           );
         }
     }
@@ -908,8 +906,42 @@ export class PowerMatter {
         }
         continue;
       }
+      if (ice) {
+        // The ice breaks at the frozen pose, even if the creature starts running.
+        // Ten facets per creature fit the warm spark batch with all sixty awake.
+        const scale = Math.min(1, gap * 0.71, a.baseScale.x) * (reduced ? 0.53 : 1);
+        for (let i = 0; i < (reduced ? 3 : 10); i++) {
+          const q = noise(i + Math.floor(25 * a.phase));
+          const age = t - 0.13 * q;
+          if (age <= 0 || age >= 0.48) continue;
+          const y = fx.contact.y + (q - 0.5) * a.baseScale.y * 0.76 - 5.4 * age * age * motion;
+          if (y <= 0) continue;
+          const angle = i * 2.4 + a.phase;
+          const r = (0.14 + 0.29 * q) * scale + age * motion * 0.85;
+          const size =
+            (0.013 + 0.024 * q) *
+            scale *
+            smoothstep(0, 0.039, age) *
+            (1 - smoothstep(0.24, 0.48, age)) *
+            smoothstep(0, 0.14, y);
+          this.piece(
+            fx.contact.x + r * Math.cos(angle),
+            y,
+            fx.contact.z + r * Math.sin(angle),
+            size,
+            size * 2.1,
+            size,
+            angle,
+            i % 3 ? 0x559ffd : 0x286dcf,
+            angle + age * 9 * motion,
+            2.35,
+            true,
+          );
+        }
+        continue;
+      }
       if (fire && t > 1.61) continue;
-      const sand = !ice && !fire && !blast;
+      const sand = !fire && !blast;
       const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
@@ -920,32 +952,26 @@ export class PowerMatter {
         const r = 0.14 + 0.29 * q + age * motion * (sand ? 1.73 : 0.85);
         const y = fire
           ? 0.21 + age * (1.31 + q) - 2.35 * Math.max(0, age - 0.25) ** 2
-          : ice
-            ? 0.24 + q * 1.1 - 5.4 * age * age
-            : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
+          : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
         const size =
           (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
           (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
-        const tint = ice
+        const tint = blast
           ? i % 3
-            ? 0x94daf5
-            : 0x377db1
-          : blast
+            ? 0x281a19
+            : 0xff691e
+          : fire
             ? i % 3
-              ? 0x281a19
-              : 0xff691e
-            : fire
-              ? i % 3
-                ? 0x44373a
-                : 0xe45b19
-              : 0xa58559;
+              ? 0x44373a
+              : 0xe45b19
+            : 0xa58559;
         this.piece(
           x + r * Math.cos(angle),
           y,
           z + r * Math.sin(angle),
           size,
-          size * (fire ? 4.7 - age * 3.6 : ice ? 2.1 : 0.83),
+          size * (fire ? 4.7 - age * 3.6 : 0.83),
           size,
           yaw,
           tint,
