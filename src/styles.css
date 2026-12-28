@@ -2359,7 +2359,7 @@ body {
     color: inherit;
   }
 }
-.play-progress:has(:nth-child(6 of :not([hidden]))) {
+.play-hud:has(.map-panel.is-expanded) .play-progress:has(:nth-child(6 of :not([hidden]))) {
   grid-template-columns: repeat(3, 105px);
   gap: 12px 15px;
   & .status-chip {

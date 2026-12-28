@@ -17,14 +17,37 @@ body {
   --gutter: calc(3 * var(--unit));
   --frame: 2px;
   --hairline: 1px solid var(--metal-mid);
-  --caption: var(--type-small, 17px);
-  --label: var(--type-body, 20px);
-  --command: var(--type-action, 23px);
-  --heading: var(--type-heading, 44px);
   --gilding: sepia(1) saturate(1.65) brightness(1.12);
   --engraved: 0 2px 2px #000, 0 0 6px #000;
   --response: 120ms;
   --arrive: 180ms;
+}
+
+/* Resolve type tokens at the panel's own zoom. */
+body,
+.welcome-content,
+.welcome-biome-picker,
+.end-card,
+[data-engine-mode="play"] .options-card,
+.play-hud,
+.pickup-feedback {
+  --caption: var(--type-small, 17px);
+  --label: var(--type-body, 20px);
+  --command: var(--type-action, 23px);
+  --heading: var(--type-heading, 44px);
+}
+
+/* While only the hall is mounted, prevent focus or a click on a zoomed
+   tile from scrolling down to the unstyled editor toolbar. */
+body,
+.app-shell {
+  background-color: var(--ground);
+}
+.app-shell:not([data-engine-mode]) #editor-workspace {
+  display: none;
+}
+.app-shell:has(.welcome-screen:not([hidden])) {
+  overflow: clip;
 }
 
 /* Keep the cut steel edges, reserve the warm metal for the action and its focus. */
@@ -79,6 +102,8 @@ body {
 }
 .welcome-brand .welcome-title {
   color: var(--ink);
+  font-feature-settings: "ss01";
+  letter-spacing: 0;
   background: none;
   text-shadow:
     0 3px 0 #171717,
@@ -107,6 +132,7 @@ body {
 /* Three rows of equal covers. Keep the last row centred and the doorway in view. */
 .welcome-content .welcome-biome-picker {
   --picker-scale: 1.08;
+  --type-zoom: min(var(--picker-scale), var(--relic-scale));
   zoom: min(1, var(--picker-scale) / var(--relic-scale));
   width: 1000px;
   padding: 28px 36px 36px;
@@ -167,7 +193,8 @@ body {
   }
 }
 .biome-picker-option__name {
-  font-size: var(--label);
+  font-size: var(--type-label, 20px);
+  line-height: 1.2;
 }
 .biome-picker-option__icon {
   width: 24px;
@@ -182,7 +209,7 @@ body {
 
 /* Keep a stable baseline under the heart and the key ring. */
 .play-hud {
-  --instrument: 24px;
+  --instrument: var(--type-action, 24px);
   --icon: 36px;
   --rail: linear-gradient(90deg, #080808e6, #080808a8 76%, transparent);
   --readout: 0 2px 2px #000, 0 0 4px #000, 0 0 8px #000;
@@ -302,16 +329,18 @@ body {
 }
 
 /* The action follows the object, while damage stays by the heart. */
-#interaction-prompt {
+.app-shell #interaction-prompt {
   color: white;
-  font-size: clamp(19px, 25px * var(--relic-scale), 36px);
+  font-size: clamp(19px, round(25px * var(--relic-scale), var(--type-step, 1px)), 36px);
+  line-height: 1.2;
   paint-order: stroke fill;
   -webkit-text-stroke: 3px #090909;
   text-shadow: var(--engraved);
   & kbd {
     color: var(--accent);
     &:after {
-      content: " -";
+      content: "-";
+      margin-left: 0.32em;
       color: var(--ink);
     }
   }
@@ -329,7 +358,7 @@ body {
   min-width: 0;
   font-size: clamp(18px, var(--label) * var(--relic-scale), 32px);
   color: var(--warning);
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   text-transform: uppercase;
   border: 0;
   border-left: var(--frame) solid;
@@ -356,7 +385,7 @@ body {
   padding: 0;
   background: none;
   text-align: center;
-  font: 32px/1.2 var(--font-gothic);
+  font: round(32px, var(--display-step, 1px)) / 1.2 var(--font-gothic);
   color: white;
   paint-order: stroke fill;
   -webkit-text-stroke: 2.5px #080808;
@@ -374,7 +403,7 @@ body {
     font-size: var(--caption);
   }
   & strong {
-    font-size: 24px;
+    font-size: var(--type-label, 24px);
   }
   &:after {
     width: 36px;
@@ -439,6 +468,9 @@ body {
 
 [data-pause-pane="settings"][data-engine-mode="play"] #options-card {
   width: 896px;
+  &:has(#guide-settings:not([hidden])) {
+    width: 1024px;
+  }
   padding: 32px 44px 40px;
   & #options-settings-back {
     left: 44px;
@@ -550,7 +582,7 @@ body {
     }
     & h3 {
       color: var(--accent);
-      font-size: 24px;
+      font-size: var(--type-label, 24px);
       line-height: 1.2;
     }
     & dl > div {
