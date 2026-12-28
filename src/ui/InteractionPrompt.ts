@@ -23,6 +23,7 @@ export class InteractionPrompt {
     }
     if (action !== this.action) {
       this.action = action;
+      this.button.toggleAttribute("data-locked", action === "locked-gate");
       const text = COPY.interaction[action];
       this.label.textContent = text;
       this.button.setAttribute("aria-label", text.toLowerCase());
@@ -33,7 +34,7 @@ export class InteractionPrompt {
     point.z = Math.min(point.z, -camera.near);
     point.applyMatrix4(camera.projectionMatrix);
     const x = (mirror ? -1 : 1) * point.x * camera.aspect * height * 0.5;
-    let y = -point.y * height * 0.5 + 4;
+    let y = -point.y * height * 0.5 + 8;
     // Keep a clear centre while aiming. Hysteresis stops bobbing across the boundary.
     const clearance = this.y === 20 ? 90 : 72;
     if (Math.abs(x) < height * 0.24 && y > -clearance && y < 20) y = 20;

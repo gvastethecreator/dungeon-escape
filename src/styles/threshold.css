@@ -445,7 +445,6 @@ body[data-biome-id] .scene-loader {
   :is(
     .welcome-profile,
     .end-overlay,
-    .pickup-feedback,
     .status-chip,
     .biome-event-status,
     .uc-slip,
@@ -454,7 +453,7 @@ body[data-biome-id] .scene-loader {
   [data-engine-mode="play"] .options-menu.is-closing {
     transition: display var(--ash-time, 280ms) allow-discrete;
   }
-  :is(.play-objective, .pickup-feedback, .status-chip, .biome-event-status) {
+  :is(.play-objective, .status-chip, .biome-event-status) {
     --ash-time: 200ms;
     --pull: 4px;
   }
@@ -479,7 +478,6 @@ body[data-biome-id] .scene-loader {
   .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
   :is(.welcome-profile, .status-chip, .biome-event-status, .uc-slip, .uc-help)[hidden],
   .play-objective.is-fading,
-  .pickup-feedback:not(.is-active),
   [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
   .end-overlay[hidden] .end-card,
   .folding-plan {
@@ -494,9 +492,6 @@ body[data-biome-id] .scene-loader {
     opacity: 1;
     transform: translateX(-50%);
     transition: none;
-  }
-  .pickup-feedback:not(.is-active) {
-    transform: translateX(-50%);
   }
   .folding-plan {
     --ash-time: 230ms;

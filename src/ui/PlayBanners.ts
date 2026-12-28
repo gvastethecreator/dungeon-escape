@@ -66,27 +66,14 @@ export function showPickupFeedback(
   elements.pickupFeedback.classList.add("is-active");
   pickupFeedbackAnimation?.cancel();
   // Reduced motion keeps the text on screen for the same time, without the slide.
-  const still = { transform: "translate(-50%, 0)" };
-  const reducedFrames = [
-    { opacity: 0, ...still, offset: 0 },
-    { opacity: 1, ...still, offset: 0.1 },
-    { opacity: 1, ...still, offset: 0.8 },
-    { opacity: 0, ...still, offset: 1 },
-  ];
-  const slideFrames = [
-    { opacity: 0, transform: "translate(-50%, 22px)", offset: 0 },
-    { opacity: 1, transform: "translate(-50%, -4px)", offset: 0.12 },
-    { opacity: 1, transform: "translate(-50%, 0)", offset: 0.22 },
-    { opacity: 1, transform: "translate(-50%, -6px)", offset: 0.72 },
-    { opacity: 1, transform: "translate(-50%, -6px)", offset: 1 },
-  ];
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
-    REDUCED_MOTION.matches ? reducedFrames : slideFrames,
-    {
-      duration: 1200,
-      easing: "steps(10, end)",
-      fill: "both",
-    },
+    [
+      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 6px" },
+      { opacity: 1, translate: "none", offset: 0.1 },
+      { opacity: 1, offset: 0.8 },
+      { opacity: 0 },
+    ],
+    { duration: 1500, fill: "both" },
   );
   pickupFeedbackAnimation.addEventListener(
     "finish",

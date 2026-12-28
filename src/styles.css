@@ -2718,7 +2718,7 @@ kbd {
 .pickup-feedback[data-kind="shotgun"] {
   --token: url("/assets/ui/relicario/shell.webp");
 }
-.app-shell:has(.pickup-feedback.is-active) :is(.interaction-prompt, .play-objective),
+.app-shell:has(.pickup-feedback.is-active) .play-objective,
 .app-shell:has(.map-panel.is-expanded)
   :is(.reticle, .interaction-prompt, .play-objective, .pickup-feedback) {
   visibility: hidden;
@@ -3277,10 +3277,6 @@ kbd {
   :is(.inventory, .play-progress):not(.recent):not(:has([data-urgent])) {
   opacity: 0.86;
 }
-.key-slot:not(.is-held),
-.inventory:not(:has(.is-held)) :is(.key-slots, #key-count) {
-  display: none;
-}
 .map-panel:not(.is-expanded)::before {
   content: "";
   position: absolute;
@@ -3391,7 +3387,7 @@ kbd {
 }
 
 body:has(.item-break:not([hidden]) .break-line:not(:empty))
-  :is(.play-objective, .interaction-prompt, .pickup-feedback) {
+  :is(.play-objective, .pickup-feedback) {
   visibility: hidden;
 }
 .item-break {
