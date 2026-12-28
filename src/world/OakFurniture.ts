@@ -4,7 +4,7 @@ import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeom
 
 // Weathered boards between the straps, and two strips of pitted iron on
 // the existing 2048 x 1536 atlas. Keep a consistent scale across joints.
-export function oakGrain(g: THREE.BufferGeometry, iron = false, offset = 0) {
+export function oakGrain(g: THREE.BufferGeometry, iron: boolean | "band" = false, offset = 0) {
   const p = g.getAttribute("position"),
     uv = g.getAttribute("uv"),
     normal = g.getAttribute("normal");
@@ -22,7 +22,14 @@ export function oakGrain(g: THREE.BufferGeometry, iron = false, offset = 0) {
     const v = p.getComponent(i, across) - c.getComponent(across);
     const x = u * Math.min(154, 174 / size.getComponent(along));
     const y = v * Math.min(154, 39 / size.getComponent(across));
-    if (iron) uv.setXY(i, (850 + x * 0.19) / 2048, (1363 + y * 0.44) / 1536);
+    // Sample the top rail of the watcher lock. Short sections keep
+    // to the rust patches either side of its central rivet.
+    if (iron === "band") {
+      const center = size.getComponent(along) > 0.54 ? 216 : 146;
+      const halfWidth = center === 216 ? 117 : 48;
+      const s = u * Math.min(164, (halfWidth / size.getComponent(along)) * 2);
+      uv.setXY(i, (center + s) / 512, (96 + y * 1.14) / 512);
+    } else if (iron) uv.setXY(i, (850 + x * 0.19) / 2048, (1363 + y * 0.44) / 1536);
     else uv.setXY(i, (273 + x) / 2048, (1287 + y + 5 * Math.sin(offset * 17)) / 1536);
   }
   return g;
@@ -132,6 +139,28 @@ export function oakFurniture(kind: string) {
           z + Math.cos((j * 2 * Math.PI) / 7) * w * r,
         );
     }
+    // Rope at the shoulder, a hammered tap and seams between the lid boards.
+    for (const y of [0.818, 0.846])
+      parts.push({
+        geometry: oakGrain(
+          new THREE.TorusGeometry((y < 0.83 ? 0.951 : 0.94) * r, 0.016 * h, 5, 28),
+        ),
+        position: [x, h * y, z],
+        rotation: [Math.PI / 2, 0, 0],
+      });
+    if (x < 0) {
+      parts.push({
+        geometry: oakGrain(new THREE.CylinderGeometry(0.042, 0.058, 0.131, 8), true),
+        position: [x, h * 0.396, z + r + 0.029],
+        rotation: [Math.PI / 2, 0, 0],
+      });
+      plank(x, h * 0.431, z + r + 0.05, 0.028, 0.162, 0.031, true);
+      plank(x, h * 0.515, z + r + 0.05, 0.141, 0.032, 0.037, true);
+    }
+    for (const k of [-2, -1, 0, 1, 2]) {
+      const c = r * k * 0.29;
+      plank(x + c, h - 0.006, z, 0.009, 0.008, 2 * Math.sqrt((r * 0.82) ** 2 - c * c), true);
+    }
     parts.push({
       geometry: oakGrain(new THREE.CylinderGeometry(r * 0.845, r * 0.86, 0.042, 28)),
       position: [x, h - 0.028, z],
@@ -211,6 +240,15 @@ export function oakFurniture(kind: string) {
       }
       plank(0, 0.204, 0, w - 0.224, 0.088, 0.074);
       for (const s of sides) plank(0, h - 0.144, (d / 2 - 0.099) * s, w - 0.23, 0.094, 0.066);
+      // Corner irons wrap over the end grain. Pairs of nails pick up
+      // light as the viewer passes the front and back aprons.
+      for (const sign of sides) {
+        const x = sign * (w / 2 - 0.064);
+        plank(x, h - 0.038, 0, 0.063, 0.097, d + 0.008, true);
+        for (const z of sides) pin(x, h + 0.009, z * (d / 2 - 0.076));
+        if (table) plank(x - sign * 0.149, h - 0.234, 0, 0.071, 0.367, 0.081, false, sign * 0.74);
+        if (seat) plank(x - sign * 0.052, 1.094, -0.212, 0.108, 0.071, 0.112, true);
+      }
       if (seat) for (const y of [0.79, 1.013]) plank(0, y, -0.212, w - 0.09, 0.148, 0.079);
       break;
     }

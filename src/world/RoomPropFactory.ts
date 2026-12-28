@@ -1,3 +1,4 @@
+import { oakGrain } from "./OakFurniture";
 import * as THREE from "three";
 
 import type { RoomProp } from "../dungeon/types";
@@ -213,14 +214,27 @@ function chestLidPoint(turn: number, offset = 0): [number, number] {
 
 /** Hollow plank arch with a groove at each joint. */
 function chestLidShellGeometry(width: number): THREE.BufferGeometry {
-  const planks = 6;
-  const outline: [number, number][] = [];
-  for (let index = 0; index < planks; index += 1) {
-    if (index > 0) outline.push(chestLidPoint(index / planks, -0.022));
-    outline.push(chestLidPoint((index + 0.05) / planks), chestLidPoint((index + 0.95) / planks));
+  // Individual staves give the concave lining its own grain and seams.
+  const staves: PlacedGeometry[] = [];
+  for (let j = 0; j < 6; j++) {
+    const outline: [number, number][] = [
+      chestLidPoint(j / 6, -0.012),
+      chestLidPoint((j + 0.05) / 6),
+      chestLidPoint((j + 0.95) / 6),
+      chestLidPoint((j + 1) / 6, -0.012),
+      chestLidPoint((j + 1) / 6, -0.057),
+      chestLidPoint((j + 0.94) / 6, -0.07),
+      chestLidPoint((j + 0.06) / 6, -0.07),
+      chestLidPoint(j / 6, -0.057),
+    ];
+    const turn = ((j + 0.5) / 6 - 0.5) * Math.PI;
+    const stave = profilePrism(outline, width);
+    // Rotate each stave to put the tangent along Z for UV projection.
+    stave.rotateX(-turn);
+    oakGrain(stave, false, j);
+    staves.push({ geometry: stave.rotateX(turn) });
   }
-  for (let index = 0; index <= 4; index += 1) outline.push(chestLidPoint(1 - index / 4, -0.07));
-  return projectBoxUvs(profilePrism(outline, width), "x", [0.31, 0.17]);
+  return mergePlaced(staves);
 }
 
 /** Solid iron end of the lid. It stands above the planks and closes the arch. */
@@ -265,28 +279,25 @@ export function createChest(materials: DungeonMaterials): ChestKit {
   const signs = [-1, 1] as const;
 
   const body = createCarpentryPart("chest-body", "Chest framed plank body", "chest-body");
-  const planks: PlacedGeometry[] = [
-    // The hoard bed closes the box below the rim.
-    { geometry: new THREE.BoxGeometry(1.12, 0.06, 0.62), position: [0, 0.4, 0] },
-  ];
-  for (const y of [0.18, 0.34, 0.5]) {
+  const planks: PlacedGeometry[] = [];
+  // Lay out each board before batching. In particular the short ends run
+  // front to back, and cannot share the projection of the front panels.
+  for (let j = 0; j < 4; j++) {
     planks.push({
-      geometry: flareChestBody(
-        bevelBoxGeometry([1.2, 0.156, 0.05], 0.014, { grain: "x" }).translate(0, y, 0.33),
-      ),
+      geometry: oakGrain(bevelBoxGeometry([1.12, 0.06, 0.156], 0.007), false, j),
+      position: [0, 0.4, (j - 1.5) * 0.154],
     });
-    for (const side of signs)
-      planks.push({
-        geometry: flareChestBody(
-          bevelBoxGeometry([0.05, 0.156, 0.62], 0.014, { grain: "z" }).translate(side * 0.59, y, 0),
-        ),
-      });
   }
-  planks.push({
-    geometry: flareChestBody(
-      projectBoxUvs(new THREE.BoxGeometry(1.2, 0.48, 0.05).translate(0, 0.34, -0.33), "x"),
-    ),
-  });
+  for (const y of [0.18, 0.34, 0.5]) {
+    for (const side of signs) {
+      const board = (w: number, d: number) =>
+        oakGrain(bevelBoxGeometry([w, 0.158, d], 0.01), false, planks.length);
+      planks.push(
+        { geometry: flareChestBody(board(1.2, 0.05).translate(0, y, side * 0.33)) },
+        { geometry: flareChestBody(board(0.05, 0.62).translate(side * 0.59, y, 0)) },
+      );
+    }
+  }
   addCarpentryMesh(body, mergePlaced(planks), materials.wood, "Chest body planks");
 
   const frame: PlacedGeometry[] = [];
@@ -339,6 +350,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
       },
     );
   }
+  for (const part of frame) oakGrain(part.geometry, "band");
   addCarpentryMesh(body, mergePlaced(frame), materials.iron, "Chest iron frame and claw feet");
   root.add(body);
 
@@ -410,6 +422,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
       crest.push({ geometry: studGeometry(0.036), position: [x * 0.3, y + 0.01, center + z] });
     }
   }
+  for (const part of crest) oakGrain(part.geometry, "band");
   addCarpentryMesh(lid, mergePlaced(crest), materials.iron, "Chest lid iron crest");
 
   const lock = addCarpentryMesh(

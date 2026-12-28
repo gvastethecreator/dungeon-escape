@@ -2171,8 +2171,8 @@ export class StaticDungeonScene {
     if (stableId) item.userData.catalogKey = stableId;
     const rewardScale = this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
-    // Raise the reward above the rim while keeping it in sight from a crouch.
-    const baseY = anchor.y + 0.14;
+    // Clear the far edge of the open lid even from the hinge side.
+    const baseY = anchor.y + 0.82;
     item.position.set(anchor.x, baseY - 0.34, anchor.z);
     // Keep the root and PointLights in the graph while dormant meshes stay out
     // of the render list until reveal.
