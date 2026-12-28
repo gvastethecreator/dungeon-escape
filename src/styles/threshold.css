@@ -102,7 +102,7 @@ body.is-booting #menu-corridor {
 .boot-screen[data-loading-maps]:not(.is-done) {
   opacity: 0.995;
 }
-body.is-booting:has(#boot-screen[data-loading-maps]) .app-shell > .play-hud {
+body.is-booting:has(#boot-screen[data-loading-maps]) .app-shell > :is(.play-hud, .reticle) {
   display: block;
   visibility: visible;
   opacity: 0.01;
@@ -111,6 +111,12 @@ body.is-booting:has(#boot-screen[data-loading-maps]) .app-shell > .play-hud {
     display: block !important;
     opacity: 1;
   }
+}
+/* Rasterize the key images and count separately from their fading rail.
+   Combining them stalls Chromium's first raster flush on control handoff. */
+.play-hud .key-slot:before,
+.inventory #key-count {
+  will-change: transform;
 }
 .boot-screen .boot-screen__track,
 .scene-loader .scene-loader__track,
