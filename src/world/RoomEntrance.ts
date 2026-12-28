@@ -32,30 +32,59 @@ export function findRoomEntrance(
     [1, 0],
     [0, -1],
     [-1, 0],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
   ] as const) {
-    let cells = 0;
-    while (isFloorCell(dungeon, spawn.x + x * (cells + 1), spawn.y + z * (cells + 1))) cells++;
-    const wall = (cells + 0.5) * tile;
+    // At a four-way crossing a straight avenue can run into fog in every
+    // direction. Enter from a corner instead. Never cut across a solid tile.
+    const diagonal = x !== 0 && z !== 0;
+    const length = diagonal ? Math.SQRT2 : 1;
+    const reach = (sign: number) => {
+      let i = 1;
+      for (; i <= 5; i++) {
+        const u = spawn.x + x * sign * i;
+        const v = spawn.y + z * sign * i;
+        if (!isFloorCell(dungeon, u, v)) break;
+        if (
+          diagonal &&
+          (!isFloorCell(dungeon, u - x * sign, v) || !isFloorCell(dungeon, u, v - z * sign))
+        )
+          break;
+      }
+      return (i - 0.5) * tile * length;
+    };
+    const wall = reach(1);
     let behind = wall;
-    let ahead = 0;
-    while (ahead < 5 && isFloorCell(dungeon, spawn.x - x * (ahead + 1), spawn.y - z * (ahead + 1)))
-      ahead++;
-    let view = (ahead + 0.5) * tile;
+    let view = reach(-1);
     for (const box of barriers) {
       if ((box.maxY ?? Infinity) < 0.2) continue;
-      const side = x ? origin.z : origin.x;
-      if (side < (x ? box.minZ : box.minX) - 0.5 || side > (x ? box.maxZ : box.maxX) + 0.5)
-        continue;
-      const a = x * (box.minX - origin.x) + z * (box.minZ - origin.z);
-      const b = x * (box.maxX - origin.x) + z * (box.maxZ - origin.z);
-      if (Math.max(a, b) > 0) behind = Math.min(behind, Math.min(a, b) - 0.4);
-      if (Math.min(a, b) < 0) view = Math.min(view, -Math.max(a, b));
+      // Parametric ray vs. expanded collider, in both directions from spawn.
+      let start = -Infinity;
+      let end = Infinity;
+      if (x) {
+        const a = (box.minX - origin.x - 0.5) * x * length;
+        const b = (box.maxX - origin.x + 0.5) * x * length;
+        start = Math.min(a, b);
+        end = Math.max(a, b);
+      } else if (origin.x < box.minX - 0.5 || origin.x > box.maxX + 0.5) continue;
+      if (z) {
+        const a = (box.minZ - origin.z - 0.5) * z * length;
+        const b = (box.maxZ - origin.z + 0.5) * z * length;
+        start = Math.max(start, Math.min(a, b));
+        end = Math.min(end, Math.max(a, b));
+      } else if (origin.z < box.minZ - 0.5 || origin.z > box.maxZ + 0.5) continue;
+      if (end < start) continue;
+      if (end > 0) behind = Math.min(behind, start);
+      if (start < 0) view = Math.min(view, -end);
     }
     // Prefer a clear threshold against masonry, a long sightline into the
     // room, then a heading towards the exit. Bound the walk in large halls.
     const facing = (spawn.x - exit.x) * x + (spawn.y - exit.y) * z;
     const score =
-      (behind === wall && wall <= 6 ? 8 : 0) +
+      (behind === wall && wall <= 6 ? 15 : 0) -
+      (diagonal ? 5 : 0) +
       Math.min(behind, 2) * 2 +
       Math.min(view, 8) -
       Math.min(wall, 12) * 0.35 +
@@ -63,7 +92,7 @@ export function findRoomEntrance(
     if (score > best) {
       best = score;
       yaw = Math.atan2(x, z);
-      depth = Math.max(0, Math.min(behind, 6) - 0.18);
+      depth = Math.max(0, Math.min(behind, 6) - (diagonal ? 0.46 : 0.18));
     }
   }
   return { yaw, depth };

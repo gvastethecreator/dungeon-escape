@@ -2,6 +2,7 @@ import { MathUtils, type PerspectiveCamera } from "three";
 import type { GameAudio } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import { parseBiomeId } from "../systems/BiomeIdentity";
+import { waitForFrame } from "../ui/waitForFrame";
 import { holdThreshold } from "../ui/Threshold";
 import { menuCorridor, type CorridorFrame } from "../world/MenuCorridor";
 import { findRoomEntrance } from "../world/RoomEntrance";
@@ -11,23 +12,22 @@ import type { MapPresentationStart } from "./RunIntroDirector";
 // The two cameras share their optical axis. Cut the opening out of the live
 // corridor at its physical dimensions. The play near plane follows that same
 // plane, so even rooms on the opposite side of a thin wall stay out of sight.
-function opening(frame: CorridorFrame, scale: number) {
-  const w = (frame.width / 2) * scale;
+function opening(frame: CorridorFrame, arch: boolean, scale: number) {
   const bottom = (frame.position.y - frame.floor) * scale;
-  const top = bottom - frame.height * scale;
   const point = (x: number, y: number) => `calc(50% + ${x}vh) calc(50% + ${y}vh)`;
-  const rim = [
-    point(-w, bottom),
-    point(-w, top + w),
-    point(-0.84 * w, top + 0.52 * w),
-    point(-0.49 * w, top + 0.19 * w),
-    point(0, top),
-    point(0.49 * w, top + 0.19 * w),
-    point(0.84 * w, top + 0.52 * w),
-    point(w, top + w),
-    point(w, bottom),
-    point(-w, bottom),
-  ];
+  // Inside edge of the thirteen voussoirs from MenuCorridorBays, or the
+  // rectangular end of an unvaulted section.
+  const w = (arch ? 0.97 : frame.width / 2) * scale;
+  const spring = bottom - (arch ? 2.31 : frame.height) * scale;
+  const rim = [point(-w, bottom), point(-w, spring)];
+  if (arch) {
+    for (let i = -6; i <= 6; i++) {
+      const a = (i * Math.PI) / 13;
+      const radius = i ? w : 0.915 * scale;
+      rim.push(point(radius * Math.sin(a), spring - radius * Math.cos(a)));
+    }
+  }
+  rim.push(point(w, spring), point(w, bottom), point(-w, bottom));
   return { clipPath: `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${rim.join(",")})` };
 }
 
@@ -41,6 +41,7 @@ export class MenuArrival {
   private depth = 0;
   private distance = 0;
   private stride = 0;
+  private doorZ = 0;
   private speed = 0;
   private focal = 0;
   private resumed = false;
@@ -97,6 +98,8 @@ export class MenuArrival {
   async reveal(caption: ReturnType<typeof holdThreshold>, signal: AbortSignal) {
     const canvas = document.getElementById("menu-corridor");
     if (!canvas) throw new Error("The corridor closed before arrival.");
+    while (!menuCorridor.centreClear && !signal.aborted) await waitForFrame(32, signal);
+    if (signal.aborted) return;
     menuCorridor.setPace("arrival");
     this.audio.setPaused(false);
     const title = caption.reveal();
@@ -116,13 +119,22 @@ export class MenuArrival {
     this.camera.getWorldDirection(this.back).negate();
     this.fov = this.camera.fov;
     this.focal = 50 / Math.tan(MathUtils.degToRad(frame.fov / 2));
-    this.portal = canvas.animate([opening(frame, 0), opening(frame, 300)], {
+    // Pick a fixed world plane once. The worker advances independently even
+    // during a slow render. Never chase the next ring as this one passes.
+    const z = frame.position.z;
+    const arch = z - frame.archZ <= (caption.shorten.aborted ? 4.2 : 7.2);
+    this.doorZ = arch ? frame.archZ - 0.2 : z - (caption.shorten.aborted ? 3.3 : 4.4);
+    this.portal = canvas.animate([opening(frame, arch, 0), opening(frame, arch, 300)], {
       duration: 300,
       fill: "both",
     });
     this.portal.pause();
     this.portal.currentTime = 0;
-    this.distance = this.depth + (caption.shorten.aborted ? 3.6 : 5.6);
+    this.shell.querySelector("#scene")!.animate([{ opacity: 0.12 }, { opacity: 1 }], {
+      duration: 460,
+      easing: "ease-out",
+    });
+    this.distance = this.depth + z - this.doorZ;
     this.speed = frame.speed;
     this.stride = 0;
     this.shell.dataset.arrival = "walk";
@@ -137,12 +149,17 @@ export class MenuArrival {
   step(dt: number) {
     if (!this.finish) return;
     const frame = menuCorridor.exitFrame();
-    this.speed = MathUtils.damp(this.speed, Math.max(3.5, frame.speed), 6, dt);
+    // Smooth the worker's discrete reports without drifting off the arch.
+    const error =
+      this.distance > this.depth ? this.distance - this.depth - (frame.position.z - this.doorZ) : 0;
+    this.speed = MathUtils.damp(this.speed, Math.max(1.65, frame.speed), 18, dt);
     const move = Math.min(
       this.distance,
-      this.speed * dt * Math.min(1, Math.sqrt(this.distance / 0.9)),
+      (this.speed + MathUtils.clamp(error * 8, -0.55, 0.55)) *
+        dt *
+        Math.min(1, Math.sqrt(this.distance / 0.9)),
     );
-    this.distance = this.motion.matches ? 0 : this.distance - move;
+    this.distance = this.motion.matches ? 0 : this.distance - Math.max(0, move);
     this.stride += move;
     if (this.stride > 1.48) {
       this.stride -= 1.48;
@@ -158,9 +175,10 @@ export class MenuArrival {
       MathUtils.smoothstep(this.distance, 0, this.depth),
     );
     camera.updateProjectionMatrix();
-    this.portal!.currentTime =
-      Math.min(300, this.focal / Math.max(gap, 0.1)) *
-      MathUtils.smoothstep(this.depth + 5.6 - this.distance, 0, 1);
+    if (gap + move > 0) {
+      this.portal!.currentTime = Math.min(300, this.focal / Math.max(gap, 0.1));
+      if (gap <= 0) menuCorridor.dispose();
+    }
     this.hands = MathUtils.smoothstep(-gap, 0, 0.65) * MathUtils.smoothstep(this.distance, 0, 0.92);
     if (!this.distance) {
       this.finish();
