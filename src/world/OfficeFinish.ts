@@ -10,6 +10,7 @@ import type { SceneGeometry } from "./SceneGeometry";
 export function tornSeam(bay: HallBay, center: number, low: number, high: number, seed: number) {
   const rows = 30;
   const h = high - low;
+  const peeled = h > 2 && Math.abs(center) < 0.89 && Math.cos(seed) > -0.35;
   for (let layer = 0; layer < 3; layer++) {
     const g = new THREE.PlaneGeometry(1, h, 1, rows);
     const p = g.getAttribute("position");
@@ -19,24 +20,25 @@ export function tornSeam(bay: HallBay, center: number, low: number, high: number
       const noise = Math.sin(i * 45.3 + seed);
       const bend = Math.sin(7 * t + seed) * 0.13 + Math.sin(t * 26) * 0.033;
       const seam = (bend + noise * 0.026) * spread;
-      const gap = (0.18 + 0.086 * Math.sin(12 * t) + noise * 0.021) * spread;
-      const roll = (0.052 + 0.019 * Math.cos(24 * t) + 0.008 * noise) * spread;
+      const curl = peeled ? Math.sin(Math.PI * t * t) ** 3 : 0;
+      const gap = (0.16 + 0.086 * Math.sin(12 * t) + noise * 0.038) * spread + curl * 0.51;
+      const roll = (0.052 + 0.019 * Math.cos(24 * t) + 0.008 * noise) * spread + curl * 0.114;
       const y = h * (0.5 - t);
       if (layer === 0) {
         p.setXYZ(2 * i, seam - gap, y, 0.006);
         p.setXYZ(2 * i + 1, seam + 0.01, y, 0.006);
       } else if (layer === 1) {
-        p.setXYZ(2 * i, seam - gap * 1.25, y, 0.009);
-        p.setXYZ(2 * i + 1, seam - gap * 0.46, y, 0.01 + roll);
+        p.setXYZ(2 * i, seam - gap * 1.07, y, 0.009);
+        p.setXYZ(2 * i + 1, seam - gap * 0.69, y, 0.01 + roll);
       } else {
-        p.setXYZ(2 * i, seam - gap * 0.46, y, 0.01 + roll);
-        p.setXYZ(2 * i + 1, seam - gap * 0.38, y, 0.009 + roll * 0.73);
+        p.setXYZ(2 * i, seam - gap * 0.69, y, 0.01 + roll);
+        p.setXYZ(2 * i + 1, seam - gap * 0.56, y, 0.009 + roll * 0.73);
       }
     }
     g.computeVertexNormals();
     bay.geometry(
       g,
-      layer === 0 ? 0x563116 : layer === 1 ? 0xf0bb6e : 0xffdc8a,
+      layer === 0 ? 0x382518 : layer === 1 ? 0xf0bb6e : 0xffdc8a,
       center,
       low + h / 2,
       0,

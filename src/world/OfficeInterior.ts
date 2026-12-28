@@ -3,6 +3,9 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
 import type { ScenePlace } from "./ScenePlaces";
+import { isProtectedTraversalCell } from "./PropPlacement";
+import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
+import { looseForms } from "./OfficeWear";
 import { tornSeam } from "./OfficeFinish";
 import type { BlindLight } from "./OfficeLight";
 import { SceneGeometry } from "./SceneGeometry";
@@ -70,8 +73,15 @@ function extractor(bay: HallBay, side: number) {
 
 // Shallow borrowed-light windows. The opaque backing stays just forward of
 // the wallpaper. Missing and bent blinds expose the light from the next office.
-function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Floor, index: number) {
-  spill.project(bay, floor);
+function blind(
+  bay: HallBay,
+  glass: SceneGeometry,
+  spill: BlindLight,
+  floor: Floor,
+  index: number,
+  corner = 0,
+) {
+  spill.project(bay, floor, corner);
   const split = index % 3;
   if (split !== 2) extractor(bay, split ? 1 : -1);
   for (const side of [-1, 1]) {
@@ -108,7 +118,7 @@ function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Flo
     const x = i % 2 ? 0.478 : -0.478;
     bay.geometry(
       new THREE.PlaneGeometry(0.95, 0.76),
-      i === split ? 0x935b22 : i > 1 ? 0xbe8128 : 0xca8c2a,
+      i === split ? 0xc48948 : i > 1 ? 0xeeb04f : 0xffdb87,
       x,
       i > 1 ? 1.45 : 2.21,
       0.031,
@@ -299,5 +309,80 @@ export function officeWindows(
     }
     if (count) break;
   }
-  return glass;
+}
+
+// Borrow light at the blind end of a partition. Light the return wall
+// and catch the envelopes on the carpet in the path of the slats.
+export function* officeReturns(
+  floor: Floor,
+  groups: SceneGeometry,
+  props: SceneGeometry,
+  glass: SceneGeometry,
+  spill: BlindLight,
+) {
+  const { dungeon, occupancy, tile } = floor;
+  const blocked = Bit.Solid | Bit.Objective | Bit.Hazard | Bit.WallDecoration | Bit.Object;
+  const candidates = [];
+  const directions = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ] as const;
+  let i = 0;
+  for (const cell of floor.cells) {
+    if (++i % 32 === 0) yield;
+    if (occupancy.hasAny(cell.x, cell.y, blocked) || isProtectedTraversalCell(dungeon, cell))
+      continue;
+    const index = cell.y * dungeon.width + cell.x;
+    if (dungeon.topology?.roomIds[index] === dungeon.exitRoomId) continue;
+    for (const [dx, dz] of directions) {
+      if (dungeon.grid[cell.y - dz]?.[cell.x - dx]) continue;
+      const { x, z } = gridToWorld(dungeon, cell, tile);
+      const bx = x - (dx * tile) / 2,
+        bz = z - (dz * tile) / 2;
+      let reach = 0;
+      for (let j = 1; j <= 4 && dungeon.grid[cell.y + j * dz]?.[cell.x + j * dx]; j++) reach++;
+      if (!reach) continue;
+      for (const side of [-1, 1]) {
+        const sx = dz * side,
+          sz = -dx * side;
+        // Include both the inside corner and the end of a projecting
+        // partition. A return face needs a floor cell on its exposed side.
+        const inside = !dungeon.grid[cell.y + sz]?.[cell.x + sx];
+        if (
+          !inside &&
+          (!dungeon.grid[cell.y + sz - dz]?.[cell.x + sx - dx] ||
+            occupancy.hasAny(cell.x + sx - dx, cell.y + sz - dz, blocked))
+        )
+          continue;
+        const score = reach + Math.sin(x * 9 + z + side) - 0.17 * dungeon.distances[index]!;
+        candidates.push({ x, z, dx, dz, sx, sz, bx, bz, side, inside, score, index });
+      }
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  let count = 0;
+  for (const { x, z, dx, dz, sx, sz, bx, bz, side, inside, index } of candidates) {
+    if (spill.windows.some((w) => (w.x - bx) ** 2 + (w.z - bz) ** 2 < 5.2 ** 2)) continue;
+    yield;
+    const window = new HallBay(groups, props, bx, bz, Math.atan2(dx, dz));
+    const sign = inside ? -1 : 1;
+    const edge = new HallBay(
+      groups,
+      props,
+      x + (sx * 0.5 - (inside ? 0 : dx)) * tile,
+      z + (sz * 0.5 - (inside ? 0 : dz)) * tile,
+      Math.atan2(sign * sx, sign * sz),
+    );
+    blind(window, glass, spill, floor, index, inside ? side : 0);
+    window.finish(floor.site);
+    yield;
+    spill.wash(edge, tile, floor.height, 1.67, 0.48);
+    tornSeam(edge, 0.58, 0.19, floor.height - 0.02, 0.38 * side);
+    if (index % 3 === 1) timeClock(edge, glass, 2.39);
+    edge.finish(floor.site);
+    looseForms(groups, bx, bz, window.yaw, index, "archive");
+    if (++count === 12) break;
+  }
 }

@@ -24,7 +24,7 @@ import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeBounce, officeEdges, officeCeiling } from "./OfficeFinish";
 import { BlindLight } from "./OfficeLight";
-import { officeWall, officeWindows } from "./OfficeInterior";
+import { officeReturns, officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { dressBays } from "./WallBays";
 import { CrystalFaces } from "./ObsidianVeins";
@@ -700,8 +700,10 @@ export function* dressFloor(floor: Floor) {
   if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {
     officeCeiling(floor, groups, spill);
+    officeWindows(floor, groups, props, glass, spill);
+    yield* officeReturns(floor, groups, props, glass, spill);
     yield* effects.batch(
-      officeWindows(floor, groups, props, glass, spill),
+      glass,
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,
