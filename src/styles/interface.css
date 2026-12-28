@@ -516,8 +516,16 @@ body,
       border-bottom: var(--hairline);
       min-height: 34px;
     }
-    & #play-bindings:has(> :nth-child(11)) > div {
-      min-height: 28px;
+    /* Keyboard-only also lists the two quarter turns. Keep those rows inside
+       the same frame when the type snaps up a pixel step. */
+    & #play-bindings:has(> :nth-child(11)) {
+      & > div {
+        min-height: 28px;
+      }
+      & kbd {
+        line-height: 1.1;
+        padding-block: 0;
+      }
     }
     & kbd {
       padding: 2px 5px;
