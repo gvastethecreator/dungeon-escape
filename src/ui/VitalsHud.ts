@@ -28,6 +28,7 @@ export function showResolve(resolve: number): void {
   if (previous >= 0) revealHud(display);
   previous = health;
   display.classList.toggle("is-low", health <= 30);
-  display.setAttribute("aria-valuenow", String(Math.ceil(health)));
-  display.setAttribute("aria-valuetext", Math.ceil(health) + " health");
+  const value = Math.ceil(health);
+  display.setAttribute("aria-valuenow", String(value));
+  display.setAttribute("aria-valuetext", value + " health");
 }

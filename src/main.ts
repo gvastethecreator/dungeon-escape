@@ -632,6 +632,7 @@ elements.scene.addEventListener("click", () => {
   if (controls.read().profile !== "keyboard-only") controller.requestPointerLock();
 });
 
+scene.add(heart.mount.mesh);
 const playView = new PlayView({
   camera,
   scene,
@@ -1440,6 +1441,7 @@ function beginRendererWarmup(): number {
   // clean sentinel and the stale frame exits on its sequence guard.
   world.setPickupEffectsWarmupVisible(false);
   playView.setWarmupVisible(false);
+  heart.mount.mesh.visible = false;
   return renderWarmupSequence;
 }
 
@@ -1559,6 +1561,7 @@ function startRendererWarmup(
         world.prepareVisibleZone(camera.position);
         world.setPickupEffectsWarmupVisible(true);
         playView.setWarmupVisible(true);
+        heart.mount.mesh.visible = true;
         const drawStartedAt = performance.now();
         await Promise.all([
           initialEnvironment ?? lighting.bindEnvironment(renderer),
@@ -1619,6 +1622,7 @@ function startRendererWarmup(
       try {
         world.setPickupEffectsWarmupVisible(false);
         playView.setWarmupVisible(false);
+        heart.mount.mesh.visible = false;
         if (warmupError === null) {
           // Submit a real frame without the extra warmup meshes. WebGPU may still
           // be compiling the first submission after render() returns.
@@ -4036,6 +4040,7 @@ function frame(now: number): void {
     const running = !pause.open && !document.hidden && !!inputFrame;
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
+    heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
     if (stepSound && !shut) audio.playFootstep(slideFloor, 0.81);
@@ -4333,6 +4338,18 @@ function frame(now: number): void {
   displayLab.syncReadout(now, smoothedFrameMs, lastRenderSnapshot.calls);
   // Do not clear the submitted play frame while waiting for the GPU.
   if (!renderWarmupReady) return;
+  heart.mount.present(
+    inWorld && !mapExpanded,
+    camera,
+    viewHeight,
+    povPost.curvature,
+    reflected,
+    playView.handMotion,
+    hurt,
+    lanternMul,
+    spill,
+    world.shotgunFlash,
+  );
   world.updateSight(simulationActive || crossing ? camera : null);
 
   povPost.render(renderer, scene, camera);
@@ -4374,6 +4391,7 @@ window.addEventListener("pagehide", (event) => {
   atmosphere.dispose();
   playRuntime.dispose();
   textureRegistry.clear();
+  heart.mount.dispose();
   povPost.dispose();
   lighting.dispose();
   playRendererHandle.dispose();

@@ -560,6 +560,11 @@ export class PovPostFx {
     this.enabled = value;
   }
 
+  get curvature(): number {
+    if (!this.enabled) return 0;
+    return this.material?.uniforms.uCurvature.value ?? this.tslUniforms!.uCurvature.value;
+  }
+
   isEnabled(): boolean {
     return this.enabled;
   }

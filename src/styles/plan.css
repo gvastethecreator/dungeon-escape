@@ -52,7 +52,6 @@
   & .play-vitals {
     left: 23px;
     bottom: 25px;
-    transform: scale(0.8);
   }
   & .inventory {
     right: 27px;
