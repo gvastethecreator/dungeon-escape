@@ -282,18 +282,29 @@ export function lightRoomPropTsl(
   const bounce = smoothstep(11.5, 16, positionView.length())
     .oneMinus()
     .mul(smoothstep(4.5, 10.5, positionView.length()).mul(3.2).add(1));
-  material.emissiveNode = materialEmissive.mul(reach).add(
-    pigment
-      .mul(
-        sky.mul(reach).add(
-          incident
-            .mul(bounce)
-            .mul(lift)
-            .mul(chest ? 0.86 : copy ? 0.37 : hanging ? 0.26 : 0.92),
-        ),
-      )
-      .mul(facing),
-  );
+  // Match the indirect chest relief at arm's length in lightRoomProp.
+  const depth = positionView.z.negate();
+  const relief = chest
+    ? smoothstep(0.2, 0.37, depth)
+        .mul(smoothstep(0.68, 1.57, depth).oneMinus())
+        .mul(3.8)
+        .add(1)
+    : 1;
+  material.emissiveNode = materialEmissive
+    .mul(reach)
+    .add(
+      pigment
+        .mul(
+          sky.mul(reach).add(
+            incident
+              .mul(bounce)
+              .mul(lift)
+              .mul(chest ? 0.86 : copy ? 0.37 : hanging ? 0.26 : 0.92),
+          ),
+        )
+        .mul(facing),
+    )
+    .mul(relief);
   return material;
 }
 registerTslBuilder(PROP_BOUNCE_ID, lightRoomPropTsl);

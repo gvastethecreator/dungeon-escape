@@ -325,9 +325,13 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const selected = world.update(0.016, player, false, false, false, towardChest);
       expect(selected.interactionPrompt).toBe("open-chest");
       const foot = new THREE.Vector3().copy(selected.interactionAnchor!);
-      expect(foot.y).toBeCloseTo(chestPosition.y);
+      expect(foot.y).toBeCloseTo(chestPosition.y + 0.24 * chest.root.scale.y);
       expect(foot.x).toBeGreaterThan(chestPosition.x);
-      expect(foot.distanceTo(chestPosition)).toBeLessThan(0.5);
+      expect(foot.z).toBeCloseTo(chestPosition.z);
+      const local = chest.root.worldToLocal(foot);
+      expect(
+        Math.max(Math.abs(local.x) / 0.62, Math.abs(local.z / chest.lid.position.z)),
+      ).toBeCloseTo(1);
       const opening = world.update(0.016, player, false, true, false, towardChest);
       expect(opening.gateDescent).toBe(false);
       expect(opening.interactionAnchor).toBeNull();

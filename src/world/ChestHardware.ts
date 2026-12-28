@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { BiomeDecorMaterial } from "./BiomeDecorMaterial";
+import type { DungeonMood } from "../systems/DungeonMood";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import type { ChestKit } from "./RoomPropFactory";
 import {
@@ -8,6 +10,24 @@ import {
   studGeometry,
   type PlacedGeometry,
 } from "./ObjectGeometryKit";
+
+/** Preserve the grime in the grain under a bright torch. Dust collects in the pitted metal. */
+export function weatherChest(
+  finish: BiomeDecorMaterial,
+  source: THREE.MeshStandardMaterial,
+  materials: DungeonMaterials,
+  mood: DungeonMood,
+) {
+  if (source === materials.wood) {
+    finish.color.multiply(new THREE.Color(0xb48767));
+    finish.normalScale.multiplyScalar(1.55);
+  } else if (source === materials.iron && mood.id !== "ancient") {
+    const dust = new THREE.Color(mood.dustColor);
+    finish.color.lerp(dust, 0.32).multiplyScalar(0.52);
+    finish.emissive.copy(dust).multiplyScalar(0.28);
+    finish.roughness = mood.id === "sunken" || mood.id === "fungal" ? 0.54 : 0.86;
+  }
+}
 
 // The Ancient lid is timber all the way to the lock. The forged one has a projecting collar.
 function pinZ(kit: ChestKit) {
@@ -77,9 +97,9 @@ export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
   const brass = objectMaterialVariant(materials.brass, "chest-hasp", (m) => {
     m.name = "Worn chest hasp";
     m.userData.chestHasp = true;
-    m.emissive.setHex(0xf5ae58);
+    m.emissive.setHex(0xe5ac63);
     m.emissiveMap = m.map;
-    m.emissiveIntensity = 0.59;
+    m.emissiveIntensity = 0.32;
   });
   for (const [parent, parts, material] of [
     [kit.root, straps, materials.iron],

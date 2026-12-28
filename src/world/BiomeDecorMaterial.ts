@@ -380,9 +380,12 @@ export function lightRoomProp(
         // Only light from a nearby source travels across the room.
         // Keep the unlit sky term and self-emission at their old range.
         float reach = 1.0 - smoothstep(${chest ? "6.0" : "4.5"}, 10.5, length(vViewPosition));
+        // The POV pass rolls off direct torch light at arm's length. Keep indirect grain visible.
+        ${chest ? "float relief = 1.0 + 3.8 * smoothstep(0.2,0.37,vViewPosition.z) * (1.0-smoothstep(0.68,1.57,vViewPosition.z));" : ""}
         totalEmissiveRadiance *= reach;
         float bounce = (1.0 - smoothstep(11.5,16.0,length(vViewPosition))) * (1.0+3.2*smoothstep(4.5,10.5,length(vViewPosition)));
-        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;`,
+        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;
+        ${chest ? "totalEmissiveRadiance *= relief;" : ""}`,
       );
   };
   material.customProgramCacheKey = () => key + (chest ? "-chest-bounce" : "-bounce");

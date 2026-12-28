@@ -98,7 +98,7 @@ import {
   type DungeonMaterials,
 } from "./MaterialLibrary";
 import { createDungeonDoor, doorwayPlacement } from "./DoorFactory";
-import { addChestHardware } from "./ChestHardware";
+import { addChestHardware, weatherChest } from "./ChestHardware";
 import { ChestSeatPlanner, clearChestLanes } from "./ChestPlacement";
 import { rotationToNearestDoor } from "./PropPlacement";
 import {
@@ -1515,6 +1515,7 @@ export class StaticDungeonScene {
         finish.normalScale.multiplyScalar(1.24);
         finish.roughness = Math.max(0.68, finish.roughness);
       }
+      if (chest) weatherChest(finish, source, this.materials, this.activeMood);
       if (source.userData.excavated) {
         finish.color.multiply(
           new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
@@ -2152,7 +2153,9 @@ export class StaticDungeonScene {
       clearChestLanes(
         dungeon,
         cell,
-        this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
+        this.runtimeBoundsScratch
+          .copy(this.runtimeChestTemplateBounds)
+          .applyMatrix4(kit.root.matrix),
       ),
       { x: cell.x, y: cell.y },
       this.activeMood.id === "ancient",
