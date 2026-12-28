@@ -122,7 +122,10 @@ export function attachEye(chest: ChestKit, seed = 0) {
   const watcher = chestEye(0.3, seed);
   const eye = watcher.root;
   const front = -2 * chest.lid.position.z;
-  eye.position.set(0, 0.095, front + 0.033);
+  // Seat the eye above the raised lock collar, following the curve of the lid.
+  const eyeY = 0.275;
+  const eyeZ = front - 0.044;
+  eye.position.set(0, eyeY, eyeZ);
   eye.rotation.x = -0.49;
   // The hand torch can reach the cornea at arm's length. Keep the gate's
   // materials intact while exposing the iris for that much shorter distance.
@@ -167,8 +170,8 @@ export function attachEye(chest: ChestKit, seed = 0) {
     // Counter the hinge so the watcher keeps sight of the player over the lid.
     followLid(openness: number) {
       eye.rotation.x = -0.49 + 1.87 * openness;
-      eye.position.y = 0.095 - 0.14 * openness;
-      eye.position.z = front + 0.033 + 0.105 * openness;
+      eye.position.y = THREE.MathUtils.lerp(eyeY, -0.045, openness);
+      eye.position.z = THREE.MathUtils.lerp(eyeZ, front + 0.138, openness);
     },
     reveal(show: boolean) {
       fangs.visible = lower.visible = show;
