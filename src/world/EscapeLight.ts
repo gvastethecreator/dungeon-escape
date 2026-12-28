@@ -7,7 +7,8 @@ import { gateRoute } from "./GatePassage";
 // Carry light along the same connected floor as the compass. A wall between
 // two nearby rooms can put their wave fronts several seconds apart.
 const smooth = THREE.MathUtils.smoothstep;
-const reach = 10;
+const upstream = 4;
+const reach = 10 + upstream;
 const cuts = 18;
 const sparks = 6;
 const spans = reach * (cuts * 2 + 12 + sparks);
@@ -15,6 +16,7 @@ const profile = [-1, -0.17, 0, 0.17, 1];
 
 export class EscapeLight {
   private readonly distance: Int32Array;
+  private readonly route: Int32Array;
   private readonly exit: number;
   private readonly surface: number;
   private readonly front: number;
@@ -56,6 +58,7 @@ export class EscapeLight {
     // The iron bars across the kiln stand 82 mm above the stone.
     this.surface = dungeon.options.biome === "molten" ? 0.09 : 0.042;
     this.distance = distances;
+    this.route = new Int32Array(distances.length).fill(-1);
     this.front = front.y * dungeon.width + front.x;
     this.exit = dungeon.exit.y * dungeon.width + dungeon.exit.x;
     this.arrival = new Float32Array(size * size);
@@ -69,6 +72,9 @@ export class EscapeLight {
       }
     const { mesh } = this;
     mesh.name = "Escape fissures";
+    // Water and ice blend at order 2 without writing depth. Composite the
+    // current above them, still depth-tested against pillars and solid rims.
+    mesh.renderOrder = 3;
     mesh.userData.warmupVariant = "escape-fissures";
     mesh.frustumCulled = false;
     mesh.raycast = () => {};
@@ -179,6 +185,7 @@ export class EscapeLight {
     }
 
     if (cell !== this.cell) this.trace(cell);
+    const depthAtEye = this.viewerDepth(viewer);
     const fade = smooth(time - this.start, 0, calm ? 0.01 : 0.38);
     // A single travelling air light accompanies the first surge only.
     // Subsequent pulses use the continuous floor grid, never a nearest-wave switch.
@@ -191,11 +198,13 @@ export class EscapeLight {
       const width = this.thread[i]!;
       const first = i * 10;
       for (let end = 0; end < 2; end++) {
-        const wave = gateCurrent((dist - end / cuts) * this.tile, flow);
+        const depth = dist - end / cuts;
+        const tail = this.taper(depth, depthAtEye);
+        const wave = gateCurrent(depth * this.tile, flow);
         const strength =
-          fade * width * (1 + 0.57 * near) * (0.32 + 0.43 * pulse + 2.85 * wave + front);
+          fade * tail * width * (1 + 0.57 * near) * (0.32 + 0.43 * pulse + 2.85 * wave + front);
         const j = first + 5 * end;
-        const halo = strength * (0.16 + 0.22 * wave);
+        const halo = strength * tail * tail * (0.16 + 0.22 * wave);
         this.color.setXYZ(j + 1, halo * r, halo * g, halo * b);
         this.color.setXYZ(j + 3, halo * r, halo * g, halo * b);
         const core = strength * (0.91 + 0.37 * wave);
@@ -205,7 +214,7 @@ export class EscapeLight {
           viewer.x - this.position.getX(j + 2),
           viewer.z - this.position.getZ(j + 2),
         );
-        const flash = front * fade;
+        const flash = front * fade * tail;
         const cost = distance + 4 * (1 - flash);
         if (cost < nearest && flash > 0) {
           nearest = cost;
@@ -215,14 +224,20 @@ export class EscapeLight {
         }
       }
     }
-    const tails = calm ? 0 : this.motes(flow, fade, pulse, viewer);
+    const tails = calm ? 0 : this.motes(flow, fade, pulse, viewer, depthAtEye);
     this.mesh.geometry.setDrawRange(0, (this.count + tails) * 24);
     this.color.needsUpdate = true;
   }
 
   // Each ember follows the actual fracture through corners. Use the same
   // prewarmed draw as the floor, with a raised centre and transparent wings.
-  private motes(flow: number, fade: number, pulse: number, viewer: THREE.Vector3Like) {
+  private motes(
+    flow: number,
+    fade: number,
+    pulse: number,
+    viewer: THREE.Vector3Like,
+    depthAtEye: number,
+  ) {
     if (!this.length) return 0;
     const { position: p, color: c, tint } = this;
     const start = this.along[this.spine[0]!]! * this.tile;
@@ -250,7 +265,7 @@ export class EscapeLight {
         (1.1 + 1.6 * pulse + lift) *
         (1.7 - lane * 0.25) *
         smooth(at - end, 0, 0.45) *
-        smooth(start - at, 0, 0.42);
+        this.taper(at / this.tile, depthAtEye);
       // Fold the strip into a small diamond fan facing the player.
       const size = radius / Math.max(0.01, Math.hypot(viewer.x - x, viewer.z - z));
       const dx = size * (viewer.z - z),
@@ -274,36 +289,75 @@ export class EscapeLight {
     return count;
   }
 
+  // Interpolate the same distance field between cell centres. Ignore walls,
+  // so the tail follows the viewer continuously even at a right-angle turn.
+  private viewerDepth(viewer: THREE.Vector3Like) {
+    const { width, height } = this.dungeon;
+    const x = viewer.x / this.tile + (width - 1) / 2;
+    const z = viewer.z / this.tile + (height - 1) / 2;
+    const col = Math.floor(x),
+      row = Math.floor(z);
+    let weight = 0,
+      sum = 0;
+    for (let i = 0; i < 4; i++) {
+      const u = col + (i & 1),
+        v = row + (i >> 1);
+      const cell = u + v * width;
+      const depth = cell === this.exit ? 0 : this.distance[cell]! + 1;
+      if (depth <= 0 && cell !== this.exit) continue;
+      const w = (1 - Math.abs(x - u)) * (1 - Math.abs(z - v));
+      sum += w * depth;
+      weight += w;
+    }
+    return weight ? sum / weight : 0;
+  }
+
+  private taper(depth: number, eye: number) {
+    // Let the halo die before the core. Even a short dead end fades to a point.
+    return (1 - smooth(depth - eye, 1.45, upstream - 1)) * smooth(this.along[0]! - depth, 0, 0.62);
+  }
+
+  // Cache one connected cell per distance, preserving the selected fork when
+  // walking back over equal-length alternatives. Extend straight when possible.
+  private neighbor(cell: number, depth: number, straight: number) {
+    const width = this.dungeon.width;
+    const saved = this.route[depth]!;
+    const delta = Math.abs(saved - cell);
+    if (saved >= 0 && (delta === 1 || delta === width)) return saved;
+    const d = this.distance;
+    if (d[straight] === depth) return straight;
+    if (d[cell - 1] === depth) return cell - 1;
+    if (d[cell + 1] === depth) return cell + 1;
+    if (d[cell - width] === depth) return cell - width;
+    if (d[cell + width] === depth) return cell + width;
+    return -1;
+  }
+
   // Deterministic fractures remain rooted in the same stones as the camera moves.
   private trace(cell: number) {
-    const last = this.cell;
     this.cell = cell;
-    if (
-      last >= 0 &&
-      this.distance[last] === this.distance[cell]! + 1 &&
-      (Math.abs(cell - last) === 1 || Math.abs(cell - last) === this.dungeon.width)
-    )
-      cell = last;
     this.length = 0;
     this.count = 0;
     const d = this.distance;
     const { width, height } = this.dungeon;
+    const depth = d[cell]!;
+    if (depth < 0) return;
+    this.route[depth] = cell;
+    let toward = depth === 0 ? this.exit : this.neighbor(cell, depth - 1, -1);
+    for (let i = 1; i <= upstream; i++) {
+      const back = this.neighbor(cell, depth + i, 2 * cell - toward);
+      if (back < 0) break;
+      this.route[depth + i] = back;
+      toward = cell;
+      cell = back;
+    }
     let previous = -1,
       vein = -1;
-    for (let n = 0; n < reach && cell !== this.exit && d[cell]! >= 0; n++) {
+    for (let n = 0; n < reach && cell !== this.exit; n++) {
       const left = d[cell]! - 1;
-      const next =
-        n === 0 && cell !== this.cell
-          ? this.cell
-          : left < 0
-            ? this.exit
-            : d[cell - 1] === left
-              ? cell - 1
-              : d[cell + 1] === left
-                ? cell + 1
-                : d[cell - width] === left
-                  ? cell - width
-                  : cell + width;
+      const next = left < 0 ? this.exit : this.neighbor(cell, left, -1);
+      if (next < 0) break;
+      if (left >= 0) this.route[left] = next;
       const x = ((cell % width) + 0.5 - width / 2) * this.tile;
       const z = (Math.floor(cell / width) + 0.5 - height / 2) * this.tile;
       const dx = (next % width) - (cell % width);
@@ -385,7 +439,8 @@ export class EscapeLight {
   ) {
     const dx = tx - x,
       dz = tz - z;
-    const scale = width / Math.hypot(dx, dz);
+    const tip = this.count ? smooth(this.along[0]! - distance, 0, 0.55) : 0;
+    const scale = (width * tip) / Math.hypot(dx, dz);
     const start = this.count * 10;
     this.thread[this.count] = strength;
     this.along[this.count++] = distance;
