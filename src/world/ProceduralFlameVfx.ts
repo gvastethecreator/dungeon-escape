@@ -393,6 +393,16 @@ export function isNoiseFlameMaterial(material: THREE.Material): material is Nois
   return material.userData.noiseFlame === true && noiseFlameHandles(material) !== null;
 }
 
+// Fire cards do not write depth. Keep normal RGB blending and record the
+// uncovered background in alpha so a distant wall cannot black out a near flame.
+export function preserveFlameCoverage(layer: THREE.Material): void {
+  layer.blending = THREE.CustomBlending;
+  layer.blendSrc = THREE.SrcAlphaFactor;
+  layer.blendDst = THREE.OneMinusSrcAlphaFactor;
+  layer.blendSrcAlpha = THREE.ZeroFactor;
+  layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+}
+
 export function setNoiseFlameMoodPalette(
   material: THREE.Material,
   outer: THREE.Color,

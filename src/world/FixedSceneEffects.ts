@@ -343,7 +343,7 @@ export class FixedSceneEffects {
     }
     // A jamb can obscure the socket while leaving the flame in view.
     // Depth-test the fire itself. Scheduled sight rays only govern light.
-    const fxFactor = lod.lightFactor * (1 - THREE.MathUtils.smoothstep(distance, 7, 13));
+    const fxFactor = lod.lightFactor * (1 - THREE.MathUtils.smoothstep(distance, 8.5, 13));
     const showFlame = fxFactor > 0;
     effect.flame.visible = showFlame;
     for (const detail of effect.flameDetails) detail.visible = showFlame;

@@ -11,6 +11,7 @@ import {
 import {
   isNoiseFlameMaterial,
   noiseFlameHandles,
+  preserveFlameCoverage,
   setNoiseFlameLean,
   setNoiseFlameMoodPalette,
   setNoiseFlameWind,
@@ -110,15 +111,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
-  // Keep the normal RGB blend. The scene target's alpha records how much
-  // opaque scenery remains behind the transparent flame for the exposure pass.
   const flameMaterial = assembly.flame.material;
   for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
-    layer.blending = THREE.CustomBlending;
-    layer.blendSrc = THREE.SrcAlphaFactor;
-    layer.blendDst = THREE.OneMinusSrcAlphaFactor;
-    layer.blendSrcAlpha = THREE.ZeroFactor;
-    layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    preserveFlameCoverage(layer);
   }
   // The viewmodel origin is the palm centre on the bound shaft, +Y toward the fire.
   assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);

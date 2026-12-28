@@ -211,12 +211,12 @@ const trace = /* glsl */ `
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
   float opacity = 0.28*extinction;
   // Fade the room by radial distance, including the corners of wide views.
-  // The held flame marks its coverage in target alpha. Its background depth
+  // Each flame marks its coverage in target alpha. Its background depth
   // belongs to the wall, so keep the hand glow outside the extinction term.
   float range = depth*reach;
   float horizon = 1.0-smoothstep(6.0,13.5,range);
   horizon *= 0.54+0.46*horizon;
-  float opaque = smoothstep(0.0,0.96,coverage);
+  float opaque = smoothstep(0.45,0.99,coverage);
   float visible = smoothstep(.42,1.1,depth)*(1.0-smoothstep(.38,1.34,peak));
   float fire = clamp(flame.w,0.0,1.0)*(1.0-smoothstep(3.5,8.9,range));
   float pool = max(fire,smoothstep(.008,.155,value));

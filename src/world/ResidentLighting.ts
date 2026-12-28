@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { tintAuthoredLightVfxColor } from "./AuthoredLightVfxTint";
-import { isNoiseFlameMaterial, setNoiseFlameMoodPalette } from "./ProceduralFlameVfx";
+import {
+  isNoiseFlameMaterial,
+  preserveFlameCoverage,
+  setNoiseFlameMoodPalette,
+} from "./ProceduralFlameVfx";
 import { createTorchMaterial, shadeTorch } from "./TorchModel";
 import type { DungeonMood } from "../systems/DungeonMood";
 import type { StaticFireEffect } from "./StaticDungeonScene";
@@ -58,6 +62,7 @@ export function tintResidentLights(
         if (tintedFlameMaterials.has(material)) continue;
         tintedFlameMaterials.add(material);
         if (isNoiseFlameMaterial(material)) {
+          preserveFlameCoverage(material);
           setNoiseFlameMoodPalette(material, lantern, core);
           continue;
         }
