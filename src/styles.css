@@ -2109,24 +2109,18 @@ body {
 }
 .play-vitals {
   position: absolute;
-  bottom: -5px;
+  bottom: 0;
   left: 0;
-  width: 88px;
-  height: 124px;
+  width: 80px;
+  height: 88px;
+  object-fit: cover;
+  object-position: top;
   image-rendering: pixelated;
   opacity: 0.93;
-  transform: scale(0.84);
-  transform-origin: bottom left;
-  filter: drop-shadow(0 2px 4px #000);
-  transition:
-    opacity 180ms,
-    transform 200ms;
 }
 .in-danger .play-vitals,
-.play-vitals:is(.recent, .is-low),
-.play-hud:has(.is-expanded) .play-vitals {
+.play-vitals:is(.recent, .is-low) {
   opacity: 1;
-  transform: none;
 }
 .play-vitals[data-damage-kind="fire"].recent {
   filter: drop-shadow(0 0 4px #a44226);

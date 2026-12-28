@@ -10,16 +10,24 @@ const mark: Record<Contact | "ice", number> = {
   spikes: 3,
   frost: 4,
   ice: 4,
-  bite: 10,
-  bruise: 11,
-  ghost: 12,
-  slime: 13,
+  bite: 5,
+  bruise: 6,
+  ghost: 7,
+  slime: 8,
 };
 
 function injury(hp: number) {
   if (hp < CRITICAL_HEALTH_THRESHOLD) return 3;
   if (hp <= 45) return 2;
   return hp < 100 ? 1 : 0;
+}
+
+// The first tear, deep split and failing beat start on distinct atlas frames.
+function drainage(hp: number) {
+  if (!hp) return 13;
+  if (hp < CRITICAL_HEALTH_THRESHOLD) return 12;
+  if (hp <= 45) return 8 + Math.floor((45 - hp) / 11);
+  return Math.ceil((100 - hp) / 8);
 }
 
 function spike(t: number, at: number, width: number) {
@@ -75,7 +83,7 @@ export class Heart {
       this.healing = this.stress = 0;
       this.hitAge = 10;
     } else if (value > this.health) {
-      this.healFrom = injury(this.health);
+      this.healFrom = drainage(this.health);
       this.healing = 1;
       this.hitAge = 10;
       this.next = 0.76;
@@ -124,93 +132,54 @@ export class Heart {
     this.draw(reduce, this.health ? bindings(world) : 0);
   }
 
-  // Four injury rows, each with rest, seven contractions and two recoil poses.
-  // Row 4 holds three in-betweens per wound and the still, bloodless heart.
+  // Each pair of chambers shares a row, with four hand-drawn beat poses.
+  // The last two columns hold armour, thorns, stitches and contact wounds.
   private draw(reduce: boolean, effects: number) {
     if (!this.sheet.naturalWidth) return;
-    const stage = injury(this.health);
-    const dead = this.health === 0;
     const t = this.age;
     const heal = this.healing;
-    const closing = reduce ? 0 : Math.round((this.healFrom - stage) * 4 * heal);
-    const collapse = dead ? (reduce ? 1 : Math.min(1, Math.max(0, (t - 0.22) / 0.48))) : 0;
-    const kick = spike(t, 0.078, 0.085) + (dead ? 0 : 0.61 * spike(t, 0.254, 0.096));
-    let pose = Math.round(7 * this.strength * kick);
-    if (!pose && !dead && t > 0.34) pose = t < 0.46 && this.strength > 0.55 ? 9 : t < 0.72 ? 8 : 0;
-    if (reduce || closing || collapse) pose = 0;
-    const markAge = this.hitAge;
-    const marked = markAge < (dead ? 0.54 : 1.25);
-    const moving = heal > 0 || (marked && !reduce) || (collapse > 0 && collapse < 1);
-    const id = pose + effects * 10 + (marked ? 80 : 0) + (collapse === 1 ? 160 : 0);
-    if (!moving && id === this.painted) return;
-    this.painted = moving ? -1 : id;
-
+    const dead = !this.health;
+    const kick = spike(t, 0.078, 0.094) + 0.72 * spike(t, 0.254, 0.096);
+    const squeeze = (1 + this.strength * 1.45) * kick;
+    const pose =
+      reduce || dead || heal
+        ? 0
+        : squeeze > 1.45
+          ? 2
+          : squeeze > 0.51
+            ? 1
+            : t > 0.34 && t < 0.46 && this.strength > 0.55
+              ? 3
+              : 0;
+    const target = drainage(this.health);
+    const frame = reduce ? target : target + Math.round((this.healFrom - target) * heal);
+    const wound = this.hitAge < 1.05 && !dead ? this.wound + 1 : 0;
+    const stitch = heal ? (reduce ? 40 : Math.min(40, Math.round(10 + (1 - heal) * 48))) : 0;
+    const id = pose | (frame << 2) | (effects << 6) | (wound << 9) | (stitch << 13);
+    if (id === this.painted) return;
+    this.painted = id;
     const c = this.ctx;
-    c.clearRect(0, 0, 88, 124);
-    if (effects & RELIC) this.layer(pose > 1 && pose < 8 ? 7 : 6);
-    const frame = stage * 4 + closing;
-    if (collapse < 1) {
-      c.globalAlpha = 1 - collapse;
-      const row = Math.floor(frame / 4);
-      if (frame % 4) this.tile(frame - row - 1, 4);
-      else this.tile(pose, row);
-    }
-    if (collapse) {
-      c.globalAlpha = collapse;
-      this.tile(9, 4);
-      c.globalAlpha = 1;
-    }
-    if (effects & PHOENIX) this.layer(9);
-    if (effects & CURSE) this.layer(5);
-    if (marked && collapse < 1) {
-      c.globalAlpha = reduce ? 1 : Math.min(1, (1.25 - markAge) * 1.8, 1 - collapse);
-      this.layer(this.wound);
-      if (
-        !reduce &&
-        (this.wound === mark.claw || this.wound === mark.bite || this.wound === mark.spikes)
-      )
-        this.spatter(markAge);
-      c.globalAlpha = 1;
-    }
-    if (heal) {
-      // The seams close one stitch at a time, starting at the torn edge.
-      const width = reduce ? 88 : Math.min(88, Math.round(19 + (1 - heal) * 104));
-      const top = this.healFrom === 3 ? 30 : 41;
-      const bottom = this.healFrom >= 2 ? 88 : 72;
-      c.globalAlpha = Math.min(1, heal * 3);
-      c.drawImage(this.sheet, 8 * 88, 500 + top, width, bottom - top, 0, top, width, bottom - top);
-      c.globalAlpha = 1;
-    }
-    this.digits();
+    c.clearRect(0, 0, 40, 76);
+    c.drawImage(this.sheet, 0, 308, 40, 76, 0, 0, 40, 76);
+    c.drawImage(this.sheet, ((frame % 2) * 4 + pose) * 40, (frame >> 1) * 44, 40, 44, 0, 0, 40, 44);
+    if (effects & RELIC) this.layer(0);
+    if (effects & PHOENIX) this.layer(1);
+    if (effects & CURSE) this.layer(3);
+    if (wound) this.layer(wound + 3);
+    if (stitch) this.layer(2, stitch);
   }
 
-  private spatter(age: number) {
-    for (let i = 0; i < 4; i++) {
-      const t = (age - 0.035 * i) * 2;
-      if (t < 0 || t >= 1) continue;
-      const x = i % 2 ? 50 + t * (28 + i) : 27 - t * (25 - i);
-      const y = 55 + 51 * t * t - (i * 7 + 7) * t;
-      this.ctx.drawImage(this.sheet, 188, 700, 7, 10, Math.round(x), Math.round(y), 7 - i, 10 - i);
-    }
-  }
-
-  private tile(column: number, row: number) {
-    this.ctx.drawImage(this.sheet, column * 88, row * 100, 88, 100, 0, 0, 88, 100);
-  }
-
-  private layer(index: number) {
-    this.tile(index % 10, index < 10 ? 5 : 6);
-  }
-
-  private digits() {
-    const c = this.ctx;
-    c.drawImage(this.sheet, 0, 700, 88, 24, 0, 100, 88, 24);
-    let n = Math.ceil(this.health);
-    let x = n === 100 ? 51 : n >= 10 ? 45 : 39;
-    do {
-      c.drawImage(this.sheet, 88 + (n % 10) * 10, 700, 10, 14, x, 104, 10, 14);
-      x -= 12;
-      n = Math.floor(n / 10);
-    } while (n);
+  private layer(index: number, width = 40) {
+    this.ctx.drawImage(
+      this.sheet,
+      (8 + (index % 2)) * 40,
+      (index >> 1) * 44,
+      width,
+      44,
+      0,
+      0,
+      width,
+      44,
+    );
   }
 }
