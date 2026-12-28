@@ -53,6 +53,7 @@ export class ItemMotion {
   private readonly pending: Take[] = [];
   private readonly seen = new Set<string>();
   private age = 0;
+  private urgency = 0;
   private holdEnd = 0;
   private body?: THREE.Object3D;
   private readonly origin = new THREE.Vector3();
@@ -107,11 +108,14 @@ export class ItemMotion {
       fire.root.localToWorld(body.position);
       body.scale.copy(fire.root.scale);
     }
+    this.age = 0;
+    this.announced = false;
+    const kind = p?.kind ?? "hand-torch";
+    this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
+    this.holdEnd = this.full ? PACE.pickupHold : 0;
+    this.seen.add(kind);
     if (p?.keySignal) {
-      this.age = 0;
-      this.full = true;
-      this.announced = false;
-      this.seen.add(p.kind);
+      this.urgency = take.brief ? 1 : 0;
       return;
     }
     const lantern = fire && fire.flame.position.z < 0.5;
@@ -134,13 +138,7 @@ export class ItemMotion {
       const spill = p.object.getObjectByName("Shotgun amber spill");
       if (spill) spill.visible = false;
     }
-    this.age = 0;
     this.look.copy(look);
-    this.announced = false;
-    const kind = p?.kind ?? "hand-torch";
-    this.full = !!take.chest || kind === "shotgun" || !this.seen.has(kind);
-    this.holdEnd = this.full ? PACE.pickupHold : 0;
-    this.seen.add(kind);
   }
   step(
     delta: number,
@@ -177,12 +175,10 @@ export class ItemMotion {
       take.shown = true;
       this.announced = true;
     }
-    const finish = key
-      ? settle
-        ? 1
-        : t / PACE.keyFlight
-      : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
+    // One second for a key, independent of the pickup dwell used to pace enemy waves.
+    const finish = settle ? 1 : key ? t : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
     if (key) {
+      if (take.brief) this.urgency = Math.min(1, this.urgency + delta * 7);
       this.hands = flyKey(
         p,
         finish,
@@ -192,7 +188,7 @@ export class ItemMotion {
         this.fov,
         gate,
         rank,
-        take.brief,
+        this.urgency,
         reduced,
       );
       if (finish < 1) return;

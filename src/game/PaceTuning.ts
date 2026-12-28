@@ -5,7 +5,6 @@
 export const PACE = {
   moveSpeed: 5.1,
   sprintMultiplier: 1.46,
-  keyFlight: 1,
   pickupHold: 1.22,
   pickupFinish: 0.3,
   gateOpen: 2.58,

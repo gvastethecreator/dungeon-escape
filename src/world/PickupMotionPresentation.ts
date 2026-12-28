@@ -8,6 +8,7 @@ export const TURN = Math.PI / 24;
 export interface PickupMotionFrame {
   player: THREE.Vector3Like;
   elapsed: number;
+  delta: number;
   reduced?: boolean;
 }
 export function pickupBody(p: StaticPickupActor) {
@@ -28,6 +29,7 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       pickup.shotgunSignal)
   )
     ensurePickupMaterialOwnership(pickup.object);
+  const first = pickup.pose === undefined;
   pickup.pose = pose;
   const angle = (pose + body.id * 19) * TURN;
   const lift = frame.reduced ? 0 : Math.sin(angle * 2) * 0.04;
@@ -36,7 +38,11 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     flat || frame.reduced || pickup.keySignal
       ? Math.atan2(frame.player.x - obj.position.x, frame.player.z - obj.position.z)
       : angle;
-  body.rotation.y = pickup.keySignal ? yaw + 0.16 : flat || frame.reduced ? yaw : angle;
+  if (pickup.keySignal) {
+    const turn = yaw + 0.16 - body.rotation.y;
+    const follow = first || frame.reduced ? 1 : 1 - Math.exp(-frame.delta * 12);
+    body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * follow;
+  } else body.rotation.y = flat || frame.reduced ? yaw : angle;
   body.position.y = pickup.keySignal
     ? 1.39
     : (body === obj ? pickup.baseY : 0) + lift / (body === obj ? 1 : obj.scale.y);
@@ -54,6 +60,7 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       9,
     );
     key.finish.emissiveIntensity = 1.85 + 6 * far;
+    key.restYaw = body.rotation.y;
     if (key.lens) key.lens.position.x = 9 * Math.sin(yaw - body.rotation.y);
   }
   if (pickup.timeFreezeSignal) {

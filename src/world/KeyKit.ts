@@ -43,6 +43,7 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
     root,
     plinth,
     keyAssembly,
+    restYaw: 0,
     light,
     glow,
     crown,

@@ -171,16 +171,46 @@ export function createGate(
   leaf.add(grid, seal, locks, bolts, eye.root);
   // Keep the four turning key silhouettes in one dynamic draw.
   const parts: THREE.BufferGeometry[] = [];
+  const stones: number[] = [];
+  const enamel = new THREE.Color(lightColor);
   for (let i = 0; i < 4; i++) {
-    const bow = new THREE.TorusGeometry(0.135, 0.038, 4, [6, 4, 10, 8][i]!).rotateY(0.74);
-    if (i === 2) bow.scale(1, 0.65, 1.3);
-    const key = [
-      bow,
-      box(0.052, 0.052, 0.37, 0, 0, -0.29),
-      box(0.06, 0.126, 0.077, 0, -0.06, -0.405),
+    const bow = new THREE.TorusGeometry(0.136, 0.036, 4, [6, 4, 10, 8][i]!);
+    const rim = bow.getAttribute("position");
+    for (let j = 0; j < rim.count; j++) {
+      const x = rim.getX(j),
+        y = rim.getY(j);
+      if (i === 0) rim.setX(j, x * (y < 0 ? 0.68 : 1));
+      if (i === 2) rim.setY(j, y * (0.62 - 0.9 * Math.abs(x)));
+      if (i === 3) rim.setY(j, y * 0.56);
+    }
+    bow.rotateY(0.39).computeVertexNormals();
+    const key: THREE.BufferGeometry[] = [
+      bow.toNonIndexed(),
+      box(0.056, 0.056, 0.43, 0, 0, -0.208).toNonIndexed(),
+      box(0.06, 0.126, 0.077, 0, -0.06, -0.398).toNonIndexed(),
     ];
-    if (i === 0) for (const y of [-0.11, 0.11]) key.push(box(0.106, 0.089, 0.09, 0, y, 0));
-    if (i === 3) for (const z of [-0.081, 0, 0.081]) key.push(box(0.046, 0.146, 0.04, 0, 0.146, z));
+    bow.dispose();
+    // The crown's outer points flank its taller, lozenge-cut centre.
+    if (i === 3)
+      for (const s of [-1, 1]) {
+        key.push(
+          new THREE.ConeGeometry(0.043, 0.123, 3)
+            .rotateZ(-s * 0.32)
+            .translate(s * 0.112, 0.107, -s * 0.044)
+            .toNonIndexed(),
+        );
+      }
+    stones.push(key.reduce((n, g) => n + g.getAttribute("position").count, 0));
+    function gem(x: number, y: number, w: number, h: number) {
+      key.push(new THREE.OctahedronGeometry(1).scale(w, h, 0.055).translate(x, y, 0.026));
+    }
+    if (i === 0) for (const s of [-1, 1]) gem(s * 0.055, 0.025, 0.054, 0.061);
+    if (i === 1) gem(0, 0, 0.062, 0.137);
+    if (i === 2) gem(0, 0, 0.04, 0.098);
+    if (i === 3) {
+      gem(0, 0, 0.103, 0.069);
+      gem(0, 0.143, 0.045, 0.083);
+    }
     parts.push(mergeGeometries(key));
     for (const g of key) g.dispose();
   }
@@ -188,7 +218,7 @@ export function createGate(
   const metal = m.iron.clone();
   metal.userData.sharedDungeonMaterial = false;
   metal.vertexColors = true;
-  metal.emissive.set(0);
+  metal.emissive.set(0x43210a);
   const mechanism = batch(parts, metal);
   mechanism.name = "Turning keys";
   const geo = mechanism.geometry;
@@ -212,22 +242,34 @@ export function createGate(
     for (let i = 0; i < 4; i++) {
       const side = i % 2 ? 1 : -1;
       const age = t - i * 0.31;
-      const turn = (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5;
+      const seat = seated[i]!;
+      const twist = calm ? 0 : (1 - ease(seat, 0.14, 0.75)) * 0.83;
+      const turn = (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5 - twist;
       const c = Math.cos(turn),
         s = Math.sin(turn);
       // Each bow stays in its own lock, regardless of pickup order. The
       // staggered turns still follow the bolt sounds when the set is complete.
-      const seat = seated[i]!;
-      const scale = ease(seat, 0, 0.38);
+      const scale = ease(seat, 0, 0.32);
       const x = side * 0.54,
         y = i < 2 ? 2.02 : 1.1;
-      const z = 0.54 + 0.58 * (1 - ease(seat, 0, 0.82));
-      const pulse = calm ? 0 : Math.max(0, 1 - Math.abs(age - 0.31) * 6);
+      const z =
+        0.54 + 0.91 * (1 - ease(seat, 0, 0.7)) + 0.036 * Math.sin(Math.PI * ease(seat, 0.7, 1));
+      const pulse = calm
+        ? 0
+        : Math.max(0, 1 - Math.abs(age - 0.31) * 6, 1 - Math.abs(seat - 0.72) * 4);
       mount.makeRotationZ(side < 0 ? Math.PI : 0);
       mount.setPosition(x - side * 0.14 * ease(age, 0.28, 0.5), y, 0.165);
       bolts.setMatrixAt(i, mount);
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
-        colors.setXYZ(j, 10 + pulse * 36, 5.6 + pulse * 18, 1.8 + pulse * 5);
+        const glint = 1 + 0.45 * facing.getY(j) - 0.25 * facing.getX(j) + pulse * 1.8;
+        if (j >= offsets[i]! + stones[i]!)
+          colors.setXYZ(
+            j,
+            (18 * enamel.r + 2) * glint,
+            (18 * enamel.g + 2) * glint,
+            (18 * enamel.b + 2) * glint,
+          );
+        else colors.setXYZ(j, 12 * glint, 6.7 * glint, 2.1 * glint);
         v.fromBufferAttribute(original, j);
         positions.setXYZ(
           j,
@@ -270,7 +312,7 @@ export function updateGate(
     const last = seated[i]!;
     seated[i] = found ? (calm ? 1 : Math.min(1, last + dt * 4)) : 0;
     if (last !== seated[i]) changed = true;
-    charge += ease(seated[i]!, 0, 1);
+    charge += ease(seated[i]!, 0.58, 1);
   }
   if (t === data.travel && !changed) return;
   data.keyCharge = charge;

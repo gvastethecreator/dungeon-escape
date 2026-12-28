@@ -20,5 +20,5 @@ export function fastEscapeSeconds(dungeon: DungeonData, keys: GridCell[], tileSi
     }
     return best;
   }
-  return remaining(dungeon.distances, 0) + keys.length * PACE.keyFlight;
+  return remaining(dungeon.distances, 0) + keys.length * (PACE.pickupHold + PACE.pickupFinish);
 }

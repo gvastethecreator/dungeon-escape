@@ -27,7 +27,7 @@ export function flyKey(
   fov: number,
   gate: T.Vector3Like,
   rank: number,
-  urgent: boolean,
+  urgency: number,
   reduced: boolean,
 ) {
   const key = p.keySignal!;
@@ -54,7 +54,7 @@ export function flyKey(
   side.set(-forward.z, 0, forward.x).normalize();
   up.crossVectors(side, forward);
   const half = Math.tan((fov * Math.PI) / 360);
-  const extension = urgent ? 0.71 : 0.47;
+  const extension = 0.47 + urgency * 0.24;
   const rise = reduced
     ? -0.16
     : -0.2 + 0.18 * Math.sin(Math.PI * smooth(t, 0.18, 0.54)) + 0.34 * cast;
@@ -94,7 +94,7 @@ export function flyKey(
   euler.set(pitch, yaw, 0, "YXZ");
   rotation.setFromEuler(euler);
   if (!reduced) {
-    euler.set(0, Math.atan2(eye.x, eye.z) + 0.16, 0);
+    euler.set(0, key.restYaw, 0);
     from.setFromEuler(euler);
     rotation.slerp(from, 1 - draw);
   }
@@ -108,7 +108,7 @@ export function flyKey(
       body.quaternion.slerp(rotation.setFromEuler(euler), cast);
     }
   }
-  const height = urgent ? 0.235 : 0.32 + 0.014 * rank;
+  const height = T.MathUtils.lerp(0.32 + 0.014 * rank, 0.235, urgency);
   const scale = (depth * half * height * 2) / 0.84;
   body.scale.setScalar(
     T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, arrival) *

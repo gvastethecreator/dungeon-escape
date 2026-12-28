@@ -428,6 +428,7 @@ export class DungeonWorld {
     reduced: false,
     player: new THREE.Vector3(),
     elapsed: 0,
+    delta: 0,
   };
   private dungeon: DungeonData | null = null;
   private readonly emptyMinimapFeatures: MinimapFeatures = {
@@ -1439,6 +1440,7 @@ export class DungeonWorld {
     this.pickupMotionFrame.player = player;
     this.pickupMotionFrame.reduced = this.reducedMotion;
     this.pickupMotionFrame.elapsed = this.elapsed;
+    this.pickupMotionFrame.delta = delta;
     const pickupMotionFrame = this.pickupMotionFrame;
     if (activeFloorRuntime) {
       for (const pickup of activeFloorRuntime.pickups) {
