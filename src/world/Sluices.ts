@@ -3,10 +3,12 @@ import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
 
-const oak = 0xf3bb7c,
-  wet = 0x826c51,
-  band = 0x494744,
-  bolt = 0xf2d394;
+import { sunkenArches } from "./SunkenArches";
+
+const oak = 0xd79567,
+  wet = 0x945f42,
+  band = 0x758490,
+  bolt = 0xffd5a9;
 
 export function sluices(
   v: ColdVault,
@@ -20,10 +22,10 @@ export function sluices(
     for (let i = 0; i < color.count; i++) {
       const ny = normal.getY(i);
       const edge = 4 * ny * ny * (1 - ny * ny);
-      const bounce = (2.85 - ny * 0.93 + edge * 3.25) * (color.getZ(i) > 0.41 ? 2 : 1);
+      const bounce = (3.25 - ny * 0.93 + edge * 8.6) * (color.getZ(i) > 0.41 ? 2 : 1);
       color.setXYZ(
         i,
-        color.getX(i) * bounce * 1.22,
+        color.getX(i) * bounce * 2.15,
         color.getY(i) * bounce,
         color.getZ(i) * bounce,
       );
@@ -67,6 +69,30 @@ export function sluices(
   function pin(x: number, y: number, z: number, r = 0.058, d = 0.052, tint = bolt) {
     v.piece(stud, tint, x, y - r, z, r, r, d);
   }
+  const frond = new THREE.ConeGeometry(1, 1, 4).rotateZ(Math.PI).translate(0, 0.5, 0);
+  frond.computeBoundingBox();
+  function weed(x: number, y: number, z: number, width: number, height: number, seed: number) {
+    const count = Math.ceil(width * 25);
+    for (let i = 0; i < count; i++) {
+      const f = i / count;
+      const h = height * (0.2 + 0.8 * Math.sin(i * 5.9 + seed) ** 4);
+      const r = 0.021 + 0.016 * Math.sin(i * 3.7 + seed);
+      v.piece(
+        frond,
+        i % 3 ? 0xc6bd38 : 0x748634,
+        x + width * (f - 0.5),
+        y - h,
+        z,
+        r,
+        h,
+        r,
+        0.06 * Math.sin(i),
+      );
+    }
+  }
+  sunkenArches(v);
+  const link = new THREE.TorusGeometry(0.052, 0.012, 5, 10).translate(0, 0.07, 0);
+  link.computeBoundingBox();
   v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
@@ -89,20 +115,64 @@ export function sluices(
       }
     }
     for (const s of [-1, 1]) {
-      const x = s * (half + 0.16);
-      timber(x, 3.46, 0.081, 0.29, 1.97, 0.36, wet);
-      timber(x, top, 0.18, 0.33, 0.43, 0.32, band);
-      timber(x - s * 0.33, top - 0.34, 0.15, 0.162, 0.98, 0.17, oak, s * 0.84);
-      pin(x, top, 0.35, 0.093);
+      const x = s * (half - 0.036);
+      timber(x, 2.47, 0.036, 0.36, 3.89, 0.38, wet);
+      timber(x, 0.34, 0.04, 0.54, 0.68, 0.63, 0x7e965c);
+      timber(x, 0.78, 0.04, 0.45, 0.23, 0.5, 0xadc37e);
+      weed(x, 0.69, 0.35, 0.53, 0.28, phase + s);
+      for (const y of [1.89, top, 4.26]) {
+        timber(x, y, 0.09, 0.46, y === 1.89 ? 0.19 : 0.37, 0.54, band);
+        for (const offset of [-0.109, 0.109]) {
+          pin(x + offset, y, 0.375, 0.049);
+          pin(x + offset, y, -0.19, 0.049);
+        }
+      }
       if (half > 1.5) {
+        timber(x - s * 0.39, top - 0.37, 0.13, 0.18, 1.04, 0.19, oak, s * 0.81);
         timber(s * 1.17, 3.78, 0.14, 0.157, 1.36, 0.22, wet);
-        timber(s * 1.87, top + 0.43, 0.14, 0.17, 1.57, 0.18, oak, -s * 1.02);
+        const run = half - 2.02;
+        if (run > 0)
+          timber(
+            s * (1.33 + run / 2),
+            (top + 4.26) / 2,
+            0.06,
+            0.17,
+            Math.hypot(4.26 - top, run),
+            0.2,
+            oak,
+            -s * Math.atan2(run, 4.26 - top),
+          );
         pin(s * 1.17, top, 0.313);
       }
       pin(s * 0.78, top, 0.321);
       if (entry) {
         timber(s * 0.78, 3.69, 0.14, 0.112, 1.42, 0.14, band);
         pin(s * 0.78, 3.83, 0.23);
+      }
+    }
+    if (entry && half > 2.6) {
+      weed(-1.43, top - 0.11, 0.302, 0.93, 0.27, phase);
+      for (const x of [1.27, 2.89]) {
+        timber(x, top, 0.312, 0.19, 0.21, 0.086, band);
+        pin(x, top, 0.39, 0.053, 0.11);
+      }
+      // Alternate the planes of consecutive links along the slack chain.
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 12 - 1,
+          a = Math.atan(1.78 * t);
+        v.piece(
+          link,
+          0xf6b58a,
+          2.08 + 0.81 * t + 0.07 * Math.sin(a),
+          top - 0.72 * (1 - t * t) - 0.07 * Math.cos(a),
+          0.441,
+          1.4,
+          1,
+          1,
+          a,
+          0,
+          i % 2 ? 1.14 : 0.17,
+        );
       }
     }
     v.light(0.49 * side, top - 0.24, 0.28, entry ? 14 : 9);
@@ -125,19 +195,19 @@ export function sluices(
     timber(0, 3.78, 0.25, 0.33, 1.31, 0.39, wet);
     pin(0, 3.38, 0.48, 0.238, 0.36, band);
     v.finish();
-    v.at(x - dx * 0.56, z - dz * 0.56, yaw, 2.23, 0.565);
+    v.at(x - dx * 0.56, z - dz * 0.56, yaw, 2.23, 0.585);
     const y = 2.03;
     for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8 + 0.12,
+      const a = (i * Math.PI) / 8 + 0.02,
         c = Math.cos(a),
         s = Math.sin(a),
         t = a + Math.PI / 2;
       if (i % 2 === 0) {
-        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.139, 0.105, wet, a);
-        pin(c * 1.33, y + s * 1.33, 0.181, 0.073);
+        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.154, 0.135, oak, a);
+        pin(c * 1.33, y + s * 1.33, 0.189, 0.073);
       }
       // Broken buckets expose the second hoop and the drowned axle.
-      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.169, 0.101, oak, t);
+      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.193, 0.115, oak, t);
       timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
       if (i === 9 || i === 10 || i === 15) continue;
       timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
@@ -145,10 +215,11 @@ export function sluices(
     }
     pin(0, y, 0.082, 0.41, 0.157, wet);
     pin(0, y, 0.17, 0.32, 0.096, band);
-    pin(0, y, 0.215, 0.225, 0.11, oak);
-    pin(0, y, 0.272, 0.119, 0.062);
+    pin(0, y, 0.222, 0.225, 0.11, oak);
+    pin(0, y, 0.302, 0.119, 0.085);
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
+    weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
     v.light(-0.72, 1.34, 1.12, 19);
     v.finish();
   }
@@ -236,5 +307,7 @@ export function sluices(
     pin(side * 0.81, 3.79, 0.212, 0.06);
   });
   for (const g of stock.values()) g.dispose();
+  frond.dispose();
   stud.dispose();
+  link.dispose();
 }
