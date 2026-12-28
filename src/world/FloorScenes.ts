@@ -33,6 +33,7 @@ import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { ColdVault } from "./ColdVault";
 import { glacier } from "./Glacier";
+import { sunkenArches } from "./SunkenArches";
 import { sluices } from "./Sluices";
 import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
@@ -45,7 +46,7 @@ export interface Floor {
   height: number;
   furnishing: THREE.Material;
   joinery?: THREE.Material;
-  vault?: { material: THREE.Material; life: RoomLife };
+  vault?: { material: THREE.Material; masonry?: THREE.Material; life: RoomLife };
   cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
@@ -763,7 +764,14 @@ export function* dressFloor(floor: Floor) {
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
     if (mood === "frost") yield* glacier(vault, floor.pickups);
-    else yield* sluices(vault, floor.pickups);
+    else {
+      if (floor.vault.masonry) {
+        const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+        yield* sunkenArches(arches);
+        yield* effects.batch(arches, floor.vault.masonry, "Tide marks", floor);
+      }
+      yield* sluices(vault, floor.pickups);
+    }
     yield* effects.batch(
       vault,
       floor.vault.material,

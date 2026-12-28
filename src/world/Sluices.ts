@@ -3,7 +3,6 @@ import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
 import { splitOak } from "./SunkenDetail";
-import { sunkenArches } from "./SunkenArches";
 
 const oak = 0xd79567,
   wet = 0xb6794d,
@@ -26,9 +25,9 @@ export function* sluices(
       const bounce = (3.45 - ny * 0.93 + edge * 6.6) * (cool ? 3.5 : 1);
       color.setXYZ(
         i,
-        color.getX(i) * bounce * 2.15,
-        color.getY(i) * bounce,
-        color.getZ(i) * bounce,
+        color.getX(i) * bounce * 1.09,
+        color.getY(i) * bounce * 1.15,
+        color.getZ(i) * bounce * 1.37,
       );
     }
   };
@@ -142,7 +141,6 @@ export function* sluices(
       v.finish();
     }
   }
-  yield* sunkenArches(v);
   yield* v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
@@ -171,6 +169,31 @@ export function* sluices(
       timber(x, 0.78, 0.04, 0.39, 0.23, 0.5, 0x74834a);
       moss(x, 0.66, 0.35, 0.4, phase + s);
       moss(x, 0.88, 0.28, 0.39, phase - s);
+      // A jammed chain and drowned wood on the reverse face of the
+      // stop gate. Both straps are exposed when returning to the hall.
+      if (s === side || entry) {
+        pin(x, 1.89, -0.226, 0.062, 0.185);
+        const n = entry ? 10 : 7;
+        for (let i = 0; i < n; i++) {
+          v.piece(
+            link,
+            i % 2 ? 0xf7d08e : 0xa4a470,
+            x,
+            1.79 - i * 0.109,
+            -0.263,
+            1.38,
+            1.62,
+            1.38,
+            0,
+            i % 2 ? 0.24 : 1.81,
+          );
+        }
+        v.piece(link, 0xe2a258, x, 1.79 - n * 0.109 - 0.121, -0.263, 3.39, 3.16, 2.46);
+        v.piece("planks", 0xb2ad85, x, 0.004, -0.42, 0.56, 0.96, 0.89, 0, 0.13 * s);
+        moss(x, 1.88, -0.176, 0.42, phase + s);
+      }
+      moss(x, 0.64, -0.28, 0.42, phase - s);
+      weed(x, top - 0.09, -0.1, 0.73, 0.48, phase + s);
       if (entry && s > 0 && half > 2.5) {
         // Split boards caught on the pier. Their submerged ends and
         // stones stay below a step on the open side of the foundation.
