@@ -5,55 +5,14 @@ import { gateApproach } from "./GatePassage";
 import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
+import { fernBed } from "./VerdantFerns";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
-import { pendantFungus } from "./PendantFungus";
+import { bracket, fruitingBell, mycelium } from "./FungalColony";
 import { livingPassages } from "./LivingPassages";
 import type { RoomLife } from "./RoomLife";
 
 const { sin, cos } = Math;
-
-// A bracket grows out of the wall along +Z. Its rippled lip rolls back
-// underneath into radial gills. Only the thin growing edge is luminous.
-function bracket() {
-  const positions: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
-  const bands = [
-    [0, 0.28, 0x281621],
-    [0.29, 0.26, 0x63303a],
-    [0.54, 0.18, 0x532339],
-    [0.61, 0.15, 0x91454b],
-    [0.8, 0.09, 0x572037],
-    [0.9, 0.03, 0xa58141],
-    [0.99, 0, 0xdbff87],
-    [1, -0.047, 0xabdf52],
-    [0.94, -0.08, 0x7fab34],
-    [0.44, -0.27, 0x56752f],
-    [0, -0.47, 0x241525],
-  ];
-  const tint = new THREE.Color();
-  for (let i = 0; i <= 32; i++) {
-    const a = (i / 32 - 0.5) * 3.42;
-    const reach = 1 + 0.075 * sin(a * 7) + 0.047 * cos(13 * a);
-    for (const [j, [r, h, color]] of bands.entries()) {
-      const y = h + r * (0.12 * cos(4 * a) + 0.062 * sin(11 * a));
-      positions.push(sin(a) * reach * r, y, cos(a) * r * reach * 0.69);
-      tint.setHex(color).multiplyScalar(j >= 8 && i % 2 ? 0.24 : 0.83 + 0.17 * cos(i * 2.4 + j));
-      colors.push(tint.r, tint.g, tint.b);
-      if (i && j) {
-        const p = i * bands.length + j,
-          q = p - bands.length;
-        indices.push(q - 1, q, p, p, p - 1, q - 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  return geometry;
-}
 
 // Leave the smaller stubs cold. Read the tallest wick from the scanned wax.
 function gateVotives(
@@ -79,12 +38,49 @@ function gateVotives(
   props.endCell(gate.elements[12], gate.elements[14]);
 }
 
+// Cut flutes into the outer bark using the existing longitudinal grain.
+// Shape each branch before batching so the cell bounds include its ridges.
+class VerdantRoots extends RootVault {
+  override append(g: THREE.BufferGeometry, frame: THREE.Matrix4, color: number) {
+    const p = g.getAttribute("position"),
+      uv = g.getAttribute("uv"),
+      normal = g.getAttribute("normal");
+    const point = new THREE.Vector3(),
+      n = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      const ridge = cos(10 * Math.PI * u + 2.4 * sin(6 * v));
+      point
+        .fromBufferAttribute(p, i)
+        .addScaledVector(n.fromBufferAttribute(normal, i), u === 0 || u === 1 ? 0 : 0.021 * ridge);
+      p.setXYZ(i, point.x, point.y, point.z);
+      uv.setXY(i, 2 * u + 0.18 * sin(v * 4), 1.37 * v);
+    }
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    super.append(g, frame, color);
+  }
+}
+
 export class LivingGrowth {
+  // Keep the pale grain visible where the canopy crosses the unlit ceiling.
+  // The textures belong to the floor library, the finish to this batch.
+  bark(source: THREE.MeshStandardMaterial) {
+    const bark = source.clone();
+    bark.userData.sharedDungeonMaterial = false;
+    bark.color.multiplyScalar(1.54);
+    bark.normalScale.multiplyScalar(1.45);
+    bark.emissive.setHex(0xffe5ab);
+    bark.emissiveIntensity = 0.69;
+    return bark;
+  }
+
   private readonly openings: RoomLife["corners"] = [];
 
   mount(life: RoomLife) {
     life.corners.push(...this.openings);
-    if (this.mood === "fungal") life.fungalCaps = this.caps;
+    if (this.mood === "fungal") life.fungalCaps = this.mature;
   }
 
   private skylight(position: THREE.Vector3, yaw: number, power: number) {
@@ -134,18 +130,56 @@ export class LivingGrowth {
     });
   }
 
-  readonly roots = new RootVault();
+  readonly roots = new VerdantRoots();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
   private readonly caps: THREE.Matrix4[] = [];
+  private readonly mature: THREE.Matrix4[] = [];
+  private readonly cords: THREE.Matrix4[] = [];
+  private readonly web: { bed: THREE.InstancedMesh; poses: THREE.Matrix4[] }[] = [];
   private pendant?: THREE.InstancedMesh;
+
+  private readonly beds: THREE.Matrix4[] = [];
+  private ferns?: THREE.InstancedMesh;
+
+  fern(x: number, z: number, yaw: number, seed: number, corridor: boolean) {
+    if (corridor && seed % 3) return;
+    const face = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const size = corridor ? 0.48 : 1.12 + 0.21 * cos(seed * 1.8);
+    if (!corridor && seed % 4 !== 0) {
+      const sprout = new THREE.Matrix4()
+        .makeTranslation(0.54 * sin(seed), 3.48, 0.04)
+        .premultiply(face);
+      this.ivy(sprout, 1.36, 0.24 * cos(seed));
+      this.ivy(sprout, 0.72, -0.23);
+    }
+    for (const side of [-1, 1]) {
+      const s = side < 0 ? size : size * 0.82;
+      const bed = new THREE.Matrix4()
+        .makeRotationY(seed * 3.1 + side)
+        .scale(new THREE.Vector3(s, s, s))
+        .setPosition(0.21 * sin(seed) + side * 0.58, 0.004, 0.42 * s)
+        .premultiply(face);
+      this.beds.push(bed);
+    }
+  }
+
+  colony(x: number, z: number, yaw: number, seed: number) {
+    const bed = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const skew = 0.92 + 0.07 * sin(seed);
+    // Lean the upper forks along the wall, never out into the aisle.
+    const lean = 0.071 * sin(seed * 3.2);
+    bed.multiply(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
+    bed.scale(new THREE.Vector3(skew, 1, 0.84 + 0.16 * cos(seed)));
+    this.cords.push(bed);
+  }
 
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
     const pose = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const r = size * (1 - 0.13 * i);
       pose.position.set(size * 0.84 * sin(i * 4), i * size * 0.58, -0.025);
-      pose.rotation.set(0.12 * cos(i * 5), 0.08 * sin(i), 0.19 * sin(i * 11));
+      pose.rotation.set(0.13 * cos(i * 5 + size * 12), 0.14 * sin(i), 0.13 * sin(i * 11));
       pose.scale.setScalar(r);
       pose.updateMatrix();
       this.poses.push(pose.matrix.clone().premultiply(frame));
@@ -223,6 +257,7 @@ export class LivingGrowth {
     pose.position.set(x, -drop, z);
     pose.updateMatrix();
     this.caps.push(pose.matrix.premultiply(frame));
+    if (radius >= 0.85) this.mature.push(pose.matrix);
   }
 
   // The entrance opens towards the exit. The crossing roots hang entirely
@@ -245,8 +280,15 @@ export class LivingGrowth {
       this.cap(frame, 2.54, 0.54, 1.59, 0.43, -0.15);
       this.lights.push({
         position: new THREE.Vector3(-0.86, -1.76, 0.26).applyMatrix4(frame),
-        tint: 0xd5ed72,
-        power: 11,
+        tint: 0xe1d451,
+        power: 12.5,
+      });
+      // The smaller bells cast a much weaker plum reflection along the
+      // opposite shoulder. Use the same distance-limited light pool.
+      this.lights.push({
+        position: new THREE.Vector3(2.54, -2.28, 0.54).applyMatrix4(frame),
+        tint: 0xb85e91,
+        power: 6.9,
       });
       return;
     }
@@ -274,6 +316,23 @@ export class LivingGrowth {
         [-3.53, -0.89, -1.07, 0.14],
         [-4.05, 0.2, -2.02, 0.08],
       ]);
+      this.roots.branch(arch, [
+        [-3.63, 0.16, 0.78, 0.18],
+        [-2.46, -0.91, 0.78, 0.11],
+        [-1.93, -1.12, 0.72, 0.074],
+        [-1.28, -0.71, 0.59, 0.066],
+        [-0.72, -0.39, 0.33, 0.052],
+        [0.1, -0.53, 0.23, 0.018],
+      ]);
+      for (const [x, y, z] of [
+        [-2.46, -0.91, 0.78],
+        [-1.93, -1.12, 0.72],
+        [-1.28, -0.71, 0.59],
+        [-0.72, -0.39, 0.33],
+      ] as const) {
+        const limb = new THREE.Matrix4().makeTranslation(x, y, z).premultiply(arch);
+        this.ivy(limb, 0.52 + 0.2 * cos(x * 6), 0.94 * sin(x));
+      }
       for (let i = 0; i < 10; i++) {
         const x = -2.55 + i * 0.18;
         const y = -1.02 + Math.max(0, x + 2) * 0.49;
@@ -288,7 +347,38 @@ export class LivingGrowth {
       }
     }
     this.roots.endCell(frame.elements[12], frame.elements[14]);
-    this.skylight(new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame), yaw, 12);
+    this.skylight(new THREE.Vector3(-1.37, -1.92, 0.41).applyMatrix4(frame), yaw, 13);
+  }
+
+  private buttress(wall: THREE.Matrix4, side: number, height: number) {
+    // Follow the arch down the masonry, fork around the stone and turn
+    // along the floor. Small runners grow on the exposed side of each fork.
+    this.roots.branch(wall, [
+      [-side * 1.6, height + 0.17, 1.21, 0.26],
+      [-side * 0.48, height - 0.82, 0.33, 0.19],
+      [side * 0.48, 2.83, 0.21, 0.13],
+      [side * 0.81, 2.16, 0.074, 0.12],
+      [side * 0.6, 1.57, 0.17, 0.084],
+      [side * 0.8, 0.56, 0.11, 0.071],
+      [side * 0.54, 0.14, 0.29, 0.097],
+      [side * 0.92, -0.08, 0.71, 0.035],
+    ]);
+    this.roots.branch(wall, [
+      [side * 0.78, 0.56, 0.09, 0.095],
+      [side * 0.92, 0.16, 0.15, 0.075],
+      [side * 1.27, 0.073, 0.11, 0.05],
+      [side * 1.74, -0.08, 0.36, 0.021],
+    ]);
+    for (const [u, y, z] of [
+      [0.51, 2.85, 0.28],
+      [0.72, 2.33, 0.18],
+      [0.6, 1.56, 0.22],
+      [0.84, 0.55, 0.18],
+    ] as const) {
+      const knot = new THREE.Matrix4().makeTranslation(side * u, y, z).premultiply(wall);
+      this.ivy(knot, 0.49 + 0.16 * cos(y * 4), side * 0.24);
+      this.ivy(knot, 0.27, -side * 0.45);
+    }
   }
 
   private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
@@ -359,10 +449,11 @@ export class LivingGrowth {
           0.78,
         ).applyMatrix4(wall),
         power: shrine ? 5.4 : 7.4,
-        tint: kind === "vigil" ? 0x9be6ba : tangle ? 0xa2d580 : 0xe0df83,
+        tint: kind === "vigil" ? 0xa0ca97 : tangle ? 0xb5bf67 : 0xeacf64,
       });
       return;
     }
+    if (attached) this.buttress(wall, side, height);
     if (attached && kind === "vigil") {
       // A single leaning trunk and a torn curtain of ivy behind the watch.
       this.roots.branch(wall, [
@@ -580,9 +671,11 @@ export class LivingGrowth {
       this.ivy(foot, 0.85, -1.38, -Math.PI / 2);
       return;
     }
-    this.shelves(wall(-0.38, 0.59), 0.32, 5);
+    this.shelves(wall(0.59, 1.24), 0.59, 4);
+    this.shelves(wall(0.43, 2.24), 0.44, 3);
+    this.shelves(wall(0.55, 0.89), 0.39, 2);
     this.shelves(wall(0.08, 0.35), 0.26, 4);
-    this.shelves(wall(-0.84, 1.31), 0.18, 3);
+    this.shelves(wall(0.72, 1.32), 0.19, 2);
     this.shelves(wall(0.36, 0.12), 0.14, 2);
   }
 
@@ -598,6 +691,10 @@ export class LivingGrowth {
     if (this.mood === "verdant") {
       gateVotives(gate, yaw, props, site);
       for (const side of [-1, 1]) {
+        const foot = new THREE.Matrix4().makeTranslation(1.7 * side, 0.004, 0.84).premultiply(gate);
+        this.beds.push(foot.scale(new THREE.Vector3(0.74, 0.72, 0.64)));
+      }
+      for (const side of [-1, 1]) {
         const ledge = (u: number, y: number) =>
           new THREE.Matrix4().makeTranslation(side * u, y, 0.64).premultiply(gate);
         this.ivy(ledge(1.73, 1.97), side < 0 ? 1.1 : 1.61, -0.1 * side);
@@ -608,6 +705,8 @@ export class LivingGrowth {
       return;
     }
     for (const side of [-1, 1]) {
+      const veil = new THREE.Matrix4().makeTranslation(side * 1.52, 0, 0.46).premultiply(gate);
+      this.cords.push(veil.scale(new THREE.Vector3(0.38, 0.42, 0.47)));
       const base = new THREE.Matrix4().makeTranslation(side * 1.61, 0.013, 0.69).premultiply(gate);
       this.rosette(base, side < 0 ? 0.19 : 0.26);
       this.shelves(
@@ -630,15 +729,23 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
+    for (const { bed, poses } of this.web) this.nearby(bed, poses, x, z, 14);
+    if (this.ferns) this.nearby(this.ferns, this.beds, x, z, 12);
     if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
     if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
   }
 
-  private nearby(mesh: THREE.InstancedMesh, poses: THREE.Matrix4[], x: number, z: number) {
+  private nearby(
+    mesh: THREE.InstancedMesh,
+    poses: THREE.Matrix4[],
+    x: number,
+    z: number,
+    radius = 17,
+  ) {
     mesh.count = 0;
     for (const pose of poses) {
       const e = pose.elements;
-      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < radius ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
     mesh.instanceMatrix.clearUpdateRanges();
     if (mesh.count) {
@@ -669,8 +776,40 @@ export class LivingGrowth {
     }
     this.mesh = mesh;
     register(mesh, this.poses);
+    if (this.beds.length) {
+      this.ferns = new THREE.InstancedMesh(fernBed(), mesh.material, this.beds.length);
+      this.ferns.name = "Wall ferns";
+      register(this.ferns, this.beds);
+    }
+    if (this.cords.length) {
+      // Use the caps' shader for both exposures. Classify the wall once,
+      // so unlit strands recede instead of drawing bright lines in fog.
+      const lit: THREE.Matrix4[] = [],
+        dim: THREE.Matrix4[] = [];
+      for (const bed of this.cords) {
+        const e = bed.elements;
+        const near = this.lights.some(
+          ({ position, power }) =>
+            power > 2 && (position.x - e[12]) ** 2 + (position.z - e[14]) ** 2 < 1.92 ** 2,
+        );
+        (near ? lit : dim).push(bed);
+      }
+      const tissue = mycelium();
+      for (const poses of [lit, dim]) {
+        if (!poses.length) continue;
+        const material = new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          side: THREE.DoubleSide,
+          color: poses === lit ? 0xe4e4ad : 0x61505a,
+        });
+        const bed = new THREE.InstancedMesh(tissue, material, poses.length);
+        bed.name = "Mycelium";
+        this.web.push({ bed, poses });
+        register(bed, poses);
+      }
+    }
     if (this.caps.length) {
-      this.pendant = new THREE.InstancedMesh(pendantFungus(), mesh.material, this.caps.length);
+      this.pendant = new THREE.InstancedMesh(fruitingBell(), mesh.material, this.caps.length);
       this.pendant.name = "Hanging fruiting bodies";
       register(this.pendant, this.caps);
     }

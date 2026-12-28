@@ -64,7 +64,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 1, envMapIntensity: 0.08 },
   },
   verdant: {
-    floor: { roughness: 0.96, envMapIntensity: 0.17 },
+    floor: { roughness: 0.75, envMapIntensity: 0.22 },
     wall: { roughness: 0.98, envMapIntensity: 0.13 },
     ceiling: { roughness: 0.99, envMapIntensity: 0.09 },
   },
@@ -89,7 +89,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.99, envMapIntensity: 0.11 },
   },
   fungal: {
-    floor: { roughness: 0.92, envMapIntensity: 0.18 },
+    floor: { roughness: 0.84, envMapIntensity: 0.21 },
     wall: { roughness: 0.96, envMapIntensity: 0.14 },
     ceiling: { roughness: 0.99, envMapIntensity: 0.1 },
   },

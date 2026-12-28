@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { verdantPaving } from "./VerdantPaving";
 import { grimBoards } from "./GrimBoards";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -78,7 +79,7 @@ const finishes: Record<
   ash: { stain: [1.12, 1.01, 0.91], relief: 0.92, moisture: 0, polish: 0.055, stretch: 1.54 },
   backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
   frost: { stain: [1.09, 1.28, 1.44], relief: 0.78, moisture: 0.8, polish: 0.09, stretch: 1.35 },
-  fungal: { stain: [0.68, 1.02, 0.23], relief: 1.14, moisture: 0.87, polish: 0.1, stretch: 0.93 },
+  fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.29, 0.19, 0.11], relief: 1.7, moisture: 0.08, polish: 0.13, stretch: 1.85 },
   iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
@@ -92,8 +93,8 @@ const finishes: Record<
   sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
   verdant: {
     stain: [0.53, 0.97, 0.24],
-    relief: 1.22,
-    moisture: 0.67,
+    relief: 1.34,
+    moisture: 0.8,
     polish: 0.085,
     stretch: 0.89,
   },
@@ -106,14 +107,19 @@ export function floorDrift(mood: DungeonMoodId, row: number): number {
   return 0.185 * Math.sin(row * 1.31) + 0.109 * Math.sin(row * 1.97);
 }
 
+const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
+  molten: kilnPaving,
+  grim: grimBoards,
+  verdant: verdantPaving,
+};
+
 export class FloorWear {
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   readonly mask = filtered(this.pixels, SIZE);
   private readonly baked = gritTexture();
   readonly grain = this.baked.texture;
   private readonly grit = this.baked.pixels;
-  private paving?: Uint8Array;
-  private boards?: Uint8Array;
+  private readonly grains: Partial<Record<DungeonMoodId, Uint8Array>> = {};
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
   readonly deposit = new THREE.Vector3();
@@ -123,12 +129,10 @@ export class FloorWear {
    * B water margins, A the transition to the shared corridor palette. */
   bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
     const f = finishes[mood];
-    const surface =
-      mood === "molten"
-        ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
-        : mood === "grim"
-          ? (this.boards ??= grimBoards(this.grit, this.grain.image.width))
-          : this.grit;
+    const makeGrain = grainFor[mood];
+    const surface = makeGrain
+      ? (this.grains[mood] ??= makeGrain(this.grit, this.grain.image.width))
+      : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
       this.grain.needsUpdate = true;
