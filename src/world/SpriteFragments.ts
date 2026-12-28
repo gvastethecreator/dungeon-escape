@@ -152,8 +152,12 @@ export class SpriteFragments {
         st = Math.sin(turn);
       const depth = open * scale * radius * (cut ? 0.026 : 0.055);
       const incandescent =
-        heat * ease(t, -0.03, 0.07) * (1 - ease(age, 0.09, fire ? 0.88 : d.ice ? 0.71 : 0.53));
-      const base = (1 - collapse) * (fire ? 0.048 : 1.05 + 0.45 * open);
+        heat *
+        (fire ? 1 : ease(t, -0.03, 0.07)) *
+        (1 - ease(age, 0.09, fire ? 0.88 : d.ice ? 0.71 : 0.53));
+      // Keep the intact, heated surface until each individual tear opens.
+      const skin = fire ? 1 - ease(age, 0, 0.26) : 0;
+      const base = (1 - collapse) * (fire ? 0.048 + skin : 1.05 + 0.45 * open);
       for (let k = 0; k < perPiece; k++) {
         const p = k < 4 ? rim[k]! : tile;
         const x = (p.u - u) * width * d.width * scale,
@@ -184,7 +188,7 @@ export class SpriteFragments {
           );
           continue;
         }
-        const rimLight = k < 4 ? 1 : 0.055;
+        const rimLight = k < 4 ? 1 - 0.49 * skin : 0.055 + 0.34 * skin;
         const ember = d.foreground ? open * (1 - collapse) * (0.42 + 0.25 * q) : 0;
         const glow = (incandescent * (fire ? 5 + q * 12 : 3 + q * 4) + ember) * rimLight;
         const shade = base * (k === 5 ? 0.54 : 1);

@@ -186,7 +186,7 @@ export class ShotgunFragments {
       : Math.min(
           landing,
           Math.max(0, contact - 0.12) / speed,
-          distance < 4.25 ? 0.042 : distant ? Infinity : 0.182,
+          distance < 4.25 ? 0.098 : distant ? Infinity : 0.182,
         );
     for (let i = 0; i < cuts.length; i++) {
       const p = this.pieces[this.cursor++ % limit]!;
@@ -255,7 +255,8 @@ export class ShotgunFragments {
     p.velocity.addScaledVector(face, scatter * (p.close ? 21 : 13));
     p.velocity.y =
       (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * (p.close ? 12 : 7.6) - 0.85;
-    p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
+    // The trunk keeps the shoulder's momentum. Let only the limbs counterspin.
+    if (p.part !== 2) p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
     p.released = true;
     cast(p, room);
   }
@@ -296,6 +297,7 @@ export class ShotgunFragments {
     if (!p.settled) v.y -= 29 * step;
     o.addScaledVector(v, step);
     p.roll += p.spin * step;
+    if (p.part === 2 && !p.settled) p.turn += step * p.spin * 0.85;
     p.tilt += step * p.spin * 0.72;
     if (o.y > p.ceiling) {
       o.y = p.ceiling;
