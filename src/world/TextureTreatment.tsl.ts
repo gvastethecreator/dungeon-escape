@@ -196,11 +196,7 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
 }
 
 /** Keep the slope, the pigment and the puddle reflection on the same grains. */
-function floorResponse(
-  material: MeshStandardNodeMaterial,
-  wear: FloorWear,
-  address: Node<"vec2">,
-) {
+function floorResponse(material: MeshStandardNodeMaterial, wear: FloorWear, address: Node<"vec2">) {
   const p = positionWorld.xz;
   const field = texture(wear.mask, p.mul(uniform(wear.scale)).add(0.5));
   const rock = texture(wear.grain, vec2(dot(p, vec2(0.11, -0.074)), dot(p, vec2(0.074, 0.11)))).a;

@@ -198,9 +198,13 @@ export class FloorWear {
     }
     for (const { cell } of runtime.hazardTileSystem?.placements ?? [])
       stamp(0, X(cell), Z(cell), half * 0.79, half * 0.79, 0.72);
-    for (const cell of d.decoration ?? [])
-      if (cell.kind === "pool" || cell.kind === "lake")
-        stamp(2, X(cell), Z(cell), half, half, 1.16);
+    // The basalt rim around lava collects soot instead of moisture.
+    const lava = mood === "molten" || mood === "obsidian";
+    for (const cell of d.decoration ?? []) {
+      if (cell.kind !== "pool" && cell.kind !== "lake") continue;
+      if (lava) stamp(0, X(cell), Z(cell), half * 0.87, half * 0.87, 0.88);
+      else stamp(2, X(cell), Z(cell), half, half, 1.16);
+    }
     this.mask.needsUpdate = true;
   }
 

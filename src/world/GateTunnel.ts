@@ -136,10 +136,11 @@ export function createPassage() {
   // Unwrap the paving along the entire stair, including each vertical drop.
   // Shared edges and continuous V replace split boxes and open back faces.
   const profile: [number, number, number][] = [
-    [0, 0, 0.47],
-    [0.09, 0, 0.61],
-    [0.16, 0, 1.11],
-    [0.38, 0, 1],
+    [0, 0, 0.94],
+    [0.065, 0.024, 1.43],
+    [0.19, 0.023, 1.24],
+    [0.23, 0, 0.7],
+    [0.43, 0, 1],
   ];
   for (let i = 2; i < 16; i++) {
     const depth = i * 0.5;
@@ -203,7 +204,9 @@ export function createPassage() {
               THREE.MathUtils.smoothstep(Math.abs(x + 0.095 * Math.sin(depth * 3.1)), 0.29, 1.17)
           : 1;
       const value = edge * direct * glow * wear * (1 - 0.23 * Math.abs(x));
-      colors.setXYZ(i, value, value, value);
+      // Carry a little of the warm spill across the bevel into the cooler stair.
+      const spill = mat === paving ? (1 - THREE.MathUtils.smoothstep(depth, 0, 1.9)) * wear : 0;
+      colors.setXYZ(i, value * (1 + 1.83 * spill), value * (1 + 0.59 * spill), value);
     }
   }
   surface(mergeGeometries(walls), stone);
