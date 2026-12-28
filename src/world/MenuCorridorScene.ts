@@ -10,7 +10,10 @@ import { blendAt, corridorSkin, type CorridorSkin } from "./MenuCorridorSkin";
 
 function makeDust(scene: THREE.Scene) {
   const dust = new THREE.CircleGeometry(0.5, 8);
-  const tint = new THREE.BufferAttribute(new Float32Array(9 * 3), 3);
+  const tint = new THREE.BufferAttribute(
+    new Float32Array(dust.getAttribute("position").count * 3),
+    3,
+  );
   tint.setXYZ(0, 1, 1, 1);
   dust.setAttribute("color", tint);
   const mesh = new THREE.InstancedMesh(
@@ -40,18 +43,20 @@ function makeDust(scene: THREE.Scene) {
       const mix = fresh ? blendAt(d, edge) : 0;
       const profile = fresh && mix > 0.5 ? fresh : old;
       const layer = i % 5 === 0 ? profile.ceiling : i % 3 ? profile.support : profile.signature;
-      const t = time * layer.speed;
-      const drop = layer.motion === "drip" || layer.motion === "fall";
-      const speed = layer.motion === "drip" ? -4 : layer.flowY * 2.2;
-      const y = (i * 2.135 + ((speed * t) % 4.4) + 4.4) % 4.4;
+      const t = time * layer.speed * (1 + 0.29 * Math.sin(i * 2.4));
+      const drip = layer.motion === "drip";
+      // Leave a pause between drops. The same source stays fixed over the floor.
+      const age = (time + i * 1.71) % 2.77;
+      const y = drip
+        ? Math.max(0, 4.4 - 4.9 * age * age)
+        : (i * 2.135 + ((layer.flowY * 2.2 * t) % 4.4) + 4.4) % 4.4;
       const x =
         Math.sin(i * 79.561) * 0.9 +
-        Math.sin(t + i) * layer.turbulence +
-        layer.flowX * Math.sin(t * 0.5);
+        (drip ? 0 : Math.sin(t + i) * layer.turbulence + layer.flowX * Math.sin(t * 0.5));
       pos.position.set(x, y, z - d);
       const size = (layer.sizeMin + ((layer.sizeMax - layer.sizeMin) * (i % 11)) / 11) * 0.24;
-      pos.scale.set(size, layer.motion === "drip" ? size * 3 : size, 1);
-      pos.rotation.z = drop ? 0 : t + i;
+      pos.scale.set(size, drip ? size * (1 + 3 * age) : size * (1 + 0.22 * Math.sin(i + t)), 1);
+      pos.rotation.z = drip ? 0 : t + i;
       pos.updateMatrix();
       incident.setRGB(0, 0, 0);
       for (const light of lamps) {
@@ -72,7 +77,7 @@ function makeDust(scene: THREE.Scene) {
             THREE.MathUtils.smoothstep(d, 1.1, 2.5) *
             THREE.MathUtils.smoothstep(Math.min(y, 4.4 - y), 0, 0.38) *
             (1 - THREE.MathUtils.smoothstep(d, 13, 18)) *
-            Math.abs(2 * mix - 1),
+            THREE.MathUtils.smoothstep(Math.abs(2 * mix - 1), 0, 1),
         );
       mesh.setColorAt(i, color);
     }
