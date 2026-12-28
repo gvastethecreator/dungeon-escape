@@ -1874,10 +1874,12 @@ export class GameAudio {
       id,
       source,
       gain,
-      // A distant call stays audible in space without cutting a pickup word
-      // in half. Close pursuit, contact and the pursuer still take priority.
+      // A close call can hold a new line. Let a pickup already in progress
+      // finish over the growl. Attacks and the pursuer always take priority.
       warning:
-        (call && (!position || this.distance(position) < 5)) ||
+        (call &&
+          !(this.speaking && this.playerLines.speakingPickup) &&
+          (!position || this.distance(position) < 5)) ||
         take?.action === "attack" ||
         id === "pursuer" ||
         id === "enemy-attack",
