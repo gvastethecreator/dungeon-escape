@@ -19,13 +19,16 @@ const tile = {
   plume: 11,
   seam: 12,
   clinker: 20,
+  wisp: 21,
+  puff: 22,
+  lick: 23,
 };
 type Kind = keyof typeof tile;
 const size = 96;
 const rows = 6;
 const capacity = 256;
 
-// A floor fracture needs finer detail than airborne motes. Bake the last
+// A floor fracture needs finer detail than airborne motes. Reserve
 // two rows of the shared atlas once. Points are (x, z, aperture) in texels.
 function paintFracture(pixels: Uint8ClampedArray) {
   const width = size * 4,
@@ -220,6 +223,27 @@ function maskPixels() {
         (1 - smooth(billow, 0.24, 0.96)) * (0.29 + 0.62 * fold),
         0.69 + 0.31 * noise,
       );
+      // Break the repeated S contour in rising columns. Give the lower
+      // tongue a broad foot, and let the upper folds thin into wisps.
+      const eddy =
+        x + 0.16 * sin(7 * y + 2 * x) + 0.09 * sin(17 * y - 4 * x) + 0.06 * (noise - 0.5);
+      const split = 0.6 + 0.4 * cos(12 * x + 1.8 * sin(8 * y) + 0.72 * sin(14 * y + 5 * x));
+      paint(
+        tile.wisp,
+        (1 - smooth(hypot(eddy * 1.46, y), 0.19, 0.86)) * (0.14 + 0.66 * split),
+        0.53 + 0.47 * noise,
+      );
+      paint(
+        tile.puff,
+        (1 - smooth(billow + 0.13 * sin(9 * x - 11 * y), 0.12, 0.91)) * (0.3 + 0.43 * split),
+        0.64 + 0.34 * noise,
+      );
+      const tongue = abs(eddy + 0.11 * sin(7 * x + 10 * y)) + 0.29 * (y + 0.52);
+      paint(
+        tile.lick,
+        (1 - smooth(tongue, 0.18, 0.57)) * smooth(y, -0.93, -0.41) * (0.42 + 0.58 * split),
+        0.74 + 0.26 * noise,
+      );
       paint(tile.contact, (1 - smooth(r, 0.05, 0.99)) ** 2);
 
       // Light leaking through a recessed grille. Keep the bars dark and
@@ -365,7 +389,8 @@ export class RoomMotes {
     fold = 0,
   ) {
     if (this.count === capacity) return;
-    if (tile[kind] < tile.contact || kind === "plume") alpha *= this.visibility(x, y, z);
+    const vapor = kind === "plume" || tile[kind] >= tile.wisp;
+    if (tile[kind] < tile.contact || vapor) alpha *= this.visibility(x, y, z);
     if (alpha <= 0.001) return;
     const id = tile[kind],
       u = id % 4,
@@ -380,7 +405,7 @@ export class RoomMotes {
       // Specular glints follow the source even on a dark, matte floor.
       color.multiplyScalar(1 + 2.7 * smooth(peak, 0, 0.24));
     }
-    if (kind === "plume") color.multiplyScalar(5.6);
+    if (vapor) color.multiplyScalar(5.6);
     if (kind === "ice" || kind === "ash" || kind === "leaf") color.multiplyScalar(3.8);
     if (kind === "ember") color.multiplyScalar(1.85);
     if (kind === "clinker") color.multiplyScalar(2.5);

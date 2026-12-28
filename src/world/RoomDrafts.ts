@@ -25,17 +25,17 @@ export function vent(
   for (let i = 0; i < 4; i++) {
     const f = (phase * (0.49 + i * 0.044) + i * 0.613) % 1;
     const turn = seed + i * 2.4 + f * 3.3;
-    const lift = scale * f * (1.98 - 0.49 * f);
+    const lift = scale * f * (heat ? 1.55 - 0.48 * f : 1.98 - 0.49 * f);
     const width = scale * (0.082 + 0.35 * f);
     const gain = smooth(f, 0, 0.14) * (1 - smooth(f, 0.26, 1)) * (0.52 + 0.48 * burst);
-    const spread = (heat ? 0.32 : 0.042) * scale + 0.19 * lift;
+    const spread = (heat ? 0.38 : 0.042) * scale + 0.19 * lift;
     motes.add(
-      "plume",
+      heat && i % 2 === 0 ? "lick" : i === 1 ? "puff" : "wisp",
       x + spread * cos(turn),
       y + lift,
       z + spread * sin(turn),
       i % 2 ? -width : width,
-      width * (1.66 - 0.45 * f),
+      width * (2.05 + 0.32 * cos(turn) - 0.62 * f),
       facing,
       1.57 + 0.32 * sin(turn),
       steam ? 0xb2cad8 : heat ? 0xff7735 : 0xc58d6b,
