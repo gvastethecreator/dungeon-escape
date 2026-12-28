@@ -138,6 +138,10 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     if (t < 0.62) anchor.copy(position);
     start.set(0, 0.98, 0).lerp(anchor, launch);
     end.copy(position);
+    // A dash can leave the stand several metres behind. Break the tether
+    // from that end so it cannot stretch across the player's whole view.
+    const span = start.distanceTo(end);
+    if (span > 1.65) start.lerp(end, 1 - 1.65 / span);
     thread(t, power, smooth(t, 0.06, 0.21) * (1 - smooth(t, 0.82, 1)) * 0.63);
     const total = 16 + power * 9 + (power === 4 ? 20 : 0);
     for (let i = 0; i < total; i++) {

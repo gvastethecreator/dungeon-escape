@@ -743,7 +743,6 @@ export class PovPostFx {
         (b[7]! >= 0 && clock.y < 1) ||
         b[11]! >= 0 ||
         b[15]! >= 0 ||
-        hit[3]! >= 0 ||
         hit[7]! >= 0 ||
         hit[15]! >= 0 ||
         (!wave && hit[11]! >= 0) ||

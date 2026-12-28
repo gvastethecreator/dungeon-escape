@@ -168,10 +168,7 @@ export class PlayView {
     const crossing = recoil(mirror - 0.23) + recoil(mirror - MIRROR_CURSE_DURATION_SECONDS);
     if (!frame.reducedMotion && handsActive)
       this.ports.camera.position.y -= 0.075 * catchImpact + 0.044 * crossing;
-    const key = power.impacts.elements;
-    const arrival = key[1] === 0 ? 0.78 : key[1] === 1 ? 0.87 : 0.61;
     const dip =
-      0.087 * recoil(key[3] - arrival) +
       weight +
       0.095 * catchImpact +
       0.12 * crossing +

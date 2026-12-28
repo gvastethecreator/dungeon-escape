@@ -18,7 +18,6 @@ import { traceInk } from "../systems/MapInk";
 import type { ControllerUpdate } from "./FirstPersonController";
 import type { PovPostFx } from "../systems/PovPostFx";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
-import { KEY_ORDER } from "../ui/copy";
 
 export class PowerMoment {
   private readonly anchor = new THREE.Vector3();
@@ -288,8 +287,6 @@ export class PowerMoment {
     );
     if (lid?.rewardKind?.endsWith("-curse"))
       objects.elements[13] = -Math.abs(objects.elements[13]!);
-    track(impacts, 0, at("key"), 1.1);
-    if (u?.collectedKeyId) impacts.elements[1] = KEY_ORDER.indexOf(u.collectedKeyId);
     track(impacts, 1, u?.collectedKeyId && u.gateOpen ? w.gatePosition : undefined, 3.52);
     if (u?.collectedKeyId && u.gateOpen) impacts.elements[5] = w.gateYaw;
     track(impacts, 2, u?.annihilationPulse?.position, 0.95);
