@@ -467,6 +467,39 @@ describe("EnemySim", () => {
     expect(second.hitCooldown).toBeGreaterThan(0);
   });
 
+  test("walking in sandals moves a medium body but cannot shove it through a neighbour or pin it", () => {
+    const grid = new Neighbours();
+    const player = { x: 0, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 };
+    const victim = body("goblin", 0.98, 0);
+    const guard = body("zombie-orc", 1.57, 0.44);
+    guard.stagger = 1;
+    const actors = [victim, guard];
+    grid.build(actors);
+    const walk = () => grid.constrain(player, { x: 0.25, z: 0 }, false, 0.05, player.y, true);
+    walk();
+    expect(victim.stagger).toBeGreaterThan(0);
+    for (let i = 1; i <= 8; i++) {
+      tickEnemySim(
+        actors,
+        {
+          delta: 0.05,
+          elapsed: i * 0.05,
+          player,
+          dungeon: null,
+          solidColliders: [],
+          tileSize: 2.4,
+        },
+        grid,
+      );
+      expect(
+        Math.hypot(guard.position.x - victim.position.x, guard.position.z - victim.position.z),
+      ).toBeGreaterThanOrEqual(enemyFootRadius(victim.kind) + enemyFootRadius(guard.kind) - 1e-6);
+    }
+    expect(victim.position.z).toBeGreaterThan(0);
+    walk();
+    expect(victim.stagger).toBe(0);
+  });
+
   test("walls stop a pushed enemy without embedding it", () => {
     const dungeon = generateDungeon("SIM-PUSH-WALL", { roomTarget: 10 });
     const lane = openLane(dungeon, 6);

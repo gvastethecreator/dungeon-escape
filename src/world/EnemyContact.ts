@@ -4,6 +4,8 @@
  */
 
 import { PLAYER_COMBAT_EYE_HEIGHT, playerFeetY } from "../player/CombatPose";
+import { enemyFootRadius } from "./EnemyArchetypes";
+import type { EnemySimBody } from "./EnemySim";
 
 export { PLAYER_COMBAT_EYE_HEIGHT };
 
@@ -61,4 +63,30 @@ export function enemyStrikesPlayerVertically(
     !clearsEnemy(playerY, enemy, eyeHeight) &&
     playerY + 0.18 > enemyContactVerticalRange(enemy).minY
   );
+}
+
+/** Stop at first contact, even if both ends of a fast stride clear the other body. */
+export function freeFlightFraction(
+  body: EnemySimBody,
+  actors: readonly EnemySimBody[],
+  dx: number,
+  dz: number,
+): number {
+  const lengthSq = dx * dx + dz * dz;
+  const radius = enemyFootRadius(body.kind);
+  let fraction = 1;
+  for (const other of actors) {
+    if (other === body || other.defeated || other.phaseVisibility < 0.2 || other.scaleX <= 0.001)
+      continue;
+    const x = other.position.x - body.position.x;
+    const z = other.position.z - body.position.z;
+    const along = dx * x + dz * z;
+    if (along <= 0) continue;
+    const r = radius + enemyFootRadius(other.kind);
+    const cross = x * dz - z * dx;
+    const discriminant = lengthSq * r * r - cross * cross;
+    if (discriminant > 0)
+      fraction = Math.min(fraction, Math.max(0, (along - Math.sqrt(discriminant)) / lengthSq));
+  }
+  return fraction;
 }

@@ -1,4 +1,9 @@
-import { canOccupy, WorldColliderSpatialIndex, type WorldCollider } from "../dungeon/gridCollision";
+import {
+  canOccupy,
+  overlapsWorldCollider,
+  WorldColliderSpatialIndex,
+  type WorldCollider,
+} from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import {
   ENEMY_ARCHETYPES,
@@ -14,6 +19,7 @@ import {
 import { applyBiomeEnemyMods } from "./EnemyBiomeMods";
 import {
   clearsEnemy,
+  freeFlightFraction,
   type EnemyContactBody,
   enemyStrikesPlayerVertically,
   PLAYER_COMBAT_EYE_HEIGHT,
@@ -27,6 +33,7 @@ import {
   type PursuerState,
   type PursuerStepInput,
 } from "./Pursuer";
+import { sandalImpulse } from "../game/MobilityBoost";
 import { PACE } from "../game/PaceTuning";
 import { canWalk, walkEnemy } from "./EnemySteering";
 import type { EnemyPathField } from "./EnemyPathField";
@@ -66,7 +73,8 @@ export interface EnemySimBody extends EnemyContactBody {
   stagger?: number;
   /** Chain transfers already taken by this flight. */
   bounces?: number;
-  pushSource?: "run" | "slide" | "dash";
+  pushSource?: "run" | "slide" | "dash" | "sandals";
+  sandalAge?: number;
   /** Horizontal fling velocity (m/s) from the last push. */
   flingX?: number;
   flingZ?: number;
@@ -282,11 +290,12 @@ function pushEnemy(
   lift: number,
   awayX: number,
   awayZ: number,
-  source: "run" | "slide" | "dash",
+  source: NonNullable<EnemySimBody["pushSource"]>,
 ): void {
   enemy.pushSource = source;
   const length = Math.hypot(awayX, awayZ) || 1;
-  const weight = enemyPushScale(enemy.kind);
+  const weight = source === "sandals" ? 1 : enemyPushScale(enemy.kind);
+  enemy.sandalAge = source === "sandals" ? 0 : undefined;
   enemy.bounces = 0;
   enemy.flingX = (awayX / length) * knockback * weight;
   enemy.flingZ = (awayZ / length) * knockback * weight;
@@ -303,6 +312,21 @@ function pushEnemy(
   enemy.moving = false;
 }
 
+function flightClear(
+  enemy: EnemySimBody,
+  x: number,
+  z: number,
+  dungeon: DungeonData,
+  ctx: EnemySimContext,
+) {
+  if (!ctx.path && ctx.lockedGate) {
+    tempPos.x = x;
+    tempPos.z = z;
+    if (overlapsWorldCollider(tempPos, enemyFootRadius(enemy.kind), ctx.lockedGate)) return false;
+  }
+  return canWalk(enemy, x, z, dungeon, ctx);
+}
+
 /**
  * Integrate a pushed body: fling with drag, a ballistic arc, and wall stops.
  * Props and closed cells stay solid for the whole flight.
@@ -312,6 +336,7 @@ export function stepEnemyFling(
   delta: number,
   dungeon: DungeonData | null,
   ctx: EnemySimContext,
+  peers?: readonly EnemySimBody[],
 ): void {
   enemy.stagger = Math.max(0, (enemy.stagger ?? 0) - delta);
   let vx = enemy.flingX ?? 0;
@@ -331,29 +356,39 @@ export function stepEnemyFling(
   let wallX = 0,
     wallZ = 0;
   if (speed > 0.05) {
+    const sandals = enemy.pushSource === "sandals";
     const steps = Math.max(1, Math.ceil((speed * delta) / 0.2));
     for (let step = 0; step < steps; step += 1) {
       const sx = (vx * delta) / steps;
       const sz = (vz * delta) / steps;
       const { x, z } = enemy.position;
-      if (!dungeon || canWalk(enemy, x + sx, z + sz, dungeon, ctx)) {
-        enemy.position.x = x + sx;
-        enemy.position.z = z + sz;
-        continue;
+      let mx = sx;
+      let mz = sz;
+      if (dungeon && !flightClear(enemy, x + sx, z + sz, dungeon, ctx)) {
+        // Shed the blocked component. A sandal shove slides along stone instead of
+        // bouncing back through the player.
+        const rebound = sandals ? 0 : PACE.body.rebound;
+        if (!flightClear(enemy, x + sx, z, dungeon, ctx)) {
+          mx = 0;
+          wallX = -Math.sign(vx);
+          vx *= -rebound;
+        }
+        if (mx || !flightClear(enemy, x, z + sz, dungeon, ctx)) {
+          mz = 0;
+          wallZ = -Math.sign(vz);
+          vz *= -rebound;
+        }
       }
-      if (canWalk(enemy, x + sx, z, dungeon, ctx)) {
-        enemy.position.x = x + sx;
-      } else {
-        wallX = -Math.sign(vx);
-        vx *= -PACE.body.rebound;
+      // The spatial buckets were built before this tick's flights. Check the
+      // live positions, including other launched bodies, only on sandal impacts.
+      const free = sandals && peers ? freeFlightFraction(enemy, peers, mx, mz) : 1;
+      enemy.position.x = x + mx * free;
+      enemy.position.z = z + mz * free;
+      if (free < 1) {
+        vx = vz = 0;
+        break;
       }
-      if (canWalk(enemy, enemy.position.x, z + sz, dungeon, ctx)) {
-        enemy.position.z = z + sz;
-      } else {
-        wallZ = -Math.sign(vz);
-        vz *= -PACE.body.rebound;
-      }
-      break;
+      if (wallX || wallZ) break;
     }
     const decay = Math.exp(-(air > 0 ? PACE.body.airDrag : PACE.body.groundDrag) * delta);
     vx *= decay;
@@ -367,10 +402,19 @@ export function stepEnemyFling(
   enemy.air = air;
   enemy.airVelocity = airVelocity;
   const hitWall = wallX !== 0 || wallZ !== 0;
-  if ((hitWall && speed > 2) || (previousAir > 0 && air === 0))
+  if ((hitWall && speed > 2) || (previousAir > 0 && air === 0 && enemy.pushSource !== "sandals"))
     ctx.onBodyImpact?.(enemy, wallX, wallZ);
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
-  enemy.position.y = enemy.baseY + air;
+  // An imp's base is at the ceiling. Keep its dive beneath the launch arc.
+  const dive =
+    enemy.kind === "imp" && enemy.pushSource === "sandals"
+      ? impFlightOffset(
+          Math.hypot(enemy.position.x - ctx.player.x, enemy.position.z - ctx.player.z),
+          ctx.elapsed,
+          enemy.phase,
+        )
+      : 0;
+  enemy.position.y = enemy.baseY + dive + air;
   enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
   if (!speed && !air && enemy.pushSource === "slide" && bodySize(enemy.kind) === "large")
     enemy.roll = 0.16 * Math.sin(((enemy.stagger ?? 0) * Math.PI) / 0.34);
@@ -389,6 +433,7 @@ type Point = { x: number; z: number };
 
 /** Fixed spatial grid of active bodies. Each body occurs once. */
 export class Neighbours {
+  sandalImpact = 0;
   // Keep a crossing until the two footprints separate, even on the way down.
   private readonly crossed = new Set<EnemySimBody>();
   private exitX = 1;
@@ -429,7 +474,9 @@ export class Neighbours {
     push: false | "run" | "slide" | "dash",
     delta: number,
     eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
+    sandals = false,
   ): boolean {
+    this.sandalImpact = 0;
     const radius = PACE.body.playerDistance;
     const travel = Math.hypot(end.x - start.x, end.z - start.z);
     if (travel > 0) {
@@ -458,8 +505,11 @@ export class Neighbours {
         if (clearsEnemy(start.y, body, eyeHeight)) {
           this.crossed.add(body);
         } else if (this.crossed.has(body)) {
-          if (bodySize(body.kind) === "small") {
-            pushEnemy(body, 13, 3.2, -this.exitZ, this.exitX, "run");
+          if (
+            bodySize(body.kind) === "small" &&
+            !(sandals && (body.pursuer || body.sandalAge !== undefined))
+          ) {
+            pushEnemy(body, 13, 3.2, -this.exitZ, this.exitX, sandals ? "sandals" : "run");
             this.crossed.delete(body);
           } else {
             landing = true;
@@ -499,7 +549,27 @@ export class Neighbours {
         if (!distance) continue;
         const inward = (dx * x + dz * z) / distance - Math.max(0, distance - radius);
         if (inward <= 0) continue;
-        if (push && (push !== "run" || bodySize(body.kind) === "small")) {
+        if (sandals) {
+          const size = bodySize(body.kind);
+          const speed = delta > 0 ? travel / delta : 0;
+          if (speed > 0.5 && !body.pursuer && size !== "large" && body.sandalAge === undefined) {
+            const small = size === "small";
+            const force = sandalImpulse(speed, push === "slide", small);
+            const side = this.exitX * dz - this.exitZ * dx;
+            const sign =
+              Math.abs(side) < 0.01 ? (Math.sin(body.phase) < 0 ? -1 : 1) : Math.sign(side);
+            pushEnemy(
+              body,
+              force,
+              small ? Math.min(5, force * 0.24) : 1.25,
+              this.exitX * 1.35 - this.exitZ * sign,
+              this.exitZ * 1.35 + this.exitX * sign,
+              "sandals",
+            );
+            this.sandalImpact = Math.max(this.sandalImpact, small ? 0.14 : 0.21);
+            continue;
+          }
+        } else if (push && (push !== "run" || bodySize(body.kind) === "small")) {
           if (push === "slide" && bodySize(body.kind) === "large") {
             pushEnemy(body, 0, 0, 0, 0, push);
             body.air = 0;
@@ -654,16 +724,27 @@ export function tickEnemySim(
       enemy.moving = false;
       continue;
     }
+    if (enemy.sandalAge !== undefined) {
+      if (enemy.sandalAge === 0 && delta > 0) ctx.onBodyImpact?.(enemy, 0, 0);
+      enemy.sandalAge += delta;
+      // Holding forward against stone cannot pin a victim in stun.
+      if (
+        !isEnemyStaggered(enemy) &&
+        Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z) > 1.65
+      )
+        enemy.sandalAge = undefined;
+    }
     const pursuing = enemy.pursuer?.active;
     if (isEnemyStaggered(enemy)) {
       const startX = enemy.position.x;
       const startZ = enemy.position.z;
-      stepEnemyFling(enemy, delta, dungeon, ctx);
+      stepEnemyFling(enemy, delta, dungeon, ctx, enemies);
       if (enemy.pursuer) enemy.pursuer.pushDelay = enemy.stagger ?? 0;
       const vx = enemy.flingX ?? 0;
       const vz = enemy.flingZ ?? 0;
       const speed = Math.hypot(vx, vz);
       if (
+        enemy.pushSource !== "sandals" &&
         contacts < PACE.body.maxContacts &&
         speed > PACE.body.contactSpeed &&
         (enemy.bounces ?? 0) < PACE.body.transfers

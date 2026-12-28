@@ -583,13 +583,18 @@ const controller = new FirstPersonController(camera, elements.scene, {
   lockedGate: () => world.getLockedGateCollider(),
   constrainMovement: (start, end, push, delta, eyeHeight) => {
     const runtime = world.getActiveEnemyRuntime();
-    return runtime?.neighbours.constrain(
+    if (!runtime) return false;
+    const crossing = runtime.neighbours.constrain(
       runtime.localPlayerPosition(start),
       end,
       push,
       delta,
       eyeHeight,
+      world.mobilityBoostRemaining > 0 && world.timeFreezeRemaining <= 0,
     );
+    if (runtime.neighbours.sandalImpact && !world.reducedMotion)
+      playView.shake(runtime.neighbours.sandalImpact);
+    return crossing;
   },
   tileSize: TILE_SIZE,
   moveSpeed: PLAYER_MOVE_SPEED,
