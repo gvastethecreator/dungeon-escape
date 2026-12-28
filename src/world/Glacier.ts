@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
-import { frozenMasonry } from "./FrozenMasonry";
+import { frozenMasonry, ridge } from "./FrozenMasonry";
 import type { ColdVault } from "./ColdVault";
 
 // Rough facets share a buried root, then split along the line of the ice.
 // Keep the long edges hard so each face reflects a different part of the room.
-function splinter(seed: number) {
+function splinter(seed: number, broken = false) {
   const xyz: number[] = [],
     uv: number[] = [];
   const sides = 5,
@@ -20,11 +20,14 @@ function splinter(seed: number) {
     const ring = [];
     for (let i = 0; i < sides; i++) {
       const a = (i * 2 * Math.PI) / sides + seed + 0.13 * level;
-      const r = radius * (0.91 + 0.18 * Math.sin(18 * a + level * 4));
+      const r =
+        (broken ? Math.max(radius, 0.48 + 0.19 * Math.cos(seed + a * 3)) : radius) *
+        (0.91 + 0.18 * Math.sin(18 * a + level * 4));
       ring.push(
         new THREE.Vector3(
           Math.sin(a) * r + level * level * 0.39 * Math.sin(seed),
-          level + radius * level * 0.17 * Math.cos(3 * a),
+          level * (broken ? 0.83 + 0.17 * Math.sin(a + seed) : 1) +
+            radius * level * 0.17 * Math.cos(3 * a),
           Math.cos(a) * r + level * 0.18 * Math.cos(seed),
         ),
       );
@@ -43,6 +46,15 @@ function splinter(seed: number) {
         uv.push((i + (v === b || v === d ? 1 : 0)) * 0.21 + seed, v.y * 1.3);
       }
     }
+  if (broken) {
+    const ring = rings.at(-1)!;
+    for (let i = 0; i < sides; i++) {
+      for (const v of [ring[i]!, ring[(i + 1) % sides]!, new THREE.Vector3(0, 0.85, 0)]) {
+        xyz.push(v.x, v.y, v.z);
+        uv.push(0.5 + 0.71 * v.x, 0.93 + 0.48 * v.z);
+      }
+    }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
@@ -169,24 +181,39 @@ export function* glacier(
   // A fractured fan grows through the rockfall at the threshold.
   if (threshold) {
     v.at(threshold.x, threshold.z, threshold.yaw);
-    for (let i = 0; i < 17; i++) {
+    const crust = ridge(4, 17);
+    const slabs = [splinter(0.8, true), splinter(3.7, true), splinter(5.3, true)];
+    for (const [i, x, z, w, h, lean] of [
+      [0, -0.38, -0.06, 0.52, 1.19, 0.41],
+      [1, 0.22, -0.22, 0.42, 1.03, -0.44],
+      [2, 0.54, 0.21, 0.31, 0.62, 0.09],
+      [0, -0.1, 0.41, 0.34, 0.55, 0.52],
+    ] as const)
+      v.piece(slabs[i]!, 0xa6dbed, x, -0.08, z, w, h, w * 0.68, lean, i * 0.74);
+    for (let i = 0; i < 18; i++) {
       const a = i * 2.39,
-        t = i / 16,
-        r = 0.068 + 0.14 * t * t;
+        c = Math.cos(a),
+        s = Math.sin(a),
+        r = 0.78 + 0.26 * Math.cos(i * 4);
+      v.piece(crust, 0x87b7d4, c * 0.63, 0.013, s * 0.56, 0.87, 0.35 + 0.46 * c * c, 0.62, 0.05, a);
       v.piece(
-        ice[i % 5]!,
-        0x8ec7e8,
-        -0.12 + 0.78 * Math.cos(a) * (1 - t),
-        -0.07,
-        -0.09 + 0.69 * Math.sin(a),
-        r,
-        0.39 + 1.38 * t * t,
-        r * 0.78,
-        0.23 + 0.57 * Math.cos(a),
+        slabs[i % 3]!,
+        0x83bced,
+        r * c,
+        -0.026,
+        r * s,
+        0.18,
+        0.13 + 0.24 * s * s,
+        0.14,
+        0.64 * c,
         a,
-        0.42 * Math.sin(a),
       );
+      if (i % 3 === 0)
+        v.piece(crust, 0x6596b0, 0.96 * c, -0.018, 0.96 * s, 1.22, 0.067, 0.047, 0, -a);
     }
+    v.light(0.37, 1.35, 0.92, 3.8);
+    crust.dispose();
+    for (const part of slabs) part.dispose();
     v.finish();
   }
   // The four keys hang under different breaks. Keep a clear central shaft

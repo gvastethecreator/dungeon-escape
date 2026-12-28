@@ -5,6 +5,7 @@ import { gateApproach } from "./GatePassage";
 import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
+import { leafMaterial } from "./LeafVeins";
 import { fernBed } from "./VerdantFerns";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
@@ -751,13 +752,9 @@ export class LivingGrowth {
   build(add: (mesh: THREE.Mesh) => void) {
     const vine = this.mood === "verdant";
     const mesh = new THREE.InstancedMesh(
-      vine ? trailingIvy() : bracket(),
+      vine ? trailingIvy(true) : bracket(),
       vine
-        ? new THREE.MeshStandardMaterial({
-            vertexColors: true,
-            roughness: 0.87,
-            side: THREE.DoubleSide,
-          })
+        ? leafMaterial()
         : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       this.poses.length,
     );
@@ -771,7 +768,7 @@ export class LivingGrowth {
     this.mesh = mesh;
     register(mesh, this.poses);
     if (this.beds.length) {
-      this.ferns = new THREE.InstancedMesh(fernBed(), mesh.material, this.beds.length);
+      this.ferns = new THREE.InstancedMesh(fernBed(true), mesh.material, this.beds.length);
       this.ferns.name = "Wall ferns";
       register(this.ferns, this.beds);
     }

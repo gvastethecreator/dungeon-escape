@@ -218,6 +218,83 @@ export class FireJoinery extends SceneGeometry {
     this.fit(frame, g, new Matrix4().makeTranslation(0, y, back + 0.07), 0xd4a374);
   }
 
+  // Seen from above at arm's length. The bowl, attachment eyes and
+  // chain use the same wrapped iron as the high crucibles. Only exposed
+  // seams below the clinker use the existing hot lining batch.
+  lowCrucible(frame: Matrix4, rim: number, ceiling: number) {
+    const at = frame.clone().multiply(new Matrix4().makeTranslation(0, rim, 0));
+    const profile = [
+      [0, -0.68],
+      [0.28, -0.68],
+      [0.39, -0.59],
+      [0.55, -0.31],
+      [0.615, -0.11],
+      [0.63, -0.09],
+      [0.63, -0.04],
+      [0.585, -0.012],
+      [0.542, -0.046],
+      [0.49, -0.26],
+      [0.39, -0.47],
+      [0, -0.51],
+    ];
+    const shell = new LatheGeometry(
+      profile.map(([r, h]) => new Vector2(r, h)),
+      40,
+    );
+    const p = shell.getAttribute("position"),
+      uv = shell.getAttribute("uv");
+    for (let i = 0; i < p.count; i++) {
+      const a = uv.getX(i) * Math.PI * 2;
+      p.setY(i, p.getY(i) + 0.012 * Math.sin(3 * a) + 0.008 * Math.cos(11 * a));
+      uv.setXY(i, uv.getX(i) * 3, p.getY(i) * 1.5);
+    }
+    shell.computeVertexNormals();
+    this.fit(at, shell, new Matrix4(), 0xb99180);
+    const band = new TorusGeometry(0.6, 0.048, 8, 40).rotateX(Math.PI / 2);
+    this.fit(at, band, new Matrix4().makeTranslation(0, -0.04, 0), 0x655049);
+    const lower = new TorusGeometry(0.483, 0.035, 7, 32).rotateX(Math.PI / 2);
+    this.fit(at, lower, new Matrix4().makeTranslation(0, -0.415, 0), 0x88604e);
+    this.hot ??= new SceneGeometry();
+    for (let i = 0; i < 13; i++) {
+      const a = (i * 2 * Math.PI) / 13;
+      const slag = new LatheGeometry(
+        [
+          new Vector2(0.49, 0),
+          new Vector2(0.26, 0.01 + 0.017 * Math.sin(i * 3)),
+          new Vector2(0, 0.008),
+        ],
+        4,
+        a,
+        (Math.PI * 2) / 13,
+      );
+      this.hot.append(
+        slag,
+        at
+          .clone()
+          .multiply(new Matrix4().makeTranslation(0, -0.248, 0))
+          .multiply(footOffset(slag)),
+        [0xe4450c, 0xff9b19, 0xff530e, 0xffc149, 0xb02708][i % 5]!,
+      );
+      slag.dispose();
+    }
+    const link = new TorusGeometry(0.086, 0.024, 7, 14);
+    const offset = footOffset(link);
+    const count = Math.ceil((ceiling - rim) / 0.193);
+    for (let k = 0; k < 3; k++) {
+      const mount = at.clone().multiply(new Matrix4().makeRotationY(0.42 + (k * Math.PI * 2) / 3));
+      const eye = new TorusGeometry(0.1, 0.042, 8, 16).rotateY(Math.PI / 2);
+      this.fit(mount, eye, new Matrix4().makeTranslation(0, -0.037, 0.674), 0xbd7d51);
+      for (let i = 0; i < count; i++) {
+        const anchor = new Matrix4()
+          .makeRotationY(i % 2 ? Math.PI / 2 : 0)
+          .scale(new Vector3(0.82, 1.53, 1));
+        anchor.setPosition(0, 0.019 + (i * (ceiling - rim)) / count, 0.719 + (0.16 * i) / count);
+        this.append(link, anchor.premultiply(mount).multiply(offset), 0xe5bc95);
+      }
+    }
+    link.dispose();
+  }
+
   // A rolled lip, stepped iron belly and three alternating runs of chain.
   crucible(frame: Matrix4, y: number, ceiling: number) {
     const profile = [

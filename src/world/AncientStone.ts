@@ -33,11 +33,9 @@ export function timber(
 }
 
 const ashlar = 0xbcb6ac,
-  edge = 0xe8d5b7,
-  bone = 0xffe5bd;
+  edge = 0xe8d5b7;
 export function stoneGain(color: number) {
   if (color === ashlar || color === edge) return 11;
-  if (color === bone || color === 0xddc4a6) return 15;
   return 0;
 }
 
@@ -72,52 +70,17 @@ function arch(bay: HallBay, y: number, r: number, rise: number, z: number) {
   }
 }
 
-// Build the sockets and jaw in the skull's own frame so the stack can turn.
-function skull(bay: HallBay, x: number, y: number, turn: number) {
-  const head = new HallBay(
-    bay.fittings,
-    bay.stone,
-    bay.x + x * Math.cos(bay.yaw) + 0.169 * Math.sin(bay.yaw),
-    bay.z - x * Math.sin(bay.yaw) + 0.169 * Math.cos(bay.yaw),
-    bay.yaw + turn,
-  );
-  head.geometry(
-    new THREE.SphereGeometry(1, 12, 8).scale(0.133, 0.124, 0.131),
-    bone,
-    0,
-    y + 0.167,
-    0,
-  );
-  head.rail(0xddc4a6, 0, y + 0.091, 0.074, 0.19, 0.089, 0.095);
-  for (const s of [-1, 1]) {
-    head.geometry(
-      new THREE.SphereGeometry(1, 9, 6).scale(0.041, 0.038, 0.025),
-      0x211815,
-      s * 0.054,
-      y + 0.143,
-      0.117,
-      0,
-      s * 0.18,
-    );
-    head.rail(bone, s * 0.054, y + 0.184, 0.111, 0.093, 0.018, 0.037, 0.17 * s);
-    head.rail(bone, s * 0.086, y + 0.106, 0.095, 0.051, 0.033, 0.065);
-  }
-  head.geometry(new THREE.ConeGeometry(0.019, 0.047, 4), 0x291c13, 0, y + 0.094, 0.125);
-  head.rail(0x795947, 0, y + 0.029, 0.085, 0.129, 0.054, 0.045);
-  for (let i = -3; i <= 3; i++)
-    head.rail(bone, i * 0.019, y + 0.034, 0.128 - i * i * 0.002, 0.016, 0.047, 0.024, 0.03 * i);
-}
-
 export function niche(bay: HallBay, side: number) {
   const y = 1.3;
   bay.carved("lintel", edge, 0, y - 0.13, 0.12, 1.26, 0.144, 0.39);
   arch(bay, y, 0.524, 0.711, 0.174);
   for (const s of [-1, 1]) {
     bay.rail(ashlar, s * 0.425, y - 0.235, 0.085, 0.14, 0.233, 0.236);
-    skull(bay, s * 0.145, y + 0.006, s * 0.36 + side * 0.54);
+
     bay.rail(edge, s * 0.524, y + 0.35, 0.28, 0.066, 0.66, 0.054);
   }
-  skull(bay, 0, y + 0.251, side * 0.21);
+  bay.carved("bones", 0xffebca, -side * 0.152, y + 0.005, 0.19, 0.54, 0.31, 0.29, 0.36 * side);
+  bay.carved("bones", 0xe0cda5, side * 0.253, y + 0.002, 0.18, 0.33, 0.19, 0.25, -1.19 * side);
   bay.rail(edge, 0, y - 0.05, 0.296, 1.27, 0.046, 0.057);
   for (const s of [-1, 1])
     bay.geometry(

@@ -1,7 +1,7 @@
 import { passageObjects } from "./PassageObjects";
 import * as THREE from "three";
 import { createSeededRandom } from "../core/random";
-import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
+import { gridToWorld, worldToGrid, type WorldCollider } from "../dungeon/gridCollision";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { abandonedPlace, salvagePart } from "./AbandonedPlaces";
@@ -54,6 +54,8 @@ export interface Floor {
   cells: readonly GridCell[];
   occupancy: FloorOccupancyGrid;
   pickups: readonly { available: boolean; object: THREE.Object3D }[];
+  life?: RoomLife;
+  colliders: readonly WorldCollider[];
   chests: readonly { root: THREE.Object3D }[];
   fires: readonly { root: THREE.Object3D }[];
   salvage: THREE.Material;
