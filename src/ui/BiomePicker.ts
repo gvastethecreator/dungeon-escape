@@ -45,28 +45,74 @@ export function renderBiomePicker(
   const next = arrow(1, es ? "Mapa siguiente" : "Next map");
   const rank = document.createElement("span");
   rank.className = "map-rank";
-  grid.replaceChildren(button, previous, next, rank);
+  const crest = document.createElement("span");
+  crest.className = "map-crest";
+  const trail = document.createElement("div");
+  trail.className = "map-trail";
+  const stops = maps.map((map, i) => {
+    const stop = document.createElement("button");
+    stop.type = "button";
+    const locked = !isBiomeUnlocked(playerProfile, map.id);
+    const cleared = !!playerProfile.clears[map.id];
+    stop.dataset.state = locked ? "locked" : cleared ? "cleared" : "open";
+    const state = locked
+      ? es
+        ? "Bloqueado"
+        : "Locked"
+      : cleared
+        ? es
+          ? "Completado"
+          : "Cleared"
+        : es
+          ? "Disponible"
+          : "Open";
+    stop.title = [i + 1, map.label, state].join(" · ");
+    stop.setAttribute("aria-label", stop.title);
+    stop.onclick = () => {
+      const direction = Math.sign(i - index);
+      index = i;
+      if (direction) update(direction);
+      button.focus({ preventScroll: true });
+    };
+    trail.append(stop);
+    return stop;
+  });
+  const help = document.createElement("p");
+  help.className = "first-steps";
+  help.hidden = playerProfile.hasCompletedRun || Object.keys(playerProfile.clears).length > 0;
+  help.textContent = es
+    ? "Buscá cuatro llaves y seguí la brújula al portón. En pausa podés ver los controles."
+    : "Find four keys and follow the compass to the gate. Pause to see controls.";
+  grid.replaceChildren(button, previous, next, rank, crest, trail, help);
 
   function update(direction: number) {
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
+    crest.style.backgroundPositionY = (100 * index) / (maps.length - 1) + "%";
+    stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
     rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));
     enter.hidden = !unlocked;
     const name = document.createElement("span");
     name.className = "map-name";
     const text = document.createElement("span");
-    text.textContent = unlocked ? map.label : es ? "Bloqueado" : "Locked";
+    text.textContent = map.label;
     name.append(text);
     if (direction) {
       name.classList.add("is-changing");
       name.style.setProperty("--shift", direction * 18 + "px");
     }
     title.replaceChildren(name);
-    best.textContent = seconds
-      ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
-      : "";
+    best.textContent = !unlocked
+      ? (es ? "Bloqueado · Completá " : "Locked · Clear ") + maps[index - 1].label
+      : seconds
+        ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
+        : playerProfile.clears[map.id]
+          ? es
+            ? "Completado"
+            : "Cleared"
+          : "";
     if (unlocked) {
       button.dataset.biomeId = map.id;
       showMetal(map.id);

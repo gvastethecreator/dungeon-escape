@@ -35,7 +35,7 @@ function instance(kind: AncientItem, name: string) {
   } else {
     mesh.material = source.material.clone();
     mesh.material.emissiveMap = mesh.material.map;
-    mesh.material.emissive.setScalar(kind === "oil" || kind === "shell-box" ? 4.2 : 0.95);
+    mesh.material.emissive.setScalar(kind === "shell-box" ? 4.2 : 0.95);
   }
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -52,6 +52,15 @@ export function ancientItemModel(kind: AncientItem) {
   return root;
 }
 
+// One living heart per map. Reuse the prepared anatomy and its atlas.
+export function abandonedHeartModel() {
+  const root = ancientItemModel("resolve");
+  const heart = root.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  heart.material.color.setHex(0xff6456);
+  heart.material.emissive.setHex(0xa91418);
+  return root;
+}
+
 // Keep one real shard resident so WebGPU retains the pipeline between breaks.
 export function ancientBreakSample() {
   const shard = instance("resolve", "resolve-piece-1");
@@ -63,4 +72,43 @@ export function ancientBreakSample() {
 // of its fragment. The atlas and fragment geometry stay shared.
 export function ancientItemPieces(kind: AncientItem) {
   return Array.from({ length: 6 }, (_, i) => instance(kind, `${kind}-piece-${i + 1}`));
+}
+
+// Non-Ancient powers keep their pulsing spill and reveal cues. These meshes
+// are centred in metres, so their lights need no model-space scaling.
+export function addRelicSignal(root: THREE.Group, kind: AncientItem) {
+  const signal = {
+    "time-freeze": ["Time freeze", 0x72e7ef, 4.4],
+    "annihilation-pulse": ["Annihilation pulse", 0xff5d86, 7.2],
+    "cull-brand": ["Cull brand", 0xff7a3a, 6.4],
+    "phoenix-egg": ["Phoenix egg", 0xff9a3a, 6.8],
+  } as const;
+  if (
+    kind !== "time-freeze" &&
+    kind !== "annihilation-pulse" &&
+    kind !== "cull-brand" &&
+    kind !== "phoenix-egg"
+  )
+    return;
+  const [label, color, range] = signal[kind];
+  const light = new THREE.PointLight(color, 0, range, kind === "time-freeze" ? 2.1 : 2);
+  light.name = label + " pickup light";
+  light.position.y = 0.18;
+  root.add(light);
+  if (kind === "time-freeze") return;
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.14, 0.003, 5, 24),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.15,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = -0.152;
+  halo.name = label + (kind === "annihilation-pulse" ? " pickup halo" : " halo");
+  halo.userData.vfxOnly = true;
+  root.add(halo);
 }

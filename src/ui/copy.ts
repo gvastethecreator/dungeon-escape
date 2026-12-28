@@ -11,16 +11,16 @@ import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
 import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
 import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
-import { HAND_TORCH_DURATION_SECONDS } from "../game/HandTorch";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
+import { HEART } from "../game/Hearts";
 import { PHOENIX_REVIVE_RESOLVE } from "../game/PhoenixEgg";
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 
 const spanishLoot = {
-  flask: "Corazón abandonado",
+  flask: "Frasco de sangre",
   "time-freeze": "Reloj de hielo",
   "luminous-ward": "Bendición del sol",
   "cull-brand": "Espejo agrietado",
@@ -33,7 +33,6 @@ const spanishLoot = {
   "hand-torch": "Antorcha",
   shell: "Cartucho",
   "shell-box": "Caja de cartuchos",
-  oil: "Aceite",
   "swarm-curse": "Enjambre",
   "slow-curse": "Miembros pesados",
   "frenzy-curse": "Frenesí de sangre",
@@ -88,6 +87,14 @@ export const COPY = {
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
+    get abandonedHeart() {
+      return mapLanguage === "es" ? "Corazón abandonado" : "Abandoned Heart";
+    },
+    get permanentHeart() {
+      return mapLanguage === "es"
+        ? "+1 corazón permanente · Te cura"
+        : "+1 permanent heart · Heals you";
+    },
     timeFreeze: RELICS["time-freeze"][0],
     luminousWard: RELICS["luminous-ward"][0],
     annihilationPulse: RELICS["annihilation-pulse"][0],
@@ -97,7 +104,7 @@ export const COPY = {
     map: "Dungeon Map",
     mobility: RELICS["mobility"][0],
     clarity: RELICS["clarity"][0],
-    handTorch: "Wall Torch",
+    handTorch: "Torch",
     swarmCurse: "Swarm Curse",
     slowCurse: "Heavy Limbs",
     frenzyCurse: "Blood Frenzy",
@@ -113,9 +120,6 @@ export const COPY = {
       return mapLanguage === "es"
         ? "PORTÓN CERRADO · NECESITÁS 4 LLAVES"
         : "GATE LOCKED · 4 KEYS REQUIRED";
-    },
-    get "take-torch"() {
-      return mapLanguage === "es" ? "TOMAR ANTORCHA" : "TAKE TORCH";
     },
     tap: "TAP",
   },
@@ -148,7 +152,6 @@ export const COPY = {
     pleaseWait: "Please wait",
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
-    openingUndercroft: "Opening the Undercroft…",
     enteringDungeon: "Entering the depths…",
     exploring: (label: Label) =>
       [
@@ -170,11 +173,20 @@ export const COPY = {
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
     shotgun: "Shotgun equipped.",
     phoenixEgg: "Phoenix egg equipped. Survives one death.",
-    phoenixRevive: `Reborn at ${PHOENIX_REVIVE_RESOLVE} health. Annihilation pulse ignited.`,
+    get phoenixRevive() {
+      const hearts = PHOENIX_REVIVE_RESOLVE / HEART;
+      return mapLanguage === "es"
+        ? `Renacés con ${String(hearts).replace(".", ",")} corazones. Pulso de aniquilación activado.`
+        : `Reborn with ${hearts} hearts. Annihilation pulse ignited.`;
+    },
     map: "Dungeon map found. Every room and route is now visible.",
     mobility: "Speed boosted. Floor traps cannot harm you for 14 seconds.",
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
-    handTorch: `Torch lit for ${HAND_TORCH_DURATION_SECONDS} seconds. Nearby enemies flee or slow.`,
+    get handTorch() {
+      return mapLanguage === "es"
+        ? "La antorcha se debilita. Tendrás una nueva en el próximo mapa."
+        : "The torch fades as you explore. A new one lights on the next map.";
+    },
     swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",
     slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,
     frenzyCurse: `Enemies hunt harder for ${FRENZY_CURSE_DURATION_SECONDS} seconds.`,
@@ -261,8 +273,8 @@ export const COPY = {
     records: (count: number) =>
       mapLanguage === "es"
         ? `${count} ${count === 1 ? "fuga registrada" : "fugas registradas"}.`
-        : `${count} record${count === 1 ? "" : "s"} in the hall.`,
-    title: "Hall of Escapes",
+        : `${count} record${count === 1 ? "" : "s"} on the leaderboard.`,
+    title: "Leaderboard",
     get loading() {
       return mapLanguage === "es" ? "Leyendo la clasificación…" : "Reading local records…";
     },
@@ -277,7 +289,7 @@ export const COPY = {
     submit: "Save score",
     saving: "Saving…",
     get comparisonLoadingTitle() {
-      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE HALL";
+      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE LEADERBOARD";
     },
     get comparisonLoading() {
       return mapLanguage === "es"
@@ -290,10 +302,10 @@ export const COPY = {
     get comparisonEmpty() {
       return mapLanguage === "es"
         ? "Guardá tu puntaje para abrir la clasificación."
-        : "No Hall scores yet. Save this run to set the pace.";
+        : "No scores yet. Save this run to set the pace.";
     },
     get comparisonUnavailableTitle() {
-      return mapLanguage === "es" ? "SIN CONEXIÓN" : "HALL UNAVAILABLE";
+      return mapLanguage === "es" ? "SIN CONEXIÓN" : "LEADERBOARD UNAVAILABLE";
     },
     get comparisonUnavailable() {
       return mapLanguage === "es"
@@ -303,7 +315,7 @@ export const COPY = {
     comparisonProjected: (rank: number) =>
       mapLanguage === "es" ? `PUESTO EST. ${rank}` : `#${rank} PROJECTED`,
     comparisonSavedRank: (rank: number) =>
-      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} IN THE HALL`,
+      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} ON THE LEADERBOARD`,
     comparisonOutside: (limit: number) =>
       mapLanguage === "es" ? `FUERA DEL TOP ${limit}` : `OUTSIDE TOP ${limit}`,
     comparisonAhead: (points: number) =>
@@ -320,21 +332,21 @@ export const COPY = {
         : "Tied with the current #1 score.";
     },
     get comparisonLeader() {
-      return mapLanguage === "es" ? "Nuevo primer puesto." : "New Hall leader.";
+      return mapLanguage === "es" ? "Nuevo primer puesto." : "New leader.";
     },
     get comparisonSavedDetail() {
-      return mapLanguage === "es" ? "Puntaje guardado." : "The Hall accepted this run.";
+      return mapLanguage === "es" ? "Puntaje guardado." : "Score saved.";
     },
     get comparisonCustomTitle() {
       return mapLanguage === "es" ? "PRÁCTICA" : "PRACTICE RUN";
     },
     playSeed: (seed: string) => `Play seed ${seed}`,
     rankLabel: (rank: number) => `Rank ${rank}`,
-    /** End-screen note when the escape used Custom Run / Undercroft / Map Tools. */
+    /** End-screen note when the escape used Undercroft / Map Tools. */
     get customExcluded() {
       return mapLanguage === "es"
         ? "Partida de práctica. Solo se puntúan los descensos de campaña."
-        : "Custom run · practice only. New Game scores enter the Hall.";
+        : "Practice only. Only campaign runs count.";
     },
   },
   hud: {

@@ -47,6 +47,7 @@ export function hasTaggedOwnedMaterialTextures(material: THREE.Material): boolea
  * disposed more than once.
  */
 export class ThreeResourceDisposer {
+  private readonly instances = new WeakSet<THREE.InstancedMesh>();
   private readonly geometries = new Set<THREE.BufferGeometry>();
   private readonly materials = new Set<THREE.Material>();
   private readonly textureOwners = new Set<THREE.Material>();
@@ -59,6 +60,12 @@ export class ThreeResourceDisposer {
 
   dispose(root: THREE.Object3D): void {
     root.traverse((child) => {
+      // Instance buffers and vertex array bindings belong to the mesh even
+      // when a catalog keeps its geometry alive across map changes.
+      if (child instanceof THREE.InstancedMesh && !this.instances.has(child)) {
+        this.instances.add(child);
+        child.dispose();
+      }
       const mesh = child as THREE.Mesh;
       const geometry = mesh.geometry;
       if (geometry && !this.geometries.has(geometry)) {

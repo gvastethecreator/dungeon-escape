@@ -4,7 +4,6 @@ import { stairElevation } from "./GateWalk";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadModel } from "../world/LoadModel";
 import { softenCloseLight } from "../world/CloseLight";
-import type { GateWalk } from "./GateWalk";
 import type { ControllerState } from "./FirstPersonController";
 import { RunnerLegs, runnerScale, runnerSetback } from "./RunnerLegs";
 import { FOOT_CLEARANCE } from "./VerticalMotion";
@@ -162,38 +161,6 @@ export class Runner {
       p.position.z + Math.cos(p.lookYaw) * behind,
     );
     this.stride.pose(p, dt, aura);
-  }
-
-  enterGate(
-    walk: GateWalk,
-    projection: THREE.Matrix4,
-    dt: number,
-    held: "torch" | "shotgun" | "empty",
-  ) {
-    if (!walk.runnerVisible) {
-      this.root.visible = false;
-      return;
-    }
-    this.show(this.scene, true);
-    // One tread per footfall. The runner clears the bars before they descend.
-    const depth = (0.5 / 0.44) * walk.t - 0.58;
-    this.material.lightMapIntensity = 2.7 + 1.4 * THREE.MathUtils.smoothstep(depth, 0, 1.6);
-    const position = this.root.position;
-    position.set(0, 0.951 + stairElevation(depth), -depth);
-    // The tunnel is projected into a shallow recess. Match its scale and
-    // perspective once the runner's feet cross the threshold.
-    const scale = depth > 0 ? 1 / (1 - projection.elements[11]! * depth) : 1;
-    if (depth > 0) position.applyMatrix4(projection);
-    const height = position.y;
-    const distance = -position.z;
-    position.copy(walk.gate).addScaledVector(walk.forward, distance);
-    position.y += height;
-    this.root.scale.setScalar(scale);
-    this.root.rotation.y = Math.PI + walk.yaw;
-    this.sample("walk", walk.t, dt, (walk.t / 0.88) % 1);
-    this.torch.visible = held === "torch";
-    this.gun.visible = held === "shotgun";
-    this.equipment.quaternion.identity();
   }
 
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {

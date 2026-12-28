@@ -51,9 +51,12 @@ describe("persistent user settings", () => {
     expect(
       writeUserSettings(
         {
+          ...DEFAULT_USER_SETTINGS,
           musicVolume: 0.35,
           playerLines: false,
+          voiceVolume: 0,
           effectsVolume: 0.8,
+          keyCamera: false,
           detailedLight: false,
           textureSmoothing: true,
           audioMuted: true,
@@ -63,9 +66,12 @@ describe("persistent user settings", () => {
       ),
     ).toBe(true);
     expect(readUserSettings(storage)).toEqual({
+      ...DEFAULT_USER_SETTINGS,
       musicVolume: 0.35,
       playerLines: false,
+      voiceVolume: 0,
       effectsVolume: 0.8,
+      keyCamera: false,
       detailedLight: false,
       textureSmoothing: true,
       audioMuted: true,
@@ -76,9 +82,11 @@ describe("persistent user settings", () => {
       JSON.stringify({ musicVolume: 4, effectsVolume: -2, textureSmoothing: "yes" }),
     );
     expect(readUserSettings(storage)).toEqual({
+      ...DEFAULT_USER_SETTINGS,
       musicVolume: 1,
       playerLines: true,
       effectsVolume: 0,
+      keyCamera: true,
       detailedLight: true,
       textureSmoothing: false,
       audioMuted: false,

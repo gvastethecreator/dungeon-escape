@@ -33,16 +33,43 @@ export class Film {
   drop(x: number, y: number, r: number, trail: number, slime = false) {
     const rim = slime ? 0x182009 : 0x240309,
       mid = slime ? 0x89932b : 0x990712;
+    // A narrow track widens at the hanging bead. Paint one continuous
+    // highlight, with transmitted light collecting along its lower lip.
+    const bend = sin(x * 0.27) * 0.85;
     for (let j = 0; j < trail; j++) {
-      const dx = x + sin(j * 0.15) * 0.55;
-      this.spot(dx, y - j, r * 0.48, rim, 0.91);
-      this.spot(dx, y - j, r * 0.24, mid, 0.8);
+      const w = r * (0.41 - (0.23 * j) / trail);
+      const dx = x + bend * sin(j * 0.17);
+      this.spot(dx, y - j, w + 0.4, rim, 0.78);
+      this.spot(dx, y - j, w, mid, 0.64);
     }
-    this.spot(x, y, r + 1, rim, 1, 1.19);
-    this.spot(x, y, r, mid, 0.98, 1.18);
-    this.spot(x, y - r * 0.23, r * 0.77, slime ? 0x435016 : 0x570510);
-    this.spot(x - r * 0.39, y - r * 0.5, r * 0.22, slime ? 0xf3ffa5 : 0xffbaa1);
-    this.spot(x + r * 0.23, y + r * 0.73, r * 0.24, slime ? 0xc9db32 : 0xf32715);
+    const stretch = 1.08 + min(0.53, trail * 0.033);
+    for (let j = -Math.ceil(r * stretch) - 1; j <= r + 1; j++) {
+      const v = j / (j < 0 ? r * stretch : r);
+      const width = r * (1 + 0.2 * v);
+      for (let i = -Math.ceil(width) - 1; i <= width + 1; i++) {
+        const u = (i + bend * v * 0.54) / width;
+        const d = u * u + v * v;
+        if (d >= 1.33) continue;
+        const highlight = (u + 0.37) ** 2 + (v + 0.44) ** 2;
+        const color =
+          highlight < 0.035
+            ? slime
+              ? 0xf2ffb4
+              : 0xffd1af
+            : d > 0.9
+              ? rim
+              : v > 0.39 && d > 0.45
+                ? slime
+                  ? 0xb8d839
+                  : 0xe72414
+                : d < 0.61
+                  ? slime
+                    ? 0x344115
+                    : 0x500511
+                  : mid;
+        this.pixel(x + i, y + j, color, 0.97 * (1 - smooth(d, 0.91, 1.33)));
+      }
+    }
   }
 }
 
@@ -468,16 +495,16 @@ export class HurtFilm extends Film {
     for (let j = 0; j < 56 * k; j++) {
       const a = noise(j + this.seed),
         b = noise(j + 84 + this.seed),
-        c = noise(j + 900);
+        c = noise(j + 900 + this.seed);
       const u = (19 + 78 * a) * reach,
         v = (b - 0.5) * 184;
-      const r = 0.4 + (contact === "slime" ? 5 : 2.4) * c ** 4;
+      const r = 0.55 + (contact === "slime" ? 5.8 : wet ? 4.3 : 2.4) * c ** 4;
       const drift = reduced
         ? 0
         : contact === "spikes"
           ? a * min(58, 160 * t * t - 125 * t)
           : wet
-            ? (0.2 + a) * min(t * t * 21, 26)
+            ? (0.12 + c * c) * min(35 * max(0, t - 0.04 - 0.13 * b) ** 2, 32)
             : -min(31, t * 38) * a;
       const x = this.x(u, v),
         y = this.y(u, v) + drift;

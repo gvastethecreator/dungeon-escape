@@ -1,3 +1,4 @@
+import { advanceStride, sampleWalk } from "../player/WalkCycle";
 import * as THREE from "three";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { getBiomeParticleProfile } from "../systems/BiomeParticleProfile";
@@ -103,6 +104,8 @@ export async function createCorridorScene(
   const renderer = handle.raw as THREE.WebGLRenderer;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
+  let phase = 0;
+  const gait = { rightOffset: 0, verticalOffset: 0, roll: 0 };
   const camera = new THREE.PerspectiveCamera(frame.fov, 1, 0.08, 48);
   const fog = new THREE.FogExp2(0);
   scene.fog = fog;
@@ -167,13 +170,22 @@ export async function createCorridorScene(
     settled(id: BiomeId) {
       return id === current.id && !incoming;
     },
-    advance(dt: number, speed: number, arrival: boolean, reduced: boolean) {
+    advance(dt: number, speed: number, arrival: boolean, reduced: boolean, motion: number) {
       time += reduced ? 0 : dt;
       frame.speed = reduced ? 0 : THREE.MathUtils.damp(frame.speed, speed, 4, dt);
       if (Math.abs(frame.speed - speed) < 0.001 && !reduced) frame.speed = speed;
       frame.position.z -= dt * frame.speed;
       const z = frame.position.z;
       camera.position.copy(frame.position);
+      phase = advanceStride(phase, dt * frame.speed, dt);
+      sampleWalk(
+        gait,
+        phase,
+        reduced ? 0 : motion * THREE.MathUtils.smoothstep(frame.speed, 1.65, 2.7),
+      );
+      camera.position.x += gait.rightOffset;
+      camera.position.y += gait.verticalOffset;
+      camera.rotation.z = gait.roll;
       if (incoming) {
         // A reversal rolls the same boundary back. A third choice goes to
         // the nearer endpoint first, never retaining a third set of maps.

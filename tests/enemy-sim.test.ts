@@ -135,6 +135,8 @@ describe("EnemySim", () => {
     expect(step.knockHits).toBe(0);
     expect(jump.damage).toBe(0);
     expect(jump.knockHits).toBe(0);
+    expect(jump.nearMiss).toBe(jumping);
+    expect(step.nearMiss).toBeUndefined();
     // Returning during recovery cannot revive a missed strike.
     expect(tickEnemySim([stepping, jumping], { ...context, delta: 0.1 }).damage).toBe(0);
   });

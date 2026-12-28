@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 describe("welcome and map flow", () => {
-  test("loads with New Game, Continue, and Custom Run, without the redundant Enter button", async () => {
+  test("loads with Start game and Continue, without the redundant Enter button", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="welcome-screen"');
     expect(host).toContain('id="welcome-new"');
     expect(host).toContain('id="welcome-continue"');
-    expect(host).toContain('id="welcome-custom"');
-    expect(host).toContain("Custom run");
+    expect(host).not.toContain('id="welcome-custom"');
+    expect(host).toContain("Start game");
     expect(host).toContain('id="welcome-biome-picker"');
     expect(host).toContain('id="biome-picker-grid"');
     expect(host).toContain("Choose a map");
@@ -59,21 +59,20 @@ describe("welcome and map flow", () => {
     expect(main).toContain('setEditorSurface("runtime")');
   });
 
-  test("Continue uses the covered intro and Custom Run builds no world", async () => {
+  test("Continue uses the covered intro without an editor entry point", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const continueAt = main.indexOf('elements.welcomeContinue.addEventListener("click"');
     const customAt = main.indexOf('elements.welcomeCustom.addEventListener("click"');
     const optionsAt = main.indexOf('elements.optionsResume.addEventListener("click"');
-    const continueHandler = main.slice(continueAt, customAt);
-    const customHandler = main.slice(customAt, optionsAt);
+    const continueHandler = main.slice(continueAt, optionsAt);
 
     expect(main).toContain("function setWelcomeTransitionBusy");
     expect(main).toContain('elements.welcomeScreen.setAttribute("aria-busy", "true")');
     expect(main).toContain('elements.welcomeScreen.removeAttribute("aria-busy")');
     expect(continueAt).toBeGreaterThan(-1);
-    expect(customAt).toBeGreaterThan(continueAt);
-    expect(optionsAt).toBeGreaterThan(customAt);
+    expect(customAt).toBe(-1);
+    expect(optionsAt).toBeGreaterThan(continueAt);
     expect(continueHandler).toContain(
       "setWelcomeTransitionBusy(true, COPY.status.restoringDungeon)",
     );
@@ -84,11 +83,7 @@ describe("welcome and map flow", () => {
     expect(continueHandler).not.toContain("setSceneFadeOpaque(");
     expect(main).toContain("await waitForRendererWarmup(timeoutMs, signal)");
     expect(main).toContain("arrival.begin(mood, !!restore?.playerPose)");
-    expect(main).toContain("if (!walk.final) menuCorridor.revealAtGate(0)");
-    expect(customHandler).toContain(
-      "setWelcomeTransitionBusy(true, COPY.status.openingUndercroft)",
-    );
-    expect(customHandler).not.toContain("buildDungeon(");
+    expect(main).toContain("if (!walk.final) menuCorridor.prepareLanding(destinationMood())");
   });
 
   test("the menu and loading caption share the corridor and the same lettering", async () => {
@@ -99,14 +94,12 @@ describe("welcome and map flow", () => {
     expect(css).not.toContain("--vista");
   });
 
-  test("routes New Game to biome pick, Custom Run to the Undercroft, and Continue to play", async () => {
+  test("routes Start game to biome pick and Continue to play", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     expect(source).toContain("showBiomePicker()");
     expect(source).toContain("startNewGameWithBiome(");
     expect(source).toContain("forcedPlayMoodId");
-    expect(source).toMatch(
-      /welcomeCustom[\s\S]*setEngineMode\("editor"[\s\S]*setEditorSurface\("undercroft"\)/,
-    );
+    expect(source).not.toContain("welcomeCustom");
     expect(source).toMatch(/welcomeContinue[\s\S]*planRunResumeRestore[\s\S]*startPlayWithSeed/);
     expect(source).toMatch(/activatePlayMode\(\) \{\s*setEngineMode\("play"/);
   });

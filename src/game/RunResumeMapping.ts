@@ -9,6 +9,7 @@ export interface RunSessionSource {
   readonly seed: string;
   readonly floor?: number;
   readonly resolve: number;
+  readonly maxHearts?: number;
   readonly foundKeyIds: readonly KeyId[];
   readonly gateOpen: boolean;
   readonly runMode: RunMode;
@@ -130,6 +131,7 @@ export function planRunResumeRestore(
 ): RunResumeActivationPlan {
   const persistedSession: PersistedRunSession = {
     resolve: domain.resolve,
+    maxHearts: domain.maxHearts,
     foundKeyIds: [...domain.foundKeyIds],
     gateOpen: domain.gateOpen,
     runMode: domain.runMode,
@@ -196,6 +198,8 @@ export function planGateDescentRestore(
 ): RunResumeActivationPlan {
   const resetResume: LocalRunResumeState = {
     ...resume,
+    // The destination plan supplies its own clock after key placement.
+    handTorchRemaining: undefined,
     shotgunShells: 0,
     shotgunPumpRemaining: 0,
     items: {
@@ -204,7 +208,6 @@ export function planGateDescentRestore(
         (resume.items?.spare ?? 0) + (resume.shotgunShells ?? 0),
       ),
       load: 0,
-      oil: resume.items?.oil ?? false,
       seen: resume.items?.seen,
       bitten: [],
       collected: [],

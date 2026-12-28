@@ -3,7 +3,8 @@ import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
-import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
+import { FLASK_HEAL } from "../game/Hearts";
+import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
 import { FloorWear } from "./FloorWear";
@@ -28,11 +29,11 @@ import {
   interactionScore,
   inInteractionRange3d,
 } from "./InteractionReach";
-import { canTakeWallTorch } from "./WallTorchTake";
+import { torchDurationForMap } from "./TorchRoute";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
-import { idleTorch, updateIdlePickupMotion } from "./PickupMotionPresentation";
+import { updateIdlePickupMotion } from "./PickupMotionPresentation";
 import {
   composeDifficultyWithBiomeEvent,
   composeHazardWithBiomeEvent,
@@ -104,12 +105,14 @@ import {
   shotgunHitsEnemy,
   shotgunMuzzleWorldOrigin,
   tryFireShotgun,
+  reloadShotgun,
+  reserveCapacity,
   SHOTGUN_ZERO_DISTANCE,
 } from "../game/Shotgun";
 import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
-  equipHandTorchFromWall,
+  torchRepels,
   isAnnihilationPulseOn,
   isCullBrandOn,
   isFogClearOn,
@@ -160,6 +163,7 @@ export { knockbackAwayFrom } from "./knockback";
 type EnemyActor = ResidentEnemyActor;
 
 export interface WorldUpdate {
+  nearMissSide?: number;
   collectedKeyId: KeyId | null;
   /** Every key bound in this simulation update; prevents world/quest count drift. */
   collectedKeyIds: readonly KeyId[];
@@ -181,7 +185,7 @@ export interface WorldUpdate {
   mobilityBoostRemaining: number;
   /** Temporary fog-clear / clarity window (seconds). */
   fogClearRemaining: number;
-  /** Equipped wall-torch fuel remaining (seconds). */
+  /** Map torch time remaining (seconds). */
   handTorchRemaining: number;
   /** Timed player slowdown curse. */
   slowCurseRemaining: number;
@@ -228,6 +232,7 @@ export interface WorldUpdate {
   gateOpen: boolean;
   gateCharged: boolean;
   resolveGain: number;
+  heartFound?: boolean;
   damage: number;
   enemySounds: readonly EnemySound[];
   damageSource: {
@@ -243,7 +248,7 @@ export interface WorldUpdate {
     rewardKind?: StaticPickupKind;
     position: { x: number; y: number; z: number };
   } | null;
-  interactionPrompt: "open-chest" | "take-torch" | "locked-gate" | null;
+  interactionPrompt: "open-chest" | "locked-gate" | null;
   interactionAnchor: THREE.Vector3Like | null;
   /** Remaining shotgun pump seconds after this update. HUD and save read this. */
   shotgunPumpRemaining: number;
@@ -328,6 +333,16 @@ export class DungeonWorld {
   private readonly onTell = (body: EnemySimBody) => this.enemySound(body as EnemyActor, "pain");
   private readonly onBodyImpact = (body: EnemySimBody, nx: number, nz: number) => {
     this.enemySound(body as EnemyActor, "impact");
+    if (this.shotRoom)
+      this.shotgunBlastVfx?.strike(
+        body.kind,
+        body.position,
+        nx ? -nx : (body.flingX ?? 0),
+        nz ? -nz : (body.flingZ ?? 0),
+        this.shotRoom,
+        this.reducedMotion,
+        true,
+      );
     if (this.shotRoom && !this.shotRoom.metal)
       this.shotgunBlastVfx?.bodyImpact(body.position, nx, nz, this.shotRoom, this.reducedMotion);
   };
@@ -474,22 +489,16 @@ export class DungeonWorld {
     const surfaces = this.assets.getPassageMaps(id);
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
       this.gateRoot.userData.tunnel;
-    tunnel.configure(final, surfaces.wall, surfaces.floor, roomLight[id].shaft);
+    // In the living halls and ironworks the small shaft is an accent.
+    // The colour of the air outside the arch belongs to the larger room.
+    const tint =
+      id === "fungal" || id === "verdant" || id === "iron"
+        ? getDungeonMood(id).mistColor
+        : roomLight[id].shaft;
+    tunnel.configure(id, final, surfaces.wall, surfaces.floor, tint);
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
-  // Keep the gate in the lit room for the rear view of a map exit.
-  closePassage(t: number, reduced: boolean, camera: THREE.PerspectiveCamera) {
-    const gate = this.gateRoot!;
-    closeGate(gate, t - 0.54);
-    this.updateSight(camera);
-    this.updateGateBeam(gate.userData.opening);
-    if (this.localLight.volume) this.localLight.volume.threshold.w = gate.userData.opening / 3.19;
-    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
-    tunnel.advance(this.elapsed + t, reduced);
-    return tunnel.projection;
-  }
-
   private updateGateBeam(opening: number) {
     if (!this.gateBeam) return;
     const height = Math.min(opening, 2.88);
@@ -511,7 +520,9 @@ export class DungeonWorld {
   private nextNearestThreatSampleAt = Number.NEGATIVE_INFINITY;
   readonly itemMotion = new ItemMotion();
   private firstChest?: string;
-  private readonly powers = createRunPowerRuntime();
+  readonly powers = createRunPowerRuntime();
+  practicePickup?: WorldUpdate["collectedPickup"];
+  practice?: { freeze: boolean; ignore: boolean; invincible: boolean };
   private cullBrandVfx: CullBrandVfx | null = null;
   private controlCurseVfx: ControlCurseVfx | null = null;
   private playerAirborne = false;
@@ -790,17 +801,20 @@ export class DungeonWorld {
     this.windSpeed = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
-    // Preserve phoenix when setDungeon restored a carried charge after clear().
-    resetRunPowerRuntime(this.powers, { carryPhoenix: true });
     this.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
     try {
-      return createResidentDungeonPlan([dungeon], undefined, {
+      const plan = createResidentDungeonPlan([dungeon], undefined, {
         moodId: mood.id,
         decorDensity: this.decorDensity,
         phoenixArmed,
       });
+      resetRunPowerRuntime(this.powers, {
+        carryPhoenix: true,
+        torchDuration: torchDurationForMap(dungeon, plan.floors[0]!.objectives),
+      });
+      return plan;
     } finally {
       loadTrace?.end("plan");
     }
@@ -934,6 +948,7 @@ export class DungeonWorld {
         floor: runtime.floorSlabY,
         props: this.activeFloorRuntime ?? undefined,
         metal: this.activeMood.id === "iron",
+        mood: this.activeMood.id,
       };
     this.shotgunBlastVfx = new ShotgunBlastVfx(
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
@@ -965,9 +980,10 @@ export class DungeonWorld {
 
   /** Latch the dash edge and camera-local muzzle before firing. */
   setCombatInput(
-    input: { dashStarted?: boolean; slideStarted?: boolean },
+    input: { reloadPressed?: boolean; dashStarted?: boolean; slideStarted?: boolean },
     muzzleOffset: THREE.Vector3,
   ): void {
+    if (input.reloadPressed) reloadShotgun(this.powers.shotgun);
     this.muzzleOffset.copy(muzzleOffset);
     this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
@@ -1020,7 +1036,7 @@ export class DungeonWorld {
       keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
       pulseActive: isAnnihilationPulseOn(this.powers),
-      torchActive: isHandTorchOn(this.powers),
+      torchActive: torchRepels(this.powers),
       pulseRadius: ANNIHILATION_PULSE_REPEL_RADIUS,
       torchRadius: HAND_TORCH_SLOW_RADIUS,
     };
@@ -1047,9 +1063,10 @@ export class DungeonWorld {
     this.approachFrom = null;
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
-    const enemiesFrozen = isTimeFreezeOn(this.powers);
+    const enemiesFrozen = isTimeFreezeOn(this.powers) || !!this.practice?.freeze;
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
+    const repel = torchRepels(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
@@ -1063,6 +1080,7 @@ export class DungeonWorld {
     }
     this.dashStartedInput = false;
     let resolveGain = 0;
+    let heartFound = false;
     let collectedKeyId: KeyId | null = null;
     this.enemySounds.length = 0;
     this.collectedKeyIdsScratch.length = 0;
@@ -1091,6 +1109,7 @@ export class DungeonWorld {
       );
       if (victim) {
         this.enemySound(victim, "sunlight");
+        this.powerStrike(victim, enemyPlayer);
         activeEnemyRuntime.defeat(victim);
       }
     }
@@ -1107,6 +1126,7 @@ export class DungeonWorld {
       sim = this.idleEnemySim;
     } else {
       sim = activeEnemyRuntime.tick({
+        ignorePlayer: this.practice?.ignore,
         onBodyImpact: this.onBodyImpact,
         onTell: this.onTell,
         aim,
@@ -1118,13 +1138,13 @@ export class DungeonWorld {
           annihilationPulseActive
             ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
             : 0,
-          handTorchActive ? HAND_TORCH_REPEL_RADIUS : 0,
+          repel ? HAND_TORCH_REPEL_RADIUS : 0,
         ),
         repelSpeedMultiplier: annihilationPulseActive
           ? ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER
           : 1,
-        slowRadius: handTorchActive ? HAND_TORCH_SLOW_RADIUS : 0,
-        slowSpeedMultiplier: handTorchActive ? HAND_TORCH_SLOW_MULTIPLIER : 1,
+        slowRadius: repel ? HAND_TORCH_SLOW_RADIUS : 0,
+        slowSpeedMultiplier: repel ? HAND_TORCH_SLOW_MULTIPLIER : 1,
         moodId: this.activeMood.id,
         difficulty: composeDifficultyWithBiomeEvent(this.difficulty, biomeEvent.enemyPressureScale),
         pursuitSpeedMultiplier: frenzyActive ? FRENZY_CURSE_SPEED_MULTIPLIER : 1,
@@ -1133,10 +1153,14 @@ export class DungeonWorld {
       });
     }
     const sampledSurfaceEffect =
-      this.activeFloorRuntime?.hazardTileSystem?.sample(delta, player, {
-        airborne: this.playerAirborne,
-        immune: isMobilityBoostOn(this.powers),
-      }) ?? this.idleHazardSurface;
+      this.activeFloorRuntime?.hazardTileSystem?.sample(
+        delta * biomeEvent.hazardDamageScale,
+        player,
+        {
+          airborne: this.playerAirborne,
+          immune: isMobilityBoostOn(this.powers),
+        },
+      ) ?? this.idleHazardSurface;
     const surfaceEffect: HazardSurfaceEffect = composeHazardWithBiomeEvent(
       sampledSurfaceEffect,
       biomeEvent,
@@ -1190,6 +1214,7 @@ export class DungeonWorld {
         if (a !== victim && gap < 5.2)
           response(a).start("flinch", victim.position, 0.04 * gap, 0.66);
       }
+      this.powerStrike(victim, enemyPlayer);
       this.defeatEnemySeat(victim);
       damage = surfaceEffect.damage;
       knockX = 0;
@@ -1253,7 +1278,14 @@ export class DungeonWorld {
       // The wind accent belongs to actual contact. Flight already moves the body.
       const shoving = actor.sandalAge !== undefined && actor.stagger;
       if (shoving && this.reducedMotion) actor.roll = 0;
+      // Sandals already report the first touch through onBodyImpact. Other
+      // launches report only the eventual landing or a collision with stone.
+      const pushed = !!actor.stagger && !!actor.pushSource;
+      if (pushed && !fx.pushed && !shoving && !actor.defeated)
+        this.powerStrike(actor, enemyPlayer, true);
+      fx.pushed = pushed;
       fx.update(enemyPlayer, this, delta, shoving ? speed : 0, this.reducedMotion);
+      if (fx.event === "blast" && age < 0.09 && fx.age >= 0.09) this.powerStrike(actor);
       if (fx.event === "wind") {
         fx.offset.setScalar(0);
         fx.yaw = fx.roll = fx.bite = 0;
@@ -1272,6 +1304,7 @@ export class DungeonWorld {
           .add(fx.offset);
         if (!this.reducedMotion)
           this.annihilationPulseVfx?.triggerEnemyBurst(hit, "molten", actor.phase);
+        this.powerStrike(actor);
         if (this.activeMood.id === "ancient") this.enemySound(actor, "death");
         activeEnemyRuntime!.defeat(actor);
       }
@@ -1326,7 +1359,6 @@ export class DungeonWorld {
     // Choose once so the prompt and the action always refer to the same object.
     let targetChest: StaticChestActor | null = null;
     let chestBite = false;
-    let targetTorch: StaticFireEffect | null = null;
     let bestScore = -Infinity;
     if (
       this.gateRoot &&
@@ -1379,21 +1411,6 @@ export class DungeonWorld {
         }
         updateChestPresentation(chest, delta, player, this.reducedMotion);
       }
-      for (const fire of activeFloorRuntime.fires) {
-        if (!fire.takeable || fire.taken) continue;
-        idleTorch(fire, this.elapsed, this.reducedMotion);
-        const torchPosition = this.cachedInteractPosition(fire.root);
-        const distance = horizontalDistance(torchPosition, player);
-        const verticalDelta = player.y - torchPosition.y;
-        if (canTakeWallTorch(distance, fire, verticalDelta)) {
-          const score = interactionScore(player, aim, torchPosition, 0, distance);
-          if (score > bestScore) {
-            bestScore = score;
-            targetTorch = fire;
-            interactionPrompt = "take-torch";
-          }
-        }
-      }
     }
     if (targetChest && !this.firstChest) this.firstChest = targetChest.id;
     if (interactPressed && interactionPrompt === "open-chest" && targetChest) {
@@ -1411,10 +1428,6 @@ export class DungeonWorld {
           },
         };
       }
-      interactionPrompt = null;
-    } else if (interactPressed && interactionPrompt === "take-torch" && targetTorch) {
-      this.itemMotion.takeTorch(targetTorch, activeFloorRuntime!.fires.indexOf(targetTorch));
-      this.invalidateInteractAnchor(targetTorch.root);
       interactionPrompt = null;
     }
 
@@ -1453,7 +1466,7 @@ export class DungeonWorld {
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
         this.activeFloorRuntime?.life?.disturb(9);
-      } else {
+      } else if (!this.powers.shotgun.load && !this.powers.shotgun.pumpSeconds) {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
         this.shotgunDryFireScratch.position.z = player.z;
@@ -1473,12 +1486,7 @@ export class DungeonWorld {
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
-          this.powers.shotgun.spare >= ITEM_RULES.spareLimit
-        )
-          continue;
-        if (
-          pickup.kind === "oil" &&
-          (this.powers.oil || this.handTorchRemaining >= ITEM_RULES.fuelLimit)
+          this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
         )
           continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
@@ -1521,15 +1529,7 @@ export class DungeonWorld {
           settle,
         );
         if (!take) break;
-        if (take.fire) {
-          equipHandTorchFromWall(this.powers);
-          collectedPickup = {
-            kind: "hand-torch",
-            position: { x: player.x, y: player.y, z: player.z },
-          };
-          continue;
-        }
-        const pickup = take.pickup!;
+        const pickup = take.pickup;
         if (pickup.keyId) continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
         pickup.collected = true;
@@ -1564,7 +1564,8 @@ export class DungeonWorld {
           collectedPickup.route = route;
         }
         if (pickup.kind === "resolve") {
-          resolveGain += 28;
+          heartFound ||= !!pickup.abandonedHeart;
+          resolveGain += FLASK_HEAL;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
           if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
           if (pickup.annihilationPulseSignal) pickup.annihilationPulseSignal.light.intensity = 0;
@@ -1634,6 +1635,16 @@ export class DungeonWorld {
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
     out.gateCharged = gateCharged;
+    const dodge = this.dashGuard && sim.damage ? sim.attacker : sim.nearMiss;
+    out.nearMissSide =
+      dodge && aim && !damage && !gateDescent
+        ? Math.sign((dodge.position.z - player.z) * aim.x - (dodge.position.x - player.x) * aim.z)
+        : undefined;
+    if (!collectedPickup && this.practicePickup) {
+      collectedPickup = this.practicePickup;
+      if (collectedPickup.kind === "resolve") resolveGain += FLASK_HEAL;
+      this.practicePickup = undefined;
+    }
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1667,11 +1678,12 @@ export class DungeonWorld {
     out.keysTotal = KEY_ORDER.length;
     out.gateOpen = this.gateOpen;
     out.resolveGain = resolveGain;
-    out.damage = damage;
+    out.heartFound = heartFound;
+    out.damage = this.practice?.invincible ? 0 : damage;
     out.damageSource = damageSource;
     out.surfaceEffect = surfaceEffect;
     out.doorSound = doorSound;
-    out.chestBite = chestBite;
+    out.chestBite = !this.practice?.invincible && chestBite;
     out.chestSound = chestSound;
     out.interactionPrompt = interactionPrompt;
     out.interactionAnchor = interactionPrompt === "locked-gate" ? this.exitPosition : null;
@@ -1683,11 +1695,6 @@ export class DungeonWorld {
       foot.multiplyScalar(Math.min(1, 0.62 / Math.abs(foot.x), depth / Math.abs(foot.z)));
       foot.y = 0.24;
       out.interactionAnchor = targetChest.root.localToWorld(foot);
-    } else if (interactionPrompt === "take-torch" && targetTorch) {
-      // The cage and handle hang out from the wall. Ignore their small idle lift.
-      const z = targetTorch.flame.position.z;
-      const foot = this.interactionFoot.set(0, z < 0.5 ? -0.44 : -0.25, z);
-      out.interactionAnchor = targetTorch.root.localToWorld(foot);
     }
     out.biomeEvent = biomeEvent;
     out.knockback = gateDescent ? null : knockback;
@@ -1711,6 +1718,22 @@ export class DungeonWorld {
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
+  private powerStrike(actor: EnemyActor, origin?: THREE.Vector3Like, pushed = false) {
+    if (!this.shotRoom) return;
+    const fx = response(actor);
+    const point = this.residentWorldPosition.copy(actor.position).add(fx.offset);
+    const fling = pushed && (actor.flingX || actor.flingZ);
+    this.shotgunBlastVfx?.strike(
+      actor.kind,
+      point,
+      fling ? (actor.flingX ?? 0) : origin ? point.x - origin.x : fx.dx,
+      fling ? (actor.flingZ ?? 0) : origin ? point.z - origin.z : fx.dz,
+      this.shotRoom,
+      this.reducedMotion,
+      pushed,
+    );
+  }
+
   private defeatEnemySeat(enemy: EnemyActor): void {
     const runtime = this.activeEnemyRuntime;
     if (!runtime) return;
@@ -1918,7 +1941,7 @@ export class DungeonWorld {
       this.elapsed,
       this.reducedMotion,
       this.timeFreezeRemaining > 0,
-      handTorchBurnFactor(this.handTorchRemaining),
+      this.handTorchBurn,
       this.handLight,
       this.shotgunFlash,
       this.mirrorLight,
@@ -2040,6 +2063,27 @@ export class DungeonWorld {
     return isCullBrandOn(this.powers);
   }
 
+  footfall(
+    eye: THREE.Vector3,
+    yaw: number,
+    floor: string,
+    phase: number,
+    force: number,
+    from: THREE.Vector3,
+  ) {
+    if (!this.reducedMotion)
+      this.shotgunBlastVfx?.footfall(
+        eye,
+        yaw,
+        floor,
+        // RunnerLegs uses local X with its root turned half a turn from the camera.
+        Math.floor(phase / Math.PI) % 2 ? 1 : -1,
+        this.activeEnemyRuntime?.floorSlabY ?? 0,
+        force,
+        from,
+      );
+  }
+
   slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {
     this.shotgunBlastVfx?.slideTrail(
       eye,
@@ -2053,7 +2097,7 @@ export class DungeonWorld {
     return this.shotgunBlastVfx?.illumination ?? 0;
   }
   shotgunWarmth(player: THREE.Vector3) {
-    let warmth = this.handTorchRemaining > 0 ? 0.82 : 0;
+    let warmth = 0.82 * this.handTorchBurn;
     const runtime = this.activeFloorRuntime;
     if (!runtime) return warmth;
     const local = this.activeEnemyRuntime?.localPlayerPosition(player) ?? player;
@@ -2101,10 +2145,6 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
-  get hasOil() {
-    return this.powers.oil;
-  }
-
   get spareShells() {
     return this.powers.shotgun.spare;
   }
@@ -2112,8 +2152,8 @@ export class DungeonWorld {
     const floor = this.activeFloorRuntime;
     return {
       spare: this.spareShells,
+      armed: this.isShotgunEquipped,
       load: this.powers.shotgun.load,
-      oil: this.powers.oil,
       firstChest: this.firstChest,
       ...this.itemMotion.snapshot(),
       bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],
@@ -2125,6 +2165,10 @@ export class DungeonWorld {
 
   get shotgunShells(): number {
     return this.powers.shotgun.shells;
+  }
+
+  get shotgunLoadRemaining(): number {
+    return this.powers.shotgun.pumpSeconds > 0 ? 0 : this.powers.shotgun.load;
   }
 
   get shotgunPumpRemaining(): number {
@@ -2178,6 +2222,14 @@ export class DungeonWorld {
 
   get isFogClearActive(): boolean {
     return isFogClearOn(this.powers);
+  }
+
+  get handTorchDuration(): number {
+    return this.powers.handTorchDuration;
+  }
+
+  get handTorchBurn(): number {
+    return handTorchBurnFactor(this.handTorchRemaining, this.handTorchDuration);
   }
 
   get handTorchRemaining(): number {
@@ -2322,12 +2374,6 @@ export class DungeonWorld {
         updateChestPresentation(chest, 2);
       }
       for (const id of items.reserved ?? []) {
-        if (id.startsWith("torch:")) {
-          const index = Number(id.slice(6));
-          const fire = floor.fires[index];
-          if (fire?.takeable && !fire.taken) this.itemMotion.takeTorch(fire, index);
-          continue;
-        }
         const pickup = floor.pickups.find((p) => p.id === id);
         if (!pickup || pickup.collected) continue;
         const chest = floor.chests.find((c) => c.reward === pickup);

@@ -6,7 +6,7 @@ type Command =
   | { surface: OffscreenCanvas; frame: CorridorFrame; webgpu: boolean }
   | { width: number; height: number; reduced: boolean }
   | { id: BiomeId; revision: number }
-  | { speed: number; arrival: boolean }
+  | { speed: number; arrival: boolean; motion: number }
   | { dt: number };
 
 let scene: Awaited<ReturnType<typeof createCorridorScene>> | undefined;
@@ -15,6 +15,7 @@ let width = 1,
   height = 1,
   reduced = false,
   arrival = false,
+  motion = 0,
   speed = 0;
 let target: BiomeId;
 let revision = 0;
@@ -26,7 +27,7 @@ function draw(dt: number) {
   const { frame } = report;
   const oldSpeed = frame.speed;
   const oldArch = frame.archZ;
-  scene.advance(dt, speed, arrival, reduced);
+  scene.advance(dt, speed, arrival, reduced, motion);
   // Only the travelled distance changes on a steady run.
   if (
     sent === revision &&
@@ -85,5 +86,6 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
   } else if ("speed" in data) {
     speed = data.speed;
     arrival = data.arrival;
+    motion = data.motion;
   } else draw(data.dt);
 };

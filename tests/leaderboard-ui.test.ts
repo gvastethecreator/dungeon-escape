@@ -12,7 +12,7 @@ describe("persistent leaderboard UI", () => {
     expect(host).toContain('aria-labelledby="leaderboard-title"');
     expect(host).toContain('id="welcome-new"');
     expect(host).toContain('id="welcome-continue"');
-    expect(host).toContain('id="welcome-custom"');
+    expect(host).not.toContain('id="welcome-custom"');
     expect(source).toMatch(
       /function syncWelcomeLeaderboardVisibility[\s\S]*const visible = welcomeOpen/,
     );
@@ -57,7 +57,7 @@ describe("persistent leaderboard UI", () => {
     expect(endScreen).toContain('runSource: "campaign"');
     expect(endScreen).toContain("isLeaderboardEligible(run.source)");
     expect(source).toContain('setRunSource("custom"');
-    expect(copy).toContain("Custom run · practice only");
+    expect(copy).toContain("Practice only.");
     expect(endScreen).toMatch(/mode === "dead"[\s\S]*elements\.leaderboardName/);
   });
 
@@ -168,8 +168,8 @@ describe("persistent leaderboard UI", () => {
     expect(host).toContain('id="welcome-save-title"');
     expect(host).toContain('id="welcome-save-details"');
     expect(host).toContain('id="welcome-hall-toggle"');
-    expect(host).toContain("<span>Hall of Escapes</span>");
-    expect(source).toContain("elements.welcomeHallToggle.hidden = response.entries.length === 0");
+    expect(host).toContain("<span>Leaderboard</span>");
+    expect(source).toContain("elements.welcomeHallToggle.hidden = false");
     expect(host).not.toContain("THE GATE");
     expect(host).not.toContain("THE LEDGER · TOP THREE");
     expect(host).not.toContain("LAST DESCENT");

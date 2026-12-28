@@ -1,3 +1,4 @@
+import { START_HEARTS, HEART, HALF_HEART, validHeartCount } from "./Hearts";
 import type { DungeonDomainState } from "../domain/bridge";
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "./AnnihilationPulse";
 import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
@@ -161,7 +162,15 @@ function isDungeonDomainState(value: unknown): value is DungeonDomainState {
   if (value.exitReached !== (value.runMode === "won") || (value.exitReached && !value.gateOpen))
     return false;
   const resolve = value.resolve;
-  if (typeof resolve !== "number" || resolve < 0 || resolve > 100) return false;
+  const maxHearts = value.maxHearts === undefined ? START_HEARTS : value.maxHearts;
+  if (
+    !validHeartCount(maxHearts) ||
+    typeof resolve !== "number" ||
+    resolve < 0 ||
+    resolve > maxHearts * HEART
+  )
+    return false;
+  if (value.maxHearts !== undefined && resolve % HALF_HEART !== 0) return false;
   return true;
 }
 
@@ -453,6 +462,10 @@ export function canContinueLocalRun(save: LocalRunSave | null): save is LocalRun
   if (save.runSource === "custom")
     return save.customMapKind === "procedural" || save.customMap !== undefined;
   return true;
+}
+
+export function canContinueCampaign(save: LocalRunSave | null): save is LocalRunSave {
+  return canContinueLocalRun(save) && save.runSource !== "custom";
 }
 
 export function canContinueDomainRun(

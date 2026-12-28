@@ -8,7 +8,7 @@ import type { StaticCeilingBiomeSprite, StaticFireEffect } from "../src/world/St
 import { createVolumetricBeam } from "../src/world/VolumetricBeam";
 
 describe("FixedSceneEffects", () => {
-  test("updates procedural flame, light, beams, liquid, and fixed sprite projection", () => {
+  test("updates procedural flame, light, beams, liquid, and anchored fitting sway", () => {
     const flameAssembly = createNoiseFlame({
       name: "Test flame",
       width: 0.5,
@@ -117,9 +117,9 @@ describe("FixedSceneEffects", () => {
     expect(liquidMaterial.map?.offset.x).toBeCloseTo(0.03, 5);
     expect(ceilingMesh.visible).toBe(true);
     expect(ceilingMaterial.opacity).toBe(1);
-    expect(ceilingMesh.rotation.y).toBeCloseTo(Math.atan2(3, 4), 5);
+    expect(ceilingMesh.rotation.y).toBeCloseTo(0.012, 5);
     expect(ceilingMesh.rotation.z).not.toBe(0);
-    expect(clampedCeilingMesh.rotation.y).toBeCloseTo(Math.PI / 6, 5);
+    expect(clampedCeilingMesh.rotation.y).toBeCloseTo(Math.PI / 300, 5);
     expect(effects.diagnostics.lastCeilingSpriteIterations).toBe(2);
   });
 });

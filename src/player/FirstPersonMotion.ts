@@ -47,6 +47,8 @@ export class FirstPersonMotion implements ViewmodelMotion {
   swayYaw = 0;
   swayPitch = 0;
   landingDip = 0;
+  private momentum = 0;
+  private lateralMomentum = 0;
   private yaw = 0;
   private pitch = 0;
   private active = false;
@@ -78,12 +80,26 @@ export class FirstPersonMotion implements ViewmodelMotion {
         -0.055,
         Math.min(0.055, (-(input.lookPitch - this.pitch) / dt) * 0.015),
       );
+      // The arm trails a change of direction, then swings past rest on braking.
+      const forward = -(
+        input.velocityX * Math.sin(input.lookYaw) +
+        input.velocityZ * Math.cos(input.lookYaw)
+      );
+      const lateral =
+        input.velocityX * Math.cos(input.lookYaw) - input.velocityZ * Math.sin(input.lookYaw);
+      const lag = Math.max(-1, Math.min(1, (forward - this.momentum) / 5));
+      const sideLag = lateral - this.lateralMomentum;
+      const settle = 1 - Math.exp(-9 * dt);
+      this.momentum += (forward - this.momentum) * settle;
+      this.lateralMomentum += sideLag * settle;
       const follow = 1 - Math.exp(-22 * dt);
-      this.swayYaw += (targetYaw - this.swayYaw) * follow;
-      this.swayPitch += (targetPitch - this.swayPitch) * follow;
+      this.swayYaw +=
+        (Math.max(-0.07, Math.min(0.07, targetYaw - sideLag * 0.008)) - this.swayYaw) * follow;
+      this.swayPitch += (targetPitch - lag * 0.085 - this.swayPitch) * follow;
       this.landingDip *= Math.exp(-12 * dt);
       if (input.landingSpeed > 0) this.landingDip = Math.min(0.055, input.landingSpeed * 0.006);
     } else {
+      this.momentum = this.lateralMomentum = 0;
       this.swayYaw = 0;
       this.swayPitch = 0;
       this.landingDip = 0;

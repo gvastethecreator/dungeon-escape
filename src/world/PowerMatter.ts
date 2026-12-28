@@ -753,24 +753,26 @@ export class PowerMatter {
             );
         }
       if (!reduced)
-        for (let i = 0; i < 58; i++) {
-          const f = t - 0.17 - 0.24 * noise(i + 21);
+        for (let i = 0; i < 38; i++) {
+          const f = t - 0.23 - 0.13 * noise(i + 21);
           if (f <= 0 || f > 0.62) continue;
           const fall = i % 3 === 0;
           const y = fall
             ? 0.63 + f * (0.52 - 4 * f)
             : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
-          const w = (0.006 + 0.012 * noise(i + 5)) * (1 - smoothstep(0.28, 0.62, f));
+          // Two short fans clear the latch and leave the reward in the middle.
+          const w = (0.009 + 0.018 * noise(i + 5)) * (1 - smoothstep(0.23, 0.52, f));
+          const spread = 0.18 + 0.27 * noise(i + 2) + f * (0.4 + 1.6 * noise(i + 13));
           if (y > 0)
             this.hoardPart(
-              (noise(i + 2) - 0.5) * (1.05 + f),
+              i % 2 ? spread : -spread,
               y,
               fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
               w,
-              w,
+              w * (fall ? 1 : 1.9),
               w,
               fall ? 0xc58e62 : light,
-              fall ? 0.83 : 2.2,
+              fall ? 0.83 : 3.1,
               12 * f,
             );
         }

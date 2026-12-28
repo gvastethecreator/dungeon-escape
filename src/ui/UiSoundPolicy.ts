@@ -33,7 +33,8 @@ function isUiSoundTarget(value: unknown): value is UiSoundTarget {
 }
 
 export function resolveUiSoundTarget(value: unknown): UiSoundTarget | null {
-  return isUiSoundTarget(value) ? value.closest(UI_SOUND_SELECTOR) : null;
+  const target = isUiSoundTarget(value) ? value.closest(UI_SOUND_SELECTOR) : null;
+  return target?.matches("#test-audio") ? null : target;
 }
 
 export function isUiControlDisabled(target: UiSoundTarget): boolean {

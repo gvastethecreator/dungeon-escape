@@ -5,6 +5,7 @@ import { WORLD_TILE_SIZE as tile } from "./WorldMetrics";
 
 export interface RoomEntrance {
   yaw: number;
+  lookYaw: number;
   depth: number;
 }
 
@@ -24,9 +25,11 @@ export function findRoomEntrance(
     barriers.push({ minX: p.x - 0.7, maxX: p.x + 0.7, minZ: p.z - 0.7, maxZ: p.z + 0.7 });
   }
 
+  const sightlines: { direction: number; clear: number }[] = [];
   let best = -Infinity;
   let yaw = 0;
   let depth = 0;
+  let ahead = 0;
   for (const [x, z] of [
     [0, 1],
     [1, 0],
@@ -89,11 +92,24 @@ export function findRoomEntrance(
       Math.min(view, 8) -
       Math.min(wall, 12) * 0.35 +
       Math.sign(facing);
+    sightlines.push({ direction: Math.atan2(x, z), clear: view });
     if (score > best) {
       best = score;
+      ahead = view;
       yaw = Math.atan2(x, z);
       depth = Math.max(0, Math.min(behind, 6) - (diagonal ? 0.46 : 0.18));
     }
   }
-  return { yaw, depth };
+  // A diagonal approach from a corner can face the opposite pier. Let the
+  // eyes lead into the adjoining aisle before the player takes the next step.
+  let lookYaw = yaw;
+  if (ahead < 3 * tile) {
+    for (const { direction, clear } of sightlines) {
+      if (Math.cos(direction - yaw) > 0.7 && clear > ahead + tile) {
+        lookYaw = direction;
+        ahead = clear;
+      }
+    }
+  }
+  return { yaw, lookYaw, depth };
 }

@@ -36,6 +36,11 @@ describe("resident dungeon plan", () => {
       ...floor.rewards.freePickups.map((pickup) => pickup.id),
     ]);
     expect(new Set(rewardIds).size).toBe(rewardIds.length);
+    for (const floor of firstPlan.floors) {
+      expect(
+        floor.rewards.freePickups.filter((pickup) => pickup.source === "abandoned-heart"),
+      ).toHaveLength(1);
+    }
     expect(
       firstPlan.floors.every((floor) =>
         floor.rewards.slots.every((slot) => slot.floorIndex === floor.floorIndex),

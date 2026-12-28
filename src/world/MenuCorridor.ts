@@ -1,9 +1,10 @@
+import { motionPreference } from "../game/MotionPreference";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
 
 const storageKey = "dungeon-escape.last-played";
-const pace = { menu: 0.94, loading: 1.65, arrival: 3.5 };
+const pace = { menu: 0.94, loading: 1.65, arrival: 2.85 };
 type Pace = keyof typeof pace | number;
 
 function savedBiome() {
@@ -37,7 +38,7 @@ export class MenuCorridor {
   lastPlayed = savedBiome();
   private frame = initialFrame(this.lastPlayed);
   private worker?: Worker;
-  private motion?: MediaQueryList;
+  private motion?: typeof motionPreference;
   private clear = true;
   private revision = 0;
   private canvas?: HTMLCanvasElement;
@@ -69,7 +70,7 @@ export class MenuCorridor {
       type: "module",
     });
     this.worker = worker;
-    this.motion = matchMedia("(prefers-reduced-motion: reduce)");
+    this.motion = motionPreference;
     // Keep the previous scene underneath the menu until the worker paints.
     canvas.style.visibility = "hidden";
     this.motion.addEventListener("change", this.resize);
@@ -114,11 +115,16 @@ export class MenuCorridor {
     this.choose();
   }
 
-  // Warm behind the running hero. The gate walk controls the dissolve until
-  // the results dialog takes over, including the first frame from the worker.
-  revealAtGate(amount: number) {
-    if (amount === 0) this.mount();
-    this.canvas?.style.setProperty("opacity", amount === 1 ? "" : String(amount), "important");
+  // Build the destination directly while the player descends. The landing
+  // stays visible until Continue, even if the worker paints early.
+  prepareLanding(id: BiomeId) {
+    this.target = id;
+    this.mount();
+    if (this.canvas) this.canvas.style.opacity = "0";
+  }
+
+  showLanding() {
+    if (this.canvas) this.canvas.style.opacity = "";
   }
 
   private resize = () => {
@@ -143,15 +149,43 @@ export class MenuCorridor {
     const result = new Promise<boolean>((resolve) => {
       done = resolve;
     });
-    this.pending = { done, result };
+    // A lost worker can stop sending frames without firing onerror. Rebuild
+    // only that canvas once, preserving the original promise and selection.
+    const restart = () => {
+      const pending = this.pending;
+      if (!pending || document.hidden) return;
+      document.removeEventListener("visibilitychange", visibility);
+      const pace = this.pace;
+      this.pending = undefined;
+      this.dispose();
+      this.target = id;
+      this.pace = pace;
+      this.pending = pending;
+      this.mount();
+    };
+    let timer = window.setTimeout(restart, 12_000);
+    const visibility = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(restart, 12_000);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    this.pending = {
+      result,
+      done: (passed) => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", visibility);
+        done(passed);
+      },
+    };
     return result;
   }
 
-  setPace(value: Pace) {
+  setPace(value: Pace, motion = 0) {
     this.pace = value;
     this.worker?.postMessage({
       speed: typeof value === "number" ? value : pace[value],
       arrival: value === "arrival",
+      motion,
     });
   }
 

@@ -95,15 +95,13 @@ button.pause-settings-back,
   line-height: 1.2;
 }
 .biome-picker-option__name,
-.oil-reserve,
 .play-objective,
 .pickup-feedback strong,
 .options-menu .control-bindings h3,
 .break-line {
   font-size: var(--type-label);
 }
-#shotgun-value:not([data-spare="0"]):after,
-[data-shotgun="false"] #shotgun-value:not([data-spare="0"]):after {
+#shotgun-value:after {
   font-size: var(--type-small);
 }
 .end-overlay[data-end="dead"] .end-card h1 {

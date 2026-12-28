@@ -11,11 +11,13 @@ import {
 import {
   isNoiseFlameMaterial,
   noiseFlameHandles,
+  preserveFlameCoverage,
   setNoiseFlameLean,
   setNoiseFlameMoodPalette,
   setNoiseFlameWind,
   tickNoiseFlame,
 } from "../world/ProceduralFlameVfx";
+import { flameStrength, torchTint } from "../systems/LivingLight";
 import { createTorchMaterial, shadeTorch } from "../world/TorchModel";
 import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFactory";
 
@@ -109,15 +111,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
-  // Keep the normal RGB blend. The scene target's alpha records how much
-  // opaque scenery remains behind the transparent flame for the exposure pass.
   const flameMaterial = assembly.flame.material;
   for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
-    layer.blending = THREE.CustomBlending;
-    layer.blendSrc = THREE.SrcAlphaFactor;
-    layer.blendDst = THREE.OneMinusSrcAlphaFactor;
-    layer.blendSrcAlpha = THREE.ZeroFactor;
-    layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    preserveFlameCoverage(layer);
   }
   // The viewmodel origin is the palm centre on the bound shaft, +Y toward the fire.
   assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);
@@ -153,7 +149,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.position.copy(restPosition);
   grip.rotation.copy(restEuler);
   const flameRestPosition = assembly.flame.position.clone();
-  const bob = { x: 0, y: 0, roll: 0 };
+  const bob = { x: 0, y: 0, z: 0, roll: 0 };
   const inertia = { yaw: 0, pitch: 0, landing: 0 };
   let motionScale = 1;
   const lean = { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 };
@@ -215,7 +211,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       .set(
         restPosition.x + bob.x * motionScale,
         restPosition.y + bob.y * motionScale - inertia.landing - crouch,
-        restPosition.z,
+        restPosition.z + bob.z * motionScale,
       )
       .multiplyScalar(compression);
     localEuler.set(
@@ -267,8 +263,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       });
     },
     setMood(mood: DungeonMood): void {
-      outer.setHex(mood.lanternColor);
-      core.setHex(mood.lanternColor).lerp(new THREE.Color(0xfff0d0), 0.42);
+      outer.setHex(torchTint(mood.id, 0xff8424));
+      core.copy(outer).lerp(new THREE.Color(0xfff0d0), 0.42);
       applyFlameMaterials((material) => {
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
@@ -302,7 +298,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       equipped = true;
       hand.visible = assembly.root.visible = lowering < 1;
       const rush = motion.dashing || motion.sliding;
-      const goal = rush ? 1 : motion.grounded ? 0 : 1;
+      const goal = rush ? 1 : motion.grounded ? 0 : 0.38;
       const rate = rush ? 36 : 19;
       const damping = rush ? 0.9 : 0.7;
       // Exact damped oscillator step, including at low frame rates.
@@ -319,12 +315,21 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
       const stepping = motion.grounded && motion.moving && !rush;
-      const pace = stepping ? (motion.sprinting ? 1.72 : 1) : 0;
+      const pace = stepping
+        ? (motion.sprinting ? 1.42 : 1) * (1 - (motion.slideDepth ?? 0) * 0.52)
+        : 0;
       const stride = motion.stridePhase;
-      const targetBobX = Math.sin(stride) * 0.012 * pace;
-      const targetBobY = Math.cos(stride * 2) * 0.009 * pace + Math.sin(elapsed * 1.9) * 0.0013;
-      const targetRoll = Math.sin(stride - 0.37) * 0.018 * pace;
-      const follow = 1 - Math.exp(-(stepping ? 14 : 9) * dt);
+      const arm = Math.cos(stride) * pace;
+      const shoulder = Math.sin(stride) * pace;
+      const targetBobX = -shoulder * 0.047 + arm * 0.014 + motion.swayYaw * 0.48;
+      const targetBobY =
+        -Math.cos(stride * 2 - 0.18) * 0.035 * pace +
+        arm * 0.019 +
+        Math.sin(elapsed * 1.65 - 0.4) * 0.007 +
+        motion.swayPitch * 0.49;
+      const targetRoll = 0.088 * shoulder - arm * 0.042;
+      const follow = 1 - Math.exp(-(stepping ? 18 : 10) * dt);
+      bob.z += (arm * 0.041 - bob.z) * follow;
       bob.x += (targetBobX - bob.x) * follow;
       bob.y += (targetBobY - bob.y) * follow;
       bob.roll += (targetRoll - bob.roll) * follow;
@@ -374,10 +379,14 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
+      // Noise within an almost white core scarcely moves its silhouette.
+      // Curl the tip about the wick and carry that displacement to the lamp.
+      const pulse = flameStrength(elapsed, 0, motionScale === 0) - 1;
+      const curl = motionScale * (0.085 * Math.sin(6.3 * elapsed) + 0.49 * pulse);
       assembly.flame.rotation.set(
         lean.pitch + gust * 0.23,
         -localEuler.y,
-        lean.roll + gust * 0.46 - localEuler.z * 0.65,
+        lean.roll + curl + gust * 0.46 - localEuler.z * 0.65,
       );
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.012,
@@ -392,13 +401,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       applyFlameMaterials((material) => {
         tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {
-          setNoiseFlameLean(material, lean.shader);
+          setNoiseFlameLean(material, lean.shader - curl * 2);
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
       assembly.flame.scale.set(
         flameSize.x * (0.84 + 0.16 * flameScale),
-        flameSize.y * flameScale * (0.45 + visibility * 0.55),
+        flameSize.y * (1.19 + pulse * 1.75) * flameScale * (0.45 + visibility * 0.55),
         flameSize.z,
       );
       // The lighting pass precedes the hands. Cache only the camera-local
@@ -423,7 +432,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         .applyQuaternion(lightPose);
       lightOffset.x += 0.39 + bob.x * motionScale - 0.2 * tuck;
       lightOffset.y += -0.302 + bob.y * motionScale - inertia.landing + 0.125 * tuck - crouch;
-      lightOffset.z += -0.62 + 0.31 * tuck;
+      lightOffset.z += -0.62 + 0.31 * tuck + bob.z * motionScale;
       lightOffset.lerp(lowLight, drop);
       // Lower vertically in view space. Dash, jump and looking down share one stroke.
       if (drop !== 0) {

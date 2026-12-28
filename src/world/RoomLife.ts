@@ -396,7 +396,7 @@ export class RoomLife {
         overhead,
       } = source;
       if (source.passage && (this.mood === "frost" || this.mood === "sunken")) {
-        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 81) {
+        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 196) {
           if (this.mood === "frost") flurry(this.motes, x, z, yaw, t);
           else spillway(this.motes, x, source.position.y, z, yaw, t, viewer.x, viewer.z);
         }
@@ -495,8 +495,9 @@ export class RoomLife {
         const x = poses[16 * i + 12]!,
           z = poses[16 * i + 14]!,
           h = poses[16 * i + 13]!;
-        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 > 49) continue;
-        this.motes.add("contact", x, 0.008, z, 0.137, 0.108, 0, 0, 0x100c07, 0.8 - 5 * h);
+        const fade = reduced ? 1 : 1 - smooth((x - viewer.x) ** 2 + (z - viewer.z) ** 2, 36, 64);
+        if (!fade) continue;
+        this.motes.add("contact", x, 0.008, z, 0.137, 0.108, 0, 0, 0x100c07, (0.8 - 5 * h) * fade);
       }
     }
     for (const s of this.sites) {
@@ -504,7 +505,7 @@ export class RoomLife {
       const { x, z, yaw, kind } = s;
       const dist = Math.hypot(x - viewer.x, z - viewer.z);
       const u = t + s.phase;
-      if (!reduced && dist > 12) {
+      if (!reduced && dist > 15) {
         s.near = false;
         continue;
       }
@@ -630,7 +631,7 @@ export class RoomLife {
       for (const beam of this.beams) {
         const { x, z } = beam.position;
         const dist = Math.hypot(x - viewer.x, z - viewer.z);
-        if (dist > 12) {
+        if (dist > 14) {
           this.beamReactions.delete(beam);
           continue;
         }
@@ -642,7 +643,7 @@ export class RoomLife {
         const alarm = this.reaction(state, t, dist, torch, impulse, step);
         const u = t + Math.abs(x + z);
         if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
-        if (this.mood === "frost" && dist < 7) this.rime(x, z, u);
+        if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
         if (beam.userData.leak) continue;
         if (this.mood === "sunken") this.drip(x, z, u, t, previous, dist, floorY);
         if (this.mood === "verdant" || this.mood === "ancient") this.moths(x, z, u, alarm, 2.23);
@@ -730,7 +731,8 @@ export class RoomLife {
         0,
         0.56 + 0.33 * cos(a + t),
       );
-      if (dist > 5) continue;
+      const legs = 1 - smooth(dist, 4, 5);
+      if (!legs) continue;
       // Three opposing pairs of legs swing in alternating tripods.
       for (let leg = -1; leg <= 1; leg++) {
         const swing = 0.014 * sin(t * 11 + i + leg * Math.PI);
@@ -741,7 +743,7 @@ export class RoomLife {
             bx + d * dx + offset * dz,
             0.014,
             bz + d * dz - offset * dx,
-            0.026 * s,
+            0.026 * s * legs,
             0.005,
             0.005,
             0x493421,
