@@ -1663,6 +1663,8 @@ function startRendererWarmup(
             const stair = world.previewPassage();
             playView.runner.preview(stair);
             await povPost.compileAsync(renderer, stair, camera);
+            if (playRendererHandle.isWebGpuRenderer && current())
+              await povPost.primeInstances(renderer, scene, camera, current, yieldMapLoadFrame);
           }
         }
         if (!isCurrentRendererWarmup(sequence, trace)) return;
