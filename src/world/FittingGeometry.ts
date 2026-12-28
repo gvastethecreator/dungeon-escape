@@ -86,7 +86,13 @@ export function temperFitting(material: BiomeDecorMaterial) {
   material.emissiveMap = material.map;
   material.emissive.setRGB(0.68, 0.72, 0.8);
   material.emissiveIntensity = hung ? 0.55 : 0.46;
-  if (material.userData.biomeMood === "obsidian") {
+  const mood = material.userData.biomeMood;
+  if (mood === "ash" || mood === "molten") {
+    // Warm reflected light on soot-stained edges. The atlas keeps the
+    // blackened cavities dark when the player is carrying no light.
+    material.emissive.setRGB(1, 0.83, 0.64);
+    material.emissiveIntensity = hung ? 1.48 : 1.24;
+  } else if (mood === "obsidian") {
     // Deep glass has almost black albedo. Tint the reflected facets only.
     material.emissive.setRGB(0.78, 0.55, 1);
     material.emissiveIntensity = hung ? 3.4 : 1.84;
