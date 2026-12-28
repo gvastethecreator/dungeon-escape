@@ -928,9 +928,12 @@ export class StaticDungeonScene {
             floorBuild.runtime.life && (mood.id === "frost" || mood.id === "sunken")
               ? {
                   life: floorBuild.runtime.life,
-                  masonry:
+                  sluice:
                     mood.id === "sunken"
-                      ? this.litProp(this.materials.stone, false, "fittings")
+                      ? {
+                          stone: this.litProp(this.materials.stone, false, "fittings"),
+                          iron: this.litProp(this.materials.iron, false, "fittings"),
+                        }
                       : undefined,
                   material: this.litProp(
                     mood.id === "frost" ? this.materials.ice : this.materials.wood,

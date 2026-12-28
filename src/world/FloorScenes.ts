@@ -46,7 +46,11 @@ export interface Floor {
   height: number;
   furnishing: THREE.Material;
   joinery?: THREE.Material;
-  vault?: { material: THREE.Material; masonry?: THREE.Material; life: RoomLife };
+  vault?: {
+    material: THREE.Material;
+    sluice?: { stone: THREE.Material; iron: THREE.Material };
+    life: RoomLife;
+  };
   cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
@@ -764,13 +768,12 @@ export function* dressFloor(floor: Floor) {
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
     if (mood === "frost") yield* glacier(vault, floor.pickups);
-    else {
-      if (floor.vault.masonry) {
-        const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-        yield* sunkenArches(arches);
-        yield* effects.batch(arches, floor.vault.masonry, "Tide marks", floor);
-      }
-      yield* sluices(vault, floor.pickups);
+    else if (floor.vault.sluice) {
+      const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+      yield* sunkenArches(arches);
+      yield* effects.batch(arches, floor.vault.sluice.stone, "Tide marks", floor);
+      yield* sluices(vault, floor.pickups, floor.occupancy);
+      yield* effects.batch(vault.hardware, floor.vault.sluice.iron, "Sluice iron", floor);
     }
     yield* effects.batch(
       vault,
