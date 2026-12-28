@@ -586,13 +586,13 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   ],
   doors: 22,
   // Torch positions along the key route affect subsequent prop reservations.
-  objectOccupied: 197,
+  objectOccupied: 196,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-a36362e5",
+  reservationsFingerprint: "fnv1a-06fd6719",
   // The seven pillar batches now contain the carved Ash geometry.
-  fingerprint: "fnv1a-4f305151",
+  fingerprint: "fnv1a-6bcceb5d",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
