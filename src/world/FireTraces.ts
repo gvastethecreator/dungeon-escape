@@ -393,7 +393,20 @@ export class FireTraces {
       } else if (p.socket) {
         // The forged grate already has bars. The other outlets need a plate.
         const wave = Math.sin(time * 2.4 + p.z + Math.sin(time * 3.5 + p.x) * 0.53);
-        motes.add("clinker", p.x, 0.044, p.z, 1.12, 0.79, p.yaw, 0, 0xff6414, 0.88);
+        // The carbon plate stays underfoot. Only fade it at the outer
+        // limit of the grate's light, before the source is culled.
+        motes.add(
+          "clinker",
+          p.x,
+          0.044,
+          p.z,
+          1.12,
+          0.79,
+          p.yaw,
+          0,
+          0xff6414,
+          0.88 * MathUtils.smoothstep(gain, 0, 0.82),
+        );
         const pulse = 0.28 * wave;
         motes.add(
           "plume",
