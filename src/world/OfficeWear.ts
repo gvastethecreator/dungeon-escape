@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { HallBay } from "./HallBay";
+import type { ScenePlace } from "./ScenePlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 
 type Mark = (x: number, z: number, w: number, d: number, yaw: number, color: number) => void;
@@ -9,7 +11,48 @@ export function looseForms(
   z: number,
   yaw: number,
   variant: number,
+  kind: ScenePlace["kind"],
 ) {
+  if (kind === "arrival" || kind === "cell" || kind === "vigil") {
+    // One bundle still has the cardboard back. Keep the stacks beside
+    // the drawers and behind the crossing, with a single page sliding out.
+    const face = kind === "arrival" ? 1 : variant % 2 ? 1 : -1;
+    for (let j = 0; j < 3; j++) {
+      const side = face * (j === 0 ? 0.62 : 0.93);
+      const depth = j === 0 ? -0.31 : j === 1 ? -0.65 : -0.11;
+      const bay = new HallBay(
+        batch,
+        batch,
+        x + side * Math.cos(yaw) + depth * Math.sin(yaw),
+        z - side * Math.sin(yaw) + depth * Math.cos(yaw),
+        yaw + [0.32, -0.41, 0.72][j]!,
+      );
+      const count = j === 0 ? 7 : j === 1 ? 4 : 0;
+      for (let i = 0; i < count; i++) {
+        const paper = new THREE.BoxGeometry(0.276, 0.013, 0.36);
+        paper.rotateY(0.095 * Math.sin(i * 7.8 + variant));
+        bay.geometry(
+          paper,
+          i % 3 ? 0xf6dc9b : 0xb58343,
+          0.012 * Math.sin(i * 5),
+          0.011 + i * 0.014,
+          0.015 * Math.cos(i * 4),
+        );
+      }
+      const h = count * 0.014 + (count ? 0.009 : 0.025);
+      bay.rail(j === 0 ? 0xc49254 : 0xffe3ab, 0, h, 0, 0.283, 0.01, 0.364);
+      for (let row = 0; row < 6 - j; row++)
+        bay.geometry(
+          new THREE.BoxGeometry(row === 5 ? 0.124 : 0.193, 0.002, row ? 0.008 : 0.025),
+          0x764b24,
+          0,
+          h + 0.006,
+          0.038 * row - 0.113,
+        );
+    }
+    batch.endCell(x, z);
+    return;
+  }
   const page = new THREE.PlaneGeometry(0.23, 0.318, 4, 5).rotateX(-Math.PI / 2);
   const p = page.getAttribute("position");
   const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0.014, z);

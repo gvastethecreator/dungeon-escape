@@ -21,6 +21,8 @@ import { RoomGroups } from "./RoomGroups";
 import { ancientHall, campWall, campWicks, AncientFittings } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
+import { officeBounce, officeEdges, officeCeiling } from "./OfficeFinish";
+import { BlindLight } from "./OfficeLight";
 import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { dressBays } from "./WallBays";
@@ -72,6 +74,8 @@ export class FloorScenes {
     if (source instanceof CrystalFaces) source.wallFractures(floor);
     const batch = source.build(material, name);
     if (!batch) return;
+    if (floor.mood === "backrooms" && material === floor.furnishing)
+      officeBounce(batch.mesh.geometry);
     if (material === floor.furnishing || material === floor.salvage) {
       if (floor.mood === "frost") frostRime(batch.mesh.geometry);
       if (floor.mood === "sunken") stainTimber(batch.mesh.geometry);
@@ -182,6 +186,7 @@ export function* dressFloor(floor: Floor) {
   const staged = dungeon.options.circuit === "campaign";
   const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
+  const spill = glass ? new BlindLight() : undefined;
   const cloth = staged && floor.cloth ? new SceneGeometry() : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
@@ -245,6 +250,7 @@ export function* dressFloor(floor: Floor) {
     const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
     const corner =
       walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
+    if (glass) for (const [dx, dz] of walls) officeEdges(floor, groups, cell, p.x, p.z, dx, dz);
     if (mood === "backrooms" && !hazard && !prop && walls.length === 1 && !(mask & Bit.Objective)) {
       const [dx, dz] = walls[0]!;
       carpetWear(mark, p, dx, dz);
@@ -449,7 +455,8 @@ export function* dressFloor(floor: Floor) {
         room.id,
       );
     }
-    if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
+    if (glass && spill && againstWall)
+      officeWall(floor, groups, props, glass, spill, place, room.id);
     if (staged && mood === "grim" && entry && againstWall)
       ossuary(
         new HallBay(groups, props, x - 1.12 * Math.sin(yaw), z - 1.12 * Math.cos(yaw), yaw),
@@ -497,7 +504,7 @@ export function* dressFloor(floor: Floor) {
     mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
     debris.trail(x, z, yaw, kind);
     if (mood === "backrooms") {
-      looseForms(groups, x, z, yaw, variant);
+      looseForms(groups, x, z, yaw, variant, kind);
       if (kind === "barricade") {
         const dx = Math.round(Math.cos(yaw)),
           dy = -Math.round(Math.sin(yaw));
@@ -665,13 +672,28 @@ export function* dressFloor(floor: Floor) {
     );
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
-  if (glass)
+  if (glass && spill) {
+    officeCeiling(floor, groups, spill);
     effects.batch(
-      officeWindows(floor, groups, props, glass),
+      officeWindows(floor, groups, props, glass, spill),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,
     );
+    effects.batch(
+      spill,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.145,
+        fog: false,
+      }),
+      "Light through office blinds",
+      floor,
+    );
+  }
   if (floor.bays) dressBays(floor, effects, floor.bays);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {

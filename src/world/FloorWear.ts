@@ -82,7 +82,13 @@ const finishes: Record<
 > = {
   ancient: { stain: [0.99, 0.56, 0.23], relief: 1.86, moisture: 0.32, polish: 0.17, stretch: 1 },
   ash: { stain: [0.72, 0.58, 0.52], relief: 1.75, moisture: 0, polish: 0.135, stretch: 1.32 },
-  backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
+  backrooms: {
+    stain: [0.39, 0.24, 0.14],
+    relief: 2.05,
+    moisture: 0.43,
+    polish: 0.09,
+    stretch: 0.48,
+  },
   frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.29, 0.19, 0.11], relief: 1.7, moisture: 0.08, polish: 0.13, stretch: 1.85 },

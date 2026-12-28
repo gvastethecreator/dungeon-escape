@@ -3,6 +3,8 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
 import type { ScenePlace } from "./ScenePlaces";
+import { tornSeam } from "./OfficeFinish";
+import type { BlindLight } from "./OfficeLight";
 import { SceneGeometry } from "./SceneGeometry";
 
 const enamel = 0xe2d2a7,
@@ -10,17 +12,17 @@ const enamel = 0xe2d2a7,
 
 // Shallow borrowed-light windows. The opaque backing stays just forward of
 // the wallpaper. Missing and bent blinds expose the light from the next office.
-function blind(bay: HallBay, glass: SceneGeometry, index: number) {
+function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Floor, index: number) {
+  spill.project(bay, floor);
   const split = index % 3;
   for (const side of [-1, 1]) {
     bay.rail(trim, side * 0.994, 1.83, 0.025, 0.092, 1.71, 0.074);
     bay.rail(enamel, 0, 1.83 + side * 0.814, 0.031, 1.98, 0.106, 0.099);
     bay.rail(0x958670, side * 0.73, 1.84, 0.071, 0.013, 1.53, 0.012);
   }
-  bay.rail(trim, 0, 1.83, 0.008, 0.045, 1.58, 0.024);
+  bay.rail(trim, 0, 1.83, 0.049, 0.045, 1.58, 0.024);
   bay.rail(trim, 0, 1.024, 0.06, 2.14, 0.044, 0.154);
-  bay.rail(0x46352b, 0, 0.135, 0.018, 2.39, 0.27, 0.069);
-  bay.rail(enamel, 0, 0.276, 0.033, 2.39, 0.033, 0.054);
+  tornSeam(bay, 1.03, 0.25, floor.height - 0.03, index * 5);
   for (const side of [-1, 1]) bay.rail(0x9f8767, side * 0.969, 0.627, 0.022, 0.067, 0.726, 0.06);
   bay.rail(0xbba681, 0, 2.545, 0.07, 1.95, 0.116, 0.077);
   for (let i = 0; i < 16; i++) {
@@ -31,22 +33,26 @@ function blind(bay: HallBay, glass: SceneGeometry, index: number) {
       i % 3 ? 0xbcb093 : enamel,
       0,
       2.452 - i * 0.088,
-      0.061,
+      0.093,
       1.92,
       0.016,
       0.099,
       roll,
-      jam ? 0.27 : 0.81,
+      jam ? 0.19 : 0.71,
     );
+  }
+  for (const side of [-1, 1]) {
+    bay.rail(0x614025, side * 0.85, 1.52, 0.137, 0.014, 2.04, 0.014);
+    bay.geometry(new THREE.CylinderGeometry(0.019, 0.032, 0.1, 6), trim, side * 0.85, 0.5, 0.137);
   }
   for (let i = 0; i < 4; i++) {
     const x = i % 2 ? 0.478 : -0.478;
     bay.geometry(
       new THREE.PlaneGeometry(0.95, 0.76),
-      i === split ? 0x756c44 : i > 1 ? 0x978d64 : 0xc4bb87,
+      i === split ? 0x935b22 : i > 1 ? 0xbe8128 : 0xca8c2a,
       x,
       i > 1 ? 1.45 : 2.21,
-      0.016,
+      0.031,
       0,
       0,
       0,
@@ -60,14 +66,22 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
   const y = 2.25;
   bay.rail(0xb67d4e, 0, y, 0, 1.93, 1.19, 0.076);
   for (const side of [-1, 1]) {
-    bay.rail(enamel, side * 0.95, y, 0.038, 0.046, 1.22, 0.045);
-    bay.rail(enamel, 0, y + 0.59 * side, 0.038, 1.95, 0.044, 0.043);
+    bay.rail(0x684629, side * 0.95, y, 0.038, 0.046, 1.22, 0.045);
+    bay.rail(0x805638, 0, y + 0.59 * side, 0.038, 1.95, 0.044, 0.043);
   }
   for (let i = 0; i < 7; i++) {
     const roll = 0.16 * Math.sin(4 * i + variant);
     const x = -0.714 + (i % 4) * 0.47 + (i > 3 ? 0.09 : 0),
       h = y + (i > 3 ? -0.23 : 0.26) + 0.063 * Math.sin(i * 7.2);
-    bay.rail(i % 3 === 0 ? 0xe8ad69 : 0xfff2d8, x, h, 0.042, 0.313, 0.37, 0.006, roll);
+    bay.rail(0x4c321e, x + 0.014, h - 0.021, 0.042, 0.313, 0.37, 0.006, roll);
+    const note = new THREE.PlaneGeometry(0.313, 0.37, 9, 4);
+    const edge = note.getAttribute("position");
+    for (let j = 40; j < edge.count; j++) {
+      edge.setY(j, edge.getY(j) + 0.017 * Math.sin(j * 7.4 + variant + i));
+      edge.setZ(j, 0.016 + 0.012 * Math.cos(j + i));
+    }
+    note.computeVertexNormals();
+    bay.geometry(note, i % 3 === 0 ? 0xe8ad69 : 0xfff2d8, x, h, 0.05, roll);
     for (let j = 0; j < 4; j++) {
       const offset = 0.101 - j * 0.041;
       bay.geometry(
@@ -75,7 +89,7 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
         j ? 0x947961 : 0x602614,
         x - offset * Math.sin(roll),
         h + offset * Math.cos(roll),
-        0.046,
+        0.054,
         roll,
       );
     }
@@ -104,7 +118,7 @@ function timeClock(bay: HallBay, glass: SceneGeometry, y = 2.06) {
     Math.PI / 2,
   );
   bay.geometry(new THREE.TorusGeometry(0.382, 0.035, 6, 32), enamel, 0, y, 0.074);
-  bay.geometry(new THREE.CircleGeometry(0.365, 32), 0xddd2a2, 0, y, 0.076, 0, 0, 0, glass);
+  bay.geometry(new THREE.CircleGeometry(0.365, 32), 0xd6a752, 0, y, 0.076, 0, 0, 0, glass);
   for (let j = 0; j < 12; j++) {
     const a = (j * Math.PI) / 6;
     bay.rail(
@@ -137,6 +151,7 @@ export function officeWall(
   groups: SceneGeometry,
   props: SceneGeometry,
   glass: SceneGeometry,
+  spill: BlindLight,
   place: ScenePlace,
   id: number,
 ) {
@@ -149,9 +164,14 @@ export function officeWall(
     z - offset * Math.cos(yaw),
     yaw,
   );
+  if (kind === "arrival") {
+    spill.wash(bay, 2.3, floor.height, 2.18, 0.22);
+    tornSeam(bay, 0.61, 0.62, 1.72, 3.4);
+    tornSeam(bay, 0.67, 2.78, floor.height, 4.6);
+  }
   if (kind === "arrival" || kind === "archive" || kind === "vigil") noticeboard(bay, floor, id);
   else if (kind === "barricade" || kind === "store" || kind === "workshop") {
-    if (kind === "barricade" || id % 2 === 0) blind(bay, glass, id);
+    if (kind === "barricade" || id % 2 === 0) blind(bay, glass, spill, floor, id);
     else timeClock(bay, glass);
     bay.finish(floor.site);
     floor.rim(x, z, yaw);
@@ -163,6 +183,7 @@ export function officeWindows(
   groups: SceneGeometry,
   props: SceneGeometry,
   glass: SceneGeometry,
+  spill: BlindLight,
 ) {
   const { dungeon: d, tile } = floor;
   const dx = Math.sign(d.exit.x - d.spawn.x),
@@ -182,8 +203,9 @@ export function officeWindows(
     }
     bay.finish(floor.site);
   }
-  for (const step of [4, 3, 5]) {
-    for (const side of [-1, 1]) {
+  // Borrow daylight from one side only, even in a narrow corridor.
+  for (const side of [-1, 1]) {
+    for (const step of [4, 3, 5]) {
       const sx = side * dz,
         sz = -side * dx;
       let x = d.spawn.x + dx * step,
@@ -197,11 +219,26 @@ export function officeWindows(
       const p = gridToWorld(d, { x, y }, tile);
       const yaw = Math.atan2(-sx, -sz);
       const bay = new HallBay(groups, props, p.x + sx * tile * 0.5, p.z + sz * tile * 0.5, yaw);
-      blind(bay, glass, count++);
+      // Turn the spill around the end of the partition. Require a solid
+      // window cell and a free return before adding its torn outer face.
+      if (d.grid[y + sz - dz]?.[x + sx - dx]) {
+        const edge = new HallBay(
+          groups,
+          props,
+          bay.x + (sx - dx) * tile * 0.5,
+          bay.z + (sz - dz) * tile * 0.5,
+          Math.atan2(-dx, -dz),
+        );
+        spill.wash(edge, tile, floor.height, 2.12, 0.12);
+        tornSeam(edge, side * 0.29, 0.19, floor.height, step);
+        edge.finish(floor.site);
+      }
+      blind(bay, glass, spill, floor, count++);
       bay.finish(floor.site);
       if (step === 4) floor.rim(p.x, p.z, yaw);
+      if (count === 2) break;
     }
-    if (count >= 3) break;
+    if (count) break;
   }
   return glass;
 }
