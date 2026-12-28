@@ -585,13 +585,14 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|39",
   ],
   doors: 22,
-  // Includes the permanent heart and the updated ammunition placements.
-  objectOccupied: 198,
+  // Torch positions along the key route affect subsequent prop reservations.
+  objectOccupied: 197,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-db9276f4",
-  fingerprint: "fnv1a-9df7f83f",
+  reservationsFingerprint: "fnv1a-a36362e5",
+  // The seven pillar batches now contain the carved Ash geometry.
+  fingerprint: "fnv1a-4f305151",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
