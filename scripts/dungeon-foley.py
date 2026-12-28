@@ -285,14 +285,16 @@ cue("power-phoenix-revive",-19,(0,thud,.79),(.11,airborne,1),(.26,flap,.65),
     (1.2,take(hearth,1.33,1.4,.88),.27))
 cue("power-cull-brand-kill",-20,(0,swish,.91),(.028,steel,.62),(.079,take(bone,.39,0,.72),.68),(.12,take(pop,.469,.02,.85),.34))
 
-cue("sickle-cut",-20,(0,swish,.68),(.025,take(find(body,"Bloody Whip"),.32,0,1.26),.92),
-    (.038,steel,.48),(.063,wet,.54),(.084,take(tinkle,.27,.17,1.13),.39))
+# A short flare over a low body hit, then a thin bronze ring in the room.
+cue("sun-strike",-20,(0,thud,.91),(.009,take(flare,.71,.02,1.23),.94),
+    (.045,take(pop,.45,.02,.88),.66),(.052,take(bell,.97,.01,.83,180,5400),.38),
+    (.14,take(tinkle,.56,.17,.7),.29))
 
 pickups = {
     "resolve":[(0,take(cloth,.29,.08),.36),(.045,sap,.83),(.145,take(ceramic,.19,0,1.16),.51)],
     "time-freeze":[(0,crust,1),(.12,shards,.46),(.27,take(glacier/"Ice,Block,Slide,Medium_02.wav",.59),.48)],
     "phoenix-egg":[(0,clack,.88),(.13,embers,.62),(.48,take(hearth,.76,.38),.28)],
-    "luminous-ward":[(0,steel,.83),(.052,swish,.58),(.14,take(tinkle,.47,.17,.75),.61),(.31,rattle,.25)],
+    "luminous-ward":[(0,rattle,.57),(.05,take(bell,.62,.01,1.12),.49),(.13,take(flare,.51,0,1.5),.43)],
     "annihilation-pulse":[(0,puff,.62),(.09,thud,.55),(.24,fissure,.71),(.32,embers,.59)],
     "cull-brand":[(0,steel,.72),(.1,swish,.82),(.15,embers,.42)],
     "map":[(0,flap,.81),(.16,take(paper,.49),.73),(.38,sap,.39),(.74,take(paper,.91,.36,.93),.42)],
@@ -328,7 +330,7 @@ for legacy, kind in [("stone","stone"),("resolve","resolve"),("ward","luminous-w
 
 # Low, distinct releases in the last two seconds of the simulation timer.
 for kind, material, tail in [
-    ("luminous-ward",rattle,shards), ("annihilation-pulse",embers,puff),
+    ("luminous-ward",shards,take(bell,.63,.01,.71)), ("annihilation-pulse",embers,puff),
     ("cull-brand",steel,embers), ("mobility",puff,sole[3]), ("clarity",sap,swish),
     ("hand-torch",embers,airborne), ("slow-curse",pull,sap), ("frenzy-curse",thud,thud),
     ("gloom-curse",sap,embers), ("mirror-curse",jar,clack), ("spin-curse",puff,gravel),
