@@ -12,14 +12,14 @@ export const UI_SOUND_SELECTOR =
   "button, [role='button'], a.button, summary, select, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], .leaderboard-seed, .biome-picker-option, .welcome-menu__item, .welcome-music-toggle";
 
 const PRIMARY_SELECTOR =
-  ".biome-picker-option, .welcome-menu__item--primary, #leaderboard-submit, #welcome-new, #options-resume, #end-next-biome";
+  ".biome-picker-option, .welcome-menu__item--primary, #leaderboard-submit, #welcome-new, #options-resume, #end-next-biome, .map-results button";
 const SECONDARY_SELECTOR =
-  "#welcome-profile-back, #options-settings-back, #biome-picker-back, .welcome-menu__item--secondary, #welcome-custom, summary, #retry, #new-dungeon";
+  "#welcome-profile-back, #options-settings-back, #biome-picker-back, #end-home, #options-home, summary, #retry, #new-dungeon";
 const TOGGLE_SELECTOR =
-  "#music-toggle, #welcome-music-toggle, #audio-toggle, #crt-toggle, #detailed-light-toggle, #texture-smoothing-toggle, input[type='checkbox']";
-const TICK_SELECTOR = "select, .leaderboard-seed";
+  ".options-toggle, #welcome-music-toggle, #control-advanced, #end-details, .control-profiles button, input[type='checkbox']";
+const TICK_SELECTOR = "select, .leaderboard-seed, [data-settings-page]";
 const HOVER_SELECTOR =
-  ".welcome-menu__item, .biome-picker-option, .leaderboard-seed, .welcome-music-toggle, #options-resume, button.mode-button, [data-engine-mode]";
+  ".welcome-menu__item, .biome-picker-option, .leaderboard-seed, .welcome-music-toggle, #options-resume, button.mode-button, .pause-command, .settings-pages button, .options-toggle, .end-actions button, .map-results button";
 
 function isUiSoundTarget(value: unknown): value is UiSoundTarget {
   if (!value || typeof value !== "object") return false;

@@ -254,7 +254,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
 
 const picker = element("welcome-biome-picker");
 const back = element("biome-picker-back");
-function shellSound(cue: "metal" | "select" | "back") {
+function shellSound(cue: "metal" | "toggle" | "select" | "back") {
   const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
   const mix = readUserSettings();
   sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
@@ -282,7 +282,7 @@ function bindRouteButton(id: string): void {
         const player = readPlayerProfile();
         if (player) {
           audio.setMusicTrack("biome-select");
-          shellSound("metal");
+          shellSound("select");
 
           // Warm the world modules while choosing a biome, without starting the engine.
           void import("./world/DungeonWorld").catch(() => undefined);
@@ -392,6 +392,7 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   "click",
   (event) => {
     const button = event.currentTarget as HTMLButtonElement;
+    shellSound("toggle");
     musicMuted = !musicMuted;
     audio.setMusicMuted(musicMuted);
     writeMusicMuted(musicMuted);

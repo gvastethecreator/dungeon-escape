@@ -260,7 +260,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.endDetails.textContent = open ? "Run details −" : "Run details +";
   }
   elements.endDetails.addEventListener("click", () => {
-    ports.playCue("mode");
     revealDetails(elements.endResults.hasAttribute("hidden"));
   });
 

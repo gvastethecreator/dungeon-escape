@@ -25,7 +25,6 @@ import {
   resolveUiClickCue,
   resolveUiHoverCue,
   resolveUiSoundTarget,
-  type UiSoundTarget,
 } from "./ui/UiSoundPolicy";
 import { createAuthorityClient } from "./authority/client";
 import {
@@ -2013,8 +2012,7 @@ document.addEventListener("touchstart", unlockAudioFromGesture, {
   passive: true,
 });
 
-let lastUiHoverAt = 0;
-let lastUiHoverTarget: UiSoundTarget | null = null;
+let hoverTimer: number | undefined;
 let lastUiClickAt = 0;
 
 /** Light global UI SFX so menus, toggles, and pickers feel like a game shell. */
@@ -2022,6 +2020,7 @@ function wireInterfaceSounds(): void {
   document.addEventListener(
     "click",
     (event) => {
+      window.clearTimeout(hoverTimer);
       if (event.detail !== 0) return;
       const target = resolveUiSoundTarget(event.target);
       if (target && !target.closest("#map-toggle, .touch-controls"))
@@ -2032,6 +2031,7 @@ function wireInterfaceSounds(): void {
   document.addEventListener(
     "pointerdown",
     (event) => {
+      window.clearTimeout(hoverTimer);
       if (event.button !== 0) return;
       const target = resolveUiSoundTarget(event.target);
       if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
@@ -2050,12 +2050,12 @@ function wireInterfaceSounds(): void {
       if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const cue = resolveUiHoverCue(target);
       if (!cue) return;
-      if (lastUiHoverTarget === target) return;
-      lastUiHoverTarget = target;
-      const now = performance.now();
-      if (now - lastUiHoverAt < 70) return;
-      lastUiHoverAt = now;
-      playCue(cue);
+      if (event.pointerType !== "mouse" || target === resolveUiSoundTarget(event.relatedTarget))
+        return;
+      window.clearTimeout(hoverTimer);
+      hoverTimer = window.setTimeout(() => {
+        if (target.matches(":hover:enabled")) playCue(cue);
+      }, 100);
     },
     true,
   );
@@ -2064,7 +2064,7 @@ function wireInterfaceSounds(): void {
     "change",
     (event) => {
       const cue = resolveUiChangeCue(event.target);
-      if (cue) playCue(cue);
+      if (cue && cue !== "uiTick") playCue(cue);
     },
     true,
   );
@@ -3437,7 +3437,6 @@ syncPlayerLinesToggle();
 elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
-elements.effectsVolume.addEventListener("change", () => playCue("uiTick"));
 elements.detailedLightToggle.addEventListener("click", () => {
   updateUserSettings({ detailedLight: !userSettings.detailedLight });
   syncGraphicsOptions();
