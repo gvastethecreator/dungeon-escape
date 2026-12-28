@@ -78,6 +78,7 @@ export class PowerMatter {
   private cursor = 0;
 
   private haul = 6;
+  private rainTime = 0;
   private gateAngle = 0;
   private readonly gate = new THREE.Vector3();
   lift(p: THREE.Vector3Like, yaw: number) {
@@ -97,35 +98,39 @@ export class PowerMatter {
         if (age < 0 || age > 0.62) continue;
         const u = (noise(i + 31) - 0.5) * (0.28 + age * 3);
         const z = 0.32 + age * 4;
+        const size = smoothstep(0, 0.055, age) * (1 - smoothstep(0.31, 0.62, age));
         this.piece(
           this.gate.x + u * c + s * z,
           0.15 + noise(i + 17) * 2.65 - age * 0.25,
           this.gate.z - u * s + c * z,
-          0.016,
-          0.019,
-          0.065,
+          0.016 * size,
+          0.019 * size,
+          0.065 * size,
           this.gateAngle,
           0xffdb92,
         );
       }
     }
-    if (this.haul < 3.12)
+    // The last stones release at 2.47 + 0.24 and take 0.75 s to reach the slab.
+    if (this.haul < 3.5)
       for (let i = 0; i < 105; i++) {
-        const age = this.haul - [1.32, 1.62, 2.47][i % 3]! - noise(i) * 0.24;
+        const release = i % 3 === 0 ? 1.32 : i % 3 === 1 ? 1.62 : 2.47;
+        const age = this.haul - release - noise(i) * 0.24;
         if (age < 0 || age > 0.8) continue;
         const u = (i % 2 ? 1 : -1) * (0.86 + noise(i + 35) * 0.48),
           v = 0.55 + noise(i + 13) * (0.15 + age);
         const c = Math.cos(this.gateAngle),
           s = Math.sin(this.gateAngle);
         const h = WORLD_WALL_HEIGHT - 7.73 * age * age;
+        const scale = smoothstep(0, 0.43, h);
         if (h > 0)
           this.piece(
             this.gate.x + c * u + s * v,
             h,
             this.gate.z - s * u + c * v,
-            0.033,
-            0.048,
-            0.031,
+            0.033 * scale,
+            0.048 * scale,
+            0.031 * scale,
             i,
             0xc49556,
             age * 8,
@@ -155,20 +160,31 @@ export class PowerMatter {
         );
       }
     const clarity = world.fogClearRemaining;
-    if (clarity > 0)
+    this.rainTime = clarity > 0 ? this.rainTime + dt : 0;
+    if (clarity > 0) {
+      const elapsed = this.rainTime;
+      const life = smoothstep(0, 0.29, elapsed) * smoothstep(0, 0.55, clarity);
       for (let i = 0; i < 71; i++) {
-        const t = ((40 - clarity) * (0.37 + 0.34 * noise(i))) % 1;
-        const x = Math.floor(viewer.x / 2) * 2 + noise(i + 29) * 16 - 8,
-          z = Math.floor(viewer.z / 2) * 2 + noise(i + 12) * 16 - 8;
+        // Wrap each drop independently beyond the visible radius. A step across
+        // a tile boundary must not drag the whole shower along with the camera.
+        const dx = noise(i + 29) - 0.5 - viewer.x / 16;
+        const dz = noise(i + 12) - 0.5 - viewer.z / 16;
+        const u = dx - Math.round(dx),
+          v = dz - Math.round(dz);
+        const size = life * (1 - smoothstep(0.16, 0.25, u * u + v * v));
+        if (size <= 0) continue;
+        const x = viewer.x + u * 16,
+          z = viewer.z + v * 16;
+        const t = (elapsed * (0.37 + 0.34 * noise(i)) + noise(i + 7)) % 1;
         if (t < 0.71)
           this.shell(
             x,
             3.63 - 7.16 * t * t,
             z,
             i,
-            0.014,
-            0.023 + 0.11 * t,
-            0.014,
+            0.014 * size,
+            (0.023 + 0.11 * t) * size,
+            0.014 * size,
             0xb5e5f7,
             0,
             0.86,
@@ -176,18 +192,20 @@ export class PowerMatter {
         else if (t < 0.89)
           for (let j = 0; j < 6; j++) {
             const r = t - 0.71;
+            const splash = size * (1 - smoothstep(0.08, 0.18, r));
             this.piece(
               x + r * Math.sin(j * 1.047),
               0.018 + r * (0.81 - 4.1 * r),
               z + r * Math.cos(j * 1.047),
-              0.014,
-              0.012,
-              0.024,
+              0.014 * splash,
+              0.012 * splash,
+              0.024 * splash,
               j,
               0x91b5be,
             );
           }
       }
+    }
   }
   private shock = 2;
   private ash = 6;
@@ -369,6 +387,7 @@ export class PowerMatter {
   }
   reset() {
     this.haul = this.ash = this.shock = 6;
+    this.rainTime = 0;
     this.aura.reset();
     for (const sole of this.soles) sole.step = -1;
     this.swarmTime = 0;
