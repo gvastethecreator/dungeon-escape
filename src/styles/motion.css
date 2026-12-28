@@ -1,0 +1,188 @@
+/* The incoming surface owns input immediately. Discrete display keeps the last
+   pixels of the outgoing one until the fade has actually finished. */
+body {
+  --depart: 140ms;
+  --lift: 6px;
+  --settle: cubic-bezier(0.2, 0.72, 0.3, 1);
+  --surface-transition:
+    opacity var(--arrive) ease-out, translate var(--arrive) var(--settle),
+    display var(--arrive) allow-discrete, overlay var(--arrive) allow-discrete;
+}
+
+:is(
+  #welcome-home,
+  #welcome-biome-picker,
+  #welcome-profile,
+  #end-overlay,
+  #end-results,
+  #control-tuning,
+  #hazard-status,
+  .item-break,
+  .play-progress .status-chip,
+  #shotgun-status,
+  #biome-event-status,
+  #interaction-prompt
+),
+[data-engine-mode="play"] #options-menu,
+dialog.map-results {
+  transition: var(--surface-transition);
+
+  &:is([hidden], dialog:not([open])) {
+    opacity: 0;
+    transition-duration: var(--depart);
+    pointer-events: none;
+    &:not(#options-menu) {
+      interactivity: inert;
+    }
+  }
+}
+:is(#welcome-home, #welcome-biome-picker, #welcome-profile) {
+  grid-area: 1 / 1;
+  &[hidden] {
+    transition-duration: 90ms;
+  }
+}
+#options-menu.is-closing[hidden] .options-card,
+#end-overlay[hidden] .end-card {
+  translate: 0 var(--lift);
+}
+#options-card,
+.end-card {
+  transition: translate var(--depart) ease-in;
+}
+#end-overlay .end-card,
+#end-results,
+#control-tuning,
+#hazard-status,
+.item-break,
+.play-progress .status-chip,
+#shotgun-status,
+#biome-event-status,
+dialog.map-results > div {
+  transition: var(--surface-transition);
+  &[hidden] {
+    translate: 0 var(--lift);
+  }
+  @starting-style {
+    translate: 0 var(--lift);
+    opacity: 0;
+  }
+}
+dialog.map-results {
+  @starting-style {
+    opacity: 0;
+  }
+  &:not([open]) > div {
+    translate: 0 var(--lift);
+  }
+  &::backdrop {
+    transition:
+      opacity var(--depart),
+      overlay var(--depart) allow-discrete,
+      display var(--depart) allow-discrete;
+  }
+  &:not([open])::backdrop {
+    opacity: 0;
+  }
+}
+
+/* The prompt is projected in viewport pixels. Never tween the tracking position. */
+#interaction-prompt {
+  transition:
+    opacity var(--response),
+    display var(--response) allow-discrete;
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* Keep closed pages out of layout while a new tab becomes interactive. */
+#pause-settings {
+  position: relative;
+  & .settings-page {
+    transition:
+      opacity 80ms,
+      display 80ms allow-discrete;
+    &[hidden] {
+      position: absolute;
+      inset: 50px 0 auto;
+      opacity: 0;
+      interactivity: inert;
+      pointer-events: none;
+    }
+  }
+}
+
+.app-shell[data-engine-mode="play"] .play-hud {
+  transition: var(--surface-transition);
+  @starting-style {
+    opacity: 0;
+    translate: 0 var(--lift);
+  }
+}
+.app-shell[data-engine-mode="play"]:is(
+    .options-open,
+    [data-crossing],
+    [data-mode="dead"],
+    [data-mode="won"],
+    [data-run-intro-input-gate="true"]
+  )
+  .play-hud {
+  opacity: 0;
+  translate: 0 var(--lift);
+  transition-duration: var(--depart);
+  interactivity: inert;
+}
+.play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
+  transition:
+    opacity var(--arrive),
+    transform var(--arrive) var(--settle);
+}
+.app-shell:has(> #death-blood:not([hidden])) .play-hud {
+  & > * {
+    opacity: 0;
+  }
+  & > #heart {
+    transition-delay: 1s;
+  }
+}
+.app-shell:has(> #death-blood:not([hidden]))
+  :is(#pickup-feedback, #hazard-status, #play-objective) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    --lift: 0px;
+    --depart: 100ms;
+    --arrive: 100ms;
+    --response: 100ms;
+  }
+  .app-shell
+    :is(
+      #welcome-home,
+      #welcome-biome-picker,
+      #welcome-profile,
+      #options-menu,
+      #end-overlay,
+      #end-results,
+      #control-tuning,
+      #hazard-status,
+      .play-progress .status-chip,
+      #shotgun-status,
+      #biome-event-status,
+      .play-hud,
+      #interaction-prompt,
+      #play-objective
+    ) {
+    transition:
+      opacity var(--arrive),
+      display var(--arrive) allow-discrete !important;
+  }
+  .app-shell:has(> #death-blood:not([hidden])) .play-hud > * {
+    transition: opacity var(--depart) !important;
+  }
+  .app-shell:has(> #death-blood:not([hidden])) #heart {
+    transition-delay: 1s !important;
+  }
+}

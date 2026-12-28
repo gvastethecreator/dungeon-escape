@@ -68,7 +68,12 @@ describe("Play HUD structure (Relicario)", () => {
 
   test("copy exposes intro objective and map toggle labels", async () => {
     const { COPY } = await import("../src/ui/copy");
-    expect(COPY.objective.intro).toBe("Find the four keys");
+    expect([0, 1, 2, 3].map((found) => COPY.objective.findKeys(found, 4))).toEqual([
+      "Find the 4 keys",
+      "3 keys left",
+      "2 keys left",
+      "1 key left",
+    ]);
     expect(COPY.hud.mapExpand).toBe("EXPAND");
     expect(COPY.hud.mapShrink).toBe("SHRINK");
     expect(COPY.pickup.itemFound).toBe("ITEM FOUND");

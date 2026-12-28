@@ -10,7 +10,7 @@ describe("welcome and map flow", () => {
     expect(host).toContain("Custom run");
     expect(host).toContain('id="welcome-biome-picker"');
     expect(host).toContain('id="biome-picker-grid"');
-    expect(host).toContain("Choose biome");
+    expect(host).toContain("Choose a map");
     expect(host).toContain('id="boot-screen"');
     expect(host).toContain('class="is-booting"');
     expect(host).toContain('class="welcome-art"');

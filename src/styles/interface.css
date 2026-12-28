@@ -1,0 +1,665 @@
+/* The plan and illustrations keep their biome pigments. Instruments use one metal. */
+body {
+  --ground: #0a0a0a;
+  --recess: #171717;
+  --metal-dark: #292929;
+  --metal-mid: #404040;
+  --metal-light: #626262;
+  --line: #878787;
+  --ink: #f1f0ed;
+  --quiet: #c0bfbc;
+  --accent: #f2cc7c;
+  --choice: #302819;
+  --gold: var(--quiet);
+  --focus: var(--accent);
+  --warning: #ffa18a;
+  --unit: 4px;
+  --gutter: calc(3 * var(--unit));
+  --frame: 2px;
+  --hairline: 1px solid var(--metal-mid);
+  --gilding: sepia(1) saturate(1.65) brightness(1.12);
+  --engraved: 0 2px 2px #000, 0 0 6px #000;
+  --response: 120ms;
+  --arrive: 180ms;
+}
+
+/* Resolve type tokens at the panel's own zoom. */
+body,
+.welcome-content,
+.welcome-biome-picker,
+.end-card,
+[data-engine-mode="play"] .options-card,
+.play-hud,
+.pickup-feedback {
+  --caption: var(--type-small, 17px);
+  --label: var(--type-body, 20px);
+  --command: var(--type-action, 23px);
+  --heading: var(--type-heading, 44px);
+}
+
+/* While only the hall is mounted, prevent focus or a click on a zoomed
+   tile from scrolling down to the unstyled editor toolbar. */
+body,
+.app-shell {
+  background-color: var(--ground);
+}
+.app-shell:not([data-engine-mode]) #editor-workspace {
+  display: none;
+}
+.app-shell:has(.welcome-screen:not([hidden])) {
+  overflow: clip;
+}
+
+/* Keep the cut steel edges, reserve the warm metal for the action and its focus. */
+:is(.welcome-content, [data-engine-mode="play"] .options-menu, .end-card, .map-results) {
+  & :is(button, input) {
+    transition:
+      color var(--response),
+      background-color var(--response);
+  }
+  & button:enabled:is(:hover, :focus-visible) {
+    color: var(--accent);
+  }
+  & :is(button, input):focus-visible {
+    outline: var(--frame) solid var(--accent);
+    outline-offset: 2px;
+  }
+  & button:enabled:active {
+    filter: brightness(0.83);
+    translate: 0 1px;
+  }
+  & button:disabled {
+    color: var(--line);
+  }
+}
+
+:is(.welcome-menu, .pause-commands, .options-session) {
+  gap: var(--unit);
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions) button {
+  font-size: var(--command);
+  text-shadow: var(--engraved);
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions, .map-results) button:enabled {
+  &:is(.is-featured, #options-resume, #retry, #end-next-biome, .map-results button),
+  &:is(:hover, :focus-visible) {
+    color: var(--accent);
+    &:before {
+      filter: var(--gilding);
+    }
+  }
+}
+
+:is(.welcome-menu, .pause-commands, .end-actions) button:enabled:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
+}
+:is(.welcome-content, .options-card, .end-card) button:focus:not(:focus-visible):after,
+:is(.welcome-menu, .pause-commands, .end-actions):has(button:enabled:hover)
+  button:not(:hover):after {
+  content: none;
+}
+.welcome-brand .welcome-title {
+  color: var(--ink);
+  font-feature-settings: "ss01";
+  letter-spacing: 0;
+  background: none;
+  text-shadow:
+    0 3px 0 #171717,
+    0 5px 12px #000;
+}
+.welcome-brand .iron-sign:after {
+  filter: var(--gilding);
+}
+#welcome-music-toggle {
+  background: #0a0a0aeb;
+  box-shadow: inset 0 0 0 var(--frame) var(--metal-mid);
+  width: 48px;
+  height: 48px;
+  & .welcome-music-toggle__label {
+    filter: var(--gilding);
+  }
+  &.is-muted .welcome-music-toggle__label {
+    filter: grayscale(1);
+    opacity: 0.8;
+  }
+}
+.welcome-home .welcome-player {
+  box-shadow: 0 1px var(--metal-mid);
+}
+
+/* Three rows of equal covers. Keep the last row centred and the doorway in view. */
+.welcome-content .welcome-biome-picker {
+  --picker-scale: 1.08;
+  --type-zoom: min(var(--picker-scale), var(--relic-scale));
+  zoom: min(1, var(--picker-scale) / var(--relic-scale));
+  width: 1000px;
+  padding: 28px 36px 36px;
+}
+@media (min-aspect-ratio: 2/1) {
+  .welcome-content .welcome-biome-picker {
+    --picker-scale: 0.94;
+  }
+}
+.welcome-biome-picker__header {
+  padding-bottom: 16px;
+  border-bottom: var(--hairline);
+}
+.welcome-biome-picker__header h2,
+#biome-picker-title {
+  font-size: var(--heading);
+}
+.biome-picker-grid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+.biome-picker-grid .biome-picker-option {
+  grid-column: span 2;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-rows: 88px 36px;
+  column-gap: var(--unit);
+  box-shadow: 0 0 0 1px var(--metal-mid);
+  transition:
+    box-shadow var(--response),
+    background var(--response);
+  &:nth-last-child(3):nth-child(4n + 1) {
+    grid-column: 2 / span 2;
+  }
+  &:before {
+    transition: filter var(--response);
+  }
+  &:disabled {
+    box-shadow: 0 0 0 1px var(--metal-dark);
+    filter: grayscale(1);
+    &:before {
+      filter: brightness(0.58);
+    }
+    &:after {
+      width: 20px;
+      height: 28px;
+      filter: drop-shadow(0 2px 2px #000);
+    }
+  }
+  &[data-preview] {
+    background: var(--choice);
+    color: var(--accent);
+    box-shadow:
+      0 0 0 var(--frame) var(--accent),
+      0 4px 14px #000;
+  }
+  &:focus-visible {
+    outline-offset: 3px;
+  }
+}
+.biome-picker-option__name {
+  font-size: var(--type-label, 20px);
+  line-height: 1.2;
+}
+.biome-picker-option__icon {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+  filter: grayscale(1) brightness(1.45);
+}
+.biome-picker-option__stars {
+  margin-right: 8px;
+  font-size: 15px;
+}
+
+/* Keep a stable baseline under the heart and the key ring. */
+.play-hud {
+  --instrument: var(--type-action, 24px);
+  --icon: 36px;
+  --rail: linear-gradient(90deg, #080808e6, #080808a8 76%, transparent);
+  --readout: 0 2px 2px #000, 0 0 4px #000, 0 0 8px #000;
+}
+.play-hud .run-timer {
+  top: 8px;
+  right: 200px;
+  font-size: var(--label);
+  color: var(--ink);
+}
+.play-hud .inventory {
+  gap: var(--gutter);
+  padding: 4px 12px 4px 26px;
+  background: linear-gradient(270deg, #080808cb, #08080891 68%, transparent);
+  text-shadow: var(--readout);
+  & #key-count,
+  & #shotgun-value {
+    font-size: var(--instrument);
+    color: var(--ink);
+  }
+  & .key-slot,
+  & .key-slots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  & .key-slot {
+    width: 24px;
+    height: 40px;
+    &:before {
+      width: 22px;
+      height: 34px;
+      filter: grayscale(1);
+      opacity: 0.32;
+    }
+    &.is-held:before {
+      opacity: 1;
+      filter: var(--gilding) drop-shadow(0 2px 2px #000);
+    }
+  }
+  & .shotgun-status {
+    padding-right: var(--gutter);
+    height: 36px;
+    border-right: var(--hairline);
+    & i {
+      filter: brightness(1.35);
+    }
+    & #shotgun-value:after {
+      color: var(--accent);
+    }
+  }
+}
+
+/* The expanded plan owns its own space. Keep names on the playing view. */
+.play-hud:not(:has(.map-panel.is-expanded)) .play-progress {
+  gap: var(--unit);
+  grid-template-columns: 222px;
+  &:has(:nth-child(9 of :not([hidden]))) {
+    grid-template-columns: repeat(2, 222px);
+  }
+  & .status-chip:not([hidden]) {
+    --mark: var(--accent);
+    width: 100%;
+    height: 42px;
+    padding: 0 16px 0 6px;
+    gap: 8px;
+    background: var(--rail);
+    border-left: var(--frame) solid var(--mark);
+    text-shadow: var(--readout);
+    &.curse-status,
+    &[data-urgent] {
+      --mark: var(--warning);
+    }
+    & .status-chip__icon {
+      width: var(--icon);
+      height: var(--icon);
+      filter: grayscale(1) brightness(1.45);
+      mask-image: none;
+      object-fit: contain;
+    }
+    & .status-chip__copy {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--unit);
+    }
+    & .status-chip__label {
+      position: static;
+      clip-path: none;
+      color: var(--ink);
+      font-size: var(--caption);
+    }
+    & .status-chip__value {
+      font-size: var(--label);
+      color: var(--mark);
+    }
+    & .curse-status__sticky {
+      display: none;
+    }
+    &.curse-status .status-chip__label {
+      color: var(--mark);
+    }
+    &[data-spent]:after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: calc(100% - 16px);
+      height: var(--frame);
+      background: linear-gradient(
+        90deg,
+        var(--mark) calc(100% - var(--spent)),
+        var(--metal-dark) 0
+      );
+    }
+  }
+}
+
+/* The action follows the object, while damage stays by the heart. */
+.app-shell #interaction-prompt {
+  color: white;
+  font-size: clamp(19px, round(25px * var(--relic-scale), var(--type-step, 1px)), 36px);
+  line-height: 1.2;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #090909;
+  text-shadow: var(--engraved);
+  & kbd {
+    color: var(--accent);
+    &:after {
+      content: "-";
+      margin-left: 0.32em;
+      color: var(--ink);
+    }
+  }
+  &[data-locked] {
+    pointer-events: none;
+    & kbd {
+      display: none;
+    }
+  }
+}
+.hazard-status[data-hazard] {
+  left: calc(var(--hud-inset) + 96px * var(--relic-scale));
+  bottom: calc(6dvh + 12px * var(--relic-scale));
+  transform: none;
+  min-width: 0;
+  font-size: clamp(18px, var(--label) * var(--relic-scale), 32px);
+  color: var(--warning);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  border: 0;
+  border-left: var(--frame) solid;
+  background: linear-gradient(90deg, #080808e8, #080808a8 75%, transparent);
+  padding: 5px 24px 5px 12px;
+}
+.app-shell:is(.options-open, [data-mode="dead"], [data-mode="won"], [data-crossing]),
+.app-shell:has(.map-panel.is-expanded) {
+  & :is(.hazard-status, .pickup-feedback, .interaction-prompt) {
+    visibility: hidden;
+  }
+}
+.pickup-feedback {
+  padding: 8px 32px;
+  text-align: center;
+  max-width: 52%;
+  background: linear-gradient(90deg, transparent, #080808da 15% 85%, transparent);
+}
+#play-objective {
+  transition: opacity 220ms ease-out;
+  transform: translateX(-50%);
+  top: 10%;
+  bottom: auto;
+  padding: 0;
+  background: none;
+  text-align: center;
+  font: round(32px, var(--display-step, 1px)) / 1.2 var(--font-gothic);
+  color: white;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px #080808;
+  text-shadow: 0 2px 2px black;
+  &[data-state="gate"] {
+    color: var(--accent);
+  }
+}
+.pickup-feedback {
+  transform: translateX(-50%);
+  pointer-events: none;
+  column-gap: var(--gutter);
+  & small {
+    color: var(--accent);
+    font-size: var(--caption);
+  }
+  & strong {
+    font-size: var(--type-label, 24px);
+  }
+  &:after {
+    width: 36px;
+    height: 44px;
+    filter: var(--gilding);
+  }
+}
+@media (min-width: 761px) and (pointer: fine) {
+  .pickup-feedback {
+    bottom: 88px;
+  }
+  .app-shell:has(.interaction-prompt:not([hidden])) .pickup-feedback {
+    top: 26%;
+    bottom: auto;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .hazard-status[data-hazard] {
+    bottom: calc(244px * var(--relic-scale));
+  }
+}
+
+/* Keep the controls on one baseline across the settings pages. */
+[data-engine-mode="play"] #options-card {
+  & #options-title {
+    color: var(--ink);
+    font-size: var(--heading);
+    line-height: 1.2;
+  }
+  & #options-kicker {
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  & #options-ledger {
+    color: var(--quiet);
+    font-size: var(--label);
+  }
+  & .pause-commands {
+    padding-top: var(--gutter);
+    border-top: var(--hairline);
+  }
+  & .options-session {
+    margin-top: var(--unit);
+    padding-top: var(--unit);
+    border-top: var(--hairline);
+  }
+  & .pause-command kbd {
+    right: 20px;
+  }
+  & kbd {
+    color: var(--quiet);
+    background: var(--recess);
+    border: var(--hairline);
+    box-shadow: 0 2px var(--ground);
+    line-height: 1.2;
+    font-size: var(--caption);
+  }
+  & .pause-command--danger:is(:hover, :focus-visible) {
+    color: var(--warning);
+  }
+}
+
+[data-pause-pane="settings"][data-engine-mode="play"] #options-card {
+  width: 896px;
+  &:has(#guide-settings:not([hidden])) {
+    width: 1024px;
+  }
+  padding: 32px 44px 40px;
+  & #options-settings-back {
+    left: 44px;
+    top: 32px;
+  }
+  & .settings-pages,
+  & .control-profiles {
+    gap: var(--unit);
+    & button {
+      color: var(--quiet);
+      line-height: 1.2;
+      background: var(--recess);
+      font-size: var(--label);
+      &[aria-pressed="true"] {
+        color: var(--accent);
+        background: var(--choice);
+        box-shadow: inset 0 calc(-1 * var(--frame)) var(--accent);
+      }
+      &:hover {
+        color: white;
+        background: var(--metal-dark);
+      }
+      &:focus:not(:focus-visible) {
+        outline: none;
+      }
+    }
+  }
+  & .control-profiles button {
+    font-size: var(--caption);
+    height: 40px;
+    &[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 var(--frame) var(--accent);
+    }
+  }
+  & .settings-page {
+    align-content: start;
+    min-height: 340px;
+    gap: 20px;
+    margin-top: 24px;
+  }
+  & .options-toggle {
+    padding: 10px 16px;
+    gap: 6px;
+    font-size: var(--label);
+    border-bottom: var(--hairline);
+    box-shadow: none;
+    &:is(:hover, :focus) {
+      background: var(--metal-dark);
+    }
+  }
+  & .options-toggle__value {
+    background: var(--ground);
+    box-shadow: none;
+    border: var(--hairline);
+    font-size: var(--caption);
+  }
+  & .is-active .options-toggle__value {
+    color: var(--accent);
+    &:after {
+      filter: var(--gilding);
+    }
+  }
+  & .options-volume output {
+    color: var(--accent);
+  }
+  & input[type="range"] {
+    background: linear-gradient(90deg, var(--accent) var(--level), var(--metal-mid) var(--level));
+    height: 12px;
+    border: 3px solid var(--ground);
+    box-shadow: 0 1px var(--metal-mid);
+    &::-webkit-slider-thumb {
+      filter: var(--gilding);
+    }
+  }
+  & #audio-settings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 30px;
+    & .options-volume-grid {
+      display: contents;
+    }
+    & .options-volume {
+      grid-column: 1/-1;
+    }
+  }
+  & #display-settings {
+    grid-template-columns: 1fr;
+    & .options-toggle {
+      min-height: 78px;
+    }
+  }
+  & #control-advanced {
+    min-height: 40px;
+    text-align: left;
+    padding-left: 16px;
+    background: var(--recess);
+    &:is(:hover, :focus) {
+      color: var(--accent);
+    }
+  }
+  & #control-tuning:has(#rumble[hidden]) {
+    grid-template-columns: 1fr;
+  }
+  & #guide-settings {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 16px 36px;
+    font-size: var(--caption);
+    & dl {
+      margin: 0;
+    }
+    & h3 {
+      color: var(--accent);
+      font-size: var(--type-label, 24px);
+      line-height: 1.2;
+    }
+    & dl > div {
+      border-bottom: var(--hairline);
+      min-height: 34px;
+    }
+    & kbd {
+      padding: 2px 5px;
+    }
+  }
+}
+
+/* End the run on the same frame, numbers and gold action as the pause menu. */
+.end-overlay[data-end="dead"] {
+  background: radial-gradient(ellipse at center, #281614, #090909 74%);
+  & .end-card {
+    width: 620px;
+    padding: 40px 48px;
+  }
+  & .end-card h1 {
+    font-size: 72px;
+    color: var(--warning);
+    line-height: 1.2;
+  }
+  & #end-copy {
+    margin: var(--gutter) 0;
+    font-size: var(--command);
+  }
+}
+.end-overlay .end-card .end-actions {
+  padding-top: var(--gutter);
+  border-top: var(--hairline);
+  gap: var(--gutter);
+  & button {
+    font-size: var(--label);
+  }
+}
+.end-overlay[data-end="won"] .end-card {
+  margin-right: max(5%, (100% - 1240px) / 2);
+  padding: 60px 40px 36px;
+  & h1 {
+    font-size: var(--heading);
+    line-height: 1.2;
+  }
+  & .relic-crest {
+    filter: var(--gilding);
+  }
+  & .end-scoreboard,
+  & .end-results {
+    align-items: start;
+    padding-block: var(--gutter);
+    border-block: var(--hairline);
+    gap: 16px;
+    & dt {
+      color: var(--quiet);
+      font-size: var(--caption);
+    }
+    & dd {
+      line-height: 1.2;
+      color: var(--ink);
+      margin-top: var(--unit);
+    }
+  }
+  & .end-results dd {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .end-scoreboard__score dd {
+    color: var(--accent);
+  }
+  & .end-treasure i:before {
+    filter: var(--gilding);
+  }
+  & .end-actions:has(#end-next-biome:disabled) #new-dungeon {
+    color: var(--accent);
+    &:before {
+      filter: var(--gilding);
+    }
+  }
+}

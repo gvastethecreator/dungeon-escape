@@ -117,6 +117,7 @@ export class PauseSession {
       this.suppressOnUnlock = false;
       this.setPane("menu", false);
       elements.shell.classList.remove("options-open");
+      elements.optionsMenu.inert = false;
       elements.optionsMenu.hidden = false;
       elements.optionsCard.setAttribute("role", "region");
       elements.optionsCard.removeAttribute("aria-modal");
@@ -124,8 +125,7 @@ export class PauseSession {
       return;
     }
     if (run.playing && this.open !== open) audio.setPauseMusic(open);
-    // Switching from the docked editor to play also hides this host. Only
-    // fracture a pause window that the player actually had open.
+    // The docked editor shares this host. Only animate an actual pause exit.
     elements.optionsMenu.classList.toggle("is-closing", this.open && !open);
     this.open = open;
     if (open !== input.menuOpen) input.setContext({ menuOpen: open, interactionInReach: false });
@@ -139,10 +139,11 @@ export class PauseSession {
       });
     }
     elements.shell.classList.toggle("options-open", open);
+    elements.optionsMenu.inert = !open;
     elements.optionsMenu.hidden = !open;
     elements.optionsCard.setAttribute("role", "dialog");
     elements.optionsCard.setAttribute("aria-modal", "true");
-    // Keep the outgoing buttons and title intact while the panel breaks up.
+    // Keep the outgoing buttons and title intact during the fade.
     if (open) {
       this.setPane("menu", false);
       elements.optionsLedger.textContent = this.ports.ledger();

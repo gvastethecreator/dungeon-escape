@@ -1,5 +1,5 @@
 import { restoreMetal, showMetal } from "./Patina";
-import { parseBiomeId, listBiomeIds } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, parseBiomeId, listBiomeIds } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
@@ -208,20 +208,6 @@ export function lightThreshold(welcome: HTMLElement) {
   changes.observe(profile, { attributeFilter: ["hidden"] });
   for (const root of [welcome, picker]) changes.observe(root, { attributeFilter: ["hidden"] });
   motion.addEventListener("change", sync);
-  // Keep the edge of the last control until this event has chosen a destination.
-  document.addEventListener(
-    "click",
-    (event) => {
-      if (motion.matches || !(event.target instanceof Element)) return;
-      const button = event.target.closest("button");
-      if (!button || !button.closest(".welcome-content, .options-card, .end-card")) return;
-      origin = button.getBoundingClientRect();
-      requestAnimationFrame(() => {
-        origin = undefined;
-      });
-    },
-    true,
-  );
   document.addEventListener("visibilitychange", sync);
   welcome.addEventListener("pointermove", (e) => {
     const bounds = welcome.getBoundingClientRect();
@@ -282,53 +268,35 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   const shorten = new AbortController();
   const signal = events.signal;
   const reduced = motion.matches;
-  let start: Keyframe = { transform: "scale(1)", opacity: 0 };
+  // Keep the full-size cover in the same place from hover until the plan is ready.
+  const id = parseBiomeId(biome ?? null);
+  if (id) {
+    const caption = document.createElement("div");
+    caption.className = "threshold-caption";
+    caption.textContent = getBiomeIdentity(id).label;
+    vista.append(caption);
+  }
   const ending = document.querySelector<HTMLImageElement>(".end-overlay:not([hidden]) .end-art");
   if (!from && ending?.currentSrc) {
     surface.style.background = `#100b09 url("${ending.currentSrc}") left center/cover`;
   }
   if (from && !reduced) {
-    const box = from.getBoundingClientRect();
-    const height = parseFloat(getComputedStyle(from, "::before").height);
-    const art = (height * box.width) / from.offsetWidth || box.height;
-    const scale = Math.max(box.width / innerWidth, art / innerHeight);
-    const x = box.left + (box.width - innerWidth) / 2;
-    const y = box.top + (art - innerHeight) / 2;
-    const insetX = Math.max(0, (innerWidth - box.width / scale) / 2);
-    const insetY = Math.max(0, (innerHeight - art / scale) / 2);
-    start = {
-      transform: `translate(${x}px,${y}px) scale(${scale})`,
-      clipPath: `inset(${insetY}px ${insetX}px)`,
-      opacity: 1,
-    };
-    // Let the surrounding tiles recede while the shell releases the actual picker.
-    const grid = from.closest<HTMLElement>(".biome-picker-grid");
-    if (grid) {
-      const rect = grid.getBoundingClientRect();
-      const copy = grid.cloneNode(true) as HTMLElement;
-      copy.removeAttribute("id");
-      copy.inert = true;
-      copy.style.left = rect.left + "px";
-      copy.style.top = rect.top + "px";
-      copy.style.width = grid.offsetWidth + "px";
-      copy.style.transform = `scale(${rect.width / grid.offsetWidth})`;
-      surface.prepend(copy);
-      copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 410, fill: "both" }).onfinish =
-        () => copy.remove();
-    }
+    const panel = from.closest<HTMLElement>(".welcome-biome-picker")!;
+    const copy = document.createElement("div");
+    copy.className = "welcome-content";
+    copy.inert = true;
+    copy.append(panel.cloneNode(true));
+    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+    surface.append(copy);
+    const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "both" });
+    fade.onfinish = () => copy.remove();
   }
   document.body.append(surface);
-  const opening = vista.animate(
-    reduced
-      ? [{ opacity: 0.7 }, { opacity: 1, offset: 0.25 }, { opacity: 1 }]
-      : [
-          start,
-          { opacity: 1, offset: 0.36 },
-          { transform: "scale(1.005)", clipPath: "inset(0px)", offset: 0.72 },
-          { transform: "scale(1.04)", clipPath: "inset(0px)" },
-        ],
-    { duration: reduced ? 850 : 1320, easing: "cubic-bezier(.32,0,.2,1)", fill: "both" },
-  );
+  const opening = vista.animate([{ opacity: from ? 0.28 : 0 }, { opacity: 1 }], {
+    duration: reduced ? 140 : 620,
+    easing: "ease-out",
+    fill: "both",
+  });
   const hurry = () => {
     if (opening.playState === "finished") shorten.abort();
   };
@@ -360,7 +328,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     ready,
     shorten: shorten.signal,
     async reveal() {
-      const duration = motion.matches ? 260 : shorten.signal.aborted ? 520 : 1080;
+      const duration = motion.matches ? 160 : shorten.signal.aborted ? 320 : 720;
       if (!motion.matches) surface.classList.add("arriving");
       surface.style.setProperty("--arrival", duration + "ms");
       const fade = surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.14 }, { opacity: 0 }], {
@@ -381,14 +349,10 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   return crossing;
 }
 
-// The warm seam in the door moves into the leading edge of the next panel.
-// Animate only presentation. Focus and hit testing belong to the new view immediately.
-let origin: DOMRect | undefined;
+// Only the incoming pane animates. Its controls are usable from the first frame.
 let crossing: Animation | undefined;
-let seam: Animation | undefined;
 function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
   crossing?.cancel();
-  seam?.cancel();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const dissolve = () => target.animate([{ opacity: 0.55 }, { opacity: 1 }], 100);
   if (motion.matches) {
@@ -399,7 +363,6 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
   const reduce = () => {
     if (crossing !== animation) return;
     animation.cancel();
-    seam?.cancel();
     crossing = dissolve();
   };
   motion.addEventListener("change", reduce);
@@ -412,54 +375,14 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
   crossing = animation;
 }
 export function turnPanel(target: HTMLElement, back = false) {
-  const side = back ? -1 : 1;
-  // Under attack keep the opening on the compositor. The real panel
-  // still breaks up on dismissal, once the player has regained control.
-  if (target.id === "options-card" && target.closest(".in-danger")) {
-    travel(
-      target,
-      [
-        { opacity: 0.55, translate: side * 18 + "px 0" },
-        { opacity: 1, translate: "0 0" },
-      ],
-      200,
-    );
-    return;
-  }
-  const from = origin;
-  // Step the mask in whole atlas cells. Interpolation scrolls across cuts.
   travel(
     target,
-    Array.from({ length: 7 }, (_, i) => ({
-      maskImage: 'url("/assets/ui/relicario/fracture.webp")',
-      maskSize: "100% 1600%",
-      maskPosition: "0 " + ((6 - i) * 100) / 15 + "%",
-
-      easing: "steps(1, end)",
-      opacity: 0.55 + 0.075 * i,
-    })),
-    210,
-  );
-  if (!from || !from.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const to = target.getBoundingClientRect();
-  const light = document.createElement("i");
-  light.className = "threshold-seam";
-  light.setAttribute("aria-hidden", "true");
-  document.body.append(light);
-  const edge = (x: number, y: number, w: number) => `translate(${x}px,${y}px) scaleX(${w / 100})`;
-  seam = light.animate(
     [
-      { transform: edge(from.left, from.bottom, from.width), opacity: 0.8 },
-      {
-        transform: edge(to.left + to.width * 0.22, to.top + 5, to.width * 0.56),
-        opacity: 1,
-        offset: 0.72,
-      },
-      { transform: edge(to.left + to.width * 0.5, to.top + 5, 0), opacity: 0 },
+      { opacity: 0, translate: (back ? -6 : 6) + "px 0" },
+      { opacity: 1, translate: "0 0" },
     ],
-    { duration: 210, easing: "ease-out" },
+    180,
   );
-  seam.onfinish = seam.oncancel = () => light.remove();
 }
 
 // Reveal the floor from the pocket map. The window changes size, never

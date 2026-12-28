@@ -26,7 +26,6 @@ import {
   resolveUiClickCue,
   resolveUiHoverCue,
   resolveUiSoundTarget,
-  type UiSoundTarget,
 } from "./ui/UiSoundPolicy";
 import { createAuthorityClient } from "./authority/client";
 import {
@@ -209,7 +208,6 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
-import { movementHint } from "./input/actionNames";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -1661,10 +1659,8 @@ function showRunHint() {
       [{ opacity: 1 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
       5400,
     );
-  const text = first
-    ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
-    : COPY.objective.intro;
-  showObjectiveBanner(text, "hunt", first ? 5400 : 3400, 1500);
+  const { keysFound, keysTotal } = playRuntime.state().quest;
+  showObjectiveBanner(COPY.objective.findKeys(keysFound, keysTotal));
 }
 
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
@@ -1675,12 +1671,8 @@ function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
-  showObjectiveBanner(
-    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate,
-    "gate",
-    3600,
-    1500,
-  );
+  const gate = openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate;
+  showObjectiveBanner(gate, "gate");
 }
 
 function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
@@ -1956,8 +1948,7 @@ document.addEventListener("touchstart", unlockAudioFromGesture, {
   passive: true,
 });
 
-let lastUiHoverAt = 0;
-let lastUiHoverTarget: UiSoundTarget | null = null;
+let hoverTimer: number | undefined;
 let lastUiClickAt = 0;
 
 /** Light global UI SFX so menus, toggles, and pickers feel like a game shell. */
@@ -1965,6 +1956,7 @@ function wireInterfaceSounds(): void {
   document.addEventListener(
     "click",
     (event) => {
+      window.clearTimeout(hoverTimer);
       if (event.detail !== 0) return;
       const target = resolveUiSoundTarget(event.target);
       if (target && !target.closest("#map-toggle, .touch-controls"))
@@ -1975,6 +1967,7 @@ function wireInterfaceSounds(): void {
   document.addEventListener(
     "pointerdown",
     (event) => {
+      window.clearTimeout(hoverTimer);
       if (event.button !== 0) return;
       const target = resolveUiSoundTarget(event.target);
       if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
@@ -1993,12 +1986,12 @@ function wireInterfaceSounds(): void {
       if (!target || target.closest("#scene, #map-toggle, .touch-controls")) return;
       const cue = resolveUiHoverCue(target);
       if (!cue) return;
-      if (lastUiHoverTarget === target) return;
-      lastUiHoverTarget = target;
-      const now = performance.now();
-      if (now - lastUiHoverAt < 70) return;
-      lastUiHoverAt = now;
-      playCue(cue);
+      if (event.pointerType !== "mouse" || target === resolveUiSoundTarget(event.relatedTarget))
+        return;
+      window.clearTimeout(hoverTimer);
+      hoverTimer = window.setTimeout(() => {
+        if (target.matches(":hover:enabled")) playCue(cue);
+      }, 100);
     },
     true,
   );
@@ -2007,7 +2000,7 @@ function wireInterfaceSounds(): void {
     "change",
     (event) => {
       const cue = resolveUiChangeCue(event.target);
-      if (cue) playCue(cue);
+      if (cue && cue !== "uiTick") playCue(cue);
     },
     true,
   );
@@ -3371,7 +3364,6 @@ syncPlayerLinesToggle();
 elements.musicVolume.addEventListener("input", applyVolumeInputs);
 elements.effectsVolume.addEventListener("input", applyVolumeInputs);
 elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
-elements.effectsVolume.addEventListener("change", () => playCue("uiTick"));
 elements.detailedLightToggle.addEventListener("click", () => {
   updateUserSettings({ detailedLight: !userSettings.detailedLight });
   syncGraphicsOptions();
@@ -3843,6 +3835,13 @@ function stepRun(
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
       elements.shell.dataset.keys = String(effects.questKeysFound);
+      if (!effects.questGateOpen) {
+        showObjectiveBanner(
+          COPY.objective.findKeys(effects.questKeysFound, state.quest.keysTotal),
+          "hunt",
+          2100,
+        );
+      }
       updateObjective();
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;

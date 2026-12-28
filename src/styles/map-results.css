@@ -9,10 +9,10 @@
   text-align: center;
   color: var(--ink);
   background:
-    radial-gradient(ellipse at center, #090706f5 8%, #080605d9 38%, #0705048f 74%, #050404ef),
+    radial-gradient(ellipse at center, #080808de 8%, #080808bf 42%, #07070754 78%, #050505d9),
     var(--art) center / cover,
     #080706;
-  font: clamp(17px, 2.5vh, 29px) / 1.2 var(--font-pixel);
+  font: clamp(var(--caption), 2.4vh, 28px) / 1.2 var(--font-pixel);
   text-shadow: 0 3px 5px #000;
 }
 
@@ -31,20 +31,20 @@
 .map-results > div > p {
   margin: 0;
   color: var(--accent);
-  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .map-results h1 {
   margin: 0.08em 0 0;
-  font: min(4em, 11vw) / 1.18 var(--font-gothic);
-  letter-spacing: -0.025em;
+  font: min(3em, 11vw) / 1.2 var(--font-gothic);
 }
 
 .map-results h1::after {
   content: "";
   display: block;
   width: 4em;
+  filter: var(--gilding);
+  image-rendering: pixelated;
   height: 0.6em;
   margin: -0.08em auto 0;
   background: url("/assets/ui/relicario/ward.webp") center / contain no-repeat;
@@ -53,15 +53,15 @@
 .map-results dl {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  width: min(38em, 90vw);
+  width: min(34em, 90vw);
   margin: 1em 0 1.05em;
   padding-block: 1.15em;
-  border-block: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-block: var(--hairline);
   background: linear-gradient(90deg, transparent, #060504ab 25% 75%, transparent);
 }
 
 .map-results dl div + div {
-  border-left: 1px solid var(--metal-mid);
+  border-left: var(--hairline);
 }
 
 .map-results dt {
@@ -71,7 +71,7 @@
 
 .map-results dd {
   margin: 0.16em 0 0;
-  font-size: 1.65em;
+  font-size: 1.4em;
 }
 
 .map-results > div > button {
@@ -90,34 +90,5 @@
 
   .map-results dl div:nth-child(3) {
     border: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .map-results[open] {
-    animation: light-results 440ms ease-out both;
-  }
-
-  .map-results[open][inert] {
-    animation: dim-results 260ms ease-in both;
-  }
-
-  .map-results[inert] > div {
-    --pull: -14px;
-    --drift: 6px;
-    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
-    animation: fracture 230ms steps(15, end) both;
-  }
-
-  @keyframes dim-results {
-    to {
-      opacity: 0;
-    }
-  }
-
-  @keyframes light-results {
-    from {
-      opacity: 0;
-    }
   }
 }
