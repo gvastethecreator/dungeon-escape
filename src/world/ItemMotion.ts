@@ -114,7 +114,12 @@ export class ItemMotion {
     this.age = 0;
     this.announced = false;
     const kind = p?.kind ?? "hand-torch";
-    this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
+    this.full =
+      !!p?.abandonedHeart ||
+      !!take.chest ||
+      kind === "key" ||
+      kind === "shotgun" ||
+      !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
     this.seen.add(kind);
     if (p?.keySignal) {

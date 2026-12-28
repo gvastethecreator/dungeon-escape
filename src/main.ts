@@ -3860,7 +3860,11 @@ function stepRun(
       const kind = held.pickup?.kind ?? "hand-torch";
       const key = held.pickup?.keyId;
       if (key) showPickupFeedback(keyLabel(key), { keyId: key });
-      else if (kind === "resolve") showPickupFeedback(RELICS.resolve[0], { restoreResolve: true });
+      else if (kind === "resolve")
+        showPickupFeedback(RELICS.resolve[0], {
+          restoreResolve: true,
+          heartFound: held.pickup?.abandonedHeart,
+        });
       else if (kind !== "key") {
         const row = pickupSessionEffects(kind)?.pickup;
         if (row) showPickupFeedback(row.label, row);
@@ -3878,7 +3882,8 @@ function stepRun(
     }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
-    if (spent === "resolve" || spent === "annihilation-pulse") itemBreaks.queue(spent);
+    if ((spent === "resolve" && !worldUpdate.heartFound) || spent === "annihilation-pulse")
+      itemBreaks.queue(spent);
     if (itemBreaks.ancient) {
       // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);

@@ -49,6 +49,7 @@ export interface PickupFeedbackFlags {
   mirrorCurse?: boolean;
   spinCurse?: boolean;
   restoreResolve?: boolean;
+  heartFound?: boolean;
   keyId?: string;
 }
 

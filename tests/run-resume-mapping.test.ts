@@ -262,6 +262,8 @@ describe("run resume mapping", () => {
     const plan = planGateDescentRestore(
       {
         ...domain(),
+        maxHearts: 7,
+        resolve: 120,
         foundKeyIds: ["bone", "iron", "eye", "crown"],
         gateOpen: true,
       },
@@ -270,7 +272,8 @@ describe("run resume mapping", () => {
     );
 
     expect(plan.persistedSession).toEqual({
-      resolve: 63,
+      maxHearts: 7,
+      resolve: 120,
       foundKeyIds: [],
       gateOpen: false,
       runMode: "playing",
