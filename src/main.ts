@@ -79,7 +79,7 @@ import { PowerMoment } from "./player/PowerMoment";
 import { prepareLiquidBed } from "./world/LiquidBed";
 import { prepareLava } from "./world/AncientLava";
 import { KeyCamera } from "./world/KeyCamera";
-import { offerReload, watchLoading } from "./ui/LoadRecovery";
+import { noteLoadBatch, offerReload, recordLoad, watchLoading } from "./ui/LoadRecovery";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
@@ -2348,6 +2348,7 @@ function bindAuthorityRunTransition(runId: string): void {
 
 /** Yield to the event loop, then paint one frame so the load cover stays alive. */
 function yieldMapLoadFrame(): Promise<void> {
+  noteLoadBatch();
   return yieldToEventLoop().then(() => waitAnimationFrames(1));
 }
 
@@ -2443,8 +2444,13 @@ function finishDungeonLoadTrace(
   detail?: string,
 ): void {
   if (!trace) return;
+  const stage = terminal === "error" || terminal === "timeout" ? loadStage() : undefined;
   const snapshot = dungeonLoadTraces.finish(trace, terminal, detail);
   if (!snapshot) return;
+  if (stage) {
+    const context = [playRendererHandle.backend, forcedPlayMoodId, elements.seed.value].join(" ");
+    recordLoad(context + " " + Math.round(snapshot.totalMs) + " ms · error · " + stage);
+  }
   clearRendererWarmupTrace(trace);
   clearActiveRunIntroTrace(trace);
   publishDungeonLoadTrace(snapshot);
@@ -4597,7 +4603,7 @@ async function dismissBootScreen(): Promise<void> {
   elements.bootScreen.classList.add("is-done");
   elements.bootScreen.setAttribute("aria-busy", "false");
   window.setTimeout(() => {
-    initialLoad?.finish();
+    initialLoad.finish();
     elements.bootScreen.hidden = true;
     setShellInteraction(elements.shell, welcomeOpen ? "welcome" : "runtime");
     // Some browsers return focus to body when the covering boot region becomes
@@ -4696,9 +4702,8 @@ setBootProgress(0.12, "Waking the hall");
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
 // The welcome screen owns the first map choice.
-const initialLoad = elements.bootScreen.hidden
-  ? undefined
-  : watchLoading(() => elements.bootStatus.textContent || loadStage());
+// The corridor can hide the boot panel before save hydration or fonts resolve.
+const initialLoad = watchLoading(() => elements.bootStatus.textContent || loadStage());
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
 setBootProgress(

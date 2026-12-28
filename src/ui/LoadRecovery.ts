@@ -37,7 +37,12 @@ export function offerReload(problem: Problem) {
 
 const reportKey = "dungeon.load-log";
 const recoveryKey = "dungeon.load-retry";
-const watches = new Set<HTMLElement>();
+const watches = new Set<() => void>();
+
+// Real work may span many frames without a change to the stage label.
+export function noteLoadBatch() {
+  Array.from(watches).at(-1)?.();
+}
 let history = "";
 try {
   history = sessionStorage.getItem(reportKey) ?? "";
@@ -65,16 +70,18 @@ export function recordLoad(detail: string) {
 export function watchLoading(stage: () => string, context = "") {
   let previous = "",
     visible = 0,
-    unchanged = 0,
     last = performance.now(),
+    advanced = last,
     announced = false;
   const status = document.createElement("div");
-  watches.add(status);
+  const progress = () => {
+    advanced = performance.now();
+  };
+  watches.add(progress);
   status.className = "loading-delay";
   status.setAttribute("role", "status");
   const visibility = () => {
-    last = performance.now();
-    unchanged = 0;
+    advanced = last = performance.now();
   };
   document.addEventListener("visibilitychange", visibility);
   const timer = window.setInterval(() => {
@@ -83,16 +90,15 @@ export function watchLoading(stage: () => string, context = "") {
       elapsed = now - last;
     last = now;
     // A nested scene load owns the message and recovery while the engine imports.
-    if (Array.from(watches).at(-1) !== status) {
+    if (Array.from(watches).at(-1) !== progress) {
       status.remove();
-      unchanged = 0;
+      advanced = now;
       previous = "";
       return;
     }
     visible += elapsed;
     const current = stage();
-    if (current !== previous) unchanged = 0;
-    else unchanged += elapsed;
+    if (current !== previous) advanced = now;
     if (visible >= 8000 && (!announced || current !== previous)) {
       announced = true;
       status.textContent = (mapLanguage === "es" ? "Esperando · " : "Waiting · ") + current;
@@ -100,7 +106,7 @@ export function watchLoading(stage: () => string, context = "") {
       recordLoad(context + " " + Math.round(visible) + " ms · " + current);
     }
     previous = current;
-    if (!announced || unchanged < 16000) return;
+    if (!announced || now - advanced < 16000) return;
     clearInterval(timer);
     recordLoad(
       context +
@@ -124,12 +130,10 @@ export function watchLoading(stage: () => string, context = "") {
     offerReload("stalled");
   }, 250);
   return {
-    progress: () => {
-      unchanged = 0;
-    },
+    progress,
     finish() {
       clearInterval(timer);
-      watches.delete(status);
+      watches.delete(progress);
       document.removeEventListener("visibilitychange", visibility);
       status.remove();
       if (announced)
