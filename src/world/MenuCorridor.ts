@@ -114,7 +114,7 @@ export class MenuCorridor {
     this.choose();
   }
 
-  // Build the destination directly while the player descends. The landing
+  // Build the destination behind the scorecard. The landing
   // stays visible until Continue, even if the worker paints early.
   prepareLanding(id: BiomeId) {
     this.target = id;

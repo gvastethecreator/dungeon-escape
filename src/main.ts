@@ -3617,6 +3617,9 @@ function cancelWalk() {
 }
 
 function crossed(final: boolean) {
+  // A second graphics context can stall the active camera on cold drivers.
+  // Start it behind the scorecard, once the last stair frame has landed.
+  if (!walk.final) menuCorridor.prepareLanding(destinationMood());
   mapper.releaseAll();
   if (final) {
     releasePassage();
@@ -4032,7 +4035,6 @@ function stepRun(
         player.stridePhase,
         player.cameraMotion,
       );
-      if (!walk.final) menuCorridor.prepareLanding(destinationMood());
       elements.shell.dataset.crossing = "true";
       toggleMap(false);
     }
