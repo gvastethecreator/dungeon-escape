@@ -293,7 +293,7 @@ export function sluices(
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
     weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
-    v.light(-0.72, 1.34, 0.34, 17);
+    v.light(-0.72, 1.34, 0.34, 19);
     v.finish();
   }
   // Set the lifting gear on the short span. Keep the key's shaft free

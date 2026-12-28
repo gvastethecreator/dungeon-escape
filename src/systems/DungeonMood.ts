@@ -384,7 +384,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     dustColor: 0x8bc4b5,
     dustFineColor: 0x5fa095,
     lanternColor: 0x6fc7ba,
-    playerLightScale: 0.94,
+    playerLightScale: 1.08,
     exposureBias: 0.05,
     environmentIntensity: 0.14,
     albedoGain: 0.74,

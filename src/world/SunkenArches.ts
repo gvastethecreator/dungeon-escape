@@ -51,7 +51,7 @@ export function sunkenArches(v: ColdVault) {
     v.at(p.x + shift * dz, p.z - shift * dx, Math.atan2(-dx, -dz));
     for (const s of [-1, 1]) {
       const side = radius * s;
-      v.piece(stone, 0x789a83, side, 0, 0, 0.54, 0.58, 0.76);
+      v.piece(stone, 0x718864, side, 0, 0, 0.54, 0.58, 0.76);
       for (let i = 0; i < 3; i++) {
         const h = (spring - 0.72) / 3;
         v.piece(stone, i === 1 ? 0x739fac : 0x8bc1d1, side, 0.58 + i * h, 0, 0.38, h, 0.51);
@@ -67,7 +67,7 @@ export function sunkenArches(v: ColdVault) {
       }
       v.piece(
         block,
-        i % 3 === 0 ? 0x8ddce6 : 0x99e5fc,
+        i % 3 === 0 ? 0x7596a8 : 0x84b7cb,
         0,
         spring,
         0,
@@ -80,7 +80,11 @@ export function sunkenArches(v: ColdVault) {
       // The open side of the gate throws light back through the throat.
       // Rim sources stay visible beyond the range of the near drips.
       v.life.rim(p.x + dx * tile, p.z + dz * tile, Math.atan2(dx, dz));
-    } else if (roomId === g.entranceRoomId) v.light(0, spring + 0.28, 1.61, 13);
+    } else if (roomId === g.entranceRoomId) {
+      // Throw the reflected light across the approach, low enough for
+      // spiders and other short creatures to read against the dark channel.
+      v.light(-Math.min(1.17, radius * 0.63), 1.16, 2.85, 18);
+    }
     v.finish();
   }
   for (const block of pieces.values()) block.dispose();
