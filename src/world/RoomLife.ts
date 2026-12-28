@@ -1,4 +1,5 @@
-import { roomLight } from "../systems/LivingLight";
+import type { StaticFireEffect } from "./StaticDungeonScene";
+import { roomLight, tubeStrength } from "../systems/LivingLight";
 import { fallingLeaves, shedSpores } from "./CanopyLife";
 import { gateDraft, vent } from "./RoomDrafts";
 import { RoomMotes } from "./RoomMotes";
@@ -353,6 +354,7 @@ export class RoomLife {
     grid?: LocalLightGrid,
     chests?: readonly StaticChestActor[],
     gate?: THREE.Group | null,
+    fires?: readonly StaticFireEffect[],
   ) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if (reduced || frozen) {
@@ -643,7 +645,9 @@ export class RoomLife {
         const u = t + Math.abs(x + z);
         if (this.mood === "iron" && beam.position.y < 0.2)
           vent(this.motes, x, 0.06, z, t, 0.95, "steam");
-        if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
+        if (beam.position.y > 3.5) this.dust(x, z, u, alarm, beam.position.y);
+        if (this.mood === "obsidian") this.glints(x, z, u, alarm, 7, 1.35);
+        if (this.mood === "verdant") fallingLeaves(this.motes, x, z, u, 1);
         if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
         if (beam.userData.leak) continue;
         if (this.mood === "sunken") {
@@ -654,6 +658,17 @@ export class RoomLife {
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
+    // The office has no skylights. Follow the actual fixture, including
+    // the hanging tube, and let the dust go dark during a brownout.
+    if (!reduced && this.mood === "backrooms" && fires) {
+      for (let i = 0; i < fires.length; i++) {
+        const lamp = fires[i]!.flame;
+        if (!(lamp.material instanceof THREE.MeshStandardMaterial)) continue;
+        const p = lamp.getWorldPosition(this.pose.position);
+        if (this.motes.inReach(p.x, p.z))
+          this.dust(p.x, p.z, t + i, 0, p.y - floorY, tubeStrength(t, i, false));
+      }
+    }
     if (!reduced && this.fungalCaps) shedSpores(this.motes, this.fungalCaps, viewer, t);
     this.motes.end();
     this.ambientCount = mesh.count;
@@ -850,7 +865,7 @@ export class RoomLife {
     }
   }
 
-  private dust(x: number, z: number, t: number, alarm: number) {
+  private dust(x: number, z: number, t: number, alarm: number, height = 3.94, power = 1) {
     const yaw = Math.atan2(this.gaze.x, this.gaze.z);
     for (let i = 0; i < 15; i++) {
       const seed = i * 7.37 + x * 0.31 - z * 0.53;
@@ -859,12 +874,12 @@ export class RoomLife {
       const sway = 0.52 + 0.21 * sin(clock * 0.45 + i) + alarm * 0.23;
       const dx = sway * sin(seed + clock * 0.81);
       const dz = 0.58 * cos(i * 11 + clock * 0.72);
-      const y = 3.87 - 3.7 * f + 0.14 * sin(clock + i) + alarm * 0.16;
+      const y = height - 0.08 - (height - 0.32) * f + 0.14 * sin(clock + i) + alarm * 0.16;
       // Light falls off across the shaft. An eddy can lift a grain back
       // through the same beam before it settles. Fade at both ends.
       const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
-      const gain = beam * sin(Math.PI * f) * (0.44 + 0.4 * cos(i + clock) ** 2);
-      const size = 0.009 + 0.004 * sin(seed);
+      const gain = power * beam * sin(Math.PI * f) * (0.68 + 0.32 * cos(i + clock) ** 2);
+      const size = (this.mood === "frost" ? 0.034 : 0.022) + 0.011 * sin(seed);
       this.motes.add(
         "ember",
         x + 0.29 + dx,
@@ -937,13 +952,13 @@ export class RoomLife {
       const f = (t * speed + i * 0.61803) % 1;
       const rising = 1 - (1 - f) * (1 - f);
       const life = smooth(f, 0, 0.12) * (1 - smooth(f, 0.52, 1));
-      const gain = life * (spark ? 0.38 + 0.55 * heat : 0.52);
-      const size = (0.006 + 0.009 * cos(i) ** 2) * (spark ? 1.2 - f : 1);
+      const gain = life * (spark ? 0.38 + 0.55 * heat : 0.91);
+      const size = (0.015 + 0.019 * cos(i) ** 2) * (spark ? 1.2 - f : 1);
       const r = spark ? 0.075 + 0.39 * rising : 0.39 + 0.44 * f;
       const turn = a + f * (2.1 + sin(a)) + 0.36 * sin(t * 1.82 + a);
       const dx = r * sin(turn) + 0.23 * f * sin(t * 1.1 + f) + kick * sin(a) * 0.32;
       const dz = r * cos(turn) + 0.18 * f * cos(t * 0.67 + f) + kick * cos(a) * 0.32;
-      const y = 0.08 + (spark ? rising : 1 - f) * (1.84 + 0.86 * sin(a)) + 0.23 * kick;
+      const y = 0.08 + (spark ? rising * (1.84 + 0.86 * sin(a)) : (1 - f) * 3.75) + 0.23 * kick;
       this.motes.add(
         spark ? "ember" : cold ? "ice" : "ash",
         x + dx,
@@ -953,7 +968,7 @@ export class RoomLife {
         size * (spark ? 1.2 + 1.9 * (1 - f) : 1),
         spark ? yaw : a,
         spark ? 1.57 + 0.25 * cos(turn) : t * 2 + i,
-        cold ? 0xcde7fa : spark ? (f < 0.28 ? 0xffad55 : f < 0.55 ? 0xf56722 : 0xa43a18) : 0x948676,
+        cold ? 0xcde7fa : spark ? (f < 0.28 ? 0xffad55 : f < 0.55 ? 0xf56722 : 0xa43a18) : 0xe0cab5,
         gain,
         spark ? 0 : size * 0.36,
       );
@@ -972,13 +987,13 @@ export class RoomLife {
           ? height + 0.49 * sin(a * 1.8) - 0.24 * cos(i + t)
           : 0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
         z + cos(a) * r,
-        0.027,
-        0.005,
-        0.011,
-        0xbfa0eb,
+        0.049,
+        0.009,
+        0.017,
+        0xd6afff,
         a,
         t * 1.6 + i,
-        gain * (0.06 + 0.83 * shine),
+        gain * (0.09 + 2.6 * shine),
         height > 0,
       );
     }

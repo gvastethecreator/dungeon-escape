@@ -1403,6 +1403,7 @@ export class LocalLightGrid {
       this,
       runtime.chests,
       gate,
+      runtime.fires,
     );
     this.map.needsUpdate = true;
   }
