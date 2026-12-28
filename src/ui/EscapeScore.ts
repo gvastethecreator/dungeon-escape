@@ -77,8 +77,7 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
     form.hidden = false;
     list.replaceChildren();
     list.setAttribute("aria-label", hall);
-    label.textContent =
-      (es ? "Tu nombre en la clasificación" : "Leaderboard name") + " · " + score;
+    label.textContent = (es ? "Tu nombre en la clasificación" : "Leaderboard name") + " · " + score;
     name.value = profile.current.name;
     name.disabled = false;
     name.removeAttribute("aria-invalid");
@@ -160,9 +159,7 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
             : "Score saved. Browser could not save your profile.",
         );
       } else {
-        status.textContent = es
-          ? "Clasificación · Puntaje guardado"
-          : "Leaderboard · Score saved";
+        status.textContent = es ? "Clasificación · Puntaje guardado" : "Leaderboard · Score saved";
       }
     }
 

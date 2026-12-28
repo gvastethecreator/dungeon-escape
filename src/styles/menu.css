@@ -188,6 +188,9 @@
   & header {
     justify-content: center;
   }
+  &:not(:has(.leaderboard-entry)) .hall-columns {
+    display: none;
+  }
   & .leaderboard-list {
     max-height: 50vh;
   }
@@ -335,7 +338,24 @@
       &[data-state="locked"]:before {
         background: #ab9c87;
         rotate: none;
-        clip-path: polygon(0 40%, 15% 40%, 15% 12%, 30% 12%, 30% 0, 70% 0, 70% 12%, 85% 12%, 85% 40%, 66% 40%, 66% 18%, 34% 18%, 34% 40%, 100% 40%, 100% 100%, 0 100%);
+        clip-path: polygon(
+          0 40%,
+          15% 40%,
+          15% 12%,
+          30% 12%,
+          30% 0,
+          70% 0,
+          70% 12%,
+          85% 12%,
+          85% 40%,
+          66% 40%,
+          66% 18%,
+          34% 18%,
+          34% 40%,
+          100% 40%,
+          100% 100%,
+          0 100%
+        );
       }
       &[data-state="cleared"]:before {
         background: #ffce65;

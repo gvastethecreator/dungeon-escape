@@ -21,10 +21,10 @@
 ## Tour
 
 | Welcome and Leaderboard                                                                       | The Undercroft map editor                                                                                        |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | ![Player profile and Leaderboard on the welcome screen](docs/assets/screenshots/welcome.webp) | ![Ink map of a Frost dungeon with its danger profile in the Undercroft](docs/assets/screenshots/undercroft.webp) |
-| **Frost run · WebGL2**                                                                            | **Pause and run ledger**                                                                                         |
-| ![First-person Frost dungeon run with the run timer](docs/assets/screenshots/gameplay.webp)       | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
+| **Frost run · WebGL2**                                                                        | **Pause and run ledger**                                                                                         |
+| ![First-person Frost dungeon run with the run timer](docs/assets/screenshots/gameplay.webp)   | ![Pause menu over an active Frost dungeon](docs/assets/screenshots/pause.webp)                                   |
 
 The screenshots were captured from isolated local QA profiles with WebGL2 explicitly selected. They contain no personal save data or production credentials.
 
