@@ -25,7 +25,9 @@ mapResults.setAttribute("aria-labelledby", "survived");
 mapResults.addEventListener("cancel", (event) => event.preventDefault());
 // A repeating key bypasses the input mapper. Block native button activation too.
 mapResults.addEventListener("keydown", (event) => {
-  if (event.repeat && event.key === "Enter") event.preventDefault();
+  if (event.repeat && (event.key === "Enter" || event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+  }
 });
 
 export function showMapResults(

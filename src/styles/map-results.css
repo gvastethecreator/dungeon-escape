@@ -96,8 +96,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .map-results {
     transition:
-      display 240ms allow-discrete,
-      overlay 240ms allow-discrete;
+      opacity 300ms ease-in,
+      display 300ms allow-discrete,
+      overlay 300ms allow-discrete;
   }
 
   .map-results[open] {
@@ -106,7 +107,7 @@
 
   .map-results:not([open]) {
     pointer-events: none;
-    animation: light-results 240ms ease-in reverse both;
+    opacity: 0;
   }
 
   .map-results:not([open]) > div {

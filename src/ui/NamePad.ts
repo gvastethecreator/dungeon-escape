@@ -14,7 +14,7 @@ export function closeNamePad(): boolean {
 
 // Keep native focus, selection and caret in the text field even with a controller.
 export function openNamePad(field: HTMLInputElement) {
-  const es = navigator.language.startsWith("es");
+  const es = field.matches(":lang(es)");
   const grid = document.createElement("div");
   grid.className = "name-pad";
   cursor = 0;

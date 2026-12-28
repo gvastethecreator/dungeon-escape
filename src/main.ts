@@ -1351,7 +1351,8 @@ const endings = createRunEndScreen({
   playCue,
 });
 
-const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore } = endings;
+const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore } =
+  endings;
 
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({

@@ -28,7 +28,14 @@
 }
 
 .map-results:has(.name-pad) {
-  font-size: clamp(15px, 2.05vh, 24px);
+  font-size: clamp(15px, 2.3vh, 27px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .name-pad {
+    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
+    animation: gather 210ms steps(7, end);
+  }
 }
 
 .end-card:has(.name-pad) {

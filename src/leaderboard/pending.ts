@@ -47,7 +47,7 @@ export async function saveEscape(score: LeaderboardSubmissionInput) {
 
 /** Leaving the results during a failed request must not strand that score. */
 export function bindScoreRetry(button: HTMLButtonElement, refresh: () => Promise<void>): void {
-  const es = navigator.language.startsWith("es");
+  const es = button.matches(":lang(es)");
   updateMenu = () => {
     button.hidden = pending.size === 0;
     button.disabled = sending.size > 0;

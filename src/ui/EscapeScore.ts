@@ -18,17 +18,22 @@ import "../styles/escape-score.css";
 
 type Escape = Omit<LeaderboardSubmissionInput, "playerName">;
 
-const es = navigator.language.startsWith("es");
-const points = (score: number) => score.toLocaleString(es ? "es-AR" : "en-US") + " pts";
+const points = (score: number, es: boolean) =>
+  score.toLocaleString(es ? "es-AR" : "en-US") + " pts";
 
-function showRank(list: HTMLOListElement, entry: LeaderboardEntry, entries: LeaderboardEntry[]) {
+function showRank(
+  list: HTMLOListElement,
+  entry: LeaderboardEntry,
+  entries: LeaderboardEntry[],
+  es: boolean,
+) {
   const own = entries.find((row) => row.runId === entry.runId);
   const rows = own ? entries.filter((row) => Math.abs(row.rank - own.rank) <= 1) : [entry];
   list.replaceChildren(
     ...rows.map((row) => {
       const line = document.createElement("li");
       if (row.runId === entry.runId) line.setAttribute("aria-current", "true");
-      for (const value of ["#" + row.rank, row.playerName, points(row.score)]) {
+      for (const value of ["#" + row.rank, row.playerName, points(row.score, es)]) {
         const cell = document.createElement("span");
         cell.textContent = value;
         line.append(cell);
@@ -64,12 +69,12 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
   ) {
     let request: LeaderboardSubmissionInput | undefined;
     let ranked = false;
+    const es = form.matches(":lang(es)");
     const guest = (es ? "Invitado " : "Guest ") + result.runId.slice(-6).toUpperCase();
     const hint = es ? "En blanco se guarda como " + guest : "Leave blank to save as " + guest;
     const hall = es ? "Clasificación" : COPY.leaderboard.title;
-    const score = points(computeLeaderboardScore(result));
+    const score = points(computeLeaderboardScore(result), es);
     form.hidden = false;
-    form.lang = es ? "es" : "en";
     list.replaceChildren();
     list.setAttribute("aria-label", hall);
     label.textContent =
@@ -137,11 +142,11 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
         if (leave !== finish) return;
         ranked = true;
         saved?.(entry);
-        showRank(list, entry, []);
+        showRank(list, entry, [], es);
         if (!saved && entry.rank <= LEADERBOARD_MAX_LIMIT) {
           void loadLeaderboard(entry.rank + 1)
             .then(({ entries }) => {
-              if (leave === finish) showRank(list, entry, entries);
+              if (leave === finish) showRank(list, entry, entries, es);
             })
             .catch(() => {
               // The creation response already contains the authoritative rank.
