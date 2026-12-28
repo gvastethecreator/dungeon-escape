@@ -74,7 +74,7 @@ export function sluices(
   const frond = new THREE.ConeGeometry(1, 1, 4).rotateZ(Math.PI).translate(0, 0.5, 0);
   frond.computeBoundingBox();
   function weed(x: number, y: number, z: number, width: number, height: number, seed: number) {
-    const count = Math.ceil(width * 24);
+    const count = Math.ceil(width * 16);
     for (let i = 0; i < count; i++) {
       const f = i / count;
       const h = height * (0.12 + 0.88 * Math.sin(i * 4.26 + seed) ** 4);
@@ -96,19 +96,19 @@ export function sluices(
   link.computeBoundingBox();
   // Tide wrack hangs from the horizontal mortar beds. Run it around
   // the returns of the sluice, stopping at the next open tile.
-  const mat = new THREE.IcosahedronGeometry(1, 0).translate(0, 1, 0);
+  const mat = new THREE.OctahedronGeometry(1, 0).translate(0, 1, 0);
   mat.computeBoundingBox();
   function moss(x: number, y: number, z: number, length: number, seed: number) {
-    for (let i = 0; i < length * 11; i++) {
+    for (let i = 0; i < length * 8; i++) {
       const wave = Math.sin(seed + i * 1.37);
       const h = 0.014 + 0.027 * (wave + 1);
       v.piece(
         mat,
         i % 2 ? 0x7e791c : 0x92952a,
-        x - length / 2 + i * 0.09,
+        x - length / 2 + i * 0.125,
         y - h + 0.026 * wave,
         z + 0.037 * wave,
-        0.093,
+        0.121,
         h,
         0.037,
       );
