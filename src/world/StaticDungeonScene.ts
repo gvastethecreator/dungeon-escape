@@ -921,6 +921,8 @@ export class StaticDungeonScene {
         });
       }
       const life = floorBuild.runtime.life;
+      if (life && (mood.id === "verdant" || mood.id === "fungal"))
+        floorBuild.runtime.fixedSceneEffects.floorScenes?.growth?.mount(life);
       if (life && (mood.id === "obsidian" || mood.id === "iron"))
         addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
       if ((mood.id === "molten" || mood.id === "ash") && life)

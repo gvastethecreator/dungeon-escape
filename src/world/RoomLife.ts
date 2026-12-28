@@ -1,4 +1,5 @@
 import { roomLight } from "../systems/LivingLight";
+import { fallingLeaves, shedSpores } from "./CanopyLife";
 import { RoomMotes } from "./RoomMotes";
 import { grateSparks } from "./PassageLights";
 import { moltenSeam, type FireTraces } from "./FireTraces";
@@ -76,6 +77,7 @@ function coalBed() {
 // One batch per resident floor for transient sparks, insects and drips.
 // Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
+  fungalCaps?: readonly THREE.Matrix4[];
   fire?: FireTraces;
   readonly mesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
@@ -415,6 +417,8 @@ export class RoomLife {
         gain,
       );
       if (source.passage && !reduced && this.mood === "iron") grateSparks(this.motes, x, z, t);
+      if (source.passage && !reduced && this.mood === "verdant")
+        fallingLeaves(this.motes, x, z, t, gain);
       if (growth)
         for (let i = 0; i < 5; i++) {
           const a = i * 2.4;
@@ -587,6 +591,7 @@ export class RoomLife {
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
+    if (!reduced && this.fungalCaps) shedSpores(this.motes, this.fungalCaps, viewer, t);
     this.motes.end();
     if (mesh.count) {
       mesh.instanceMatrix.needsUpdate = true;
