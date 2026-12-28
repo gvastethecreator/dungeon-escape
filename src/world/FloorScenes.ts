@@ -48,6 +48,8 @@ export interface Floor {
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  carpentry: THREE.Material;
+  hangings: import("./HangingMotion").HangingMotion;
   joinery?: THREE.Material;
   vault?: {
     material: THREE.Material;
@@ -101,7 +103,11 @@ export class FloorScenes {
       const end = Math.min(start + step, positions.count);
       source.finishSurface?.(g, start, end);
       if (floor.mood === "backrooms" && material === floor.furnishing) officeBounce(g, start, end);
-      if (material === floor.furnishing || material === floor.salvage) {
+      if (
+        material === floor.furnishing ||
+        material === floor.salvage ||
+        material === floor.carpentry
+      ) {
         if (floor.mood === "frost") frostRime(g, start, end);
         if (floor.mood === "sunken") stainTimber(g, start, end);
       }
@@ -806,6 +812,12 @@ export function* dressFloor(floor: Floor) {
   if (mood === "sunken") yield* strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
   yield;
+  const sheets = groups.paper();
+  if (sheets) {
+    floor.hangings.register(sheets, 0, 11, true);
+    floor.add(sheets);
+  }
+  yield* effects.batch(groups.joinery, floor.carpentry, "Strapped oak", floor);
   yield* effects.batch(groups, floor.furnishing, "Room fittings", floor);
   yield;
   yield* effects.batch(props, floor.salvage, "Abandoned furnishings", floor);

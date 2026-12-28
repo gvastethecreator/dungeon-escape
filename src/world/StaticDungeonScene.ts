@@ -4,14 +4,15 @@ import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { fittingGeometry, temperFitting } from "./FittingGeometry";
+import { fittingGeometry, temperFitting, cleatGeometry, wallArtworkSlot } from "./FittingGeometry";
+import { livery, pitIron, RAIL_HEIGHT, seatStandard } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
 import { pierFinish, reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
-import { ballast, officeModel, slippedLight } from "./OfficeFittings";
+import { ballast, officeModel, paintArchive, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import {
@@ -298,6 +299,8 @@ export interface StaticCeilingBiomeSprite {
   animationPhase: number;
   animationSpeed: number;
   swayAmplitude: number;
+  swing?: number;
+  speed?: number;
 }
 
 export interface StaticDungeonSceneHandles {
@@ -942,6 +945,8 @@ export class StaticDungeonScene {
               ? this.litProp(this.materials.cloth, false, "fittings")
               : undefined,
           office: mood.id === "backrooms" ? floorBuild.runtime.life : undefined,
+          hangings: floorBuild.runtime.fixedSceneEffects.hangings,
+          carpentry: this.litProp(livery, false, "fittings"),
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,
@@ -1053,7 +1058,6 @@ export class StaticDungeonScene {
 
   clear(): void {
     this.watchers = undefined;
-    this.chains.length = 0;
     this.sight.bind(null);
     const expired = this.handles;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
@@ -1520,7 +1524,7 @@ export class StaticDungeonScene {
   private litProp<T extends THREE.Material>(
     source: T,
     chest = false,
-    surface: "fittings" | "ice" | undefined = undefined,
+    surface: "fittings" | "ice" | "pendant" | "display" | "enamel" | undefined = undefined,
   ): T {
     if (
       !this.lightGrid ||
@@ -1534,7 +1538,12 @@ export class StaticDungeonScene {
     let lit = this.litProps.get(key);
     if (!lit) {
       const finish = lightRoomProp(source, this.lightGrid, true, chest);
-      softenCloseLight(finish);
+      // The varnished oak is much paler than the structural wood. Keep
+      // the iron cool and the grain visible in the warm core of the beam.
+      if (source === livery) {
+        finish.color.setRGB(0.47, 0.61, 0.75);
+        softenCloseLight(finish, new THREE.Uniform(0.38));
+      } else softenCloseLight(finish);
       finish.fog = true;
       if (chest) {
         finish.roughness = Math.max(0.66, finish.roughness);
@@ -1564,6 +1573,35 @@ export class StaticDungeonScene {
           new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
         );
       }
+      // The grid samples the floor. Keep some cool reflected colour on
+      // the upper ironwork and on the dark side of the furniture.
+      if (
+        (surface === "pendant" || surface === "display" || surface === "enamel") &&
+        source.map &&
+        (source.emissiveIntensity < 0.8 || source.emissive.getHex() === 0)
+      ) {
+        finish.emissiveMap = source.map;
+        finish.emissive.setRGB(0.29, 0.31, 0.35);
+        finish.emissiveIntensity = surface === "pendant" ? 1.7 : 0.88;
+        if (surface === "pendant" && source === livery) {
+          // Keep only a trace of cool bounce on the iron. Direct light
+          // catches the battered edges and leaves the lower faces dark.
+          finish.vertexColors = true;
+          finish.color.setRGB(0.54, 0.61, 0.69);
+          finish.normalScale.setScalar(1.28);
+          finish.emissiveIntensity = 0.18;
+        }
+        if (surface === "pendant" && source.userData.materialRole === "readable-root-bark") {
+          finish.emissive.setRGB(0.32, 0.39, 0.34);
+          finish.emissiveIntensity = 2.1;
+          finish.normalScale.setScalar(1.2);
+        }
+        if (surface === "enamel") {
+          finish.vertexColors = true;
+          finish.color.setRGB(1, 1, 1);
+          finish.emissiveIntensity = 0.78;
+        }
+      }
       if (surface === "ice") {
         finish.vertexColors = true;
         finish.transparent = true;
@@ -1579,7 +1617,13 @@ export class StaticDungeonScene {
         if (source === this.materials.ice) {
           finish.emissive.setRGB(0.012, 0.025, 0.035);
           finish.roughness = 0.31;
-        } else finish.emissive.setRGB(0.063, 0.054, 0.042);
+        } else if (
+          source === livery ||
+          source === this.materials.cloth ||
+          (this.activeMood.id === "backrooms" && source === this.materials.wood)
+        )
+          finish.emissive.setRGB(0.18, 0.17, 0.16);
+        else finish.emissive.setRGB(0.063, 0.054, 0.042);
         finish.emissiveIntensity = 1;
       }
       lit.userData.sharedDungeonMaterial = true;
@@ -1753,8 +1797,13 @@ export class StaticDungeonScene {
       roomDoorways.push(doorway);
       doorwaysByRoom.set(doorway.roomId, roomDoorways);
     }
-    const placements = new Map<string, Array<{ cell: GridCell; matrix: THREE.Matrix4 }>>();
-    let iceIndex = 0;
+    const placements = new Map<
+      string,
+      Array<{ kind: string; cell: GridCell; matrix: THREE.Matrix4 }>
+    >();
+    const rails = new Map<GridCell, THREE.Matrix4>();
+    let iceIndex = 0,
+      bannerIndex = 0;
     const classicWallArtPlacements = new Map<
       number,
       Array<{ cell: GridCell; matrix: THREE.Matrix4 }>
@@ -1864,6 +1913,23 @@ export class StaticDungeonScene {
         if (this.activeMood.id === "molten" && kind === "weapon-rack") continue;
         const p = gridToWorld(dungeon, cell, this.tileSize);
         const position = new THREE.Vector3(p.x, 0, p.z);
+        let yaw = rot;
+        let support: GridCell | undefined;
+        if (kind === "banner" && dungeon.options.circuit === "campaign") {
+          const side = Math.sign(cell.x - room.center.x);
+          const x = cell.x + side;
+          support = byRoom
+            .get(room.id)
+            ?.find((other) => other.kind === "pillar" && other.x === x && other.y === cell.y);
+          // A narrow room can end before the post. Use its wall, but
+          // never suspend a standard in a passage cleared for traversal.
+          if (!support) {
+            if (dungeon.grid[cell.y]?.[x]) continue;
+            position.x += side * (this.tileSize * 0.5 - 0.17);
+          }
+          position.y = 0.41;
+          yaw = (-side * Math.PI) / 2;
+        }
         this.stats.props += 1;
         if (kind === "campfire") {
           this.addCampfire(position, rot, room.id);
@@ -1885,8 +1951,21 @@ export class StaticDungeonScene {
         const pier =
           kind === "pillar" &&
           ["ancient", "molten", "frost", "ash", "verdant"].includes(this.activeMood.id);
-        // Keep the map family stable. Only the geometry cache needs the biome.
-        const shape = ice ? kind + variant : broken ? "broken-pier" : kind;
+        const badge =
+          kind !== "banner"
+            ? undefined
+            : this.activeMood.id === "backrooms"
+              ? 2
+              : (bannerIndex++ + dungeon.seedHash) & 1;
+        // The biome belongs in the cache key, not the shared pillar family name.
+        const shape =
+          badge !== undefined
+            ? "banner" + badge
+            : ice
+              ? kind + variant
+              : broken
+                ? "broken-pier"
+                : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1909,11 +1988,16 @@ export class StaticDungeonScene {
                   ? ancientFurniture(kind)
                   : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin, this.activeMood.id) ??
                     createRoomProp(
-                      ice ? { ...cell, v: variant } : cell,
+                      badge !== undefined
+                        ? { ...cell, v: badge }
+                        : ice
+                          ? { ...cell, v: variant }
+                          : cell,
                       this.materials,
                       this.textureSink,
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
+          if (office) paintArchive(template);
           if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
@@ -1965,22 +2049,6 @@ export class StaticDungeonScene {
         // banners and ceiling mounts.
         if (ice) position.y = -0.048;
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
-        let yaw = rot;
-        // Campaign banners have a matching pillar one cell farther out.
-        // Hang the rail on its inward face, clear of the walking lane.
-        if (kind === "banner" && dungeon.options.circuit === "campaign") {
-          const side = Math.sign(cell.x - room.center.x);
-          const support = byRoom
-            .get(room.id)
-            ?.find(
-              (other) => other.kind === "pillar" && other.x === cell.x + side && other.y === cell.y,
-            );
-          if (support) {
-            position.x += side * (this.tileSize - 0.37 * getRoomPropScale(support));
-            position.y = 0.41;
-            yaw = (-side * Math.PI) / 2;
-          }
-        }
         let seatCell: GridCell = cell;
         let fallen = false;
         if (
@@ -2062,8 +2130,9 @@ export class StaticDungeonScene {
             p.z - (box.max.z + box.min.z) / 2,
           );
         }
+        if (support) rails.set(support, matrix);
         const entries = placements.get(shape) ?? [];
-        entries.push({ cell: seatCell, matrix });
+        entries.push({ kind, cell: seatCell, matrix });
         placements.set(shape, entries);
         if (
           office ||
@@ -2109,8 +2178,10 @@ export class StaticDungeonScene {
           this.activeMood,
           wallSpriteRoughness,
         );
-        material.normalScale.setScalar(0.72);
-        material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.48 : 0.74);
+        material.normalScale.setScalar(1.12);
+        material.emissiveMap = material.map;
+        material.emissive.setRGB(0.135, 0.13, 0.125);
+        material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.72 : 0.86);
         if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
@@ -2136,7 +2207,33 @@ export class StaticDungeonScene {
         }
       }
 
+      // Room decorations can list the cloth before the matching pillar.
+      for (const [shape, entries] of placements) {
+        if (entries[0]!.kind !== "pillar") continue;
+        const post = this.mapProps.get(`${this.activeMood.id}:${shape}`)!;
+        for (const { cell, matrix } of entries) {
+          const rail = rails.get(cell);
+          if (rail) seatStandard(rail, matrix, post);
+        }
+      }
       for (const [kind, entries] of placements) {
+        const model = entries[0]!.kind;
+        const enamel =
+          this.activeMood.id === "backrooms" &&
+          ["ossuary-cabinet", "bookshelf", "high-chair"].includes(model);
+        const display = [
+          "banner",
+          "bench",
+          "grave",
+          "ossuary-cabinet",
+          "bookshelf",
+          "weapon-rack",
+          "urns",
+          "high-chair",
+          "debris",
+        ].includes(model);
+        const surface =
+          model === "shardIce" ? "ice" : enamel ? "enamel" : display ? "display" : undefined;
         const templateBatches = this.mapProps.get(`${this.activeMood.id}:${kind}`)!.batches;
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           entries,
@@ -2147,17 +2244,20 @@ export class StaticDungeonScene {
               part.geometry,
               Array.isArray(part.material)
                 ? part.material.map((m) => this.litProp(m))
-                : this.litProp(
-                    part.material,
-                    false,
-                    kind.startsWith("shardIce") ? "ice" : undefined,
-                  ),
+                : this.litProp(part.material, false, surface),
               chunkEntries.length,
             );
-            batch.name = `Map ${kind} chunk ${chunkKey} batch ${partIndex + 1}`;
+            // Keep the placement name stable across crest, ice and pier variants.
+            batch.name = `Map ${model} chunk ${chunkKey} batch ${partIndex + 1}`;
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
+            if (model === "banner")
+              this.currentResidentFloor!.fixedSceneEffects.hangings.register(
+                batch,
+                RAIL_HEIGHT,
+                kind === "banner2" ? 8 : 5,
+              );
             if (this.activeMood.id === "grim" && kind === "ossuary-cabinet") stainOssuaries(batch);
             registerSkulls(this.currentResidentFloor!.root, batch);
             batch.instanceMatrix.needsUpdate = true;
@@ -3509,7 +3609,7 @@ export class StaticDungeonScene {
           corridor,
           cell: { ...seat.cell },
           surface: "wall",
-          slot: definition.slot,
+          slot: wallArtworkSlot(this.activeMood.id, definition.slot),
           id: definition.id,
         })),
         ...ceilingPlacements.map(({ cell, roomId, corridor, definition }) => ({
@@ -3525,7 +3625,10 @@ export class StaticDungeonScene {
 
     let added = 0;
     const stains: THREE.Matrix4[] = [];
-    const sockets: THREE.Matrix4[] = [];
+    const sockets =
+      dungeon.options.circuit === "campaign"
+        ? this.currentResidentFloor!.fixedSceneEffects.hangings.standardSockets()
+        : [];
     const mount = new THREE.Object3D();
     const wallBatches = new Map<
       string,
@@ -3533,7 +3636,7 @@ export class StaticDungeonScene {
     >();
     for (const { seat, definition } of wallPlacements) {
       const p = gridToWorld(dungeon, seat.cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
+      const scale = profile.wallDecorScale * (0.95 + random.next() * 0.1);
       const offset = wallHugWorldOffset(
         seat.intoDx,
         seat.intoDy,
@@ -3576,16 +3679,17 @@ export class StaticDungeonScene {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
+      const frameSlot = wallArtworkSlot(this.activeMood.id, definition.slot);
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : fittingGeometry(this.activeMood.id, definition.slot, size);
+          : fittingGeometry(this.activeMood.id, frameSlot, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
         0,
       );
-      applyBiomeDecorAtlasUv(geometry, definition.slot);
+      applyBiomeDecorAtlasUv(geometry, frameSlot);
       const batch = new THREE.InstancedMesh(
         geometry,
         this.getBiomeWallDecalMaterial(atlas, catalog.runtime.occlusion.alphaTest),
@@ -3602,7 +3706,7 @@ export class StaticDungeonScene {
       const metadata = {
         biome: this.activeMood.id,
         id: definition.id,
-        slot: definition.slot,
+        slot: frameSlot,
         surface: "wall",
         placement: definition.placement,
         orientation: definition.orientation,
@@ -3633,7 +3737,15 @@ export class StaticDungeonScene {
       const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
-      const height = Math.max(width, rawHeight);
+      // Hang beneath the ceiling ribs without lowering a piece into the walking lane.
+      // Seat the laths and cooling fins below their crossing beam and pipe.
+      const drop =
+        definition.id === "collapsed-roof-lath-comb"
+          ? 0.34
+          : definition.id === "suspended-cooling-fin-rack"
+            ? 0.44
+            : 0;
+      const height = Math.min(this.wallHeight - 2.36 - drop, Math.max(width, rawHeight) * 1.54);
       const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
@@ -3651,15 +3763,15 @@ export class StaticDungeonScene {
       const baseYaw = corridorFacing?.baseYaw ?? 0;
       const maxWallTurn = corridorFacing?.maxWallTurn;
       const sprite = new THREE.Mesh(geometry, material);
-      sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset, p.z);
+      sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset - drop, p.z);
       mount.position.set(p.x, this.wallHeight - 0.009, p.z);
       mount.rotation.set(Math.PI / 2, 0, 0);
       mount.scale.set(width * 1.48, width * 1.48, 1);
       mount.updateMatrix();
       stains.push(mount.matrix.clone());
       mount.rotation.set(0, baseYaw, 0);
-      mount.position.y -= 0.066;
-      mount.scale.set(width * 0.74, 0.185, width * 0.62);
+      mount.position.y -= 0.066 + drop / 2;
+      mount.scale.set(width * 0.6, 0.22 + drop, width * 0.41);
       mount.updateMatrix();
       sockets.push(mount.matrix.clone());
       sprite.rotation.order = "YXZ";
@@ -3719,11 +3831,7 @@ export class StaticDungeonScene {
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
       contact.renderOrder = -1;
-      const iron = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(),
-        this.litProp(this.materials.iron),
-        sockets.length,
-      );
+      const iron = new THREE.InstancedMesh(cleatGeometry(), this.litProp(livery), sockets.length);
       iron.name = "Wall clamps and ceiling sockets";
       stains.forEach((matrix, index) => contact.setMatrixAt(index, matrix));
       sockets.forEach((matrix, index) => iron.setMatrixAt(index, matrix));
@@ -3739,8 +3847,6 @@ export class StaticDungeonScene {
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
     if (this.activeMood.id === "iron") {
-      material.emissive.setHex(0xb86636);
-      material.emissiveIntensity = 0.075;
       material.roughness = 0.74;
       material.metalness = 0.27;
     }
@@ -3779,21 +3885,14 @@ export class StaticDungeonScene {
     const hangingTemplates = new Map<string, THREE.Group>();
     const makeHanger = (kind: Parameters<typeof createHanging>[1], style: number) => {
       const root = createHanging(this.materials, kind, profile.hangingLength, style);
-      root.traverse((part) => {
-        if (
-          !(part instanceof THREE.Mesh) ||
-          part.material.userData.materialRole !== "readable-hanging-chain-iron"
-        )
-          return;
-        part.material =
-          this.activeMood.id === "ancient"
-            ? this.chainIron()
-            : getDungeonMaterialVariant(this.materials.iron, "hanging:weathered", (iron) => {
-                iron.emissiveIntensity = 0.014;
-                iron.roughness = 0.51;
-                iron.envMapIntensity = 0.46;
-              });
-      });
+      if (
+        root.userData.propFamily === "iron-cage" ||
+        root.userData.propFamily === "hanging-chain"
+      ) {
+        root.traverse((part) => {
+          if (part instanceof THREE.Mesh) part.material = livery;
+        });
+      }
       return root;
     };
     const profile = getBiomeDecorationProfile(this.activeMood.id);
@@ -3958,21 +4057,6 @@ export class StaticDungeonScene {
     this.watchers.group.visible = this.activeMood.id !== "ancient" || keys > 0;
     if (this.watchers.group.visible) this.watchers.update(delta, player, torch, calm);
   }
-  private readonly chains: THREE.InstancedMesh[] = [];
-  swingChains(seconds: number) {
-    for (const mesh of this.chains) {
-      const tilt =
-        seconds > 0
-          ? 0.24 * Math.sin(seconds * 4.7) * Math.min(1, seconds, Math.max(0, (10 - seconds) * 2))
-          : 0;
-      // Shear the hanging links about their own ceiling anchor.
-      const matrix = mesh.instanceMatrix;
-      if (matrix.array[4] === 0 && tilt === 0) continue;
-      for (let i = 0; i < mesh.count; i++)
-        matrix.array[i * 16 + 4] = matrix.array[i * 16 + 5]! * tilt;
-      matrix.needsUpdate = true;
-    }
-  }
   /**
    * Fan a list of {template, cells} placements out into InstancedMesh batches —
    * one batch per template mesh-part across all instances. Takes pre-built
@@ -4008,6 +4092,7 @@ export class StaticDungeonScene {
       const maxScaleY = (this.wallHeight - 2.35) / Math.max(0.01, drop);
       const templateName = template.name;
       const family = template.userData.propFamily;
+      const width = family === "oil-lantern" ? 1.38 : family === "hanging-chain" ? 1.12 : 0.93;
       if (family === "hanging-chain" || family === "iron-cage") {
         for (const { cell, y, scaleY } of cells) {
           const point = gridToWorld(dungeon, cell, this.tileSize);
@@ -4026,6 +4111,7 @@ export class StaticDungeonScene {
           materialKey: (material) => this.staticMaterialKey(material),
           resourceType: "atmosphere-static-prop-batch-geometry/v2",
         });
+        for (const part of templateBatches) if (part.material === livery) pitIron(part.geometry);
         this.runtimeAtmosphereBatches.set(batchKey, templateBatches);
       }
       const byChunk = new Map<string, AtmosphereCell[]>();
@@ -4041,11 +4127,11 @@ export class StaticDungeonScene {
         instanceCount += chunkCells.length;
         for (const [partIndex, part] of templateBatches.entries()) {
           const material = Array.isArray(part.material)
-            ? part.material.map((partMaterial) => this.litProp(partMaterial))
-            : this.litProp(part.material);
+            ? part.material.map((partMaterial) => this.litProp(partMaterial, false, "pendant"))
+            : this.litProp(part.material, false, "pendant");
           const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
-          if (templateName === "Hanging chain") this.chains.push(batch);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
+          if (part.material === livery) batch.userData.warmupVariant = "hanging-iron";
           batch.castShadow = part.castShadow;
           batch.receiveShadow = part.receiveShadow;
           chunkCells.forEach((cell, index) => {
@@ -4053,10 +4139,19 @@ export class StaticDungeonScene {
             position.set(p.x, cell.y, p.z);
             euler.set(0, cell.rot, 0, "YXZ");
             quaternion.setFromEuler(euler);
-            scale.set(0.76, Math.min(cell.scaleY ?? 1, maxScaleY), 0.76);
+            const length = cell.scaleY ?? 1;
+            // Preserve the arch of a fork even at the shortest seat.
+            const fall =
+              family === "root-cluster"
+                ? length + 0.62 * Math.max(0, 1 - length)
+                : family === "oil-lantern"
+                  ? 0.56 + 0.72 * length
+                  : length;
+            scale.set(width, Math.min(fall, maxScaleY), width);
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
+          this.currentResidentFloor!.fixedSceneEffects.hangings.register(batch);
           registerSkulls(this.currentResidentFloor!.root, batch);
           batch.instanceMatrix.needsUpdate = true;
           this.finalizeSpatialInstancedBatch(batch, chunkKey, "dressing");

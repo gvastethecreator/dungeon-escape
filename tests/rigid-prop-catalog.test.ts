@@ -591,8 +591,8 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 38,
   reservationsFingerprint: "fnv1a-06fd6719",
-  // The seven pillar batches now contain the carved Ash geometry.
-  fingerprint: "fnv1a-6bcceb5d",
+  // Carved Ash pillars and four batches of relief wall art.
+  fingerprint: "fnv1a-05b780e5",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

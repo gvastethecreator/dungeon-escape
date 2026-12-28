@@ -113,6 +113,22 @@ export function officePiece(kind: ScenePlace["kind"]): OfficePiece {
   return kind === "remains" || kind === "nest" ? "chair" : "desk";
 }
 
+// The room batch reads tint directly. Static archives keep their enamel
+// and label colours in the four-channel attribute preserved by the baker.
+export function paintArchive(root: THREE.Group) {
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const tint = new THREE.Color(part.userData.tint ?? 0xffffff);
+    const n = part.geometry.getAttribute("position").count;
+    const paint = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      tint.toArray(paint, i * 4);
+      paint[i * 4 + 3] = 1;
+    }
+    part.geometry.setAttribute("color", new THREE.BufferAttribute(paint, 4));
+  });
+}
+
 export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePiece) {
   const root = new THREE.Group();
   const enamel = variant % 2 ? 0x9da993 : 0xd3c69f;
@@ -266,6 +282,21 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
     panel(m.cloth, vinyl, 0, 0.451, 0, 0.49, 0.098, 0.43, 0.043);
     panel(m.cloth, vinyl, 0, 0.777, -0.216, 0.46, 0.313, 0.088, 0.041).rotation.x = -0.13;
     for (const side of [-1, 1]) {
+      // A bound vinyl edge and brass buttons, mounted on the same curve as the back.
+      panel(m.cloth, 0xd3aa6c, 0, 0.451, side * 0.213, 0.443, 0.009, 0.012, 0.004);
+      panel(m.cloth, 0xd3aa6c, side * 0.243, 0.451, 0, 0.012, 0.009, 0.392, 0.004);
+      for (const y of [0.72, 0.837])
+        panel(
+          m.iron,
+          0xc9b580,
+          side * 0.115,
+          y,
+          -0.173 - (y - 0.777) * 0.13,
+          0.028,
+          0.028,
+          0.015,
+          0.007,
+        );
       const x = side * 0.184;
       panel(m.iron, dark, x, 0.025, 0, 0.045, 0.05, 0.48);
       panel(m.iron, 0x928e7c, x, 0.223, 0.19, 0.036, 0.445, 0.04);

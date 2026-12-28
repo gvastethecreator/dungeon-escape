@@ -93,11 +93,7 @@ function applyIntegratedDecorTslColor(
   const decorLuma = dot(sampled, REC709_LUMA);
   const tintLuma = max(dot(tint, REC709_LUMA), float(0.001));
   const relative = clamp(decorLuma.div(tintLuma), float(0), float(1));
-  const surfaceValue = mix(
-    float(0.32),
-    float(0.82),
-    smoothstep(float(0.08), float(0.92), relative),
-  );
+  const surfaceValue = mix(float(0.012), float(0.82), smoothstep(float(0), float(0.44), relative));
   const surfaceTone = tint.mul(surfaceValue);
   const authored = mix(vec3(decorLuma), sampled, float(blend.saturation));
   const integrated = mix(surfaceTone, authored, float(blend.weight)).mul(blend.value);
@@ -276,7 +272,7 @@ export function lightRoomPropTsl(
   const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
   const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
   const sky = vec3(0.017, 0.021, 0.025).mul(
-    hanging ? 0 : material.userData.biomeSpriteWallDecal ? 5.4 : 1,
+    hanging ? 9 : material.userData.biomeSpriteWallDecal ? 7.2 : 1,
   );
   const reach = smoothstep(chest ? 6 : 4.5, 10.5, positionView.length()).oneMinus();
   const bounce = smoothstep(11.5, 16, positionView.length())

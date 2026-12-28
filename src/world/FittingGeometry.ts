@@ -1,3 +1,5 @@
+import { swatch } from "./Livery";
+import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 import * as THREE from "three";
 import sections from "./FittingDepth.generated.json";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -6,13 +8,21 @@ import { softenCloseLight } from "./CloseLight";
 
 const profiles: Record<string, string> = sections;
 
+// Rehang intact leaves, bundled roots, a honeycomb, pressed foliage,
+// masonry and sap in the six torn-out wall frames. Slot IDs still describe
+// placement and dimensions. Relief and albedo must use the same new cell.
+const verdantFrames = [0, 18, 2, 3, 13, 16, 6, 15, 11, 14];
+export function wallArtworkSlot(mood: DungeonMoodId, slot: number) {
+  return mood === "verdant" ? verdantFrames[slot]! : slot;
+}
+
 // One indexed shell per atlas slot. Both faces meet at a shared rim.
 // The wall face is seated against its cleat. Suspended pieces need the
 // same silhouette from the other end of the passage.
 export function fittingGeometry(mood: DungeonMoodId, slot: number, size: number) {
   const depth = atob(profiles[mood + "/" + slot]!);
   const hanging = slot >= 20;
-  const radius = Math.min(hanging ? 0.21 : 0.115, size * (hanging ? 0.19 : 0.12));
+  const radius = Math.min(hanging ? 0.26 : 0.143, size * (hanging ? 0.19 : 0.12));
   const positions: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
@@ -49,13 +59,64 @@ export function fittingGeometry(mood: DungeonMoodId, slot: number, size: number)
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
   g.computeVertexNormals();
+  if (mood === "molten" && slot === 23) {
+    // Two weather vanes share a yoke. Turn the blades across each other
+    // so one still catches light when the other is edge-on.
+    g.translate(0, -size * 0.5, 0);
+    const pair = mergePlaced(
+      [-1, 1].map((s) => ({
+        geometry: g,
+        position: [s * 0.081, 0, 0],
+        rotation: [0, s * 0.71, s * 0.17],
+        scale: [1.18, s > 0 ? 0.86 : 1, 1],
+      })),
+    );
+    return pair.translate(0, size * 0.5, 0);
+  }
   return g;
 }
 
 export function temperFitting(material: BiomeDecorMaterial) {
   // The rear is modelled. Avoid blending its highlights through the front.
   material.side = THREE.FrontSide;
-  material.color.multiplyScalar(material.userData.biomeSpriteWallDecal ? 0.72 : 1.14);
-  material.emissiveIntensity *= 0.36;
+  const hung = !material.userData.biomeSpriteWallDecal;
+  // The baked shadow belongs in the seams. Avoid applying the wall's
+  // full pigment a second time to the exposed metal and pale edges.
+  material.color.lerp(new THREE.Color(0xfff2da), 0.48).multiplyScalar(hung ? 1.68 : 1.23);
+  material.emissiveMap = material.map;
+  material.emissive.setRGB(0.68, 0.72, 0.8);
+  material.emissiveIntensity = hung ? 0.55 : 0.46;
+  const mood = material.userData.biomeMood;
+  if (mood === "ash" || mood === "molten") {
+    // Warm reflected light on soot-stained edges. The atlas keeps the
+    // blackened cavities dark when the player is carrying no light.
+    material.emissive.setRGB(1, 0.83, 0.64);
+    material.emissiveIntensity = hung ? 1.48 : 1.24;
+  } else if (mood === "obsidian") {
+    // Deep glass has almost black albedo. Tint the reflected facets only.
+    material.emissive.setRGB(0.78, 0.55, 1);
+    material.emissiveIntensity = hung ? 3.4 : 1.84;
+    material.color.multiplyScalar(1.75);
+  }
+  material.normalScale.setScalar(1.19);
   softenCloseLight(material, new THREE.Uniform(0.3));
+}
+
+// A stepped strap with two rivet heads. Reuse the same instanced draw
+// on walls and ceilings, turning the punched edge out toward the room.
+export function cleatGeometry() {
+  const parts: PlacedGeometry[] = [{ geometry: bevelBoxGeometry([0.98, 0.68, 0.48], 0.14) }];
+  for (const side of [-1, 1]) {
+    parts.push({
+      geometry: bevelBoxGeometry([0.157, 0.93, 0.65], 0.078),
+      position: [side * 0.35, 0, 0],
+    });
+    parts.push({
+      geometry: new THREE.CylinderGeometry(0.15, 0.21, 0.32, 6),
+      rotation: [Math.PI / 2, 0, 0],
+      scale: [0.25, 1, 1],
+      position: [side * 0.35, 0, 0.36],
+    });
+  }
+  return swatch(mergePlaced(parts), 4);
 }
