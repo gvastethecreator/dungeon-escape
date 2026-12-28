@@ -47,7 +47,6 @@ export interface EnemyPresentationActor {
   castBearing?: number;
   castLightX?: number;
   castLightZ?: number;
-  deathFrame?: TurnFrame;
   bearing?: number;
   targetBearing?: number;
   projectedWidth?: number;
@@ -407,7 +406,6 @@ export class EnemyPresentation {
         actor.castPose = pose;
         actor.castBearing = actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
-        actor.deathFrame = turns.death[view];
         actor.projectedWidth = viewWidth(strip[pose * 8]);
       } else {
         // Single-angle sheets keep their own skin. Bank the plane into the

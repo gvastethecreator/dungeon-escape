@@ -1,5 +1,7 @@
-import { TURN_ATLAS_SIZE, viewWidth } from "./AncientTurns";
+import { viewHeight, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
+import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
+import { requireTslBuilder } from "../systems/TslMaterialModules";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { ShotgunRoom } from "./ShotgunSurface";
 import { Flight } from "./ImpactReceivers";
@@ -56,6 +58,7 @@ function fragment() {
     tilt: 0,
     bounced: false,
     settled: false,
+    restingTime: 0,
     part: 0,
     released: false,
     reduced: false,
@@ -86,13 +89,44 @@ function cast(p: Piece, room: ShotgunRoom) {
   else p.normal.setScalar(0);
   return d;
 }
+// Lift detail in dark atlas texels and catch a grazing reflection on the
+// turning cut. Neither term affects the room, the muzzle or the camera.
+function tornMaterial(map: THREE.Texture) {
+  const params = { map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.34 };
+  if (getShaderProgramModeRegistry().mode === "tsl")
+    return requireTslBuilder<typeof import("./ShotgunFragments.tsl").tornMaterialTsl>(
+      "shotgun-torn",
+    )(params);
+  const material = new THREE.MeshBasicMaterial(params);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute vec2 aCatch; varying vec2 vCatch;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvCatch = aCatch;",
+      );
+    shader.fragmentShader =
+      "varying vec2 vCatch;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+      diffuseColor.rgb += sqrt(diffuseColor.rgb) * vCatch.x + vCatch.y;`,
+      );
+  };
+  return material;
+}
+
 export class ShotgunFragments {
   private readonly pieces = Array.from({ length: limit }, fragment);
   private cursor = 0;
   private readonly positions = new THREE.BufferAttribute(new Float32Array(limit * vertices * 3), 3);
   private readonly uvs = new THREE.BufferAttribute(new Float32Array(limit * vertices * 2), 2);
   private readonly colors = new THREE.BufferAttribute(new Float32Array(limit * vertices * 3), 3);
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly catchLight = new THREE.BufferAttribute(
+    new Float32Array(limit * vertices * 2),
+    2,
+  );
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, ReturnType<typeof tornMaterial>>;
   private count = 0;
 
   constructor(
@@ -107,15 +141,8 @@ export class ShotgunFragments {
     geometry.setAttribute("position", this.positions);
     geometry.setAttribute("uv", this.uvs);
     geometry.setAttribute("color", this.colors);
-    this.mesh = new THREE.Mesh(
-      geometry,
-      new THREE.MeshBasicMaterial({
-        map: atlas,
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        alphaTest: 0.34,
-      }),
-    );
+    geometry.setAttribute("aCatch", this.catchLight);
+    this.mesh = new THREE.Mesh(geometry, tornMaterial(atlas));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.name = "Shotgun torn sprites";
@@ -167,19 +194,14 @@ export class ShotgunFragments {
         p.room = null;
         continue;
       }
-      const death = actor.deathFrame;
-      if (death)
-        p.uv.set(
-          death.x / TURN_ATLAS_SIZE[0],
-          1 - (death.y + death.h) / TURN_ATLAS_SIZE[1],
-          death.w / TURN_ATLAS_SIZE[0],
-          death.h / TURN_ATLAS_SIZE[1],
-        );
-      else p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
+      // Cut the pose that was on screen at impact. A prone corpse frame
+      // can have transparent head and torso regions in the same cuts.
+      p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
       p.part = i;
-      p.width = actor.baseScale.x * viewWidth(actor.deathFrame);
-      p.height = actor.baseScale.y;
+      p.width = actor.baseScale.x * viewWidth(actor.turnFrame);
+      p.height = actor.baseScale.y * viewHeight(actor.turnFrame);
       p.center.copy(center);
+      p.center.y += (actor.frameLift ?? 0) * actor.baseScale.y;
       p.velocity.copy(start.velocity);
       p.wall.copy(start.wall);
       p.normal.copy(start.normal);
@@ -190,6 +212,7 @@ export class ShotgunFragments {
       p.split = split;
       p.floor = floor + 0.018 + 0.005 * i;
       p.ceiling = floor + room.height - 0.075;
+      p.restingTime = 0;
       p.bounced = p.settled = p.released = false;
       p.reduced = reduced;
       p.turn = yaw + Math.PI;
@@ -221,7 +244,10 @@ export class ShotgunFragments {
       p.center.addScaledVector(p.normal, Math.max(0, 0.035 - projected.dot(p.normal)));
       p.velocity.reflect(p.normal).multiplyScalar(0.22);
     } else p.velocity.multiplyScalar(0.34 + 0.026 * p.part);
-    p.velocity.addScaledVector(face, x * (p.close ? 21 : 13));
+    // The central cut rolls off the line of fire with the lateral impulse.
+    // Keep a small spread even on a square hit where the muzzle hides the fall.
+    const scatter = p.part === 2 ? -Math.sign(p.spin) * 0.16 : x;
+    p.velocity.addScaledVector(face, scatter * (p.close ? 21 : 13));
     p.velocity.y =
       (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * (p.close ? 12 : 7.6) - 0.85;
     p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
@@ -235,6 +261,7 @@ export class ShotgunFragments {
       return;
     }
     if (!dt || p.age <= 0) return;
+    if (p.settled) p.restingTime += dt;
     let step = Math.min(p.age, dt);
     const { velocity: v, center: o } = p;
     if (!p.released) {
@@ -318,6 +345,9 @@ export class ShotgunFragments {
     const halfHeight = (split ? top - base : 1) * 0.5;
     const thickness = Math.min(halfWidth * p.width, halfHeight * p.height) * edge * scale * 0.68;
     depthAxis.crossVectors(face, up);
+    const reflection = p.reduced
+      ? 0
+      : (0.18 + 0.82 * smooth(p.age, 0.11, 0.56)) * (1 - smooth(p.restingTime, 0.24, 0.73));
     const hole = p.distant && !p.reduced ? 0.22 * smooth(p.age, 0, 0.07) : 0;
     for (let j = 0; j < vertices; j++) {
       const apex = j >= 10;
@@ -350,6 +380,12 @@ export class ShotgunFragments {
             ? 0
             : edge * 0.48
         : edge * (0.76 + 0.19 * roughness);
+      const grazing = Math.max(0, (a * face.y + b * up.y) * 0.74 + roughness * 0.28);
+      this.catchLight.setXY(
+        id,
+        reflection * 0.68,
+        reflection * (0.023 + rim * grazing ** 3 * 0.17),
+      );
       const wet =
         glow * rim * ((j % 10) % 3 === 1 ? 1 : 0.09) + 1.54 * rim * (1 - smooth(p.age, 0.25, 0.73));
       this.colors.setXYZ(
@@ -385,6 +421,10 @@ export class ShotgunFragments {
     this.mesh.visible = this.count > 0;
     this.mesh.geometry.setDrawRange(0, (this.count / vertices) * indices.length);
     if (this.count)
-      this.positions.needsUpdate = this.colors.needsUpdate = this.uvs.needsUpdate = true;
+      this.catchLight.needsUpdate =
+        this.positions.needsUpdate =
+        this.colors.needsUpdate =
+        this.uvs.needsUpdate =
+          true;
   }
 }
