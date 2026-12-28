@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
 
@@ -7,7 +8,7 @@ const oak = 0xf3bb7c,
   band = 0x494744,
   bolt = 0xf2d394;
 
-export function sluices(v: ColdVault) {
+export function sluices(v: ColdVault, fires: readonly { root: THREE.Object3D }[]) {
   // Beam sections are built once per floor. Rest each one on its local
   // bottom edge so the batch contact gradient follows the grain.
   const stock = new Map<string, THREE.BufferGeometry>();
@@ -80,6 +81,66 @@ export function sluices(v: ColdVault) {
     }
     v.light(0.49 * side, top - 0.24, 0.28, entry ? 14 : 9);
   });
+  // The old wheel sits in a shallow race cut into the landing wall. Prefer
+  // the forward bay, but leave a clear face around a mounted lantern.
+  const g = v.dungeon;
+  let best = -Infinity,
+    seat;
+  for (const { roomId, cell, outDx: dx, outDy: dz } of g.topology?.doorways ?? []) {
+    if (roomId !== g.entranceRoomId) continue;
+    const p = gridToWorld(g, cell, v.tile);
+    const forward = Math.sign(dx * (g.exit.x - g.spawn.x) + dz * (g.exit.y - g.spawn.y));
+    for (const side of [-1, 1]) {
+      const a = side * dz,
+        b = -side * dx;
+      if (
+        ![1, 2].every(
+          (i) =>
+            g.grid[cell.y + b * i]?.[cell.x + a * i] &&
+            !g.grid[cell.y + b * i + dz]?.[cell.x + a * i + dx],
+        )
+      )
+        continue;
+      const x = p.x + dx * v.tile * 0.5 + a * 3.62,
+        z = p.z + dz * v.tile * 0.5 + b * 3.62;
+      const crowded = fires.some(
+        ({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 2.12,
+      );
+      const score = forward * 2 - (crowded ? 8 : 0);
+      if (score > best) {
+        best = score;
+        seat = { x, z, yaw: Math.atan2(-dx, -dz) };
+      }
+    }
+  }
+  if (seat) {
+    v.at(seat.x, seat.z, seat.yaw);
+    const y = 2.03;
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8 + 0.12,
+        c = Math.cos(a),
+        s = Math.sin(a),
+        t = a + Math.PI / 2;
+      if (i % 2 === 0) {
+        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.139, 0.105, wet, a);
+        pin(c * 1.33, y + s * 1.33, 0.181, 0.073);
+      }
+      // Broken buckets expose the second hoop and the drowned axle.
+      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.169, 0.101, oak, t);
+      timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
+      if (i === 9 || i === 10 || i === 15) continue;
+      timber(c * 1.59, y + s * 1.59, 0.07, 0.186, 0.414, 0.164, i % 3 ? oak : wet, a + 0.31);
+      pin(c * 1.54, y + s * 1.54, 0.164, 0.045);
+    }
+    pin(0, y, 0.082, 0.41, 0.157, wet);
+    pin(0, y, 0.17, 0.32, 0.096, band);
+    pin(0, y, 0.215, 0.225, 0.11, oak);
+    pin(0, y, 0.272, 0.119, 0.062);
+    for (let i = 0; i < 8; i++)
+      pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
+    v.light(-0.73, 2.8, 1.01, 16);
+    v.finish();
+  }
   for (const g of stock.values()) g.dispose();
   stud.dispose();
 }

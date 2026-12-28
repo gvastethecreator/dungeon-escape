@@ -600,7 +600,7 @@ export function* dressFloor(floor: Floor) {
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
     if (mood === "frost") glacier(vault, floor.pickups);
-    else sluices(vault);
+    else sluices(vault, floor.fires);
     effects.batch(vault, floor.vault.material, mood === "frost" ? "Frozen vault" : "Sluices", floor);
     yield;
   }
