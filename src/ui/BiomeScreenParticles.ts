@@ -156,11 +156,22 @@ function drawParticleShape(
 ): void {
   switch (shape) {
     case "streak":
-      context.fillRect(-size * 0.45, -size * 2.2, Math.max(1, size * 0.9), size * 4.4);
+      // The narrow tail follows the direction of travel.
+      context.beginPath();
+      context.moveTo(0, -size * 1.7);
+      context.lineTo(size * 0.43, size * 0.61);
+      context.lineTo(0, size);
+      context.lineTo(-size * 0.43, size * 0.61);
+      context.fill();
       break;
     case "flake":
-      context.fillRect(-size * 1.4, -size * 0.25, size * 2.8, Math.max(1, size * 0.5));
-      context.fillRect(-size * 0.25, -size * 1.4, Math.max(1, size * 0.5), size * 2.8);
+      context.beginPath();
+      context.ellipse(0, 0, size, size * 0.62, 0, 0, TAU);
+      context.fill();
+      context.globalAlpha *= 0.3;
+      context.beginPath();
+      context.ellipse(0, 0, size * 0.58, size * 1.25, 0.55, 0, TAU);
+      context.fill();
       break;
     case "ash":
       context.beginPath();
@@ -173,16 +184,18 @@ function drawParticleShape(
       break;
     case "wisp":
       context.beginPath();
-      context.ellipse(0, 0, size * 2.8, size * 0.72, 0, 0, TAU);
+      context.moveTo(-size * 2, size * 0.5);
+      context.bezierCurveTo(-size, -size, 0, 0, size * 2, -size * 0.6);
+      context.bezierCurveTo(size, size * 0.62, 0, -size * 0.23, -size * 2, size * 0.5);
       context.fill();
       break;
     case "spore":
       context.beginPath();
-      context.arc(0, 0, size, 0, TAU);
+      context.arc(-size * 0.21, -size * 0.11, size * 0.59, 0, TAU);
       context.fill();
-      context.globalAlpha *= 0.34;
+      context.globalAlpha *= 0.21;
       context.beginPath();
-      context.arc(0, 0, size * 2.1, 0, TAU);
+      context.ellipse(0, 0, size * 1.17, size, 0, 0, TAU);
       context.fill();
       break;
     case "shard":
@@ -195,13 +208,22 @@ function drawParticleShape(
       context.fill();
       break;
     case "bubble":
-      context.lineWidth = Math.max(1, size * 0.38);
+      context.lineWidth = Math.max(0.65, size * 0.36);
       context.beginPath();
-      context.arc(0, 0, size * 1.25, 0, TAU);
+      context.arc(0, 0, size, 3.45, 4.86);
+      context.stroke();
+      context.globalAlpha *= 0.32;
+      context.beginPath();
+      context.arc(0, 0, size, -1.2, 3.31);
       context.stroke();
       break;
     case "block":
-      context.fillRect(-size, -size, size * 2, size * 2);
+      context.beginPath();
+      context.moveTo(-size, -size * 0.3);
+      context.lineTo(size * 0.16, -size * 0.76);
+      context.lineTo(size, size * 0.36);
+      context.lineTo(-size * 0.52, size * 0.62);
+      context.fill();
       break;
     case "drop":
       context.beginPath();
@@ -211,11 +233,13 @@ function drawParticleShape(
       context.fill();
       break;
     case "crumb":
-      context.fillRect(-size * 0.8, -size * 0.65, size * 1.6, size * 1.3);
+      context.beginPath();
+      context.ellipse(0, 0, size * 0.81, size * 0.54, 0, 0, TAU);
+      context.fill();
       break;
     case "mote":
       context.beginPath();
-      context.arc(0, 0, size, 0, TAU);
+      context.ellipse(0, 0, size * 0.64, size * 0.83, 0, 0, TAU);
       context.fill();
       break;
   }
@@ -237,6 +261,7 @@ export class BiomeScreenParticles {
   #height = 0;
   #frameRequest = 0;
   #lastFrameAt = 0;
+  #elapsed = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -255,7 +280,7 @@ export class BiomeScreenParticles {
       if (this.#destroyed || !this.#active) return;
       const changed = this.#resize();
       if (changed) this.#rebuild();
-      this.#render(performance.now() / 1000);
+      this.#render(this.#elapsed);
     });
     this.#resizeObserver.observe(canvas);
     this.#motionQuery.addEventListener("change", this.#handleMotionPreference);
@@ -273,7 +298,7 @@ export class BiomeScreenParticles {
     if (this.#active) {
       this.#resize();
       this.#rebuild();
-      this.#render(performance.now() / 1000);
+      this.#render(this.#elapsed);
     }
   }
 
@@ -287,7 +312,7 @@ export class BiomeScreenParticles {
     }
     this.#resize();
     if (this.#particles.length === 0) this.#rebuild();
-    this.#render(performance.now() / 1000);
+    this.#render(this.#elapsed);
     this.#start();
   }
 
@@ -304,7 +329,7 @@ export class BiomeScreenParticles {
   readonly #handleMotionPreference = (): void => {
     this.#stop();
     if (!this.#active) return;
-    this.#render(performance.now() / 1000);
+    this.#render(this.#elapsed);
     this.#start();
   };
 
@@ -348,7 +373,7 @@ export class BiomeScreenParticles {
       );
       for (let index = 0; index < count; index += 1) {
         const velocity = particleVelocity(layer, random);
-        const size = 0.9 + mix(layer.sizeMin, layer.sizeMax, random()) * 32;
+        const size = 0.59 + mix(layer.sizeMin, layer.sizeMax, random() ** 1.5) * 23;
         particles.push({
           x: random(),
           y: kind === "ceiling" ? random() * 0.56 - 0.08 : random(),
@@ -370,6 +395,7 @@ export class BiomeScreenParticles {
     }
 
     this.#particles = particles;
+    this.#update(0, this.#elapsed);
   }
 
   #start(): void {
@@ -388,12 +414,16 @@ export class BiomeScreenParticles {
   readonly #tick = (time: number): void => {
     this.#frameRequest = 0;
     if (!this.#active || document.hidden || this.#motionQuery.matches) return;
+    // Keep the fractional remainder. A rounded 33.3 ms pair of display
+    // frames should not have to wait for a third frame.
     const elapsed = time - this.#lastFrameAt;
-    if (elapsed >= FRAME_INTERVAL_MS) {
-      const delta = Math.min(elapsed / 1000, 0.05);
-      this.#lastFrameAt = time;
-      this.#update(delta, time / 1000);
-      this.#render(time / 1000);
+    const steps = Math.floor((elapsed + 0.5) / FRAME_INTERVAL_MS);
+    if (steps > 0) {
+      this.#lastFrameAt += steps * FRAME_INTERVAL_MS;
+      const delta = Math.min((steps * FRAME_INTERVAL_MS) / 1000, 0.05);
+      this.#elapsed += delta;
+      this.#update(delta, this.#elapsed);
+      this.#render(this.#elapsed);
     }
     this.#frameRequest = window.requestAnimationFrame(this.#tick);
   };
@@ -403,7 +433,14 @@ export class BiomeScreenParticles {
       const turbulence = Math.sin(time * particle.phaseSpeed + particle.phase) * particle.wobble;
       particle.x += (particle.vx + turbulence) * delta;
       particle.y += (particle.vy + turbulence * 0.42) * delta;
-      particle.rotation += particle.rotationSpeed * delta;
+      if (particle.layer.shape === "streak" || particle.layer.shape === "drop") {
+        particle.rotation = Math.atan2(
+          -(particle.vx + turbulence) * this.#width,
+          (particle.vy + turbulence * 0.42) * this.#height,
+        );
+      } else {
+        particle.rotation += particle.rotationSpeed * delta;
+      }
 
       if (particle.x < -0.1) particle.x = 1.1;
       else if (particle.x > 1.1) particle.x = -0.1;
@@ -428,9 +465,8 @@ export class BiomeScreenParticles {
       const pulse = particle.layer.motion === "pulse" ? 0.64 + sine * 0.3 : 1;
       const flicker =
         particle.layer.motion === "flicker"
-          ? Math.sin(time * particle.phaseSpeed * 7 + particle.phase) > 0.25
-            ? 1
-            : 0.12
+          ? 0.28 +
+            0.72 * (0.5 + 0.5 * Math.sin(time * particle.phaseSpeed * 7 + particle.phase)) ** 2
           : 1;
       const orbitX = Math.cos(phase) * particle.orbitRadius;
       const orbitY = sine * particle.orbitRadius * 0.56;
@@ -438,7 +474,7 @@ export class BiomeScreenParticles {
       const y = (particle.y + orbitY) * this.#height;
 
       context.save();
-      context.translate(Math.round(x), Math.round(y));
+      context.translate(x, y);
       context.rotate(particle.rotation);
       context.fillStyle = particle.color;
       context.strokeStyle = particle.color;
@@ -446,7 +482,7 @@ export class BiomeScreenParticles {
       if (particle.glow) {
         context.globalCompositeOperation = "lighter";
         context.shadowColor = particle.color;
-        context.shadowBlur = Math.min(10, particle.size * 2.6);
+        context.shadowBlur = Math.min(7, particle.size * 2.1);
       }
       drawParticleShape(context, particle.layer.shape, particle.size);
       context.restore();
