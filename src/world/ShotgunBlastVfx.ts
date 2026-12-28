@@ -230,6 +230,19 @@ export class ShotgunBlastVfx {
   private readonly spillDir = new THREE.Vector3();
   private readonly splashPoint = new THREE.Vector3();
   private torch = 0;
+  // The core leaves on contact. Feed the trailing fan over the next
+  // 90 ms of simulation, including when multiple bodies are hit at once.
+  private readonly jets = Array.from({ length: 32 }, () => ({
+    at: new THREE.Vector3(),
+    axis: new THREE.Vector3(),
+    room: undefined as ShotgunRoom | undefined,
+    kind: 0,
+    count: 0,
+    impulse: 0,
+    emitted: 0,
+    time: 0,
+  }));
+  private nextJet = 0;
   private readonly spray = (
     at: THREE.Vector3,
     axis: THREE.Vector3,
@@ -238,6 +251,30 @@ export class ShotgunBlastVfx {
     count: number,
     impulse = 1,
   ) => {
+    const first = count < 24 ? count : Math.min(17, Math.ceil(count * 0.28));
+    if (first < count) {
+      const jet = this.jets[this.nextJet++ % this.jets.length]!;
+      jet.at.copy(at);
+      jet.axis.copy(axis);
+      jet.room = room;
+      jet.kind = kind;
+      jet.count = count;
+      jet.impulse = impulse;
+      jet.time = 0;
+      jet.emitted = first;
+    }
+    this.eject(at, axis, room, kind, count, impulse, 0, first);
+  };
+  private eject(
+    at: THREE.Vector3,
+    axis: THREE.Vector3,
+    room: ShotgunRoom,
+    kind: number,
+    count: number,
+    impulse: number,
+    first: number,
+    until: number,
+  ) {
     const stuff = media[kind]!;
     const impact = count <= 4,
       slab = room.floor ?? 0;
@@ -247,7 +284,7 @@ export class ShotgunBlastVfx {
       z = axis.x || axis.z ? axis.z / length : 1;
 
     const burst = count >= 18;
-    if (burst) {
+    if (burst && first === 0) {
       for (let i = 0; i < Math.min(14, count / 5); i++) {
         const fan = (this.random() - 0.5) * 7;
         dir.set(2 * x - fan * z, (this.random() - 0.32) * 5, 2 * z + fan * x);
@@ -262,7 +299,7 @@ export class ShotgunBlastVfx {
         );
       }
     }
-    for (let i = 0; i < count; i++) {
+    for (let i = first; i < until; i++) {
       const jet = burst && i % 6 === 0;
       const rope = !impact && i % 4 === 0;
       const viscous = stuff === slime || stuff === sap;
@@ -320,6 +357,8 @@ export class ShotgunBlastVfx {
         (impact ? 0.052 : jet ? (i === 0 ? 0.37 : 0.091) : heavy ? 0.155 : rope ? 0.083 : 0.039) *
         (0.63 + this.random() * 0.74) *
         (viscous ? 1.18 : 1);
+      // The three beads on a thread follow the same path at offset times.
+      let path: Support[] | undefined;
       for (let tail = 0; tail < (rope ? 3 : 1); tail++) {
         const bit = this.emit(
           "drop",
@@ -335,12 +374,19 @@ export class ShotgunBlastVfx {
         bit.stain = tail || (impact ? i !== 0 : !jet && !rope && !heavy && i % 3 !== 0) ? 0 : size;
         bit.pattern = this.random();
         bit.hard = stuff === dust || stuff === oil || stuff === cinder;
-        this.flight.candidates(room, at, dir, end, bit.nearby);
+        if (path) {
+          bit.nearby.length = 0;
+          for (const surface of path) bit.nearby.push(surface);
+        } else {
+          this.flight.candidates(room, at, dir, end, bit.nearby);
+          path = bit.nearby;
+        }
       }
     }
-  };
+  }
 
   private fallDrop(bit: ReturnType<typeof particle>, dt: number) {
+    if (!bit.nearby.length && bit.age < bit.life) return;
     const room = bit.room!;
     const end = Math.min(bit.life, bit.age);
     const flight = this.flight;
@@ -974,6 +1020,15 @@ export class ShotgunBlastVfx {
     // The flash burns off in real time. Keep the victim and spray together during hit stop.
     const flash = this.fragmentFlashPending && this.elapsed < 0.05 ? this.illumination : 0;
     this.fragmentFlashPending = false;
+    for (const jet of this.jets) {
+      if (!jet.room) continue;
+      jet.time += dt;
+      const end = jet.time >= 0.09 ? jet.count : Math.floor((jet.time * jet.count) / 0.09);
+      if (end <= jet.emitted) continue;
+      this.eject(jet.at, jet.axis, jet.room, jet.kind, jet.count, jet.impulse, jet.emitted, end);
+      jet.emitted = end;
+      if (end === jet.count) jet.room = undefined;
+    }
     this.fragments?.update(dt, flash, torch);
     if (viewer) this.viewer.copy(viewer);
     for (const item of this.pieces) {
@@ -1179,7 +1234,7 @@ export class ShotgunBlastVfx {
       }
       mesh.setColorAt(mesh.count++, tint);
     }
-    let active = this.elapsed < 4.85;
+    let active = this.elapsed < 4.85 || this.jets.some((jet) => jet.room);
     for (const mesh of this.pools)
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;

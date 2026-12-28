@@ -316,12 +316,11 @@ export class CastShadows {
   private readonly clipMatrix = new THREE.Matrix4();
   planes?: THREE.Plane[];
   wallTop = Infinity;
-  private objects: Support[] = [];
+  private readonly objects: Support[] = [];
   private readonly near: Support[] = [];
   nearby(x: number, z: number, reach: number) {
     this.near.length = 0;
     for (const b of this.objects) {
-      if (!b.casts) continue;
       if ((b.center.x - x) ** 2 + (b.center.z - z) ** 2 > (reach + b.radius) ** 2) continue;
       this.near.push(b);
     }
@@ -550,8 +549,14 @@ export class CastShadows {
       const z = Math.floor(p.z / tile + dungeon.height * 0.5);
       this.blockers[z * dungeon.width + x] = 1;
     };
-    this.objects = supports(floor);
-    for (const b of this.objects) if (b.casts) b.sync();
+    // Cull the floor inventory once, before testing individual rays.
+    this.objects.length = 0;
+    for (const b of supports(floor)) {
+      if (!b.casts) continue;
+      b.sync();
+      if ((b.center.x - view.x) ** 2 + (b.center.z - view.z) ** 2 <= (27 + b.radius) ** 2)
+        this.objects.push(b);
+    }
     this.nearby(view.x, view.z, 8);
     if (gate) block(gate);
     for (const batch of this.batches.values()) batch.count = 0;

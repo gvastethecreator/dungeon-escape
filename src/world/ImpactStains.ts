@@ -33,7 +33,8 @@ function mark() {
     normal: new THREE.Vector3(),
     color: new THREE.Color(),
     age: 0,
-    rendered: false,
+    nextUpdate: 0,
+    priority: 0,
     angle: NaN,
     life: 0,
     water: false,
@@ -51,9 +52,12 @@ export class ImpactStains {
   private readonly projection = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
   private hasView = false;
+  private readonly reusable: ReturnType<typeof mark>[] = [];
+  private ranked = false;
   private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 1.7);
 
   view(camera?: THREE.PerspectiveCamera) {
+    this.ranked = false;
     this.hasView = !!camera;
     if (!camera) return;
     this.frustum.setFromProjectionMatrix(
@@ -64,20 +68,23 @@ export class ImpactStains {
   }
   private reserve() {
     if (this.cursor < capacity) return this.marks[this.cursor++]!;
-    let winner: ReturnType<typeof mark> | undefined,
-      best = -1;
-    for (const m of this.marks) {
-      if (m.age >= m.life) return m;
-      if (!this.hasView) continue;
-      this.bounds.center.copy(m.center);
-      if (this.frustum.intersectsSphere(this.bounds)) continue;
-      const score = m.age + Math.min(90, this.eye.distanceToSquared(m.center) * 0.1);
-      if (score > best) {
-        best = score;
-        winner = m;
+    // Rank at most once per frame, even for simultaneous landings.
+    if (!this.ranked) {
+      this.ranked = true;
+      this.reusable.length = 0;
+      for (const m of this.marks) {
+        if (m.age >= m.life) m.priority = Infinity;
+        else {
+          if (!this.hasView) continue;
+          this.bounds.center.copy(m.center);
+          if (this.frustum.intersectsSphere(this.bounds)) continue;
+          m.priority = m.age + Math.min(90, this.eye.distanceToSquared(m.center) * 0.1);
+        }
+        this.reusable.push(m);
       }
+      this.reusable.sort((a, b) => a.priority - b.priority);
     }
-    return winner;
+    return this.reusable.pop();
   }
   private readonly positions = new THREE.BufferAttribute(
     new Float32Array(capacity * stride * 3),
@@ -88,15 +95,20 @@ export class ImpactStains {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   constructor() {
     const g = new THREE.BufferGeometry();
-    const indices: number[] = [];
+    const indices = new Uint16Array(capacity * (stride - fans.length) * 3);
+    let index = 0;
     for (let i = 0; i < capacity; i++) {
       let base = i * stride;
       for (const n of fans) {
-        for (let j = 0; j < n; j++) indices.push(base, base + j + 1, base + 1 + ((j + 1) % n));
+        for (let j = 0; j < n; j++) {
+          indices[index++] = base;
+          indices[index++] = base + j + 1;
+          indices[index++] = base + 1 + ((j + 1) % n);
+        }
         base += n + 1;
       }
     }
-    g.setIndex(indices);
+    g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.setAttribute("position", this.positions.setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(capacity * stride * 2), 2));
     g.setAttribute("normal", this.normals.setUsage(THREE.DynamicDrawUsage));
@@ -113,7 +125,7 @@ export class ImpactStains {
         polygonOffsetUnits: -4,
       }),
     );
-    prepareFluidMaterial(this.mesh.material, 2.18);
+    prepareFluidMaterial(this.mesh.material, 3.18);
     this.mesh.name = "Running stains";
     this.mesh.renderOrder = 3;
     this.mesh.frustumCulled = false;
@@ -155,7 +167,7 @@ export class ImpactStains {
     if (liquid && (room.mood === "molten" || room.mood === "obsidian")) return;
     const m = this.reserve();
     if (!m) return;
-    m.rendered = false;
+    m.nextUpdate = 0;
     m.support = support;
     m.floor = floor;
     m.face.copy(face);
@@ -301,7 +313,7 @@ export class ImpactStains {
       if (alive) active = true;
       const joint = m.support?.hinge;
       const angle = joint ? joint.rotation.x + joint.rotation.y : 0;
-      if (m.rendered && m.angle === angle) continue;
+      if (alive && m.age < m.nextUpdate && m.angle === angle) continue;
       first = Math.min(first, count);
       last = count + stride;
       if (!alive) {
@@ -310,7 +322,9 @@ export class ImpactStains {
       }
       if (joint) this.align(m);
       m.angle = angle;
-      m.rendered = m.age >= 6;
+      // Once the splash settles, dry slowly. Stagger uploads by age.
+      m.nextUpdate =
+        m.age >= 6 ? Infinity : m.age + (m.age < 0.15 ? 0 : m.age < 2.9 ? 0.032 : 0.103);
       const { age, life, water, center, normal: n, color } = m;
       const f = age / life;
       const size = water
