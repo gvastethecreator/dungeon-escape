@@ -48,6 +48,7 @@ export class FirstPersonMotion implements ViewmodelMotion {
   swayPitch = 0;
   landingDip = 0;
   private momentum = 0;
+  private lateralMomentum = 0;
   private yaw = 0;
   private pitch = 0;
   private active = false;
@@ -87,15 +88,18 @@ export class FirstPersonMotion implements ViewmodelMotion {
       const lateral =
         input.velocityX * Math.cos(input.lookYaw) - input.velocityZ * Math.sin(input.lookYaw);
       const lag = Math.max(-1, Math.min(1, (forward - this.momentum) / 5));
-      this.momentum += (forward - this.momentum) * (1 - Math.exp(-9 * dt));
+      const sideLag = lateral - this.lateralMomentum;
+      const settle = 1 - Math.exp(-9 * dt);
+      this.momentum += (forward - this.momentum) * settle;
+      this.lateralMomentum += sideLag * settle;
       const follow = 1 - Math.exp(-22 * dt);
       this.swayYaw +=
-        (Math.max(-0.07, Math.min(0.07, targetYaw - lateral * 0.005)) - this.swayYaw) * follow;
+        (Math.max(-0.07, Math.min(0.07, targetYaw - sideLag * 0.008)) - this.swayYaw) * follow;
       this.swayPitch += (targetPitch - lag * 0.085 - this.swayPitch) * follow;
       this.landingDip *= Math.exp(-12 * dt);
       if (input.landingSpeed > 0) this.landingDip = Math.min(0.055, input.landingSpeed * 0.006);
     } else {
-      this.momentum = 0;
+      this.momentum = this.lateralMomentum = 0;
       this.swayYaw = 0;
       this.swayPitch = 0;
       this.landingDip = 0;

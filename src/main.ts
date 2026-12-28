@@ -4296,22 +4296,23 @@ function frame(now: number): void {
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
-    const landing = result.landed && player.landingSpeed > 2;
-    if (landing) audio.play("land");
-    if (landing || result.footstep) {
-      const weight = landing
-        ? 1.55
-        : player.slideDepth > 0.25
-          ? 0.43
-          : world.mobilityBoostRemaining > 0
-            ? MOBILITY_BOOST_FOOTSTEP_GAIN
-            : player.sprinting
-              ? 1.22
-              : 1;
-      playView.feedback.footstep(weight);
-      audio.playFootstep(slideFloor, landing ? 0.72 : weight);
-      world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, weight);
+    if (result.landed && player.landingSpeed > 2) {
+      audio.play("land");
+      world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, 1.55);
     }
+  }
+  if (simulationActive && result.footstep && !result.landed) {
+    const weight =
+      player.slideDepth > 0.25
+        ? 0.43
+        : world.mobilityBoostRemaining > 0
+          ? MOBILITY_BOOST_FOOTSTEP_GAIN
+          : player.sprinting
+            ? 1.22
+            : 1;
+    playView.feedback.footstep(weight);
+    audio.playFootstep(slideFloor, weight);
+    world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, weight);
   }
   const crossing = walk.active;
   const alive = playRuntime.state().runMode === "playing";
