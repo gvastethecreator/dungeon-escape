@@ -397,6 +397,7 @@ export function* dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
+    effects.growth?.backdrop(anchor.matrix, kind, againstWall, floor.height, variant);
     const scene =
       mood === "backrooms"
         ? {

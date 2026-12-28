@@ -298,6 +298,75 @@ export class LivingGrowth {
     this.poses.push(pose.matrix.premultiply(frame));
   }
 
+  backdrop(
+    frame: THREE.Matrix4,
+    kind: ScenePlace["kind"],
+    attached: boolean,
+    height: number,
+    variant: number,
+  ) {
+    if (this.mood !== "verdant" || kind === "barricade") return;
+    // The anchor has already moved away from the entrance wall, and
+    // towards the wall at the other seats. Keep the relief within the
+    // shoulder of the masonry, even when the bench sits on a corner.
+    const wall = new THREE.Matrix4()
+      .makeTranslation(0, 0, kind === "arrival" ? -1.54 : -0.98)
+      .premultiply(frame);
+    const shrine = kind === "altar" || kind === "arrival" || kind === "vigil";
+    const tangle = kind === "nest" || kind === "remains";
+    const side = variant % 2 ? -1 : 1;
+    const top = tangle ? 1.78 : shrine ? 2.81 : 2.36;
+    if (attached) {
+      const trunk = (s: number) => {
+        this.roots.branch(wall, [
+          [s * 0.48, -0.12, -0.042, 0.23],
+          [s * 0.77, 0.51, -0.019, 0.184],
+          [s * 0.61, top * 0.57, 0.023, 0.166],
+          [s * 0.74, top * 0.79, 0.018, 0.145],
+          [s * 0.31, top - 0.06, 0.016, 0.138],
+          [s * -0.16, top + 0.19, -0.18, 0.112],
+        ]);
+        this.roots.branch(wall, [
+          [s * 0.77, 0.51, -0.018, 0.112],
+          [s * 0.48, 0.77, 0.074, 0.068],
+          [s * 0.61, top * 0.57, 0.15, 0.043],
+          [s * 0.83, top * 0.78, -0.12, 0.04],
+        ]);
+        for (let j = 0; j < (tangle ? 6 : 3); j++) {
+          this.ivy(
+            new THREE.Matrix4()
+              .makeTranslation(s * (0.71 - j * 0.048), top * 0.78 - j * 0.08, 0.07)
+              .premultiply(wall),
+            0.59 + 0.42 * cos(variant + j * 4),
+            s * (j % 2 ? 0.41 : -0.21),
+          );
+        }
+      };
+      trunk(side);
+      if (shrine || tangle) trunk(-side);
+    }
+    // A freestanding seat has no masonry behind it. Only grow from above.
+    this.roots.branch(wall, [
+      [-side * 1.33, height + 0.14, 0.71, 0.28],
+      [-side * 0.48, height - 0.86, 0.29, 0.225],
+      [side * 0.1, attached ? top + 0.08 : height - 1.23, attached ? 0.02 : 0.38, 0.18],
+      [side * 0.83, height - 0.96, 0.3, 0.138],
+      [side * 1.57, height + 0.18, 1.03, 0.083],
+    ]);
+    this.roots.endCell(frame.elements[12], frame.elements[14]);
+    for (let i = 0; i < 4; i++) {
+      const limb = new THREE.Matrix4()
+        .makeTranslation(-side * 0.5, height - 0.86, 0.29)
+        .premultiply(wall);
+      this.ivy(limb, 0.74 + 0.39 * sin(variant + i * 4), -0.66 + i * 0.4);
+    }
+    this.skylight(
+      new THREE.Vector3(side * 0.32, 2.22, 1.13).applyMatrix4(wall),
+      0.3 * variant,
+      shrine ? 5.6 : 8.4,
+    );
+  }
+
   // The centre of every fan sits in the soil. A low reflection strikes
   // the sides of the furniture without bleaching the upper half.
   private rosette(frame: THREE.Matrix4, size: number) {
