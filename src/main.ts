@@ -227,7 +227,7 @@ import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeS
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
 import {
-  clearObjectiveBannerTimers,
+  hideObjectiveBanner,
   showObjectiveBanner,
   showPickupFeedback,
 } from "./ui/PlayBanners";
@@ -2627,9 +2627,7 @@ async function activateDungeon(
   if (engineMode === "play" && state.runMode === "playing" && !state.quest.gateOpen) {
     showRunHint();
   } else {
-    clearObjectiveBannerTimers();
-    elements.playObjective.hidden = true;
-    elements.playObjective.classList.remove("is-visible", "is-fading");
+    hideObjectiveBanner();
   }
   updateReadout();
   toggleMap(mapExpanded);
@@ -2959,9 +2957,7 @@ function setEngineMode(
   ) {
     showRunHint();
   } else if (nextMode !== "play") {
-    clearObjectiveBannerTimers();
-    elements.playObjective.hidden = true;
-    elements.playObjective.classList.remove("is-visible", "is-fading");
+    hideObjectiveBanner();
   }
   if (elements.shell.dataset.runIntroInputGate !== "true") {
     if (initialized) playCue("mode");
@@ -3847,6 +3843,10 @@ function stepRun(
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
     playView.feedback.resolve(worldUpdate, result, audio, world.closeShot);
+    // A nearby chest can open while the introductory hint still occupies
+    // the reward's landing position. Keep the gate announcement independent.
+    if (worldUpdate.chestSound && elements.playObjective.dataset.state === "hunt")
+      hideObjectiveBanner();
     const held = world.itemMotion.hold;
     if (held) {
       playView.feedback.impact(0.23, 0.015, 0.52);

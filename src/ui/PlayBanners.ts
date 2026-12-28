@@ -9,8 +9,13 @@ let arrival: Animation | undefined;
 let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
 let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Cancel the running hold and fade. */
-export function clearObjectiveBannerTimers(): void {
+export function hideObjectiveBanner(): void {
+  clearObjectiveBannerTimers();
+  elements.playObjective.hidden = true;
+  elements.playObjective.classList.remove("is-visible", "is-fading");
+}
+
+function clearObjectiveBannerTimers(): void {
   arrival?.cancel();
   clearHold();
 }
