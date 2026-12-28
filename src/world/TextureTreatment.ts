@@ -666,6 +666,8 @@ float bfFbm( vec2 p ) {
           `#include <emissivemap_fragment>
         vec2 uvLight = (vBfWorldPos.xz + vBfWorldNormal.xz * 0.18 - uWindow.xy) * uWindow.z;
         vec4 spill = texture2D(uSpill, uvLight);
+        // Ease the first few RGBA8 levels before amplifying distant spill.
+        spill.rgb *= 0.22 + 0.78*smoothstep(vec3(0.0),vec3(0.031),spill.rgb);
         diffuseColor.rgb *= 1.0 - spill.a * 0.78;
         float heightFade = 1.0 - 0.64 * smoothstep(1.2, 4.4, vBfWorldPos.y);
         totalEmissiveRadiance += diffuseColor.rgb * spill.rgb * (4.0+13.0*smoothstep(5.0,12.0,vViewPosition.z)) * heightFade

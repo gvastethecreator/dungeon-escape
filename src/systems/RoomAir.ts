@@ -45,11 +45,27 @@ const trace = /* glsl */ `
     float haze = smoothstep(-0.2,0.5,depth-lamp.z);
     light+=heat*air*(0.022+0.02*smoke)*haze;
   }
+  float contact = 0.0;
   vec3 handGlow = vec3(0.0);
   if(flame.w>0.0){
     vec2 d=vec2(length(rays[0].xyz),length(rays[1].xyz))*(uv*2.0-1.0)-flame.xy/flame.z;
+    // Trace the short segment from the receiver towards the actual hand
+    // light. Reject the viewmodel and soften both ends of a depth crossing.
+    if(depth>0.65 && depth<7.0){
+      vec2 toLight = -0.5*d/vec2(length(rays[0].xyz),length(rays[1].xyz));
+      for(int i=0;i<6;i++){
+        float t = (float(i)+0.5)*0.105/max(1.0,depth-flame.z);
+        float sampleZ = mix(depth,flame.z,t);
+        vec2 tap = uv+toLight*(t*flame.z/sampleZ);
+        float hit = textureLod(zMap,tap,0.0).x;
+        float gap = sampleZ-clip.x*clip.y/mix(clip.y,clip.x,hit);
+        float block = smoothstep(0.022,0.10,gap)*(1.0-smoothstep(0.38,0.85,gap));
+        contact += block*(0.42-0.05*float(i));
+      }
+      contact = smoothstep(0.0,1.0,contact)*smoothstep(0.65,1.1,depth)*(1.0-smoothstep(4.0,7.0,depth));
+    }
     float r=dot(d,d);
-    handGlow=tint*(0.092*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
+    handGlow=tint*(0.058*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
   }
   float stone = 0.16+0.84*smoothstep(0.0,0.045,value);
   float floorMask = 1.0-smoothstep(0.025,0.085,abs(endPoint.y));
@@ -191,9 +207,10 @@ const trace = /* glsl */ `
   // The last samples lie closer together to resolve the shallow layer at the feet.
   float reach = max(length(ray),0.001);
   float clearRadius = 0.78 + 0.68 * flow.y;
-  float path = max(0.0,min(depth * reach,18.0) - clearRadius);
+  float path = max(0.0,min(depth * reach,16.5) - clearRadius);
   vec2 wind = vec2(0.043,-0.028)*flow.x;
   float column = 0.0;
+  float lowMist = 0.0;
   for(int i=0;i<4;i++){
     float f = (float(i)+0.5)*0.25;
     float along = clearRadius + path*f*(1.6-0.6*f);
@@ -206,6 +223,9 @@ const trace = /* glsl */ `
     float bank = 1.0-smoothstep(0.05,1.07,p.y+1.65*(0.5-cloud));
     float airDensity = (0.045+0.46*strand)*exp(-0.62*max(p.y,0.0));
     float lowDensity = bank*(0.08+2.95*strand);
+    // Only the low layer in front of the opening catches the last light.
+    // Weight by height so a long empty corridor keeps a vanishing point.
+    lowMist += bank*(0.45+strand)*smoothstep(4.0,9.0,along)*(1.0-smoothstep(12.0,16.0,along));
     column += (airDensity+lowDensity)*(1.6-1.2*f);
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
@@ -214,28 +234,48 @@ const trace = /* glsl */ `
   // Each flame marks its coverage in target alpha. Its background depth
   // belongs to the wall, so keep the hand glow outside the extinction term.
   float range = depth*reach;
-  float horizon = 1.0-smoothstep(6.0,13.5,range);
-  horizon *= 0.54+0.46*horizon;
-  float opaque = smoothstep(0.45,0.99,coverage);
+  float horizon = 1.0-smoothstep(6.5,16.5,range);
+  float flameMask = smoothstep(0.0,0.52,-coverage);
   float visible = smoothstep(.42,1.1,depth)*(1.0-smoothstep(.38,1.34,peak));
   float fire = clamp(flame.w,0.0,1.0)*(1.0-smoothstep(3.5,8.9,range));
   float pool = max(fire,smoothstep(.008,.155,value));
-  float sight = mix(.37,1.0,pool);
+  float sight = mix(.78,1.0,pool);
   sight = mix(1.0,sight,smoothstep(.32,1.15,range));
-  float transmission = mix(1.0,horizon*sight,opaque);
+  // A low, neutral return follows the albedo and fades with the receiver.
+  // The floor and the next arch retain different values in an unlit hall.
+  float shade = 1.0/(1.0+value*18.0);
+  float lift = sqrt(min(value,0.026))*0.17;
+  float low = 1.0-smoothstep(0.08,2.8,endPoint.y);
+  float middle = smoothstep(3.0,8.0,range);
+  float reflected = (0.0038+0.004*low+lift+middle*(0.012+0.003*low))*shade*smoothstep(0.26,0.83,range);
+  light += vec3(0.82,0.94,1.0)*reflected*(1.0-0.73*fire);
+  float occlusion = 1.0-0.79*contact*fire;
+  // Roll off the combined key light and torch before the display curve.
+  // Keep one gain across RGB so the metal retains its colour.
+  float shoulder = fire*smoothstep(0.12,0.52,range)*smoothstep(0.0,0.9,coverage);
+  float gain = 1.0/(1.0+1.48*shoulder*max(0.0,value-0.09));
+  float transmission = mix(horizon*sight*occlusion*gain,1.0,flameMask);
   light += (fog.rgb*0.19*stone + air*(0.34*visibility))*opacity;
-  return vec4((light*horizon+handGlow)*visible,1.0-transmission*(1.0-opacity*visible));
+  // Once the ray reaches the horizon this integral no longer depends on
+  // which distant surface was drawn. The distant surface contributes zero.
+  float bankGlow = smoothstep(5.0,11.0,range)*min(0.016,lowMist*0.008);
+  vec3 scatter = vec3(0.88,0.95,1.0)*bankGlow;
+  return vec4((light*horizon*occlusion+handGlow)*visible+scatter,1.0-transmission*(1.0-opacity*visible));
 `;
 
 export const roomAirGLSL = `
-vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,float peak,float coverage,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain){
+vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,float peak,float coverage,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain,sampler2D zMap,vec2 clip){
   ${trace}
 }`;
 export const roomAirWGSL = `
-fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,peak:f32,coverage:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>)->vec4f{
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,peak:f32,coverage:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>,zMap:texture_depth_2d,clip:vec2f)->vec4f{
   ${trace
     .replaceAll("int i=0", "var i=0")
     .replaceAll("float(i)", "f32(i)")
+    .replace(
+      "textureLod(zMap,tap,0.0).x",
+      "textureLoad(zMap,vec2i(vec2f(tap.x,1.0-tap.y)*vec2f(textureDimensions(zMap))),0)",
+    )
     .replaceAll("inversesqrt", "inverseSqrt")
     .replace(/\b(?:float|vec[234]) (\w+)\s*=/g, "var $1 =")
     .replace(/\b(vec[234])\(/g, "$1f(")}

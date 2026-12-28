@@ -426,14 +426,14 @@ export class LocalLightGrid {
       tile,
       p,
       3.65 + 0.74 * charge + 2.9 * rise,
-      (5 + 3.3 * charge + 16 * rise + 10 * flare) * fade * gain,
+      (9 + 3.3 * charge + 16 * rise + 10 * flare) * fade * gain,
       4,
       undefined,
       undefined,
       gate,
     );
     if ((viewer.x - x) * s + (viewer.z - z) * c > 0 && hasGridLineOfSight(dungeon, viewer, p, tile))
-      this.local(p, (5 + 1.55 * charge + 9 * rise + 8 * flare) * fade * gain, distance, 2.05);
+      this.local(p, (11 + 1.55 * charge + 9 * rise + 8 * flare) * fade * gain, distance, 2.85);
   }
 
   private local(p: THREE.Vector3Like, power: number, distance: number, radius = 2.35): void {
@@ -1122,11 +1122,11 @@ export class LocalLightGrid {
     }
     const power = Math.max(torch, muzzleFlash);
     if (power > 0) {
-      this.color.setHex(torchTint(this.mood, 0xff7725));
+      this.color.setHex(torchTint(this.mood, 0xffbc75));
       if (muzzleFlash > 0)
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
       this.grip.copy(this.color);
-      this.spill(dungeon, tile, handLight, 12, power * 128 * flameStrength(time, 0, reduced), 28);
+      this.spill(dungeon, tile, handLight, 12, power * 82 * flameStrength(time, 0, reduced), 28);
       this.shadows(runtime, handLight, power);
       const pulse = flameStrength(time, 0, reduced);
       if (air && torch > 0) {
