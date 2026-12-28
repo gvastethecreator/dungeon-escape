@@ -40,12 +40,12 @@ export function addPassageLights(
 ) {
   const iron = mood === "iron";
   const cold = mood === "frost" || mood === "sunken";
-  function source(x: number, z: number, yaw: number, power: number) {
+  function source(x: number, z: number, yaw: number, power: number, high = false) {
     life.corners.push({
       site: { x, z, yaw },
-      position: new THREE.Vector3(x, mood === "frost" ? 2.12 : 0.54, z),
+      position: new THREE.Vector3(x, high ? 2.12 : 0.54, z),
       passage: power,
-      overhead: mood === "frost",
+      overhead: high,
       fracture: mood === "obsidian",
       gain: 0,
     });
@@ -56,17 +56,28 @@ export function addPassageLights(
     if (!topology) return;
     // Pick out alternating shoulders of the walkable route. The local pools
     // catch the jambs and the edges of the ice or water between ceiling shafts.
-    const add = (x: number, z: number, yaw: number) => {
+    const add = (x: number, z: number, yaw: number, high = mood === "frost") => {
       for (const corner of life.corners) {
-        if (corner.passage && (corner.site.x - x) ** 2 + (corner.site.z - z) ** 2 < 5 ** 2)
+        if (corner.passage && (corner.site.x - x) ** 2 + (corner.site.z - z) ** 2 < 4.5 ** 2)
           return;
       }
-      source(x, z, yaw, mood === "frost" ? 11 : 9);
+      source(x, z, yaw, high ? 11 : 9, high);
     };
     for (const { cell, outDx, outDy } of topology.doorways) {
       const p = gridToWorld(dungeon, cell, tile);
       const side = (cell.x + cell.y) % 2 ? 0.84 : -0.84;
       add(p.x + side * outDy, p.z - side * outDx, Math.atan2(outDx, outDy));
+    }
+    // Low algae can light a wall while the raised path above the water
+    // stays black. Cross-light the approach from the room side of the arch.
+    if (mood === "sunken") {
+      for (const { cell, outDx, outDy } of topology.doorways) {
+        const x = cell.x - 2 * outDx;
+        const y = cell.y - 2 * outDy;
+        if (!dungeon.grid[y]?.[x]) continue;
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        add(p.x - outDy, p.z + outDx, Math.atan2(outDx, outDy), true);
+      }
     }
     if (!topology.routes) return;
     for (const path of topology.routes) {
