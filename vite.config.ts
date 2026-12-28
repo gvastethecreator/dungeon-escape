@@ -47,6 +47,12 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [localLeaderboardApi(), runtimeAssets],
+    worker: {
+      format: "es",
+      plugins: () => [
+        { name: "corridor-runtime-assets", apply: "build", transform: runtimeAssets.transform },
+      ],
+    },
     experimental: {
       renderBuiltUrl(file, { type }) {
         if (type === "public" && file.startsWith("assets/")) return runtimeUrl("/" + file);

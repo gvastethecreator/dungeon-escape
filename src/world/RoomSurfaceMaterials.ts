@@ -122,7 +122,7 @@ export interface SceneTextureCloneSink extends SceneTextureSink {
 }
 
 /** Color-only theme variation — no UV offset (offsets break continuous world UV seams). */
-const PALETTES: Record<SurfaceTheme, { floor: number; wall: number; ceiling: number }> = {
+export const PALETTES: Record<SurfaceTheme, { floor: number; wall: number; ceiling: number }> = {
   corridor: { floor: 0x96958f, wall: 0x83817c, ceiling: 0x767775 },
   entrance: { floor: 0xa4a198, wall: 0x918c83, ceiling: 0x7d7c77 },
   combat: { floor: 0x958c85, wall: 0x8c7770, ceiling: 0x736d6b },
@@ -218,7 +218,7 @@ export function createRoomSurfaceMaterials(
   return materials;
 }
 
-function assignLayerMaps(
+export function assignLayerMaps(
   material: THREE.MeshStandardMaterial,
   layer: BiomeLayerTextures,
   surface: "floor" | "wall" | "ceiling",

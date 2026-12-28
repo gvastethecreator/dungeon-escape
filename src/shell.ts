@@ -1,4 +1,5 @@
 import "./ui/TypeScale";
+import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
@@ -370,10 +371,10 @@ if (shouldLoadDungeonRuntime(window.location.search)) {
   shell?.classList.add("is-welcome");
   shell?.setAttribute("data-runtime-state", "deferred");
   welcome.hidden = false;
+  menuCorridor.mount();
   if (shell) setShellInteraction(shell, "welcome");
   particles.setActive(true);
-  // Fetch after the first paint. The renderer and image loaders each wait
-  // for idle time and stop when the shell hands off to the game.
+  // Warm the play composite at idle, after the first menu paint.
   window.requestAnimationFrame(() => {
     if (runtimeStarted || document.hidden) return;
     void import("./systems/WelcomeGraphics")
