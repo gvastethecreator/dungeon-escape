@@ -57,6 +57,16 @@ export function ceramicFlues(size: number) {
   return result;
 }
 
+// SceneGeometry shades each model from its foot upwards. Centre-origin
+// metalwork would otherwise bake negative colours into the lower half.
+// Restore the original pivot in the placement so the sockets stay put.
+function footOffset(g: BufferGeometry) {
+  g.computeBoundingBox();
+  const min = g.boundingBox!.min.y;
+  g.translate(0, -min, 0);
+  return new Matrix4().makeTranslation(0, min, 0);
+}
+
 // One culled batch of dressed oak in Ash, wrought iron in Molten.
 export class FireJoinery extends SceneGeometry {
   hot?: SceneGeometry;
@@ -83,8 +93,7 @@ export class FireJoinery extends SceneGeometry {
         step * i,
         step * (0.63 + 0.09 * Math.sin(i * 3.7)),
       );
-      arc.computeBoundingBox();
-      this.hot.append(arc, matrix, i % 3 === 2 ? 0xb9370c : tint);
+      this.hot.append(arc, matrix.clone().multiply(footOffset(arc)), i % 3 === 2 ? 0xb9370c : tint);
       arc.dispose();
     }
   }
@@ -234,7 +243,7 @@ export class FireJoinery extends SceneGeometry {
     this.lining(frame, base, 0.28, 0.35, -0.654, -0.54, 0xffac32, 12);
     this.fit(frame, cup, base, 0xcca481);
     const link = new TorusGeometry(0.086, 0.025, 5, 10);
-    link.computeBoundingBox();
+    const linkFoot = footOffset(link);
     const anchor = new Matrix4();
     const count = Math.ceil((ceiling - y + 0.19) / 0.195);
     for (let k = 0; k < 3; k++) {
@@ -243,15 +252,14 @@ export class FireJoinery extends SceneGeometry {
         const u = i / (count - 1);
         anchor.makeRotationY(i % 2 ? 0 : Math.PI / 2).scale(new Vector3(0.86, 1.54, 1));
         anchor.setPosition(0, y - 0.07 + (ceiling - y + 0.05) * u, 0.61 + 0.19 * u);
-        this.append(link, anchor.premultiply(rail), 0xe5c39e);
+        this.append(link, anchor.premultiply(rail).multiply(linkFoot), 0xe5c39e);
       }
     }
     link.dispose();
   }
 
   private fit(frame: Matrix4, g: BufferGeometry, pose: Matrix4, tint: number) {
-    g.computeBoundingBox();
-    this.append(g, new Matrix4().multiplyMatrices(frame, pose), tint);
+    this.append(g, new Matrix4().multiplyMatrices(frame, pose).multiply(footOffset(g)), tint);
     g.dispose();
   }
 }
