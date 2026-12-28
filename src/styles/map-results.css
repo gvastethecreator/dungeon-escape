@@ -94,32 +94,27 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .map-results {
-    transition:
-      opacity 300ms ease-in,
-      display 300ms allow-discrete,
-      overlay 300ms allow-discrete;
-  }
-
   .map-results[open] {
     animation: light-results 440ms ease-out both;
   }
 
-  .map-results:not([open]) {
-    pointer-events: none;
-    opacity: 0;
+  .map-results[open][inert] {
+    animation: dim-results 260ms ease-in both;
   }
 
-  .map-results:not([open]) > div {
+  .map-results[inert] > div {
     --pull: -14px;
     --drift: 6px;
     mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
     animation: fracture 230ms steps(15, end) both;
   }
 
-  .map-results:not([open])::backdrop {
-    background: transparent;
+  @keyframes dim-results {
+    to {
+      opacity: 0;
+    }
   }
+
   @keyframes light-results {
     from {
       opacity: 0;

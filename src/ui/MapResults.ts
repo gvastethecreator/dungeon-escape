@@ -69,10 +69,19 @@ export function showMapResults(
   document.body.append(mapResults);
   const finish = showScore(seconds, distance, button);
   button.onclick = () => {
-    if (!mapResults.open || !finish()) return;
-    button.disabled = true;
-    mapResults.close();
-    next();
+    if (!mapResults.open || mapResults.inert || !finish()) return;
+    // Keep the dialog in the top layer until its last visible frame.
+    mapResults.inert = true;
+    const advance = () => {
+      mapResults.close();
+      mapResults.inert = false;
+      next();
+    };
+    const exit = mapResults
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === "dim-results");
+    if (exit) void exit.finished.then(advance, advance);
+    else advance();
   };
   mapResults.showModal();
   if (input.usingPad && document.activeElement instanceof HTMLInputElement) {
