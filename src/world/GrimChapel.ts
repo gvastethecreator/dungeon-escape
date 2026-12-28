@@ -124,3 +124,15 @@ export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeom
       floor,
     );
 }
+
+export function burialShelf(bay: HallBay, floor: Floor, variant: number) {
+  const y = 2.27 + 0.17 * (variant % 3);
+  for (const side of [-1, 1]) {
+    bay.carved("column", 0xb09d87, side * 0.62, y - 0.48, -0.33, 0.29, 0.57, 0.32);
+  }
+  bay.carved("lintel", 0xc9b198, 0, y, -0.2, 1.84, 0.22, 0.5);
+  const sign = variant % 2 ? 1 : -1;
+  bay.carved("bones", 0xffedc7, 0.33 * sign, y + 0.18, -0.18, 0.87, 0.47, 0.52, sign * 0.29);
+  bay.carved("candles", 0xffdfaf, -0.46 * sign, y + 0.198, -0.05, 0.43, 0.52, 0.33);
+  bay.finish(floor.site);
+}

@@ -17,7 +17,7 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { grimChapel, ossuary } from "./GrimChapel";
+import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { chippedFeet } from "./ObsidianShards";
@@ -402,6 +402,12 @@ export function* dressFloor(floor: Floor) {
       ossuary(
         new HallBay(groups, props, x - 1.12 * Math.sin(yaw), z - 1.12 * Math.cos(yaw), yaw),
         floor,
+      );
+    if (staged && mood === "grim" && againstWall && room.role === "room" && kind !== "altar")
+      burialShelf(
+        new HallBay(groups, props, x - 0.65 * Math.sin(yaw), z - 0.65 * Math.cos(yaw), yaw),
+        floor,
+        room.id,
       );
     const scene =
       mood === "backrooms"
