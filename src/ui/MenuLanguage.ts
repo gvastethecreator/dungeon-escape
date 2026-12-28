@@ -29,6 +29,10 @@ export function showSaveDetails(
 export function bindMenuLanguage(welcome: HTMLElement) {
   const language = welcome.querySelector<HTMLButtonElement>("#menu-language")!;
   const music = welcome.querySelector<HTMLButtonElement>("#welcome-music-toggle")!;
+  const effects = Array.from(
+    welcome.ownerDocument.querySelectorAll<HTMLElement>(".play-progress [data-es]"),
+    (node) => ({ node, en: node.textContent, es: node.dataset.es! }),
+  );
   const label = (selector: string, text: string) => {
     welcome.querySelector(selector)!.textContent = text;
   };
@@ -38,6 +42,7 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     welcome.ownerDocument.querySelector(".interaction-prompt__coarse")!.textContent =
       mapLanguage === "es" ? "TOCÁ" : "TAP";
     const es = mapLanguage === "es";
+    for (const effect of effects) effect.node.textContent = es ? effect.es : effect.en;
     language.textContent = es ? "English" : "Español";
     applyWelcomeMusicToggle(music, music.getAttribute("aria-pressed") === "false");
     label("#welcome-continue strong", es ? "Continuar" : "Continue");

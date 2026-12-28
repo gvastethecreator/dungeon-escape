@@ -1,3 +1,5 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
+import { lootName } from "./copy";
 import * as THREE from "three";
 import { ancientItemPieces, isAncientItem } from "../world/AncientItems";
 import { ITEM_RULES, RELICS, type Relic, type Supply } from "../game/ItemRules";
@@ -228,7 +230,10 @@ export class ItemBreaks {
     const { kind, ancient } = next;
     this.left = 1.55;
     const [name, material] = breakables[kind];
-    this.line.textContent = name + " has broken";
+    this.line.textContent =
+      mapLanguage === "es"
+        ? `Se rompió · ${lootName(kind === "resolve" ? "flask" : kind, name)}`
+        : name + " has broken";
     this.line.animate(
       [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }],
       1550,

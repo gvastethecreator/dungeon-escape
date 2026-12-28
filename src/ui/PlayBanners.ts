@@ -1,6 +1,6 @@
 import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
-import { COPY } from "./copy";
+import { COPY, lootName } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -67,7 +67,7 @@ export function showPickupFeedback(
 ): void {
   const feedback = projectPickupFeedback(flags);
   if (!feedback.keyId) revealHud(elements.playProgress);
-  elements.pickupFeedbackText.textContent = label;
+  elements.pickupFeedbackText.textContent = lootName(feedback.kind, label);
   elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;

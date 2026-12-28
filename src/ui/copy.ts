@@ -1,4 +1,5 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
+import type { PickupFeedbackKind } from "./PickupFeedback";
 import { RELICS } from "../game/ItemRules";
 import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
@@ -17,6 +18,33 @@ import { PHOENIX_REVIVE_RESOLVE } from "../game/PhoenixEgg";
 import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
 import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
+
+const spanishLoot = {
+  flask: "Corazón abandonado",
+  "time-freeze": "Reloj de hielo",
+  "luminous-ward": "Bendición del sol",
+  "cull-brand": "Espejo agrietado",
+  clarity: "Vela de calavera",
+  mobility: "Sandalia gastada",
+  "annihilation-pulse": "Campana rota",
+  map: "Mapa de la mazmorra",
+  "phoenix-egg": "Huevo de fénix",
+  shotgun: "Escopeta",
+  "hand-torch": "Antorcha",
+  shell: "Cartucho",
+  "shell-box": "Caja de cartuchos",
+  oil: "Aceite",
+  "swarm-curse": "Enjambre",
+  "slow-curse": "Miembros pesados",
+  "frenzy-curse": "Frenesí de sangre",
+  "gloom-curse": "Tinieblas",
+  "mirror-curse": "Maldición del espejo",
+  "spin-curse": "Vértigo",
+} satisfies Record<Exclude<PickupFeedbackKind, "notice" | "key">, string>;
+
+export function lootName(kind: PickupFeedbackKind, label: string) {
+  return mapLanguage === "es" && kind !== "notice" && kind !== "key" ? spanishLoot[kind] : label;
+}
 
 export const COPY = {
   objective: {
@@ -48,9 +76,15 @@ export const COPY = {
   },
   pickup: {
     /** Small action kicker above the item/curse name. */
-    itemFound: "ITEM FOUND",
-    curseFound: "CURSE FOUND",
-    notice: "UPDATE",
+    get itemFound() {
+      return mapLanguage === "es" ? "OBJETO ENCONTRADO" : "ITEM FOUND";
+    },
+    get curseFound() {
+      return mapLanguage === "es" ? "MALDICIÓN" : "CURSE FOUND";
+    },
+    get notice() {
+      return mapLanguage === "es" ? "AVISO" : "UPDATE";
+    },
     /** Large gothic body label — Title Case (not full caps). */
     key: (name: string) => name,
     flask: "Health Restored",
