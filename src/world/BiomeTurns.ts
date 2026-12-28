@@ -33,6 +33,14 @@ const columns = 24;
 // their original eye positions. Seven full-height projections follow each pose.
 export function biomeTurns(mood: PaintedMood, kind: EnemyRosterKind, row: number): TurnSet {
   const marks = landmarks[mood][row]!;
+  // The tail has to fit inside a cell even in profile. Keep the shoulders
+  // at their painted height when switching to the wider projections.
+  const resolution =
+    mood === "sunken" && kind === "goblin"
+      ? 118
+      : mood === "verdant" && kind === "ratling"
+        ? 108
+        : cell;
   const eyes = eyeLayout(mood, kind);
   function strip(front: number[], poses: number[]): TurnFrame[] {
     return Array.from({ length: 8 * front.length }, (_, i) => {
@@ -61,7 +69,7 @@ export function biomeTurns(mood: PaintedMood, kind: EnemyRosterKind, row: number
         y: Math.floor(slot / columns) * cell,
         w: cell,
         h: cell,
-        resolution: cell,
+        resolution,
         metric: 0,
         eyes: pair?.length === 2 ? [...pair, ...pair] : pair?.length ? pair : undefined,
       };
