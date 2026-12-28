@@ -3,11 +3,13 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { salvagePart, type Piece } from "./AbandonedPlaces";
 import type { FireTraces } from "./FireTraces";
+import { FireJoinery } from "./FireJoinery";
 import type { SceneGeometry } from "./SceneGeometry";
 
 // Work in the plane of the opening. Positive Z faces the approaching player.
 export class BurntHalls {
   readonly heat: FireTraces["sources"] = [];
+  readonly fittings = new FireJoinery();
   private readonly frame = new Matrix4();
   private readonly pose = new Object3D();
   private readonly size = new Vector3();
@@ -68,7 +70,7 @@ export class BurntHalls {
   }
 
   // Rest each springer on the actual wall even where the approach widens.
-  entrance(dungeon: DungeonData, tile: number) {
+  entrance(dungeon: DungeonData, tile: number, molten: boolean) {
     const dx = Math.sign(dungeon.exit.x - dungeon.spawn.x);
     const dz = Math.sign(dungeon.exit.y - dungeon.spawn.y);
     if (Math.abs(dx) + Math.abs(dz) !== 1) return;
@@ -89,9 +91,52 @@ export class BurntHalls {
       half = span;
     }
     if (!Number.isFinite(half)) return;
-    this.kiln(half);
+    if (molten) this.kiln(half);
+    else this.collapse(half);
     const p = new Vector3().setFromMatrixPosition(this.frame);
     this.stone.endCell(p.x, p.z);
+    this.fittings.endCell(p.x, p.z);
+  }
+
+  private collapse(half: number) {
+    const oak = this.fittings;
+    const top = this.height - 0.22;
+    oak.beam(this.frame, -half - 0.15, top, half + 0.15, top, -0.82, 0.57, 0xc8a488);
+    for (const side of [-1, 1]) {
+      const start = side * (half + 0.12);
+      const end = side === 1 ? half * 0.34 : -half * 0.05;
+      const low = side === 1 ? 3.22 : 2.63;
+      oak.beam(this.frame, start, top - 0.17, end, low, 0.18, 0.48, 0x97765b, true);
+      oak.beam(this.frame, start, 2.28, side * half * 0.69, top - 0.43, 0.2, 0.29, 0xc59971);
+      this.piece(
+        "planks",
+        side * half * 0.53,
+        top + 0.05,
+        -0.12,
+        half * 0.96,
+        0.56,
+        1.91,
+        0x7e6d65,
+        0.14,
+        side * 0.19,
+      );
+      this.piece("lintel", side * (half + 0.07), 2.22, 0.17, 0.85, 0.42, 0.83, 0x968678);
+      for (let i = 0; i < 3; i++) {
+        const h = low + 0.17 * i - 0.16;
+        oak.beam(
+          this.frame,
+          end + side * 0.74,
+          h + 0.21,
+          end - side * (0.13 + 0.31 * Math.sin(i + side)),
+          h,
+          0.23 + i * 0.041,
+          0.095,
+          0x926043,
+          true,
+        );
+      }
+      this.source("coal", end + side * 0.16, low - 0.1, 0.43, side === 1 ? 5 : 10);
+    }
   }
 
   private kiln(half: number) {

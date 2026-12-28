@@ -29,6 +29,7 @@ interface Floor {
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  joinery?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -594,9 +595,10 @@ export function* dressFloor(floor: Floor) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
   }
-  if (mood === "molten" && staged) {
+  if (floor.joinery && staged) {
     const halls = new BurntHalls(props, floor.height);
-    halls.entrance(dungeon, tile);
+    halls.entrance(dungeon, tile, mood === "molten");
+    effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
     effects.heat = halls.heat;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
