@@ -1,3 +1,4 @@
+import { markDrawnRange } from "./DrawRange";
 import * as THREE from "three";
 import { ENEMY_HARD_CAP } from "../game/DifficultyDirector";
 import type { CreatureReaction } from "./PowerReactions";
@@ -202,15 +203,10 @@ export class SpriteFragments {
     this.mesh.visible = this.count > 0;
     this.geometry.setDrawRange(0, (this.count / perPiece) * order.length);
     if (this.count) {
-      this.update(this.vertices);
-      this.update(this.uv);
-      this.update(this.color);
+      markDrawnRange(this.vertices, this.count);
+      markDrawnRange(this.uv, this.count);
+      markDrawnRange(this.color, this.count);
     }
-  }
-  private update(attribute: THREE.BufferAttribute) {
-    attribute.clearUpdateRanges();
-    attribute.addUpdateRange(0, this.count * attribute.itemSize);
-    attribute.needsUpdate = true;
   }
   dispose() {
     this.geometry.dispose();

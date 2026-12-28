@@ -665,7 +665,7 @@ kbd {
 .app-shell[data-shot-hit="true"] .reticle i::before,
 .app-shell[data-shot-hit="true"] .reticle i::after {
   background: #ffe7af;
-  box-shadow: 0 0 5px rgb(255 188 92 / 65%);
+  box-shadow: 0 0 0 1px rgb(255 188 92 / 50%);
 }
 
 .reticle::before,

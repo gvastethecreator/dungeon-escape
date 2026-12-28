@@ -1,3 +1,4 @@
+import { markDrawnRange } from "./DrawRange";
 import { Flight, type Support } from "./ImpactReceivers";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
@@ -1379,8 +1380,8 @@ export class ShotgunBlastVfx {
     let active = this.elapsed < 4.85 || this.jets.some((jet) => jet.room);
     for (const mesh of this.pools)
       if (mesh.count) {
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor!.needsUpdate = true;
+        markDrawnRange(mesh.instanceMatrix, mesh.count);
+        markDrawnRange(mesh.instanceColor!, mesh.count);
         active = true;
       }
     this.moving = active;

@@ -1,3 +1,4 @@
+import { markDrawnRange } from "./DrawRange";
 import { ThrownPose } from "./BodyTurn";
 import { viewHeight, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
@@ -425,11 +426,11 @@ export class ShotgunFragments {
     }
     this.mesh.visible = this.count > 0;
     this.mesh.geometry.setDrawRange(0, (this.count / vertices) * indices.length);
-    if (this.count)
-      this.catchLight.needsUpdate =
-        this.positions.needsUpdate =
-        this.colors.needsUpdate =
-        this.uvs.needsUpdate =
-          true;
+    if (this.count) {
+      markDrawnRange(this.catchLight, this.count);
+      markDrawnRange(this.positions, this.count);
+      markDrawnRange(this.colors, this.count);
+      markDrawnRange(this.uvs, this.count);
+    }
   }
 }

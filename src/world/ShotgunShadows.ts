@@ -1,3 +1,4 @@
+import { markDrawnRange } from "./DrawRange";
 import { viewHeight, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import { shotSurface, type ShotgunRoom } from "./ShotgunSurface";
@@ -93,7 +94,10 @@ export class FlashShadows {
   }
   end() {
     this.mesh.geometry.setDrawRange(0, this.count);
-    this.pos.needsUpdate = this.uv.needsUpdate = true;
+    if (this.count) {
+      markDrawnRange(this.pos, this.count);
+      if (this.mesh.material.map) markDrawnRange(this.uv, this.count);
+    }
   }
   warmup(on: boolean) {
     this.mesh.visible = on;
