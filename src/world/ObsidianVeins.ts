@@ -175,14 +175,14 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
 
 // Bake the luminous core, dark side faces and narrow glints into the
 // individual triangles. Each blade has separate vertices at every cut.
-function facetLight(g: THREE.BufferGeometry) {
+function facetLight(g: THREE.BufferGeometry, start = 0, end = g.getAttribute("normal").count) {
   const n = g.getAttribute("normal");
   const p = g.getAttribute("position");
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let bevel = false;
   const colors = g.getAttribute("color");
-  for (let i = 0; i < n.count; i++) {
+  for (let i = start; i < end; i++) {
     const nx = n.getX(i),
       nz = n.getZ(i),
       ny = n.getY(i);
@@ -214,7 +214,7 @@ function facetLight(g: THREE.BufferGeometry) {
   }
 }
 export class CrystalFaces extends SceneGeometry {
-  wallFractures({ dungeon, tile, cells, occupancy, height }: Floor) {
+  *wallFractures({ dungeon, tile, cells, occupancy, height }: Floor) {
     const sides = [
       [1, 0],
       [0, 1],
@@ -222,6 +222,7 @@ export class CrystalFaces extends SceneGeometry {
       [0, -1],
     ] as const;
     for (const cell of cells) {
+      yield;
       if (occupancy.hasAny(cell.x, cell.y, Bit.Objective | Bit.Hazard | Bit.Solid)) continue;
       for (const [dx, dz] of sides) {
         if (dungeon.grid[cell.y + dz]?.[cell.x + dx]) continue;
@@ -231,11 +232,7 @@ export class CrystalFaces extends SceneGeometry {
     }
   }
 
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
-    if (batch) facetLight(batch.mesh.geometry);
-    return batch;
-  }
+  override finishSurface = facetLight;
 }
 
 // Grow through the broken capital, within its footprint. Bake with the

@@ -18,13 +18,14 @@ function voussoir(radius: number, rise: number, count: number, index: number) {
   return block;
 }
 
-export function sunkenArches(v: ColdVault) {
+export function* sunkenArches(v: ColdVault) {
   const { dungeon: g, tile } = v;
   const pieces = new Map<number, THREE.BufferGeometry>();
   const stone = bevelBoxGeometry([1, 1, 1], 0.066).translate(0, 0.5, 0);
   stone.computeBoundingBox();
   const placed = new Set<number>();
   for (const { cell, roomId, outDx: dx, outDy: dz } of g.topology?.doorways ?? []) {
+    yield;
     // Follow the masonry from either end. Stop at a bend or open junction.
     const end = roomId === g.exitRoomId;
     const step = end ? 0 : 2;

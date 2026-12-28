@@ -64,8 +64,8 @@ export class BlindLight extends SceneGeometry {
     this.endCell(bay.x, bay.z);
   }
 
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
+  override *build(material: THREE.Material, name: string) {
+    const batch = yield* super.build(material, name);
     if (!batch) return;
     const g = batch.mesh.geometry;
     const uv = g.getAttribute("uv"),

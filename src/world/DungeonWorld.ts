@@ -729,7 +729,10 @@ export class DungeonWorld {
     } finally {
       loadTrace?.end("sceneCommit");
     }
-    this.finishDungeonPopulation(dungeon, loadTrace);
+    const steps = this.finishDungeonPopulation(dungeon, loadTrace);
+    while (!steps.next().done) {
+      // Direct builds complete the same steps synchronously.
+    }
   }
 
   private async populateDungeonWithYield(
@@ -754,8 +757,13 @@ export class DungeonWorld {
     } finally {
       loadTrace?.end("sceneCommit");
     }
+    const steps = this.finishDungeonPopulation(dungeon, loadTrace);
     await yieldToMain();
-    this.finishDungeonPopulation(dungeon, loadTrace);
+    try {
+      while (!steps.next().done) await yieldToMain();
+    } finally {
+      steps.return(undefined);
+    }
     await yieldToMain();
   }
 
@@ -797,17 +805,19 @@ export class DungeonWorld {
     }
   }
 
-  private finishDungeonPopulation(
+  private *finishDungeonPopulation(
     dungeon: DungeonData,
     loadTrace?: DungeonLoadPhaseObserver,
-  ): void {
+  ): Generator<void> {
     loadTrace?.begin("actors");
     try {
       if (this.activeFloorRuntime) {
         this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
         this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
       }
-      this.buildResidentEnemyRuntime(dungeon);
+      yield;
+      yield* this.buildResidentEnemyRuntime(dungeon);
+      yield;
       this.itemMotion.clear();
       this.firstChest = undefined;
       const chests = this.activeFloorRuntime?.chests ?? [];
@@ -844,7 +854,7 @@ export class DungeonWorld {
     this.stats.pickups = this.pickups.length;
   }
 
-  private buildResidentEnemyRuntime(floor: DungeonData): void {
+  private *buildResidentEnemyRuntime(floor: DungeonData) {
     const floorIndex = floor.floor?.index ?? 0;
     const floorRuntime = this.activeFloorRuntime;
     if (!floorRuntime) {
@@ -868,6 +878,7 @@ export class DungeonWorld {
     (floorRuntime as ResidentFloorRuntimeOwner).attachEnemyRuntime(runtime);
     runtime.build();
     runtime.setActive(true);
+    yield;
     this.createEnemyPresentation(runtime);
   }
 

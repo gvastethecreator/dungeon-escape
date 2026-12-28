@@ -10,16 +10,16 @@ const oak = 0xd79567,
   band = 0x686c74,
   bolt = 0xffe8c8;
 
-export function sluices(
+export function* sluices(
   v: ColdVault,
   pickups: readonly { available: boolean; object: THREE.Object3D }[],
 ) {
   // The underside sees reflected water light. Catch it on the worn
   // bevels and bolt heads, leaving the iron straps dark against the oak.
-  v.finishSurface = (g) => {
+  v.finishSurface = (g, start, end) => {
     const color = g.getAttribute("color"),
       normal = g.getAttribute("normal");
-    for (let i = 0; i < color.count; i++) {
+    for (let i = start; i < end; i++) {
       const ny = normal.getY(i);
       const edge = 4 * ny * ny * (1 - ny * ny);
       const cool = color.getZ(i) > color.getX(i) * 1.18;
@@ -117,6 +117,7 @@ export function sluices(
   }
   const { dungeon, tile } = v;
   for (const { cell, outDx: dx, outDy: dz, roomId } of dungeon.topology?.doorways ?? []) {
+    yield;
     const entry = roomId === dungeon.entranceRoomId;
     if (!entry && roomId !== dungeon.exitRoomId && (cell.x + cell.y) % 3) continue;
     for (const s of [-1, 1]) {
@@ -141,8 +142,8 @@ export function sluices(
       v.finish();
     }
   }
-  sunkenArches(v);
-  v.mouths((entry, phase, half) => {
+  yield* sunkenArches(v);
+  yield* v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
     // A raised stop gate. The boards are captured behind two rails, with
@@ -300,6 +301,7 @@ export function sluices(
   // between the beams. The wrecked gallery has lost half of its decking.
   let bay = 0;
   for (const item of pickups) {
+    yield;
     if (!item.available || !("kind" in item) || item.kind !== "key") continue;
     const cell = worldToGrid(g, item.object.position, v.tile);
     const id = g.topology?.roomIds[cell.y * g.width + cell.x];
@@ -362,7 +364,7 @@ export function sluices(
   }
   // Flood-borne roots catch at the old water line behind the salvage.
   // The piles and cleats sit in the masonry, outside the walking envelope.
-  v.walls((entry, phase) => {
+  yield* v.walls((entry, phase) => {
     if (entry) return;
     const side = Math.cos(phase) < 0 ? -1 : 1;
     for (const s of [-1, 1]) {

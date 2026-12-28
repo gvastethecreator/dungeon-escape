@@ -5,7 +5,10 @@ import type { BiomeId } from "../systems/BiomeIdentity";
 const size = 256;
 const beds = new Map<string, Uint8Array>();
 // RG are signed ripple slopes. B and A hold separate depth layers in ice.
-function bakeBed(ice: boolean) {
+export function* prepareLiquidBed(ice: boolean) {
+  const key = ice ? "ice" : "waves";
+  const cached = beds.get(key);
+  if (cached) return cached;
   const random = createSeededRandom("capillary-waves");
   const data = new Uint8ClampedArray(size * size * 4);
   const pixel = (x: number, y: number) =>
@@ -20,7 +23,8 @@ function bakeBed(ice: boolean) {
     [13, 42],
     [-5, 56],
   ];
-  for (let y = 0; y < size; y++)
+  for (let y = 0; y < size; y++) {
+    if (y % 8 === 0) yield;
     for (let x = 0; x < size; x++) {
       const k = pixel(x, y),
         u = (x * Math.PI * 2) / size,
@@ -45,6 +49,7 @@ function bakeBed(ice: boolean) {
         42 * Math.sin(9 * v + Math.sin(8 * u) * 2) +
         random.next() * 25;
     }
+  }
   if (ice) {
     function score(x: number, y: number, a: number, n: number, layer: number, strength: number) {
       for (let i = 0; i < n; i++) {
@@ -81,15 +86,16 @@ function bakeBed(ice: boolean) {
       }
     }
   }
-  return new Uint8Array(data.buffer);
+  const pixels = new Uint8Array(data.buffer);
+  beds.set(key, pixels);
+  return pixels;
 }
 export function createLiquidBed(biome: BiomeId) {
   const key = biome === "frost" ? "ice" : "waves";
-  let data = beds.get(key);
-  if (!data) {
-    data = bakeBed(key === "ice");
-    beds.set(key, data);
-  }
+  const steps = prepareLiquidBed(key === "ice");
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  const data = result.value;
   const map = new THREE.DataTexture(data, size, size);
   map.name = key;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;

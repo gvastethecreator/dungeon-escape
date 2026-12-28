@@ -10,13 +10,10 @@ import type { WallBays } from "./WallBays";
 // The mill scale survives in the web. Corners worn by the chains and
 // boots catch more of the furnace light. Bake that distinction once.
 export class RolledIron extends SceneGeometry {
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
-    if (!batch) return;
-    const g = batch.mesh.geometry;
+  override finishSurface = (g: THREE.BufferGeometry, start: number, end: number) => {
     const color = g.getAttribute("color");
     const normal = g.getAttribute("normal");
-    for (let i = 0; i < color.count; i++) {
+    for (let i = start; i < end; i++) {
       const face = Math.max(
         Math.abs(normal.getX(i)),
         Math.abs(normal.getY(i)),
@@ -31,8 +28,7 @@ export class RolledIron extends SceneGeometry {
         Math.max(0.046, color.getZ(i)) * gain,
       );
     }
-    return batch;
-  }
+  };
 }
 
 const plate = 0xbf9474,
@@ -177,7 +173,7 @@ export function ventFrames(b: WallBays, life: RoomLife) {
   }
 }
 
-export function lineFoundry(b: WallBays, floor: Floor) {
+export function* lineFoundry(b: WallBays, floor: Floor) {
   const { cells, dungeon, tile, height, occupancy } = floor;
   const brace = rib(height);
   const half = tile / 2;
@@ -190,6 +186,7 @@ export function lineFoundry(b: WallBays, floor: Floor) {
   const seam = new THREE.BoxGeometry(0.419, 0.013, 0.016);
   const hem = new THREE.BoxGeometry(tile, 0.018, 0.019);
   for (const cell of cells) {
+    yield;
     const { x, y } = cell;
     const hall = dungeon.topology?.corridors[y * dungeon.width + x];
     for (const [dx, dz] of [

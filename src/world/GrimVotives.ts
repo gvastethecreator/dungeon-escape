@@ -20,8 +20,8 @@ export class Candlelight extends SceneGeometry {
     this.endCell(x, z);
   }
 
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
+  override *build(material: THREE.Material, name: string) {
+    const batch = yield* super.build(material, name);
     if (!batch) return;
     const g = batch.mesh.geometry;
     const p = g.getAttribute("position"),
@@ -31,6 +31,7 @@ export class Candlelight extends SceneGeometry {
     let i = 0;
     for (const { end, tips } of this.fixtures)
       for (; i < end; i++) {
+        if (i % 8192 === 0) yield;
         v.fromBufferAttribute(p, i);
         let d = 0.81;
         for (const tip of tips) d = Math.min(d, v.distanceToSquared(tip));

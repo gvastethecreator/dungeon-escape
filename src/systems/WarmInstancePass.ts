@@ -46,7 +46,7 @@ export async function warmWebGlMaterials(
     materials.clear();
     // Yield the CPU after a short submission, but keep linking the previous
     // batches while the next frame is drawn. Drain even if the load is cancelled.
-    if (pending.length === 4) {
+    if (pending.length === 12) {
       await Promise.all(pending);
       pending.length = 0;
     }
@@ -107,8 +107,17 @@ export async function warmGeometry(
   const masks = new Int32Array(objects.length);
   const culling = new Uint8Array(objects.length);
   let start = 0;
+  let slice = -Infinity;
+  let draws = 0;
   for (const end of ends) {
-    await nextFrame();
+    // Two inexpensive WebGL draws may share a frame. Keep nested WebGPU
+    // passes separate so their binding allocations never pile up.
+    if (nestedPass || draws >= 2 || performance.now() - slice >= 4) {
+      await nextFrame();
+      slice = performance.now();
+      draws = 0;
+    }
+    draws++;
     if (!current()) return;
     for (let i = 0; i < objects.length; i++) {
       const object = objects[i]!;

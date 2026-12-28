@@ -5,9 +5,10 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 // Match the Ancient floor's 256 texels per tile. Reuse the pixels across
 // resident floors, but let each floor own its texture transforms and lifetime.
 const size = 256;
-let pixels: ReturnType<typeof bakeCrust> | undefined;
+let pixels: { stone: Uint8Array; heat: Uint8Array } | undefined;
 
-function bakeCrust() {
+export function* prepareLava() {
+  if (pixels) return pixels;
   const random = createSeededRandom("ancient basalt");
   const stone = new Uint8Array(size * size * 4);
   const heat = new Uint8Array(stone.length);
@@ -20,6 +21,7 @@ function bakeCrust() {
   const wrap = (i: number) => (i + period) % period;
   const tau = (2 * Math.PI) / size;
   for (let y = 0; y < size; y++) {
+    if (y % 8 === 0) yield;
     for (let x = 0; x < size; x++) {
       const u = x * tau,
         v = y * tau;
@@ -77,11 +79,15 @@ function bakeCrust() {
       heat[k + 2] = hot * hot * flow * 28;
     }
   }
-  return { stone, heat };
+  pixels = { stone, heat };
+  return pixels;
 }
 
 export function createLavaMaps(sink?: SceneTextureSink) {
-  pixels ??= bakeCrust();
+  const steps = prepareLava();
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  const { stone, heat } = result.value;
   function texture(data: Uint8Array, name: string) {
     const map = new THREE.DataTexture(data, size, size);
     map.name = name;
@@ -94,5 +100,5 @@ export function createLavaMaps(sink?: SceneTextureSink) {
     sink?.register(map);
     return map;
   }
-  return { map: texture(pixels.stone, "Basalt"), emissiveMap: texture(pixels.heat, "Fissures") };
+  return { map: texture(stone, "Basalt"), emissiveMap: texture(heat, "Fissures") };
 }

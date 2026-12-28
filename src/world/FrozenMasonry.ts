@@ -81,7 +81,7 @@ function ashlar() {
 
 // Negative V uses the repeating ice map on the masonry. Preserve the
 // stone tints here instead of the clear crystal transmission gradient.
-export function frozenMasonry(v: ColdVault) {
+export function* frozenMasonry(v: ColdVault) {
   const { dungeon: d, tile, height } = v;
   const stone = ashlar();
   // Centres of the six exposed mortar lines in the Frost wall texture.
@@ -134,6 +134,7 @@ export function frozenMasonry(v: ColdVault) {
   for (let y = 0; y < d.height; y++)
     for (let x = 0; x < d.width; x++) {
       if (!d.grid[y]?.[x]) continue;
+      yield;
       for (const [dx, dz] of faces) {
         const bx = x - dx,
           by = y - dz;

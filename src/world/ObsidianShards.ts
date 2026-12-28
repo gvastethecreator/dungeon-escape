@@ -6,11 +6,12 @@ import { SceneGeometry } from "./SceneGeometry";
 
 // Keep chips below the step height, inside the occupied cell. Share the
 // existing salvage draw and end the cluster at the column for culling.
-export function chippedFeet(batch: SceneGeometry, dungeon: DungeonData, tile: number) {
+export function* chippedFeet(batch: SceneGeometry, dungeon: DungeonData, tile: number) {
   const shards = salvagePart("shards");
   const pose = new THREE.Matrix4();
   for (const cell of dungeon.decoration ?? []) {
     if (cell.kind !== "pillar") continue;
+    yield;
     const { x, z } = gridToWorld(dungeon, cell, tile);
     const angle = cell.rot + Math.sin(cell.x * 7 + cell.y);
     for (const turn of [angle, angle + 0.65]) {
@@ -33,13 +34,14 @@ export class ObsidianRelics extends SceneGeometry {
   }
 
   // Keep the shadowed recesses dark and catch light on the carved bevels.
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
+  override *build(material: THREE.Material, name: string) {
+    const batch = yield* super.build(material, name);
     if (!batch) return;
     const g = batch.mesh.geometry;
     const n = g.getAttribute("normal");
     const color = g.getAttribute("color");
     for (let i = 0; i < color.count; i++) {
+      if (i % 8192 === 0) yield;
       const up = n.getY(i);
       const edge = Math.max(0, 1 - Math.abs(up - 0.73) * 3);
       const gain = 0.53 + Math.max(0, up) + 4.3 * edge;

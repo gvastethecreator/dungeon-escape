@@ -119,11 +119,11 @@ export function officeCeiling(floor: Floor, groups: SceneGeometry, spill: BlindL
 
 // Wood is the shared atlas for this batch, including paper and metal.
 // Bake the stronger return on the bevels without changing the material.
-export function officeBounce(g: THREE.BufferGeometry) {
+export function officeBounce(g: THREE.BufferGeometry, start: number, end: number) {
   const color = g.getAttribute("color"),
     n = g.getAttribute("normal"),
     p = g.getAttribute("position");
-  for (let i = 0; i < color.count; i++) {
+  for (let i = start; i < end; i++) {
     const bevel = Math.max(0, n.getY(i));
     const grain = Math.sin(p.getX(i) * 23.6 + p.getZ(i) * 71.3 + p.getY(i) * 16.3);
     const gain = 2.85 + bevel * 1.85 + grain * 0.56;
