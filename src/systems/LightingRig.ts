@@ -156,7 +156,7 @@ export class LightingRig {
     this.rim.intensity = mood.rimIntensity * mood.rimScale * INTERIOR_LIGHT_TUNING.rimScale;
     this.materialFill.intensity =
       MATERIAL_FILL_TUNING.intensity * mood.bounceScale * INTERIOR_LIGHT_TUNING.bounceScale;
-    this.flame.setHex(torchTint(mood.id, 0xff882e));
+    this.flame.setHex(torchTint(mood.id, 0xffc684));
     this.cool
       .setHex(0xadc0da)
       .lerp(new THREE.Color(resolvePlayerLanternColor(mood.lanternColor)), 0.16);
@@ -404,16 +404,16 @@ export class LightingRig {
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
     const boost = (clarity ? 4.6 : 1) * (1 + flutter);
     // Preserve the hand's throw and the illuminated side of nearby props.
-    // When empty, only the stones directly around the feet catch the fill.
+    // The fuel multiplier already cuts most of the light when empty.
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      this.basePlayerLightIntensity * (0.065 + burn * 0.325) * lanternMul * boost,
+      this.basePlayerLightIntensity * (0.21 + burn * 0.035) * lanternMul * boost,
       3.2,
       delta,
     );
     this.playerBeam.intensity = THREE.MathUtils.damp(
       this.playerBeam.intensity,
-      this.basePlayerBeamIntensity * (0.088 + burn * 0.392) * lanternMul * boost,
+      this.basePlayerBeamIntensity * (0.32 + burn * 0.046) * lanternMul * boost,
       3.2,
       delta,
     );

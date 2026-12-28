@@ -216,10 +216,10 @@ export class SceneGeometry {
         for (let i = 0; i < ranges.length; i++) {
           const r = ranges[i]!;
           // A long arch can reach well past its cell. Keep the nearest edge
-          // resident through the next 3 m of movement beyond the 13.5 m veil.
+          // resident through the next 3 m of movement beyond the 16.5 m veil.
           const dx = Math.max(r.box.min.x - x, 0, x - r.box.max.x);
           const dz = Math.max(r.box.min.z - z, 0, z - r.box.max.z);
-          if (dx * dx + dz * dz > 17 ** 2) continue;
+          if (dx * dx + dz * dz > 20 ** 2) continue;
           active.push(r.box);
           index.array.set(all.subarray(r.start, r.end), count);
           count += r.end - r.start;

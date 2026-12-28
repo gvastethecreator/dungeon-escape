@@ -460,7 +460,10 @@ export class PovPostFx {
             gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0016);
             // Bilinear XY and linear camera depth. Sample to the receiver,
             // never to the background behind the hands or an enemy.
-            float slice=clamp(distanceZ/.7,0.,22.999);
+            // A culled surface beyond the horizon must not change the length
+            // of the illuminated column, even near the edges of a wide view.
+            float reach=length((uRays*vec4(uvG*2.-1.,1.,0.)).xyz);
+            float slice=clamp(min(distanceZ,16.5/reach)/.7,0.,22.999);
             vec2 q=vec2(uvG.x,(clamp(uvG.y,.014,.986)+floor(slice))/24.);
             vec3 air=mix(texture2D(uVolume,q).rgb,texture2D(uVolume,q+vec2(0.,1./24.)).rgb,fract(slice));
             float openAir=1.;
@@ -473,7 +476,7 @@ export class PovPostFx {
               float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
               openAir-=.196*cover*smoothstep(.025,.27,uShaft.z-depth);
             }
-            vec4 room=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,peak,sceneSample.a,uThreshold,uGateTint,uFog,uFogFlow,uTile);
+            vec4 room=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,peak,sceneSample.a,uThreshold,uGateTint,uFog,uFogFlow,uTile,uDepth,uClip);
             gradedColor+=room.rgb-gradedColor*room.a;
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));

@@ -739,7 +739,7 @@ export class LivingGrowth {
     mesh.count = 0;
     for (const pose of poses) {
       const e = pose.elements;
-      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 19 ** 2) mesh.setMatrixAt(mesh.count++, pose);
+      if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 22 ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
     mesh.instanceMatrix.clearUpdateRanges();
     if (mesh.count) {
