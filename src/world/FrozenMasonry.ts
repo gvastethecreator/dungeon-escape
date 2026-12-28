@@ -5,7 +5,7 @@ import type { ColdVault } from "./ColdVault";
 
 // A broken ridge across a bed joint. Roll it down to form the toe of a
 // drift, or invert it under the cornice. Both ends sink into the stone.
-function ridge(phase: number, steps: number) {
+export function ridge(phase: number, steps: number) {
   const xyz: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
