@@ -100,7 +100,7 @@ export class BurntHalls {
     this.fittings.endCell(p.x, p.z);
   }
 
-  passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
+  passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid, molten: boolean) {
     const topology = dungeon.topology;
     if (!topology?.routes) return;
     // Pick an actual straight section of each connecting route. Leave room
@@ -137,12 +137,31 @@ export class BurntHalls {
         const half = (tile * (1 + left + right)) / 2,
           shift = (tile * (right - left)) / 2;
         this.face(x + dz * shift, z - dx * shift, Math.atan2(dx, dz));
-        this.conduit(half, (cell.x + cell.y) % 2 === 0);
+        const even = (cell.x + cell.y) % 2 === 0;
+        if (molten) this.conduit(half, even);
+        else this.shore(half, even ? 1 : -1);
         this.fittings.endCell(x, z);
         this.stone.endCell(x, z);
         break;
       }
     }
+  }
+
+  // Only the surviving side is shored up. Cinders below the broken joint
+  // continue around the corner along the foot of the wall.
+  private shore(half: number, side: number) {
+    const wall = side * half;
+    const oak = this.fittings;
+    const top = this.height - 0.33;
+    const end = -wall * 0.32;
+    oak.beam(this.frame, -half - 0.1, top + 0.14, half + 0.1, top - 0.08, -0.42, 0.45, 0xb9a791);
+    oak.beam(this.frame, wall + side * 0.04, top, end, 2.68, 0.11, 0.32, 0x9c8674, true);
+    oak.beam(this.frame, -wall, 2.18, -wall * 0.4, top, -0.39, 0.27, 0x9b8066);
+    oak.beam(this.frame, wall + side * 0.04, 0.02, wall + side * 0.04, top, 0.11, 0.3, 0x846d5b);
+    this.piece("rocks", wall, 0.13, 0.06, 0.68, 0.32, 0.96, 0x76675f, 0.21);
+    this.piece("planks", wall - side * 0.25, 0.065, -0.18, 0.46, 0.16, 1.22, 0x584642, side * 0.24);
+    this.source("coal", end + 0.12 * side, 2.7, 0.255, 7.4);
+    this.source("cinders", wall - side * 0.41, 0.15, 0.28, 3);
   }
 
   private conduit(half: number, paired: boolean) {
