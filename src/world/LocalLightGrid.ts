@@ -20,6 +20,11 @@ import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { EscapeLight } from "./EscapeLight";
 
+// Pickup meshes become dormant immediately. Keep both the chest pool and
+// the light at the last hand position alive through the HUD transition.
+const sunAfterglow = 1.16;
+const sunFade = (age: number) => 1 - THREE.MathUtils.smoothstep(age, 0, sunAfterglow);
+
 const SIZE = 128;
 const STEP = 0.3;
 const EXTENT = SIZE * STEP;
@@ -870,8 +875,8 @@ export class LocalLightGrid {
         const item = chest.reward;
         if (
           item.shotgunSignal ||
-          item.object.userData.pickupDormant ||
-          (item.collected && item.collectTime >= 0.46)
+          (item.object.userData.pickupDormant && !(item.collected && item.luminousWardSignal)) ||
+          (item.collected && item.collectTime >= (item.luminousWardSignal ? sunAfterglow : 0.46))
         )
           continue;
         const near = Math.hypot(p.x - viewer.x, p.z - viewer.z);
@@ -881,7 +886,9 @@ export class LocalLightGrid {
             ? THREE.MathUtils.smoothstep(item.revealTime, 0.06, 0.24) *
               (1 - THREE.MathUtils.smoothstep(item.revealTime, 0.34, CHEST_REVEAL_SECONDS + 0.18))
             : item.collected
-              ? 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
+              ? item.luminousWardSignal
+                ? sunFade(item.collectTime)
+                : 1 - THREE.MathUtils.smoothstep(item.collectTime, 0.04, 0.46)
               : THREE.MathUtils.smoothstep(item.revealTime, 0, 0.21);
         if (!fade) continue;
         const egg = item.kind === "phoenix-egg";
@@ -922,7 +929,13 @@ export class LocalLightGrid {
     }
     // Short, occluded pools reuse the surface grid and the existing light budget.
     for (const pickup of runtime.pickups) {
-      if (!pickup.available || pickup.collected) continue;
+      if (!pickup.available) continue;
+      const glow = pickup.collected
+        ? pickup.luminousWardSignal
+          ? sunFade(pickup.collectTime)
+          : 0
+        : 1;
+      if (!glow) continue;
       const body = pickup.body;
       const p =
         pickup.reserved && body && body !== pickup.object
@@ -935,11 +948,12 @@ export class LocalLightGrid {
       const [tint, strength] = lightForPickup(pickup.kind);
       this.color.setHex(tint);
       if (pickup.luminousWardSignal && hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        this.spill(dungeon, tile, p, 2.1, pickup.reserved ? 4 : 6.5);
+        const held = pickup.reserved || pickup.collected;
+        this.spill(dungeon, tile, p, 2.1, held ? 4 * glow : 6.5);
         this.position.copy(p);
         this.position.y += 0.31;
-        this.local(this.position, pickup.reserved ? 1.9 : 2.35, Math.sqrt(d2));
-        if (!pickup.reserved) this.shadow(viewer, 0, p.x, p.z, 0.24, 0.09);
+        this.local(this.position, held ? 1.9 * glow : 2.35, Math.sqrt(d2));
+        if (!held) this.shadow(viewer, 0, p.x, p.z, 0.24, 0.09);
         continue;
       }
       if (pickup.reserved && (this.mood === "ancient" || pickup.shotgunSignal)) {

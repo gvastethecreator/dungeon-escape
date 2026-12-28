@@ -17,7 +17,7 @@ export class SunRemains {
     THREE.DynamicDrawUsage,
   );
   private readonly uv = new THREE.BufferAttribute(new Float32Array(count * 4), 2);
-  private readonly melt = new Float32Array(count);
+  private readonly melt = new Float32Array(stride);
   private readonly grain = new Float32Array(count);
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private captured = false;
@@ -28,23 +28,25 @@ export class SunRemains {
     g.setAttribute("uv", this.uv);
     g.setAttribute("color", this.tint);
     const faces: number[] = [];
+    // Adjacent columns give way at different times, but rows in each
+    // column stay ordered until the last visible fragment is consumed.
+    for (let x = 0; x <= n; x++)
+      this.melt[x] = 0.5 + 0.31 * Math.sin(x * 0.29) + 0.15 * Math.sin(x * 0.46);
     for (let i = 0; i < count; i++) {
       const x = i % stride,
         y = Math.floor(i / stride);
-      this.melt[i] =
-        0.5 +
-        0.23 * Math.sin(x * 0.49 + 0.5 * Math.cos(y * 0.33)) +
-        0.16 * Math.sin(x * 0.78 + y * 0.15) +
-        0.08 * Math.cos(y * 0.42);
       this.grain[i] =
         0.5 +
         0.24 * Math.sin(x * 1.7 + Math.sin(y * 0.9)) +
         0.16 * Math.sin(x * 0.64 + y * 0.82) +
         0.1 * Math.sin(i * 59);
-      if (x === n || y === n) continue;
-      for (const j of [i + count, i])
-        faces.push(j, j + 1, j + stride, j + 1, j + stride + 1, j + stride);
     }
+    // Draw the entire shadow before the body in this transparent pass.
+    for (const start of [count, 0])
+      for (let j = start; j < start + count - stride; j++) {
+        if (j % stride === n) continue;
+        faces.push(j, j + 1, j + stride, j + 1, j + stride + 1, j + stride);
+      }
     g.setIndex(faces);
     const mat = new THREE.MeshBasicMaterial({
       map: atlas ?? null,
@@ -76,31 +78,30 @@ export class SunRemains {
   }
 
   update(t: number, opacity: number, lamp: THREE.Vector3, origin: THREE.Vector3) {
-    this.mesh.visible = this.captured && t >= 0 && t < 1.48;
+    this.mesh.visible = this.captured && t >= 0 && t < 1.02;
     if (!this.mesh.visible) return;
     const m = this.pose.elements,
       power = 1 - ease(t, 0.01, 0.16);
-    const fall = ease(t, 0.19, 0.96),
-      cool = ease(t, 0.56, 1.36);
+    const fall = ease(t, 0.18, 0.93);
+    const shrink = 1 - 0.17 * fall;
     for (let i = 0; i < count; i++) {
       const x = (i % stride) / n - 0.5,
         v = Math.floor(i / stride) / n,
         g = this.grain[i]!,
-        channel = this.melt[i]!;
-      // Hot channels buckle first. Material flows downhill, then fans out on impact.
+        channel = this.melt[i % stride]!;
       const front = t * 1.65 + v * 0.45 + g * 0.33 - 0.55;
       const burn = ease(front, -0.11, 0.11);
+      const flow = ease(t, 0.19 + channel * 0.09, 0.78 + channel * 0.16);
       const heat =
-        (1 - Math.min(1, Math.abs(front) * 6)) ** 2 + ease(g, 0.56, 0.87) * burn * (1 - cool);
-      const flow = ease(t, 0.12 + channel * 0.14, 0.87 + channel * 0.14);
-      const width = (1 + fall * (1.2 - v)) * (x + 0.075 * flow * (channel - 0.5));
-      const y0 = Math.max(0.015, m[13] + (v - 0.5) * m[5] + x * m[1]);
-      const y = Math.max(0.02, y0 * (1 - flow) + flow * (0.032 + channel * 0.044) * (1 - cool));
-      const depth = flow * ((channel - 0.5) * 0.22 + 0.74 * (v - 0.4));
-      const px = m[0] * width + m[8] * depth,
-        pz = m[2] * width + m[10] * depth;
+        (1 - Math.min(1, Math.abs(front) * 6)) ** 2 +
+        ease(g, 0.52 + flow * 0.26, 0.88) * burn * (1 - flow * 0.86);
+      const y0 = m[13] + (v - 0.5) * m[5] + x * m[1];
+      const y = 0.018 + Math.max(0, y0 - 0.018) * (1 - flow);
+      const px = m[0] * x * shrink,
+        pz = m[2] * x * shrink;
       this.vertices.setXYZ(i, px, y, pz);
-      const lump = opacity * (1 - ease(t, 0.87 + g * 0.32, 1.48));
+      // Erode the crust in patches before it can flatten into a stripe.
+      const lump = opacity * (1 - ease(flow, 0.18 + g * 0.56, 0.45 + g * 0.52));
       const coal = 0.045 + (1 - burn) * 1.32;
       this.tint.setXYZW(
         i,
@@ -109,14 +110,15 @@ export class SunRemains {
         coal + power * 0.85 + heat * 0.27,
         lump,
       );
-      const projection = Math.min(1.75, y / Math.max(0.25, lamp.y - origin.y - y));
+      // Keep a directional cast even as the light sinks towards the coals.
+      const projection = y / Math.max(1.24, lamp.y - origin.y - 0.66 * y);
       this.vertices.setXYZ(
         count + i,
-        px + (px + origin.x - lamp.x) * projection,
+        px + (origin.x - lamp.x + 0.33 * px) * projection,
         0.031,
-        pz + (pz + origin.z - lamp.z) * projection,
+        pz + (origin.z - lamp.z + 0.33 * pz) * projection,
       );
-      this.tint.setXYZW(count + i, 0, 0, 0, lump * (0.65 - 0.34 * fall));
+      this.tint.setXYZW(count + i, 0, 0, 0, lump * (0.83 - 0.35 * fall));
     }
     this.vertices.needsUpdate = this.tint.needsUpdate = true;
   }

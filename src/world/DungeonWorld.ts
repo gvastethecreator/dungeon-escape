@@ -1481,6 +1481,7 @@ export class DungeonWorld {
     const pickupMotionFrame = this.pickupMotionFrame;
     if (activeFloorRuntime) {
       for (const pickup of activeFloorRuntime.pickups) {
+        if (pickup.collected && pickup.luminousWardSignal) pickup.collectTime += delta;
         if (pickup.collected || !pickup.available || pickup.reserved) continue;
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (

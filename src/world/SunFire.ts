@@ -3,10 +3,31 @@ import * as THREE from "three";
 const ease = THREE.MathUtils.smoothstep;
 const tau = Math.PI * 2;
 const noise = (i: number) => 0.5 + 0.5 * Math.sin(i * 61.12 + Math.cos(i * 23.35) * 7);
-const strands = 32,
+const strands = 19,
   levels = 9,
-  sides = 5,
-  ashes = 174;
+  sides = 16,
+  ashes = 174,
+  coals = 104,
+  coalStart = ashes * 4,
+  coalSides = 7,
+  coalStride = coalSides + 2,
+  sparkIndices = ashes * 12;
+const radialX = Float32Array.from({ length: sides }, (_, i) => Math.cos((tau * i) / sides));
+const radialZ = Float32Array.from({ length: sides }, (_, i) => Math.sin((tau * i) / sides));
+
+// Shape and fissures are fixed for the lifetime of a coal.
+const facets = Array.from({ length: coals * coalSides }, (_, j) => {
+  const i = Math.floor(j / coalSides);
+  const a = i + (tau * (j % coalSides)) / coalSides;
+  const roughness = noise(coalStart + i * coalStride + 2 + (j % coalSides));
+  const d = 0.62 + 0.59 * roughness;
+  return {
+    x: d * Math.cos(a),
+    y: 0.2 + roughness * 0.43,
+    z: d * Math.sin(a),
+    heat: 0.016 + (1 - roughness) ** 4,
+  };
+});
 
 function fire(count: number) {
   const g = new THREE.BufferGeometry();
@@ -32,7 +53,7 @@ function fire(count: number) {
 
 export class SunFire {
   readonly rays = fire(strands * levels * sides);
-  readonly ash = fire(ashes * 4);
+  readonly ash = fire(coalStart + coals * coalStride);
   constructor() {
     this.ash.material.blending = THREE.NormalBlending;
     const indices: number[] = [];
@@ -46,8 +67,16 @@ export class SunFire {
     this.rays.geometry.setIndex(indices);
     this.rays.name = "Sun seal";
     indices.length = 0;
-    for (let i = 0; i < ashes * 4; i += 4)
+    for (let i = 0; i < coalStart; i += 4)
       indices.push(i, i + 1, i + 2, i, i + 2, i + 3, i, i + 3, i + 1, i + 1, i + 3, i + 2);
+    for (let i = 0; i < coals; i++) {
+      const base = coalStart + i * coalStride;
+      for (let k = 0; k < coalSides; k++) {
+        const j = base + 2 + k,
+          next = base + 2 + ((k + 1) % coalSides);
+        indices.push(base, j, next, base + 1, next, j);
+      }
+    }
     this.ash.geometry.setIndex(indices);
   }
 
@@ -55,6 +84,7 @@ export class SunFire {
     t: number,
     height: number,
     body: number,
+    camera: THREE.Vector3,
     flash: number,
     light: THREE.Vector3,
     origin: THREE.Vector3,
@@ -67,19 +97,21 @@ export class SunFire {
     const drop = reduced ? 1 : ease(t, -0.29, 0.014),
       release = ease(t, 0.065, 0.5);
     const angle = time * 4;
+    const eyeHeight = (camera.y - origin.y) / height;
+    const projectedX = camera.x - origin.x - (light.x - origin.x) * eyeHeight;
+    const projectedZ = camera.z - origin.z - (light.z - origin.z) * eyeHeight;
     this.rays.visible = t < 0.72;
     this.rays.material.opacity = opacity * (reduced ? 0.19 : 1) * (1 - ease(t, 0.09, 0.72));
-    // Only the nine layers of the core linger after the outer rays fade.
-    const active = !reduced && t > 0.54 ? 9 : strands;
+    const active = !reduced && t > 0.54 ? 3 : strands;
     this.rays.geometry.setDrawRange(0, active * sides * (levels - 1) * 6);
     if (this.rays.visible)
       for (let i = 0; i < active; i++) {
         const u = noise(i + 8),
           a = i * 2.39996 + angle * 0.53;
-        const core = i < 9;
-        const halo = (i + 1) / 9;
+        const core = i < 3;
         const widthScale = noise(i);
-        const energy = core ? 0.009 + 0.56 * (1 - halo) ** 5 : 0.018 + 0.23 * noise(i + 65) ** 5;
+        const energy =
+          i === 0 ? 3.6 : i === 1 ? 0.65 : i === 2 ? 0.108 : 0.04 + 0.36 * noise(i + 65) ** 5;
         const delay = core ? 0 : 0.15 * u;
         const on = reduced ? 1 : ease(t, -0.32 + delay, 0.02);
         const part = reduced
@@ -91,7 +123,7 @@ export class SunFire {
           let theta = a + 0.2 * Math.sin(h * 5 + time * 5 + i);
           let r = core ? 0 : (0.055 + u * u * 0.97) * (0.4 + 0.6 * h + release * 0.54);
           const width = core
-            ? 0.011 + halo * halo * (0.32 + flash * 0.6) * (0.62 + 0.65 * h)
+            ? (i === 0 ? 0.056 : i === 1 ? 0.23 : 0.75) * (0.53 + flash * 0.72) * (0.76 + 0.65 * h)
             : 0.003 + widthScale * 0.009;
           if (!core) {
             theta += Math.sin(h * 4.7 + i) * 0.14;
@@ -110,12 +142,20 @@ export class SunFire {
             dz = (light.z - origin.z) * h;
           const x = dx + r * Math.cos(theta),
             z = dz + r * Math.sin(theta);
-          const hot = i % 5 === 2;
+          // Project the eye along the shaft onto this cross-section. Fade
+          // through the tangent to zero so the outer wall never draws a seam.
+          const eyeX = projectedX - bend,
+            eyeZ = projectedZ;
+          const inverse = 1 / Math.max(0.01, Math.hypot(eyeX, eyeZ) - width);
+          const output = intensity * (0.58 + 0.42 * h) * ease(h, 0, 0.23);
+          const hot = !core && i % 5 === 2;
           for (let k = 0; k < sides; k++) {
             const l = (i * levels + j) * sides + k;
-            const q = (tau * k) / sides + theta;
-            p.setXYZ(l, x + width * Math.cos(q), h * height, z + width * Math.sin(q));
-            const e = intensity * (0.58 + 0.42 * h);
+            const nx = radialX[k]!,
+              nz = radialZ[k]!;
+            p.setXYZ(l, x + width * nx, h * height, z + width * nz);
+            const facing = Math.max(0, (eyeX * nx + eyeZ * nz - width) * inverse);
+            const e = output * facing * facing * (core ? facing * facing : 0.48);
             c.setXYZ(
               l,
               e * 1.61,
@@ -126,12 +166,44 @@ export class SunFire {
         }
       }
     p.needsUpdate = c.needsUpdate = true;
-    this.ash.visible = !reduced && t > -0.22;
+    this.ash.visible = t > (reduced ? 0.32 : -0.22);
     if (!this.ash.visible) return;
     const pos = this.ash.geometry.getAttribute("position"),
       tint = this.ash.geometry.getAttribute("color");
     this.ash.material.opacity = opacity * (1 - ease(t, 0.98, 1.79));
-    for (let i = 0; i < ashes; i++) {
+    // Fractured clinker falls within the footprint. Each chunk lands once
+    // and darkens in place, independently of the outward shower of sparks.
+    const start = reduced ? ashes : 0;
+    const first = reduced ? sparkIndices : 0;
+    this.ash.geometry.setDrawRange(first, t < 0.32 ? sparkIndices : Infinity);
+    if (t >= 0.32) {
+      const span = Math.min(0.45, body * 0.34);
+      for (let i = 0; i < coals; i++) {
+        const j = coalStart + i * coalStride;
+        const u = noise(i + 49),
+          v = noise(i + 184);
+        const age = t - 0.32 - 0.37 * u;
+        const cool = ease(age, 0.06, 0.46 + 0.58 * v);
+        const size = (0.011 + 0.052 * noise(i + 93) ** 2) * ease(age, 0, 0.08) * (1 - cool * 0.94);
+        const r = span * (0.12 + 0.88 * noise(i + 902));
+        const x = r * Math.cos(i * 2.4),
+          z = r * Math.sin(i * 2.4);
+        const y = 0.012 + (reduced ? 0 : (1 - ease(age, 0, 0.21)) * (0.025 + u * 0.12));
+        const e = (1 - cool) ** 2 * (0.2 + 3.8 * noise(i + 27));
+        pos.setXYZ(j, x, y, z);
+        pos.setXYZ(j + 1, x + size * (u - 0.5), y + size * (0.66 + v), z);
+        tint.setXYZ(j, e * 0.5, e * 0.038, 0.002);
+        tint.setXYZ(j + 1, e * 0.018, 0.006 * e, 0.004 * e);
+        for (let k = 0; k < coalSides; k++) {
+          const l = j + 2 + k;
+          const f = facets[i * coalSides + k]!;
+          pos.setXYZ(l, x + size * f.x, y + size * f.y, z + size * f.z);
+          const glow = e * f.heat;
+          tint.setXYZ(l, glow, 0.18 * glow * Math.sqrt(glow), 0.006 * glow);
+        }
+      }
+    }
+    for (let i = start; i < ashes; i++) {
       const u = noise(i),
         v = noise(i + 48),
         a = i * 2.399963 + Math.sin(t * 4 + i) * 0.18;
