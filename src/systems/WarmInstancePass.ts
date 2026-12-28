@@ -75,18 +75,23 @@ export async function warmWebGlMaterials(
     for (let i = start; i < end; i++) visit(objects[i]!);
   };
   const materials = new Set<THREE.Material>();
+  // compileAsync submits synchronously, then polls KHR_parallel_shader_compile.
+  // Overlap a bounded number of polls without sending the whole room at once.
+  const pending: Promise<unknown>[] = [];
   let slice = performance.now();
   while (end < objects.length && load.current()) {
-    while (end < objects.length && materials.size < 16) {
+    while (end < objects.length && materials.size < 8) {
       const { material } = objects[end++]!;
       if (Array.isArray(material)) for (const m of material) materials.add(m);
       else materials.add(material);
     }
-    await compile(group, camera, scene);
+    pending.push(compile(group, camera, scene));
     start = end;
     materials.clear();
-    if (performance.now() - slice >= 8 && end < objects.length) {
-      await load.nextFrame();
+    if (pending.length === 4 || performance.now() - slice >= 5 || end === objects.length) {
+      await Promise.all(pending);
+      pending.length = 0;
+      if (performance.now() - slice >= 5 && end < objects.length) await load.nextFrame();
       slice = performance.now();
     }
   }

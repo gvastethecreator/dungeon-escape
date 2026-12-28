@@ -386,6 +386,7 @@ const world = new DungeonWorld(scene, {
   wallHeight: WORLD_WALL_HEIGHT,
   textureRegistry,
 });
+if (shellDescent()) await yieldMapLoadFrame();
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
 // Ceiling debris shares WorldMetrics with the architecture stack.
@@ -418,6 +419,7 @@ const compositeReady =
 // Queue the neutral environment before constructing the map. LightingRig
 // applies the biome intensity when the mood arrives, regardless of order.
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
+if (shellDescent()) await yieldMapLoadFrame();
 const itemBreaks = new ItemBreaks(audio);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -648,6 +650,7 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
+if (shellDescent()) await yieldMapLoadFrame();
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
   onSelectSpawn: selectEditorSpawn,
 });
@@ -1101,6 +1104,7 @@ const runIntroDirector = new RunIntroDirector({
     } else {
       const mood = resolveSceneLoaderMoodId();
       const restore = trace && introRestores.get(trace);
+      runHasStarted = false;
       arrival.begin(mood, !!restore);
       // Retire any veil left over from a previous session.
       if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
@@ -1195,11 +1199,16 @@ const runIntroDirector = new RunIntroDirector({
     }
     if (signal.aborted) return;
     delete elements.shell.dataset.runIntroInputGate;
+    playInput.finishRebuild();
     setActiveBiomeMusic();
     const { quest } = playRuntime.state();
     if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
     controller.setEnabled(inputEnabled);
+    if (!runHasStarted) {
+      runHasStarted = true;
+      localRunSave.schedule(0);
+    }
     const trace = activeRunIntroTrace;
     if (inputEnabled && trace && trace === rendererWarmupTrace) {
       markDungeonLoadInputReady(trace);
@@ -2479,9 +2488,11 @@ async function activateDungeon(
   });
   startRendererWarmup(warmupSequence, message, trace);
   if (persistBuild) {
-    runHasStarted = true;
     domainBridge.syncSession(playRuntime.snapshot());
-    localRunSave.schedule(0);
+    if (!arrival.active) {
+      runHasStarted = true;
+      localRunSave.schedule(0);
+    }
   }
   return getRuntimeState();
 }
@@ -3405,7 +3416,7 @@ const playInput = bindPlayInput({
       return engineMode;
     },
     get rebuilding() {
-      return mapRebuildPending && !walk.active;
+      return (mapRebuildPending && !walk.active) || elements.shell.dataset.runIntroInputGate === "true";
     },
     get playable() {
       return walk.active ? !pause.open : canEnablePlayController();
