@@ -47,7 +47,7 @@ describe("new-game corridor", () => {
       new URL("../src/game/RunIntroDirector.ts", import.meta.url),
     ).text();
     expect(source).toContain("const runIntroDirector = new RunIntroDirector");
-    expect(source).toContain("return runIntroDirector.start");
+    expect(source).toMatch(/return runIntroDirector\s*\.start\(request\)/);
     expect(source).toContain('startPlayWithSeed(entry.seed, { runSource: "campaign" })');
     expect(source).not.toContain("runIntroToken");
     expect(source).not.toContain("buildPlayWorldForIntro");
@@ -72,7 +72,7 @@ describe("new-game corridor", () => {
     expect(copy).toContain("pleaseWait:");
     expect(copy).toContain("preparingDungeon:");
     expect(copy).toContain("restoringDungeon:");
-    expect(copy).toContain("openingUndercroft:");
+    expect(copy).not.toContain("openingUndercroft:");
     expect(copy).not.toContain("drawingMap:");
     expect(copy).toContain("enteringDungeon:");
   });

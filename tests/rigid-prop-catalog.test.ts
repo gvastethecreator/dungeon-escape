@@ -585,12 +585,13 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|39",
   ],
   doors: 22,
-  objectOccupied: 195,
+  // Includes the permanent heart and the updated ammunition placements.
+  objectOccupied: 198,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-6abb4e1b",
-  fingerprint: "fnv1a-b65b53d0",
+  reservationsFingerprint: "fnv1a-db9276f4",
+  fingerprint: "fnv1a-157c23b5",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

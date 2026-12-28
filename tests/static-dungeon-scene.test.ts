@@ -479,7 +479,10 @@ describe("StaticDungeonScene", () => {
         expect(size.z).toBeGreaterThan(2.36);
         expect(size.z).toBeLessThan(2.4);
       });
-      const resolveRewards = handles.pickups.filter((pickup) => pickup.kind === "resolve");
+      // The permanent heart and the flasks share a heal action, not a model.
+      const resolveRewards = handles.pickups.filter(
+        (pickup) => pickup.kind === "resolve" && !pickup.abandonedHeart,
+      );
       expect(resolveRewards.length).toBeGreaterThan(1);
       const chestRewards = new Set(handles.chests.map((chest) => chest.reward));
       for (const chest of handles.chests) {

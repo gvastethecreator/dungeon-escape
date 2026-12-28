@@ -54,10 +54,11 @@ describe("frame gap profiler", () => {
     const frameSource = source.slice(frameStart, frameEnd);
     expect(frameSource).toContain("const rawFrameGapMs = now - lastFrameMs;");
     expect(frameSource).toContain(
-      "const frameDelta = Math.min(Math.max(0, rawFrameGapMs / 1000), 0.05);",
+      "const seconds = tools?.used ? tools.tick(rawFrameGapMs) : rawFrameGapMs / 1000;",
     );
+    expect(frameSource).toContain("const frameDelta = Math.min(Math.max(0, seconds), 0.05);");
     expect(frameSource).toContain(
-      "const pauseTime = playView.feedback.consumeStop(frameDelta, REDUCED_MOTION_QUERY.matches);",
+      "const pauseTime = playView.feedback.consumeStop(frameDelta, motionPreference.matches);",
     );
     const feedback = new ActionFeedback();
     feedback.stop(0.068);
