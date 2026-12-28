@@ -50,9 +50,21 @@ interface Bookmark {
   seed: string;
   floor: number;
   pose: ControllerPose;
+  body: ControllerPose;
   flight: Flight;
   params: DungeonParams;
 }
+function parsePose(value: string | null): ControllerPose | undefined {
+  const fields = value?.split(",").map(Number);
+  if (fields?.length !== 5 || !fields.every(Number.isFinite)) return;
+  const [x, y, z, yaw, pitch] = fields;
+  return { x, y, z, yaw, pitch };
+}
+
+function encodePose({ x, y, z, yaw, pitch }: ControllerPose) {
+  return [x, y, z, yaw, pitch].join(",");
+}
+
 declare global {
   interface Window {
     __dungeon?: ReturnType<PlayTools["commands"]>;
@@ -156,13 +168,14 @@ export class PlayTools {
       }
       void this.go(map, params.get("seed") || "sundial", Number(params.get("floor") || 0), layout)
         .then(async () => {
-          const pose = params.get("pose")?.split(",").map(Number);
-          if (pose?.length === 5 && pose.every(Number.isFinite)) {
-            const [x, y, z, yaw, pitch] = pose;
-            const mode = params.get("flight");
-            if (mode === "fly" || mode === "free") this.sandbox.mode(mode);
-            this.place({ x, y, z, yaw, pitch });
-          }
+          const pose = parsePose(params.get("pose"));
+          const mode = params.get("flight");
+          if (pose)
+            this.restoreView(
+              mode === "fly" || mode === "free" ? mode : "walk",
+              pose,
+              parsePose(params.get("body")),
+            );
           const api = window.__dungeon!;
           if (params.get("panel") === "1") api.panel();
           for (const flag of ["invincible", "freeze", "ignore"] as const)
@@ -176,7 +189,6 @@ export class PlayTools {
           const target = params.get("jump");
           if (target && ["gate", "heart", "room", "key", "chest"].includes(target))
             api.jump(target as Target, Number(params.get("index") ?? 0));
-          const mode = params.get("flight");
           if (mode === "fly" || mode === "free") api.flight(mode);
           const spawn = params.get("spawn");
           if (spawn)
@@ -232,6 +244,7 @@ export class PlayTools {
       floor: d?.floor?.index ?? 0,
       flight: this.sandbox.flight,
       params: { ...this.p.params() },
+      body: { ...position, yaw, pitch },
       pose: this.sandbox.view ? { ...this.sandbox.view } : { ...position, yaw, pitch },
     };
   }
@@ -260,6 +273,13 @@ export class PlayTools {
         this.p.audio.setPaused(this.paused);
       }
     }
+  }
+  private restoreView(mode: Flight, pose: ControllerPose, body?: ControllerPose) {
+    // Entering free camera captures the place to return to when walking again.
+    this.sandbox.mode("walk");
+    if (mode === "free" && body) this.place(body);
+    this.sandbox.mode(mode);
+    this.place(pose);
   }
   private place(pose: ControllerPose) {
     this.used = true;
@@ -318,20 +338,16 @@ export class PlayTools {
     throw Error("× XYZ");
   }
   private link() {
-    const {
-      map,
-      seed,
-      floor,
-      pose: { x, y, z, yaw, pitch },
-    } = this.current();
+    const { map, seed, floor, pose, body, flight } = this.current();
     const url = new URL(location.pathname, location.origin);
     url.search = new URLSearchParams({
       tools: map,
-      flight: this.sandbox.flight,
+      flight,
       layout: JSON.stringify(this.p.params()),
       seed,
       floor: String(floor),
-      pose: [x, y, z, yaw, pitch].join(","),
+      pose: encodePose(pose),
+      ...(flight === "free" ? { body: encodePose(body) } : {}),
       renderer: new URLSearchParams(location.search).get("renderer") ?? "webgl2",
     }).toString();
     return url.href;
@@ -395,8 +411,7 @@ export class PlayTools {
           JSON.stringify(a.params) !== JSON.stringify(b.params)
         )
           await this.go(b.map, b.seed, b.floor, b.params);
-        this.sandbox.mode(b.flight);
-        this.place(b.pose);
+        this.restoreView(b.flight, b.pose, b.body);
       },
       link: () => this.link(),
       pause: (on = true) => {
@@ -453,8 +468,7 @@ export class PlayTools {
           p.playRuntime.restore(run);
           Object.assign(p.world.powers, powers);
           p.sync();
-          sandbox.mode(b.flight);
-          this.place(b.pose);
+          this.restoreView(b.flight, b.pose, b.body);
         });
       },
       kill: () => {

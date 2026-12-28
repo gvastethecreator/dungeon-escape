@@ -1,6 +1,6 @@
 # F1 play tools
 
-Press F1 on the title screen or during a run. Type to filter, press Enter for a match, use Tab or Shift+Tab to move, and press F1 or Escape to close. During play both gamepad triggers together toggle the tools. Use the D-pad, A and B. Opening releases the pointer. Closing by keyboard or mouse requests it back only if it was captured before opening. Click the scene to resume if the browser declines.
+Press F1 on the title screen or during a run. Type to filter without accents, press Enter for the closest match (exact names first, including Pause and Resume), use Tab or Shift+Tab to move, and press F1 or Escape to close. During play both gamepad triggers together toggle the tools. Use the D-pad, A and B. Opening releases the pointer. Closing by keyboard or mouse requests it back only if it was captured before opening. Click the scene to resume if the browser declines.
 
 The simulation continues unless you choose Pause. Step advances one 1/60 s tick. Free camera leaves the body in place. Fly moves the body. Use movement and look controls, jump to climb, slide to descend and run to accelerate. Switch off to walk again.
 
@@ -35,4 +35,4 @@ await d.back();
 
 `/?tools=ancient&seed=sundial&floor=0&panel=1&invincible=1&jump=chest&index=0&give=shotgun&spawn=imp&count=2&distance=4`
 
-Indices start at zero. Copy link preserves generation parameters, renderer and `pose=x,y,z,yaw,pitch` in world units and radians. Links and bookmarks store the viewpoint, excluding encounter history and inventory. Optional parameters include `flight`, `speed`, `hp`, `keys`, `torch`, `shells`, `freeze`, `ignore`, `pause`, `slow`, `effect` and any view switch. Use 1 or 0 for switches.
+Indices start at zero. Copy link preserves generation parameters, renderer and `pose=x,y,z,yaw,pitch` in world units and radians. In free camera, links and bookmarks also store the player’s `body` in the same format. Return to walking to resume there. Encounter history and inventory are excluded. Optional parameters include `flight`, `speed`, `hp`, `keys`, `torch`, `shells`, `freeze`, `ignore`, `pause`, `slow`, `effect` and any view switch. Use 1 or 0 for switches.
