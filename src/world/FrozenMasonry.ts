@@ -5,11 +5,10 @@ import type { ColdVault } from "./ColdVault";
 
 // A broken ridge across a bed joint. Roll it down to form the toe of a
 // drift, or invert it under the cornice. Both ends sink into the stone.
-function ridge(phase: number) {
+function ridge(phase: number, steps: number) {
   const xyz: number[] = [],
     uv: number[] = [],
     indices: number[] = [];
-  const steps = 21;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const wave = Math.sin(i * 2.79 + phase + 0.75 * Math.sin(i * 1.34));
@@ -87,7 +86,10 @@ export function frozenMasonry(v: ColdVault) {
   const stone = ashlar();
   // Centres of the six exposed mortar lines in the Frost wall texture.
   const courses = [0.69, 1.34, 1.96, 2.59, 3.22, 3.88];
-  const crust = [ridge(0), ridge(2), ridge(4)];
+  // Most strips are only a few pixels tall. Save the denser edge for
+  // snow that projects across the floor or hangs from the ceiling.
+  const crust = [0, 2, 4].map((phase) => ridge(phase, 7));
+  const drift = [0, 2, 4].map((phase) => ridge(phase, 13));
   function pier(x: number) {
     // Set the shaft into the wall. Even the projecting plinth stays
     // inside the collision margin along narrow passages.
@@ -110,7 +112,7 @@ export function frozenMasonry(v: ColdVault) {
     v.piece(crust[1]!, 0x96b9c9, x, height - 0.36, 0.18, 0.83, 0.096, 0.06, Math.PI);
     v.piece(crust[0]!, 0xeafaff, x, 0.56, 0.21, 0.95, 0.11, 0.072);
     v.piece(crust[2]!, 0xd9f6ff, x, 0.91, 0.168, 0.84, 0.086, 0.058);
-    v.piece(crust[1]!, 0xd1ecff, x, 0.008, 0.195, 1.19, 0.22, 0.69);
+    v.piece(drift[1]!, 0xd1ecff, x, 0.008, 0.195, 1.19, 0.22, 0.69);
   }
   // The gate stands free of the grid. Catch ice on the three
   // projecting bands of each jamb, outside the seal and clear opening.
@@ -118,7 +120,7 @@ export function frozenMasonry(v: ColdVault) {
   v.at(gate.x, gate.z, gateApproach(d).yaw);
   for (const side of [-1, 1]) {
     const x = 1.53 * side;
-    v.piece(crust[0]!, 0xbbdced, x, 0.007, 0.623, 1.02, 0.26, 0.53);
+    v.piece(drift[0]!, 0xbbdced, x, 0.007, 0.623, 1.02, 0.26, 0.53);
     for (const [i, y] of [0.54, 2.03, 3.65].entries())
       v.piece(crust[i]!, 0xa5cada, x, y, 0.61, 0.9, 0.093, 0.124);
   }
@@ -170,8 +172,8 @@ export function frozenMasonry(v: ColdVault) {
             -Math.PI / 2,
           );
         }
-        v.piece(crust[phase % 3]!, 0xcdecff, 0, 0.005, 0, tile, 0.15, 0.64);
-        v.piece(crust[(phase + 1) % 3]!, 0xb8dfff, 0, height - 0.02, 0, tile, 0.27, 0.18, Math.PI);
+        v.piece(drift[phase % 3]!, 0xcdecff, 0, 0.005, 0, tile, 0.15, 0.64);
+        v.piece(drift[(phase + 1) % 3]!, 0xb8dfff, 0, height - 0.02, 0, tile, 0.27, 0.18, Math.PI);
 
         for (let i = 0; i < courses.length; i++) {
           const a = phase + i * 2.39;
@@ -190,5 +192,5 @@ export function frozenMasonry(v: ColdVault) {
         v.finish();
       }
     }
-  for (const g of [...crust, stone]) g.dispose();
+  for (const g of [...crust, ...drift, stone]) g.dispose();
 }
