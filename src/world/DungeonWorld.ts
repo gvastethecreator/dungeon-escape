@@ -2039,15 +2039,24 @@ export class DungeonWorld {
     return isCullBrandOn(this.powers);
   }
 
-  footfall(eye: THREE.Vector3, yaw: number, floor: string, phase: number, force: number) {
+  footfall(
+    eye: THREE.Vector3,
+    yaw: number,
+    floor: string,
+    phase: number,
+    force: number,
+    from: THREE.Vector3,
+  ) {
     if (!this.reducedMotion)
       this.shotgunBlastVfx?.footfall(
         eye,
         yaw,
         floor,
-        Math.floor(phase / Math.PI) % 2 ? -1 : 1,
+        // RunnerLegs uses local X with its root turned half a turn from the camera.
+        Math.floor(phase / Math.PI) % 2 ? 1 : -1,
         this.activeEnemyRuntime?.floorSlabY ?? 0,
         force,
+        from,
       );
   }
 

@@ -467,7 +467,15 @@ export class ShotgunBlastVfx {
   }
 
   /** Throw grit out from the planted toe. Reuse the prepared dust and chip batches. */
-  footfall(eye: Point, yaw: number, floor: string, side: number, slab: number, force: number) {
+  footfall(
+    eye: Point,
+    yaw: number,
+    floor: string,
+    side: number,
+    slab: number,
+    force: number,
+    from: Point,
+  ) {
     const x = Math.cos(yaw),
       z = -Math.sin(yaw);
     const wet = floor === "water";
@@ -479,10 +487,13 @@ export class ShotgunBlastVfx {
           : floor === "metal"
             ? 0xbda490
             : 0xc7a681;
+    const dx = eye.x - from.x;
+    const dz = eye.z - from.z;
+    const step = 0.29 / Math.max(0.001, Math.hypot(dx, dz));
     position.set(
-      eye.x + side * x * 0.18 + z * 0.29,
+      eye.x + side * x * 0.18 + dx * step,
       slab + 0.06,
-      eye.z + side * z * 0.18 - x * 0.29,
+      eye.z + side * z * 0.18 + dz * step,
     );
     if (!wet) {
       normal.set(x * side * 0.9 + z * 0.7, 0.5, z * side * 0.9 - x * 0.7);

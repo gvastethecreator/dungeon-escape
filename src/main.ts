@@ -4298,7 +4298,14 @@ function frame(now: number): void {
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) {
       audio.play("land");
-      world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, 1.55);
+      world.footfall(
+        playerPosition,
+        player.lookYaw,
+        slideFloor,
+        player.stridePhase,
+        1.55,
+        movementOrigin,
+      );
     }
   }
   if (simulationActive && result.footstep && !result.landed) {
@@ -4312,7 +4319,14 @@ function frame(now: number): void {
             : 1;
     playView.feedback.footstep(weight);
     audio.playFootstep(slideFloor, weight);
-    world.footfall(playerPosition, player.lookYaw, slideFloor, player.stridePhase, weight);
+    world.footfall(
+      playerPosition,
+      player.lookYaw,
+      slideFloor,
+      player.stridePhase,
+      weight,
+      movementOrigin,
+    );
   }
   const crossing = walk.active;
   const alive = playRuntime.state().runMode === "playing";
