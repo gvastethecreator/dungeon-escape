@@ -1,3 +1,5 @@
+import type { GateRhythm } from "../world/GateRhythm";
+import { GateVoice } from "./GateVoice";
 /** Asset-backed dungeon mix. Sources live in public/assets/audio/dungeon. */
 
 import { PlayerLines, shotgunLines, phoenixLines, mapLines, type Moment } from "./PlayerLines";
@@ -361,6 +363,44 @@ export class GameAudio {
       this.rescueTone(at + 0.16, 361, 87, 0.56, 0.37);
       this.rescueTone(at + 0.16, 1620, 1040, 0.13, 0.25);
     }
+  }
+
+  private readonly gateVoice = new GateVoice();
+
+  syncGate(rhythm?: GateRhythm) {
+    const ctx = this.context;
+    const gate = this.frame.gate;
+    if (
+      !rhythm ||
+      !gate ||
+      !ctx ||
+      ctx.state !== "running" ||
+      this.paused ||
+      this.muted ||
+      this.away
+    ) {
+      this.gateVoice.stop();
+      return;
+    }
+    if (!rhythm.close && !rhythm.beat) return this.gateVoice.stop();
+    // Distance alone includes creatures behind masonry. Save the deep
+    // attenuation for a warning, shot or spoken player line.
+    let duck = !!(this.speaking || this.blastUntil);
+    if (!duck)
+      for (const source of this.voices)
+        if (source.warning) {
+          duck = true;
+          break;
+        }
+    this.gateVoice.update(
+      rhythm,
+      gate,
+      ctx,
+      this.buffers,
+      this.spatialOutput(this.groups.get("voice")!),
+      this.groups.get("sfx")!,
+      duck ? 0.12 : 1 - 0.45 * this.threatIntensity,
+    );
   }
 
   gateStop(position: AudioPosition) {
@@ -1665,6 +1705,7 @@ export class GameAudio {
   }
 
   private clearSoundscape(): void {
+    this.gateVoice.stop();
     this.pendingPlayback.forEach((pending, id) => {
       if (pending.position) this.pendingPlayback.delete(id);
     });

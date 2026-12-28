@@ -1,3 +1,4 @@
+import { gateCurrent } from "./GateCurrent";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -198,7 +199,11 @@ export function createPassage(materials: DungeonMaterials) {
   const coords = stair.getAttribute("position");
   for (let i = 0; i < coords.count; i++) {
     const [depth, height] = profile[Math.floor(i / columns)]!;
-    coords.setXYZ(i, -coords.getX(i), height, -depth);
+    // Keep a narrow, winding spine in the existing paving mesh.
+    const side = (i % columns) - 6;
+    const offset = 0.137 * Math.sin(depth * 4.1) + 0.047 * Math.sin(depth * 13.3);
+    const spine = offset - side * (0.067 + 0.018 * Math.sin(depth * 6));
+    coords.setXYZ(i, Math.abs(side) <= 1 ? spine : -coords.getX(i), height, -depth);
   }
   stair.computeVertexNormals();
   // Match the room shader and the narrower horizontal courses in ResidentShell.
@@ -261,6 +266,28 @@ export function createPassage(materials: DungeonMaterials) {
   surface(mergeGeometries(walls), stone);
   for (const part of walls) part.dispose();
   surface(stair, paving);
+  // The projected passage is a separate space. Carry the same pulse over
+  // its real tread edges, including the risers, instead of drawing through it.
+  const steps = stair.getAttribute("color");
+  const unlit = steps.clone();
+  let entryFlow = 0;
+  function lightSteps(flow: number, power: number) {
+    for (let row = 0; row < profile.length; row++) {
+      const depth = profile[row]![0];
+      if (depth > 9) break;
+      const front =
+        power *
+        (1.95 + 10.5 * gateCurrent(-depth, flow)) *
+        (1 - THREE.MathUtils.smoothstep(depth, 5, 9));
+
+      for (let col = 4; col <= 8; col++) {
+        const i = row * columns + col;
+        const gain = 1 + front * (col === 6 ? 1 : Math.abs(col - 6) === 1 ? 0.17 : 0.04);
+        steps.setXYZ(i, unlit.getX(i) * gain, unlit.getY(i) * gain, unlit.getZ(i) * gain);
+      }
+    }
+    steps.needsUpdate = true;
+  }
   const detail = passageMaterial(surfaceParams, aperture, projection);
   const landing = new THREE.Mesh(gateLanding("ancient", light, true), detail);
   landing.name = "Destination";
@@ -327,6 +354,11 @@ export function createPassage(materials: DungeonMaterials) {
     for (const { mesh, tint } of fittings) mesh.material.color.copy(tint).multiplyScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
+    if (root.visible) {
+      const rhythm = root.parent?.userData.rhythm;
+      const flow = rhythm ? rhythm.flow : entryFlow + clock * 1.14;
+      lightSteps(reduced ? 0 : flow, reduced ? 0.5 : 0.84 + 0.43 * (rhythm?.strength ?? 0));
+    }
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
     for (const { mesh, tint, hot } of fittings) {
@@ -357,6 +389,7 @@ export function createPassage(materials: DungeonMaterials) {
   }
   // The stair travels with the player while the old floor releases its resources.
   function enter(gate: THREE.Group) {
+    entryFlow = gate.userData.rhythm.flow;
     illuminate(1);
     const scene = new THREE.Scene();
     scene.position.copy(gate.position);

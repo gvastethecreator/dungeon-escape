@@ -220,6 +220,7 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { createGateMurmur } from "./ui/GateMurmur";
 import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
 import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
@@ -462,6 +463,7 @@ const compositeReady =
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
 const itemBreaks = new ItemBreaks(audio, () => playView.feedback.impact(0.32, 0.018, -0.65));
+const gateMurmur = createGateMurmur(elements.playHud);
 const reloadHint = createReloadHint(elements.shotgunStatus);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -4442,6 +4444,9 @@ function frame(now: number): void {
   }
   world.setMirrorReflection(reflected);
   syncSoundscape(now, delta, simulationActive, reflected);
+  const rhythm = simulationActive && !crossing ? world.gateRhythm : undefined;
+  audio.syncGate(rhythm);
+  gateMurmur(rhythm);
   audio.syncPlayerLines(
     (inWorld || (crossing && !pause.open)) &&
       userSettings.playerLines &&

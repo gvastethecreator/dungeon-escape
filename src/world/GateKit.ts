@@ -1,3 +1,4 @@
+import { GateRhythm } from "./GateRhythm";
 import { livingEyes, part } from "./LivingEye";
 import * as THREE from "three";
 import { createPassage } from "./GateTunnel";
@@ -107,6 +108,8 @@ export function createGate(
   root.name = "Descent gate";
   root.add(tunnel.root);
   root.userData.tunnel = tunnel;
+  const rhythm = new GateRhythm();
+  root.userData.rhythm = rhythm;
   stone.push(box(3.84, 4.4, 0.08, 0, 2.2, -1.13), box(2.32, 0.91, 1.4, 0, 3.94, -0.4));
   const arch: THREE.BufferGeometry[] = [];
   // Taper each voussoir around the spring line. Stagger the front faces.
@@ -241,7 +244,7 @@ export function createGate(
   ) => {
     local.copy(head);
     leaf.worldToLocal(local);
-    eye.update(dt, local, torch, calm, t);
+    eye.update(dt, local, torch, calm, t, rhythm.breath);
   };
   leaf.add(grid, seal, locks, bolts, eye.root);
   // Keep the four turning key silhouettes in one dynamic draw.
@@ -400,7 +403,6 @@ export function updateGate(
         Math.max(data.travel + (advance ? dt : 0), data.access * (1 - ease(distance, 3, 12))),
       )
     : data.access;
-  if (dt > 0 && head) data.look(dt, head, torch, calm, t);
   const seated: Float32Array = data.seated;
   let charge = 0;
   let changed = false;
@@ -411,6 +413,8 @@ export function updateGate(
     if (last !== seated[i]) changed = true;
     charge += ease(seated[i]!, 0.58, 1);
   }
+  data.rhythm.advance(dt, distance, Math.floor(charge), data.open, data.charged);
+  if (dt > 0 && head) data.look(dt, head, torch, calm, t);
   if (t === data.travel && !changed) return;
   data.keyCharge = charge;
   data.travel = t;
