@@ -363,6 +363,32 @@ export class LivingGrowth {
       });
       return;
     }
+    if (attached && kind === "vigil") {
+      // A single leaning trunk and a torn curtain of ivy behind the watch.
+      this.roots.branch(wall, [
+        [side * 0.47, -0.18, -0.12, 0.32],
+        [side * 0.69, 0.68, -0.07, 0.25],
+        [side * 0.55, 1.36, -0.01, 0.2],
+        [side * 0.17, 1.94, 0.03, 0.17],
+        [-side * 0.46, 2.48, 0.16, 0.14],
+        [-side * 0.74, height + 0.09, 0.68, 0.24],
+      ]);
+      this.roots.branch(wall, [
+        [side * 0.41, 1.58, 0.035, 0.153],
+        [side * 0.49, 2.28, 0.128, 0.11],
+        [side * 0.26, 2.91, 0.24, 0.094],
+        [side * 0.82, height + 0.14, 0.41, 0.054],
+      ]);
+      for (let i = 0; i < 7; i++) {
+        const twig = new THREE.Matrix4()
+          .makeTranslation(side * (0.17 - i * 0.105), 1.94 + i * 0.09, 0.09 + i * 0.019)
+          .premultiply(wall);
+        this.ivy(twig, 0.36 + 0.144 * i, -side * (0.24 + 0.17 * sin(i * 2.3)));
+      }
+      this.roots.endCell(frame.elements[12], frame.elements[14]);
+      this.skylight(new THREE.Vector3(-side * 0.36, 2.16, 1.25).applyMatrix4(wall), 0.58, 6.4);
+      return;
+    }
     const top = tangle ? 1.78 : shrine ? 2.81 : 2.36;
     if (attached) {
       const trunk = (s: number) => {
