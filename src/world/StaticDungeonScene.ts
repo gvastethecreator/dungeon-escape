@@ -1,4 +1,5 @@
 import { dressFloor } from "./FloorScenes";
+import { mineralCrown } from "./ObsidianVeins";
 import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
 import { coldOpenings } from "./ColdOpenings";
@@ -1814,6 +1815,7 @@ export class StaticDungeonScene {
                       this.textureSink,
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
+          if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,

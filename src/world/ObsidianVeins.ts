@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { projectBoxUvs } from "./ObjectGeometryKit";
+import { getDungeonMaterialVariant } from "./MaterialLibrary";
+import { mergePlaced, projectBoxUvs } from "./ObjectGeometryKit";
 import type { WallBays } from "./WallBays";
 
 // Broken basalt has broad cleavage faces, a narrow glancing edge and
@@ -97,4 +98,30 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
     0.063,
     phase,
   );
+}
+
+// Grow through the broken capital, within its footprint. Bake with the
+// carved shaft so its height, yaw, shadow and collision all agree.
+export function mineralCrown(stone: THREE.MeshStandardMaterial) {
+  const material = getDungeonMaterialVariant(stone, "amethyst-capital", (m) => {
+    m.color.setHex(0x8c76ba);
+    m.roughness = 0.39;
+    m.emissive.setHex(0xbc74ff);
+    m.emissiveIntensity = 0.65;
+    m.emissiveMap = m.map;
+  });
+  const g = mergePlaced([
+    {
+      geometry: blade(0.189, 1.18),
+      position: [-0.077, 2.42, -0.093],
+      rotation: [-0.053, 0.73, 0.094],
+    },
+    { geometry: blade(0.148, 0.86), position: [0.117, 2.46, -0.053], rotation: [0.14, 1.8, -0.31] },
+    { geometry: blade(0.105, 0.72), position: [-0.094, 2.47, 0.129], rotation: [0.33, 0.71, 0.19] },
+    { geometry: blade(0.096, 0.55), position: [0.116, 2.51, 0.153], rotation: [0.36, 2.1, -0.29] },
+    { geometry: blade(0.085, 0.42), position: [-0.23, 2.51, 0.049], rotation: [0.089, 1, 0.31] },
+  ]);
+  const mesh = new THREE.Mesh(g, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
