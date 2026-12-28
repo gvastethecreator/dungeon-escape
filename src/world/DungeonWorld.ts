@@ -472,10 +472,10 @@ export class DungeonWorld {
   }
   setDestination(final: boolean, id: DungeonMood["id"]) {
     if (!this.gateRoot) return;
-    const surfaces = this.assets.getBiomeSurfaces(id);
+    const surfaces = this.assets.getPassageMaps(id);
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
       this.gateRoot.userData.tunnel;
-    tunnel.configure(final, surfaces.wall.albedo, surfaces.floor.albedo, roomLight[id].shaft);
+    tunnel.configure(final, surfaces.wall, surfaces.floor, roomLight[id].shaft);
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }

@@ -206,12 +206,11 @@ function continuousBoards(texture: THREE.Texture) {
   texture.image = canvas;
 }
 
-function loadBiomeLayer(
+function loadAlbedo(
   mood: DungeonMoodId,
   surface: "floor" | "wall" | "ceiling",
   lifecycle: TextureLoadLifecycle,
-): BiomeLayerTextures {
-  const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
+): THREE.Texture {
   const pooled = surface === "floor" && (mood === "sunken" || mood === "fungal");
   const boards = mood === "grim" && surface === "floor" ? continuousBoards : undefined;
   const albedo = pixelTexture(
@@ -238,6 +237,20 @@ function loadBiomeLayer(
       );
     },
   );
+  albedo.anisotropy = 4;
+  albedo.magFilter = THREE.LinearFilter;
+  albedo.userData.stoneRelief = true;
+  return albedo;
+}
+
+function loadBiomeLayer(
+  mood: DungeonMoodId,
+  surface: "floor" | "wall" | "ceiling",
+  lifecycle: TextureLoadLifecycle,
+  albedo: THREE.Texture,
+): BiomeLayerTextures {
+  const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
+  const boards = mood === "grim" && surface === "floor" ? continuousBoards : undefined;
   const normal = compact
     ? null
     : pixelTexture(biomePath(mood, surface, "normal"), false, "none", lifecycle, boards);
@@ -258,7 +271,7 @@ function loadBiomeLayer(
     ? null
     : pixelTexture(biomePath(mood, surface, "depth"), false, "none", lifecycle, boards);
   // Shared sampling: linear mips for all layers reduce light shimmer at tile boundaries.
-  for (const tex of [albedo, normal, rough, depth].filter(
+  for (const tex of [normal, rough, depth].filter(
     (candidate): candidate is THREE.Texture => candidate !== null,
   )) {
     tex.repeat.set(1, 1);
@@ -279,6 +292,10 @@ function loadBiomeLayer(
 export class AssetLibrary {
   /** Lazy biome packs — only the active mood loads PBR stacks (big boot win). */
   private readonly biomeSurfaces = new Map<DungeonMoodId, BiomeSurfaceTextures>();
+  private readonly passageMaps = new Map<
+    DungeonMoodId,
+    { wall: THREE.Texture; floor: THREE.Texture }
+  >();
   private readonly biomeDoors = new Map<DungeonMoodId, BiomeDoorTextures>();
   private readonly ownedTextures = new Set<THREE.Texture>();
   private readonly atlasCache = new Map<string, THREE.Texture>();
@@ -290,16 +307,31 @@ export class AssetLibrary {
     this.loadLifecycle = { active: true, textureSink };
   }
 
+  // A view through the arch needs only these two colour maps. Defer the
+  // remaining ten layers until the player elects to enter that biome.
+  getPassageMaps(mood: DungeonMoodId) {
+    const cached = this.passageMaps.get(mood);
+    if (cached) return cached;
+    const maps = {
+      wall: this.ownTexture(loadAlbedo(mood, "wall", this.loadLifecycle)),
+      floor: this.ownTexture(loadAlbedo(mood, "floor", this.loadLifecycle)),
+    };
+    this.passageMaps.set(mood, maps);
+    return maps;
+  }
+
   getBiomeSurfaces(mood: DungeonMoodId): BiomeSurfaceTextures {
     const cached = this.biomeSurfaces.get(mood);
     if (cached) return cached;
+    const { floor, wall } = this.getPassageMaps(mood);
+    const ceiling = this.ownTexture(loadAlbedo(mood, "ceiling", this.loadLifecycle));
     const pack = {
-      floor: loadBiomeLayer(mood, "floor", this.loadLifecycle),
-      wall: loadBiomeLayer(mood, "wall", this.loadLifecycle),
-      ceiling: loadBiomeLayer(mood, "ceiling", this.loadLifecycle),
+      floor: loadBiomeLayer(mood, "floor", this.loadLifecycle, floor),
+      wall: loadBiomeLayer(mood, "wall", this.loadLifecycle, wall),
+      ceiling: loadBiomeLayer(mood, "ceiling", this.loadLifecycle, ceiling),
     } satisfies BiomeSurfaceTextures;
     for (const layer of Object.values(pack)) {
-      for (const texture of [layer.albedo, layer.normal, layer.rough, layer.depth]) {
+      for (const texture of [layer.normal, layer.rough, layer.depth]) {
         if (texture) this.ownTexture(texture);
       }
     }

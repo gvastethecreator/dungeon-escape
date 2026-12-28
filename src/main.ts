@@ -1580,10 +1580,14 @@ async function uploadVisibleMaps(gl: THREE.WebGLRenderer, current: () => boolean
     }
   });
   if (!maps.size) return;
+  // compileAsync submits all links synchronously. Give that submission its
+  // own frame before the first potentially expensive atlas transfer.
+  await yieldMapLoadFrame();
+  if (!current()) return;
   let start = performance.now();
   for (const map of maps) {
     gl.initTexture(map);
-    if (performance.now() - start > 18) {
+    if (performance.now() - start > 8) {
       await yieldMapLoadFrame();
       if (!current()) return;
       start = performance.now();
@@ -1654,6 +1658,8 @@ function startRendererWarmup(
             await povPost.compileAsync(renderer, stair, camera);
           }
         }
+        if (!isCurrentRendererWarmup(sequence, trace)) return;
+        await yieldMapLoadFrame();
         if (!isCurrentRendererWarmup(sequence, trace)) return;
         // Frames during async compilation hide unequipped hands. Restore them
         // for the real depth pass before the first torch pickup.
