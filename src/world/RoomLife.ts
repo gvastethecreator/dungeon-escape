@@ -1,6 +1,7 @@
 import { roomLight } from "../systems/LivingLight";
 import { fallingLeaves, shedSpores } from "./CanopyLife";
 import { RoomMotes } from "./RoomMotes";
+import { furnaceSparks } from "./IronFurnace";
 import { grateSparks } from "./PassageLights";
 import { flurry, spillway } from "./ColdDrafts";
 import { moltenSeam, type FireTraces } from "./FireTraces";
@@ -98,6 +99,7 @@ export class RoomLife {
     site: Pick<ScenePlace, "x" | "z" | "yaw">;
     rim?: boolean;
     passage?: number;
+    wall?: boolean;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
@@ -377,6 +379,26 @@ export class RoomLife {
         if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 81) {
           if (this.mood === "frost") flurry(this.motes, x, z, yaw, t);
           else spillway(this.motes, x, source.position.y, z, yaw, t, viewer.x, viewer.z);
+        }
+        continue;
+      }
+      if (source.wall) {
+        if (reduced || source.gain <= 0) continue;
+        if (this.mood === "iron")
+          furnaceSparks(
+            this.motes,
+            source.site.x,
+            source.position.y,
+            source.site.z,
+            yaw,
+            overhead,
+            t,
+            source.gain,
+          );
+        else {
+          this.moving = true;
+          this.glints(x, z, t + x - z, 0, 7, source.position.y, source.gain);
+          this.moving = false;
         }
         continue;
       }
@@ -919,7 +941,7 @@ export class RoomLife {
     }
   }
 
-  private glints(x: number, z: number, t: number, alarm: number, count = 17) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 17, height = 0, gain = 1) {
     // Spinning dust catches the purple reflection only at grazing angles.
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;
@@ -927,7 +949,9 @@ export class RoomLife {
       const shine = Math.pow(Math.abs(cos(i * 7 + t * 1.62)), 8);
       this.fleck(
         x + sin(a) * r,
-        0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
+        height
+          ? height + 0.49 * sin(a * 1.8) - 0.24 * cos(i + t)
+          : 0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
         z + cos(a) * r,
         0.027,
         0.005,
@@ -935,7 +959,8 @@ export class RoomLife {
         0xbfa0eb,
         a,
         t * 1.6 + i,
-        0.06 + 0.83 * shine,
+        gain * (0.06 + 0.83 * shine),
+        height > 0,
       );
     }
   }

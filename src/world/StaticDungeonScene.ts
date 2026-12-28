@@ -1,4 +1,7 @@
 import { dressFloor } from "./FloorScenes";
+import { mineralCrown } from "./ObsidianVeins";
+import { forgePlate } from "./IronPost";
+import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
@@ -928,6 +931,19 @@ export class StaticDungeonScene {
                   ),
                 }
               : undefined,
+          bays:
+            (mood.id === "iron" || mood.id === "obsidian") && floorBuild.runtime.life
+              ? {
+                  life: floorBuild.runtime.life,
+                  material: this.litProp(
+                    mood.id === "iron"
+                      ? forgePlate(this.materials.iron, this.surfaceMaterials.corridor.wall)
+                      : this.materials.stone,
+                    false,
+                    "fittings",
+                  ),
+                }
+              : undefined,
           salvage: this.litProp(salvageMaterial),
           litter,
           rim: (x, z, yaw) => floorBuild.runtime.life?.rim(x, z, yaw),
@@ -1822,7 +1838,12 @@ export class StaticDungeonScene {
             : memorial
               ? grimPillar(broken)
               : service
-                ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+                ? serviceColumn(
+                    this.materials,
+                    this.activeMood.id === "backrooms",
+                    this.wallHeight,
+                    this.surfaceMaterials.corridor.wall,
+                  )
                 : furniture
                   ? ancientFurniture(kind)
                   : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin) ??
@@ -1832,6 +1853,7 @@ export class StaticDungeonScene {
                       this.textureSink,
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
+          if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
@@ -3489,7 +3511,9 @@ export class StaticDungeonScene {
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : new THREE.PlaneGeometry(size, size);
+          : this.activeMood.id === "iron"
+            ? pressedPanel(definition.id, size)
+            : new THREE.PlaneGeometry(size, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3648,6 +3672,12 @@ export class StaticDungeonScene {
     if (cached) return cached;
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
+    if (this.activeMood.id === "iron") {
+      material.emissive.setHex(0xb86636);
+      material.emissiveIntensity = 0.075;
+      material.roughness = 0.74;
+      material.metalness = 0.27;
+    }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
     this.biomeWallDecalMaterials.set(key, material);
     return material;

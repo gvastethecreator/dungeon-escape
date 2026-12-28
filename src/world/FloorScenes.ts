@@ -23,6 +23,7 @@ import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
+import { dressBays } from "./WallBays";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
@@ -35,6 +36,7 @@ import { strandDebris } from "./SunkenBanks";
 import { BurntHalls } from "./BurntHalls";
 
 export interface Floor {
+  bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
@@ -641,6 +643,7 @@ export function* dressFloor(floor: Floor) {
       "Office glazing",
       floor,
     );
+  if (floor.bays) dressBays(floor, effects, floor.bays);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
     effects.growth.entrance(dungeon, tile, floor.height);
