@@ -2,10 +2,18 @@ import type { RoomMotes } from "./RoomMotes";
 
 // The crown breaks into short ballistic arcs. A weaker crest follows the
 // leading edge. Both ride above the liquid plane at 0.016 m.
-export function splash(motes: RoomMotes, x: number, z: number, age: number, scale: number) {
+export function splash(
+  motes: RoomMotes,
+  x: number,
+  z: number,
+  age: number,
+  scale: number,
+  water: boolean,
+) {
   if (age >= 0.94) return;
   const turn = motes.facing(x, z);
-  for (let i = 0; i < 2; i++) {
+  // A drip striking stone or carpet scatters droplets without a surface wave.
+  for (let i = 0; water && i < 2; i++) {
     const f = (age - 0.124 * i) / 0.81;
     if (f <= 0 || f >= 1) continue;
     const r = 0.026 + scale * 0.47 * Math.sqrt(f);
@@ -80,7 +88,7 @@ export function spillway(
         (0.64 + width * 12) * Math.min(1, age * 12),
       );
     } else if (i % 3 === 0) {
-      splash(motes, a, b, age - fall, i === 0 ? 1.22 : 0.72);
+      splash(motes, a, b, age - fall, i === 0 ? 1.22 : 0.72, true);
     }
   }
 }

@@ -843,7 +843,9 @@ export class RoomLife {
       this.lastDrop = t;
       this.impact = { x, y: floorY + 0.025, z };
     }
-    splash(this.motes, x, z, age - fall, this.mood === "backrooms" ? 0.52 : 1);
+    const water = this.mood === "sunken";
+    const scale = water ? 1 : this.mood === "backrooms" ? 0.38 : 0.65;
+    splash(this.motes, x, z, age - fall, scale, water);
   }
 
   private grit(x: number, z: number, age: number) {
