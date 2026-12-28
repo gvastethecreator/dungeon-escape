@@ -69,6 +69,12 @@ export class ImpactStains {
     this.mesh.visible = on;
     this.mesh.geometry.setDrawRange(0, on ? 3 : 0);
   }
+  private sameFloor(room: ShotgunRoom, x: number, z: number, liquid: boolean) {
+    if (!isFloorCell(room.dungeon, x, z)) return false;
+    const masks = room.props?.liquidKit?.masks;
+    const index = z * room.dungeon.width + x;
+    return liquid === !!(masks?.pools[index] || masks?.lakes[index]);
+  }
   land(
     room: ShotgunRoom,
     p: THREE.Vector3,
@@ -126,11 +132,24 @@ export class ImpactStains {
       low = floor + 0.005 - p.y;
       high = floor + room.height - 0.014 - p.y;
     } else {
-      // The underlying tile can change medium at any of these four edges.
+      // Follow uninterrupted paving across a seam. When two edges meet,
+      // also check the diagonal so the fan cannot bridge an open corner.
       left = (x - i) * tile;
       right = left + tile;
       high = (j - z) * tile;
       low = high - tile;
+      const side = i - x < 0.5 ? -1 : 1;
+      const row = j - z < 0.5 ? -1 : 1;
+      const crossX = this.sameFloor(room, x + side, z, liquid);
+      const crossZ = this.sameFloor(room, x, z + row, liquid);
+      if (crossX) {
+        if (side < 0) left -= tile;
+        else right += tile;
+      }
+      if (crossZ && (!crossX || this.sameFloor(room, x + side, z + row, liquid))) {
+        if (row < 0) high += tile;
+        else low -= tile;
+      }
     }
     let k = 0;
     for (let f = 0; f < fans.length; f++) {
@@ -152,9 +171,9 @@ export class ImpactStains {
         m.shape[k++] = clamp(r * u, left, right);
         m.shape[k++] = y;
         m.shape[k++] = drip
-          ? Math.max(low - y, -r * (1.5 + seed * 2.3) * (q < 0 ? 0.5 : 0.5 - 0.5 * Math.sin(t)))
+          ? Math.max(low - y, -r * (1.9 + seed * 3.1) * (q < 0 ? 0.5 : 0.5 - 0.5 * Math.sin(t)))
           : 0;
-        m.shape[k++] = q < 0 ? 0.69 : 0.35 + 0.8 * Math.max(0, Math.cos(t + angle - 1.4)) ** 5;
+        m.shape[k++] = q < 0 ? 0.69 : 0.19 + 1.11 * Math.max(0, Math.cos(t + angle - 1.4)) ** 5;
       }
     }
   }
@@ -165,8 +184,9 @@ export class ImpactStains {
     for (const m of this.marks) {
       if (m.age >= m.life) continue;
       m.age += dt;
+      if (m.age >= m.life) continue;
       pending = true;
-      if (m.age < 0 || m.age >= m.life) continue;
+      if (m.age < 0) continue;
       const { age, life, water, center, normal: n, color } = m;
       const f = age / life;
       const size = water
@@ -174,7 +194,7 @@ export class ImpactStains {
         : 0.38 + 0.45 * smooth(age, 0, 0.09) + 0.17 * smooth(age, 0.09, 1.35);
       const run = smooth(age, 0.08, 1.55);
       const wet = 1 - smooth(age, 0.28, 4.5);
-      const alpha = water ? 0.68 * (1 - f) ** 2 : 0.95 * (1 - smooth(f, 0.82, 1));
+      const alpha = water ? 0.68 * (1 - f) ** 2 : 0.81 * (1 - smooth(f, 0.82, 1));
       const shape = m.shape;
       for (let i = 0; i < stride; i++) {
         const k = i * 4;
@@ -187,13 +207,13 @@ export class ImpactStains {
           center.z - u * n.x - v * n.y,
         );
         this.normals.setXYZ(count, n.x, n.y, n.z);
-        const value = 0.21 + wet * shape[k + 3]! * 1.28;
+        const value = 0.105 + wet * shape[k + 3]! * 0.88;
         this.colors.setXYZW(
           count++,
           color.r * value,
           color.g * value,
           color.b * value,
-          water && i !== 0 ? alpha * 0.23 : alpha,
+          i === 0 ? alpha : water ? alpha * 0.23 : alpha * (0.56 + 0.36 * shape[k + 3]!),
         );
       }
     }

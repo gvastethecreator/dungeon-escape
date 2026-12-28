@@ -46,7 +46,7 @@ const normal = new THREE.Vector3();
 const hot = new THREE.Color(0xff5809),
   fire = new THREE.Color(0xffb548);
 
-const blood = { dark: 0x41030a, bright: 0x980912, bone: 0xe3bb8f, mist: 0xa61b0d };
+const blood = { dark: 0x34030a, bright: 0x80070d, bone: 0xe3bb8f, mist: 0xa61b0d };
 const slime = { dark: 0x0b1806, bright: 0x52691b, bone: 0xdbc383, mist: 0x739828 };
 const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 };
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
@@ -329,7 +329,7 @@ export class ShotgunBlastVfx {
       const velocity = this.contactVelocity.copy(dir);
       velocity.y -= 18 * end;
       const size =
-        (impact ? 0.058 : heavy ? 0.196 : rope ? 0.13 : 0.053) *
+        (impact ? 0.048 : heavy ? 0.152 : rope ? 0.109 : 0.041) *
         (0.63 + this.random() * 0.74) *
         (viscous ? 1.18 : 1);
       this.splashes.land(room, spot, normal, velocity, size, color, end, this.random());

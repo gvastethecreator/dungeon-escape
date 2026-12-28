@@ -28,6 +28,7 @@ export class CreatureReaction {
   heading = 0;
   previous = new THREE.Vector3();
   upwind = true;
+  pushed = false;
   frozen = false;
   glint = 0;
   readonly eyeLight = new THREE.Vector3();
