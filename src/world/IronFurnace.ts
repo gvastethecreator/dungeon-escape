@@ -1,11 +1,9 @@
 import * as THREE from "three";
-import { projectBoxUvs } from "./ObjectGeometryKit";
 import type { RoomMotes } from "./RoomMotes";
-import { hoist } from "./IronFoundry";
+import { coal, spillCoals, gantry, hoist } from "./IronFoundry";
 import type { WallBays } from "./WallBays";
 
 const rivet = new THREE.CylinderGeometry(0.04, 0.057, 0.045, 8).rotateX(Math.PI / 2);
-const coal = projectBoxUvs(new THREE.IcosahedronGeometry(0.105).scale(1.3, 1, 0.84), "x");
 
 // Heat tapers toward the throat. The centre of each tongue rises above
 // the clinker, rolling back into the hood behind the grille.
@@ -81,6 +79,7 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       !burnt,
     );
   }
+  spillCoals(b, shutter ? 1 : -1, 0.46);
   if (shutter) {
     for (let i = 0; i < 5; i++) b.block(scale, 0, 1.17 + i * 0.199, 0.324, 1.28, 0.093, 0.1);
     for (const x of [-0.34, 0.34]) b.block(steel, x, 1.54, 0.366, 0.076, 1.12, 0.091);
@@ -116,7 +115,10 @@ export function ironTruss(b: WallBays, h: number, width: number, returning: bool
       for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
   }
   // Stagger the two hoists on the same side of a gallery as the span reverses.
-  if (width > 4) hoist(b, h, returning ? half - 1.25 : -1.35);
+  if (width > 4) {
+    hoist(b, h, returning ? half - 1.25 : -1.35);
+    gantry(b, h - 0.43, returning ? -1 : 1, 0.21);
+  }
   coalBasket(b, h, Math.min(width - 1.3, 1.54));
 }
 
@@ -129,6 +131,7 @@ export function suspendedBasket(b: WallBays, h: number) {
     b.part(rivet, 0xbd9c7f, side * 0.67, h - 0.278, 0.191);
   }
   coalBasket(b, h, 1.54);
+  gantry(b, h - 0.13, Math.cos(b.frame.elements[12] + b.frame.elements[14]) > 0 ? 1 : -1, 0.24);
 }
 
 function coalBasket(b: WallBays, h: number, panel: number) {

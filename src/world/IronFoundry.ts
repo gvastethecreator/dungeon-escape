@@ -34,6 +34,30 @@ export class RolledIron extends SceneGeometry {
 const plate = 0xbf9474,
   lip = 0xffd7ad,
   rust = 0x896153;
+export const coal = projectBoxUvs(new THREE.IcosahedronGeometry(0.105).scale(1.3, 1, 0.84), "x");
+
+// The coals that roll furthest from the mouth have already gone black.
+const clinker = coal.clone().scale(0.55, 0.4, 0.52);
+export function spillCoals(b: WallBays, side: number, reach: number) {
+  const phase = b.frame.elements[12] * 1.17 + b.frame.elements[14];
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14;
+    const hot = i % 3 !== 1 && t < 0.74;
+    const x = side * (0.11 + 0.58 * t) + 0.167 * Math.cos(i * 2.37 + phase);
+    b.part(
+      clinker,
+      hot ? (i % 2 ? 0xb22a08 : 0xff7115) : 0x503026,
+      x,
+      0.019,
+      reach + t * t * 0.66 + 0.064 * Math.sin(i * 4 + phase),
+      0.24 * Math.sin(i),
+      0,
+      i,
+      hot,
+    );
+  }
+}
+
 const pin = studGeometry(0.043);
 const link = new THREE.TorusGeometry(0.042, 0.016, 4, 8).scale(1, 1.52, 1);
 const cuff = new THREE.TorusGeometry(0.15, 0.033, 6, 16).scale(1, 1.13, 1.68);
@@ -74,6 +98,53 @@ export function hoist(b: WallBays, h: number, x: number) {
     b.part(link, i % 2 ? plate : lip, x, h - 0.745 - i * 0.107, 0, 0, 0, i % 2 ? -0.48 : 1.09);
   b.part(eye, plate, x, h - 1.71, 0, 0, 0, 2.92);
   b.part(hook, lip, x, h - 1.756, 0, 0, 0, 2.92);
+}
+
+// A slack span hanging off the near rail. Sample at equal arc lengths
+// so the links stay joined on the steep flanks. The hook hangs outside
+// the walking line and catches the orange reflection from the vents.
+export function gantry(b: WallBays, h: number, side: number, z: number) {
+  const y = h - 0.15;
+  const sag = 0.68;
+  for (const x of [-0.91, 0.91]) b.part(eye, 0xb07544, x, y, z, 0, 0, 0, true);
+  const arc = (t: number) => {
+    const k = (2 * sag) / 0.91;
+    return 0.455 * (t * Math.hypot(1, k * t) + Math.asinh(k * t) / k);
+  };
+  const length = arc(1);
+  for (let i = -10; i <= 10; i++) {
+    const goal = (i * length) / 10.5;
+    let t = goal / length;
+    for (let j = 0; j < 3; j++) t -= (arc(t) - goal) / Math.hypot(0.91, 2 * sag * t);
+    b.part(
+      link,
+      i % 2 ? 0xffc786 : 0xc46326,
+      0.91 * t,
+      y - sag * (1 - t * t),
+      z,
+      Math.atan((2 * sag * t) / 0.91) - Math.PI / 2,
+      0,
+      i % 2 ? 0.35 : 1.92,
+      true,
+    );
+  }
+  const x = 0.91 * side;
+  const n = Math.max(1, Math.floor((y - 2.84) / 0.107));
+  for (let i = 0; i < n; i++)
+    b.part(
+      link,
+      i % 2 ? 0x965332 : 0xf4a364,
+      x,
+      y - 0.094 - i * 0.107,
+      z,
+      0,
+      0,
+      i % 2 ? 0.42 : 1.99,
+      true,
+    );
+  const end = y - n * 0.107;
+  b.part(eye, 0x963c1b, x, end - 0.094, z, 0, 0, side * 0.72, true);
+  b.part(hook, 0xc35d20, x, end - 0.143, z, 0, 0, side * 0.72, true);
 }
 
 function shackles(b: WallBays) {
@@ -168,6 +239,7 @@ export function ventFrames(b: WallBays, life: RoomLife) {
       b.block(0x5d4234, 0, 0.009, side * 0.27, 0.478, 0.029, 0.041);
     }
     for (let i = -2; i <= 2; i++) b.part(rail, rust, (0.29 * Math.PI * i) / 12, 0.016, 0);
+    spillCoals(b, Math.cos(x + z) < 0 ? -1 : 1, 0.31);
     b.block(0x644b3e, 0, 0.022, 0, 0.48, 0.017, 0.024);
     b.finish(x, z);
   }
@@ -221,6 +293,13 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
           b.part(pin, lip, half + s * 0.145, 0.349, 0.232);
         }
       }
+      if (
+        hall &&
+        dx + dz < 0 &&
+        Math.abs(along) % 4 === 1 &&
+        !occupancy.hasAny(x, y, blocked | Bit.CeilingDecoration)
+      )
+        gantry(b, height, along > 0 ? 1 : -1, 0.82);
       // Hangers also set Object, but their wall is still free.
       if (
         !occupancy.hasAny(x, y, blocked) &&
