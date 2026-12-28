@@ -143,7 +143,7 @@ function biomePath(
   return `/assets/textures/biomes/${mood}/${surface}-${kind}.webp`;
 }
 
-const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
+export const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "ceiling", number>> = {
   ancient: { floor: 0.34, wall: 0.42, ceiling: 0.28 },
   molten: { floor: 0.34, wall: 0.36, ceiling: 0.26 },
   frost: { floor: 0.48, wall: 0.42, ceiling: 0.3 },
@@ -162,7 +162,7 @@ const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "cei
  * A light lift keeps their texture variation, while preventing one dark pixel
  * from turning a whole masonry tile into a mirror under the room IBL.
  */
-const BIOME_ROUGHNESS_FLOORS: Record<
+export const BIOME_ROUGHNESS_FLOORS: Record<
   DungeonMoodId,
   Record<"floor" | "wall" | "ceiling", number>
 > = {

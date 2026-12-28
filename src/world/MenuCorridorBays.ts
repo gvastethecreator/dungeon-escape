@@ -1,0 +1,234 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { flameStrength, tubeStrength } from "../systems/LivingLight";
+import { type CorridorSkin, blendAt } from "./MenuCorridorSkin";
+import { createNoiseFlame, noiseFlameHandles, tickNoiseFlame } from "./ProceduralFlameVfx";
+import { torchModel, WALL_TORCH_MESH_SCALE } from "./TorchModel";
+import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
+
+const half = WORLD_TILE_SIZE / 2;
+const smooth = THREE.MathUtils.smoothstep;
+const span = 5.6;
+
+function archGeometry() {
+  const pieces: THREE.BufferGeometry[] = [];
+  const angle = Math.PI / 13;
+  const radius = half - 0.07;
+  for (const side of [-1, 1]) {
+    const x = side * radius;
+    for (let i = 0; i < 6; i++)
+      pieces.push(new THREE.BoxGeometry(0.24, 0.376, 0.39).translate(x, i * 0.385 + 0.19, 0));
+    for (const y of [0.11, 2.22])
+      pieces.push(new THREE.BoxGeometry(0.35, 0.18, 0.52).translate(x, y, 0));
+    for (const y of [0.24, 2.08, 2.34])
+      pieces.push(new THREE.BoxGeometry(0.29, 0.065, 0.45).translate(x, y, 0));
+  }
+  for (let i = -6; i <= 6; i++) {
+    const a = i * angle,
+      brick = new THREE.BoxGeometry(1, i ? 0.32 : 0.43, i ? 0.4 : 0.51);
+    const p = brick.getAttribute("position");
+    for (let k = 0; k < p.count; k++)
+      p.setX(k, Math.sign(p.getX(k)) * ((radius + p.getY(k)) * Math.tan(angle / 2) - 0.006));
+    pieces.push(brick.rotateZ(-a).translate(radius * Math.sin(a), 2.31 + radius * Math.cos(a), 0));
+  }
+  const geometry = mergeGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  const p = geometry.getAttribute("position"),
+    uv = geometry.getAttribute("uv");
+  for (let i = 0; i < p.count; i++) {
+    const j = Math.floor(i / 24);
+    uv.setXY(i, uv.getX(i) * 0.15 + j * 0.315, uv.getY(i) * 0.13 + j * 0.183);
+  }
+  return geometry;
+}
+
+function prop() {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(),
+    new THREE.MeshStandardMaterial({
+      transparent: true,
+      alphaTest: 0.04,
+      roughness: 0.94,
+      depthWrite: false,
+    }),
+  );
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
+function dress(
+  mesh: ReturnType<typeof prop>,
+  skin: CorridorSkin,
+  slot: number,
+  side: number,
+  z: number,
+) {
+  const item = skin.catalog[slot];
+  const floor = item.surface === "floor",
+    top = item.surface === "ceiling";
+  const w = Math.min(item.worldSize.width, floor ? 0.67 : 1.2);
+  const h = (item.worldSize.height * w) / item.worldSize.width;
+  mesh.scale.set(w, h, 1);
+  mesh.position.set(
+    side * (floor ? half - w / 2 : top ? 0.37 : half - 0.033),
+    floor ? h * 0.47 : top ? WORLD_WALL_HEIGHT - h / 2 : 1.55,
+    z,
+  );
+  mesh.rotation.y = floor || top ? 0 : (-side * Math.PI) / 2;
+  mesh.material.map = skin.props;
+  const uv = mesh.geometry.getAttribute("uv");
+  for (let i = 0; i < 4; i++)
+    uv.setXY(
+      i,
+      ((item.slot % 7) + (i % 2 ? 0.996 : 0.004)) / 7,
+      1 - (Math.floor(item.slot / 7) + (i < 2 ? 0.004 : 0.996)) / 4,
+    );
+  uv.needsUpdate = true;
+}
+
+// Ring slots are reassigned only behind the eye. Leave the nearest light
+// alive behind the camera until its pool has faded off the visible stones.
+export function makeBays(scene: THREE.Scene, webgpu: boolean) {
+  const arch = archGeometry();
+  const shaft = new THREE.BoxGeometry(0.84, 0.095, 1.7);
+  const bracket = mergeGeometries([
+    new THREE.BoxGeometry(0.49, 0.055, 0.055).translate(0.24, 0, 0),
+    new THREE.BoxGeometry(0.036, 0.35, 0.16),
+    new THREE.BoxGeometry(0.38, 0.044, 0.046).rotateZ(0.44).translate(0.18, -0.08, 0),
+    new THREE.CylinderGeometry(0.085, 0.075, 0.1, 8).translate(0.48, 0, 0),
+  ]);
+  const iron = new THREE.MeshStandardMaterial({
+    color: 0x352f2b,
+    metalness: 0.65,
+    roughness: 0.65,
+  });
+  const count = 8;
+  const bays = Array.from({ length: count }, (_, index) => {
+    const light = new THREE.PointLight(0xffffff, 1, 7, 1.92);
+    const flame = createNoiseFlame(
+      {
+        name: "Hall torch",
+        torch: true,
+        width: 0.65,
+        height: 0.73,
+        phase: 3.77 * index,
+        opacity: 0.98,
+        turbulence: 1.15,
+        lean: 0.08,
+        emberCount: 7,
+      },
+      webgpu ? "tsl" : "glsl",
+    );
+    const handles = noiseFlameHandles(flame.material)!;
+    const torch = new THREE.Mesh(torchModel.geometry, torchModel.material);
+    const arm = new THREE.Mesh(bracket, iron);
+    const bulb = new THREE.Mesh(shaft, new THREE.MeshBasicMaterial({ transparent: true }));
+    const ring = new THREE.Mesh(
+      arch,
+      new THREE.MeshStandardMaterial({ color: 0x736960, transparent: true }),
+    );
+    const props = Array.from({ length: 6 }, prop);
+    scene.add(light, flame.flame, torch, arm, ring, bulb, ...props);
+    torch.scale.setScalar(WALL_TORCH_MESH_SCALE);
+    return {
+      index,
+      torch,
+      arm,
+      ring,
+      bulb,
+      handles,
+      flame,
+      light,
+      props,
+      z: 0,
+      side: 1,
+      serial: -1,
+    };
+  });
+  const tint = new THREE.Color(),
+    white = new THREE.Color(0xffffff);
+  return (
+    a: CorridorSkin,
+    b: CorridorSkin | undefined,
+    edge: number,
+    z: number,
+    time: number,
+    reduced: boolean,
+  ) => {
+    for (let i = 0; i < count; i++) {
+      const bay = bays[i];
+      const serial =
+        bay.index +
+        count * Math.floor((-z + span * (count - 1.55) - bay.index * span) / (span * count));
+      const changed = serial !== bay.serial;
+      if (changed) {
+        bay.serial = serial;
+        bay.z = -serial * span - 2.4 - 0.86 * Math.sin(serial * 42.789);
+        bay.side = Math.sin(serial * 2.413 + 1) > 0 ? 1 : -1;
+      }
+      const { ring, bulb, torch, arm, light, handles, flame, props, side } = bay;
+      const d = z - bay.z;
+      const mix = b ? blendAt(d, edge) : 0;
+      const skin = b && mix > 0.5 ? b : a;
+      const back = THREE.MathUtils.lerp(
+        Number(a.id === "backrooms"),
+        Number(b?.id === "backrooms"),
+        mix,
+      );
+      const gain = smooth(d, -6, -2) * (1 - smooth(d, 24, 33));
+      const flameGain = (1 - back) * gain;
+      const flutter = flameStrength(time, serial, reduced);
+      const tube = tubeStrength(time, Math.abs(serial), reduced);
+      const y = 1.91 + 0.18 * Math.sin(serial * 3.72);
+      const x = side * (half - 0.61 * WALL_TORCH_MESH_SCALE);
+      torch.visible = arm.visible = flame.flame.visible = flameGain > 0.005;
+      torch.position.set(side * half, y - 0.86 * WALL_TORCH_MESH_SCALE, bay.z);
+      torch.rotation.y = (-side * Math.PI) / 2;
+      torch.scale.setScalar(WALL_TORCH_MESH_SCALE * (1 - back));
+      arm.position.set(side * (half - 0.02), y - 0.48, bay.z);
+      arm.rotation.y = side === 1 ? Math.PI : 0;
+      arm.scale.x = 1 - back;
+      flame.flame.position.set(x, y, bay.z);
+      tickNoiseFlame(flame.material, time, flameGain);
+      tint.copy(a.fire);
+      if (b) tint.lerp(b.fire, mix);
+      handles.uOuterColor.value.copy(tint).multiplyScalar(0.9);
+      handles.uMidColor.value.copy(tint).lerp(white, 0.12);
+      handles.uCoreColor.value.copy(tint).lerp(white, 0.79);
+      handles.uGlowColor.value.copy(tint).multiplyScalar(0.6);
+      light.position.set(x * (1 - back), THREE.MathUtils.lerp(y + 0.23, 3.8, back), bay.z);
+      light.color.copy(tint);
+      light.intensity = gain * THREE.MathUtils.lerp(27 * flutter, 51 * tube, back);
+      bulb.visible = back > 0;
+      bulb.material.color.copy(tint).multiplyScalar(0.03 + 2 * tube);
+      bulb.material.opacity = back * gain;
+      bulb.position.set(0, 4.32, bay.z);
+      ring.visible = Math.cos(serial * 2.34) > -0.52 && back < 1;
+      ring.position.z = bay.z - 1.55;
+      ring.material.map = skin.stone;
+      ring.material.opacity = (1 - back) * gain * (1 - 0.36 * Math.sin(Math.PI * mix));
+      const variant = Math.abs(Math.imul(serial, 137) + 13);
+      for (let j = 0; j < props.length; j++) {
+        const mesh = props[j],
+          incoming = j >= 3,
+          k = j % 3;
+        const owner = incoming ? b : a;
+        const pos = bay.z + (k === 0 ? 0.11 : k === 1 ? 1.42 : -2.27);
+        const alpha = b ? blendAt(z - pos, edge) : 0;
+        const opacity = (incoming ? alpha : 1 - alpha) * gain;
+        mesh.visible = !!owner && opacity > 0.001;
+        if (!owner || !mesh.visible) continue;
+        if (changed || mesh.material.map !== owner.props || mesh.position.z !== pos) {
+          const slot =
+            k === 0
+              ? variant % 10
+              : k === 1
+                ? 10 + ((variant >> 3) % 10)
+                : 20 + ((variant >> 2) % 8);
+          dress(mesh, owner, slot, k === 0 ? -side : side, pos);
+        }
+        mesh.material.opacity = opacity;
+      }
+    }
+  };
+}

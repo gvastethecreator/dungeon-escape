@@ -6,6 +6,7 @@ import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
+import { menuCorridor } from "./world/MenuCorridor";
 import { GateCompass } from "./ui/GateCompass";
 import { GateNeedle } from "./ui/GateNeedle";
 import { InteractionPrompt } from "./ui/InteractionPrompt";
@@ -903,6 +904,7 @@ function clearThreat(): void {
 }
 
 function setWelcomeOpen(open: boolean): void {
+  if (open) menuCorridor.mount();
   if (open) clearThreat();
   stopWelcomeInput?.();
   stopWelcomeInput = open ? startWelcomeInput(elements.welcomeScreen) : undefined;
@@ -4152,6 +4154,7 @@ function frame(now: number): void {
   followExploration(player);
 
   if (simulationActive !== profileSimulationActive) {
+    if (simulationActive && dungeon) menuCorridor.remember(resolveActiveMood(dungeon).id);
     profileSimulationActive = simulationActive;
     frameGapProfiler.reset();
     profileWarmupUntil = simulationActive ? now + 1800 : Number.POSITIVE_INFINITY;

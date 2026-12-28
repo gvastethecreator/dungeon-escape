@@ -1,7 +1,6 @@
 import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
-import type { CorridorScene } from "./MenuCorridorScene";
 
 const storageKey = "dungeon-escape.last-played";
 const pace = { menu: 0.94, loading: 1.65, arrival: 3.5 };
@@ -35,13 +34,14 @@ export type CorridorFrame = ReturnType<typeof initialFrame>;
 export class MenuCorridor {
   lastPlayed = savedBiome();
   private frame = initialFrame(this.lastPlayed);
-  private scene?: CorridorScene;
+  private worker?: Worker;
+  private motion?: MediaQueryList;
+  private clear = true;
+  private revision = 0;
   private canvas?: HTMLCanvasElement;
   private target = this.lastPlayed;
   private pace: Pace = "menu";
   private pending?: { done: (passed: boolean) => void; result: Promise<boolean> };
-  private raf = 0;
-  private last = 0;
 
   remember(id: BiomeId) {
     this.lastPlayed = id;
@@ -62,35 +62,58 @@ export class MenuCorridor {
     document.querySelector(".app-shell")!.append(canvas);
     this.canvas = canvas;
     this.frame = initialFrame(this.target);
-    void import("./MenuCorridorScene")
-      .then(async ({ createCorridorScene }) => {
-        if (this.canvas !== canvas) return;
-        const scene = await createCorridorScene(canvas, this.frame);
-        if (this.canvas !== canvas) return scene.dispose();
-        this.scene = scene;
-        scene.select(this.target);
-        this.last = performance.now();
-        this.raf = requestAnimationFrame(this.tick);
-      })
-      .catch((error) => {
-        if (this.canvas !== canvas) return;
-        console.error("Menu corridor unavailable", error);
-        this.dispose();
-      });
+    const worker = new Worker(new URL("./MenuCorridor.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    this.worker = worker;
+    this.motion = matchMedia("(prefers-reduced-motion: reduce)");
+    this.motion.addEventListener("change", this.resize);
+    window.addEventListener("resize", this.resize);
+    worker.onmessage = ({ data }: MessageEvent<CorridorReport>) => {
+      if (this.worker !== worker) return;
+      this.frame = data.frame;
+      this.clear = data.clear;
+      if (data.passed && data.revision === this.revision && this.pending) {
+        this.pending.done(!data.failed);
+        this.pending = undefined;
+      }
+    };
+    worker.onerror = (e) => {
+      console.error("Menu corridor", e.message, e.filename, e.lineno);
+      if (this.worker === worker) this.dispose();
+    };
+    const surface = canvas.transferControlToOffscreen();
+    worker.postMessage(
+      {
+        surface,
+        frame: this.frame,
+        webgpu: new URLSearchParams(location.search).get("renderer") === "webgpu",
+      },
+      [surface],
+    );
+    this.resize();
+    this.setPace(this.pace);
+    this.choose();
   }
 
-  private tick = (time: number) => {
-    this.update(Math.max(0, Math.min(0.08, (time - this.last) / 1000)));
-    this.last = time;
-    this.raf = requestAnimationFrame(this.tick);
+  private resize = () => {
+    this.worker?.postMessage({
+      width: innerWidth,
+      height: innerHeight,
+      reduced: this.motion?.matches,
+    });
   };
+
+  private choose() {
+    this.worker?.postMessage({ id: this.target, revision: ++this.revision });
+  }
 
   /** True on crossing, false if superseded or disposed. */
   setBiome(id: BiomeId): Promise<boolean> {
     if (id === this.target && this.pending) return this.pending.result;
     this.pending?.done(false);
     this.target = id;
-    this.scene?.select(id);
+    this.choose();
     let done!: (passed: boolean) => void;
     const result = new Promise<boolean>((resolve) => {
       done = resolve;
@@ -101,19 +124,18 @@ export class MenuCorridor {
 
   setPace(value: Pace) {
     this.pace = value;
+    this.worker?.postMessage({
+      speed: typeof value === "number" ? value : pace[value],
+      arrival: value === "arrival",
+    });
   }
 
   get centreClear() {
-    return this.scene?.centreClear ?? true;
+    return this.clear;
   }
 
   update(dt: number) {
-    if (!this.scene) return;
-    const speed = typeof this.pace === "number" ? this.pace : pace[this.pace];
-    if (this.scene.advance(dt, speed, this.pace === "arrival") && this.pending) {
-      this.pending.done(true);
-      this.pending = undefined;
-    }
+    this.worker?.postMessage({ dt });
   }
 
   /** Live frame in metres. Read after setBiome resolves. */
@@ -122,16 +144,26 @@ export class MenuCorridor {
   }
 
   dispose() {
-    cancelAnimationFrame(this.raf);
+    window.removeEventListener("resize", this.resize);
+    this.motion?.removeEventListener("change", this.resize);
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.clear = true;
     this.pending?.done(false);
     this.pending = undefined;
-    this.scene?.dispose();
-    this.scene = undefined;
     this.canvas?.remove();
     this.canvas = undefined;
     this.target = this.lastPlayed;
     this.pace = "menu";
   }
+}
+
+export interface CorridorReport {
+  frame: CorridorFrame;
+  clear: boolean;
+  revision: number;
+  passed: boolean;
+  failed: boolean;
 }
 
 export const menuCorridor = new MenuCorridor();
