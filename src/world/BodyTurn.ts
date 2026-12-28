@@ -18,14 +18,15 @@ export class BodyTurn {
   recover = 0;
   private side = 0;
   private speed = 0;
+  private lead = 0;
 
-  advance(fx: CreatureReaction, dt: number) {
+  advance(fx: CreatureReaction, dt: number, distance: number) {
     const a = fx.actor;
     const fire = fx.event === "fire" && fx.age >= 0 && fx.age < 0.78;
     const flying = !!a.air || !!a.stagger || fire;
     if (!flying && !this.recover) return 0;
     if (!flying) {
-      this.age = 0;
+      this.age = this.lead = 0;
       this.recover = Math.max(0, this.recover - dt);
       const settle = this.recover ? Math.exp(-18 * dt) : 0;
       this.bank *= settle;
@@ -33,7 +34,8 @@ export class BodyTurn {
       return 0;
     }
     this.recover = 0.52;
-    if (!this.age) {
+    const takeoff = !this.age;
+    if (takeoff) {
       if (fire) {
         const heading = a.bearing ?? a.yaw;
         const across = fx.dx * Math.cos(heading) - fx.dz * Math.sin(heading);
@@ -43,6 +45,14 @@ export class BodyTurn {
         this.side = Math.sign(a.spinRate ?? 0);
         this.speed = Math.abs(a.spinRate ?? 0);
       }
+    }
+    // A dash can carry the viewer past a shoulder in two frames. Front-load
+    // the first view change and repay the angle while the body is rising.
+    const dash = !fire && a.pushSource === "dash" && !fx.reduced;
+    if (takeoff && dash && distance < 2.4) {
+      const impulse = Math.min(0.49, this.speed * 0.026) * this.side;
+      this.bank = impulse * 0.47;
+      this.lead = impulse * Math.max(0, 1 - (this.speed * dt) / (Math.PI / 4));
     }
     this.age += dt;
     const rate = fire ? this.side * this.speed * Math.exp(-2.3 * this.age) : (a.spinRate ?? 0);
@@ -54,7 +64,16 @@ export class BodyTurn {
     const ease = 1 - Math.exp(-23 * dt);
     this.bank += (this.side * lean * (0.77 + 0.29 * Math.sin(9 * this.age)) - this.bank) * ease;
     this.pitch += (lean * Math.max(-0.66, Math.min(0.75, 0.16 + fall * 0.15)) - this.pitch) * ease;
-    return rate * dt * (fx.reduced ? 0.14 : 1);
+    let angle = rate * dt * (fx.reduced ? 0.14 : 1);
+    if (this.lead) {
+      if (takeoff) angle += this.lead;
+      else {
+        const repayment = this.lead * (1 - Math.exp(-12 * dt));
+        this.lead -= repayment;
+        angle -= repayment;
+      }
+    }
+    return angle;
   }
 }
 

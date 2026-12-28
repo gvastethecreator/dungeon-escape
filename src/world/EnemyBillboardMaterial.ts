@@ -89,6 +89,7 @@ export function resolveEnemyBiomeMaterialPalette(
 
 type EnemyBillboardUserData = {
   creatureLight?: THREE.Color;
+  enemyBounce?: { value: number };
   enemyAtlasFrame?: THREE.Vector4;
   enemyFreezeAmount?: { value: number };
   enemyBiomeMood?: string;
@@ -113,6 +114,7 @@ export function applyEnemyBillboardUserData(
   material.userData.creatureLight = new THREE.Color(0);
   material.userData.enemyAtlasFrame = atlasFrame;
   material.userData.enemyFreezeAmount = freezeAmount;
+  material.userData.enemyBounce = { value: 1 };
   material.userData.enemyBiomeMood = mood.id;
   material.userData.enemyBiomeTintStrength = palette.tintStrength;
   material.userData.enemyBiomeSurfaceTint = mood.surfaceTint;
@@ -170,6 +172,7 @@ export function createEnemyBillboardMaterialGlsl(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uEnemyAtlasFrame = { value: atlasFrame };
     shader.uniforms.uEnemyFreeze = freezeAmount;
+    shader.uniforms.uBounce = material.userData.enemyBounce!;
     shader.uniforms.uShaftTint = { value: shaftTint(mood) };
     shader.uniforms.uCreature = { value: material.userData.creatureLight };
     shader.vertexShader = shader.vertexShader
@@ -188,7 +191,7 @@ export function createEnemyBillboardMaterialGlsl(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform vec3 uCreature;uniform vec3 uShaftTint; varying vec4 vCoat;\n" +
+        "#include <common>\nvarying float vEnemyVisibility;\nvarying vec4 vEyes; varying vec4 vExtraEyes; varying vec2 vIris;\nvarying vec2 vEyePixel; varying float vCellWidth;\nuniform float uEnemyFreeze; uniform float uBounce; uniform vec3 uCreature;uniform vec3 uShaftTint; varying vec4 vCoat;\n" +
           coatGLSL,
       )
       .replace(
@@ -241,7 +244,16 @@ export function createEnemyBillboardMaterialGlsl(
           }`,
           material.normalMap
             ? `float edgeLight=max(0.0,dot(shape.xy*2.0-1.0,vShaft));
-          totalEmissiveRadiance += uShaftTint*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));`
+          totalEmissiveRadiance += uShaftTint*edgeLight*(1.0-smoothstep(0.52,0.77,shape.a));
+          // Grazing bounce on nearby relief. Keep unlit backs dark and leave
+          // the room and distant silhouettes alone.
+          float nearBody = 1.0-smoothstep(3.4,6.6,vViewPosition.z);
+          float bevel = 1.0-smoothstep(0.36,0.69,shape.a);
+          float facing = max(0.0,dot(shape.xy*2.0-1.0,vec2(-0.54,0.84)));
+          float bounce = uBounce*nearBody*(0.82+0.18*shade)*(0.56+1.06*facing+0.22*bevel);
+          bounce *= 1.0+0.65*(1.0-smoothstep(0.95,2.35,vViewPosition.z));
+          vec3 bounced = (0.72+uShaftTint)*(sqrt(enemyFur)*1.16+0.022+0.17*bevel*facing);
+          totalEmissiveRadiance += bounce*bounced;`
             : "",
           "totalEmissiveRadiance = crust(pixel,vCoat,enemyFur,totalEmissiveRadiance);",
         ].join("\n"),

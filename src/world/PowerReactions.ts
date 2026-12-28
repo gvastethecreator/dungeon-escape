@@ -1,3 +1,4 @@
+import { CreatureMotion } from "./CreatureMotion";
 import { BodyTurn } from "./BodyTurn";
 import { PowerDeath } from "./PowerDeath";
 import { moveWithCollision } from "../dungeon/gridCollision";
@@ -15,6 +16,7 @@ type Reaction = "brand" | "blast" | "flinch" | "thaw" | "fire" | "wind";
 // All movement here is relative to the simulated seat. Never write back to it.
 export class CreatureReaction {
   readonly turn = new BodyTurn();
+  readonly motion = new CreatureMotion();
   reduced = false;
   readonly death = new PowerDeath();
   event: Reaction | null = null;
